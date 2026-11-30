@@ -8,7 +8,7 @@ exigirBancoLocal();
  * apresentação, atalhos configuráveis e medidas das etiquetas.
  * Roda: `npm run test:m123`
  *
- * Escrita só da spec docs/superpowers/specs/2026-11-18-emporio-balcao-rapido-design.md e do bloco
+ * Escrita só da spec `2026-11-18-emporio-balcao-rapido-design.md` (no histórico do git) e do bloco
  * Interfaces da Task 2 do plano, sem ler a implementação nova. O que está sob prova passa pela ROTA
  * (Request construído); fixtures usam as actions antigas e Prisma. Módulo ou rota que ainda não existe
  * vira falha de checagem (status 0 ou import_error), nunca exceção que derruba a suíte.

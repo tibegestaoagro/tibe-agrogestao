@@ -1,5 +1,5 @@
 # Validacao viva do boleto na venda e do titular do cheque do Meu Empório
-# (Modulo 39, Q278 a Q284): docs/superpowers/specs/2026-11-10-emporio-boleto-e-titular-do-cheque-design.md
+# (Modulo 39, Q278 a Q284): `2026-11-10-emporio-boleto-e-titular-do-cheque-design.md` (no histórico do git)
 #
 #   balcao: "+ Boleto" entre "+ Cheque" e "+ Fiado"; venda com dois boletos
 #     (R$ 25 com numero, R$ 15 sem) fecha; o detalhe mostra os dois com vencimento

@@ -39,7 +39,7 @@ function diasDeCalendario(inicio: Date, agora: Date): number {
 
 /**
  * Confinamento: fase 3 do Módulo 30. Ver
- * docs/superpowers/specs/2026-08-31-confinamento-fase-3-do-modulo-30.md.
+ * `2026-08-31-confinamento-fase-3-do-modulo-30.md` (no histórico do git).
  *
  * O terreno de estadia (`HerdStay`, `openStay`/`closeStay`/`listStays`,
  * `stay-rules.ts`) já existe desde a fase 2: este módulo só acrescenta o
@@ -533,7 +533,7 @@ export async function getConfinementLotSummary(
      * lote soma por JUNÇÃO em vez de por `related_id` direto.
      *
      * Ver a decisão 12 em
-     * docs/superpowers/specs/2026-09-02-mao-de-obra-e-servicos-com-maquinas-design.md
+     * `2026-09-02-mao-de-obra-e-servicos-com-maquinas-design.md` (no histórico do git)
      *
      * ⚠️ **Inclui os CANCELADOS de propósito**, e a primeira versão disto os
      * excluía. Cancelar um serviço apaga os lançamentos pendentes e preserva os

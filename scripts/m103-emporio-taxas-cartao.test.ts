@@ -10,7 +10,7 @@ exigirBancoLocal();
  * Módulo 39 (Meu Empório): taxas de cartão por adquirente, bandeira, faixa de
  * parcelas e vigência (entrega 1). Roda: `npm run test:m103`
  *
- * Escrita da spec (docs/superpowers/specs/2026-11-09-emporio-taxas-de-cartao-design.md,
+ * Escrita da spec (`2026-11-09-emporio-taxas-de-cartao-design.md` (no histórico do git),
  * Q250 a Q258) e dos blocos Interfaces e Step 1 das Tasks 1 a 3 do plano, sem ler a
  * implementação. Chama as actions direto, sem rota. Módulo, action ou campo ainda
  * inexistente vira recusa `ACTION_AUSENTE` (a suíte compila e roda, e a asserção

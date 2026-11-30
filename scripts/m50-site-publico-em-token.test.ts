@@ -9,7 +9,7 @@ import { COR_CRUA } from "./check-repo";
  * toca banco, e esta nao toca.
  *
  * Modulo real: site publico em token semantico
- * (docs/superpowers/specs/2026-08-31-site-publico-em-token-semantico.md). O
+ * (`2026-08-31-site-publico-em-token-semantico.md` (no histórico do git)). O
  * contador de suite (`m50`) descolou do numero de modulo por volta do `m25`.
  */
 

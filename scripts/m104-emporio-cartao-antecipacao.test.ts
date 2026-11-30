@@ -11,7 +11,7 @@ exigirBancoLocal();
  * antecipação pontual e automática, cancelamento como a Stone) e dívidas 2.37 e 2.59.
  * Roda: `npm run test:m104`
  *
- * Escrita da spec (docs/superpowers/specs/2026-11-09-emporio-cartao-entregas-2-e-3-design.md,
+ * Escrita da spec (`2026-11-09-emporio-cartao-entregas-2-e-3-design.md` (no histórico do git),
  * Q259 a Q267) e dos blocos Interfaces e Step 1 das Tasks 1 a 4 do plano, sem ler a
  * implementação. Módulo, action ou campo ainda inexistente vira recusa `ACTION_AUSENTE`
  * ou asserção que falha, nunca erro de sintaxe.

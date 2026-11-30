@@ -2,7 +2,7 @@
  * M136: Módulo 39 (Meu Empório), UX onda 7: a estrutura do manual.
  * Roda: `npm run test:m136` (sem banco: não importa o prisma, por isso não usa exigirBancoLocal).
  *
- * Escrita do plano docs/superpowers/plans/2026-11-28-emporio-ux-onda7-manual.md
+ * Escrita do plano `2026-11-28-emporio-ux-onda7-manual.md` (no histórico do git)
  * (decisões 1, 2, 6, 7 e 12, e a Task 5), sem ler o texto das partes.
  *
  * Como acha as âncoras: RENDERIZA cada parte (CONTEUDOS[slug] com

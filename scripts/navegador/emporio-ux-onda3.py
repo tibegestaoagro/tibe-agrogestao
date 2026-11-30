@@ -1,6 +1,6 @@
 # Validacao viva da onda 3 da frente de UX do Meu Empório (o Vender na ordem do balcao,
 # docs/superpowers/specs/2026-11-24-emporio-ux-design.md 5.7 e o plano
-# docs/superpowers/plans/2026-11-26-emporio-ux-onda3-vender.md): a faixa do caixa, o vendedor do
+# `2026-11-26-emporio-ux-onda3-vender.md` (no histórico do git)): a faixa do caixa, o vendedor do
 # Caixa em botoes, o Consumidor final ja escolhido, "Mais opcoes", as teclas junto do campo, o
 # celular e a TROCA (que nenhum roteiro cobria e que a T1 partiu em blocos).
 #

@@ -11,7 +11,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 
 /**
  * Módulo 31, missão 3: a remessa para leilão, feira ou evento. Ver
- * docs/superpowers/specs/2026-08-28-modulo-31-missao-3-leilao-design.md.
+ * `2026-08-28-modulo-31-missao-3-leilao-design.md` (no histórico do git).
  *
  * A frase do cliente que este arquivo existe para obedecer: "o simples envio
  * de animais para um evento não será considerado venda. Primeiro deverá

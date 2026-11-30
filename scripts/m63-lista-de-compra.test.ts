@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 exigirBancoLocal();
 
 /**
- * Módulo 36: Minha Lista de Compra (docs/superpowers/specs/2026-09-11-modulo-36-lista-de-compra.md).
+ * Módulo 36: Minha Lista de Compra (`2026-09-11-modulo-36-lista-de-compra.md` (no histórico do git)).
  *
  * Escrita ÀS CEGAS: a partir do contrato do briefing e da spec (que é
  * documento de produto, não implementação), sem ler

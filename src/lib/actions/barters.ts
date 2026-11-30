@@ -9,7 +9,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 
 /**
  * Módulo 31, missão 4: a permuta. Ver
- * docs/superpowers/specs/2026-08-28-modulo-31-missao-4-permuta-design.md.
+ * `2026-08-28-modulo-31-missao-4-permuta-design.md` (no histórico do git).
  *
  * A exigência dura do §12.6: "a permuta deverá ser registrada como uma única
  * negociação. O produtor não deverá precisar criar manualmente uma venda e

@@ -10,7 +10,7 @@ import { paginaPermitidaAoSoDaLoja } from "@/lib/emporio/paginas-do-so-da-loja";
  * projeto por misturar isso com gate de sessão/billing e busca de dados).
  * Função pura: só depende de role/perfis, testável sem sessão nem Prisma.
  *
- * Fase 1 do briefing de layout (docs/design/briefing-novo-layout.md):
+ * Fase 1 do briefing de layout (`briefing-novo-layout.md` (no histórico do git)):
  * reagrupa os 12 links planos de sempre em 7 entradas, seguindo a IA do
  * mockup do cliente. Nenhuma regra de permissão nova: "Configurações da
  * conta" aponta pro hub /configuracoes, que já é gated por
@@ -93,8 +93,8 @@ function montarItens({
     { kind: "link", href: "/meu-dia", label: "Meu Dia", icon: "home", show: true },
     { kind: "link", href: "/dashboard", label: "Painel", icon: "painel", show: true },
     // "Minha Fazenda" (Módulo 29): tela própria de cadastro da fazenda +
-    // pastos, ponto de partida do sistema (docs/Minha Fazenda —
-    // Especificação Funcional.doc). Antes deste módulo, "Minha Fazenda" era
+    // pastos, ponto de partida do sistema (documento do cliente "Minha
+    // Fazenda", no histórico do git). Antes deste módulo, "Minha Fazenda" era
     // o nome do grupo abaixo (Rebanho/Máquinas/.../Alertas): renomeado pra
     // "Operação" pra não colidir com o novo significado (decisão do
     // usuário, 2026-08-04).

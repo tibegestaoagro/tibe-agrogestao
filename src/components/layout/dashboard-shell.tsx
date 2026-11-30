@@ -17,7 +17,7 @@ import type { BillingAccess } from "@/lib/billing-access";
  * abrir/fechar o menu no celular, já que o painel é usado majoritariamente
  * pelo WhatsApp/celular, não desktop.
  *
- * Briefing de layout (docs/design/briefing-novo-layout.md): seletor de
+ * Briefing de layout (`briefing-novo-layout.md` (no histórico do git)): seletor de
  * propriedade e menu de conta (Perfil/Minha senha/Sair) no topo, seção 12;
  * nome do tenant/usuário e os atalhos de senha/logout continuam TAMBÉM no
  * rodapé da sidebar (Fase 1): os dois elementos coexistem no mockup.

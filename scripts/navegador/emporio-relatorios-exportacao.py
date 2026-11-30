@@ -2,7 +2,7 @@
 # (Modulo 39, Q268 a Q273): faturamento por origem, planilha e PDF dos relatorios
 # do dinheiro, grafico do fluxo projetado, custo do cartao no Resultado e contas
 # sem vencimento.
-# docs/superpowers/specs/2026-11-09-emporio-relatorios-e-limpeza-design.md
+# `2026-11-09-emporio-relatorios-e-limpeza-design.md` (no histórico do git)
 #
 # Os numeros do cenario (a "Rel Loja"), conferidos na tela, na API e no arquivo:
 #   balcao: 3 vendas, R$ 500,00 de faturamento, sem frete, 62,5%

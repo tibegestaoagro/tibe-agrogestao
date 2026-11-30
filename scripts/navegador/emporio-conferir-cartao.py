@@ -1,5 +1,5 @@
 # Validacao viva da conferencia do cartao do Meu Emporio (Modulo 39, frente B, Q349 a Q353):
-# docs/superpowers/specs/2026-11-17-emporio-conferir-cartao-design.md
+# `2026-11-17-emporio-conferir-cartao-design.md` (no histórico do git)
 #
 #   1. A receber, Cartoes a receber: as parcelas com os selos Prevista, A conferir, Atrasada e Conferida, com as
 #      datas calculadas de HOJE em Brasilia e do proximo dia util (conferidas aqui contra uma conta independente)

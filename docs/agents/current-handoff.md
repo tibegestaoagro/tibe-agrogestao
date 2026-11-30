@@ -42,7 +42,7 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   `?loja=` troca a loja do topo inteiro.
 
   **Onda 7 (manual, desenho §6): em produção desde 28/11** (merge autorizado, até `5e0d8f04`; CI e Vercel verdes). Plano
-  `docs/superpowers/plans/2026-11-28-emporio-ux-onda7-manual.md` e anexo
+  `2026-11-28-emporio-ux-onda7-manual.md` (no histórico do git) e anexo
   `...-onda7-levantamento.md`. Decisões do usuário: fundir as partes onde a
   tela fundiu; figuras novas (seletor "Loja: Todas", Estatísticas, Vender com
   Mais opções, Início novo); Lojas diz "Nova loja" e "Editar loja"; os 8 GIFs
@@ -91,7 +91,7 @@ real da Stone.
 
 0. Central do Milho (orientação entregue ao usuário em 16/11):
    cadastrar taxas do cartão e editar as vendas lançadas como fiado; converter
-   os produtos de granel. Vídeo em `docs/financeiro-reuniao/` (fora do git).
+   os produtos de granel. Transcrição em `docs/financeiro-reuniao/` (fora do git).
    Contas PIX: a Agromax cadastra as contas PIX das lojas e do site (CNPJ,
    favorecido, onde vale) e define a padrão de cada loja.
    Franqueado: em produção desde 23/11, a Agromax testa (Caixa
@@ -194,8 +194,8 @@ celular. Missões 3 e 4 congeladas no classificador.
 
 ## Últimas rodadas
 
+- 30/11: limpeza de `docs/` (o que já está em produção saiu; segue no git; vídeos apagados), na branch `ux-emporio`, sem merge. Detalhe em `historico/2026-11.md`.
 - 28/11 (2): onda 7 da UX do Empório (manual) em produção (merge e push autorizados na conversa).
 - 28/11: onda 6 da UX do Empório (loja no topo) em produção (merge e push autorizados na conversa).
 - 27/11: onda 5 da UX do Empório (Estatísticas) em produção (merge e push autorizados na conversa).
 - 26/11: ondas 2 e 3 da UX do Empório em produção (merges autorizados na conversa); onda 4 em produção em 27/11 (merge autorizado na conversa).
-- 24/11 (2): UX do Empório: entrevista, diagnóstico, mockups e desenho; nada em produção.

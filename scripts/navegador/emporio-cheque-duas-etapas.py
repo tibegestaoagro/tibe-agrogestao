@@ -1,5 +1,5 @@
 # Validacao viva do cheque em duas etapas do Meu Emporio (Modulo 39, frente C, Q354 a Q356):
-# docs/superpowers/specs/2026-11-18-emporio-cheque-duas-etapas-design.md
+# `2026-11-18-emporio-cheque-duas-etapas-design.md` (no histórico do git)
 #
 #   1. Balcao: venda com dois cheques so com valor e nome (o bloco "Tenho os dados do cheque" recolhido, o segundo
 #      cheque em nome de outra pessoa); a venda fecha

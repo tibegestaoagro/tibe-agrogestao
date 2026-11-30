@@ -1,5 +1,5 @@
 # Validacao viva da curva ABC no Relatorios e da paginacao dos Orcamentos do Meu Emporio (Modulo 39, frente H,
-# Q362 a Q365): docs/superpowers/specs/2026-11-18-emporio-curva-abc-design.md
+# Q362 a Q365): `2026-11-18-emporio-curva-abc-design.md` (no histórico do git)
 #
 # Os valores esperados sao contas feitas a mao a partir do cenario (ver o cabecalho de
 # scripts/_cenario-emporio-curva-abc.ts), nunca copiadas da resposta do app.

@@ -7,7 +7,7 @@ exigirBancoLocal();
  * M115: Módulo 39 (Meu Empório), granel em qualquer peso e atacado na mesma saca (Q319 a Q324).
  * Roda: `npm run test:m115`
  *
- * Escrita só da spec docs/superpowers/specs/2026-11-13-emporio-granel-e-atacado-design.md, do plano e do
+ * Escrita só da spec `2026-11-13-emporio-granel-e-atacado-design.md` (no histórico do git), do plano e do
  * contrato do briefing, sem ler a implementação nova. Conversão por `emporio-conversao.ts` e pela rota
  * `/api/v1/emporio/products/[id]/convert-unit`; vendas, compra, transferência e estoque pelas actions já existentes
  * ou pelas rotas (Request construído).

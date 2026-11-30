@@ -332,7 +332,7 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
 ### 5.32 Empório, decisões pendentes de 23/11 (Q374 a Q384): o que ficou para depois
 
 Registrado em 23/11/2026 (spec
-`docs/superpowers/specs/2026-11-23-emporio-decisoes-pendentes.md`), em produção
+`2026-11-23-emporio-decisoes-pendentes.md` (no histórico do git)), em produção
 desde 23/11. As sobras abaixo saíram na branch `next-16-4-6-sobras-5-32`.
 
 - **Fechado em 23/11:** a migração
@@ -356,7 +356,7 @@ desde 23/11. As sobras abaixo saíram na branch `next-16-4-6-sobras-5-32`.
 ### 5.31 Empório, sobras sem a Agromax: o que ficou para depois
 
 Registrado em 20/11/2026, na branch `emporio-sobras-sem-agromax` (plano
-`docs/superpowers/plans/2026-11-20-emporio-sobras-sem-agromax.md`, suíte
+`2026-11-20-emporio-sobras-sem-agromax.md` (no histórico do git), suíte
 `m128`). Ela fechou das 5.23, 5.25, 5.28 e 5.30 tudo o que não depende de
 equipamento real. Juiz 6/10, os dois importantes corrigidos numa leva: o
 boleto pago com data futura não ficava agendado na ficha do cliente (agora
@@ -365,7 +365,7 @@ para o Gestor da loja (agora vai ao rodapé).
 
 **D1 a D7 confirmadas pelo usuário em 23/11/2026 (Q374)**, e as sobras abaixo
 marcadas "Fechado" saíram na branch `emporio-decisoes-pendentes` (spec
-`docs/superpowers/specs/2026-11-23-emporio-decisoes-pendentes.md`).
+`2026-11-23-emporio-decisoes-pendentes.md` (no histórico do git)).
 
 Decisões do coordenador, confirmadas em 23/11: D1 "Agendados" do extrato
 só até o fim do período (os de depois ficam na Projeção); D2 compensar antes
@@ -405,7 +405,7 @@ curva ficam como estão.
 ### 5.30 Empório, data da baixa (Q370 a Q373): o que ficou para depois
 
 Registrado em 19/11/2026, na branch `emporio-data-da-baixa` (plano
-`docs/superpowers/plans/2026-11-19-emporio-data-da-baixa.md`; juiz 7/10, os
+`2026-11-19-emporio-data-da-baixa.md` (no histórico do git); juiz 7/10, os
 quatro importantes corrigidos numa leva). **Fechada em 20/11/2026** pela 5.31:
 abertura do extrato limitada a hoje, Agendados do período, marca de agendado
 nos Movimentos e na ficha do cliente, ordem entre depósito e compensação,
@@ -416,7 +416,7 @@ no saldo, e o Gestor só com data passada no boleto (decisão do usuário em
 ### 5.29 Empório, sobras das frentes B, C, D e H (Q368, Q369): o que ficou para depois
 
 Registrado em 19/11/2026, na branch `emporio-sobras-gestaoclick` (plano
-`docs/superpowers/plans/2026-11-19-emporio-sobras-gestaoclick.md`; juiz 7/10,
+`2026-11-19-emporio-sobras-gestaoclick.md` (no histórico do git); juiz 7/10,
 o importante corrigido: estorno de parcela conferida em zero dava 500). Ela
 fechou das 5.23, 5.24, 5.25 e 5.28: estorno da conferida (Q368), ordem da
 carteira (Q369), link "A completar", frase das anteriores, aviso das barras,

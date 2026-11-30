@@ -2,7 +2,7 @@
 tipo: referencia
 data: 2026-08-31
 tags: [ambiente, spec, documento-do-cliente]
-origem: docs/area-funcional-confinamento/
+origem: docs/area-funcional-confinamento/ (no histórico do git)
 ---
 
 # Dá para ler os `.docx` do cliente com `unzip`, sem instalar nada
@@ -11,8 +11,8 @@ origem: docs/area-funcional-confinamento/
 
 As specs deste projeto citam os documentos do cliente **por parágrafo**
 (`§12.7`, `§17.9`), e esses documentos são `.docx`: o Módulo 31 nasceu de
-`docs/moduloNegociacao/`, e os próximos vêm de
-`docs/area-funcional-confinamento/`.
+`docs/moduloNegociacao/` (no histórico do git), e os próximos vêm de
+`docs/area-funcional-confinamento/` (no histórico do git).
 
 A ferramenta de leitura do agente não abre `.docx`, e **não há Python neste
 ambiente** (`python` cai no atalho da Microsoft Store). Isso parecia um

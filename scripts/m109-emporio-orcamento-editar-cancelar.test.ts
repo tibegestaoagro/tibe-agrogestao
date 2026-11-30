@@ -7,7 +7,7 @@ exigirBancoLocal();
  * M109: Módulo 39 (Meu Empório), editar, cancelar e refazer orçamento (Q285 a Q290).
  * Roda: `npm run test:m109`
  *
- * Escrita só da spec docs/superpowers/specs/2026-11-10-emporio-editar-e-cancelar-orcamento-design.md,
+ * Escrita só da spec `2026-11-10-emporio-editar-e-cancelar-orcamento-design.md` (no histórico do git),
  * sem ler a implementação. Tudo passa pela ROTA (Request construído).
  *
  * Seção 1: editar um orçamento aberto (itens, número, validade, preço de hoje, histórico).

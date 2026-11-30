@@ -15,7 +15,8 @@ paths:
 
 Branch `rebanho-livro-razao`. Spec:
 [docs/specs/module-30-rebanho-livro-razao.md](docs/specs/module-30-rebanho-livro-razao.md).
-Origem: 2 documentos do cliente em `docs/Modulo Rebanho/` (versionados).
+Origem: 2 documentos do cliente em `docs/Modulo Rebanho/` (apagados de `docs/`
+em 30/11/2026; seguem no histórico do git).
 
 **A regra central: o saldo do rebanho NUNCA é gravado.** A quantidade de cada
 posição é a soma das movimentações em `HerdMovement`. Se você se pegar
@@ -51,8 +52,8 @@ regra está voltando para o modelo antigo.
 ## Minha Fazenda (Módulo 29, 2026-08-04)
 
 Área nova pedida pelo cliente (documento funcional enviado pelo cliente,
-arquivo `.doc` binário em `docs/`, versionado no git para preservar a
-origem):
+arquivo `.doc` binário apagado de `docs/` em 30/11/2026, que segue no
+histórico do git):
 cadastro da fazenda em si (nome, tamanho total, município, distrito) e sua
 divisão em pastos (nome + tamanho cada). Objetivo do cliente: "o ponto de
 partida para o restante do sistema" (rebanho, pastos, compromissos, receitas,

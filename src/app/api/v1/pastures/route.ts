@@ -10,7 +10,7 @@ import { withApi } from "@/lib/route";
  * GET  /api/v1/pastures?property_id=   lista pastos ativos de uma fazenda (Módulo 29)
  * POST /api/v1/pastures                cria pasto
  *
- * Escopo V1 (docs/Minha Fazenda — Especificação Funcional.doc): só cadastro
+ * Escopo V1 (documento do cliente "Minha Fazenda", no histórico do git): só cadastro
  * (nome + tamanho). Reusa o guard de "rebanho" (mesmo módulo de permissão de
  * Property, já que Pasture é filho de Property e o PRD não define um módulo
  * de permissão próprio para "Minha Fazenda").

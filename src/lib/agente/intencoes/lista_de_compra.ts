@@ -3,7 +3,7 @@ import type { IntencaoDef } from "./tipos";
 /**
  * Minha Lista de Compra (Módulo 36, §17): anotar, ver, tirar e riscar o que
  * foi comprado. Handler: whatsapp-handlers/lista-de-compra.ts. Exemplos do
- * documento do cliente (docs/modulo-lista-de-compras/, §17), citados no
+ * documento do cliente (docs/modulo-lista-de-compras/ (no histórico do git), §17), citados no
  * catálogo docs/agents/agente-whatsapp/catalogo-estoque-dia.md.
  *
  * A quantidade da lista é lida com `num`, que lê o número brasileiro ("2.000" é 2000). A

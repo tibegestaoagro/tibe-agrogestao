@@ -9,7 +9,7 @@ exigirBancoLocal();
  * M131: Módulo 39 (Meu Empório), UX onda 2: a leitura do Início (`lerInicioAction`, `GET /api/v1/emporio/inicio`).
  * Roda: `npm run test:m131`
  *
- * Escrita só do plano docs/superpowers/plans/2026-11-25-emporio-ux-onda2-inicio.md (T1) e do
+ * Escrita só do plano `2026-11-25-emporio-ux-onda2-inicio.md` (no histórico do git) (T1) e do
  * desenho §5.5, sem ler a implementação.
  *
  * Seção 1: quem vê qual coluna (função pura, sem banco).

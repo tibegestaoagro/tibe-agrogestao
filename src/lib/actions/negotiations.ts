@@ -13,7 +13,7 @@ import { prazoVencido } from "@/lib/dia-calendario";
 import type { FormaDePagamento } from "@/lib/formas-de-pagamento";
 
 /**
- * Área Negociações (docs/moduloNegociacao), missão 1: negócio de gado.
+ * Área Negociações (docs/moduloNegociacao (no histórico do git)), missão 1: negócio de gado.
  *
  * A DECISÃO CENTRAL, tomada com o usuário por grilling em 2026-08-11: a
  * Negociação é um **envelope comercial**, não a fonte da verdade. O §17.1 pede

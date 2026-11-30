@@ -1,6 +1,6 @@
 # Validacao viva do plano 3 da Frente 3 do Meu Empório (Modulo 39, plano
 # 2026-11-06, pedido para entrega e romaneio; spec
-# docs/superpowers/specs/2026-11-06-emporio-clientes-fornecedores-romaneio-design.md):
+# `2026-11-06-emporio-clientes-fornecedores-romaneio-design.md` (no histórico do git)):
 # o orçamento e a venda carregam a marca "Pedido para entrega" com o endereço, o
 # romaneio sai sem preço em A4 e na bobina de 58 mm, e quem fatura muda o
 # pedido de uma venda fechada.

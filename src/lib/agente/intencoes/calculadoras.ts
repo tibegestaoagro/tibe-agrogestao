@@ -3,7 +3,7 @@ import type { IntencaoDef } from "./tipos";
 /**
  * Calculadora (Módulo 37, §40): contas de planejamento que não gravam nada.
  * Handler: whatsapp-handlers/calculadora.ts. Exemplos do documento do
- * cliente (docs/modulo-calculadora/, §40), citados no catálogo
+ * cliente (docs/modulo-calculadora/ (no histórico do git), §40), citados no catálogo
  * docs/agents/agente-whatsapp/catalogo-estoque-dia.md.
  *
  * O handler não guarda pendente: pergunta só o que falta, e a resposta

@@ -1,7 +1,7 @@
 # Teste no aparelho: Estoque e produtos (Módulo 31, missão 2)
 
 Roteiro para o Dilton rodar do celular. Mesmo formato do
-[roteiro de Negociações](roteiro-aparelho-negociacoes.md), que achou 2 bugs de
+roteiro de Negociações (no histórico do git), que achou 2 bugs de
 código que nenhuma suíte pegou.
 
 Mande uma mensagem por vez e espere a resposta (leva uns 20 a 30 segundos, por

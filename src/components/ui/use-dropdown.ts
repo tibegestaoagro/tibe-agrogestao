@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
  * Estado mínimo de um dropdown (trigger + painel flutuante): fecha ao
  * clicar fora ou apertar Escape. Sem dependência do Radix (o registry do
  * shadcn gera classes `oklch(...)` incompatíveis com o Tailwind v3 deste
- * projeto, ver docs/design/briefing-novo-layout.md seção 3): componente
+ * projeto, ver `briefing-novo-layout.md` (no histórico do git) seção 3): componente
  * escrito à mão, mesmo padrão do resto de `src/components/ui`.
  */
 export function useDropdown<T extends HTMLElement = HTMLDivElement>() {

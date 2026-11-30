@@ -21,7 +21,7 @@ exigirBancoLocal();
 /**
  * Popula o tenant Da Mata Sementes (dev) com ~2 anos de histórico simulado
  * (rebanho, financeiro, máquinas, lavoura, prestador, Meu Dia), pra validar
- * o novo layout (docs/design/briefing-novo-layout.md) contra uma tela com
+ * o novo layout (`briefing-novo-layout.md` (no histórico do git)) contra uma tela com
  * dado de verdade, não zeros. Roda: `npm run seed:demo`.
  *
  * Escreve direto pelo client BASE (`prisma`) com `tenant_id` explícito, não

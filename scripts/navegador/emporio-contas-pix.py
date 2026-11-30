@@ -1,5 +1,5 @@
 # Validacao viva das contas PIX escolhidas no lancamento do Meu Emporio (Modulo 39, Q310 a Q317):
-# docs/superpowers/specs/2026-11-13-emporio-contas-pix-design.md
+# `2026-11-13-emporio-contas-pix-design.md` (no histórico do git)
 #
 #   1. Caixa > Contas bancarias (dono): CNPJ formatado, favorecido e "Vale para PIX em" na tabela;
 #      cadastro com "Lojas escolhidas" sem loja (recusa embaixo de Lojas), CNPJ invalido (recusa do

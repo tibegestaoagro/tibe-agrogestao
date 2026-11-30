@@ -173,7 +173,7 @@ enum HerdMovementType {
 /// motivo de `permuta_entrada` no estoque, e dos próprios eixos de situação e
 /// dono, criados na fase 1.
 ///
-/// `confinamento` (fase 3, docs/superpowers/specs/2026-08-31-confinamento-fase-3-do-modulo-30.md)
+/// `confinamento` (fase 3, `2026-08-31-confinamento-fase-3-do-modulo-30.md` (no histórico do git))
 /// é o confinamento PRÓPRIO do produtor. `boitel` já existia e continua
 /// separado: são dois tipos de `ConfinementSite.type`, mas a estadia em si já
 /// discriminava por dono/local antes de a tabela existir, e manter os dois
@@ -2383,7 +2383,8 @@ model Property {
 }
 
 // Módulo 29 ("Minha Fazenda"): divisão da propriedade em áreas de pastagem,
-// conforme docs/Minha Fazenda — Especificação Funcional.doc. Entidade nova,
+// conforme o documento do cliente "Minha Fazenda, Especificação Funcional"
+// (no histórico do git). Entidade nova,
 // sem relação com Plot/"Talhão" (que é do domínio de Lavoura/CropCycle):
 // mesma forma superficial ("área dentro de uma propriedade"), domínios
 // diferentes, não conflatar. V1 é só cadastro (nome + tamanho); vínculos
@@ -3586,7 +3587,7 @@ model HerdMovement {
 }
 
 /// Cadastro do local de confinamento (fase 3 do Módulo 30, §5 e §29 da spec
-/// docs/superpowers/specs/2026-08-31-confinamento-fase-3-do-modulo-30.md).
+/// `2026-08-31-confinamento-fase-3-do-modulo-30.md` (no histórico do git)).
 ///
 /// Existe porque o boitel (fase 2) guardava local só como texto livre na
 /// própria `HerdStay`, e o §25 da spec pede "quantos lotes ativos por local"
@@ -3632,7 +3633,7 @@ model ConfinementSite {
 
 /// Uma ESTADIA: as cabeças estão fora do normal, temporariamente, e isso
 /// termina. Fase 2 do Módulo 30, ver
-/// docs/superpowers/specs/2026-08-27-modulo-30-fase-2-design.md.
+/// `2026-08-27-modulo-30-fase-2-design.md` (no histórico do git).
 ///
 /// Existe porque o encerramento exige IDENTIDADE. O documento do cliente manda
 /// a soma dos destinos (vendidos, retornados, outros) bater com a quantidade
@@ -3711,7 +3712,7 @@ model HerdStay {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Área Negociações (docs/moduloNegociacao). Decisões tomadas com o usuário em
+// Área Negociações (docs/moduloNegociacao (no histórico do git)). Decisões tomadas com o usuário em
 // 2026-08-11, por grilling, 12 perguntas em 3 rodadas.
 //
 // A DECISÃO CENTRAL: a Negociação é um ENVELOPE COMERCIAL, não a fonte da
@@ -4483,7 +4484,7 @@ model MilkCharge {
 
 // ─────────────────────────────────────────────────────────────
 // Módulo 33: Mão de Obra, fase 1 (o trabalhador fixo).
-// Ver docs/superpowers/specs/2026-09-02-mao-de-obra-e-servicos-com-maquinas-design.md
+// Ver `2026-09-02-mao-de-obra-e-servicos-com-maquinas-design.md` (no histórico do git)
 //
 // NÃO é folha de pagamento. Os §35 e §41 do documento do cliente excluem
 // eSocial, FGTS, INSS, férias, 13º, rescisão, ponto e banco de horas, e essa
@@ -4589,7 +4590,7 @@ model Worker {
 
 // ─────────────────────────────────────────────────────────────
 // Módulo 33, fase 2: o serviço contratado de terceiro.
-// Ver docs/superpowers/specs/2026-09-02-mao-de-obra-e-servicos-com-maquinas-design.md
+// Ver `2026-09-02-mao-de-obra-e-servicos-com-maquinas-design.md` (no histórico do git)
 //
 // NENHUM SALDO MORA AQUI (invariante 2). `unit_price` e `agreed_amount` são o
 // COMBINADO, dado de entrada, não soma: mesma razão de `Negotiation.amount` e

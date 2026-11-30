@@ -1,7 +1,7 @@
 # Desenho: UX e UI do Meu Empório (navegação, Início, Vender, Dinheiro, Estatísticas)
 
 Data: 2026-11-24. Branch: `ux-emporio`. Base: o briefing
-[2026-11-24-emporio-ux-briefing.md](2026-11-24-emporio-ux-briefing.md), com a
+2026-11-24-emporio-ux-briefing.md (no histórico do git), com a
 entrevista, o diagnóstico das 45 telas e as aprovações dos mockups. Spec do
 módulo: [../../specs/module-39-meu-emporio.md](../../specs/module-39-meu-emporio.md)
 (decisões até a Q386). Os números de decisão desta frente começam na **Q387**.
@@ -363,8 +363,8 @@ que some redireciona (§5.11). *(Decisão da sessão, na revisão do desenho.)*
   continuam verdes (vários procuram rótulos e caminhos que vão mudar: ajustar
   junto); roteiro novo provado nos dois sentidos; fotos de cada tela por papel
   (gestor, caixa, dono, financeiro), no computador e no celular.
-- Os mockups aprovados estão em
-  [mockups/2026-11-24-emporio-ux/](mockups/2026-11-24-emporio-ux/)
+- Os mockups aprovados ficavam em `mockups/2026-11-24-emporio-ux/`
+  (no histórico do git desde 30/11/2026: as sete ondas estão em produção)
   (`menu-inicio.html`, `vender.html`, `estatisticas.html`; abrir no
   navegador). São a referência de hierarquia e posição. Onde divergem deste
   texto, vale o texto: o `vender.html` mostra a Caixa como vendedora, o que a

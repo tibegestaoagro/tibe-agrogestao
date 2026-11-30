@@ -1,6 +1,6 @@
 # Módulo 32: Área Leite
 
-**Origem:** `docs/area-funcional-confinamento/` (o arquivo da Área Leite, versão
+**Origem:** `docs/area-funcional-confinamento/` (no histórico do git) (o arquivo da Área Leite, versão
 0.2, 40 seções e 30 critérios de aceite). O nome do arquivo tem travessão, por
 isso não é citado literalmente aqui; leia com:
 

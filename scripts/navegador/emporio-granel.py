@@ -1,5 +1,5 @@
 # Validacao viva do granel em qualquer peso e do atacado na mesma saca (Modulo 39, Q319 a Q324):
-# docs/superpowers/specs/2026-11-13-emporio-granel-e-atacado-design.md
+# `2026-11-13-emporio-granel-e-atacado-design.md` (no histórico do git)
 #
 #   1. Produto A (saca de 15 kg), dono: "Converter para quilo" abre a previa (1 saca = 15 kg, saldo 10 -> 150,
 #      custo / 15, GRANEL 0,068 -> 1,02 kg com "confira", a saca 1 -> 15); converter, o botao some

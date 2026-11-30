@@ -1,7 +1,7 @@
 # Validacao viva do total do orcamento na tela, do orcamento so com nome e telefone e do endereco pelo CEP
 # (Modulo 39, Q335 a Q340):
-# docs/superpowers/specs/2026-11-16-emporio-orcamento-total-e-cadastro-leve-design.md
-# docs/superpowers/specs/2026-11-16-endereco-pelo-cep-design.md
+# `2026-11-16-emporio-orcamento-total-e-cadastro-leve-design.md` (no histórico do git)
+# `2026-11-16-endereco-pelo-cep-design.md` (no histórico do git)
 #
 #   1. Q335: balcao em modo orcamento, 2 kg a R$ 20,00 e frete de R$ 15,00: o resumo na tela mostra
 #      Itens, Frete e "Total do orcamento" R$ 55,00, e a barra de baixo mostra o mesmo total com frete

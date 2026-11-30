@@ -2,7 +2,7 @@
 tipo: licao
 data: 2026-11-08
 tags: [emporio, financeiro, despesa-fixa, rateio, juiz]
-origem: docs/superpowers/plans/2026-11-08-emporio-financeiro-entrega-4.md
+origem: `2026-11-08-emporio-financeiro-entrega-4.md` (no histórico do git)
 ---
 
 # O mês que já tem conta paga não se recalcula: o juiz achou o mesmo buraco três vezes

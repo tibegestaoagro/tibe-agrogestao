@@ -20,7 +20,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 
 /**
  * As estadias temporárias do rebanho (Módulo 30, fase 2). Ver
- * docs/superpowers/specs/2026-08-27-modulo-30-fase-2-design.md.
+ * `2026-08-27-modulo-30-fase-2-design.md` (no histórico do git).
  *
  * A estadia guarda a IDENTIDADE e os atributos do episódio; a quantidade
  * continua sendo a soma das movimentações que apontam para ela (invariante 2),
@@ -51,7 +51,7 @@ export type OpenStayInput = {
   notes?: string | null;
   recorded_by_user_id?: string | null;
   /**
-   * Fase 3 (confinamento, docs/superpowers/specs/2026-08-31-confinamento-fase-3-do-modulo-30.md).
+   * Fase 3 (confinamento, `2026-08-31-confinamento-fase-3-do-modulo-30.md` (no histórico do git)).
    * Aponta para o `ConfinementSite` cadastrado. Opcional: os outros quatro
    * tipos de estadia não têm site cadastrado, e continuam sem ele.
    */
@@ -86,7 +86,7 @@ const COBRANCA: Partial<
   pasto_terceiro: { entry_type: "expense", category: "Arrendamento de pasto", related_module: "rebanho" },
   /**
    * Boitel É confinamento em instalação de terceiro (§15 do documento do
-   * cliente, `docs/area-funcional-confinamento/Área Funcional Confinamento.docx`):
+   * cliente, `docs/area-funcional-confinamento/Área Funcional Confinamento.docx` (no histórico do git)):
    * a cobrança dele é custo da área Confinamento, não do Rebanho. Mudado em
    * 31/08; vale só para lançamento NOVO, de propósito: as contas de boitel já
    * gravadas em produção antes desta data continuam em "rebanho", e essa

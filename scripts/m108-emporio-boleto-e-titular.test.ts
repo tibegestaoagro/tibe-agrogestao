@@ -7,7 +7,7 @@ exigirBancoLocal();
  * M108: Módulo 39 (Meu Empório), boleto na venda e titular do cheque (Q278 a Q284).
  * Roda: `npm run test:m108`
  *
- * Escrita só da spec docs/superpowers/specs/2026-11-10-emporio-boleto-e-titular-do-cheque-design.md,
+ * Escrita só da spec `2026-11-10-emporio-boleto-e-titular-do-cheque-design.md` (no histórico do git),
  * sem ler a implementação. Tudo o que está sob prova passa pela ROTA (Request construído).
  *
  * Seção 1: venda com boleto em duas parcelas.

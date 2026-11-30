@@ -277,7 +277,7 @@ Fracionáveis: saca, quilograma, litro, tonelada, metro, outro.
 
 7. **Frases**:
    - "Comprei 10 sacas de sal do Zé por 1200, para pagar dia 10" (cabeçalho do handler e `EXEMPLO_POR_GESTO`; `ajuda` usa a mesma com "pra pagar").
-   - "Comprei 10 sacas de sal por 1.800 reais." (docx `docs/moduloNegociacao/`, §18.3)
+   - "Comprei 10 sacas de sal por 1.800 reais." (docx `docs/moduloNegociacao/` (no histórico do git), §18.3)
    - "Comprei 20 sacas de adubo." seguido de "Qual foi o valor total da compra?" (§18.6; o texto real do handler é "Por quanto você comprou 20 sacas de Adubo?")
    - "comprei sal por 3.000 em 3 vezes" (comentário de parcelas no handler)
    - "comprei 2.000 kg de racao" (comentário de `lerQuantidade`)
@@ -317,7 +317,7 @@ Fracionáveis: saca, quilograma, litro, tonelada, metro, outro.
    "não"/"cancela" continua cancelando. Sucesso:
    `"✅ Anotei: 2 sacas de Sal mineral usadas em Fazenda X. Restam 8 sacas."`,
    `auxiliary_data: { movement_id, saldo }`, `action_taken: "registrar_uso_estoque:ok"`.
-   **DIVERGÊNCIA** com o docx (`docs/moduloNegociacao/` §18.4), que mostra
+   **DIVERGÊNCIA** com o docx (`docs/moduloNegociacao/` (no histórico do git) §18.4), que mostra
    "Deseja registrar a utilização de 1 saca...?": decisão de código (§10.3, comentário do handler).
 
 5. **Pendente**: sim, só para campos faltantes (§1.0).
@@ -328,7 +328,7 @@ Fracionáveis: saca, quilograma, litro, tonelada, metro, outro.
    - "Usei uma saca de sal." (docx §10.3 e §18.4; atenção: "uma" precisa chegar como `1`)
    - "usei 2 sacas de sal mineral no lote do curral" (`EXEMPLO_POR_GESTO` e `ajuda`)
    - "usei 2,5 sacas" (comentário de `lerQuantidade`)
-   - "Usei diesel no trator." (docx `docs/modulo-meu-dia/` §36, entrada universal)
+   - "Usei diesel no trator." (docx `docs/modulo-meu-dia/` (no histórico do git) §36, entrada universal)
 
 8. **Vizinhas**: `ajustar_estoque` (informa o que EXISTE, não o que saiu);
    `registrar_negocio_produto` com `tipo: venda` (sai com dinheiro); consumo de
@@ -373,7 +373,7 @@ Fracionáveis: saca, quilograma, litro, tonelada, metro, outro.
    - "Contei e tem só 6 sacas de sal" (cabeçalho do handler)
    - "contei e tem 8 sacas de sal mineral" (`EXEMPLO_POR_GESTO`)
    - "contei e tem só 6 sacas de sal" (`ajuda`)
-   - "O sistema mostra 9 sacas, mas existem 8." (docx `docs/moduloNegociacao/` §10.6)
+   - "O sistema mostra 9 sacas, mas existem 8." (docx `docs/moduloNegociacao/` (no histórico do git) §10.6)
    - "contei 1.500" deve virar 1500 (`scripts/m38-estoque-whatsapp.test.ts`, linha 535)
    - Caso proibido: "faltaram 2 sacas" (guia do n8n §4 e comentário do handler)
 
@@ -459,7 +459,7 @@ Unidade válida é o **id** de `STOCK_UNITS` (`src/lib/stock/units.ts`): `saca`,
 
 6. **Permissão**: `rebanho`, escrita, perfil `fazenda`.
 
-7. **Frases** (docx `docs/modulo-lista-de-compras/` §17 e §19.7):
+7. **Frases** (docx `docs/modulo-lista-de-compras/` (no histórico do git) §17 e §19.7):
    - "Coloca 10 sacas de sal na minha lista."
    - "Preciso comprar arame." (sem quantidade)
    - "Coloca na lista 2 rolos de arame, 5 litros de óleo e uma correia para o trator." (três itens; `scripts/m63-lista-de-compra.test.ts` seção 15 manda `itens` com `unidade: "rolo"`, `"litro"`, `"unidade"`)
@@ -542,7 +542,7 @@ Unidade válida é o **id** de `STOCK_UNITS` (`src/lib/stock/units.ts`): `saca`,
 Regras comuns (`src/lib/actions/whatsapp-handlers/calculadora.ts`):
 - **Nada grava.** Nenhuma pede confirmação; `confirmed` e `explicitNo` são ignorados.
 - **Não guardam pendente.** **DIVERGÊNCIA** com a spec
-  `docs/superpowers/specs/2026-09-11-modulo-37-calculadora.md` (T11: "Reusam o mecanismo de
+  `2026-09-11-modulo-37-calculadora.md` (no histórico do git) (T11: "Reusam o mecanismo de
   pendência"). Na prática, "pergunta só o que falta" só funciona se o classificador reenviar,
   na resposta, os parâmetros já ditos antes junto com o novo.
 - Números via `lerNumeroBr` (por extenso não funciona: "um mês" precisa chegar como `30`).
@@ -568,7 +568,7 @@ Regras comuns (`src/lib/actions/whatsapp-handlers/calculadora.ts`):
    `"Quantos fios de arame essa cerca vai ter?"`, `"Qual a distancia entre os mouroes, em metros?"`.
 4. **Resposta**: `"Para 1000 metros de cerca com 5 fios e mouroes a cada 4 metros, voce vai precisar de aproximadamente:\n- N mouroes\n- N metros de arame (N rolos)\n- N kg de grampos"` (rolos só com `metros_por_rolo`).
 5. Sem pendente. 6. Permissão acima.
-7. **Frases**: "Vou fazer 1.000 metros de cerca com 5 fios." (docx `docs/modulo-calculadora/` §40); memória do cálculo "Comprimento: 1.000 m, Fios: 5, Mourões a cada 4 m" (§42).
+7. **Frases**: "Vou fazer 1.000 metros de cerca com 5 fios." (docx `docs/modulo-calculadora/` (no histórico do git) §40); memória do cálculo "Comprimento: 1.000 m, Fios: 5, Mourões a cada 4 m" (§42).
 8. **Vizinhas**: `adicionar_item_lista` ("preciso comprar arame"); `calcular_racao` não.
 
 ### 3.2 `calcular_sementes`
@@ -657,7 +657,7 @@ Nenhuma lê parâmetro, nenhuma confirma, nenhuma guarda pendente. Permissão: m
    `"Bom dia. Não tem nada marcado para hoje, e nada atrasado."`. `action_taken: "consultar_meu_dia"`.
    A saudação não usa o nome do usuário (o docx mostra "Bom dia, João").
 5. Sem pendente. 6. `tarefas` leitura.
-7. **Frases**: "O que tenho para hoje?" (docx `docs/modulo-meu-dia/` §38, e spec
+7. **Frases**: "O que tenho para hoje?" (docx `docs/modulo-meu-dia/` (no histórico do git) §38, e spec
    `2026-09-11-modulo-38-meu-dia.md` T09); `scripts/m65-meu-dia-fase-38.test.ts` chama com `parameters: {}`.
 8. **Vizinhas**: `resumo` (visão por área), `consultar_saldo` (dinheiro do mês),
    `consultar_lista_compra`.
@@ -682,7 +682,7 @@ Nenhuma lê parâmetro, nenhuma confirma, nenhuma guarda pendente. Permissão: m
 5. a 6. Como acima.
 7. **Frases**: "O que tenho essa semana?" (docx §40).
 8. **Vizinhas**: `resumo` com `contas_a_pagar` ("o que vence esta semana?" do docx
-   `docs/modulo-area-financeiro/` §43 é pergunta de dinheiro, mas a resposta de contas a
+   `docs/modulo-area-financeiro/` (no histórico do git) §43 é pergunta de dinheiro, mas a resposta de contas a
    pagar do `resumo` é do MÊS, não da semana).
 
 ### 4.4 `criar_tarefa` (NO AR)
@@ -718,7 +718,7 @@ Nenhuma lê parâmetro, nenhuma confirma, nenhuma guarda pendente. Permissão: m
 7. **Frases**:
    - "me lembra de comprar sal na quinta" (cabeçalho do handler e comentário de `whatsapp-intents.ts`)
    - "Anota consertar a porteira" (sem data, cabeçalho do handler)
-   - "Me lembra sexta de comprar vacina." gerando "Comprar vacina: sexta-feira" (docx `docs/modulo-meu-dia/` §41)
+   - "Me lembra sexta de comprar vacina." gerando "Comprar vacina: sexta-feira" (docx `docs/modulo-meu-dia/` (no histórico do git) §41)
    - "me lembra de vacinar o lote 3 amanhã" (comentário do roteador)
    - `m28`: `{title: "Comprar arame", due_date: <ISO>}`; `m65`: `{title: "Limpar o bebedouro"}`
 8. **Vizinhas**: `adicionar_item_lista` ("preciso comprar arame" sem quando); consultas do Meu
@@ -740,7 +740,7 @@ Nenhuma lê parâmetro, nenhuma confirma, nenhuma guarda pendente. Permissão: m
    Soma lançamentos com `status: "paid"` pelo `paid_at` no mês.
 4. Sem confirmação. 5. Sem pendente.
 6. **Permissão**: `financeiro`, leitura, sem perfil. Está em `INTERRUPTING` (responde mesmo com cadastro assistido aberto).
-7. **Frases**: "qual meu saldo de junho" (`ajuda`); "Quanto gastei este mês?" e "Quanto entrou este mês?" (docx `docs/modulo-area-financeiro/` §43, que a resposta cobre só no agregado).
+7. **Frases**: "qual meu saldo de junho" (`ajuda`); "Quanto gastei este mês?" e "Quanto entrou este mês?" (docx `docs/modulo-area-financeiro/` (no histórico do git) §43, que a resposta cobre só no agregado).
 8. **Vizinhas**: `consultar_rebanho` (o guia do n8n avisa: "qual meu saldo" é dinheiro);
    `consultar_estoque` ("saldo de sal"); `resumo` `financeiro`/`contas_a_pagar`/`contas_a_receber`
    ("quanto tenho para pagar?" é `resumo contas_a_pagar`, não saldo).
@@ -797,7 +797,7 @@ Nenhuma lê parâmetro, nenhuma confirma, nenhuma guarda pendente. Permissão: m
 7. **O que grava, e o limite**: sempre **despesa** (`entry_type: "expense"`), `status: "pending"`,
    vencimento **hoje**, `related_module: "geral"`. Não há receita nem "já pago".
    "Recebi 1.500 de aluguel" e "Paguei 380 reais de energia hoje" (docx
-   `docs/modulo-area-financeiro/` §42) não são representáveis fielmente: a primeira viraria
+   `docs/modulo-area-financeiro/` (no histórico do git) §42) não são representáveis fielmente: a primeira viraria
    despesa, a segunda fica pendente.
 8. **Frases**: "gastei 50 reais com ração" (guia do n8n §4); "anota uma despesa de 500 reais com diesel" (comentário de `reaisBr` em `numero-br.ts`); foto ou PDF de recibo (guia do n8n §5); "como faco pra registrar gasto?" é `ajuda`, não lançamento (`scripts/m42-execute-action-endurecido.test.ts`).
 9. **Vizinhas**: `registrar_negocio_produto` (insumo do catálogo que entra no estoque);
@@ -847,7 +847,7 @@ Nenhuma lê parâmetro, nenhuma confirma, nenhuma guarda pendente. Permissão: m
 3. **Obrigatórios**: nenhum; falta de escopo vira a pergunta de nível 1.
 4. Sem confirmação. 5. Sem pendente: o funil de 2 perguntas é reconstruído pelo classificador a partir do `recent_history`; se já perguntou e não resolveu, o guia manda emitir `ambigua`.
 6. **Permissão**: `module: null`; perfis conferidos por escopo; em `INTERRUPTING`.
-7. **Frases**: "minhas contas a pagar deste mês" vira `{"intent":"resumo","parameters":{"scope":"contas_a_pagar"}}` (guia do n8n §4.2); "me mostra o que eu tenho" (checklist do guia); "Quanto tenho para pagar?" e "Quanto tenho para receber?" (docx `docs/modulo-area-financeiro/` §42, que pedem o total, e o código entrega total do mês mais as 5 primeiras).
+7. **Frases**: "minhas contas a pagar deste mês" vira `{"intent":"resumo","parameters":{"scope":"contas_a_pagar"}}` (guia do n8n §4.2); "me mostra o que eu tenho" (checklist do guia); "Quanto tenho para pagar?" e "Quanto tenho para receber?" (docx `docs/modulo-area-financeiro/` (no histórico do git) §42, que pedem o total, e o código entrega total do mês mais as 5 primeiras).
 8. **Vizinhas**: `consultar_meu_dia` (o dia, não a área); `consultar_saldo`; `consultar_rebanho`/`consultar_estoque` (perguntas específicas); `gerar_relatorio`.
 
 ### 6.3 `ambigua`

@@ -25,7 +25,7 @@ exigirBancoLocal();
 /**
  * Módulo 38: Meu Dia (a numeração de suíte não bate com a de módulo).
  *
- * Escrita da spec `docs/superpowers/specs/2026-09-11-modulo-38-meu-dia.md`,
+ * Escrita da spec `2026-09-11-modulo-38-meu-dia.md` (no histórico do git),
  * com o caso que discrimina em cada regra, e com os três defeitos que só a
  * validação achou: a tarefa sem data que derrubaria a página, as vacinas
  * reaplicadas que apareciam como atrasadas, e a deriva do fim de mês.

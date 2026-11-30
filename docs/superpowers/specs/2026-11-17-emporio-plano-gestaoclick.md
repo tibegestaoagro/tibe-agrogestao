@@ -2,9 +2,10 @@
 
 Origem: a reunião de 09/11/2026 com a Central do Milho e a Agromax, em que o
 GestãoClick (ERP que a Central do Milho usa) foi mostrado, e os tutoriais do
-canal do GestãoClick no YouTube. A gravação, a transcrição, as telas e a
+canal do GestãoClick no YouTube. A transcrição, as legendas dos tutoriais e a
 análise completa ficam em `docs/financeiro-reuniao/`, **fora do git** (mostram
-nomes de clientes reais) e só no desktop.
+nomes de clientes reais) e só no desktop. A gravação e as telas recortadas
+foram apagadas em 30/11/2026, a pedido do usuário.
 
 O que o cliente pediu, nas palavras dele: a apresentação "bem resumida, bem
 simples", com a informação "amarrada" (abre a venda, vai ao cliente, vê as

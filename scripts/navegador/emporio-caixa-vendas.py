@@ -1,5 +1,5 @@
 # Validacao viva das vendas do turno no cartao do caixa (Modulo 39, Q325):
-# docs/superpowers/specs/2026-11-16-emporio-caixa-vendas-do-turno-design.md
+# `2026-11-16-emporio-caixa-vendas-do-turno-design.md` (no histórico do git)
 #
 #   1. Caixa (dono): o total da loja diz "Dinheiro nas gavetas (so especie)", e nao "Soma dos caixas"
 #   2. O caixa aberto da Px Loja A mostra "na gaveta: R$ 100,00" (o troco da abertura) e "Vendas do turno:

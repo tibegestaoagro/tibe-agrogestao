@@ -7,7 +7,7 @@ exigirBancoLocal();
  * M120: Módulo 39 (Meu Empório), informação amarrada (frente A, Q345 a Q348).
  * Roda: `npm run test:m120`
  *
- * Escrita só da spec docs/superpowers/specs/2026-11-17-emporio-informacao-amarrada-design.md e do
+ * Escrita só da spec `2026-11-17-emporio-informacao-amarrada-design.md` (no histórico do git) e do
  * bloco Interfaces do plano, sem ler a implementação. O que está sob prova passa pela ROTA (Request
  * construído); as fixtures passam pelas actions já existentes e por Prisma (datas). Rota que ainda não
  * existe vira falha de checagem (status 0), nunca exceção que derruba a suíte.

@@ -4,7 +4,7 @@ import type { TenantPrismaClient } from "@/lib/prisma";
 
 /**
  * Propriedade ativa escolhida no seletor do topo (briefing de layout,
- * docs/design/briefing-novo-layout.md, seção 12). Preferência de sessão via
+ * `briefing-novo-layout.md` (no histórico do git), seção 12). Preferência de sessão via
  * cookie, não um campo no banco: qual propriedade estou olhando agora não é
  * dado de negócio.
  */
