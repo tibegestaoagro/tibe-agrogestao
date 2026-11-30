@@ -18,6 +18,8 @@ import { FiadoForm } from "./_components/fiado-form";
 import { AlcadaForm } from "./_components/alcada-form";
 import { BalcaoEtiquetasForm } from "./_components/balcao-etiquetas-form";
 import { CartoesSecao } from "./_components/cartoes-secao";
+import { EmpresasSecao } from "./_components/empresas-secao";
+import { listarEmpresasAction } from "@/lib/actions/emporio-empresas";
 import { reaisBr } from "@/lib/numero-br";
 
 function enderecoDaLoja(l: EstablishmentView): string {
@@ -51,14 +53,17 @@ export default async function ConfiguracoesPage() {
 
   // As contas só quem gere loja ou cuida do dinheiro lista: para os outros, a tabela de taxas é só leitura.
   const veContas = pode(papel, "gestor_da_loja") || pode(papel, "dinheiro");
-  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes] = await Promise.all([
+  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes, empresasRes] =await Promise.all([
     lerConfiguracoesAction(db, user),
     listarEstabelecimentosAction(db, user),
     db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     listarAdquirentesAction(db, user, { incluir_arquivadas: true }),
     listarTaxasAction(db, user, { incluir_encerradas: true }),
     veContas ? listarContasAction(db, user) : Promise.resolve(null),
+    podeEditarConta ? listarEmpresasAction(db, user, { incluir_arquivadas: true }) : Promise.resolve(null),
   ]);
+  const empresas = empresasRes && empresasRes.ok ? empresasRes.data : [];
+  const empresasAtivas = empresas.filter((e) => !e.archived_at).map((e) => ({ id: e.id, name: e.name }));
   const adquirentes = adquirentesRes.ok ? adquirentesRes.data : [];
   const taxas = taxasRes.ok ? taxasRes.data : [];
   const contasAtivas = contasRes && contasRes.ok ? contasRes.data.map((c) => ({ id: c.id, name: c.name })) : [];
@@ -127,7 +132,12 @@ export default async function ConfiguracoesPage() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h3 className="font-medium text-texto">{l.name}</h3>
                   {pode(papel, "gestor_da_loja", l.id) && (
-                    <EstabelecimentoForm loja={l} usuarios={usuarios} podeLiberarNegativo={podeEditarConta} />
+                    <EstabelecimentoForm
+                      loja={l}
+                      usuarios={usuarios}
+                      podeLiberarNegativo={podeEditarConta}
+                      empresas={empresasAtivas}
+                    />
                   )}
                 </div>
                 <dl className="space-y-2">
@@ -230,6 +240,8 @@ export default async function ConfiguracoesPage() {
           </dl>
         </section>
       )}
+
+      {podeEditarConta && <EmpresasSecao empresas={empresas} podeEditarConta={podeEditarConta} />}
 
       <CartoesSecao
         adquirentes={adquirentes}

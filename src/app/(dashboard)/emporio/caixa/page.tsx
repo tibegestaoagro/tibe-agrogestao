@@ -25,6 +25,7 @@ import {
 import { NomeDoCliente, VendaLink } from "../_components/amarras";
 import { idDoClientePadrao } from "../_components/cliente-padrao";
 import { ContaForm } from "../_components/conta-form";
+import { listarEmpresasAction } from "@/lib/actions/emporio-empresas";
 import { ContaArquivarBotao } from "../_components/conta-arquivar-botao";
 import { PixLojaForm } from "../_components/pix-loja-form";
 import { SaldoInicialForm } from "../_components/saldo-inicial-form";
@@ -83,7 +84,7 @@ export default async function CaixaPage({
   // Cadastrar conta bancária, informar o saldo inicial e arquivar: do dono da conta ou do Financeiro.
   const mexeNaConta = ehConta || ehDinheiro;
 
-  const [caixaRes, boletosRes, contasRes, contasDoBanco, implantados, comTurno, entregasRes, padraoId] = await Promise.all([
+  const [caixaRes, boletosRes, contasRes, contasDoBanco, implantados, comTurno, entregasRes, padraoId, empresasRes] = await Promise.all([
     lerCaixaAction(db, user, { mov_page: paginaMov, mov_per_page: porPaginaMov, mov_order: ordemMov }),
     listarBoletosAction(db, user, { status: "aberto" }),
     veContas ? listarContasAction(db, user, { incluir_arquivadas: true }) : Promise.resolve(null),
@@ -102,7 +103,9 @@ export default async function CaixaPage({
     ehGestor ? db.cashSession.findMany({ select: { cash_register_id: true }, distinct: ["cash_register_id"] }) : Promise.resolve([]),
     ehGestor ? listarEntregasAction(db, user, { status: "pending", page: paginaEnt, per_page: POR_PAGINA_CAIXA }) : Promise.resolve(null),
     idDoClientePadrao(db),
+    mexeNaConta ? listarEmpresasAction(db, user) : Promise.resolve(null),
   ]);
+  const empresasAtivas = empresasRes && empresasRes.ok ? empresasRes.data.map((e) => ({ id: e.id, name: e.name })) : [];
   const caixa = caixaRes.ok
     ? caixaRes.data
     : { drawers: [], accounts: [], card_receivables: [], checks: [], movements: [], movimentos_total: 0, movimentos_page: 1, movimentos_per_page: 100 };
@@ -313,7 +316,7 @@ export default async function CaixaPage({
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-texto">Contas bancárias</h2>
-            {mexeNaConta && <ContaForm lojas={lojasDaConta} />}
+            {mexeNaConta && <ContaForm lojas={lojasDaConta} empresas={empresasAtivas} />}
           </div>
           {contas.length === 0 ? (
             <EmptyState titulo="Nenhuma conta cadastrada">
@@ -366,7 +369,7 @@ export default async function CaixaPage({
                         {mexeNaConta && !c.archived_at && !contaComSaldoInicial.has(c.id) && (
                           <SaldoInicialForm tipo="conta" destinoId={c.id} destinoNome={c.name} />
                         )}
-                        {mexeNaConta && !c.archived_at && <ContaForm conta={c} lojas={lojasDaConta} />}
+                        {mexeNaConta && !c.archived_at && <ContaForm conta={c} lojas={lojasDaConta} empresas={empresasAtivas} />}
                         {mexeNaConta && <ContaArquivarBotao contaId={c.id} arquivada={!!c.archived_at} />}
                       </div>
                     </TableCell>
