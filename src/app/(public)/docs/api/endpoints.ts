@@ -1644,6 +1644,76 @@ export const GROUPS: Group[] = [
 { "data": { "id": "cl...", "name": "Agromax Ltda", "archived_at": "2026-11-30T12:00:00.000Z", "establishments_count": 0, "bank_accounts_count": 1 }, "meta": {} }`,
       },
       {
+        method: "GET",
+        path: "/api/v1/emporio/cost-centers",
+        auth: "Sessão · emporio:read · todos os papéis do Empório, menos o Caixa (403)",
+        description: "A árvore de centros de custo (Documento Mestre, 30/11/2026) em lista plana, em ordem de árvore (cada pai seguido dos filhos, irmãos por `sort_order`). Cada nó traz `code` (fixo para sempre), `type` (`despesa` ou `receita`), `system_key` (nulo nos criados pelo usuário), `children_count`, `entries_count` (lançamentos em qualquer status), `is_leaf` e `classification` (a vigente hoje, ou nula). `incluir_inativos=1` traz os inativos. A conta nova ganha a árvore na primeira leitura.",
+        response: `200
+{ "data": [{ "id": "cl...", "code": 1, "name": "Despesas", "description": null, "parent_id": null, "sort_order": 1, "type": "despesa", "system_key": null, "active": true, "children_count": 8, "entries_count": 0, "is_leaf": false, "classification": null }], "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/cost-centers",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Cria um subcentro dentro de `parent_id` (obrigatório: não existe raiz nova). Vai ao fim dos irmãos, herda o `type` do pai e ganha o próximo `code` da conta. Sem nome: 422 `name`. Pai que não existe: 422 `parent_id`. Pai inativo: 409 `PARENT_INACTIVE`. Pai com lançamentos: 409 `HAS_ENTRIES` (a mensagem traz o número). Pai que é nó de sistema (os 12 com `system_key`): 409 `SYSTEM_NODE`. Grava no Histórico (`centro_de_custo.criar`).",
+        request: `{ "name": "Aluguel", "description": "Todo mês", "parent_id": "cl..." }`,
+        response: `201
+{ "data": { "id": "cl...", "code": 15, "name": "Aluguel", "parent_id": "cl...", "sort_order": 9, "type": "despesa", "active": true, "children_count": 0, "entries_count": 0, "is_leaf": true, "classification": null }, "meta": {} }`,
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/emporio/cost-centers/:id",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Edita `name` e `description`. O `code` nunca muda: se vier no corpo, é descartado. Nó de sistema pode ser renomeado. Centro de outra conta: 404. Grava no Histórico (`centro_de_custo.editar`).",
+        request: `{ "name": "Aluguel das lojas" }`,
+        response: `200
+{ "data": { "id": "cl...", "code": 15, "name": "Aluguel das lojas" }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/cost-centers/:id/move",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Move o centro para dentro de `parent_id`, levando os descendentes, e o põe no fim dos irmãos. Para dentro de si mesmo ou de um descendente: 409 `CYCLE`. Para raiz ou pai de outro tipo: 409 `TYPE_MISMATCH`. Pai inativo: 409 `PARENT_INACTIVE`. Pai com lançamentos: 409 `HAS_ENTRIES`. As raízes não se movem, e nó de sistema só vai para o fim da própria raiz: 409 `SYSTEM_NODE`. Todas em `parent_id`. Grava no Histórico (`centro_de_custo.mover`).",
+        request: `{ "parent_id": "cl..." }`,
+        response: `200
+{ "data": { "id": "cl...", "parent_id": "cl...", "sort_order": 3 }, "meta": {} }`,
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/emporio/cost-centers/order",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Regrava a ordem dos subcentros ativos de `parent_id`: `ids` precisa ser exatamente os irmãos ativos de agora, na ordem desejada; senão 409 `ORDER_STALE` em `ids` (\"A ordem mudou em outra tela. Recarregue.\") e nada muda. `operation_key` é obrigatória; repetir o mesmo pedido responde 200 sem regravar. Devolve os filhos de `parent_id` na nova ordem. Grava no Histórico (`centro_de_custo.ordenar`).",
+        request: `{ "parent_id": "cl...", "ids": ["cl...", "cl..."], "operation_key": "ord-2026-11-30-1" }`,
+        response: `200
+{ "data": [{ "id": "cl...", "sort_order": 1 }, { "id": "cl...", "sort_order": 2 }], "meta": {} }`,
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/emporio/cost-centers/:id/active",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Ativa ou inativa. Inativar leva os descendentes. Reativar exige o pai ativo (409 `PARENT_INACTIVE`) e reativa só o próprio centro. Raízes e nós de sistema não se inativam: 409 `SYSTEM_NODE`. Grava no Histórico (`centro_de_custo.inativar` ou `.reativar`).",
+        request: `{ "active": false }`,
+        response: `200
+{ "data": { "id": "cl...", "active": false }, "meta": {} }`,
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/emporio/cost-centers/:id/classification",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Classifica uma folha de despesa a partir de `valid_from` (AAAA-MM-DD). `behavior`: `fixo` ou `variavel`; `nature`: `operacional` ou `financeira`; `recurring` e `cash`: booleanos; nulo ou ausente herda do pai. A mesma data de novo atualiza a linha. A view mostra a vigência de hoje. Centro com subcentros: 409 `NOT_A_LEAF`; centro de receita: 409 `TYPE_MISMATCH` (as duas em `cost_center_id`). Grava no Histórico (`centro_de_custo.classificar`).",
+        request: `{ "valid_from": "2026-12-01", "behavior": "fixo", "nature": "operacional", "recurring": true, "cash": true }`,
+        response: `200
+{ "data": { "id": "cl...", "classification": { "valid_from": "2026-12-01", "behavior": "fixo", "nature": "operacional", "recurring": true, "cash": true } }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/cost-centers/:id/entries",
+        auth: "Sessão · emporio:read · todos os papéis do Empório, menos o Caixa (403)",
+        description: "Os lançamentos do centro, com os cancelados, do vencimento mais novo para o mais antigo, 50 por página. `next_cursor` (nulo na última página) vai em `?cursor=` para pedir a seguinte; cursor que não é de um lançamento deste centro: 422 `cursor`. Centro de outra conta: 404.",
+        response: `200
+{ "data": { "items": [{ "id": "cl...", "entry_type": "expense", "category": "Aluguel", "amount": 1200, "status": "pending", "due_date": "2026-12-05T00:00:00.000Z", "paid_at": null, "notes": null, "establishment_id": null, "created_at": "2026-11-30T12:00:00.000Z" }], "next_cursor": "cl..." }, "meta": {} }`,
+      },
+      {
         method: "PUT",
         path: "/api/v1/emporio/establishments/:id/pix-account",
         auth: "Sessão · emporio:write · só OWNER e ADMIN",

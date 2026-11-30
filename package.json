@@ -119,6 +119,7 @@
     "test:m135": "tsx scripts/m135-emporio-loja-do-topo.test.ts",
     "test:m136": "tsx scripts/m136-manual-emporio.test.ts",
     "test:m137": "tsx scripts/m137-emporio-empresas.test.ts",
+    "test:m138": "tsx scripts/m138-emporio-centros-de-custo.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",
