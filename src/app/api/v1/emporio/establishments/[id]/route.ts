@@ -21,6 +21,7 @@ const editarSchema = z.object({
   whatsapp: z.string().trim().max(40).nullish(),
   state: z.string().trim().max(40).nullish(),
   zip: z.string().trim().max(20).nullish(),
+  company_id: z.string().nullish(),
   responsible_user_id: z.string().nullish(),
   allow_negative_stock: z.boolean().optional(),
   max_discount_pct: z.number().min(0, "Use um valor entre 0 e 100.").max(100, "Use um valor entre 0 e 100.").nullish(),

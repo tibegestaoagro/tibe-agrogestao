@@ -291,7 +291,7 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/establishments",
         auth: "Sessão · emporio:write · só OWNER e ADMIN (403 `FORBIDDEN`)",
-        description: "Cria um estabelecimento. O tipo (`kind`) não existe mais: se vier no corpo, é ignorado, sem erro. Nome repetido: 409 `DUPLICATE_NAME` no campo `name`. Percentual fora de 0 a 1000: 422 no campo.",
+        description: "Cria um estabelecimento. O tipo (`kind`) não existe mais: se vier no corpo, é ignorado, sem erro. Nome repetido: 409 `DUPLICATE_NAME` no campo `name`. Percentual fora de 0 a 1000: 422 no campo. `company_id` (Documento Mestre, 30/11/2026): a empresa da loja, de uma empresa ativa (senão 422 `company_id`); sem ele vale a única empresa ativa, e com mais de uma: 422 `COMPANY_REQUIRED` em `company_id` (\"Escolha a empresa.\"). A view traz `company_id`.",
         request: `{ "name": "Loja Centro", "default_expense_pct": 15, "default_profit_pct": 20 }`,
         response: `201
 { "data": { "id": "cl...", "name": "Loja Centro", "user_ids": [] }, "meta": {} }`,
@@ -1595,7 +1595,7 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/bank-accounts",
         auth: "Sessão · emporio:write · só OWNER e ADMIN",
-        description: "Cadastra a conta. `name` obrigatório (422 `name`) e único na conta do cliente (409 `DUPLICATE_NAME`); `bank` opcional. `document`: CNPJ com ou sem máscara (aceita o alfanumérico), gravado sem pontuação; dígito verificador errado: 422 `document`; vazio grava nulo. `beneficiary`: até 120 letras (422 `beneficiary`). `receives_pix` (padrão true; com `false` as lojas não valem); `pix_all_establishments` (padrão true); com `false`, `establishment_ids` precisa de pelo menos uma loja existente (422 `establishment_ids`). A disponibilidade vale só para escolher conta de PIX na venda e no fiado.",
+        description: "Cadastra a conta. `name` obrigatório (422 `name`) e único na conta do cliente (409 `DUPLICATE_NAME`); `bank` opcional. `document`: CNPJ com ou sem máscara (aceita o alfanumérico), gravado sem pontuação; dígito verificador errado: 422 `document`; vazio grava nulo. `beneficiary`: até 120 letras (422 `beneficiary`). `receives_pix` (padrão true; com `false` as lojas não valem); `pix_all_establishments` (padrão true); com `false`, `establishment_ids` precisa de pelo menos uma loja existente (422 `establishment_ids`). A disponibilidade vale só para escolher conta de PIX na venda e no fiado. `company_id` (Documento Mestre, 30/11/2026): a empresa da conta, com as mesmas regras da loja (a única empresa ativa quando falta; 422 `COMPANY_REQUIRED` em `company_id` havendo mais de uma). A view traz `company_id`. O dinheiro não atravessa empresas: pagar despesa, transferir e receber fiado por PIX com conta de outra empresa da loja recusam com 409 `EMPRESAS_DIFERENTES`.",
         request: `{ "name": "Conta PIX", "bank": "Sicredi", "document": "12.345.678/0001-95", "beneficiary": "Agromax Ltda", "pix_all_establishments": false, "establishment_ids": ["cl..."] }`,
         response: `201
 { "data": { "id": "cl...", "name": "Conta PIX", "balance": 0 }, "meta": {} }`,
@@ -1608,6 +1608,40 @@ export const GROUPS: Group[] = [
         request: `{ "archived": true }`,
         response: `200
 { "data": { "id": "cl...", "archived_at": "2026-10-28T12:00:00.000Z" }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/companies",
+        auth: "Sessão · emporio:read · Dono, Gerente geral e Financeiro",
+        description: "As empresas da conta (Documento Mestre, 30/11/2026), por ordem de criação, com `establishments_count` (lojas) e `bank_accounts_count` (contas bancárias). `document` é o CNPJ sem pontuação, ou nulo. `incluir_arquivados=1` traz as arquivadas. Gestor, Vendedor e Caixa: 403.",
+        response: `200
+{ "data": [{ "id": "cl...", "name": "Agromax Ltda", "document": "11444777000161", "archived_at": null, "establishments_count": 2, "bank_accounts_count": 3 }], "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/companies",
+        auth: "Sessão · emporio:write · só Dono e Gerente geral (o Financeiro recebe 403)",
+        description: "Cria a empresa. `name` obrigatório (422 `name`, até 120 letras). `document` opcional: CNPJ com ou sem máscara (aceita o alfanumérico), gravado sem pontuação; dígito verificador errado: 422 `document`; já usado por outra empresa da conta: 409 `DUPLICATE_DOCUMENT` em `document`; vazio grava nulo. Grava no Histórico (`empresa.criar`).",
+        request: `{ "name": "Agromax Ltda", "document": "11.444.777/0001-61" }`,
+        response: `201
+{ "data": { "id": "cl...", "name": "Agromax Ltda", "document": "11444777000161", "archived_at": null, "establishments_count": 0, "bank_accounts_count": 0 }, "meta": {} }`,
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/emporio/companies/:id",
+        auth: "Sessão · emporio:write · só Dono e Gerente geral",
+        description: "Edita `name` e `document` (as mesmas regras do cadastro; `document: null` limpa o CNPJ). Empresa de outra conta: 404. Grava no Histórico (`empresa.editar`).",
+        request: `{ "name": "Agromax Comércio Ltda" }`,
+        response: `200
+{ "data": { "id": "cl...", "name": "Agromax Comércio Ltda", "document": "11444777000161", "archived_at": null, "establishments_count": 2, "bank_accounts_count": 3 }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/companies/:id/archive",
+        auth: "Sessão · emporio:write · só Dono e Gerente geral",
+        description: "Arquiva a empresa (sem corpo). Com loja ativa nela: 409 `COMPANY_HAS_ESTABLISHMENTS` (passe as lojas para outra empresa ou arquive-as antes). Empresa de outra conta: 404. Grava no Histórico (`empresa.arquivar`).",
+        response: `200
+{ "data": { "id": "cl...", "name": "Agromax Ltda", "archived_at": "2026-11-30T12:00:00.000Z", "establishments_count": 0, "bank_accounts_count": 1 }, "meta": {} }`,
       },
       {
         method: "PUT",

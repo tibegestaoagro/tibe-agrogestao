@@ -9,6 +9,8 @@ import { diferencas, dinheiro, registrarNoHistorico } from "@/lib/emporio/histor
 import { cnpjValido, normalizarCnpj, UFS } from "@/lib/contatos/cadastro";
 import { runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { proximoNumero } from "@/lib/emporio/numeracao";
+import { empresaParaCadastro, empresaParaTroca, RecusaDeEmpresa, type TxEmpresa } from "@/lib/actions/emporio-empresas";
+import { garantirEstruturaDoEmporio } from "@/lib/emporio/estrutura";
 import { digitoVerificadorEan, normalizarCodigoDeBarras } from "@/lib/emporio/codigo-de-barras";
 import type { AppUserRole } from "@/types/next-auth";
 
@@ -116,6 +118,8 @@ export type EstablishmentView = {
   employees_count: number | null;
   archived_at: string | null;
   user_ids: string[];
+  /** Documento Mestre: a empresa da loja. Nulo só na conta que ainda não criou a estrutura. */
+  company_id: string | null;
 };
 
 type EstablishmentRow = {
@@ -137,6 +141,7 @@ type EstablishmentRow = {
   employees_count: number | null;
   archived_at: Date | null;
   user_links: { user_id: string }[];
+  company_id: string | null;
 };
 
 function viewEstabelecimento(e: EstablishmentRow): EstablishmentView {
@@ -159,6 +164,7 @@ function viewEstabelecimento(e: EstablishmentRow): EstablishmentView {
     employees_count: e.employees_count,
     archived_at: isoOrNull(e.archived_at),
     user_ids: e.user_links.map((l) => l.user_id),
+    company_id: e.company_id,
   };
 }
 
@@ -210,6 +216,8 @@ export type EstablishmentInput = {
   default_profit_pct?: number | null;
   area_m2?: number | null;
   employees_count?: number | null;
+  /** Documento Mestre: a empresa. Sem ele, vale a única empresa ativa; com mais de uma, `COMPANY_REQUIRED`. */
+  company_id?: string | null;
 };
 
 /** Validação comum à criação e à edição; só olha o que veio (`undefined` = não mexe). */
@@ -352,8 +360,11 @@ export async function criarEstabelecimentoAction(
 
   try {
     const e = await db.$transaction(async (tx) => {
-      const criada = await tx.establishment.create({
+      const empresa = await empresaParaCadastro(tx as unknown as TxEmpresa, input.company_id);
+      if (!empresa.ok) throw new RecusaDeEmpresa(empresa);
+      let criada = await tx.establishment.create({
         data: scoped({
+          company_id: empresa.data,
           name: v.data.name as string,
           address: input.address?.trim() || null,
           city: input.city?.trim() || null,
@@ -375,6 +386,11 @@ export async function criarEstabelecimentoAction(
       await tx.cashRegister.create({
         data: scoped({ establishment_id: criada.id, number: 1, created_by_user_id: ator.id }),
       });
+      if (empresa.data === null) {
+        // A primeira loja da conta: a estrutura nasce agora e aponta esta loja (e as contas soltas) para a empresa.
+        await garantirEstruturaDoEmporio(tx as unknown as TxEmpresa);
+        criada = await tx.establishment.findFirstOrThrow({ where: { id: criada.id }, include: INCLUDE_LOJA });
+      }
       await registrarNoHistorico(tx, ator, {
         action: "estabelecimento.criar",
         establishment_id: criada.id,
@@ -386,6 +402,7 @@ export async function criarEstabelecimentoAction(
     });
     return ok(viewEstabelecimento(e));
   } catch (err) {
+    if (err instanceof RecusaDeEmpresa) return err.recusa;
     if (ehErroUnico(err)) return fail("DUPLICATE_NAME", "Já existe uma loja com esse nome.", 409, "name");
     throw err;
   }
@@ -409,6 +426,10 @@ export async function editarEstabelecimentoAction(
     const negConta = await exigir(db, ator, "conta", "liberar o estoque negativo");
     if (negConta) return negConta;
   }
+  if (input.company_id !== undefined) {
+    const negEmpresa = await exigir(db, ator, "conta", "mudar a empresa da loja");
+    if (negEmpresa) return negEmpresa;
+  }
   const visiveis = await lojasDoAtor(db, ator);
   if (visiveis && !visiveis.has(id)) return fail("NOT_FOUND", "Loja não encontrada.", 404);
   const atual = await db.establishment.findFirst({ where: { id } });
@@ -419,9 +440,16 @@ export async function editarEstabelecimentoAction(
 
   try {
     const e = await db.$transaction(async (tx) => {
+    let empresaDepois: string | undefined;
+    if (input.company_id !== undefined) {
+      const troca = await empresaParaTroca(tx as unknown as TxEmpresa, input.company_id);
+      if (!troca.ok) throw new RecusaDeEmpresa(troca);
+      empresaDepois = troca.data;
+    }
     const atualizada = await tx.establishment.update({
       where: { id },
       data: {
+        ...(empresaDepois !== undefined ? { company_id: empresaDepois } : {}),
         ...(v.data.name !== undefined ? { name: v.data.name } : {}),
         ...(input.address !== undefined ? { address: input.address?.trim() || null } : {}),
         ...(input.city !== undefined ? { city: input.city?.trim() || null } : {}),
@@ -446,6 +474,14 @@ export async function editarEstabelecimentoAction(
       ROTULOS_LOJA,
       { allow_negative_stock: (x) => (x ? "Sim" : "Não") },
     );
+    if (atualizada.company_id !== atual.company_id) {
+      const empresas = await tx.emporioCompany.findMany({
+        where: { id: { in: [atual.company_id, atualizada.company_id].filter((x): x is string => !!x) } },
+        select: { id: true, name: true },
+      });
+      const nome = (cid: string | null) => empresas.find((x) => x.id === cid)?.name ?? null;
+      mudancas.push({ campo: "Empresa", antes: nome(atual.company_id), depois: nome(atualizada.company_id) });
+    }
     if (mudancas.length > 0) {
       await registrarNoHistorico(tx, ator, {
         action: "estabelecimento.editar",
@@ -460,6 +496,7 @@ export async function editarEstabelecimentoAction(
     });
     return ok(viewEstabelecimento(e));
   } catch (err) {
+    if (err instanceof RecusaDeEmpresa) return err.recusa;
     if (ehErroUnico(err)) return fail("DUPLICATE_NAME", "Já existe uma loja com esse nome.", 409, "name");
     throw err;
   }

@@ -18,6 +18,7 @@ const schema = z.object({
   receives_pix: z.boolean().optional(),
   pix_all_establishments: z.boolean().optional(),
   establishment_ids: z.array(z.string()).optional(),
+  company_id: z.string().nullish(),
 });
 
 async function GETHandler(request: Request) {

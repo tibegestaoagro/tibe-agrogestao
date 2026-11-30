@@ -15,6 +15,7 @@ const schema = z.object({
   receives_pix: z.boolean().optional(),
   pix_all_establishments: z.boolean().optional(),
   establishment_ids: z.array(z.string()).optional(),
+  company_id: z.string().nullish(),
   archived: z.boolean({ error: "Informe se a conta fica arquivada." }).optional(),
 });
 
