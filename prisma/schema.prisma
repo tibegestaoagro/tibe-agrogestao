@@ -627,6 +627,9 @@ model Tenant {
   emporio_sales               EmporioSale[]
   emporio_settings            EmporioSettings?
   emporio_counters            EmporioCounter[]
+  emporio_companies                   EmporioCompany[]
+  emporio_cost_centers                EmporioCostCenter[]
+  emporio_cost_center_classifications EmporioCostCenterClassification[]
   emporio_sale_items          EmporioSaleItem[]
   emporio_quotes              EmporioQuote[]
   emporio_quote_items         EmporioQuoteItem[]
@@ -815,9 +818,12 @@ model Establishment {
   /// Entrega 4 do financeiro: bases do rateio automático da despesa fixa.
   area_m2              Decimal?           @db.Decimal(10, 2)
   employees_count      Int?
+  /// Documento Mestre (Q398): a empresa (CNPJ) a que a loja pertence.
+  company_id           String?
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
+  company                   EmporioCompany?               @relation(fields: [company_id], references: [id], onDelete: SetNull)
   tenant                    Tenant                     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   responsible               User?                      @relation("EstablishmentResponsible", fields: [responsible_user_id], references: [id], onDelete: SetNull)
   pix_bank_account          BankAccount?               @relation("EstablishmentPixAccount", fields: [pix_bank_account_id], references: [id], onDelete: SetNull)
@@ -1238,11 +1244,14 @@ model BankAccount {
   /// Q311: true = a conta vale para o PIX de todas as lojas; false = só das
   /// listadas em `pix_establishments`.
   pix_all_establishments Boolean @default(true)
+  /// Documento Mestre (Q398): a empresa dona da conta, mesmo quando o CNPJ da conta difere.
+  company_id             String?
   archived_at        DateTime?
   created_by_user_id String?
   created_at         DateTime  @default(now())
   updated_at         DateTime  @updatedAt
 
+  company             EmporioCompany?               @relation(fields: [company_id], references: [id], onDelete: SetNull)
   tenant              Tenant                     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   pix_establishments  BankAccountPixEstablishment[]
   pix_of              Establishment[]            @relation("EstablishmentPixAccount")
@@ -1974,6 +1983,106 @@ model CashHandover {
   @@index([tenant_id, establishment_id, confirmed_at])
 }
 
+/// Módulo 39, Documento Mestre (spec 2026-11-30 §6.1, Q398): a empresa (CNPJ)
+/// da conta. Lojas e contas bancárias apontam para ela.
+model EmporioCompany {
+  id          String    @id @default(cuid())
+  tenant_id   String
+  name        String
+  /// CNPJ sem máscara.
+  document    String?
+  archived_at DateTime?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+
+  tenant         Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  establishments Establishment[]
+  bank_accounts  BankAccount[]
+
+  @@unique([tenant_id, document])
+  @@index([tenant_id])
+}
+
+/// Módulo 39, Documento Mestre (spec 2026-11-30 §6.2, Q398 e Q399): a árvore de
+/// centros de custo. `system_key` marca os nós que o sistema usa sozinho.
+model EmporioCostCenter {
+  id          String                      @id @default(cuid())
+  tenant_id   String
+  code        Int
+  name        String
+  description String?
+  parent_id   String?
+  sort_order  Int
+  type        EmporioCostCenterType
+  system_key  EmporioCostCenterSystemKey?
+  active      Boolean                     @default(true)
+  created_at  DateTime                    @default(now())
+  updated_at  DateTime                    @updatedAt
+
+  tenant            Tenant                            @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  parent            EmporioCostCenter?                @relation("CostCenterTree", fields: [parent_id], references: [id], onDelete: Restrict)
+  children          EmporioCostCenter[]               @relation("CostCenterTree")
+  classifications   EmporioCostCenterClassification[]
+  financial_entries FinancialEntry[]
+  fixed_templates   FixedExpenseTemplate[]
+  variable_rules    VariableExpenseRule[]
+
+  @@unique([tenant_id, code])
+  @@unique([tenant_id, system_key])
+  @@index([tenant_id, parent_id, sort_order])
+}
+
+/// Documento Mestre (spec §6.2, Q399): a classificação do centro, versionada
+/// por data de início de vigência. Campo nulo = herda do pai.
+model EmporioCostCenterClassification {
+  id                 String               @id @default(cuid())
+  tenant_id          String
+  cost_center_id     String
+  valid_from         DateTime             @db.Date
+  behavior           EmporioCostBehavior?
+  nature             EmporioCostNature?
+  recurring          Boolean?
+  cash               Boolean?
+  created_by_user_id String
+  created_at         DateTime             @default(now())
+
+  tenant      Tenant            @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  cost_center EmporioCostCenter @relation(fields: [cost_center_id], references: [id], onDelete: Cascade)
+
+  @@unique([cost_center_id, valid_from])
+  @@index([tenant_id])
+}
+
+enum EmporioCostCenterType {
+  despesa
+  receita
+}
+
+enum EmporioCostBehavior {
+  fixo
+  variavel
+}
+
+enum EmporioCostNature {
+  operacional
+  financeira
+}
+
+enum EmporioCostCenterSystemKey {
+  mercadorias
+  frete
+  taxas_cartao
+  antecipacao
+  diferenca_caixa_falta
+  devolucoes
+  tarifas_bancarias
+  a_classificar
+  vendas
+  acordo
+  diferenca_caixa_sobra
+  receitas_a_classificar
+}
+
 /// Módulo 39, F4a (Q97): regra do "Vendeu, Pagou" de uma loja. A venda copia
 /// a regra no `SaleVariableExpense` (§23.4): mudar a regra não mexe no passado.
 model VariableExpenseRule {
@@ -1993,9 +2102,12 @@ model VariableExpenseRule {
   packaging_emporio_product_id String?
   archived_at                  DateTime?
   updated_by_user_id           String?
+  /// Documento Mestre: o centro de custo da despesa que a regra gera.
+  cost_center_id               String?
   created_at                   DateTime            @default(now())
   updated_at                   DateTime            @updatedAt
 
+  cost_center       EmporioCostCenter?    @relation(fields: [cost_center_id], references: [id], onDelete: Restrict)
   tenant            Tenant                @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   establishment     Establishment         @relation(fields: [establishment_id], references: [id], onDelete: Cascade)
   emporio_product   EmporioProduct?       @relation("RuleProduct", fields: [emporio_product_id], references: [id], onDelete: Restrict)
@@ -2046,9 +2158,12 @@ model FixedExpenseTemplate {
   ended_at           DateTime?
   created_by_user_id String?
   updated_by_user_id String?
+  /// Documento Mestre: o centro de custo das ocorrências do modelo.
+  cost_center_id     String?
   created_at         DateTime       @default(now())
   updated_at         DateTime       @updatedAt
 
+  cost_center EmporioCostCenter?       @relation(fields: [cost_center_id], references: [id], onDelete: Restrict)
   tenant      Tenant                   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   splits      FixedExpenseSplit[]
   occurrences FixedExpenseOccurrence[]
@@ -3098,6 +3213,18 @@ model FinancialEntry {
   /// (`pending`, com `related_id` = id do acordo).
   agreement_id String?
 
+  /// Documento Mestre (Q398, Q399): o centro de custo do lançamento do Empório
+  /// e a exceção individual de classificação (valor + motivo + autor + quando).
+  emporio_cost_center_id      String?
+  emporio_override_behavior   EmporioCostBehavior?
+  emporio_override_nature     EmporioCostNature?
+  emporio_override_recurring  Boolean?
+  emporio_override_cash       Boolean?
+  emporio_override_reason     String?
+  emporio_override_by_user_id String?
+  emporio_override_at         DateTime?
+
+  emporio_cost_center EmporioCostCenter?      @relation(fields: [emporio_cost_center_id], references: [id], onDelete: Restrict)
   tenant           Tenant                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   agreement        EmporioCreditAgreement? @relation(fields: [agreement_id], references: [id], onDelete: SetNull)
   negotiation      Negotiation?            @relation(fields: [negotiation_id], references: [id], onDelete: SetNull)
@@ -3132,6 +3259,7 @@ model FinancialEntry {
   @@index([emporio_supplier_id])
   @@index([establishment_id])
   @@index([agreement_id])
+  @@index([tenant_id, emporio_cost_center_id])
 }
 
 /// Um pagamento (ou recebimento) feito contra um lançamento.
