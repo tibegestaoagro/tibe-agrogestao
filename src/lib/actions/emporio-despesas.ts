@@ -9,7 +9,7 @@ import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { saldoDoCaixa, saldosDasContas } from "@/lib/actions/emporio-caixa";
 import { resolverTurno } from "@/lib/emporio/turno";
-import { exigirMesmaEmpresa } from "@/lib/actions/emporio-empresas";
+import { exigirMesmaEmpresa, exigirMesmaEmpresaDeLojas } from "@/lib/actions/emporio-empresas";
 import {
   avisarAprovadores,
   contaEmAprovacao,
@@ -2075,13 +2075,17 @@ export async function executarPagamentoDeContas(
   const pagoPor = opts.pagoPor;
   const leitor = tx as unknown as TenantPrismaClient;
   const { contas, abertoCent, totalCent } = await carregarContasDoPagamento(leitor, ator, input.entry_ids);
-  if (contaId) {
-    // O dinheiro não atravessa empresas: a conta que paga é da empresa da loja de cada despesa.
-    for (const c of contas) {
-      if (!c.establishment_id) continue;
-      const outraEmpresa = await exigirMesmaEmpresa(tx, c.establishment_id, contaId);
-      if (outraEmpresa) throw new RecusaDespesa({ ...outraEmpresa, field: "from" });
-    }
+  // O dinheiro não atravessa empresas: a conta (ou a gaveta) que paga é da empresa da loja de cada despesa.
+  // Nada antes disso impede a combinação: `carregarContasDoPagamento` só confere o vínculo do ator, e a
+  // gaveta só é resolvida (turno, saldo) depois, sem olhar de que loja é a despesa.
+  for (const c of contas) {
+    if (!c.establishment_id) continue;
+    const outraEmpresa = contaId
+      ? await exigirMesmaEmpresa(tx, c.establishment_id, contaId)
+      : lojaId
+        ? await exigirMesmaEmpresaDeLojas(tx, c.establishment_id, lojaId)
+        : null;
+    if (outraEmpresa) throw new RecusaDespesa({ ...outraEmpresa, field: "from" });
   }
 
   // Da gaveta, o dinheiro sai do turno aberto, e o saldo que vale é o do caixa dele.

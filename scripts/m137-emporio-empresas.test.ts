@@ -305,6 +305,32 @@ async function main() {
 
     const lojaBH = await chamar(H.tok.owner, R.lojas, "POST", "emporio/establishments", { name: "Loja da B de H", company_id: idHB });
     const lojaA2 = await chamar(H.tok.owner, R.lojas, "POST", "emporio/establishments", { name: "Loja A2 de H", company_id: H.companyA });
+    // Pagar pela GAVETA da loja A: a despesa da loja da empresa B recusa, a da mesma empresa passa.
+    const caixaA = await prisma.cashRegister.create({ data: { tenant_id: H.tenantId, establishment_id: lojaA, number: 1 } });
+    await prisma.cashMovement.create({
+      data: { tenant_id: H.tenantId, establishment_id: lojaA, cash_register_id: caixaA.id, direction: "entrada", origin: "implantacao", amount: 500, occurred_at: new Date() },
+    });
+    const { abrirTurnoDeTeste } = await import("./_emporio-turno");
+    await abrirTurnoDeTeste(dbH as Dado, H.ownerAtor, lojaA);
+    const despesaDa = async (loja: string, descricao: string) => {
+      const r = await criarContaAvulsaAction(dbH, H.ownerAtor, { establishment_id: loja, description: descricao, amount: 20, due_date: new Date(), status: "pending", emporio_other_name: "Fulano" });
+      if (!r.ok) throw new Error(`despesa: ${j(r)}`);
+      return r.data.entry.entry_id;
+    };
+    const dDeB = await despesaDa(String(lojaBH.corpo.data?.id), "Despesa da loja da B");
+    const dDeA2 = await despesaDa(String(lojaA2.corpo.data?.id), "Despesa da loja A2");
+    const pagaGaveta = (entry: string) =>
+      chamar(H.tok.owner, R.pagar, "POST", "emporio/payables/pay", { entry_ids: [entry], from: { establishment_id: lojaA }, cash_register_id: caixaA.id });
+    const gavB = await pagaGaveta(dDeB);
+    check("pagar despesa da loja da empresa B pela gaveta da loja da A: 409 EMPRESAS_DIFERENTES no campo from", erroDe(gavB, 409, "from", "EMPRESAS_DIFERENTES"), `${gavB.status} ${j(gavB.corpo)}`);
+    check(
+      "a recusa pela gaveta não gravou pagamento nem saída do caixa",
+      (await prisma.financialPayment.count({ where: { tenant_id: H.tenantId, entry_id: dDeB } })) === 0 &&
+        (await prisma.cashMovement.count({ where: { tenant_id: H.tenantId, origin: "pagamento_despesa", cash_register_id: caixaA.id } })) === 0,
+    );
+    const gavA = await pagaGaveta(dDeA2);
+    check("pagar despesa de loja da mesma empresa pela gaveta passa: 201", gavA.status === 201, `${gavA.status} ${j(gavA.corpo)}`);
+
     await prisma.cashMovement.create({
       data: { tenant_id: H.tenantId, manager_establishment_id: lojaA, direction: "entrada", origin: "implantacao", amount: 1000, occurred_at: new Date() },
     });
