@@ -415,6 +415,30 @@ async function main() {
     const novoCh = await P.emporioCheck.findFirst({ where: { sale_id: ed.corpo?.data?.id } });
     check("a venda nova leva agência, conta, CPF e observação", novoCh?.agency === "0001" && novoCh?.account === "98765-4" && novoCh?.holder_document === "52998224725" && novoCh?.notes === "entregue pela filha", j(novoCh));
 
+    // editar_venda_pela_view_preserva_os_campos_do_emitente: o corpo do /replace sai SÓ do que a view devolve, como a tela faz.
+    const R3 = { sale: () => import("@/app/api/v1/emporio/sales/[id]/route"), replace: () => import("@/app/api/v1/emporio/sales/[id]/replace/route") };
+    const b5 = await vendaComCheque(A, 90, { holder_name: "Emitente View", number: "9005", bank: "Sicredi", good_for: emDias(14), ...emitente });
+    const idB5 = String(b5.resp.corpo?.data?.id);
+    const lida = await chamar(A.tok, R3.sale, "GET", `emporio/sales/${idB5}`, undefined, idB5);
+    const pgView = (lida.corpo?.data?.payments ?? []).find((p: Dado) => p.kind === "cheque");
+    check("a view da venda traz agência, conta, CPF/CNPJ e observação do cheque", pgView?.check?.agency === "0001" && pgView?.check?.account === "98765-4" &&
+      pgView?.check?.holder_document === "52998224725" && pgView?.check?.notes === "entregue pela filha", j(pgView?.check));
+    const cv = pgView?.check ?? {};
+    const corpoDaView = {
+      operation_key: chave("edicao-view"), establishment_id: A.loja, cash_register_id: A.reg, customer_id: A.cliente,
+      items: [{ emporio_product_id: A.prodId, presentation_id: A.presId, quantity: 9 }], reason: "teste M148 view",
+      payments: [{
+        kind: "cheque", amount: pgView?.amount,
+        check: { holder_name: cv.holder_name, number: cv.number, bank: cv.bank, good_for: cv.good_for?.slice(0, 10), agency: cv.agency, account: cv.account, holder_document: cv.holder_document, notes: cv.notes },
+      }],
+    };
+    const edV = await chamar(A.tok, R3.replace, "POST", `emporio/sales/${idB5}/replace`, corpoDaView, idB5);
+    check("editar com o corpo montado pela view: 2xx", edV.status >= 200 && edV.status < 300, `${edV.status} ${j(edV.corpo?.error)}`);
+    const chV = await P.emporioCheck.findFirst({ where: { sale_id: edV.corpo?.data?.id } });
+    check("o cheque recriado mantém os quatro campos", chV?.agency === "0001" && chV?.account === "98765-4" && chV?.holder_document === "52998224725" && chV?.notes === "entregue pela filha", j(chV));
+    const listaV = await chamar(A.tok, R.checks, "GET", "emporio/checks");
+    check("e continua completo (não volta a A completar)", ((listaV.corpo?.data ?? []).find((c: Dado) => c.id === chV?.id))?.incomplete === false);
+
     // ------------------------------------------------------------------ seção 7
     console.log("\n7. isolamento");
     const cruzado = await patch(B, v.id, { agency: "0009" });

@@ -221,6 +221,11 @@ export type VendaPagamentoView = {
     holder_name: string;
     bank: string | null;
     good_for: string | null;
+    /** Entrega 3 (C22): o emitente completo, para a edição da venda reenviar sem perder dado. */
+    agency: string | null;
+    account: string | null;
+    holder_document: string | null;
+    notes: string | null;
     status: string;
     incomplete: boolean;
   } | null;
@@ -531,6 +536,10 @@ async function montarVendas(db: TenantPrismaClient, linhas: VendaRow[]): Promise
               holder_name: p.check.holder_name,
               bank: p.check.bank,
               good_for: p.check.good_for ? p.check.good_for.toISOString() : null,
+              agency: p.check.agency,
+              account: p.check.account,
+              holder_document: p.check.holder_document,
+              notes: p.check.notes,
               status: p.check.status,
               incomplete: chequeIncompleto(p.check),
             }

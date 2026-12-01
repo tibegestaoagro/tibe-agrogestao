@@ -24,6 +24,7 @@ import {
 import { somarDiasUteis } from "@/lib/emporio/dia-util";
 import { formatarDocumento } from "@/lib/contatos/cadastro";
 import { pctBr } from "./formato";
+import { mascararDocumentoDoEmitente } from "./cheque-campos";
 import { FORMA_ROTULO } from "./venda-rotulos";
 import {
   diaDeHoje,
@@ -60,7 +61,9 @@ function DadosDoCheque({
   p: EstadoDaVenda["pagamentos"][number];
   limpar: () => void;
 }) {
-  const [aberto, setAberto] = useState(!!(p.chequeNumero || p.chequeBanco || p.chequeBomPara));
+  const [aberto, setAberto] = useState(
+    !!(p.chequeNumero || p.chequeBanco || p.chequeBomPara || p.chequeAgencia || p.chequeConta || p.chequeDocumento || p.chequeObs),
+  );
   if (!aberto) {
     return (
       <div className="sm:col-span-2">
@@ -97,6 +100,64 @@ function DadosDoCheque({
           value={p.chequeBanco}
           onChange={(e) => {
             v.atualizarPagamento(p.key, { chequeBanco: e.target.value });
+            limpar();
+          }}
+        />
+      </div>
+      <div className="space-y-1">
+        <label htmlFor={`cheque-agencia-${p.key}`} className="text-xs text-texto-secundario">
+          Agência
+        </label>
+        <Input
+          id={`cheque-agencia-${p.key}`}
+          autoComplete="off"
+          value={p.chequeAgencia}
+          onChange={(e) => {
+            v.atualizarPagamento(p.key, { chequeAgencia: e.target.value });
+            limpar();
+          }}
+        />
+      </div>
+      <div className="space-y-1">
+        <label htmlFor={`cheque-conta-${p.key}`} className="text-xs text-texto-secundario">
+          Conta
+        </label>
+        <Input
+          id={`cheque-conta-${p.key}`}
+          autoComplete="off"
+          value={p.chequeConta}
+          onChange={(e) => {
+            v.atualizarPagamento(p.key, { chequeConta: e.target.value });
+            limpar();
+          }}
+        />
+      </div>
+      <div className="space-y-1 sm:col-span-2">
+        <label htmlFor={`cheque-documento-${p.key}`} className="text-xs text-texto-secundario">
+          CPF ou CNPJ do emitente
+        </label>
+        <Input
+          id={`cheque-documento-${p.key}`}
+          inputMode="numeric"
+          autoComplete="off"
+          value={p.chequeDocumento}
+          onChange={(e) => {
+            v.atualizarPagamento(p.key, { chequeDocumento: mascararDocumentoDoEmitente(e.target.value) });
+            limpar();
+          }}
+        />
+      </div>
+      <div className="space-y-1 sm:col-span-2">
+        <label htmlFor={`cheque-obs-${p.key}`} className="text-xs text-texto-secundario">
+          Observação
+        </label>
+        <Input
+          id={`cheque-obs-${p.key}`}
+          autoComplete="off"
+          maxLength={500}
+          value={p.chequeObs}
+          onChange={(e) => {
+            v.atualizarPagamento(p.key, { chequeObs: e.target.value });
             limpar();
           }}
         />
