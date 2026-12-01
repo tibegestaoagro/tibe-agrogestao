@@ -48,6 +48,7 @@ export const TENANT_SCOPED_MODELS = new Set<string>([
   "EmporioSettings",
   "EmporioCounter",
   "EmporioCompany",
+  "EmporioSettlement",
   "EmporioCostCenter",
   "EmporioCostCenterClassification",
   "EmporioSaleItem",

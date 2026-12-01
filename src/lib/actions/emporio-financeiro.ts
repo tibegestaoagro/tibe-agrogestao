@@ -213,6 +213,7 @@ export const ROTULO_ORIGEM: Record<string, string> = {
   cheque_compensado: "Cheque compensado",
   boleto_pago: "Boleto pago",
   estorno_cartao: "Estorno de cartão",
+  estorno_baixa: "Estorno de baixa",
   pagamento_despesa: "Conta paga",
   sangria: "Sangria",
   malote: "Malote",
