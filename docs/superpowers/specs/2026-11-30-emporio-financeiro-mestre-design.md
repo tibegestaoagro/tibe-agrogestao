@@ -83,6 +83,8 @@ resumido em §2.
 | Q411 | O Documento Mestre **não** vai para o git. |
 | Q412 | **Desconto só para a gestão (Gestor da loja, Financeiro, Gerente geral, Dono); motivo sempre obrigatório; o teto de aprovação do pagar compara o principal.** Decisão do usuário em 01/12/2026. |
 
+| Q413 | **Cheque: os dados obrigatórios da A12 valem antes de o cheque sair da carteira.** O balcão continua salvando o cheque "A completar" (Q354); depositar, repassar a fornecedor e reapresentar exigem todos os dados. Os cheques antigos continuam como "A completar". Decisão do usuário em 01/12/2026. |
+
 **Revistas pelas respostas da Agromax de 01/12 (§11):** Q403 (os tempos de
 espera, salvamento e verificação passam a ser obrigatórios, A25), Q404 (quatro
 permissões separadas, A15), Q406 (segunda a sexta com feriados, ABC 80/15/5,
