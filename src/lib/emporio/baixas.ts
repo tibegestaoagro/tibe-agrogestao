@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { decToNum } from "@/lib/serialize";
-import { fail } from "@/lib/actions/types";
+import { fail, ok, type ActionResult } from "@/lib/actions/types";
 
 /**
  * Meu Empório, Documento Mestre, Entrega 2a: o que se lê de uma baixa.
@@ -34,6 +34,126 @@ export function recusaDeSaldoNegativo(saldoCent: number, valorCent: number, conf
 }
 
 export type Situacao = "aberta" | "parcial" | "liquidada";
+
+type CamposDeEncargo = {
+  interest_amount?: unknown;
+  fine_amount?: unknown;
+  other_charges_amount?: unknown;
+  discount_amount?: unknown;
+};
+
+const cent = (v: unknown) => centavos(decToNum(v) ?? 0);
+
+/** Juros, multa, acréscimos e desconto de uma baixa, em reais (nulo vale 0). */
+export function encargosDaBaixa(p: CamposDeEncargo) {
+  return {
+    interest: cent(p.interest_amount) / 100,
+    fine: cent(p.fine_amount) / 100,
+    other_charges: cent(p.other_charges_amount) / 100,
+    discount: cent(p.discount_amount) / 100,
+  };
+}
+
+/** A baixa tem juros, multa, acréscimos ou desconto (a antiga, de campos nulos, não tem). */
+export function temEncargosOuDesconto(p: CamposDeEncargo): boolean {
+  return cent(p.interest_amount) + cent(p.fine_amount) + cent(p.other_charges_amount) + cent(p.discount_amount) > 0;
+}
+
+/**
+ * Entrega 2b (C11): o DINHEIRO que a baixa moveu, em reais = principal + juros + multa + acréscimos - desconto.
+ * `amount` é o principal (o que abate o título). Vale para a baixa positiva; o estorno (negativo) não carrega
+ * encargos: o dinheiro dele é o do `CashMovement` inverso, que copia o da baixa original.
+ */
+export function dinheiroDaBaixa(p: { amount: unknown } & CamposDeEncargo): number {
+  return (cent(p.amount) + cent(p.interest_amount) + cent(p.fine_amount) + cent(p.other_charges_amount) - cent(p.discount_amount)) / 100;
+}
+
+/** O dinheiro líquido das baixas de um título, em reais: o que entrou menos o que voltou (o estorno carrega os encargos com sinal trocado). */
+export function dinheiroLiquido(baixas: ({ amount: unknown } & CamposDeEncargo)[]): number {
+  return baixas.reduce((s, p) => s + Math.round(dinheiroDaBaixa(p) * 100), 0) / 100;
+}
+
+/** Juros, multa, acréscimos e desconto pedidos para UM título, em centavos. */
+export type AjusteDaBaixa = {
+  descontoCent: number;
+  jurosCent: number;
+  multaCent: number;
+  outrosCent: number;
+  motivo: string | null;
+};
+
+/**
+ * Lê `discount`, `discount_reason`, `interest`, `fine` e `other_charges` de um item (TypeScript puro: o caminho do
+ * agente desvia do Zod). Nulo quando tudo é zero ou ausente (baixa comum).
+ */
+export function lerAjusteDaBaixa(raw: Record<string, unknown> | null | undefined): ActionResult<AjusteDaBaixa | null> {
+  const campo = (nome: string, rotulo: string): ActionResult<number> => {
+    const v = raw?.[nome];
+    if (v === undefined || v === null) return ok(0);
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
+      return fail("VALIDATION_ERROR", `${rotulo} deve ser um valor de zero para cima.`, 422, nome);
+    }
+    return ok(centavos(v));
+  };
+  const desconto = campo("discount", "O desconto");
+  if (!desconto.ok) return desconto;
+  const juros = campo("interest", "Os juros");
+  if (!juros.ok) return juros;
+  const multa = campo("fine", "A multa");
+  if (!multa.ok) return multa;
+  const outros = campo("other_charges", "Os acréscimos");
+  if (!outros.ok) return outros;
+  const motivoBruto = raw?.discount_reason;
+  if (motivoBruto !== undefined && motivoBruto !== null && typeof motivoBruto !== "string") {
+    return fail("VALIDATION_ERROR", "O motivo do desconto deve ser um texto.", 422, "discount_reason");
+  }
+  const motivo = typeof motivoBruto === "string" ? motivoBruto.trim() : "";
+  if (motivo.length > 300) return fail("VALIDATION_ERROR", "O motivo do desconto deve ter até 300 caracteres.", 422, "discount_reason");
+  if (desconto.data + juros.data + multa.data + outros.data === 0) return ok(null);
+  return ok({ descontoCent: desconto.data, jurosCent: juros.data, multaCent: multa.data, outrosCent: outros.data, motivo: motivo || null });
+}
+
+/**
+ * C12: de um título com `abertoCent` em aberto e `disponivelCent` de DINHEIRO para ele, o principal que a baixa
+ * abate e o dinheiro que ela move. `principal = min(aberto, dinheiro + desconto - encargos)` e
+ * `dinheiro = principal + encargos - desconto`. Desconto maior que o aberto recusa (campo `discount`); desconto que
+ * deixa o dinheiro em zero exige motivo (campo `discount_reason`). Principal 0 (o dinheiro não cobre os encargos)
+ * volta como `principalCent: 0` para o chamador decidir.
+ */
+export function resolverBaixa(
+  abertoCent: number,
+  disponivelCent: number,
+  ajuste: AjusteDaBaixa | null,
+): ActionResult<{ principalCent: number; dinheiroCent: number }> {
+  if (!ajuste) {
+    const p = Math.min(abertoCent, disponivelCent);
+    return ok({ principalCent: p, dinheiroCent: p });
+  }
+  if (ajuste.descontoCent > abertoCent) {
+    return fail("DISCOUNT_EXCEEDS_OPEN", `O desconto passa do que falta na conta: faltam ${brl(abertoCent / 100)}.`, 422, "discount");
+  }
+  const encargos = ajuste.jurosCent + ajuste.multaCent + ajuste.outrosCent;
+  const principalCent = Math.min(abertoCent, disponivelCent + ajuste.descontoCent - encargos);
+  if (principalCent <= 0) return ok({ principalCent: 0, dinheiroCent: 0 });
+  const dinheiroCent = principalCent + encargos - ajuste.descontoCent;
+  if (dinheiroCent === 0 && ajuste.descontoCent > 0 && !ajuste.motivo) {
+    return fail("DISCOUNT_REASON_REQUIRED", "Um desconto que quita sem dinheiro precisa de motivo.", 422, "discount_reason");
+  }
+  return ok({ principalCent, dinheiroCent });
+}
+
+/** Os campos de encargo para gravar na `FinancialPayment` (nulo quando a baixa é comum). */
+export function camposDeEncargoParaGravar(a: AjusteDaBaixa | null) {
+  if (!a) return {};
+  const v = (c: number) => (c > 0 ? c / 100 : null);
+  return {
+    interest_amount: v(a.jurosCent),
+    fine_amount: v(a.multaCent),
+    other_charges_amount: v(a.outrosCent),
+    discount_amount: v(a.descontoCent),
+    discount_reason: a.descontoCent > 0 ? a.motivo : null,
+  };
+}
 
 /** O pago líquido, em reais: baixas menos estornos. */
 export function pagoLiquido(payments: { amount: unknown }[]): number {

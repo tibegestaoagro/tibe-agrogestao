@@ -25,6 +25,12 @@ const schema = z.object({
       z.object({
         entry_id: z.string({ error: "Escolha a conta de cada valor." }),
         amount: z.number({ error: "Informe o valor a pagar." }),
+        /** Entrega 2b: com desconto ou encargos, `amount` é o dinheiro que sai. */
+        discount: z.number({ error: "Informe o desconto." }).nullish(),
+        discount_reason: z.string({ error: "Informe o motivo do desconto." }).nullish(),
+        interest: z.number({ error: "Informe os juros." }).nullish(),
+        fine: z.number({ error: "Informe a multa." }).nullish(),
+        other_charges: z.number({ error: "Informe os acréscimos." }).nullish(),
       }),
       { error: "Informe os valores a pagar." },
     )

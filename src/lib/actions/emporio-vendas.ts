@@ -7,7 +7,7 @@ import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { chequeIncompleto } from "@/lib/emporio/cheque";
 import { contaPixDisponivelParaLoja } from "@/lib/emporio/conta-pix";
 import { pesoDoItemKg, pesoTotal } from "@/lib/emporio/peso";
-import { temBaixaViva } from "@/lib/emporio/baixas";
+import { dinheiroLiquido, temBaixaViva } from "@/lib/emporio/baixas";
 import { CATEGORIA_FRETE, ORIGENS_DA_VENDA, type OrigemDaVenda } from "@/lib/emporio/frete";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { decToNum, isoOrNull } from "@/lib/serialize";
@@ -2933,17 +2933,20 @@ async function gravarDevolucao(
     where: { related_module: "emporio", entry_type: "income", related_id: venda.id },
     select: { id: true, amount: true, agreement_id: true },
   });
+  // Entrega 2b (auditoria, item 4): o teto é o DINHEIRO que entrou (principal + encargos - desconto), não o
+  // principal: numa baixa com desconto o cliente pagou menos do que abateu, e devolver o principal sairia do caixa a mais.
+  const camposDoDinheiro = { amount: true, interest_amount: true, fine_amount: true, other_charges_amount: true, discount_amount: true };
   const recebido = receita
-    ? await tx.financialPayment.aggregate({ where: { entry_id: receita.id }, _sum: { amount: true } })
+    ? await tx.financialPayment.findMany({ where: { entry_id: receita.id }, select: camposDoDinheiro })
     : null;
   // Venda em acordo: o acordo é uma dívida só, então o que o cliente pagou no acordo INTEIRO (nas origens
   // de todas as vendas, antes do acordo, e nas parcelas) é devolvível em dinheiro por qualquer venda dele
   // (senão, com o acordo quitado ou com outra venda paga em parte à vista, a devolução não teria saída).
   // O teto continua sendo o valor da própria venda.
   const recebidoNoAcordo = receita?.agreement_id
-    ? await tx.financialPayment.aggregate({
+    ? await tx.financialPayment.findMany({
         where: { entry: { agreement_id: receita.agreement_id } },
-        _sum: { amount: true },
+        select: camposDoDinheiro,
       })
     : null;
   const jaVoltou = await tx.emporioSaleReturn.aggregate({
@@ -2968,8 +2971,8 @@ async function gravarDevolucao(
   // Fora de acordo: o pago nesta venda. Em acordo: o pago em todas as origens e parcelas do acordo (a
   // própria origem desta venda tem `agreement_id`, então já está na soma).
   const recebidoCent = receita?.agreement_id
-    ? centavos(decToNum(recebidoNoAcordo?._sum.amount) ?? 0)
-    : centavos(decToNum(recebido?._sum.amount) ?? 0);
+    ? centavos(dinheiroLiquido(recebidoNoAcordo ?? []))
+    : centavos(dinheiroLiquido(recebido ?? []));
   // Venda em acordo: teto = min(valor da venda - já voltou desta venda, pago no acordo inteiro - já voltou em TODAS as vendas do acordo).
   const tetoCent = receita?.agreement_id
     ? Math.min(

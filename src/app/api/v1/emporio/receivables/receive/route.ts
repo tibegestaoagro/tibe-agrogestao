@@ -18,6 +18,20 @@ const schema = z.object({
   bank_account_id: z.string().nullish(),
   cash_register_id: caixaDoTurno,
   received_on: dataIso.nullish(),
+  /** Entrega 2b: desconto, motivo, juros, multa e acréscimos por conta; com eles `amount` é o dinheiro recebido. */
+  valores: z
+    .array(
+      z.object({
+        entry_id: z.string({ error: "Escolha a conta de cada ajuste." }).min(1, "Escolha a conta de cada ajuste."),
+        discount: z.number({ error: "Informe o desconto." }).nullish(),
+        discount_reason: z.string({ error: "Informe o motivo do desconto." }).nullish(),
+        interest: z.number({ error: "Informe os juros." }).nullish(),
+        fine: z.number({ error: "Informe a multa." }).nullish(),
+        other_charges: z.number({ error: "Informe os acréscimos." }).nullish(),
+      }),
+      { error: "Informe os ajustes de cada conta." },
+    )
+    .optional(),
 });
 
 async function POSTHandler(request: Request) {

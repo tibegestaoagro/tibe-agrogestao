@@ -6,7 +6,15 @@ import { exigir, exigirUma, papelDoEmporio, pode, recusaDe } from "@/lib/emporio
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { resolverTurno } from "@/lib/emporio/turno";
-import { recusaDeSaldoNegativo } from "@/lib/emporio/baixas";
+import {
+  camposDeEncargoParaGravar,
+  dinheiroDaBaixa,
+  encargosDaBaixa,
+  lerAjusteDaBaixa,
+  recusaDeSaldoNegativo,
+  resolverBaixa,
+  type AjusteDaBaixa,
+} from "@/lib/emporio/baixas";
 import { CATEGORIA_DIFERENCA_CAIXA, VIGENCIA_DESDE_SEMPRE, hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { fimDeHojeEmBrasilia, instanteDaBaixa, lerDataDaBaixa } from "@/lib/emporio/data-da-baixa";
 import {
@@ -349,6 +357,31 @@ export type ReceberFiadoInput = {
   cash_register_id?: string | null;
   /** Q370: o dia em que o dinheiro caiu (AAAA-MM-DD ou Date); só o Financeiro, o Gerente geral e o Dono mudam. Dinheiro é sempre de hoje. */
   received_on?: string | Date | null;
+  /**
+   * Entrega 2b: juros, multa, acréscimos e desconto POR título (a fila é a de sempre, por vencimento). Com eles,
+   * `amount` é o DINHEIRO que o cliente entregou: o principal abatido é `amount + discount - encargos`.
+   */
+  valores?: {
+    entry_id: string;
+    discount?: number | null;
+    discount_reason?: string | null;
+    interest?: number | null;
+    fine?: number | null;
+    other_charges?: number | null;
+  }[];
+};
+
+/** Uma parte do recebimento: `amount` é o PRINCIPAL que abateu o título; `cash_amount` é o dinheiro que ela moveu (C11). */
+export type ParteDoRecebimento = {
+  entry_id: string;
+  sale_id: string | null;
+  amount: number;
+  interest: number;
+  fine: number;
+  other_charges: number;
+  discount: number;
+  cash_amount: number;
+  financial_payment_id: string;
 };
 
 export type RecebimentoView = {
@@ -356,44 +389,79 @@ export type RecebimentoView = {
   customer_id: string;
   establishment_id: string;
   kind: string;
+  /** O dinheiro recebido (principal + encargos - desconto). */
   amount: number;
+  /** C11: o mesmo recebimento aberto em principal abatido, encargos, desconto e dinheiro. */
+  principal_amount: number;
+  charges_amount: number;
+  discount_amount: number;
+  cash_amount: number;
   received_at: string;
-  parts: { entry_id: string; sale_id: string | null; amount: number; financial_payment_id: string }[];
+  parts: ParteDoRecebimento[];
   /** Entrega 2a: a liquidação do recebimento (para estornar tudo de uma vez); nula nos recebimentos de antes. */
   settlement_id: string | null;
   replayed: boolean;
 };
 
 async function recebimentoGravado(db: TenantPrismaClient, ator: Ator, chave: string): Promise<ActionResult<RecebimentoView> | null> {
+  // Entrega 2b: uma baixa de dinheiro zero (desconto que quita) não tem `CashMovement`, então a liquidação
+  // (chave igual à do recebimento) é a fonte; os recebimentos de antes dela se acham pelo movimento.
+  const liq = await db.emporioSettlement.findFirst({ where: { operation_key: chave, kind: "receber" }, select: { id: true, occurred_at: true } });
   const movs = await db.cashMovement.findMany({
     where: { operation_key: chave, origin: "recebimento_fiado" },
-    include: { financial_payment: { include: { entry: { select: { id: true, emporio_customer_id: true, establishment_id: true, related_id: true, agreement_id: true } } } } },
     orderBy: { created_at: "asc" },
   });
-  if (movs.length === 0) return null;
+  const ids = movs.flatMap((m) => (m.financial_payment_id ? [m.financial_payment_id] : []));
+  if (!liq && ids.length === 0) return null;
+  const baixas = await db.financialPayment.findMany({
+    where: liq ? { settlement_id: liq.id } : { id: { in: ids } },
+    include: { entry: { select: { id: true, emporio_customer_id: true, establishment_id: true, related_id: true, agreement_id: true } }, cash_movements: true },
+    orderBy: { created_at: "asc" },
+  });
   const visiveis = await lojasDoAtor(db, ator);
-  const partes = movs.flatMap((m) => (m.financial_payment ? [{ m, fp: m.financial_payment }] : []));
-  const primeira = partes[0];
-  const lojaId = movs[0].establishment_id ?? primeira?.fp.entry.establishment_id ?? null;
-  if (visiveis && lojaId && !visiveis.has(lojaId)) return NAO_ACHADO("Recebimento");
+  const primeira = baixas[0];
   if (!primeira) return NAO_ACHADO("Recebimento");
-  const total = movs.reduce((s, m) => s + centavos(decToNum(m.amount) ?? 0), 0);
+  const movimento = baixas.flatMap((b) => b.cash_movements)[0] ?? movs[0];
+  const lojaId = movimento?.establishment_id ?? primeira.entry.establishment_id ?? null;
+  if (visiveis && lojaId && !visiveis.has(lojaId)) return NAO_ACHADO("Recebimento");
+  const partes = baixas.map((fp) => parteDaBaixa(fp, fp.entry));
   return ok({
     operation_key: chave,
-    customer_id: primeira.fp.entry.emporio_customer_id ?? "",
+    customer_id: primeira.entry.emporio_customer_id ?? "",
     establishment_id: lojaId ?? "",
-    kind: primeira.fp.method ?? "dinheiro",
-    amount: total / 100,
-    received_at: primeira.m.occurred_at.toISOString(),
-    parts: partes.map(({ m, fp }) => ({
-      entry_id: fp.entry_id,
-      sale_id: fp.entry.agreement_id ? null : fp.entry.related_id,
-      amount: decToNum(m.amount) ?? 0,
-      financial_payment_id: fp.id,
-    })),
-    settlement_id: primeira.fp.settlement_id,
+    kind: primeira.method ?? "dinheiro",
+    ...totaisDasPartes(partes),
+    received_at: (movimento?.occurred_at ?? liq?.occurred_at ?? primeira.paid_at).toISOString(),
+    parts: partes,
+    settlement_id: primeira.settlement_id,
     replayed: true,
   });
+}
+
+function parteDaBaixa(
+  fp: { id: string; entry_id: string; amount: unknown; interest_amount: unknown; fine_amount: unknown; other_charges_amount: unknown; discount_amount: unknown },
+  entry: { related_id: string | null; agreement_id: string | null },
+): ParteDoRecebimento {
+  return {
+    entry_id: fp.entry_id,
+    sale_id: entry.agreement_id ? null : entry.related_id,
+    amount: decToNum(fp.amount) ?? 0,
+    ...encargosDaBaixa(fp),
+    cash_amount: dinheiroDaBaixa(fp),
+    financial_payment_id: fp.id,
+  };
+}
+
+function totaisDasPartes(partes: ParteDoRecebimento[]) {
+  const soma = (f: (p: ParteDoRecebimento) => number) => partes.reduce((s, p) => s + centavos(f(p)), 0) / 100;
+  const cash = soma((p) => p.cash_amount);
+  return {
+    amount: cash,
+    principal_amount: soma((p) => p.amount),
+    charges_amount: soma((p) => p.interest + p.fine + p.other_charges),
+    discount_amount: soma((p) => p.discount),
+    cash_amount: cash,
+  };
 }
 
 export async function receberFiadoAction(
@@ -436,7 +504,23 @@ export async function receberFiadoAction(
   if (input.kind !== "dinheiro" && input.kind !== "pix") {
     return fail("VALIDATION_ERROR", "Escolha como o cliente pagou: dinheiro ou PIX.", 422, "kind");
   }
-  if (!numero(input.amount) || centavos(input.amount) <= 0) {
+  // Entrega 2b: juros, multa, acréscimos e desconto por título.
+  const ajustes = new Map<string, AjusteDaBaixa>();
+  if (input.valores !== undefined && input.valores !== null) {
+    if (!Array.isArray(input.valores)) return fail("VALIDATION_ERROR", "Informe os encargos e descontos de cada conta.", 422, "valores");
+    for (const v of input.valores) {
+      if (typeof v?.entry_id !== "string" || !v.entry_id) {
+        return fail("VALIDATION_ERROR", "Cada ajuste precisa ser de uma conta.", 422, "valores");
+      }
+      if (ajustes.has(v.entry_id)) return fail("VALIDATION_ERROR", "A mesma conta aparece mais de uma vez.", 422, "valores");
+      const a = lerAjusteDaBaixa(v as Record<string, unknown>);
+      if (!a.ok) return a;
+      if (a.data) ajustes.set(v.entry_id, a.data);
+    }
+  }
+  // Com desconto o dinheiro pode ser zero (a conta quita só com o desconto); sem ele, tem de ser maior que zero.
+  const temDesconto = [...ajustes.values()].some((a) => a.descontoCent > 0);
+  if (!numero(input.amount) || centavos(input.amount) < 0 || (centavos(input.amount) === 0 && !temDesconto)) {
     return fail("VALIDATION_ERROR", "O valor recebido deve ser maior que zero.", 422, "amount");
   }
   const valorCent = centavos(input.amount);
@@ -499,14 +583,39 @@ export async function receberFiadoAction(
           a.sold_at.getTime() - b.sold_at.getTime() ||
           a.created_at.getTime() - b.created_at.getTime(),
       );
+      for (const idDoAjuste of ajustes.keys()) {
+        if (!abertas.some((e) => e.id === idDoAjuste)) {
+          throw new RecusaCaixa(fail("NOT_FOUND", "Essa conta a receber não foi encontrada ou já está quitada.", 404, "entry_id"));
+        }
+      }
       const devido = abertas.reduce((s, e) => s + e.open_cent, 0);
-      if (valorCent > devido) {
+      // O plano de cada título (principal e dinheiro) sai ANTES de gravar qualquer coisa: a recusa não deixa rastro.
+      // C12: o desconto não passa do aberto, e o dinheiro de um título com ajuste é `principal + encargos - desconto`.
+      let sobra = valorCent;
+      const plano: { e: (typeof abertas)[number]; principalCent: number; dinheiroCent: number; ajuste: AjusteDaBaixa | null }[] = [];
+      for (const e of abertas) {
+        const ajuste = ajustes.get(e.id) ?? null;
+        if (sobra <= 0 && !ajuste) continue;
+        const r = resolverBaixa(e.open_cent, sobra, ajuste);
+        if (!r.ok) throw new RecusaCaixa(r);
+        if (r.data.principalCent <= 0) {
+          if (ajuste) {
+            throw new RecusaCaixa(fail("VALIDATION_ERROR", "O valor recebido não cobre os encargos dessa conta.", 422, "amount"));
+          }
+          continue;
+        }
+        sobra -= r.data.dinheiroCent;
+        plano.push({ e, principalCent: r.data.principalCent, dinheiroCent: r.data.dinheiroCent, ajuste });
+      }
+      if (sobra > 0 || plano.length === 0) {
         throw new RecusaCaixa(
           fail(
             "VALIDATION_ERROR",
-            devido > 0
-              ? `Esse cliente deve ${brl(devido / 100)}: o valor recebido passa disso.`
-              : "Esse cliente não tem fiado em aberto.",
+            ajustes.size > 0
+              ? "O valor recebido passa do que esse cliente deve, com os encargos e descontos."
+              : devido > 0
+                ? `Esse cliente deve ${brl(devido / 100)}: o valor recebido passa disso.`
+                : "Esse cliente não tem fiado em aberto.",
             422,
             "amount",
           ),
@@ -521,53 +630,57 @@ export async function receberFiadoAction(
 
       const agora = new Date();
       const instante = data.data.instante(agora);
-      let restante = valorCent;
       const feitas: RecebimentoView["parts"] = [];
       // Entrega 2a: a liquidação agrupa as baixas deste recebimento; a chave da operação é a mesma dela.
       const liquidacao = await tx.emporioSettlement.create({
         data: scoped({ kind: "receber" as const, occurred_at: instante, operation_key: chave, created_by_user_id: ator.id }),
       });
-      for (const e of abertas) {
-        if (restante <= 0) break;
-        const parte = Math.min(restante, e.open_cent);
-        restante -= parte;
+      for (const { e, principalCent, dinheiroCent, ajuste } of plano) {
         const fp = await tx.financialPayment.create({
           data: scoped({
             entry_id: e.id,
-            amount: parte / 100,
+            amount: principalCent / 100,
+            ...camposDeEncargoParaGravar(ajuste),
             paid_at: instante,
             method: input.kind as "dinheiro" | "pix",
             settlement_id: liquidacao.id,
             created_by_user_id: ator.id,
           }),
         });
-        if (parte === e.open_cent) {
+        if (principalCent === e.open_cent) {
           await tx.financialEntry.update({ where: { id: e.id }, data: { status: "paid", paid_at: instante } });
         }
-        await tx.cashMovement.create({
-          data: scoped({
-            establishment_id: naGaveta ? loja.data.id : null,
-            cash_register_id: naGaveta ? (turno.turno?.cash_register_id ?? null) : null,
-            cash_session_id: turno.turno?.id ?? null,
-            bank_account_id: contaId,
-            direction: "entrada" as const,
-            amount: parte / 100,
-            origin: "recebimento_fiado" as const,
-            occurred_at: instante,
-            sale_id: e.agreement_id ? null : e.related_id,
-            financial_payment_id: fp.id,
-            operation_key: chave,
-            created_by_user_id: ator.id,
-          }),
-        });
-        feitas.push({ entry_id: e.id, sale_id: e.agreement_id ? null : e.related_id, amount: parte / 100, financial_payment_id: fp.id });
+        // O movimento carrega o DINHEIRO, não o principal (C11). Dinheiro zero (desconto que quita) não move caixa.
+        if (dinheiroCent > 0) {
+          await tx.cashMovement.create({
+            data: scoped({
+              establishment_id: naGaveta ? loja.data.id : null,
+              cash_register_id: naGaveta ? (turno.turno?.cash_register_id ?? null) : null,
+              cash_session_id: turno.turno?.id ?? null,
+              bank_account_id: contaId,
+              direction: "entrada" as const,
+              amount: dinheiroCent / 100,
+              origin: "recebimento_fiado" as const,
+              occurred_at: instante,
+              sale_id: e.agreement_id ? null : e.related_id,
+              financial_payment_id: fp.id,
+              operation_key: chave,
+              created_by_user_id: ator.id,
+            }),
+          });
+        }
+        feitas.push(parteDaBaixa(fp, e));
       }
       await registrarNoHistorico(tx, ator, {
         action: "fiado.receber",
         establishment_id: loja.data.id,
         target_type: "fiado",
         target_id: cliente.id,
-        summary: `Recebeu ${dinheiro(valorCent / 100)} de fiado de ${cliente.name} (${input.kind === "pix" ? "PIX" : "dinheiro"})${data.data.sufixo}`,
+        summary: `Recebeu ${dinheiro(valorCent / 100)} de fiado de ${cliente.name} (${input.kind === "pix" ? "PIX" : "dinheiro"})${
+          temDesconto || ajustes.size > 0
+            ? `, abatendo ${dinheiro(totaisDasPartes(feitas).principal_amount)} das contas (encargos ${dinheiro(totaisDasPartes(feitas).charges_amount)}, desconto ${dinheiro(totaisDasPartes(feitas).discount_amount)})`
+            : ""
+        }${data.data.sufixo}`,
       });
       return { feitas, agora: instante, settlementId: liquidacao.id };
     });
@@ -576,7 +689,7 @@ export async function receberFiadoAction(
       customer_id: cliente.id,
       establishment_id: loja.data.id,
       kind: input.kind,
-      amount: valorCent / 100,
+      ...totaisDasPartes(partes.feitas),
       received_at: partes.agora.toISOString(),
       parts: partes.feitas,
       settlement_id: partes.settlementId,

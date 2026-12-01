@@ -21,7 +21,20 @@ import {
 } from "@/lib/emporio/pedido-pagamento";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
-import { pagoLiquido, recusaDeSaldoNegativo, situacaoDoTitulo, temBaixaViva, type Situacao } from "@/lib/emporio/baixas";
+import {
+  camposDeEncargoParaGravar,
+  dinheiroDaBaixa,
+  encargosDaBaixa,
+  lerAjusteDaBaixa,
+  pagoLiquido,
+  recusaDeSaldoNegativo,
+  resolverBaixa,
+  situacaoDoTitulo,
+  temBaixaViva,
+  temEncargosOuDesconto,
+  type AjusteDaBaixa,
+  type Situacao,
+} from "@/lib/emporio/baixas";
 import { fimDoDiaEmSaoPaulo, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { conferirPeriodo, type Faixa, type Periodo } from "@/lib/emporio/periodo";
@@ -1946,7 +1959,7 @@ export async function resumoDoAPagarAction(
   const { since, until } = periodoDeDatasEmSaoPaulo(de, ate);
   const pagamentos = await db.financialPayment.findMany({
     where: { paid_at: { gte: since, lte: until }, entry: { AND: [escopo.data.where, { status: { not: "cancelled" } }] } },
-    include: { entry: { include: INCLUDE_CONTA } },
+    include: { entry: { include: INCLUDE_CONTA }, reverses_payment: true },
     orderBy: [{ paid_at: "desc" }, { id: "desc" }],
   });
   const contasDosPagamentos = await viewsDasContas(db, [...new Map(pagamentos.map((p) => [p.entry.id, p.entry])).values()]);
@@ -1964,6 +1977,16 @@ export async function resumoDoAPagarAction(
         : [],
     ),
   );
+  // Entrega 2b (auditoria, item 5): o "Pago" soma o DINHEIRO que saiu (o `CashMovement` da baixa, com sinal), não o
+  // principal: numa baixa com desconto ou encargos os dois diferem. Sem movimento (dinheiro zero), vale o que a baixa moveu.
+  const dinheiroDoPagamento = (p: (typeof pagamentos)[number]): number => {
+    const movs = saidas.filter((m) => m.financial_payment_id === p.id);
+    if (movs.length > 0) {
+      return movs.reduce((s, m) => s + (m.direction === "saida" ? 1 : -1) * centavos(decToNum(m.amount) ?? 0), 0) / 100;
+    }
+    if (p.reverses_payment) return temEncargosOuDesconto(p.reverses_payment) ? -dinheiroDaBaixa(p.reverses_payment) : (decToNum(p.amount) ?? 0);
+    return dinheiroDaBaixa(p);
+  };
   const paid_items: PagamentoView[] = pagamentos.map((p) => {
     const v = viewDaEntrada.get(p.entry.id) as ContaAPagarView;
     return {
@@ -1979,7 +2002,7 @@ export async function resumoDoAPagarAction(
       origin: v.origin,
       source_label: origemDoPagamento.get(p.id) ?? "Sem saída de caixa registrada",
       establishment_name: v.establishment_name,
-      amount: decToNum(p.amount) ?? 0,
+      amount: dinheiroDoPagamento(p),
     };
   });
   const pagoCent = paid_items.reduce((s, i) => s + centavos(i.amount), 0);
@@ -2109,8 +2132,20 @@ export type PagarDespesasInput = {
   from: OrigemDoPagamento;
   /** Entrega 2: o caixa do turno, quando sai da gaveta (`from.establishment_id`). */
   cash_register_id?: string | null;
-  /** Entrega 2a: o valor de cada conta; sem ele, paga o aberto de cada uma. Maior que o aberto: `AMOUNT_EXCEEDS_OPEN`. */
-  valores?: { entry_id: string; amount: number }[];
+  /**
+   * Entrega 2a: o valor de cada conta; sem ele, paga o aberto de cada uma. Maior que o aberto: `AMOUNT_EXCEEDS_OPEN`.
+   * Entrega 2b: `discount` (desconto obtido), `discount_reason`, `interest`, `fine` e `other_charges` por conta. Com
+   * eles, `amount` é o DINHEIRO que sai: o principal abatido é `amount + discount - encargos`. Sem eles, amount é o principal.
+   */
+  valores?: {
+    entry_id: string;
+    amount: number;
+    discount?: number | null;
+    discount_reason?: string | null;
+    interest?: number | null;
+    fine?: number | null;
+    other_charges?: number | null;
+  }[];
   /** Entrega 2a (Q402): reenviar com `true` depois de `SALDO_NEGATIVO_CONFIRMAR` deixa a conta bancária ficar negativa. */
   confirmar_saldo_negativo?: boolean;
   /** Entrega 2a: repetir a chave devolve a liquidação já gravada, sem pagar de novo. */
@@ -2125,7 +2160,12 @@ export type PagamentoDeContasView =
   | {
       waiting_approval: false;
       paid_at: string;
+      /** O dinheiro que saiu (principal + encargos - desconto). */
       total: number;
+      /** C11: o mesmo pagamento aberto em principal abatido, encargos e desconto. */
+      principal_total: number;
+      charges_total: number;
+      discount_total: number;
       from: { establishment_id: string | null; bank_account_id: string | null };
       /** A liquidação que agrupa as baixas (Entrega 2a). */
       settlement_id: string | null;
@@ -2138,7 +2178,14 @@ export type PagamentoDeContasView =
 /** Uma baixa feita: o valor, o que falta na conta depois dela e a situação (aberta, parcial ou liquidada). */
 export type PagoView = {
   entry_id: string;
+  /** O PRINCIPAL que abateu a conta. */
   amount: number;
+  interest: number;
+  fine: number;
+  other_charges: number;
+  discount: number;
+  /** O dinheiro que a baixa moveu: `amount + interest + fine + other_charges - discount`. */
+  cash_amount: number;
   financial_payment_id: string;
   balance: number;
   situation: Situacao;
@@ -2177,6 +2224,7 @@ async function carregarContasDoPagamento(
 
   // Baixa parcial (Entrega 2a): sem `valores` paga o aberto de cada conta; com ele, o valor dito, até o aberto.
   const pedido = new Map<string, number>();
+  const ajusteDe = new Map<string, AjusteDaBaixa>();
   if (valores !== undefined) {
     if (!Array.isArray(valores)) throw new RecusaDespesa(fail("VALIDATION_ERROR", "Informe os valores a pagar.", 422, "valores"));
     for (const v of valores) {
@@ -2186,28 +2234,50 @@ async function carregarContasDoPagamento(
       if (pedido.has(v.entry_id)) {
         throw new RecusaDespesa(fail("VALIDATION_ERROR", "A mesma conta aparece mais de uma vez nos valores.", 422, "valores"));
       }
-      if (!numero(v.amount) || centavos(v.amount) <= 0) {
+      const ajuste = lerAjusteDaBaixa(v as Record<string, unknown>);
+      if (!ajuste.ok) throw new RecusaDespesa(ajuste);
+      // Com desconto o dinheiro pode ser zero (a conta quita só com o desconto); sem ele, tem de ser maior que zero.
+      if (!numero(v.amount) || centavos(v.amount) < 0 || (centavos(v.amount) === 0 && !(ajuste.data && ajuste.data.descontoCent > 0))) {
         throw new RecusaDespesa(fail("VALIDATION_ERROR", "O valor a pagar de cada conta deve ser maior que zero.", 422, "valores"));
       }
+      if (ajuste.data) ajusteDe.set(v.entry_id, ajuste.data);
       pedido.set(v.entry_id, centavos(v.amount));
     }
   }
-  const pagarCent = contas.map((c, n) => {
+  // `pagarCent` é o PRINCIPAL de cada baixa e `dinheiroCent` o que sai de caixa (C12: desconto não passa do aberto).
+  const pagarCent: number[] = [];
+  const dinheiroCent: number[] = [];
+  const ajustes: (AjusteDaBaixa | null)[] = [];
+  contas.forEach((c, n) => {
     const querido = pedido.get(c.id);
-    if (querido === undefined) return abertoCent[n];
-    if (querido > abertoCent[n]) {
+    const ajuste = ajusteDe.get(c.id) ?? null;
+    ajustes.push(ajuste);
+    if (querido === undefined) {
+      pagarCent.push(abertoCent[n]);
+      dinheiroCent.push(abertoCent[n]);
+      return;
+    }
+    const r = resolverBaixa(abertoCent[n], querido, ajuste);
+    if (!r.ok) throw new RecusaDespesa(r);
+    const encargos = ajuste ? ajuste.jurosCent + ajuste.multaCent + ajuste.outrosCent : 0;
+    const teto = abertoCent[n] + encargos - (ajuste?.descontoCent ?? 0);
+    if (querido > teto) {
       throw new RecusaDespesa(
         fail(
           "AMOUNT_EXCEEDS_OPEN",
-          `O valor passa do que falta pagar em "${viewDaConta(c).name}": faltam ${brl(abertoCent[n] / 100)}.`,
+          `O valor passa do que falta pagar em "${viewDaConta(c).name}": faltam ${brl(teto / 100)}.`,
           422,
           "valores",
         ),
       );
     }
-    return querido;
+    if (r.data.principalCent <= 0) {
+      throw new RecusaDespesa(fail("VALIDATION_ERROR", `O valor não cobre os encargos de "${viewDaConta(c).name}".`, 422, "valores"));
+    }
+    pagarCent.push(r.data.principalCent);
+    dinheiroCent.push(r.data.dinheiroCent);
   });
-  return { contas, abertoCent, pagarCent, totalCent: pagarCent.reduce((s, v) => s + v, 0) };
+  return { contas, abertoCent, pagarCent, dinheiroCent, ajustes, totalCent: dinheiroCent.reduce((s, v) => s + v, 0) };
 }
 
 /**
@@ -2227,7 +2297,7 @@ export async function executarPagamentoDeContas(
   const pagoEm = input.paid_at != null ? input.paid_at : new Date();
   const pagoPor = opts.pagoPor;
   const leitor = tx as unknown as TenantPrismaClient;
-  const { contas, abertoCent, pagarCent, totalCent } = await carregarContasDoPagamento(
+  const { contas, abertoCent, pagarCent, dinheiroCent, ajustes, totalCent } = await carregarContasDoPagamento(
     leitor,
     ator,
     input.entry_ids,
@@ -2291,6 +2361,7 @@ export async function executarPagamentoDeContas(
       data: scoped({
         entry_id: c.id,
         amount: valor,
+        ...camposDeEncargoParaGravar(ajustes[n]),
         paid_at: pagoEm,
         method: lojaId ? ("dinheiro" as const) : ("outro" as const),
         settlement_id: liquidacao.id,
@@ -2303,24 +2374,29 @@ export async function executarPagamentoDeContas(
         data: { status: "paid", paid_at: pagoEm, updated_by_user_id: pagoPor.id },
       });
     }
-    await tx.cashMovement.create({
-      data: scoped({
-        establishment_id: lojaId,
-        cash_register_id: turno?.cash_register_id ?? null,
-        cash_session_id: turno?.id ?? null,
-        bank_account_id: contaId,
-        direction: "saida" as const,
-        amount: valor,
-        origin: "pagamento_despesa" as const,
-        occurred_at: pagoEm,
-        financial_payment_id: fp.id,
-        created_by_user_id: pagoPor.id,
-      }),
-    });
+    // O movimento carrega o DINHEIRO que sai, não o principal (C11). Dinheiro zero (desconto que quita) não move caixa.
+    if (dinheiroCent[n] > 0) {
+      await tx.cashMovement.create({
+        data: scoped({
+          establishment_id: lojaId,
+          cash_register_id: turno?.cash_register_id ?? null,
+          cash_session_id: turno?.id ?? null,
+          bank_account_id: contaId,
+          direction: "saida" as const,
+          amount: dinheiroCent[n] / 100,
+          origin: "pagamento_despesa" as const,
+          occurred_at: pagoEm,
+          financial_payment_id: fp.id,
+          created_by_user_id: pagoPor.id,
+        }),
+      });
+    }
     const faltaCent = abertoCent[n] - pagarCent[n];
     pagos.push({
       entry_id: c.id,
       amount: valor,
+      ...encargosDaBaixa(fp),
+      cash_amount: dinheiroDaBaixa(fp),
       financial_payment_id: fp.id,
       balance: faltaCent / 100,
       situation: situacaoDoTitulo(centavos(decToNum(c.amount) ?? 0) / 100, (centavos(decToNum(c.amount) ?? 0) - faltaCent) / 100),
@@ -2333,7 +2409,7 @@ export async function executarPagamentoDeContas(
   for (let n = 0; n < contas.length; n++) {
     const c = contas[n];
     const v = viewDaConta(c);
-    const valor = dinheiro(pagarCent[n] / 100);
+    const valor = dinheiro(dinheiroCent[n] / 100);
     const falta = abertoCent[n] - pagarCent[n];
     const daCompra = v.origin === "compra" && !!v.purchase_id;
     await registrarNoHistorico(tx, pagoPor, {
@@ -2420,14 +2496,14 @@ async function pagarDespesas(
       const settings = await tx.emporioSettings.findFirst({ select: { payment_approval_limit: true } });
       const limite = settings?.payment_approval_limit;
       if (limite != null && !daConta) {
-        const { totalCent, abertoCent, pagarCent } = await carregarContasDoPagamento(leitor, ator, ids, input.valores);
+        const { totalCent, abertoCent, pagarCent, ajustes } = await carregarContasDoPagamento(leitor, ator, ids, input.valores);
         if (totalCent > centavos(decToNum(limite) ?? 0)) {
-          // O pedido guarda só as contas e o total: o valor parcial de cada uma não cabe nele.
-          if (pagarCent.some((v, n) => v !== abertoCent[n])) {
+          // O pedido guarda só as contas e o total: o valor parcial, o desconto e os encargos de cada uma não cabem nele.
+          if (pagarCent.some((v, n) => v !== abertoCent[n]) || ajustes.some((a) => a !== null)) {
             throw new RecusaDespesa(
               fail(
                 "PARCIAL_PEDE_CONTA",
-                "Acima do teto, só o dono ou o gerente geral pagam parte de uma conta. Peça a um deles ou pague o valor inteiro para abrir o pedido de aprovação.",
+                "Acima do teto, só o dono ou o gerente geral pagam parte de uma conta, ou com desconto e encargos. Peça a um deles ou pague o valor inteiro, sem ajustes, para abrir o pedido de aprovação.",
                 422,
                 "valores",
               ),
@@ -2480,7 +2556,7 @@ async function pagarDespesas(
     return ok({
       waiting_approval: false,
       paid_at: feito.pago.pagoEm.toISOString(),
-      total: feito.pago.totalCent / 100,
+      ...totaisDosPagos(feito.pago.pagos),
       from: { establishment_id: lojaId, bank_account_id: contaId },
       settlement_id: feito.pago.settlementId,
       payments: feito.pago.pagos,
@@ -2508,9 +2584,21 @@ async function repeticaoDaChave(
 ): Promise<ActionResult<PagamentoDeContasView> | null> {
   const gravada = await liquidacaoGravada(db, chave);
   if (!gravada) return null;
-  const gravadas = new Map(gravada.payments.map((p) => [p.entry_id, centavos(p.amount)]));
+  // O valor pedido é o DINHEIRO da baixa (o principal, quando não há desconto nem encargo); desconto e encargos
+  // pedidos também precisam ser os gravados, senão é outro pagamento com a mesma chave.
+  const gravadas = new Map(gravada.payments.map((p) => [p.entry_id, p]));
   const mesmasContas = gravadas.size === ids.length && ids.every((i) => gravadas.has(i));
-  const mesmosValores = (valores ?? []).every((v) => gravadas.get(v.entry_id) === centavos(v.amount));
+  const mesmosValores = (valores ?? []).every((v) => {
+    const g = gravadas.get(v.entry_id);
+    return (
+      !!g &&
+      centavos(g.cash_amount) === centavos(v.amount) &&
+      centavos(g.discount) === centavos(v.discount ?? 0) &&
+      centavos(g.interest) === centavos(v.interest ?? 0) &&
+      centavos(g.fine) === centavos(v.fine ?? 0) &&
+      centavos(g.other_charges) === centavos(v.other_charges ?? 0)
+    );
+  });
   if (!mesmasContas || !mesmosValores) {
     return fail("CONFLICT", "Essa chave de operação já foi usada em outro pagamento.", 409, "operation_key");
   }
@@ -2529,24 +2617,38 @@ async function liquidacaoGravada(
   if (!l) return null;
   const baixas = l.payments.filter((p) => centavos(decToNum(p.amount) ?? 0) > 0).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
   const mov = baixas.flatMap((p) => p.cash_movements)[0];
+  const pagos: PagoView[] = baixas.map((p) => {
+    const valor = centavos(decToNum(p.entry.amount) ?? 0);
+    const pago = p.entry.payments.reduce((s, x) => s + centavos(decToNum(x.amount) ?? 0), 0);
+    return {
+      entry_id: p.entry_id,
+      amount: decToNum(p.amount) ?? 0,
+      ...encargosDaBaixa(p),
+      cash_amount: dinheiroDaBaixa(p),
+      financial_payment_id: p.id,
+      balance: Math.max(0, valor - pago) / 100,
+      situation: situacaoDoTitulo(valor / 100, pago / 100),
+    };
+  });
   return {
     waiting_approval: false,
     paid_at: l.occurred_at.toISOString(),
-    total: baixas.reduce((s, p) => s + centavos(decToNum(p.amount) ?? 0), 0) / 100,
+    ...totaisDosPagos(pagos),
     from: { establishment_id: mov?.establishment_id ?? null, bank_account_id: mov?.bank_account_id ?? null },
     settlement_id: l.id,
     replayed: true,
-    payments: baixas.map((p) => {
-      const valor = centavos(decToNum(p.entry.amount) ?? 0);
-      const pago = p.entry.payments.reduce((s, x) => s + centavos(decToNum(x.amount) ?? 0), 0);
-      return {
-        entry_id: p.entry_id,
-        amount: decToNum(p.amount) ?? 0,
-        financial_payment_id: p.id,
-        balance: Math.max(0, valor - pago) / 100,
-        situation: situacaoDoTitulo(valor / 100, pago / 100),
-      };
-    }),
+    payments: pagos,
+  };
+}
+
+/** Os totais do pagamento (C11): o dinheiro que saiu e o mesmo valor aberto em principal, encargos e desconto. */
+function totaisDosPagos(pagos: PagoView[]) {
+  const soma = (f: (p: PagoView) => number) => pagos.reduce((s, p) => s + centavos(f(p)), 0) / 100;
+  return {
+    total: soma((p) => p.cash_amount),
+    principal_total: soma((p) => p.amount),
+    charges_total: soma((p) => p.interest + p.fine + p.other_charges),
+    discount_total: soma((p) => p.discount),
   };
 }
 
