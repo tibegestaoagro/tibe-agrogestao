@@ -192,13 +192,10 @@ export default async function FinanceiroPagarPage({
     ...caixa.accounts.map((a) => ({ valor: `conta:${a.bank_account_id}`, rotulo: `Conta: ${a.name} (${reaisBr(a.balance)})` })),
   ];
 
-  // Os pagamentos que vieram de lançamento direto (a view do pago não traz a marca): selo e Estornar próprios.
+  // Os pagamentos que vieram de lançamento direto (a view traz `direct`): selo e Estornar próprios.
   const pagosDiretos =
-    ver === "pago" && resumoRes.ok && resumoRes.data.paid_items.length > 0
-      ? await db.financialEntry.findMany({
-          where: { id: { in: [...new Set(resumoRes.data.paid_items.map((i) => i.entry_id))] }, emporio_direct: true },
-          select: { id: true },
-        })
+    ver === "pago" && resumoRes.ok
+      ? [...new Set(resumoRes.data.paid_items.filter((i) => i.direct).map((i) => i.entry_id))]
       : [];
 
   return (
@@ -249,7 +246,7 @@ export default async function FinanceiroPagarPage({
           <PagosLista
             itens={resumoRes.data.paid_items}
             periodo={`De ${dataBr(periodo.de)} a ${dataBr(periodo.ate)}.`}
-            diretos={pagosDiretos.map((d) => d.id)}
+            diretos={pagosDiretos}
             podeEstornarDireto={pode(papel, "dinheiro")}
           />
         ) : (

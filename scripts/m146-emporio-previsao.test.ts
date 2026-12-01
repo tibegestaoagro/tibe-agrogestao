@@ -141,6 +141,18 @@ async function main() {
     check("a conta a receber com cliente aceita previsão", (await prever(rec, mais(25))).ok && iso((await linha(rec))?.expected_on as Date) === iso(mais(25)));
     const recSem = await receber(310, 20, false);
     check("a conta a receber de nome livre aceita previsão", (await prever(recSem, mais(26))).ok);
+    const Fin = await import("@/lib/actions/emporio-financeiro");
+    const fiadoView = await Cx.listarFiadoAction(db, ator, { customer_id: cliente.id });
+    const entradaFiado = fiadoView.ok ? fiadoView.data.flatMap((c: Dado) => c.entries).find((x: Dado) => x.entry_id === rec) : undefined;
+    check("view_do_fiado_traz_expected_on: a entrada com previsão leva o dia (AAAA-MM-DD) e a categoria", !!entradaFiado && entradaFiado.expected_on === iso(mais(25)) && typeof entradaFiado.category === "string", j(entradaFiado));
+    const aRec = await Fin.listarContasAReceberAction(db, ator, {});
+    const doFiadoAR = aRec.ok ? aRec.data.fiado.flatMap((c: Dado) => c.entries).find((x: Dado) => x.entry_id === rec) : undefined;
+    const avulso = aRec.ok ? aRec.data.manual_titles.find((x: Dado) => x.entry_id === recSem) : undefined;
+    check("A receber: o fiado e o título avulso levam expected_on (o do devedor 'outro' também)", doFiadoAR?.expected_on === iso(mais(25)) && avulso?.expected_on === iso(mais(26)), j({ doFiadoAR, avulso }));
+    await prever(rec, null, "Limpando para o próximo teste");
+    const semPrev = await Cx.listarFiadoAction(db, ator, { customer_id: cliente.id });
+    check("sem previsão, expected_on é nulo na view", semPrev.ok && semPrev.data.flatMap((c: Dado) => c.entries).find((x: Dado) => x.entry_id === rec)?.expected_on === null);
+    await prever(rec, mais(25));
 
     const pago = await pagar(50, 5);
     await prisma.financialEntry.update({ where: { id: pago }, data: { status: "paid" } });

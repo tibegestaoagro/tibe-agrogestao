@@ -1942,6 +1942,8 @@ export type PagamentoView = {
   source_label: string;
   establishment_name: string | null;
   amount: number;
+  /** 2b-2 (aditivo): o título é um lançamento direto (selo e Estornar próprio na tela). */
+  direct: boolean;
 };
 
 /**
@@ -2026,6 +2028,7 @@ export async function resumoDoAPagarAction(
       source_label: origemDoPagamento.get(p.id) ?? "Sem saída de caixa registrada",
       establishment_name: v.establishment_name,
       amount: dinheiroDoPagamento(p),
+      direct: p.entry.emporio_direct === true,
     };
   });
   const pagoCent = paid_items.reduce((s, i) => s + centavos(i.amount), 0);

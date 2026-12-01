@@ -86,6 +86,10 @@ export type FiadoEntradaView = {
   open: number;
   due_date: string | null;
   overdue: boolean;
+  /** 2b-2 (aditivo, C19): a previsão de liquidação (AAAA-MM-DD) ou nulo. */
+  expected_on: string | null;
+  /** 2b-2 (aditivo): a categoria do lançamento (venda, acordo ou conta a receber avulsa). */
+  category: string | null;
 };
 
 export type FiadoClienteView = {
@@ -312,6 +316,8 @@ export async function listarFiadoAction(
       open: aberto,
       due_date: venceEm,
       overdue: vencido,
+      expected_on: e.expected_on ? e.expected_on.toISOString().slice(0, 10) : null,
+      category: e.category,
     });
   }
   return ok(

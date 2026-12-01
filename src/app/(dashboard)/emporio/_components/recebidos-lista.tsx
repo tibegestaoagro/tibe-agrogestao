@@ -1,9 +1,11 @@
 import type { RecebimentoView } from "@/lib/actions/emporio-financeiro";
 import { dataBr } from "@/lib/emporio/datas";
 import { reaisBr } from "@/lib/numero-br";
+import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { NomeDoCliente, VendaLink } from "./amarras";
+import { EstornarDiretoForm } from "./estornar-direto-form";
 
 export const FORMA_DO_RECEBIMENTO: Record<RecebimentoView["kind"], string> = {
   dinheiro: "Dinheiro",
@@ -21,18 +23,22 @@ export function RecebidosLista({
   itens,
   padraoId,
   periodo,
+  podeEstornarDireto = false,
 }: {
   itens: RecebimentoView[];
   padraoId: string | null;
   periodo: string;
+  /** Só quem tem o papel dinheiro estorna lançamento direto. */
+  podeEstornarDireto?: boolean;
 }) {
+  const comAcoes = podeEstornarDireto && itens.some((r) => r.direct);
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold text-texto">Recebido no período</h2>
       <p className="text-sm text-texto-secundario">{periodo}</p>
       {itens.length === 0 ? (
         <EmptyState titulo="Nada recebido neste período">
-          Fiado recebido, cheques compensados, boletos pagos e parcelas de cartão que caíram aparecem aqui.
+          Fiado recebido, lançamentos diretos, cheques compensados, boletos pagos e parcelas de cartão que caíram aparecem aqui.
         </EmptyState>
       ) : (
         <Table>
@@ -44,6 +50,7 @@ export function RecebidosLista({
               <TableHead>Forma</TableHead>
               <TableHead>Loja</TableHead>
               <TableHead>Valor</TableHead>
+              {comAcoes && <TableHead>Ações</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -51,12 +58,27 @@ export function RecebidosLista({
               <TableRow key={`${r.kind}-${r.id}`}>
                 <TableCell>{dataBr(r.occurred_on)}</TableCell>
                 <TableCell>
-                  <NomeDoCliente id={r.customer_id} nome={r.customer_name} padraoId={padraoId} />
+                  {r.direct && !r.customer_id ? (
+                    (r.customer_name ?? "-")
+                  ) : (
+                    <NomeDoCliente id={r.customer_id} nome={r.customer_name} padraoId={padraoId} />
+                  )}
                 </TableCell>
                 <TableCell>{r.sale_id ? <VendaLink id={r.sale_id} numero={r.sale_number} /> : "-"}</TableCell>
-                <TableCell>{FORMA_DO_RECEBIMENTO[r.kind]}</TableCell>
+                <TableCell>
+                  {r.direct ? <Badge variant="blue">Lançamento direto</Badge> : FORMA_DO_RECEBIMENTO[r.kind]}
+                </TableCell>
                 <TableCell>{r.establishment_name ?? "-"}</TableCell>
                 <TableCell>{reaisBr(r.amount)}</TableCell>
+                {comAcoes && (
+                  <TableCell>
+                    {r.direct && r.entry_id ? (
+                      <EstornarDiretoForm id={r.entry_id} descricao={r.customer_name ?? "Lançamento direto"} valor={r.amount} />
+                    ) : (
+                      "-"
+                    )}
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>

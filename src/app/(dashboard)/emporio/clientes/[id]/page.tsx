@@ -149,16 +149,6 @@ export default async function ClienteFichaPage({ params }: { params: Promise<{ i
   const abertosParaPrever = podePrever
     ? await listarFiadoAction(db, user, { customer_id: c.id }).then((r) => (r.ok ? (r.data[0]?.entries ?? []).filter((e) => e.open > 0) : []))
     : [];
-  const previsoesDoCliente = new Map(
-    abertosParaPrever.length
-      ? (
-          await db.financialEntry.findMany({
-            where: { id: { in: abertosParaPrever.map((e) => e.entry_id) } },
-            select: { id: true, expected_on: true, category: true },
-          })
-        ).map((e) => [e.id, e] as const)
-      : [],
-  );
   const numerosDeVenda = new Map(
     abertosParaPrever.length
       ? (
@@ -170,14 +160,13 @@ export default async function ClienteFichaPage({ params }: { params: Promise<{ i
       : [],
   );
   const titulosParaPrever: TituloPrevisivel[] = abertosParaPrever.map((e) => {
-    const dado = previsoesDoCliente.get(e.entry_id);
     const numero = e.sale_id ? numerosDeVenda.get(e.sale_id) : undefined;
     const vence = e.due_date ? `, vence ${e.due_date.slice(0, 10).split("-").reverse().join("/")}` : "";
     return {
       entry_id: e.entry_id,
-      rotulo: numero !== undefined ? `Venda ${numeroDaVenda(numero)}${vence}` : `${dado?.category ?? "Conta a receber"}${vence}`,
+      rotulo: numero !== undefined ? `Venda ${numeroDaVenda(numero)}${vence}` : `${e.category ?? "Conta a receber"}${vence}`,
       open: e.open,
-      previsao: dado?.expected_on ? dado.expected_on.toISOString().slice(0, 10) : null,
+      previsao: e.expected_on,
     };
   });
 

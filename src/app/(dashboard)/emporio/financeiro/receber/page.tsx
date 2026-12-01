@@ -82,16 +82,13 @@ export default async function FinanceiroReceberPage({
     db.bankAccount.findMany({ where: { archived_at: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     idDoClientePadrao(db),
   ]);
-  // C19: a previsão de liquidação de cada título aberto da lista (a view do fiado não a carrega).
-  const idsAbertos = dadosRes.ok
-    ? [...dadosRes.data.fiado.flatMap((c) => c.entries.map((e) => e.entry_id)), ...dadosRes.data.manual_titles.map((t) => t.entry_id)]
-    : [];
-  const comPrevisao = idsAbertos.length
-    ? await db.financialEntry.findMany({ where: { id: { in: idsAbertos }, expected_on: { not: null } }, select: { id: true, expected_on: true } })
-    : [];
-  const previsoes: Record<string, string | null> = Object.fromEntries(
-    comPrevisao.map((p) => [p.id, p.expected_on ? p.expected_on.toISOString().slice(0, 10) : null]),
-  );
+  // C19: a previsão de liquidação de cada título aberto da lista (vem nas views do fiado e dos títulos avulsos).
+  const previsoes: Record<string, string | null> = dadosRes.ok
+    ? Object.fromEntries([
+        ...dadosRes.data.fiado.flatMap((c) => c.entries.map((e) => [e.entry_id, e.expected_on] as const)),
+        ...dadosRes.data.manual_titles.map((t) => [t.entry_id, t.expected_on] as const),
+      ])
+    : {};
   // Quem recebe dinheiro em espécie precisa dos caixas abertos; o Financeiro só recebe PIX.
   const caixas = pode(papel, "vendedor_da_loja") ? paraCaixasDaLoja(await viewsDosCaixas(db, lojas.map((l) => l.id))) : [];
   const lojasDoRecebimento = loja ? lojas.filter((l) => l.id === loja) : lojas;
@@ -170,9 +167,16 @@ export default async function FinanceiroReceberPage({
               total: dadosRes.data.summary.received.total,
               count: dadosRes.data.summary.received.count,
               nota:
-                dadosRes.data.summary.received.expected_pct === null
-                  ? undefined
-                  : `${dadosRes.data.summary.received.expected_pct}% do previsto`,
+                [
+                  dadosRes.data.summary.received.expected_pct === null
+                    ? null
+                    : `${dadosRes.data.summary.received.expected_pct}% do previsto`,
+                  dadosRes.data.summary.received.direct.count > 0
+                    ? `fora ${reaisBr(dadosRes.data.summary.received.direct.total)} em lançamento direto`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(", ") || undefined,
             },
           ]}
         />
@@ -185,6 +189,7 @@ export default async function FinanceiroReceberPage({
         <RecebidosLista
           itens={dadosRes.data.received_items}
           padraoId={padraoId}
+          podeEstornarDireto={pode(papel, "dinheiro")}
           periodo={`De ${dataBr(periodo.de)} a ${dataBr(periodo.ate)}.`}
         />
       ) : (

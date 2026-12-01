@@ -215,6 +215,16 @@ async function main() {
     check("e o resumo de A receber não soma o lançamento direto como fiado recebido (nem o da conta)", arR.ok &&
       !arR.data.received_items.some((x: Dado) => x.kind === "fiado" && [100, 250.5, 12.34].includes(x.amount)) &&
       arR.data.summary.received.total === 0, arR.ok ? j(arR.data.summary.received) : j(arR));
+    // A entrada de 3 dias atrás pode cair no mês anterior: o período explícito garante as três.
+    const arAmplo = await ContasAReceber(db, ator, { de: iso(mais(-5)), ate: iso(mais(0)) });
+    const dirItens = arAmplo.ok ? (arAmplo.data.received_items as Dado[]).filter((x) => x.direct === true) : [];
+    const dirDe = (id: string) => dirItens.find((x) => x.entry_id === id);
+    check("entrada_direta_aparece_em_recebido_no_periodo_com_marca: as três entradas na lista, com direct e o id do título, e nenhuma como fiado",
+      arAmplo.ok && dirItens.length === 3 && dirDe(e2.entry_id)?.amount === 100 && dirDe(e2.entry_id)?.kind === "dinheiro" &&
+      dirDe(e3.entry_id)?.amount === 250.5 && dirDe(e3.entry_id)?.customer_id === cliente.id && dirItens.every((x) => x.kind !== "fiado"), j(dirItens));
+    check("o total de fiado recebido não inclui a entrada direta: total 0 e count 0 no resumo, e o direto vem à parte (3 lançamentos, 450,50)", arAmplo.ok &&
+      arAmplo.data.summary.received.total === 0 && arAmplo.data.summary.received.count === 0 && arAmplo.data.summary.received.direct.count === 3 &&
+      arAmplo.data.summary.received.direct.total === 450.5, arAmplo.ok ? j(arAmplo.data.summary.received) : j(arAmplo));
     const extrato = await Cl.listarRecebimentosDoClienteAction(db, ator, cliente.id);
     check("entrada_direta_fora_do_extrato_do_cliente: o lançamento de 250,50 com o cliente não é recebimento de fiado dele", extrato.ok &&
       !extrato.data.items.some((x: Dado) => x.amount === 250.5 || x.kind === "fiado"), extrato.ok ? j(extrato.data.items) : j(extrato));
@@ -284,6 +294,8 @@ async function main() {
     check("a baixa original ganhou reversed_at e a negativa aponta para ela (nada apagado)", pg3.length === 2 && pg3[0].reversed_at !== null && Number(pg3[1].amount) === -250.5 && pg3[1].reverses_payment_id === pg3[0].id);
     const arDepois = await ContasAReceber(db, ator, {});
     check("nada sobra em A receber depois do estorno", arDepois.ok && !arDepois.data.manual_titles.some((x: Dado) => x.entry_id === e3.entry_id));
+    check("a entrada estornada sai de Recebido no período (a lista não oferece estornar duas vezes)", arDepois.ok &&
+      !(arDepois.data.received_items as Dado[]).some((x) => x.entry_id === e3.entry_id) && (arDepois.data.received_items as Dado[]).some((x) => x.entry_id === e2.entry_id));
 
     const bSaida = await saldoConta(B0);
     const estS = await Ld.estornarLancamentoDiretoAction(db, ator, { entry_id: e1.entry_id, reason: "Saída errada", operation_key: chave("est") });

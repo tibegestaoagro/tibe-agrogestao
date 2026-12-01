@@ -122,7 +122,8 @@ export type ResumoAReceber = {
   overdue: Faixa;
   due_today: Faixa;
   upcoming: Faixa;
-  received: Faixa & { expected_pct: number | null };
+  /** `direct` (2b-2, aditivo): os lançamentos diretos do período; ficam fora de `total`, `count` e `expected_pct`, mas entram em `received_items`. */
+  received: Faixa & { expected_pct: number | null; direct: Faixa };
 };
 
 /** Uma linha de "Recebido no período" (A receber) e dos recebimentos da ficha do cliente. */
@@ -141,6 +142,9 @@ export type RecebimentoView = {
   amount: number;
   /** Só no cheque: a situação dele. */
   check_status?: string;
+  /** 2b-2 (aditivo): só no "Recebido no período": a linha é a entrada de um lançamento direto, e `entry_id` é o título dele (para estornar). */
+  direct?: boolean;
+  entry_id?: string;
   /** Só na ficha do cliente: a baixa tem data depois de hoje (agendada) e não soma no Recebido. */
   scheduled?: boolean;
   /**
@@ -181,6 +185,8 @@ export type TituloAvulsoAReceberView = {
   group_id: string | null;
   document: string | null;
   due_date: string | null;
+  /** 2b-2 (aditivo, C19): a previsão de liquidação (AAAA-MM-DD) ou nulo. */
+  expected_on: string | null;
   amount: number;
   open: number;
   overdue: boolean;
@@ -489,7 +495,10 @@ export async function listarContasAReceberAction(
     doOutro.filter((m) => m.due_date && noPeriodo(m.due_date.slice(0, 10))).reduce((s, m) => s + centavos(m.open), 0) +
     recorte(noPeriodo).reduce((s, x) => s + x.cent, 0) +
     doCartao((em) => em > hojeIso && noPeriodo(em)).reduce((s, x) => s + x.cent, 0);
-  const recebidoCent = recebidos.reduce((s, r) => s + centavos(r.amount), 0);
+  // O lançamento direto aparece na lista, mas não é fiado nem recebimento previsto: fica fora do total e do % do previsto (Tarefa 8).
+  const recebidosDoPrevisto = recebidos.filter((r) => !r.direct);
+  const recebidoCent = recebidosDoPrevisto.reduce((s, r) => s + centavos(r.amount), 0);
+  const diretosDoPeriodo = recebidos.filter((r) => r.direct);
   const base = recebidoCent + previstoCent;
 
   const doOutroCom = (f: (m: TituloAvulsoAReceberView) => boolean) => doOutro.filter(f).map((m) => ({ cent: centavos(m.open) }));
@@ -502,7 +511,12 @@ export async function listarContasAReceberAction(
     ]),
     due_today: soma([...faixaDoFiado("due_today_amount"), ...doOutroCom((m) => !m.overdue && m.due_date?.slice(0, 10) === hojeIso), ...recorte((em) => em === hojeIso), ...doCartao((em) => em === hojeIso)]),
     upcoming: soma([...faixaDoFiado("upcoming_amount"), ...doOutroCom((m) => !m.overdue && m.due_date?.slice(0, 10) !== hojeIso), ...recorte((em) => em > hojeIso), ...doCartao((em) => em > hojeIso)]),
-    received: { total: recebidoCent / 100, count: recebidos.length, expected_pct: base > 0 ? Math.round((recebidoCent / base) * 100) : null },
+    received: {
+      total: recebidoCent / 100,
+      count: recebidosDoPrevisto.length,
+      expected_pct: base > 0 ? Math.round((recebidoCent / base) * 100) : null,
+      direct: soma(diretosDoPeriodo.map((r) => ({ cent: centavos(r.amount) }))),
+    },
   };
 
   return ok({
@@ -559,6 +573,7 @@ async function titulosAvulsosAbertos(
         group_id: e.emporio_title_group_id,
         document: e.emporio_document,
         due_date: e.due_date ? e.due_date.toISOString() : null,
+        expected_on: e.expected_on ? dia(e.expected_on) : null,
         amount: decToNum(e.amount) ?? 0,
         open: abertoCent / 100,
         overdue: venc !== null && venc < hojeIso,
@@ -588,7 +603,7 @@ async function recebidosNoPeriodo(
   const ateCartao = ateDia;
   const nome = { select: { name: true } };
 
-  const [fiados, cheques, boletos, cartoes] = await Promise.all([
+  const [fiados, diretos, cheques, boletos, cartoes] = await Promise.all([
     db.cashMovement.findMany({
       where: {
         origin: "recebimento_fiado",
@@ -601,6 +616,24 @@ async function recebidosNoPeriodo(
         sale: { select: { number: true } },
         financial_payment: {
           select: { entry: { select: { emporio_customer_id: true, establishment_id: true, emporio_customer: nome, establishment: nome } } },
+        },
+      },
+    }),
+    // 2b-2: a ENTRADA do lançamento direto (origem própria) aparece na lista com a marca `direct`; o estornado
+    // (título cancelado) sai, e o `kind: "fiado"` segue só com `recebimento_fiado`.
+    db.cashMovement.findMany({
+      where: {
+        origin: "lancamento_direto",
+        direction: "entrada",
+        occurred_at: { gte: since, lte: until },
+        financial_payment: { entry: { ...lojas, emporio_direct: true, status: { not: "cancelled" } } },
+      },
+      include: {
+        financial_payment: {
+          select: {
+            entry_id: true,
+            entry: { select: { emporio_customer_id: true, establishment_id: true, emporio_other_name: true, emporio_customer: nome, establishment: nome } },
+          },
         },
       },
     }),
@@ -632,6 +665,24 @@ async function recebidosNoPeriodo(
         establishment_id: e?.establishment_id ?? null,
         establishment_name: e?.establishment?.name ?? null,
         amount: decToNum(m.amount) ?? 0,
+      };
+    }),
+    ...diretos.map((m): RecebimentoView => {
+      const e = m.financial_payment?.entry;
+      return {
+        id: m.id,
+        // Gaveta é dinheiro; conta bancária entra pelo meio "outro", que a lista mostra pela marca `direct`.
+        kind: m.bank_account_id ? "pix" : "dinheiro",
+        occurred_on: dia(inicioDoDiaEmSaoPaulo(m.occurred_at)),
+        customer_id: e?.emporio_customer_id ?? null,
+        customer_name: e?.emporio_customer?.name ?? e?.emporio_other_name ?? null,
+        sale_id: null,
+        sale_number: null,
+        establishment_id: e?.establishment_id ?? null,
+        establishment_name: e?.establishment?.name ?? null,
+        amount: decToNum(m.amount) ?? 0,
+        direct: true,
+        entry_id: m.financial_payment?.entry_id,
       };
     }),
     ...cheques.map((c): RecebimentoView => ({

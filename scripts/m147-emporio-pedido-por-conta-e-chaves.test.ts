@@ -178,6 +178,16 @@ async function main() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const guardado = ped1?.pay_input as any;
     check("o pedido guarda os valores (parcial e desconto) em pay_input, e o total é o dinheiro", Number(ped1?.total) === 400 && guardado?.valores?.[0]?.discount === 600 && guardado?.valores?.[0]?.amount === 400 && guardado?.valores?.[0]?.discount_reason === "Acordo", j(ped1));
+    const Ap = await import("@/lib/actions/emporio-aprovacoes");
+    const viewDoPedido = async (id: string): Promise<Dado> => {
+      const l = await Ap.listarPedidosDePagamentoAction(db, ator, { status: "pendente" });
+      return l.ok ? l.data.linhas.find((x: Dado) => x.id === id) : undefined;
+    };
+    const vp1 = await viewDoPedido(String(ped1?.id));
+    check("view_do_pedido_traz_pay_input: valores tipados e serializados (400 com desconto 600 e o motivo), sem origens",
+      vp1?.pay_input?.valores?.length === 1 && vp1.pay_input.valores[0].entry_id === P1 && vp1.pay_input.valores[0].amount === 400 &&
+      vp1.pay_input.valores[0].discount === 600 && vp1.pay_input.valores[0].discount_reason === "Acordo" && vp1.pay_input.valores[0].interest === null &&
+      Array.isArray(vp1.pay_input.origens) && vp1.pay_input.origens.length === 0, j(vp1?.pay_input));
     check("nada foi pago ainda", (await baixas(P1)).length === 0 && (await saldoConta(B1)) === b0);
     const a1 = await aprovar(String(ped1?.id));
     check("aprovado: 201", a1.status === 200 || a1.status === 201, `${a1.status} ${j(a1.corpo)}`);
@@ -199,6 +209,10 @@ async function main() {
       origens: [{ from: { bank_account_id: B1 }, amount: 300 }, { from: { bank_account_id: B3 }, amount: 500 }],
     });
     check("duas origens acima do teto: abre o pedido (sem recusa PARCIAL_PEDE_CONTA)", p3.status === 201 && p3.corpo.data?.waiting_approval === true, `${p3.status} ${j(p3.corpo)}`);
+    const vp3 = await viewDoPedido(String((await pedidoDe(P3))?.id));
+    check("a view do pedido de duas origens traz pay_input.origens (conta e valor de cada uma)",
+      vp3?.pay_input?.origens?.length === 2 && vp3.pay_input.origens.some((o: Dado) => o.bank_account_id === B1 && o.amount === 300 && o.establishment_id === null) &&
+      vp3.pay_input.origens.some((o: Dado) => o.bank_account_id === B3 && o.amount === 500), j(vp3?.pay_input));
     const a3 = await aprovar(String((await pedidoDe(P3))?.id));
     check("aprovado paga 300 de uma conta e 500 da outra", (a3.status === 200 || a3.status === 201) && (await saldoConta(B1)) === bA - 30000 && (await saldoConta(B3)) === bB - 50000 && (await status(P3)) === "paid", `${a3.status} ${j(a3.corpo)}`);
 
@@ -228,6 +242,8 @@ async function main() {
     const P6 = await titulo(1000, `M147 P6 ${stamp}`);
     const p6 = await pagarCom(tokGest, { entry_ids: [P6], from: { bank_account_id: B1 } });
     check("pagar o inteiro acima do teto sem valores nem origens abre o pedido sem pay_input", p6.status === 201 && p6.corpo.data?.waiting_approval === true && (await pedidoDe(P6))?.pay_input === null, `${p6.status} ${j(p6.corpo)}`);
+    const vp6 = await viewDoPedido(String((await pedidoDe(P6))?.id));
+    check("pedido sem valores nem origens: a view traz pay_input nulo", !!vp6 && vp6.pay_input === null, j(vp6));
     const a6 = await aprovar(String((await pedidoDe(P6))?.id));
     check("e aprova como antes", (a6.status === 200 || a6.status === 201) && (await status(P6)) === "paid", `${a6.status} ${j(a6.corpo)}`);
     const fonte = readFileSync("src/lib/actions/emporio-despesas.ts", "utf8");
