@@ -109,8 +109,9 @@ def ocultar_fixtures():
     (lojas e produtos F1.., F2a.., F6b.., Orc Loja, Turno Loja, Vend Loja).
     Nao grava nada."""
     js(r"""(() => {
-      const f = s => /^(f\d|orc loja|orc cliente|orc vencido|turno loja|vend loja|cli |escolha |t6 |t6r |cliente antigo|cliente balcao|empresa nova|cc )/i.test((s || '').trim());
-      document.querySelectorAll('tbody tr').forEach(tr => { const c = tr.querySelector('td'); if (c && f(c.innerText)) tr.style.display = 'none'; });
+      const f = s => /^(f\d|orc loja|orc cliente|orc vencido|turno loja|vend loja|cli |escolha |t6 |t6r |cliente antigo|cliente balcao|empresa nova|cc |tmp |ia |dd |et |u[0-9]+ |tela[0-9]+ )/i.test((s || '').trim());
+      // A primeira celula basta, salvo na lista A pagar: la a primeira e a caixinha de marcar e o nome vem na segunda.
+      document.querySelectorAll('tbody tr').forEach(tr => { const cs = Array.from(tr.querySelectorAll(':scope > td')).slice(0, 2); if (cs.some(c => f(c.innerText))) tr.style.display = 'none'; });
       document.querySelectorAll('main h3').forEach(h => {
         if (!f(h.innerText)) return;
         let e = h;
@@ -762,7 +763,8 @@ figura("financeiro-pagar", "dono", "/emporio/financeiro/pagar", [
     (1, "M.TH('Conta')", "a lista de contas a pagar"),
     (2, "M.T('Pagar selecionadas')", "o botao Pagar selecionadas"),
     (3, "document.querySelector('section[aria-label=\"Resumo\"]')", "os cartoes de resumo"),
-], limite=6, hd=1000, hc=1500)
+    (4, "M.TH('Saldo')", "a coluna Saldo, com o que falta e a situacao"),
+], limite=4, hd=1000, hc=1500)
 
 figura("fornecedores-lista", "gestor", "/emporio/fornecedores", [
     (1, "M.B('Novo fornecedor')", "o botao Novo fornecedor"),
@@ -1554,6 +1556,139 @@ figura("empresas-configuracoes", "dono", "/emporio/configuracoes", [
     (3, "M.X('Ativa')", "a marca Ativa"),
     (4, "Array.from(" + LINHA_DA_EMPRESA + ".querySelectorAll('button')).find(b => b.innerText.trim() === 'Editar')", "o botao Editar"),
 ], rolar="M.H('Empresas')", hd=420, hc=700)
+
+# ---- Documento Mestre, Entrega 2a: pagar uma parte, o aviso de saldo negativo e o estorno ----
+# Nenhuma destas figuras grava dado que mude o cenario: o painel e preenchido e a figura sai antes de enviar.
+# Excecao: a conta de reserva (saldo zero) que o aviso de saldo negativo pede, criada e arquivada na propria figura.
+PAGAR_DA_LOJA = "/emporio/financeiro/pagar"
+CONTA_DE_RESERVA = "Conta de reserva"
+
+
+def marcar_conta_visivel(trecho):
+    """Marca a caixinha da conta (linha visivel que traz o trecho) e espera o botao de pagar liberar."""
+    def tentar():
+        js("(() => { const tr = Array.from(document.querySelectorAll('tbody tr')).find(x => x.style.display !== 'none' && x.innerText.replace(/\\u00a0/g, ' ').includes(" + json.dumps(trecho) + ")); const i = tr && tr.querySelector('input[type=checkbox]'); if (i && !i.checked) i.click(); })()")
+        time.sleep(1)
+        return bool(js("(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.innerText.trim() === 'Pagar selecionadas (1)'); return !!b && !b.disabled; })()"))
+    return bool(esperar(tentar, 60))
+
+
+def abrir_o_painel_de_pagar():
+    clicar_no_texto("Pagar selecionadas (1)")
+    esperar(painel_aberto, 20)
+    time.sleep(1)
+    return painel_aberto()
+
+
+def escolher_a_origem(nome_da_conta):
+    """'De onde sai o dinheiro': a opcao 'Conta: <nome> (...)' (o rotulo traz o saldo, que muda)."""
+    gatilho = "(() => { const raiz = document.querySelector('[role=dialog]'); const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === 'De onde sai o dinheiro'); return l && document.getElementById(l.htmlFor); })()"
+    if _abrir_select(gatilho) != "ABERTO":
+        return "NAO ABRIU"
+    xy = _centro("Array.from(document.querySelectorAll('[role=option]')).find(o => o.innerText.replace(/\\u00a0/g, ' ').trim().startsWith(" + json.dumps("Conta: " + nome_da_conta) + "))")
+    if not xy:
+        return "SEM OPCAO"
+    click_at_xy(xy[0], xy[1])
+    time.sleep(0.8)
+    return True
+
+
+def estado_pagar_parcial():
+    confere("pagar-parcial: marcou a conta de energia de outubro", marcar_conta_visivel(CONTA_DA_FIGURA))
+    confere("pagar-parcial: abriu o painel Pagar contas", abrir_o_painel_de_pagar())
+    confere("pagar-parcial: digitou o valor parcial", preencher_aria("Valor a pagar de " + CONTA_DA_FIGURA, "200,00") == "200,00")
+    confere("pagar-parcial: escolheu a conta de origem", escolher_a_origem("Conta da loja") is True)
+
+
+def lista_de_contas_bancarias():
+    d = (api("GET", "/api/v1/emporio/bank-accounts?incluir_arquivados=1")["body"] or {}).get("data") or []
+    return d.get("items", []) if isinstance(d, dict) else d
+
+
+def garantir_a_conta_de_reserva():
+    """Uma conta bancaria sem nenhum dinheiro: pagar dela e o que dispara o aviso de saldo negativo.
+    Se ja existe (arquivada por uma rodada anterior), volta a ficar ativa."""
+    existente = next((c for c in lista_de_contas_bancarias() if c.get("name") == CONTA_DE_RESERVA), None)
+    if existente:
+        r = api("PATCH", "/api/v1/emporio/bank-accounts/" + str(existente["id"]), {"archived": False})
+    else:
+        r = api("POST", "/api/v1/emporio/bank-accounts", {"name": CONTA_DE_RESERVA})
+    confere("saldo-negativo: a conta de reserva esta ativa", r["status"] in (200, 201), r)
+
+
+def arquivar_a_conta_de_reserva():
+    for c in lista_de_contas_bancarias():
+        if c.get("name") == CONTA_DE_RESERVA:
+            api("PATCH", "/api/v1/emporio/bank-accounts/" + str(c["id"]), {"archived": True})
+
+
+CONTA_DA_FIGURA = "Energia elétrica de outubro"
+
+
+def id_do_lancamento_da_lista(nome):
+    href = js("(() => { const tr = Array.from(document.querySelectorAll('tbody tr')).find(x => x.innerText.includes(" + json.dumps(nome) + ")); const a = tr && tr.querySelector('a[href*=\"/emporio/financeiro/lancamentos/\"]'); return a ? a.getAttribute('href') : null; })()")
+    return href.split("?")[0].rsplit("/", 1)[1] if href else None
+
+
+def garantir_um_pagamento_para_estornar():
+    """O estorno precisa de um pagamento que tirou dinheiro de um lugar. A conta de energia de outubro (R$ 420,00)
+    recebe uma baixa parcial de R$ 150,00, da Conta da loja, uma vez so (se ja tem baixa, nao paga de novo)."""
+    ir(PAGAR_DA_LOJA)
+    entry_id = id_do_lancamento_da_lista(CONTA_DA_FIGURA)
+    confere("estornar-baixa: achou a conta de energia de outubro na lista", bool(entry_id))
+    banco = next((c for c in lista_de_contas_bancarias() if c.get("name") == "Conta da loja"), None)
+    if not entry_id or not banco:
+        return None
+    # A chave da operacao repete a mesma baixa em vez de pagar de novo, nas rodadas seguintes.
+    r = api("POST", "/api/v1/emporio/payables/pay", {"entry_ids": [entry_id], "valores": [{"entry_id": entry_id, "amount": 150}], "from": {"bank_account_id": banco["id"]}, "operation_key": "manual-2a-baixa-da-energia"})
+    confere("estornar-baixa: a baixa de R$ 150,00 da conta de energia existe", r["status"] in (200, 201), r)
+    return entry_id
+
+
+def estado_saldo_negativo():
+    garantir_a_conta_de_reserva()
+    ir(PAGAR_DA_LOJA)
+    inicializar_pagina()
+    ocultar_fixtures()
+    confere("saldo-negativo: marcou a conta de energia de outubro", marcar_conta_visivel(CONTA_DA_FIGURA))
+    confere("saldo-negativo: abriu o painel Pagar contas", abrir_o_painel_de_pagar())
+    confere("saldo-negativo: escolheu a conta sem dinheiro", escolher_a_origem(CONTA_DE_RESERVA) is True)
+    enviar_painel()
+    esperar(lambda: "confirmar mesmo assim" in (js("(() => { const b = document.querySelector('[role=dialog] button[type=submit]'); return b ? b.innerText.toLowerCase() : ''; })()") or ""), 40)
+    confere("saldo-negativo: o aviso apareceu e o botao virou Confirmar mesmo assim", bool(js("!!document.querySelector('[role=dialog] [role=alert]')")))
+
+
+def estado_estornar_baixa():
+    entry_id = garantir_um_pagamento_para_estornar()
+    if entry_id:
+        ir("/emporio/financeiro/lancamentos/" + str(entry_id))
+    confere("estornar-baixa: o detalhe oferece o botao Estornar", bool(esperar(lambda: js("Array.from(document.querySelectorAll('main button')).some(b => b.innerText.trim() === 'Estornar')"), 30)))
+    inicializar_pagina()
+    ocultar_fixtures()
+    js("(() => { const b = Array.from(document.querySelectorAll('main button')).find(x => x.innerText.trim() === 'Estornar'); if (b) b.click(); })()")
+    esperar(painel_aberto, 20)
+    time.sleep(1)
+    preencher("Motivo", "Valor lançado a mais")
+    time.sleep(0.5)
+
+
+figura("pagar-parcial", "dono", PAGAR_DA_LOJA, [
+    (1, "M.L('Valor a pagar por conta')", "o campo Valor a pagar por conta"),
+    (2, "M.L('De onde sai o dinheiro')", "o campo De onde sai o dinheiro"),
+    (3, SUBMIT_DO_PAINEL, "o botao com o total"),
+], estado=estado_pagar_parcial, hd=900, hc=1200)
+
+figura("saldo-negativo-aviso", "dono", PAGAR_DA_LOJA, [
+    (1, "document.querySelector('[role=dialog] [role=alert]')", "o aviso de saldo negativo"),
+    (2, SUBMIT_DO_PAINEL, "o botao Confirmar mesmo assim"),
+], estado=estado_saldo_negativo, depois=arquivar_a_conta_de_reserva, hd=900, hc=1200)
+
+figura("estornar-baixa", "dono", "/emporio/financeiro", [
+    (1, "M.L('Valor a estornar')", "o campo Valor a estornar"),
+    (2, "M.L('Motivo')", "o campo Motivo"),
+    (3, "M.L('Data do estorno')", "o campo Data do estorno"),
+    (4, SUBMIT_DO_PAINEL, "o botao Estornar"),
+], estado=estado_estornar_baixa, hd=900, hc=1200)
 
 fim_das_figuras = None
 

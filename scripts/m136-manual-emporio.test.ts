@@ -69,7 +69,9 @@ const ANTIGAS_ESPERADAS: Record<string, string> = {
 const ANCORAS_FIXAS: Record<string, string[]> = {
   estatisticas: ["visao-geral", "vendas", "dinheiro", "resultado", "imprimir"],
   dinheiro: ["hoje", "a-receber", "aprovacoes", "conferir-com-o-banco"],
-  "a-pagar": ["contas", "despesas-fixas", "vendeu-pagou"],
+  // Documento Mestre, Entrega 2a: estornar um pagamento (A pagar) e um recebimento de fiado.
+  "a-pagar": ["contas", "estornar", "despesas-fixas", "vendeu-pagou"],
+  fiado: ["estornar-recebimento"],
   // Documento Mestre, Entrega 1: a parte dos centros de custo e a seção Empresas.
   "centros-de-custo": ["arvore", "subcentro", "mover", "classificacao", "lancamentos", "reclassificar"],
   configuracoes: ["empresas"],
@@ -88,6 +90,10 @@ const FIGURAS_NOVAS = [
   "centros-lancamentos",
   "conta-avulsa-nova",
   "empresas-configuracoes",
+  // Documento Mestre, Entrega 2a.
+  "pagar-parcial",
+  "saldo-negativo-aviso",
+  "estornar-baixa",
 ];
 
 /**
@@ -364,6 +370,47 @@ check(
 );
 const textoDeConfig = renderizadas.get("configuracoes")?.texto ?? "";
 check("Configurações explica as Empresas e o campo Empresa condicionado a mais de uma", /Empresas/.test(textoDeConfig) && /mais de uma empresa ativa/.test(textoDeConfig));
+
+// ---------------------------------------------------------------- 6c
+console.log("\n6c. O texto diz o que o produto passou a exigir (Documento Mestre, Entrega 2a)");
+check(
+  "A pagar ensina a pagar uma parte: Valor a pagar por conta, Parcial e Aberta, com a figura do painel",
+  /Valor a pagar por conta/.test(textoDeAPagar) && /Parcial/.test(textoDeAPagar) && /Aberta/.test(textoDeAPagar) && (figurasUsadas.get("pagar-parcial") ?? []).length > 0,
+);
+check(
+  "A pagar ensina a estornar: botão Estornar, Motivo obrigatório, Estornar liquidação e quem pode, com a figura do painel",
+  /Estornar/.test(textoDeAPagar) &&
+    /Motivo/.test(textoDeAPagar) &&
+    /obrigatório/i.test(textoDeAPagar) &&
+    /Estornar liquidação/.test(textoDeAPagar) &&
+    /Gestor da loja não estorna/.test(textoDeAPagar) &&
+    (figurasUsadas.get("estornar-baixa") ?? []).length > 0,
+);
+check(
+  "A pagar avisa do saldo negativo: o texto do aviso, Confirmar mesmo assim e a gaveta que não aceita, com a figura",
+  /Saldo atual R\$ X\. Depois deste pagamento: R\$ Y\./.test(textoDeAPagar) &&
+    /Confirmar mesmo assim/.test(textoDeAPagar) &&
+    /gaveta[^.]*não aceita/.test(textoDeAPagar) &&
+    (figurasUsadas.get("saldo-negativo-aviso") ?? []).length > 0,
+);
+const textoDeDinheiro = renderizadas.get("dinheiro")?.texto ?? "";
+check(
+  "A pagar descreve a aba Pagos com Estornada e Estorno, e o extrato com Estorno de baixa",
+  /Estornada/.test(textoDeAPagar) && /Estorno de baixa/.test(textoDeDinheiro + textoDeAPagar),
+);
+const textoDeFiado = renderizadas.get("fiado")?.texto ?? "";
+check(
+  "Fiado ensina a estornar um recebimento na ficha do cliente, com Motivo obrigatório e quem pode",
+  /Estornar um recebimento de fiado/.test(textoDeFiado) &&
+    /Recebimentos/.test(textoDeFiado) &&
+    /Estorno de recebimento/.test(textoDeFiado) &&
+    /obrigatório/i.test(textoDeFiado) &&
+    /Gerente geral e o Financeiro/.test(textoDeFiado),
+);
+check(
+  "Dinheiro: o extrato mostra Estorno de baixa e o saldo negativo, e A receber aponta para o estorno do fiado",
+  /Estorno de baixa/.test(textoDeDinheiro) && /negativ/.test(textoDeDinheiro) && /estornam na ficha do cliente/.test(textoDeDinheiro),
+);
 
 // ---------------------------------------------------------------- 7
 console.log("\n7. Frases que não existem mais nas telas");

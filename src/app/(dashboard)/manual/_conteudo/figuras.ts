@@ -190,6 +190,7 @@ export const FIGURAS: Figura[] = [
       { numero: 1, alvo: "a lista de contas a pagar", texto: "A conta de uma compra aparece com o nome do fornecedor e a loja. Comissões do Vendeu, Pagou com o mesmo nome, loja e vencimento vêm juntas numa linha só." },
       { numero: 2, alvo: "o botão Pagar selecionadas", texto: "Marque as contas e escolha de onde sai o dinheiro. O Financeiro paga pela conta bancária." },
       { numero: 3, alvo: "os cartões de resumo", texto: "Vencida, Vence hoje, A vencer e Pago no período. Toque num cartão para ver só aquelas contas; em Pago, a lista do que já saiu. O período do Pago se escolhe logo abaixo." },
+      { numero: 4, alvo: "a coluna Saldo", texto: "O que ainda falta pagar de cada conta, com a situação: Aberta (nada pago) ou Parcial (já pagou uma parte, e a linha diz quanto)." },
     ],
   },
   {
@@ -880,6 +881,43 @@ export const FIGURAS: Figura[] = [
       { numero: 2, alvo: "uma empresa da lista", texto: "O nome, o CNPJ e quantas lojas e contas bancárias ela tem." },
       { numero: 3, alvo: "a marca Ativa", texto: "Empresa arquivada sai das escolhas e fica na lista." },
       { numero: 4, alvo: "o botão Editar", texto: "Muda o nome ou o CNPJ. O campo Empresa só aparece na loja e na conta bancária quando há mais de uma empresa ativa." },
+    ],
+  },
+  // As figuras do Documento Mestre, Entrega 2a: pagar uma parte, o saldo negativo e o estorno.
+  {
+    id: "pagar-parcial",
+    pagina: "/emporio/financeiro/pagar",
+    papel: "dono",
+    legenda: "Pagando só uma parte de uma conta: o Valor a pagar por conta",
+    alt: "Painel Pagar contas com uma conta marcada, o campo Valor a pagar por conta com um valor menor do que falta, o Total, a conta de onde sai o dinheiro e o botão com o total",
+    marcas: [
+      { numero: 1, alvo: "o campo Valor a pagar por conta", texto: "Cada conta marcada vem com o que falta. Digite um valor menor para pagar só uma parte: o resto continua em aberto e a conta passa a Parcial." },
+      { numero: 2, alvo: "o campo De onde sai o dinheiro", texto: "A conta bancária (ou a gaveta, para o Gestor da loja). O saldo de cada uma aparece ao lado do nome." },
+      { numero: 3, alvo: "o botão com o total", texto: "O botão mostra a soma do que você vai pagar agora, e não o que falta das contas." },
+    ],
+  },
+  {
+    id: "saldo-negativo-aviso",
+    pagina: "/emporio/financeiro/pagar",
+    papel: "dono",
+    legenda: "O aviso de saldo negativo, antes de pagar de uma conta sem saldo",
+    alt: "Painel Pagar contas com um aviso em destaque dizendo o saldo atual e o saldo depois do pagamento, que fica negativo, e o botão Confirmar mesmo assim",
+    marcas: [
+      { numero: 1, alvo: "o aviso de saldo negativo", texto: "Diz quanto a conta tem agora e quanto vai ter depois do pagamento. Nada foi pago ainda." },
+      { numero: 2, alvo: "o botão Confirmar mesmo assim", texto: "Só clique se for isso mesmo: a conta fica negativa. Para desistir, troque a conta de origem ou diminua o valor." },
+    ],
+  },
+  {
+    id: "estornar-baixa",
+    pagina: "/emporio/financeiro/lancamentos/[id]",
+    papel: "dono",
+    legenda: "Estornando um pagamento: o valor, o motivo e a data",
+    alt: "Painel Estornar a baixa com os campos Valor a estornar, Motivo e Data do estorno, e o botão Estornar",
+    marcas: [
+      { numero: 1, alvo: "o campo Valor a estornar", texto: "Já vem com o que ainda pode voltar daquele pagamento. Digite menos para estornar só uma parte." },
+      { numero: 2, alvo: "o campo Motivo", texto: "Obrigatório. Fica escrito ao lado da linha Estorno." },
+      { numero: 3, alvo: "o campo Data do estorno", texto: "O dinheiro volta nesta data. Só aparece para quem também escolhe a data do pagamento: os demais estornam hoje." },
+      { numero: 4, alvo: "o botão Estornar", texto: "O pagamento original continua na lista, marcado como estornado, e entra uma linha Estorno ao lado dele." },
     ],
   },
 ];
