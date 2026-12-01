@@ -17,14 +17,18 @@ import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
 import { JANELA_DA_BAIXA_DIAS } from "@/lib/emporio/data-da-baixa";
+import { NA_CARTEIRA } from "@/lib/emporio/cheque";
 import { diaDeHoje } from "./venda-estado";
 import { CompletarChequeForm, type ChequeParaCompletar } from "./completar-cheque-form";
 
 /**
- * As ações de um cheque da carteira, só as que valem para a situação dele:
+ * As ações de um cheque, só as que valem para a situação dele:
  *
- * - na carteira (`recebido`): Depositar (OPERADOR para cima) e Voltou (dono ou administrador);
- * - depositado: Compensou e Voltou (dono ou administrador);
+ * - na carteira (`recebido` ou `reapresentado`, a regra é `NA_CARTEIRA` de `cheque.ts`): Depositar (OPERADOR para
+ *   cima) e Voltou de vez (dono ou administrador);
+ * - depositado: Compensou, Devolução temporária (o banco devolveu, mas vai reapresentar) e Voltou de vez
+ *   (dono ou administrador);
+ * - repassado: Repassado voltou (o fornecedor devolveu o cheque; dono ou administrador);
  * - incompleto: Completar no lugar de Depositar; completo na carteira: Corrigir
  *   (para quem pode completar).
  *
@@ -53,11 +57,12 @@ export function ChequeAcoes({
   ehAdmin: boolean;
 }) {
   const numero = cheque.number ?? "sem número";
-  const naCarteira = situacao === "recebido";
+  const naCarteira = NA_CARTEIRA.includes(situacao);
   const depositado = situacao === "depositado";
+  const repassado = situacao === "repassado";
   const deposita = naCarteira && podeDepositar && !cheque.incomplete;
   const completa = naCarteira && podeCompletar;
-  const acoes = deposita || completa || (ehAdmin && (naCarteira || depositado));
+  const acoes = deposita || completa || (ehAdmin && (naCarteira || depositado || repassado));
   if (!acoes) return <span className="text-sm text-texto-secundario">-</span>;
 
   return (
@@ -65,7 +70,9 @@ export function ChequeAcoes({
       {completa && <CompletarChequeForm cheque={cheque} />}
       {deposita && <DepositarCheque chequeId={chequeId} numero={numero} contas={contas} podeMudarData={podeMudarData} />}
       {depositado && ehAdmin && <CompensouCheque chequeId={chequeId} numero={numero} podeMudarData={podeMudarData} />}
+      {depositado && ehAdmin && <DevolucaoTemporaria chequeId={chequeId} numero={numero} />}
       {ehAdmin && (naCarteira || depositado) && <VoltouCheque chequeId={chequeId} numero={numero} />}
+      {repassado && ehAdmin && <RepassadoVoltou chequeId={chequeId} numero={numero} />}
     </div>
   );
 }
@@ -267,6 +274,171 @@ function CompensouCheque({ chequeId, numero, podeMudarData }: { chequeId: string
   );
 }
 
+// ----- Devolução temporária -----
+
+// Ordem visual: a nova previsão vem antes do motivo.
+const ORDEM_TEMPORARIA = ["good_for", "reason"] as const;
+
+function DevolucaoTemporaria({ chequeId, numero }: { chequeId: string; numero: string }) {
+  const router = useRouter();
+  const aviso = useAviso();
+  const err = useErrosDeFormulario(ORDEM_TEMPORARIA, `temporaria-${chequeId}`);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [previsao, setPrevisao] = useState("");
+  const [motivo, setMotivo] = useState("");
+
+  async function submit() {
+    const novos: Partial<Record<(typeof ORDEM_TEMPORARIA)[number], string>> = {};
+    if (!previsao) novos.good_for = "Informe a nova previsão de depósito.";
+    if (!motivo.trim()) novos.reason = "Diga por que o banco devolveu o cheque.";
+    if (Object.keys(novos).length > 0) {
+      err.setGlobal(null);
+      err.reprovar(novos);
+      return;
+    }
+    err.limparTudo();
+    setLoading(true);
+    const res = await apiPost(`/api/v1/emporio/checks/${chequeId}/temporary-return`, {
+      good_for: previsao,
+      reason: motivo.trim(),
+    });
+    setLoading(false);
+    if (!res.ok) {
+      err.doServidor(res);
+      return;
+    }
+    aviso.sucesso(`Cheque ${numero} voltou para a carteira com a nova previsão. A dívida do cliente segue quitada.`);
+    setOpen(false);
+    setPrevisao("");
+    setMotivo("");
+    router.refresh();
+  }
+
+  return (
+    <FormSheet
+      trigger={
+        <Button size="sm" variant="outline">
+          Devolução temporária
+        </Button>
+      }
+      title={`O banco devolveu o cheque ${numero}`}
+      description="Use quando o cheque vai ser apresentado de novo. Ele volta para a carteira com a nova previsão e a dívida do cliente continua quitada. Se não houver nova apresentação, use Voltou de vez."
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) err.limparTudo();
+      }}
+      onSubmit={submit}
+      submitLabel="Voltar para a carteira"
+      pending={loading}
+      error={err.global}
+      focarCampoId={err.focarCampoId}
+      tentativa={err.tentativa}
+    >
+      <Field label="Nova previsão de depósito" required id={err.idDe("good_for")} error={err.erros.good_for}>
+        {({ id, ...aria }) => (
+          <Input
+            id={id}
+            {...aria}
+            type="date"
+            value={previsao}
+            onChange={(e) => {
+              setPrevisao(e.target.value);
+              err.limparCampo("good_for");
+            }}
+          />
+        )}
+      </Field>
+      <Field label="Motivo da devolução" required id={err.idDe("reason")} error={err.erros.reason}>
+        {({ id, ...aria }) => (
+          <Input
+            id={id}
+            {...aria}
+            value={motivo}
+            onChange={(e) => {
+              setMotivo(e.target.value);
+              err.limparCampo("reason");
+            }}
+            placeholder="Ex: sem fundos, apresentar de novo no dia 10"
+          />
+        )}
+      </Field>
+    </FormSheet>
+  );
+}
+
+// ----- Repassado voltou -----
+
+const ORDEM_REPASSADO = ["reason"] as const;
+
+function RepassadoVoltou({ chequeId, numero }: { chequeId: string; numero: string }) {
+  const router = useRouter();
+  const aviso = useAviso();
+  const err = useErrosDeFormulario(ORDEM_REPASSADO, `repassado-voltou-${chequeId}`);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [motivo, setMotivo] = useState("");
+
+  async function submit() {
+    if (!motivo.trim()) {
+      err.setGlobal(null);
+      err.reprovar({ reason: "Diga por que o fornecedor devolveu o cheque." });
+      return;
+    }
+    err.limparTudo();
+    setLoading(true);
+    const res = await apiPost(`/api/v1/emporio/checks/${chequeId}/supplier-return`, { reason: motivo.trim() });
+    setLoading(false);
+    if (!res.ok) {
+      err.doServidor(res);
+      return;
+    }
+    aviso.sucesso(`Cheque ${numero} devolvido pelo fornecedor. A conta dele voltou a ficar em aberto e o cliente voltou a dever.`);
+    setOpen(false);
+    setMotivo("");
+    router.refresh();
+  }
+
+  return (
+    <FormSheet
+      trigger={
+        <Button size="sm" variant="outline">
+          Repassado voltou
+        </Button>
+      }
+      title={`O fornecedor devolveu o cheque ${numero}`}
+      description="Sem dinheiro no meio: a conta do fornecedor volta a ficar em aberto e a dívida volta para o Fiado do cliente, tudo de uma vez."
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) err.limparTudo();
+      }}
+      onSubmit={submit}
+      submitLabel="Registrar devolução"
+      pending={loading}
+      error={err.global}
+      focarCampoId={err.focarCampoId}
+      tentativa={err.tentativa}
+    >
+      <Field label="Motivo" required id={err.idDe("reason")} error={err.erros.reason}>
+        {({ id, ...aria }) => (
+          <Input
+            id={id}
+            {...aria}
+            value={motivo}
+            onChange={(e) => {
+              setMotivo(e.target.value);
+              err.limparCampo("reason");
+            }}
+            placeholder="Ex: sem fundos"
+          />
+        )}
+      </Field>
+    </FormSheet>
+  );
+}
+
 // ----- Voltou -----
 
 const ORDEM_VOLTOU = ["reason"] as const;
@@ -303,11 +475,11 @@ function VoltouCheque({ chequeId, numero }: { chequeId: string; numero: string }
     <FormSheet
       trigger={
         <Button size="sm" variant="outline">
-          Voltou
+          Voltou de vez
         </Button>
       }
-      title={`O cheque ${numero} voltou`}
-      description="O pagamento sai da venda e a dívida volta para o Fiado do cliente."
+      title={`O cheque ${numero} voltou de vez`}
+      description="Devolução definitiva: o pagamento sai da venda e a dívida volta para o Fiado do cliente. Se o banco vai reapresentar o cheque, use Devolução temporária."
       open={open}
       onOpenChange={(o) => {
         setOpen(o);

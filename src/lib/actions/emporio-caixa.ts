@@ -29,7 +29,7 @@ import {
 } from "@/lib/actions/emporio-cartoes";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { diferencas, dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
-import { chequeIncompleto, ordenarCarteira } from "@/lib/emporio/cheque";
+import { campoFaltante, chequeIncompleto, lerCamposDoEmitente, NOME_DO_STATUS, ordenarCarteira, ROTULO_DO_CAMPO } from "@/lib/emporio/cheque";
 import { diaUtc, vencimentoEfetivo } from "@/lib/emporio/fiado";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
@@ -371,9 +371,20 @@ export async function lerDataDaBaixaDoAtor(
 /**
  * Entrega 2b (RF-FIN-013): uma linha de recebimento com o seu meio. Cada linha é uma baixa própria (e um movimento
  * próprio), então estornar a liquidação desfaz cada uma. `amount` é o DINHEIRO da linha. Com `discount`, `interest`,
- * `fine` ou `other_charges`, a linha precisa de `entry_id` (o ajuste é de UMA conta). Cheque fica de fora: os campos
- * dele (número, banco, bom para) são da Entrega 3.
+ * `fine` ou `other_charges`, a linha precisa de `entry_id` (o ajuste é de UMA conta). Entrega 3 (R1): a linha
+ * `cheque` leva `check` (pode vir incompleto, Q413) e exige o cliente que entregou o cheque.
  */
+export type ChequeDaLinha = {
+  number?: string | null;
+  bank?: string | null;
+  agency?: string | null;
+  account?: string | null;
+  holder_name?: string | null;
+  holder_document?: string | null;
+  good_for?: Date | null;
+  notes?: string | null;
+};
+
 export type LinhaDeRecebimento = {
   /** No lote, o cliente da linha; no recebimento de um cliente só, vale o `customer_id` do pedido. */
   customer_id?: string | null;
@@ -387,6 +398,8 @@ export type LinhaDeRecebimento = {
   interest?: number | null;
   fine?: number | null;
   other_charges?: number | null;
+  /** Só na linha `cheque`: os dados do cheque (e do emitente), que podem vir incompletos. */
+  check?: ChequeDaLinha | null;
 };
 
 export type ReceberPorLinhasInput = {
@@ -462,6 +475,8 @@ export type RecebimentoView = {
   parts: ParteDoRecebimento[];
   /** Entrega 2a: a liquidação do recebimento (para estornar tudo de uma vez); nula nos recebimentos de antes. */
   settlement_id: string | null;
+  /** Entrega 3 (aditivo): os cheques que a liquidação recebeu (vazio sem linha de cheque). */
+  check_ids: string[];
   replayed: boolean;
 };
 
@@ -501,6 +516,7 @@ async function recebimentoGravado(db: TenantPrismaClient, ator: Ator, chave: str
     received_at: (movimento?.occurred_at ?? liq?.occurred_at ?? primeira.paid_at).toISOString(),
     parts: partes,
     settlement_id: primeira.settlement_id,
+    check_ids: [...new Set(baixas.flatMap((b) => (b.emporio_check_id ? [b.emporio_check_id] : [])))],
     replayed: true,
   });
 }
@@ -794,6 +810,7 @@ export async function receberFiadoAction(
       received_at: partes.agora.toISOString(),
       parts: partes.feitas,
       settlement_id: partes.settlementId,
+      check_ids: [],
       replayed: false,
     });
   } catch (err) {
@@ -822,8 +839,10 @@ export async function gravarBaixaDeRecebimentoNaTx(
     principalCent: number;
     ajuste?: AjusteDaBaixa | null;
     instante: Date;
-    method: "dinheiro" | "pix" | "outro";
+    method: "dinheiro" | "pix" | "outro" | "cheque";
     settlementId: string;
+    /** Entrega 3 (R1): a baixa paga com cheque leva o cheque (e não move caixa: `movimento` nulo). */
+    emporioCheckId?: string | null;
     quita: boolean;
     origin: "recebimento_fiado" | "lancamento_direto";
     movimento: {
@@ -845,6 +864,7 @@ export async function gravarBaixaDeRecebimentoNaTx(
       paid_at: p.instante,
       method: p.method,
       settlement_id: p.settlementId,
+      emporio_check_id: p.emporioCheckId ?? null,
       created_by_user_id: ator.id,
     }),
   });
@@ -873,6 +893,49 @@ export async function gravarBaixaDeRecebimentoNaTx(
   return fp;
 }
 
+type ChequeLido = {
+  number: string | null;
+  bank: string | null;
+  agency: string | null;
+  account: string | null;
+  holder_name: string;
+  holder_document: string | null;
+  good_for: Date | null;
+  notes: string | null;
+};
+
+/**
+ * Entrega 3 (C22, C23, Q413): os dados do cheque da linha. Tudo pode faltar (o cheque nasce "A completar"), mas o que
+ * vem tem de ser válido. O emitente ausente grava nome vazio: nunca se copia o nome do cliente (C22). O campo da
+ * recusa é `linhas`, o da linha de recebimento.
+ */
+function lerChequeDaLinha(c: ChequeDaLinha | null | undefined): ActionResult<ChequeLido> {
+  const limpo = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const dado = c ?? {};
+  const numeroDoCheque = limpo(dado.number);
+  const banco = limpo(dado.bank);
+  const titular = limpo(dado.holder_name) ?? "";
+  const campo = (msg: string) => fail("VALIDATION_ERROR", msg, 422, "linhas");
+  if (numeroDoCheque !== null && numeroDoCheque.length > 30) return campo("O número do cheque aceita até 30 caracteres.");
+  if (banco !== null && banco.length > 60) return campo("O banco do cheque aceita até 60 caracteres.");
+  if (titular.length > 120) return campo("O nome do titular do cheque aceita até 120 letras.");
+  const emitente = lerCamposDoEmitente(dado);
+  if (!emitente.ok) return campo(emitente.message);
+  if (dado.good_for !== null && dado.good_for !== undefined && !dataValida(dado.good_for)) {
+    return campo("Informe uma data válida para o bom para do cheque.");
+  }
+  return ok({
+    number: numeroDoCheque,
+    bank: banco,
+    agency: emitente.agency,
+    account: emitente.account,
+    holder_name: titular,
+    holder_document: emitente.holder_document,
+    good_for: dataValida(dado.good_for) ? dado.good_for : null,
+    notes: emitente.notes,
+  });
+}
+
 /**
  * Entrega 2b (RF-FIN-013, RF-FIN-009, C14): recebe por LINHAS, cada uma com o seu meio (dinheiro ou PIX), a sua conta
  * e, no lote, o seu cliente. Tudo numa liquidação só e numa transação só: uma linha que falha não grava nada, e
@@ -893,17 +956,31 @@ export async function receberPorLinhas(
     return fail("VALIDATION_ERROR", "Informe ao menos uma linha de recebimento.", 422, "linhas");
   }
 
-  type Lida = { clienteId: string | null; entryId: string | null; metodo: "dinheiro" | "pix"; cent: number; contaPedida: string | null; caixa: string | null; ajuste: AjusteDaBaixa | null };
+  type Lida = {
+    clienteId: string | null;
+    entryId: string | null;
+    metodo: "dinheiro" | "pix" | "cheque";
+    cent: number;
+    contaPedida: string | null;
+    caixa: string | null;
+    ajuste: AjusteDaBaixa | null;
+    cheque: ChequeLido | null;
+  };
   const lidas: Lida[] = [];
   for (const l of input.linhas) {
     const clienteId = texto(l?.customer_id) ?? texto(input.customer_id);
     // C15: a linha de um título sem cliente (devedor "outro") dispensa o cliente, mas precisa dizer qual título é.
     if (!clienteId && !texto(l?.entry_id)) return fail("VALIDATION_ERROR", "Escolha o cliente de cada linha.", 422, "linhas");
-    if (l.method === "cheque") {
-      return fail("VALIDATION_ERROR", "Cheque no recebimento com vários meios ainda não está disponível: registre o cheque pelo caminho dele.", 422, "linhas");
+    if (l.method !== "dinheiro" && l.method !== "pix" && l.method !== "cheque") {
+      return fail("VALIDATION_ERROR", "Escolha o meio de cada linha: dinheiro, PIX ou cheque.", 422, "linhas");
     }
-    if (l.method !== "dinheiro" && l.method !== "pix") {
-      return fail("VALIDATION_ERROR", "Escolha o meio de cada linha: dinheiro ou PIX.", 422, "linhas");
+    let cheque: ChequeLido | null = null;
+    if (l.method === "cheque") {
+      // R1: o cheque precisa do cliente que o entregou (o devedor "outro" não tem cadastro para isso).
+      if (!clienteId) return fail("VALIDATION_ERROR", "O cheque precisa do cliente que o entregou: escolha o cliente da linha.", 422, "linhas");
+      const lido = lerChequeDaLinha(l.check);
+      if (!lido.ok) return lido;
+      cheque = lido.data;
     }
     const ajuste = lerAjusteDaBaixa(l as unknown as Record<string, unknown>);
     if (!ajuste.ok) return ajuste;
@@ -915,6 +992,9 @@ export async function receberPorLinhas(
     if (!numero(l.amount) || centavos(l.amount) < 0 || (centavos(l.amount) === 0 && !comDesconto)) {
       return fail("VALIDATION_ERROR", "O valor de cada linha deve ser maior que zero.", 422, "linhas");
     }
+    if (cheque && centavos(l.amount) === 0) {
+      return fail("VALIDATION_ERROR", "O cheque precisa de um valor maior que zero.", 422, "linhas");
+    }
     lidas.push({
       clienteId,
       entryId,
@@ -923,6 +1003,7 @@ export async function receberPorLinhas(
       contaPedida: texto(l.bank_account_id),
       caixa: texto(l.cash_register_id) ?? texto(input.cash_register_id),
       ajuste: ajuste.data,
+      cheque,
     });
   }
   const somaCent = lidas.reduce((s, l) => s + l.cent, 0);
@@ -1039,6 +1120,7 @@ export async function receberPorLinhas(
       });
       const turnos = new Map<string, Awaited<ReturnType<typeof resolverTurno>>>();
       const feitas: ParteDoRecebimento[] = [];
+      const chequeIds: string[] = [];
 
       for (let n = 0; n < lidas.length; n++) {
         const l = lidas[n];
@@ -1102,12 +1184,45 @@ export async function receberPorLinhas(
 
         const naGaveta = l.metodo === "dinheiro";
         let turno: Awaited<ReturnType<typeof resolverTurno>> = { ok: true as const, turno: null };
-        if (naLoja) {
+        // O cheque não passa por gaveta nem turno: o dinheiro dele só anda na compensação.
+        if (naLoja && !l.cheque) {
           const chaveDoTurno = `${naGaveta ? "g" : "p"}:${l.caixa ?? ""}`;
           const guardado = turnos.get(chaveDoTurno);
           turno = guardado ?? (await resolverTurno(tx, ator, loja.data.id, l.caixa ?? undefined, naGaveta ? "exige" : "se_houver"));
           if (!turno.ok) throw new RecusaCaixa(turno);
           turnos.set(chaveDoTurno, turno);
+        }
+
+        // R1: o cheque nasce antes das baixas (que o levam em `emporio_check_id`), sem baixa própria ligada nele.
+        let chequeId: string | null = null;
+        if (l.cheque) {
+          const novo = await tx.emporioCheck.create({
+            data: scoped({
+              customer_id: cliente.id,
+              establishment_id: plano[0].e.establishment_id ?? loja.data.id,
+              number: l.cheque.number,
+              holder_name: l.cheque.holder_name,
+              bank: l.cheque.bank,
+              agency: l.cheque.agency,
+              account: l.cheque.account,
+              holder_document: l.cheque.holder_document,
+              good_for: l.cheque.good_for,
+              notes: l.cheque.notes,
+              amount: l.cent / 100,
+              status: "recebido" as const,
+              settlement_id: liquidacao.id,
+              updated_by_user_id: ator.id,
+            }),
+          });
+          chequeId = novo.id;
+          chequeIds.push(novo.id);
+          await registrarNoHistorico(tx, ator, {
+            action: "cheque.receber",
+            establishment_id: novo.establishment_id,
+            target_type: "cheque",
+            target_id: novo.id,
+            summary: `Recebeu o ${nomeDoCheque(novo.number)} de ${dinheiro(l.cent / 100)} de ${cliente.name} no fiado${chequeIncompleto(novo) ? " (a completar)" : ""}${data.data.sufixo}`,
+          });
         }
 
         for (const { e, principalCent, dinheiroCent, ajuste } of plano) {
@@ -1125,10 +1240,11 @@ export async function receberPorLinhas(
             instante,
             method: l.metodo,
             settlementId: liquidacao.id,
+            emporioCheckId: chequeId,
             quita: principalCent === e.open_cent,
             origin: "recebimento_fiado",
             movimento:
-              dinheiroCent > 0
+              dinheiroCent > 0 && !l.cheque
                 ? {
                     dinheiroCent,
                     establishment_id: naGaveta ? loja.data.id : null,
@@ -1148,10 +1264,10 @@ export async function receberPorLinhas(
           establishment_id: loja.data.id,
           target_type: "fiado",
           target_id: cliente.id || (l.entryId as string),
-          summary: `Recebeu ${dinheiro(dosTitulos / 100)} de fiado de ${cliente.name} (${l.metodo === "pix" ? "PIX" : "dinheiro"}, linha ${n + 1} de ${lidas.length})${data.data.sufixo}`,
+          summary: `Recebeu ${dinheiro(dosTitulos / 100)} de fiado de ${cliente.name} (${l.metodo === "pix" ? "PIX" : l.metodo === "cheque" ? "cheque" : "dinheiro"}, linha ${n + 1} de ${lidas.length})${data.data.sufixo}`,
         });
       }
-      return { feitas, instante, settlementId: liquidacao.id };
+      return { feitas, instante, settlementId: liquidacao.id, chequeIds };
     });
     return ok({
       operation_key: chave,
@@ -1162,6 +1278,7 @@ export async function receberPorLinhas(
       received_at: feito.instante.toISOString(),
       parts: feito.feitas,
       settlement_id: feito.settlementId,
+      check_ids: feito.chequeIds,
       replayed: false,
     });
   } catch (err) {
@@ -1854,9 +1971,14 @@ export type ChequeView = {
   /** Q284: em nome de quem é o cheque. */
   holder_name: string;
   bank: string | null;
+  /** C22: agência, conta, CPF/CNPJ do emitente (só dígitos) e observação; nulos enquanto o cheque está "A completar". */
+  agency: string | null;
+  account: string | null;
+  holder_document: string | null;
+  notes: string | null;
   /** Data de calendário (AAAA-MM-DD); nulo enquanto o cheque está "A completar". */
   good_for: string | null;
-  /** "A completar": recebido e com número, banco ou bom para faltando. */
+  /** "A completar" (C24): na carteira (recebido ou reapresentado) e com qualquer obrigatório faltando. */
   incomplete: boolean;
   amount: number;
   status: string;
@@ -1865,6 +1987,13 @@ export type ChequeView = {
   cleared_at: string | null;
   returned_at: string | null;
   return_reason: string | null;
+  /** RF-FIN-025: quando o cheque voltou à carteira depois da devolução temporária, e quantas vezes isso aconteceu. */
+  represented_at: string | null;
+  represent_count: number;
+  /** Repasse (C26): o fornecedor que recebeu o cheque (nulo se a despesa não tinha fornecedor) e quando. */
+  supplier_id: string | null;
+  supplier_name: string | null;
+  passed_at: string | null;
 };
 
 /** Entrega 2: um caixa numerado (a gaveta física), com o saldo e o turno aberto nele. */
@@ -2043,13 +2172,17 @@ function viewDaConferencia(c: ConferenciaRow): ConferenciaView {
 
 type ChequeRow = {
   id: string;
-  sale_id: string;
-  sale_payment_id: string;
+  sale_id: string | null;
+  sale_payment_id: string | null;
   customer_id: string | null;
   establishment_id: string;
   number: string | null;
   holder_name: string;
   bank: string | null;
+  agency: string | null;
+  account: string | null;
+  holder_document: string | null;
+  notes: string | null;
   good_for: Date | null;
   amount: unknown;
   status: string;
@@ -2058,22 +2191,31 @@ type ChequeRow = {
   cleared_at: Date | null;
   returned_at: Date | null;
   return_reason: string | null;
+  represented_at: Date | null;
+  represent_count: number;
+  supplier_id: string | null;
+  passed_at: Date | null;
   customer: { name: string } | null;
   sale?: { number: number } | null;
+  supplier?: { name: string } | null;
 };
 
 function viewDoCheque(c: ChequeRow): ChequeView {
   return {
     id: c.id,
-    sale_id: c.sale_id,
+    sale_id: c.sale_id ?? "",
     sale_number: c.sale?.number ?? null,
-    sale_payment_id: c.sale_payment_id,
+    sale_payment_id: c.sale_payment_id ?? "",
     customer_id: c.customer_id ?? "",
     customer_name: c.customer?.name ?? "",
     establishment_id: c.establishment_id,
     number: c.number,
     holder_name: c.holder_name,
     bank: c.bank,
+    agency: c.agency,
+    account: c.account,
+    holder_document: c.holder_document,
+    notes: c.notes,
     good_for: c.good_for ? dia(c.good_for) : null,
     incomplete: chequeIncompleto(c),
     amount: decToNum(c.amount as never) ?? 0,
@@ -2083,8 +2225,15 @@ function viewDoCheque(c: ChequeRow): ChequeView {
     cleared_at: isoOrNull(c.cleared_at),
     returned_at: isoOrNull(c.returned_at),
     return_reason: c.return_reason,
+    represented_at: isoOrNull(c.represented_at),
+    represent_count: c.represent_count,
+    supplier_id: c.supplier_id,
+    supplier_name: c.supplier?.name ?? null,
+    passed_at: isoOrNull(c.passed_at),
   };
 }
+
+const COM_NOMES = { customer: { select: { name: true } }, sale: { select: { number: true } }, supplier: { select: { name: true } } } as const;
 
 export async function lerCaixaAction(
   db: TenantPrismaClient,
@@ -2201,10 +2350,10 @@ export async function lerCaixaAction(
 
   const carteira = await db.emporioCheck.findMany({
     where: {
-      status: { in: ["recebido", "depositado"] },
+      status: { in: ["recebido", "reapresentado", "depositado"] },
       establishment_id: opts.establishment_id ? opts.establishment_id : { in: lojas.map((l) => l.id) },
     },
-    include: { customer: { select: { name: true } }, sale: { select: { number: true } } },
+    include: COM_NOMES,
     // A ordem final vem de ordenarCarteira (Q369): sem bom para no topo, depois os sem número ou banco.
     orderBy: [{ created_at: "asc" }, { id: "asc" }],
   });
@@ -2570,14 +2719,6 @@ async function lojaVisivel(db: TenantPrismaClient, ator: Ator, lojaId: string): 
 // Cheques (F3b, Q91)
 // ---------------------------------------------------------------------------
 
-const NOME_DO_STATUS: Record<string, string> = {
-  recebido: "na carteira",
-  depositado: "depositado",
-  compensado: "compensado",
-  devolvido: "devolvido pelo banco",
-  devolvido_ao_cliente: "devolvido ao cliente",
-};
-
 const FORA_DE_ORDEM = (status: string) =>
   fail("CHECK_STATUS", `Esse cheque está ${NOME_DO_STATUS[status] ?? status} e não pode seguir para essa etapa.`, 409);
 
@@ -2587,11 +2728,11 @@ const nomeDoCheque = (numero: string | null) => (numero ? `cheque ${numero}` : "
 const FORA_DA_CARTEIRA = (status: string) =>
   fail(
     "CHEQUE_FORA_DA_CARTEIRA",
-    `Esse cheque está ${NOME_DO_STATUS[status] ?? status}: só dá para completar ou corrigir cheque recebido.`,
+    `Esse cheque está ${NOME_DO_STATUS[status] ?? status}: só dá para completar ou corrigir cheque recebido ou reapresentado.`,
     409,
   );
 
-const STATUS_DE_CHEQUE = ["recebido", "depositado", "compensado", "devolvido", "devolvido_ao_cliente"] as const;
+const STATUS_DE_CHEQUE = ["recebido", "reapresentado", "depositado", "compensado", "repassado", "devolvido", "devolvido_ao_cliente"] as const;
 
 export async function listarChequesAction(
   db: TenantPrismaClient,
@@ -2611,7 +2752,7 @@ export async function listarChequesAction(
       ...(opts.customer_id ? { customer_id: opts.customer_id } : {}),
       ...(opts.status ? { status: opts.status as (typeof STATUS_DE_CHEQUE)[number] } : {}),
     },
-    include: { customer: { select: { name: true } }, sale: { select: { number: true } } },
+    include: COM_NOMES,
     orderBy: [{ created_at: "asc" }, { id: "asc" }],
   });
   return ok(ordenarCarteira(cheques).map(viewDoCheque));
@@ -2624,11 +2765,11 @@ async function acharCheque(db: TenantPrismaClient, ator: Ator, id: string) {
 }
 
 async function chequePorId(db: TenantPrismaClient, id: string): Promise<ActionResult<ChequeView>> {
-  const c = await db.emporioCheck.findFirst({ where: { id }, include: { customer: { select: { name: true } }, sale: { select: { number: true } } } });
+  const c = await db.emporioCheck.findFirst({ where: { id }, include: COM_NOMES });
   return c ? ok(viewDoCheque(c)) : NAO_ACHADO("Cheque");
 }
 
-/** Depositar: `recebido` para `depositado`, escolhendo a conta. */
+/** Depositar: `recebido` (ou `reapresentado`, depois da devolução temporária) para `depositado`, escolhendo a conta. */
 export async function depositarChequeAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -2641,9 +2782,10 @@ export async function depositarChequeAction(
   if (neg) return neg;
   const cheque = await acharCheque(db, ator, id);
   if (!cheque) return NAO_ACHADO("Cheque");
-  if (cheque.status !== "recebido") return FORA_DE_ORDEM(cheque.status);
-  if (chequeIncompleto(cheque)) {
-    return fail("CHEQUE_INCOMPLETO", "Complete o número, o banco e o bom para antes de depositar.", 409);
+  if (cheque.status !== "recebido" && cheque.status !== "reapresentado") return FORA_DE_ORDEM(cheque.status);
+  const faltando = campoFaltante(cheque);
+  if (faltando !== null) {
+    return fail("CHEQUE_INCOMPLETO", `Complete ${ROTULO_DO_CAMPO[faltando]} do cheque antes de depositar.`, 409, faltando);
   }
   const conta =
     typeof input?.bank_account_id === "string" && input.bank_account_id
@@ -2657,7 +2799,7 @@ export async function depositarChequeAction(
   try {
     await db.$transaction(async (tx) => {
       const r = await tx.emporioCheck.updateMany({
-        where: { id, status: "recebido" },
+        where: { id, status: { in: ["recebido", "reapresentado"] } },
         data: { status: "depositado", bank_account_id: conta.id, deposited_at: data.data.instante(new Date()), updated_by_user_id: ator.id },
       });
       if (r.count === 0) throw new RecusaCaixa(FORA_DE_ORDEM("depositado"));
@@ -2679,14 +2821,23 @@ export async function depositarChequeAction(
 const NAO_APAGA = "Não dá para apagar: troque por outro valor.";
 
 /**
- * Completar ou corrigir (Q354, Q355): só em `recebido`. Pode deixar vazio o que
- * ainda falta; não apaga o que já tem nem esvazia o nome.
+ * Completar ou corrigir (Q354, Q355, C22): em `recebido` e `reapresentado`. Pode deixar vazio o que
+ * ainda falta; não apaga o que já tem (a observação é opcional e pode sair) nem esvazia o nome.
  */
 export async function completarChequeAction(
   db: TenantPrismaClient,
   ator: Ator,
   id: string,
-  input: { number?: string | null; bank?: string | null; good_for?: Date | null; holder_name?: string | null },
+  input: {
+    number?: string | null;
+    bank?: string | null;
+    good_for?: Date | null;
+    holder_name?: string | null;
+    agency?: string | null;
+    account?: string | null;
+    holder_document?: string | null;
+    notes?: string | null;
+  },
 ): Promise<ActionResult<ChequeView>> {
   const achado = await db.emporioCheck.findFirst({ where: { id }, select: { establishment_id: true } });
   if (!achado) return NAO_ACHADO("Cheque");
@@ -2695,7 +2846,7 @@ export async function completarChequeAction(
 
   const dado = input ?? {};
   const informou = (v: unknown) => v !== undefined;
-  if (![dado.number, dado.bank, dado.good_for, dado.holder_name].some(informou)) {
+  if (![dado.number, dado.bank, dado.good_for, dado.holder_name, dado.agency, dado.account, dado.holder_document, dado.notes].some(informou)) {
     return fail("VALIDATION_ERROR", "Informe ao menos um dado do cheque.", 422, "number");
   }
   const limpo = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -2712,6 +2863,9 @@ export async function completarChequeAction(
   if (titular !== null && titular.length > 120) {
     return fail("VALIDATION_ERROR", "O nome do titular do cheque aceita até 120 letras.", 422, "holder_name");
   }
+  const emitente = lerCamposDoEmitente(dado);
+  if (!emitente.ok) return fail("VALIDATION_ERROR", emitente.message, 422, emitente.field);
+  const { agency: agencia, account: conta, notes: observacao, holder_document: documento } = emitente;
   const dataInformada = dado.good_for !== null && dado.good_for !== undefined;
   if (dataInformada && !(dado.good_for instanceof Date && !Number.isNaN(dado.good_for.getTime()))) {
     return fail("VALIDATION_ERROR", "Informe uma data válida.", 422, "good_for");
@@ -2721,18 +2875,25 @@ export async function completarChequeAction(
     await runSerializableTenantTransaction(db, async (tx) => {
       const c = await tx.emporioCheck.findFirst({ where: { id } });
       if (!c) throw new RecusaCaixa(NAO_ACHADO("Cheque"));
-      if (c.status !== "recebido") throw new RecusaCaixa(FORA_DA_CARTEIRA(c.status));
+      if (c.status !== "recebido" && c.status !== "reapresentado") throw new RecusaCaixa(FORA_DA_CARTEIRA(c.status));
       // Esvaziar o que já tem é recusado; esvaziar o que falta é só não completar.
-      if (informou(dado.number) && numero === null && c.number !== null) {
-        throw new RecusaCaixa(fail("VALIDATION_ERROR", NAO_APAGA, 422, "number"));
-      }
-      if (informou(dado.bank) && banco === null && c.bank !== null) {
-        throw new RecusaCaixa(fail("VALIDATION_ERROR", NAO_APAGA, 422, "bank"));
+      const apagaIndevido: [string, unknown, string | null, string | null][] = [
+        ["number", dado.number, numero, c.number],
+        ["bank", dado.bank, banco, c.bank],
+        ["agency", dado.agency, agencia, c.agency],
+        ["account", dado.account, conta, c.account],
+        ["holder_document", dado.holder_document, documento, c.holder_document],
+      ];
+      for (const [campo, bruto, limpoNovo, atual] of apagaIndevido) {
+        if (informou(bruto) && limpoNovo === null && atual !== null) {
+          throw new RecusaCaixa(fail("VALIDATION_ERROR", NAO_APAGA, 422, campo));
+        }
       }
       if (informou(dado.good_for) && !dataInformada && c.good_for !== null) {
         throw new RecusaCaixa(fail("VALIDATION_ERROR", NAO_APAGA, 422, "good_for"));
       }
-      if (numero === null && banco === null && titular === null && !dataInformada) {
+      const algumDado = [numero, banco, titular, agencia, conta, documento].some((v) => v !== null) || dataInformada || informou(dado.notes);
+      if (!algumDado) {
         throw new RecusaCaixa(fail("VALIDATION_ERROR", "Informe ao menos um dado do cheque.", 422, "number"));
       }
 
@@ -2741,20 +2902,47 @@ export async function completarChequeAction(
         bank: banco ?? c.bank,
         good_for: dataInformada ? (dado.good_for as Date) : c.good_for,
         holder_name: titular ?? c.holder_name,
+        agency: agencia ?? c.agency,
+        account: conta ?? c.account,
+        holder_document: documento ?? c.holder_document,
+        notes: informou(dado.notes) ? observacao : c.notes,
       };
-      const foto = (o: { number: string | null; bank: string | null; good_for: Date | null; holder_name: string }) => ({
+      type Foto = {
+        number: string | null;
+        bank: string | null;
+        good_for: Date | null;
+        holder_name: string;
+        agency: string | null;
+        account: string | null;
+        holder_document: string | null;
+        notes: string | null;
+      };
+      const foto = (o: Foto) => ({
         number: o.number,
         bank: o.bank,
         good_for: o.good_for ? dia(o.good_for) : null,
         holder_name: o.holder_name,
+        agency: o.agency,
+        account: o.account,
+        holder_document: o.holder_document,
+        notes: o.notes,
       });
       const mudancas = diferencas(
         foto(c),
         foto(novo),
-        { number: "Número", bank: "Banco", good_for: "Bom para", holder_name: "Em nome de" },
+        {
+          number: "Número",
+          bank: "Banco",
+          agency: "Agência",
+          account: "Conta",
+          good_for: "Bom para",
+          holder_name: "Em nome de",
+          holder_document: "CPF ou CNPJ do emitente",
+          notes: "Observação",
+        },
       );
       const r = await tx.emporioCheck.updateMany({
-        where: { id, status: "recebido" },
+        where: { id, status: c.status },
         data: { ...novo, updated_by_user_id: ator.id },
       });
       if (r.count === 0) throw new RecusaCaixa(FORA_DA_CARTEIRA("depositado"));
@@ -2839,7 +3027,64 @@ export async function compensarChequeAction(
   return chequePorId(db, id);
 }
 
-/** Voltou: `recebido` ou `depositado` para `devolvido`; o pagamento sai do lançamento e a dívida reabre. */
+/**
+ * Devolução temporária (RF-FIN-025, RF-FIN-026): o banco devolveu o cheque `depositado`, mas ele pode ser reapresentado.
+ * Vira `reapresentado` com a nova previsão (`good_for`), sai da conta do depósito e conta a reapresentação. A dívida do
+ * cliente continua quitada e nenhum dinheiro se move (o depósito nunca creditou o banco); por isso não pede `operation_key`:
+ * o segundo clique recusa por estado. Cheque já compensado creditou o banco e fica fora (a devolução dele é outra etapa).
+ */
+export async function chequeDevolvidoTemporarioAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  id: string,
+  input: { reason: string; good_for: Date | null },
+): Promise<ActionResult<ChequeView>> {
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "registrar a devolução temporária do cheque");
+  if (neg) return neg;
+  const cheque = await acharCheque(db, ator, id);
+  if (!cheque) return NAO_ACHADO("Cheque");
+  if (cheque.status !== "depositado") return FORA_DE_ORDEM(cheque.status);
+  const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
+  if (!motivo) return fail("VALIDATION_ERROR", "Diga por que o banco devolveu o cheque.", 422, "reason");
+  const novaData = input?.good_for;
+  if (!(novaData instanceof Date) || Number.isNaN(novaData.getTime())) {
+    return fail("VALIDATION_ERROR", "Informe a nova previsão de depósito do cheque.", 422, "good_for");
+  }
+  if (hojeEmBrasilia(novaData).getTime() < hojeEmBrasilia().getTime()) {
+    return fail("VALIDATION_ERROR", "A nova previsão não pode ser antes de hoje.", 422, "good_for");
+  }
+
+  try {
+    await db.$transaction(async (tx) => {
+      const r = await tx.emporioCheck.updateMany({
+        where: { id, status: "depositado" },
+        data: {
+          status: "reapresentado",
+          deposited_at: null,
+          bank_account_id: null,
+          good_for: novaData,
+          represented_at: new Date(),
+          represent_count: { increment: 1 },
+          updated_by_user_id: ator.id,
+        },
+      });
+      if (r.count === 0) throw new RecusaCaixa(FORA_DE_ORDEM("reapresentado"));
+      await registrarNoHistorico(tx, ator, {
+        action: "cheque.devolvido_temporario",
+        establishment_id: cheque.establishment_id,
+        target_type: "cheque",
+        target_id: id,
+        summary: `O banco devolveu o ${nomeDoCheque(cheque.number)} de ${dinheiro(decToNum(cheque.amount) ?? 0)}: será reapresentado, novo bom para ${dataBr(novaData.toISOString())} (${motivo})`,
+      });
+    });
+  } catch (err) {
+    if (err instanceof RecusaCaixa) return FORA_DE_ORDEM((await acharCheque(db, ator, id))?.status ?? "depositado");
+    throw err;
+  }
+  return chequePorId(db, id);
+}
+
+/** Voltou: `recebido`, `reapresentado` ou `depositado` para `devolvido`; o pagamento sai do lançamento e a dívida reabre. */
 export async function chequeVoltouAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -2850,14 +3095,14 @@ export async function chequeVoltouAction(
   if (neg) return neg;
   const cheque = await acharCheque(db, ator, id);
   if (!cheque) return NAO_ACHADO("Cheque");
-  if (cheque.status !== "recebido" && cheque.status !== "depositado") return FORA_DE_ORDEM(cheque.status);
+  if (cheque.status !== "recebido" && cheque.status !== "reapresentado" && cheque.status !== "depositado") return FORA_DE_ORDEM(cheque.status);
   const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
   if (!motivo) return fail("VALIDATION_ERROR", "Diga por que o cheque voltou.", 422, "reason");
 
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
       const r = await tx.emporioCheck.updateMany({
-        where: { id, status: { in: ["recebido", "depositado"] } },
+        where: { id, status: { in: ["recebido", "reapresentado", "depositado"] } },
         data: {
           status: "devolvido",
           returned_at: new Date(),
@@ -2874,61 +3119,19 @@ export async function chequeVoltouAction(
         target_id: id,
         summary: `Marcou o ${nomeDoCheque(cheque.number)} de ${dinheiro(decToNum(cheque.amount) ?? 0)} como devolvido: ${motivo}`,
       });
-      if (!cheque.financial_payment_id) return;
-
-      // Como `cancelarPagamentoAction`: o pagamento sai e, se o lançamento
-      // deixou de estar coberto, volta a pendente (e a dívida aparece no fiado).
-      const pagamento = await tx.financialPayment.findFirst({
-        where: { id: cheque.financial_payment_id },
-        select: { id: true, entry_id: true, amount: true },
-      });
-      if (!pagamento) return;
-      // Task 3: a baixa NÃO se apaga (apagar deixaria a negativa de um estorno anterior solta): estorna-se, e a
-      // original fica com `reversed_at`. Baixa já estornada recusa, e o `throw` desfaz o cheque marcado acima.
-      const estorno = await estornarBaixaSemDinheiroNaTransacao(tx, ator, pagamento.id, `Cheque devolvido: ${motivo}`, `cheque-voltou:${id}`);
-      if (!estorno.ok) {
-        throw new RecusaCaixa(
-          estorno.code === "PAYMENT_ALREADY_REVERSED"
-            ? fail("PAYMENT_ALREADY_REVERSED", "A baixa desse cheque já foi estornada: não há pagamento a desfazer.", 409)
-            : estorno,
-        );
-      }
-      const lancamento = await tx.financialEntry.findFirst({ where: { id: pagamento.entry_id } });
-      // A origem já foi absorvida por um acordo: ela não revive (o aberto dela seria recalculado
-      // errado). O valor do cheque volta como parcela extra do acordo, vencendo hoje.
-      if (lancamento && lancamento.status === "cancelled" && lancamento.agreement_id) {
-        const valor = decToNum(pagamento.amount) ?? 0;
-        const venda = lancamento.related_id
-          ? await tx.emporioSale.findFirst({ where: { id: lancamento.related_id }, select: { sold_at: true } })
-          : null;
-        await createLinkedEntry(tx, {
-          entry_type: "income",
-          category: CATEGORIA_ACORDO,
-          amount: valor,
-          related_module: "emporio",
-          related_id: lancamento.agreement_id,
-          occurred_at: new Date(),
-          status: "pending",
-          due_date: hojeEmBrasilia(),
-          agreement_id: lancamento.agreement_id,
-          emporio_customer_id: lancamento.emporio_customer_id,
-          establishment_id: lancamento.establishment_id,
-          emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_ACORDO, "income")),
-          notes: `Cheque devolvido da venda de ${venda ? dataBr(venda.sold_at.toISOString()) : "data desconhecida"}, ${SUFIXO_PARCELA_EXTRA}`,
-        });
-        await registrarNoHistorico(tx, ator, {
-          action: "cheque.devolvido",
-          establishment_id: cheque.establishment_id,
-          target_type: "cheque",
-          target_id: id,
-          summary: `O valor do ${nomeDoCheque(cheque.number)} (${dinheiro(valor)}) virou parcela extra do acordo de fiado do cliente`,
-        });
+      if (cheque.financial_payment_id) {
+        await desfazerBaixaDoChequeNaTx(tx, ator, cheque, cheque.financial_payment_id, motivo, `cheque-voltou:${id}`);
         return;
       }
-      if (!lancamento || lancamento.status !== "paid") return;
-      const pago = await tx.financialPayment.aggregate({ where: { entry_id: lancamento.id }, _sum: { amount: true } });
-      if (centavos(decToNum(pago._sum.amount) ?? 0) < centavos(decToNum(lancamento.amount) ?? 0)) {
-        await tx.financialEntry.update({ where: { id: lancamento.id }, data: { status: "pending", paid_at: null } });
+      // R1: cheque do fiado (sem a baixa da venda): todas as baixas positivas vivas que o levam, cada uma com a
+      // sua chave. Nenhuma viva (todas já estornadas) não deixa nada a desfazer.
+      const baixas = await tx.financialPayment.findMany({
+        where: { emporio_check_id: id, amount: { gt: 0 }, reversed_at: null },
+        select: { id: true },
+        orderBy: { created_at: "asc" },
+      });
+      for (const b of baixas) {
+        await desfazerBaixaDoChequeNaTx(tx, ator, cheque, b.id, motivo, `cheque-voltou:${id}:${b.id}`);
       }
     });
   } catch (err) {
@@ -2936,6 +3139,157 @@ export async function chequeVoltouAction(
     throw err;
   }
   return chequePorId(db, id);
+}
+
+/**
+ * C27 (RF-FIN-028): o fornecedor devolveu o cheque `repassado`. Uma ação só, numa transação: estorna, sem dinheiro, a
+ * baixa da despesa (a conta do fornecedor volta a aberta), trata o cheque como devolução definitiva do cliente (estorna a
+ * baixa dele, como `chequeVoltouAction`) e o leva a `devolvido`. `supplier_id`, `passed_at` e `passed_payment_id` ficam,
+ * para a auditoria. As chaves dos estornos são derivadas do cheque e da baixa, e o segundo pedido recusa por estado
+ * (409), então não há `operation_key` a conferir.
+ */
+export async function chequeRepassadoVoltouAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  id: string,
+  input: { reason: string; operation_key?: string | null },
+): Promise<ActionResult<ChequeView>> {
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "registrar a devolução do cheque repassado");
+  if (neg) return neg;
+  const cheque = await acharCheque(db, ator, id);
+  if (!cheque) return NAO_ACHADO("Cheque");
+  if (cheque.status !== "repassado") return FORA_DE_ORDEM(cheque.status);
+  const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
+  if (!motivo) return fail("VALIDATION_ERROR", "Diga por que o fornecedor devolveu o cheque.", 422, "reason");
+  const baixaDoFornecedor = cheque.passed_payment_id;
+  if (!baixaDoFornecedor) return fail("NOT_REVERSIBLE", "Esse cheque repassado não tem a baixa do fornecedor registrada.", 409);
+
+  try {
+    await runSerializableTenantTransaction(db, async (tx) => {
+      const r = await tx.emporioCheck.updateMany({
+        where: { id, status: "repassado" },
+        data: {
+          status: "devolvido",
+          returned_at: new Date(),
+          return_reason: motivo,
+          financial_payment_id: null,
+          updated_by_user_id: ator.id,
+        },
+      });
+      if (r.count === 0) throw new RecusaCaixa(FORA_DE_ORDEM("devolvido"));
+      await registrarNoHistorico(tx, ator, {
+        action: "cheque.repassado_voltou",
+        establishment_id: cheque.establishment_id,
+        target_type: "cheque",
+        target_id: id,
+        summary: `O fornecedor devolveu o ${nomeDoCheque(cheque.number)} de ${dinheiro(decToNum(cheque.amount) ?? 0)}, repassado: ${motivo}`,
+      });
+      // O lado do fornecedor: a baixa da despesa sai (a conta volta a aberta). Baixa já estornada não deixa o cheque
+      // meio devolvido: recusa e o `throw` desfaz tudo.
+      const estorno = await estornarBaixaSemDinheiroNaTransacao(
+        tx,
+        ator,
+        baixaDoFornecedor,
+        `Cheque repassado devolvido: ${motivo}`,
+        `repassado-voltou:${id}:${baixaDoFornecedor}`,
+      );
+      if (!estorno.ok) {
+        throw new RecusaCaixa(
+          estorno.code === "PAYMENT_ALREADY_REVERSED"
+            ? fail("PAYMENT_ALREADY_REVERSED", "A baixa do fornecedor desse cheque já foi estornada: não há pagamento a desfazer.", 409)
+            : estorno,
+        );
+      }
+      // O lado do cliente: a devolução definitiva, igual a `chequeVoltouAction`.
+      if (cheque.financial_payment_id) {
+        await desfazerBaixaDoChequeNaTx(tx, ator, cheque, cheque.financial_payment_id, motivo, `repassado-voltou:${id}:${cheque.financial_payment_id}`);
+        return;
+      }
+      const baixas = await tx.financialPayment.findMany({
+        where: { emporio_check_id: id, amount: { gt: 0 }, reversed_at: null },
+        select: { id: true },
+        orderBy: { created_at: "asc" },
+      });
+      for (const b of baixas) {
+        await desfazerBaixaDoChequeNaTx(tx, ator, cheque, b.id, motivo, `repassado-voltou:${id}:${b.id}`);
+      }
+    });
+  } catch (err) {
+    if (err instanceof RecusaCaixa) return err.recusa;
+    throw err;
+  }
+  return chequePorId(db, id);
+}
+
+/**
+ * O miolo "por baixa" do cheque que voltou: estorna a baixa sem dinheiro (a baixa NÃO se apaga) e, se o título
+ * deixou de estar coberto, reabre; se a origem foi absorvida por acordo, o valor volta como parcela extra do acordo.
+ * Serve ao cheque da venda (uma baixa) e ao do fiado (uma por título que ele quitou, R1). Recusa lançando
+ * `RecusaCaixa`, o que desfaz a transação do chamador.
+ */
+async function desfazerBaixaDoChequeNaTx(
+  tx: TenantTransactionClient,
+  ator: Ator,
+  cheque: { id: string; number: string | null; amount: unknown; establishment_id: string },
+  paymentId: string,
+  motivo: string,
+  chave: string,
+): Promise<void> {
+  const id = cheque.id;
+  // Como `cancelarPagamentoAction`: o pagamento sai e, se o lançamento
+  // deixou de estar coberto, volta a pendente (e a dívida aparece no fiado).
+  const pagamento = await tx.financialPayment.findFirst({
+    where: { id: paymentId },
+    select: { id: true, entry_id: true, amount: true },
+  });
+  if (!pagamento) return;
+  // Task 3: a baixa NÃO se apaga (apagar deixaria a negativa de um estorno anterior solta): estorna-se, e a
+  // original fica com `reversed_at`. Baixa já estornada recusa, e o `throw` desfaz o cheque marcado acima.
+  const estorno = await estornarBaixaSemDinheiroNaTransacao(tx, ator, pagamento.id, `Cheque devolvido: ${motivo}`, chave);
+  if (!estorno.ok) {
+    throw new RecusaCaixa(
+      estorno.code === "PAYMENT_ALREADY_REVERSED"
+        ? fail("PAYMENT_ALREADY_REVERSED", "A baixa desse cheque já foi estornada: não há pagamento a desfazer.", 409)
+        : estorno,
+    );
+  }
+  const lancamento = await tx.financialEntry.findFirst({ where: { id: pagamento.entry_id } });
+  // A origem já foi absorvida por um acordo: ela não revive (o aberto dela seria recalculado
+  // errado). O valor do cheque volta como parcela extra do acordo, vencendo hoje.
+  if (lancamento && lancamento.status === "cancelled" && lancamento.agreement_id) {
+    const valor = decToNum(pagamento.amount) ?? 0;
+    const venda = lancamento.related_id
+      ? await tx.emporioSale.findFirst({ where: { id: lancamento.related_id }, select: { sold_at: true } })
+      : null;
+    await createLinkedEntry(tx, {
+      entry_type: "income",
+      category: CATEGORIA_ACORDO,
+      amount: valor,
+      related_module: "emporio",
+      related_id: lancamento.agreement_id,
+      occurred_at: new Date(),
+      status: "pending",
+      due_date: hojeEmBrasilia(),
+      agreement_id: lancamento.agreement_id,
+      emporio_customer_id: lancamento.emporio_customer_id,
+      establishment_id: lancamento.establishment_id,
+      emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_ACORDO, "income")),
+      notes: `Cheque devolvido da venda de ${venda ? dataBr(venda.sold_at.toISOString()) : "data desconhecida"}, ${SUFIXO_PARCELA_EXTRA}`,
+    });
+    await registrarNoHistorico(tx, ator, {
+      action: "cheque.devolvido",
+      establishment_id: cheque.establishment_id,
+      target_type: "cheque",
+      target_id: id,
+      summary: `O valor do ${nomeDoCheque(cheque.number)} (${dinheiro(valor)}) virou parcela extra do acordo de fiado do cliente`,
+    });
+    return;
+  }
+  if (!lancamento || lancamento.status !== "paid") return;
+  const pago = await tx.financialPayment.aggregate({ where: { entry_id: lancamento.id }, _sum: { amount: true } });
+  if (centavos(decToNum(pago._sum.amount) ?? 0) < centavos(decToNum(lancamento.amount) ?? 0)) {
+    await tx.financialEntry.update({ where: { id: lancamento.id }, data: { status: "pending", paid_at: null } });
+  }
 }
 
 // ---------------------------------------------------------------------------

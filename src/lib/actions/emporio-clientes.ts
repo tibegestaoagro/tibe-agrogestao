@@ -514,7 +514,8 @@ async function leituraFinanceiraDoCliente(
   const fiado = await listarFiadoAction(db, ator, { customer_id: customerId });
   const [cheques, boletos, pagamentos, fiados, devolucoes, estornos] = await Promise.all([
     db.emporioCheck.findMany({
-      where: { customer_id: customerId, sale: vendaViva, ...daLoja },
+      // O cheque do fiado não tem venda (sale_id nulo): entra; o da venda cancelada continua de fora.
+      where: { customer_id: customerId, OR: [{ sale: vendaViva }, { sale_id: null }], ...daLoja },
       include: { establishment: nome, sale: { select: { number: true } } },
     }),
     db.emporioBoleto.findMany({
@@ -662,7 +663,7 @@ async function leituraFinanceiraDoCliente(
       ...doCliente,
       customer_name: null,
       sale_id: c.sale_id,
-      sale_number: c.sale.number,
+      sale_number: c.sale?.number ?? null,
       establishment_id: c.establishment_id,
       establishment_name: c.establishment.name,
       amount: Number(c.amount),
@@ -693,7 +694,7 @@ async function leituraFinanceiraDoCliente(
 
   const hojeIso = diaIso(hoje);
   const doFiado = fiado.ok ? fiado.data[0] : undefined;
-  const carteira = cheques.filter((c) => c.status === "recebido" || c.status === "depositado");
+  const carteira = cheques.filter((c) => c.status === "recebido" || c.status === "reapresentado" || c.status === "depositado");
   const abertos = boletos.filter((b) => b.status === "aberto");
   // Q375: o recebimento com data futura ainda não caiu: segue no Em aberto até o dia chegar. O fiado
   // agendado já saiu do `owed` (a conta quita na gravação), e o cheque e o boleto saíram da carteira.
@@ -712,7 +713,7 @@ async function leituraFinanceiraDoCliente(
   // quando nada da venda está em aberto.
   const vendasEmAberto = new Set<string>();
   for (const e of doFiado?.entries ?? []) if (e.sale_id && e.open > 0) vendasEmAberto.add(e.sale_id);
-  for (const c of carteira) vendasEmAberto.add(c.sale_id);
+  for (const c of carteira) if (c.sale_id) vendasEmAberto.add(c.sale_id);
   for (const b of abertos) vendasEmAberto.add(b.sale_id);
   for (const i of itens) if (i.scheduled && i.sale_id) vendasEmAberto.add(i.sale_id);
   return { emAbertoCent, vencidoCent, recebidoCent, itens, vendasEmAberto };

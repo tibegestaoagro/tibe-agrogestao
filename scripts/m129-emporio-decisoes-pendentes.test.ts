@@ -89,6 +89,8 @@ async function secao2() {
       });
       if (!rv.ok) throw new Error(`venda ${rotulo}: ${j(rv)}`);
       const cheque = await db.emporioCheck.findFirst({ where: { customer_id: cliente.id } });
+      // Entrega 3 (C22, Q413): a venda grava o cheque sem agência, conta e CPF/CNPJ; o emitente se completa para depositar.
+      await (await import("./_emporio-cheque")).completarEmitenteDeTeste(prisma, cheque.id);
       const boleto = await db.emporioBoleto.findFirst({ where: { customer_id: cliente.id } });
       const entrada = await db.financialEntry.findFirst({ where: { emporio_customer_id: cliente.id } });
       const d = iso(dia);

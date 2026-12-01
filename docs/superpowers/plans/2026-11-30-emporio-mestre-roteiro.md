@@ -12,7 +12,11 @@ conciliação, fechamentos e Central de Resultados.
 
 **Spec:** [2026-11-30-emporio-financeiro-mestre-design.md](../specs/2026-11-30-emporio-financeiro-mestre-design.md)
 (Q398 a Q411, decisões de construção C1 a C7). As perguntas da Agromax estão
-no `docs/agents/dividas.md`, de 2.78 a 2.97.
+no `docs/agents/dividas.md`, de 2.78 a 2.103; as respostas de 01/12 estão na
+spec §11 e mudam as entregas 3 (cheque com campos obrigatórios), 4
+(transferência e encontro de contas dentro do grupo, conta por raiz), 6
+(quatro permissões de fechamento) e 7 (custo médio por raiz, calendário
+segunda a sexta com feriados, ABC 80/15/5).
 
 ## Regras que valem para toda entrega
 

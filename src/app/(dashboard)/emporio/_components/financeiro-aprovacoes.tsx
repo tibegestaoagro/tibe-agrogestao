@@ -34,6 +34,13 @@ const STATUS: Record<PedidoDePagamentoView["status"], { rotulo: string; variante
 
 const ORDEM_RECUSA = ["reason"] as const;
 
+/** `total` é só o dinheiro: o cheque repassado vem à parte, em `pay_input.check_total`. */
+function valorDoPedido(p: PedidoDePagamentoView): string {
+  const cheque = p.pay_input?.check_total ?? 0;
+  if (cheque <= 0) return reaisBr(p.total);
+  return p.total > 0 ? `${reaisBr(p.total)} + ${reaisBr(cheque)} em cheque` : `${reaisBr(cheque)} em cheque`;
+}
+
 /** O que o pedido guardou para UMA conta (valor, desconto e encargos): é exatamente o que a aprovação paga. */
 export type ValorGuardado = {
   entry_id: string;
@@ -112,7 +119,7 @@ function RecusarPainel({ pedido }: { pedido: PedidoDePagamentoView }) {
         </Button>
       }
       title="Recusar pagamento"
-      description={`${reaisBr(pedido.total)}, pedido de ${pedido.requested_by.name}. Quem pediu vê o motivo.`}
+      description={`${valorDoPedido(pedido)}, pedido de ${pedido.requested_by.name}. Quem pediu vê o motivo.`}
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
@@ -193,7 +200,7 @@ function AprovarBotao({ pedido }: { pedido: PedidoDePagamentoView }) {
     <ConfirmDialog
       gatilho={<Button size="sm">Aprovar</Button>}
       titulo="Aprovar e pagar?"
-      descricao={`O pagamento de ${reaisBr(pedido.total)} sai de ${pedido.from.name} agora, com o saldo conferido na hora.`}
+      descricao={`O pagamento de ${valorDoPedido(pedido)} sai de ${pedido.from.name} agora, com o saldo conferido na hora.`}
       rotuloConfirmar="Aprovar e pagar"
       destrutivo={false}
       aoConfirmar={aprovar}
@@ -233,7 +240,7 @@ export function FinanceiroAprovacoes({
           <li key={p.id} className="rounded-lg border border-borda bg-superficie p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="font-semibold text-texto">{reaisBr(p.total)}</p>
+                <p className="font-semibold text-texto">{valorDoPedido(p)}</p>
                 <p className="text-sm text-texto-secundario">
                   {p.requested_by.name} pediu em {DATA_HORA.format(new Date(p.created_at))}
                 </p>

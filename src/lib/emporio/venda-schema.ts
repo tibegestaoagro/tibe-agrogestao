@@ -19,6 +19,23 @@ export const dataIso = z
   )
   .transform((v) => new Date(v));
 
+/**
+ * Entrega 3 (R1): o cheque da linha de recebimento do fiado. Só formato; tudo é opcional porque o cheque pode nascer
+ * "A completar" (Q413), e a action valida CPF/CNPJ e tamanhos.
+ */
+export const chequeDaLinha = z
+  .object({
+    number: z.string().nullish(),
+    bank: z.string().nullish(),
+    agency: z.string().nullish(),
+    account: z.string().nullish(),
+    holder_name: z.string().nullish(),
+    holder_document: z.string().nullish(),
+    good_for: dataIso.nullish(),
+    notes: z.string().nullish(),
+  })
+  .nullish();
+
 /** O caixa (`cash_register_id`) opcional das operações de dinheiro da gaveta. */
 export const caixaDoTurno = z.string().nullish();
 
@@ -62,6 +79,11 @@ export const pagamentoDeVendaSchema = z.object({
       bank: z.string().nullish(),
       good_for: dataIso.nullish(),
       holder_name: z.string().nullish(),
+      /** Entrega 3 (C22, Q413): opcionais; a action confere o CPF/CNPJ e os tamanhos. */
+      agency: z.string().nullish(),
+      account: z.string().nullish(),
+      holder_document: z.string().nullish(),
+      notes: z.string().nullish(),
     })
     .nullish(),
   /** Boleto (Q278): vencimento obrigatório (a action recusa se faltar ou for antes da venda) e número opcional. */

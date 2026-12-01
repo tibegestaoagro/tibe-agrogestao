@@ -4,7 +4,7 @@ import { readJson } from "@/lib/api-guard";
 import { withApi } from "@/lib/route";
 import { receberFiadoAction } from "@/lib/actions/emporio-caixa";
 import { guardEmporio } from "@/lib/emporio/rota";
-import { caixaDoTurno, chaveDeOperacao, dataIso } from "@/lib/emporio/venda-schema";
+import { caixaDoTurno, chaveDeOperacao, chequeDaLinha, dataIso } from "@/lib/emporio/venda-schema";
 
 /** POST /api/v1/emporio/receivables/receive  recebe pagamento de fiado (chave de operação): wrapper fino. */
 
@@ -30,6 +30,8 @@ const schema = z.object({
         interest: z.number({ error: "Informe os juros." }).nullish(),
         fine: z.number({ error: "Informe a multa." }).nullish(),
         other_charges: z.number({ error: "Informe os acréscimos." }).nullish(),
+        /** Entrega 3: os dados do cheque, na linha `cheque`. */
+        check: chequeDaLinha,
       }),
       { error: "Informe as linhas do recebimento." },
     )

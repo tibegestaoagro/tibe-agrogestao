@@ -83,6 +83,15 @@ resumido em §2.
 | Q411 | O Documento Mestre **não** vai para o git. |
 | Q412 | **Desconto só para a gestão (Gestor da loja, Financeiro, Gerente geral, Dono); motivo sempre obrigatório; o teto de aprovação do pagar compara o principal.** Decisão do usuário em 01/12/2026. |
 
+| Q413 | **Cheque: os dados obrigatórios da A12 valem antes de o cheque sair da carteira.** O balcão continua salvando o cheque "A completar" (Q354); depositar, repassar a fornecedor e reapresentar exigem todos os dados. Os cheques antigos continuam como "A completar". Decisão do usuário em 01/12/2026. |
+
+**Revistas pelas respostas da Agromax de 01/12 (§11):** Q403 (os tempos de
+espera, salvamento e verificação passam a ser obrigatórios, A25), Q404 (quatro
+permissões separadas, A15), Q406 (segunda a sexta com feriados, ABC 80/15/5,
+regimes informados, A16 a A21), Q407 (custo médio por raiz do CNPJ, A03) e
+Q410 (transferência e encontro de contas dentro do grupo, A04 a A07). Onde
+§3 e §11 divergem, vale §11.
+
 ## 4. Objetivos, não objetivos e anti-objetivos
 
 **Objetivos**
@@ -539,3 +548,143 @@ resposta.
 - Quais telas existentes recebem o filtro de empresa primeiro.
 - Os textos de tela, dentro do vocabulário do Empório e do manual.
 - Atualizar o manual (`/manual`) e as figuras a cada entrega que mudar tela.
+
+## 11. Respostas da Agromax (01/12/2026)
+
+Fonte: caderno de respostas (26 decisões, referências 41070 a 41095), a
+versão 2.0 do Documento Mestre (o texto da v1 mais as 26 decisões, critérios
+de homologação e pendências) e a planilha do cadastro mestre de centros, em
+`docs/ajustes-financeiro-emporio/_respostas/` (fora do git, Q411). O caderno
+diz que prevalece sobre a redação anterior. Abaixo, A01 a A26 seguem a
+numeração dele.
+
+**Contas oficiais no Tibé (usuário, 01/12):** "Da Mata Sementes LTDA" (Grupo
+Agromax) e "Central do Milho". As demais contas da Plataforma são internas;
+"Max Dias Agromax" (3 lojas) está em verificação pelo usuário.
+
+### 11.1 Estrutura e consolidação (A01 a A08)
+
+- **A01:** Grupo Agromax com DA MATTA (14.847.482/0001-24), VAI ADMIN
+  (13.396.318/0001-85), AGROMAX MOC (05.671.783/0001-59) e AGROMAX BLOCO B
+  (05.671.783/0008-25). Central do Milho com BM (69.544.845/0001-44), CD
+  (69.522.026/0001-49) e MOC (CNPJ em desenvolvimento). Sem validação
+  externa do CNPJ. Hoje a conta Da Mata tem uma empresa só, com CNPJ de
+  exemplo: cadastrar as empresas e mover lojas e contas é tarefa do usuário,
+  pelas telas da Entrega 1, quando a Agromax mandar a relação de lojas e
+  contas por CNPJ.
+- **Leitura de construção:** a Empresa (`EmporioCompany`) é a **pessoa
+  jurídica, pela raiz do CNPJ**; a filial (CNPJ completo) fica na loja. Assim
+  AGROMAX MOC e BLOCO B são uma empresa com duas lojas, e a regra
+  `EMPRESAS_DIFERENTES` da Entrega 1 já é a de "outra pessoa jurídica" (A07).
+- **A02:** quatro níveis de consolidação: estabelecimento, pessoa jurídica,
+  grupo e geral gerencial, em despesas, financeiro, tesouraria,
+  disponibilidades, fluxo, estoque e resultados, sem duplicar o interno.
+- **A04 a A06:** transferência (com obrigação de devolver, RF-FIN-017) e
+  encontro de contas entre empresas só dentro do mesmo grupo; entre Agromax e
+  Central do Milho, bloqueado nos dois sentidos (operação comercial legítima
+  não é bloqueada). Encontro de contas com cliente ou fornecedor só na mesma
+  contraparte (CPF/CNPJ) e na mesma pessoa jurídica. Fecha a Q410 nesses
+  pontos; entram na Entrega 4.
+- **A07:** conta bancária com cadastro único por titularidade, compartilhada
+  entre as lojas da mesma raiz (inclusive no fiado, a pagar, a receber e
+  tesouraria), saldo e extrato únicos; conta de outra pessoa jurídica,
+  bloqueada. Substitui a Q311 dentro da raiz.
+- **A08:** uma árvore de centros única para os dois grupos, mesmos códigos.
+
+**Bloqueio em aberto (pergunta à Agromax, dívida 2.98):** a Central do Milho
+é outra conta no Tibé. Entre contas, o invariante 1 impede árvore
+compartilhada e consolidação "geral gerencial". Com as duas contas, cada
+conta é um grupo: o bloqueio entre grupos (A04) vale sozinho, a árvore é
+importada com os mesmos códigos nas duas, e o nível geral gerencial fica de
+fora. Juntar os grupos numa conta pede migrar a Central do Milho. Decide-se
+quando a Agromax disser se as mesmas pessoas operam os dois grupos.
+
+### 11.2 Centros de custo (A09, A10, A25)
+
+- **A09:** 12 centros principais aprovados: Pessoal e encargos;
+  Administrativo; Comercial e marketing; Logística e transporte;
+  Infraestrutura e instalações; Máquinas, equipamentos e veículos; Tecnologia
+  e comunicação; Armazenagem e operações; Despesas financeiras; Tributos e
+  obrigações; Depreciação e amortização; Perdas e outras despesas.
+- **A10:** as folhas (145 na planilha, códigos `01.01.01`) e seus atributos
+  são **proposta**, não cadastro autorizado: a Agromax aprova a árvore final.
+  A planilha traz o mapeamento legado (frete de venda para `04.01.01`, taxa
+  de cartão para `09.01.04`, juros bancários para `09.02`, mercadorias para
+  estoque e CMV, imobilizado fora da despesa, "A classificar" como
+  pendência). EBITDA é derivado das regras. Depreciação existe (centro 11).
+- **A25:** são obrigatórios negócio, fórmulas, comportamentos, permissões,
+  integridade, **tempos de espera, salvamento e verificação**, falhas,
+  auditoria, integração e aceitação; aparência é livre. Revê a Q403: as
+  regras RN-CC-100 a 126 voltam ao escopo, mas os requisitos anteriores ao
+  nº 100 ainda faltam (pendência da Agromax). Decisão do usuário pendente
+  sobre quando entram.
+
+### 11.3 Títulos, cheques e tesouraria (A11 a A14, A24)
+
+- **A11:** juros, multa e carência por pessoa jurídica, cliente, fornecedor
+  ou título, sobre saldo e parciais, com dispensa autorizada e histórico;
+  taxas, precedência e incidência após a carência dependem de validação
+  legal. O mecanismo segue desligado (Q405).
+- **A12:** no cheque, **obrigatórios**: banco, agência, conta do emitente,
+  número, nome e CPF/CNPJ do emitente, valor, previsão de depósito e o
+  cliente que entregou; data de recebimento automática; observações e imagem
+  opcionais; emitente distinto do cliente. Mantidas carteira, repasse a
+  fornecedor, devolução temporária e definitiva, reapresentação, estorno e
+  restabelecimento das obrigações. Entra na Entrega 3.
+- **A13:** não há receita recorrente hoje; a funcionalidade fica, sem
+  cadastro obrigatório.
+- **A14:** conciliação com Bradesco e Banco do Brasil por OFX, sem lançamento
+  automático; os OFX de exemplo ainda faltam.
+- **A24:** "Recebido" na ficha = recebimentos menos estornos parciais e
+  integrais. Confirma o que a 2a faz (dívida 5.34).
+
+### 11.4 Fechamentos e resultados (A03, A15 a A23)
+
+- **A03:** custo médio ponderado móvel **por pessoa jurídica** (MOC e BLOCO B
+  compartilham); estoque físico por loja; transferência interna não cria
+  custo; custo histórico por item vendido preservado; migrar do modelo por
+  loja com validação. Entra na Entrega 7, com plano de migração próprio.
+- **A15:** Dono e Financeiro, com quatro permissões independentes: fechar e
+  reabrir o financeiro, fechar e reabrir o econômico, configuráveis por
+  usuário; reabertura com justificativa e histórico; sem dupla aprovação.
+  Entra na Entrega 6.
+- **A16, A17:** regimes: DA MATTA, AGROMAX MOC e BLOCO B Lucro Presumido; VAI
+  ADMIN Simples Nacional; Central do Milho BM e CD Lucro Real, MOC Lucro Real
+  previsto; por pessoa jurídica, com vigência. Tributos sobre venda pelos
+  parâmetros do contador; deduções separadas dos tributos sobre o resultado;
+  **informação ausente não é zero**.
+- **A18, A19:** calendário comercial **segunda a sexta**, sem sábado; venda em
+  dia não comercial continua reconhecida. Excluir feriados nacionais,
+  estaduais e municipais; exceção por loja, por autorizado.
+- **A20:** safras com descrição, início e término livres, inclusive entre
+  anos, como filtro e comparação; não alteram o fechamento mensal. Datas
+  pendentes.
+- **A21:** curva ABC padrão **80/15/5** (acumulados 80, 95, 100),
+  configurável (soma 100); critérios valor vendido, lucro bruto e
+  contribuição em reais; nulos e negativos separados; quatro níveis; PDF e
+  Excel.
+- **A22, A23:** referência de custo gerencial escolhida entre a última compra
+  válida e o custo médio, por raiz, sem alterar estoque oficial nem DRE
+  histórica; custo efetivo = aquisição menos descontos mais frete, seguro,
+  despesas atribuíveis e tributos não recuperáveis (XML e contador
+  pendentes).
+
+### 11.5 Homologação (A26 e seção 8 da v2)
+
+A desenvolvedora testa e registra, por requisito, esperado, obtido,
+evidência, responsável, data, situação e reteste; a Agromax aprova; o
+contador valida fiscal, custo e interempresas. Casos pedidos: bloqueio entre
+grupos também pela API; MOC e BLOCO B com custo compartilhado e CMV histórico
+preservado; conta compartilhada sem duplicar saldo; cheque com campos
+obrigatórios, repasse, devolução e reapresentação; calendário com feriado
+local e venda no sábado; safra entre anos; referência de custo sem mudar a
+DRE histórica; tributo ausente; ABC com valores negativos; as quatro
+permissões de fechamento; estorno de R$ 40 sobre recebimento de R$ 100.
+
+### 11.6 Ainda pendente da Agromax
+
+Requisitos de centros de custo anteriores ao nº 100 e os intervalos
+agrupados; aprovação da planilha de subcentros; relação de lojas e contas por
+CNPJ; OFX dos dois bancos; XML de fornecedores; validação fiscal, contábil,
+de encargos e da migração de custo; datas de safra; CNPJ da Central do Milho
+MOC; e a pergunta das duas contas (§11.1).

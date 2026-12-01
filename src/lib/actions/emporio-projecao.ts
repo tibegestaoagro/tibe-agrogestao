@@ -155,7 +155,7 @@ export async function lerFluxoProjetadoAction(
   }
 
   const cheques = await db.emporioCheck.findMany({
-    where: { status: { in: ["recebido", "depositado"] }, good_for: { lte: fimDaJanela }, ...ondeLoja },
+    where: { status: { in: ["recebido", "reapresentado", "depositado"] }, good_for: { lte: fimDaJanela }, ...ondeLoja },
     select: { good_for: true, amount: true },
   });
   for (const c of cheques) {

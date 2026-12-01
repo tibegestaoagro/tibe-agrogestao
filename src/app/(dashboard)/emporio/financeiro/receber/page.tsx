@@ -4,7 +4,7 @@ import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
-import { viewsDosCaixas } from "@/lib/actions/emporio-caixa";
+import { listarChequesAction, viewsDosCaixas } from "@/lib/actions/emporio-caixa";
 import { listarAntecipacoesAction } from "@/lib/actions/emporio-antecipacao";
 import { listarContasAReceberAction } from "@/lib/actions/emporio-financeiro";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
@@ -24,7 +24,7 @@ import { paraCaixasDaLoja } from "../../_components/caixas-da-loja";
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
 import { AbasDaTela } from "../../_components/abas-da-tela";
 import { FaixaFiltro, FinanceiroCobranca } from "../../_components/financeiro-cobranca";
-import { FinanceiroReceber, recortarReceber } from "../../_components/financeiro-receber";
+import { FinanceiroReceber, recortarReceber, SITUACOES_DO_CHEQUE } from "../../_components/financeiro-receber";
 
 const CAMINHO = "/emporio/financeiro/receber";
 
@@ -41,6 +41,7 @@ export default async function FinanceiroReceberPage({
     pagina_ant?: string;
     aba?: string;
     faixa?: string;
+    situacao?: string;
   }>;
 }) {
   const user = await requireFeaturePage("emporio");
@@ -53,7 +54,9 @@ export default async function FinanceiroReceberPage({
     pagina_ant: paginaAntDaUrl,
     aba: abaDaUrl,
     faixa: faixaDaUrl = "",
+    situacao: situacaoDaUrl = "",
   } = await searchParams;
+  const situacao = SITUACOES_DO_CHEQUE.find((s) => s.valor === situacaoDaUrl)?.valor ?? "";
   const ver = verDoReceber(verDaUrl);
   const aba = abaDoReceber(abaDaUrl, chequesDaUrl);
   const faixa = (FAIXAS_DE_COBRANCA as readonly string[]).includes(faixaDaUrl) ? (faixaDaUrl as FaixaDeCobranca) : "";
@@ -68,7 +71,7 @@ export default async function FinanceiroReceberPage({
 
   const { lojas, loja } = await lerLojaDoTopo(db, user, lojaDaUrl);
 
-  const [dadosRes, cobrancaRes, antecipacoesRes, contasDoBanco, padraoId] = await Promise.all([
+  const [dadosRes, cobrancaRes, antecipacoesRes, contasDoBanco, padraoId, repassadosRes] = await Promise.all([
     listarContasAReceberAction(db, user, { establishment_id: loja || undefined, de: periodo.de, ate: periodo.ate }),
     // A aba Vencidos (a antiga Cobrança) não usa o recorte; a leitura é barata e dá o total do título da aba.
     listarCobrancaAction(db, user, { establishment_id: loja || undefined, faixa: faixa || undefined }),
@@ -81,6 +84,10 @@ export default async function FinanceiroReceberPage({
     // Só id e nome, para escolher o destino ao depositar um cheque.
     db.bankAccount.findMany({ where: { archived_at: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     idDoClientePadrao(db),
+    // Repassado já saiu da carteira: só se lê quando a aba Cheques pede essa situação.
+    aba === "cheques" && situacao === "repassado"
+      ? listarChequesAction(db, user, { establishment_id: loja || undefined, status: "repassado" })
+      : Promise.resolve(null),
   ]);
   // C19: a previsão de liquidação de cada título aberto da lista (vem nas views do fiado e dos títulos avulsos).
   const previsoes: Record<string, string | null> = dadosRes.ok
@@ -213,6 +220,8 @@ export default async function FinanceiroReceberPage({
           hoje={hoje}
           padraoId={padraoId}
           previsoes={previsoes}
+          situacao={situacao}
+          repassados={repassadosRes?.ok ? repassadosRes.data : []}
           dados={dadosRes.data}
           papel={papel}
           lojas={lojasDoRecebimento}

@@ -85,12 +85,15 @@ export async function listarPedidosDePagamentoAction(
 }
 
 /** O `pay_input` do pedido (gravado por `pagarDespesas`): os `valores` e as `origens` do pagamento pedido. Nulo nos pedidos antigos. */
-function lerPayInput(bruto: Prisma.JsonValue | null): { valores: PagarDespesasInput["valores"] | null; origens: PagarDespesasInput["origens"] | null } | null {
+function lerPayInput(
+  bruto: Prisma.JsonValue | null,
+): { valores: PagarDespesasInput["valores"] | null; origens: PagarDespesasInput["origens"] | null; check_ids: string[] | null } | null {
   if (!bruto || typeof bruto !== "object" || Array.isArray(bruto)) return null;
-  const o = bruto as { valores?: unknown; origens?: unknown };
+  const o = bruto as { valores?: unknown; origens?: unknown; check_ids?: unknown };
   return {
     valores: Array.isArray(o.valores) ? (o.valores as PagarDespesasInput["valores"]) : null,
     origens: Array.isArray(o.origens) ? (o.origens as PagarDespesasInput["origens"]) : null,
+    check_ids: Array.isArray(o.check_ids) && o.check_ids.length > 0 ? (o.check_ids as string[]) : null,
   };
 }
 
@@ -130,7 +133,8 @@ export async function aprovarPedidoDePagamentoAction(
       // Pedido com `valores` guardados (valor por conta, desconto, encargos): `total` é o DINHEIRO e não o aberto, então
       // o que vale é refazer o pagamento com o que foi guardado, e as validações dele dizem se ainda cabe.
       const guardado = lerPayInput(p.pay_input);
-      if (contas.length !== p.entry_ids.length || (!guardado?.valores && abertoAgoraCent !== totalPedidoCent)) {
+      // Com cheques guardados, `total` é só o dinheiro (o aberto menos os cheques): quem confere a soma é o pagamento.
+      if (contas.length !== p.entry_ids.length || (!guardado?.valores && !guardado?.check_ids && abertoAgoraCent !== totalPedidoCent)) {
         const msg = `O valor das contas mudou desde o pedido: ${dinheiro(abertoAgoraCent / 100)} agora, ${dinheiro(totalPedidoCent / 100)} no pedido. Recuse este pedido e quem pediu refaz.`;
         throw new RecusaDespesa(fail("PEDIDO_DESATUALIZADO", msg, 409, "request_id"));
       }
@@ -145,6 +149,7 @@ export async function aprovarPedidoDePagamentoAction(
             cash_register_id: p.cash_register_id,
             ...(guardado?.valores ? { valores: guardado.valores } : {}),
             ...(guardado?.origens ? { origens: guardado.origens } : {}),
+            ...(guardado?.check_ids ? { check_ids: guardado.check_ids } : {}),
             confirmar_saldo_negativo: opts?.confirmar_saldo_negativo === true,
           },
           { pagoPor: ator },

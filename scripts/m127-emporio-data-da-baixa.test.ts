@@ -236,7 +236,10 @@ async function secao3() {
     console.log("  (c) cheque");
     const cheque = async () => {
       const venda = await vender([{ kind: "cheque", amount: 50, check: { holder_name: "Titular", number: "9001", bank: "Sicredi", good_for: iso(somar(hoje, 5)) } }]);
-      return (await cru.emporioCheck.findFirst({ where: { sale_id: venda } })).id as string;
+      const id = (await cru.emporioCheck.findFirst({ where: { sale_id: venda } })).id as string;
+      // Entrega 3 (C22, Q413): a venda grava o cheque sem agência, conta e CPF/CNPJ; o emitente se completa para depositar.
+      await (await import("./_emporio-cheque")).completarEmitenteDeTeste(cru, id);
+      return id;
     };
     const c1 = await cheque();
     const c2 = await cheque();

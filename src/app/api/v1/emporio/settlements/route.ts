@@ -4,7 +4,7 @@ import { readJson } from "@/lib/api-guard";
 import { withApi } from "@/lib/route";
 import { liquidarEmLoteAction } from "@/lib/actions/emporio-lote";
 import { guardEmporio } from "@/lib/emporio/rota";
-import { caixaDoTurno, chaveDeOperacao, dataIso } from "@/lib/emporio/venda-schema";
+import { caixaDoTurno, chaveDeOperacao, chequeDaLinha, dataIso } from "@/lib/emporio/venda-schema";
 
 /**
  * POST /api/v1/emporio/settlements  liquida em lote (C14): receber de vários clientes ou pagar a vários fornecedores
@@ -41,6 +41,8 @@ const receber = z.object({
       bank_account_id: z.string().nullish(),
       cash_register_id: caixaDoTurno,
       ...ajustes,
+      /** Entrega 3: os dados do cheque, na linha `cheque`. */
+      check: chequeDaLinha,
     }),
     { error: "Informe as linhas da liquidação." },
   ),

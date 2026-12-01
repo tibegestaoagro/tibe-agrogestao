@@ -30,6 +30,7 @@ import { ContaArquivarBotao } from "../_components/conta-arquivar-botao";
 import { PixLojaForm } from "../_components/pix-loja-form";
 import { SaldoInicialForm } from "../_components/saldo-inicial-form";
 import { ChequeAcoes } from "../_components/cheque-acoes";
+import { SituacaoDoCheque } from "../_components/cheque-situacao";
 import { BoletosLista } from "../_components/boletos-lista";
 import { ConferirGavetaForm } from "../_components/conferir-gaveta-form";
 import { AbrirTurnoForm } from "../_components/abrir-turno-form";
@@ -40,7 +41,7 @@ import { PaginacaoDaUrl } from "../_components/paginacao-da-url";
 import { lerPaginacaoDaUrl } from "../_components/paginacao-opcoes";
 import { ConfirmarEntregaForm } from "../_components/confirmar-entrega-form";
 import { TransferirCaixaForm, type PontaOpcao } from "../_components/transferir-caixa-form";
-import { CHEQUE_SITUACAO_ROTULO, ORIGEM_CAIXA_ROTULO } from "../_components/venda-rotulos";
+import { ORIGEM_CAIXA_ROTULO } from "../_components/venda-rotulos";
 
 /** Data de calendário "AAAA-MM-DD" como "DD/MM/AAAA", sem passar por fuso. */
 const dataBr = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
@@ -481,14 +482,7 @@ export default async function CaixaPage({
                   <TableCell>{c.good_for ? dataBr(c.good_for) : "-"}</TableCell>
                   <TableCell>{reaisBr(c.amount)}</TableCell>
                   <TableCell className="space-y-1">
-                    <Badge variant={c.status === "depositado" ? "blue" : "amber"}>
-                      {CHEQUE_SITUACAO_ROTULO[c.status] ?? c.status}
-                    </Badge>
-                    {c.incomplete && (
-                      <Badge variant="red" className="ml-1">
-                        A completar
-                      </Badge>
-                    )}
+                    <SituacaoDoCheque c={c} />
                   </TableCell>
                   <TableCell>
                     <ChequeAcoes

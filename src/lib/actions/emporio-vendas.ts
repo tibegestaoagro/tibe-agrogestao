@@ -4,7 +4,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { dinheiro, itens as frasItens, registrarNoHistorico } from "@/lib/emporio/historico";
 import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
-import { chequeIncompleto } from "@/lib/emporio/cheque";
+import { chequeIncompleto, lerCamposDoEmitente } from "@/lib/emporio/cheque";
 import { contaPixDisponivelParaLoja } from "@/lib/emporio/conta-pix";
 import { pesoDoItemKg, pesoTotal } from "@/lib/emporio/peso";
 import { dinheiroLiquido, temBaixaViva } from "@/lib/emporio/baixas";
@@ -221,6 +221,11 @@ export type VendaPagamentoView = {
     holder_name: string;
     bank: string | null;
     good_for: string | null;
+    /** Entrega 3 (C22): o emitente completo, para a edição da venda reenviar sem perder dado. */
+    agency: string | null;
+    account: string | null;
+    holder_document: string | null;
+    notes: string | null;
     status: string;
     incomplete: boolean;
   } | null;
@@ -531,6 +536,10 @@ async function montarVendas(db: TenantPrismaClient, linhas: VendaRow[]): Promise
               holder_name: p.check.holder_name,
               bank: p.check.bank,
               good_for: p.check.good_for ? p.check.good_for.toISOString() : null,
+              agency: p.check.agency,
+              account: p.check.account,
+              holder_document: p.check.holder_document,
+              notes: p.check.notes,
               status: p.check.status,
               incomplete: chequeIncompleto(p.check),
             }
@@ -657,7 +666,16 @@ export type VendaPagamentoInput = {
   acquirer_id?: string | null;
   brand?: Bandeira | null;
   /** Cheque: número, banco, "bom para" e o titular (Q284) são obrigatórios. */
-  check?: { number?: string | null; bank?: string | null; good_for?: Date | null; holder_name?: string | null } | null;
+  check?: {
+    number?: string | null;
+    bank?: string | null;
+    good_for?: Date | null;
+    holder_name?: string | null;
+    agency?: string | null;
+    account?: string | null;
+    holder_document?: string | null;
+    notes?: string | null;
+  } | null;
   /** Boleto (Q278): o vencimento é obrigatório; o número é opcional. */
   boleto?: { due_on?: Date | null; number?: string | null } | null;
 };
@@ -857,7 +875,16 @@ type PagamentoPreparado = {
     /** A antecipação automática da adquirente que vale para esta venda (crédito, ligada, com taxa e já em vigor); senão nulo. */
     auto: { pct_mes: number; dias_uteis: number } | null;
   } | null;
-  cheque: { number: string | null; bank: string | null; good_for: Date | null; holder_name: string } | null;
+  cheque: {
+    number: string | null;
+    bank: string | null;
+    good_for: Date | null;
+    holder_name: string;
+    agency: string | null;
+    account: string | null;
+    holder_document: string | null;
+    notes: string | null;
+  } | null;
   boleto: { number: string | null; due_on: Date } | null;
 };
 
@@ -1361,7 +1388,19 @@ async function prepararVenda(
       if (ehConsumidorFinal) {
         return fail("VALIDATION_ERROR", "Cheque precisa do cliente de verdade, não do Consumidor final.", 422, "customer_id");
       }
-      cheque = { number: numeroDoCheque, bank: banco, good_for: dataValida(c?.good_for) ? c.good_for : null, holder_name: titular };
+      // C22, C23, Q413: agência, conta, CPF/CNPJ e observação são opcionais; o que vem tem de ser válido.
+      const emitente = lerCamposDoEmitente(c ?? {});
+      if (!emitente.ok) return fail("VALIDATION_ERROR", emitente.message, 422, "payments");
+      cheque = {
+        number: numeroDoCheque,
+        bank: banco,
+        good_for: dataValida(c?.good_for) ? c.good_for : null,
+        holder_name: titular,
+        agency: emitente.agency,
+        account: emitente.account,
+        holder_document: emitente.holder_document,
+        notes: emitente.notes,
+      };
     }
     if (kind === "boleto") {
       const b = p.boleto;
@@ -1854,6 +1893,10 @@ async function gravarVenda(
           holder_name: pg.cheque.holder_name,
           bank: pg.cheque.bank,
           good_for: pg.cheque.good_for,
+          agency: pg.cheque.agency,
+          account: pg.cheque.account,
+          holder_document: pg.cheque.holder_document,
+          notes: pg.cheque.notes,
           amount: pg.amount,
           status: "recebido" as const,
           financial_payment_id: fp.id,
@@ -2214,20 +2257,20 @@ async function cancelarNaTransacao(
     data: { canceled_at: agora, canceled_reason: motivo },
   });
 
-  // Cheque (Q94): o que ainda está na carteira volta ao cliente; o que já
-  // foi ao banco não se desfaz por aqui.
+  // Cheque (Q94): o que ainda está na carteira (recebido ou reapresentado) volta ao cliente; o que já
+  // saiu dela (banco ou fornecedor) não se desfaz por aqui.
   const cheques = await tx.emporioCheck.findMany({ where: { sale_id: id }, select: { id: true, status: true } });
-  if (cheques.some((c) => c.status === "depositado" || c.status === "compensado")) {
+  if (cheques.some((c) => c.status === "depositado" || c.status === "compensado" || c.status === "repassado")) {
     throw new AbortarVenda(
       fail(
         "SALE_HAS_DEPOSITED_CHECK",
-        "Essa venda tem cheque já depositado ou compensado: não dá para cancelar.",
+        "Essa venda tem cheque já depositado, compensado ou repassado a fornecedor: não dá para cancelar.",
         409,
       ),
     );
   }
   await tx.emporioCheck.updateMany({
-    where: { sale_id: id, status: "recebido" },
+    where: { sale_id: id, status: { in: ["recebido", "reapresentado"] } },
     data: { status: "devolvido_ao_cliente", updated_by_user_id: ator.id },
   });
 

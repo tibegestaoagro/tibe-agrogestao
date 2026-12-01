@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { apiGet } from "@/lib/client-api";
+import { mascararDocumentoDoEmitente } from "./cheque-campos";
 import {
   adquirentesComTaxa,
   datasDasParcelas,
@@ -95,6 +96,11 @@ export type LinhaPagamento = {
   parcelas: string;
   chequeNumero: string;
   chequeBanco: string;
+  /** Entrega 3 (C22): agência, conta, CPF/CNPJ do emitente (com máscara na tela) e observação. Opcionais no balcão (Q413). */
+  chequeAgencia: string;
+  chequeConta: string;
+  chequeDocumento: string;
+  chequeObs: string;
   /** "Bom para", AAAA-MM-DD. */
   chequeBomPara: string;
   /** Cartão: a adquirente escolhida. Vazio com uma só adquirente com taxa na loja: vale a única. */
@@ -225,7 +231,16 @@ export type CorpoDaVenda = {
     brand?: Bandeira;
     /** PIX: a conta que recebe. Omitida sem conta liberada: o servidor recusa. */
     bank_account_id?: string;
-    check?: { number?: string; bank?: string; good_for?: string; holder_name: string };
+    check?: {
+      number?: string;
+      bank?: string;
+      agency?: string;
+      account?: string;
+      holder_document?: string;
+      notes?: string;
+      good_for?: string;
+      holder_name: string;
+    };
     boleto?: { due_on: string; number?: string };
   }[];
   /** Frete cobrado do cliente (Q244). O balcão manda sempre, zero inclusive (Q326). */
@@ -326,6 +341,10 @@ export function inicialDaVenda(
         parcelas: String(p.installments ?? 2),
         chequeNumero: p.check?.number ?? "",
         chequeBanco: p.check?.bank ?? "",
+        chequeAgencia: p.check?.agency ?? "",
+        chequeConta: p.check?.account ?? "",
+        chequeDocumento: mascararDocumentoDoEmitente(p.check?.holder_document ?? ""),
+        chequeObs: p.check?.notes ?? "",
         chequeBomPara: p.check?.good_for ? p.check.good_for.slice(0, 10) : "",
         chequeTitular: p.check?.holder_name ?? "",
         chequeTitularEditado: !!p.check && p.check.holder_name !== cliente?.name,
@@ -718,6 +737,10 @@ export function useVenda({
           parcelas: "2",
           chequeNumero: "",
           chequeBanco: "",
+          chequeAgencia: "",
+          chequeConta: "",
+          chequeDocumento: "",
+          chequeObs: "",
           chequeBomPara: "",
           chequeTitular: kind === "cheque" ? (cliente?.name ?? "") : "",
           chequeTitularEditado: false,
@@ -973,6 +996,10 @@ export function useVenda({
                     check: {
                       ...(p.chequeNumero.trim() ? { number: p.chequeNumero.trim() } : {}),
                       ...(p.chequeBanco.trim() ? { bank: p.chequeBanco.trim() } : {}),
+                      ...(p.chequeAgencia.trim() ? { agency: p.chequeAgencia.trim() } : {}),
+                      ...(p.chequeConta.trim() ? { account: p.chequeConta.trim() } : {}),
+                      ...(p.chequeDocumento.trim() ? { holder_document: p.chequeDocumento.trim() } : {}),
+                      ...(p.chequeObs.trim() ? { notes: p.chequeObs.trim() } : {}),
                       ...(p.chequeBomPara ? { good_for: p.chequeBomPara } : {}),
                       holder_name: p.chequeTitular.trim(),
                     },
