@@ -94,7 +94,7 @@ def cartao_a_pagar(rotulo):
     """(valor, itens) do cartao do resumo da tela A pagar ('Vencida', 'Vence hoje')."""
     ir("/emporio/financeiro/pagar")
     t = (js("(document.querySelector('main') || document.body).innerText.replace(/\\u00a0/g, ' ')") or "")
-    m = re.search(re.escape(rotulo) + r"\s+R\$ ([\d.]+,\d{2})\s+(\d+) iten", t)
+    m = re.search(re.escape(rotulo) + r"\s+R\$ ([\d.]+,\d{2})\s+(\d+) ite(?:m|ns)", t)  # "1 item" no singular
     return (brl(m.group(1)), int(m.group(2))) if m else None
 
 

@@ -450,6 +450,39 @@ check(
     (figurasUsadas.get("pagar-encargos") ?? []).length > 0,
 );
 
+// ---------------------------------------------------------------- 6e
+console.log("\n6e. O texto diz o que a Entrega 3 passou a oferecer: o cheque completo, a reapresentação e o repasse");
+const textoDeCaixa = renderizadas.get("caixa")?.texto ?? "";
+const textoDeTodas = [...renderizadas.values()].map((r) => r.texto).join(" ");
+check(
+  "Caixa ensina os dados obrigatórios do cheque, o A completar, a devolução temporária, o Voltou de vez e o Repassado voltou",
+  /CPF ou CNPJ do emitente/.test(textoDeCaixa) &&
+    /A completar/.test(textoDeCaixa) &&
+    /Devolução temporária/.test(textoDeCaixa) &&
+    /Nova previsão de depósito/.test(textoDeCaixa) &&
+    /Reapresentado/.test(textoDeCaixa) &&
+    /Voltou de vez/.test(textoDeCaixa) &&
+    /Repassado voltou/.test(textoDeCaixa),
+);
+check(
+  "Fiado ensina o cheque no receber (forma principal ou outro meio, não entra na gaveta) e o Estornar liquidação com cheque",
+  /Acrescentar outro meio/.test(textoDeFiado) &&
+    /não entra na gaveta nem na conta/.test(textoDeFiado) &&
+    /Estornar liquidação/.test(textoDeFiado) &&
+    /volta ao cliente/.test(textoDeFiado),
+);
+check(
+  "A pagar ensina o repasse de cheque (uma conta só, sem troco, cheque mais dinheiro) e o Repassado voltou",
+  /Pagar com cheques da carteira/.test(textoDeAPagar) &&
+    /uma só conta/.test(textoDeAPagar) &&
+    /não há troco/.test(textoDeAPagar) &&
+    /Repassado voltou/.test(textoDeAPagar),
+);
+check(
+  "O cancelar venda cita o cheque repassado, e nenhuma parte diz só 'depositado ou compensado'",
+  /depositado, compensado ou repassado a um fornecedor/.test(textoDeTodas) && !/depositado ou compensado/.test(textoDeTodas),
+);
+
 // ---------------------------------------------------------------- 7
 console.log("\n7. Frases que não existem mais nas telas");
 type Texto = { onde: string; texto: string };

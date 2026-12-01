@@ -188,7 +188,7 @@ const PERGUNTAS: { pergunta: string; resposta: React.ReactNode }[] = [
   },
   {
     pergunta: "Por que não consigo cancelar uma venda?",
-    resposta: "Cancelar é do Gestor e do Dono. E, se a venda teve cheque que já foi depositado ou compensado, o cancelamento é recusado até você resolver o cheque. Uma devolução parcial continua possível.",
+    resposta: "Cancelar é do Gestor e do Dono. E, se a venda teve cheque que já foi depositado, compensado ou repassado a um fornecedor, o cancelamento é recusado até você resolver o cheque. Uma devolução parcial continua possível.",
   },
   {
     pergunta: "O preço mudou sozinho depois que o custo subiu?",
