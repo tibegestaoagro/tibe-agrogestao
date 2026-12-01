@@ -48,27 +48,27 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Entrega 2a: EM PRODUÇÃO desde 01/12** (merge `23305691`, Vercel e CI
   verdes; detalhe em `historico/2026-12.md`).
 
-  **Entrega 2b, fatia 2b-1: EM PRODUÇÃO desde 01/12** (migração
-  `20261201180000_emporio_encargos_e_desconto` ensaiada com rollback e
-  aplicada com autorização, 57 baixas do Empório, R$ 28.209,24, iguais antes
-  e depois; merge autorizado `cbdd19ad`; conferir Vercel e CI pelo `gh api
-  repos/tibegestaoagro/tibe-agrogestao/commits/cbdd19ad/status`). **Próximo:
-  plano detalhado da 2b-2 na branch `emporio-mestre-2b2`** (Tarefas 6 a 9
-  do plano da 2b). Commits da 2b-1 `bd3f4b84` a `550d20ad`: desconto, juros,
-  multa e acréscimos na baixa (`m142`), vários meios e lote (`m143`),
-  linhas financeiras no Resultado, telas, roteiro `emporio-desconto-e-lote`
-  (provado nos dois sentidos), manual. Q412 (decisão do usuário, 01/12):
-  desconto só para a gestão, motivo sempre obrigatório, teto de aprovação
-  compara o principal. Juiz (Sonnet) 8/10; `test:all` 145/146 (só a `m121`).
-  O que ficou para depois: dívida 5.35. Perguntas para a Agromax redigidas
-  em 01/12 (cobrem 2.78 a 2.97 e a confirmação do "Recebido").
-  Plano `2026-12-01-emporio-mestre-entrega-2b-encargos-meios-e-titulos.md`
-  (C11 a C14; fatia 2b-1 = Tarefas 1 a 5: desconto e encargos na baixa, os
-  cinco leitores de "dinheiro" da auditoria, vários meios e lote, resultado,
-  telas; fatia 2b-2 = Tarefas 6 a 9: receber manual, lançamento direto,
-  previsão, herança da 2a). Executar por subagentes, como nas anteriores.
-  Detalhe da 2a (suítes `m140`, `m141`, juiz 8/10, `test:all` 143/144):
-  `historico/2026-12.md`. O que ficou para depois: dívida 5.34.
+  **Entrega 2b, fatia 2b-1: EM PRODUÇÃO desde 01/12** (merge `cbdd19ad`,
+  Vercel e CI verdes; detalhe em `historico/2026-12.md`; dívida 5.35).
+
+  **Entrega 2b, fatia 2b-2: migração, merge e push AUTORIZADOS na conversa
+  em 01/12** (branch `emporio-mestre-2b2`). Plano
+  `2026-12-01-emporio-mestre-entrega-2b2-titulos-lancamento-previsao.md`
+  (C15 a C21). Conta a receber manual com parcelas e devedor "outro"
+  (`m144`); entrada e saída direta, origem `lancamento_direto`, estorno que
+  cancela o título (`m145`); previsão com motivo e faixa "Atrasados sem
+  previsão" no fluxo, CSV e A4 (`m146`); pedido de pagamento com valores por
+  conta, chaves `pagar:`/`receber:`, repetição comparada por inteiro, aviso
+  Q402 em compra, repasse e lista de compras (`m147`). Roteiro
+  `emporio-titulos-e-previsao` provado nos dois sentidos (achou dois
+  defeitos que a suíte não via); manual com 6 figuras. Juiz (Sonnet) 8/10,
+  achados corrigidos. Três migrações (`20261202120000`, `130000`,
+  `140000`), ensaiadas em produção com rollback: 58 baixas do Empório,
+  R$ 28.455,72, iguais antes e depois; nenhuma liquidação em produção ainda.
+  `test:all` 149/150 (só a `m121`). Dívida 5.36. **Próximo:** revisar as respostas da Agromax em
+  `docs/ajustes-financeiro-emporio/_respostas/` (caderno, cadastro mestre de
+  centros, Documento Mestre v2; fora do git) contra as dívidas 2.78 a 2.97 e
+  dizer ao usuário o que mudou e se há pergunta nova.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;

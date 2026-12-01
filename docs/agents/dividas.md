@@ -363,7 +363,41 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
 
+### 5.36 Empório, Documento Mestre fatia 2b-2 (conta a receber manual, lançamento direto, previsão): o que ficou para depois
+
+Triados em 01/12/2026 (juiz Sonnet 8/10). Plano
+`2026-12-01-emporio-mestre-entrega-2b2-titulos-lancamento-previsao.md` (C15 a
+C21).
+
+- Devedor "outro" (sem cliente) fica fora do Meu Dia, da idade da dívida e da
+  contagem de vencidos do resumo; só aparece em A receber e no fluxo
+  projetado. Decidir com a Agromax se a cobrança deve vê-lo.
+- Conta a receber avulsa com cliente pode entrar num acordo de fiado: a
+  parcela do acordo nasce no centro de sistema e perde subcentro, documento e
+  grupo.
+- "Documentos" é só o número (C21): anexo de arquivo não existe.
+- Receber título de "outro" na tela aceita uma linha só (dinheiro ou PIX),
+  sem desconto nem encargos por tela (o servidor aceita).
+- `POST /receivables` não tem `operation_key`: queda de rede no reenvio pode
+  criar a conta duas vezes (o botão trava o clique duplo).
+- O Financeiro não lança direto pela gaveta (regra de sempre: o dinheiro da
+  gaveta é da loja); só pela conta bancária.
+- As origens do pagar ficam em `EmporioSettlement.notes` (formato interno);
+  se um dia a observação da liquidação for mostrada, separar num campo.
+- A ficha do cliente ainda lê o banco direto e chama `listarFiadoAction` duas
+  vezes; cada lançamento direto grava duas linhas de Histórico (a do título e
+  a do lançamento).
+- Faltam testes: cliente arquivado e consumidor final na conta a receber,
+  parcelas com centavos quebrados, Gestor de outra loja, cancelar grupo com
+  irmã paga em parte, repetição de baixa de dinheiro zero com chave antiga.
+- Não visto no navegador: impressos do turno com lançamento direto, modo
+  escuro, 390 px, "Limpar previsão", nota do cartão "Pago no período".
+
 ### 5.35 Empório, Documento Mestre entrega 2b-1 (desconto, encargos, vários meios, lote): o que ficou para depois
+
+**Fechados na 2b-2 (01/12):** `PARCIAL_PEDE_CONTA` (o pedido guarda os
+valores por conta, `pay_input`); repetição no receber compara o valor por
+título; no pagar compara as origens mesmo sem movimento.
 
 Triados pelo juiz em 01/12/2026 (8/10) como dívida. Plano
 `2026-12-01-emporio-mestre-entrega-2b-encargos-meios-e-titulos.md` (C11 a
@@ -400,6 +434,12 @@ aprovação compara o principal).
   devolve a baixa gravada antes de conferir o papel (sem gravar nada novo).
 
 ### 5.34 Empório, Documento Mestre entrega 2a (baixa parcial, liquidação, estorno, saldo negativo): o que ficou para depois
+
+**Fechados na 2b-2 (01/12):** pagar parcial acima do teto vira pedido com
+valores por conta; aviso de saldo negativo (Q402) na compra por conta, no
+repasse a franqueado e na lista de compras; chave da liquidação com prefixo
+`pagar:`/`receber:` (a mesma chave nos dois não dá mais 500); repetir um pagar
+sem `valores` ou com outra origem dá 409.
 
 Triados pelo juiz em 01/12/2026 (8/10) como "pode ser dívida". Plano
 `2026-12-01-emporio-mestre-entrega-2a-baixa-e-estorno.md`; auditoria das
