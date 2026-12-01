@@ -23,7 +23,8 @@ import { CartoesAReceber } from "./cartoes-a-receber";
 import { ChequeAcoes } from "./cheque-acoes";
 import { FiadoPorCliente, type ManualDoFiado } from "./fiado-por-cliente";
 import { ContaAReceberForm } from "./conta-a-receber-form";
-import { TitulosAvulsosLista, rotuloDaParcela } from "./titulos-avulsos-lista";
+import { TitulosAvulsosLista } from "./titulos-avulsos-lista";
+import { rotuloDaParcela } from "./rotulo-da-parcela";
 import type { CaixaDaLoja } from "./caixas-da-loja";
 import { CHEQUE_SITUACAO_ROTULO } from "./venda-rotulos";
 

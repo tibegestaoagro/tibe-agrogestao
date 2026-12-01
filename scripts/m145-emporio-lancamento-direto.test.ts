@@ -254,8 +254,9 @@ async function main() {
     const idsAPagar = aPagar.ok ? aPagar.data.map((c: Dado) => c.entry_id) : [];
     check("nao_aparece_em_a_pagar: a conta comum aparece e a saída direta não (em nenhum status)", idsAPagar.includes(normal.entry.entry_id) && !idsAPagar.includes(e1.entry_id), j(idsAPagar));
     const resumo = await Dp.resumoDoAPagarAction(db, ator, {});
-    check("o resumo de A pagar não lista a saída direta como paga", resumo.ok && !resumo.data.paid_items.some((p: Dado) => p.entry_id === e1.entry_id));
-    const aReceber = await ContasAReceber(db, ator, {});
+    // Achado do navegador (Tarefa 12b): o selo e o Estornar da lista "Pago no período" nunca apareciam, porque o filtro
+    // de A pagar (`emporio_direct: false`) valia também para as baixas. A saída direta saiu dinheiro: entra no Pago, com a marca.
+    check("o resumo de A pagar lista a saída direta como paga, marcada direct", resumo.ok && resumo.data.paid_items.some((p: Dado) => p.entry_id === e1.entry_id && p.direct === true), j(resumo.ok ? resumo.data.paid_items : resumo));    const aReceber = await ContasAReceber(db, ator, {});
     check("nao_aparece_em_a_receber: nem em manual_titles nem em fiado", aReceber.ok && !aReceber.data.manual_titles.some((x: Dado) => [e2.entry_id, e3.entry_id].includes(x.entry_id)) &&
       !aReceber.data.fiado.some((c: Dado) => c.entries.some((x: Dado) => [e2.entry_id, e3.entry_id].includes(x.entry_id))));
     const fiado = await Cx.listarFiadoAction(db, ator);

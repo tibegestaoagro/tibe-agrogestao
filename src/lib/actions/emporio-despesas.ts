@@ -1835,6 +1835,8 @@ type FiltroDeContasAPagar = {
    * (a de fora da janela sai, a de dentro entra mesmo com vencimento fora); sem previsão, o vencimento. Substitui `ate`.
    */
   ate_da_projecao?: Date;
+  /** Só a lista "Pago no período": o lançamento direto saiu dinheiro de verdade e aparece ali, com o selo. */
+  incluir_diretos?: boolean;
   limit?: number;
 };
 
@@ -1867,8 +1869,8 @@ async function filtroDeContasAPagar(
         : {}),
     ...(status === "all" ? {} : { status }),
     ...(opts.cost_center_id ? { emporio_cost_center_id: opts.cost_center_id } : {}),
-    // C18: o lançamento direto nasce liquidado e nunca é conta a pagar.
-    emporio_direct: false,
+    // C18: o lançamento direto nasce liquidado e nunca é conta a pagar (só o "Pago no período" o inclui).
+    ...(opts.incluir_diretos ? {} : { emporio_direct: false }),
     ...(dataValida(opts.ate_da_projecao)
       ? // AND, não OR: `filtroDoEmporio` devolve o próprio OR e o espalhamento de `filtros` o sobrescreveria.
         { AND: [{ OR: [{ expected_on: { lte: opts.ate_da_projecao } }, { expected_on: null, due_date: { lte: opts.ate_da_projecao } }] }] }
@@ -1959,7 +1961,7 @@ export async function resumoDoAPagarAction(
   const hoje = hojeEmBrasilia();
   const periodo = conferirPeriodo(opts?.de, opts?.ate, hoje);
   const lojaId = idOuNulo(opts?.establishment_id) ?? undefined;
-  const escopo = await filtroDeContasAPagar(db, ator, { establishment_id: lojaId, status: "all" });
+  const escopo = await filtroDeContasAPagar(db, ator, { establishment_id: lojaId, status: "all", incluir_diretos: true });
   if (!escopo.ok) return escopo;
   if (lojaId && !(await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true } }))) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
