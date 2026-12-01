@@ -29,14 +29,14 @@ import {
 } from "@/lib/actions/emporio-cartoes";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { diferencas, dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
-import { chequeIncompleto, ordenarCarteira } from "@/lib/emporio/cheque";
+import { campoFaltante, chequeIncompleto, ordenarCarteira } from "@/lib/emporio/cheque";
 import { diaUtc, vencimentoEfetivo } from "@/lib/emporio/fiado";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
 import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
 import { CATEGORIA_RECEBER_AVULSA } from "@/lib/actions/emporio-receber";
 import { contaPixDisponivelParaLoja } from "@/lib/emporio/conta-pix";
-import { cnpjValido, normalizarCnpj } from "@/lib/contatos/cadastro";
+import { cnpjValido, cpfValido, normalizarCnpj } from "@/lib/contatos/cadastro";
 import { dataBr } from "@/lib/emporio/datas";
 import { chaveDaLiquidacaoDeReceber, chavesDaLiquidacao } from "@/lib/emporio/chave-da-liquidacao";
 import { estornarBaixaSemDinheiroNaTransacao } from "@/lib/actions/emporio-estornos";
@@ -1854,9 +1854,14 @@ export type ChequeView = {
   /** Q284: em nome de quem é o cheque. */
   holder_name: string;
   bank: string | null;
+  /** C22: agência, conta, CPF/CNPJ do emitente (só dígitos) e observação; nulos enquanto o cheque está "A completar". */
+  agency: string | null;
+  account: string | null;
+  holder_document: string | null;
+  notes: string | null;
   /** Data de calendário (AAAA-MM-DD); nulo enquanto o cheque está "A completar". */
   good_for: string | null;
-  /** "A completar": recebido e com número, banco ou bom para faltando. */
+  /** "A completar" (C24): na carteira (recebido ou reapresentado) e com qualquer obrigatório faltando. */
   incomplete: boolean;
   amount: number;
   status: string;
@@ -2050,6 +2055,10 @@ type ChequeRow = {
   number: string | null;
   holder_name: string;
   bank: string | null;
+  agency: string | null;
+  account: string | null;
+  holder_document: string | null;
+  notes: string | null;
   good_for: Date | null;
   amount: unknown;
   status: string;
@@ -2074,6 +2083,10 @@ function viewDoCheque(c: ChequeRow): ChequeView {
     number: c.number,
     holder_name: c.holder_name,
     bank: c.bank,
+    agency: c.agency,
+    account: c.account,
+    holder_document: c.holder_document,
+    notes: c.notes,
     good_for: c.good_for ? dia(c.good_for) : null,
     incomplete: chequeIncompleto(c),
     amount: decToNum(c.amount as never) ?? 0,
@@ -2628,6 +2641,17 @@ async function chequePorId(db: TenantPrismaClient, id: string): Promise<ActionRe
   return c ? ok(viewDoCheque(c)) : NAO_ACHADO("Cheque");
 }
 
+const ROTULO_DO_CAMPO: Record<string, string> = {
+  bank: "o banco",
+  agency: "a agência",
+  account: "a conta",
+  number: "o número",
+  holder_name: "o nome do emitente",
+  holder_document: "o CPF ou CNPJ do emitente",
+  amount: "o valor",
+  good_for: "o bom para",
+};
+
 /** Depositar: `recebido` para `depositado`, escolhendo a conta. */
 export async function depositarChequeAction(
   db: TenantPrismaClient,
@@ -2642,8 +2666,9 @@ export async function depositarChequeAction(
   const cheque = await acharCheque(db, ator, id);
   if (!cheque) return NAO_ACHADO("Cheque");
   if (cheque.status !== "recebido") return FORA_DE_ORDEM(cheque.status);
-  if (chequeIncompleto(cheque)) {
-    return fail("CHEQUE_INCOMPLETO", "Complete o número, o banco e o bom para antes de depositar.", 409);
+  const faltando = campoFaltante(cheque);
+  if (faltando !== null) {
+    return fail("CHEQUE_INCOMPLETO", `Complete ${ROTULO_DO_CAMPO[faltando]} do cheque antes de depositar.`, 409, faltando);
   }
   const conta =
     typeof input?.bank_account_id === "string" && input.bank_account_id
@@ -2678,15 +2703,32 @@ export async function depositarChequeAction(
 
 const NAO_APAGA = "Não dá para apagar: troque por outro valor.";
 
+/** C23: só dígitos (11 ou 14), com a máscara aceita na entrada e o dígito verificador conferido localmente. */
+function documentoDoEmitente(v: string): string | null {
+  const d = v.replace(/\D/g, "");
+  if (d.length === 11) return cpfValido(d) ? d : null;
+  if (d.length === 14) return cnpjValido(d) ? d : null;
+  return null;
+}
+
 /**
- * Completar ou corrigir (Q354, Q355): só em `recebido`. Pode deixar vazio o que
- * ainda falta; não apaga o que já tem nem esvazia o nome.
+ * Completar ou corrigir (Q354, Q355, C22): em `recebido` e `reapresentado`. Pode deixar vazio o que
+ * ainda falta; não apaga o que já tem (a observação é opcional e pode sair) nem esvazia o nome.
  */
 export async function completarChequeAction(
   db: TenantPrismaClient,
   ator: Ator,
   id: string,
-  input: { number?: string | null; bank?: string | null; good_for?: Date | null; holder_name?: string | null },
+  input: {
+    number?: string | null;
+    bank?: string | null;
+    good_for?: Date | null;
+    holder_name?: string | null;
+    agency?: string | null;
+    account?: string | null;
+    holder_document?: string | null;
+    notes?: string | null;
+  },
 ): Promise<ActionResult<ChequeView>> {
   const achado = await db.emporioCheck.findFirst({ where: { id }, select: { establishment_id: true } });
   if (!achado) return NAO_ACHADO("Cheque");
@@ -2695,13 +2737,17 @@ export async function completarChequeAction(
 
   const dado = input ?? {};
   const informou = (v: unknown) => v !== undefined;
-  if (![dado.number, dado.bank, dado.good_for, dado.holder_name].some(informou)) {
+  if (![dado.number, dado.bank, dado.good_for, dado.holder_name, dado.agency, dado.account, dado.holder_document, dado.notes].some(informou)) {
     return fail("VALIDATION_ERROR", "Informe ao menos um dado do cheque.", 422, "number");
   }
   const limpo = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
   const numero = limpo(dado.number);
   const banco = limpo(dado.bank);
   const titular = limpo(dado.holder_name);
+  const agencia = limpo(dado.agency);
+  const conta = limpo(dado.account);
+  const observacao = limpo(dado.notes);
+  const documentoBruto = limpo(dado.holder_document);
   if (informou(dado.holder_name) && titular === null) return fail("VALIDATION_ERROR", NAO_APAGA, 422, "holder_name");
   if (numero !== null && numero.length > 30) {
     return fail("VALIDATION_ERROR", "O número do cheque aceita até 30 caracteres.", 422, "number");
@@ -2712,6 +2758,22 @@ export async function completarChequeAction(
   if (titular !== null && titular.length > 120) {
     return fail("VALIDATION_ERROR", "O nome do titular do cheque aceita até 120 letras.", 422, "holder_name");
   }
+  if (agencia !== null && agencia.length > 10) {
+    return fail("VALIDATION_ERROR", "A agência do cheque aceita até 10 caracteres.", 422, "agency");
+  }
+  if (conta !== null && conta.length > 20) {
+    return fail("VALIDATION_ERROR", "A conta do cheque aceita até 20 caracteres.", 422, "account");
+  }
+  if (observacao !== null && observacao.length > 500) {
+    return fail("VALIDATION_ERROR", "A observação do cheque aceita até 500 caracteres.", 422, "notes");
+  }
+  let documento: string | null = null;
+  if (documentoBruto !== null) {
+    documento = documentoDoEmitente(documentoBruto);
+    if (documento === null) {
+      return fail("VALIDATION_ERROR", "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para o emitente.", 422, "holder_document");
+    }
+  }
   const dataInformada = dado.good_for !== null && dado.good_for !== undefined;
   if (dataInformada && !(dado.good_for instanceof Date && !Number.isNaN(dado.good_for.getTime()))) {
     return fail("VALIDATION_ERROR", "Informe uma data válida.", 422, "good_for");
@@ -2721,18 +2783,25 @@ export async function completarChequeAction(
     await runSerializableTenantTransaction(db, async (tx) => {
       const c = await tx.emporioCheck.findFirst({ where: { id } });
       if (!c) throw new RecusaCaixa(NAO_ACHADO("Cheque"));
-      if (c.status !== "recebido") throw new RecusaCaixa(FORA_DA_CARTEIRA(c.status));
+      if (c.status !== "recebido" && c.status !== "reapresentado") throw new RecusaCaixa(FORA_DA_CARTEIRA(c.status));
       // Esvaziar o que já tem é recusado; esvaziar o que falta é só não completar.
-      if (informou(dado.number) && numero === null && c.number !== null) {
-        throw new RecusaCaixa(fail("VALIDATION_ERROR", NAO_APAGA, 422, "number"));
-      }
-      if (informou(dado.bank) && banco === null && c.bank !== null) {
-        throw new RecusaCaixa(fail("VALIDATION_ERROR", NAO_APAGA, 422, "bank"));
+      const apagaIndevido: [string, unknown, string | null, string | null][] = [
+        ["number", dado.number, numero, c.number],
+        ["bank", dado.bank, banco, c.bank],
+        ["agency", dado.agency, agencia, c.agency],
+        ["account", dado.account, conta, c.account],
+        ["holder_document", dado.holder_document, documentoBruto, c.holder_document],
+      ];
+      for (const [campo, bruto, limpoNovo, atual] of apagaIndevido) {
+        if (informou(bruto) && limpoNovo === null && atual !== null) {
+          throw new RecusaCaixa(fail("VALIDATION_ERROR", NAO_APAGA, 422, campo));
+        }
       }
       if (informou(dado.good_for) && !dataInformada && c.good_for !== null) {
         throw new RecusaCaixa(fail("VALIDATION_ERROR", NAO_APAGA, 422, "good_for"));
       }
-      if (numero === null && banco === null && titular === null && !dataInformada) {
+      const algumDado = [numero, banco, titular, agencia, conta, documento].some((v) => v !== null) || dataInformada || informou(dado.notes);
+      if (!algumDado) {
         throw new RecusaCaixa(fail("VALIDATION_ERROR", "Informe ao menos um dado do cheque.", 422, "number"));
       }
 
@@ -2741,20 +2810,47 @@ export async function completarChequeAction(
         bank: banco ?? c.bank,
         good_for: dataInformada ? (dado.good_for as Date) : c.good_for,
         holder_name: titular ?? c.holder_name,
+        agency: agencia ?? c.agency,
+        account: conta ?? c.account,
+        holder_document: documento ?? c.holder_document,
+        notes: informou(dado.notes) ? observacao : c.notes,
       };
-      const foto = (o: { number: string | null; bank: string | null; good_for: Date | null; holder_name: string }) => ({
+      type Foto = {
+        number: string | null;
+        bank: string | null;
+        good_for: Date | null;
+        holder_name: string;
+        agency: string | null;
+        account: string | null;
+        holder_document: string | null;
+        notes: string | null;
+      };
+      const foto = (o: Foto) => ({
         number: o.number,
         bank: o.bank,
         good_for: o.good_for ? dia(o.good_for) : null,
         holder_name: o.holder_name,
+        agency: o.agency,
+        account: o.account,
+        holder_document: o.holder_document,
+        notes: o.notes,
       });
       const mudancas = diferencas(
         foto(c),
         foto(novo),
-        { number: "Número", bank: "Banco", good_for: "Bom para", holder_name: "Em nome de" },
+        {
+          number: "Número",
+          bank: "Banco",
+          agency: "Agência",
+          account: "Conta",
+          good_for: "Bom para",
+          holder_name: "Em nome de",
+          holder_document: "CPF ou CNPJ do emitente",
+          notes: "Observação",
+        },
       );
       const r = await tx.emporioCheck.updateMany({
-        where: { id, status: "recebido" },
+        where: { id, status: c.status },
         data: { ...novo, updated_by_user_id: ator.id },
       });
       if (r.count === 0) throw new RecusaCaixa(FORA_DA_CARTEIRA("depositado"));

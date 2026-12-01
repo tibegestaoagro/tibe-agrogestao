@@ -4,6 +4,7 @@ import { prisma, prismaForTenant } from "@/lib/prisma";
 import { exigirBancoLocal } from "./_banco-local";
 import { soltarDespesaFixa } from "./_cenario-despesa-fixa";
 import { abrirTurnoDeTeste } from "./_emporio-turno";
+import { completarEmitenteDeTeste } from "./_emporio-cheque";
 import { papelFinanceiro } from "./_emporio-papel";
 
 /**
@@ -153,6 +154,9 @@ async function main() {
     { amount: 30, check: { holder_name: `${PREFIXO}Terceiro Dois` } },
   ]);
   await venda(joao.id, [{ amount: 70, check: { number: "000333", bank: "Caixa", holder_name: `${PREFIXO}Joao` } }]);
+  // Entrega 3 (C22): o cheque "completo" do cenario (000222) precisa tambem de agencia, conta e CPF/CNPJ do emitente.
+  const completo = await prisma.emporioCheck.findFirst({ where: { tenant_id, number: "000222" } });
+  if (completo) await completarEmitenteDeTeste(prisma, completo.id);
 
   console.log("Conta do seed:", tenant_id, "(hoje:", hojeStr + ")");
   console.log("Loja:", loja, "Conta:", conta, "Gestor:", EMAILS.gestor, "Financeiro:", EMAILS.financeiro, "Vendedor:", EMAILS.vendedor);

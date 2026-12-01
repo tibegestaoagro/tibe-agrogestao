@@ -129,6 +129,7 @@
     "test:m145": "tsx scripts/m145-emporio-lancamento-direto.test.ts",
     "test:m146": "tsx scripts/m146-emporio-previsao.test.ts",
     "test:m147": "tsx scripts/m147-emporio-pedido-por-conta-e-chaves.test.ts",
+    "test:m148": "tsx scripts/m148-emporio-cheques-dados.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

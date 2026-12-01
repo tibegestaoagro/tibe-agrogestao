@@ -32,6 +32,8 @@ exigirBancoLocal();
  * - o Histórico do voltou/cancelar de cheque incompleto diz "sem número" e nunca "null".
  */
 
+import { completarEmitenteDeTeste, DADOS_DO_EMITENTE } from "./_emporio-cheque";
+
 let falhas = 0;
 let secaoAtual = "0";
 const contagem: Record<string, { ok: number; falhas: number }> = {};
@@ -83,7 +85,9 @@ async function secao1Pura() {
   }
   check("o módulo exporta chequeIncompleto", typeof M.chequeIncompleto === "function");
   if (typeof M.chequeIncompleto !== "function") return;
-  const f = (o: Dado): boolean => M.chequeIncompleto({ status: "recebido", number: "123", bank: "Sicredi", good_for: new Date("2026-12-01T12:00:00Z"), ...o });
+  // Entrega 3 (C22): o cheque completo tem também agência, conta, nome, CPF/CNPJ e valor.
+  const emitenteCompleto = { ...DADOS_DO_EMITENTE, holder_name: "Titular", amount: 100 };
+  const f = (o: Dado): boolean => M.chequeIncompleto({ status: "recebido", number: "123", bank: "Sicredi", good_for: new Date("2026-12-01T12:00:00Z"), ...emitenteCompleto, ...o });
   check("recebido e completo (data como Date): false", f({}) === false);
   check("recebido e completo (data como texto): false", f({ good_for: "2026-12-01" }) === false);
   check("falta só o número: true", f({ number: null }) === true);
@@ -99,7 +103,7 @@ async function secao1Pura() {
   console.log("  (b) grupoNaCarteira e ordenarCarteira (Q369)");
   check("o módulo exporta grupoNaCarteira e ordenarCarteira", typeof M.grupoNaCarteira === "function" && typeof M.ordenarCarteira === "function");
   if (typeof M.grupoNaCarteira !== "function" || typeof M.ordenarCarteira !== "function") return;
-  const g = (o: Dado): number => M.grupoNaCarteira({ status: "recebido", number: "123", bank: "Sicredi", good_for: new Date("2026-12-01T12:00:00Z"), ...o });
+  const g = (o: Dado): number => M.grupoNaCarteira({ status: "recebido", number: "123", bank: "Sicredi", good_for: new Date("2026-12-01T12:00:00Z"), ...emitenteCompleto, ...o });
   check("recebido sem bom para e sem número: grupo 1", g({ good_for: null, number: null }) === 1);
   check("recebido sem bom para (com número e banco): grupo 1", g({ good_for: null }) === 1);
   check("recebido com bom para e sem banco: grupo 2", g({ bank: null }) === 2);
@@ -108,7 +112,7 @@ async function secao1Pura() {
   check("depositado sem número: grupo 3", g({ status: "depositado", number: null }) === 3);
   const d = (dia: string) => new Date(`${dia}T12:00:00Z`);
   const t = (h: number) => new Date(Date.UTC(2026, 10, 1, h));
-  const linha = (id: string, o: Dado) => ({ id, status: "recebido", number: "1", bank: "X", good_for: d("2026-12-10"), created_at: t(1), ...o });
+  const linha = (id: string, o: Dado) => ({ id, status: "recebido", number: "1", bank: "X", good_for: d("2026-12-10"), created_at: t(1), ...emitenteCompleto, ...o });
   const entrada = [
     linha("c-b", { good_for: d("2026-12-20") }),
     linha("g2", { bank: null, created_at: t(5) }),
@@ -314,6 +318,9 @@ async function novoCheque(w: Mundo, loja: string, ck: CorpoCheque | null, amount
   const sale = String(dados(resp).id);
   const [c] = await chequesDaVenda(sale);
   if (!c) throw new Error(`a venda ${sale} não gerou cheque`);
+  // Entrega 3 (C22, Q413): a venda não leva agência, conta nem CPF/CNPJ; o cheque que esta suíte chama de "completo"
+  // (número, banco e bom para) recebe o emitente direto no banco. Sem número, banco ou data, segue incompleto.
+  if (ck?.number && ck?.bank && ck?.good_for) await completarEmitenteDeTeste(await prismaCru(), c.id as string);
   return { sale, id: c.id as string, resp };
 }
 const soNome: CorpoCheque = { holder_name: NOME };
@@ -467,7 +474,7 @@ async function secao3() {
   const pos = (id: string) => lo.findIndex((c) => c.id === id);
   check("grupo 2 lançado antes de um do grupo 1 aparece depois dele", pos(g1Depois.id) >= 0 && pos(g1Depois.id) < pos(g2Antes.id), `${pos(g1Depois.id)} ${pos(g2Antes.id)}`);
   check("o grupo 2 vem antes de qualquer do grupo 3", pos(g2Antes.id) < pos(g3.id) && pos(g3.id) >= 0);
-  const grupoDe = (c: Dado): number => (c.status !== "recebido" ? 3 : c.good_for === null ? 1 : c.number === null || c.bank === null ? 2 : 3);
+  const grupoDe = (c: Dado): number => (c.status !== "recebido" ? 3 : c.good_for === null ? 1 : c.incomplete === true ? 2 : 3);
   const gs = lo.map(grupoDe);
   check("a lista inteira vem com os grupos em ordem (1, 2, 3)", gs.every((x, i) => i === 0 || gs[i - 1] <= x), j(gs));
   const cxo = await chamar(A.tok.owner, R.cash, "GET", "emporio/cash");
@@ -479,7 +486,7 @@ async function secao3() {
   const m0 = await (await prismaCru()).cashMovement.count({ where: { check_id: semData.id } });
   const rd = await depositar(A.tok.owner, semData.id, A.conta);
   check("sem número, banco e data: 409 CHEQUE_INCOMPLETO", recusou(rd, 409, undefined, "CHEQUE_INCOMPLETO"), resumo(rd));
-  check("a mensagem manda completar o número, o banco e o bom para", String(rd.corpo?.error?.message ?? "").includes("Complete o número, o banco e o bom para antes de depositar"), String(rd.corpo?.error?.message));
+  check("a mensagem manda completar o primeiro que falta (o banco) e o field é bank", String(rd.corpo?.error?.message ?? "").includes("Complete o banco do cheque antes de depositar") && rd.corpo?.error?.field === "bank", j(rd.corpo?.error));
   const aposDep = await lerCheque(semData.id);
   check("nada mudou: segue recebido, sem conta e sem data de depósito", aposDep.status === "recebido" && aposDep.bank_account_id === null && aposDep.deposited_at === null, j(aposDep));
   check("nenhum movimento de caixa", (await (await prismaCru()).cashMovement.count({ where: { check_id: semData.id } })) === m0);
@@ -526,7 +533,7 @@ async function secao4() {
   check("a resposta traz number 1001, banco e data nulos, incomplete true", dados(r1)?.number === "1001" && dados(r1)?.bank === null && dados(r1)?.good_for === null && dados(r1)?.incomplete === true, j(dados(r1)));
   const d1 = await lerCheque(k.id);
   check("no banco só o número mudou", d1.number === "1001" && d1.bank === null && d1.good_for === null && d1.holder_name === NOME && d1.status === "recebido", j(d1));
-  const r2 = await patch(A.tok.fin, k.id, { bank: "  Banco do Brasil ", good_for: emDias(20) });
+  const r2 = await patch(A.tok.fin, k.id, { bank: "  Banco do Brasil ", good_for: emDias(20), ...DADOS_DO_EMITENTE });
   check("depois banco e bom para: 2xx", ok2xx(r2), resumo(r2));
   check("o incomplete vira false", dados(r2)?.incomplete === false && dados(r2)?.bank === "Banco do Brasil" && dados(r2)?.good_for === emDias(20), j(dados(r2)));
   const d2 = await lerCheque(k.id);
@@ -645,7 +652,7 @@ async function secao5() {
   check("o número gravado é o do Gestor", (await lerCheque(k.id)).number === "9001");
   const lg = (await logsDe(k.id, "cheque.completar")).find((x) => x.user_id !== null);
   check("o Histórico guarda quem completou (o Gestor) e a loja do cheque", !!lg && lg.establishment_id === L0, j(lg));
-  const rGBank = await patch(A.tok.gestor, k.id, { bank: "Sicredi", good_for: emDias(14) });
+  const rGBank = await patch(A.tok.gestor, k.id, { bank: "Sicredi", good_for: emDias(14), ...DADOS_DO_EMITENTE });
   check("o Gestor também completa o resto, e o cheque fica completo", ok2xx(rGBank) && dados(rGBank)?.incomplete === false, resumo(rGBank));
   const rGfora = await patch(A.tok.gestor, kOutra.id, { number: "6" });
   check("o mesmo Gestor num cheque de outra loja: 403", recusou(rGfora, 403), resumo(rGfora));
@@ -697,7 +704,7 @@ async function secao6() {
   check("\"Vence hoje a receber\" em cheque: 70,00 em 2 (hoje e o vencido), sem o sem data", perto(h?.receivables_due?.checks?.total, 70) && h?.receivables_due?.checks?.count === 2, j(h?.receivables_due?.checks));
   check("checks_to_complete na loja: 3 cheques, 190,00 (sem data, hoje e +10)", h?.checks_to_complete?.count === 3 && perto(h?.checks_to_complete?.total, 190), j(h?.checks_to_complete));
   const rhTodas = await hojeFin(A.tok.owner);
-  const incompletos = (await P.emporioCheck.findMany({ where: { tenant_id: A.tenantId, status: "recebido", OR: [{ number: null }, { bank: null }, { good_for: null }] } })) as Dado[];
+  const incompletos = (await P.emporioCheck.findMany({ where: { tenant_id: A.tenantId, status: { in: ["recebido", "reapresentado"] }, OR: [{ number: null }, { bank: null }, { agency: null }, { account: null }, { holder_document: null }, { good_for: null }] } })) as Dado[];
   check("sem filtro, checks_to_complete é o de todas as lojas (confere com o banco)", dados(rhTodas)?.checks_to_complete?.count === incompletos.length && perto(dados(rhTodas)?.checks_to_complete?.total, incompletos.reduce((t, c) => t + n(c.amount), 0)), `${j(dados(rhTodas)?.checks_to_complete)} contra ${incompletos.length}`);
   const rhOutra = await hojeFin(A.tok.owner, `?establishment_id=${A.lojas[1]}`);
   const incLoja1 = incompletos.filter((c) => c.establishment_id === A.lojas[1]);
@@ -718,7 +725,7 @@ async function secao6() {
   check("vencido conta só o de -2: 30,00 (o sem data não é vencido)", perto(rs?.vencido, 30), j(rs));
 
   console.log("  (e) completar o sem data o põe nas datas");
-  const rcomp = await patch(A.tok.fin, semData.id, { number: "7777", bank: "Sicredi", good_for: hojeStr });
+  const rcomp = await patch(A.tok.fin, semData.id, { number: "7777", bank: "Sicredi", good_for: hojeStr, ...DADOS_DO_EMITENTE });
   check("completar com data de hoje: 2xx", ok2xx(rcomp), resumo(rcomp));
   const s2 = dados(await aReceber(A.tok.owner, filtro))?.summary;
   check("Vence hoje passa a 140,00 em 2 cheques", perto(s2?.due_today?.total, 140) && s2?.due_today?.count === 2, j(s2?.due_today));
@@ -762,6 +769,9 @@ async function secao7() {
   check("editar reenviando os dados completados: 2xx", ok2xx(rb), resumo(rb));
   const [cB] = await chequesDaVenda(String(dados(rb)?.id ?? ""));
   check("a venda recriada mantém número, banco e data", !!cB && cB.number === "4004" && cB.bank === "Sicredi" && diaDe(cB.good_for) === emDias(18), j(cB));
+  // Entrega 3: a venda editada não carrega agência, conta nem CPF/CNPJ, então o cheque recriado só fica completo com o emitente.
+  check("o cheque recriado, sem o emitente, segue A completar", (await listaCheques(A.tok.owner, `?establishment_id=${L}`)).corpo?.data?.find((x: Dado) => x.id === cB?.id)?.incomplete === true);
+  await completarEmitenteDeTeste(await prismaCru(), cB.id as string);
   const lc = (await listaCheques(A.tok.owner, `?establishment_id=${L}`)).corpo?.data ?? [];
   check("e o cheque novo é completo (incomplete false)", lc.find((x: Dado) => x.id === cB?.id)?.incomplete === false);
   const vv = await vendaView(A.tok.owner, String(dados(rb)?.id ?? ""));

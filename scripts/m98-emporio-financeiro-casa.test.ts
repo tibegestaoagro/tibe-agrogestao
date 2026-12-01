@@ -854,6 +854,8 @@ async function secao5() {
   const c1 = await chq("9101");
   const c2 = await chq("9102");
   for (const c of [c1, c2]) {
+    // Entrega 3 (C22, Q413): a venda grava o cheque sem agência, conta e CPF/CNPJ; o emitente se completa para depositar.
+    await (await import("./_emporio-cheque")).completarEmitenteDeTeste(prisma, c?.id);
     const dep = await chamar(A.tok.gestor, R.checkDeposit, "POST", `emporio/checks/${c?.id}/deposit`, { bank_account_id: A.conta }, c?.id);
     check(`(fixture) o Gestor deposita o cheque ${c?.number}: 200`, dep.status === 200, `${dep.status} ${j(dep.corpo)}`);
   }

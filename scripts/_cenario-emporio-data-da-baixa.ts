@@ -5,6 +5,7 @@ import { exigirBancoLocal } from "./_banco-local";
 import { soltarDespesaFixa } from "./_cenario-despesa-fixa";
 import { abrirTurnoDeTeste } from "./_emporio-turno";
 import { papelFinanceiro } from "./_emporio-papel";
+import { completarEmitenteDeTeste } from "./_emporio-cheque";
 
 /**
  * Monta, no banco LOCAL, o cenario da data da baixa do Meu Emporio (Q370 a Q373) para o roteiro
@@ -161,6 +162,7 @@ async function main() {
 
   const cheque = await prisma.emporioCheck.findFirst({ where: { tenant_id, number: "000444", establishment_id: loja } });
   if (!cheque) throw new Error("O cheque do cenario nao nasceu.");
+  await completarEmitenteDeTeste(prisma, cheque.id);
   exigir(await cx.depositarChequeAction(db, dono, cheque.id, { bank_account_id: conta, deposited_on: somaDias(hojeStr, -3) }), "depositar o cheque 3 dias atras (o roteiro compensa anteontem, e compensar antes do deposito e recusado)");
 
   await venda(joao.id, 30, { kind: "pix", bank_account_id: conta });
@@ -191,6 +193,7 @@ async function main() {
   await venda(ana.id, 70, { kind: "cheque", check: { number: "000555", bank: "Caixa", good_for: new Date(`${hojeStr}T00:00:00Z`), holder_name: `${PREFIXO}Ana` } });
   const chequeAna = await prisma.emporioCheck.findFirst({ where: { tenant_id, number: "000555", establishment_id: loja } });
   if (!chequeAna) throw new Error("O cheque agendado do cenario nao nasceu.");
+  await completarEmitenteDeTeste(prisma, chequeAna.id);
   exigir(await cx.depositarChequeAction(db, dono, chequeAna.id, { bank_account_id: cofre }), "depositar o cheque agendado");
   exigir(await cx.compensarChequeAction(db, dono, chequeAna.id, { cleared_on: somaDias(hojeStr, 1) }), "compensar o cheque para amanha");
 
@@ -204,6 +207,7 @@ async function main() {
   await venda(joao.id, 15, { kind: "cheque", check: { number: "000666", bank: "Caixa", good_for: new Date(`${hojeStr}T00:00:00Z`), holder_name: `${PREFIXO}Joao` } });
   const chequeFuturo = await prisma.emporioCheck.findFirst({ where: { tenant_id, number: "000666", establishment_id: loja } });
   if (!chequeFuturo) throw new Error("O cheque 000666 do cenario nao nasceu.");
+  await completarEmitenteDeTeste(prisma, chequeFuturo.id);
   exigir(await cx.depositarChequeAction(db, dono, chequeFuturo.id, { bank_account_id: conta, deposited_on: somaDias(hojeStr, 3) }), "depositar o cheque 000666 daqui a 3 dias");
 
   console.log("Conta do seed:", tenant_id, "(hoje:", hojeStr + ")");

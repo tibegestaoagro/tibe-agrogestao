@@ -343,8 +343,8 @@ export async function lerResumoHojeAction(
   });
   const aCompletar = await db.emporioCheck.findMany({
     where: {
-      status: "recebido",
-      OR: [{ number: null }, { bank: null }, { good_for: null }],
+      status: { in: ["recebido", "reapresentado"] },
+      OR: [{ number: null }, { bank: null }, { agency: null }, { account: null }, { holder_document: null }, { good_for: null }],
       ...(lojaId ? { establishment_id: lojaId } : visiveis ? { establishment_id: { in: [...visiveis] } } : {}),
     },
     select: { amount: true },

@@ -1,37 +1,55 @@
 /**
- * Cheque "A completar" (frente C, Q354 e Q356): é calculado, nunca gravado.
- * Só existe em `recebido`: depositado em diante já passou pela trava de
- * `depositarChequeAction`, então um campo nulo ali não é pendência.
+ * Cheque "A completar" (C22 a C24, Q413): é calculado, nunca gravado.
+ * Vale para `recebido` e `reapresentado`: depositado em diante já passou pela
+ * trava de `depositarChequeAction`, então um campo nulo ali não é pendência.
+ * O cliente (`customer_id`) já é obrigatório no banco e fica fora daqui.
  */
-export function chequeIncompleto(c: {
+type DadosDoCheque = {
   status: string;
-  number: string | null;
   bank: string | null;
+  agency?: string | null;
+  account?: string | null;
+  number: string | null;
+  holder_name: string;
+  holder_document?: string | null;
+  amount: unknown;
   good_for: Date | string | null;
-}): boolean {
-  if (c.status !== "recebido") return false;
-  return c.number === null || c.bank === null || c.good_for === null;
+};
+
+const vazio = (v: string | null | undefined) => v === null || v === undefined || v.trim() === "";
+
+/** O primeiro obrigatório que falta, na ordem da tela, ou null quando está completo. */
+export function campoFaltante(c: Omit<DadosDoCheque, "status">): string | null {
+  if (vazio(c.bank)) return "bank";
+  if (vazio(c.agency)) return "agency";
+  if (vazio(c.account)) return "account";
+  if (vazio(c.number)) return "number";
+  if (vazio(c.holder_name)) return "holder_name";
+  if (vazio(c.holder_document)) return "holder_document";
+  if (!(Number(c.amount) > 0)) return "amount";
+  if (c.good_for === null) return "good_for";
+  return null;
+}
+
+const NA_CARTEIRA = ["recebido", "reapresentado"];
+
+export function chequeIncompleto(c: DadosDoCheque): boolean {
+  if (!NA_CARTEIRA.includes(c.status)) return false;
+  return campoFaltante(c) !== null;
 }
 
 /**
- * Ordem da carteira (Q369): 1 = recebido sem bom para; 2 = recebido com bom
- * para, mas sem número ou banco; 3 = o resto (completos e qualquer outra situação).
+ * Ordem da carteira (Q369): 1 = na carteira sem bom para; 2 = com bom para, mas faltando
+ * outro obrigatório; 3 = o resto (completos e qualquer outra situação).
  */
-export function grupoNaCarteira(c: {
-  status: string;
-  number: string | null;
-  bank: string | null;
-  good_for: Date | string | null;
-}): 1 | 2 | 3 {
-  if (c.status !== "recebido") return 3;
+export function grupoNaCarteira(c: DadosDoCheque): 1 | 2 | 3 {
+  if (!NA_CARTEIRA.includes(c.status)) return 3;
   if (c.good_for === null) return 1;
-  return c.number === null || c.bank === null ? 2 : 3;
+  return campoFaltante(c) !== null ? 2 : 3;
 }
 
 /** Grupos 1 e 2 por lançamento; grupo 3 por bom para e depois lançamento. Devolve cópia. */
-export function ordenarCarteira<
-  T extends { id?: string; status: string; number: string | null; bank: string | null; good_for: Date | null; created_at: Date },
->(cheques: T[]): T[] {
+export function ordenarCarteira<T extends DadosDoCheque & { id?: string; good_for: Date | null; created_at: Date }>(cheques: T[]): T[] {
   const porId = (a: T, b: T) => (a.id ?? "").localeCompare(b.id ?? "");
   return [...cheques].sort((a, b) => {
     const ga = grupoNaCarteira(a);

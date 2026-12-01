@@ -76,6 +76,9 @@ console.log("💳 M82: Módulo 39 (Meu Empório), F3b: cartão, cheque, transfer
 
 async function comBanco() {
   const { prisma, prismaForTenant, scoped } = await import("@/lib/prisma");
+  // Entrega 3 (C22, Q413): a venda grava o cheque sem agência, conta e CPF/CNPJ; para depositar, o emitente se completa.
+  const { completarEmitenteDeTeste } = await import("./_emporio-cheque");
+  const emitente = (id: string | undefined) => completarEmitenteDeTeste(prisma, String(id));
   const caminhoCatalogo = "@/lib/actions/emporio-catalogo";
   const caminhoEstoque = "@/lib/actions/emporio-estoque";
   const caminhoVendas = "@/lib/actions/emporio-vendas";
@@ -417,6 +420,7 @@ async function comBanco() {
       check("nada no caixa (sem CashMovement)", (await db.cashMovement.count({ where: { sale_id: S } })) === 0);
       const ch = await db.emporioCheck.findFirst({ where: { sale_id: S } });
       chequeId1 = ch?.id ?? "";
+      await emitente(chequeId1);
       check("o cheque nasce recebido, do cliente, com número, banco, bom para e valor", !!ch && ch.status === "recebido" && ch.customer_id === C1 && ch.number === "1234" && ch.bank === "Sicredi" && !!ch.good_for && diaDe(ch.good_for) === somaDias(hojeStr, 15) && perto(n(ch.amount), 100) && ch.financial_payment_id === pgs[0]?.id, j(ch));
       const caixa = dados(await xx("lerCaixaAction", admin));
       check("o cheque aparece na carteira do caixa", j(caixa?.checks ?? null).includes(chequeId1), j(caixa?.checks));
@@ -476,6 +480,7 @@ async function comBanco() {
       // voltou depois de depositado
       const rS4 = await vender(op, 10, [cheque(100, { number: "4444" })], { customer_id: C2 });
       const ch4 = await db.emporioCheck.findFirst({ where: { sale_id: saleId(rS4) } });
+      await emitente(ch4?.id);
       await xx("depositarChequeAction", op, ch4?.id, { bank_account_id: CHQ });
       check("cheque depositado também pode voltar", (await xx("chequeVoltouAction", owner, ch4?.id, { reason: "devolvido pelo banco" })).ok && (await chk(ch4?.id))?.status === "devolvido");
       check("devolvido não volta de novo: 409 CHECK_STATUS", recusa(await xx("chequeVoltouAction", owner, ch4?.id, { reason: "x" }), "CHECK_STATUS", 409));
@@ -655,6 +660,7 @@ async function comBanco() {
       const rD = await vender(op, 10, [cheque(100, "5002")], { customer_id: Cc });
       const SD = saleId(rD);
       const chD = await db.emporioCheck.findFirst({ where: { sale_id: SD } });
+      await emitente(chD?.id);
       await xx("depositarChequeAction", op, chD?.id, { bank_account_id: CHQ });
       check("(d) cheque depositado: 409 SALE_HAS_DEPOSITED_CHECK", recusa(await vv("cancelarVendaAction", admin, SD, { reason: "x" }), "SALE_HAS_DEPOSITED_CHECK", 409));
       check("(d) a venda segue concluída, o lançamento não foi cancelado e o cheque segue depositado", (await db.emporioSale.findUnique({ where: { id: SD } }))?.status === "concluida" && (await receitaDe(SD))[0]?.status === "paid" && (await chk(chD?.id))?.status === "depositado");
@@ -823,7 +829,9 @@ async function comBanco() {
       const Cr = await contato("rota cheque");
       const novoCheque = async (num: string) => {
         const r = await vender(owner, 10, [{ kind: "cheque", amount: 100, check: { holder_name: "Titular Teste", number: num, bank: "Banco R", good_for: bomPara(somaDias(hoje(), 5)) } }], { customer_id: Cr });
-        return (await db.emporioCheck.findFirst({ where: { sale_id: saleId(r) } }))?.id ?? "";
+        const id = (await db.emporioCheck.findFirst({ where: { sale_id: saleId(r) } }))?.id ?? "";
+        await emitente(id);
+        return id;
       };
       const cA = await novoCheque("6001");
       const cB = await novoCheque("6002");
