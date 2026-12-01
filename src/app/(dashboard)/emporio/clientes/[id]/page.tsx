@@ -33,6 +33,7 @@ import {
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
 import { ClienteForm } from "../../_components/cliente-form";
 import { ClienteArquivarBotao } from "../_components/cliente-arquivar-botao";
+import { PreverForm, type TituloPrevisivel } from "../../_components/prever-form";
 import { numeroBr, numeroDaVenda } from "../../_components/formato";
 
 const DATA = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" });
@@ -143,6 +144,43 @@ export default async function ClienteFichaPage({ params }: { params: Promise<{ i
     };
   });
 
+  // Prever a liquidação do que o cliente deve: Gestor da loja, Financeiro, Gerente geral e Dono (o servidor confere de novo).
+  const podePrever = !c.fixed && !c.archived && (pode(papel, "gestor_da_loja") || pode(papel, "dinheiro"));
+  const abertosParaPrever = podePrever
+    ? await listarFiadoAction(db, user, { customer_id: c.id }).then((r) => (r.ok ? (r.data[0]?.entries ?? []).filter((e) => e.open > 0) : []))
+    : [];
+  const previsoesDoCliente = new Map(
+    abertosParaPrever.length
+      ? (
+          await db.financialEntry.findMany({
+            where: { id: { in: abertosParaPrever.map((e) => e.entry_id) } },
+            select: { id: true, expected_on: true, category: true },
+          })
+        ).map((e) => [e.id, e] as const)
+      : [],
+  );
+  const numerosDeVenda = new Map(
+    abertosParaPrever.length
+      ? (
+          await db.emporioSale.findMany({
+            where: { id: { in: abertosParaPrever.flatMap((e) => (e.sale_id ? [e.sale_id] : [])) } },
+            select: { id: true, number: true },
+          })
+        ).map((v) => [v.id, v.number] as const)
+      : [],
+  );
+  const titulosParaPrever: TituloPrevisivel[] = abertosParaPrever.map((e) => {
+    const dado = previsoesDoCliente.get(e.entry_id);
+    const numero = e.sale_id ? numerosDeVenda.get(e.sale_id) : undefined;
+    const vence = e.due_date ? `, vence ${e.due_date.slice(0, 10).split("-").reverse().join("/")}` : "";
+    return {
+      entry_id: e.entry_id,
+      rotulo: numero !== undefined ? `Venda ${numeroDaVenda(numero)}${vence}` : `${dado?.category ?? "Conta a receber"}${vence}`,
+      open: e.open,
+      previsao: dado?.expected_on ? dado.expected_on.toISOString().slice(0, 10) : null,
+    };
+  });
+
   const principal = linhaEndereco(c.address_street, c.address_number, c.address_complement, c.address_district, c.city, c.address_state, c.address_zip);
   const entrega = linhaEndereco(c.delivery_street, c.delivery_number, c.delivery_complement, c.delivery_district, c.delivery_city, c.delivery_state, c.delivery_zip);
 
@@ -165,6 +203,9 @@ export default async function ClienteFichaPage({ params }: { params: Promise<{ i
                     </Button>
                   }
                 />
+              )}
+              {titulosParaPrever.length > 0 && (
+                <PreverForm id={c.id} nome={c.name} hoje={hojeEmBrasilia()} titulos={titulosParaPrever} />
               )}
               {podeArquivar && <ClienteArquivarBotao id={c.id} arquivado={c.archived} />}
             </div>

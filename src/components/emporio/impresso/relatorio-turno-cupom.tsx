@@ -67,6 +67,15 @@ export function RelatorioTurnoCupom({ d }: { d: RelatorioTurno }) {
           ))}
         </>
       )}
+      {d.lancamentos_diretos.length > 0 && (
+        <>
+          <hr />
+          <div className="g">Lançamentos diretos</div>
+          {d.lancamentos_diretos.map((p, k) => (
+            <Linha key={k} r={p.forma} v={reaisBr(p.valor)} />
+          ))}
+        </>
+      )}
       <hr />
       <div className="g">Outros movimentos</div>
       {d.sangrias.length === 0 && <div>Nenhuma sangria.</div>}

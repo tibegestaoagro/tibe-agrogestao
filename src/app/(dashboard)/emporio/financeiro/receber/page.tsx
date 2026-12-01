@@ -82,6 +82,16 @@ export default async function FinanceiroReceberPage({
     db.bankAccount.findMany({ where: { archived_at: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     idDoClientePadrao(db),
   ]);
+  // C19: a previsão de liquidação de cada título aberto da lista (a view do fiado não a carrega).
+  const idsAbertos = dadosRes.ok
+    ? [...dadosRes.data.fiado.flatMap((c) => c.entries.map((e) => e.entry_id)), ...dadosRes.data.manual_titles.map((t) => t.entry_id)]
+    : [];
+  const comPrevisao = idsAbertos.length
+    ? await db.financialEntry.findMany({ where: { id: { in: idsAbertos }, expected_on: { not: null } }, select: { id: true, expected_on: true } })
+    : [];
+  const previsoes: Record<string, string | null> = Object.fromEntries(
+    comPrevisao.map((p) => [p.id, p.expected_on ? p.expected_on.toISOString().slice(0, 10) : null]),
+  );
   // Quem recebe dinheiro em espécie precisa dos caixas abertos; o Financeiro só recebe PIX.
   const caixas = pode(papel, "vendedor_da_loja") ? paraCaixasDaLoja(await viewsDosCaixas(db, lojas.map((l) => l.id))) : [];
   const lojasDoRecebimento = loja ? lojas.filter((l) => l.id === loja) : lojas;
@@ -102,7 +112,10 @@ export default async function FinanceiroReceberPage({
   const recortado = dadosRes.ok ? recortarReceber(dadosRes.data, verRecorte, hoje, soACompletar && aba === "cheques") : null;
   const soma = (xs: number[]) => xs.reduce((t, x) => t + Math.round(x * 100), 0) / 100;
   const totais: Record<string, number | null> = {
-    fiado: recortado ? soma(recortado.fiado.map((c) => valorDoFiadoNoRecorte(c, verRecorte))) : null,
+    // A aba lista o fiado dos clientes e as contas avulsas de quem não é cliente: o título soma os dois.
+    fiado: recortado
+      ? soma([...recortado.fiado.map((c) => valorDoFiadoNoRecorte(c, verRecorte)), ...recortado.avulsos.map((t) => t.open)])
+      : null,
     cheques: recortado ? soma(recortado.cheques.map((c) => c.amount)) : null,
     boletos: recortado ? soma(recortado.boletos.map((b) => b.amount)) : null,
     cartoes: recortado ? totalDaAbaCartoes(recortado.cartoes) : null,
@@ -139,7 +152,7 @@ export default async function FinanceiroReceberPage({
       <CabecalhoDaTela
         titulo="A receber"
         caminho={[{ rotulo: "Dinheiro", href: "/emporio/financeiro" }]}
-        ajuda="O que ainda vai entrar: fiado, cheques, boletos e parcelas de cartão."
+        ajuda="O que ainda vai entrar: fiado, contas a receber avulsas, cheques, boletos e parcelas de cartão."
       />
 
       {dadosRes.ok && (
@@ -194,6 +207,7 @@ export default async function FinanceiroReceberPage({
           loja={loja}
           hoje={hoje}
           padraoId={padraoId}
+          previsoes={previsoes}
           dados={dadosRes.data}
           papel={papel}
           lojas={lojasDoRecebimento}

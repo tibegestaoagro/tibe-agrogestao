@@ -7,7 +7,7 @@ import { veAPagina } from "@/lib/emporio/paginas";
 import { listarPedidosDePagamentoAction } from "@/lib/actions/emporio-aprovacoes";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
-import { FinanceiroAprovacoes } from "../../_components/financeiro-aprovacoes";
+import { FinanceiroAprovacoes, type GuardadoDoPedido, type ValorGuardado } from "../../_components/financeiro-aprovacoes";
 import { Paginacao, paginaDaUrl } from "../../_components/paginacao";
 import { PaginacaoDaUrl } from "../../_components/paginacao-da-url";
 import { TAMANHOS_DE_PAGINA, lerPaginacaoDaUrl } from "../../_components/paginacao-opcoes";
@@ -41,6 +41,19 @@ export default async function FinanceiroAprovacoesPage({
       : { status: "decididos", before: before || undefined, before_id: (before && beforeId) || undefined },
   );
   const pedidos = res.ok ? res.data.linhas : [];
+  // O que cada pedido guardou por conta (valor parcial, desconto, encargos, origens): a view não traz, o banco sim.
+  const comGuardado = pedidos.length
+    ? await db.emporioPaymentRequest.findMany({ where: { id: { in: pedidos.map((x) => x.id) } }, select: { id: true, pay_input: true } })
+    : [];
+  const guardados: Record<string, GuardadoDoPedido> = {};
+  for (const g of comGuardado) {
+    const bruto = g.pay_input;
+    if (!bruto || typeof bruto !== "object" || Array.isArray(bruto)) continue;
+    const o = bruto as { valores?: unknown; origens?: unknown };
+    const valores = Array.isArray(o.valores) ? (o.valores as ValorGuardado[]) : [];
+    const origens = Array.isArray(o.origens) ? o.origens.length : 0;
+    if (valores.length > 0 || origens > 0) guardados[g.id] = { valores, origens };
+  }
   // O cursor leva a data e o id do último: dois decididos no mesmo instante não se perdem na emenda.
   const ultimoPedido = res.ok && pedidos.length === res.data.per_page ? pedidos[pedidos.length - 1] : null;
   const ultimo = ultimoPedido?.decided_at ?? null;
@@ -77,7 +90,12 @@ export default async function FinanceiroAprovacoesPage({
         <PaginacaoDaUrl porPagina={porPagina} chavePorPagina="por_pagina" chavePagina="pagina" />
       )}
       {res.ok ? (
-        <FinanceiroAprovacoes pedidos={pedidos} podeDecidir={pode(papel, "conta")} decididos={status === "decididos"} />
+        <FinanceiroAprovacoes
+          pedidos={pedidos}
+          guardados={guardados}
+          podeDecidir={pode(papel, "conta")}
+          decididos={status === "decididos"}
+        />
       ) : (
         <EmptyState titulo="Não foi possível ler os pedidos">{res.message}</EmptyState>
       )}

@@ -95,6 +95,15 @@ export function RelatorioTurnoA4({ d }: { d: RelatorioTurno }) {
         ))}
       </section>
 
+      {d.lancamentos_diretos.length > 0 && (
+        <section className="bloco">
+          <div className="rot">Lançamentos diretos</div>
+          {d.lancamentos_diretos.map((p, k) => (
+            <Par key={k} r={p.forma} v={reaisBr(p.valor)} />
+          ))}
+        </section>
+      )}
+
       <section className="bloco">
         <div className="rot">Sangrias</div>
         {d.sangrias.length === 0 && <div className="vazio">Nenhuma sangria.</div>}

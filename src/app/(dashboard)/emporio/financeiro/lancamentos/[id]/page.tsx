@@ -10,6 +10,7 @@ import { dinheiroDaBaixa, encargosDaBaixa, pagoLiquido, situacaoDoTitulo, temEnc
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EstornarBaixaForm, EstornarLiquidacaoForm } from "../../../_components/estornar-baixa-form";
+import { EstornarDiretoForm } from "../../../_components/estornar-direto-form";
 import { CabecalhoDaTela } from "../../../_components/cabecalho-da-tela";
 import { ReclassificarForm } from "../../../_components/reclassificar-form";
 import { ExcecaoForm, LimparExcecaoBotao } from "../../../_components/excecao-form";
@@ -103,6 +104,9 @@ export default async function LancamentoPage({
       : [],
   );
   const hoje = hojeEmBrasilia();
+  // C18: o lançamento direto se estorna inteiro, pelo painel próprio; a baixa dele não tem o Estornar comum.
+  const baixaViva = baixas.find((b) => b.reverses_payment_id === null && b.reversed_at === null);
+  const podeEstornarDireto = podeEscrever && e.emporio_direct && e.status !== "cancelled" && !!baixaViva;
   const centavos = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
   // A liquidação pode reunir contas de outros lançamentos: conta as baixas dela inteira, não só as daqui.
   const idsDeLiquidacao = [...new Set(baixas.flatMap((b) => (b.settlement_id && !b.reverses_payment_id ? [b.settlement_id] : [])))];
@@ -131,6 +135,7 @@ export default async function LancamentoPage({
         acoes={
           podeEscrever && (
             <div className="flex flex-wrap gap-2">
+              {podeEstornarDireto && <EstornarDiretoForm id={e.id} descricao={nome} valor={valorDoLancamento} />}
               <ReclassificarForm
                 entryId={e.id}
                 nome={nome}
@@ -153,6 +158,11 @@ export default async function LancamentoPage({
           <dt className="text-sm text-texto-secundario">Situação</dt>
           <dd>
             <Badge variant={status.variant}>{status.rotulo}</Badge>
+            {e.emporio_direct && (
+              <Badge variant="blue" className="ml-2">
+                Lançamento direto
+              </Badge>
+            )}
           </dd>
         </div>
         <div>
@@ -210,7 +220,7 @@ export default async function LancamentoPage({
                 // O estorno de uma baixa com encargos grava os mesmos com o sinal trocado: o que importa é haver algum.
                 const comAjuste = temEncargosOuDesconto(b) || Math.abs(ajuste.interest + ajuste.fine + ajuste.other_charges + ajuste.discount) > 0;
                 const encargos = ajuste.interest + ajuste.fine + ajuste.other_charges;
-                // C18: o lançamento direto não se estorna pela baixa (a ação recusa); a tela dele é da Task 12.
+                // C18: o lançamento direto não se estorna pela baixa (a ação recusa): o painel dele fica no cabeçalho.
                 const podeEstornar = podeEscrever && !e.emporio_direct && !ehEstorno && comDinheiro.has(b.id) && restante > 0;
                 return (
                   <TableRow key={b.id}>

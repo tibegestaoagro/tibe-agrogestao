@@ -192,6 +192,15 @@ export default async function FinanceiroPagarPage({
     ...caixa.accounts.map((a) => ({ valor: `conta:${a.bank_account_id}`, rotulo: `Conta: ${a.name} (${reaisBr(a.balance)})` })),
   ];
 
+  // Os pagamentos que vieram de lançamento direto (a view do pago não traz a marca): selo e Estornar próprios.
+  const pagosDiretos =
+    ver === "pago" && resumoRes.ok && resumoRes.data.paid_items.length > 0
+      ? await db.financialEntry.findMany({
+          where: { id: { in: [...new Set(resumoRes.data.paid_items.map((i) => i.entry_id))] }, emporio_direct: true },
+          select: { id: true },
+        })
+      : [];
+
   return (
     <div className="space-y-6">
       {cabecalho}
@@ -237,7 +246,12 @@ export default async function FinanceiroPagarPage({
 
       {ver === "pago" ? (
         resumoRes.ok ? (
-          <PagosLista itens={resumoRes.data.paid_items} periodo={`De ${dataBr(periodo.de)} a ${dataBr(periodo.ate)}.`} />
+          <PagosLista
+            itens={resumoRes.data.paid_items}
+            periodo={`De ${dataBr(periodo.de)} a ${dataBr(periodo.ate)}.`}
+            diretos={pagosDiretos.map((d) => d.id)}
+            podeEstornarDireto={pode(papel, "dinheiro")}
+          />
         ) : (
           <EmptyState titulo="Não foi possível ler os pagamentos">{resumoRes.message}</EmptyState>
         )
@@ -259,6 +273,7 @@ export default async function FinanceiroPagarPage({
           podeGaveta={podeGaveta}
           podeAdiarECancelar={pode(papel, "dinheiro")}
           podeReclassificar={pode(papel, "dinheiro")}
+          podePrever={pode(papel, "gestor_da_loja") || pode(papel, "dinheiro")}
         />
       )}
     </div>

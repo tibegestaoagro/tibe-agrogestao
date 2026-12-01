@@ -61,7 +61,8 @@ export function EscolherCliente({
   /** Venda que nasce de orçamento: o cliente é o do orçamento, sem "Trocar" (Q382). */
   travado?: boolean;
   campo: CampoDoField;
-  consumidorFinal: { id: string; name: string };
+  /** Nulo: a janela não oferece o Consumidor final (a conta a receber avulsa não vale para ele). */
+  consumidorFinal: { id: string; name: string } | null;
   valor: ClienteEscolhido | null;
   /** Também chamado depois de "Completar cadastro" e de "Cadastrar novo". */
   onEscolher: (c: ClienteEscolhido) => void;
@@ -94,7 +95,7 @@ export function EscolherCliente({
   // A janela cobre a coluna do cliente: o motivo também vai dentro dela, onde a pessoa está olhando.
   const motivoNaJanela = pedirTroca && valor?.fixed ? pedirTroca.motivo : null;
 
-  const fixo = (
+  const fixo = consumidorFinal ? (
     <>
       {motivoNaJanela && (
         <p role="status" className="rounded-md bg-atencao-suave px-3 py-2 text-sm font-medium text-atencao-tinta">
@@ -116,7 +117,7 @@ export function EscolherCliente({
       <span className="text-xs text-texto-secundario">{AVISO_CONSUMIDOR_FINAL}</span>
     </button>
     </>
-  );
+  ) : undefined;
 
   // O que o quadro pede para completar: o aviso do plano 3, senão o cadastro incompleto.
   const pendencia = valor && (aviso ? aviso.message : valor.incomplete ? "Cadastro incompleto" : null);

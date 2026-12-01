@@ -20,6 +20,7 @@ import type { CaixaDaLoja } from "./caixas-da-loja";
 import { PagarContasForm, type OrigemDoDinheiro } from "./pagar-contas-form";
 import { AdiarVencimentoForm, CancelarContaForm } from "./conta-acoes";
 import { ReclassificarForm } from "./reclassificar-form";
+import { PreverForm } from "./prever-form";
 
 const ORIGEM_ROTULO: Record<ContaDaLista["origin"], string> = {
   vendeu_pagou: "Vendeu, Pagou",
@@ -43,7 +44,10 @@ export function ContasAPagar({
   podeGaveta = true,
   podeAdiarECancelar,
   podeReclassificar,
+  podePrever = false,
 }: {
+  /** Prever a liquidação é do Gestor da loja, do Financeiro, do Gerente geral e do Dono: o servidor confere de novo. */
+  podePrever?: boolean;
   /** Reclassificar exige `dinheiro` no servidor: a página decide e passa. */
   podeReclassificar: boolean;
   /** Adiar e cancelar conta exigem `dinheiro` no servidor: a página decide e passa. */
@@ -114,6 +118,7 @@ export function ContasAPagar({
               Vencida
             </Badge>
           )}
+          {c.expected_on && <span className="block text-xs text-texto-secundario">Previsto {dataBr(c.expected_on)}</span>}
         </TableCell>
         <TableCell>
           {c.cost_center ? (
@@ -149,6 +154,14 @@ export function ContasAPagar({
               />
             )}
             {c.can_correct && <CorrigirContaForm entryId={c.entry_id} nome={c.name} valor={c.open_amount} />}
+            {podePrever && (
+              <PreverForm
+                id={c.entry_id}
+                nome={c.name}
+                hoje={hoje}
+                titulos={[{ entry_id: c.entry_id, rotulo: "Conta a pagar", open: c.open_amount, previsao: c.expected_on }]}
+              />
+            )}
             {podeAdiarECancelar && <AdiarVencimentoForm entryId={c.entry_id} nome={c.name} vencimento={c.due_date} />}
             {podeAdiarECancelar && c.paid_amount === 0 && <CancelarContaForm entryId={c.entry_id} nome={c.name} />}
           </div>

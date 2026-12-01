@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { NomeDoFornecedor } from "./amarras";
+import { EstornarDiretoForm } from "./estornar-direto-form";
 
 const ORIGEM_ROTULO: Record<PagamentoView["origin"], string> = {
   vendeu_pagou: "Vendeu, Pagou",
@@ -15,7 +16,20 @@ const ORIGEM_ROTULO: Record<PagamentoView["origin"], string> = {
 };
 
 /** "Pago no período" do A pagar: do mais recente ao mais antigo, como o servidor devolve. */
-export function PagosLista({ itens, periodo }: { itens: PagamentoView[]; periodo: string }) {
+export function PagosLista({
+  itens,
+  periodo,
+  diretos = [],
+  podeEstornarDireto = false,
+}: {
+  itens: PagamentoView[];
+  periodo: string;
+  /** Os lançamentos (entry_id) que são lançamento direto: levam o selo e o Estornar próprio. */
+  diretos?: string[];
+  /** Só quem tem o papel dinheiro estorna lançamento direto. */
+  podeEstornarDireto?: boolean;
+}) {
+  const ehDireto = new Set(diretos);
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold text-texto">Pago no período</h2>
@@ -32,6 +46,7 @@ export function PagosLista({ itens, periodo }: { itens: PagamentoView[]; periodo
               <TableHead>Origem</TableHead>
               <TableHead>Saiu de</TableHead>
               <TableHead>Valor</TableHead>
+              {podeEstornarDireto && diretos.length > 0 && <TableHead>Ações</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -40,6 +55,11 @@ export function PagosLista({ itens, periodo }: { itens: PagamentoView[]; periodo
                 <TableCell>{dataBr(p.paid_on)}</TableCell>
                 <TableCell className="font-medium text-texto">
                   {p.name}
+                  {ehDireto.has(p.entry_id) && (
+                    <Badge variant="blue" className="ml-2">
+                      Lançamento direto
+                    </Badge>
+                  )}
                   {p.is_reversal && (
                     <Badge variant="red" className="ml-2">
                       Estorno
@@ -63,6 +83,15 @@ export function PagosLista({ itens, periodo }: { itens: PagamentoView[]; periodo
                 </TableCell>
                 <TableCell>{p.source_label}</TableCell>
                 <TableCell>{reaisBr(p.amount)}</TableCell>
+                {podeEstornarDireto && diretos.length > 0 && (
+                  <TableCell>
+                    {ehDireto.has(p.entry_id) && !p.is_reversal && !p.reversed ? (
+                      <EstornarDiretoForm id={p.entry_id} descricao={p.name} valor={p.amount} />
+                    ) : (
+                      "-"
+                    )}
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>
