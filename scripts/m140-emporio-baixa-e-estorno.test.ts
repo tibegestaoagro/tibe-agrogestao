@@ -232,6 +232,22 @@ async function main() {
     ]);
     check("duas chamadas simultâneas com a mesma chave: as duas respondem bem", [pa.status, pb.status].every((s) => s === 200 || s === 201), `${pa.status} ${pb.status} ${j(pa.corpo)} ${j(pb.corpo)}`);
     check("e só um estorno existe", (await prisma.financialPayment.count({ where: { reverses_payment_id: idP3b } })) === 1);
+    // Corrida do teto: dois estornos parciais de 300 sobre uma baixa de 400, com chaves DIFERENTES.
+    const E3c = await titulo(400, "Corrida do teto");
+    const p3c = await pagar({ entry_ids: [E3c], from: { bank_account_id: B1 } });
+    const idP3c = String(p3c.corpo.data?.payments?.[0]?.financial_payment_id);
+    const [ca, cb] = await Promise.all([
+      estornar(T.tok.owner, idP3c, { operation_key: `m140-${stamp}-teto-a`, reason: "Corrida A", amount: 300 }),
+      estornar(T.tok.owner, idP3c, { operation_key: `m140-${stamp}-teto-b`, reason: "Corrida B", amount: 300 }),
+    ]);
+    const statusCorrida = [ca.status, cb.status].sort();
+    check(
+      "dois estornos de 300 em paralelo sobre uma baixa de 400: um 201 e um 422 AMOUNT_EXCEEDS_REVERSIBLE (nenhum 500)",
+      statusCorrida[0] === 201 && statusCorrida[1] === 422 && [ca, cb].some((r) => erroDe(r, 422, "amount", "AMOUNT_EXCEEDS_REVERSIBLE")),
+      `${ca.status} ${cb.status} ${j(ca.corpo).slice(0, 200)} ${j(cb.corpo).slice(0, 200)}`,
+    );
+    const somaEstornos = (await prisma.financialPayment.aggregate({ where: { reverses_payment_id: idP3c }, _sum: { amount: true } }))._sum.amount?.toNumber() ?? 0;
+    check("a soma dos estornos da baixa no banco é no máximo 400 (aqui, exatamente 300)", Math.abs(somaEstornos) <= 400 && somaEstornos === -300, String(somaEstornos));
     const semMotivo = await estornar(T.tok.owner, idP3, { operation_key: `m140-${stamp}-sm`, reason: "   ", amount: 100 });
     check("estorno sem motivo: 422 REASON_REQUIRED no campo reason", erroDe(semMotivo, 422, "reason", "REASON_REQUIRED"), `${semMotivo.status} ${j(semMotivo.corpo)}`);
     const semMotivo2 = await estornar(T.tok.owner, idP3, { operation_key: `m140-${stamp}-sm2`, amount: 100 });
