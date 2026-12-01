@@ -36,6 +36,12 @@ paths:
 - **`fail()` tem um 4º parâmetro, `field`, e ele é a diferença entre a recusa
   aparecer no campo ou no rodapé.** Toda recusa que pertence a um campo precisa
   dele: `fail("DUPLICATE_EMAIL", "...", 409, "email")`. O nome é o da API.
+- **`fail()` e `apiError()` têm um 5º parâmetro opcional, `details`** (objeto
+  simples), que sai como `error.details`. É aditivo: as recusas existentes não
+  mudam, e quem não o usa não o emite. Hoje só `SALDO_NEGATIVO_CONFIRMAR` (409)
+  o usa, com `saldo_atual` e `saldo_resultante`, para a tela pedir a confirmação
+  e reenviar com `confirmar_saldo_negativo: true`. `respostaDaAction`
+  (`src/lib/emporio/rota.ts`) já o repassa.
 - Rotas de negócio (`/api/v1/*`) autenticam por **sessão**: use o guard
   padrão:
 

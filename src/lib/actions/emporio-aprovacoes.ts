@@ -91,6 +91,7 @@ export async function aprovarPedidoDePagamentoAction(
   db: TenantPrismaClient,
   ator: Ator,
   id: string,
+  opts: { confirmar_saldo_negativo?: boolean } = {},
 ): Promise<ActionResult<PedidoDePagamentoView>> {
   const neg = await exigir(db, ator, "conta", "aprovar pagamentos");
   if (neg) return neg;
@@ -128,6 +129,7 @@ export async function aprovarPedidoDePagamentoAction(
           entry_ids: p.entry_ids,
           from: { establishment_id: p.establishment_id, bank_account_id: p.bank_account_id },
           cash_register_id: p.cash_register_id,
+          confirmar_saldo_negativo: opts?.confirmar_saldo_negativo === true,
         },
         { pagoPor: ator },
       );
