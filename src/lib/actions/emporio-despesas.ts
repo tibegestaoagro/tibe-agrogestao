@@ -1891,6 +1891,10 @@ export type ResumoAPagar = {
 /** Uma linha de "Pago no período" (A pagar). */
 export type PagamentoView = {
   id: string;
+  /** Entrega 2a (aditivo): é um estorno (valor negativo) e este é o motivo; `reversed` marca a baixa estornada por inteiro. */
+  is_reversal: boolean;
+  reason: string | null;
+  reversed: boolean;
   /** Dia de calendário (AAAA-MM-DD) em Brasília. */
   paid_on: string;
   entry_id: string;
@@ -1964,6 +1968,9 @@ export async function resumoDoAPagarAction(
     const v = viewDaEntrada.get(p.entry.id) as ContaAPagarView;
     return {
       id: p.id,
+      is_reversal: p.reverses_payment_id !== null,
+      reason: p.reversal_reason,
+      reversed: p.reversed_at !== null,
       paid_on: diaIso(inicioDoDiaEmSaoPaulo(p.paid_at)),
       entry_id: p.entry.id,
       name: v.name,

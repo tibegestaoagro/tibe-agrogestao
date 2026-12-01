@@ -512,7 +512,7 @@ async function leituraFinanceiraDoCliente(
   const vendaViva = { status: "concluida" as const };
 
   const fiado = await listarFiadoAction(db, ator, { customer_id: customerId });
-  const [cheques, boletos, pagamentos, fiados, devolucoes] = await Promise.all([
+  const [cheques, boletos, pagamentos, fiados, devolucoes, estornos] = await Promise.all([
     db.emporioCheck.findMany({
       where: { customer_id: customerId, sale: vendaViva, ...daLoja },
       include: { establishment: nome, sale: { select: { number: true } } },
@@ -537,14 +537,49 @@ async function leituraFinanceiraDoCliente(
       },
       include: {
         sale: { select: { number: true } },
-        financial_payment: { select: { entry: { select: { establishment_id: true, establishment: nome } } } },
+        financial_payment: {
+          select: {
+            id: true,
+            settlement_id: true,
+            reversed_at: true,
+            amount: true,
+            reversals: { select: { amount: true } },
+            entry: { select: { establishment_id: true, establishment: nome } },
+          },
+        },
       },
     }),
     db.emporioSaleReturn.findMany({
       where: { refund_kind: "dinheiro", sale: { customer_id: customerId, ...vendaViva, ...daLoja } },
       include: { sale: { select: { number: true, establishment_id: true, establishment: nome } } },
     }),
+    // Entrega 2a: o estorno de um recebimento de fiado devolve o dinheiro (saída) e abate do Recebido.
+    db.cashMovement.findMany({
+      where: {
+        origin: "estorno_baixa",
+        direction: "saida",
+        financial_payment: { entry: { emporio_customer_id: customerId, ...daLoja } },
+        OR: [{ sale_id: null }, { sale: vendaViva }],
+      },
+      include: {
+        sale: { select: { number: true } },
+        financial_payment: { select: { entry: { select: { establishment_id: true, establishment: nome } } } },
+      },
+    }),
   ]);
+  // Quantas baixas cada liquidação de recebimento reúne (a de uma só não oferece "Estornar liquidação").
+  const idsDeLiquidacao = [...new Set(fiados.flatMap((m) => (m.financial_payment?.settlement_id ? [m.financial_payment.settlement_id] : [])))];
+  const baixasPorLiquidacao = new Map(
+    idsDeLiquidacao.length
+      ? (
+          await db.financialPayment.groupBy({
+            by: ["settlement_id"],
+            where: { settlement_id: { in: idsDeLiquidacao }, reverses_payment_id: null },
+            _count: { _all: true },
+          })
+        ).flatMap((g) => (g.settlement_id ? [[g.settlement_id, g._count._all] as const] : []))
+      : [],
+  );
 
   const doCliente = { customer_id: customerId };
   const itens: RecebimentoView[] = [
@@ -575,6 +610,33 @@ async function leituraFinanceiraDoCliente(
         establishment_name: e?.establishment?.name ?? null,
         amount: Number(m.amount),
         scheduled: agendado(m.occurred_at),
+        payment_id: m.financial_payment?.id,
+        reversible: m.financial_payment
+          ? (centavos(Number(m.financial_payment.amount)) +
+              m.financial_payment.reversals.reduce((s, r) => s + centavos(Number(r.amount)), 0)) /
+            100
+          : 0,
+        settlement_id: m.financial_payment?.settlement_id ?? null,
+        settlement_count: m.financial_payment?.settlement_id ? (baixasPorLiquidacao.get(m.financial_payment.settlement_id) ?? 1) : 1,
+        reversed: m.financial_payment?.reversed_at != null,
+      };
+    }),
+    ...estornos.map((m): RecebimentoView => {
+      const e = m.financial_payment?.entry;
+      return {
+        id: m.id,
+        kind: "estorno",
+        occurred_on: diaIso(inicioDoDiaEmSaoPaulo(m.occurred_at)),
+        ...doCliente,
+        customer_name: null,
+        sale_id: m.sale_id,
+        sale_number: m.sale?.number ?? null,
+        establishment_id: e?.establishment_id ?? null,
+        establishment_name: e?.establishment?.name ?? null,
+        // Linha negativa, como a devolução: a lista soma o mesmo que o cartão Recebido.
+        amount: -Number(m.amount),
+        scheduled: agendado(m.occurred_at),
+        reason: m.notes,
       };
     }),
     ...boletos

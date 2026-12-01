@@ -656,6 +656,9 @@ export default async function CaixaPage({
                     <TableCell>
                       {/* Bloco porque a célula força inline-flex no link filho direto: sem ele, o link cola no rótulo. */}
                       <span className="block">{ORIGEM_CAIXA_ROTULO[m.origin] ?? m.origin}</span>
+                      {m.origin === "estorno_baixa" && m.notes && (
+                        <span className="block text-xs text-texto-secundario">Motivo: {m.notes}</span>
+                      )}
                       {m.sale_id && m.sale_number != null ? (
                         <VendaLink id={m.sale_id} numero={m.sale_number} className="block text-xs" />
                       ) : m.sale_id ? (
@@ -667,7 +670,7 @@ export default async function CaixaPage({
                     <TableCell className={entrada ? "text-sucesso-tinta" : "text-perigo-tinta"}>
                       {entrada ? "+" : "-"} {reaisBr(m.amount)}
                     </TableCell>
-                    <TableCell className="max-w-xs text-sm">{m.notes ?? "-"}</TableCell>
+                    <TableCell className="max-w-xs text-sm">{m.origin === "estorno_baixa" ? "-" : (m.notes ?? "-")}</TableCell>
                   </TableRow>
                 );
               })}

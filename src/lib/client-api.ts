@@ -4,7 +4,7 @@
 
 type ApiResult<T> =
   | { ok: true; data: T }
-  | { ok: false; code: string; message: string; field?: string };
+  | { ok: false; code: string; message: string; field?: string; details?: Record<string, unknown> };
 
 async function request<T>(
   method: string,
@@ -26,6 +26,11 @@ async function request<T>(
       // borda (proxy, CDN, rota antiga), e um `field` que nao seja string
       // viraria chave de objeto estranha no painel.
       field: typeof json?.error?.field === "string" ? json.error.field : undefined,
+      // Aditivo: so o SALDO_NEGATIVO_CONFIRMAR traz `details` (os dois saldos); objeto simples ou nada.
+      details:
+        json?.error?.details && typeof json.error.details === "object" && !Array.isArray(json.error.details)
+          ? (json.error.details as Record<string, unknown>)
+          : undefined,
     };
   }
   return { ok: true, data: json?.data as T };

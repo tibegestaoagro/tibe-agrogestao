@@ -13,6 +13,7 @@ export const FORMA_DO_RECEBIMENTO: Record<RecebimentoView["kind"], string> = {
   cheque: "Cheque",
   boleto: "Boleto",
   devolucao: "Devolução em dinheiro",
+  estorno: "Estorno de recebimento",
 };
 
 /** "Recebido no período" do A receber: do mais recente ao mais antigo, como o servidor devolve. */

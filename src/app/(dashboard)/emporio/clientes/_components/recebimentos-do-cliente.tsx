@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { VendaLink } from "../../_components/amarras";
+import { EstornarBaixaForm, EstornarLiquidacaoForm } from "../../_components/estornar-baixa-form";
 import { CHEQUE_SITUACAO_ROTULO } from "../../_components/venda-rotulos";
 
 const FORMA: Record<RecebimentoView["kind"], string> = {
@@ -20,6 +21,7 @@ const FORMA: Record<RecebimentoView["kind"], string> = {
   cheque: "Cheque",
   boleto: "Boleto",
   devolucao: "Devolução em dinheiro",
+  estorno: "Estorno de recebimento",
 };
 
 type Pagina = { items: RecebimentoView[]; next_before: string | null };
@@ -32,10 +34,16 @@ export function RecebimentosDoCliente({
   customerId,
   iniciais,
   proximo,
+  podeEstornar = false,
+  hoje,
 }: {
   customerId: string;
   iniciais: RecebimentoView[];
   proximo: string | null;
+  /** Estornar exige `dinheiro` no servidor (e é esse mesmo papel que escolhe a data): a página decide e passa. */
+  podeEstornar?: boolean;
+  /** "AAAA-MM-DD" de hoje em Brasília. */
+  hoje: string;
 }) {
   const [itens, setItens] = useState<RecebimentoView[]>(iniciais);
   const [antes, setAntes] = useState<string | null>(proximo);
@@ -72,6 +80,7 @@ export function RecebimentosDoCliente({
               <TableHead>Forma</TableHead>
               <TableHead>Loja</TableHead>
               <TableHead>Valor</TableHead>
+              {podeEstornar && <TableHead>Ações</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -88,6 +97,14 @@ export function RecebimentosDoCliente({
                 <TableCell>{r.sale_id ? <VendaLink id={r.sale_id} numero={r.sale_number} /> : "-"}</TableCell>
                 <TableCell>
                   {FORMA[r.kind]}
+                  {r.reversed && (
+                    <Badge variant="gray" className="ml-2">
+                      Estornado
+                    </Badge>
+                  )}
+                  {r.kind === "estorno" && r.reason && (
+                    <span className="block text-xs text-texto-secundario">Motivo: {r.reason}</span>
+                  )}
                   {r.kind === "cheque" && r.check_status && (
                     <Badge variant={r.check_status === "compensado" && !r.scheduled ? "green" : "amber"} className="ml-2">
                       {r.check_status === "compensado" && r.scheduled
@@ -106,6 +123,31 @@ export function RecebimentosDoCliente({
                     reaisBr(r.amount)
                   )}
                 </TableCell>
+                {podeEstornar && (
+                  <TableCell>
+                    {r.kind === "fiado" && r.payment_id && (r.reversible ?? 0) > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        <EstornarBaixaForm
+                          paymentId={r.payment_id}
+                          descricao={`Recebimento de ${reaisBr(r.amount)} em ${dataBr(r.occurred_on)}`}
+                          restante={r.reversible as number}
+                          hoje={hoje}
+                          podeMudarData
+                        />
+                        {r.settlement_id && (r.settlement_count ?? 1) > 1 && (
+                          <EstornarLiquidacaoForm
+                            settlementId={r.settlement_id}
+                            quantas={r.settlement_count as number}
+                            hoje={hoje}
+                            podeMudarData
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      "-"
+                    )}
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>

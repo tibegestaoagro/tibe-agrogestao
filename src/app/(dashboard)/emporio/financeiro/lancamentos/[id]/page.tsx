@@ -3,10 +3,13 @@ import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
-import { dataBr } from "@/lib/emporio/datas";
+import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { decToNum } from "@/lib/serialize";
 import { reaisBr } from "@/lib/numero-br";
+import { pagoLiquido, situacaoDoTitulo } from "@/lib/emporio/baixas";
 import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { EstornarBaixaForm, EstornarLiquidacaoForm } from "../../../_components/estornar-baixa-form";
 import { CabecalhoDaTela } from "../../../_components/cabecalho-da-tela";
 import { ReclassificarForm } from "../../../_components/reclassificar-form";
 import { ExcecaoForm, LimparExcecaoBotao } from "../../../_components/excecao-form";
@@ -76,6 +79,46 @@ export default async function LancamentoPage({
       e.emporio_override_cash !== null);
   const status = STATUS[e.status] ?? { rotulo: e.status, variant: "gray" as const };
 
+  // As baixas e os estornos do lançamento, do mais antigo ao mais novo (a negativa fica ao lado da original).
+  const baixas = await db.financialPayment.findMany({
+    where: { entry_id: e.id },
+    orderBy: [{ paid_at: "asc" }, { created_at: "asc" }],
+    include: { reversals: { select: { amount: true } } },
+  });
+  const valorDoLancamento = decToNum(e.amount) ?? 0;
+  const pago = pagoLiquido(baixas);
+  const situacao = situacaoDoTitulo(valorDoLancamento, pago);
+  // Só a baixa que mexeu em caixa (pagamento de despesa ou recebimento de fiado) se estorna por aqui.
+  const comDinheiro = new Set(
+    baixas.length
+      ? (
+          await db.cashMovement.findMany({
+            where: {
+              financial_payment_id: { in: baixas.map((b) => b.id) },
+              origin: { in: ["pagamento_despesa", "recebimento_fiado"] },
+            },
+            select: { financial_payment_id: true },
+          })
+        ).flatMap((m) => (m.financial_payment_id ? [m.financial_payment_id] : []))
+      : [],
+  );
+  const hoje = hojeEmBrasilia();
+  const centavos = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
+  // A liquidação pode reunir contas de outros lançamentos: conta as baixas dela inteira, não só as daqui.
+  const idsDeLiquidacao = [...new Set(baixas.flatMap((b) => (b.settlement_id && !b.reverses_payment_id ? [b.settlement_id] : [])))];
+  const vivasPorLiquidacao = new Map(
+    idsDeLiquidacao.length
+      ? (
+          await db.financialPayment.groupBy({
+            by: ["settlement_id"],
+            where: { settlement_id: { in: idsDeLiquidacao }, reverses_payment_id: null },
+            _count: { _all: true },
+          })
+        ).flatMap((g) => (g.settlement_id ? [[g.settlement_id, g._count._all] as const] : []))
+      : [],
+  );
+  const porId = new Map(baixas.map((b) => [b.id, b]));
+
   return (
     <div className="space-y-6">
       <CabecalhoDaTela
@@ -131,6 +174,97 @@ export default async function LancamentoPage({
           </div>
         )}
       </dl>
+
+      {baixas.length > 0 && (
+        <section className="space-y-3" aria-labelledby="titulo-baixas">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 id="titulo-baixas" className="text-lg font-semibold text-texto">
+              Baixas
+            </h2>
+            <Badge variant={situacao === "liquidada" ? "green" : situacao === "parcial" ? "amber" : "gray"}>
+              {situacao === "liquidada" ? "Liquidada" : situacao === "parcial" ? "Parcial" : "Aberta"}
+            </Badge>
+            <span className="text-sm text-texto-secundario">
+              Pago {reaisBr(pago)} de {reaisBr(valorDoLancamento)}
+            </span>
+          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Data</TableHead>
+                <TableHead>Baixa</TableHead>
+                <TableHead>Valor</TableHead>
+                {podeEscrever && <TableHead>Ações</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {baixas.map((b) => {
+                const valor = decToNum(b.amount) ?? 0;
+                const ehEstorno = b.reverses_payment_id !== null;
+                const jaVoltou = b.reversals.reduce((s, r) => s - centavos(decToNum(r.amount) ?? 0), 0);
+                const restante = (centavos(valor) - jaVoltou) / 100;
+                const quantas = b.settlement_id ? (vivasPorLiquidacao.get(b.settlement_id) ?? 0) : 0;
+                const podeEstornar = podeEscrever && !ehEstorno && comDinheiro.has(b.id) && restante > 0;
+                return (
+                  <TableRow key={b.id}>
+                    <TableCell>{dataBr(b.paid_at.toISOString())}</TableCell>
+                    <TableCell>
+                      {ehEstorno ? (
+                        <>
+                          <Badge variant="red">Estorno</Badge>
+                          {b.reverses_payment_id && porId.get(b.reverses_payment_id) && (
+                            <span className="ml-2 text-xs text-texto-secundario">
+                              da baixa de {dataBr((porId.get(b.reverses_payment_id) as { paid_at: Date }).paid_at.toISOString())}
+                            </span>
+                          )}
+                          {b.reversal_reason && (
+                            <span className="block text-xs font-normal text-texto-secundario">Motivo: {b.reversal_reason}</span>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          Baixa
+                          {b.reversed_at && (
+                            <Badge variant="gray" className="ml-2">
+                              Estornada
+                            </Badge>
+                          )}
+                        </>
+                      )}
+                    </TableCell>
+                    <TableCell className={ehEstorno ? "text-perigo-tinta" : undefined}>{reaisBr(valor)}</TableCell>
+                    {podeEscrever && (
+                      <TableCell>
+                        {podeEstornar ? (
+                          <div className="flex flex-wrap gap-2">
+                            <EstornarBaixaForm
+                              paymentId={b.id}
+                              descricao={`Baixa de ${reaisBr(valor)} em ${dataBr(b.paid_at.toISOString())}`}
+                              restante={restante}
+                              hoje={hoje}
+                              podeMudarData={podeEscrever}
+                            />
+                            {b.settlement_id && quantas > 1 && (
+                              <EstornarLiquidacaoForm
+                                settlementId={b.settlement_id}
+                                quantas={quantas}
+                                hoje={hoje}
+                                podeMudarData={podeEscrever}
+                              />
+                            )}
+                          </div>
+                        ) : (
+                          "-"
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </section>
+      )}
 
       {despesa && (
         <section className="space-y-3" aria-labelledby="titulo-excecao">
