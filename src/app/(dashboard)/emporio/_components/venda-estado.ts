@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { apiGet } from "@/lib/client-api";
+import { mascararDocumentoDoEmitente } from "./cheque-campos";
 import {
   adquirentesComTaxa,
   datasDasParcelas,
@@ -342,7 +343,7 @@ export function inicialDaVenda(
         chequeBanco: p.check?.bank ?? "",
         chequeAgencia: p.check?.agency ?? "",
         chequeConta: p.check?.account ?? "",
-        chequeDocumento: p.check?.holder_document ?? "",
+        chequeDocumento: mascararDocumentoDoEmitente(p.check?.holder_document ?? ""),
         chequeObs: p.check?.notes ?? "",
         chequeBomPara: p.check?.good_for ? p.check.good_for.slice(0, 10) : "",
         chequeTitular: p.check?.holder_name ?? "",

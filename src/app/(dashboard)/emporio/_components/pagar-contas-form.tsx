@@ -114,6 +114,11 @@ export function PagarContasForm({
   // Os cheques escolhidos para pagar a conta. Só valem com UMA conta marcada (o servidor recusa o lote: CHECK_SINGLE_ENTRY).
   const [marcadosDeCheque, setMarcadosDeCheque] = useState<string[]>([]);
   const podeComCheque = contas.length === 1;
+  // Deixou de ser UMA conta marcada: as marcas somem de verdade (senão voltariam sozinhas ao voltar a uma conta).
+  if (!podeComCheque && marcadosDeCheque.length > 0) {
+    setMarcadosDeCheque([]);
+    setDigitados({});
+  }
   const escolhidos = podeComCheque ? cheques.filter((c) => marcadosDeCheque.includes(c.id)) : [];
   const chequeCent = escolhidos.reduce((s, c) => s + cent(c.amount), 0);
   // Só a saída da gaveta de uma loja mexe em caixa; conta bancária nunca vê o campo.
@@ -132,9 +137,10 @@ export function PagarContasForm({
   const descontoCent = comAjuste ? lerCent(desconto) : 0;
   const encargosCent = comAjuste ? lerCent(juros) + lerCent(multa) + lerCent(outros) : 0;
   const dinheiroDoAlvoCent = alvo ? Math.round((valorDe(alvo) ?? 0) * 100) : 0;
-  const principalDoAlvoCent = alvo
-    ? Math.max(0, Math.min(cent(alvo.open_amount), dinheiroDoAlvoCent + descontoCent - encargosCent))
-    : 0;
+  // O principal que o dinheiro quita (sem teto, para o submit conferir com a régua do servidor) e o que a conta abate
+  // no total: esse principal (até o aberto) mais os cheques, que abatem direto o principal.
+  const principalDoDinheiroCent = alvo ? Math.max(0, dinheiroDoAlvoCent + descontoCent - encargosCent) : 0;
+  const principalDoAlvoCent = alvo ? Math.min(cent(alvo.open_amount), principalDoDinheiroCent) + chequeCent : 0;
   const extrasCent = extras.reduce((s, x) => s + lerCent(x.valor), 0);
 
   /** Mexeu no ajuste: o valor da conta acompanha o dinheiro que a quita (aberto mais encargos menos desconto). */
@@ -168,7 +174,8 @@ export function PagarContasForm({
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
     if (contas.length === 0) novos.valores = "Escolha ao menos uma conta para pagar.";
-    else {
+    // Cheque que passa da conta: a recusa é do `check_ids`, e o valor em dinheiro não é o problema.
+    else if (!chequePassaDaConta) {
       for (const c of contas) {
         const v = valorDe(c);
         if (v === null || v < 0 || (v === 0 && !soCheque)) {
@@ -178,6 +185,11 @@ export function PagarContasForm({
         const ajustada = comAjuste && alvo?.entry_id === c.entry_id;
         if (!ajustada && Math.round(v * 100) + chequeCent > Math.round(c.open_amount * 100)) {
           novos.valores = `${c.name}: o valor passa do que falta (${reaisBr(c.open_amount)}).`;
+          break;
+        }
+        // Com ajuste, o servidor confere o principal da baixa mais os cheques contra o aberto.
+        if (ajustada && chequeCent > 0 && principalDoDinheiroCent + chequeCent > Math.round(c.open_amount * 100)) {
+          novos.valores = `${c.name}: o dinheiro e os cheques passam do que falta (${reaisBr(c.open_amount)}).`;
           break;
         }
       }
