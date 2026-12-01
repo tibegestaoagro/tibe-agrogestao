@@ -8,7 +8,7 @@ import { dataIso } from "@/lib/emporio/venda-schema";
 
 /**
  * POST /api/v1/emporio/checks/:id/temporary-return  { reason, good_for }: o banco devolveu o cheque depositado, mas ele
- * será reapresentado na nova previsão. A dívida do cliente segue quitada (a action confere a permissão).
+ * será reapresentado na nova previsão. A dívida do cliente segue quitada. A action exige gestor da loja ou Financeiro (permissão `dinheiro`) e recusa previsão antes de hoje.
  */
 
 const schema = z.object({

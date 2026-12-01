@@ -500,6 +500,13 @@ async function main() {
     check("pedido_de_aprovacao_so_com_cheque_sem_from: 201 waiting_approval", p10f.status === 201 && p10f.corpo?.data?.waiting_approval === true, `${p10f.status} ${j(p10f.corpo)}`);
     const ped10 = await P.emporioPaymentRequest.findFirst({ where: { tenant_id: t.id, entry_ids: { has: d10f } }, orderBy: { created_at: "desc" } });
     check("o pedido guarda os cheques e fica sem origem", ped10?.pay_input?.check_ids?.[0] === s10f.id && ped10.establishment_id === null && ped10.bank_account_id === null, j(ped10));
+    const { viewDoPedidoDePagamento } = await import("@/lib/emporio/pedido-pagamento");
+    const vp10 = ped10 ? await viewDoPedidoDePagamento(db, ped10.id) : null;
+    check("pedido_de_aprovacao_so_com_cheque_mostra_o_valor_do_cheque: a view traz pay_input.check_total 1000 e total segue 0",
+      vp10?.pay_input?.check_total === 1000 && vp10.total === 0, j(vp10?.pay_input));
+    const h10 = ped10 ? await P.emporioAuditLog.findFirst({ where: { tenant_id: t.id, target_id: ped10.id, action: "pagamento.pedir" } }) : null;
+    check("pedido_de_aprovacao_so_com_cheque_mostra_o_valor_do_cheque: o Histórico diz o dinheiro e o cheque",
+      /R\$\s0,00 em dinheiro e R\$\s1\.000,00 em cheque/.test(h10?.summary ?? ""), h10?.summary);
     const ap10 = ped10 ? await aprovar(ped10.id) : ({ status: 0, corpo: {} } as Resp);
     check("a aprovação paga só com o cheque: 200, repassado, conta paga", ap10.status === 200 && (await doCheque(s10f.id)).status === "repassado" && (await statusDe(d10f)) === "paid",
       `${ap10.status} ${j(ap10.corpo?.error)}`);

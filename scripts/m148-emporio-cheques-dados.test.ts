@@ -349,6 +349,9 @@ async function main() {
     check("temporaria sem nova previsão recusa 422 em good_for", erroDe(semData, 422, "good_for"), `${semData.status} ${j(semData.corpo?.error)}`);
     const dataRuim = await temporaria(A, t6.id, { reason: "Sem fundos", good_for: "31/12/2026" });
     check("temporaria com data inválida recusa 422 em good_for", erroDe(dataRuim, 422, "good_for"), `${dataRuim.status} ${j(dataRuim.corpo?.error)}`);
+    const noPassado = await temporaria(A, t6.id, { reason: "Sem fundos", good_for: emDias(-1) });
+    check("temporaria_com_previsao_no_passado_recusa: 422 em good_for", erroDe(noPassado, 422, "good_for") && String(noPassado.corpo?.error?.message).includes("antes de hoje"), `${noPassado.status} ${j(noPassado.corpo?.error)}`);
+    check("e o cheque segue depositado, sem nova previsão", (await lerCheque(t6.id)).status === "depositado" && (await lerCheque(t6.id)).represent_count === 0);
     const semMotivo = await temporaria(A, t6.id, { good_for: emDias(9) });
     check("temporaria sem motivo recusa 422 em reason", erroDe(semMotivo, 422, "reason"), `${semMotivo.status} ${j(semMotivo.corpo?.error)}`);
     check("as recusas não mexeram: segue depositado", (await lerCheque(t6.id)).status === "depositado");

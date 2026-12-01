@@ -3050,6 +3050,9 @@ export async function chequeDevolvidoTemporarioAction(
   if (!(novaData instanceof Date) || Number.isNaN(novaData.getTime())) {
     return fail("VALIDATION_ERROR", "Informe a nova previsão de depósito do cheque.", 422, "good_for");
   }
+  if (hojeEmBrasilia(novaData).getTime() < hojeEmBrasilia().getTime()) {
+    return fail("VALIDATION_ERROR", "A nova previsão não pode ser antes de hoje.", 422, "good_for");
+  }
 
   try {
     await db.$transaction(async (tx) => {

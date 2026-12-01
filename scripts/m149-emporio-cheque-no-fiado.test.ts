@@ -264,6 +264,25 @@ async function main() {
     check("estorno_individual_de_baixa_com_cheque_recusa_CHECK_IN_PAYMENT: 409", erroDe(ind, 409, undefined, "CHECK_IN_PAYMENT"), `${ind.status} ${j(ind.corpo?.error)}`);
     check("e nada foi estornado", (await baixasDoCheque(id8)).length === 1 && (await statusDe(e8)) === "paid");
 
+    // Liquidação mista (dinheiro 300 + cheque 700) cujo cheque já voltou.
+    const c8b = await novoCliente("c8b");
+    const [e8b] = await titulos(c8b, [1000]);
+    const r8b = await receberRota({
+      operation_key: chave("n8b"), customer_id: c8b,
+      linhas: [{ method: "dinheiro", amount: 300 }, { method: "cheque", amount: 700, check: cheque() }],
+    });
+    const id8b: string = r8b.corpo?.data?.check_ids?.[0];
+    await depositar(id8b);
+    const vol8b = await chamar(tok, R.voltou, "POST", `emporio/checks/${id8b}/return`, { reason: "Sem fundos" }, id8b);
+    check("o cheque da liquidação mista voltou", vol8b.status === 200 && (await statusDe(e8b)) === "pending", `${vol8b.status} ${j(vol8b.corpo?.error)}`);
+    // Achado do juiz 2: a premissa "a liquidação recusa PAYMENT_ALREADY_REVERSED" não se confirma. A liquidação só estorna as baixas
+    // vivas, então depois do cheque voltar ela estorna a parte em dinheiro e segue (nada a recusar, nada a trocar de mensagem).
+    const est8b = await chamar(tok, R.estornarLiq, "POST", `emporio/settlements/${r8b.corpo?.data?.settlement_id}/reverse`, { operation_key: chave("e8b"), reason: "Engano" }, String(r8b.corpo?.data?.settlement_id));
+    const inversos: Dado[] = await P.cashMovement.findMany({ where: { tenant_id: t.id, reverses_movement_id: { not: null } }, orderBy: { created_at: "desc" } });
+    check("estornar_liquidacao_mista_depois_do_cheque_voltar_estorna_so_o_dinheiro: 201, um inverso de 300 na gaveta", est8b.status === 201 && Number(inversos[0]?.amount) === 300, `${est8b.status} ${j(est8b.corpo?.error)}`);
+    const est8c = await chamar(tok, R.estornarLiq, "POST", `emporio/settlements/${r8b.corpo?.data?.settlement_id}/reverse`, { operation_key: chave("e8c"), reason: "De novo" }, String(r8b.corpo?.data?.settlement_id));
+    check("e repetir a liquidação inteira recusa 409 PAYMENT_ALREADY_REVERSED", erroDe(est8c, 409, undefined, "PAYMENT_ALREADY_REVERSED"), `${est8c.status} ${j(est8c.corpo?.error)}`);
+
     // ------------------------------------------------------------------ seção 6
     console.log("\n6. compensar e devolvido pelo banco");
     const b0 = await saldoConta(B1);

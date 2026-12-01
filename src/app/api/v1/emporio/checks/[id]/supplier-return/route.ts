@@ -7,7 +7,7 @@ import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 
 /**
  * POST /api/v1/emporio/checks/:id/supplier-return  { reason }: o fornecedor devolveu o cheque repassado. A conta do
- * fornecedor volta a aberta e a dívida do cliente volta, sem mexer em caixa nem em conta (só OWNER e ADMIN).
+ * fornecedor volta a aberta e a dívida do cliente volta, sem mexer em caixa nem em conta (a action exige gestor da loja ou Financeiro, permissão `dinheiro`).
  */
 
 const schema = z.object({

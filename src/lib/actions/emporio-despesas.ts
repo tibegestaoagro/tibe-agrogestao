@@ -2861,6 +2861,8 @@ async function pagarDespesas(
             input.valores !== undefined || comOrigens || comCheques
               ? {
                   check_ids: comCheques ? input.check_ids : null,
+                  // Aditivo: o `total` do pedido é só o dinheiro; o valor dos cheques fica aqui para a aprovação mostrar.
+                  check_total: comCheques ? chequeCent / 100 : null,
                   valores: Array.isArray(input.valores)
                     ? input.valores.map((v) => ({
                         entry_id: v.entry_id,
@@ -2897,7 +2899,9 @@ async function pagarDespesas(
             establishment_id: lojaId,
             target_type: "pedido_pagamento",
             target_id: pedido.id,
-            summary: `Pediu aprovação para pagar ${ids.length} conta(s), ${dinheiro(totalCent / 100)}, ${nomeDoLugar}`,
+            summary: `Pediu aprovação para pagar ${ids.length} conta(s), ${
+              chequeCent > 0 ? `${dinheiro(totalCent / 100)} em dinheiro e ${dinheiro(chequeCent / 100)} em cheque` : dinheiro(totalCent / 100)
+            }, ${nomeDoLugar}`,
           });
           return { pedidoId: pedido.id as string, pago: null };
         }

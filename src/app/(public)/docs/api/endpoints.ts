@@ -1978,8 +1978,8 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/checks/:id/temporary-return",
-        auth: "Sessão · emporio:write · só OWNER e ADMIN (ou gestor da loja)",
-        description: "Devolução temporária (RF-FIN-025, 026): o banco devolveu o cheque `depositado`, que será reapresentado. Vira `reapresentado`, sai da conta do depósito (`deposited_at` e `bank_account_id` voltam a nulo), ganha a nova previsão `good_for` (obrigatória, AAAA-MM-DD: 422 `good_for`) e conta a reapresentação. `reason` obrigatório (422 `reason`). A dívida do cliente continua quitada e nenhum dinheiro se move. O cheque reapresentado deposita de novo (`checks/:id/deposit`), compensa uma vez só, ou volta de vez (`checks/:id/return`). Só vale para cheque `depositado`; qualquer outro estado, inclusive o compensado: 409 `CHECK_STATUS`.",
+        auth: "Sessão · emporio:write · gestor da loja ou Financeiro (permissão `dinheiro`)",
+        description: "Devolução temporária (RF-FIN-025, 026): o banco devolveu o cheque `depositado`, que será reapresentado. Vira `reapresentado`, sai da conta do depósito (`deposited_at` e `bank_account_id` voltam a nulo), ganha a nova previsão `good_for` (obrigatória, AAAA-MM-DD, não pode ser antes de hoje no horário de Brasília: 422 `good_for`) e conta a reapresentação. `reason` obrigatório (422 `reason`). A dívida do cliente continua quitada e nenhum dinheiro se move. O cheque reapresentado deposita de novo (`checks/:id/deposit`), compensa uma vez só, ou volta de vez (`checks/:id/return`). Só vale para cheque `depositado`; qualquer outro estado, inclusive o compensado: 409 `CHECK_STATUS`.",
         request: `{ "reason": "Sem fundos, reapresentar", "good_for": "2026-12-20" }`,
         response: `200
 { "data": { "id": "cl...", "status": "reapresentado", "good_for": "2026-12-20", "bank_account_id": null, "deposited_at": null }, "meta": {} }`,
@@ -1987,7 +1987,7 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/checks/:id/supplier-return",
-        auth: "Sessão · emporio:write · só OWNER e ADMIN (ou gestor da loja)",
+        auth: "Sessão · emporio:write · gestor da loja ou Financeiro (permissão `dinheiro`)",
         description: "Devolução do cheque repassado (RF-FIN-028, C27): o fornecedor devolveu o cheque `repassado`. Numa transação só: a baixa da despesa é estornada sem dinheiro (a conta do fornecedor volta a aberta), a dívida do cliente volta (como em `checks/:id/return`) e o cheque vai a `devolvido`, com `returned_at` e `return_reason`; `supplier_id`, `passed_at` e `passed_payment_id` ficam, para a auditoria. Nenhum movimento de caixa nasce. `reason` obrigatório (422 `reason`). Só vale para cheque `repassado`; qualquer outro estado, inclusive a segunda chamada: 409 `CHECK_STATUS`. `operation_key` é aceita e ignorada: as chaves dos estornos saem do cheque e da baixa.",
         request: `{ "reason": "Fornecedor devolveu: sem fundos" }`,
         response: `200
