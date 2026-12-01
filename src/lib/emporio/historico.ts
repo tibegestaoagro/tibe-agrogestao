@@ -105,6 +105,8 @@ export const ACOES_DO_HISTORICO = {
   "despesa.avulsa.criar": "Criou uma conta avulsa",
   "despesa.adiar": "Adiou o vencimento de uma conta",
   "despesa.cancelar": "Cancelou uma conta",
+  "receber.avulsa.criar": "Criou uma conta a receber avulsa",
+  "receber.avulsa.cancelar": "Cancelou uma conta a receber avulsa",
   "conta_bancaria.criar": "Criou uma conta bancária",
   "conta_bancaria.editar": "Editou uma conta bancária",
   "conta_bancaria.pix": "Definiu a conta do Pix",

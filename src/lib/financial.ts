@@ -129,6 +129,12 @@ export async function createLinkedEntry(
     establishment_id?: string | null;
     /** Documento Mestre do Empório, Entrega 1: o subcentro (folha) do lançamento; nulo na fazenda. */
     emporio_cost_center_id?: string | null;
+    /** Documento Mestre, 2b-2: a conta a receber manual em parcelas (grupo, número da parcela, documento, emissão) e o lançamento direto. */
+    emporio_title_group_id?: string | null;
+    emporio_installment_no?: number | null;
+    emporio_document?: string | null;
+    emporio_issued_on?: Date | null;
+    emporio_direct?: boolean;
     /**
      * §13 de Negociações: a forma combinada. Vai para o lançamento e, quando
      * ele nasce pago, também para o pagamento que nasce junto, porque é a
@@ -164,6 +170,11 @@ export async function createLinkedEntry(
       emporio_other_name: params.emporio_other_name ?? null,
       establishment_id: params.establishment_id ?? null,
       emporio_cost_center_id: params.emporio_cost_center_id ?? null,
+      emporio_title_group_id: params.emporio_title_group_id ?? null,
+      emporio_installment_no: params.emporio_installment_no ?? null,
+      emporio_document: params.emporio_document ?? null,
+      emporio_issued_on: params.emporio_issued_on ?? null,
+      emporio_direct: params.emporio_direct ?? false,
       payment_method: params.payment_method ?? null,
       agreement_id: params.agreement_id ?? null,
       notes: params.notes ?? null,
