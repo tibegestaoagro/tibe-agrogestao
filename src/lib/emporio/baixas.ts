@@ -33,7 +33,7 @@ export function recusaDeSaldoNegativo(saldoCent: number, valorCent: number, conf
   );
 }
 
-export type Situacao ="aberta" | "parcial" | "liquidada";
+export type Situacao = "aberta" | "parcial" | "liquidada";
 
 /** O pago líquido, em reais: baixas menos estornos. */
 export function pagoLiquido(payments: { amount: unknown }[]): number {

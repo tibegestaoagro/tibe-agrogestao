@@ -335,6 +335,33 @@ async function main() {
     check("GET 200 com as duas linhas", get.status === 200 && lista.length === 2, `${get.status} ${j(get.corpo).slice(0, 300)}`);
     check("a original traz reversed_at (ISO) e reverses_payment_id nulo", !!orig && typeof orig.reversed_at === "string" && orig.reverses_payment_id === null, j(orig));
     check("a negativa traz reverses_payment_id, valor -100 e settlement_id", !!neg && neg.amount === -100 && neg.reversed_at === null && typeof neg.settlement_id === "string", j(neg));
+
+    // ------------------------------------------------------------------ Seção 8
+    console.log("\nSeção 8: cancelar a venda não cancela o frete com baixa viva (a taxa de cartão nasce paga e segue a regra da adquirente)");
+    const { CATEGORIA_FRETE } = await import("@/lib/emporio/frete");
+    const { CATEGORIA_TAXAS_CARTAO } = await import("@/lib/emporio/cartao");
+    const contaDaVenda = async (sale: string, category: string, valor: number, pagoParcial: number) => {
+      const e = await prisma.financialEntry.create({
+        data: { tenant_id: t.id, entry_type: "expense", category, amount: valor, related_module: "emporio", related_id: sale, status: "pending", establishment_id: L, due_date: new Date() },
+      });
+      if (pagoParcial > 0) {
+        await prisma.financialPayment.create({ data: { tenant_id: t.id, entry_id: e.id, amount: pagoParcial, paid_at: new Date(), method: "pix" } });
+      }
+      return e.id;
+    };
+    const statusDe = async (id: string) => (await prisma.financialEntry.findUnique({ where: { id } }))?.status;
+    const v8 = await vender(semNome, [{ kind: "dinheiro", amount: 100 }]);
+    const sale8 = String(v8.corpo.data?.id);
+    const frete40 = await contaDaVenda(sale8, CATEGORIA_FRETE, 100, 40);
+    const c8 = await chamar(tok, R.cancel, "POST", `emporio/sales/${sale8}/cancel`, { reason: "Teste" }, sale8);
+    check("cancelar a venda: 200", c8.status === 200, `${c8.status} ${j(c8.corpo).slice(0, 200)}`);
+    check("o frete com R$ 40 pagos NÃO foi cancelado e segue com 40 pagos", (await statusDe(frete40)) === "pending" && (await pagoLiq(frete40)) === 40, `${await statusDe(frete40)} ${await pagoLiq(frete40)}`);
+    const v8b = await vender(semNome, [{ kind: "dinheiro", amount: 100 }]);
+    const sale8b = String(v8b.corpo.data?.id);
+    const frete0 = await contaDaVenda(sale8b, CATEGORIA_FRETE, 100, 0);
+    const taxa0 = await contaDaVenda(sale8b, CATEGORIA_TAXAS_CARTAO, 10, 0);
+    const c8b = await chamar(tok, R.cancel, "POST", `emporio/sales/${sale8b}/cancel`, { reason: "Teste" }, sale8b);
+    check("venda com frete e taxa sem pagamento: 200 e os dois são cancelados", c8b.status === 200 && (await statusDe(frete0)) === "cancelled" && (await statusDe(taxa0)) === "cancelled", `${c8b.status} ${await statusDe(frete0)} ${await statusDe(taxa0)}`);
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));

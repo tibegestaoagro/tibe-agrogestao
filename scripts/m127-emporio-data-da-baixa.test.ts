@@ -745,7 +745,7 @@ async function main() {
     check("a despesa de 120 nasce pendente", conta120.ok, j(conta120));
     if (conta120.ok) {
       const pago = await D.pagarDespesasAction(db, dono, { entry_ids: [conta120.data.entry.entry_id], from: { bank_account_id: conta.id } });
-      check("pagar 120 por essa conta é recusado por saldo insuficiente", !pago.ok && pago.code === "INSUFFICIENT_CASH", j(pago));
+      check("pagar 120 por essa conta é recusado por saldo insuficiente", !pago.ok && pago.code === "SALDO_NEGATIVO_CONFIRMAR" && pago.details?.saldo_atual === 100 && pago.details?.saldo_resultante === -20, j(pago));
       const futuro = await D.pagarDespesasAction(db, dono, { entry_ids: [conta120.data.entry.entry_id], from: { bank_account_id: conta.id }, paid_at: meioDiaDeAmanha });
       check("pagar despesa com paid_at de amanhã: 422 em paid_at (A data não pode ser futura.)", !futuro.ok && futuro.status === 422 && futuro.field === "paid_at" && futuro.message === "A data não pode ser futura.", j(futuro));
     }

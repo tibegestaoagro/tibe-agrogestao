@@ -2376,8 +2376,8 @@ async function pagarDespesas(
 
   const chave = texto(input?.operation_key);
   if (chave && !txExistente) {
-    const repetida = await liquidacaoGravada(db, chave);
-    if (repetida) return ok(repetida);
+    const repetida = await repeticaoDaChave(db, chave, ids, input.valores);
+    if (repetida) return repetida;
   }
 
   const lojaId = idOuNulo(input.from?.establishment_id);
@@ -2488,12 +2488,33 @@ async function pagarDespesas(
   } catch (err) {
     // A mesma chave em paralelo: a outra gravou primeiro, e a resposta é a dela (a recusa de "já foi paga" é só o rastro).
     if (chave && !txExistente && (err instanceof RecusaDespesa || ehErroUnico(err))) {
-      const igual = await liquidacaoGravada(db, chave);
-      if (igual) return ok(igual);
+      const igual = await repeticaoDaChave(db, chave, ids, input.valores);
+      if (igual) return igual;
     }
     if (err instanceof RecusaDespesa) return err.recusa;
     throw err;
   }
+}
+
+/**
+ * A chave repetida: devolve a liquidação gravada só se o pedido é o mesmo (as mesmas contas e, quando o
+ * pedido traz valores, os mesmos valores). Chave de outro conteúdo: 409 `CONFLICT`. Nula se a chave é nova.
+ */
+async function repeticaoDaChave(
+  db: TenantPrismaClient,
+  chave: string,
+  ids: string[],
+  valores: PagarDespesasInput["valores"],
+): Promise<ActionResult<PagamentoDeContasView> | null> {
+  const gravada = await liquidacaoGravada(db, chave);
+  if (!gravada) return null;
+  const gravadas = new Map(gravada.payments.map((p) => [p.entry_id, centavos(p.amount)]));
+  const mesmasContas = gravadas.size === ids.length && ids.every((i) => gravadas.has(i));
+  const mesmosValores = (valores ?? []).every((v) => gravadas.get(v.entry_id) === centavos(v.amount));
+  if (!mesmasContas || !mesmosValores) {
+    return fail("CONFLICT", "Essa chave de operação já foi usada em outro pagamento.", 409, "operation_key");
+  }
+  return ok(gravada);
 }
 
 /** A liquidação de pagar já gravada com esta chave, no formato da resposta; nula se não existe. */

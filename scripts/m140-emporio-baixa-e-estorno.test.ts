@@ -166,6 +166,11 @@ async function main() {
       p1b.corpo.data?.settlement_id === p1.corpo.data?.settlement_id && (await prisma.financialPayment.count({ where: { entry_id: E1 } })) === 1 && (await saldoConta(B1)) === 960000,
       j(p1b.corpo),
     );
+    const p1c = await pagar({ entry_ids: [E1], from: { bank_account_id: B1 }, valores: [{ entry_id: E1, amount: 100 }], operation_key: `m140-${stamp}-p1` });
+    check("mesma chave do pagar com OUTRO valor: 409 CONFLICT em operation_key", erroDe(p1c, 409, "operation_key", "CONFLICT"), `${p1c.status} ${j(p1c.corpo)}`);
+    const Eoutra = await titulo(50, "Conta de outra chave");
+    const p1d = await pagar({ entry_ids: [Eoutra], from: { bank_account_id: B1 }, operation_key: `m140-${stamp}-p1` });
+    check("mesma chave do pagar com OUTRA conta: 409 CONFLICT em operation_key, e nada foi pago", erroDe(p1d, 409, "operation_key", "CONFLICT") && (await prisma.financialPayment.count({ where: { entry_id: Eoutra } })) === 0 && (await prisma.financialPayment.count({ where: { entry_id: E1 } })) === 1, `${p1d.status} ${j(p1d.corpo)}`);
     const p2 = await pagar({ entry_ids: [E1], from: { bank_account_id: B1 } });
     const pg2 = p2.corpo.data?.payments?.[0];
     check("pagar sem valores quita o aberto (600): liquidada", p2.status === 201 && pg2?.amount === 600 && pg2?.situation === "liquidada" && pg2?.balance === 0, `${p2.status} ${j(p2.corpo)}`);
