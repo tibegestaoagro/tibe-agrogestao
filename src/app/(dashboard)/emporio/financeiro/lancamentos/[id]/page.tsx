@@ -48,7 +48,7 @@ export default async function LancamentoPage({
   const e = await db.financialEntry.findFirst({ where: { id, emporio_cost_center_id: { not: null } } });
   if (!e || !e.emporio_cost_center_id) notFound();
   // Quem só vê as próprias lojas não abre o lançamento de outra.
-  if (e.establishment_id && papel.lojas && !papel.lojas.has(e.establishment_id)) notFound();
+  if (papel.lojas && (!e.establishment_id || !papel.lojas.has(e.establishment_id))) notFound();
 
   const [centro, loja, autor] = await Promise.all([
     db.emporioCostCenter.findFirst({
