@@ -5,7 +5,7 @@ exigirBancoLocal();
 
 /**
  * Confinamento: custo avulso e os destinos de saída (dívida 2.8).
- * Spec: docs/superpowers/specs/2026-09-14-confinamento-custos-e-saidas.md.
+ * Spec: `2026-09-14-confinamento-custos-e-saidas.md` (no histórico do git).
  *
  * A numeração de suíte não bate com a de módulo: esta cobre o confinamento
  * (Módulo 30, fase 3), que a `m51` testa desde a origem.

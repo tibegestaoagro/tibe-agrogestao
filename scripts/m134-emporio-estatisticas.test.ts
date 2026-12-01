@@ -7,7 +7,7 @@ exigirBancoLocal();
  * M134: Módulo 39 (Meu Empório), UX onda 5: as leituras e as regras puras das Estatísticas.
  * Roda: `npm run test:m134`
  *
- * Escrita do plano docs/superpowers/plans/2026-11-27-emporio-ux-onda5-estatisticas.md (T1).
+ * Escrita do plano `2026-11-27-emporio-ux-onda5-estatisticas.md` (no histórico do git) (T1).
  *
  * Seção 1: as regras puras (sem banco): período, mês anterior, texto da comparação, aba, endereços,
  *          dia do equilíbrio e soma dos resultados.

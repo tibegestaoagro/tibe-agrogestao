@@ -1,5 +1,5 @@
 # Validacao viva de "Empório: editar, cancelar e refazer orçamento" (Modulo 39,
-# docs/superpowers/specs/2026-11-10-emporio-editar-e-cancelar-orcamento-design.md,
+# `2026-11-10-emporio-editar-e-cancelar-orcamento-design.md` (no histórico do git),
 # Q285 a Q290): o filtro Cancelados, os botões do detalhe por situação, editar o
 # vencido (mesmo número, validade nova, preço de hoje), cancelar com motivo, o
 # cancelado que não se fatura, o novo orçamento a partir do faturado e o celular.

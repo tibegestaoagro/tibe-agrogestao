@@ -166,7 +166,7 @@ O gesto `producao` é distinto do gesto `lactacao`.
 **6. Permissão.** Módulo `rebanho`, escrita (OWNER, ADMIN, OPERADOR). Perfil `fazenda`.
 
 **7. Frases.**
-- "Tirei 480 litros hoje." e resposta "Deseja registrar a produção de 480 litros de leite hoje?" (documento do cliente em `docs/area-funcional-confinamento/`, o .docx "Área Leite", daqui em diante "Área Leite.docx", §36 Produção).
+- "Tirei 480 litros hoje." e resposta "Deseja registrar a produção de 480 litros de leite hoje?" (documento do cliente em `docs/area-funcional-confinamento/` (no histórico do git), o .docx "Área Leite", daqui em diante "Área Leite.docx", §36 Produção).
 - "Tirei 300 litros de manhã e 180 à tarde." e "Deseja registrar uma produção total de 480 litros hoje?" (mesmo documento, §36 Produção por ordenha; `scripts/m52-leite.test.ts` bloco 11 usa `{manha: 300, tarde: 180}`).
 - `docs/specs/module-32-area-leite.md` §9: "tirei 480 litros hoje"; e "tirei 300 de manhã" às nove, "mais 180 à tarde" às cinco (§ decisão 4.3, duas mensagens separadas são aceitas).
 
@@ -308,7 +308,7 @@ Testado turno a turno em `scripts/m57-mao-de-obra.test.ts` bloco 14 (o classific
 **6. Permissão.** Módulo `mao_de_obra`: **só OWNER e ADMIN**. OPERADOR recebe `"Você não tem permissão para executar essa ação."` (`m57` bloco 19). Perfil `fazenda`.
 
 **7. Frases.**
-- "João é meu vaqueiro e ganha 2.500 por mês." e "Deseja cadastrar João como vaqueiro, com pagamento mensal de R$ 2.500?" (`docs/modulo-area-mao-de-obra/tibe-area-mao-de-obra.docx`, §32 Funcionário fixo; cabeçalho de `mao-de-obra.ts`).
+- "João é meu vaqueiro e ganha 2.500 por mês." e "Deseja cadastrar João como vaqueiro, com pagamento mensal de R$ 2.500?" (`docs/modulo-area-mao-de-obra/tibe-area-mao-de-obra.docx` (no histórico do git), §32 Funcionário fixo; cabeçalho de `mao-de-obra.ts`).
 
 **8. Vizinhas.**
 - `registrar_diaria`: "o Zé trabalhou 3 dias a 150" é diária de serviço, não cadastro de fixo. "ganha X por mês/semana" é o marcador do cadastro.
@@ -354,7 +354,7 @@ Não lê data ("hoje" é ignorado; paga agora).
 - `registrar_adiantamento`: "dei 500 adiantado pro João". A palavra "adiantado/adiantamento/vale" é o marcador; pagamento quita a previsão, adiantamento fica separado.
 - `registrar_lancamento_financeiro`: "paguei 300 de diesel" é despesa avulsa; aqui o objeto é uma PESSOA da equipe.
 - Pagamento de serviço contratado ("paguei o Pedro da cerca", "Vou pagar o Pedro dia 10", §32 Pagamento futuro) **não tem intenção**; `registrar_servico_contratado` já cria a conta a pagar e não lê vencimento.
-- Recebimento de serviço prestado ("João me pagou 2 mil hoje", máquinas.docx §42 Recebimento) **não tem intenção** (`registrar_recebimento_servico` está planejada na spec `docs/superpowers/specs/2026-09-02-mao-de-obra-e-servicos-com-maquinas-design.md` §6, não existe no código).
+- Recebimento de serviço prestado ("João me pagou 2 mil hoje", máquinas.docx §42 Recebimento) **não tem intenção** (`registrar_recebimento_servico` está planejada na spec `2026-09-02-mao-de-obra-e-servicos-com-maquinas-design.md` (no histórico do git) §6, não existe no código).
 
 ---
 
@@ -421,7 +421,7 @@ Total = dias x valor x pessoas; diárias = dias x pessoas. Não lê data, fazend
 
 **7. Frases.**
 - "Vieram 3 homens trabalhar na cerca por 4 dias, 150 a diária." e "Deseja registrar 12 diárias, no total de R$ 1.800, para serviço de cerca?" (mão de obra.docx, §32 Diaristas; `m58` bloco 16 com `{servico: "cerca", valor: 150, quantidade: 4, pessoas: 3}`).
-- Candidata sem handler próprio: "Contratei uma retroescavadeira por 2 dias a 1.500 a diária." e "Deseja registrar a contratação de uma retroescavadeira por 2 dias, no valor total de R$ 3.000?" (`docs/modulo-servico-com-maquinas/tibe-servicos-com-maquinas.docx`, §43). Pela forma (preço por diária x dias) cabe em `registrar_diaria` (`servico: "retroescavadeira"`, `valor: 1500`, `quantidade: 2`), mas a confirmação sairá com o texto de diárias, não o do §43.
+- Candidata sem handler próprio: "Contratei uma retroescavadeira por 2 dias a 1.500 a diária." e "Deseja registrar a contratação de uma retroescavadeira por 2 dias, no valor total de R$ 3.000?" (`docs/modulo-servico-com-maquinas/tibe-servicos-com-maquinas.docx` (no histórico do git), §43). Pela forma (preço por diária x dias) cabe em `registrar_diaria` (`servico: "retroescavadeira"`, `valor: 1500`, `quantidade: 2`), mas a confirmação sairá com o texto de diárias, não o do §43.
 
 **8. Vizinhas.**
 - `registrar_servico_contratado`: valor FECHADO ("fez a cerca por 6 mil"). Diária tem preço por dia e número de dias.

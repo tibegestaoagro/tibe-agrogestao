@@ -7,7 +7,7 @@ exigirBancoLocal();
  * M124: Módulo 39 (Meu Empório), frente H: curva ABC de produtos e de clientes e paginação dos orçamentos (Q362 a Q365).
  * Roda: `npm run test:m124`
  *
- * Escrita só da spec docs/superpowers/specs/2026-11-18-emporio-curva-abc-design.md e do bloco Interfaces da Task 1
+ * Escrita só da spec `2026-11-18-emporio-curva-abc-design.md` (no histórico do git) e do bloco Interfaces da Task 1
  * do plano, sem ler a implementação nova. O que está sob prova passa pela ROTA (Request construído); as vendas
  * usam as rotas antigas, e o oráculo do faturamento é `relatorioDeVendasAction`. Rota ou campo que ainda não existe
  * vira falha de checagem (status 0), nunca exceção que derruba a suíte.

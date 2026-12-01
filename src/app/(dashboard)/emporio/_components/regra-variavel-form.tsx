@@ -20,11 +20,13 @@ import { apiPatch, apiPost } from "@/lib/client-api";
 import { lerNumeroBr } from "@/lib/numero-br";
 import { paraCampo } from "./formato";
 import { FORMA_ROTULO, TIPO_REGRA_ROTULO } from "./venda-rotulos";
+import { SeletorDeCentro } from "@/components/emporio/seletor-de-centro";
 
 // Ordem visual, de cima para baixo. Os nomes são os da API (`variable-expense-rules`).
 const ORDEM = [
   "establishment_id",
   "name",
+  "cost_center_id",
   "kind",
   "value",
   "packaging_emporio_product_id",
@@ -44,6 +46,7 @@ export type RegraParaEditar = {
   id: string;
   establishment_id: string;
   name: string;
+  cost_center_id: string | null;
   kind: string;
   value: number;
   payment_kind: string | null;
@@ -88,6 +91,7 @@ export function RegraVariavelForm({
   const inicial = () => ({
     loja: regra?.establishment_id ?? (lojas.length === 1 ? lojas[0].id : ""),
     nome: regra?.name ?? "",
+    centro: regra?.cost_center_id ?? "",
     tipo: regra?.kind ?? "",
     valor: regra ? paraCampo(regra.value) : "",
     forma: regra?.payment_kind ?? QUALQUER,
@@ -129,6 +133,8 @@ export function RegraVariavelForm({
     setLoading(true);
     const corpo = {
       name: f.nome.trim(),
+      // Sem escolha, o servidor usa o subcentro A classificar; ao editar, só manda se mudou.
+      ...(f.centro && f.centro !== (regra?.cost_center_id ?? "") ? { cost_center_id: f.centro } : {}),
       kind: f.tipo,
       value: valor,
       payment_kind: f.forma === QUALQUER ? null : f.forma,
@@ -213,6 +219,27 @@ export function RegraVariavelForm({
             onChange={(e) => {
               set({ nome: e.target.value });
               err.limparCampo("name");
+            }}
+          />
+        )}
+      </Field>
+
+      <Field
+        label="Subcentro"
+        id={err.idDe("cost_center_id")}
+        error={err.erros.cost_center_id}
+        hint="Onde a despesa gerada pela venda é classificada. Sem escolha, vai para A classificar."
+      >
+        {({ id, ...aria }) => (
+          <SeletorDeCentro
+            tipo="despesa"
+            opcional
+            value={f.centro || null}
+            id={id}
+            ariaProps={aria}
+            onChange={(v) => {
+              set({ centro: v });
+              err.limparCampo("cost_center_id");
             }}
           />
         )}

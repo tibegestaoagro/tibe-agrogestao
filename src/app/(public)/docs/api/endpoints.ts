@@ -291,7 +291,7 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/establishments",
         auth: "Sessão · emporio:write · só OWNER e ADMIN (403 `FORBIDDEN`)",
-        description: "Cria um estabelecimento. O tipo (`kind`) não existe mais: se vier no corpo, é ignorado, sem erro. Nome repetido: 409 `DUPLICATE_NAME` no campo `name`. Percentual fora de 0 a 1000: 422 no campo.",
+        description: "Cria um estabelecimento. O tipo (`kind`) não existe mais: se vier no corpo, é ignorado, sem erro. Nome repetido: 409 `DUPLICATE_NAME` no campo `name`. Percentual fora de 0 a 1000: 422 no campo. `company_id` (Documento Mestre, 30/11/2026): a empresa da loja, de uma empresa ativa (senão 422 `company_id`); sem ele vale a única empresa ativa, e com mais de uma: 422 `COMPANY_REQUIRED` em `company_id` (\"Escolha a empresa.\"). A view traz `company_id`.",
         request: `{ "name": "Loja Centro", "default_expense_pct": 15, "default_profit_pct": 20 }`,
         response: `201
 { "data": { "id": "cl...", "name": "Loja Centro", "user_ids": [] }, "meta": {} }`,
@@ -1241,7 +1241,7 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/variable-expense-rules",
         auth: "Sessão · emporio:write · só OWNER e ADMIN",
-        description: "Cria a regra da loja. `kind`: `percentual` (value de 0 a 100, sobre o total dos itens que casam; com `payment_kind`, só a parte paga naquela forma), `fixo_por_venda` (R$ uma vez por venda), `por_unidade` (R$ por unidade vendida) ou `embalagem` (quantidade na unidade-base do produto de `packaging_emporio_product_id`, obrigatório e só aqui, baixada do estoque pelo custo médio; nunca bloqueia a venda). `emporio_product_id` e `presentation_id` filtram os itens. `presentation_name` (desde 10/11/2026, texto de até 120) filtra pelo NOME da apresentação em qualquer produto (\"FRANQUIA\"; compara sem maiúscula, acento e espaço nas pontas): é exclusivo com `presentation_id` e só vale com `emporio_product_id` nulo (422 `presentation_name`). Percentual, fixo e por unidade geram uma conta a pagar por venda (categoria = nome da regra) com vencimento no último dia do mês da venda. Recusas: 422 `name` (vazio ou nome de lançamento reservado), `kind`, `value`, `payment_kind`, `emporio_product_id`, `presentation_id`, `presentation_name`, `packaging_emporio_product_id`.",
+        description: "Cria a regra da loja. `cost_center_id` opcional (folha ativa de despesa; sem ele, \"A classificar\"; recusas `NOT_A_LEAF`, `COST_CENTER_INACTIVE`, `TYPE_MISMATCH` em `cost_center_id`); a despesa gerada em cada venda herda o centro. `kind`: `percentual` (value de 0 a 100, sobre o total dos itens que casam; com `payment_kind`, só a parte paga naquela forma), `fixo_por_venda` (R$ uma vez por venda), `por_unidade` (R$ por unidade vendida) ou `embalagem` (quantidade na unidade-base do produto de `packaging_emporio_product_id`, obrigatório e só aqui, baixada do estoque pelo custo médio; nunca bloqueia a venda). `emporio_product_id` e `presentation_id` filtram os itens. `presentation_name` (desde 10/11/2026, texto de até 120) filtra pelo NOME da apresentação em qualquer produto (\"FRANQUIA\"; compara sem maiúscula, acento e espaço nas pontas): é exclusivo com `presentation_id` e só vale com `emporio_product_id` nulo (422 `presentation_name`). Percentual, fixo e por unidade geram uma conta a pagar por venda (categoria = nome da regra) com vencimento no último dia do mês da venda. Recusas: 422 `name` (vazio ou nome de lançamento reservado), `kind`, `value`, `payment_kind`, `emporio_product_id`, `presentation_id`, `presentation_name`, `packaging_emporio_product_id`.",
         request: `{ "establishment_id": "cl...", "name": "Comissão", "kind": "percentual", "value": 5, "payment_kind": "pix" }`,
         response: `201
 { "data": { "id": "cl...", "name": "Comissão", "kind": "percentual", "value": 5, "payment_kind": "pix" }, "meta": {} }`,
@@ -1250,7 +1250,7 @@ export const GROUPS: Group[] = [
         method: "PATCH",
         path: "/api/v1/emporio/variable-expense-rules/:id",
         auth: "Sessão · emporio:write · só OWNER e ADMIN",
-        description: "Edita a regra ou a arquiva (`archived: true`; `false` reativa). Mesmas recusas do cadastro.",
+        description: "Edita a regra (inclusive `cost_center_id`, que vale para as vendas novas) ou a arquiva (`archived: true`; `false` reativa). Mesmas recusas do cadastro.",
         request: `{ "value": 6 }`,
         response: `200
 { "data": { "id": "cl...", "value": 6, "archived_at": null }, "meta": {} }`,
@@ -1267,7 +1267,7 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/fixed-expenses",
         auth: "Sessão · emporio:write · Gestor da loja, Financeiro, Gerente geral e Dono (os outros papéis: 403)",
-        description: "Cria o modelo e gera 12 meses a partir de `starts_on` (padrão: o mês atual): uma conta a pagar pendente por loja e mês, no `due_day` (no mês curto, o último dia). `split_kind` `percentual` fecha 100 e `valor` fecha o `amount` (422 `splits`); no percentual o centavo que sobra vai na primeira loja. Outras recusas: 422 `name`, `amount`, `due_day`, `split_kind`. `category` omitida usa o nome. Desde 08/11/2026 (entrega 4, Q236, Q240): `split_kind` tem cinco valores, `percentual`, `valor` e os automáticos `faturamento` (faturamento líquido do mês anterior de cada loja), `area` (`area_m2`) e `funcionarios` (`employees_count`). Nos automáticos `splits` é opcional (dispensado), a divisão é entre TODAS as lojas ativas e é calculada quando a ocorrência do mês nasce: só a do mês corrente nasce no ato (`months_ahead` 1), e a do mês seguinte nasce no primeiro acesso do Empório naquele mês. Loja sem base recebe zero, e se nenhuma tem base a divisão é em partes iguais; os dois casos vêm em `avisos`, e `base_label` diz a base usada. Quem não vê todas as lojas (vínculo a uma loja) e pede um automático: 403 `CRITERIO_SEM_LOJAS` em `split_kind`.",
+        description: "Cria o modelo (`cost_center_id` opcional, folha ativa de despesa; sem ele, \"A classificar\"; as contas herdam o centro) e gera 12 meses a partir de `starts_on` (padrão: o mês atual): uma conta a pagar pendente por loja e mês, no `due_day` (no mês curto, o último dia). `split_kind` `percentual` fecha 100 e `valor` fecha o `amount` (422 `splits`); no percentual o centavo que sobra vai na primeira loja. Outras recusas: 422 `name`, `amount`, `due_day`, `split_kind`. `category` omitida usa o nome. Desde 08/11/2026 (entrega 4, Q236, Q240): `split_kind` tem cinco valores, `percentual`, `valor` e os automáticos `faturamento` (faturamento líquido do mês anterior de cada loja), `area` (`area_m2`) e `funcionarios` (`employees_count`). Nos automáticos `splits` é opcional (dispensado), a divisão é entre TODAS as lojas ativas e é calculada quando a ocorrência do mês nasce: só a do mês corrente nasce no ato (`months_ahead` 1), e a do mês seguinte nasce no primeiro acesso do Empório naquele mês. Loja sem base recebe zero, e se nenhuma tem base a divisão é em partes iguais; os dois casos vêm em `avisos`, e `base_label` diz a base usada. Quem não vê todas as lojas (vínculo a uma loja) e pede um automático: 403 `CRITERIO_SEM_LOJAS` em `split_kind`.",
         request: `{ "name": "Energia elétrica", "amount": 1380, "due_day": 15, "split_kind": "faturamento", "starts_on": "2026-11-01" }`,
         response: `201
 { "data": { "id": "cl...", "name": "Energia elétrica", "amount": 1380, "split_kind": "faturamento", "base_label": "Faturamento de outubro/2026", "avisos": [], "months_ahead": 1, "needs_renewal": false }, "meta": {} }`,
@@ -1276,7 +1276,7 @@ export const GROUPS: Group[] = [
         method: "PATCH",
         path: "/api/v1/emporio/fixed-expenses/:id",
         auth: "Sessão · emporio:write · Gestor da loja, Financeiro, Gerente geral e Dono (os outros papéis: 403)",
-        description: "Edita o modelo. As contas dos meses do atual em diante que não têm pagamento são refeitas (valor e vencimento; a loja que saiu do rateio é cancelada; a loja nova ganha as contas); as pagas e as de meses passados ficam. Despesa encerrada: 409 `EXPENSE_ENDED`. Mudar `amount` ou `split_kind` exige mandar `splits` coerentes (422 `splits`), salvo para um critério automático (`faturamento`, `area`, `funcionarios`), que não leva `splits`: editar recalcula só as contas futuras sem pagamento, com a base de agora, e trocar de critério vale também para as que já existem. Critério automático por quem não vê todas as lojas: 403 `CRITERIO_SEM_LOJAS`. Em modelo automático `renew` não faz nada (`created` 0): a ocorrência seguinte nasce no acesso.",
+        description: "Edita o modelo (`cost_center_id` novo também muda o centro das contas sem pagamento da janela). As contas dos meses do atual em diante que não têm pagamento são refeitas (valor e vencimento; a loja que saiu do rateio é cancelada; a loja nova ganha as contas); as pagas e as de meses passados ficam. Despesa encerrada: 409 `EXPENSE_ENDED`. Mudar `amount` ou `split_kind` exige mandar `splits` coerentes (422 `splits`), salvo para um critério automático (`faturamento`, `area`, `funcionarios`), que não leva `splits`: editar recalcula só as contas futuras sem pagamento, com a base de agora, e trocar de critério vale também para as que já existem. Critério automático por quem não vê todas as lojas: 403 `CRITERIO_SEM_LOJAS`. Em modelo automático `renew` não faz nada (`created` 0): a ocorrência seguinte nasce no acesso.",
         request: `{ "amount": 3200, "splits": [{ "establishment_id": "cl...", "value": 50 }, { "establishment_id": "cl...", "value": 50 }] }`,
         response: `200
 { "data": { "id": "cl...", "amount": 3200 }, "meta": {} }`,
@@ -1310,7 +1310,7 @@ export const GROUPS: Group[] = [
         method: "GET",
         path: "/api/v1/emporio/payables",
         auth: "Sessão · emporio:read · só OWNER e ADMIN; com vínculo, só as lojas dele",
-        description: "Contas a pagar do \"Vendeu, Pagou\" (`origin` `vendeu_pagou`), das despesas fixas (`despesa_fixa`), das compras (`compra`, com `purchase_id` e `supplier_name`, sem correção de valor), dos fretes (`frete`, com `sale_id` e `sale_number`) e avulsas (`avulsa`, com descrição própria em `name` e destinatário opcional em `supplier_name`), por vencimento. Filtros: `establishment_id`, `status` (`pending` por padrão, `paid`, `cancelled`, `all`), `de` e `ate` (vencimento), `limit`. `can_correct` diz se ainda dá para corrigir o valor. Frente A: cada conta traz `supplier_id` (o fornecedor cadastrado da compra ou da avulsa; nulo sem fornecedor ou com `emporio_other_name`), e os lançamentos de `GET /api/v1/emporio/finance/payment-requests` também (em `entries`).",
+        description: "Contas a pagar do \"Vendeu, Pagou\" (`origin` `vendeu_pagou`), das despesas fixas (`despesa_fixa`), das compras (`compra`, com `purchase_id` e `supplier_name`, sem correção de valor), dos fretes (`frete`, com `sale_id` e `sale_number`) e avulsas (`avulsa`, com descrição própria em `name` e destinatário opcional em `supplier_name`), por vencimento. Filtros: `establishment_id`, `status` (`pending` por padrão, `paid`, `cancelled`, `all`), `de` e `ate` (vencimento), `cost_center_id` (só as contas desse centro), `limit`. Cada conta traz `cost_center` (`{ id, code, name }` ou nulo). `can_correct` diz se ainda dá para corrigir o valor. Frente A: cada conta traz `supplier_id` (o fornecedor cadastrado da compra ou da avulsa; nulo sem fornecedor ou com `emporio_other_name`), e os lançamentos de `GET /api/v1/emporio/finance/payment-requests` também (em `entries`).",
         response: `200
 { "data": [{ "entry_id": "cl...", "origin": "vendeu_pagou", "name": "Comissão", "establishment_id": "cl...", "amount": 5, "paid_amount": 0, "open_amount": 5, "due_date": "2026-11-30", "status": "pending", "sale_id": "cl...", "can_correct": true }], "meta": {} }`,
       },
@@ -1326,8 +1326,8 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/payables",
         auth: "Sessão · emporio:write · Gestor nas lojas vinculadas; Financeiro, Gerente geral e Dono nas lojas acessíveis",
-        description: "Cria conta avulsa (`origin: avulsa`), sem alterar o Resultado da Loja. Exige loja, descrição (até 200 caracteres), valor positivo, vencimento e status `pending` ou `paid`. Destinatário opcional: `emporio_supplier_id` ou `emporio_other_name` (nome de Outros), exclusivos. Para paga, exige `paid_at` e `from` com `establishment_id` (gaveta da própria loja, com turno aberto; `cash_register_id` opcional) ou `bank_account_id` acessível. Saldo insuficiente recusa a criação inteira. A alçada pode manter a conta pendente e criar pedido de pagamento: confira `payment.waiting_approval`. Pendente recusa origem e data de pagamento. Recusas indicam `error.field`; loja ou fornecedor fora do alcance não são expostos. Datas são strings ISO8601.",
-        request: `{ "establishment_id": "cl...", "description": "Conserto da porta", "amount": 150, "due_date": "2026-11-30", "status": "pending", "emporio_other_name": "Eletricista" }`,
+        description: "Cria conta avulsa (`origin: avulsa`), sem alterar o Resultado da Loja. Exige loja, descrição (até 200 caracteres), valor positivo, vencimento, status `pending` ou `paid` e `cost_center_id` (folha ativa de despesa; sem ele, 422 `cost_center_id` \"Escolha o centro de custo.\"; nó com subcentros: 409 `NOT_A_LEAF`; inativo: 409 `COST_CENTER_INACTIVE`; centro de receita: 409 `TYPE_MISMATCH`, todas em `cost_center_id`). A `category` segue \"Conta avulsa\". Destinatário opcional: `emporio_supplier_id` ou `emporio_other_name` (nome de Outros), exclusivos. Para paga, exige `paid_at` e `from` com `establishment_id` (gaveta da própria loja, com turno aberto; `cash_register_id` opcional) ou `bank_account_id` acessível. Saldo insuficiente recusa a criação inteira. A alçada pode manter a conta pendente e criar pedido de pagamento: confira `payment.waiting_approval`. Pendente recusa origem e data de pagamento. Recusas indicam `error.field`; loja ou fornecedor fora do alcance não são expostos. Datas são strings ISO8601.",
+        request: `{ "establishment_id": "cl...", "description": "Conserto da porta", "amount": 150, "due_date": "2026-11-30", "status": "pending", "emporio_other_name": "Eletricista", "cost_center_id": "cl..." }`,
         response: `201
 { "data": { "entry": { "entry_id": "cl...", "origin": "avulsa", "name": "Conserto da porta", "supplier_name": "Eletricista", "establishment_id": "cl...", "amount": 150, "paid_amount": 0, "open_amount": 150, "due_date": "2026-11-30", "status": "pending", "can_correct": true }, "payment": null }, "meta": {} }`,
       },
@@ -1357,6 +1357,24 @@ export const GROUPS: Group[] = [
         request: `{ "reason": "Compra lançada em duplicidade" }`,
         response: `200
 { "data": { "entry_id": "cl...", "origin": "compra", "status": "cancelled" }, "meta": {} }`,
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/emporio/payables/:id/cost-center",
+        auth: "Sessão · emporio:write · Financeiro, Gerente geral e Dono (os outros papéis: 403)",
+        description: "Muda o subcentro de um lançamento do Empório (despesa ou receita; a `category` não muda). Exige folha ativa do mesmo tipo do lançamento: sem `cost_center_id` ou inexistente, 422; com subcentros, 409 `NOT_A_LEAF`; inativo, 409 `COST_CENTER_INACTIVE`; tipo errado, 409 `TYPE_MISMATCH` (todas em `cost_center_id`). Lançamento que não é do Empório ou de outra conta: 404. Grava no Histórico (`lancamento.reclassificar`).",
+        request: `{ "cost_center_id": "cl..." }`,
+        response: `200
+{ "data": { "id": "cl...", "cost_center": { "id": "cl...", "code": 15, "name": "Aluguel" } }, "meta": {} }`,
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/emporio/payables/:id/classification-override",
+        auth: "Sessão · emporio:write · Financeiro, Gerente geral e Dono (os outros papéis: 403)",
+        description: "Exceção individual na classificação de uma despesa (o padrão do subcentro não muda). Cada chamada regrava `behavior` (`fixo`/`variavel`), `nature` (`operacional`/`financeira`), `recurring` e `cash`; o que não vem fica nulo e herda do subcentro. `reason` é obrigatório (422 `reason`), e ao menos um dos quatro precisa vir (422 `behavior`). Guarda quem abriu a exceção e quando (`by_user_id`, `at`). `{ \"limpar\": true }` volta ao padrão (sem `reason`). Receita: 409 `TYPE_MISMATCH` em `entry_id`. Grava no Histórico (`lancamento.excecao`, `lancamento.excecao_limpar`).",
+        request: `{ "behavior": "variavel", "recurring": false, "reason": "Pico de safra, não se repete" }`,
+        response: `200
+{ "data": { "id": "cl...", "behavior": "variavel", "nature": null, "recurring": false, "cash": null, "reason": "Pico de safra, não se repete", "by_user_id": "cl...", "at": "2026-11-30T15:00:00.000Z" }, "meta": {} }`,
       },
       {
         method: "GET",
@@ -1595,7 +1613,7 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/bank-accounts",
         auth: "Sessão · emporio:write · só OWNER e ADMIN",
-        description: "Cadastra a conta. `name` obrigatório (422 `name`) e único na conta do cliente (409 `DUPLICATE_NAME`); `bank` opcional. `document`: CNPJ com ou sem máscara (aceita o alfanumérico), gravado sem pontuação; dígito verificador errado: 422 `document`; vazio grava nulo. `beneficiary`: até 120 letras (422 `beneficiary`). `receives_pix` (padrão true; com `false` as lojas não valem); `pix_all_establishments` (padrão true); com `false`, `establishment_ids` precisa de pelo menos uma loja existente (422 `establishment_ids`). A disponibilidade vale só para escolher conta de PIX na venda e no fiado.",
+        description: "Cadastra a conta. `name` obrigatório (422 `name`) e único na conta do cliente (409 `DUPLICATE_NAME`); `bank` opcional. `document`: CNPJ com ou sem máscara (aceita o alfanumérico), gravado sem pontuação; dígito verificador errado: 422 `document`; vazio grava nulo. `beneficiary`: até 120 letras (422 `beneficiary`). `receives_pix` (padrão true; com `false` as lojas não valem); `pix_all_establishments` (padrão true); com `false`, `establishment_ids` precisa de pelo menos uma loja existente (422 `establishment_ids`). A disponibilidade vale só para escolher conta de PIX na venda e no fiado. `company_id` (Documento Mestre, 30/11/2026): a empresa da conta, com as mesmas regras da loja (a única empresa ativa quando falta; 422 `COMPANY_REQUIRED` em `company_id` havendo mais de uma). A view traz `company_id`. O dinheiro não atravessa empresas: pagar despesa, transferir e receber fiado por PIX com conta de outra empresa da loja recusam com 409 `EMPRESAS_DIFERENTES`.",
         request: `{ "name": "Conta PIX", "bank": "Sicredi", "document": "12.345.678/0001-95", "beneficiary": "Agromax Ltda", "pix_all_establishments": false, "establishment_ids": ["cl..."] }`,
         response: `201
 { "data": { "id": "cl...", "name": "Conta PIX", "balance": 0 }, "meta": {} }`,
@@ -1608,6 +1626,110 @@ export const GROUPS: Group[] = [
         request: `{ "archived": true }`,
         response: `200
 { "data": { "id": "cl...", "archived_at": "2026-10-28T12:00:00.000Z" }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/companies",
+        auth: "Sessão · emporio:read · Dono, Gerente geral e Financeiro",
+        description: "As empresas da conta (Documento Mestre, 30/11/2026), por ordem de criação, com `establishments_count` (lojas) e `bank_accounts_count` (contas bancárias). `document` é o CNPJ sem pontuação, ou nulo. `incluir_arquivados=1` traz as arquivadas. Gestor, Vendedor e Caixa: 403.",
+        response: `200
+{ "data": [{ "id": "cl...", "name": "Agromax Ltda", "document": "11444777000161", "archived_at": null, "establishments_count": 2, "bank_accounts_count": 3 }], "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/companies",
+        auth: "Sessão · emporio:write · só Dono e Gerente geral (o Financeiro recebe 403)",
+        description: "Cria a empresa. `name` obrigatório (422 `name`, até 120 letras). `document` opcional: CNPJ com ou sem máscara (aceita o alfanumérico), gravado sem pontuação; dígito verificador errado: 422 `document`; já usado por outra empresa da conta: 409 `DUPLICATE_DOCUMENT` em `document`; vazio grava nulo. Grava no Histórico (`empresa.criar`).",
+        request: `{ "name": "Agromax Ltda", "document": "11.444.777/0001-61" }`,
+        response: `201
+{ "data": { "id": "cl...", "name": "Agromax Ltda", "document": "11444777000161", "archived_at": null, "establishments_count": 0, "bank_accounts_count": 0 }, "meta": {} }`,
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/emporio/companies/:id",
+        auth: "Sessão · emporio:write · só Dono e Gerente geral",
+        description: "Edita `name` e `document` (as mesmas regras do cadastro; `document: null` limpa o CNPJ). Empresa de outra conta: 404. Grava no Histórico (`empresa.editar`).",
+        request: `{ "name": "Agromax Comércio Ltda" }`,
+        response: `200
+{ "data": { "id": "cl...", "name": "Agromax Comércio Ltda", "document": "11444777000161", "archived_at": null, "establishments_count": 2, "bank_accounts_count": 3 }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/companies/:id/archive",
+        auth: "Sessão · emporio:write · só Dono e Gerente geral",
+        description: "Arquiva a empresa (sem corpo). Com loja ativa nela: 409 `COMPANY_HAS_ESTABLISHMENTS` (passe as lojas para outra empresa ou arquive-as antes). Empresa de outra conta: 404. Grava no Histórico (`empresa.arquivar`).",
+        response: `200
+{ "data": { "id": "cl...", "name": "Agromax Ltda", "archived_at": "2026-11-30T12:00:00.000Z", "establishments_count": 0, "bank_accounts_count": 1 }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/cost-centers",
+        auth: "Sessão · emporio:read · todos os papéis do Empório, menos o Caixa (403)",
+        description: "A árvore de centros de custo (Documento Mestre, 30/11/2026) em lista plana, em ordem de árvore (cada pai seguido dos filhos, irmãos por `sort_order`). Cada nó traz `code` (fixo para sempre), `type` (`despesa` ou `receita`), `system_key` (nulo nos criados pelo usuário), `children_count`, `entries_count` (lançamentos em qualquer status), `is_leaf` e `classification` (a vigente hoje, ou nula). `incluir_inativos=1` traz os inativos. A conta nova ganha a árvore na primeira leitura.",
+        response: `200
+{ "data": [{ "id": "cl...", "code": 1, "name": "Despesas", "description": null, "parent_id": null, "sort_order": 1, "type": "despesa", "system_key": null, "active": true, "children_count": 8, "entries_count": 0, "is_leaf": false, "classification": null }], "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/cost-centers",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Cria um subcentro dentro de `parent_id` (obrigatório: não existe raiz nova). Vai ao fim dos irmãos, herda o `type` do pai e ganha o próximo `code` da conta. Sem nome: 422 `name`. Pai que não existe: 422 `parent_id`. Pai inativo: 409 `PARENT_INACTIVE`. Pai com lançamentos: 409 `HAS_ENTRIES` (a mensagem traz o número). Pai que é nó de sistema (os 12 com `system_key`): 409 `SYSTEM_NODE`. Grava no Histórico (`centro_de_custo.criar`).",
+        request: `{ "name": "Aluguel", "description": "Todo mês", "parent_id": "cl..." }`,
+        response: `201
+{ "data": { "id": "cl...", "code": 15, "name": "Aluguel", "parent_id": "cl...", "sort_order": 9, "type": "despesa", "active": true, "children_count": 0, "entries_count": 0, "is_leaf": true, "classification": null }, "meta": {} }`,
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/emporio/cost-centers/:id",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Edita `name` e `description`. O `code` nunca muda: se vier no corpo, é descartado. Nó de sistema pode ser renomeado. Centro de outra conta: 404. Grava no Histórico (`centro_de_custo.editar`).",
+        request: `{ "name": "Aluguel das lojas" }`,
+        response: `200
+{ "data": { "id": "cl...", "code": 15, "name": "Aluguel das lojas" }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/cost-centers/:id/move",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Move o centro para dentro de `parent_id`, levando os descendentes, e o põe no fim dos irmãos. Para dentro de si mesmo ou de um descendente: 409 `CYCLE`. Para raiz ou pai de outro tipo: 409 `TYPE_MISMATCH`. Pai inativo: 409 `PARENT_INACTIVE`. Pai com lançamentos: 409 `HAS_ENTRIES`. As raízes não se movem, e nó de sistema só vai para o fim da própria raiz: 409 `SYSTEM_NODE`. Todas em `parent_id`. Grava no Histórico (`centro_de_custo.mover`).",
+        request: `{ "parent_id": "cl..." }`,
+        response: `200
+{ "data": { "id": "cl...", "parent_id": "cl...", "sort_order": 3 }, "meta": {} }`,
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/emporio/cost-centers/order",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Regrava a ordem dos subcentros ativos de `parent_id`: `ids` precisa ser exatamente os irmãos ativos de agora, na ordem desejada; senão 409 `ORDER_STALE` em `ids` (\"A ordem mudou em outra tela. Recarregue.\") e nada muda. `operation_key` é obrigatória; repetir o mesmo pedido responde 200 sem regravar. Devolve os filhos de `parent_id` na nova ordem. Grava no Histórico (`centro_de_custo.ordenar`).",
+        request: `{ "parent_id": "cl...", "ids": ["cl...", "cl..."], "operation_key": "ord-2026-11-30-1" }`,
+        response: `200
+{ "data": [{ "id": "cl...", "sort_order": 1 }, { "id": "cl...", "sort_order": 2 }], "meta": {} }`,
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/emporio/cost-centers/:id/active",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Ativa ou inativa. Inativar leva os descendentes. Reativar exige o pai ativo (409 `PARENT_INACTIVE`) e reativa só o próprio centro. Raízes e nós de sistema não se inativam: 409 `SYSTEM_NODE`. Grava no Histórico (`centro_de_custo.inativar` ou `.reativar`).",
+        request: `{ "active": false }`,
+        response: `200
+{ "data": { "id": "cl...", "active": false }, "meta": {} }`,
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/emporio/cost-centers/:id/classification",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Classifica uma folha de despesa a partir de `valid_from` (AAAA-MM-DD). `behavior`: `fixo` ou `variavel`; `nature`: `operacional` ou `financeira`; `recurring` e `cash`: booleanos; nulo ou ausente herda do pai. A mesma data de novo atualiza a linha. A view mostra a vigência de hoje. Centro com subcentros: 409 `NOT_A_LEAF`; centro de receita: 409 `TYPE_MISMATCH` (as duas em `cost_center_id`). Grava no Histórico (`centro_de_custo.classificar`).",
+        request: `{ "valid_from": "2026-12-01", "behavior": "fixo", "nature": "operacional", "recurring": true, "cash": true }`,
+        response: `200
+{ "data": { "id": "cl...", "classification": { "valid_from": "2026-12-01", "behavior": "fixo", "nature": "operacional", "recurring": true, "cash": true } }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/cost-centers/:id/entries",
+        auth: "Sessão · emporio:read · todos os papéis do Empório, menos o Caixa (403)",
+        description: "Os lançamentos do centro, com os cancelados, do vencimento mais novo para o mais antigo, 50 por página. `next_cursor` (nulo na última página) vai em `?cursor=` para pedir a seguinte; cursor que não é de um lançamento deste centro: 422 `cursor`. Centro de outra conta: 404.",
+        response: `200
+{ "data": { "items": [{ "id": "cl...", "entry_type": "expense", "category": "Aluguel", "amount": 1200, "status": "pending", "due_date": "2026-12-05T00:00:00.000Z", "paid_at": null, "notes": null, "establishment_id": null, "created_at": "2026-11-30T12:00:00.000Z" }], "next_cursor": "cl..." }, "meta": {} }`,
       },
       {
         method: "PUT",

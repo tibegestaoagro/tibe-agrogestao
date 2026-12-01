@@ -1,6 +1,6 @@
 /**
  * Rótulos do Confinamento, na língua do produtor (fase 3 do Módulo 30, spec
- * docs/superpowers/specs/2026-08-31-confinamento-fase-3-do-modulo-30.md).
+ * `2026-08-31-confinamento-fase-3-do-modulo-30.md` (no histórico do git)).
  *
  * Compartilhados entre os formulários (opções de Select) e a leitura da
  * página (rótulo do valor cru do banco): um valor de enum sem entrada aqui

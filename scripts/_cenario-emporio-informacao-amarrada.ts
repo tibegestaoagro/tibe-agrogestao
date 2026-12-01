@@ -282,6 +282,7 @@ async function main() {
   const avulsa = async (descricao: string, valor: number, venc: string, loja: string, opcoes: { fornecedor?: string; paga?: boolean } = {}) =>
     exigir(
       await desp.criarContaAvulsaAction(db, dono, {
+        cost_center_id: await (await import("./_emporio-centro")).centroDeDespesaDeTeste(db),
         establishment_id: loja,
         description: `${PREFIXO}${descricao}`,
         amount: valor,

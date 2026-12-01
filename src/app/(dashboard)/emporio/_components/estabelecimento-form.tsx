@@ -38,6 +38,7 @@ export type LojaParaForm = {
   default_profit_pct: number | null;
   area_m2: number | null;
   employees_count: number | null;
+  company_id?: string | null;
 };
 
 export type UsuarioParaForm = { id: string; name: string };
@@ -45,6 +46,7 @@ export type UsuarioParaForm = { id: string; name: string };
 /** Ordem VISUAL, com o nome que a API usa. */
 const ORDEM = [
   "name",
+  "company_id",
   "document",
   "address",
   "city",
@@ -71,8 +73,11 @@ export function EstabelecimentoForm({
   usuarios,
   podeLiberarNegativo = true,
   somenteMedidas = false,
+  empresas = [],
 }: {
   loja?: LojaParaForm;
+  /** Empresas ativas da conta. O campo "Empresa" só aparece com mais de uma, e só para quem pode (a conta). */
+  empresas?: { id: string; name: string }[];
   usuarios: UsuarioParaForm[];
   /** O Financeiro edita só a área e os funcionários da loja: o resto fica travado e não é enviado. */
   somenteMedidas?: boolean;
@@ -85,6 +90,9 @@ export function EstabelecimentoForm({
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // Trocar a empresa de uma loja é da conta (o Gestor edita a loja, mas não muda a empresa).
+  const escolheEmpresa = empresas.length > 1 && !somenteMedidas && (!editando || podeLiberarNegativo);
+  const [empresaId, setEmpresaId] = useState(loja?.company_id ?? "");
   const [name, setName] = useState(loja?.name ?? "");
   const [address, setAddress] = useState(loja?.address ?? "");
   const [city, setCity] = useState(loja?.city ?? "");
@@ -114,6 +122,7 @@ export function EstabelecimentoForm({
     setArea(paraCampo(loja?.area_m2));
     setFuncionarios(paraCampo(loja?.employees_count));
     setName(loja?.name ?? "");
+    setEmpresaId(loja?.company_id ?? "");
     setAddress(loja?.address ?? "");
     setCity(loja?.city ?? "");
     setDocument(mascararDocumento(loja?.document ?? "", "pj"));
@@ -132,6 +141,7 @@ export function EstabelecimentoForm({
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
     if (!name.trim()) novos.name = "Informe o nome da loja.";
+    if (escolheEmpresa && !empresaId) novos.company_id = "Escolha a empresa.";
     const d = lerOpcional(despesa);
     const l = lerOpcional(lucro);
     const m = lerOpcional(desconto);
@@ -156,6 +166,7 @@ export function EstabelecimentoForm({
     const corpo = somenteMedidas ? medidas : {
       ...medidas,
       name: name.trim(),
+      ...(escolheEmpresa ? { company_id: empresaId } : {}),
       address: address.trim() || null,
       city: city.trim() || null,
       document: document.trim() || null,
@@ -220,6 +231,37 @@ export function EstabelecimentoForm({
           />
         )}
       </Field>
+
+      {escolheEmpresa && (
+        <Field
+          label="Empresa"
+          required
+          id={err.idDe("company_id")}
+          error={err.erros.company_id}
+          hint="A empresa dona desta loja. O dinheiro só anda entre lojas e contas da mesma empresa."
+        >
+          {({ id, ...aria }) => (
+            <Select
+              value={empresaId}
+              onValueChange={(v) => {
+                setEmpresaId(v);
+                err.limparCampo("company_id");
+              }}
+            >
+              <SelectTrigger id={id} {...aria}>
+                <SelectValue placeholder="Escolha" />
+              </SelectTrigger>
+              <SelectContent>
+                {empresas.map((e) => (
+                  <SelectItem key={e.id} value={e.id}>
+                    {e.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+      )}
 
       <Field
         label="CNPJ"

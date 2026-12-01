@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -18,6 +19,7 @@ import { CorrigirContaForm } from "./corrigir-conta-form";
 import type { CaixaDaLoja } from "./caixas-da-loja";
 import { PagarContasForm, type OrigemDoDinheiro } from "./pagar-contas-form";
 import { AdiarVencimentoForm, CancelarContaForm } from "./conta-acoes";
+import { ReclassificarForm } from "./reclassificar-form";
 
 const ORIGEM_ROTULO: Record<ContaDaLista["origin"], string> = {
   vendeu_pagou: "Vendeu, Pagou",
@@ -40,7 +42,10 @@ export function ContasAPagar({
   usuarioId,
   podeGaveta = true,
   podeAdiarECancelar,
+  podeReclassificar,
 }: {
+  /** Reclassificar exige `dinheiro` no servidor: a página decide e passa. */
+  podeReclassificar: boolean;
   /** Adiar e cancelar conta exigem `dinheiro` no servidor: a página decide e passa. */
   podeAdiarECancelar: boolean;
   /** Falso para quem não passa em `gestor_da_loja` (o Financeiro): o dinheiro da gaveta é da loja. */
@@ -110,9 +115,29 @@ export function ContasAPagar({
             </Badge>
           )}
         </TableCell>
+        <TableCell>
+          {c.cost_center ? (
+            <Link
+              href={`/emporio/financeiro/lancamentos/${c.entry_id}?voltar=${encodeURIComponent("/emporio/financeiro/pagar")}`}
+              className="text-primaria-tinta hover:underline"
+            >
+              {c.cost_center.code} {c.cost_center.name}
+            </Link>
+          ) : (
+            "-"
+          )}
+        </TableCell>
         <TableCell>{reaisBr(c.open_amount)}</TableCell>
         <TableCell>
           <div className="flex flex-wrap gap-2">
+            {podeReclassificar && (
+              <ReclassificarForm
+                entryId={c.entry_id}
+                nome={c.name}
+                centroAtualId={c.cost_center?.id ?? null}
+                tipo="despesa"
+              />
+            )}
             {c.can_correct && <CorrigirContaForm entryId={c.entry_id} nome={c.name} valor={c.open_amount} />}
             {podeAdiarECancelar && <AdiarVencimentoForm entryId={c.entry_id} nome={c.name} vencimento={c.due_date} />}
             {podeAdiarECancelar && c.paid_amount === 0 && <CancelarContaForm entryId={c.entry_id} nome={c.name} />}
@@ -153,6 +178,7 @@ export function ContasAPagar({
             </TableHead>
             <TableHead>Conta</TableHead>
             <TableHead>Vence</TableHead>
+            <TableHead>Subcentro</TableHead>
             <TableHead>Valor</TableHead>
             <TableHead>Ações</TableHead>
           </TableRow>
@@ -188,6 +214,7 @@ export function ContasAPagar({
                     </Badge>
                   )}
                 </TableCell>
+                <TableCell />
                 <TableCell>{reaisBr(l.total)}</TableCell>
                 <TableCell />
               </TableRow>

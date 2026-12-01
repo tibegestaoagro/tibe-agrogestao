@@ -11,6 +11,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
+import { SeletorDeCentro } from "@/components/emporio/seletor-de-centro";
 import type { FornecedorEscolhido } from "@/lib/actions/emporio-fornecedores";
 import { EscolherFornecedor } from "./escolher-fornecedor";
 import { CaixaDaOperacao } from "./caixa-da-operacao";
@@ -20,6 +21,7 @@ import type { OrigemDoDinheiro } from "./pagar-contas-form";
 const ORDEM = [
   "establishment_id",
   "description",
+  "cost_center_id",
   "amount",
   "due_date",
   "status",
@@ -51,6 +53,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
     lojas.length === 1 ? lojas[0].id : lojas.some((l) => l.id === lojaInicial) ? lojaInicial : "",
   );
   const [descricao, setDescricao] = useState("");
+  const [centro, setCentro] = useState("");
   const [valor, setValor] = useState("");
   const [vencimento, setVencimento] = useState(hoje);
   const [status, setStatus] = useState("pending");
@@ -71,6 +74,8 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
       novos.establishment_id = "Escolha a loja.";
     if (!descricao.trim())
       novos.description = "Informe a descrição.";
+    if (!centro)
+      novos.cost_center_id = "Escolha o subcentro.";
     if (amount === null || amount <= 0)
       novos.amount = "Informe um valor positivo válido.";
     if (!vencimento)
@@ -98,7 +103,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
         waiting_approval?: boolean;
       } | null;
     }>("/api/v1/emporio/payables", {
-      establishment_id: loja, description: descricao.trim(), amount,
+      establishment_id: loja, description: descricao.trim(), cost_center_id: centro, amount,
       due_date: `${vencimento}T12:00:00-03:00`, status,
       emporio_supplier_id: destinatario === "fornecedor" ? fornecedor?.id : null,
       emporio_other_name: destinatario === "outros" ? outros.trim() : null,
@@ -121,6 +126,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
     );
     setOpen(false);
     setDescricao("");
+    setCentro("");
     setValor("");
     setStatus("pending");
     setDestinatario("nenhum");
@@ -212,6 +218,21 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
         onChange={(e) => {
           setDescricao(e.target.value);
           err.limparCampo("description");
+        }} />}
+    </Field>
+    <Field
+      label="Subcentro"
+      required
+      id={err.idDe("cost_center_id")}
+      error={err.erros.cost_center_id}>
+      {({ id, ...aria }) => <SeletorDeCentro
+        tipo="despesa"
+        value={centro || null}
+        id={id}
+        ariaProps={aria}
+        onChange={(v) => {
+          setCentro(v);
+          err.limparCampo("cost_center_id");
         }} />}
     </Field>
     <Field

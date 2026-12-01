@@ -15,7 +15,7 @@ import { reaisBr } from "@/lib/numero-br";
  * M132: Módulo 39 (Meu Empório), UX onda 3: as regras puras do Vender (`balcao-tela.ts`).
  * Roda: `npm run test:m132`
  *
- * Escrita só do plano docs/superpowers/plans/2026-11-26-emporio-ux-onda3-vender.md (T2) e do
+ * Escrita só do plano `2026-11-26-emporio-ux-onda3-vender.md` (no histórico do git) (T2) e do
  * desenho §5.7, sem ler a implementação. Pura, sem banco.
  *
  * Seção 1: título e conteúdo de "Mais opções".

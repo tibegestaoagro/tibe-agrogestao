@@ -19,7 +19,7 @@ import { CALCULADORAS } from "@/lib/calculadoras/catalog";
 /**
  * Modulo 37: a Calculadora Pecuaria.
  *
- * Escrita A PARTIR DA SPEC (`docs/superpowers/specs/2026-09-11-modulo-37-calculadora.md`),
+ * Escrita A PARTIR DA SPEC (`2026-09-11-modulo-37-calculadora.md` (no histórico do git)),
  * sem ler a implementacao. Funcao pura e o caso mais facil de testar e o mais
  * facil de testar MAL: o caso que discrimina e sempre o da ponta, nunca o valor
  * redondo do meio da faixa.

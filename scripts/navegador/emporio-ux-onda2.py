@@ -1,6 +1,6 @@
 # Validacao viva da onda 2 da frente de UX do Meu Empório (o Início novo,
 # docs/superpowers/specs/2026-11-24-emporio-ux-design.md 5.5 e o plano
-# docs/superpowers/plans/2026-11-25-emporio-ux-onda2-inicio.md): "Precisa de você"
+# `2026-11-25-emporio-ux-onda2-inicio.md` (no histórico do git)): "Precisa de você"
 # por papel e por loja, os números do dia, os atalhos, o Caixa que entra em Vender.
 #
 # O cenario tem tres lojas: A e B cheias de problema, C sem nenhum. O Gestor de A

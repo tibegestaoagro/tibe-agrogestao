@@ -1,5 +1,5 @@
 # Validacao viva do frete no orcamento (Modulo 39, Q326):
-# docs/superpowers/specs/2026-11-16-emporio-frete-no-orcamento-design.md
+# `2026-11-16-emporio-frete-no-orcamento-design.md` (no histórico do git)
 #
 #   1. Balcao, aba Orcamento: o campo "Frete cobrado do cliente (opcional)" aparece (e a "Origem da venda" nao)
 #   2. Salvar o orcamento de 1 Px Racao (R$ 20,00) com frete de R$ 15,00: o resumo mostra "+ frete R$ 15,00"

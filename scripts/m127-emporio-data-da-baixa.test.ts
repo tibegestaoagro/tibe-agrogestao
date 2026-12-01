@@ -739,6 +739,7 @@ async function main() {
     }
 
     const conta120 = await D.criarContaAvulsaAction(db, dono, {
+      cost_center_id: await (await import("./_emporio-centro")).centroDeDespesaDeTeste(db),
       establishment_id: loja.id, description: "Despesa de 120", amount: 120, due_date: new Date(), status: "pending", emporio_other_name: "Avulso",
     });
     check("a despesa de 120 nasce pendente", conta120.ok, j(conta120));

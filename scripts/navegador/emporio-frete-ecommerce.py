@@ -1,6 +1,6 @@
 # Validacao viva do ajuste de 09/11 do Meu Empório (Modulo 39): frete cobrado do
 # cliente, origem da venda (balcao ou e-commerce) e editar venda faturada.
-# docs/superpowers/specs/2026-11-09-emporio-frete-ecommerce-design.md (Q244 a Q249).
+# `2026-11-09-emporio-frete-ecommerce-design.md` (no histórico do git) (Q244 a Q249).
 #
 # Os numeros, conferidos na tela e pela API:
 #   vender 5 kg de ração a R$ 20,00 (itens R$ 100,00) com frete de R$ 20,00 e

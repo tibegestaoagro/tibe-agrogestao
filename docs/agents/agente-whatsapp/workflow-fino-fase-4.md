@@ -91,7 +91,7 @@ generalizado). 37 (produção) − 14 + 2 = 25, a contagem do JSON montado.
 
 ## O caso da recusa
 
-Não muda em relação à Fase 2 (`docs/superpowers/plans/2026-09-15-agente-whatsapp-fase-2-turno.md`)
+Não muda em relação à Fase 2 (`2026-09-15-agente-whatsapp-fase-2-turno.md` (no histórico do git))
 e à Fase 3: quem decide se "não, deixa pra lá" cancela é `executarIntencao`
 dentro do Tibé, pelo texto literal da mensagem (`detectConfirmation`), nunca
 por parâmetro remontado pelo classificador. O workflow fino não introduz

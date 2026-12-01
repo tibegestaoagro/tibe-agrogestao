@@ -4,6 +4,7 @@ import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { listarEstabelecimentosAction } from "@/lib/actions/emporio-catalogo";
+import { listarEmpresasAction } from "@/lib/actions/emporio-empresas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -36,19 +37,21 @@ export default async function EstabelecimentosPage({
   const podeEscrever = pode(papel, "conta");
   // O Financeiro não passa em `gestor_da_loja`, mas passa em `dinheiro`: edita só a área e os funcionários.
   const podeEditarAlguma = pode(papel, "gestor_da_loja") || pode(papel, "dinheiro");
-  const [res, usuarios] = await Promise.all([
+  const [res, usuarios, empresasRes] = await Promise.all([
     listarEstabelecimentosAction(db, user, { incluir_arquivados: mostrarArquivados }),
     db.user.findMany({
       where: { active: true },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    podeEscrever ? listarEmpresasAction(db, user) : Promise.resolve(null),
   ]);
   const lojas = res.ok ? res.data : [];
+  const empresas = empresasRes && empresasRes.ok ? empresasRes.data.map((e) => ({ id: e.id, name: e.name })) : [];
 
   return (
     <div className="space-y-6">
-      <CabecalhoDaTela titulo="Lojas" acoes={podeEscrever && <EstabelecimentoForm usuarios={usuarios} />} />
+      <CabecalhoDaTela titulo="Lojas" acoes={podeEscrever && <EstabelecimentoForm usuarios={usuarios} empresas={empresas} />} />
 
       <div>
         <Button asChild variant="ghost" size="sm">
@@ -93,7 +96,12 @@ export default async function EstabelecimentosPage({
                   <TableCell>
                     <div className="flex flex-wrap gap-2">
                       {pode(papel, "gestor_da_loja", l.id) ? (
-                        <EstabelecimentoForm loja={l} usuarios={usuarios} podeLiberarNegativo={podeEscrever} />
+                        <EstabelecimentoForm
+                          loja={l}
+                          usuarios={usuarios}
+                          podeLiberarNegativo={podeEscrever}
+                          empresas={empresas}
+                        />
                       ) : (
                         pode(papel, "dinheiro") && (
                           <EstabelecimentoForm loja={l} usuarios={usuarios} podeLiberarNegativo={false} somenteMedidas />

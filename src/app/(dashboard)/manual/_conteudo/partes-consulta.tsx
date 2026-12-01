@@ -39,6 +39,9 @@ const TERMOS: { termo: string; significa: React.ReactNode }[] = [
   { termo: "Chave", significa: "Uma permissão extra do Vendedor, que vem desligada. O Dono liga na Equipe." },
   { termo: "Loja do topo", significa: <>O seletor de loja no alto do Meu Empório. Escolhida uma loja, as telas em que ele vale mostram só ela; em Todas, mostram as lojas que você alcança, somadas. Vale em Início, Vendas, Orçamentos, Fiado, Estoque, Compras, Transferências, Hoje, A receber, A pagar, Estatísticas e Histórico. Só aparece para quem tem mais de uma loja. Veja <Link className="underline" href={`${BASE_DO_EMPORIO}/primeiros-passos`}>Primeiros passos</Link>.</> },
   { termo: "Conferir com o banco", significa: <>O botão do extrato de uma conta bancária, em Dinheiro &gt; Caixa, na seção Saldo de cada lugar. Compare a linha com o extrato do banco e clique: ela fica marcada como conferida, e <strong>Desfazer a conferência</strong> tira a marca. Só quem cuida do dinheiro vê o botão. Veja <Link className="underline" href={`${BASE_DO_EMPORIO}/dinheiro#conferir-com-o-banco`}>Dinheiro</Link>.</> },
+  { termo: "Centro de custo e subcentro", significa: <>Onde uma despesa (ou receita) é classificada, para o resultado saber de que gasto se trata. Os centros formam uma árvore, em Dinheiro &gt; Centros de custo, e só o subcentro do último nível recebe lançamentos. O código de cada um é criado pelo sistema e não muda. Veja <Link className="underline" href={`${BASE_DO_EMPORIO}/centros-de-custo`}>Centros de custo</Link>.</> },
+  { termo: "A classificar", significa: <>O subcentro do sistema que guarda a despesa que ainda não tem lugar certo: a que existia antes dos centros de custo e a que foi lançada sem escolha (na despesa fixa e no Vendeu, Pagou). Ela vale no resultado, e quem cuida do dinheiro a tira dali com o botão <strong>Reclassificar</strong>, em Dinheiro &gt; A pagar.</> },
+  { termo: "Empresa", significa: <>O CNPJ dono das lojas e das contas bancárias, cadastrado em Configurações &gt; Empresas pelo Dono ou pelo Gerente geral. O campo Empresa só aparece nas lojas e nas contas quando há mais de uma empresa ativa. Veja <Link className="underline" href={`${BASE_DO_EMPORIO}/configuracoes#empresas`}>Configurações</Link>.</> },
 ];
 
 export function ParteDeGlossario() {
@@ -198,6 +201,10 @@ const PERGUNTAS: { pergunta: string; resposta: React.ReactNode }[] = [
   {
     pergunta: "Por que o Meu Dia me avisa do caixa?",
     resposta: "Por um de dois motivos. O primeiro aparece como “Caixa 1 da Loja Centro aberto desde 04/11”: o turno começou num dia anterior e não foi encerrado. Quem abriu ou o Gestor da loja encerra. O segundo aparece como “R$ 500,00 aguardando o gerente na Loja Centro”: uma sangria ou um malote que ninguém confirmou em Caixa. Esse aviso vai só para quem pode confirmar: o Gestor da loja, o Gerente geral e o Dono.",
+  },
+  {
+    pergunta: "Ao adicionar uma conta, o sistema diz “Escolha o subcentro.”",
+    resposta: <>A conta avulsa exige o subcentro, porque é ele que diz onde a despesa cai no resultado. Toque no campo <strong>Subcentro</strong> e escolha um (busque pelo nome). Se o que você precisa não existe, quem cuida do dinheiro cria um em <Link className="underline" href={`${BASE_DO_EMPORIO}/centros-de-custo#subcentro`}>Centros de custo</Link>.</>,
   },
 ];
 

@@ -1,5 +1,5 @@
 # Validacao viva da entrega 1 das taxas de cartao do Meu Empório (Modulo 39):
-# adquirente e bandeira. docs/superpowers/specs/2026-11-09-emporio-taxas-de-cartao-design.md
+# adquirente e bandeira. `2026-11-09-emporio-taxas-de-cartao-design.md` (no histórico do git)
 # (Q250 a Q258).
 #
 # Os numeros, conferidos na tela e pela API:

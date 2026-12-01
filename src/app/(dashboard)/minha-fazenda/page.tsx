@@ -21,8 +21,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 /**
  * "Minha Fazenda" (Módulo 29): cadastro da fazenda + divisão em pastos, ponto
- * de partida do restante do sistema (docs/Minha Fazenda — Especificação
- * Funcional.doc). Distinta do grupo de navegação "Operação" (Rebanho,
+ * de partida do restante do sistema (documento do cliente "Minha Fazenda,
+ * Especificação Funcional", no histórico do git). Distinta do grupo de navegação "Operação" (Rebanho,
  * Máquinas, Lavoura, Prestador, Financeiro, Alertas): esta tela é sobre a
  * ESTRUTURA da propriedade, não sobre os módulos que rodam dentro dela.
  */

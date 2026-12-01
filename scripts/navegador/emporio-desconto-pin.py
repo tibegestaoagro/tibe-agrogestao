@@ -1,5 +1,5 @@
 # Validacao viva do preco do cadastro, do desconto liberado por PIN do gestor e do brinde (Modulo 39, Q327 a Q334):
-# docs/superpowers/specs/2026-11-16-emporio-preco-travado-desconto-pin-e-brinde-design.md
+# `2026-11-16-emporio-preco-travado-desconto-pin-e-brinde-design.md` (no histórico do git)
 #
 # Tudo como VENDEDOR da "Dp Loja" (limite de desconto de 10%), no balcao:
 #   1. A linha do item nao tem campo de preco (o preco e texto) e tem "Desconto (%)"

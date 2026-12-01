@@ -12,7 +12,7 @@ import { useAviso } from "@/components/ui/toast";
 import { apiPatch, apiPost } from "@/lib/client-api";
 import type { ContaView } from "@/lib/actions/emporio-caixa";
 
-const ORDEM = ["name", "bank", "document", "beneficiary", "receives_pix", "establishment_ids"] as const;
+const ORDEM = ["name", "company_id", "bank", "document", "beneficiary", "receives_pix", "establishment_ids"] as const;
 type Campo = (typeof ORDEM)[number];
 
 const TODAS = "todas";
@@ -38,13 +38,24 @@ function mascararCnpj(valor: string): string {
  * Conta bancária do Empório (OWNER, ADMIN e Financeiro): é onde o PIX cai.
  * Sem `conta` cadastra; com `conta` edita (um painel por linha da tabela).
  */
-export function ContaForm({ conta, lojas }: { conta?: ContaView; lojas: { id: string; name: string }[] }) {
+export function ContaForm({
+  conta,
+  lojas,
+  empresas = [],
+}: {
+  conta?: ContaView;
+  lojas: { id: string; name: string }[];
+  /** Empresas ativas da conta: o campo "Empresa" só aparece com mais de uma. */
+  empresas?: { id: string; name: string }[];
+}) {
+  const escolheEmpresa = empresas.length > 1;
   const router = useRouter();
   const aviso = useAviso();
   const err = useErrosDeFormulario(ORDEM, conta ? `conta-${conta.id}` : "conta-nova");
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [nome, setNome] = useState(conta?.name ?? "");
+  const [empresaId, setEmpresaId] = useState(conta?.company_id ?? "");
   const [banco, setBanco] = useState(conta?.bank ?? "");
   const [cnpj, setCnpj] = useState(mascararCnpj(conta?.document ?? ""));
   const [favorecido, setFavorecido] = useState(conta?.beneficiary ?? "");
@@ -53,6 +64,7 @@ export function ContaForm({ conta, lojas }: { conta?: ContaView; lojas: { id: st
 
   function carregar() {
     setNome(conta?.name ?? "");
+    setEmpresaId(conta?.company_id ?? "");
     setBanco(conta?.bank ?? "");
     setCnpj(mascararCnpj(conta?.document ?? ""));
     setFavorecido(conta?.beneficiary ?? "");
@@ -67,6 +79,7 @@ export function ContaForm({ conta, lojas }: { conta?: ContaView; lojas: { id: st
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
     if (!nome.trim()) novos.name = "Dê um identificador à conta.";
+    if (escolheEmpresa && !empresaId) novos.company_id = "Escolha a empresa.";
     if (cnpj.trim() && cnpj.replace(/[^0-9A-Z]/g, "").length !== 14) novos.document = "O CNPJ tem 14 caracteres.";
     if (vale === ESCOLHIDAS && lojasSel.length === 0) novos.establishment_ids = "Marque pelo menos uma loja.";
     if (Object.keys(novos).length > 0) {
@@ -79,6 +92,7 @@ export function ContaForm({ conta, lojas }: { conta?: ContaView; lojas: { id: st
     setLoading(true);
     const corpo = {
       name: nome.trim(),
+      ...(escolheEmpresa ? { company_id: empresaId } : {}),
       bank: banco.trim() || null,
       document: cnpj.trim() || null,
       beneficiary: favorecido.trim() || null,
@@ -132,6 +146,36 @@ export function ContaForm({ conta, lojas }: { conta?: ContaView; lojas: { id: st
           />
         )}
       </Field>
+      {escolheEmpresa && (
+        <Field
+          label="Empresa"
+          required
+          id={err.idDe("company_id")}
+          error={err.erros.company_id}
+          hint="A empresa dona desta conta. O dinheiro só anda entre lojas e contas da mesma empresa."
+        >
+          {({ id, ...aria }) => (
+            <Select
+              value={empresaId}
+              onValueChange={(v) => {
+                setEmpresaId(v);
+                err.limparCampo("company_id");
+              }}
+            >
+              <SelectTrigger id={id} {...aria}>
+                <SelectValue placeholder="Escolha" />
+              </SelectTrigger>
+              <SelectContent>
+                {empresas.map((e) => (
+                  <SelectItem key={e.id} value={e.id}>
+                    {e.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+      )}
       <Field label="Banco" id={err.idDe("bank")} error={err.erros.bank} hint="Opcional.">
         {({ id, ...aria }) => (
           <Input

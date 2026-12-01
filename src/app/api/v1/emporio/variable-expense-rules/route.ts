@@ -20,6 +20,7 @@ const schema = z.object({
   presentation_id: z.string().nullish(),
   presentation_name: z.string({ error: "Informe o nome da apresentação." }).nullish(),
   packaging_emporio_product_id: z.string().nullish(),
+  cost_center_id: z.string().nullish(),
 });
 
 async function GETHandler(request: Request) {

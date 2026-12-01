@@ -10,7 +10,7 @@ exigirBancoLocal();
  * Módulo 39 (Meu Empório): frete cobrado na venda, origem e-commerce e editar venda.
  * Roda: `npm run test:m102`
  *
- * Escrita da spec (docs/superpowers/specs/2026-11-09-emporio-frete-ecommerce-design.md,
+ * Escrita da spec (`2026-11-09-emporio-frete-ecommerce-design.md` (no histórico do git),
  * Q244 a Q249) e dos blocos Interfaces das Tasks 2, 3 e 4 do plano, sem ler a
  * implementação. Chama as actions direto, sem rota. Ação ou campo ainda
  * inexistente vira recusa `ACTION_AUSENTE` (a suíte compila e roda, e a asserção

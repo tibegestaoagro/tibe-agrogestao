@@ -1,5 +1,5 @@
 # Validacao viva da casa do Financeiro do Meu Emporio (entrega 1 do financeiro
-# das lojas, plano 2026-11-07; spec docs/superpowers/specs/2026-11-07-emporio-financeiro-design.md):
+# das lojas, plano 2026-11-07; spec `2026-11-07-emporio-financeiro-design.md` (no histórico do git)):
 # o papel Financeiro cuida do dinheiro de todas as lojas, sem vender e sem
 # gerir equipe, e o Financeiro do Tibe fica so da fazenda.
 #

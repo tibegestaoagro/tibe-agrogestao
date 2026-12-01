@@ -2,7 +2,7 @@
  * M136: Módulo 39 (Meu Empório), UX onda 7: a estrutura do manual.
  * Roda: `npm run test:m136` (sem banco: não importa o prisma, por isso não usa exigirBancoLocal).
  *
- * Escrita do plano docs/superpowers/plans/2026-11-28-emporio-ux-onda7-manual.md
+ * Escrita do plano `2026-11-28-emporio-ux-onda7-manual.md` (no histórico do git)
  * (decisões 1, 2, 6, 7 e 12, e a Task 5), sem ler o texto das partes.
  *
  * Como acha as âncoras: RENDERIZA cada parte (CONTEUDOS[slug] com
@@ -11,11 +11,11 @@
  * registra a falha daquela parte e cai para o `id="..."` literal do código da
  * função, para os outros links não ficarem sem checagem.
  *
- * Seção 1: as 27 partes, o mapa de conteúdo e os slugs que saíram.
+ * Seção 1: as 28 partes, o mapa de conteúdo e os slugs que saíram.
  * Seção 2: PARTES_ANTIGAS (os redirecionamentos da decisão 6).
  * Seção 3: as âncoras fixas da decisão 7.
  * Seção 4: todo link /manual/emporio/<slug>(#id) aponta para parte viva e âncora existente.
- * Seção 5: figuras e animações usadas existem nas definições, e as 4 novas estão lá.
+ * Seção 5: figuras e animações usadas existem nas definições, e as novas estão lá.
  * Seção 6: os arquivos de imagem (PNG de computador e de celular, GIF). Só passa
  *          depois das fotos da Task 6: antes disso reprova de propósito.
  * Seção 7: frases que não existem mais nas telas.
@@ -57,7 +57,7 @@ const EXTRAS_VALIDAS = new Set(["vendedor-imprimir"]);
 /** Decisão 1: saem estes quatro. */
 const SLUGS_QUE_SAIRAM = ["resultado", "relatorios", "despesas", "financeiro-das-lojas"];
 /** Decisão 1: entram estes três. */
-const SLUGS_NOVOS = ["dinheiro", "a-pagar", "estatisticas"];
+const SLUGS_NOVOS = ["dinheiro", "a-pagar", "estatisticas", "centros-de-custo"];
 /** Decisão 6, literal. */
 const ANTIGAS_ESPERADAS: Record<string, string> = {
   "financeiro-das-lojas": "dinheiro",
@@ -70,9 +70,25 @@ const ANCORAS_FIXAS: Record<string, string[]> = {
   estatisticas: ["visao-geral", "vendas", "dinheiro", "resultado", "imprimir"],
   dinheiro: ["hoje", "a-receber", "aprovacoes", "conferir-com-o-banco"],
   "a-pagar": ["contas", "despesas-fixas", "vendeu-pagou"],
+  // Documento Mestre, Entrega 1: a parte dos centros de custo e a seção Empresas.
+  "centros-de-custo": ["arvore", "subcentro", "mover", "classificacao", "lancamentos", "reclassificar"],
+  configuracoes: ["empresas"],
 };
 /** Decisão 2: as figuras novas. */
-const FIGURAS_NOVAS = ["loja-do-topo", "inicio", "estatisticas-visao-geral", "balcao-mais-opcoes"];
+const FIGURAS_NOVAS = [
+  "loja-do-topo",
+  "inicio",
+  "estatisticas-visao-geral",
+  "balcao-mais-opcoes",
+  // Documento Mestre, Entrega 1.
+  "centros-arvore",
+  "centros-acoes",
+  "centros-novo-subcentro",
+  "centros-classificacao",
+  "centros-lancamentos",
+  "conta-avulsa-nova",
+  "empresas-configuracoes",
+];
 
 /**
  * Frases que a tela não diz mais. Cada uma foi trocada nas ondas 1 a 6; se
@@ -136,7 +152,7 @@ const slugsDeConteudo = Object.keys(CONTEUDOS);
 
 // ---------------------------------------------------------------- 1
 console.log("1. As partes");
-check("são 27 partes em PARTES_DO_EMPORIO", PARTES_DO_EMPORIO.length === 27, `são ${PARTES_DO_EMPORIO.length}`);
+check("são 28 partes em PARTES_DO_EMPORIO", PARTES_DO_EMPORIO.length === 28, `são ${PARTES_DO_EMPORIO.length}`);
 check("nenhum slug repetido", new Set(slugsVivos).size === slugsVivos.length);
 const semConteudo = slugsVivos.filter((s) => typeof CONTEUDOS[s] !== "function");
 check("toda parte de PARTES_DO_EMPORIO tem conteúdo em CONTEUDOS", semConteudo.length === 0, semConteudo.join(", "));
@@ -148,6 +164,12 @@ for (const s of SLUGS_QUE_SAIRAM) {
 for (const s of SLUGS_NOVOS) {
   check(`a parte "${s}" entrou (índice e conteúdo)`, VIVAS.has(s) && typeof CONTEUDOS[s] === "function");
 }
+// A ordem do menu: os centros de custo ficam logo depois de A pagar e antes de Estatísticas.
+check(
+  'a parte "centros-de-custo" vem depois de "a-pagar" e antes de "estatisticas"',
+  slugsVivos.indexOf("centros-de-custo") === slugsVivos.indexOf("a-pagar") + 1 &&
+    slugsVivos.indexOf("estatisticas") === slugsVivos.indexOf("centros-de-custo") + 1,
+);
 
 // ---------------------------------------------------------------- 2
 console.log("\n2. PARTES_ANTIGAS (redirecionamentos)");
@@ -327,6 +349,21 @@ check(
   faltaGif.length === 0,
   `faltam ${faltaGif.length}: ${faltaGif.join(", ")} (esperado até a Task 6)`,
 );
+
+// ---------------------------------------------------------------- 6b
+console.log("\n6b. O texto diz o que o produto passou a exigir (Documento Mestre, Entrega 1)");
+const textoDeAPagar = renderizadas.get("a-pagar")?.texto ?? "";
+check(
+  "A pagar diz que a conta avulsa exige o Subcentro e usa a figura do painel",
+  /Subcentro/.test(textoDeAPagar) && /obrigatório/i.test(textoDeAPagar) && (figurasUsadas.get("conta-avulsa-nova") ?? []).length > 0,
+);
+const textoDeCentros = renderizadas.get("centros-de-custo")?.texto ?? "";
+check(
+  "Centros de custo explica que o código não muda e que A classificar existe",
+  /nunca muda/.test(textoDeCentros) && /A classificar/.test(textoDeCentros),
+);
+const textoDeConfig = renderizadas.get("configuracoes")?.texto ?? "";
+check("Configurações explica as Empresas e o campo Empresa condicionado a mais de uma", /Empresas/.test(textoDeConfig) && /mais de uma empresa ativa/.test(textoDeConfig));
 
 // ---------------------------------------------------------------- 7
 console.log("\n7. Frases que não existem mais nas telas");

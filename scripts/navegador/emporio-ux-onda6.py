@@ -1,5 +1,5 @@
 # Validacao viva da onda 6 da frente de UX do Meu Emporio (a loja no topo,
-# docs/superpowers/plans/2026-11-27-emporio-ux-onda6-loja-no-topo.md e
+# `2026-11-27-emporio-ux-onda6-loja-no-topo.md` (no histórico do git) e
 # docs/superpowers/specs/2026-11-24-emporio-ux-design.md 5.3): o "Loja: Todas" no topo, a escolha no
 # cookie tibe_emporio_loja, a URL que vence o cookie, o alcance, a pagina 1 depois de trocar, o formulario
 # que ja vem com a loja e as folhas de imprimir com a loja da tela.

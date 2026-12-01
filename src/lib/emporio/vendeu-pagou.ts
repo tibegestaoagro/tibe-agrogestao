@@ -4,6 +4,7 @@ import { decToNum } from "@/lib/serialize";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { createLinkedEntry } from "@/lib/financial";
+import { idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { custoMedio } from "@/lib/emporio/custo-medio";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
 import { mesDoInstante, ultimoDia } from "@/lib/emporio/mes";
@@ -167,6 +168,7 @@ export async function gravarVendeuPagou(tx: Tx, ator: { id: string }, v: VendaPa
       status: "pending",
       due_date: vencimento,
       establishment_id: v.establishment_id,
+      emporio_cost_center_id: regra.cost_center_id ?? (await idDoCentroDeSistema(tx, "a_classificar")),
     });
     await tx.saleVariableExpense.create({
       data: scoped({

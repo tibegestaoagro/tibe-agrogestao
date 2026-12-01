@@ -5,7 +5,7 @@
 > desde então: a entrada sem autenticação (nó `Guarda da Entrada` em produção,
 > 15/09), a confirmação pela primeira palavra, a idempotência por intenção e a
 > mensagem com vários pedidos que dava a resposta da primeira à segunda (Fase 1,
-> `docs/superpowers/plans/2026-09-14-agente-whatsapp-fase-1-fundacao.md`).
+> `2026-09-14-agente-whatsapp-fase-1-fundacao.md` (no histórico do git)).
 > Continuam valendo os demais achados, que as Fases 2 a 7 tratam
 > (`docs/superpowers/specs/2026-09-14-agente-whatsapp-55-intencoes-design.md`).
 > O `pinData` do Webhook ainda está no workflow de produção: a API pública do

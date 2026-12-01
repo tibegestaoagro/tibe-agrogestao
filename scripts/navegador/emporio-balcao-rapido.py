@@ -1,5 +1,5 @@
 # Validacao viva do balcao rapido do Meu Emporio (Modulo 39, frente D, Q357 a Q361):
-# docs/superpowers/specs/2026-11-18-emporio-balcao-rapido-design.md
+# `2026-11-18-emporio-balcao-rapido-design.md` (no histórico do git)
 #
 # Teclas REAIS pelo CDP (Input.dispatchKeyEvent), nunca dispatchEvent de JS. As barras sao conferidas contra uma
 # codificacao EAN escrita aqui, independente da do app (tabelas L, G e R e a paridade do primeiro digito).

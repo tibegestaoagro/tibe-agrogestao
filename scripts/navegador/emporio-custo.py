@@ -1,5 +1,5 @@
 # Validacao viva do custo do produto do Meu Emporio (Modulo 39, Q297 a Q299):
-# docs/superpowers/specs/2026-11-11-emporio-custo-um-so-design.md
+# `2026-11-11-emporio-custo-um-so-design.md` (no histórico do git)
 #
 #   produto: "Preco por loja" com UM custo; o Talco (contagem zerou, compra depois)
 #     mostra R$ 2,35, nao R$ 1,30; sem "Ultima compra", sem selo, sem "Sugerido calculado pela"

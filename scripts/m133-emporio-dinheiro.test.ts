@@ -18,7 +18,7 @@ import type { ContaAPagarView } from "@/lib/actions/emporio-despesas";
  * M133: Módulo 39 (Meu Empório), UX onda 4: Dinheiro em menos telas e as listas longas.
  * Roda: `npm run test:m133`
  *
- * Escrita só do plano docs/superpowers/plans/2026-11-26-emporio-ux-onda4-dinheiro.md (T2),
+ * Escrita só do plano `2026-11-26-emporio-ux-onda4-dinheiro.md` (no histórico do git) (T2),
  * sem ler a implementação. Pura, sem banco.
  *
  * Seção 1: abas vindas da URL.
@@ -132,6 +132,7 @@ function conta(parte: Partial<ContaAPagarView> & { entry_id: string }): ContaAPa
     origin: "vendeu_pagou",
     name: "Comissão Ana",
     category: null,
+    cost_center: null,
     establishment_id: "L1",
     establishment_name: "Loja 1",
     amount: 0.1,
@@ -215,7 +216,7 @@ check("caixa não abre /emporio/financeiro/pagar", veAPagina(ctx("caixa", ["L"])
 const fin = menuDoEmporio(ctx("financeiro", null));
 check(
   "Financeiro: Dinheiro com 5 itens",
-  j(rotulosDe(grupo(fin, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Aprovações"]),
+  j(rotulosDe(grupo(fin, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Aprovações", "Centros de custo"]),
   j(rotulosDe(grupo(fin, "Dinheiro"))),
 );
 check(

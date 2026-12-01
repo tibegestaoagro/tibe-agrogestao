@@ -26,6 +26,7 @@ export const PAGINAS_DO_EMPORIO: readonly {
   { href: "/emporio/franqueados", rotulo: "Franqueados", exige: "fora_do_caixa" },
   { href: "/emporio/transferencias", rotulo: "Transferências", exige: "fora_do_caixa" },
   { href: "/emporio/financeiro/pagar", rotulo: "A pagar", exige: ["gestor_da_loja", "dinheiro"] },
+  { href: "/emporio/centros-de-custo", rotulo: "Centros de custo", exige: ["gestor_da_loja", "dinheiro"] },
   { href: "/emporio/estatisticas", rotulo: "Estatísticas", exige: ["gestor_da_loja", "dinheiro"] },
   { href: "/emporio/equipe", rotulo: "Equipe", exige: "conta" },
   { href: "/emporio/estabelecimentos", rotulo: "Lojas", exige: "fora_do_caixa" },

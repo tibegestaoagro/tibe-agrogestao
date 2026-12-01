@@ -37,6 +37,29 @@ export function ParteDeConfiguracoes() {
         <Figura id="configuracoes-loja" />
       </Tarefa>
 
+      <Subtitulo id="empresas">Empresas</Subtitulo>
+      <Tarefa
+        paraQueServe="Cadastrar o CNPJ (a empresa) a que cada loja e cada conta bancária pertencem, quando o negócio tem mais de uma."
+        passos={[
+          <>Em <strong>Configurações</strong>, na seção <strong>Empresas</strong>, clique em <strong>Nova empresa</strong>. Só o Dono e o Gerente geral veem essa seção.</>,
+          <>Digite o <strong>Nome</strong> e o <strong>CNPJ</strong> e clique em <strong>Cadastrar empresa</strong>. A primeira empresa nasce sozinha com a primeira loja.</>,
+          <>Cada empresa mostra quantas lojas e quantas contas bancárias ela tem. Para mudar o nome ou o CNPJ, clique em <strong>Editar</strong>. Uma empresa que não é mais usada se arquiva.</>,
+          <>Com <strong>mais de uma empresa ativa</strong>, o campo <strong>Empresa</strong> aparece no formulário da loja e no da conta bancária. Escolha a empresa dona. Com uma só, o campo nem aparece.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Não consigo passar dinheiro de uma loja para a conta de outra empresa",
+            fazer: "Por enquanto o dinheiro só anda entre lojas e contas da mesma empresa. Entre empresas diferentes o sistema ainda não faz a movimentação.",
+          },
+          {
+            quando: "Não vejo a seção Empresas",
+            fazer: "É de propósito: a seção é só do Dono e do Gerente geral. Eles cadastram, editam e arquivam as empresas.",
+          },
+        ]}
+      >
+        <Figura id="empresas-configuracoes" />
+      </Tarefa>
+
       <Subtitulo>O limite de desconto e o PIN do gestor</Subtitulo>
       <Tarefa
         paraQueServe="Dizer até quanto de desconto o vendedor dá sozinho, e deixar o gestor liberar o que passa disso."

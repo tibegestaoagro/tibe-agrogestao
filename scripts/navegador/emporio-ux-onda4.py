@@ -1,6 +1,6 @@
 # Validacao viva da onda 4 da frente de UX do Meu Empório (o Dinheiro em menos telas e as
 # listas longas, docs/superpowers/specs/2026-11-24-emporio-ux-design.md 5.8, 5.9 e 5.11 e o
-# plano docs/superpowers/plans/2026-11-26-emporio-ux-onda4-dinheiro.md): A pagar com abas e o
+# plano `2026-11-26-emporio-ux-onda4-dinheiro.md` (no histórico do git)): A pagar com abas e o
 # grupo das comissões, A receber com abas e a Cobrança dentro (Vencidos), a Posição de caixa
 # dentro do Caixa, a busca do Fiado nas duas portas, os três endereços que somem, Produtos e
 # Estoque paginados e o celular.

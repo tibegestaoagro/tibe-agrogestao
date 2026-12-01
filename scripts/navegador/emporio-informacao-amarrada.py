@@ -1,5 +1,5 @@
 # Validacao viva da informacao amarrada do Meu Emporio (Modulo 39, frente A, Q345 a Q348):
-# docs/superpowers/specs/2026-11-17-emporio-informacao-amarrada-design.md
+# `2026-11-17-emporio-informacao-amarrada-design.md` (no histórico do git)
 #
 #   1. A receber: a faixa (Vencido, Vence hoje, A vencer, Recebido) com os valores do cenario; clicar em cada
 #      cartao filtra as secoes (no Vencido, a frase dos cartoes); "Ver tudo" volta

@@ -6,6 +6,7 @@ import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { diaUtc } from "@/lib/emporio/fiado";
 import { CATEGORIA_ACORDO, validarParcelas, type ParcelaDoAcordo } from "@/lib/emporio/acordo";
 import { dinheiro, registrarNoHistorico, type MudancaDoHistorico } from "@/lib/emporio/historico";
+import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
 import { entradasAbertas, ehParcelaExtra } from "@/lib/actions/emporio-caixa";
 import { dataBr } from "@/lib/emporio/datas";
@@ -238,6 +239,7 @@ export async function fazerAcordoAction(
           agreement_id: acordo.id,
           emporio_customer_id: cliente.id,
           establishment_id: lojaId,
+          emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_ACORDO, "income")),
           notes: `Acordo de fiado, parcela ${i + 1}/${parcelas.length}`,
         });
       }

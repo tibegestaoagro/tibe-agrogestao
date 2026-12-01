@@ -1,6 +1,6 @@
 # Módulo 30: Rebanho como livro-razão
 
-**Origem:** dois documentos do cliente em `docs/Modulo Rebanho/`
+**Origem:** dois documentos do cliente em `docs/Modulo Rebanho/` (no histórico do git)
 (`TIBÉ — Área Rebanho.docx` e `complemento - modulo Rebanho.doc`).
 **Decisões tomadas com o usuário em 2026-08-05**, por entrevista, antes de
 qualquer código. Este documento registra o motivo de cada uma: é o motivo que

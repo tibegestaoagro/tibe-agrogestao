@@ -19,6 +19,7 @@ const splitDaDespesaSchema = z.object({
 const schema = z.object({
   name: z.string({ error: "Dê um nome à despesa." }),
   category: z.string().nullish(),
+  cost_center_id: z.string().nullish(),
   amount: z.number({ error: "Informe o valor da despesa." }),
   due_day: z.number({ error: "Informe o dia do vencimento." }),
   split_kind: z.enum(["percentual", "valor", "faturamento", "area", "funcionarios"], {

@@ -7,7 +7,7 @@ exigirBancoLocal();
  * M135: Módulo 39 (Meu Empório), UX onda 6: a loja do topo no servidor.
  * Roda: `npm run test:m135`
  *
- * Escrita do plano docs/superpowers/plans/2026-11-27-emporio-ux-onda6-loja-no-topo.md (T1 e T2).
+ * Escrita do plano `2026-11-27-emporio-ux-onda6-loja-no-topo.md` (no histórico do git) (T1 e T2).
  *
  * Seção 1: funções puras (seletorDeLojaVale, escolherLojaDoTopo), sem banco.
  * Seção 2: o mundo de teste (duas contas, duas lojas na primeira, um Gestor só da loja A).

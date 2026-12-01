@@ -3,6 +3,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
 import { CATEGORIA_DIFERENCA_CAIXA } from "@/lib/emporio/cartao";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
@@ -751,6 +752,10 @@ export async function confirmarEntregaAction(
       }
       if (diffCent !== 0) {
         await createLinkedEntry(tx, {
+          emporio_cost_center_id: await idDoCentroDeSistema(
+            tx,
+            chaveDeSistemaPara(CATEGORIA_DIFERENCA_CAIXA, diffCent > 0 ? "income" : "expense"),
+          ),
           entry_type: diffCent > 0 ? "income" : "expense",
           category: CATEGORIA_DIFERENCA_CAIXA,
           amount: Math.abs(diffCent) / 100,

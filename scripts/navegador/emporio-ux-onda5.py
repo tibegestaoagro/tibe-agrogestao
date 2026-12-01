@@ -1,6 +1,6 @@
 # Validacao viva da onda 5 da frente de UX do Meu Empório (a tela Estatisticas,
 # docs/superpowers/specs/2026-11-24-emporio-ux-design.md 5.10 e 5.11 e o plano
-# docs/superpowers/plans/2026-11-27-emporio-ux-onda5-estatisticas.md): o item unico do menu, a
+# `2026-11-27-emporio-ux-onda5-estatisticas.md` (no histórico do git)): o item unico do menu, a
 # Visao geral com os tres cartoes, o filtro de periodo e loja, o Gestor de uma loja so, os quatro
 # enderecos que somem, os Relatorios para imprimir (as oito planilhas e as folhas) e o celular.
 #

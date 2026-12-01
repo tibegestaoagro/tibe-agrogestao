@@ -3,6 +3,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, exigirUma, papelDoEmporio, pode, recusaDe } from "@/lib/emporio/papel";
+import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { resolverTurno } from "@/lib/emporio/turno";
 import { CATEGORIA_DIFERENCA_CAIXA, VIGENCIA_DESDE_SEMPRE, hojeEmBrasilia } from "@/lib/emporio/cartao";
@@ -26,6 +27,15 @@ import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
 import { contaPixDisponivelParaLoja } from "@/lib/emporio/conta-pix";
 import { cnpjValido, normalizarCnpj } from "@/lib/contatos/cadastro";
 import { dataBr } from "@/lib/emporio/datas";
+import {
+  empresaParaCadastro,
+  empresaParaTroca,
+  exigirMesmaEmpresa,
+  exigirMesmaEmpresaDeContas,
+  exigirMesmaEmpresaDeLojas,
+  RecusaDeEmpresa,
+  type TxEmpresa,
+} from "@/lib/actions/emporio-empresas";
 
 /**
  * Meu Empório, F3a: fiado, contas bancárias e caixa (Módulo 39, Q82, Q83, Q86).
@@ -462,6 +472,10 @@ export async function receberFiadoAction(
 
   try {
     const partes = await runSerializableTenantTransaction(db, async (tx) => {
+      if (contaId) {
+        const outraEmpresa = await exigirMesmaEmpresa(tx, loja.data.id, contaId);
+        if (outraEmpresa) throw new RecusaCaixa(outraEmpresa);
+      }
       const abertas = await entradasAbertas(
         tx as unknown as TenantPrismaClient,
         {
@@ -596,6 +610,8 @@ export type ContaView = {
   pix_all_establishments: boolean;
   /** Lojas onde a conta vale para o PIX; vazio quando vale em todas. */
   pix_available_establishment_ids: string[];
+  /** Documento Mestre: a empresa da conta. */
+  company_id: string | null;
 };
 
 function validarCnpjDaConta(v: unknown): ActionResult<string | null> {
@@ -726,6 +742,7 @@ async function viewsDasContas(db: TenantPrismaClient, where: Record<string, unkn
     receives_pix: c.receives_pix,
     pix_all_establishments: c.pix_all_establishments,
     pix_available_establishment_ids: c.pix_all_establishments ? [] : c.pix_establishments.map((p) => p.establishment_id),
+    company_id: c.company_id,
   }));
 }
 
@@ -759,6 +776,7 @@ export async function criarContaAction(
     receives_pix?: boolean;
     pix_all_establishments?: boolean;
     establishment_ids?: string[];
+    company_id?: string | null;
   },
 ): Promise<ActionResult<ContaView>> {
   const neg = await exigirUma(db, ator, ["conta", "dinheiro"], "criar uma conta bancária");
@@ -788,8 +806,11 @@ export async function criarContaAction(
   if (await db.bankAccount.findFirst({ where: { name: nome.data }, select: { id: true } })) return NOME_REPETIDO();
   try {
     const c = await db.$transaction(async (tx) => {
+      const empresa = await empresaParaCadastro(tx as unknown as TxEmpresa, input.company_id);
+      if (!empresa.ok) throw new RecusaDeEmpresa(empresa);
       const criada = await tx.bankAccount.create({
         data: scoped({
+          company_id: empresa.data,
           name: nome.data,
           bank: banco,
           document: cnpj.data,
@@ -824,6 +845,7 @@ export async function criarContaAction(
     const [v] = await viewsDasContas(db, { id: c.id });
     return ok(v);
   } catch (err) {
+    if (err instanceof RecusaDeEmpresa) return err.recusa;
     if (ehErroUnico(err)) return NOME_REPETIDO();
     throw err;
   }
@@ -842,12 +864,17 @@ export async function editarContaAction(
     receives_pix?: boolean;
     pix_all_establishments?: boolean;
     establishment_ids?: string[];
+    company_id?: string | null;
   },
 ): Promise<ActionResult<ContaView>> {
   const neg = await exigirUma(db, ator, ["conta", "dinheiro"], "mudar uma conta bancária");
   if (neg) return neg;
   const atual = await db.bankAccount.findFirst({ where: { id }, include: { pix_establishments: { select: { establishment_id: true } } } });
   if (!atual) return NAO_ACHADO("Conta");
+  if (input?.company_id !== undefined && input.company_id !== atual.company_id) {
+    const negEmpresa = await exigir(db, ator, "conta", "mudar a empresa da conta");
+    if (negEmpresa) return negEmpresa;
+  }
 
   const data: {
     name?: string;
@@ -857,6 +884,7 @@ export async function editarContaAction(
     beneficiary?: string | null;
     receives_pix?: boolean;
     pix_all_establishments?: boolean;
+    company_id?: string;
   } = {};
   if (input?.document !== undefined) {
     const cnpj = validarCnpjDaConta(input.document);
@@ -942,8 +970,22 @@ export async function editarContaAction(
     data.archived_at = input.archived ? (atual.archived_at ?? new Date()) : null;
   }
   try {
-    if (Object.keys(data).length > 0) {
+    if (Object.keys(data).length > 0 || input?.company_id !== undefined) {
       await db.$transaction(async (tx) => {
+        let empresaMudada: { antes: string | null; depois: string | null } | null = null;
+        if (input?.company_id !== undefined) {
+          const troca = await empresaParaTroca(tx as unknown as TxEmpresa, input.company_id);
+          if (!troca.ok) throw new RecusaDeEmpresa(troca);
+          if (troca.data !== atual.company_id) {
+            data.company_id = troca.data;
+            const nomes = await tx.emporioCompany.findMany({
+              where: { id: { in: [atual.company_id, troca.data].filter((x): x is string => !!x) } },
+              select: { id: true, name: true },
+            });
+            const nome = (cid: string | null) => nomes.find((x) => x.id === cid)?.name ?? null;
+            empresaMudada = { antes: nome(atual.company_id), depois: nome(troca.data) };
+          }
+        }
         await tx.bankAccount.update({ where: { id }, data });
         if (mexeNaDisponibilidade) {
           await tx.bankAccountPixEstablishment.deleteMany({ where: { bank_account_id: id } });
@@ -978,11 +1020,12 @@ export async function editarContaAction(
             },
             { name: "Nome", bank: "Banco", document: "CNPJ", beneficiary: "Favorecido", disponivel: "Disponível para PIX em", arquivada: "Arquivada" },
             { arquivada: (v) => (v ? "Sim" : "Não") },
-          ),
+          ).concat(empresaMudada ? [{ campo: "Empresa", antes: empresaMudada.antes, depois: empresaMudada.depois }] : []),
         });
       });
     }
   } catch (err) {
+    if (err instanceof RecusaDeEmpresa) return err.recusa;
     if (ehErroUnico(err)) return NOME_REPETIDO();
     throw err;
   }
@@ -2270,6 +2313,7 @@ export async function chequeVoltouAction(
           agreement_id: lancamento.agreement_id,
           emporio_customer_id: lancamento.emporio_customer_id,
           establishment_id: lancamento.establishment_id,
+          emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_ACORDO, "income")),
           notes: `Cheque devolvido da venda de ${venda ? dataBr(venda.sold_at.toISOString()) : "data desconhecida"}, ${SUFIXO_PARCELA_EXTRA}`,
         });
         await registrarNoHistorico(tx, ator, {
@@ -2583,6 +2627,7 @@ export async function boletoParaFiadoAction(
           agreement_id: lancamento.agreement_id,
           emporio_customer_id: lancamento.emporio_customer_id,
           establishment_id: lancamento.establishment_id,
+          emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_ACORDO, "income")),
           notes: `Boleto mandado ao fiado da venda de ${venda ? dataBr(venda.sold_at.toISOString()) : "data desconhecida"}, ${SUFIXO_PARCELA_EXTRA}`,
         });
         await registrarNoHistorico(tx, ator, {
@@ -2753,6 +2798,20 @@ export async function transferirCaixaAction(
 
   try {
     const t = await runSerializableTenantTransaction(db, async (tx) => {
+      // O dinheiro não atravessa empresas: a conta e a loja da gerência (ou as duas contas) são da mesma.
+      const { gerenciaId: gOrigem, contaId: cOrigem } = origem.data;
+      const { gerenciaId: gDestino, contaId: cDestino } = destino.data;
+      const outraEmpresa =
+        gOrigem && cDestino
+          ? await exigirMesmaEmpresa(tx, gOrigem, cDestino)
+          : cOrigem && gDestino
+            ? await exigirMesmaEmpresa(tx, gDestino, cOrigem)
+            : cOrigem && cDestino
+              ? await exigirMesmaEmpresaDeContas(tx, cOrigem, cDestino)
+              : gOrigem && gDestino
+                ? await exigirMesmaEmpresaDeLojas(tx, gOrigem, gDestino)
+                : null;
+      if (outraEmpresa) throw new RecusaCaixa({ ...outraEmpresa, field: "to" });
       const leitor = tx as unknown as TenantPrismaClient;
       const saldo = origem.data.gerenciaId
         ? await saldoDaGerencia(leitor, origem.data.gerenciaId)
@@ -2894,6 +2953,7 @@ export async function contarCaixa(
       occurred_at: c.agora,
       status: "paid",
       establishment_id: c.establishment_id,
+      emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_DIFERENCA_CAIXA, sobra ? "income" : "expense")),
       payment_method: "dinheiro",
     });
     const fp = await tx.financialPayment.findFirst({ where: { entry_id: lancamento.id }, select: { id: true } });

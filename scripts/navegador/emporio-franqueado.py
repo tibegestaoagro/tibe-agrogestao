@@ -1,5 +1,5 @@
 # Validacao viva do credito do franqueado do Meu Emporio (Modulo 39, Q300 a Q309):
-# docs/superpowers/specs/2026-11-11-emporio-franqueado-e-repasse-design.md
+# `2026-11-11-emporio-franqueado-e-repasse-design.md` (no histórico do git)
 #
 #   1. Franqueados: item no menu, cadastro so com nome e telefone (recusa embaixo do campo), ficha
 #   2. Balcao: franqueado e credito, "Total a pagar" e "Falta" com o credito, venda fechada,

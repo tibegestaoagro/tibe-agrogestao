@@ -35,6 +35,7 @@ export const PARTES_DO_EMPORIO: Parte[] = [
   { slug: "caixa", titulo: "Caixa", grupo: "Por tarefa", resumo: "Abrir e encerrar o turno, sangria, malote, banco, cartão e cheques." },
   { slug: "dinheiro", titulo: "Dinheiro", grupo: "Por tarefa", resumo: "Hoje, A receber, Aprovações e conferir com o banco." },
   { slug: "a-pagar", titulo: "A pagar e despesas", grupo: "Por tarefa", resumo: "Pagar a conta da compra, despesas fixas e Vendeu, Pagou." },
+  { slug: "centros-de-custo", titulo: "Centros de custo", grupo: "Por tarefa", resumo: "A árvore onde cada despesa é classificada: criar subcentros, mover, ordenar e reclassificar." },
   { slug: "estatisticas", titulo: "Estatísticas", grupo: "Por tarefa", resumo: "Visão geral, vendas, dinheiro, resultado e relatórios para imprimir." },
   { slug: "historico", titulo: "Histórico", grupo: "Por tarefa", resumo: "Quem fez cada coisa e quando." },
   { slug: "glossario", titulo: "Glossário", grupo: "Consulta", resumo: "As palavras do sistema, explicadas." },

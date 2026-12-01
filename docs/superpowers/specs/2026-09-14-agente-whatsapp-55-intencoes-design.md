@@ -193,7 +193,7 @@ O ajuste de prompt subiu o `gpt-5.6-luna` de 73,4% para 93,4% de intenção e de
 | chip | **ainda não existe.** A Fase 4 entrega o workflow fino e os blocos de conversa medidos contra a rota de turno; o gate no aparelho fica engatilhado, com roteiro escrito em `docs/agents/agente-whatsapp/roteiro-do-chip.md`, para o dia em que o chip conectar |
 | onde o workflow fino entra | **só na cópia de homologação** (`ctGOlY9OXZWfjeby`), com webhook próprio (`/webhook/homologacao`) e inativa. O fluxo de produção fica intocado até a Fase 7 |
 
-Plano: [../plans/2026-09-16-agente-whatsapp-fase-4-homologacao.md](../plans/2026-09-16-agente-whatsapp-fase-4-homologacao.md).
+Plano: ../plans/2026-09-16-agente-whatsapp-fase-4-homologacao.md (no histórico do git).
 
 ## Fase 5: decisões de 16/09/2026
 

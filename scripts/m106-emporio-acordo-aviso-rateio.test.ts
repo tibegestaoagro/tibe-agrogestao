@@ -8,7 +8,7 @@ exigirBancoLocal();
  * também por email (Q276) e recalcular o mês do rateio (Q277).
  * Roda: `npm run test:m106`
  *
- * Escrita da spec (docs/superpowers/specs/2026-11-09-emporio-acordo-aviso-rateio-design.md) e dos
+ * Escrita da spec (`2026-11-09-emporio-acordo-aviso-rateio-design.md` (no histórico do git)) e dos
  * blocos Interfaces e Step 1 das Tasks 1 a 3, sem ler a implementação. As actions novas
  * (`desfazerAcordoAction`, `recalcularMesDaDespesaFixaAction`) entram por `import()` com o
  * especificador em variável e acesso tolerante: ausência vira `ACTION_AUSENTE`, nunca erro de sintaxe.

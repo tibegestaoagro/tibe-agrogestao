@@ -1,5 +1,5 @@
 # Validacao viva da paginacao das listas do Meu Emporio e da curva ABC fechando em 100% (Modulo 39, dividas 5.26 e
-# 5.27, Q366 e Q367): docs/superpowers/specs/2026-11-18-emporio-paginacao-listas-design.md
+# 5.27, Q366 e Q367): `2026-11-18-emporio-paginacao-listas-design.md` (no histórico do git)
 #
 # Os valores esperados sao contas feitas a mao a partir do cenario (ver o cabecalho de
 # scripts/_cenario-emporio-paginacao-listas.ts), nunca copiadas da resposta do app.

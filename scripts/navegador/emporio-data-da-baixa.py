@@ -1,5 +1,5 @@
 # Validacao viva da data da baixa do Meu Emporio (Modulo 39, Q370 a Q373):
-# docs/superpowers/specs/2026-11-19-emporio-data-da-baixa.md
+# `2026-11-19-emporio-data-da-baixa.md` (no histórico do git)
 #
 #   1. Financeiro recebe um fiado por PIX com "Data em que caiu" de ontem; o extrato da conta mostra a linha em ontem
 #   2. Financeiro compensa um cheque: hoje mais 40 recusa embaixo do campo (com o painel aberto); anteontem passa e

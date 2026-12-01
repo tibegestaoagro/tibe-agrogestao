@@ -25,53 +25,34 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
 
 ## Estado atual
 
-- Atualizado em: 2026-11-28. **Frente em curso: UX e UI só do Empório**,
-  na branch `ux-emporio`. Desenho aprovado:
-  [2026-11-24-emporio-ux-design.md](../superpowers/specs/2026-11-24-emporio-ux-design.md)
-  (Q387 a Q397). Ondas 1 a 4 **em produção** (a 4 desde 27/11, merge até
-  `3ccb2bb9`), sem migração; o detalhe de cada uma está em
-  `historico/2026-11.md` (a onda 4 arquivada em 27/11).
+- Atualizado em: 2026-12-01. **Frente em curso: Documento Mestre do Empório**
+  (Agromax, 30/11; o `.docx` fica fora do git, em
+  `docs/ajustes-financeiro-emporio/`, Q411). Desenho:
+  [2026-11-30-emporio-financeiro-mestre-design.md](../superpowers/specs/2026-11-30-emporio-financeiro-mestre-design.md)
+  (Q398 a Q411, C1 a C7). Roteiro das sete entregas:
+  [2026-11-30-emporio-mestre-roteiro.md](../superpowers/plans/2026-11-30-emporio-mestre-roteiro.md).
+  As 20 perguntas da Agromax são as dívidas 2.78 a 2.97.
 
-  **Onda 5 (Estatísticas): em produção desde 27/11** (merge até `99eafbba`;
-  detalhe em `historico/2026-11.md`, arquivado em 28/11).
-
-  **Onda 6 (loja no topo): em produção desde 28/11** (merge até `f6d5e9fa`;
-  detalhe em `historico/2026-11.md`, arquivado em 28/11). Decidido pelo
-  usuário em 28/11, ficam como estão: os "Primeiros passos" do Início mostram
-  a conta inteira (não seguem a loja); tocar num aviso do Início que leva
-  `?loja=` troca a loja do topo inteiro.
-
-  **Onda 7 (manual, desenho §6): em produção desde 28/11** (merge autorizado, até `5e0d8f04`; CI e Vercel verdes). Plano
-  `docs/superpowers/plans/2026-11-28-emporio-ux-onda7-manual.md` e anexo
-  `...-onda7-levantamento.md`. Decisões do usuário: fundir as partes onde a
-  tela fundiu; figuras novas (seletor "Loja: Todas", Estatísticas, Vender com
-  Mais opções, Início novo); Lojas diz "Nova loja" e "Editar loja"; os 8 GIFs
-  refeitos. Commits de `d4c8c057` a `fbaaa45b`, enviados. Sem migração.
-  Entregue:
-  - manual com 27 partes: Dinheiro, "A pagar e despesas" e Estatísticas novas;
-    os slugs antigos redirecionam (`PARTES_ANTIGAS` em `indice.ts`, com
-    âncora); textos das funções, tarefas, glossário, perguntas e Guia do
-    Vendedor nas telas de hoje;
-  - 59 figuras (computador e celular) e 8 GIFs refeitos; suíte `m136` (72
-    conferências: partes, redirecionamentos, âncoras, links, figuras, PNG
-    quase vazio e frases proibidas);
-  - três defeitos de tela que as fotos mostraram: valor do cartão Dinheiro
-    quebrado no meio, texto do reforço da gerência, origem e venda colados nos
-    movimentos do Caixa (a célula força `inline-flex` no link filho direto);
-    o servidor diz "Informe o nome da loja".
-
-  Resultados: juiz 7/10, os 6 achados tratados (foto da projeção em branco
-  no celular, a promessa de "Ver no manual", a mensagem do servidor e três
-  cosméticos); `textos-defasados` limpo (a lista de frases proibidas da
-  `m136` passou a ser ignorada); `tsc`, `lint`, `check` e `test:docs-api`
-  limpos; `test:all` 139/139; passada dos 54
-  `emporio-*` e do `manual-animacoes`: todos verdes menos `emporio-f6b`
-  (resolvido depois, ver abaixo). `emporio-financeiro-casa` (cartão no fim de semana) e
-  `emporio-ux-onda6` (valor exato em Todas) foram corrigidos nos roteiros.
-  Banco local: fixtures arquivados e `fiado_default_limit` do seed zerado; sem isso, voltam às fotos.
-
-  **Em produção desde 28/11** (merge autorizado, até `1c77089f`): o Histórico diz "Criou uma loja" (pedido do usuário).
-  **Na branch, sem merge** (`c0a90169` a `441836d1`): as recusas do Empório dizem "Loja não encontrada", "Escolha a loja." e afins (`test:all` 139/139, `textos-defasados` limpo); e o `emporio-f6b` verde: o NextAuth monta a origem dos redirecionamentos pelo `NEXTAUTH_URL` (3000 no `.env.local`), e com o next dev na 3005 a trava mandava o Vendedor para a 3000. Next dev em outra porta: `NEXTAUTH_URL` e `AUTH_URL` da mesma porta inline; o `npm run navegador` agora recusa a porta errada. **Próximo:** merge quando o usuário autorizar.
+  **Entrega 1 (empresa e centros de custo): pronta na branch
+  `emporio-mestre`, SEM merge e SEM migração no Neon.** Commits de `c3ebcdf9`
+  a `853d1b79` (plano `2026-11-30-emporio-mestre-entrega-1-empresa-e-centros.md`,
+  executado por subagentes com revisão por tarefa). Suítes novas `m137`
+  (empresas), `m138` (árvore), `m139` (lançamento com centro, com teste da
+  conferência 21 nova do `check`); roteiro `emporio-centros-de-custo` provado
+  nos dois sentidos; manual com a parte "Centros de custo". Juiz (Sonnet) 8/10,
+  os achados corrigidos; `tsc`, `lint`, `check`, `docs-api` limpos;
+  `test:all` 141/142 (a `m121` reprova nos 3 primeiros dias do mês, dívida
+  5.33, não é regressão). O que ficou para depois: dívida 5.33.
+  **Próximo passo, só com autorização na conversa:** (1) aplicar a migração
+  `20261130120000_emporio_empresa_e_centros` num branch de banco da Neon e
+  conferir zero lançamento do Empório sem centro; (2) aplicar no Neon de
+  produção (URL Direct) e `migrate status`; (3) merge e push na `main`.
+  Leitura de produção em 01/12: 3 contas com loja, 8 lojas, 16 contas
+  bancárias, 59 lançamentos do Empório (5 contas avulsas vão para "A
+  classificar"), 1 regra variável. A Task 8 (empresa obrigatória) é deploy
+  separado, depois.
+- A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
+  produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
   decisões pendentes D1 a D7 (Q374 a Q386, `m129`); data da baixa (Q370 a
   Q373, `m127`); sobras sem a Agromax (`m128`); plano do GestãoClick A, B, C,
@@ -91,7 +72,7 @@ real da Stone.
 
 0. Central do Milho (orientação entregue ao usuário em 16/11):
    cadastrar taxas do cartão e editar as vendas lançadas como fiado; converter
-   os produtos de granel. Vídeo em `docs/financeiro-reuniao/` (fora do git).
+   os produtos de granel. Transcrição em `docs/financeiro-reuniao/` (fora do git).
    Contas PIX: a Agromax cadastra as contas PIX das lojas e do site (CNPJ,
    favorecido, onde vale) e define a padrão de cada loja.
    Franqueado: em produção desde 23/11, a Agromax testa (Caixa
@@ -194,8 +175,8 @@ celular. Missões 3 e 4 congeladas no classificador.
 
 ## Últimas rodadas
 
+- 01/12: Entrega 1 do Documento Mestre (empresa e centros de custo) pronta na branch `emporio-mestre`, sem merge e sem migração no Neon.
+- 30/11: limpeza de `docs/` (segue no git; vídeos apagados); Documento Mestre do Empório: diagnóstico, desenho aprovado, roteiro e plano da Entrega 1, dívidas 2.78 a 2.97. Branch `ux-emporio`, sem merge, sem código.
 - 28/11 (2): onda 7 da UX do Empório (manual) em produção (merge e push autorizados na conversa).
 - 28/11: onda 6 da UX do Empório (loja no topo) em produção (merge e push autorizados na conversa).
 - 27/11: onda 5 da UX do Empório (Estatísticas) em produção (merge e push autorizados na conversa).
-- 26/11: ondas 2 e 3 da UX do Empório em produção (merges autorizados na conversa); onda 4 em produção em 27/11 (merge autorizado na conversa).
-- 24/11 (2): UX do Empório: entrevista, diagnóstico, mockups e desenho; nada em produção.

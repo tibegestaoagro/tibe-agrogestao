@@ -44,6 +44,7 @@ const AREAS: Record<string, string> = {
   boleto: "Caixa",
   cartao: "Caixa",
   conta_bancaria: "Caixa",
+  empresa: "Empresa",
   despesa: "Despesas",
   primeiros_passos: "Outros",
   equipe: "Equipe",

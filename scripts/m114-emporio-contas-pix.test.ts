@@ -7,7 +7,7 @@ exigirBancoLocal();
  * M114: Módulo 39 (Meu Empório), contas PIX escolhidas no lançamento (Q310 a Q317).
  * Roda: `npm run test:m114`
  *
- * Escrita só da spec docs/superpowers/specs/2026-11-13-emporio-contas-pix-design.md e do contrato
+ * Escrita só da spec `2026-11-13-emporio-contas-pix-design.md` (no histórico do git) e do contrato
  * do briefing, sem ler a implementação nova. Contas pelas actions; venda, fiado, relatório e a leitura
  * nova pelas ROTAS (Request construído).
  *

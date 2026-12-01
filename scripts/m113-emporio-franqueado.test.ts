@@ -7,7 +7,7 @@ exigirBancoLocal();
  * M113: Módulo 39 (Meu Empório), o crédito do franqueado (Q300 a Q309).
  * Roda: `npm run test:m113`
  *
- * Escrita só da spec docs/superpowers/specs/2026-11-11-emporio-franqueado-e-repasse-design.md e do
+ * Escrita só da spec `2026-11-11-emporio-franqueado-e-repasse-design.md` (no histórico do git) e do
  * contrato do briefing, sem ler a implementação nova. Tudo passa pela ROTA (Request construído).
  *
  * Seção 1: cadastro (nome e telefone obrigatórios, editar, arquivar).

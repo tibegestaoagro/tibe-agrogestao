@@ -7,7 +7,7 @@ exigirBancoLocal();
  * M122: Módulo 39 (Meu Empório), cheque em duas etapas (frente C, Q354 a Q356).
  * Roda: `npm run test:m122`
  *
- * Escrita só da spec docs/superpowers/specs/2026-11-18-emporio-cheque-duas-etapas-design.md e do bloco
+ * Escrita só da spec `2026-11-18-emporio-cheque-duas-etapas-design.md` (no histórico do git) e do bloco
  * Interfaces do plano, sem ler a implementação nova. O que está sob prova passa pela ROTA (Request
  * construído); as fixtures usam as rotas já existentes e Prisma (datas exatas, estados forçados).
  * Rota ou módulo que ainda não existe vira falha de checagem (status 0), nunca exceção que derruba a suíte.

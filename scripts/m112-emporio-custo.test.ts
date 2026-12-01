@@ -7,7 +7,7 @@ exigirBancoLocal();
  * M112: Módulo 39 (Meu Empório), o custo do produto: um só, que zera com o estoque (Q297 a Q299).
  * Roda: `npm run test:m112`
  *
- * Spec: docs/superpowers/specs/2026-11-11-emporio-custo-um-so-design.md (pedido da Agromax em 11/11/2026).
+ * Spec: `2026-11-11-emporio-custo-um-so-design.md` (no histórico do git) (pedido da Agromax em 11/11/2026).
  *
  * Seção 1 (pura): a média recomeça quando o estoque zera; o custo único (médio, última compra, referência);
  *   `momentoDaEntrada` (data de hoje vira a hora do lançamento, outra data fica).

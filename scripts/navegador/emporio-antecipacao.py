@@ -1,6 +1,6 @@
 # Validacao viva das entregas 2 e 3 das taxas de cartao do Meu Empório (Modulo 39):
 # regra de dia util, antecipacao automatica e antecipacao pontual com desfazer.
-# docs/superpowers/specs/2026-11-09-emporio-cartao-entregas-2-e-3-design.md
+# `2026-11-09-emporio-cartao-entregas-2-e-3-design.md` (no histórico do git)
 #
 # Os numeros, conferidos na tela e pela API:
 #   Configurações: a Stone Ant passa para "Próximo dia útil"; a Rede Ant liga a

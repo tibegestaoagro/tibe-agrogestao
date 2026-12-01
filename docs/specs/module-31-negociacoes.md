@@ -1,6 +1,6 @@
 # Módulo 31: Área Negociações
 
-**Origem:** `docs/moduloNegociacao/TIBÉ - Area Negociações .docx`, v0.2, 22
+**Origem:** `docs/moduloNegociacao/TIBÉ - Area Negociações .docx` (no histórico do git), v0.2, 22
 seções, lido na íntegra em 2026-08-11.
 
 **Princípio do cliente (§22):** *"O produtor informa o negócio como ele

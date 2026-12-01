@@ -7,7 +7,7 @@ exigirBancoLocal();
  * M125: Módulo 39 (Meu Empório), paginação das listas (dívida 5.26, Q366) e acertos da curva ABC (dívida 5.27, Q367).
  * Roda: `npm run test:m125`
  *
- * Escrita só da spec docs/superpowers/specs/2026-11-18-emporio-paginacao-listas-design.md e do bloco Interfaces da
+ * Escrita só da spec `2026-11-18-emporio-paginacao-listas-design.md` (no histórico do git) e do bloco Interfaces da
  * Task 1 do plano, sem ler a implementação nova. Cada lista é provada pela ACTION (retorno `{ linhas, total, page,
  * per_page }`) e pela ROTA (`data` = linhas, `meta` = `{ total, page, per_page }`).
  *

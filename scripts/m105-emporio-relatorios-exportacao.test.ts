@@ -11,7 +11,7 @@ exigirBancoLocal();
  * custo efetivo do cartão (Q272), contas sem vencimento (Q273) e a limpeza da dívida 2.63.
  * Roda: `npm run test:m105`
  *
- * Escrita da spec (docs/superpowers/specs/2026-11-09-emporio-relatorios-e-limpeza-design.md) e dos
+ * Escrita da spec (`2026-11-09-emporio-relatorios-e-limpeza-design.md` (no histórico do git)) e dos
  * blocos Interfaces e Step 1 das Tasks 2 e 3 do plano, sem ler a implementação. Módulo, rota, campo ou
  * função ainda inexistente vira recusa `ACTION_AUSENTE`, status 0 ou asserção que falha, nunca erro de
  * sintaxe. Os módulos novos (`@/lib/csv`, `pctEfetivoMes`) entram por `import()` com o especificador numa variável.

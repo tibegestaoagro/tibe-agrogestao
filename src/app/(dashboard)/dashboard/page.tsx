@@ -36,8 +36,8 @@ function dateKey(d: Date): string {
 }
 
 /**
- * Dashboard consolidado (spec 5.1 + briefing de layout, Fase 2: docs/design/
- * briefing-novo-layout.md). URL mantida em /dashboard (não app/(dashboard)/
+ * Dashboard consolidado (spec 5.1 + briefing de layout, Fase 2:
+ * `briefing-novo-layout.md`, no histórico do git). URL mantida em /dashboard (não app/(dashboard)/
  * page.tsx literal: colidiria com a home pública em "/").
  */
 export default async function DashboardHome() {
