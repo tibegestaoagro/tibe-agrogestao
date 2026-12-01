@@ -397,20 +397,21 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
                     arrastando === c.id && "opacity-60",
                   )}
                 >
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-start gap-2">
                     {temFilhos ? (
                       <button
                         type="button"
                         aria-expanded={aberto}
                         aria-label={`${aberto ? "Recolher" : "Expandir"} ${c.name}`}
                         onClick={() => alternar(c.id)}
-                        className="flex min-h-11 min-w-11 items-center justify-center rounded-md text-texto-secundario hover:bg-superficie-afundada focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria-tinta sm:min-h-8 sm:min-w-8"
+                        className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-texto-secundario hover:bg-superficie-afundada focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria-tinta sm:min-h-8 sm:min-w-8"
                       >
                         {aberto ? "▾" : "▸"}
                       </button>
                     ) : (
-                      <span aria-hidden="true" className="inline-block w-11 sm:w-8" />
+                      <span aria-hidden="true" className="inline-block w-11 shrink-0 sm:w-8" />
                     )}
+                    <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
                     <button
                       type="button"
                       data-centro-nome={c.id}
@@ -418,7 +419,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
                       onClick={() => setSelecionado(escolhido ? null : c.id)}
                       onKeyDown={(e) => aoTeclar(e, c)}
                       className={cn(
-                        "flex min-h-11 min-w-0 flex-1 items-baseline gap-2 rounded-md px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria-tinta sm:min-h-8",
+                        "flex min-h-11 min-w-0 flex-1 items-baseline gap-2 rounded-md px-1 text-left sm:basis-48 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria-tinta sm:min-h-8",
                         !c.active && "text-texto-secundario",
                       )}
                     >
@@ -427,6 +428,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
                         {c.name}
                       </span>
                     </button>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 pb-1 empty:hidden sm:p-0">
                     {c.children_count > 0 && (
                       <span className="text-xs text-texto-secundario">
                         {c.children_count} {c.children_count === 1 ? "subcentro" : "subcentros"}
@@ -439,8 +441,10 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
                         {c.entries_count} {c.entries_count === 1 ? "lançamento" : "lançamentos"}
                       </span>
                     )}
+                    </div>
+                    </div>
                     {ordenavel && (
-                      <span aria-hidden="true" title="Arraste para mudar a ordem" className="cursor-grab select-none px-1 text-texto-discreto">
+                      <span aria-hidden="true" title="Arraste para mudar a ordem" className="shrink-0 cursor-grab select-none self-center px-1 text-texto-discreto">
                         ⋮⋮
                       </span>
                     )}
