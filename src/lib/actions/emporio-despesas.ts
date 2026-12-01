@@ -2307,7 +2307,9 @@ function lerOrigens(input: PagarDespesasInput): ActionResult<OrigemLida[]> {
 
 type ChequeDoRepasse = { id: string; number: string | null; amount: number; cent: number; establishment_id: string };
 
-const RECUSA_CHEQUE = (code: string, message: string, status: number) => new RecusaDespesa(fail(code, message, status, "check_ids"));
+const ORIGEM_FALTANDO = () => fail("VALIDATION_ERROR", "Diga de onde sai o dinheiro: uma loja OU uma conta.", 422, "from");
+
+const RECUSA_CHEQUE =(code: string, message: string, status: number) => new RecusaDespesa(fail(code, message, status, "check_ids"));
 
 /**
  * Entrega 3 (RF-FIN-027, C24, C26): lê e confere os cheques do repasse, só leitura (nada é gravado antes de qualquer
@@ -2510,12 +2512,17 @@ export async function executarPagamentoDeContas(
   } else {
     origens[0].cent = totalCent;
   }
+  // R3: o que os cheques não cobrem sai de uma origem. Sem origem, só vale se não sobra dinheiro (a origem que vier
+  // com zero de dinheiro não é validada: não passa por turno, empresa nem saldo).
+  if (totalCent > 0 && origens.every((o) => !o.lojaId && !o.contaId)) throw new RecusaDespesa(ORIGEM_FALTANDO());
+  const semDinheiroNaOrigem = (o: { cent: number }) => chequeCent > 0 && o.cent <= 0;
   // O dinheiro não atravessa empresas: a conta (ou a gaveta) que paga é da empresa da loja de cada despesa.
   // Nada antes disso impede a combinação: `carregarContasDoPagamento` só confere o vínculo do ator, e a
   // gaveta só é resolvida (turno, saldo) depois, sem olhar de que loja é a despesa.
   for (const c of contas) {
     if (!c.establishment_id) continue;
     for (const o of origens) {
+      if (semDinheiroNaOrigem(o)) continue;
       const outraEmpresa = o.contaId
         ? await exigirMesmaEmpresa(tx, c.establishment_id, o.contaId)
         : o.lojaId
@@ -2530,6 +2537,10 @@ export async function executarPagamentoDeContas(
   let saldosDeContas: Map<string, number> | null = null;
   for (const o of origens) {
     let turno: { id: string; cash_register_id: string } | null = null;
+    if (semDinheiroNaOrigem(o)) {
+      turnos.push(null);
+      continue;
+    }
     if (o.lojaId) {
       const r = await resolverTurno(tx, ator, o.lojaId, o.caixa ?? undefined, "exige");
       if (!r.ok) throw new RecusaDespesa(r);
@@ -2564,7 +2575,7 @@ export async function executarPagamentoDeContas(
       occurred_at: pagoEm,
       operation_key: texto(input.operation_key) ? chaveDaLiquidacaoDePagar(texto(input.operation_key)) : null,
       // As origens ficam na nota: sem movimento de caixa (desconto que quita) é o único rastro delas para a repetição.
-      notes: notaDasOrigens(origens),
+      notes: notaDasOrigens(origens.filter((o) => o.lojaId || o.contaId)),
       created_by_user_id: pagoPor.id,
     }),
   });
@@ -2696,6 +2707,7 @@ export async function executarPagamentoDeContas(
   // Uma linha por conta paga: a da compra aponta a compra, as demais apontam a conta de despesa.
   const nomesDasOrigens: string[] = [];
   for (const o of origens) {
+    if (!o.lojaId && !o.contaId) continue; // sem origem (só cheque): não há lugar a nomear
     nomesDasOrigens.push(
       o.lojaId
         ? `gaveta da ${(await tx.establishment.findFirst({ where: { id: o.lojaId }, select: { name: true } }))?.name ?? "loja"}`
@@ -2705,9 +2717,9 @@ export async function executarPagamentoDeContas(
   const origemNome =
     totalCent === 0 && chequeCent > 0
       ? "só com cheque repassado"
-      : origens.length === 1
+      : nomesDasOrigens.length === 1
         ? `pela ${nomesDasOrigens[0]}`
-        : `por ${origens.length} origens (${nomesDasOrigens.join(", ")})`;
+        : `por ${nomesDasOrigens.length} origens (${nomesDasOrigens.join(", ")})`;
   const lojaId = origens[0].lojaId;
   for (let n = 0; n < contas.length; n++) {
     const c = contas[n];
@@ -2720,7 +2732,7 @@ export async function executarPagamentoDeContas(
     const daCompra = v.origin === "compra" && !!v.purchase_id;
     await registrarNoHistorico(tx, pagoPor, {
       action: "despesa.pagar",
-      establishment_id: c.establishment_id ?? lojaId ?? null,
+      establishment_id: c.establishment_id ?? lojaId ?? cheques[0]?.establishment_id ?? null,
       target_type: daCompra ? "compra" : "despesa",
       target_id: daCompra ? (v.purchase_id as string) : c.id,
       summary: daCompra
@@ -2733,7 +2745,7 @@ export async function executarPagamentoDeContas(
     totalCent,
     pagoEm,
     settlementId: liquidacao.id,
-    origens: origens.map((o) => ({ establishment_id: o.lojaId, bank_account_id: o.contaId, amount: o.cent / 100 })),
+    origens: origens.filter((o) => o.lojaId || o.contaId).map((o) => ({ establishment_id: o.lojaId, bank_account_id: o.contaId, amount: o.cent / 100 })),
   };
 }
 
@@ -2770,12 +2782,17 @@ async function pagarDespesas(
 
   const comOrigens = Array.isArray(input.origens);
   const campoDaOrigem = comOrigens ? "origens" : "from";
-  if (!comOrigens && ((idOuNulo(input.from?.establishment_id) === null) === (idOuNulo(input.from?.bank_account_id) === null))) {
+  // Com cheque, a origem pode faltar: se os cheques cobrirem tudo não há dinheiro a tirar de lugar nenhum (R3). Se sobrar
+  // dinheiro, o pagamento recusa (422 em `from`) depois de somar os cheques.
+  const comCheques = Array.isArray(input.check_ids) && input.check_ids.length > 0;
+  const semNenhumaOrigem = idOuNulo(input.from?.establishment_id) === null && idOuNulo(input.from?.bank_account_id) === null;
+  if (!comOrigens && ((idOuNulo(input.from?.establishment_id) === null) === (idOuNulo(input.from?.bank_account_id) === null)) && !(comCheques && semNenhumaOrigem)) {
     return fail("VALIDATION_ERROR", "Diga de onde sai o dinheiro: uma loja OU uma conta.", 422, "from");
   }
   const origensLidas = lerOrigens(input);
   if (!origensLidas.ok) return origensLidas;
   for (const o of origensLidas.data) {
+    if (!o.lojaId && !o.contaId) continue; // sem origem: só vale se os cheques cobrirem tudo (conferido no pagamento)
     if (o.lojaId) {
       // O dinheiro da gaveta é da loja: o Financeiro (que passa só em `dinheiro`) paga pela conta bancária.
       if (!pode(await papelDoEmporio(db, ator), "gestor_da_loja")) {
@@ -2819,6 +2836,7 @@ async function pagarDespesas(
         // O cheque repassado também quita (e já foi conferido acima: o pedido não guarda cheque que não vale).
         const principalCent = pagarCent.reduce((s, v) => s + v, 0) + chequeCent;
         if (Math.max(totalCent, principalCent) > centavos(decToNum(limite) ?? 0)) {
+          if (totalCent > 0 && semNenhumaOrigem && !comOrigens) throw new RecusaDespesa(ORIGEM_FALTANDO());
           if (comOrigens && origensLidas.data.reduce((s, o) => s + o.cent, 0) !== totalCent) {
             throw new RecusaDespesa(
               fail("TOTAL_MISMATCH", "As origens não somam o dinheiro das contas. Confira os valores.", 422, "origens"),
@@ -2839,7 +2857,6 @@ async function pagarDespesas(
           const caixaDoPedido = origensDoPedido[0].cash_register_id ?? null;
           // O que o pedido não guarda em colunas (valor por conta, desconto, encargos, várias origens) vai em `pay_input`:
           // a aprovação refaz o pagamento com ele. Sem `valores` nem `origens`, fica nulo e a aprovação paga o aberto.
-          const comCheques = Array.isArray(input.check_ids) && input.check_ids.length > 0;
           const payInput =
             input.valores !== undefined || comOrigens || comCheques
               ? {
@@ -2872,7 +2889,9 @@ async function pagarDespesas(
           });
           const nomeDoLugar = lojaId
             ? `pela gaveta da ${(await tx.establishment.findFirst({ where: { id: lojaId }, select: { name: true } }))?.name ?? "loja"}`
-            : `pela conta ${(await tx.bankAccount.findFirst({ where: { id: contaId as string }, select: { name: true } }))?.name ?? "bancária"}`;
+            : !contaId
+              ? "só com cheque repassado"
+              : `pela conta ${(await tx.bankAccount.findFirst({ where: { id: contaId as string }, select: { name: true } }))?.name ?? "bancária"}`;
           await registrarNoHistorico(tx, ator, {
             action: "pagamento.pedir",
             establishment_id: lojaId,

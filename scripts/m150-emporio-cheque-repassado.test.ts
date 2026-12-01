@@ -456,6 +456,54 @@ async function main() {
     const p9c = await pagar({ entry_ids: [d9], check_ids: [outro.id], from: { bank_account_id: B1 }, operation_key: k9 });
     check("a mesma chave com outro cheque é conflito: 409 CONFLICT", erroDe(p9c, 409, "operation_key", "CONFLICT"), `${p9c.status} ${j(p9c.corpo?.error)}`);
     check("e o outro cheque segue na carteira", (await doCheque(outro.id)).status === "recebido");
+
+    // ------------------------------------------------------------------ seção 10
+    console.log("\n10. pagamento coberto só por cheque dispensa a origem do dinheiro (R3)");
+    const saldo10 = await saldoConta(B1);
+    const s10 = await fiadoComCheque(300);
+    const d10 = await despesa(300);
+    const p10 = await pagar({ entry_ids: [d10], check_ids: [s10.id] });
+    check("so_cheque_sem_from_paga: 201, cheque repassado, despesa paga, total zero", p10.status === 201 && (await doCheque(s10.id)).status === "repassado" &&
+      (await statusDe(d10)) === "paid" && p10.corpo?.data?.total === 0, `${p10.status} ${j(p10.corpo)}`);
+    check("sem movimento e sem mexer em saldo", (await saldoConta(B1)) === saldo10 && (await movimentosDeBaixas((await baixasDe(d10)).map((x) => x.id))) === 0);
+    check("o Histórico da conta paga diz que foi só com cheque", (await P.emporioAuditLog.count({ where: { tenant_id: t.id, target_id: d10, action: "despesa.pagar" } })) === 1);
+
+    // Fecha o turno da loja: a gaveta sem turno aberto não deixa de pagar quando não há dinheiro a tirar dela.
+    await P.cashSession.updateMany({ where: { tenant_id: t.id, open_register_id: { not: null } }, data: { open_register_id: null, closed_at: new Date() } });
+    const s10b = await fiadoComCheque(200);
+    const d10b = await despesa(200);
+    const p10b = await pagar({ entry_ids: [d10b], check_ids: [s10b.id], from: { establishment_id: loja.id } });
+    check("so_cheque_com_gaveta_sem_turno_aberto_paga: 201 sem CASH_CLOSED", p10b.status === 201 && (await doCheque(s10b.id)).status === "repassado" && (await statusDe(d10b)) === "paid",
+      `${p10b.status} ${j(p10b.corpo?.error)}`);
+    const s10c = await fiadoComCheque(150);
+    const d10c = await despesa(300);
+    const p10c = await pagar({ entry_ids: [d10c], check_ids: [s10c.id], from: { establishment_id: loja.id } });
+    check("com dinheiro maior que zero a gaveta sem turno segue recusando (CASH_CLOSED ou CASH_REGISTER_REQUIRED)", p10c.status !== 201 &&
+      ["CASH_CLOSED", "CASH_REGISTER_REQUIRED"].includes(p10c.corpo?.error?.code), `${p10c.status} ${j(p10c.corpo?.error)}`);
+    const p10d = await pagar({ entry_ids: [d10c], check_ids: [s10c.id] });
+    check("com dinheiro maior que zero e sem origem: 422 em from", erroDe(p10d, 422, "from"), `${p10d.status} ${j(p10d.corpo?.error)}`);
+    check("e nada mudou: cheque na carteira, conta sem baixa", (await doCheque(s10c.id)).status === "recebido" && (await baixasDe(d10c)).length === 0);
+
+    const contaB2 = await Cx.criarContaAction(db, ator, { name: `M150 B2 ${stamp}`, bank: "Banco B2", company_id: empresa2.id } as Dado);
+    if (!contaB2.ok) throw new Error(`conta B2: ${j(contaB2)}`);
+    await prisma.bankAccount.update({ where: { id: contaB2.data.id }, data: { company_id: empresa2.id } });
+    const s10e = await fiadoComCheque(120);
+    const d10e = await despesa(120);
+    const p10e = await pagar({ entry_ids: [d10e], check_ids: [s10e.id], from: { bank_account_id: contaB2.data.id } });
+    check("so_cheque_com_conta_de_outra_empresa_nao_recusa: 201, a conta não é tocada", p10e.status === 201 && (await doCheque(s10e.id)).status === "repassado" &&
+      (await statusDe(d10e)) === "paid", `${p10e.status} ${j(p10e.corpo?.error)}`);
+
+    await limite(500);
+    const s10f = await fiadoComCheque(1000);
+    const d10f = await despesa(1000);
+    const p10f = await pagarCom(tokGest, { entry_ids: [d10f], check_ids: [s10f.id] });
+    check("pedido_de_aprovacao_so_com_cheque_sem_from: 201 waiting_approval", p10f.status === 201 && p10f.corpo?.data?.waiting_approval === true, `${p10f.status} ${j(p10f.corpo)}`);
+    const ped10 = await P.emporioPaymentRequest.findFirst({ where: { tenant_id: t.id, entry_ids: { has: d10f } }, orderBy: { created_at: "desc" } });
+    check("o pedido guarda os cheques e fica sem origem", ped10?.pay_input?.check_ids?.[0] === s10f.id && ped10.establishment_id === null && ped10.bank_account_id === null, j(ped10));
+    const ap10 = ped10 ? await aprovar(ped10.id) : ({ status: 0, corpo: {} } as Resp);
+    check("a aprovação paga só com o cheque: 200, repassado, conta paga", ap10.status === 200 && (await doCheque(s10f.id)).status === "repassado" && (await statusDe(d10f)) === "paid",
+      `${ap10.status} ${j(ap10.corpo?.error)}`);
+    await limite(null);
   } finally {
     const { prisma: pr } = await import("@/lib/prisma");
     for (const id of tenantIds) await pr.tenant.delete({ where: { id } }).catch(() => undefined);

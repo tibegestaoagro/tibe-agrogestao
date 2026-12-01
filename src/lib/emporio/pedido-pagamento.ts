@@ -150,7 +150,8 @@ export async function viewsDosPedidos(db: TenantPrismaClient, linhas: PedidoRow[
       from: {
         kind: daGaveta ? "gaveta" : "conta",
         id: lugarId,
-        name: (daGaveta ? lojas.get(lugarId) : contas.get(lugarId)) ?? (daGaveta ? "Loja" : "Conta"),
+        // Pedido sem origem: só cheque repassado, nenhum dinheiro sai de gaveta nem de conta.
+        name: !lugarId ? "Só cheque repassado" : ((daGaveta ? lojas.get(lugarId) : contas.get(lugarId)) ?? (daGaveta ? "Loja" : "Conta")),
       },
       entries: l.entry_ids.flatMap((id) => {
         const e = porId.get(id);
