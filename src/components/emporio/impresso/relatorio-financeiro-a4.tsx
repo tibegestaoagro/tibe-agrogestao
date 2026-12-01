@@ -259,6 +259,15 @@ function Corpo({ d }: { d: DadosDoRelatorio }) {
           </tbody>
         </table>
       )}
+      {r.overdue.count > 0 && (
+        <>
+          <h2>Atrasados sem previsão</h2>
+          <p>
+            {r.overdue.count} {r.overdue.count === 1 ? "conta" : "contas"} com a data já passada, fora das semanas e do saldo projetado: a
+            receber <b>{reaisBr(r.overdue.receivables)}</b>, a pagar <b>{reaisBr(r.overdue.payables)}</b>.
+          </p>
+        </>
+      )}
       <SemVencimento r={r.without_due} />
       {r.notes.length > 0 && (
         <ul>

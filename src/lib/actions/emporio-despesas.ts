@@ -21,7 +21,7 @@ import {
 } from "@/lib/emporio/pedido-pagamento";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
-import { chaveDaLiquidacaoDePagar, lerNotaDasOrigens, notaDasOrigens } from "@/lib/emporio/chave-da-liquidacao";
+import { chaveDaLiquidacaoDePagar, chavesDaLiquidacao, lerNotaDasOrigens, notaDasOrigens } from "@/lib/emporio/chave-da-liquidacao";
 import {
   camposDeEncargoParaGravar,
   dinheiroDaBaixa,
@@ -1923,7 +1923,8 @@ export type ResumoAPagar = {
   overdue: Faixa;
   due_today: Faixa;
   upcoming: Faixa & { undated_count: number };
-  paid: Faixa & { expected_pct: number | null };
+  /** `direct` (2b-2, aditivo): os lançamentos diretos do período; ficam fora de `total`, `count` e `expected_pct`, mas entram em `paid_items`. */
+  paid: Faixa & { expected_pct: number | null; direct: Faixa };
 };
 
 /** Uma linha de "Pago no período" (A pagar). */
@@ -2033,7 +2034,11 @@ export async function resumoDoAPagarAction(
       direct: p.entry.emporio_direct === true,
     };
   });
-  const pagoCent = paid_items.reduce((s, i) => s + centavos(i.amount), 0);
+  // O lançamento direto aparece na lista, mas não é conta prevista: fica fora do total e do % do previsto, como na A receber.
+  const pagosDoPrevisto = paid_items.filter((i) => !i.direct);
+  const diretosDoPeriodo = paid_items.filter((i) => i.direct);
+  const pagoCent = pagosDoPrevisto.reduce((s, i) => s + centavos(i.amount), 0);
+  const diretoCent = diretosDoPeriodo.reduce((s, i) => s + centavos(i.amount), 0);
   const base = pagoCent + previstoCent;
 
   return ok({
@@ -2041,7 +2046,12 @@ export async function resumoDoAPagarAction(
       overdue: faixa(comVencimento.filter((c) => (c.due_date as string) < hojeIso)),
       due_today: faixa(comVencimento.filter((c) => c.due_date === hojeIso)),
       upcoming: { ...faixa([...comVencimento.filter((c) => (c.due_date as string) > hojeIso), ...semVencimento]), undated_count: semVencimento.length },
-      paid: { total: pagoCent / 100, count: paid_items.length, expected_pct: base > 0 ? Math.round((pagoCent / base) * 100) : null },
+      paid: {
+        total: pagoCent / 100,
+        count: pagosDoPrevisto.length,
+        expected_pct: base > 0 ? Math.round((pagoCent / base) * 100) : null,
+        direct: { total: diretoCent / 100, count: diretosDoPeriodo.length },
+      },
     },
     paid_items,
     period: periodo.data,
@@ -2825,7 +2835,7 @@ async function liquidacaoGravada(
   origensGravadas: OrigemGravada[];
 } | null> {
   const l = await db.emporioSettlement.findFirst({
-    where: { operation_key: chaveDaLiquidacaoDePagar(chave), kind: "pagar" },
+    where: { operation_key: { in: chavesDaLiquidacao("pagar", chave) }, kind: "pagar" },
     include: {
       payments: {
         include: { entry: { select: { amount: true, payments: { select: { amount: true, created_at: true } } } }, cash_movements: true },

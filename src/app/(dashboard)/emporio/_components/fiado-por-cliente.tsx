@@ -51,6 +51,7 @@ export function FiadoPorCliente({
   previsoes = {},
   podePrever = false,
   podeCancelar = false,
+  semVazio = false,
 }: {
   /** As parcelas de conta a receber manual (por lançamento): o fiado mostra "Parcela 2/3" nelas e as deixa cancelar. */
   manuais?: Record<string, ManualDoFiado>;
@@ -75,6 +76,8 @@ export function FiadoPorCliente({
   soPix: boolean;
   podeReceber: boolean;
   podeMudarData: boolean;
+  /** A tela que mostra as contas avulsas logo abaixo passa true: sem cliente devendo, não diz "ninguém deve nada". */
+  semVazio?: boolean;
 }) {
   const [busca, setBusca] = useState("");
   // Lote (C14): clientes marcados para receber numa liquidação só.
@@ -111,6 +114,7 @@ export function FiadoPorCliente({
   const total = fiado.reduce((s, c) => s + Math.round(valorDoFiadoNoRecorte(c, ver) * 100), 0) / 100;
 
   if (doRecorte.length === 0) {
+    if (semVazio) return null;
     return (
       <EmptyState titulo={ver ? "Nenhum fiado neste recorte" : "Ninguém deve nada no momento"}>
         {ver

@@ -38,7 +38,7 @@ import { CATEGORIA_RECEBER_AVULSA } from "@/lib/actions/emporio-receber";
 import { contaPixDisponivelParaLoja } from "@/lib/emporio/conta-pix";
 import { cnpjValido, normalizarCnpj } from "@/lib/contatos/cadastro";
 import { dataBr } from "@/lib/emporio/datas";
-import { chaveDaLiquidacaoDeReceber } from "@/lib/emporio/chave-da-liquidacao";
+import { chaveDaLiquidacaoDeReceber, chavesDaLiquidacao } from "@/lib/emporio/chave-da-liquidacao";
 import { estornarBaixaSemDinheiroNaTransacao } from "@/lib/actions/emporio-estornos";
 import {
   empresaParaCadastro,
@@ -468,7 +468,7 @@ export type RecebimentoView = {
 async function recebimentoGravado(db: TenantPrismaClient, ator: Ator, chave: string): Promise<ActionResult<RecebimentoView> | null> {
   // Entrega 2b: uma baixa de dinheiro zero (desconto que quita) não tem `CashMovement`, então a liquidação
   // (chave igual à do recebimento) é a fonte; os recebimentos de antes dela se acham pelo movimento.
-  const liq = await db.emporioSettlement.findFirst({ where: { operation_key: chaveDaLiquidacaoDeReceber(chave), kind: "receber" }, select: { id: true, occurred_at: true } });
+  const liq = await db.emporioSettlement.findFirst({ where: { operation_key: { in: chavesDaLiquidacao("receber", chave) }, kind: "receber" }, select: { id: true, occurred_at: true } });
   const movs = await db.cashMovement.findMany({
     where: { operation_key: chave, origin: "recebimento_fiado" },
     orderBy: { created_at: "asc" },
@@ -477,9 +477,14 @@ async function recebimentoGravado(db: TenantPrismaClient, ator: Ator, chave: str
   if (!liq && ids.length === 0) return null;
   const baixas = await db.financialPayment.findMany({
     where: liq ? { settlement_id: liq.id } : { id: { in: ids } },
-    include: { entry: { select: { id: true, emporio_customer_id: true, establishment_id: true, related_id: true, agreement_id: true, category: true } }, cash_movements: true },
+    include: { entry: { select: { id: true, emporio_customer_id: true, establishment_id: true, related_id: true, agreement_id: true, category: true, emporio_direct: true } }, cash_movements: true },
     orderBy: { created_at: "asc" },
   });
+  // A liquidação do lançamento direto leva a mesma chave prefixada (`receber:`): não é um recebimento, e devolvê-la como
+  // tal mostraria a entrada direta como "recebimento". A chave já foi usada por outra operação.
+  if (baixas.some((b) => b.entry.emporio_direct)) {
+    return fail("CONFLICT", "Essa chave de operação já foi usada em outro lançamento.", 409, "operation_key");
+  }
   const visiveis = await lojasDoAtor(db, ator);
   const primeira = baixas[0];
   if (!primeira) return NAO_ACHADO("Recebimento");

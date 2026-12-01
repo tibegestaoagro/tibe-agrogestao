@@ -256,7 +256,19 @@ async function main() {
     const resumo = await Dp.resumoDoAPagarAction(db, ator, {});
     // Achado do navegador (Tarefa 12b): o selo e o Estornar da lista "Pago no período" nunca apareciam, porque o filtro
     // de A pagar (`emporio_direct: false`) valia também para as baixas. A saída direta saiu dinheiro: entra no Pago, com a marca.
-    check("o resumo de A pagar lista a saída direta como paga, marcada direct", resumo.ok && resumo.data.paid_items.some((p: Dado) => p.entry_id === e1.entry_id && p.direct === true), j(resumo.ok ? resumo.data.paid_items : resumo));    const aReceber = await ContasAReceber(db, ator, {});
+    check("o resumo de A pagar lista a saída direta como paga, marcada direct", resumo.ok && resumo.data.paid_items.some((p: Dado) => p.entry_id === e1.entry_id && p.direct === true), j(resumo.ok ? resumo.data.paid_items : resumo));
+    // Simetria com o recebido: a saída direta fica na lista mas FORA de total, count e % do previsto; vem à parte em paid.direct.
+    const centP = (n: number) => Math.round(n * 100);
+    const itensPagos = resumo.ok ? (resumo.data.paid_items as Dado[]) : [];
+    const pagosNormais = itensPagos.filter((p) => !p.direct);
+    const pagosDiretos = itensPagos.filter((p) => p.direct);
+    check("saida_direta_fora_do_pago_no_periodo: total e count so contam o que nao e direto; o direto vem a parte em paid.direct (100)", resumo.ok &&
+      pagosDiretos.length >= 1 && resumo.data.summary.paid.direct.count === pagosDiretos.length &&
+      centP(resumo.data.summary.paid.direct.total) === pagosDiretos.reduce((x, p) => x + centP(p.amount), 0) &&
+      centP(resumo.data.summary.paid.direct.total) >= 10000 &&
+      resumo.data.summary.paid.count === pagosNormais.length &&
+      centP(resumo.data.summary.paid.total) === pagosNormais.reduce((x, p) => x + centP(p.amount), 0), resumo.ok ? j(resumo.data.summary.paid) : j(resumo));
+    const aReceber = await ContasAReceber(db, ator, {});
     check("nao_aparece_em_a_receber: nem em manual_titles nem em fiado", aReceber.ok && !aReceber.data.manual_titles.some((x: Dado) => [e2.entry_id, e3.entry_id].includes(x.entry_id)) &&
       !aReceber.data.fiado.some((c: Dado) => c.entries.some((x: Dado) => [e2.entry_id, e3.entry_id].includes(x.entry_id))));
     const fiado = await Cx.listarFiadoAction(db, ator);
@@ -353,6 +365,14 @@ async function main() {
     check("conteúdo_diferente_409: valor, lugar ou natureza diferentes dão 409 CONFLICT em operation_key", [outroValor, outroLugar, outraNatureza].every((r) => !r.ok && r.code === "CONFLICT" && r.status === 409 && r.field === "operation_key"),
       j([outroValor, outroLugar, outraNatureza]));
     check("e nada foi gravado por elas", (await diretos()) === nDepois1 && (await saldoConta(B1)) === bRep);
+    // A liquidação do lançamento direto leva `receber:<chave>`, a mesma forma do recebimento: receber com a mesma chave
+    // não pode devolver a entrada direta como se fosse um "recebimento" (nem gravar outro por cima).
+    const comoRecebimento = await Cx.receberPorLinhas(db, ator, {
+      operation_key: kRepL, establishment_id: loja.id, customer_id: cliente.id, linhas: [{ method: "pix", bank_account_id: B1, amount: 12.34 }],
+    } as Dado);
+    check("recebimento_nao_devolve_liquidacao_de_lancamento_direto: receber com a chave de uma entrada direta é 409 CONFLICT em operation_key",
+      !comoRecebimento.ok && comoRecebimento.code === "CONFLICT" && comoRecebimento.status === 409 && comoRecebimento.field === "operation_key", j(comoRecebimento));
+    check("e não gravou nada: mesmos lançamentos, liquidações e saldo", (await diretos()) === nDepois1 && (await liquidacoes()) === lDepois1 && (await saldoConta(B1)) === bRep);
     const chaveDaCompra = chave("liq");
     const paga = await Dp.criarContaAvulsaAction(db, ator, {
       establishment_id: loja.id, description: "Paga comum", amount: 5, due_date: hoje, status: "paid", cost_center_id: despesa, paid_at: new Date(), from: { bank_account_id: B1 },

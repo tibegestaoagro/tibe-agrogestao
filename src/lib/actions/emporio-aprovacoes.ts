@@ -150,8 +150,9 @@ export async function aprovarPedidoDePagamentoAction(
           { pagoPor: ator },
         );
       } catch (err) {
-        // Os valores guardados já valeram quando o pedido abriu: a recusa no campo `valores` agora é o aberto que mudou.
-        if (guardado?.valores && err instanceof RecusaDespesa && !err.recusa.ok && err.recusa.field === "valores") {
+        // Os valores guardados já valeram quando o pedido abriu: "o valor passa do que falta" agora é o aberto que mudou.
+        // As outras recusas do campo `valores` (conta repetida, valor zero, não cobre os encargos) seguem como são.
+        if (guardado?.valores && err instanceof RecusaDespesa && !err.recusa.ok && err.recusa.code === "AMOUNT_EXCEEDS_OPEN") {
           const msg = `O que falta pagar nas contas mudou desde o pedido e os valores guardados não cabem mais (${err.recusa.message}). Recuse este pedido e quem pediu refaz.`;
           throw new RecusaDespesa(fail("PEDIDO_DESATUALIZADO", msg, 409, "request_id"));
         }

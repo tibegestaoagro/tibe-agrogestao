@@ -443,6 +443,25 @@ async function comBanco() {
         const { csvDoAPagarPorVencimento } = await import("@/lib/emporio/csv-financeiro");
         check("CSV individual: a planilha avisa o corte", csvDoAPagarPorVencimento(dc).includes("Nota: Mais de 5.000 contas pendentes"));
       }
+      // C19: a faixa dos atrasados atravessa o CSV e o A4 da projeção (fora do saldo projetado).
+      const { csvDaProjecao } = await import("@/lib/emporio/csv-financeiro");
+      const visao = (count: number) => ({
+        today: HOJE, days: 30, establishment_id: null, opening_balance: 0, closing_balance: 0, notes: [],
+        weeks: [{ numero: 1, de: HOJE, ate: somaDias(HOJE, 6), receivables: { total: 10 }, payables: { total: 5 }, net: 5, closing_balance: 5 }],
+        without_due: { count: 0, total: 0, entries: [] },
+        overdue: { receivables: 123.45, payables: 67.89, count },
+      });
+      const csvAtr = csvDaProjecao(visao(2) as never);
+      const linAtr = csvAtr.split("\r\n").find((l) => l.startsWith("Atrasados sem previsão")) ?? "";
+      check("CSV da projeção: a faixa Atrasados sem previsão traz 123,45 a receber e 67,89 a pagar, sem saldo", /^Atrasados sem previsão;123,45;67,89;$/.test(linAtr), linAtr || csvAtr);
+      check("CSV da projeção: sem atrasados, a faixa não aparece", !csvDaProjecao(visao(0) as never).includes("Atrasados sem previsão"));
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const React = await import("react");
+      const { RelatorioFinanceiroA4 } = await import("@/components/emporio/impresso/relatorio-financeiro-a4");
+      const html = (count: number) => renderToStaticMarkup(React.createElement(RelatorioFinanceiroA4, { d: { tipo: "projecao", r: visao(count) as never }, loja: "Todas as lojas", periodo: null, emitidoEm: HOJE }));
+      const h2 = html(2);
+      check("A4 da projeção: traz a faixa Atrasados sem previsão com os dois totais", h2.includes("Atrasados sem previsão") && h2.includes("123,45") && h2.includes("67,89"), h2.slice(-400));
+      check("A4 da projeção: sem atrasados, a faixa não aparece", !html(0).includes("Atrasados sem previsão"));
     });
 
     // =================================================================== 4

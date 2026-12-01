@@ -226,9 +226,14 @@ export default async function FinanceiroPagarPage({
               total: resumoRes.data.summary.paid.total,
               count: resumoRes.data.summary.paid.count,
               nota:
-                resumoRes.data.summary.paid.expected_pct === null
-                  ? undefined
-                  : `${resumoRes.data.summary.paid.expected_pct}% do previsto`,
+                [
+                  resumoRes.data.summary.paid.expected_pct === null ? null : `${resumoRes.data.summary.paid.expected_pct}% do previsto`,
+                  resumoRes.data.summary.paid.direct.count > 0
+                    ? `fora ${reaisBr(resumoRes.data.summary.paid.direct.total)} em lançamento direto`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(", ") || undefined,
             },
           ]}
         />

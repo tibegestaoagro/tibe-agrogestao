@@ -206,7 +206,7 @@ async function main() {
     const P3 = await pagar(333, 50);
     const R1 = await receber(444, -2, true);
     const R2 = await receber(555, -4, false);
-    const R3 = await receber(666, 8, true);
+    await receber(666, 8, true);
 
     let f = await fluxo();
     check("vencido_sem_previsao_vai_para_a_faixa: a faixa soma o vencido a pagar (222) e a receber (444 + 555)",
@@ -243,7 +243,6 @@ async function main() {
     check("faixa_fora_do_saldo_projetado: o saldo final é a abertura mais as semanas, sem a faixa", f.overdue.count === 2 && Math.abs(f.closing_balance - (f.opening_balance + liquido)) < 0.005 && f.closing_balance > f.opening_balance,
       j({ fecha: f.closing_balance, abre: f.opening_balance, liquido }));
     check("a nota da faixa aparece nas notas", f.notes.some((n: string) => n.includes("Atrasados sem previsão")), j(f.notes));
-    void R3;
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));

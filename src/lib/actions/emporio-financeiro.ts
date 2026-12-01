@@ -671,7 +671,7 @@ async function recebidosNoPeriodo(
       const e = m.financial_payment?.entry;
       return {
         id: m.id,
-        // Gaveta é dinheiro; conta bancária entra pelo meio "outro", que a lista mostra pela marca `direct`.
+        // Gaveta é dinheiro; a conta bancária aparece como "pix" (a view não tem outro meio), e a marca `direct` a distingue.
         kind: m.bank_account_id ? "pix" : "dinheiro",
         occurred_on: dia(inicioDoDiaEmSaoPaulo(m.occurred_at)),
         customer_id: e?.emporio_customer_id ?? null,

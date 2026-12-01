@@ -149,6 +149,7 @@ export function FinanceiroReceber({
           previsoes={previsoes}
           podePrever={podeGestao}
           podeCancelar={podeGestao}
+          semVazio={avulsos.length > 0}
         />
       )}
 

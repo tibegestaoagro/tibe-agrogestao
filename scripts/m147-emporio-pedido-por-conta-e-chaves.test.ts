@@ -229,6 +229,19 @@ async function main() {
     check("aprovação_recusa_se_o_aberto_mudou: 409 PEDIDO_DESATUALIZADO", erroDe(a4, 409, "request_id", "PEDIDO_DESATUALIZADO"), `${a4.status} ${j(a4.corpo)}`);
     check("não gravou nada: mesmas baixas, mesmo saldo, pedido ainda pendente", (await baixas(P4)).length === nBaixas && (await saldoConta(B1)) === bP && (await pedidoDe(P4))?.status === "pendente");
     check("e o pedido guarda a falha para quem abrir a lista", !!(await pedidoDe(P4))?.last_failure);
+    // Só "o valor passa do aberto" vira PEDIDO_DESATUALIZADO: outra recusa do campo `valores` passa como é.
+    const P8 = await titulo(1000, `M147 P8 ${stamp}`);
+    const p8 = await pagarCom(tokGest, { entry_ids: [P8], from: { bank_account_id: B1 }, valores: [{ entry_id: P8, amount: 900 }] });
+    check("(fixture) pedido de 900 sobre 1.000 aberto para o teste da conta repetida", p8.status === 201 && p8.corpo.data?.waiting_approval === true, `${p8.status} ${j(p8.corpo)}`);
+    const ped8 = await pedidoDe(P8);
+    await prisma.emporioPaymentRequest.update({
+      where: { id: String(ped8?.id) },
+      data: { pay_input: { valores: [{ entry_id: P8, amount: 400 }, { entry_id: P8, amount: 400 }] } },
+    });
+    const a8 = await aprovar(String(ped8?.id));
+    check("aprovacao_so_mapeia_o_aberto_que_mudou: a conta repetida nos valores segue 422 VALIDATION_ERROR em valores, e nao vira PEDIDO_DESATUALIZADO",
+      erroDe(a8, 422, "valores", "VALIDATION_ERROR"), `${a8.status} ${j(a8.corpo)}`);
+    check("e não pagou nada", (await baixas(P8)).length === 0 && (await pedidoDe(P8))?.status === "pendente");
 
     // ------------------------------------------------------------------ Seção 3
     console.log("\nSeção 3: o pedido antigo aprova como antes; PARCIAL_PEDE_CONTA não existe mais");
@@ -271,6 +284,26 @@ async function main() {
     const cliente4b = await novoCliente("Chave b");
     const fi4b = await fiadoDe(cliente4b, 100);
     const r4b = await receber({ customer_id: cliente4b.id, linhas: [{ method: "pix", bank_account_id: B1, amount: 100, entry_id: fi4b.id }], operation_key: k4b });
+    // Janela de migração: uma baixa gravada pelo código antigo entre migrar e publicar guarda a chave CRUA. A repetição dela tem de achá-la.
+    const kAnt = chave("antiga");
+    const TAnt = await titulo(100, `M147 TAnt ${stamp}`);
+    const gAnt = await pagar({ entry_ids: [TAnt], from: { bank_account_id: B1 }, operation_key: kAnt });
+    check("(fixture) pagar 100 com a chave: 201", gAnt.status === 201, `${gAnt.status} ${j(gAnt.corpo)}`);
+    await prisma.emporioSettlement.updateMany({ where: { tenant_id: t.id, operation_key: `pagar:${kAnt}` }, data: { operation_key: kAnt } });
+    const bAnt = await saldoConta(B1);
+    const gAntR = await pagar({ entry_ids: [TAnt], from: { bank_account_id: B1 }, operation_key: kAnt });
+    check("replay_acha_chave_antiga_sem_prefixo (pagar): devolve o gravado, sem pagar duas vezes", gAntR.status === 201 && gAntR.corpo.data?.replayed === true &&
+      gAntR.corpo.data?.settlement_id === gAnt.corpo.data?.settlement_id && (await baixas(TAnt)).length === 1 && (await saldoConta(B1)) === bAnt, `${gAntR.status} ${j(gAntR.corpo)}`);
+    const clienteAnt = await novoCliente("Chave antiga");
+    const fiAnt = await fiadoDe(clienteAnt, 100);
+    const kAntR = chave("antiga");
+    const rAnt = await receber({ customer_id: clienteAnt.id, linhas: [{ method: "pix", bank_account_id: B1, amount: 100, entry_id: fiAnt.id }], operation_key: kAntR });
+    check("(fixture) receber 100 com a chave: 201", rAnt.status === 201, `${rAnt.status} ${j(rAnt.corpo)}`);
+    await prisma.emporioSettlement.updateMany({ where: { tenant_id: t.id, operation_key: `receber:${kAntR}` }, data: { operation_key: kAntR } });
+    const bAntR = await saldoConta(B1);
+    const rAntR = await receber({ customer_id: clienteAnt.id, linhas: [{ method: "pix", bank_account_id: B1, amount: 100, entry_id: fiAnt.id }], operation_key: kAntR });
+    check("replay_acha_chave_antiga_sem_prefixo (receber): devolve o gravado, sem receber duas vezes", rAntR.status === 200 && rAntR.corpo.data?.settlement_id === rAnt.corpo.data?.settlement_id &&
+      (await baixas(fiAnt.id)).length === 1 && (await saldoConta(B1)) === bAntR, `${rAntR.status} ${j(rAntR.corpo)}`);
     check("na ordem contrária (pagar, depois receber) também não dá 500", g4b.status === 201 && r4b.status === 201 && r4b.corpo.data?.replayed !== true, `${g4b.status} ${r4b.status} ${j(r4b.corpo)}`);
 
     // ------------------------------------------------------------------ Seção 5

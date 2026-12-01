@@ -7,6 +7,16 @@
 export const chaveDaLiquidacaoDePagar = (chave: string) => `pagar:${chave}`;
 export const chaveDaLiquidacaoDeReceber = (chave: string) => `receber:${chave}`;
 
+/**
+ * Janela de migração (`20261202140000_emporio_prefixo_das_liquidacoes`): uma baixa gravada pelo código ANTIGO entre migrar
+ * e publicar guarda a chave crua. A busca de repetição olha a chave prefixada e também a crua, para a repetição dela não pagar
+ * duas vezes. A gravação nova sempre usa o prefixo.
+ */
+export const chavesDaLiquidacao = (kind: "pagar" | "receber", chave: string): string[] => [
+  kind === "pagar" ? chaveDaLiquidacaoDePagar(chave) : chaveDaLiquidacaoDeReceber(chave),
+  chave,
+];
+
 /** As origens do pagamento gravadas na liquidação (`notes`), para comparar a repetição quando a baixa não moveu caixa. */
 export function notaDasOrigens(origens: { lojaId: string | null; contaId: string | null }[]): string {
   return `origens:${origens.map((o) => (o.lojaId ? `l=${o.lojaId}` : `c=${o.contaId}`)).join(",")}`;

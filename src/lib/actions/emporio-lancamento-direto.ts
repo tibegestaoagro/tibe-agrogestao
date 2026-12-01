@@ -14,7 +14,7 @@ import { exigirMesmaEmpresa } from "@/lib/actions/emporio-empresas";
 import { criarContaAReceberNaTx } from "@/lib/actions/emporio-receber";
 import { gravarContaAvulsaNaTx, validarContaAvulsa, RecusaDespesa, type CriarContaAvulsaInput } from "@/lib/actions/emporio-despesas";
 import { estornarBaixaNaTransacao } from "@/lib/actions/emporio-estornos";
-import { chaveDaLiquidacaoDePagar, chaveDaLiquidacaoDeReceber } from "@/lib/emporio/chave-da-liquidacao";
+import { chaveDaLiquidacaoDeReceber, chavesDaLiquidacao } from "@/lib/emporio/chave-da-liquidacao";
 
 /**
  * Meu Empório, Documento Mestre 2b-2 (RF-FIN-042, C18): o lançamento direto, entrada ou saída de dinheiro que já
@@ -100,7 +100,7 @@ async function lancamentoGravado(db: TenantPrismaClient, chave: string, entrada:
   // A liquidação leva o prefixo do tipo (`receber:` na entrada, `pagar:` na saída). Se só existe a do outro tipo, a
   // chave foi usada pela natureza oposta: ela volta mesmo assim, e a comparação da repetição recusa com 409.
   const achadas = await db.emporioSettlement.findMany({
-    where: { operation_key: { in: [chaveDaLiquidacaoDeReceber(chave), chaveDaLiquidacaoDePagar(chave)] } },
+    where: { operation_key: { in: [...chavesDaLiquidacao("receber", chave), ...chavesDaLiquidacao("pagar", chave)] } },
     include: {
       payments: {
         where: { amount: { gt: 0 } },
