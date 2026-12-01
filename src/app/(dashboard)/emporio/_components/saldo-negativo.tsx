@@ -15,10 +15,10 @@ export function lerSaldoNegativo(res: { code: string; details?: Record<string, u
 }
 
 /** O aviso dentro do painel: o botão de enviar passa a dizer "Confirmar mesmo assim". */
-export function AvisoDeSaldoNegativo({ saldo, depoisDe = "pagamento" }: { saldo: SaldoNegativo; depoisDe?: "pagamento" | "estorno" }) {
+export function AvisoDeSaldoNegativo({ saldo, depoisDe = "pagamento" }: { saldo: SaldoNegativo; depoisDe?: "pagamento" | "estorno" | "transferência" }) {
   return (
     <p role="alert" className="rounded-md border border-atencao-tinta/30 bg-atencao-suave p-3 text-sm text-atencao-tinta">
-      Saldo atual <span className="whitespace-nowrap">{reaisBr(saldo.atual)}</span>. Depois deste {depoisDe}:{" "}
+      Saldo atual <span className="whitespace-nowrap">{reaisBr(saldo.atual)}</span>. Depois {depoisDe === "transferência" ? "desta" : "deste"} {depoisDe}:{" "}
       <span className="whitespace-nowrap">{reaisBr(saldo.resultante)}</span>. A conta vai ficar negativa.
     </p>
   );

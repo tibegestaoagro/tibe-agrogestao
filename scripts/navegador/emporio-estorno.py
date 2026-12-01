@@ -14,6 +14,9 @@
 #   7. Dono: estorna R$ 40,00 do recebimento de fiado em dinheiro na ficha do cliente, depois cancela a venda: a gaveta
 #      volta uma vez so (R$ 100,00 do recebimento - 40,00 do estorno - 60,00 do cancelamento = R$ 0,00)
 #
+#   8. Dono transfere da conta sem saldo (Q402): aviso "Depois desta transferencia", mudar o valor desfaz o aviso, a
+#      confirmacao transfere e a conta fica mais negativa; a 390 px os valores do aviso nao quebram
+#
 # Os valores estao descritos no cabecalho do cenario (todos na "Et Loja 1").
 #
 # cenario: scripts/_cenario-emporio-estorno.ts
@@ -69,9 +72,10 @@ def valor_por_aria(rotulo):
 
 
 def marcar_conta(nome):
-    """Marca a caixa da conta na lista A pagar e espera o botao de pagar liberar (antes de hidratar o clique cai no vazio)."""
+    """Marca a caixa da conta na lista A pagar e espera o botao de pagar liberar. Antes de hidratar, o clique marca o
+    input mas nao o estado do React (a caixa fica marcada e o botao em 0): por isso o clique alterna ate o botao liberar."""
     def tentar():
-        js("(() => { const i = document.querySelector('input[aria-label=' + JSON.stringify(" + repr("Marcar " + nome) + ") + ']'); if (i && !i.checked) i.click(); })()")
+        js("(() => { const i = document.querySelector('input[aria-label=' + JSON.stringify(" + repr("Marcar " + nome) + ") + ']'); if (i) i.click(); })()")
         time.sleep(1)
         return bool(js("(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.innerText.trim() === 'Pagar selecionadas (1)'); return !!b && !b.disabled; })()"))
     return bool(esperar(tentar, 60))
@@ -285,5 +289,60 @@ confere("a venda aparece como cancelada", tem("cancelada"), texto_principal(300)
 gaveta2 = gaveta_da_loja()
 print("   gaveta depois do cancelamento:", gaveta2)
 confere("a gaveta volta a R$ 0,00: o dinheiro devolveu UMA vez so (dobro daria -R$ 40,00)", gaveta2 == 0.0, gaveta2)
+
+# --- 8. Transferir de conta sem saldo: aviso, confirmacao e saldo negativo (Q402) ---------------------------------------
+def escolher_por_prefixo(rotulo, prefixo):
+    """Como `escolher`, mas casa o comeco da opcao (o rotulo da conta traz o saldo, que muda)."""
+    gatilho = "(() => { const raiz = document.querySelector('[role=dialog]'); const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + repr(rotulo) + "); return l && document.getElementById(l.htmlFor); })()"
+    if _abrir_select(gatilho) != "ABERTO":
+        return "NAO ABRIU"
+    xy = _centro("Array.from(document.querySelectorAll('[role=option]')).find(o => o.innerText.replace(/\\u00a0/g, ' ').trim().startsWith(" + repr(prefixo) + "))")
+    if not xy:
+        return "SEM OPCAO"
+    click_at_xy(xy[0], xy[1])
+    time.sleep(0.8)
+    return True
+
+
+def rotulo_do_botao_de_enviar():
+    return js("(() => { const b = document.querySelector('[role=dialog] button[type=submit]'); return b ? b.innerText.trim() : ''; })()")
+
+
+for largura_da_tela, esperado in ((1280, -736.0), (390, None)):
+    passo("8. Dono transfere R$ 10,00 (muda para 11,00) da Et Banco (sem saldo) a " + str(largura_da_tela) + " px")
+    cdp("Emulation.setDeviceMetricsOverride", width=largura_da_tela, height=900, deviceScaleFactor=1, mobile=largura_da_tela < 600)
+    entrar("dono")
+    ir(CAIXA)
+    esperar(lambda: linha_da_tabela(CONTA) is not None, 60)
+    confere("abre o painel 'Transferir dinheiro'", bool(esperar(lambda: clicar("Transferir dinheiro"), 40)))
+    esperar(painel_aberto, 20)
+    time.sleep(1)
+    confere("escolhe a origem Et Banco", escolher_por_prefixo("De", "Conta: " + CONTA) is True)
+    confere("escolhe o destino, a gerencia da Et Loja 1", escolher_por_prefixo("Para", "Com a gerência: " + LOJA) is True)
+    preencher("Valor (R$)", "10,00")
+    enviar_painel()
+    esperar(lambda: rotulo_do_botao_de_enviar() == "Confirmar mesmo assim", 40)
+    aviso_t = painel()
+    print("   painel:", aviso_t.replace("\n", " | ")[:400])
+    confere("o aviso traz 'Saldo atual' e 'Depois desta transferência'", "Saldo atual" in aviso_t and "Depois desta transferência" in aviso_t, aviso_t[:300])
+    confere("o botao vira 'Confirmar mesmo assim'", rotulo_do_botao_de_enviar() == "Confirmar mesmo assim", rotulo_do_botao_de_enviar())
+    if largura_da_tela < 600:
+        w = js("document.documentElement.scrollWidth")
+        v = js("Array.from(document.querySelectorAll('[role=dialog] [role=alert] span')).map(s => s.getClientRects().length)")
+        confere("a 390 px os valores do aviso ficam inteiros numa linha e a tela nao rola", v == [1, 1] and w is not None and w <= 390, [v, w])
+    # Mudar o valor desfaz o aviso (o botao volta a 'Transferir'); depois a confirmacao e pedida de novo.
+    preencher("Valor (R$)", "11,00")
+    time.sleep(0.5)
+    confere("mudar o valor desfaz o aviso", rotulo_do_botao_de_enviar() == "Transferir", rotulo_do_botao_de_enviar())
+    enviar_painel()
+    esperar(lambda: rotulo_do_botao_de_enviar() == "Confirmar mesmo assim", 40)
+    confere("o aviso volta no reenvio", rotulo_do_botao_de_enviar() == "Confirmar mesmo assim", rotulo_do_botao_de_enviar())
+    confere("a confirmacao transfere e fecha o painel", enviar_e_esperar_fechar(), painel()[:200])
+    linha = linha_do_saldo_da_conta()
+    print("   linha da conta no Caixa:", linha)
+    if esperado is not None:
+        confere("a conta Et Banco fica em -R$ 736,00", moeda(linha) == esperado, linha)
+    else:
+        confere("a conta Et Banco segue negativa (-R$ 747,00)", moeda(linha) == -747.0, linha)
 
 cdp("Emulation.clearDeviceMetricsOverride")
