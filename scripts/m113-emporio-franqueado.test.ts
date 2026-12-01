@@ -294,7 +294,7 @@ async function main() {
       const conta = await criarContaAction(A.db, A.owner, { name: `M113 Conta Vazia ${stamp}`, bank: "Sicredi" });
       if (!conta?.ok) throw new Error(`conta: ${j(conta)}`);
       const semSaldo = await pagar(A, F1, 5, { bank_account_id: conta.data.id });
-      check("pagar de conta sem saldo: 409 INSUFFICIENT_CASH no campo paid_from", erro(semSaldo, 409, "paid_from", "INSUFFICIENT_CASH"), `${semSaldo.status} ${j(semSaldo.corpo)}`);
+      check("pagar de conta sem saldo: 409 SALDO_NEGATIVO_CONFIRMAR no campo paid_from (Q402)", erro(semSaldo, 409, "paid_from", "SALDO_NEGATIVO_CONFIRMAR"), `${semSaldo.status} ${j(semSaldo.corpo)}`);
       check("a recusa não mexeu no saldo", perto(await saldoDe(A, F1), 11), `${await saldoDe(A, F1)}`);
       const mudo = await pagar(A, F1, 5, {});
       check("sem origem do dinheiro: recusa 4xx e saldo intacto", recusada(mudo) && perto(await saldoDe(A, F1), 11), `${mudo.status} ${j(mudo.corpo)}`);

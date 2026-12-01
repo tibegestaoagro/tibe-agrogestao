@@ -12,7 +12,7 @@ import { camposDeCusto, chaveLojaProduto, lerCustosDasLojas } from "@/lib/empori
 import { resolverTurno } from "@/lib/emporio/turno";
 import { momentoDaEntrada } from "@/lib/emporio/datas";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
-import { temBaixaViva } from "@/lib/emporio/baixas";
+import { recusaDeSaldoNegativo, temBaixaViva } from "@/lib/emporio/baixas";
 
 /**
  * Meu Empório, F2a: compras (Módulo 39, Q38, Q39, Q61 a Q63, Q70).
@@ -322,6 +322,8 @@ export type CompraInput = {
     paid_from?: { establishment_id?: string | null; bank_account_id?: string | null; cash_register_id?: string | null } | null;
   };
   notes?: string | null;
+  /** Q402: confirma que a conta bancária pode ficar negativa com a parte paga na hora. */
+  confirmar_saldo_negativo?: boolean;
 };
 
 type ProdutoDaCompra = {
@@ -568,14 +570,19 @@ export async function criarCompraAction(
           ? await saldoDoCaixa(leitor, turno.cash_register_id)
           : ((await saldosDasContas(leitor)).get(lugar.conta_id as string) ?? 0);
         if (saldo < pagoC) {
-          throw new AbortarCompra(
-            fail(
-              "INSUFFICIENT_CASH",
-              `Saldo insuficiente: há ${brl(saldo / 100)} e a parte paga da compra é ${brl(pagoC / 100)}.`,
-              409,
-              "paid_from",
-            ),
-          );
+          // Q402: da conta bancária o saldo pode ficar negativo, depois de a pessoa confirmar; a gaveta nunca.
+          const negativo = turno ? null : recusaDeSaldoNegativo(saldo, pagoC, input.confirmar_saldo_negativo, "paid_from");
+          if (turno || negativo) {
+            throw new AbortarCompra(
+              negativo ??
+                fail(
+                  "INSUFFICIENT_CASH",
+                  `Saldo insuficiente: há ${brl(saldo / 100)} e a parte paga da compra é ${brl(pagoC / 100)}.`,
+                  409,
+                  "paid_from",
+                ),
+            );
+          }
         }
       }
       const compra = await tx.emporioPurchase.create({

@@ -15,6 +15,7 @@ import { reaisBr } from "@/lib/numero-br";
 import { CaixaDaOperacao } from "../../_components/caixa-da-operacao";
 import { abertosDaLoja, caixaInicial, type CaixaDaLoja } from "../../_components/caixas-da-loja";
 import type { OrigemDoDinheiro } from "../../_components/pagar-contas-form";
+import { AvisoDeSaldoNegativo, lerSaldoNegativo, type SaldoNegativo } from "../../_components/saldo-negativo";
 
 // Ordem VISUAL, nomes da API. `cash_register_id` mora dentro de `paid_from` no corpo, mas a recusa do
 // servidor sobre o caixa usa o próprio nome, então o campo só aparece quando precisa.
@@ -53,6 +54,7 @@ export function PagarCreditoForm({
   const [origem, setOrigem] = useState("");
   const [caixa, setCaixa] = useState("");
   const [notas, setNotas] = useState("");
+  const [saldoNegativo, setSaldoNegativo] = useState<SaldoNegativo | null>(null);
 
   const lojaDaGaveta = origem.startsWith("loja:") ? origem.slice(5) : "";
   const abertos = abertosDaLoja(caixas, lojaDaGaveta);
@@ -72,6 +74,7 @@ export function PagarCreditoForm({
     setOrigem("");
     setCaixa("");
     setNotas("");
+    setSaldoNegativo(null);
   }
 
   async function submit() {
@@ -102,12 +105,21 @@ export function PagarCreditoForm({
           ? { establishment_id: id, cash_register_id: caixaEscolhido || null }
           : { bank_account_id: id },
       notes: notas.trim() || null,
+      confirmar_saldo_negativo: saldoNegativo !== null,
     });
     setLoading(false);
     if (!res.ok) {
+      const saldoDaConta = lerSaldoNegativo(res);
+      if (saldoDaConta) {
+        // Nada foi gravado: o aviso pede a confirmação e o mesmo botão reenvia com ela.
+        setSaldoNegativo(saldoDaConta);
+        return;
+      }
+      setSaldoNegativo(null);
       err.doServidor(res);
       return;
     }
+    setSaldoNegativo(null);
     chave.current = null;
     aviso.sucesso("Pagamento registrado.");
     setOpen(false);
@@ -126,12 +138,13 @@ export function PagarCreditoForm({
       open={open}
       onOpenChange={mudarAberto}
       onSubmit={submit}
-      submitLabel="Registrar pagamento"
+      submitLabel={saldoNegativo ? "Confirmar mesmo assim" : "Registrar pagamento"}
       pending={loading}
       error={err.global}
       focarCampoId={err.focarCampoId}
       tentativa={err.tentativa}
     >
+      {saldoNegativo && <AvisoDeSaldoNegativo saldo={saldoNegativo} />}
       <Field
         label="Valor"
         required
@@ -146,6 +159,7 @@ export function PagarCreditoForm({
             value={valor}
             onValueChange={(v) => {
               setValor(v);
+              setSaldoNegativo(null);
               err.limparCampo("amount");
             }}
           />
@@ -174,6 +188,7 @@ export function PagarCreditoForm({
             value={origem}
             onValueChange={(v) => {
               setOrigem(v);
+              setSaldoNegativo(null);
               err.limparCampo("paid_from");
             }}
           >

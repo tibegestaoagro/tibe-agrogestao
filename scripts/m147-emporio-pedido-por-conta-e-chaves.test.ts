@@ -16,7 +16,8 @@ exigirBancoLocal();
  * Seção 4: a mesma chave em pagar e em receber não dá 500 (prefixo `pagar:` e `receber:`).
  * Seção 5: a repetição de pagar compara por inteiro (valores, origem, inclusive sem movimento).
  * Seção 6: a repetição de receber compara o valor por título.
- * (A Tarefa 11 acrescenta aqui a seção `q402_compra_e_repasse`.)
+ * Seção 7 (`q402_compra_e_repasse`, Tarefa 11): compra e repasse a franqueado por CONTA pedem confirmação do saldo
+ * negativo (Q402); pela gaveta seguem recusando com `INSUFFICIENT_CASH`.
  */
 
 let falhas = 0;
@@ -305,6 +306,125 @@ async function main() {
     const rc3 = await receber({ customer_id: cliente6.id, linhas: linhas(30, 70), operation_key: k6r });
     check("replay_identico: os mesmos valores devolvem o gravado", rc3.status === 200 && rc3.corpo.data?.settlement_id === rc1.corpo.data?.settlement_id, `${rc3.status} ${j(rc3.corpo)}`);
     check("uma liquidação só, e o aberto de cada título é o do primeiro recebimento", (await liquidacoes(k6r)).length === 1 && (await somaPrincipal(f1.id)) === 3000 && (await somaPrincipal(f2.id)) === 7000);
+
+    // ------------------------------------------------------------------ Seção 7 (Tarefa 11)
+    console.log("\nSeção 7: q402_compra_e_repasse (aviso de saldo negativo na compra e no repasse, só em conta)");
+    const Compras = await import("@/lib/actions/emporio-compras");
+    const Franq = await import("@/lib/actions/emporio-franqueados");
+    const rotaCompras = () => import("@/app/api/v1/emporio/purchases/route");
+    const rotaRepasse = () => import("@/app/api/v1/emporio/franchisees/[id]/payments/route");
+    const loja2 = await prisma.establishment.create({ data: { tenant_id: t.id, name: "Loja 2 M147", company_id: empresa1.id } });
+    await prisma.cashRegister.create({ data: { tenant_id: t.id, establishment_id: loja2.id, number: 1 } });
+    await abrirTurnoDeTeste(db, ator, loja2.id);
+    const contaPobre = await mkConta("Pobre", empresa1.id, 30);
+    const itensCompra = [{ emporio_product_id: prod.data.id, presentation_id: pres.data.id, quantity: 10, item_total: 100 }];
+    const compraAction = (extra: Dado) =>
+      Compras.criarCompraAction(db, ator, {
+        operation_key: chave("compra"), establishment_id: loja.id, purchased_at: new Date(), received: false, freight: 0, items: itensCompra, ...extra,
+      } as Dado);
+    const comprasGravadas = () => prisma.emporioPurchase.count({ where: { tenant_id: t.id } });
+
+    const nC0 = await comprasGravadas();
+    const c1 = await compraAction({ payment: { kind: "a_vista", paid_from: { bank_account_id: contaPobre } } });
+    check(
+      "compra_por_conta_sem_saldo_pede_confirmacao: 409 SALDO_NEGATIVO_CONFIRMAR em paid_from, com os dois números",
+      !c1.ok && c1.code === "SALDO_NEGATIVO_CONFIRMAR" && c1.status === 409 && c1.field === "paid_from" && c1.details?.saldo_atual === 30 && c1.details?.saldo_resultante === -70,
+      j(c1),
+    );
+    check("e não gravou compra nem moveu a conta", (await comprasGravadas()) === nC0 && (await saldoConta(contaPobre)) === 3000);
+    const kC = chave("compra");
+    const c2 = await compraAction({ operation_key: kC, confirmar_saldo_negativo: true, payment: { kind: "a_vista", paid_from: { bank_account_id: contaPobre } } });
+    check(
+      "compra_por_conta_com_confirmacao_segue_e_saldo_fica_negativo: a compra grava e a conta fica em -70",
+      c2.ok && (await comprasGravadas()) === nC0 + 1 && (await saldoConta(contaPobre)) === -7000,
+      `${j(c2)} ${await saldoConta(contaPobre)}`,
+    );
+    const nC1 = await comprasGravadas();
+    const c3 = await compraAction({ payment: { kind: "a_vista", paid_from: { establishment_id: loja2.id } } , establishment_id: loja2.id });
+    check(
+      "compra_pela_gaveta_sem_saldo_recusa: INSUFFICIENT_CASH em paid_from, mesmo com confirmação",
+      !c3.ok && c3.code === "INSUFFICIENT_CASH" && c3.status === 409 && c3.field === "paid_from" && (await comprasGravadas()) === nC1,
+      j(c3),
+    );
+    const c3b = await compraAction({ confirmar_saldo_negativo: true, establishment_id: loja2.id, payment: { kind: "a_vista", paid_from: { establishment_id: loja2.id } } });
+    check("a confirmação não abre a gaveta: segue INSUFFICIENT_CASH", !c3b.ok && c3b.code === "INSUFFICIENT_CASH", j(c3b));
+    const corpoCompra = (extra: Dado) => ({
+      operation_key: chave("compra"), establishment_id: loja.id, purchased_at: new Date().toISOString(), received: false, freight: 0, items: itensCompra,
+      payment: { kind: "a_vista", paid_from: { bank_account_id: contaPobre } }, ...extra,
+    });
+    const rc7 = await chamar(tok, rotaCompras, "POST", "emporio/purchases", corpoCompra({}));
+    check(
+      "rota da compra: 409 SALDO_NEGATIVO_CONFIRMAR com error.details",
+      erroDe(rc7, 409, "paid_from", "SALDO_NEGATIVO_CONFIRMAR") && rc7.corpo.error?.details?.saldo_atual === -70 && rc7.corpo.error?.details?.saldo_resultante === -170,
+      `${rc7.status} ${j(rc7.corpo)}`,
+    );
+    const rc7b = await chamar(tok, rotaCompras, "POST", "emporio/purchases", corpoCompra({ confirmar_saldo_negativo: true }));
+    check("rota da compra: reenviada com confirmar_saldo_negativo, 201", rc7b.status === 201, `${rc7b.status} ${j(rc7b.corpo)}`);
+
+    const franq = await Franq.cadastrarFranqueadoAction(db, ator, { name: `M147 Franq ${stamp}`, phone: "11999990000" } as Dado);
+    if (!franq.ok) throw new Error(`franqueado: ${j(franq)}`);
+    const clienteF = await novoCliente("Franqueado");
+    const vf = await V.venderAction(db, ator, {
+      operation_key: chave("venda"), establishment_id: loja.id, cash_register_id: reg, customer_id: clienteF.id,
+      items: [{ emporio_product_id: prod.data.id, presentation_id: pres.data.id, quantity: 20 }],
+      payments: [{ kind: "dinheiro", amount: 250 }], franchisee_id: franq.data.id, franchisee_credit: 50,
+    } as Dado);
+    if (!vf.ok) throw new Error(`venda do franqueado: ${j(vf)}`);
+    const contaCurta = await mkConta("Curta", empresa1.id, 20);
+    const repasseAction = (extra: Dado) =>
+      Franq.pagarFranqueadoAction(db, ator, franq.data.id, { operation_key: chave("repasse"), amount: 30, ...extra } as Dado);
+    const repassesGravados = () => prisma.emporioFranchiseePayment.count({ where: { tenant_id: t.id } });
+    const nR0 = await repassesGravados();
+    const rp1 = await repasseAction({ paid_from: { bank_account_id: contaCurta } });
+    check(
+      "repasse_por_conta_sem_saldo_pede_confirmacao: 409 SALDO_NEGATIVO_CONFIRMAR em paid_from, com os dois números",
+      !rp1.ok && rp1.code === "SALDO_NEGATIVO_CONFIRMAR" && rp1.status === 409 && rp1.field === "paid_from" && rp1.details?.saldo_atual === 20 && rp1.details?.saldo_resultante === -10,
+      j(rp1),
+    );
+    check("e não gravou repasse nem moveu a conta", (await repassesGravados()) === nR0 && (await saldoConta(contaCurta)) === 2000);
+    const rp2 = await repasseAction({ confirmar_saldo_negativo: true, paid_from: { bank_account_id: contaCurta } });
+    check("repasse por conta com confirmação segue e a conta fica em -10", rp2.ok && (await saldoConta(contaCurta)) === -1000, `${j(rp2)} ${await saldoConta(contaCurta)}`);
+    const rp3 = await repasseAction({ amount: 5, paid_from: { establishment_id: loja2.id } });
+    check(
+      "repasse_pela_gaveta_sem_saldo_recusa: INSUFFICIENT_CASH em paid_from",
+      !rp3.ok && rp3.code === "INSUFFICIENT_CASH" && rp3.status === 409 && rp3.field === "paid_from",
+      j(rp3),
+    );
+    const rp3b = await repasseAction({ amount: 5, confirmar_saldo_negativo: true, paid_from: { establishment_id: loja2.id } });
+    check("a confirmação não abre a gaveta do repasse", !rp3b.ok && rp3b.code === "INSUFFICIENT_CASH", j(rp3b));
+    const rotaRep = (extra: Dado) =>
+      chamar(tok, rotaRepasse, "POST", `emporio/franchisees/${franq.data.id}/payments`, { operation_key: chave("repasse"), amount: 10, paid_from: { bank_account_id: contaCurta }, ...extra }, franq.data.id);
+    const rr7 = await rotaRep({});
+    check(
+      "rota do repasse: 409 SALDO_NEGATIVO_CONFIRMAR com error.details",
+      erroDe(rr7, 409, "paid_from", "SALDO_NEGATIVO_CONFIRMAR") && rr7.corpo.error?.details?.saldo_atual === -10 && rr7.corpo.error?.details?.saldo_resultante === -20,
+      `${rr7.status} ${j(rr7.corpo)}`,
+    );
+    const rr7b = await rotaRep({ confirmar_saldo_negativo: true });
+    check("rota do repasse: reenviada com confirmar_saldo_negativo, 201", rr7b.status === 201, `${rr7b.status} ${j(rr7b.corpo)}`);
+
+    // Lista de compras (delega a criarCompraAction): a mesma recusa e o mesmo reenvio, pela rota.
+    const rotaLista = () => import("@/app/api/v1/shopping-items/[id]/purchase/route");
+    const contaLista = await mkConta("Lista", empresa1.id, 10);
+    const novoItem = (desc: string) =>
+      prisma.shoppingItem.create({
+        data: { tenant_id: t.id, description: desc, product_id: prod.data.product_id, quantity: 5, unit: "quilograma", establishment_id: loja.id },
+      });
+    const item7 = await novoItem(`M147 lista ${stamp}`);
+    const corpoLista = (extra: Dado) => ({ amount: 100, paid_from: { bank_account_id: contaLista }, ...extra });
+    const lc1 = await chamar(tok, rotaLista, "POST", `shopping-items/${item7.id}/purchase`, corpoLista({}), item7.id);
+    check(
+      "lista_de_compras_por_conta_sem_saldo_pede_confirmacao: 409 SALDO_NEGATIVO_CONFIRMAR com details, item segue pendente",
+      erroDe(lc1, 409, "paid_from", "SALDO_NEGATIVO_CONFIRMAR") && lc1.corpo.error?.details?.saldo_atual === 10 && lc1.corpo.error?.details?.saldo_resultante === -90
+        && (await prisma.shoppingItem.findUnique({ where: { id: item7.id } }))?.status === "pendente" && (await saldoConta(contaLista)) === 1000,
+      `${lc1.status} ${j(lc1.corpo)}`,
+    );
+    const lc2 = await chamar(tok, rotaLista, "POST", `shopping-items/${item7.id}/purchase`, corpoLista({ confirmar_saldo_negativo: true }), item7.id);
+    check(
+      "lista_de_compras_com_confirmacao_segue: 201, item comprado e a conta fica em -90",
+      lc2.status === 201 && (await prisma.shoppingItem.findUnique({ where: { id: item7.id } }))?.status === "comprado" && (await saldoConta(contaLista)) === -9000,
+      `${lc2.status} ${j(lc2.corpo)} ${await saldoConta(contaLista)}`,
+    );
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));

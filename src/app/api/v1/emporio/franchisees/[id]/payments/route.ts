@@ -23,6 +23,7 @@ const schema = z.object({
     { error: "Diga de onde saiu o dinheiro: a gaveta da loja ou uma conta." },
   ),
   notes: z.string().trim().max(1000).nullish(),
+  confirmar_saldo_negativo: z.boolean().optional(),
 });
 
 async function POSTHandler(request: Request, props: { params: Promise<{ id: string }> }) {
