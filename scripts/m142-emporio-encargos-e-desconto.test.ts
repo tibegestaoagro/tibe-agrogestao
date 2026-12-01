@@ -16,6 +16,8 @@ exigirBancoLocal();
  * Seção 3: juros e multa aumentam o dinheiro e não o principal.
  * Seção 4: pagar com desconto obtido (dinheiro menor que o principal), chave repetida, o "Pago" do período e o estorno.
  * Seção 5: devolução em dinheiro: o teto é o dinheiro que entrou, não o principal.
+ * Seção 6: o Resultado da Loja (C13): desconto dado, desconto obtido, juros e multas recebidos e pagos, líquidos de estorno,
+ *   por loja e na visão somada; e o "Recebido" e a lista de recebimentos do cliente, que mostram o dinheiro.
  */
 
 let falhas = 0;
@@ -303,6 +305,77 @@ async function main() {
     check("a gaveta pagou os 40", (await saldoDoCaixa(db, reg)) === gAntes - 4000, `${gAntes} -> ${await saldoDoCaixa(db, reg)}`);
     const dv3 = await devolver(1);
     check("mais R$ 10 em dinheiro: 422, o dinheiro que entrou já voltou", erroDe(dv3, 422, "amount"), `${dv3.status} ${j(dv3.corpo)}`);
+
+    // ------------------------------------------------------------------ Seção 6
+    console.log("\nSeção 6: o Resultado da Loja (C13) e os leitores de dinheiro do cliente");
+    const Res = await import("@/lib/actions/emporio-resultado");
+    const { mesAtualEmBrasilia, textoDoMes } = await import("@/lib/emporio/mes");
+    const mesR = textoDoMes(mesAtualEmBrasilia());
+    const resultadoDe = async (id: string) => {
+      const r = await Res.resultadoDaLojaAction(db, ator, { establishment_id: id, month: mesR });
+      if (!r.ok) throw new Error(`resultado: ${j(r)}`);
+      return r.data;
+    };
+    const cent = (n: number) => Math.round(n * 100);
+    const linhas = (r: Dado) => [cent(r.discount_given), cent(r.charges_received), cent(r.discount_obtained), cent(r.charges_paid)];
+    const delta = (a: Dado, b: Dado) => linhas(b).map((x, i) => x - linhas(a)[i]);
+    const antesLoja = await resultadoDe(loja.id);
+    const antesTodas = await resultadoDe(Res.TODAS_AS_LOJAS);
+
+    const Ra = await fiado("Resultado desconto", 1000);
+    const Rb = await fiado("Resultado juros", 100);
+    const Rc = await fiado("Resultado comum", 50);
+    const ra = await receber(Ra.cliente.id, { operation_key: chave("r"), amount: 500, valores: [{ entry_id: Ra.entry.id, discount: 500, discount_reason: "Combinado" }] });
+    const rb = await receber(Rb.cliente.id, { operation_key: chave("r"), amount: 130, valores: [{ entry_id: Rb.entry.id, interest: 30 }] });
+    const rc = await receber(Rc.cliente.id, { operation_key: chave("r"), amount: 50, valores: [{ entry_id: Rc.entry.id }] });
+    check("os três recebimentos de preparação: 201", ra.status === 201 && rb.status === 201 && rc.status === 201, `${ra.status} ${rb.status} ${rc.status}`);
+    const Pa = await titulo(1000, "Resultado: desconto obtido");
+    const Pb = await titulo(100, "Resultado: multa paga");
+    const pa = await pagar({ entry_ids: [Pa], valores: [{ entry_id: Pa, amount: 980, discount: 20, discount_reason: "Antecipou" }] });
+    const pb = await pagar({ entry_ids: [Pb], valores: [{ entry_id: Pb, amount: 110, fine: 10 }] });
+    check("os dois pagamentos de preparação: 201", pa.status === 201 && pb.status === 201, `${pa.status} ${pb.status}`);
+
+    const depoisLoja = await resultadoDe(loja.id);
+    const depoisTodas = await resultadoDe(Res.TODAS_AS_LOJAS);
+    check(
+      "as quatro linhas da loja mostram 500, 30, 20 e 10 (desconto dado, juros recebidos, desconto obtido, multa paga); a baixa comum não mexe",
+      j(delta(antesLoja, depoisLoja)) === j([50000, 3000, 2000, 1000]),
+      j(delta(antesLoja, depoisLoja)),
+    );
+    check("na visão 'Todas as lojas' as quatro linhas são as mesmas", j(delta(antesTodas, depoisTodas)) === j([50000, 3000, 2000, 1000]), j(delta(antesTodas, depoisTodas)));
+    const linhaDaLoja = depoisTodas.stores?.find((s: Dado) => s.establishment_id === loja.id);
+    check("a linha da loja dentro da visão somada traz as mesmas quatro", !!linhaDaLoja && j(linhas(linhaDaLoja)) === j(linhas(depoisLoja)));
+    const efeito = (a: Dado, b: Dado) => cent(b.result) - cent(a.result) - (cent(b.margin) - cent(a.margin));
+    check("o resultado muda por -500 +30 +20 -10 = -460, além da margem das vendas", efeito(antesLoja, depoisLoja) === -46000, String(efeito(antesLoja, depoisLoja)));
+    check("e o mesmo na visão somada", efeito(antesTodas, depoisTodas) === -46000, String(efeito(antesTodas, depoisTodas)));
+
+    // Os leitores de dinheiro do Empório que importam aqui já leem o `CashMovement` (o "Recebido" do cliente e a lista de
+    // recebimentos) ou o dinheiro da baixa: o "Recebido" depois do recebimento com desconto e do estorno.
+    const Cli = await import("@/lib/actions/emporio-clientes");
+    const fichaA = await Cli.lerFicha(db, ator, Ra.cliente.id, 10);
+    const listaA = await Cli.listarRecebimentosDoClienteAction(db, ator, Ra.cliente.id);
+    check(
+      "o 'Recebido' do cliente depois do recebimento com desconto é o dinheiro (500), não o principal (1.000)",
+      fichaA.ok && Math.round(fichaA.data.resumo.recebido * 100) === 50000,
+      fichaA.ok ? String(fichaA.data.resumo.recebido) : j(fichaA),
+    );
+    check(
+      "a lista de recebimentos do cliente mostra o dinheiro (500) e soma o mesmo que o cartão",
+      listaA.ok && listaA.data.items.length === 1 && Math.round(listaA.data.items[0].amount * 100) === 50000,
+      listaA.ok ? j(listaA.data.items.map((i) => i.amount)) : j(listaA),
+    );
+    const fichaB = await Cli.lerFicha(db, ator, Rb.cliente.id, 10);
+    check("o 'Recebido' do cliente com juros é o dinheiro (130)", fichaB.ok && Math.round(fichaB.data.resumo.recebido * 100) === 13000, fichaB.ok ? String(fichaB.data.resumo.recebido) : j(fichaB));
+
+    const eRb = await estornar(String(rb.corpo.data?.parts?.[0]?.financial_payment_id), { operation_key: chave("e"), reason: "Juros indevidos" });
+    const aposEstorno = await resultadoDe(loja.id);
+    check(
+      "estornar o recebimento com juros zera os 30 (o estorno leva os encargos com sinal trocado)",
+      eRb.status === 201 && j(delta(antesLoja, aposEstorno)) === j([50000, 0, 2000, 1000]),
+      `${eRb.status} ${j(delta(antesLoja, aposEstorno))}`,
+    );
+    const fichaBApos = await Cli.lerFicha(db, ator, Rb.cliente.id, 10);
+    check("e o 'Recebido' do cliente volta a 0 depois do estorno", fichaBApos.ok && Math.round(fichaBApos.data.resumo.recebido * 100) === 0, fichaBApos.ok ? String(fichaBApos.data.resumo.recebido) : j(fichaBApos));
 
     // ------------------------------------------------------------------ Invariantes
     console.log("\nInvariantes");

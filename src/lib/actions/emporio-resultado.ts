@@ -73,6 +73,10 @@ export type LojaDoResultadoView = {
   anticipation_costs: number;
   boleto_interest: number;
   boleto_discount: number;
+  discount_given: number;
+  discount_obtained: number;
+  charges_received: number;
+  charges_paid: number;
   result: number;
   card_cost: CustoDoCartaoView;
 };
@@ -130,6 +134,14 @@ export type ResultadoDaLojaView = {
   boleto_interest: number;
   /** Q373: desconto concedido nos boletos pagos a menos no mês: subtraído de `result`. */
   boleto_discount: number;
+  /** Entrega 2b (C13), pela data da baixa e já líquidos de estorno: o desconto dado na baixa de fiado (despesa financeira). */
+  discount_given: number;
+  /** O desconto obtido ao pagar uma conta (receita financeira). */
+  discount_obtained: number;
+  /** Juros, multa e acréscimos recebidos nas baixas de fiado (receita financeira). */
+  charges_received: number;
+  /** Juros, multa e acréscimos pagos nas baixas de contas a pagar (despesa financeira). */
+  charges_paid: number;
   result: number;
   card_cost: CustoDoCartaoView;
   break_even: PontoDeEquilibrioView;
@@ -425,11 +437,57 @@ async function apurarLoja(db: TenantPrismaClient, lojaId: string, mes: MesCivil,
     else boletoDescontoCent += -dif;
   }
 
+  // Entrega 2b (C13): juros, multa, acréscimos e desconto das baixas de título (fiado e contas a pagar). Pela data da
+  // baixa (`paid_at`, no mês de Brasília) e pela loja do lançamento. O estorno carrega os mesmos valores com sinal
+  // trocado, então estornar no mesmo mês zera e estornar em outro mês corrige o mês do estorno. Desconto dado e
+  // encargo pago são despesa financeira; desconto recebido e encargo recebido são receita financeira.
+  const baixasComEncargo = await db.financialPayment.findMany({
+    where: {
+      paid_at: { gte: mesJanela.de, lt: mesJanela.ate },
+      OR: [
+        { interest_amount: { not: null } },
+        { fine_amount: { not: null } },
+        { other_charges_amount: { not: null } },
+        { discount_amount: { not: null } },
+      ],
+      entry: { related_module: "emporio", establishment_id: lojaId, status: { not: "cancelled" } },
+    },
+    select: {
+      interest_amount: true,
+      fine_amount: true,
+      other_charges_amount: true,
+      discount_amount: true,
+      entry: { select: { entry_type: true } },
+    },
+  });
+  let descontoDadoCent = 0;
+  let descontoRecebidoCent = 0;
+  let encargosRecebidosCent = 0;
+  let encargosPagosCent = 0;
+  for (const p of baixasComEncargo) {
+    const desconto = centavos(decToNum(p.discount_amount) ?? 0);
+    const encargos =
+      centavos(decToNum(p.interest_amount) ?? 0) +
+      centavos(decToNum(p.fine_amount) ?? 0) +
+      centavos(decToNum(p.other_charges_amount) ?? 0);
+    if (p.entry.entry_type === "income") {
+      descontoDadoCent += desconto;
+      encargosRecebidosCent += encargos;
+    } else {
+      descontoRecebidoCent += desconto;
+      encargosPagosCent += encargos;
+    }
+  }
+
   return {
     m,
     cartaoCent,
     boletoJurosCent,
     boletoDescontoCent,
+    descontoDadoCent,
+    descontoRecebidoCent,
+    encargosRecebidosCent,
+    encargosPagosCent,
     antecipacaoCent,
     ajusteCartaoCent,
     perdasEstoqueCent,
@@ -529,8 +587,13 @@ export async function resultadoDaLojaAction(
   const ajusteCartaoCent = soma((a) => a.ajusteCartaoCent);
   const boletoJurosCent = soma((a) => a.boletoJurosCent);
   const boletoDescontoCent = soma((a) => a.boletoDescontoCent);
+  const descontoDadoCent = soma((a) => a.descontoDadoCent);
+  const descontoRecebidoCent = soma((a) => a.descontoRecebidoCent);
+  const encargosRecebidosCent = soma((a) => a.encargosRecebidosCent);
+  const encargosPagosCent = soma((a) => a.encargosPagosCent);
   const resultadoCent =
-    m.margemCent - perdasCent - fixasCent + freteDifCent - antecipacaoCent - ajusteCartaoCent + boletoJurosCent - boletoDescontoCent;
+    m.margemCent - perdasCent - fixasCent + freteDifCent - antecipacaoCent - ajusteCartaoCent + boletoJurosCent - boletoDescontoCent -
+    descontoDadoCent + descontoRecebidoCent + encargosRecebidosCent - encargosPagosCent;
 
   // Ponto de equilíbrio (Q26): no somado, o recuo de 30 dias também sai da soma das lojas.
   let base = { vendasCent: m.vendasCent, margemCent: m.margemCent, n: m.vendas.length };
@@ -663,6 +726,10 @@ export async function resultadoDaLojaAction(
     anticipation_costs: reais(antecipacaoCent),
     boleto_interest: reais(boletoJurosCent),
     boleto_discount: reais(boletoDescontoCent),
+    discount_given: reais(descontoDadoCent),
+    discount_obtained: reais(descontoRecebidoCent),
+    charges_received: reais(encargosRecebidosCent),
+    charges_paid: reais(encargosPagosCent),
     result: reais(resultadoCent),
     card_cost: custoDoCartao(soma((a) => a.cartaoCent), m.taxasCent, antecipacaoCent, soma((a) => a.ajusteCartaoCent)),
     break_even: pe,
@@ -690,8 +757,16 @@ export async function resultadoDaLojaAction(
         anticipation_costs: reais(a.antecipacaoCent),
         boleto_interest: reais(a.boletoJurosCent),
         boleto_discount: reais(a.boletoDescontoCent),
+        discount_given: reais(a.descontoDadoCent),
+        discount_obtained: reais(a.descontoRecebidoCent),
+        charges_received: reais(a.encargosRecebidosCent),
+        charges_paid: reais(a.encargosPagosCent),
         result: reais(
           a.m.margemCent -
+            a.descontoDadoCent +
+            a.descontoRecebidoCent +
+            a.encargosRecebidosCent -
+            a.encargosPagosCent -
             a.perdasCent -
             a.fixasCent +
             a.m.freteRecebidoCent -
@@ -729,6 +804,10 @@ function linhaDaLoja(v: ResultadoDaLojaView): LojaDoResultadoView {
     anticipation_costs: v.anticipation_costs,
     boleto_interest: v.boleto_interest,
     boleto_discount: v.boleto_discount,
+    discount_given: v.discount_given,
+    discount_obtained: v.discount_obtained,
+    charges_received: v.charges_received,
+    charges_paid: v.charges_paid,
     result: v.result,
     card_cost: v.card_cost,
   };

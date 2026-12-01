@@ -194,6 +194,34 @@ export function ResultadoMes({ r }: { r: ResultadoDaLojaView }) {
               nota="O que se aceitou a menos em boleto pago com desconto: sai do resultado"
             />
           )}
+          {r.charges_received !== 0 && (
+            <Linha
+              rotulo="(+) Juros e multas recebidos"
+              valor={reaisBr(r.charges_received)}
+              nota="Juros, multa e acréscimos cobrados do cliente ao receber o que ele devia, pela data do recebimento: entram no resultado"
+            />
+          )}
+          {r.discount_obtained !== 0 && (
+            <Linha
+              rotulo="(+) Descontos recebidos"
+              valor={reaisBr(r.discount_obtained)}
+              nota="O que o fornecedor abateu ao pagar uma conta, pela data do pagamento: entra no resultado"
+            />
+          )}
+          {r.discount_given !== 0 && (
+            <Linha
+              rotulo="(-) Descontos dados"
+              valor={reaisBr(r.discount_given)}
+              nota="O que se abateu do cliente ao receber o que ele devia, pela data do recebimento: sai do resultado"
+            />
+          )}
+          {r.charges_paid !== 0 && (
+            <Linha
+              rotulo="(-) Juros e multas pagos"
+              valor={reaisBr(r.charges_paid)}
+              nota="Juros, multa e acréscimos pagos ao quitar uma conta, pela data do pagamento: saem do resultado"
+            />
+          )}
           <Linha rotulo="= Resultado" forte valor={reaisBr(r.result)} tom={tomDoResultado} />
         </div>
       </section>

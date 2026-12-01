@@ -2,6 +2,7 @@ import type { TenantPrismaClient } from "@/lib/prisma";
 import { fail, type ActionResult } from "@/lib/actions/types";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { receberPorLinhas, type LinhaDeRecebimento, type RecebimentoView } from "@/lib/actions/emporio-caixa";
+import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { pagarDespesasAction, type PagarDespesasInput, type PagamentoDeContasView } from "@/lib/actions/emporio-despesas";
 
 /**
@@ -33,15 +34,37 @@ export async function liquidarEmLoteAction(
   ator: Ator,
   input: LiquidarEmLoteInput,
 ): Promise<ActionResult<LiquidacaoEmLoteView>> {
+  // Cada baixa já entra no Histórico dentro da transação das duas actions (`fiado.receber`, `despesa.pagar`); aqui
+  // fica só UMA linha-resumo do lote, depois do sucesso, sem repetir as linhas por título. Chave repetida não regrava.
   if (input?.kind === "receber") {
     const r = await receberPorLinhas(db, ator, input);
-    return r.ok ? { ok: true, data: { kind: "receber", result: r.data } } : r;
+    if (!r.ok) return r;
+    if (!r.data.replayed) {
+      await registrarNoHistorico(db, ator, {
+        action: "liquidacao.lote",
+        establishment_id: r.data.establishment_id || null,
+        target_type: "liquidacao",
+        target_id: r.data.settlement_id,
+        summary: `Liquidou em lote um recebimento de ${r.data.parts.length} ${r.data.parts.length === 1 ? "baixa" : "baixas"}:${dinheiro(r.data.cash_amount)} em dinheiro`,
+      });
+    }
+    return { ok: true, data: { kind: "receber", result: r.data } };
   }
   if (input?.kind === "pagar") {
     const { kind: _kind, ...resto } = input;
     void _kind;
     const r = await pagarDespesasAction(db, ator, resto);
-    return r.ok ? { ok: true, data: { kind: "pagar", result: r.data } } : r;
+    if (!r.ok) return r;
+    if (!r.data.waiting_approval && !r.data.replayed) {
+      await registrarNoHistorico(db, ator, {
+        action: "liquidacao.lote",
+        establishment_id: r.data.from.establishment_id,
+        target_type: "liquidacao",
+        target_id: r.data.settlement_id,
+        summary: `Liquidou em lote um pagamento de ${r.data.payments.length} ${r.data.payments.length === 1 ? "conta" : "contas"}: ${dinheiro(r.data.total)} em dinheiro`,
+      });
+    }
+    return { ok: true, data: { kind: "pagar", result: r.data } };
   }
   return fail("VALIDATION_ERROR", "Diga se a liquidação é de receber ou de pagar.", 422, "kind");
 }
