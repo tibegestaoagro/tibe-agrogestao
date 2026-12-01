@@ -62,9 +62,11 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   Tibé; árvore e consolidação únicas pedem juntar as contas. Contas oficiais:
   Da Mata e Central do Milho; "Max Dias Agromax" em verificação pelo usuário.
   Mensagem com 2.98 a 2.103 enviada pelo usuário à Laiza em 01/12, 14:08.
-  **Próximo (usuário, 01/12: "seguir o plano com os dados que temos"):** plano
-  detalhado da Entrega 3 (cheques, com A12) na branch
-  `emporio-respostas-agromax`.
+  **Próximo (usuário, 01/12: "seguir o plano com os dados que temos"):**
+  executar por subagentes o plano da Entrega 3,
+  `2026-12-01-emporio-mestre-entrega-3-cheques.md` (C22 a C27; Q413: o
+  cheque sai da carteira só completo), na branch `emporio-respostas-agromax`.
+  Suítes novas a partir da `m148`.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
