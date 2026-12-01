@@ -3301,6 +3301,15 @@ model FinancialPayment {
   method  PaymentMethod?
   notes   String?
 
+  /// Entrega 2b (plano C11 a C14): encargos e desconto da baixa. `amount`
+  /// continua sendo o PRINCIPAL; dinheiro = amount + interest + fine +
+  /// other_charges - discount. Nulo vale 0 (sem backfill nas antigas).
+  interest_amount      Decimal? @db.Decimal(14, 2)
+  fine_amount          Decimal? @db.Decimal(14, 2)
+  other_charges_amount Decimal? @db.Decimal(14, 2)
+  discount_amount      Decimal? @db.Decimal(14, 2)
+  discount_reason      String?
+
   /// Entrega 2a: a liquidação que agrupa esta baixa (nula nas antigas).
   settlement_id      String?
   /// Estorno: a baixa que ele desfaz. Não é único: vários estornos parciais

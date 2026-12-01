@@ -226,8 +226,19 @@ export function ParteDeFiado() {
           <>Em dinheiro, o valor entra num caixa aberto da loja. Com mais de um aberto, escolha em <strong>Caixa que recebe</strong>.</>,
           <>No PIX, o Financeiro, o Gerente geral e o Dono veem o campo <strong>Data em que caiu</strong>: ele vem com hoje, e dá para pôr o dia em que o dinheiro caiu de verdade, até 31 dias para trás ou para frente, para o extrato bater com o do banco. Dinheiro na gaveta é sempre de hoje.</>,
           <>Clique em <strong>Registrar recebimento</strong>. O pagamento abate primeiro a dívida mais antiga.</>,
+          <>Para dar um desconto ou cobrar juros e multa, clique em <strong>Dar desconto ou cobrar juros e multa</strong>. Desconto e encargos são de <strong>uma conta</strong>: escolha qual em <strong>Conta que recebe o desconto ou os encargos</strong>, e digite o <strong>Desconto (R$)</strong>, os <strong>Juros (R$)</strong>, a <strong>Multa (R$)</strong> ou <strong>Outros acréscimos (R$)</strong>. Com isso, o <strong>Valor recebido</strong> passa a ser o <strong>dinheiro</strong> que entra, e ele já vem com o que quita a conta: o que falta, mais os encargos, menos o desconto. A linha <strong>Dinheiro: R$ X</strong> mostra o que entra e quanto abate da conta.</>,
+          <>O desconto nunca passa do que falta da conta. Se ele quita a conta sem entrar dinheiro nenhum, o <strong>Motivo do desconto</strong> é obrigatório. O desconto entra no Resultado da loja como <strong>Descontos dados</strong>, e os encargos como <strong>Juros e multas recebidos</strong>.</>,
+          <>Se o cliente pagou parte em dinheiro e parte em PIX, digite a primeira parte em <strong>Valor recebido</strong> e clique em <strong>Acrescentar outro meio</strong> para a outra. Cada linha tem o seu meio, o seu valor e, no PIX, a sua conta. A linha <strong>Dinheiro</strong> soma as linhas, e o sistema confere o total antes de gravar.</>,
         ]}
         problemas={[
+          {
+            quando: "“Valor recebido” maior ou menor do que eu esperava depois de pôr o desconto",
+            fazer: "É o dinheiro que entra, e não o quanto da dívida some. Veja a linha Dinheiro, embaixo: ela diz o que entra e quanto abate da conta.",
+          },
+          {
+            quando: "O painel diz que o desconto passa do que falta",
+            fazer: "O desconto é de uma conta, e não pode ser maior do que o que ainda falta nela. Escolha a conta certa ou diminua o desconto.",
+          },
           {
             quando: "O painel diz “Nenhum caixa aberto nesta loja.”",
             fazer: <>Receber em dinheiro precisa de um caixa aberto. Clique em <strong>Abrir o caixa</strong>, abra com o troco e volte ao Fiado. Em PIX, o caixa não é preciso.</>,
@@ -239,6 +250,26 @@ export function ParteDeFiado() {
         ]}
       >
         <Figura id="fiado-receber" />
+        <Figura id="fiado-desconto" />
+      </Tarefa>
+
+      <Subtitulo id="receber-em-lote">Receber de vários clientes de uma vez</Subtitulo>
+      <Tarefa
+        paraQueServe="Fechar num só movimento o que vários clientes pagaram juntos, por exemplo no fim do dia."
+        passos={[
+          <>Em <strong>Fiado</strong> (ou em <strong>A receber</strong>, na aba de fiado), marque a caixinha de cada cliente, ou <strong>Marcar todos</strong>.</>,
+          <>Clique em <strong>Receber dos marcados</strong>. Em <strong>Valor a receber por cliente</strong>, cada um já vem com tudo o que deve. Para receber só uma parte de alguém, digite o valor menor.</>,
+          <>Escolha <strong>Como pagaram</strong> (dinheiro ou PIX) e a <strong>Loja que recebe</strong>. O meio vale para o lote inteiro, e o botão mostra o total.</>,
+          <>Clique no botão com o total. É <strong>uma liquidação só</strong>: se uma linha for recusada, nenhuma é gravada. Para desfazer, abra a ficha de um dos clientes e use <strong>Estornar liquidação</strong>: todas as baixas voltam juntas.</>,
+        ]}
+        problemas={[
+          {
+            quando: "O lote foi recusado e nenhum cliente recebeu",
+            fazer: "É de propósito: o lote é uma operação só. Leia a recusa, corrija a linha indicada (o valor de um cliente que passa do que ele deve, por exemplo) e envie de novo.",
+          },
+        ]}
+      >
+        <Figura id="receber-lote" />
       </Tarefa>
 
       <Subtitulo id="estornar-recebimento">Estornar um recebimento de fiado</Subtitulo>

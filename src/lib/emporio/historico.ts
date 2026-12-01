@@ -101,6 +101,7 @@ export const ACOES_DO_HISTORICO = {
   "despesa.pagar": "Pagou despesas",
   "baixa.estornar": "Estornou uma baixa",
   "baixa.estornar_liquidacao": "Estornou uma liquidação",
+  "liquidacao.lote": "Liquidou um lote",
   "despesa.avulsa.criar": "Criou uma conta avulsa",
   "despesa.adiar": "Adiou o vencimento de uma conta",
   "despesa.cancelar": "Cancelou uma conta",

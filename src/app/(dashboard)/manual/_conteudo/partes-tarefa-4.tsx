@@ -209,7 +209,10 @@ export function ParteDeAPagar() {
           <>A coluna <strong>Saldo</strong> mostra o que ainda falta pagar de cada conta, com a situação: <strong>Aberta</strong> (nada foi pago) ou <strong>Parcial</strong> (já foi pago um pedaço: a linha diz “Pago R$ 40,00 de R$ 100,00”). A conta toda paga sai desta lista e fica como <strong>Liquidada</strong> no detalhe dela.</>,
           <>Marque a conta (ou <strong>Marcar todas</strong>) e clique em <strong>Pagar selecionadas</strong>.</>,
           <>Em <strong>Valor a pagar por conta</strong>, cada conta marcada já vem com o que falta. Para pagar só uma parte, apague e digite o valor menor, com vírgula, como 40,00. O que sobrar continua em aberto, e a conta passa a <strong>Parcial</strong>. O <strong>Total</strong> embaixo soma o que você vai pagar agora.</>,
+          <>Para lançar um desconto do fornecedor, ou juros e multa de uma conta paga em atraso, clique em <strong>Dar desconto ou lançar juros e multa</strong>. Os ajustes são de <strong>uma conta</strong>: escolha qual em <strong>Conta que recebe o desconto ou os encargos</strong> e digite <strong>Desconto (R$)</strong>, <strong>Juros (R$)</strong>, <strong>Multa (R$)</strong> ou <strong>Outros acréscimos (R$)</strong>. O valor da conta passa a ser o <strong>dinheiro</strong> que sai: o que falta, mais os encargos, menos o desconto. A linha <strong>Dinheiro: R$ X</strong> mostra o que sai e quanto abate da conta.</>,
+          <>O desconto nunca passa do que falta da conta, e o <strong>Motivo do desconto</strong> é obrigatório quando ele quita a conta sem sair dinheiro. O desconto entra no Resultado da loja como <strong>Descontos recebidos</strong>, e os encargos como <strong>Juros e multas pagos</strong>.</>,
           <>Em <strong>De onde sai o dinheiro</strong>, escolha a conta bancária. O Gestor da loja escolhe também a gaveta; o Financeiro não, porque a gaveta é da loja.</>,
+          <>Se o dinheiro sai de mais de um lugar, clique em <strong>Acrescentar outra saída</strong>, escolha a gaveta ou a conta e digite o valor. A primeira origem fica com o que sobrar do total.</>,
           <>Confira a <strong>Data do pagamento</strong> e clique no botão com o total. O saldo da conta cai e a saída entra no extrato como <strong>Conta paga</strong>.</>,
           <>Se a conta bancária não tem saldo para o pagamento, o painel avisa antes de pagar: “Saldo atual R$ X. Depois deste pagamento: R$ Y.” Confira o valor e a conta. Se quiser pagar mesmo assim, clique em <strong>Confirmar mesmo assim</strong>: a conta fica negativa, e o extrato mostra isso. A gaveta da loja é diferente: ela não aceita pagar mais do que tem de dinheiro.</>,
           <>Para dar mais prazo, clique em <strong>Adiar</strong> na conta e escolha a nova data. Para desistir da conta, clique em <strong>Cancelar</strong> e diga o motivo; a compra em si continua valendo. Adiar e cancelar são de quem cuida do dinheiro.</>,
@@ -226,6 +229,10 @@ export function ParteDeAPagar() {
             fazer: "É de propósito. As contas do Empório se pagam só aqui, porque aqui o pagamento tira dinheiro de uma gaveta ou conta. O Tibé recusa pagar uma conta do Empório.",
           },
           {
+            quando: "Pagamento com multa, juros ou desconto: o botão com o total mostra mais ou menos do que a conta",
+            fazer: "O botão soma o dinheiro que sai, e não o que a conta abate. Com multa, sai mais do que a conta valia; com desconto, sai menos. Veja a linha Dinheiro no painel.",
+          },
+          {
             quando: "“O valor passa do que falta” ao pagar uma conta",
             fazer: "O valor a pagar de uma conta não pode ser maior do que o que ainda está em aberto. Digite um valor menor ou igual ao que a linha mostra em Falta.",
           },
@@ -237,6 +244,7 @@ export function ParteDeAPagar() {
       >
         <Figura id="financeiro-pagar" />
         <Figura id="pagar-parcial" />
+        <Figura id="pagar-encargos" />
         <Figura id="saldo-negativo-aviso" />
         <Figura id="conta-avulsa-nova" />
         <Chamada tipo="saiba">
@@ -260,6 +268,10 @@ export function ParteDeAPagar() {
           <>Em <strong>Pago no período</strong>, a aba <strong>Pagos</strong> mostra o pagamento original com a marca <strong>Estornada</strong> e a linha <strong>Estorno</strong>, com o motivo. No extrato da conta, o estorno aparece como <strong>Estorno de baixa</strong>.</>,
         ]}
         problemas={[
+          {
+            quando: "Um pagamento com multa, juros ou desconto só deixa estornar o valor inteiro",
+            fazer: "É de propósito: os encargos e o desconto voltam junto, e dividi-los em partes daria conta errada. O campo Valor a estornar fica travado no que resta. Para corrigir só uma parte, estorne tudo e pague de novo.",
+          },
           {
             quando: "O botão Estornar não aparece",
             fazer: "O Gestor da loja não estorna: peça ao Dono, ao Gerente geral ou ao Financeiro. O botão também some quando o pagamento já foi todo estornado.",

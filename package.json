@@ -123,6 +123,8 @@
     "test:m139": "tsx scripts/m139-emporio-lancamento-com-centro.test.ts",
     "test:m140": "tsx scripts/m140-emporio-baixa-e-estorno.test.ts",
     "test:m141": "tsx scripts/m141-emporio-estorno-nos-caminhos-antigos.test.ts",
+    "test:m142": "tsx scripts/m142-emporio-encargos-e-desconto.test.ts",
+    "test:m143": "tsx scripts/m143-emporio-meios-e-lote.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

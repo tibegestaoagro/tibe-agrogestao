@@ -41,6 +41,7 @@ export default async function FiadoPage({ searchParams }: { searchParams: Promis
         soPix={false}
         podeReceber={pode(papel, "vendedor_da_loja")}
         podeMudarData={pode(papel, "dinheiro")}
+        podeDarDesconto={pode(papel, "gestor_da_loja") || pode(papel, "dinheiro")}
       />
     </div>
   );

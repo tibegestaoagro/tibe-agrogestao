@@ -7,7 +7,7 @@ import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { resolverTurno, type TurnoResolvido } from "@/lib/emporio/turno";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
-import { recusaDeSaldoNegativo, situacaoDoTitulo, type Situacao } from "@/lib/emporio/baixas";
+import { dinheiroDaBaixa, recusaDeSaldoNegativo, situacaoDoTitulo, temEncargosOuDesconto, type Situacao } from "@/lib/emporio/baixas";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { lerDataDaBaixaDoAtor, saldoDoCaixa, saldosDasContas } from "@/lib/actions/emporio-caixa";
 
@@ -73,6 +73,8 @@ export type EstornoView = {
     reversal_payment_id: string;
     entry_id: string;
     amount: number;
+    /** Entrega 2b: o dinheiro que o estorno devolveu (o da baixa, com encargos e desconto); 0 quando a baixa não moveu caixa. */
+    cash_amount: number;
     /** A original foi estornada por inteiro (tem `reversed_at`). */
     fully_reversed: boolean;
     /** O que falta na conta depois do estorno e a situação dela. */
@@ -92,6 +94,7 @@ async function viewDoEstorno(db: TenantPrismaClient | Tx, liquidacaoId: string, 
       payments: {
         include: {
           reverses_payment: { select: { reversed_at: true } },
+          cash_movements: { select: { amount: true } },
           entry: { select: { amount: true, payments: { select: { amount: true } } } },
         },
         orderBy: { created_at: "asc" },
@@ -108,6 +111,7 @@ async function viewDoEstorno(db: TenantPrismaClient | Tx, liquidacaoId: string, 
       reversal_payment_id: p.id,
       entry_id: p.entry_id,
       amount: Math.abs(decToNum(p.amount) ?? 0),
+      cash_amount: p.cash_movements.reduce((s, m) => s + centavos(decToNum(m.amount) ?? 0), 0) / 100,
       fully_reversed: p.reverses_payment?.reversed_at != null,
       balance: Math.max(0, valor - pago) / 100,
       situation: situacaoDoTitulo(valor / 100, pago / 100),
@@ -172,8 +176,11 @@ async function executarEstornos(
 
   type Plano = {
     original: NonNullable<Awaited<ReturnType<typeof carregarBaixa>>>;
-    movimento: { id: string; establishment_id: string | null; bank_account_id: string | null; manager_establishment_id: string | null; sale_id: string | null; direction: "entrada" | "saida"; cash_register_id: string | null } | null;
+    movimento: { id: string; amount: unknown; establishment_id: string | null; bank_account_id: string | null; manager_establishment_id: string | null; sale_id: string | null; direction: "entrada" | "saida"; cash_register_id: string | null } | null;
+    /** O principal que o estorno devolve ao título. */
     valorCent: number;
+    /** O dinheiro que o inverso move: o da baixa com encargos ou desconto, senão o próprio principal. */
+    dinheiroCent: number;
     turno: TurnoResolvido | null;
   };
   const planos: Plano[] = [];
@@ -194,7 +201,9 @@ async function executarEstornos(
     const movimento = ctx.semDinheiro
       ? null
       : (original.cash_movements.find((m) => (ORIGENS_ESTORNAVEIS as readonly string[]).includes(m.origin) && m.reverses_movement_id === null) ?? null);
-    if (!movimento && !ctx.semDinheiro) {
+    // Baixa que quitou só com desconto (dinheiro zero) não tem movimento: o estorno devolve o principal e nada de caixa.
+    const semCaixaPorDesconto = !movimento && temEncargosOuDesconto(original) && dinheiroDaBaixa(original) === 0;
+    if (!movimento && !ctx.semDinheiro && !semCaixaPorDesconto) {
       throw new RecusaEstorno(
         fail("NOT_REVERSIBLE", "Só se estorna a baixa de pagar conta ou de receber fiado.", 422),
       );
@@ -204,6 +213,19 @@ async function executarEstornos(
     const restante = baixaCent - jaEstornado;
     if (restante <= 0) {
       throw new RecusaEstorno(fail("PAYMENT_ALREADY_REVERSED", "Essa baixa já foi estornada por inteiro.", 409));
+    }
+    // Entrega 2b: baixa com juros, multa, acréscimos ou desconto só se estorna inteira (o dinheiro exato dela volta),
+    // nunca em parte proporcional.
+    const comEncargos = temEncargosOuDesconto(original);
+    if (comEncargos && it.amountCent !== null && it.amountCent < restante) {
+      throw new RecusaEstorno(
+        fail(
+          "PARTIAL_REVERSAL_WITH_CHARGES",
+          `Essa baixa teve juros, multa, acréscimos ou desconto: o estorno é do restante inteiro (${brl(restante / 100)}), não de uma parte.`,
+          422,
+          ctx.campoDoValor,
+        ),
+      );
     }
     const valorCent = it.amountCent ?? restante;
     if (valorCent > restante) {
@@ -226,7 +248,8 @@ async function executarEstornos(
         if (turno) turnos.set(movimento.establishment_id, turno);
       }
     }
-    planos.push({ original, movimento, valorCent, turno });
+    const dinheiroCent = !movimento ? 0 : comEncargos ? centavos(decToNum(movimento.amount) ?? 0) : valorCent;
+    planos.push({ original, movimento, valorCent, dinheiroCent, turno });
   }
 
   // Quem sai dinheiro de um lugar precisa caber no saldo dele (a gaveta nunca fica negativa; a conta, só com confirmação).
@@ -236,8 +259,8 @@ async function executarEstornos(
     if (!p.movimento) continue;
     const saiDinheiro = p.movimento.direction === "entrada"; // o inverso de uma entrada é uma saída
     if (!saiDinheiro) continue;
-    if (p.turno) saidaDaGaveta.set(p.turno.cash_register_id, (saidaDaGaveta.get(p.turno.cash_register_id) ?? 0) + p.valorCent);
-    else if (p.movimento.bank_account_id) saidaDaConta.set(p.movimento.bank_account_id, (saidaDaConta.get(p.movimento.bank_account_id) ?? 0) + p.valorCent);
+    if (p.turno) saidaDaGaveta.set(p.turno.cash_register_id, (saidaDaGaveta.get(p.turno.cash_register_id) ?? 0) + p.dinheiroCent);
+    else if (p.movimento.bank_account_id) saidaDaConta.set(p.movimento.bank_account_id, (saidaDaConta.get(p.movimento.bank_account_id) ?? 0) + p.dinheiroCent);
   }
   for (const [caixaId, saiCent] of saidaDaGaveta) {
     const saldo = await saldoDoCaixa(leitor, caixaId);
@@ -271,6 +294,10 @@ async function executarEstornos(
       data: scoped({
         entry_id: p.original.entry_id,
         amount: -p.valorCent / 100,
+        // O estorno de baixa com encargos ou desconto é do restante inteiro e leva os MESMOS encargos com sinal
+        // trocado: `dinheiroDaBaixa` do estorno sai igual a menos o dinheiro da original, e quem soma o dinheiro das
+        // baixas de um título (teto de devolução, leitores de caixa) acerta sem olhar `reverses_payment_id`.
+        ...encargosInvertidos(p.original),
         paid_at: ctx.instante,
         method: p.original.method,
         settlement_id: liquidacao.id,
@@ -289,7 +316,7 @@ async function executarEstornos(
           bank_account_id: p.movimento.bank_account_id,
           manager_establishment_id: p.movimento.manager_establishment_id,
           direction: inversa,
-          amount: p.valorCent / 100,
+          amount: p.dinheiroCent / 100,
           origin: "estorno_baixa" as const,
           occurred_at: ctx.instante,
           sale_id: p.movimento.sale_id,
@@ -369,6 +396,20 @@ export async function estornarBaixaSemDinheiroNaTransacao(
     if (err instanceof RecusaEstorno) return err.recusa;
     throw err;
   }
+}
+
+function encargosInvertidos(o: { interest_amount: unknown; fine_amount: unknown; other_charges_amount: unknown; discount_amount: unknown }) {
+  if (!temEncargosOuDesconto(o)) return {};
+  const inv = (v: unknown) => {
+    const c = centavos(decToNum(v) ?? 0);
+    return c > 0 ? -c / 100 : null;
+  };
+  return {
+    interest_amount: inv(o.interest_amount),
+    fine_amount: inv(o.fine_amount),
+    other_charges_amount: inv(o.other_charges_amount),
+    discount_amount: inv(o.discount_amount),
+  };
 }
 
 function carregarBaixa(tx: Tx, id: string) {

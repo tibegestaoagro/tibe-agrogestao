@@ -94,6 +94,10 @@ const FIGURAS_NOVAS = [
   "pagar-parcial",
   "saldo-negativo-aviso",
   "estornar-baixa",
+  // Documento Mestre, Entrega 2b.
+  "fiado-desconto",
+  "pagar-encargos",
+  "receber-lote",
 ];
 
 /**
@@ -410,6 +414,36 @@ check(
 check(
   "Dinheiro: o extrato mostra Estorno de baixa e o saldo negativo, e A receber aponta para o estorno do fiado",
   /Estorno de baixa/.test(textoDeDinheiro) && /negativ/.test(textoDeDinheiro) && /estornam na ficha do cliente/.test(textoDeDinheiro),
+);
+
+// ---------------------------------------------------------------- 6d
+console.log("\n6d. O texto diz o que a Entrega 2b passou a oferecer: desconto, encargos, vários meios e lote");
+check(
+  "Fiado ensina o desconto e os encargos: os botões, o dinheiro como valor recebido, o motivo obrigatório e o Resultado",
+  /Dar desconto ou cobrar juros e multa/.test(textoDeFiado) &&
+    /Conta que recebe o desconto ou os encargos/.test(textoDeFiado) &&
+    /Dinheiro: R\$ X/.test(textoDeFiado) &&
+    /Motivo do desconto/.test(textoDeFiado) &&
+    /Descontos dados/.test(textoDeFiado) &&
+    (figurasUsadas.get("fiado-desconto") ?? []).length > 0,
+);
+check(
+  "Fiado ensina os vários meios (Acrescentar outro meio) e o lote (Receber dos marcados, uma liquidação só, Estornar liquidação)",
+  /Acrescentar outro meio/.test(textoDeFiado) &&
+    /Receber dos marcados/.test(textoDeFiado) &&
+    /uma liquidação só/.test(textoDeFiado) &&
+    /Estornar liquidação/.test(textoDeFiado) &&
+    (figurasUsadas.get("receber-lote") ?? []).length > 0,
+);
+check(
+  "A pagar ensina o desconto, os encargos e as várias saídas, e diz que baixa com encargos só se estorna inteira",
+  /Dar desconto ou lançar juros e multa/.test(textoDeAPagar) &&
+    /Dinheiro: R\$ X/.test(textoDeAPagar) &&
+    /Descontos recebidos/.test(textoDeAPagar) &&
+    /Juros e multas pagos/.test(textoDeAPagar) &&
+    /Acrescentar outra saída/.test(textoDeAPagar) &&
+    /só deixa estornar o valor inteiro/.test(textoDeAPagar) &&
+    (figurasUsadas.get("pagar-encargos") ?? []).length > 0,
 );
 
 // ---------------------------------------------------------------- 7
