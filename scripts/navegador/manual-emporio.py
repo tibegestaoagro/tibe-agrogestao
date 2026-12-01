@@ -109,7 +109,7 @@ def ocultar_fixtures():
     (lojas e produtos F1.., F2a.., F6b.., Orc Loja, Turno Loja, Vend Loja).
     Nao grava nada."""
     js(r"""(() => {
-      const f = s => /^(f\d|orc loja|orc cliente|orc vencido|turno loja|vend loja|cli |escolha |t6 |t6r |cliente antigo|cliente balcao|empresa nova)/i.test((s || '').trim());
+      const f = s => /^(f\d|orc loja|orc cliente|orc vencido|turno loja|vend loja|cli |escolha |t6 |t6r |cliente antigo|cliente balcao|empresa nova|cc )/i.test((s || '').trim());
       document.querySelectorAll('tbody tr').forEach(tr => { const c = tr.querySelector('td'); if (c && f(c.innerText)) tr.style.display = 'none'; });
       document.querySelectorAll('main h3').forEach(h => {
         if (!f(h.innerText)) return;
@@ -118,6 +118,10 @@ def ocultar_fixtures():
         e.style.display = 'none';
       });
       document.querySelectorAll('main ul > li').forEach(li => { if (/(^|\s)F\d[a-z]?(\s|$)/.test(li.innerText)) li.style.display = 'none'; });
+      // A arvore dos centros de custo: o que o roteiro dos centros deixou ("CC Grupo" e filhos).
+      document.querySelectorAll('[data-centro-nome]').forEach(b => { if (/(^|\s)(CC|Tela\d+) /.test(b.innerText.replace(/ /g, ' '))) { const li = b.closest('li'); if (li) li.style.display = 'none'; } });
+      // A lista de empresas: a empresa arquivada de outro roteiro.
+      document.querySelectorAll('#empresas li').forEach(li => { if (/segunda empresa/i.test(li.innerText)) li.style.display = 'none'; });
       document.querySelectorAll('[role=dialog] label').forEach(l => { if (f(l.innerText)) l.style.display = 'none'; });
       document.querySelectorAll('main a, main button').forEach(b => { if (f(b.innerText)) b.style.display = 'none'; });
       document.querySelectorAll('[data-escolha] [data-opcao]:not([data-fixo])').forEach(b => { if (f(b.dataset.nome)) b.style.display = 'none'; });
@@ -445,6 +449,61 @@ def preparar():
         print("   logo: " + str(r["status"]))
     else:
         print("   logo: ja estava")
+    preparar_centros()
+
+
+def preparar_centros():
+    """Os centros de custo das figuras novas (Documento Mestre, Entrega 1): sob
+    Despesas, 'Pessoal' (Salarios) e 'Instalacoes' (Aluguel, Energia eletrica,
+    Internet), e duas contas em 'Energia eletrica', uma delas cancelada. Cada
+    escrita confere antes: rodar de novo nao duplica."""
+    entrar("dono")
+    ir("/emporio")
+    lista = api("GET", "/api/v1/emporio/cost-centers")["body"]["data"]
+    raiz = next(c for c in lista if c["name"] == "Despesas" and c["parent_id"] is None)
+
+    def garantir(nome, pai_id):
+        achado = next((c for c in lista if c["name"] == nome and c["parent_id"] == pai_id), None)
+        if achado:
+            return achado["id"]
+        r = api("POST", "/api/v1/emporio/cost-centers", {"name": nome, "parent_id": pai_id})
+        confere("preparo: subcentro " + nome + " criado", r["status"] == 201, json.dumps(r["body"], ensure_ascii=False)[:200])
+        novo = r["body"]["data"]
+        lista.append(novo)
+        return novo["id"]
+
+    pessoal = garantir("Pessoal", raiz["id"])
+    garantir("Salários", pessoal)
+    instalacoes = garantir("Instalações", raiz["id"])
+    garantir("Aluguel", instalacoes)
+    energia = garantir("Energia elétrica", instalacoes)
+    garantir("Internet", instalacoes)
+    atual = api("GET", "/api/v1/emporio/cost-centers")["body"]["data"]
+    energia_view = next(c for c in atual if c["id"] == energia)
+    if energia_view["entries_count"] == 0:
+        import datetime
+        centro = next(l for l in api("GET", "/api/v1/emporio/establishments")["body"]["data"] if l["name"] == "Loja Centro")
+        hoje = datetime.date.today()
+        for descricao, valor, dias, cancelar in (("Energia elétrica de outubro", 420.0, 20, False), ("Energia elétrica de setembro (em duplicidade)", 395.5, 50, True)):
+            venc = (hoje - datetime.timedelta(days=dias)).isoformat()
+            r = api("POST", "/api/v1/emporio/payables", {
+                "establishment_id": centro["id"],
+                "description": descricao,
+                "cost_center_id": energia,
+                "amount": valor,
+                "due_date": venc + "T12:00:00-03:00",
+                "status": "pending",
+            })
+            confere("preparo: conta " + descricao + " criada", r["status"] == 201, json.dumps(r["body"], ensure_ascii=False)[:200])
+            if cancelar and r["status"] == 201:
+                c = api("POST", "/api/v1/emporio/payables/" + r["body"]["data"]["entry"]["entry_id"] + "/cancel", {"reason": "Lançada duas vezes"})
+                confere("preparo: conta duplicada cancelada", c["status"] == 200, json.dumps(c["body"], ensure_ascii=False)[:200])
+    print("   centros de custo prontos (Energia elétrica com " + str(energia_view["entries_count"]) + " lançamentos antes)")
+    global ID_ENERGIA
+    ID_ENERGIA = energia
+
+
+ID_ENERGIA = None
 
 
 def logo_png(lado=160):
@@ -1343,6 +1402,145 @@ figura("despesa-rateio-automatico", "dono", "/emporio/financeiro/pagar?aba=fixas
     (2, "M.C('Dividida entre todas as lojas ativas')", "a frase que diz a base do rateio"),
     (3, "document.querySelector('[role=dialog] button[type=submit]')", "o botao Cadastrar despesa"),
 ], estado=estado_rateio_automatico, hd=1000, hc=1400)
+
+# ---------------------------------------------------------------------------
+# Documento Mestre, Entrega 1: os centros de custo, a conta avulsa e as empresas.
+# ---------------------------------------------------------------------------
+def arvore_hidratada():
+    """A arvore ja ligou os eventos: antes disso o clique cai num botao morto."""
+    return js("document.readyState === 'complete' && (() => { const b = document.querySelector('[data-centro-nome]'); return !!b && Object.keys(b).some(k => k.startsWith('__reactProps')); })()")
+
+
+def esconder_voltar_ao_topo():
+    """Com a arvore longa surge o botao fixo 'Voltar ao topo', que nao faz parte da figura."""
+    js("(() => { Array.from(document.querySelectorAll('button')).forEach(b => { if (b.innerText.trim() === 'Voltar ao topo') b.style.display = 'none'; }); })()")
+
+
+def estado_arvore_aberta():
+    confere("centros-arvore: a arvore ligou os eventos", bool(esperar(arvore_hidratada, 90)))
+    time.sleep(1)
+    clicar("Expandir tudo")
+    time.sleep(1.5)
+    esconder_voltar_ao_topo()
+
+
+def escolher_na_arvore(nome):
+    """Pesquisa `nome` (a arvore abre o caminho ate o achado) e toca na linha que termina com ele."""
+    confere("centros: a arvore ligou os eventos", bool(esperar(arvore_hidratada, 90)))
+    time.sleep(1)
+    preencher("Pesquisar", nome)
+    time.sleep(1.2)
+    ok = js("(() => { const b = Array.from(document.querySelectorAll('[data-centro-nome]')).find(x => x.innerText.replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim().endsWith(" + json.dumps(nome) + ")); if (!b) return false; if (b.getAttribute('aria-pressed') !== 'true') b.click(); return true; })()")
+    confere("centros: linha " + nome + " escolhida", bool(ok))
+    time.sleep(1)
+
+
+def estado_centro_escolhido():
+    escolher_na_arvore("Internet")
+
+
+def estado_novo_subcentro():
+    escolher_na_arvore("Instalações")
+    clicar("Novo subcentro")
+    time.sleep(1.5)
+    preencher("Nome", "Telefone")
+    preencher("Descrição", "Telefone fixo e celular da loja")
+    time.sleep(0.5)
+
+
+def estado_classificacao():
+    escolher_na_arvore("Internet")
+    clicar("Classificação")
+    time.sleep(1.5)
+    escolher("Comportamento", "Fixo")
+    escolher("Natureza", "Operacional")
+    escolher("Recorrente", "Sim")
+    escolher("Com desembolso", "Sim")
+    time.sleep(0.5)
+
+
+def escolher_subcentro_no_painel(nome):
+    """Abre o campo Subcentro do painel, pesquisa e toca na opcao (a lista le a arvore da API ao montar)."""
+    abrir = "(() => { const raiz = document.querySelector('[role=dialog]'); const l = raiz && Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === 'Subcentro'); const b = l && document.getElementById(l.htmlFor); if (!b || b.disabled) return false; if (b.getAttribute('aria-expanded') !== 'true') b.click(); return true; })()"
+    if not esperar(lambda: js(abrir), 40):
+        return "SEM SELETOR"
+    if not esperar(lambda: js("!!document.querySelector('[role=dialog] input[type=search]')"), 10):
+        return "LISTA NAO ABRIU"
+    js("(() => { const el = document.querySelector('[role=dialog] input[type=search]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + json.dumps(nome) + "); el.dispatchEvent(new Event('input', { bubbles: true })); })()")
+    time.sleep(0.8)
+    linha = "Array.from(document.querySelectorAll('[role=dialog] [role=option]')).find(o => o.innerText.replace(/\\u00a0/g, ' ').trim().includes(" + json.dumps(nome) + "))"
+    if not esperar(lambda: js("!!(" + linha + ")"), 10):
+        return "SEM OPCAO"
+    js("(" + linha + ").click()")
+    time.sleep(0.8)
+    return True
+
+
+def estado_conta_avulsa():
+    clicar("Adicionar conta")
+    time.sleep(1.5)
+    confere("conta-avulsa-nova: loja escolhida", escolher("Loja", "Loja Centro") is True)
+    preencher("Descrição", "Energia elétrica de novembro")
+    confere("conta-avulsa-nova: subcentro escolhido", escolher_subcentro_no_painel("Energia elétrica") is True)
+    preencher("Valor", "420,00")
+    time.sleep(0.5)
+
+
+SUBMIT_DO_PAINEL = "document.querySelector('[role=dialog] button[type=submit]')"
+LINHA_DA_EMPRESA = "M.todos('#empresas li')[0]"
+
+figura("centros-arvore", "dono", "/emporio/centros-de-custo", [
+    (1, "document.querySelector('#controles-da-arvore > div')", "a busca Pesquisar e o filtro de situacao"),
+    (2, "M.B('Expandir tudo')", "o botao Expandir tudo"),
+    (3, "document.querySelector('[data-centro-nome]').closest('div.rounded-lg')", "a raiz Despesas"),
+    (4, "Array.from(Array.from(M.todos('[data-centro-nome]')).find(b => b.innerText.includes('Tarifas bancárias')).closest('div.rounded-lg').querySelectorAll('span')).find(s => s.innerText.trim() === 'Do sistema')", "a marca Do sistema"),
+    (5, "M.B('Salvar ordem')", "o botao Salvar ordem"),
+], estado=estado_arvore_aberta, hd=1300, hc=1800)
+
+figura("centros-acoes", "dono", "/emporio/centros-de-custo", [
+    (1, "M.todos('[data-centro-nome][aria-pressed=true]')[0]", "a linha do subcentro escolhido"),
+    (2, "M.B('Ver lançamentos')", "o botao Ver lançamentos"),
+    (3, "M.B('Novo subcentro')", "o botao Novo subcentro"),
+    (4, "[M.B('Editar'), M.B('Mover'), M.B('Classificação')]", "os botoes Editar, Mover e Classificação"),
+    (5, "M.B('Inativar')", "o botao Inativar"),
+], estado=estado_centro_escolhido, hd=620, hc=900)
+
+figura("centros-novo-subcentro", "dono", "/emporio/centros-de-custo", [
+    (1, "M.L('Nome')", "o campo Nome"),
+    (2, "M.L('Descrição')", "o campo Descrição"),
+    (3, "M.L('Fica dentro de')", "o campo Fica dentro de"),
+    (4, SUBMIT_DO_PAINEL, "o botao Criar subcentro"),
+], estado=estado_novo_subcentro, hd=700, hc=900)
+
+figura("centros-classificacao", "dono", "/emporio/centros-de-custo", [
+    (1, "M.L('Vale a partir de')", "o campo Vale a partir de"),
+    (2, "M.L('Comportamento')", "o campo Comportamento"),
+    (3, "M.L('Natureza')", "o campo Natureza"),
+    (4, "[M.L('Recorrente'), M.L('Com desembolso')]", "os campos Recorrente e Com desembolso"),
+    (5, SUBMIT_DO_PAINEL, "o botao Salvar classificação"),
+], estado=estado_classificacao, hd=900, hc=1200)
+
+figura("centros-lancamentos", "dono", lambda: "/emporio/centros-de-custo/" + ID_ENERGIA, [
+    (1, "M.todos('h1')[0]", "o titulo do subcentro, com o codigo"),
+    (2, "M.TH('Lançamento')", "a coluna Lançamento"),
+    (3, "M.TH('Situação')", "a coluna Situação"),
+    (4, "M.X('Cancelado')", "a marca Cancelado"),
+], hd=520, hc=800)
+
+figura("conta-avulsa-nova", "dono", "/emporio/financeiro/pagar", [
+    (1, "M.L('Loja')", "o campo Loja"),
+    (2, "M.L('Descrição')", "o campo Descrição"),
+    (3, "M.L('Subcentro')", "o campo Subcentro"),
+    (4, "M.L('Valor')", "o campo Valor"),
+    (5, SUBMIT_DO_PAINEL, "o botao Adicionar conta"),
+], estado=estado_conta_avulsa, hd=1000, hc=1400)
+
+figura("empresas-configuracoes", "dono", "/emporio/configuracoes", [
+    (1, "M.B('Nova empresa')", "o botao Nova empresa"),
+    (2, LINHA_DA_EMPRESA, "uma empresa da lista"),
+    (3, "M.X('Ativa')", "a marca Ativa"),
+    (4, "Array.from(" + LINHA_DA_EMPRESA + ".querySelectorAll('button')).find(b => b.innerText.trim() === 'Editar')", "o botao Editar"),
+], rolar="M.H('Empresas')", hd=420, hc=700)
 
 fim_das_figuras = None
 

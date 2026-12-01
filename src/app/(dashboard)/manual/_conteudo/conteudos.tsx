@@ -25,6 +25,7 @@ import {
   ParteDeOrcamento,
 } from "./partes-tarefa-3";
 import { ParteDeAPagar, ParteDeDinheiro, ParteDeEstatisticas } from "./partes-tarefa-4";
+import { ParteDeCentrosDeCusto } from "./partes-tarefa-5";
 import { ParteDeGlossario, ParteDePerguntas } from "./partes-consulta";
 
 /** O texto de cada parte, pelo `slug` de `indice.ts`. */
@@ -52,6 +53,7 @@ export const CONTEUDOS: Record<string, () => ReactNode> = {
   caixa: ParteDeCaixa,
   dinheiro: ParteDeDinheiro,
   "a-pagar": ParteDeAPagar,
+  "centros-de-custo": ParteDeCentrosDeCusto,
   estatisticas: ParteDeEstatisticas,
   historico: ParteDeHistorico,
   glossario: ParteDeGlossario,

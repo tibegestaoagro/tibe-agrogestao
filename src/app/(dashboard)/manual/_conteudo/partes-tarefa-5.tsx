@@ -1,0 +1,165 @@
+import Link from "next/link";
+import { Chamada } from "../_components/chamada";
+import { Figura } from "../_components/figura";
+import { Subtitulo, Tarefa } from "../_components/tarefa";
+import { BASE_DO_EMPORIO } from "./indice";
+
+const B = BASE_DO_EMPORIO;
+
+/** Centros de custo: a árvore onde cada despesa e cada receita é classificada. */
+export function ParteDeCentrosDeCusto() {
+  return (
+    <div className="space-y-2">
+      <p>
+        Abra <strong>Dinheiro</strong> e <strong>Centros de custo</strong>. É o lugar onde se decide <strong>em que gaveta do
+        resultado cada despesa cai</strong>: aluguel, energia, frete, tarifa do banco. A tela é uma árvore com duas raízes,{" "}
+        <strong>Despesas</strong> e <strong>Receitas</strong>. Dentro delas ficam os <strong>subcentros</strong>, e é neles que
+        os lançamentos entram. Quem cuida do dinheiro (o Dono, o Gerente geral e o Financeiro) muda a árvore. O Gestor abre a
+        tela só para ler. O Vendedor e o Caixa não veem o item no menu.
+      </p>
+      <Chamada tipo="saiba">
+        <p>
+          Só o subcentro do último nível recebe despesa. Um centro que já tem subcentros dentro serve para agrupar, e um
+          subcentro que já tem lançamentos não ganha subcentros novos: mova os lançamentos antes. O código de cada subcentro é
+          criado pelo sistema, aparece ao lado do nome e <strong>nunca muda</strong>, nem quando você muda o nome ou move o
+          subcentro de lugar.
+        </p>
+      </Chamada>
+
+      <Subtitulo id="arvore">A árvore</Subtitulo>
+      <Tarefa
+        paraQueServe="Ver todos os centros de custo de uma vez, achar um e saber quais já vêm prontos do sistema."
+        passos={[
+          <>Abra <strong>Dinheiro</strong> e <strong>Centros de custo</strong>. Clique em <strong>Expandir tudo</strong> para abrir os níveis, ou na setinha de um centro para abrir só ele. <strong>Recolher tudo</strong> fecha de novo.</>,
+          <>Use a busca para achar pelo nome ou pelo número do código. O filtro de situação mostra os <strong>ativos</strong>, os <strong>inativos</strong> ou todos.</>,
+          <>Os centros com a marca <strong>Do sistema</strong> já vêm prontos e o Empório usa por conta própria: <strong>Mercadorias para revenda</strong>, <strong>Frete de entrega</strong>, <strong>Taxas de cartão</strong>, <strong>Antecipação de recebíveis</strong>, <strong>Diferença de caixa (falta)</strong>, <strong>Devoluções de vendas</strong>, <strong>Tarifas bancárias</strong> e <strong>A classificar</strong>, nas despesas; <strong>Vendas</strong>, <strong>Acordo de fiado</strong>, <strong>Diferença de caixa (sobra)</strong> e <strong>Receitas a classificar</strong>, nas receitas. Eles não se movem, não se inativam e não ganham subcentros.</>,
+          <>Clique no nome de um centro para escolhê-lo. Embaixo dele aparecem os botões do que dá para fazer ali.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Não acho um centro que criei",
+            fazer: "Confira o filtro de situação (talvez esteja em Ativos e o centro esteja inativo) e limpe a busca.",
+          },
+          {
+            quando: "Os botões de criar e editar não aparecem",
+            fazer: "A tela está só para leitura. Quem muda a árvore é o Dono, o Gerente geral ou o Financeiro.",
+          },
+        ]}
+      >
+        <Figura id="centros-arvore" />
+      </Tarefa>
+
+      <Subtitulo id="subcentro">Criar, editar e inativar um subcentro</Subtitulo>
+      <Tarefa
+        paraQueServe="Abrir uma gaveta nova para uma despesa que ainda não tem lugar, ou arrumar o nome de uma que já existe."
+        passos={[
+          <>Clique no centro onde o novo vai ficar (por exemplo, <strong>Despesas</strong>) e em <strong>Novo subcentro</strong>.</>,
+          <>Digite o <strong>Nome</strong> (por exemplo, Energia elétrica) e, se quiser, a <strong>Descrição</strong>. O campo <strong>Fica dentro de</strong> só mostra onde ele vai entrar.</>,
+          <>Clique em <strong>Criar subcentro</strong>. Ele entra no fim da lista do centro, com o código que o sistema escolheu.</>,
+          <>Para mudar o nome ou a descrição, clique no subcentro e em <strong>Editar</strong>. O código aparece ali, mas não se muda.</>,
+          <>Para parar de usar um subcentro, clique em <strong>Inativar</strong> e confirme. Ele e os subcentros dele deixam de receber lançamentos novos, e o histórico continua aparecendo. <strong>Reativar</strong> traz só aquele de volta.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Não aparece Novo subcentro num centro",
+            fazer: "Ou o centro é do sistema, ou já tem lançamentos dentro. Crie o subcentro em outro lugar, ou mova os lançamentos antes.",
+          },
+          {
+            quando: "“Este centro é do sistema e não recebe subcentros.”",
+            fazer: "Os centros com a marca Do sistema não ganham subcentros. Crie o novo dentro de Despesas ou de Receitas, ou de um centro seu.",
+          },
+        ]}
+      >
+        <Figura id="centros-acoes" />
+        <Figura id="centros-novo-subcentro" />
+      </Tarefa>
+
+      <Subtitulo id="mover">Mudar de lugar e mudar a ordem</Subtitulo>
+      <Tarefa
+        paraQueServe="Pôr um subcentro dentro de outro centro, ou deixar a lista na ordem que você quer ler."
+        passos={[
+          <>Para <strong>mover</strong>, clique no subcentro e em <strong>Mover</strong>. Escolha o <strong>Novo lugar</strong> e confirme. Ele vai com tudo o que tem dentro e entra no fim da lista do novo lugar. Não dá para mover um centro para dentro dele mesmo nem para dentro de um subcentro seu.</>,
+          <>Para <strong>mudar a ordem</strong> entre irmãos, arraste a linha pelo ícone de pontinhos, ou clique no subcentro e use <strong>Alt</strong> com a seta para cima ou para baixo.</>,
+          <>A ordem muda só na tela. Use <strong>Desfazer</strong> e <strong>Refazer</strong> à vontade e, quando estiver bom, clique em <strong>Salvar ordem</strong>. Sair da tela sem salvar joga a mudança fora.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“Há uma ordem não salva em outro grupo”",
+            fazer: "A ordem vale para um grupo de irmãos por vez. Clique em Salvar ordem ou em Descartar ordem e depois mexa no outro grupo.",
+          },
+          {
+            quando: "Não consigo arrastar quando a busca está preenchida",
+            fazer: "Limpe a busca. Com ela ligada, a lista não mostra todos os irmãos, e a ordem ficaria errada.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="classificacao">Classificação do subcentro</Subtitulo>
+      <Tarefa
+        paraQueServe="Dizer que tipo de despesa é aquela: se o valor é parecido todo mês, se é custo de tocar a loja ou do dinheiro, se se repete e se sai dinheiro de verdade."
+        passos={[
+          <>Clique num subcentro de despesa e em <strong>Classificação</strong>.</>,
+          <>Escolha o <strong>Comportamento</strong> (<strong>Fixo</strong>, quando o valor é o mesmo todo mês, como o aluguel, ou <strong>Variável</strong>, quando muda com a venda, como a comissão) e a <strong>Natureza</strong> (<strong>Operacional</strong>, do dia a dia da loja, ou <strong>Financeira</strong>, como juros e tarifas).</>,
+          <>Diga se é <strong>Recorrente</strong> (se repete) e se tem <strong>Desembolso</strong> (se sai dinheiro: uma despesa sem saída, como a depreciação, fica em Não).</>,
+          <>Em <strong>Vale a partir de</strong>, escolha a data em que a classificação começa. Clique em <strong>Salvar classificação</strong>.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Mudei a classificação e as despesas antigas não mudaram",
+            fazer: "É de propósito. Cada lançamento usa a classificação que valia na data dele. Mudar vale daqui em diante.",
+          },
+        ]}
+      >
+        <Figura id="centros-classificacao" />
+      </Tarefa>
+
+      <Subtitulo id="lancamentos">Ver os lançamentos de um subcentro</Subtitulo>
+      <Tarefa
+        paraQueServe="Conferir tudo o que foi classificado num subcentro, inclusive o que foi cancelado."
+        passos={[
+          <>Clique no subcentro e em <strong>Ver lançamentos</strong>.</>,
+          <>A lista mostra cada lançamento com o <strong>Vence</strong>, o <strong>Valor</strong> e a <strong>Situação</strong>, e o cancelado aparece marcado como <strong>Cancelado</strong>. Clique num lançamento para abrir o detalhe.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“Este centro tem subcentros”",
+            fazer: "Só os subcentros guardam lançamentos. Volte à árvore e abra um dos subcentros de dentro.",
+          },
+        ]}
+      >
+        <Figura id="centros-lancamentos" />
+      </Tarefa>
+
+      <Subtitulo id="reclassificar">Reclassificar uma despesa e abrir exceção</Subtitulo>
+      <Tarefa
+        paraQueServe="Tirar uma despesa de A classificar, ou de um subcentro errado, e pô-la no lugar certo."
+        passos={[
+          <>Abra <strong>Dinheiro</strong> e <strong>A pagar</strong>. A lista tem a coluna <strong>Subcentro</strong>, e o filtro <strong>Filtrar por subcentro</strong> mostra só as contas de um deles (use A classificar para achar o que ficou por arrumar).</>,
+          <>Na linha da conta, clique em <strong>Reclassificar</strong>, escolha o <strong>Subcentro</strong> e confirme em <strong>Reclassificar</strong>. Quem reclassifica é o Dono, o Gerente geral ou o Financeiro.</>,
+          <>Para mudar a classificação de <strong>um lançamento só</strong> (sem mexer no subcentro), abra o detalhe da conta e, em <strong>Exceção de classificação</strong>, clique em <strong>Abrir exceção</strong>. Escolha o que muda e escreva o <strong>Motivo</strong>, que é obrigatório e fica registrado com quem fez e quando.</>,
+          <>Para voltar atrás, clique em <strong>Remover exceção</strong> e confirme: o lançamento volta a seguir o subcentro.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Não aparece o botão Reclassificar",
+            fazer: "É do dinheiro: o Dono, o Gerente geral e o Financeiro. O Gestor vê a coluna, mas não muda.",
+          },
+        ]}
+      />
+      <Chamada tipo="atencao">
+        <p>
+          As despesas que já existiam antes dos centros de custo foram para <strong>A classificar</strong> (ou para um centro
+          do sistema, quando o sistema soube o que era, como o frete e a tarifa do banco). Elas continuam valendo no
+          resultado. Reclassifique aos poucos, uma conta de cada vez, quando puder.
+        </p>
+      </Chamada>
+      <Chamada tipo="saiba">
+        <p>
+          Todo lançamento novo diz o subcentro: a conta avulsa <strong>exige</strong> a escolha, e a despesa fixa e a regra do
+          Vendeu, Pagou aceitam uma. Deixada em branco, a despesa vai para A classificar. Veja{" "}
+          <Link className="underline" href={`${B}/a-pagar#contas`}>A pagar e despesas</Link>.
+        </p>
+      </Chamada>
+    </div>
+  );
+}

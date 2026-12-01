@@ -11,12 +11,13 @@ export function ParteDeDinheiro() {
   return (
     <div className="space-y-2">
       <p>
-        <strong>Dinheiro</strong> é um grupo do menu de <strong>Meu Empório</strong>, com cinco telas: <strong>Hoje</strong>,{" "}
-        <strong>Caixa</strong>, <strong>A receber</strong>, <strong>A pagar</strong> e <strong>Aprovações</strong>. Hoje, A
+        <strong>Dinheiro</strong> é um grupo do menu de <strong>Meu Empório</strong>, com seis telas: <strong>Hoje</strong>,{" "}
+        <strong>Caixa</strong>, <strong>A receber</strong>, <strong>A pagar</strong>, <strong>Aprovações</strong> e <strong>Centros de custo</strong>. Hoje, A
         receber e Aprovações são de quem cuida do dinheiro das lojas: o Financeiro, o Gerente geral e o Dono. O Financeiro é uma
         função da Equipe, sem loja fixa e sem balcão, e vê só o Meu Empório. O Caixa está em{" "}
-        <Link className="underline" href={`${B}/caixa`}>Caixa</Link>, e o A pagar em{" "}
-        <Link className="underline" href={`${B}/a-pagar`}>A pagar e despesas</Link>.
+        <Link className="underline" href={`${B}/caixa`}>Caixa</Link>, o A pagar em{" "}
+        <Link className="underline" href={`${B}/a-pagar`}>A pagar e despesas</Link>, e os Centros de custo em{" "}
+        <Link className="underline" href={`${B}/centros-de-custo`}>Centros de custo</Link>.
       </p>
       <Chamada tipo="saiba">
         <p>
@@ -208,7 +209,8 @@ export function ParteDeAPagar() {
           <>Em <strong>De onde sai o dinheiro</strong>, escolha a conta bancária. O Gestor da loja escolhe também a gaveta; o Financeiro não, porque a gaveta é da loja.</>,
           <>Confira a <strong>Data do pagamento</strong> e clique no botão com o total. O saldo da conta cai e a saída entra no extrato como <strong>Conta paga</strong>.</>,
           <>Para dar mais prazo, clique em <strong>Adiar</strong> na conta e escolha a nova data. Para desistir da conta, clique em <strong>Cancelar</strong> e diga o motivo; a compra em si continua valendo. Adiar e cancelar são de quem cuida do dinheiro.</>,
-          <>Para uma conta que não veio de compra, clique em <strong>Adicionar conta</strong>.</>,
+          <>Para uma conta que não veio de compra (a conta avulsa), clique em <strong>Adicionar conta</strong>. Escolha a <strong>Loja</strong>, digite a <strong>Descrição</strong>, o <strong>Valor</strong> e o <strong>Vencimento</strong> e escolha o <strong>Subcentro</strong>: ele é obrigatório, porque é ele que diz onde a despesa cai no resultado.</>,
+          <>Na lista, a coluna <strong>Subcentro</strong> mostra onde cada conta foi classificada, e o botão <strong>Reclassificar</strong> troca o subcentro. Veja <Link className="underline" href={`${B}/centros-de-custo#reclassificar`}>Centros de custo</Link>.</>,
         ]}
         problemas={[
           {
@@ -226,6 +228,7 @@ export function ParteDeAPagar() {
         ]}
       >
         <Figura id="financeiro-pagar" />
+        <Figura id="conta-avulsa-nova" />
         <Chamada tipo="saiba">
           <p>
             As comissões do Vendeu, Pagou com o mesmo nome, loja e vencimento aparecem numa linha só, como “Comissão · 12
@@ -240,7 +243,7 @@ export function ParteDeAPagar() {
         paraQueServe="Cadastrar as contas que se repetem todo mês, como aluguel e luz, e dividir entre as lojas."
         passos={[
           <>Abra <strong>Dinheiro</strong>, <strong>A pagar</strong>, aba <strong>Despesas fixas</strong>, e clique em <strong>Nova despesa fixa</strong>.</>,
-          <>Digite o <strong>Nome</strong>, o <strong>Valor por mês</strong>, o <strong>Dia do vencimento</strong> e, se quiser, a <strong>Categoria</strong>. Em <strong>Começa em</strong>, escolha o mês.</>,
+          <>Digite o <strong>Nome</strong>, o <strong>Valor por mês</strong>, o <strong>Dia do vencimento</strong> e, se quiser, a <strong>Categoria</strong> e o <strong>Subcentro</strong> (sem escolha, a despesa vai para A classificar). Em <strong>Começa em</strong>, escolha o mês.</>,
           <>Em <strong>Dividir entre as lojas</strong>, divida em porcentagem ou em valor. A soma precisa fechar 100% ou o valor total.</>,
           <>Clique em <strong>Cadastrar despesa</strong>. O sistema cria as contas dos próximos 12 meses, uma por loja e por mês.</>,
           <>Quando pagar, volte à aba <strong>Contas</strong>. Dá para pagar várias de uma vez.</>,
@@ -290,7 +293,7 @@ export function ParteDeAPagar() {
         paraQueServe="Contar na margem as despesas que nascem junto com a venda, como comissão, entrega e taxa de cartão."
         passos={[
           <>Abra <strong>Dinheiro</strong>, <strong>A pagar</strong>, aba <strong>Vendeu, Pagou</strong>, e clique em <strong>Nova regra</strong>.</>,
-          "Escolha a loja, o nome (por exemplo, Entrega), o cálculo (percentual, valor fixo ou embalagem que sai do estoque) e, se quiser, a forma de pagamento e o produto a que ela vale.",
+          "Escolha a loja, o nome (por exemplo, Entrega), o cálculo (percentual, valor fixo ou embalagem que sai do estoque) e, se quiser, o subcentro (sem escolha, vai para A classificar), a forma de pagamento e o produto a que ela vale.",
           <>Clique em <strong>Cadastrar regra</strong>. A cada venda, o sistema reconhece a despesa na margem. O dinheiro só sai quando você paga a conta, na aba <strong>Contas</strong>.</>,
         ]}
       />
