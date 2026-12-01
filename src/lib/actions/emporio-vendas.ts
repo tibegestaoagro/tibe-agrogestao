@@ -2350,6 +2350,14 @@ async function cancelarNaTransacao(
       where: { financial_payment_id: fp.id, direction: "entrada", origin: { in: ["venda", "recebimento_fiado"] } },
     });
     if (!entrada) continue;
+    // Task 3: só a parte VIVA do dinheiro volta. O estorno já devolveu a dele (movimento inverso ligado à entrada):
+    // baixa estornada por inteiro não devolve nada, e a estornada pela metade devolve só a metade que sobra.
+    const jaDevolvido = await tx.cashMovement.aggregate({
+      where: { reverses_movement_id: entrada.id },
+      _sum: { amount: true },
+    });
+    const vivoCent = Math.round((decToNum(entrada.amount) ?? 0) * 100) - Math.round((decToNum(jaDevolvido._sum.amount) ?? 0) * 100);
+    if (vivoCent <= 0) continue;
     const gaveta = entrada.establishment_id ? await turnoDaLoja(entrada.establishment_id) : null;
     await tx.cashMovement.create({
       data: scoped({
@@ -2358,7 +2366,7 @@ async function cancelarNaTransacao(
         cash_session_id: gaveta?.id ?? null,
         bank_account_id: entrada.bank_account_id,
         direction: "saida" as const,
-        amount: decToNum(entrada.amount) ?? 0,
+        amount: vivoCent / 100,
         origin: "cancelamento_venda" as const,
         occurred_at: agora,
         sale_id: id,

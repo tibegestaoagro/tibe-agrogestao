@@ -201,6 +201,11 @@ export function serializeFinancialPayment(p: any) {
     method: p.method ?? null,
     notes: p.notes ?? null,
     created_at: p.created_at.toISOString(),
+    // Entrega 2a do Empório (aditivo): a baixa negativa aponta para a original, e a original estornada por inteiro
+    // traz quando. A fazenda nunca tem estorno, então sai sempre nulo para ela.
+    reverses_payment_id: p.reverses_payment_id ?? null,
+    reversed_at: isoOrNull(p.reversed_at),
+    settlement_id: p.settlement_id ?? null,
   };
 }
 

@@ -28,6 +28,7 @@ import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
 import { contaPixDisponivelParaLoja } from "@/lib/emporio/conta-pix";
 import { cnpjValido, normalizarCnpj } from "@/lib/contatos/cadastro";
 import { dataBr } from "@/lib/emporio/datas";
+import { estornarBaixaSemDinheiroNaTransacao } from "@/lib/actions/emporio-estornos";
 import {
   empresaParaCadastro,
   empresaParaTroca,
@@ -2302,7 +2303,16 @@ export async function chequeVoltouAction(
         select: { id: true, entry_id: true, amount: true },
       });
       if (!pagamento) return;
-      await tx.financialPayment.delete({ where: { id: pagamento.id } });
+      // Task 3: a baixa NÃO se apaga (apagar deixaria a negativa de um estorno anterior solta): estorna-se, e a
+      // original fica com `reversed_at`. Baixa já estornada recusa, e o `throw` desfaz o cheque marcado acima.
+      const estorno = await estornarBaixaSemDinheiroNaTransacao(tx, ator, pagamento.id, `Cheque devolvido: ${motivo}`, `cheque-voltou:${id}`);
+      if (!estorno.ok) {
+        throw new RecusaCaixa(
+          estorno.code === "PAYMENT_ALREADY_REVERSED"
+            ? fail("PAYMENT_ALREADY_REVERSED", "A baixa desse cheque já foi estornada: não há pagamento a desfazer.", 409)
+            : estorno,
+        );
+      }
       const lancamento = await tx.financialEntry.findFirst({ where: { id: pagamento.entry_id } });
       // A origem já foi absorvida por um acordo: ela não revive (o aberto dela seria recalculado
       // errado). O valor do cheque volta como parcela extra do acordo, vencendo hoje.
@@ -2616,7 +2626,15 @@ export async function boletoParaFiadoAction(
         select: { id: true, entry_id: true, amount: true },
       });
       if (!pagamento) return;
-      await tx.financialPayment.delete({ where: { id: pagamento.id } });
+      // Task 3: estorna em vez de apagar (ver `chequeVoltouAction`).
+      const estorno = await estornarBaixaSemDinheiroNaTransacao(tx, ator, pagamento.id, `Boleto para o fiado: ${motivo}`, `boleto-fiado:${id}`);
+      if (!estorno.ok) {
+        throw new RecusaCaixa(
+          estorno.code === "PAYMENT_ALREADY_REVERSED"
+            ? fail("PAYMENT_ALREADY_REVERSED", "A baixa desse boleto já foi estornada: não há pagamento a desfazer.", 409)
+            : estorno,
+        );
+      }
       const lancamento = await tx.financialEntry.findFirst({ where: { id: pagamento.entry_id } });
       // A origem já foi absorvida por um acordo: ela não revive. O valor do boleto
       // volta como parcela extra do acordo, vencendo hoje.

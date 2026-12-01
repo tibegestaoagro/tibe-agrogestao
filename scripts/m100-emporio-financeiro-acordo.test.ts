@@ -767,7 +767,8 @@ async function secao3() {
   if (ped4?.id) await (prisma as Dado).emporioPaymentRequest.update({ where: { id: ped4.id }, data: { bank_account_id: A.contaVazia } });
   const movAntes = await A.db.cashMovement.count();
   const a4 = await aprovar(A.tok.owner, ped4?.id);
-  check("aprovar sem saldo na conta: 409 INSUFFICIENT_CASH no campo from", erro(a4, 409, "INSUFFICIENT_CASH", "from"), `${a4.status} ${j(a4.corpo)}`);
+  // Q402 (Entrega 2a): conta bancária sem saldo pede confirmação (aprovar com `confirmar_saldo_negativo` é coberto na m140).
+  check("aprovar sem saldo na conta: 409 SALDO_NEGATIVO_CONFIRMAR no campo from, com os saldos", erro(a4, 409, "SALDO_NEGATIVO_CONFIRMAR", "from") && a4.corpo?.error?.details?.saldo_atual === 0 && a4.corpo?.error?.details?.saldo_resultante === -150, `${a4.status} ${j(a4.corpo)}`);
   const d4 = await pedidoDb(ped4?.id);
   check("o pedido continua pendente e guarda o motivo da falha (last_failure)", d4?.status === "pendente" && typeof d4?.last_failure === "string" && d4.last_failure.length > 0, j(d4));
   const ef4 = await efeitos(e4.id);

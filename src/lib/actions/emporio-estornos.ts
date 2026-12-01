@@ -159,6 +159,12 @@ async function executarEstornos(
     confirmar?: boolean;
     campoDoValor: string;
     daLiquidacao: { id: string; kind: "pagar" | "receber" } | null;
+    /**
+     * Caminho interno (cheque devolvido, boleto para o fiado): a baixa não mexeu em dinheiro (cheque e boleto só
+     * viram caixa na compensação), então não exige `CashMovement` de origem nem grava o inverso, e a conta
+     * absorvida por acordo (cancelada) também aceita o estorno. O resto (teto, `reversed_at`, reabrir) é o mesmo.
+     */
+    semDinheiro?: boolean;
   },
 ): Promise<string> {
   const leitor = tx as unknown as TenantPrismaClient;
@@ -166,7 +172,7 @@ async function executarEstornos(
 
   type Plano = {
     original: NonNullable<Awaited<ReturnType<typeof carregarBaixa>>>;
-    movimento: { id: string; establishment_id: string | null; bank_account_id: string | null; manager_establishment_id: string | null; sale_id: string | null; direction: "entrada" | "saida"; cash_register_id: string | null };
+    movimento: { id: string; establishment_id: string | null; bank_account_id: string | null; manager_establishment_id: string | null; sale_id: string | null; direction: "entrada" | "saida"; cash_register_id: string | null } | null;
     valorCent: number;
     turno: TurnoResolvido | null;
   };
@@ -182,11 +188,13 @@ async function executarEstornos(
     if (centavos(decToNum(original.amount) ?? 0) <= 0 || original.reverses_payment_id) {
       throw new RecusaEstorno(fail("PAYMENT_IS_REVERSAL", "Essa linha já é um estorno: não se estorna um estorno.", 422));
     }
-    if (original.entry.status === "cancelled") {
+    if (original.entry.status === "cancelled" && !ctx.semDinheiro) {
       throw new RecusaEstorno(fail("ENTRY_CANCELED", "A conta dessa baixa foi cancelada: não há o que estornar.", 409));
     }
-    const movimento = original.cash_movements.find((m) => (ORIGENS_ESTORNAVEIS as readonly string[]).includes(m.origin) && m.reverses_movement_id === null);
-    if (!movimento) {
+    const movimento = ctx.semDinheiro
+      ? null
+      : (original.cash_movements.find((m) => (ORIGENS_ESTORNAVEIS as readonly string[]).includes(m.origin) && m.reverses_movement_id === null) ?? null);
+    if (!movimento && !ctx.semDinheiro) {
       throw new RecusaEstorno(
         fail("NOT_REVERSIBLE", "Só se estorna a baixa de pagar conta ou de receber fiado.", 422),
       );
@@ -208,7 +216,7 @@ async function executarEstornos(
     }
     // Da gaveta, o inverso cai no turno aberto agora na loja (o de origem pode já ter encerrado).
     let turno: TurnoResolvido | null = null;
-    if (movimento.establishment_id) {
+    if (movimento?.establishment_id) {
       turno = turnos.get(movimento.establishment_id) ?? null;
       if (!turno) {
         let r = await resolverTurno(tx, ator, movimento.establishment_id, movimento.cash_register_id ?? undefined, "exige");
@@ -225,6 +233,7 @@ async function executarEstornos(
   const saidaDaGaveta = new Map<string, number>();
   const saidaDaConta = new Map<string, number>();
   for (const p of planos) {
+    if (!p.movimento) continue;
     const saiDinheiro = p.movimento.direction === "entrada"; // o inverso de uma entrada é uma saída
     if (!saiDinheiro) continue;
     if (p.turno) saidaDaGaveta.set(p.turno.cash_register_id, (saidaDaGaveta.get(p.turno.cash_register_id) ?? 0) + p.valorCent);
@@ -270,25 +279,27 @@ async function executarEstornos(
         created_by_user_id: ator.id,
       }),
     });
-    const inversa = p.movimento.direction === "entrada" ? ("saida" as const) : ("entrada" as const);
-    await tx.cashMovement.create({
-      data: scoped({
-        establishment_id: p.movimento.establishment_id,
-        cash_register_id: p.turno?.cash_register_id ?? null,
-        cash_session_id: p.turno?.id ?? null,
-        bank_account_id: p.movimento.bank_account_id,
-        manager_establishment_id: p.movimento.manager_establishment_id,
-        direction: inversa,
-        amount: p.valorCent / 100,
-        origin: "estorno_baixa" as const,
-        occurred_at: ctx.instante,
-        sale_id: p.movimento.sale_id,
-        financial_payment_id: neg.id,
-        reverses_movement_id: p.movimento.id,
-        notes: ctx.motivo,
-        created_by_user_id: ator.id,
-      }),
-    });
+    if (p.movimento) {
+      const inversa = p.movimento.direction === "entrada" ? ("saida" as const) : ("entrada" as const);
+      await tx.cashMovement.create({
+        data: scoped({
+          establishment_id: p.movimento.establishment_id,
+          cash_register_id: p.turno?.cash_register_id ?? null,
+          cash_session_id: p.turno?.id ?? null,
+          bank_account_id: p.movimento.bank_account_id,
+          manager_establishment_id: p.movimento.manager_establishment_id,
+          direction: inversa,
+          amount: p.valorCent / 100,
+          origin: "estorno_baixa" as const,
+          occurred_at: ctx.instante,
+          sale_id: p.movimento.sale_id,
+          financial_payment_id: neg.id,
+          reverses_movement_id: p.movimento.id,
+          notes: ctx.motivo,
+          created_by_user_id: ator.id,
+        }),
+      });
+    }
     // A original ganha `reversed_at` quando o estorno a zera.
     const baixaCent = centavos(decToNum(p.original.amount) ?? 0);
     const jaEstornado = p.original.reversals.reduce((s, r) => s - centavos(decToNum(r.amount) ?? 0), 0);
@@ -311,7 +322,7 @@ async function executarEstornos(
   if (ctx.daLiquidacao) {
     await registrarNoHistorico(tx, ator, {
       action: "baixa.estornar_liquidacao",
-      establishment_id: planos[0].movimento.establishment_id,
+      establishment_id: planos[0].movimento?.establishment_id ?? planos[0].original.entry.establishment_id,
       target_type: "liquidacao",
       target_id: ctx.daLiquidacao.id,
       summary: `Estornou a liquidação de ${planos.length} baixa(s), ${dinheiro(total / 100)}: ${ctx.motivo}`,
@@ -320,7 +331,7 @@ async function executarEstornos(
     const p = planos[0];
     await registrarNoHistorico(tx, ator, {
       action: "baixa.estornar",
-      establishment_id: p.movimento.establishment_id,
+      establishment_id: p.movimento?.establishment_id ?? p.original.entry.establishment_id,
       target_type: p.original.entry.entry_type === "expense" ? "despesa" : "fiado",
       target_id: p.original.entry_id,
       summary: `Estornou ${dinheiro(p.valorCent / 100)} de uma baixa de ${dinheiro((centavos(decToNum(p.original.amount) ?? 0)) / 100)}: ${ctx.motivo}`,
@@ -329,11 +340,42 @@ async function executarEstornos(
   return liquidacao.id;
 }
 
+/**
+ * Task 3 (C8, C9): o estorno por dentro de OUTRA transação, para os caminhos que antes apagavam a baixa (cheque
+ * devolvido, boleto para o fiado). Mesma regra do estorno público (teto, `reversed_at`, conta reaberta, Histórico),
+ * sem papel nem data própria (quem chama já conferiu a permissão dele) e sem dinheiro (ver `semDinheiro`). Devolve
+ * a recusa para o chamador abortar a transação dele; `PAYMENT_ALREADY_REVERSED` quando a baixa já foi estornada.
+ */
+export async function estornarBaixaSemDinheiroNaTransacao(
+  tx: Tx,
+  ator: Ator,
+  paymentId: string,
+  motivo: string,
+  chave: string,
+): Promise<ActionResult<null>> {
+  const agora = new Date();
+  try {
+    await executarEstornos(tx, ator, [{ paymentId, amountCent: null }], {
+      motivo,
+      chave,
+      dia: hojeEmBrasilia(agora),
+      instante: agora,
+      campoDoValor: "amount",
+      daLiquidacao: null,
+      semDinheiro: true,
+    });
+    return ok(null);
+  } catch (err) {
+    if (err instanceof RecusaEstorno) return err.recusa;
+    throw err;
+  }
+}
+
 function carregarBaixa(tx: Tx, id: string) {
   return tx.financialPayment.findFirst({
     where: { id },
     include: {
-      entry: { select: { id: true, related_module: true, status: true, amount: true, entry_type: true } },
+      entry: { select: { id: true, related_module: true, status: true, amount: true, entry_type: true, establishment_id: true } },
       cash_movements: true,
       reversals: { select: { amount: true } },
     },

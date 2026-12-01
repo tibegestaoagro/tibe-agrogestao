@@ -4,6 +4,7 @@ import { decToNum } from "@/lib/serialize";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { createLinkedEntry } from "@/lib/financial";
+import { temBaixaViva } from "@/lib/emporio/baixas";
 import { idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { custoMedio } from "@/lib/emporio/custo-medio";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
@@ -213,8 +214,8 @@ export async function cancelarVendeuPagou(
   });
   for (const d of despesas) {
     if (!d.financial_entry_id) continue;
-    const pagamentos = await tx.financialPayment.count({ where: { entry_id: d.financial_entry_id } });
-    if (pagamentos > 0) continue;
+    // C9: despesa paga e estornada por inteiro cancela com a venda.
+    if (await temBaixaViva(tx, d.financial_entry_id)) continue;
     await tx.financialEntry.updateMany({
       where: { id: d.financial_entry_id, status: "pending" },
       data: { status: "cancelled" },

@@ -21,7 +21,7 @@ import {
 } from "@/lib/emporio/pedido-pagamento";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
-import { recusaDeSaldoNegativo, situacaoDoTitulo, type Situacao } from "@/lib/emporio/baixas";
+import { pagoLiquido, recusaDeSaldoNegativo, situacaoDoTitulo, temBaixaViva, type Situacao } from "@/lib/emporio/baixas";
 import { fimDoDiaEmSaoPaulo, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { conferirPeriodo, type Faixa, type Periodo } from "@/lib/emporio/periodo";
@@ -895,12 +895,14 @@ async function criarOcorrencia(
 /** Quais lançamentos já têm pagamento: esses não se mexem mais. */
 async function comPagamento(tx: Tx, entryIds: string[]): Promise<Set<string>> {
   if (entryIds.length === 0) return new Set();
-  const pagos = await tx.financialPayment.findMany({
+  // C9: "com pagamento" é o pago líquido maior que zero; a conta estornada por inteiro volta a ser mexível.
+  const baixas = await tx.financialPayment.findMany({
     where: { entry_id: { in: entryIds } },
-    select: { entry_id: true },
-    distinct: ["entry_id"],
+    select: { entry_id: true, amount: true },
   });
-  return new Set(pagos.map((p) => p.entry_id));
+  const porConta = new Map<string, { amount: number }[]>();
+  for (const b of baixas) porConta.set(b.entry_id, [...(porConta.get(b.entry_id) ?? []), { amount: decToNum(b.amount) ?? 0 }]);
+  return new Set([...porConta].filter(([, bs]) => centavos(pagoLiquido(bs)) > 0).map(([id]) => id));
 }
 
 const ROTULOS_FIXA: Record<string, string> = {
@@ -1453,15 +1455,17 @@ export async function recalcularMesDaDespesaFixaAction(
       }
 
       const cancelar = async (lanc: { id: string; notes: string | null }) => {
+        // C9: a trava de "sem pagamento" é a baixa viva (a estornada por inteiro entra no recálculo).
+        const viva = await temBaixaViva(tx, lanc.id);
         const { count } = await tx.financialEntry.updateMany({
-          where: { id: lanc.id, status: "pending", payments: { none: {} } },
+          where: { id: lanc.id, status: "pending" },
           data: {
             status: "cancelled",
             notes: lanc.notes ? `${lanc.notes}${SEPARADOR_NOTA}${NOTA_RECALCULADO}` : NOTA_RECALCULADO,
             updated_by_user_id: ator.id,
           },
         });
-        if (count !== 1) {
+        if (count !== 1 || viva) {
           throw new RecusaDespesa(
             fail("MES_FECHADO", `${mesPorExtenso(mes)} já tem conta paga: o mês está fechado e não se recalcula.`, 409, "month"),
           );
@@ -2040,7 +2044,8 @@ export async function corrigirDespesaAction(
       }
       // Relê dentro da transação: um pagamento que entrou agora fecha a correção.
       const e = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true } });
-      const pagamentos = await tx.financialPayment.count({ where: { entry_id: conta.id } });
+      // C9: só a baixa viva trava (a conta estornada por inteiro se corrige como a sem pagamento).
+      const pagamentos = (await temBaixaViva(tx, conta.id)) ? 1 : 0;
       if (pagamentos > 0 || e?.status === "paid") {
         throw new RecusaDespesa(fail("ENTRY_PAID", "Essa conta já tem pagamento: não dá para corrigir o valor.", 409, "amount"));
       }
@@ -2687,7 +2692,8 @@ export async function cancelarContaAction(
         throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "entry_id"));
       }
       const e = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true, notes: true } });
-      const pagamentos = await tx.financialPayment.count({ where: { entry_id: conta.id } });
+      // C9: a conta estornada por inteiro cancela como a sem pagamento.
+      const pagamentos = (await temBaixaViva(tx, conta.id)) ? 1 : 0;
       if (pagamentos > 0 || e?.status === "paid") {
         throw new RecusaDespesa(fail("ENTRY_HAS_PAYMENTS", "Esta conta já tem pagamento registrado.", 422));
       }

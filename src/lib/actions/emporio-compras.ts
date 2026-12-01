@@ -12,6 +12,7 @@ import { camposDeCusto, chaveLojaProduto, lerCustosDasLojas } from "@/lib/empori
 import { resolverTurno } from "@/lib/emporio/turno";
 import { momentoDaEntrada } from "@/lib/emporio/datas";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
+import { temBaixaViva } from "@/lib/emporio/baixas";
 
 /**
  * Meu Empório, F2a: compras (Módulo 39, Q38, Q39, Q61 a Q63, Q70).
@@ -811,10 +812,12 @@ export async function cancelarCompraAction(
         throw new AbortarCompra(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "purchase_id"));
       }
       const comPagamento = lancs.some((l) => l.status === "paid");
-      const pagos = lancs.length
-        ? await tx.financialPayment.count({ where: { entry_id: { in: lancs.map((l) => l.id) } } })
-        : 0;
-      if (comPagamento || pagos > 0) {
+      // C9: só conta a baixa viva (pago líquido maior que zero); a conta estornada por inteiro cancela.
+      let pagos = false;
+      for (const l of lancs) {
+        if (await temBaixaViva(tx as unknown as Parameters<typeof temBaixaViva>[0], l.id)) pagos = true;
+      }
+      if (comPagamento || pagos) {
         throw new AbortarCompra(
           fail("PURCHASE_HAS_PAYMENT", "Essa compra tem pagamento registrado. Desfaça os pagamentos antes de cancelar.", 409),
         );
