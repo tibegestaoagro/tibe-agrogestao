@@ -34,16 +34,12 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   Perguntas da Agromax: dívidas 2.78 a 2.103 (respostas de 01/12 na spec §11).
 
   **Entrega 1 (empresa e centros de custo): EM PRODUÇÃO desde 01/12**
-  (migração `20261130120000_emporio_empresa_e_centros` no Neon com
-  autorização, ensaiada antes numa transação com rollback sobre os dados reais
-  porque a CLI da Neon não está autenticada nesta máquina; merge autorizado
-  `63f28005`; Vercel e CI verdes). Conferido em produção: 3 empresas, 14
-  centros por conta, zero lançamento do Empório sem centro, nada da fazenda
-  tocado; as 5 contas avulsas antigas estão em "A classificar" (a Agromax
-  reclassifica). Suítes `m137`, `m138`, `m139`; roteiro
-  `emporio-centros-de-custo`; juiz (Sonnet) 8/10, achados corrigidos;
-  `test:all` 141/142 (a `m121` reprova nos 3 primeiros dias do mês, dívida
-  5.33). A Task 8 (empresa obrigatória) é deploy separado, ainda não feito.
+  (merge `63f28005`; migração ensaiada antes com rollback sobre os dados reais,
+  porque a CLI da Neon não está autenticada nesta máquina). Em produção: 3
+  empresas, 14 centros por conta, as 5 contas avulsas antigas em "A
+  classificar" (a Agromax reclassifica). Suítes `m137` a `m139`; a `m121`
+  reprova nos 3 primeiros dias do mês (dívida 5.33). A Task 8 (empresa
+  obrigatória) é deploy separado, ainda não feito.
 
   **Entrega 2a: EM PRODUÇÃO desde 01/12** (merge `23305691`, Vercel e CI
   verdes; detalhe em `historico/2026-12.md`).
@@ -62,11 +58,15 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   Tibé; árvore e consolidação únicas pedem juntar as contas. Contas oficiais:
   Da Mata e Central do Milho; "Max Dias Agromax" em verificação pelo usuário.
   Mensagem com 2.98 a 2.103 enviada pelo usuário à Laiza em 01/12, 14:08.
-  **Próximo (usuário, 01/12: "seguir o plano com os dados que temos"):**
-  executar por subagentes o plano da Entrega 3,
-  `2026-12-01-emporio-mestre-entrega-3-cheques.md` (C22 a C27; Q413: o
-  cheque sai da carteira só completo), na branch `emporio-respostas-agromax`.
-  Suítes novas a partir da `m148`.
+
+  **Entrega 3 (cheques): PRONTA na branch `emporio-respostas-agromax`, NÃO
+  em produção.** Plano `2026-12-01-emporio-mestre-entrega-3-cheques.md` (C22
+  a C27, R1 a R6 no ledger `.superpowers/sdd/`). Suítes `m148` a `m150`;
+  roteiro `emporio-cheques` (teste D, 147 ok, provado nos dois sentidos);
+  juiz Sonnet 8/10; `test:all` 152/153 (`m121`, dia 1); ensaio da migração
+  `20261202150000_emporio_cheques` no Neon com ROLLBACK passou (0 cheques em
+  produção). Sobras: dívida 5.37. **Próximo:** autorização do usuário para
+  migração no Neon, merge e push.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;

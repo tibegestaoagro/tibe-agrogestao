@@ -378,6 +378,39 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
 
+### 5.37 Empório, Documento Mestre entrega 3 (cheques): o que ficou para depois
+
+Triados em 01/12/2026 (juiz Sonnet 8/10, achados 1, 2, 3 e 5 corrigidos).
+Plano `2026-12-01-emporio-mestre-entrega-3-cheques.md` (C22 a C27, R1 a R6).
+
+- Foto do cheque (A12) fica de fora: o Tibé não guarda arquivo.
+- Repasse a fornecedor só com uma despesa por pagamento (R3); lote com
+  cheque recusa `CHECK_SINGLE_ENTRY`. Rateio de cheque entre despesas não
+  existe.
+- O pedido de aprovação não reserva o cheque: se ele sair da carteira antes
+  da aprovação, a aprovação recusa.
+- Devolução de venda: o teto do "recebido" conta a dívida paga com cheque
+  ainda não compensado (devolver dinheiro de cheque que pode voltar).
+  Decidir com a Agromax.
+- Cheque devolvido depois de compensado (o banco já creditou) não tem
+  caminho: a temporária só vale para o depositado.
+- O motivo da devolução temporária fica só no Histórico (sem coluna).
+- `RecebimentoView.cash_amount` inclui o valor do cheque (nome enganoso; a
+  tela não o usa como dinheiro da gaveta).
+- Recusa de CPF/CNPJ do emitente no fiado e no balcão sai com `field` da
+  linha (`linhas`, `payments`), não do campo do cheque.
+- `operation_key` da rota `supplier-return` é aceito e ignorado (o segundo
+  pedido recusa por estado).
+- Cinco figuras do manual não foram refeitas (`fiado-receber`,
+  `fiado-desconto`, `pagar-parcial`, `saldo-negativo-aviso`,
+  `pagar-encargos`): o banco local não tem o cenário de demonstração.
+- Roteiros que reprovam sem ligação com cheque (conferir em outro dia):
+  `emporio-ux-onda4` (botão Receber do Fiado passa de 390 px),
+  `emporio-informacao-amarrada` e `emporio-financeiro-projecao` (dia 1 do
+  mês).
+- Não visto no navegador: projeção com cheque, compensação, permissões por
+  papel, pagar contas em 390 px.
+
 ### 5.36 Empório, Documento Mestre fatia 2b-2 (conta a receber manual, lançamento direto, previsão): o que ficou para depois
 
 Triados em 01/12/2026 (juiz Sonnet 8/10). Plano
