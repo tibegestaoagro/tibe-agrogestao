@@ -22,6 +22,11 @@ import { noRecorte, valorDoFiadoNoRecorte } from "./recorte";
 import { ReceberFiadoForm } from "./receber-fiado-form";
 import { ReceberEmLoteForm } from "./receber-em-lote-form";
 import type { CaixaDaLoja } from "./caixas-da-loja";
+import { PreverForm, type TituloPrevisivel } from "./prever-form";
+import { CancelarContaAReceberForm, type TituloCancelavel } from "./cancelar-conta-a-receber-form";
+
+/** O que identifica uma parcela de conta a receber manual de cliente dentro do fiado dele. */
+export type ManualDoFiado = { rotulo: string; installments: number };
 
 const DATA_UTC = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
 const DATA_BR = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" });
@@ -42,7 +47,19 @@ export function FiadoPorCliente({
   podeReceber,
   podeMudarData,
   podeDarDesconto = true,
+  manuais = {},
+  previsoes = {},
+  podePrever = false,
+  podeCancelar = false,
+  semVazio = false,
 }: {
+  /** As parcelas de conta a receber manual (por lançamento): o fiado mostra "Parcela 2/3" nelas e as deixa cancelar. */
+  manuais?: Record<string, ManualDoFiado>;
+  /** AAAA-MM-DD por lançamento, quando houver previsão de liquidação. */
+  previsoes?: Record<string, string | null>;
+  /** Gestor da loja, Financeiro, Gerente geral e Dono: o servidor confere de novo. */
+  podePrever?: boolean;
+  podeCancelar?: boolean;
   /** Q412: só a gestão dá desconto; Vendedor e Caixa recebem sem a opção. */
   podeDarDesconto?: boolean;
   clientes: FiadoClienteView[];
@@ -59,6 +76,8 @@ export function FiadoPorCliente({
   soPix: boolean;
   podeReceber: boolean;
   podeMudarData: boolean;
+  /** A tela que mostra as contas avulsas logo abaixo passa true: sem cliente devendo, não diz "ninguém deve nada". */
+  semVazio?: boolean;
 }) {
   const [busca, setBusca] = useState("");
   // Lote (C14): clientes marcados para receber numa liquidação só.
@@ -74,12 +93,28 @@ export function FiadoPorCliente({
     return datas[0] ?? c.oldest_due_date;
   };
 
+  const previsiveisDe = (c: FiadoClienteView): TituloPrevisivel[] =>
+    c.entries
+      .filter((e) => e.open > 0)
+      .map((e) => ({
+        entry_id: e.entry_id,
+        rotulo: manuais[e.entry_id]?.rotulo ?? (e.due_date ? `Fiado com vencimento em ${DATA_UTC.format(new Date(`${e.due_date.slice(0, 10)}T00:00:00Z`))}` : "Fiado sem vencimento"),
+        open: e.open,
+        previsao: previsoes[e.entry_id] ?? null,
+      }));
+  // Só a parcela manual sem nada recebido se cancela (o servidor confere de novo).
+  const cancelaveisDe = (c: FiadoClienteView): TituloCancelavel[] =>
+    c.entries
+      .filter((e) => manuais[e.entry_id] && e.open > 0 && e.paid === 0)
+      .map((e) => ({ entry_id: e.entry_id, rotulo: manuais[e.entry_id].rotulo, open: e.open, installments: manuais[e.entry_id].installments }));
+
   const doRecorte = ver ? clientes.filter((c) => valorDoFiadoNoRecorte(c, ver) > 0) : clientes;
   const fiado = doRecorte.filter((c) => clienteBateComABusca(c, busca));
   const selecionados = fiado.filter((c) => marcados.has(c.customer_id));
   const total = fiado.reduce((s, c) => s + Math.round(valorDoFiadoNoRecorte(c, ver) * 100), 0) / 100;
 
   if (doRecorte.length === 0) {
+    if (semVazio) return null;
     return (
       <EmptyState titulo={ver ? "Nenhum fiado neste recorte" : "Ninguém deve nada no momento"}>
         {ver
@@ -186,6 +221,13 @@ export function FiadoPorCliente({
                     <TableCell className="font-medium text-texto">
                       <NomeDoCliente id={c.customer_id} nome={c.customer_name} padraoId={padraoId} />
                       {c.phone && <span className="block text-xs font-normal text-texto-secundario">{c.phone}</span>}
+                      {c.entries
+                        .filter((e) => e.open > 0 && manuais[e.entry_id])
+                        .map((e) => (
+                          <span key={e.entry_id} className="block text-xs font-normal text-texto-secundario">
+                            {manuais[e.entry_id].rotulo}: {reaisBr(e.open)}
+                          </span>
+                        ))}
                     </TableCell>
                     <TableCell>
                       <span className="block md:inline">{reaisBr(c.owed)}</span>
@@ -206,7 +248,16 @@ export function FiadoPorCliente({
                       )}
                     </TableCell>
                     <TableCell className="hidden md:table-cell">{c.oldest_sale_at ? DATA_BR.format(new Date(c.oldest_sale_at)) : "-"}</TableCell>
-                    <TableCell>{d ? DATA_UTC.format(new Date(d.length === 10 ? `${d}T00:00:00Z` : d)) : "-"}</TableCell>
+                    <TableCell>
+                      {d ? DATA_UTC.format(new Date(d.length === 10 ? `${d}T00:00:00Z` : d)) : "-"}
+                      {c.entries
+                        .filter((e) => e.open > 0 && previsoes[e.entry_id])
+                        .map((e) => (
+                          <span key={e.entry_id} className="block text-xs text-texto-secundario">
+                            Previsto {DATA_UTC.format(new Date(`${previsoes[e.entry_id]}T00:00:00Z`))} ({reaisBr(e.open)})
+                          </span>
+                        ))}
+                    </TableCell>
                     <TableCell className="hidden text-sm md:table-cell">
                       <div className="flex flex-wrap gap-x-3">
                         {c.entries.map((e) =>
@@ -226,6 +277,7 @@ export function FiadoPorCliente({
                     </TableCell>
                     {podeReceber && (
                       <TableCell>
+                        <div className="flex flex-wrap gap-2">
                         <ReceberFiadoForm
                           contatoId={c.customer_id}
                           contatoNome={c.customer_name}
@@ -238,6 +290,13 @@ export function FiadoPorCliente({
                           podeDarDesconto={podeDarDesconto}
                           titulos={c.entries.filter((e) => e.open > 0).map((e) => ({ entry_id: e.entry_id, open: e.open, due_date: e.due_date }))}
                         />
+                        {podePrever && (
+                          <PreverForm id={c.customer_id} nome={c.customer_name} hoje={hoje} titulos={previsiveisDe(c)} />
+                        )}
+                        {podeCancelar && cancelaveisDe(c).length > 0 && (
+                          <CancelarContaAReceberForm id={c.customer_id} nome={c.customer_name} titulos={cancelaveisDe(c)} />
+                        )}
+                        </div>
                       </TableCell>
                     )}
                   </TableRow>

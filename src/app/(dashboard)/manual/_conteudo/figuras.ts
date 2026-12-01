@@ -958,6 +958,46 @@ export const FIGURAS: Figura[] = [
       { numero: 3, alvo: "o botão com o total", texto: "É uma liquidação só: se uma linha for recusada, nenhuma é gravada. Para desfazer, estorne a liquidação." },
     ],
   },
+  // As figuras do Documento Mestre, Entrega 2b-2: conta a receber manual, previsão e lançamento direto.
+  {
+    id: "conta-a-receber-nova",
+    pagina: "/emporio/financeiro/receber",
+    papel: "dono",
+    legenda: "Nova conta a receber: quem vai pagar, o subcentro e a divisão em parcelas",
+    alt: "Painel Nova conta a receber com Quem vai pagar, o Subcentro de receita, o Valor total, o campo Dividir em com o botão Dividir em N parcelas e a linha Soma das parcelas",
+    marcas: [
+      { numero: 1, alvo: "o campo Quem vai pagar", texto: "Um cliente do Empório (a conta vai para a ficha e para o limite de crédito dele) ou um nome livre, que aparece só em A receber." },
+      { numero: 2, alvo: "o campo Subcentro de receita", texto: "Obrigatório. Diz onde a receita cai quando o Resultado passar a lê-la." },
+      { numero: 3, alvo: "o botão Dividir em N parcelas", texto: "Gera as parcelas: a primeira na emissão e as outras de mês em mês. Dá para mudar o valor e o vencimento de cada uma." },
+      { numero: 4, alvo: "a linha Soma das parcelas", texto: "Diz se a soma das parcelas fecha com o valor total. Só cria a conta quando fecha." },
+    ],
+  },
+  {
+    id: "prever-titulo",
+    pagina: "/emporio/financeiro/receber",
+    papel: "dono",
+    legenda: "Prever quando a conta será liquidada, sem mudar o vencimento",
+    alt: "Painel Prever a liquidação com a conta, a Data prevista, o Motivo e o botão Salvar previsão",
+    marcas: [
+      { numero: 1, alvo: "o campo Data prevista", texto: "Hoje ou depois. A previsão não vai ao passado, e o vencimento da conta não muda." },
+      { numero: 2, alvo: "o campo Motivo", texto: "Obrigatório. Fica no Histórico, ao lado de quem previu." },
+      { numero: 3, alvo: "o botão Salvar previsão", texto: "A linha passa a mostrar Previsto e a data, e o fluxo projetado usa essa data no lugar do vencimento." },
+    ],
+  },
+  {
+    id: "lancamento-direto",
+    pagina: "/emporio/financeiro",
+    papel: "dono",
+    legenda: "Lançamento direto: uma entrada ou uma saída que já aconteceu",
+    alt: "Painel Lançamento direto com a Loja, o Tipo, a Data, o Valor, a Descrição, o Subcentro, a conta de onde sai o dinheiro e o botão Lançar",
+    marcas: [
+      { numero: 1, alvo: "o campo Tipo", texto: "Entrada ou Saída. O subcentro pede receita na entrada e despesa na saída." },
+      { numero: 2, alvo: "o campo Valor", texto: "Digite com vírgula, como 250,00." },
+      { numero: 3, alvo: "o campo Subcentro", texto: "Obrigatório. O lançamento nasce liquidado e fica fora do Resultado da Loja nesta versão." },
+      { numero: 4, alvo: "o campo De onde sai o dinheiro", texto: "A gaveta da loja ou uma conta bancária. Saída de conta sem saldo pede confirmação, e a da gaveta sem dinheiro é recusada." },
+      { numero: 5, alvo: "o botão Lançar", texto: "Lança na hora. Para desfazer, use Estornar na lista Pago no período ou Recebido no período." },
+    ],
+  },
 ];
 
 const PORTA_DE_BUSCA = new Map(FIGURAS.map((f) => [f.id, f]));

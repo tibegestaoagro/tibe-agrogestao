@@ -21,6 +21,7 @@ import {
 } from "@/lib/emporio/pedido-pagamento";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
+import { chaveDaLiquidacaoDePagar, chavesDaLiquidacao, lerNotaDasOrigens, notaDasOrigens } from "@/lib/emporio/chave-da-liquidacao";
 import {
   camposDeEncargoParaGravar,
   dinheiroDaBaixa,
@@ -76,6 +77,10 @@ import {
 type Tx = Prisma.TransactionClient;
 
 const NAO_ACHADO = (o: string, field?: string) => fail("NOT_FOUND", `${o} não encontrado.`, 404, field);
+
+/** C18: o lançamento direto nasce liquidado; só se desfaz estornando a baixa dele. */
+const LANCAMENTO_DIRETO = () =>
+  fail("DIRECT_ENTRY", "O lançamento direto não se muda: estorne a baixa dele.", 409, "entry_id");
 
 const arred2 = (n: number) => Math.round(Number((n * 100).toPrecision(12))) / 100;
 const arred4 = (n: number) => Math.round(n * 10000) / 10000;
@@ -1674,6 +1679,8 @@ export type ContaAPagarView = {
   /** Entrega 2a: aberta (nada pago), parcial ou liquidada, pelo pago líquido (`paid_amount` é o pago, `open_amount` o saldo). */
   situation: Situacao;
   due_date: string | null;
+  /** C19: a previsão de liquidação (AAAA-MM-DD), quando houver; só o fluxo projetado a usa. */
+  expected_on: string | null;
   status: "pending" | "paid" | "cancelled";
   /** Da regra do Vendeu, Pagou ou do frete: a venda que gerou a conta. */
   sale_id: string | null;
@@ -1737,6 +1744,7 @@ function viewDaConta(e: ContaRow, saleNumber: number | null = null): ContaAPagar
     open_amount: aberto / 100,
     situation: situacaoDoTitulo(valorCent / 100, pagoCent / 100),
     due_date: e.due_date ? diaIso(e.due_date) : null,
+    expected_on: e.expected_on ? diaIso(e.expected_on) : null,
     status: e.status as ContaAPagarView["status"],
     sale_id: sve ? sve.sale_id : frete ? e.related_id : null,
     sale_number: frete ? saleNumber : null,
@@ -1822,6 +1830,13 @@ type FiltroDeContasAPagar = {
   sem_vencimento?: boolean;
   /** Só as contas deste centro de custo (folha). */
   cost_center_id?: string;
+  /**
+   * O fluxo projetado (C19): até este dia, pela DATA DO TÍTULO (`expected_on ?? due_date`). Com previsão, só vale ela
+   * (a de fora da janela sai, a de dentro entra mesmo com vencimento fora); sem previsão, o vencimento. Substitui `ate`.
+   */
+  ate_da_projecao?: Date;
+  /** Só a lista "Pago no período": o lançamento direto saiu dinheiro de verdade e aparece ali, com o selo. */
+  incluir_diretos?: boolean;
   limit?: number;
 };
 
@@ -1854,7 +1869,16 @@ async function filtroDeContasAPagar(
         : {}),
     ...(status === "all" ? {} : { status }),
     ...(opts.cost_center_id ? { emporio_cost_center_id: opts.cost_center_id } : {}),
-    ...(opts.sem_vencimento ? { due_date: null } : Object.keys(vencimento).length > 0 ? { due_date: vencimento } : {}),
+    // C18: o lançamento direto nasce liquidado e nunca é conta a pagar (só o "Pago no período" o inclui).
+    ...(opts.incluir_diretos ? {} : { emporio_direct: false }),
+    ...(dataValida(opts.ate_da_projecao)
+      ? // AND, não OR: `filtroDoEmporio` devolve o próprio OR e o espalhamento de `filtros` o sobrescreveria.
+        { AND: [{ OR: [{ expected_on: { lte: opts.ate_da_projecao } }, { expected_on: null, due_date: { lte: opts.ate_da_projecao } }] }] }
+      : opts.sem_vencimento
+        ? { due_date: null }
+        : Object.keys(vencimento).length > 0
+          ? { due_date: vencimento }
+          : {}),
   };
   return ok({
     where: {
@@ -1899,7 +1923,8 @@ export type ResumoAPagar = {
   overdue: Faixa;
   due_today: Faixa;
   upcoming: Faixa & { undated_count: number };
-  paid: Faixa & { expected_pct: number | null };
+  /** `direct` (2b-2, aditivo): os lançamentos diretos do período; ficam fora de `total`, `count` e `expected_pct`, mas entram em `paid_items`. */
+  paid: Faixa & { expected_pct: number | null; direct: Faixa };
 };
 
 /** Uma linha de "Pago no período" (A pagar). */
@@ -1920,6 +1945,8 @@ export type PagamentoView = {
   source_label: string;
   establishment_name: string | null;
   amount: number;
+  /** 2b-2 (aditivo): o título é um lançamento direto (selo e Estornar próprio na tela). */
+  direct: boolean;
 };
 
 /**
@@ -1935,7 +1962,7 @@ export async function resumoDoAPagarAction(
   const hoje = hojeEmBrasilia();
   const periodo = conferirPeriodo(opts?.de, opts?.ate, hoje);
   const lojaId = idOuNulo(opts?.establishment_id) ?? undefined;
-  const escopo = await filtroDeContasAPagar(db, ator, { establishment_id: lojaId, status: "all" });
+  const escopo = await filtroDeContasAPagar(db, ator, { establishment_id: lojaId, status: "all", incluir_diretos: true });
   if (!escopo.ok) return escopo;
   if (lojaId && !(await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true } }))) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
@@ -2004,9 +2031,14 @@ export async function resumoDoAPagarAction(
       source_label: origemDoPagamento.get(p.id) ?? "Sem saída de caixa registrada",
       establishment_name: v.establishment_name,
       amount: dinheiroDoPagamento(p),
+      direct: p.entry.emporio_direct === true,
     };
   });
-  const pagoCent = paid_items.reduce((s, i) => s + centavos(i.amount), 0);
+  // O lançamento direto aparece na lista, mas não é conta prevista: fica fora do total e do % do previsto, como na A receber.
+  const pagosDoPrevisto = paid_items.filter((i) => !i.direct);
+  const diretosDoPeriodo = paid_items.filter((i) => i.direct);
+  const pagoCent = pagosDoPrevisto.reduce((s, i) => s + centavos(i.amount), 0);
+  const diretoCent = diretosDoPeriodo.reduce((s, i) => s + centavos(i.amount), 0);
   const base = pagoCent + previstoCent;
 
   return ok({
@@ -2014,7 +2046,12 @@ export async function resumoDoAPagarAction(
       overdue: faixa(comVencimento.filter((c) => (c.due_date as string) < hojeIso)),
       due_today: faixa(comVencimento.filter((c) => c.due_date === hojeIso)),
       upcoming: { ...faixa([...comVencimento.filter((c) => (c.due_date as string) > hojeIso), ...semVencimento]), undated_count: semVencimento.length },
-      paid: { total: pagoCent / 100, count: paid_items.length, expected_pct: base > 0 ? Math.round((pagoCent / base) * 100) : null },
+      paid: {
+        total: pagoCent / 100,
+        count: pagosDoPrevisto.length,
+        expected_pct: base > 0 ? Math.round((pagoCent / base) * 100) : null,
+        direct: { total: diretoCent / 100, count: diretosDoPeriodo.length },
+      },
     },
     paid_items,
     period: periodo.data,
@@ -2022,7 +2059,7 @@ export async function resumoDoAPagarAction(
 }
 
 /** `semVisibilidade` acha a conta mesmo de loja fora do vínculo: só para distinguir "não existe" de "não é sua". */
-async function acharContaDoEmporio(
+export async function acharContaDoEmporio(
   db: TenantPrismaClient,
   ator: Ator,
   entryId: unknown,
@@ -2060,6 +2097,7 @@ export async function corrigirDespesaAction(
   if (neg) return neg;
   const conta = await acharContaDoEmporio(db, ator, entry_id);
   if (!conta) return NAO_ACHADO("Conta", "entry_id");
+  if (conta.emporio_direct) return LANCAMENTO_DIRETO();
   if (viewDaConta(conta).origin === "compra") {
     return fail("VALIDATION_ERROR", "O valor da conta de uma compra vem da compra: não dá para corrigir aqui.", 422, "amount");
   }
@@ -2429,7 +2467,9 @@ export async function executarPagamentoDeContas(
     data: scoped({
       kind: "pagar" as const,
       occurred_at: pagoEm,
-      operation_key: texto(input.operation_key) || null,
+      operation_key: texto(input.operation_key) ? chaveDaLiquidacaoDePagar(texto(input.operation_key)) : null,
+      // As origens ficam na nota: sem movimento de caixa (desconto que quita) é o único rastro delas para a repetição.
+      notes: notaDasOrigens(origens),
       created_by_user_id: pagoPor.id,
     }),
   });
@@ -2621,7 +2661,7 @@ async function pagarDespesas(
       const settings = await tx.emporioSettings.findFirst({ select: { payment_approval_limit: true } });
       const limite = settings?.payment_approval_limit;
       if (limite != null && !daConta) {
-        const { totalCent, abertoCent, pagarCent, ajustes } = await carregarContasDoPagamento(leitor, ator, ids, input.valores);
+        const { totalCent, pagarCent } = await carregarContasDoPagamento(leitor, ator, ids, input.valores);
         // Q412: o teto compara o que se QUITA (principal), não só o dinheiro: um desconto grande não esconde a conta grande.
         const principalCent = pagarCent.reduce((s, v) => s + v, 0);
         if (Math.max(totalCent, principalCent) > centavos(decToNum(limite) ?? 0)) {
@@ -2630,36 +2670,38 @@ async function pagarDespesas(
               fail("TOTAL_MISMATCH", "As origens não somam o dinheiro das contas. Confira os valores.", 422, "origens"),
             );
           }
-          // O pedido guarda uma origem só: dividir o dinheiro entre origens acima do teto é de quem é da conta.
-          if (comOrigens && origensLidas.data.length > 1) {
-            throw new RecusaDespesa(
-              fail(
-                "PARCIAL_PEDE_CONTA",
-                "Acima do teto, só o dono ou o gerente geral pagam por mais de uma origem. Peça a um deles ou pague por uma origem só para abrir o pedido de aprovação.",
-                422,
-                "origens",
-              ),
-            );
-          }
-          // O pedido guarda só as contas e o total: o valor parcial, o desconto e os encargos de cada uma não cabem nele.
-          if (pagarCent.some((v, n) => v !== abertoCent[n]) || ajustes.some((a) => a !== null)) {
-            throw new RecusaDespesa(
-              fail(
-                "PARCIAL_PEDE_CONTA",
-                "Acima do teto, só o dono ou o gerente geral pagam parte de uma conta, ou com desconto e encargos. Peça a um deles ou pague o valor inteiro, sem ajustes, para abrir o pedido de aprovação.",
-                422,
-                "valores",
-              ),
-            );
-          }
           // Da gaveta, o turno se resolve agora e o caixa resolvido vai no pedido: na aprovação ele não emperra em ESCOLHA_O_CAIXA.
           // O saldo continua só conferido na aprovação.
-          let caixaDoPedido: string | null = null;
-          if (lojaId) {
-            const r = await resolverTurno(tx, ator, lojaId, origensLidas.data[0].caixa ?? undefined, "exige");
-            if (!r.ok) throw new RecusaDespesa(r);
-            caixaDoPedido = r.turno?.cash_register_id ?? null;
+          const origensDoPedido: OrigemComValor[] = [];
+          for (const o of origensLidas.data) {
+            let caixa: string | null = null;
+            if (o.lojaId) {
+              const r = await resolverTurno(tx, ator, o.lojaId, o.caixa ?? undefined, "exige");
+              if (!r.ok) throw new RecusaDespesa(r);
+              caixa = r.turno?.cash_register_id ?? null;
+            }
+            origensDoPedido.push({ from: { establishment_id: o.lojaId, bank_account_id: o.contaId }, amount: o.cent / 100, cash_register_id: caixa });
           }
+          const caixaDoPedido = origensDoPedido[0].cash_register_id ?? null;
+          // O que o pedido não guarda em colunas (valor por conta, desconto, encargos, várias origens) vai em `pay_input`:
+          // a aprovação refaz o pagamento com ele. Sem `valores` nem `origens`, fica nulo e a aprovação paga o aberto.
+          const payInput =
+            input.valores !== undefined || comOrigens
+              ? {
+                  valores: Array.isArray(input.valores)
+                    ? input.valores.map((v) => ({
+                        entry_id: v.entry_id,
+                        amount: v.amount,
+                        discount: v.discount ?? null,
+                        discount_reason: v.discount_reason ?? null,
+                        interest: v.interest ?? null,
+                        fine: v.fine ?? null,
+                        other_charges: v.other_charges ?? null,
+                      }))
+                    : null,
+                  origens: comOrigens ? origensDoPedido : null,
+                }
+              : null;
           const pedido = await tx.emporioPaymentRequest.create({
             data: scoped({
               requested_by_user_id: ator.id,
@@ -2669,6 +2711,7 @@ async function pagarDespesas(
               bank_account_id: contaId,
               total: totalCent / 100,
               status: "pendente",
+              ...(payInput ? { pay_input: payInput as unknown as Prisma.InputJsonValue } : {}),
             }),
           });
           const nomeDoLugar = lojaId
@@ -2727,22 +2770,22 @@ async function repeticaoDaChave(
   input: PagarDespesasInput,
 ): Promise<ActionResult<PagamentoDeContasView> | null> {
   const valores = input.valores;
-  const gravada = await liquidacaoGravada(db, chave);
-  if (!gravada) return null;
+  const lida = await liquidacaoGravada(db, chave);
+  if (!lida) return null;
+  const { view: gravada, quitou, origensGravadas } = lida;
+  const conflito = () => fail("CONFLICT", "Essa chave de operação já foi usada em outro pagamento.", 409, "operation_key");
   // As origens pedidas (de onde sai o dinheiro e quanto) têm de ser as gravadas, em qualquer ordem. Sem movimento
-  // gravado (desconto que quita) não há origem para comparar.
+  // (desconto que quita) a origem gravada vem da nota da liquidação, e só ela é comparada (não há valor a comparar).
   const pedidas = lerOrigens(input);
-  if (pedidas.ok && (gravada.origens ?? []).length > 0) {
+  if (pedidas.ok && origensGravadas.length > 0) {
     const chaveDe = (lojaId: string | null, contaId: string | null) => `${lojaId ?? ""}|${contaId ?? ""}`;
     const doPedido = new Map(pedidas.data.map((o) => [chaveDe(o.lojaId, o.contaId), o.cent]));
-    const gravadasPorOrigem = new Map((gravada.origens ?? []).map((o) => [chaveDe(o.establishment_id, o.bank_account_id), centavos(o.amount)]));
-    const comValores = Array.isArray(input.origens);
+    const gravadasPorOrigem = new Map(origensGravadas.map((o) => [chaveDe(o.establishment_id, o.bank_account_id), centavos(o.amount)]));
+    const comValores = Array.isArray(input.origens) && gravada.total > 0;
     const mesmasOrigens =
       doPedido.size === gravadasPorOrigem.size &&
       [...doPedido].every(([k, cent]) => gravadasPorOrigem.has(k) && (!comValores || gravadasPorOrigem.get(k) === cent));
-    if (!mesmasOrigens) {
-      return fail("CONFLICT", "Essa chave de operação já foi usada em outro pagamento.", 409, "operation_key");
-    }
+    if (!mesmasOrigens) return conflito();
   }
   // O valor pedido é o DINHEIRO da baixa (o principal, quando não há desconto nem encargo); desconto e encargos
   // pedidos também precisam ser os gravados, senão é outro pagamento com a mesma chave.
@@ -2758,10 +2801,15 @@ async function repeticaoDaChave(
     gravadas.set(p.entry_id, g);
   }
   const mesmasContas = gravadas.size === ids.length && ids.every((i) => gravadas.has(i));
-  const mesmosValores = (valores ?? []).every((v) => {
-    const g = gravadas.get(v.entry_id);
+  const mesmosValores = ids.every((id) => {
+    const v = (valores ?? []).find((x) => x.entry_id === id);
+    const g = gravadas.get(id);
+    if (!g) return false;
+    // Sem valor dito, o pedido é "pagar a conta inteira": só é a mesma operação se aquela baixa a quitou, sem ajuste.
+    if (!v) {
+      return quitou.has(id) && centavos(g.discount) === 0 && centavos(g.interest) === 0 && centavos(g.fine) === 0 && centavos(g.other_charges) === 0;
+    }
     return (
-      !!g &&
       centavos(g.cash_amount) === centavos(v.amount) &&
       centavos(g.discount) === centavos(v.discount ?? 0) &&
       centavos(g.interest) === centavos(v.interest ?? 0) &&
@@ -2769,20 +2817,30 @@ async function repeticaoDaChave(
       centavos(g.other_charges) === centavos(v.other_charges ?? 0)
     );
   });
-  if (!mesmasContas || !mesmosValores) {
-    return fail("CONFLICT", "Essa chave de operação já foi usada em outro pagamento.", 409, "operation_key");
-  }
+  if (!mesmasContas || !mesmosValores) return conflito();
   return ok(gravada);
 }
 
-/** A liquidação de pagar já gravada com esta chave, no formato da resposta; nula se não existe. */
+/**
+ * A liquidação de pagar já gravada com esta chave (prefixada, `pagar:`), no formato da resposta; nula se não existe.
+ * `quitou`: as contas que aquela liquidação deixou pagas por inteiro (a soma das baixas até ela é o valor da conta).
+ * `origensGravadas`: as origens dos movimentos, ou, sem movimento (desconto que quita), as da nota da liquidação.
+ */
 async function liquidacaoGravada(
   db: TenantPrismaClient,
   chave: string,
-): Promise<Extract<PagamentoDeContasView, { waiting_approval: false }> | null> {
+): Promise<{
+  view: Extract<PagamentoDeContasView, { waiting_approval: false }>;
+  quitou: Set<string>;
+  origensGravadas: OrigemGravada[];
+} | null> {
   const l = await db.emporioSettlement.findFirst({
-    where: { operation_key: chave, kind: "pagar" },
-    include: { payments: { include: { entry: { select: { amount: true, payments: { select: { amount: true } } } }, cash_movements: true } } },
+    where: { operation_key: { in: chavesDaLiquidacao("pagar", chave) }, kind: "pagar" },
+    include: {
+      payments: {
+        include: { entry: { select: { amount: true, payments: { select: { amount: true, created_at: true } } } }, cash_movements: true },
+      },
+    },
   });
   if (!l) return null;
   const baixas = l.payments.filter((p) => centavos(decToNum(p.amount) ?? 0) > 0).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
@@ -2795,6 +2853,12 @@ async function liquidacaoGravada(
     const o = porOrigem.get(k) ?? { establishment_id: m.establishment_id, bank_account_id: m.bank_account_id, amount: 0 };
     o.amount = (centavos(o.amount) + centavos(decToNum(m.amount) ?? 0)) / 100;
     porOrigem.set(k, o);
+  }
+  const quitou = new Set<string>();
+  for (const p of baixas) {
+    const ate = Math.max(...baixas.filter((b) => b.entry_id === p.entry_id).map((b) => b.created_at.getTime()));
+    const pagoAte = p.entry.payments.filter((x) => x.created_at.getTime() <= ate).reduce((s, x) => s + centavos(decToNum(x.amount) ?? 0), 0);
+    if (pagoAte === centavos(decToNum(p.entry.amount) ?? 0)) quitou.add(p.entry_id);
   }
   const pagos: PagoView[] = baixas.map((p) => {
     const valor = centavos(decToNum(p.entry.amount) ?? 0);
@@ -2809,15 +2873,20 @@ async function liquidacaoGravada(
       situation: situacaoDoTitulo(valor / 100, pago / 100),
     };
   });
+  const origens = [...porOrigem.values()];
   return {
-    waiting_approval: false,
-    paid_at: l.occurred_at.toISOString(),
-    ...totaisDosPagos(pagos),
-    from: { establishment_id: mov?.establishment_id ?? null, bank_account_id: mov?.bank_account_id ?? null },
-    origens: [...porOrigem.values()],
-    settlement_id: l.id,
-    replayed: true,
-    payments: pagos,
+    quitou,
+    origensGravadas: origens.length > 0 ? origens : lerNotaDasOrigens(l.notes).map((o) => ({ ...o, amount: 0 })),
+    view: {
+      waiting_approval: false,
+      paid_at: l.occurred_at.toISOString(),
+      ...totaisDosPagos(pagos),
+      from: { establishment_id: mov?.establishment_id ?? null, bank_account_id: mov?.bank_account_id ?? null },
+      origens,
+      settlement_id: l.id,
+      replayed: true,
+      payments: pagos,
+    },
   };
 }
 
@@ -2855,13 +2924,26 @@ export type CriarContaAvulsaInput = {
 
 export type ContaAvulsaCriadaView = { entry: ContaAPagarView; payment: PagamentoDeContasView | null };
 
-export async function criarContaAvulsaAction(
+/** Lançamento direto (C18): a conta nasce `emporio_direct` e a baixa leva a chave da operação. */
+export type OpcoesDaContaAvulsa = { emporio_direct?: boolean; operation_key?: string | null };
+
+type ContaAvulsaValidada = {
+  loja: { id: string; name: string };
+  description: string;
+  supplierId: string | null;
+  otherName: string;
+  centroId: string;
+};
+
+/**
+ * As validações da conta avulsa, em TypeScript puro e sem permissão (quem chama já conferiu a dele). `db` pode ser o
+ * client escopado ou o da transação do chamador (o lançamento direto roda tudo numa transação só).
+ */
+export async function validarContaAvulsa(
   db: TenantPrismaClient,
   ator: Ator,
   input: CriarContaAvulsaInput,
-): Promise<ActionResult<ContaAvulsaCriadaView>> {
-  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
-  if (neg) return neg;
+): Promise<ActionResult<ContaAvulsaValidada>> {
   if (!idOuNulo(input?.establishment_id)) return fail("VALIDATION_ERROR", "Escolha a loja.", 422, "establishment_id");
   const loja = await acharLojaParaEscrita(db, ator, input.establishment_id);
   if (!loja.ok) return { ...loja, field: "establishment_id" };
@@ -2898,36 +2980,59 @@ export async function criarContaAvulsaAction(
     if (input.from != null || input.cash_register_id != null) return fail("VALIDATION_ERROR", "A conta pendente não tem origem de pagamento.", 422, "from");
     if (input.paid_at != null) return fail("VALIDATION_ERROR", "A conta pendente não tem data de pagamento.", 422, "paid_at");
   }
+  return ok({ loja: { id: loja.data.id, name: loja.data.name }, description, supplierId, otherName, centroId });
+}
+
+/** A gravação da conta avulsa (e do pagamento, quando nasce paga) dentro da transação do chamador. */
+export async function gravarContaAvulsaNaTx(
+  tx: Tx,
+  ator: Ator,
+  input: CriarContaAvulsaInput,
+  v: ContaAvulsaValidada,
+  opts: OpcoesDaContaAvulsa = {},
+): Promise<ContaAvulsaCriadaView> {
+  const recusaNaTx = await exigirFolhaAtiva(tx, v.centroId, "despesa");
+  if (recusaNaTx) throw new RecusaDespesa(recusaNaTx);
+  const entry = await createLinkedEntry(tx, {
+    entry_type: "expense", category: "Conta avulsa", amount: arred2(input.amount),
+    related_module: "emporio", related_id: v.loja.id, occurred_at: new Date(),
+    status: "pending", due_date: input.due_date, establishment_id: v.loja.id,
+    emporio_manual: true, emporio_manual_description: v.description,
+    emporio_supplier_id: v.supplierId, emporio_other_name: v.otherName || null,
+    emporio_cost_center_id: v.centroId,
+    emporio_direct: opts.emporio_direct === true,
+  });
+  await registrarNoHistorico(tx, ator, {
+    action: "despesa.avulsa.criar", establishment_id: v.loja.id,
+    target_type: "despesa", target_id: entry.id,
+    summary: `Criou a conta avulsa ${v.description} (${dinheiro(arred2(input.amount))}) na ${v.loja.name}`,
+  });
+  let payment: PagamentoDeContasView | null = null;
+  if (input.status === "paid") {
+    const resultado = await pagarDespesas(tx as unknown as TenantPrismaClient, ator, {
+      entry_ids: [entry.id], paid_at: input.paid_at, from: input.from!, cash_register_id: input.cash_register_id,
+      confirmar_saldo_negativo: input.confirmar_saldo_negativo,
+      operation_key: opts.operation_key ?? null,
+    }, tx);
+    if (!resultado.ok) throw new RecusaDespesa(resultado);
+    payment = resultado.data;
+  }
+  const conta = await acharContaDoEmporio(tx as unknown as TenantPrismaClient, ator, entry.id);
+  if (!conta) throw new Error("Conta avulsa criada não encontrada na transação.");
+  return { entry: viewDaConta(conta), payment };
+}
+
+export async function criarContaAvulsaAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: CriarContaAvulsaInput,
+): Promise<ActionResult<ContaAvulsaCriadaView>> {
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
+  if (neg) return neg;
+  const valida = await validarContaAvulsa(db, ator, input);
+  if (!valida.ok) return valida;
   try {
-    const feita = await runSerializableTenantTransaction(db, async (tx) => {
-      const recusaNaTx = await exigirFolhaAtiva(tx as unknown as Tx, centroId, "despesa");
-      if (recusaNaTx) throw new RecusaDespesa(recusaNaTx);
-      const entry = await createLinkedEntry(tx, {
-        entry_type: "expense", category: "Conta avulsa", amount: arred2(input.amount),
-        related_module: "emporio", related_id: loja.data.id, occurred_at: new Date(),
-        status: "pending", due_date: input.due_date, establishment_id: loja.data.id,
-        emporio_manual: true, emporio_manual_description: description,
-        emporio_supplier_id: supplierId, emporio_other_name: otherName || null,
-        emporio_cost_center_id: centroId,
-      });
-      await registrarNoHistorico(tx, ator, {
-        action: "despesa.avulsa.criar", establishment_id: loja.data.id,
-        target_type: "despesa", target_id: entry.id,
-        summary: `Criou a conta avulsa ${description} (${dinheiro(arred2(input.amount))}) na ${loja.data.name}`,
-      });
-      let payment: PagamentoDeContasView | null = null;
-      if (input.status === "paid") {
-        const resultado = await pagarDespesas(tx as unknown as TenantPrismaClient, ator, {
-          entry_ids: [entry.id], paid_at: input.paid_at, from: input.from!, cash_register_id: input.cash_register_id,
-          confirmar_saldo_negativo: input.confirmar_saldo_negativo,
-        }, tx);
-        if (!resultado.ok) throw new RecusaDespesa(resultado);
-        payment = resultado.data;
-      }
-      const conta = await acharContaDoEmporio(tx as unknown as TenantPrismaClient, ator, entry.id);
-      if (!conta) throw new Error("Conta avulsa criada não encontrada na transação.");
-      return { entry: viewDaConta(conta), payment };
-    });
+    const feita = await runSerializableTenantTransaction(db, (tx) => gravarContaAvulsaNaTx(tx, ator, input, valida.data));
     if (feita.payment?.waiting_approval) await avisarAprovadores(db, feita.payment.request);
     return ok(feita);
   } catch (err) {
@@ -2951,6 +3056,7 @@ export async function adiarVencimentoContaAction(
   if (neg) return neg;
   const conta = await acharContaDoEmporio(db, ator, input?.entry_id);
   if (!conta) return NAO_ACHADO("Conta", "entry_id");
+  if (conta.emporio_direct) return LANCAMENTO_DIRETO();
   if (!dataValida(input?.due_date)) return fail("VALIDATION_ERROR", "Informe uma data de vencimento válida.", 422, "due_date");
   const nova = input.due_date;
 
@@ -2993,6 +3099,7 @@ export async function cancelarContaAction(
   if (neg) return neg;
   const conta = await acharContaDoEmporio(db, ator, input?.entry_id);
   if (!conta) return NAO_ACHADO("Conta", "entry_id");
+  if (conta.emporio_direct) return LANCAMENTO_DIRETO();
   const motivo = texto(input?.reason);
   if (!motivo) return fail("VALIDATION_ERROR", "Diga o motivo do cancelamento.", 422, "reason");
 

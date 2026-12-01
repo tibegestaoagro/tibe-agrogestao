@@ -76,6 +76,88 @@ export function ParteDeDinheiro() {
         <Figura id="financeiro-cobranca" />
       </Tarefa>
 
+      <Subtitulo id="conta-a-receber">Conta a receber manual</Subtitulo>
+      <Tarefa
+        paraQueServe="Cadastrar um valor que alguém vai pagar depois, em uma ou mais parcelas, sem ter vendido nada no balcão: um contrato, um serviço, um animal vendido a prazo."
+        passos={[
+          <>Em <strong>A receber</strong>, na aba <strong>Fiado</strong>, clique em <strong>Nova conta a receber</strong>. O botão é do Gestor da loja, do Financeiro, do Gerente geral e do Dono.</>,
+          <>Escolha a <strong>Loja</strong> e <strong>Quem vai pagar</strong>: <strong>Cliente do Empório</strong> (use <strong>Escolher cliente</strong>) ou <strong>Outro (nome livre)</strong>, e então digite o <strong>Nome de quem deve</strong>. Preencha a <strong>Descrição</strong>, o <strong>Subcentro de receita</strong>, o <strong>Valor total</strong> e a <strong>Emissão</strong>. O <strong>Documento</strong> (o número do contrato, da nota ou do recibo) e a <strong>Observação</strong> são opcionais.</>,
+          <>Em <strong>Parcelas</strong>, digite quantas em <strong>Dividir em</strong> e clique em <strong>Dividir em N parcelas</strong>. A primeira vence na emissão, as outras de mês em mês, e a sobra de centavos vai para a última. Cada parcela mostra o <strong>Valor da parcela</strong> e o <strong>Vencimento da parcela</strong>, que você pode mudar. A linha <strong>Soma das parcelas</strong> diz <strong>Fecha.</strong> ou <strong>Não fecha ainda.</strong>: a conta só é criada quando a soma bate com o valor total.</>,
+          <>Clique em <strong>Criar conta a receber</strong>. Se o devedor é um cliente, cada parcela aparece na linha dele no <strong>Fiado</strong> (por exemplo, “Parcela 2/3, NF 123”), conta no que ele deve e no limite de crédito, e fica na ficha dele. Se é <strong>Outro</strong>, as parcelas aparecem na seção <strong>Contas a receber avulsas</strong>, logo abaixo do fiado, com o nome, o selo <strong>Parcela 2/3</strong> e o vencimento.</>,
+          <>Para receber, clique em <strong>Receber</strong> na linha do cliente (como no fiado) ou, no devedor <strong>Outro</strong>, na linha da parcela: digite o valor (pode ser parcial), escolha <strong>Como pagou</strong> (dinheiro na gaveta ou PIX na conta da loja) e clique em <strong>Registrar recebimento</strong>. Só a parcela recebida muda: as outras seguem abertas.</>,
+          <>Para desistir da conta, clique em <strong>Cancelar conta</strong> e escreva o <strong>Motivo</strong>. Marque <strong>Cancelar também as outras parcelas deste grupo</strong> para cancelar de uma vez as que seguem abertas e sem recebimento. Nada é apagado: a conta fica no histórico.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“As parcelas somam R$ X e o valor da conta é R$ Y”",
+            fazer: "A soma das parcelas precisa ser igual ao valor total. Ajuste o valor de uma parcela, ou clique de novo em Dividir em N parcelas para refazer as linhas.",
+          },
+          {
+            quando: "O botão Cancelar conta não aparece",
+            fazer: "A parcela já recebeu alguma coisa. Cancelar vale só para parcela sem recebimento: para desfazer um recebimento, estorne-o.",
+          },
+          {
+            quando: "A conta que cadastrei não mudou o Resultado da loja",
+            fazer: "É de propósito. A conta a receber manual não entra no Resultado da Loja nesta versão: ela vale no que o cliente deve, no A receber e na projeção.",
+          },
+        ]}
+      >
+        <Figura id="conta-a-receber-nova" />
+      </Tarefa>
+
+      <Subtitulo id="previsao">Prever quando a conta será liquidada</Subtitulo>
+      <Tarefa
+        paraQueServe="Dizer quando uma conta atrasada ou combinada vai mesmo ser paga ou recebida, para o fluxo projetado cair na semana certa."
+        passos={[
+          <>Clique em <strong>Prever</strong> na linha do fiado, da conta avulsa, da conta a pagar ou na ficha do cliente. Quem tem mais de uma conta aberta escolhe qual em <strong>Conta</strong>.</>,
+          <>Escolha a <strong>Data prevista</strong> (hoje ou depois: a previsão não vai ao passado) e escreva o <strong>Motivo</strong>, que é obrigatório e fica no Histórico. Clique em <strong>Salvar previsão</strong>.</>,
+          <>A linha passa a mostrar <strong>Previsto</strong> e a data, ao lado do vencimento. O vencimento não muda, e a cobrança segue pelo vencimento: só o <strong>Fluxo projetado</strong> lê a previsão.</>,
+          <>Para tirar a previsão, abra <strong>Prever</strong> de novo, clique em <strong>Limpar previsão</strong> e escreva o motivo.</>,
+          <>Em <strong>Estatísticas</strong> › <strong>Dinheiro</strong>, uma conta cuja data (a previsão, ou o vencimento quando não há previsão) já passou sai das semanas e vai para a faixa <strong>Atrasados sem previsão</strong>: veja <Link className="underline" href={`${B}/estatisticas#dinheiro`}>Estatísticas</Link>.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“A previsão não pode ser antes de hoje”",
+            fazer: "Escolha hoje ou uma data à frente. Uma previsão que já passou não diz nada sobre o futuro: para uma conta atrasada, combine a nova data e registre.",
+          },
+          {
+            quando: "O botão Prever não aparece",
+            fazer: "Prever é do Gestor da loja, do Financeiro, do Gerente geral e do Dono. O Vendedor e o Caixa não preveem.",
+          },
+        ]}
+      >
+        <Figura id="prever-titulo" />
+      </Tarefa>
+
+      <Subtitulo id="lancamento-direto">Lançamento direto</Subtitulo>
+      <Tarefa
+        paraQueServe="Registrar uma entrada ou uma saída de dinheiro que já aconteceu, sem passar por A pagar nem por A receber: uma sobra no caixa, uma compra paga na hora."
+        passos={[
+          <>Abra <strong>Dinheiro</strong> e <strong>Hoje</strong> e clique em <strong>Lançamento direto</strong>. Só o Financeiro, o Gerente geral e o Dono veem o botão.</>,
+          <>Escolha a <strong>Loja</strong> e o <strong>Tipo</strong>: <strong>Entrada</strong> ou <strong>Saída</strong>. Preencha a <strong>Data</strong> (na gaveta é sempre hoje), o <strong>Valor</strong>, a <strong>Descrição</strong> e o <strong>Subcentro</strong> (de receita na entrada, de despesa na saída). Em <strong>Quem pagou</strong> (entrada) ou <strong>Para quem</strong> (saída), diga se foi um cliente, um fornecedor ou um nome livre, se quiser.</>,
+          <>Escolha <strong>Onde o dinheiro entra</strong> (ou <strong>De onde sai o dinheiro</strong>): a gaveta da loja, com o caixa do turno aberto, ou uma conta bancária. Clique em <strong>Lançar</strong>.</>,
+          <>Se a saída deixar uma conta bancária negativa, o painel mostra o aviso com o saldo de agora e o de depois, e o botão vira <strong>Confirmar mesmo assim</strong>. Nada foi lançado até você confirmar. Saída da gaveta sem dinheiro suficiente é recusada.</>,
+          <>O lançamento entra já liquidado, com o selo <strong>Lançamento direto</strong>: em <strong>A pagar</strong>, na lista <strong>Pago no período</strong> (saídas), e em <strong>A receber</strong>, na lista <strong>Recebido no período</strong> (entradas). O cartão <strong>Recebido no período</strong> não soma a entrada direta, e a nota do cartão diz quanto ficou de fora.</>,
+          <>Para desfazer, clique em <strong>Estornar</strong> na linha (ou na ficha do lançamento), escreva o <strong>Motivo</strong> e confirme. O dinheiro volta exatamente como estava e o lançamento fica cancelado, sem sobrar conta pendente em A pagar nem em A receber.</>,
+        ]}
+        problemas={[
+          {
+            quando: "O botão Lançamento direto não aparece",
+            fazer: "É do Financeiro, do Gerente geral e do Dono. O Gestor, o Vendedor e o Caixa não lançam.",
+          },
+          {
+            quando: "A saída da gaveta é recusada por falta de dinheiro",
+            fazer: "A gaveta não fica negativa. Escolha uma conta bancária (que pede confirmação) ou lance a sobra na gaveta antes.",
+          },
+          {
+            quando: "O lançamento direto não aparece no Resultado da Loja",
+            fazer: "É de propósito, nesta versão: ele fica gravado com o subcentro, mas fora do Resultado.",
+          },
+        ]}
+      >
+        <Figura id="lancamento-direto" />
+      </Tarefa>
+
       <Subtitulo>Antecipar o cartão</Subtitulo>
       <Tarefa
         paraQueServe="Registrar o que a adquirente pagou antes do prazo, e o custo disso."
@@ -127,6 +209,7 @@ export function ParteDeDinheiro() {
           <>O Dono ou o Gerente geral define o <strong>Teto sem aprovação (R$)</strong> em <strong>Configurações</strong>, na seção <strong>Alçada de pagamento</strong>. Sem teto, todo pagamento sai direto.</>,
           <>Quem não é Dono nem Gerente geral e paga acima do teto não paga: o aviso diz que o pagamento <strong>ficou esperando aprovação</strong>, e as contas continuam em A pagar.</>,
           <>O Dono ou o Gerente geral abre <strong>Dinheiro</strong> e <strong>Aprovações</strong> (o cartão <strong>Esperando aprovação</strong>, em Hoje, leva para lá). A aba <strong>Esperando</strong> mostra, em cada pedido, as contas, quem pediu e de onde sai o dinheiro.</>,
+          <>Embaixo de cada conta do pedido, a linha mostra o que quem pediu digitou: o <strong>Pagamento parcial</strong> (quanto de quanto), o <strong>Dinheiro a pagar</strong>, o <strong>Desconto</strong> com o motivo e os <strong>Encargos</strong> (juros, multa e outros). Aprovar paga exatamente esses valores; se o aberto da conta mudou desde o pedido, a aprovação recusa e nada é gravado.</>,
           <>Clique em <strong>Aprovar</strong> e confirme em <strong>Aprovar e pagar</strong>: o pagamento sai naquele momento, com o saldo conferido de novo. Ou clique em <strong>Recusar</strong> e escreva o <strong>Motivo</strong>.</>,
           <>Em <strong>Decididos</strong> ficam os pedidos aprovados e recusados, com quem decidiu e o motivo.</>,
         ]}
@@ -500,7 +583,8 @@ export function ParteDeEstatisticas() {
           <><strong>Posição de caixa por lugar</strong> mostra o saldo de hoje de cada gaveta, gerência e conta, e o que entrou e saiu no período do filtro.</>,
           <>Em <strong>Fluxo projetado</strong>, escolha <strong>30 dias</strong>, <strong>60 dias</strong> ou <strong>90 dias</strong>. No alto está o <strong>Saldo de hoje</strong>: a soma do dinheiro de todas as gavetas, gerências e contas bancárias.</>,
           <>O gráfico traz uma linha com o saldo ao fim de cada semana. A semana em que o saldo fica abaixo de zero ganha um ponto vermelho, e a frase diz quantas semanas ficam negativas: é o aviso de que o dinheiro aperta.</>,
-          <>Cada semana mostra o que deve entrar (fiado, parcela de cartão e cheque) e o que deve sair (contas a pagar e despesas fixas). A última coluna é o saldo ao fim da semana. O fiado e a conta que já venceram entram na <strong>Semana 1</strong>, porque ainda precisam ser recebidos e pagos.</>,
+          <>Cada semana mostra o que deve entrar (fiado, parcela de cartão e cheque) e o que deve sair (contas a pagar e despesas fixas). A última coluna é o saldo ao fim da semana. A data de cada conta é a <strong>previsão</strong>, quando há, e o vencimento quando não há. Cheque e boleto que já venceram entram na <strong>Semana 1</strong>, porque ainda precisam ser recebidos.</>,
+          <>O fiado e a conta a pagar cuja data já passou, sem previsão que a leve para a frente, não entram em semana nenhuma: ficam na faixa <strong>Atrasados sem previsão</strong>, logo abaixo da tabela, com a quantidade e o total a receber e a pagar. Essa faixa fica <strong>fora do saldo projetado</strong>. Clique em <strong>Prever</strong> na conta (veja <Link className="underline" href={`${B}/dinheiro#previsao`}>Dinheiro</Link>) e ela volta para a semana da data prevista.</>,
           <>Cada relatório tem dois botões. <strong>Baixar planilha</strong> entrega um arquivo que o Excel abre sem ajuste (colunas separadas por ponto e vírgula, números com vírgula e datas no formato dia/mês/ano). <strong>Imprimir ou salvar em PDF</strong> abre uma folha A4 em outra aba, com o nome da loja e a data de emissão: clique em <strong>Imprimir</strong> e escolha a impressora ou “Salvar como PDF”.</>,
         ]}
         problemas={[

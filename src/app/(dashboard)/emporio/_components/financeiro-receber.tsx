@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { AntecipacaoView } from "@/lib/actions/emporio-antecipacao";
-import type { AReceberView } from "@/lib/actions/emporio-financeiro";
+import type { AReceberView, TituloAvulsoAReceberView } from "@/lib/actions/emporio-financeiro";
 import { pode, type PapelContexto } from "@/lib/emporio/papel";
 import { chequeIncompleto } from "@/lib/emporio/cheque";
 import Link from "next/link";
@@ -21,7 +21,10 @@ import { noRecorte, valorDoFiadoNoRecorte } from "./recorte";
 import { BoletosLista } from "./boletos-lista";
 import { CartoesAReceber } from "./cartoes-a-receber";
 import { ChequeAcoes } from "./cheque-acoes";
-import { FiadoPorCliente } from "./fiado-por-cliente";
+import { FiadoPorCliente, type ManualDoFiado } from "./fiado-por-cliente";
+import { ContaAReceberForm } from "./conta-a-receber-form";
+import { TitulosAvulsosLista } from "./titulos-avulsos-lista";
+import { rotuloDaParcela } from "./rotulo-da-parcela";
 import type { CaixaDaLoja } from "./caixas-da-loja";
 import { CHEQUE_SITUACAO_ROTULO } from "./venda-rotulos";
 
@@ -33,7 +36,7 @@ export type AbaDaLista = "fiado" | "cheques" | "boletos" | "cartoes";
  * O que cada aba lista naquele recorte. A página soma isto para o título da aba e a tela mostra
  * a mesma lista: os dois saem daqui, para o total sempre bater com as linhas.
  */
-export function recortarReceber(dados: AReceberView, ver: VerRecorte, hoje: string, soACompletar: boolean) {
+export function recortarReceber(dados: AReceberView & { manual_titles: TituloAvulsoAReceberView[] }, ver: VerRecorte, hoje: string, soACompletar: boolean) {
   const fiado = ver ? dados.fiado.filter((c) => valorDoFiadoNoRecorte(c, ver) > 0) : dados.fiado;
   const cheques = soACompletar
     ? dados.checks.filter(chequeIncompleto)
@@ -51,7 +54,9 @@ export function recortarReceber(dados: AReceberView, ver: VerRecorte, hoje: stri
             : noRecorte(ver, hoje, p.effective_on),
       )
     : dados.cards;
-  return { fiado, cheques, boletos, cartoes };
+  // O título de cliente já está no fiado; aqui só o de devedor "outro" (nome livre), que não tem ficha.
+  const avulsos = dados.manual_titles.filter((t) => t.customer_id === null && (!ver || noRecorte(ver, hoje, t.due_date)));
+  return { fiado, cheques, boletos, cartoes, avulsos };
 }
 
 /** As quatro listas do "A receber", uma por aba: fiado por cliente, cheques em carteira, boletos e cartões por data. */
@@ -70,7 +75,10 @@ export function FinanceiroReceber({
   hoje,
   padraoId = null,
   loja = "",
+  previsoes = {},
 }: {
+  /** AAAA-MM-DD por lançamento aberto, quando houver previsão de liquidação (a página lê do banco). */
+  previsoes?: Record<string, string | null>;
   /** A aba aberta: só a lista dela é montada. */
   aba: AbaDaLista;
   /** A loja do filtro da tela (vazia: todas). */
@@ -86,7 +94,7 @@ export function FinanceiroReceber({
   antecipacoes: AntecipacaoView[];
   /** A barra de páginas das antecipações (montada na página server, que conhece a URL). */
   paginacaoAntecipacoes?: ReactNode;
-  dados: AReceberView;
+  dados: AReceberView & { manual_titles: TituloAvulsoAReceberView[] };
   papel: PapelContexto;
   /** As lojas que o recebimento pode escolher (uma só quando a tela está filtrada). */
   lojas: { id: string; name: string }[];
@@ -97,7 +105,17 @@ export function FinanceiroReceber({
   // Quem não passa em `vendedor_da_loja` (o Financeiro) recebe só por PIX, na conta.
   const soPix = !pode(papel, "vendedor_da_loja");
   const nomeDaLoja = new Map(lojas.map((l) => [l.id, l.name]));
-  const { fiado, cheques, cartoes } = recortarReceber(dados, ver, hoje, soACompletar);
+  const { fiado, cheques, cartoes, avulsos } = recortarReceber(dados, ver, hoje, soACompletar);
+  // Criar, prever e cancelar conta a receber manual: Gestor da loja, Financeiro, Gerente geral e Dono (o servidor confere de novo).
+  const podeGestao = pode(papel, "gestor_da_loja") || pode(papel, "dinheiro");
+  const manuais: Record<string, ManualDoFiado> = {};
+  for (const t of dados.manual_titles) {
+    if (t.customer_id === null) continue;
+    manuais[t.entry_id] = {
+      rotulo: [rotuloDaParcela(t) ?? "Conta a receber", t.document].filter(Boolean).join(", "),
+      installments: t.installments,
+    };
+  }
   // O endereço de volta: a mesma aba Cheques, sem o filtro dos cheques (a loja vem do topo).
   const enderecoDeTudo = "/emporio/financeiro/receber?aba=cheques";
   const trazAnteriores = ver === "hoje" && cartoes.some((p) => p.status === "a_conferir" && p.effective_on.slice(0, 10) < hoje);
@@ -108,6 +126,12 @@ export function FinanceiroReceber({
 
   return (
     <div className="space-y-8">
+      {aba === "fiado" && podeGestao && (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <ContaAReceberForm lojas={lojas} hoje={hoje} lojaInicial={loja} />
+        </div>
+      )}
+
       {aba === "fiado" && (
         <FiadoPorCliente
           clientes={fiado}
@@ -121,6 +145,25 @@ export function FinanceiroReceber({
           podeReceber
           podeMudarData={pode(papel, "dinheiro")}
           podeDarDesconto={pode(papel, "gestor_da_loja") || pode(papel, "dinheiro")}
+          manuais={manuais}
+          previsoes={previsoes}
+          podePrever={podeGestao}
+          podeCancelar={podeGestao}
+          semVazio={avulsos.length > 0}
+        />
+      )}
+
+      {aba === "fiado" && (
+        <TitulosAvulsosLista
+          titulos={avulsos}
+          previsoes={previsoes}
+          hoje={hoje}
+          caixas={caixas}
+          usuarioId={usuarioId}
+          soPix={soPix}
+          podeReceber
+          podePrever={podeGestao}
+          podeCancelar={podeGestao}
         />
       )}
 

@@ -12,6 +12,59 @@ import { buildPaymentRequestEmailHtml } from "@/lib/email-templates";
  * não se importarem em círculo.
  */
 
+/** O que o pedido guardou para UMA conta (valor, desconto e encargos): é exatamente o que a aprovação paga. */
+export type ValorDoPedidoView = {
+  entry_id: string;
+  amount: number;
+  discount: number | null;
+  discount_reason: string | null;
+  interest: number | null;
+  fine: number | null;
+  other_charges: number | null;
+};
+
+/** O que o pedido guardou por conta (2b-2, aditivo): os valores e as origens do dinheiro. Nulo quando não guardou nada (a aprovação paga o aberto). */
+export type PayInputDoPedidoView = {
+  valores: ValorDoPedidoView[];
+  origens: { establishment_id: string | null; bank_account_id: string | null; amount: number }[];
+};
+
+const numOuNulo = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** Lê o JSON gravado em `pay_input` para o contrato tipado; formato desconhecido vira nulo. */
+export function lerPayInputDoPedido(bruto: unknown): PayInputDoPedidoView | null {
+  if (!bruto || typeof bruto !== "object" || Array.isArray(bruto)) return null;
+  const o = bruto as { valores?: unknown; origens?: unknown };
+  const valores = (Array.isArray(o.valores) ? o.valores : []).flatMap((x): ValorDoPedidoView[] => {
+    if (!x || typeof x !== "object") return [];
+    const v = x as Record<string, unknown>;
+    if (typeof v.entry_id !== "string") return [];
+    return [
+      {
+        entry_id: v.entry_id,
+        amount: numOuNulo(v.amount) ?? 0,
+        discount: numOuNulo(v.discount),
+        discount_reason: typeof v.discount_reason === "string" ? v.discount_reason : null,
+        interest: numOuNulo(v.interest),
+        fine: numOuNulo(v.fine),
+        other_charges: numOuNulo(v.other_charges),
+      },
+    ];
+  });
+  const origens = (Array.isArray(o.origens) ? o.origens : []).flatMap((x): PayInputDoPedidoView["origens"] => {
+    if (!x || typeof x !== "object") return [];
+    const v = x as { from?: { establishment_id?: unknown; bank_account_id?: unknown }; amount?: unknown };
+    return [
+      {
+        establishment_id: typeof v.from?.establishment_id === "string" ? v.from.establishment_id : null,
+        bank_account_id: typeof v.from?.bank_account_id === "string" ? v.from.bank_account_id : null,
+        amount: numOuNulo(v.amount) ?? 0,
+      },
+    ];
+  });
+  return valores.length > 0 || origens.length > 0 ? { valores, origens } : null;
+}
+
 export type PedidoDePagamentoView = {
   id: string;
   status: "pendente" | "aprovado" | "recusado";
@@ -25,6 +78,7 @@ export type PedidoDePagamentoView = {
   last_failure: string | null;
   decided_by: { name: string } | null;
   decided_at: string | null;
+  pay_input: PayInputDoPedidoView | null;
 };
 
 type PedidoRow = Prisma.EmporioPaymentRequestGetPayload<{ include: { requested_by: { select: { id: true; name: true } } } }>;
@@ -120,6 +174,7 @@ export async function viewsDosPedidos(db: TenantPrismaClient, linhas: PedidoRow[
       last_failure: l.last_failure,
       decided_by: l.decided_by_user_id ? { name: decisores.get(l.decided_by_user_id) ?? "Usuário" } : null,
       decided_at: isoOrNull(l.decided_at),
+      pay_input: lerPayInputDoPedido(l.pay_input),
     };
   });
 }

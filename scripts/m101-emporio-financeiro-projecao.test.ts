@@ -701,10 +701,15 @@ async function secao4() {
 
   console.log("  (b) a receber: fiado, acordo, cartão e cheque");
   const s1 = v30?.weeks?.[0] as Semana;
-  check("semana 1, fiado: o vencido de 30, a parcela de acordo vencida de 20 e o fiado da Loja 2 (10) somam 60", perto(s1?.receivables?.fiado, 60), j(s1?.receivables));
+  // C19: o vencido (30) e a parcela de acordo vencida (20) saem das semanas e vão para a faixa dos atrasados; a semana 1 guarda
+  // só o que vence hoje ou depois: o fiado da Loja 2 (10, daqui a 2 dias).
+  check("semana 1, fiado: só o fiado da Loja 2 (10), que vence daqui a 2 dias; o vencido (30) e a parcela de acordo vencida (20) não estão nela", perto(s1?.receivables?.fiado, 10), j(s1?.receivables));
+  check("faixa dos atrasados: a receber 50 (o vencido de 30 e a parcela de acordo de 20), a pagar 70 (a compra vencida), 3 contas, fora do saldo",
+    perto(v30?.overdue?.receivables, 50) && perto(v30?.overdue?.payables, 70) && v30?.overdue?.count === 3, j(v30?.overdue));
   const s3 = semanaDe(v30, 20);
   check("o fiado que vence em 20 dias cai na semana 3 (14 a 20): 50", s3?.numero === 3 && perto(s3?.receivables?.fiado, 50), j(s3));
-  check("a parcela de acordo de daqui a 35 dias não entra na janela de 30", perto(somaSemanas(v30, (s) => s.receivables?.fiado), 110), String(somaSemanas(v30, (s) => s.receivables?.fiado)));
+  // Antes 110 (30 + 20 + 10 + 50); os 50 vencidos agora estão na faixa (C19). Se a parcela de 35 dias entrasse na janela, daria 80.
+  check("a parcela de acordo de daqui a 35 dias não entra na janela de 30: as semanas somam 60 (Loja 2 10 + fiado de 20 dias 50)", perto(somaSemanas(v30, (s) => s.receivables?.fiado), 60), String(somaSemanas(v30, (s) => s.receivables?.fiado)));
   check("o cartão que vence hoje NÃO entra (já está no saldo): semana 1 sem cartão", perto(s1?.receivables?.cards, 0), j(s1?.receivables));
   const s2 = semanaDe(v30, 10);
   check("o cartão que vence em 10 dias entra na semana 2, pelo líquido", s2?.numero === 2 && perto(s2?.receivables?.cards, X.cartaoDez), `${j(s2?.receivables)} esperado ${X.cartaoDez}`);
@@ -721,7 +726,7 @@ async function secao4() {
   check("90 dias: 200 com 13 semanas", p90.status === 200 && p90.corpo?.data?.weeks?.length === 13, `${p90.status} ${p90.corpo?.data?.weeks?.length}`);
 
   console.log("  (c) a pagar");
-  check("semana 1, a pagar: a conta vencida (70) e a despesa fixa que vence daqui a 3 dias (100)", perto(s1?.payables?.entries, 170), j(s1?.payables));
+  check("semana 1, a pagar: só a despesa fixa que vence daqui a 3 dias (100); a conta vencida (70) está na faixa dos atrasados", perto(s1?.payables?.entries, 100), j(s1?.payables));
   check("semana 2, a pagar: a conta que vence em 8 dias (150)", perto(s2?.payables?.entries, 150), j(s2?.payables));
   check("nenhuma estimativa de despesa fixa onde não há modelo automático", perto(somaSemanas(v30, (s) => s.payables?.fixed_estimated), 0));
 
@@ -744,7 +749,7 @@ async function secao4() {
     check(`${rotulo} dias: cada semana fecha com o anterior mais recebimentos menos pagamentos`, fecha, detalhe);
     check(`${rotulo} dias: o total de cada lado é a soma das partes e o closing_balance é o da última semana`, totaisOk && perto(v?.closing_balance, anterior), j([v?.closing_balance, anterior]));
   }
-  check("a semana 1 parte do saldo de hoje: closing = abertura + 60 - 170", perto(s1?.closing_balance, n(v30?.opening_balance) + n(s1?.receivables?.total) - n(s1?.payables?.total)));
+  check("a semana 1 parte do saldo de hoje: closing = abertura + 10 - 100 (os atrasados ficam fora do saldo)", perto(s1?.closing_balance, n(v30?.opening_balance) + n(s1?.receivables?.total) - n(s1?.payables?.total)));
 
   console.log("  (e) por loja");
   const pL2 = await proj(P, P.tok.fin, `?days=30&establishment_id=${P.L2}`);
@@ -756,7 +761,9 @@ async function secao4() {
   const pL1 = await proj(P, P.tok.fin, `?days=30&establishment_id=${P.L1}`);
   const vL1 = pL1.corpo?.data as Dado;
   check("o saldo da Loja 1 é gaveta (200) mais gerência (50): 250, sem a conta bancária", pL1.status === 200 && perto(vL1?.opening_balance, 250), `${pL1.status} ${vL1?.opening_balance}`);
-  check("a Loja 1 não traz o fiado da Loja 2 (semana 1 com 50)", perto(vL1?.weeks?.[0]?.receivables?.fiado, 50), j(vL1?.weeks?.[0]?.receivables));
+  // Antes a semana 1 da Loja 1 trazia 50 (30 + 20 vencidos); agora eles estão na faixa. O fiado de 10 da Loja 2 (daqui a 2 dias)
+  // cairia na semana 1 se vazasse: a semana 1 tem de ficar em 0 e a faixa da Loja 1 em 50 (sem o 10 da Loja 2).
+  check("a Loja 1 não traz o fiado da Loja 2: semana 1 com 0 e atrasados com 50", perto(vL1?.weeks?.[0]?.receivables?.fiado, 0) && perto(vL1?.overdue?.receivables, 50), j([vL1?.weeks?.[0]?.receivables, vL1?.overdue]));
 
   console.log("  (f) as recusas");
   const d45 = await proj(P, P.tok.fin, "?days=45");

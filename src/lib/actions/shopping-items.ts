@@ -499,6 +499,8 @@ export async function registrarCompraDoItemAction(
     establishment_id?: string | null;
     /** Só no caminho da loja: de onde saiu o dinheiro. Com ele a compra é à vista; sem ele, a prazo (contas a pagar da loja). */
     paid_from?: { establishment_id?: string | null; bank_account_id?: string | null; cash_register_id?: string | null } | null;
+    /** Q402: confirma que a conta bancária de `paid_from` pode ficar negativa (só caminho da loja). */
+    confirmar_saldo_negativo?: boolean;
     /** Obrigatório no caminho da loja (a compra do Empório exige quem comprou). */
     ator?: Ator;
     contact_id?: string | null;
@@ -617,6 +619,7 @@ async function registrarCompraDoItemNaLoja(
     quantity?: number | null;
     property_id?: string | null;
     paid_from?: { establishment_id?: string | null; bank_account_id?: string | null; cash_register_id?: string | null } | null;
+    confirmar_saldo_negativo?: boolean;
     ator?: Ator;
     recorded_by_user_id?: string | null;
     contact_id?: string | null;
@@ -678,8 +681,9 @@ async function registrarCompraDoItemNaLoja(
       ? { kind: "a_vista", paid_from: input.paid_from }
       : { kind: "a_prazo", due_date: input.due_date ?? input.occurred_at ?? new Date() },
     notes: input.notes ?? null,
+    confirmar_saldo_negativo: input.confirmar_saldo_negativo,
   });
-  if (!compra.ok) return fail(compra.code, compra.message, compra.status, compra.field);
+  if (!compra.ok) return fail(compra.code, compra.message, compra.status, compra.field, compra.details);
 
   await db.shoppingItem.update({
     where: { id: item.id },

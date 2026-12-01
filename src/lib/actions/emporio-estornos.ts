@@ -47,7 +47,7 @@ class RecusaEstorno extends Error {
   }
 }
 
-const ORIGENS_ESTORNAVEIS = ["pagamento_despesa", "recebimento_fiado"] as const;
+const ORIGENS_ESTORNAVEIS = ["pagamento_despesa", "recebimento_fiado", "lancamento_direto"] as const;
 
 export type EstornoInput = {
   /** Sem ele, estorna o que falta da baixa. Só na baixa avulsa (a liquidação estorna tudo). */
@@ -169,6 +169,8 @@ async function executarEstornos(
      * absorvida por acordo (cancelada) também aceita o estorno. O resto (teto, `reversed_at`, reabrir) é o mesmo.
      */
     semDinheiro?: boolean;
+    /** C18: só o estorno do lançamento direto (`estornarBaixaNaTransacao`) mexe na baixa de um título direto. */
+    doLancamentoDireto?: boolean;
   },
 ): Promise<string> {
   const leitor = tx as unknown as TenantPrismaClient;
@@ -191,6 +193,9 @@ async function executarEstornos(
     if (!original) throw new RecusaEstorno(NAO_ACHADO("Baixa"));
     if (original.entry.related_module !== "emporio") {
       throw new RecusaEstorno(fail("NOT_EMPORIO", "Essa baixa não é do Empório: estorne pelo Financeiro da fazenda.", 422));
+    }
+    if (original.entry.emporio_direct && !ctx.doLancamentoDireto) {
+      throw new RecusaEstorno(fail("DIRECT_ENTRY", "Este é um lançamento direto: estorne pelo lançamento.", 422));
     }
     if (centavos(decToNum(original.amount) ?? 0) <= 0 || original.reverses_payment_id) {
       throw new RecusaEstorno(fail("PAYMENT_IS_REVERSAL", "Essa linha já é um estorno: não se estorna um estorno.", 422));
@@ -398,6 +403,38 @@ export async function estornarBaixaSemDinheiroNaTransacao(
   }
 }
 
+/**
+ * Task 8 (C18): o estorno COM dinheiro por dentro de OUTRA transação, para o lançamento direto estornar a baixa e
+ * cancelar o título de uma vez. Mesma regra do estorno público (inverso exato do movimento, teto, saldo da gaveta e
+ * da conta), na data de hoje; o papel e o motivo são de quem chama. Devolve a recusa para o chamador abortar a dele.
+ */
+export async function estornarBaixaNaTransacao(
+  tx: Tx,
+  ator: Ator,
+  paymentId: string,
+  motivo: string,
+  chave: string,
+  confirmarSaldoNegativo?: boolean,
+): Promise<ActionResult<{ settlement_id: string }>> {
+  const agora = new Date();
+  try {
+    const id = await executarEstornos(tx, ator, [{ paymentId, amountCent: null }], {
+      motivo,
+      chave,
+      dia: hojeEmBrasilia(agora),
+      instante: agora,
+      confirmar: confirmarSaldoNegativo,
+      campoDoValor: "amount",
+      daLiquidacao: null,
+      doLancamentoDireto: true,
+    });
+    return ok({ settlement_id: id });
+  } catch (err) {
+    if (err instanceof RecusaEstorno) return err.recusa;
+    throw err;
+  }
+}
+
 function encargosInvertidos(o: { interest_amount: unknown; fine_amount: unknown; other_charges_amount: unknown; discount_amount: unknown }) {
   if (!temEncargosOuDesconto(o)) return {};
   const inv = (v: unknown) => {
@@ -416,7 +453,7 @@ function carregarBaixa(tx: Tx, id: string) {
   return tx.financialPayment.findFirst({
     where: { id },
     include: {
-      entry: { select: { id: true, related_module: true, status: true, amount: true, entry_type: true, establishment_id: true } },
+      entry: { select: { id: true, related_module: true, status: true, amount: true, entry_type: true, establishment_id: true, emporio_direct: true } },
       cash_movements: true,
       reversals: { select: { amount: true } },
     },

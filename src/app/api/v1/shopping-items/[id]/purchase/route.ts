@@ -42,6 +42,8 @@ const schema = z.object({
       cash_register_id: z.string().nullish(),
     })
     .nullish(),
+  /** Q402: confirma que a conta bancária de `paid_from` pode ficar negativa. */
+  confirmar_saldo_negativo: z.boolean().optional(),
   contact_id: z.string().nullish(),
   contact_name: z.string().nullish(),
   occurred_at: z.string().datetime().nullish(),
@@ -83,7 +85,7 @@ async function POSTHandler(request: Request, props: { params: Promise<{ id: stri
     due_date: parsed.data.due_date ? new Date(parsed.data.due_date) : null,
     recorded_by_user_id: g.user.id,
   });
-  if (!result.ok) return apiError(result.code, result.message, result.status, result.field);
+  if (!result.ok) return apiError(result.code, result.message, result.status, result.field, result.details);
 
   return apiOk(result.data, {}, { status: 201 });
 }

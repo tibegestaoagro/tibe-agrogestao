@@ -23,6 +23,7 @@ import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import type { FornecedorEscolhido } from "@/lib/actions/emporio-fornecedores";
 import { UNIDADE_BASE_SUFIXO, numeroBr } from "./formato";
 import { EscolherFornecedor } from "./escolher-fornecedor";
+import { AvisoDeSaldoNegativo, lerSaldoNegativo, type SaldoNegativo } from "./saldo-negativo";
 
 /**
  * "Nova compra" (F2a, Q38, Q61 a Q63, Q70).
@@ -134,6 +135,7 @@ export function CompraForm({
   // quem não vê as contas (o Vendedor) recebe só a gaveta.
   const [lugar, setLugar] = useState("");
   const [caixa, setCaixa] = useState("");
+  const [saldoNegativo, setSaldoNegativo] = useState<(SaldoNegativo & { assinatura: string }) | null>(null);
   const [dinheiroDaCasa, setDinheiroDaCasa] = useState<{
     contas: { id: string; nome: string; saldo: number }[];
     caixas: CaixaDaLoja[];
@@ -169,6 +171,7 @@ export function CompraForm({
     setParcelas([]);
     setNParcelas("2");
     setPrimeiroVenc("");
+    setSaldoNegativo(null);
     err.limparTudo();
   }
 
@@ -284,7 +287,7 @@ export function CompraForm({
 
     err.limparTudo();
     setLoading(true);
-    const res = await apiPost("/api/v1/emporio/purchases", {
+    const corpo = {
       operation_key: (chave.current ??= crypto.randomUUID()),
       establishment_id: loja,
       supplier_id: fornecedor?.id ?? null,
@@ -310,12 +313,24 @@ export function CompraForm({
                 : null,
             },
           }),
-    });
+    };
+    // A confirmação vale só para este mesmo corpo: mudou o valor, a conta ou a loja, o aviso volta a ser pedido.
+    const assinatura = JSON.stringify(corpo);
+    const confirmou = saldoNegativo !== null && saldoNegativo.assinatura === assinatura;
+    const res = await apiPost("/api/v1/emporio/purchases", { ...corpo, ...(confirmou ? { confirmar_saldo_negativo: true } : {}) });
     setLoading(false);
     if (!res.ok) {
+      const saldoDaConta = lerSaldoNegativo(res);
+      if (saldoDaConta) {
+        // Nada foi gravado: o aviso pede a confirmação e o mesmo botão reenvia com ela.
+        setSaldoNegativo({ ...saldoDaConta, assinatura });
+        return;
+      }
+      setSaldoNegativo(null);
       err.doServidor(res);
       return;
     }
+    setSaldoNegativo(null);
     chave.current = null;
     setOpen(false);
     reiniciar();
@@ -334,12 +349,13 @@ export function CompraForm({
         if (!o) err.limparTudo();
       }}
       onSubmit={submit}
-      submitLabel="Registrar compra"
+      submitLabel={saldoNegativo ? "Confirmar mesmo assim" : "Registrar compra"}
       pending={loading}
       error={err.global}
       focarCampoId={err.focarCampoId}
       tentativa={err.tentativa}
     >
+      {saldoNegativo && <AvisoDeSaldoNegativo saldo={saldoNegativo} />}
       <Field label="Loja" required id={err.idDe("establishment_id")} error={err.erros.establishment_id}>
         {({ id, ...aria }) => (
           <Select

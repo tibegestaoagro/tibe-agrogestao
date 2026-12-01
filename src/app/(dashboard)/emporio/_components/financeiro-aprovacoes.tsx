@@ -34,6 +34,42 @@ const STATUS: Record<PedidoDePagamentoView["status"], { rotulo: string; variante
 
 const ORDEM_RECUSA = ["reason"] as const;
 
+/** O que o pedido guardou para UMA conta (valor, desconto e encargos): é exatamente o que a aprovação paga. */
+export type ValorGuardado = {
+  entry_id: string;
+  amount: number;
+  discount: number | null;
+  discount_reason: string | null;
+  interest: number | null;
+  fine: number | null;
+  other_charges: number | null;
+};
+/** Os valores guardados e quantas origens o pedido dividiu, por id do pedido. */
+export type GuardadoDoPedido = { valores: ValorGuardado[]; origens: number };
+
+/** A linha embaixo da conta: o valor guardado, o desconto com o motivo e os encargos. Nada, se o pedido não guardou nada dela. */
+function DetalheDoValor({ v, aberto }: { v: ValorGuardado; aberto: number }) {
+  const ajustado = (v.discount ?? 0) > 0 || (v.interest ?? 0) > 0 || (v.fine ?? 0) > 0 || (v.other_charges ?? 0) > 0;
+  const encargos = [
+    (v.interest ?? 0) > 0 ? `juros ${reaisBr(v.interest as number)}` : null,
+    (v.fine ?? 0) > 0 ? `multa ${reaisBr(v.fine as number)}` : null,
+    (v.other_charges ?? 0) > 0 ? `outros ${reaisBr(v.other_charges as number)}` : null,
+  ].filter(Boolean);
+  return (
+    <span className="block basis-full text-xs text-texto-secundario" data-valor-guardado={v.entry_id}>
+      {ajustado ? "Dinheiro a pagar" : v.amount < aberto ? "Pagamento parcial" : "Valor a pagar"}: {reaisBr(v.amount)}
+      {!ajustado && v.amount < aberto ? ` de ${reaisBr(aberto)}` : ""}
+      {(v.discount ?? 0) > 0 && (
+        <>
+          . Desconto {reaisBr(v.discount as number)}
+          {v.discount_reason ? ` (${v.discount_reason})` : ""}
+        </>
+      )}
+      {encargos.length > 0 && <>. Encargos: {encargos.join(", ")}</>}
+    </span>
+  );
+}
+
 const CLASSE_TEXTAREA =
   "flex min-h-24 w-full rounded-lg border border-borda-campo bg-superficie px-3 py-2 text-base shadow-sm " +
   "transition-colors placeholder:text-texto-discreto sm:text-sm " +
@@ -170,7 +206,10 @@ export function FinanceiroAprovacoes({
   pedidos,
   podeDecidir,
   decididos,
+  guardados = {},
 }: {
+  /** Os valores por conta que cada pedido guardou (a página lê do banco: a view do pedido não os traz). */
+  guardados?: Record<string, GuardadoDoPedido>;
   pedidos: PedidoDePagamentoView[];
   podeDecidir: boolean;
   decididos: boolean;
@@ -189,6 +228,7 @@ export function FinanceiroAprovacoes({
     <ul className="space-y-3">
       {pedidos.map((p) => {
         const s = STATUS[p.status];
+        const guardado = guardados[p.id];
         return (
           <li key={p.id} className="rounded-lg border border-borda bg-superficie p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -199,6 +239,7 @@ export function FinanceiroAprovacoes({
                 </p>
                 <p className="text-sm text-texto-secundario">
                   Sai de {p.from.kind === "gaveta" ? "gaveta" : "conta"}: {p.from.name}
+                  {guardado && guardado.origens > 1 ? `, dividido em ${guardado.origens} origens` : ""}
                 </p>
               </div>
               <Badge variant={s.variante}>{s.rotulo}</Badge>
@@ -216,6 +257,9 @@ export function FinanceiroAprovacoes({
                     {e.due_date ? `, vence ${dataBr(e.due_date)}` : ""}
                   </span>
                   <span className="shrink-0 text-texto">{reaisBr(e.amount)}</span>
+                  {guardado?.valores.filter((v) => v.entry_id === e.entry_id).map((v) => (
+                    <DetalheDoValor key={v.entry_id} v={v} aberto={e.amount} />
+                  ))}
                 </li>
               ))}
             </ul>

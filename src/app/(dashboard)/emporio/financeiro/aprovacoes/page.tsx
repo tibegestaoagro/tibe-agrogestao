@@ -7,7 +7,7 @@ import { veAPagina } from "@/lib/emporio/paginas";
 import { listarPedidosDePagamentoAction } from "@/lib/actions/emporio-aprovacoes";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
-import { FinanceiroAprovacoes } from "../../_components/financeiro-aprovacoes";
+import { FinanceiroAprovacoes, type GuardadoDoPedido } from "../../_components/financeiro-aprovacoes";
 import { Paginacao, paginaDaUrl } from "../../_components/paginacao";
 import { PaginacaoDaUrl } from "../../_components/paginacao-da-url";
 import { TAMANHOS_DE_PAGINA, lerPaginacaoDaUrl } from "../../_components/paginacao-opcoes";
@@ -41,6 +41,11 @@ export default async function FinanceiroAprovacoesPage({
       : { status: "decididos", before: before || undefined, before_id: (before && beforeId) || undefined },
   );
   const pedidos = res.ok ? res.data.linhas : [];
+  // O que cada pedido guardou por conta (valor parcial, desconto, encargos, origens) vem na view (`pay_input`).
+  const guardados: Record<string, GuardadoDoPedido> = {};
+  for (const p of pedidos) {
+    if (p.pay_input) guardados[p.id] = { valores: p.pay_input.valores, origens: p.pay_input.origens.length };
+  }
   // O cursor leva a data e o id do último: dois decididos no mesmo instante não se perdem na emenda.
   const ultimoPedido = res.ok && pedidos.length === res.data.per_page ? pedidos[pedidos.length - 1] : null;
   const ultimo = ultimoPedido?.decided_at ?? null;
@@ -77,7 +82,12 @@ export default async function FinanceiroAprovacoesPage({
         <PaginacaoDaUrl porPagina={porPagina} chavePorPagina="por_pagina" chavePagina="pagina" />
       )}
       {res.ok ? (
-        <FinanceiroAprovacoes pedidos={pedidos} podeDecidir={pode(papel, "conta")} decididos={status === "decididos"} />
+        <FinanceiroAprovacoes
+          pedidos={pedidos}
+          guardados={guardados}
+          podeDecidir={pode(papel, "conta")}
+          decididos={status === "decididos"}
+        />
       ) : (
         <EmptyState titulo="Não foi possível ler os pedidos">{res.message}</EmptyState>
       )}

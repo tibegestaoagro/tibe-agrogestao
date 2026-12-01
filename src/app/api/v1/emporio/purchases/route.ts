@@ -47,6 +47,7 @@ const criarSchema = z.object({
     { error: "Informe o pagamento." },
   ).nullish(),
   notes: z.string().nullish(),
+  confirmar_saldo_negativo: z.boolean().optional(),
 });
 
 async function GETHandler(request: Request) {
@@ -78,7 +79,7 @@ async function POSTHandler(request: Request) {
   if (!parsed.success) return apiErroDeZod(parsed.error);
 
   const res = await criarCompraAction(g.db, g.user, { ...parsed.data, payment: parsed.data.payment ?? undefined });
-  if (!res.ok) return apiError(res.code, res.message, res.status, res.field);
+  if (!res.ok) return apiError(res.code, res.message, res.status, res.field, res.details);
   // Chave repetida: a compra já gravada, 200, sem escrever nada.
   const { replayed, ...compra } = res.data;
   return apiOk(compra, {}, replayed ? undefined : { status: 201 });

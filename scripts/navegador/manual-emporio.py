@@ -31,6 +31,7 @@
 # sessao: vendedor_centro vendedor.centro.demo.emporio@example.com
 # sessao: caixa vendedor.rodovia.demo.emporio@example.com
 import base64
+import datetime
 import json
 import os
 
@@ -1748,6 +1749,86 @@ figura("receber-lote", "dono", "/emporio/financeiro/receber", [
     (2, "M.L('Como pagaram')", "o campo Como pagaram"),
     (3, SUBMIT_DO_PAINEL, "o botao com o total"),
 ], estado=estado_receber_lote, hd=1000, hc=1500)
+
+# --- Entrega 2b-2: conta a receber manual, previsao e lancamento direto ----------------------------------
+
+def escolher_subcentro_de(rotulo, nome):
+    """Como escolher_subcentro_no_painel, para o campo cujo rotulo e `rotulo` ('Subcentro de receita' e 'Subcentro de despesa')."""
+    abrir = "(() => { const raiz = document.querySelector('[role=dialog]'); const l = raiz && Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + json.dumps(rotulo) + "); const b = l && document.getElementById(l.htmlFor); if (!b || b.disabled) return false; if (b.getAttribute('aria-expanded') !== 'true') b.click(); return true; })()"
+    if not esperar(lambda: js(abrir), 40):
+        return "SEM SELETOR"
+    if not esperar(lambda: js("!!document.querySelector('[role=dialog] input[type=search]')"), 10):
+        return "LISTA NAO ABRIU"
+    js("(() => { const el = document.querySelector('[role=dialog] input[type=search]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + json.dumps(nome) + "); el.dispatchEvent(new Event('input', { bubbles: true })); })()")
+    time.sleep(0.8)
+    linha = "Array.from(document.querySelectorAll('[role=dialog] [role=option]')).find(o => o.innerText.replace(/\\u00a0/g, ' ').trim().includes(" + json.dumps(nome) + "))"
+    if not esperar(lambda: js("!!(" + linha + ")"), 10):
+        return "SEM OPCAO"
+    js("(" + linha + ").click()")
+    time.sleep(0.8)
+    return True
+
+
+def estado_conta_a_receber_nova():
+    clicar("Nova conta a receber")
+    esperar(painel_aberto, 20)
+    time.sleep(1.5)
+    confere("conta-a-receber-nova: loja escolhida", escolher("Loja", "Loja Centro") is True)
+    confere("conta-a-receber-nova: devedor Outro", escolher("Quem vai pagar", "Outro (nome livre)") is True)
+    preencher("Nome de quem deve", "Sítio Boa Esperança")
+    preencher("Descrição", "Venda de uma égua")
+    confere("conta-a-receber-nova: subcentro de receita", escolher_subcentro_de("Subcentro de receita", "Receitas a classificar") is True)
+    preencher("Valor total (R$)", "3.000,00")
+    preencher("Documento", "NF 123")
+    time.sleep(0.5)
+    preencher("Dividir em", "3")
+    confere("conta-a-receber-nova: dividiu em 3", bool(clicar_no_texto("Dividir em N parcelas")))
+    time.sleep(1)
+    confere("conta-a-receber-nova: a soma fecha", "Fecha." in (js("(() => { const d = document.querySelector('[role=dialog]'); return d ? d.innerText : ''; })()") or ""))
+
+
+figura("conta-a-receber-nova", "dono", "/emporio/financeiro/receber", [
+    (1, "M.L('Quem vai pagar')", "o campo Quem vai pagar"),
+    (2, "M.L('Subcentro de receita')", "o campo Subcentro de receita"),
+    (3, "M.B('Dividir em N parcelas')", "o botao Dividir em N parcelas"),
+    (4, "document.querySelector('[role=dialog] [role=status]')", "a linha Soma das parcelas"),
+], estado=estado_conta_a_receber_nova, hd=1700, hc=2300)
+
+
+def estado_prever_titulo():
+    clicar_na_linha("Chácara Três Irmãos", "Prever")
+    esperar(painel_aberto, 20)
+    time.sleep(1.5)
+    preencher("Data prevista", (datetime.date.today() + datetime.timedelta(days=10)).isoformat())
+    preencher("Motivo", "O cliente combinou o pagamento")
+    time.sleep(0.8)
+
+
+figura("prever-titulo", "dono", "/emporio/financeiro/receber", [
+    (1, "M.L('Data prevista')", "o campo Data prevista"),
+    (2, "M.L('Motivo')", "o campo Motivo"),
+    (3, SUBMIT_DO_PAINEL, "o botao Salvar previsao"),
+], estado=estado_prever_titulo, hd=700, hc=900)
+
+
+def estado_lancamento_direto():
+    clicar("Lançamento direto")
+    esperar(painel_aberto, 20)
+    time.sleep(1.5)
+    confere("lancamento-direto: loja escolhida", escolher("Loja", "Loja Centro") is True)
+    preencher("Valor (R$)", "420,00")
+    preencher("Descrição", "Compra de lenha paga na hora")
+    confere("lancamento-direto: subcentro de despesa", escolher_subcentro_de("Subcentro de despesa", "A classificar") is True)
+    time.sleep(0.5)
+
+
+figura("lancamento-direto", "dono", "/emporio/financeiro", [
+    (1, "M.L('Tipo')", "o campo Tipo"),
+    (2, "M.L('Valor (R$)')", "o campo Valor"),
+    (3, "M.L('Subcentro de despesa')", "o campo Subcentro"),
+    (4, "M.L('De onde sai o dinheiro')", "o campo De onde sai o dinheiro"),
+    (5, SUBMIT_DO_PAINEL, "o botao Lancar"),
+], estado=estado_lancamento_direto, hd=1400, hc=1900)
 
 fim_das_figuras = None
 

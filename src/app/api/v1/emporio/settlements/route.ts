@@ -33,7 +33,8 @@ const receber = z.object({
   received_on: dataIso.nullish(),
   linhas: z.array(
     z.object({
-      customer_id: z.string({ error: "Escolha o cliente da linha." }).min(1, "Escolha o cliente da linha."),
+      // Nulo só vale na linha de um título sem cliente (devedor "outro", C15): a action recusa a linha sem cliente e sem `entry_id`.
+      customer_id: z.string({ error: "Escolha o cliente da linha." }).min(1, "Escolha o cliente da linha.").nullish(),
       entry_id: z.string().nullish(),
       method: z.string({ error: "Escolha o meio da linha." }).min(1, "Escolha o meio da linha."),
       amount: z.number({ error: "Informe o valor da linha." }),

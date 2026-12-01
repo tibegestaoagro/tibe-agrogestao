@@ -536,8 +536,17 @@ async function secao3() {
 
   const venc = await avista(A.tok.gestor, 20, { bank_account_id: A.conta });
   void venc;
+  const kAntesSemSaldo = await contagens();
   const semSaldo = await avista(A.tok.gestor, 9_999_999, { bank_account_id: A.conta });
-  check("à vista da conta sem saldo: 409 INSUFFICIENT_CASH", erro(semSaldo, 409, "INSUFFICIENT_CASH"), `${semSaldo.status} ${j(semSaldo.corpo)}`);
+  // Q402 (2b-2): a conta bancária sem saldo deixa de ser INSUFFICIENT_CASH: pede confirmação (a gaveta segue recusando).
+  const detSaldo = semSaldo.corpo?.error?.details;
+  check(
+    "à vista da conta sem saldo: 409 SALDO_NEGATIVO_CONFIRMAR em paid_from, com os dois números em details",
+    erro(semSaldo, 409, "SALDO_NEGATIVO_CONFIRMAR", "paid_from") && typeof detSaldo?.saldo_atual === "number" &&
+      Math.abs(detSaldo.saldo_resultante - (detSaldo.saldo_atual - 9_999_999)) < 0.005 && detSaldo.saldo_resultante < 0,
+    `${semSaldo.status} ${j(semSaldo.corpo)}`,
+  );
+  check("e a recusa que pede confirmação não gravou nada (compra, conta, pagamento, movimento)", (await contagens()) === kAntesSemSaldo, `${kAntesSemSaldo} -> ${await contagens()}`);
   const semSaldoGav = await avista(A.tok.gestor, 9_999_999, { establishment_id: A.L1 });
   check("à vista da gaveta sem saldo: 409 INSUFFICIENT_CASH", erro(semSaldoGav, 409, "INSUFFICIENT_CASH"), `${semSaldoGav.status} ${j(semSaldoGav.corpo)}`);
 

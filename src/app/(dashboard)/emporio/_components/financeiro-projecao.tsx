@@ -90,6 +90,23 @@ export function FluxoProjetadoTabela({ fluxo }: { fluxo: FluxoProjetadoView }) {
           ))}
         </TableBody>
       </Table>
+      {fluxo.overdue.count > 0 && (
+        <section
+          data-testid="atrasados-sem-previsao"
+          aria-labelledby="titulo-atrasados"
+          className="space-y-2 rounded-lg border border-atencao-tinta/30 bg-atencao-suave p-5"
+        >
+          <h3 id="titulo-atrasados" className="text-base font-semibold text-atencao-tinta">
+            Atrasados sem previsão
+          </h3>
+          <p className="text-sm text-atencao-tinta">
+            {fluxo.overdue.count} {fluxo.overdue.count === 1 ? "conta" : "contas"} com a data já passada: a receber{" "}
+            <span className="whitespace-nowrap font-medium">{reaisBr(fluxo.overdue.receivables)}</span>, a pagar{" "}
+            <span className="whitespace-nowrap font-medium">{reaisBr(fluxo.overdue.payables)}</span>. Ficam fora das semanas e do saldo
+            projetado. Use Prever na conta para ela voltar à semana certa.
+          </p>
+        </section>
+      )}
       <SemVencimentoBloco r={fluxo.without_due} />
       {fluxo.notes.length > 0 && (
         <ul className="space-y-1 text-sm text-texto-secundario">

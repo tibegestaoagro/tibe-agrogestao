@@ -192,6 +192,12 @@ export default async function FinanceiroPagarPage({
     ...caixa.accounts.map((a) => ({ valor: `conta:${a.bank_account_id}`, rotulo: `Conta: ${a.name} (${reaisBr(a.balance)})` })),
   ];
 
+  // Os pagamentos que vieram de lançamento direto (a view traz `direct`): selo e Estornar próprios.
+  const pagosDiretos =
+    ver === "pago" && resumoRes.ok
+      ? [...new Set(resumoRes.data.paid_items.filter((i) => i.direct).map((i) => i.entry_id))]
+      : [];
+
   return (
     <div className="space-y-6">
       {cabecalho}
@@ -220,9 +226,14 @@ export default async function FinanceiroPagarPage({
               total: resumoRes.data.summary.paid.total,
               count: resumoRes.data.summary.paid.count,
               nota:
-                resumoRes.data.summary.paid.expected_pct === null
-                  ? undefined
-                  : `${resumoRes.data.summary.paid.expected_pct}% do previsto`,
+                [
+                  resumoRes.data.summary.paid.expected_pct === null ? null : `${resumoRes.data.summary.paid.expected_pct}% do previsto`,
+                  resumoRes.data.summary.paid.direct.count > 0
+                    ? `fora ${reaisBr(resumoRes.data.summary.paid.direct.total)} em lançamento direto`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(", ") || undefined,
             },
           ]}
         />
@@ -237,7 +248,12 @@ export default async function FinanceiroPagarPage({
 
       {ver === "pago" ? (
         resumoRes.ok ? (
-          <PagosLista itens={resumoRes.data.paid_items} periodo={`De ${dataBr(periodo.de)} a ${dataBr(periodo.ate)}.`} />
+          <PagosLista
+            itens={resumoRes.data.paid_items}
+            periodo={`De ${dataBr(periodo.de)} a ${dataBr(periodo.ate)}.`}
+            diretos={pagosDiretos}
+            podeEstornarDireto={pode(papel, "dinheiro")}
+          />
         ) : (
           <EmptyState titulo="Não foi possível ler os pagamentos">{resumoRes.message}</EmptyState>
         )
@@ -259,6 +275,7 @@ export default async function FinanceiroPagarPage({
           podeGaveta={podeGaveta}
           podeAdiarECancelar={pode(papel, "dinheiro")}
           podeReclassificar={pode(papel, "dinheiro")}
+          podePrever={pode(papel, "gestor_da_loja") || pode(papel, "dinheiro")}
         />
       )}
     </div>

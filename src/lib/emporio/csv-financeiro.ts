@@ -69,6 +69,10 @@ export function csvDaProjecao(v: FluxoProjetadoView): string {
     saidas: w.payables.total,
     saldo: w.closing_balance,
   }));
+  // C19: a faixa dos atrasados fica fora do saldo projetado (saldo vazio), como na tela.
+  if (v.overdue.count > 0) {
+    linhas.push({ semana: "Atrasados sem previsão", entradas: v.overdue.receivables, saidas: v.overdue.payables, saldo: null });
+  }
   for (const nota of v.notes) linhas.push({ semana: `Nota: ${nota}`, entradas: null, saidas: null, saldo: null });
   if (v.without_due.count > 0) {
     linhas.push({

@@ -7,6 +7,7 @@ import { exigir } from "@/lib/emporio/papel";
 import { dinheiro, diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
 import { resolverTurno } from "@/lib/emporio/turno";
+import { recusaDeSaldoNegativo } from "@/lib/emporio/baixas";
 import { runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 
@@ -67,6 +68,8 @@ export type FranchiseePaymentInput = {
   paid_at?: Date | null;
   paid_from?: { establishment_id?: string | null; bank_account_id?: string | null; cash_register_id?: string | null } | null;
   notes?: string | null;
+  /** Q402: confirma que a conta bancária pode ficar negativa com o repasse. */
+  confirmar_saldo_negativo?: boolean;
 };
 
 const NAO_ACHADO = () => fail("NOT_FOUND", "Franqueado não encontrado.", 404);
@@ -439,14 +442,19 @@ export async function pagarFranqueadoAction(
         ? await saldoDoCaixa(leitor, turno.cash_register_id)
         : ((await saldosDasContas(leitor)).get(contaId as string) ?? 0);
       if (saldoCaixa < valorC) {
-        throw new AbortarPagamento(
-          fail(
-            "INSUFFICIENT_CASH",
-            `Saldo insuficiente: há ${brl(saldoCaixa / 100)} e o pagamento é ${brl(valorC / 100)}.`,
-            409,
-            "paid_from",
-          ),
-        );
+        // Q402: da conta bancária o saldo pode ficar negativo, depois de a pessoa confirmar; a gaveta nunca.
+        const negativo = turno ? null : recusaDeSaldoNegativo(saldoCaixa, valorC, input.confirmar_saldo_negativo, "paid_from");
+        if (turno || negativo) {
+          throw new AbortarPagamento(
+            negativo ??
+              fail(
+                "INSUFFICIENT_CASH",
+                `Saldo insuficiente: há ${brl(saldoCaixa / 100)} e o pagamento é ${brl(valorC / 100)}.`,
+                409,
+                "paid_from",
+              ),
+          );
+        }
       }
 
       const pagamento = await tx.emporioFranchiseePayment.create({
