@@ -45,8 +45,20 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   `test:all` 141/142 (a `m121` reprova nos 3 primeiros dias do mês, dívida
   5.33). A Task 8 (empresa obrigatória) é deploy separado, ainda não feito.
 
-  **Entrega 2a (baixa parcial, liquidação, estorno, saldo negativo): pronta
-  na branch `emporio-mestre-2a`, SEM merge e SEM migração no Neon.** Auditoria
+  **Entrega 2a: EM PRODUÇÃO desde 01/12** (migração
+  `20261201120000_emporio_liquidacao_e_estorno` no Neon com autorização,
+  ensaiada antes com rollback: 56 baixas do Empório, R$ 28.109,24, iguais
+  antes e depois; merge autorizado `23305691`; confirmar Vercel e CI verdes
+  pelo `gh api repos/tibegestaoagro/tibe-agrogestao/commits/23305691/status`).
+
+  **Entrega 2b: plano pronto, branch `emporio-mestre-2b`, nada implementado.**
+  Plano `2026-12-01-emporio-mestre-entrega-2b-encargos-meios-e-titulos.md`
+  (C11 a C14; fatia 2b-1 = Tarefas 1 a 5: desconto e encargos na baixa, os
+  cinco leitores de "dinheiro" da auditoria, vários meios e lote, resultado,
+  telas; fatia 2b-2 = Tarefas 6 a 9: receber manual, lançamento direto,
+  previsão, herança da 2a). Executar por subagentes, como nas anteriores.
+
+  Detalhe da 2a, para referência: Auditoria
   dos 49 pontos que tocam `FinancialPayment` decidiu o plano A (baixa
   negativa): `2026-12-01-emporio-mestre-entrega-2-auditoria-baixas.md`. Plano:
   `2026-12-01-emporio-mestre-entrega-2a-baixa-e-estorno.md` (C8 a C10).
@@ -184,7 +196,7 @@ celular. Missões 3 e 4 congeladas no classificador.
 
 ## Últimas rodadas
 
-- 01/12 (2): Entrega 2a do Documento Mestre (baixa parcial, estorno, saldo negativo) pronta na branch `emporio-mestre-2a`, sem merge e sem migração no Neon.
+- 01/12 (2): Entrega 2a do Documento Mestre (baixa parcial, estorno, saldo negativo) em produção (migração e merge autorizados na conversa); plano da 2b.
 - 01/12: Entrega 1 do Documento Mestre (empresa e centros de custo) em produção (migração e merge autorizados na conversa); auditoria e plano da Entrega 2a.
 - 30/11: limpeza de `docs/` (segue no git; vídeos apagados); Documento Mestre do Empório: diagnóstico, desenho aprovado, roteiro e plano da Entrega 1, dívidas 2.78 a 2.97. Branch `ux-emporio`, sem merge, sem código.
 - 28/11 (2): onda 7 da UX do Empório (manual) em produção (merge e push autorizados na conversa).
