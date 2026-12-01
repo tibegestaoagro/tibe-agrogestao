@@ -9,7 +9,7 @@ import { resolverTurno } from "@/lib/emporio/turno";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
-import { lerDataDaBaixaDoAtor } from "@/lib/actions/emporio-caixa";
+import { gravarBaixaDeRecebimentoNaTx, lerDataDaBaixaDoAtor } from "@/lib/actions/emporio-caixa";
 import { exigirMesmaEmpresa } from "@/lib/actions/emporio-empresas";
 import { criarContaAReceberNaTx } from "@/lib/actions/emporio-receber";
 import { gravarContaAvulsaNaTx, validarContaAvulsa, RecusaDespesa, type CriarContaAvulsaInput } from "@/lib/actions/emporio-despesas";
@@ -93,7 +93,9 @@ type Pedido = {
 };
 
 /** O lançamento gravado com esta chave, no formato da resposta; nulo se a chave é nova. */
-async function lancamentoGravado(db: TenantPrismaClient, chave: string): Promise<{ view: LancamentoDiretoView; direto: boolean } | null> {
+type Gravado = { direto: true; view: LancamentoDiretoView } | { direto: false; view: null };
+
+async function lancamentoGravado(db: TenantPrismaClient, chave: string): Promise<Gravado | null> {
   const l = await db.emporioSettlement.findFirst({
     where: { operation_key: chave },
     include: {
@@ -106,11 +108,12 @@ async function lancamentoGravado(db: TenantPrismaClient, chave: string): Promise
   });
   if (!l) return null;
   const p = l.payments[0];
-  if (!p) return { view: null as unknown as LancamentoDiretoView, direto: false };
+  if (!p) return { view: null, direto: false };
   const mov = p.cash_movements[0];
   const e = p.entry;
+  if (!e.emporio_direct) return { view: null, direto: false };
   return {
-    direto: e.emporio_direct,
+    direto: true,
     view: {
       entry_id: e.id,
       nature: e.entry_type === "income" ? "entrada" : "saida",
@@ -122,7 +125,7 @@ async function lancamentoGravado(db: TenantPrismaClient, chave: string): Promise
       customer_id: e.emporio_customer_id,
       supplier_id: e.emporio_supplier_id,
       other_name: e.emporio_other_name,
-      place: { cash_register_id: mov?.establishment_id ? (mov.cash_register_id ?? null) : null, bank_account_id: mov?.bank_account_id ?? null },
+      place: { cash_register_id: mov?.cash_register_id ?? null, bank_account_id: mov?.bank_account_id ?? null },
       settlement_id: l.id,
       financial_payment_id: p.id,
       replayed: true,
@@ -259,33 +262,24 @@ export async function lancarDiretoAction(
         const liquidacao = await tx.emporioSettlement.create({
           data: scoped({ kind: "receber" as const, occurred_at: instante, operation_key: chave, created_by_user_id: ator.id }),
         });
-        const fp = await tx.financialPayment.create({
-          data: scoped({
-            entry_id: id,
-            amount: ped.cent / 100,
-            paid_at: instante,
-            method: caixaId ? ("dinheiro" as const) : ("outro" as const),
-            settlement_id: liquidacao.id,
-            created_by_user_id: ator.id,
-          }),
-        });
-        await tx.financialEntry.update({ where: { id }, data: { status: "paid", paid_at: instante, updated_by_user_id: ator.id } });
-        // A origem do movimento é a do recebimento: é ela que o estorno da baixa reconhece para inverter o dinheiro.
-        await tx.cashMovement.create({
-          data: scoped({
+        // Origem própria: o turno, o resumo e o extrato do cliente leem `recebimento_fiado` e não a contam.
+        await gravarBaixaDeRecebimentoNaTx(tx, ator, {
+          entryId: id,
+          principalCent: ped.cent,
+          instante,
+          method: caixaId ? "dinheiro" : "outro",
+          settlementId: liquidacao.id,
+          quita: true,
+          origin: "lancamento_direto",
+          movimento: {
+            dinheiroCent: ped.cent,
             establishment_id: caixaId ? lojaDoLancamento.id : null,
             cash_register_id: turno?.cash_register_id ?? null,
             cash_session_id: turno?.id ?? null,
             bank_account_id: contaId,
-            direction: "entrada" as const,
-            amount: ped.cent / 100,
-            origin: "recebimento_fiado" as const,
-            occurred_at: instante,
             sale_id: null,
-            financial_payment_id: fp.id,
             operation_key: chave,
-            created_by_user_id: ator.id,
-          }),
+          },
         });
       } else {
         const contaDaSaida: CriarContaAvulsaInput = {

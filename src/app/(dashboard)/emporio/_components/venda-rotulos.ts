@@ -68,6 +68,7 @@ export const ORIGEM_CAIXA_ROTULO: Record<string, string> = {
   entrega_gerencia: "Entrega ao gerente",
   pagamento_compra: "Pagamento de compra",
   ajuste_cartao: "Ajuste da conferência do cartão",
+  lancamento_direto: "Lançamento direto",
 } satisfies Record<CashMovementOrigin, string>;
 
 /** Cálculo de uma regra do "Vendeu, Pagou" (`VariableExpenseKind`). */

@@ -793,6 +793,71 @@ export async function receberFiadoAction(
 }
 
 /**
+ * A gravação de UMA baixa de recebimento, dentro da transação do chamador: a `FinancialPayment` (o principal e o
+ * ajuste), o título quitado quando `quita`, e o `CashMovement` de entrada com o DINHEIRO (C11; sem `movimento`, a
+ * baixa não move caixa, como o desconto que quita). Serve ao recebimento por linhas e à entrada do lançamento direto,
+ * que passa a própria `origin`.
+ */
+export async function gravarBaixaDeRecebimentoNaTx(
+  tx: TenantTransactionClient,
+  ator: Ator,
+  p: {
+    entryId: string;
+    principalCent: number;
+    ajuste?: AjusteDaBaixa | null;
+    instante: Date;
+    method: "dinheiro" | "pix" | "outro";
+    settlementId: string;
+    quita: boolean;
+    origin: "recebimento_fiado" | "lancamento_direto";
+    movimento: {
+      dinheiroCent: number;
+      establishment_id: string | null;
+      cash_register_id: string | null;
+      cash_session_id: string | null;
+      bank_account_id: string | null;
+      sale_id: string | null;
+      operation_key: string;
+    } | null;
+  },
+) {
+  const fp = await tx.financialPayment.create({
+    data: scoped({
+      entry_id: p.entryId,
+      amount: p.principalCent / 100,
+      ...camposDeEncargoParaGravar(p.ajuste ?? null),
+      paid_at: p.instante,
+      method: p.method,
+      settlement_id: p.settlementId,
+      created_by_user_id: ator.id,
+    }),
+  });
+  if (p.quita) {
+    await tx.financialEntry.update({ where: { id: p.entryId }, data: { status: "paid", paid_at: p.instante } });
+  }
+  if (p.movimento) {
+    const m = p.movimento;
+    await tx.cashMovement.create({
+      data: scoped({
+        establishment_id: m.establishment_id,
+        cash_register_id: m.cash_register_id,
+        cash_session_id: m.cash_session_id,
+        bank_account_id: m.bank_account_id,
+        direction: "entrada" as const,
+        amount: m.dinheiroCent / 100,
+        origin: p.origin,
+        occurred_at: p.instante,
+        sale_id: m.sale_id,
+        financial_payment_id: fp.id,
+        operation_key: m.operation_key,
+        created_by_user_id: ator.id,
+      }),
+    });
+  }
+  return fp;
+}
+
+/**
  * Entrega 2b (RF-FIN-013, RF-FIN-009, C14): recebe por LINHAS, cada uma com o seu meio (dinheiro ou PIX), a sua conta
  * e, no lote, o seu cliente. Tudo numa liquidação só e numa transação só: uma linha que falha não grava nada, e
  * estornar a liquidação desfaz todas. Cada linha vira baixas próprias (uma por título que ela abate), cada uma com
@@ -1031,38 +1096,28 @@ export async function receberPorLinhas(
               : await exigirMesmaEmpresaDeLojas(tx, e.establishment_id, loja.data.id);
             if (outraEmpresa) throw new RecusaCaixa({ ...outraEmpresa, field: "linhas" });
           }
-          const fp = await tx.financialPayment.create({
-            data: scoped({
-              entry_id: e.id,
-              amount: principalCent / 100,
-              ...camposDeEncargoParaGravar(ajuste),
-              paid_at: instante,
-              method: l.metodo,
-              settlement_id: liquidacao.id,
-              created_by_user_id: ator.id,
-            }),
+          const fp = await gravarBaixaDeRecebimentoNaTx(tx, ator, {
+            entryId: e.id,
+            principalCent,
+            ajuste,
+            instante,
+            method: l.metodo,
+            settlementId: liquidacao.id,
+            quita: principalCent === e.open_cent,
+            origin: "recebimento_fiado",
+            movimento:
+              dinheiroCent > 0
+                ? {
+                    dinheiroCent,
+                    establishment_id: naGaveta ? loja.data.id : null,
+                    cash_register_id: naGaveta ? (turno.turno?.cash_register_id ?? null) : null,
+                    cash_session_id: turno.turno?.id ?? null,
+                    bank_account_id: contaId,
+                    sale_id: vendaDoLancamento(e),
+                    operation_key: chave,
+                  }
+                : null,
           });
-          if (principalCent === e.open_cent) {
-            await tx.financialEntry.update({ where: { id: e.id }, data: { status: "paid", paid_at: instante } });
-          }
-          if (dinheiroCent > 0) {
-            await tx.cashMovement.create({
-              data: scoped({
-                establishment_id: naGaveta ? loja.data.id : null,
-                cash_register_id: naGaveta ? (turno.turno?.cash_register_id ?? null) : null,
-                cash_session_id: turno.turno?.id ?? null,
-                bank_account_id: contaId,
-                direction: "entrada" as const,
-                amount: dinheiroCent / 100,
-                origin: "recebimento_fiado" as const,
-                occurred_at: instante,
-                sale_id: vendaDoLancamento(e),
-                financial_payment_id: fp.id,
-                operation_key: chave,
-                created_by_user_id: ator.id,
-              }),
-            });
-          }
           feitas.push(parteDaBaixa(fp, e));
         }
         const dosTitulos = plano.reduce((s, p) => s + p.dinheiroCent, 0);

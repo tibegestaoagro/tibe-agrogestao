@@ -301,6 +301,8 @@ enum CashMovementOrigin {
   estorno_baixa
   /// Q349: a diferença entre o líquido calculado da parcela de cartão e o que caiu, na conferência.
   ajuste_cartao
+  /// Documento Mestre 2b-2 (C18): a entrada do lançamento direto (a saída é conta avulsa paga: `pagamento_despesa`).
+  lancamento_direto
 }
 
 /// Entrega 2: o motivo da contagem de um caixa.

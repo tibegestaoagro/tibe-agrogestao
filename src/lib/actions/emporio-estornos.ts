@@ -47,7 +47,7 @@ class RecusaEstorno extends Error {
   }
 }
 
-const ORIGENS_ESTORNAVEIS = ["pagamento_despesa", "recebimento_fiado"] as const;
+const ORIGENS_ESTORNAVEIS = ["pagamento_despesa", "recebimento_fiado", "lancamento_direto"] as const;
 
 export type EstornoInput = {
   /** Sem ele, estorna o que falta da baixa. Só na baixa avulsa (a liquidação estorna tudo). */

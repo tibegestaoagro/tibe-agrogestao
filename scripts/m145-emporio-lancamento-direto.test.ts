@@ -61,6 +61,8 @@ async function main() {
   const Ld = await import("@/lib/actions/emporio-lancamento-direto");
   const Dp = await import("@/lib/actions/emporio-despesas");
   const Rc = await import("@/lib/actions/emporio-receber");
+  const Rt = await import("@/lib/actions/emporio-relatorio-turno");
+  const Cl = await import("@/lib/actions/emporio-clientes");
   const { listarContasAReceberAction: ContasAReceber } = await import("@/lib/actions/emporio-financeiro");
   const { hojeEmBrasilia } = await import("@/lib/emporio/cartao");
   const { abrirTurnoDeTeste } = await import("./_emporio-turno");
@@ -190,9 +192,9 @@ async function main() {
     const e2 = dado<Dado>(e2r);
     check("entrada_na_gaveta_aparece_no_caixa_do_turno: o saldo da gaveta sobe 100", (await saldoGaveta()) === gAntes + 10000, String(await saldoGaveta()));
     const mov2 = await movimentosDe(e2.entry_id);
-    check("o movimento é de entrada, da loja, do caixa e do turno aberto (origem recebimento_fiado, sem venda)", mov2.length === 1 && mov2[0].direction === "entrada" &&
+    check("o movimento é de entrada, da loja, do caixa e do turno aberto (origem lancamento_direto, sem venda)", mov2.length === 1 && mov2[0].direction === "entrada" &&
       mov2[0].establishment_id === loja.id && mov2[0].cash_register_id === turno.cash_register_id && mov2[0].cash_session_id === turno.id &&
-      mov2[0].origin === "recebimento_fiado" && mov2[0].sale_id === null);
+      mov2[0].origin === "lancamento_direto" && mov2[0].sale_id === null);
     const linha2 = await prisma.financialEntry.findUnique({ where: { id: e2.entry_id } });
     check("o título é direto, de receita, pago, manual, com subcentro e devedor sem identificação", !!linha2 && linha2.emporio_direct && linha2.status === "paid" &&
       linha2.entry_type === "income" && linha2.emporio_cost_center_id === receita && linha2.emporio_other_name === Ld.DEVEDOR_NAO_IDENTIFICADO && linha2.emporio_customer_id === null, j(linha2));
@@ -204,6 +206,18 @@ async function main() {
     check("entrada na conta: o saldo sobe 250,50 e o título leva o cliente", (await saldoConta(B1)) === b1Antes + 25050 && e3.customer_id === cliente.id, String(await saldoConta(B1)));
     const passado = dado<Dado>(await entrada({ place: { bank_account_id: B1 }, occurred_on: mais(-3), other_name: "Cooperativa" }));
     check("entrada de 3 dias atrás na conta: vence na data dela, com nome livre", passado.occurred_on === iso(mais(-3)) && passado.other_name === "Cooperativa", j(passado));
+    const rel = await Rt.lerRelatorioDoTurnoAction(db, ator, turno.id);
+    check("entrada_direta_fora_do_fiado_recebido_no_turno_e_no_resumo: o relatório do turno tem a gaveta em lançamentos diretos (100) e nenhum fiado recebido",
+      rel.ok && rel.data.fiado_recebido.length === 0 && rel.data.lancamentos_diretos.length === 1 && rel.data.lancamentos_diretos[0].valor === 100, j(rel));
+    const arR = await ContasAReceber(db, ator, {});
+    check("e o resumo de A receber não soma o lançamento direto como fiado recebido (nem o da conta)", arR.ok &&
+      !arR.data.received_items.some((x: Dado) => x.kind === "fiado" && [100, 250.5, 12.34].includes(x.amount)) &&
+      arR.data.summary.received.total === 0, arR.ok ? j(arR.data.summary.received) : j(arR));
+    const extrato = await Cl.listarRecebimentosDoClienteAction(db, ator, cliente.id);
+    check("entrada_direta_fora_do_extrato_do_cliente: o lançamento de 250,50 com o cliente não é recebimento de fiado dele", extrato.ok &&
+      !extrato.data.items.some((x: Dado) => x.amount === 250.5 || x.kind === "fiado"), extrato.ok ? j(extrato.data.items) : j(extrato));
+    const origem2 = (await movimentosDe(e2.entry_id))[0]?.origin;
+    check("a origem do movimento da entrada é lancamento_direto (a da saída segue pagamento_despesa)", origem2 === "lancamento_direto" && mov1[0].origin === "pagamento_despesa");
     const futura = await entrada({ occurred_on: mais(2) });
     check("data futura: 422 no campo occurred_on", !futura.ok && futura.status === 422 && futura.field === "occurred_on", j(futura));
     const gavPassada = await entrada({ place: { cash_register_id: turno.cash_register_id }, occurred_on: mais(-1) });
@@ -250,7 +264,7 @@ async function main() {
     check("estorno_inverte_o_movimento_e_cancela_o_titulo (entrada): ok, o saldo da conta desce os 250,50", estE.ok && (await saldoConta(B1)) === bEntr - 25050, j(estE));
     check("o título fica cancelado (não pendente) e sem pago em aberto", (await status(e3.entry_id)) === "cancelled");
     const mov3 = await movimentosDe(e3.entry_id);
-    const orig3 = mov3.find((m) => m.origin === "recebimento_fiado");
+    const orig3 = mov3.find((m) => m.origin === "lancamento_direto");
     const inv3 = mov3.find((m) => m.origin === "estorno_baixa");
     check("o movimento inverso é de saída, do mesmo valor e lugar, apontando para o original", !!orig3 && !!inv3 && inv3.direction === "saida" && Number(inv3.amount) === 250.5 &&
       inv3.bank_account_id === B1 && inv3.reverses_movement_id === orig3.id, j(mov3));

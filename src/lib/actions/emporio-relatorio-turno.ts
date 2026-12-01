@@ -31,6 +31,8 @@ export type RelatorioTurno = {
   reforco: number;
   vendas_por_forma: { forma: string; valor: number }[];
   fiado_recebido: { forma: string; valor: number }[];
+  /** Documento Mestre 2b-2 (C18, aditivo): as entradas diretas do turno, fora do fiado recebido. */
+  lancamentos_diretos: { forma: string; valor: number }[];
   sangrias: { em: string; valor: number; confirmada: boolean }[];
   /** Líquido dos ajustes das contagens livres do turno (a de abertura já está no troco inicial). */
   ajustes_conferencia: number;
@@ -86,7 +88,7 @@ export async function lerRelatorioDoTurnoAction(
 
   const movs = await db.cashMovement.groupBy({
     by: ["origin", "direction", "cash_register_id"],
-    where: { cash_session_id: t.id, origin: { in: ["recebimento_fiado", "devolucao", "cancelamento_venda", "pagamento_despesa"] } },
+    where: { cash_session_id: t.id, origin: { in: ["recebimento_fiado", "lancamento_direto", "devolucao", "cancelamento_venda", "pagamento_despesa"] } },
     _sum: { amount: true },
   });
   const soma = (origin: string, direction: "entrada" | "saida", gaveta: boolean) =>
@@ -112,6 +114,11 @@ export async function lerRelatorioDoTurnoAction(
   const fiadoPix = soma("recebimento_fiado", "entrada", false);
   if (fiadoDinheiro > 0) fiado_recebido.push({ forma: FORMA_ROTULO.dinheiro, valor: fiadoDinheiro / 100 });
   if (fiadoPix > 0) fiado_recebido.push({ forma: "Em conta (fora da gaveta)", valor: fiadoPix / 100 });
+  const lancamentos_diretos: { forma: string; valor: number }[] = [];
+  const diretoDinheiro = soma("lancamento_direto", "entrada", true);
+  const diretoConta = soma("lancamento_direto", "entrada", false);
+  if (diretoDinheiro > 0) lancamentos_diretos.push({ forma: FORMA_ROTULO.dinheiro, valor: diretoDinheiro / 100 });
+  if (diretoConta > 0) lancamentos_diretos.push({ forma: "Em conta (fora da gaveta)", valor: diretoConta / 100 });
 
   const sangrias = t.handovers
     .filter((h) => h.kind === "sangria")
@@ -144,6 +151,7 @@ export async function lerRelatorioDoTurnoAction(
     reforco: t.reinforcement,
     vendas_por_forma,
     fiado_recebido,
+    lancamentos_diretos,
     sangrias,
     ajustes_conferencia,
     devolucoes_dinheiro: soma("devolucao", "saida", true) / 100,

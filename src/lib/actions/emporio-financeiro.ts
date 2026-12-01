@@ -240,6 +240,7 @@ function descricaoDoMovimento(m: { origin: string; notes: string | null }): stri
 export const ROTULO_ORIGEM: Record<string, string> = {
   venda: "Venda",
   recebimento_fiado: "Fiado recebido",
+  lancamento_direto: "Lançamento direto",
   cancelamento_venda: "Venda cancelada",
   devolucao: "Devolução",
   implantacao: "Saldo inicial",
