@@ -45,11 +45,8 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   `test:all` 141/142 (a `m121` reprova nos 3 primeiros dias do mês, dívida
   5.33). A Task 8 (empresa obrigatória) é deploy separado, ainda não feito.
 
-  **Entrega 2a: EM PRODUÇÃO desde 01/12** (migração
-  `20261201120000_emporio_liquidacao_e_estorno` no Neon com autorização,
-  ensaiada antes com rollback: 56 baixas do Empório, R$ 28.109,24, iguais
-  antes e depois; merge autorizado `23305691`; confirmar Vercel e CI verdes
-  pelo `gh api repos/tibegestaoagro/tibe-agrogestao/commits/23305691/status`).
+  **Entrega 2a: EM PRODUÇÃO desde 01/12** (merge `23305691`, Vercel e CI
+  verdes; detalhe em `historico/2026-12.md`).
 
   **Entrega 2b, fatia 2b-1: pronta na branch `emporio-mestre-2b`, SEM merge
   e SEM migração no Neon.** Commits `bd3f4b84` a `550d20ad`: desconto, juros,
