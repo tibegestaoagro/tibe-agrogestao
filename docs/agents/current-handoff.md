@@ -51,11 +51,18 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   antes e depois; merge autorizado `23305691`; confirmar Vercel e CI verdes
   pelo `gh api repos/tibegestaoagro/tibe-agrogestao/commits/23305691/status`).
 
-  **Entrega 2b: em execução na branch `emporio-mestre-2b` (fatia 2b-1).**
-  Tarefas 1 a 4 prontas e revisadas (schema `bd3f4b84`; desconto e encargos,
-  `m142`; vários meios e lote, `m143`; Resultado com descontos e juros,  `25efb4e2`); próxima: Tarefa 5
-  (telas, roteiro, manual da 2b-1). Ledger local em `.superpowers/sdd/2026-12-01-emporio-mestre-entrega-2b-encargos-meios-e-titulos/progress.md`
-  (não vai ao git; se sumir, o `git log` da branch é a referência).
+  **Entrega 2b, fatia 2b-1: pronta na branch `emporio-mestre-2b`, SEM merge
+  e SEM migração no Neon.** Commits `bd3f4b84` a `550d20ad`: desconto, juros,
+  multa e acréscimos na baixa (`m142`), vários meios e lote (`m143`),
+  linhas financeiras no Resultado, telas, roteiro `emporio-desconto-e-lote`
+  (provado nos dois sentidos), manual. Q412 (decisão do usuário, 01/12):
+  desconto só para a gestão, motivo sempre obrigatório, teto de aprovação
+  compara o principal. Juiz (Sonnet) 8/10; `test:all` 145/146 (só a `m121`).
+  O que ficou para depois: dívida 5.35. **Próximo passo, só com autorização
+  na conversa:** migração `20261201180000_emporio_encargos_e_desconto` no
+  Neon (5 colunas nulas) e merge e push na `main`. Depois, plano detalhado
+  da 2b-2. Perguntas para a Agromax redigidas em 01/12 (cobrem 2.78 a 2.97
+  e a confirmação do "Recebido").
   Plano `2026-12-01-emporio-mestre-entrega-2b-encargos-meios-e-titulos.md`
   (C11 a C14; fatia 2b-1 = Tarefas 1 a 5: desconto e encargos na baixa, os
   cinco leitores de "dinheiro" da auditoria, vários meios e lote, resultado,
@@ -187,8 +194,8 @@ celular. Missões 3 e 4 congeladas no classificador.
 
 ## Últimas rodadas
 
+- 01/12 (3): fatia 2b-1 do Documento Mestre (desconto, encargos, vários meios, lote; Q412) pronta na branch `emporio-mestre-2b`, sem merge.
 - 01/12 (2): Entrega 2a do Documento Mestre (baixa parcial, estorno, saldo negativo) em produção (migração e merge autorizados na conversa); plano da 2b.
 - 01/12: Entrega 1 do Documento Mestre (empresa e centros de custo) em produção (migração e merge autorizados na conversa); auditoria e plano da Entrega 2a.
 - 30/11: limpeza de `docs/` (segue no git; vídeos apagados); Documento Mestre do Empório: diagnóstico, desenho aprovado, roteiro e plano da Entrega 1, dívidas 2.78 a 2.97. Branch `ux-emporio`, sem merge, sem código.
 - 28/11 (2): onda 7 da UX do Empório (manual) em produção (merge e push autorizados na conversa).
-- 28/11: onda 6 da UX do Empório (loja no topo) em produção (merge e push autorizados na conversa).

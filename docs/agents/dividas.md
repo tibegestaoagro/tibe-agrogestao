@@ -363,6 +363,42 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
 
+### 5.35 Empório, Documento Mestre entrega 2b-1 (desconto, encargos, vários meios, lote): o que ficou para depois
+
+Triados pelo juiz em 01/12/2026 (8/10) como dívida. Plano
+`2026-12-01-emporio-mestre-entrega-2b-encargos-meios-e-titulos.md` (C11 a
+C14; Q412: desconto só para a gestão, motivo sempre obrigatório, teto de
+aprovação compara o principal).
+
+- O estorno de baixa com encargos ou desconto é sempre do restante inteiro
+  (`PARTIAL_REVERSAL_WITH_CHARGES`); o estorno parcial da ficha do cliente não
+  trava o valor antes (o servidor recusa embaixo do campo).
+- Pedido de aprovação acima do teto não guarda desconto, encargos nem várias
+  origens: quem não é Dono ou Gerente geral recebe `PARCIAL_PEDE_CONTA`
+  (fica para a Tarefa 9 da 2b-2, com o pedido por conta).
+- Repetição de chave: no PIX sem conta, compara com a conta PIX atual da loja
+  (409 falso se a loja trocar a conta no meio); no receber, não compara o
+  valor por título; no pagar, pula as origens quando não há movimento
+  (desconto que quita). Campos de topo (`kind`, `bank_account_id`) somem sem
+  aviso quando vêm junto com `linhas`.
+- Origens repetidas da mesma loja com caixas diferentes são recusadas.
+- O resumo `liquidacao.lote` no Histórico fica fora da transação (o Histórico
+  por título fica dentro); se ele falhar, perde-se só a linha de resumo.
+- Resultado: baixa sem loja fica fora de "Todas"; uma linha "(+)" pode ficar
+  negativa com estorno em outro mês (as duas têm nota na tela).
+- Telas: ajuste de uma conta por vez; lote de receber com um meio só e sem
+  desconto por linha; cheque fora de "Outros meios" (Entrega 3).
+- Faltam testes: segunda origem do pagar sem saldo; lote misturando lojas de
+  empresas diferentes; repetição de recebimento de dinheiro zero por usuário
+  restrito a uma loja.
+- O roteiro `emporio-desconto-e-lote` falha na primeira rodada com o `next
+  dev` frio (compilação lenta) e passa na segunda.
+- Q412: no pagar, `pode(papel, "gestor_da_loja")` não passa a loja do título
+  (hoje o pagar é só para Dono e Gerente geral, risco baixo; falta teste com
+  Gestor e título de outra loja); `podeDarDesconto` vale `true` por padrão
+  nos formulários (só aparência, o servidor recusa); a repetição de chave
+  devolve a baixa gravada antes de conferir o papel (sem gravar nada novo).
+
 ### 5.34 Empório, Documento Mestre entrega 2a (baixa parcial, liquidação, estorno, saldo negativo): o que ficou para depois
 
 Triados pelo juiz em 01/12/2026 (8/10) como "pode ser dívida". Plano
