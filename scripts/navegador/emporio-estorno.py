@@ -1,0 +1,285 @@
+# Validacao viva da baixa parcial e do estorno do Meu Emporio (Documento Mestre, Entrega 2a;
+# docs/superpowers/plans/2026-12-01-emporio-mestre-entrega-2a-baixa-e-estorno.md, Task 5):
+#
+#   1. Financeiro paga R$ 40,00 de uma conta de R$ 100,00 pela tela: a lista passa a mostrar Parcial, o que falta e
+#      o "Pago X de Y"; valor acima do que falta recusa embaixo do campo
+#   2. No detalhe do lancamento, o painel Estornar recusa sem motivo (embaixo do campo); estorna R$ 15,00 com motivo:
+#      a linha "Estorno" com o motivo aparece e o pago liquido cai para R$ 25,00, ainda Parcial
+#   3. O TETO do estorno no servidor: estornar R$ 30,00 de uma baixa que so tem R$ 25,00 a voltar e recusado com 422
+#      e AMOUNT_EXCEEDS_REVERSIBLE no campo `amount` (a tela ja barra antes, por isso o teste e pela API)
+#   4. O extrato da conta mostra "Estorno de baixa" e o saldo da conta bate (300 - 40 + 15 = R$ 275,00)
+#   5. Aviso de saldo negativo: pagar R$ 1.000,00 de uma conta com R$ 275,00 mostra o saldo atual e o resultante,
+#      o botao vira "Confirmar mesmo assim" e a confirmacao paga (a conta fica com -R$ 725,00)
+#   6. Gestor da loja abre o lancamento e NAO ve "Estornar"; o Dono ve
+#   7. Dono: estorna R$ 40,00 do recebimento de fiado em dinheiro na ficha do cliente, depois cancela a venda: a gaveta
+#      volta uma vez so (R$ 100,00 do recebimento - 40,00 do estorno - 60,00 do cancelamento = R$ 0,00)
+#
+# Os valores estao descritos no cabecalho do cenario (todos na "Et Loja 1").
+#
+# cenario: scripts/_cenario-emporio-estorno.ts
+# sessao: dono owner@example.com
+# sessao: financeiro et-financeiro@teste.local
+# sessao: gestor et-gestor@teste.local
+import re
+
+NBSP = chr(160)
+LOJA = "Et Loja 1"
+CONTA = "Et Banco"
+PAGAR = "/emporio/financeiro/pagar"
+CAIXA = "/emporio/caixa"
+
+_confere_da_lib = confere
+
+
+def confere(nome, condicao, detalhe=""):
+    _confere_da_lib(nome, condicao, (str(detalhe)[:300].replace("\n", " | ")) if detalhe != "" else "")
+
+
+def texto_do_main():
+    return (js("(document.querySelector('main') || document.body || { innerText: '' }).innerText") or "").replace(NBSP, " ")
+
+
+def painel():
+    return (js("(() => { const d = document.querySelector('[role=dialog]'); return d ? d.innerText : ''; })()") or "").replace(NBSP, " ")
+
+
+def tem(texto):
+    return texto.lower() in texto_do_main().lower()
+
+
+def moeda(texto):
+    """'R$ 1.234,56', '-R$ 725,00' ou 'R$ -725,00' viram float; None se nao achar valor."""
+    m = re.search(r"(-?)\s*R\$\s*(-?)\s*([\d.]+,\d{2})", (texto or "").replace(NBSP, " "))
+    if not m:
+        return None
+    n = float(m.group(3).replace(".", "").replace(",", "."))
+    return -n if (m.group(1) or m.group(2)) else n
+
+
+def linha_da_tabela(texto):
+    return js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').includes(" + repr(texto) + ")); return tr ? tr.innerText.replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim() : null; })()")
+
+
+def preencher_por_aria(rotulo, valor):
+    return js("(() => { const el = document.querySelector('[role=dialog] [aria-label=' + JSON.stringify(" + repr(rotulo) + ") + ']'); if (!el) return 'SEM CAMPO'; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + repr(valor) + "); el.dispatchEvent(new Event('input', { bubbles: true })); return el.value; })()")
+
+
+def valor_por_aria(rotulo):
+    return js("(() => { const el = document.querySelector('[role=dialog] [aria-label=' + JSON.stringify(" + repr(rotulo) + ") + ']'); return el ? el.value : null; })()")
+
+
+def marcar_conta(nome):
+    """Marca a caixa da conta na lista A pagar e espera o botao de pagar liberar (antes de hidratar o clique cai no vazio)."""
+    def tentar():
+        js("(() => { const i = document.querySelector('input[aria-label=' + JSON.stringify(" + repr("Marcar " + nome) + ") + ']'); if (i && !i.checked) i.click(); })()")
+        time.sleep(1)
+        return bool(js("(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.innerText.trim() === 'Pagar selecionadas (1)'); return !!b && !b.disabled; })()"))
+    return bool(esperar(tentar, 60))
+
+
+def abrir_painel_de_pagar():
+    clicar("Pagar selecionadas (1)")
+    esperar(painel_aberto, 20)
+    time.sleep(1)
+    return painel_aberto()
+
+
+def escolher_conta_de_origem():
+    """Escolhe 'Conta: Et Banco (...)' em 'De onde sai o dinheiro' (o rotulo traz o saldo, que muda: casa pelo comeco)."""
+    gatilho = "(() => { const raiz = document.querySelector('[role=dialog]'); const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === 'De onde sai o dinheiro'); return l && document.getElementById(l.htmlFor); })()"
+    if _abrir_select(gatilho) != "ABERTO":
+        return "NAO ABRIU"
+    xy = _centro("Array.from(document.querySelectorAll('[role=option]')).find(o => o.innerText.replace(/\\u00a0/g, ' ').trim().startsWith(" + repr("Conta: " + CONTA) + "))")
+    if not xy:
+        return "SEM OPCAO"
+    click_at_xy(xy[0], xy[1])
+    time.sleep(0.8)
+    return True
+
+
+def abrir_pagar_e_marcar(nome):
+    ir(PAGAR)
+    esperar(lambda: linha_da_tabela(nome) is not None, 60)
+    return marcar_conta(nome)
+
+
+def enviar_e_esperar_fechar():
+    enviar_painel()
+    return bool(esperar(lambda: not painel_aberto(), 60))
+
+
+def id_do_lancamento(nome):
+    href = js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.includes(" + repr(nome) + ")); const a = tr && tr.querySelector('a[href*=\"/emporio/financeiro/lancamentos/\"]'); return a ? a.getAttribute('href') : null; })()")
+    return href.split("?")[0].rsplit("/", 1)[1] if href else None
+
+
+def linha_do_saldo_da_conta():
+    ir(CAIXA)
+    esperar(lambda: linha_da_tabela(CONTA) is not None, 60)
+    return linha_da_tabela(CONTA)
+
+
+def gaveta_da_loja():
+    """O saldo da linha 'Et Loja 1 | Gaveta' da tabela 'Saldo de cada lugar' do Caixa (so ha um caixa na Et Loja 1)."""
+    ir(CAIXA)
+    esperar(lambda: linha_da_tabela(LOJA + " Gaveta") is not None, 60)
+    return moeda(linha_da_tabela(LOJA + " Gaveta"))
+
+
+def botoes_do_main(rotulo):
+    return js("Array.from(document.querySelectorAll('main button')).filter(b => b.innerText.trim() === " + repr(rotulo) + ").length")
+
+
+def abrir_estornar_no_main():
+    """Clica no primeiro 'Estornar' do main, repetindo ate o painel abrir (antes de hidratar o clique nao faz nada)."""
+    fim_em = time.time() + 60
+    while time.time() < fim_em:
+        if painel_aberto():
+            time.sleep(1)
+            return True
+        js("(() => { const b = Array.from(document.querySelectorAll('main button')).find(x => x.innerText.trim() === 'Estornar'); if (b) b.click(); })()")
+        time.sleep(2)
+    return painel_aberto()
+
+
+cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
+
+# --- 1. Pagar parcial -----------------------------------------------------------------------------
+passo("1. Financeiro paga R$ 40,00 de uma conta de R$ 100,00")
+entrar("financeiro")
+confere("marca a conta Et Despesa na lista A pagar", abrir_pagar_e_marcar("Et Despesa"), texto_principal(200))
+antes = linha_da_tabela("Et Despesa")
+print("   linha antes:", antes)
+confere("a conta nasce 'Aberta' com R$ 100,00", bool(antes) and "Aberta" in antes and "100,00" in antes, antes)
+confere("abre o painel 'Pagar contas'", abrir_painel_de_pagar(), painel()[:200])
+confere("o valor a pagar vem com o que falta (100,00)", valor_por_aria("Valor a pagar de Et Despesa") == "100,00", valor_por_aria("Valor a pagar de Et Despesa"))
+preencher_por_aria("Valor a pagar de Et Despesa", "150,00")
+confere("escolhe a conta de origem Et Banco", escolher_conta_de_origem() is True)
+enviar_painel()
+time.sleep(1.5)
+recusa = erro_do_campo("Valor a pagar por conta")
+print("   recusa do valor acima do que falta:", recusa)
+confere("valor acima do que falta recusa embaixo do campo, sem pagar", "passa do que falta" in recusa and painel_aberto(), recusa)
+preencher_por_aria("Valor a pagar de Et Despesa", "40,00")
+confere("o painel paga e fecha com R$ 40,00", enviar_e_esperar_fechar(), painel()[:200])
+esperar(lambda: "Parcial" in (linha_da_tabela("Et Despesa") or ""), 40)
+depois = linha_da_tabela("Et Despesa")
+print("   linha depois:", depois)
+confere("a lista mostra Parcial, falta R$ 60,00 e 'Pago R$ 40,00 de R$ 100,00'", bool(depois) and "Parcial" in depois and "60,00" in depois and "Pago R$ 40,00 de R$ 100,00" in depois, depois)
+entry_id = id_do_lancamento("Et Despesa")
+confere("achou o lancamento da conta pela lista", bool(entry_id), entry_id)
+
+# --- 2. Estornar: recusa sem motivo, depois estorno parcial ------------------------------------------
+passo("2. Detalhe do lancamento: estorno recusa sem motivo, e estorna R$ 15,00 com motivo")
+ir("/emporio/financeiro/lancamentos/" + str(entry_id))
+confere("o detalhe tem a secao Baixas, Parcial e 'Pago R$ 40,00 de R$ 100,00'", tem("Baixas") and tem("Parcial") and tem("Pago R$ 40,00 de R$ 100,00"), texto_principal(400))
+confere("o Financeiro ve o botao Estornar", botoes_do_main("Estornar") >= 1, botoes_do_main("Estornar"))
+confere("abre o painel Estornar", abrir_estornar_no_main(), painel()[:200])
+padrao = js("(() => { const l = Array.from(document.querySelectorAll('[role=dialog] label')).find(x => x.innerText.replace('*','').trim() === 'Valor a estornar'); const el = l && document.getElementById(l.htmlFor); return el ? el.value : null; })()")
+confere("o valor a estornar vem com o que ainda pode voltar (40,00)", padrao == "40,00", padrao)
+enviar_painel()
+time.sleep(1.5)
+print("   recusa do motivo:", erro_do_campo("Motivo"))
+confere("sem motivo o painel recusa embaixo do campo 'Motivo'", "motivo" in erro_do_campo("Motivo").lower() and painel_aberto(), erro_do_campo("Motivo"))
+preencher("Valor a estornar", "15,00")
+preencher("Motivo", "Pagou a mais")
+confere("o estorno com motivo fecha o painel", enviar_e_esperar_fechar(), painel()[:200])
+esperar(lambda: "Pago R$ 25,00 de R$ 100,00" in texto_do_main(), 40)
+print("   detalhe depois do estorno:", texto_principal(700))
+confere("a linha 'Estorno' aparece com 'Motivo: Pagou a mais'", tem("Estorno") and tem("Motivo: Pagou a mais"), texto_principal(700))
+confere("o pago liquido cai para R$ 25,00 de R$ 100,00 e a conta segue Parcial", tem("Pago R$ 25,00 de R$ 100,00") and tem("Parcial"), texto_principal(700))
+
+# --- 3. O teto do estorno, no servidor ---------------------------------------------------------------
+passo("3. O servidor recusa estornar mais do que ainda pode voltar (restam R$ 25,00)")
+resumo = api("GET", "/api/v1/emporio/payables/summary")
+itens = ((resumo.get("body") or {}).get("data") or {}).get("paid_items") or []
+baixa = next((p for p in itens if p.get("entry_id") == entry_id and not p.get("is_reversal") and p.get("amount") == 40), None)
+print("   baixa de R$ 40,00 achada pela API:", baixa and baixa.get("id"))
+confere("achou a baixa original pela API (Pagos)", bool(baixa), [p.get("amount") for p in itens if p.get("entry_id") == entry_id])
+r = api("POST", "/api/v1/emporio/payments/" + str((baixa or {}).get("id")) + "/reverse", {"operation_key": "roteiro-estorno-teto-1", "reason": "Alem do teto", "amount": 30})
+print("   POST reverse de R$ 30,00 (restam R$ 25,00):", r)
+erro = ((r.get("body") or {}).get("error") or {})
+confere("o servidor recusa com 422, AMOUNT_EXCEEDS_REVERSIBLE e o campo amount", r["status"] == 422 and erro.get("code") == "AMOUNT_EXCEEDS_REVERSIBLE" and erro.get("field") == "amount", r)
+ir("/emporio/financeiro/lancamentos/" + str(entry_id))
+confere("e o pago liquido segue R$ 25,00 de R$ 100,00", tem("Pago R$ 25,00 de R$ 100,00"), texto_principal(400))
+
+# --- 4. Extrato e saldo da conta -----------------------------------------------------------------------
+passo("4. Extrato da conta mostra 'Estorno de baixa' e o saldo bate (300 - 40 + 15 = 275)")
+linha = linha_do_saldo_da_conta()
+print("   linha da conta no Caixa:", linha)
+confere("a conta Et Banco mostra R$ 275,00", bool(linha) and "275,00" in linha, linha)
+href = js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(t => t.innerText.includes(" + repr(CONTA) + ")); const a = tr && tr.querySelector('a'); return a ? a.getAttribute('href') : null; })()")
+confere("achou o link do extrato da conta", bool(href), href)
+ir(href)
+esperar(lambda: "Estorno de baixa" in texto_do_main(), 40)
+print("   extrato:", texto_principal(500))
+confere("o extrato tem 'Estorno de baixa'", tem("Estorno de baixa"), texto_principal(500))
+confere("e o motivo 'Pagou a mais' junto", tem("Pagou a mais"), texto_principal(500))
+
+# --- 5. Saldo negativo ---------------------------------------------------------------------------------------
+passo("5. Pagar R$ 1.000,00 de uma conta com R$ 275,00 avisa o saldo negativo")
+confere("marca a conta Et Despesa Grande", abrir_pagar_e_marcar("Et Despesa Grande"), texto_principal(200))
+confere("abre o painel 'Pagar contas'", abrir_painel_de_pagar(), painel()[:200])
+confere("escolhe a conta de origem Et Banco", escolher_conta_de_origem() is True)
+enviar_painel()
+esperar(lambda: "confirmar mesmo assim" in js("(() => { const b = document.querySelector('[role=dialog] button[type=submit]'); return b ? b.innerText.toLowerCase() : ''; })()"), 40)
+aviso = painel()
+print("   painel:", aviso.replace("\n", " | ")[:400])
+confere("o aviso traz o saldo atual R$ 275,00", "Saldo atual R$ 275,00" in aviso, aviso[:300])
+confere("o aviso traz o saldo resultante (725,00 negativo)", "725,00" in aviso and "negativa" in aviso, aviso[:300])
+botao = js("(() => { const b = document.querySelector('[role=dialog] button[type=submit]'); return b ? b.innerText.trim() : ''; })()")
+confere("o botao vira 'Confirmar mesmo assim'", botao == "Confirmar mesmo assim", botao)
+confere("a confirmacao paga e fecha o painel", enviar_e_esperar_fechar(), painel()[:200])
+linha = linha_do_saldo_da_conta()
+print("   linha da conta no Caixa:", linha)
+confere("a conta Et Banco fica negativa em R$ 725,00", bool(linha) and "725,00" in linha and moeda(linha) is not None and moeda(linha) < 0, linha)
+
+# --- 6. Gestor nao ve Estornar ---------------------------------------------------------------------------------
+passo("6. Gestor da loja nao ve 'Estornar'; o Dono ve")
+entrar("gestor")
+ir("/emporio/financeiro/lancamentos/" + str(entry_id))
+print("   o que o Gestor ve:", texto_principal(300))
+confere("o Gestor abriu o lancamento (a secao Baixas esta na tela)", tem("Baixas") and not eh_404(), texto_principal(300))
+confere("o Gestor NAO ve nenhum botao 'Estornar'", botoes_do_main("Estornar") == 0, botoes_do_main("Estornar"))
+entrar("dono")
+ir("/emporio/financeiro/lancamentos/" + str(entry_id))
+confere("o Dono ve o botao 'Estornar' no mesmo lancamento", botoes_do_main("Estornar") >= 1, botoes_do_main("Estornar"))
+
+# --- 7. Estornar recebimento e cancelar a venda: a gaveta volta uma vez so ---------------------------------------
+passo("7. Dono: estorna R$ 40,00 do recebimento em dinheiro e cancela a venda; a gaveta volta uma vez so")
+gaveta0 = gaveta_da_loja()
+print("   gaveta da Et Loja 1 antes:", gaveta0)
+confere("a gaveta parte de R$ 100,00 (o fiado recebido em dinheiro)", gaveta0 == 100.0, gaveta0)
+lista = (lambda d: d.get("items") if isinstance(d, dict) else d)((api("GET", "/api/v1/emporio/customers?q=Et%20Maria")["body"] or {}).get("data")) or []
+maria = next((x for x in lista if x.get("name") == "Et Maria"), None)
+confere("achou a cliente Et Maria pela API", bool(maria), lista)
+ir("/emporio/clientes/" + str((maria or {}).get("id")))
+esperar(lambda: tem("Recebimentos"), 60)
+confere("a ficha da cliente mostra o botao Estornar no recebimento", botoes_do_main("Estornar") >= 1, texto_principal(300))
+confere("abre o painel Estornar", abrir_estornar_no_main(), painel()[:200])
+preencher("Valor a estornar", "40,00")
+preencher("Motivo", "Troco errado")
+confere("o estorno do recebimento fecha o painel", enviar_e_esperar_fechar(), painel()[:200])
+esperar(lambda: tem("Estorno de recebimento"), 15)
+print("   a ficha mostra o estorno SEM recarregar:", tem("Estorno de recebimento"))
+ir("/emporio/clientes/" + str((maria or {}).get("id")))
+esperar(lambda: tem("Estorno de recebimento"), 40)
+confere("recarregada, a ficha mostra 'Estorno de recebimento' com 'Motivo: Troco errado'", tem("Estorno de recebimento") and tem("Motivo: Troco errado"), texto_principal(600))
+href_venda = js("(() => { const a = document.querySelector('main a[href^=\"/emporio/vendas/\"]'); return a ? a.getAttribute('href') : null; })()")
+confere("achou o link da venda na ficha", bool(href_venda), href_venda)
+gaveta1 = gaveta_da_loja()
+print("   gaveta depois do estorno:", gaveta1)
+confere("a gaveta caiu para R$ 60,00", gaveta1 == 60.0, gaveta1)
+ir(href_venda)
+confere("abre 'Cancelar venda'", bool(esperar(lambda: clicar("Cancelar venda"), 60)))
+esperar(painel_aberto, 20)
+time.sleep(1)
+preencher("Motivo", "Cliente desistiu")
+confere("o cancelamento fecha o painel", enviar_e_esperar_fechar(), painel()[:200])
+esperar(lambda: tem("cancelada"), 40)
+confere("a venda aparece como cancelada", tem("cancelada"), texto_principal(300))
+gaveta2 = gaveta_da_loja()
+print("   gaveta depois do cancelamento:", gaveta2)
+confere("a gaveta volta a R$ 0,00: o dinheiro devolveu UMA vez so (dobro daria -R$ 40,00)", gaveta2 == 0.0, gaveta2)
+
+cdp("Emulation.clearDeviceMetricsOverride")
