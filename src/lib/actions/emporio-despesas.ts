@@ -77,6 +77,10 @@ type Tx = Prisma.TransactionClient;
 
 const NAO_ACHADO = (o: string, field?: string) => fail("NOT_FOUND", `${o} não encontrado.`, 404, field);
 
+/** C18: o lançamento direto nasce liquidado; só se desfaz estornando a baixa dele. */
+const LANCAMENTO_DIRETO = () =>
+  fail("DIRECT_ENTRY", "O lançamento direto não se muda: estorne a baixa dele.", 409, "entry_id");
+
 const arred2 = (n: number) => Math.round(Number((n * 100).toPrecision(12))) / 100;
 const arred4 = (n: number) => Math.round(n * 10000) / 10000;
 const centavos = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
@@ -1854,6 +1858,8 @@ async function filtroDeContasAPagar(
         : {}),
     ...(status === "all" ? {} : { status }),
     ...(opts.cost_center_id ? { emporio_cost_center_id: opts.cost_center_id } : {}),
+    // C18: o lançamento direto nasce liquidado e nunca é conta a pagar.
+    emporio_direct: false,
     ...(opts.sem_vencimento ? { due_date: null } : Object.keys(vencimento).length > 0 ? { due_date: vencimento } : {}),
   };
   return ok({
@@ -2060,6 +2066,7 @@ export async function corrigirDespesaAction(
   if (neg) return neg;
   const conta = await acharContaDoEmporio(db, ator, entry_id);
   if (!conta) return NAO_ACHADO("Conta", "entry_id");
+  if (conta.emporio_direct) return LANCAMENTO_DIRETO();
   if (viewDaConta(conta).origin === "compra") {
     return fail("VALIDATION_ERROR", "O valor da conta de uma compra vem da compra: não dá para corrigir aqui.", 422, "amount");
   }
@@ -2855,13 +2862,26 @@ export type CriarContaAvulsaInput = {
 
 export type ContaAvulsaCriadaView = { entry: ContaAPagarView; payment: PagamentoDeContasView | null };
 
-export async function criarContaAvulsaAction(
+/** Lançamento direto (C18): a conta nasce `emporio_direct` e a baixa leva a chave da operação. */
+export type OpcoesDaContaAvulsa = { emporio_direct?: boolean; operation_key?: string | null };
+
+type ContaAvulsaValidada = {
+  loja: { id: string; name: string };
+  description: string;
+  supplierId: string | null;
+  otherName: string;
+  centroId: string;
+};
+
+/**
+ * As validações da conta avulsa, em TypeScript puro e sem permissão (quem chama já conferiu a dele). `db` pode ser o
+ * client escopado ou o da transação do chamador (o lançamento direto roda tudo numa transação só).
+ */
+export async function validarContaAvulsa(
   db: TenantPrismaClient,
   ator: Ator,
   input: CriarContaAvulsaInput,
-): Promise<ActionResult<ContaAvulsaCriadaView>> {
-  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
-  if (neg) return neg;
+): Promise<ActionResult<ContaAvulsaValidada>> {
   if (!idOuNulo(input?.establishment_id)) return fail("VALIDATION_ERROR", "Escolha a loja.", 422, "establishment_id");
   const loja = await acharLojaParaEscrita(db, ator, input.establishment_id);
   if (!loja.ok) return { ...loja, field: "establishment_id" };
@@ -2898,36 +2918,59 @@ export async function criarContaAvulsaAction(
     if (input.from != null || input.cash_register_id != null) return fail("VALIDATION_ERROR", "A conta pendente não tem origem de pagamento.", 422, "from");
     if (input.paid_at != null) return fail("VALIDATION_ERROR", "A conta pendente não tem data de pagamento.", 422, "paid_at");
   }
+  return ok({ loja: { id: loja.data.id, name: loja.data.name }, description, supplierId, otherName, centroId });
+}
+
+/** A gravação da conta avulsa (e do pagamento, quando nasce paga) dentro da transação do chamador. */
+export async function gravarContaAvulsaNaTx(
+  tx: Tx,
+  ator: Ator,
+  input: CriarContaAvulsaInput,
+  v: ContaAvulsaValidada,
+  opts: OpcoesDaContaAvulsa = {},
+): Promise<ContaAvulsaCriadaView> {
+  const recusaNaTx = await exigirFolhaAtiva(tx, v.centroId, "despesa");
+  if (recusaNaTx) throw new RecusaDespesa(recusaNaTx);
+  const entry = await createLinkedEntry(tx, {
+    entry_type: "expense", category: "Conta avulsa", amount: arred2(input.amount),
+    related_module: "emporio", related_id: v.loja.id, occurred_at: new Date(),
+    status: "pending", due_date: input.due_date, establishment_id: v.loja.id,
+    emporio_manual: true, emporio_manual_description: v.description,
+    emporio_supplier_id: v.supplierId, emporio_other_name: v.otherName || null,
+    emporio_cost_center_id: v.centroId,
+    emporio_direct: opts.emporio_direct === true,
+  });
+  await registrarNoHistorico(tx, ator, {
+    action: "despesa.avulsa.criar", establishment_id: v.loja.id,
+    target_type: "despesa", target_id: entry.id,
+    summary: `Criou a conta avulsa ${v.description} (${dinheiro(arred2(input.amount))}) na ${v.loja.name}`,
+  });
+  let payment: PagamentoDeContasView | null = null;
+  if (input.status === "paid") {
+    const resultado = await pagarDespesas(tx as unknown as TenantPrismaClient, ator, {
+      entry_ids: [entry.id], paid_at: input.paid_at, from: input.from!, cash_register_id: input.cash_register_id,
+      confirmar_saldo_negativo: input.confirmar_saldo_negativo,
+      operation_key: opts.operation_key ?? null,
+    }, tx);
+    if (!resultado.ok) throw new RecusaDespesa(resultado);
+    payment = resultado.data;
+  }
+  const conta = await acharContaDoEmporio(tx as unknown as TenantPrismaClient, ator, entry.id);
+  if (!conta) throw new Error("Conta avulsa criada não encontrada na transação.");
+  return { entry: viewDaConta(conta), payment };
+}
+
+export async function criarContaAvulsaAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: CriarContaAvulsaInput,
+): Promise<ActionResult<ContaAvulsaCriadaView>> {
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
+  if (neg) return neg;
+  const valida = await validarContaAvulsa(db, ator, input);
+  if (!valida.ok) return valida;
   try {
-    const feita = await runSerializableTenantTransaction(db, async (tx) => {
-      const recusaNaTx = await exigirFolhaAtiva(tx as unknown as Tx, centroId, "despesa");
-      if (recusaNaTx) throw new RecusaDespesa(recusaNaTx);
-      const entry = await createLinkedEntry(tx, {
-        entry_type: "expense", category: "Conta avulsa", amount: arred2(input.amount),
-        related_module: "emporio", related_id: loja.data.id, occurred_at: new Date(),
-        status: "pending", due_date: input.due_date, establishment_id: loja.data.id,
-        emporio_manual: true, emporio_manual_description: description,
-        emporio_supplier_id: supplierId, emporio_other_name: otherName || null,
-        emporio_cost_center_id: centroId,
-      });
-      await registrarNoHistorico(tx, ator, {
-        action: "despesa.avulsa.criar", establishment_id: loja.data.id,
-        target_type: "despesa", target_id: entry.id,
-        summary: `Criou a conta avulsa ${description} (${dinheiro(arred2(input.amount))}) na ${loja.data.name}`,
-      });
-      let payment: PagamentoDeContasView | null = null;
-      if (input.status === "paid") {
-        const resultado = await pagarDespesas(tx as unknown as TenantPrismaClient, ator, {
-          entry_ids: [entry.id], paid_at: input.paid_at, from: input.from!, cash_register_id: input.cash_register_id,
-          confirmar_saldo_negativo: input.confirmar_saldo_negativo,
-        }, tx);
-        if (!resultado.ok) throw new RecusaDespesa(resultado);
-        payment = resultado.data;
-      }
-      const conta = await acharContaDoEmporio(tx as unknown as TenantPrismaClient, ator, entry.id);
-      if (!conta) throw new Error("Conta avulsa criada não encontrada na transação.");
-      return { entry: viewDaConta(conta), payment };
-    });
+    const feita = await runSerializableTenantTransaction(db, (tx) => gravarContaAvulsaNaTx(tx, ator, input, valida.data));
     if (feita.payment?.waiting_approval) await avisarAprovadores(db, feita.payment.request);
     return ok(feita);
   } catch (err) {
@@ -2951,6 +2994,7 @@ export async function adiarVencimentoContaAction(
   if (neg) return neg;
   const conta = await acharContaDoEmporio(db, ator, input?.entry_id);
   if (!conta) return NAO_ACHADO("Conta", "entry_id");
+  if (conta.emporio_direct) return LANCAMENTO_DIRETO();
   if (!dataValida(input?.due_date)) return fail("VALIDATION_ERROR", "Informe uma data de vencimento válida.", 422, "due_date");
   const nova = input.due_date;
 
@@ -2993,6 +3037,7 @@ export async function cancelarContaAction(
   if (neg) return neg;
   const conta = await acharContaDoEmporio(db, ator, input?.entry_id);
   if (!conta) return NAO_ACHADO("Conta", "entry_id");
+  if (conta.emporio_direct) return LANCAMENTO_DIRETO();
   const motivo = texto(input?.reason);
   if (!motivo) return fail("VALIDATION_ERROR", "Diga o motivo do cancelamento.", 422, "reason");
 

@@ -126,6 +126,7 @@
     "test:m142": "tsx scripts/m142-emporio-encargos-e-desconto.test.ts",
     "test:m143": "tsx scripts/m143-emporio-meios-e-lote.test.ts",
     "test:m144": "tsx scripts/m144-emporio-conta-a-receber.test.ts",
+    "test:m145": "tsx scripts/m145-emporio-lancamento-direto.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

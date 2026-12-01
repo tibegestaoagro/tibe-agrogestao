@@ -398,6 +398,37 @@ export async function estornarBaixaSemDinheiroNaTransacao(
   }
 }
 
+/**
+ * Task 8 (C18): o estorno COM dinheiro por dentro de OUTRA transação, para o lançamento direto estornar a baixa e
+ * cancelar o título de uma vez. Mesma regra do estorno público (inverso exato do movimento, teto, saldo da gaveta e
+ * da conta), na data de hoje; o papel e o motivo são de quem chama. Devolve a recusa para o chamador abortar a dele.
+ */
+export async function estornarBaixaNaTransacao(
+  tx: Tx,
+  ator: Ator,
+  paymentId: string,
+  motivo: string,
+  chave: string,
+  confirmarSaldoNegativo?: boolean,
+): Promise<ActionResult<{ settlement_id: string }>> {
+  const agora = new Date();
+  try {
+    const id = await executarEstornos(tx, ator, [{ paymentId, amountCent: null }], {
+      motivo,
+      chave,
+      dia: hojeEmBrasilia(agora),
+      instante: agora,
+      confirmar: confirmarSaldoNegativo,
+      campoDoValor: "amount",
+      daLiquidacao: null,
+    });
+    return ok({ settlement_id: id });
+  } catch (err) {
+    if (err instanceof RecusaEstorno) return err.recusa;
+    throw err;
+  }
+}
+
 function encargosInvertidos(o: { interest_amount: unknown; fine_amount: unknown; other_charges_amount: unknown; discount_amount: unknown }) {
   if (!temEncargosOuDesconto(o)) return {};
   const inv = (v: unknown) => {
