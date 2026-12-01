@@ -42,6 +42,12 @@ async function resumirLote(db: TenantPrismaClient, ator: Ator, entrada: EntradaD
   }
 }
 
+/** O total recebido inclui o cheque (que não é dinheiro na gaveta): o valor dele entra à parte no resumo. */
+function resumoDoCheque(partes: RecebimentoView["parts"]): string {
+  const cent = partes.filter((p) => p.method === "cheque").reduce((s, p) => s + Math.round(p.cash_amount * 100), 0);
+  return cent > 0 ? `, sendo ${dinheiro(cent / 100)} em cheque` : "";
+}
+
 export async function liquidarEmLoteAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -58,7 +64,7 @@ export async function liquidarEmLoteAction(
         establishment_id: r.data.establishment_id || null,
         target_type: "liquidacao",
         target_id: r.data.settlement_id,
-        summary: `Liquidou em lote um recebimento de ${r.data.parts.length} ${r.data.parts.length === 1 ? "baixa" : "baixas"}: ${dinheiro(r.data.cash_amount)} em dinheiro`,
+        summary: `Liquidou em lote um recebimento de ${r.data.parts.length} ${r.data.parts.length === 1 ? "baixa" : "baixas"}: ${dinheiro(r.data.cash_amount)} recebido${resumoDoCheque(r.data.parts)}`,
       });
     }
     return { ok: true, data: { kind: "receber", result: r.data } };

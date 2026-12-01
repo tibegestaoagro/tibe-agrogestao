@@ -574,12 +574,17 @@ export async function estornarBaixaAction(
     amountCent = centavos(input.amount);
   }
 
-  const existe = await db.financialPayment.findFirst({ where: { id: paymentId }, select: { id: true, emporio_check_id: true } });
+  const existe = await db.financialPayment.findFirst({ where: { id: paymentId }, select: { id: true, emporio_check_id: true, reversed_at: true } });
   if (!existe) return NAO_ACHADO("Baixa");
 
   const confere = (reversas: { id: string }[]) => reversas.some((r) => r.id === paymentId);
   const gravado = await estornoGravado(db, texto(input.operation_key), confere);
   if (gravado) return gravado;
+
+  // Baixa de cheque já estornada: a recusa certa é a de "já estornada", não a de "estorne a liquidação".
+  if (existe.emporio_check_id && existe.reversed_at) {
+    return fail("PAYMENT_ALREADY_REVERSED", "Essa baixa já foi estornada por inteiro.", 409);
+  }
 
   // R4: estornar parte de um cheque o deixaria meio devolvido. Só a liquidação inteira (C25) ou a devolução do cheque.
   if (existe.emporio_check_id) {

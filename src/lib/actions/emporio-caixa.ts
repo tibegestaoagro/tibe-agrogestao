@@ -2341,7 +2341,7 @@ export async function lerCaixaAction(
 
   const carteira = await db.emporioCheck.findMany({
     where: {
-      status: { in: ["recebido", "depositado"] },
+      status: { in: ["recebido", "reapresentado", "depositado"] },
       establishment_id: opts.establishment_id ? opts.establishment_id : { in: lojas.map((l) => l.id) },
     },
     include: { customer: { select: { name: true } }, sale: { select: { number: true } } },
@@ -2712,6 +2712,7 @@ async function lojaVisivel(db: TenantPrismaClient, ator: Ator, lojaId: string): 
 
 const NOME_DO_STATUS: Record<string, string> = {
   recebido: "na carteira",
+  reapresentado: "reapresentado",
   depositado: "depositado",
   compensado: "compensado",
   devolvido: "devolvido pelo banco",
@@ -2727,11 +2728,11 @@ const nomeDoCheque = (numero: string | null) => (numero ? `cheque ${numero}` : "
 const FORA_DA_CARTEIRA = (status: string) =>
   fail(
     "CHEQUE_FORA_DA_CARTEIRA",
-    `Esse cheque está ${NOME_DO_STATUS[status] ?? status}: só dá para completar ou corrigir cheque recebido.`,
+    `Esse cheque está ${NOME_DO_STATUS[status] ?? status}: só dá para completar ou corrigir cheque recebido ou reapresentado.`,
     409,
   );
 
-const STATUS_DE_CHEQUE = ["recebido", "depositado", "compensado", "devolvido", "devolvido_ao_cliente"] as const;
+const STATUS_DE_CHEQUE = ["recebido", "reapresentado", "depositado", "compensado", "devolvido", "devolvido_ao_cliente"] as const;
 
 export async function listarChequesAction(
   db: TenantPrismaClient,
@@ -2779,7 +2780,7 @@ const ROTULO_DO_CAMPO: Record<string, string> = {
   good_for: "o bom para",
 };
 
-/** Depositar: `recebido` para `depositado`, escolhendo a conta. */
+/** Depositar: `recebido` (ou `reapresentado`, depois da devolução temporária) para `depositado`, escolhendo a conta. */
 export async function depositarChequeAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -2792,7 +2793,7 @@ export async function depositarChequeAction(
   if (neg) return neg;
   const cheque = await acharCheque(db, ator, id);
   if (!cheque) return NAO_ACHADO("Cheque");
-  if (cheque.status !== "recebido") return FORA_DE_ORDEM(cheque.status);
+  if (cheque.status !== "recebido" && cheque.status !== "reapresentado") return FORA_DE_ORDEM(cheque.status);
   const faltando = campoFaltante(cheque);
   if (faltando !== null) {
     return fail("CHEQUE_INCOMPLETO", `Complete ${ROTULO_DO_CAMPO[faltando]} do cheque antes de depositar.`, 409, faltando);
@@ -2809,7 +2810,7 @@ export async function depositarChequeAction(
   try {
     await db.$transaction(async (tx) => {
       const r = await tx.emporioCheck.updateMany({
-        where: { id, status: "recebido" },
+        where: { id, status: { in: ["recebido", "reapresentado"] } },
         data: { status: "depositado", bank_account_id: conta.id, deposited_at: data.data.instante(new Date()), updated_by_user_id: ator.id },
       });
       if (r.count === 0) throw new RecusaCaixa(FORA_DE_ORDEM("depositado"));
@@ -3062,7 +3063,61 @@ export async function compensarChequeAction(
   return chequePorId(db, id);
 }
 
-/** Voltou: `recebido` ou `depositado` para `devolvido`; o pagamento sai do lançamento e a dívida reabre. */
+/**
+ * Devolução temporária (RF-FIN-025, RF-FIN-026): o banco devolveu o cheque `depositado`, mas ele pode ser reapresentado.
+ * Vira `reapresentado` com a nova previsão (`good_for`), sai da conta do depósito e conta a reapresentação. A dívida do
+ * cliente continua quitada e nenhum dinheiro se move (o depósito nunca creditou o banco); por isso não pede `operation_key`:
+ * o segundo clique recusa por estado. Cheque já compensado creditou o banco e fica fora (a devolução dele é outra etapa).
+ */
+export async function chequeDevolvidoTemporarioAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  id: string,
+  input: { reason: string; good_for: Date | null },
+): Promise<ActionResult<ChequeView>> {
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "registrar a devolução temporária do cheque");
+  if (neg) return neg;
+  const cheque = await acharCheque(db, ator, id);
+  if (!cheque) return NAO_ACHADO("Cheque");
+  if (cheque.status !== "depositado") return FORA_DE_ORDEM(cheque.status);
+  const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
+  if (!motivo) return fail("VALIDATION_ERROR", "Diga por que o banco devolveu o cheque.", 422, "reason");
+  const novaData = input?.good_for;
+  if (!(novaData instanceof Date) || Number.isNaN(novaData.getTime())) {
+    return fail("VALIDATION_ERROR", "Informe a nova previsão de depósito do cheque.", 422, "good_for");
+  }
+
+  try {
+    await db.$transaction(async (tx) => {
+      const r = await tx.emporioCheck.updateMany({
+        where: { id, status: "depositado" },
+        data: {
+          status: "reapresentado",
+          deposited_at: null,
+          bank_account_id: null,
+          good_for: novaData,
+          represented_at: new Date(),
+          represent_count: { increment: 1 },
+          updated_by_user_id: ator.id,
+        },
+      });
+      if (r.count === 0) throw new RecusaCaixa(FORA_DE_ORDEM("reapresentado"));
+      await registrarNoHistorico(tx, ator, {
+        action: "cheque.devolvido_temporario",
+        establishment_id: cheque.establishment_id,
+        target_type: "cheque",
+        target_id: id,
+        summary: `O banco devolveu o ${nomeDoCheque(cheque.number)} de ${dinheiro(decToNum(cheque.amount) ?? 0)}: será reapresentado, novo bom para ${dataBr(novaData.toISOString())} (${motivo})`,
+      });
+    });
+  } catch (err) {
+    if (err instanceof RecusaCaixa) return FORA_DE_ORDEM((await acharCheque(db, ator, id))?.status ?? "depositado");
+    throw err;
+  }
+  return chequePorId(db, id);
+}
+
+/** Voltou: `recebido`, `reapresentado` ou `depositado` para `devolvido`; o pagamento sai do lançamento e a dívida reabre. */
 export async function chequeVoltouAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -3073,14 +3128,14 @@ export async function chequeVoltouAction(
   if (neg) return neg;
   const cheque = await acharCheque(db, ator, id);
   if (!cheque) return NAO_ACHADO("Cheque");
-  if (cheque.status !== "recebido" && cheque.status !== "depositado") return FORA_DE_ORDEM(cheque.status);
+  if (cheque.status !== "recebido" && cheque.status !== "reapresentado" && cheque.status !== "depositado") return FORA_DE_ORDEM(cheque.status);
   const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
   if (!motivo) return fail("VALIDATION_ERROR", "Diga por que o cheque voltou.", 422, "reason");
 
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
       const r = await tx.emporioCheck.updateMany({
-        where: { id, status: { in: ["recebido", "depositado"] } },
+        where: { id, status: { in: ["recebido", "reapresentado", "depositado"] } },
         data: {
           status: "devolvido",
           returned_at: new Date(),

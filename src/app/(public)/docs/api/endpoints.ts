@@ -1952,7 +1952,7 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/checks/:id/deposit",
         auth: "Sessão · emporio:write · OWNER, ADMIN e OPERADOR com a loja no vínculo",
-        description: "Depositar: `recebido` para `depositado`, na conta escolhida (422 `bank_account_id`). Fora da ordem: 409 `CHECK_STATUS`. Cheque \"A completar\": 409 `CHEQUE_INCOMPLETO` com `field` no primeiro obrigatório que falta, na ordem `bank`, `agency`, `account`, `number`, `holder_name`, `holder_document`, `amount`, `good_for` (\"Complete o banco do cheque antes de depositar.\"). `deposited_on` (AAAA-MM-DD, opcional, padrão hoje) é o dia do depósito, de hoje menos 31 a hoje mais 31 (fora: 422 `deposited_on` com a janela); só Financeiro, Gerente geral e Dono mudam a data (outros: 403 `deposited_on`, \"Só o Financeiro, o Gerente geral e o Dono mudam a data.\").",
+        description: "Depositar: `recebido` (ou `reapresentado`, depois da devolução temporária) para `depositado`, na conta escolhida (422 `bank_account_id`). Fora da ordem: 409 `CHECK_STATUS`. Cheque \"A completar\": 409 `CHEQUE_INCOMPLETO` com `field` no primeiro obrigatório que falta, na ordem `bank`, `agency`, `account`, `number`, `holder_name`, `holder_document`, `amount`, `good_for` (\"Complete o banco do cheque antes de depositar.\"). `deposited_on` (AAAA-MM-DD, opcional, padrão hoje) é o dia do depósito, de hoje menos 31 a hoje mais 31 (fora: 422 `deposited_on` com a janela); só Financeiro, Gerente geral e Dono mudam a data (outros: 403 `deposited_on`, \"Só o Financeiro, o Gerente geral e o Dono mudam a data.\").",
         request: `{ "bank_account_id": "cl...", "deposited_on": "2026-11-18" }`,
         response: `200
 { "data": { "id": "cl...", "status": "depositado", "bank_account_id": "cl..." }, "meta": {} }`,
@@ -1970,10 +1970,19 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/checks/:id/return",
         auth: "Sessão · emporio:write · só OWNER e ADMIN",
-        description: "Voltou: `recebido` ou `depositado` para `devolvido`. `reason` obrigatório (422 `reason`). O pagamento do cheque sai do lançamento da venda, que volta a pendente, e o cliente volta a dever no fiado. Fora da ordem: 409 `CHECK_STATUS`.",
+        description: "Voltou: `recebido`, `reapresentado` ou `depositado` para `devolvido`. `reason` obrigatório (422 `reason`). O pagamento do cheque sai do lançamento da venda, que volta a pendente, e o cliente volta a dever no fiado (uma vez só, mesmo depois de uma devolução temporária). Fora da ordem: 409 `CHECK_STATUS`.",
         request: `{ "reason": "Sem fundos" }`,
         response: `200
 { "data": { "id": "cl...", "status": "devolvido", "return_reason": "Sem fundos" }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/checks/:id/temporary-return",
+        auth: "Sessão · emporio:write · só OWNER e ADMIN (ou gestor da loja)",
+        description: "Devolução temporária (RF-FIN-025, 026): o banco devolveu o cheque `depositado`, que será reapresentado. Vira `reapresentado`, sai da conta do depósito (`deposited_at` e `bank_account_id` voltam a nulo), ganha a nova previsão `good_for` (obrigatória, AAAA-MM-DD: 422 `good_for`) e conta a reapresentação. `reason` obrigatório (422 `reason`). A dívida do cliente continua quitada e nenhum dinheiro se move. O cheque reapresentado deposita de novo (`checks/:id/deposit`), compensa uma vez só, ou volta de vez (`checks/:id/return`). Só vale para cheque `depositado`; qualquer outro estado, inclusive o compensado: 409 `CHECK_STATUS`.",
+        request: `{ "reason": "Sem fundos, reapresentar", "good_for": "2026-12-20" }`,
+        response: `200
+{ "data": { "id": "cl...", "status": "reapresentado", "good_for": "2026-12-20", "bank_account_id": null, "deposited_at": null }, "meta": {} }`,
       },
       {
         method: "GET",

@@ -206,7 +206,7 @@ export async function lerInicioAction(
     const boletos = await listarBoletosAction(db, ator, { status: "vencido", ...filtroDaLoja });
     if (!boletos.ok) return boletos;
     const cheques = await db.emporioCheck.findMany({
-      where: { status: { in: ["recebido", "depositado"] }, good_for: { lt: hoje }, ...filtroDeLojas(visiveis) },
+      where: { status: { in: ["recebido", "reapresentado", "depositado"] }, good_for: { lt: hoje }, ...filtroDeLojas(visiveis) },
       select: { amount: true },
     });
     const qtdBc = boletos.data.length + cheques.length;

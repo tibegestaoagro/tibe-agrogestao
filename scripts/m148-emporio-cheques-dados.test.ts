@@ -17,6 +17,7 @@ exigirBancoLocal();
  * Seção 5: o Histórico do completar traz antes e depois.
  * Seção 6: cheque antigo (só número, banco e data) passa a "A completar"; reapresentado também.
  * Seção 7: isolamento entre tenants.
+ * Seção 8 (Task 4): devolução temporária e reapresentação (RF-FIN-025, 026), roda antes da 7 no arquivo.
  */
 
 let falhas = 0;
@@ -79,6 +80,10 @@ async function main() {
     checks: () => import("@/app/api/v1/emporio/checks/route"),
     cheque: () => import("@/app/api/v1/emporio/checks/[id]/route"),
     deposit: () => import("@/app/api/v1/emporio/checks/[id]/deposit/route"),
+    clear: () => import("@/app/api/v1/emporio/checks/[id]/clear/route"),
+    voltou: () => import("@/app/api/v1/emporio/checks/[id]/return/route"),
+    temporary: () => import("@/app/api/v1/emporio/checks/[id]/temporary-return/route"),
+    projection: () => import("@/app/api/v1/emporio/finance/projection/route"),
   };
 
   async function montar(rotulo: string) {
@@ -146,13 +151,9 @@ async function main() {
     const cheio = { status: "recebido", bank: "Sicredi", agency: "0001", account: "12345-6", number: "5001", holder_name: "Fulano", holder_document: "52998224725", amount: 100, good_for: new Date("2026-12-10T12:00:00Z") };
     check("completo: campoFaltante é null", typeof M.campoFaltante === "function" && M.campoFaltante(cheio) === null);
     const ordem = ["bank", "agency", "account", "number", "holder_name", "holder_document", "amount", "good_for"];
-    const quebrado: Dado = { ...cheio };
     const campos: Dado = { bank: null, agency: null, account: null, number: null, holder_name: "   ", holder_document: null, amount: 0, good_for: null };
+    const quebrado: Dado = { ...cheio, ...campos };
     let ordemOk = typeof M.campoFaltante === "function";
-    for (const campo of [...ordem].reverse()) {
-      quebrado[campo] = campos[campo];
-      // vai quebrando de trás para frente: o primeiro que falta é sempre o último quebrado ao final
-    }
     for (const campo of ordem) {
       const parcial = { ...quebrado };
       for (const antes of ordem.slice(0, ordem.indexOf(campo))) parcial[antes] = cheio[antes as keyof typeof cheio];
@@ -259,7 +260,115 @@ async function main() {
     const pReap = await patch(A, reap.id, { holder_document: CPF });
     check("e dá para completar o reapresentado", pReap.status === 200 && pReap.corpo?.data?.incomplete === false, `${pReap.status} ${j(pReap.corpo?.error)}`);
     const dReap = await depositar(A, reap.id);
-    check("o reapresentado completo não deposita por aqui (a etapa é outra): 409 sem ser CHEQUE_INCOMPLETO", dReap.status === 409 && dReap.corpo?.error?.code !== "CHEQUE_INCOMPLETO", `${dReap.status} ${j(dReap.corpo?.error)}`);
+    check("o reapresentado completo deposita (Task 4)", dReap.status === 200 && dReap.corpo?.data?.status === "depositado", `${dReap.status} ${j(dReap.corpo?.error)}`);
+
+    // ------------------------------------------------------------------ seção 8
+    console.log("\n8. temporaria_e_reapresentacao (RF-FIN-025, 026)");
+    const temporaria = (w: Mundo, id: string, corpo: unknown) => chamar(w.tok, R.temporary, "POST", `emporio/checks/${id}/temporary-return`, corpo, id);
+    const compensar = (w: Mundo, id: string) => chamar(w.tok, R.clear, "POST", `emporio/checks/${id}/clear`, {}, id);
+    const voltou = (w: Mundo, id: string, corpo: unknown) => chamar(w.tok, R.voltou, "POST", `emporio/checks/${id}/return`, corpo, id);
+    const completo = (extra: Dado = {}) => ({
+      number: `${(seq += 1)}`, bank: "Sicredi", agency: "0001", account: "12345-6", holder_name: "Emitente T4", holder_document: CPF, good_for: emDias(5), ...extra,
+    });
+    /** A venda não leva agência, conta e documento: o cheque nasce "A completar" e é completado pela rota. */
+    const vendaCompleta = async (w: Mundo, amount: number, dados: Dado) => {
+      const { agency, account, holder_document, ...naVenda } = dados;
+      const v8 = await vendaComCheque(w, amount, naVenda);
+      if (v8.id) await patch(w, v8.id, { agency, account, holder_document });
+      return v8;
+    };
+    const doEntrada = async (id: string): Promise<Dado> => {
+      const c = await lerCheque(id);
+      const pg = await P.financialPayment.findUnique({ where: { id: c.financial_payment_id } });
+      return { cheque: c, pagamento: pg, entrada: await P.financialEntry.findUnique({ where: { id: pg.entry_id } }) };
+    };
+    const semanaDe = (fluxo: Dado, d: string) => (fluxo.corpo?.data?.weeks ?? []).find((s: Dado) => s.de <= d && d <= s.ate);
+
+    // temporaria_mantem_a_divida_quitada_e_nao_move_dinheiro
+    const t1 = await vendaCompleta(A, 120, completo());
+    await depositar(A, t1.id);
+    const antes1 = await doEntrada(t1.id);
+    const t8_r1 = await temporaria(A, t1.id, { reason: "Sem fundos, reapresentar", good_for: emDias(20) });
+    check("temporaria: 200 e status reapresentado", t8_r1.status === 200 && t8_r1.corpo?.data?.status === "reapresentado", `${t8_r1.status} ${j(t8_r1.corpo?.error)}`);
+    const t8_d1 = await doEntrada(t1.id);
+    check("temporaria: sai da conta (deposited_at e bank_account_id nulos)", t8_d1.cheque.deposited_at === null && t8_d1.cheque.bank_account_id === null, j(t8_d1.cheque));
+    check("temporaria: grava a nova previsão, a data e a contagem", t8_d1.cheque.good_for?.toISOString().slice(0, 10) === emDias(20) && t8_d1.cheque.represented_at !== null && t8_d1.cheque.represent_count === 1, j(t8_d1.cheque));
+    check("temporaria: a dívida continua quitada e a baixa não foi estornada", t8_d1.entrada.status === "paid" && antes1.entrada.status === "paid" && t8_d1.pagamento.reversed_at === null);
+    check("temporaria: nenhum movimento de dinheiro do cheque", (await P.cashMovement.count({ where: { check_id: t1.id } })) === 0);
+    check("temporaria: Histórico gravado uma vez", (await P.emporioAuditLog.count({ where: { target_id: t1.id, action: "cheque.devolvido_temporario" } })) === 1);
+    const t8_r1b = await temporaria(A, t1.id, { reason: "De novo", good_for: emDias(30) });
+    check("temporaria: o segundo clique recusa por estado (409 CHECK_STATUS)", erroDe(t8_r1b, 409, undefined, "CHECK_STATUS"), `${t8_r1b.status} ${j(t8_r1b.corpo?.error)}`);
+    check("temporaria: a contagem não subiu", (await lerCheque(t1.id)).represent_count === 1);
+
+    // reapresentado_deposita_de_novo_e_compensa_uma_vez
+    const dNovo = await depositar(A, t1.id);
+    check("reapresentado deposita de novo", dNovo.status === 200 && dNovo.corpo?.data?.status === "depositado", `${dNovo.status} ${j(dNovo.corpo?.error)}`);
+    const t8_c1 = await compensar(A, t1.id);
+    check("e compensa", t8_c1.status === 200 && t8_c1.corpo?.data?.status === "compensado", `${t8_c1.status} ${j(t8_c1.corpo?.error)}`);
+    const t8_c1b = await compensar(A, t1.id);
+    check("compensar de novo recusa (409)", t8_c1b.status === 409, `${t8_c1b.status}`);
+    const movs1: Dado[] = await P.cashMovement.findMany({ where: { check_id: t1.id } });
+    check("o banco recebeu uma vez só, de 120", movs1.length === 1 && Number(movs1[0].amount) === 120 && movs1[0].direction === "entrada", j(movs1));
+    const t8_t1c = await temporaria(A, t1.id, { reason: "Tarde demais", good_for: emDias(30) });
+    check("cheque compensado não tem devolução temporária (409 CHECK_STATUS)", erroDe(t8_t1c, 409, undefined, "CHECK_STATUS"), `${t8_t1c.status} ${j(t8_t1c.corpo?.error)}`);
+
+    // definitiva_depois_da_temporaria_estorna_uma_vez
+    const t3 = await vendaCompleta(A, 90, completo());
+    await depositar(A, t3.id);
+    await temporaria(A, t3.id, { reason: "Sem fundos", good_for: emDias(12) });
+    const pg3 = (await lerCheque(t3.id)).financial_payment_id as string;
+    const df = await voltou(A, t3.id, { reason: "Emitente sumiu" });
+    check("definitiva depois da temporária: 200 devolvido", df.status === 200 && df.corpo?.data?.status === "devolvido", `${df.status} ${j(df.corpo?.error)}`);
+    const t8_c3 = await lerCheque(t3.id);
+    const pagVenda = await P.financialPayment.findUnique({ where: { id: pg3 } });
+    const estornos3 = pagVenda ? await P.financialPayment.count({ where: { entry_id: pagVenda.entry_id, amount: { lt: 0 } } }) : -1;
+    check("a baixa foi estornada uma vez só", !!pagVenda && pagVenda.reversed_at !== null && estornos3 === 1, `${estornos3} ${j(pagVenda)}`);
+    check("a dívida voltou a pendente", !!pagVenda && (await P.financialEntry.findUnique({ where: { id: pagVenda.entry_id } })).status === "pending");
+    check("o cheque está devolvido e sem a baixa", t8_c3.status === "devolvido" && t8_c3.financial_payment_id === null);
+    const df2 = await voltou(A, t3.id, { reason: "Outra vez" });
+    check("a segunda definitiva recusa (409 CHECK_STATUS) e não estorna de novo", erroDe(df2, 409, undefined, "CHECK_STATUS") && pagVenda !== null &&
+      (await P.financialPayment.count({ where: { entry_id: pagVenda.entry_id, amount: { lt: 0 } } })) === 1);
+
+    // a definitiva também vale com o cheque ainda reapresentado (sem novo depósito)
+    const t5 = await vendaCompleta(A, 60, completo());
+    await depositar(A, t5.id);
+    await temporaria(A, t5.id, { reason: "Sem fundos", good_for: emDias(9) });
+    const df5 = await voltou(A, t5.id, { reason: "Sem fundos de vez" });
+    check("o cheque reapresentado volta de vez (200 devolvido)", df5.status === 200 && df5.corpo?.data?.status === "devolvido", `${df5.status} ${j(df5.corpo?.error)}`);
+
+    // temporaria_de_cheque_recebido_recusa_CHECK_STATUS
+    const t4 = await vendaCompleta(A, 50, completo());
+    const t8_r4 = await temporaria(A, t4.id, { reason: "Sem fundos", good_for: emDias(9) });
+    check("temporaria de cheque recebido recusa 409 CHECK_STATUS", erroDe(t8_r4, 409, undefined, "CHECK_STATUS"), `${t8_r4.status} ${j(t8_r4.corpo?.error)}`);
+    check("e nada mudou", (await lerCheque(t4.id)).status === "recebido" && (await lerCheque(t4.id)).represent_count === 0);
+
+    // temporaria_sem_nova_previsao_recusa_field_good_for
+    const t6 = await vendaCompleta(A, 40, completo());
+    await depositar(A, t6.id);
+    const semData = await temporaria(A, t6.id, { reason: "Sem fundos" });
+    check("temporaria sem nova previsão recusa 422 em good_for", erroDe(semData, 422, "good_for"), `${semData.status} ${j(semData.corpo?.error)}`);
+    const dataRuim = await temporaria(A, t6.id, { reason: "Sem fundos", good_for: "31/12/2026" });
+    check("temporaria com data inválida recusa 422 em good_for", erroDe(dataRuim, 422, "good_for"), `${dataRuim.status} ${j(dataRuim.corpo?.error)}`);
+    const semMotivo = await temporaria(A, t6.id, { good_for: emDias(9) });
+    check("temporaria sem motivo recusa 422 em reason", erroDe(semMotivo, 422, "reason"), `${semMotivo.status} ${j(semMotivo.corpo?.error)}`);
+    check("as recusas não mexeram: segue depositado", (await lerCheque(t6.id)).status === "depositado");
+
+    // projecao_usa_a_nova_previsao
+    const t7 = await vendaCompleta(A, 77, completo({ good_for: emDias(5) }));
+    await depositar(A, t7.id);
+    const f0 = await chamar(A.tok, R.projection, "GET", "emporio/finance/projection?days=90");
+    await temporaria(A, t7.id, { reason: "Sem fundos", good_for: emDias(50) });
+    const f1 = await chamar(A.tok, R.projection, "GET", "emporio/finance/projection?days=90");
+    const velha0 = semanaDe(f0, emDias(5))?.receivables?.checks;
+    const velha1 = semanaDe(f1, emDias(5))?.receivables?.checks;
+    const nova0 = semanaDe(f0, emDias(50))?.receivables?.checks;
+    const nova1 = semanaDe(f1, emDias(50))?.receivables?.checks;
+    check("projecao_usa_a_nova_previsao: a semana da previsão antiga perde 77", f1.status === 200 && Math.round((velha0 - velha1) * 100) === 7700, `${velha0} -> ${velha1}`);
+    check("e a semana da nova previsão ganha 77 (o reapresentado entra pela nova data)", Math.round((nova1 - nova0) * 100) === 7700, `${nova0} -> ${nova1}`);
+
+    // O reapresentado "A completar" segue na carteira e no Hoje.
+    const lista4 = await chamar(A.tok, R.checks, "GET", "emporio/checks?status=reapresentado");
+    check("a lista filtra por status reapresentado", lista4.status === 200 && (lista4.corpo?.data ?? []).some((c: Dado) => c.id === t7.id), `${lista4.status} ${j(lista4.corpo?.error)}`);
 
     // ------------------------------------------------------------------ seção 7
     console.log("\n7. isolamento");

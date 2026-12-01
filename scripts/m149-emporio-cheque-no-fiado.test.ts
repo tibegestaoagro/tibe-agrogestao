@@ -83,6 +83,7 @@ async function main() {
     deposit: () => import("@/app/api/v1/emporio/checks/[id]/deposit/route"),
     clear: () => import("@/app/api/v1/emporio/checks/[id]/clear/route"),
     voltou: () => import("@/app/api/v1/emporio/checks/[id]/return/route"),
+    temporaria: () => import("@/app/api/v1/emporio/checks/[id]/temporary-return/route"),
   };
 
   try {
@@ -236,6 +237,20 @@ async function main() {
     check("estornar_liquidacao_com_cheque_depositado_recusa_CHECK_LEFT_WALLET: 409", erroDe(est7, 409, undefined, "CHECK_LEFT_WALLET"), `${est7.status} ${j(est7.corpo?.error)}`);
     check("nada mudou: título pago, cheque depositado, sem estorno", (await statusDe(e7)) === "paid" && (await doCheque(id7)).status === "depositado" &&
       (await baixasDoCheque(id7)).length === 1);
+
+    // Task 4: o cheque reapresentado (depois da devolução temporária) ainda está na carteira: a liquidação estorna.
+    const c7b = await novoCliente("c7b");
+    const [e7b] = await titulos(c7b, [700]);
+    const r7b = await receberRota({ operation_key: chave("n7b"), customer_id: c7b, linhas: [{ method: "cheque", amount: 700, check: cheque() }] });
+    const id7b: string = r7b.corpo?.data?.check_ids?.[0];
+    await depositar(id7b);
+    const tmp7b = await chamar(tok, R.temporaria, "POST", `emporio/checks/${id7b}/temporary-return`, { reason: "Sem fundos, reapresentar", good_for: emDias(15) }, id7b);
+    check("o cheque do fiado vai para reapresentado", tmp7b.status === 200 && (await doCheque(id7b)).status === "reapresentado", `${tmp7b.status} ${j(tmp7b.corpo?.error)}`);
+    const est7b = await chamar(tok, R.estornarLiq, "POST", `emporio/settlements/${r7b.corpo?.data?.settlement_id}/reverse`, { operation_key: chave("e7b"), reason: "Cliente desistiu" }, String(r7b.corpo?.data?.settlement_id));
+    check("estornar_liquidacao_com_cheque_reapresentado_devolve_ao_cliente: 201", est7b.status === 201, `${est7b.status} ${j(est7b.corpo)}`);
+    const ch7b = await doCheque(id7b);
+    check("o cheque reapresentado foi para devolvido_ao_cliente, com o motivo", ch7b.status === "devolvido_ao_cliente" && ch7b.return_reason === "Cliente desistiu", j(ch7b));
+    check("a dívida voltou", (await statusDe(e7b)) === "pending");
 
     // ------------------------------------------------------------------ seção 5
     console.log("\n5. estorno individual de baixa com cheque (R4)");

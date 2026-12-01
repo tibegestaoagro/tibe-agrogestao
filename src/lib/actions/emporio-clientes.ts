@@ -693,7 +693,7 @@ async function leituraFinanceiraDoCliente(
 
   const hojeIso = diaIso(hoje);
   const doFiado = fiado.ok ? fiado.data[0] : undefined;
-  const carteira = cheques.filter((c) => c.status === "recebido" || c.status === "depositado");
+  const carteira = cheques.filter((c) => c.status === "recebido" || c.status === "reapresentado" || c.status === "depositado");
   const abertos = boletos.filter((b) => b.status === "aberto");
   // Q375: o recebimento com data futura ainda não caiu: segue no Em aberto até o dia chegar. O fiado
   // agendado já saiu do `owed` (a conta quita na gravação), e o cheque e o boleto saíram da carteira.

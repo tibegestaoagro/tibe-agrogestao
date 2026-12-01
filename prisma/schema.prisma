@@ -1799,6 +1799,7 @@ model EmporioCheck {
   passed_payment_id    String?
   /// Fiado (R1): a liquidação que recebeu o cheque.
   settlement_id        String?
+  /// Reapresentação (RF-FIN-025): quando o banco devolveu o cheque depositado e ele voltou à carteira, e quantas vezes.
   represented_at       DateTime?
   represent_count      Int                @default(0)
   updated_by_user_id   String?

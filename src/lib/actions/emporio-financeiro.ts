@@ -31,6 +31,7 @@ import {
   viewDoCartao,
   type EstadoDaParcela,
 } from "@/lib/actions/emporio-conferencia-cartao";
+import { chequeIncompleto } from "@/lib/emporio/cheque";
 import { lerQuantidadeDeContasAPagar, listarContasAPagarAction, type ContaAPagarView } from "@/lib/actions/emporio-despesas";
 
 /**
@@ -338,17 +339,19 @@ export async function lerResumoHojeAction(
   ).filter((e) => e.effective_due_date.getTime() <= fimDoDia.getTime());
   const lojasDoFiltro = lojaId ? { establishment_id: lojaId } : {};
   const cheques = await db.emporioCheck.findMany({
-    where: { status: { in: ["recebido", "depositado"] }, good_for: { lte: hoje }, ...lojasDoFiltro },
+    where: { status: { in: ["recebido", "reapresentado", "depositado"] }, good_for: { lte: hoje }, ...lojasDoFiltro },
     select: { amount: true },
   });
-  const aCompletar = await db.emporioCheck.findMany({
-    where: {
-      status: { in: ["recebido", "reapresentado"] },
-      OR: [{ number: null }, { bank: null }, { agency: null }, { account: null }, { holder_document: null }, { good_for: null }],
-      ...(lojaId ? { establishment_id: lojaId } : visiveis ? { establishment_id: { in: [...visiveis] } } : {}),
-    },
-    select: { amount: true },
-  });
+  // Uma regra só para "A completar": a de `chequeIncompleto`, aplicada às linhas da carteira.
+  const aCompletar = (
+    await db.emporioCheck.findMany({
+      where: {
+        status: { in: ["recebido", "reapresentado"] },
+        ...(lojaId ? { establishment_id: lojaId } : visiveis ? { establishment_id: { in: [...visiveis] } } : {}),
+      },
+      select: { status: true, bank: true, agency: true, account: true, number: true, holder_name: true, holder_document: true, amount: true, good_for: true },
+    })
+  ).filter((c) => chequeIncompleto(c));
   const boletos = await db.emporioBoleto.findMany({
     where: { status: "aberto", due_on: { lte: hoje }, ...lojasDoFiltro },
     select: { amount: true },
@@ -465,7 +468,7 @@ export async function listarContasAReceberAction(
     include: INCLUDE_CARTAO,
     orderBy: [{ effective_on: "asc" }, { installment: "asc" }],
   });
-  const cheques = carteira.data.filter((c) => c.status === "recebido" || c.status === "depositado");
+  const cheques = carteira.data.filter((c) => c.status === "recebido" || c.status === "reapresentado" || c.status === "depositado");
   const recebidos = await recebidosNoPeriodo(db, lojas, periodo.data, hoje);
   const hojeIso = dia(hoje);
   const manuais = await titulosAvulsosAbertos(db, lojas, hojeIso);
