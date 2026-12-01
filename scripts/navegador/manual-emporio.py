@@ -119,7 +119,20 @@ def ocultar_fixtures():
       });
       document.querySelectorAll('main ul > li').forEach(li => { if (/(^|\s)F\d[a-z]?(\s|$)/.test(li.innerText)) li.style.display = 'none'; });
       // A arvore dos centros de custo: o que o roteiro dos centros deixou ("CC Grupo" e filhos).
-      document.querySelectorAll('[data-centro-nome]').forEach(b => { if (/(^|\s)(CC|Tela\d+) /.test(b.innerText.replace(/ /g, ' '))) { const li = b.closest('li'); if (li) li.style.display = 'none'; } });
+      // A arvore e uma lista plana: o nivel de cada linha esta no paddingLeft do <li> (depth * 20). Esconder um
+      // centro de fixture esconde tambem as linhas seguintes de nivel mais fundo, ate voltar ao nivel dele
+      // (os descendentes), senao o filho ficaria solto, parecendo filho de outro centro.
+      (() => {
+        const lis = Array.from(document.querySelectorAll('li')).filter(li => li.querySelector(':scope > div [data-centro-nome]'));
+        const nivel = li => parseInt(li.style.paddingLeft || '0', 10) || 0;
+        let corte = null;
+        for (const li of lis) {
+          if (corte !== null && nivel(li) > corte) { li.style.display = 'none'; continue; }
+          corte = null;
+          const nome = li.querySelector('[data-centro-nome]').innerText.replace(/ /g, ' ');
+          if (/(^|\s)(CC|Tela\d+) /.test(nome)) { li.style.display = 'none'; corte = nivel(li); }
+        }
+      })();
       // A lista de empresas: a empresa arquivada de outro roteiro.
       document.querySelectorAll('#empresas li').forEach(li => { if (/segunda empresa/i.test(li.innerText)) li.style.display = 'none'; });
       document.querySelectorAll('[role=dialog] label').forEach(l => { if (f(l.innerText)) l.style.display = 'none'; });
@@ -1503,7 +1516,7 @@ figura("centros-acoes", "dono", "/emporio/centros-de-custo", [
     (3, "M.B('Novo subcentro')", "o botao Novo subcentro"),
     (4, "[M.B('Editar'), M.B('Mover'), M.B('Classificação')]", "os botoes Editar, Mover e Classificação"),
     (5, "M.B('Inativar')", "o botao Inativar"),
-], estado=estado_centro_escolhido, hd=620, hc=900)
+], estado=estado_centro_escolhido, hd=620, hc=980)
 
 figura("centros-novo-subcentro", "dono", "/emporio/centros-de-custo", [
     (1, "M.L('Nome')", "o campo Nome"),
