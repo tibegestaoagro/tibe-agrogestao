@@ -208,7 +208,9 @@ async function executarEstornos(
       : (original.cash_movements.find((m) => (ORIGENS_ESTORNAVEIS as readonly string[]).includes(m.origin) && m.reverses_movement_id === null) ?? null);
     // Baixa que quitou só com desconto (dinheiro zero) não tem movimento: o estorno devolve o principal e nada de caixa.
     const semCaixaPorDesconto = !movimento && temEncargosOuDesconto(original) && dinheiroDaBaixa(original) === 0;
-    if (!movimento && !ctx.semDinheiro && !semCaixaPorDesconto) {
+    // Entrega 3 (R1): a baixa paga com cheque não moveu caixa (o dinheiro do cheque só anda na compensação).
+    const semCaixaPorCheque = !movimento && original.emporio_check_id !== null;
+    if (!movimento && !ctx.semDinheiro && !semCaixaPorDesconto && !semCaixaPorCheque) {
       throw new RecusaEstorno(
         fail("NOT_REVERSIBLE", "Só se estorna a baixa de pagar conta ou de receber fiado.", 422),
       );
@@ -255,6 +257,32 @@ async function executarEstornos(
     }
     const dinheiroCent = !movimento ? 0 : comEncargos ? centavos(decToNum(movimento.amount) ?? 0) : valorCent;
     planos.push({ original, movimento, valorCent, dinheiroCent, turno });
+  }
+
+  // C25: estornar a liquidação que recebeu cheque. O cheque que saiu da carteira (depositado, compensado, repassado)
+  // trava a liquidação inteira: o caminho é a devolução do cheque. Antes de qualquer escrita.
+  const chequesDaLiquidacao: { id: string; number: string | null; amount: unknown; establishment_id: string; status: string }[] = [];
+  if (ctx.daLiquidacao) {
+    const idsDosCheques = [...new Set(planos.flatMap((p) => (p.original.emporio_check_id ? [p.original.emporio_check_id] : [])))];
+    if (idsDosCheques.length > 0) {
+      const cheques = await tx.emporioCheck.findMany({
+        where: { id: { in: idsDosCheques } },
+        select: { id: true, number: true, amount: true, establishment_id: true, status: true },
+      });
+      for (const c of cheques) {
+        if (c.status === "recebido" || c.status === "reapresentado") {
+          chequesDaLiquidacao.push(c);
+        } else {
+          throw new RecusaEstorno(
+            fail(
+              "CHECK_LEFT_WALLET",
+              "Um cheque dessa liquidação já saiu da carteira (depositado, compensado ou repassado): registre a devolução do cheque em vez de estornar a liquidação.",
+              409,
+            ),
+          );
+        }
+      }
+    }
   }
 
   // Quem sai dinheiro de um lugar precisa caber no saldo dele (a gaveta nunca fica negativa; a conta, só com confirmação).
@@ -348,6 +376,24 @@ async function executarEstornos(
       });
       p.original.entry.status = "pending";
     }
+  }
+
+  // C25: o cheque ainda na carteira volta para o cliente, com o motivo do estorno.
+  for (const c of chequesDaLiquidacao) {
+    const r = await tx.emporioCheck.updateMany({
+      where: { id: c.id, status: { in: ["recebido", "reapresentado"] } },
+      data: { status: "devolvido_ao_cliente", returned_at: ctx.instante, return_reason: ctx.motivo, updated_by_user_id: ator.id },
+    });
+    if (r.count === 0) {
+      throw new RecusaEstorno(fail("CHECK_LEFT_WALLET", "Um cheque dessa liquidação mudou de situação agora há pouco: confira a carteira e tente de novo.", 409));
+    }
+    await registrarNoHistorico(tx, ator, {
+      action: "cheque.devolvido_ao_cliente",
+      establishment_id: c.establishment_id,
+      target_type: "cheque",
+      target_id: c.id,
+      summary: `Devolveu ao cliente o ${c.number ? `cheque ${c.number}` : "cheque sem número"} de ${dinheiro(decToNum(c.amount) ?? 0)}: a liquidação foi estornada (${ctx.motivo})`,
+    });
   }
 
   const total = planos.reduce((s, p) => s + p.valorCent, 0);
@@ -528,12 +574,21 @@ export async function estornarBaixaAction(
     amountCent = centavos(input.amount);
   }
 
-  const existe = await db.financialPayment.findFirst({ where: { id: paymentId }, select: { id: true } });
+  const existe = await db.financialPayment.findFirst({ where: { id: paymentId }, select: { id: true, emporio_check_id: true } });
   if (!existe) return NAO_ACHADO("Baixa");
 
   const confere = (reversas: { id: string }[]) => reversas.some((r) => r.id === paymentId);
   const gravado = await estornoGravado(db, texto(input.operation_key), confere);
   if (gravado) return gravado;
+
+  // R4: estornar parte de um cheque o deixaria meio devolvido. Só a liquidação inteira (C25) ou a devolução do cheque.
+  if (existe.emporio_check_id) {
+    return fail(
+      "CHECK_IN_PAYMENT",
+      "Essa baixa foi paga com cheque: estorne a liquidação inteira ou registre a devolução do cheque.",
+      409,
+    );
+  }
 
   return rodar(db, ator, [{ paymentId, amountCent }], input, null, "amount", confere);
 }

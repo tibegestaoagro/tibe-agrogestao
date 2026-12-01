@@ -80,6 +80,8 @@ export const ACOES_DO_HISTORICO = {
   "cheque.compensar": "Compensou um cheque",
   "cheque.devolvido": "Marcou um cheque como devolvido",
   "cheque.completar": "Completou ou corrigiu um cheque",
+  "cheque.receber": "Recebeu um cheque no fiado",
+  "cheque.devolvido_ao_cliente": "Devolveu um cheque ao cliente",
   "boleto.pagar": "Marcou um boleto como pago",
   "boleto.fiado": "Mandou um boleto para o fiado",
   "cartao.regra": "Mudou uma regra de cartão",

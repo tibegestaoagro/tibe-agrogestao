@@ -215,9 +215,9 @@ async function main() {
     check("a recusa do total não gravou nada", (await pagoPrincipal(C.entry.id)) === 0 && (await saldoDoCaixa(db, reg)) === gA);
     const cheque = await lote({
       kind: "receber", operation_key: chave("lote"), establishment_id: loja.id,
-      linhas: [{ customer_id: C.cliente.id, method: "cheque", amount: 10 }],
+      linhas: [{ customer_id: C.cliente.id, method: "boleto", amount: 10 }],
     });
-    check("cheque no lote: recusa no campo linhas (os campos do cheque são da Entrega 3)", erroDe(cheque, 422, "linhas") && (await pagoPrincipal(C.entry.id)) === 0, `${cheque.status} ${j(cheque.corpo)}`);
+    check("meio fora da lista no lote (boleto): recusa no campo linhas (o cheque é aceito desde a Entrega 3, ver m149)", erroDe(cheque, 422, "linhas") && (await pagoPrincipal(C.entry.id)) === 0, `${cheque.status} ${j(cheque.corpo)}`);
 
     // ------------------------------------------------------------------ Seção 3
     console.log("\nSeção 3: um cliente, dois meios; o formato antigo segue valendo");
