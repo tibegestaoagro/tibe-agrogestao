@@ -6,7 +6,7 @@ import { veAPagina } from "@/lib/emporio/paginas";
 import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { decToNum } from "@/lib/serialize";
 import { reaisBr } from "@/lib/numero-br";
-import { pagoLiquido, situacaoDoTitulo } from "@/lib/emporio/baixas";
+import { dinheiroDaBaixa, encargosDaBaixa, pagoLiquido, situacaoDoTitulo, temEncargosOuDesconto } from "@/lib/emporio/baixas";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EstornarBaixaForm, EstornarLiquidacaoForm } from "../../../_components/estornar-baixa-form";
@@ -193,7 +193,9 @@ export default async function LancamentoPage({
               <TableRow>
                 <TableHead>Data</TableHead>
                 <TableHead>Baixa</TableHead>
-                <TableHead>Valor</TableHead>
+                <TableHead>Conta abatida</TableHead>
+                <TableHead>Desconto e encargos</TableHead>
+                <TableHead>Dinheiro</TableHead>
                 {podeEscrever && <TableHead>Ações</TableHead>}
               </TableRow>
             </TableHeader>
@@ -204,6 +206,10 @@ export default async function LancamentoPage({
                 const jaVoltou = b.reversals.reduce((s, r) => s - centavos(decToNum(r.amount) ?? 0), 0);
                 const restante = (centavos(valor) - jaVoltou) / 100;
                 const quantas = b.settlement_id ? (vivasPorLiquidacao.get(b.settlement_id) ?? 0) : 0;
+                const ajuste = encargosDaBaixa(b);
+                // O estorno de uma baixa com encargos grava os mesmos com o sinal trocado: o que importa é haver algum.
+                const comAjuste = temEncargosOuDesconto(b) || Math.abs(ajuste.interest + ajuste.fine + ajuste.other_charges + ajuste.discount) > 0;
+                const encargos = ajuste.interest + ajuste.fine + ajuste.other_charges;
                 const podeEstornar = podeEscrever && !ehEstorno && comDinheiro.has(b.id) && restante > 0;
                 return (
                   <TableRow key={b.id}>
@@ -233,6 +239,32 @@ export default async function LancamentoPage({
                       )}
                     </TableCell>
                     <TableCell className={ehEstorno ? "text-perigo-tinta" : undefined}>{reaisBr(valor)}</TableCell>
+                    <TableCell className="text-sm">
+                      {comAjuste ? (
+                        <>
+                          {encargos !== 0 && (
+                            <span className="block whitespace-nowrap">
+                              Encargos {reaisBr(encargos)}
+                              <span className="block text-xs text-texto-secundario">
+                                {[
+                                  ajuste.interest !== 0 && `juros ${reaisBr(ajuste.interest)}`,
+                                  ajuste.fine !== 0 && `multa ${reaisBr(ajuste.fine)}`,
+                                  ajuste.other_charges !== 0 && `outros ${reaisBr(ajuste.other_charges)}`,
+                                ]
+                                  .filter(Boolean)
+                                  .join(", ")}
+                              </span>
+                            </span>
+                          )}
+                          {ajuste.discount !== 0 && <span className="block whitespace-nowrap">Desconto {reaisBr(ajuste.discount)}</span>}
+                        </>
+                      ) : (
+                        "-"
+                      )}
+                    </TableCell>
+                    <TableCell className={ehEstorno ? "whitespace-nowrap text-perigo-tinta" : "whitespace-nowrap"}>
+                      {reaisBr(dinheiroDaBaixa(b))}
+                    </TableCell>
                     {podeEscrever && (
                       <TableCell>
                         {podeEstornar ? (
@@ -243,6 +275,7 @@ export default async function LancamentoPage({
                               restante={restante}
                               hoje={hoje}
                               podeMudarData={podeEscrever}
+                              soInteira={comAjuste}
                             />
                             {b.settlement_id && quantas > 1 && (
                               <EstornarLiquidacaoForm

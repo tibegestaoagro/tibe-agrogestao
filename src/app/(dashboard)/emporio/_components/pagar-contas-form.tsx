@@ -17,15 +17,37 @@ import {
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
-import { reaisBr } from "@/lib/numero-br";
+import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { AvisoDeSaldoNegativo, lerSaldoNegativo, type SaldoNegativo } from "./saldo-negativo";
 import { CaixaDaOperacao } from "./caixa-da-operacao";
 import { abertosDaLoja, caixaInicial, type CaixaDaLoja } from "./caixas-da-loja";
 
 // Ordem visual. `valores` é a lista de contas com o valor de cada uma, no topo (a recusa de conta
 // de fora do Empório, `entry_ids`, cai no rodapé: não é campo da tela); `from` e `paid_at` vêm da API.
-const ORDEM = ["valores", "from", "cash_register_id", "paid_at"] as const;
+// O ajuste (`discount` e os outros) é de UMA conta: com ele, o valor dela é o DINHEIRO (o servidor tira o principal).
+// `origens` são as outras saídas quando o dinheiro vem de mais de uma gaveta ou conta.
+const ORDEM = [
+  "valores",
+  "entry_id",
+  "discount",
+  "discount_reason",
+  "interest",
+  "fine",
+  "other_charges",
+  "amount",
+  "from",
+  "origens",
+  "cash_register_id",
+  "paid_at",
+] as const;
 type Campo = (typeof ORDEM)[number];
+type ExtraOrigem = { id: string; origem: string; valor: string };
+const cent = (v: number) => Math.round(v * 100);
+const lerCent = (bruto: string) => {
+  const x = lerNumeroBr(bruto);
+  return x === null ? 0 : cent(x);
+};
+const Dinheiro = ({ v }: { v: number }) => <span className="whitespace-nowrap">{reaisBr(v)}</span>;
 
 export type OrigemDoDinheiro = { valor: string; rotulo: string };
 
@@ -66,6 +88,14 @@ export function PagarContasForm({
   // Uma chave por painel aberto: o clique duplo repete a chave e o servidor devolve a mesma liquidação.
   const [chave, setChave] = useState("");
   const [saldoNegativo, setSaldoNegativo] = useState<SaldoNegativo | null>(null);
+  const [comAjuste, setComAjuste] = useState(false);
+  const [contaDoAjuste, setContaDoAjuste] = useState("");
+  const [desconto, setDesconto] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [juros, setJuros] = useState("");
+  const [multa, setMulta] = useState("");
+  const [outros, setOutros] = useState("");
+  const [extras, setExtras] = useState<ExtraOrigem[]>([]);
   // Só a saída da gaveta de uma loja mexe em caixa; conta bancária nunca vê o campo.
   const lojaDaGaveta = origem.startsWith("loja:") ? origem.slice(5) : "";
   const abertos = abertosDaLoja(caixas, lojaDaGaveta);
@@ -75,7 +105,25 @@ export function PagarContasForm({
   const padrao = (c: { open_amount: number }) => c.open_amount.toFixed(2).replace(".", ",");
   const bruto = (c: { entry_id: string; open_amount: number }) => digitados[c.entry_id] ?? padrao(c);
   const valorDe = (c: { entry_id: string; open_amount: number }) => lerValorDoCampo(bruto(c));
+  // Soma do DINHEIRO: com ajuste, o valor da conta já é o dinheiro; sem ajuste, dinheiro e principal são o mesmo número.
   const totalCent = contas.reduce((s, c) => s + Math.round((valorDe(c) ?? 0) * 100), 0);
+  const alvo = contas.find((c) => c.entry_id === contaDoAjuste) ?? contas[0] ?? null;
+  const descontoCent = comAjuste ? lerCent(desconto) : 0;
+  const encargosCent = comAjuste ? lerCent(juros) + lerCent(multa) + lerCent(outros) : 0;
+  const dinheiroDoAlvoCent = alvo ? Math.round((valorDe(alvo) ?? 0) * 100) : 0;
+  const principalDoAlvoCent = alvo
+    ? Math.max(0, Math.min(cent(alvo.open_amount), dinheiroDoAlvoCent + descontoCent - encargosCent))
+    : 0;
+  const extrasCent = extras.reduce((s, x) => s + lerCent(x.valor), 0);
+
+  /** Mexeu no ajuste: o valor da conta acompanha o dinheiro que a quita (aberto mais encargos menos desconto). */
+  function mudouAjuste(p: { desconto?: string; juros?: string; multa?: string; outros?: string; entryId?: string }) {
+    const a = contas.find((c) => c.entry_id === (p.entryId ?? contaDoAjuste)) ?? contas[0];
+    if (!a) return;
+    const d = lerCent(p.desconto ?? desconto);
+    const e = lerCent(p.juros ?? juros) + lerCent(p.multa ?? multa) + lerCent(p.outros ?? outros);
+    setDigitados((x) => ({ ...x, [a.entry_id]: (Math.max(0, cent(a.open_amount) + e - d) / 100).toFixed(2).replace(".", ",") }));
+  }
 
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
@@ -87,11 +135,19 @@ export function PagarContasForm({
           novos.valores = `Informe quanto pagar de ${c.name}.`;
           break;
         }
-        if (Math.round(v * 100) > Math.round(c.open_amount * 100)) {
+        const ajustada = comAjuste && alvo?.entry_id === c.entry_id;
+        if (!ajustada && Math.round(v * 100) > Math.round(c.open_amount * 100)) {
           novos.valores = `${c.name}: o valor passa do que falta (${reaisBr(c.open_amount)}).`;
           break;
         }
       }
+    }
+    if (comAjuste && descontoCent > 0 && dinheiroDoAlvoCent === 0 && !motivo.trim()) {
+      novos.discount_reason = "Diga o motivo: o desconto quita a conta sem sair dinheiro.";
+    }
+    if (extras.length > 0) {
+      if (extras.some((x) => !x.origem || lerCent(x.valor) <= 0)) novos.origens = "Escolha a origem e o valor de cada saída.";
+      else if (extrasCent >= totalCent) novos.origens = "As outras saídas somam o total: não sobra nada para a primeira origem.";
     }
     if (!origem) novos.from = podeGaveta ? "Diga de onde sai o dinheiro: uma gaveta ou uma conta." : "Escolha a conta de onde sai o dinheiro.";
     if (origem && lojaDaGaveta && abertos.length > 1 && !caixaEscolhido) novos.cash_register_id = "Escolha o caixa de onde sai o dinheiro.";
@@ -107,12 +163,39 @@ export function PagarContasForm({
     const [tipo, id] = origem.split(":");
     const res = await apiPost<{ waiting_approval?: boolean }>("/api/v1/emporio/payables/pay", {
       entry_ids: contas.map((c) => c.entry_id),
-      valores: contas.map((c) => ({ entry_id: c.entry_id, amount: valorDe(c) })),
+      valores: contas.map((c) => ({
+        entry_id: c.entry_id,
+        amount: valorDe(c),
+        ...(comAjuste && alvo?.entry_id === c.entry_id
+          ? {
+              ...(descontoCent > 0 ? { discount: descontoCent / 100 } : {}),
+              ...(descontoCent > 0 && motivo.trim() ? { discount_reason: motivo.trim() } : {}),
+              ...(lerCent(juros) > 0 ? { interest: lerCent(juros) / 100 } : {}),
+              ...(lerCent(multa) > 0 ? { fine: lerCent(multa) / 100 } : {}),
+              ...(lerCent(outros) > 0 ? { other_charges: lerCent(outros) / 100 } : {}),
+            }
+          : {}),
+      })),
       operation_key: chave,
       confirmar_saldo_negativo: saldoNegativo !== null,
       // Hoje vai sem data (o servidor usa o instante); outro dia vai ao meio-dia de Brasília, para não escorregar de dia.
       paid_at: data === hoje ? null : `${data}T12:00:00-03:00`,
-      from: tipo === "loja" ? { establishment_id: id } : { bank_account_id: id },
+      ...(extras.length === 0
+        ? { from: tipo === "loja" ? { establishment_id: id } : { bank_account_id: id } }
+        : {
+            origens: [
+              { from: tipo === "loja" ? { establishment_id: id } : { bank_account_id: id }, amount: (totalCent - extrasCent) / 100 },
+              ...extras.map((x) => {
+                const [t, i] = x.origem.split(":");
+                const caixaDela = t === "loja" ? caixaInicial(abertosDaLoja(caixas, i), usuarioId) : "";
+                return {
+                  from: t === "loja" ? { establishment_id: i } : { bank_account_id: i },
+                  amount: lerCent(x.valor) / 100,
+                  ...(caixaDela ? { cash_register_id: caixaDela } : {}),
+                };
+              }),
+            ],
+          }),
       cash_register_id: tipo === "loja" && caixaEscolhido ? caixaEscolhido : null,
     });
     setLoading(false);
@@ -150,6 +233,14 @@ export function PagarContasForm({
           setDigitados({});
           setChave(crypto.randomUUID());
           setSaldoNegativo(null);
+          setComAjuste(false);
+          setContaDoAjuste("");
+          setDesconto("");
+          setMotivo("");
+          setJuros("");
+          setMulta("");
+          setOutros("");
+          setExtras([]);
         }
         if (!o) err.limparTudo();
       }}
@@ -194,6 +285,116 @@ export function PagarContasForm({
         )}
       </Field>
 
+      {!comAjuste && contas.length > 0 && (
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setComAjuste(true);
+              mudouAjuste({});
+            }}
+          >
+            Dar desconto ou lançar juros e multa
+          </Button>
+        </div>
+      )}
+
+      {comAjuste && alvo && (
+        <>
+          <Field
+            label="Conta que recebe o desconto ou os encargos"
+            id={err.idDe("entry_id")}
+            error={err.erros.entry_id}
+            hint="Desconto e encargos são de uma conta. Para ajustar outra, pague em duas vezes."
+          >
+            {({ id, ...aria }) => (
+              <Select
+                value={alvo.entry_id}
+                onValueChange={(v) => {
+                  if (v === "") return;
+                  setContaDoAjuste(v);
+                  mudouAjuste({ entryId: v });
+                }}
+              >
+                <SelectTrigger id={id} {...aria}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {contas.map((c) => (
+                    <SelectItem key={c.entry_id} value={c.entry_id}>
+                      {c.name}, falta {reaisBr(c.open_amount)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </Field>
+          {(
+            [
+              ["Desconto (R$)", "discount", desconto, setDesconto, "desconto"],
+              ["Juros (R$)", "interest", juros, setJuros, "juros"],
+              ["Multa (R$)", "fine", multa, setMulta, "multa"],
+              ["Outros acréscimos (R$)", "other_charges", outros, setOutros, "outros"],
+            ] as const
+          ).map(([rotulo, nome, v, set, chaveDoProximo]) => (
+            <Field key={nome} label={rotulo} id={err.idDe(nome)} error={err.erros[nome]}>
+              {({ id, ...aria }) => (
+                <MoneyInput
+                  id={id}
+                  {...aria}
+                  value={v}
+                  onValueChange={(x) => {
+                    set(x);
+                    setSaldoNegativo(null);
+                    err.limparCampo(nome);
+                    mudouAjuste({ [chaveDoProximo]: x });
+                  }}
+                />
+              )}
+            </Field>
+          ))}
+          <Field
+            label="Motivo do desconto"
+            id={err.idDe("discount_reason")}
+            error={err.erros.discount_reason}
+            hint="Obrigatório quando o desconto quita a conta sem sair dinheiro."
+          >
+            {({ id, ...aria }) => (
+              <Input
+                id={id}
+                {...aria}
+                value={motivo}
+                maxLength={300}
+                onChange={(e) => {
+                  setMotivo(e.target.value);
+                  err.limparCampo("discount_reason");
+                }}
+              />
+            )}
+          </Field>
+          <Field label="Dinheiro desta conta" id={err.idDe("amount")} error={err.erros.amount}>
+            {({ id, ...aria }) => (
+              <p id={id} tabIndex={-1} {...aria} className="text-sm text-texto focus-visible:outline-none">
+                Dinheiro: <strong><Dinheiro v={dinheiroDoAlvoCent / 100} /></strong>. Abate <Dinheiro v={principalDoAlvoCent / 100} /> da conta
+                {descontoCent > 0 && (
+                  <>
+                    , desconto <Dinheiro v={descontoCent / 100} />
+                  </>
+                )}
+                {encargosCent > 0 && (
+                  <>
+                    , encargos <Dinheiro v={encargosCent / 100} />
+                  </>
+                )}
+                .
+              </p>
+            )}
+          </Field>
+        </>
+      )}
+
       <Field label="De onde sai o dinheiro" required id={err.idDe("from")} error={err.erros.from}>
         {({ id, ...aria }) => (
           <Select
@@ -215,6 +416,77 @@ export function PagarContasForm({
               ))}
             </SelectContent>
           </Select>
+        )}
+      </Field>
+
+      <Field
+        label="Outras saídas do dinheiro"
+        id={err.idDe("origens")}
+        error={err.erros.origens}
+        hint={
+          extras.length === 0
+            ? "Se o dinheiro sai de mais de uma gaveta ou conta, acrescente as outras aqui."
+            : `A primeira origem fica com o resto: ${reaisBr(Math.max(0, totalCent - extrasCent) / 100)}.`
+        }
+      >
+        {({ id, ...aria }) => (
+          <div id={id} tabIndex={-1} {...aria} className="space-y-3 focus-visible:outline-none">
+            {extras.map((x, i) => (
+              <div key={x.id} className="space-y-2 rounded-md border border-borda p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-texto">Saída {i + 2}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setExtras((l) => l.filter((y) => y.id !== x.id));
+                      setSaldoNegativo(null);
+                      err.limparCampo("origens");
+                    }}
+                  >
+                    Remover
+                  </Button>
+                </div>
+                <Select
+                  value={x.origem}
+                  onValueChange={(v) => {
+                    setExtras((l) => l.map((y) => (y.id === x.id ? { ...y, origem: v } : y)));
+                    setSaldoNegativo(null);
+                    err.limparCampo("origens");
+                  }}
+                >
+                  <SelectTrigger aria-label={`Origem da saída ${i + 2}`}>
+                    <SelectValue placeholder="Escolha a gaveta ou a conta" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {origens.filter((o) => podeGaveta || !o.valor.startsWith("loja:")).map((o) => (
+                      <SelectItem key={o.valor} value={o.valor}>
+                        {o.rotulo}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <MoneyInput
+                  aria-label={`Valor da saída ${i + 2}`}
+                  value={x.valor}
+                  onValueChange={(v) => {
+                    setExtras((l) => l.map((y) => (y.id === x.id ? { ...y, valor: v } : y)));
+                    setSaldoNegativo(null);
+                    err.limparCampo("origens");
+                  }}
+                />
+              </div>
+            ))}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setExtras((l) => [...l, { id: crypto.randomUUID(), origem: "", valor: "" }])}
+            >
+              Acrescentar outra saída
+            </Button>
+          </div>
         )}
       </Field>
 

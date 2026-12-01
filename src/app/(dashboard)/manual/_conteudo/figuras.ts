@@ -920,6 +920,44 @@ export const FIGURAS: Figura[] = [
       { numero: 4, alvo: "o botão Estornar", texto: "O pagamento original continua na lista, marcado como estornado, e entra uma linha Estorno ao lado dele." },
     ],
   },
+  // As figuras do Documento Mestre, Entrega 2b: desconto e encargos, varios meios e o lote.
+  {
+    id: "fiado-desconto",
+    pagina: "/emporio/fiado",
+    papel: "vendedor",
+    legenda: "Recebendo fiado com desconto: o valor recebido é o dinheiro que entra",
+    alt: "Painel Receber fiado com o desconto, o motivo, o valor recebido, o botão Acrescentar outro meio e a linha Dinheiro com o que entra e o que abate da conta",
+    marcas: [
+      { numero: 1, alvo: "o campo Desconto", texto: "O desconto é de uma conta e nunca passa do que falta nela." },
+      { numero: 2, alvo: "o campo Valor recebido", texto: "Com desconto ou encargos, é o dinheiro que entra. Já vem com o que quita a conta." },
+      { numero: 3, alvo: "o botão Acrescentar outro meio", texto: "Para o cliente que pagou parte em dinheiro e parte em PIX: cada linha tem o seu meio e o seu valor." },
+      { numero: 4, alvo: "a linha Dinheiro", texto: "Mostra o dinheiro que entra de verdade e quanto abate da conta, já com o desconto e os encargos." },
+    ],
+  },
+  {
+    id: "pagar-encargos",
+    pagina: "/emporio/financeiro/pagar",
+    papel: "dono",
+    legenda: "Pagando uma conta com multa: o dinheiro que sai é maior do que a conta",
+    alt: "Painel Pagar contas com a multa digitada, a linha Dinheiro com o que sai e o que abate da conta, e o botão Acrescentar outra saída",
+    marcas: [
+      { numero: 1, alvo: "o campo Multa", texto: "Juros, multa e outros acréscimos entram no que sai de dinheiro, mas não abatem a conta." },
+      { numero: 2, alvo: "a linha Dinheiro", texto: "O dinheiro que sai e quanto abate da conta. Com desconto do fornecedor, sai menos do que a conta valia." },
+      { numero: 3, alvo: "o botão Acrescentar outra saída", texto: "Quando o dinheiro vem de mais de uma gaveta ou conta: a primeira origem fica com o resto." },
+    ],
+  },
+  {
+    id: "receber-lote",
+    pagina: "/emporio/financeiro/receber",
+    papel: "dono",
+    legenda: "Recebendo de vários clientes de uma vez, numa liquidação só",
+    alt: "Painel Receber em lote com o valor de cada cliente marcado, o total, o meio de pagamento e a loja que recebe",
+    marcas: [
+      { numero: 1, alvo: "o valor de cada cliente", texto: "Cada cliente marcado vem com tudo o que deve. Digite menos para receber só uma parte." },
+      { numero: 2, alvo: "o campo Como pagaram", texto: "O meio vale para o lote inteiro. Dinheiro entra na gaveta, PIX na conta da loja." },
+      { numero: 3, alvo: "o botão com o total", texto: "É uma liquidação só: se uma linha for recusada, nenhuma é gravada. Para desfazer, estorne a liquidação." },
+    ],
+  },
 ];
 
 const PORTA_DE_BUSCA = new Map(FIGURAS.map((f) => [f.id, f]));

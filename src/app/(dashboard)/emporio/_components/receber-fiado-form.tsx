@@ -24,15 +24,53 @@ import { ContaPixSelect } from "./venda-campos";
 import { CaixaDaOperacao } from "./caixa-da-operacao";
 import { abertosDaLoja, caixaInicial, type CaixaDaLoja } from "./caixas-da-loja";
 
-// Ordem visual, de cima para baixo.
-const ORDEM = ["customer_id", "amount", "kind", "establishment_id", "bank_account_id", "received_on", "cash_register_id"] as const;
+// Ordem visual, de cima para baixo. Os nomes são os da API: `entry_id` e os cinco do ajuste (`discount`,
+// `discount_reason`, `interest`, `fine`, `other_charges`) são de UMA conta; `linhas` são os outros meios.
+const ORDEM = [
+  "customer_id",
+  "entry_id",
+  "discount",
+  "discount_reason",
+  "interest",
+  "fine",
+  "other_charges",
+  "amount",
+  "kind",
+  "establishment_id",
+  "bank_account_id",
+  "linhas",
+  "received_on",
+  "cash_register_id",
+] as const;
 type Campo = (typeof ORDEM)[number];
+
+/** Uma conta a receber do cliente: desconto e encargos são de uma conta, então o painel precisa conhecê-las. */
+export type TituloDoFiado = { entry_id: string; open: number; due_date: string | null };
+type Extra = { id: string; forma: "dinheiro" | "pix"; valor: string; conta: string };
+type RespostaDoRecebimento = {
+  principal_amount?: number;
+  charges_amount?: number;
+  discount_amount?: number;
+  cash_amount?: number;
+};
+
+const cent = (v: number) => Math.round(v * 100);
+const dataBr = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
+const lerCent = (bruto: string) => {
+  const x = lerNumeroBr(bruto);
+  return x === null ? 0 : cent(x);
+};
+const Dinheiro = ({ v }: { v: number }) => <span className="whitespace-nowrap">{reaisBr(v)}</span>;
 
 /**
  * Receber o fiado de um cliente. O valor pode ser parcial: o servidor abate das
  * vendas mais antigas para as mais novas. `customer_id` não é um campo que a
  * pessoa edita (o cliente é o da linha), mas entra na ordem com o nome dele,
  * para uma recusa sobre o cliente aparecer na tela em vez de sumir.
+ *
+ * Entrega 2b: a pessoa pode dar desconto ou cobrar juros, multa e acréscimos de UMA conta (o "Valor
+ * recebido" passa a ser o DINHEIRO, e o painel mostra quanto da conta isso quita), e pode dividir o
+ * recebimento em mais de um meio (dinheiro e PIX, cada um com o seu valor).
  */
 export function ReceberFiadoForm({
   contatoId,
@@ -43,7 +81,10 @@ export function ReceberFiadoForm({
   usuarioId,
   soPix = false,
   podeMudarData = false,
+  titulos = [],
 }: {
+  /** As contas em aberto do cliente: sem elas não há como dar desconto nem cobrar juros. */
+  titulos?: TituloDoFiado[];
   /** Q371: só o Financeiro, o Gerente geral e o Dono escolhem a data em que o PIX caiu. O servidor confere de novo. */
   podeMudarData?: boolean;
   /** O Financeiro não está na loja: recebe por PIX na conta, e o dinheiro é do caixa da loja. */
@@ -67,11 +108,22 @@ export function ReceberFiadoForm({
   const [caixa, setCaixa] = useState("");
   const [caiuEm, setCaiuEm] = useState("");
   const hoje = diaDeHoje();
+  // Desconto e encargos de UMA conta: com eles, o valor recebido é o dinheiro e o servidor tira o principal.
+  const [comAjuste, setComAjuste] = useState(false);
+  const [tituloId, setTituloId] = useState("");
+  const [desconto, setDesconto] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [juros, setJuros] = useState("");
+  const [multa, setMulta] = useState("");
+  const [outros, setOutros] = useState("");
+  // Mais de um meio: cada linha extra tem o seu meio, o seu valor e a sua conta PIX.
+  const [extras, setExtras] = useState<Extra[]>([]);
   // A conta do PIX (Q314): lida da loja escolhida quando a forma é PIX; vem marcada só a padrão ou a única.
   const [contaEscolhida, setContaEscolhida] = useState("");
   const [lidas, setLidas] = useState<{ lojaId: string; lista: ContaPixDaLoja[] } | null>(null);
+  const precisaDeContas = forma === "pix" || extras.some((x) => x.forma === "pix");
   useEffect(() => {
-    if (!open || forma !== "pix" || !loja) return;
+    if (!open || !precisaDeContas || !loja) return;
     let vivo = true;
     void apiGet<ContaPixDaLoja[]>(`/api/v1/emporio/establishments/${encodeURIComponent(loja)}/pix-accounts`).then((res) => {
       if (vivo && res.ok) setLidas({ lojaId: loja, lista: res.data });
@@ -79,27 +131,57 @@ export function ReceberFiadoForm({
     return () => {
       vivo = false;
     };
-  }, [open, forma, loja]);
+  }, [open, precisaDeContas, loja]);
   const contas = lidas && lidas.lojaId === loja ? lidas.lista : null;
-  const contaDoPix = contas
-    ? contas.some((c) => c.id === contaEscolhida)
-      ? contaEscolhida
-      : ((contas.find((c) => c.is_store_default) ?? (contas.length === 1 ? contas[0] : undefined))?.id ?? "")
+  const contaPadrao = contas
+    ? ((contas.find((c) => c.is_store_default) ?? (contas.length === 1 ? contas[0] : undefined))?.id ?? "")
     : "";
+  const contaDoPix = contas ? (contas.some((c) => c.id === contaEscolhida) ? contaEscolhida : contaPadrao) : "";
   // Só o dinheiro entra na gaveta; PIX nunca vê o campo do caixa.
   const abertos = abertosDaLoja(caixas, loja);
   const caixaEscolhido = abertos.some((c) => c.id === caixa) ? caixa : caixaInicial(abertos, usuarioId);
+  const temDinheiroNaGaveta = forma === "dinheiro" || extras.some((x) => x.forma === "dinheiro");
   // A data da baixa só existe para o PIX: dinheiro na gaveta é sempre de hoje.
-  const mostrarData = podeMudarData && forma === "pix";
+  const mostrarData = podeMudarData && forma === "pix" && !extras.some((x) => x.forma === "dinheiro");
   const mostrarCaixa =
-    forma === "dinheiro" && loja !== "" && (abertos.length !== 1 || !!err.erros.cash_register_id);
+    temDinheiroNaGaveta && loja !== "" && (abertos.length !== 1 || !!err.erros.cash_register_id);
+
+  const ordenados = [...titulos].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
+  const titulo = ordenados.find((t) => t.entry_id === tituloId) ?? ordenados[0] ?? null;
+  const abertoCent = titulo ? cent(titulo.open) : 0;
+  const descontoCent = comAjuste ? lerCent(desconto) : 0;
+  const encargosCent = comAjuste ? lerCent(juros) + lerCent(multa) + lerCent(outros) : 0;
+  const dinheiroCent = lerCent(valor) + extras.reduce((s, x) => s + lerCent(x.valor), 0);
+  const principalCent = comAjuste ? Math.max(0, Math.min(abertoCent, dinheiroCent + descontoCent - encargosCent)) : dinheiroCent;
+
+  /** Mexeu no ajuste: sem outros meios, o valor recebido acompanha o dinheiro que quita a conta. */
+  function mudouAjuste(p: { desconto?: string; juros?: string; multa?: string; outros?: string; abertoCent?: number }) {
+    if (extras.length > 0) return;
+    const d = lerCent(p.desconto ?? desconto);
+    const e = lerCent(p.juros ?? juros) + lerCent(p.multa ?? multa) + lerCent(p.outros ?? outros);
+    setValor(centavosParaCampo(Math.max(0, (p.abertoCent ?? abertoCent) + e - d)));
+  }
 
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
     const n = lerNumeroBr(valor);
-    if (n === null || n <= 0) novos.amount = "Informe o valor recebido, maior que zero.";
+    const soDesconto = comAjuste && descontoCent > 0 && n === 0;
+    if (n === null || (n <= 0 && !soDesconto)) novos.amount = "Informe o valor recebido, maior que zero.";
+    if (comAjuste && !titulo) novos.entry_id = "Este cliente não tem conta em aberto para ajustar.";
+    if (soDesconto && !motivo.trim()) novos.discount_reason = "Diga o motivo: o desconto quita a conta sem entrar dinheiro.";
+    for (const x of extras) {
+      const v = lerNumeroBr(x.valor);
+      if (v === null || v <= 0) {
+        novos.linhas = "Informe o valor de cada meio, maior que zero.";
+        break;
+      }
+      if (x.forma === "pix" && contas && !(x.conta || contaDoPix)) {
+        novos.linhas = "Escolha a conta do PIX de cada linha.";
+        break;
+      }
+    }
     if (!loja) novos.establishment_id = "Escolha a loja onde o dinheiro entra.";
-    else if (forma === "dinheiro" && abertos.length > 1 && !caixaEscolhido) novos.cash_register_id = "Escolha o caixa que recebe.";
+    else if (temDinheiroNaGaveta && abertos.length > 1 && !caixaEscolhido) novos.cash_register_id = "Escolha o caixa que recebe.";
     else if (forma === "pix" && contas && !contaDoPix) {
       novos.bank_account_id = contas.length === 0 ? "Nenhuma conta PIX liberada para esta loja." : "Escolha a conta do PIX.";
     }
@@ -111,17 +193,39 @@ export function ReceberFiadoForm({
 
     err.limparTudo();
     const contaDaApi = forma === "pix" && contaDoPix ? contaDoPix : null;
-    const assinatura = JSON.stringify([contatoId, n, forma, loja, contaDaApi, mostrarData ? caiuEm || hoje : null]);
+    const usaLinhas = extras.length > 0 || comAjuste;
+    const ajusteDaApi =
+      comAjuste && titulo
+        ? {
+            entry_id: titulo.entry_id,
+            ...(lerCent(desconto) > 0 ? { discount: lerCent(desconto) / 100 } : {}),
+            ...(lerCent(desconto) > 0 && motivo.trim() ? { discount_reason: motivo.trim() } : {}),
+            ...(lerCent(juros) > 0 ? { interest: lerCent(juros) / 100 } : {}),
+            ...(lerCent(multa) > 0 ? { fine: lerCent(multa) / 100 } : {}),
+            ...(lerCent(outros) > 0 ? { other_charges: lerCent(outros) / 100 } : {}),
+          }
+        : {};
+    const linhas = [
+      { ...ajusteDaApi, method: forma, amount: n, ...(contaDaApi ? { bank_account_id: contaDaApi } : {}) },
+      ...extras.map((x) => ({
+        ...(comAjuste && titulo ? { entry_id: titulo.entry_id } : {}),
+        method: x.forma,
+        amount: (lerNumeroBr(x.valor) ?? 0),
+        ...(x.forma === "pix" && (x.conta || contaDoPix) ? { bank_account_id: x.conta || contaDoPix } : {}),
+      })),
+    ];
+    const totalDasLinhas = linhas.reduce((s, l) => s + cent(l.amount), 0) / 100;
+    const assinatura = JSON.stringify([contatoId, usaLinhas ? linhas : n, forma, loja, contaDaApi, mostrarData ? caiuEm || hoje : null]);
     if (chave.current?.assinatura !== assinatura) chave.current = { assinatura, key: crypto.randomUUID() };
     setLoading(true);
-    const res = await apiPost("/api/v1/emporio/receivables/receive", {
+    const res = await apiPost<RespostaDoRecebimento>("/api/v1/emporio/receivables/receive", {
       operation_key: chave.current.key,
       customer_id: contatoId,
       establishment_id: loja,
-      amount: n,
-      kind: forma,
-      ...(contaDaApi ? { bank_account_id: contaDaApi } : {}),
-      cash_register_id: forma === "dinheiro" && caixaEscolhido ? caixaEscolhido : null,
+      ...(usaLinhas
+        ? { linhas, amount: totalDasLinhas }
+        : { amount: n, kind: forma, ...(contaDaApi ? { bank_account_id: contaDaApi } : {}) }),
+      cash_register_id: temDinheiroNaGaveta && caixaEscolhido ? caixaEscolhido : null,
       ...(mostrarData ? { received_on: caiuEm || hoje } : {}),
     });
     setLoading(false);
@@ -130,10 +234,39 @@ export function ReceberFiadoForm({
       return;
     }
     chave.current = null;
-    aviso.sucesso(`Recebido ${reaisBr(n)} de ${contatoNome}.`);
+    // O recibo: o que abateu da conta, os encargos, o desconto e o dinheiro que de fato entrou.
+    const r = res.data;
+    const detalhe =
+      r && ((r.charges_amount ?? 0) > 0 || (r.discount_amount ?? 0) > 0)
+        ? ` (conta abatida ${reaisBr(r.principal_amount ?? 0)}, encargos ${reaisBr(r.charges_amount ?? 0)}, desconto ${reaisBr(r.discount_amount ?? 0)})`
+        : "";
+    aviso.sucesso(`Recebido ${reaisBr(r?.cash_amount ?? totalDasLinhas)} de ${contatoNome}${detalhe}.`);
     setOpen(false);
     router.refresh();
   }
+
+  const campoDoAjuste = (
+    rotulo: string,
+    nome: "discount" | "interest" | "fine" | "other_charges",
+    v: string,
+    set: (x: string) => void,
+    chaveDoProximo: "desconto" | "juros" | "multa" | "outros",
+  ) => (
+    <Field label={rotulo} id={err.idDe(nome)} error={err.erros[nome]}>
+      {({ id, ...aria }) => (
+        <MoneyInput
+          id={id}
+          {...aria}
+          value={v}
+          onValueChange={(x) => {
+            set(x);
+            err.limparCampo(nome);
+            mudouAjuste({ [chaveDoProximo]: x });
+          }}
+        />
+      )}
+    </Field>
+  );
 
   return (
     <FormSheet
@@ -146,6 +279,14 @@ export function ReceberFiadoForm({
         if (o) {
           setValor(centavosParaCampo(devidoCent));
           setCaiuEm("");
+          setComAjuste(false);
+          setTituloId("");
+          setDesconto("");
+          setMotivo("");
+          setJuros("");
+          setMulta("");
+          setOutros("");
+          setExtras([]);
         }
         if (!o) err.limparTudo();
       }}
@@ -165,7 +306,87 @@ export function ReceberFiadoForm({
         )}
       </Field>
 
-      <Field label="Valor recebido (R$)" required id={err.idDe("amount")} error={err.erros.amount}>
+      {titulos.length > 0 && !comAjuste && (
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setComAjuste(true);
+              mudouAjuste({});
+            }}
+          >
+            Dar desconto ou cobrar juros e multa
+          </Button>
+        </div>
+      )}
+
+      {comAjuste && (
+        <>
+          <Field
+            label="Conta que recebe o desconto ou os encargos"
+            id={err.idDe("entry_id")}
+            error={err.erros.entry_id}
+            hint="Desconto e encargos são de uma conta. Para ajustar outra, receba em duas vezes."
+          >
+            {({ id, ...aria }) => (
+              <Select
+                value={titulo?.entry_id ?? ""}
+                onValueChange={(v) => {
+                  if (v === "") return;
+                  setTituloId(v);
+                  err.limparCampo("entry_id");
+                  const t = ordenados.find((x) => x.entry_id === v);
+                  if (t) mudouAjuste({ abertoCent: cent(t.open) });
+                }}
+              >
+                <SelectTrigger id={id} {...aria}>
+                  <SelectValue placeholder="Escolha a conta" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ordenados.map((t) => (
+                    <SelectItem key={t.entry_id} value={t.entry_id}>
+                      {t.due_date ? `Vence ${dataBr(t.due_date)}` : "Sem vencimento"}, falta {reaisBr(t.open)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </Field>
+          {campoDoAjuste("Desconto (R$)", "discount", desconto, setDesconto, "desconto")}
+          <Field
+            label="Motivo do desconto"
+            id={err.idDe("discount_reason")}
+            error={err.erros.discount_reason}
+            hint="Obrigatório quando o desconto quita a conta sem entrar dinheiro."
+          >
+            {({ id, ...aria }) => (
+              <Input
+                id={id}
+                {...aria}
+                value={motivo}
+                maxLength={300}
+                onChange={(e) => {
+                  setMotivo(e.target.value);
+                  err.limparCampo("discount_reason");
+                }}
+              />
+            )}
+          </Field>
+          {campoDoAjuste("Juros (R$)", "interest", juros, setJuros, "juros")}
+          {campoDoAjuste("Multa (R$)", "fine", multa, setMulta, "multa")}
+          {campoDoAjuste("Outros acréscimos (R$)", "other_charges", outros, setOutros, "outros")}
+        </>
+      )}
+
+      <Field
+        label="Valor recebido (R$)"
+        required
+        id={err.idDe("amount")}
+        error={err.erros.amount}
+        hint={comAjuste ? "Com desconto ou encargos, é o dinheiro que entra." : undefined}
+      >
         {({ id, ...aria }) => (
           <MoneyInput
             id={id}
@@ -241,6 +462,101 @@ export function ReceberFiadoForm({
           )}
         </Field>
       )}
+
+      <Field
+        label="Outros meios"
+        id={err.idDe("linhas")}
+        error={err.erros.linhas}
+        hint={extras.length === 0 ? "Se o cliente pagou parte em dinheiro e parte em PIX, acrescente a outra parte aqui." : undefined}
+      >
+        {({ id, ...aria }) => (
+          <div id={id} tabIndex={-1} {...aria} className="space-y-3 focus-visible:outline-none">
+            {extras.map((x, i) => (
+              <div key={x.id} className="space-y-2 rounded-md border border-borda p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-texto">Linha {i + 2}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setExtras((l) => l.filter((y) => y.id !== x.id));
+                      err.limparCampo("linhas");
+                    }}
+                  >
+                    Remover
+                  </Button>
+                </div>
+                <Select
+                  value={x.forma}
+                  onValueChange={(v) => {
+                    if (v !== "dinheiro" && v !== "pix") return;
+                    setExtras((l) => l.map((y) => (y.id === x.id ? { ...y, forma: v } : y)));
+                    err.limparCampo("linhas");
+                  }}
+                >
+                  <SelectTrigger aria-label={`Meio da linha ${i + 2}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {!soPix && <SelectItem value="dinheiro">Dinheiro</SelectItem>}
+                    <SelectItem value="pix">PIX</SelectItem>
+                  </SelectContent>
+                </Select>
+                <MoneyInput
+                  aria-label={`Valor da linha ${i + 2}`}
+                  value={x.valor}
+                  onValueChange={(v) => {
+                    setExtras((l) => l.map((y) => (y.id === x.id ? { ...y, valor: v } : y)));
+                    err.limparCampo("linhas");
+                  }}
+                />
+                {x.forma === "pix" && contas !== null && contas.length > 0 && (
+                  <ContaPixSelect
+                    contas={contas}
+                    carregadas
+                    valor={contas.some((c) => c.id === x.conta) ? x.conta : contaPadrao}
+                    aoMudar={(c) => setExtras((l) => l.map((y) => (y.id === x.id ? { ...y, conta: c } : y)))}
+                  />
+                )}
+              </div>
+            ))}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setExtras((l) => [...l, { id: crypto.randomUUID(), forma: soPix ? "pix" : forma === "pix" ? "dinheiro" : "pix", valor: "", conta: "" }])
+              }
+            >
+              Acrescentar outro meio
+            </Button>
+          </div>
+        )}
+      </Field>
+
+      <div role="status" className="space-y-1 rounded-md bg-superficie-afundada p-3 text-sm text-texto">
+        <p>
+          Dinheiro: <strong><Dinheiro v={dinheiroCent / 100} /></strong>
+          {extras.length > 0 ? ` (soma de ${extras.length + 1} linhas)` : ""}
+        </p>
+        {comAjuste && (
+          <p className="text-texto-secundario">
+            Abate <Dinheiro v={principalCent / 100} /> da conta
+            {descontoCent > 0 && (
+              <>
+                , desconto <Dinheiro v={descontoCent / 100} />
+              </>
+            )}
+            {encargosCent > 0 && (
+              <>
+                , encargos <Dinheiro v={encargosCent / 100} />
+              </>
+            )}
+            .
+          </p>
+        )}
+      </div>
 
       {mostrarData && (
         <Field

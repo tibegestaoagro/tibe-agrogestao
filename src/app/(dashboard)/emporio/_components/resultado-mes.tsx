@@ -224,6 +224,10 @@ export function ResultadoMes({ r }: { r: ResultadoDaLojaView }) {
           )}
           <Linha rotulo="= Resultado" forte valor={reaisBr(r.result)} tom={tomDoResultado} />
         </div>
+        <p className="text-xs text-texto-secundario">
+          Lançamentos sem loja ficam fora de &quot;Todas as lojas&quot;. Um estorno feito em outro mês pode deixar uma linha
+          negativa no mês dele: o dinheiro volta na data do estorno.
+        </p>
       </section>
 
       <section className="space-y-2 rounded-lg border border-borda bg-superficie p-5 shadow-sm">

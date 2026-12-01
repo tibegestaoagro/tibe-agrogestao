@@ -20,6 +20,7 @@ import {
 import { NomeDoCliente } from "./amarras";
 import { noRecorte, valorDoFiadoNoRecorte } from "./recorte";
 import { ReceberFiadoForm } from "./receber-fiado-form";
+import { ReceberEmLoteForm } from "./receber-em-lote-form";
 import type { CaixaDaLoja } from "./caixas-da-loja";
 
 const DATA_UTC = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
@@ -57,6 +58,8 @@ export function FiadoPorCliente({
   podeMudarData: boolean;
 }) {
   const [busca, setBusca] = useState("");
+  // Lote (C14): clientes marcados para receber numa liquidação só.
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
 
   // Com recorte, a data da linha é o vencimento mais antigo DENTRO do recorte (lançamento sem data fica com a geral).
   const vencimentoDaLinha = (c: FiadoClienteView): string | null => {
@@ -70,6 +73,7 @@ export function FiadoPorCliente({
 
   const doRecorte = ver ? clientes.filter((c) => valorDoFiadoNoRecorte(c, ver) > 0) : clientes;
   const fiado = doRecorte.filter((c) => clienteBateComABusca(c, busca));
+  const selecionados = fiado.filter((c) => marcados.has(c.customer_id));
   const total = fiado.reduce((s, c) => s + Math.round(valorDoFiadoNoRecorte(c, ver) * 100), 0) / 100;
 
   if (doRecorte.length === 0) {
@@ -112,9 +116,36 @@ export function FiadoPorCliente({
             {ver ? "Total neste recorte" : "Total em aberto"}: <strong>{reaisBr(total)}</strong> em {fiado.length}{" "}
             {fiado.length === 1 ? "cliente" : "clientes"}.
           </p>
+          {podeReceber && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-sm text-texto">
+                <input
+                  type="checkbox"
+                  checked={selecionados.length === fiado.length}
+                  onChange={(e) => setMarcados(e.target.checked ? new Set(fiado.map((c) => c.customer_id)) : new Set())}
+                  className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
+                />
+                Marcar todos
+              </label>
+              <ReceberEmLoteForm
+                clientes={selecionados.map((c) => ({ id: c.customer_id, nome: c.customer_name, devidoCent: Math.round(c.owed * 100) }))}
+                lojas={lojas}
+                caixas={soPix ? [] : caixas}
+                usuarioId={usuarioId}
+                soPix={soPix}
+                podeMudarData={podeMudarData}
+                aoReceber={() => setMarcados(new Set())}
+              />
+            </div>
+          )}
           <Table>
             <TableHeader>
               <TableRow>
+                {podeReceber && (
+                  <TableHead className="w-10">
+                    <span className="sr-only">Marcar</span>
+                  </TableHead>
+                )}
                 <TableHead>Cliente</TableHead>
                 <TableHead>Deve</TableHead>
                 <TableHead className="hidden md:table-cell">Venda mais antiga</TableHead>
@@ -131,6 +162,24 @@ export function FiadoPorCliente({
                 const d = vencimentoDaLinha(c);
                 return (
                   <TableRow key={c.customer_id}>
+                    {podeReceber && (
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          aria-label={`Marcar ${c.customer_name}`}
+                          checked={marcados.has(c.customer_id)}
+                          onChange={(e) =>
+                            setMarcados((a) => {
+                              const n = new Set(a);
+                              if (e.target.checked) n.add(c.customer_id);
+                              else n.delete(c.customer_id);
+                              return n;
+                            })
+                          }
+                          className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
+                        />
+                      </TableCell>
+                    )}
                     <TableCell className="font-medium text-texto">
                       <NomeDoCliente id={c.customer_id} nome={c.customer_name} padraoId={padraoId} />
                       {c.phone && <span className="block text-xs font-normal text-texto-secundario">{c.phone}</span>}
@@ -183,6 +232,7 @@ export function FiadoPorCliente({
                           usuarioId={usuarioId}
                           soPix={soPix}
                           podeMudarData={podeMudarData}
+                          titulos={c.entries.filter((e) => e.open > 0).map((e) => ({ entry_id: e.entry_id, open: e.open, due_date: e.due_date }))}
                         />
                       </TableCell>
                     )}

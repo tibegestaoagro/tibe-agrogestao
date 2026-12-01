@@ -32,7 +32,10 @@ export function EstornarBaixaForm({
   restante,
   hoje,
   podeMudarData,
+  soInteira = false,
 }: {
+  /** A baixa teve desconto ou encargos: só se estorna do restante inteiro (o servidor recusa o parcial). */
+  soInteira?: boolean;
   paymentId: string;
   /** "Pagamento de R$ 100,00 em 01/12/2026": o que se está estornando. */
   descricao: string;
@@ -122,11 +125,18 @@ export function EstornarBaixaForm({
     >
       {saldoNegativo && <AvisoDeSaldoNegativo saldo={saldoNegativo} depoisDe="estorno" />}
 
-      <Field label="Valor a estornar" required id={err.idDe("amount")} error={err.erros.amount}>
+      <Field
+        label="Valor a estornar"
+        required
+        id={err.idDe("amount")}
+        error={err.erros.amount}
+        hint={soInteira ? "Esta baixa teve desconto ou encargos: só se estorna inteira." : undefined}
+      >
         {({ id, ...aria }) => (
           <MoneyInput
             id={id}
             {...aria}
+            readOnly={soInteira}
             value={valor}
             onValueChange={(v) => {
               setValor(v);

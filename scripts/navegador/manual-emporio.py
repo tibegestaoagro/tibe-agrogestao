@@ -109,7 +109,7 @@ def ocultar_fixtures():
     (lojas e produtos F1.., F2a.., F6b.., Orc Loja, Turno Loja, Vend Loja).
     Nao grava nada."""
     js(r"""(() => {
-      const f = s => /^(f\d|orc loja|orc cliente|orc vencido|turno loja|vend loja|cli |escolha |t6 |t6r |cliente antigo|cliente balcao|empresa nova|cc |tmp |ia |dd |et |u[0-9]+ |tela[0-9]+ )/i.test((s || '').trim());
+      const f = s => /^(f\d|orc loja|orc cliente|orc vencido|turno loja|vend loja|cli |escolha |t6 |t6r |cliente antigo|cliente balcao|empresa nova|cc |tmp |ia |dd |et |dl |u[0-9]+ |tela[0-9]+ )/i.test((s || '').trim());
       // A primeira celula basta, salvo na lista A pagar: la a primeira e a caixinha de marcar e o nome vem na segunda.
       document.querySelectorAll('tbody tr').forEach(tr => { const cs = Array.from(tr.querySelectorAll(':scope > td')).slice(0, 2); if (cs.some(c => f(c.innerText))) tr.style.display = 'none'; });
       document.querySelectorAll('main h3').forEach(h => {
@@ -1689,6 +1689,65 @@ figura("estornar-baixa", "dono", "/emporio/financeiro", [
     (3, "M.L('Data do estorno')", "o campo Data do estorno"),
     (4, SUBMIT_DO_PAINEL, "o botao Estornar"),
 ], estado=estado_estornar_baixa, hd=900, hc=1200)
+
+def estado_fiado_desconto():
+    clicar_na_linha("Chácara Três Irmãos", "Receber")
+    esperar(painel_aberto, 20)
+    time.sleep(1.5)
+    confere("fiado-desconto: abriu o botao do desconto", bool(clicar_no_texto("Dar desconto ou cobrar juros e multa")))
+    time.sleep(1)
+    preencher("Desconto (R$)", "50,00")
+    preencher("Motivo do desconto", "Cliente antigo")
+    time.sleep(0.8)
+    confere("fiado-desconto: a linha Dinheiro apareceu", "Dinheiro:" in (js("(() => { const d = document.querySelector('[role=dialog]'); return d ? d.innerText : ''; })()") or ""))
+
+
+figura("fiado-desconto", "vendedor_centro", "/emporio/fiado", [
+    (1, "M.L('Desconto (R$)')", "o campo Desconto"),
+    (2, "M.L('Valor recebido (R$)')", "o campo Valor recebido"),
+    (3, "M.B('Acrescentar outro meio')", "o botao Acrescentar outro meio"),
+    (4, "document.querySelector('[role=dialog] [role=status]')", "a linha Dinheiro"),
+], estado=estado_fiado_desconto, hd=1100, hc=1700)
+
+
+def estado_pagar_encargos():
+    confere("pagar-encargos: marcou a conta de energia de outubro", marcar_conta_visivel(CONTA_DA_FIGURA))
+    confere("pagar-encargos: abriu o painel Pagar contas", abrir_o_painel_de_pagar())
+    confere("pagar-encargos: abriu o botao de desconto e multa", bool(clicar_no_texto("Dar desconto ou lançar juros e multa")))
+    time.sleep(1)
+    preencher("Multa (R$)", "8,40")
+    time.sleep(0.8)
+    confere("pagar-encargos: a linha Dinheiro apareceu", "Dinheiro:" in (js("(() => { const d = document.querySelector('[role=dialog]'); return d ? d.innerText : ''; })()") or ""))
+
+
+figura("pagar-encargos", "dono", PAGAR_DA_LOJA, [
+    (1, "M.L('Multa (R$)')", "o campo Multa"),
+    (2, "M.L('Dinheiro desta conta')", "a linha Dinheiro"),
+    (3, "M.B('Acrescentar outra saída')", "o botao Acrescentar outra saída"),
+], estado=estado_pagar_encargos, hd=1300, hc=2000)
+
+
+def estado_receber_lote():
+    ir("/emporio/financeiro/receber")
+    inicializar_pagina()
+    ocultar_fixtures()
+    for nome in ("Chácara Três Irmãos",):
+        js("(() => { const i = document.querySelector('input[aria-label=' + JSON.stringify(" + json.dumps("Marcar " + nome) + ") + ']'); if (i && !i.checked) i.click(); })()")
+        time.sleep(0.6)
+    # Um segundo cliente com fiado: o primeiro que nao e o ja marcado e nao esta escondido.
+    js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).filter(x => x.style.display !== 'none' && !x.innerText.includes('Chácara Três Irmãos') && x.querySelector('input[type=checkbox]'))[0]; const i = tr && tr.querySelector('input[type=checkbox]'); if (i && !i.checked) i.click(); })()")
+    time.sleep(1)
+    js("(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.innerText.trim().startsWith('Receber dos marcados')); if (b) b.click(); })()")
+    esperar(painel_aberto, 20)
+    time.sleep(1.5)
+    confere("receber-lote: o painel do lote abriu", painel_aberto())
+
+
+figura("receber-lote", "dono", "/emporio/financeiro/receber", [
+    (1, "M.L('Valor a receber por cliente')", "o valor de cada cliente"),
+    (2, "M.L('Como pagaram')", "o campo Como pagaram"),
+    (3, SUBMIT_DO_PAINEL, "o botao com o total"),
+], estado=estado_receber_lote, hd=1000, hc=1500)
 
 fim_das_figuras = None
 
