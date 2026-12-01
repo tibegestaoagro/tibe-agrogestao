@@ -692,7 +692,7 @@ async function recebidosNoPeriodo(
       customer_id: c.customer_id,
       customer_name: c.customer.name,
       sale_id: c.sale_id,
-      sale_number: c.sale.number,
+      sale_number: c.sale?.number ?? null,
       establishment_id: c.establishment_id,
       establishment_name: c.establishment.name,
       amount: decToNum(c.amount) ?? 0,

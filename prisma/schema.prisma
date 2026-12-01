@@ -361,6 +361,8 @@ enum EmporioCheckStatus {
   compensado
   devolvido
   devolvido_ao_cliente
+  reapresentado
+  repassado
 }
 
 enum EmporioRefundKind {
@@ -564,107 +566,107 @@ model Tenant {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  profiles                    TenantProfile[]
-  users                       User[]
-  properties                  Property[]
-  contacts                    Contact[]
-  negotiations                Negotiation[]
-  product_categories          ProductCategory[]
-  products                    Product[]
-  stock_movements             StockMovement[]
-  animal_categories           AnimalCategory[]
-  animal_batches              AnimalBatch[]
-  machines                    Machine[]
-  tasks                       Task[]
-  financial_categories        FinancialCategory[]
-  alert_preferences           AlertPreference[]
-  vaccines                    Vaccine[]
-  plots                       Plot[]
-  pastures                    Pasture[]
-  service_clients             ServiceClient[]
-  services                    Service[]
-  service_orders              ServiceOrder[]
-  financial_entries           FinancialEntry[]
-  financial_payments          FinancialPayment[]
-  whatsapp_contacts           WhatsAppContact[]
-  conversation_logs           AgentConversationLog[]
-  agent_requests              AgentRequest[]
-  alerts                      Alert[]
-  email_logs                  EmailLog[]
-  password_resets             PasswordResetCode[]
-  agent_flows                 AgentFlowState[]
-  refresh_tokens              RefreshToken[]
-  push_subscriptions          PushSubscription[]
-  herd_movements              HerdMovement[]
-  herd_stays                  HerdStay[]
-  confinement_sites           ConfinementSite[]
-  subscription                Subscription?
-  milk_groups                 MilkGroup[]
-  lactation_entries           LactationEntry[]
-  milk_productions            MilkProduction[]
-  milk_sites                  MilkSite[]
-  milk_movements              MilkMovement[]
-  milk_charges                MilkCharge[]
-  workers                     Worker[]
-  service_jobs                ServiceJob[]
-  worker_logs                 WorkerLog[]
-  service_job_costs           ServiceJobCost[]
-  shopping_items              ShoppingItem[]
-  tenant_features             TenantFeature[]
-  tenant_feature_users        TenantFeatureUser[]
-  establishments              Establishment[]
-  user_establishments         UserEstablishment[]
-  emporio_products            EmporioProduct[]
-  emporio_audit_logs          EmporioAuditLog[]
-  presentations               ProductPresentation[]
-  presentation_prices         PresentationPrice[]
-  emporio_purchases           EmporioPurchase[]
-  emporio_purchase_items      EmporioPurchaseItem[]
-  stock_limits                StockLimit[]
-  stock_transfers             StockTransfer[]
-  stock_transfer_items        StockTransferItem[]
-  compositions                Composition[]
-  composition_items           CompositionItem[]
-  production_entries          ProductionEntry[]
-  bank_accounts               BankAccount[]
-  bank_account_pix_establishments BankAccountPixEstablishment[]
-  emporio_sales               EmporioSale[]
-  emporio_settings            EmporioSettings?
-  emporio_counters            EmporioCounter[]
+  profiles                            TenantProfile[]
+  users                               User[]
+  properties                          Property[]
+  contacts                            Contact[]
+  negotiations                        Negotiation[]
+  product_categories                  ProductCategory[]
+  products                            Product[]
+  stock_movements                     StockMovement[]
+  animal_categories                   AnimalCategory[]
+  animal_batches                      AnimalBatch[]
+  machines                            Machine[]
+  tasks                               Task[]
+  financial_categories                FinancialCategory[]
+  alert_preferences                   AlertPreference[]
+  vaccines                            Vaccine[]
+  plots                               Plot[]
+  pastures                            Pasture[]
+  service_clients                     ServiceClient[]
+  services                            Service[]
+  service_orders                      ServiceOrder[]
+  financial_entries                   FinancialEntry[]
+  financial_payments                  FinancialPayment[]
+  whatsapp_contacts                   WhatsAppContact[]
+  conversation_logs                   AgentConversationLog[]
+  agent_requests                      AgentRequest[]
+  alerts                              Alert[]
+  email_logs                          EmailLog[]
+  password_resets                     PasswordResetCode[]
+  agent_flows                         AgentFlowState[]
+  refresh_tokens                      RefreshToken[]
+  push_subscriptions                  PushSubscription[]
+  herd_movements                      HerdMovement[]
+  herd_stays                          HerdStay[]
+  confinement_sites                   ConfinementSite[]
+  subscription                        Subscription?
+  milk_groups                         MilkGroup[]
+  lactation_entries                   LactationEntry[]
+  milk_productions                    MilkProduction[]
+  milk_sites                          MilkSite[]
+  milk_movements                      MilkMovement[]
+  milk_charges                        MilkCharge[]
+  workers                             Worker[]
+  service_jobs                        ServiceJob[]
+  worker_logs                         WorkerLog[]
+  service_job_costs                   ServiceJobCost[]
+  shopping_items                      ShoppingItem[]
+  tenant_features                     TenantFeature[]
+  tenant_feature_users                TenantFeatureUser[]
+  establishments                      Establishment[]
+  user_establishments                 UserEstablishment[]
+  emporio_products                    EmporioProduct[]
+  emporio_audit_logs                  EmporioAuditLog[]
+  presentations                       ProductPresentation[]
+  presentation_prices                 PresentationPrice[]
+  emporio_purchases                   EmporioPurchase[]
+  emporio_purchase_items              EmporioPurchaseItem[]
+  stock_limits                        StockLimit[]
+  stock_transfers                     StockTransfer[]
+  stock_transfer_items                StockTransferItem[]
+  compositions                        Composition[]
+  composition_items                   CompositionItem[]
+  production_entries                  ProductionEntry[]
+  bank_accounts                       BankAccount[]
+  bank_account_pix_establishments     BankAccountPixEstablishment[]
+  emporio_sales                       EmporioSale[]
+  emporio_settings                    EmporioSettings?
+  emporio_counters                    EmporioCounter[]
   emporio_companies                   EmporioCompany[]
   emporio_settlements                 EmporioSettlement[]
   emporio_cost_centers                EmporioCostCenter[]
   emporio_cost_center_classifications EmporioCostCenterClassification[]
-  emporio_sale_items          EmporioSaleItem[]
-  emporio_quotes              EmporioQuote[]
-  emporio_quote_items         EmporioQuoteItem[]
-  emporio_sale_payments       EmporioSalePayment[]
-  emporio_sale_returns        EmporioSaleReturn[]
-  emporio_return_items        EmporioSaleReturnItem[]
-  cash_movements              CashMovement[]
-  card_fee_rates              CardFeeRate[]
-  card_acquirers              CardAcquirer[]
-  card_receivables            CardReceivable[]
-  card_anticipations          CardAnticipation[]
-  emporio_checks              EmporioCheck[]
-  emporio_boletos             EmporioBoleto[]
-  emporio_customers           EmporioCustomer[]
-  emporio_credit_releases     EmporioCreditRelease[]
-  emporio_credit_agreements   EmporioCreditAgreement[]
-  emporio_payment_requests    EmporioPaymentRequest[]
-  emporio_suppliers           EmporioSupplier[]
-  emporio_franchisees         EmporioFranchisee[]
-  emporio_franchisee_payments EmporioFranchiseePayment[]
-  cash_transfers              CashTransfer[]
-  cash_counts                 CashCount[]
-  cash_registers              CashRegister[]
-  cash_sessions               CashSession[]
-  cash_handovers              CashHandover[]
-  variable_expense_rules      VariableExpenseRule[]
-  sale_variable_expenses      SaleVariableExpense[]
-  fixed_expense_templates     FixedExpenseTemplate[]
-  fixed_expense_splits        FixedExpenseSplit[]
-  fixed_expense_occurrences   FixedExpenseOccurrence[]
+  emporio_sale_items                  EmporioSaleItem[]
+  emporio_quotes                      EmporioQuote[]
+  emporio_quote_items                 EmporioQuoteItem[]
+  emporio_sale_payments               EmporioSalePayment[]
+  emporio_sale_returns                EmporioSaleReturn[]
+  emporio_return_items                EmporioSaleReturnItem[]
+  cash_movements                      CashMovement[]
+  card_fee_rates                      CardFeeRate[]
+  card_acquirers                      CardAcquirer[]
+  card_receivables                    CardReceivable[]
+  card_anticipations                  CardAnticipation[]
+  emporio_checks                      EmporioCheck[]
+  emporio_boletos                     EmporioBoleto[]
+  emporio_customers                   EmporioCustomer[]
+  emporio_credit_releases             EmporioCreditRelease[]
+  emporio_credit_agreements           EmporioCreditAgreement[]
+  emporio_payment_requests            EmporioPaymentRequest[]
+  emporio_suppliers                   EmporioSupplier[]
+  emporio_franchisees                 EmporioFranchisee[]
+  emporio_franchisee_payments         EmporioFranchiseePayment[]
+  cash_transfers                      CashTransfer[]
+  cash_counts                         CashCount[]
+  cash_registers                      CashRegister[]
+  cash_sessions                       CashSession[]
+  cash_handovers                      CashHandover[]
+  variable_expense_rules              VariableExpenseRule[]
+  sale_variable_expenses              SaleVariableExpense[]
+  fixed_expense_templates             FixedExpenseTemplate[]
+  fixed_expense_splits                FixedExpenseSplit[]
+  fixed_expense_occurrences           FixedExpenseOccurrence[]
 }
 
 // Equipe da Pleno Digital. NÃO carrega tenant_id: fora do isolamento (PRD 4 / 10.4).
@@ -695,26 +697,26 @@ model TenantProfile {
 }
 
 model User {
-  id                   String       @id @default(cuid())
-  tenant_id            String
-  name                 String
+  id                    String       @id @default(cuid())
+  tenant_id             String
+  name                  String
   // Email globalmente único: o contrato POST /api/auth/login recebe apenas
   // email+senha (sem seletor de tenant), então o email resolve um único usuário.
-  email                String       @unique
-  password_hash        String
-  role                 UserRole     @default(OPERADOR)
-  phone                String?
-  created_at           DateTime     @default(now())
-  active               Boolean      @default(true)
-  must_change_password Boolean      @default(false)
+  email                 String       @unique
+  password_hash         String
+  role                  UserRole     @default(OPERADOR)
+  phone                 String?
+  created_at            DateTime     @default(now())
+  active                Boolean      @default(true)
+  must_change_password  Boolean      @default(false)
   /// Módulo 39, F6b (Q118): nulo = sem função no Empório (e não o vê, salvo
   /// o OWNER). Escrito só pela Equipe, junto com o `role` que o acompanha.
-  emporio_role         EmporioRole?
+  emporio_role          EmporioRole?
   /// Q120: Gestor e Vendedor são sempre só da loja; isto vale só para o
   /// Gerente geral.
-  emporio_only         Boolean      @default(false)
+  emporio_only          Boolean      @default(false)
   /// Q129: as chaves de confiança do Vendedor (lista fixa no código).
-  emporio_keys         String[]     @default([])
+  emporio_keys          String[]     @default([])
   /// Q331/Q332: o hash bcrypt do PIN de autorização de desconto do Empório.
   /// Nunca sai em resposta.
   emporio_auth_pin_hash String?
@@ -829,12 +831,12 @@ model Establishment {
   updated_at           DateTime           @updatedAt
 
   company                   EmporioCompany?               @relation(fields: [company_id], references: [id], onDelete: SetNull)
-  tenant                    Tenant                     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  responsible               User?                      @relation("EstablishmentResponsible", fields: [responsible_user_id], references: [id], onDelete: SetNull)
-  pix_bank_account          BankAccount?               @relation("EstablishmentPixAccount", fields: [pix_bank_account_id], references: [id], onDelete: SetNull)
+  tenant                    Tenant                        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  responsible               User?                         @relation("EstablishmentResponsible", fields: [responsible_user_id], references: [id], onDelete: SetNull)
+  pix_bank_account          BankAccount?                  @relation("EstablishmentPixAccount", fields: [pix_bank_account_id], references: [id], onDelete: SetNull)
   pix_bank_accounts         BankAccountPixEstablishment[]
   sales                     EmporioSale[]
-  credit_releases          EmporioCreditRelease[]
+  credit_releases           EmporioCreditRelease[]
   quotes                    EmporioQuote[]
   cash_movements            CashMovement[]
   card_fee_rates            CardFeeRate[]
@@ -845,7 +847,7 @@ model Establishment {
   cash_registers            CashRegister[]
   cash_sessions             CashSession[]
   cash_handovers            CashHandover[]
-  manager_cash_movements    CashMovement[]             @relation("ManagerPlace")
+  manager_cash_movements    CashMovement[]                @relation("ManagerPlace")
   franchisee_payments       EmporioFranchiseePayment[]
   variable_expense_rules    VariableExpenseRule[]
   fixed_expense_splits      FixedExpenseSplit[]
@@ -857,8 +859,8 @@ model Establishment {
   purchases                 EmporioPurchase[]
   stock_limits              StockLimit[]
   shopping_items            ShoppingItem[]
-  transfers_out             StockTransfer[]            @relation("TransferOrigin")
-  transfers_in              StockTransfer[]            @relation("TransferDestination")
+  transfers_out             StockTransfer[]               @relation("TransferOrigin")
+  transfers_in              StockTransfer[]               @relation("TransferDestination")
   productions               ProductionEntry[]
 
   @@unique([tenant_id, name])
@@ -1235,31 +1237,31 @@ model ProductionEntry {
 /// Módulo 39, Q34, Q47 e Q83: conta bancária da conta do cliente, que só o
 /// Empório usa (dívida 2.19). Recebe o PIX; o saldo é a soma dos `CashMovement`.
 model BankAccount {
-  id                 String    @id @default(cuid())
-  tenant_id          String
-  name               String
-  bank               String?
+  id                     String    @id @default(cuid())
+  tenant_id              String
+  name                   String
+  bank                   String?
   /// Q310: CNPJ da conta, sem pontuação (aceita o alfanumérico da Receita).
-  document           String?
+  document               String?
   /// Q310: favorecido do PIX.
-  beneficiary        String?
+  beneficiary            String?
   /// Q318: false = a conta não recebe PIX (cartão, caixa interno): fica fora da
   /// lista do PIX e os dois campos abaixo não valem.
-  receives_pix       Boolean @default(true)
+  receives_pix           Boolean   @default(true)
   /// Q311: true = a conta vale para o PIX de todas as lojas; false = só das
   /// listadas em `pix_establishments`.
-  pix_all_establishments Boolean @default(true)
+  pix_all_establishments Boolean   @default(true)
   /// Documento Mestre (Q398): a empresa dona da conta, mesmo quando o CNPJ da conta difere.
   company_id             String?
-  archived_at        DateTime?
-  created_by_user_id String?
-  created_at         DateTime  @default(now())
-  updated_at         DateTime  @updatedAt
+  archived_at            DateTime?
+  created_by_user_id     String?
+  created_at             DateTime  @default(now())
+  updated_at             DateTime  @updatedAt
 
   company             EmporioCompany?               @relation(fields: [company_id], references: [id], onDelete: SetNull)
-  tenant              Tenant                     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  tenant              Tenant                        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   pix_establishments  BankAccountPixEstablishment[]
-  pix_of              Establishment[]            @relation("EstablishmentPixAccount")
+  pix_of              Establishment[]               @relation("EstablishmentPixAccount")
   card_fee_rates      CardFeeRate[]
   card_receivables    CardReceivable[]
   card_anticipations  CardAnticipation[]
@@ -1763,8 +1765,10 @@ model CardAnticipation {
 model EmporioCheck {
   id                   String             @id @default(cuid())
   tenant_id            String
-  sale_id              String
-  sale_payment_id      String             @unique
+  /// Entrega 3 (C22): anuláveis, o cheque do fiado não tem venda. O CHECK
+  /// `EmporioCheck_origem_check` (SQL) garante venda ou liquidação.
+  sale_id              String?
+  sale_payment_id      String?            @unique
   /// Frente 1 do Empório: o cliente próprio (`EmporioCustomer`), obrigatório.
   customer_id          String
   establishment_id     String
@@ -1784,22 +1788,42 @@ model EmporioCheck {
   cleared_at           DateTime?
   returned_at          DateTime?
   return_reason        String?
+  /// Entrega 3 (C22): dados do emitente e observação.
+  agency               String?
+  account              String?
+  holder_document      String?
+  notes                String?
+  /// Repasse (C26): o fornecedor que recebeu o cheque e a baixa da despesa.
+  supplier_id          String?
+  passed_at            DateTime?
+  passed_payment_id    String?
+  /// Fiado (R1): a liquidação que recebeu o cheque.
+  settlement_id        String?
+  represented_at       DateTime?
+  represent_count      Int                @default(0)
   updated_by_user_id   String?
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
-  tenant            Tenant             @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  sale              EmporioSale        @relation(fields: [sale_id], references: [id], onDelete: Restrict)
-  sale_payment      EmporioSalePayment @relation(fields: [sale_payment_id], references: [id], onDelete: Cascade)
-  customer          EmporioCustomer    @relation(fields: [customer_id], references: [id], onDelete: Restrict)
-  establishment     Establishment      @relation(fields: [establishment_id], references: [id], onDelete: Restrict)
-  financial_payment FinancialPayment?  @relation(fields: [financial_payment_id], references: [id], onDelete: SetNull)
-  bank_account      BankAccount?       @relation(fields: [bank_account_id], references: [id], onDelete: Restrict)
+  tenant            Tenant              @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  sale              EmporioSale?        @relation(fields: [sale_id], references: [id], onDelete: Restrict)
+  sale_payment      EmporioSalePayment? @relation(fields: [sale_payment_id], references: [id], onDelete: Cascade)
+  customer          EmporioCustomer     @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+  establishment     Establishment       @relation(fields: [establishment_id], references: [id], onDelete: Restrict)
+  financial_payment FinancialPayment?   @relation("CheckFinancialPayment", fields: [financial_payment_id], references: [id], onDelete: SetNull)
+  bank_account      BankAccount?        @relation(fields: [bank_account_id], references: [id], onDelete: Restrict)
+  supplier          EmporioSupplier?    @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+  passed_payment    FinancialPayment?   @relation("CheckPassedPayment", fields: [passed_payment_id], references: [id], onDelete: SetNull)
+  settlement        EmporioSettlement?  @relation(fields: [settlement_id], references: [id], onDelete: Restrict)
+  fiado_payments    FinancialPayment[]  @relation("PaymentCheck")
   cash_movements    CashMovement[]
 
   @@index([tenant_id, status])
   @@index([sale_id])
   @@index([tenant_id, customer_id])
+  @@index([tenant_id, supplier_id])
+  @@index([settlement_id])
+  @@index([passed_payment_id])
 }
 
 /// Q280: `aberto` vencido continua `aberto` (o vencido é calculado pelo `due_on`).
@@ -3237,24 +3261,24 @@ model FinancialEntry {
   /// Fatia 2b-2: previsão de recebimento/pagamento (C19, C20), lançamento direto
   /// (C18), parcelas da conta a receber manual (grupo e número), documento (C21)
   /// e data de emissão. Tudo anulável, sem preenchimento retroativo.
-  expected_on             DateTime? @db.Date
-  emporio_direct          Boolean   @default(false)
-  emporio_title_group_id  String?
-  emporio_installment_no  Int?
-  emporio_document        String?
-  emporio_issued_on       DateTime? @db.Date
+  expected_on            DateTime? @db.Date
+  emporio_direct         Boolean   @default(false)
+  emporio_title_group_id String?
+  emporio_installment_no Int?
+  emporio_document       String?
+  emporio_issued_on      DateTime? @db.Date
 
-  emporio_cost_center EmporioCostCenter?    @relation(fields: [emporio_cost_center_id], references: [id], onDelete: Restrict)
-  tenant           Tenant                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  agreement        EmporioCreditAgreement? @relation(fields: [agreement_id], references: [id], onDelete: SetNull)
-  negotiation      Negotiation?            @relation(fields: [negotiation_id], references: [id], onDelete: SetNull)
-  created_by       User?                   @relation("FinancialEntryCreatedBy", fields: [created_by_user_id], references: [id], onDelete: SetNull)
-  updated_by       User?                   @relation("FinancialEntryUpdatedBy", fields: [updated_by_user_id], references: [id], onDelete: SetNull)
-  property         Property?               @relation(fields: [property_id], references: [id], onDelete: SetNull)
-  contact          Contact?                @relation(fields: [contact_id], references: [id], onDelete: SetNull)
-  emporio_customer EmporioCustomer?        @relation(fields: [emporio_customer_id], references: [id], onDelete: SetNull)
-  emporio_supplier EmporioSupplier?        @relation(fields: [emporio_supplier_id], references: [id], onDelete: SetNull)
-  establishment    Establishment?          @relation(fields: [establishment_id], references: [id], onDelete: SetNull)
+  emporio_cost_center EmporioCostCenter?      @relation(fields: [emporio_cost_center_id], references: [id], onDelete: Restrict)
+  tenant              Tenant                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  agreement           EmporioCreditAgreement? @relation(fields: [agreement_id], references: [id], onDelete: SetNull)
+  negotiation         Negotiation?            @relation(fields: [negotiation_id], references: [id], onDelete: SetNull)
+  created_by          User?                   @relation("FinancialEntryCreatedBy", fields: [created_by_user_id], references: [id], onDelete: SetNull)
+  updated_by          User?                   @relation("FinancialEntryUpdatedBy", fields: [updated_by_user_id], references: [id], onDelete: SetNull)
+  property            Property?               @relation(fields: [property_id], references: [id], onDelete: SetNull)
+  contact             Contact?                @relation(fields: [contact_id], references: [id], onDelete: SetNull)
+  emporio_customer    EmporioCustomer?        @relation(fields: [emporio_customer_id], references: [id], onDelete: SetNull)
+  emporio_supplier    EmporioSupplier?        @relation(fields: [emporio_supplier_id], references: [id], onDelete: SetNull)
+  establishment       Establishment?          @relation(fields: [establishment_id], references: [id], onDelete: SetNull)
 
   /// O livro-razão do rebanho aponta para cá (`HerdMovement.financial_entry_id`).
   herd_movements HerdMovement[]
@@ -3324,33 +3348,39 @@ model FinancialPayment {
   discount_reason      String?
 
   /// Entrega 2a: a liquidação que agrupa esta baixa (nula nas antigas).
-  settlement_id      String?
+  settlement_id       String?
   /// Estorno: a baixa que ele desfaz. Não é único: vários estornos parciais
   /// podem apontar para a mesma original (C10).
   reverses_payment_id String?
-  reversal_reason    String?
+  reversal_reason     String?
   /// Na original, quando o estorno a zera.
-  reversed_at        DateTime?
+  reversed_at         DateTime?
 
   created_at         DateTime @default(now())
   created_by_user_id String?
 
-  tenant         Tenant              @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  entry          FinancialEntry      @relation(fields: [entry_id], references: [id], onDelete: Cascade)
-  created_by     User?               @relation("FinancialPaymentCreatedBy", fields: [created_by_user_id], references: [id], onDelete: SetNull)
+  tenant           Tenant              @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  entry            FinancialEntry      @relation(fields: [entry_id], references: [id], onDelete: Cascade)
+  created_by       User?               @relation("FinancialPaymentCreatedBy", fields: [created_by_user_id], references: [id], onDelete: SetNull)
   /// Módulo 39 (F3a): a parte da venda que este pagamento quitou, e onde o
   /// dinheiro entrou.
-  sale_payment   EmporioSalePayment?
-  checks         EmporioCheck[]
-  boletos        EmporioBoleto[]
-  cash_movements CashMovement[]
-  settlement       EmporioSettlement? @relation(fields: [settlement_id], references: [id], onDelete: SetNull)
-  reverses_payment FinancialPayment?  @relation("PaymentReversal", fields: [reverses_payment_id], references: [id], onDelete: Restrict)
-  reversals        FinancialPayment[] @relation("PaymentReversal")
+  sale_payment     EmporioSalePayment?
+  checks           EmporioCheck[]      @relation("CheckFinancialPayment")
+  /// Entrega 3 (C27): o cheque repassado que pagou esta baixa (1:1 com `passed_payment_id`).
+  passed_checks    EmporioCheck[]      @relation("CheckPassedPayment")
+  /// Entrega 3 (R1): o cheque do fiado que originou esta baixa.
+  emporio_check_id String?
+  emporio_check    EmporioCheck?       @relation("PaymentCheck", fields: [emporio_check_id], references: [id], onDelete: SetNull)
+  boletos          EmporioBoleto[]
+  cash_movements   CashMovement[]
+  settlement       EmporioSettlement?  @relation(fields: [settlement_id], references: [id], onDelete: SetNull)
+  reverses_payment FinancialPayment?   @relation("PaymentReversal", fields: [reverses_payment_id], references: [id], onDelete: Restrict)
+  reversals        FinancialPayment[]  @relation("PaymentReversal")
 
   @@index([tenant_id])
   @@index([settlement_id])
   @@index([reverses_payment_id])
+  @@index([emporio_check_id])
   /// Toda leitura do valor pago soma os pagamentos de um lançamento.
   @@index([entry_id])
   @@index([tenant_id, paid_at])
@@ -3375,6 +3405,7 @@ model EmporioSettlement {
 
   tenant   Tenant             @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   payments FinancialPayment[]
+  checks   EmporioCheck[]
 
   @@unique([tenant_id, operation_key])
   @@index([tenant_id, occurred_at])
@@ -4238,6 +4269,7 @@ model EmporioSupplier {
   property          Property?         @relation(fields: [property_id], references: [id], onDelete: SetNull)
   purchases         EmporioPurchase[]
   financial_entries FinancialEntry[]
+  checks            EmporioCheck[]
 
   @@unique([tenant_id, document])
   @@unique([tenant_id, property_id])

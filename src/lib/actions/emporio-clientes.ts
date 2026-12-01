@@ -662,7 +662,7 @@ async function leituraFinanceiraDoCliente(
       ...doCliente,
       customer_name: null,
       sale_id: c.sale_id,
-      sale_number: c.sale.number,
+      sale_number: c.sale?.number ?? null,
       establishment_id: c.establishment_id,
       establishment_name: c.establishment.name,
       amount: Number(c.amount),
@@ -712,7 +712,7 @@ async function leituraFinanceiraDoCliente(
   // quando nada da venda está em aberto.
   const vendasEmAberto = new Set<string>();
   for (const e of doFiado?.entries ?? []) if (e.sale_id && e.open > 0) vendasEmAberto.add(e.sale_id);
-  for (const c of carteira) vendasEmAberto.add(c.sale_id);
+  for (const c of carteira) if (c.sale_id) vendasEmAberto.add(c.sale_id);
   for (const b of abertos) vendasEmAberto.add(b.sale_id);
   for (const i of itens) if (i.scheduled && i.sale_id) vendasEmAberto.add(i.sale_id);
   return { emAbertoCent, vencidoCent, recebidoCent, itens, vendasEmAberto };

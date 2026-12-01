@@ -2043,8 +2043,8 @@ function viewDaConferencia(c: ConferenciaRow): ConferenciaView {
 
 type ChequeRow = {
   id: string;
-  sale_id: string;
-  sale_payment_id: string;
+  sale_id: string | null;
+  sale_payment_id: string | null;
   customer_id: string | null;
   establishment_id: string;
   number: string | null;
@@ -2065,9 +2065,9 @@ type ChequeRow = {
 function viewDoCheque(c: ChequeRow): ChequeView {
   return {
     id: c.id,
-    sale_id: c.sale_id,
+    sale_id: c.sale_id ?? "",
     sale_number: c.sale?.number ?? null,
-    sale_payment_id: c.sale_payment_id,
+    sale_payment_id: c.sale_payment_id ?? "",
     customer_id: c.customer_id ?? "",
     customer_name: c.customer?.name ?? "",
     establishment_id: c.establishment_id,
