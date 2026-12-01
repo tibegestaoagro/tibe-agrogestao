@@ -17,6 +17,7 @@ exigirBancoLocal();
  * Seção 5: estorno individual de baixa com cheque recusa CHECK_IN_PAYMENT (R4).
  * Seção 6: compensar credita o banco uma vez; devolvido pelo banco devolve a dívida (todas as baixas, R1).
  * Seção 7: a chave repetida não cria outro cheque; o lote leva o cheque pelo mesmo caminho.
+ * Seção 8: ficha_do_cliente: o cheque do fiado (sem venda) aparece na ficha e nos recebimentos, na situação dele.
  */
 
 let falhas = 0;
@@ -318,6 +319,55 @@ async function main() {
       linhas: [{ customer_id: c11, method: "cheque", amount: 600, check: cheque() }],
     });
     check("o lote leva o cheque pelo mesmo caminho: 201 com um cheque ligado à liquidação", lote.status === 201 && (lote.corpo?.data?.check_ids ?? []).length === 1 && (await statusDe(e11)) === "paid", `${lote.status} ${j(lote.corpo)}`);
+
+    // ------------------------------------------------------------------ seção 8
+    console.log("\n8. ficha_do_cliente: o cheque do fiado (sem venda) na ficha e nos recebimentos");
+    const fichaRota = () => import("@/app/api/v1/emporio/customers/[id]/route");
+    const recibosRota = () => import("@/app/api/v1/emporio/customers/[id]/receipts/route");
+    const ficha = async (cli: string) => {
+      const f = await chamar(tok, fichaRota, "GET", `emporio/customers/${cli}`, undefined, cli);
+      const r = await chamar(tok, recibosRota, "GET", `emporio/customers/${cli}/receipts`, undefined, cli);
+      return { resumo: (f.corpo?.data?.resumo ?? {}) as Dado, itens: (r.corpo?.data?.items ?? []) as Dado[], status: [f.status, r.status] };
+    };
+    const doTipo = (itens: Dado[], kind: string) => itens.filter((i) => i.kind === kind);
+
+    const fa = await novoCliente("f-a");
+    await titulos(fa, [100]);
+    const ra = await receberRota({ operation_key: chave("fa"), customer_id: fa, linhas: [{ method: "cheque", amount: 100, check: cheque() }] });
+    const ida: string = ra.corpo?.data?.check_ids?.[0];
+    const sa = await ficha(fa);
+    const chA = doTipo(sa.itens, "cheque");
+    check("fiado_so_em_cheque_aparece_na_ficha: um item de cheque de 100, sem venda, em carteira", chA.length === 1 && chA[0].id === ida &&
+      chA[0].sale_id === null && chA[0].check_status === "recebido" && chA[0].amount === 100, j(sa));
+    check("cheque_do_fiado_em_carteira_conta_no_em_aberto_e_nao_no_recebido: em_aberto 100, recebido 0", sa.resumo.em_aberto === 100 && sa.resumo.recebido === 0, j(sa.resumo));
+
+    await depositar(ida);
+    await chamar(tok, R.clear, "POST", `emporio/checks/${ida}/clear`, {}, ida);
+    const sa2 = await ficha(fa);
+    check("cheque_do_fiado_compensado_soma_no_recebido_uma_vez: recebido 100, em_aberto 0, um item só", sa2.resumo.recebido === 100 && sa2.resumo.em_aberto === 0 &&
+      sa2.itens.length === 1 && sa2.itens[0].check_status === "compensado", j({ r: sa2.resumo, n: sa2.itens.length }));
+
+    const fc = await novoCliente("f-c");
+    await titulos(fc, [100]);
+    const rc = await receberRota({
+      operation_key: chave("fc"), customer_id: fc,
+      linhas: [{ method: "dinheiro", amount: 40 }, { method: "cheque", amount: 60, check: cheque() }],
+    });
+    const sc = await ficha(fc);
+    check("fiado_dinheiro_mais_cheque_lista_as_duas_partes: fiado 40 e cheque 60", rc.status === 201 && doTipo(sc.itens, "fiado").length === 1 && doTipo(sc.itens, "fiado")[0].amount === 40 &&
+      doTipo(sc.itens, "cheque").length === 1 && doTipo(sc.itens, "cheque")[0].amount === 60, j(sc.itens.map((i) => [i.kind, i.amount])));
+    check("o recebido é só o dinheiro (40) e o cheque em carteira está no em_aberto (60)", sc.resumo.recebido === 40 && sc.resumo.em_aberto === 60, j(sc.resumo));
+
+    const fd = await novoCliente("f-d");
+    await titulos(fd, [100]);
+    const rd = await receberRota({ operation_key: chave("fd"), customer_id: fd, linhas: [{ method: "cheque", amount: 100, check: cheque() }] });
+    const idd: string = rd.corpo?.data?.check_ids?.[0];
+    const estd = await chamar(tok, R.estornarLiq, "POST", `emporio/settlements/${rd.corpo?.data?.settlement_id}/reverse`, { operation_key: chave("ed"), reason: "Engano" }, String(rd.corpo?.data?.settlement_id));
+    const sd = await ficha(fd);
+    const chD = doTipo(sd.itens, "cheque");
+    check("cheque_do_fiado_devolvido_ao_cliente_aparece_e_nao_soma: item na situação nova, recebido 0", estd.status === 201 && chD.length === 1 && chD[0].id === idd &&
+      chD[0].check_status === "devolvido_ao_cliente" && sd.resumo.recebido === 0, j({ s: estd.status, itens: sd.itens.map((i) => [i.kind, i.check_status]), r: sd.resumo }));
+    check("e o cheque devolvido não conta no em_aberto: só a dívida de volta (100)", sd.resumo.em_aberto === 100, j(sd.resumo));
   } finally {
     const { prisma: pr } = await import("@/lib/prisma");
     for (const id of tenantIds) await pr.tenant.delete({ where: { id } }).catch(() => undefined);

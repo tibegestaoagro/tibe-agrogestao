@@ -514,7 +514,8 @@ async function leituraFinanceiraDoCliente(
   const fiado = await listarFiadoAction(db, ator, { customer_id: customerId });
   const [cheques, boletos, pagamentos, fiados, devolucoes, estornos] = await Promise.all([
     db.emporioCheck.findMany({
-      where: { customer_id: customerId, sale: vendaViva, ...daLoja },
+      // O cheque do fiado não tem venda (sale_id nulo): entra; o da venda cancelada continua de fora.
+      where: { customer_id: customerId, OR: [{ sale: vendaViva }, { sale_id: null }], ...daLoja },
       include: { establishment: nome, sale: { select: { number: true } } },
     }),
     db.emporioBoleto.findMany({

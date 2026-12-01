@@ -104,7 +104,15 @@ export function RecebimentosDoCliente({
                     </Badge>
                   )}
                 </TableCell>
-                <TableCell>{r.sale_id ? <VendaLink id={r.sale_id} numero={r.sale_number} /> : "-"}</TableCell>
+                <TableCell>
+                  {r.sale_id ? (
+                    <VendaLink id={r.sale_id} numero={r.sale_number} />
+                  ) : r.kind === "cheque" ? (
+                    "Recebimento de fiado"
+                  ) : (
+                    "-"
+                  )}
+                </TableCell>
                 <TableCell>
                   {FORMA[r.kind]}
                   {r.reversed && (
