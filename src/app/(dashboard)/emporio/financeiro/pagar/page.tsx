@@ -5,6 +5,8 @@ import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
 import { lerCaixaAction } from "@/lib/actions/emporio-caixa";
+import { listarArvoreAction } from "@/lib/actions/emporio-centros-de-custo";
+import { CentroFiltro } from "../../_components/centro-filtro";
 import {
   listarContasAPagarAction,
   listarDespesasFixasAction,
@@ -38,10 +40,10 @@ const CAMINHO = "/emporio/financeiro/pagar";
 export default async function FinanceiroPagarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ loja?: string; ver?: string; de?: string; ate?: string; aba?: string }>;
+  searchParams: Promise<{ loja?: string; ver?: string; de?: string; ate?: string; aba?: string; centro?: string }>;
 }) {
   const user = await requireFeaturePage("emporio");
-  const { loja: lojaDaUrl = "", ver: verDaUrl, de: deDaUrl, ate: ateDaUrl, aba: abaDaUrl } = await searchParams;
+  const { loja: lojaDaUrl = "", ver: verDaUrl, de: deDaUrl, ate: ateDaUrl, aba: abaDaUrl, centro: centroDaUrl = "" } = await searchParams;
   const aba = abaDoPagar(abaDaUrl);
   const ver = verDoPagar(verDaUrl);
   // Sem `de` e `ate` válidos, o período é Este mês (o Pago abre nele).
@@ -155,11 +157,29 @@ export default async function FinanceiroPagarPage({
     );
   }
 
-  const [contasRes, caixaRes, resumoRes] = await Promise.all([
-    listarContasAPagarAction(db, user, { status: "pending", establishment_id: loja || undefined }),
+  const [contasRes, caixaRes, resumoRes, arvoreRes] = await Promise.all([
+    listarContasAPagarAction(db, user, {
+      status: "pending",
+      establishment_id: loja || undefined,
+      cost_center_id: centroDaUrl || undefined,
+    }),
     lerCaixaAction(db, user),
     resumoDoAPagarAction(db, user, { establishment_id: loja || undefined, de: periodo.de, ate: periodo.ate }),
+    listarArvoreAction(db, user, { incluir_inativos: true }),
   ]);
+  // O filtro lista os subcentros de despesa (folhas), com o caminho; um id que não existe mais some do filtro.
+  const arvore = arvoreRes.ok ? arvoreRes.data : [];
+  const nomeDoCentro = new Map(arvore.map((c) => [c.id, c]));
+  const centrosDoFiltro = arvore
+    .filter((c) => c.type === "despesa" && c.is_leaf && c.parent_id !== null)
+    .map((c) => {
+      const nomes: string[] = [];
+      for (let a: typeof c | undefined = c, i = 0; a && i < 20; i += 1) {
+        nomes.unshift(a.name);
+        a = a.parent_id ? nomeDoCentro.get(a.parent_id) : undefined;
+      }
+      return { id: c.id, rotulo: `${c.code} ${nomes.join(" > ")}${c.active ? "" : " (inativo)"}` };
+    });
   const hojeIso = hojeEmBrasilia();
   const todasAsContas = contasRes.ok ? contasRes.data : [];
   const contas = ver && ver !== "pago" ? todasAsContas.filter((c) => noRecorte(ver, hojeIso, c.due_date)) : todasAsContas;
@@ -207,7 +227,8 @@ export default async function FinanceiroPagarPage({
           ]}
         />
       )}
-      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ ver: ver ?? undefined }} />
+      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ ver: ver ?? undefined, centro: centroDaUrl || undefined }} />
+      {centrosDoFiltro.length > 0 && <CentroFiltro centros={centrosDoFiltro} centro={centroDaUrl} />}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-texto">Contas a pagar</h2>
@@ -237,6 +258,7 @@ export default async function FinanceiroPagarPage({
           usuarioId={user.id}
           podeGaveta={podeGaveta}
           podeAdiarECancelar={pode(papel, "dinheiro")}
+          podeReclassificar={pode(papel, "dinheiro")}
         />
       )}
     </div>

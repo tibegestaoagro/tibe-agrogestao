@@ -21,6 +21,7 @@ import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { paraCampo, pctBr } from "./formato";
 import { ehCriterioAutomatico, type SplitKind } from "@/lib/emporio/rateio";
 import { RATEIO_ROTULO } from "./venda-rotulos";
+import { SeletorDeCentro } from "@/components/emporio/seletor-de-centro";
 
 /** O que cada critério automático usa como peso, na frase do formulário. */
 const BASE_DO_CRITERIO: Record<string, string> = {
@@ -30,7 +31,7 @@ const BASE_DO_CRITERIO: Record<string, string> = {
 };
 
 // Ordem visual, de cima para baixo. Os nomes são os da API (`fixed-expenses`).
-const ORDEM = ["name", "category", "amount", "due_day", "starts_on", "split_kind", "splits"] as const;
+const ORDEM = ["name", "category", "cost_center_id", "amount", "due_day", "starts_on", "split_kind", "splits"] as const;
 type Campo = (typeof ORDEM)[number];
 
 const cent = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
@@ -39,6 +40,7 @@ export type DespesaFixaParaEditar = {
   id: string;
   name: string;
   category: string;
+  cost_center_id: string | null;
   amount: number;
   due_day: number;
   split_kind: SplitKind;
@@ -81,6 +83,7 @@ export function DespesaFixaForm({
     nome: despesa?.name ?? "",
     // A categoria que o servidor devolve é o próprio nome quando a pessoa não escreveu uma.
     categoria: despesa && despesa.category !== despesa.name ? despesa.category : "",
+    centro: despesa?.cost_center_id ?? "",
     valor: despesa ? paraCampo(despesa.amount) : "",
     dia: despesa ? String(despesa.due_day) : "",
     inicio: mesAtual,
@@ -142,6 +145,8 @@ export function DespesaFixaForm({
     const corpo = {
       name: f.nome.trim(),
       category: f.categoria.trim() || null,
+      // Sem escolha, o servidor usa o subcentro A classificar; ao editar, só manda se mudou.
+      ...(f.centro && f.centro !== (despesa?.cost_center_id ?? "") ? { cost_center_id: f.centro } : {}),
       amount: valor,
       due_day: dia,
       split_kind: f.tipo,
@@ -215,6 +220,27 @@ export function DespesaFixaForm({
             onChange={(e) => {
               set({ categoria: e.target.value });
               err.limparCampo("category");
+            }}
+          />
+        )}
+      </Field>
+
+      <Field
+        label="Subcentro"
+        id={err.idDe("cost_center_id")}
+        error={err.erros.cost_center_id}
+        hint="Onde a despesa é classificada. Sem escolha, vai para A classificar."
+      >
+        {({ id, ...aria }) => (
+          <SeletorDeCentro
+            tipo="despesa"
+            opcional
+            value={f.centro || null}
+            id={id}
+            ariaProps={aria}
+            onChange={(v) => {
+              set({ centro: v });
+              err.limparCampo("cost_center_id");
             }}
           />
         )}

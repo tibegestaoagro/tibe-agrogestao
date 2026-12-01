@@ -77,7 +77,7 @@ check(
 );
 check(
   "grupo Dinheiro",
-  j(rotulosDe(grupo(dono, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Aprovações"]),
+  j(rotulosDe(grupo(dono, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Aprovações", "Centros de custo"]),
   j(rotulosDe(grupo(dono, "Dinheiro"))),
 );
 check(
@@ -127,7 +127,7 @@ check(
   j(hrefsGestor.filter((h) => h.startsWith("/emporio/financeiro"))) === j(["/emporio/financeiro/pagar"]),
   j(hrefsGestor.filter((h) => h.startsWith("/emporio/financeiro"))),
 );
-check("grupo Dinheiro com Caixa e A pagar", j(rotulosDe(grupo(gestor, "Dinheiro"))) === j(["Caixa", "A pagar"]), j(rotulosDe(grupo(gestor, "Dinheiro"))));
+check("grupo Dinheiro com Caixa e A pagar", j(rotulosDe(grupo(gestor, "Dinheiro"))) === j(["Caixa", "A pagar", "Centros de custo"]), j(rotulosDe(grupo(gestor, "Dinheiro"))));
 check(
   "sem Despesas, Hoje nem A receber",
   !hrefsGestor.includes("/emporio/despesas") && !hrefsGestor.includes("/emporio/financeiro") && !hrefsGestor.includes("/emporio/financeiro/receber"),
@@ -147,7 +147,7 @@ check("não tem Vender", !rotulosFin.includes("Vender"), j(rotulosFin));
 check("não tem Equipe", !rotulosFin.includes("Equipe"), j(rotulosFin));
 check(
   "Dinheiro com os 5 itens",
-  j(rotulosDe(grupo(fin, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Aprovações"]),
+  j(rotulosDe(grupo(fin, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Aprovações", "Centros de custo"]),
   j(rotulosDe(grupo(fin, "Dinheiro"))),
 );
 check("Financeiro tem o item Estatísticas", itemSolto(fin, "Estatísticas")?.href === "/emporio/estatisticas", j(fin.map((e) => e.rotulo)));
@@ -162,6 +162,13 @@ check("vendedor sem Estatísticas", itemSolto(vend, "Estatísticas") === undefin
 check("caixa sem Estatísticas", itemSolto(caixa, "Estatísticas") === undefined);
 check("sem grupo Dinheiro nem Ajustes", grupo(vend, "Dinheiro") === undefined && grupo(vend, "Ajustes") === undefined);
 check("não é plano: tem Vendas e Estoque", grupo(vend, "Vendas") !== undefined && grupo(vend, "Estoque") !== undefined, j(vend.map((e) => e.rotulo)));
+
+console.log("\n6b. Centros de custo: Dono, Gerente geral, Financeiro e Gestor veem; Vendedor e Caixa não");
+for (const p of PAPEIS) {
+  const tem = todosOsItens(menuDoEmporio(CONTEXTOS[p])).some((i) => i.href === "/emporio/centros-de-custo");
+  const deveTer = p !== "vendedor" && p !== "caixa";
+  check(`${p}: ${deveTer ? "vê" : "não vê"} Centros de custo`, tem === deveTer);
+}
 
 console.log("\n7. Nenhum grupo vazio, em nenhum papel");
 for (const p of PAPEIS) {
