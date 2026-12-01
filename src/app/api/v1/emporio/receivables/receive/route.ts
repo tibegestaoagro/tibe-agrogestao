@@ -11,7 +11,8 @@ import { caixaDoTurno, chaveDeOperacao, dataIso } from "@/lib/emporio/venda-sche
 const schema = z.object({
   operation_key: chaveDeOperacao,
   /** Obrigatório sem `linhas`; com `linhas`, o título de um devedor "outro" dispensa. */
-  customer_id: z.string({ error: "Escolha o cliente." }).min(1, "Escolha o cliente.").nullish(),  establishment_id: z.string({ error: "Escolha a loja." }).min(1, "Escolha a loja."),
+  customer_id: z.string({ error: "Escolha o cliente." }).min(1, "Escolha o cliente.").nullish(),
+  establishment_id: z.string({ error: "Escolha a loja." }).min(1, "Escolha a loja."),
   /** Com `linhas`, é o total (opcional) e tem de bater com a soma delas. */
   amount: z.number({ error: "Informe o valor recebido." }).optional(),
   kind: z.string({ error: "Escolha como o cliente pagou." }).min(1, "Escolha como o cliente pagou.").optional(),
