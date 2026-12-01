@@ -1498,13 +1498,21 @@ function conferirCabecalhoDoEmporio() {
  * Documento Mestre, Entrega 1 (spec §6.2): o subcentro é a visão nova do dinheiro, e um lançamento do
  * Empório sem ele some do Resultado. A UNIDADE é a chamada: `createLinkedEntry(` ou
  * `financialEntry.create`, `createMany` e `upsert` em `src/lib/actions/emporio-*.ts` e
- * `src/lib/emporio/*.ts`, cujo argumento (parênteses balanceados) tem `related_module: "emporio"` e
- * não tem `emporio_cost_center_id`. Comentários não contam. SEM linha de base: a entrega ligou todas as
- * criações, e a trava nasce zerada (decisão do controlador, diferente das conferências 8 a 12).
+ * `src/lib/emporio/*.ts`. Reprova a chamada que:
+ *  - tem `related_module: "emporio"` no objeto e não tem `emporio_cost_center_id`;
+ *  - usa spread (`...dados`) e não lista `emporio_cost_center_id` junto;
+ *  - recebe os dados por VARIÁVEL (o argumento de dados não é literal de objeto, nem
+ *    `data: { ... }` / `data: scoped({ ... })` / `data: [ ... ]`): a trava não enxerga dentro.
+ * Comentários não contam. SEM linha de base: a entrega ligou todas as criações, e a trava nasce zerada
+ * (decisão do controlador, diferente das conferências 8 a 12).
+ *
+ * O que ela NÃO enxerga: um helper em arquivo FORA da varredura (qualquer outro `.ts`) que embrulhe
+ * `createLinkedEntry`; a chamada ao helper passa batida. Quem criar esse helper para o Empório deve
+ * pô-lo em `emporio-*.ts` ou `emporio/*.ts`.
  */
-export function criacoesDeLancamentoSemCentro(fonte: string): { linha: number; chamada: string }[] {
+export function criacoesDeLancamentoSemCentro(fonte: string): { linha: number; chamada: string; motivo: string }[] {
   const sem = removerComentarios(fonte);
-  const achados: { linha: number; chamada: string }[] = [];
+  const achados: { linha: number; chamada: string; motivo: string }[] = [];
   const linhaDe = (indice: number) => sem.slice(0, indice).split("\n").length;
   for (const m of sem.matchAll(/\b(createLinkedEntry|financialEntry\.(?:create|createMany|upsert))\s*\(/g)) {
     const abre = m.index! + m[0].length - 1;
@@ -1527,11 +1535,48 @@ export function criacoesDeLancamentoSemCentro(fonte: string): { linha: number; c
       }
     }
     const bloco = sem.slice(abre, fim);
-    if (/related_module\s*:\s*"emporio"/.test(bloco) && !/\bemporio_cost_center_id\b/.test(bloco)) {
-      achados.push({ linha: linhaDe(m.index!), chamada: m[1] });
+    const temCampo = /\bemporio_cost_center_id\b/.test(bloco);
+    // Os dados: o 2o argumento de `createLinkedEntry(tx, dados)`, ou o valor de `data:` das chamadas do Prisma.
+    let dados: string;
+    if (m[1] === "createLinkedEntry") {
+      dados = argumentosDeNivelZero(bloco)[1] ?? "";
+    } else {
+      const d = /\bdata\s*:\s*([\s\S]*)/.exec(argumentosDeNivelZero(bloco)[0] ?? "");
+      dados = d ? d[1] : "";
+    }
+    const literal = /^(?:scoped\(\s*)?[{[]/.test(dados.trim());
+    const linha = linhaDe(m.index!);
+    if (!literal) {
+      achados.push({ linha, chamada: m[1], motivo: "dados por variavel: escreva o objeto por extenso (a trava nao enxerga dentro de variavel)" });
+    } else if (!temCampo && /related_module\s*:\s*"emporio"/.test(bloco)) {
+      achados.push({ linha, chamada: m[1], motivo: "falta emporio_cost_center_id" });
+    } else if (!temCampo && /\.\.\./.test(dados)) {
+      achados.push({ linha, chamada: m[1], motivo: "usa spread sem listar emporio_cost_center_id junto" });
     }
   }
   return achados;
+}
+
+/** Separa os argumentos de nivel zero de um trecho `( a, b, c )`, sem entrar em () {} [] nem em textos. */
+function argumentosDeNivelZero(bloco: string): string[] {
+  const args: string[] = [];
+  let fundo = 0;
+  let inicio = 1;
+  for (let i = 1; i < bloco.length; i++) {
+    const c = bloco[i];
+    if (c === '"' || c === "'" || c === "`") {
+      for (i += 1; i < bloco.length && bloco[i] !== c; i++) if (bloco[i] === "\\") i += 1;
+      continue;
+    }
+    if (c === "(" || c === "{" || c === "[") fundo += 1;
+    else if (c === ")" || c === "}" || c === "]") fundo -= 1;
+    else if (c === "," && fundo === 0) {
+      args.push(bloco.slice(inicio, i));
+      inicio = i + 1;
+    }
+  }
+  args.push(bloco.slice(inicio));
+  return args.filter((a) => a.trim() !== "");
 }
 
 function conferirLancamentoComCentro() {
@@ -1544,7 +1589,7 @@ function conferirLancamentoComCentro() {
     const full = join(RAIZ, rel);
     if (!existsSync(full)) continue;
     total += 1;
-    for (const o of criacoesDeLancamentoSemCentro(readFileSync(full, "utf8"))) ofensores.push(`${rel}:${o.linha}: ${o.chamada}`);
+    for (const o of criacoesDeLancamentoSemCentro(readFileSync(full, "utf8"))) ofensores.push(`${rel}:${o.linha}: ${o.chamada}: ${o.motivo}`);
   }
 
   check("ha arquivos do Emporio para conferir", total > 0, "o padrao do caminho deixou de achar arquivos");

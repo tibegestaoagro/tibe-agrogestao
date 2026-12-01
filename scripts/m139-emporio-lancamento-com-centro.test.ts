@@ -17,6 +17,7 @@ exigirBancoLocal();
  * Seção 6: lançamento da fazenda continua sem subcentro e sem mudança.
  * Seção 7: `lancamentosDoCentroAction` com lançamentos sem vencimento na virada da página (55: 50 + 5).
  * Seção 8: `hojeEmData` usa o dia de Brasília.
+ * Seção 9: a própria trava (conferência 21 do `npm run check`) em fixtures de texto.
  */
 
 let falhas = 0;
@@ -383,6 +384,29 @@ async function main() {
     const arv2 = await Cc.listarArvoreAction(db, dono);
     const mk = arv2.ok ? arv2.data.find((c) => c.id === idMarketing) : null;
     check("classificação que começa hoje em Brasília já vale hoje", arvore.ok && mk?.classification?.behavior === "fixo" && mk?.classification?.valid_from === hojeBr, JSON.stringify(mk?.classification));
+
+    // ---------------- Seção 9: a própria trava (conferência 21 do npm run check) ----------------
+    console.log("\nSeção 9: a conferência 21 em fixtures de texto");
+    const { criacoesDeLancamentoSemCentro: trava } = await import("./check-repo");
+    const dentro = (corpo: string) => `async function f(tx: Tx) {\n  ${corpo}\n}\n`;
+    const fixSemCampo = trava(dentro('await createLinkedEntry(tx, { entry_type: "expense", category: "X", amount: 1, related_module: "emporio", related_id: "a", occurred_at: new Date() });'));
+    check("objeto literal sem o campo: reprova", fixSemCampo.length === 1 && fixSemCampo[0].chamada === "createLinkedEntry" && fixSemCampo[0].motivo === "falta emporio_cost_center_id", JSON.stringify(fixSemCampo));
+    const comCampo = trava(dentro('await createLinkedEntry(tx, { entry_type: "expense", related_module: "emporio", emporio_cost_center_id: await idDoCentroDeSistema(tx, "frete") });'));
+    check("objeto literal com o campo: passa", comCampo.length === 0, JSON.stringify(comCampo));
+    const porVariavel = trava(dentro("const dados = montar();\n  await createLinkedEntry(tx, dados);"));
+    check("argumento por variável: reprova", porVariavel.length === 1 && porVariavel[0].motivo.startsWith("dados por variavel"), JSON.stringify(porVariavel));
+    const comSpread = trava(dentro('await createLinkedEntry(tx, { ...base, related_module: "lavoura" });'));
+    check("spread sem o campo explícito: reprova", comSpread.length === 1 && comSpread[0].motivo.startsWith("usa spread"), JSON.stringify(comSpread));
+    const spreadComCampo = trava(dentro("await createLinkedEntry(tx, { ...base, emporio_cost_center_id: centro });"));
+    check("spread com o campo listado junto: passa", spreadComCampo.length === 0, JSON.stringify(spreadComCampo));
+    const outroModulo = trava(dentro('await createLinkedEntry(tx, { entry_type: "expense", category: "Adubo", amount: 1, related_module: "lavoura", related_id: "a", occurred_at: new Date() });'));
+    check("objeto de outro módulo (sem related_module emporio): passa", outroModulo.length === 0, JSON.stringify(outroModulo));
+    const prismaDireto = trava(dentro('await tx.financialEntry.create({ data: scoped({ related_module: "emporio", amount: 1 }) });'));
+    check("financialEntry.create do Empório sem o campo: reprova", prismaDireto.length === 1 && prismaDireto[0].chamada === "financialEntry.create", JSON.stringify(prismaDireto));
+    const prismaVariavel = trava(dentro("await tx.financialEntry.createMany({ data: linhas });"));
+    check("financialEntry.createMany com data por variável: reprova", prismaVariavel.length === 1 && prismaVariavel[0].motivo.startsWith("dados por variavel"), JSON.stringify(prismaVariavel));
+    const emComentario = trava(dentro('// await createLinkedEntry(tx, dados);\n  const x = 1;'));
+    check("chamada só em comentário: não conta", emComentario.length === 0, JSON.stringify(emComentario));
   } finally {
     const { prisma } = await import("@/lib/prisma");
     for (const id of tenantIds.reverse()) {
