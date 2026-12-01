@@ -59,14 +59,13 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   Da Mata e Central do Milho; "Max Dias Agromax" em verificação pelo usuário.
   Mensagem com 2.98 a 2.103 enviada pelo usuário à Laiza em 01/12, 14:08.
 
-  **Entrega 3 (cheques): PRONTA na branch `emporio-respostas-agromax`, NÃO
-  em produção.** Plano `2026-12-01-emporio-mestre-entrega-3-cheques.md` (C22
-  a C27, R1 a R6 no ledger `.superpowers/sdd/`). Suítes `m148` a `m150`;
-  roteiro `emporio-cheques` (teste D, 147 ok, provado nos dois sentidos);
-  juiz Sonnet 8/10; `test:all` 152/153 (`m121`, dia 1); ensaio da migração
-  `20261202150000_emporio_cheques` no Neon com ROLLBACK passou (0 cheques em
-  produção). Sobras: dívida 5.37. **Próximo:** autorização do usuário para
-  migração no Neon, merge e push.
+  **Entrega 3 (cheques): EM PRODUÇÃO desde 01/12** (migração
+  `20261202150000_emporio_cheques` no Neon e merge `fada00e5`, autorizados;
+  Vercel e CI verdes). Plano `2026-12-01-emporio-mestre-entrega-3-cheques.md`
+  (C22 a C27; R1 a R6 em `historico/2026-12.md`). Suítes `m148` a `m150`;
+  roteiro `emporio-cheques`; sobras na dívida 5.37. **Próximo:** o usuário
+  escolhe entre a Task 8 da Entrega 1 (empresa obrigatória) e o plano da
+  Entrega 4 (tesouraria), que depende do bloqueio 2.98 para a consolidação.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
