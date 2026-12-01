@@ -440,59 +440,59 @@ export async function editarEstabelecimentoAction(
 
   try {
     const e = await db.$transaction(async (tx) => {
-    let empresaDepois: string | undefined;
-    if (input.company_id !== undefined) {
-      const troca = await empresaParaTroca(tx as unknown as TxEmpresa, input.company_id);
-      if (!troca.ok) throw new RecusaDeEmpresa(troca);
-      empresaDepois = troca.data;
-    }
-    const atualizada = await tx.establishment.update({
-      where: { id },
-      data: {
-        ...(empresaDepois !== undefined ? { company_id: empresaDepois } : {}),
-        ...(v.data.name !== undefined ? { name: v.data.name } : {}),
-        ...(input.address !== undefined ? { address: input.address?.trim() || null } : {}),
-        ...(input.city !== undefined ? { city: input.city?.trim() || null } : {}),
-        ...(v.data.document !== undefined ? { document: v.data.document } : {}),
-        ...(input.phone !== undefined ? { phone: input.phone?.trim() || null } : {}),
-        ...(input.whatsapp !== undefined ? { whatsapp: input.whatsapp?.trim() || null } : {}),
-        ...(v.data.state !== undefined ? { state: v.data.state } : {}),
-        ...(v.data.zip !== undefined ? { zip: v.data.zip } : {}),
-        ...(input.responsible_user_id !== undefined ? { responsible_user_id: input.responsible_user_id } : {}),
-        ...(input.allow_negative_stock !== undefined ? { allow_negative_stock: input.allow_negative_stock } : {}),
-        ...(input.max_discount_pct !== undefined ? { max_discount_pct: input.max_discount_pct } : {}),
-        ...(input.default_expense_pct !== undefined ? { default_expense_pct: input.default_expense_pct } : {}),
-        ...(input.default_profit_pct !== undefined ? { default_profit_pct: input.default_profit_pct } : {}),
-        ...(input.area_m2 !== undefined ? { area_m2: input.area_m2 } : {}),
-        ...(input.employees_count !== undefined ? { employees_count: input.employees_count } : {}),
-      },
-      include: INCLUDE_LOJA,
-    });
-    const mudancas = diferencas(
-      pegarLoja(atual),
-      pegarLoja(atualizada),
-      ROTULOS_LOJA,
-      { allow_negative_stock: (x) => (x ? "Sim" : "Não") },
-    );
-    if (atualizada.company_id !== atual.company_id) {
-      const empresas = await tx.emporioCompany.findMany({
-        where: { id: { in: [atual.company_id, atualizada.company_id].filter((x): x is string => !!x) } },
-        select: { id: true, name: true },
+      let empresaDepois: string | undefined;
+      if (input.company_id !== undefined) {
+        const troca = await empresaParaTroca(tx as unknown as TxEmpresa, input.company_id);
+        if (!troca.ok) throw new RecusaDeEmpresa(troca);
+        empresaDepois = troca.data;
+      }
+      const atualizada = await tx.establishment.update({
+        where: { id },
+        data: {
+          ...(empresaDepois !== undefined ? { company_id: empresaDepois } : {}),
+          ...(v.data.name !== undefined ? { name: v.data.name } : {}),
+          ...(input.address !== undefined ? { address: input.address?.trim() || null } : {}),
+          ...(input.city !== undefined ? { city: input.city?.trim() || null } : {}),
+          ...(v.data.document !== undefined ? { document: v.data.document } : {}),
+          ...(input.phone !== undefined ? { phone: input.phone?.trim() || null } : {}),
+          ...(input.whatsapp !== undefined ? { whatsapp: input.whatsapp?.trim() || null } : {}),
+          ...(v.data.state !== undefined ? { state: v.data.state } : {}),
+          ...(v.data.zip !== undefined ? { zip: v.data.zip } : {}),
+          ...(input.responsible_user_id !== undefined ? { responsible_user_id: input.responsible_user_id } : {}),
+          ...(input.allow_negative_stock !== undefined ? { allow_negative_stock: input.allow_negative_stock } : {}),
+          ...(input.max_discount_pct !== undefined ? { max_discount_pct: input.max_discount_pct } : {}),
+          ...(input.default_expense_pct !== undefined ? { default_expense_pct: input.default_expense_pct } : {}),
+          ...(input.default_profit_pct !== undefined ? { default_profit_pct: input.default_profit_pct } : {}),
+          ...(input.area_m2 !== undefined ? { area_m2: input.area_m2 } : {}),
+          ...(input.employees_count !== undefined ? { employees_count: input.employees_count } : {}),
+        },
+        include: INCLUDE_LOJA,
       });
-      const nome = (cid: string | null) => empresas.find((x) => x.id === cid)?.name ?? null;
-      mudancas.push({ campo: "Empresa", antes: nome(atual.company_id), depois: nome(atualizada.company_id) });
-    }
-    if (mudancas.length > 0) {
-      await registrarNoHistorico(tx, ator, {
-        action: "estabelecimento.editar",
-        establishment_id: id,
-        target_type: "estabelecimento",
-        target_id: id,
-        summary: `Editou os dados da ${atualizada.name}`,
-        changes: mudancas,
-      });
-    }
-    return atualizada;
+      const mudancas = diferencas(
+        pegarLoja(atual),
+        pegarLoja(atualizada),
+        ROTULOS_LOJA,
+        { allow_negative_stock: (x) => (x ? "Sim" : "Não") },
+      );
+      if (atualizada.company_id !== atual.company_id) {
+        const empresas = await tx.emporioCompany.findMany({
+          where: { id: { in: [atual.company_id, atualizada.company_id].filter((x): x is string => !!x) } },
+          select: { id: true, name: true },
+        });
+        const nome = (cid: string | null) => empresas.find((x) => x.id === cid)?.name ?? null;
+        mudancas.push({ campo: "Empresa", antes: nome(atual.company_id), depois: nome(atualizada.company_id) });
+      }
+      if (mudancas.length > 0) {
+        await registrarNoHistorico(tx, ator, {
+          action: "estabelecimento.editar",
+          establishment_id: id,
+          target_type: "estabelecimento",
+          target_id: id,
+          summary: `Editou os dados da ${atualizada.name}`,
+          changes: mudancas,
+        });
+      }
+      return atualizada;
     });
     return ok(viewEstabelecimento(e));
   } catch (err) {

@@ -53,7 +53,7 @@ export default async function ConfiguracoesPage() {
 
   // As contas só quem gere loja ou cuida do dinheiro lista: para os outros, a tabela de taxas é só leitura.
   const veContas = pode(papel, "gestor_da_loja") || pode(papel, "dinheiro");
-  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes, empresasRes] =await Promise.all([
+  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes, empresasRes] = await Promise.all([
     lerConfiguracoesAction(db, user),
     listarEstabelecimentosAction(db, user),
     db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),

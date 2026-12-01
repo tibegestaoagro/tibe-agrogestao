@@ -116,6 +116,24 @@ async function main() {
     const lEmb = porNome(await arvore(), "Embalagem");
     check("entries_count da folha = 3", lEmb.entries_count === 3, String(lEmb.entries_count));
 
+    // Folha que é o padrão de uma despesa fixa ativa, sem lançamento nenhum: não pode ganhar filho.
+    const cPadrao = await criar("Padrão da fixa", idVar);
+    const idPadrao = cPadrao.corpo.data.id as string;
+    const cSolto = await criar("Solto para mover", idVar);
+    const idSolto = cSolto.corpo.data.id as string;
+    const modelo = await prisma.fixedExpenseTemplate.create({
+      data: { tenant_id: M.tenantId, name: "Fixa de teste", category: "Aluguel", amount: 100, due_day: 5, split_kind: "percentual", starts_on: new Date("2026-01-01"), cost_center_id: idPadrao },
+    });
+    const filhoDoPadrao = await criar("Filho do padrão", idPadrao);
+    check("criar filho sob folha que é padrão de despesa fixa: 409 HAS_DEFAULTS", erroDe(filhoDoPadrao, 409, "parent_id", "HAS_DEFAULTS"), `${filhoDoPadrao.status} ${j(filhoDoPadrao.corpo)}`);
+    check("a recusa do padrão não criou nada", (await prisma.emporioCostCenter.count({ where: { tenant_id: M.tenantId, name: "Filho do padrão" } })) === 0);
+    check("mover para dentro de folha que é padrão de despesa fixa: 409 HAS_DEFAULTS", erroDe(await mover(idSolto, idPadrao), 409, "parent_id", "HAS_DEFAULTS"));
+    await prisma.fixedExpenseTemplate.update({ where: { id: modelo.id }, data: { cost_center_id: null } });
+    const filhoLivre = await criar("Filho do padrão", idPadrao);
+    check("trocado o padrão, criar o filho passa: 201", filhoLivre.status === 201, `${filhoLivre.status} ${j(filhoLivre.corpo)}`);
+    const moveLivre = await mover(idSolto, idPadrao);
+    check("trocado o padrão, mover para dentro passa: 200", moveLivre.status === 200, `${moveLivre.status} ${j(moveLivre.corpo)}`);
+
     console.log("\nSeção 3: mover");
     const irmaosFim = (await arvore()).filter((c) => c.parent_id === idVar);
     const maxIrmaos = irmaosFim.reduce((m, c) => Math.max(m, c.sort_order), 0);

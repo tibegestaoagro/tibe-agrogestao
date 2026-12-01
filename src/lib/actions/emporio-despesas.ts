@@ -308,7 +308,7 @@ export type CriarRegraInput = {
 };
 
 /** Vazio vale "sem escolha"; preenchido precisa ser folha ativa de despesa (INV-CC-01). */
-async function centroDeDespesaEscolhido(db: TenantPrismaClient, id: unknown): Promise<ActionResult<string | null>> {
+async function centroDeDespesaEscolhido(db: TenantPrismaClient | Tx, id: unknown): Promise<ActionResult<string | null>> {
   const escolhido = idOuNulo(id);
   if (!escolhido) return ok(null);
   const recusa = await exigirFolhaAtiva(db as unknown as Tx, escolhido, "despesa");
@@ -329,7 +329,12 @@ export async function criarRegraVariavelAction(
   const centro = await centroDeDespesaEscolhido(db, input?.cost_center_id);
   if (!centro.ok) return centro;
 
-  const criada = await db.$transaction(async (tx) => {
+  // O centro é conferido de novo na transação que grava: a checagem de cima só poupa trabalho.
+  let criada;
+  try {
+  criada = await db.$transaction(async (tx) => {
+    const centroNaTx = await centroDeDespesaEscolhido(tx as unknown as Tx, input?.cost_center_id);
+    if (!centroNaTx.ok) throw new RecusaDespesa(centroNaTx);
     const nova = await tx.variableExpenseRule.create({
       data: scoped({
         ...dados.data,
@@ -348,6 +353,10 @@ export async function criarRegraVariavelAction(
     });
     return nova;
   });
+  } catch (err) {
+    if (err instanceof RecusaDespesa) return err.recusa;
+    throw err;
+  }
   return ok(viewDaRegra(criada));
 }
 
@@ -405,7 +414,12 @@ export async function editarRegraVariavelAction(
   if (!centro.ok) return centro;
 
   const arquivada = p.archived === undefined ? undefined : p.archived ? (atual.archived_at ?? new Date()) : null;
+  try {
   await db.$transaction(async (tx) => {
+    if (mexeNoCentro) {
+      const centroNaTx = await centroDeDespesaEscolhido(tx as unknown as Tx, p.cost_center_id);
+      if (!centroNaTx.ok) throw new RecusaDespesa(centroNaTx);
+    }
     const centroId = mexeNoCentro ? (centro.data ?? (await idDoCentroDeSistema(tx as unknown as Tx, "a_classificar"))) : undefined;
     const nova = await tx.variableExpenseRule.update({
       where: { id },
@@ -429,6 +443,10 @@ export async function editarRegraVariavelAction(
       ),
     });
   });
+  } catch (err) {
+    if (err instanceof RecusaDespesa) return err.recusa;
+    throw err;
+  }
   const v = await regraPorId(db, id);
   return v ? ok(v) : NAO_ACHADO("Regra");
 }
@@ -952,7 +970,11 @@ export async function criarDespesaFixaAction(
       ? (await ratearOMes(db, d.split_kind, centavos(d.amount), d.lojas, mesDaPrimeira)).partes
       : new Map<string, number>()
     : partesManuais(d);
-  const id = await transacaoLonga(db, async (tx) => {
+  let id: string;
+  try {
+  id = await transacaoLonga(db, async (tx) => {
+    const centroNaTx = await centroDeDespesaEscolhido(tx, raw.cost_center_id);
+    if (!centroNaTx.ok) throw new RecusaDespesa(centroNaTx);
     const t = await tx.fixedExpenseTemplate.create({
       data: scoped({
         name: d.name,
@@ -991,6 +1013,10 @@ export async function criarDespesaFixaAction(
     });
     return t.id;
   });
+  } catch (err) {
+    if (err instanceof RecusaDespesa) return err.recusa;
+    throw err;
+  }
   const v = await fixaPorId(db, ator, id);
   return v ? ok(v) : NAO_ACHADO("Despesa fixa");
 }
@@ -1047,6 +1073,10 @@ export async function editarDespesaFixaAction(
 
   try {
   await transacaoLonga(db, async (tx) => {
+    if (mudouOCentro) {
+      const centroNaTx = await centroDeDespesaEscolhido(tx, p.cost_center_id);
+      if (!centroNaTx.ok) throw new RecusaDespesa(centroNaTx);
+    }
     const centroDaFixa: string | null = mudouOCentro
       ? (escolhaDoCentro.data ?? (await idDoCentroDeSistema(tx, "a_classificar")))
       : t.cost_center_id;
@@ -2404,6 +2434,8 @@ export async function criarContaAvulsaAction(
   }
   try {
     const feita = await runSerializableTenantTransaction(db, async (tx) => {
+      const recusaNaTx = await exigirFolhaAtiva(tx as unknown as Tx, centroId, "despesa");
+      if (recusaNaTx) throw new RecusaDespesa(recusaNaTx);
       const entry = await createLinkedEntry(tx, {
         entry_type: "expense", category: "Conta avulsa", amount: arred2(input.amount),
         related_module: "emporio", related_id: loja.data.id, occurred_at: new Date(),

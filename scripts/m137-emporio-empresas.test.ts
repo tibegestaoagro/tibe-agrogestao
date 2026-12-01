@@ -378,6 +378,26 @@ async function main() {
     check("Financeiro não arquiva empresa: 403", finArquiva.status === 403, `${finArquiva.status} ${j(finArquiva.corpo)}`);
     const finLe = await chamar(H.tok.financeiro, R.companies, "GET", "emporio/companies");
     check("Financeiro lê a lista: 200", finLe.status === 200 && finLe.corpo.data.length === 2, `${finLe.status} ${j(finLe.corpo)}`);
+    const finMudaEmpresa = await chamar(H.tok.financeiro, R.conta, "PATCH", "emporio/bank-accounts/x", { company_id: idHB }, cA2);
+    check("Financeiro não muda a empresa da conta: 403", finMudaEmpresa.status === 403, `${finMudaEmpresa.status} ${j(finMudaEmpresa.corpo)}`);
+    check("a conta segue na empresa de antes", (await prisma.bankAccount.findUnique({ where: { id: cA2 } }))?.company_id === H.companyA);
+    const finMudaNome = await chamar(H.tok.financeiro, R.conta, "PATCH", "emporio/bank-accounts/x", { name: "Conta A2 renomeada" }, cA2);
+    check("Financeiro segue editando o resto da conta: 200", finMudaNome.status === 200 && finMudaNome.corpo.data?.name === "Conta A2 renomeada", `${finMudaNome.status} ${j(finMudaNome.corpo)}`);
+    const finMesmaEmpresa = await chamar(H.tok.financeiro, R.conta, "PATCH", "emporio/bank-accounts/x", { company_id: H.companyA, bank: "Banco X" }, cA2);
+    check("Financeiro reenviando a mesma empresa: 200", finMesmaEmpresa.status === 200, `${finMesmaEmpresa.status} ${j(finMesmaEmpresa.corpo)}`);
+    const { papelDeFixture } = await import("./_emporio-papel");
+    const bcryptG = (await import("bcryptjs")).default;
+    const gerente = await prisma.user.create({
+      data: { tenant_id: H.tenantId, name: "M137 gerente", email: `m137-H-ger-${stamp}@teste.local`, password_hash: await bcryptG.hash(SENHA, 4), role: "ADMIN", ...papelDeFixture("ADMIN") },
+    });
+    const rotaTokG = await import("@/app/api/v1/auth/token/route");
+    const tokGerente = String(
+      ((await (await rotaTokG.POST(new Request("http://localhost/api/v1/auth/token", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: gerente.email, password: SENHA }),
+      }))).json()) as Dado)?.data?.access_token ?? "",
+    );
+    const gerMuda = await chamar(tokGerente, R.conta, "PATCH", "emporio/bank-accounts/x", { company_id: idHB }, cA2);
+    check("Gerente geral muda a empresa da conta: 200", gerMuda.status === 200 && gerMuda.corpo.data?.company_id === idHB, `${gerMuda.status} ${j(gerMuda.corpo)}`);
     const gestorLe = await chamar(H.tok.gestor, R.companies, "GET", "emporio/companies");
     check("Gestor não lê a lista: 403", gestorLe.status === 403, `${gestorLe.status} ${j(gestorLe.corpo)}`);
     const deFora = await chamar(G.tok.owner, R.companies, "GET", "emporio/companies?incluir_arquivados=1");

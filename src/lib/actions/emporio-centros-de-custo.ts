@@ -210,6 +210,20 @@ async function exigirPaiQueAceita(tx: Tx, pai: Linha, semChecarLancamentos = fal
         "parent_id",
       ) as ActionFail;
     }
+    // O centro padrão de uma despesa fixa ou regra ativa também precisa continuar folha: a próxima
+    // ocorrência gerada lê esse padrão sem revalidar.
+    const [fixas, regras] = await Promise.all([
+      tx.fixedExpenseTemplate.count({ where: { cost_center_id: pai.id, ended_at: null } }),
+      tx.variableExpenseRule.count({ where: { cost_center_id: pai.id, archived_at: null } }),
+    ]);
+    if (fixas + regras > 0) {
+      return fail(
+        "HAS_DEFAULTS",
+        `Este subcentro é o padrão de ${fixas + regras} ${fixas + regras === 1 ? "despesa fixa ou regra" : "despesas fixas ou regras"}. Troque o padrão antes de criar um subcentro dentro dele.`,
+        409,
+        "parent_id",
+      ) as ActionFail;
+    }
   }
   return null;
 }

@@ -279,7 +279,7 @@ export async function exigirMesmaEmpresa(tx: Tx, establishmentId: string, bankAc
   const loja = await tx.establishment.findFirst({ where: { id: establishmentId }, select: { company_id: true } });
   const conta = await tx.bankAccount.findFirst({ where: { id: bankAccountId }, select: { company_id: true } });
   const [a, b] = await resolverNulos(tx, loja?.company_id ?? null, conta?.company_id ?? null);
-  return a && b && a !== b ?EMPRESAS_DIFERENTES() : null;
+  return a && b && a !== b ? EMPRESAS_DIFERENTES() : null;
 }
 
 /** O mesmo, entre duas lojas (a gerência ou a gaveta de uma loja para a de outra). */

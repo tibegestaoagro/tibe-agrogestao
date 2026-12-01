@@ -871,6 +871,10 @@ export async function editarContaAction(
   if (neg) return neg;
   const atual = await db.bankAccount.findFirst({ where: { id }, include: { pix_establishments: { select: { establishment_id: true } } } });
   if (!atual) return NAO_ACHADO("Conta");
+  if (input?.company_id !== undefined && input.company_id !== atual.company_id) {
+    const negEmpresa = await exigir(db, ator, "conta", "mudar a empresa da conta");
+    if (negEmpresa) return negEmpresa;
+  }
 
   const data: {
     name?: string;
