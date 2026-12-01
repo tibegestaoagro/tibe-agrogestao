@@ -2,6 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum, isoOrNull } from "@/lib/serialize";
+import { dataCalendario, diaIsoEmBrasilia } from "@/lib/dia-calendario";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { exigir } from "@/lib/emporio/papel";
 import { diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
@@ -122,8 +123,9 @@ function comDescendentes(todos: Map<string, Linha>, id: string): Linha[] {
   return saida;
 }
 
+/** O dia de hoje em Brasília, como data de calendário (meia-noite UTC), comparável com `valid_from`. */
 function hojeEmData(): Date {
-  return new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+  return dataCalendario(diaIsoEmBrasilia(new Date()));
 }
 
 /** A lista plana, em ordem de árvore (cada pai seguido dos filhos, irmãos por `sort_order`). */
@@ -545,6 +547,159 @@ export async function lancamentosDoCentroAction(
       created_at: e.created_at.toISOString(),
     })),
     next_cursor: proxima,
+  });
+}
+
+export type LancamentoReclassificadoView = {
+  id: string;
+  cost_center: { id: string; code: number; name: string };
+};
+
+/** Só o lançamento do Empório: o da fazenda não tem subcentro e nunca passa por aqui. */
+const NAO_E_LANCAMENTO = () => fail("NOT_FOUND", "Lançamento não encontrado.", 404, "entry_id");
+
+/**
+ * Muda o subcentro de um lançamento do Empório (spec §6.2): folha ativa do mesmo tipo do lançamento
+ * (receita ou despesa). A `category` não muda: os relatórios de hoje agrupam por ela.
+ */
+export async function reclassificarLancamentoAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  entryId: string,
+  input: { cost_center_id: string },
+): Promise<ActionResult<LancamentoReclassificadoView>> {
+  const neg = await exigir(db, ator, "dinheiro", "mudar o centro de custo de um lançamento");
+  if (neg) return neg;
+  if (!idTexto(input?.cost_center_id)) return fail("VALIDATION_ERROR", "Escolha o centro de custo.", 422, "cost_center_id");
+  if (!idTexto(entryId)) return NAO_E_LANCAMENTO();
+  const centroId = input.cost_center_id;
+
+  return runSerializableTenantTransaction(db, async (tx): Promise<ActionResult<LancamentoReclassificadoView>> => {
+    const lanc = await tx.financialEntry.findFirst({
+      where: { id: entryId, related_module: "emporio" },
+      select: { id: true, entry_type: true, category: true, establishment_id: true, emporio_manual_description: true, emporio_cost_center: { select: { code: true, name: true } } },
+    });
+    if (!lanc) return NAO_E_LANCAMENTO();
+    const recusa = await exigirFolhaAtiva(tx, centroId, lanc.entry_type === "expense" ? "despesa" : "receita");
+    if (recusa) return recusa;
+    const novo = await tx.emporioCostCenter.findFirstOrThrow({ where: { id: centroId }, select: { id: true, code: true, name: true } });
+    const antes = lanc.emporio_cost_center ? `${lanc.emporio_cost_center.code} ${lanc.emporio_cost_center.name}` : null;
+    if (antes !== `${novo.code} ${novo.name}`) {
+      await tx.financialEntry.update({ where: { id: lanc.id }, data: { emporio_cost_center_id: novo.id, updated_by_user_id: ator.id } });
+      await registrarNoHistorico(tx, ator, {
+        action: "lancamento.reclassificar",
+        establishment_id: lanc.establishment_id,
+        target_type: "lancamento",
+        target_id: lanc.id,
+        summary: `Mudou o centro de custo de ${lanc.emporio_manual_description ?? lanc.category ?? "um lançamento"} para ${novo.code} ${novo.name}`,
+        changes: [{ campo: "Centro de custo", antes, depois: `${novo.code} ${novo.name}` }],
+      });
+    }
+    return ok({ id: lanc.id, cost_center: novo });
+  });
+}
+
+export type ExcecaoView = {
+  id: string;
+  behavior: "fixo" | "variavel" | null;
+  nature: "operacional" | "financeira" | null;
+  recurring: boolean | null;
+  cash: boolean | null;
+  reason: string | null;
+  by_user_id: string | null;
+  at: string | null;
+};
+
+/**
+ * A exceção individual (DC-41054): este lançamento difere do padrão do subcentro, com justificativa, e o
+ * padrão do subcentro continua o mesmo. Cada chamada regrava os quatro campos (o que não vem fica nulo e
+ * herda do subcentro). `limpar: true` volta ao padrão, e aí a justificativa não é pedida.
+ */
+export async function sobrescreverClassificacaoAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  entryId: string,
+  input: {
+    behavior?: "fixo" | "variavel" | null;
+    nature?: "operacional" | "financeira" | null;
+    recurring?: boolean | null;
+    cash?: boolean | null;
+    reason?: string;
+    limpar?: boolean;
+  },
+): Promise<ActionResult<ExcecaoView>> {
+  const neg = await exigir(db, ator, "dinheiro", "abrir exceção na classificação de um lançamento");
+  if (neg) return neg;
+  if (!idTexto(entryId)) return NAO_E_LANCAMENTO();
+  const limpar = input?.limpar === true;
+  const behavior = limpar ? null : (input?.behavior ?? null);
+  const nature = limpar ? null : (input?.nature ?? null);
+  const recurring = limpar ? null : (input?.recurring ?? null);
+  const cash = limpar ? null : (input?.cash ?? null);
+  const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
+  if (!limpar) {
+    if (!motivo) return fail("VALIDATION_ERROR", "Diga o motivo da exceção.", 422, "reason");
+    if (motivo.length > 500) return fail("VALIDATION_ERROR", "O motivo pode ter até 500 letras.", 422, "reason");
+    if (behavior !== null && !COMPORTAMENTOS.includes(behavior)) return fail("VALIDATION_ERROR", "Escolha fixo ou variável.", 422, "behavior");
+    if (nature !== null && !NATUREZAS.includes(nature)) return fail("VALIDATION_ERROR", "Escolha operacional ou financeira.", 422, "nature");
+    if (recurring !== null && typeof recurring !== "boolean") return fail("VALIDATION_ERROR", "Informe sim ou não.", 422, "recurring");
+    if (cash !== null && typeof cash !== "boolean") return fail("VALIDATION_ERROR", "Informe sim ou não.", 422, "cash");
+    if (behavior === null && nature === null && recurring === null && cash === null) {
+      return fail("VALIDATION_ERROR", "Mude ao menos um dos quatro itens da classificação.", 422, "behavior");
+    }
+  }
+
+  return runSerializableTenantTransaction(db, async (tx): Promise<ActionResult<ExcecaoView>> => {
+    const lanc = await tx.financialEntry.findFirst({
+      where: { id: entryId, related_module: "emporio" },
+      select: { id: true, entry_type: true, category: true, establishment_id: true, emporio_manual_description: true },
+    });
+    if (!lanc) return NAO_E_LANCAMENTO();
+    if (lanc.entry_type !== "expense") {
+      return fail("TYPE_MISMATCH", "Só despesa tem classificação.", 409, "entry_id");
+    }
+    const agora = new Date();
+    const atualizado = await tx.financialEntry.update({
+      where: { id: lanc.id },
+      data: {
+        emporio_override_behavior: behavior,
+        emporio_override_nature: nature,
+        emporio_override_recurring: recurring,
+        emporio_override_cash: cash,
+        emporio_override_reason: limpar ? null : motivo,
+        emporio_override_by_user_id: limpar ? null : ator.id,
+        emporio_override_at: limpar ? null : agora,
+        updated_by_user_id: ator.id,
+      },
+    });
+    const nome = lanc.emporio_manual_description ?? lanc.category ?? "um lançamento";
+    await registrarNoHistorico(tx, ator, {
+      action: limpar ? "lancamento.excecao_limpar" : "lancamento.excecao",
+      establishment_id: lanc.establishment_id,
+      target_type: "lancamento",
+      target_id: lanc.id,
+      summary: limpar ? `Voltou ${nome} à classificação do centro de custo` : `Abriu exceção na classificação de ${nome}: ${motivo}`,
+      ...(limpar
+        ? {}
+        : {
+            changes: [
+              { campo: "Comportamento", antes: null, depois: behavior },
+              { campo: "Natureza", antes: null, depois: nature },
+              { campo: "Recorrente", antes: null, depois: recurring },
+              { campo: "Sai do caixa", antes: null, depois: cash },
+            ].filter((c) => c.depois !== null),
+          }),
+    });
+    return ok({
+      id: atualizado.id,
+      behavior: atualizado.emporio_override_behavior,
+      nature: atualizado.emporio_override_nature,
+      recurring: atualizado.emporio_override_recurring,
+      cash: atualizado.emporio_override_cash,
+      reason: atualizado.emporio_override_reason,
+      by_user_id: atualizado.emporio_override_by_user_id,
+      at: isoOrNull(atualizado.emporio_override_at),
+    });
   });
 }
 

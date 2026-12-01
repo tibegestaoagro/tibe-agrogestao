@@ -276,7 +276,7 @@ async function main() {
     const dbH = prismaForTenant(H.tenantId);
     const { criarContaAvulsaAction } = await import("@/lib/actions/emporio-despesas");
     const despesa = async (descricao: string) => {
-      const r = await criarContaAvulsaAction(dbH, H.ownerAtor, { establishment_id: lojaA, description: descricao, amount: 50, due_date: new Date(), status: "pending", emporio_other_name: "Fulano" });
+      const r = await criarContaAvulsaAction(dbH, H.ownerAtor, { cost_center_id: await (await import("./_emporio-centro")).centroDeDespesaDeTeste(dbH), establishment_id: lojaA, description: descricao, amount: 50, due_date: new Date(), status: "pending", emporio_other_name: "Fulano" });
       if (!r.ok) throw new Error(`despesa: ${j(r)}`);
       return r.data.entry.entry_id;
     };
@@ -313,7 +313,7 @@ async function main() {
     const { abrirTurnoDeTeste } = await import("./_emporio-turno");
     await abrirTurnoDeTeste(dbH as Dado, H.ownerAtor, lojaA);
     const despesaDa = async (loja: string, descricao: string) => {
-      const r = await criarContaAvulsaAction(dbH, H.ownerAtor, { establishment_id: loja, description: descricao, amount: 20, due_date: new Date(), status: "pending", emporio_other_name: "Fulano" });
+      const r = await criarContaAvulsaAction(dbH, H.ownerAtor, { cost_center_id: await (await import("./_emporio-centro")).centroDeDespesaDeTeste(dbH), establishment_id: loja, description: descricao, amount: 20, due_date: new Date(), status: "pending", emporio_other_name: "Fulano" });
       if (!r.ok) throw new Error(`despesa: ${j(r)}`);
       return r.data.entry.entry_id;
     };

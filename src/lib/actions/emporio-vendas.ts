@@ -11,6 +11,7 @@ import { CATEGORIA_FRETE, ORIGENS_DA_VENDA, type OrigemDaVenda } from "@/lib/emp
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, papelDoEmporio } from "@/lib/emporio/papel";
+import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
 import { descreverQuantidade } from "@/lib/stock/units";
 import { custoMedio } from "@/lib/emporio/custo-medio";
@@ -1731,6 +1732,7 @@ async function gravarVenda(
     due_date: fiado?.due_date ?? p.sold_at,
     emporio_customer_id: p.customer_id,
     establishment_id: p.loja.id,
+    emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_VENDAS, "income")),
     payment_method: formaUnica,
   });
 
@@ -1952,6 +1954,7 @@ async function gravarVenda(
       occurred_at: p.sold_at,
       status: "paid",
       establishment_id: p.loja.id,
+      emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_TAXAS_CARTAO, "expense")),
       payment_method: "cartao",
     });
   }
@@ -1967,6 +1970,7 @@ async function gravarVenda(
       occurred_at: p.sold_at,
       status: "paid",
       establishment_id: p.loja.id,
+      emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_ANTECIPACAO, "expense")),
       payment_method: "cartao",
     });
   }
@@ -1983,6 +1987,7 @@ async function gravarVenda(
       status: "pending",
       due_date: p.sold_at,
       establishment_id: p.loja.id,
+      emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_FRETE, "expense")),
     });
   }
 
@@ -2984,6 +2989,7 @@ async function gravarDevolucao(
     status: "paid",
     emporio_customer_id: venda.customer_id,
     establishment_id: venda.establishment_id,
+    emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_DEVOLUCOES, "expense")),
     payment_method: comDinheiro ? "dinheiro" : "outro",
   });
   if (comDinheiro) {

@@ -1366,6 +1366,8 @@ const PREFIXOS_DE_LEITURA = [
   "ler",
   "saldoDa",
   "saldoDo",
+  // Documento Mestre: a lista paginada dos lançamentos de um centro de custo; só lê.
+  "lancamentosDo",
   "estoqueConsolidado",
   "precisaRepor",
   "resultadoDa",
@@ -1489,6 +1491,72 @@ function conferirCabecalhoDoEmporio() {
   );
 }
 
+// ------------------------------- 21. todo lancamento do Emporio nasce com centro de custo
+/**
+ * 21. Todo `FinancialEntry` criado pelo Empório leva `emporio_cost_center_id`.
+ *
+ * Documento Mestre, Entrega 1 (spec §6.2): o subcentro é a visão nova do dinheiro, e um lançamento do
+ * Empório sem ele some do Resultado. A UNIDADE é a chamada: `createLinkedEntry(` ou
+ * `financialEntry.create`, `createMany` e `upsert` em `src/lib/actions/emporio-*.ts` e
+ * `src/lib/emporio/*.ts`, cujo argumento (parênteses balanceados) tem `related_module: "emporio"` e
+ * não tem `emporio_cost_center_id`. Comentários não contam. SEM linha de base: a entrega ligou todas as
+ * criações, e a trava nasce zerada (decisão do controlador, diferente das conferências 8 a 12).
+ */
+export function criacoesDeLancamentoSemCentro(fonte: string): { linha: number; chamada: string }[] {
+  const sem = removerComentarios(fonte);
+  const achados: { linha: number; chamada: string }[] = [];
+  const linhaDe = (indice: number) => sem.slice(0, indice).split("\n").length;
+  for (const m of sem.matchAll(/\b(createLinkedEntry|financialEntry\.(?:create|createMany|upsert))\s*\(/g)) {
+    const abre = m.index! + m[0].length - 1;
+    let fundo = 0;
+    let fim = sem.length;
+    for (let i = abre; i < sem.length; i++) {
+      const c = sem[i];
+      if (c === '"' || c === "'" || c === "`") {
+        const aspa = c;
+        for (i += 1; i < sem.length && sem[i] !== aspa; i++) if (sem[i] === "\\") i += 1;
+        continue;
+      }
+      if (c === "(") fundo += 1;
+      else if (c === ")") {
+        fundo -= 1;
+        if (fundo === 0) {
+          fim = i;
+          break;
+        }
+      }
+    }
+    const bloco = sem.slice(abre, fim);
+    if (/related_module\s*:\s*"emporio"/.test(bloco) && !/\bemporio_cost_center_id\b/.test(bloco)) {
+      achados.push({ linha: linhaDe(m.index!), chamada: m[1] });
+    }
+  }
+  return achados;
+}
+
+function conferirLancamentoComCentro() {
+  console.log("\n21. Todo lancamento do Emporio nasce com centro de custo");
+
+  const ofensores: string[] = [];
+  let total = 0;
+  for (const rel of versionados()) {
+    if (!/^src\/lib\/(actions\/emporio-[\w-]+|emporio\/[\w-]+)\.ts$/.test(rel)) continue;
+    const full = join(RAIZ, rel);
+    if (!existsSync(full)) continue;
+    total += 1;
+    for (const o of criacoesDeLancamentoSemCentro(readFileSync(full, "utf8"))) ofensores.push(`${rel}:${o.linha}: ${o.chamada}`);
+  }
+
+  check("ha arquivos do Emporio para conferir", total > 0, "o padrao do caminho deixou de achar arquivos");
+  check(
+    "toda criacao de lancamento do Emporio traz emporio_cost_center_id",
+    ofensores.length === 0,
+    ofensores.length > 0
+      ? `passe emporio_cost_center_id (idDoCentroDeSistema(tx, chaveDeSistemaPara(categoria, tipo)) nos automaticos, ou a folha escolhida):\n       ${ofensores.join("\n       ")}`
+      : undefined,
+  );
+}
+
 function main() {
   console.log("🔎 Conferencia estatica do repositorio (sem banco)");
   conferirCaminhos();
@@ -1512,6 +1580,7 @@ function main() {
   conferirOpacidadeDosTokens();
   conferirEscritaDoEmporioNoHistorico();
   conferirCabecalhoDoEmporio();
+  conferirLancamentoComCentro();
 
   console.log("");
   if (falhas === 0) console.log("✅ Repositorio consistente: 0 falhas.");

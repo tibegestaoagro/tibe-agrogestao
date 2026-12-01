@@ -6,7 +6,7 @@ import { criarContaAvulsaAction, listarContasAPagarAction } from "@/lib/actions/
 import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 import { caixaDoTurno, dataIso } from "@/lib/emporio/venda-schema";
 
-/** GET /api/v1/emporio/payables: contas de vendas, despesas fixas, compras, fretes e avulsas, no alcance do papel do Empório. Filtros: establishment_id, status, de, ate (vencimento) e limit. */
+/** GET /api/v1/emporio/payables: contas de vendas, despesas fixas, compras, fretes e avulsas, no alcance do papel do Empório. Filtros: establishment_id, status, de, ate (vencimento), cost_center_id e limit. */
 
 async function GETHandler(request: Request) {
   const g = await guardEmporio("read");
@@ -25,6 +25,7 @@ async function GETHandler(request: Request) {
       status: status === "pending" || status === "paid" || status === "cancelled" || status === "all" ? status : undefined,
       de: de?.success ? de.data : undefined,
       ate: ate?.success ? ate.data : undefined,
+      cost_center_id: sp.get("cost_center_id") ?? undefined,
       limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, 500) : undefined,
     }),
   );
@@ -40,6 +41,7 @@ const criarSchema = z.object({
   status: z.enum(["pending", "paid"], { error: "Escolha Pendente ou Paga." }),
   emporio_supplier_id: z.string().nullish(),
   emporio_other_name: z.string().nullish(),
+  cost_center_id: z.string({ error: "Escolha o centro de custo." }),
   paid_at: dataIso.nullish(),
   from: z.object({
     establishment_id: z.string().nullish(),

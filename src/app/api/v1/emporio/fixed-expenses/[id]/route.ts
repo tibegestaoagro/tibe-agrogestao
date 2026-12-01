@@ -10,6 +10,7 @@ import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 const schema = z.object({
   name: z.string({ error: "Dê um nome à despesa." }).optional(),
   category: z.string().nullish(),
+  cost_center_id: z.string().nullish(),
   amount: z.number({ error: "Informe o valor da despesa." }).optional(),
   due_day: z.number({ error: "Informe o dia do vencimento." }).optional(),
   split_kind: z

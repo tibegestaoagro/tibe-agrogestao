@@ -4,6 +4,7 @@ import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { dinheiro, itens as frasItens, registrarNoHistorico } from "@/lib/emporio/historico";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, exigirUma, recusarCaixa } from "@/lib/emporio/papel";
+import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { lacradoEfetivo, lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { saldoDoCaixa, saldosDasContas } from "@/lib/actions/emporio-caixa";
@@ -604,6 +605,7 @@ export async function criarCompraAction(
           status: l.paid ? "paid" : "pending",
           emporio_supplier_id: fornecedor?.id ?? null,
           establishment_id: loja.id,
+          emporio_cost_center_id: await idDoCentroDeSistema(tx as unknown as TenantTransactionClient, chaveDeSistemaPara(CATEGORIA_MERCADORIAS, "expense")),
         });
         if (l.paid && lugar) {
           // O pagamento nasce dentro de `createLinkedEntry`: o movimento de caixa se amarra a ele.

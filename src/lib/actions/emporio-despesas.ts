@@ -4,7 +4,9 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { diferencas, dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
+import { idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
+import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { saldoDoCaixa, saldosDasContas } from "@/lib/actions/emporio-caixa";
@@ -112,6 +114,7 @@ export type RegraVariavelView = {
   /** Q292: o nome da apresentação, em qualquer produto. Exclusivo com `presentation_id`. */
   presentation_name: string | null;
   packaging_emporio_product_id: string | null;
+  cost_center_id: string | null;
   archived_at: string | null;
   created_at: string;
 };
@@ -133,6 +136,7 @@ function viewDaRegra(r: RegraRow): RegraVariavelView {
     presentation_id: r.presentation_id,
     presentation_name: r.presentation_name,
     packaging_emporio_product_id: r.packaging_emporio_product_id,
+    cost_center_id: r.cost_center_id,
     archived_at: isoOrNull(r.archived_at),
     created_at: r.created_at.toISOString(),
   };
@@ -299,7 +303,17 @@ export type CriarRegraInput = {
   presentation_id?: string | null;
   presentation_name?: string | null;
   packaging_emporio_product_id?: string | null;
+  /** Documento Mestre, Entrega 1: a folha de despesa da regra; sem ela, "A classificar". */
+  cost_center_id?: string | null;
 };
+
+/** Vazio vale "sem escolha"; preenchido precisa ser folha ativa de despesa (INV-CC-01). */
+async function centroDeDespesaEscolhido(db: TenantPrismaClient, id: unknown): Promise<ActionResult<string | null>> {
+  const escolhido = idOuNulo(id);
+  if (!escolhido) return ok(null);
+  const recusa = await exigirFolhaAtiva(db as unknown as Tx, escolhido, "despesa");
+  return recusa ?? ok(escolhido);
+}
 
 export async function criarRegraVariavelAction(
   db: TenantPrismaClient,
@@ -312,10 +326,17 @@ export async function criarRegraVariavelAction(
   if (!loja.ok) return loja;
   const dados = await validarRegra(db, (input ?? {}) as unknown as Record<string, unknown>);
   if (!dados.ok) return dados;
+  const centro = await centroDeDespesaEscolhido(db, input?.cost_center_id);
+  if (!centro.ok) return centro;
 
   const criada = await db.$transaction(async (tx) => {
     const nova = await tx.variableExpenseRule.create({
-      data: scoped({ ...dados.data, establishment_id: loja.data.id, updated_by_user_id: ator.id }),
+      data: scoped({
+        ...dados.data,
+        cost_center_id: centro.data ?? (await idDoCentroDeSistema(tx as unknown as Tx, "a_classificar")),
+        establishment_id: loja.data.id,
+        updated_by_user_id: ator.id,
+      }),
       include: INCLUDE_REGRA,
     });
     await registrarNoHistorico(tx, ator, {
@@ -345,8 +366,9 @@ export async function editarRegraVariavelAction(
 
   const p = (patch ?? {}) as Record<string, unknown>;
   const camposDaRegra = ["name", "kind", "value", "payment_kind", "emporio_product_id", "presentation_id", "presentation_name", "packaging_emporio_product_id"];
+  const mexeNoCentro = p.cost_center_id !== undefined;
   const mexeNaRegra = camposDaRegra.some((c) => p[c] !== undefined);
-  if (!mexeNaRegra && p.archived === undefined) {
+  if (!mexeNaRegra && !mexeNoCentro && p.archived === undefined) {
     return fail("VALIDATION_ERROR", "Nada para alterar.", 422, "name");
   }
   if (p.archived !== undefined && typeof p.archived !== "boolean") {
@@ -379,11 +401,15 @@ export async function editarRegraVariavelAction(
     dados = v.data;
   }
 
+  const centro = mexeNoCentro ? await centroDeDespesaEscolhido(db, p.cost_center_id) : ok(undefined);
+  if (!centro.ok) return centro;
+
   const arquivada = p.archived === undefined ? undefined : p.archived ? (atual.archived_at ?? new Date()) : null;
   await db.$transaction(async (tx) => {
+    const centroId = mexeNoCentro ? (centro.data ?? (await idDoCentroDeSistema(tx as unknown as Tx, "a_classificar"))) : undefined;
     const nova = await tx.variableExpenseRule.update({
       where: { id },
-      data: { ...(dados ?? {}), ...(arquivada === undefined ? {} : { archived_at: arquivada }), updated_by_user_id: ator.id },
+      data: { ...(dados ?? {}), ...(centroId ? { cost_center_id: centroId } : {}), ...(arquivada === undefined ? {} : { archived_at: arquivada }), updated_by_user_id: ator.id },
       include: INCLUDE_REGRA,
     });
     await registrarNoHistorico(tx, ator, {
@@ -392,7 +418,7 @@ export async function editarRegraVariavelAction(
       target_type: "regra_despesa",
       target_id: id,
       summary:
-        p.archived !== undefined && !mexeNaRegra
+        p.archived !== undefined && !mexeNaRegra && !mexeNoCentro
           ? `${p.archived ? "Arquivou" : "Reativou"} a regra de despesa variável ${atual.name} na ${nova.establishment.name}`
           : `Editou a regra de despesa variável ${atual.name} na ${nova.establishment.name}`,
       changes: diferencas(
@@ -417,6 +443,7 @@ export type DespesaFixaView = {
   id: string;
   name: string;
   category: string;
+  cost_center_id: string | null;
   amount: number;
   due_day: number;
   split_kind: SplitKind;
@@ -594,6 +621,7 @@ async function viewsDasFixas(db: TenantPrismaClient, ator: Ator, linhas: FixaRow
         id: t.id,
         name: t.name,
         category: t.category,
+        cost_center_id: t.cost_center_id,
         amount,
         due_day: t.due_day,
         split_kind: t.split_kind,
@@ -815,7 +843,7 @@ function semNotaSaiuDoRateio(notas: string | null): string | null {
 
 async function criarOcorrencia(
   tx: Tx,
-  t: { id: string; category: string; due_day: number },
+  t: { id: string; category: string; due_day: number; cost_center_id: string | null },
   lojaId: string,
   mes: MesCivil,
   parteCent: number,
@@ -832,6 +860,7 @@ async function criarOcorrencia(
     status: "pending",
     due_date: vencimento,
     establishment_id: lojaId,
+    emporio_cost_center_id: t.cost_center_id ?? (await idDoCentroDeSistema(tx, "a_classificar")),
   });
   await tx.fixedExpenseOccurrence.create({
     data: scoped({
@@ -887,6 +916,8 @@ export type CriarDespesaFixaInput = {
   starts_on?: Date | null;
   /** Obrigatório nos critérios `percentual` e `valor`; no automático é ignorado. */
   splits?: { establishment_id: string; value: number }[];
+  /** Documento Mestre, Entrega 1: a folha de despesa das ocorrências; sem ela, "A classificar". */
+  cost_center_id?: string | null;
 };
 
 export async function criarDespesaFixaAction(
@@ -899,6 +930,8 @@ export async function criarDespesaFixaAction(
   const raw = (input ?? {}) as unknown as Record<string, unknown>;
   const dados = await validarFixa(db, ator, raw);
   if (!dados.ok) return dados;
+  const centro = await centroDeDespesaEscolhido(db, raw.cost_center_id);
+  if (!centro.ok) return centro;
 
   let inicio: MesCivil;
   if (raw.starts_on == null) {
@@ -924,6 +957,7 @@ export async function criarDespesaFixaAction(
       data: scoped({
         name: d.name,
         category: d.category,
+        cost_center_id: centro.data ?? (await idDoCentroDeSistema(tx as unknown as Tx, "a_classificar")),
         amount: d.amount,
         due_day: d.due_day,
         split_kind: d.split_kind,
@@ -992,6 +1026,9 @@ export async function editarDespesaFixaAction(
   if (eraAutomatico && p.splits === undefined) mesclado.splits = [];
   const dados = await validarFixa(db, ator, mesclado);
   if (!dados.ok) return dados;
+  const escolhaDoCentro = p.cost_center_id !== undefined ? await centroDeDespesaEscolhido(db, p.cost_center_id) : ok(undefined);
+  if (!escolhaDoCentro.ok) return escolhaDoCentro;
+  const mudouOCentro = p.cost_center_id !== undefined;
   const d = dados.data;
   const automatico = ehCriterioAutomatico(d.split_kind);
   const atual = mesAtualEmBrasilia();
@@ -1010,6 +1047,9 @@ export async function editarDespesaFixaAction(
 
   try {
   await transacaoLonga(db, async (tx) => {
+    const centroDaFixa: string | null = mudouOCentro
+      ? (escolhaDoCentro.data ?? (await idDoCentroDeSistema(tx, "a_classificar")))
+      : t.cost_center_id;
     // Conta com pedido de aprovação pendente não muda de valor, de vencimento nem de estado: a edição mexeria
     // em toda ocorrência da janela (do mês atual em diante) que não tem pagamento.
     const daJanela = await tx.fixedExpenseOccurrence.findMany({
@@ -1024,6 +1064,7 @@ export async function editarDespesaFixaAction(
       data: {
         name: d.name,
         category: d.category,
+        ...(mudouOCentro ? { cost_center_id: centroDaFixa } : {}),
         amount: d.amount,
         due_day: d.due_day,
         split_kind: d.split_kind,
@@ -1077,7 +1118,7 @@ export async function editarDespesaFixaAction(
     const ultimo = automatico && compararMeses(ultimoExistente, proximo) > 0 ? proximo : ultimoExistente;
     const pagas = await comPagamento(tx, ocorrencias.map((o) => o.financial_entry_id));
     const porChave = new Map(ocorrencias.map((o) => [`${o.establishment_id}|${textoDoMes(mesDaData(o.period))}`, o]));
-    const nova = { id, category: d.category, due_day: d.due_day };
+    const nova = { id, category: d.category, due_day: d.due_day, cost_center_id: centroDaFixa };
     // As três regras das contas futuras sem pagamento:
     // 1. Conta cancelada à mão (`cancelarContaAction`, que grava "Cancelada: ..." nas `notes`) fica cancelada.
     // 2. Qualquer outra cancelada volta a `pending` quando a loja tem parte > 0, com o valor recalculado e o
@@ -1091,7 +1132,7 @@ export async function editarDespesaFixaAction(
       (
         await tx.financialEntry.findMany({
           where: { id: { in: ocorrencias.map((o) => o.financial_entry_id) } },
-          select: { id: true, status: true, notes: true },
+          select: { id: true, status: true, notes: true, emporio_cost_center_id: true },
         })
       ).map((e) => [e.id, e]),
     );
@@ -1136,7 +1177,7 @@ export async function editarDespesaFixaAction(
           where: { id: o.financial_entry_id },
           data: { status: "cancelled", notes: notas, updated_by_user_id: ator.id },
         });
-        lancamentos.set(o.financial_entry_id, { id: o.financial_entry_id, status: "cancelled", notes: notas });
+        lancamentos.set(o.financial_entry_id, { id: o.financial_entry_id, status: "cancelled", notes: notas, emporio_cost_center_id: lancamentos.get(o.financial_entry_id)?.emporio_cost_center_id ?? null });
       }
     }
 
@@ -1164,6 +1205,7 @@ export async function editarDespesaFixaAction(
               ? {
                   amount: parte / 100,
                   category: d.category,
+                  ...(mudouOCentro && lancamento?.emporio_cost_center_id === t.cost_center_id ? { emporio_cost_center_id: centroDaFixa } : {}),
                   ...(mudouODia || voltaAoRateio ? { due_date: vencimento } : {}),
                   ...(voltaAoRateio ? { notes: semNotaSaiuDoRateio(lancamento?.notes ?? null) } : {}),
                   status: "pending",
@@ -1354,7 +1396,7 @@ export async function recalcularMesDaDespesaFixaAction(
   if (lojas.length === 0) return fail("VALIDATION_ERROR", "Não há loja para dividir a despesa.", 422, "month");
   const { partes } = await ratearOMes(db, kind, centavos(decToNum(t.amount) ?? 0), lojas, mes);
   const nomes = new Map(lojas.map((l) => [l.id, l.name]));
-  const modelo = { id: t.id, category: t.category, due_day: t.due_day };
+  const modelo = { id: t.id, category: t.category, due_day: t.due_day, cost_center_id: t.cost_center_id };
 
   try {
     // Serializável e com cancelamento condicional: um pagamento confirmado entre a checagem e o cancelamento não
@@ -1422,6 +1464,7 @@ export async function recalcularMesDaDespesaFixaAction(
             status: "pending",
             due_date: vencimento,
             establishment_id: l.id,
+            emporio_cost_center_id: t.cost_center_id ?? (await idDoCentroDeSistema(tx, "a_classificar")),
           });
           await tx.fixedExpenseOccurrence.update({ where: { id: o.id }, data: { financial_entry_id: conta.id } });
         }
@@ -1475,7 +1518,7 @@ export async function garantirOcorrenciasDoMes(
   try {
     const modelos = await db.fixedExpenseTemplate.findMany({
       where: { ended_at: null, split_kind: { in: [...CRITERIOS_AUTOMATICOS] }, starts_on: { lte: primeiroDia(mes) } },
-      select: { id: true, name: true, category: true, due_day: true, amount: true, split_kind: true },
+      select: { id: true, name: true, category: true, cost_center_id: true, due_day: true, amount: true, split_kind: true },
     });
     if (modelos.length === 0) return 0;
     const lojas = await lojasDoRateio(db);
@@ -1572,6 +1615,8 @@ export type ContaAPagarView = {
   /** Da compra: o nome do fornecedor, ou "Compra sem fornecedor". */
   name: string;
   category: string | null;
+  /** O subcentro do lançamento (Documento Mestre, Entrega 1). */
+  cost_center: { id: string; code: number; name: string } | null;
   establishment_id: string | null;
   establishment_name: string | null;
   amount: number;
@@ -1599,6 +1644,7 @@ const INCLUDE_CONTA = {
   payments: { select: { amount: true } },
   establishment: { select: { name: true } },
   emporio_supplier: { select: { name: true } },
+  emporio_cost_center: { select: { id: true, code: true, name: true } },
   sale_variable_expense: { include: { rule: { select: { name: true } } } },
   fixed_occurrence: { include: { template: { select: { id: true, name: true } } } },
 } as const;
@@ -1632,6 +1678,7 @@ function viewDaConta(e: ContaRow, saleNumber: number | null = null): ContaAPagar
     supplier_name: compra || avulsa ? (e.emporio_supplier?.name ?? e.emporio_other_name ?? null) : null,
     supplier_id: compra || avulsa ? e.emporio_supplier_id : null,
     category: e.category,
+    cost_center: e.emporio_cost_center,
     establishment_id: e.establishment_id,
     establishment_name: e.establishment?.name ?? null,
     amount: valorCent / 100,
@@ -1721,6 +1768,8 @@ type FiltroDeContasAPagar = {
   ate?: Date;
   /** Só as contas sem vencimento (`due_date` nulo); `de` e `ate` não valem junto. */
   sem_vencimento?: boolean;
+  /** Só as contas deste centro de custo (folha). */
+  cost_center_id?: string;
   limit?: number;
 };
 
@@ -1752,6 +1801,7 @@ async function filtroDeContasAPagar(
         ? { establishment_id: { in: [...visiveis] } }
         : {}),
     ...(status === "all" ? {} : { status }),
+    ...(opts.cost_center_id ? { emporio_cost_center_id: opts.cost_center_id } : {}),
     ...(opts.sem_vencimento ? { due_date: null } : Object.keys(vencimento).length > 0 ? { due_date: vencimento } : {}),
   };
   return ok({
@@ -2300,6 +2350,8 @@ export type CriarContaAvulsaInput = {
   status: "pending" | "paid";
   emporio_supplier_id?: string | null;
   emporio_other_name?: string | null;
+  /** Obrigatório: a folha de despesa da conta. */
+  cost_center_id: string;
   paid_at?: Date | null;
   from?: OrigemDoPagamento;
   cash_register_id?: string | null;
@@ -2333,6 +2385,10 @@ export async function criarContaAvulsaAction(
   if (supplierId && !(await db.emporioSupplier.findFirst({ where: { id: supplierId, archived_at: null }, select: { id: true } }))) {
     return NAO_ACHADO("Fornecedor", "emporio_supplier_id");
   }
+  const centroId = idOuNulo(input.cost_center_id);
+  if (!centroId) return fail("VALIDATION_ERROR", "Escolha o centro de custo.", 422, "cost_center_id");
+  const recusaDoCentro = await exigirFolhaAtiva(db as unknown as Tx, centroId, "despesa");
+  if (recusaDoCentro) return recusaDoCentro;
   if (input.status === "paid") {
     if (!dataValida(input.paid_at)) return fail("VALIDATION_ERROR", "Informe uma data de pagamento válida.", 422, "paid_at");
     if (input.paid_at > fimDoDiaEmSaoPaulo(new Date())) {
@@ -2354,6 +2410,7 @@ export async function criarContaAvulsaAction(
         status: "pending", due_date: input.due_date, establishment_id: loja.data.id,
         emporio_manual: true, emporio_manual_description: description,
         emporio_supplier_id: supplierId, emporio_other_name: otherName || null,
+        emporio_cost_center_id: centroId,
       });
       await registrarNoHistorico(tx, ator, {
         action: "despesa.avulsa.criar", establishment_id: loja.data.id,

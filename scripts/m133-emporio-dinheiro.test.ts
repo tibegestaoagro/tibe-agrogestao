@@ -132,6 +132,7 @@ function conta(parte: Partial<ContaAPagarView> & { entry_id: string }): ContaAPa
     origin: "vendeu_pagou",
     name: "Comissão Ana",
     category: null,
+    cost_center: null,
     establishment_id: "L1",
     establishment_name: "Loja 1",
     amount: 0.1,

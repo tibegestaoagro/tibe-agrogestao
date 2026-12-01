@@ -3,6 +3,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, exigirUma, papelDoEmporio, pode, recusaDe } from "@/lib/emporio/papel";
+import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { resolverTurno } from "@/lib/emporio/turno";
 import { CATEGORIA_DIFERENCA_CAIXA, VIGENCIA_DESDE_SEMPRE, hojeEmBrasilia } from "@/lib/emporio/cartao";
@@ -2308,6 +2309,7 @@ export async function chequeVoltouAction(
           agreement_id: lancamento.agreement_id,
           emporio_customer_id: lancamento.emporio_customer_id,
           establishment_id: lancamento.establishment_id,
+          emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_ACORDO, "income")),
           notes: `Cheque devolvido da venda de ${venda ? dataBr(venda.sold_at.toISOString()) : "data desconhecida"}, ${SUFIXO_PARCELA_EXTRA}`,
         });
         await registrarNoHistorico(tx, ator, {
@@ -2621,6 +2623,7 @@ export async function boletoParaFiadoAction(
           agreement_id: lancamento.agreement_id,
           emporio_customer_id: lancamento.emporio_customer_id,
           establishment_id: lancamento.establishment_id,
+          emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_ACORDO, "income")),
           notes: `Boleto mandado ao fiado da venda de ${venda ? dataBr(venda.sold_at.toISOString()) : "data desconhecida"}, ${SUFIXO_PARCELA_EXTRA}`,
         });
         await registrarNoHistorico(tx, ator, {
@@ -2946,6 +2949,7 @@ export async function contarCaixa(
       occurred_at: c.agora,
       status: "paid",
       establishment_id: c.establishment_id,
+      emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_DIFERENCA_CAIXA, sobra ? "income" : "expense")),
       payment_method: "dinheiro",
     });
     const fp = await tx.financialPayment.findFirst({ where: { entry_id: lancamento.id }, select: { id: true } });

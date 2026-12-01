@@ -453,9 +453,10 @@ async function fixturesA() {
 
   // ----- A pagar
   X.S1 = await P.emporioSupplier.create({ data: { tenant_id: tenant, name: `M120 Fornecedor ${stamp}`, kind: "externo" } });
+  const centroDaAvulsa = await (await import("./_emporio-centro")).centroDeDespesaDeTeste(A.db);
   const avulsa = async (descricao: string, valor: number, vencDia: string, loja: string, opts: { supplier?: string; paga?: boolean } = {}) => {
     const r = await chamar(A.tok.owner, R.payables, "POST", "emporio/payables", {
-      establishment_id: loja, description: `M120 ${descricao}`, amount: valor, due_date: vencDia, status: opts.paga ? "paid" : "pending",
+      establishment_id: loja, cost_center_id: centroDaAvulsa, description: `M120 ${descricao}`, amount: valor, due_date: vencDia, status: opts.paga ? "paid" : "pending",
       ...(opts.supplier ? { emporio_supplier_id: opts.supplier } : {}),
       ...(opts.paga ? { paid_at: ONTEM, from: { bank_account_id: A.conta } } : {}),
     });

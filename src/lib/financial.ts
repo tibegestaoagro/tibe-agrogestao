@@ -127,6 +127,8 @@ export async function createLinkedEntry(
     emporio_other_name?: string | null;
     /** Módulo 39 (Q28): a loja do Empório dona do dinheiro; nulo na fazenda. */
     establishment_id?: string | null;
+    /** Documento Mestre do Empório, Entrega 1: o subcentro (folha) do lançamento; nulo na fazenda. */
+    emporio_cost_center_id?: string | null;
     /**
      * §13 de Negociações: a forma combinada. Vai para o lançamento e, quando
      * ele nasce pago, também para o pagamento que nasce junto, porque é a
@@ -161,6 +163,7 @@ export async function createLinkedEntry(
       emporio_manual_description: params.emporio_manual_description ?? null,
       emporio_other_name: params.emporio_other_name ?? null,
       establishment_id: params.establishment_id ?? null,
+      emporio_cost_center_id: params.emporio_cost_center_id ?? null,
       payment_method: params.payment_method ?? null,
       agreement_id: params.agreement_id ?? null,
       notes: params.notes ?? null,
