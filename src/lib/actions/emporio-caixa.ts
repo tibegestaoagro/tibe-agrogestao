@@ -345,12 +345,47 @@ export async function lerDataDaBaixaDoAtor(
   });
 }
 
+/**
+ * Entrega 2b (RF-FIN-013): uma linha de recebimento com o seu meio. Cada linha é uma baixa própria (e um movimento
+ * próprio), então estornar a liquidação desfaz cada uma. `amount` é o DINHEIRO da linha. Com `discount`, `interest`,
+ * `fine` ou `other_charges`, a linha precisa de `entry_id` (o ajuste é de UMA conta). Cheque fica de fora: os campos
+ * dele (número, banco, bom para) são da Entrega 3.
+ */
+export type LinhaDeRecebimento = {
+  /** No lote, o cliente da linha; no recebimento de um cliente só, vale o `customer_id` do pedido. */
+  customer_id?: string | null;
+  entry_id?: string | null;
+  method: string;
+  amount: number;
+  bank_account_id?: string | null;
+  cash_register_id?: string | null;
+  discount?: number | null;
+  discount_reason?: string | null;
+  interest?: number | null;
+  fine?: number | null;
+  other_charges?: number | null;
+};
+
+export type ReceberPorLinhasInput = {
+  operation_key: string;
+  establishment_id: string;
+  customer_id?: string | null;
+  linhas: LinhaDeRecebimento[];
+  /** Se vier, tem de bater com a soma das linhas (`TOTAL_MISMATCH`, campo `linhas`). */
+  total?: number | null;
+  cash_register_id?: string | null;
+  received_on?: string | Date | null;
+};
+
 export type ReceberFiadoInput = {
   operation_key: string;
   customer_id: string;
   establishment_id: string;
-  amount: number;
-  kind: string;
+  /** Com `linhas`, é o total (opcional: se vier, tem de bater com a soma delas). */
+  amount?: number;
+  /** Entrega 2b: vários meios e contas; o formato antigo (`kind` mais `amount`) segue valendo. */
+  linhas?: LinhaDeRecebimento[];
+  kind?: string;
   entry_id?: string | null;
   bank_account_id?: string | null;
   /** Entrega 2: o caixa do turno; o dinheiro exige turno, o PIX leva o turno quando houver. */
@@ -382,6 +417,9 @@ export type ParteDoRecebimento = {
   discount: number;
   cash_amount: number;
   financial_payment_id: string;
+  /** Entrega 2b: o meio e o cliente da baixa (o lote tem vários). */
+  method: string | null;
+  customer_id: string | null;
 };
 
 export type RecebimentoView = {
@@ -427,9 +465,9 @@ async function recebimentoGravado(db: TenantPrismaClient, ator: Ator, chave: str
   const partes = baixas.map((fp) => parteDaBaixa(fp, fp.entry));
   return ok({
     operation_key: chave,
-    customer_id: primeira.entry.emporio_customer_id ?? "",
+    customer_id: clienteDoRecebimento(partes),
     establishment_id: lojaId ?? "",
-    kind: primeira.method ?? "dinheiro",
+    kind: meioDoRecebimento(partes),
     ...totaisDasPartes(partes),
     received_at: (movimento?.occurred_at ?? liq?.occurred_at ?? primeira.paid_at).toISOString(),
     parts: partes,
@@ -439,8 +477,8 @@ async function recebimentoGravado(db: TenantPrismaClient, ator: Ator, chave: str
 }
 
 function parteDaBaixa(
-  fp: { id: string; entry_id: string; amount: unknown; interest_amount: unknown; fine_amount: unknown; other_charges_amount: unknown; discount_amount: unknown },
-  entry: { related_id: string | null; agreement_id: string | null },
+  fp: { id: string; entry_id: string; method?: string | null; amount: unknown; interest_amount: unknown; fine_amount: unknown; other_charges_amount: unknown; discount_amount: unknown },
+  entry: { related_id: string | null; agreement_id: string | null; emporio_customer_id?: string | null },
 ): ParteDoRecebimento {
   return {
     entry_id: fp.entry_id,
@@ -449,7 +487,21 @@ function parteDaBaixa(
     ...encargosDaBaixa(fp),
     cash_amount: dinheiroDaBaixa(fp),
     financial_payment_id: fp.id,
+    method: fp.method ?? null,
+    customer_id: entry.emporio_customer_id ?? null,
   };
+}
+
+/** O meio do recebimento: o de todas as partes, ou "misto" quando há mais de um. */
+function meioDoRecebimento(partes: ParteDoRecebimento[]): string {
+  const meios = [...new Set(partes.map((p) => p.method ?? "dinheiro"))];
+  return meios.length === 1 ? meios[0] : "misto";
+}
+
+/** O cliente do recebimento: o de todas as partes; vazio quando o lote mistura clientes. */
+function clienteDoRecebimento(partes: ParteDoRecebimento[]): string {
+  const clientes = [...new Set(partes.map((p) => p.customer_id ?? ""))];
+  return clientes.length === 1 ? clientes[0] : "";
 }
 
 function totaisDasPartes(partes: ParteDoRecebimento[]) {
@@ -473,6 +525,19 @@ export async function receberFiadoAction(
   if (neg) return neg;
   const chave = String(input?.operation_key ?? "").trim();
   if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
+
+  // Entrega 2b: vários meios e contas. O formato antigo (sem `linhas`) segue pelo caminho de sempre.
+  if (input?.linhas !== undefined && input.linhas !== null) {
+    return receberPorLinhas(db, ator, {
+      operation_key: chave,
+      establishment_id: input.establishment_id,
+      customer_id: input.customer_id,
+      linhas: input.linhas,
+      total: input.amount ?? null,
+      cash_register_id: input.cash_register_id,
+      received_on: input.received_on,
+    });
+  }
 
   // §23.2: a chave não é única no banco (um recebimento pode tocar vários
   // lançamentos), então a repetição se resolve por busca.
@@ -698,6 +763,295 @@ export async function receberFiadoAction(
   } catch (err) {
     // A mesma chave em paralelo: a outra gravou enquanto esta corria (e o turno
     // pode ter fechado no meio). A recusa só vale se a chave segue sem recebimento.
+    if (err instanceof RecusaCaixa || ehErroUnico(err)) {
+      const igual = await recebimentoGravado(db, ator, chave);
+      if (igual) return igual;
+      if (err instanceof RecusaCaixa) return err.recusa;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Entrega 2b (RF-FIN-013, RF-FIN-009, C14): recebe por LINHAS, cada uma com o seu meio (dinheiro ou PIX), a sua conta
+ * e, no lote, o seu cliente. Tudo numa liquidação só e numa transação só: uma linha que falha não grava nada, e
+ * estornar a liquidação desfaz todas. Cada linha vira baixas próprias (uma por título que ela abate), cada uma com
+ * o seu `CashMovement`. Serve ao recebimento de um cliente com vários meios (`receberFiadoAction`) e ao lote de
+ * clientes diferentes (`liquidarEmLoteAction`).
+ */
+export async function receberPorLinhas(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: ReceberPorLinhasInput,
+): Promise<ActionResult<RecebimentoView>> {
+  const neg = await exigirUma(db, ator, ["vendedor_da_loja", "dinheiro"], "receber fiado");
+  if (neg) return neg;
+  const chave = String(input?.operation_key ?? "").trim();
+  if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
+  if (!Array.isArray(input.linhas) || input.linhas.length === 0) {
+    return fail("VALIDATION_ERROR", "Informe ao menos uma linha de recebimento.", 422, "linhas");
+  }
+
+  type Lida = { clienteId: string; entryId: string | null; metodo: "dinheiro" | "pix"; cent: number; contaPedida: string | null; caixa: string | null; ajuste: AjusteDaBaixa | null };
+  const lidas: Lida[] = [];
+  for (const l of input.linhas) {
+    const clienteId = texto(l?.customer_id) ?? texto(input.customer_id);
+    if (!clienteId) return fail("VALIDATION_ERROR", "Escolha o cliente de cada linha.", 422, "linhas");
+    if (l.method === "cheque") {
+      return fail("VALIDATION_ERROR", "Cheque no recebimento com vários meios ainda não está disponível: registre o cheque pelo caminho dele.", 422, "linhas");
+    }
+    if (l.method !== "dinheiro" && l.method !== "pix") {
+      return fail("VALIDATION_ERROR", "Escolha o meio de cada linha: dinheiro ou PIX.", 422, "linhas");
+    }
+    const ajuste = lerAjusteDaBaixa(l as unknown as Record<string, unknown>);
+    if (!ajuste.ok) return ajuste;
+    const entryId = texto(l.entry_id);
+    if (ajuste.data && !entryId) {
+      return fail("VALIDATION_ERROR", "Desconto e encargos são de uma conta: informe a conta (entry_id) da linha.", 422, "linhas");
+    }
+    const comDesconto = !!ajuste.data && ajuste.data.descontoCent > 0;
+    if (!numero(l.amount) || centavos(l.amount) < 0 || (centavos(l.amount) === 0 && !comDesconto)) {
+      return fail("VALIDATION_ERROR", "O valor de cada linha deve ser maior que zero.", 422, "linhas");
+    }
+    lidas.push({
+      clienteId,
+      entryId,
+      metodo: l.method,
+      cent: centavos(l.amount),
+      contaPedida: texto(l.bank_account_id),
+      caixa: texto(l.cash_register_id) ?? texto(input.cash_register_id),
+      ajuste: ajuste.data,
+    });
+  }
+  const somaCent = lidas.reduce((s, l) => s + l.cent, 0);
+  if (input.total !== undefined && input.total !== null && (!numero(input.total) || centavos(input.total) !== somaCent)) {
+    return fail(
+      "TOTAL_MISMATCH",
+      `As linhas somam ${brl(somaCent / 100)}, e o total informado é ${numero(input.total) ? brl(input.total) : "inválido"}. Confira os valores.`,
+      422,
+      "linhas",
+    );
+  }
+
+  // A chave repetida: devolve o recebimento gravado se o conteúdo é o mesmo (o mesmo dinheiro); outro conteúdo é 409.
+  const gravado = await recebimentoGravado(db, ator, chave);
+  if (gravado) {
+    if (gravado.ok) {
+      // O conteúdo inteiro tem de ser o mesmo: por cliente, meio e conta, o mesmo dinheiro; e cada conta pedida
+      // numa linha tem de ter baixa na liquidação. A ordem das linhas não conta.
+      const movs = await db.cashMovement.findMany({
+        where: { financial_payment_id: { in: gravado.data.parts.map((p) => p.financial_payment_id) } },
+        select: { financial_payment_id: true, bank_account_id: true },
+      });
+      const contaDaBaixa = new Map(movs.map((m) => [m.financial_payment_id, m.bank_account_id ?? ""]));
+      const gravadasPorLinha = new Map<string, number>();
+      for (const p of gravado.data.parts) {
+        if (centavos(p.cash_amount) === 0) continue;
+        const k = `${p.customer_id ?? ""}|${p.method ?? ""}|${contaDaBaixa.get(p.financial_payment_id) ?? ""}`;
+        gravadasPorLinha.set(k, (gravadasPorLinha.get(k) ?? 0) + centavos(p.cash_amount));
+      }
+      // Sem conta pedida no PIX, vale a conta PIX da loja: o que se compara é a conta gravada quando ela foi dita.
+      const lojaPix = (await db.establishment.findFirst({ where: { id: input.establishment_id }, select: { pix_bank_account_id: true } }))?.pix_bank_account_id ?? "";
+      const pedidasPorLinha = new Map<string, number>();
+      for (const l of lidas) {
+        if (l.cent === 0) continue;
+        const conta = l.metodo === "pix" ? (l.contaPedida ?? lojaPix) : "";
+        const k = `${l.clienteId}|${l.metodo}|${conta}`;
+        pedidasPorLinha.set(k, (pedidasPorLinha.get(k) ?? 0) + l.cent);
+      }
+      const mesmasLinhas =
+        pedidasPorLinha.size === gravadasPorLinha.size && [...pedidasPorLinha].every(([k, cent]) => gravadasPorLinha.get(k) === cent);
+      const entradasGravadas = new Set(gravado.data.parts.map((p) => p.entry_id));
+      const mesmasContas = lidas.every((l) => !l.entryId || entradasGravadas.has(l.entryId));
+      if (!mesmasLinhas || !mesmasContas || centavos(gravado.data.cash_amount) !== somaCent) {
+        return fail("CONFLICT", "Essa chave de operação já foi usada em outro recebimento.", 409, "operation_key");
+      }
+    }
+    return gravado;
+  }
+
+  const loja = await acharLojaParaEscrita(db, ator, input?.establishment_id);
+  if (!loja.ok) return loja;
+  const data = await lerDataDaBaixaDoAtor(db, ator, input.received_on, "received_on");
+  if (!data.ok) return data;
+  const naLoja = pode(await papelDoEmporio(db, ator), "vendedor_da_loja", loja.data.id);
+  if (lidas.some((l) => l.metodo === "dinheiro")) {
+    if (!data.data.ehHoje) return fail("VALIDATION_ERROR", "Dinheiro na gaveta é sempre de hoje.", 422, "received_on");
+    if (!naLoja) return fail("VALIDATION_ERROR", "O Financeiro recebe pela conta bancária; o dinheiro é no caixa da loja.", 422, "linhas");
+  }
+
+  const clientes = new Map<string, { id: string; name: string }>();
+  for (const id of new Set(lidas.map((l) => l.clienteId))) {
+    const c = await db.emporioCustomer.findFirst({ where: { id }, select: { id: true, name: true, archived_at: true } });
+    if (!c || c.archived_at) return fail("VALIDATION_ERROR", "Escolha clientes ativos em todas as linhas.", 422, "linhas");
+    clientes.set(id, { id: c.id, name: c.name });
+  }
+
+  // O PIX de cada linha: a conta dela, ou a conta PIX da loja.
+  const lojaExtra = await db.establishment.findFirst({ where: { id: loja.data.id }, select: { pix_bank_account_id: true } });
+  const contas: (string | null)[] = [];
+  for (const l of lidas) {
+    if (l.metodo !== "pix") {
+      contas.push(null);
+      continue;
+    }
+    const escolhida = l.contaPedida || lojaExtra?.pix_bank_account_id || null;
+    const conta = escolhida ? await db.bankAccount.findFirst({ where: { id: escolhida }, select: { id: true, archived_at: true } }) : null;
+    if (!conta || conta.archived_at) {
+      return fail(
+        "VALIDATION_ERROR",
+        l.contaPedida
+          ? "Essa conta de PIX não está mais ativa. Escolha outra conta."
+          : "Para receber PIX, cadastre uma conta bancária e defina a conta PIX da loja.",
+        422,
+        "linhas",
+      );
+    }
+    if (!(await contaPixDisponivelParaLoja(db, conta.id, loja.data.id))) {
+      return fail("VALIDATION_ERROR", "Essa conta de PIX não vale para esta loja. Escolha outra conta.", 422, "linhas");
+    }
+    contas.push(conta.id);
+  }
+
+  const visiveis = await lojasDoAtor(db, ator);
+
+  try {
+    const feito = await runSerializableTenantTransaction(db, async (tx) => {
+      const leitor = tx as unknown as TenantPrismaClient;
+      const instante = data.data.instante(new Date());
+      const liquidacao = await tx.emporioSettlement.create({
+        data: scoped({ kind: "receber" as const, occurred_at: instante, operation_key: chave, created_by_user_id: ator.id }),
+      });
+      const turnos = new Map<string, Awaited<ReturnType<typeof resolverTurno>>>();
+      const feitas: ParteDoRecebimento[] = [];
+
+      for (let n = 0; n < lidas.length; n++) {
+        const l = lidas[n];
+        const contaId = contas[n];
+        const cliente = clientes.get(l.clienteId) as { id: string; name: string };
+        // O dinheiro da linha vai para o que vence primeiro; a mesma pessoa pode ter várias linhas, e cada uma lê o aberto de agora.
+        const abertas = await entradasAbertas(leitor, {
+          emporio_customer_id: cliente.id,
+          ...filtroDeLojas(visiveis),
+          ...(l.entryId ? { id: l.entryId } : {}),
+        });
+        if (l.entryId && abertas.length === 0) {
+          throw new RecusaCaixa(fail("NOT_FOUND", "Uma conta a receber da linha não foi encontrada ou já está quitada.", 404, "linhas"));
+        }
+        abertas.sort(
+          (a, b) =>
+            a.effective_due_date.getTime() - b.effective_due_date.getTime() ||
+            a.sold_at.getTime() - b.sold_at.getTime() ||
+            a.created_at.getTime() - b.created_at.getTime(),
+        );
+        const plano: { e: (typeof abertas)[number]; principalCent: number; dinheiroCent: number; ajuste: AjusteDaBaixa | null }[] = [];
+        let sobra = l.cent;
+        if (l.ajuste) {
+          const e = abertas[0];
+          const r = resolverBaixa(e.open_cent, sobra, l.ajuste);
+          if (!r.ok) throw new RecusaCaixa(r);
+          if (r.data.principalCent <= 0) {
+            throw new RecusaCaixa(fail("VALIDATION_ERROR", "O valor da linha não cobre os encargos da conta.", 422, "linhas"));
+          }
+          plano.push({ e, principalCent: r.data.principalCent, dinheiroCent: r.data.dinheiroCent, ajuste: l.ajuste });
+          sobra -= r.data.dinheiroCent;
+        } else {
+          for (const e of abertas) {
+            if (sobra <= 0) break;
+            const principalCent = Math.min(e.open_cent, sobra);
+            plano.push({ e, principalCent, dinheiroCent: principalCent, ajuste: null });
+            sobra -= principalCent;
+          }
+        }
+        if (sobra > 0 || plano.length === 0) {
+          const devido = abertas.reduce((s, e) => s + e.open_cent, 0);
+          throw new RecusaCaixa(
+            fail(
+              "VALIDATION_ERROR",
+              devido > 0
+                ? `${cliente.name} deve ${brl(devido / 100)}: o valor da linha passa disso.`
+                : `${cliente.name} não tem fiado em aberto.`,
+              422,
+              "linhas",
+            ),
+          );
+        }
+
+        const naGaveta = l.metodo === "dinheiro";
+        let turno: Awaited<ReturnType<typeof resolverTurno>> = { ok: true as const, turno: null };
+        if (naLoja) {
+          const chaveDoTurno = `${naGaveta ? "g" : "p"}:${l.caixa ?? ""}`;
+          const guardado = turnos.get(chaveDoTurno);
+          turno = guardado ?? (await resolverTurno(tx, ator, loja.data.id, l.caixa ?? undefined, naGaveta ? "exige" : "se_houver"));
+          if (!turno.ok) throw new RecusaCaixa(turno);
+          turnos.set(chaveDoTurno, turno);
+        }
+
+        for (const { e, principalCent, dinheiroCent, ajuste } of plano) {
+          // O dinheiro não atravessa empresas: a conta (ou a gaveta) é da empresa da loja do título.
+          if (e.establishment_id) {
+            const outraEmpresa = contaId
+              ? await exigirMesmaEmpresa(tx, e.establishment_id, contaId)
+              : await exigirMesmaEmpresaDeLojas(tx, e.establishment_id, loja.data.id);
+            if (outraEmpresa) throw new RecusaCaixa({ ...outraEmpresa, field: "linhas" });
+          }
+          const fp = await tx.financialPayment.create({
+            data: scoped({
+              entry_id: e.id,
+              amount: principalCent / 100,
+              ...camposDeEncargoParaGravar(ajuste),
+              paid_at: instante,
+              method: l.metodo,
+              settlement_id: liquidacao.id,
+              created_by_user_id: ator.id,
+            }),
+          });
+          if (principalCent === e.open_cent) {
+            await tx.financialEntry.update({ where: { id: e.id }, data: { status: "paid", paid_at: instante } });
+          }
+          if (dinheiroCent > 0) {
+            await tx.cashMovement.create({
+              data: scoped({
+                establishment_id: naGaveta ? loja.data.id : null,
+                cash_register_id: naGaveta ? (turno.turno?.cash_register_id ?? null) : null,
+                cash_session_id: turno.turno?.id ?? null,
+                bank_account_id: contaId,
+                direction: "entrada" as const,
+                amount: dinheiroCent / 100,
+                origin: "recebimento_fiado" as const,
+                occurred_at: instante,
+                sale_id: e.agreement_id ? null : e.related_id,
+                financial_payment_id: fp.id,
+                operation_key: chave,
+                created_by_user_id: ator.id,
+              }),
+            });
+          }
+          feitas.push(parteDaBaixa(fp, e));
+        }
+        const dosTitulos = plano.reduce((s, p) => s + p.dinheiroCent, 0);
+        await registrarNoHistorico(tx, ator, {
+          action: "fiado.receber",
+          establishment_id: loja.data.id,
+          target_type: "fiado",
+          target_id: cliente.id,
+          summary: `Recebeu ${dinheiro(dosTitulos / 100)} de fiado de ${cliente.name} (${l.metodo === "pix" ? "PIX" : "dinheiro"}, linha ${n + 1} de ${lidas.length})${data.data.sufixo}`,
+        });
+      }
+      return { feitas, instante, settlementId: liquidacao.id };
+    });
+    return ok({
+      operation_key: chave,
+      customer_id: clienteDoRecebimento(feito.feitas),
+      establishment_id: loja.data.id,
+      kind: meioDoRecebimento(feito.feitas),
+      ...totaisDasPartes(feito.feitas),
+      received_at: feito.instante.toISOString(),
+      parts: feito.feitas,
+      settlement_id: feito.settlementId,
+      replayed: false,
+    });
+  } catch (err) {
     if (err instanceof RecusaCaixa || ehErroUnico(err)) {
       const igual = await recebimentoGravado(db, ator, chave);
       if (igual) return igual;

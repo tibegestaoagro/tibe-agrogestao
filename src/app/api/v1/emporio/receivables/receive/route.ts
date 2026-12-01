@@ -12,8 +12,27 @@ const schema = z.object({
   operation_key: chaveDeOperacao,
   customer_id: z.string({ error: "Escolha o cliente." }).min(1, "Escolha o cliente."),
   establishment_id: z.string({ error: "Escolha a loja." }).min(1, "Escolha a loja."),
-  amount: z.number({ error: "Informe o valor recebido." }),
-  kind: z.string({ error: "Escolha como o cliente pagou." }).min(1, "Escolha como o cliente pagou."),
+  /** Com `linhas`, é o total (opcional) e tem de bater com a soma delas. */
+  amount: z.number({ error: "Informe o valor recebido." }).optional(),
+  kind: z.string({ error: "Escolha como o cliente pagou." }).min(1, "Escolha como o cliente pagou.").optional(),
+  /** Entrega 2b: vários meios e contas; cada linha tem o seu meio e vale o seu dinheiro. */
+  linhas: z
+    .array(
+      z.object({
+        entry_id: z.string().nullish(),
+        method: z.string({ error: "Escolha o meio da linha." }).min(1, "Escolha o meio da linha."),
+        amount: z.number({ error: "Informe o valor da linha." }),
+        bank_account_id: z.string().nullish(),
+        cash_register_id: caixaDoTurno,
+        discount: z.number({ error: "Informe o desconto." }).nullish(),
+        discount_reason: z.string({ error: "Informe o motivo do desconto." }).nullish(),
+        interest: z.number({ error: "Informe os juros." }).nullish(),
+        fine: z.number({ error: "Informe a multa." }).nullish(),
+        other_charges: z.number({ error: "Informe os acréscimos." }).nullish(),
+      }),
+      { error: "Informe as linhas do recebimento." },
+    )
+    .optional(),
   entry_id: z.string().nullish(),
   bank_account_id: z.string().nullish(),
   cash_register_id: caixaDoTurno,

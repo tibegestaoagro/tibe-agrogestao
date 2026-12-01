@@ -11,13 +11,30 @@ import { caixaDoTurno, dataIso } from "@/lib/emporio/venda-schema";
 const schema = z.object({
   entry_ids: z.array(z.string({ error: "Escolha as contas." }), { error: "Escolha as contas para pagar." }),
   paid_at: dataIso.nullish(),
-  from: z.object(
-    {
-      establishment_id: z.string().nullish(),
-      bank_account_id: z.string().nullish(),
-    },
-    { error: "Diga de onde sai o dinheiro." },
-  ),
+  /** Obrigatório sem `origens`; a action recusa (campo `from`) quando faltam os dois. */
+  from: z
+    .object(
+      {
+        establishment_id: z.string().nullish(),
+        bank_account_id: z.string().nullish(),
+      },
+      { error: "Diga de onde sai o dinheiro." },
+    )
+    .optional(),
+  /** Entrega 2b: várias origens, cada uma com o seu dinheiro; a soma tem de bater com o das contas. */
+  origens: z
+    .array(
+      z.object({
+        from: z.object(
+          { establishment_id: z.string().nullish(), bank_account_id: z.string().nullish() },
+          { error: "Diga de onde sai o dinheiro desta origem." },
+        ),
+        amount: z.number({ error: "Informe o valor desta origem." }),
+        cash_register_id: caixaDoTurno,
+      }),
+      { error: "Informe as origens do dinheiro." },
+    )
+    .optional(),
   cash_register_id: caixaDoTurno,
   /** Baixa parcial: o valor de cada conta (sem ele, paga o aberto de cada uma). */
   valores: z

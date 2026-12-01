@@ -2126,10 +2126,19 @@ export async function corrigirDespesaAction(
 
 export type OrigemDoPagamento = { establishment_id?: string | null; bank_account_id?: string | null };
 
+/** Entrega 2b: uma origem do dinheiro com o quanto sai dela (o dinheiro, em reais). */
+export type OrigemComValor = { from: OrigemDoPagamento; amount: number; cash_register_id?: string | null };
+
 export type PagarDespesasInput = {
   entry_ids: string[];
   paid_at?: Date | null;
-  from: OrigemDoPagamento;
+  /** Com `origens`, `from` é ignorado. */
+  from?: OrigemDoPagamento;
+  /**
+   * Entrega 2b (RF-FIN-013): várias origens (gaveta e contas) para o mesmo pagamento. A soma tem de bater com o
+   * dinheiro das contas (`TOTAL_MISMATCH`, campo `origens`); o dinheiro das contas é repartido na ordem delas.
+   */
+  origens?: OrigemComValor[];
   /** Entrega 2: o caixa do turno, quando sai da gaveta (`from.establishment_id`). */
   cash_register_id?: string | null;
   /**
@@ -2167,6 +2176,8 @@ export type PagamentoDeContasView =
       charges_total: number;
       discount_total: number;
       from: { establishment_id: string | null; bank_account_id: string | null };
+      /** Entrega 2b: de onde saiu cada parte do dinheiro (uma só no pagamento comum); na chave repetida vem dos movimentos gravados (vazia se a baixa não moveu caixa). */
+      origens?: { establishment_id: string | null; bank_account_id: string | null; amount: number }[];
       /** A liquidação que agrupa as baixas (Entrega 2a). */
       settlement_id: string | null;
       payments: PagoView[];
@@ -2193,6 +2204,44 @@ export type PagoView = {
 
 type Pagos = PagoView[];
 
+
+type OrigemGravada = { establishment_id: string | null; bank_account_id: string | null; amount: number };
+type OrigemLida = { lojaId: string | null; contaId: string | null; caixa: string | null; cent: number };
+
+/**
+ * Lê de onde sai o dinheiro (TypeScript puro): `origens` (cada uma com o seu valor em dinheiro) ou, sem elas, o
+ * `from` único (cujo valor o chamador completa com o total). Cada origem é uma loja OU uma conta, e nenhuma repete.
+ */
+function lerOrigens(input: PagarDespesasInput): ActionResult<OrigemLida[]> {
+  if (!Array.isArray(input.origens)) {
+    return ok([
+      {
+        lojaId: idOuNulo(input.from?.establishment_id),
+        contaId: idOuNulo(input.from?.bank_account_id),
+        caixa: idOuNulo(input.cash_register_id),
+        cent: 0,
+      },
+    ]);
+  }
+  if (input.origens.length === 0) return fail("VALIDATION_ERROR", "Informe ao menos uma origem do dinheiro.", 422, "origens");
+  const vistas = new Set<string>();
+  const lidas: OrigemLida[] = [];
+  for (const o of input.origens) {
+    const lojaId = idOuNulo(o?.from?.establishment_id);
+    const contaId = idOuNulo(o?.from?.bank_account_id);
+    if ((lojaId === null) === (contaId === null)) {
+      return fail("VALIDATION_ERROR", "Cada origem é uma loja OU uma conta.", 422, "origens");
+    }
+    if (!numero(o.amount) || centavos(o.amount) <= 0) {
+      return fail("VALIDATION_ERROR", "O valor de cada origem deve ser maior que zero.", 422, "origens");
+    }
+    const id = `${lojaId ? "l" : "c"}:${lojaId ?? contaId}`;
+    if (vistas.has(id)) return fail("VALIDATION_ERROR", "A mesma origem aparece mais de uma vez.", 422, "origens");
+    vistas.add(id);
+    lidas.push({ lojaId, contaId, caixa: idOuNulo(o.cash_register_id) ?? (lojaId ? idOuNulo(input.cash_register_id) : null), cent: centavos(o.amount) });
+  }
+  return ok(lidas);
+}
 
 /** Acha, confere e soma o aberto das contas; recusa (RecusaDespesa) a que não é do ator, ou já foi paga ou cancelada. */
 async function carregarContasDoPagamento(
@@ -2291,9 +2340,7 @@ export async function executarPagamentoDeContas(
   ator: Ator,
   input: PagarDespesasInput,
   opts: { pagoPor: Ator },
-): Promise<{ pagos: Pagos; totalCent: number; pagoEm: Date; settlementId: string }> {
-  const lojaId = idOuNulo(input.from?.establishment_id);
-  const contaId = idOuNulo(input.from?.bank_account_id);
+): Promise<{ pagos: Pagos; totalCent: number; pagoEm: Date; settlementId: string; origens: OrigemGravada[] }> {
   const pagoEm = input.paid_at != null ? input.paid_at : new Date();
   const pagoPor = opts.pagoPor;
   const leitor = tx as unknown as TenantPrismaClient;
@@ -2303,45 +2350,72 @@ export async function executarPagamentoDeContas(
     input.entry_ids,
     input.valores,
   );
+  const comOrigens = Array.isArray(input.origens);
+  const campo = comOrigens ? "origens" : "from";
+  const lidas = lerOrigens(input);
+  if (!lidas.ok) throw new RecusaDespesa(lidas);
+  const origens = lidas.data;
+  if (comOrigens) {
+    const soma = origens.reduce((s, o) => s + o.cent, 0);
+    if (soma !== totalCent) {
+      throw new RecusaDespesa(
+        fail(
+          "TOTAL_MISMATCH",
+          `As origens somam ${brl(soma / 100)} e as contas pedem ${brl(totalCent / 100)} em dinheiro. Confira os valores.`,
+          422,
+          "origens",
+        ),
+      );
+    }
+  } else {
+    origens[0].cent = totalCent;
+  }
   // O dinheiro não atravessa empresas: a conta (ou a gaveta) que paga é da empresa da loja de cada despesa.
   // Nada antes disso impede a combinação: `carregarContasDoPagamento` só confere o vínculo do ator, e a
   // gaveta só é resolvida (turno, saldo) depois, sem olhar de que loja é a despesa.
   for (const c of contas) {
     if (!c.establishment_id) continue;
-    const outraEmpresa = contaId
-      ? await exigirMesmaEmpresa(tx, c.establishment_id, contaId)
-      : lojaId
-        ? await exigirMesmaEmpresaDeLojas(tx, c.establishment_id, lojaId)
-        : null;
-    if (outraEmpresa) throw new RecusaDespesa({ ...outraEmpresa, field: "from" });
+    for (const o of origens) {
+      const outraEmpresa = o.contaId
+        ? await exigirMesmaEmpresa(tx, c.establishment_id, o.contaId)
+        : o.lojaId
+          ? await exigirMesmaEmpresaDeLojas(tx, c.establishment_id, o.lojaId)
+          : null;
+      if (outraEmpresa) throw new RecusaDespesa({ ...outraEmpresa, field: campo });
+    }
   }
 
-  // Da gaveta, o dinheiro sai do turno aberto, e o saldo que vale é o do caixa dele.
-  let turno: { id: string; cash_register_id: string } | null = null;
-  if (lojaId) {
-    const r = await resolverTurno(tx, ator, lojaId, idOuNulo(input.cash_register_id) ?? undefined, "exige");
-    if (!r.ok) throw new RecusaDespesa(r);
-    turno = r.turno;
-  }
-  const saldo = turno
-    ? await saldoDoCaixa(leitor, turno.cash_register_id)
-    : ((await saldosDasContas(leitor)).get(contaId as string) ?? 0);
-  if (turno) {
-    // A gaveta nunca fica negativa.
-    if (saldo < totalCent) {
-      throw new RecusaDespesa(
-        fail(
-          "INSUFFICIENT_CASH",
-          `Saldo insuficiente: há ${brl(saldo / 100)} e as contas somam ${brl(totalCent / 100)}.`,
-          409,
-          "from",
-        ),
-      );
+  // Da gaveta, o dinheiro sai do turno aberto, e o saldo que vale é o do caixa dele. Cada origem confere o seu saldo.
+  const turnos: ({ id: string; cash_register_id: string } | null)[] = [];
+  let saldosDeContas: Map<string, number> | null = null;
+  for (const o of origens) {
+    let turno: { id: string; cash_register_id: string } | null = null;
+    if (o.lojaId) {
+      const r = await resolverTurno(tx, ator, o.lojaId, o.caixa ?? undefined, "exige");
+      if (!r.ok) throw new RecusaDespesa(r);
+      turno = r.turno;
     }
-  } else {
-    // Q402: a conta bancária pode ficar negativa, com confirmação.
-    const negativo = recusaDeSaldoNegativo(saldo, totalCent, input.confirmar_saldo_negativo, "from");
-    if (negativo) throw new RecusaDespesa(negativo);
+    turnos.push(turno);
+    if (o.cent <= 0) continue;
+    if (turno) {
+      // A gaveta nunca fica negativa.
+      const saldo = await saldoDoCaixa(leitor, turno.cash_register_id);
+      if (saldo < o.cent) {
+        throw new RecusaDespesa(
+          fail(
+            "INSUFFICIENT_CASH",
+            `Saldo insuficiente: há ${brl(saldo / 100)} e as contas somam ${brl(o.cent / 100)}.`,
+            409,
+            campo,
+          ),
+        );
+      }
+    } else {
+      // Q402: a conta bancária pode ficar negativa, com confirmação.
+      saldosDeContas ??= await saldosDasContas(leitor);
+      const negativo = recusaDeSaldoNegativo(saldosDeContas.get(o.contaId as string) ?? 0, o.cent, input.confirmar_saldo_negativo, campo);
+      if (negativo) throw new RecusaDespesa(negativo);
+    }
   }
 
   const liquidacao = await tx.emporioSettlement.create({
@@ -2353,59 +2427,91 @@ export async function executarPagamentoDeContas(
     }),
   });
   const pagos: Pagos = [];
+  // Entrega 2b: o dinheiro de cada conta é repartido pelas origens na ordem delas; cada pedaço é uma baixa própria
+  // (com o movimento da sua origem), então estornar a liquidação desfaz cada um. Sem `origens` há um pedaço só.
+  const restoDaOrigem = origens.map((o) => o.cent);
   for (let n = 0; n < contas.length; n++) {
     const c = contas[n];
-    const valor = pagarCent[n] / 100;
-    const liquidou = pagarCent[n] === abertoCent[n];
-    const fp = await tx.financialPayment.create({
-      data: scoped({
+    const pedacos: { o: number; cash: number }[] = [];
+    let falta = dinheiroCent[n];
+    for (let o = 0; o < origens.length && falta > 0; o++) {
+      const leva = Math.min(falta, restoDaOrigem[o]);
+      if (leva <= 0) continue;
+      pedacos.push({ o, cash: leva });
+      restoDaOrigem[o] -= leva;
+      falta -= leva;
+    }
+    // Dinheiro zero (desconto que quita): um pedaço sem movimento, na primeira origem.
+    if (pedacos.length === 0) pedacos.push({ o: 0, cash: 0 });
+    // O ajuste (desconto e encargos) vai no pedaço de mais dinheiro; os outros abatem exatamente o dinheiro deles.
+    const doAjuste = pedacos.reduce((m, p, i) => (p.cash > pedacos[m].cash ? i : m), 0);
+    const principais = pedacos.map((p, i) => (i === doAjuste ? 0 : p.cash));
+    principais[doAjuste] = pagarCent[n] - principais.reduce((s, v) => s + v, 0);
+    if (principais[doAjuste] <= 0) {
+      throw new RecusaDespesa(fail("VALIDATION_ERROR", `O dinheiro da origem não cobre os encargos de "${viewDaConta(c).name}".`, 422, "origens"));
+    }
+    let abatidoCent = 0;
+    for (let k = 0; k < pedacos.length; k++) {
+      const origem = origens[pedacos[k].o];
+      const turno = turnos[pedacos[k].o];
+      const fp = await tx.financialPayment.create({
+        data: scoped({
+          entry_id: c.id,
+          amount: principais[k] / 100,
+          ...(k === doAjuste ? camposDeEncargoParaGravar(ajustes[n]) : {}),
+          paid_at: pagoEm,
+          method: origem.lojaId ? ("dinheiro" as const) : ("outro" as const),
+          settlement_id: liquidacao.id,
+          created_by_user_id: pagoPor.id,
+        }),
+      });
+      abatidoCent += principais[k];
+      // O movimento carrega o DINHEIRO que sai, não o principal (C11). Dinheiro zero (desconto que quita) não move caixa.
+      if (pedacos[k].cash > 0) {
+        await tx.cashMovement.create({
+          data: scoped({
+            establishment_id: origem.lojaId,
+            cash_register_id: turno?.cash_register_id ?? null,
+            cash_session_id: turno?.id ?? null,
+            bank_account_id: origem.contaId,
+            direction: "saida" as const,
+            amount: pedacos[k].cash / 100,
+            origin: "pagamento_despesa" as const,
+            occurred_at: pagoEm,
+            financial_payment_id: fp.id,
+            created_by_user_id: pagoPor.id,
+          }),
+        });
+      }
+      const faltaCent = abertoCent[n] - abatidoCent;
+      pagos.push({
         entry_id: c.id,
-        amount: valor,
-        ...camposDeEncargoParaGravar(ajustes[n]),
-        paid_at: pagoEm,
-        method: lojaId ? ("dinheiro" as const) : ("outro" as const),
-        settlement_id: liquidacao.id,
-        created_by_user_id: pagoPor.id,
-      }),
-    });
-    if (liquidou) {
+        amount: principais[k] / 100,
+        ...encargosDaBaixa(fp),
+        cash_amount: dinheiroDaBaixa(fp),
+        financial_payment_id: fp.id,
+        balance: faltaCent / 100,
+        situation: situacaoDoTitulo(centavos(decToNum(c.amount) ?? 0) / 100, (centavos(decToNum(c.amount) ?? 0) - faltaCent) / 100),
+      });
+    }
+    if (pagarCent[n] === abertoCent[n]) {
       await tx.financialEntry.update({
         where: { id: c.id },
         data: { status: "paid", paid_at: pagoEm, updated_by_user_id: pagoPor.id },
       });
     }
-    // O movimento carrega o DINHEIRO que sai, não o principal (C11). Dinheiro zero (desconto que quita) não move caixa.
-    if (dinheiroCent[n] > 0) {
-      await tx.cashMovement.create({
-        data: scoped({
-          establishment_id: lojaId,
-          cash_register_id: turno?.cash_register_id ?? null,
-          cash_session_id: turno?.id ?? null,
-          bank_account_id: contaId,
-          direction: "saida" as const,
-          amount: dinheiroCent[n] / 100,
-          origin: "pagamento_despesa" as const,
-          occurred_at: pagoEm,
-          financial_payment_id: fp.id,
-          created_by_user_id: pagoPor.id,
-        }),
-      });
-    }
-    const faltaCent = abertoCent[n] - pagarCent[n];
-    pagos.push({
-      entry_id: c.id,
-      amount: valor,
-      ...encargosDaBaixa(fp),
-      cash_amount: dinheiroDaBaixa(fp),
-      financial_payment_id: fp.id,
-      balance: faltaCent / 100,
-      situation: situacaoDoTitulo(centavos(decToNum(c.amount) ?? 0) / 100, (centavos(decToNum(c.amount) ?? 0) - faltaCent) / 100),
-    });
   }
   // Uma linha por conta paga: a da compra aponta a compra, as demais apontam a conta de despesa.
-  const origemNome = lojaId
-    ? `pela gaveta da ${(await tx.establishment.findFirst({ where: { id: lojaId }, select: { name: true } }))?.name ?? "loja"}`
-    : `pela conta ${(await tx.bankAccount.findFirst({ where: { id: contaId as string }, select: { name: true } }))?.name ?? "bancária"}`;
+  const nomesDasOrigens: string[] = [];
+  for (const o of origens) {
+    nomesDasOrigens.push(
+      o.lojaId
+        ? `gaveta da ${(await tx.establishment.findFirst({ where: { id: o.lojaId }, select: { name: true } }))?.name ?? "loja"}`
+        : `conta ${(await tx.bankAccount.findFirst({ where: { id: o.contaId as string }, select: { name: true } }))?.name ?? "bancária"}`,
+    );
+  }
+  const origemNome = origens.length === 1 ? `pela ${nomesDasOrigens[0]}` : `por ${origens.length} origens (${nomesDasOrigens.join(", ")})`;
+  const lojaId = origens[0].lojaId;
   for (let n = 0; n < contas.length; n++) {
     const c = contas[n];
     const v = viewDaConta(c);
@@ -2422,7 +2528,13 @@ export async function executarPagamentoDeContas(
         : `Pagou a conta de despesa ${v.name} (${valor}${falta > 0 ? `, faltam ${dinheiro(falta / 100)}` : ""}) ${origemNome}`,
     });
   }
-  return { pagos, totalCent, pagoEm, settlementId: liquidacao.id };
+  return {
+    pagos,
+    totalCent,
+    pagoEm,
+    settlementId: liquidacao.id,
+    origens: origens.map((o) => ({ establishment_id: o.lojaId, bank_account_id: o.contaId, amount: o.cent / 100 })),
+  };
 }
 
 export async function pagarDespesasAction(
@@ -2452,26 +2564,32 @@ async function pagarDespesas(
 
   const chave = texto(input?.operation_key);
   if (chave && !txExistente) {
-    const repetida = await repeticaoDaChave(db, chave, ids, input.valores);
+    const repetida = await repeticaoDaChave(db, chave, ids, input);
     if (repetida) return repetida;
   }
 
-  const lojaId = idOuNulo(input.from?.establishment_id);
-  const contaId = idOuNulo(input.from?.bank_account_id);
-  if ((lojaId === null) === (contaId === null)) {
+  const comOrigens = Array.isArray(input.origens);
+  const campoDaOrigem = comOrigens ? "origens" : "from";
+  if (!comOrigens && ((idOuNulo(input.from?.establishment_id) === null) === (idOuNulo(input.from?.bank_account_id) === null))) {
     return fail("VALIDATION_ERROR", "Diga de onde sai o dinheiro: uma loja OU uma conta.", 422, "from");
   }
-  if (lojaId) {
-    // O dinheiro da gaveta é da loja: o Financeiro (que passa só em `dinheiro`) paga pela conta bancária.
-    if (!pode(await papelDoEmporio(db, ator), "gestor_da_loja")) {
-      return fail("VALIDATION_ERROR", "O Financeiro paga pela conta bancária; o dinheiro da gaveta é com a loja.", 422, "from");
+  const origensLidas = lerOrigens(input);
+  if (!origensLidas.ok) return origensLidas;
+  for (const o of origensLidas.data) {
+    if (o.lojaId) {
+      // O dinheiro da gaveta é da loja: o Financeiro (que passa só em `dinheiro`) paga pela conta bancária.
+      if (!pode(await papelDoEmporio(db, ator), "gestor_da_loja")) {
+        return fail("VALIDATION_ERROR", "O Financeiro paga pela conta bancária; o dinheiro da gaveta é com a loja.", 422, campoDaOrigem);
+      }
+      const loja = await db.establishment.findFirst({ where: { id: o.lojaId }, select: { id: true } });
+      if (!loja || !(await lojaVisivel(db, ator, o.lojaId))) return fail("NOT_FOUND", "Loja não encontrada.", 404, campoDaOrigem);
+    } else {
+      const conta = await db.bankAccount.findFirst({ where: { id: o.contaId as string }, select: { id: true } });
+      if (!conta) return NAO_ACHADO("Conta", campoDaOrigem);
     }
-    const loja = await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true } });
-    if (!loja || !(await lojaVisivel(db, ator, lojaId))) return fail("NOT_FOUND", "Loja não encontrada.", 404, "from");
-  } else {
-    const conta = await db.bankAccount.findFirst({ where: { id: contaId as string }, select: { id: true } });
-    if (!conta) return NAO_ACHADO("Conta", "from");
   }
+  const lojaId = origensLidas.data[0].lojaId;
+  const contaId = origensLidas.data[0].contaId;
 
   let pagoEm = new Date();
   if (input.paid_at != null) {
@@ -2498,6 +2616,22 @@ async function pagarDespesas(
       if (limite != null && !daConta) {
         const { totalCent, abertoCent, pagarCent, ajustes } = await carregarContasDoPagamento(leitor, ator, ids, input.valores);
         if (totalCent > centavos(decToNum(limite) ?? 0)) {
+          if (comOrigens && origensLidas.data.reduce((s, o) => s + o.cent, 0) !== totalCent) {
+            throw new RecusaDespesa(
+              fail("TOTAL_MISMATCH", "As origens não somam o dinheiro das contas. Confira os valores.", 422, "origens"),
+            );
+          }
+          // O pedido guarda uma origem só: dividir o dinheiro entre origens acima do teto é de quem é da conta.
+          if (comOrigens && origensLidas.data.length > 1) {
+            throw new RecusaDespesa(
+              fail(
+                "PARCIAL_PEDE_CONTA",
+                "Acima do teto, só o dono ou o gerente geral pagam por mais de uma origem. Peça a um deles ou pague por uma origem só para abrir o pedido de aprovação.",
+                422,
+                "origens",
+              ),
+            );
+          }
           // O pedido guarda só as contas e o total: o valor parcial, o desconto e os encargos de cada uma não cabem nele.
           if (pagarCent.some((v, n) => v !== abertoCent[n]) || ajustes.some((a) => a !== null)) {
             throw new RecusaDespesa(
@@ -2513,7 +2647,7 @@ async function pagarDespesas(
           // O saldo continua só conferido na aprovação.
           let caixaDoPedido: string | null = null;
           if (lojaId) {
-            const r = await resolverTurno(tx, ator, lojaId, idOuNulo(input.cash_register_id) ?? undefined, "exige");
+            const r = await resolverTurno(tx, ator, lojaId, origensLidas.data[0].caixa ?? undefined, "exige");
             if (!r.ok) throw new RecusaDespesa(r);
             caixaDoPedido = r.turno?.cash_register_id ?? null;
           }
@@ -2558,13 +2692,14 @@ async function pagarDespesas(
       paid_at: feito.pago.pagoEm.toISOString(),
       ...totaisDosPagos(feito.pago.pagos),
       from: { establishment_id: lojaId, bank_account_id: contaId },
+      origens: feito.pago.origens,
       settlement_id: feito.pago.settlementId,
       payments: feito.pago.pagos,
     });
   } catch (err) {
     // A mesma chave em paralelo: a outra gravou primeiro, e a resposta é a dela (a recusa de "já foi paga" é só o rastro).
     if (chave && !txExistente && (err instanceof RecusaDespesa || ehErroUnico(err))) {
-      const igual = await repeticaoDaChave(db, chave, ids, input.valores);
+      const igual = await repeticaoDaChave(db, chave, ids, input);
       if (igual) return igual;
     }
     if (err instanceof RecusaDespesa) return err.recusa;
@@ -2580,13 +2715,39 @@ async function repeticaoDaChave(
   db: TenantPrismaClient,
   chave: string,
   ids: string[],
-  valores: PagarDespesasInput["valores"],
+  input: PagarDespesasInput,
 ): Promise<ActionResult<PagamentoDeContasView> | null> {
+  const valores = input.valores;
   const gravada = await liquidacaoGravada(db, chave);
   if (!gravada) return null;
+  // As origens pedidas (de onde sai o dinheiro e quanto) têm de ser as gravadas, em qualquer ordem. Sem movimento
+  // gravado (desconto que quita) não há origem para comparar.
+  const pedidas = lerOrigens(input);
+  if (pedidas.ok && (gravada.origens ?? []).length > 0) {
+    const chaveDe = (lojaId: string | null, contaId: string | null) => `${lojaId ?? ""}|${contaId ?? ""}`;
+    const doPedido = new Map(pedidas.data.map((o) => [chaveDe(o.lojaId, o.contaId), o.cent]));
+    const gravadasPorOrigem = new Map((gravada.origens ?? []).map((o) => [chaveDe(o.establishment_id, o.bank_account_id), centavos(o.amount)]));
+    const comValores = Array.isArray(input.origens);
+    const mesmasOrigens =
+      doPedido.size === gravadasPorOrigem.size &&
+      [...doPedido].every(([k, cent]) => gravadasPorOrigem.has(k) && (!comValores || gravadasPorOrigem.get(k) === cent));
+    if (!mesmasOrigens) {
+      return fail("CONFLICT", "Essa chave de operação já foi usada em outro pagamento.", 409, "operation_key");
+    }
+  }
   // O valor pedido é o DINHEIRO da baixa (o principal, quando não há desconto nem encargo); desconto e encargos
   // pedidos também precisam ser os gravados, senão é outro pagamento com a mesma chave.
-  const gravadas = new Map(gravada.payments.map((p) => [p.entry_id, p]));
+  // Uma conta paga por várias origens tem várias baixas: somam-se por conta.
+  const gravadas = new Map<string, { cash_amount: number; discount: number; interest: number; fine: number; other_charges: number }>();
+  for (const p of gravada.payments) {
+    const g = gravadas.get(p.entry_id) ?? { cash_amount: 0, discount: 0, interest: 0, fine: 0, other_charges: 0 };
+    g.cash_amount = (centavos(g.cash_amount) + centavos(p.cash_amount)) / 100;
+    g.discount = (centavos(g.discount) + centavos(p.discount)) / 100;
+    g.interest = (centavos(g.interest) + centavos(p.interest)) / 100;
+    g.fine = (centavos(g.fine) + centavos(p.fine)) / 100;
+    g.other_charges = (centavos(g.other_charges) + centavos(p.other_charges)) / 100;
+    gravadas.set(p.entry_id, g);
+  }
   const mesmasContas = gravadas.size === ids.length && ids.every((i) => gravadas.has(i));
   const mesmosValores = (valores ?? []).every((v) => {
     const g = gravadas.get(v.entry_id);
@@ -2616,7 +2777,16 @@ async function liquidacaoGravada(
   });
   if (!l) return null;
   const baixas = l.payments.filter((p) => centavos(decToNum(p.amount) ?? 0) > 0).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
-  const mov = baixas.flatMap((p) => p.cash_movements)[0];
+  const movimentos = baixas.flatMap((p) => p.cash_movements);
+  const mov = movimentos[0];
+  // As origens gravadas: os movimentos agrupados por loja ou conta, na ordem em que foram gravados.
+  const porOrigem = new Map<string, OrigemGravada>();
+  for (const m of movimentos) {
+    const k = `${m.establishment_id ?? ""}|${m.bank_account_id ?? ""}`;
+    const o = porOrigem.get(k) ?? { establishment_id: m.establishment_id, bank_account_id: m.bank_account_id, amount: 0 };
+    o.amount = (centavos(o.amount) + centavos(decToNum(m.amount) ?? 0)) / 100;
+    porOrigem.set(k, o);
+  }
   const pagos: PagoView[] = baixas.map((p) => {
     const valor = centavos(decToNum(p.entry.amount) ?? 0);
     const pago = p.entry.payments.reduce((s, x) => s + centavos(decToNum(x.amount) ?? 0), 0);
@@ -2635,6 +2805,7 @@ async function liquidacaoGravada(
     paid_at: l.occurred_at.toISOString(),
     ...totaisDosPagos(pagos),
     from: { establishment_id: mov?.establishment_id ?? null, bank_account_id: mov?.bank_account_id ?? null },
+    origens: [...porOrigem.values()],
     settlement_id: l.id,
     replayed: true,
     payments: pagos,
