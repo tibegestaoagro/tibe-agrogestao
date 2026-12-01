@@ -1678,6 +1678,8 @@ export type ContaAPagarView = {
   /** Entrega 2a: aberta (nada pago), parcial ou liquidada, pelo pago líquido (`paid_amount` é o pago, `open_amount` o saldo). */
   situation: Situacao;
   due_date: string | null;
+  /** C19: a previsão de liquidação (AAAA-MM-DD), quando houver; só o fluxo projetado a usa. */
+  expected_on: string | null;
   status: "pending" | "paid" | "cancelled";
   /** Da regra do Vendeu, Pagou ou do frete: a venda que gerou a conta. */
   sale_id: string | null;
@@ -1741,6 +1743,7 @@ function viewDaConta(e: ContaRow, saleNumber: number | null = null): ContaAPagar
     open_amount: aberto / 100,
     situation: situacaoDoTitulo(valorCent / 100, pagoCent / 100),
     due_date: e.due_date ? diaIso(e.due_date) : null,
+    expected_on: e.expected_on ? diaIso(e.expected_on) : null,
     status: e.status as ContaAPagarView["status"],
     sale_id: sve ? sve.sale_id : frete ? e.related_id : null,
     sale_number: frete ? saleNumber : null,
@@ -1826,6 +1829,11 @@ type FiltroDeContasAPagar = {
   sem_vencimento?: boolean;
   /** Só as contas deste centro de custo (folha). */
   cost_center_id?: string;
+  /**
+   * O fluxo projetado (C19): até este dia, pela DATA DO TÍTULO (`expected_on ?? due_date`). Com previsão, só vale ela
+   * (a de fora da janela sai, a de dentro entra mesmo com vencimento fora); sem previsão, o vencimento. Substitui `ate`.
+   */
+  ate_da_projecao?: Date;
   limit?: number;
 };
 
@@ -1860,7 +1868,14 @@ async function filtroDeContasAPagar(
     ...(opts.cost_center_id ? { emporio_cost_center_id: opts.cost_center_id } : {}),
     // C18: o lançamento direto nasce liquidado e nunca é conta a pagar.
     emporio_direct: false,
-    ...(opts.sem_vencimento ? { due_date: null } : Object.keys(vencimento).length > 0 ? { due_date: vencimento } : {}),
+    ...(dataValida(opts.ate_da_projecao)
+      ? // AND, não OR: `filtroDoEmporio` devolve o próprio OR e o espalhamento de `filtros` o sobrescreveria.
+        { AND: [{ OR: [{ expected_on: { lte: opts.ate_da_projecao } }, { expected_on: null, due_date: { lte: opts.ate_da_projecao } }] }] }
+      : opts.sem_vencimento
+        ? { due_date: null }
+        : Object.keys(vencimento).length > 0
+          ? { due_date: vencimento }
+          : {}),
   };
   return ok({
     where: {
@@ -2028,7 +2043,7 @@ export async function resumoDoAPagarAction(
 }
 
 /** `semVisibilidade` acha a conta mesmo de loja fora do vínculo: só para distinguir "não existe" de "não é sua". */
-async function acharContaDoEmporio(
+export async function acharContaDoEmporio(
   db: TenantPrismaClient,
   ator: Ator,
   entryId: unknown,

@@ -111,6 +111,8 @@ type EntradaAberta = {
   emporio_customer_id: string | null;
   amount: unknown;
   due_date: Date | null;
+  /** C19: a previsão de liquidação; o fluxo projetado usa `expected_on ?? effective_due_date`. */
+  expected_on: Date | null;
   created_at: Date;
   sold_at: Date;
   /** Vencimento do fiado lido pela regra (`vencimentoEfetivo`): o fiado antigo sem data própria vale a venda mais o prazo padrão. */
@@ -209,9 +211,11 @@ export async function entradasAbertas(
         emporio_customer_id: e.emporio_customer_id,
         amount: e.amount,
         due_date: e.due_date,
+        expected_on: e.expected_on,
         created_at: e.created_at,
         sold_at: vendidoQuando,
-        effective_due_date: acordo
+        // A parcela de acordo e a conta a receber avulsa têm vencimento próprio (não há venda nem fiado de origem).
+        effective_due_date: acordo || e.category === CATEGORIA_RECEBER_AVULSA
           ? (e.due_date ?? e.created_at)
           : vencimentoEfetivo(
               { due_date: e.due_date, sold_at: hojeEmBrasilia(vendidoQuando), fiado_due_date: fiadoDaVenda.get(e.related_id as string) ?? null },

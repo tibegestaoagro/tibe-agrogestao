@@ -1386,6 +1386,15 @@ export const GROUPS: Group[] = [
 { "data": { "entry_id": "cl...", "origin": "compra", "due_date": "2026-12-10", "status": "pending" }, "meta": {} }`,
       },
       {
+        method: "PUT",
+        path: "/api/v1/emporio/entries/:id/expected-on",
+        auth: "Sessão · emporio:write · Gestor da loja, Financeiro, Gerente geral e Dono (o Vendedor recebe 403)",
+        description: "Prevê (ou limpa, com `expected_on: null`) a liquidação de um título aberto do Empório: fiado, parcela de acordo, conta a receber avulsa ou conta a pagar (RF-FIN-031, C19, C20). Só o fluxo projetado usa a previsão: o vencimento não muda. `reason` é obrigatório, inclusive ao limpar (422 `reason`) e vai só para o Histórico (`titulo.prever`, com antes e depois). Data antes de hoje ou inválida: 422 `expected_on`. Título pago, cancelado ou lançamento direto: 422 `NOT_PENDING` em `entry_id`; título que não é do Empório ou de loja fora do alcance: 404. No fluxo projetado, o título cuja data (previsão ou vencimento) já passou vai para `overdue` (`receivables`, `payables`, `count`), fora das semanas e do saldo.",
+        request: `{ "expected_on": "2026-12-15", "reason": "Cliente combinou o pagamento" }`,
+        response: `200
+{ "data": { "entry_id": "cl...", "expected_on": "2026-12-15" }, "meta": {} }`,
+      },
+      {
         method: "POST",
         path: "/api/v1/emporio/payables/:id/cancel",
         auth: "Sessão · emporio:write · Financeiro, Gerente geral e Dono (o Gestor da loja recebe 403)",

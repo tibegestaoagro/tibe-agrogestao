@@ -10,6 +10,7 @@ import { compararMeses, diaDoMes, mesDaData, primeiroDia, somarMeses, textoDoMes
 import { semanasDaJanela } from "@/lib/emporio/projecao";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { entradasAbertas } from "@/lib/actions/emporio-caixa";
+import { CATEGORIA_RECEBER_AVULSA } from "@/lib/actions/emporio-receber";
 import { contasSemVencimento, type SemVencimentoView } from "@/lib/actions/emporio-relatorios-financeiro";
 import { lerPosicoes } from "@/lib/actions/emporio-financeiro";
 import {
@@ -51,12 +52,16 @@ export type FluxoProjetadoView = {
   closing_balance: number;
   /** As contas pendentes sem vencimento: ficam fora das semanas e do saldo projetado. */
   without_due: SemVencimentoView;
+  /** C19: o título cuja data (previsão ou vencimento) já passou: fora das semanas e do saldo projetado. */
+  overdue: { receivables: number; payables: number; count: number };
   notes: string[];
 };
 
 const NOTA_CONTA = "A conta bancária é da rede inteira e só entra em Todas as lojas.";
 const NOTA_ESTIMATIVA = "Despesas fixas dos meses sem conta gerada são estimativa (as automáticas, com a base de hoje).";
 const NOTA_TETO_DE_CONTAS = "Mais de 5.000 contas pendentes: a soma considera as 5.000 primeiras.";
+const NOTA_ATRASADOS =
+  "Atrasados sem previsão: títulos vencidos, ou com previsão vencida, ficam fora das semanas e do saldo projetado. Dê uma nova previsão a cada um para ele voltar ao fluxo.";
 
 const dia = (d: Date) => d.toISOString().slice(0, 10);
 const centavos = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
@@ -115,10 +120,29 @@ export async function lerFluxoProjetadoAction(
     }
   }
 
-  const abertas = await entradasAbertas(db, { emporio_customer_id: { not: null }, ...ondeLoja });
+  // C19: a data do título é a previsão, quando houver, e o vencimento quando não. O que já passou vai para a faixa dos
+  // atrasados (fora das semanas e do saldo). Vale para fiado, acordo, conta a receber avulsa e conta a pagar; o cheque e
+  // o boleto atrasados seguem na primeira semana (Entregas 3 e 4).
+  const hojeTxt = dia(hoje);
+  const atrasados = { receivables: 0, payables: 0, count: 0 };
+  const dataDoTitulo = (previsao: Date | null, vencimento: Date) => dia(previsao ?? vencimento);
+  const lancar = (d: string, cent: number, ao: (i: number) => void, lado: "receivables" | "payables") => {
+    if (d < hojeTxt) {
+      atrasados[lado] += cent;
+      atrasados.count += 1;
+      return;
+    }
+    const i = semanaDoDia(d);
+    if (i >= 0) ao(i);
+  };
+
+  // Fiado e parcela de acordo, e a conta a receber avulsa com cliente ou de nome livre (aberta, a receber).
+  const abertas = [
+    ...(await entradasAbertas(db, { emporio_customer_id: { not: null }, ...ondeLoja })),
+    ...(await entradasAbertas(db, { emporio_customer_id: null, category: CATEGORIA_RECEBER_AVULSA, ...ondeLoja })),
+  ];
   for (const e of abertas) {
-    const i = semanaDoDia(dia(e.effective_due_date));
-    if (i >= 0) acc[i].fiado += e.open_cent;
+    lancar(dataDoTitulo(e.expected_on, e.effective_due_date), e.open_cent, (i) => (acc[i].fiado += e.open_cent), "receivables");
   }
 
   const cartoes = await db.cardReceivable.findMany({
@@ -153,14 +177,15 @@ export async function lerFluxoProjetadoAction(
   const contas = await listarContasAPagarAction(db, ator, {
     establishment_id: lojaId,
     status: "pending",
-    ate: new Date(hoje.getTime() + days * DIA_MS - 1),
+    ate_da_projecao: new Date(hoje.getTime() + days * DIA_MS - 1),
     limit: TETO_DE_CONTAS_A_PAGAR,
   });
   if (!contas.ok) return contas;
   for (const c of contas.data) {
-    if (!c.due_date) continue;
-    const i = semanaDoDia(c.due_date);
-    if (i >= 0) acc[i].entries += centavos(c.open_amount);
+    const d = c.expected_on ?? c.due_date;
+    if (!d) continue;
+    const cent = centavos(c.open_amount);
+    lancar(d, cent, (i) => (acc[i].entries += cent), "payables");
   }
 
   const estimou = await estimarFixas(db, { lojaId, visiveis, hoje, ultimoDia, semanaDoDia, acc });
@@ -169,6 +194,7 @@ export async function lerFluxoProjetadoAction(
   if (lojaId) notes.push(NOTA_CONTA);
   if (estimou) notes.push(NOTA_ESTIMATIVA);
   if (contas.data.length >= TETO_DE_CONTAS_A_PAGAR) notes.push(NOTA_TETO_DE_CONTAS);
+  if (atrasados.count > 0) notes.push(NOTA_ATRASADOS);
 
   const semVenc = await contasSemVencimento(db, ator, lojaId);
   if (!semVenc.ok) return semVenc;
@@ -199,6 +225,11 @@ export async function lerFluxoProjetadoAction(
     weeks,
     closing_balance: saldo / 100,
     without_due: semVenc.data.view,
+    overdue: {
+      receivables: atrasados.receivables / 100,
+      payables: atrasados.payables / 100,
+      count: atrasados.count,
+    },
     notes,
   });
 }
