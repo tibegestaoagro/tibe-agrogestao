@@ -370,6 +370,51 @@ async function main() {
     const lista4 = await chamar(A.tok, R.checks, "GET", "emporio/checks?status=reapresentado");
     check("a lista filtra por status reapresentado", lista4.status === 200 && (lista4.corpo?.data ?? []).some((c: Dado) => c.id === t7.id), `${lista4.status} ${j(lista4.corpo?.error)}`);
 
+    // ------------------------------------------------------------------ seção 9
+    console.log("\n9. balcão: o cheque da venda leva agência, conta, documento e observação (C22, C23, Q413)");
+    const emitente = { agency: " 0001 ", account: "98765-4", holder_document: CPF, notes: "  entregue pela filha  " };
+
+    // venda_com_cheque_completo_no_balcao_nasce_completo
+    const b1 = await vendaComCheque(A, 80, { number: "9001", bank: "Sicredi", good_for: emDias(15), holder_name: "Emitente Balcão", ...emitente });
+    check("balcão: a venda com os campos novos grava (201)", b1.resp.status === 201, `${b1.resp.status} ${j(b1.resp.corpo?.error)}`);
+    const cb1 = b1.id ? await lerCheque(b1.id) : null;
+    check("balcão: grava agência e conta aparadas", cb1?.agency === "0001" && cb1?.account === "98765-4", j(cb1));
+    check("balcão: grava o CPF só com dígitos e a observação aparada", cb1?.holder_document === "52998224725" && cb1?.notes === "entregue pela filha", j(cb1));
+    const listaB = await chamar(A.tok, R.checks, "GET", "emporio/checks");
+    const vistoB = (listaB.corpo?.data ?? []).find((c: Dado) => c.id === b1.id);
+    check("balcão: o cheque nasce completo (incomplete false)", vistoB?.incomplete === false, j(vistoB));
+    const depB = b1.id ? await depositar(A, b1.id) : null;
+    check("balcão: e deposita sem passar pelo completar", depB?.status === 200 && depB?.corpo?.data?.status === "depositado", `${depB?.status} ${j(depB?.corpo?.error)}`);
+
+    // venda_com_cpf_invalido_no_cheque_recusa
+    const rCpf = await vendaComCheque(A, 80, { holder_name: "Emitente Ruim", holder_document: "529.982.247-26" });
+    check("balcão: CPF com dígito errado recusa 422 em payments", erroDe(rCpf.resp, 422, "payments", "VALIDATION_ERROR"), `${rCpf.resp.status} ${j(rCpf.resp.corpo?.error)}`);
+    const rCnpj = await vendaComCheque(A, 80, { holder_name: "Emitente Ruim", holder_document: "11.222.333/0001-82" });
+    check("balcão: CNPJ com dígito errado recusa 422 em payments", erroDe(rCnpj.resp, 422, "payments"), `${rCnpj.resp.status} ${j(rCnpj.resp.corpo?.error)}`);
+    const rLong = await vendaComCheque(A, 80, { holder_name: "Emitente Ruim", agency: "12345678901" });
+    check("balcão: agência acima de 10 caracteres recusa em payments", erroDe(rLong.resp, 422, "payments"), `${rLong.resp.status} ${j(rLong.resp.corpo?.error)}`);
+    check("balcão: a recusa não deixou cheque nem venda", (await P.emporioCheck.count({ where: { holder_name: "Emitente Ruim" } })) === 0);
+
+    // venda_sem_os_campos_novos_continua_gravando_a_completar
+    const b3 = await vendaComCheque(A, 60, { holder_name: "Emitente Sem Campos", number: "9003", bank: "Sicredi", good_for: emDias(9) });
+    const cb3 = b3.id ? await lerCheque(b3.id) : null;
+    check("balcão: sem os campos novos a venda grava (201)", b3.resp.status === 201, `${b3.resp.status} ${j(b3.resp.corpo?.error)}`);
+    check("balcão: os quatro ficam nulos e o cheque é A completar", cb3?.agency === null && cb3?.account === null && cb3?.holder_document === null && cb3?.notes === null &&
+      ((await chamar(A.tok, R.checks, "GET", "emporio/checks")).corpo?.data ?? []).find((c: Dado) => c.id === b3.id)?.incomplete === true, j(cb3));
+
+    // editar_venda_preserva_os_campos_do_emitente
+    const R2 = { replace: () => import("@/app/api/v1/emporio/sales/[id]/replace/route") };
+    const b4 = await vendaComCheque(A, 70, { holder_name: "Emitente Edição", number: "9004", bank: "Sicredi", good_for: emDias(12), ...emitente });
+    const corpoEdicao = {
+      operation_key: chave("edicao"), establishment_id: A.loja, cash_register_id: A.reg, customer_id: A.cliente,
+      items: [{ emporio_product_id: A.prodId, presentation_id: A.presId, quantity: 7 }], reason: "teste M148",
+      payments: [{ kind: "cheque", amount: 70, check: { holder_name: "Emitente Edição", number: "9004", bank: "Sicredi", good_for: emDias(12), ...emitente } }],
+    };
+    const ed = await chamar(A.tok, R2.replace, "POST", `emporio/sales/${b4.resp.corpo?.data?.id}/replace`, corpoEdicao, String(b4.resp.corpo?.data?.id));
+    check("editar a venda reenviando os campos do emitente: 2xx", ed.status >= 200 && ed.status < 300, `${ed.status} ${j(ed.corpo?.error)}`);
+    const novoCh = await P.emporioCheck.findFirst({ where: { sale_id: ed.corpo?.data?.id } });
+    check("a venda nova leva agência, conta, CPF e observação", novoCh?.agency === "0001" && novoCh?.account === "98765-4" && novoCh?.holder_document === "52998224725" && novoCh?.notes === "entregue pela filha", j(novoCh));
+
     // ------------------------------------------------------------------ seção 7
     console.log("\n7. isolamento");
     const cruzado = await patch(B, v.id, { agency: "0009" });

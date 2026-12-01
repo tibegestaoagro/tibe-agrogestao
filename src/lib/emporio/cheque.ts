@@ -1,3 +1,5 @@
+import { cnpjValido, cpfValido } from "@/lib/contatos/cadastro";
+
 /**
  * Cheque "A completar" (C22 a C24, Q413): é calculado, nunca gravado.
  * Vale para `recebido` e `reapresentado`: depositado em diante já passou pela
@@ -31,7 +33,46 @@ export function campoFaltante(c: Omit<DadosDoCheque, "status">): string | null {
   return null;
 }
 
-export const NA_CARTEIRA = ["recebido", "reapresentado"];
+/** C23: só dígitos (11 ou 14), com a máscara aceita na entrada e o dígito verificador conferido localmente. */
+export function documentoDoEmitente(v: string): string | null {
+  const d = v.replace(/\D/g, "");
+  if (d.length === 11) return cpfValido(d) ? d : null;
+  if (d.length === 14) return cnpjValido(d) ? d : null;
+  return null;
+}
+
+export type CamposDoEmitente = { agency: string | null; account: string | null; holder_document: string | null; notes: string | null };
+
+/**
+ * Os quatro campos do emitente (C22, C23), lidos por um validador só: o completar, o cheque do fiado e o do balcão.
+ * Todos opcionais (Q413); o que vem é aparado, o documento sai só com dígitos e o que for inválido recusa com o `field`
+ * do próprio campo (quem chama troca pelo nome do caminho dele, se for outro).
+ */
+export function lerCamposDoEmitente(dado: {
+  agency?: unknown;
+  account?: unknown;
+  holder_document?: unknown;
+  notes?: unknown;
+}): ({ ok: true } & CamposDoEmitente) | { ok: false; field: "agency" | "account" | "holder_document" | "notes"; message: string } {
+  const limpo = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const agency = limpo(dado.agency);
+  const account = limpo(dado.account);
+  const notes = limpo(dado.notes);
+  const bruto = limpo(dado.holder_document);
+  if (agency !== null && agency.length > 10) return { ok: false, field: "agency", message: "A agência do cheque aceita até 10 caracteres." };
+  if (account !== null && account.length > 20) return { ok: false, field: "account", message: "A conta do cheque aceita até 20 caracteres." };
+  if (notes !== null && notes.length > 500) return { ok: false, field: "notes", message: "A observação do cheque aceita até 500 caracteres." };
+  let holder_document: string | null = null;
+  if (bruto !== null) {
+    holder_document = documentoDoEmitente(bruto);
+    if (holder_document === null) {
+      return { ok: false, field: "holder_document", message: "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para o emitente do cheque." };
+    }
+  }
+  return { ok: true, agency, account, holder_document, notes };
+}
+
+export const NA_CARTEIRA =["recebido", "reapresentado"];
 
 /** A situação do cheque em palavras, para as recusas. */
 export const NOME_DO_STATUS: Record<string, string> = {

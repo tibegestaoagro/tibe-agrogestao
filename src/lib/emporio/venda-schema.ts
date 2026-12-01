@@ -79,6 +79,11 @@ export const pagamentoDeVendaSchema = z.object({
       bank: z.string().nullish(),
       good_for: dataIso.nullish(),
       holder_name: z.string().nullish(),
+      /** Entrega 3 (C22, Q413): opcionais; a action confere o CPF/CNPJ e os tamanhos. */
+      agency: z.string().nullish(),
+      account: z.string().nullish(),
+      holder_document: z.string().nullish(),
+      notes: z.string().nullish(),
     })
     .nullish(),
   /** Boleto (Q278): vencimento obrigatório (a action recusa se faltar ou for antes da venda) e número opcional. */

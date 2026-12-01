@@ -84,7 +84,7 @@ export default async function LancamentoPage({
   const baixas = await db.financialPayment.findMany({
     where: { entry_id: e.id },
     orderBy: [{ paid_at: "asc" }, { created_at: "asc" }],
-    include: { reversals: { select: { amount: true } } },
+    include: { reversals: { select: { amount: true } }, passed_checks: { select: { id: true } } },
   });
   const valorDoLancamento = decToNum(e.amount) ?? 0;
   const pago = pagoLiquido(baixas);
@@ -123,10 +123,12 @@ export default async function LancamentoPage({
   );
   const porId = new Map(baixas.map((b) => [b.id, b]));
   // Baixa paga com cheque no fiado carrega `emporio_check_id` (R1) e não moveu dinheiro: a coluna Dinheiro diz "Cheque"
-  // em vez de mostrar o valor do cheque como se fosse caixa. A baixa da despesa paga com cheque repassado NÃO se
-  // reconhece por aqui: o elo é `EmporioCheck.passed_payment_id`, que nenhuma view expõe (pendência relatada).
-  const comCheque = (chequeId: string | null, estornaId: string | null) =>
-    chequeId !== null || (estornaId !== null && (porId.get(estornaId)?.emporio_check_id ?? null) !== null);
+  // em vez de mostrar o valor do cheque como se fosse caixa. A baixa da despesa paga com cheque repassado se reconhece
+  // pelo elo inverso `EmporioCheck.passed_payment_id` (`passed_checks`); o estorno dela herda o rótulo da baixa estornada.
+  const baixaComCheque = (b: { emporio_check_id: string | null; passed_checks: { id: string }[] } | undefined) =>
+    b !== undefined && (b.emporio_check_id !== null || b.passed_checks.length > 0);
+  const comCheque = (b: { id: string; emporio_check_id: string | null; reverses_payment_id: string | null; passed_checks: { id: string }[] }) =>
+    baixaComCheque(b) || (b.reverses_payment_id !== null && baixaComCheque(porId.get(b.reverses_payment_id)));
 
   return (
     <div className="space-y-6">
@@ -279,7 +281,7 @@ export default async function LancamentoPage({
                       )}
                     </TableCell>
                     <TableCell className={ehEstorno ? "whitespace-nowrap text-perigo-tinta" : "whitespace-nowrap"}>
-                      {comCheque(b.emporio_check_id, b.reverses_payment_id) ? "Cheque" : reaisBr(dinheiroDaBaixa(b))}
+                      {comCheque(b) ? "Cheque" : reaisBr(dinheiroDaBaixa(b))}
                     </TableCell>
                     {podeEscrever && (
                       <TableCell>

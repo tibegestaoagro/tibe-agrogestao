@@ -29,14 +29,14 @@ import {
 } from "@/lib/actions/emporio-cartoes";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { diferencas, dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
-import { campoFaltante, chequeIncompleto, NOME_DO_STATUS, ordenarCarteira, ROTULO_DO_CAMPO } from "@/lib/emporio/cheque";
+import { campoFaltante, chequeIncompleto, lerCamposDoEmitente, NOME_DO_STATUS, ordenarCarteira, ROTULO_DO_CAMPO } from "@/lib/emporio/cheque";
 import { diaUtc, vencimentoEfetivo } from "@/lib/emporio/fiado";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
 import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
 import { CATEGORIA_RECEBER_AVULSA } from "@/lib/actions/emporio-receber";
 import { contaPixDisponivelParaLoja } from "@/lib/emporio/conta-pix";
-import { cnpjValido, cpfValido, normalizarCnpj } from "@/lib/contatos/cadastro";
+import { cnpjValido, normalizarCnpj } from "@/lib/contatos/cadastro";
 import { dataBr } from "@/lib/emporio/datas";
 import { chaveDaLiquidacaoDeReceber, chavesDaLiquidacao } from "@/lib/emporio/chave-da-liquidacao";
 import { estornarBaixaSemDinheiroNaTransacao } from "@/lib/actions/emporio-estornos";
@@ -914,35 +914,25 @@ function lerChequeDaLinha(c: ChequeDaLinha | null | undefined): ActionResult<Che
   const dado = c ?? {};
   const numeroDoCheque = limpo(dado.number);
   const banco = limpo(dado.bank);
-  const agencia = limpo(dado.agency);
-  const conta = limpo(dado.account);
   const titular = limpo(dado.holder_name) ?? "";
-  const observacao = limpo(dado.notes);
-  const documentoBruto = limpo(dado.holder_document);
   const campo = (msg: string) => fail("VALIDATION_ERROR", msg, 422, "linhas");
   if (numeroDoCheque !== null && numeroDoCheque.length > 30) return campo("O número do cheque aceita até 30 caracteres.");
   if (banco !== null && banco.length > 60) return campo("O banco do cheque aceita até 60 caracteres.");
   if (titular.length > 120) return campo("O nome do titular do cheque aceita até 120 letras.");
-  if (agencia !== null && agencia.length > 10) return campo("A agência do cheque aceita até 10 caracteres.");
-  if (conta !== null && conta.length > 20) return campo("A conta do cheque aceita até 20 caracteres.");
-  if (observacao !== null && observacao.length > 500) return campo("A observação do cheque aceita até 500 caracteres.");
-  let documento: string | null = null;
-  if (documentoBruto !== null) {
-    documento = documentoDoEmitente(documentoBruto);
-    if (documento === null) return campo("Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para o emitente do cheque.");
-  }
+  const emitente = lerCamposDoEmitente(dado);
+  if (!emitente.ok) return campo(emitente.message);
   if (dado.good_for !== null && dado.good_for !== undefined && !dataValida(dado.good_for)) {
     return campo("Informe uma data válida para o bom para do cheque.");
   }
   return ok({
     number: numeroDoCheque,
     bank: banco,
-    agency: agencia,
-    account: conta,
+    agency: emitente.agency,
+    account: emitente.account,
     holder_name: titular,
-    holder_document: documento,
+    holder_document: emitente.holder_document,
     good_for: dataValida(dado.good_for) ? dado.good_for : null,
-    notes: observacao,
+    notes: emitente.notes,
   });
 }
 
@@ -2830,14 +2820,6 @@ export async function depositarChequeAction(
 
 const NAO_APAGA = "Não dá para apagar: troque por outro valor.";
 
-/** C23: só dígitos (11 ou 14), com a máscara aceita na entrada e o dígito verificador conferido localmente. */
-function documentoDoEmitente(v: string): string | null {
-  const d = v.replace(/\D/g, "");
-  if (d.length === 11) return cpfValido(d) ? d : null;
-  if (d.length === 14) return cnpjValido(d) ? d : null;
-  return null;
-}
-
 /**
  * Completar ou corrigir (Q354, Q355, C22): em `recebido` e `reapresentado`. Pode deixar vazio o que
  * ainda falta; não apaga o que já tem (a observação é opcional e pode sair) nem esvazia o nome.
@@ -2871,10 +2853,6 @@ export async function completarChequeAction(
   const numero = limpo(dado.number);
   const banco = limpo(dado.bank);
   const titular = limpo(dado.holder_name);
-  const agencia = limpo(dado.agency);
-  const conta = limpo(dado.account);
-  const observacao = limpo(dado.notes);
-  const documentoBruto = limpo(dado.holder_document);
   if (informou(dado.holder_name) && titular === null) return fail("VALIDATION_ERROR", NAO_APAGA, 422, "holder_name");
   if (numero !== null && numero.length > 30) {
     return fail("VALIDATION_ERROR", "O número do cheque aceita até 30 caracteres.", 422, "number");
@@ -2885,22 +2863,9 @@ export async function completarChequeAction(
   if (titular !== null && titular.length > 120) {
     return fail("VALIDATION_ERROR", "O nome do titular do cheque aceita até 120 letras.", 422, "holder_name");
   }
-  if (agencia !== null && agencia.length > 10) {
-    return fail("VALIDATION_ERROR", "A agência do cheque aceita até 10 caracteres.", 422, "agency");
-  }
-  if (conta !== null && conta.length > 20) {
-    return fail("VALIDATION_ERROR", "A conta do cheque aceita até 20 caracteres.", 422, "account");
-  }
-  if (observacao !== null && observacao.length > 500) {
-    return fail("VALIDATION_ERROR", "A observação do cheque aceita até 500 caracteres.", 422, "notes");
-  }
-  let documento: string | null = null;
-  if (documentoBruto !== null) {
-    documento = documentoDoEmitente(documentoBruto);
-    if (documento === null) {
-      return fail("VALIDATION_ERROR", "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para o emitente.", 422, "holder_document");
-    }
-  }
+  const emitente = lerCamposDoEmitente(dado);
+  if (!emitente.ok) return fail("VALIDATION_ERROR", emitente.message, 422, emitente.field);
+  const { agency: agencia, account: conta, notes: observacao, holder_document: documento } = emitente;
   const dataInformada = dado.good_for !== null && dado.good_for !== undefined;
   if (dataInformada && !(dado.good_for instanceof Date && !Number.isNaN(dado.good_for.getTime()))) {
     return fail("VALIDATION_ERROR", "Informe uma data válida.", 422, "good_for");
@@ -2917,7 +2882,7 @@ export async function completarChequeAction(
         ["bank", dado.bank, banco, c.bank],
         ["agency", dado.agency, agencia, c.agency],
         ["account", dado.account, conta, c.account],
-        ["holder_document", dado.holder_document, documentoBruto, c.holder_document],
+        ["holder_document", dado.holder_document, documento, c.holder_document],
       ];
       for (const [campo, bruto, limpoNovo, atual] of apagaIndevido) {
         if (informou(bruto) && limpoNovo === null && atual !== null) {
