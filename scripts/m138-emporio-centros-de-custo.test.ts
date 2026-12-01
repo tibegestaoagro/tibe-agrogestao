@@ -215,6 +215,29 @@ async function main() {
     check("entries_count da folha na árvore = 60 (inclui cancelados)", porNome(await arvore(), "Marketing").entries_count === 60);
     check("centro que não existe: 404", (await chamar(O, R.lancs, "GET", "emporio/cost-centers/x/entries", undefined, "nao-existe")).status === 404);
 
+    console.log("\nSeção 7b: lançamentos do centro por papel (dinheiro das lojas)");
+    const centroLojas = await chamar(O, R.lista, "POST", "emporio/cost-centers", { name: "Por loja", parent_id: raizD.id });
+    const idLojas = centroLojas.corpo.data.id as string;
+    const lanc = (establishment_id: string | null, category: string) => ({
+      tenant_id: M.tenantId, entry_type: "expense" as const, category, amount: 10, due_date: new Date(base), status: "pending" as const, emporio_cost_center_id: idLojas, establishment_id,
+    });
+    await prisma.financialEntry.createMany({
+      data: [lanc(M.lojaId, "L1a"), lanc(M.lojaId, "L1b"), lanc(M.loja2Id, "L2"), lanc(null, "Sem loja")],
+    });
+    const verCats = async (tok: string) => {
+      const r = await chamar(tok, R.lancs, "GET", "emporio/cost-centers/x/entries", undefined, idLojas);
+      return { status: r.status, cats: ((r.corpo.data?.items ?? []) as Dado[]).map((e) => e.category).sort() };
+    };
+    const dono = await verCats(O);
+    check("Dono vê os 4 lançamentos (todas as lojas e o sem loja)", dono.status === 200 && dono.cats.join() === "L1a,L1b,L2,Sem loja", j(dono));
+    const fin = await verCats(M.tok.financeiro);
+    check("Financeiro vê os 4 lançamentos", fin.status === 200 && fin.cats.length === 4, j(fin));
+    const gest = await verCats(M.tok.gestor);
+    check("Gestor da loja 1 vê só os da loja 1 (sem os da loja 2 nem o sem loja)", gest.status === 200 && gest.cats.join() === "L1a,L1b", j(gest));
+    check("Vendedor não lê os lançamentos: 403", (await verCats(M.tok.vendedor)).status === 403);
+    check("Caixa não lê os lançamentos do centro por loja: 403", (await verCats(M.tok.caixa)).status === 403);
+    check("entries_count na árvore segue o total (4), mesmo para o Gestor", ((await chamar(M.tok.gestor, R.lista, "GET", "emporio/cost-centers")).corpo.data as Dado[]).find((c) => c.id === idLojas)?.entries_count === 4);
+
     console.log("\nSeção 8: exigirFolhaAtiva (a regra INV-CC-01 para quem lança)");
     const { exigirFolhaAtiva } = await import("@/lib/actions/emporio-centros-de-custo");
     const dbA = prismaForTenant(M.tenantId);
@@ -322,7 +345,9 @@ async function mundo(prisma: Dado, prismaForTenant: Dado, runSerializableTenantT
   const gestor = await mk("gestor", "OPERADOR", { emporio_role: "gestor", emporio_keys: [] });
   const financeiro = await mk("fin", "OPERADOR", papelFinanceiro());
   const caixa = await mk("caixa", "OPERADOR", { emporio_role: "caixa", emporio_keys: [] });
-  for (const u of [gestor, caixa]) {
+  const vendedor = await mk("vend", "OPERADOR", { emporio_role: "vendedor", emporio_keys: [] });
+  const loja2 = await prisma.establishment.create({ data: { tenant_id: t.id, name: `Loja ${rotulo} 2` } });
+  for (const u of [gestor, caixa, vendedor]) {
     await prisma.userEstablishment.create({ data: { tenant_id: t.id, user_id: u.id, establishment_id: loja.id } });
   }
   const token = async (u: { email: string }) =>
@@ -334,7 +359,9 @@ async function mundo(prisma: Dado, prismaForTenant: Dado, runSerializableTenantT
   return {
     tenantId: t.id as string,
     ownerAtor: { id: owner.id as string, role: "OWNER" as const },
-    tok: { owner: await token(owner), gestor: await token(gestor), financeiro: await token(financeiro), caixa: await token(caixa) },
+    lojaId: loja.id as string,
+    loja2Id: loja2.id as string,
+    tok: { owner: await token(owner), gestor: await token(gestor), financeiro: await token(financeiro), caixa: await token(caixa), vendedor: await token(vendedor) },
   };
 }
 

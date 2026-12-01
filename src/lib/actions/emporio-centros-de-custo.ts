@@ -4,7 +4,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { dataCalendario, diaIsoEmBrasilia } from "@/lib/dia-calendario";
 import { runSerializableTenantTransaction } from "@/lib/financial";
-import { exigir } from "@/lib/emporio/papel";
+import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { garantirEstruturaDoEmporio } from "@/lib/emporio/estrutura";
 import { proximoNumero } from "@/lib/emporio/numeracao";
@@ -516,17 +516,25 @@ export async function lancamentosDoCentroAction(
   id: string,
   input: { cursor?: string } = {},
 ): Promise<ActionResult<{ items: LancamentoDoCentroView[]; next_cursor: string | null }>> {
-  const neg = await exigir(db, ator, "fora_do_caixa", "ver os lançamentos de um centro de custo");
+  // Dinheiro de todas as lojas: Dono, Gerente geral e Financeiro. O Gestor lê só o das lojas dele
+  // (lançamento sem loja fica de fora); Vendedor, Caixa e quem não tem função recebem 403.
+  const neg = await exigirUma(db, ator, ["dinheiro", "gestor_da_loja"], "ver os lançamentos de um centro de custo");
   if (neg) return neg;
+  const contexto = await papelDoEmporio(db, ator);
+  const soLojas = pode(contexto, "dinheiro") ? null : [...(contexto.lojas ?? [])];
+  const filtroLoja = soLojas ? { establishment_id: { in: soLojas } } : {};
   const no = await db.emporioCostCenter.findFirst({ where: { id }, select: { id: true } });
   if (!no) return NAO_ACHADO();
   const cursor = input?.cursor;
   if (cursor !== undefined && cursor !== "") {
-    const existe = await db.financialEntry.findFirst({ where: { id: cursor, emporio_cost_center_id: id }, select: { id: true } });
+    const existe = await db.financialEntry.findFirst({
+      where: { id: cursor, emporio_cost_center_id: id, ...filtroLoja },
+      select: { id: true },
+    });
     if (!existe) return fail("VALIDATION_ERROR", "A página pedida não existe mais. Recarregue a lista.", 422, "cursor");
   }
   const linhas = await db.financialEntry.findMany({
-    where: { emporio_cost_center_id: id },
+    where: { emporio_cost_center_id: id, ...filtroLoja },
     orderBy: [{ due_date: { sort: "desc", nulls: "last" } }, { created_at: "desc" }, { id: "desc" }],
     take: POR_PAGINA_LANCAMENTOS + 1,
     ...(cursor ? { cursor: { id: cursor }, skip: 0 } : {}),
