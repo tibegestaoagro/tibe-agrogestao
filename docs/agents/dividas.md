@@ -148,7 +148,7 @@ redescobertos como defeito.
 | 2.67 | **fechada em 10/11/2026** (a `m107` ganhou a conta paga, o Gestor abaixo e o Dono acima do teto, o 403 do Vendedor e do Caixa; data de pagamento futura recusada na action; a avulsa sem descrição vira "Conta avulsa de <fornecedor ou Outros>" no pedido; o estado `caixa` do formulário não estava morto, é o caixa escolhido): miúdos da conta a pagar avulsa (revisão de 10/11/2026): a `m107` compara o Resultado só com a conta pendente (falta com a paga) e não prova o Gestor pagando abaixo do teto, o Dono acima do teto nem o 403 por papel sem permissão; `paid_at` no futuro só é barrado pela validação interna; estado `caixa` morto em `conta-avulsa-form.tsx`; o nome da conta avulsa sem descrição no aviso de pedido cai na regra genérica | conta avulsa, 10/11/2026 | completar a `m107` e limpar o formulário quando o arquivo for mexido |
 | 2.66 | miúdos de desfazer acordo e recalcular o mês: uma conta do mês cancelada à mão fica fora da soma do recálculo (o mês volta a somar o valor inteiro do modelo nas contas novas); o acordo desfeito aparece na ficha só com a data e o motivo, sem as parcelas e as origens que tinha | revisão de 10/11/2026, Q275, Q277 | decidir com o usuário se a conta cancelada à mão conta como parte paga do mês, e se o acordo desfeito mostra o detalhe |
 
-### 2.78 a 2.97: Documento Mestre do Empório, o que espera a Agromax
+### 2.78 a 2.103: Documento Mestre do Empório, o que espera a Agromax
 
 O Documento Mestre (30/11/2026, fora do git) está sendo construído pela
 [spec](../superpowers/specs/2026-11-30-emporio-financeiro-mestre-design.md)
@@ -159,28 +159,43 @@ ficam abertas, e cada uma diz o que o sistema faz até a resposta. As dívidas
 2.28 (OFX), 2.30 (DRE) e 2.31 (juros e multa) entram nas entregas 5, 7 e 4
 do roteiro.
 
-| # | pergunta para a Agromax | até a resposta | spec |
+**Respondidas em 01/12/2026** (caderno de 26 decisões, A01 a A26, registrado
+na spec §11). Nova mensagem enviada pelo usuário à Laiza (Agromax) em 01/12,
+14:08, com os pontos 2.98 a 2.103.
+
+| # | pergunta | resposta (spec §11) | situação |
 |---|---|---|---|
-| 2.78 | quantos CNPJs, e quais lojas e contas bancárias em cada | uma empresa por conta (C3) | §6.1, Q398 |
-| 2.79 | custo médio por loja (como hoje) ou por CNPJ (o documento) | por loja | Q407 |
-| 2.80 | transferência e compensação entre empresas com obrigação de restituir, posição por par de CNPJs, validade jurídica (RF-FIN-017 a 020) | operação entre empresas recusada | Q410 |
-| 2.81 | contas no recebimento do fiado: todas as ativas da empresa (RF-FIN-003) ou a Q311 | Q311 | Q410 |
-| 2.82 | juros e multa: taxa, multa, carência, pró-rata, precedência (RF-FIN-016) | mecanismo desligado | Q405 |
-| 2.83 | quem fecha e reabre o fechamento financeiro e o econômico | Dono e Financeiro | Q404 |
-| 2.84 | regime de impostos de cada CNPJ e deduções sobre a venda | "não informado" na DRE | Q406 |
-| 2.85 | calendário comercial e feriados por loja; meses da safra | segunda a sábado, safra sem definir | Q406 |
-| 2.86 | limites das classes da curva ABC | 80/95 | Q406 |
-| 2.87 | fonte do custo de reposição | última compra | §6.8 |
-| 2.88 | custo de entrada com desconto, bonificação e impostos da nota (depende do XML, 2.34) | item mais frete rateado | §6.8 |
-| 2.89 | classificação econômica inicial de cada subcentro; existe depreciação | o usuário classifica; sem depreciação | §6.2 |
-| 2.90 | árvore inicial de centros de custo | só os nós de sistema e "A classificar" | §6.2 |
-| 2.91 | dados obrigatórios do cheque (agência, conta, CPF/CNPJ do emitente) | opcionais | §6.4 |
-| 2.92 | repasse de cheque a fornecedor e reapresentação: confirmar o uso real | construídos (entrega 3) | §6.4 |
-| 2.93 | recorrente a receber: um caso real | construído (entrega 4) | §6.5 |
-| 2.94 | OFX: bancos e um arquivo de exemplo de cada | leitor genérico, provado com arquivo montado | §6.6 |
-| 2.95 | requisitos de centros de custo anteriores ao nº 100, os intervalos agrupados (RF-CC-106-111, RN-CC-114-120), o inventário mestre v1.0 e o caderno v0.1 | o que está no documento | Q410 |
-| 2.96 | itens de tela que a Agromax cobrar à letra na homologação (RN-CC-100 a 126, RF-CC-143 a 164) | intenção no kit | Q403 |
-| 2.97 | formato da homologação por requisito e quem preenche o registro | suíte, roteiro e juiz de cada entrega | §8 |
+| 2.78 | CNPJs, lojas e contas | 4 CNPJs na Agromax, 3 na Central do Milho (A01) | **parcial**: falta a relação loja e conta por CNPJ (2.99) |
+| 2.79 | custo médio por loja ou CNPJ | por pessoa jurídica, MOC e BLOCO B juntas (A03) | respondida; Entrega 7, com migração |
+| 2.80 | transferência e compensação entre empresas | só dentro do grupo, com obrigação de devolver (A04 a A06) | respondida; Entrega 4 |
+| 2.81 | contas no fiado | conta compartilhada na mesma raiz (A07) | respondida |
+| 2.82 | juros e multa | estrutura confirmada, taxas com validação legal (A11) | **parcial**: segue desligado |
+| 2.83 | quem fecha e reabre | Dono e Financeiro, quatro permissões (A15) | respondida; Entrega 6 |
+| 2.84 | regime e deduções | regimes por CNPJ; parâmetros do contador (A16, A17) | **parcial**: falta o contador |
+| 2.85 | calendário, feriados, safra | segunda a sexta, feriados e exceção por loja; safra livre (A18 a A20) | **parcial**: faltam as datas de safra |
+| 2.86 | curva ABC | 80/15/5 configurável, três critérios (A21) | respondida |
+| 2.87 | custo de reposição | escolha entre última compra e médio (A22) | respondida |
+| 2.88 | custo de entrada | definição de custo efetivo (A23) | **parcial**: faltam XML e contador |
+| 2.89 | classificação e depreciação | proposta na planilha; depreciação existe (A10) | **parcial**: aprovação da planilha (2.101) |
+| 2.90 | árvore inicial | 12 centros aprovados, folhas em proposta (A09, A10) | **parcial**: aprovação da planilha (2.101) |
+| 2.91 | dados do cheque | obrigatórios (A12) | respondida; Entrega 3 |
+| 2.92 | repasse e reapresentação | mantidos (A12) | respondida |
+| 2.93 | recorrente a receber | não há hoje; mantém sem cadastro (A13) | respondida |
+| 2.94 | OFX | Bradesco e Banco do Brasil (A14) | **parcial**: faltam os arquivos (2.103) |
+| 2.95 | requisitos CC antes do 100 | pendência da Agromax | aberta (2.102) |
+| 2.96 | tela à letra | tempos obrigatórios, aparência livre (A25) | respondida; revê a Q403, decisão do usuário sobre quando |
+| 2.97 | homologação | registro por requisito, Agromax aprova, contador valida (A26) | respondida |
+
+Perguntas novas (enviadas em 01/12):
+
+| # | pergunta | até a resposta |
+|---|---|---|
+| 2.98 | as mesmas pessoas operam os dois grupos? (Central do Milho é outra conta no Tibé; árvore e consolidação únicas pedem juntar as contas) | duas contas: cada conta é um grupo; árvore copiada com os mesmos códigos; sem nível geral gerencial |
+| 2.99 | qual loja e qual conta bancária pertencem a cada CNPJ | uma empresa na conta Da Mata |
+| 2.100 | CNPJ da Central do Milho MOC | loja sem CNPJ próprio |
+| 2.101 | quem aprova a planilha de subcentros, e quando | árvore só com os nós de sistema |
+| 2.102 | requisitos de centros de custo anteriores ao nº 100 (tempos RN-CC-100 a 126) | intenção no kit |
+| 2.103 | OFX de exemplo dos dois bancos, XML de fornecedores, datas das safras | leitor genérico; custo como hoje; safra sem definir |
 
 ## 3. Rede de segurança com furo
 

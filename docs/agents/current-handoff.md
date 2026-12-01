@@ -31,7 +31,7 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   [2026-11-30-emporio-financeiro-mestre-design.md](../superpowers/specs/2026-11-30-emporio-financeiro-mestre-design.md)
   (Q398 a Q411, C1 a C7). Roteiro das sete entregas:
   [2026-11-30-emporio-mestre-roteiro.md](../superpowers/plans/2026-11-30-emporio-mestre-roteiro.md).
-  As 20 perguntas da Agromax são as dívidas 2.78 a 2.97.
+  Perguntas da Agromax: dívidas 2.78 a 2.103 (respostas de 01/12 na spec §11).
 
   **Entrega 1 (empresa e centros de custo): EM PRODUÇÃO desde 01/12**
   (migração `20261130120000_emporio_empresa_e_centros` no Neon com
@@ -54,21 +54,17 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   fechada.
 
   **Respostas da Agromax (01/12, `docs/ajustes-financeiro-emporio/_respostas/`,
-  fora do git): revisadas.** Caderno com 26 decisões (prevalece); a v2 do
-  Documento Mestre é a v1 mais as mesmas decisões, critérios de homologação e
-  pendências; planilha com 12 centros aprovados e 145 folhas em proposta.
-  Respondem quase todas as 2.78 a 2.97 (ainda não registradas na spec nem nas
-  dívidas). Mudam o feito: 4 CNPJs no Grupo Agromax, custo médio por raiz do
-  CNPJ, conta compartilhada por raiz, calendário segunda a sexta, cheque com
-  campos obrigatórios, tempos RN-CC-100 a 126 obrigatórios. **Bloqueio:** a
-  Central do Milho é OUTRA conta no Tibé (3 lojas) e o caderno pede árvore e
-  consolidação únicas para os dois grupos; entre contas isso quebra o
-  invariante 1. Mensagem para a Agromax redigida (acesso dos dois grupos,
-  lojas e contas por CNPJ, CNPJ da MOC, aprovação dos subcentros, requisitos
-  CC anteriores ao 100, OFX, XML, safras). Existe ainda a conta "Max Dias
-  Agromax" (3 lojas), uso a confirmar com o usuário. **Próximo:** o usuário
-  decide se registra as respostas na spec e planeja a parte que não depende
-  da pergunta do acesso (calendário, cheque, ABC, 4 permissões de fechamento).
+  fora do git): registradas na spec §11 (A01 a A26) e nas dívidas 2.78 a
+  2.103.** Mudam o feito: 4 CNPJs no Grupo Agromax (Empresa = raiz do CNPJ),
+  custo médio por raiz, conta compartilhada por raiz, calendário segunda a
+  sexta, cheque com campos obrigatórios, tempos RN-CC-100 a 126 obrigatórios
+  (revê a Q403). **Bloqueio (2.98):** a Central do Milho é OUTRA conta no
+  Tibé; árvore e consolidação únicas pedem juntar as contas. Contas oficiais:
+  Da Mata e Central do Milho; "Max Dias Agromax" em verificação pelo usuário.
+  Mensagem com 2.98 a 2.103 enviada pelo usuário à Laiza em 01/12, 14:08.
+  **Próximo (usuário, 01/12: "seguir o plano com os dados que temos"):** plano
+  detalhado da Entrega 3 (cheques, com A12) na branch
+  `emporio-respostas-agromax`.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
