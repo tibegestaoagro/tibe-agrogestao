@@ -54,6 +54,8 @@ const schema = z.object({
     .optional(),
   confirmar_saldo_negativo: z.boolean({ error: "Informe true ou false." }).optional(),
   operation_key: z.string().nullish(),
+  /** Repasse de cheque da carteira ao fornecedor: vale para uma conta só (a action recusa o lote com `CHECK_SINGLE_ENTRY`). */
+  check_ids: z.array(z.string({ error: "Escolha os cheques do repasse." }), { error: "Escolha os cheques do repasse." }).optional(),
 });
 
 async function POSTHandler(request: Request) {

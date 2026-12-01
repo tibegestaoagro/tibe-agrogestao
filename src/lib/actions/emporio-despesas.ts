@@ -19,6 +19,7 @@ import {
   viewDoPedidoDePagamento,
   type PedidoDePagamentoView,
 } from "@/lib/emporio/pedido-pagamento";
+import { campoFaltante, NA_CARTEIRA, NOME_DO_STATUS, ROTULO_DO_CAMPO } from "@/lib/emporio/cheque";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
 import { chaveDaLiquidacaoDePagar, chavesDaLiquidacao, lerNotaDasOrigens, notaDasOrigens } from "@/lib/emporio/chave-da-liquidacao";
@@ -1998,6 +1999,16 @@ export async function resumoDoAPagarAction(
         include: { establishment: { select: { name: true } }, bank_account: { select: { name: true } } },
       })
     : [];
+  // Entrega 3: a baixa paga com cheque repassado não tem `CashMovement`; é a conta que ficou paga, e a lista diz como.
+  const baixasDeCheque = new Set(
+    (pagamentos.length
+      ? await db.emporioCheck.findMany({
+          where: { passed_payment_id: { in: pagamentos.flatMap((p) => (p.reverses_payment_id ? [p.id, p.reverses_payment_id] : [p.id])) } },
+          select: { passed_payment_id: true },
+        })
+      : []
+    ).map((c) => c.passed_payment_id),
+  );
   const origemDoPagamento = new Map(
     saidas.flatMap((m) =>
       m.financial_payment_id
@@ -2028,7 +2039,11 @@ export async function resumoDoAPagarAction(
       supplier_id: v.supplier_id,
       supplier_name: v.supplier_name,
       origin: v.origin,
-      source_label: origemDoPagamento.get(p.id) ?? "Sem saída de caixa registrada",
+      source_label:
+        origemDoPagamento.get(p.id) ??
+        (baixasDeCheque.has(p.id) || (p.reverses_payment_id && baixasDeCheque.has(p.reverses_payment_id))
+          ? "Cheque repassado"
+          : "Sem saída de caixa registrada"),
       establishment_name: v.establishment_name,
       amount: dinheiroDoPagamento(p),
       direct: p.entry.emporio_direct === true,
@@ -2198,6 +2213,12 @@ export type PagarDespesasInput = {
   confirmar_saldo_negativo?: boolean;
   /** Entrega 2a: repetir a chave devolve a liquidação já gravada, sem pagar de novo. */
   operation_key?: string | null;
+  /**
+   * Entrega 3 (RF-FIN-027, C26, R3): cheques da carteira repassados ao fornecedor, de UMA despesa só (lote com cheque
+   * recusa `CHECK_SINGLE_ENTRY`). Cada um vira uma baixa própria, sem `CashMovement`. Sem `valores`, o dinheiro é o
+   * aberto menos os cheques; com `valores`, o cheque se soma ao dinheiro dito, e os dois juntos não passam do aberto.
+   */
+  check_ids?: string[];
 };
 
 /**
@@ -2239,6 +2260,8 @@ export type PagoView = {
   financial_payment_id: string;
   balance: number;
   situation: Situacao;
+  /** Baixa paga com cheque repassado: o cheque (o dinheiro dela é zero, o cheque não passa por conta nem gaveta). */
+  check_id?: string;
 };
 
 type Pagos = PagoView[];
@@ -2282,12 +2305,58 @@ function lerOrigens(input: PagarDespesasInput): ActionResult<OrigemLida[]> {
   return ok(lidas);
 }
 
+type ChequeDoRepasse = { id: string; number: string | null; amount: number; cent: number; establishment_id: string };
+
+const RECUSA_CHEQUE = (code: string, message: string, status: number) => new RecusaDespesa(fail(code, message, status, "check_ids"));
+
+/**
+ * Entrega 3 (RF-FIN-027, C24, C26): lê e confere os cheques do repasse, só leitura (nada é gravado antes de qualquer
+ * recusa). Cada cheque precisa existir (e ser de loja do ator), estar na carteira, estar completo e ser de loja da mesma
+ * empresa da despesa. Só vale para o pagamento de UMA despesa (R3).
+ */
+async function lerChequesDoRepasse(leitor: TenantPrismaClient, ator: Ator, bruto: unknown, contas: ContaRow[]): Promise<ChequeDoRepasse[]> {
+  if (bruto === undefined || bruto === null) return [];
+  if (!Array.isArray(bruto) || bruto.some((i) => typeof i !== "string" || !i)) {
+    throw RECUSA_CHEQUE("VALIDATION_ERROR", "Escolha os cheques do repasse.", 422);
+  }
+  if (bruto.length === 0) return [];
+  if (new Set(bruto).size !== bruto.length) throw RECUSA_CHEQUE("VALIDATION_ERROR", "O mesmo cheque aparece mais de uma vez.", 422);
+  if (contas.length !== 1) {
+    throw RECUSA_CHEQUE("CHECK_SINGLE_ENTRY", "O repasse de cheque vale para uma conta por vez: pague as outras contas sem cheque.", 422);
+  }
+  const achados = await leitor.emporioCheck.findMany({ where: { id: { in: bruto as string[] } } });
+  const lojaDaConta = contas[0].establishment_id;
+  const lidos: ChequeDoRepasse[] = [];
+  for (const id of bruto as string[]) {
+    const c = achados.find((x) => x.id === id);
+    if (!c || !(await lojaVisivel(leitor, ator, c.establishment_id))) throw RECUSA_CHEQUE("NOT_FOUND", "Cheque não encontrado.", 404);
+    const nome = c.number ? `cheque ${c.number}` : "cheque sem número";
+    if (!NA_CARTEIRA.includes(c.status)) {
+      throw RECUSA_CHEQUE("CHECK_STATUS", `O ${nome} está ${NOME_DO_STATUS[c.status] ?? c.status} e não pode ser repassado.`, 409);
+    }
+    const faltando = campoFaltante(c);
+    if (faltando !== null) {
+      throw RECUSA_CHEQUE("CHEQUE_INCOMPLETO", `Complete ${ROTULO_DO_CAMPO[faltando]} do ${nome} antes de repassar.`, 409);
+    }
+    if (lojaDaConta) {
+      const outraEmpresa = await exigirMesmaEmpresaDeLojas(leitor as unknown as Tx, lojaDaConta, c.establishment_id);
+      if (outraEmpresa) {
+        throw RECUSA_CHEQUE("EMPRESAS_DIFERENTES", `O ${nome} é de uma loja de outra empresa: não dá para repassá-lo nesta despesa.`, 409);
+      }
+    }
+    const amount = decToNum(c.amount) ?? 0;
+    lidos.push({ id: c.id, number: c.number, amount, cent: centavos(amount), establishment_id: c.establishment_id });
+  }
+  return lidos;
+}
+
 /** Acha, confere e soma o aberto das contas; recusa (RecusaDespesa) a que não é do ator, ou já foi paga ou cancelada. */
 async function carregarContasDoPagamento(
   leitor: TenantPrismaClient,
   ator: Ator,
   ids: string[],
   valores?: PagarDespesasInput["valores"],
+  checkIds?: unknown,
 ) {
   const contas: ContaRow[] = [];
   for (const id of ids) {
@@ -2342,13 +2411,27 @@ async function carregarContasDoPagamento(
   const pagarCent: number[] = [];
   const dinheiroCent: number[] = [];
   const ajustes: (AjusteDaBaixa | null)[] = [];
+  // Entrega 3 (C26, R3): os cheques do repasse abatem a única conta sem passar por caixa nem por conta bancária.
+  const cheques = await lerChequesDoRepasse(leitor, ator, checkIds, contas);
+  const chequeCent = cheques.reduce((s, c) => s + c.cent, 0);
   contas.forEach((c, n) => {
     const querido = pedido.get(c.id);
     const ajuste = ajusteDe.get(c.id) ?? null;
     ajustes.push(ajuste);
+    if (chequeCent > abertoCent[n]) {
+      throw new RecusaDespesa(
+        fail(
+          "CHECK_EXCEEDS_PAYMENT",
+          `Os cheques somam ${brl(chequeCent / 100)} e a conta "${viewDaConta(c).name}" tem ${brl(abertoCent[n] / 100)} em aberto: o repasse não dá troco.`,
+          422,
+          "check_ids",
+        ),
+      );
+    }
     if (querido === undefined) {
-      pagarCent.push(abertoCent[n]);
-      dinheiroCent.push(abertoCent[n]);
+      // Sem valor dito, o dinheiro é o que os cheques não cobrem (pode ser zero: a conta quita só com cheque).
+      pagarCent.push(abertoCent[n] - chequeCent);
+      dinheiroCent.push(abertoCent[n] - chequeCent);
       return;
     }
     const r = resolverBaixa(abertoCent[n], querido, ajuste);
@@ -2368,10 +2451,21 @@ async function carregarContasDoPagamento(
     if (r.data.principalCent <= 0) {
       throw new RecusaDespesa(fail("VALIDATION_ERROR", `O valor não cobre os encargos de "${viewDaConta(c).name}".`, 422, "valores"));
     }
+    // Dinheiro e cheques juntos não passam do aberto (o mesmo teto do pagamento a mais).
+    if (chequeCent > 0 && r.data.principalCent + chequeCent > abertoCent[n]) {
+      throw new RecusaDespesa(
+        fail(
+          "AMOUNT_EXCEEDS_OPEN",
+          `O valor e os cheques passam do que falta pagar em "${viewDaConta(c).name}": faltam ${brl(abertoCent[n] / 100)}.`,
+          422,
+          "valores",
+        ),
+      );
+    }
     pagarCent.push(r.data.principalCent);
     dinheiroCent.push(r.data.dinheiroCent);
   });
-  return { contas, abertoCent, pagarCent, dinheiroCent, ajustes, totalCent: dinheiroCent.reduce((s, v) => s + v, 0) };
+  return { contas, abertoCent, pagarCent, dinheiroCent, ajustes, totalCent: dinheiroCent.reduce((s, v) => s + v, 0), cheques, chequeCent };
 }
 
 /**
@@ -2389,11 +2483,12 @@ export async function executarPagamentoDeContas(
   const pagoEm = input.paid_at != null ? input.paid_at : new Date();
   const pagoPor = opts.pagoPor;
   const leitor = tx as unknown as TenantPrismaClient;
-  const { contas, abertoCent, pagarCent, dinheiroCent, ajustes, totalCent } = await carregarContasDoPagamento(
+  const { contas, abertoCent, pagarCent, dinheiroCent, ajustes, totalCent, cheques, chequeCent } = await carregarContasDoPagamento(
     leitor,
     ator,
     input.entry_ids,
     input.valores,
+    input.check_ids,
   );
   const comOrigens = Array.isArray(input.origens);
   const campo = comOrigens ? "origens" : "from";
@@ -2488,13 +2583,15 @@ export async function executarPagamentoDeContas(
       restoDaOrigem[o] -= leva;
       falta -= leva;
     }
+    // Conta quitada só com cheque (nada de dinheiro): não há baixa de dinheiro, só a do cheque, adiante.
+    const soCheque = chequeCent > 0 && pagarCent[n] === 0;
     // Dinheiro zero (desconto que quita): um pedaço sem movimento, na primeira origem.
-    if (pedacos.length === 0) pedacos.push({ o: 0, cash: 0 });
+    if (pedacos.length === 0 && !soCheque) pedacos.push({ o: 0, cash: 0 });
     // O ajuste (desconto e encargos) vai no pedaço de mais dinheiro; os outros abatem exatamente o dinheiro deles.
     const doAjuste = pedacos.reduce((m, p, i) => (p.cash > pedacos[m].cash ? i : m), 0);
     const principais = pedacos.map((p, i) => (i === doAjuste ? 0 : p.cash));
-    principais[doAjuste] = pagarCent[n] - principais.reduce((s, v) => s + v, 0);
-    if (principais[doAjuste] <= 0) {
+    if (!soCheque) principais[doAjuste] = pagarCent[n] - principais.reduce((s, v) => s + v, 0);
+    if (!soCheque && principais[doAjuste] <= 0) {
       throw new RecusaDespesa(fail("VALIDATION_ERROR", `O dinheiro da origem não cobre os encargos de "${viewDaConta(c).name}".`, 422, "origens"));
     }
     let abatidoCent = 0;
@@ -2541,7 +2638,55 @@ export async function executarPagamentoDeContas(
         situation: situacaoDoTitulo(centavos(decToNum(c.amount) ?? 0) / 100, (centavos(decToNum(c.amount) ?? 0) - faltaCent) / 100),
       });
     }
-    if (pagarCent[n] === abertoCent[n]) {
+    // Entrega 3: cada cheque repassado é uma baixa própria (1:1 com `passed_payment_id`), sem `CashMovement`: o dinheiro
+    // dele só anda na compensação, e quem o recebeu foi o fornecedor, não uma conta nossa.
+    let chequesNaConta = 0;
+    for (const ch of cheques) {
+      const fp = await tx.financialPayment.create({
+        data: scoped({
+          entry_id: c.id,
+          amount: ch.amount,
+          paid_at: pagoEm,
+          method: "cheque" as const,
+          settlement_id: liquidacao.id,
+          created_by_user_id: pagoPor.id,
+        }),
+      });
+      const r = await tx.emporioCheck.updateMany({
+        where: { id: ch.id, status: { in: NA_CARTEIRA as ("recebido" | "reapresentado")[] } },
+        data: {
+          status: "repassado",
+          supplier_id: viewDaConta(c).supplier_id,
+          passed_at: pagoEm,
+          passed_payment_id: fp.id,
+          updated_by_user_id: pagoPor.id,
+        },
+      });
+      if (r.count === 0) {
+        throw new RecusaDespesa(fail("CHECK_STATUS", `O ${ch.number ? `cheque ${ch.number}` : "cheque sem número"} mudou de situação agora há pouco: confira a carteira e tente de novo.`, 409, "check_ids"));
+      }
+      abatidoCent += ch.cent;
+      chequesNaConta += ch.cent;
+      const faltaCent = abertoCent[n] - abatidoCent;
+      pagos.push({
+        entry_id: c.id,
+        amount: ch.amount,
+        ...encargosDaBaixa(fp),
+        cash_amount: 0,
+        financial_payment_id: fp.id,
+        balance: faltaCent / 100,
+        situation: situacaoDoTitulo(centavos(decToNum(c.amount) ?? 0) / 100, (centavos(decToNum(c.amount) ?? 0) - faltaCent) / 100),
+        check_id: ch.id,
+      });
+      await registrarNoHistorico(tx, pagoPor, {
+        action: "cheque.repassar",
+        establishment_id: ch.establishment_id,
+        target_type: "cheque",
+        target_id: ch.id,
+        summary: `Repassou o ${ch.number ? `cheque ${ch.number}` : "cheque sem número"} de ${dinheiro(ch.amount)} a ${viewDaConta(c).supplier_name ?? "um fornecedor"} para pagar ${viewDaConta(c).name}`,
+      });
+    }
+    if (pagarCent[n] + chequesNaConta === abertoCent[n]) {
       await tx.financialEntry.update({
         where: { id: c.id },
         data: { status: "paid", paid_at: pagoEm, updated_by_user_id: pagoPor.id },
@@ -2557,13 +2702,21 @@ export async function executarPagamentoDeContas(
         : `conta ${(await tx.bankAccount.findFirst({ where: { id: o.contaId as string }, select: { name: true } }))?.name ?? "bancária"}`,
     );
   }
-  const origemNome = origens.length === 1 ? `pela ${nomesDasOrigens[0]}` : `por ${origens.length} origens (${nomesDasOrigens.join(", ")})`;
+  const origemNome =
+    totalCent === 0 && chequeCent > 0
+      ? "só com cheque repassado"
+      : origens.length === 1
+        ? `pela ${nomesDasOrigens[0]}`
+        : `por ${origens.length} origens (${nomesDasOrigens.join(", ")})`;
   const lojaId = origens[0].lojaId;
   for (let n = 0; n < contas.length; n++) {
     const c = contas[n];
     const v = viewDaConta(c);
-    const valor = dinheiro(dinheiroCent[n] / 100);
-    const falta = abertoCent[n] - pagarCent[n];
+    const valor =
+      chequeCent > 0
+        ? `${dinheiro(dinheiroCent[n] / 100)} e ${cheques.length} cheque(s) repassado(s), ${dinheiro(chequeCent / 100)}`
+        : dinheiro(dinheiroCent[n] / 100);
+    const falta = abertoCent[n] - pagarCent[n] - chequeCent;
     const daCompra = v.origin === "compra" && !!v.purchase_id;
     await registrarNoHistorico(tx, pagoPor, {
       action: "despesa.pagar",
@@ -2661,9 +2814,10 @@ async function pagarDespesas(
       const settings = await tx.emporioSettings.findFirst({ select: { payment_approval_limit: true } });
       const limite = settings?.payment_approval_limit;
       if (limite != null && !daConta) {
-        const { totalCent, pagarCent } = await carregarContasDoPagamento(leitor, ator, ids, input.valores);
+        const { totalCent, pagarCent, chequeCent } = await carregarContasDoPagamento(leitor, ator, ids, input.valores, input.check_ids);
         // Q412: o teto compara o que se QUITA (principal), não só o dinheiro: um desconto grande não esconde a conta grande.
-        const principalCent = pagarCent.reduce((s, v) => s + v, 0);
+        // O cheque repassado também quita (e já foi conferido acima: o pedido não guarda cheque que não vale).
+        const principalCent = pagarCent.reduce((s, v) => s + v, 0) + chequeCent;
         if (Math.max(totalCent, principalCent) > centavos(decToNum(limite) ?? 0)) {
           if (comOrigens && origensLidas.data.reduce((s, o) => s + o.cent, 0) !== totalCent) {
             throw new RecusaDespesa(
@@ -2685,9 +2839,11 @@ async function pagarDespesas(
           const caixaDoPedido = origensDoPedido[0].cash_register_id ?? null;
           // O que o pedido não guarda em colunas (valor por conta, desconto, encargos, várias origens) vai em `pay_input`:
           // a aprovação refaz o pagamento com ele. Sem `valores` nem `origens`, fica nulo e a aprovação paga o aberto.
+          const comCheques = Array.isArray(input.check_ids) && input.check_ids.length > 0;
           const payInput =
-            input.valores !== undefined || comOrigens
+            input.valores !== undefined || comOrigens || comCheques
               ? {
+                  check_ids: comCheques ? input.check_ids : null,
                   valores: Array.isArray(input.valores)
                     ? input.valores.map((v) => ({
                         entry_id: v.entry_id,
@@ -2772,8 +2928,11 @@ async function repeticaoDaChave(
   const valores = input.valores;
   const lida = await liquidacaoGravada(db, chave);
   if (!lida) return null;
-  const { view: gravada, quitou, origensGravadas } = lida;
+  const { view: gravada, quitou, origensGravadas, chequesGravados } = lida;
   const conflito = () => fail("CONFLICT", "Essa chave de operação já foi usada em outro pagamento.", 409, "operation_key");
+  // Os cheques do repasse também são parte do pedido: outros cheques com a mesma chave são outro pagamento.
+  const pedidos = Array.isArray(input.check_ids) ? [...input.check_ids].sort() : [];
+  if (pedidos.join("|") !== [...chequesGravados].sort().join("|")) return conflito();
   // As origens pedidas (de onde sai o dinheiro e quanto) têm de ser as gravadas, em qualquer ordem. Sem movimento
   // (desconto que quita) a origem gravada vem da nota da liquidação, e só ela é comparada (não há valor a comparar).
   const pedidas = lerOrigens(input);
@@ -2833,12 +2992,17 @@ async function liquidacaoGravada(
   view: Extract<PagamentoDeContasView, { waiting_approval: false }>;
   quitou: Set<string>;
   origensGravadas: OrigemGravada[];
+  chequesGravados: string[];
 } | null> {
   const l = await db.emporioSettlement.findFirst({
     where: { operation_key: { in: chavesDaLiquidacao("pagar", chave) }, kind: "pagar" },
     include: {
       payments: {
-        include: { entry: { select: { amount: true, payments: { select: { amount: true, created_at: true } } } }, cash_movements: true },
+        include: {
+          entry: { select: { amount: true, payments: { select: { amount: true, created_at: true } } } },
+          cash_movements: true,
+          passed_checks: { select: { id: true } },
+        },
       },
     },
   });
@@ -2867,14 +3031,17 @@ async function liquidacaoGravada(
       entry_id: p.entry_id,
       amount: decToNum(p.amount) ?? 0,
       ...encargosDaBaixa(p),
-      cash_amount: dinheiroDaBaixa(p),
+      // A baixa do cheque repassado não moveu dinheiro: o principal dela é o do cheque.
+      cash_amount: p.passed_checks.length > 0 ? 0 : dinheiroDaBaixa(p),
       financial_payment_id: p.id,
       balance: Math.max(0, valor - pago) / 100,
       situation: situacaoDoTitulo(valor / 100, pago / 100),
+      ...(p.passed_checks.length > 0 ? { check_id: p.passed_checks[0].id } : {}),
     };
   });
   const origens = [...porOrigem.values()];
   return {
+    chequesGravados: baixas.flatMap((p) => p.passed_checks.map((c) => c.id)),
     quitou,
     origensGravadas: origens.length > 0 ? origens : lerNotaDasOrigens(l.notes).map((o) => ({ ...o, amount: 0 })),
     view: {

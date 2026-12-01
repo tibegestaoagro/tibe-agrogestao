@@ -31,7 +31,30 @@ export function campoFaltante(c: Omit<DadosDoCheque, "status">): string | null {
   return null;
 }
 
-const NA_CARTEIRA = ["recebido", "reapresentado"];
+export const NA_CARTEIRA = ["recebido", "reapresentado"];
+
+/** A situação do cheque em palavras, para as recusas. */
+export const NOME_DO_STATUS: Record<string, string> = {
+  recebido: "na carteira",
+  reapresentado: "reapresentado",
+  depositado: "depositado",
+  compensado: "compensado",
+  repassado: "repassado a um fornecedor",
+  devolvido: "devolvido pelo banco",
+  devolvido_ao_cliente: "devolvido ao cliente",
+};
+
+/** O campo obrigatório que falta, em palavras ("Complete o banco do cheque..."). */
+export const ROTULO_DO_CAMPO: Record<string, string> = {
+  bank: "o banco",
+  agency: "a agência",
+  account: "a conta",
+  number: "o número",
+  holder_name: "o nome do emitente",
+  holder_document: "o CPF ou CNPJ do emitente",
+  amount: "o valor",
+  good_for: "o bom para",
+};
 
 export function chequeIncompleto(c: DadosDoCheque): boolean {
   if (!NA_CARTEIRA.includes(c.status)) return false;

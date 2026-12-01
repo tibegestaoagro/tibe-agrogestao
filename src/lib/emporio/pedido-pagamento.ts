@@ -27,6 +27,8 @@ export type ValorDoPedidoView = {
 export type PayInputDoPedidoView = {
   valores: ValorDoPedidoView[];
   origens: { establishment_id: string | null; bank_account_id: string | null; amount: number }[];
+  /** Entrega 3: os cheques da carteira que o pedido repassa (vazio sem cheque). */
+  check_ids: string[];
 };
 
 const numOuNulo = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -34,7 +36,8 @@ const numOuNulo = (v: unknown): number | null => (typeof v === "number" && Numbe
 /** Lê o JSON gravado em `pay_input` para o contrato tipado; formato desconhecido vira nulo. */
 export function lerPayInputDoPedido(bruto: unknown): PayInputDoPedidoView | null {
   if (!bruto || typeof bruto !== "object" || Array.isArray(bruto)) return null;
-  const o = bruto as { valores?: unknown; origens?: unknown };
+  const o = bruto as { valores?: unknown; origens?: unknown; check_ids?: unknown };
+  const check_ids = Array.isArray(o.check_ids) ? o.check_ids.filter((c): c is string => typeof c === "string") : [];
   const valores = (Array.isArray(o.valores) ? o.valores : []).flatMap((x): ValorDoPedidoView[] => {
     if (!x || typeof x !== "object") return [];
     const v = x as Record<string, unknown>;
@@ -62,7 +65,7 @@ export function lerPayInputDoPedido(bruto: unknown): PayInputDoPedidoView | null
       },
     ];
   });
-  return valores.length > 0 || origens.length > 0 ? { valores, origens } : null;
+  return valores.length > 0 || origens.length > 0 || check_ids.length > 0 ? { valores, origens, check_ids } : null;
 }
 
 export type PedidoDePagamentoView = {

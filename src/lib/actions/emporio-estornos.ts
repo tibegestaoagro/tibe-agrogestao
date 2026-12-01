@@ -200,6 +200,16 @@ async function executarEstornos(
     if (centavos(decToNum(original.amount) ?? 0) <= 0 || original.reverses_payment_id) {
       throw new RecusaEstorno(fail("PAYMENT_IS_REVERSAL", "Essa linha já é um estorno: não se estorna um estorno.", 422));
     }
+    // Entrega 3 (C27): a baixa do fornecedor paga com cheque repassado só se desfaz pela devolução do cheque (que
+    // chega aqui pelo caminho `semDinheiro`), nunca pelo estorno genérico, individual ou da liquidação inteira.
+    if (!ctx.semDinheiro && original.reversed_at === null) {
+      const repassado = await tx.emporioCheck.findFirst({ where: { passed_payment_id: original.id }, select: { id: true } });
+      if (repassado) {
+        throw new RecusaEstorno(
+          fail("CHECK_IN_PAYMENT", "Essa baixa foi paga com cheque repassado: registre a devolução do cheque repassado.", 409),
+        );
+      }
+    }
     if (original.entry.status === "cancelled" && !ctx.semDinheiro) {
       throw new RecusaEstorno(fail("ENTRY_CANCELED", "A conta dessa baixa foi cancelada: não há o que estornar.", 409));
     }

@@ -2214,20 +2214,20 @@ async function cancelarNaTransacao(
     data: { canceled_at: agora, canceled_reason: motivo },
   });
 
-  // Cheque (Q94): o que ainda está na carteira volta ao cliente; o que já
-  // foi ao banco não se desfaz por aqui.
+  // Cheque (Q94): o que ainda está na carteira (recebido ou reapresentado) volta ao cliente; o que já
+  // saiu dela (banco ou fornecedor) não se desfaz por aqui.
   const cheques = await tx.emporioCheck.findMany({ where: { sale_id: id }, select: { id: true, status: true } });
-  if (cheques.some((c) => c.status === "depositado" || c.status === "compensado")) {
+  if (cheques.some((c) => c.status === "depositado" || c.status === "compensado" || c.status === "repassado")) {
     throw new AbortarVenda(
       fail(
         "SALE_HAS_DEPOSITED_CHECK",
-        "Essa venda tem cheque já depositado ou compensado: não dá para cancelar.",
+        "Essa venda tem cheque já depositado, compensado ou repassado a fornecedor: não dá para cancelar.",
         409,
       ),
     );
   }
   await tx.emporioCheck.updateMany({
-    where: { sale_id: id, status: "recebido" },
+    where: { sale_id: id, status: { in: ["recebido", "reapresentado"] } },
     data: { status: "devolvido_ao_cliente", updated_by_user_id: ator.id },
   });
 
