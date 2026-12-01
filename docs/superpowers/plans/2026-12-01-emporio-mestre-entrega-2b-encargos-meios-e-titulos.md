@@ -71,6 +71,8 @@
 
 ## Fatia 2b-2 (plano detalhado ao fim da 2b-1, como manda o roteiro)
 
+Plano detalhado: [2026-12-01-emporio-mestre-entrega-2b2-titulos-lancamento-previsao.md](2026-12-01-emporio-mestre-entrega-2b2-titulos-lancamento-previsao.md) (C15 a C21, Tarefas 6 a 12). O resumo abaixo é o de origem.
+
 - **Task 6, conta a receber manual (RF-FIN-008):** devedor (cliente do Empório ou outro), subcentro de RECEITA (Entrega 1), valor, emissão, vencimento, parcelas que somam o total, documentos, observação; não gera venda nem receita de mercadoria; recebe pelos caminhos da 2a e 2b-1.
 - **Task 7, entrada e saída direta (RF-FIN-042):** empresa, loja, conta, data, valor, descrição, subcentro, contraparte; atualiza extrato e resultado conforme a natureza; estornável.
 - **Task 8, previsão de liquidação (RF-FIN-031, Q408):** `FinancialEntry.expected_on` com motivo no Histórico; o fluxo projetado usa a previsão; vencidos sem previsão numa faixa própria.
