@@ -412,11 +412,11 @@ async function main() {
     const pagarCom = (tk: string, corpo: Dado) => chamar(tk, R.pagar, "POST", "emporio/payables/pay", { from: { bank_account_id: B1 }, ...corpo });
     const pg7 = await pagarCom(tokGest, { entry_ids: [P7], valores: [{ entry_id: P7, amount: 400, discount: 600, discount_reason: "Acordo" }] });
     check(
-      "pagar com principal 1.000 acima do teto (500) e dinheiro 400 abaixo dele, por quem não é da conta: segue a regra do teto (422 PARCIAL_PEDE_CONTA)",
-      erroDe(pg7, 422, "valores", "PARCIAL_PEDE_CONTA"),
+      "pagar com principal 1.000 acima do teto (500) e dinheiro 400 abaixo dele, por quem não é da conta: segue a regra do teto (abre o pedido de aprovação, que guarda os valores)",
+      pg7.status === 201 && pg7.corpo.data?.waiting_approval === true,
       `${pg7.status} ${j(pg7.corpo)}`,
     );
-    check("a recusa não gravou baixa", (await prisma.financialPayment.count({ where: { entry_id: P7 } })) === 0);
+    check("o pedido não gravou baixa (só a aprovação paga)", (await prisma.financialPayment.count({ where: { entry_id: P7 } })) === 0);
     await prisma.emporioSettings.update({ where: { tenant_id: t.id }, data: { payment_approval_limit: null } });
 
     // ------------------------------------------------------------------ Invariantes

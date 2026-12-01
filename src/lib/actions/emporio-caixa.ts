@@ -38,6 +38,7 @@ import { CATEGORIA_RECEBER_AVULSA } from "@/lib/actions/emporio-receber";
 import { contaPixDisponivelParaLoja } from "@/lib/emporio/conta-pix";
 import { cnpjValido, normalizarCnpj } from "@/lib/contatos/cadastro";
 import { dataBr } from "@/lib/emporio/datas";
+import { chaveDaLiquidacaoDeReceber } from "@/lib/emporio/chave-da-liquidacao";
 import { estornarBaixaSemDinheiroNaTransacao } from "@/lib/actions/emporio-estornos";
 import {
   empresaParaCadastro,
@@ -461,7 +462,7 @@ export type RecebimentoView = {
 async function recebimentoGravado(db: TenantPrismaClient, ator: Ator, chave: string): Promise<ActionResult<RecebimentoView> | null> {
   // Entrega 2b: uma baixa de dinheiro zero (desconto que quita) não tem `CashMovement`, então a liquidação
   // (chave igual à do recebimento) é a fonte; os recebimentos de antes dela se acham pelo movimento.
-  const liq = await db.emporioSettlement.findFirst({ where: { operation_key: chave, kind: "receber" }, select: { id: true, occurred_at: true } });
+  const liq = await db.emporioSettlement.findFirst({ where: { operation_key: chaveDaLiquidacaoDeReceber(chave), kind: "receber" }, select: { id: true, occurred_at: true } });
   const movs = await db.cashMovement.findMany({
     where: { operation_key: chave, origin: "recebimento_fiado" },
     orderBy: { created_at: "asc" },
@@ -722,7 +723,7 @@ export async function receberFiadoAction(
       const feitas: RecebimentoView["parts"] = [];
       // Entrega 2a: a liquidação agrupa as baixas deste recebimento; a chave da operação é a mesma dela.
       const liquidacao = await tx.emporioSettlement.create({
-        data: scoped({ kind: "receber" as const, occurred_at: instante, operation_key: chave, created_by_user_id: ator.id }),
+        data: scoped({ kind: "receber" as const, occurred_at: instante, operation_key: chaveDaLiquidacaoDeReceber(chave), created_by_user_id: ator.id }),
       });
       for (const { e, principalCent, dinheiroCent, ajuste } of plano) {
         const fp = await tx.financialPayment.create({
@@ -953,7 +954,13 @@ export async function receberPorLinhas(
         pedidasPorLinha.size === gravadasPorLinha.size && [...pedidasPorLinha].every(([k, cent]) => gravadasPorLinha.get(k) === cent);
       const entradasGravadas = new Set(gravado.data.parts.map((p) => p.entry_id));
       const mesmasContas = lidas.every((l) => !l.entryId || entradasGravadas.has(l.entryId));
-      if (!mesmasLinhas || !mesmasContas || centavos(gravado.data.cash_amount) !== somaCent) {
+      // O valor por título: a linha que nomeia o título tem de ter recebido nele o mesmo dinheiro que ficou gravado.
+      const pedidoPorTitulo = new Map<string, number>();
+      for (const l of lidas) if (l.entryId) pedidoPorTitulo.set(l.entryId, (pedidoPorTitulo.get(l.entryId) ?? 0) + l.cent);
+      const mesmoValorPorTitulo = [...pedidoPorTitulo].every(
+        ([id, cent]) => gravado.data.parts.filter((p) => p.entry_id === id).reduce((s, p) => s + centavos(p.cash_amount), 0) === cent,
+      );
+      if (!mesmasLinhas || !mesmasContas || !mesmoValorPorTitulo || centavos(gravado.data.cash_amount) !== somaCent) {
         return fail("CONFLICT", "Essa chave de operação já foi usada em outro recebimento.", 409, "operation_key");
       }
     }
@@ -1017,7 +1024,7 @@ export async function receberPorLinhas(
       const leitor = tx as unknown as TenantPrismaClient;
       const instante = data.data.instante(new Date());
       const liquidacao = await tx.emporioSettlement.create({
-        data: scoped({ kind: "receber" as const, occurred_at: instante, operation_key: chave, created_by_user_id: ator.id }),
+        data: scoped({ kind: "receber" as const, occurred_at: instante, operation_key: chaveDaLiquidacaoDeReceber(chave), created_by_user_id: ator.id }),
       });
       const turnos = new Map<string, Awaited<ReturnType<typeof resolverTurno>>>();
       const feitas: ParteDoRecebimento[] = [];

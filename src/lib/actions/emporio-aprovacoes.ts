@@ -7,7 +7,7 @@ import { exigir } from "@/lib/emporio/papel";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
-import { executarPagamentoDeContas, RecusaDespesa } from "@/lib/actions/emporio-despesas";
+import { executarPagamentoDeContas, RecusaDespesa, type PagarDespesasInput } from "@/lib/actions/emporio-despesas";
 import {
   INCLUDE_PEDIDO,
   viewDoPedidoDePagamento,
@@ -84,6 +84,16 @@ export async function listarPedidosDePagamentoAction(
   return ok({ linhas: await viewsDosPedidos(db, linhas), total, page, per_page: pg.data.porPagina });
 }
 
+/** O `pay_input` do pedido (gravado por `pagarDespesas`): os `valores` e as `origens` do pagamento pedido. Nulo nos pedidos antigos. */
+function lerPayInput(bruto: Prisma.JsonValue | null): { valores: PagarDespesasInput["valores"] | null; origens: PagarDespesasInput["origens"] | null } | null {
+  if (!bruto || typeof bruto !== "object" || Array.isArray(bruto)) return null;
+  const o = bruto as { valores?: unknown; origens?: unknown };
+  return {
+    valores: Array.isArray(o.valores) ? (o.valores as PagarDespesasInput["valores"]) : null,
+    origens: Array.isArray(o.origens) ? (o.origens as PagarDespesasInput["origens"]) : null,
+  };
+}
+
 /** Quantos decididos cada "Ver mais antigos" traz. */
 const DECIDIDOS_POR_VEZ = 200;
 
@@ -117,22 +127,36 @@ export async function aprovarPedidoDePagamentoAction(
         return soma + Math.round((decToNum(c.amount) ?? 0) * 100) - pago;
       }, 0);
       const totalPedidoCent = Math.round((decToNum(p.total) ?? 0) * 100);
-      if (contas.length !== p.entry_ids.length || abertoAgoraCent !== totalPedidoCent) {
+      // Pedido com `valores` guardados (valor por conta, desconto, encargos): `total` é o DINHEIRO e não o aberto, então
+      // o que vale é refazer o pagamento com o que foi guardado, e as validações dele dizem se ainda cabe.
+      const guardado = lerPayInput(p.pay_input);
+      if (contas.length !== p.entry_ids.length || (!guardado?.valores && abertoAgoraCent !== totalPedidoCent)) {
         const msg = `O valor das contas mudou desde o pedido: ${dinheiro(abertoAgoraCent / 100)} agora, ${dinheiro(totalPedidoCent / 100)} no pedido. Recuse este pedido e quem pediu refaz.`;
         throw new RecusaDespesa(fail("PEDIDO_DESATUALIZADO", msg, 409, "request_id"));
       }
       // `paid_at` fica de fora de propósito: a data do pagamento é a da aprovação.
-      await executarPagamentoDeContas(
-        tx,
-        ator,
-        {
-          entry_ids: p.entry_ids,
-          from: { establishment_id: p.establishment_id, bank_account_id: p.bank_account_id },
-          cash_register_id: p.cash_register_id,
-          confirmar_saldo_negativo: opts?.confirmar_saldo_negativo === true,
-        },
-        { pagoPor: ator },
-      );
+      try {
+        await executarPagamentoDeContas(
+          tx,
+          ator,
+          {
+            entry_ids: p.entry_ids,
+            from: { establishment_id: p.establishment_id, bank_account_id: p.bank_account_id },
+            cash_register_id: p.cash_register_id,
+            ...(guardado?.valores ? { valores: guardado.valores } : {}),
+            ...(guardado?.origens ? { origens: guardado.origens } : {}),
+            confirmar_saldo_negativo: opts?.confirmar_saldo_negativo === true,
+          },
+          { pagoPor: ator },
+        );
+      } catch (err) {
+        // Os valores guardados já valeram quando o pedido abriu: a recusa no campo `valores` agora é o aberto que mudou.
+        if (guardado?.valores && err instanceof RecusaDespesa && !err.recusa.ok && err.recusa.field === "valores") {
+          const msg = `O que falta pagar nas contas mudou desde o pedido e os valores guardados não cabem mais (${err.recusa.message}). Recuse este pedido e quem pediu refaz.`;
+          throw new RecusaDespesa(fail("PEDIDO_DESATUALIZADO", msg, 409, "request_id"));
+        }
+        throw err;
+      }
       await tx.emporioPaymentRequest.update({
         where: { id },
         data: { status: "aprovado", decided_by_user_id: ator.id, decided_at: new Date(), last_failure: null },

@@ -14,6 +14,7 @@ import { exigirMesmaEmpresa } from "@/lib/actions/emporio-empresas";
 import { criarContaAReceberNaTx } from "@/lib/actions/emporio-receber";
 import { gravarContaAvulsaNaTx, validarContaAvulsa, RecusaDespesa, type CriarContaAvulsaInput } from "@/lib/actions/emporio-despesas";
 import { estornarBaixaNaTransacao } from "@/lib/actions/emporio-estornos";
+import { chaveDaLiquidacaoDePagar, chaveDaLiquidacaoDeReceber } from "@/lib/emporio/chave-da-liquidacao";
 
 /**
  * Meu Empório, Documento Mestre 2b-2 (RF-FIN-042, C18): o lançamento direto, entrada ou saída de dinheiro que já
@@ -95,9 +96,11 @@ type Pedido = {
 /** O lançamento gravado com esta chave, no formato da resposta; nulo se a chave é nova. */
 type Gravado = { direto: true; view: LancamentoDiretoView } | { direto: false; view: null };
 
-async function lancamentoGravado(db: TenantPrismaClient, chave: string): Promise<Gravado | null> {
-  const l = await db.emporioSettlement.findFirst({
-    where: { operation_key: chave },
+async function lancamentoGravado(db: TenantPrismaClient, chave: string, entrada: boolean): Promise<Gravado | null> {
+  // A liquidação leva o prefixo do tipo (`receber:` na entrada, `pagar:` na saída). Se só existe a do outro tipo, a
+  // chave foi usada pela natureza oposta: ela volta mesmo assim, e a comparação da repetição recusa com 409.
+  const achadas = await db.emporioSettlement.findMany({
+    where: { operation_key: { in: [chaveDaLiquidacaoDeReceber(chave), chaveDaLiquidacaoDePagar(chave)] } },
     include: {
       payments: {
         where: { amount: { gt: 0 } },
@@ -106,6 +109,7 @@ async function lancamentoGravado(db: TenantPrismaClient, chave: string): Promise
       },
     },
   });
+  const l = achadas.find((x) => x.kind === (entrada ? "receber" : "pagar")) ?? achadas[0];
   if (!l) return null;
   const p = l.payments[0];
   if (!p) return { view: null, direto: false };
@@ -135,7 +139,7 @@ async function lancamentoGravado(db: TenantPrismaClient, chave: string): Promise
 
 /** Repetição da chave: o mesmo lançamento (todo o conteúdo igual) devolve o gravado; outro conteúdo é 409. */
 async function repeticao(db: TenantPrismaClient, ped: Pedido): Promise<ActionResult<LancamentoDiretoView> | null> {
-  const g = await lancamentoGravado(db, ped.chave);
+  const g = await lancamentoGravado(db, ped.chave, ped.entrada);
   if (!g) return null;
   const conflito = fail("CONFLICT", "Essa chave de operação já foi usada em outro lançamento.", 409, "operation_key");
   if (!g.direto) return conflito;
@@ -260,7 +264,7 @@ export async function lancarDiretoAction(
         id = criada.data.entries[0].id;
         const instante = data.data.instante(new Date());
         const liquidacao = await tx.emporioSettlement.create({
-          data: scoped({ kind: "receber" as const, occurred_at: instante, operation_key: chave, created_by_user_id: ator.id }),
+          data: scoped({ kind: "receber" as const, occurred_at: instante, operation_key: chaveDaLiquidacaoDeReceber(chave), created_by_user_id: ator.id }),
         });
         // Origem própria: o turno, o resumo e o extrato do cliente leem `recebimento_fiado` e não a contam.
         await gravarBaixaDeRecebimentoNaTx(tx, ator, {
@@ -329,7 +333,7 @@ export async function lancarDiretoAction(
       });
       return id;
     });
-    const g = await lancamentoGravado(db, chave);
+    const g = await lancamentoGravado(db, chave, entrada);
     if (!g || g.view?.entry_id !== entryId) throw new Error("Lançamento direto gravado não encontrado.");
     return ok({ ...g.view, replayed: false });
   } catch (err) {

@@ -181,7 +181,7 @@ async function main() {
     check("a resposta é de um settlement_id só e traz as duas partes com meio e cliente", !!l1.corpo.data?.settlement_id && l1.corpo.data?.parts?.length === 2 &&
       l1.corpo.data.parts.some((p: Dado) => p.method === "dinheiro" && p.customer_id === A.cliente.id) &&
       l1.corpo.data.parts.some((p: Dado) => p.method === "pix" && p.customer_id === B.cliente.id) && l1.corpo.data?.kind === "misto" && l1.corpo.data?.cash_amount === 200, j(l1.corpo.data));
-    check("uma liquidação só com essa chave, e as duas baixas nela", (await prisma.emporioSettlement.count({ where: { operation_key: k1 } })) === 1 &&
+    check("uma liquidação só com essa chave, e as duas baixas nela", (await prisma.emporioSettlement.count({ where: { operation_key: `receber:${k1}` } })) === 1 &&
       (await prisma.financialPayment.count({ where: { settlement_id: sid1 } })) === 2);
     check("as duas contas quitaram", (await status(A.entry.id)) === "paid" && (await status(B.entry.id)) === "paid");
     check("a gaveta ganhou 100 e a conta bancária ganhou 100", (await saldoDoCaixa(db, reg)) === g0 + 10000 && (await saldoConta(B1)) === b0 + 10000, `${g0} ${await saldoDoCaixa(db, reg)}`);
@@ -204,7 +204,7 @@ async function main() {
     check("a segunda linha passa do devido: 422 no campo linhas", erroDe(l2, 422, "linhas"), `${l2.status} ${j(l2.corpo)}`);
     check(
       "a primeira linha, que estava certa, não gravou: sem baixa, sem liquidação, sem movimento",
-      (await pagoPrincipal(C.entry.id)) === 0 && (await prisma.emporioSettlement.count({ where: { operation_key: k2 } })) === 0 &&
+      (await pagoPrincipal(C.entry.id)) === 0 && (await prisma.emporioSettlement.count({ where: { operation_key: `receber:${k2}` } })) === 0 &&
         (await saldoDoCaixa(db, reg)) === gA && (await saldoConta(B1)) === bA && (await status(C.entry.id)) === "pending",
     );
     const l2b = await lote({
