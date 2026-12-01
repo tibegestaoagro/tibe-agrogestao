@@ -51,7 +51,11 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   antes e depois; merge autorizado `23305691`; confirmar Vercel e CI verdes
   pelo `gh api repos/tibegestaoagro/tibe-agrogestao/commits/23305691/status`).
 
-  **Entrega 2b: plano pronto, branch `emporio-mestre-2b`, nada implementado.**
+  **Entrega 2b: em execução na branch `emporio-mestre-2b` (fatia 2b-1).**
+  Tarefas 1 (schema, `bd3f4b84`) e 2 (desconto e encargos na baixa, leitores
+  de dinheiro, `m142`, `0490e0ad`) prontas e revisadas; próxima: Tarefa 3
+  (vários meios e lote). Ledger local em `.superpowers/sdd/2026-12-01-emporio-mestre-entrega-2b-encargos-meios-e-titulos/progress.md`
+  (não vai ao git; se sumir, o `git log` da branch é a referência).
   Plano `2026-12-01-emporio-mestre-entrega-2b-encargos-meios-e-titulos.md`
   (C11 a C14; fatia 2b-1 = Tarefas 1 a 5: desconto e encargos na baixa, os
   cinco leitores de "dinheiro" da auditoria, vários meios e lote, resultado,
