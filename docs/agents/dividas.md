@@ -363,6 +363,46 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
 
+### 5.33 Empório, Documento Mestre entrega 1 (empresa e centros de custo, Q398 a Q411): o que ficou para depois
+
+Triados pelo juiz em 01/12/2026 (8/10) como "pode ser dívida". Branch
+`emporio-mestre`, plano `2026-11-30-emporio-mestre-entrega-1-empresa-e-centros.md`.
+
+- **O filtro "Empresa" nas telas de dinheiro e de resultado saiu da entrega**:
+  somar leituras por loja no navegador dava número errado (máximo em vez de
+  soma, fiado contado duas vezes, conta de outra empresa no saldo). Volta nas
+  entregas 4 (dinheiro) e 7 (resultado), calculado no servidor.
+- Arquivar uma empresa só é bloqueado com loja ativa; com conta bancária
+  ativa, arquiva, e a conta fica presa a uma empresa arquivada.
+- `EMPRESAS_DIFERENTES` sai no campo `to` mesmo quando o problema é a conta de
+  origem.
+- Despesa sem `establishment_id` pula a checagem de empresa: inofensivo com
+  uma empresa, vira falha na entrega 4 (multiempresa).
+- A checagem de empresa no pagamento em lote faz uma consulta por despesa.
+- `ORDER_STALE` compara o conjunto de irmãos, não a ordem vista: com o mesmo
+  conjunto, o último a gravar vence.
+- `classificarCentroAction` aceita centro inativo; `listarArvoreAction` abre
+  transação serializável para ler, e cada escrita recarrega a árvore inteira.
+- `vendeu-pagou.ts` usa o centro da regra sem revalidar a folha (o
+  `HAS_DEFAULTS` impede o caso comum: criar filho sob o padrão).
+- O Histórico da exceção individual grava `antes: null`, sem a exceção
+  anterior.
+- A conferência 21 trataria um `financialEntry.upsert` como "dados por
+  variável" (usa `create`/`update`, não `data`) e reprova literal em ternário.
+- Árvore: as chaves de `sessionStorage` não têm escopo de usuário (o termo de
+  pesquisa de quem saiu fica na aba) e o `setItem` não tem `try/catch`; depois
+  de salvar a ordem, a lista volta à ordem antiga por um instante; o aviso de
+  troca de grupo fica na tela depois de Desfazer.
+- O detalhe do subcentro mostra "Conta avulsa" e o valor, sem a descrição
+  digitada (ela aparece na página do lançamento).
+- Corpos de três `try` novos em `emporio-despesas.ts` (regra variável e
+  despesa fixa) ficaram sem reindentar; o arquivo já tinha o mesmo padrão.
+- **`test:m121` reprova nos três primeiros dias de cada mês** (visto em
+  01/12): a parcela do teste vence `emDias(-3)`, cai no mês anterior, e o
+  teste lê o Resultado do mês corrente. Não é regressão (o ajuste grava a data
+  da parcela, `emporio-conferencia-cartao.ts:141`, e a branch não mexeu
+  nele). Correção: datar a parcela dentro do mês corrente.
+
 ### 5.32 Empório, decisões pendentes de 23/11 (Q374 a Q384): o que ficou para depois
 
 Registrado em 23/11/2026 (spec

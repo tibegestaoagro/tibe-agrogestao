@@ -91,7 +91,10 @@ as obrigações sem duplicar movimento).
 
 ## Entrega 4: Tesouraria (§6.5) e juros automáticos (§6.3)
 
-Depende da 2. Extrato de várias contas com saldo acumulado, cliente e
+Depende da 2. **Herda da Entrega 1 o filtro "Empresa" nas telas de dinheiro**
+(Hoje, Caixa, extrato, disponibilidades), calculado no servidor: na 1 ele
+saiu porque somar leituras por loja no navegador dava número errado (dívida
+5.33). Herda também a checagem de empresa da despesa sem loja. Extrato de várias contas com saldo acumulado, cliente e
 fornecedor, CSV e PDF; transferência com tarifa e estorno; limite bancário
 informativo; central de disponibilidades com empresa e limite; fluxo de
 caixa diário e agrupamentos, previsão e faixa de vencidos sem previsão;
@@ -125,7 +128,8 @@ recusados; reabrir com motivo e histórico).
 
 ## Entrega 7: Central de Resultados (§6.8, §6.9)
 
-Depende da 1 (classificação) e da 6 (retrato do econômico). DRE por empresa,
+Depende da 1 (classificação) e da 6 (retrato do econômico). Herda da Entrega 1
+o filtro "Empresa" na aba Resultado, no servidor (dívida 5.33). DRE por empresa,
 loja e consolidada, competência e caixa; resultado por item com filtros;
 custo histórico e reposição; equilíbrio e lucro desejado com complemento e
 necessidade diária; comparações; participação; ABC por contribuição com
