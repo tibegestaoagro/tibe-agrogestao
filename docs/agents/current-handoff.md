@@ -57,21 +57,8 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   cinco leitores de "dinheiro" da auditoria, vários meios e lote, resultado,
   telas; fatia 2b-2 = Tarefas 6 a 9: receber manual, lançamento direto,
   previsão, herança da 2a). Executar por subagentes, como nas anteriores.
-
-  Detalhe da 2a, para referência: Auditoria
-  dos 49 pontos que tocam `FinancialPayment` decidiu o plano A (baixa
-  negativa): `2026-12-01-emporio-mestre-entrega-2-auditoria-baixas.md`. Plano:
-  `2026-12-01-emporio-mestre-entrega-2a-baixa-e-estorno.md` (C8 a C10).
-  Commits de `41430ec1` a `638dbefa`. Suítes novas `m140` (baixa e estorno,
-  com a corrida do teto) e `m141` (estorno nos caminhos antigos: cancelar
-  venda não devolve em dobro, cheque e boleto estornam em vez de apagar);
-  roteiro `emporio-estorno` provado nos dois sentidos; manual atualizado.
-  Juiz (Sonnet) 8/10, achados corrigidos (o principal: cancelar venda não
-  cancela mais frete já pago em parte). `test:all` 143/144 (só a `m121`,
-  dívida 5.33). O que ficou para depois: dívida 5.34 (inclui o que passa
-  para a 2b). **Próximo passo, só com autorização na conversa:** migração
-  `20261201120000_emporio_liquidacao_e_estorno` no Neon (só acrescenta) e
-  merge e push na `main`. Depois, o plano da 2b.
+  Detalhe da 2a (suítes `m140`, `m141`, juiz 8/10, `test:all` 143/144):
+  `historico/2026-12.md`. O que ficou para depois: dívida 5.34.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
