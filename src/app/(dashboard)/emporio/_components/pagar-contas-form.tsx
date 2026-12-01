@@ -35,6 +35,7 @@ const ORDEM = [
   "fine",
   "other_charges",
   "amount",
+  "check_ids",
   "from",
   "origens",
   "cash_register_id",
@@ -42,6 +43,17 @@ const ORDEM = [
 ] as const;
 type Campo = (typeof ORDEM)[number];
 type ExtraOrigem = { id: string; origem: string; valor: string };
+/** O que a lista de cheques precisa de cada um: só os completos da carteira chegam aqui (a página filtra). */
+export type ChequeParaRepasse = {
+  id: string;
+  number: string | null;
+  bank: string | null;
+  holder_name: string;
+  amount: number;
+  good_for: string | null;
+  customer_name: string;
+};
+const dataBr = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 const cent = (v: number) => Math.round(v * 100);
 const lerCent = (bruto: string) => {
   const x = lerNumeroBr(bruto);
@@ -64,7 +76,10 @@ export function PagarContasForm({
   caixas,
   usuarioId,
   podeGaveta = true,
+  cheques = [],
 }: {
+  /** Os cheques completos da carteira, para pagar uma conta com eles (repasse). Vazio: o bloco avisa e nada mais. */
+  cheques?: ChequeParaRepasse[];
   /** Falso para o Financeiro: ele paga pela conta bancária, a gaveta é da loja. */
   podeGaveta?: boolean;
   caixas: CaixaDaLoja[];
@@ -96,13 +111,19 @@ export function PagarContasForm({
   const [multa, setMulta] = useState("");
   const [outros, setOutros] = useState("");
   const [extras, setExtras] = useState<ExtraOrigem[]>([]);
+  // Os cheques escolhidos para pagar a conta. Só valem com UMA conta marcada (o servidor recusa o lote: CHECK_SINGLE_ENTRY).
+  const [marcadosDeCheque, setMarcadosDeCheque] = useState<string[]>([]);
+  const podeComCheque = contas.length === 1;
+  const escolhidos = podeComCheque ? cheques.filter((c) => marcadosDeCheque.includes(c.id)) : [];
+  const chequeCent = escolhidos.reduce((s, c) => s + cent(c.amount), 0);
   // Só a saída da gaveta de uma loja mexe em caixa; conta bancária nunca vê o campo.
   const lojaDaGaveta = origem.startsWith("loja:") ? origem.slice(5) : "";
   const abertos = abertosDaLoja(caixas, lojaDaGaveta);
   const caixaEscolhido = abertos.some((c) => c.id === caixa) ? caixa : caixaInicial(abertos, usuarioId);
   const mostrarCaixa = lojaDaGaveta !== "" && (abertos.length !== 1 || !!err.erros.cash_register_id);
 
-  const padrao = (c: { open_amount: number }) => c.open_amount.toFixed(2).replace(".", ",");
+  // Com cheques, o valor da conta é o DINHEIRO: o que os cheques não cobrem (o servidor usa a mesma conta).
+  const padrao = (c: { open_amount: number }) => (Math.max(0, cent(c.open_amount) - chequeCent) / 100).toFixed(2).replace(".", ",");
   const bruto = (c: { entry_id: string; open_amount: number }) => digitados[c.entry_id] ?? padrao(c);
   const valorDe = (c: { entry_id: string; open_amount: number }) => lerValorDoCampo(bruto(c));
   // Soma do DINHEIRO: com ajuste, o valor da conta já é o dinheiro; sem ajuste, dinheiro e principal são o mesmo número.
@@ -117,13 +138,32 @@ export function PagarContasForm({
   const extrasCent = extras.reduce((s, x) => s + lerCent(x.valor), 0);
 
   /** Mexeu no ajuste: o valor da conta acompanha o dinheiro que a quita (aberto mais encargos menos desconto). */
-  function mudouAjuste(p: { desconto?: string; juros?: string; multa?: string; outros?: string; entryId?: string }) {
+  function mudouAjuste(p: { desconto?: string; juros?: string; multa?: string; outros?: string; entryId?: string; chequeCent?: number }) {
     const a = contas.find((c) => c.entry_id === (p.entryId ?? contaDoAjuste)) ?? contas[0];
     if (!a) return;
     const d = lerCent(p.desconto ?? desconto);
     const e = lerCent(p.juros ?? juros) + lerCent(p.multa ?? multa) + lerCent(p.outros ?? outros);
-    setDigitados((x) => ({ ...x, [a.entry_id]: (Math.max(0, cent(a.open_amount) + e - d) / 100).toFixed(2).replace(".", ",") }));
+    const doCheque = p.chequeCent ?? chequeCent;
+    setDigitados((x) => ({ ...x, [a.entry_id]: (Math.max(0, cent(a.open_amount) + e - d - doCheque) / 100).toFixed(2).replace(".", ",") }));
   }
+
+  /** Marcou ou desmarcou um cheque: o dinheiro da conta acompanha (sem ajuste, volta ao padrão; com ajuste, recalcula). */
+  function alternarCheque(id: string, marcar: boolean) {
+    const novos = marcar ? [...marcadosDeCheque, id] : marcadosDeCheque.filter((x) => x !== id);
+    setMarcadosDeCheque(novos);
+    const novoCent = cheques.filter((c) => novos.includes(c.id)).reduce((s, c) => s + cent(c.amount), 0);
+    if (comAjuste) mudouAjuste({ chequeCent: novoCent });
+    else setDigitados({});
+    setSaldoNegativo(null);
+    err.limparCampo("check_ids");
+    err.limparCampo("valores");
+  }
+
+  const contaDoCheque = podeComCheque ? contas[0] : null;
+  const chequePassaDaConta = !!contaDoCheque && chequeCent > cent(contaDoCheque.open_amount);
+  // O cheque cobre a conta inteira e não sobra dinheiro: nada sai de gaveta nem de conta (o servidor dispensa `from`).
+  const soCheque =
+    !!contaDoCheque && chequeCent > 0 && !chequePassaDaConta && totalCent === 0 && !comAjuste;
 
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
@@ -131,12 +171,12 @@ export function PagarContasForm({
     else {
       for (const c of contas) {
         const v = valorDe(c);
-        if (v === null || v <= 0) {
+        if (v === null || v < 0 || (v === 0 && !soCheque)) {
           novos.valores = `Informe quanto pagar de ${c.name}.`;
           break;
         }
         const ajustada = comAjuste && alvo?.entry_id === c.entry_id;
-        if (!ajustada && Math.round(v * 100) > Math.round(c.open_amount * 100)) {
+        if (!ajustada && Math.round(v * 100) + chequeCent > Math.round(c.open_amount * 100)) {
           novos.valores = `${c.name}: o valor passa do que falta (${reaisBr(c.open_amount)}).`;
           break;
         }
@@ -145,12 +185,15 @@ export function PagarContasForm({
     if (comAjuste && descontoCent > 0 && !motivo.trim()) {
       novos.discount_reason = "Diga o motivo do desconto.";
     }
-    if (extras.length > 0) {
+    if (extras.length > 0 && !soCheque) {
       if (extras.some((x) => !x.origem || lerCent(x.valor) <= 0)) novos.origens = "Escolha a origem e o valor de cada saída.";
       else if (extrasCent >= totalCent) novos.origens = "As outras saídas somam o total: não sobra nada para a primeira origem.";
     }
-    if (!origem) novos.from = podeGaveta ? "Diga de onde sai o dinheiro: uma gaveta ou uma conta." : "Escolha a conta de onde sai o dinheiro.";
-    if (origem && lojaDaGaveta && abertos.length > 1 && !caixaEscolhido) novos.cash_register_id = "Escolha o caixa de onde sai o dinheiro.";
+    if (chequePassaDaConta && contaDoCheque) {
+      novos.check_ids = `Os cheques somam ${reaisBr(chequeCent / 100)} e a conta tem ${reaisBr(contaDoCheque.open_amount)} em aberto: o repasse não dá troco.`;
+    }
+    if (!origem && !soCheque) novos.from = podeGaveta ? "Diga de onde sai o dinheiro: uma gaveta ou uma conta." : "Escolha a conta de onde sai o dinheiro.";
+    if (origem && !soCheque && lojaDaGaveta && abertos.length > 1 && !caixaEscolhido) novos.cash_register_id = "Escolha o caixa de onde sai o dinheiro.";
     if (!data) novos.paid_at = "Informe a data do pagamento.";
     if (Object.keys(novos).length > 0) {
       err.setGlobal(null);
@@ -163,24 +206,32 @@ export function PagarContasForm({
     const [tipo, id] = origem.split(":");
     const res = await apiPost<{ waiting_approval?: boolean }>("/api/v1/emporio/payables/pay", {
       entry_ids: contas.map((c) => c.entry_id),
-      valores: contas.map((c) => ({
-        entry_id: c.entry_id,
-        amount: valorDe(c),
-        ...(comAjuste && alvo?.entry_id === c.entry_id
-          ? {
-              ...(descontoCent > 0 ? { discount: descontoCent / 100 } : {}),
-              ...(descontoCent > 0 && motivo.trim() ? { discount_reason: motivo.trim() } : {}),
-              ...(lerCent(juros) > 0 ? { interest: lerCent(juros) / 100 } : {}),
-              ...(lerCent(multa) > 0 ? { fine: lerCent(multa) / 100 } : {}),
-              ...(lerCent(outros) > 0 ? { other_charges: lerCent(outros) / 100 } : {}),
-            }
-          : {}),
-      })),
+      // Só cheque: sem `valores` o servidor paga o que os cheques cobrem, sem dinheiro e sem `from`.
+      ...(soCheque
+        ? {}
+        : {
+            valores: contas.map((c) => ({
+              entry_id: c.entry_id,
+              amount: valorDe(c),
+              ...(comAjuste && alvo?.entry_id === c.entry_id
+                ? {
+                    ...(descontoCent > 0 ? { discount: descontoCent / 100 } : {}),
+                    ...(descontoCent > 0 && motivo.trim() ? { discount_reason: motivo.trim() } : {}),
+                    ...(lerCent(juros) > 0 ? { interest: lerCent(juros) / 100 } : {}),
+                    ...(lerCent(multa) > 0 ? { fine: lerCent(multa) / 100 } : {}),
+                    ...(lerCent(outros) > 0 ? { other_charges: lerCent(outros) / 100 } : {}),
+                  }
+                : {}),
+            })),
+          }),
+      ...(escolhidos.length > 0 ? { check_ids: escolhidos.map((c) => c.id) } : {}),
       operation_key: chave,
       confirmar_saldo_negativo: saldoNegativo !== null,
       // Hoje vai sem data (o servidor usa o instante); outro dia vai ao meio-dia de Brasília, para não escorregar de dia.
       paid_at: data === hoje ? null : `${data}T12:00:00-03:00`,
-      ...(extras.length === 0
+      ...(soCheque
+        ? {}
+        : extras.length === 0
         ? { from: tipo === "loja" ? { establishment_id: id } : { bank_account_id: id } }
         : {
             origens: [
@@ -196,7 +247,7 @@ export function PagarContasForm({
               }),
             ],
           }),
-      cash_register_id: tipo === "loja" && caixaEscolhido ? caixaEscolhido : null,
+      cash_register_id: !soCheque && tipo === "loja" && caixaEscolhido ? caixaEscolhido : null,
     });
     setLoading(false);
     if (!res.ok) {
@@ -213,7 +264,13 @@ export function PagarContasForm({
     if (res.data?.waiting_approval === true) {
       aviso.sucesso("Ficou esperando aprovação do Dono ou do Gerente geral.");
     } else {
-      aviso.sucesso(contas.length === 1 ? "Conta paga." : `${contas.length} contas pagas.`);
+      aviso.sucesso(
+        escolhidos.length > 0
+          ? `Conta paga com ${escolhidos.length === 1 ? "1 cheque" : `${escolhidos.length} cheques`} da carteira.`
+          : contas.length === 1
+            ? "Conta paga."
+            : `${contas.length} contas pagas.`,
+      );
     }
     setOpen(false);
     aoPagar();
@@ -241,11 +298,12 @@ export function PagarContasForm({
           setMulta("");
           setOutros("");
           setExtras([]);
+          setMarcadosDeCheque([]);
         }
         if (!o) err.limparTudo();
       }}
       onSubmit={submit}
-      submitLabel={saldoNegativo ? "Confirmar mesmo assim" : `Pagar ${reaisBr(totalCent / 100)}`}
+      submitLabel={saldoNegativo ? "Confirmar mesmo assim" : `Pagar ${reaisBr((totalCent + chequeCent) / 100)}`}
       pending={loading}
       error={err.global}
       focarCampoId={err.focarCampoId}
@@ -253,7 +311,16 @@ export function PagarContasForm({
     >
       {saldoNegativo && <AvisoDeSaldoNegativo saldo={saldoNegativo} />}
 
-      <Field label="Valor a pagar por conta" id={err.idDe("valores")} error={err.erros.valores}>
+      <Field
+        label="Valor a pagar por conta"
+        id={err.idDe("valores")}
+        error={err.erros.valores}
+        hint={
+          chequeCent > 0
+            ? `Os cheques escolhidos somam ${reaisBr(chequeCent / 100)}: este valor é o dinheiro que sai além deles.`
+            : undefined
+        }
+      >
         {({ id, ...aria }) => (
           <div id={id} tabIndex={-1} {...aria} className="space-y-3 text-sm focus-visible:outline-none">
             {contas.map((c) => (
@@ -278,9 +345,15 @@ export function PagarContasForm({
               </div>
             ))}
             <p className="flex justify-between gap-3 border-t border-borda pt-1 font-semibold text-texto">
-              <span>Total</span>
+              <span>{chequeCent > 0 ? "Total em dinheiro ou conta" : "Total"}</span>
               <span>{reaisBr(totalCent / 100)}</span>
             </p>
+            {chequeCent > 0 && (
+              <p className="flex justify-between gap-3 text-texto">
+                <span>Total em cheque</span>
+                <span>{reaisBr(chequeCent / 100)}</span>
+              </p>
+            )}
           </div>
         )}
       </Field>
@@ -395,7 +468,51 @@ export function PagarContasForm({
         </>
       )}
 
-      <Field label="De onde sai o dinheiro" required id={err.idDe("from")} error={err.erros.from}>
+      <Field
+        label="Pagar com cheques da carteira"
+        id={err.idDe("check_ids")}
+        error={err.erros.check_ids}
+        hint={
+          podeComCheque
+            ? "Cheque entregue ao fornecedor não passa por caixa nem por conta, e não pode passar do que falta. Pode somar com dinheiro."
+            : "O repasse de cheque vale para uma conta por vez: marque só uma conta para usar cheques."
+        }
+      >
+        {({ id, ...aria }) => (
+          <div id={id} tabIndex={-1} {...aria} className="space-y-2 text-sm focus-visible:outline-none">
+            {!podeComCheque ? null : cheques.length === 0 ? (
+              <p className="text-texto-secundario">
+                Nenhum cheque completo na carteira. Complete os dados em A receber, aba Cheques.
+              </p>
+            ) : (
+              cheques.map((c) => (
+                <label key={c.id} className="flex min-h-11 items-start gap-2 text-texto sm:min-h-0">
+                  <input
+                    type="checkbox"
+                    checked={marcadosDeCheque.includes(c.id)}
+                    onChange={(e) => alternarCheque(c.id, e.target.checked)}
+                    className="mt-1 h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
+                  />
+                  <span className="flex-1">
+                    {reaisBr(c.amount)}, cheque nº {c.number ?? "-"}
+                    <span className="block text-xs text-texto-secundario">
+                      {c.bank ?? "-"}, emitente {c.holder_name}, bom para {c.good_for ? dataBr(c.good_for) : "-"}
+                    </span>
+                  </span>
+                </label>
+              ))
+            )}
+            {chequePassaDaConta && contaDoCheque && (
+              <p className="text-perigo-tinta">
+                Os cheques somam {reaisBr(chequeCent / 100)} e faltam {reaisBr(contaDoCheque.open_amount)} na conta: tire um
+                cheque, o repasse não dá troco.
+              </p>
+            )}
+          </div>
+        )}
+      </Field>
+
+      <Field label="De onde sai o dinheiro" required={!soCheque} id={err.idDe("from")} error={err.erros.from}>
         {({ id, ...aria }) => (
           <Select
             value={origem}
@@ -490,7 +607,7 @@ export function PagarContasForm({
         )}
       </Field>
 
-      {mostrarCaixa && (
+      {mostrarCaixa && !soCheque && (
         <Field
           label="Caixa de onde sai o dinheiro"
           required={abertos.length > 1}

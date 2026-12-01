@@ -6,7 +6,7 @@ import { chequeIncompleto } from "@/lib/emporio/cheque";
 import Link from "next/link";
 import { reaisBr } from "@/lib/numero-br";
 import { dataBr } from "@/lib/emporio/datas";
-import { Badge } from "@/components/ui/badge";
+import type { ChequeView } from "@/lib/actions/emporio-caixa";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   Table,
@@ -26,7 +26,18 @@ import { ContaAReceberForm } from "./conta-a-receber-form";
 import { TitulosAvulsosLista } from "./titulos-avulsos-lista";
 import { rotuloDaParcela } from "./rotulo-da-parcela";
 import type { CaixaDaLoja } from "./caixas-da-loja";
-import { CHEQUE_SITUACAO_ROTULO } from "./venda-rotulos";
+import { SituacaoDoCheque } from "./cheque-situacao";
+import { AbasDaTela } from "./abas-da-tela";
+
+/** O filtro de situação da aba Cheques (`?situacao=`). Vazio é a carteira inteira; `repassado` sai da carteira e vem da lista própria. */
+export const SITUACOES_DO_CHEQUE = [
+  { valor: "", rotulo: "Toda a carteira" },
+  { valor: "recebido", rotulo: "Na carteira" },
+  { valor: "reapresentado", rotulo: "Reapresentados" },
+  { valor: "depositado", rotulo: "Depositados" },
+  { valor: "repassado", rotulo: "Repassados" },
+] as const;
+export type SituacaoDoChequeNaUrl = (typeof SITUACOES_DO_CHEQUE)[number]["valor"];
 
 type VerRecorte = "vencido" | "hoje" | "a_vencer" | null;
 /** As abas do A receber que esta tela lista (a dos Vencidos é a Cobrança, feita por outro componente). */
@@ -76,7 +87,13 @@ export function FinanceiroReceber({
   padraoId = null,
   loja = "",
   previsoes = {},
+  situacao = "",
+  repassados = [],
 }: {
+  /** `?situacao=`: filtra a aba Cheques. */
+  situacao?: SituacaoDoChequeNaUrl;
+  /** Os cheques repassados a fornecedor (fora da carteira), lidos pela página só quando `situacao` é `repassado`. */
+  repassados?: ChequeView[];
   /** AAAA-MM-DD por lançamento aberto, quando houver previsão de liquidação (a página lê do banco). */
   previsoes?: Record<string, string | null>;
   /** A aba aberta: só a lista dela é montada. */
@@ -105,7 +122,9 @@ export function FinanceiroReceber({
   // Quem não passa em `vendedor_da_loja` (o Financeiro) recebe só por PIX, na conta.
   const soPix = !pode(papel, "vendedor_da_loja");
   const nomeDaLoja = new Map(lojas.map((l) => [l.id, l.name]));
-  const { fiado, cheques, cartoes, avulsos } = recortarReceber(dados, ver, hoje, soACompletar);
+  const { fiado, cheques: daCarteira, cartoes, avulsos } = recortarReceber(dados, ver, hoje, soACompletar);
+  const cheques =
+    situacao === "repassado" ? repassados : situacao ? daCarteira.filter((c) => c.status === situacao) : daCarteira;
   // Criar, prever e cancelar conta a receber manual: Gestor da loja, Financeiro, Gerente geral e Dono (o servidor confere de novo).
   const podeGestao = pode(papel, "gestor_da_loja") || pode(papel, "dinheiro");
   const manuais: Record<string, ManualDoFiado> = {};
@@ -178,12 +197,35 @@ export function FinanceiroReceber({
             </Link>
           </p>
         )}
+        <AbasDaTela
+          rotulo="Situação do cheque"
+          atual={situacao || "todas"}
+          abas={SITUACOES_DO_CHEQUE.map((s) => ({
+            valor: s.valor || "todas",
+            rotulo: s.rotulo,
+            href: s.valor ? `${enderecoDeTudo}&situacao=${s.valor}` : enderecoDeTudo,
+          }))}
+        />
         {cheques.length === 0 ? (
           <EmptyState
-            titulo={soACompletar ? "Nenhum cheque a completar" : ver ? "Nenhum cheque neste recorte" : "Nenhum cheque na carteira"}
+            titulo={
+              situacao === "repassado"
+                ? "Nenhum cheque repassado"
+                : situacao
+                  ? "Nenhum cheque nesta situação"
+                  : soACompletar
+                    ? "Nenhum cheque a completar"
+                    : ver
+                      ? "Nenhum cheque neste recorte"
+                      : "Nenhum cheque na carteira"
+            }
           >
-            {soACompletar
-              ? "Todos os cheques da carteira já têm número, banco e data."
+            {situacao === "repassado"
+              ? "Os cheques entregues a fornecedores em pagamento de contas aparecem aqui."
+              : situacao
+                ? "Escolha outra situação para ver os demais."
+                : soACompletar
+              ? "Todos os cheques da carteira já têm os dados obrigatórios."
               : ver
                 ? "Nenhum cheque tem bom para essa data. Use Ver tudo para voltar."
                 : "Os cheques recebidos e ainda não compensados aparecem aqui, por data."}
@@ -217,14 +259,7 @@ export function FinanceiroReceber({
                   <TableCell>{c.good_for ? dataBr(c.good_for) : "-"}</TableCell>
                   <TableCell>{reaisBr(c.amount)}</TableCell>
                   <TableCell className="space-y-1">
-                    <Badge variant={c.status === "depositado" ? "blue" : "amber"}>
-                      {CHEQUE_SITUACAO_ROTULO[c.status] ?? c.status}
-                    </Badge>
-                    {c.incomplete && (
-                      <Badge variant="red" className="ml-1">
-                        A completar
-                      </Badge>
-                    )}
+                    <SituacaoDoCheque c={c} />
                   </TableCell>
                   <TableCell>
                     <ChequeAcoes

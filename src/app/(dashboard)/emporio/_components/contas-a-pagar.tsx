@@ -17,7 +17,7 @@ import { agruparContas } from "@/lib/emporio/dinheiro-telas";
 import { NomeDoFornecedor } from "./amarras";
 import { CorrigirContaForm } from "./corrigir-conta-form";
 import type { CaixaDaLoja } from "./caixas-da-loja";
-import { PagarContasForm, type OrigemDoDinheiro } from "./pagar-contas-form";
+import { PagarContasForm, type ChequeParaRepasse, type OrigemDoDinheiro } from "./pagar-contas-form";
 import { AdiarVencimentoForm, CancelarContaForm } from "./conta-acoes";
 import { ReclassificarForm } from "./reclassificar-form";
 import { PreverForm } from "./prever-form";
@@ -45,7 +45,10 @@ export function ContasAPagar({
   podeAdiarECancelar,
   podeReclassificar,
   podePrever = false,
+  cheques = [],
 }: {
+  /** Os cheques completos da carteira, para o repasse ao fornecedor. */
+  cheques?: ChequeParaRepasse[];
   /** Prever a liquidação é do Gestor da loja, do Financeiro, do Gerente geral e do Dono: o servidor confere de novo. */
   podePrever?: boolean;
   /** Reclassificar exige `dinheiro` no servidor: a página decide e passa. */
@@ -189,6 +192,7 @@ export function ContasAPagar({
           caixas={caixas}
           usuarioId={usuarioId}
           podeGaveta={podeGaveta}
+          cheques={cheques}
           aoPagar={() => setMarcadas(new Set())}
         />
       </div>

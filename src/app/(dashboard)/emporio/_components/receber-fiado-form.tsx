@@ -21,6 +21,7 @@ import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { JANELA_DA_BAIXA_DIAS } from "@/lib/emporio/data-da-baixa";
 import { centavosParaCampo, diaDeHoje, type ContaPixDaLoja } from "./venda-estado";
 import { ContaPixSelect } from "./venda-campos";
+import { CamposDoCheque, chequeParaApi, chequeVazio, type ChequeDigitado } from "./cheque-campos";
 import { CaixaDaOperacao } from "./caixa-da-operacao";
 import { abertosDaLoja, caixaInicial, type CaixaDaLoja } from "./caixas-da-loja";
 
@@ -46,12 +47,16 @@ type Campo = (typeof ORDEM)[number];
 
 /** Uma conta a receber do cliente: desconto e encargos são de uma conta, então o painel precisa conhecê-las. */
 export type TituloDoFiado = { entry_id: string; open: number; due_date: string | null };
-type Extra = { id: string; forma: "dinheiro" | "pix"; valor: string; conta: string };
+type Extra = { id: string; forma: "dinheiro" | "pix" | "cheque"; valor: string; conta: string; cheque: ChequeDigitado };
+/**
+ * ⚠️ `cash_amount` (e `amount`) da resposta incluem o valor dos cheques: não é o que entrou na gaveta. O aviso
+ * do recebimento é montado com as linhas daqui, que separam o cheque do dinheiro e do PIX.
+ */
 type RespostaDoRecebimento = {
   principal_amount?: number;
   charges_amount?: number;
   discount_amount?: number;
-  cash_amount?: number;
+  check_ids?: string[];
 };
 
 const cent = (v: number) => Math.round(v * 100);
@@ -121,6 +126,8 @@ export function ReceberFiadoForm({
   const [outros, setOutros] = useState("");
   // Mais de um meio: cada linha extra tem o seu meio, o seu valor e a sua conta PIX.
   const [extras, setExtras] = useState<Extra[]>([]);
+  // Os dados do cheque quando a primeira linha é cheque.
+  const [chequePrincipal, setChequePrincipal] = useState<ChequeDigitado>(chequeVazio());
   // A conta do PIX (Q314): lida da loja escolhida quando a forma é PIX; vem marcada só a padrão ou a única.
   const [contaEscolhida, setContaEscolhida] = useState("");
   const [lidas, setLidas] = useState<{ lojaId: string; lista: ContaPixDaLoja[] } | null>(null);
@@ -154,8 +161,12 @@ export function ReceberFiadoForm({
   const abertoCent = titulo ? cent(titulo.open) : 0;
   const descontoCent = comAjuste ? lerCent(desconto) : 0;
   const encargosCent = comAjuste ? lerCent(juros) + lerCent(multa) + lerCent(outros) : 0;
-  const dinheiroCent = lerCent(valor) + extras.reduce((s, x) => s + lerCent(x.valor), 0);
-  const principalCent = comAjuste ? Math.max(0, Math.min(abertoCent, dinheiroCent + descontoCent - encargosCent)) : dinheiroCent;
+  // O cheque quita a conta como o dinheiro, mas não entra na gaveta nem na conta: soma à parte.
+  const chequeCent =
+    (forma === "cheque" ? lerCent(valor) : 0) + extras.filter((x) => x.forma === "cheque").reduce((s, x) => s + lerCent(x.valor), 0);
+  const quitadoCent = lerCent(valor) + extras.reduce((s, x) => s + lerCent(x.valor), 0);
+  const dinheiroCent = quitadoCent - chequeCent;
+  const principalCent = comAjuste ? Math.max(0, Math.min(abertoCent, quitadoCent + descontoCent - encargosCent)) : quitadoCent;
 
   /** Mexeu no ajuste: sem outros meios, o valor recebido acompanha o dinheiro que quita a conta. */
   function mudouAjuste(p: { desconto?: string; juros?: string; multa?: string; outros?: string; abertoCent?: number }) {
@@ -196,7 +207,7 @@ export function ReceberFiadoForm({
 
     err.limparTudo();
     const contaDaApi = forma === "pix" && contaDoPix ? contaDoPix : null;
-    const usaLinhas = extras.length > 0 || comAjuste;
+    const usaLinhas = extras.length > 0 || comAjuste || forma === "cheque";
     const ajusteDaApi =
       comAjuste && titulo
         ? {
@@ -209,12 +220,19 @@ export function ReceberFiadoForm({
           }
         : {};
     const linhas = [
-      { ...ajusteDaApi, method: forma, amount: n, ...(contaDaApi ? { bank_account_id: contaDaApi } : {}) },
+      {
+        ...ajusteDaApi,
+        method: forma,
+        amount: n,
+        ...(contaDaApi ? { bank_account_id: contaDaApi } : {}),
+        ...(forma === "cheque" ? { check: chequeParaApi(chequePrincipal) } : {}),
+      },
       ...extras.map((x) => ({
         ...(comAjuste && titulo ? { entry_id: titulo.entry_id } : {}),
         method: x.forma,
         amount: (lerNumeroBr(x.valor) ?? 0),
         ...(x.forma === "pix" && (x.conta || contaDoPix) ? { bank_account_id: x.conta || contaDoPix } : {}),
+        ...(x.forma === "cheque" ? { check: chequeParaApi(x.cheque) } : {}),
       })),
     ];
     const totalDasLinhas = linhas.reduce((s, l) => s + cent(l.amount), 0) / 100;
@@ -243,7 +261,14 @@ export function ReceberFiadoForm({
       r && ((r.charges_amount ?? 0) > 0 || (r.discount_amount ?? 0) > 0)
         ? ` (conta abatida ${reaisBr(r.principal_amount ?? 0)}, encargos ${reaisBr(r.charges_amount ?? 0)}, desconto ${reaisBr(r.discount_amount ?? 0)})`
         : "";
-    aviso.sucesso(`Recebido ${reaisBr(r?.cash_amount ?? totalDasLinhas)} de ${contatoNome}${detalhe}.`);
+    const semChequeCent = Math.round(totalDasLinhas * 100) - chequeCent;
+    const partes = [
+      ...(semChequeCent > 0 || chequeCent === 0 ? [reaisBr(semChequeCent / 100)] : []),
+      ...(chequeCent > 0
+        ? [`${(r?.check_ids?.length ?? 1) > 1 ? "cheques" : "cheque"} de ${reaisBr(chequeCent / 100)} na carteira (só entra na conta quando compensar)`]
+        : []),
+    ];
+    aviso.sucesso(`Recebido de ${contatoNome}: ${partes.join(" e ")}${detalhe}.`);
     setOpen(false);
     router.refresh();
   }
@@ -290,6 +315,7 @@ export function ReceberFiadoForm({
           setMulta("");
           setOutros("");
           setExtras([]);
+          setChequePrincipal(chequeVazio());
         }
         if (!o) err.limparTudo();
       }}
@@ -418,10 +444,22 @@ export function ReceberFiadoForm({
             <SelectContent>
               {!soPix && <SelectItem value="dinheiro">Dinheiro (entra na gaveta da loja)</SelectItem>}
               <SelectItem value="pix">PIX (entra na conta PIX da loja)</SelectItem>
+              <SelectItem value="cheque">Cheque (fica na carteira até compensar)</SelectItem>
             </SelectContent>
           </Select>
         )}
       </Field>
+
+      {forma === "cheque" && (
+        <CamposDoCheque
+          idBase={`fiado-${contatoId}-cheque`}
+          valor={chequePrincipal}
+          aoMudar={(campo, novo) => {
+            setChequePrincipal((c) => ({ ...c, [campo]: novo }));
+            err.limparCampo("linhas");
+          }}
+        />
+      )}
 
       <Field label="Loja que recebe" required id={err.idDe("establishment_id")} error={err.erros.establishment_id}>
         {({ id, ...aria }) => (
@@ -493,7 +531,7 @@ export function ReceberFiadoForm({
                 <Select
                   value={x.forma}
                   onValueChange={(v) => {
-                    if (v !== "dinheiro" && v !== "pix") return;
+                    if (v !== "dinheiro" && v !== "pix" && v !== "cheque") return;
                     setExtras((l) => l.map((y) => (y.id === x.id ? { ...y, forma: v } : y)));
                     err.limparCampo("linhas");
                   }}
@@ -504,6 +542,7 @@ export function ReceberFiadoForm({
                   <SelectContent>
                     {!soPix && <SelectItem value="dinheiro">Dinheiro</SelectItem>}
                     <SelectItem value="pix">PIX</SelectItem>
+                    <SelectItem value="cheque">Cheque</SelectItem>
                   </SelectContent>
                 </Select>
                 <MoneyInput
@@ -522,6 +561,16 @@ export function ReceberFiadoForm({
                     aoMudar={(c) => setExtras((l) => l.map((y) => (y.id === x.id ? { ...y, conta: c } : y)))}
                   />
                 )}
+                {x.forma === "cheque" && (
+                  <CamposDoCheque
+                    idBase={`fiado-${contatoId}-cheque-${x.id}`}
+                    valor={x.cheque}
+                    aoMudar={(campo, novo) => {
+                      setExtras((l) => l.map((y) => (y.id === x.id ? { ...y, cheque: { ...y.cheque, [campo]: novo } } : y)));
+                      err.limparCampo("linhas");
+                    }}
+                  />
+                )}
               </div>
             ))}
             <Button
@@ -529,7 +578,7 @@ export function ReceberFiadoForm({
               variant="outline"
               size="sm"
               onClick={() =>
-                setExtras((l) => [...l, { id: crypto.randomUUID(), forma: soPix ? "pix" : forma === "pix" ? "dinheiro" : "pix", valor: "", conta: "" }])
+                setExtras((l) => [...l, { id: crypto.randomUUID(), forma: soPix ? "pix" : forma === "pix" ? "dinheiro" : "pix", valor: "", conta: "", cheque: chequeVazio() }])
               }
             >
               Acrescentar outro meio
@@ -543,6 +592,11 @@ export function ReceberFiadoForm({
           Dinheiro: <strong><Dinheiro v={dinheiroCent / 100} /></strong>
           {extras.length > 0 ? ` (soma de ${extras.length + 1} linhas)` : ""}
         </p>
+        {chequeCent > 0 && (
+          <p className="text-texto-secundario">
+            Cheque: <Dinheiro v={chequeCent / 100} />. Quita a dívida agora, mas só entra na conta quando compensar.
+          </p>
+        )}
         {comAjuste && (
           <p className="text-texto-secundario">
             Abate <Dinheiro v={principalCent / 100} /> da conta

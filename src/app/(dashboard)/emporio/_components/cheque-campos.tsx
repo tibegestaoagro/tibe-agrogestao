@@ -1,0 +1,106 @@
+"use client";
+
+import { Input } from "@/components/ui/input";
+
+/** Os dados de um cheque como a pessoa digita: tudo texto, tudo opcional (Q413). Os nomes são os da API. */
+export type ChequeDigitado = {
+  number: string;
+  bank: string;
+  agency: string;
+  account: string;
+  holder_name: string;
+  holder_document: string;
+  good_for: string;
+  notes: string;
+};
+
+export const chequeVazio = (): ChequeDigitado => ({
+  number: "",
+  bank: "",
+  agency: "",
+  account: "",
+  holder_name: "",
+  holder_document: "",
+  good_for: "",
+  notes: "",
+});
+
+/**
+ * Máscara de CPF ou CNPJ do emitente enquanto digita. O servidor guarda só os dígitos (11 ou 14) e confere o
+ * dígito verificador; aqui só se ajuda a leitura. Até 11 dígitos é CPF, de 12 a 14 é CNPJ.
+ */
+export function mascararDocumentoDoEmitente(valor: string): string {
+  const d = valor.replace(/\D/g, "").slice(0, 14);
+  if (d.length <= 11) {
+    return d
+      .replace(/^(\d{3})(\d)/, "$1.$2")
+      .replace(/^(\d{3})\.(\d{3})(\d)/, "$1.$2.$3")
+      .replace(/\.(\d{3})(\d)/, ".$1-$2");
+  }
+  return d
+    .replace(/^(\d{2})(\d)/, "$1.$2")
+    .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
+    .replace(/\.(\d{3})(\d)/, ".$1/$2")
+    .replace(/(\d{4})(\d)/, "$1-$2");
+}
+
+/** O `check` da linha de recebimento: só o que foi preenchido (o resto o servidor trata como "A completar"). */
+export function chequeParaApi(c: ChequeDigitado): Record<string, string> {
+  const corpo: Record<string, string> = {};
+  for (const [campo, valor] of Object.entries(c)) {
+    if (valor.trim()) corpo[campo] = valor.trim();
+  }
+  return corpo;
+}
+
+/**
+ * Os campos do cheque do fiado, todos opcionais. A recusa do servidor desta linha cai no campo `linhas` do
+ * painel que usa este bloco, então aqui não há `error=`.
+ */
+export function CamposDoCheque({
+  idBase,
+  valor,
+  aoMudar,
+}: {
+  /** Distingue os blocos quando há mais de um cheque no mesmo painel. */
+  idBase: string;
+  valor: ChequeDigitado;
+  aoMudar: (campo: keyof ChequeDigitado, novo: string) => void;
+}) {
+  const campo = (
+    chave: keyof ChequeDigitado,
+    rotulo: string,
+    extra: { type?: string; inputMode?: "numeric"; mascara?: (v: string) => string; larga?: boolean; maxLength?: number } = {},
+  ) => (
+    <div className={extra.larga ? "space-y-1 sm:col-span-2" : "space-y-1"}>
+      <label htmlFor={`${idBase}-${chave}`} className="text-xs text-texto-secundario">
+        {rotulo}
+      </label>
+      <Input
+        id={`${idBase}-${chave}`}
+        type={extra.type}
+        inputMode={extra.inputMode}
+        autoComplete="off"
+        maxLength={extra.maxLength}
+        value={valor[chave]}
+        onChange={(e) => aoMudar(chave, extra.mascara ? extra.mascara(e.target.value) : e.target.value)}
+      />
+    </div>
+  );
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <p className="text-xs text-texto-secundario sm:col-span-2">
+        Tudo é opcional agora: o cheque que entrar sem algum destes dados fica como A completar na carteira e só
+        deposita depois de completo.
+      </p>
+      {campo("number", "Número do cheque", { inputMode: "numeric" })}
+      {campo("bank", "Banco")}
+      {campo("agency", "Agência")}
+      {campo("account", "Conta")}
+      {campo("holder_name", "Em nome de (emitente)", { larga: true })}
+      {campo("holder_document", "CPF ou CNPJ do emitente", { inputMode: "numeric", mascara: mascararDocumentoDoEmitente, larga: true })}
+      {campo("good_for", "Bom para (data)", { type: "date", larga: true })}
+      {campo("notes", "Observação", { larga: true, maxLength: 500 })}
+    </div>
+  );
+}

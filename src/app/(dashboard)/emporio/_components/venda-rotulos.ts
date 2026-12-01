@@ -30,6 +30,8 @@ export const CARTAO_ROTULO: Record<string, string> = {
 /** Situação do cheque (`EmporioCheckStatus`), como a pessoa do balcão a chama. */
 export const CHEQUE_SITUACAO_ROTULO: Record<string, string> = {
   recebido: "Na carteira",
+  reapresentado: "Reapresentado",
+  repassado: "Repassado a fornecedor",
   depositado: "Depositado",
   compensado: "Compensado",
   devolvido: "Devolvido pelo banco",

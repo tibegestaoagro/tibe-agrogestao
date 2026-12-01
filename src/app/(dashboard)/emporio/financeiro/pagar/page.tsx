@@ -14,6 +14,7 @@ import {
   resumoDoAPagarAction,
 } from "@/lib/actions/emporio-despesas";
 import { reaisBr } from "@/lib/numero-br";
+import { NA_CARTEIRA } from "@/lib/emporio/cheque";
 import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { hojeEmBrasilia as hojeDeBrasilia } from "@/lib/emporio/cartao";
 import { periodoDaUrl } from "@/lib/emporio/periodo";
@@ -183,7 +184,19 @@ export default async function FinanceiroPagarPage({
   const hojeIso = hojeEmBrasilia();
   const todasAsContas = contasRes.ok ? contasRes.data : [];
   const contas = ver && ver !== "pago" ? todasAsContas.filter((c) => noRecorte(ver, hojeIso, c.due_date)) : todasAsContas;
-  const caixa = caixaRes.ok ? caixaRes.data : { drawers: [], accounts: [] };
+  const caixa = caixaRes.ok ? caixaRes.data : { drawers: [], accounts: [], checks: [] };
+  // Para pagar com cheque: os da carteira (recebido ou reapresentado) já completos. Quem decide "completo" é o servidor (`incomplete`).
+  const chequesParaRepasse = caixa.checks
+    .filter((c) => NA_CARTEIRA.includes(c.status) && !c.incomplete)
+    .map((c) => ({
+      id: c.id,
+      number: c.number,
+      bank: c.bank,
+      holder_name: c.holder_name,
+      amount: c.amount,
+      good_for: c.good_for,
+      customer_name: c.customer_name,
+    }));
   const caixasDaLoja = podeGaveta ? paraCaixasDaLoja(caixa.drawers.flatMap((d) => d.registers)) : [];
   const origens = [
     ...(podeGaveta
@@ -273,6 +286,7 @@ export default async function FinanceiroPagarPage({
           caixas={caixasDaLoja}
           usuarioId={user.id}
           podeGaveta={podeGaveta}
+          cheques={chequesParaRepasse}
           podeAdiarECancelar={pode(papel, "dinheiro")}
           podeReclassificar={pode(papel, "dinheiro")}
           podePrever={pode(papel, "gestor_da_loja") || pode(papel, "dinheiro")}
