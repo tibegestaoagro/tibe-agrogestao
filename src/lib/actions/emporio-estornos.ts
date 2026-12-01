@@ -1,0 +1,494 @@
+import type { Prisma } from "@/generated/prisma/client";
+import { scoped, type TenantPrismaClient } from "@/lib/prisma";
+import { ok, fail, type ActionResult } from "@/lib/actions/types";
+import { decToNum } from "@/lib/serialize";
+import { exigir } from "@/lib/emporio/papel";
+import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
+import { runSerializableTenantTransaction } from "@/lib/financial";
+import { resolverTurno, type TurnoResolvido } from "@/lib/emporio/turno";
+import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { recusaDeSaldoNegativo, situacaoDoTitulo, type Situacao } from "@/lib/emporio/baixas";
+import type { Ator } from "@/lib/actions/emporio-catalogo";
+import { lerDataDaBaixaDoAtor, saldoDoCaixa, saldosDasContas } from "@/lib/actions/emporio-caixa";
+
+/**
+ * Meu Empório, Documento Mestre, Entrega 2a (Q400, Q401, C8, C10): o estorno de baixa.
+ *
+ * O estorno NUNCA apaga a baixa: grava uma `FinancialPayment` de valor NEGATIVO ligada à original
+ * (`reverses_payment_id`) e um `CashMovement` INVERSO (direção oposta, valor positivo, mesmo lugar do original,
+ * origem `estorno_baixa`, `reverses_movement_id`), na data do estorno. O pago do título segue sendo a soma das
+ * baixas, então o saldo, a situação e o extrato saem certos sem campo gravado (invariante 2).
+ *
+ * Teto (C8, C10): a soma dos estornos de uma baixa não passa do valor dela; a original ganha `reversed_at` só
+ * quando o estorno a zera. Só se estorna baixa positiva de lançamento do Empório, vinda de pagar conta ou de
+ * receber fiado (as duas origens que tomam o dinheiro de um lugar). A conta que volta a ficar aberta volta a
+ * `pending`.
+ *
+ * Idempotência: o estorno grava uma `EmporioSettlement` própria (do mesmo tipo da baixa) com
+ * `operation_key = "estorno:<chave>"` e liga a ela as baixas negativas. A chave única da liquidação resolve o clique
+ * duplo, inclusive em paralelo; repetir devolve o estorno gravado. O prefixo evita colidir com a chave do pagar/receber.
+ */
+
+const NAO_ACHADO = (o: string) => fail("NOT_FOUND", `${o} não encontrado.`, 404);
+const centavos = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
+const numero = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+type Tx = Prisma.TransactionClient;
+
+function ehErroUnico(e: unknown): boolean {
+  return (e as { code?: unknown })?.code === "P2002";
+}
+
+class RecusaEstorno extends Error {
+  constructor(public recusa: ActionResult<never>) {
+    super("recusa de estorno");
+  }
+}
+
+const ORIGENS_ESTORNAVEIS = ["pagamento_despesa", "recebimento_fiado"] as const;
+
+export type EstornoInput = {
+  /** Sem ele, estorna o que falta da baixa. Só na baixa avulsa (a liquidação estorna tudo). */
+  amount?: number;
+  reason?: string | null;
+  /** Dia do estorno (AAAA-MM-DD): hoje por padrão; outro dia só quem muda a data da baixa. */
+  occurred_on?: string | Date | null;
+  operation_key: string;
+  /** Q402: estornar um recebimento que tira de conta bancária sem saldo exige confirmar. */
+  confirmar_saldo_negativo?: boolean;
+};
+
+export type EstornoView = {
+  settlement_id: string;
+  operation_key: string;
+  occurred_at: string;
+  reason: string | null;
+  total: number;
+  reversals: {
+    /** A baixa original. */
+    payment_id: string;
+    /** A baixa negativa criada. */
+    reversal_payment_id: string;
+    entry_id: string;
+    amount: number;
+    /** A original foi estornada por inteiro (tem `reversed_at`). */
+    fully_reversed: boolean;
+    /** O que falta na conta depois do estorno e a situação dela. */
+    balance: number;
+    situation: Situacao;
+  }[];
+  replayed: boolean;
+};
+
+type Item = { paymentId: string; amountCent: number | null };
+
+async function viewDoEstorno(db: TenantPrismaClient | Tx, liquidacaoId: string, replayed: boolean): Promise<EstornoView | null> {
+  const leitor = db as unknown as TenantPrismaClient;
+  const l = await leitor.emporioSettlement.findFirst({
+    where: { id: liquidacaoId },
+    include: {
+      payments: {
+        include: {
+          reverses_payment: { select: { reversed_at: true } },
+          entry: { select: { amount: true, payments: { select: { amount: true } } } },
+        },
+        orderBy: { created_at: "asc" },
+      },
+    },
+  });
+  if (!l) return null;
+  const negativas = l.payments.filter((p) => p.reverses_payment_id);
+  const reversals = negativas.map((p) => {
+    const valor = centavos(decToNum(p.entry.amount) ?? 0);
+    const pago = p.entry.payments.reduce((s, x) => s + centavos(decToNum(x.amount) ?? 0), 0);
+    return {
+      payment_id: p.reverses_payment_id as string,
+      reversal_payment_id: p.id,
+      entry_id: p.entry_id,
+      amount: Math.abs(decToNum(p.amount) ?? 0),
+      fully_reversed: p.reverses_payment?.reversed_at != null,
+      balance: Math.max(0, valor - pago) / 100,
+      situation: situacaoDoTitulo(valor / 100, pago / 100),
+    };
+  });
+  return {
+    settlement_id: l.id,
+    operation_key: (l.operation_key ?? "").replace(/^estorno:/, ""),
+    occurred_at: l.occurred_at.toISOString(),
+    reason: l.notes,
+    total: reversals.reduce((s, r) => s + centavos(r.amount), 0) / 100,
+    reversals,
+    replayed,
+  };
+}
+
+/** A chave repetida: devolve o estorno gravado se ele é desta mesma operação; senão, 409. */
+async function estornoGravado(
+  db: TenantPrismaClient,
+  chave: string,
+  confere: (reversas: { id: string; settlement_id: string | null }[]) => boolean,): Promise<ActionResult<EstornoView> | null> {
+  const l = await db.emporioSettlement.findFirst({
+    where: { operation_key: `estorno:${chave}` },
+    include: { payments: { where: { reverses_payment_id: { not: null } }, select: { reverses_payment: { select: { id: true, settlement_id: true } } } } },
+  });
+  if (!l) return null;
+  const reversas = l.payments.flatMap((p) => (p.reverses_payment ? [p.reverses_payment] : []));
+  if (!confere(reversas)) {
+    return fail("CONFLICT", "Essa chave de operação já foi usada em outro estorno.", 409, "operation_key");
+  }
+  const v = await viewDoEstorno(db, l.id, true);
+  return v ? ok(v) : NAO_ACHADO("Estorno");
+}
+
+/**
+ * Tudo o que acontece DENTRO da transação: relê as baixas, confere o teto, resolve o turno da gaveta, confere o
+ * saldo de onde o dinheiro sai, grava a liquidação do estorno, as baixas negativas e os movimentos inversos, reabre
+ * a conta e grava o Histórico. Recusa lançando `RecusaEstorno` (nada foi gravado antes de qualquer recusa).
+ */
+async function executarEstornos(
+  tx: Tx,
+  ator: Ator,
+  itens: Item[],
+  ctx: {
+    motivo: string;
+    chave: string;
+    dia: Date;
+    instante: Date;
+    confirmar?: boolean;
+    campoDoValor: string;
+    daLiquidacao: { id: string; kind: "pagar" | "receber" } | null;
+    /**
+     * Caminho interno (cheque devolvido, boleto para o fiado): a baixa não mexeu em dinheiro (cheque e boleto só
+     * viram caixa na compensação), então não exige `CashMovement` de origem nem grava o inverso, e a conta
+     * absorvida por acordo (cancelada) também aceita o estorno. O resto (teto, `reversed_at`, reabrir) é o mesmo.
+     */
+    semDinheiro?: boolean;
+  },
+): Promise<string> {
+  const leitor = tx as unknown as TenantPrismaClient;
+  const agora = new Date();
+
+  type Plano = {
+    original: NonNullable<Awaited<ReturnType<typeof carregarBaixa>>>;
+    movimento: { id: string; establishment_id: string | null; bank_account_id: string | null; manager_establishment_id: string | null; sale_id: string | null; direction: "entrada" | "saida"; cash_register_id: string | null } | null;
+    valorCent: number;
+    turno: TurnoResolvido | null;
+  };
+  const planos: Plano[] = [];
+  const turnos = new Map<string, TurnoResolvido>();
+
+  for (const it of itens) {
+    const original = await carregarBaixa(tx, it.paymentId);
+    if (!original) throw new RecusaEstorno(NAO_ACHADO("Baixa"));
+    if (original.entry.related_module !== "emporio") {
+      throw new RecusaEstorno(fail("NOT_EMPORIO", "Essa baixa não é do Empório: estorne pelo Financeiro da fazenda.", 422));
+    }
+    if (centavos(decToNum(original.amount) ?? 0) <= 0 || original.reverses_payment_id) {
+      throw new RecusaEstorno(fail("PAYMENT_IS_REVERSAL", "Essa linha já é um estorno: não se estorna um estorno.", 422));
+    }
+    if (original.entry.status === "cancelled" && !ctx.semDinheiro) {
+      throw new RecusaEstorno(fail("ENTRY_CANCELED", "A conta dessa baixa foi cancelada: não há o que estornar.", 409));
+    }
+    const movimento = ctx.semDinheiro
+      ? null
+      : (original.cash_movements.find((m) => (ORIGENS_ESTORNAVEIS as readonly string[]).includes(m.origin) && m.reverses_movement_id === null) ?? null);
+    if (!movimento && !ctx.semDinheiro) {
+      throw new RecusaEstorno(
+        fail("NOT_REVERSIBLE", "Só se estorna a baixa de pagar conta ou de receber fiado.", 422),
+      );
+    }
+    const baixaCent = centavos(decToNum(original.amount) ?? 0);
+    const jaEstornado = original.reversals.reduce((s, r) => s - centavos(decToNum(r.amount) ?? 0), 0);
+    const restante = baixaCent - jaEstornado;
+    if (restante <= 0) {
+      throw new RecusaEstorno(fail("PAYMENT_ALREADY_REVERSED", "Essa baixa já foi estornada por inteiro.", 409));
+    }
+    const valorCent = it.amountCent ?? restante;
+    if (valorCent > restante) {
+      throw new RecusaEstorno(
+        fail("AMOUNT_EXCEEDS_REVERSIBLE", `O valor passa do que ainda pode ser estornado: ${brl(restante / 100)}.`, 422, ctx.campoDoValor),
+      );
+    }
+    if (ctx.dia.getTime() < hojeEmBrasilia(original.paid_at).getTime()) {
+      throw new RecusaEstorno(fail("VALIDATION_ERROR", "O estorno não pode ter data anterior à da baixa.", 422, "occurred_on"));
+    }
+    // Da gaveta, o inverso cai no turno aberto agora na loja (o de origem pode já ter encerrado).
+    let turno: TurnoResolvido | null = null;
+    if (movimento?.establishment_id) {
+      turno = turnos.get(movimento.establishment_id) ?? null;
+      if (!turno) {
+        let r = await resolverTurno(tx, ator, movimento.establishment_id, movimento.cash_register_id ?? undefined, "exige");
+        if (!r.ok && r.code === "CASH_CLOSED") r = await resolverTurno(tx, ator, movimento.establishment_id, undefined, "exige");
+        if (!r.ok) throw new RecusaEstorno(r);
+        turno = r.turno;
+        if (turno) turnos.set(movimento.establishment_id, turno);
+      }
+    }
+    planos.push({ original, movimento, valorCent, turno });
+  }
+
+  // Quem sai dinheiro de um lugar precisa caber no saldo dele (a gaveta nunca fica negativa; a conta, só com confirmação).
+  const saidaDaGaveta = new Map<string, number>();
+  const saidaDaConta = new Map<string, number>();
+  for (const p of planos) {
+    if (!p.movimento) continue;
+    const saiDinheiro = p.movimento.direction === "entrada"; // o inverso de uma entrada é uma saída
+    if (!saiDinheiro) continue;
+    if (p.turno) saidaDaGaveta.set(p.turno.cash_register_id, (saidaDaGaveta.get(p.turno.cash_register_id) ?? 0) + p.valorCent);
+    else if (p.movimento.bank_account_id) saidaDaConta.set(p.movimento.bank_account_id, (saidaDaConta.get(p.movimento.bank_account_id) ?? 0) + p.valorCent);
+  }
+  for (const [caixaId, saiCent] of saidaDaGaveta) {
+    const saldo = await saldoDoCaixa(leitor, caixaId);
+    if (saldo < saiCent) {
+      throw new RecusaEstorno(
+        fail("INSUFFICIENT_CASH", `Saldo insuficiente na gaveta: há ${brl(saldo / 100)} e o estorno tira ${brl(saiCent / 100)}.`, 409, ctx.campoDoValor),
+      );
+    }
+  }
+  if (saidaDaConta.size > 0) {
+    const saldos = await saldosDasContas(leitor);
+    for (const [contaId, saiCent] of saidaDaConta) {
+      const negativo = recusaDeSaldoNegativo(saldos.get(contaId) ?? 0, saiCent, ctx.confirmar, ctx.campoDoValor);
+      if (negativo) throw new RecusaEstorno(negativo);
+    }
+  }
+
+  const tipo = ctx.daLiquidacao?.kind ?? (planos[0].original.entry.entry_type === "expense" ? "pagar" : "receber");
+  const liquidacao = await tx.emporioSettlement.create({
+    data: scoped({
+      kind: tipo,
+      occurred_at: ctx.instante,
+      operation_key: `estorno:${ctx.chave}`,
+      created_by_user_id: ator.id,
+      notes: ctx.motivo,
+    }),
+  });
+
+  for (const p of planos) {
+    const neg = await tx.financialPayment.create({
+      data: scoped({
+        entry_id: p.original.entry_id,
+        amount: -p.valorCent / 100,
+        paid_at: ctx.instante,
+        method: p.original.method,
+        settlement_id: liquidacao.id,
+        reverses_payment_id: p.original.id,
+        reversal_reason: ctx.motivo,
+        created_by_user_id: ator.id,
+      }),
+    });
+    if (p.movimento) {
+      const inversa = p.movimento.direction === "entrada" ? ("saida" as const) : ("entrada" as const);
+      await tx.cashMovement.create({
+        data: scoped({
+          establishment_id: p.movimento.establishment_id,
+          cash_register_id: p.turno?.cash_register_id ?? null,
+          cash_session_id: p.turno?.id ?? null,
+          bank_account_id: p.movimento.bank_account_id,
+          manager_establishment_id: p.movimento.manager_establishment_id,
+          direction: inversa,
+          amount: p.valorCent / 100,
+          origin: "estorno_baixa" as const,
+          occurred_at: ctx.instante,
+          sale_id: p.movimento.sale_id,
+          financial_payment_id: neg.id,
+          reverses_movement_id: p.movimento.id,
+          notes: ctx.motivo,
+          created_by_user_id: ator.id,
+        }),
+      });
+    }
+    // A original ganha `reversed_at` quando o estorno a zera.
+    const baixaCent = centavos(decToNum(p.original.amount) ?? 0);
+    const jaEstornado = p.original.reversals.reduce((s, r) => s - centavos(decToNum(r.amount) ?? 0), 0);
+    if (jaEstornado + p.valorCent >= baixaCent) {
+      await tx.financialPayment.update({ where: { id: p.original.id }, data: { reversed_at: agora } });
+    }
+    // A conta que deixou de estar coberta volta a pendente.
+    const pagamentos = await tx.financialPayment.findMany({ where: { entry_id: p.original.entry_id }, select: { amount: true } });
+    const pago = pagamentos.reduce((s, x) => s + centavos(decToNum(x.amount) ?? 0), 0);
+    if (p.original.entry.status === "paid" && pago < centavos(decToNum(p.original.entry.amount) ?? 0)) {
+      await tx.financialEntry.update({
+        where: { id: p.original.entry_id },
+        data: { status: "pending", paid_at: null },
+      });
+      p.original.entry.status = "pending";
+    }
+  }
+
+  const total = planos.reduce((s, p) => s + p.valorCent, 0);
+  if (ctx.daLiquidacao) {
+    await registrarNoHistorico(tx, ator, {
+      action: "baixa.estornar_liquidacao",
+      establishment_id: planos[0].movimento?.establishment_id ?? planos[0].original.entry.establishment_id,
+      target_type: "liquidacao",
+      target_id: ctx.daLiquidacao.id,
+      summary: `Estornou a liquidação de ${planos.length} baixa(s), ${dinheiro(total / 100)}: ${ctx.motivo}`,
+    });
+  } else {
+    const p = planos[0];
+    await registrarNoHistorico(tx, ator, {
+      action: "baixa.estornar",
+      establishment_id: p.movimento?.establishment_id ?? p.original.entry.establishment_id,
+      target_type: p.original.entry.entry_type === "expense" ? "despesa" : "fiado",
+      target_id: p.original.entry_id,
+      summary: `Estornou ${dinheiro(p.valorCent / 100)} de uma baixa de ${dinheiro((centavos(decToNum(p.original.amount) ?? 0)) / 100)}: ${ctx.motivo}`,
+    });
+  }
+  return liquidacao.id;
+}
+
+/**
+ * Task 3 (C8, C9): o estorno por dentro de OUTRA transação, para os caminhos que antes apagavam a baixa (cheque
+ * devolvido, boleto para o fiado). Mesma regra do estorno público (teto, `reversed_at`, conta reaberta, Histórico),
+ * sem papel nem data própria (quem chama já conferiu a permissão dele) e sem dinheiro (ver `semDinheiro`). Devolve
+ * a recusa para o chamador abortar a transação dele; `PAYMENT_ALREADY_REVERSED` quando a baixa já foi estornada.
+ */
+export async function estornarBaixaSemDinheiroNaTransacao(
+  tx: Tx,
+  ator: Ator,
+  paymentId: string,
+  motivo: string,
+  chave: string,
+): Promise<ActionResult<null>> {
+  const agora = new Date();
+  try {
+    await executarEstornos(tx, ator, [{ paymentId, amountCent: null }], {
+      motivo,
+      chave,
+      dia: hojeEmBrasilia(agora),
+      instante: agora,
+      campoDoValor: "amount",
+      daLiquidacao: null,
+      semDinheiro: true,
+    });
+    return ok(null);
+  } catch (err) {
+    if (err instanceof RecusaEstorno) return err.recusa;
+    throw err;
+  }
+}
+
+function carregarBaixa(tx: Tx, id: string) {
+  return tx.financialPayment.findFirst({
+    where: { id },
+    include: {
+      entry: { select: { id: true, related_module: true, status: true, amount: true, entry_type: true, establishment_id: true } },
+      cash_movements: true,
+      reversals: { select: { amount: true } },
+    },
+  });
+}
+
+/** O que as duas actions conferem antes de abrir a transação: papel, motivo, chave e data. */
+async function conferirComum(db: TenantPrismaClient, ator: Ator, input: EstornoInput) {
+  const neg = await exigir(db, ator, "dinheiro", "estornar uma baixa");
+  if (neg) return neg;
+  const motivo = texto(input?.reason);
+  if (!motivo) return fail("REASON_REQUIRED", "Diga o motivo do estorno.", 422, "reason");
+  if (motivo.length > 300) return fail("VALIDATION_ERROR", "O motivo deve ter até 300 caracteres.", 422, "reason");
+  const chave = texto(input?.operation_key);
+  if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
+  return null;
+}
+
+async function rodar(
+  db: TenantPrismaClient,
+  ator: Ator,
+  itens: Item[],
+  input: EstornoInput,
+  daLiquidacao: { id: string; kind: "pagar" | "receber" } | null,
+  campoDoValor: string,
+  confere: Parameters<typeof estornoGravado>[2],
+): Promise<ActionResult<EstornoView>> {
+  const data = await lerDataDaBaixaDoAtor(db, ator, input.occurred_on, "occurred_on");
+  if (!data.ok) return data;
+  const motivo = texto(input.reason);
+  const chave = texto(input.operation_key);
+  try {
+    const id = await runSerializableTenantTransaction(db, (tx) =>
+      executarEstornos(tx, ator, itens, {
+        motivo,
+        chave,
+        dia: data.data.dia,
+        instante: data.data.instante(new Date()),
+        confirmar: input.confirmar_saldo_negativo,
+        campoDoValor,
+        daLiquidacao,
+      }),
+    );
+    const v = await viewDoEstorno(db, id, false);
+    return v ? ok(v) : NAO_ACHADO("Estorno");
+  } catch (err) {
+    // A mesma chave em paralelo: a outra gravou primeiro (e a recusa, seja o teto, seja a colisão da chave
+    // única, só vale se a chave segue sem estorno gravado).
+    if (err instanceof RecusaEstorno || ehErroUnico(err)) {
+      const igual = await estornoGravado(db, chave, confere);
+      if (igual) return igual;
+      if (err instanceof RecusaEstorno) return err.recusa;
+    }
+    throw err;
+  }
+}
+
+export async function estornarBaixaAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  paymentId: string,
+  input: EstornoInput,
+): Promise<ActionResult<EstornoView>> {
+  const recusa = await conferirComum(db, ator, input);
+  if (recusa) return recusa;
+  if (typeof paymentId !== "string" || !paymentId) return NAO_ACHADO("Baixa");
+  let amountCent: number | null = null;
+  if (input.amount !== undefined && input.amount !== null) {
+    if (!numero(input.amount) || centavos(input.amount) <= 0) {
+      return fail("VALIDATION_ERROR", "O valor do estorno deve ser maior que zero.", 422, "amount");
+    }
+    amountCent = centavos(input.amount);
+  }
+
+  const existe = await db.financialPayment.findFirst({ where: { id: paymentId }, select: { id: true } });
+  if (!existe) return NAO_ACHADO("Baixa");
+
+  const confere = (reversas: { id: string }[]) => reversas.some((r) => r.id === paymentId);
+  const gravado = await estornoGravado(db, texto(input.operation_key), confere);
+  if (gravado) return gravado;
+
+  return rodar(db, ator, [{ paymentId, amountCent }], input, null, "amount", confere);
+}
+
+export async function estornarLiquidacaoAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  settlementId: string,
+  input: Omit<EstornoInput, "amount">,
+): Promise<ActionResult<EstornoView>> {
+  const recusa = await conferirComum(db, ator, input);
+  if (recusa) return recusa;
+  if (typeof settlementId !== "string" || !settlementId) return NAO_ACHADO("Liquidação");
+
+  const l = await db.emporioSettlement.findFirst({
+    where: { id: settlementId },
+    include: { payments: { select: { id: true, amount: true, reversals: { select: { amount: true } } } } },
+  });
+  if (!l) return NAO_ACHADO("Liquidação");
+
+  const confere = (reversas: { settlement_id: string | null }[]) => reversas.every((r) => r.settlement_id === settlementId);
+  const gravado = await estornoGravado(db, texto(input.operation_key), confere);
+  if (gravado) return gravado;
+
+  const positivas = l.payments.filter((p) => centavos(decToNum(p.amount) ?? 0) > 0);
+  if (positivas.length === 0) {
+    return fail("NOT_REVERSIBLE", "Essa liquidação é um estorno: não há baixa para estornar.", 422);
+  }
+  const vivas = positivas.filter(
+    (p) => centavos(decToNum(p.amount) ?? 0) + p.reversals.reduce((s, r) => s + centavos(decToNum(r.amount) ?? 0), 0) > 0,
+  );
+  if (vivas.length === 0) {
+    return fail("PAYMENT_ALREADY_REVERSED", "Todas as baixas dessa liquidação já foram estornadas.", 409);
+  }
+  return rodar(db, ator, vivas.map((p) => ({ paymentId: p.id, amountCent: null })), input, { id: l.id, kind: l.kind }, "amount", confere);
+}

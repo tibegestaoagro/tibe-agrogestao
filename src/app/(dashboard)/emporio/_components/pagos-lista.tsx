@@ -1,6 +1,7 @@
 import type { PagamentoView } from "@/lib/actions/emporio-despesas";
 import { dataBr } from "@/lib/emporio/datas";
 import { reaisBr } from "@/lib/numero-br";
+import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { NomeDoFornecedor } from "./amarras";
@@ -37,7 +38,22 @@ export function PagosLista({ itens, periodo }: { itens: PagamentoView[]; periodo
             {itens.map((p) => (
               <TableRow key={p.id}>
                 <TableCell>{dataBr(p.paid_on)}</TableCell>
-                <TableCell className="font-medium text-texto">{p.name}</TableCell>
+                <TableCell className="font-medium text-texto">
+                  {p.name}
+                  {p.is_reversal && (
+                    <Badge variant="red" className="ml-2">
+                      Estorno
+                    </Badge>
+                  )}
+                  {p.reversed && (
+                    <Badge variant="gray" className="ml-2">
+                      Estornada
+                    </Badge>
+                  )}
+                  {p.is_reversal && p.reason && (
+                    <span className="block text-xs font-normal text-texto-secundario">Motivo: {p.reason}</span>
+                  )}
+                </TableCell>
                 <TableCell>
                   <NomeDoFornecedor id={p.supplier_id} nome={p.supplier_name} />
                 </TableCell>

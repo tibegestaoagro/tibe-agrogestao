@@ -18,6 +18,7 @@ import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
+import { AvisoDeSaldoNegativo, lerSaldoNegativo, type SaldoNegativo } from "./saldo-negativo";
 
 // Ordem visual, de cima para baixo. Os nomes são os da API (`POST cash/transfers`).
 const ORDEM = ["from", "to", "amount", "notes"] as const;
@@ -49,6 +50,7 @@ export function TransferirCaixaForm({ origens, destinos }: { origens: PontaOpcao
   const [para, setPara] = useState("");
   const [valor, setValor] = useState("");
   const [obs, setObs] = useState("");
+  const [saldoNegativo, setSaldoNegativo] = useState<SaldoNegativo | null>(null);
 
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
@@ -73,13 +75,22 @@ export function TransferirCaixaForm({ origens, destinos }: { origens: PontaOpcao
       to: paraPonta(para),
       amount: n,
       notes: obs.trim() || null,
+      confirmar_saldo_negativo: saldoNegativo !== null,
     });
     setLoading(false);
     if (!res.ok) {
+      const saldo = lerSaldoNegativo(res);
+      if (saldo) {
+        // Nada foi transferido: o aviso pede a confirmação e o reenvio usa a MESMA chave (a assinatura não mudou).
+        setSaldoNegativo(saldo);
+        return;
+      }
+      setSaldoNegativo(null);
       err.doServidor(res);
       return;
     }
     chave.current = null;
+    setSaldoNegativo(null);
     aviso.sucesso(`Transferido ${reaisBr(n)}.`);
     setOpen(false);
     setDe("");
@@ -97,21 +108,27 @@ export function TransferirCaixaForm({ origens, destinos }: { origens: PontaOpcao
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (!o) err.limparTudo();
+        if (!o) {
+          err.limparTudo();
+          setSaldoNegativo(null);
+        }
       }}
       onSubmit={submit}
-      submitLabel="Transferir"
+      submitLabel={saldoNegativo ? "Confirmar mesmo assim" : "Transferir"}
       pending={loading}
       error={err.global}
       focarCampoId={err.focarCampoId}
       tentativa={err.tentativa}
     >
+      {saldoNegativo && <AvisoDeSaldoNegativo saldo={saldoNegativo} depoisDe="transferência" />}
+
       <Field label="De" required id={err.idDe("from")} error={err.erros.from}>
         {({ id, ...aria }) => (
           <Select
             value={de}
             onValueChange={(v) => {
               setDe(v);
+              setSaldoNegativo(null);
               err.limparCampo("from");
             }}
           >
@@ -135,6 +152,7 @@ export function TransferirCaixaForm({ origens, destinos }: { origens: PontaOpcao
             value={para}
             onValueChange={(v) => {
               setPara(v);
+              setSaldoNegativo(null);
               err.limparCampo("to");
             }}
           >
@@ -162,6 +180,7 @@ export function TransferirCaixaForm({ origens, destinos }: { origens: PontaOpcao
             value={valor}
             onValueChange={(v) => {
               setValor(v);
+              setSaldoNegativo(null);
               err.limparCampo("amount");
             }}
           />

@@ -297,6 +297,8 @@ enum CashMovementOrigin {
   pagamento_compra
   /// Q279: o boleto da venda pago no banco.
   boleto_pago
+  /// Entrega 2a: o movimento inverso de uma baixa estornada.
+  estorno_baixa
   /// Q349: a diferença entre o líquido calculado da parcela de cartão e o que caiu, na conferência.
   ajuste_cartao
 }
@@ -628,6 +630,7 @@ model Tenant {
   emporio_settings            EmporioSettings?
   emporio_counters            EmporioCounter[]
   emporio_companies                   EmporioCompany[]
+  emporio_settlements                 EmporioSettlement[]
   emporio_cost_centers                EmporioCostCenter[]
   emporio_cost_center_classifications EmporioCostCenterClassification[]
   emporio_sale_items          EmporioSaleItem[]
@@ -2287,6 +2290,8 @@ model CashMovement {
   cash_session_id          String?
   manager_establishment_id String?
   cash_handover_id         String?
+  /// Entrega 2a: o movimento que este estorno desfaz.
+  reverses_movement_id     String?
   /// §23.2, no recebimento de fiado. Não é única: o recebimento distribuído
   /// por vários lançamentos grava a mesma chave em cada movimento.
   operation_key            String?
@@ -2313,7 +2318,10 @@ model CashMovement {
   cash_session          CashSession?              @relation(fields: [cash_session_id], references: [id], onDelete: Restrict)
   manager_establishment Establishment?            @relation("ManagerPlace", fields: [manager_establishment_id], references: [id], onDelete: Restrict)
   cash_handover         CashHandover?             @relation(fields: [cash_handover_id], references: [id], onDelete: Restrict)
+  reverses_movement     CashMovement?             @relation("MovementReversal", fields: [reverses_movement_id], references: [id], onDelete: Restrict)
+  reversals             CashMovement[]            @relation("MovementReversal")
 
+  @@index([reverses_movement_id])
   @@index([tenant_id, operation_key])
   @@index([tenant_id, establishment_id])
   @@index([tenant_id, bank_account_id])
@@ -3285,12 +3293,22 @@ model FinancialPayment {
   tenant_id String
   entry_id  String
 
-  /// Sempre > 0, e a soma nunca pode passar do `amount` do lançamento. As duas
-  /// regras vivem na action, que é quem sabe recusar com o campo nomeado.
+  /// Positiva é baixa, negativa é estorno (Entrega 2a, C1); a soma nunca passa
+  /// do `amount` do lançamento. As regras vivem na action, que é quem sabe
+  /// recusar com o campo nomeado.
   amount  Decimal        @db.Decimal(14, 2)
   paid_at DateTime
   method  PaymentMethod?
   notes   String?
+
+  /// Entrega 2a: a liquidação que agrupa esta baixa (nula nas antigas).
+  settlement_id      String?
+  /// Estorno: a baixa que ele desfaz. Não é único: vários estornos parciais
+  /// podem apontar para a mesma original (C10).
+  reverses_payment_id String?
+  reversal_reason    String?
+  /// Na original, quando o estorno a zera.
+  reversed_at        DateTime?
 
   created_at         DateTime @default(now())
   created_by_user_id String?
@@ -3304,11 +3322,40 @@ model FinancialPayment {
   checks         EmporioCheck[]
   boletos        EmporioBoleto[]
   cash_movements CashMovement[]
+  settlement       EmporioSettlement? @relation(fields: [settlement_id], references: [id], onDelete: SetNull)
+  reverses_payment FinancialPayment?  @relation("PaymentReversal", fields: [reverses_payment_id], references: [id], onDelete: Restrict)
+  reversals        FinancialPayment[] @relation("PaymentReversal")
 
   @@index([tenant_id])
+  @@index([settlement_id])
+  @@index([reverses_payment_id])
   /// Toda leitura do valor pago soma os pagamentos de um lançamento.
   @@index([entry_id])
   @@index([tenant_id, paid_at])
+}
+
+enum EmporioSettlementKind {
+  receber
+  pagar
+}
+
+/// Entrega 2a: a liquidação agrupa as baixas de uma mesma operação de pagar ou
+/// receber. A baixa antiga fica com `settlement_id` nulo (sem preenchimento).
+model EmporioSettlement {
+  id                 String                @id @default(cuid())
+  tenant_id          String
+  kind               EmporioSettlementKind
+  occurred_at        DateTime
+  operation_key      String?
+  created_by_user_id String?
+  notes              String?
+  created_at         DateTime              @default(now())
+
+  tenant   Tenant             @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  payments FinancialPayment[]
+
+  @@unique([tenant_id, operation_key])
+  @@index([tenant_id, occurred_at])
 }
 
 /// §16 do documento do cliente, menos duas.

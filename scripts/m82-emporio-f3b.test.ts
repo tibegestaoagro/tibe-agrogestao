@@ -459,7 +459,13 @@ async function comBanco() {
       const ch3b = await chk(ch3?.id);
       check("devolvido, com motivo e data", ch3b?.status === "devolvido" && ch3b.return_reason === "sem fundos" && !!ch3b.returned_at, j(ch3b));
       const en3b = await db.financialEntry.findUnique({ where: { id: en3.id } });
-      check("o pagamento do cheque SAIU do lançamento e ele voltou a pending", (await pagamentosDe(en3.id)).length === 0 && en3b?.status === "pending", j(en3b));
+      // Entrega 2a, Tarefa 3: a baixa do cheque é estornada em vez de apagada (a original fica, a negativa a zera).
+      const baixasCh3 = (await pagamentosDe(en3.id)) as Dado[];
+      check(
+        "o pagamento do cheque foi ESTORNADO (líquido zero) e o lançamento voltou a pending",
+        baixasCh3.length === 2 && baixasCh3.reduce((s, p) => s + Number(p.amount), 0) === 0 && en3b?.status === "pending",
+        j(en3b),
+      );
       const fi = lista(dados(await xx("listarFiadoAction", op)));
       check("o cliente volta a dever 100 no fiado", perto(dividaDe(fi, C2), 100), j(fi.filter((x) => x.customer_id === C2)));
       check("voltar não mexeu no caixa", (await db.cashMovement.count({ where: { check_id: ch3?.id } })) === 0);
@@ -526,7 +532,10 @@ async function comBanco() {
       check("a conta do cartão não tem CashMovement (o saldo vem só da parcela que caiu)", (await db.cashMovement.count({ where: { bank_account_id: CARD } })) === 0);
       const saldoCard = await saldoConta(CARD);
       check("a parcela que caiu dá saldo à conta (pelo menos 97)", saldoCard >= 97, String(saldoCard));
-      check("mais do que o saldo da conta do cartão: 409 INSUFFICIENT_CASH", recusa(await xx("transferirCaixaAction", admin, { operation_key: chave("transf"), from: { bank_account_id: CARD }, to: { bank_account_id: TR }, amount: saldoCard + 0.01 }), "INSUFFICIENT_CASH", 409, "amount"));
+      // Q402 (Entrega 2a): saída de CONTA BANCÁRIA sem saldo pede confirmação (a confirmação passando é coberta na m140).
+      const rAlem = await xx("transferirCaixaAction", admin, { operation_key: chave("transf"), from: { bank_account_id: CARD }, to: { bank_account_id: TR }, amount: saldoCard + 0.01 });
+      check("mais do que o saldo da conta do cartão: 409 SALDO_NEGATIVO_CONFIRMAR", recusa(rAlem, "SALDO_NEGATIVO_CONFIRMAR", 409, "amount"));
+      check("a recusa traz saldo_atual e saldo_resultante", !rAlem.ok && perto((rAlem as Dado).details?.saldo_atual, saldoCard) && perto((rAlem as Dado).details?.saldo_resultante, -0.01), j(rAlem));
       const rCard = await xx("transferirCaixaAction", admin, { operation_key: chave("transf"), from: { bank_account_id: CARD }, to: { bank_account_id: TR }, amount: 97 });
       check("transfere R$ 97 da conta do cartão (a parcela que caiu)", rCard.ok, j(rCard));
       check("o saldo da conta do cartão caiu 97 e a de destino subiu 97", perto(await saldoConta(CARD), saldoCard - 97) && perto(await saldoConta(TR), 1247));

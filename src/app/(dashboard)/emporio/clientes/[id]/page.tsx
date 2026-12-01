@@ -325,6 +325,8 @@ export default async function ClienteFichaPage({ params }: { params: Promise<{ i
           customerId={c.id}
           iniciais={recebimentosRes.data.items}
           proximo={recebimentosRes.data.next_before}
+          podeEstornar={pode(papel, "dinheiro")}
+          hoje={hojeEmBrasilia()}
         />
       )}
 

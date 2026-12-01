@@ -18,7 +18,7 @@ export async function guardEmporio(modo: "read" | "write") {
 }
 
 export function respostaDaAction<T>(res: ActionResult<T>, status = 200) {
-  if (!res.ok) return apiError(res.code, res.message, res.status, res.field);
+  if (!res.ok) return apiError(res.code, res.message, res.status, res.field, res.details);
   return apiOk(res.data, {}, status === 200 ? undefined : { status });
 }
 

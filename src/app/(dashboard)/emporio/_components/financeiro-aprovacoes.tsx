@@ -15,6 +15,7 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { useAviso } from "@/components/ui/toast";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { NomeDoFornecedor } from "./amarras";
+import { lerSaldoNegativo, type SaldoNegativo } from "./saldo-negativo";
 
 const DATA_HORA = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
@@ -114,9 +115,22 @@ function AprovarBotao({ pedido }: { pedido: PedidoDePagamentoView }) {
   const router = useRouter();
   const aviso = useAviso();
 
+  // Q402: conta bancária sem saldo. A recusa não grava nada; o botão passa a pedir a confirmação do saldo negativo.
+  const [saldoNegativo, setSaldoNegativo] = useState<SaldoNegativo | null>(null);
+
   async function aprovar() {
-    const res = await apiPost(`/api/v1/emporio/finance/payment-requests/${pedido.id}/approve`);
+    const res = await apiPost(
+      `/api/v1/emporio/finance/payment-requests/${pedido.id}/approve`,
+      saldoNegativo ? { confirmar_saldo_negativo: true } : undefined,
+    );
     if (!res.ok) {
+      const saldo = lerSaldoNegativo(res);
+      if (saldo) {
+        setSaldoNegativo(saldo);
+        aviso.erro(res.message);
+        return;
+      }
+      setSaldoNegativo(null);
       aviso.erro(res.message);
       // A falha fica gravada no pedido: recarregar a lista a mostra.
       router.refresh();
@@ -124,6 +138,19 @@ function AprovarBotao({ pedido }: { pedido: PedidoDePagamentoView }) {
     }
     aviso.sucesso("Pagamento aprovado e feito.");
     router.refresh();
+  }
+
+  if (saldoNegativo) {
+    return (
+      <ConfirmDialog
+        gatilho={<Button size="sm">Confirmar mesmo assim</Button>}
+        titulo="A conta vai ficar negativa"
+        descricao={`Saldo atual ${reaisBr(saldoNegativo.atual)}. Depois deste pagamento: ${reaisBr(saldoNegativo.resultante)}.`}
+        rotuloConfirmar="Aprovar e pagar mesmo assim"
+        destrutivo={false}
+        aoConfirmar={aprovar}
+      />
+    );
   }
 
   return (

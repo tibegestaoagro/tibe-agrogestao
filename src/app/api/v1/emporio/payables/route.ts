@@ -48,6 +48,8 @@ const criarSchema = z.object({
     bank_account_id: z.string().nullish(),
   }, { error: "Diga de onde sai o dinheiro." }).optional(),
   cash_register_id: caixaDoTurno,
+  /** Q402: reenviar com `true` depois de `SALDO_NEGATIVO_CONFIRMAR` grava a conta paga e deixa a conta bancária negativa. */
+  confirmar_saldo_negativo: z.boolean({ error: "Informe true ou false." }).optional(),
 });
 
 async function POSTHandler(request: Request) {

@@ -79,6 +79,12 @@ Pode ser fatiada em 2a (baixa e estorno) e 2b (o resto) (C4).
 inverte o dinheiro, com histórico); nenhum relatório existente muda de número
 para lançamentos antigos.
 
+**Fatiada em 2a e 2b (C4).** A 2a (baixa parcial, liquidação, estorno, saldo
+negativo) tem plano próprio: `2026-12-01-emporio-mestre-entrega-2a-baixa-e-estorno.md`.
+A 2b leva o resto da Entrega 2 e herda da 2a (dívida 5.34): o pedido de
+pagamento com valor por conta (schema), a Q402 em compras e repasse a
+franqueado, e o prefixo nas chaves de pagar e receber.
+
 ## Entrega 3: Cheques (§6.4)
 
 Depende da 2 (liquidação e estorno). Campos novos do cheque, cheque no fiado,

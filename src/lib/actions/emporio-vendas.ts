@@ -7,6 +7,7 @@ import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { chequeIncompleto } from "@/lib/emporio/cheque";
 import { contaPixDisponivelParaLoja } from "@/lib/emporio/conta-pix";
 import { pesoDoItemKg, pesoTotal } from "@/lib/emporio/peso";
+import { temBaixaViva } from "@/lib/emporio/baixas";
 import { CATEGORIA_FRETE, ORIGENS_DA_VENDA, type OrigemDaVenda } from "@/lib/emporio/frete";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { decToNum, isoOrNull } from "@/lib/serialize";
@@ -2297,16 +2298,19 @@ async function cancelarNaTransacao(
     select: { acquirer: { select: { refunds_mdr_on_cancel: true } } },
   });
   if (adquirentes.every((a) => a.acquirer?.refunds_mdr_on_cancel !== false)) {
+    // Sem guarda de baixa viva: a taxa nasce paga com a venda (a baixa é automática) e ninguém a paga em parte.
     await tx.financialEntry.updateMany({
       where: { related_module: "emporio", entry_type: "expense", category: CATEGORIA_TAXAS_CARTAO, related_id: id },
       data: { status: "cancelled" },
     });
   }
   // Frete (Q244): a conta a pagar sem pagamento some; a paga fica. Em aprovação, recusa antes de escrever.
-  const contasDoFrete = await tx.financialEntry.findMany({
+  const fretesPendentes = await tx.financialEntry.findMany({
     where: { related_module: "emporio", entry_type: "expense", category: CATEGORIA_FRETE, related_id: id, status: "pending" },
     select: { id: true },
   });
+  const contasDoFrete: { id: string }[] = [];
+  for (const c of fretesPendentes) if (!(await temBaixaViva(tx, c.id))) contasDoFrete.push(c);
   if (contasDoFrete.length > 0 && (await contaEmAprovacao(tx, contasDoFrete.map((c) => c.id)))) {
     throw new AbortarVenda(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "sale_id"));
   }
@@ -2350,6 +2354,14 @@ async function cancelarNaTransacao(
       where: { financial_payment_id: fp.id, direction: "entrada", origin: { in: ["venda", "recebimento_fiado"] } },
     });
     if (!entrada) continue;
+    // Task 3: só a parte VIVA do dinheiro volta. O estorno já devolveu a dele (movimento inverso ligado à entrada):
+    // baixa estornada por inteiro não devolve nada, e a estornada pela metade devolve só a metade que sobra.
+    const jaDevolvido = await tx.cashMovement.aggregate({
+      where: { reverses_movement_id: entrada.id },
+      _sum: { amount: true },
+    });
+    const vivoCent = Math.round((decToNum(entrada.amount) ?? 0) * 100) - Math.round((decToNum(jaDevolvido._sum.amount) ?? 0) * 100);
+    if (vivoCent <= 0) continue;
     const gaveta = entrada.establishment_id ? await turnoDaLoja(entrada.establishment_id) : null;
     await tx.cashMovement.create({
       data: scoped({
@@ -2358,7 +2370,7 @@ async function cancelarNaTransacao(
         cash_session_id: gaveta?.id ?? null,
         bank_account_id: entrada.bank_account_id,
         direction: "saida" as const,
-        amount: decToNum(entrada.amount) ?? 0,
+        amount: vivoCent / 100,
         origin: "cancelamento_venda" as const,
         occurred_at: agora,
         sale_id: id,

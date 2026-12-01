@@ -128,7 +128,7 @@ export type ResumoAReceber = {
 export type RecebimentoView = {
   id: string;
   /** `devolucao` só existe na ficha do cliente: o dinheiro devolvido, com `amount` negativo. */
-  kind: "dinheiro" | "pix" | "cartao" | "fiado" | "cheque" | "boleto" | "devolucao";
+  kind: "dinheiro" | "pix" | "cartao" | "fiado" | "cheque" | "boleto" | "devolucao" | "estorno";
   /** Dia de calendário (AAAA-MM-DD) em Brasília. */
   occurred_on: string;
   customer_id: string | null;
@@ -142,6 +142,17 @@ export type RecebimentoView = {
   check_status?: string;
   /** Só na ficha do cliente: a baixa tem data depois de hoje (agendada) e não soma no Recebido. */
   scheduled?: boolean;
+  /**
+   * Só na ficha do cliente, no recebimento de fiado (Entrega 2a, aditivo): a baixa, o quanto dela ainda pode
+   * ser estornado, a liquidação e quantas baixas ela reúne. O estorno vira uma linha própria (`kind: "estorno"`,
+   * valor negativo) com o motivo.
+   */
+  payment_id?: string;
+  reversible?: number;
+  settlement_id?: string | null;
+  settlement_count?: number;
+  reversed?: boolean;
+  reason?: string | null;
 };
 
 export type AReceberView = {
@@ -199,6 +210,7 @@ export type ExtratoView = {
 function descricaoDoMovimento(m: { origin: string; notes: string | null }): string {
   const notas = m.notes?.trim();
   if (m.origin === "estorno_cartao") return notas ? `${ROTULO_ORIGEM.estorno_cartao}: ${notas}` : ROTULO_ORIGEM.estorno_cartao;
+  if (m.origin === "estorno_baixa") return notas ? `${ROTULO_ORIGEM.estorno_baixa}: ${notas}` : ROTULO_ORIGEM.estorno_baixa;
   return notas || ROTULO_ORIGEM[m.origin] || m.origin;
 }
 
@@ -213,6 +225,7 @@ export const ROTULO_ORIGEM: Record<string, string> = {
   cheque_compensado: "Cheque compensado",
   boleto_pago: "Boleto pago",
   estorno_cartao: "Estorno de cartão",
+  estorno_baixa: "Estorno de baixa",
   pagamento_despesa: "Conta paga",
   sangria: "Sangria",
   malote: "Malote",

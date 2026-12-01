@@ -5,7 +5,7 @@
  */
 export type ActionResult<T> =
   | { ok: true; data: T }
-  | { ok: false; code: string; message: string; status: number; field?: string };
+  | { ok: false; code: string; message: string; status: number; field?: string; details?: Record<string, unknown> };
 
 export function ok<T>(data: T): ActionResult<T> {
   return { ok: true, data };
@@ -23,12 +23,17 @@ export function ok<T>(data: T): ActionResult<T> {
  *
  * O agente WhatsApp ignora este dado de propósito: lá a resposta é uma frase,
  * não um formulário.
+ *
+ * `details` (5º parâmetro, opcional e aditivo) leva números ou fatos que a tela
+ * precisa para decidir (ex.: `SALDO_NEGATIVO_CONFIRMAR` com `saldo_atual` e
+ * `saldo_resultante`). Sai como `error.details`.
  */
 export function fail(
   code: string,
   message: string,
   status = 422,
   field?: string,
+  details?: Record<string, unknown>,
 ): ActionResult<never> {
-  return { ok: false, code, message, status, ...(field ? { field } : {}) };
+  return { ok: false, code, message, status, ...(field ? { field } : {}), ...(details ? { details } : {}) };
 }

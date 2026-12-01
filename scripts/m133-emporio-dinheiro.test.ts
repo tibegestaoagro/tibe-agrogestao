@@ -138,6 +138,7 @@ function conta(parte: Partial<ContaAPagarView> & { entry_id: string }): ContaAPa
     amount: 0.1,
     paid_amount: 0,
     open_amount: 0.1,
+    situation: "aberta",
     due_date: "2026-11-30",
     status: "pending",
     sale_id: null,

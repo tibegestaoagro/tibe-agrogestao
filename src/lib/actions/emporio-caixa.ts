@@ -6,6 +6,7 @@ import { exigir, exigirUma, papelDoEmporio, pode, recusaDe } from "@/lib/emporio
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { resolverTurno } from "@/lib/emporio/turno";
+import { recusaDeSaldoNegativo } from "@/lib/emporio/baixas";
 import { CATEGORIA_DIFERENCA_CAIXA, VIGENCIA_DESDE_SEMPRE, hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { fimDeHojeEmBrasilia, instanteDaBaixa, lerDataDaBaixa } from "@/lib/emporio/data-da-baixa";
 import {
@@ -27,6 +28,7 @@ import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
 import { contaPixDisponivelParaLoja } from "@/lib/emporio/conta-pix";
 import { cnpjValido, normalizarCnpj } from "@/lib/contatos/cadastro";
 import { dataBr } from "@/lib/emporio/datas";
+import { estornarBaixaSemDinheiroNaTransacao } from "@/lib/actions/emporio-estornos";
 import {
   empresaParaCadastro,
   empresaParaTroca,
@@ -357,6 +359,8 @@ export type RecebimentoView = {
   amount: number;
   received_at: string;
   parts: { entry_id: string; sale_id: string | null; amount: number; financial_payment_id: string }[];
+  /** Entrega 2a: a liquidação do recebimento (para estornar tudo de uma vez); nula nos recebimentos de antes. */
+  settlement_id: string | null;
   replayed: boolean;
 };
 
@@ -387,6 +391,7 @@ async function recebimentoGravado(db: TenantPrismaClient, ator: Ator, chave: str
       amount: decToNum(m.amount) ?? 0,
       financial_payment_id: fp.id,
     })),
+    settlement_id: primeira.fp.settlement_id,
     replayed: true,
   });
 }
@@ -518,6 +523,10 @@ export async function receberFiadoAction(
       const instante = data.data.instante(agora);
       let restante = valorCent;
       const feitas: RecebimentoView["parts"] = [];
+      // Entrega 2a: a liquidação agrupa as baixas deste recebimento; a chave da operação é a mesma dela.
+      const liquidacao = await tx.emporioSettlement.create({
+        data: scoped({ kind: "receber" as const, occurred_at: instante, operation_key: chave, created_by_user_id: ator.id }),
+      });
       for (const e of abertas) {
         if (restante <= 0) break;
         const parte = Math.min(restante, e.open_cent);
@@ -528,6 +537,7 @@ export async function receberFiadoAction(
             amount: parte / 100,
             paid_at: instante,
             method: input.kind as "dinheiro" | "pix",
+            settlement_id: liquidacao.id,
             created_by_user_id: ator.id,
           }),
         });
@@ -559,7 +569,7 @@ export async function receberFiadoAction(
         target_id: cliente.id,
         summary: `Recebeu ${dinheiro(valorCent / 100)} de fiado de ${cliente.name} (${input.kind === "pix" ? "PIX" : "dinheiro"})${data.data.sufixo}`,
       });
-      return { feitas, agora: instante };
+      return { feitas, agora: instante, settlementId: liquidacao.id };
     });
     return ok({
       operation_key: chave,
@@ -569,6 +579,7 @@ export async function receberFiadoAction(
       amount: valorCent / 100,
       received_at: partes.agora.toISOString(),
       parts: partes.feitas,
+      settlement_id: partes.settlementId,
       replayed: false,
     });
   } catch (err) {
@@ -2292,7 +2303,16 @@ export async function chequeVoltouAction(
         select: { id: true, entry_id: true, amount: true },
       });
       if (!pagamento) return;
-      await tx.financialPayment.delete({ where: { id: pagamento.id } });
+      // Task 3: a baixa NÃO se apaga (apagar deixaria a negativa de um estorno anterior solta): estorna-se, e a
+      // original fica com `reversed_at`. Baixa já estornada recusa, e o `throw` desfaz o cheque marcado acima.
+      const estorno = await estornarBaixaSemDinheiroNaTransacao(tx, ator, pagamento.id, `Cheque devolvido: ${motivo}`, `cheque-voltou:${id}`);
+      if (!estorno.ok) {
+        throw new RecusaCaixa(
+          estorno.code === "PAYMENT_ALREADY_REVERSED"
+            ? fail("PAYMENT_ALREADY_REVERSED", "A baixa desse cheque já foi estornada: não há pagamento a desfazer.", 409)
+            : estorno,
+        );
+      }
       const lancamento = await tx.financialEntry.findFirst({ where: { id: pagamento.entry_id } });
       // A origem já foi absorvida por um acordo: ela não revive (o aberto dela seria recalculado
       // errado). O valor do cheque volta como parcela extra do acordo, vencendo hoje.
@@ -2606,7 +2626,15 @@ export async function boletoParaFiadoAction(
         select: { id: true, entry_id: true, amount: true },
       });
       if (!pagamento) return;
-      await tx.financialPayment.delete({ where: { id: pagamento.id } });
+      // Task 3: estorna em vez de apagar (ver `chequeVoltouAction`).
+      const estorno = await estornarBaixaSemDinheiroNaTransacao(tx, ator, pagamento.id, `Boleto para o fiado: ${motivo}`, `boleto-fiado:${id}`);
+      if (!estorno.ok) {
+        throw new RecusaCaixa(
+          estorno.code === "PAYMENT_ALREADY_REVERSED"
+            ? fail("PAYMENT_ALREADY_REVERSED", "A baixa desse boleto já foi estornada: não há pagamento a desfazer.", 409)
+            : estorno,
+        );
+      }
       const lancamento = await tx.financialEntry.findFirst({ where: { id: pagamento.entry_id } });
       // A origem já foi absorvida por um acordo: ela não revive. O valor do boleto
       // volta como parcela extra do acordo, vencendo hoje.
@@ -2750,7 +2778,15 @@ async function transferenciaGravada(
 export async function transferirCaixaAction(
   db: TenantPrismaClient,
   ator: Ator,
-  input: { operation_key: string; from: PontaDeCaixa; to: PontaDeCaixa; amount: number; notes?: string | null },
+  input: {
+    operation_key: string;
+    from: PontaDeCaixa;
+    to: PontaDeCaixa;
+    amount: number;
+    notes?: string | null;
+    /** Q402: saindo de conta bancária sem saldo, reenviar com `true` deixa a conta ficar negativa. */
+    confirmar_saldo_negativo?: boolean;
+  },
 ): Promise<ActionResult<TransferenciaView>> {
   const negBase = await exigir(db, ator, "vendedor_da_loja", "transferir entre caixas");
   if (negBase) return negBase;
@@ -2816,15 +2852,22 @@ export async function transferirCaixaAction(
       const saldo = origem.data.gerenciaId
         ? await saldoDaGerencia(leitor, origem.data.gerenciaId)
         : ((await saldosDasContas(leitor)).get(origem.data.contaId as string) ?? 0);
-      if (saldo < valorCent) {
-        throw new RecusaCaixa(
-          fail(
-            "INSUFFICIENT_CASH",
-            `Saldo insuficiente na origem: há ${brl(saldo / 100)} e a transferência pede ${brl(valorCent / 100)}.`,
-            409,
-            "amount",
-          ),
-        );
+      if (origem.data.gerenciaId) {
+        // A gerência (dinheiro de loja) nunca fica negativa.
+        if (saldo < valorCent) {
+          throw new RecusaCaixa(
+            fail(
+              "INSUFFICIENT_CASH",
+              `Saldo insuficiente na origem: há ${brl(saldo / 100)} e a transferência pede ${brl(valorCent / 100)}.`,
+              409,
+              "amount",
+            ),
+          );
+        }
+      } else {
+        // Q402: a conta bancária pode ficar negativa, com confirmação.
+        const negativo = recusaDeSaldoNegativo(saldo, valorCent, input.confirmar_saldo_negativo, "amount");
+        if (negativo) throw new RecusaCaixa(negativo);
       }
       const agora = new Date();
       const transf = await tx.cashTransfer.create({

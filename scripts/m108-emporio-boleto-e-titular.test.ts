@@ -365,7 +365,13 @@ async function main() {
       check("com reason: 200", ok.status === 200, `${ok.status} ${j(ok.corpo)}`);
       const b = await P.emporioBoleto.findUnique({ where: { id: bf.id } });
       check("o boleto fica no_fiado, com o motivo e o carimbo", b?.status === "no_fiado" && b.fiado_reason === "Cliente pediu para acertar no balcão" && !!b.sent_to_fiado_at, j(b));
-      check("o FinancialPayment do boleto sumiu", (await A.db.financialPayment.count({ where: { entry_id: en.id } })) === 0);
+      // Entrega 2a, Tarefa 3: a baixa não se apaga mais, estorna-se (fica a original e a negativa; o líquido é zero).
+      const baixasDoBoleto = (await A.db.financialPayment.findMany({ where: { entry_id: en.id } })) as Dado[];
+      check(
+        "o pagamento do boleto foi estornado (a original fica, a negativa a zera)",
+        baixasDoBoleto.length === 2 && baixasDoBoleto.reduce((s, p) => s + n(p.amount), 0) === 0 && baixasDoBoleto.some((p) => p.reversed_at !== null),
+        j(baixasDoBoleto),
+      );
       check("o lançamento da venda voltou a pendente", (await A.db.financialEntry.findUnique({ where: { id: en.id } }))?.status === "pending");
       const cred = await chamar(A.tok.owner, R.credit, "GET", `emporio/customers/${C3.id}/credit`, undefined, C3.id);
       check("o cliente passa a dever R$ 80 no fiado", perto(n(cred.corpo?.data?.owed_total), 80), j(cred.corpo?.data));

@@ -363,6 +363,50 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
 
+### 5.34 Empório, Documento Mestre entrega 2a (baixa parcial, liquidação, estorno, saldo negativo): o que ficou para depois
+
+Triados pelo juiz em 01/12/2026 (8/10) como "pode ser dívida". Plano
+`2026-12-01-emporio-mestre-entrega-2a-baixa-e-estorno.md`; auditoria das
+baixas `2026-12-01-emporio-mestre-entrega-2-auditoria-baixas.md`.
+
+- **Vão para a 2b (escopo, não defeito):** pagar parcial acima do teto de
+  aprovação por quem não é Dono ou Gerente geral é recusado
+  (`PARCIAL_PEDE_CONTA`): o pedido de pagamento só guarda `entry_ids` e total,
+  e precisa de schema para guardar o valor por conta; compra paga por conta
+  bancária e repasse a franqueado continuam recusando sem saldo
+  (`INSUFFICIENT_CASH`), sem o aviso de saldo negativo da Q402.
+- Nada no banco impõe que o estorno tenha `amount` negativo: só o código
+  (testado na `m140`).
+- A mesma `operation_key` reusada em pagar e em receber colide na unique da
+  liquidação e sobe 500 (só o estorno usa prefixo, `estorno:`); repetir a
+  chave de um pagar SEM `valores`, ou com outra conta de saída, devolve a baixa
+  gravada em vez de 409 (sem pagar de novo).
+- Três ou mais estornos simultâneos da mesma baixa podem esgotar as
+  tentativas de serialização e dar 500 (o dinheiro fica certo).
+- O recálculo da despesa fixa cancela antes de conferir `temBaixaViva` (o
+  `throw` desfaz na transação); `temBaixaViva` roda uma consulta por
+  lançamento (compras, despesas, frete da venda).
+- O frete com baixa viva fica `pending` depois que a venda é cancelada ("a
+  paga fica"): o saldo em aberto dele fica solto até alguém estornar a baixa.
+- A taxa de cartão fica fora da guarda no cancelamento da venda (nasce paga
+  automaticamente e a adquirente que devolve exige cancelar); não há caminho
+  para pagá-la à mão.
+- O cartão "Recebido" da ficha do cliente passa a somar os estornos
+  (intencional; confirmar com a Agromax no aceite).
+- O painel de estorno não desfaz o aviso de saldo negativo ao editar motivo
+  ou data; `settlement_count` e o "restante" estão calculados em dois lugares
+  (página do lançamento e `emporio-clientes.ts`), e a página do lançamento faz
+  consultas diretas.
+- Estorno parcial público de cheque precisaria tratar a baixa já estornada em
+  parte (hoje inalcançável: cheque e boleto estornam pelo "cheque voltou" e
+  "boleto para fiado").
+- A conta avulsa paga e a aprovação de pedido com o aviso de saldo negativo
+  não foram vistas no navegador (têm teste de rota).
+- Cenários de roteiro que criam loja sem `company_id` falham com
+  "Escolha a empresa" quando o banco local tem duas empresas;
+  `_cenario-emporio-estorno.ts` não limpa lançamento órfão (loja apagada
+  vira `establishment_id` nulo).
+
 ### 5.33 Empório, Documento Mestre entrega 1 (empresa e centros de custo, Q398 a Q411): o que ficou para depois
 
 Triados pelo juiz em 01/12/2026 (8/10) como "pode ser dívida". Branch

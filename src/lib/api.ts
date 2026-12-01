@@ -31,9 +31,10 @@ export function apiError(
   message: string,
   status = 400,
   field?: string,
+  details?: Record<string, unknown>,
 ) {
   return NextResponse.json(
-    { error: field ? { code, message, field } : { code, message } },
+    { error: { code, message, ...(field ? { field } : {}), ...(details ? { details } : {}) } },
     { status },
   );
 }

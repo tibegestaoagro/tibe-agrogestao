@@ -11,6 +11,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
+import { AvisoDeSaldoNegativo, lerSaldoNegativo, type SaldoNegativo } from "./saldo-negativo";
 import { SeletorDeCentro } from "@/components/emporio/seletor-de-centro";
 import type { FornecedorEscolhido } from "@/lib/actions/emporio-fornecedores";
 import { EscolherFornecedor } from "./escolher-fornecedor";
@@ -63,6 +64,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
   const [data, setData] = useState(hoje);
   const [origem, setOrigem] = useState("");
   const [caixa, setCaixa] = useState("");
+  const [saldoNegativo, setSaldoNegativo] = useState<SaldoNegativo | null>(null);
   const paga = status === "paid";
   const gaveta = origem.startsWith("loja:");
   const abertos = abertosDaLoja(caixas, loja);
@@ -112,13 +114,22 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
         paid_at: data === hoje ? new Date().toISOString() : `${data}T12:00:00-03:00`,
         from: tipo === "loja" ? { establishment_id: id } : { bank_account_id: id },
         cash_register_id: gaveta ? caixaEscolhido : null,
+        confirmar_saldo_negativo: saldoNegativo !== null,
       } : {}),
     });
     setPending(false);
     if (!res.ok) {
+      const saldo = lerSaldoNegativo(res);
+      if (saldo) {
+        // Nada foi criado: o aviso pede a confirmação e o mesmo botão reenvia com ela.
+        setSaldoNegativo(saldo);
+        return;
+      }
+      setSaldoNegativo(null);
       err.doServidor(res);
       return;
     }
+    setSaldoNegativo(null);
     aviso.sucesso(
       res.data?.payment?.waiting_approval
         ? "Conta criada pendente. O pagamento ficou aguardando aprovação do Dono ou do Gerente geral."
@@ -150,13 +161,15 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
       setOpen(o);
       if (o)
         setData(hoje);
-      else
+      else {
         err.limparTudo();
+        setSaldoNegativo(null);
+      }
     }}
 
     onSubmit={submit}
 
-    submitLabel="Adicionar conta"
+    submitLabel={saldoNegativo ? "Confirmar mesmo assim" : "Adicionar conta"}
 
     pending={pending}
 
@@ -165,6 +178,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
     focarCampoId={err.focarCampoId}
 
     tentativa={err.tentativa}>
+    {saldoNegativo && <AvisoDeSaldoNegativo saldo={saldoNegativo} />}
     <Field
 
       label="Loja"
@@ -179,6 +193,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
         onValueChange={(v) => {
           setLoja(v);
           setOrigem("");
+          setSaldoNegativo(null);
           setCaixa("");
           err.limparCampo("establishment_id");
           err.limparCampo("from");
@@ -254,6 +269,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
 
         onValueChange={(v) => {
           setValor(v);
+          setSaldoNegativo(null);
           err.limparCampo("amount");
         }} />}
     </Field>
@@ -418,6 +434,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
           value={origem}
           onValueChange={(v) => {
             setOrigem(v);
+            setSaldoNegativo(null);
             err.limparCampo("from");
             err.limparCampo("cash_register_id");
           }}>

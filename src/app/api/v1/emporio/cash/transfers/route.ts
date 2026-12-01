@@ -27,6 +27,8 @@ const schema = z.object({
   to: ponta("Diga para onde vai o dinheiro."),
   amount: z.number({ error: "Informe o valor da transferência." }),
   notes: z.string().nullish(),
+  /** Q402: reenviar com `true` depois de `SALDO_NEGATIVO_CONFIRMAR` deixa a conta de origem ficar negativa. */
+  confirmar_saldo_negativo: z.boolean({ error: "Informe true ou false." }).optional(),
 });
 
 async function POSTHandler(request: Request) {
@@ -39,7 +41,7 @@ async function POSTHandler(request: Request) {
   if (!parsed.success) return apiErroDeZod(parsed.error);
 
   const res = await transferirCaixaAction(g.db, g.user, parsed.data);
-  if (!res.ok) return apiError(res.code, res.message, res.status, res.field);
+  if (!res.ok) return apiError(res.code, res.message, res.status, res.field, res.details);
   // Chave repetida: a transferência já gravada, 200, sem escrever nada.
   const { replayed, ...transferencia } = res.data;
   return apiOk(transferencia, {}, replayed ? undefined : { status: 201 });

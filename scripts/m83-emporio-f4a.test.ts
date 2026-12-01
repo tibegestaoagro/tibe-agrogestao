@@ -542,7 +542,9 @@ async function comBanco() {
       const CTA = await mkConta("Despesas");
       check("saldo inicial de R$ 25 na conta", (await xx("saldoInicialCaixaAction", admin, { bank_account_id: CTA, amount: 25 })).ok);
       const rIns = await pagar(admin, ids, { bank_account_id: CTA });
-      check("total 32,50 com saldo 25: 409 INSUFFICIENT_CASH em from", recusa(rIns, "INSUFFICIENT_CASH", 409, "from"), j(rIns));
+      // Q402 (Entrega 2a): conta bancária sem saldo pede confirmação (a confirmação passando é coberta na m140).
+      check("total 32,50 com saldo 25: 409 SALDO_NEGATIVO_CONFIRMAR em from", recusa(rIns, "SALDO_NEGATIVO_CONFIRMAR", 409, "from"), j(rIns));
+      check("a recusa traz saldo_atual 25 e saldo_resultante -7,5", !rIns.ok && (rIns as Dado).details?.saldo_atual === 25 && (rIns as Dado).details?.saldo_resultante === -7.5, j(rIns));
       check("nada foi pago (contas pendentes, sem pagamento nem movimento)", (await Promise.all(ids.map(async (id) => (await entrada(id))?.status === "pending" && (await pagamentosDe(id)).length === 0))).every(Boolean) && (await db.cashMovement.count({ where: { origin: "pagamento_despesa", bank_account_id: CTA } })) === 0);
       check("OPERADOR paga: 403", recusa(await pagar(op, ids, daGaveta(L1.id)), "FORBIDDEN", 403));
       check("VISUALIZADOR paga: 403", recusa(await pagar(visu, ids, daGaveta(L1.id)), "FORBIDDEN", 403));
@@ -1075,7 +1077,7 @@ async function comBanco() {
       em422("POST payables/pay sem contas", await chamar(tokenOwner, "payables/pay", "POST", "payables/pay", { entry_ids: [], from: { establishment_id: L1.id } }), ["entry_ids"]);
       const CTV = await mkConta("Vazia");
       const insuf = await chamar(tokenOwner, "payables/pay", "POST", "payables/pay", { entry_ids: [contaR], from: { bank_account_id: CTV } });
-      check("POST payables/pay acima do saldo: 409 INSUFFICIENT_CASH em from", insuf.status === 409 && insuf.json?.error?.code === "INSUFFICIENT_CASH" && insuf.json?.error?.field === "from", `${insuf.status} ${j(insuf.json)}`);
+      check("POST payables/pay acima do saldo da conta: 409 SALDO_NEGATIVO_CONFIRMAR em from, com saldo_atual 0", insuf.status === 409 && insuf.json?.error?.code === "SALDO_NEGATIVO_CONFIRMAR" && insuf.json?.error?.field === "from" && insuf.json?.error?.details?.saldo_atual === 0, `${insuf.status} ${j(insuf.json)}`);
       const pp = await chamar(tokenOwner, "payables/pay", "POST", "payables/pay", { entry_ids: [contaR, contaR2], from: { establishment_id: L1.id } });
       check("POST payables/pay: 2xx e as duas contas pagas", ok2xx(pp.status) && (await entrada(contaR))?.status === "paid" && (await entrada(contaR2))?.status === "paid", `${pp.status} ${j(pp.json)}`);
       const pp2 = await chamar(tokenOwner, "payables/pay", "POST", "payables/pay", { entry_ids: [contaR], from: { establishment_id: L1.id } });

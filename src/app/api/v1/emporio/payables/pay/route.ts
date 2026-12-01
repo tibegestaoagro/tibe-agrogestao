@@ -19,6 +19,18 @@ const schema = z.object({
     { error: "Diga de onde sai o dinheiro." },
   ),
   cash_register_id: caixaDoTurno,
+  /** Baixa parcial: o valor de cada conta (sem ele, paga o aberto de cada uma). */
+  valores: z
+    .array(
+      z.object({
+        entry_id: z.string({ error: "Escolha a conta de cada valor." }),
+        amount: z.number({ error: "Informe o valor a pagar." }),
+      }),
+      { error: "Informe os valores a pagar." },
+    )
+    .optional(),
+  confirmar_saldo_negativo: z.boolean({ error: "Informe true ou false." }).optional(),
+  operation_key: z.string().nullish(),
 });
 
 async function POSTHandler(request: Request) {

@@ -127,7 +127,17 @@ export function ContasAPagar({
             "-"
           )}
         </TableCell>
-        <TableCell>{reaisBr(c.open_amount)}</TableCell>
+        <TableCell>
+          {reaisBr(c.open_amount)}
+          <Badge variant={c.situation === "parcial" ? "amber" : "gray"} className="ml-2">
+            {c.situation === "parcial" ? "Parcial" : "Aberta"}
+          </Badge>
+          {c.situation === "parcial" && (
+            <span className="block text-xs text-texto-secundario">
+              Pago {reaisBr(c.paid_amount)} de {reaisBr(c.amount)}
+            </span>
+          )}
+        </TableCell>
         <TableCell>
           <div className="flex flex-wrap gap-2">
             {podeReclassificar && (
@@ -179,7 +189,7 @@ export function ContasAPagar({
             <TableHead>Conta</TableHead>
             <TableHead>Vence</TableHead>
             <TableHead>Subcentro</TableHead>
-            <TableHead>Valor</TableHead>
+            <TableHead>Saldo</TableHead>
             <TableHead>Ações</TableHead>
           </TableRow>
         </TableHeader>

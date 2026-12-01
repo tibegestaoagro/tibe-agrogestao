@@ -52,7 +52,7 @@ export function ParteDeDinheiro() {
         passos={[
           <>Abra <strong>Dinheiro</strong> e <strong>A receber</strong>. No alto, quatro cartões somam <strong>Vencido</strong>, <strong>Vence hoje</strong>, <strong>A vencer</strong> e <strong>Recebido no período</strong>. Clique num deles para filtrar a aba aberta.</>,
           <>Abaixo do período (escolha um atalho ou use <strong>Escolher</strong>, com <strong>De</strong> e <strong>Até</strong>), ficam as cinco abas: <strong>Fiado</strong>, <strong>Cheques</strong>, <strong>Boletos</strong>, <strong>Cartões</strong> e <strong>Vencidos</strong>. Cada nome traz o total da aba.</>,
-          <>Em <strong>Fiado</strong>, digite o nome, o CPF ou o telefone em <strong>Buscar cliente</strong> para achar quem deve. Na linha do cliente, clique em <strong>Receber</strong>. Digite o valor (pode ser parcial) e escolha a loja que recebe. O Financeiro recebe só por Pix, na conta da loja; o dinheiro em espécie entra na gaveta, com o Vendedor ou o Caixa. A entrada aparece no extrato da conta como <strong>Fiado recebido</strong>.</>,
+          <>Em <strong>Fiado</strong>, digite o nome, o CPF ou o telefone em <strong>Buscar cliente</strong> para achar quem deve. Na linha do cliente, clique em <strong>Receber</strong>. Digite o valor (pode ser parcial) e escolha a loja que recebe. O Financeiro recebe só por Pix, na conta da loja; o dinheiro em espécie entra na gaveta, com o Vendedor ou o Caixa. A entrada aparece no extrato da conta como <strong>Fiado recebido</strong>. Se o recebimento foi lançado por engano, o Dono, o Gerente geral e o Financeiro o estornam na ficha do cliente, em <strong>Recebimentos</strong>: veja <Link className="underline" href={`${B}/fiado#estornar-recebimento`}>Fiado</Link>.</>,
           <>Em <strong>Cheques</strong>, cada cheque passa por recebido, depositado, compensado ou devolvido. O cheque com o selo <strong>A completar</strong> ainda não tem número, banco ou bom para: clique em <strong>Completar</strong>. Ele não se deposita enquanto falta dado.</>,
           <>Em <strong>Boletos</strong>, filtre por <strong>Abertos</strong>, <strong>Vencidos</strong>, <strong>Pagos</strong> ou <strong>No fiado</strong>. Quando o banco pagar, clique em <strong>Boleto pago</strong>. Se o cliente não pagou, clique em <strong>Mandar para o fiado</strong>.</>,
           <>Em <strong>Cartões</strong>, cada parcela mostra a bandeira, a data e o líquido, com um estado: <strong>Prevista</strong>, <strong>A conferir</strong>, <strong>Atrasada</strong> ou <strong>Conferida</strong>. É aqui que se antecipa e que se confere o cartão (veja abaixo).</>,
@@ -152,6 +152,7 @@ export function ParteDeDinheiro() {
           <>Na linha de uma conta bancária, clique em <strong>Ver extrato</strong>. O extrato mostra as entradas e saídas do período, com o saldo de abertura e o de fechamento. As contas têm a coluna <strong>Conferência</strong>.</>,
           <>Confira a linha com o extrato do banco e clique em <strong>Conferir com o banco</strong>. A linha passa a mostrar <strong>Conferido em</strong> com o dia.</>,
           <>Se conferiu por engano, clique em <strong>Desfazer a conferência</strong>.</>,
+          <>Quando um pagamento ou um recebimento é estornado, o extrato mostra uma linha <strong>Estorno de baixa</strong>, com o motivo, na data do estorno. O lançamento original continua lá. Cheque devolvido e boleto mandado para o fiado também entram como estorno. Se uma saída deixou a conta bancária negativa, o saldo do extrato mostra o valor negativo, e a conta volta ao normal quando o dinheiro entra.</>,
           <>O total <strong>A conferir no período</strong> mostra quanto e em quantas linhas ainda falta conferir. Marque <strong>Só a conferir</strong> para esconder as conferidas.</>,
           <>Em <strong>Hoje</strong>, o cartão <strong>A conferir com o banco</strong> avisa quando há linha da conta sem conferir nos últimos 30 dias e leva direto para elas.</>,
         ]}
@@ -205,9 +206,12 @@ export function ParteDeAPagar() {
         paraQueServe="Pagar o fornecedor de uma compra a prazo, ou qualquer outra conta, e tirar o dinheiro do lugar certo."
         passos={[
           <>Na aba <strong>Contas</strong>, quatro cartões somam <strong>Vencida</strong>, <strong>Vence hoje</strong>, <strong>A vencer</strong> e <strong>Pago no período</strong>. Clique num deles para filtrar a lista. A lista <strong>Contas a pagar</strong> traz a compra como uma conta, com o nome do fornecedor e a loja.</>,
+          <>A coluna <strong>Saldo</strong> mostra o que ainda falta pagar de cada conta, com a situação: <strong>Aberta</strong> (nada foi pago) ou <strong>Parcial</strong> (já foi pago um pedaço: a linha diz “Pago R$ 40,00 de R$ 100,00”). A conta toda paga sai desta lista e fica como <strong>Liquidada</strong> no detalhe dela.</>,
           <>Marque a conta (ou <strong>Marcar todas</strong>) e clique em <strong>Pagar selecionadas</strong>.</>,
+          <>Em <strong>Valor a pagar por conta</strong>, cada conta marcada já vem com o que falta. Para pagar só uma parte, apague e digite o valor menor, com vírgula, como 40,00. O que sobrar continua em aberto, e a conta passa a <strong>Parcial</strong>. O <strong>Total</strong> embaixo soma o que você vai pagar agora.</>,
           <>Em <strong>De onde sai o dinheiro</strong>, escolha a conta bancária. O Gestor da loja escolhe também a gaveta; o Financeiro não, porque a gaveta é da loja.</>,
           <>Confira a <strong>Data do pagamento</strong> e clique no botão com o total. O saldo da conta cai e a saída entra no extrato como <strong>Conta paga</strong>.</>,
+          <>Se a conta bancária não tem saldo para o pagamento, o painel avisa antes de pagar: “Saldo atual R$ X. Depois deste pagamento: R$ Y.” Confira o valor e a conta. Se quiser pagar mesmo assim, clique em <strong>Confirmar mesmo assim</strong>: a conta fica negativa, e o extrato mostra isso. A gaveta da loja é diferente: ela não aceita pagar mais do que tem de dinheiro.</>,
           <>Para dar mais prazo, clique em <strong>Adiar</strong> na conta e escolha a nova data. Para desistir da conta, clique em <strong>Cancelar</strong> e diga o motivo; a compra em si continua valendo. Adiar e cancelar são de quem cuida do dinheiro.</>,
           <>Para uma conta que não veio de compra (a conta avulsa), clique em <strong>Adicionar conta</strong>. Escolha a <strong>Loja</strong>, digite a <strong>Descrição</strong>, o <strong>Valor</strong> e o <strong>Vencimento</strong> e escolha o <strong>Subcentro</strong>: ele é obrigatório, porque é ele que diz onde a despesa cai no resultado.</>,
           <>Na lista, a coluna <strong>Subcentro</strong> mostra onde cada conta foi classificada, e o botão <strong>Reclassificar</strong> troca o subcentro. Veja <Link className="underline" href={`${B}/centros-de-custo#reclassificar`}>Centros de custo</Link>.</>,
@@ -215,11 +219,15 @@ export function ParteDeAPagar() {
         problemas={[
           {
             quando: "“Não é possível cancelar: a conta já tem pagamento.”",
-            fazer: "Conta com pagamento não se cancela. Desfaça o pagamento antes, se foi engano.",
+            fazer: <>Conta com pagamento não se cancela. Estorne o pagamento antes, se foi engano. Veja <Link className="underline" href={`${B}/a-pagar#estornar`}>Estornar um pagamento</Link>.</>,
           },
           {
             quando: "O Financeiro do Tibé (da fazenda) não mostra essa conta",
             fazer: "É de propósito. As contas do Empório se pagam só aqui, porque aqui o pagamento tira dinheiro de uma gaveta ou conta. O Tibé recusa pagar uma conta do Empório.",
+          },
+          {
+            quando: "“O valor passa do que falta” ao pagar uma conta",
+            fazer: "O valor a pagar de uma conta não pode ser maior do que o que ainda está em aberto. Digite um valor menor ou igual ao que a linha mostra em Falta.",
           },
           {
             quando: "O pagamento “ficou esperando aprovação”",
@@ -228,12 +236,54 @@ export function ParteDeAPagar() {
         ]}
       >
         <Figura id="financeiro-pagar" />
+        <Figura id="pagar-parcial" />
+        <Figura id="saldo-negativo-aviso" />
         <Figura id="conta-avulsa-nova" />
         <Chamada tipo="saiba">
           <p>
             As comissões do Vendeu, Pagou com o mesmo nome, loja e vencimento aparecem numa linha só, como “Comissão · 12
             contas · R$ 340,00”. Clique na linha (a setinha ▸) para abrir as contas e marcar uma a uma. Marcar a linha
             inteira paga o grupo todo.
+          </p>
+        </Chamada>
+      </Tarefa>
+
+      <Subtitulo id="estornar">Estornar um pagamento</Subtitulo>
+      <Tarefa
+        paraQueServe="Desfazer um pagamento feito por engano, ou só uma parte dele, sem apagar nada: o dinheiro volta e o pagamento fica no histórico."
+        passos={[
+          <>Na lista <strong>Contas a pagar</strong>, clique no subcentro da conta para abrir o detalhe dela. Em <strong>Baixas</strong>, cada pagamento tem o botão <strong>Estornar</strong>. Só o Dono, o Gerente geral e o Financeiro veem esse botão.</>,
+          <>No painel, <strong>Valor a estornar</strong> já vem com o que ainda pode voltar daquele pagamento. Para estornar só uma parte, digite um valor menor.</>,
+          <>Escreva o <strong>Motivo</strong>: ele é obrigatório e fica à vista. Quem pode escolher a data do pagamento também escolhe a <strong>Data do estorno</strong>; os outros estornam hoje.</>,
+          <>Clique em <strong>Estornar</strong>. O dinheiro volta, na data do estorno, para o lugar de onde saiu. O pagamento original continua na lista, marcado como estornado, e ao lado dele entra uma linha <strong>Estorno</strong> com o motivo. A conta volta a ficar em aberto ou parcial, pelo que foi estornado.</>,
+          <>Se uma só operação pagou várias contas de uma vez, o detalhe de cada conta mostra também <strong>Estornar liquidação</strong>: ele estorna, de uma vez, todos os pagamentos daquela operação.</>,
+          <>Em <strong>Pago no período</strong>, a aba <strong>Pagos</strong> mostra o pagamento original com a marca <strong>Estornada</strong> e a linha <strong>Estorno</strong>, com o motivo. No extrato da conta, o estorno aparece como <strong>Estorno de baixa</strong>.</>,
+        ]}
+        problemas={[
+          {
+            quando: "O botão Estornar não aparece",
+            fazer: "O Gestor da loja não estorna: peça ao Dono, ao Gerente geral ou ao Financeiro. O botão também some quando o pagamento já foi todo estornado.",
+          },
+          {
+            quando: "“O valor passa do que ainda pode voltar”",
+            fazer: "Um pagamento não se estorna por mais do que valeu, somando os estornos anteriores. Digite o valor que o painel traz, ou menos.",
+          },
+          {
+            quando: "O estorno de um pagamento que saiu da gaveta é recusado por falta de caixa aberto",
+            fazer: <>O dinheiro volta para a gaveta da loja, e isso só acontece com um caixa aberto. Abra o caixa e estorne de novo.</>,
+          },
+          {
+            quando: "O painel pede “Confirmar mesmo assim” ao estornar",
+            fazer: "O dinheiro volta para um lugar que já não tem o saldo para isso, e a conta vai ficar negativa. Confira o aviso e, se estiver certo, confirme.",
+          },
+        ]}
+      >
+        <Figura id="estornar-baixa" />
+        <Chamada tipo="saiba">
+          <p>
+            Cheque devolvido e boleto mandado para o fiado também aparecem como estorno no extrato, porque o dinheiro que tinha
+            entrado volta. Para estornar um recebimento de fiado, veja{" "}
+            <Link className="underline" href={`${B}/fiado#estornar-recebimento`}>Fiado</Link>.
           </p>
         </Chamada>
       </Tarefa>

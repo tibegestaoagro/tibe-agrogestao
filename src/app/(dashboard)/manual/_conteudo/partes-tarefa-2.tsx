@@ -241,6 +241,34 @@ export function ParteDeFiado() {
         <Figura id="fiado-receber" />
       </Tarefa>
 
+      <Subtitulo id="estornar-recebimento">Estornar um recebimento de fiado</Subtitulo>
+      <Tarefa
+        paraQueServe="Desfazer um recebimento lançado por engano, ou só uma parte dele, sem apagar nada: a dívida volta para o cliente e o histórico fica inteiro."
+        passos={[
+          <>Abra a ficha do cliente (em <strong>Fiado</strong> ou <strong>Clientes</strong>, clicando no nome) e desça até <strong>Recebimentos</strong>. Só o Dono, o Gerente geral e o Financeiro veem o botão <strong>Estornar</strong>, na linha de cada recebimento.</>,
+          <>No painel, <strong>Valor a estornar</strong> já vem com o que ainda pode voltar daquele recebimento. Para estornar só uma parte, digite um valor menor.</>,
+          <>Escreva o <strong>Motivo</strong>: ele é obrigatório. Quem pode escolher a data do recebimento também escolhe a <strong>Data do estorno</strong>; os outros estornam hoje.</>,
+          <>Clique em <strong>Estornar</strong>. O dinheiro sai de onde tinha entrado (a gaveta ou a conta do PIX), e a dívida do cliente volta no valor estornado. O recebimento original continua na lista, e ao lado dele entra uma linha <strong>Estorno de recebimento</strong>, com o motivo.</>,
+          <>Se o cliente pagou várias dívidas de uma vez, a ficha mostra também <strong>Estornar liquidação</strong>, que estorna todos esses recebimentos de uma vez.</>,
+        ]}
+        problemas={[
+          {
+            quando: "O botão Estornar não aparece na ficha",
+            fazer: "Quem estorna é o Dono, o Gerente geral e o Financeiro. O Vendedor, o Caixa e o Gestor da loja veem o recebimento, mas não o botão.",
+          },
+          {
+            quando: "“O valor passa do que ainda pode voltar”",
+            fazer: "Um recebimento não se estorna por mais do que valeu, somando os estornos anteriores. Digite o valor que o painel traz, ou menos.",
+          },
+          {
+            quando: "O estorno de um recebimento em dinheiro é recusado porque a gaveta não tem o dinheiro",
+            fazer: "A gaveta da loja não aceita ficar negativa, e o estorno precisa de um caixa aberto na loja. Confira o dinheiro que está nela e abra o caixa. O estorno de um recebimento em PIX, que sai da conta bancária, avisa o saldo e deixa confirmar mesmo assim.",
+          },
+        ]}
+      >
+        <Figura id="estornar-baixa" />
+      </Tarefa>
+
       <Subtitulo>Limite, bloqueio e liberação</Subtitulo>
       <Tarefa
         paraQueServe="Não deixar o fiado crescer sem controle: cada cliente tem um limite e um prazo, e quem atrasa demais para de comprar fiado."

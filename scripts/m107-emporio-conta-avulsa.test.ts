@@ -87,7 +87,7 @@ async function main() {
     assert.ok((await actions.cancelarContaAction(a.db, a.ator, { entry_id: entryId, reason: "Duplicada" })).ok);
     const antes = await a.db.financialEntry.count();
     const semSaldo = await criar({ status: "paid", paid_at: new Date(), from: { bank_account_id: a.conta.id } });
-    assert.ok(!semSaldo.ok && semSaldo.code === "INSUFFICIENT_CASH");
+    assert.ok(!semSaldo.ok && semSaldo.code === "SALDO_NEGATIVO_CONFIRMAR"); // Q402 (Entrega 2a): a conta bancária sem saldo pede confirmação, não recusa seca
     assert.equal(await a.db.financialEntry.count(), antes, "falha de pagamento reverte a conta nova");
     await a.db.cashMovement.create({ data: scoped({ bank_account_id: a.conta.id, direction: "entrada", origin: "implantacao", amount: 1000, occurred_at: new Date() }) });
     const paga = await criar({ status: "paid", paid_at: new Date(), from: { bank_account_id: a.conta.id }, emporio_supplier_id: a.fornecedor.id });

@@ -767,13 +767,29 @@ async function secao3() {
   if (ped4?.id) await (prisma as Dado).emporioPaymentRequest.update({ where: { id: ped4.id }, data: { bank_account_id: A.contaVazia } });
   const movAntes = await A.db.cashMovement.count();
   const a4 = await aprovar(A.tok.owner, ped4?.id);
-  check("aprovar sem saldo na conta: 409 INSUFFICIENT_CASH no campo from", erro(a4, 409, "INSUFFICIENT_CASH", "from"), `${a4.status} ${j(a4.corpo)}`);
+  // Q402 (Entrega 2a): conta bancária sem saldo pede confirmação (aprovar com `confirmar_saldo_negativo` é coberto na m140).
+  check("aprovar sem saldo na conta: 409 SALDO_NEGATIVO_CONFIRMAR no campo from, com os saldos", erro(a4, 409, "SALDO_NEGATIVO_CONFIRMAR", "from") && a4.corpo?.error?.details?.saldo_atual === 0 && a4.corpo?.error?.details?.saldo_resultante === -150, `${a4.status} ${j(a4.corpo)}`);
   const d4 = await pedidoDb(ped4?.id);
   check("o pedido continua pendente e guarda o motivo da falha (last_failure)", d4?.status === "pendente" && typeof d4?.last_failure === "string" && d4.last_failure.length > 0, j(d4));
   const ef4 = await efeitos(e4.id);
   check("nada foi pago e nenhum movimento nasceu", ef4.pagamentos === 0 && ef4.movimentos === 0 && (await status(e4.id)) === "pending" && (await A.db.cashMovement.count()) === movAntes, j(ef4));
   const l4 = await chamar(A.tok.owner, R.requests, "GET", "emporio/finance/payment-requests?status=pendente");
   check("a lista mostra o last_failure do pedido", (l4.corpo?.data ?? []).some((x: Dado) => x.id === ped4?.id && typeof x.last_failure === "string" && x.last_failure.length > 0), j(l4.corpo));
+  console.log("  (h2) aprovar com confirmar_saldo_negativo paga e a conta fica negativa");
+  const e4b = await despesa(A, 150);
+  const p4b = await pagar(A.tok.fin, [e4b.id]);
+  const ped4b = p4b.corpo?.data?.request as Dado;
+  check("(fixture) pedido pendente de 150", ok2xx(p4b) && !!ped4b?.id && ped4b?.status === "pendente", `${p4b.status} ${j(p4b.corpo)}`);
+  if (ped4b?.id) await (prisma as Dado).emporioPaymentRequest.update({ where: { id: ped4b.id }, data: { bank_account_id: A.contaVazia } });
+  const saldoVazia = async () =>
+    ((await prisma.cashMovement.findMany({ where: { bank_account_id: A.contaVazia } })) as Dado[]).reduce((s, m) => s + (m.direction === "entrada" ? 1 : -1) * Number(m.amount), 0);
+  const a4sem = await aprovar(A.tok.owner, ped4b?.id);
+  check("sem confirmação: 409 SALDO_NEGATIVO_CONFIRMAR com saldo_atual 0 e saldo_resultante -150", erro(a4sem, 409, "SALDO_NEGATIVO_CONFIRMAR", "from") && a4sem.corpo?.error?.details?.saldo_atual === 0 && a4sem.corpo?.error?.details?.saldo_resultante === -150, `${a4sem.status} ${j(a4sem.corpo)}`);
+  check("a recusa não pagou nada", (await efeitos(e4b.id)).pagamentos === 0 && (await saldoVazia()) === 0);
+  const a4com = await chamar(A.tok.owner, R.approve, "POST", `emporio/finance/payment-requests/${ped4b?.id}/approve`, { confirmar_saldo_negativo: true }, ped4b?.id);
+  check("com confirmação: paga (2xx), a conta paga e a conta bancária fica em -150", ok2xx(a4com) && (await efeitos(e4b.id)).pagamentos === 1 && (await status(e4b.id)) === "paid" && (await saldoVazia()) === -150, `${a4com.status} ${j(a4com.corpo)} saldo=${await saldoVazia()}`);
+  // O movimento fica fora da contagem "sem carimbo" que o extrato da conta principal confere mais adiante.
+  await prisma.cashMovement.updateMany({ where: { bank_account_id: A.contaVazia }, data: { reconciled_at: new Date() } });
   X.pedidoId = String(ped4?.id ?? "");
   X.entryPedido = String(e4.id);
 
