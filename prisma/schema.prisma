@@ -3232,7 +3232,17 @@ model FinancialEntry {
   emporio_override_by_user_id String?
   emporio_override_at         DateTime?
 
-  emporio_cost_center EmporioCostCenter?      @relation(fields: [emporio_cost_center_id], references: [id], onDelete: Restrict)
+  /// Fatia 2b-2: previsão de recebimento/pagamento (C19, C20), lançamento direto
+  /// (C18), parcelas da conta a receber manual (grupo e número), documento (C21)
+  /// e data de emissão. Tudo anulável, sem preenchimento retroativo.
+  expected_on             DateTime? @db.Date
+  emporio_direct          Boolean   @default(false)
+  emporio_title_group_id  String?
+  emporio_installment_no  Int?
+  emporio_document        String?
+  emporio_issued_on       DateTime? @db.Date
+
+  emporio_cost_center EmporioCostCenter?    @relation(fields: [emporio_cost_center_id], references: [id], onDelete: Restrict)
   tenant           Tenant                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   agreement        EmporioCreditAgreement? @relation(fields: [agreement_id], references: [id], onDelete: SetNull)
   negotiation      Negotiation?            @relation(fields: [negotiation_id], references: [id], onDelete: SetNull)
@@ -3268,6 +3278,7 @@ model FinancialEntry {
   @@index([establishment_id])
   @@index([agreement_id])
   @@index([tenant_id, emporio_cost_center_id])
+  @@index([tenant_id, emporio_title_group_id])
 }
 
 /// Um pagamento (ou recebimento) feito contra um lançamento.
@@ -4127,6 +4138,8 @@ model EmporioPaymentRequest {
   decided_by_user_id   String?
   decided_at           DateTime?
   created_at           DateTime  @default(now())
+  /// A entrada do pagar (`valores` e `origens`). Nulo nos pedidos antigos.
+  pay_input            Json?
 
   tenant       Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   requested_by User   @relation(fields: [requested_by_user_id], references: [id], onDelete: Restrict)
