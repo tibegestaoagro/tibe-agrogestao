@@ -41,7 +41,10 @@ export function FiadoPorCliente({
   soPix,
   podeReceber,
   podeMudarData,
+  podeDarDesconto = true,
 }: {
+  /** Q412: só a gestão dá desconto; Vendedor e Caixa recebem sem a opção. */
+  podeDarDesconto?: boolean;
   clientes: FiadoClienteView[];
   /** O recorte do cartão do A receber (`?ver=`); a página Fiado não tem. */
   ver: "vencido" | "hoje" | "a_vencer" | null;
@@ -232,6 +235,7 @@ export function FiadoPorCliente({
                           usuarioId={usuarioId}
                           soPix={soPix}
                           podeMudarData={podeMudarData}
+                          podeDarDesconto={podeDarDesconto}
                           titulos={c.entries.filter((e) => e.open > 0).map((e) => ({ entry_id: e.entry_id, open: e.open, due_date: e.due_date }))}
                         />
                       </TableCell>

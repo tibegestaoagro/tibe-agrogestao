@@ -156,10 +156,17 @@ def valores_inteiros_no_painel():
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
 
 # --- 1. Caixa recebe com desconto ---------------------------------------------------------------------
-passo("1. Caixa recebe o fiado de Dl Maria (R$ 100,00) com desconto")
+passo("1. Q412: o Vendedor nao ve desconto; o Gestor da loja recebe o fiado de Dl Maria (R$ 100,00) com desconto")
 entrar("caixa")
 ir(FIADO_CAIXA)
-confere("a tela Fiado abre para o Caixa", not eh_404(), texto_principal(120))
+confere("a tela Fiado abre para o Vendedor", not eh_404(), texto_principal(120))
+confere("o Vendedor abre o painel de receber de Dl Maria", abrir_pela_linha("Dl Maria", "Receber"), texto_principal(200))
+confere("o Vendedor so ve a opcao de juros e multa, sem desconto", clicar_no_painel("Cobrar juros e multa"), painel()[:300])
+time.sleep(1)
+confere("o painel do Vendedor nao tem o campo de desconto", "Desconto (R$)" not in painel() and "Motivo do desconto" not in painel(), painel()[:400])
+entrar("gestor")
+ir(FIADO_CAIXA)
+confere("a tela Fiado abre para o Gestor", not eh_404(), texto_principal(120))
 confere("abre o painel de receber de Dl Maria", abrir_pela_linha("Dl Maria", "Receber"), texto_principal(200))
 confere("o painel oferece desconto e juros", clicar_no_painel("Dar desconto ou cobrar juros e multa"), painel()[:300])
 time.sleep(1)
@@ -182,6 +189,7 @@ confere("Dl Maria deixa de dever (some da lista)", linha_da_tabela("Dl Maria") i
 
 # --- 2. Joao em duas linhas ------------------------------------------------------------------------------
 passo("2. Caixa recebe Dl Joao (R$ 60,00) em dinheiro e PIX")
+entrar("caixa")
 ir(FIADO_CAIXA)
 confere("abre o painel de receber de Dl Joao", abrir_pela_linha("Dl Joao", "Receber"), texto_principal(200))
 preencher("Valor recebido (R$)", "20,00")

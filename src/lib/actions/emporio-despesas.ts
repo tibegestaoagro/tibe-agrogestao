@@ -26,6 +26,7 @@ import {
   dinheiroDaBaixa,
   encargosDaBaixa,
   lerAjusteDaBaixa,
+  recusaDeDescontoSemPapel,
   pagoLiquido,
   recusaDeSaldoNegativo,
   resolverBaixa,
@@ -2293,6 +2294,12 @@ async function carregarContasDoPagamento(
       pedido.set(v.entry_id, centavos(v.amount));
     }
   }
+  // Q412: desconto obtido só da gestão (Gestor da loja, Financeiro, Gerente geral, Dono).
+  if (ajusteDe.size > 0) {
+    const papelDoAtor = await papelDoEmporio(leitor, ator);
+    const semPapel = recusaDeDescontoSemPapel([...ajusteDe.values()], pode(papelDoAtor, "gestor_da_loja") || pode(papelDoAtor, "dinheiro"));
+    if (semPapel) throw new RecusaDespesa(semPapel);
+  }
   // `pagarCent` é o PRINCIPAL de cada baixa e `dinheiroCent` o que sai de caixa (C12: desconto não passa do aberto).
   const pagarCent: number[] = [];
   const dinheiroCent: number[] = [];
@@ -2615,7 +2622,9 @@ async function pagarDespesas(
       const limite = settings?.payment_approval_limit;
       if (limite != null && !daConta) {
         const { totalCent, abertoCent, pagarCent, ajustes } = await carregarContasDoPagamento(leitor, ator, ids, input.valores);
-        if (totalCent > centavos(decToNum(limite) ?? 0)) {
+        // Q412: o teto compara o que se QUITA (principal), não só o dinheiro: um desconto grande não esconde a conta grande.
+        const principalCent = pagarCent.reduce((s, v) => s + v, 0);
+        if (Math.max(totalCent, principalCent) > centavos(decToNum(limite) ?? 0)) {
           if (comOrigens && origensLidas.data.reduce((s, o) => s + o.cent, 0) !== totalCent) {
             throw new RecusaDespesa(
               fail("TOTAL_MISMATCH", "As origens não somam o dinheiro das contas. Confira os valores.", 422, "origens"),

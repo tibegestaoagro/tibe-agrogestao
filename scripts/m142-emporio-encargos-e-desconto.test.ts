@@ -377,6 +377,48 @@ async function main() {
     const fichaBApos = await Cli.lerFicha(db, ator, Rb.cliente.id, 10);
     check("e o 'Recebido' do cliente volta a 0 depois do estorno", fichaBApos.ok && Math.round(fichaBApos.data.resumo.recebido * 100) === 0, fichaBApos.ok ? String(fichaBApos.data.resumo.recebido) : j(fichaBApos));
 
+    // ------------------------------------------------------------------ Seção 7
+    console.log("\nSeção 7 (Q412): desconto só da gestão; motivo sempre; o teto do pagar compara o principal");
+    const mkU = (suf: string, extra: Dado) =>
+      prisma.user.create({ data: { tenant_id: t.id, name: `M142 ${suf}`, email: `m142-${suf}-${stamp}@teste.local`, password_hash: hash, role: "OPERADOR", ...extra } });
+    const vendU = await mkU("vend", { emporio_role: "vendedor", emporio_keys: [] });
+    const gestU = await mkU("gest", { emporio_role: "gestor", emporio_keys: [] });
+    for (const u of [vendU, gestU]) await prisma.userEstablishment.create({ data: { tenant_id: t.id, user_id: u.id, establishment_id: loja.id } });
+    const tokDe = async (u: { email: string }) =>
+      String(((await (await rotaTok.POST(new Request("http://localhost/api/v1/auth/token", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: u.email, password: SENHA }),
+      }))).json()) as Dado)?.data?.access_token ?? "");
+    const tokVend = await tokDe(vendU);
+    const tokGest = await tokDe(gestU);
+    const receberCom = (tk: string, clienteId: string, corpo: Dado) =>
+      chamar(tk, R.receber, "POST", "emporio/receivables/receive", { customer_id: clienteId, establishment_id: loja.id, kind: "pix", bank_account_id: B1, ...corpo });
+    const F7 = await fiado("Q412 vendedor", 100);
+    const v1 = await receberCom(tokVend, F7.cliente.id, { operation_key: chave("r"), amount: 40, valores: [{ entry_id: F7.entry.id, discount: 10, discount_reason: "Combinado" }] });
+    check("Vendedor recebendo COM desconto: 403 DISCOUNT_NOT_ALLOWED no campo discount", erroDe(v1, 403, "discount", "DISCOUNT_NOT_ALLOWED"), `${v1.status} ${j(v1.corpo)}`);
+    check("a recusa não gravou baixa", (await prisma.financialPayment.count({ where: { entry_id: F7.entry.id } })) === 0);
+    const v1l = await receberCom(tokVend, F7.cliente.id, { operation_key: chave("r"), linhas: [{ method: "pix", bank_account_id: B1, amount: 40, entry_id: F7.entry.id, discount: 10, discount_reason: "Combinado" }] });
+    check("Vendedor recebendo por linhas COM desconto: 403 DISCOUNT_NOT_ALLOWED", erroDe(v1l, 403, "discount", "DISCOUNT_NOT_ALLOWED"), `${v1l.status} ${j(v1l.corpo)}`);
+    check("a recusa por linhas não gravou baixa", (await prisma.financialPayment.count({ where: { entry_id: F7.entry.id } })) === 0);
+    const v2 = await receberCom(tokVend, F7.cliente.id, { operation_key: chave("r"), amount: 30 });
+    check("Vendedor recebendo SEM desconto: 201", v2.status === 201, `${v2.status} ${j(v2.corpo)}`);
+    const v3 = await receberCom(tokGest, F7.cliente.id, { operation_key: chave("r"), amount: 60, valores: [{ entry_id: F7.entry.id, discount: 10, discount_reason: "Cliente antigo" }] });
+    check("Gestor da loja com desconto e motivo: 201", v3.status === 201 && v3.corpo.data?.discount_amount === 10, `${v3.status} ${j(v3.corpo)}`);
+    const F7b = await fiado("Q412 sem motivo", 100);
+    const v4 = await receberCom(tokGest, F7b.cliente.id, { operation_key: chave("r"), amount: 60, valores: [{ entry_id: F7b.entry.id, discount: 10 }] });
+    check("desconto sem motivo, com dinheiro maior que zero: 422 DISCOUNT_REASON_REQUIRED no campo discount_reason", erroDe(v4, 422, "discount_reason", "DISCOUNT_REASON_REQUIRED"), `${v4.status} ${j(v4.corpo)}`);
+    check("a recusa não gravou baixa", (await prisma.financialPayment.count({ where: { entry_id: F7b.entry.id } })) === 0);
+    const P7 = await titulo(1000, "Q412 teto pelo principal");
+    await prisma.emporioSettings.update({ where: { tenant_id: t.id }, data: { payment_approval_limit: 500 } });
+    const pagarCom = (tk: string, corpo: Dado) => chamar(tk, R.pagar, "POST", "emporio/payables/pay", { from: { bank_account_id: B1 }, ...corpo });
+    const pg7 = await pagarCom(tokGest, { entry_ids: [P7], valores: [{ entry_id: P7, amount: 400, discount: 600, discount_reason: "Acordo" }] });
+    check(
+      "pagar com principal 1.000 acima do teto (500) e dinheiro 400 abaixo dele, por quem não é da conta: segue a regra do teto (422 PARCIAL_PEDE_CONTA)",
+      erroDe(pg7, 422, "valores", "PARCIAL_PEDE_CONTA"),
+      `${pg7.status} ${j(pg7.corpo)}`,
+    );
+    check("a recusa não gravou baixa", (await prisma.financialPayment.count({ where: { entry_id: P7 } })) === 0);
+    await prisma.emporioSettings.update({ where: { tenant_id: t.id }, data: { payment_approval_limit: null } });
+
     // ------------------------------------------------------------------ Invariantes
     console.log("\nInvariantes");
     const baixas = await prisma.financialPayment.findMany({ where: { tenant_id: t.id } });

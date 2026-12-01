@@ -11,6 +11,7 @@ import {
   dinheiroDaBaixa,
   encargosDaBaixa,
   lerAjusteDaBaixa,
+  recusaDeDescontoSemPapel,
   recusaDeSaldoNegativo,
   resolverBaixa,
   type AjusteDaBaixa,
@@ -583,6 +584,13 @@ export async function receberFiadoAction(
       if (a.data) ajustes.set(v.entry_id, a.data);
     }
   }
+  // Q412: desconto só da gestão (Gestor desta loja, Financeiro, Gerente geral, Dono).
+  const papelDoAtor = await papelDoEmporio(db, ator);
+  const semPapel = recusaDeDescontoSemPapel(
+    [...ajustes.values()],
+    pode(papelDoAtor, "gestor_da_loja", loja.data.id) || pode(papelDoAtor, "dinheiro"),
+  );
+  if (semPapel) return semPapel;
   // Com desconto o dinheiro pode ser zero (a conta quita só com o desconto); sem ele, tem de ser maior que zero.
   const temDesconto = [...ajustes.values()].some((a) => a.descontoCent > 0);
   if (!numero(input.amount) || centavos(input.amount) < 0 || (centavos(input.amount) === 0 && !temDesconto)) {
@@ -872,9 +880,16 @@ export async function receberPorLinhas(
 
   const loja = await acharLojaParaEscrita(db, ator, input?.establishment_id);
   if (!loja.ok) return loja;
+  // Q412: desconto só da gestão (Gestor desta loja, Financeiro, Gerente geral, Dono).
+  const papelDoAtor = await papelDoEmporio(db, ator);
+  const semPapel = recusaDeDescontoSemPapel(
+    lidas.map((l) => l.ajuste),
+    pode(papelDoAtor, "gestor_da_loja", loja.data.id) || pode(papelDoAtor, "dinheiro"),
+  );
+  if (semPapel) return semPapel;
   const data = await lerDataDaBaixaDoAtor(db, ator, input.received_on, "received_on");
   if (!data.ok) return data;
-  const naLoja = pode(await papelDoEmporio(db, ator), "vendedor_da_loja", loja.data.id);
+  const naLoja = pode(papelDoAtor, "vendedor_da_loja", loja.data.id);
   if (lidas.some((l) => l.metodo === "dinheiro")) {
     if (!data.data.ehHoje) return fail("VALIDATION_ERROR", "Dinheiro na gaveta é sempre de hoje.", 422, "received_on");
     if (!naLoja) return fail("VALIDATION_ERROR", "O Financeiro recebe pela conta bancária; o dinheiro é no caixa da loja.", 422, "linhas");

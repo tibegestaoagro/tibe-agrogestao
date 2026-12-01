@@ -81,6 +81,7 @@ resumido em §2.
 | Q409 | **Entram também:** OFX (leitor genérico, sem criar lançamento sozinho), recorrente a receber, entrada e saída direta com centro de custo, limite bancário informativo, reapresentação de cheque, cheque repassado a fornecedor. |
 | Q410 | **Ficam como dívida:** transferência e compensação entre empresas com obrigação de restituir (RF-FIN-017 a 020), a Q311 (contas no fiado, RF-FIN-003), os requisitos de centros de custo anteriores ao nº 100, e toda regra listada em §9. |
 | Q411 | O Documento Mestre **não** vai para o git. |
+| Q412 | **Desconto só para a gestão (Gestor da loja, Financeiro, Gerente geral, Dono); motivo sempre obrigatório; o teto de aprovação do pagar compara o principal.** Decisão do usuário em 01/12/2026. |
 
 ## 4. Objetivos, não objetivos e anti-objetivos
 

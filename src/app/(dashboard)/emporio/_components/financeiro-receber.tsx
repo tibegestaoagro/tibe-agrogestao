@@ -120,6 +120,7 @@ export function FinanceiroReceber({
           soPix={soPix}
           podeReceber
           podeMudarData={pode(papel, "dinheiro")}
+          podeDarDesconto={pode(papel, "gestor_da_loja") || pode(papel, "dinheiro")}
         />
       )}
 

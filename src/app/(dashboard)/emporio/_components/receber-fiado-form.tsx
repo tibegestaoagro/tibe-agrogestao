@@ -81,8 +81,11 @@ export function ReceberFiadoForm({
   usuarioId,
   soPix = false,
   podeMudarData = false,
+  podeDarDesconto = true,
   titulos = [],
 }: {
+  /** Q412: só a gestão (Gestor da loja, Financeiro, Gerente geral, Dono) dá desconto. O servidor confere de novo. */
+  podeDarDesconto?: boolean;
   /** As contas em aberto do cliente: sem elas não há como dar desconto nem cobrar juros. */
   titulos?: TituloDoFiado[];
   /** Q371: só o Financeiro, o Gerente geral e o Dono escolhem a data em que o PIX caiu. O servidor confere de novo. */
@@ -168,7 +171,7 @@ export function ReceberFiadoForm({
     const soDesconto = comAjuste && descontoCent > 0 && n === 0;
     if (n === null || (n <= 0 && !soDesconto)) novos.amount = "Informe o valor recebido, maior que zero.";
     if (comAjuste && !titulo) novos.entry_id = "Este cliente não tem conta em aberto para ajustar.";
-    if (soDesconto && !motivo.trim()) novos.discount_reason = "Diga o motivo: o desconto quita a conta sem entrar dinheiro.";
+    if (podeDarDesconto && comAjuste && descontoCent > 0 && !motivo.trim()) novos.discount_reason = "Diga o motivo do desconto.";
     for (const x of extras) {
       const v = lerNumeroBr(x.valor);
       if (v === null || v <= 0) {
@@ -317,7 +320,7 @@ export function ReceberFiadoForm({
               mudouAjuste({});
             }}
           >
-            Dar desconto ou cobrar juros e multa
+            {podeDarDesconto ? "Dar desconto ou cobrar juros e multa" : "Cobrar juros e multa"}
           </Button>
         </div>
       )}
@@ -354,12 +357,12 @@ export function ReceberFiadoForm({
               </Select>
             )}
           </Field>
-          {campoDoAjuste("Desconto (R$)", "discount", desconto, setDesconto, "desconto")}
-          <Field
+          {podeDarDesconto && campoDoAjuste("Desconto (R$)", "discount", desconto, setDesconto, "desconto")}
+          {podeDarDesconto && <Field
             label="Motivo do desconto"
             id={err.idDe("discount_reason")}
             error={err.erros.discount_reason}
-            hint="Obrigatório quando o desconto quita a conta sem entrar dinheiro."
+            hint="Obrigatório sempre que houver desconto."
           >
             {({ id, ...aria }) => (
               <Input
@@ -373,7 +376,7 @@ export function ReceberFiadoForm({
                 }}
               />
             )}
-          </Field>
+          </Field>}
           {campoDoAjuste("Juros (R$)", "interest", juros, setJuros, "juros")}
           {campoDoAjuste("Multa (R$)", "fine", multa, setMulta, "multa")}
           {campoDoAjuste("Outros acréscimos (R$)", "other_charges", outros, setOutros, "outros")}

@@ -116,8 +116,8 @@ export function lerAjusteDaBaixa(raw: Record<string, unknown> | null | undefined
 /**
  * C12: de um título com `abertoCent` em aberto e `disponivelCent` de DINHEIRO para ele, o principal que a baixa
  * abate e o dinheiro que ela move. `principal = min(aberto, dinheiro + desconto - encargos)` e
- * `dinheiro = principal + encargos - desconto`. Desconto maior que o aberto recusa (campo `discount`); desconto que
- * deixa o dinheiro em zero exige motivo (campo `discount_reason`). Principal 0 (o dinheiro não cobre os encargos)
+ * `dinheiro = principal + encargos - desconto`. Desconto maior que o aberto recusa (campo `discount`); todo desconto
+ * exige motivo (campo `discount_reason`, Q412). Principal 0 (o dinheiro não cobre os encargos)
  * volta como `principalCent: 0` para o chamador decidir.
  */
 export function resolverBaixa(
@@ -132,14 +132,24 @@ export function resolverBaixa(
   if (ajuste.descontoCent > abertoCent) {
     return fail("DISCOUNT_EXCEEDS_OPEN", `O desconto passa do que falta na conta: faltam ${brl(abertoCent / 100)}.`, 422, "discount");
   }
+  // Q412: todo desconto precisa de motivo, não só o que zera o dinheiro.
+  if (ajuste.descontoCent > 0 && !ajuste.motivo) {
+    return fail("DISCOUNT_REASON_REQUIRED", "Todo desconto precisa de um motivo.", 422, "discount_reason");
+  }
   const encargos = ajuste.jurosCent + ajuste.multaCent + ajuste.outrosCent;
   const principalCent = Math.min(abertoCent, disponivelCent + ajuste.descontoCent - encargos);
   if (principalCent <= 0) return ok({ principalCent: 0, dinheiroCent: 0 });
   const dinheiroCent = principalCent + encargos - ajuste.descontoCent;
-  if (dinheiroCent === 0 && ajuste.descontoCent > 0 && !ajuste.motivo) {
-    return fail("DISCOUNT_REASON_REQUIRED", "Um desconto que quita sem dinheiro precisa de motivo.", 422, "discount_reason");
-  }
   return ok({ principalCent, dinheiroCent });
+}
+
+/**
+ * Q412: só a gestão dá (ou registra) desconto: Gestor da loja, Financeiro, Gerente geral e Dono. Vendedor e Caixa
+ * baixam sem desconto. Nulo quando ninguém pediu desconto ou quando `podeDar`; senão a recusa 403 no campo `discount`.
+ */
+export function recusaDeDescontoSemPapel(ajustes: (AjusteDaBaixa | null | undefined)[], podeDar: boolean) {
+  if (podeDar || !ajustes.some((a) => a && a.descontoCent > 0)) return null;
+  return fail("DISCOUNT_NOT_ALLOWED", "Só a gestão (gestor da loja, financeiro, gerente geral ou dono) pode dar desconto.", 403, "discount");
 }
 
 /** Os campos de encargo para gravar na `FinancialPayment` (nulo quando a baixa é comum). */

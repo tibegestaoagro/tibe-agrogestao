@@ -142,8 +142,8 @@ export function PagarContasForm({
         }
       }
     }
-    if (comAjuste && descontoCent > 0 && dinheiroDoAlvoCent === 0 && !motivo.trim()) {
-      novos.discount_reason = "Diga o motivo: o desconto quita a conta sem sair dinheiro.";
+    if (comAjuste && descontoCent > 0 && !motivo.trim()) {
+      novos.discount_reason = "Diga o motivo do desconto.";
     }
     if (extras.length > 0) {
       if (extras.some((x) => !x.origem || lerCent(x.valor) <= 0)) novos.origens = "Escolha a origem e o valor de cada saída.";
@@ -359,7 +359,7 @@ export function PagarContasForm({
             label="Motivo do desconto"
             id={err.idDe("discount_reason")}
             error={err.erros.discount_reason}
-            hint="Obrigatório quando o desconto quita a conta sem sair dinheiro."
+            hint="Obrigatório sempre que houver desconto."
           >
             {({ id, ...aria }) => (
               <Input
