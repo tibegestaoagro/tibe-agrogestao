@@ -48,27 +48,27 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Entrega 2a: EM PRODUÇÃO desde 01/12** (merge `23305691`, Vercel e CI
   verdes; detalhe em `historico/2026-12.md`).
 
-  **Entrega 2b, fatia 2b-1: EM PRODUÇÃO desde 01/12** (merge `cbdd19ad`,
-  Vercel e CI verdes; detalhe em `historico/2026-12.md`; dívida 5.35).
+  **Entrega 2b inteira (2b-1 e 2b-2): EM PRODUÇÃO desde 01/12** (merges
+  `cbdd19ad` e `503ccee3`, Vercel e CI verdes; detalhe em
+  `historico/2026-12.md`; dívidas 5.35 e 5.36). A Entrega 2 do roteiro está
+  fechada.
 
-  **Entrega 2b, fatia 2b-2: migração, merge e push AUTORIZADOS na conversa
-  em 01/12** (branch `emporio-mestre-2b2`). Plano
-  `2026-12-01-emporio-mestre-entrega-2b2-titulos-lancamento-previsao.md`
-  (C15 a C21). Conta a receber manual com parcelas e devedor "outro"
-  (`m144`); entrada e saída direta, origem `lancamento_direto`, estorno que
-  cancela o título (`m145`); previsão com motivo e faixa "Atrasados sem
-  previsão" no fluxo, CSV e A4 (`m146`); pedido de pagamento com valores por
-  conta, chaves `pagar:`/`receber:`, repetição comparada por inteiro, aviso
-  Q402 em compra, repasse e lista de compras (`m147`). Roteiro
-  `emporio-titulos-e-previsao` provado nos dois sentidos (achou dois
-  defeitos que a suíte não via); manual com 6 figuras. Juiz (Sonnet) 8/10,
-  achados corrigidos. Três migrações (`20261202120000`, `130000`,
-  `140000`), ensaiadas em produção com rollback: 58 baixas do Empório,
-  R$ 28.455,72, iguais antes e depois; nenhuma liquidação em produção ainda.
-  `test:all` 149/150 (só a `m121`). Dívida 5.36. **Próximo:** revisar as respostas da Agromax em
-  `docs/ajustes-financeiro-emporio/_respostas/` (caderno, cadastro mestre de
-  centros, Documento Mestre v2; fora do git) contra as dívidas 2.78 a 2.97 e
-  dizer ao usuário o que mudou e se há pergunta nova.
+  **Respostas da Agromax (01/12, `docs/ajustes-financeiro-emporio/_respostas/`,
+  fora do git): revisadas.** Caderno com 26 decisões (prevalece); a v2 do
+  Documento Mestre é a v1 mais as mesmas decisões, critérios de homologação e
+  pendências; planilha com 12 centros aprovados e 145 folhas em proposta.
+  Respondem quase todas as 2.78 a 2.97 (ainda não registradas na spec nem nas
+  dívidas). Mudam o feito: 4 CNPJs no Grupo Agromax, custo médio por raiz do
+  CNPJ, conta compartilhada por raiz, calendário segunda a sexta, cheque com
+  campos obrigatórios, tempos RN-CC-100 a 126 obrigatórios. **Bloqueio:** a
+  Central do Milho é OUTRA conta no Tibé (3 lojas) e o caderno pede árvore e
+  consolidação únicas para os dois grupos; entre contas isso quebra o
+  invariante 1. Mensagem para a Agromax redigida (acesso dos dois grupos,
+  lojas e contas por CNPJ, CNPJ da MOC, aprovação dos subcentros, requisitos
+  CC anteriores ao 100, OFX, XML, safras). Existe ainda a conta "Max Dias
+  Agromax" (3 lojas), uso a confirmar com o usuário. **Próximo:** o usuário
+  decide se registra as respostas na spec e planeja a parte que não depende
+  da pergunta do acesso (calendário, cheque, ABC, 4 permissões de fechamento).
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
