@@ -45,8 +45,18 @@ export function RecebimentosDoCliente({
   /** "AAAA-MM-DD" de hoje em Brasília. */
   hoje: string;
 }) {
-  const [itens, setItens] = useState<RecebimentoView[]>(iniciais);
-  const [antes, setAntes] = useState<string | null>(proximo);
+  // A lista é derivada da prop: o `router.refresh()` depois de um estorno traz `iniciais` novas, e as páginas
+  // que "Ver mais" já pediu (mais antigas, de antes do estorno) são descartadas junto, para não mostrar dado velho.
+  const [base, setBase] = useState(iniciais);
+  const [mais, setMais] = useState<RecebimentoView[]>([]);
+  const [cursor, setCursor] = useState<string | null | undefined>(undefined);
+  if (base !== iniciais) {
+    setBase(iniciais);
+    setMais([]);
+    setCursor(undefined);
+  }
+  const itens = [...iniciais, ...mais];
+  const antes = cursor === undefined ? proximo : cursor;
   const [carregando, setCarregando] = useState(false);
   const [recusa, setRecusa] = useState<string | null>(null);
 
@@ -62,8 +72,8 @@ export function RecebimentosDoCliente({
       return;
     }
     setRecusa(null);
-    setItens((atual) => [...atual, ...res.data.items]);
-    setAntes(res.data.next_before);
+    setMais((atual) => [...atual, ...res.data.items]);
+    setCursor(res.data.next_before);
   }
 
   return (
