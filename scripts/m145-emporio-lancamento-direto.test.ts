@@ -73,6 +73,8 @@ async function main() {
   const R = {
     lancar: () => import("@/app/api/v1/emporio/direct-entries/route"),
     estornar: () => import("@/app/api/v1/emporio/direct-entries/[id]/reverse/route"),
+    estornarBaixa: () => import("@/app/api/v1/emporio/payments/[id]/reverse/route"),
+    estornarLiq: () => import("@/app/api/v1/emporio/settlements/[id]/reverse/route"),
   };
 
   try {
@@ -259,6 +261,16 @@ async function main() {
 
     // ------------------------------------------------------------------ Seção 4
     console.log("\nSeção 4: estorno");
+    const genBaixaE = await chamar(tok, R.estornarBaixa, "emporio/payments/x/reverse", { operation_key: chave("gb"), reason: "Pelo caminho genérico" }, e3.financial_payment_id);
+    const genBaixaS = await chamar(tok, R.estornarBaixa, "emporio/payments/x/reverse", { operation_key: chave("gb"), reason: "Pelo caminho genérico" }, e1.financial_payment_id);
+    check("estorno_generico_de_baixa_direta_recusa_DIRECT_ENTRY: entrada e saída pela rota payments/:id/reverse (422)", erroDe(genBaixaE, 422, undefined, "DIRECT_ENTRY") &&
+      erroDe(genBaixaS, 422, undefined, "DIRECT_ENTRY") && (await status(e3.entry_id)) === "paid" && (await status(e1.entry_id)) === "paid",
+      `${genBaixaE.status} ${j(genBaixaE.corpo)} ${genBaixaS.status} ${j(genBaixaS.corpo)}`);
+    const genLiqE = await chamar(tok, R.estornarLiq, "emporio/settlements/x/reverse", { operation_key: chave("gl"), reason: "Pela liquidação" }, e3.settlement_id);
+    const genLiqS = await chamar(tok, R.estornarLiq, "emporio/settlements/x/reverse", { operation_key: chave("gl"), reason: "Pela liquidação" }, e1.settlement_id);
+    check("estorno_da_liquidacao_direta_pelo_caminho_generico_recusa: DIRECT_ENTRY nas duas liquidações, nada estornado", erroDe(genLiqE, 422, undefined, "DIRECT_ENTRY") &&
+      erroDe(genLiqS, 422, undefined, "DIRECT_ENTRY") && (await prisma.financialPayment.count({ where: { entry_id: { in: [e1.entry_id, e3.entry_id] }, amount: { lt: 0 } } })) === 0,
+      `${genLiqE.status} ${j(genLiqE.corpo)} ${genLiqS.status} ${j(genLiqS.corpo)}`);
     const bEntr = await saldoConta(B1);
     const estE = await Ld.estornarLancamentoDiretoAction(db, ator, { entry_id: e3.entry_id, reason: "Lançado errado", operation_key: chave("est") });
     check("estorno_inverte_o_movimento_e_cancela_o_titulo (entrada): ok, o saldo da conta desce os 250,50", estE.ok && (await saldoConta(B1)) === bEntr - 25050, j(estE));

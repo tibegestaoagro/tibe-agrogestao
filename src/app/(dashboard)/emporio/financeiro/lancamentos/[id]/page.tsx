@@ -210,7 +210,8 @@ export default async function LancamentoPage({
                 // O estorno de uma baixa com encargos grava os mesmos com o sinal trocado: o que importa é haver algum.
                 const comAjuste = temEncargosOuDesconto(b) || Math.abs(ajuste.interest + ajuste.fine + ajuste.other_charges + ajuste.discount) > 0;
                 const encargos = ajuste.interest + ajuste.fine + ajuste.other_charges;
-                const podeEstornar = podeEscrever && !ehEstorno && comDinheiro.has(b.id) && restante > 0;
+                // C18: o lançamento direto não se estorna pela baixa (a ação recusa); a tela dele é da Task 12.
+                const podeEstornar = podeEscrever && !e.emporio_direct && !ehEstorno && comDinheiro.has(b.id) && restante > 0;
                 return (
                   <TableRow key={b.id}>
                     <TableCell>{dataBr(b.paid_at.toISOString())}</TableCell>

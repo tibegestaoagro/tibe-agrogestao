@@ -169,6 +169,8 @@ async function executarEstornos(
      * absorvida por acordo (cancelada) também aceita o estorno. O resto (teto, `reversed_at`, reabrir) é o mesmo.
      */
     semDinheiro?: boolean;
+    /** C18: só o estorno do lançamento direto (`estornarBaixaNaTransacao`) mexe na baixa de um título direto. */
+    doLancamentoDireto?: boolean;
   },
 ): Promise<string> {
   const leitor = tx as unknown as TenantPrismaClient;
@@ -191,6 +193,9 @@ async function executarEstornos(
     if (!original) throw new RecusaEstorno(NAO_ACHADO("Baixa"));
     if (original.entry.related_module !== "emporio") {
       throw new RecusaEstorno(fail("NOT_EMPORIO", "Essa baixa não é do Empório: estorne pelo Financeiro da fazenda.", 422));
+    }
+    if (original.entry.emporio_direct && !ctx.doLancamentoDireto) {
+      throw new RecusaEstorno(fail("DIRECT_ENTRY", "Este é um lançamento direto: estorne pelo lançamento.", 422));
     }
     if (centavos(decToNum(original.amount) ?? 0) <= 0 || original.reverses_payment_id) {
       throw new RecusaEstorno(fail("PAYMENT_IS_REVERSAL", "Essa linha já é um estorno: não se estorna um estorno.", 422));
@@ -421,6 +426,7 @@ export async function estornarBaixaNaTransacao(
       confirmar: confirmarSaldoNegativo,
       campoDoValor: "amount",
       daLiquidacao: null,
+      doLancamentoDireto: true,
     });
     return ok({ settlement_id: id });
   } catch (err) {
@@ -447,7 +453,7 @@ function carregarBaixa(tx: Tx, id: string) {
   return tx.financialPayment.findFirst({
     where: { id },
     include: {
-      entry: { select: { id: true, related_module: true, status: true, amount: true, entry_type: true, establishment_id: true } },
+      entry: { select: { id: true, related_module: true, status: true, amount: true, entry_type: true, establishment_id: true, emporio_direct: true } },
       cash_movements: true,
       reversals: { select: { amount: true } },
     },
