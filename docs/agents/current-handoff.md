@@ -62,7 +62,8 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Próximo (usuário, 02/12):** a Entrega 5 (conciliação) com OFX fictícios,
   plano `2026-12-02-emporio-mestre-entrega-5-conciliacao.md` (C43 a C50),
   branch `emporio-mestre-5`. **Andamento:** Tasks 1 a 4 revisadas
-  (`09c04b79..eb184f5e`, `m158` a `m160`); Task 5a (telas) em curso; ledger em `.superpowers/sdd/`.
+  (`09c04b79..eb184f5e`, `m158` a `m160`); telas commitadas (`7d922f4a..2eec162f`,
+  em revisão); falta a 5b (roteiro `emporio-conciliacao`, manual); ledger em `.superpowers/sdd/`.
   2.98 decidida: ficam as duas contas (a 4c vale dentro de cada uma).
   **Ao fechar a Entrega 5 (pedido do usuário, 02/12):** tirar carga do C:
   (100% de uso): encerrar daemons órfãos do browser-harness (python "-"),
