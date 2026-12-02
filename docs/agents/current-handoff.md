@@ -66,7 +66,10 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Próximo (usuário, 01/12: "siga com a entrega 4"):** executar por
   subagentes o plano da 4a,
   `2026-12-01-emporio-mestre-entrega-4a-tesouraria.md` (C28 a C36; 4b e 4c
-  depois), na branch `emporio-mestre-4a`. Suítes novas a partir da `m151`.
+  depois), na branch `emporio-mestre-4a`. **Andamento:** Tasks 1 a 5
+  commitadas e revisadas (`e0dddaa6..b92ca8f5`, suítes `m151` a `m154`;
+  ledger em `.superpowers/sdd/2026-12-01-emporio-mestre-entrega-4a-tesouraria/`);
+  Task 6 em 6a (telas) e 6b (roteiro `emporio-tesouraria`, manual).
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
