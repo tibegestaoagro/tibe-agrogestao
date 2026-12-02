@@ -139,6 +139,7 @@
     "test:m155": "tsx scripts/m155-emporio-fluxo-de-caixa.test.ts",
     "test:m156": "tsx scripts/m156-emporio-recorrentes-antecedencia-e-valor.test.ts",
     "test:m157": "tsx scripts/m157-emporio-recorrente-a-receber.test.ts",
+    "test:m158": "tsx scripts/m158-emporio-ofx-importacao.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

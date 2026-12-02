@@ -59,6 +59,8 @@ export const ACOES_DO_HISTORICO = {
   "pagamento.recusar": "Pagamento recusado",
   "conciliacao.carimbar": "Conferência com o banco",
   "conciliacao.descarimbar": "Conferência desfeita",
+  "conciliacao.importar": "Importou um extrato do banco",
+  "conciliacao.conta_do_arquivo": "Ligou uma conta ao identificador do extrato do banco",
   "financeiro.data_corrigida": "Data do lançamento corrigida",
   "cartao.conferir": "Conferiu uma parcela de cartão",
   "cartao.conferir_dia": "Conferiu o cartão de um dia",

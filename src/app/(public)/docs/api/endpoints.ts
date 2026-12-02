@@ -1769,6 +1769,23 @@ export const GROUPS: Group[] = [
       },
       {
         method: "GET",
+        path: "/api/v1/emporio/bank-accounts/:id/statement-imports",
+        auth: "Sessão · emporio:read · Dono, Gerente geral e Financeiro",
+        description: "As importações de extrato OFX da conta (Entrega 5, C43), da mais recente para a mais antiga: arquivo, formato, período, saldo que o banco informou e quantas linhas eram novas e quantas já tinham sido importadas. Conta inexistente ou de outro tenant: 404 em `bank_account_id`.",
+        response: `200
+{ "data": [{ "id": "cl...", "bank_account_id": "cl...", "file_name": "extrato-novembro.ofx", "format": "ofx1", "period_start": "2026-11-01", "period_end": "2026-11-15", "bank_balance": 3820.25, "bank_balance_on": "2026-11-15", "new_lines": 8, "repeated_lines": 0, "created_at": "2026-12-02T12:00:00.000Z" }], "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/bank-accounts/:id/statement-imports",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Importa um extrato OFX (1.x SGML ou 2.x XML) enviado como texto: o Tibé não guarda o arquivo, só as linhas e o resumo. Até 2 MB (422 `file`, `FILE_TOO_LARGE`). Arquivo inválido (sem a conta, sem transação, com valor, data ou identificador inválido) recusa o arquivo INTEIRO: 422 `INVALID_OFX` em `file`. O mesmo arquivo na mesma conta: 409 `IMPORT_REPEATED`. Um arquivo diferente que repete transações importa só as novas (`repeated_lines` diz quantas eram repetidas). A primeira importação grava o identificador da conta do banco (`BANKID:ACCTID`); depois, arquivo de outra conta: 422 `OFX_OTHER_ACCOUNT` em `file`. O saldo final (`LEDGERBAL`) vira um saldo informado de origem `ofx`. Nada cria lançamento nem movimento. Entra no Histórico como `conciliacao.importar`. Conta de outro tenant: 404.",
+        request: `{ "file_name": "extrato-novembro.ofx", "content": "OFXHEADER:100\\n..." }`,
+        response: `201
+{ "data": { "id": "cl...", "file_name": "extrato-novembro.ofx", "format": "ofx1", "new_lines": 8, "repeated_lines": 0, "bank_balance": 3820.25, "bank_balance_on": "2026-11-15" }, "meta": {} }`,
+      },
+      {
+        method: "GET",
         path: "/api/v1/emporio/companies",
         auth: "Sessão · emporio:read · Dono, Gerente geral e Financeiro",
         description: "As empresas da conta (Documento Mestre, 30/11/2026), por ordem de criação, com `establishments_count` (lojas) e `bank_accounts_count` (contas bancárias). `document` é o CNPJ sem pontuação, ou nulo. `incluir_arquivados=1` traz as arquivadas. Gestor, Vendedor e Caixa: 403.",
