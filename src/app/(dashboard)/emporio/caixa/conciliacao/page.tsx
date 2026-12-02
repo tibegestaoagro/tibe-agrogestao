@@ -16,7 +16,8 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
-import { PeriodoFiltro } from "../../_components/periodo-filtro";
+import { PeriodoFiltro, enderecoComPeriodo } from "../../_components/periodo-filtro";
+import { ConciliacaoFeitas } from "../../_components/conciliacao-feitas";
 import { ehData } from "../../_components/caixa-posicoes";
 import { ConciliacaoLinhas } from "../../_components/conciliacao-linhas";
 import { ImportarOfxForm } from "../../_components/importar-ofx-form";
@@ -25,11 +26,16 @@ import { SaldoInformadoForm } from "../../_components/saldo-informado-form";
 const DATA_HORA = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 const ROTULO_DO_ALVO = { movimento: "Movimento", cartao: "Parcela de cartão" } as const;
 const CAMINHO = "/emporio/caixa/conciliacao";
+const SITUACOES = [
+  { valor: "aberta", rotulo: "Abertas" },
+  { valor: "casada", rotulo: "Casadas" },
+  { valor: "ignorada", rotulo: "Ignoradas" },
+] as const;
 
 export default async function ConciliacaoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ conta?: string; de?: string; ate?: string }>;
+  searchParams: Promise<{ conta?: string; de?: string; ate?: string; situacao?: string }>;
 }) {
   const user = await requireFeaturePage("emporio");
   const q = await searchParams;
@@ -72,8 +78,9 @@ export default async function ConciliacaoPage({
   const de = ehData(q.de) ? q.de : "";
   const ate = ehData(q.ate) ? q.ate : "";
   const hoje = hojeEmBrasilia();
+  const situacao: "aberta" | "casada" | "ignorada" = q.situacao === "casada" || q.situacao === "ignorada" ? q.situacao : "aberta";
   const [sugestoes, importacoes, saldos] = await Promise.all([
-    sugerirParesAction(db, user, conta.id, { de: de || undefined, ate: ate || undefined }),
+    sugerirParesAction(db, user, conta.id, { de: de || undefined, ate: ate || undefined, status: situacao }),
     listarImportacoesAction(db, user, conta.id),
     listarSaldosInformadosAction(db, user, conta.id),
   ]);
@@ -92,12 +99,34 @@ export default async function ConciliacaoPage({
         }
       />
 
-      <PeriodoFiltro caminho={CAMINHO} de={de} ate={ate} extras={{ conta: conta.id }} rotuloVazio="Sem período" />
+      <PeriodoFiltro
+        caminho={CAMINHO}
+        de={de}
+        ate={ate}
+        extras={{ conta: conta.id, situacao: situacao === "aberta" ? undefined : situacao }}
+        rotuloVazio="Sem período"
+      />
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-texto">Linhas do banco abertas</h2>
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Situação das linhas do banco">
+          {SITUACOES.map((s) => (
+            <Button key={s.valor} asChild variant={situacao === s.valor ? "default" : "outline"} size="sm">
+              <Link
+                href={enderecoComPeriodo(CAMINHO, { conta: conta.id, situacao: s.valor === "aberta" ? undefined : s.valor }, de, ate)}
+                aria-current={situacao === s.valor ? "true" : undefined}
+              >
+                {s.rotulo}
+              </Link>
+            </Button>
+          ))}
+        </div>
+        <h2 className="text-lg font-semibold text-texto">Linhas do banco: {SITUACOES.find((s) => s.valor === situacao)?.rotulo.toLowerCase()}</h2>
         {sugestoes.ok ? (
-          <ConciliacaoLinhas contaId={conta.id} linhas={sugestoes.data.lines} />
+          situacao === "aberta" ? (
+            <ConciliacaoLinhas contaId={conta.id} linhas={sugestoes.data.lines} />
+          ) : (
+            <ConciliacaoFeitas contaId={conta.id} linhas={sugestoes.data.lines} situacao={situacao} />
+          )
         ) : (
           <p role="alert" className="text-sm text-perigo-tinta">
             {sugestoes.message}
@@ -105,6 +134,7 @@ export default async function ConciliacaoPage({
         )}
       </section>
 
+      {situacao === "aberta" && (
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-texto">No Tibé sem par no banco</h2>
         <p className="text-sm text-texto-secundario">
@@ -139,6 +169,7 @@ export default async function ConciliacaoPage({
           )
         ) : null}
       </section>
+      )}
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-texto">Saldo informado do banco</h2>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { CandidatoView, LinhaSugeridaView } from "@/lib/actions/emporio-conciliacao";
+import type { CandidatoView, LinhaDoExtratoView as LinhaSugeridaView } from "@/lib/actions/emporio-conciliacao";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
