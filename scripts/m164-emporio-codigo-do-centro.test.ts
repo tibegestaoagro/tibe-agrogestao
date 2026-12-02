@@ -145,6 +145,16 @@ async function main() {
     await mover(frete.id, logistica.id);
     const inat = await chamar(O, R.ativo, "PUT", "emporio/cost-centers/x/active", { active: false }, frete.id);
     check("no_de_sistema_continua_sem_inativar_e_sem_receber_subcentro: não inativa, mesmo dentro do grupo", inat.status === 409 && inat.corpo.error?.code === "SYSTEM_NODE", j(inat.corpo));
+    const inatGrupo = await chamar(O, R.ativo, "PUT", "emporio/cost-centers/x/active", { active: false }, logistica.id);
+    const grupoDepois = await prisma.emporioCostCenter.findUniqueOrThrow({ where: { id: logistica.id } });
+    const freteAtivo = await prisma.emporioCostCenter.findUniqueOrThrow({ where: { id: frete.id } });
+    check(
+      "inativar o grupo que contém um nó de sistema recusa SYSTEM_NODE no campo active, sem gravar nada",
+      inatGrupo.status === 409 && inatGrupo.corpo.error?.code === "SYSTEM_NODE" && inatGrupo.corpo.error?.field === "active" &&
+        inatGrupo.corpo.error?.message === "Dentro deste centro está o centro do sistema Frete de entrega: mova-o para fora antes de inativar." &&
+        grupoDepois.active === true && freteAtivo.active === true,
+      j(inatGrupo.corpo),
+    );
     const filho = await criar("Filho do frete", frete.id);
     check("e não recebe subcentro", filho.status === 409 && filho.corpo.error?.code === "SYSTEM_NODE" && filho.corpo.error?.field === "parent_id", j(filho.corpo));
     const paraSistema = await mover(tarifas.id, frete.id);

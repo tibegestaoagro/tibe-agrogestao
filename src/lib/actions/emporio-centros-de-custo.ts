@@ -473,6 +473,11 @@ export async function definirAtivoAction(
     }
     if (no.active !== ativo) {
       const alvo = ativo ? [no] : comDescendentes(todos, id).filter((c) => c.active);
+      // C64: o nó de sistema pode morar dentro de um grupo, e inativar o grupo o levaria junto sem a tela poder reativá-lo.
+      const doSistema = ativo ? undefined : alvo.find((c) => c.system_key !== null);
+      if (doSistema) {
+        return fail("SYSTEM_NODE", `Dentro deste centro está o centro do sistema ${doSistema.name}: mova-o para fora antes de inativar.`, 409, "active");
+      }
       await tx.emporioCostCenter.updateMany({ where: { id: { in: alvo.map((c) => c.id) } }, data: { active: ativo } });
       await registrarNoHistorico(tx, ator, {
         action: ativo ? "centro_de_custo.reativar" : "centro_de_custo.inativar",
