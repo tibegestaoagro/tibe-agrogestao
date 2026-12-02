@@ -470,6 +470,26 @@ async function main() {
     );
     check("a recusa do estorno diz a mesma frase", viaAntiga.corpo?.error?.message === itemEntre?.reverse_blocked_reason, j(viaAntiga.corpo));
     check("a transferência comum segue com can_reverse verdadeiro e sem motivo", itemComum?.can_reverse === true && itemComum?.reverse_blocked_reason === null, j(itemComum));
+
+    // O extrato diz "Transferência entre empresas" e nomeia a outra empresa; a transferência comum segue "Transferência".
+    const { lerExtratoDaContaAction } = await import("@/lib/actions/emporio-financeiro");
+    const extSaida = await lerExtratoDaContaAction(db, owner, { bank_account_id: c1.id, de: dia(-1), ate: dia(1) });
+    const extEntrada = await lerExtratoDaContaAction(db, owner, { bank_account_id: c2.id, de: dia(-1), ate: dia(1) });
+    const extComum = await lerExtratoDaContaAction(db, owner, { bank_account_id: c1b.id, de: dia(-1), ate: dia(1) });
+    // A linha de um movimento específico, pelo id: a conta tem outras transferências (e estornos) no mesmo período.
+    const linhaDe = (e: Dado, movId: string) => (e.ok ? (e.data.lines as Dado[]).find((l) => l.id === movId) : undefined);
+    const movDe = async (transferId: string, contaId: string) =>
+      (await P.cashMovement.findFirst({ where: { cash_transfer_id: transferId, bank_account_id: contaId, reverses_movement_id: null } })) as Dado;
+    const movSaida = await movDe(i1.corpo?.data?.transfer_id, c1.id);
+    const movEntrada = await movDe(i1.corpo?.data?.transfer_id, c2.id);
+    const movComum = await movDe(dentro.corpo?.data?.id, c1b.id);
+    check(
+      "extrato_diz_transferencia_entre_empresas: a saída nomeia a empresa de destino, a entrada a de origem",
+      linhaDe(extSaida, movSaida?.id)?.description === "Transferência entre empresas, com Filial M161" &&
+        linhaDe(extEntrada, movEntrada?.id)?.description === "Transferência entre empresas, com Matriz M161",
+      j([linhaDe(extSaida, movSaida?.id)?.description, linhaDe(extEntrada, movEntrada?.id)?.description]),
+    );
+    check("o extrato da transferência comum segue 'Transferência'", linhaDe(extComum, movComum?.id)?.description === "Transferência", j(linhaDe(extComum, movComum?.id)));
   } finally {
     for (const id of tenantIds) {
       try {

@@ -91,6 +91,8 @@ export default async function CaixaPage({
   // O Financeiro (ação `dinheiro`) cuida da conta Pix e da taxa de cartão de todas as lojas, como as actions já aceitam.
   const ehDinheiro = pode(papel, "dinheiro");
   const veContas = ehGestor || ehDinheiro;
+  // Entre empresas: do dono e do financeiro (a mesma regra do servidor); a entrada só aparece com mais de uma empresa.
+  const ehEntreEmpresas = pode(papel, "entre_empresas");
   // Cadastrar conta bancária, informar o saldo inicial e arquivar: do dono da conta ou do Financeiro.
   const mexeNaConta = ehConta || ehDinheiro;
 
@@ -212,6 +214,13 @@ export default async function CaixaPage({
       <CabecalhoDaTela
         titulo="Caixa"
         ajuda="O saldo é sempre a soma dos movimentos: dinheiro em cada caixa, com a gerência de cada loja e PIX nas contas."
+        acoes={
+          ehEntreEmpresas && empresasAtivas.length > 1 ? (
+            <Button asChild variant="outline">
+              <Link href="/emporio/caixa/entre-empresas">Entre empresas</Link>
+            </Button>
+          ) : undefined
+        }
       />
 
       {ehDinheiro && empresasAtivas.length > 1 && (
@@ -620,6 +629,7 @@ export default async function CaixaPage({
               transferencias={transferenciasRes.data}
               podeEstornarDeConta={ehConta}
               podeEstornarDeGerencia={ehGestor || ehDinheiro}
+              podeEntreEmpresas={ehEntreEmpresas && empresasAtivas.length > 1}
             />
           ) : (
             <EmptyState titulo="Não foi possível ler as transferências">{transferenciasRes.message}</EmptyState>
