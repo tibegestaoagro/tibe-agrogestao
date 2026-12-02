@@ -327,6 +327,12 @@ enum VariableExpenseKind {
 }
 
 /// Módulo 39 (F4a, Q100): como a despesa fixa se divide entre as lojas.
+/// Entrega 4b (C42): o recorrente é a pagar (padrão) ou a receber.
+enum FixedExpenseKind {
+  pagar
+  receber
+}
+
 enum FixedSplitKind {
   percentual
   valor
@@ -667,6 +673,7 @@ model Tenant {
   sale_variable_expenses              SaleVariableExpense[]
   fixed_expense_templates             FixedExpenseTemplate[]
   fixed_expense_splits                FixedExpenseSplit[]
+  fixed_expense_amount_changes        FixedExpenseAmountChange[]
   fixed_expense_occurrences           FixedExpenseOccurrence[]
 }
 
@@ -1897,18 +1904,18 @@ model CashTransfer {
 
   /// Entrega 4a (C32): a despesa da tarifa bancária gerada junto. SetNull para
   /// não travar a exclusão do lançamento.
-  fee_entry_id        String?
+  fee_entry_id           String?
   /// Entrega 4a (C36): número do comprovante, texto livre (o Tibé não guarda arquivo).
-  receipt_ref         String?
+  receipt_ref            String?
   /// Entrega 4a (C33): estorno da transferência.
-  reversed_at         DateTime?
-  reversed_reason     String?
-  reversed_by_user_id String?
+  reversed_at            DateTime?
+  reversed_reason        String?
+  reversed_by_user_id    String?
   /// Entrega 4a (R3): a chave do estorno, para a repetição devolver o mesmo resultado.
   reversed_operation_key String?
 
   tenant         Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  fee_entry     FinancialEntry? @relation("CashTransferFeeEntry", fields: [fee_entry_id], references: [id], onDelete: SetNull)
+  fee_entry      FinancialEntry? @relation("CashTransferFeeEntry", fields: [fee_entry_id], references: [id], onDelete: SetNull)
   cash_movements CashMovement[]
 
   @@unique([tenant_id, operation_key])
@@ -2215,28 +2222,56 @@ model SaleVariableExpense {
 /// Módulo 39, F4a (Q25, Q100): o modelo da despesa fixa mensal. Os lançamentos
 /// reais nascem no Financeiro (12 meses à frente), um por loja e mês.
 model FixedExpenseTemplate {
-  id                 String         @id @default(cuid())
+  id                 String           @id @default(cuid())
   tenant_id          String
   name               String
   category           String
-  amount             Decimal        @db.Decimal(14, 2)
+  amount             Decimal          @db.Decimal(14, 2)
   /// 1 a 31; no mês mais curto, o último dia.
   due_day            Int
   split_kind         FixedSplitKind
-  starts_on          DateTime       @db.Date
+  starts_on          DateTime         @db.Date
   ended_at           DateTime?
   created_by_user_id String?
   updated_by_user_id String?
   /// Documento Mestre: o centro de custo das ocorrências do modelo.
   cost_center_id     String?
-  created_at         DateTime       @default(now())
-  updated_at         DateTime       @updatedAt
+  /// Entrega 4b (C40): meses à frente gerados ao acessar (0 a 12, CHECK no SQL).
+  advance_months     Int              @default(0)
+  /// Entrega 4b (C42): a pagar ou a receber.
+  kind               FixedExpenseKind @default(pagar)
+  /// Devedor do a receber: cliente do Empório ou nome livre (CHECK no SQL).
+  customer_id        String?
+  other_name         String?
+  created_at         DateTime         @default(now())
+  updated_at         DateTime         @updatedAt
 
-  cost_center EmporioCostCenter?       @relation(fields: [cost_center_id], references: [id], onDelete: Restrict)
-  tenant      Tenant                   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  splits      FixedExpenseSplit[]
-  occurrences FixedExpenseOccurrence[]
+  cost_center    EmporioCostCenter?         @relation(fields: [cost_center_id], references: [id], onDelete: Restrict)
+  customer       EmporioCustomer?           @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+  tenant         Tenant                     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  splits         FixedExpenseSplit[]
+  occurrences    FixedExpenseOccurrence[]
+  amount_changes FixedExpenseAmountChange[]
 
+  @@index([tenant_id])
+  @@index([customer_id])
+}
+
+/// Entrega 4b (C41): mudança de valor com vigência (primeiro dia do mês).
+model FixedExpenseAmountChange {
+  id                 String   @id @default(cuid())
+  tenant_id          String
+  template_id        String
+  amount             Decimal  @db.Decimal(14, 2)
+  effective_from     DateTime @db.Date
+  reason             String
+  created_by_user_id String?
+  created_at         DateTime @default(now())
+
+  tenant   Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  template FixedExpenseTemplate @relation(fields: [template_id], references: [id], onDelete: Cascade)
+
+  @@unique([template_id, effective_from])
   @@index([tenant_id])
 }
 
@@ -4143,6 +4178,7 @@ model EmporioCustomer {
   financial_entries FinancialEntry[]
   credit_releases   EmporioCreditRelease[]
   credit_agreements EmporioCreditAgreement[]
+  fixed_templates   FixedExpenseTemplate[]
 
   @@unique([tenant_id, document])
   @@unique([tenant_id, system_key])
