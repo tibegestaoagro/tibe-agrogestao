@@ -42,7 +42,8 @@ export async function areaPermitida(
 export function filtroDeArea(
   _area: AreaFinanceira | undefined,
   property_id?: string,
-): Pick<Prisma.FinancialEntryWhereInput, "establishment_id" | "property_id"> {
+): Pick<Prisma.FinancialEntryWhereInput, "establishment_id" | "property_id" | "emporio_company_id"> {
   const propriedade = property_id ? { property_id } : {};
-  return { establishment_id: null, ...propriedade };
+  // C55: o título entre empresas do Empório não tem loja, mas também não é da fazenda.
+  return { establishment_id: null, emporio_company_id: null, ...propriedade };
 }

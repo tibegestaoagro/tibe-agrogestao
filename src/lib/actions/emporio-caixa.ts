@@ -28,7 +28,8 @@ import {
   type TaxaView,
 } from "@/lib/actions/emporio-cartoes";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
-import { diferencas, dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
+import { recusaDeTituloEntreEmpresas } from "@/lib/emporio/entre-empresas";
+import { diferencas, dinheiro, registrarNoHistorico, type AcaoDoHistorico } from "@/lib/emporio/historico";
 import { campoFaltante, chequeIncompleto, lerCamposDoEmitente, NOME_DO_STATUS, ordenarCarteira, ROTULO_DO_CAMPO } from "@/lib/emporio/cheque";
 import { diaUtc, vencimentoEfetivo } from "@/lib/emporio/fiado";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
@@ -1012,6 +1013,9 @@ export async function receberPorLinhas(
       cheque,
     });
   }
+  // C55: título entre empresas só anda pela devolução.
+  const entreEmpresas = await recusaDeTituloEntreEmpresas(db, lidas.flatMap((l) => (l.entryId ? [l.entryId] : [])), "linhas");
+  if (entreEmpresas) return entreEmpresas;
   const somaCent = lidas.reduce((s, l) => s + l.cent, 0);
   if (input.total !== undefined && input.total !== null && (!numero(input.total) || centavos(input.total) !== somaCent)) {
     return fail(
@@ -3774,6 +3778,183 @@ async function transferenciaVisivel(
   return pode(await papelDoEmporio(db, ator), "dinheiro");
 }
 
+export type PontaResolvida = { gerenciaId: string | null; contaId: string | null };
+
+/** A frase da C52: a transferência do Caixa não atravessa empresas. */
+export const FRASE_ENTRE_EMPRESAS = "Entre empresas, use Transferir entre empresas, no Caixa.";
+
+/**
+ * O núcleo da transferência de caixa, dentro da transação do chamador: confere o saldo, grava o `CashTransfer`, os dois
+ * movimentos, o Histórico (a frase vem de `historico`) e a tarifa. A permissão, a validação de entrada e a regra de
+ * empresa são de quem chama. A transferência de hoje e a entre empresas gravam pelo mesmo caminho.
+ */
+export async function gravarTransferenciaNaTx(
+  tx: TenantTransactionClient,
+  ator: Ator,
+  p: {
+    chave: string;
+    origem: PontaResolvida;
+    destino: PontaResolvida;
+    valorCent: number;
+    notas: string | null;
+    comprovante: string | null;
+    tarifaCent: number;
+    feeEstablishmentId?: string | null;
+    confirmarSaldoNegativo?: boolean;
+    historico: (de: string, para: string) => { action: AcaoDoHistorico; summary: string; establishment_id?: string | null };
+  },
+) {
+  const origem = { data: p.origem };
+  const destino = { data: p.destino };
+  const { chave, valorCent, tarifaCent, notas, comprovante } = p;
+  const cOrigem = p.origem.contaId;
+  const input = { fee_establishment_id: p.feeEstablishmentId, confirmar_saldo_negativo: p.confirmarSaldoNegativo };
+  const leitor = tx as unknown as TenantPrismaClient;
+  // R2: a loja da despesa da tarifa, da mesma empresa da conta de origem. Antes de qualquer escrita.
+  let lojaDaTarifa: { id: string; name: string } | null = null;
+  if (tarifaCent > 0) {
+    const contaDeOrigem = await tx.bankAccount.findFirst({ where: { id: cOrigem as string }, select: { company_id: true } });
+    const pedida = typeof input.fee_establishment_id === "string" ? input.fee_establishment_id.trim() : "";
+    if (pedida) {
+      const loja = await acharLojaParaEscrita(leitor, ator, pedida);
+      if (!loja.ok) throw new RecusaCaixa({ ...loja, field: "fee_establishment_id" });
+      const daEmpresa = await tx.establishment.findFirst({ where: { id: loja.data.id }, select: { company_id: true } });
+      if (daEmpresa?.company_id !== contaDeOrigem?.company_id) {
+        throw new RecusaCaixa(
+          fail("EMPRESAS_DIFERENTES", "A loja da tarifa é de outra empresa: escolha uma loja da empresa da conta de origem.", 409, "fee_establishment_id"),
+        );
+      }
+      lojaDaTarifa = { id: loja.data.id, name: loja.data.name };
+    } else {
+      const lojas = await tx.establishment.findMany({
+        where: { company_id: contaDeOrigem?.company_id, archived_at: null },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+        take: 2,
+      });
+      if (lojas.length !== 1) {
+        throw new RecusaCaixa(
+          fail(
+            "VALIDATION_ERROR",
+            lojas.length === 0
+              ? "A empresa da conta não tem loja ativa para receber a despesa da tarifa."
+              : "Escolha a loja da despesa da tarifa: a empresa da conta tem mais de uma.",
+            422,
+            "fee_establishment_id",
+          ),
+        );
+      }
+      lojaDaTarifa = lojas[0];
+    }
+  }
+  const saldo = origem.data.gerenciaId
+    ? await saldoDaGerencia(leitor, origem.data.gerenciaId)
+    : ((await saldosDasContas(leitor)).get(origem.data.contaId as string) ?? 0);
+  if (origem.data.gerenciaId) {
+    // A gerência (dinheiro de loja) nunca fica negativa.
+    if (saldo < valorCent) {
+      throw new RecusaCaixa(
+        fail(
+          "INSUFFICIENT_CASH",
+          `Saldo insuficiente na origem: há ${brl(saldo / 100)} e a transferência pede ${brl(valorCent / 100)}.`,
+          409,
+          "amount",
+        ),
+      );
+    }
+  } else {
+    // Q402: a conta bancária pode ficar negativa, com confirmação.
+    // C32: o que sai da conta é o valor mais a tarifa.
+    const negativo = recusaDeSaldoNegativo(saldo, valorCent + tarifaCent, input.confirmar_saldo_negativo, "amount");
+    if (negativo) throw new RecusaCaixa(negativo);
+  }
+  const agora = new Date();
+  const transf = await tx.cashTransfer.create({
+    data: scoped({
+      operation_key: chave,
+      from_manager_establishment_id: origem.data.gerenciaId,
+      from_bank_account_id: origem.data.contaId,
+      to_manager_establishment_id: destino.data.gerenciaId,
+      to_bank_account_id: destino.data.contaId,
+      amount: valorCent / 100,
+      notes: notas,
+      receipt_ref: comprovante,
+      created_by_user_id: ator.id,
+    }),
+  });
+  const comum = {
+    amount: valorCent / 100,
+    origin: "transferencia" as const,
+    occurred_at: agora,
+    cash_transfer_id: transf.id,
+    notes: notas,
+    created_by_user_id: ator.id,
+  };
+  await tx.cashMovement.create({
+    data: scoped({
+      ...comum,
+      manager_establishment_id: origem.data.gerenciaId,
+      bank_account_id: origem.data.contaId,
+      direction: "saida" as const,
+    }),
+  });
+  await tx.cashMovement.create({
+    data: scoped({
+      ...comum,
+      manager_establishment_id: destino.data.gerenciaId,
+      bank_account_id: destino.data.contaId,
+      direction: "entrada" as const,
+    }),
+  });
+  const nomeDe = async (gerenciaId: string | null, contaId: string | null) =>
+    gerenciaId
+      ? `gerência da ${(await tx.establishment.findFirst({ where: { id: gerenciaId }, select: { name: true } }))?.name ?? "loja"}`
+      : `conta ${(await tx.bankAccount.findFirst({ where: { id: contaId as string }, select: { name: true } }))?.name ?? ""}`.trim();
+  const frase = p.historico(
+    await nomeDe(origem.data.gerenciaId, origem.data.contaId),
+    await nomeDe(destino.data.gerenciaId, destino.data.contaId),
+  );
+  await registrarNoHistorico(tx, ator, {
+    action: frase.action,
+    establishment_id: frase.establishment_id ?? null,
+    target_type: "caixa",
+    target_id: transf.id,
+    summary: frase.summary,
+  });
+  if (tarifaCent > 0 && lojaDaTarifa) {
+    // A tarifa é uma saída direta da conta de origem, no nó de tarifas; o saldo já foi conferido com ela somada.
+    try {
+      const saida = await gravarSaidaDiretaNaTx(tx, ator, {
+        loja: lojaDaTarifa,
+        chave: `${chave}:tarifa`,
+        dia: hojeEmBrasilia(agora),
+        instante: agora,
+        amount: tarifaCent / 100,
+        description: "Tarifa bancária da transferência",
+        centroId: await idDoCentroDeSistema(tx, "tarifas_bancarias"),
+        fornecedorId: null,
+        outro: null,
+        caixaId: null,
+        contaId: origem.data.contaId,
+        confirmar_saldo_negativo: true,
+      });
+      await tx.cashTransfer.update({ where: { id: transf.id }, data: { fee_entry_id: saida.entryId } });
+    } catch (err) {
+      if (!(err instanceof RecusaDespesa)) throw err;
+      const r = err.recusa;
+      if (!r.ok && r.code === "PAGAMENTO_PEDE_APROVACAO") {
+        throw new RecusaCaixa(
+          fail("PAGAMENTO_PEDE_APROVACAO", "A tarifa passa do teto de aprovação: a transferência não vira pedido de aprovação. Peça ao dono ou ao gerente geral.", 409, "fee_amount"),
+        );
+      }
+      throw new RecusaCaixa(!r.ok && ["amount", "place", "from", "origens"].includes(r.field ?? "") ? { ...r, field: "fee_amount" } : r);
+    }
+  }
+  const gravada = await tx.cashTransfer.findFirst({ where: { id: transf.id }, include: COM_TARIFA });
+  if (!gravada) throw new Error("Transferência gravada não encontrada.");
+  return gravada;
+}
+
 export async function transferirCaixaAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -3866,147 +4047,23 @@ export async function transferirCaixaAction(
               : gOrigem && gDestino
                 ? await exigirMesmaEmpresaDeLojas(tx, gOrigem, gDestino)
                 : null;
-      if (outraEmpresa) throw new RecusaCaixa({ ...outraEmpresa, field: "to" });
-      const leitor = tx as unknown as TenantPrismaClient;
-      // R2: a loja da despesa da tarifa, da mesma empresa da conta de origem. Antes de qualquer escrita.
-      let lojaDaTarifa: { id: string; name: string } | null = null;
-      if (tarifaCent > 0) {
-        const contaDeOrigem = await tx.bankAccount.findFirst({ where: { id: cOrigem as string }, select: { company_id: true } });
-        const pedida = typeof input.fee_establishment_id === "string" ? input.fee_establishment_id.trim() : "";
-        if (pedida) {
-          const loja = await acharLojaParaEscrita(leitor, ator, pedida);
-          if (!loja.ok) throw new RecusaCaixa({ ...loja, field: "fee_establishment_id" });
-          const daEmpresa = await tx.establishment.findFirst({ where: { id: loja.data.id }, select: { company_id: true } });
-          if (daEmpresa?.company_id !== contaDeOrigem?.company_id) {
-            throw new RecusaCaixa(
-              fail("EMPRESAS_DIFERENTES", "A loja da tarifa é de outra empresa: escolha uma loja da empresa da conta de origem.", 409, "fee_establishment_id"),
-            );
-          }
-          lojaDaTarifa = { id: loja.data.id, name: loja.data.name };
-        } else {
-          const lojas = await tx.establishment.findMany({
-            where: { company_id: contaDeOrigem?.company_id, archived_at: null },
-            select: { id: true, name: true },
-            orderBy: { name: "asc" },
-            take: 2,
-          });
-          if (lojas.length !== 1) {
-            throw new RecusaCaixa(
-              fail(
-                "VALIDATION_ERROR",
-                lojas.length === 0
-                  ? "A empresa da conta não tem loja ativa para receber a despesa da tarifa."
-                  : "Escolha a loja da despesa da tarifa: a empresa da conta tem mais de uma.",
-                422,
-                "fee_establishment_id",
-              ),
-            );
-          }
-          lojaDaTarifa = lojas[0];
-        }
-      }
-      const saldo = origem.data.gerenciaId
-        ? await saldoDaGerencia(leitor, origem.data.gerenciaId)
-        : ((await saldosDasContas(leitor)).get(origem.data.contaId as string) ?? 0);
-      if (origem.data.gerenciaId) {
-        // A gerência (dinheiro de loja) nunca fica negativa.
-        if (saldo < valorCent) {
-          throw new RecusaCaixa(
-            fail(
-              "INSUFFICIENT_CASH",
-              `Saldo insuficiente na origem: há ${brl(saldo / 100)} e a transferência pede ${brl(valorCent / 100)}.`,
-              409,
-              "amount",
-            ),
-          );
-        }
-      } else {
-        // Q402: a conta bancária pode ficar negativa, com confirmação.
-        // C32: o que sai da conta é o valor mais a tarifa.
-        const negativo = recusaDeSaldoNegativo(saldo, valorCent + tarifaCent, input.confirmar_saldo_negativo, "amount");
-        if (negativo) throw new RecusaCaixa(negativo);
-      }
-      const agora = new Date();
-      const transf = await tx.cashTransfer.create({
-        data: scoped({
-          operation_key: chave,
-          from_manager_establishment_id: origem.data.gerenciaId,
-          from_bank_account_id: origem.data.contaId,
-          to_manager_establishment_id: destino.data.gerenciaId,
-          to_bank_account_id: destino.data.contaId,
-          amount: valorCent / 100,
-          notes: notas,
-          receipt_ref: comprovante,
-          created_by_user_id: ator.id,
+      if (outraEmpresa) throw new RecusaCaixa({ ...outraEmpresa, message: FRASE_ENTRE_EMPRESAS, field: "to" });
+      return gravarTransferenciaNaTx(tx, ator, {
+        chave,
+        origem: origem.data,
+        destino: destino.data,
+        valorCent,
+        notas,
+        comprovante,
+        tarifaCent,
+        feeEstablishmentId: input.fee_establishment_id,
+        confirmarSaldoNegativo: input.confirmar_saldo_negativo,
+        historico: (de, para) => ({
+          action: "caixa.transferir",
+          establishment_id: origem.data.gerenciaId ?? destino.data.gerenciaId,
+          summary: `Transferiu ${dinheiro(valorCent / 100)} da ${de} para a ${para}${comprovante ? ` (comprovante ${comprovante})` : ""}`,
         }),
       });
-      const comum = {
-        amount: valorCent / 100,
-        origin: "transferencia" as const,
-        occurred_at: agora,
-        cash_transfer_id: transf.id,
-        notes: notas,
-        created_by_user_id: ator.id,
-      };
-      await tx.cashMovement.create({
-        data: scoped({
-          ...comum,
-          manager_establishment_id: origem.data.gerenciaId,
-          bank_account_id: origem.data.contaId,
-          direction: "saida" as const,
-        }),
-      });
-      await tx.cashMovement.create({
-        data: scoped({
-          ...comum,
-          manager_establishment_id: destino.data.gerenciaId,
-          bank_account_id: destino.data.contaId,
-          direction: "entrada" as const,
-        }),
-      });
-      const nomeDe = async (gerenciaId: string | null, contaId: string | null) =>
-        gerenciaId
-          ? `gerência da ${(await tx.establishment.findFirst({ where: { id: gerenciaId }, select: { name: true } }))?.name ?? "loja"}`
-          : `conta ${(await tx.bankAccount.findFirst({ where: { id: contaId as string }, select: { name: true } }))?.name ?? ""}`.trim();
-      await registrarNoHistorico(tx, ator, {
-        action: "caixa.transferir",
-        establishment_id: origem.data.gerenciaId ?? destino.data.gerenciaId,
-        target_type: "caixa",
-        target_id: transf.id,
-        summary: `Transferiu ${dinheiro(valorCent / 100)} da ${await nomeDe(origem.data.gerenciaId, origem.data.contaId)} para a ${await nomeDe(destino.data.gerenciaId, destino.data.contaId)}${comprovante ? ` (comprovante ${comprovante})` : ""}`,
-      });
-      if (tarifaCent > 0 && lojaDaTarifa) {
-        // A tarifa é uma saída direta da conta de origem, no nó de tarifas; o saldo já foi conferido com ela somada.
-        try {
-          const saida = await gravarSaidaDiretaNaTx(tx, ator, {
-            loja: lojaDaTarifa,
-            chave: `${chave}:tarifa`,
-            dia: hojeEmBrasilia(agora),
-            instante: agora,
-            amount: tarifaCent / 100,
-            description: "Tarifa bancária da transferência",
-            centroId: await idDoCentroDeSistema(tx, "tarifas_bancarias"),
-            fornecedorId: null,
-            outro: null,
-            caixaId: null,
-            contaId: origem.data.contaId,
-            confirmar_saldo_negativo: true,
-          });
-          await tx.cashTransfer.update({ where: { id: transf.id }, data: { fee_entry_id: saida.entryId } });
-        } catch (err) {
-          if (!(err instanceof RecusaDespesa)) throw err;
-          const r = err.recusa;
-          if (!r.ok && r.code === "PAGAMENTO_PEDE_APROVACAO") {
-            throw new RecusaCaixa(
-              fail("PAGAMENTO_PEDE_APROVACAO", "A tarifa passa do teto de aprovação: a transferência não vira pedido de aprovação. Peça ao dono ou ao gerente geral.", 409, "fee_amount"),
-            );
-          }
-          throw new RecusaCaixa(!r.ok && ["amount", "place", "from", "origens"].includes(r.field ?? "") ? { ...r, field: "fee_amount" } : r);
-        }
-      }
-      const gravada = await tx.cashTransfer.findFirst({ where: { id: transf.id }, include: COM_TARIFA });
-      if (!gravada) throw new Error("Transferência gravada não encontrada.");
-      return gravada;
     });
     return ok(viewDaTransferencia(t, false));
   } catch (err) {
@@ -4142,6 +4199,124 @@ async function negarEstorno(
   return null;
 }
 
+/** Verdadeiro quando as duas pontas são contas de empresas diferentes (conta sem empresa não conta). */
+export async function transferenciaEhEntreEmpresas(
+  db: TenantPrismaClient,
+  t: { from_bank_account_id: string | null; to_bank_account_id: string | null },
+): Promise<boolean> {
+  if (!t.from_bank_account_id || !t.to_bank_account_id) return false;
+  const contas = await db.bankAccount.findMany({
+    where: { id: { in: [t.from_bank_account_id, t.to_bank_account_id] } },
+    select: { id: true, company_id: true },
+  });
+  const de = contas.find((c) => c.id === t.from_bank_account_id)?.company_id ?? null;
+  const para = contas.find((c) => c.id === t.to_bank_account_id)?.company_id ?? null;
+  return de !== null && para !== null && de !== para;
+}
+
+const TRANSFERENCIA_JA_ESTORNADA = () => fail("TRANSFER_ALREADY_REVERSED", "Essa transferência já foi estornada.", 409);
+
+/**
+ * O núcleo do estorno de transferência, dentro da transação do chamador: confere o saldo do destino, grava os dois
+ * movimentos inversos, estorna a tarifa, o Histórico (a frase vem de `historico`) e marca a transferência.
+ * Permissão, visibilidade e idempotência são de quem chama.
+ */
+export async function gravarEstornoDeTransferenciaNaTx(
+  tx: TenantTransactionClient,
+  ator: Ator,
+  p: {
+    alvoId: string;
+    motivo: string;
+    chave: string;
+    confirmarSaldoNegativo?: boolean;
+    historico: (t: { valorCent: number; comTarifa: boolean; lojaId: string | null }) => { action: AcaoDoHistorico; summary: string };
+  },
+) {
+  const alvo = { id: p.alvoId };
+  const { motivo, chave } = p;
+  const input = { confirmar_saldo_negativo: p.confirmarSaldoNegativo };
+  const jaEstornada = TRANSFERENCIA_JA_ESTORNADA;
+  const leitor = tx as unknown as TenantPrismaClient;
+  const atual = await tx.cashTransfer.findFirst({ where: { id: alvo.id } });
+  if (!atual) throw new RecusaCaixa(NAO_ACHADO("Transferência", "id"));
+  if (atual.reversed_at) throw new RecusaCaixa(jaEstornada());
+  const valorCent = centavos(decToNum(atual.amount) ?? 0);
+  const agora = new Date();
+
+  // O destino perde o valor: confere o saldo dele antes de gravar qualquer coisa.
+  if (atual.to_manager_establishment_id) {
+    const saldo = await saldoDaGerencia(leitor, atual.to_manager_establishment_id);
+    if (saldo < valorCent) {
+      throw new RecusaCaixa(
+        fail(
+          "INSUFFICIENT_CASH",
+          `Saldo insuficiente no destino: há ${brl(saldo / 100)} e o estorno tira ${brl(valorCent / 100)}.`,
+          409,
+          "amount",
+        ),
+      );
+    }
+  } else if (atual.to_bank_account_id) {
+    const saldo = (await saldosDasContas(leitor)).get(atual.to_bank_account_id) ?? 0;
+    const negativo = recusaDeSaldoNegativo(saldo, valorCent, input.confirmar_saldo_negativo, "amount");
+    if (negativo) throw new RecusaCaixa(negativo);
+  }
+
+  const nota = `Estorno da transferência: ${motivo}`;
+  const comum = { amount: valorCent / 100, origin: "transferencia" as const, occurred_at: agora, cash_transfer_id: atual.id, notes: nota, created_by_user_id: ator.id };
+  await tx.cashMovement.create({
+    data: scoped({
+      ...comum,
+      manager_establishment_id: atual.from_manager_establishment_id,
+      bank_account_id: atual.from_bank_account_id,
+      direction: "entrada" as const,
+    }),
+  });
+  await tx.cashMovement.create({
+    data: scoped({
+      ...comum,
+      manager_establishment_id: atual.to_manager_establishment_id,
+      bank_account_id: atual.to_bank_account_id,
+      direction: "saida" as const,
+    }),
+  });
+
+  if (atual.fee_entry_id) {
+    const tarifa = await tx.financialEntry.findFirst({
+      where: { id: atual.fee_entry_id },
+      select: { id: true, establishment_id: true, entry_type: true, emporio_manual_description: true, amount: true, status: true },
+    });
+    // Tarifa já estornada à parte (pelo lançamento direto): o dinheiro dela já voltou, não se estorna de novo.
+    if (tarifa && tarifa.status !== "cancelled") {
+      try {
+        await estornarLancamentoDiretoNaTx(tx, ator, tarifa, `Estorno da transferência: ${motivo}`, `${chave}:tarifa`, true);
+      } catch (err) {
+        if (err instanceof RecusaDespesa) throw new RecusaCaixa(err.recusa);
+        throw err;
+      }
+    }
+  }
+
+  const lojaDoHistorico = atual.from_manager_establishment_id ?? atual.to_manager_establishment_id;
+  const frase = p.historico({ valorCent, comTarifa: !!atual.fee_entry_id, lojaId: lojaDoHistorico });
+  await registrarNoHistorico(tx, ator, {
+    action: frase.action,
+    establishment_id: lojaDoHistorico,
+    target_type: "caixa",
+    target_id: atual.id,
+    summary: frase.summary,
+  });
+  // Guarda contra o estorno duplo: só o primeiro a marcar vence (a leitura acima pode ser de antes do outro).
+  const marcada = await tx.cashTransfer.updateMany({
+    where: { id: atual.id, reversed_at: null },
+    data: { reversed_at: agora, reversed_reason: motivo, reversed_by_user_id: ator.id, reversed_operation_key: chave },
+  });
+  if (marcada.count === 0) throw new RecusaCaixa(jaEstornada());
+  const gravada = await tx.cashTransfer.findFirst({ where: { id: atual.id }, include: COM_TARIFA });
+  if (!gravada) throw new Error("Transferência estornada não encontrada.");
+  return gravada;
+}
+
 /**
  * C33: estorna a transferência inteira. Cria os dois movimentos inversos (a origem recebe de volta, o destino perde o
  * valor) na data de hoje, estorna a tarifa pelo núcleo do estorno do lançamento direto (o dinheiro dela volta à conta
@@ -4166,6 +4341,10 @@ export async function estornarTransferenciaAction(
     typeof id === "string" && id ? tx.cashTransfer.findFirst({ where: { id }, include: COM_TARIFA }) : Promise.resolve(null);
   const alvo = await achar(db);
   if (!alvo || !(await transferenciaVisivel(db, ator, alvo))) return NAO_ACHADO("Transferência", "id");
+  // A transferência entre empresas deixa títulos espelhados: só se estorna por `estornarTransferenciaEntreEmpresasAction`.
+  if (await transferenciaEhEntreEmpresas(db, alvo)) {
+    return fail("EMPRESAS_DIFERENTES", "Esta transferência é entre empresas: estorne em Transferir entre empresas, no Caixa.", 409, "id");
+  }
 
   const repetida = async (): Promise<ActionResult<TransferenciaView> | null> => {
     const usada = await db.cashTransfer.findFirst({ where: { reversed_operation_key: chave }, include: COM_TARIFA });
@@ -4184,84 +4363,16 @@ export async function estornarTransferenciaAction(
 
   try {
     const t = await runSerializableTenantTransaction(db, async (tx) => {
-      const leitor = tx as unknown as TenantPrismaClient;
-      const atual = await tx.cashTransfer.findFirst({ where: { id: alvo.id } });
-      if (!atual) throw new RecusaCaixa(NAO_ACHADO("Transferência", "id"));
-      if (atual.reversed_at) throw new RecusaCaixa(jaEstornada());
-      const valorCent = centavos(decToNum(atual.amount) ?? 0);
-      const agora = new Date();
-
-      // O destino perde o valor: confere o saldo dele antes de gravar qualquer coisa.
-      if (atual.to_manager_establishment_id) {
-        const saldo = await saldoDaGerencia(leitor, atual.to_manager_establishment_id);
-        if (saldo < valorCent) {
-          throw new RecusaCaixa(
-            fail(
-              "INSUFFICIENT_CASH",
-              `Saldo insuficiente no destino: há ${brl(saldo / 100)} e o estorno tira ${brl(valorCent / 100)}.`,
-              409,
-              "amount",
-            ),
-          );
-        }
-      } else if (atual.to_bank_account_id) {
-        const saldo = (await saldosDasContas(leitor)).get(atual.to_bank_account_id) ?? 0;
-        const negativo = recusaDeSaldoNegativo(saldo, valorCent, input.confirmar_saldo_negativo, "amount");
-        if (negativo) throw new RecusaCaixa(negativo);
-      }
-
-      const nota = `Estorno da transferência: ${motivo}`;
-      const comum = { amount: valorCent / 100, origin: "transferencia" as const, occurred_at: agora, cash_transfer_id: atual.id, notes: nota, created_by_user_id: ator.id };
-      await tx.cashMovement.create({
-        data: scoped({
-          ...comum,
-          manager_establishment_id: atual.from_manager_establishment_id,
-          bank_account_id: atual.from_bank_account_id,
-          direction: "entrada" as const,
+      return gravarEstornoDeTransferenciaNaTx(tx, ator, {
+        alvoId: alvo.id,
+        motivo,
+        chave,
+        confirmarSaldoNegativo: input.confirmar_saldo_negativo,
+        historico: ({ valorCent, comTarifa }) => ({
+          action: "caixa.estornar_transferencia",
+          summary: `Estornou a transferência de ${dinheiro(valorCent / 100)}${comTarifa ? " e a tarifa dela" : ""}: ${motivo}`,
         }),
       });
-      await tx.cashMovement.create({
-        data: scoped({
-          ...comum,
-          manager_establishment_id: atual.to_manager_establishment_id,
-          bank_account_id: atual.to_bank_account_id,
-          direction: "saida" as const,
-        }),
-      });
-
-      if (atual.fee_entry_id) {
-        const tarifa = await tx.financialEntry.findFirst({
-          where: { id: atual.fee_entry_id },
-          select: { id: true, establishment_id: true, entry_type: true, emporio_manual_description: true, amount: true, status: true },
-        });
-        // Tarifa já estornada à parte (pelo lançamento direto): o dinheiro dela já voltou, não se estorna de novo.
-        if (tarifa && tarifa.status !== "cancelled") {
-          try {
-            await estornarLancamentoDiretoNaTx(tx, ator, tarifa, `Estorno da transferência: ${motivo}`, `${chave}:tarifa`, true);
-          } catch (err) {
-            if (err instanceof RecusaDespesa) throw new RecusaCaixa(err.recusa);
-            throw err;
-          }
-        }
-      }
-
-      const lojaDoHistorico = atual.from_manager_establishment_id ?? atual.to_manager_establishment_id;
-      await registrarNoHistorico(tx, ator, {
-        action: "caixa.estornar_transferencia",
-        establishment_id: lojaDoHistorico,
-        target_type: "caixa",
-        target_id: atual.id,
-        summary: `Estornou a transferência de ${dinheiro(valorCent / 100)}${atual.fee_entry_id ? " e a tarifa dela" : ""}: ${motivo}`,
-      });
-      // Guarda contra o estorno duplo: só o primeiro a marcar vence (a leitura acima pode ser de antes do outro).
-      const marcada = await tx.cashTransfer.updateMany({
-        where: { id: atual.id, reversed_at: null },
-        data: { reversed_at: agora, reversed_reason: motivo, reversed_by_user_id: ator.id, reversed_operation_key: chave },
-      });
-      if (marcada.count === 0) throw new RecusaCaixa(jaEstornada());
-      const gravada = await tx.cashTransfer.findFirst({ where: { id: atual.id }, include: COM_TARIFA });
-      if (!gravada) throw new Error("Transferência estornada não encontrada.");
-      return gravada;
     });
     return ok(viewDaTransferencia(t, false));
   } catch (err) {

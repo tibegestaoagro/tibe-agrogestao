@@ -145,6 +145,10 @@ export async function createLinkedEntry(
     agreement_id?: string | null;
     /** Texto do lançamento (a parcela do acordo diz "Acordo de fiado, parcela 1/3"). */
     notes?: string | null;
+    /** Entre empresas (4c-1): a empresa do título, a outra empresa e a transferência que criou a obrigação. */
+    emporio_company_id?: string | null;
+    emporio_counterparty_company_id?: string | null;
+    emporio_cash_transfer_id?: string | null;
   },
 ) {
   const status = params.status ?? "paid";
@@ -178,6 +182,9 @@ export async function createLinkedEntry(
       payment_method: params.payment_method ?? null,
       agreement_id: params.agreement_id ?? null,
       notes: params.notes ?? null,
+      emporio_company_id: params.emporio_company_id ?? null,
+      emporio_counterparty_company_id: params.emporio_counterparty_company_id ?? null,
+      emporio_cash_transfer_id: params.emporio_cash_transfer_id ?? null,
     }),
   });
 
