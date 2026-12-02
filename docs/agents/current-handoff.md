@@ -61,9 +61,8 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   detalhe em `historico/2026-12.md`; suítes `m148` a `m150`; dívida 5.37).
 
   **Entrega 4a (tesouraria): EM PRODUÇÃO desde 02/12** (migração
-  `20261202170000_emporio_tesouraria` e merge `f2ad020b`, autorizados;
-  Vercel e CI verdes). Suítes `m151` a `m154`; roteiro `emporio-tesouraria`;
-  R1 a R5 em `historico/2026-12.md`; dívida 5.38.
+  `20261202170000_emporio_tesouraria` e merge `f2ad020b`; suítes `m151` a
+  `m154`; detalhe em `historico/2026-12.md`; dívida 5.38).
 
   **Próximo (usuário, 02/12: "siga com a entrega 4b"):** executar o plano
   `2026-12-02-emporio-mestre-entrega-4b-fluxo-e-recorrentes.md` (C37 a C42)
