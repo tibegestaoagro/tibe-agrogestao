@@ -242,6 +242,19 @@ async function main() {
     check("a transferência de uma devolução não se estorna como transferência: 409 E_DEVOLUCAO", erroDe(viaTransf, 409, "id", "E_DEVOLUCAO"), j(viaTransf.corpo));
     const viaCaixa = await postar(tok, R.caixaEstornar, "emporio/cash/transfers/x/reverse", { operation_key: chave("t3"), reason: "Tentativa" }, d3.corpo?.data?.transfer_id);
     check("nem pelo Caixa: 409", viaCaixa.status === 409, j(viaCaixa.corpo));
+    const FRASE_DEV = "Esta é uma devolução: estorne pela devolução, em Entre empresas.";
+    check("a recusa do Caixa para a transferência de devolução diz a frase da devolução", viaCaixa.corpo?.error?.message === FRASE_DEV, j(viaCaixa.corpo));
+    check("e a rota de estornar transferência entre empresas diz a mesma frase", viaTransf.corpo?.error?.message === FRASE_DEV, j(viaTransf.corpo));
+    const { listarTransferenciasAction } = await import("@/lib/actions/emporio-caixa");
+    const dia = (k: number) => new Date(`${somaDias(k)}T00:00:00Z`);
+    const lista = await listarTransferenciasAction(db, { id: ownerRow.id, role: "OWNER" }, { de: dia(-1), ate: dia(1) });
+    const itemDev = lista.ok ? (lista.data as Dado[]).find((x) => x.id === d3.corpo?.data?.transfer_id) : undefined;
+    const itemEmp = lista.ok ? (lista.data as Dado[]).find((x) => x.id === e3.transferId) : undefined;
+    check(
+      "lista do Caixa: a transferência de devolução traz can_reverse falso e a frase da devolução; a do empréstimo segue com a da transferência",
+      itemDev?.can_reverse === false && itemDev?.reverse_blocked_reason === FRASE_DEV && itemEmp?.can_reverse === false && itemEmp?.reverse_blocked_reason === "Esta transferência é entre empresas: estorne em Transferir entre empresas, no Caixa.",
+      j([itemDev?.reverse_blocked_reason, itemEmp?.reverse_blocked_reason]),
+    );
     const semMotivo = await estornarDev(d3.corpo?.data?.transfer_id, { operation_key: chave("x0") });
     check("estornar sem motivo: 422 em reason", erroDe(semMotivo, 422, "reason"), j(semMotivo.corpo));
     const naoEh = await estornarDev(e3.transferId, { operation_key: chave("x1"), reason: "Não é devolução" });

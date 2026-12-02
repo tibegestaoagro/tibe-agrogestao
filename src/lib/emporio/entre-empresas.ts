@@ -23,3 +23,14 @@ export async function recusaDeTituloEntreEmpresas(
   });
   return achado ? fail("TITULO_ENTRE_EMPRESAS", FRASE_TITULO_ENTRE_EMPRESAS, 409, campo) : null;
 }
+
+export const MOTIVO_DEVOLUCAO_NAO_ESTORNA = "Esta é uma devolução: estorne pela devolução, em Entre empresas.";
+
+/** Verdadeiro quando algum movimento original da transferência carrega uma baixa: é a transferência de uma devolução. */
+export async function transferenciaEhDevolucao(leitor: TenantPrismaClient | Prisma.TransactionClient, transferId: string): Promise<boolean> {
+  const m = await (leitor as Prisma.TransactionClient).cashMovement.findFirst({
+    where: { cash_transfer_id: transferId, origin: "transferencia", reverses_movement_id: null, financial_payment_id: { not: null } },
+    select: { id: true },
+  });
+  return m !== null;
+}

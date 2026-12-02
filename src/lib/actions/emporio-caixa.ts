@@ -28,7 +28,7 @@ import {
   type TaxaView,
 } from "@/lib/actions/emporio-cartoes";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
-import { recusaDeTituloEntreEmpresas } from "@/lib/emporio/entre-empresas";
+import { MOTIVO_DEVOLUCAO_NAO_ESTORNA, recusaDeTituloEntreEmpresas, transferenciaEhDevolucao } from "@/lib/emporio/entre-empresas";
 import { diferencas, dinheiro, registrarNoHistorico, type AcaoDoHistorico } from "@/lib/emporio/historico";
 import { campoFaltante, chequeIncompleto, lerCamposDoEmitente, NOME_DO_STATUS, ordenarCarteira, ROTULO_DO_CAMPO } from "@/lib/emporio/cheque";
 import { diaUtc, vencimentoEfetivo } from "@/lib/emporio/fiado";
@@ -4165,10 +4165,12 @@ export async function listarTransferenciasAction(
     contaId ? (nomeConta.get(contaId) ?? "Conta") : `Gerência da ${nomeLoja.get(lojaId ?? "") ?? "loja"}`;
 
   const podeEstornar = new Map<string, boolean>();
-  const entreEmpresas = new Set<string>();
+  const entreEmpresas = new Map<string, string>();
   for (const l of visiveis) {
     // A transferência entre empresas deixa títulos espelhados: o Caixa não a estorna (a action recusa).
-    if (await transferenciaEhEntreEmpresas(db, l)) entreEmpresas.add(l.id);
+    if (await transferenciaEhEntreEmpresas(db, l)) {
+      entreEmpresas.set(l.id, (await transferenciaEhDevolucao(db, l.id)) ? MOTIVO_DEVOLUCAO_NAO_ESTORNA : MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA);
+    }
     podeEstornar.set(l.id, !entreEmpresas.has(l.id) && (await negarEstorno(db, ator, l)) === null);
   }
 
@@ -4177,7 +4179,7 @@ export async function listarTransferenciasAction(
       const { replayed: _replayed, ...v } = viewDaTransferencia(l, false);
       return {
         can_reverse: podeEstornar.get(l.id) === true,
-        reverse_blocked_reason: entreEmpresas.has(l.id) ? MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA : null,
+        reverse_blocked_reason: entreEmpresas.get(l.id) ?? null,
         ...v,
         occurred_on: new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(l.created_at),
         from_name: nome(l.from_bank_account_id, l.from_manager_establishment_id),
@@ -4362,7 +4364,7 @@ export async function estornarTransferenciaAction(
   if (!alvo || !(await transferenciaVisivel(db, ator, alvo))) return NAO_ACHADO("Transferência", "id");
   // A transferência entre empresas deixa títulos espelhados: só se estorna por `estornarTransferenciaEntreEmpresasAction`.
   if (await transferenciaEhEntreEmpresas(db, alvo)) {
-    return fail("EMPRESAS_DIFERENTES", MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA, 409, "id");
+    return fail("EMPRESAS_DIFERENTES", (await transferenciaEhDevolucao(db, alvo.id)) ? MOTIVO_DEVOLUCAO_NAO_ESTORNA : MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA, 409, "id");
   }
 
   const repetida = async (): Promise<ActionResult<TransferenciaView> | null> => {
