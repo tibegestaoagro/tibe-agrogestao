@@ -69,8 +69,11 @@ function dataDoOfx(bruto: string | undefined): string | null {
   return `${m[1]}-${m[2]}-${m[3]}`;
 }
 
-/** Ponto ou vírgula como decimal; com os dois, o último é o decimal e o outro é milhar. */
-function valorDoOfx(bruto: string | undefined): number | null {
+/**
+ * Ponto ou vírgula como decimal; com os dois, o último é o decimal e o outro é milhar. Mais de 2 casas decimais
+ * devolve `"casas"`: `1.234` pode ser 1,234 ou 1234, e arredondar em silêncio erraria o dinheiro do cliente.
+ */
+function valorDoOfx(bruto: string | undefined): number | null | "casas" {
   if (!bruto) return null;
   let s = bruto.replace(/\s+/g, "");
   const virgula = s.lastIndexOf(",");
@@ -82,6 +85,7 @@ function valorDoOfx(bruto: string | undefined): number | null {
     s = s.replace(",", ".");
   }
   if (!/^[+-]?\d+(\.\d+)?$/.test(s)) return null;
+  if ((s.split(".")[1]?.length ?? 0) > 2) return "casas";
   const n = Number(s);
   if (!Number.isFinite(n) || Math.abs(n) > 9_999_999_999.99) return null;
   return Math.round(n * 100) / 100;
@@ -167,6 +171,7 @@ export function lerOfx(conteudo: string): ActionResult<OfxLido> {
     const postedOn = dataDoOfx(b.DTPOSTED);
     if (!postedOn) return recusa(`Transação ${fitid} com data inválida (${b.DTPOSTED ?? "ausente"}).`);
     const amount = valorDoOfx(b.TRNAMT);
+    if (amount === "casas") return recusa(`Transação ${fitid} com valor de mais de 2 casas decimais (${b.TRNAMT}): o arquivo não está em reais com centavos. Nada foi importado.`);
     if (amount === null) return recusa(`Transação ${fitid} com valor inválido (${b.TRNAMT ?? "ausente"}).`);
     if (vistos.has(fitid)) return recusa(`O identificador ${fitid} aparece mais de uma vez no arquivo.`);
     vistos.add(fitid);
@@ -193,6 +198,7 @@ export function lerOfx(conteudo: string): ActionResult<OfxLido> {
   let ledger: OfxLido["ledger"] = null;
   if (temSaldo && saldoBruto !== undefined) {
     const balance = valorDoOfx(saldoBruto);
+    if (balance === "casas") return recusa(`Saldo do arquivo com mais de 2 casas decimais (${saldoBruto}). Nada foi importado.`);
     if (balance === null) return recusa(`Saldo do arquivo inválido (${saldoBruto}).`);
     const on = saldoDia !== undefined ? dataDoOfx(saldoDia) : (period?.end ?? null);
     if (!on) return recusa("A data do saldo do arquivo (DTASOF) está inválida.");

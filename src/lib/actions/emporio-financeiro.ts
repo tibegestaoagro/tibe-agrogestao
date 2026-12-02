@@ -291,7 +291,7 @@ function contraparteDoMovimento(m: ComContraparte): Contraparte | null {
 }
 
 /** A frase do movimento no extrato: as notas, ou o rótulo da origem. O estorno de cartão leva o rótulo na frente do motivo (Q368). */
-function descricaoDoMovimento(m: { origin: string; notes: string | null }): string {
+export function descricaoDoMovimento(m: { origin: string; notes: string | null }): string {
   const notas = m.notes?.trim();
   if (m.origin === "estorno_cartao") return notas ? `${ROTULO_ORIGEM.estorno_cartao}: ${notas}` : ROTULO_ORIGEM.estorno_cartao;
   if (m.origin === "estorno_baixa") return notas ? `${ROTULO_ORIGEM.estorno_baixa}: ${notas}` : ROTULO_ORIGEM.estorno_baixa;
@@ -1386,8 +1386,16 @@ export async function descarimbarLinhaAction(
     if (!r.ok) return r.code === "NAO_CONFERIDA" ? fail("SEM_CARIMBO", "Esta linha ainda não foi conferida com o banco.", 409, "id") : r;
     return ok({ kind: "cartao", id });
   }
+  // Entrega 5: o movimento casado com uma linha do extrato só solta pelo "desfazer" do par (senão a linha ficaria casada sem carimbo).
+  const casada = await db.emporioBankStatementLine.findFirst({ where: { cash_movement_id: id }, select: { id: true } });
+  if (casada) {
+    return fail("CASADA_NO_EXTRATO", "Esta linha está casada com uma linha do extrato do banco: desfaça o par na conciliação primeiro.", 409, "id");
+  }
   const limpou = await db.$transaction(async (tx) => {
-    const alvo = { where: { id, reconciled_at: { not: null } }, data: { reconciled_at: null, reconciled_by_user_id: null } };
+    const alvo = {
+      where: { id, reconciled_at: { not: null }, statement_line: { is: null } },
+      data: { reconciled_at: null, reconciled_by_user_id: null, reconciled_source: null },
+    };
     const r = input.kind === "movimento" ? await tx.cashMovement.updateMany(alvo) : await tx.cardReceivable.updateMany(alvo);
     if (r.count === 0) return false;
     await registrarNoHistorico(tx, ator, {

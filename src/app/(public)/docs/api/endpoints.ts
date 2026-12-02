@@ -1779,10 +1779,44 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/bank-accounts/:id/statement-imports",
         auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
-        description: "Importa um extrato OFX (1.x SGML ou 2.x XML) enviado como texto: o Tibé não guarda o arquivo, só as linhas e o resumo. Até 2 MB (422 `file`, `FILE_TOO_LARGE`). Arquivo inválido (sem a conta, sem transação, com valor, data ou identificador inválido) recusa o arquivo INTEIRO: 422 `INVALID_OFX` em `file`. O mesmo arquivo na mesma conta: 409 `IMPORT_REPEATED`. Um arquivo diferente que repete transações importa só as novas (`repeated_lines` diz quantas eram repetidas). A primeira importação grava o identificador da conta do banco (`BANKID:ACCTID`); depois, arquivo de outra conta: 422 `OFX_OTHER_ACCOUNT` em `file`. O saldo final (`LEDGERBAL`) vira um saldo informado de origem `ofx`. Nada cria lançamento nem movimento. Entra no Histórico como `conciliacao.importar`. Conta de outro tenant: 404.",
+        description: "Importa um extrato OFX (1.x SGML ou 2.x XML) enviado como texto: o Tibé não guarda o arquivo, só as linhas e o resumo. Até 2 MB (422 `file`, `FILE_TOO_LARGE`). Arquivo inválido (sem a conta, sem transação, com valor, data ou identificador inválido, ou valor ou saldo com mais de 2 casas decimais) recusa o arquivo INTEIRO: 422 `INVALID_OFX` em `file`. O mesmo arquivo na mesma conta (inclusive dois envios simultâneos): 409 `IMPORT_REPEATED`. Um arquivo diferente que repete transações importa só as novas (`repeated_lines` diz quantas eram repetidas). A primeira importação grava o identificador da conta do banco (`BANKID:ACCTID`); depois, arquivo de outra conta: 422 `OFX_OTHER_ACCOUNT` em `file`. O saldo final (`LEDGERBAL`) vira um saldo informado de origem `ofx`. Nada cria lançamento nem movimento. Entra no Histórico como `conciliacao.importar`. Conta de outro tenant: 404.",
         request: `{ "file_name": "extrato-novembro.ofx", "content": "OFXHEADER:100\\n..." }`,
         response: `201
 { "data": { "id": "cl...", "file_name": "extrato-novembro.ofx", "format": "ofx1", "new_lines": 8, "repeated_lines": 0, "bank_balance": 3820.25, "bank_balance_on": "2026-11-15" }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/bank-accounts/:id/statement-lines",
+        auth: "Sessão · emporio:read · Dono, Gerente geral e Financeiro",
+        description: "As sugestões de par da conciliação (Entrega 5, C47). Query opcional `de` e `ate` (`AAAA-MM-DD`; inválida ou invertida: 422 em `de`/`ate`). Devolve as linhas ABERTAS do extrato no período, cada uma com os `candidates` do Tibé: movimentos da conta e parcelas de cartão já creditadas, sem carimbo e sem par, com o MESMO valor em centavos e o mesmo sinal (a parcela é entrada pelo líquido) e data a até 3 dias, da mais próxima para a mais distante. `strong` é verdadeiro quando há um candidato só e ele não é candidato de outra linha aberta da conta. `unmatched_movements` traz o que o Tibé tem no período e não é candidato de linha nenhuma. Não escreve nada. Conta de outro tenant: 404 em `bank_account_id`.",
+        response: `200
+{ "data": { "lines": [{ "id": "cl...", "import_id": "cl...", "fitid": "20261103001", "posted_on": "2026-11-03", "amount": 1500, "trn_type": "CREDIT", "description": "TED RECEBIDA", "strong": true, "candidates": [{ "kind": "movimento", "id": "cl...", "date": "2026-11-03", "amount": 1500, "description": "Lançamento direto", "days_apart": 0 }] }], "unmatched_movements": [{ "kind": "cartao", "id": "cl...", "date": "2026-11-05", "amount": 97.5, "description": "Cartão, parcela 1/1" }] }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/bank-accounts/:id/statement-lines/confirm",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Casa linhas do extrato com o que o Tibé já tem (C48). Ou `pairs` (até 500, cada um com `line_id` e UM de `cash_movement_id` ou `card_receivable_id`), ou `fortes: true` (confirma só as sugestões fortes, calculadas no servidor na hora); os dois juntos ou nenhum: 422 `pairs`. Cada par precisa valer na hora (linha aberta da conta, alvo da conta sem carimbo nem par, mesmo valor, até 3 dias): o par ruim recusa o LOTE inteiro, 422 `INVALID_PAIR` em `pairs`, com `error.details` `{ index, line_id }`. Linha já casada, ignorada ou alvo já conferido, e a corrida entre dois envios: 409 `PAIR_CONFLICT` em `pairs` (nunca 500). A linha fica `casada`; o movimento ou a parcela ganha carimbo com origem `ofx` (na parcela o carimbo é a conferência: `confirmed_net` igual ao líquido). Nada cria lançamento, baixa ou movimento. Histórico: `conciliacao.casar`, um por par.",
+        request: `{ "pairs": [{ "line_id": "cl...", "cash_movement_id": "cl..." }] }`,
+        response: `200
+{ "data": { "confirmed": 1, "pairs": [{ "line_id": "cl...", "cash_movement_id": "cl...", "card_receivable_id": null }] }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/bank-accounts/:id/statement-lines/:lineId/undo",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Desfaz o par da linha `casada`: ela volta a `aberta` e o carimbo do movimento ou da parcela só sai se a origem for `ofx` (carimbo manual ou antigo NUNCA é tirado por aqui). Numa linha `ignorada`, volta a `aberta` e limpa o motivo. Linha aberta: 409 `LINE_OPEN`. Linha de outra conta ou inexistente: 404 em `line_id`. Histórico: `conciliacao.desfazer_par` ou `conciliacao.desfazer_ignorada`. Enquanto o par existe, tirar o carimbo do movimento ou da parcela por `finance/statement/reconcile` ou desfazer a conferência da parcela recusa 409 `CASADA_NO_EXTRATO`.",
+        response: `200
+{ "data": { "id": "cl...", "status": "aberta" }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/bank-accounts/:id/statement-lines/:lineId/ignore",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Marca a linha aberta como `ignorada` (uma tarifa que o Tibé não lança, por exemplo). `reason` obrigatório, de 3 a 300 letras (422 `reason`). Só vale para linha aberta: casada ou já ignorada, 409 `LINE_NOT_OPEN`. Volta a aberta com `undo`. Histórico: `conciliacao.ignorar`.",
+        request: `{ "reason": "Tarifa que o Tibé não lança" }`,
+        response: `200
+{ "data": { "id": "cl...", "status": "ignorada", "ignored_reason": "Tarifa que o Tibé não lança" }, "meta": {} }`,
       },
       {
         method: "GET",

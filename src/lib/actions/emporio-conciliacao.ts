@@ -3,7 +3,10 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, exigirUma } from "@/lib/emporio/papel";
-import { runSerializableTenantTransaction } from "@/lib/financial";
+import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
+import { diaIsoEmBrasilia, ehDataCalendario, periodoDeDatasEmSaoPaulo, somarDiasCalendario } from "@/lib/dia-calendario";
+import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { descricaoDoMovimento } from "@/lib/actions/emporio-financeiro";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { lerOfx } from "@/lib/emporio/ofx";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
@@ -201,6 +204,14 @@ export async function importarOfxAction(
     return ok(viewDaImportacao(criada as unknown as LinhaDaImportacao));
   } catch (err) {
     if (err instanceof RecusaDaImportacao) return err.recusa;
+    // Dois envios simultâneos do mesmo arquivo: o segundo bate na unique e, ao reler, acha o primeiro.
+    if ((err as { code?: unknown })?.code === "P2002") {
+      const repetido = await db.emporioBankStatementImport.findFirst({ where: { bank_account_id: contaId, sha256 }, select: { file_name: true } });
+      if (repetido) {
+        return fail("IMPORT_REPEATED", `Este arquivo já foi importado nesta conta (como ${repetido.file_name}). Nada foi alterado.`, 409, "file");
+      }
+      return fail("IMPORT_CONFLICT", "Outra importação desta conta estava em andamento. Tente de novo.", 409, "file");
+    }
     throw err;
   }
 }
@@ -217,4 +228,437 @@ export async function listarImportacoesAction(db: TenantPrismaClient, ator: Ator
     orderBy: [{ created_at: "desc" }, { id: "desc" }],
   });
   return ok(linhas.map((l) => viewDaImportacao(l as unknown as LinhaDaImportacao)));
+}
+
+// ---------------------------------------------------------------------------
+// Pares (C47, C48): sugerir, confirmar, desfazer e ignorar. Nada aqui cria lançamento, baixa ou movimento:
+// casar só liga a linha do banco ao que o Tibé já tem e carimba o lado do Tibé com a origem `ofx`.
+// ---------------------------------------------------------------------------
+
+/** A tolerância de data entre a linha do banco e o que o Tibé tem, em dias de calendário. */
+export const DIAS_DE_TOLERANCIA = 3;
+const MAXIMO_DE_PARES = 500;
+
+type Leitor = TenantPrismaClient;
+type KindDoAlvo = "movimento" | "cartao";
+
+type Alvo = { kind: KindDoAlvo; id: string; dia: string; cent: number; descricao: string };
+type LinhaAberta = { id: string; import_id: string; fitid: string; dia: string; cent: number; trn_type: string | null; description: string | null };
+
+export type CandidatoView = { kind: KindDoAlvo; id: string; date: string; amount: number; description: string; days_apart: number };
+export type LinhaSugeridaView = {
+  id: string;
+  import_id: string;
+  fitid: string;
+  posted_on: string;
+  amount: number;
+  trn_type: string | null;
+  description: string | null;
+  strong: boolean;
+  candidates: CandidatoView[];
+};
+export type SemParView = { kind: KindDoAlvo; id: string; date: string; amount: number; description: string };
+export type SugestoesView = { lines: LinhaSugeridaView[]; unmatched_movements: SemParView[] };
+
+const centavos = (n: number) => Math.round(n * 100);
+const reais = (c: number) => c / 100;
+const diaDoDate = (d: Date) => d.toISOString().slice(0, 10);
+const dias = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000);
+const chaveDoAlvo = (a: { kind: KindDoAlvo; id: string }) => `${a.kind}:${a.id}`;
+
+const SEM_ALVO_NO_LUGAR_DO_PAR = { statement_line: { is: null } } as const;
+
+async function contaExiste(db: Leitor, contaId: unknown): Promise<boolean> {
+  return typeof contaId === "string" && !!contaId && !!(await db.bankAccount.findFirst({ where: { id: contaId }, select: { id: true } }));
+}
+
+/**
+ * Os movimentos e as parcelas de cartão da conta que ainda podem casar: sem carimbo, sem par. A parcela precisa já
+ * ter caído (data efetiva até hoje), não estar cancelada e ser de venda viva (a conferência recusa venda cancelada).
+ * `de` e `ate` (já com a folga) cortam a leitura; sem eles lê tudo.
+ */
+async function carregarAlvos(db: Leitor, contaId: string, de: string | null, ate: string | null): Promise<Alvo[]> {
+  const janela = periodoDeDatasEmSaoPaulo(de, ate);
+  const hoje = hojeEmBrasilia();
+  const movimentos = await db.cashMovement.findMany({
+    where: {
+      bank_account_id: contaId,
+      reconciled_at: null,
+      ...SEM_ALVO_NO_LUGAR_DO_PAR,
+      ...(janela.since || janela.until ? { occurred_at: { ...(janela.since ? { gte: janela.since } : {}), ...(janela.until ? { lte: janela.until } : {}) } } : {}),
+    },
+    select: { id: true, direction: true, amount: true, occurred_at: true, origin: true, notes: true },
+  });
+  const limiteSuperior = ate && Date.parse(`${ate}T00:00:00Z`) < hoje.getTime() ? new Date(`${ate}T00:00:00Z`) : hoje;
+  const parcelas = await db.cardReceivable.findMany({
+    where: {
+      bank_account_id: contaId,
+      canceled_at: null,
+      reconciled_at: null,
+      sale: { status: { not: "cancelada" } },
+      ...SEM_ALVO_NO_LUGAR_DO_PAR,
+      effective_on: { ...(de ? { gte: new Date(`${de}T00:00:00Z`) } : {}), lte: limiteSuperior },
+    },
+    select: { id: true, effective_on: true, effective_net: true, installment: true, installments: true },
+  });
+  return [
+    ...movimentos.map((m): Alvo => {
+      const c = centavos(decToNum(m.amount) ?? 0);
+      return { kind: "movimento", id: m.id, dia: diaIsoEmBrasilia(m.occurred_at), cent: m.direction === "entrada" ? c : -c, descricao: descricaoDoMovimento(m) };
+    }),
+    ...parcelas.map((p): Alvo => ({
+      kind: "cartao",
+      id: p.id,
+      dia: diaDoDate(p.effective_on),
+      cent: centavos(decToNum(p.effective_net) ?? 0),
+      descricao: `Cartão, parcela ${p.installment}/${p.installments}`,
+    })),
+  ];
+}
+
+const casa = (l: { dia: string; cent: number }, a: { dia: string; cent: number }) => l.cent === a.cent && Math.abs(dias(l.dia, a.dia)) <= DIAS_DE_TOLERANCIA;
+
+/**
+ * Para cada linha aberta da conta (TODAS, não só as do período: a força de uma sugestão depende das outras linhas
+ * abertas), os candidatos em ordem de proximidade. Forte = candidato único e que não é candidato de outra linha.
+ */
+async function calcularSugestoes(db: Leitor, contaId: string, de: string | null, ate: string | null) {
+  const abertas = (await db.emporioBankStatementLine.findMany({
+    where: { bank_account_id: contaId, status: "aberta" },
+    orderBy: [{ posted_on: "asc" }, { id: "asc" }],
+  })).map((l): LinhaAberta => ({
+    id: l.id,
+    import_id: l.import_id,
+    fitid: l.fitid,
+    dia: diaDoDate(l.posted_on),
+    cent: centavos(decToNum(l.amount) ?? 0),
+    trn_type: l.trn_type,
+    description: l.description,
+  }));
+  // Ponta do período em aberto = lê tudo daquele lado (o "sem par" do Tibé precisa mostrar o que está fora das linhas).
+  // Com a ponta dada, lê do período e de todas as linhas abertas, com a folga dos dias.
+  const dias_ = abertas.map((l) => l.dia);
+  const menor = de ? [de, ...dias_].sort()[0] : null;
+  const maior = ate ? [ate, ...dias_].sort().at(-1) ?? null : null;
+  const alvos = await carregarAlvos(
+    db,
+    contaId,
+    menor ? somarDiasCalendario(menor, -DIAS_DE_TOLERANCIA) : null,
+    maior ? somarDiasCalendario(maior, DIAS_DE_TOLERANCIA) : null,
+  );
+
+  const candidatosDe = new Map<string, Alvo[]>();
+  const usos = new Map<string, number>();
+  for (const l of abertas) {
+    const lista = alvos
+      .filter((a) => casa(l, a))
+      .sort((x, y) => Math.abs(dias(l.dia, x.dia)) - Math.abs(dias(l.dia, y.dia)) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+    candidatosDe.set(l.id, lista);
+    for (const a of lista) usos.set(chaveDoAlvo(a), (usos.get(chaveDoAlvo(a)) ?? 0) + 1);
+  }
+  const noPeriodo = (dia: string) => (!de || dia >= de) && (!ate || dia <= ate);
+
+  const linhas = abertas
+    .filter((l) => noPeriodo(l.dia))
+    .map((l): LinhaSugeridaView => {
+      const lista = candidatosDe.get(l.id) ?? [];
+      return {
+        id: l.id,
+        import_id: l.import_id,
+        fitid: l.fitid,
+        posted_on: l.dia,
+        amount: reais(l.cent),
+        trn_type: l.trn_type,
+        description: l.description,
+        strong: lista.length === 1 && usos.get(chaveDoAlvo(lista[0])) === 1,
+        candidates: lista.map((a) => ({ kind: a.kind, id: a.id, date: a.dia, amount: reais(a.cent), description: a.descricao, days_apart: Math.abs(dias(l.dia, a.dia)) })),
+      };
+    });
+  const semPar = alvos
+    .filter((a) => noPeriodo(a.dia) && !usos.has(chaveDoAlvo(a)))
+    .sort((x, y) => (x.dia < y.dia ? -1 : x.dia > y.dia ? 1 : x.id < y.id ? -1 : 1))
+    .map((a): SemParView => ({ kind: a.kind, id: a.id, date: a.dia, amount: reais(a.cent), description: a.descricao }));
+  return { linhas, semPar };
+}
+
+export async function listarSugestoesDeParesAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  contaId: string,
+  input: { de?: string; ate?: string } = {},
+): Promise<ActionResult<SugestoesView>> {
+  const neg = await exigir(db, ator, "dinheiro", "conciliar o extrato do banco");
+  if (neg) return neg;
+  if (!(await contaExiste(db, contaId))) return CONTA_NAO_ACHADA();
+  const de = input?.de === undefined || input.de === "" ? null : input.de;
+  const ate = input?.ate === undefined || input.ate === "" ? null : input.ate;
+  if (de !== null && !ehDataCalendario(de)) return fail("VALIDATION_ERROR", "Informe a data inicial no formato AAAA-MM-DD.", 422, "de");
+  if (ate !== null && !ehDataCalendario(ate)) return fail("VALIDATION_ERROR", "Informe a data final no formato AAAA-MM-DD.", 422, "ate");
+  if (de !== null && ate !== null && de > ate) return fail("VALIDATION_ERROR", "A data inicial não pode ser depois da final.", 422, "de");
+  const { linhas, semPar } = await calcularSugestoes(db, contaId, de, ate);
+  return ok({ lines: linhas, unmatched_movements: semPar });
+}
+
+/**
+ * O nome do briefing. A função se chama `listarSugestoes...` porque a conferência 19 do `npm run check` só aceita
+ * como leitura as actions com prefixo `listar`, e esta não escreve nada.
+ */
+export const sugerirParesAction = listarSugestoesDeParesAction;
+
+type ParDeEntrada ={ line_id?: unknown; cash_movement_id?: unknown; card_receivable_id?: unknown };
+type ParResolvido = { line_id: string; kind: KindDoAlvo; alvo_id: string };
+
+class RecusaDoPar extends Error {
+  constructor(public recusa: ActionResult<never>) {
+    super("recusa do par");
+  }
+}
+
+const invalido = (indice: number, line_id: string | null, motivo: string) =>
+  fail("INVALID_PAIR", `Par ${indice + 1}: ${motivo}`, 422, "pairs", { index: indice, line_id: line_id ?? null });
+const conflito = (indice: number, line_id: string, motivo: string) =>
+  fail("PAIR_CONFLICT", `Par ${indice + 1}: ${motivo}`, 409, "pairs", { index: indice, line_id });
+
+const textoOuNulo = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+function lerPares(entrada: unknown): ActionResult<ParResolvido[]> {
+  if (!Array.isArray(entrada) || entrada.length === 0) return fail("VALIDATION_ERROR", "Escolha ao menos um par para confirmar.", 422, "pairs");
+  if (entrada.length > MAXIMO_DE_PARES) return fail("VALIDATION_ERROR", `Confirme até ${MAXIMO_DE_PARES} pares por vez.`, 422, "pairs");
+  const lista: ParResolvido[] = [];
+  const linhas = new Set<string>();
+  const alvos = new Set<string>();
+  for (let i = 0; i < entrada.length; i++) {
+    const p = (entrada[i] ?? {}) as ParDeEntrada;
+    const linha = textoOuNulo(p.line_id);
+    const mov = textoOuNulo(p.cash_movement_id);
+    const parcela = textoOuNulo(p.card_receivable_id);
+    if (!linha) return invalido(i, null, "escolha a linha do extrato.");
+    if ((mov === null) === (parcela === null)) return invalido(i, linha, "escolha o movimento OU a parcela de cartão, um só.");
+    const kind: KindDoAlvo = mov ? "movimento" : "cartao";
+    const alvoId = (mov ?? parcela) as string;
+    if (linhas.has(linha)) return invalido(i, linha, "a mesma linha do extrato aparece em mais de um par.");
+    if (alvos.has(`${kind}:${alvoId}`)) return invalido(i, linha, "o mesmo movimento ou parcela aparece em mais de um par: um deles só casa com uma linha.");
+    linhas.add(linha);
+    alvos.add(`${kind}:${alvoId}`);
+    lista.push({ line_id: linha, kind, alvo_id: alvoId });
+  }
+  return ok(lista);
+}
+
+export type ParConfirmadoView = { line_id: string; cash_movement_id: string | null; card_receivable_id: string | null };
+
+/**
+ * Confirma pares: `pairs` (a lista escolhida) ou `fortes: true` (as sugestões fortes, calculadas aqui, na hora).
+ * Cada par precisa valer na hora: o par ruim recusa o lote inteiro e nada é gravado.
+ */
+export async function confirmarParesAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  contaId: string,
+  input: { pairs?: unknown; fortes?: boolean },
+): Promise<ActionResult<{ confirmed: number; pairs: ParConfirmadoView[] }>> {
+  const neg = await exigir(db, ator, "dinheiro", "conciliar o extrato do banco");
+  if (neg) return neg;
+  if (!(await contaExiste(db, contaId))) return CONTA_NAO_ACHADA();
+  const querFortes = input?.fortes === true;
+  const temLista = input?.pairs !== undefined && input.pairs !== null;
+  if (querFortes && temLista) return fail("VALIDATION_ERROR", "Escolha os pares OU as sugestões fortes, não os dois.", 422, "pairs");
+  if (!querFortes && !temLista) return fail("VALIDATION_ERROR", "Escolha os pares para confirmar ou use as sugestões fortes.", 422, "pairs");
+  let escolhidos: ParResolvido[] = [];
+  if (!querFortes) {
+    const lidos = lerPares(input.pairs);
+    if (!lidos.ok) return lidos;
+    escolhidos = lidos.data;
+  }
+
+  try {
+    const feitos = await runSerializableTenantTransaction(db, async (tx) => {
+      const leitor = tx as unknown as Leitor;
+      const hoje = hojeEmBrasilia();
+      const agora = new Date();
+      let lista = escolhidos;
+      if (querFortes) {
+        const { linhas } = await calcularSugestoes(leitor, contaId, null, null);
+        lista = linhas.filter((l) => l.strong).map((l) => ({ line_id: l.id, kind: l.candidates[0].kind, alvo_id: l.candidates[0].id }));
+      }
+      const gravados: ParConfirmadoView[] = [];
+      for (let i = 0; i < lista.length; i++) {
+        const par = lista[i];
+        const linha = await tx.emporioBankStatementLine.findFirst({ where: { id: par.line_id, bank_account_id: contaId } });
+        if (!linha) throw new RecusaDoPar(invalido(i, par.line_id, "a linha do extrato não existe nesta conta."));
+        if (linha.status !== "aberta") throw new RecusaDoPar(conflito(i, par.line_id, "a linha do extrato já foi casada ou ignorada."));
+        const alvo =
+          par.kind === "movimento"
+            ? await tx.cashMovement.findFirst({
+                where: { id: par.alvo_id, bank_account_id: contaId },
+                select: { id: true, direction: true, amount: true, occurred_at: true, reconciled_at: true, statement_line: { select: { id: true } } },
+              })
+            : await tx.cardReceivable.findFirst({
+                where: { id: par.alvo_id, bank_account_id: contaId, canceled_at: null, sale: { status: { not: "cancelada" } } },
+                select: { id: true, effective_on: true, effective_net: true, reconciled_at: true, statement_line: { select: { id: true } } },
+              });
+        if (!alvo) throw new RecusaDoPar(invalido(i, par.line_id, "o movimento ou a parcela não existe nesta conta, ou não pode mais casar."));
+        if (alvo.reconciled_at || alvo.statement_line) throw new RecusaDoPar(conflito(i, par.line_id, "o movimento ou a parcela já foi conferido com o banco."));
+        let alvoCent: number;
+        let alvoDia: string;
+        let alvoTexto: string;
+        if ("direction" in alvo) {
+          const c = centavos(decToNum(alvo.amount) ?? 0);
+          alvoCent = alvo.direction === "entrada" ? c : -c;
+          alvoDia = diaIsoEmBrasilia(alvo.occurred_at);
+          alvoTexto = "o movimento";
+        } else {
+          if (alvo.effective_on.getTime() > hoje.getTime()) throw new RecusaDoPar(invalido(i, par.line_id, "a parcela de cartão ainda não caiu."));
+          alvoCent = centavos(decToNum(alvo.effective_net) ?? 0);
+          alvoDia = diaDoDate(alvo.effective_on);
+          alvoTexto = "a parcela de cartão";
+        }
+        const linhaCent = centavos(decToNum(linha.amount) ?? 0);
+        const linhaDia = diaDoDate(linha.posted_on);
+        if (linhaCent !== alvoCent) throw new RecusaDoPar(invalido(i, par.line_id, `o valor de ${alvoTexto} não é o mesmo da linha do extrato.`));
+        if (Math.abs(dias(linhaDia, alvoDia)) > DIAS_DE_TOLERANCIA) {
+          throw new RecusaDoPar(invalido(i, par.line_id, `a data de ${alvoTexto} está a mais de ${DIAS_DE_TOLERANCIA} dias da linha do extrato.`));
+        }
+
+        const casou = await tx.emporioBankStatementLine.updateMany({
+          where: { id: linha.id, status: "aberta", cash_movement_id: null, card_receivable_id: null },
+          data: {
+            status: "casada",
+            ...(par.kind === "movimento" ? { cash_movement_id: alvo.id } : { card_receivable_id: alvo.id }),
+            matched_by_user_id: ator.id,
+            matched_at: agora,
+          },
+        });
+        if (casou.count === 0) throw new RecusaDoPar(conflito(i, par.line_id, "a linha do extrato acabou de ser casada por outra pessoa."));
+        const carimbo = { reconciled_at: agora, reconciled_by_user_id: ator.id, reconciled_source: "ofx" as const };
+        const carimbou =
+          par.kind === "movimento"
+            ? await tx.cashMovement.updateMany({ where: { id: alvo.id, reconciled_at: null }, data: carimbo })
+            : await tx.cardReceivable.updateMany({ where: { id: alvo.id, reconciled_at: null }, data: { ...carimbo, confirmed_net: reais(alvoCent) } });
+        if (carimbou.count === 0) throw new RecusaDoPar(conflito(i, par.line_id, "o movimento ou a parcela acabou de ser conferido por outra pessoa."));
+        await registrarNoHistorico(tx, ator, {
+          action: "conciliacao.casar",
+          target_type: "conta",
+          target_id: contaId,
+          summary: `Casou a linha do extrato ${linha.description ?? linha.fitid} (${dinheiro(reais(linhaCent))} de ${diaBr(linhaDia)}) com ${alvoTexto} de ${diaBr(alvoDia)}`,
+        });
+        gravados.push({
+          line_id: linha.id,
+          cash_movement_id: par.kind === "movimento" ? alvo.id : null,
+          card_receivable_id: par.kind === "cartao" ? alvo.id : null,
+        });
+      }
+      return gravados;
+    });
+    return ok({ confirmed: feitos.length, pairs: feitos });
+  } catch (err) {
+    if (err instanceof RecusaDoPar) return err.recusa;
+    if ((err as { code?: unknown })?.code === "P2002" || isSerializableConflict(err)) {
+      return fail("PAIR_CONFLICT", "Outra pessoa confirmou um destes pares ao mesmo tempo. Recarregue as sugestões e tente de novo.", 409, "pairs");
+    }
+    throw err;
+  }
+}
+
+const LINHA_NAO_ACHADA = () => fail("NOT_FOUND", "Linha do extrato não encontrada nesta conta.", 404, "line_id");
+
+/**
+ * Desfaz o par da linha casada (e o carimbo do alvo, só se veio do OFX: carimbo manual ou antigo nunca sai por aqui)
+ * ou devolve a linha ignorada a aberta.
+ */
+export async function desfazerParAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  contaId: string,
+  lineId: string,
+): Promise<ActionResult<{ id: string; status: "aberta" }>> {
+  const neg = await exigir(db, ator, "dinheiro", "conciliar o extrato do banco");
+  if (neg) return neg;
+  if (!(await contaExiste(db, contaId))) return CONTA_NAO_ACHADA();
+  if (typeof lineId !== "string" || !lineId.trim()) return LINHA_NAO_ACHADA();
+  const id = lineId.trim();
+
+  try {
+    await runSerializableTenantTransaction(db, async (tx) => {
+      const linha = await tx.emporioBankStatementLine.findFirst({ where: { id, bank_account_id: contaId } });
+      if (!linha) throw new RecusaDoPar(LINHA_NAO_ACHADA());
+      const resumo = `${linha.description ?? linha.fitid} (${dinheiro(decToNum(linha.amount) ?? 0)} de ${diaBr(diaDoDate(linha.posted_on))})`;
+      if (linha.status === "aberta") {
+        throw new RecusaDoPar(fail("LINE_OPEN", "Esta linha do extrato ainda está aberta: não há o que desfazer.", 409, "line_id"));
+      }
+      const volta = { status: "aberta" as const, cash_movement_id: null, card_receivable_id: null, ignored_reason: null, matched_by_user_id: null, matched_at: null };
+      const limpou = await tx.emporioBankStatementLine.updateMany({ where: { id, status: linha.status }, data: volta });
+      if (limpou.count === 0) throw new RecusaDoPar(fail("PAIR_CONFLICT", "A linha do extrato mudou enquanto você desfazia. Recarregue e tente de novo.", 409, "line_id"));
+      if (linha.status === "ignorada") {
+        await registrarNoHistorico(tx, ator, {
+          action: "conciliacao.desfazer_ignorada",
+          target_type: "conta",
+          target_id: contaId,
+          summary: `Voltou a aberta a linha do extrato ${resumo}, antes ignorada`,
+        });
+        return;
+      }
+      const limpa = { reconciled_at: null, reconciled_by_user_id: null, reconciled_source: null };
+      if (linha.cash_movement_id) {
+        await tx.cashMovement.updateMany({ where: { id: linha.cash_movement_id, reconciled_source: "ofx" }, data: limpa });
+      }
+      if (linha.card_receivable_id) {
+        await tx.cardReceivable.updateMany({ where: { id: linha.card_receivable_id, reconciled_source: "ofx" }, data: { ...limpa, confirmed_net: null } });
+      }
+      await registrarNoHistorico(tx, ator, {
+        action: "conciliacao.desfazer_par",
+        target_type: "conta",
+        target_id: contaId,
+        summary: `Desfez o par da linha do extrato ${resumo}`,
+      });
+    });
+  } catch (err) {
+    if (err instanceof RecusaDoPar) return err.recusa;
+    if (isSerializableConflict(err)) return fail("PAIR_CONFLICT", "A linha do extrato mudou enquanto você desfazia. Recarregue e tente de novo.", 409, "line_id");
+    throw err;
+  }
+  return ok({ id, status: "aberta" });
+}
+
+/** Marca a linha aberta como ignorada (a tarifa que o Tibé não lança, por exemplo), com o motivo. */
+export async function ignorarLinhaAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  contaId: string,
+  lineId: string,
+  input: { reason?: unknown },
+): Promise<ActionResult<{ id: string; status: "ignorada"; ignored_reason: string }>> {
+  const neg = await exigir(db, ator, "dinheiro", "conciliar o extrato do banco");
+  if (neg) return neg;
+  if (!(await contaExiste(db, contaId))) return CONTA_NAO_ACHADA();
+  if (typeof lineId !== "string" || !lineId.trim()) return LINHA_NAO_ACHADA();
+  const id = lineId.trim();
+  const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
+  if (motivo.length < 3 || motivo.length > 300) return fail("VALIDATION_ERROR", "Diga o motivo, de 3 a 300 caracteres.", 422, "reason");
+
+  try {
+    await runSerializableTenantTransaction(db, async (tx) => {
+      const linha = await tx.emporioBankStatementLine.findFirst({ where: { id, bank_account_id: contaId } });
+      if (!linha) throw new RecusaDoPar(LINHA_NAO_ACHADA());
+      if (linha.status !== "aberta") {
+        throw new RecusaDoPar(fail("LINE_NOT_OPEN", "Só se ignora uma linha aberta. Desfaça o par ou a decisão anterior primeiro.", 409, "line_id"));
+      }
+      const marcou = await tx.emporioBankStatementLine.updateMany({
+        where: { id, status: "aberta" },
+        data: { status: "ignorada", ignored_reason: motivo, matched_by_user_id: ator.id, matched_at: new Date() },
+      });
+      if (marcou.count === 0) throw new RecusaDoPar(fail("LINE_NOT_OPEN", "A linha do extrato mudou enquanto você a ignorava. Recarregue e tente de novo.", 409, "line_id"));
+      await registrarNoHistorico(tx, ator, {
+        action: "conciliacao.ignorar",
+        target_type: "conta",
+        target_id: contaId,
+        summary: `Ignorou a linha do extrato ${linha.description ?? linha.fitid} (${dinheiro(decToNum(linha.amount) ?? 0)} de ${diaBr(diaDoDate(linha.posted_on))}): ${motivo}`,
+      });
+    });
+  } catch (err) {
+    if (err instanceof RecusaDoPar) return err.recusa;
+    if (isSerializableConflict(err)) return fail("LINE_NOT_OPEN", "A linha do extrato mudou enquanto você a ignorava. Recarregue e tente de novo.", 409, "line_id");
+    throw err;
+  }
+  return ok({ id, status: "ignorada", ignored_reason: motivo });
 }

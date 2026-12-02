@@ -389,10 +389,20 @@ export async function desfazerConferenciaAction(
           ),
         );
       }
+      // Entrega 5: a parcela casada com uma linha do extrato (ou o ajuste dela) só solta pelo "desfazer" do par.
+      const casada = await tx.emporioBankStatementLine.findFirst({
+        where: { OR: [{ card_receivable_id: p.id }, { cash_movement: { card_receivable_id: p.id, origin: "ajuste_cartao" } }] },
+        select: { id: true },
+      });
+      if (casada) {
+        throw new AbortarConferencia(
+          fail("CASADA_NO_EXTRATO", "Esta parcela está casada com uma linha do extrato do banco: desfaça o par na conciliação primeiro.", 409, "id"),
+        );
+      }
       const antesCent = centavos(decToNum(p.confirmed_net) ?? decToNum(p.effective_net) ?? 0);
       const limpou = await tx.cardReceivable.updateMany({
         where: { id: p.id, reconciled_at: { not: null } },
-        data: { reconciled_at: null, reconciled_by_user_id: null, confirmed_net: null },
+        data: { reconciled_at: null, reconciled_by_user_id: null, reconciled_source: null, confirmed_net: null },
       });
       if (limpou.count === 0) {
         throw new AbortarConferencia(fail("NAO_CONFERIDA", "Esta parcela não está conferida.", 409, "id"));

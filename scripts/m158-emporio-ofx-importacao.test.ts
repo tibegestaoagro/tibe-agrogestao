@@ -125,6 +125,14 @@ async function main() {
     check("FITID repetido dentro do arquivo recusa", !fitidDuplo.ok && /mais de uma vez/.test(fitidDuplo.message), j(fitidDuplo));
     const lixo = lerOfx("isto nao e um ofx");
     check("texto qualquer recusa", !lixo.ok && lixo.status === 422);
+    for (const bruto of ["1.234", "10.005", "10,500", "1.234,567"]) {
+      const r = lerOfx(mini(stmt("20261105", bruto)));
+      check(`mais_de_2_casas_recusa_o_arquivo: TRNAMT ${bruto} vira 422 em file, com a frase das casas`, !r.ok && r.status === 422 && r.field === "file" && /2 casas decimais/.test(r.message), j(r));
+    }
+    const saldoCasas = lerOfx(mini(stmt("20261105", "1.00")).replace("</BANKTRANLIST>", "</BANKTRANLIST><LEDGERBAL><BALAMT>3.820,255<DTASOF>20261105</LEDGERBAL>"));
+    check("saldo com mais de 2 casas também recusa o arquivo", !saldoCasas.ok && saldoCasas.field === "file" && /2 casas decimais/.test(saldoCasas.message), j(saldoCasas));
+    const duasCasas = lerOfx(mini(stmt("20261105", "1.5") + stmt("20261105", "-0,07").replace("X1", "X2")));
+    check("1 e 2 casas continuam valendo", duasCasas.ok && duasCasas.data.transactions[0].amount === 1.5 && duasCasas.data.transactions[1].amount === -0.07, j(duasCasas));
 
     // ------------------------------------------------------------------ o mundo
     const mkTenant = async (nome: string) => {
@@ -213,6 +221,15 @@ async function main() {
     const contaC = await mkConta("sem marcação");
     const rMal = await importar(tok, contaC.id, "malformado.ofx", arq("malformado.ofx"));
     check("malformado_recusa_sem_importar_nada: 422 em file, e a conta nem ganhou identificador", erroDe(rMal, 422, "file") && (await P.emporioBankStatementLine.count({ where: { bank_account_id: contaC.id } })) === 0 && (await P.emporioBankStatementImport.count({ where: { bank_account_id: contaC.id } })) === 0 && (await P.bankAccount.findUnique({ where: { id: contaC.id } })).ofx_account_ref === null, j(rMal.corpo));
+
+    const contaRace = await mkConta("corrida");
+    const [rc1, rc2] = await Promise.all([
+      importar(tok, contaRace.id, "corrida-1.ofx", arq("bradesco-sgml.ofx")),
+      importar(tok, contaRace.id, "corrida-2.ofx", arq("bradesco-sgml.ofx")),
+    ]);
+    const stRace = [rc1.status, rc2.status].sort();
+    check("dois_envios_simultaneos_do_mesmo_arquivo: um 201 e um 409 IMPORT_REPEATED, nunca 500", stRace[0] === 201 && stRace[1] === 409 && [rc1, rc2].some((r) => erroDe(r, 409, "file", "IMPORT_REPEATED")), j([rc1.corpo, rc2.corpo]).slice(0, 300));
+    check("e a conta ficou com uma importação e 8 linhas", (await P.emporioBankStatementImport.count({ where: { bank_account_id: contaRace.id } })) === 1 && (await P.emporioBankStatementLine.count({ where: { bank_account_id: contaRace.id } })) === 8);
 
     console.log("\n6. tamanho, validação e permissão");
     const grande = await importar(tok, contaC.id, "grande.ofx", `${arq("bradesco-sgml.ofx")}\n<!-- ${"x".repeat(2 * 1024 * 1024)} -->`);

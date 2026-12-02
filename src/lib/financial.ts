@@ -38,7 +38,7 @@ export type FinancialEntryCreateClient = {
   };
 };
 
-function isSerializableConflict(error: unknown): boolean {
+export function isSerializableConflict(error: unknown): boolean {
   const candidate = error as {
     code?: string;
     cause?: { originalCode?: string; kind?: string };
