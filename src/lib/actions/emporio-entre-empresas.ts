@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { fail, ok, type ActionResult } from "@/lib/actions/types";
-import { exigir } from "@/lib/emporio/papel";
+import { exigir, exigirUma } from "@/lib/emporio/papel";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { decToNum } from "@/lib/serialize";
 import { idDoCentroDeSistema, empresaUnica } from "@/lib/emporio/estrutura";
@@ -689,4 +689,122 @@ export async function estornarDevolucaoEntreEmpresasAction(
     }
     throw err;
   }
+}
+
+// ---------------------------------------------------------------------------
+// C59: a posição entre empresas (RF-FIN-018)
+// ---------------------------------------------------------------------------
+
+export type TotaisDaPosicao = { original: number; settled: number; open: number; overdue: number };
+
+export type TituloDaPosicao = {
+  entry_id: string;
+  direction: "receber" | "pagar";
+  installment_no: number | null;
+  due_date: string | null;
+  amount: number;
+  open: number;
+  payments: { id: string; amount: number; paid_at: string; reversed: boolean }[];
+};
+
+export type ParDaPosicao = {
+  company: { id: string; name: string };
+  counterparty: { id: string; name: string };
+  rights: TotaisDaPosicao;
+  obligations: TotaisDaPosicao;
+  /** Direitos em aberto menos obrigações em aberto. Os dois lados nunca se compensam nos totais. */
+  net: number;
+  titles: TituloDaPosicao[];
+};
+
+export type PosicaoEntreEmpresasView = { today: string; until: string; company_id: string | null; pairs: ParDaPosicao[] };
+
+/**
+ * C59: um par por (empresa, contraparte), com direitos (a receber) e obrigações (a pagar) entre empresas. O aberto é
+ * sempre o valor menos a soma das baixas (o estorno é baixa negativa); nada é gravado. Vencido é o aberto com vencimento
+ * antes de `ate` (padrão: hoje em Brasília). Título cancelado fica de fora. Nunca compensa um lado com o outro.
+ */
+export async function lerPosicaoEntreEmpresasAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: { company_id?: string; ate?: string } = {},
+): Promise<ActionResult<PosicaoEntreEmpresasView>> {
+  const neg = await exigirUma(db, ator, ["entre_empresas", "dinheiro"], "ver a posição entre empresas");
+  if (neg) return neg;
+  const hojeTxt = hojeEmBrasilia().toISOString().slice(0, 10);
+  const ate = typeof input?.ate === "string" && input.ate.trim() ? input.ate.trim() : hojeTxt;
+  if (!dataIsoValida(ate)) return fail("VALIDATION_ERROR", "Informe a data (AAAA-MM-DD).", 422, "ate");
+  const empresaId = typeof input?.company_id === "string" && input.company_id.trim() ? input.company_id.trim() : null;
+  if (empresaId && !(await db.emporioCompany.findFirst({ where: { id: empresaId }, select: { id: true } }))) {
+    return fail("NOT_FOUND", "Empresa não encontrada.", 404, "company_id");
+  }
+
+  const titulos = await db.financialEntry.findMany({
+    where: {
+      emporio_counterparty_company_id: { not: null },
+      emporio_company_id: empresaId ?? { not: null },
+      status: { not: "cancelled" },
+    },
+    select: {
+      id: true,
+      entry_type: true,
+      amount: true,
+      due_date: true,
+      emporio_installment_no: true,
+      emporio_company_id: true,
+      emporio_counterparty_company_id: true,
+      payments: { select: { id: true, amount: true, paid_at: true, reversed_at: true }, orderBy: [{ paid_at: "asc" }, { id: "asc" }] },
+    },
+    orderBy: [{ due_date: "asc" }, { emporio_installment_no: "asc" }, { id: "asc" }],
+  });
+
+  const ids = [...new Set(titulos.flatMap((t) => [t.emporio_company_id, t.emporio_counterparty_company_id]).filter((x): x is string => !!x))];
+  const empresas = ids.length ? await db.emporioCompany.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
+  const nome = (id: string) => ({ id, name: empresas.find((e) => e.id === id)?.name ?? "" });
+
+  type Acc = { original: number; settled: number; open: number; overdue: number };
+  const zero = (): Acc => ({ original: 0, settled: 0, open: 0, overdue: 0 });
+  const grupos = new Map<string, { company: string; counterparty: string; rights: Acc; obligations: Acc; titles: TituloDaPosicao[] }>();
+  for (const t of titulos) {
+    const empresa = t.emporio_company_id as string;
+    const contra = t.emporio_counterparty_company_id as string;
+    const k = `${empresa}|${contra}`;
+    const g = grupos.get(k) ?? { company: empresa, counterparty: contra, rights: zero(), obligations: zero(), titles: [] };
+    grupos.set(k, g);
+    const original = centavos(decToNum(t.amount) ?? 0);
+    const pago = centavos(pagoLiquido(t.payments));
+    const aberto = original - pago;
+    const vencimento = t.due_date ? t.due_date.toISOString().slice(0, 10) : null;
+    const lado = t.entry_type === "income" ? g.rights : g.obligations;
+    lado.original += original;
+    lado.settled += pago;
+    lado.open += aberto;
+    if (aberto > 0 && vencimento !== null && vencimento < ate) lado.overdue += aberto;
+    g.titles.push({
+      entry_id: t.id,
+      direction: t.entry_type === "income" ? "receber" : "pagar",
+      installment_no: t.emporio_installment_no ?? null,
+      due_date: vencimento,
+      amount: original / 100,
+      open: aberto / 100,
+      payments: t.payments.map((p) => ({
+        id: p.id,
+        amount: decToNum(p.amount) ?? 0,
+        paid_at: p.paid_at.toISOString(),
+        reversed: p.reversed_at !== null,
+      })),
+    });
+  }
+  const view = (a: Acc): TotaisDaPosicao => ({ original: a.original / 100, settled: a.settled / 100, open: a.open / 100, overdue: a.overdue / 100 });
+  const pairs = [...grupos.values()]
+    .map((g): ParDaPosicao => ({
+      company: nome(g.company),
+      counterparty: nome(g.counterparty),
+      rights: view(g.rights),
+      obligations: view(g.obligations),
+      net: (g.rights.open - g.obligations.open) / 100,
+      titles: g.titles,
+    }))
+    .sort((a, b) => a.company.name.localeCompare(b.company.name, "pt-BR") || a.counterparty.name.localeCompare(b.counterparty.name, "pt-BR"));
+  return ok({ today: hojeTxt, until: ate, company_id: empresaId, pairs });
 }

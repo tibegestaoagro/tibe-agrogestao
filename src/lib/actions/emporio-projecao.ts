@@ -3,6 +3,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { exigir } from "@/lib/emporio/papel";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { pagoLiquido } from "@/lib/emporio/baixas";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
 import { dataCalendario, diaIsoEmBrasilia, ehDataCalendario, inicioDoDiaEmSaoPaulo, somarDiasCalendario } from "@/lib/dia-calendario";
 import { CRITERIOS_AUTOMATICOS, ehCriterioAutomatico } from "@/lib/emporio/rateio";
@@ -111,6 +112,8 @@ async function lerFontesDoFluxo(
     contasAgendadas: Set<string> | null;
     /** A baixa agendada é da conta, e a conta é da rede: só entra sem loja escolhida. */
     comContas: boolean;
+    /** C58: a empresa escolhida; só com ela os títulos entre empresas entram. */
+    empresaId?: string | null;
     hoje: Date;
     /** O último dia da janela, incluído (um instante à meia-noite UTC do dia). */
     fimDaJanela: Date;
@@ -206,6 +209,30 @@ async function lerFontesDoFluxo(
     const d = c.expected_on ?? c.due_date;
     if (!d) continue;
     lancar(d, centavos(c.open_amount), "entries", "payables");
+  }
+
+  // C58: o título entre empresas (sem loja) só entra com a empresa escolhida, e só o dela. Sem filtro as duas pontas se
+  // anulam e ficam de fora; com loja escolhida ele também fica de fora, porque não tem loja. O aberto é o valor menos a
+  // soma das baixas (o estorno é baixa negativa).
+  if (ctx.empresaId && !lojaId) {
+    const entreEmpresas = await db.financialEntry.findMany({
+      where: {
+        emporio_company_id: ctx.empresaId,
+        emporio_counterparty_company_id: { not: null },
+        status: "pending",
+        OR: [{ due_date: { not: null } }, { expected_on: { not: null } }],
+      },
+      select: { entry_type: true, amount: true, due_date: true, expected_on: true, payments: { select: { amount: true } } },
+    });
+    for (const e of entreEmpresas) {
+      const d = e.expected_on ?? e.due_date;
+      if (!d) continue;
+      const aberto = centavos(decToNum(e.amount) ?? 0) - centavos(pagoLiquido(e.payments));
+      if (aberto <= 0) continue;
+      const dd = dia(d);
+      if (dd > ultimoDia) continue;
+      lancar(dd, aberto, e.entry_type === "income" ? "fiado" : "entries", e.entry_type === "income" ? "receivables" : "payables");
+    }
   }
 
   // C42: a despesa fixa estimada é saída; o recorrente a receber estimado é entrada (na coluna do fiado, a conta a
@@ -508,6 +535,7 @@ export async function lerFluxoDeCaixaAction(
     lojasDoRecorte: recorte ? escopo : undefined,
     contasAgendadas: contaSet,
     comContas: true,
+    empresaId: typeof input.company_id === "string" && input.company_id.trim() ? input.company_id.trim() : null,
     hoje,
     fimDaJanela: ate >= hojeTxt ? dataCalendario(ate) : hoje,
   });

@@ -2219,6 +2219,14 @@ export const GROUPS: Group[] = [
       },
       {
         method: "GET",
+        path: "/api/v1/emporio/finance/intercompany/position",
+        auth: "Sessão · emporio:read · Dono, Financeiro e quem tem o dinheiro (403 para os demais)",
+        description: "Entrega 4c-1: a posição entre empresas, por par (empresa, contraparte), sem compensar. Cada par traz `rights` (a receber) e `obligations` (a pagar) com `original`, `settled` (soma das baixas, o estorno é baixa negativa), `open` e `overdue` (aberto com vencimento antes de `ate`), `net` (direitos em aberto menos obrigações em aberto) e a lista `titles` com as baixas e os estornos. Filtros: `company_id` (só os pares dessa empresa; inexistente: 404 em `company_id`) e `ate` (AAAA-MM-DD, padrão hoje em Brasília; inválido: 422 em `ate`). `format=csv` baixa uma linha por título. Título cancelado fica de fora.",
+        response: `200
+{ "data": { "today": "2026-12-02", "until": "2026-12-02", "company_id": null, "pairs": [{ "company": { "id": "cl...", "name": "Matriz" }, "counterparty": { "id": "cl...", "name": "Filial" }, "rights": { "original": 1000, "settled": 200, "open": 800, "overdue": 0 }, "obligations": { "original": 0, "settled": 0, "open": 0, "overdue": 0 }, "net": 800, "titles": [{ "entry_id": "cl...", "direction": "receber", "installment_no": 1, "due_date": "2026-12-12", "amount": 600, "open": 400, "payments": [{ "id": "cl...", "amount": 200, "paid_at": "2026-12-02T15:00:00.000Z", "reversed": false }] }] }] }, "meta": {} }`,
+      },
+      {
+        method: "GET",
         path: "/api/v1/emporio/cash/counts",
         auth: "Sessão · emporio:read · quem tem a loja no vínculo",
         description: "Histórico das conferências de gaveta, da mais recente. Filtros: `establishment_id`, `limit`. Paginação (desde 18/11/2026): `page` (padrão 1; além da última devolve a última), `per_page` (20, 40, 80 ou 100, padrão 20; outro valor: 422 em `per_page`) e `order` (`desc`, o padrão, ou `asc`, pela data da conferência; outro valor: 422 em `order`). Sem `page` nem `per_page`, o `limit` antigo (máximo 500) continua valendo como tamanho da primeira página. O `meta` traz `total` (as linhas do filtro, antes de paginar), `page` (a efetiva) e `per_page`.",
