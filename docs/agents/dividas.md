@@ -394,11 +394,14 @@ C50, R1 e R2).
   inteiro (a tela avisa).
 - A sugestão de pares carrega todos os movimentos sem carimbo da conta a cada
   leitura: acompanhar em conta grande.
-- **Decidido pelo usuário em 02/12: tirar o termo "carimbo" da tela** (extrato,
-  conciliação, manual e roteiros que leem o texto), usando "conferido"
-  ("Marcar como conferidas", "Não conferidas", "Conferido à mão", "Conferido
-  pelo OFX"). Os nomes no código e na API (`reconciled_*`, `carimbo=sem`)
-  ficam.
+- ~~Tirar o termo "carimbo" da tela~~: **feito em 02/12** (commit `cb57bc8b`,
+  branch `ambiente-e-proximas`): "Marcar como conferidas", "Desfazer a
+  conferência das marcadas", "Não conferidas", "Conferido à mão", "Conferido
+  pelo OFX"; âncora do manual `conferir-em-lote`. Nomes no código e na API
+  (`reconciled_*`, `carimbo=sem`, a mensagem de `origem_carimbo`) ficam. Os
+  roteiros `emporio-ux-onda1` e `emporio-conciliacao` (passo 8c) reprovam
+  qualquer "carimb" no texto. O `emporio-financeiro-acordo` não roda (cenário
+  sem empresa, dívida 5.36).
 
 ### 5.39 Empório, Documento Mestre entrega 4b (fluxo por dia e recorrentes): o que ficou para depois
 

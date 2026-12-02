@@ -25,7 +25,7 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
 
 ## Estado atual
 
-- Atualizado em: 2026-12-01. **Frente em curso: Documento Mestre do Empório**
+- Atualizado em: 2026-12-02. **Frente em curso: Documento Mestre do Empório**
   (Agromax, 30/11; o `.docx` fica fora do git, em
   `docs/ajustes-financeiro-emporio/`, Q411). Desenho:
   [2026-11-30-emporio-financeiro-mestre-design.md](../superpowers/specs/2026-11-30-emporio-financeiro-mestre-design.md)
@@ -67,8 +67,14 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   (valem após reiniciar o Claude Code); `scripts/navegador.ts` lê
   `TIBE_CHROME_PERFIL` (branch `ambiente-e-proximas`, sem merge). Falta o
   usuário: exclusão do Defender e apagar as pastas velhas do C:.
-  **Próximo:** tirar o termo "carimbo" da tela, decidido pelo usuário em 02/12
-  (dívida 5.40), na branch `ambiente-e-proximas`; depois 4c, 6 ou 7.
+  **Termo "carimbo" fora da tela (02/12): pronto na branch
+  `ambiente-e-proximas`, SEM merge** (commit `cb57bc8b`; `tsc`, `check`,
+  `m136` e os roteiros `emporio-conciliacao` e `emporio-ux-onda1` verdes;
+  figura do extrato refeita). Junto: `_limpar-conta-do-seed.ts` apaga numa
+  passada só (`ffadd5ef`; antes, rodar o cenário do manual depois da
+  conciliação travava no CHECK da linha casada).
+  **Próximo:** merge da `ambiente-e-proximas` (precisa de autorização; só
+  texto, sem migração); depois 4c, 6 ou 7.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
@@ -193,8 +199,8 @@ celular. Missões 3 e 4 congeladas no classificador.
 
 ## Últimas rodadas
 
+- 02/12: termo "carimbo" fora da tela (dívida 5.40) e limpeza da conta do seed numa passada; branch `ambiente-e-proximas`, sem merge.
 - 01/12 (3): fatia 2b-1 do Documento Mestre (desconto, encargos, vários meios, lote; Q412) em produção (migração e merge autorizados na conversa).
 - 01/12 (2): Entrega 2a do Documento Mestre (baixa parcial, estorno, saldo negativo) em produção (migração e merge autorizados na conversa); plano da 2b.
 - 01/12: Entrega 1 do Documento Mestre (empresa e centros de custo) em produção (migração e merge autorizados na conversa); auditoria e plano da Entrega 2a.
 - 30/11: limpeza de `docs/` (segue no git; vídeos apagados); Documento Mestre do Empório: diagnóstico, desenho aprovado, roteiro e plano da Entrega 1, dívidas 2.78 a 2.97. Branch `ux-emporio`, sem merge, sem código.
-- 28/11 (2): onda 7 da UX do Empório (manual) em produção (merge e push autorizados na conversa).
