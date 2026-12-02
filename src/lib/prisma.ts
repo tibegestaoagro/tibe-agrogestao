@@ -81,6 +81,7 @@ export const TENANT_SCOPED_MODELS = new Set<string>([
   "SaleVariableExpense",
   "FixedExpenseTemplate",
   "FixedExpenseSplit",
+  "FixedExpenseAmountChange",
   "FixedExpenseOccurrence",
   "User",
   "Property",

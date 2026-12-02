@@ -60,7 +60,7 @@ const ACOES_QUE_SAEM = [
   "caixa.encerrar", "caixa.confirmar_entrega",
   "cheque.depositar", "cheque.compensar", "cheque.devolvido", "cheque.completar",
   "boleto.pagar", "boleto.fiado",
-  "despesa.fixa", "despesa.fixa.recalcular", "despesa.corrigir", "despesa.pagar", "despesa.avulsa.criar", "despesa.adiar", "despesa.cancelar",
+  "despesa.fixa", "despesa.fixa.recalcular", "despesa.fixa.valor", "despesa.fixa.valor_aplicar", "despesa.corrigir", "despesa.pagar", "despesa.avulsa.criar", "despesa.adiar", "despesa.cancelar",
   "franqueado.pagar",
 ];
 

@@ -5,7 +5,7 @@ import type {
   PosicaoPorLugarView,
   SemVencimentoView,
 } from "@/lib/actions/emporio-relatorios-financeiro";
-import type { FluxoProjetadoView } from "@/lib/actions/emporio-projecao";
+import type { FluxoProjetadoView, FluxoDeCaixaView } from "@/lib/actions/emporio-projecao";
 import type { ExtratoConsolidadoView } from "@/lib/actions/emporio-financeiro";
 
 import { reaisBr } from "@/lib/numero-br";
@@ -48,6 +48,7 @@ export type DadosDoRelatorio =
   | { tipo: "a-pagar"; r: APagarPorVencimentoView }
   | { tipo: "posicao"; r: PosicaoPorLugarView }
   | { tipo: "projecao"; r: FluxoProjetadoView }
+  | { tipo: "fluxo"; r: FluxoDeCaixaView }
   | { tipo: "extrato"; r: ExtratoConsolidadoView }
   | { tipo: "disponibilidades"; r: DisponibilidadesView };
 
@@ -56,6 +57,7 @@ export const TITULO_DO_RELATORIO = {
   "a-pagar": "A pagar por vencimento",
   posicao: "Posição de caixa por lugar",
   projecao: "Fluxo de caixa projetado",
+  fluxo: "Fluxo de caixa",
   extrato: "Extrato",
   disponibilidades: "Disponibilidades",
 } as const;
@@ -341,6 +343,80 @@ function Corpo({ d }: { d: DadosDoRelatorio }) {
           disponível {reaisBr(r.consolidated.available_total)}.
         </p>
         {r.consolidated.note && <p className="vazio">{r.consolidated.note}</p>}
+      </>
+    );
+  }
+  if (d.tipo === "fluxo") {
+    const { r } = d;
+    return (
+      <>
+        <p>
+          Saldo inicial (antes de {dmy(r.from)}): <b>{reaisBr(r.opening_balance)}</b>. Saldo final (em {dmy(r.to)}): <b>{reaisBr(r.closing_balance)}</b>.
+          Os dias que já passaram mostram o dinheiro que de fato entrou e saiu; de hoje em diante é projeção.
+        </p>
+        {r.critical_dates.length > 0 && (
+          <p className="neg">
+            Dias com saldo negativo ({r.critical_dates.length}):{" "}
+            {r.critical_dates
+              .slice(0, 30)
+              .map((c) => `${dmy(c.date)} ${reaisBr(c.closing_balance)}`)
+              .join(", ")}
+            {r.critical_dates.length > 30 ? ` e mais ${r.critical_dates.length - 30}` : ""}.
+          </p>
+        )}
+        <table>
+          <thead>
+            <tr>
+              <th>Período</th>
+              <th className="num">Entradas</th>
+              <th className="num">Saídas</th>
+              <th className="num">Saldo inicial</th>
+              <th className="num">Saldo final</th>
+              <th className="num">Menor saldo</th>
+              <th className="num">Maior saldo</th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.groups.map((g) => (
+              <tr key={`${g.from}-${g.to}`}>
+                <td>
+                  {g.label}
+                  {g.from !== g.to ? ` (${ddmm(g.from)} a ${ddmm(g.to)})` : ""}
+                </td>
+                <td className="num">{reaisBr(g.inflow)}</td>
+                <td className="num">{reaisBr(g.outflow)}</td>
+                <td className={g.opening_balance < 0 ? "num neg" : "num"}>{reaisBr(g.opening_balance)}</td>
+                <td className={g.closing_balance < 0 ? "num neg" : "num"}>
+                  {reaisBr(g.closing_balance)}
+                  {g.closing_balance < 0 ? " (negativo)" : ""}
+                </td>
+                <td className={g.min.balance < 0 ? "num neg" : "num"}>
+                  {reaisBr(g.min.balance)} em {ddmm(g.min.date)}
+                </td>
+                <td className={g.max.balance < 0 ? "num neg" : "num"}>
+                  {reaisBr(g.max.balance)} em {ddmm(g.max.date)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {r.overdue.count > 0 && (
+          <>
+            <h2>Atrasados sem previsão</h2>
+            <p>
+              {r.overdue.count} {r.overdue.count === 1 ? "conta" : "contas"} com a data já passada, fora dos dias e do saldo: a receber{" "}
+              <b>{reaisBr(r.overdue.receivables)}</b>, a pagar <b>{reaisBr(r.overdue.payables)}</b>.
+            </p>
+          </>
+        )}
+        <SemVencimento r={r.without_due} />
+        {r.notes.length > 0 && (
+          <ul>
+            {r.notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        )}
       </>
     );
   }

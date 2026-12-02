@@ -1245,6 +1245,7 @@ figura("despesas-fixas", "gestor", "/emporio/financeiro/pagar?aba=fixas", [
     (1, "M.B('Nova despesa fixa')", "o botao Nova despesa fixa"),
     (2, "M.TH('Rateio')", "a coluna Rateio"),
     (3, "document.querySelector('nav[aria-label=\"Abas do A pagar\"]')", "a barra de abas (Contas, Despesas fixas e Vendeu, Pagou)"),
+    (4, "M.Bs('Mudar valor')[0]", "o botao Mudar valor"),
 ], limite=4, hd=1100, hc=1700)
 
 
@@ -1366,15 +1367,13 @@ figura("financeiro-extrato", "dono", lambda: "/emporio/caixa?lugar=conta:" + id_
     (4, "M.Bs('Conferir com o banco')[0]", "o botao Conferir com o banco"),
 ], rolar="M.H('Extrato')", limite=8, hd=900, hc=1300)
 
-# O bloco Fluxo projetado e o ultimo da aba Dinheiro: a janela recorta a partir do titulo dele.
-FLUXO = "M.S('Fluxo projetado')"
+# O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
+# grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).
+FLUXO = "M.S('Fluxo de caixa')"
 
 
-def esperar_o_grafico_do_fluxo():
-    """O grafico nasce com altura zero e cresce depois: medir antes disso poe
-    as marcas 3 e 4 em cima do grafico e a foto sai cortada (28/11). Espera o
-    grafico ter altura e a tabela parar de descer."""
-    esperar(lambda: js("(() => { const s = document.querySelector('.recharts-surface'); return !!s && s.getBoundingClientRect().height > 50; })()"), 30)
+def esperar_a_tabela_do_fluxo():
+    """Espera a tabela do Fluxo de caixa existir e parar de descer."""
     topo = "(() => { const t = " + FLUXO.replace("M.", "window.__m.") + "; const th = t && t.querySelector('th'); return th ? Math.round(th.getBoundingClientRect().top + scrollY) : -1; })()"
     anterior = None
     for _ in range(20):
@@ -1384,12 +1383,14 @@ def esperar_o_grafico_do_fluxo():
         anterior = atual
         time.sleep(0.5)
     time.sleep(1)
-figura("financeiro-projecao", "dono", "/emporio/estatisticas?aba=dinheiro", [
-    (1, "document.querySelector('nav[aria-label=\"Janela da projeção\"]')", "os botoes 30, 60 e 90 dias"),
-    (2, "M.todos('p').find(p => M.norm(p.innerText).startsWith('saldo de hoje:'))", "o saldo de hoje"),
-    (3, "Array.from(" + FLUXO + ".querySelectorAll('th')).find(th => M.norm(th.innerText).startsWith('a receber'))", "a coluna A receber"),
-    (4, "Array.from(" + FLUXO + ".querySelectorAll('th')).find(th => M.norm(th.innerText).startsWith('saldo ao fim'))", "a coluna Saldo ao fim"),
-], rolar="M.H('Fluxo projetado')", antes=esperar_o_grafico_do_fluxo, hd=900, hc=1300)
+
+
+figura("financeiro-projecao", "dono", "/emporio/estatisticas?aba=dinheiro&agrupar=mes", [
+    (1, "document.querySelector('nav[aria-label=\"Agrupamento do fluxo de caixa\"]')", "os botoes de agrupamento"),
+    (2, "M.C('Saldo inicial (antes de')", "o saldo inicial e o final"),
+    (3, "Array.from(" + FLUXO + ".querySelectorAll('th')).find(th => M.norm(th.innerText).startsWith('menor saldo'))", "a coluna Menor saldo"),
+    (4, "Array.from(" + FLUXO + ".querySelectorAll('a')).find(a => M.norm(a.innerText) === 'baixar planilha')", "o botao Baixar planilha"),
+], rolar="M.H('Fluxo de caixa')", antes=esperar_a_tabela_do_fluxo, hd=900, hc=1300)
 
 figura("financeiro-relatorios", "dono", "/emporio/estatisticas?aba=dinheiro", [
     (1, "document.querySelector('[role=\"group\"][aria-label=\"Período\"]')", "o filtro de periodo"),

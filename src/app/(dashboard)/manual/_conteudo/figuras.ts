@@ -223,13 +223,13 @@ export const FIGURAS: Figura[] = [
     id: "financeiro-projecao",
     pagina: "/emporio/estatisticas?aba=dinheiro",
     papel: "dono",
-    legenda: "Estatísticas › Dinheiro: o fluxo projetado, o dinheiro que deve entrar e sair, semana a semana",
-    alt: "Aba Dinheiro das Estatísticas, no bloco Fluxo projetado, com os botões 30, 60 e 90 dias, o saldo de hoje e a tabela de semanas com o que entra, o que sai e o saldo ao fim",
+    legenda: "Estatísticas › Dinheiro: o fluxo de caixa, dia a dia, juntado por semana, mês ou trimestre",
+    alt: "Aba Dinheiro das Estatísticas, no bloco Fluxo de caixa, com os botões de agrupamento, o saldo inicial e o final do período e a tabela por mês com entradas, saídas, saldo inicial e final, menor e maior saldo",
     marcas: [
-      { numero: 1, alvo: "os botões 30, 60 e 90 dias", texto: "Escolha até onde olhar para a frente. A loja do topo fica." },
-      { numero: 2, alvo: "o saldo de hoje", texto: "O dinheiro que existe agora, somando gavetas, gerências e contas bancárias." },
-      { numero: 3, alvo: "a coluna A receber", texto: "Fiado, parcela de cartão e cheque que devem entrar naquela semana." },
-      { numero: 4, alvo: "a coluna Saldo ao fim", texto: "O saldo de hoje mais o que entra e menos o que sai, até o fim de cada semana." },
+      { numero: 1, alvo: "os botões de agrupamento", texto: "Dia, Semana, Mês, Trimestre, Semestre ou Ano: como juntar os dias. O período é o do filtro lá em cima." },
+      { numero: 2, alvo: "o saldo inicial e o final", texto: "O dinheiro que existia antes do primeiro dia e o que sobra no último, somando as contas e as gavetas." },
+      { numero: 3, alvo: "a coluna Menor saldo", texto: "O pior saldo de fim de dia de cada grupo, com a data. Saldo abaixo de zero ganha o selo e a palavra negativo." },
+      { numero: 4, alvo: "o botão Baixar planilha", texto: "Leva o período, o agrupamento e a empresa da tela. Imprimir ou salvar em PDF faz o mesmo numa folha A4." },
     ],
   },
   {
@@ -470,6 +470,7 @@ export const FIGURAS: Figura[] = [
       { numero: 1, alvo: "o botão Nova despesa fixa", texto: "Aluguel, luz, salário. Gera as contas dos próximos 12 meses." },
       { numero: 2, alvo: "a coluna Rateio da lista", texto: "Mostra como a despesa é dividida entre as lojas, em percentual ou em reais." },
       { numero: 3, alvo: "a aba Vendeu, Pagou", texto: "Despesas que nascem junto com a venda, como comissão e entrega. A aba Contas lista o que vence e paga várias de uma vez." },
+      { numero: 4, alvo: "o botão Mudar valor", texto: "Registra um reajuste a partir de um mês. As contas já criadas só mudam quando você confirma cada uma em Mudanças de valor." },
     ],
   },
   {

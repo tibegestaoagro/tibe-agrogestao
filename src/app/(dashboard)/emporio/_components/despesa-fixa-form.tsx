@@ -22,6 +22,8 @@ import { paraCampo, pctBr } from "./formato";
 import { ehCriterioAutomatico, type SplitKind } from "@/lib/emporio/rateio";
 import { RATEIO_ROTULO } from "./venda-rotulos";
 import { SeletorDeCentro } from "@/components/emporio/seletor-de-centro";
+import type { ClienteEscolhido } from "@/lib/emporio/cliente-escolhido";
+import { EscolherCliente } from "./escolher-cliente";
 
 /** O que cada critério automático usa como peso, na frase do formulário. */
 const BASE_DO_CRITERIO: Record<string, string> = {
@@ -30,9 +32,25 @@ const BASE_DO_CRITERIO: Record<string, string> = {
   funcionarios: "funcionários",
 };
 
-// Ordem visual, de cima para baixo. Os nomes são os da API (`fixed-expenses`).
-const ORDEM = ["name", "category", "cost_center_id", "amount", "due_day", "starts_on", "split_kind", "splits"] as const;
+// Ordem visual, de cima para baixo. Os nomes são os da API (`fixed-expenses`). `customer_id` e `other_name` só existem
+// no recorrente a receber (um por vez), e `advance_months` só nos critérios automáticos.
+const ORDEM = [
+  "name",
+  "kind",
+  "customer_id",
+  "other_name",
+  "category",
+  "cost_center_id",
+  "amount",
+  "due_day",
+  "starts_on",
+  "split_kind",
+  "advance_months",
+  "splits",
+] as const;
 type Campo = (typeof ORDEM)[number];
+
+type Devedor = "manter" | "cliente" | "outro";
 
 const cent = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
 
@@ -44,6 +62,12 @@ export type DespesaFixaParaEditar = {
   amount: number;
   due_day: number;
   split_kind: SplitKind;
+  /** C42: não muda depois de criada; aqui só se lê. */
+  kind: "pagar" | "receber";
+  customer_name: string | null;
+  other_name: string | null;
+  /** C40: meses à frente gerados ao acessar (0 a 12). */
+  advance_months: number;
   /** Nos manuais, a parte de cada loja; nos automáticos, a parte do mês (só leitura aqui). */
   splits: { establishment_id: string; value: number }[];
   /** Só nos automáticos: de onde vem o peso e os avisos de loja sem base. */
@@ -64,7 +88,10 @@ export function DespesaFixaForm({
   mesAtual,
   despesa,
   podeAutomatico,
+  tipoInicial = "pagar",
 }: {
+  /** Ao criar: o tipo com que o painel abre (o botão "Novo recorrente a receber" abre em `receber`). */
+  tipoInicial?: "pagar" | "receber";
   /** Verdadeiro quando o ator vê todas as lojas: só ele pode usar os critérios automáticos (o servidor recusa aos demais). */
   podeAutomatico: boolean;
   lojas: { id: string; name: string }[];
@@ -75,11 +102,17 @@ export function DespesaFixaForm({
 }) {
   const router = useRouter();
   const aviso = useAviso();
-  const err = useErrosDeFormulario(ORDEM, `fixa-${despesa?.id ?? "nova"}`);
+  const err = useErrosDeFormulario(ORDEM, `fixa-${despesa?.id ?? `nova-${tipoInicial}`}`);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  // O cliente escolhido vive à parte do `f`: carrega o cadastro inteiro e não se zera ao reabrir o painel.
+  const [cliente, setCliente] = useState<ClienteEscolhido | null>(null);
 
   const inicial = () => ({
+    kind: (despesa?.kind ?? tipoInicial) as "pagar" | "receber",
+    devedor: (despesa ? "manter" : "cliente") as Devedor,
+    outro: despesa?.other_name ?? "",
+    antecedencia: despesa ? String(despesa.advance_months) : "0",
     nome: despesa?.name ?? "",
     // A categoria que o servidor devolve é o próprio nome quando a pessoa não escreveu uma.
     categoria: despesa && despesa.category !== despesa.name ? despesa.category : "",
@@ -100,6 +133,7 @@ export function DespesaFixaForm({
   const set = (parcial: Partial<ReturnType<typeof inicial>>) => setF((a) => ({ ...a, ...parcial }));
 
   const automatico = ehCriterioAutomatico(f.tipo);
+  const receber = f.kind === "receber";
   // Quem não vê todas as lojas mantém o critério automático do modelo como está.
   const somenteLeitura = !podeAutomatico && !!despesa && ehCriterioAutomatico(despesa.split_kind);
   const valor = lerNumeroBr(f.valor);
@@ -116,6 +150,15 @@ export function DespesaFixaForm({
     const dia = lerNumeroBr(f.dia);
     if (dia === null || !Number.isInteger(dia) || dia < 1 || dia > 31) novos.due_day = "O dia do vencimento deve ser de 1 a 31.";
     if (!despesa && !f.inicio) novos.starts_on = "Escolha o mês em que a despesa começa.";
+    if (receber) {
+      if (f.devedor === "cliente" && !cliente) novos.customer_id = "Escolha o cliente.";
+      if (f.devedor === "outro" && !f.outro.trim()) novos.other_name = "Informe o nome de quem deve.";
+      if (!f.centro) novos.cost_center_id = "Escolha o subcentro de receita.";
+    }
+    const antecedencia = lerNumeroBr(f.antecedencia);
+    if (automatico && (antecedencia === null || !Number.isInteger(antecedencia) || antecedencia < 0 || antecedencia > 12)) {
+      novos.advance_months = "A antecedência deve ser de 0 a 12 meses.";
+    }
 
     const splits: { establishment_id: string; value: number }[] = [];
     let partesRuins = false;
@@ -151,18 +194,34 @@ export function DespesaFixaForm({
       due_day: dia,
       split_kind: f.tipo,
       splits: automatico ? [] : splits,
+      // Só o critério automático usa a antecedência (os manuais geram 12 meses de uma vez).
+      ...(automatico && antecedencia !== null ? { advance_months: antecedencia } : {}),
+      // O tipo é escolhido na criação e não muda; o devedor só vai quando há troca (ou na criação).
+      ...(receber && f.devedor === "cliente" && cliente ? { customer_id: cliente.id } : {}),
+      ...(receber && f.devedor === "outro" ? { other_name: f.outro.trim() } : {}),
     };
     const res = despesa
       ? await apiPatch(`/api/v1/emporio/fixed-expenses/${despesa.id}`, corpo)
-      : await apiPost("/api/v1/emporio/fixed-expenses", { ...corpo, starts_on: `${f.inicio}-01` });
+      : await apiPost("/api/v1/emporio/fixed-expenses", { ...corpo, kind: f.kind, starts_on: `${f.inicio}-01` });
     setLoading(false);
     if (!res.ok) {
       err.doServidor(res);
       return;
     }
-    aviso.sucesso(despesa ? "Despesa atualizada." : "Despesa cadastrada, com os próximos 12 meses gerados.");
+    aviso.sucesso(
+      despesa
+        ? receber
+          ? "Recorrente atualizado."
+          : "Despesa atualizada."
+        : receber
+          ? "Recorrente a receber cadastrado."
+          : "Despesa cadastrada, com os próximos 12 meses gerados.",
+    );
     setOpen(false);
-    if (!despesa) setF(inicial());
+    if (!despesa) {
+      setF(inicial());
+      setCliente(null);
+    }
     router.refresh();
   }
 
@@ -173,24 +232,41 @@ export function DespesaFixaForm({
           <Button variant="outline" size="sm">
             Editar
           </Button>
+        ) : tipoInicial === "receber" ? (
+          <Button variant="outline">Novo recorrente a receber</Button>
         ) : (
           <Button>Nova despesa fixa</Button>
         )
       }
-      title={despesa ? "Editar despesa fixa" : "Nova despesa fixa"}
+      title={
+        despesa
+          ? receber
+            ? "Editar recorrente a receber"
+            : "Editar despesa fixa"
+          : receber
+            ? "Novo recorrente a receber"
+            : "Nova despesa fixa"
+      }
       description={
         despesa
-          ? "Muda as contas dos meses que faltam e ainda não foram pagas. O que já foi pago não muda."
-          : "Gera a conta a pagar dos próximos 12 meses, uma por loja."
+          ? receber
+            ? "Muda as contas a receber dos meses que faltam e ainda não têm recebimento. O que já foi recebido não muda."
+            : "Muda as contas dos meses que faltam e ainda não foram pagas. O que já foi pago não muda."
+          : receber
+            ? "Gera uma conta a receber por loja e mês (aluguel que você cobra, por exemplo). Não gera venda."
+            : "Gera a conta a pagar dos próximos 12 meses, uma por loja."
       }
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) setF(inicial());
+        if (o) {
+          setF(inicial());
+          setCliente(null);
+        }
         if (!o) err.limparTudo();
       }}
       onSubmit={submit}
-      submitLabel={despesa ? "Salvar despesa" : "Cadastrar despesa"}
+      submitLabel={despesa ? "Salvar" : receber ? "Cadastrar recorrente" : "Cadastrar despesa"}
       pending={loading}
       error={err.global}
       focarCampoId={err.focarCampoId}
@@ -211,6 +287,111 @@ export function DespesaFixaForm({
         )}
       </Field>
 
+      <Field
+        label="Tipo"
+        id={err.idDe("kind")}
+        error={err.erros.kind}
+        hint={despesa ? "O tipo não muda depois de criado." : "A pagar é uma despesa; a receber é um valor que alguém paga todo mês."}
+      >
+        {({ id, ...aria }) =>
+          despesa ? (
+            <p id={id} tabIndex={-1} {...aria} className="text-sm text-texto">
+              {receber ? "A receber" : "A pagar"}
+            </p>
+          ) : (
+            <Select
+              value={f.kind}
+              onValueChange={(v) => {
+                if (v !== "pagar" && v !== "receber") return;
+                // O subcentro de uma despesa não serve para receita, e vice-versa.
+                set({ kind: v, centro: "" });
+                err.limparCampo("kind");
+                err.limparCampo("cost_center_id");
+              }}
+            >
+              <SelectTrigger id={id} {...aria}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="pagar">A pagar</SelectItem>
+                <SelectItem value="receber">A receber</SelectItem>
+              </SelectContent>
+            </Select>
+          )
+        }
+      </Field>
+
+      {receber && (
+        <>
+          <Field label="Quem vai pagar" id="fixa-devedor">
+            {({ id, ...aria }) => (
+              <Select
+                value={f.devedor}
+                onValueChange={(v) => {
+                  if (v !== "manter" && v !== "cliente" && v !== "outro") return;
+                  set({ devedor: v });
+                  err.limparCampo("customer_id");
+                  err.limparCampo("other_name");
+                }}
+              >
+                <SelectTrigger id={id} {...aria}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {despesa && (
+                    <SelectItem value="manter">
+                      Manter: {despesa.customer_name ?? despesa.other_name ?? "devedor atual"}
+                    </SelectItem>
+                  )}
+                  <SelectItem value="cliente">Cliente do Empório</SelectItem>
+                  <SelectItem value="outro">Outro (nome livre)</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+          </Field>
+
+          {f.devedor === "cliente" && (
+            <Field label="Cliente" required id={err.idDe("customer_id")} error={err.erros.customer_id}>
+              {(campo) => (
+                <EscolherCliente
+                  campo={campo}
+                  consumidorFinal={null}
+                  valor={cliente}
+                  permitirCadastro={false}
+                  onEscolher={(c) => {
+                    setCliente(c);
+                    err.limparCampo("customer_id");
+                  }}
+                />
+              )}
+            </Field>
+          )}
+
+          {f.devedor === "outro" && (
+            <Field
+              label="Nome de quem deve"
+              required
+              id={err.idDe("other_name")}
+              error={err.erros.other_name}
+              hint="Quem não é cliente cadastrado. As contas aparecem em A receber, sem ficha e sem limite de crédito."
+            >
+              {({ id, ...aria }) => (
+                <Input
+                  id={id}
+                  {...aria}
+                  maxLength={200}
+                  value={f.outro}
+                  onChange={(e) => {
+                    set({ outro: e.target.value });
+                    err.limparCampo("other_name");
+                  }}
+                />
+              )}
+            </Field>
+          )}
+        </>
+      )}
+
       <Field label="Categoria" id={err.idDe("category")} error={err.erros.category} hint="Se ficar em branco, usa o nome.">
         {({ id, ...aria }) => (
           <Input
@@ -226,15 +407,17 @@ export function DespesaFixaForm({
       </Field>
 
       <Field
-        label="Subcentro"
+        label={receber ? "Subcentro de receita" : "Subcentro"}
+        required={receber}
         id={err.idDe("cost_center_id")}
         error={err.erros.cost_center_id}
-        hint="Onde a despesa é classificada. Sem escolha, vai para A classificar."
+        hint={receber ? "Onde a receita é classificada." : "Onde a despesa é classificada. Sem escolha, vai para A classificar."}
       >
         {({ id, ...aria }) => (
           <SeletorDeCentro
-            tipo="despesa"
-            opcional
+            key={f.kind}
+            tipo={receber ? "receita" : "despesa"}
+            opcional={!receber}
             value={f.centro || null}
             id={id}
             ariaProps={aria}
@@ -374,6 +557,30 @@ export function DespesaFixaForm({
             </p>
           ))}
         </div>
+      )}
+
+      {automatico && (
+        <Field
+          label="Gerar com antecedência (meses)"
+          required
+          id={err.idDe("advance_months")}
+          error={err.erros.advance_months}
+          hint="De 0 a 12. Com 0, a conta de cada mês nasce no mês. Com 3, as contas dos próximos 3 meses já aparecem e entram no Fluxo de caixa."
+        >
+          {({ id, ...aria }) => (
+            <MoneyInput
+              id={id}
+              {...aria}
+              kind="quantidade"
+              hideEcho
+              value={f.antecedencia}
+              onValueChange={(v) => {
+                set({ antecedencia: v });
+                err.limparCampo("advance_months");
+              }}
+            />
+          )}
+        </Field>
       )}
 
       {!automatico && (

@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { DespesaFixaAcoes } from "./despesa-fixa-acoes";
 import { DespesaFixaForm } from "./despesa-fixa-form";
+import { DespesaFixaValor } from "./despesa-fixa-valor";
 import { pctBr } from "./formato";
 import { mesBr } from "./meses";
 import { RATEIO_ROTULO } from "./venda-rotulos";
@@ -24,7 +25,7 @@ export function DespesasFixasSecao({
   lojas: { id: string; name: string }[];
   podeAutomatico: boolean;
   mesesDeInicio: React.ComponentProps<typeof DespesaFixaForm>["mesesDeInicio"];
-  /** O mês atual por extenso (`textoDoMes`). */
+  /** O mês atual, "AAAA-MM" (`textoDoMes`). */
   mesAtual: string;
 }) {
   return (
@@ -32,11 +33,21 @@ export function DespesasFixasSecao({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-texto">Despesas fixas</h2>
         {lojas.length > 0 && (
-          <DespesaFixaForm podeAutomatico={podeAutomatico} lojas={lojas} mesesDeInicio={mesesDeInicio} mesAtual={mesAtual} />
+          <div className="flex flex-wrap gap-2">
+            <DespesaFixaForm podeAutomatico={podeAutomatico} lojas={lojas} mesesDeInicio={mesesDeInicio} mesAtual={mesAtual} />
+            <DespesaFixaForm
+              podeAutomatico={podeAutomatico}
+              lojas={lojas}
+              mesesDeInicio={mesesDeInicio}
+              mesAtual={mesAtual}
+              tipoInicial="receber"
+            />
+          </div>
         )}
       </div>
       <p className="text-sm text-texto-secundario">
-        Aluguel, contador, internet: cada uma gera a conta a pagar dos próximos 12 meses, dividida entre as lojas.
+        Aluguel, contador, internet: cada uma gera a conta a pagar dos próximos 12 meses, dividida entre as lojas. O recorrente a receber
+        faz o mesmo no sentido contrário: uma conta a receber por loja e mês, sem venda.
       </p>
       {fixas.length === 0 ? (
         <EmptyState titulo="Nenhuma despesa fixa">Cadastre as despesas que se repetem todo mês.</EmptyState>
@@ -56,10 +67,26 @@ export function DespesasFixasSecao({
               <TableRow key={d.id}>
                 <TableCell className="font-medium text-texto">
                   {d.name}
+                  {d.kind === "receber" && (
+                    <>
+                      {" "}
+                      <Badge variant="blue">A receber</Badge>
+                    </>
+                  )}
                   <span className="block text-xs font-normal text-texto-secundario">
                     Vence todo dia {d.due_day}
                     {d.category !== d.name ? `, ${d.category}` : ""}
                   </span>
+                  {d.kind === "receber" && (
+                    <span className="block text-xs font-normal text-texto-secundario">
+                      Quem paga: {d.customer_name ?? d.other_name ?? "-"}
+                    </span>
+                  )}
+                  {ehCriterioAutomatico(d.split_kind) && d.advance_months > 0 && (
+                    <span className="block text-xs font-normal text-texto-secundario">
+                      Gerada com {d.advance_months} {d.advance_months === 1 ? "mês" : "meses"} de antecedência
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell>{reaisBr(d.amount)}</TableCell>
                 <TableCell className="text-sm">
@@ -98,10 +125,22 @@ export function DespesasFixasSecao({
                         amount: d.amount,
                         due_day: d.due_day,
                         split_kind: d.split_kind,
+                        kind: d.kind,
+                        customer_name: d.customer_name,
+                        other_name: d.other_name,
+                        advance_months: d.advance_months,
                         splits: d.splits.map((s) => ({ establishment_id: s.establishment_id, value: s.value })),
                         base_label: d.base_label,
                         avisos: d.avisos,
                       }}
+                    />
+                    <DespesaFixaValor
+                      despesaId={d.id}
+                      nome={d.name}
+                      kind={d.kind}
+                      valorAtual={d.amount}
+                      mesesDeVigencia={mesesDeInicio.filter((m) => m.valor >= mesAtual)}
+                      mesAtual={mesAtual}
                     />
                     <DespesaFixaAcoes
                       despesaId={d.id}

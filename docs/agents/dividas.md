@@ -378,6 +378,27 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
 
+### 5.39 Empório, Documento Mestre entrega 4b (fluxo por dia e recorrentes): o que ficou para depois
+
+Triados em 02/12/2026 (juiz Sonnet 7/10; o achado do acordo foi corrigido).
+Plano `2026-12-02-emporio-mestre-entrega-4b-fluxo-e-recorrentes.md` (C37 a
+C42, R1 a R5).
+
+- Safra no fluxo fica para a Entrega 7 (precisa da configuração de safra).
+- O fluxo usa o filtro de período da aba Dinheiro (até 366 dias); a action
+  aceita 400.
+- O cartão projetado sem empresa segue a loja, e o realizado segue a conta:
+  só discorda quando a loja é do alcance do papel e a conta não é.
+- Renomear um modelo automático não recalcula mais as partes pelas bases de
+  hoje (efeito da R1); a descrição de conta a receber aberta de mês anterior
+  à janela não acompanha o nome novo.
+- A nota de estimativa do fluxo diz só "Despesas fixas", e o recorrente a
+  receber estimado cai na coluna do fiado da visão semanal.
+- O link antigo da projeção ainda copia `dias`, que o fluxo ignora (a `m134`
+  confere).
+- Cenários que criam empresa (Pro, Tes, Fx) pedem `npm run navegador --
+  --limpar` no fim, senão os outros cenários recusam a loja.
+
 ### 5.38 Empório, Documento Mestre entrega 4a (tesouraria): o que ficou para depois
 
 Triados em 02/12/2026 (juiz Sonnet 8/10, os dois achados corrigidos). Plano

@@ -12,7 +12,8 @@ import {
   lerPosicaoPorLugarAction,
   lerDisponibilidadesAction,
 } from "@/lib/actions/emporio-relatorios-financeiro";
-import { lerFluxoProjetadoAction } from "@/lib/actions/emporio-projecao";
+import { lerFluxoProjetadoAction, lerFluxoDeCaixaAction } from "@/lib/actions/emporio-projecao";
+import { AGRUPAMENTOS_DO_FLUXO, type AgrupamentoDoFluxo } from "@/lib/emporio/projecao";
 import { lerExtratoConsolidadoAction, MAXIMO_DE_LUGARES_DO_EXTRATO } from "@/lib/actions/emporio-financeiro";
 import { listarEmpresasAction } from "@/lib/actions/emporio-empresas";
 import {
@@ -35,6 +36,14 @@ import { lerMes, mesAtualEmBrasilia, primeiroDia, textoDoMes } from "@/lib/empor
 export const metadata = { title: "Imprimir relatório" };
 
 const dmy = (iso: string) => iso.split("-").reverse().join("/");
+const ROTULO_DO_AGRUPAR: Record<AgrupamentoDoFluxo, string> = {
+  dia: "dia",
+  semana: "semana",
+  mes: "mês",
+  trimestre: "trimestre",
+  semestre: "semestre",
+  ano: "ano",
+};
 
 /**
  * `/emporio/imprimir/relatorio/<tipo>?loja=&de=&ate=&dias=`: a mesma leitura das
@@ -45,7 +54,7 @@ export default async function ImprimirRelatorioPage({
   searchParams,
 }: {
   params: Promise<{ tipo: string }>;
-  searchParams: Promise<{ loja?: string; de?: string; ate?: string; dias?: string; medida?: string; mes?: string; lugares?: string; empresa?: string }>;
+  searchParams: Promise<{ loja?: string; de?: string; ate?: string; dias?: string; agrupar?: string; medida?: string; mes?: string; lugares?: string; empresa?: string }>;
 }) {
   const user = await requireFeaturePage("emporio");
   const { tipo } = await params;
@@ -111,7 +120,7 @@ export default async function ImprimirRelatorioPage({
   let periodo: string | null = null;
 
   // Entrega 4a: a empresa escolhida na tela (`?empresa=`) vai ao servidor como `company_id`; sem acesso à lista ou desconhecida, vale "todas".
-  const empresasRes = tipo === "extrato" || tipo === "disponibilidades" ? await listarEmpresasAction(db, user) : null;
+  const empresasRes = tipo === "extrato" || tipo === "disponibilidades" || tipo === "fluxo" ? await listarEmpresasAction(db, user) : null;
   const empresaEscolhida = empresasRes && empresasRes.ok ? empresasRes.data.find((e) => e.id === q.empresa) : undefined;
   const recorteTexto = empresaEscolhida ? empresaEscolhida.name : "Todas as empresas";
 
@@ -157,6 +166,20 @@ export default async function ImprimirRelatorioPage({
     if (!res.ok) notFound();
     dados = { tipo, r: res.data };
     periodo = `Posição de ${dmy(hoje)}`;
+  } else if (tipo === "fluxo") {
+    const periodo4b = periodoDasEstatisticas({ de: q.de, ate: q.ate }, hojeEmBrasiliaData());
+    const agrupar: AgrupamentoDoFluxo = (AGRUPAMENTOS_DO_FLUXO as readonly string[]).includes(q.agrupar ?? "")
+      ? (q.agrupar as AgrupamentoDoFluxo)
+      : "dia";
+    const res = await lerFluxoDeCaixaAction(db, user, {
+      de: periodo4b.de,
+      ate: periodo4b.ate,
+      agrupar,
+      company_id: empresaEscolhida?.id,
+    });
+    if (!res.ok) notFound();
+    dados = { tipo, r: res.data };
+    periodo = `Fluxo de ${dmy(periodo4b.de)} a ${dmy(periodo4b.ate)}, por ${ROTULO_DO_AGRUPAR[agrupar]}`;
   } else {
     const dias = q.dias === "60" ? 60 : q.dias === "90" ? 90 : 30;
     const res = await lerFluxoProjetadoAction(db, user, { establishment_id: estab, days: dias });
@@ -172,7 +195,7 @@ export default async function ImprimirRelatorioPage({
       </div>
       <RelatorioFinanceiroA4
         d={dados}
-        loja={tipo === "extrato" || tipo === "disponibilidades" ? recorteTexto : lojaEscolhida ? lojaEscolhida.name : "Todas as lojas"}
+        loja={tipo === "extrato" || tipo === "disponibilidades" || tipo === "fluxo" ? recorteTexto : lojaEscolhida ? lojaEscolhida.name : "Todas as lojas"}
         periodo={periodo}
         emitidoEm={hoje}
       />

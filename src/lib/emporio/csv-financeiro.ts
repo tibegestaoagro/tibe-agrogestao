@@ -1,7 +1,7 @@
 import { diaBr, gerarCsv, type ColunaCsv } from "@/lib/csv";
 import type { AReceberPorIdadeView, APagarPorVencimentoCsvView, DisponibilidadesView, PosicaoPorLugarView } from "@/lib/actions/emporio-relatorios-financeiro";
 import type { ExtratoConsolidadoView } from "@/lib/actions/emporio-financeiro";
-import type { FluxoProjetadoView } from "@/lib/actions/emporio-projecao";
+import type { FluxoDeCaixaView, FluxoProjetadoView } from "@/lib/actions/emporio-projecao";
 
 /** As planilhas dos relatórios do dinheiro (Q269): só montam linhas do que a action já devolveu. */
 
@@ -173,6 +173,65 @@ export function csvDoExtrato(v: ExtratoConsolidadoView): string {
     { titulo: "Saída", valor: (l) => l.saida },
     { titulo: "Saldo corrido", valor: (l) => l.saldo },
     { titulo: "Interna", valor: (l) => l.interna },
+  ];
+  return gerarCsv(colunas, linhas);
+}
+
+/**
+ * C37: o fluxo de caixa por dia, uma linha por grupo (dia, semana, mês...), com o saldo inicial, as entradas, as saídas,
+ * o saldo final e o menor e o maior saldo de fim de dia (com a data). Depois, os blocos que ficam fora dos dias (C38):
+ * os atrasados sem previsão e as contas sem vencimento, sem saldo.
+ */
+export function csvDoFluxoDeCaixa(v: FluxoDeCaixaView): string {
+  type L = {
+    periodo: string;
+    de: string;
+    ate: string;
+    inicial: number | null;
+    entradas: number | null;
+    saidas: number | null;
+    final: number | null;
+    menor: number | null;
+    dataMenor: string;
+    maior: number | null;
+    dataMaior: string;
+  };
+  const vazia: L = { periodo: "", de: "", ate: "", inicial: null, entradas: null, saidas: null, final: null, menor: null, dataMenor: "", maior: null, dataMaior: "" };
+  const linhas: L[] = v.groups.map((g) => ({
+    periodo: g.label,
+    de: diaBr(g.from),
+    ate: diaBr(g.to),
+    inicial: g.opening_balance,
+    entradas: g.inflow,
+    saidas: g.outflow,
+    final: g.closing_balance,
+    menor: g.min.balance,
+    dataMenor: diaBr(g.min.date),
+    maior: g.max.balance,
+    dataMaior: diaBr(g.max.date),
+  }));
+  if (v.overdue.count > 0) {
+    linhas.push({ ...vazia, periodo: "Atrasados sem previsão", entradas: v.overdue.receivables, saidas: v.overdue.payables });
+  }
+  if (v.without_due.count > 0) {
+    linhas.push({ ...vazia, periodo: `Sem vencimento (${v.without_due.count} conta(s))`, saidas: v.without_due.total });
+  }
+  if (v.critical_dates.length > 0) {
+    linhas.push({ ...vazia, periodo: `Nota: saldo negativo em ${v.critical_dates.map((d) => diaBr(d.date)).join(", ")}` });
+  }
+  for (const nota of v.notes) linhas.push({ ...vazia, periodo: `Nota: ${nota}` });
+  const colunas: ColunaCsv<L>[] = [
+    { titulo: "Período", valor: (l) => l.periodo },
+    { titulo: "De", valor: (l) => l.de },
+    { titulo: "Até", valor: (l) => l.ate },
+    { titulo: "Saldo inicial", valor: (l) => l.inicial },
+    { titulo: "Entradas", valor: (l) => l.entradas },
+    { titulo: "Saídas", valor: (l) => l.saidas },
+    { titulo: "Saldo final", valor: (l) => l.final },
+    { titulo: "Menor saldo", valor: (l) => l.menor },
+    { titulo: "Data do menor saldo", valor: (l) => l.dataMenor },
+    { titulo: "Maior saldo", valor: (l) => l.maior },
+    { titulo: "Data do maior saldo", valor: (l) => l.dataMaior },
   ];
   return gerarCsv(colunas, linhas);
 }

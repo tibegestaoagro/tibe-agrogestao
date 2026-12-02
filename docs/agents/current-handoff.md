@@ -57,18 +57,17 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   Da Mata e Central do Milho; "Max Dias Agromax" em verificação pelo usuário.
   Mensagem com 2.98 a 2.103 enviada pelo usuário à Laiza em 01/12, 14:08.
 
-  **Entrega 3 (cheques): EM PRODUÇÃO desde 01/12** (migração
-  `20261202150000_emporio_cheques` no Neon e merge `fada00e5`, autorizados;
-  Vercel e CI verdes). Plano `2026-12-01-emporio-mestre-entrega-3-cheques.md`
-  (C22 a C27; R1 a R6 em `historico/2026-12.md`). Suítes `m148` a `m150`;
-  roteiro `emporio-cheques`; sobras na dívida 5.37.
+  **Entregas 3 (cheques) e 4a (tesouraria): EM PRODUÇÃO** (merges `fada00e5`
+  e `f2ad020b`; suítes `m148` a `m154`; detalhe em `historico/2026-12.md`;
+  dívidas 5.37 e 5.38).
 
-  **Entrega 4a (tesouraria): PRONTA na branch `emporio-mestre-4a`, NÃO em
-  produção.** Plano `2026-12-01-emporio-mestre-entrega-4a-tesouraria.md`
-  (C28 a C36; R1 a R5 em `historico/2026-12.md`). Suítes `m151` a `m154`;
-  roteiro `emporio-tesouraria`; juiz 8/10; `test:all` 156/157; ensaio com
-  ROLLBACK passou; dívida 5.38. **Próximo:** autorização (migração
-  `20261202170000_emporio_tesouraria`, merge, push); depois, o plano da 4b.
+  **Entrega 4b (fluxo por dia e recorrentes): PRONTA na branch
+  `emporio-mestre-4b`, NÃO em produção** (plano
+  `2026-12-02-emporio-mestre-entrega-4b-fluxo-e-recorrentes.md`; suítes
+  `m155` a `m157`; juiz 7/10, achado corrigido; ensaio com ROLLBACK passou;
+  dívida 5.39). **Próximo:** autorização (migração
+  `20261202180000_emporio_fluxo_e_recorrentes`, merge, push); depois, a 4c
+  espera a 2.98 da Agromax.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;

@@ -500,7 +500,7 @@ export function ParteDeAPagar() {
           <>Em <strong>Ajustes</strong> e <strong>Lojas</strong>, preencha a <strong>Área (m²)</strong> e os <strong>Funcionários</strong> de cada loja. O Financeiro também pode preencher esses dois campos.</>,
           <>Em <strong>Despesas fixas</strong>, cadastre a despesa e, em <strong>Dividir entre as lojas</strong>, escolha <strong>Proporcional ao faturamento</strong>, <strong>Por área (m²)</strong> ou <strong>Por funcionários</strong>. Não precisa digitar a parte de cada loja.</>,
           "A despesa é dividida entre todas as lojas ativas. No faturamento, vale o que cada loja vendeu no mês anterior.",
-          "Só a conta do mês atual é criada de uma vez. A de cada mês seguinte nasce quando o mês chega, com a divisão daquele momento.",
+          <>Só a conta do mês atual é criada de uma vez. A de cada mês seguinte nasce quando o mês chega, com a divisão daquele momento, a não ser que você peça antecedência (veja <strong>Gerar com antecedência</strong>, logo abaixo).</>,
           <>Na lista, a coluna <strong>Rateio</strong> mostra a parte de cada loja e avisa a loja que ficou sem base, por exemplo <strong>sem área cadastrada</strong>. Essa loja recebe zero.</>,
         ]}
         problemas={[
@@ -520,6 +520,68 @@ export function ParteDeAPagar() {
       >
         <Figura id="despesa-rateio-automatico" />
       </Tarefa>
+
+      <Subtitulo id="antecedencia">Gerar com antecedência</Subtitulo>
+      <Tarefa
+        paraQueServe="Ver no Fluxo de caixa a despesa dos próximos meses, mesmo no rateio automático, que só cria a conta quando o mês chega."
+        passos={[
+          <>Em <strong>Despesas fixas</strong>, abra a despesa de rateio automático em <strong>Editar</strong> (ou cadastre uma nova). O campo <strong>Gerar com antecedência (meses)</strong> só aparece quando o rateio é automático.</>,
+          <>Digite de 0 a 12. Com <strong>0</strong>, a conta de cada mês nasce no mês, como sempre. Com <strong>2</strong>, as contas do mês atual e dos dois seguintes já existem: são três meses, e a lista diz “Gerada com 2 meses de antecedência”.</>,
+          <>Clique em <strong>Salvar</strong>. As contas novas entram no <strong>Fluxo de caixa</strong> no dia do vencimento.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Voltei a antecedência para 0 e as contas dos meses seguintes continuam lá",
+            fazer: "É de propósito. Voltar para 0 só para de criar contas novas com antecedência: o que já nasceu não é apagado. Para tirar uma conta, cancele-a na aba Contas.",
+          },
+          {
+            quando: "Não encontro o campo de antecedência",
+            fazer: "Ele só existe no rateio automático (faturamento, área ou funcionários). Nos rateios em porcentagem ou em valor, as contas dos 12 meses já nascem de uma vez.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="mudar-valor">Mudar o valor de uma despesa fixa</Subtitulo>
+      <Tarefa
+        paraQueServe="Registrar um reajuste (do aluguel, do condomínio) a partir de um mês, sem mexer nas contas que já foram pagas."
+        passos={[
+          <>Na linha da despesa, clique em <strong>Mudar valor</strong>. Digite o <strong>Novo valor por mês</strong>, escolha em <strong>Vale a partir de</strong> o mês em que ele começa (do mês atual em diante) e escreva o <strong>Motivo</strong>, que fica no histórico.</>,
+          <>Clique em <strong>Registrar mudança</strong>. Os meses que ainda vão nascer já nascem com o valor novo. As contas que já existem <strong>não mudam sozinhas</strong>: o painel <strong>Mudanças de valor</strong> abre com a lista delas.</>,
+          <>Cada conta aberta mostra “valor atual para valor novo” e o botão <strong>Aplicar</strong>. Clique em <strong>Aplicar</strong> só nas que quiser mudar: uma de cada vez. A conta atualizada passa a dizer “já está com o valor novo”.</>,
+          <>A conta que já tem pagamento fica marcada como <strong>não alterada: já tem pagamento</strong> e não tem botão: o valor dela nunca muda. Para ver o histórico de novo, clique em <strong>Mudanças de valor</strong> na linha.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Aparece “Já existe uma mudança de valor para esse mês”",
+            fazer: "Só cabe uma mudança por mês em cada despesa. Escolha outro mês em Vale a partir de.",
+          },
+          {
+            quando: "Cliquei em Aplicar e a conta não mudou",
+            fazer: "Ela recebeu um pagamento no meio do caminho. A lista é lida de novo e a conta passa a aparecer como não alterada.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="recorrente-a-receber">Recorrente a receber</Subtitulo>
+      <Tarefa
+        paraQueServe="Cadastrar o que alguém paga a você todo mês, como o aluguel de uma barraca, e ver o dinheiro no A receber e no Fluxo de caixa."
+        passos={[
+          <>Em <strong>Despesas fixas</strong>, clique em <strong>Novo recorrente a receber</strong>. O painel já vem com o <strong>Tipo</strong> A receber.</>,
+          <>Digite o <strong>Nome</strong>. Em <strong>Quem vai pagar</strong>, escolha <strong>Cliente do Empório</strong> e procure o cliente, ou escolha <strong>Outro (nome livre)</strong> e digite o nome de quem deve (não precisa ser cliente cadastrado).</>,
+          <>Escolha o <strong>Subcentro de receita</strong>, que é obrigatório, e preencha o <strong>Valor por mês</strong>, o <strong>Dia do vencimento</strong>, o mês em <strong>Começa em</strong> e a parte de cada loja.</>,
+          <>Clique em <strong>Cadastrar recorrente</strong>. O sistema cria uma conta a receber por loja e por mês, com o nome de quem deve. Elas aparecem em <strong>A receber</strong> e no <strong>Fluxo de caixa</strong>, no dia do vencimento.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Quero que isso apareça como venda",
+            fazer: "Não aparece: o recorrente a receber nunca gera venda, nem entra no Resultado da Loja. Ele vale no que a pessoa deve, no A receber e no fluxo.",
+          },
+          {
+            quando: "Preciso trocar o tipo ou quem paga",
+            fazer: "O tipo não muda depois de criado. Em Editar, “Manter” deixa quem paga como está, e trocar pede escolher de novo.",
+          },
+        ]}
+      />
 
       <Subtitulo id="vendeu-pagou">Vendeu, Pagou</Subtitulo>
       <Tarefa
@@ -669,16 +731,21 @@ export function ParteDeEstatisticas() {
           <><strong>A receber por idade</strong> mostra cada cliente com o que deve em dia e o que está vencido há 1 a 15 dias, 16 a 30 dias ou mais de 30.</>,
           <><strong>A pagar por vencimento</strong> junta as contas dos próximos 30 dias por semana e por nome. O que já venceu fica na primeira semana, com a marca <strong>Vencido</strong>. As contas sem data de vencimento ficam no quadro <strong>Sem vencimento</strong>, fora das semanas.</>,
           <><strong>Posição de caixa por lugar</strong> mostra o saldo de hoje de cada gaveta, gerência e conta, e o que entrou e saiu no período do filtro.</>,
-          <>Em <strong>Fluxo projetado</strong>, escolha <strong>30 dias</strong>, <strong>60 dias</strong> ou <strong>90 dias</strong>. No alto está o <strong>Saldo de hoje</strong>: a soma do dinheiro de todas as gavetas, gerências e contas bancárias.</>,
-          <>O gráfico traz uma linha com o saldo ao fim de cada semana. A semana em que o saldo fica abaixo de zero ganha um ponto vermelho, e a frase diz quantas semanas ficam negativas: é o aviso de que o dinheiro aperta.</>,
-          <>Cada semana mostra o que deve entrar (fiado, parcela de cartão e cheque) e o que deve sair (contas a pagar e despesas fixas). A última coluna é o saldo ao fim da semana. A data de cada conta é a <strong>previsão</strong>, quando há, e o vencimento quando não há. Cheque e boleto que já venceram entram na <strong>Semana 1</strong>, porque ainda precisam ser recebidos.</>,
-          <>O fiado e a conta a pagar cuja data já passou, sem previsão que a leve para a frente, não entram em semana nenhuma: ficam na faixa <strong>Atrasados sem previsão</strong>, logo abaixo da tabela, com a quantidade e o total a receber e a pagar. Essa faixa fica <strong>fora do saldo projetado</strong>. Clique em <strong>Prever</strong> na conta (veja <Link className="underline" href={`${B}/dinheiro#previsao`}>Dinheiro</Link>) e ela volta para a semana da data prevista.</>,
-          <>Cada relatório tem dois botões. <strong>Baixar planilha</strong> entrega um arquivo que o Excel abre sem ajuste (colunas separadas por ponto e vírgula, números com vírgula e datas no formato dia/mês/ano). <strong>Imprimir ou salvar em PDF</strong> abre uma folha A4 em outra aba, com o nome da loja e a data de emissão: clique em <strong>Imprimir</strong> e escolha a impressora ou “Salvar como PDF”.</>,
+          <>O último bloco é o <strong>Fluxo de caixa</strong>, dia a dia. Ele usa o período do filtro lá em cima (<strong>Hoje</strong>, <strong>7 dias</strong>, <strong>Este mês</strong> ou <strong>Escolher datas</strong>, até 366 dias, e pode olhar para a frente). Os dias que já passaram mostram o dinheiro que de fato entrou e saiu; de hoje em diante é projeção. No alto vêm o <strong>Saldo inicial</strong>, antes do primeiro dia, e o <strong>Saldo final</strong>, no último.</>,
+          <>Os botões <strong>Dia</strong>, <strong>Semana</strong>, <strong>Mês</strong>, <strong>Trimestre</strong>, <strong>Semestre</strong> e <strong>Ano</strong> escolhem como juntar os dias. Cada linha mostra as <strong>Entradas</strong>, as <strong>Saídas</strong>, o saldo inicial e o final do grupo, e o <strong>Menor saldo</strong> e o <strong>Maior saldo</strong> de fim de dia, cada um com a data em que aconteceu. A soma dos grupos é sempre a soma dos dias.</>,
+          <>O dia em que o saldo fica abaixo de zero é um <strong>dia crítico</strong>. A faixa vermelha <strong>dias com saldo negativo</strong> lista os primeiros doze (e diz “e mais” quantos faltam), a linha do grupo ganha o selo <strong>saldo negativo</strong>, e o valor traz a palavra “(negativo)” escrita: é o aviso de que o dinheiro aperta, e a data em que isso começa.</>,
+          <>A transferência entre duas contas da mesma empresa não aparece: o dinheiro só mudou de lugar. Quem tem mais de uma empresa escolhe a empresa em <strong>Empresa</strong>, acima dos botões, e o fluxo passa a contar só as contas e lojas dela.</>,
+          <>A data de cada conta no futuro é a <strong>previsão</strong>, quando há, e o vencimento quando não há. O fiado e a conta a pagar cuja data já passou, sem previsão que a leve para a frente, não entram em dia nenhum: ficam na faixa <strong>Atrasados sem previsão</strong>, logo abaixo da tabela, com a quantidade e o total a receber e a pagar. Essa faixa fica <strong>fora do saldo projetado</strong>. Clique em <strong>Prever</strong> na conta (veja <Link className="underline" href={`${B}/dinheiro#previsao`}>Dinheiro</Link>) e ela volta para o dia da data prevista. A conta sem vencimento fica no quadro <strong>Sem vencimento</strong>.</>,
+          <>Cada relatório tem dois botões. <strong>Baixar planilha</strong> entrega um arquivo que o Excel abre sem ajuste (colunas separadas por ponto e vírgula, números com vírgula e datas no formato dia/mês/ano). <strong>Imprimir ou salvar em PDF</strong> abre uma folha A4 em outra aba, com o nome da empresa e a data de emissão: clique em <strong>Imprimir</strong> e escolha a impressora ou “Salvar como PDF”. No fluxo de caixa, os dois levam o período, o agrupamento e a empresa que estão na tela.</>,
         ]}
         problemas={[
           {
-            quando: "Os números não mudam quando escolho outro período",
-            fazer: "É de propósito. O a receber, o a pagar e o fluxo olham de hoje para a frente. Só a posição por lugar usa o período do filtro.",
+            quando: "Os números do a receber e do a pagar não mudam quando escolho outro período",
+            fazer: "É de propósito. O a receber e o a pagar olham de hoje para a frente. Usam o período do filtro a posição por lugar e o fluxo de caixa.",
+          },
+          {
+            quando: "O fluxo recusa o período",
+            fazer: "O período vai até 366 dias, e a data final até 400 dias depois de hoje. Escolha datas mais curtas, ou agrupe por mês para ver um intervalo longo.",
           },
           {
             quando: "A despesa fixa dos meses seguintes vem com a marca “estimativa”",
@@ -742,7 +809,7 @@ export function ParteDeEstatisticas() {
         problemas={[
           {
             quando: "A folha sai com datas diferentes das que escolhi",
-            fazer: "A pagar por vencimento e Fluxo projetado olham sempre os próximos 30 dias, a partir de hoje.",
+            fazer: "A pagar por vencimento olha sempre os próximos 30 dias, a partir de hoje. O Fluxo de caixa usa o período do filtro.",
           },
         ]}
       />

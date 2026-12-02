@@ -1,12 +1,14 @@
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { somarDiasCalendario, dataCalendario } from "@/lib/dia-calendario";
 import { lerAReceberPorIdadeAction, lerAPagarPorVencimentoAction, lerPosicaoPorLugarAction } from "@/lib/actions/emporio-relatorios-financeiro";
-import { lerFluxoProjetadoAction } from "@/lib/actions/emporio-projecao";
+import { lerFluxoDeCaixaAction } from "@/lib/actions/emporio-projecao";
+import type { AgrupamentoDoFluxo } from "@/lib/emporio/projecao";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RelatorioAcoes, consulta } from "./relatorio-acoes";
 import { idDoClientePadrao } from "./cliente-padrao";
 import { AReceberPorIdadeBloco, APagarPorVencimentoBloco, PosicaoPorLugarBloco } from "./financeiro-relatorios";
-import { FluxoProjetadoTabela, ProjecaoJanelas } from "./financeiro-projecao";
+import { FluxoDeCaixaTabela, FluxoAgrupamentos } from "./financeiro-projecao";
+import { EmpresaFiltro } from "./empresa-filtro";
 
 const API = "/api/v1/emporio/finance/reports";
 const IMPRIMIR = "/emporio/imprimir/relatorio";
@@ -17,7 +19,8 @@ const falhou = (titulo: string, message: string) => <EmptyState titulo={titulo}>
 
 /**
  * A aba Dinheiro das Estatísticas (só `dinheiro`): a receber por idade, a pagar dos próximos 30 dias, a posição
- * de caixa no período do filtro e o fluxo projetado. Os três que olham para a frente ignoram o período.
+ * de caixa no período do filtro e o fluxo de caixa por dia. O a receber e o a pagar olham para a frente e ignoram o
+ * período; o fluxo de caixa usa o período escolhido.
  */
 export async function EstatisticasDinheiro({
   db,
@@ -27,7 +30,9 @@ export async function EstatisticasDinheiro({
   ate,
   periodoNaUrl,
   loja,
-  dias,
+  agrupar,
+  empresas,
+  empresa,
 }: {
   db: TenantPrismaClient;
   user: Parameters<typeof lerAReceberPorIdadeAction>[1];
@@ -38,7 +43,10 @@ export async function EstatisticasDinheiro({
   /** O período veio da URL: os botões de janela o preservam. */
   periodoNaUrl: boolean;
   loja: string;
-  dias: 30 | 60 | 90;
+  agrupar: AgrupamentoDoFluxo;
+  /** As empresas ativas da conta (o seletor só aparece com mais de uma) e a escolhida na URL ("" = todas). */
+  empresas: { id: string; name: string }[];
+  empresa: string;
 }) {
   const estab = loja || undefined;
   const pagarAte = somarDiasCalendario(hoje, 30);
@@ -47,15 +55,13 @@ export async function EstatisticasDinheiro({
     lerAReceberPorIdadeAction(db, user, { establishment_id: estab }),
     lerAPagarPorVencimentoAction(db, user, { establishment_id: estab, de: dataCalendario(hoje), ate: dataCalendario(pagarAte) }),
     lerPosicaoPorLugarAction(db, user, { establishment_id: estab, de: dataCalendario(de), ate: dataCalendario(ate) }),
-    lerFluxoProjetadoAction(db, user, { establishment_id: estab, days: dias }),
+    lerFluxoDeCaixaAction(db, user, { de, ate, agrupar, company_id: empresa || undefined }),
   ]);
 
-  const hrefJanela = (d: number) => {
-    const q = new URLSearchParams({ aba: "dinheiro", dias: String(d) });
-    if (periodoNaUrl) {
-      q.set("de", de);
-      q.set("ate", ate);
-    }
+  const periodoDaUrl: Record<string, string> = periodoNaUrl ? { de, ate } : {};
+  const hrefAgrupar = (a: AgrupamentoDoFluxo) => {
+    const q = new URLSearchParams({ aba: "dinheiro", agrupar: a, ...periodoDaUrl });
+    if (empresa) q.set("empresa", empresa);
     return `/emporio/estatisticas?${q.toString()}`;
   };
 
@@ -100,19 +106,28 @@ export async function EstatisticasDinheiro({
       )}
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-texto">Fluxo projetado</h2>
-        <Nota>{SO_PARA_FRENTE}</Nota>
-        <ProjecaoJanelas dias={dias} hrefDe={hrefJanela} />
+        <h2 className="text-lg font-semibold text-texto">Fluxo de caixa</h2>
+        <Nota>
+          Os dias que já passaram mostram o dinheiro que de fato entrou e saiu; de hoje em diante é projeção. Usa o período escolhido lá em
+          cima (até 366 dias) e todas as lojas da empresa, não só a do seletor.
+        </Nota>
+        <EmpresaFiltro
+          empresas={empresas}
+          empresa={empresa}
+          caminho="/emporio/estatisticas"
+          preservar={{ aba: "dinheiro", agrupar, ...periodoDaUrl }}
+        />
+        <FluxoAgrupamentos agrupar={agrupar} hrefDe={hrefAgrupar} />
         {fluxo.ok ? (
           <>
             <RelatorioAcoes
-              csvHref={`/api/v1/emporio/finance/projection${consulta({ establishment_id: estab, days: dias, format: "csv" })}`}
-              imprimirHref={`${IMPRIMIR}/projecao${consulta({ loja: estab, dias })}`}
+              csvHref={`/api/v1/emporio/finance/cash-flow${consulta({ de, ate, agrupar, company_id: empresa, format: "csv" })}`}
+              imprimirHref={`${IMPRIMIR}/fluxo${consulta({ de, ate, agrupar, empresa })}`}
             />
-            <FluxoProjetadoTabela fluxo={fluxo.data} />
+            <FluxoDeCaixaTabela fluxo={fluxo.data} />
           </>
         ) : (
-          falhou("Não foi possível montar a projeção", fluxo.message)
+          falhou("Não foi possível montar o fluxo de caixa", fluxo.message)
         )}
       </section>
     </div>
