@@ -62,9 +62,17 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   02/12 nas dívidas 2.98, 2.99, 2.101 e 2.103 e na spec §11. O usuário
   mandou à Laiza em 02/12 a mensagem de confirmação (loja "AGROMAX", contas
   por CNPJ, planilha); planilha: esperar a aprovação (decisão do usuário).
-  **Próximo:** quando a Agromax confirmar, o usuário cadastra as empresas e
-  move lojas e contas pelas telas; frente seguinte: 4c, 6 ou 7, à escolha
-  do usuário. Nada sem merge.
+  **Entrega 4c-1 (transferência entre empresas, devolução, posição; Q414 a
+  Q416): PRONTA na branch `ambiente-e-proximas`, SEM merge e SEM migração no
+  Neon** (commits `5a0bbfb6` a `74a7e913`; suítes `m161` a `m163`; roteiro
+  `emporio-entre-empresas` 82 ok; `test:all` 165/166, só a `m121` do início
+  do mês; juiz Sonnet 6/10, achado corrigido; dívida 5.41). Migração em duas:
+  `20261203115900` (enum, aditiva) e `20261203120000`; a principal só se
+  ensaia com ROLLBACK depois da do enum confirmada. Falta, com autorização:
+  aplicar a do enum no Neon, ensaiar a principal, aplicá-la, merge e push.
+  **Próximo:** essa autorização; depois 4c-2 (encontro de contas), 4c-3
+  (juros e multa desligados), Entrega 6 e Entrega 7 (ordem do usuário). A
+  Agromax ainda confirma loja "AGROMAX", contas por CNPJ e planilha.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
