@@ -67,7 +67,9 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
 
   **Próximo (usuário, 02/12: "siga com a entrega 4b"):** executar o plano
   `2026-12-02-emporio-mestre-entrega-4b-fluxo-e-recorrentes.md` (C37 a C42)
-  na branch `emporio-mestre-4b`, suítes a partir da `m155`.
+  na branch `emporio-mestre-4b`. **Andamento:** Tasks 1 a 3 revisadas
+  (`21598395..7481f66c`, `m155`, `m156`); Task 4 (recorrente a receber) em
+  curso; ledger em `.superpowers/sdd/2026-12-02-emporio-mestre-entrega-4b-*`.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
