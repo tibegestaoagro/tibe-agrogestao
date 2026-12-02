@@ -826,11 +826,11 @@ model Establishment {
   area_m2              Decimal?           @db.Decimal(10, 2)
   employees_count      Int?
   /// Documento Mestre (Q398): a empresa (CNPJ) a que a loja pertence.
-  company_id           String?
+  company_id           String
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
-  company                   EmporioCompany?               @relation(fields: [company_id], references: [id], onDelete: SetNull)
+  company                   EmporioCompany                @relation(fields: [company_id], references: [id], onDelete: Restrict)
   tenant                    Tenant                        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   responsible               User?                         @relation("EstablishmentResponsible", fields: [responsible_user_id], references: [id], onDelete: SetNull)
   pix_bank_account          BankAccount?                  @relation("EstablishmentPixAccount", fields: [pix_bank_account_id], references: [id], onDelete: SetNull)
@@ -1252,13 +1252,13 @@ model BankAccount {
   /// listadas em `pix_establishments`.
   pix_all_establishments Boolean   @default(true)
   /// Documento Mestre (Q398): a empresa dona da conta, mesmo quando o CNPJ da conta difere.
-  company_id             String?
+  company_id             String
   archived_at            DateTime?
   created_by_user_id     String?
   created_at             DateTime  @default(now())
   updated_at             DateTime  @updatedAt
 
-  company             EmporioCompany?               @relation(fields: [company_id], references: [id], onDelete: SetNull)
+  company             EmporioCompany                @relation(fields: [company_id], references: [id], onDelete: Restrict)
   tenant              Tenant                        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   pix_establishments  BankAccountPixEstablishment[]
   pix_of              Establishment[]               @relation("EstablishmentPixAccount")

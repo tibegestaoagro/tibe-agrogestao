@@ -38,8 +38,12 @@ VALUES ('ensaio_cli_recurso_emporio', 'ensaio_cli_conta', 'emporio', true, now()
 INSERT INTO "User" (id, tenant_id, name, email, password_hash, role)
 VALUES ('ensaio_cli_dono', 'ensaio_cli_conta', 'Dono do Ensaio', 'ensaio.clientes@ensaio.invalid', 'sem-senha-ensaio', 'OWNER');
 
-INSERT INTO "Establishment" (id, tenant_id, name, kind, updated_at)
-VALUES ('ensaio_cli_loja', 'ensaio_cli_conta', 'Loja do Ensaio', 'ponto_venda', now());
+-- A empresa da loja (company_id é obrigatório desde a Entrega 1b do Documento Mestre).
+INSERT INTO "EmporioCompany" (id, tenant_id, name, updated_at)
+VALUES ('ensaio_cli_empresa', 'ensaio_cli_conta', 'Empresa do Ensaio', now());
+
+INSERT INTO "Establishment" (id, tenant_id, company_id, name, kind, updated_at)
+VALUES ('ensaio_cli_loja', 'ensaio_cli_conta', 'ensaio_cli_empresa', 'Loja do Ensaio', 'ponto_venda', now());
 
 -- O caixa da loja, para receber o fiado em dinheiro na conferência de tela.
 INSERT INTO "CashRegister" (id, tenant_id, establishment_id, number)

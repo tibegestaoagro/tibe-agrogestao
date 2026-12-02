@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 
 exigirBancoLocal();
 
@@ -109,7 +110,7 @@ async function montar(rotulo: string): Promise<Mundo> {
   if (!imp.ok) throw new Error(`implantar: ${j(imp)}`);
   await abrirTurnoDeTeste(db, owner, L1);
   const reg = (await db.cashRegister.findFirst({ where: { establishment_id: L1, number: 1 } }))?.id as string;
-  const conta = (await prisma.bankAccount.create({ data: { tenant_id: t.id, name: `M108 Banco ${rotulo}` } })).id;
+  const conta = (await prisma.bankAccount.create({ data: { tenant_id: t.id, company_id: await empresaDeTeste(t.id), name: `M108 Banco ${rotulo}` } })).id;
 
   const tok = {} as Mundo["tok"];
   const pares: [keyof Mundo["tok"], Usuario][] = [["owner", owner], ["gestor", gestor], ["vend", vend]];

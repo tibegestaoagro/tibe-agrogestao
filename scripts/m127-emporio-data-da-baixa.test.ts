@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 exigirBancoLocal();
@@ -99,7 +100,7 @@ async function secao3() {
     const reg = (await db.cashRegister.findFirst({ where: { establishment_id: loja, number: 1 } })).id as string;
     const cliente = (await cru.emporioCustomer.create({ data: { tenant_id: t.id, name: "M127b Cliente" } })).id as string;
     await Cli.garantirConsumidorFinal(db);
-    const conta = (await prisma.bankAccount.create({ data: { tenant_id: t.id, name: "M127b Banco" } })).id as string;
+    const conta = (await prisma.bankAccount.create({ data: { tenant_id: t.id, company_id: await empresaDeTeste(t.id), name: "M127b Banco" } })).id as string;
 
     const tok: Record<string, string> = {};
     for (const [k, u] of [["owner", owner], ["fin", fin], ["vend", vend], ["gestor", gestor], ["gestorOutro", gestorOutro]] as const) {
@@ -341,7 +342,7 @@ async function secao4() {
     const reg = (await db.cashRegister.findFirst({ where: { establishment_id: loja, number: 1 } })).id as string;
     const cliente = (await cru.emporioCustomer.create({ data: { tenant_id: t.id, name: "M127c Cliente" } })).id as string;
     await Cli.garantirConsumidorFinal(db);
-    const conta = (await prisma.bankAccount.create({ data: { tenant_id: t.id, name: "M127c Banco", receives_pix: true, pix_all_establishments: true } })).id as string;
+    const conta = (await prisma.bankAccount.create({ data: { tenant_id: t.id, company_id: await empresaDeTeste(t.id), name: "M127c Banco", receives_pix: true, pix_all_establishments: true } })).id as string;
 
     const tok: Record<string, string> = {};
     for (const [k, u] of [["owner", owner], ["fin", fin], ["vend", vend], ["dono2", dono2]] as const) {
@@ -549,7 +550,7 @@ async function secao5() {
     const reg = (await db.cashRegister.findFirst({ where: { establishment_id: loja, number: 1 } })).id as string;
     const cliente = (await cru.emporioCustomer.create({ data: { tenant_id: t.id, name: "M127e Cliente" } })).id as string;
     await Cli.garantirConsumidorFinal(db);
-    const conta = (await prisma.bankAccount.create({ data: { tenant_id: t.id, name: "M127e Banco", receives_pix: true, pix_all_establishments: true } })).id as string;
+    const conta = (await prisma.bankAccount.create({ data: { tenant_id: t.id, company_id: await empresaDeTeste(t.id), name: "M127e Banco", receives_pix: true, pix_all_establishments: true } })).id as string;
 
     const r0 = await rotaTok.POST(new Request("http://localhost/api/v1/auth/token", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: owner.email, password: SENHA }),
@@ -712,7 +713,7 @@ async function main() {
     const dono = { id: u.id, role: "OWNER" as const };
     const db = prismaForTenant(t.id);
     const loja = (await C.criarEstabelecimentoAction(db, dono, { name: "M127 Loja", kind: "ponto_venda" })).data;
-    const conta = await db.bankAccount.create({ data: scoped({ name: `M127 Conta ${stamp}` }) });
+    const conta = await db.bankAccount.create({ data: scoped({ company_id: await empresaDeTeste(t.id), name: `M127 Conta ${stamp}` }) });
     const meioDiaDeAmanha = new Date(amanha.getTime() + 15 * 3_600_000);
 
     await db.cashMovement.create({ data: scoped({ bank_account_id: conta.id, direction: "entrada", origin: "implantacao", amount: 100, occurred_at: new Date() }) });
@@ -763,7 +764,7 @@ async function main() {
       });
       check("pagar franqueado com paid_at de amanhã: 422 em paid_at", !pf.ok && pf.status === 422 && pf.field === "paid_at" && pf.message === "A data não pode ser futura.", j(pf));
     }
-    const conta2 = await db.bankAccount.create({ data: scoped({ name: `M127 Conta2 ${stamp}` }) });
+    const conta2 = await db.bankAccount.create({ data: scoped({ company_id: await empresaDeTeste(t.id), name: `M127 Conta2 ${stamp}` }) });
     const impl = await X.saldoInicialCaixaAction(db, dono, { bank_account_id: conta2.id, amount: 10, occurred_at: meioDiaDeAmanha });
     check("saldo inicial com occurred_at de amanhã: 422 em occurred_at", !impl.ok && impl.status === 422 && impl.field === "occurred_at" && impl.message === "A data não pode ser futura.", j(impl));
     check("a recusa não gravou o saldo inicial", (await db.cashMovement.count({ where: { bank_account_id: conta2.id } })) === 0);

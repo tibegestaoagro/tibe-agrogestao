@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 
 exigirBancoLocal();
 
@@ -119,7 +120,7 @@ async function main() {
     await abrirTurnoDeTeste(db, owner, loja);
     const reg = (await db.cashRegister.findFirst({ where: { establishment_id: loja, number: 1 } }))?.id as string;
     const cli = await P.emporioCustomer.create({ data: { tenant_id: t.id, name: `M148 Cliente ${rotulo}` } });
-    const conta = (await prisma.bankAccount.create({ data: { tenant_id: t.id, name: `M148 Banco ${rotulo}` } })).id;
+    const conta = (await prisma.bankAccount.create({ data: { tenant_id: t.id, company_id: await empresaDeTeste(t.id), name: `M148 Banco ${rotulo}` } })).id;
     const tok = String(
       ((await (await rotaTok.POST(new Request("http://localhost/api/v1/auth/token", {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: u.email, password: SENHA }),

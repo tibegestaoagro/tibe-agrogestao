@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 
 exigirBancoLocal();
 
@@ -216,7 +217,7 @@ async function secao2() {
       data: { name: `M97 ${rotulo} ${stamp}`, document: `M97${rotulo}${stamp}`.slice(0, 14), plan: "grupo", status: "trial", trial_ends_at: new Date(Date.now() + 86_400_000) },
     });
     tenantIds.push(t.id);
-    const loja = await prisma.establishment.create({ data: { tenant_id: t.id, name: `M97 Loja ${rotulo}` } });
+    const loja = await prisma.establishment.create({ data: { tenant_id: t.id, company_id: await empresaDeTeste(t.id), name: `M97 Loja ${rotulo}` } });
     const cli = await prisma.emporioCustomer.create({ data: { tenant_id: t.id, name: `M97 Cliente ${rotulo}` } });
     return { t, loja, cli };
   };

@@ -17,7 +17,8 @@ exigirBancoLocal();
  * Seção 6: empresa da loja e da conta (a única, COMPANY_REQUIRED, escolher, mover).
  * Seção 7: arquivar (COMPANY_HAS_ESTABLISHMENTS).
  * Seção 8: o dinheiro não atravessa empresas (pagar despesa, transferir, receber fiado por PIX).
- * Seção 9: permissão (Gestor e Financeiro não escrevem) e isolamento entre contas.
+  * Seção 9: permissão (Gestor e Financeiro não escrevem) e isolamento entre contas.
+ * Seção 10: conta nova, sem empresa nem loja: a primeira loja e a primeira conta bancária nascem com empresa.
  */
 
 let falhas = 0;
@@ -57,7 +58,6 @@ async function novoTenant(rotulo: string, document: string) {
   });
   tenantIds.push(t.id);
   await prisma.tenantProfile.create({ data: { tenant_id: t.id, profile_type: "emporio", active: true } });
-  await prisma.establishment.create({ data: { tenant_id: t.id, name: `Loja ${rotulo}` } });
   return t;
 }
 
@@ -72,9 +72,7 @@ async function main() {
     const cnpj = String(Date.now()).padStart(14, "0").slice(-14);
     const t1 = await novoTenant("A", cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5"));
     const db1 = prismaForTenant(t1.id);
-    // Conta bancária criada antes da estrutura (company_id nulo).
-    await prisma.bankAccount.create({ data: { tenant_id: t1.id, name: "Banco A" } });
-
+    // Conta sem loja nem empresa: a estrutura nasce mesmo assim (company_id é obrigatório, a empresa vem primeiro).
     const r1 = await runSerializableTenantTransaction(db1, (tx) => E.garantirEstruturaDoEmporio(tx));
     const empresas = await prisma.emporioCompany.findMany({ where: { tenant_id: t1.id } });
     const centros = await prisma.emporioCostCenter.findMany({ where: { tenant_id: t1.id }, orderBy: { code: "asc" } });
@@ -93,9 +91,9 @@ async function main() {
     });
     check("12 nós de sistema com os nomes, códigos 3 a 14 e ordem da migração", nosOk);
     check("devolução do mapa: id de cada chave", Object.keys(r1.centros).length === 12 && deSistema.every((c) => r1.centros[c.system_key!] === c.id));
-    const lojas = await prisma.establishment.findMany({ where: { tenant_id: t1.id } });
-    const contas = await prisma.bankAccount.findMany({ where: { tenant_id: t1.id } });
-    check("loja e conta bancária apontam para a empresa", lojas.every((l) => l.company_id === r1.companyId) && contas.length === 1 && contas[0].company_id === r1.companyId);
+    check("a estrutura nasce numa conta sem nenhuma loja", (await prisma.establishment.count({ where: { tenant_id: t1.id } })) === 0 && empresas[0]?.id === r1.companyId);
+    // A numeração dos centros lê uma loja da conta (`proximoNumero`): daqui em diante a conta tem a primeira.
+    await prisma.establishment.create({ data: { tenant_id: t1.id, company_id: r1.companyId, name: "Loja A" } });
     const contador = await prisma.emporioCounter.findFirst({ where: { tenant_id: t1.id, key: "centro_de_custo" } });
     check("contador centro_de_custo = 14", contador?.value === 14, String(contador?.value));
     const proximo = await runSerializableTenantTransaction(db1, (tx) => proximoNumero(tx, "centro_de_custo"));
@@ -158,6 +156,7 @@ async function main() {
     await prisma.financialEntry.create({
       data: { tenant_id: t1.id, entry_type: "expense", category: "Taxas de cartão", amount: 10, related_module: "emporio", emporio_cost_center_id: r1.centros.taxas_cartao },
     });
+    await prisma.bankAccount.create({ data: { tenant_id: t1.id, company_id: r1.companyId, name: "Banco A" } });
     let erro: string | null = null;
     try {
       await prisma.tenant.delete({ where: { id: t1.id } });
@@ -410,6 +409,29 @@ async function main() {
     check("outro tenant cria loja na empresa de H: 422 no campo company_id", erroDe(foraLoja, 422, "company_id"), `${foraLoja.status} ${j(foraLoja.corpo)}`);
     const intacta = await prisma.emporioCompany.findUnique({ where: { id: idHB } });
     check("a empresa de H segue intacta", intacta?.name === "Empresa B de H" && intacta.archived_at === null);
+
+    console.log("\nSeção 10: conta nova, sem empresa nem loja (company_id é obrigatório)");
+    for (const [rotuloN, primeiro] of [["N1", "loja"], ["N2", "conta"]] as const) {
+      const N = await donoSemNada(prisma, rotuloN);
+      const antes = await prisma.emporioCompany.count({ where: { tenant_id: N.tenantId } });
+      check(`${rotuloN}: parte sem empresa, loja nem conta`, antes === 0 && (await prisma.establishment.count({ where: { tenant_id: N.tenantId } })) === 0);
+      const r1 =
+        primeiro === "loja"
+          ? await chamar(N.tok, R.lojas, "POST", "emporio/establishments", { name: "Primeira loja" })
+          : await chamar(N.tok, R.contas, "POST", "emporio/bank-accounts", { name: "Primeira conta" });
+      const empresasN = await prisma.emporioCompany.findMany({ where: { tenant_id: N.tenantId } });
+      check(`${rotuloN}: a primeira ${primeiro} nasce (201) com a empresa única criada`, r1.status === 201 && empresasN.length === 1 && r1.corpo.data?.company_id === empresasN[0].id, `${r1.status} ${j(r1.corpo)}`);
+      const r2 =
+        primeiro === "loja"
+          ? await chamar(N.tok, R.contas, "POST", "emporio/bank-accounts", { name: "Primeira conta" })
+          : await chamar(N.tok, R.lojas, "POST", "emporio/establishments", { name: "Primeira loja" });
+      check(`${rotuloN}: a segunda (${primeiro === "loja" ? "conta" : "loja"}) usa a mesma empresa, sem criar outra`, r2.status === 201 && r2.corpo.data?.company_id === empresasN[0]?.id && (await prisma.emporioCompany.count({ where: { tenant_id: N.tenantId } })) === 1, `${r2.status} ${j(r2.corpo)}`);
+      const banco = await prisma.bankAccount.findMany({ where: { tenant_id: N.tenantId } });
+      const lojasN = await prisma.establishment.findMany({ where: { tenant_id: N.tenantId } });
+      check(`${rotuloN}: no banco, loja e conta saem com empresa`, banco.length === 1 && lojasN.length === 1 && banco[0].company_id === empresasN[0]?.id && lojasN[0].company_id === empresasN[0]?.id);
+      const centrosN = await prisma.emporioCostCenter.count({ where: { tenant_id: N.tenantId } });
+      check(`${rotuloN}: a estrutura de centros nasce junto (14)`, centrosN === 14, String(centrosN));
+    }
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));
@@ -450,6 +472,23 @@ async function chamar(tok: string, rota: () => Promise<Dado>, metodo: "GET" | "P
 const erroDe = (r: Resp, status: number, field?: string, code?: string) =>
   r.status === status && (field === undefined || r.corpo?.error?.field === field) && (code === undefined || r.corpo?.error?.code === code);
 
+/** Uma conta recém-nascida: só o dono (com token) e o recurso do Empório. Sem empresa, loja ou conta bancária. */
+async function donoSemNada(prisma: Dado, rotulo: string) {
+  const bcrypt = (await import("bcryptjs")).default;
+  const rotaTok = await import("@/app/api/v1/auth/token/route");
+  const t = await novoTenant(`S${rotulo}`, `M137S${rotulo}${stamp}`.slice(0, 14));
+  await prisma.tenantFeature.create({ data: { tenant_id: t.id, feature_key: "emporio", enabled: true } });
+  const u = await prisma.user.create({
+    data: { tenant_id: t.id, name: `M137 ${rotulo}`, email: `m137-${rotulo}-${stamp}@teste.local`, password_hash: await bcrypt.hash(SENHA, 4), role: "OWNER" },
+  });
+  const tok = String(
+    ((await (await rotaTok.POST(new Request("http://localhost/api/v1/auth/token", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: u.email, password: SENHA }),
+    }))).json()) as Dado)?.data?.access_token ?? "",
+  );
+  return { tenantId: t.id as string, tok };
+}
+
 /** Uma conta com estrutura pronta (uma empresa, uma loja), dono, gestor e financeiro com token. */
 async function mundoDeRotas(
   prisma: Dado,
@@ -466,7 +505,7 @@ async function mundoDeRotas(
   await prisma.tenantFeature.create({ data: { tenant_id: t.id, feature_key: "emporio", enabled: true } });
   const db = prismaForTenant(t.id);
   const { companyId } = await runSerializableTenantTransaction(db, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
-  const loja = await prisma.establishment.findFirstOrThrow({ where: { tenant_id: t.id } });
+  const loja = await prisma.establishment.create({ data: { tenant_id: t.id, company_id: companyId, name: `Loja ${rotulo}` } });
   const mk = async (suf: string, role: "OWNER" | "OPERADOR", extra: Dado = {}) =>
     prisma.user.create({
       data: { tenant_id: t.id, name: `M137 ${suf}`, email: `m137-${rotulo}-${suf}-${stamp}@teste.local`, password_hash: hash, role, ...extra },

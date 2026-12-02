@@ -228,20 +228,17 @@ export async function arquivarEmpresaAction(
 /**
  * A empresa de uma loja ou conta nova, DENTRO da transação do cadastro. Com `company_id`, ele precisa ser de
  * uma empresa ativa; sem ele, vale a única empresa ativa, e com mais de uma a pessoa escolhe (`COMPANY_REQUIRED`).
- * Conta nova sem estrutura ainda: cria a estrutura primeiro. Devolve `null` só quando a conta não tem loja
- * nenhuma (a estrutura nasce com a primeira loja, que aponta as contas sem empresa para a empresa dela).
+ * Conta nova sem empresa ainda (nem loja): cria a estrutura primeiro, e a empresa única criada vale para o
+ * cadastro. `company_id` é obrigatório na loja e na conta bancária, então nunca devolve `null`.
  */
-export async function empresaParaCadastro(tx: Tx, companyId: unknown): Promise<ActionResult<string | null>> {
+export async function empresaParaCadastro(tx: Tx, companyId: unknown): Promise<ActionResult<string>> {
   if (companyId !== undefined && companyId !== null && companyId !== "") {
     if (typeof companyId !== "string") return fail("VALIDATION_ERROR", "Escolha a empresa.", 422, "company_id");
     const e = await tx.emporioCompany.findFirst({ where: { id: companyId, archived_at: null }, select: { id: true } });
     if (!e) return fail("VALIDATION_ERROR", "Escolha uma empresa ativa.", 422, "company_id");
     return ok(e.id);
   }
-  if ((await tx.emporioCompany.count()) === 0) {
-    if ((await tx.establishment.count()) === 0) return ok(null);
-    await garantirEstruturaDoEmporio(tx);
-  }
+  if ((await tx.emporioCompany.count()) === 0) await garantirEstruturaDoEmporio(tx);
   const unica = await empresaUnica(tx);
   if (!unica) return fail("COMPANY_REQUIRED", "Escolha a empresa.", 422, "company_id");
   return ok(unica);

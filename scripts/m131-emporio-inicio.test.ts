@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 import { colunasDoInicio } from "@/lib/emporio/inicio";
 import type { PapelContexto, PapelEmporio } from "@/lib/emporio/papel";
 
@@ -533,7 +534,7 @@ async function comBanco() {
       }
 
       // Linhas da conta sem conferir: uma de 20 sem carimbo, uma de 35 já conferida (não conta).
-      const conta = await W4.db.bankAccount.create({ data: scoped({ name: "M131 Banco T4" }) });
+      const conta = await W4.db.bankAccount.create({ data: scoped({ company_id: await empresaDeTeste(W4.tenantId), name: "M131 Banco T4" }) });
       await W4.db.cashMovement.create({ data: scoped({ bank_account_id: conta.id, direction: "entrada", origin: "implantacao", amount: 20, occurred_at: new Date() }) });
       await W4.db.cashMovement.create({ data: scoped({ bank_account_id: conta.id, direction: "entrada", origin: "implantacao", amount: 35, occurred_at: new Date(), reconciled_at: new Date() }) });
 

@@ -2,6 +2,7 @@ import "./_env-local";
 import { limparTaxasDeCenario } from "./_cartao-cenario";
 import { prisma, prismaForTenant } from "@/lib/prisma";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 import { soltarDespesaFixa } from "./_cenario-despesa-fixa";
 import { abrirTurnoDeTeste } from "./_emporio-turno";
 import { setTenantFeatureAction } from "@/lib/actions/platform-features";
@@ -226,7 +227,7 @@ async function main() {
   });
 
   // --- Antecipacoes: 45, uma por dia a partir de 2018-01-01 (a janela de..ate isola so as do cenario) ---------------
-  const conta = await prisma.bankAccount.create({ data: { tenant_id, name: `${PREFIXO}Conta` } });
+  const conta = await prisma.bankAccount.create({ data: { tenant_id, company_id: await empresaDeTeste(tenant_id), name: `${PREFIXO}Conta` } });
   for (let k = 0; k < 45; k += 1) {
     await prisma.cardAnticipation.create({
       data: {

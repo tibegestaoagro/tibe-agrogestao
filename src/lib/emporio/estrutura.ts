@@ -44,8 +44,13 @@ const CHAVE_DO_CONTADOR = "centro_de_custo";
 export async function garantirEstruturaDoEmporio(
   tx: Tx,
 ): Promise<{ companyId: string; centros: Record<ChaveDeSistema, string> }> {
-  const loja = await tx.establishment.findFirstOrThrow({ select: { tenant_id: true } });
-  const tenant_id = loja.tenant_id;
+  // O client escopado não expõe o tenant, e a conta pode ainda não ter loja (a empresa nasce antes da
+  // primeira): qualquer linha escopada da conta diz de quem ela é. Em produção sempre há usuário.
+  const origem =
+    (await tx.establishment.findFirst({ select: { tenant_id: true } })) ??
+    (await tx.user.findFirst({ select: { tenant_id: true } })) ??
+    (await tx.tenantProfile.findFirstOrThrow({ select: { tenant_id: true } }));
+  const tenant_id = origem.tenant_id;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"emporio-estrutura:" + tenant_id}))`;
 
   let empresa = await tx.emporioCompany.findFirst({ orderBy: { created_at: "asc" }, select: { id: true } });
@@ -58,9 +63,6 @@ export async function garantirEstruturaDoEmporio(
     });
   }
   const companyId = empresa.id;
-
-  await tx.establishment.updateMany({ where: { company_id: null }, data: { company_id: companyId } });
-  await tx.bankAccount.updateMany({ where: { company_id: null }, data: { company_id: companyId } });
 
   const existentes = await tx.emporioCostCenter.findMany({
     select: { id: true, code: true, parent_id: true, type: true, system_key: true },

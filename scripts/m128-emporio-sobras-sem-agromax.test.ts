@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 exigirBancoLocal();
@@ -53,8 +54,8 @@ async function secao1() {
     const dono = { id: u.id, role: "OWNER" as const };
     const db: Dado = prismaForTenant(t.id);
     const loja = (await C.criarEstabelecimentoAction(db, dono, { name: "M128 Loja", kind: "ponto_venda" })).data;
-    const conta = await db.bankAccount.create({ data: scoped({ name: `M128 Conta ${stamp}` }) });
-    const contaVirada = await db.bankAccount.create({ data: scoped({ name: `M128 Virada ${stamp}` }) });
+    const conta = await db.bankAccount.create({ data: scoped({ company_id: await empresaDeTeste(t.id), name: `M128 Conta ${stamp}` }) });
+    const contaVirada = await db.bankAccount.create({ data: scoped({ company_id: await empresaDeTeste(t.id), name: `M128 Virada ${stamp}` }) });
 
     const venda = await cru.emporioSale.create({
       data: { tenant_id: t.id, establishment_id: loja.id, operation_key: `m128-${stamp}`, number: 1, sold_at: new Date(), net_amount: 80 },
@@ -136,7 +137,7 @@ async function secao2() {
     const dono = { id: u.id, role: "OWNER" as const };
     const db: Dado = prismaForTenant(t.id);
     const loja = (await C.criarEstabelecimentoAction(db, dono, { name: "M128b Loja", kind: "ponto_venda" })).data;
-    const conta = await db.bankAccount.create({ data: scoped({ name: `M128b Conta ${stamp}` }) });
+    const conta = await db.bankAccount.create({ data: scoped({ company_id: await empresaDeTeste(t.id), name: `M128b Conta ${stamp}` }) });
     const cliente = await cru.emporioCustomer.create({ data: { tenant_id: t.id, name: "M128b Cliente" } });
 
     const entrada = await cru.financialEntry.create({
@@ -234,7 +235,7 @@ async function secao3() {
     const dono = { id: u.id, role: "OWNER" as const };
     const db: Dado = prismaForTenant(t.id);
     const loja = (await C.criarEstabelecimentoAction(db, dono, { name: "M128c Loja", kind: "ponto_venda" })).data;
-    const conta = await db.bankAccount.create({ data: scoped({ name: `M128c Conta ${stamp}` }) });
+    const conta = await db.bankAccount.create({ data: scoped({ company_id: await empresaDeTeste(t.id), name: `M128c Conta ${stamp}` }) });
     const cliente = await cru.emporioCustomer.create({ data: { tenant_id: t.id, name: "M128c Cliente" } });
     const venda = await cru.emporioSale.create({
       data: { tenant_id: t.id, establishment_id: loja.id, customer_id: cliente.id, operation_key: `m128c-${stamp}`, number: 1, sold_at: new Date(), net_amount: 200 },
@@ -321,7 +322,7 @@ async function secao5() {
     });
     const dono = { id: u.id, role: "OWNER" as const };
     const db: Dado = prismaForTenant(t.id);
-    const conta = await db.bankAccount.create({ data: scoped({ name: `M128e Conta ${stamp}` }) });
+    const conta = await db.bankAccount.create({ data: scoped({ company_id: await empresaDeTeste(t.id), name: `M128e Conta ${stamp}` }) });
     const mov = (dias: number, notes: string) =>
       db.cashMovement.create({
         data: scoped({ bank_account_id: conta.id, direction: "entrada", origin: "implantacao", amount: 10, occurred_at: new Date(Date.now() - dias * DIA), notes }),
