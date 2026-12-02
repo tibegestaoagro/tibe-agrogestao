@@ -38,8 +38,11 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   porque a CLI da Neon não está autenticada nesta máquina). Em produção: 3
   empresas, 14 centros por conta, as 5 contas avulsas antigas em "A
   classificar" (a Agromax reclassifica). Suítes `m137` a `m139`; a `m121`
-  reprova nos 3 primeiros dias do mês (dívida 5.33). A Task 8 (empresa
-  obrigatória) é deploy separado, ainda não feito.
+  reprova nos 3 primeiros dias do mês (dívida 5.33). **Task 8 (empresa
+  obrigatória): PRONTA na branch `emporio-empresa-obrigatoria`, NÃO em
+  produção** (migração `20261202160000_emporio_empresa_obrigatoria`, chave
+  `NO ACTION`; a primeira loja de conta nova cria a empresa padrão; ensaio
+  com ROLLBACK no Neon passou). Falta autorização: migração, merge, push.
 
   **Entrega 2a: EM PRODUÇÃO desde 01/12** (merge `23305691`, Vercel e CI
   verdes; detalhe em `historico/2026-12.md`).
