@@ -11,7 +11,7 @@ import { apiPut } from "@/lib/client-api";
 import { cn } from "@/lib/utils";
 import type { CentroView } from "@/lib/actions/emporio-centros-de-custo";
 import { rotuloDoCentro } from "@/lib/emporio/centros";
-import { ArvoreFiltros,type Situacao } from "./arvore-filtros";
+import { ArvoreFiltros, type Situacao } from "./arvore-filtros";
 import { AtivarCentroBotao, EditarCentroForm, MoverCentroForm, NovoSubcentroForm } from "./centro-form";
 import { ClassificacaoForm } from "./classificacao-form";
 
@@ -246,7 +246,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
               <NovoSubcentroForm
                 pai={c}
                 caminhoDoPai={caminhoDe(c.id)
-                  .map((n) => n.name)
+                  .map((n) => rotuloDoCentro(n))
                   .join(" > ")}
               />
             )}

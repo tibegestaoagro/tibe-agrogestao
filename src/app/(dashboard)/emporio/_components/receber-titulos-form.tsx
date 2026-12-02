@@ -13,7 +13,7 @@ import { useAviso } from "@/components/ui/toast";
 import { apiGet, apiPost } from "@/lib/client-api";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { dataBr } from "@/lib/emporio/datas";
-import { montarLinhasDeRecebimento } from "@/lib/emporio/titulos-a-receber";
+import { maximoEmDinheiro, montarLinhasDeRecebimento, principalAbatido } from "@/lib/emporio/titulos-a-receber";
 import { JANELA_DA_BAIXA_DIAS } from "@/lib/emporio/data-da-baixa";
 import { centavosParaCampo, diaDeHoje, type ContaPixDaLoja } from "./venda-estado";
 import { ContaPixSelect } from "./venda-campos";
@@ -120,6 +120,10 @@ export function ReceberTitulosForm({
     const a = ajusteDe(t);
     return cent(a.desconto) + cent(a.juros) + cent(a.multa) + cent(a.outros) > 0;
   };
+  const ajustesEmCentavos = (t: TituloDoRecebimento) => {
+    const a = ajusteDe(t);
+    return { descontoCent: cent(a.desconto), encargosCent: cent(a.juros) + cent(a.multa) + cent(a.outros) };
+  };
   const algumDesconto = titulos.some((t) => cent(ajusteDe(t).desconto) > 0);
   const totalCent = titulos.reduce((s, t) => s + Math.round((valorDe(t) ?? 0) * 100), 0);
 
@@ -139,8 +143,13 @@ export function ReceberTitulosForm({
           novos.linhas = `Informe quanto receber de ${t.documento} (${t.cliente}).`;
           break;
         }
+        const aj = ajustesEmCentavos(t);
         if (!comAjuste(t) && Math.round(v * 100) > t.abertoCent) {
           novos.linhas = `${t.documento} (${t.cliente}): o valor passa do que falta (${reaisBr(t.abertoCent / 100)}).`;
+          break;
+        }
+        if (comAjuste(t) && principalAbatido(Math.round(v * 100), aj) > t.abertoCent) {
+          novos.linhas = `${t.documento} (${t.cliente}): com desconto e encargos, o valor a receber é no máximo ${reaisBr(maximoEmDinheiro(t.abertoCent, aj) / 100)}.`;
           break;
         }
       }
@@ -267,6 +276,11 @@ export function ReceberTitulosForm({
                         {campoDoAjuste(t, "Outros acréscimos (R$)", "outros")}
                       </div>
                     </details>
+                  )}
+                  {podeDarDesconto && comAjuste(t) && (
+                    <p className="text-xs text-texto-secundario">
+                      Abate {reaisBr(principalAbatido(Math.round((valorDe(t) ?? 0) * 100), ajustesEmCentavos(t)) / 100)} do título
+                    </p>
                   )}
                 </div>
               ))}

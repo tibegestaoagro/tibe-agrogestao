@@ -136,6 +136,7 @@ export default async function FinanceiroReceberPage({
     if (ver) q.set("ver", ver);
     if (deDaUrl) q.set("de", deDaUrl);
     if (ateDaUrl) q.set("ate", ateDaUrl);
+    if (modo === "cliente") q.set("modo", "cliente");
     const qs = q.toString();
     return qs ? `${CAMINHO}?${qs}` : CAMINHO;
   };

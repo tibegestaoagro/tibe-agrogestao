@@ -263,6 +263,16 @@ async function main() {
       corpo.length === 2 && corpo.every((l, i) => l.entry_id === marcados[i].entry_id && l.amount === marcados[i].valor) &&
         corpo[0].customer_id === "c1" && corpo[1].customer_id === undefined && corpo[1].discount === 5 && corpo[1].discount_reason === "Acordo" && corpo[1].interest === 1 &&
         corpo[0].bank_account_id === "b1" && corpo[0].discount === undefined, j(corpo));
+    // Desconto: o valor da linha é dinheiro, o principal abatido é valor + desconto - encargos.
+    const semEncargo = (d: number) => ({ descontoCent: d, encargosCent: 0 });
+    check("aberto 100, desconto 10, valor 90 abate 100 e cabe no aberto",
+      T.principalAbatido(9000, semEncargo(1000)) === 10000 && T.principalAbatido(9000, semEncargo(1000)) <= 10000);
+    check("aberto 100, desconto 10, valor 100 abate 110 e passa do aberto (máximo em dinheiro 90)",
+      T.principalAbatido(10000, semEncargo(1000)) === 11000 && T.principalAbatido(10000, semEncargo(1000)) > 10000 &&
+        T.maximoEmDinheiro(10000, semEncargo(1000)) === 9000);
+    check("encargos entram sem abater: valor 105 com juros 5 abate 100; máximo com desconto 10 e juros 5 é 95",
+      T.principalAbatido(10500, { descontoCent: 0, encargosCent: 500 }) === 10000 &&
+        T.maximoEmDinheiro(10000, { descontoCent: 1000, encargosCent: 500 }) === 9500);
     const somaCliente = (ver: "vencido" | "hoje" | "a_vencer" | null) =>
       T.somaEmReais([
         ...dados.data.fiado.map((c) => (ver === "vencido" ? c.overdue_amount : ver === "hoje" ? c.due_today_amount : ver === "a_vencer" ? c.upcoming_amount : c.owed)),

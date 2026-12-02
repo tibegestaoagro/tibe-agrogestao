@@ -238,6 +238,22 @@ export function montarLinhasDeRecebimento(
   }));
 }
 
+/**
+ * Quanto do título o recebimento abate, em centavos. O valor da linha é o DINHEIRO entregue: o desconto abate sem
+ * entrar dinheiro e os encargos entram sem abater, então o principal é `valor + desconto - encargos`.
+ */
+export function principalAbatido(
+  valorCent: number,
+  ajuste: { descontoCent: number; encargosCent: number },
+): number {
+  return valorCent + ajuste.descontoCent - ajuste.encargosCent;
+}
+
+/** O maior valor em dinheiro que o título aceita com esse ajuste, em centavos: aberto - desconto + encargos. */
+export function maximoEmDinheiro(abertoCent: number, ajuste: { descontoCent: number; encargosCent: number }): number {
+  return abertoCent - ajuste.descontoCent + ajuste.encargosCent;
+}
+
 /** Soma em centavos, sem a deriva do ponto flutuante. */
 export function somaEmReais(valores: number[]): number {
   return valores.reduce((s, v) => s + cent(v), 0) / 100;
