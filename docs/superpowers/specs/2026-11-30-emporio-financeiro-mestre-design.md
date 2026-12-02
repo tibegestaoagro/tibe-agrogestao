@@ -596,8 +596,10 @@ Agromax) e "Central do Milho". As demais contas da Plataforma são internas;
 compartilhada e consolidação "geral gerencial". Com as duas contas, cada
 conta é um grupo: o bloqueio entre grupos (A04) vale sozinho, a árvore é
 importada com os mesmos códigos nas duas, e o nível geral gerencial fica de
-fora. Juntar os grupos numa conta pede migrar a Central do Milho. Decide-se
-quando a Agromax disser se as mesmas pessoas operam os dois grupos.
+fora. Juntar os grupos numa conta pede migrar a Central do Milho.
+**Decidido pelo usuário em 02/12/2026: ficam as duas contas.** A 4c
+(transferência e encontro de contas entre empresas) vale dentro de cada
+conta; o nível geral gerencial fica de fora.
 
 ### 11.2 Centros de custo (A09, A10, A25)
 

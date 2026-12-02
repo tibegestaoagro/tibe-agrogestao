@@ -190,7 +190,7 @@ Perguntas novas (enviadas em 01/12):
 
 | # | pergunta | até a resposta |
 |---|---|---|
-| 2.98 | as mesmas pessoas operam os dois grupos? (Central do Milho é outra conta no Tibé; árvore e consolidação únicas pedem juntar as contas) | duas contas: cada conta é um grupo; árvore copiada com os mesmos códigos; sem nível geral gerencial |
+| 2.98 | as mesmas pessoas operam os dois grupos? (Central do Milho é outra conta no Tibé; árvore e consolidação únicas pedem juntar as contas) | **decidido pelo usuário em 02/12: ficam as duas contas.** Cada conta é um grupo; árvore copiada com os mesmos códigos; sem nível geral gerencial; a 4c vale dentro de cada conta |
 | 2.99 | qual loja e qual conta bancária pertencem a cada CNPJ | uma empresa na conta Da Mata |
 | 2.100 | CNPJ da Central do Milho MOC | loja sem CNPJ próprio |
 | 2.101 | quem aprova a planilha de subcentros, e quando | árvore só com os nós de sistema |
