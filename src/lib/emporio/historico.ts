@@ -65,6 +65,7 @@ export const ACOES_DO_HISTORICO = {
   "cartao.desfazer_conferencia": "Desfez a conferência de uma parcela de cartão",
   "cartao.estorno_conferida": "Estorno da parcela conferida",
   "caixa.transferir": "Transferiu dinheiro",
+  "caixa.estornar_transferencia": "Estornou uma transferência",
   "caixa.conferir": "Conferiu a gaveta",
   "caixa.saldo_inicial": "Informou o saldo inicial do caixa",
   // Sem tela: gravada pelo suporte ao apagar um saldo inicial a pedido do usuário (19/11/2026).

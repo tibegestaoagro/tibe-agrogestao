@@ -4,7 +4,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { exigir, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
-import { runSerializableTenantTransaction } from "@/lib/financial";
+import { runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { resolverTurno } from "@/lib/emporio/turno";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
@@ -159,6 +159,69 @@ async function repeticao(db: TenantPrismaClient, ped: Pedido): Promise<ActionRes
   return mesmo ? ok(v) : conflito;
 }
 
+/**
+ * O núcleo da saída direta: a despesa que já nasce paga, com a baixa e o movimento na transação do chamador. É o que
+ * o lançamento direto e a tarifa da transferência (Entrega 4a, C32) compartilham. A permissão e a repetição da chave
+ * são de quem chama. Recusa com `RecusaDespesa` (desfaz a transação do chamador).
+ */
+export async function gravarSaidaDiretaNaTx(
+  tx: TenantTransactionClient,
+  ator: Ator,
+  p: {
+    loja: { id: string; name: string };
+    chave: string;
+    dia: Date;
+    instante: Date;
+    amount: number;
+    description: string;
+    centroId: string;
+    fornecedorId: string | null;
+    outro: string | null;
+    caixaId: string | null;
+    contaId: string | null;
+    confirmar_saldo_negativo?: boolean;
+  },
+): Promise<{ entryId: string; nomeDoLugar: string | null }> {
+  const contaDaSaida: CriarContaAvulsaInput = {
+    establishment_id: p.loja.id,
+    description: p.description,
+    amount: p.amount,
+    due_date: p.dia,
+    status: "paid",
+    emporio_supplier_id: p.fornecedorId,
+    emporio_other_name: p.outro,
+    cost_center_id: p.centroId,
+    paid_at: p.instante,
+    from: p.caixaId ? { establishment_id: p.loja.id } : { bank_account_id: p.contaId },
+    cash_register_id: p.caixaId,
+    confirmar_saldo_negativo: p.confirmar_saldo_negativo,
+  };
+  const v = await validarContaAvulsa(tx as unknown as TenantPrismaClient, ator, contaDaSaida);
+  if (!v.ok) {
+    throw new RecusaDespesa(
+      v.field === "emporio_other_name" ? { ...v, field: "other_name" } : v.field === "emporio_supplier_id" ? { ...v, field: "supplier_id" } : v,
+    );
+  }
+  let feita: Awaited<ReturnType<typeof gravarContaAvulsaNaTx>>;
+  try {
+    feita = await gravarContaAvulsaNaTx(tx, ator, contaDaSaida, v.data, { emporio_direct: true, operation_key: p.chave });
+  } catch (err) {
+    if (err instanceof RecusaDespesa) throw new RecusaDespesa(noCampoDoLugar(err.recusa));
+    throw err;
+  }
+  if (feita.payment?.waiting_approval) {
+    throw new RecusaDespesa(
+      fail("PAGAMENTO_PEDE_APROVACAO", "Esse valor passa do teto de aprovação: o lançamento direto não vira pedido de aprovação. Peça ao dono ou ao gerente geral.", 409, "amount"),
+    );
+  }
+  let nomeDoLugar: string | null = null;
+  if (p.contaId) {
+    const conta = await tx.bankAccount.findFirst({ where: { id: p.contaId }, select: { name: true } });
+    nomeDoLugar = `conta ${conta?.name ?? "bancária"}`;
+  }
+  return { entryId: feita.entry.entry_id, nomeDoLugar };
+}
+
 export async function lancarDiretoAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -227,7 +290,6 @@ export async function lancarDiretoAction(
 
   try {
     const entryId = await runSerializableTenantTransaction(db, async (tx) => {
-      const leitor = tx as unknown as TenantPrismaClient;
       let nomeDoLugar = "gaveta";
       let id: string;
       if (entrada) {
@@ -286,43 +348,22 @@ export async function lancarDiretoAction(
           },
         });
       } else {
-        const contaDaSaida: CriarContaAvulsaInput = {
-          establishment_id: lojaDoLancamento.id,
-          description: input.description,
+        const saida = await gravarSaidaDiretaNaTx(tx, ator, {
+          loja: lojaDoLancamento,
+          chave,
+          dia: ped.dia,
+          instante: data.data.instante(new Date()),
           amount: input.amount,
-          due_date: ped.dia,
-          status: "paid",
-          emporio_supplier_id: ped.fornecedorId,
-          emporio_other_name: input.other_name ?? null,
-          cost_center_id: ped.centroId,
-          paid_at: data.data.instante(new Date()),
-          from: caixaId ? { establishment_id: lojaDoLancamento.id } : { bank_account_id: contaId },
-          cash_register_id: caixaId,
+          description: input.description,
+          centroId: ped.centroId,
+          fornecedorId: ped.fornecedorId,
+          outro: input.other_name ?? null,
+          caixaId,
+          contaId,
           confirmar_saldo_negativo: input.confirmar_saldo_negativo,
-        };
-        const v = await validarContaAvulsa(leitor, ator, contaDaSaida);
-        if (!v.ok) {
-          throw new RecusaDespesa(
-            v.field === "emporio_other_name" ? { ...v, field: "other_name" } : v.field === "emporio_supplier_id" ? { ...v, field: "supplier_id" } : v,
-          );
-        }
-        let feita: Awaited<ReturnType<typeof gravarContaAvulsaNaTx>>;
-        try {
-          feita = await gravarContaAvulsaNaTx(tx, ator, contaDaSaida, v.data, { emporio_direct: true, operation_key: chave });
-        } catch (err) {
-          if (err instanceof RecusaDespesa) throw new RecusaDespesa(noCampoDoLugar(err.recusa));
-          throw err;
-        }
-        if (feita.payment?.waiting_approval) {
-          throw new RecusaDespesa(
-            fail("PAGAMENTO_PEDE_APROVACAO", "Esse valor passa do teto de aprovação: o lançamento direto não vira pedido de aprovação. Peça ao dono ou ao gerente geral.", 409, "amount"),
-          );
-        }
-        id = feita.entry.entry_id;
-        if (contaId) {
-          const conta = await tx.bankAccount.findFirst({ where: { id: contaId }, select: { name: true } });
-          nomeDoLugar = `conta ${conta?.name ?? "bancária"}`;
-        }
+        });
+        id = saida.entryId;
+        if (saida.nomeDoLugar) nomeDoLugar = saida.nomeDoLugar;
       }
       await registrarNoHistorico(tx, ator, {
         action: "lancamento.direto.criar",
@@ -361,6 +402,45 @@ export type LancamentoDiretoEstornadoView = {
   amount: number;
   replayed: boolean;
 };
+
+/**
+ * O núcleo do estorno do lançamento direto, dentro da transação do chamador (o estorno da transferência o usa para
+ * a tarifa, Entrega 4a, C33). Estorna a baixa inteira, cancela o título e grava o Histórico; recusa com
+ * `RecusaDespesa`. Devolve o id da liquidação do estorno.
+ */
+export async function estornarLancamentoDiretoNaTx(
+  tx: TenantTransactionClient,
+  ator: Ator,
+  alvo: { id: string; establishment_id: string | null; entry_type: string; emporio_manual_description: string | null; amount: unknown },
+  motivo: string,
+  chave: string,
+  confirmar_saldo_negativo?: boolean,
+): Promise<string> {
+  const e = await tx.financialEntry.findFirst({ where: { id: alvo.id }, select: { status: true, notes: true } });
+  if (!e || e.status === "cancelled") {
+    throw new RecusaDespesa(fail("PAYMENT_ALREADY_REVERSED", "Esse lançamento já foi estornado.", 409, "entry_id"));
+  }
+  const baixa = await tx.financialPayment.findFirst({
+    where: { entry_id: alvo.id, amount: { gt: 0 }, reversed_at: null },
+    select: { id: true },
+  });
+  if (!baixa) throw new RecusaDespesa(fail("PAYMENT_ALREADY_REVERSED", "Esse lançamento já foi estornado.", 409, "entry_id"));
+  const r = await estornarBaixaNaTransacao(tx, ator, baixa.id, motivo, chave, confirmar_saldo_negativo);
+  if (!r.ok) throw new RecusaDespesa(r);
+  const nota = `Estornado: ${motivo}`;
+  await tx.financialEntry.update({
+    where: { id: alvo.id },
+    data: { status: "cancelled", paid_at: null, notes: e.notes ? `${e.notes} | ${nota}` : nota, updated_by_user_id: ator.id },
+  });
+  await registrarNoHistorico(tx, ator, {
+    action: "lancamento.direto.estornar",
+    establishment_id: alvo.establishment_id,
+    target_type: alvo.entry_type === "income" ? "receber" : "despesa",
+    target_id: alvo.id,
+    summary: `Estornou o lançamento direto ${alvo.emporio_manual_description ?? ""} (${dinheiro(decToNum(alvo.amount as never) ?? 0)}): ${motivo}`.replace(/\s+\(/, " ("),
+  });
+  return r.data.settlement_id;
+}
 
 /**
  * Estorna o valor INTEIRO da baixa do lançamento direto e deixa o título `cancelled`, na mesma transação (C18: a C9,
@@ -409,32 +489,9 @@ export async function estornarLancamentoDiretoAction(
   }
 
   try {
-    const settlementId = await runSerializableTenantTransaction(db, async (tx) => {
-      const e = await tx.financialEntry.findFirst({ where: { id: alvo.id }, select: { status: true, notes: true } });
-      if (!e || e.status === "cancelled") {
-        throw new RecusaDespesa(fail("PAYMENT_ALREADY_REVERSED", "Esse lançamento já foi estornado.", 409, "entry_id"));
-      }
-      const baixa = await tx.financialPayment.findFirst({
-        where: { entry_id: alvo.id, amount: { gt: 0 }, reversed_at: null },
-        select: { id: true },
-      });
-      if (!baixa) throw new RecusaDespesa(fail("PAYMENT_ALREADY_REVERSED", "Esse lançamento já foi estornado.", 409, "entry_id"));
-      const r = await estornarBaixaNaTransacao(tx, ator, baixa.id, motivo, chave, input.confirmar_saldo_negativo);
-      if (!r.ok) throw new RecusaDespesa(r);
-      const nota = `Estornado: ${motivo}`;
-      await tx.financialEntry.update({
-        where: { id: alvo.id },
-        data: { status: "cancelled", paid_at: null, notes: e.notes ? `${e.notes} | ${nota}` : nota, updated_by_user_id: ator.id },
-      });
-      await registrarNoHistorico(tx, ator, {
-        action: "lancamento.direto.estornar",
-        establishment_id: alvo.establishment_id,
-        target_type: alvo.entry_type === "income" ? "receber" : "despesa",
-        target_id: alvo.id,
-        summary: `Estornou o lançamento direto ${alvo.emporio_manual_description ?? ""} (${dinheiro(valor)}): ${motivo}`.replace(/\s+\(/, " ("),
-      });
-      return r.data.settlement_id;
-    });
+    const settlementId = await runSerializableTenantTransaction(db, (tx) =>
+      estornarLancamentoDiretoNaTx(tx, ator, alvo, motivo, chave, input.confirmar_saldo_negativo),
+    );
     return resposta(settlementId, false);
   } catch (err) {
     if (err instanceof RecusaDespesa || ehErroUnico(err)) {

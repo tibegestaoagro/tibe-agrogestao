@@ -3,6 +3,7 @@ ALTER TABLE "CashTransfer" ADD COLUMN     "fee_entry_id" TEXT,
 ADD COLUMN     "receipt_ref" TEXT,
 ADD COLUMN     "reversed_at" TIMESTAMP(3),
 ADD COLUMN     "reversed_by_user_id" TEXT,
+ADD COLUMN     "reversed_operation_key" TEXT,
 ADD COLUMN     "reversed_reason" TEXT;
 
 -- CreateTable
@@ -24,6 +25,9 @@ CREATE TABLE "EmporioBankLimit" (
 
 -- CreateIndex
 CREATE INDEX "EmporioBankLimit_tenant_id_bank_account_id_idx" ON "EmporioBankLimit"("tenant_id", "bank_account_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "CashTransfer_tenant_id_reversed_operation_key_key" ON "CashTransfer"("tenant_id", "reversed_operation_key");
 
 -- CreateIndex
 CREATE INDEX "CashTransfer_fee_entry_id_idx" ON "CashTransfer"("fee_entry_id");

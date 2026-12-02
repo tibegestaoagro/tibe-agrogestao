@@ -27,6 +27,12 @@ const schema = z.object({
   to: ponta("Diga para onde vai o dinheiro."),
   amount: z.number({ error: "Informe o valor da transferência." }),
   notes: z.string().nullish(),
+  /** C32: tarifa bancária, só com origem em conta. */
+  fee_amount: z.number({ error: "A tarifa deve ser um número." }).nullish(),
+  /** R2: loja da despesa da tarifa; sem ela vale a única loja ativa da empresa da conta. */
+  fee_establishment_id: z.string({ error: "A loja da tarifa deve ser um texto." }).nullish(),
+  /** C36: número do comprovante, até 60 caracteres (a action confere). */
+  receipt_ref: z.string({ error: "O comprovante deve ser um texto." }).nullish(),
   /** Q402: reenviar com `true` depois de `SALDO_NEGATIVO_CONFIRMAR` deixa a conta de origem ficar negativa. */
   confirmar_saldo_negativo: z.boolean({ error: "Informe true ou false." }).optional(),
 });

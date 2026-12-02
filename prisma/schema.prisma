@@ -1904,12 +1904,15 @@ model CashTransfer {
   reversed_at         DateTime?
   reversed_reason     String?
   reversed_by_user_id String?
+  /// Entrega 4a (R3): a chave do estorno, para a repetição devolver o mesmo resultado.
+  reversed_operation_key String?
 
   tenant         Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  fee_entry      FinancialEntry? @relation("CashTransferFeeEntry", fields: [fee_entry_id], references: [id], onDelete: SetNull)
+  fee_entry     FinancialEntry? @relation("CashTransferFeeEntry", fields: [fee_entry_id], references: [id], onDelete: SetNull)
   cash_movements CashMovement[]
 
   @@unique([tenant_id, operation_key])
+  @@unique([tenant_id, reversed_operation_key])
   @@index([tenant_id])
   @@index([fee_entry_id])
 }
