@@ -43,13 +43,9 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   `20261202160000_emporio_empresa_obrigatoria`, chave `NO ACTION`, e merge
   `4a7a1237`, autorizados; Vercel e CI verdes).
 
-  **Entrega 2a: EM PRODUÇÃO desde 01/12** (merge `23305691`, Vercel e CI
-  verdes; detalhe em `historico/2026-12.md`).
-
-  **Entrega 2b inteira (2b-1 e 2b-2): EM PRODUÇÃO desde 01/12** (merges
-  `cbdd19ad` e `503ccee3`, Vercel e CI verdes; detalhe em
-  `historico/2026-12.md`; dívidas 5.35 e 5.36). A Entrega 2 do roteiro está
-  fechada.
+  **Entrega 2 inteira (2a, 2b-1, 2b-2): EM PRODUÇÃO desde 01/12** (merges
+  `23305691`, `cbdd19ad`, `503ccee3`; detalhe em `historico/2026-12.md`;
+  dívidas 5.34 a 5.36).
 
   **Respostas da Agromax (01/12, `docs/ajustes-financeiro-emporio/_respostas/`,
   fora do git): registradas na spec §11 (A01 a A26) e nas dívidas 2.78 a
