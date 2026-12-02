@@ -1361,11 +1361,11 @@ def id_da_conta_bancaria():
 
 
 figura("financeiro-extrato", "dono", lambda: "/emporio/caixa?lugar=conta:" + id_da_conta_bancaria(), [
-    (1, "M.C('Sem carimbo')", "o filtro Sem carimbo"),
+    (1, "M.C('Não conferidas')", "o filtro Não conferidas"),
     (2, "M.C('A conferir no período')", "o total a conferir"),
     (3, "M.TH('Conferência')", "a coluna Conferência"),
     (4, "M.Bs('Conferir com o banco')[0]", "o botao Conferir com o banco"),
-    (5, "M.B('Carimbar as marcadas')", "o botao Carimbar as marcadas"),
+    (5, "M.B('Marcar como conferidas')", "o botao Marcar como conferidas"),
 ], rolar="M.H('Extrato')", limite=8, hd=900, hc=1300)
 
 

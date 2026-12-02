@@ -34,12 +34,12 @@ type OrigemDoFiltro = "" | "sem" | "manual" | "ofx";
 
 const FILTROS_DE_ORIGEM: { valor: OrigemDoFiltro; rotulo: string }[] = [
   { valor: "", rotulo: "Todas as linhas" },
-  { valor: "sem", rotulo: "Sem carimbo" },
-  { valor: "manual", rotulo: "Carimbo manual" },
-  { valor: "ofx", rotulo: "Carimbo do extrato do banco" },
+  { valor: "sem", rotulo: "Não conferidas" },
+  { valor: "manual", rotulo: "Conferido à mão" },
+  { valor: "ofx", rotulo: "Conferido pelo OFX" },
 ];
 
-/** Escolher o período do extrato (`PeriodoFiltro`, na URL) e, na conta, o filtro por origem do carimbo. */
+/** Escolher o período do extrato (`PeriodoFiltro`, na URL) e, na conta, o filtro por origem da conferência (o carimbo, no código). */
 export function ExtratoPeriodo({
   loja,
   lugar,
@@ -67,7 +67,7 @@ export function ExtratoPeriodo({
     <div className="space-y-3">
       <PeriodoFiltro caminho={caminho} de={de} ate={ate} extras={base} />
       {mostrarFiltroCarimbo && (
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar pela origem do carimbo">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar pela conferência">
           {FILTROS_DE_ORIGEM.map((f) => (
             <Button key={f.valor || "todas"} asChild variant={origemDoCarimbo === f.valor ? "default" : "outline"} size="sm">
               <a

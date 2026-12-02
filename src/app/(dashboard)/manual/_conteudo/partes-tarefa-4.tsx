@@ -236,7 +236,7 @@ export function ParteDeDinheiro() {
           <>Confira a linha com o extrato do banco e clique em <strong>Conferir com o banco</strong>. A linha passa a mostrar <strong>Conferido em</strong> com o dia.</>,
           <>Se conferiu por engano, clique em <strong>Desfazer a conferência</strong>.</>,
           <>Quando um pagamento ou um recebimento é estornado, o extrato mostra uma linha <strong>Estorno de baixa</strong>, com o motivo, na data do estorno. O lançamento original continua lá. Cheque devolvido e boleto mandado para o fiado também entram como estorno. Se uma saída deixou a conta bancária negativa, o saldo do extrato mostra o valor negativo, e a conta volta ao normal quando o dinheiro entra.</>,
-          <>O total <strong>A conferir no período</strong> mostra quanto e em quantas linhas ainda falta conferir. Marque <strong>Sem carimbo</strong> para esconder as conferidas.</>,
+          <>O total <strong>A conferir no período</strong> mostra quanto e em quantas linhas ainda falta conferir. Marque <strong>Não conferidas</strong> para esconder as conferidas.</>,
           <>Em <strong>Hoje</strong>, o cartão <strong>A conferir com o banco</strong> avisa quando há linha da conta sem conferir nos últimos 30 dias e leva direto para elas.</>,
         ]}
         problemas={[
@@ -253,23 +253,23 @@ export function ParteDeDinheiro() {
         <Figura id="financeiro-extrato" />
       </Tarefa>
 
-      <Subtitulo id="carimbo-em-lote">Carimbar várias linhas de uma vez e filtrar pela origem</Subtitulo>
+      <Subtitulo id="conferir-em-lote">Conferir várias linhas de uma vez e filtrar pela conferência</Subtitulo>
       <Tarefa
-        paraQueServe="Marcar de uma vez as linhas do extrato que você já conferiu, e achar depois quem carimbou cada uma."
+        paraQueServe="Marcar de uma vez as linhas do extrato que você já conferiu, e achar depois como cada uma foi conferida."
         passos={[
           <>No extrato de uma conta bancária, marque a caixinha da coluna <strong>Lote</strong> em cada linha que você conferiu. Cada lote vai até 200 linhas. A parcela de cartão não tem caixinha: ela se confere pela conferência de cartão.</>,
-          <>Clique em <strong>Carimbar as marcadas</strong>. O aviso diz quantas linhas foram carimbadas e as caixinhas voltam vazias, prontas para o próximo lote. O carimbo feito aqui fica com a origem <strong>manual</strong>.</>,
-          <>Para tirar o carimbo, marque as linhas e clique em <strong>Tirar o carimbo das marcadas</strong>.</>,
-          <>Use os filtros do extrato para ver só um grupo: <strong>Sem carimbo</strong>, <strong>Carimbo manual</strong> e <strong>Carimbo do extrato do banco</strong>. Com o filtro ligado, o saldo de abertura, o de fechamento e o <strong>A conferir no período</strong> continuam sendo os do extrato inteiro, e a tela avisa isso.</>,
+          <>Clique em <strong>Marcar como conferidas</strong>. O aviso diz quantas linhas foram conferidas e as caixinhas voltam vazias, prontas para o próximo lote. O que você confere aqui fica como <strong>Conferido à mão</strong>.</>,
+          <>Para desfazer, marque as linhas e clique em <strong>Desfazer a conferência das marcadas</strong>.</>,
+          <>Use os filtros do extrato para ver só um grupo: <strong>Não conferidas</strong>, <strong>Conferido à mão</strong> e <strong>Conferido pelo OFX</strong>. Com o filtro ligado, o saldo de abertura, o de fechamento e o <strong>A conferir no período</strong> continuam sendo os do extrato inteiro, e a tela avisa isso.</>,
         ]}
         problemas={[
           {
             quando: "O lote é recusado",
-            fazer: "Uma das linhas marcadas já tinha carimbo (ou, ao tirar, não tinha). O lote inteiro é recusado e nada muda: desmarque a linha e envie de novo.",
+            fazer: "Uma das linhas marcadas já estava conferida (ou, ao desfazer, ainda não estava). O lote inteiro é recusado e nada muda: desmarque a linha e envie de novo.",
           },
           {
-            quando: "O carimbo veio do extrato do banco e não sai pelo lote",
-            fazer: "Esse carimbo é do par feito na conciliação. Para tirá-lo, use Desfazer na aba Casadas da conciliação.",
+            quando: "A linha Conferido pelo OFX não se desfaz pelo lote",
+            fazer: "Essa conferência é do par feito na conciliação. Para desfazê-la, use Desfazer na aba Casadas da conciliação.",
           },
         ]}
       />
@@ -281,10 +281,10 @@ export function ParteDeDinheiro() {
           <>No <strong>Caixa</strong>, na linha da conta bancária em <strong>Contas bancárias</strong>, clique em <strong>Conciliar</strong>. Também dá para abrir pelo botão <strong>Conciliar com o extrato do banco</strong>, no extrato da conta. Só o Financeiro, o Gerente geral e o Dono veem essa tela.</>,
           <>Clique em <strong>Importar extrato (OFX)</strong>, escolha o arquivo <strong>.ofx</strong> baixado no internet banking (até 2 MB) e clique em <strong>Importar</strong>. O quadro verde diz quantas linhas são novas, quantas já tinham sido importadas e o saldo que o banco informou. O Tibé guarda só as linhas, nunca o arquivo, e não cria lançamento nenhum.</>,
           <>Em <strong>Linhas do banco: abertas</strong>, cada linha mostra ao lado o que o Tibé sugere: um movimento (ou parcela de cartão) com o mesmo valor, até 3 dias de distância. A marca <strong>Forte</strong> aparece quando há um candidato só e nenhuma outra linha disputa o mesmo movimento. Valor diferente, nem por um centavo, nunca é sugerido.</>,
-          <>Para aceitar um par, clique em <strong>Confirmar</strong> no candidato. Para aceitar todos os pares fortes que estão na tela, clique em <strong>Confirmar as fortes</strong>: o número entre parênteses é quantos serão confirmados, e o período escolhido acima limita a lista. O movimento do Tibé fica carimbado com a origem <strong>extrato do banco</strong>.</>,
+          <>Para aceitar um par, clique em <strong>Confirmar</strong> no candidato. Para aceitar todos os pares fortes que estão na tela, clique em <strong>Confirmar as fortes</strong>: o número entre parênteses é quantos serão confirmados, e o período escolhido acima limita a lista. O movimento do Tibé fica como <strong>Conferido pelo OFX</strong>.</>,
           <>Linha do banco que o Tibé não tem (uma tarifa, por exemplo): clique em <strong>Ignorar</strong>, escreva o motivo e confirme. Ela sai das abertas e fica na aba <strong>Ignoradas</strong>, com o motivo.</>,
-          <>Errou? Abra a aba <strong>Casadas</strong> (ou <strong>Ignoradas</strong>) e clique em <strong>Desfazer</strong>: a linha volta para as abertas. Se o movimento tinha sido carimbado à mão, o carimbo manual fica; só o carimbo que veio do extrato do banco sai.</>,
-          <>Em <strong>No Tibé sem par no banco</strong> ficam os movimentos do período sem carimbo e sem linha do banco por perto: lançamento com erro, PIX que não caiu ou extrato ainda não importado.</>,
+          <>Errou? Abra a aba <strong>Casadas</strong> (ou <strong>Ignoradas</strong>) e clique em <strong>Desfazer</strong>: a linha volta para as abertas. Se o movimento tinha sido conferido à mão, ele continua conferido; só a conferência que veio do OFX sai.</>,
+          <>Em <strong>No Tibé sem par no banco</strong> ficam os movimentos do período ainda não conferidos e sem linha do banco por perto: lançamento com erro, PIX que não caiu ou extrato ainda não importado.</>,
           <>Em <strong>Saldo informado do banco</strong>, o Tibé mostra o saldo que o banco disse numa data (o OFX traz o do fim do arquivo) ao lado do saldo dele no fim do mesmo dia, com a diferença em vermelho ou <strong>Bateu</strong>. Para lançar um saldo à mão, clique em <strong>Informar saldo do banco</strong>. A diferença só aparece: nada é ajustado sozinho.</>,
         ]}
         problemas={[
@@ -306,7 +306,7 @@ export function ParteDeDinheiro() {
           },
           {
             quando: "A linha do banco não tem sugestão",
-            fazer: "Nenhum movimento sem carimbo tem o mesmo valor e a data próxima. Veja se o lançamento existe, se já está carimbado ou se foi feito com valor diferente.",
+            fazer: "Nenhum movimento ainda não conferido tem o mesmo valor e a data próxima. Veja se o lançamento existe, se já está conferido ou se foi feito com valor diferente.",
           },
         ]}
       >

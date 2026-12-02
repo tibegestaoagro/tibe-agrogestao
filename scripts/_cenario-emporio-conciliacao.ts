@@ -111,7 +111,8 @@ async function main() {
       fitid: "PREMANUAL01",
       posted_on: new Date("2026-10-20T00:00:00Z"),
       amount: 80,
-      description: "PIX RECEBIDO CARIMBO MANUAL",
+      // Sem a palavra carimbo: o passo 8c do roteiro reprova qualquer "carimb" no texto da conciliação (dívida 5.40).
+      description: "PIX RECEBIDO CONFERIDO A MAO",
       status: "casada",
       cash_movement_id: movManual,
       matched_by_user_id: owner.id,
