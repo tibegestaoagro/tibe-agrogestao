@@ -63,12 +63,14 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   (C22 a C27; R1 a R6 em `historico/2026-12.md`). Suítes `m148` a `m150`;
   roteiro `emporio-cheques`; sobras na dívida 5.37.
 
-  **Entrega 4a (tesouraria): PRONTA na branch `emporio-mestre-4a`, NÃO em
-  produção.** Plano `2026-12-01-emporio-mestre-entrega-4a-tesouraria.md`
-  (C28 a C36; R1 a R5 em `historico/2026-12.md`). Suítes `m151` a `m154`;
-  roteiro `emporio-tesouraria`; juiz 8/10; `test:all` 156/157; ensaio com
-  ROLLBACK passou; dívida 5.38. **Próximo:** autorização (migração
-  `20261202170000_emporio_tesouraria`, merge, push); depois, o plano da 4b.
+  **Entrega 4a (tesouraria): EM PRODUÇÃO desde 02/12** (migração
+  `20261202170000_emporio_tesouraria` e merge `f2ad020b`, autorizados;
+  Vercel e CI verdes). Suítes `m151` a `m154`; roteiro `emporio-tesouraria`;
+  R1 a R5 em `historico/2026-12.md`; dívida 5.38.
+
+  **Próximo (usuário, 02/12: "siga com a entrega 4b"):** executar o plano
+  `2026-12-02-emporio-mestre-entrega-4b-fluxo-e-recorrentes.md` (C37 a C42)
+  na branch `emporio-mestre-4b`, suítes a partir da `m155`.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
