@@ -830,7 +830,7 @@ model Establishment {
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
-  company                   EmporioCompany                @relation(fields: [company_id], references: [id], onDelete: Restrict)
+  company                   EmporioCompany                @relation(fields: [company_id], references: [id], onDelete: NoAction)
   tenant                    Tenant                        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   responsible               User?                         @relation("EstablishmentResponsible", fields: [responsible_user_id], references: [id], onDelete: SetNull)
   pix_bank_account          BankAccount?                  @relation("EstablishmentPixAccount", fields: [pix_bank_account_id], references: [id], onDelete: SetNull)
@@ -1258,7 +1258,7 @@ model BankAccount {
   created_at             DateTime  @default(now())
   updated_at             DateTime  @updatedAt
 
-  company             EmporioCompany                @relation(fields: [company_id], references: [id], onDelete: Restrict)
+  company             EmporioCompany                @relation(fields: [company_id], references: [id], onDelete: NoAction)
   tenant              Tenant                        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   pix_establishments  BankAccountPixEstablishment[]
   pix_of              Establishment[]               @relation("EstablishmentPixAccount")

@@ -11,7 +11,7 @@ exigirBancoLocal();
  *          (nomes, códigos, ordem, contador), e idempotente.
  * Seção 2: duas chamadas simultâneas não duplicam (transação serializável e read committed).
  * Seção 3: o mapa (categoria, tipo) para o centro de sistema, e `empresaUnica`.
- * Seção 4: apagar a conta com centros e lançamento apontando para um centro funciona (FK Restrict).
+ * Seção 4: apagar a conta com centros e lançamento apontando para um centro funciona e a empresa com loja ou conta não se apaga direto (FK NoAction).
  * Tarefa 3 (pelas ROTAS, Request construído com token):
  * Seção 5: cadastro de empresa (CNPJ sem máscara, repetido, inválido, editar, Histórico).
  * Seção 6: empresa da loja e da conta (a única, COMPANY_REQUIRED, escolher, mover).
@@ -157,6 +157,13 @@ async function main() {
       data: { tenant_id: t1.id, entry_type: "expense", category: "Taxas de cartão", amount: 10, related_module: "emporio", emporio_cost_center_id: r1.centros.taxas_cartao },
     });
     await prisma.bankAccount.create({ data: { tenant_id: t1.id, company_id: r1.companyId, name: "Banco A" } });
+    let direta: string | null = null;
+    try {
+      await prisma.emporioCompany.delete({ where: { id: r1.companyId } });
+    } catch (e) {
+      direta = e instanceof Error ? e.message : String(e);
+    }
+    check("apagar a empresa direto, com loja e conta apontando para ela, é recusado", direta !== null && (await prisma.emporioCompany.count({ where: { id: r1.companyId } })) === 1, String(direta).slice(0, 200));
     let erro: string | null = null;
     try {
       await prisma.tenant.delete({ where: { id: t1.id } });
@@ -164,6 +171,14 @@ async function main() {
       erro = e instanceof Error ? e.message : String(e);
     }
     check("apagar o tenant com empresa, centros e lançamento com centro funciona", erro === null, erro?.slice(0, 300));
+    const sobras = await Promise.all([
+      prisma.emporioCompany.count({ where: { tenant_id: t1.id } }),
+      prisma.establishment.count({ where: { tenant_id: t1.id } }),
+      prisma.bankAccount.count({ where: { tenant_id: t1.id } }),
+      prisma.emporioCostCenter.count({ where: { tenant_id: t1.id } }),
+      prisma.financialEntry.count({ where: { tenant_id: t1.id } }),
+    ]);
+    check("apagar o tenant leva empresa, loja, conta, centros e lançamentos: não sobra nada", sobras.every((n) => n === 0), sobras.join(","));
     if (erro === null) tenantIds.splice(tenantIds.indexOf(t1.id), 1);
     void scoped;
 
