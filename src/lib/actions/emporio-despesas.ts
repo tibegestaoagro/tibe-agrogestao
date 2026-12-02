@@ -9,6 +9,8 @@ import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/finan
 import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
+import { criarEntradaAReceber, lerDevedor } from "@/lib/actions/emporio-receber";
+import { randomUUID } from "node:crypto";
 import { saldoDoCaixa, saldosDasContas } from "@/lib/actions/emporio-caixa";
 import { resolverTurno } from "@/lib/emporio/turno";
 import { exigirMesmaEmpresa, exigirMesmaEmpresaDeLojas } from "@/lib/actions/emporio-empresas";
@@ -521,6 +523,13 @@ export function partesManuaisComValor(
 export type DespesaFixaView = {
   id: string;
   name: string;
+  /** C42: `pagar` (despesa fixa) ou `receber` (recorrente a receber, com devedor). Não muda depois de criado. */
+  kind: "pagar" | "receber";
+  /** Só no `receber`: o cliente do Empório (ou nulo, quando o devedor é um nome livre). */
+  customer_id: string | null;
+  customer_name: string | null;
+  /** Só no `receber`: o nome livre de "Outros" (ou nulo, quando o devedor é cliente). */
+  other_name: string | null;
   category: string;
   cost_center_id: string | null;
   amount: number;
@@ -547,6 +556,7 @@ export type DespesaFixaView = {
 
 const INCLUDE_FIXA = {
   splits: { include: { establishment: { select: { name: true } } }, orderBy: { id: "asc" } },
+  customer: { select: { name: true } },
 } as const;
 
 type FixaRow = Prisma.FixedExpenseTemplateGetPayload<{ include: typeof INCLUDE_FIXA }>;
@@ -701,6 +711,10 @@ async function viewsDasFixas(db: TenantPrismaClient, ator: Ator, linhas: FixaRow
       return {
         id: t.id,
         name: t.name,
+        kind: t.kind,
+        customer_id: t.customer_id,
+        customer_name: t.customer?.name ?? null,
+        other_name: t.other_name,
         category: t.category,
         cost_center_id: t.cost_center_id,
         amount,
@@ -778,6 +792,11 @@ type FixaDados = {
   split_kind: SplitKind;
   /** C40: quantos meses à frente a geração ao acessar cria (0 a 12). */
   advance_months: number;
+  /** C42: despesa a pagar ou recorrente a receber. */
+  kind: "pagar" | "receber";
+  /** Só no `receber`: o devedor, um dos dois. */
+  customer_id: string | null;
+  other_name: string | null;
   /** No critério automático: todas as lojas não arquivadas, com `value` 0 (a parte nasce do rateio do mês). */
   splits: { establishment_id: string; value: number }[];
   /** Só no critério automático: as lojas já carregadas, com a base que o rateio usa. */
@@ -823,6 +842,20 @@ async function validarFixa(db: TenantPrismaClient, ator: Ator, raw: Record<strin
   const antecedencia = lerAntecedencia(raw.advance_months);
   if (!antecedencia.ok) return antecedencia;
 
+  const tipo = lerTipo(raw.kind);
+  if (!tipo.ok) return tipo;
+  const kind = tipo.data;
+  let customer_id: string | null = null;
+  let other_name: string | null = null;
+  if (kind === "receber") {
+    const devedor = await lerDevedor(db as unknown as Tx, { customer_id: raw.customer_id, other_name: raw.other_name });
+    if (!devedor.ok) return devedor;
+    customer_id = devedor.data.customerId;
+    other_name = devedor.data.customerId ? null : devedor.data.otherName;
+  } else if (idOuNulo(raw.customer_id) || texto(raw.other_name)) {
+    return fail("VALIDATION_ERROR", "Só o recorrente a receber tem devedor.", 422, "customer_id");
+  }
+
   if (ehCriterioAutomatico(splitKind)) {
     const lojas = await lojasDoRateio(db);
     if (lojas.length === 0) {
@@ -843,6 +876,9 @@ async function validarFixa(db: TenantPrismaClient, ator: Ator, raw: Record<strin
       due_day: raw.due_day,
       split_kind: splitKind,
       advance_months: antecedencia.data,
+      kind,
+      customer_id,
+      other_name,
       splits: lojas.map((l) => ({ establishment_id: l.id, value: 0 })),
       lojas,
     });
@@ -882,7 +918,23 @@ async function validarFixa(db: TenantPrismaClient, ator: Ator, raw: Record<strin
       "splits",
     );
   }
-  return ok({ name, category, amount, due_day: raw.due_day, split_kind: splitKind, advance_months: antecedencia.data, splits, lojas: [] });
+  return ok({ name, category, amount, due_day: raw.due_day, split_kind: splitKind, advance_months: antecedencia.data, kind, customer_id, other_name, splits, lojas: [] });
+}
+
+/** C42: ausente vale `pagar`; o que vier tem de ser `pagar` ou `receber`. */
+function lerTipo(v: unknown): ActionResult<"pagar" | "receber"> {
+  if (v === undefined || v === null) return ok("pagar");
+  if (v === "pagar" || v === "receber") return ok(v);
+  return fail("VALIDATION_ERROR", "Escolha se a despesa é a pagar ou a receber.", 422, "kind");
+}
+
+/** O centro das ocorrências: o `receber` pede folha de receita (obrigatória); o `pagar`, de despesa (opcional). */
+async function centroDoModelo(db: TenantPrismaClient | Tx, id: unknown, kind: "pagar" | "receber"): Promise<ActionResult<string | null>> {
+  if (kind === "pagar") return centroDeDespesaEscolhido(db, id);
+  const escolhido = idOuNulo(id);
+  if (!escolhido) return fail("VALIDATION_ERROR", "Escolha o centro de custo de receita do recorrente.", 422, "cost_center_id");
+  const recusa = await exigirFolhaAtiva(db as unknown as Tx, escolhido, "receita");
+  return recusa ?? ok(escolhido);
 }
 
 /** O valor de cada loja num mês, em centavos, nos critérios manuais; o automático nasce de `ratearOMes`. */
@@ -938,16 +990,39 @@ function semNotaSaiuDoRateio(notas: string | null): string | null {
   return notas;
 }
 
-async function criarOcorrencia(
-  tx: Tx,
-  t: { id: string; category: string; due_day: number; cost_center_id: string | null },
-  lojaId: string,
-  mes: MesCivil,
-  parteCent: number,
-): Promise<boolean> {
-  if (parteCent <= 0) return false;
+/** O que a conta de uma ocorrência precisa saber do modelo. */
+type ModeloDaOcorrencia = {
+  id: string;
+  name: string;
+  kind: "pagar" | "receber";
+  category: string;
+  due_day: number;
+  cost_center_id: string | null;
+  customer_id: string | null;
+  other_name: string | null;
+};
+
+/**
+ * A conta de UMA ocorrência (loja e mês). `pagar`: conta a pagar do Empório. `receber` (C42): conta a receber avulsa,
+ * pelo mesmo núcleo da conta manual (`criarEntradaAReceber`), uma por loja e mês, sem venda.
+ */
+async function contaDaOcorrencia(tx: Tx, t: ModeloDaOcorrencia, lojaId: string, mes: MesCivil, parteCent: number) {
   const vencimento = diaDoMes(mes, t.due_day);
-  const conta = await createLinkedEntry(tx, {
+  if (t.kind === "receber") {
+    return criarEntradaAReceber(tx, {
+      loja_id: lojaId,
+      customer_id: t.customer_id,
+      other_name: t.other_name ?? "",
+      cost_center_id: t.cost_center_id as string,
+      description: `${t.name} (${mesPorExtenso(mes)})`,
+      amount: parteCent / 100,
+      due_date: vencimento,
+      issued_on: primeiroDia(mes),
+      group_id: randomUUID(),
+      installment_no: 1,
+    });
+  }
+  return createLinkedEntry(tx, {
     entry_type: "expense",
     category: t.category,
     amount: parteCent / 100,
@@ -959,6 +1034,17 @@ async function criarOcorrencia(
     establishment_id: lojaId,
     emporio_cost_center_id: t.cost_center_id ?? (await idDoCentroDeSistema(tx, "a_classificar")),
   });
+}
+
+async function criarOcorrencia(
+  tx: Tx,
+  t: ModeloDaOcorrencia,
+  lojaId: string,
+  mes: MesCivil,
+  parteCent: number,
+): Promise<boolean> {
+  if (parteCent <= 0) return false;
+  const conta = await contaDaOcorrencia(tx, t, lojaId, mes, parteCent);
   await tx.fixedExpenseOccurrence.create({
     data: scoped({
       template_id: t.id,
@@ -1020,6 +1106,10 @@ export type CriarDespesaFixaInput = {
   cost_center_id?: string | null;
   /** Entrega 4b, C40: meses à frente gerados ao acessar (0 a 12, padrão 0). Só o critério automático usa. */
   advance_months?: number | null;
+  /** Entrega 4b, C42: `pagar` (padrão) ou `receber`. No `receber`, `cost_center_id` é uma folha de receita e o devedor é `customer_id` OU `other_name`. */
+  kind?: "pagar" | "receber" | null;
+  customer_id?: string | null;
+  other_name?: string | null;
 };
 
 export async function criarDespesaFixaAction(
@@ -1032,7 +1122,7 @@ export async function criarDespesaFixaAction(
   const raw = (input ?? {}) as unknown as Record<string, unknown>;
   const dados = await validarFixa(db, ator, raw);
   if (!dados.ok) return dados;
-  const centro = await centroDeDespesaEscolhido(db, raw.cost_center_id);
+  const centro = await centroDoModelo(db, raw.cost_center_id, dados.data.kind);
   if (!centro.ok) return centro;
 
   let inicio: MesCivil;
@@ -1057,11 +1147,14 @@ export async function criarDespesaFixaAction(
   let id: string;
   try {
   id = await transacaoLonga(db, async (tx) => {
-    const centroNaTx = await centroDeDespesaEscolhido(tx, raw.cost_center_id);
+    const centroNaTx = await centroDoModelo(tx, raw.cost_center_id, d.kind);
     if (!centroNaTx.ok) throw new RecusaDespesa(centroNaTx);
     const t = await tx.fixedExpenseTemplate.create({
       data: scoped({
         name: d.name,
+        kind: d.kind,
+        customer_id: d.customer_id,
+        other_name: d.other_name,
         category: d.category,
         cost_center_id: centro.data ?? (await idDoCentroDeSistema(tx as unknown as Tx, "a_classificar")),
         amount: d.amount,
@@ -1094,7 +1187,7 @@ export async function criarDespesaFixaAction(
       establishment_id: !automatica && d.splits.length === 1 ? d.splits[0].establishment_id : null,
       target_type: "despesa_fixa",
       target_id: t.id,
-      summary: `Criou a despesa fixa ${d.name} de ${dinheiro(d.amount)} por mês${automatica ? ` (${RATEIO_ROTULO_SERVIDOR[d.split_kind].toLowerCase()})` : ""}`,
+      summary: `Criou ${d.kind === "receber" ? "o recorrente a receber" : "a despesa fixa"} ${d.name} de ${dinheiro(d.amount)} por mês${automatica ? ` (${RATEIO_ROTULO_SERVIDOR[d.split_kind].toLowerCase()})` : ""}`,
     });
     return t.id;
   });
@@ -1129,7 +1222,16 @@ export async function editarDespesaFixaAction(
   if (t.ended_at) return fail("EXPENSE_ENDED", "Essa despesa foi encerrada e não pode mais ser alterada.", 409);
 
   const p = (patch ?? {}) as Record<string, unknown>;
+  // C42: o tipo não muda depois de criado (uma despesa não vira receita com ocorrências já geradas).
+  if (p.kind !== undefined && p.kind !== null && p.kind !== t.kind) {
+    return fail("VALIDATION_ERROR", "O tipo (a pagar ou a receber) não muda depois de criado. Crie outro e encerre este.", 422, "kind");
+  }
+  // O devedor: mandar um dos dois troca o devedor inteiro (o outro vira nulo); mandar os dois recusa na validação.
+  const mexeuNoDevedor = p.customer_id !== undefined || p.other_name !== undefined;
   const mesclado: Record<string, unknown> = {
+    kind: t.kind,
+    customer_id: mexeuNoDevedor ? p.customer_id : t.customer_id,
+    other_name: mexeuNoDevedor ? p.other_name : t.other_name,
     name: t.name,
     category: t.category,
     amount: decToNum(t.amount),
@@ -1146,7 +1248,7 @@ export async function editarDespesaFixaAction(
   if (eraAutomatico && p.splits === undefined) mesclado.splits = [];
   const dados = await validarFixa(db, ator, mesclado);
   if (!dados.ok) return dados;
-  const escolhaDoCentro = p.cost_center_id !== undefined ? await centroDeDespesaEscolhido(db, p.cost_center_id) : ok(undefined);
+  const escolhaDoCentro = p.cost_center_id !== undefined ? await centroDoModelo(db, p.cost_center_id, t.kind) : ok(undefined);
   if (!escolhaDoCentro.ok) return escolhaDoCentro;
   const mudouOCentro = p.cost_center_id !== undefined;
   const d = dados.data;
@@ -1195,7 +1297,7 @@ export async function editarDespesaFixaAction(
   try {
   await transacaoLonga(db, async (tx) => {
     if (mudouOCentro) {
-      const centroNaTx = await centroDeDespesaEscolhido(tx, p.cost_center_id);
+      const centroNaTx = await centroDoModelo(tx, p.cost_center_id, t.kind);
       if (!centroNaTx.ok) throw new RecusaDespesa(centroNaTx);
     }
     const centroDaFixa: string | null = mudouOCentro
@@ -1216,6 +1318,7 @@ export async function editarDespesaFixaAction(
         name: d.name,
         category: d.category,
         ...(mudouOCentro ? { cost_center_id: centroDaFixa } : {}),
+        ...(d.kind === "receber" ? { customer_id: d.customer_id, other_name: d.other_name } : {}),
         amount: d.amount,
         due_day: d.due_day,
         split_kind: d.split_kind,
@@ -1271,7 +1374,7 @@ export async function editarDespesaFixaAction(
     const ultimo = automatico && compararMeses(ultimoExistente, proximo) > 0 ? proximo : ultimoExistente;
     const pagas = await comPagamento(tx, ocorrencias.map((o) => o.financial_entry_id));
     const porChave = new Map(ocorrencias.map((o) => [`${o.establishment_id}|${textoDoMes(mesDaData(o.period))}`, o]));
-    const nova = { id, category: d.category, due_day: d.due_day, cost_center_id: centroDaFixa };
+    const nova = { id, name: d.name, kind: d.kind, category: d.category, due_day: d.due_day, cost_center_id: centroDaFixa, customer_id: d.customer_id, other_name: d.other_name };
     // As três regras das contas futuras sem pagamento:
     // 1. Conta cancelada à mão (`cancelarContaAction`, que grava "Cancelada: ..." nas `notes`) fica cancelada.
     // 2. Qualquer outra cancelada volta a `pending` quando a loja tem parte > 0, com o valor recalculado e o
@@ -1357,7 +1460,10 @@ export async function editarDespesaFixaAction(
             parte > 0
               ? {
                   ...(mudouValor || voltaAoRateio ? { amount: parte / 100 } : {}),
-                  category: d.category,
+                  // A conta a receber guarda a categoria fixa da conta avulsa; o devedor acompanha o modelo.
+                  ...(d.kind === "pagar"
+                    ? { category: d.category }
+                    : { emporio_customer_id: d.customer_id, emporio_other_name: d.other_name }),
                   ...(mudouOCentro && lancamento?.emporio_cost_center_id === t.cost_center_id ? { emporio_cost_center_id: centroDaFixa } : {}),
                   ...(mudouODia || voltaAoRateio ? { due_date: vencimento } : {}),
                   ...(voltaAoRateio ? { notes: semNotaSaiuDoRateio(lancamento?.notes ?? null) } : {}),
@@ -1553,7 +1659,7 @@ export async function recalcularMesDaDespesaFixaAction(
   if (lojas.length === 0) return fail("VALIDATION_ERROR", "Não há loja para dividir a despesa.", 422, "month");
   const { partes } = await ratearOMes(db, kind, centavos(decToNum(t.amount) ?? 0), lojas, mes);
   const nomes = new Map(lojas.map((l) => [l.id, l.name]));
-  const modelo = { id: t.id, category: t.category, due_day: t.due_day, cost_center_id: t.cost_center_id };
+  const modelo = { id: t.id, name: t.name, kind: t.kind, category: t.category, due_day: t.due_day, cost_center_id: t.cost_center_id, customer_id: t.customer_id, other_name: t.other_name };
 
   try {
     // Serializável e com cancelamento condicional: um pagamento confirmado entre a checagem e o cancelamento não
@@ -1612,19 +1718,7 @@ export async function recalcularMesDaDespesaFixaAction(
           await criarOcorrencia(tx, modelo, l.id, mes, parte);
         } else {
           // A ocorrência é única por (modelo, loja, mês): ela passa a apontar para a conta nova.
-          const vencimento = diaDoMes(mes, t.due_day);
-          const conta = await createLinkedEntry(tx, {
-            entry_type: "expense",
-            category: t.category,
-            amount: parte / 100,
-            related_module: "emporio",
-            related_id: t.id,
-            occurred_at: vencimento,
-            status: "pending",
-            due_date: vencimento,
-            establishment_id: l.id,
-            emporio_cost_center_id: t.cost_center_id ?? (await idDoCentroDeSistema(tx, "a_classificar")),
-          });
+          const conta = await contaDaOcorrencia(tx, modelo, l.id, mes, parte);
           await tx.fixedExpenseOccurrence.update({ where: { id: o.id }, data: { financial_entry_id: conta.id } });
         }
         mudancas.push({ campo: nomes.get(l.id) ?? "loja", antes, depois: dinheiro(parte / 100) });
@@ -2027,6 +2121,9 @@ async function garantirUmMes(db: TenantPrismaClient, ator: Ator, mes: MesCivil, 
       select: {
         id: true,
         name: true,
+        kind: true,
+        customer_id: true,
+        other_name: true,
         category: true,
         cost_center_id: true,
         due_day: true,

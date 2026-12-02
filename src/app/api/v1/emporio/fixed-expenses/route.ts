@@ -25,6 +25,10 @@ const schema = z.object({
   split_kind: z.enum(["percentual", "valor", "faturamento", "area", "funcionarios"], {
     error: "Escolha como dividir entre as lojas.",
   }),
+  // C42: `receber` gera contas a receber avulsas (com `cost_center_id` de receita e um devedor); a action valida o resto.
+  kind: z.enum(["pagar", "receber"], { error: "Escolha se a despesa é a pagar ou a receber." }).nullish(),
+  customer_id: z.string().nullish(),
+  other_name: z.string().nullish(),
   starts_on: dataIso.nullish(),
   // C40: meses à frente gerados ao acessar (0 a 12; a action recusa o resto em `advance_months`).
   advance_months: z.number({ error: "Informe a antecedência em meses, de 0 a 12." }).nullish(),

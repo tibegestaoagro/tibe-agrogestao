@@ -17,6 +17,10 @@ const schema = z.object({
     .enum(["percentual", "valor", "faturamento", "area", "funcionarios"], { error: "Escolha como dividir entre as lojas." })
     .optional(),
   advance_months: z.number({ error: "Informe a antecedência em meses, de 0 a 12." }).optional(),
+  // C42: o tipo não muda (a action recusa outro valor em `kind`); o devedor do `receber` pode trocar.
+  kind: z.enum(["pagar", "receber"], { error: "Escolha se a despesa é a pagar ou a receber." }).optional(),
+  customer_id: z.string().nullish(),
+  other_name: z.string().nullish(),
   splits: z
     .array(
       z.object({

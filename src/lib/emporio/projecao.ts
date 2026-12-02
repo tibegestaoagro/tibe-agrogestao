@@ -122,7 +122,7 @@ export function agruparDias(dias: DiaDoFluxoEmCentavos[], abertura: number, agru
   return grupos;
 }
 
-export const FAIXAS_DE_IDADE =["em_dia", "1-15", "16-30", "30+"] as const;
+export const FAIXAS_DE_IDADE = ["em_dia", "1-15", "16-30", "30+"] as const;
 export type FaixaDeIdade = (typeof FAIXAS_DE_IDADE)[number];
 
 export function faixaDeIdade(diasDeAtraso: number): FaixaDeIdade {

@@ -526,6 +526,52 @@ async function main() {
     check("as notas, na ordem de sempre: estimativa (se houver) e atrasados", (w.notes ?? []).some((x: string) => /Atrasados sem previsão/.test(x)));
     const ppRota = await chamar(A.tok, "emporio/finance/projection?days=30", R.projecao);
     check("a rota da projeção segue respondendo 200 com as mesmas semanas", ppRota.status === 200 && ppRota.corpo?.data?.weeks?.length === 5 && ppRota.corpo?.data?.opening_balance === 1997, `${ppRota.status}`);
+
+    // ------------------------------------------------------------------ seção 6
+    console.log("\n6. conta paga hoje e a parcela de cartão com recorte de empresa (mundo D)");
+    {
+      const D = await mkMundo("D");
+      const empresaD2 = await P.emporioCompany.create({ data: { tenant_id: D.t.id, name: "Empresa 2 M155 D" } });
+      const lojaD1 = await P.establishment.create({ data: { tenant_id: D.t.id, name: "Loja D1 M155", company_id: D.empresa1 } });
+      const contaD1 = await P.bankAccount.create({ data: { tenant_id: D.t.id, name: `M155 conta D1 ${stamp}`, company_id: D.empresa1 } });
+      const contaD2 = await P.bankAccount.create({ data: { tenant_id: D.t.id, name: `M155 conta D2 ${stamp}`, company_id: empresaD2.id } });
+      await D.mov({ bank_account_id: contaD1.id, direction: "entrada", amount: 1000, origin: "implantacao", occurred_at: meioDiaSp(em(-30)) });
+      await D.mov({ bank_account_id: contaD2.id, direction: "entrada", amount: 500, origin: "implantacao", occurred_at: meioDiaSp(em(-30)) });
+      const centroD = (await runSerializableTenantTransaction(D.db, (tx: Dado) => E.idDoCentroDeSistema(tx, "a_classificar"))) as string;
+
+      // Uma conta de 40 que vence hoje e foi paga hoje: o dinheiro saiu (realizado) e a conta não é mais projetada.
+      const paga = dado<Dado>(await Dp.criarContaAvulsaAction(D.db, D.ator, {
+        establishment_id: lojaD1.id, description: "Paga hoje M155", amount: 40, due_date: mais(0), status: "pending", emporio_other_name: "Fornecedor D", cost_center_id: centroD,
+      })).entry.entry_id as string;
+      const aberta = dado<Dado>(await Dp.criarContaAvulsaAction(D.db, D.ator, {
+        establishment_id: lojaD1.id, description: "Aberta hoje M155", amount: 25, due_date: mais(0), status: "pending", emporio_other_name: "Fornecedor D", cost_center_id: centroD,
+      })).entry.entry_id as string;
+      void aberta;
+      await P.financialPayment.create({ data: { tenant_id: D.t.id, entry_id: paga, amount: 40, paid_at: new Date(), method: "dinheiro" } });
+      await P.financialEntry.update({ where: { id: paga }, data: { status: "paid", paid_at: new Date() } });
+      await D.mov({ bank_account_id: contaD1.id, direction: "saida", amount: 40, origin: "pagamento_despesa", occurred_at: new Date() });
+      const fd = await Pj.lerFluxoDeCaixaAction(D.db, D.ator, { de: em(-1), ate: em(1), agrupar: "dia" });
+      const hojeD = (fd.ok ? fd.data.days : []).find((d: Dia) => d.date === hojeStr);
+      check("conta_paga_hoje_entra_no_realizado_e_nao_no_projetado: hoje sai 65 (os 40 pagos, uma vez, e os 25 ainda abertos), não 105", hojeD?.outflow === 65, j(hojeD));
+
+      // A parcela de cartão de uma loja da empresa 1, que cai na conta da empresa 2.
+      const venda = await P.emporioSale.create({ data: { tenant_id: D.t.id, establishment_id: lojaD1.id, operation_key: `m155-d-${stamp}`, number: 9001, sold_at: new Date(), net_amount: 50 } });
+      const pg = await P.emporioSalePayment.create({ data: { tenant_id: D.t.id, sale_id: venda.id, kind: "credito_vista", amount: 50, bank_account_id: contaD2.id } });
+      await P.cardReceivable.create({
+        data: {
+          tenant_id: D.t.id, sale_id: venda.id, sale_payment_id: pg.id, establishment_id: lojaD1.id, bank_account_id: contaD2.id, installment: 1, installments: 1,
+          gross_amount: 50, net_amount: 50, expected_on: new Date(`${em(5)}T00:00:00Z`), effective_on: new Date(`${em(5)}T00:00:00Z`), effective_net: 50,
+        },
+      });
+      const doRecorte = async (empresa: string | undefined) => {
+        const r = await Pj.lerFluxoDeCaixaAction(D.db, D.ator, { de: em(0), ate: em(6), agrupar: "dia", ...(empresa ? { company_id: empresa } : {}) });
+        return (r.ok ? r.data.days : []).find((d: Dia) => d.date === em(5))?.inflow;
+      };
+      // A loja é da empresa 1 e a conta é da empresa 2: o filtro por loja segue valendo (a empresa 2 não a projeta),
+      // e o novo filtro por conta tira a parcela da empresa 1, que não é dona da conta onde o dinheiro cai.
+      check("cartao_projetado_segue_a_conta_no_recorte: com recorte, a parcela que cai na conta da outra empresa não entra na empresa 1 (0), e a empresa 2 segue sem projetá-la pela loja (0)", (await doRecorte(D.empresa1)) === 0 && (await doRecorte(empresaD2.id)) === 0, j([await doRecorte(D.empresa1), await doRecorte(empresaD2.id)]));
+      check("e o consolidado, sem recorte, continua projetando os 50 uma vez", (await doRecorte(undefined)) === 50, String(await doRecorte(undefined)));
+    }
   } finally {
     for (const id of tenantIds) {
       try {

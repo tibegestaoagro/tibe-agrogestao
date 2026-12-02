@@ -61,6 +61,73 @@ export type ContaAReceberCriadaView = {
 type LojaDaConta = { id: string; name: string };
 
 /**
+ * O devedor da conta a receber (C15): um cliente ativo do Empório OU um nome livre de "Outros", e não os dois.
+ * Serve à conta avulsa e ao recorrente a receber (C42). A recusa cai no campo `customer_id`.
+ */
+export async function lerDevedor(
+  tx: Pick<TenantTransactionClient, "emporioCustomer">,
+  input: { customer_id?: unknown; other_name?: unknown },
+): Promise<ActionResult<{ customerId: string | null; otherName: string }>> {
+  const customerId = idOuNulo(input.customer_id);
+  const otherName = texto(input.other_name);
+  if (input.other_name != null && otherName.length > 200) {
+    return fail("VALIDATION_ERROR", "O nome pode ter até 200 caracteres.", 422, "customer_id");
+  }
+  if ((customerId && otherName) || (!customerId && !otherName)) {
+    return fail("VALIDATION_ERROR", "Escolha um cliente ou informe um nome de Outros, e não os dois.", 422, "customer_id");
+  }
+  if (customerId) {
+    const c = await tx.emporioCustomer.findFirst({ where: { id: customerId }, select: { id: true, archived_at: true, system_key: true } });
+    if (!c || c.archived_at || c.system_key === "consumidor_final") {
+      return fail("VALIDATION_ERROR", "Escolha um cliente ativo.", 422, "customer_id");
+    }
+  }
+  return ok({ customerId, otherName });
+}
+
+export type EntradaAReceber = {
+  loja_id: string;
+  customer_id: string | null;
+  other_name: string;
+  cost_center_id: string;
+  description: string;
+  amount: number;
+  due_date: Date;
+  issued_on: Date;
+  group_id: string;
+  installment_no: number;
+  document?: string | null;
+  notes?: string | null;
+  emporio_direct?: boolean;
+};
+
+/** Grava UMA parcela de conta a receber avulsa (sem validar): a conta manual e a ocorrência do recorrente passam por aqui. */
+export async function criarEntradaAReceber(tx: TenantTransactionClient, e: EntradaAReceber) {
+  return createLinkedEntry(tx, {
+    entry_type: "income",
+    category: CATEGORIA_RECEBER_AVULSA,
+    amount: arred2(e.amount),
+    related_module: "emporio",
+    related_id: e.loja_id,
+    occurred_at: new Date(),
+    status: "pending",
+    due_date: e.due_date,
+    establishment_id: e.loja_id,
+    emporio_customer_id: e.customer_id,
+    emporio_other_name: e.customer_id ? null : e.other_name,
+    emporio_manual: true,
+    emporio_manual_description: e.description,
+    emporio_cost_center_id: e.cost_center_id,
+    emporio_title_group_id: e.group_id,
+    emporio_installment_no: e.installment_no,
+    emporio_document: e.document || null,
+    emporio_issued_on: e.issued_on,
+    emporio_direct: e.emporio_direct === true,
+    notes: e.notes || null,
+  });
+}
+
+/**
  * O núcleo, dentro da transação do chamador: valida tudo ANTES de gravar (uma recusa devolvida não deixa rastro)
  * e grava as parcelas e o Histórico. A permissão e a loja são do chamador.
  */
@@ -81,20 +148,9 @@ export async function criarContaAReceberNaTx(
   const notes = texto(input.notes);
   if (notes.length > 500) return fail("VALIDATION_ERROR", "A observação pode ter até 500 caracteres.", 422, "notes");
 
-  const customerId = idOuNulo(input.customer_id);
-  const otherName = texto(input.other_name);
-  if (input.other_name != null && otherName.length > 200) {
-    return fail("VALIDATION_ERROR", "O nome pode ter até 200 caracteres.", 422, "customer_id");
-  }
-  if ((customerId && otherName) || (!customerId && !otherName)) {
-    return fail("VALIDATION_ERROR", "Escolha um cliente ou informe um nome de Outros, e não os dois.", 422, "customer_id");
-  }
-  if (customerId) {
-    const c = await tx.emporioCustomer.findFirst({ where: { id: customerId }, select: { id: true, archived_at: true, system_key: true } });
-    if (!c || c.archived_at || c.system_key === "consumidor_final") {
-      return fail("VALIDATION_ERROR", "Escolha um cliente ativo.", 422, "customer_id");
-    }
-  }
+  const devedor = await lerDevedor(tx, input);
+  if (!devedor.ok) return devedor;
+  const { customerId, otherName } = devedor.data;
 
   const centroId = idOuNulo(input.cost_center_id);
   if (!centroId) return fail("VALIDATION_ERROR", "Escolha o centro de custo.", 422, "cost_center_id");
@@ -128,27 +184,20 @@ export async function criarContaAReceberNaTx(
   const entries: ContaAReceberCriadaView["entries"] = [];
   for (let i = 0; i < input.parcelas.length; i++) {
     const p = input.parcelas[i];
-    const e = await createLinkedEntry(tx, {
-      entry_type: "income",
-      category: CATEGORIA_RECEBER_AVULSA,
-      amount: arred2(p.amount),
-      related_module: "emporio",
-      related_id: loja.id,
-      occurred_at: new Date(),
-      status: "pending",
+    const e = await criarEntradaAReceber(tx, {
+      loja_id: loja.id,
+      customer_id: customerId,
+      other_name: otherName,
+      cost_center_id: centroId,
+      description,
+      amount: p.amount,
       due_date: p.due_date,
-      establishment_id: loja.id,
-      emporio_customer_id: customerId,
-      emporio_other_name: customerId ? null : otherName,
-      emporio_manual: true,
-      emporio_manual_description: description,
-      emporio_cost_center_id: centroId,
-      emporio_title_group_id: groupId,
-      emporio_installment_no: i + 1,
-      emporio_document: document || null,
-      emporio_issued_on: input.issued_on,
-      emporio_direct: input.emporio_direct === true,
-      notes: notes || null,
+      issued_on: input.issued_on,
+      group_id: groupId,
+      installment_no: i + 1,
+      document,
+      notes,
+      emporio_direct: input.emporio_direct,
     });
     entries.push({ id: e.id, installment_no: i + 1, amount: arred2(p.amount), due_date: p.due_date.toISOString() });
   }

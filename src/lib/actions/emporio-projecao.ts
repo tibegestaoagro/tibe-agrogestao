@@ -162,8 +162,15 @@ async function lerFontesDoFluxo(
   ];
   for (const e of abertas) lancar(dataDoTitulo(e.expected_on, e.effective_due_date), e.open_cent, "fiado", "receivables");
 
+  // Com recorte de empresa (a visão por dia), a parcela cai numa conta, e o realizado e o saldo inicial já medem por
+  // conta: a projetada mede igual, senão a parcela de uma loja do recorte cairia numa conta de outra empresa.
   const cartoes = await db.cardReceivable.findMany({
-    where: { canceled_at: null, effective_on: { gt: hoje, lte: fimDaJanela }, ...ondeLoja },
+    where: {
+      canceled_at: null,
+      effective_on: { gt: hoje, lte: fimDaJanela },
+      ...ondeLoja,
+      ...(ctx.lojasDoRecorte !== undefined && ctx.contasAgendadas ? { bank_account_id: { in: [...ctx.contasAgendadas] } } : {}),
+    },
     select: { effective_on: true, effective_net: true },
   });
   for (const c of cartoes) itens.push({ dia: dia(c.effective_on), kind: "cards", direction: "entrada", amount: centavos(decToNum(c.effective_net) ?? 0) });
@@ -198,8 +205,16 @@ async function lerFontesDoFluxo(
     lancar(d, centavos(c.open_amount), "entries", "payables");
   }
 
+  // C42: a despesa fixa estimada é saída; o recorrente a receber estimado é entrada (na coluna do fiado, a conta a
+  // receber avulsa que ele vai gerar).
   const fixas = await estimarFixas(db, { lojaId, visiveis, hoje, ultimoDia });
-  for (const f of fixas) itens.push({ dia: f.dia, kind: "fixed", direction: "saida", amount: f.amount });
+  for (const f of fixas) {
+    itens.push(
+      f.receber
+        ? { dia: f.dia, kind: "fiado", direction: "entrada", amount: f.amount }
+        : { dia: f.dia, kind: "fixed", direction: "saida", amount: f.amount },
+    );
+  }
 
   return ok({ itens, atrasados, estimou: fixas.length > 0, contasNoTeto: contas.data.length >= TETO_DE_CONTAS_A_PAGAR });
 }
@@ -405,6 +420,7 @@ export async function lerFluxoDeCaixaAction(
   const indiceDe = (d: string) => diasDoPeriodo(inicio, d) - 1;
   const entradas = new Array<number>(total).fill(0);
   const saidas = new Array<number>(total).fill(0);
+  // O deslocamento fixo de 3 horas (meia-noite de São Paulo) vale para o Brasil desde 2019, quando acabou o horário de verão.
   const doInstante = (d: string) => new Date(dataCalendario(d).getTime() + MEIA_NOITE_SP_EM_UTC_MS);
 
   // O saldo antes do primeiro dia da série: movimentos (e parcelas de cartão caídas) de antes dele.
@@ -558,6 +574,7 @@ export async function lerFluxoDeCaixaAction(
 }
 
 /**
+ * (C42: o recorrente a receber segue a mesma regra e volta com `receber: true`, para entrar como entrada.)
  * A despesa fixa ainda sem conta nos meses seguintes (a manual cujo lote de 12 meses acabou, a automática que ainda
  * não nasceu): entra como estimativa no dia do vencimento, com as partes do modelo nos critérios manuais e com a
  * base de agora nos automáticos. O mês que já nasceu (tem ocorrência que a troca de critério não cancelou) entra
@@ -572,11 +589,12 @@ async function estimarFixas(
     hoje: Date;
     ultimoDia: string;
   },
-): Promise<{ dia: string; amount: number }[]> {
+): Promise<{ dia: string; amount: number; receber: boolean }[]> {
   const modelos = await db.fixedExpenseTemplate.findMany({
     where: { ended_at: null },
     select: {
       id: true,
+      kind: true,
       due_day: true,
       amount: true,
       split_kind: true,
@@ -621,7 +639,7 @@ async function estimarFixas(
   };
 
   const hojeTxt = dia(ctx.hoje);
-  const estimativas: { dia: string; amount: number }[] = [];
+  const estimativas: { dia: string; amount: number; receber: boolean }[] = [];
   for (const modelo of modelos) {
     const kind = modelo.split_kind;
     for (const mes of meses) {
@@ -649,7 +667,7 @@ async function estimarFixas(
         for (const [id, parte] of partes) if (daLoja(id)) soma += parte;
       }
       if (soma <= 0) continue;
-      estimativas.push({ dia: vencimento, amount: soma });
+      estimativas.push({ dia: vencimento, amount: soma, receber: modelo.kind === "receber" });
     }
   }
   return estimativas;
