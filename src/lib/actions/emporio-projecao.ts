@@ -129,6 +129,9 @@ async function lerFontesDoFluxo(
       : {};
 
   // As baixas agendadas (data depois de hoje) já são dinheiro certo: entram no dia da data. A conta é da rede inteira.
+  // Sem filtro de transferência interna (o do realizado, mais abaixo): hoje só se agenda baixa de título, nunca
+  // transferência entre contas. Se agendar transferência passar a existir, as duas pontas no escopo inflariam
+  // entradas e saídas do dia (o saldo ficaria certo) e o filtro de `cash_transfer_id` precisa entrar aqui.
   if (ctx.comContas) {
     const agendados = await db.cashMovement.findMany({
       where: {

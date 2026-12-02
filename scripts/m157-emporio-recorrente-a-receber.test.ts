@@ -368,6 +368,63 @@ async function main() {
       const troca = await chamar(A.tok, "PATCH", R.editar, id, { customer_id: null, other_name: "Trocado pela rota" });
       check("PATCH troca o devedor para um nome livre", troca.status === 200 && troca.corpo?.data?.other_name === "Trocado pela rota" && troca.corpo?.data?.customer_id === null, `${troca.status} ${j(troca.corpo).slice(0, 200)}`);
     }
+
+    // ---------------------------------------------------------------- seção acordo
+    console.log("\n7. acordo: a conta absorvida por um acordo de fiado nunca revive (Ruling R5)");
+    {
+      const Ac = (await import("@/lib/actions/emporio-acordos")) as Dado;
+      const clienteB = await P.emporioCustomer.create({ data: { tenant_id: A.t.id, name: `M157 Devedor acordo ${stamp}` } });
+      const id = await nova({ customer_id: clienteB.id, advance_months: 0 });
+      const oc0 = (await ocorrencias(id)).filter((o: Dado) => o.period.toISOString().slice(0, 7) === t0);
+      const origem = oc0[0].financial_entry_id as string;
+      const irma = oc0[1].financial_entry_id as string;
+      const ac = (await Ac.fazerAcordoAction(A.db, A.ator, clienteB.id, {
+        entry_ids: [origem],
+        installments: [{ due_date: somarDias(hojeStr, 30), amount: 250 }, { due_date: somarDias(hojeStr, 60), amount: 250 }],
+      })) as Dado;
+      check("o acordo absorve a conta do recorrente (setup)", ac.ok === true, j(ac));
+      const lerOrigem = () => P.financialEntry.findUnique({ where: { id: origem } });
+      const parcelas = () => P.financialEntry.findMany({ where: { tenant_id: A.t.id, agreement_id: ac.data?.id, status: { not: "cancelled" } }, orderBy: { due_date: "asc" } });
+      const antes = await lerOrigem();
+      check("origem cancelada com agreement_id e duas parcelas abertas (setup)", antes.status === "cancelled" && !!antes.agreement_id && (await parcelas()).length === 2);
+      const parcelasAntes = j((await parcelas()).map((p: Dado) => [p.id, p.status, Number(p.amount), p.due_date]));
+
+      const ed = (await Dp.editarDespesaFixaAction(A.db, A.ator, id, { name: `Renomeado ${stamp}`, amount: 1200 })) as Dado;
+      check("editar o modelo (renomear e mudar o valor) é aceito", ed.ok === true, j(ed));
+      const depois = await lerOrigem();
+      check(
+        "editar_modelo_nao_reabre_conta_absorvida_por_acordo: a origem segue cancelada, com agreement_id, valor, vencimento e descrição intactos",
+        depois.status === "cancelled" && depois.agreement_id === antes.agreement_id && Number(depois.amount) === Number(antes.amount) &&
+          depois.due_date.getTime() === antes.due_date.getTime() && depois.emporio_manual_description === antes.emporio_manual_description,
+        j(depois),
+      );
+      check("as parcelas do acordo não mudam", j((await parcelas()).map((p: Dado) => [p.id, p.status, Number(p.amount), p.due_date])) === parcelasAntes);
+      const irmaDepois = await P.financialEntry.findUnique({ where: { id: irma } });
+      check("a conta irmã (de outra loja, sem acordo) segue o modelo", irmaDepois.status === "pending" && Number(irmaDepois.amount) === 600, j(irmaDepois));
+      const aReceber = await P.financialEntry.count({ where: { tenant_id: A.t.id, emporio_customer_id: clienteB.id, status: "pending", agreement_id: null } });
+      check("o cliente não passa a dever duas vezes: só a irmã e as parcelas do acordo abertas", aReceber === 1, String(aReceber));
+
+      const rec = (await Dp.recalcularMesDaDespesaFixaAction(A.db, A.ator, id, { month: t0 })) as Dado;
+      const aposRec = await lerOrigem();
+      const ocAposRec = (await ocorrencias(id)).find((o: Dado) => o.id === oc0[0].id);
+      check(
+        "recalcular_mes_nao_reabre_conta_absorvida: a origem segue cancelada com agreement_id e a ocorrência ainda aponta para ela",
+        (rec.ok === true || rec.code === "MES_FECHADO") && aposRec.status === "cancelled" && aposRec.agreement_id === antes.agreement_id && ocAposRec.financial_entry_id === origem,
+        j(rec) + j(aposRec),
+      );
+      check("e as parcelas do acordo continuam as mesmas", j((await parcelas()).map((p: Dado) => [p.id, p.status, Number(p.amount), p.due_date])) === parcelasAntes);
+
+      const mv = (await Dp.mudarValorDaDespesaFixaAction(A.db, A.ator, id, { amount: 1500, effective_from: t0, reason: "teste acordo" })) as Dado;
+      const lista: Dado[] = mv.ok ? mv.data.occurrences : [];
+      check(
+        "mudar_valor_nao_lista_a_absorvida_como_aberta: a ocorrência absorvida não aparece na lista",
+        mv.ok === true && !lista.some((o: Dado) => o.financial_entry_id === origem) && lista.some((o: Dado) => o.occurrence_id === oc0[1].id),
+        j(mv).slice(0, 300),
+      );
+      const ap = (await Dp.aplicarValorVigenteAction(A.db, A.ator, id, { financial_entry_id: origem })) as Dado;
+      const aposAp = await lerOrigem();
+      check("aplicar o valor vigente na absorvida recusa e não a muda", ap.ok === false && ap.status === 409 && aposAp.status === "cancelled" && Number(aposAp.amount) === Number(antes.amount), j(ap));
+    }
   } finally {
     for (const id of tenantIds) {
       try {

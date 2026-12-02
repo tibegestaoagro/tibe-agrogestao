@@ -1397,7 +1397,7 @@ export async function editarDespesaFixaAction(
       (
         await tx.financialEntry.findMany({
           where: { id: { in: ocorrencias.map((o) => o.financial_entry_id) } },
-          select: { id: true, status: true, notes: true, emporio_cost_center_id: true },
+          select: { id: true, status: true, notes: true, agreement_id: true, emporio_cost_center_id: true },
         })
       ).map((e) => [e.id, e]),
     );
@@ -1442,7 +1442,7 @@ export async function editarDespesaFixaAction(
           where: { id: o.financial_entry_id },
           data: { status: "cancelled", notes: notas, updated_by_user_id: ator.id },
         });
-        lancamentos.set(o.financial_entry_id, { id: o.financial_entry_id, status: "cancelled", notes: notas, emporio_cost_center_id: lancamentos.get(o.financial_entry_id)?.emporio_cost_center_id ?? null });
+        lancamentos.set(o.financial_entry_id, { id: o.financial_entry_id, status: "cancelled", notes: notas, agreement_id: lancamentos.get(o.financial_entry_id)?.agreement_id ?? null, emporio_cost_center_id: lancamentos.get(o.financial_entry_id)?.emporio_cost_center_id ?? null });
       }
     }
 
@@ -1459,6 +1459,8 @@ export async function editarDespesaFixaAction(
         }
         if (pagas.has(existente.financial_entry_id)) continue;
         const lancamento = lancamentos.get(existente.financial_entry_id);
+        // Ruling R5: a conta cancelada por um acordo de fiado (tem `agreement_id`) nunca revive; as parcelas do acordo a substituem.
+        if (lancamento?.status === "cancelled" && lancamento.agreement_id) continue;
         if (automatico && compararMeses(m, atual) > 0 && (lancamento?.notes ?? "").includes(NOTA_VIROU_AUTOMATICO)) continue;
         const voltaAoRateio = lancamento?.status === "cancelled" && !canceladaAMao(lancamento.notes);
         if (lancamento?.status === "cancelled" && !(voltaAoRateio && parte > 0)) continue;
@@ -1697,7 +1699,7 @@ export async function recalcularMesDaDespesaFixaAction(
       });
       const ids = doMes.map((o) => o.financial_entry_id);
       const lancamentos = new Map(
-        (await tx.financialEntry.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, notes: true } })).map((e) => [e.id, e]),
+        (await tx.financialEntry.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, notes: true, agreement_id: true } })).map((e) => [e.id, e]),
       );
       const pagas = await comPagamento(tx, ids);
       if (doMes.some((o) => pagas.has(o.financial_entry_id) || lancamentos.get(o.financial_entry_id)?.status === "paid")) {
@@ -1732,7 +1734,8 @@ export async function recalcularMesDaDespesaFixaAction(
         const parte = partes.get(l.id) ?? 0;
         const o = doMes.find((x) => x.establishment_id === l.id);
         const lanc = o ? lancamentos.get(o.financial_entry_id) : undefined;
-        if (o && lanc?.status === "cancelled" && canceladaAMao(lanc.notes)) continue;
+        // Ruling R5: a conta absorvida por acordo de fiado fica como está, como a cancelada à mão.
+        if (o && lanc?.status === "cancelled" && (canceladaAMao(lanc.notes) || lanc.agreement_id)) continue;
         const antes = lanc && lanc.status !== "cancelled" ? "conta ativa" : null;
         if (lanc && lanc.status !== "cancelled") await cancelar(lanc);
         if (parte <= 0) {
@@ -2166,7 +2169,7 @@ async function garantirUmMes(db: TenantPrismaClient, ator: Ator, mes: MesCivil, 
         template_id: true,
         establishment_id: true,
         financial_entry_id: true,
-        financial_entry: { select: { status: true, notes: true } },
+        financial_entry: { select: { status: true, notes: true, agreement_id: true } },
       },
     });
 
@@ -2176,7 +2179,7 @@ async function garantirUmMes(db: TenantPrismaClient, ator: Ator, mes: MesCivil, 
       if (!ehCriterioAutomatico(kind)) continue;
       const doModelo = feitas.filter((o) => o.template_id === m.id);
       const refazer = doModelo.filter(
-        (o) => o.financial_entry.status === "cancelled" && (o.financial_entry.notes ?? "").includes(NOTA_VIROU_AUTOMATICO),
+        (o) => o.financial_entry.status === "cancelled" && !o.financial_entry.agreement_id && (o.financial_entry.notes ?? "").includes(NOTA_VIROU_AUTOMATICO),
       );
       // O mês nasceu quando alguma ocorrência dele existe e não é uma que a troca de critério cancelou. Nascido, a
       // divisão está feita: loja nova, ou que ganhou área ou funcionários no meio do mês, entra no mês seguinte ou
