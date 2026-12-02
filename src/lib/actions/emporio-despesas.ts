@@ -1108,7 +1108,13 @@ export async function criarDespesaFixaAction(
   return v ? ok(v) : NAO_ACHADO("Despesa fixa");
 }
 
-export type EditarDespesaFixaInput = Partial<Omit<CriarDespesaFixaInput, "starts_on">>;
+/**
+ * Edita o modelo e refaz as contas dos meses do atual em diante que não têm pagamento. O valor das contas que já
+ * existem só é reescrito quando o PATCH muda `amount`, `split_kind` ou o rateio (`splits`); renomear ou mudar o
+ * vencimento não aplica uma mudança de valor pendente (C41, confirmar uma a uma). Mudar `amount` muda o valor BASE:
+ * os meses cobertos por uma mudança registrada ficam com o valor dela (o vigente), os demais com o novo base.
+ */
+export type EditarDespesaFixaInput =Partial<Omit<CriarDespesaFixaInput, "starts_on">>;
 
 export async function editarDespesaFixaAction(
   db: TenantPrismaClient,
@@ -1147,7 +1153,22 @@ export async function editarDespesaFixaAction(
   const automatico = ehCriterioAutomatico(d.split_kind);
   const atual = mesAtualEmBrasilia();
   // O horizonte do automático: o mês seguinte e, com antecedência (C40), até `advance_months` adiante.
-  const proximo = somarMeses(atual, Math.max(1, d.advance_months));
+  // Baixar a antecedência não apaga as ocorrências que já nasceram: o horizonte alcança também o último mês que
+  // o modelo (já automático) tem, para as edições seguintes continuarem a reconstruí-lo.
+  let proximo = somarMeses(atual, Math.max(1, d.advance_months));
+  if (eraAutomatico && automatico) {
+    const ultima = await db.fixedExpenseOccurrence.findFirst({ where: { template_id: id }, orderBy: { period: "desc" }, select: { period: true } });
+    if (ultima && compararMeses(mesDaData(ultima.period), proximo) > 0) proximo = mesDaData(ultima.period);
+  }
+  // C41: o PATCH só reescreve o valor das contas que já existem quando muda o valor base, o critério ou o rateio.
+  // Renomear, mudar o vencimento, a categoria ou o centro não aplica uma mudança de valor pendente: ela espera a
+  // confirmação uma a uma. As contas novas (e as que voltam ao rateio) nascem com o valor vigente do mês.
+  const rateioEmChave = (xs: { establishment_id: string; value: number }[]) =>
+    xs.map((s) => `${s.establishment_id}|${centavos(s.value)}`).sort().join(",");
+  const mudouValor =
+    centavos(d.amount) !== centavos(decToNum(t.amount) ?? 0) ||
+    d.split_kind !== t.split_kind ||
+    (!automatico && rateioEmChave(d.splits) !== rateioEmChave(t.splits.map((s) => ({ establishment_id: s.establishment_id, value: decToNum(s.value) ?? 0 }))));
   const mudancas = await db.fixedExpenseAmountChange.findMany({ where: { template_id: id }, select: { amount: true, effective_from: true } });
   // Automático: a base de agora, só para as ocorrências que já existem (a do mês corrente e as seguintes até o horizonte).
   const partesDoMesAuto = new Map<string, Map<string, number>>();
@@ -1335,7 +1356,7 @@ export async function editarDespesaFixaAction(
           data:
             parte > 0
               ? {
-                  amount: parte / 100,
+                  ...(mudouValor || voltaAoRateio ? { amount: parte / 100 } : {}),
                   category: d.category,
                   ...(mudouOCentro && lancamento?.emporio_cost_center_id === t.cost_center_id ? { emporio_cost_center_id: centroDaFixa } : {}),
                   ...(mudouODia || voltaAoRateio ? { due_date: vencimento } : {}),

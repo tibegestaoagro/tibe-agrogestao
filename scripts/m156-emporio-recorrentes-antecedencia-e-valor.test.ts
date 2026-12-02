@@ -285,6 +285,51 @@ async function main() {
       check("o da confirmação guarda o antes e o depois", j(apls[0]?.changes ?? "").includes("500") && j(apls[0]?.changes ?? "").includes("600"), j(apls[0]?.changes));
     }
 
+    console.log("\n3b. o PATCH do modelo não aplica a mudança pendente");
+    {
+      const id = await nova({ advance_months: 2 });
+      await Dp.mudarValorDaDespesaFixaAction(A.db, A.ator, id, { amount: 1200, effective_from: t1, reason: "Reajuste" });
+      const ren = (await Dp.editarDespesaFixaAction(A.db, A.ator, id, { name: `Renomeada ${stamp}` })) as Dado;
+      const dd = (await Dp.editarDespesaFixaAction(A.db, A.ator, id, { due_day: 20 })) as Dado;
+      check("renomear_nao_aplica_mudanca_pendente: as abertas de m1 e m2 seguem em 500", ren.ok && dd.ok && (await valoresDoMes(id, t1)).join() === "500,500" && (await valoresDoMes(id, t2)).join() === "500,500", j([await valoresDoMes(id, t1), await valoresDoMes(id, t2)]));
+      const lista = dado<Dado[]>(await Dp.listarMudancasDeValorAction(A.db, A.ator, id));
+      check("e continuam com needs_apply true (4 ocorrências)", lista[0].occurrences.length === 4 && lista[0].occurrences.every((o: Dado) => o.needs_apply === true), j(lista[0].occurrences.map((o: Dado) => o.needs_apply)));
+    }
+    {
+      const id = await nova({ advance_months: 2 });
+      await Dp.mudarValorDaDespesaFixaAction(A.db, A.ator, id, { amount: 1200, effective_from: t1, reason: "Reajuste" });
+      const r = (await Dp.editarDespesaFixaAction(A.db, A.ator, id, { amount: 800 })) as Dado;
+      check("editar_valor_base_respeita_mes_com_mudanca: o valor base vai a 800 (m0 = 400) e m1 e m2, cobertos pela mudança registrada (1200), ficam com o valor dela (600), não com o base", r.ok && (await valoresDoMes(id, t0)).join() === "400,400" && (await valoresDoMes(id, t1)).join() === "600,600" && (await valoresDoMes(id, t2)).join() === "600,600", j([await valoresDoMes(id, t0), await valoresDoMes(id, t1)]));
+      const lista = dado<Dado[]>(await Dp.listarMudancasDeValorAction(A.db, A.ator, id));
+      check("a mudança segue valendo (1200 em m1: nova parte 600)", lista[0].occurrences.every((o: Dado) => o.new_amount === 600), j(lista[0].occurrences.map((o: Dado) => o.new_amount)));
+    }
+    {
+      const id = await nova({ advance_months: 2 });
+      await Dp.editarDespesaFixaAction(A.db, A.ator, id, { advance_months: 0 });
+      const r = (await Dp.editarDespesaFixaAction(A.db, A.ator, id, { amount: 2000 })) as Dado;
+      check("baixar a antecedência não deixa o mês +2 para trás: o editar de valor reconstrói as abertas até o último mês existente (1000 em m0, m1 e m2)", r.ok && (await valoresDoMes(id, t2)).join() === "1000,1000" && (await valoresDoMes(id, t1)).join() === "1000,1000", j([await valoresDoMes(id, t1), await valoresDoMes(id, t2)]));
+    }
+    {
+      // Critério valor com total indivisível: 100 em 3 partes de 33,33 (fecha 99,99) não vale; usa 1 / 2 de 10: 10 = 3,33 + 6,67.
+      const id = (dado<Dado>(await Dp.criarDespesaFixaAction(A.db, A.ator, {
+        name: `Valor ${stamp}`, amount: 10, due_day: 10, split_kind: "valor",
+        splits: [{ establishment_id: A.loja1.id, value: 3.33 }, { establishment_id: A.loja2.id, value: 6.67 }],
+      }))).id as string;
+      await Dp.mudarValorDaDespesaFixaAction(A.db, A.ator, id, { amount: 10.01, effective_from: t1, reason: "Centavo" });
+      const lista = dado<Dado[]>(await Dp.listarMudancasDeValorAction(A.db, A.ator, id));
+      const m1s = lista[0].occurrences.filter((o: Dado) => o.period === t1);
+      const nova1 = m1s.find((o: Dado) => o.establishment_id === A.loja1.id)?.new_amount;
+      const nova2 = m1s.find((o: Dado) => o.establishment_id === A.loja2.id)?.new_amount;
+      check("criterio_valor_indivisivel: as partes de 10,01 somam exatamente 10,01, e o centavo que sobra fica na primeira loja", m1s.length === 2 && cent(nova1) + cent(nova2) === 1001 && nova1 === 3.34 && nova2 === 6.67, j([nova1, nova2]));
+      const ocs = await ocorrencias(id);
+      const o1 = ocs.find((o: Dado) => o.period.toISOString().startsWith(t1) && o.establishment_id === A.loja1.id);
+      const o2 = ocs.find((o: Dado) => o.period.toISOString().startsWith(t1) && o.establishment_id === A.loja2.id);
+      await Dp.aplicarValorVigenteAction(A.db, A.ator, id, { occurrence_id: o1.id });
+      await Dp.aplicarValorVigenteAction(A.db, A.ator, id, { occurrence_id: o2.id });
+      const somaGravada = (await valoresDoMes(id, t1)).reduce((a: number, v: number) => a + cent(v), 0);
+      check("confirmadas as duas, as contas gravadas somam 10,01", somaGravada === 1001, String(somaGravada));
+    }
+
     // ---------------------------------------------------------------- seção 4
     console.log("\n4. as rotas");
     {
