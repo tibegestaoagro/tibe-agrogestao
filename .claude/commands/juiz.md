@@ -7,7 +7,10 @@ Despache o julgamento independente sobre: $ARGUMENTS
 Se nada vier depois do comando, use o range da frente atual e diga qual você
 escolheu antes de despachar.
 
-Use o agente `prova-juiz`, em `opus`. Ele recebe **apenas**:
+Use o agente `prova-juiz`. Modelo (decisão do usuário em 02/12/2026): em
+`sonnet` para o juiz de cada entrega ou onda; em `opus` (Opus 5.5) só no juiz
+final, depois que todas as ondas planejadas da frente terminarem, sobre o
+range inteiro da frente, ou quando o usuário pedir. Ele recebe **apenas**:
 
 - a spec (ou o contrato do cliente)
 - o range de commits (`<antes>..<depois>`)
