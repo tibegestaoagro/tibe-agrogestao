@@ -204,6 +204,7 @@ export async function importarOfxAction(
     return ok(viewDaImportacao(criada as unknown as LinhaDaImportacao));
   } catch (err) {
     if (err instanceof RecusaDaImportacao) return err.recusa;
+    if (isSerializableConflict(err)) return fail("IMPORT_CONFLICT", "Outra importação desta conta estava em andamento. Tente de novo.", 409, "file");
     // Dois envios simultâneos do mesmo arquivo: o segundo bate na unique e, ao reler, acha o primeiro.
     if ((err as { code?: unknown })?.code === "P2002") {
       const repetido = await db.emporioBankStatementImport.findFirst({ where: { bank_account_id: contaId, sha256 }, select: { file_name: true } });
@@ -523,6 +524,7 @@ export type ParConfirmadoView = { line_id: string; cash_movement_id: string | nu
 
 /**
  * Confirma pares: `pairs` (a lista escolhida) ou `fortes: true` (as sugestões fortes, calculadas aqui, na hora).
+ * `fortes: true` olha a conta INTEIRA, sem o filtro de período da tela: a tela manda `pairs` com o que ela mostra.
  * Cada par precisa valer na hora: o par ruim recusa o lote inteiro e nada é gravado.
  */
 export async function confirmarParesAction(
@@ -796,7 +798,13 @@ type LinhaDoSaldo = {
 
 async function viewsDosSaldos(db: TenantPrismaClient, contaId: string, linhas: LinhaDoSaldo[]): Promise<SaldoInformadoView[]> {
   const datas = [...new Set(linhas.map((l) => dia(l.balance_on) as string))];
-  const saldos = new Map(await Promise.all(datas.map(async (d) => [d, await saldoDoSistemaEm(db, contaId, d)] as const)));
+  // Em blocos: uma consulta dupla por data, todas de uma vez, esgotaria o pool de conexões com 200 datas.
+  const saldos = new Map<string, number>();
+  for (let i = 0; i < datas.length; i += 10) {
+    const bloco = datas.slice(i, i + 10);
+    const lidos = await Promise.all(bloco.map(async (d) => [d, await saldoDoSistemaEm(db, contaId, d)] as const));
+    for (const [d, v] of lidos) saldos.set(d, v);
+  }
   const idsQuem = [...new Set(linhas.map((l) => l.created_by_user_id).filter((u): u is string => !!u))];
   const nomes = new Map(
     idsQuem.length ? (await db.user.findMany({ where: { id: { in: idsQuem } }, select: { id: true, name: true } })).map((u) => [u.id, u.name] as const) : [],

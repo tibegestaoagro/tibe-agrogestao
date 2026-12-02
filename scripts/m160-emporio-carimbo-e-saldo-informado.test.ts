@@ -184,7 +184,7 @@ async function main() {
     const rLote = await carimbar(tok, { ids: ids200 });
     const carimbados = await P.cashMovement.count({ where: { id: { in: ids200 }, reconciled_at: { not: null }, reconciled_source: "manual", reconciled_by_user_id: owner.id } });
     check("lote_de_200_carimba: 200 ids, todos com carimbo e origem manual", rLote.status === 200 && carimbados === 200, j([rLote.status, carimbados, rLote.corpo]).slice(0, 300));
-    check("o lote devolve a contagem", rLote.corpo?.data?.count === 200 || rLote.corpo?.data?.carimbadas === 200 || rLote.corpo?.data?.stamped === 200, j(rLote.corpo));
+    check("o lote devolve a contagem", rLote.corpo?.data?.count === 200, j(rLote.corpo));
     const hLote = await acoes("conciliacao.carimbar_lote");
     check("o Histórico do lote é UM registro com a contagem", hLote.length === 1 && /200/.test(hLote[0].summary), j(hLote.map((h: Dado) => h.summary)));
     const depois = await contar();

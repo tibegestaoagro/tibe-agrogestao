@@ -173,13 +173,15 @@ export function lerOfx(conteudo: string): ActionResult<OfxLido> {
     const amount = valorDoOfx(b.TRNAMT);
     if (amount === "casas") return recusa(`Transação ${fitid} com valor de mais de 2 casas decimais (${b.TRNAMT}): o arquivo não está em reais com centavos. Nada foi importado.`);
     if (amount === null) return recusa(`Transação ${fitid} com valor inválido (${b.TRNAMT ?? "ausente"}).`);
-    if (vistos.has(fitid)) return recusa(`O identificador ${fitid} aparece mais de uma vez no arquivo.`);
-    vistos.add(fitid);
+    // A checagem vale para o que o banco de dados guarda (corte em 255): dois FITIDs que só diferem depois do corte colidiriam.
+    const fitidGravado = fitid.slice(0, 255);
+    if (vistos.has(fitidGravado)) return recusa(`O identificador ${fitid.slice(0, 40)} aparece mais de uma vez no arquivo.`);
+    vistos.add(fitidGravado);
     const nome = b.NAME?.trim() || null;
     const memo = b.MEMO?.trim() || null;
     const descricao = nome && memo && nome !== memo ? `${nome} - ${memo}` : (nome ?? memo);
     transacoes.push({
-      fitid: fitid.slice(0, 255),
+      fitid: fitidGravado,
       postedOn,
       amount,
       trnType: b.TRNTYPE ? b.TRNTYPE.slice(0, 30) : null,

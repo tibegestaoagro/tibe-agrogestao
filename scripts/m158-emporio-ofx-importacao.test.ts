@@ -123,6 +123,9 @@ async function main() {
     check("sem FITID recusa", !semFitid.ok && /FITID/.test(semFitid.message), j(semFitid));
     const fitidDuplo = lerOfx(mini(stmt("20261105", "1.00") + stmt("20261106", "2.00")));
     check("FITID repetido dentro do arquivo recusa", !fitidDuplo.ok && /mais de uma vez/.test(fitidDuplo.message), j(fitidDuplo));
+    const longo = "L".repeat(255);
+    const fitidCorte = lerOfx(mini(stmt("20261105", "1.00").replace("X1", `${longo}A`) + stmt("20261106", "2.00").replace("X1", `${longo}B`)));
+    check("FITIDs que só diferem depois do 255º caractere colidem no corte: recusa 422 em file", !fitidCorte.ok && fitidCorte.status === 422 && fitidCorte.field === "file" && /mais de uma vez/.test(fitidCorte.message), j(fitidCorte));
     const lixo = lerOfx("isto nao e um ofx");
     check("texto qualquer recusa", !lixo.ok && lixo.status === 422);
     for (const bruto of ["1.234", "10.005", "10,500", "1.234,567"]) {
@@ -188,6 +191,14 @@ async function main() {
     check("primeira_importacao_grava_a_conta: ofx_account_ref = BANKID:ACCTID", contaGravada.ofx_account_ref === "237:0000999-9", String(contaGravada.ofx_account_ref));
     const hist1 = (await P.emporioAuditLog.findMany({ where: { tenant_id: t.id, action: { in: ["conciliacao.importar", "conciliacao.conta_do_arquivo"] } } })) as Dado[];
     check("o Histórico registra a importação e a ligação da conta", hist1.some((h) => h.action === "conciliacao.importar") && hist1.some((h) => h.action === "conciliacao.conta_do_arquivo"), j(hist1.map((h) => h.action)));
+
+    // Conflito de serialização que sobra depois das tentativas: não dá para provocar o real, então o db falha por construção.
+    const { importarOfxAction } = await import("@/lib/actions/emporio-conciliacao");
+    const dbConflito = new Proxy(prismaForTenant(t.id) as object, {
+      get: (alvo, chave, rec) => (chave === "$transaction" ? async () => { throw Object.assign(new Error("conflito"), { code: "P2034" }); } : Reflect.get(alvo, chave, rec)),
+    }) as unknown as ReturnType<typeof prismaForTenant>;
+    const rConf = await importarOfxAction(dbConflito, { id: ownerRow.id, role: "OWNER" }, contaBB.id, { file_name: "conflito.ofx", content: arq("bradesco-sgml.ofx") });
+    check("importar_conflito_de_serializacao: 409 IMPORT_CONFLICT em file, nunca 500", !rConf.ok && rConf.status === 409 && rConf.code === "IMPORT_CONFLICT" && rConf.field === "file", j(rConf));
 
     console.log("\n3. saldo informado");
     const checks = (await P.emporioBankBalanceCheck.findMany({ where: { bank_account_id: contaBrad.id } })) as Dado[];
