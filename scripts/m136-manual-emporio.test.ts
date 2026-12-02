@@ -75,6 +75,8 @@ const ANCORAS_FIXAS: Record<string, string[]> = {
   // Documento Mestre, Entrega 1: a parte dos centros de custo e a seção Empresas.
   "centros-de-custo": ["arvore", "subcentro", "mover", "classificacao", "lancamentos", "reclassificar"],
   configuracoes: ["empresas"],
+  // Entrega 4c-1: o dinheiro entre empresas do grupo.
+  caixa: ["entre-empresas"],
 };
 /** Decisão 2: as figuras novas. */
 const FIGURAS_NOVAS = [
@@ -104,6 +106,10 @@ const FIGURAS_NOVAS = [
   "lancamento-direto",
   // Documento Mestre, Entrega 5.
   "conciliacao-banco",
+  // Documento Mestre, Entrega 4c-1.
+  "entre-empresas-posicao",
+  "entre-empresas-transferir",
+  "entre-empresas-devolver",
 ];
 
 /**

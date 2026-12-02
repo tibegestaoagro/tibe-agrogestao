@@ -49,7 +49,7 @@ export function ParteDeConfiguracoes() {
         problemas={[
           {
             quando: "Não consigo passar dinheiro de uma loja para a conta de outra empresa",
-            fazer: "Por enquanto o dinheiro só anda entre lojas e contas da mesma empresa. Entre empresas diferentes o sistema ainda não faz a movimentação.",
+            fazer: <>De uma loja para a conta de outra empresa o sistema não leva direto. O dinheiro vai da gerência ao banco da própria empresa e, de conta para conta, passa a outra empresa em <strong>Caixa</strong> &gt; <strong>Entre empresas</strong>, pelo Dono ou pelo Financeiro.</>,
           },
           {
             quando: "Não vejo a seção Empresas",

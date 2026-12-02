@@ -27,6 +27,8 @@
 #
 # cenario: scripts/_cenario-manual-emporio.ts
 # sessao: dono owner@example.com
+# cenario: scripts/_cenario-emporio-entre-empresas.ts --nomes-do-manual
+# sessao: grupoee ee-grupo@teste.local
 # sessao: gestor gestor.demo.emporio@example.com
 # sessao: vendedor_centro vendedor.centro.demo.emporio@example.com
 # sessao: caixa vendedor.rodovia.demo.emporio@example.com
@@ -1411,6 +1413,118 @@ figura("conciliacao-banco", "dono", preparar_conciliacao, [
     (3, "M.T('Confirmar as fortes')", "o botao Confirmar as fortes"),
     (4, "M.Bs('Ignorar')[0]", "o botao Ignorar"),
 ], limite=4, hd=900, hc=1500)
+
+# ---- Documento Mestre, Entrega 4c-1: o dinheiro entre empresas ----
+# A conta de demonstracao tem UMA empresa, e uma segunda mudaria outras telas do manual (o filtro de empresa aparece
+# em todo o Caixa). Estas tres figuras saem de uma conta propria, montada por scripts/_cenario-emporio-entre-empresas.ts
+# (--nomes-do-manual): duas empresas, uma loja e uma conta bancaria em cada. A sessao se chama 'grupoee'.
+ENTRE_EMPRESAS = "/emporio/caixa/entre-empresas"
+
+
+def escolher_pelo_inicio(rotulo, inicio):
+    """Escolhe, no Select do campo `rotulo` do painel, a opcao cujo texto COMECA com `inicio` (o saldo no fim muda)."""
+    gatilho = "(() => { const raiz = document.querySelector('[role=dialog]') || document; const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + json.dumps(rotulo) + "); return l && document.getElementById(l.htmlFor); })()"
+    if _abrir_select(gatilho) != "ABERTO":
+        return "NAO ABRIU"
+    xy = _centro("Array.from(document.querySelectorAll('[role=option]')).find(o => o.innerText.replace(/\\u00a0/g, ' ').trim().startsWith(" + json.dumps(inicio) + "))")
+    if not xy:
+        return "SEM OPCAO"
+    click_at_xy(xy[0], xy[1])
+    time.sleep(0.8)
+    return True
+
+
+def preencher_pelo_aria(aria, valor):
+    return js("(() => { const raiz = document.querySelector('[role=dialog]') || document; const el = raiz.querySelector('input[aria-label=' + JSON.stringify(" + json.dumps(aria) + ") + ']'); if (!el) return 'SEM CAMPO'; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + json.dumps(valor) + "); el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()")
+
+
+def dia_do_manual(delta):
+    return (datetime.date.today() + datetime.timedelta(days=delta)).isoformat()
+
+
+def preparar_entre_empresas():
+    """Deixa na conta do grupo UMA transferencia com obrigacao (R$ 5.000,00 em duas parcelas) e uma devolucao em parte
+    (R$ 1.000,00 da parcela 1), para a posicao ter o que mostrar. Chaves fixas: a segunda passada (celular) repete e nada duplica."""
+    ids = {c["name"]: c["id"] for c in (api("GET", "/api/v1/emporio/bank-accounts")["body"]["data"] or [])}
+    matriz, filial = ids.get("Banco Matriz"), ids.get("Banco Filial")
+    confere("entre-empresas: achei as duas contas do grupo", bool(matriz) and bool(filial), str(list(ids)[:6]))
+    if not (matriz and filial):
+        return ENTRE_EMPRESAS
+    r = api("POST", "/api/v1/emporio/finance/intercompany/transfers", {
+        "operation_key": "manual-entre-empresas-transferencia",
+        "from_bank_account_id": matriz,
+        "to_bank_account_id": filial,
+        "amount": 5000,
+        "obrigacao_de_devolver": True,
+        "parcelas": [{"due_date": dia_do_manual(30), "amount": 2500}, {"due_date": dia_do_manual(60), "amount": 2500}],
+        "notes": "Empréstimo para a safra",
+    })
+    confere("entre-empresas: a transferencia de exemplo entra (ou ja tinha entrado)", r["status"] in (200, 201, 409), r)
+    pares = (api("GET", "/api/v1/emporio/finance/intercompany/position")["body"]["data"] or {}).get("pairs") or []
+    filial_frente = next((p for p in pares if p["company"]["name"] == "Insumos Filial"), None)
+    parcela = next((t for t in (filial_frente or {}).get("titles", []) if t["direction"] == "pagar" and t["installment_no"] == 1), None)
+    if parcela:
+        r = api("POST", "/api/v1/emporio/finance/intercompany/repayments", {
+            "operation_key": "manual-entre-empresas-devolucao",
+            "payable_entry_id": parcela["entry_id"],
+            "amount": 1000,
+            "from_bank_account_id": filial,
+            "to_bank_account_id": matriz,
+            "occurred_on": dia_do_manual(0),
+        })
+        confere("entre-empresas: a devolucao em parte de exemplo entra (ou ja tinha entrado)", r["status"] in (200, 201, 409), r)
+    return ENTRE_EMPRESAS
+
+
+def estado_entre_empresas_transferir():
+    clicar("Transferir entre empresas")
+    esperar(painel_aberto, 20)
+    # O painel abre antes de o formulario montar: espera os campos.
+    esperar(lambda: js("document.querySelectorAll('[role=dialog] label').length") or 0, 20)
+    time.sleep(0.8)
+    confere("entre-empresas-transferir: conta de saida escolhida", escolher_pelo_inicio("Conta de saída", "Sementes Matriz: Banco Matriz") is True)
+    confere("entre-empresas-transferir: conta de entrada escolhida", escolher_pelo_inicio("Conta de entrada", "Insumos Filial: Banco Filial") is True)
+    preencher("Valor (R$)", "3000,00")
+    confere("entre-empresas-transferir: obrigacao escolhida", escolher_pelo_inicio("Tem obrigação de devolver?", "Sim, é um empréstimo") is True)
+    time.sleep(0.6)
+    clicar("Adicionar parcela")
+    time.sleep(0.4)
+    preencher_pelo_aria("Vencimento da parcela 1", dia_do_manual(30))
+    preencher_pelo_aria("Valor da parcela 1", "1000,00")
+    preencher_pelo_aria("Vencimento da parcela 2", dia_do_manual(60))
+    preencher_pelo_aria("Valor da parcela 2", "2000,00")
+    preencher("Tarifa do banco (R$)", "9,90")
+    time.sleep(0.5)
+
+
+def estado_entre_empresas_devolver():
+    confere("entre-empresas-devolver: abri o Devolver da parcela 2", clicar_na_linha("A pagar, parcela 2", "Devolver"))
+    esperar(painel_aberto, 20)
+    time.sleep(0.8)
+
+
+figura("entre-empresas-posicao", "grupoee", preparar_entre_empresas, [
+    (1, "M.B('Transferir entre empresas')", "o botao Transferir entre empresas"),
+    (2, "M.B('Baixar CSV')", "o botao Baixar CSV"),
+    # A do SEGUNDO par: e o lado de quem emprestou, o que tem direitos em aberto (no primeiro par ela e zero).
+    (3, "M.todos('td').filter(x => M.norm(x.innerText) === 'direitos (a receber)')[1]", "a linha Direitos (a receber)"),
+    (4, "M.C('Posição líquida')", "a frase Posicao liquida"),
+    (5, "M.B('Devolver')", "o botao Devolver"),
+], hd=1000, hc=1700)
+
+figura("entre-empresas-transferir", "grupoee", preparar_entre_empresas, [
+    (1, "M.L('Conta de entrada')", "o campo Conta de entrada"),
+    (2, "M.L('Tem obrigação de devolver?')", "o campo Tem obrigacao de devolver?"),
+    (3, "M.L('Parcelas da devolução')", "o campo Parcelas da devolucao"),
+    (4, "M.L('Tarifa do banco (R$)')", "o campo Tarifa do banco"),
+], estado=estado_entre_empresas_transferir, hd=1000, hc=1500)
+
+figura("entre-empresas-devolver", "grupoee", preparar_entre_empresas, [
+    (1, "M.L('Conta de saída (de quem deve)')", "o campo Conta de saida (de quem deve)"),
+    (2, "M.L('Valor (R$)')", "o campo Valor"),
+    (3, "M.L('Data da devolução')", "o campo Data da devolucao"),
+    (4, "document.querySelector('[role=dialog] button[type=submit]')", "o botao Devolver"),
+], estado=estado_entre_empresas_devolver, hd=700, hc=1000)
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).
