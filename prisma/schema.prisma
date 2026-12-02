@@ -656,6 +656,9 @@ model Tenant {
   card_anticipations                  CardAnticipation[]
   emporio_checks                      EmporioCheck[]
   emporio_boletos                     EmporioBoleto[]
+  emporio_bank_statement_imports      EmporioBankStatementImport[]
+  emporio_bank_statement_lines        EmporioBankStatementLine[]
+  emporio_bank_balance_checks         EmporioBankBalanceCheck[]
   emporio_customers                   EmporioCustomer[]
   emporio_credit_releases             EmporioCreditRelease[]
   emporio_credit_agreements           EmporioCreditAgreement[]
@@ -1261,11 +1264,16 @@ model BankAccount {
   pix_all_establishments Boolean   @default(true)
   /// Documento Mestre (Q398): a empresa dona da conta, mesmo quando o CNPJ da conta difere.
   company_id             String
+  /// Entrega 5 (C45): identificador da conta no OFX (BANKID e ACCTID), gravado na primeira importação.
+  ofx_account_ref        String?
   archived_at            DateTime?
   created_by_user_id     String?
   created_at             DateTime  @default(now())
   updated_at             DateTime  @updatedAt
 
+  statement_imports   EmporioBankStatementImport[]
+  statement_lines     EmporioBankStatementLine[]
+  balance_checks      EmporioBankBalanceCheck[]
   company             EmporioCompany                @relation(fields: [company_id], references: [id], onDelete: NoAction)
   tenant              Tenant                        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   pix_establishments  BankAccountPixEstablishment[]
@@ -1688,7 +1696,7 @@ model CardFeeRate {
 /// `expected_on` está no futuro, soma no "a receber do cartão"; de hoje para
 /// trás, soma no saldo da conta. Nada é gravado na data (sem job).
 model CardReceivable {
-  id                    String     @id @default(cuid())
+  id                    String                  @id @default(cuid())
   tenant_id             String
   sale_id               String
   sale_payment_id       String
@@ -1696,37 +1704,40 @@ model CardReceivable {
   bank_account_id       String
   installment           Int
   installments          Int
-  gross_amount          Decimal    @db.Decimal(14, 2)
-  net_amount            Decimal    @db.Decimal(14, 2)
+  gross_amount          Decimal                 @db.Decimal(14, 2)
+  net_amount            Decimal                 @db.Decimal(14, 2)
   /// Entrega 2: a taxa da parcela (bruto menos líquido), gravada na venda.
-  fee_amount            Decimal    @default(0) @db.Decimal(14, 2)
-  expected_on           DateTime   @db.Date
+  fee_amount            Decimal                 @default(0) @db.Decimal(14, 2)
+  expected_on           DateTime                @db.Date
   /// Entrega 3: quando e quanto de fato entra (igual ao previsto até antecipar).
-  effective_on          DateTime   @db.Date
-  effective_net         Decimal    @db.Decimal(14, 2)
-  anticipation_fee      Decimal?   @db.Decimal(14, 2)
+  effective_on          DateTime                @db.Date
+  effective_net         Decimal                 @db.Decimal(14, 2)
+  anticipation_fee      Decimal?                @db.Decimal(14, 2)
   anticipation_id       String?
   canceled_at           DateTime?
   /// Entrega 3: carimbo de conciliação com o extrato. Na frente B (Q352), na
   /// parcela de cartão, o carimbo É a conferência: preenchido = Conferida.
   reconciled_at         DateTime?
   reconciled_by_user_id String?
+  /// Entrega 5 (C49): de onde veio o carimbo. Nulo no carimbo antigo (lido como manual).
+  reconciled_source     EmporioReconcileSource?
   /// Q349: o valor que caiu de fato, informado na conferência. A diferença para
   /// o `effective_net` vira um `CashMovement` `ajuste_cartao` ligado à parcela.
-  confirmed_net         Decimal?   @db.Decimal(14, 2)
+  confirmed_net         Decimal?                @db.Decimal(14, 2)
   /// Q254: cópia da adquirente e da bandeira da venda, para listar sem join.
   acquirer_id           String?
   brand                 CardBrand?
-  created_at            DateTime   @default(now())
+  created_at            DateTime                @default(now())
 
-  tenant         Tenant             @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  acquirer       CardAcquirer?      @relation(fields: [acquirer_id], references: [id], onDelete: Restrict)
-  sale           EmporioSale        @relation(fields: [sale_id], references: [id], onDelete: Restrict)
-  sale_payment   EmporioSalePayment @relation(fields: [sale_payment_id], references: [id], onDelete: Cascade)
-  establishment  Establishment      @relation(fields: [establishment_id], references: [id], onDelete: Restrict)
-  bank_account   BankAccount        @relation(fields: [bank_account_id], references: [id], onDelete: Restrict)
+  tenant         Tenant                    @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  acquirer       CardAcquirer?             @relation(fields: [acquirer_id], references: [id], onDelete: Restrict)
+  sale           EmporioSale               @relation(fields: [sale_id], references: [id], onDelete: Restrict)
+  sale_payment   EmporioSalePayment        @relation(fields: [sale_payment_id], references: [id], onDelete: Cascade)
+  establishment  Establishment             @relation(fields: [establishment_id], references: [id], onDelete: Restrict)
+  bank_account   BankAccount               @relation(fields: [bank_account_id], references: [id], onDelete: Restrict)
   cash_movements CashMovement[]
-  anticipation   CardAnticipation?  @relation(fields: [anticipation_id], references: [id], onDelete: SetNull)
+  anticipation   CardAnticipation?         @relation(fields: [anticipation_id], references: [id], onDelete: SetNull)
+  statement_line EmporioBankStatementLine?
 
   @@index([tenant_id, bank_account_id, expected_on])
   @@index([tenant_id, bank_account_id, effective_on])
@@ -2363,13 +2374,13 @@ model EmporioSaleReturnItem {
 /// `CashMovement_exactly_one_place`). O saldo é a soma: entradas menos saídas.
 /// Nada é cancelado; o estorno é um movimento de saída.
 model CashMovement {
-  id                       String             @id @default(cuid())
+  id                       String                  @id @default(cuid())
   tenant_id                String
   establishment_id         String?
   bank_account_id          String?
   direction                CashDirection
   /// Sempre > 0; o sinal vem de `direction`.
-  amount                   Decimal            @db.Decimal(14, 2)
+  amount                   Decimal                 @db.Decimal(14, 2)
   origin                   CashMovementOrigin
   occurred_at              DateTime
   sale_id                  String?
@@ -2401,8 +2412,11 @@ model CashMovement {
   /// Entrega 3: carimbo de conciliação com o extrato (não mexe no saldo).
   reconciled_at            DateTime?
   reconciled_by_user_id    String?
-  created_at               DateTime           @default(now())
+  /// Entrega 5 (C49): de onde veio o carimbo. Nulo no carimbo antigo (lido como manual).
+  reconciled_source        EmporioReconcileSource?
+  created_at               DateTime                @default(now())
 
+  statement_line        EmporioBankStatementLine?
   tenant                Tenant                    @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   establishment         Establishment?            @relation(fields: [establishment_id], references: [id], onDelete: Restrict)
   bank_account          BankAccount?              @relation(fields: [bank_account_id], references: [id], onDelete: Restrict)
@@ -2430,6 +2444,101 @@ model CashMovement {
   @@index([tenant_id, cash_session_id])
   @@index([tenant_id, manager_establishment_id])
   @@index([tenant_id, franchisee_payment_id])
+}
+
+enum EmporioStatementLineStatus {
+  aberta
+  casada
+  ignorada
+}
+
+enum EmporioOfxFormat {
+  ofx1
+  ofx2
+}
+
+enum EmporioReconcileSource {
+  manual
+  ofx
+}
+
+/// Entrega 5 (C43): um arquivo OFX importado. O Tibé não guarda o arquivo, só o sha256.
+model EmporioBankStatementImport {
+  id                 String           @id @default(cuid())
+  tenant_id          String
+  bank_account_id    String
+  file_name          String
+  sha256             String
+  format             EmporioOfxFormat
+  period_start       DateTime?        @db.Date
+  period_end         DateTime?        @db.Date
+  bank_balance       Decimal?         @db.Decimal(14, 2)
+  bank_balance_on    DateTime?        @db.Date
+  new_lines          Int
+  repeated_lines     Int
+  created_by_user_id String?
+  created_at         DateTime         @default(now())
+
+  tenant         Tenant                     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  bank_account   BankAccount                @relation(fields: [bank_account_id], references: [id], onDelete: Restrict)
+  lines          EmporioBankStatementLine[]
+  balance_checks EmporioBankBalanceCheck[]
+
+  @@unique([bank_account_id, sha256])
+  @@index([tenant_id, bank_account_id, sha256])
+}
+
+/// Entrega 5 (C43, C48): uma transação do extrato. `amount` leva sinal. O CHECK
+/// `EmporioBankStatementLine_pair_matches_status` (só no SQL) exige exatamente um
+/// par quando casada e nenhum nos outros estados.
+model EmporioBankStatementLine {
+  id                 String                     @id @default(cuid())
+  tenant_id          String
+  import_id          String
+  bank_account_id    String
+  fitid              String
+  posted_on          DateTime                   @db.Date
+  amount             Decimal                    @db.Decimal(14, 2)
+  trn_type           String?
+  description        String?
+  status             EmporioStatementLineStatus @default(aberta)
+  cash_movement_id   String?                    @unique
+  card_receivable_id String?                    @unique
+  matched_by_user_id String?
+  matched_at         DateTime?
+  ignored_reason     String?
+  created_at         DateTime                   @default(now())
+  updated_at         DateTime                   @updatedAt
+
+  tenant          Tenant                     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  import          EmporioBankStatementImport @relation(fields: [import_id], references: [id], onDelete: Cascade)
+  bank_account    BankAccount                @relation(fields: [bank_account_id], references: [id], onDelete: Restrict)
+  cash_movement   CashMovement?              @relation(fields: [cash_movement_id], references: [id], onDelete: SetNull)
+  card_receivable CardReceivable?            @relation(fields: [card_receivable_id], references: [id], onDelete: SetNull)
+
+  @@unique([bank_account_id, fitid])
+  @@index([tenant_id, bank_account_id, status])
+  @@index([import_id])
+}
+
+/// Entrega 5 (C50): o saldo que o banco informou numa data. Nada é ajustado sozinho.
+model EmporioBankBalanceCheck {
+  id                 String                 @id @default(cuid())
+  tenant_id          String
+  bank_account_id    String
+  balance_on         DateTime               @db.Date
+  bank_balance       Decimal                @db.Decimal(14, 2)
+  source             EmporioReconcileSource
+  notes              String?
+  import_id          String?
+  created_by_user_id String?
+  created_at         DateTime               @default(now())
+
+  tenant       Tenant                      @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  bank_account BankAccount                 @relation(fields: [bank_account_id], references: [id], onDelete: Restrict)
+  import       EmporioBankStatementImport? @relation(fields: [import_id], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id, bank_account_id, balance_on])
 }
 
 // Sessão do aplicativo (identidade por token, Onda 1). O access token é um JWT
