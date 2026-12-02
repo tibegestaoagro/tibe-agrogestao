@@ -1,5 +1,6 @@
 import { diaBr, gerarCsv, type ColunaCsv } from "@/lib/csv";
-import type { AReceberPorIdadeView, APagarPorVencimentoCsvView, PosicaoPorLugarView } from "@/lib/actions/emporio-relatorios-financeiro";
+import type { AReceberPorIdadeView, APagarPorVencimentoCsvView, DisponibilidadesView, PosicaoPorLugarView } from "@/lib/actions/emporio-relatorios-financeiro";
+import type { ExtratoConsolidadoView } from "@/lib/actions/emporio-financeiro";
 import type { FluxoProjetadoView } from "@/lib/actions/emporio-projecao";
 
 /** As planilhas dos relatórios do dinheiro (Q269): só montam linhas do que a action já devolveu. */
@@ -59,6 +60,121 @@ export function csvDaPosicaoPorLugar(v: PosicaoPorLugarView): string {
     { titulo: "Saldo", valor: (p) => p.balance },
   ];
   return gerarCsv(colunas, v.places);
+}
+
+const ROTULO_SITUACAO: Record<string, string> = {
+  ok: "Ok",
+  usando_limite: "Usando o limite",
+  excedido: "Limite excedido",
+  limite_vencido: "Limite vencido",
+};
+
+/** C35: uma linha por lugar; no fim, os subtotais por empresa e o consolidado (positivos e negativos separados). */
+export function csvDasDisponibilidades(v: DisponibilidadesView): string {
+  type L = {
+    empresa: string;
+    lugar: string;
+    tipo: string;
+    proprio: number | null;
+    limite: number | null;
+    usado: number | null;
+    disponivel: number | null;
+    situacao: string;
+  };
+  const vazia: L = { empresa: "", lugar: "", tipo: "", proprio: null, limite: null, usado: null, disponivel: null, situacao: "" };
+  const linhas: L[] = [];
+  for (const c of v.companies) {
+    for (const p of c.places) {
+      linhas.push({
+        empresa: c.company_name,
+        lugar: p.name,
+        tipo: ROTULO_LUGAR[p.kind] ?? p.kind,
+        proprio: p.own,
+        limite: p.limit,
+        usado: p.used,
+        disponivel: p.available,
+        situacao: ROTULO_SITUACAO[p.situation] ?? p.situation,
+      });
+    }
+  }
+  for (const c of v.companies) {
+    linhas.push(
+      { ...vazia, empresa: c.company_name, lugar: "Soma dos positivos", proprio: c.positive_total },
+      { ...vazia, empresa: c.company_name, lugar: "Soma dos negativos", proprio: c.negative_total },
+      { ...vazia, empresa: c.company_name, lugar: "Líquido da empresa", proprio: c.net_total, limite: c.limit_total, usado: c.used_total, disponivel: c.available_total },
+    );
+  }
+  linhas.push(
+    { ...vazia, empresa: "Consolidado", lugar: "Soma dos positivos", proprio: v.consolidated.positive_total },
+    { ...vazia, empresa: "Consolidado", lugar: "Soma dos negativos", proprio: v.consolidated.negative_total },
+    {
+      ...vazia,
+      empresa: "Consolidado",
+      lugar: "Líquido",
+      proprio: v.consolidated.net_total,
+      limite: v.consolidated.limit_total,
+      usado: v.consolidated.used_total,
+      disponivel: v.consolidated.available_total,
+    },
+  );
+  if (v.consolidated.note) linhas.push({ ...vazia, empresa: `Nota: ${v.consolidated.note}` });
+  const colunas: ColunaCsv<L>[] = [
+    { titulo: "Empresa", valor: (l) => l.empresa },
+    { titulo: "Lugar", valor: (l) => l.lugar },
+    { titulo: "Tipo", valor: (l) => l.tipo },
+    { titulo: "Próprio", valor: (l) => l.proprio },
+    { titulo: "Limite vigente", valor: (l) => l.limite },
+    { titulo: "Usado", valor: (l) => l.usado },
+    { titulo: "Disponível", valor: (l) => l.disponivel },
+    { titulo: "Situação", valor: (l) => l.situacao },
+  ];
+  return gerarCsv(colunas, linhas);
+}
+
+/**
+ * C31: o extrato de vários lugares. Uma linha por linha do extrato, e no fim os totais e os saldos (o rótulo na
+ * coluna Descrição; o valor na coluna do que ele é, e as internas na coluna Interna).
+ */
+export function csvDoExtrato(v: ExtratoConsolidadoView): string {
+  type L = {
+    data: string;
+    lugar: string;
+    descricao: string;
+    contraparte: string;
+    entrada: number | null;
+    saida: number | null;
+    saldo: number | null;
+    interna: string | number;
+  };
+  const vazia: L = { data: "", lugar: "", descricao: "", contraparte: "", entrada: null, saida: null, saldo: null, interna: "" };
+  const linhas: L[] = v.lines.map((l) => ({
+    data: diaBr(l.occurred_on),
+    lugar: l.place.name,
+    descricao: l.description,
+    contraparte: l.counterparty?.name ?? "",
+    entrada: l.direction === "entrada" ? l.amount : null,
+    saida: l.direction === "saida" ? l.amount : null,
+    saldo: l.running_balance,
+    interna: l.internal ? "Sim" : "Não",
+  }));
+  linhas.push(
+    { ...vazia, descricao: "Saldo inicial", saldo: v.opening_balance },
+    { ...vazia, descricao: "Entradas externas", entrada: v.totals.inflow_external },
+    { ...vazia, descricao: "Saídas externas", saida: v.totals.outflow_external },
+    { ...vazia, descricao: "Internas", interna: v.totals.internal },
+    { ...vazia, descricao: "Saldo final", saldo: v.closing_balance },
+  );
+  const colunas: ColunaCsv<L>[] = [
+    { titulo: "Data", valor: (l) => l.data },
+    { titulo: "Lugar", valor: (l) => l.lugar },
+    { titulo: "Descrição", valor: (l) => l.descricao },
+    { titulo: "Contraparte", valor: (l) => l.contraparte },
+    { titulo: "Entrada", valor: (l) => l.entrada },
+    { titulo: "Saída", valor: (l) => l.saida },
+    { titulo: "Saldo corrido", valor: (l) => l.saldo },
+    { titulo: "Interna", valor: (l) => l.interna },
+  ];
+  return gerarCsv(colunas, linhas);
 }
 
 export function csvDaProjecao(v: FluxoProjetadoView): string {

@@ -7,7 +7,16 @@ import { listarEntregasAction } from "@/lib/actions/emporio-turno";
 import { estadoDaParcela } from "@/lib/actions/emporio-conferencia-cartao";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { CabecalhoDaTela } from "../_components/cabecalho-da-tela";
-import { CaixaPosicoes, type FiltrosDaPosicao } from "../_components/caixa-posicoes";
+import { CaixaPosicoes, periodoDaUrl, type FiltrosDaPosicao } from "../_components/caixa-posicoes";
+import { EmpresaFiltro } from "../_components/empresa-filtro";
+import { DisponibilidadesSecao } from "../_components/disponibilidades-secao";
+import { LimitesBancarios } from "../_components/limites-bancarios";
+import { TransferenciasLista } from "../_components/transferencias-lista";
+import { PeriodoFiltro } from "../_components/periodo-filtro";
+import { hojeEmBrasilia as hojeEmBrasiliaTexto } from "@/lib/emporio/datas";
+import { listarLimitesAction } from "@/lib/actions/emporio-limites";
+import { listarTransferenciasAction } from "@/lib/actions/emporio-caixa";
+import { listarEstabelecimentosAction } from "@/lib/actions/emporio-catalogo";
 import { SeloDoEstado } from "../_components/selo-do-estado";
 import { reaisBr } from "@/lib/numero-br";
 import { formatarDocumento } from "@/lib/contatos/cadastro";
@@ -25,7 +34,7 @@ import {
 import { NomeDoCliente, VendaLink } from "../_components/amarras";
 import { idDoClientePadrao } from "../_components/cliente-padrao";
 import { ContaForm } from "../_components/conta-form";
-import { listarEmpresasAction } from "@/lib/actions/emporio-empresas";
+import { lerEmpresaDaUrl } from "../_components/empresa-da-url";
 import { ContaArquivarBotao } from "../_components/conta-arquivar-botao";
 import { PixLojaForm } from "../_components/pix-loja-form";
 import { SaldoInicialForm } from "../_components/saldo-inicial-form";
@@ -40,7 +49,7 @@ import { Paginacao, paginaDaUrl } from "../_components/paginacao";
 import { PaginacaoDaUrl } from "../_components/paginacao-da-url";
 import { lerPaginacaoDaUrl } from "../_components/paginacao-opcoes";
 import { ConfirmarEntregaForm } from "../_components/confirmar-entrega-form";
-import { TransferirCaixaForm, type PontaOpcao } from "../_components/transferir-caixa-form";
+import { TransferirCaixaForm, type LojaDaTarifa, type PontaOpcao } from "../_components/transferir-caixa-form";
 import { ORIGEM_CAIXA_ROTULO } from "../_components/venda-rotulos";
 
 /** Data de calendário "AAAA-MM-DD" como "DD/MM/AAAA", sem passar por fuso. */
@@ -85,10 +94,16 @@ export default async function CaixaPage({
   // Cadastrar conta bancária, informar o saldo inicial e arquivar: do dono da conta ou do Financeiro.
   const mexeNaConta = ehConta || ehDinheiro;
 
-  const [caixaRes, boletosRes, contasRes, contasDoBanco, implantados, comTurno, entregasRes, padraoId, empresasRes] = await Promise.all([
-    lerCaixaAction(db, user, { mov_page: paginaMov, mov_per_page: porPaginaMov, mov_order: ordemMov }),
-    listarBoletosAction(db, user, { status: "aberto" }),
-    veContas ? listarContasAction(db, user, { incluir_arquivadas: true }) : Promise.resolve(null),
+  // A empresa da URL só vale se a conta a tem. Ela vai ao servidor (`company_id`) em toda leitura de dinheiro desta tela.
+  const { empresas: empresasAtivas, empresa } = mexeNaConta
+    ? await lerEmpresaDaUrl(db, user, q.empresa)
+    : { empresas: [], empresa: "" };
+  const companyId = empresa || undefined;
+
+  const [caixaRes, boletosRes, contasRes, contasDoBanco, implantados, comTurno, entregasRes, padraoId] = await Promise.all([
+    lerCaixaAction(db, user, { mov_page: paginaMov, mov_per_page: porPaginaMov, mov_order: ordemMov, company_id: companyId }),
+    listarBoletosAction(db, user, { status: "aberto", company_id: companyId }),
+    veContas ? listarContasAction(db, user, { incluir_arquivadas: true, company_id: companyId }) : Promise.resolve(null),
     // Depositar cheque é do Vendedor com a chave, que não lista contas
     // pela action (é do Gestor para cima): aqui só id e nome, para escolher o destino.
     db.bankAccount.findMany({
@@ -102,11 +117,9 @@ export default async function CaixaPage({
     }),
     // O saldo inicial de um caixa só vale antes do primeiro turno: quem já teve turno não o recebe.
     ehGestor ? db.cashSession.findMany({ select: { cash_register_id: true }, distinct: ["cash_register_id"] }) : Promise.resolve([]),
-    ehGestor ? listarEntregasAction(db, user, { status: "pending", page: paginaEnt, per_page: POR_PAGINA_CAIXA }) : Promise.resolve(null),
+    ehGestor ? listarEntregasAction(db, user, { status: "pending", page: paginaEnt, per_page: POR_PAGINA_CAIXA, company_id: companyId }) : Promise.resolve(null),
     idDoClientePadrao(db),
-    mexeNaConta ? listarEmpresasAction(db, user) : Promise.resolve(null),
   ]);
-  const empresasAtivas = empresasRes && empresasRes.ok ? empresasRes.data.map((e) => ({ id: e.id, name: e.name })) : [];
   const caixa = caixaRes.ok
     ? caixaRes.data
     : { drawers: [], accounts: [], card_receivables: [], checks: [], movements: [], movimentos_total: 0, movimentos_page: 1, movimentos_per_page: 100 };
@@ -136,6 +149,38 @@ export default async function CaixaPage({
   const contas = contasRes && contasRes.ok ? contasRes.data : [];
   const contasAtivas = contas.filter((c) => !c.archived_at);
 
+  // Tarifa da transferência: a loja que leva a despesa é uma da empresa da conta de origem (só se escolhe com mais de uma).
+  const lojasRes = ehConta ? await listarEstabelecimentosAction(db, user) : null;
+  const lojasDaTarifa: Record<string, LojaDaTarifa[]> = {};
+  if (lojasRes && lojasRes.ok) {
+    for (const c of contasAtivas) {
+      lojasDaTarifa[c.id] = lojasRes.data
+        .filter((l) => c.company_id && l.company_id === c.company_id)
+        .map((l) => ({ id: l.id, name: l.name }));
+    }
+  }
+
+  // Limites bancários: do Dono e do Gerente geral, como o cadastro da conta.
+  const limitesDasContas = ehConta
+    ? await Promise.all(
+        contasAtivas.map(async (c) => {
+          const r = await listarLimitesAction(db, user, c.id);
+          return { id: c.id, name: c.name, limites: r.ok ? r.data : [] };
+        }),
+      )
+    : [];
+
+  // As transferências do período (o mesmo `de` e `ate` do extrato), da empresa escolhida.
+  const periodo = periodoDaUrl(q, hojeEmBrasiliaTexto());
+  const transferenciasRes =
+    ehGestor || ehDinheiro
+      ? await listarTransferenciasAction(db, user, {
+          de: new Date(`${periodo.de}T00:00:00Z`),
+          ate: new Date(`${periodo.ate}T00:00:00Z`),
+          company_id: empresa || undefined,
+        })
+      : null;
+
   const caixaComSaldoInicial = new Set(implantados.flatMap((m) => (m.cash_register_id ? [m.cash_register_id] : [])));
   const gerenciaComSaldoInicial = new Set(implantados.flatMap((m) => (m.manager_establishment_id ? [m.manager_establishment_id] : [])));
   const caixaComTurno = new Set(comTurno.map((s) => s.cash_register_id));
@@ -147,7 +192,9 @@ export default async function CaixaPage({
     if (ordemMov !== "desc") p.set("ordem_mov", ordemMov);
     if (porPaginaMov !== POR_PAGINA_CAIXA) p.set("por_pagina_mov", String(porPaginaMov));
     // A seção "Saldo de cada lugar" vive na URL: paginar o Caixa não a fecha.
-    for (const k of ["loja", "lugar", "de", "ate", "carimbo"] as const) if (q[k]) p.set(k, q[k] as string);
+    for (const k of ["empresa", "loja", "lugar", "de", "ate", "carimbo"] as const) if (q[k]) p.set(k, q[k] as string);
+    const juntos = (Array.isArray(q.lugares) ? q.lugares.join(",") : q.lugares) ?? "";
+    if (juntos) p.set("lugares", juntos);
     const texto = p.toString();
     return texto ? `/emporio/caixa?${texto}` : "/emporio/caixa";
   };
@@ -167,13 +214,24 @@ export default async function CaixaPage({
         ajuda="O saldo é sempre a soma dos movimentos: dinheiro em cada caixa, com a gerência de cada loja e PIX nas contas."
       />
 
+      {ehDinheiro && empresasAtivas.length > 1 && (
+        <div className="space-y-1">
+          <EmpresaFiltro empresas={empresasAtivas} empresa={empresa} caminho="/emporio/caixa" preservar={{ de: q.de, ate: q.ate }} />
+          <p className="text-xs text-texto-secundario">
+            A empresa recorta tudo o que é dinheiro nesta tela: saldos, extrato, disponibilidades, caixas das lojas, contas, cartões, cheques, boletos, entregas, movimentos e transferências. Só a lista de destinos do formulário de transferir mostra todas as contas.
+          </p>
+        </div>
+      )}
+
       {ehDinheiro && (
         <CaixaPosicoes
           db={db}
           user={user}
           papel={papel}
           q={q}
+          empresa={empresa}
           paginas={{
+            empresa: empresa || undefined,
             pagina_ent: paginaEnt > 1 ? String(paginaEnt) : undefined,
             pagina_mov: paginaMov > 1 ? String(paginaMov) : undefined,
             ordem_mov: ordemMov !== "desc" ? ordemMov : undefined,
@@ -181,6 +239,8 @@ export default async function CaixaPage({
           }}
         />
       )}
+
+      {ehDinheiro && <DisponibilidadesSecao db={db} user={user} empresa={empresa} />}
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-texto">Caixas de cada loja</h2>
@@ -382,6 +442,8 @@ export default async function CaixaPage({
         </section>
       )}
 
+      {ehConta && limitesDasContas.length > 0 && <LimitesBancarios contas={limitesDasContas} />}
+
       {veContas && (
         <section className="space-y-3">
           <h2 className="text-lg font-semibold text-texto">A receber do cartão</h2>
@@ -516,12 +578,47 @@ export default async function CaixaPage({
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-texto">Transferir dinheiro</h2>
-            <TransferirCaixaForm origens={origens} destinos={destinos} />
+            <TransferirCaixaForm origens={origens} destinos={destinos} lojasDaTarifa={lojasDaTarifa} />
           </div>
           <p className="text-sm text-texto-secundario">
             Leve o dinheiro da gerência ao banco, ou de uma loja para outra. A gaveta chega à gerência pela sangria ou
             pelo malote. Não vira receita nem despesa.
           </p>
+        </section>
+      )}
+
+      {transferenciasRes && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold text-texto">Transferências do período</h2>
+          <p className="text-sm text-texto-secundario">
+            Estornar devolve o dinheiro ao lugar de onde saiu (e a tarifa, se houve). O período é o mesmo do extrato.
+          </p>
+          <PeriodoFiltro
+            idBase="transferencias"
+            caminho="/emporio/caixa"
+            de={periodo.de}
+            ate={periodo.ate}
+            extras={{
+              empresa: empresa || undefined,
+              loja: q.loja,
+              lugar: q.lugar,
+              lugares: (Array.isArray(q.lugares) ? q.lugares.join(",") : q.lugares) || undefined,
+              carimbo: q.carimbo,
+              pagina_ent: q.pagina_ent,
+              pagina_mov: q.pagina_mov,
+              ordem_mov: q.ordem_mov,
+              por_pagina_mov: q.por_pagina_mov,
+            }}
+          />
+          {transferenciasRes.ok ? (
+            <TransferenciasLista
+              transferencias={transferenciasRes.data}
+              podeEstornarDeConta={ehConta}
+              podeEstornarDeGerencia={ehGestor || ehDinheiro}
+            />
+          ) : (
+            <EmptyState titulo="Não foi possível ler as transferências">{transferenciasRes.message}</EmptyState>
+          )}
         </section>
       )}
 

@@ -65,6 +65,7 @@ export const ACOES_DO_HISTORICO = {
   "cartao.desfazer_conferencia": "Desfez a conferência de uma parcela de cartão",
   "cartao.estorno_conferida": "Estorno da parcela conferida",
   "caixa.transferir": "Transferiu dinheiro",
+  "caixa.estornar_transferencia": "Estornou uma transferência",
   "caixa.conferir": "Conferiu a gaveta",
   "caixa.saldo_inicial": "Informou o saldo inicial do caixa",
   // Sem tela: gravada pelo suporte ao apagar um saldo inicial a pedido do usuário (19/11/2026).
@@ -118,6 +119,9 @@ export const ACOES_DO_HISTORICO = {
   "conta_bancaria.criar": "Criou uma conta bancária",
   "conta_bancaria.editar": "Editou uma conta bancária",
   "conta_bancaria.pix": "Definiu a conta do Pix",
+  "limite_bancario.criar": "Definiu o limite de uma conta bancária",
+  "limite_bancario.editar": "Mudou o limite de uma conta bancária",
+  "limite_bancario.encerrar": "Encerrou o limite de uma conta bancária",
   "empresa.criar": "Criou uma empresa",
   "empresa.editar": "Editou uma empresa",
   "empresa.arquivar": "Arquivou uma empresa",

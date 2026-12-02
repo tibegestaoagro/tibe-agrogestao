@@ -10,8 +10,11 @@ import {
   lerAReceberPorIdadeAction,
   lerAPagarPorVencimentoAction,
   lerPosicaoPorLugarAction,
+  lerDisponibilidadesAction,
 } from "@/lib/actions/emporio-relatorios-financeiro";
 import { lerFluxoProjetadoAction } from "@/lib/actions/emporio-projecao";
+import { lerExtratoConsolidadoAction, MAXIMO_DE_LUGARES_DO_EXTRATO } from "@/lib/actions/emporio-financeiro";
+import { listarEmpresasAction } from "@/lib/actions/emporio-empresas";
 import {
   RelatorioFinanceiroA4,
   TITULO_DO_RELATORIO,
@@ -42,7 +45,7 @@ export default async function ImprimirRelatorioPage({
   searchParams,
 }: {
   params: Promise<{ tipo: string }>;
-  searchParams: Promise<{ loja?: string; de?: string; ate?: string; dias?: string; medida?: string; mes?: string }>;
+  searchParams: Promise<{ loja?: string; de?: string; ate?: string; dias?: string; medida?: string; mes?: string; lugares?: string; empresa?: string }>;
 }) {
   const user = await requireFeaturePage("emporio");
   const { tipo } = await params;
@@ -107,6 +110,11 @@ export default async function ImprimirRelatorioPage({
   let dados: DadosDoRelatorio;
   let periodo: string | null = null;
 
+  // Entrega 4a: a empresa escolhida na tela (`?empresa=`) vai ao servidor como `company_id`; sem acesso à lista ou desconhecida, vale "todas".
+  const empresasRes = tipo === "extrato" || tipo === "disponibilidades" ? await listarEmpresasAction(db, user) : null;
+  const empresaEscolhida = empresasRes && empresasRes.ok ? empresasRes.data.find((e) => e.id === q.empresa) : undefined;
+  const recorteTexto = empresaEscolhida ? empresaEscolhida.name : "Todas as empresas";
+
   if (tipo === "a-receber") {
     const res = await lerAReceberPorIdadeAction(db, user, { establishment_id: estab });
     if (res.ok) dados = { tipo, r: res.data };
@@ -125,6 +133,30 @@ export default async function ImprimirRelatorioPage({
     if (!res.ok) notFound();
     dados = { tipo, r: res.data };
     periodo = `Movimento de ${dmy(de)} a ${dmy(ate)}`;
+  } else if (tipo === "extrato") {
+    const ate = ateUrl || hoje;
+    const de = deUrl || somarDiasCalendario(ate, -29);
+    const lugares = (q.lugares ?? "")
+      .split(",")
+      .map((k) => k.trim())
+      .filter((k) => /^(conta|gaveta|gerencia):.+$/.test(k))
+      .slice(0, MAXIMO_DE_LUGARES_DO_EXTRATO)
+      .map((k) => ({ kind: k.slice(0, k.indexOf(":")) as "conta" | "gaveta" | "gerencia", id: k.slice(k.indexOf(":") + 1) }));
+    if (lugares.length === 0) notFound();
+    const res = await lerExtratoConsolidadoAction(db, user, {
+      lugares,
+      de: dataCalendario(de),
+      ate: dataCalendario(ate),
+      company_id: empresaEscolhida?.id,
+    });
+    if (!res.ok) notFound();
+    dados = { tipo, r: res.data };
+    periodo = `Extrato de ${dmy(de)} a ${dmy(ate)}`;
+  } else if (tipo === "disponibilidades") {
+    const res = await lerDisponibilidadesAction(db, user, { company_id: empresaEscolhida?.id });
+    if (!res.ok) notFound();
+    dados = { tipo, r: res.data };
+    periodo = `Posição de ${dmy(hoje)}`;
   } else {
     const dias = q.dias === "60" ? 60 : q.dias === "90" ? 90 : 30;
     const res = await lerFluxoProjetadoAction(db, user, { establishment_id: estab, days: dias });
@@ -138,7 +170,12 @@ export default async function ImprimirRelatorioPage({
       <div className="flex justify-center pb-3 print:hidden">
         <BotaoImprimir />
       </div>
-      <RelatorioFinanceiroA4 d={dados} loja={lojaEscolhida ? lojaEscolhida.name : "Todas as lojas"} periodo={periodo} emitidoEm={hoje} />
+      <RelatorioFinanceiroA4
+        d={dados}
+        loja={tipo === "extrato" || tipo === "disponibilidades" ? recorteTexto : lojaEscolhida ? lojaEscolhida.name : "Todas as lojas"}
+        periodo={periodo}
+        emitidoEm={hoje}
+      />
     </main>
   );
 }

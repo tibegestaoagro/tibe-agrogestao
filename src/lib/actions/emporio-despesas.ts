@@ -1824,6 +1824,8 @@ export const TETO_DE_CONTAS_A_PAGAR = 5000;
 
 type FiltroDeContasAPagar = {
   establishment_id?: string;
+  /** O recorte de uma empresa (C29): só as contas das lojas deste conjunto, cruzado com o alcance do papel. */
+  lojas?: Set<string> | null;
   status?: "pending" | "paid" | "cancelled" | "all";
   de?: Date;
   ate?: Date;
@@ -1865,8 +1867,8 @@ async function filtroDeContasAPagar(
   const filtros: Prisma.FinancialEntryWhereInput = {
     ...(opts.establishment_id
       ? { establishment_id: opts.establishment_id }
-      : visiveis
-        ? { establishment_id: { in: [...visiveis] } }
+      : visiveis || opts.lojas
+        ? { establishment_id: { in: [...(opts.lojas ? (visiveis ? [...opts.lojas].filter((l) => visiveis.has(l)) : opts.lojas) : (visiveis as Set<string>))] } }
         : {}),
     ...(status === "all" ? {} : { status }),
     ...(opts.cost_center_id ? { emporio_cost_center_id: opts.cost_center_id } : {}),

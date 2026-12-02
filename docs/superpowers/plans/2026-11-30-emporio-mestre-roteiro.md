@@ -116,6 +116,13 @@ desligados.
 o fluxo usa a previsão quando existe; juros desligados não mudam nenhuma
 baixa.
 
+**Fatiada em 4a, 4b e 4c (C28).** A 4a (filtro de empresa no servidor,
+extrato de vários lugares, tarifa e estorno da transferência, limite e
+disponibilidades) tem plano próprio:
+`2026-12-01-emporio-mestre-entrega-4a-tesouraria.md`. A 4b leva o fluxo por
+dia e os recorrentes; a 4c, o que é entre empresas (A04 a A06) e os
+parâmetros de juros, e depende da resposta 2.98.
+
 ## Entrega 5: Conciliação (§6.6)
 
 Depende da 4 (extrato). Leitor OFX 1.x e 2.x, sugestão de pares, confirmação

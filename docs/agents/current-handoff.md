@@ -39,18 +39,13 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   empresas, 14 centros por conta, as 5 contas avulsas antigas em "A
   classificar" (a Agromax reclassifica). Suítes `m137` a `m139`; a `m121`
   reprova nos 3 primeiros dias do mês (dívida 5.33). **Task 8 (empresa
-  obrigatória): PRONTA na branch `emporio-empresa-obrigatoria`, NÃO em
-  produção** (migração `20261202160000_emporio_empresa_obrigatoria`, chave
-  `NO ACTION`; a primeira loja de conta nova cria a empresa padrão; ensaio
-  com ROLLBACK no Neon passou). Falta autorização: migração, merge, push.
+  obrigatória, Entrega 1b): EM PRODUÇÃO desde 01/12** (migração
+  `20261202160000_emporio_empresa_obrigatoria`, chave `NO ACTION`, e merge
+  `4a7a1237`, autorizados; Vercel e CI verdes).
 
-  **Entrega 2a: EM PRODUÇÃO desde 01/12** (merge `23305691`, Vercel e CI
-  verdes; detalhe em `historico/2026-12.md`).
-
-  **Entrega 2b inteira (2b-1 e 2b-2): EM PRODUÇÃO desde 01/12** (merges
-  `cbdd19ad` e `503ccee3`, Vercel e CI verdes; detalhe em
-  `historico/2026-12.md`; dívidas 5.35 e 5.36). A Entrega 2 do roteiro está
-  fechada.
+  **Entrega 2 inteira (2a, 2b-1, 2b-2): EM PRODUÇÃO desde 01/12** (merges
+  `23305691`, `cbdd19ad`, `503ccee3`; detalhe em `historico/2026-12.md`;
+  dívidas 5.34 a 5.36).
 
   **Respostas da Agromax (01/12, `docs/ajustes-financeiro-emporio/_respostas/`,
   fora do git): registradas na spec §11 (A01 a A26) e nas dívidas 2.78 a
@@ -66,9 +61,14 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   `20261202150000_emporio_cheques` no Neon e merge `fada00e5`, autorizados;
   Vercel e CI verdes). Plano `2026-12-01-emporio-mestre-entrega-3-cheques.md`
   (C22 a C27; R1 a R6 em `historico/2026-12.md`). Suítes `m148` a `m150`;
-  roteiro `emporio-cheques`; sobras na dívida 5.37. **Próximo:** o usuário
-  escolhe entre a Task 8 da Entrega 1 (empresa obrigatória) e o plano da
-  Entrega 4 (tesouraria), que depende do bloqueio 2.98 para a consolidação.
+  roteiro `emporio-cheques`; sobras na dívida 5.37.
+
+  **Entrega 4a (tesouraria): PRONTA na branch `emporio-mestre-4a`, NÃO em
+  produção.** Plano `2026-12-01-emporio-mestre-entrega-4a-tesouraria.md`
+  (C28 a C36; R1 a R5 em `historico/2026-12.md`). Suítes `m151` a `m154`;
+  roteiro `emporio-tesouraria`; juiz 8/10; `test:all` 156/157; ensaio com
+  ROLLBACK passou; dívida 5.38. **Próximo:** autorização (migração
+  `20261202170000_emporio_tesouraria`, merge, push); depois, o plano da 4b.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;

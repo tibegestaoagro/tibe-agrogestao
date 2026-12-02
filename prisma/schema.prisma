@@ -658,6 +658,7 @@ model Tenant {
   emporio_franchisees                 EmporioFranchisee[]
   emporio_franchisee_payments         EmporioFranchiseePayment[]
   cash_transfers                      CashTransfer[]
+  emporio_bank_limits                 EmporioBankLimit[]
   cash_counts                         CashCount[]
   cash_registers                      CashRegister[]
   cash_sessions                       CashSession[]
@@ -1270,6 +1271,7 @@ model BankAccount {
   sale_payments       EmporioSalePayment[]
   cash_movements      CashMovement[]
   franchisee_payments EmporioFranchiseePayment[]
+  bank_limits         EmporioBankLimit[]
 
   @@unique([tenant_id, name])
   @@index([tenant_id])
@@ -1893,11 +1895,48 @@ model CashTransfer {
   created_by_user_id            String?
   created_at                    DateTime @default(now())
 
-  tenant         Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  /// Entrega 4a (C32): a despesa da tarifa bancária gerada junto. SetNull para
+  /// não travar a exclusão do lançamento.
+  fee_entry_id        String?
+  /// Entrega 4a (C36): número do comprovante, texto livre (o Tibé não guarda arquivo).
+  receipt_ref         String?
+  /// Entrega 4a (C33): estorno da transferência.
+  reversed_at         DateTime?
+  reversed_reason     String?
+  reversed_by_user_id String?
+  /// Entrega 4a (R3): a chave do estorno, para a repetição devolver o mesmo resultado.
+  reversed_operation_key String?
+
+  tenant         Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  fee_entry     FinancialEntry? @relation("CashTransferFeeEntry", fields: [fee_entry_id], references: [id], onDelete: SetNull)
   cash_movements CashMovement[]
 
   @@unique([tenant_id, operation_key])
+  @@unique([tenant_id, reversed_operation_key])
   @@index([tenant_id])
+  @@index([fee_entry_id])
+}
+
+/// Entrega 4a (C34): limite bancário (cheque especial) de uma conta, por
+/// vigência. Só informa: não bloqueia nada. CHECKs no SQL: `amount > 0` e
+/// `ends_on IS NULL OR ends_on >= starts_on`. A não sobreposição é da action.
+model EmporioBankLimit {
+  id                 String    @id @default(cuid())
+  tenant_id          String
+  bank_account_id    String
+  amount             Decimal   @db.Decimal(14, 2)
+  starts_on          DateTime  @db.Date
+  ends_on            DateTime? @db.Date
+  monthly_rate       Decimal?  @db.Decimal(7, 4)
+  notes              String?
+  created_by_user_id String?
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+
+  tenant       Tenant      @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  bank_account BankAccount @relation(fields: [bank_account_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, bank_account_id])
 }
 
 /// Módulo 39, F3b (Q93): conferência da gaveta. A diferença vira ajuste no
@@ -3290,6 +3329,9 @@ model FinancialEntry {
 
   /// Os pagamentos parciais. O valor pago é a SOMA deles, nunca um campo.
   payments FinancialPayment[]
+
+  /// Entrega 4a: transferências cuja tarifa bancária é este lançamento.
+  fee_of_transfers CashTransfer[] @relation("CashTransferFeeEntry")
 
   @@index([tenant_id])
   @@index([negotiation_id])

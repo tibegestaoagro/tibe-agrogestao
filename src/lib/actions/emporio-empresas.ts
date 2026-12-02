@@ -82,6 +82,35 @@ function viewDaEmpresa(e: LinhaDaEmpresa): EmpresaView {
   };
 }
 
+/** As lojas e as contas bancárias de uma empresa: o recorte do filtro "Empresa" nas leituras de dinheiro (C29). */
+export type RecorteDaEmpresa = { lojas: Set<string>; contas: Set<string> };
+
+/**
+ * O filtro "Empresa" calculado no servidor (C29). Vazio ou ausente: `null`, e a leitura fica como era. Empresa
+ * inexistente ou de outro tenant: 404 (o client é escopado). Empresa arquivada ainda filtra, porque é leitura.
+ * Entram todas as lojas e contas da empresa, arquivadas ou não: o que já se moveu nelas continua dela.
+ */
+export async function recorteDaEmpresa(db: TenantPrismaClient, companyId: unknown): Promise<ActionResult<RecorteDaEmpresa | null>> {
+  if (companyId === undefined || companyId === null || (typeof companyId === "string" && !companyId.trim())) return ok(null);
+  if (typeof companyId !== "string") return fail("NOT_FOUND", "Empresa não encontrada.", 404, "company_id");
+  const id = companyId.trim();
+  if (!(await db.emporioCompany.findFirst({ where: { id }, select: { id: true } }))) {
+    return fail("NOT_FOUND", "Empresa não encontrada.", 404, "company_id");
+  }
+  const [lojas, contas] = await Promise.all([
+    db.establishment.findMany({ where: { company_id: id }, select: { id: true } }),
+    db.bankAccount.findMany({ where: { company_id: id }, select: { id: true } }),
+  ]);
+  return ok({ lojas: new Set(lojas.map((l) => l.id)), contas: new Set(contas.map((c) => c.id)) });
+}
+
+/** Cruza o alcance do papel com o recorte da empresa (`null` é "todas"): nunca amplia o alcance. */
+export function cruzarLojas(alcance: Set<string> | null, recorte: Set<string> | null): Set<string> | null {
+  if (!recorte) return alcance;
+  if (!alcance) return recorte;
+  return new Set([...recorte].filter((l) => alcance.has(l)));
+}
+
 export async function listarEmpresasAction(
   db: TenantPrismaClient,
   ator: Ator,

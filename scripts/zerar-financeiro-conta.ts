@@ -15,6 +15,8 @@
  * FICA todo o resto, intacto: orçamentos, clientes, fornecedores, produtos,
  * preços, receitas, produções, implantações e contagens de estoque, contas
  * bancárias, caixas, adquirentes e taxas, franqueados, configurações, usuários.
+ * `EmporioBankLimit` (limite de saldo da conta) é configuração, como a conta
+ * bancária: não é apagado.
  *
  * Como prova: antes de apagar, tira a impressão digital (md5 das linhas) do que
  * deve ficar em CADA tabela da conta; depois, a do que sobrou tem de ser igual.
@@ -54,7 +56,7 @@ const ACOES_QUE_SAEM = [
   "pagamento.pedir", "pagamento.aprovar", "pagamento.recusar",
   "conciliacao.carimbar", "conciliacao.descarimbar",
   "cartao.conferir", "cartao.conferir_dia", "cartao.desfazer_conferencia", "cartao.antecipar", "cartao.antecipacao.desfazer",
-  "caixa.transferir", "caixa.conferir", "caixa.saldo_inicial", "caixa.saldo_inicial_removido", "caixa.abrir", "caixa.sangria",
+  "caixa.transferir", "caixa.estornar_transferencia", "limite_bancario.criar", "limite_bancario.editar", "limite_bancario.encerrar", "caixa.conferir", "caixa.saldo_inicial", "caixa.saldo_inicial_removido", "caixa.abrir", "caixa.sangria",
   "caixa.encerrar", "caixa.confirmar_entrega",
   "cheque.depositar", "cheque.compensar", "cheque.devolvido", "cheque.completar",
   "boleto.pagar", "boleto.fiado",

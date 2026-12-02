@@ -253,6 +253,92 @@ export function ParteDeDinheiro() {
         <Figura id="financeiro-extrato" />
       </Tarefa>
 
+      <Subtitulo id="empresa">Escolher a empresa</Subtitulo>
+      <Tarefa
+        paraQueServe="Ver o dinheiro de uma empresa do grupo de cada vez, sem misturar com a outra."
+        passos={[
+          <>Abra <strong>Dinheiro</strong> e <strong>Hoje</strong> (ou <strong>Caixa</strong>). Se a sua conta tem mais de uma empresa, aparece o campo <strong>Empresa</strong>, com <strong>Todas as empresas</strong> como padrão. Com uma empresa só, o campo não aparece.</>,
+          <>Escolha a empresa. Cada lugar de dinheiro pertence a uma empresa, pela loja ou pela conta bancária. Em <strong>Hoje</strong>, os cartões passam a somar só as lojas e as contas dela. No <strong>Caixa</strong>, o recorte vale para tudo: os saldos de cada lugar, o extrato, as <strong>Disponibilidades</strong>, as gavetas, as contas, o cartão, os cheques, os boletos, as entregas, os movimentos e as transferências do período.</>,
+          <>A soma das empresas dá o mesmo número de <strong>Todas as empresas</strong>. No cartão <strong>Posição de caixa</strong> do Hoje, o link <strong>Ver as posições e o extrato</strong> abre o Caixa já na empresa escolhida.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Escolhi a empresa e a loja do topo sumiu do Hoje",
+            fazer: "Se a loja do topo é de outra empresa, o Hoje mostra a empresa inteira e avisa. Troque a loja no topo para filtrar de novo.",
+          },
+          {
+            quando: "Na lista de destinos do formulário Transferir dinheiro aparecem contas de outra empresa",
+            fazer: "É de propósito: a lista de destinos mostra todas as contas. O restante do Caixa segue a empresa escolhida.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="extrato-de-varios-lugares">Extrato de vários lugares, com planilha e impressão</Subtitulo>
+      <Tarefa
+        paraQueServe="Ver num extrato só o dinheiro de duas ou mais contas, gavetas ou gerências, com o saldo do conjunto."
+        passos={[
+          <>Em <strong>Caixa</strong>, na seção <strong>Saldo de cada lugar</strong>, abra <strong>Juntar vários lugares num extrato só</strong>. Marque de 2 a 10 lugares e clique em <strong>Ver o extrato junto</strong>. Com um lugar só marcado, abre o extrato simples, com a conferência com o banco.</>,
+          <>O extrato mostra o <strong>Saldo de abertura</strong>, as <strong>Entradas externas</strong>, as <strong>Saídas externas</strong>, as <strong>Transferências internas</strong> e o <strong>Saldo de fechamento</strong>. As linhas vêm juntas, por data, com a coluna <strong>Lugar</strong>, a <strong>Contraparte</strong> (o cliente ou o fornecedor) e o <strong>Saldo corrido</strong> do conjunto.</>,
+          <>A transferência entre dois lugares do próprio extrato aparece nas duas pontas, com o selo <strong>Interna</strong>, e fica fora das entradas e das saídas: o dinheiro só mudou de lugar, e o saldo do conjunto não muda. A transferência para um lugar que não está no extrato conta como entrada ou saída.</>,
+          <>Quando o saldo corrido fica abaixo de zero, a linha vem em vermelho, com o selo <strong>Negativo</strong>.</>,
+          <>Clique em <strong>Baixar planilha</strong> para salvar o extrato em CSV (abre no Excel, com vírgula decimal). Clique em <strong>Imprimir ou salvar em PDF</strong> para abrir a folha A4 em outra aba, e depois em <strong>Imprimir</strong>: escolha a impressora ou <strong>Salvar como PDF</strong>. Os dois botões valem também para o extrato de um lugar só.</>,
+        ]}
+        problemas={[
+          {
+            quando: "O extrato recusa mais de 10 lugares",
+            fazer: "Desmarque alguns. O limite é de 10 lugares num extrato só, e o período vai até 92 dias.",
+          },
+          {
+            quando: "O mesmo extrato mostra um lugar de outra empresa",
+            fazer: "Com uma empresa escolhida em Empresa, só os lugares dela aparecem para marcar.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="tarifa-e-estorno">Transferir com tarifa e estornar a transferência</Subtitulo>
+      <Tarefa
+        paraQueServe="Lançar a tarifa do banco junto com a transferência e desfazer uma transferência feita por engano."
+        passos={[
+          <>Em <strong>Caixa</strong>, clique em <strong>Transferir dinheiro</strong>. Escolha <strong>De</strong>, <strong>Para</strong> e o <strong>Valor (R$)</strong>. Quando a origem é uma conta bancária, aparecem <strong>Tarifa do banco (R$)</strong> e <strong>Comprovante</strong> (o número do comprovante do banco, só texto: o Tibé não guarda arquivo).</>,
+          <>Com tarifa, ela sai da mesma conta e vira uma despesa paga, em <strong>Tarifas bancárias</strong>, na empresa da conta. A despesa precisa de uma loja: se a empresa da conta tem mais de uma, escolha em <strong>Loja da tarifa</strong>; com uma só, o Tibé usa ela. No extrato da conta, a tarifa aparece como <strong>Conta paga</strong>. O aviso de saldo negativo olha o valor mais a tarifa.</>,
+          <>Mais embaixo, em <strong>Transferências do período</strong>, cada transferência mostra de onde para onde, o valor, a tarifa, o comprovante e a situação. O período é o mesmo do extrato.</>,
+          <>Para desfazer, clique em <strong>Estornar</strong> na linha, digite o <strong>Motivo</strong> (obrigatório) e confirme. O dinheiro volta ao lugar de onde saiu, e a tarifa é estornada uma vez só. O lançamento original continua no histórico, agora com o selo <strong>Estornada</strong>, a data e o motivo. Sair de conta bancária é do Dono e do Gerente geral; as demais transferências, do Gestor da loja para cima.</>,
+          <>O dinheiro precisa estar no destino para voltar. Se o destino é uma <strong>conta bancária</strong> sem saldo, o painel avisa: “Saldo atual R$ X. Depois deste estorno: R$ Y.” Para estornar mesmo assim, clique em <strong>Confirmar mesmo assim</strong>: a conta fica negativa. Se o destino é uma <strong>gerência</strong> (ou gaveta) sem dinheiro, o Tibé recusa e não grava nada: ela nunca fica negativa.</>,
+        ]}
+        problemas={[
+          {
+            quando: "O botão Estornar não aparece na transferência",
+            fazer: "Ou ela já foi estornada (a segunda vez é recusada), ou o seu papel não alcança a origem. Peça ao Dono ou ao Gerente geral.",
+          },
+          {
+            quando: "O estorno é recusado por falta de dinheiro na gerência",
+            fazer: "A gerência de destino já gastou o valor. Devolva o dinheiro a ela (outra transferência ou um reforço) e estorne de novo.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="limite-bancario">Limite do banco e disponibilidades</Subtitulo>
+      <Tarefa
+        paraQueServe="Registrar o cheque especial de cada conta e ver, por empresa, quanto cada lugar tem e quanto ainda pode usar."
+        passos={[
+          <>Em <strong>Caixa</strong>, na seção <strong>Limites bancários</strong> (do Dono e do Gerente geral), clique em <strong>Novo limite</strong> na conta. Digite o <strong>Valor do limite (R$)</strong>, <strong>Começa em</strong>, e, se quiser, <strong>Termina em</strong>, <strong>Taxa ao mês (%)</strong> (com vírgula, como 8,5) e <strong>Observação</strong>. Dois limites da mesma conta não podem se sobrepor no tempo.</>,
+          <>Para mudar, clique em <strong>Editar</strong>. Para acabar com o limite vigente, clique em <strong>Encerrar o limite</strong> e escolha o dia em <strong>Termina em</strong> (sem data, termina hoje). Não existe apagar: o histórico fica.</>,
+          <>A seção <strong>Disponibilidades</strong>, no alto do Caixa, mostra uma tabela por empresa com <strong>Próprio</strong> (o saldo), <strong>Limite</strong>, <strong>Usado</strong> (o quanto o saldo está abaixo de zero), <strong>Disponível</strong> (próprio mais limite) e a <strong>Situação</strong>.</>,
+          <>A situação é <strong>Em dia</strong>, <strong>Usando o limite</strong> (saldo negativo dentro do limite), <strong>Excedido</strong> (negativo além do limite, ou negativo sem limite) ou <strong>Limite vencido</strong> (negativo depois de o limite acabar). Cada empresa tem o subtotal, com os valores positivos e os negativos em somas separadas, e o <strong>Consolidado</strong> traz o aviso: “Soma de empresas diferentes: o dinheiro de uma não está livre para a outra.”</>,
+          <>Use <strong>Baixar planilha</strong> e <strong>Imprimir ou salvar em PDF</strong> para levar as disponibilidades ao banco ou à contabilidade.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Paguei ou transferi além do saldo e o Tibé deixou",
+            fazer: "É assim mesmo: o limite só informa. Ele não bloqueia pagamento nem transferência. O aviso de saldo negativo continua pedindo a confirmação, e a situação vira Usando o limite ou Excedido.",
+          },
+          {
+            quando: "A situação diz Limite vencido",
+            fazer: "A conta está negativa e o limite acabou. Cadastre um limite novo, se o banco renovou, ou cubra a conta com um depósito.",
+          },
+        ]}
+      />
+
       <Chamada tipo="atencao">
         <p>
           As compras à vista lançadas antes de 07/11/2026 não tiraram dinheiro de lugar nenhum: o saldo das gavetas e das

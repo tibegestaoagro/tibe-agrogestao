@@ -1,10 +1,13 @@
 import type {
   AReceberPorIdadeView,
   APagarPorVencimentoView,
+  DisponibilidadesView,
   PosicaoPorLugarView,
   SemVencimentoView,
 } from "@/lib/actions/emporio-relatorios-financeiro";
 import type { FluxoProjetadoView } from "@/lib/actions/emporio-projecao";
+import type { ExtratoConsolidadoView } from "@/lib/actions/emporio-financeiro";
+
 import { reaisBr } from "@/lib/numero-br";
 
 /**
@@ -44,13 +47,24 @@ export type DadosDoRelatorio =
   | { tipo: "a-receber"; r: AReceberPorIdadeView }
   | { tipo: "a-pagar"; r: APagarPorVencimentoView }
   | { tipo: "posicao"; r: PosicaoPorLugarView }
-  | { tipo: "projecao"; r: FluxoProjetadoView };
+  | { tipo: "projecao"; r: FluxoProjetadoView }
+  | { tipo: "extrato"; r: ExtratoConsolidadoView }
+  | { tipo: "disponibilidades"; r: DisponibilidadesView };
 
 export const TITULO_DO_RELATORIO = {
   "a-receber": "A receber por idade",
   "a-pagar": "A pagar por vencimento",
   posicao: "Posição de caixa por lugar",
   projecao: "Fluxo de caixa projetado",
+  extrato: "Extrato",
+  disponibilidades: "Disponibilidades",
+} as const;
+
+const SITUACAO = {
+  ok: "Em dia",
+  usando_limite: "Usando o limite",
+  excedido: "Excedido",
+  limite_vencido: "Limite vencido",
 } as const;
 
 function SemVencimento({ r }: { r: SemVencimentoView }) {
@@ -221,6 +235,112 @@ function Corpo({ d }: { d: DadosDoRelatorio }) {
             </tbody>
           </table>
         )}
+      </>
+    );
+  }
+  if (d.tipo === "extrato") {
+    const { r } = d;
+    return (
+      <>
+        <p>
+          Lugares: {r.places.map((p) => `${p.name} (${ROTULO_DO_LUGAR[p.kind]})`).join(", ")}.
+        </p>
+        <p>
+          Saldo de abertura <b>{reaisBr(r.opening_balance)}</b>. Entradas externas <b>{reaisBr(r.totals.inflow_external)}</b>, saídas
+          externas <b>{reaisBr(r.totals.outflow_external)}</b>, transferências internas (líquido do que foi estornado) <b>{reaisBr(r.totals.internal)}</b>. Saldo de
+          fechamento <b>{reaisBr(r.closing_balance)}</b>.
+        </p>
+        {r.lines.length === 0 ? (
+          <p className="vazio">Nada neste período.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Lugar</th>
+                <th>O quê</th>
+                <th>Contraparte</th>
+                <th className="num">Valor</th>
+                <th className="num">Saldo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.lines.map((l) => (
+                <tr key={`${l.place.kind}-${l.place.id}-${l.kind}-${l.id}`}>
+                  <td>{dmy(l.occurred_on)}</td>
+                  <td>{l.place.name}</td>
+                  <td>
+                    {l.description}
+                    {l.internal ? " (interna)" : ""}
+                  </td>
+                  <td>{l.counterparty ? l.counterparty.name : ""}</td>
+                  <td className="num">
+                    {l.direction === "entrada" ? "+" : "-"} {reaisBr(l.amount)}
+                  </td>
+                  <td className={l.negative_balance ? "num neg" : "num"}>
+                    {reaisBr(l.running_balance)}
+                    {l.negative_balance ? " (negativo)" : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="vazio">A transferência entre dois lugares deste extrato aparece nas duas pontas, como interna, e fica fora das entradas e saídas.</p>
+      </>
+    );
+  }
+  if (d.tipo === "disponibilidades") {
+    const { r } = d;
+    if (r.companies.length === 0) return <p className="vazio">Nenhum lugar com dinheiro ainda.</p>;
+    return (
+      <>
+        {r.companies.map((c) => (
+          <section key={c.company_id}>
+            <h2>{c.company_name}</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>Lugar</th>
+                  <th className="num">Próprio</th>
+                  <th className="num">Limite</th>
+                  <th className="num">Usado</th>
+                  <th className="num">Disponível</th>
+                  <th>Situação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.places.map((p) => (
+                  <tr key={`${p.kind}:${p.id}`}>
+                    <td>
+                      {p.name} ({ROTULO_DO_LUGAR[p.kind]})
+                    </td>
+                    <td className={p.own < 0 ? "num neg" : "num"}>{reaisBr(p.own)}</td>
+                    <td className="num">{p.limit === null ? "-" : reaisBr(p.limit)}</td>
+                    <td className="num">{reaisBr(p.used)}</td>
+                    <td className="num">{reaisBr(p.available)}</td>
+                    <td>{SITUACAO[p.situation]}</td>
+                  </tr>
+                ))}
+                <tr className="forte">
+                  <td>Positivos {reaisBr(c.positive_total)}, negativos {reaisBr(c.negative_total)}</td>
+                  <td className="num">{reaisBr(c.net_total)}</td>
+                  <td className="num">{reaisBr(c.limit_total)}</td>
+                  <td className="num">{reaisBr(c.used_total)}</td>
+                  <td className="num">{reaisBr(c.available_total)}</td>
+                  <td>Líquido</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+        ))}
+        <h2>Consolidado</h2>
+        <p>
+          Positivos <b>{reaisBr(r.consolidated.positive_total)}</b>, negativos <b>{reaisBr(r.consolidated.negative_total)}</b>, líquido{" "}
+          <b>{reaisBr(r.consolidated.net_total)}</b>. Limite {reaisBr(r.consolidated.limit_total)}, usado {reaisBr(r.consolidated.used_total)},
+          disponível {reaisBr(r.consolidated.available_total)}.
+        </p>
+        {r.consolidated.note && <p className="vazio">{r.consolidated.note}</p>}
       </>
     );
   }

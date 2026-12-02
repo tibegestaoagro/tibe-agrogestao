@@ -33,7 +33,10 @@ export function PeriodoFiltro({
   ate,
   extras = {},
   rotuloVazio,
+  idBase,
 }: {
+  /** Quando a tela tem dois seletores de período (ids de campo não podem repetir), o segundo leva um nome próprio aqui. */
+  idBase?: string;
   /** A rota da tela, sem query. */
   caminho: string;
   de: string;
@@ -45,8 +48,8 @@ export function PeriodoFiltro({
   const doAtalho = atalhos.find((a) => a.de === de && a.ate === ate);
   const vazio = !de && !ate;
   const escolhendo = !doAtalho && !vazio;
-  const idDe = `periodo-de-${caminho}`;
-  const idAte = `periodo-ate-${caminho}`;
+  const idDe = `periodo-de-${idBase ?? caminho}`;
+  const idAte = `periodo-ate-${idBase ?? caminho}`;
 
   return (
     <div className="space-y-3" role="group" aria-label="Período">
