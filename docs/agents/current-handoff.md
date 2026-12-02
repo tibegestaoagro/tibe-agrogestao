@@ -33,15 +33,10 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   [2026-11-30-emporio-mestre-roteiro.md](../superpowers/plans/2026-11-30-emporio-mestre-roteiro.md).
   Perguntas da Agromax: dívidas 2.78 a 2.103 (respostas de 01/12 na spec §11).
 
-  **Entrega 1 (empresa e centros de custo): EM PRODUÇÃO desde 01/12**
-  (merge `63f28005`; migração ensaiada antes com rollback sobre os dados reais,
-  porque a CLI da Neon não está autenticada nesta máquina). Em produção: 3
-  empresas, 14 centros por conta, as 5 contas avulsas antigas em "A
-  classificar" (a Agromax reclassifica). Suítes `m137` a `m139`; a `m121`
-  reprova nos 3 primeiros dias do mês (dívida 5.33). **Task 8 (empresa
-  obrigatória, Entrega 1b): EM PRODUÇÃO desde 01/12** (migração
-  `20261202160000_emporio_empresa_obrigatoria`, chave `NO ACTION`, e merge
-  `4a7a1237`, autorizados; Vercel e CI verdes).
+  **Entregas 1 e 1b (empresa e centros de custo, empresa obrigatória): EM
+  PRODUÇÃO desde 01/12** (merges `63f28005` e `4a7a1237`; detalhe em
+  `historico/2026-12.md`). A `m121` reprova nos 3 primeiros dias do mês
+  (dívida 5.33); 5 contas avulsas antigas em "A classificar".
 
   **Entrega 2 inteira (2a, 2b-1, 2b-2): EM PRODUÇÃO desde 01/12** (merges
   `23305691`, `cbdd19ad`, `503ccee3`; detalhe em `historico/2026-12.md`;
