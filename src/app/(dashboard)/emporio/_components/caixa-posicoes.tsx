@@ -89,13 +89,15 @@ export async function CaixaPosicoes({
   const hoje = hojeEmBrasilia();
   const { de, ate } = periodoDaUrl(q, hoje);
   const ehConta = lugarEscolhido?.kind === "conta";
-  const soSemCarimbo = ehConta && q.carimbo === "sem";
+  // O filtro por origem do carimbo (Entrega 5, C49): `sem`, `manual` ou `ofx`; outro valor na URL vale como sem filtro.
+  const origemDoCarimbo: "" | "sem" | "manual" | "ofx" =
+    ehConta && (q.carimbo === "sem" || q.carimbo === "manual" || q.carimbo === "ofx") ? q.carimbo : "";
   const extrato = lugarEscolhido
     ? await lerExtratoAction(db, user, {
         lugar: { kind: lugarEscolhido.kind, id: lugarEscolhido.id },
         de: new Date(`${de}T00:00:00Z`),
         ate: new Date(`${ate}T00:00:00Z`),
-        apenas_sem_carimbo: soSemCarimbo,
+        origem_carimbo: origemDoCarimbo || undefined,
         company_id: companyId,
       })
     : null;
@@ -126,7 +128,7 @@ export async function CaixaPosicoes({
     p.set("lugar", `${kind}:${id}`);
     if (q.de && ehData(q.de)) p.set("de", q.de);
     if (q.ate && ehData(q.ate)) p.set("ate", q.ate);
-    if (kind === "conta" && q.carimbo === "sem") p.set("carimbo", "sem");
+    if (kind === "conta" && (q.carimbo === "sem" || q.carimbo === "manual" || q.carimbo === "ofx")) p.set("carimbo", q.carimbo);
     return `${CAMINHO}?${p.toString()}`;
   }
 
@@ -164,7 +166,7 @@ export async function CaixaPosicoes({
             de={de}
             ate={ate}
             mostrarFiltroCarimbo={ehConta}
-            soSemCarimbo={soSemCarimbo}
+            origemDoCarimbo={origemDoCarimbo}
             preservar={paginas}
           />
           {(consolidado ? consolidado.ok : extrato?.ok) && <RelatorioAcoes csvHref={csvDoExtrato} imprimirHref={imprimirOExtrato} />}
@@ -181,6 +183,7 @@ export async function CaixaPosicoes({
               extrato={extrato.data}
               hoje={hoje}
               podeCarimbar={pode(papel, "dinheiro")}
+              origemFiltrada={origemDoCarimbo}
               padraoId={await idDoClientePadrao(db)}
             />
           ) : (

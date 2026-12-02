@@ -430,6 +430,11 @@ export default async function CaixaPage({
                         {mexeNaConta && !c.archived_at && !contaComSaldoInicial.has(c.id) && (
                           <SaldoInicialForm tipo="conta" destinoId={c.id} destinoNome={c.name} />
                         )}
+                        {ehDinheiro && !c.archived_at && (
+                          <Button asChild variant="outline" size="sm">
+                            <Link href={`/emporio/caixa/conciliacao?conta=${c.id}`}>Conciliar</Link>
+                          </Button>
+                        )}
                         {mexeNaConta && !c.archived_at && <ContaForm conta={c} lojas={lojasDaConta} empresas={empresasAtivas} />}
                         {mexeNaConta && <ContaArquivarBotao contaId={c.id} arquivada={!!c.archived_at} />}
                       </div>
