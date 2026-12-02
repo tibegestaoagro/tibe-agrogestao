@@ -601,6 +601,15 @@ fora. Juntar os grupos numa conta pede migrar a Central do Milho.
 (transferência e encontro de contas entre empresas) vale dentro de cada
 conta; o nível geral gerencial fica de fora.
 
+**Respostas de 02/12/2026 (Agromax):** cada grupo tem acessos separados, com
+uma árvore em cada conta (confirma a decisão acima e revê a A08 na parte da
+árvore "única"). Cada nome é uma loja: no Grupo Agromax, AGROMAX MOC, DA
+MATTA, VAI ADMIN e BLOCO B; na Central do Milho, CM BM, CM MOC e CM CD. Pela
+leitura da A01, são três empresas em cada conta (na Central do Milho, BM e
+CD têm raízes diferentes, e MOC ainda não tem CNPJ). Faltam a loja "AGROMAX"
+de hoje e as contas bancárias por CNPJ (dívida 2.99). Conciliação: só
+Bradesco por ora; o OFX real foi lido (dívida 5.40).
+
 ### 11.2 Centros de custo (A09, A10, A25)
 
 - **A09:** 12 centros principais aprovados: Pessoal e encargos;
