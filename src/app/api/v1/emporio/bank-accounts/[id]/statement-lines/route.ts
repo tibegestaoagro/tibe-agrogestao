@@ -1,5 +1,5 @@
 import { withApi } from "@/lib/route";
-import { listarSugestoesDeParesAction } from "@/lib/actions/emporio-conciliacao";
+import { sugerirParesAction } from "@/lib/actions/emporio-conciliacao";
 import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 
 /**
@@ -15,7 +15,7 @@ async function GETHandler(request: Request, props: Props) {
   const g = await guardEmporio("read");
   if ("error" in g) return g.error;
   const sp = new URL(request.url).searchParams;
-  return respostaDaAction(await listarSugestoesDeParesAction(g.db, g.user, id, { de: sp.get("de") ?? undefined, ate: sp.get("ate") ?? undefined }));
+  return respostaDaAction(await sugerirParesAction(g.db, g.user, id, { de: sp.get("de") ?? undefined, ate: sp.get("ate") ?? undefined }));
 }
 
 export const GET = withApi(GETHandler);

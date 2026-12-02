@@ -7,7 +7,7 @@ import { lerExtratoAction, lerExtratoConsolidadoAction, type LugarDoExtrato } fr
 import { diaIso, guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 
 /**
- * GET /api/v1/emporio/finance/statement  ?kind=conta|gaveta|gerencia (padrão conta) &id= &de= &ate= (AAAA-MM-DD) &apenas_sem_carimbo=1
+ * GET /api/v1/emporio/finance/statement  ?kind=conta|gaveta|gerencia (padrão conta) &id= &de= &ate= (AAAA-MM-DD) &apenas_sem_carimbo=1 &origem_carimbo=manual|ofx|sem
  * o extrato do lugar no período, de até 92 dias. `id` é a conta, ou a loja (gaveta e gerência);
  * `bank_account_id` segue valendo como sinônimo de `kind=conta&id=`.
  *
@@ -27,6 +27,7 @@ const schema = z
     de: diaIso("de"),
     ate: diaIso("ate"),
     apenas_sem_carimbo: z.boolean().optional(),
+    origem_carimbo: z.enum(["manual", "ofx", "sem"], { error: "Escolha a origem do carimbo: manual, ofx ou sem." }).optional(),
     company_id: z.string().min(1, "Escolha a empresa.").optional(),
     places: z
       .array(z.string())
@@ -61,21 +62,22 @@ async function GETHandler(request: Request) {
     de: sp.get("de") ?? undefined,
     ate: sp.get("ate") ?? undefined,
     apenas_sem_carimbo: sp.get("apenas_sem_carimbo") === "1" || sp.get("apenas_sem_carimbo") === "true",
+    origem_carimbo: sp.get("origem_carimbo") || undefined,
     company_id: sp.get("company_id") || undefined,
     places: sp.has("places") ? places : undefined,
     format: sp.get("format") ?? undefined,
   });
   if (!parsed.success) return apiErroDeZod(parsed.error);
-  const { kind, id, bank_account_id, de, ate, apenas_sem_carimbo, company_id, places: lista, format } = parsed.data;
+  const { kind, id, bank_account_id, de, ate, apenas_sem_carimbo, origem_carimbo, company_id, places: lista, format } = parsed.data;
   const umLugar: LugarDoExtrato = { kind, id: (id ?? bank_account_id) as string };
 
   if (!lista && format !== "csv") {
-    return respostaDaAction(await lerExtratoAction(g.db, g.user, { lugar: umLugar, de, ate, apenas_sem_carimbo, company_id }));
+    return respostaDaAction(await lerExtratoAction(g.db, g.user, { lugar: umLugar, de, ate, apenas_sem_carimbo, origem_carimbo, company_id }));
   }
   const lugares: LugarDoExtrato[] = lista
     ? lista.map((x) => ({ kind: x.slice(0, x.indexOf(":")) as LugarDoExtrato["kind"], id: x.slice(x.indexOf(":") + 1) }))
     : [umLugar];
-  const res = await lerExtratoConsolidadoAction(g.db, g.user, { lugares, de, ate, company_id });
+  const res = await lerExtratoConsolidadoAction(g.db, g.user, { lugares, de, ate, company_id, origem_carimbo });
   if (format === "csv" && res.ok) return respostaCsv(csvDoExtrato(res.data), "extrato", new Date());
   return respostaDaAction(res);
 }

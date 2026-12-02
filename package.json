@@ -141,6 +141,7 @@
     "test:m157": "tsx scripts/m157-emporio-recorrente-a-receber.test.ts",
     "test:m158": "tsx scripts/m158-emporio-ofx-importacao.test.ts",
     "test:m159": "tsx scripts/m159-emporio-conciliacao-pares.test.ts",
+    "test:m160": "tsx scripts/m160-emporio-carimbo-e-saldo-informado.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

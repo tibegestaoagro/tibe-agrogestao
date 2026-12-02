@@ -381,7 +381,7 @@ async function calcularSugestoes(db: Leitor, contaId: string, de: string | null,
   return { linhas, semPar };
 }
 
-export async function listarSugestoesDeParesAction(
+export async function sugerirParesAction(
   db: TenantPrismaClient,
   ator: Ator,
   contaId: string,
@@ -399,13 +399,7 @@ export async function listarSugestoesDeParesAction(
   return ok({ lines: linhas, unmatched_movements: semPar });
 }
 
-/**
- * O nome do briefing. A função se chama `listarSugestoes...` porque a conferência 19 do `npm run check` só aceita
- * como leitura as actions com prefixo `listar`, e esta não escreve nada.
- */
-export const sugerirParesAction = listarSugestoesDeParesAction;
-
-type ParDeEntrada ={ line_id?: unknown; cash_movement_id?: unknown; card_receivable_id?: unknown };
+type ParDeEntrada = { line_id?: unknown; cash_movement_id?: unknown; card_receivable_id?: unknown };
 type ParResolvido = { line_id: string; kind: KindDoAlvo; alvo_id: string };
 
 class RecusaDoPar extends Error {
@@ -661,4 +655,170 @@ export async function ignorarLinhaAction(
     throw err;
   }
   return ok({ id, status: "ignorada", ignored_reason: motivo });
+}
+
+// ---------------------------------------------------------------------------
+// Entrega 5, Task 4 (C50): o saldo informado
+// ---------------------------------------------------------------------------
+
+export type SaldoInformadoView = {
+  id: string;
+  bank_account_id: string;
+  balance_on: string;
+  bank_balance: number;
+  source: "manual" | "ofx";
+  notes: string | null;
+  import_id: string | null;
+  created_by: string | null;
+  created_at: string;
+  /** O saldo do Tibé no FIM do dia `balance_on`: movimentos da conta mais parcelas de cartão creditadas, até a data. */
+  system_balance: number;
+  /** `bank_balance` menos `system_balance`, em centavos exatos. Nada é ajustado por causa dela. */
+  difference: number;
+  has_difference: boolean;
+};
+
+export const MAXIMO_DE_SALDOS_NO_HISTORICO = 200;
+
+/** A mesma regra de `saldosDasContas` (emporio-caixa), só que até o fim de uma data de calendário (Brasília), em centavos. */
+async function saldoDoSistemaEm(db: TenantPrismaClient, contaId: string, diaIso: string): Promise<number> {
+  const { until } = periodoDeDatasEmSaoPaulo(null, diaIso);
+  const [movs, cartoes] = await Promise.all([
+    db.cashMovement.groupBy({
+      by: ["direction"],
+      where: { bank_account_id: contaId, occurred_at: { lte: until as Date } },
+      _sum: { amount: true },
+    }),
+    db.cardReceivable.aggregate({
+      where: { bank_account_id: contaId, canceled_at: null, effective_on: { lte: diaDeCalendario(diaIso) } },
+      _sum: { effective_net: true },
+    }),
+  ]);
+  let total = centavos(decToNum(cartoes._sum.effective_net) ?? 0);
+  for (const m of movs) {
+    const v = centavos(decToNum(m._sum.amount) ?? 0);
+    total += m.direction === "entrada" ? v : -v;
+  }
+  return total;
+}
+
+type LinhaDoSaldo = {
+  id: string;
+  bank_account_id: string;
+  balance_on: Date;
+  bank_balance: unknown;
+  source: "manual" | "ofx";
+  notes: string | null;
+  import_id: string | null;
+  created_by_user_id: string | null;
+  created_at: Date;
+};
+
+async function viewsDosSaldos(db: TenantPrismaClient, contaId: string, linhas: LinhaDoSaldo[]): Promise<SaldoInformadoView[]> {
+  const datas = [...new Set(linhas.map((l) => dia(l.balance_on) as string))];
+  const saldos = new Map(await Promise.all(datas.map(async (d) => [d, await saldoDoSistemaEm(db, contaId, d)] as const)));
+  const idsQuem = [...new Set(linhas.map((l) => l.created_by_user_id).filter((u): u is string => !!u))];
+  const nomes = new Map(
+    idsQuem.length ? (await db.user.findMany({ where: { id: { in: idsQuem } }, select: { id: true, name: true } })).map((u) => [u.id, u.name] as const) : [],
+  );
+  return linhas.map((l) => {
+    const informadoCent = centavos(decToNum(l.bank_balance as never) ?? 0);
+    const sistemaCent = saldos.get(dia(l.balance_on) as string) ?? 0;
+    return {
+      id: l.id,
+      bank_account_id: l.bank_account_id,
+      balance_on: dia(l.balance_on) as string,
+      bank_balance: reais(informadoCent),
+      source: l.source,
+      notes: l.notes,
+      import_id: l.import_id,
+      created_by: l.created_by_user_id ? (nomes.get(l.created_by_user_id) ?? null) : null,
+      created_at: isoOrNull(l.created_at) as string,
+      system_balance: reais(sistemaCent),
+      difference: reais(informadoCent - sistemaCent),
+      has_difference: informadoCent !== sistemaCent,
+    };
+  });
+}
+
+/**
+ * Grava o saldo que o banco mostra numa data (origem `manual`). Mais de um registro na mesma data é permitido:
+ * é histórico. Nada é ajustado: a diferença para o saldo do Tibé só aparece. A data não pode ser futura.
+ */
+export async function informarSaldoAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  contaId: string,
+  input: { balance_on?: unknown; bank_balance?: unknown; notes?: unknown },
+  agora: Date = new Date(),
+): Promise<ActionResult<SaldoInformadoView>> {
+  const neg = await exigir(db, ator, "dinheiro", "informar o saldo do banco");
+  if (neg) return neg;
+  const conta = typeof contaId === "string" && contaId ? await db.bankAccount.findFirst({ where: { id: contaId }, select: { id: true, name: true } }) : null;
+  if (!conta) return CONTA_NAO_ACHADA();
+
+  const data = typeof input?.balance_on === "string" ? input.balance_on.trim() : "";
+  if (!ehDataCalendario(data)) return fail("VALIDATION_ERROR", "Informe a data do saldo no formato AAAA-MM-DD.", 422, "balance_on");
+  if (data > diaIsoEmBrasilia(agora)) return fail("VALIDATION_ERROR", "A data do saldo não pode ser no futuro.", 422, "balance_on");
+  const saldo = input?.bank_balance;
+  if (typeof saldo !== "number" || !Number.isFinite(saldo) || Math.abs(saldo) >= 1e12) {
+    return fail("VALIDATION_ERROR", "Informe o saldo do banco como número.", 422, "bank_balance");
+  }
+  const cent = centavos(saldo);
+  if (Math.abs(cent - saldo * 100) > 1e-6) return fail("VALIDATION_ERROR", "O saldo do banco leva no máximo duas casas decimais.", 422, "bank_balance");
+  let notas: string | null = null;
+  if (input?.notes !== undefined && input.notes !== null) {
+    if (typeof input.notes !== "string") return fail("VALIDATION_ERROR", "A observação deve ser um texto.", 422, "notes");
+    notas = input.notes.trim() || null;
+    if (notas !== null && notas.length > 300) return fail("VALIDATION_ERROR", "A observação deve ter até 300 caracteres.", 422, "notes");
+  }
+
+  const criado = await db.$transaction(async (tx) => {
+    const linha = await tx.emporioBankBalanceCheck.create({
+      data: scoped({
+        bank_account_id: conta.id,
+        balance_on: diaDeCalendario(data),
+        bank_balance: reais(cent),
+        source: "manual" as const,
+        notes: notas,
+        import_id: null,
+        created_by_user_id: ator.id,
+      }),
+    });
+    await registrarNoHistorico(tx, ator, {
+      action: "conciliacao.saldo_informado",
+      target_type: "conta",
+      target_id: conta.id,
+      summary: `Informou o saldo do banco ${dinheiro(reais(cent))} em ${diaBr(data)} na conta ${conta.name}`,
+    });
+    return linha;
+  });
+  const [view] = await viewsDosSaldos(db, conta.id, [criado as unknown as LinhaDoSaldo]);
+  return ok(view);
+}
+
+/** O histórico dos saldos informados da conta (os do OFX incluídos), do mais recente ao mais antigo, até 200. Só lê. */
+export async function listarSaldosInformadosAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  contaId: string,
+  input: { de?: string; ate?: string } = {},
+): Promise<ActionResult<{ checks: SaldoInformadoView[] }>> {
+  const neg = await exigir(db, ator, "dinheiro", "ver os saldos informados do banco");
+  if (neg) return neg;
+  if (!(await contaExiste(db, contaId))) return CONTA_NAO_ACHADA();
+  const de = input?.de === undefined || input.de === "" ? null : input.de;
+  const ate = input?.ate === undefined || input.ate === "" ? null : input.ate;
+  if (de !== null && !ehDataCalendario(de)) return fail("VALIDATION_ERROR", "Informe a data inicial no formato AAAA-MM-DD.", 422, "de");
+  if (ate !== null && !ehDataCalendario(ate)) return fail("VALIDATION_ERROR", "Informe a data final no formato AAAA-MM-DD.", 422, "ate");
+  if (de !== null && ate !== null && de > ate) return fail("VALIDATION_ERROR", "A data inicial não pode ser depois da final.", 422, "de");
+  const linhas = await db.emporioBankBalanceCheck.findMany({
+    where: {
+      bank_account_id: contaId,
+      ...(de !== null || ate !== null ? { balance_on: { ...(de !== null ? { gte: diaDeCalendario(de) } : {}), ...(ate !== null ? { lte: diaDeCalendario(ate) } : {}) } } : {}),
+    },
+    orderBy: [{ balance_on: "desc" }, { created_at: "desc" }],
+    take: MAXIMO_DE_SALDOS_NO_HISTORICO,
+  });
+  return ok({ checks: await viewsDosSaldos(db, contaId, linhas as unknown as LinhaDoSaldo[]) });
 }
