@@ -59,16 +59,16 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Entrega 4b (fluxo por dia e recorrentes): EM PRODUÇÃO desde 02/12**
   (migração `20261202180000_emporio_fluxo_e_recorrentes` e merge `0b78a87a`,
   autorizados; Vercel e CI verdes; suítes `m155` a `m157`; dívida 5.39).
-  **Entrega 5 (conciliação, OFX fictícios): PRONTA na branch
-  `emporio-mestre-5`, NÃO em produção** (plano
-  `2026-12-02-emporio-mestre-entrega-5-conciliacao.md`; suítes `m158` a `m160`;
-  juiz 9/10; `test:all` 162/163; ensaio passou; dívida 5.40). **Próximo:**
-  autorização (migração `20261202190000_emporio_conciliacao`, merge, push).
-  2.98 decidida: ficam as duas contas (a 4c vale dentro de cada uma).
-  **Ao fechar a Entrega 5 (pedido do usuário, 02/12):** tirar carga do C:
-  (100% de uso): encerrar daemons órfãos do browser-harness (python "-"),
-  levar `CLAUDE_CODE_TMPDIR`, `TEMP`/`TMP`, o cache do npm e o perfil do
-  Chrome de testes (`scripts/navegador.ts`) para o D:; exclusão do Defender (usuário).
+  **Entrega 5 (conciliação, OFX fictícios): EM PRODUÇÃO desde 02/12**
+  (migração `20261202190000_emporio_conciliacao` e merge `edd680ce`,
+  autorizados; dívida 5.40). 2.98: ficam as duas contas (4c dentro de cada uma).
+  **Disco C: aliviado (02/12):** daemons órfãos encerrados; `TEMP`, `TMP`,
+  `CLAUDE_CODE_TMPDIR`, cache do npm e perfil do Chrome de testes no D:
+  (valem após reiniciar o Claude Code); `scripts/navegador.ts` lê
+  `TIBE_CHROME_PERFIL` (branch `ambiente-e-proximas`, sem merge). Falta o
+  usuário: exclusão do Defender e apagar as pastas velhas do C:.
+  **Próximo:** decisão do usuário sobre o termo "carimbo" (dívida 5.40); depois
+  4c (dentro de cada conta), Entrega 6 (fechamentos) ou 7 (resultados).
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
