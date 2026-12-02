@@ -202,28 +202,73 @@ export function LimiteForm({
   );
 }
 
-/** Encerra o limite hoje (o fim vira a data de hoje, em Brasília). Sem formulário: a recusa vai para o aviso. */
+const ORDEM_ENCERRAR = ["ends_on"] as const;
+
+/**
+ * Encerra o limite: sem data, o fim é hoje (Brasília); com data, a escolhida. É um painel (e não um botão solto)
+ * para a recusa do servidor aparecer no rodapé ou embaixo da data, como nos outros formulários.
+ */
 export function EncerrarLimiteBotao({ contaId, limiteId }: { contaId: string; limiteId: string }) {
   const router = useRouter();
   const aviso = useAviso();
-  const [pending, setPending] = useState(false);
+  const err = useErrosDeFormulario(ORDEM_ENCERRAR, `encerrar-limite-${limiteId}`);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [fim, setFim] = useState("");
 
-  async function encerrar() {
-    setPending(true);
+  async function submit() {
+    err.limparTudo();
+    setLoading(true);
     const res = await apiPatch(
       `/api/v1/emporio/bank-accounts/${encodeURIComponent(contaId)}/limits/${encodeURIComponent(limiteId)}`,
-      { encerrar: true },
+      { encerrar: true, ends_on: fim || undefined },
     );
-    setPending(false);
-    if (res.ok) {
-      aviso.sucesso("Limite encerrado.");
-      router.refresh();
-    } else aviso.erro(res.message);
+    setLoading(false);
+    if (!res.ok) {
+      err.doServidor(res);
+      return;
+    }
+    aviso.sucesso("Limite encerrado.");
+    setOpen(false);
+    router.refresh();
   }
 
   return (
-    <Button variant="outline" size="sm" onClick={encerrar} disabled={pending}>
-      {pending ? "..." : "Encerrar"}
-    </Button>
+    <FormSheet
+      trigger={
+        <Button variant="outline" size="sm">
+          Encerrar
+        </Button>
+      }
+      title="Encerrar o limite"
+      description="O limite deixa de valer na data do fim. Ele continua na lista, com a situação Encerrado."
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (o) setFim("");
+        if (!o) err.limparTudo();
+      }}
+      onSubmit={submit}
+      submitLabel="Encerrar o limite"
+      pending={loading}
+      error={err.global}
+      focarCampoId={err.focarCampoId}
+      tentativa={err.tentativa}
+    >
+      <Field label="Termina em" id={err.idDe("ends_on")} error={err.erros.ends_on} hint="Opcional. Sem data, termina hoje.">
+        {({ id, ...aria }) => (
+          <Input
+            id={id}
+            {...aria}
+            type="date"
+            value={fim}
+            onChange={(e) => {
+              setFim(e.target.value);
+              err.limparCampo("ends_on");
+            }}
+          />
+        )}
+      </Field>
+    </FormSheet>
   );
 }

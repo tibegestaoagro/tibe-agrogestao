@@ -10,10 +10,10 @@ import {
   lerAReceberPorIdadeAction,
   lerAPagarPorVencimentoAction,
   lerPosicaoPorLugarAction,
+  lerDisponibilidadesAction,
 } from "@/lib/actions/emporio-relatorios-financeiro";
 import { lerFluxoProjetadoAction } from "@/lib/actions/emporio-projecao";
 import { lerExtratoConsolidadoAction, MAXIMO_DE_LUGARES_DO_EXTRATO } from "@/lib/actions/emporio-financeiro";
-import { lerDisponibilidadesAction } from "@/lib/actions/emporio-relatorios-financeiro";
 import { listarEmpresasAction } from "@/lib/actions/emporio-empresas";
 import {
   RelatorioFinanceiroA4,

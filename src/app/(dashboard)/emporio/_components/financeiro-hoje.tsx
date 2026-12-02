@@ -4,7 +4,6 @@ import { reaisBr } from "@/lib/numero-br";
 import { EmptyState } from "@/components/ui/empty-state";
 import { dataBr } from "@/lib/emporio/datas";
 import { AjudaDaTela } from "./ajuda-da-tela";
-import { enderecoDaAba } from "./financeiro-abas";
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
@@ -54,7 +53,7 @@ function Linha({ rotulo, valor, destaque = false }: { rotulo: string; valor: str
 }
 
 /** A tela "Hoje" do Financeiro: quatro cartões, cada um levando à aba que resolve. */
-export function FinanceiroHoje({ resumo, loja }: { resumo: HojeView; loja: string }) {
+export function FinanceiroHoje({ resumo, loja, empresa = "" }: { resumo: HojeView; loja: string; empresa?: string }) {
   const { positions, total_balance, payables_due, receivables_due, overdue_fiado, pending_approvals, unreconciled, cards_to_confirm, cards_overdue, checks_to_complete } = resumo;
   // O A receber filtrado. A loja vem do seletor do topo, então o link não a leva.
   const enderecoDoReceber = (ver: "hoje" | "vencido") => {
@@ -63,9 +62,16 @@ export function FinanceiroHoje({ resumo, loja }: { resumo: HojeView; loja: strin
     return `/emporio/financeiro/receber?${p.toString()}`;
   };
   const conta = positions.find((p) => p.kind === "conta");
-  const enderecoSemCarimbo = conta
-    ? `${enderecoDaAba("/emporio/caixa", loja)}${loja ? "&" : "?"}lugar=conta:${conta.id}&carimbo=sem`
-    : enderecoDaAba("/emporio/caixa", loja);
+  // O Caixa tem o seletor de empresa: o link leva a empresa que o Hoje está mostrando (e a loja, que só vale dentro dela).
+  const enderecoDoCaixa = (extra: Record<string, string> = {}) => {
+    const p = new URLSearchParams();
+    if (empresa) p.set("empresa", empresa);
+    if (loja) p.set("loja", loja);
+    for (const [k, v] of Object.entries(extra)) p.set(k, v);
+    const s = p.toString();
+    return s ? `/emporio/caixa?${s}` : "/emporio/caixa";
+  };
+  const enderecoSemCarimbo = conta ? enderecoDoCaixa({ lugar: `conta:${conta.id}`, carimbo: "sem" }) : enderecoDoCaixa();
   const enderecoDosCheques = "/emporio/financeiro/receber?aba=cheques&cheques=a_completar";
   const aReceberHoje = receivables_due.fiado.total + receivables_due.checks.total + receivables_due.boletos.total + receivables_due.cards.total;
 
@@ -136,7 +142,7 @@ export function FinanceiroHoje({ resumo, loja }: { resumo: HojeView; loja: strin
         </Cartao>
       )}
 
-      <Cartao titulo="Posição de caixa" href={enderecoDaAba("/emporio/caixa", loja)} verTudo="Ver as posições e o extrato">
+      <Cartao titulo="Posição de caixa" href={enderecoDoCaixa()} verTudo="Ver as posições e o extrato">
         {positions.length === 0 ? (
           <EmptyState compacto titulo="Nenhum lugar com dinheiro ainda." />
         ) : (

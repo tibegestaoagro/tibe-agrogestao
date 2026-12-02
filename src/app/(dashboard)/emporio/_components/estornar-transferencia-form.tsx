@@ -18,7 +18,7 @@ const MOTIVO_MAX = 300;
 /**
  * Estorna a transferência inteira: os dois movimentos voltam e, se houve tarifa, ela também. O destino perde o
  * valor: conta sem saldo pede confirmação (`SALDO_NEGATIVO_CONFIRMAR`, reenvio com a MESMA chave), e gerência sem
- * saldo recusa (`INSUFFICIENT_CASH`, que cai como recusa do campo, não como aviso). Um painel por linha, por isso o prefixo.
+ * saldo recusa (`INSUFFICIENT_CASH`, que não é aviso: vai para o rodapé do painel, como as demais recusas sem campo). Um painel por linha, por isso o prefixo.
  */
 export function EstornarTransferenciaForm({ transferenciaId, descricao }: { transferenciaId: string; descricao: string }) {
   const router = useRouter();

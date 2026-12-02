@@ -1,12 +1,13 @@
 import type {
   AReceberPorIdadeView,
   APagarPorVencimentoView,
+  DisponibilidadesView,
   PosicaoPorLugarView,
   SemVencimentoView,
 } from "@/lib/actions/emporio-relatorios-financeiro";
 import type { FluxoProjetadoView } from "@/lib/actions/emporio-projecao";
 import type { ExtratoConsolidadoView } from "@/lib/actions/emporio-financeiro";
-import type { DisponibilidadesView } from "@/lib/actions/emporio-relatorios-financeiro";
+
 import { reaisBr } from "@/lib/numero-br";
 
 /**

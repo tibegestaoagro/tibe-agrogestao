@@ -33,10 +33,14 @@ export default async function FinanceiroPage({
   const { empresas, empresa } = await lerEmpresaDaUrl(db, user, empresaDaUrl);
   // Com empresa escolhida, a loja do topo que é de outra empresa não vale: o servidor a recusaria (404).
   let loja = lojaDoTopo;
+  let lojaDeOutraEmpresa = false;
   if (empresa && loja) {
     const todas = await listarEstabelecimentosAction(db, user);
     const daLoja = todas.ok ? todas.data.find((l) => l.id === loja) : undefined;
-    if (daLoja && daLoja.company_id !== empresa) loja = "";
+    if (daLoja && daLoja.company_id !== empresa) {
+      loja = "";
+      lojaDeOutraEmpresa = true;
+    }
   }
   const resumo = await lerResumoHojeAction(db, user, { establishment_id: loja || undefined, company_id: empresa || undefined });
   // Lançamento direto é só de quem tem o papel dinheiro (Financeiro, Gerente geral e Dono): os outros nem veem o botão.
@@ -69,9 +73,14 @@ export default async function FinanceiroPage({
       />
 
       <EmpresaFiltro empresas={empresas} empresa={empresa} caminho="/emporio/financeiro" />
+      {lojaDeOutraEmpresa && (
+        <p className="text-sm text-texto-secundario">
+          A loja escolhida no topo é de outra empresa, então esta tela mostra a empresa inteira. Troque a loja no topo para filtrar de novo.
+        </p>
+      )}
 
       {resumo.ok ? (
-        <FinanceiroHoje resumo={resumo.data} loja={loja} />
+        <FinanceiroHoje resumo={resumo.data} loja={loja} empresa={empresa} />
       ) : (
         <EmptyState titulo="Não foi possível ler o resumo">{resumo.message}</EmptyState>
       )}

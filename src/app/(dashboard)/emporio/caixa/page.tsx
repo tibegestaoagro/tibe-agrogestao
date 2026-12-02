@@ -34,7 +34,7 @@ import {
 import { NomeDoCliente, VendaLink } from "../_components/amarras";
 import { idDoClientePadrao } from "../_components/cliente-padrao";
 import { ContaForm } from "../_components/conta-form";
-import { listarEmpresasAction } from "@/lib/actions/emporio-empresas";
+import { lerEmpresaDaUrl } from "../_components/empresa-da-url";
 import { ContaArquivarBotao } from "../_components/conta-arquivar-botao";
 import { PixLojaForm } from "../_components/pix-loja-form";
 import { SaldoInicialForm } from "../_components/saldo-inicial-form";
@@ -94,10 +94,16 @@ export default async function CaixaPage({
   // Cadastrar conta bancária, informar o saldo inicial e arquivar: do dono da conta ou do Financeiro.
   const mexeNaConta = ehConta || ehDinheiro;
 
-  const [caixaRes, boletosRes, contasRes, contasDoBanco, implantados, comTurno, entregasRes, padraoId, empresasRes] = await Promise.all([
-    lerCaixaAction(db, user, { mov_page: paginaMov, mov_per_page: porPaginaMov, mov_order: ordemMov }),
-    listarBoletosAction(db, user, { status: "aberto" }),
-    veContas ? listarContasAction(db, user, { incluir_arquivadas: true }) : Promise.resolve(null),
+  // A empresa da URL só vale se a conta a tem. Ela vai ao servidor (`company_id`) em toda leitura de dinheiro desta tela.
+  const { empresas: empresasAtivas, empresa } = mexeNaConta
+    ? await lerEmpresaDaUrl(db, user, q.empresa)
+    : { empresas: [], empresa: "" };
+  const companyId = empresa || undefined;
+
+  const [caixaRes, boletosRes, contasRes, contasDoBanco, implantados, comTurno, entregasRes, padraoId] = await Promise.all([
+    lerCaixaAction(db, user, { mov_page: paginaMov, mov_per_page: porPaginaMov, mov_order: ordemMov, company_id: companyId }),
+    listarBoletosAction(db, user, { status: "aberto", company_id: companyId }),
+    veContas ? listarContasAction(db, user, { incluir_arquivadas: true, company_id: companyId }) : Promise.resolve(null),
     // Depositar cheque é do Vendedor com a chave, que não lista contas
     // pela action (é do Gestor para cima): aqui só id e nome, para escolher o destino.
     db.bankAccount.findMany({
@@ -111,13 +117,9 @@ export default async function CaixaPage({
     }),
     // O saldo inicial de um caixa só vale antes do primeiro turno: quem já teve turno não o recebe.
     ehGestor ? db.cashSession.findMany({ select: { cash_register_id: true }, distinct: ["cash_register_id"] }) : Promise.resolve([]),
-    ehGestor ? listarEntregasAction(db, user, { status: "pending", page: paginaEnt, per_page: POR_PAGINA_CAIXA }) : Promise.resolve(null),
+    ehGestor ? listarEntregasAction(db, user, { status: "pending", page: paginaEnt, per_page: POR_PAGINA_CAIXA, company_id: companyId }) : Promise.resolve(null),
     idDoClientePadrao(db),
-    mexeNaConta ? listarEmpresasAction(db, user) : Promise.resolve(null),
   ]);
-  const empresasAtivas = empresasRes && empresasRes.ok ? empresasRes.data.map((e) => ({ id: e.id, name: e.name })) : [];
-  // A empresa da URL só vale se a conta a tem. Ela vai ao servidor (`company_id`) em tudo o que é dinheiro desta tela.
-  const empresa = empresasAtivas.some((e) => e.id === q.empresa) ? (q.empresa as string) : "";
   const caixa = caixaRes.ok
     ? caixaRes.data
     : { drawers: [], accounts: [], card_receivables: [], checks: [], movements: [], movimentos_total: 0, movimentos_page: 1, movimentos_per_page: 100 };
@@ -216,7 +218,7 @@ export default async function CaixaPage({
         <div className="space-y-1">
           <EmpresaFiltro empresas={empresasAtivas} empresa={empresa} caminho="/emporio/caixa" preservar={{ de: q.de, ate: q.ate }} />
           <p className="text-xs text-texto-secundario">
-            A empresa recorta o saldo de cada lugar, o extrato, as disponibilidades e as transferências.
+            A empresa recorta tudo o que é dinheiro nesta tela: saldos, extrato, disponibilidades, caixas das lojas, contas, cartões, cheques, boletos, entregas, movimentos e transferências. Só a lista de destinos do formulário de transferir mostra todas as contas.
           </p>
         </div>
       )}
@@ -596,7 +598,17 @@ export default async function CaixaPage({
             caminho="/emporio/caixa"
             de={periodo.de}
             ate={periodo.ate}
-            extras={{ empresa: empresa || undefined, loja: q.loja, lugar: q.lugar, carimbo: q.carimbo }}
+            extras={{
+              empresa: empresa || undefined,
+              loja: q.loja,
+              lugar: q.lugar,
+              lugares: (Array.isArray(q.lugares) ? q.lugares.join(",") : q.lugares) || undefined,
+              carimbo: q.carimbo,
+              pagina_ent: q.pagina_ent,
+              pagina_mov: q.pagina_mov,
+              ordem_mov: q.ordem_mov,
+              por_pagina_mov: q.por_pagina_mov,
+            }}
           />
           {transferenciasRes.ok ? (
             <TransferenciasLista
