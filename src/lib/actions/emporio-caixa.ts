@@ -50,6 +50,7 @@ import {
   exigirMesmaEmpresaDeLojas,
   RecusaDeEmpresa,
   recorteDaEmpresa,
+  cruzarLojas,
   type TxEmpresa,
 } from "@/lib/actions/emporio-empresas";
 
@@ -1462,11 +1463,18 @@ async function viewsDasContas(db: TenantPrismaClient, where: Record<string, unkn
 export async function listarContasAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { incluir_arquivadas?: boolean } = {},
+  opts: { incluir_arquivadas?: boolean; company_id?: string } = {},
 ): Promise<ActionResult<ContaView[]>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "ver as contas bancárias");
   if (neg) return neg;
-  return ok(await viewsDasContas(db, opts.incluir_arquivadas ? {} : { archived_at: null }));
+  const rec = await recorteDaEmpresa(db, opts.company_id);
+  if (!rec.ok) return rec;
+  return ok(
+    await viewsDasContas(db, {
+      ...(opts.incluir_arquivadas ? {} : { archived_at: null }),
+      ...(rec.data ? { id: { in: [...rec.data.contas] } } : {}),
+    }),
+  );
 }
 
 function validarNomeDaConta(nome: unknown): ActionResult<string> {
@@ -2252,6 +2260,8 @@ export async function lerCaixaAction(
     mov_per_page?: number;
     /** Ordem dos movimentos por data: "desc" (padrão, o mais novo primeiro) ou "asc". */
     mov_order?: "asc" | "desc";
+    /** C29: com empresa, entram só as lojas e as contas dela (cruzadas com o alcance do papel). */
+    company_id?: string;
   } = {},
 ): Promise<ActionResult<CaixaView>> {
   const modoPaginado = opts.mov_page !== undefined || opts.mov_per_page !== undefined;
@@ -2261,13 +2271,20 @@ export async function lerCaixaAction(
     { page: "mov_page", per_page: "mov_per_page", order: "mov_order" },
   );
   if (!pg.ok) return pg;
-  const visiveis = await lojasDoAtor(db, ator);
+  const rec = await recorteDaEmpresa(db, opts.company_id);
+  if (!rec.ok) return rec;
+  const recorteEmpresa = rec.data;
+  const visiveis = cruzarLojas(await lojasDoAtor(db, ator), recorteEmpresa ? recorteEmpresa.lojas : null);
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
   const papel = await papelDoEmporio(db, ator);
   const veContas = pode(papel, "gestor_da_loja") || pode(papel, "dinheiro");
   if (opts.bank_account_id && !veContas) return recusaDe("gestor_da_loja", "ver uma conta bancária");
+  if (opts.bank_account_id && recorteEmpresa && !recorteEmpresa.contas.has(opts.bank_account_id)) {
+    return fail("NOT_FOUND", "Conta não encontrada.", 404, "bank_account_id");
+  }
+  const contasDaEmpresa = recorteEmpresa ? { id: { in: [...recorteEmpresa.contas] } } : {};
 
   const lojas = await db.establishment.findMany({
     where: { archived_at: null, ...(visiveis ? { id: { in: [...visiveis] } } : {}) },
@@ -2304,9 +2321,13 @@ export async function lerCaixaAction(
   let contas: CaixaView["accounts"] = [];
   let parcelas: ParcelaCartaoView[] = [];
   if (veContas) {
-    const todas = await viewsDasContas(db, { archived_at: null });
+    const todas = await viewsDasContas(db, { archived_at: null, ...contasDaEmpresa });
     const todasFuturas = await db.cardReceivable.findMany({
-      where: { canceled_at: null, effective_on: { gt: hojeEmBrasilia() } },
+      where: {
+        canceled_at: null,
+        effective_on: { gt: hojeEmBrasilia() },
+        ...(recorteEmpresa ? { bank_account_id: { in: [...recorteEmpresa.contas] } } : {}),
+      },
       include: {
         bank_account: { select: { name: true } },
         acquirer: { select: { name: true } },
@@ -2371,7 +2392,12 @@ export async function lerCaixaAction(
     : [{ establishment_id: { in: lojaIds } }];
   const onde = opts.bank_account_id
     ? { bank_account_id: opts.bank_account_id }
-    : { OR: veContas && !opts.establishment_id ? [...gaveta, { bank_account_id: { not: null } }] : gaveta };
+    : {
+        OR:
+          veContas && !opts.establishment_id
+            ? [...gaveta, { bank_account_id: recorteEmpresa ? { in: [...recorteEmpresa.contas] } : { not: null } }]
+            : gaveta,
+      };
   const movimentosTotal = await db.cashMovement.count({ where: onde });
   const recorte = recortar(movimentosTotal, pg.data);
   const movs = await db.cashMovement.findMany({
@@ -3397,9 +3423,11 @@ function viewDoBoleto(b: BoletoRow, hoje: Date): BoletoView {
 export async function listarBoletosAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { establishment_id?: string; customer_id?: string; status?: string } = {},
+  opts: { establishment_id?: string; customer_id?: string; status?: string; company_id?: string } = {},
 ): Promise<ActionResult<BoletoView[]>> {
-  const visiveis = await lojasDoAtor(db, ator);
+  const rec = await recorteDaEmpresa(db, opts.company_id);
+  if (!rec.ok) return rec;
+  const visiveis = cruzarLojas(await lojasDoAtor(db, ator), rec.data ? rec.data.lojas : null);
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }

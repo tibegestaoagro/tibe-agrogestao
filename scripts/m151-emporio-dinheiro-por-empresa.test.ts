@@ -15,6 +15,7 @@ exigirBancoLocal();
  * Seção 3: o extrato de conta ou loja de outra empresa some (404).
  * Seção 4: a posição por lugar com empresa, e o CSV acompanha.
  * Seção 5: empresa de outro tenant ou inexistente é 404; empresa arquivada ainda filtra; o alcance do papel não amplia.
+ * Seção 6: o Caixa por empresa (lerCaixaAction, contas, boletos, entregas e a rota /emporio/cash).
  */
 
 let falhas = 0;
@@ -269,6 +270,128 @@ async function main() {
     const cruz = cruzarLojas(new Set([loja1.id]), new Set([loja2.id]));
     check("cruzarLojas nunca amplia: alcance {loja1} com recorte {loja2} dá vazio; alcance total com recorte dá o recorte",
       cruz?.size === 0 && cruzarLojas(null, new Set([loja2.id]))?.size === 1 && cruzarLojas(new Set([loja1.id]), null)?.has(loja1.id) === true);
+
+    // ------------------------------------------------------------------ seção 6
+    console.log("6. o Caixa por empresa (caixa_por_empresa): cada parte da view traz só o que é da empresa");
+    const Cx = await import("@/lib/actions/emporio-caixa");
+    const Tn = await import("@/lib/actions/emporio-turno");
+    const amanha = new Date(hoje.getTime() + DIA);
+    let numVenda = 9000;
+    const venda = async (lojaId: string, pagamento: Dado) => {
+      numVenda += 1;
+      const v = await P.emporioSale.create({
+        data: { tenant_id: t.id, establishment_id: lojaId, operation_key: `m151-${stamp}-${numVenda}`, number: numVenda, sold_at: agora, net_amount: pagamento.amount },
+      });
+      const p = await P.emporioSalePayment.create({ data: { tenant_id: t.id, sale_id: v.id, ...pagamento } });
+      return { v, p };
+    };
+    for (const [lojaId, contaId, liquido] of [[loja1.id, conta1.id, 50], [loja2.id, conta2.id, 70]] as const) {
+      const { v, p } = await venda(lojaId, { kind: "credito_vista", amount: liquido, bank_account_id: contaId });
+      await P.cardReceivable.create({
+        data: {
+          tenant_id: t.id, sale_id: v.id, sale_payment_id: p.id, establishment_id: lojaId, bank_account_id: contaId, installment: 1, installments: 1,
+          gross_amount: liquido, net_amount: liquido, expected_on: amanha, effective_on: amanha, effective_net: liquido,
+        },
+      });
+    }
+    for (const [lojaId, valor, rotulo] of [[loja1.id, 15, "b1"], [loja2.id, 25, "b2"]] as const) {
+      const cli = await P.emporioCustomer.create({ data: { tenant_id: t.id, name: `M151 boleto ${rotulo} ${stamp}` } });
+      const { v, p } = await venda(lojaId, { kind: "boleto", amount: valor });
+      await P.emporioBoleto.create({
+        data: { tenant_id: t.id, sale_id: v.id, sale_payment_id: p.id, customer_id: cli.id, establishment_id: lojaId, due_on: amanha, amount: valor },
+      });
+    }
+    for (const [lojaId, valor] of [[loja1.id, 8], [loja2.id, 9]] as const) {
+      const reg = await P.cashRegister.create({ data: { tenant_id: t.id, establishment_id: lojaId, number: 1 } });
+      const ses = await P.cashSession.create({
+        data: {
+          tenant_id: t.id, establishment_id: lojaId, cash_register_id: reg.id, operation_key: `m151s-${lojaId}`, opened_by_user_id: ownerRow.id,
+          opened_at: agora, opening_expected: 0, opening_counted: 0, closed_at: agora,
+        },
+      });
+      await P.cashHandover.create({
+        data: { tenant_id: t.id, establishment_id: lojaId, cash_register_id: reg.id, cash_session_id: ses.id, kind: "sangria", amount: valor, operation_key: `m151h-${lojaId}`, created_by_user_id: ownerRow.id },
+      });
+    }
+
+    const lerCx = async (company?: string) => {
+      const r = await Cx.lerCaixaAction(db, ator, { company_id: company, mov_per_page: 100 });
+      if (!r.ok) throw new Error(`lerCaixa: ${j(r)}`);
+      return r.data;
+    };
+    const cxSem = await lerCx();
+    const cx1 = await lerCx(empresa1Id);
+    const cx2 = await lerCx(empresa2.id);
+    const ids = (xs: Dado[], k: string) => xs.map((x) => x[k]).sort();
+    check("caixa_por_empresa: sem empresa traz as duas lojas, as duas contas, 2 parcelas, 2 cheques",
+      cxSem.drawers.length === 2 && cxSem.accounts.length === 2 && cxSem.card_receivables.length === 2 && cxSem.checks.length === 2, j({ d: cxSem.drawers.length, a: cxSem.accounts.length, p: cxSem.card_receivables.length, c: cxSem.checks.length }));
+    check("caixas de cada loja: a empresa 1 só traz a loja 1, com gaveta 100 e gerência 10",
+      cx1.drawers.length === 1 && cx1.drawers[0].establishment_id === loja1.id && cx1.drawers[0].balance === 100 && cx1.drawers[0].manager_balance === 10, j(cx1.drawers.map((d) => d.establishment_id)));
+    check("contas e saldos: só a conta 1 (1000, a receber 50); a empresa 2 só a conta 2 (5000, a receber 70)",
+      cx1.accounts.length === 1 && cx1.accounts[0].bank_account_id === conta1.id && cx1.accounts[0].balance === 1000 && cx1.accounts[0].to_receive === 50 &&
+      cx2.accounts.length === 1 && cx2.accounts[0].bank_account_id === conta2.id && cx2.accounts[0].balance === 5000 && cx2.accounts[0].to_receive === 70, j(cx1.accounts));
+    check("a receber do cartão: só a parcela da conta da empresa",
+      cx1.card_receivables.length === 1 && cx1.card_receivables[0].bank_account_id === conta1.id && cx2.card_receivables.length === 1 && cx2.card_receivables[0].bank_account_id === conta2.id);
+    check("cheques: só os da loja da empresa", cx1.checks.length === 1 && cx1.checks[0].establishment_id === loja1.id && cx2.checks.length === 1 && cx2.checks[0].establishment_id === loja2.id);
+    check("movimentos: só os de lugares da empresa (3 cada: gaveta, gerência, conta)",
+      cx1.movements.length === 3 && cx1.movimentos_total === 3 &&
+      cx1.movements.every((m: Dado) => m.establishment_id === loja1.id || m.manager_establishment_id === loja1.id || m.bank_account_id === conta1.id), j(cx1.movements.length));
+    check("empresa 1 mais empresa 2 dá o total: lojas, contas, parcelas, cheques, movimentos",
+      cx1.drawers.length + cx2.drawers.length === cxSem.drawers.length && cx1.accounts.length + cx2.accounts.length === cxSem.accounts.length &&
+      cx1.card_receivables.length + cx2.card_receivables.length === cxSem.card_receivables.length && cx1.checks.length + cx2.checks.length === cxSem.checks.length &&
+      cx1.movimentos_total + cx2.movimentos_total === cxSem.movimentos_total);
+    const soma = (xs: Dado[], k: string) => xs.reduce((s, x) => s + Math.round(x[k] * 100), 0);
+    check("a soma dos saldos fecha: gaveta, gerência e contas (empresa 1 + empresa 2 = sem empresa)",
+      soma(cx1.drawers, "balance") + soma(cx2.drawers, "balance") === soma(cxSem.drawers, "balance") &&
+      soma(cx1.drawers, "manager_balance") + soma(cx2.drawers, "manager_balance") === soma(cxSem.drawers, "manager_balance") &&
+      soma(cx1.accounts, "balance") + soma(cx2.accounts, "balance") === soma(cxSem.accounts, "balance") &&
+      soma(cx1.accounts, "to_receive") + soma(cx2.accounts, "to_receive") === soma(cxSem.accounts, "to_receive"));
+    check("ids das lojas sem empresa são a união das duas", j(ids(cxSem.drawers, "establishment_id")) === j([loja1.id, loja2.id].sort()));
+    const cxLojaFora = await Cx.lerCaixaAction(db, ator, { company_id: empresa1Id, establishment_id: loja2.id });
+    check("loja de outra empresa com o filtro: 404 em establishment_id", !cxLojaFora.ok && cxLojaFora.status === 404 && cxLojaFora.field === "establishment_id", j(cxLojaFora));
+    const cxContaFora = await Cx.lerCaixaAction(db, ator, { company_id: empresa1Id, bank_account_id: conta2.id });
+    check("conta de outra empresa com o filtro: 404 em bank_account_id", !cxContaFora.ok && cxContaFora.status === 404 && cxContaFora.field === "bank_account_id", j(cxContaFora));
+    const cxOutroTenant = await Cx.lerCaixaAction(db, ator, { company_id: empresaB });
+    const cxNaoExiste = await Cx.lerCaixaAction(db, ator, { company_id: `nao-existe-${stamp}` });
+    check("empresa de outro tenant ou inexistente: 404 em company_id",
+      !cxOutroTenant.ok && cxOutroTenant.status === 404 && cxOutroTenant.field === "company_id" && !cxNaoExiste.ok && cxNaoExiste.status === 404, j(cxOutroTenant));
+    const cxVazio = await Cx.lerCaixaAction(db, ator, { company_id: "", mov_per_page: 100 });
+    check("company_id vazio é o mesmo que sem o parâmetro", cxVazio.ok && j(cxVazio.data) === j(cxSem));
+
+    // As outras seções da página: contas, boletos e entregas aguardando o gerente.
+    const lc = async (company?: string) => {
+      const r = await Cx.listarContasAction(db, ator, { incluir_arquivadas: true, company_id: company });
+      return r.ok ? r.data : [];
+    };
+    const [lcSem, lc1, lc2] = [await lc(), await lc(empresa1Id), await lc(empresa2.id)];
+    check("tabela de contas: a empresa 1 só traz a conta 1, a 2 só a conta 2, e juntas dão o total",
+      lc1.length === 1 && lc1[0].id === conta1.id && lc2.length === 1 && lc2[0].id === conta2.id && lc1.length + lc2.length === lcSem.length);
+    const lb = async (company?: string) => {
+      const r = await Cx.listarBoletosAction(db, ator, { status: "aberto", company_id: company });
+      return r.ok ? r.data : [];
+    };
+    const [lbSem, lb1, lb2] = [await lb(), await lb(empresa1Id), await lb(empresa2.id)];
+    check("boletos: um por empresa, e juntos dão o total sem empresa",
+      lb1.length === 1 && lb1[0].establishment_id === loja1.id && lb2.length === 1 && lb2[0].establishment_id === loja2.id && lbSem.length === 2);
+    const le = async (company?: string) => {
+      const r = await Tn.listarEntregasAction(db, ator, { status: "pending", company_id: company });
+      return r.ok ? r.data : null;
+    };
+    const [leSem, le1, le2] = [await le(), await le(empresa1Id), await le(empresa2.id)];
+    check("entregas aguardando o gerente: uma por empresa, o total fecha",
+      leSem?.total === 2 && le1?.total === 1 && le1.linhas[0].establishment_id === loja1.id && le2?.total === 1 && le2.linhas[0].establishment_id === loja2.id, j(leSem?.total));
+    const leFora = await Tn.listarEntregasAction(db, ator, { company_id: empresaB });
+    const lbFora = await Cx.listarBoletosAction(db, ator, { company_id: empresaB });
+    const lcFora = await Cx.listarContasAction(db, ator, { company_id: empresaB });
+    check("empresa de outro tenant: 404 em entregas, boletos e contas", !leFora.ok && leFora.status === 404 && !lbFora.ok && lbFora.status === 404 && !lcFora.ok && lcFora.status === 404);
+
+    // A rota
+    const rotaCx = () => import("@/app/api/v1/emporio/cash/route");
+    const rc1 = await chamar(tok, rotaCx, `emporio/cash?company_id=${empresa1Id}`);
+    check("a rota /emporio/cash aceita company_id: 200 com só a loja 1 e a conta 1",
+      rc1.status === 200 && rc1.corpo.data.drawers.length === 1 && rc1.corpo.data.accounts.length === 1, `${rc1.status} ${rc1.texto.slice(0, 160)}`);
+    const rcFora = await chamar(tok, rotaCx, `emporio/cash?company_id=${empresaB}`);
+    check("a rota com empresa de outro tenant: 404 em company_id", rcFora.status === 404 && rcFora.corpo?.error?.field === "company_id", `${rcFora.status}`);
   } finally {
     const { prisma: pr } = await import("@/lib/prisma");
     for (const id of tenantIds) await pr.tenant.delete({ where: { id } }).catch(() => undefined);

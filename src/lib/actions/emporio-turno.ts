@@ -9,6 +9,7 @@ import { CATEGORIA_DIFERENCA_CAIXA } from "@/lib/emporio/cartao";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
+import { cruzarLojas, recorteDaEmpresa } from "@/lib/actions/emporio-empresas";
 import {
   contarCaixa,
   fraseDaDiferenca,
@@ -808,10 +809,12 @@ async function soTurnosDeHoje(db: TenantPrismaClient, ator: Ator): Promise<Recor
 export async function listarEntregasAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { establishment_id?: string; status?: string; limit?: number; page?: number; per_page?: number; order?: "asc" | "desc" } = {},
+  opts: { establishment_id?: string; status?: string; limit?: number; page?: number; per_page?: number; order?: "asc" | "desc"; company_id?: string } = {},
 ): Promise<ActionResult<{ linhas: EntregaView[]; total: number; page: number; per_page: number }>> {
   const neg = await exigir(db, ator, "gestor_da_loja", "ver as entregas do caixa", opts.establishment_id);
   if (neg) return neg;
+  const rec = await recorteDaEmpresa(db, opts.company_id);
+  if (!rec.ok) return rec;
   const status = opts.status ?? "pending";
   if (status !== "pending" && status !== "confirmed") {
     return fail("VALIDATION_ERROR", "Escolha a situação: pending ou confirmed.", 422, "status");
@@ -819,7 +822,7 @@ export async function listarEntregasAction(
   // A ordem natural: as pendentes da mais antiga (a que espera há mais tempo), as confirmadas da mais nova.
   const pg = lerPagina({ ...opts, order: opts.order ?? (status === "pending" ? "asc" : "desc") }, "entregas");
   if (!pg.ok) return pg;
-  const visiveis = await lojasDoAtor(db, ator);
+  const visiveis = cruzarLojas(await lojasDoAtor(db, ator), rec.data ? rec.data.lojas : null);
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
