@@ -38,18 +38,12 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   `historico/2026-12.md`). A `m121` reprova nos 3 primeiros dias do mês
   (dívida 5.33); 5 contas avulsas antigas em "A classificar".
 
-  **Entrega 2 inteira (2a, 2b-1, 2b-2): EM PRODUÇÃO desde 01/12** (merges
-  `23305691`, `cbdd19ad`, `503ccee3`; detalhe em `historico/2026-12.md`;
-  dívidas 5.34 a 5.36).
+  **Entregas 2 (2a, 2b-1, 2b-2), 3 (cheques) e 4a (tesouraria): EM
+  PRODUÇÃO** (detalhe em `historico/2026-12.md`; dívidas 5.34 a 5.38).
 
-  **Respostas da Agromax (01/12):** na spec §11 (A01 a A26) e nas dívidas 2.78
-  a 2.103 (a 2.98 decidida em 02/12; 2.99 a 2.103 enviadas à Laiza em 01/12).
-  Contas oficiais: Da Mata e Central do Milho; "Max Dias Agromax" em
+  **Respostas da Agromax (01/12):** spec §11 (A01 a A26), dívidas 2.78 a
+  2.103. Contas oficiais: Da Mata e Central do Milho; "Max Dias Agromax" em
   verificação pelo usuário.
-
-  **Entregas 3 (cheques) e 4a (tesouraria): EM PRODUÇÃO** (merges `fada00e5`
-  e `f2ad020b`; suítes `m148` a `m154`; detalhe em `historico/2026-12.md`;
-  dívidas 5.37 e 5.38).
 
   **Entrega 4b (fluxo por dia e recorrentes): EM PRODUÇÃO desde 02/12**
   (migração `20261202180000_emporio_fluxo_e_recorrentes` e merge `0b78a87a`,
@@ -57,10 +51,7 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Entrega 5 (conciliação, OFX fictícios): EM PRODUÇÃO desde 02/12**
   (migração `20261202190000_emporio_conciliacao` e merge `edd680ce`,
   autorizados; dívida 5.40). 2.98: ficam as duas contas (4c dentro de cada uma).
-  **Disco C: aliviado (02/12):** daemons órfãos encerrados; `TEMP`, `TMP`,
-  `CLAUDE_CODE_TMPDIR`, cache do npm e perfil do Chrome de testes no D:
-  (valem após reiniciar o Claude Code); `scripts/navegador.ts` lê
-  `TIBE_CHROME_PERFIL` (branch `ambiente-e-proximas`, sem merge). Falta o
+  **Disco C: (02/12):** temporários, npm e Chrome de testes no D:. Falta o
   usuário: exclusão do Defender e apagar as pastas velhas do C:.
   **Termo "carimbo" fora da tela: EM PRODUÇÃO desde 02/12** (merge
   `f13106a8`, autorizado; Vercel e CI verdes). Junto foram a limpeza da conta
