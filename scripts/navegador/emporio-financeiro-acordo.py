@@ -11,7 +11,7 @@
 #      Financeiro nao decide; o Dono aprova e a conta some de A pagar; o Dono
 #      recusa o segundo pedido (R$ 700,00) com motivo.
 #   4. No extrato da conta, o Financeiro carimba o movimento do pagamento; o
-#      filtro "Só a conferir" esconde a linha; o Hoje mostra "A conferir com o banco".
+#      filtro "Sem carimbo" esconde a linha; o Hoje mostra "A conferir com o banco".
 #   5. A 390 px: a ficha com o acordo, a aba Aprovacoes e o extrato sem rolagem
 #      horizontal.
 #
@@ -385,7 +385,7 @@ ir(a_pagar_da_loja1())
 confere("a conta recusada de R$ 700,00 continua em A pagar", esperar(lambda: conta_nossa("R$ 700,00"), 40), texto_principal(600))
 
 # --- 4 ---------------------------------------------------------------------------------
-passo("4. O extrato da conta: conferir com o banco, filtrar Só a conferir, o Hoje mostra A conferir com o banco")
+passo("4. O extrato da conta: conferir com o banco, filtrar Sem carimbo, o Hoje mostra A conferir com o banco")
 conta = conta_do_extrato()
 confere("o Hoje lista a conta Aco Banco", bool(conta), conta)
 extrato = extrato_da_api(conta)
@@ -401,7 +401,7 @@ confere("a API guarda o carimbo no movimento de R$ 300,00", bool(linha and linha
 depois = extrato_da_api(conta)
 confere("o total a conferir caiu em uma linha", depois.get("unreconciled_count") == sem_antes - 1, [sem_antes, depois.get("unreconciled_count")])
 ir("/emporio/financeiro/caixa?lugar=conta:" + conta + "&carimbo=sem")
-confere("o filtro Só a conferir esta marcado", esperar(lambda: js("!!Array.from(document.querySelectorAll('main a')).find(a => a.innerText.trim() === 'Só a conferir' && a.getAttribute('aria-current') === 'true')"), 40), texto_principal(500))
+confere("o filtro Sem carimbo esta marcado", esperar(lambda: js("!!Array.from(document.querySelectorAll('main a')).find(a => a.innerText.trim() === 'Sem carimbo' && a.getAttribute('aria-current') === 'true')"), 40), texto_principal(500))
 confere("com o filtro, a linha carimbada de R$ 300,00 some", esperar(lambda: tem("A conferir no período") and not linha_do_extrato_tem("300,00"), 40) and linha_do_extrato_tem("900,00"), [tem("A conferir no período"), linha_do_extrato_tem("300,00"), linha_do_extrato_tem("900,00"), caminho()])
 ir("/emporio/financeiro")
 confere("o Hoje mostra o cartao A conferir com o banco", esperar(lambda: tem("A conferir com o banco") and tem("da conta sem conferir com o banco"), 40), texto_principal(900))

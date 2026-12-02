@@ -236,7 +236,7 @@ export function ParteDeDinheiro() {
           <>Confira a linha com o extrato do banco e clique em <strong>Conferir com o banco</strong>. A linha passa a mostrar <strong>Conferido em</strong> com o dia.</>,
           <>Se conferiu por engano, clique em <strong>Desfazer a conferência</strong>.</>,
           <>Quando um pagamento ou um recebimento é estornado, o extrato mostra uma linha <strong>Estorno de baixa</strong>, com o motivo, na data do estorno. O lançamento original continua lá. Cheque devolvido e boleto mandado para o fiado também entram como estorno. Se uma saída deixou a conta bancária negativa, o saldo do extrato mostra o valor negativo, e a conta volta ao normal quando o dinheiro entra.</>,
-          <>O total <strong>A conferir no período</strong> mostra quanto e em quantas linhas ainda falta conferir. Marque <strong>Só a conferir</strong> para esconder as conferidas.</>,
+          <>O total <strong>A conferir no período</strong> mostra quanto e em quantas linhas ainda falta conferir. Marque <strong>Sem carimbo</strong> para esconder as conferidas.</>,
           <>Em <strong>Hoje</strong>, o cartão <strong>A conferir com o banco</strong> avisa quando há linha da conta sem conferir nos últimos 30 dias e leva direto para elas.</>,
         ]}
         problemas={[
@@ -251,6 +251,66 @@ export function ParteDeDinheiro() {
         ]}
       >
         <Figura id="financeiro-extrato" />
+      </Tarefa>
+
+      <Subtitulo id="carimbo-em-lote">Carimbar várias linhas de uma vez e filtrar pela origem</Subtitulo>
+      <Tarefa
+        paraQueServe="Marcar de uma vez as linhas do extrato que você já conferiu, e achar depois quem carimbou cada uma."
+        passos={[
+          <>No extrato de uma conta bancária, marque a caixinha da coluna <strong>Lote</strong> em cada linha que você conferiu. Cada lote vai até 200 linhas. A parcela de cartão não tem caixinha: ela se confere pela conferência de cartão.</>,
+          <>Clique em <strong>Carimbar as marcadas</strong>. O aviso diz quantas linhas foram carimbadas e as caixinhas voltam vazias, prontas para o próximo lote. O carimbo feito aqui fica com a origem <strong>manual</strong>.</>,
+          <>Para tirar o carimbo, marque as linhas e clique em <strong>Tirar o carimbo das marcadas</strong>.</>,
+          <>Use os filtros do extrato para ver só um grupo: <strong>Sem carimbo</strong>, <strong>Carimbo manual</strong> e <strong>Carimbo do extrato do banco</strong>. Com o filtro ligado, o saldo de abertura, o de fechamento e o <strong>A conferir no período</strong> continuam sendo os do extrato inteiro, e a tela avisa isso.</>,
+        ]}
+        problemas={[
+          {
+            quando: "O lote é recusado",
+            fazer: "Uma das linhas marcadas já tinha carimbo (ou, ao tirar, não tinha). O lote inteiro é recusado e nada muda: desmarque a linha e envie de novo.",
+          },
+          {
+            quando: "O carimbo veio do extrato do banco e não sai pelo lote",
+            fazer: "Esse carimbo é do par feito na conciliação. Para tirá-lo, use Desfazer na aba Casadas da conciliação.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="conciliar-extrato-ofx">Conciliar com o extrato OFX do banco</Subtitulo>
+      <Tarefa
+        paraQueServe="Importar o extrato que o banco fornece e ligar cada linha dele ao que o Tibé já lançou, sem digitar nada de novo."
+        passos={[
+          <>No <strong>Caixa</strong>, na linha da conta bancária em <strong>Contas bancárias</strong>, clique em <strong>Conciliar</strong>. Também dá para abrir pelo botão <strong>Conciliar com o extrato do banco</strong>, no extrato da conta. Só o Financeiro, o Gerente geral e o Dono veem essa tela.</>,
+          <>Clique em <strong>Importar extrato (OFX)</strong>, escolha o arquivo <strong>.ofx</strong> baixado no internet banking (até 2 MB) e clique em <strong>Importar</strong>. O quadro verde diz quantas linhas são novas, quantas já tinham sido importadas e o saldo que o banco informou. O Tibé guarda só as linhas, nunca o arquivo, e não cria lançamento nenhum.</>,
+          <>Em <strong>Linhas do banco: abertas</strong>, cada linha mostra ao lado o que o Tibé sugere: um movimento (ou parcela de cartão) com o mesmo valor, até 3 dias de distância. A marca <strong>Forte</strong> aparece quando há um candidato só e nenhuma outra linha disputa o mesmo movimento. Valor diferente, nem por um centavo, nunca é sugerido.</>,
+          <>Para aceitar um par, clique em <strong>Confirmar</strong> no candidato. Para aceitar todos os pares fortes que estão na tela, clique em <strong>Confirmar as fortes</strong>: o número entre parênteses é quantos serão confirmados, e o período escolhido acima limita a lista. O movimento do Tibé fica carimbado com a origem <strong>extrato do banco</strong>.</>,
+          <>Linha do banco que o Tibé não tem (uma tarifa, por exemplo): clique em <strong>Ignorar</strong>, escreva o motivo e confirme. Ela sai das abertas e fica na aba <strong>Ignoradas</strong>, com o motivo.</>,
+          <>Errou? Abra a aba <strong>Casadas</strong> (ou <strong>Ignoradas</strong>) e clique em <strong>Desfazer</strong>: a linha volta para as abertas. Se o movimento tinha sido carimbado à mão, o carimbo manual fica; só o carimbo que veio do extrato do banco sai.</>,
+          <>Em <strong>No Tibé sem par no banco</strong> ficam os movimentos do período sem carimbo e sem linha do banco por perto: lançamento com erro, PIX que não caiu ou extrato ainda não importado.</>,
+          <>Em <strong>Saldo informado do banco</strong>, o Tibé mostra o saldo que o banco disse numa data (o OFX traz o do fim do arquivo) ao lado do saldo dele no fim do mesmo dia, com a diferença em vermelho ou <strong>Bateu</strong>. Para lançar um saldo à mão, clique em <strong>Informar saldo do banco</strong>. A diferença só aparece: nada é ajustado sozinho.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“Este arquivo já foi importado nesta conta”",
+            fazer: "É de propósito: o mesmo arquivo não entra duas vezes. Para continuar, baixe um período novo no banco; as linhas repetidas entre os dois arquivos são contadas como repetidas e não duplicam.",
+          },
+          {
+            quando: "“Este arquivo é de outra conta bancária”",
+            fazer: "A primeira importação grava o número da conta do banco, e os arquivos seguintes precisam bater com ele. Confira se baixou o extrato da conta certa.",
+          },
+          {
+            quando: "O arquivo é recusado por valor ou data inválidos",
+            fazer: "O Tibé importa o arquivo inteiro ou nada. A mensagem diz qual transação travou: baixe o arquivo de novo no banco.",
+          },
+          {
+            quando: "Os acentos aparecem trocados ou o Tibé diz que não conseguiu ler os acentos",
+            fazer: "Baixe o OFX de novo no banco, ou abra o arquivo e salve como UTF-8.",
+          },
+          {
+            quando: "A linha do banco não tem sugestão",
+            fazer: "Nenhum movimento sem carimbo tem o mesmo valor e a data próxima. Veja se o lançamento existe, se já está carimbado ou se foi feito com valor diferente.",
+          },
+        ]}
+      >
+        <Figura id="conciliacao-banco" />
       </Tarefa>
 
       <Subtitulo id="empresa">Escolher a empresa</Subtitulo>

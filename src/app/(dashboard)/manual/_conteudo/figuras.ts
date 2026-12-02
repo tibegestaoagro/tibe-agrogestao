@@ -211,12 +211,26 @@ export const FIGURAS: Figura[] = [
     pagina: "/emporio/caixa?lugar=conta:[id]",
     papel: "dono",
     legenda: "Dinheiro › Caixa, Saldo de cada lugar: o extrato da conta, com a conferência com o banco",
-    alt: "Extrato de uma conta bancária no Caixa, com o saldo de abertura e de fechamento, o total a conferir no período, o filtro Só a conferir e a coluna Conferência com os botões Conferir com o banco",
+    alt: "Extrato de uma conta bancária no Caixa, com o saldo de abertura e de fechamento, o total a conferir no período, o filtro Sem carimbo e a coluna Conferência com os botões Conferir com o banco",
     marcas: [
-      { numero: 1, alvo: "o filtro Só a conferir", texto: "Esconde as linhas já conferidas e deixa só as que ainda faltam." },
+      { numero: 1, alvo: "o filtro Sem carimbo", texto: "Esconde as linhas já conferidas e deixa só as que ainda faltam." },
       { numero: 2, alvo: "o total a conferir no período", texto: "Quanto ainda falta conferir com o extrato do banco, em quantas linhas." },
       { numero: 3, alvo: "a coluna Conferência", texto: "Cada linha da conta mostra o dia em que foi conferida, ou fica a conferir." },
       { numero: 4, alvo: "o botão Conferir com o banco", texto: "Marque a linha depois de conferir com o banco. Desfazer a conferência tira a marca." },
+      { numero: 5, alvo: "o botão Carimbar as marcadas", texto: "Marque as caixinhas da coluna Lote e carimbe várias linhas de uma vez, até 200." },
+    ],
+  },
+  {
+    id: "conciliacao-banco",
+    pagina: "/emporio/caixa/conciliacao?conta=[id]",
+    papel: "dono",
+    legenda: "Dinheiro › Caixa, Conciliar: as linhas do extrato OFX do banco com a sugestão do Tibé ao lado",
+    alt: "Tela de conciliação de uma conta bancária, com o botão Importar extrato, as linhas abertas do banco, a marca Forte numa sugestão, o botão Confirmar as fortes e o botão Ignorar",
+    marcas: [
+      { numero: 1, alvo: "o botão Importar extrato (OFX)", texto: "Escolha o arquivo OFX baixado no banco. O mesmo arquivo não entra duas vezes." },
+      { numero: 2, alvo: "a marca Forte", texto: "Um candidato só, de mesmo valor e até 3 dias de distância, que nenhuma outra linha disputa." },
+      { numero: 3, alvo: "o botão Confirmar as fortes", texto: "Confirma de uma vez os pares fortes que estão na tela. O número é quantos serão confirmados." },
+      { numero: 4, alvo: "o botão Ignorar", texto: "Para a linha do banco que o Tibé não tem, como uma tarifa. O motivo fica registrado e dá para desfazer." },
     ],
   },
   {
