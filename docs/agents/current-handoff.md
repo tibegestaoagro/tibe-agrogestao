@@ -59,11 +59,11 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Entrega 4b (fluxo por dia e recorrentes): EM PRODUÇÃO desde 02/12**
   (migração `20261202180000_emporio_fluxo_e_recorrentes` e merge `0b78a87a`,
   autorizados; Vercel e CI verdes; suítes `m155` a `m157`; dívida 5.39).
-  **Próximo (usuário, 02/12):** a Entrega 5 (conciliação) com OFX fictícios,
-  plano `2026-12-02-emporio-mestre-entrega-5-conciliacao.md` (C43 a C50),
-  branch `emporio-mestre-5`. **Andamento:** Tasks 1 a 4 revisadas
-  (`09c04b79..eb184f5e`, `m158` a `m160`); telas commitadas (`7d922f4a..2eec162f`,
-  em revisão); falta a 5b (roteiro `emporio-conciliacao`, manual); ledger em `.superpowers/sdd/`.
+  **Entrega 5 (conciliação, OFX fictícios): PRONTA na branch
+  `emporio-mestre-5`, NÃO em produção** (plano
+  `2026-12-02-emporio-mestre-entrega-5-conciliacao.md`; suítes `m158` a `m160`;
+  juiz 9/10; `test:all` 162/163; ensaio passou; dívida 5.40). **Próximo:**
+  autorização (migração `20261202190000_emporio_conciliacao`, merge, push).
   2.98 decidida: ficam as duas contas (a 4c vale dentro de cada uma).
   **Ao fechar a Entrega 5 (pedido do usuário, 02/12):** tirar carga do C:
   (100% de uso): encerrar daemons órfãos do browser-harness (python "-"),

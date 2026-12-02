@@ -378,6 +378,25 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
 
+### 5.40 Empório, Documento Mestre entrega 5 (conciliação): o que ficou para depois
+
+Triados em 02/12/2026 (juiz Sonnet 9/10, só achados menores, corrigidos
+numa onda). Plano `2026-12-02-emporio-mestre-entrega-5-conciliacao.md` (C43 a
+C50, R1 e R2).
+
+- Os OFX são fictícios (decisão do usuário): rodar o leitor contra os OFX
+  reais do Bradesco e do Banco do Brasil quando a Agromax mandar (A14).
+- Um crédito do banco que soma várias parcelas de cartão não casa (pares de
+  um para um).
+- OFX de cartão de crédito (`CCSTMTRS`) é recusado.
+- O carimbo em lote vale só para movimento; parcela de cartão é uma a uma.
+- Com o filtro de origem ligado, os totais do extrato são os do extrato
+  inteiro (a tela avisa).
+- A sugestão de pares carrega todos os movimentos sem carimbo da conta a cada
+  leitura: acompanhar em conta grande.
+- Decisão do usuário pendente: o jargão "carimbo" voltou à tela do extrato
+  ("Carimbar as marcadas", "Sem carimbo"), que a onda 1 de UX tinha tirado.
+
 ### 5.39 Empório, Documento Mestre entrega 4b (fluxo por dia e recorrentes): o que ficou para depois
 
 Triados em 02/12/2026 (juiz Sonnet 7/10; o achado do acordo foi corrigido).
