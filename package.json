@@ -143,6 +143,7 @@
     "test:m159": "tsx scripts/m159-emporio-conciliacao-pares.test.ts",
     "test:m160": "tsx scripts/m160-emporio-carimbo-e-saldo-informado.test.ts",
     "test:m161": "tsx scripts/m161-emporio-transferencia-entre-empresas.test.ts",
+    "test:m162": "tsx scripts/m162-emporio-devolucao-entre-empresas.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

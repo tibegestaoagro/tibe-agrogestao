@@ -6,15 +6,19 @@ import { exigir } from "@/lib/emporio/papel";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { decToNum } from "@/lib/serialize";
 import { idDoCentroDeSistema, empresaUnica } from "@/lib/emporio/estrutura";
-import { temBaixaViva } from "@/lib/emporio/baixas";
+import { pagoLiquido, situacaoDoTitulo, temBaixaViva } from "@/lib/emporio/baixas";
+import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { scoped } from "@/lib/prisma";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import {
   RecusaCaixa,
   gravarEstornoDeTransferenciaNaTx,
   gravarTransferenciaNaTx,
+  lerDataDaBaixaDoAtor,
   transferenciaEhEntreEmpresas,
 } from "@/lib/actions/emporio-caixa";
+import { estornarBaixaSemDinheiroNaTransacao } from "@/lib/actions/emporio-estornos";
 
 function ehErroUnico(e: unknown): boolean {
   return (e as { code?: unknown })?.code === "P2002";
@@ -331,6 +335,10 @@ export async function estornarTransferenciaEntreEmpresasAction(
   if (!alvo || !(await transferenciaEhEntreEmpresas(db, alvo))) {
     return fail("NOT_FOUND", "Transferência entre empresas não encontrada.", 404, "id");
   }
+  // A transferência de uma devolução tem baixas penduradas nos movimentos: só se desfaz estornando a devolução.
+  if ((await baixasDaDevolucao(db, alvo.id)).length > 0) {
+    return fail("E_DEVOLUCAO", "Esta é uma devolução: estorne pela devolução, em Entre empresas.", 409, "id");
+  }
 
   const repetida = async (): Promise<ActionResult<EstornoEntreEmpresasView> | null> => {
     const usada = await db.cashTransfer.findFirst({ where: { reversed_operation_key: chave }, select: { id: true } });
@@ -380,6 +388,297 @@ export async function estornarTransferenciaEntreEmpresasAction(
           data: { status: "cancelled", notes: t.notes ? `${t.notes} | ${nota}` : nota, updated_by_user_id: ator.id },
         });
       }
+    });
+    return ok({ transfer_id: alvo.id, replayed: false });
+  } catch (err) {
+    if (err instanceof RecusaCaixa) return err.recusa;
+    if (ehErroUnico(err)) {
+      const outra = await repetida();
+      if (outra) return outra;
+    }
+    throw err;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Task 3 (C56, C57 segunda parte): devolver e estornar a devolução
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type DevolverEntreEmpresasInput = {
+  operation_key: string;
+  /** O título a pagar (da empresa que deve). O espelho a receber baixa junto, com o mesmo valor e a mesma data. */
+  payable_entry_id: string;
+  amount: number;
+  from_bank_account_id: string;
+  to_bank_account_id: string;
+  occurred_on?: string;
+  confirmar_saldo_negativo?: boolean;
+};
+
+export type DevolucaoEntreEmpresasView = {
+  transfer_id: string;
+  payable_payment_id: string;
+  receivable_payment_id: string;
+  replayed: boolean;
+};
+
+/**
+ * As baixas que uma transferência de devolução carrega: cada movimento original da transferência leva a sua baixa
+ * (a saída da conta de quem deve leva a baixa do a pagar, a entrada da conta de quem recebe leva a do a receber).
+ * Vazio quando a transferência não é uma devolução.
+ */
+async function baixasDaDevolucao(
+  leitor: TenantPrismaClient | TenantTransactionClient,
+  transferId: string,
+): Promise<{ payment_id: string; entry_id: string; entry_type: string }[]> {
+  const movs = await (leitor as TenantTransactionClient).cashMovement.findMany({
+    where: { cash_transfer_id: transferId, origin: "transferencia", reverses_movement_id: null, financial_payment_id: { not: null } },
+    select: { financial_payment: { select: { id: true, entry_id: true, entry: { select: { entry_type: true } } } } },
+  });
+  return movs.flatMap((m) =>
+    m.financial_payment ? [{ payment_id: m.financial_payment.id, entry_id: m.financial_payment.entry_id, entry_type: m.financial_payment.entry.entry_type }] : [],
+  );
+}
+
+async function devolucaoGravada(
+  db: TenantPrismaClient,
+  chave: string,
+  payableEntryId: string | null,
+): Promise<ActionResult<DevolucaoEntreEmpresasView> | null> {
+  const t = await db.cashTransfer.findFirst({ where: { operation_key: chave }, select: { id: true } });
+  if (!t) return null;
+  const baixas = await baixasDaDevolucao(db, t.id);
+  const pagar = baixas.find((b) => b.entry_type === "expense");
+  const receber = baixas.find((b) => b.entry_type === "income");
+  if (!pagar || !receber || (payableEntryId !== null && pagar.entry_id !== payableEntryId)) {
+    return fail("CONFLICT", "Essa chave de operação já foi usada em outra operação.", 409, "operation_key");
+  }
+  return ok({ transfer_id: t.id, payable_payment_id: pagar.payment_id, receivable_payment_id: receber.payment_id, replayed: true });
+}
+
+/**
+ * C56: devolve (parte de) um empréstimo entre empresas. O dinheiro anda da conta de quem deve para a de quem
+ * emprestou, por uma transferência entre empresas comum (mesmo núcleo do Caixa), e as duas baixas (a pagar e o espelho
+ * a receber) nascem na mesma transação, com o mesmo valor e a mesma data, ligadas aos dois movimentos. O pago nunca é
+ * gravado: é a soma das baixas. Só Dono e Financeiro.
+ */
+export async function devolverEntreEmpresasAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: DevolverEntreEmpresasInput,
+): Promise<ActionResult<DevolucaoEntreEmpresasView>> {
+  const neg = await exigir(db, ator, "entre_empresas", "devolver dinheiro entre empresas");
+  if (neg) return neg;
+  const chave = String(input?.operation_key ?? "").trim();
+  if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
+  const pagarId = idOuNulo(input.payable_entry_id);
+
+  const gravada = await devolucaoGravada(db, chave, pagarId);
+  if (gravada) return gravada;
+
+  if (!pagarId) return fail("VALIDATION_ERROR", "Diga qual título a pagar está sendo devolvido.", 422, "payable_entry_id");
+  const deId = idOuNulo(input.from_bank_account_id);
+  const paraId = idOuNulo(input.to_bank_account_id);
+  if (!deId) return fail("VALIDATION_ERROR", "Diga de qual conta sai o dinheiro.", 422, "from_bank_account_id");
+  if (!paraId) return fail("VALIDATION_ERROR", "Diga para qual conta vai o dinheiro.", 422, "to_bank_account_id");
+  if (deId === paraId) return fail("VALIDATION_ERROR", "A origem e o destino precisam ser diferentes.", 422, "to_bank_account_id");
+  if (!numero(input.amount) || centavos(input.amount) <= 0 || input.amount > 9999999999.99) {
+    return fail("VALIDATION_ERROR", "O valor da devolução deve ser maior que zero.", 422, "amount");
+  }
+  const valorCent = centavos(input.amount);
+  const data = await lerDataDaBaixaDoAtor(db, ator, input.occurred_on ?? null, "occurred_on");
+  if (!data.ok) return data;
+  if (data.data.dia.getTime() > hojeEmBrasilia().getTime()) {
+    return fail("VALIDATION_ERROR", "A devolução não pode ter data futura.", 422, "occurred_on");
+  }
+  const instante = data.data.instante(new Date());
+
+  try {
+    const r = await runSerializableTenantTransaction(db, async (tx) => {
+      const aPagar = await tx.financialEntry.findFirst({
+        where: { id: pagarId },
+        select: { id: true, entry_type: true, amount: true, status: true, emporio_company_id: true, emporio_counterparty_company_id: true, emporio_mirror_entry_id: true },
+      });
+      if (!aPagar) throw new RecusaCaixa(fail("NOT_FOUND", "Título a pagar não encontrado.", 404, "payable_entry_id"));
+      if (aPagar.entry_type !== "expense" || !aPagar.emporio_counterparty_company_id || !aPagar.emporio_mirror_entry_id) {
+        throw new RecusaCaixa(
+          fail("NAO_ENTRE_EMPRESAS", "Este título não é um a pagar entre empresas: escolha o título da devolução.", 422, "payable_entry_id"),
+        );
+      }
+      if (aPagar.status === "cancelled") {
+        throw new RecusaCaixa(fail("ENTRY_CANCELED", "Esse título foi cancelado: não há o que devolver.", 409, "payable_entry_id"));
+      }
+      const aReceber = await tx.financialEntry.findFirst({
+        where: { id: aPagar.emporio_mirror_entry_id },
+        select: { id: true, amount: true, status: true, emporio_company_id: true },
+      });
+      if (!aReceber || aReceber.status === "cancelled") {
+        throw new RecusaCaixa(fail("CONFLICT", "O título espelho não está disponível: confira a transferência.", 409, "payable_entry_id"));
+      }
+      const baixasPagar = await tx.financialPayment.findMany({ where: { entry_id: aPagar.id }, select: { amount: true } });
+      const baixasReceber = await tx.financialPayment.findMany({ where: { entry_id: aReceber.id }, select: { amount: true } });
+      const pagoPagar = pagoLiquido(baixasPagar);
+      const pagoReceber = pagoLiquido(baixasReceber);
+      const abertoCent = Math.min(
+        centavos(decToNum(aPagar.amount) ?? 0) - centavos(pagoPagar),
+        centavos(decToNum(aReceber.amount) ?? 0) - centavos(pagoReceber),
+      );
+      if (valorCent > abertoCent) {
+        throw new RecusaCaixa(
+          fail(
+            "AMOUNT_EXCEEDS_OPEN",
+            abertoCent > 0 ? `O valor passa do que falta devolver: faltam ${dinheiro(abertoCent / 100)}.` : "Esse título já foi devolvido por inteiro.",
+            422,
+            "amount",
+          ),
+        );
+      }
+
+      const contas = await tx.bankAccount.findMany({ where: { id: { in: [deId, paraId] } }, select: { id: true, company_id: true, archived_at: true } });
+      const de = contas.find((c) => c.id === deId);
+      const para = contas.find((c) => c.id === paraId);
+      if (!de) throw new RecusaCaixa(fail("NOT_FOUND", "Conta de saída não encontrada.", 404, "from_bank_account_id"));
+      if (!para) throw new RecusaCaixa(fail("NOT_FOUND", "Conta de entrada não encontrada.", 404, "to_bank_account_id"));
+      if (para.archived_at) throw new RecusaCaixa(fail("VALIDATION_ERROR", "Escolha uma conta ativa para receber.", 422, "to_bank_account_id"));
+      const unica = await empresaUnica(tx as unknown as Prisma.TransactionClient);
+      if ((de.company_id ?? unica) !== aPagar.emporio_company_id) {
+        throw new RecusaCaixa(
+          fail("VALIDATION_ERROR", "A conta de saída precisa ser da empresa que deve: escolha uma conta dela.", 422, "from_bank_account_id"),
+        );
+      }
+      if ((para.company_id ?? unica) !== aReceber.emporio_company_id) {
+        throw new RecusaCaixa(
+          fail("VALIDATION_ERROR", "A conta de entrada precisa ser da empresa que recebe a devolução: escolha uma conta dela.", 422, "to_bank_account_id"),
+        );
+      }
+
+      const t = await gravarTransferenciaNaTx(tx, ator, {
+        chave,
+        origem: { gerenciaId: null, contaId: deId },
+        destino: { gerenciaId: null, contaId: paraId },
+        valorCent,
+        notas: "Devolução entre empresas",
+        comprovante: null,
+        tarifaCent: 0,
+        confirmarSaldoNegativo: input.confirmar_saldo_negativo,
+        instante,
+        historico: null,
+      });
+
+      const novaBaixa = (entryId: string) =>
+        tx.financialPayment.create({
+          data: scoped({
+            entry_id: entryId,
+            amount: valorCent / 100,
+            paid_at: instante,
+            method: "transferencia" as const,
+            notes: "Devolução entre empresas",
+            created_by_user_id: ator.id,
+          }),
+        });
+      const baixaPagar = await novaBaixa(aPagar.id);
+      const baixaReceber = await novaBaixa(aReceber.id);
+      const movs = await tx.cashMovement.findMany({
+        where: { cash_transfer_id: t.id, origin: "transferencia", reverses_movement_id: null },
+        select: { id: true, direction: true },
+      });
+      for (const m of movs) {
+        await tx.cashMovement.update({
+          where: { id: m.id },
+          data: { financial_payment_id: m.direction === "saida" ? baixaPagar.id : baixaReceber.id },
+        });
+      }
+      for (const [titulo, pago] of [
+        [aPagar, pagoPagar],
+        [aReceber, pagoReceber],
+      ] as const) {
+        if (situacaoDoTitulo(decToNum(titulo.amount) ?? 0, pago + valorCent / 100) === "liquidada") {
+          await tx.financialEntry.update({ where: { id: titulo.id }, data: { status: "paid", paid_at: instante } });
+        }
+      }
+
+      const empresas = await tx.emporioCompany.findMany({
+        where: { id: { in: [aPagar.emporio_company_id as string, aReceber.emporio_company_id as string] } },
+        select: { id: true, name: true },
+      });
+      const nome = (id: string | null) => empresas.find((e) => e.id === id)?.name ?? "";
+      await registrarNoHistorico(tx, ator, {
+        action: "entre_empresas.devolver",
+        target_type: "caixa",
+        target_id: t.id,
+        summary: `Devolveu ${dinheiro(valorCent / 100)} da ${nome(aPagar.emporio_company_id)} para a ${nome(aReceber.emporio_company_id)}, baixando os dois títulos`,
+      });
+      return { transfer_id: t.id, payable_payment_id: baixaPagar.id, receivable_payment_id: baixaReceber.id, replayed: false };
+    });
+    return ok(r);
+  } catch (err) {
+    if (err instanceof RecusaCaixa) return err.recusa;
+    if (ehErroUnico(err)) {
+      const igual = await devolucaoGravada(db, chave, pagarId);
+      if (igual) return igual;
+    }
+    throw err;
+  }
+}
+
+/**
+ * C57 (segunda parte): estorna uma devolução. O dinheiro volta pelos movimentos inversos do estorno da transferência
+ * (mesmo núcleo do Caixa), e as duas baixas ganham a baixa negativa, reabrindo os dois títulos pela soma. O estorno
+ * genérico de baixa segue recusando essas baixas: este é o único caminho. A mesma chave devolve o mesmo estorno.
+ */
+export async function estornarDevolucaoEntreEmpresasAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  transferId: string,
+  input: { operation_key: string; reason: string; confirmar_saldo_negativo?: boolean },
+): Promise<ActionResult<EstornoEntreEmpresasView>> {
+  const neg = await exigir(db, ator, "entre_empresas", "estornar uma devolução entre empresas");
+  if (neg) return neg;
+  const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
+  if (!motivo) return fail("REASON_REQUIRED", "Diga o motivo do estorno.", 422, "reason");
+  if (motivo.length > 300) return fail("VALIDATION_ERROR", "O motivo deve ter até 300 caracteres.", 422, "reason");
+  const chave = typeof input?.operation_key === "string" ? input.operation_key.trim() : "";
+  if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
+
+  const alvo =
+    typeof transferId === "string" && transferId
+      ? await db.cashTransfer.findFirst({ where: { id: transferId }, select: { id: true, reversed_at: true } })
+      : null;
+  if (!alvo || (await baixasDaDevolucao(db, alvo.id)).length === 0) {
+    return fail("NOT_FOUND", "Devolução entre empresas não encontrada.", 404, "id");
+  }
+
+  const repetida = async (): Promise<ActionResult<EstornoEntreEmpresasView> | null> => {
+    const usada = await db.cashTransfer.findFirst({ where: { reversed_operation_key: chave }, select: { id: true } });
+    if (!usada) return null;
+    return usada.id === alvo.id
+      ? ok({ transfer_id: alvo.id, replayed: true })
+      : fail("CONFLICT", "Essa chave de operação já foi usada em outro estorno.", 409, "operation_key");
+  };
+  const igual = await repetida();
+  if (igual) return igual;
+  if (alvo.reversed_at) return fail("TRANSFER_ALREADY_REVERSED", "Essa devolução já foi estornada.", 409);
+
+  try {
+    await runSerializableTenantTransaction(db, async (tx) => {
+      const baixas = await baixasDaDevolucao(tx, alvo.id);
+      const estornada = await gravarEstornoDeTransferenciaNaTx(tx, ator, {
+        alvoId: alvo.id,
+        motivo,
+        chave,
+        confirmarSaldoNegativo: input.confirmar_saldo_negativo,
+        historico: null,
+      });
+      for (const b of baixas) {
+        const r = await estornarBaixaSemDinheiroNaTransacao(tx, ator, b.payment_id, motivo, `${chave}:${b.entry_type === "expense" ? "pagar" : "receber"}`);
+        if (!r.ok) throw new RecusaCaixa(r);
+      }
+      await registrarNoHistorico(tx, ator, {
+        action: "entre_empresas.estornar_devolucao",
+        target_type: "caixa",
+        target_id: alvo.id,
+        summary: `Estornou a devolução de ${dinheiro(decToNum(estornada.amount) ?? 0)}, reabrindo os dois títulos: ${motivo}`,
+      });
     });
     return ok({ transfer_id: alvo.id, replayed: false });
   } catch (err) {

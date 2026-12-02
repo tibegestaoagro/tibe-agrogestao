@@ -2200,6 +2200,24 @@ export const GROUPS: Group[] = [
 { "data": { "transfer_id": "cl..." }, "meta": {} }`,
       },
       {
+        method: "POST",
+        path: "/api/v1/emporio/finance/intercompany/repayments",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-1: devolve (parte de) um empréstimo entre empresas. Corpo: `operation_key`, `payable_entry_id` (o título a pagar entre empresas; o espelho a receber baixa junto), `amount`, `from_bank_account_id` (conta da empresa que deve), `to_bank_account_id` (conta da empresa que recebe), `occurred_on` (AAAA-MM-DD, opcional, nunca no futuro) e `confirmar_saldo_negativo`. Na mesma transação: uma transferência entre as duas contas e uma baixa em cada título, com o mesmo valor e a mesma data, ligadas aos movimentos da transferência. Parcial deixa os dois parciais; quitar deixa os dois pagos. Título que não é a pagar entre empresas: 422 `payable_entry_id` (`NAO_ENTRE_EMPRESAS`). Valor acima do que falta: 422 `amount` (`AMOUNT_EXCEEDS_OPEN`). Conta de saída fora da empresa que deve: 422 `from_bank_account_id`; conta de entrada fora da empresa que recebe: 422 `to_bank_account_id`. Saldo da conta de saída insuficiente: 409 `SALDO_NEGATIVO_CONFIRMAR` em `amount`. As baixas comuns (pagar, receber, estorno genérico de baixa) seguem recusando esses títulos: o único caminho de desfazer é o estorno da devolução. `operation_key` repetida (ou concorrente) grava uma vez só e devolve a mesma devolução com 200.",
+        request: `{ "operation_key": "k-32", "payable_entry_id": "cl...", "amount": 300, "from_bank_account_id": "cl...", "to_bank_account_id": "cl..." }`,
+        response: `201
+{ "data": { "transfer_id": "cl...", "payable_payment_id": "cl...", "receivable_payment_id": "cl..." }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/finance/intercompany/repayments/:id/reverse",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-1: estorna uma devolução entre empresas (`:id` é o `transfer_id` da devolução). `reason` obrigatório (422 `reason`) e `operation_key` obrigatória. O dinheiro volta pelos movimentos inversos do estorno da transferência e as duas baixas ganham a baixa negativa, reabrindo os dois títulos pela soma. Saldo da conta que devolve o dinheiro insuficiente: 409 `SALDO_NEGATIVO_CONFIRMAR` (reenviar com `confirmar_saldo_negativo: true`). Segundo estorno com outra chave: 409 `TRANSFER_ALREADY_REVERSED`. Repetir a mesma chave devolve o mesmo resultado com 200. Transferência que não é uma devolução, ou inexistente: 404 em `id`. Estornar a transferência de uma devolução pela rota de transferências recusa 409 `E_DEVOLUCAO`; com devolução viva, estornar a transferência original recusa 409 `TEM_DEVOLUCAO`.",
+        request: `{ "operation_key": "k-33", "reason": "Valor errado" }`,
+        response: `201
+{ "data": { "transfer_id": "cl..." }, "meta": {} }`,
+      },
+      {
         method: "GET",
         path: "/api/v1/emporio/cash/counts",
         auth: "Sessão · emporio:read · quem tem a loja no vínculo",

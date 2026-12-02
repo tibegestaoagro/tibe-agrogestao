@@ -3804,6 +3804,8 @@ export async function gravarTransferenciaNaTx(
     tarifaCent: number;
     feeEstablishmentId?: string | null;
     confirmarSaldoNegativo?: boolean;
+    /** O instante dos movimentos (a devolução entre empresas pode ser de um dia passado); sem ele, agora. */
+    instante?: Date;
     /** Nulo: quem chama grava o Histórico por conta própria, na mesma transação (a transferência entre empresas). */
     historico: ((de: string, para: string) => { action: AcaoDoHistorico; summary: string; establishment_id?: string | null }) | null;
   },
@@ -3872,7 +3874,7 @@ export async function gravarTransferenciaNaTx(
     const negativo = recusaDeSaldoNegativo(saldo, valorCent + tarifaCent, input.confirmar_saldo_negativo, "amount");
     if (negativo) throw new RecusaCaixa(negativo);
   }
-  const agora = new Date();
+  const agora = p.instante ?? new Date();
   const transf = await tx.cashTransfer.create({
     data: scoped({
       operation_key: chave,
