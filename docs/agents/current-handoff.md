@@ -47,15 +47,10 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   `23305691`, `cbdd19ad`, `503ccee3`; detalhe em `historico/2026-12.md`;
   dívidas 5.34 a 5.36).
 
-  **Respostas da Agromax (01/12, `docs/ajustes-financeiro-emporio/_respostas/`,
-  fora do git): registradas na spec §11 (A01 a A26) e nas dívidas 2.78 a
-  2.103.** Mudam o feito: 4 CNPJs no Grupo Agromax (Empresa = raiz do CNPJ),
-  custo médio por raiz, conta compartilhada por raiz, calendário segunda a
-  sexta, cheque com campos obrigatórios, tempos RN-CC-100 a 126 obrigatórios
-  (revê a Q403). **Bloqueio (2.98):** a Central do Milho é OUTRA conta no
-  Tibé; árvore e consolidação únicas pedem juntar as contas. Contas oficiais:
-  Da Mata e Central do Milho; "Max Dias Agromax" em verificação pelo usuário.
-  Mensagem com 2.98 a 2.103 enviada pelo usuário à Laiza em 01/12, 14:08.
+  **Respostas da Agromax (01/12):** na spec §11 (A01 a A26) e nas dívidas 2.78
+  a 2.103 (a 2.98 decidida em 02/12; 2.99 a 2.103 enviadas à Laiza em 01/12).
+  Contas oficiais: Da Mata e Central do Milho; "Max Dias Agromax" em
+  verificação pelo usuário.
 
   **Entregas 3 (cheques) e 4a (tesouraria): EM PRODUÇÃO** (merges `fada00e5`
   e `f2ad020b`; suítes `m148` a `m154`; detalhe em `historico/2026-12.md`;
@@ -68,7 +63,12 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   plano `2026-12-02-emporio-mestre-entrega-5-conciliacao.md` (C43 a C50),
   branch `emporio-mestre-5`. **Andamento:** Tasks 1 e 2 revisadas
   (`09c04b79..c7f753b5`, `m158`); Task 3 em curso; ledger em `.superpowers/sdd/`.
-  A 2.98 foi decidida: ficam as duas contas, e a 4c vale dentro de cada uma.
+  2.98 decidida: ficam as duas contas (a 4c vale dentro de cada uma).
+  **Ao fechar a Entrega 5 (pedido do usuário, 02/12):** tirar carga do C:
+  (100% de uso): encerrar daemons órfãos do browser-harness (python "-"),
+  levar `CLAUDE_CODE_TMPDIR`, `TEMP`/`TMP` e o cache do npm para o D:,
+  perfil do Chrome de testes no D: (`scripts/navegador.ts`), e passar ao
+  usuário a exclusão do Defender. Os dois primeiros pedem reiniciar o Claude Code.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
