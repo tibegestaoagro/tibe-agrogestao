@@ -189,6 +189,8 @@ export type TituloAvulsoAReceberView = {
   due_date: string | null;
   /** 2b-2 (aditivo, C19): a previsão de liquidação (AAAA-MM-DD) ou nulo. */
   expected_on: string | null;
+  /** 4c-1b (aditivo): AAAA-MM-DD em Brasília em que o lançamento foi criado (a emissão da tabela por título). */
+  issued_on: string;
   amount: number;
   open: number;
   overdue: boolean;
@@ -680,6 +682,7 @@ async function titulosAvulsosAbertos(
         document: e.emporio_document,
         due_date: e.due_date ? e.due_date.toISOString() : null,
         expected_on: e.expected_on ? dia(e.expected_on) : null,
+        issued_on: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(e.created_at),
         amount: decToNum(e.amount) ?? 0,
         open: abertoCent / 100,
         overdue: venc !== null && venc < hojeIso,

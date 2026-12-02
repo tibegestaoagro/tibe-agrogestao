@@ -146,6 +146,7 @@
     "test:m162": "tsx scripts/m162-emporio-devolucao-entre-empresas.test.ts",
     "test:m163": "tsx scripts/m163-emporio-posicao-entre-empresas.test.ts",
     "test:m164": "tsx scripts/m164-emporio-codigo-do-centro.test.ts",
+    "test:m166": "tsx scripts/m166-emporio-receber-por-titulo.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

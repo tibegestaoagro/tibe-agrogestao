@@ -95,6 +95,12 @@ export type FiadoEntradaView = {
   expected_on: string | null;
   /** 2b-2 (aditivo): a categoria do lançamento (venda, acordo ou conta a receber avulsa). */
   category: string | null;
+  /** 4c-1b (aditivo, C76): o número da venda de origem; nulo na parcela de acordo e na conta avulsa. */
+  sale_number: number | null;
+  /** 4c-1b (aditivo, C76): AAAA-MM-DD em Brasília: a data da venda na venda, a criação do lançamento na parcela e na conta avulsa. */
+  issued_on: string;
+  /** 4c-1b (aditivo, C76): o rótulo da parcela de acordo ou a descrição da conta avulsa; nulo na venda. */
+  label: string | null;
 };
 
 export type FiadoClienteView = {
@@ -134,6 +140,10 @@ type EntradaAberta = {
   /** "Parcela 2/3 do acordo de 10/12/2026"; nulo na venda. */
   installment_label: string | null;
   category: string | null;
+  /** O número da venda de origem (só a venda tem). */
+  sale_number: number | null;
+  /** A descrição da conta a receber avulsa; nulo nos demais. */
+  manual_description: string | null;
 };
 
 /**
@@ -193,9 +203,10 @@ export async function entradasAbertas(
   }
   const vendas = await db.emporioSale.findMany({
     where: { id: { in: entradas.map((e) => e.related_id as string) } },
-    select: { id: true, sold_at: true },
+    select: { id: true, sold_at: true, number: true },
   });
   const vendidoEm = new Map(vendas.map((v) => [v.id, v.sold_at]));
+  const numeroDaVenda = new Map(vendas.map((v) => [v.id, v.number]));
   const pagamentosFiado = await db.emporioSalePayment.findMany({
     where: { sale_id: { in: vendas.map((v) => v.id) }, kind: "fiado" },
     select: { sale_id: true, due_date: true },
@@ -240,6 +251,8 @@ export async function entradasAbertas(
             ? `Parcela extra do acordo de ${diaBr(acordo.created_at)}`
             : `Parcela ${numeroDaParcela.get(e.id) ?? "?"}/${acordo.installments} do acordo de ${diaBr(acordo.created_at)}`
           : null,
+        sale_number: vendaDoLancamento(e) ? (numeroDaVenda.get(e.related_id as string) ?? null) : null,
+        manual_description: e.category === CATEGORIA_RECEBER_AVULSA ? e.emporio_manual_description : null,
       };
     })
     .filter((e) => e.open_cent > 0)
@@ -325,6 +338,9 @@ export async function listarFiadoAction(
       overdue: vencido,
       expected_on: e.expected_on ? e.expected_on.toISOString().slice(0, 10) : null,
       category: e.category,
+      sale_number: e.sale_number,
+      issued_on: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(e.sold_at),
+      label: e.installment_label ?? e.manual_description,
     });
   }
   return ok(

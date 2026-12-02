@@ -22,6 +22,8 @@ import { BoletosLista } from "./boletos-lista";
 import { CartoesAReceber } from "./cartoes-a-receber";
 import { ChequeAcoes } from "./cheque-acoes";
 import { FiadoPorCliente, type ManualDoFiado } from "./fiado-por-cliente";
+import { FiadoPorTitulo } from "./fiado-por-titulo";
+import { montarLinhasDeTitulos } from "@/lib/emporio/titulos-a-receber";
 import { ContaAReceberForm } from "./conta-a-receber-form";
 import { TitulosAvulsosLista } from "./titulos-avulsos-lista";
 import { rotuloDaParcela } from "./rotulo-da-parcela";
@@ -89,7 +91,13 @@ export function FinanceiroReceber({
   previsoes = {},
   situacao = "",
   repassados = [],
+  modo = "titulo",
+  hrefsDoModo = { titulo: "/emporio/financeiro/receber", cliente: "/emporio/financeiro/receber?modo=cliente" },
 }: {
+  /** C73: a vista da aba Fiado. Por título é a padrão; `?modo=cliente` traz a vista por cliente. */
+  modo?: "titulo" | "cliente";
+  /** Os endereços que alternam a vista, montados pela página (que conhece o período e o recorte). */
+  hrefsDoModo?: { titulo: string; cliente: string };
   /** `?situacao=`: filtra a aba Cheques. */
   situacao?: SituacaoDoChequeNaUrl;
   /** Os cheques repassados a fornecedor (fora da carteira), lidos pela página só quando `situacao` é `repassado`. */
@@ -152,6 +160,31 @@ export function FinanceiroReceber({
       )}
 
       {aba === "fiado" && (
+        <AbasDaTela
+          rotulo="Vista do fiado"
+          atual={modo}
+          abas={[
+            { valor: "titulo", rotulo: "Por título", href: hrefsDoModo.titulo },
+            { valor: "cliente", rotulo: "Por cliente", href: hrefsDoModo.cliente },
+          ]}
+        />
+      )}
+
+      {aba === "fiado" && modo === "titulo" && (
+        <FiadoPorTitulo
+          linhas={montarLinhasDeTitulos(dados.fiado, dados.manual_titles, hoje, ver)}
+          ver={ver}
+          padraoId={padraoId}
+          lojas={lojas}
+          caixas={caixas}
+          usuarioId={usuarioId}
+          soPix={soPix}
+          podeMudarData={pode(papel, "dinheiro")}
+          podeDarDesconto={pode(papel, "gestor_da_loja") || pode(papel, "dinheiro")}
+        />
+      )}
+
+      {aba === "fiado" && modo === "cliente" && (
         <FiadoPorCliente
           clientes={fiado}
           ver={ver}
@@ -172,7 +205,7 @@ export function FinanceiroReceber({
         />
       )}
 
-      {aba === "fiado" && (
+      {aba === "fiado" && modo === "cliente" && (
         <TitulosAvulsosLista
           titulos={avulsos}
           previsoes={previsoes}
