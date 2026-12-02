@@ -190,7 +190,7 @@ Perguntas novas (enviadas em 01/12):
 
 | # | pergunta | até a resposta |
 |---|---|---|
-| 2.98 | as mesmas pessoas operam os dois grupos? (Central do Milho é outra conta no Tibé; árvore e consolidação únicas pedem juntar as contas) | duas contas: cada conta é um grupo; árvore copiada com os mesmos códigos; sem nível geral gerencial |
+| 2.98 | as mesmas pessoas operam os dois grupos? (Central do Milho é outra conta no Tibé; árvore e consolidação únicas pedem juntar as contas) | **decidido pelo usuário em 02/12: ficam as duas contas.** Cada conta é um grupo; árvore copiada com os mesmos códigos; sem nível geral gerencial; a 4c vale dentro de cada conta |
 | 2.99 | qual loja e qual conta bancária pertencem a cada CNPJ | uma empresa na conta Da Mata |
 | 2.100 | CNPJ da Central do Milho MOC | loja sem CNPJ próprio |
 | 2.101 | quem aprova a planilha de subcentros, e quando | árvore só com os nós de sistema |
@@ -377,6 +377,25 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
 - A suíte `m97` não cobre PJ sem documento nem `person_kind` nulo no resolver, e
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
+
+### 5.40 Empório, Documento Mestre entrega 5 (conciliação): o que ficou para depois
+
+Triados em 02/12/2026 (juiz Sonnet 9/10, só achados menores, corrigidos
+numa onda). Plano `2026-12-02-emporio-mestre-entrega-5-conciliacao.md` (C43 a
+C50, R1 e R2).
+
+- Os OFX são fictícios (decisão do usuário): rodar o leitor contra os OFX
+  reais do Bradesco e do Banco do Brasil quando a Agromax mandar (A14).
+- Um crédito do banco que soma várias parcelas de cartão não casa (pares de
+  um para um).
+- OFX de cartão de crédito (`CCSTMTRS`) é recusado.
+- O carimbo em lote vale só para movimento; parcela de cartão é uma a uma.
+- Com o filtro de origem ligado, os totais do extrato são os do extrato
+  inteiro (a tela avisa).
+- A sugestão de pares carrega todos os movimentos sem carimbo da conta a cada
+  leitura: acompanhar em conta grande.
+- Decisão do usuário pendente: o jargão "carimbo" voltou à tela do extrato
+  ("Carimbar as marcadas", "Sem carimbo"), que a onda 1 de UX tinha tirado.
 
 ### 5.39 Empório, Documento Mestre entrega 4b (fluxo por dia e recorrentes): o que ficou para depois
 

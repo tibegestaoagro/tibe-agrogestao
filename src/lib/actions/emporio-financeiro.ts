@@ -216,9 +216,24 @@ export type ExtratoLinhaView = {
   /** Entrega 3: o carimbo de conciliação (só linha de conta; gaveta e gerência vêm nulos). */
   reconciled_at: string | null;
   reconciled_by: string | null;
+  /** Entrega 5 (C49): de onde veio o carimbo. Carimbo sem origem gravada (o antigo) sai `manual`; sem carimbo, nulo. */
+  reconciled_source: OrigemDoCarimbo | null;
   /** Só na linha de cartão conferida: o valor que caiu (o `amount` segue o previsto, que é o que entra no saldo; a diferença é a linha `ajuste_cartao`). */
   confirmed_net?: number | null;
 };
+
+export type OrigemDoCarimbo = "manual" | "ofx";
+/** O filtro do extrato por origem do carimbo: `sem` é a linha ainda sem carimbo. */
+export type FiltroDeOrigemDoCarimbo = OrigemDoCarimbo | "sem";
+
+function lerOrigemDoCarimbo(v: unknown): ActionResult<FiltroDeOrigemDoCarimbo | null> {
+  if (v === undefined || v === null || v === "") return ok(null);
+  if (v === "manual" || v === "ofx" || v === "sem") return ok(v);
+  return fail("VALIDATION_ERROR", "Escolha a origem do carimbo: manual, ofx ou sem.", 422, "origem_carimbo");
+}
+
+const passaNoFiltroDeOrigem = (l: { reconciled_at: string | null; reconciled_source: OrigemDoCarimbo | null }, f: FiltroDeOrigemDoCarimbo | null) =>
+  f === null || (f === "sem" ? l.reconciled_at === null : l.reconciled_at !== null && l.reconciled_source === f);
 
 export type LugarDoExtrato = { kind: "conta" | "gaveta" | "gerencia"; id: string };
 
@@ -291,7 +306,7 @@ function contraparteDoMovimento(m: ComContraparte): Contraparte | null {
 }
 
 /** A frase do movimento no extrato: as notas, ou o rótulo da origem. O estorno de cartão leva o rótulo na frente do motivo (Q368). */
-function descricaoDoMovimento(m: { origin: string; notes: string | null }): string {
+export function descricaoDoMovimento(m: { origin: string; notes: string | null }): string {
   const notas = m.notes?.trim();
   if (m.origin === "estorno_cartao") return notas ? `${ROTULO_ORIGEM.estorno_cartao}: ${notas}` : ROTULO_ORIGEM.estorno_cartao;
   if (m.origin === "estorno_baixa") return notas ? `${ROTULO_ORIGEM.estorno_baixa}: ${notas}` : ROTULO_ORIGEM.estorno_baixa;
@@ -835,7 +850,7 @@ type MovimentoDoExtrato = {
 function linhaDeMovimento(
   m: MovimentoDoExtrato,
   nomeDoLugar: string,
-  carimbo: { reconciled_at: string | null; reconciled_by: string | null },
+  carimbo: { reconciled_at: string | null; reconciled_by: string | null; reconciled_source: OrigemDoCarimbo | null },
 ): ExtratoLinhaView {
   return {
     kind: "movimento",
@@ -965,18 +980,20 @@ async function acharLugarDoExtrato(
 export async function lerExtratoAction(
   db: TenantPrismaClient,
   ator: Ator,
-  input: { lugar: LugarDoExtrato; de: Date; ate: Date; apenas_sem_carimbo?: boolean; company_id?: string },
+  input: { lugar: LugarDoExtrato; de: Date; ate: Date; apenas_sem_carimbo?: boolean; origem_carimbo?: FiltroDeOrigemDoCarimbo; company_id?: string },
   agora: Date = new Date(),
 ): Promise<ActionResult<ExtratoView>> {
   const p = await permitirLugarDoExtrato(db, ator, input?.lugar);
   if (!p.ok) return p;
+  const origem = lerOrigemDoCarimbo(input?.origem_carimbo);
+  if (!origem.ok) return origem;
   const per = periodoDoExtrato(input.de, input.ate);
   if (!per.ok) return per;
   const rec = await recorteDaEmpresa(db, input?.company_id);
   if (!rec.ok) return rec;
   const achado = await acharLugarDoExtrato(db, ator, p.data, rec.data);
   if (!achado.ok) return achado;
-  const { view } = await calcularExtratoDoLugar(db, achado.data, per.data.deDia, per.data.ateDia, agora, input.apenas_sem_carimbo === true);
+  const { view } = await calcularExtratoDoLugar(db, achado.data, per.data.deDia, per.data.ateDia, agora, input.apenas_sem_carimbo === true, origem.data);
   return ok(view);
 }
 
@@ -996,9 +1013,11 @@ const noCampoPlaces = <T>(r: Extract<ActionResult<T>, { ok: false }>): Extract<A
 export async function lerExtratoConsolidadoAction(
   db: TenantPrismaClient,
   ator: Ator,
-  input: { lugares: LugarDoExtrato[]; de: Date; ate: Date; company_id?: string },
+  input: { lugares: LugarDoExtrato[]; de: Date; ate: Date; company_id?: string; origem_carimbo?: FiltroDeOrigemDoCarimbo },
   agora: Date = new Date(),
 ): Promise<ActionResult<ExtratoConsolidadoView>> {
+  const origem = lerOrigemDoCarimbo(input?.origem_carimbo);
+  if (!origem.ok) return origem;
   const lista = Array.isArray(input?.lugares) ? input.lugares : [];
   if (lista.length === 0) return fail("VALIDATION_ERROR", "Escolha ao menos um lugar para o extrato.", 422, "places");
   if (lista.length > MAXIMO_DE_LUGARES_DO_EXTRATO) {
@@ -1095,7 +1114,8 @@ export async function lerExtratoConsolidadoAction(
   let internasTotal = 0;
   const doCorpoHora = new Map(doCorpo.map((d) => [d.linha.id, d.hora]));
   const doCorpoTransf = new Map(doCorpo.map((d) => [d.linha.id, d.grupo]));
-  const lines: ExtratoConsolidadoLinhaView[] = doCorpo.map(({ linha }) => {
+  // O filtro por origem só esconde linha DEPOIS do saldo corrido e dos totais: o saldo de cada linha segue o do extrato inteiro.
+  const linhasDoCorpo: ExtratoConsolidadoLinhaView[] = doCorpo.map(({ linha }) => {
     const c = centavos(linha.amount);
     corrido += linha.direction === "entrada" ? c : -c;
     if (linha.internal) {
@@ -1108,6 +1128,7 @@ export async function lerExtratoConsolidadoAction(
     else saidas += c;
     return { ...linha, running_balance: corrido / 100, negative_balance: corrido < 0 };
   });
+  const lines = linhasDoCorpo.filter((l) => passaNoFiltroDeOrigem(l, origem.data));
 
   return ok({
     places: achados.map((a) => a.lugar),
@@ -1127,6 +1148,7 @@ async function calcularExtratoDoLugar(
   ateDia: Date,
   agora: Date,
   apenasSemCarimbo: boolean,
+  origemDoCarimbo: FiltroDeOrigemDoCarimbo | null = null,
 ): Promise<{ view: ExtratoView; meta: Map<string, MetaDaLinha> }> {
   const { conta, lugar, ondeMovimentos } = achado;
   const desde = new Date(deDia.getTime() + MEIA_NOITE_SP_EM_UTC_MS);
@@ -1202,9 +1224,10 @@ async function calcularExtratoDoLugar(
       ? (await db.user.findMany({ where: { id: { in: idsCarimbadores } }, select: { id: true, name: true } })).map((u) => [u.id, u.name])
       : [],
   );
-  const carimbo = (r: { reconciled_at: Date | null; reconciled_by_user_id: string | null }) => ({
+  const carimbo = (r: { reconciled_at: Date | null; reconciled_by_user_id: string | null; reconciled_source: OrigemDoCarimbo | null }) => ({
     reconciled_at: r.reconciled_at ? r.reconciled_at.toISOString() : null,
     reconciled_by: r.reconciled_at && r.reconciled_by_user_id ? (nomes.get(r.reconciled_by_user_id) ?? null) : null,
+    reconciled_source: r.reconciled_at ? (r.reconciled_source ?? ("manual" as const)) : null,
   });
 
   const linhaDoMovimento = (m: (typeof movs)[number]): ExtratoLinhaView => linhaDeMovimento(m, lugar.name, carimbo(m));
@@ -1250,7 +1273,7 @@ async function calcularExtratoDoLugar(
 
   // O total sem carimbo se calcula ANTES do filtro, para o aviso não mudar com ele.
   const semCarimbo = conta ? todas.filter((l) => l.reconciled_at === null) : [];
-  const linhas = apenasSemCarimbo ? todas.filter((l) => l.reconciled_at === null) : todas;
+  const linhas = todas.filter((l) => (apenasSemCarimbo ? l.reconciled_at === null : true) && passaNoFiltroDeOrigem(l, origemDoCarimbo));
 
   const variacao = todas.reduce((s, l) => s + (l.direction === "entrada" ? centavos(l.amount) : -centavos(l.amount)), 0);
 
@@ -1347,12 +1370,14 @@ export async function carimbarLinhaAction(
   if (input.kind === "cartao") {
     const r = await conferirParcelaAction(db, ator, id, { received_amount: input.received_amount ?? linha.valor });
     if (!r.ok) return r.code === "JA_CONFERIDA" ? fail("JA_CARIMBADO", "Esta linha já foi conferida com o banco.", 409, "id") : r;
+    // A conferência da parcela não conhece a origem: aqui o carimbo é manual.
+    await db.cardReceivable.updateMany({ where: { id, reconciled_at: { not: null }, reconciled_source: null }, data: { reconciled_source: "manual" } });
     return ok({ kind: "cartao", id, reconciled_at: r.data.reconciled_at, reconciled_by: r.data.reconciled_by ?? "" });
   }
   const agora = new Date();
   const quem = await db.user.findFirst({ where: { id: ator.id }, select: { name: true } });
   const gravou = await db.$transaction(async (tx) => {
-    const alvo = { where: { id, reconciled_at: null }, data: { reconciled_at: agora, reconciled_by_user_id: ator.id } };
+    const alvo = { where: { id, reconciled_at: null }, data: { reconciled_at: agora, reconciled_by_user_id: ator.id, reconciled_source: "manual" as const } };
     const r = input.kind === "movimento" ? await tx.cashMovement.updateMany(alvo) : await tx.cardReceivable.updateMany(alvo);
     if (r.count === 0) return false;
     await registrarNoHistorico(tx, ator, {
@@ -1386,10 +1411,20 @@ export async function descarimbarLinhaAction(
     if (!r.ok) return r.code === "NAO_CONFERIDA" ? fail("SEM_CARIMBO", "Esta linha ainda não foi conferida com o banco.", 409, "id") : r;
     return ok({ kind: "cartao", id });
   }
+  // Entrega 5: o movimento casado com uma linha do extrato só solta pelo "desfazer" do par (senão a linha ficaria casada sem carimbo).
+  // A checagem fica na MESMA transação do update: numa corrida a recusa certa continua sendo CASADA_NO_EXTRATO.
   const limpou = await db.$transaction(async (tx) => {
-    const alvo = { where: { id, reconciled_at: { not: null } }, data: { reconciled_at: null, reconciled_by_user_id: null } };
+    const casada = await tx.emporioBankStatementLine.findFirst({ where: { cash_movement_id: id }, select: { id: true } });
+    if (casada) return "casada" as const;
+    const alvo = {
+      where: { id, reconciled_at: { not: null }, statement_line: { is: null } },
+      data: { reconciled_at: null, reconciled_by_user_id: null, reconciled_source: null },
+    };
     const r = input.kind === "movimento" ? await tx.cashMovement.updateMany(alvo) : await tx.cardReceivable.updateMany(alvo);
-    if (r.count === 0) return false;
+    if (r.count === 0) {
+      const casouAgora = await tx.emporioBankStatementLine.findFirst({ where: { cash_movement_id: id }, select: { id: true } });
+      return casouAgora ? ("casada" as const) : false;
+    }
     await registrarNoHistorico(tx, ator, {
       action: "conciliacao.descarimbar",
       target_type: "conta",
@@ -1398,8 +1433,143 @@ export async function descarimbarLinhaAction(
     });
     return true;
   });
+  if (limpou === "casada") {
+    return fail("CASADA_NO_EXTRATO", "Esta linha está casada com uma linha do extrato do banco: desfaça o par na conciliação primeiro.", 409, "id");
+  }
   if (!limpou) return fail("SEM_CARIMBO", "Esta linha ainda não foi conferida com o banco.", 409, "id");
   return ok({ kind: input.kind, id });
+}
+
+/** O lote vale para linhas de movimento da conta (a parcela de cartão se confere pela conferência de cartão). */
+export const MAXIMO_DE_LINHAS_NO_LOTE = 200;
+
+class RecusaDoLote extends Error {
+  constructor(public recusa: ActionResult<never>) {
+    super("recusa do lote");
+  }
+}
+
+function lerIdsDoLote(input: { kind?: unknown; ids?: unknown } | undefined): ActionResult<string[]> {
+  if (input?.kind !== undefined && input.kind !== "movimento") {
+    return fail("VALIDATION_ERROR", "O lote vale só para linhas de movimento. A parcela de cartão se confere pela conferência de cartão.", 422, "kind");
+  }
+  const bruto = input?.ids;
+  if (!Array.isArray(bruto) || bruto.length === 0) return fail("VALIDATION_ERROR", "Escolha ao menos uma linha.", 422, "ids");
+  if (bruto.length > MAXIMO_DE_LINHAS_NO_LOTE) {
+    return fail("VALIDATION_ERROR", `O lote leva até ${MAXIMO_DE_LINHAS_NO_LOTE} linhas por vez.`, 422, "ids");
+  }
+  const ids: string[] = [];
+  for (const v of bruto) {
+    const id = typeof v === "string" ? v.trim() : "";
+    if (!id) return fail("VALIDATION_ERROR", "Cada linha do lote precisa de um id.", 422, "ids");
+    ids.push(id);
+  }
+  if (new Set(ids).size !== ids.length) return fail("VALIDATION_ERROR", "Há linha repetida no lote.", 422, "ids");
+  return ok(ids);
+}
+
+const recusaDaLinha = (code: string, message: string, status: number, id: string) => new RecusaDoLote(fail(code, message, status, "ids", { id }));
+
+/** Lê as linhas do lote na transação e recusa o lote INTEIRO se alguma não existe ou não é de conta. */
+async function lerLinhasDoLote(tx: TenantPrismaClient, ids: string[]) {
+  const linhas = await tx.cashMovement.findMany({ where: { id: { in: ids } } });
+  const porId = new Map(linhas.map((m) => [m.id, m]));
+  for (const id of ids) {
+    const m = porId.get(id);
+    if (!m) throw recusaDaLinha("NOT_FOUND", "Linha não encontrada.", 404, id);
+    if (!m.bank_account_id) throw recusaDaLinha("LINHA_NAO_E_DE_CONTA", "Só linha de conta bancária é conferida com o banco.", 422, id);
+  }
+  return ids.map((id) => porId.get(id) as (typeof linhas)[number]);
+}
+
+/** O alvo do Histórico: a conta, quando o lote é todo de uma conta só. */
+const contaDoLote = (linhas: { bank_account_id: string | null }[]) => {
+  const contas = new Set(linhas.map((l) => l.bank_account_id));
+  return contas.size === 1 ? ([...contas][0] ?? null) : null;
+};
+
+/**
+ * Carimba uma lista de linhas de movimento (até 200) com a origem `manual`, numa transação: se uma linha não vale
+ * (inexistente, de gaveta, já carimbada), o lote inteiro é recusado, com `details.id` dizendo qual. Só carimba.
+ */
+export async function carimbarLinhasEmLoteAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: { kind?: unknown; ids?: unknown },
+): Promise<ActionResult<{ count: number; ids: string[]; reconciled_at: string }>> {
+  const neg = await exigir(db, ator, "dinheiro", "conferir o extrato com o banco");
+  if (neg) return neg;
+  const lidos = lerIdsDoLote(input);
+  if (!lidos.ok) return lidos;
+  const ids = lidos.data;
+  const agora = new Date();
+  try {
+    await db.$transaction(async (tx) => {
+      const linhas = await lerLinhasDoLote(tx as unknown as TenantPrismaClient, ids);
+      for (const m of linhas) {
+        if (m.reconciled_at) throw recusaDaLinha("JA_CARIMBADO", "Esta linha já foi conferida com o banco.", 409, m.id);
+      }
+      const r = await tx.cashMovement.updateMany({
+        where: { id: { in: ids }, reconciled_at: null },
+        data: { reconciled_at: agora, reconciled_by_user_id: ator.id, reconciled_source: "manual" },
+      });
+      if (r.count !== ids.length) throw new RecusaDoLote(fail("JA_CARIMBADO", "Uma das linhas acabou de ser conferida por outra pessoa. Nada foi gravado.", 409, "ids"));
+      await registrarNoHistorico(tx, ator, {
+        action: "conciliacao.carimbar_lote",
+        target_type: "conta",
+        target_id: contaDoLote(linhas),
+        summary: `Conferiu com o banco ${ids.length} linha(s) do extrato, de uma vez`,
+      });
+    });
+  } catch (err) {
+    if (err instanceof RecusaDoLote) return err.recusa;
+    throw err;
+  }
+  return ok({ count: ids.length, ids, reconciled_at: agora.toISOString() });
+}
+
+/**
+ * Tira o carimbo de uma lista de linhas de movimento (até 200), numa transação. Recusa o lote inteiro se alguma
+ * não tem carimbo ou está casada com uma linha do extrato do banco (`CASADA_NO_EXTRATO`: o par se desfaz na conciliação).
+ */
+export async function descarimbarLinhasEmLoteAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: { kind?: unknown; ids?: unknown },
+): Promise<ActionResult<{ count: number; ids: string[] }>> {
+  const neg = await exigir(db, ator, "dinheiro", "desfazer a conferência do extrato");
+  if (neg) return neg;
+  const lidos = lerIdsDoLote(input);
+  if (!lidos.ok) return lidos;
+  const ids = lidos.data;
+  try {
+    await db.$transaction(async (tx) => {
+      const linhas = await lerLinhasDoLote(tx as unknown as TenantPrismaClient, ids);
+      for (const m of linhas) {
+        if (!m.reconciled_at) throw recusaDaLinha("SEM_CARIMBO", "Esta linha ainda não foi conferida com o banco.", 409, m.id);
+      }
+      const casadas = await tx.emporioBankStatementLine.findMany({ where: { cash_movement_id: { in: ids } }, select: { cash_movement_id: true } });
+      const casada = ids.find((id) => casadas.some((c) => c.cash_movement_id === id));
+      if (casada) {
+        throw recusaDaLinha("CASADA_NO_EXTRATO", "Esta linha está casada com uma linha do extrato do banco: desfaça o par na conciliação primeiro.", 409, casada);
+      }
+      const r = await tx.cashMovement.updateMany({
+        where: { id: { in: ids }, reconciled_at: { not: null }, statement_line: { is: null } },
+        data: { reconciled_at: null, reconciled_by_user_id: null, reconciled_source: null },
+      });
+      if (r.count !== ids.length) throw new RecusaDoLote(fail("SEM_CARIMBO", "Uma das linhas mudou enquanto o lote rodava. Nada foi gravado.", 409, "ids"));
+      await registrarNoHistorico(tx, ator, {
+        action: "conciliacao.descarimbar_lote",
+        target_type: "conta",
+        target_id: contaDoLote(linhas),
+        summary: `Desfez a conferência de ${ids.length} linha(s) do extrato, de uma vez`,
+      });
+    });
+  } catch (err) {
+    if (err instanceof RecusaDoLote) return err.recusa;
+    throw err;
+  }
+  return ok({ count: ids.length, ids });
 }
 
 /**
@@ -1450,5 +1620,5 @@ export async function corrigirDataDoMovimentoAction(
     return true;
   });
   if (!gravou) return fail("JA_CARIMBADA", "Desfaça a conferência antes de corrigir a data.", 409, "occurred_on");
-  return ok(linhaDeMovimento({ ...m, occurred_at: novo }, "", { reconciled_at: null, reconciled_by: null }));
+  return ok(linhaDeMovimento({ ...m, occurred_at: novo }, "", { reconciled_at: null, reconciled_by: null, reconciled_source: null }));
 }

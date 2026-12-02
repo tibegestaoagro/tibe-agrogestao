@@ -1361,11 +1361,56 @@ def id_da_conta_bancaria():
 
 
 figura("financeiro-extrato", "dono", lambda: "/emporio/caixa?lugar=conta:" + id_da_conta_bancaria(), [
-    (1, "M.C('Só a conferir')", "o filtro Só a conferir"),
+    (1, "M.C('Sem carimbo')", "o filtro Sem carimbo"),
     (2, "M.C('A conferir no período')", "o total a conferir"),
     (3, "M.TH('Conferência')", "a coluna Conferência"),
     (4, "M.Bs('Conferir com o banco')[0]", "o botao Conferir com o banco"),
+    (5, "M.B('Carimbar as marcadas')", "o botao Carimbar as marcadas"),
 ], rolar="M.H('Extrato')", limite=8, hd=900, hc=1300)
+
+
+def preparar_conciliacao():
+    """A conciliacao (Entrega 5): importa, pela API, um OFX ficticio MONTADO a partir dos movimentos sem carimbo da conta
+    (mesmo valor e mesma data), mais uma tarifa que o Tibe nao tem. Assim a tela mostra sugestoes fortes sem depender do
+    valor do cenario. Idempotente: o mesmo arquivo na segunda passada (o celular) volta 409 e nada duplica."""
+    conta = id_da_conta_bancaria()
+    hoje = datetime.date.today()
+    de = (hoje - datetime.timedelta(days=80)).isoformat()
+    ex = api("GET", "/api/v1/emporio/finance/statement?kind=conta&id=" + conta + "&de=" + de + "&ate=" + hoje.isoformat())["body"]["data"]
+    vistos = set()
+    escolhidos = []
+    for l in ex.get("lines") or []:
+        chave = (l["direction"], round(float(l["amount"]), 2))
+        if l["kind"] == "movimento" and not l.get("reconciled_at") and chave not in vistos and l["occurred_on"] <= hoje.isoformat():
+            vistos.add(chave)
+            escolhidos.append(l)
+        if len(escolhidos) == 3:
+            break
+    confere("conciliacao-banco: a conta tem movimentos sem carimbo para o OFX", len(escolhidos) >= 2, len(escolhidos))
+    if len(escolhidos) < 2:
+        return "/emporio/caixa/conciliacao?conta=" + conta
+    transacoes = []
+    for i, l in enumerate(escolhidos):
+        sinal = 1 if l["direction"] == "entrada" else -1
+        transacoes.append("<STMTTRN>\n<TRNTYPE>" + ("CREDIT" if sinal > 0 else "DEBIT") + "\n<DTPOSTED>" + l["occurred_on"].replace("-", "") + "120000[-3:BRT]\n<TRNAMT>" + ("%.2f" % (sinal * float(l["amount"]))) + "\n<FITID>MANUAL" + l["occurred_on"].replace("-", "") + str(i) + "\n<MEMO>" + ("PIX RECEBIDO CLIENTE EXEMPLO" if sinal > 0 else "PAGTO FORNECEDOR EXEMPLO") + " " + str(i + 1) + "\n</STMTTRN>")
+    ultimo = max(l["occurred_on"] for l in escolhidos)
+    transacoes.append("<STMTTRN>\n<TRNTYPE>SRVCHG\n<DTPOSTED>" + ultimo.replace("-", "") + "120000[-3:BRT]\n<TRNAMT>-14.90\n<FITID>MANUALTARIFA\n<MEMO>TARIFA PACOTE DE SERVICOS\n</STMTTRN>")
+    ofx = "\n".join([
+        "OFXHEADER:100", "DATA:OFXSGML", "VERSION:102", "SECURITY:NONE", "ENCODING:USASCII", "CHARSET:1252", "COMPRESSION:NONE", "OLDFILEUID:NONE", "NEWFILEUID:NONE", "",
+        "<OFX>", "<BANKMSGSRSV1>", "<STMTTRNRS>", "<TRNUID>1", "<STMTRS>", "<CURDEF>BRL", "<BANKACCTFROM>", "<BANKID>237", "<BRANCHID>0001", "<ACCTID>0001234-5", "<ACCTTYPE>CHECKING", "</BANKACCTFROM>",
+        "<BANKTRANLIST>", "<DTSTART>" + min(l["occurred_on"] for l in escolhidos).replace("-", ""), "<DTEND>" + ultimo.replace("-", ""),
+    ] + transacoes + ["</BANKTRANLIST>", "</STMTRS>", "</STMTTRNRS>", "</BANKMSGSRSV1>", "</OFX>", ""])
+    r = api("POST", "/api/v1/emporio/bank-accounts/" + conta + "/statement-imports", {"file_name": "extrato-exemplo.ofx", "content": ofx})
+    confere("conciliacao-banco: o OFX de exemplo entra (ou ja tinha entrado)", r["status"] in (200, 201, 409), r)
+    return "/emporio/caixa/conciliacao?conta=" + conta
+
+
+figura("conciliacao-banco", "dono", preparar_conciliacao, [
+    (1, "M.B('Importar extrato (OFX)')", "o botao Importar extrato (OFX)"),
+    (2, "M.C('Forte')", "a marca Forte"),
+    (3, "M.T('Confirmar as fortes')", "o botao Confirmar as fortes"),
+    (4, "M.Bs('Ignorar')[0]", "o botao Ignorar"),
+], limite=4, hd=900, hc=1500)
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).

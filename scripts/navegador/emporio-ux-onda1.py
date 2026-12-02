@@ -193,7 +193,13 @@ if lugar:
     passo("6b. 'Conferir com o banco' no lugar de 'Carimbar'")
     txt = texto_da_tela()
     confere("o extrato diz 'Conferir com o banco'", "Conferir com o banco" in txt)
-    confere("o extrato não diz Carimbar, Carimbado nem Sem carimbo", not any(p in txt for p in ("Carimbar", "Carimbado", "Sem carimbo")), [p for p in ("Carimbar", "Carimbado", "Sem carimbo") if p in txt])
+    # Entrega 5 (conciliacao): o carimbo em lote e o filtro por origem trouxeram, de proposito, "Carimbar as marcadas",
+    # "Tirar o carimbo das marcadas", "Carimbar à mão grava a origem manual", "Sem carimbo", "Carimbo manual" e "Carimbo do
+    # extrato do banco" ao extrato da conta. Esses textos saem antes; o botao de linha continua sendo "Conferir com o banco".
+    sem_lote = txt
+    for livre in ("Carimbar as marcadas", "Tirar o carimbo das marcadas", "Carimbar à mão grava a origem manual", "Sem carimbo", "Carimbo manual", "Carimbo do extrato do banco"):
+        sem_lote = sem_lote.replace(livre, "")
+    confere("o extrato não diz Carimbar nem Carimbado fora do lote e do filtro de origem", not any(p in sem_lote for p in ("Carimbar", "Carimbado")), [p for p in ("Carimbar", "Carimbado") if p in sem_lote])
 ir("/emporio/financeiro")
 txt = texto_da_tela()
 confere("o Hoje do Dinheiro não diz Carimbar nem Carimbado", not any(p in txt for p in ("Carimbar", "Carimbado", "Sem carimbo")))

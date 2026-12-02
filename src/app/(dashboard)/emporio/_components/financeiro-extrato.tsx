@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ExtratoView, PosicaoView } from "@/lib/actions/emporio-financeiro";
 import { reaisBr } from "@/lib/numero-br";
 import { dataBr } from "@/lib/emporio/datas";
@@ -15,6 +16,7 @@ import {
 
 import { AjudaDaTela } from "./ajuda-da-tela";
 import { CarimboBotao } from "./carimbo-botao";
+import { CarimboLoteBarra, CarimboLoteMarca } from "./carimbo-lote";
 import { CorrigirDataBotao } from "./corrigir-data-botao";
 import { NomeDoCliente, VendaLink } from "./amarras";
 import { PeriodoFiltro, enderecoComPeriodo } from "./periodo-filtro";
@@ -28,7 +30,16 @@ function diaMesEmBrasilia(iso: string): string {
 
 const ROTULO_DO_LUGAR = { gaveta: "Gaveta", gerencia: "Com a gerência", conta: "Conta" } as const;
 
-/** Escolher o período do extrato (`PeriodoFiltro`, na URL) e, na conta, o filtro "só a conferir". */
+type OrigemDoFiltro = "" | "sem" | "manual" | "ofx";
+
+const FILTROS_DE_ORIGEM: { valor: OrigemDoFiltro; rotulo: string }[] = [
+  { valor: "", rotulo: "Todas as linhas" },
+  { valor: "sem", rotulo: "Sem carimbo" },
+  { valor: "manual", rotulo: "Carimbo manual" },
+  { valor: "ofx", rotulo: "Carimbo do extrato do banco" },
+];
+
+/** Escolher o período do extrato (`PeriodoFiltro`, na URL) e, na conta, o filtro por origem do carimbo. */
 export function ExtratoPeriodo({
   loja,
   lugar,
@@ -36,7 +47,7 @@ export function ExtratoPeriodo({
   de,
   ate,
   mostrarFiltroCarimbo = false,
-  soSemCarimbo = false,
+  origemDoCarimbo = "",
   preservar = {},
 }: {
   loja: string;
@@ -46,24 +57,28 @@ export function ExtratoPeriodo({
   de: string;
   ate: string;
   mostrarFiltroCarimbo?: boolean;
-  soSemCarimbo?: boolean;
+  origemDoCarimbo?: OrigemDoFiltro;
   /** O que mais a tela mantém na URL (as páginas do resto do Caixa). */
   preservar?: Record<string, string | undefined>;
 }) {
   const caminho = "/emporio/caixa";
-  const base = { ...preservar, loja, lugar, lugares: lugares || undefined, carimbo: soSemCarimbo ? "sem" : undefined };
+  const base = { ...preservar, loja, lugar, lugares: lugares || undefined, carimbo: origemDoCarimbo || undefined };
   return (
     <div className="space-y-3">
       <PeriodoFiltro caminho={caminho} de={de} ate={ate} extras={base} />
       {mostrarFiltroCarimbo && (
-        <Button asChild variant={soSemCarimbo ? "default" : "outline"} size="sm">
-          <a
-            href={enderecoComPeriodo(caminho, { ...base, carimbo: soSemCarimbo ? undefined : "sem" }, de, ate)}
-            aria-current={soSemCarimbo ? "true" : undefined}
-          >
-            Só a conferir
-          </a>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar pela origem do carimbo">
+          {FILTROS_DE_ORIGEM.map((f) => (
+            <Button key={f.valor || "todas"} asChild variant={origemDoCarimbo === f.valor ? "default" : "outline"} size="sm">
+              <a
+                href={enderecoComPeriodo(caminho, { ...base, carimbo: f.valor || undefined }, de, ate)}
+                aria-current={origemDoCarimbo === f.valor ? "true" : undefined}
+              >
+                {f.rotulo}
+              </a>
+            </Button>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -126,11 +141,14 @@ export function ExtratoDoLugar({
   extrato,
   hoje,
   podeCarimbar = false,
+  origemFiltrada = "",
   padraoId = null,
 }: {
   extrato: ExtratoView;
   hoje: string;
   podeCarimbar?: boolean;
+  /** O filtro por origem do carimbo ligado na URL: os saldos seguem sendo os do extrato inteiro. */
+  origemFiltrada?: OrigemDoFiltro;
   /** O cliente padrão, que não vira link. */
   padraoId?: string | null;
 }) {
@@ -150,6 +168,18 @@ export function ExtratoDoLugar({
           Saldo de fechamento: <strong className="text-texto">{reaisBr(extrato.closing_balance)}</strong>
         </p>
       </div>
+      {origemFiltrada !== "" && (
+        <p role="status" className="rounded-md bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
+          Filtro ligado ({FILTROS_DE_ORIGEM.find((f) => f.valor === origemFiltrada)?.rotulo.toLowerCase()}): as linhas
+          abaixo são só as desse grupo. Os saldos de abertura e de fechamento e o valor a conferir são os do extrato
+          inteiro.
+        </p>
+      )}
+      {comCarimbo && (
+        <Button asChild variant="outline" size="sm">
+          <Link href={`/emporio/caixa/conciliacao?conta=${extrato.place.id}`}>Conciliar com o extrato do banco</Link>
+        </Button>
+      )}
       {ehConta && (
         <p className="text-sm text-texto-secundario">
           A conferir no período:{" "}
@@ -159,12 +189,18 @@ export function ExtratoDoLugar({
           </strong>
         </p>
       )}
+      {comCarimbo && extrato.lines.some((l) => l.kind === "movimento") && <CarimboLoteBarra />}
       {extrato.lines.length === 0 ? (
-        <EmptyState titulo="Nada neste período">Sem movimentos nem parcelas de cartão entre as datas escolhidas.</EmptyState>
+        <EmptyState titulo="Nada neste período">
+          {origemFiltrada !== ""
+            ? "Nenhuma linha desse grupo entre as datas escolhidas."
+            : "Sem movimentos nem parcelas de cartão entre as datas escolhidas."}
+        </EmptyState>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
+              {comCarimbo && <TableHead className="w-10">Lote</TableHead>}
               <TableHead>Data</TableHead>
               <TableHead>O quê</TableHead>
               <TableHead>Loja</TableHead>
@@ -186,6 +222,14 @@ export function ExtratoDoLugar({
               const entrada = l.direction === "entrada";
               return (
                 <TableRow key={`${l.kind}-${l.id}`}>
+                  {comCarimbo && (
+                    <TableCell>
+                      {/* A parcela de cartão se confere pela conferência de cartão: fica fora do lote. */}
+                      {l.kind === "movimento" ? (
+                        <CarimboLoteMarca id={l.id} rotulo={`Marcar ${l.description} de ${dataBr(l.occurred_on)} para o lote`} />
+                      ) : null}
+                    </TableCell>
+                  )}
                   <TableCell>{dataBr(l.occurred_on)}</TableCell>
                   <TableCell className={l.origin === "ajuste_cartao" ? "pl-6 text-sm text-texto-secundario" : "text-sm"}>
                     {l.description}
@@ -218,6 +262,7 @@ export function ExtratoDoLugar({
                           kind={l.kind}
                           id={l.id}
                           carimbadoEm={l.reconciled_at ? diaMesEmBrasilia(l.reconciled_at) : null}
+                          origem={l.reconciled_source}
                         />
                         {l.kind === "movimento" && l.origin === "venda" && !l.reconciled_at && (
                           <CorrigirDataBotao id={l.id} diaAtual={l.occurred_on} />

@@ -17,11 +17,14 @@ export function CarimboBotao({
   kind,
   id,
   carimbadoEm,
+  origem = null,
 }: {
   kind: "movimento" | "cartao";
   id: string;
   /** "dd/mm" já formatado pelo servidor, ou null quando a linha não tem carimbo. */
   carimbadoEm: string | null;
+  /** De onde veio o carimbo: à mão ou pelo extrato do banco (o carimbo antigo, sem origem, já chega como manual). */
+  origem?: "manual" | "ofx" | null;
 }) {
   const router = useRouter();
   const aviso = useAviso();
@@ -38,7 +41,12 @@ export function CarimboBotao({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {carimbado && <span className="text-xs text-texto-secundario">Conferido em {carimbadoEm}</span>}
+      {carimbado && (
+        <span className="text-xs text-texto-secundario">
+          Conferido em {carimbadoEm}
+          {origem && (origem === "ofx" ? ", pelo extrato do banco" : ", à mão")}
+        </span>
+      )}
       <Button
         variant="outline"
         size="sm"

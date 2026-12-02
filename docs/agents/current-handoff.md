@@ -47,27 +47,28 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   `23305691`, `cbdd19ad`, `503ccee3`; detalhe em `historico/2026-12.md`;
   dívidas 5.34 a 5.36).
 
-  **Respostas da Agromax (01/12, `docs/ajustes-financeiro-emporio/_respostas/`,
-  fora do git): registradas na spec §11 (A01 a A26) e nas dívidas 2.78 a
-  2.103.** Mudam o feito: 4 CNPJs no Grupo Agromax (Empresa = raiz do CNPJ),
-  custo médio por raiz, conta compartilhada por raiz, calendário segunda a
-  sexta, cheque com campos obrigatórios, tempos RN-CC-100 a 126 obrigatórios
-  (revê a Q403). **Bloqueio (2.98):** a Central do Milho é OUTRA conta no
-  Tibé; árvore e consolidação únicas pedem juntar as contas. Contas oficiais:
-  Da Mata e Central do Milho; "Max Dias Agromax" em verificação pelo usuário.
-  Mensagem com 2.98 a 2.103 enviada pelo usuário à Laiza em 01/12, 14:08.
+  **Respostas da Agromax (01/12):** na spec §11 (A01 a A26) e nas dívidas 2.78
+  a 2.103 (a 2.98 decidida em 02/12; 2.99 a 2.103 enviadas à Laiza em 01/12).
+  Contas oficiais: Da Mata e Central do Milho; "Max Dias Agromax" em
+  verificação pelo usuário.
 
   **Entregas 3 (cheques) e 4a (tesouraria): EM PRODUÇÃO** (merges `fada00e5`
   e `f2ad020b`; suítes `m148` a `m154`; detalhe em `historico/2026-12.md`;
   dívidas 5.37 e 5.38).
 
-  **Entrega 4b (fluxo por dia e recorrentes): PRONTA na branch
-  `emporio-mestre-4b`, NÃO em produção** (plano
-  `2026-12-02-emporio-mestre-entrega-4b-fluxo-e-recorrentes.md`; suítes
-  `m155` a `m157`; juiz 7/10, achado corrigido; ensaio com ROLLBACK passou;
-  dívida 5.39). **Próximo:** autorização (migração
-  `20261202180000_emporio_fluxo_e_recorrentes`, merge, push); depois, a 4c
-  espera a 2.98 da Agromax.
+  **Entrega 4b (fluxo por dia e recorrentes): EM PRODUÇÃO desde 02/12**
+  (migração `20261202180000_emporio_fluxo_e_recorrentes` e merge `0b78a87a`,
+  autorizados; Vercel e CI verdes; suítes `m155` a `m157`; dívida 5.39).
+  **Entrega 5 (conciliação, OFX fictícios): PRONTA na branch
+  `emporio-mestre-5`, NÃO em produção** (plano
+  `2026-12-02-emporio-mestre-entrega-5-conciliacao.md`; suítes `m158` a `m160`;
+  juiz 9/10; `test:all` 162/163; ensaio passou; dívida 5.40). **Próximo:**
+  autorização (migração `20261202190000_emporio_conciliacao`, merge, push).
+  2.98 decidida: ficam as duas contas (a 4c vale dentro de cada uma).
+  **Ao fechar a Entrega 5 (pedido do usuário, 02/12):** tirar carga do C:
+  (100% de uso): encerrar daemons órfãos do browser-harness (python "-"),
+  levar `CLAUDE_CODE_TMPDIR`, `TEMP`/`TMP`, o cache do npm e o perfil do
+  Chrome de testes (`scripts/navegador.ts`) para o D:; exclusão do Defender (usuário).
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
