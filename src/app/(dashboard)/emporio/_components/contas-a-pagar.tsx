@@ -21,6 +21,7 @@ import { PagarContasForm, type ChequeParaRepasse, type OrigemDoDinheiro } from "
 import { AdiarVencimentoForm, CancelarContaForm } from "./conta-acoes";
 import { ReclassificarForm } from "./reclassificar-form";
 import { PreverForm } from "./prever-form";
+import { rotuloComNumero } from "@/lib/emporio/centros";
 
 const ORIGEM_ROTULO: Record<ContaDaLista["origin"], string> = {
   vendeu_pagou: "Vendeu, Pagou",
@@ -129,7 +130,7 @@ export function ContasAPagar({
               href={`/emporio/financeiro/lancamentos/${c.entry_id}?voltar=${encodeURIComponent("/emporio/financeiro/pagar")}`}
               className="text-primaria-tinta hover:underline"
             >
-              {c.cost_center.code} {c.cost_center.name}
+              {rotuloComNumero(c.cost_center)}
             </Link>
           ) : (
             "-"

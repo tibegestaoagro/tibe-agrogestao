@@ -137,7 +137,7 @@ export function NovoSubcentroForm({ pai, caminhoDoPai }: { pai: CentroView; cami
   );
 }
 
-const ORDEM_EDITAR = ["name", "description"] as const;
+const ORDEM_EDITAR = ["code_label", "name", "description"] as const;
 type CampoEditar = (typeof ORDEM_EDITAR)[number];
 
 /** Editar nome e descrição. O código aparece e não se edita (INV-CC-02). */
@@ -150,10 +150,12 @@ export function EditarCentroForm({ centro }: { centro: CentroView }) {
   const [pedindo, setPedindo] = useState(false);
   const [name, setName] = useState(centro.name);
   const [description, setDescription] = useState(centro.description ?? "");
-  const sujo = name !== centro.name || description !== (centro.description ?? "");
+  const [codeLabel, setCodeLabel] = useState(centro.code_label ?? "");
+  const sujo = name !== centro.name || description !== (centro.description ?? "") || codeLabel !== (centro.code_label ?? "");
 
   function reiniciar() {
     setName(centro.name);
+    setCodeLabel(centro.code_label ?? "");
     setDescription(centro.description ?? "");
     err.limparTudo();
   }
@@ -171,6 +173,7 @@ export function EditarCentroForm({ centro }: { centro: CentroView }) {
     const res = await apiPatch(`/api/v1/emporio/cost-centers/${centro.id}`, {
       name: name.trim(),
       description: description.trim() || null,
+      code_label: codeLabel.trim() || null,
     });
     setPending(false);
     if (!res.ok) {
@@ -191,7 +194,7 @@ export function EditarCentroForm({ centro }: { centro: CentroView }) {
           </Button>
         }
         title="Editar centro de custo"
-        description={`Código ${centro.code}: ele é do sistema e nunca muda.`}
+        description={`Número ${centro.code}: ele é do sistema e nunca muda.`}
         open={open}
         onOpenChange={(o) => {
           if (!o && sujo) {
@@ -209,9 +212,18 @@ export function EditarCentroForm({ centro }: { centro: CentroView }) {
         focarCampoId={err.focarCampoId}
         tentativa={err.tentativa}
       >
-        <Field label="Código" id={`editar-${centro.id}-codigo`}>
+        <Field label="Código" id={err.idDe("code_label")} error={err.erros.code_label}>
           {({ id, ...aria }) => (
-            <Input id={id} {...aria} value={String(centro.code)} readOnly disabled />
+            <Input
+              id={id}
+              {...aria}
+              maxLength={20}
+              value={codeLabel}
+              onChange={(e) => {
+                setCodeLabel(e.target.value);
+                err.limparCampo("code_label");
+              }}
+            />
           )}
         </Field>
         <Field label="Nome" required id={err.idDe("name")} error={err.erros.name}>

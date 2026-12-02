@@ -2100,6 +2100,8 @@ model EmporioCostCenter {
   id          String                      @id @default(cuid())
   tenant_id   String
   code        Int
+  /// Entrega 4c-1b (Q422, C62): o código de texto da Agromax (ex.: 01.01.03), editável e único por conta. O `code` segue automático.
+  code_label  String?
   name        String
   description String?
   parent_id   String?
@@ -2119,6 +2121,7 @@ model EmporioCostCenter {
   variable_rules    VariableExpenseRule[]
 
   @@unique([tenant_id, code])
+  @@unique([tenant_id, code_label])
   @@unique([tenant_id, system_key])
   @@index([tenant_id, parent_id, sort_order])
 }
@@ -2157,6 +2160,8 @@ enum EmporioCostBehavior {
 enum EmporioCostNature {
   operacional
   financeira
+  /// Entrega 4c-1b (Q422, C63): IRPJ e CSLL.
+  tributaria_resultado
 }
 
 enum EmporioCostCenterSystemKey {

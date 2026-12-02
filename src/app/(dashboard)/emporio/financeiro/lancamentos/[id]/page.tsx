@@ -14,6 +14,7 @@ import { EstornarDiretoForm } from "../../../_components/estornar-direto-form";
 import { CabecalhoDaTela } from "../../../_components/cabecalho-da-tela";
 import { ReclassificarForm } from "../../../_components/reclassificar-form";
 import { ExcecaoForm, LimparExcecaoBotao } from "../../../_components/excecao-form";
+import { rotuloComNumero } from "@/lib/emporio/centros";
 
 const STATUS: Record<string, { rotulo: string; variant: "gray" | "amber" | "green" | "red" }> = {
   pending: { rotulo: "Pendente", variant: "amber" },
@@ -21,7 +22,7 @@ const STATUS: Record<string, { rotulo: string; variant: "gray" | "amber" | "gree
   cancelled: { rotulo: "Cancelado", variant: "gray" },
 };
 const COMPORTAMENTO = { fixo: "Fixo", variavel: "Variável" } as const;
-const NATUREZA = { operacional: "Operacional", financeira: "Financeira" } as const;
+const NATUREZA = { operacional: "Operacional", financeira: "Financeira", tributaria_resultado: "Tributária sobre resultado" } as const;
 const simNao = (v: boolean | null) => (v === null ? "Do subcentro" : v ? "Sim" : "Não");
 
 /** Só caminho interno do Empório vale como volta: nada de endereço de fora nem `//`. */
@@ -57,7 +58,7 @@ export default async function LancamentoPage({
   const [centro, loja, autor] = await Promise.all([
     db.emporioCostCenter.findFirst({
       where: { id: e.emporio_cost_center_id },
-      select: { id: true, code: true, name: true, type: true },
+      select: { id: true, code: true, code_label: true, name: true, type: true },
     }),
     e.establishment_id
       ? db.establishment.findFirst({ where: { id: e.establishment_id }, select: { name: true } })
@@ -153,7 +154,7 @@ export default async function LancamentoPage({
           )
         }
       >
-        {despesa ? "Despesa" : "Receita"}, {centro.code} {centro.name}
+        {despesa ? "Despesa" : "Receita"}, {rotuloComNumero(centro)}
       </CabecalhoDaTela>
 
       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">

@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
 import { LancamentosDoCentro } from "../_components/lancamentos-do-centro";
+import { rotuloComNumero } from "@/lib/emporio/centros";
 
 /** O detalhe de um subcentro: os lançamentos dele, cancelados inclusive (INV-CC-05). */
 export default async function CentroDeCustoPage({ params }: { params: Promise<{ id: string }> }) {
@@ -45,7 +46,7 @@ export default async function CentroDeCustoPage({ params }: { params: Promise<{ 
   return (
     <div className="space-y-6">
       <CabecalhoDaTela
-        titulo={`${centro.code} ${centro.name}`}
+        titulo={rotuloComNumero(centro)}
         caminho={[{ rotulo: "Centros de custo", href: "/emporio/centros-de-custo" }]}
       >
         <span className="flex flex-wrap items-center gap-2">

@@ -2257,7 +2257,7 @@ export type ContaAPagarView = {
   name: string;
   category: string | null;
   /** O subcentro do lançamento (Documento Mestre, Entrega 1). */
-  cost_center: { id: string; code: number; name: string } | null;
+  cost_center: { id: string; code: number; code_label: string | null; name: string } | null;
   establishment_id: string | null;
   establishment_name: string | null;
   amount: number;
@@ -2289,7 +2289,7 @@ const INCLUDE_CONTA = {
   payments: { select: { amount: true } },
   establishment: { select: { name: true } },
   emporio_supplier: { select: { name: true } },
-  emporio_cost_center: { select: { id: true, code: true, name: true } },
+  emporio_cost_center: { select: { id: true, code: true, code_label: true, name: true } },
   sale_variable_expense: { include: { rule: { select: { name: true } } } },
   fixed_occurrence: { include: { template: { select: { id: true, name: true } } } },
 } as const;

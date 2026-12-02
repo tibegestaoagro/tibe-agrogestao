@@ -10,7 +10,8 @@ import { useAviso } from "@/components/ui/toast";
 import { apiPut } from "@/lib/client-api";
 import { cn } from "@/lib/utils";
 import type { CentroView } from "@/lib/actions/emporio-centros-de-custo";
-import { ArvoreFiltros, type Situacao } from "./arvore-filtros";
+import { rotuloDoCentro } from "@/lib/emporio/centros";
+import { ArvoreFiltros,type Situacao } from "./arvore-filtros";
 import { AtivarCentroBotao, EditarCentroForm, MoverCentroForm, NovoSubcentroForm } from "./centro-form";
 import { ClassificacaoForm } from "./classificacao-form";
 
@@ -96,7 +97,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
   const casa = (c: CentroView) => {
     if (situacao === "ativos" && !c.active) return false;
     if (situacao === "inativos" && c.active) return false;
-    return !consulta || String(c.code) === consulta || semAcento(`${c.code} ${c.name}`).includes(consulta);
+    return !consulta || String(c.code) === consulta || semAcento(`${c.code} ${c.code_label ?? ""} ${c.name}`).includes(consulta);
   };
   const visivel = (c: CentroView): boolean => casa(c) || (filhosOriginais.get(c.id) ?? []).some(visivel);
 
@@ -228,7 +229,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
     }
     return centros
       .filter((d) => d.type === c.type && d.active && !fora.has(d.id) && d.id !== c.parent_id && d.system_key === null && d.entries_count === 0)
-      .map((d) => ({ id: d.id, caminho: caminhoDe(d.id).map((n) => n.name).join(" > ") }));
+      .map((d) => ({ id: d.id, caminho: caminhoDe(d.id).map((n) => rotuloDoCentro(n)).join(" > ") }));
   }
 
   function acoesDe(c: CentroView) {
@@ -255,7 +256,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
               </span>
             )}
             <EditarCentroForm centro={c} />
-            {!doSistema && c.active && destinos.length > 0 && <MoverCentroForm centro={c} destinos={destinos} />}
+            {c.parent_id !== null && c.active && destinos.length > 0 && <MoverCentroForm centro={c} destinos={destinos} />}
             {c.is_leaf && c.type === "despesa" && c.parent_id !== null && <ClassificacaoForm centro={c} hoje={hoje} />}
             {!doSistema && <AtivarCentroBotao centro={c} />}
           </>
@@ -424,6 +425,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
                       )}
                     >
                       <span className="tabular-nums text-sm text-texto-secundario">{c.code}</span>
+                      {c.code_label && <span className="tabular-nums text-sm text-texto-secundario">{c.code_label}</span>}
                       <span className={cn("break-words", c.parent_id === null ? "font-semibold" : "font-medium", c.active && "text-texto")}>
                         {c.name}
                       </span>

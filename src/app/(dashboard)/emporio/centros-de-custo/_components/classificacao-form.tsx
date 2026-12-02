@@ -150,6 +150,7 @@ export function ClassificacaoForm({ centro, hoje }: { centro: CentroView; hoje: 
                 <SelectItem value={NENHUM}>Não definida</SelectItem>
                 <SelectItem value="operacional">Operacional</SelectItem>
                 <SelectItem value="financeira">Financeira</SelectItem>
+                <SelectItem value="tributaria_resultado">Tributária sobre resultado</SelectItem>
               </SelectContent>
             </Select>
           )}
