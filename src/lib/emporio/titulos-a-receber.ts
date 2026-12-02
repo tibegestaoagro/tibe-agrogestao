@@ -1,4 +1,5 @@
 import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
+import type { LinhaDeRecebimento } from "@/lib/actions/emporio-caixa";
 import type { FiadoClienteView } from "@/lib/actions/emporio-caixa";
 import type { TituloAvulsoAReceberView } from "@/lib/actions/emporio-financeiro";
 
@@ -49,7 +50,14 @@ function dentroDoRecorte(vencimento: string | null, hoje: string, ver: RecorteDo
   return ver === "vencido" ? s === "vencido" : ver === "hoje" ? s === "vence_hoje" : s === "a_vencer";
 }
 
-function documentoDaEntrada(e: FiadoClienteView["entries"][number]): string {
+/** O Documento da conta a receber avulsa, com cliente ou sem: "Parcela 2/3, descrição, NF 77" (cada parte só quando existe). */
+export function documentoDaContaAvulsa(t: Pick<TituloAvulsoAReceberView, "installment_no" | "installments" | "description" | "document">): string {
+  const parcela = t.installments > 1 && t.installment_no !== null ? `Parcela ${t.installment_no}/${t.installments}` : null;
+  return [parcela, t.description ?? "Conta a receber", t.document].filter(Boolean).join(", ");
+}
+
+function documentoDaEntrada(e: FiadoClienteView["entries"][number], avulso?: TituloAvulsoAReceberView): string {
+  if (avulso) return documentoDaContaAvulsa(avulso);
   if (e.sale_number !== null) return `Venda nº ${e.sale_number}`;
   if (e.label) return e.label;
   return e.category ?? "Título";
@@ -67,6 +75,8 @@ export function montarLinhasDeTitulos(
   ver: RecorteDoTitulo = null,
 ): LinhaDoTitulo[] {
   const vistos = new Set<string>();
+  // A conta avulsa de cliente vem em `fiado` (sem parcela nem documento) e em `avulsos` (com): o Documento sai de `avulsos`.
+  const avulsoPorId = new Map(avulsos.map((t) => [t.entry_id, t]));
   const linhas: LinhaDoTitulo[] = [];
   for (const c of fiado) {
     for (const e of c.entries) {
@@ -76,7 +86,7 @@ export function montarLinhasDeTitulos(
       linhas.push({
         entry_id: e.entry_id,
         origem: e.sale_id !== null ? "venda" : e.category === CATEGORIA_ACORDO ? "acordo" : "avulsa",
-        documento: documentoDaEntrada(e),
+        documento: documentoDaEntrada(e, avulsoPorId.get(e.entry_id)),
         sale_id: e.sale_id,
         sale_number: e.sale_number,
         emissao: e.issued_on,
@@ -98,11 +108,10 @@ export function montarLinhasDeTitulos(
     if (t.open <= 0 || vistos.has(t.entry_id)) continue;
     vistos.add(t.entry_id);
     const vencimento = t.due_date ? t.due_date.slice(0, 10) : null;
-    const parcela = t.installments > 1 && t.installment_no !== null ? `Parcela ${t.installment_no}/${t.installments}` : null;
     linhas.push({
       entry_id: t.entry_id,
       origem: "avulsa",
-      documento: [parcela, t.description ?? "Conta a receber", t.document].filter(Boolean).join(", "),
+      documento: documentoDaContaAvulsa(t),
       sale_id: null,
       sale_number: null,
       emissao: t.issued_on,
@@ -193,6 +202,40 @@ export function ordenarTitulos(
   return [...linhas].sort(
     (a, b) => cmp(a, b) || data(a.vencimento, b.vencimento) * (coluna === "vencimento" ? 0 : 1) || a.entry_id.localeCompare(b.entry_id),
   );
+}
+
+export type TituloMarcadoParaReceber = {
+  entry_id: string;
+  /** Nulo no título de devedor "outro". */
+  customer_id: string | null;
+  /** O que entra, em reais (o dinheiro, quando há desconto ou encargos). */
+  valor: number;
+  desconto?: number;
+  juros?: number;
+  multa?: number;
+  outros?: number;
+};
+
+/**
+ * As linhas do recebimento, UMA por título marcado. O `entry_id` em cada linha é o que faz o dinheiro abater aquele
+ * título: sem ele o servidor distribui pela fila do cliente e abate o mais antigo. Por isso a tela monta o corpo aqui,
+ * e a suíte prova que toda linha traz o título e o valor dele.
+ */
+export function montarLinhasDeRecebimento(
+  titulos: TituloMarcadoParaReceber[],
+  opcoes: { method: string; bank_account_id?: string | null; discount_reason?: string },
+): LinhaDeRecebimento[] {
+  return titulos.map((t) => ({
+    entry_id: t.entry_id,
+    ...(t.customer_id ? { customer_id: t.customer_id } : {}),
+    method: opcoes.method,
+    amount: t.valor,
+    ...(opcoes.method === "pix" && opcoes.bank_account_id ? { bank_account_id: opcoes.bank_account_id } : {}),
+    ...((t.desconto ?? 0) > 0 ? { discount: t.desconto, discount_reason: opcoes.discount_reason ?? "" } : {}),
+    ...((t.juros ?? 0) > 0 ? { interest: t.juros } : {}),
+    ...((t.multa ?? 0) > 0 ? { fine: t.multa } : {}),
+    ...((t.outros ?? 0) > 0 ? { other_charges: t.outros } : {}),
+  }));
 }
 
 /** Soma em centavos, sem a deriva do ponto flutuante. */

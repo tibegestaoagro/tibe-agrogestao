@@ -12,6 +12,8 @@ import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiGet, apiPost } from "@/lib/client-api";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
+import { dataBr } from "@/lib/emporio/datas";
+import { montarLinhasDeRecebimento } from "@/lib/emporio/titulos-a-receber";
 import { JANELA_DA_BAIXA_DIAS } from "@/lib/emporio/data-da-baixa";
 import { centavosParaCampo, diaDeHoje, type ContaPixDaLoja } from "./venda-estado";
 import { ContaPixSelect } from "./venda-campos";
@@ -29,6 +31,8 @@ export type TituloDoRecebimento = {
   customer_id: string | null;
   cliente: string;
   documento: string;
+  /** AAAA-MM-DD, para distinguir parcelas do mesmo documento no painel. */
+  vencimento: string | null;
   establishment_id: string | null;
   abertoCent: number;
 };
@@ -162,20 +166,21 @@ export function ReceberTitulosForm({
       total: totalCent / 100,
       cash_register_id: forma === "dinheiro" && caixaEscolhido ? caixaEscolhido : null,
       ...(mostrarData ? { received_on: caiuEm || hoje } : {}),
-      linhas: titulos.map((t) => {
-        const a = ajusteDe(t);
-        return {
-          entry_id: t.entry_id,
-          ...(t.customer_id ? { customer_id: t.customer_id } : {}),
-          method: forma,
-          amount: valorDe(t) as number,
-          ...(forma === "pix" && contaDoPix ? { bank_account_id: contaDoPix } : {}),
-          ...(cent(a.desconto) > 0 ? { discount: cent(a.desconto) / 100, discount_reason: motivo.trim() } : {}),
-          ...(cent(a.juros) > 0 ? { interest: cent(a.juros) / 100 } : {}),
-          ...(cent(a.multa) > 0 ? { fine: cent(a.multa) / 100 } : {}),
-          ...(cent(a.outros) > 0 ? { other_charges: cent(a.outros) / 100 } : {}),
-        };
-      }),
+      linhas: montarLinhasDeRecebimento(
+        titulos.map((t) => {
+          const a = ajusteDe(t);
+          return {
+            entry_id: t.entry_id,
+            customer_id: t.customer_id,
+            valor: valorDe(t) as number,
+            desconto: cent(a.desconto) / 100,
+            juros: cent(a.juros) / 100,
+            multa: cent(a.multa) / 100,
+            outros: cent(a.outros) / 100,
+          };
+        }),
+        { method: forma, bank_account_id: contaDoPix, discount_reason: motivo.trim() },
+      ),
     });
     setLoading(false);
     if (!res.ok) {
@@ -236,7 +241,10 @@ export function ReceberTitulosForm({
                   <p className="flex justify-between gap-3 text-texto">
                     <span className="min-w-0">
                       <span className="block truncate">{t.documento}</span>
-                      <span className="block truncate text-xs text-texto-secundario">{t.cliente}</span>
+                      <span className="block truncate text-xs text-texto-secundario">
+                        {t.cliente}
+                        {t.vencimento ? `, vence em ${dataBr(t.vencimento)}` : ""}
+                      </span>
                     </span>
                     <span className="shrink-0 text-texto-secundario">Em aberto {reaisBr(t.abertoCent / 100)}</span>
                   </p>

@@ -136,9 +136,9 @@ async function main() {
       return { vendaId, numero: venda?.number as number, entry: entry as NonNullable<typeof entry> };
     };
     const lote = (corpo: Dado) => chamar(tok, R.lote, "POST", "emporio/settlements", { kind: "receber", establishment_id: loja.id, ...corpo });
-    const linhaPix = (entryId: string, customerId: string | null, amount: number) => ({
-      entry_id: entryId, ...(customerId ? { customer_id: customerId } : {}), method: "pix", amount, bank_account_id: B1,
-    });
+    // O corpo sai da MESMA função que a tela usa: se ela perder o entry_id, a Seção 2 reprova.
+    const linhaPix = (entryId: string, customerId: string | null, amount: number) =>
+      T.montarLinhasDeRecebimento([{ entry_id: entryId, customer_id: customerId, valor: amount }], { method: "pix", bank_account_id: B1 })[0];
     const hoje = diaBr(new Date());
     const contaAvulsa = async (descricao: string, valor: number, extra: Dado = {}) => {
       const r = await Rc.criarContaAReceberAction(db, ator, {
@@ -229,6 +229,13 @@ async function main() {
     const sobra1 = await contaAvulsa("Frete a receber", 150, { other_name: "Cooperativa do Vale" });
     const cleo = await cliente("Cleo");
     const avulsaCleo = await contaAvulsa("Arrendamento", 300, { customer_id: cleo.id });
+    const gil = await cliente("Gil");
+    const parceladas = await Rc.criarContaAReceberAction(db, ator, {
+      establishment_id: loja.id, cost_center_id: receita, description: "Arrendamento parcelado", amount: 300, issued_on: new Date(`${hoje}T00:00:00.000Z`),
+      customer_id: gil.id, document: "NF 9",
+      parcelas: [1, 2, 3].map((n) => ({ amount: 100, due_date: new Date(Date.now() + n * 30 * DIA) })),
+    });
+    if (!parceladas.ok) throw new Error(`parceladas: ${j(parceladas)}`);
     const dados = await listarContasAReceberAction(db, ator, { establishment_id: loja.id });
     if (!dados.ok) throw new Error(`a receber: ${j(dados)}`);
     const manual = dados.data.manual_titles;
@@ -241,8 +248,21 @@ async function main() {
     const doCliente = (id: string) => linhas.filter((l) => l.customer_id === id);
     check("a linha da venda diz 'Venda nº N', e a parcela e a conta dizem o rótulo",
       linhas.find((l) => l.entry_id === vendaAna.entry.id)?.documento === `Venda nº ${vendaAna.numero}` &&
-        linhas.find((l) => l.entry_id === avulsaAna)?.documento === "Aluguel do silo" &&
+        linhas.find((l) => l.entry_id === avulsaAna)?.documento === "Aluguel do silo, NF 77" &&
         doCliente(acordoCli.id).every((l) => l.origem === "acordo" && /^Parcela \d\/2 do acordo de /.test(l.documento)));
+    const docsGil = doCliente(gil.id).map((l) => l.documento);
+    check("conta_parcelada_do_cliente: cada parcela tem o seu documento (Parcela N/3, descrição, NF), sem linhas idênticas",
+      docsGil.length === 3 && new Set(docsGil).size === 3 &&
+        [1, 2, 3].every((n) => docsGil.includes(`Parcela ${n}/3, Arrendamento parcelado, NF 9`)), j(docsGil));
+    const marcados = [
+      { entry_id: "e1", customer_id: "c1", valor: 60 },
+      { entry_id: "e2", customer_id: null, valor: 25.5, desconto: 5, juros: 1 },
+    ];
+    const corpo = T.montarLinhasDeRecebimento(marcados, { method: "pix", bank_account_id: "b1", discount_reason: "Acordo" });
+    check("o corpo do recebimento traz UMA linha por título, cada uma com o entry_id e o valor dele",
+      corpo.length === 2 && corpo.every((l, i) => l.entry_id === marcados[i].entry_id && l.amount === marcados[i].valor) &&
+        corpo[0].customer_id === "c1" && corpo[1].customer_id === undefined && corpo[1].discount === 5 && corpo[1].discount_reason === "Acordo" && corpo[1].interest === 1 &&
+        corpo[0].bank_account_id === "b1" && corpo[0].discount === undefined, j(corpo));
     const somaCliente = (ver: "vencido" | "hoje" | "a_vencer" | null) =>
       T.somaEmReais([
         ...dados.data.fiado.map((c) => (ver === "vencido" ? c.overdue_amount : ver === "hoje" ? c.due_today_amount : ver === "a_vencer" ? c.upcoming_amount : c.owed)),

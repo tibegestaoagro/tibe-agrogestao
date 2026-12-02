@@ -163,6 +163,7 @@ export function FiadoPorTitulo({
             customer_id: l.customer_id,
             cliente: l.cliente,
             documento: l.documento,
+            vencimento: l.vencimento,
             establishment_id: l.establishment_id,
             abertoCent: Math.round(l.aberto * 100),
           }))}
