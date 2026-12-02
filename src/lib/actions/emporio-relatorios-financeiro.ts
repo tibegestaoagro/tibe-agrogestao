@@ -304,9 +304,17 @@ export async function contasSemVencimento(
   ator: Ator,
   lojaId: string | undefined,
   teto: number = TETO_DE_CONTAS_A_PAGAR,
+  /** O recorte de uma empresa (C29), cruzado com o alcance do papel; ausente é sem recorte. */
+  lojas?: Set<string> | null,
 ): Promise<ActionResult<{ view: SemVencimentoView; nota: string | null; entries: ContaPorVencimentoCsv[] }>> {
   // Consulta própria (`sem_vencimento`): a lista com vencimento pode estar no teto e não pode esconder estas.
-  const lista = await listarContasAPagarAction(db, ator, { establishment_id: lojaId, status: "pending", sem_vencimento: true, limit: teto });
+  const lista = await listarContasAPagarAction(db, ator, {
+    establishment_id: lojaId,
+    ...(lojas !== undefined ? { lojas } : {}),
+    status: "pending",
+    sem_vencimento: true,
+    limit: teto,
+  });
   if (!lista.ok) return lista;
   const sem = lista.data;
   const n = teto.toLocaleString("pt-BR");
