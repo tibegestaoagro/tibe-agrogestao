@@ -22,6 +22,8 @@ const NOS_DE_SISTEMA: { chave: ChaveDeSistema; nome: string; tipo: Tipo }[] = [
   { chave: "acordo", nome: "Acordo de fiado", tipo: "receita" },
   { chave: "diferenca_caixa_sobra", nome: "Diferença de caixa (sobra)", tipo: "receita" },
   { chave: "receitas_a_classificar", nome: "Receitas a classificar", tipo: "receita" },
+  { chave: "entre_empresas_receber", nome: "Entre empresas (a receber)", tipo: "receita" },
+  { chave: "entre_empresas_pagar", nome: "Entre empresas (a pagar)", tipo: "despesa" },
 ];
 
 const RAIZES: { nome: string; tipo: Tipo }[] = [
@@ -32,7 +34,7 @@ const RAIZES: { nome: string; tipo: Tipo }[] = [
 const CHAVE_DO_CONTADOR = "centro_de_custo";
 
 /**
- * Cria o que falta da estrutura do Empório da conta (empresa, as duas raízes, os 12 nós de
+ * Cria o que falta da estrutura do Empório da conta (empresa, as duas raízes, os 14 nós de
  * sistema e o contador de códigos), com o mesmo resultado do preenchimento da migração.
  * Idempotente. Chamar DENTRO de uma transação do client escopado.
  *

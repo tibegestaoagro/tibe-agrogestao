@@ -66,19 +66,19 @@ async function main() {
     const l0 = await arvore();
     const raizD = porNome(l0, "Despesas");
     const raizR = porNome(l0, "Receitas");
-    check("a conta nova tem a árvore: 14 nós, 2 raízes", l0.length === 14 && l0.filter((c) => c.parent_id === null).length === 2, String(l0.length));
+    check("a conta nova tem a árvore: 16 nós, 2 raízes", l0.length === 16 && l0.filter((c) => c.parent_id === null).length === 2, String(l0.length));
     check(
-      "ordem de árvore: Despesas, os 8 filhos, depois Receitas e os 4 filhos",
-      l0[0].code === 1 && l0[1].code === 3 && l0[8].code === 10 && l0[9].code === 2 && l0[10].code === 11 && l0[13].code === 14,
+      "ordem de árvore: Despesas, os 9 filhos, depois Receitas e os 5 filhos",
+      l0[0].code === 1 && l0[1].code === 3 && l0[8].code === 10 && l0[9].code === 16 && l0[10].code === 2 && l0[11].code === 11 && l0[14].code === 14 && l0[15].code === 15,
       l0.map((c) => c.code).join(","),
     );
-    check("contagens da view: raiz com 8 filhos e não é folha; nó de sistema é folha", raizD.children_count === 8 && raizD.is_leaf === false && l0[1].is_leaf === true && l0[1].entries_count === 0 && l0[1].classification === null, j(raizD));
+    check("contagens da view: raiz com 9 filhos e não é folha; nó de sistema é folha", raizD.children_count === 9 && raizD.is_leaf === false && l0[1].is_leaf === true && l0[1].entries_count === 0 && l0[1].classification === null, j(raizD));
     check("a view traz os campos do contrato", ["id", "code", "name", "description", "parent_id", "sort_order", "type", "system_key", "active", "children_count", "entries_count", "is_leaf", "classification"].every((k) => k in l0[1]));
 
     console.log("\nSeção 2: criar, editar, lançamentos no pai, nó de sistema como pai");
     const maiorAntes = (await prisma.emporioCostCenter.aggregate({ where: { tenant_id: M.tenantId }, _max: { code: true } }))._max.code as number;
     const cFixas = await criar("Fixas", raizD.id, { description: "Todo mês" });
-    check("criar sob Despesas: 201, code = maior + 1, sort_order no fim, type despesa", cFixas.status === 201 && cFixas.corpo.data.code === maiorAntes + 1 && cFixas.corpo.data.sort_order === 9 && cFixas.corpo.data.type === "despesa" && cFixas.corpo.data.description === "Todo mês", `${cFixas.status} ${j(cFixas.corpo)}`);
+    check("criar sob Despesas: 201, code = maior + 1, sort_order no fim, type despesa", cFixas.status === 201 && cFixas.corpo.data.code === maiorAntes + 1 && cFixas.corpo.data.sort_order === 10 && cFixas.corpo.data.type === "despesa" && cFixas.corpo.data.description === "Todo mês", `${cFixas.status} ${j(cFixas.corpo)}`);
     const idFixas = cFixas.corpo.data.id as string;
     const cAluguel = await criar("Aluguel", idFixas);
     const cCond = await criar("Condomínio", idFixas);
@@ -185,9 +185,9 @@ async function main() {
     const rea = await ativar(idFixas, true);
     check("reativar o pai: 200 (os filhos seguem inativos até alguém reativar)", rea.status === 200 && rea.corpo.data.active === true && !(await noBanco(idCond)).active);
     check("agora o filho reativa: 200", (await ativar(idAluguel, true)).status === 200 && (await noBanco(idAluguel)).active);
-    check("inativar nó de sistema: 409 SYSTEM_NODE", erroDe(await ativar(l0[10].id, false), 409, "active", "SYSTEM_NODE"));
+    check("inativar nó de sistema: 409 SYSTEM_NODE", erroDe(await ativar(l0[11].id, false), 409, "active", "SYSTEM_NODE"));
     check("inativar raiz: 409 SYSTEM_NODE", erroDe(await ativar(raizD.id, false), 409, "active", "SYSTEM_NODE"));
-    const ren = await chamar(O, R.um, "PATCH", "emporio/cost-centers/x", { name: "Vendas da loja" }, l0[10].id);
+    const ren = await chamar(O, R.um, "PATCH", "emporio/cost-centers/x", { name: "Vendas da loja" }, l0[11].id);
     check("renomear nó de sistema passa (a chave e o código ficam)", ren.status === 200 && ren.corpo.data.name === "Vendas da loja" && ren.corpo.data.system_key === "vendas" && ren.corpo.data.code === 11, `${ren.status} ${j(ren.corpo)}`);
     check("`active` que não é booleano: 422 no campo active", erroDe(await chamar(O, R.ativo, "PUT", "emporio/cost-centers/x/active", { active: "sim" }, idAluguel), 422, "active"));
 
@@ -204,7 +204,7 @@ async function main() {
     check("repetir a mesma data atualiza a linha (3 vigências, não 4)", linhasClass.length === 3 && linhasClass[1].behavior === "fixo" && linhasClass[1].nature === null, String(linhasClass.length));
     check("a classificação grava quem classificou", linhasClass.every((c) => c.created_by_user_id === M.ownerAtor.id));
     check("classificar nó com filhos: 409 NOT_A_LEAF no campo cost_center_id", erroDe(await classif(idFixas, { valid_from: iso(-1), behavior: "fixo" }), 409, "cost_center_id", "NOT_A_LEAF"));
-    check("classificar centro de receita: 409 TYPE_MISMATCH", erroDe(await classif(l0[10].id, { valid_from: iso(-1), behavior: "fixo" }), 409, "cost_center_id", "TYPE_MISMATCH"));
+    check("classificar centro de receita: 409 TYPE_MISMATCH", erroDe(await classif(l0[11].id, { valid_from: iso(-1), behavior: "fixo" }), 409, "cost_center_id", "TYPE_MISMATCH"));
     check("data inválida: 422 no campo valid_from", erroDe(await classif(idCond, { valid_from: "2026-02-31", behavior: "fixo" }), 422, "valid_from"));
     check("comportamento inválido: 422 no campo behavior", erroDe(await classif(idCond, { valid_from: iso(-1), behavior: "talvez" }), 422, "behavior"));
 
@@ -285,7 +285,7 @@ async function main() {
 
     const B = await mundo(prisma, prismaForTenant, runSerializableTenantTransaction, E, "B");
     const listaB = (await chamar(B.tok.owner, R.lista, "GET", "emporio/cost-centers")).corpo.data as Dado[];
-    check("outra conta tem a árvore dela, sem nenhum id da A", listaB.length === 14 && !listaB.some((c) => c.id === idMkt || c.id === raizD.id));
+    check("outra conta tem a árvore dela, sem nenhum id da A", listaB.length === 16 && !listaB.some((c) => c.id === idMkt || c.id === raizD.id));
     check("outra conta edita centro da A: 404", (await chamar(B.tok.owner, R.um, "PATCH", "emporio/cost-centers/x", { name: "Invasor" }, idMkt)).status === 404);
     check("outra conta move centro da A: 404", (await chamar(B.tok.owner, R.mover, "POST", "emporio/cost-centers/x/move", { parent_id: listaB[0].id }, idMkt)).status === 404);
     check("outra conta inativa centro da A: 404", (await ativar(idMkt, false, B.tok.owner)).status === 404);

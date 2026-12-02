@@ -16,7 +16,7 @@ import type { Ator } from "@/lib/actions/emporio-catalogo";
  * descendentes, sem ciclo, e o item movido vai para o fim dos irmãos. INV-CC-05: os lançamentos
  * de um centro incluem os cancelados, paginados, do mais novo para o mais antigo.
  *
- * "Nó de sistema": as duas raízes (Despesas e Receitas) e os 12 nós com `system_key`. Não se
+ * "Nó de sistema": as duas raízes (Despesas e Receitas) e os 14 nós com `system_key`. Não se
  * inativam, e a raiz não se move. Subcentro dentro de nó de sistema não existe: o nó é onde o
  * sistema lança sozinho, e precisa continuar folha.
  */
