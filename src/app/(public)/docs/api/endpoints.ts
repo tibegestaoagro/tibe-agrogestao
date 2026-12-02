@@ -1582,6 +1582,14 @@ export const GROUPS: Group[] = [
 { "data": { "de": "2026-11-01", "ate": "2026-11-08", "places": [{ "kind": "conta", "id": "cl...", "name": "Conta principal", "establishment_id": null, "balance": 5000, "period": { "entradas": 95.5, "saidas": 220, "by_origin": [{ "origin": "cartao", "label": "Cartão", "entradas": 95.5, "saidas": 0 }] } }], "total_balance": 5000 }, "meta": {} }`,
       },
       {
+        method: "GET",
+        path: "/api/v1/emporio/finance/availability",
+        auth: "Sessão · emporio:read · Financeiro, Gerente geral e Dono (os outros papéis: 403)",
+        description: "As disponibilidades de hoje (Entrega 4a, C35). Por lugar (conta, gerência e gaveta ao alcance de quem lê): `own` (o saldo, a soma das movimentações), `limit` (o limite bancário vigente hoje, só conta; nulo sem limite vigente), `used` (`max(0, -own)`), `available` (`own + limit`) e `situation`: `ok` (saldo zero ou mais), `usando_limite` (negativo, dentro do limite), `excedido` (negativo além do limite, ou negativo sem nunca ter tido limite) e `limite_vencido` (negativo, sem limite vigente, em conta que já teve limite; um limite que ainda vai começar não conta). Os lugares vêm agrupados por empresa em `companies`, cada uma com `positive_total` e `negative_total` SEPARADOS, `net_total`, `limit_total`, `used_total` e `available_total`. `consolidated` traz os mesmos totais e `note`: com mais de uma empresa no resultado, a frase \"Soma de empresas diferentes: o dinheiro de uma não está livre para a outra.\"; com uma só, nulo. `company_id` opcional deixa só aquela empresa (que não existe ou é de outro tenant: 404 em `company_id`). `format=csv` baixa a planilha. O limite só informa: nada aqui bloqueia pagamento ou transferência.",
+        response: `200
+{ "data": { "today": "2026-12-01", "companies": [{ "company_id": "cl...", "company_name": "Agromax Ltda", "places": [{ "kind": "conta", "id": "cl...", "name": "Conta principal", "establishment_id": null, "own": -30, "limit": 100, "used": 30, "available": 70, "situation": "usando_limite" }], "positive_total": 0, "negative_total": -30, "net_total": -30, "limit_total": 100, "used_total": 30, "available_total": 70 }], "consolidated": { "positive_total": 0, "negative_total": -30, "net_total": -30, "limit_total": 100, "used_total": 30, "available_total": 70, "note": null } }, "meta": {} }`,
+      },
+      {
         method: "POST",
         path: "/api/v1/emporio/payables/pay",
         auth: "Sessão · emporio:write · só OWNER e ADMIN",
@@ -1698,6 +1706,32 @@ export const GROUPS: Group[] = [
         request: `{ "archived": true }`,
         response: `200
 { "data": { "id": "cl...", "archived_at": "2026-10-28T12:00:00.000Z" }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/bank-accounts/:id/limits",
+        auth: "Sessão · emporio:read · só OWNER e ADMIN (Dono e Gerente geral), como o cadastro da conta",
+        description: "Os limites bancários (cheque especial) da conta por vigência (Entrega 4a, C34): o vigente primeiro, depois os futuros e os encerrados. Cada um traz `amount`, `starts_on`, `ends_on` (nulo: sem fim), `monthly_rate` (% ao mês, opcional), `notes` e `status` (`vigente`, `futuro` ou `encerrado`). Conta inexistente ou de outro tenant: 404 em `bank_account_id`. O limite só informa: não bloqueia pagamento nem transferência.",
+        response: `200
+{ "data": [{ "id": "cl...", "bank_account_id": "cl...", "amount": 2000, "starts_on": "2026-11-01", "ends_on": null, "monthly_rate": 8.5, "notes": null, "status": "vigente", "created_at": "2026-11-01T12:00:00.000Z" }], "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/bank-accounts/:id/limits",
+        auth: "Sessão · emporio:write · só OWNER e ADMIN",
+        description: "Cria um limite. `amount` maior que zero (422 `amount`), `starts_on` obrigatório (422 `starts_on`), `ends_on` opcional (antes do início: 422 `ends_on`), `monthly_rate` (0 a 999,9999) e `notes` (até 300 caracteres) opcionais. Vigências da mesma conta não se sobrepõem, e um limite sem fim é um intervalo aberto: cruzar outro recusa com 409 `LIMIT_OVERLAP` em `starts_on`. Entra no Histórico como `limite_bancario.criar`. Conta de outro tenant: 404.",
+        request: `{ "amount": 2000, "starts_on": "2026-11-01", "monthly_rate": 8.5 }`,
+        response: `201
+{ "data": { "id": "cl...", "amount": 2000, "starts_on": "2026-11-01", "ends_on": null, "status": "vigente" }, "meta": {} }`,
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/emporio/bank-accounts/:id/limits/:limitId",
+        auth: "Sessão · emporio:write · só OWNER e ADMIN",
+        description: "Edita (`amount`, `starts_on`, `ends_on`, `monthly_rate`, `notes`; `null` limpa fim, taxa e observação) ou encerra (`encerrar: true`, com `ends_on` opcional: sem ele o fim é hoje em Brasília; misturar com outro campo: 422 `encerrar`). A mesma regra de sobreposição vale (409 `LIMIT_OVERLAP`). Não existe apagar. Histórico: `limite_bancario.editar` ou `limite_bancario.encerrar`. Conta ou limite inexistente, ou limite de outra conta: 404.",
+        request: `{ "encerrar": true }`,
+        response: `200
+{ "data": { "id": "cl...", "ends_on": "2026-12-01", "status": "vigente" }, "meta": {} }`,
       },
       {
         method: "GET",
@@ -2027,6 +2061,14 @@ export const GROUPS: Group[] = [
         request: `{ "operation_key": "k-20", "from": { "manager_establishment_id": "cl..." }, "to": { "bank_account_id": "cl..." }, "amount": 150 }`,
         response: `201
 { "data": { "id": "cl...", "amount": 150, "from": { "establishment_id": null, "bank_account_id": null, "manager_establishment_id": "cl..." }, "to": { "establishment_id": null, "bank_account_id": "cl...", "manager_establishment_id": null }, "fee_amount": null, "fee_entry_id": null, "receipt_ref": null, "reversed_at": null, "reversed_reason": null, "reversed_by_user_id": null }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/cash/transfers",
+        auth: "Sessão · emporio:read · Gestor da loja, Financeiro, Gerente geral e Dono; cada linha só aparece para quem enxerga a origem (a loja da gerência, ou as contas: Dono e Gerente geral)",
+        description: "As transferências do período, da mais recente para a mais antiga (até 500). Query: `de` e `ate` (AAAA-MM-DD, obrigatórios, até 92 dias; 422 no campo que falhar) e `company_id` opcional (empresa que não existe: 404 em `company_id`). Cada item traz o formato da resposta do POST (sem `replayed`) mais `occurred_on` (o dia da criação em Brasília), `from_name`, `to_name`, `created_by_user_id`, `created_by_name` e `reversed` (verdadeiro quando estornada, com `reversed_at`, `reversed_reason` e `reversed_by_user_id`). Alimenta o botão de estornar.",
+        response: `200
+{ "data": [{ "id": "cl...", "occurred_on": "2026-12-01", "from_name": "Conta principal", "to_name": "Gerência da Loja Centro", "amount": 150, "fee_amount": 5, "receipt_ref": "COMP-1", "created_by_name": "Patrícia", "reversed": false, "reversed_at": null, "reversed_reason": null }], "meta": {} }`,
       },
       {
         method: "POST",

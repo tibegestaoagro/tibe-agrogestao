@@ -432,3 +432,151 @@ export async function lerPosicaoPorLugarAction(
     total_balance: places.reduce((s, p) => s + centavos(p.balance), 0) / 100,
   });
 }
+
+// ---------------------------------------------------------------------------
+// Disponibilidades (Entrega 4a, C35)
+// ---------------------------------------------------------------------------
+
+export type SituacaoDoLugar = "ok" | "usando_limite" | "excedido" | "limite_vencido";
+
+export const FRASE_DE_EMPRESAS_DIFERENTES = "Soma de empresas diferentes: o dinheiro de uma não está livre para a outra.";
+
+export type DisponibilidadeDoLugarView = {
+  kind: "gaveta" | "gerencia" | "conta";
+  id: string;
+  name: string;
+  establishment_id: string | null;
+  /** O saldo do lugar (a soma das movimentações). */
+  own: number;
+  /** O limite vigente hoje (só conta bancária); nulo sem limite vigente. */
+  limit: number | null;
+  /** O que está sendo usado de fora: `max(0, -own)`. */
+  used: number;
+  /** `own + limite vigente`. */
+  available: number;
+  situation: SituacaoDoLugar;
+};
+
+export type TotaisDeDisponibilidade = {
+  /** A soma dos saldos positivos e a dos negativos ficam separadas: um não cobre o outro. */
+  positive_total: number;
+  negative_total: number;
+  net_total: number;
+  limit_total: number;
+  used_total: number;
+  available_total: number;
+};
+
+export type DisponibilidadesView = {
+  today: string;
+  companies: ({ company_id: string; company_name: string; places: DisponibilidadeDoLugarView[] } & TotaisDeDisponibilidade)[];
+  consolidated: TotaisDeDisponibilidade & { note: string | null };
+};
+
+function totaisDe(lugares: DisponibilidadeDoLugarView[]): TotaisDeDisponibilidade {
+  let pos = 0;
+  let neg = 0;
+  let lim = 0;
+  let usado = 0;
+  let disp = 0;
+  for (const l of lugares) {
+    const c = centavos(l.own);
+    if (c >= 0) pos += c;
+    else neg += c;
+    lim += centavos(l.limit ?? 0);
+    usado += centavos(l.used);
+    disp += centavos(l.available);
+  }
+  return {
+    positive_total: pos / 100,
+    negative_total: neg / 100,
+    net_total: (pos + neg) / 100,
+    limit_total: lim / 100,
+    used_total: usado / 100,
+    available_total: disp / 100,
+  };
+}
+
+/**
+ * C35: o que cada lugar tem e o que ainda pode usar. Por lugar (conta, gerência e gaveta ao alcance do ator): o
+ * próprio (saldo), o limite vigente hoje (só conta), o usado (`max(0, -próprio)`), o disponível (`próprio + limite`)
+ * e a situação. Por empresa, e no consolidado: a soma dos positivos e a dos negativos separadas, mais o líquido. O
+ * dinheiro de uma empresa não cobre o negativo de outra, e o consolidado diz isso quando há mais de uma. O limite só
+ * informa: nada aqui bloqueia pagamento ou transferência. Nada é gravado: tudo sai das movimentações e dos limites.
+ */
+export async function lerDisponibilidadesAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: { company_id?: string } = {},
+): Promise<ActionResult<DisponibilidadesView>> {
+  const neg = await exigir(db, ator, "dinheiro", "ver as disponibilidades");
+  if (neg) return neg;
+  const rec = await recorteDaEmpresa(db, input?.company_id);
+  if (!rec.ok) return rec;
+  const recorte = rec.data;
+  const visiveis = await lojasDoAtor(db, ator);
+  const posicoes = await lerPosicoes(db, {
+    visiveis: recorte ? cruzarLojas(visiveis, recorte.lojas) : visiveis,
+    comContas: true,
+    ...(recorte ? { contas: recorte.contas } : {}),
+  });
+
+  const hoje = hojeEmBrasilia();
+  const contaIds = posicoes.filter((p) => p.kind === "conta").map((p) => p.id);
+  const lojaIds = [...new Set(posicoes.filter((p) => p.kind !== "conta").map((p) => p.id))];
+  const [contas, lojas, limites] = await Promise.all([
+    contaIds.length ? db.bankAccount.findMany({ where: { id: { in: contaIds } }, select: { id: true, company_id: true } }) : [],
+    lojaIds.length ? db.establishment.findMany({ where: { id: { in: lojaIds } }, select: { id: true, company_id: true } }) : [],
+    contaIds.length ? db.emporioBankLimit.findMany({ where: { bank_account_id: { in: contaIds } }, select: { bank_account_id: true, amount: true, starts_on: true, ends_on: true } }) : [],
+  ]);
+  const empresaDaConta = new Map(contas.map((c) => [c.id, c.company_id]));
+  const empresaDaLoja = new Map(lojas.map((l) => [l.id, l.company_id]));
+  const vigente = new Map<string, number>();
+  const jaTeve = new Set<string>();
+  for (const l of limites) {
+    const comecou = l.starts_on.getTime() <= hoje.getTime();
+    // Um limite que ainda vai começar não conta como "já teve": só o que já valeu e acabou vira `limite_vencido`.
+    if (comecou) jaTeve.add(l.bank_account_id);
+    const naoAcabou = l.ends_on === null || l.ends_on.getTime() >= hoje.getTime();
+    if (comecou && naoAcabou) vigente.set(l.bank_account_id, centavos(decToNum(l.amount) ?? 0));
+  }
+
+  const porEmpresa = new Map<string, DisponibilidadeDoLugarView[]>();
+  for (const p of posicoes) {
+    const own = centavos(p.balance);
+    const limiteCent = p.kind === "conta" ? (vigente.get(p.id) ?? null) : null;
+    let situation: SituacaoDoLugar = "ok";
+    if (own < 0) {
+      if (limiteCent !== null) situation = -own <= limiteCent ? "usando_limite" : "excedido";
+      else situation = p.kind === "conta" && jaTeve.has(p.id) ? "limite_vencido" : "excedido";
+    }
+    const lugar: DisponibilidadeDoLugarView = {
+      kind: p.kind,
+      id: p.id,
+      name: p.name,
+      establishment_id: p.establishment_id,
+      own: own / 100,
+      limit: limiteCent === null ? null : limiteCent / 100,
+      used: Math.max(0, -own) / 100,
+      available: (own + (limiteCent ?? 0)) / 100,
+      situation,
+    };
+    const empresa = (p.kind === "conta" ? empresaDaConta.get(p.id) : empresaDaLoja.get(p.id)) as string;
+    porEmpresa.set(empresa, [...(porEmpresa.get(empresa) ?? []), lugar]);
+  }
+
+  const ids = [...porEmpresa.keys()];
+  const empresas = ids.length
+    ? await db.emporioCompany.findMany({ where: { id: { in: ids } }, select: { id: true, name: true }, orderBy: [{ created_at: "asc" }, { id: "asc" }] })
+    : [];
+  const companies: DisponibilidadesView["companies"] = empresas.map((e) => {
+    const places = porEmpresa.get(e.id) ?? [];
+    return { company_id: e.id, company_name: e.name, places, ...totaisDe(places) };
+  });
+  const todos = companies.flatMap((c) => c.places);
+  return ok({
+    today: dia(hoje),
+    companies,
+    consolidated: { ...totaisDe(todos), note: companies.length > 1 ? FRASE_DE_EMPRESAS_DIFERENTES : null },
+  });
+}

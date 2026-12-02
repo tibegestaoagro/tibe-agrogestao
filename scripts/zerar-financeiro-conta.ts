@@ -54,7 +54,7 @@ const ACOES_QUE_SAEM = [
   "pagamento.pedir", "pagamento.aprovar", "pagamento.recusar",
   "conciliacao.carimbar", "conciliacao.descarimbar",
   "cartao.conferir", "cartao.conferir_dia", "cartao.desfazer_conferencia", "cartao.antecipar", "cartao.antecipacao.desfazer",
-  "caixa.transferir", "caixa.conferir", "caixa.saldo_inicial", "caixa.saldo_inicial_removido", "caixa.abrir", "caixa.sangria",
+  "caixa.transferir", "caixa.estornar_transferencia", "limite_bancario.criar", "limite_bancario.editar", "limite_bancario.encerrar", "caixa.conferir", "caixa.saldo_inicial", "caixa.saldo_inicial_removido", "caixa.abrir", "caixa.sangria",
   "caixa.encerrar", "caixa.confirmar_entrega",
   "cheque.depositar", "cheque.compensar", "cheque.devolvido", "cheque.completar",
   "boleto.pagar", "boleto.fiado",

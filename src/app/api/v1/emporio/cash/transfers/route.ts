@@ -2,8 +2,8 @@ import { z } from "zod";
 import { apiError, apiErroDeZod, apiOk } from "@/lib/api";
 import { readJson } from "@/lib/api-guard";
 import { withApi } from "@/lib/route";
-import { transferirCaixaAction } from "@/lib/actions/emporio-caixa";
-import { guardEmporio } from "@/lib/emporio/rota";
+import { listarTransferenciasAction, transferirCaixaAction } from "@/lib/actions/emporio-caixa";
+import { diaIso, guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 import { chaveDeOperacao } from "@/lib/emporio/venda-schema";
 
 /**
@@ -53,4 +53,25 @@ async function POSTHandler(request: Request) {
   return apiOk(transferencia, {}, replayed ? undefined : { status: 201 });
 }
 
+const consultaSchema = z.object({
+  de: diaIso("de"),
+  ate: diaIso("ate"),
+  company_id: z.string().min(1, "Escolha a empresa.").optional(),
+});
+
+/** GET: as transferências do período (`de` e `ate`, AAAA-MM-DD, até 92 dias), com tarifa, comprovante e estorno. */
+async function GETHandler(request: Request) {
+  const g = await guardEmporio("read");
+  if ("error" in g) return g.error;
+  const sp = new URL(request.url).searchParams;
+  const parsed = consultaSchema.safeParse({
+    de: sp.get("de") ?? undefined,
+    ate: sp.get("ate") ?? undefined,
+    company_id: sp.get("company_id") || undefined,
+  });
+  if (!parsed.success) return apiErroDeZod(parsed.error);
+  return respostaDaAction(await listarTransferenciasAction(g.db, g.user, parsed.data));
+}
+
+export const GET = withApi(GETHandler);
 export const POST = withApi(POSTHandler);

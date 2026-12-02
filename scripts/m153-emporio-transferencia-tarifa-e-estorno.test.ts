@@ -307,6 +307,29 @@ async function main() {
       ls2.filter((l) => !l.internal).length === 2 && ex2.corpo.data.totals.inflow_external === 7 && ex2.corpo.data.totals.outflow_external === 7,
       j(ex2.corpo?.data?.totals),
     );
+
+    // ------------------------------------------------------------------ seção 9: estorno duplo e teto de aprovação
+    console.log("\n9. dois estornos ao mesmo tempo, e a tarifa acima do teto");
+    const contaR = await mkConta("conta R", empresa1.id, 1000);
+    const contaS = await mkConta("conta S", empresa1.id, 500);
+    const sr = await transferir({ operation_key: chave("r1"), from: { bank_account_id: contaR.id }, to: { bank_account_id: contaS.id }, amount: 100 });
+    check("fixture: transferência R para S", sr.status === 201, j(sr.corpo));
+    const antesCorrida = await contarMov();
+    const [ra, rb] = await Promise.all([
+      estornar(sr.corpo?.data?.id, { operation_key: chave("r2"), reason: "Corrida A" }),
+      estornar(sr.corpo?.data?.id, { operation_key: chave("r3"), reason: "Corrida B" }),
+    ]);
+    const vencedores = [ra, rb].filter((r) => r.status === 201);
+    const perdedores = [ra, rb].filter((r) => erroDe(r, 409, undefined, "TRANSFER_ALREADY_REVERSED"));
+    check("estorno_duplo_simultaneo: um vence (201) e o outro recebe 409 TRANSFER_ALREADY_REVERSED", vencedores.length === 1 && perdedores.length === 1, j([ra.status, rb.status, ra.corpo?.error, rb.corpo?.error]));
+    check("só um par de movimentos inversos foi gravado e os saldos voltaram", (await contarMov()) - antesCorrida === 2 && (await saldoConta(contaR.id)) === 1000 && (await saldoConta(contaS.id)) === 500, `${(await contarMov()) - antesCorrida} ${await saldoConta(contaR.id)} ${await saldoConta(contaS.id)}`);
+
+    // Quem transfere saindo de conta tem a permissão "conta", e quem a tem não passa pelo teto de aprovação: a recusa
+    // PAGAMENTO_PEDE_APROVACAO não é alcançável pela transferência (o texto dela fala da tarifa, por garantia).
+    await P.emporioSettings.update({ where: { tenant_id: t.id }, data: { payment_approval_limit: 1 } });
+    const acima = await transferir({ operation_key: chave("a1"), from: { bank_account_id: contaR.id }, to: { bank_account_id: contaS.id }, amount: 10, fee_amount: 5, fee_establishment_id: lojaA.id });
+    check("tarifa_acima_do_teto: quem transfere de conta (Dono) não é barrado pelo teto: 201 com a tarifa paga", acima.status === 201 && acima.corpo?.data?.fee_amount === 5, j(acima.corpo));
+    await P.emporioSettings.update({ where: { tenant_id: t.id }, data: { payment_approval_limit: null } });
   } finally {
     const { prisma } = await import("@/lib/prisma");
     for (const id of tenantIds) {

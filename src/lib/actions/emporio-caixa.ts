@@ -49,6 +49,7 @@ import {
   exigirMesmaEmpresaDeContas,
   exigirMesmaEmpresaDeLojas,
   RecusaDeEmpresa,
+  recorteDaEmpresa,
   type TxEmpresa,
 } from "@/lib/actions/emporio-empresas";
 
@@ -3964,6 +3965,11 @@ export async function transferirCaixaAction(
         } catch (err) {
           if (!(err instanceof RecusaDespesa)) throw err;
           const r = err.recusa;
+          if (!r.ok && r.code === "PAGAMENTO_PEDE_APROVACAO") {
+            throw new RecusaCaixa(
+              fail("PAGAMENTO_PEDE_APROVACAO", "A tarifa passa do teto de aprovação: a transferência não vira pedido de aprovação. Peça ao dono ou ao gerente geral.", 409, "fee_amount"),
+            );
+          }
           throw new RecusaCaixa(!r.ok && ["amount", "place", "from", "origens"].includes(r.field ?? "") ? { ...r, field: "fee_amount" } : r);
         }
       }
@@ -3980,6 +3986,94 @@ export async function transferirCaixaAction(
     }
     throw err;
   }
+}
+
+export type TransferenciaDaListaView = Omit<TransferenciaView, "replayed"> & {
+  occurred_on: string;
+  from_name: string;
+  to_name: string;
+  created_by_user_id: string | null;
+  created_by_name: string | null;
+  reversed: boolean;
+};
+
+const PERIODO_MAXIMO_DA_LISTA_DE_TRANSFERENCIAS = 92;
+const TETO_DA_LISTA_DE_TRANSFERENCIAS = 500;
+
+/**
+ * As transferências do período (hoje em Brasília conta pelo dia da criação), da mais recente para a mais antiga, com a
+ * tarifa, o comprovante e o estorno (data, motivo e quem). É o que a tela precisa para o botão "Estornar". Permissão: a
+ * de ver o extrato (gestor da loja ou dinheiro), e cada linha só aparece para quem enxerga a origem dela (a loja da
+ * gerência, ou as contas). `company_id` deixa só as transferências da empresa (o dinheiro não atravessa empresas).
+ */
+export async function listarTransferenciasAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: { de: Date; ate: Date; company_id?: string },
+): Promise<ActionResult<TransferenciaDaListaView[]>> {
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "ver as transferências");
+  if (neg) return neg;
+  if (!dataValida(input?.de)) return fail("VALIDATION_ERROR", "Informe uma data inicial válida.", 422, "de");
+  if (!dataValida(input?.ate)) return fail("VALIDATION_ERROR", "Informe uma data final válida.", 422, "ate");
+  const dia0 = Date.UTC(input.de.getUTCFullYear(), input.de.getUTCMonth(), input.de.getUTCDate());
+  const dia1 = Date.UTC(input.ate.getUTCFullYear(), input.ate.getUTCMonth(), input.ate.getUTCDate());
+  if (dia1 < dia0) return fail("VALIDATION_ERROR", "A data final não pode ser antes da inicial.", 422, "ate");
+  if ((dia1 - dia0) / 86_400_000 + 1 > PERIODO_MAXIMO_DA_LISTA_DE_TRANSFERENCIAS) {
+    return fail("VALIDATION_ERROR", `O período é de até ${PERIODO_MAXIMO_DA_LISTA_DE_TRANSFERENCIAS} dias.`, 422, "ate");
+  }
+  const rec = await recorteDaEmpresa(db, input.company_id);
+  if (!rec.ok) return rec;
+  const recorte = rec.data;
+  // São Paulo é UTC-3 fixo: o dia começa às 03:00 UTC.
+  const desde = new Date(dia0 + 3 * 3_600_000);
+  const ateInstante = new Date(dia1 + 86_400_000 + 3 * 3_600_000);
+  const daEmpresa = recorte
+    ? {
+        OR: [
+          { from_bank_account_id: { in: [...recorte.contas] } },
+          { to_bank_account_id: { in: [...recorte.contas] } },
+          { from_manager_establishment_id: { in: [...recorte.lojas] } },
+          { to_manager_establishment_id: { in: [...recorte.lojas] } },
+        ],
+      }
+    : {};
+  const linhas = await db.cashTransfer.findMany({
+    where: { created_at: { gte: desde, lt: ateInstante }, ...daEmpresa },
+    include: COM_TARIFA,
+    orderBy: [{ created_at: "desc" }, { id: "desc" }],
+    take: TETO_DA_LISTA_DE_TRANSFERENCIAS,
+  });
+  const visiveis: typeof linhas = [];
+  for (const l of linhas) if (await transferenciaVisivel(db, ator, l)) visiveis.push(l);
+
+  const contaIds = [...new Set(visiveis.flatMap((l) => [l.from_bank_account_id, l.to_bank_account_id]).filter((x): x is string => !!x))];
+  const lojaIds = [...new Set(visiveis.flatMap((l) => [l.from_manager_establishment_id, l.to_manager_establishment_id]).filter((x): x is string => !!x))];
+  const userIds = [...new Set(visiveis.map((l) => l.created_by_user_id).filter((x): x is string => !!x))];
+  const [contas, lojas, usuarios] = await Promise.all([
+    contaIds.length ? db.bankAccount.findMany({ where: { id: { in: contaIds } }, select: { id: true, name: true } }) : [],
+    lojaIds.length ? db.establishment.findMany({ where: { id: { in: lojaIds } }, select: { id: true, name: true } }) : [],
+    userIds.length ? db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }) : [],
+  ]);
+  const nomeConta = new Map(contas.map((c) => [c.id, c.name]));
+  const nomeLoja = new Map(lojas.map((l) => [l.id, l.name]));
+  const nomeUsuario = new Map(usuarios.map((u) => [u.id, u.name]));
+  const nome = (contaId: string | null, lojaId: string | null) =>
+    contaId ? (nomeConta.get(contaId) ?? "Conta") : `Gerência da ${nomeLoja.get(lojaId ?? "") ?? "loja"}`;
+
+  return ok(
+    visiveis.map((l) => {
+      const { replayed: _replayed, ...v } = viewDaTransferencia(l, false);
+      return {
+        ...v,
+        occurred_on: new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(l.created_at),
+        from_name: nome(l.from_bank_account_id, l.from_manager_establishment_id),
+        to_name: nome(l.to_bank_account_id, l.to_manager_establishment_id),
+        created_by_user_id: l.created_by_user_id,
+        created_by_name: l.created_by_user_id ? (nomeUsuario.get(l.created_by_user_id) ?? null) : null,
+        reversed: l.reversed_at !== null,
+      };
+    }),
+  );
 }
 
 /**
@@ -4105,10 +4199,12 @@ export async function estornarTransferenciaAction(
         target_id: atual.id,
         summary: `Estornou a transferência de ${dinheiro(valorCent / 100)}${atual.fee_entry_id ? " e a tarifa dela" : ""}: ${motivo}`,
       });
-      await tx.cashTransfer.update({
-        where: { id: atual.id },
+      // Guarda contra o estorno duplo: só o primeiro a marcar vence (a leitura acima pode ser de antes do outro).
+      const marcada = await tx.cashTransfer.updateMany({
+        where: { id: atual.id, reversed_at: null },
         data: { reversed_at: agora, reversed_reason: motivo, reversed_by_user_id: ator.id, reversed_operation_key: chave },
       });
+      if (marcada.count === 0) throw new RecusaCaixa(jaEstornada());
       const gravada = await tx.cashTransfer.findFirst({ where: { id: atual.id }, include: COM_TARIFA });
       if (!gravada) throw new Error("Transferência estornada não encontrada.");
       return gravada;
