@@ -67,9 +67,8 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   2.98 decidida: ficam as duas contas (a 4c vale dentro de cada uma).
   **Ao fechar a Entrega 5 (pedido do usuário, 02/12):** tirar carga do C:
   (100% de uso): encerrar daemons órfãos do browser-harness (python "-"),
-  levar `CLAUDE_CODE_TMPDIR`, `TEMP`/`TMP` e o cache do npm para o D:,
-  perfil do Chrome de testes no D: (`scripts/navegador.ts`), e passar ao
-  usuário a exclusão do Defender. Os dois primeiros pedem reiniciar o Claude Code.
+  levar `CLAUDE_CODE_TMPDIR`, `TEMP`/`TMP`, o cache do npm e o perfil do
+  Chrome de testes (`scripts/navegador.ts`) para o D:; exclusão do Defender (usuário).
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
