@@ -4009,7 +4009,8 @@ const TETO_DA_LISTA_DE_TRANSFERENCIAS = 500;
 export async function listarTransferenciasAction(
   db: TenantPrismaClient,
   ator: Ator,
-  input: { de: Date; ate: Date; company_id?: string },
+  // `teto` só existe para o teste provar o corte sem criar 501 transferências; as rotas nunca o passam.
+  input: { de: Date; ate: Date; company_id?: string; teto?: number },
 ): Promise<ActionResult<TransferenciaDaListaView[]>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "ver as transferências");
   if (neg) return neg;
@@ -4041,10 +4042,13 @@ export async function listarTransferenciasAction(
     where: { created_at: { gte: desde, lt: ateInstante }, ...daEmpresa },
     include: COM_TARIFA,
     orderBy: [{ created_at: "desc" }, { id: "desc" }],
-    take: TETO_DA_LISTA_DE_TRANSFERENCIAS,
   });
+  // A visibilidade vem ANTES do teto: o corte nunca troca uma linha que o papel vê por uma que ele não vê.
   const visiveis: typeof linhas = [];
   for (const l of linhas) if (await transferenciaVisivel(db, ator, l)) visiveis.push(l);
+  if (visiveis.length > (input.teto ?? TETO_DA_LISTA_DE_TRANSFERENCIAS)) {
+    return fail("VALIDATION_ERROR", "Muitas transferências no período: reduza o intervalo.", 422, "ate");
+  }
 
   const contaIds = [...new Set(visiveis.flatMap((l) => [l.from_bank_account_id, l.to_bank_account_id]).filter((x): x is string => !!x))];
   const lojaIds = [...new Set(visiveis.flatMap((l) => [l.from_manager_establishment_id, l.to_manager_establishment_id]).filter((x): x is string => !!x))];

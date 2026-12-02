@@ -264,6 +264,9 @@ export async function encerrarLimiteAction(
     if (!dataValida(input.ends_on)) return fail("VALIDATION_ERROR", "Informe uma data de fim válida.", 422, "ends_on");
     fim = diaDeCalendario(input.ends_on);
   }
+  if (fim.getTime() < atual.data.starts_on.getTime() && atual.data.starts_on.getTime() > hojeEmBrasilia().getTime()) {
+    return fail("VALIDATION_ERROR", "Esse limite ainda não começou: para corrigi-lo, mude a data de início.", 422, "ends_on");
+  }
   return gravarMudanca(db, ator, atual.data, { ends_on: fim }, "limite_bancario.encerrar", "Encerrou");
 }
 

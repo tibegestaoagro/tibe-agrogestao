@@ -164,6 +164,12 @@ async function main() {
     check("encerrar misturado com outro campo recusa 422 em encerrar", erroDe(encerrarComCampo, 422, "encerrar"), j(encerrarComCampo.corpo));
     const l3 = await criarLimite(contaL.id, { amount: 700, starts_on: somarDias(hojeStr, 1) });
     check("depois de encerrado hoje, um novo a partir de amanhã vale (futuro)", l3.status === 201 && l3.corpo.data.status === "futuro", j(l3.corpo));
+    const encerraFuturo = await mudarLimite(contaL.id, l3.corpo.data.id, { encerrar: true });
+    check(
+      "encerrar um limite que ainda não começou recusa 422 em ends_on dizendo para mudar a data de início",
+      erroDe(encerraFuturo, 422, "ends_on") && /ainda não começou/.test(encerraFuturo.corpo?.error?.message ?? "") && /data de início/.test(encerraFuturo.corpo?.error?.message ?? ""),
+      j(encerraFuturo.corpo),
+    );
     const fimNoPassado = await mudarLimite(contaL.id, l2.corpo.data.id, { encerrar: true, ends_on: somarDias(hojeStr, -100) });
     check("encerrar com fim antes do início recusa 422 em ends_on", erroDe(fimNoPassado, 422, "ends_on"), j(fimNoPassado.corpo));
     check("não existe apagar: a rota do limite não tem DELETE", !("DELETE" in (await R.limite())));
@@ -269,6 +275,17 @@ async function main() {
       csv.texto.slice(0, 300),
     );
 
+    // A fronteira: -own == limite ainda é "dentro do limite" (trocar <= por < passaria o resto da suíte).
+    const cFront = await mkConta("fronteira", empresa2.id, -100);
+    await dar(cFront.id, 100, somarDias(hojeStr, -1));
+    const dFront = await disponibilidades(`?company_id=${empresa2.id}`);
+    const pFront = ((dFront.corpo?.data?.companies ?? []) as Dado[]).flatMap((x) => x.places).find((p: Dado) => p.id === cFront.id);
+    check(
+      "fronteira_do_limite: conta com -100 e limite 100 é usando_limite, usado 100, disponível 0",
+      pFront?.situation === "usando_limite" && pFront?.used === 100 && pFront?.available === 0 && pFront?.own === -100 && pFront?.limit === 100,
+      j(pFront),
+    );
+
     // ------------------------------------------------------------------ seção 3: o limite nunca bloqueia
     console.log("\n3. o limite nunca bloqueia");
     const transferir = (corpo: Dado) => chamar(tok, R.transferir, "POST", "emporio/cash/transfers", corpo);
@@ -340,6 +357,74 @@ async function main() {
     const empresaAlheia = await listar(`?${periodo}&company_id=${empresaB.id}`);
     check("empresa de outro tenant: 404 em company_id", erroDe(empresaAlheia, 404, "company_id"), j(empresaAlheia.corpo));
     check("nada da lista aparece para outro tenant (a lista vem do client escopado)", itens.every((i) => i.from.bank_account_id !== outroTenantConta.id && i.to.bank_account_id !== outroTenantConta.id));
+
+    // ------------------------------------------------------------------ seção 5: papéis com alcance menor
+    console.log("");
+    console.log("5. papéis com alcance menor");
+    const tokDe = async (u: { email: string }) =>
+      String(((await (await rotaTok.POST(new Request("http://localhost/api/v1/auth/token", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: u.email, password: SENHA }),
+      }))).json()) as Dado)?.data?.access_token ?? "");
+    const mkU = (suf: string, extra: Dado) =>
+      prisma.user.create({ data: { tenant_id: t.id, name: `M154 ${suf}`, email: `m154-${suf}-${stamp}@teste.local`, password_hash: hash, role: "OPERADOR", ...extra } });
+    const gestorU = await mkU("gest", { emporio_role: "gestor", emporio_keys: [] });
+    await prisma.userEstablishment.create({ data: { tenant_id: t.id, user_id: gestorU.id, establishment_id: lojaA.id } });
+    const finU = await mkU("fin", { emporio_role: "financeiro", emporio_keys: [] });
+    const tokGestor = await tokDe(gestorU);
+    const tokFin = await tokDe(finU);
+    const gestorAtor = { id: gestorU.id as string, role: "OPERADOR" as const };
+
+    await mov({ manager_establishment_id: lojaX.id, direction: "entrada", amount: 100, origin: "implantacao", occurred_at: new Date() });
+    const tGerA = await transferir({ operation_key: chave("p1"), from: { manager_establishment_id: lojaA.id }, to: { bank_account_id: cA.id }, amount: 5 });
+    const tGerX = await transferir({ operation_key: chave("p2"), from: { manager_establishment_id: lojaX.id }, to: { bank_account_id: cH.id }, amount: 5 });
+    const tContas = await transferir({ operation_key: chave("p3"), from: { bank_account_id: cA.id }, to: { bank_account_id: cF.id }, amount: 5 });
+    check("fixture: gerência da loja A, gerência da loja X e conta para conta", tGerA.status === 201 && tGerX.status === 201 && tContas.status === 201, j([tGerA.corpo, tGerX.corpo, tContas.corpo]));
+    const idsDe = (r: Resp) => ((r.corpo?.data ?? []) as Dado[]).map((i) => i.id);
+    const doGestor = await chamar(tokGestor, R.transferir, "GET", `emporio/cash/transfers?${periodo}`);
+    check(
+      "gestor_da_loja_ve_so_a_gerencia_da_loja_dele: a transferência da gerência A aparece; a da gerência X e a que sai de conta não",
+      doGestor.status === 200 && idsDe(doGestor).length === 1 && idsDe(doGestor)[0] === tGerA.corpo.data.id,
+      j([doGestor.status, idsDe(doGestor).length]),
+    );
+    const doFin = await chamar(tokFin, R.transferir, "GET", `emporio/cash/transfers?${periodo}`);
+    const idsFin = idsDe(doFin);
+    check(
+      "financeiro_nao_ve_transferencia_que_sai_de_conta: vê as duas gerências (todas as lojas), nenhuma que sai de conta",
+      doFin.status === 200 && idsFin.length === 2 && idsFin.includes(tGerA.corpo.data.id) && idsFin.includes(tGerX.corpo.data.id) && !idsFin.includes(tContas.corpo.data.id),
+      j([doFin.status, idsFin.length]),
+    );
+    const doDono = idsDe(await listar(`?${periodo}`));
+    check("o Dono vê todas, inclusive a que sai de conta", doDono.includes(tContas.corpo.data.id) && doDono.includes(tGerA.corpo.data.id) && doDono.includes(tGerX.corpo.data.id));
+
+    const dispGestor = await chamar(tokGestor, R.disponibilidades, "GET", "emporio/finance/availability");
+    check("gestor_nao_ve_disponibilidades: 403 (o dinheiro das contas é de quem cuida do dinheiro)", dispGestor.status === 403, `${dispGestor.status}`);
+    const dispFin = await chamar(tokFin, R.disponibilidades, "GET", "emporio/finance/availability");
+    const nLugares = (r: Resp) => ((r.corpo?.data?.companies ?? []) as Dado[]).flatMap((x) => x.places).length;
+    check("financeiro vê as disponibilidades de todas as lojas e contas, como o Dono", dispFin.status === 200 && nLugares(dispFin) === nLugares(await disponibilidades()) && nLugares(dispFin) > 0, `${nLugares(dispFin)}`);
+    // Quem tem "dinheiro" (Dono, Gerente geral, Financeiro) vê todas as lojas: não existe papel com dinheiro e alcance parcial.
+    const Disp = await import("@/lib/actions/emporio-relatorios-financeiro");
+    const dispAcao = await Disp.lerDisponibilidadesAction(db, gestorAtor, {});
+    check("a action recusa o gestor com 403 também (a regra não é só da rota)", !dispAcao.ok && dispAcao.status === 403, j(dispAcao));
+
+    // O teto vale sobre o que o papel VÊ, não sobre o que existe.
+    const Caixa = await import("@/lib/actions/emporio-caixa");
+    const de0 = new Date(`${hojeStr}T00:00:00Z`);
+    const donoAtor = { id: ownerRow.id as string, role: "OWNER" as const };
+    const totalDono = (await Caixa.listarTransferenciasAction(db, donoAtor, { de: de0, ate: de0 })) as Dado;
+    const cortado = (await Caixa.listarTransferenciasAction(db, donoAtor, { de: de0, ate: de0, teto: totalDono.data.length - 1 })) as Dado;
+    check(
+      "teto_da_lista: acima do teto recusa 422 em ate, sem truncar em silêncio",
+      !cortado.ok && cortado.status === 422 && cortado.field === "ate" && cortado.message === "Muitas transferências no período: reduza o intervalo.",
+      j(cortado),
+    );
+    const noLimite = (await Caixa.listarTransferenciasAction(db, donoAtor, { de: de0, ate: de0, teto: totalDono.data.length })) as Dado;
+    check("com o teto igual ao total visível, a lista vem inteira", noLimite.ok && noLimite.data.length === totalDono.data.length, j(noLimite).slice(0, 120));
+    const gestorComTeto1 = (await Caixa.listarTransferenciasAction(db, gestorAtor, { de: de0, ate: de0, teto: 1 })) as Dado;
+    check(
+      "o teto conta só o que o gestor vê: com teto 1 e 1 linha visível (entre várias que existem) a lista vem, sem perder a dele",
+      gestorComTeto1.ok && gestorComTeto1.data.length === 1 && gestorComTeto1.data[0].id === tGerA.corpo.data.id,
+      j(gestorComTeto1).slice(0, 160),
+    );
   } finally {
     const { prisma } = await import("@/lib/prisma");
     for (const id of tenantIds) {
