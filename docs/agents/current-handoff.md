@@ -57,11 +57,8 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   Da Mata e Central do Milho; "Max Dias Agromax" em verificação pelo usuário.
   Mensagem com 2.98 a 2.103 enviada pelo usuário à Laiza em 01/12, 14:08.
 
-  **Entrega 3 (cheques): EM PRODUÇÃO desde 01/12** (migração
-  `20261202150000_emporio_cheques` no Neon e merge `fada00e5`, autorizados;
-  Vercel e CI verdes). Plano `2026-12-01-emporio-mestre-entrega-3-cheques.md`
-  (C22 a C27; R1 a R6 em `historico/2026-12.md`). Suítes `m148` a `m150`;
-  roteiro `emporio-cheques`; sobras na dívida 5.37.
+  **Entrega 3 (cheques): EM PRODUÇÃO desde 01/12** (merge `fada00e5`;
+  detalhe em `historico/2026-12.md`; suítes `m148` a `m150`; dívida 5.37).
 
   **Entrega 4a (tesouraria): EM PRODUÇÃO desde 02/12** (migração
   `20261202170000_emporio_tesouraria` e merge `f2ad020b`, autorizados;
