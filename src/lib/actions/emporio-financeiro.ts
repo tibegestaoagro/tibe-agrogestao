@@ -379,18 +379,30 @@ export async function lerResumoHojeAction(
   if (!fiado.ok) return fiado;
   const vencidos = fiado.data.filter((c) => c.overdue_amount > 0);
   // Com filtro de loja: os pedidos pela gaveta daquela loja, mais os pela conta bancária (a conta não é de loja).
-  const pedidos = await db.emporioPaymentRequest.findMany({
+  const pedidosPendentes = await db.emporioPaymentRequest.findMany({
     where: {
       status: "pendente",
-      // Com empresa: o pedido pela gaveta de uma loja dela ou por uma conta dela (o pedido só de cheque não tem origem e fica fora).
-      ...(recorte
-        ? { OR: [{ establishment_id: { in: lojaId ? [lojaId] : [...(lojasDaEmpresa as Set<string>)] } }, { bank_account_id: { in: [...recorte.contas] } }] }
-        : lojaId
-          ? { OR: [{ establishment_id: lojaId }, { establishment_id: null }] }
-          : {}),
+      ...(!recorte && lojaId ? { OR: [{ establishment_id: lojaId }, { establishment_id: null }] } : {}),
     },
-    select: { total: true },
+    select: { total: true, establishment_id: true, bank_account_id: true, entry_ids: true },
   });
+  // Com empresa: o pedido entra pela origem (gaveta de loja dela, conta dela) ou, quando a origem é nula (só cheque, várias
+  // origens), pela loja de algum lançamento que ele paga.
+  let pedidos = pedidosPendentes;
+  if (recorte) {
+    const lojasDoRecorte = new Set<string>(lojaId ? [lojaId] : (lojasDaEmpresa ?? recorte.lojas));
+    const dosLancamentos = await db.financialEntry.findMany({
+      where: { id: { in: [...new Set(pedidosPendentes.flatMap((p) => p.entry_ids))] }, establishment_id: { in: [...lojasDoRecorte] } },
+      select: { id: true },
+    });
+    const idsDaEmpresa = new Set(dosLancamentos.map((e) => e.id));
+    pedidos = pedidosPendentes.filter(
+      (p) =>
+        (p.establishment_id !== null && lojasDoRecorte.has(p.establishment_id)) ||
+        (p.bank_account_id !== null && recorte.contas.has(p.bank_account_id)) ||
+        p.entry_ids.some((id) => idsDaEmpresa.has(id)),
+    );
+  }
   // `unreconciled` (sem carimbo) não filtra por loja de propósito: conta bancária não é de loja.
   const desdeCarimbo = new Date(hoje.getTime() - 30 * DIA_MS);
   const [movsSem, cartoesSem] = await Promise.all([

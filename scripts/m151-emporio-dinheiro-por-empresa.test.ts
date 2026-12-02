@@ -132,9 +132,10 @@ async function main() {
         emporio_other_name: "Fulano",
       } as Dado);
       if (!r.ok) throw new Error(`despesa: ${j(r)}`);
+      return r.data.entry.entry_id as string;
     };
-    await despesa(loja1.id, 30);
-    await despesa(loja2.id, 70);
+    const despesa1 = await despesa(loja1.id, 30);
+    const despesa2 = await despesa(loja2.id, 70);
     const fiado = async (lojaId: string, rotulo: string, valor: number) => {
       const cli = await P.emporioCustomer.create({ data: { tenant_id: t.id, name: `M151 ${rotulo} ${stamp}` } });
       const rt = await Rc.criarContaAReceberAction(db, ator, {
@@ -160,14 +161,11 @@ async function main() {
       P.emporioPaymentRequest.create({
         data: { tenant_id: t.id, status: "pendente", total, entry_ids: [], requested_by_user_id: ownerRow.id, ...extra },
       });
-    let pedidosOk = true;
-    try {
-      await pedido({ bank_account_id: conta1.id }, 3);
-      await pedido({ bank_account_id: conta2.id }, 4);
-    } catch (e) {
-      pedidosOk = false;
-      console.log(`  (pedido de aprovação não montado: ${String(e).slice(0, 160)})`);
-    }
+    await pedido({ bank_account_id: conta1.id }, 3);
+    await pedido({ bank_account_id: conta2.id }, 4);
+    // Pedido pago só com cheque: sem loja nem conta de origem. A empresa vem do lançamento que ele paga.
+    await pedido({ entry_ids: [despesa1] }, 5);
+    await pedido({ entry_ids: [despesa2] }, 6);
 
     // movimento de conta sem carimbo, de empresas diferentes (já entram em `unreconciled` pelas duas entradas acima)
 
@@ -193,11 +191,15 @@ async function main() {
     check("cheques a vencer: só o da loja 1 (11); a completar: só o da loja 1",
       num(h1, "receivables_due.checks.count") === 1 && num(h1, "receivables_due.checks.total") === 11 && num(h1, "checks_to_complete.count") === 1 && num(h1, "checks_to_complete.total") === 11, j(num(h1, "receivables_due.checks")));
     check("linhas sem carimbo: só as da conta 1 (1 de 1000)", num(h1, "unreconciled.count") === 1 && num(h1, "unreconciled.total") === 1000, j(num(h1, "unreconciled")));
-    if (pedidosOk) check("pedidos de aprovação: só o da conta 1 (3)", num(h1, "pending_approvals.count") === 1 && num(h1, "pending_approvals.total") === 3, j(num(h1, "pending_approvals")));
+    check("pedidos de aprovação: o da conta 1 (3) e o só-cheque da despesa da loja 1 (5)", num(h1, "pending_approvals.count") === 2 && num(h1, "pending_approvals.total") === 8, j(num(h1, "pending_approvals")));
+    check("pedido_so_cheque_aparece_na_empresa_da_despesa: sem empresa são 4 pedidos (18)", num(sem, "pending_approvals.count") === 4 && num(sem, "pending_approvals.total") === 18, j(num(sem, "pending_approvals")));
     const h2 = await hojeDe(`?company_id=${empresa2.id}`);
     check("a empresa 2 é o complemento: total 5220, a pagar 70, fiado 60, cheques 22",
       num(h2, "total_balance") === 5220 && num(h2, "payables_due.total") === 70 && num(h2, "receivables_due.fiado.total") === 60 && num(h2, "receivables_due.checks.total") === 22, j(h2.corpo?.data?.receivables_due));
     check("as duas empresas somam o total sem empresa (sem contar duas vezes)", num(h1, "total_balance") + num(h2, "total_balance") === num(sem, "total_balance"));
+    check("pedidos: empresa 1 mais empresa 2 dá o total (contagem e valor)",
+      num(h1, "pending_approvals.count") + num(h2, "pending_approvals.count") === num(sem, "pending_approvals.count") &&
+      num(h1, "pending_approvals.total") + num(h2, "pending_approvals.total") === num(sem, "pending_approvals.total") && num(h2, "pending_approvals.total") === 10, j(num(h2, "pending_approvals")));
     const hLojaFora = await hojeDe(`?company_id=${empresa1Id}&establishment_id=${loja2.id}`);
     check("loja de outra empresa com o filtro: 404 em establishment_id", hLojaFora.status === 404 && hLojaFora.corpo?.error?.field === "establishment_id", `${hLojaFora.status}`);
     const hLojaDela = await hojeDe(`?company_id=${empresa1Id}&establishment_id=${loja1.id}`);
