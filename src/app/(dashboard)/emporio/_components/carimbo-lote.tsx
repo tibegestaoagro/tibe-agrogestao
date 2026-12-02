@@ -71,8 +71,8 @@ export function CarimboLoteBarra() {
     const n = res.data.count;
     aviso.sucesso(
       carimbar
-        ? `${n} ${n === 1 ? "linha carimbada" : "linhas carimbadas"}.`
-        : `${n} ${n === 1 ? "carimbo tirado" : "carimbos tirados"}.`,
+        ? `${n} ${n === 1 ? "linha conferida" : "linhas conferidas"}.`
+        : `${n} ${n === 1 ? "conferência desfeita" : "conferências desfeitas"}.`,
     );
     // O DOM da tabela sobrevive ao refresh: sem desmarcar, o próximo envio levaria as marcas antigas.
     marcarTodas(false);
@@ -92,15 +92,15 @@ export function CarimboLoteBarra() {
           Limpar
         </Button>
         <Button type="button" size="sm" onClick={() => enviar(true)} disabled={pending || quantas === 0}>
-          {pending ? "..." : "Carimbar as marcadas"}
+          {pending ? "..." : "Marcar como conferidas"}
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={() => enviar(false)} disabled={pending || quantas === 0}>
-          Tirar o carimbo das marcadas
+          Desfazer a conferência das marcadas
         </Button>
       </div>
       <p className="text-xs text-texto-secundario">
         O lote vale para movimentos da conta, até {MAXIMO_DO_LOTE} de uma vez. A parcela de cartão não entra: ela se confere
-        pela conferência de cartão. Carimbar à mão grava a origem manual.
+        pela conferência de cartão. O que você confere aqui fica como Conferido à mão.
       </p>
       {recusa && (
         <p role="alert" className="text-sm text-perigo-tinta">

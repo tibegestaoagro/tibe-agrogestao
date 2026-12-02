@@ -55,7 +55,7 @@ export default async function ConciliacaoPage({
         <CabecalhoDaTela
           titulo="Conciliação bancária"
           caminho={caminhoDaTela}
-          ajuda="Compare o extrato OFX do banco com o que o Tibé já lançou. Nada aqui cria lançamento: só liga as duas pontas e carimba."
+          ajuda="Compare o extrato OFX do banco com o que o Tibé já lançou. Nada aqui cria lançamento: só liga as duas pontas e marca como conferido."
         />
         {contas.length === 0 ? (
           <EmptyState titulo="Nenhuma conta bancária">Cadastre uma conta no Caixa para conciliar o extrato dela.</EmptyState>
@@ -90,7 +90,7 @@ export default async function ConciliacaoPage({
       <CabecalhoDaTela
         titulo={`Conciliação: ${conta.name}`}
         caminho={caminhoDaTela}
-        ajuda="Importe o extrato OFX do banco, confirme os pares que o Tibé sugere e confira o saldo. Nada aqui cria lançamento: só liga a linha do banco ao que o Tibé já tem e carimba."
+        ajuda="Importe o extrato OFX do banco, confirme os pares que o Tibé sugere e confira o saldo. Nada aqui cria lançamento: só liga a linha do banco ao que o Tibé já tem e marca como conferido."
         acoes={
           <div className="flex flex-wrap gap-2">
             <ImportarOfxForm contaId={conta.id} contaNome={conta.name} />
@@ -138,7 +138,7 @@ export default async function ConciliacaoPage({
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-texto">No Tibé sem par no banco</h2>
         <p className="text-sm text-texto-secundario">
-          O que o Tibé tem na conta, no período, sem carimbo e que nenhuma linha aberta do banco sugere. Pode ser lançamento
+          O que o Tibé tem na conta, no período, ainda não conferido e que nenhuma linha aberta do banco sugere. Pode ser lançamento
           errado, PIX que não caiu ou extrato ainda não importado.
         </p>
         {sugestoes.ok ? (

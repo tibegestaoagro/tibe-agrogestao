@@ -68,7 +68,7 @@ const ANTIGAS_ESPERADAS: Record<string, string> = {
 /** Decisão 7: âncoras fixas, contrato entre as tarefas. */
 const ANCORAS_FIXAS: Record<string, string[]> = {
   estatisticas: ["visao-geral", "vendas", "dinheiro", "resultado", "imprimir"],
-  dinheiro: ["hoje", "a-receber", "aprovacoes", "conferir-com-o-banco", "conta-a-receber", "previsao", "lancamento-direto", "carimbo-em-lote", "conciliar-extrato-ofx"],
+  dinheiro: ["hoje", "a-receber", "aprovacoes", "conferir-com-o-banco", "conta-a-receber", "previsao", "lancamento-direto", "conferir-em-lote", "conciliar-extrato-ofx"],
   // Documento Mestre, Entrega 2a: estornar um pagamento (A pagar) e um recebimento de fiado.
   "a-pagar": ["contas", "estornar", "despesas-fixas", "vendeu-pagou"],
   fiado: ["estornar-recebimento"],

@@ -25,7 +25,7 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
 
 ## Estado atual
 
-- Atualizado em: 2026-12-01. **Frente em curso: Documento Mestre do Empório**
+- Atualizado em: 2026-12-02. **Frente em curso: Documento Mestre do Empório**
   (Agromax, 30/11; o `.docx` fica fora do git, em
   `docs/ajustes-financeiro-emporio/`, Q411). Desenho:
   [2026-11-30-emporio-financeiro-mestre-design.md](../superpowers/specs/2026-11-30-emporio-financeiro-mestre-design.md)
@@ -33,15 +33,10 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   [2026-11-30-emporio-mestre-roteiro.md](../superpowers/plans/2026-11-30-emporio-mestre-roteiro.md).
   Perguntas da Agromax: dívidas 2.78 a 2.103 (respostas de 01/12 na spec §11).
 
-  **Entrega 1 (empresa e centros de custo): EM PRODUÇÃO desde 01/12**
-  (merge `63f28005`; migração ensaiada antes com rollback sobre os dados reais,
-  porque a CLI da Neon não está autenticada nesta máquina). Em produção: 3
-  empresas, 14 centros por conta, as 5 contas avulsas antigas em "A
-  classificar" (a Agromax reclassifica). Suítes `m137` a `m139`; a `m121`
-  reprova nos 3 primeiros dias do mês (dívida 5.33). **Task 8 (empresa
-  obrigatória, Entrega 1b): EM PRODUÇÃO desde 01/12** (migração
-  `20261202160000_emporio_empresa_obrigatoria`, chave `NO ACTION`, e merge
-  `4a7a1237`, autorizados; Vercel e CI verdes).
+  **Entregas 1 e 1b (empresa e centros de custo, empresa obrigatória): EM
+  PRODUÇÃO desde 01/12** (merges `63f28005` e `4a7a1237`; detalhe em
+  `historico/2026-12.md`). A `m121` reprova nos 3 primeiros dias do mês
+  (dívida 5.33); 5 contas avulsas antigas em "A classificar".
 
   **Entrega 2 inteira (2a, 2b-1, 2b-2): EM PRODUÇÃO desde 01/12** (merges
   `23305691`, `cbdd19ad`, `503ccee3`; detalhe em `historico/2026-12.md`;
@@ -59,16 +54,22 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Entrega 4b (fluxo por dia e recorrentes): EM PRODUÇÃO desde 02/12**
   (migração `20261202180000_emporio_fluxo_e_recorrentes` e merge `0b78a87a`,
   autorizados; Vercel e CI verdes; suítes `m155` a `m157`; dívida 5.39).
-  **Entrega 5 (conciliação, OFX fictícios): PRONTA na branch
-  `emporio-mestre-5`, NÃO em produção** (plano
-  `2026-12-02-emporio-mestre-entrega-5-conciliacao.md`; suítes `m158` a `m160`;
-  juiz 9/10; `test:all` 162/163; ensaio passou; dívida 5.40). **Próximo:**
-  autorização (migração `20261202190000_emporio_conciliacao`, merge, push).
-  2.98 decidida: ficam as duas contas (a 4c vale dentro de cada uma).
-  **Ao fechar a Entrega 5 (pedido do usuário, 02/12):** tirar carga do C:
-  (100% de uso): encerrar daemons órfãos do browser-harness (python "-"),
-  levar `CLAUDE_CODE_TMPDIR`, `TEMP`/`TMP`, o cache do npm e o perfil do
-  Chrome de testes (`scripts/navegador.ts`) para o D:; exclusão do Defender (usuário).
+  **Entrega 5 (conciliação, OFX fictícios): EM PRODUÇÃO desde 02/12**
+  (migração `20261202190000_emporio_conciliacao` e merge `edd680ce`,
+  autorizados; dívida 5.40). 2.98: ficam as duas contas (4c dentro de cada uma).
+  **Disco C: aliviado (02/12):** daemons órfãos encerrados; `TEMP`, `TMP`,
+  `CLAUDE_CODE_TMPDIR`, cache do npm e perfil do Chrome de testes no D:
+  (valem após reiniciar o Claude Code); `scripts/navegador.ts` lê
+  `TIBE_CHROME_PERFIL` (branch `ambiente-e-proximas`, sem merge). Falta o
+  usuário: exclusão do Defender e apagar as pastas velhas do C:.
+  **Termo "carimbo" fora da tela (02/12): pronto na branch
+  `ambiente-e-proximas`, SEM merge** (commit `cb57bc8b`; `tsc`, `check`,
+  `m136` e os roteiros `emporio-conciliacao` e `emporio-ux-onda1` verdes;
+  figura do extrato refeita). Junto: `_limpar-conta-do-seed.ts` apaga numa
+  passada só (`ffadd5ef`; antes, rodar o cenário do manual depois da
+  conciliação travava no CHECK da linha casada).
+  **Próximo:** merge da `ambiente-e-proximas` (precisa de autorização; só
+  texto, sem migração); depois 4c, 6 ou 7.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
@@ -193,8 +194,8 @@ celular. Missões 3 e 4 congeladas no classificador.
 
 ## Últimas rodadas
 
+- 02/12: termo "carimbo" fora da tela (dívida 5.40) e limpeza da conta do seed numa passada; branch `ambiente-e-proximas`, sem merge.
 - 01/12 (3): fatia 2b-1 do Documento Mestre (desconto, encargos, vários meios, lote; Q412) em produção (migração e merge autorizados na conversa).
 - 01/12 (2): Entrega 2a do Documento Mestre (baixa parcial, estorno, saldo negativo) em produção (migração e merge autorizados na conversa); plano da 2b.
 - 01/12: Entrega 1 do Documento Mestre (empresa e centros de custo) em produção (migração e merge autorizados na conversa); auditoria e plano da Entrega 2a.
 - 30/11: limpeza de `docs/` (segue no git; vídeos apagados); Documento Mestre do Empório: diagnóstico, desenho aprovado, roteiro e plano da Entrega 1, dívidas 2.78 a 2.97. Branch `ux-emporio`, sem merge, sem código.
-- 28/11 (2): onda 7 da UX do Empório (manual) em produção (merge e push autorizados na conversa).

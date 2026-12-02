@@ -36,7 +36,9 @@ const CDP = `http://127.0.0.1:${PORTA}`;
 // mesma porta (ver exigirRedirecionamentoNaMesmaPorta).
 const BASE = process.env.TIBE_BASE ?? "http://localhost:3000";
 const PASTA = join(__dirname, "navegador");
-const PERFIL = join(process.env.LOCALAPPDATA ?? join(process.env.HOME ?? ".", ".cache"), "tibe-chrome-testes");
+// TIBE_CHROME_PERFIL tira o perfil do disco do sistema (no desktop, D:\tibe-chrome-testes desde 02/12/2026).
+const PERFIL =
+  process.env.TIBE_CHROME_PERFIL ?? join(process.env.LOCALAPPDATA ?? join(process.env.HOME ?? ".", ".cache"), "tibe-chrome-testes");
 const CHROME = [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
   "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",

@@ -65,13 +65,20 @@ async function lerFks(c: Client): Promise<Fk[]> {
   return r.rows.map((x) => ({ filha: x.filha, coluna: x.coluna, mae: x.mae, acao: x.acao, anulavel: x.anulavel }));
 }
 
-/** Apaga as linhas `ids` de `tabela` e tudo o que depende delas. Devolve quantas linhas saíram. */
-async function apagarComDependentes(c: Client, tabela: string, ids: string[]): Promise<number> {
-  if (ids.length === 0) return 0;
+/**
+ * Apaga as linhas das `raizes` e tudo o que depende delas, numa passada só. Devolve quantas linhas saíram.
+ *
+ * Uma passada para todas as raízes, e não uma por tabela, por causa do SET NULL: a linha do extrato do banco
+ * (Entrega 5) aponta para o movimento com SET NULL e para a conta com CASCADE. Em passadas separadas, a da loja
+ * zerava o `cash_movement_id` de uma linha `casada` que só sairia na passada da conta, e o CHECK
+ * `EmporioBankStatementLine_pair_matches_status` recusava (o `replica` desliga chave estrangeira, não CHECK).
+ */
+async function apagarComDependentes(c: Client, raizes: { tabela: string; ids: string[] }[]): Promise<number> {
+  const fila = raizes.filter((r) => r.ids.length > 0);
+  if (fila.length === 0) return 0;
   const fks = await lerFks(c);
   const apagar = new Map<string, Set<string>>();
   const zerar: { tabela: string; coluna: string; mae: string }[] = [];
-  const fila: { tabela: string; ids: string[] }[] = [{ tabela, ids }];
   while (fila.length > 0) {
     const { tabela: t, ids: lote } = fila.pop()!;
     const ja = apagar.get(t) ?? new Set<string>();
@@ -92,7 +99,8 @@ async function apagarComDependentes(c: Client, tabela: string, ids: string[]): P
   for (const z of zerar) {
     const alvo = apagar.get(z.mae);
     if (!alvo || alvo.size === 0) continue;
-    await c.query(`update ${q(z.tabela)} set ${q(z.coluna)} = null where ${q(z.coluna)} = any($1::text[])`, [[...alvo]]);
+    const saem = [...(apagar.get(z.tabela) ?? [])];
+    await c.query(`update ${q(z.tabela)} set ${q(z.coluna)} = null where ${q(z.coluna)} = any($1::text[]) and not (id = any($2::text[]))`, [[...alvo], saem]);
   }
   let total = 0;
   for (const [t, conj] of apagar) {
@@ -112,13 +120,16 @@ export async function limparForaDaDemonstracao(tenant_id: string): Promise<{ loj
     const lojas = await c.query(`select id from "Establishment" where tenant_id = $1 and not (name = any($2::text[]))`, [tenant_id, LOJAS_DA_DEMONSTRACAO]);
     const clientes = await c.query(`select id from "EmporioCustomer" where tenant_id = $1 and not (name = any($2::text[]))`, [tenant_id, CLIENTES_DA_DEMONSTRACAO]);
     const contas = await c.query(`select id from "BankAccount" where tenant_id = $1 and name <> $2`, [tenant_id, CONTA_DA_DEMONSTRACAO]);
-    let linhas = await apagarComDependentes(c, "Establishment", lojas.rows.map((x) => x.id));
-    linhas += await apagarComDependentes(c, "BankAccount", contas.rows.map((x) => x.id));
     // Apagar a loja leva as partes do rateio dela e deixa o modelo de despesa sem nenhuma
     // (a projecao do Financeiro quebra com isso); e outros cenarios penduram modelos proprios nas lojas da demonstracao.
     const modelos = await c.query(`select id from "FixedExpenseTemplate" where tenant_id = $1 and not (name = any($2::text[]))`, [tenant_id, MODELOS_DA_DEMONSTRACAO]);
-    linhas += await apagarComDependentes(c, "FixedExpenseTemplate", modelos.rows.map((x) => x.id));
-    linhas += await apagarComDependentes(c, "EmporioCustomer", clientes.rows.map((x) => x.id));
+    const ids = (r: { rows: { id: string }[] }) => r.rows.map((x) => x.id);
+    const linhas = await apagarComDependentes(c, [
+      { tabela: "Establishment", ids: ids(lojas) },
+      { tabela: "BankAccount", ids: ids(contas) },
+      { tabela: "FixedExpenseTemplate", ids: ids(modelos) },
+      { tabela: "EmporioCustomer", ids: ids(clientes) },
+    ]);
     await c.query("commit");
     return { lojas: lojas.rowCount ?? 0, clientes: clientes.rowCount ?? 0, contas: contas.rowCount ?? 0, linhas };
   } catch (e) {
