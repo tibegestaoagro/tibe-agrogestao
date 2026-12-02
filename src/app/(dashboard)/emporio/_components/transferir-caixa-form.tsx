@@ -21,11 +21,16 @@ import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { AvisoDeSaldoNegativo, lerSaldoNegativo, type SaldoNegativo } from "./saldo-negativo";
 
 // Ordem visual, de cima para baixo. Os nomes são os da API (`POST cash/transfers`).
-const ORDEM = ["from", "to", "amount", "notes"] as const;
+const ORDEM = ["from", "to", "amount", "fee_amount", "fee_establishment_id", "receipt_ref", "notes"] as const;
 type Campo = (typeof ORDEM)[number];
 
 /** Uma ponta do caixa. `valor` é "gerencia:ID" (a gerência de uma loja) ou "conta:ID", para caber num Select. */
 export type PontaOpcao = { valor: string; rotulo: string };
+
+/** Uma loja que pode levar a despesa da tarifa. */
+export type LojaDaTarifa = { id: string; name: string };
+
+const COMPROVANTE_MAX = 60;
 
 function paraPonta(valor: string): { manager_establishment_id?: string; bank_account_id?: string } {
   const [tipo, id] = [valor.slice(0, valor.indexOf(":")), valor.slice(valor.indexOf(":") + 1)];
@@ -38,8 +43,21 @@ function paraPonta(valor: string): { manager_establishment_id?: string; bank_acc
  * gerente pela sangria ou pelo malote. Não toca no Financeiro: dinheiro só
  * muda de lugar. As contas só aparecem como origem para dono e administrador
  * (a página decide e passa as `origens`).
+ *
+ * Saindo de conta bancária, a tarifa do banco pode ser lançada junto (vira uma despesa paga por aquela conta).
+ * A despesa precisa de uma loja: quando a empresa da conta tem mais de uma, a pessoa escolhe; com uma só, o
+ * servidor usa ela. `lojasDaTarifa` traz, por conta, as lojas da empresa dela (a página resolve, sem somar nada aqui).
  */
-export function TransferirCaixaForm({ origens, destinos }: { origens: PontaOpcao[]; destinos: PontaOpcao[] }) {
+export function TransferirCaixaForm({
+  origens,
+  destinos,
+  lojasDaTarifa = {},
+}: {
+  origens: PontaOpcao[];
+  destinos: PontaOpcao[];
+  /** Por id da conta, as lojas ativas da empresa dela. */
+  lojasDaTarifa?: Record<string, LojaDaTarifa[]>;
+}) {
   const router = useRouter();
   const aviso = useAviso();
   const err = useErrosDeFormulario(ORDEM, "transferir");
@@ -50,7 +68,15 @@ export function TransferirCaixaForm({ origens, destinos }: { origens: PontaOpcao
   const [para, setPara] = useState("");
   const [valor, setValor] = useState("");
   const [obs, setObs] = useState("");
+  const [tarifa, setTarifa] = useState("");
+  const [lojaTarifa, setLojaTarifa] = useState("");
+  const [comprovante, setComprovante] = useState("");
   const [saldoNegativo, setSaldoNegativo] = useState<SaldoNegativo | null>(null);
+
+  // A tarifa é do banco: só existe com a origem em conta. A loja só se escolhe quando a empresa da conta tem mais de uma.
+  const origemEhConta = de.startsWith("conta:");
+  const lojasDaConta = origemEhConta ? (lojasDaTarifa[de.slice("conta:".length)] ?? []) : [];
+  const escolheLojaDaTarifa = lojasDaConta.length > 1;
 
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
@@ -59,6 +85,11 @@ export function TransferirCaixaForm({ origens, destinos }: { origens: PontaOpcao
     else if (para === de) novos.to = "A origem e o destino precisam ser diferentes.";
     const n = lerNumeroBr(valor);
     if (n === null || n <= 0) novos.amount = "O valor da transferência deve ser maior que zero.";
+    const tarifaN = origemEhConta && tarifa.trim() ? lerNumeroBr(tarifa) : null;
+    if (origemEhConta && tarifa.trim() && (tarifaN === null || tarifaN <= 0)) novos.fee_amount = "A tarifa deve ser maior que zero.";
+    if (tarifaN !== null && tarifaN > 0 && escolheLojaDaTarifa && !lojaTarifa) {
+      novos.fee_establishment_id = "Escolha a loja que leva a despesa da tarifa.";
+    }
     if (Object.keys(novos).length > 0 || n === null) {
       err.setGlobal(null);
       err.reprovar(novos);
@@ -66,7 +97,8 @@ export function TransferirCaixaForm({ origens, destinos }: { origens: PontaOpcao
     }
 
     err.limparTudo();
-    const assinatura = JSON.stringify([de, para, n, obs.trim()]);
+    const comTarifa = tarifaN !== null && tarifaN > 0;
+    const assinatura = JSON.stringify([de, para, n, obs.trim(), comTarifa ? tarifaN : null, comTarifa ? lojaTarifa : "", comprovante.trim()]);
     if (chave.current?.assinatura !== assinatura) chave.current = { assinatura, key: crypto.randomUUID() };
     setLoading(true);
     const res = await apiPost("/api/v1/emporio/cash/transfers", {
@@ -75,6 +107,9 @@ export function TransferirCaixaForm({ origens, destinos }: { origens: PontaOpcao
       to: paraPonta(para),
       amount: n,
       notes: obs.trim() || null,
+      fee_amount: comTarifa ? tarifaN : undefined,
+      fee_establishment_id: comTarifa && escolheLojaDaTarifa ? lojaTarifa : undefined,
+      receipt_ref: comprovante.trim() || undefined,
       confirmar_saldo_negativo: saldoNegativo !== null,
     });
     setLoading(false);
@@ -97,6 +132,9 @@ export function TransferirCaixaForm({ origens, destinos }: { origens: PontaOpcao
     setPara("");
     setValor("");
     setObs("");
+    setTarifa("");
+    setLojaTarifa("");
+    setComprovante("");
     router.refresh();
   }
 
@@ -128,6 +166,7 @@ export function TransferirCaixaForm({ origens, destinos }: { origens: PontaOpcao
             value={de}
             onValueChange={(v) => {
               setDe(v);
+              setLojaTarifa("");
               setSaldoNegativo(null);
               err.limparCampo("from");
             }}
@@ -182,6 +221,73 @@ export function TransferirCaixaForm({ origens, destinos }: { origens: PontaOpcao
               setValor(v);
               setSaldoNegativo(null);
               err.limparCampo("amount");
+            }}
+          />
+        )}
+      </Field>
+
+      {origemEhConta && (
+        <Field
+          label="Tarifa do banco (R$)"
+          id={err.idDe("fee_amount")}
+          error={err.erros.fee_amount}
+          hint="Opcional. Sai da mesma conta e vira uma despesa em Tarifas bancárias."
+        >
+          {({ id, ...aria }) => (
+            <MoneyInput
+              id={id}
+              {...aria}
+              value={tarifa}
+              onValueChange={(v) => {
+                setTarifa(v);
+                setSaldoNegativo(null);
+                err.limparCampo("fee_amount");
+              }}
+            />
+          )}
+        </Field>
+      )}
+
+      {origemEhConta && escolheLojaDaTarifa && (
+        <Field
+          label="Loja da tarifa"
+          id={err.idDe("fee_establishment_id")}
+          error={err.erros.fee_establishment_id}
+          hint="Só vale se houver tarifa. A empresa desta conta tem mais de uma loja."
+        >
+          {({ id, ...aria }) => (
+            <Select
+              value={lojaTarifa}
+              onValueChange={(v) => {
+                setLojaTarifa(v);
+                err.limparCampo("fee_establishment_id");
+              }}
+            >
+              <SelectTrigger id={id} {...aria}>
+                <SelectValue placeholder="Escolha a loja" />
+              </SelectTrigger>
+              <SelectContent>
+                {lojasDaConta.map((l) => (
+                  <SelectItem key={l.id} value={l.id}>
+                    {l.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+      )}
+
+      <Field label="Comprovante" id={err.idDe("receipt_ref")} error={err.erros.receipt_ref} hint="Opcional. O número do comprovante do banco.">
+        {({ id, ...aria }) => (
+          <Input
+            id={id}
+            {...aria}
+            value={comprovante}
+            maxLength={COMPROVANTE_MAX}
+            onChange={(e) => {
+              setComprovante(e.target.value);
+              err.limparCampo("receipt_ref");
             }}
           />
         )}

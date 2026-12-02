@@ -32,6 +32,7 @@ const ROTULO_DO_LUGAR = { gaveta: "Gaveta", gerencia: "Com a gerência", conta: 
 export function ExtratoPeriodo({
   loja,
   lugar,
+  lugares = "",
   de,
   ate,
   mostrarFiltroCarimbo = false,
@@ -40,6 +41,8 @@ export function ExtratoPeriodo({
 }: {
   loja: string;
   lugar: string;
+  /** Vários lugares juntos (`tipo:id,tipo:id`), quando o extrato é o consolidado. */
+  lugares?: string;
   de: string;
   ate: string;
   mostrarFiltroCarimbo?: boolean;
@@ -48,7 +51,7 @@ export function ExtratoPeriodo({
   preservar?: Record<string, string | undefined>;
 }) {
   const caminho = "/emporio/caixa";
-  const base = { ...preservar, loja, lugar, carimbo: soSemCarimbo ? "sem" : undefined };
+  const base = { ...preservar, loja, lugar, lugares: lugares || undefined, carimbo: soSemCarimbo ? "sem" : undefined };
   return (
     <div className="space-y-3">
       <PeriodoFiltro caminho={caminho} de={de} ate={ate} extras={base} />
