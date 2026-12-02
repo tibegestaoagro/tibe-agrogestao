@@ -202,9 +202,16 @@ export function lerOfx(conteudo: string): ActionResult<OfxLido> {
     const balance = valorDoOfx(saldoBruto);
     if (balance === "casas") return recusa(`Saldo do arquivo com mais de 2 casas decimais (${saldoBruto}). Nada foi importado.`);
     if (balance === null) return recusa(`Saldo do arquivo inválido (${saldoBruto}).`);
-    const on = saldoDia !== undefined ? dataDoOfx(saldoDia) : (period?.end ?? null);
-    if (!on) return recusa("A data do saldo do arquivo (DTASOF) está inválida.");
-    ledger = { balance, on };
+    // O Bradesco grava <DTASOF>00000000 (OFX real de 02/12/2026): data zerada é "sem data", como a marca ausente.
+    // Sem data nem período, o saldo fica de fora: não há dia para compará-lo, e recusar o arquivo perderia as linhas.
+    const diaDoSaldo = saldoDia !== undefined && !/^0+$/.test(saldoDia.trim()) ? saldoDia : undefined;
+    if (diaDoSaldo === undefined && !period) {
+      ledger = null;
+    } else {
+      const on = diaDoSaldo !== undefined ? dataDoOfx(diaDoSaldo) : (period?.end ?? null);
+      if (!on) return recusa("A data do saldo do arquivo (DTASOF) está inválida.");
+      ledger = { balance, on };
+    }
   }
 
   return ok({ format, account: { acctId: contas[0].acctId, bankId: contas[0].bankId }, period, ledger, transactions: transacoes });

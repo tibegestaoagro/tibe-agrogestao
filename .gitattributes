@@ -1,0 +1,3 @@
+# Os OFX de exemplo sao dado de teste byte a byte: o core.autocrlf do Windows os regravava com CRLF no
+# checkout, e a m158 (que monta a versao CRLF trocando \n por \r\n) passava a gerar \r\r\n e reprovar.
+scripts/fixtures/ofx/*.ofx -text

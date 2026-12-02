@@ -136,6 +136,19 @@ async function main() {
     check("saldo com mais de 2 casas também recusa o arquivo", !saldoCasas.ok && saldoCasas.field === "file" && /2 casas decimais/.test(saldoCasas.message), j(saldoCasas));
     const duasCasas = lerOfx(mini(stmt("20261105", "1.5") + stmt("20261105", "-0,07").replace("X1", "X2")));
     check("1 e 2 casas continuam valendo", duasCasas.ok && duasCasas.data.transactions[0].amount === 1.5 && duasCasas.data.transactions[1].amount === -0.07, j(duasCasas));
+    // O OFX real do Bradesco (02/12/2026) grava <DTASOF>00000000: data zerada é "sem data", não data inválida.
+    const comSaldo = (dtasof: string, periodo: boolean) =>
+      lerOfx(
+        mini(stmt("20261105", "1.00"))
+          .replace("<BANKTRANLIST>", periodo ? "<BANKTRANLIST><DTSTART>20261101<DTEND>20261105" : "<BANKTRANLIST>")
+          .replace("</BANKTRANLIST>", `</BANKTRANLIST><LEDGERBAL><BALAMT>3.820,25<DTASOF>${dtasof}</LEDGERBAL>`),
+      );
+    const zeradaComPeriodo = comSaldo("00000000", true);
+    check("DTASOF 00000000 (Bradesco) com período: o saldo vale no fim do período", zeradaComPeriodo.ok && zeradaComPeriodo.data.ledger?.on === "2026-11-05" && zeradaComPeriodo.data.ledger?.balance === 3820.25, j(zeradaComPeriodo));
+    const zeradaSemPeriodo = comSaldo("00000000", false);
+    check("DTASOF 00000000 sem período: o arquivo entra e o saldo, sem dia, fica de fora", zeradaSemPeriodo.ok && zeradaSemPeriodo.data.ledger === null && zeradaSemPeriodo.data.transactions.length === 1, j(zeradaSemPeriodo));
+    const saldoDia31 = comSaldo("20261131", true);
+    check("DTASOF de dia inexistente continua recusando o arquivo", !saldoDia31.ok && saldoDia31.field === "file" && /DTASOF/.test(saldoDia31.message), j(saldoDia31));
 
     // ------------------------------------------------------------------ o mundo
     const mkTenant = async (nome: string) => {
