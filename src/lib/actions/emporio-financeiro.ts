@@ -10,7 +10,7 @@ import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { dataBr } from "@/lib/emporio/datas";
 import { CATEGORIA_RECEBER_AVULSA } from "@/lib/actions/emporio-receber";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
-import { cruzarLojas, recorteDaEmpresa } from "@/lib/actions/emporio-empresas";
+import { cruzarLojas, recorteDaEmpresa, type RecorteDaEmpresa } from "@/lib/actions/emporio-empresas";
 import {
   entradasAbertas,
   lerDataDaBaixaDoAtor,
@@ -236,6 +236,59 @@ export type ExtratoView = {
   unreconciled_count: number;
   unreconciled_total: number;
 };
+
+/** Quem está do outro lado da linha: o cliente da venda ou do fiado, ou o fornecedor da despesa paga. */
+export type Contraparte = { kind: "cliente" | "fornecedor"; id: string; name: string };
+
+type LugarNomeado = ExtratoView["place"];
+
+export type ExtratoConsolidadoLinhaBase = ExtratoLinhaView & {
+  place: LugarNomeado;
+  counterparty: Contraparte | null;
+  /** A linha de uma transferência cujas duas pontas estão entre os lugares do extrato: fora das entradas e saídas externas. */
+  internal: boolean;
+};
+
+export type ExtratoConsolidadoLinhaView = ExtratoConsolidadoLinhaBase & {
+  /** O saldo do conjunto depois desta linha (saldo inicial somado mais as linhas até aqui). */
+  running_balance: number;
+  /** `running_balance` abaixo de zero. */
+  negative_balance: boolean;
+};
+
+export type ExtratoConsolidadoView = {
+  places: LugarNomeado[];
+  opening_balance: number;
+  closing_balance: number;
+  /** Entradas e saídas externas não contam a transferência interna; `internal` a soma uma vez por transferência. */
+  totals: { inflow_external: number; outflow_external: number; internal: number };
+  lines: ExtratoConsolidadoLinhaView[];
+  /** Só dos lugares que são conta: os movimentos com data depois de hoje. Ficam fora de `lines` e do saldo corrido. */
+  scheduled: ExtratoConsolidadoLinhaBase[];
+};
+
+type MetaDaLinha = { hora: number; cash_transfer_id: string | null; counterparty: Contraparte | null };
+
+type ComContraparte = {
+  sale: { customer_id: string | null; customer: { name: string } | null } | null;
+  financial_payment: {
+    entry: {
+      emporio_customer_id: string | null;
+      emporio_customer: { name: string } | null;
+      emporio_supplier_id: string | null;
+      emporio_supplier: { name: string } | null;
+    } | null;
+  } | null;
+};
+
+/** O cliente da venda; senão o cliente ou o fornecedor do lançamento que a baixa pagou. */
+function contraparteDoMovimento(m: ComContraparte): Contraparte | null {
+  if (m.sale?.customer_id && m.sale.customer) return { kind: "cliente", id: m.sale.customer_id, name: m.sale.customer.name };
+  const e = m.financial_payment?.entry;
+  if (e?.emporio_customer_id && e.emporio_customer) return { kind: "cliente", id: e.emporio_customer_id, name: e.emporio_customer.name };
+  if (e?.emporio_supplier_id && e.emporio_supplier) return { kind: "fornecedor", id: e.emporio_supplier_id, name: e.emporio_supplier.name };
+  return null;
+}
 
 /** A frase do movimento no extrato: as notas, ou o rótulo da origem. O estorno de cartão leva o rótulo na frente do motivo (Q368). */
 function descricaoDoMovimento(m: { origin: string; notes: string | null }): string {
@@ -820,28 +873,32 @@ export async function lerExtratoDaContaAction(
   });
 }
 
+type LugarPermitido = {
+  kind: "conta" | "gaveta" | "gerencia";
+  lugarId: string;
+  campoId: "bank_account_id" | "id";
+  acoesDaLoja: ["vendedor_da_loja" | "gestor_da_loja", "dinheiro"];
+  oQue: string;
+};
+
+type LugarAchado = {
+  conta: { id: string; name: string; bank: string | null } | null;
+  lugar: { kind: "conta" | "gaveta" | "gerencia"; id: string; name: string };
+  ondeMovimentos: { bank_account_id: string } | { establishment_id: string } | { manager_establishment_id: string };
+};
+
 /**
- * O extrato de um lugar do bloco 1 (conta, gaveta ou gerência de uma loja) no
- * período. Conta: movimentos mais parcelas de cartão. Gaveta e gerência: só
- * movimentos, pelo mesmo filtro e pela mesma soma da posição do Hoje, para o
- * fechamento bater com ela. Permissão: conta pede gestor ou dinheiro; gaveta,
- * vendedor da loja ou dinheiro; gerência, gestor da loja ou dinheiro.
+ * O primeiro passo do extrato de um lugar: o tipo, a permissão da ação (403) e o id. A loja do extrato se confere
+ * depois de achá-la, e loja que o ator não vê é 404, como em `lerCaixaAction`: assim o Vendedor da loja A e o
+ * Financeiro recebem a mesma resposta para uma loja de outra conta de cliente.
  */
-export async function lerExtratoAction(
-  db: TenantPrismaClient,
-  ator: Ator,
-  input: { lugar: LugarDoExtrato; de: Date; ate: Date; apenas_sem_carimbo?: boolean; company_id?: string },
-  agora: Date = new Date(),
-): Promise<ActionResult<ExtratoView>> {
-  const kind = input?.lugar?.kind;
+async function permitirLugarDoExtrato(db: TenantPrismaClient, ator: Ator, lugar: LugarDoExtrato | undefined): Promise<ActionResult<LugarPermitido>> {
+  const kind = lugar?.kind;
   if (kind !== "conta" && kind !== "gaveta" && kind !== "gerencia") {
     return fail("VALIDATION_ERROR", "Escolha o lugar: conta, gaveta ou gerência.", 422, "kind");
   }
   const campoId = kind === "conta" ? "bank_account_id" : "id";
-  const lugarId = typeof input.lugar.id === "string" ? input.lugar.id.trim() : "";
-  // Primeiro a ação em si (403); a loja do extrato se confere depois de achá-la, e loja que o ator não vê
-  // é 404, como em `lerCaixaAction`: assim o Vendedor da loja A e o Financeiro recebem a mesma resposta
-  // para uma loja de outra conta de cliente.
+  const lugarId = typeof lugar?.id === "string" ? lugar.id.trim() : "";
   const acoesDaLoja: ["vendedor_da_loja" | "gestor_da_loja", "dinheiro"] = [
     kind === "gaveta" ? "vendedor_da_loja" : "gestor_da_loja",
     "dinheiro",
@@ -855,37 +912,215 @@ export async function lerExtratoAction(
   if (!lugarId) {
     return fail("VALIDATION_ERROR", kind === "conta" ? "Escolha a conta." : "Escolha a loja.", 422, campoId);
   }
-  if (!dataValida(input.de)) return fail("VALIDATION_ERROR", "Informe uma data inicial válida.", 422, "de");
-  if (!dataValida(input.ate)) return fail("VALIDATION_ERROR", "Informe uma data final válida.", 422, "ate");
-  const deDia = diaDeCalendario(input.de);
-  const ateDia = diaDeCalendario(input.ate);
+  return ok({ kind, lugarId, campoId, acoesDaLoja, oQue });
+}
+
+/** O período do extrato: `de` e `ate` são dias de calendário (meia-noite UTC), de até 92 dias. */
+function periodoDoExtrato(de: unknown, ate: unknown): ActionResult<{ deDia: Date; ateDia: Date }> {
+  if (!dataValida(de)) return fail("VALIDATION_ERROR", "Informe uma data inicial válida.", 422, "de");
+  if (!dataValida(ate)) return fail("VALIDATION_ERROR", "Informe uma data final válida.", 422, "ate");
+  const deDia = diaDeCalendario(de);
+  const ateDia = diaDeCalendario(ate);
   if (ateDia.getTime() < deDia.getTime()) {
     return fail("VALIDATION_ERROR", "A data final não pode ser antes da inicial.", 422, "ate");
   }
   if ((ateDia.getTime() - deDia.getTime()) / DIA_MS + 1 > PERIODO_MAXIMO_DIAS) {
     return fail("VALIDATION_ERROR", `O período do extrato é de até ${PERIODO_MAXIMO_DIAS} dias.`, 422, "ate");
   }
+  return ok({ deDia, ateDia });
+}
+
+/** Acha a conta ou a loja do extrato, respeitando o recorte da empresa e o alcance do ator. */
+async function acharLugarDoExtrato(
+  db: TenantPrismaClient,
+  ator: Ator,
+  p: LugarPermitido,
+  recorte: RecorteDaEmpresa | null,
+): Promise<ActionResult<LugarAchado>> {
+  const { kind, lugarId } = p;
+  if (kind === "conta") {
+    const conta = await db.bankAccount.findFirst({ where: { id: lugarId }, select: { id: true, name: true, bank: true } });
+    if (!conta || (recorte && !recorte.contas.has(conta.id))) return fail("NOT_FOUND", "Conta não encontrada.", 404, "bank_account_id");
+    return ok({ conta, lugar: { kind, id: conta.id, name: conta.name }, ondeMovimentos: { bank_account_id: conta.id } });
+  }
+  const loja = await db.establishment.findFirst({ where: { id: lugarId }, select: { id: true, name: true } });
+  if (!loja || (recorte && !recorte.lojas.has(loja.id))) return fail("NOT_FOUND", "Loja não encontrada.", 404, "id");
+  const negLoja = await exigirUma(db, ator, p.acoesDaLoja, p.oQue, loja.id);
+  if (negLoja) return fail("NOT_FOUND", "Loja não encontrada.", 404, "id");
+  return ok({
+    conta: null,
+    lugar: { kind, id: loja.id, name: loja.name },
+    // O mesmo filtro de `saldoDaGaveta` e `saldoDaGerencia`, que alimentam o bloco 1 do Hoje.
+    ondeMovimentos: kind === "gaveta" ? { establishment_id: loja.id } : { manager_establishment_id: loja.id },
+  });
+}
+
+/**
+ * O extrato de um lugar do bloco 1 (conta, gaveta ou gerência de uma loja) no
+ * período. Conta: movimentos mais parcelas de cartão. Gaveta e gerência: só
+ * movimentos, pelo mesmo filtro e pela mesma soma da posição do Hoje, para o
+ * fechamento bater com ela. Permissão: conta pede gestor ou dinheiro; gaveta,
+ * vendedor da loja ou dinheiro; gerência, gestor da loja ou dinheiro.
+ */
+export async function lerExtratoAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: { lugar: LugarDoExtrato; de: Date; ate: Date; apenas_sem_carimbo?: boolean; company_id?: string },
+  agora: Date = new Date(),
+): Promise<ActionResult<ExtratoView>> {
+  const p = await permitirLugarDoExtrato(db, ator, input?.lugar);
+  if (!p.ok) return p;
+  const per = periodoDoExtrato(input.de, input.ate);
+  if (!per.ok) return per;
   const rec = await recorteDaEmpresa(db, input?.company_id);
   if (!rec.ok) return rec;
-  const recorte = rec.data;
-  let conta: { id: string; name: string; bank: string | null } | null = null;
-  let lugar: { kind: "conta" | "gaveta" | "gerencia"; id: string; name: string };
-  let ondeMovimentos: { bank_account_id: string } | { establishment_id: string } | { manager_establishment_id: string };
-  if (kind === "conta") {
-    conta = await db.bankAccount.findFirst({ where: { id: lugarId }, select: { id: true, name: true, bank: true } });
-    if (!conta || (recorte && !recorte.contas.has(conta.id))) return fail("NOT_FOUND", "Conta não encontrada.", 404, "bank_account_id");
-    lugar = { kind, id: conta.id, name: conta.name };
-    ondeMovimentos = { bank_account_id: conta.id };
-  } else {
-    const loja = await db.establishment.findFirst({ where: { id: lugarId }, select: { id: true, name: true } });
-    if (!loja || (recorte && !recorte.lojas.has(loja.id))) return fail("NOT_FOUND", "Loja não encontrada.", 404, "id");
-    const negLoja = await exigirUma(db, ator, acoesDaLoja, oQue, loja.id);
-    if (negLoja) return fail("NOT_FOUND", "Loja não encontrada.", 404, "id");
-    lugar = { kind, id: loja.id, name: loja.name };
-    // O mesmo filtro de `saldoDaGaveta` e `saldoDaGerencia`, que alimentam o bloco 1 do Hoje.
-    ondeMovimentos = kind === "gaveta" ? { establishment_id: loja.id } : { manager_establishment_id: loja.id };
-  }
+  const achado = await acharLugarDoExtrato(db, ator, p.data, rec.data);
+  if (!achado.ok) return achado;
+  const { view } = await calcularExtratoDoLugar(db, achado.data, per.data.deDia, per.data.ateDia, agora, input.apenas_sem_carimbo === true);
+  return ok(view);
+}
 
+export const MAXIMO_DE_LUGARES_DO_EXTRATO = 10;
+
+/** Deixa o `field` da recusa no campo `places` (a permissão, que não é de campo, segue sem ele). */
+const noCampoPlaces = <T>(r: Extract<ActionResult<T>, { ok: false }>): Extract<ActionResult<never>, { ok: false }> =>
+  r.status === 403 ? r : { ...r, field: "places" };
+
+/**
+ * C30: o extrato de vários lugares (até 10: conta, gaveta, gerência). O saldo inicial é a soma; as linhas vêm
+ * mescladas por data e hora, cada uma com o lugar, a contraparte e um saldo corrido consolidado. A transferência
+ * com as DUAS pontas entre os lugares escolhidos aparece nas duas, marcada `internal`, e fica fora das entradas e
+ * saídas externas (soma uma vez em `totals.internal`). Com um lugar só, os números são os de `lerExtratoAction`.
+ * O carimbo de conciliação só aparece: carimbar continua no extrato de um lugar.
+ */
+export async function lerExtratoConsolidadoAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: { lugares: LugarDoExtrato[]; de: Date; ate: Date; company_id?: string },
+  agora: Date = new Date(),
+): Promise<ActionResult<ExtratoConsolidadoView>> {
+  const lista = Array.isArray(input?.lugares) ? input.lugares : [];
+  if (lista.length === 0) return fail("VALIDATION_ERROR", "Escolha ao menos um lugar para o extrato.", 422, "places");
+  if (lista.length > MAXIMO_DE_LUGARES_DO_EXTRATO) {
+    return fail("VALIDATION_ERROR", `O extrato junta até ${MAXIMO_DE_LUGARES_DO_EXTRATO} lugares.`, 422, "places");
+  }
+  const permitidos: LugarPermitido[] = [];
+  const vistos = new Set<string>();
+  for (const l of lista) {
+    const p = await permitirLugarDoExtrato(db, ator, l);
+    if (!p.ok) return noCampoPlaces(p);
+    const chave = `${p.data.kind}:${p.data.lugarId}`;
+    if (vistos.has(chave)) return fail("VALIDATION_ERROR", "O mesmo lugar aparece mais de uma vez.", 422, "places");
+    vistos.add(chave);
+    permitidos.push(p.data);
+  }
+  const per = periodoDoExtrato(input.de, input.ate);
+  if (!per.ok) return per;
+  const rec = await recorteDaEmpresa(db, input?.company_id);
+  if (!rec.ok) return rec;
+  const achados: LugarAchado[] = [];
+  for (const p of permitidos) {
+    const a = await acharLugarDoExtrato(db, ator, p, rec.data);
+    if (!a.ok) return noCampoPlaces(a);
+    achados.push(a.data);
+  }
+  const calculados = await Promise.all(achados.map((a) => calcularExtratoDoLugar(db, a, per.data.deDia, per.data.ateDia, agora, false)));
+
+  // Uma transferência é interna quando as duas pontas dela são lugares do extrato.
+  const escolhidos = new Set(achados.map((a) => `${a.lugar.kind}:${a.lugar.id}`));
+  const idsDeTransferencia = [
+    ...new Set(
+      calculados.flatMap((c) =>
+        [...c.view.lines, ...c.view.scheduled].flatMap((l) => {
+          const id = c.meta.get(l.id)?.cash_transfer_id;
+          return id ? [id] : [];
+        }),
+      ),
+    ),
+  ];
+  const transferencias = idsDeTransferencia.length
+    ? await db.cashTransfer.findMany({
+        where: { id: { in: idsDeTransferencia } },
+        select: {
+          id: true,
+          from_bank_account_id: true,
+          from_manager_establishment_id: true,
+          from_establishment_id: true,
+          to_bank_account_id: true,
+          to_manager_establishment_id: true,
+          to_establishment_id: true,
+        },
+      })
+    : [];
+  const ponta = (conta: string | null, gerencia: string | null, gaveta: string | null) =>
+    conta ? `conta:${conta}` : gerencia ? `gerencia:${gerencia}` : gaveta ? `gaveta:${gaveta}` : null;
+  const internas = new Set(
+    transferencias
+      .filter((t) => {
+        const de = ponta(t.from_bank_account_id, t.from_manager_establishment_id, t.from_establishment_id);
+        const para = ponta(t.to_bank_account_id, t.to_manager_establishment_id, t.to_establishment_id);
+        return de !== null && para !== null && escolhidos.has(de) && escolhidos.has(para);
+      })
+      .map((t) => t.id),
+  );
+
+  type Decorada = { linha: ExtratoConsolidadoLinhaBase; hora: number; grupo: string };
+  const decorar = (c: (typeof calculados)[number], achado: LugarAchado, l: ExtratoLinhaView): Decorada => {
+    const m = c.meta.get(l.id);
+    const interna = !!m?.cash_transfer_id && internas.has(m.cash_transfer_id);
+    return {
+      linha: { ...l, place: achado.lugar, counterparty: m?.counterparty ?? null, internal: interna },
+      hora: m?.hora ?? 0,
+      // O par de uma interna fica junto, com a entrada na frente: o saldo corrido não passa por um falso negativo.
+      grupo: interna && m?.cash_transfer_id ? m.cash_transfer_id : l.id,
+    };
+  };
+  const ordem = (a: Decorada, b: Decorada) =>
+    a.linha.occurred_on.localeCompare(b.linha.occurred_on) ||
+    a.hora - b.hora ||
+    a.grupo.localeCompare(b.grupo) ||
+    (a.linha.direction === b.linha.direction ? 0 : a.linha.direction === "entrada" ? -1 : 1) ||
+    a.linha.id.localeCompare(b.linha.id);
+
+  const doCorpo = calculados.flatMap((c, i) => c.view.lines.map((l) => decorar(c, achados[i], l))).sort(ordem);
+  const dosAgendados = calculados.flatMap((c, i) => c.view.scheduled.map((l) => decorar(c, achados[i], l))).sort(ordem);
+
+  const abertura = calculados.reduce((s, c) => s + centavos(c.view.opening_balance), 0);
+  let corrido = abertura;
+  let entradas = 0;
+  let saidas = 0;
+  let internasTotal = 0;
+  const lines: ExtratoConsolidadoLinhaView[] = doCorpo.map(({ linha }) => {
+    const c = centavos(linha.amount);
+    corrido += linha.direction === "entrada" ? c : -c;
+    if (linha.internal) {
+      // Uma transferência tem duas linhas: conta-se só a que entra.
+      if (linha.direction === "entrada") internasTotal += c;
+    } else if (linha.direction === "entrada") entradas += c;
+    else saidas += c;
+    return { ...linha, running_balance: corrido / 100, negative_balance: corrido < 0 };
+  });
+
+  return ok({
+    places: achados.map((a) => a.lugar),
+    opening_balance: abertura / 100,
+    closing_balance: corrido / 100,
+    totals: { inflow_external: entradas / 100, outflow_external: saidas / 100, internal: internasTotal / 100 },
+    lines,
+    scheduled: dosAgendados.map((d) => d.linha),
+  });
+}
+
+/** O cálculo do extrato de UM lugar já achado; `meta` leva, por linha, a hora, a transferência e a contraparte (o consolidado as usa). */
+async function calcularExtratoDoLugar(
+  db: TenantPrismaClient,
+  achado: LugarAchado,
+  deDia: Date,
+  ateDia: Date,
+  agora: Date,
+  apenasSemCarimbo: boolean,
+): Promise<{ view: ExtratoView; meta: Map<string, MetaDaLinha> }> {
+  const { conta, lugar, ondeMovimentos } = achado;
   const desde = new Date(deDia.getTime() + MEIA_NOITE_SP_EM_UTC_MS);
   const ate = new Date(ateDia.getTime() + DIA_MS + MEIA_NOITE_SP_EM_UTC_MS);
 
@@ -914,6 +1149,7 @@ export async function lerExtratoAction(
         establishment: { select: { name: true } },
         // O PIX e a transferência caem na conta sem loja: a venda diz a loja e o cliente da linha.
         sale: { select: { number: true, customer_id: true, customer: { select: { name: true } }, establishment: { select: { name: true } } } },
+        financial_payment: { select: { entry: { select: { emporio_customer_id: true, emporio_customer: { select: { name: true } }, emporio_supplier_id: true, emporio_supplier: { select: { name: true } } } } } },
       },
       orderBy: [{ occurred_at: "asc" }, { created_at: "asc" }],
     }),
@@ -934,6 +1170,7 @@ export async function lerExtratoAction(
           include: {
             establishment: { select: { name: true } },
             sale: { select: { number: true, customer_id: true, customer: { select: { name: true } }, establishment: { select: { name: true } } } },
+            financial_payment: { select: { entry: { select: { emporio_customer_id: true, emporio_customer: { select: { name: true } }, emporio_supplier_id: true, emporio_supplier: { select: { name: true } } } } } },
           },
           orderBy: [{ occurred_at: "asc" }, { created_at: "asc" }],
         })
@@ -1005,10 +1242,24 @@ export async function lerExtratoAction(
 
   // O total sem carimbo se calcula ANTES do filtro, para o aviso não mudar com ele.
   const semCarimbo = conta ? todas.filter((l) => l.reconciled_at === null) : [];
-  const linhas = input.apenas_sem_carimbo === true ? todas.filter((l) => l.reconciled_at === null) : todas;
+  const linhas = apenasSemCarimbo ? todas.filter((l) => l.reconciled_at === null) : todas;
 
   const variacao = todas.reduce((s, l) => s + (l.direction === "entrada" ? centavos(l.amount) : -centavos(l.amount)), 0);
-  return ok({
+
+  const meta = new Map<string, MetaDaLinha>();
+  for (const m of [...movs, ...agendados]) {
+    meta.set(m.id, { hora: m.occurred_at.getTime(), cash_transfer_id: m.cash_transfer_id, counterparty: contraparteDoMovimento(m) });
+  }
+  // A parcela de cartão não tem hora: no dia, vem depois dos movimentos (como no extrato de um lugar).
+  for (const p of parcelas) {
+    meta.set(p.id, {
+      hora: Number.MAX_SAFE_INTEGER,
+      cash_transfer_id: null,
+      counterparty: p.sale?.customer_id && p.sale.customer ? { kind: "cliente", id: p.sale.customer_id, name: p.sale.customer.name } : null,
+    });
+  }
+
+  const view: ExtratoView = {
     place: lugar,
     account: conta ? { id: conta.id, name: conta.name, bank: conta.bank } : null,
     opening_balance: abertura / 100,
@@ -1017,7 +1268,8 @@ export async function lerExtratoAction(
     closing_balance: (abertura + variacao) / 100,
     unreconciled_count: semCarimbo.length,
     unreconciled_total: semCarimbo.reduce((s, l) => s + centavos(Math.abs(l.amount)), 0) / 100,
-  });
+  };
+  return { view, meta };
 }
 
 type KindDaLinha = "movimento" | "cartao";

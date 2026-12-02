@@ -133,6 +133,7 @@
     "test:m149": "tsx scripts/m149-emporio-cheque-no-fiado.test.ts",
     "test:m150": "tsx scripts/m150-emporio-cheque-repassado.test.ts",
     "test:m151": "tsx scripts/m151-emporio-dinheiro-por-empresa.test.ts",
+    "test:m152": "tsx scripts/m152-emporio-extrato-consolidado.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

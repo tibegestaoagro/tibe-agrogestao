@@ -1,5 +1,6 @@
 import { diaBr, gerarCsv, type ColunaCsv } from "@/lib/csv";
 import type { AReceberPorIdadeView, APagarPorVencimentoCsvView, PosicaoPorLugarView } from "@/lib/actions/emporio-relatorios-financeiro";
+import type { ExtratoConsolidadoView } from "@/lib/actions/emporio-financeiro";
 import type { FluxoProjetadoView } from "@/lib/actions/emporio-projecao";
 
 /** As planilhas dos relatórios do dinheiro (Q269): só montam linhas do que a action já devolveu. */
@@ -59,6 +60,52 @@ export function csvDaPosicaoPorLugar(v: PosicaoPorLugarView): string {
     { titulo: "Saldo", valor: (p) => p.balance },
   ];
   return gerarCsv(colunas, v.places);
+}
+
+/**
+ * C31: o extrato de vários lugares. Uma linha por linha do extrato, e no fim os totais e os saldos (o rótulo na
+ * coluna Descrição; o valor na coluna do que ele é, e as internas na coluna Interna).
+ */
+export function csvDoExtrato(v: ExtratoConsolidadoView): string {
+  type L = {
+    data: string;
+    lugar: string;
+    descricao: string;
+    contraparte: string;
+    entrada: number | null;
+    saida: number | null;
+    saldo: number | null;
+    interna: string | number;
+  };
+  const vazia: L = { data: "", lugar: "", descricao: "", contraparte: "", entrada: null, saida: null, saldo: null, interna: "" };
+  const linhas: L[] = v.lines.map((l) => ({
+    data: diaBr(l.occurred_on),
+    lugar: l.place.name,
+    descricao: l.description,
+    contraparte: l.counterparty?.name ?? "",
+    entrada: l.direction === "entrada" ? l.amount : null,
+    saida: l.direction === "saida" ? l.amount : null,
+    saldo: l.running_balance,
+    interna: l.internal ? "Sim" : "Não",
+  }));
+  linhas.push(
+    { ...vazia, descricao: "Saldo inicial", saldo: v.opening_balance },
+    { ...vazia, descricao: "Entradas externas", entrada: v.totals.inflow_external },
+    { ...vazia, descricao: "Saídas externas", saida: v.totals.outflow_external },
+    { ...vazia, descricao: "Internas", interna: v.totals.internal },
+    { ...vazia, descricao: "Saldo final", saldo: v.closing_balance },
+  );
+  const colunas: ColunaCsv<L>[] = [
+    { titulo: "Data", valor: (l) => l.data },
+    { titulo: "Lugar", valor: (l) => l.lugar },
+    { titulo: "Descrição", valor: (l) => l.descricao },
+    { titulo: "Contraparte", valor: (l) => l.contraparte },
+    { titulo: "Entrada", valor: (l) => l.entrada },
+    { titulo: "Saída", valor: (l) => l.saida },
+    { titulo: "Saldo corrido", valor: (l) => l.saldo },
+    { titulo: "Interna", valor: (l) => l.interna },
+  ];
+  return gerarCsv(colunas, linhas);
 }
 
 export function csvDaProjecao(v: FluxoProjetadoView): string {
