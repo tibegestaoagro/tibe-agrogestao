@@ -3760,7 +3760,10 @@ async function transferenciaGravada(
   return ok(viewDaTransferencia(t, true));
 }
 
-/** Quem enxerga a loja de origem, ou (origem em conta) quem cuida das contas, enxerga a transferência. */
+/**
+ * Quem enxerga a loja de origem, ou (origem em conta) quem vê a conta no extrato (`dinheiro`), enxerga a transferência.
+ * É a regra de VER, a mesma do extrato; a de estornar é `negarEstorno`.
+ */
 async function transferenciaVisivel(
   db: TenantPrismaClient,
   ator: Ator,
@@ -3768,7 +3771,7 @@ async function transferenciaVisivel(
 ): Promise<boolean> {
   const lojaDeOrigem = t.from_establishment_id ?? t.from_manager_establishment_id;
   if (lojaDeOrigem) return lojaVisivel(db, ator, lojaDeOrigem);
-  return pode(await papelDoEmporio(db, ator), "conta");
+  return pode(await papelDoEmporio(db, ator), "dinheiro");
 }
 
 export async function transferirCaixaAction(
@@ -4023,6 +4026,8 @@ export type TransferenciaDaListaView = Omit<TransferenciaView, "replayed"> & {
   created_by_user_id: string | null;
   created_by_name: string | null;
   reversed: boolean;
+  /** Quem vê a transferência nem sempre pode estorná-la: a tela só mostra "Estornar" com isto verdadeiro. */
+  can_reverse: boolean;
 };
 
 const PERIODO_MAXIMO_DA_LISTA_DE_TRANSFERENCIAS = 92;
@@ -4092,10 +4097,14 @@ export async function listarTransferenciasAction(
   const nome = (contaId: string | null, lojaId: string | null) =>
     contaId ? (nomeConta.get(contaId) ?? "Conta") : `Gerência da ${nomeLoja.get(lojaId ?? "") ?? "loja"}`;
 
+  const podeEstornar = new Map<string, boolean>();
+  for (const l of visiveis) podeEstornar.set(l.id, (await negarEstorno(db, ator, l)) === null);
+
   return ok(
     visiveis.map((l) => {
       const { replayed: _replayed, ...v } = viewDaTransferencia(l, false);
       return {
+        can_reverse: podeEstornar.get(l.id) === true,
         ...v,
         occurred_on: new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(l.created_at),
         from_name: nome(l.from_bank_account_id, l.from_manager_establishment_id),
@@ -4106,6 +4115,31 @@ export async function listarTransferenciasAction(
       };
     }),
   );
+}
+
+/**
+ * A regra de ESTORNAR (diferente da de ver a transferência): as mesmas permissões de quem transferiu, porque o estorno
+ * devolve à origem e tira do destino. Devolve a recusa, ou nulo quando pode. A lista a usa para `can_reverse`.
+ */
+async function negarEstorno(
+  db: TenantPrismaClient,
+  ator: Ator,
+  alvo: { from_manager_establishment_id: string | null; to_manager_establishment_id: string | null },
+): Promise<ActionResult<never> | null> {
+  if (alvo.from_manager_establishment_id) {
+    const loja = await acharLojaParaEscrita(db, ator, alvo.from_manager_establishment_id);
+    if (!loja.ok) return loja;
+    const negGestor = await exigir(db, ator, "gestor_da_loja", "levar o dinheiro de volta à gerência", loja.data.id);
+    if (negGestor) return negGestor;
+  } else {
+    const negConta = await exigir(db, ator, "conta", "estornar uma transferência que saiu de uma conta bancária");
+    if (negConta) return negConta;
+  }
+  if (alvo.to_manager_establishment_id) {
+    const negDestino = await exigir(db, ator, "vendedor_da_loja", "tirar o dinheiro da gerência dessa loja", alvo.to_manager_establishment_id);
+    if (negDestino) return negDestino;
+  }
+  return null;
 }
 
 /**
@@ -4145,20 +4179,8 @@ export async function estornarTransferenciaAction(
   const jaEstornada = () => fail("TRANSFER_ALREADY_REVERSED", "Essa transferência já foi estornada.", 409);
   if (alvo.reversed_at) return jaEstornada();
 
-  // As mesmas permissões de quem transferiu: o estorno devolve à origem e tira do destino.
-  if (alvo.from_manager_establishment_id) {
-    const loja = await acharLojaParaEscrita(db, ator, alvo.from_manager_establishment_id);
-    if (!loja.ok) return loja;
-    const negGestor = await exigir(db, ator, "gestor_da_loja", "levar o dinheiro de volta à gerência", loja.data.id);
-    if (negGestor) return negGestor;
-  } else {
-    const negConta = await exigir(db, ator, "conta", "estornar uma transferência que saiu de uma conta bancária");
-    if (negConta) return negConta;
-  }
-  if (alvo.to_manager_establishment_id) {
-    const negDestino = await exigir(db, ator, "vendedor_da_loja", "tirar o dinheiro da gerência dessa loja", alvo.to_manager_establishment_id);
-    if (negDestino) return negDestino;
-  }
+  const negEstorno = await negarEstorno(db, ator, alvo);
+  if (negEstorno) return negEstorno;
 
   try {
     const t = await runSerializableTenantTransaction(db, async (tx) => {

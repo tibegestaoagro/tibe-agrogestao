@@ -50,7 +50,7 @@ export function TransferenciasLista({
       </TableHeader>
       <TableBody>
         {transferencias.map((t) => {
-          const pode = t.from.bank_account_id ? podeEstornarDeConta : podeEstornarDeGerencia;
+          const pode = t.can_reverse && (t.from.bank_account_id ? podeEstornarDeConta : podeEstornarDeGerencia);
           return (
             <TableRow key={t.id}>
               <TableCell>

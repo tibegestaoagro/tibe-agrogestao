@@ -388,13 +388,23 @@ async function main() {
     );
     const doFin = await chamar(tokFin, R.transferir, "GET", `emporio/cash/transfers?${periodo}`);
     const idsFin = idsDe(doFin);
+    const itemFin = (id: string) => ((doFin.corpo?.data ?? []) as Dado[]).find((i) => i.id === id);
     check(
-      "financeiro_nao_ve_transferencia_que_sai_de_conta: vê as duas gerências (todas as lojas), nenhuma que sai de conta",
-      doFin.status === 200 && idsFin.length === 2 && idsFin.includes(tGerA.corpo.data.id) && idsFin.includes(tGerX.corpo.data.id) && !idsFin.includes(tContas.corpo.data.id),
-      j([doFin.status, idsFin.length]),
+      "financeiro_ve_a_transferencia_que_sai_de_conta: vê as duas gerências e a de conta, como o extrato dele, sem poder estornar nenhuma",
+      doFin.status === 200 && idsFin.includes(tGerA.corpo.data.id) && idsFin.includes(tGerX.corpo.data.id) && idsFin.includes(tContas.corpo.data.id) &&
+        itemFin(tContas.corpo.data.id)?.can_reverse === false,
+      j([doFin.status, idsFin.length, itemFin(tContas.corpo.data.id)?.can_reverse]),
     );
+    const estornoFin = await chamar(tokFin, R.estornar, "POST", `emporio/cash/transfers/${tContas.corpo.data.id}/reverse`, { operation_key: chave("p4"), reason: "Teste" }, { id: tContas.corpo.data.id });
+    check("financeiro_tentando_estornar_recebe_a_recusa_de_permissao_de_hoje: 403", estornoFin.status === 403, j([estornoFin.status, estornoFin.corpo]));
     const doDono = idsDe(await listar(`?${periodo}`));
     check("o Dono vê todas, inclusive a que sai de conta", doDono.includes(tContas.corpo.data.id) && doDono.includes(tGerA.corpo.data.id) && doDono.includes(tGerX.corpo.data.id));
+    const listaDono = await listar(`?${periodo}`);
+    check(
+      "o Dono tem can_reverse verdadeiro em todas as que vê",
+      ((listaDono.corpo?.data ?? []) as Dado[]).length > 0 && ((listaDono.corpo?.data ?? []) as Dado[]).every((i) => i.reversed === true || i.can_reverse === true),
+      j(((listaDono.corpo?.data ?? []) as Dado[]).map((i) => [i.can_reverse, i.reversed])),
+    );
 
     const dispGestor = await chamar(tokGestor, R.disponibilidades, "GET", "emporio/finance/availability");
     check("gestor_nao_ve_disponibilidades: 403 (o dinheiro das contas é de quem cuida do dinheiro)", dispGestor.status === 403, `${dispGestor.status}`);

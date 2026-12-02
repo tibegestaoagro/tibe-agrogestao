@@ -1049,9 +1049,12 @@ export async function lerExtratoConsolidadoAction(
           to_bank_account_id: true,
           to_manager_establishment_id: true,
           to_establishment_id: true,
+          reversed_at: true,
         },
       })
     : [];
+  // O estorno grava o par inverso no mesmo instante em que marca `reversed_at`: é assim que se reconhece a linha dele.
+  const instanteDoEstorno = new Map(transferencias.map((t) => [t.id, t.reversed_at ? t.reversed_at.getTime() : null]));
   const ponta = (conta: string | null, gerencia: string | null, gaveta: string | null) =>
     conta ? `conta:${conta}` : gerencia ? `gerencia:${gerencia}` : gaveta ? `gaveta:${gaveta}` : null;
   const internas = new Set(
@@ -1090,12 +1093,17 @@ export async function lerExtratoConsolidadoAction(
   let entradas = 0;
   let saidas = 0;
   let internasTotal = 0;
+  const doCorpoHora = new Map(doCorpo.map((d) => [d.linha.id, d.hora]));
+  const doCorpoTransf = new Map(doCorpo.map((d) => [d.linha.id, d.grupo]));
   const lines: ExtratoConsolidadoLinhaView[] = doCorpo.map(({ linha }) => {
     const c = centavos(linha.amount);
     corrido += linha.direction === "entrada" ? c : -c;
     if (linha.internal) {
-      // Uma transferência tem duas linhas: conta-se só a que entra.
-      if (linha.direction === "entrada") internasTotal += c;
+      // Uma transferência tem duas linhas: conta-se só a que entra. O par do estorno desconta o da original (líquido).
+      if (linha.direction === "entrada") {
+        const doEstorno = doCorpoHora.get(linha.id) === instanteDoEstorno.get(doCorpoTransf.get(linha.id) ?? "");
+        internasTotal += doEstorno ? -c : c;
+      }
     } else if (linha.direction === "entrada") entradas += c;
     else saidas += c;
     return { ...linha, running_balance: corrido / 100, negative_balance: corrido < 0 };

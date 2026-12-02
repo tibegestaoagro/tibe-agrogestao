@@ -247,7 +247,7 @@ function Corpo({ d }: { d: DadosDoRelatorio }) {
         </p>
         <p>
           Saldo de abertura <b>{reaisBr(r.opening_balance)}</b>. Entradas externas <b>{reaisBr(r.totals.inflow_external)}</b>, saídas
-          externas <b>{reaisBr(r.totals.outflow_external)}</b>, transferências internas <b>{reaisBr(r.totals.internal)}</b>. Saldo de
+          externas <b>{reaisBr(r.totals.outflow_external)}</b>, transferências internas (líquido do que foi estornado) <b>{reaisBr(r.totals.internal)}</b>. Saldo de
           fechamento <b>{reaisBr(r.closing_balance)}</b>.
         </p>
         {r.lines.length === 0 ? (

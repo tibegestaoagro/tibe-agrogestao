@@ -15,6 +15,8 @@
  * FICA todo o resto, intacto: orçamentos, clientes, fornecedores, produtos,
  * preços, receitas, produções, implantações e contagens de estoque, contas
  * bancárias, caixas, adquirentes e taxas, franqueados, configurações, usuários.
+ * `EmporioBankLimit` (limite de saldo da conta) é configuração, como a conta
+ * bancária: não é apagado.
  *
  * Como prova: antes de apagar, tira a impressão digital (md5 das linhas) do que
  * deve ficar em CADA tabela da conta; depois, a do que sobrou tem de ser igual.

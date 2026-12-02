@@ -308,6 +308,15 @@ async function main() {
       j(ex2.corpo?.data?.totals),
     );
 
+    check(
+      "transferencia_estornada_na_janela_da_internal_zero: R$ 200 transferidos e estornados (e de novo com tarifa) dão internal 0",
+      ex1.corpo.data.totals.internal === 0 && ex2.corpo.data.totals.internal === 0,
+      `${ex1.corpo?.data?.totals?.internal} ${ex2.corpo?.data?.totals?.internal}`,
+    );
+    const s3 = await transferir({ operation_key: chave("x5"), from: { bank_account_id: contaP.id }, to: { bank_account_id: contaQ.id }, amount: 50 });
+    const ex3 = await extrato();
+    check("transferencia_sem_estorno_segue_dando_o_valor_dela: internal 50 (as estornadas continuam zerando)", s3.status === 201 && ex3.corpo?.data?.totals?.internal === 50, j(ex3.corpo?.data?.totals));
+
     // ------------------------------------------------------------------ seção 9: estorno duplo e teto de aprovação
     console.log("\n9. dois estornos ao mesmo tempo, e a tarifa acima do teto");
     const contaR = await mkConta("conta R", empresa1.id, 1000);
