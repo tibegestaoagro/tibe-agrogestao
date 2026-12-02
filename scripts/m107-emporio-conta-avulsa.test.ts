@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 import { AsyncLocalStorage } from "node:async_hooks";
 import assert from "node:assert/strict";
 
@@ -22,16 +23,17 @@ async function main() {
       ids.push(t.id);
       const db = prismaForTenant(t.id);
       const u = await db.user.create({ data: scoped({ name: "Dono", email: `m107-${suf}-${stamp}@teste.local`, password_hash: "teste", role: "OWNER" }) });
-      const loja = await db.establishment.create({ data: scoped({ name: "Loja" }) });
-      const conta = await db.bankAccount.create({ data: scoped({ name: "Banco" }) });
+      const empresaId = await empresaDeTeste(t.id);
+      const loja = await db.establishment.create({ data: scoped({ company_id: empresaId, name: "Loja" }) });
+      const conta = await db.bankAccount.create({ data: scoped({ company_id: empresaId, name: "Banco" }) });
       const fornecedor = await db.emporioSupplier.create({ data: scoped({ name: "Fornecedor", kind: "externo" }) });
-      return { db, ator: { id: u.id, role: u.role }, loja, conta, fornecedor };
+      return { db, ator: { id: u.id, role: u.role }, loja, conta, fornecedor, empresaId };
     }
     const a = await mundo("A");
     const { centroDeDespesaDeTeste } = await import("./_emporio-centro");
     const centroA = await centroDeDespesaDeTeste(a.db);
     const b = await mundo("B");
-    const loja2 = await a.db.establishment.create({ data: scoped({ name: "Outra loja" }) });
+    const loja2 = await a.db.establishment.create({ data: scoped({ company_id: a.empresaId, name: "Outra loja" }) });
     const gestor = await a.db.user.create({ data: scoped({ name: "Gestor", email: `m107-gestor-${stamp}@teste.local`, password_hash: "teste", role: "OPERADOR", emporio_role: "gestor" }) });
     const atorGestor = { id: gestor.id, role: gestor.role };
     await a.db.userEstablishment.create({ data: scoped({ user_id: gestor.id, establishment_id: a.loja.id }) });

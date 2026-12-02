@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 
 exigirBancoLocal();
 
@@ -123,7 +124,7 @@ async function main() {
     const caixa = (await db.cashRegister.findFirst({ where: { establishment_id: L, number: 1 } })) as Dado;
     const consumidor = (await Cli.garantirConsumidorFinal(db)).id as string;
     const semNome = consumidor;
-    const banco = (await prisma.bankAccount.create({ data: { tenant_id: t.id, name: "M141 Banco" } })).id;
+    const banco = (await prisma.bankAccount.create({ data: { tenant_id: t.id, company_id: await empresaDeTeste(t.id), name: "M141 Banco" } })).id;
     await prisma.cashMovement.create({
       data: { tenant_id: t.id, bank_account_id: banco, direction: "entrada", origin: "implantacao", amount: 100000, occurred_at: new Date() },
     });

@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 
 exigirBancoLocal();
 
@@ -188,7 +189,7 @@ async function secao2() {
     })) === null,
   );
 
-  const loja = await prisma.establishment.create({ data: { tenant_id: A.t.id, name: "M95 Loja" } });
+  const loja = await prisma.establishment.create({ data: { tenant_id: A.t.id, company_id: await empresaDeTeste(A.t.id), name: "M95 Loja" } });
   const compra = await A.db.emporioPurchase.create({
     data: {
       establishment_id: loja.id,

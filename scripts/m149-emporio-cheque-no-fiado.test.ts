@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 
 exigirBancoLocal();
 
@@ -100,7 +101,7 @@ async function main() {
       create: { tenant_id: t.id, fiado_due_days: 30, fiado_block_after_days: 365, fiado_default_limit: null, fiado_collection_message: null, payment_approval_limit: null },
       update: {},
     });
-    const empresa1 = await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: "Empresa 1 M149" } });
+    const empresa1 = { id: await empresaDeTeste(t.id) };
     const loja = await prisma.establishment.create({ data: { tenant_id: t.id, name: "Loja M149", company_id: empresa1.id } });
     const db = prismaForTenant(t.id) as Dado;
     await runSerializableTenantTransaction(db, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));

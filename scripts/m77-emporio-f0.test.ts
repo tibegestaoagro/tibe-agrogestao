@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 import { buildNavItems } from "@/lib/nav";
 
 exigirBancoLocal();
@@ -198,7 +199,7 @@ async function comBanco() {
       const cat = await db.productCategory.create({ data: scoped({ name: "M77 categoria" }) });
       const prod = await db.product.create({ data: scoped({ name: "M77 produto", category_id: cat.id, unit: "saca" }) });
       const fazenda = await db.property.create({ data: scoped({ name: "M77 fazenda" }) });
-      const estab = await db.establishment.create({ data: scoped({ name: "M77 loja", kind: "central" }) });
+      const estab = await db.establishment.create({ data: scoped({ company_id: await empresaDeTeste(A.t.id), name: "M77 loja", kind: "central" }) });
       const base = { product_id: prod.id, movement_type: "compra" as const, quantity: 1, occurred_at: new Date() };
       const tenta = async (extra: Record<string, unknown>) => {
         try {
@@ -227,7 +228,7 @@ async function comBanco() {
       const db = prismaForTenant(C.t.id);
       const cat = await db.productCategory.create({ data: scoped({ name: "M77 cat sal" }) });
       const fazenda = await db.property.create({ data: scoped({ name: "M77 fazenda F" }) });
-      const loja = await db.establishment.create({ data: scoped({ name: "M77 loja L", kind: "central" }) });
+      const loja = await db.establishment.create({ data: scoped({ company_id: await empresaDeTeste(C.t.id), name: "M77 loja L", kind: "central" }) });
       const sal15 = await db.product.create({ data: scoped({ name: "M77 Sal 15", category_id: cat.id, unit: "saca", minimum_stock: 15 }) });
       const sal12 = await db.product.create({ data: scoped({ name: "M77 Sal 12", category_id: cat.id, unit: "saca", minimum_stock: 12 }) });
       const quando = new Date();

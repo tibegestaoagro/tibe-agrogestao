@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 
 exigirBancoLocal();
 
@@ -525,7 +526,7 @@ async function secao5() {
   console.log("\n5. Antecipações: 45 operações (listarAntecipacoesAction, GET emporio/card-anticipations)");
   const An = await import("@/lib/actions/emporio-antecipacao");
   const prisma = await prismaCru();
-  const conta = await prisma.bankAccount.create({ data: { tenant_id: A.tenantId, name: `M125 Conta ${stamp}` } });
+  const conta = await prisma.bankAccount.create({ data: { tenant_id: A.tenantId, company_id: await empresaDeTeste(A.tenantId), name: `M125 Conta ${stamp}` } });
   const base0 = somaDias(HOJE, -60);
   const dia = (k: number) => somaDias(base0, k);
   const ids: string[] = [];

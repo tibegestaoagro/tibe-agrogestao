@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 
 exigirBancoLocal();
 
@@ -351,7 +352,7 @@ async function mundo(prisma: Dado, prismaForTenant: Dado, runSerializableTenantT
   });
   tenantIds.push(t.id);
   await prisma.tenantProfile.create({ data: { tenant_id: t.id, profile_type: "emporio", active: true } });
-  await prisma.establishment.create({ data: { tenant_id: t.id, name: `Loja ${rotulo}` } });
+  await prisma.establishment.create({ data: { tenant_id: t.id, company_id: await empresaDeTeste(t.id), name: `Loja ${rotulo}` } });
   await prisma.tenantFeature.create({ data: { tenant_id: t.id, feature_key: "emporio", enabled: true } });
   await runSerializableTenantTransaction(prismaForTenant(t.id), (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
   const loja = await prisma.establishment.findFirstOrThrow({ where: { tenant_id: t.id } });
@@ -364,7 +365,7 @@ async function mundo(prisma: Dado, prismaForTenant: Dado, runSerializableTenantT
   const financeiro = await mk("fin", "OPERADOR", papelFinanceiro());
   const caixa = await mk("caixa", "OPERADOR", { emporio_role: "caixa", emporio_keys: [] });
   const vendedor = await mk("vend", "OPERADOR", { emporio_role: "vendedor", emporio_keys: [] });
-  const loja2 = await prisma.establishment.create({ data: { tenant_id: t.id, name: `Loja ${rotulo} 2` } });
+  const loja2 = await prisma.establishment.create({ data: { tenant_id: t.id, company_id: await empresaDeTeste(t.id), name: `Loja ${rotulo} 2` } });
   for (const u of [gestor, caixa, vendedor]) {
     await prisma.userEstablishment.create({ data: { tenant_id: t.id, user_id: u.id, establishment_id: loja.id } });
   }

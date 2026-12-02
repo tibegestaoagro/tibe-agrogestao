@@ -1,5 +1,6 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 
 exigirBancoLocal();
 
@@ -89,7 +90,7 @@ async function main() {
     tenantIds.push(t.id);
     await prisma.tenantProfile.create({ data: { tenant_id: t.id, profile_type: "emporio", active: true } });
     await prisma.tenantFeature.create({ data: { tenant_id: t.id, feature_key: "emporio", enabled: true } });
-    const loja = await prisma.establishment.create({ data: { tenant_id: t.id, name: "Loja M142" } });
+    const loja = await prisma.establishment.create({ data: { tenant_id: t.id, company_id: await empresaDeTeste(t.id), name: "Loja M142" } });
     const db = prismaForTenant(t.id) as Dado;
     await runSerializableTenantTransaction(db, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
     const ownerRow = await prisma.user.create({

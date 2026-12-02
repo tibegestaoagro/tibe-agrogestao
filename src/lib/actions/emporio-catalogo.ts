@@ -10,7 +10,6 @@ import { cnpjValido, normalizarCnpj, UFS } from "@/lib/contatos/cadastro";
 import { runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { proximoNumero } from "@/lib/emporio/numeracao";
 import { empresaParaCadastro, empresaParaTroca, RecusaDeEmpresa, type TxEmpresa } from "@/lib/actions/emporio-empresas";
-import { garantirEstruturaDoEmporio } from "@/lib/emporio/estrutura";
 import { digitoVerificadorEan, normalizarCodigoDeBarras } from "@/lib/emporio/codigo-de-barras";
 import type { AppUserRole } from "@/types/next-auth";
 
@@ -362,7 +361,7 @@ export async function criarEstabelecimentoAction(
     const e = await db.$transaction(async (tx) => {
       const empresa = await empresaParaCadastro(tx as unknown as TxEmpresa, input.company_id);
       if (!empresa.ok) throw new RecusaDeEmpresa(empresa);
-      let criada = await tx.establishment.create({
+      const criada = await tx.establishment.create({
         data: scoped({
           company_id: empresa.data,
           name: v.data.name as string,
@@ -386,11 +385,6 @@ export async function criarEstabelecimentoAction(
       await tx.cashRegister.create({
         data: scoped({ establishment_id: criada.id, number: 1, created_by_user_id: ator.id }),
       });
-      if (empresa.data === null) {
-        // A primeira loja da conta: a estrutura nasce agora e aponta esta loja (e as contas soltas) para a empresa.
-        await garantirEstruturaDoEmporio(tx as unknown as TxEmpresa);
-        criada = await tx.establishment.findFirstOrThrow({ where: { id: criada.id }, include: INCLUDE_LOJA });
-      }
       await registrarNoHistorico(tx, ator, {
         action: "estabelecimento.criar",
         establishment_id: criada.id,
