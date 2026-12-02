@@ -3,7 +3,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { fail, ok, type ActionResult } from "@/lib/actions/types";
 import { exigir } from "@/lib/emporio/papel";
-import { dinheiro } from "@/lib/emporio/historico";
+import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
+import { decToNum } from "@/lib/serialize";
 import { idDoCentroDeSistema, empresaUnica } from "@/lib/emporio/estrutura";
 import { temBaixaViva } from "@/lib/emporio/baixas";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
@@ -210,12 +211,18 @@ export async function transferirEntreEmpresasAction(
         tarifaCent,
         feeEstablishmentId: input.fee_establishment_id,
         confirmarSaldoNegativo: input.confirmar_saldo_negativo,
-        historico: (nomeDe, nomePara) => ({
-          action: "entre_empresas.transferir",
-          summary: `Transferiu ${dinheiro(valorCent / 100)} da ${de.name} (${nomeDe}) para a ${para.name} (${nomePara}), ${
-            input.obrigacao_de_devolver ? `com obrigação de devolver em ${parcelas.length} ${parcelas.length === 1 ? "parcela" : "parcelas"}` : "sem obrigação de devolver"
-          }${comprovante ? ` (comprovante ${comprovante})` : ""}`,
-        }),
+        historico: null,
+      });
+      const contas = await tx.bankAccount.findMany({ where: { id: { in: [deId, paraId] } }, select: { id: true, name: true } });
+      const nomeDe = contas.find((c) => c.id === deId)?.name ?? "";
+      const nomePara = contas.find((c) => c.id === paraId)?.name ?? "";
+      await registrarNoHistorico(tx, ator, {
+        action: "entre_empresas.transferir",
+        target_type: "caixa",
+        target_id: t.id,
+        summary: `Transferiu ${dinheiro(valorCent / 100)} da ${de.name} (conta ${nomeDe}) para a ${para.name} (conta ${nomePara}), ${
+          input.obrigacao_de_devolver ? `com obrigação de devolver em ${parcelas.length} ${parcelas.length === 1 ? "parcela" : "parcelas"}` : "sem obrigação de devolver"
+        }${comprovante ? ` (comprovante ${comprovante})` : ""}`,
       });
       if (input.obrigacao_de_devolver) {
         await gravarTitulosEspelhados(tx, { transferId: t.id, de, para, parcelas, notas, deNome: de.name, paraNome: para.name });
@@ -350,17 +357,20 @@ export async function estornarTransferenciaEntreEmpresasAction(
         }
       }
       const nomes = empresas.ok ? `${empresas.data.de.name} e ${empresas.data.para.name}` : "as duas empresas";
-      await gravarEstornoDeTransferenciaNaTx(tx, ator, {
+      const estornada = await gravarEstornoDeTransferenciaNaTx(tx, ator, {
         alvoId: alvo.id,
         motivo,
         chave,
         confirmarSaldoNegativo: input.confirmar_saldo_negativo,
-        historico: ({ valorCent, comTarifa }) => ({
-          action: "entre_empresas.estornar_transferencia",
-          summary: `Estornou a transferência de ${dinheiro(valorCent / 100)} entre ${nomes}${comTarifa ? " e a tarifa dela" : ""}${
-            titulos.length > 0 ? `, cancelando os ${titulos.length} títulos` : ""
-          }: ${motivo}`,
-        }),
+        historico: null,
+      });
+      await registrarNoHistorico(tx, ator, {
+        action: "entre_empresas.estornar_transferencia",
+        target_type: "caixa",
+        target_id: alvo.id,
+        summary: `Estornou a transferência de ${dinheiro((decToNum(estornada.amount) ?? 0))} entre ${nomes}${estornada.fee_entry_id ? " e a tarifa dela" : ""}${
+          titulos.length > 0 ? `, cancelando os ${titulos.length} títulos` : ""
+        }: ${motivo}`,
       });
       const nota = `Cancelado: estorno da transferência (${motivo})`;
       for (const t of titulos) {

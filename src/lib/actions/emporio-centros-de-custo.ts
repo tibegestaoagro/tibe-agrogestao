@@ -7,6 +7,7 @@ import { runSerializableTenantTransaction } from "@/lib/financial";
 import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { garantirEstruturaDoEmporio } from "@/lib/emporio/estrutura";
+import { recusaDeTituloEntreEmpresas } from "@/lib/emporio/entre-empresas";
 import { proximoNumero } from "@/lib/emporio/numeracao";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 
@@ -602,6 +603,9 @@ export async function reclassificarLancamentoAction(
       select: { id: true, entry_type: true, category: true, establishment_id: true, emporio_manual_description: true, emporio_cost_center: { select: { code: true, name: true } } },
     });
     if (!lanc) return NAO_E_LANCAMENTO();
+    // C55: o título entre empresas fica no nó de sistema; sair dele o faria contar nos relatórios por centro.
+    const entreEmpresas = await recusaDeTituloEntreEmpresas(tx, [lanc.id], "entry_id");
+    if (entreEmpresas) return entreEmpresas;
     const recusa = await exigirFolhaAtiva(tx, centroId, lanc.entry_type === "expense" ? "despesa" : "receita");
     if (recusa) return recusa;
     const novo = await tx.emporioCostCenter.findFirstOrThrow({ where: { id: centroId }, select: { id: true, code: true, name: true } });
@@ -677,6 +681,8 @@ export async function sobrescreverClassificacaoAction(
       select: { id: true, entry_type: true, category: true, establishment_id: true, emporio_manual_description: true },
     });
     if (!lanc) return NAO_E_LANCAMENTO();
+    const entreEmpresas = await recusaDeTituloEntreEmpresas(tx, [lanc.id], "entry_id");
+    if (entreEmpresas) return entreEmpresas;
     if (lanc.entry_type !== "expense") {
       return fail("TYPE_MISMATCH", "Só despesa tem classificação.", 409, "entry_id");
     }

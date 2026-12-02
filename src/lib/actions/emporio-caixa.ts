@@ -3780,6 +3780,9 @@ async function transferenciaVisivel(
 
 export type PontaResolvida = { gerenciaId: string | null; contaId: string | null };
 
+/** O motivo de o Caixa não estornar a transferência entre empresas (a lista e a recusa dizem o mesmo). */
+export const MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA = "Esta transferência é entre empresas: estorne em Transferir entre empresas, no Caixa.";
+
 /** A frase da C52: a transferência do Caixa não atravessa empresas. */
 export const FRASE_ENTRE_EMPRESAS = "Entre empresas, use Transferir entre empresas, no Caixa.";
 
@@ -3801,7 +3804,8 @@ export async function gravarTransferenciaNaTx(
     tarifaCent: number;
     feeEstablishmentId?: string | null;
     confirmarSaldoNegativo?: boolean;
-    historico: (de: string, para: string) => { action: AcaoDoHistorico; summary: string; establishment_id?: string | null };
+    /** Nulo: quem chama grava o Histórico por conta própria, na mesma transação (a transferência entre empresas). */
+    historico: ((de: string, para: string) => { action: AcaoDoHistorico; summary: string; establishment_id?: string | null }) | null;
   },
 ) {
   const origem = { data: p.origem };
@@ -3910,17 +3914,19 @@ export async function gravarTransferenciaNaTx(
     gerenciaId
       ? `gerência da ${(await tx.establishment.findFirst({ where: { id: gerenciaId }, select: { name: true } }))?.name ?? "loja"}`
       : `conta ${(await tx.bankAccount.findFirst({ where: { id: contaId as string }, select: { name: true } }))?.name ?? ""}`.trim();
-  const frase = p.historico(
-    await nomeDe(origem.data.gerenciaId, origem.data.contaId),
-    await nomeDe(destino.data.gerenciaId, destino.data.contaId),
-  );
-  await registrarNoHistorico(tx, ator, {
-    action: frase.action,
-    establishment_id: frase.establishment_id ?? null,
-    target_type: "caixa",
-    target_id: transf.id,
-    summary: frase.summary,
-  });
+  if (p.historico) {
+    const frase = p.historico(
+      await nomeDe(origem.data.gerenciaId, origem.data.contaId),
+      await nomeDe(destino.data.gerenciaId, destino.data.contaId),
+    );
+    await registrarNoHistorico(tx, ator, {
+      action: frase.action,
+      establishment_id: frase.establishment_id ?? null,
+      target_type: "caixa",
+      target_id: transf.id,
+      summary: frase.summary,
+    });
+  }
   if (tarifaCent > 0 && lojaDaTarifa) {
     // A tarifa é uma saída direta da conta de origem, no nó de tarifas; o saldo já foi conferido com ela somada.
     try {
@@ -4085,6 +4091,8 @@ export type TransferenciaDaListaView = Omit<TransferenciaView, "replayed"> & {
   reversed: boolean;
   /** Quem vê a transferência nem sempre pode estorná-la: a tela só mostra "Estornar" com isto verdadeiro. */
   can_reverse: boolean;
+  /** Transferência entre empresas: o porquê de `can_reverse` ser falso (nulo nas demais). */
+  reverse_blocked_reason: string | null;
 };
 
 const PERIODO_MAXIMO_DA_LISTA_DE_TRANSFERENCIAS = 92;
@@ -4155,13 +4163,19 @@ export async function listarTransferenciasAction(
     contaId ? (nomeConta.get(contaId) ?? "Conta") : `Gerência da ${nomeLoja.get(lojaId ?? "") ?? "loja"}`;
 
   const podeEstornar = new Map<string, boolean>();
-  for (const l of visiveis) podeEstornar.set(l.id, (await negarEstorno(db, ator, l)) === null);
+  const entreEmpresas = new Set<string>();
+  for (const l of visiveis) {
+    // A transferência entre empresas deixa títulos espelhados: o Caixa não a estorna (a action recusa).
+    if (await transferenciaEhEntreEmpresas(db, l)) entreEmpresas.add(l.id);
+    podeEstornar.set(l.id, !entreEmpresas.has(l.id) && (await negarEstorno(db, ator, l)) === null);
+  }
 
   return ok(
     visiveis.map((l) => {
       const { replayed: _replayed, ...v } = viewDaTransferencia(l, false);
       return {
         can_reverse: podeEstornar.get(l.id) === true,
+        reverse_blocked_reason: entreEmpresas.has(l.id) ? MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA : null,
         ...v,
         occurred_on: new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(l.created_at),
         from_name: nome(l.from_bank_account_id, l.from_manager_establishment_id),
@@ -4229,7 +4243,8 @@ export async function gravarEstornoDeTransferenciaNaTx(
     motivo: string;
     chave: string;
     confirmarSaldoNegativo?: boolean;
-    historico: (t: { valorCent: number; comTarifa: boolean; lojaId: string | null }) => { action: AcaoDoHistorico; summary: string };
+    /** Nulo: quem chama grava o Histórico por conta própria, na mesma transação (a transferência entre empresas). */
+    historico: ((t: { valorCent: number; comTarifa: boolean; lojaId: string | null }) => { action: AcaoDoHistorico; summary: string }) | null;
   },
 ) {
   const alvo = { id: p.alvoId };
@@ -4298,14 +4313,16 @@ export async function gravarEstornoDeTransferenciaNaTx(
   }
 
   const lojaDoHistorico = atual.from_manager_establishment_id ?? atual.to_manager_establishment_id;
-  const frase = p.historico({ valorCent, comTarifa: !!atual.fee_entry_id, lojaId: lojaDoHistorico });
-  await registrarNoHistorico(tx, ator, {
-    action: frase.action,
-    establishment_id: lojaDoHistorico,
-    target_type: "caixa",
-    target_id: atual.id,
-    summary: frase.summary,
-  });
+  if (p.historico) {
+    const frase = p.historico({ valorCent, comTarifa: !!atual.fee_entry_id, lojaId: lojaDoHistorico });
+    await registrarNoHistorico(tx, ator, {
+      action: frase.action,
+      establishment_id: lojaDoHistorico,
+      target_type: "caixa",
+      target_id: atual.id,
+      summary: frase.summary,
+    });
+  }
   // Guarda contra o estorno duplo: só o primeiro a marcar vence (a leitura acima pode ser de antes do outro).
   const marcada = await tx.cashTransfer.updateMany({
     where: { id: atual.id, reversed_at: null },
@@ -4343,7 +4360,7 @@ export async function estornarTransferenciaAction(
   if (!alvo || !(await transferenciaVisivel(db, ator, alvo))) return NAO_ACHADO("Transferência", "id");
   // A transferência entre empresas deixa títulos espelhados: só se estorna por `estornarTransferenciaEntreEmpresasAction`.
   if (await transferenciaEhEntreEmpresas(db, alvo)) {
-    return fail("EMPRESAS_DIFERENTES", "Esta transferência é entre empresas: estorne em Transferir entre empresas, no Caixa.", 409, "id");
+    return fail("EMPRESAS_DIFERENTES", MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA, 409, "id");
   }
 
   const repetida = async (): Promise<ActionResult<TransferenciaView> | null> => {

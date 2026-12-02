@@ -440,6 +440,36 @@ async function main() {
       j(he.corpo),
     );
     check("os saldos voltaram ao que eram antes da transferência de hoje", (await saldo(c1b.id)) === saldoC1bAntes && (await saldo(c1.id)) === saldoC1HojeAntes);
+
+    // ------------------------------------------------------------------ 16: correção da rodada 1
+    console.log("\n16. reclassificar, exceção e a lista de transferências");
+    const { reclassificarLancamentoAction, sobrescreverClassificacaoAction } = await import("@/lib/actions/emporio-centros-de-custo");
+    const { listarTransferenciasAction } = await import("@/lib/actions/emporio-caixa");
+    const recVivo = i1.corpo?.data?.receivable_ids?.[0] as string;
+    const pagVivo = i1.corpo?.data?.payable_ids?.[0] as string;
+    const folhaReceita = (await P.emporioCostCenter.findFirst({ where: { tenant_id: t.id, system_key: "receitas_a_classificar" } })).id as string;
+    const folhaDespesa = (await P.emporioCostCenter.findFirst({ where: { tenant_id: t.id, system_key: "a_classificar" } })).id as string;
+    const reRec = await reclassificarLancamentoAction(db, owner, recVivo, { cost_center_id: folhaReceita });
+    const rePag = await reclassificarLancamentoAction(db, owner, pagVivo, { cost_center_id: folhaDespesa });
+    check("reclassificar_titulo_entre_empresas_recusa: a receber e a pagar, 409 TITULO_ENTRE_EMPRESAS em entry_id", !reRec.ok && reRec.code === "TITULO_ENTRE_EMPRESAS" && reRec.status === 409 && reRec.field === "entry_id" && !rePag.ok && rePag.code === "TITULO_ENTRE_EMPRESAS", j([reRec, rePag]));
+    const nosDepois = (await P.financialEntry.findMany({ where: { id: { in: [recVivo, pagVivo] } }, select: { id: true, emporio_cost_center_id: true } })) as Dado[];
+    check("e os títulos seguem nos nós de sistema", nosDepois.find((x) => x.id === recVivo)?.emporio_cost_center_id === noReceber && nosDepois.find((x) => x.id === pagVivo)?.emporio_cost_center_id === noPagar);
+    const exc = await sobrescreverClassificacaoAction(db, owner, pagVivo, { behavior: "fixo", reason: "teste" });
+    check("excecao_de_classificacao_em_titulo_entre_empresas_recusa: 409 TITULO_ENTRE_EMPRESAS", !exc.ok && exc.code === "TITULO_ENTRE_EMPRESAS" && exc.status === 409, j(exc));
+    check("nada foi gravado na exceção", (await P.financialEntry.findFirst({ where: { id: pagVivo } })).emporio_override_reason === null);
+
+    const dia = (k: number) => new Date(`${somaDias(k)}T00:00:00Z`);
+    const lista = await listarTransferenciasAction(db, owner, { de: dia(-1), ate: dia(1) });
+    const item = (id: string) => (lista.ok ? (lista.data as Dado[]).find((x) => x.id === id) : undefined);
+    const itemEntre = item(i1.corpo?.data?.transfer_id);
+    const itemComum = item(dentro.corpo?.data?.id);
+    check(
+      "lista_de_transferencias_nao_oferece_estornar_entre_empresas: can_reverse falso e motivo em português",
+      lista.ok && itemEntre?.can_reverse === false && itemEntre?.reverse_blocked_reason === "Esta transferência é entre empresas: estorne em Transferir entre empresas, no Caixa.",
+      j(itemEntre),
+    );
+    check("a recusa do estorno diz a mesma frase", viaAntiga.corpo?.error?.message === itemEntre?.reverse_blocked_reason, j(viaAntiga.corpo));
+    check("a transferência comum segue com can_reverse verdadeiro e sem motivo", itemComum?.can_reverse === true && itemComum?.reverse_blocked_reason === null, j(itemComum));
   } finally {
     for (const id of tenantIds) {
       try {
