@@ -6,6 +6,8 @@ import { veAPagina } from "@/lib/emporio/paginas";
 import { lojasDoAtor } from "@/lib/actions/emporio-catalogo";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { AGRUPAMENTOS_DO_FLUXO, type AgrupamentoDoFluxo } from "@/lib/emporio/projecao";
+import { lerEmpresaDaUrl } from "../_components/empresa-da-url";
 import {
   abaDaEstatistica,
   atalhosDasEstatisticas,
@@ -46,11 +48,14 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
   // A loja do topo (a da URL, a do cookie ou "" = Todas as minhas lojas), sempre ao alcance de quem olha.
   const { lojas, loja } = await lerLojaDoTopo(db, user, um(sp.loja));
 
-  const dias = um(sp.dias) === "60" ? 60 : um(sp.dias) === "90" ? 90 : 30;
+  const agruparPedido = um(sp.agrupar);
+  const agrupar: AgrupamentoDoFluxo = (AGRUPAMENTOS_DO_FLUXO as readonly string[]).includes(agruparPedido)
+    ? (agruparPedido as AgrupamentoDoFluxo)
+    : "dia";
   const abc = um(sp.abc);
   const medida = um(sp.medida);
   const manter =
-    aba === "dinheiro" ? { dias: um(sp.dias) } : aba === "vendas" ? { abc, medida } : aba === "imprimir" ? { medida } : {};
+    aba === "dinheiro" ? { agrupar: agruparPedido, empresa: um(sp.empresa) } : aba === "vendas" ? { abc, medida } : aba === "imprimir" ? { medida } : {};
 
   const hrefDaAba = (valor: string) => {
     const q = new URLSearchParams({ aba: valor });
@@ -73,6 +78,10 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
   // Um ator com uma loja só no alcance vê o resultado detalhado dela, sem escolher.
   const lojaDoResultado = loja || (lojas.length === 1 ? lojas[0].id : "");
 
+  // A empresa da URL só vale se a conta a tem; o fluxo de caixa a manda ao servidor como `company_id`.
+  const { empresas: empresasDaConta, empresa } =
+    aba === "dinheiro" ? await lerEmpresaDaUrl(db, user, sp.empresa) : { empresas: [], empresa: "" };
+
   let conteudo: React.ReactNode;
   if (lojas.length === 0) {
     conteudo = <EmptyState titulo="Nenhuma loja disponível">Cadastre uma loja em Lojas para ver as estatísticas.</EmptyState>;
@@ -88,7 +97,9 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
         ate={periodo.ate}
         periodoNaUrl={periodoNaUrl}
         loja={loja}
-        dias={dias}
+        agrupar={agrupar}
+        empresas={empresasDaConta}
+        empresa={empresa}
       />
     );
   } else if (aba === "resultado") {
