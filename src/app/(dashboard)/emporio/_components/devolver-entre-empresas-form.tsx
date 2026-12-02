@@ -133,7 +133,7 @@ export function DevolverEntreEmpresasForm({
       focarCampoId={err.focarCampoId}
       tentativa={err.tentativa}
     >
-      {saldoNegativo && <AvisoDeSaldoNegativo saldo={saldoNegativo} depoisDe="transferência" />}
+      {saldoNegativo && <AvisoDeSaldoNegativo saldo={saldoNegativo} depoisDe="devolução" />}
 
       <Field label="Conta de saída (de quem deve)" required id={err.idDe("from_bank_account_id")} error={err.erros.from_bank_account_id}>
         {({ id, ...aria }) => (

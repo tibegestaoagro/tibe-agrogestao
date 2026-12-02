@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
-import { listarContasAction, lerCaixaAction, listarBoletosAction } from "@/lib/actions/emporio-caixa";
+import { listarContasAction, lerCaixaAction, listarBoletosAction, transferenciaEhEntreEmpresas } from "@/lib/actions/emporio-caixa";
 import { listarEntregasAction } from "@/lib/actions/emporio-turno";
 import { estadoDaParcela } from "@/lib/actions/emporio-conferencia-cartao";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
@@ -125,6 +125,13 @@ export default async function CaixaPage({
   const caixa = caixaRes.ok
     ? caixaRes.data
     : { drawers: [], accounts: [], card_receivables: [], checks: [], movements: [], movimentos_total: 0, movimentos_page: 1, movimentos_per_page: 100 };
+  // O movimento de uma transferência entre empresas não é "entre caixas": uma leitura só das transferências desta página.
+  const idsDeTransferencia = [...new Set(caixa.movements.flatMap((m) => (m.origin === "transferencia" && m.cash_transfer_id ? [m.cash_transfer_id] : [])))];
+  const transferenciasDaPagina = idsDeTransferencia.length
+    ? await db.cashTransfer.findMany({ where: { id: { in: idsDeTransferencia } }, select: { id: true, from_bank_account_id: true, to_bank_account_id: true } })
+    : [];
+  const entreEmpresasIds = new Set<string>();
+  for (const t of transferenciasDaPagina) if (await transferenciaEhEntreEmpresas(db, t)) entreEmpresasIds.add(t.id);
   const hojeDoCartao = hojeEmBrasilia();
   const aReceberDaConta = new Map(caixa.accounts.map((a) => [a.bank_account_id, a.to_receive]));
   const totalAReceber = caixa.card_receivables.reduce((s, p) => s + Math.round(p.effective_net * 100), 0) / 100;
@@ -761,7 +768,11 @@ export default async function CaixaPage({
                     <TableCell>{onde}</TableCell>
                     <TableCell>
                       {/* Bloco porque a célula força inline-flex no link filho direto: sem ele, o link cola no rótulo. */}
-                      <span className="block">{ORIGEM_CAIXA_ROTULO[m.origin] ?? m.origin}</span>
+                      <span className="block">
+                        {m.origin === "transferencia" && m.cash_transfer_id && entreEmpresasIds.has(m.cash_transfer_id)
+                          ? "Transferência entre empresas"
+                          : (ORIGEM_CAIXA_ROTULO[m.origin] ?? m.origin)}
+                      </span>
                       {m.origin === "estorno_baixa" && m.notes && (
                         <span className="block text-xs text-texto-secundario">Motivo: {m.notes}</span>
                       )}

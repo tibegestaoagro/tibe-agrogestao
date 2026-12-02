@@ -6,7 +6,6 @@ import { hojeEmBrasilia, dataBr } from "@/lib/emporio/datas";
 import { listarContasAction, listarTransferenciasAction } from "@/lib/actions/emporio-caixa";
 import { lerPosicaoEntreEmpresasAction, type ParDaPosicao, type TotaisDaPosicao } from "@/lib/actions/emporio-entre-empresas";
 import { listarEstabelecimentosAction } from "@/lib/actions/emporio-catalogo";
-import { MOTIVO_DEVOLUCAO_NAO_ESTORNA } from "@/lib/emporio/entre-empresas";
 import { reaisBr } from "@/lib/numero-br";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,7 +79,8 @@ export default async function EntreEmpresasPage({
       ? [{ id: c.id, name: c.name, company_id: c.company_id, company_name: nomeDaEmpresa.get(c.company_id) ?? "Empresa", balance: c.balance }]
       : [],
   );
-  const contasDaEmpresa = (empresaId: string) => contas.filter((c) => c.company_id === empresaId);
+  const podeTransferir = new Set(contas.map((c) => c.company_id)).size >= 2;
+  const contasDaEmpresa =(empresaId: string) => contas.filter((c) => c.company_id === empresaId);
   const lojasDaTarifa: Record<string, LojaDaTarifaEntreEmpresas[]> = {};
   if (lojasRes.ok) {
     for (const c of contas) lojasDaTarifa[c.id] = lojasRes.data.filter((l) => l.company_id === c.company_id).map((l) => ({ id: l.id, name: l.name }));
@@ -97,8 +97,14 @@ export default async function EntreEmpresasPage({
         titulo="Entre empresas"
         caminho={caminhoDaTela}
         ajuda={ajuda}
-        acoes={contas.length >= 2 ? <TransferirEntreEmpresasForm contas={contas} lojasDaTarifa={lojasDaTarifa} /> : undefined}
+        acoes={podeTransferir ? <TransferirEntreEmpresasForm contas={contas} lojasDaTarifa={lojasDaTarifa} /> : undefined}
       />
+
+      {!podeTransferir && (
+        <p className="text-sm text-texto-secundario">
+          Para transferir entre empresas é preciso ter uma conta bancária ativa em pelo menos duas empresas. Cadastre a conta que falta em Caixa, Contas bancárias.
+        </p>
+      )}
 
       <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ de: q.de, ate: q.ate }} />
 
@@ -219,7 +225,7 @@ export default async function EntreEmpresasPage({
             </TableHeader>
             <TableBody>
               {transferencias.map((t) => {
-                const ehDevolucao = t.reverse_blocked_reason === MOTIVO_DEVOLUCAO_NAO_ESTORNA;
+                const ehDevolucao = t.entre_empresas === "devolucao";
                 return (
                   <TableRow key={t.id}>
                     <TableCell>

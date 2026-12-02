@@ -255,6 +255,7 @@ async function main() {
       itemDev?.can_reverse === false && itemDev?.reverse_blocked_reason === FRASE_DEV && itemEmp?.can_reverse === false && itemEmp?.reverse_blocked_reason === "Esta transferência é entre empresas: estorne em Transferir entre empresas, no Caixa.",
       j([itemDev?.reverse_blocked_reason, itemEmp?.reverse_blocked_reason]),
     );
+    check("lista do Caixa: entre_empresas diz 'devolucao' na devolução e 'emprestimo' no empréstimo", itemDev?.entre_empresas === "devolucao" && itemEmp?.entre_empresas === "emprestimo", j([itemDev?.entre_empresas, itemEmp?.entre_empresas]));
     const semMotivo = await estornarDev(d3.corpo?.data?.transfer_id, { operation_key: chave("x0") });
     check("estornar sem motivo: 422 em reason", erroDe(semMotivo, 422, "reason"), j(semMotivo.corpo));
     const naoEh = await estornarDev(e3.transferId, { operation_key: chave("x1"), reason: "Não é devolução" });

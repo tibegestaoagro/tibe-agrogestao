@@ -4095,6 +4095,8 @@ export type TransferenciaDaListaView = Omit<TransferenciaView, "replayed"> & {
   can_reverse: boolean;
   /** Transferência entre empresas: o porquê de `can_reverse` ser falso (nulo nas demais). */
   reverse_blocked_reason: string | null;
+  /** Aditivo: o tipo da transferência entre empresas ("emprestimo" ou "devolucao"); nulo nas demais. */
+  entre_empresas: "emprestimo" | "devolucao" | null;
 };
 
 const PERIODO_MAXIMO_DA_LISTA_DE_TRANSFERENCIAS = 92;
@@ -4166,10 +4168,13 @@ export async function listarTransferenciasAction(
 
   const podeEstornar = new Map<string, boolean>();
   const entreEmpresas = new Map<string, string>();
+  const tipoEntreEmpresas = new Map<string, "emprestimo" | "devolucao">();
   for (const l of visiveis) {
     // A transferência entre empresas deixa títulos espelhados: o Caixa não a estorna (a action recusa).
     if (await transferenciaEhEntreEmpresas(db, l)) {
-      entreEmpresas.set(l.id, (await transferenciaEhDevolucao(db, l.id)) ? MOTIVO_DEVOLUCAO_NAO_ESTORNA : MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA);
+      const devolucao = await transferenciaEhDevolucao(db, l.id);
+      tipoEntreEmpresas.set(l.id, devolucao ? "devolucao" : "emprestimo");
+      entreEmpresas.set(l.id, devolucao ? MOTIVO_DEVOLUCAO_NAO_ESTORNA : MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA);
     }
     podeEstornar.set(l.id, !entreEmpresas.has(l.id) && (await negarEstorno(db, ator, l)) === null);
   }
@@ -4180,6 +4185,7 @@ export async function listarTransferenciasAction(
       return {
         can_reverse: podeEstornar.get(l.id) === true,
         reverse_blocked_reason: entreEmpresas.get(l.id) ?? null,
+        entre_empresas: tipoEntreEmpresas.get(l.id) ?? null,
         ...v,
         occurred_on: new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(l.created_at),
         from_name: nome(l.from_bank_account_id, l.from_manager_establishment_id),

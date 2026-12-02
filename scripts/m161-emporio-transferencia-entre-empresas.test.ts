@@ -470,6 +470,7 @@ async function main() {
     );
     check("a recusa do estorno diz a mesma frase", viaAntiga.corpo?.error?.message === itemEntre?.reverse_blocked_reason, j(viaAntiga.corpo));
     check("a transferência comum segue com can_reverse verdadeiro e sem motivo", itemComum?.can_reverse === true && itemComum?.reverse_blocked_reason === null, j(itemComum));
+    check("entre_empresas: 'emprestimo' na transferência entre empresas e nulo na comum", itemEntre?.entre_empresas === "emprestimo" && itemComum?.entre_empresas === null, j([itemEntre?.entre_empresas, itemComum?.entre_empresas]));
 
     // O extrato diz "Transferência entre empresas" e nomeia a outra empresa; a transferência comum segue "Transferência".
     const { lerExtratoDaContaAction } = await import("@/lib/actions/emporio-financeiro");
