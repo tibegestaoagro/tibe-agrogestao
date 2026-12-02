@@ -25,7 +25,7 @@ export function DespesasFixasSecao({
   lojas: { id: string; name: string }[];
   podeAutomatico: boolean;
   mesesDeInicio: React.ComponentProps<typeof DespesaFixaForm>["mesesDeInicio"];
-  /** O mês atual por extenso (`textoDoMes`). */
+  /** O mês atual, "AAAA-MM" (`textoDoMes`). */
   mesAtual: string;
 }) {
   return (

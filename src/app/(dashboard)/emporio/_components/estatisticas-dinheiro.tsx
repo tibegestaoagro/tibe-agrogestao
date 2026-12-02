@@ -109,7 +109,7 @@ export async function EstatisticasDinheiro({
         <h2 className="text-lg font-semibold text-texto">Fluxo de caixa</h2>
         <Nota>
           Os dias que já passaram mostram o dinheiro que de fato entrou e saiu; de hoje em diante é projeção. Usa o período escolhido lá em
-          cima (até 400 dias) e todas as lojas da empresa, não só a do seletor.
+          cima (até 366 dias) e todas as lojas da empresa, não só a do seletor.
         </Nota>
         <EmpresaFiltro
           empresas={empresas}

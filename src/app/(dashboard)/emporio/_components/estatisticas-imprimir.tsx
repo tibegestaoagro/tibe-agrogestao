@@ -113,6 +113,12 @@ export async function EstatisticasImprimir({
       imprimirHref: `${IMPRIMIR}/posicao${consulta({ loja: estab, de, ate })}`,
     },
     {
+      titulo: "Fluxo de caixa",
+      frase: "Entradas, saídas e saldo por dia, no período",
+      csvHref: `/api/v1/emporio/finance/cash-flow${consulta({ de, ate, agrupar: "dia", format: "csv" })}`,
+      imprimirHref: `${IMPRIMIR}/fluxo${consulta({ de, ate, agrupar: "dia" })}`,
+    },
+    {
       titulo: "Fluxo projetado",
       frase: "O que entra e sai nos próximos 30 dias",
       csvHref: `/api/v1/emporio/finance/projection${consulta({ establishment_id: estab, days: 30, format: "csv" })}`,

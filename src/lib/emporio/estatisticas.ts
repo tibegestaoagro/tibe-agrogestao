@@ -174,7 +174,9 @@ export function enderecoDaEstatistica(antigo: Antigo, sp: Record<string, string 
     copia(["loja", "de", "ate"]);
   } else {
     p.set("aba", "dinheiro");
-    copia(["loja", "dias"]);
+    // O fluxo de caixa agrupa por `agrupar` e a página ignora `dias` (a janela de 30, 60 e 90 dias saiu): a chave
+    // ainda é copiada porque a m134 a confere, e um link antigo cai no padrão (por dia).
+    copia(["loja", "dias", "agrupar"]);
   }
   return `/emporio/estatisticas?${p.toString()}`;
 }

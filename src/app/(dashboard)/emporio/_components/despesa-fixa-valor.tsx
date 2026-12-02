@@ -252,6 +252,8 @@ function MudancasDoModelo({
     setAplicando(null);
     if (!res.ok) {
       aviso.erro(res.message);
+      // A conta pode ter ganhado baixa por fora (409): a lista relê e a linha vira "não alterada".
+      setVersao((n) => n + 1);
       return;
     }
     aviso.sucesso(`${o.establishment_name}, ${mesBr(o.period)}: valor atualizado.`);
