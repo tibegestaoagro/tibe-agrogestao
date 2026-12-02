@@ -558,6 +558,58 @@ export function ParteDeCaixa() {
         ]}
       />
 
+      <Subtitulo id="entre-empresas">Dinheiro entre empresas do grupo</Subtitulo>
+      <Tarefa
+        paraQueServe="Passar dinheiro da conta bancária de uma empresa para a conta de outra empresa do mesmo grupo, com ou sem a obrigação de devolver. É do Dono e do Financeiro, e só aparece quando a conta tem mais de uma empresa."
+        passos={[
+          <>Em <strong>Caixa</strong>, clique em <strong>Entre empresas</strong>, no alto da tela. Depois clique em <strong>Transferir entre empresas</strong>.</>,
+          <>Escolha a <strong>Conta de saída</strong> e a <strong>Conta de entrada</strong>. A de entrada só lista contas de outra empresa. Digite o <strong>Valor (R$)</strong>.</>,
+          <>Em <strong>Tem obrigação de devolver?</strong>, escolha <strong>Sim</strong> para um empréstimo ou <strong>Não</strong> para o dinheiro que não volta. Com <strong>Sim</strong>, preencha as <strong>Parcelas da devolução</strong>: o vencimento e o valor de cada uma, somando o valor da transferência. Com uma parcela só, o valor pode ficar em branco.</>,
+          <>Se o banco cobrou <strong>Tarifa do banco (R$)</strong>, digite o valor. Ela sai da conta de saída e vira despesa em Tarifas bancárias. Se a empresa tem mais de uma loja, escolha a <strong>Loja da tarifa</strong>.</>,
+          <>Clique em <strong>Transferir</strong>. O dinheiro sai de uma conta e entra na outra. Não vira receita nem despesa de ninguém. Com obrigação de devolver, a empresa de saída passa a ter um <strong>a receber</strong> e a de entrada um <strong>a pagar</strong>, do mesmo valor.</>,
+          <>Para <strong>devolver</strong>, na tabela da <strong>Posição por par de empresas</strong>, clique em <strong>Devolver</strong> na parcela a pagar. O valor já vem com o que falta e pode ser menor (devolução em parte). A data é a do dinheiro: hoje, ou um dia que já passou.</>,
+          <>Para <strong>estornar</strong>, na seção <strong>Transferências e devoluções do período</strong>, clique em <strong>Estornar</strong> na linha e escreva o <strong>Motivo</strong>. Estornar uma devolução reabre os dois títulos. Estornar uma transferência devolve o dinheiro à conta de onde saiu e cancela os títulos dela.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Não vejo o botão Entre empresas",
+            fazer: "Ele só aparece para o Dono e o Financeiro, e só quando a conta tem mais de uma empresa. Com uma empresa só, a tela diz que só há uma empresa.",
+          },
+          {
+            quando: "“As parcelas somam R$ ..., e a transferência é de R$ ...”",
+            fazer: "A soma das parcelas precisa ser igual ao valor da transferência. Confira os valores e os vencimentos.",
+          },
+          {
+            quando: "A devolução recusa o valor, embaixo do campo Valor (R$)",
+            fazer: "O valor passou do que ainda falta devolver. A parcela mostra o Em aberto: digite no máximo esse valor.",
+          },
+          {
+            quando: "A devolução recusa a data, embaixo da Data da devolução",
+            fazer: "A data não pode ser futura. Escolha hoje ou um dia que já passou.",
+          },
+          {
+            quando: "Não consigo estornar a transferência: o sistema manda estornar a devolução",
+            fazer: "A transferência já teve uma devolução. Estorne primeiro a devolução, na linha dela, e depois a transferência.",
+          },
+          {
+            quando: "“Este título é entre empresas: devolva pela tela Entre empresas.”",
+            fazer: "O título entre empresas não se baixa em A pagar nem em A receber. Ele só anda pela devolução, em Caixa > Entre empresas.",
+          },
+        ]}
+      >
+        <Figura id="entre-empresas-posicao" />
+        <Figura id="entre-empresas-transferir" />
+        <Figura id="entre-empresas-devolver" />
+        <Chamada tipo="saiba">
+          <p>
+            A posição é sempre vista do lado de uma empresa, e os pares nunca são somados: <strong>A frente a B</strong> e{" "}
+            <strong>B frente a A</strong> aparecem separados. O título entre empresas não entra em A receber, em A pagar nem
+            no Financeiro da fazenda. O botão <strong>Baixar CSV</strong> leva a posição para a planilha. No extrato da conta,
+            o movimento diz <strong>Transferência entre empresas</strong> e o nome da outra empresa.
+          </p>
+        </Chamada>
+      </Tarefa>
+
       <Subtitulo>Contas bancárias e PIX</Subtitulo>
       <Tarefa
         paraQueServe="Cadastrar as contas do banco e dizer em quais lojas cada uma recebe PIX. O cadastro é do Dono e do Financeiro."

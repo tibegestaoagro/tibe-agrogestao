@@ -84,6 +84,9 @@ resumido em §2.
 | Q412 | **Desconto só para a gestão (Gestor da loja, Financeiro, Gerente geral, Dono); motivo sempre obrigatório; o teto de aprovação do pagar compara o principal.** Decisão do usuário em 01/12/2026. |
 
 | Q413 | **Cheque: os dados obrigatórios da A12 valem antes de o cheque sair da carteira.** O balcão continua salvando o cheque "A completar" (Q354); depositar, repassar a fornecedor e reapresentar exigem todos os dados. Os cheques antigos continuam como "A completar". Decisão do usuário em 01/12/2026. |
+| Q414 | **Transferência entre empresas do grupo sem obrigação de devolver é permitida**, marcada "Transferência entre empresas", sem título e fora da DRE. A tela pergunta se há obrigação de devolver; com obrigação, vale a RF-FIN-017. Decisão do usuário em 02/12/2026. |
+| Q415 | **O título entre empresas grava a empresa** (campo novo, só para esses títulos), fica sem loja e fora da DRE; quem transfere não escolhe loja. Exceção aceita à §6.1 ("não se grava `company_id` em `FinancialEntry`"). Decisão do usuário em 02/12/2026. |
+| Q416 | **Transferência entre empresas, encontro de contas (entre empresas e com cliente/fornecedor) e o estorno deles: só Dono e Financeiro.** Decisão do usuário em 02/12/2026. |
 
 **Revistas pelas respostas da Agromax de 01/12 (§11):** Q403 (os tempos de
 espera, salvamento e verificação passam a ser obrigatórios, A25), Q404 (quatro

@@ -378,6 +378,33 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
 
+### 5.41 Empório, Documento Mestre entrega 4c-1 (entre empresas): o que ficou para depois
+
+Triados em 02/12/2026 (juiz Sonnet 6/10, um achado corrigido antes do merge:
+título entre empresas no Meu Dia, nos alertas da fazenda e nas pendências do
+WhatsApp). Plano `2026-12-02-emporio-mestre-entrega-4c1-entre-empresas.md`
+(C52 a C61, Q414 a Q416).
+
+- Estorno de transferência entre empresas só pela lista de transferências, que
+  cobre até 92 dias: empréstimo mais antigo com lançamento errado não se
+  estorna pela tela.
+- A lista de títulos do par, na tela Entre empresas, traz os quitados sem
+  limite.
+- A tabela "Movimentos" do Caixa lê a transferência e as contas de cada
+  movimento de transferência em laço, por página (até 100): agrupar se ficar
+  lenta.
+- O estorno da devolução grava três linhas de Histórico (a do estorno e uma
+  `baixa.estornar` por título, com `target_type` "despesa" e "fiado").
+- Na posição, se a empresa não for achada, o nome sai vazio (hoje
+  inalcançável).
+- A frase "Transferir entre empresas ainda não está disponível" também aparece
+  na recusa de gerência com conta, onde a tela nova não ajuda.
+- O papel Financeiro não foi exercitado no navegador (só o Dono).
+- Empréstimos gravados antes desta entrega não existem; se algum dia houver
+  `CashTransfer` entre empresas com `created_at` diferente do dia dos
+  movimentos, a recusa de "devolução anterior ao empréstimo" usa o
+  `created_at`.
+
 ### 5.40 Empório, Documento Mestre entrega 5 (conciliação): o que ficou para depois
 
 Triados em 02/12/2026 (juiz Sonnet 9/10, só achados menores, corrigidos

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
-import { listarContasAction, lerCaixaAction, listarBoletosAction } from "@/lib/actions/emporio-caixa";
+import { listarContasAction, lerCaixaAction, listarBoletosAction, transferenciaEhEntreEmpresas } from "@/lib/actions/emporio-caixa";
 import { listarEntregasAction } from "@/lib/actions/emporio-turno";
 import { estadoDaParcela } from "@/lib/actions/emporio-conferencia-cartao";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
@@ -91,6 +91,8 @@ export default async function CaixaPage({
   // O Financeiro (ação `dinheiro`) cuida da conta Pix e da taxa de cartão de todas as lojas, como as actions já aceitam.
   const ehDinheiro = pode(papel, "dinheiro");
   const veContas = ehGestor || ehDinheiro;
+  // Entre empresas: do dono e do financeiro (a mesma regra do servidor); a entrada só aparece com mais de uma empresa.
+  const ehEntreEmpresas = pode(papel, "entre_empresas");
   // Cadastrar conta bancária, informar o saldo inicial e arquivar: do dono da conta ou do Financeiro.
   const mexeNaConta = ehConta || ehDinheiro;
 
@@ -123,6 +125,13 @@ export default async function CaixaPage({
   const caixa = caixaRes.ok
     ? caixaRes.data
     : { drawers: [], accounts: [], card_receivables: [], checks: [], movements: [], movimentos_total: 0, movimentos_page: 1, movimentos_per_page: 100 };
+  // O movimento de uma transferência entre empresas não é "entre caixas": uma leitura só das transferências desta página.
+  const idsDeTransferencia = [...new Set(caixa.movements.flatMap((m) => (m.origin === "transferencia" && m.cash_transfer_id ? [m.cash_transfer_id] : [])))];
+  const transferenciasDaPagina = idsDeTransferencia.length
+    ? await db.cashTransfer.findMany({ where: { id: { in: idsDeTransferencia } }, select: { id: true, from_bank_account_id: true, to_bank_account_id: true } })
+    : [];
+  const entreEmpresasIds = new Set<string>();
+  for (const t of transferenciasDaPagina) if (await transferenciaEhEntreEmpresas(db, t)) entreEmpresasIds.add(t.id);
   const hojeDoCartao = hojeEmBrasilia();
   const aReceberDaConta = new Map(caixa.accounts.map((a) => [a.bank_account_id, a.to_receive]));
   const totalAReceber = caixa.card_receivables.reduce((s, p) => s + Math.round(p.effective_net * 100), 0) / 100;
@@ -212,6 +221,13 @@ export default async function CaixaPage({
       <CabecalhoDaTela
         titulo="Caixa"
         ajuda="O saldo é sempre a soma dos movimentos: dinheiro em cada caixa, com a gerência de cada loja e PIX nas contas."
+        acoes={
+          ehEntreEmpresas && empresasAtivas.length > 1 ? (
+            <Button asChild variant="outline">
+              <Link href="/emporio/caixa/entre-empresas">Entre empresas</Link>
+            </Button>
+          ) : undefined
+        }
       />
 
       {ehDinheiro && empresasAtivas.length > 1 && (
@@ -620,6 +636,7 @@ export default async function CaixaPage({
               transferencias={transferenciasRes.data}
               podeEstornarDeConta={ehConta}
               podeEstornarDeGerencia={ehGestor || ehDinheiro}
+              podeEntreEmpresas={ehEntreEmpresas && empresasAtivas.length > 1}
             />
           ) : (
             <EmptyState titulo="Não foi possível ler as transferências">{transferenciasRes.message}</EmptyState>
@@ -751,7 +768,11 @@ export default async function CaixaPage({
                     <TableCell>{onde}</TableCell>
                     <TableCell>
                       {/* Bloco porque a célula força inline-flex no link filho direto: sem ele, o link cola no rótulo. */}
-                      <span className="block">{ORIGEM_CAIXA_ROTULO[m.origin] ?? m.origin}</span>
+                      <span className="block">
+                        {m.origin === "transferencia" && m.cash_transfer_id && entreEmpresasIds.has(m.cash_transfer_id)
+                          ? "Transferência entre empresas"
+                          : (ORIGEM_CAIXA_ROTULO[m.origin] ?? m.origin)}
+                      </span>
                       {m.origin === "estorno_baixa" && m.notes && (
                         <span className="block text-xs text-texto-secundario">Motivo: {m.notes}</span>
                       )}

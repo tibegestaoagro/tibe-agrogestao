@@ -35,6 +35,13 @@ export async function areaPermitida(
 }
 
 /**
+ * Par que separa a fazenda do Empório em `FinancialEntry`: sem loja E sem empresa contraparte.
+ * O título entre empresas tem `establishment_id` nulo (CHECK `FinancialEntry_entre_empresas`), então
+ * `establishment_id: null` sozinho o deixaria passar como se fosse da fazenda (C55).
+ */
+export const SO_DA_FAZENDA = { establishment_id: null, emporio_company_id: null } as const;
+
+/**
  * Pedaço do `where` de `FinancialEntry`: sempre sem loja, com a fazenda escolhida quando houver.
  * A entry do Empório sempre nasce com `establishment_id` e `related_module: "emporio"`; a guarda do
  * Tibé é `ehDoEmporio` (`src/lib/financial.ts`), e se um dia as duas condições divergirem é ela que vale.
@@ -42,7 +49,8 @@ export async function areaPermitida(
 export function filtroDeArea(
   _area: AreaFinanceira | undefined,
   property_id?: string,
-): Pick<Prisma.FinancialEntryWhereInput, "establishment_id" | "property_id"> {
+): Pick<Prisma.FinancialEntryWhereInput, "establishment_id" | "property_id" | "emporio_company_id"> {
   const propriedade = property_id ? { property_id } : {};
-  return { establishment_id: null, ...propriedade };
+  // C55: o título entre empresas do Empório não tem loja, mas também não é da fazenda.
+  return { ...SO_DA_FAZENDA, ...propriedade };
 }

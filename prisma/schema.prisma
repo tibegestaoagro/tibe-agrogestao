@@ -1928,6 +1928,8 @@ model CashTransfer {
   tenant         Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   fee_entry      FinancialEntry? @relation("CashTransferFeeEntry", fields: [fee_entry_id], references: [id], onDelete: SetNull)
   cash_movements CashMovement[]
+  /// Entrega 4c-1: os títulos espelhados a receber/a pagar desta transferência entre empresas.
+  entre_empresas_entries FinancialEntry[] @relation("FinancialEntryTransfer")
 
   @@unique([tenant_id, operation_key])
   @@unique([tenant_id, reversed_operation_key])
@@ -2085,6 +2087,8 @@ model EmporioCompany {
   tenant         Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   establishments Establishment[]
   bank_accounts  BankAccount[]
+  entries              FinancialEntry[] @relation("FinancialEntryCompany")
+  counterparty_entries FinancialEntry[] @relation("FinancialEntryCounterparty")
 
   @@unique([tenant_id, document])
   @@index([tenant_id])
@@ -2168,6 +2172,8 @@ enum EmporioCostCenterSystemKey {
   acordo
   diferenca_caixa_sobra
   receitas_a_classificar
+  entre_empresas_receber
+  entre_empresas_pagar
 }
 
 /// Módulo 39, F4a (Q97): regra do "Vendeu, Pagou" de uma loja. A venda copia
@@ -3452,6 +3458,20 @@ model FinancialEntry {
   emporio_document       String?
   emporio_issued_on      DateTime? @db.Date
 
+  /// Entrega 4c-1 (C54): transferência entre empresas do mesmo grupo. O título
+  /// espelho aponta para o par em `emporio_mirror_entry_id`. CHECK
+  /// `FinancialEntry_entre_empresas` no SQL.
+  emporio_company_id              String?
+  emporio_counterparty_company_id String?
+  emporio_cash_transfer_id        String?
+  emporio_mirror_entry_id         String? @unique
+
+  emporio_company              EmporioCompany?  @relation("FinancialEntryCompany", fields: [emporio_company_id], references: [id], onDelete: Restrict)
+  emporio_counterparty_company EmporioCompany?  @relation("FinancialEntryCounterparty", fields: [emporio_counterparty_company_id], references: [id], onDelete: Restrict)
+  emporio_cash_transfer        CashTransfer?    @relation("FinancialEntryTransfer", fields: [emporio_cash_transfer_id], references: [id], onDelete: Restrict)
+  emporio_mirror_entry         FinancialEntry?  @relation("FinancialEntryMirror", fields: [emporio_mirror_entry_id], references: [id], onDelete: Restrict)
+  emporio_mirrored_by          FinancialEntry?  @relation("FinancialEntryMirror")
+
   emporio_cost_center EmporioCostCenter?      @relation(fields: [emporio_cost_center_id], references: [id], onDelete: Restrict)
   tenant              Tenant                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   agreement           EmporioCreditAgreement? @relation(fields: [agreement_id], references: [id], onDelete: SetNull)
@@ -3492,6 +3512,8 @@ model FinancialEntry {
   @@index([agreement_id])
   @@index([tenant_id, emporio_cost_center_id])
   @@index([tenant_id, emporio_title_group_id])
+  @@index([tenant_id, emporio_company_id])
+  @@index([tenant_id, emporio_cash_transfer_id])
 }
 
 /// Um pagamento (ou recebimento) feito contra um lançamento.

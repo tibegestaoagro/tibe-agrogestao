@@ -49,6 +49,8 @@ const NOMES_ESPERADOS: [number, string, string, number][] = [
   [12, "acordo", "Acordo de fiado", 2],
   [13, "diferenca_caixa_sobra", "Diferença de caixa (sobra)", 3],
   [14, "receitas_a_classificar", "Receitas a classificar", 4],
+  [15, "entre_empresas_receber", "Entre empresas (a receber)", 5],
+  [16, "entre_empresas_pagar", "Entre empresas (a pagar)", 9],
 ];
 
 async function novoTenant(rotulo: string, document: string) {
@@ -77,7 +79,7 @@ async function main() {
     const empresas = await prisma.emporioCompany.findMany({ where: { tenant_id: t1.id } });
     const centros = await prisma.emporioCostCenter.findMany({ where: { tenant_id: t1.id }, orderBy: { code: "asc" } });
     const deSistema = centros.filter((c) => c.system_key !== null);
-    check("estrutura nasce no primeiro uso", empresas.length === 1 && deSistema.length === 12 && centros.length === 14, `empresas=${empresas.length} centros=${centros.length}`);
+    check("estrutura nasce no primeiro uso", empresas.length === 1 && deSistema.length === 14 && centros.length === 16, `empresas=${empresas.length} centros=${centros.length}`);
     check("empresa: nome do tenant e CNPJ só com dígitos", empresas[0]?.name === t1.name && empresas[0]?.document === cnpj, j(empresas[0]));
     const raizes = centros.filter((c) => c.parent_id === null);
     check(
@@ -89,21 +91,21 @@ async function main() {
       const c = centros.find((x) => x.code === code);
       return c && c.system_key === chave && c.name === nome && c.sort_order === ordem && c.parent_id === raizDe(c.type) && c.active;
     });
-    check("12 nós de sistema com os nomes, códigos 3 a 14 e ordem da migração", nosOk);
-    check("devolução do mapa: id de cada chave", Object.keys(r1.centros).length === 12 && deSistema.every((c) => r1.centros[c.system_key!] === c.id));
+    check("14 nós de sistema com os nomes, códigos 3 a 16 e ordem da migração", nosOk);
+    check("devolução do mapa: id de cada chave", Object.keys(r1.centros).length === 14 && deSistema.every((c) => r1.centros[c.system_key!] === c.id));
     check("a estrutura nasce numa conta sem nenhuma loja", (await prisma.establishment.count({ where: { tenant_id: t1.id } })) === 0 && empresas[0]?.id === r1.companyId);
     // A numeração dos centros lê uma loja da conta (`proximoNumero`): daqui em diante a conta tem a primeira.
     await prisma.establishment.create({ data: { tenant_id: t1.id, company_id: r1.companyId, name: "Loja A" } });
     const contador = await prisma.emporioCounter.findFirst({ where: { tenant_id: t1.id, key: "centro_de_custo" } });
-    check("contador centro_de_custo = 14", contador?.value === 14, String(contador?.value));
+    check("contador centro_de_custo = 16", contador?.value === 16, String(contador?.value));
     const proximo = await runSerializableTenantTransaction(db1, (tx) => proximoNumero(tx, "centro_de_custo"));
-    check("proximoNumero(centro_de_custo) devolve 15", proximo === 15, String(proximo));
+    check("proximoNumero(centro_de_custo) devolve 17", proximo === 17, String(proximo));
 
     const r1b = await runSerializableTenantTransaction(db1, (tx) => E.garantirEstruturaDoEmporio(tx));
     const depois = await prisma.emporioCostCenter.count({ where: { tenant_id: t1.id } });
-    check("segunda chamada é idempotente (mesmos ids, nada novo)", r1b.companyId === r1.companyId && depois === 14 && Object.entries(r1.centros).every(([k, v]) => r1b.centros[k as keyof typeof r1.centros] === v));
+    check("segunda chamada é idempotente (mesmos ids, nada novo)", r1b.companyId === r1.companyId && depois === 16 && Object.entries(r1.centros).every(([k, v]) => r1b.centros[k as keyof typeof r1.centros] === v));
     const contadorDepois = await prisma.emporioCounter.findFirst({ where: { tenant_id: t1.id, key: "centro_de_custo" } });
-    check("idempotência não mexe no contador", contadorDepois?.value === 15, String(contadorDepois?.value));
+    check("idempotência não mexe no contador", contadorDepois?.value === 17, String(contadorDepois?.value));
     const idVendas = await runSerializableTenantTransaction(db1, (tx) => E.idDoCentroDeSistema(tx, "vendas"));
     check("idDoCentroDeSistema acha o nó existente", idVendas === r1.centros.vendas);
 
@@ -123,7 +125,7 @@ async function main() {
     ]);
     const empC = await prisma.emporioCompany.count({ where: { tenant_id: tC.id } });
     const cenC = await prisma.emporioCostCenter.count({ where: { tenant_id: tC.id } });
-    check("duas chamadas simultâneas (serializable) não duplicam", empC === 1 && cenC === 14 && c1.companyId === c2.companyId, `empresas=${empC} centros=${cenC}`);
+    check("duas chamadas simultâneas (serializable) não duplicam", empC === 1 && cenC === 16 && c1.companyId === c2.companyId, `empresas=${empC} centros=${cenC}`);
 
     const tD = await novoTenant("D", `M137D${stamp}`);
     const dbD = prismaForTenant(tD.id);
@@ -133,7 +135,7 @@ async function main() {
     ]);
     const empD = await prisma.emporioCompany.count({ where: { tenant_id: tD.id } });
     const cenD = await prisma.emporioCostCenter.count({ where: { tenant_id: tD.id } });
-    check("duas chamadas simultâneas (read committed) não duplicam", empD === 1 && cenD === 14 && d1.companyId === d2.companyId, `empresas=${empD} centros=${cenD}`);
+    check("duas chamadas simultâneas (read committed) não duplicam", empD === 1 && cenD === 16 && d1.companyId === d2.companyId, `empresas=${empD} centros=${cenD}`);
 
     console.log("\nSeção 3: mapa e empresa única");
     check(
@@ -445,7 +447,7 @@ async function main() {
       const lojasN = await prisma.establishment.findMany({ where: { tenant_id: N.tenantId } });
       check(`${rotuloN}: no banco, loja e conta saem com empresa`, banco.length === 1 && lojasN.length === 1 && banco[0].company_id === empresasN[0]?.id && lojasN[0].company_id === empresasN[0]?.id);
       const centrosN = await prisma.emporioCostCenter.count({ where: { tenant_id: N.tenantId } });
-      check(`${rotuloN}: a estrutura de centros nasce junto (14)`, centrosN === 14, String(centrosN));
+      check(`${rotuloN}: a estrutura de centros nasce junto (16)`, centrosN === 16, String(centrosN));
     }
   } finally {
     for (const id of tenantIds.reverse()) {

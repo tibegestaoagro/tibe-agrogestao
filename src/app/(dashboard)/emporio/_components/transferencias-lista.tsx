@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { TransferenciaDaListaView } from "@/lib/actions/emporio-caixa";
 import { reaisBr } from "@/lib/numero-br";
 import { dataBr } from "@/lib/emporio/datas";
@@ -28,10 +29,13 @@ export function TransferenciasLista({
   transferencias,
   podeEstornarDeConta,
   podeEstornarDeGerencia,
+  podeEntreEmpresas = false,
 }: {
   transferencias: TransferenciaDaListaView[];
   podeEstornarDeConta: boolean;
   podeEstornarDeGerencia: boolean;
+  /** Dono e Financeiro: o motivo da transferência entre empresas aponta para a tela dela. */
+  podeEntreEmpresas?: boolean;
 }) {
   if (transferencias.length === 0) {
     return <EmptyState titulo="Nenhuma transferência neste período">As transferências feitas entre as datas escolhidas aparecem aqui.</EmptyState>;
@@ -79,6 +83,16 @@ export function TransferenciasLista({
                     transferenciaId={t.id}
                     descricao={`Transferência de ${reaisBr(t.amount)}, de ${t.from_name} para ${t.to_name}, em ${dataBr(t.occurred_on)}`}
                   />
+                ) : t.reverse_blocked_reason ? (
+                  <div className="space-y-1">
+                    <Badge variant="green">Feita</Badge>
+                    <span className="block max-w-xs text-xs text-texto-secundario">{t.reverse_blocked_reason}</span>
+                    {podeEntreEmpresas && (
+                      <Link href="/emporio/caixa/entre-empresas" className="block text-xs font-medium text-texto-marca hover:underline">
+                        Abrir Entre empresas
+                      </Link>
+                    )}
+                  </div>
                 ) : (
                   <Badge variant="green">Feita</Badge>
                 )}

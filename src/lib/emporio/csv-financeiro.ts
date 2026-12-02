@@ -2,6 +2,7 @@ import { diaBr, gerarCsv, type ColunaCsv } from "@/lib/csv";
 import type { AReceberPorIdadeView, APagarPorVencimentoCsvView, DisponibilidadesView, PosicaoPorLugarView } from "@/lib/actions/emporio-relatorios-financeiro";
 import type { ExtratoConsolidadoView } from "@/lib/actions/emporio-financeiro";
 import type { FluxoDeCaixaView, FluxoProjetadoView } from "@/lib/actions/emporio-projecao";
+import type { PosicaoEntreEmpresasView } from "@/lib/actions/emporio-entre-empresas";
 
 /** As planilhas dos relatórios do dinheiro (Q269): só montam linhas do que a action já devolveu. */
 
@@ -262,6 +263,36 @@ export function csvDaProjecao(v: FluxoProjetadoView): string {
     { titulo: "Entradas", valor: (l) => l.entradas },
     { titulo: "Saídas", valor: (l) => l.saidas },
     { titulo: "Saldo projetado", valor: (l) => l.saldo },
+  ];
+  return gerarCsv(colunas, linhas);
+}
+
+/** C59: uma linha por título, com o par, o sentido e as baixas somadas (o estorno é baixa negativa). */
+export function csvDaPosicaoEntreEmpresas(v: PosicaoEntreEmpresasView): string {
+  type L = { empresa: string; contraparte: string; sentido: string; parcela: number | null; vencimento: string; original: number; liquidado: number; aberto: number; vencido: string };
+  const linhas: L[] = v.pairs.flatMap((p) =>
+    p.titles.map((t) => ({
+      empresa: p.company.name,
+      contraparte: p.counterparty.name,
+      sentido: t.direction === "receber" ? "A receber" : "A pagar",
+      parcela: t.installment_no,
+      vencimento: t.due_date ? diaBr(t.due_date) : "Sem vencimento",
+      original: t.amount,
+      liquidado: Math.round((t.amount - t.open) * 100) / 100,
+      aberto: t.open,
+      vencido: t.open > 0 && t.due_date !== null && t.due_date < v.until ? "Sim" : "Não",
+    })),
+  );
+  const colunas: ColunaCsv<L>[] = [
+    { titulo: "Empresa", valor: (l) => l.empresa },
+    { titulo: "Contraparte", valor: (l) => l.contraparte },
+    { titulo: "Sentido", valor: (l) => l.sentido },
+    { titulo: "Parcela", valor: (l) => (l.parcela === null ? "" : String(l.parcela)) },
+    { titulo: "Vencimento", valor: (l) => l.vencimento },
+    { titulo: "Original", valor: (l) => l.original },
+    { titulo: "Liquidado", valor: (l) => l.liquidado },
+    { titulo: "Aberto", valor: (l) => l.aberto },
+    { titulo: "Vencido", valor: (l) => l.vencido },
   ];
   return gerarCsv(colunas, linhas);
 }

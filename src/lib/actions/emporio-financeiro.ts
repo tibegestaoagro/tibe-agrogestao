@@ -851,6 +851,8 @@ function linhaDeMovimento(
   m: MovimentoDoExtrato,
   nomeDoLugar: string,
   carimbo: { reconciled_at: string | null; reconciled_by: string | null; reconciled_source: OrigemDoCarimbo | null },
+  /** Nome da outra empresa quando o movimento é de uma transferência entre empresas (a linha deixa de dizer só "Transferência"). */
+  entreEmpresasCom: string | null = null,
 ): ExtratoLinhaView {
   return {
     kind: "movimento",
@@ -862,7 +864,9 @@ function linhaDeMovimento(
     // O movimento da gerência grava `manager_establishment_id`, não `establishment_id`: a loja é a do lugar.
     establishment_id: m.establishment_id ?? m.manager_establishment_id ?? null,
     establishment_name: m.establishment?.name ?? (m.manager_establishment_id ? nomeDoLugar : null) ?? m.sale?.establishment.name ?? null,
-    description: descricaoDoMovimento(m),
+    description: entreEmpresasCom
+      ? `Transferência entre empresas, com ${entreEmpresasCom}${m.notes?.trim() ? `: ${m.notes.trim()}` : ""}`
+      : descricaoDoMovimento(m),
     customer_name: m.sale?.customer?.name ?? null,
     sale_number: m.sale?.number ?? null,
     sale_id: m.sale_id,
@@ -1230,7 +1234,43 @@ async function calcularExtratoDoLugar(
     reconciled_source: r.reconciled_at ? (r.reconciled_source ?? ("manual" as const)) : null,
   });
 
-  const linhaDoMovimento = (m: (typeof movs)[number]): ExtratoLinhaView => linhaDeMovimento(m, lugar.name, carimbo(m));
+  // Transferência entre contas de empresas diferentes: o extrato diz isso e nomeia a outra empresa (conta sem empresa não conta).
+  const outraEmpresaDaTransferencia = new Map<string, { deConta: string; deEmpresa: string; paraConta: string; paraEmpresa: string }>();
+  const idsDeTransferenciaDoLugar = [
+    ...new Set([...movs, ...agendados].flatMap((m) => (m.origin === "transferencia" && m.cash_transfer_id ? [m.cash_transfer_id] : []))),
+  ];
+  if (idsDeTransferenciaDoLugar.length) {
+    const transf = await db.cashTransfer.findMany({
+      where: { id: { in: idsDeTransferenciaDoLugar }, from_bank_account_id: { not: null }, to_bank_account_id: { not: null } },
+      select: { id: true, from_bank_account_id: true, to_bank_account_id: true },
+    });
+    const contaIds = [...new Set(transf.flatMap((t) => [t.from_bank_account_id, t.to_bank_account_id]).filter((x): x is string => !!x))];
+    const contasDe = contaIds.length ? await db.bankAccount.findMany({ where: { id: { in: contaIds } }, select: { id: true, company_id: true } }) : [];
+    const empresaIds = [...new Set(contasDe.map((c) => c.company_id).filter((x): x is string => !!x))];
+    const empresasDe = empresaIds.length ? await db.emporioCompany.findMany({ where: { id: { in: empresaIds } }, select: { id: true, name: true } }) : [];
+    const empresaDaConta = (contaId: string | null) => {
+      const cid = contasDe.find((c) => c.id === contaId)?.company_id;
+      return cid ? { id: cid, name: empresasDe.find((e) => e.id === cid)?.name ?? "outra empresa" } : null;
+    };
+    for (const t of transf) {
+      const de = empresaDaConta(t.from_bank_account_id);
+      const para = empresaDaConta(t.to_bank_account_id);
+      if (de && para && de.id !== para.id && t.from_bank_account_id && t.to_bank_account_id) {
+        outraEmpresaDaTransferencia.set(t.id, {
+          deConta: t.from_bank_account_id,
+          deEmpresa: de.name,
+          paraConta: t.to_bank_account_id,
+          paraEmpresa: para.name,
+        });
+      }
+    }
+  }
+  const linhaDoMovimento = (m: (typeof movs)[number]): ExtratoLinhaView => {
+    const t = m.origin === "transferencia" && m.cash_transfer_id ? outraEmpresaDaTransferencia.get(m.cash_transfer_id) : undefined;
+    // A outra empresa é a da ponta que NÃO é a conta deste movimento (vale também para o par do estorno, que inverte o sentido).
+    const outra = t ? (m.bank_account_id === t.deConta ? t.paraEmpresa : t.deEmpresa) : null;
+    return linhaDeMovimento(m, lugar.name, carimbo(m), outra);
+  };
 
   const todas: ExtratoLinhaView[] = [
     ...movs.map(linhaDoMovimento),

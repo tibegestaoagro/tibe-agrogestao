@@ -8,6 +8,7 @@ import { isAlertTypeEnabled } from "@/lib/actions/alert-preferences";
 import { getStockBalance } from "@/lib/actions/stock-ledger";
 import { descreverQuantidade } from "@/lib/stock/units";
 import { reaisBr } from "@/lib/numero-br";
+import { SO_DA_FAZENDA } from "@/lib/financial-area";
 
 /**
  * Geração de alertas (spec 4.9/4.10). Idempotência por
@@ -214,7 +215,7 @@ export async function generateAlertsForTenant(tenantId: string): Promise<{ creat
     const billLimit = new Date(now.getTime() + BILL_DAYS * 86_400_000);
     const bills = await db.financialEntry.findMany({
       // Conta do Empório não gera alerta de fazenda (Módulo 39, Q113).
-      where: { status: "pending", due_date: { gte: now, lte: billLimit }, establishment_id: null },
+      where: { status: "pending", due_date: { gte: now, lte: billLimit }, ...SO_DA_FAZENDA },
       select: { id: true },
     });
     for (const b of bills) {

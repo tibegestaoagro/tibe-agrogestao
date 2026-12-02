@@ -75,6 +75,10 @@ export const ACOES_DO_HISTORICO = {
   "cartao.estorno_conferida": "Estorno da parcela conferida",
   "caixa.transferir": "Transferiu dinheiro",
   "caixa.estornar_transferencia": "Estornou uma transferência",
+  "entre_empresas.transferir": "Transferiu dinheiro entre empresas",
+  "entre_empresas.estornar_transferencia": "Estornou uma transferência entre empresas",
+  "entre_empresas.devolver": "Devolveu dinheiro entre empresas",
+  "entre_empresas.estornar_devolucao": "Estornou uma devolução entre empresas",
   "caixa.conferir": "Conferiu a gaveta",
   "caixa.saldo_inicial": "Informou o saldo inicial do caixa",
   // Sem tela: gravada pelo suporte ao apagar um saldo inicial a pedido do usuário (19/11/2026).

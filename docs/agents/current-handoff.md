@@ -56,16 +56,19 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Termo "carimbo" fora da tela: EM PRODUÇÃO desde 02/12** (merge
   `f13106a8`, autorizado; Vercel e CI verdes). Junto foram a limpeza da conta
   do seed numa passada e o `TIBE_CHROME_PERFIL`.
-  **OFX real do Bradesco (02/12): lido, correção na branch
-  `ambiente-e-proximas`, SEM merge** (`a1df3fd8`: `DTASOF 00000000` vale
-  como sem data; `.gitattributes` com os OFX de exemplo `-text`; `m158`
-  verde). Respostas da Agromax de 02/12 nas dívidas 2.98, 2.99, 2.101 e
-  2.103 e na spec §11; mensagem de confirmação (loja "AGROMAX", contas por
-  CNPJ, planilha) entregue ao usuário, fora do git. Planilha: esperar a
-  aprovação (decisão do usuário).
-  **Próximo:** merge da `a1df3fd8` (precisa de autorização; sem migração);
-  cadastrar empresas e mover lojas e contas é do usuário, quando a Agromax
-  confirmar; depois 4c, 6 ou 7.
+  **OFX real do Bradesco: EM PRODUÇÃO desde 02/12** (merge `afb50fc2`).
+  Respostas da Agromax de 02/12: dívidas 2.98 a 2.103 e spec §11.
+  **Entrega 4c-1 (transferência entre empresas, devolução, posição; Q414 a
+  Q416): EM PRODUÇÃO desde 02/12** (migrações `20261203115900` e
+  `20261203120000` aplicadas no Neon e merge fast-forward de
+  `ambiente-e-proximas` na `main`, os dois autorizados; ensaio com ROLLBACK
+  limpo: 86 lançamentos intactos, nós 15 e 16 nas 3 contas; suítes `m161` a
+  `m163`; roteiro `emporio-entre-empresas` 82 ok; `test:all` 165/166, só a
+  `m121` do início do mês; juiz Sonnet 6/10, achado corrigido; dívida 5.41).
+  **Próximo:** 4c-2 (encontro de contas), 4c-3
+  (juros e multa desligados), Entrega 6 e Entrega 7 (ordem do usuário). A
+  Agromax ainda confirma loja "AGROMAX", contas por CNPJ e planilha
+  (mensagem à Laiza em 02/12; planilha: esperar a aprovação).
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;

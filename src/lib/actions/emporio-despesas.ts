@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { saldoDoCaixa, saldosDasContas } from "@/lib/actions/emporio-caixa";
 import { resolverTurno } from "@/lib/emporio/turno";
 import { exigirMesmaEmpresa, exigirMesmaEmpresaDeLojas } from "@/lib/actions/emporio-empresas";
+import { recusaDeTituloEntreEmpresas } from "@/lib/emporio/entre-empresas";
 import {
   avisarAprovadores,
   contaEmAprovacao,
@@ -2948,6 +2949,9 @@ async function carregarContasDoPagamento(
   checkIds?: unknown,
 ) {
   const contas: ContaRow[] = [];
+  // C55: título entre empresas só anda pela devolução.
+  const entreEmpresas = await recusaDeTituloEntreEmpresas(leitor, ids, "entry_ids");
+  if (entreEmpresas) throw new RecusaDespesa(entreEmpresas);
   for (const id of ids) {
     const c = await acharContaDoEmporio(leitor, ator, id);
     if (!c) {
