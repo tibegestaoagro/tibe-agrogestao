@@ -258,7 +258,16 @@ export type LinhaSugeridaView = {
   candidates: CandidatoView[];
 };
 export type SemParView = { kind: KindDoAlvo; id: string; date: string; amount: number; description: string };
-export type SugestoesView = { lines: LinhaSugeridaView[]; unmatched_movements: SemParView[] };
+export type StatusDaLeitura = "aberta" | "casada" | "ignorada" | "todas";
+export type ParDaLinhaView = SemParView & { matched_by: string | null; matched_at: string | null };
+export type IgnoradaView = { reason: string | null; ignored_by: string | null; ignored_at: string | null };
+/** Toda linha traz o seu `status`; `match` só na casada e `ignored` só na ignorada (nos outros casos, null). */
+export type LinhaDoExtratoView = Omit<LinhaSugeridaView, never> & {
+  status: "aberta" | "casada" | "ignorada";
+  match: ParDaLinhaView | null;
+  ignored: IgnoradaView | null;
+};
+export type SugestoesView = { lines: LinhaDoExtratoView[]; unmatched_movements: SemParView[] };
 
 const centavos = (n: number) => Math.round(n * 100);
 const reais = (c: number) => c / 100;
@@ -385,7 +394,7 @@ export async function sugerirParesAction(
   db: TenantPrismaClient,
   ator: Ator,
   contaId: string,
-  input: { de?: string; ate?: string } = {},
+  input: { de?: string; ate?: string; status?: StatusDaLeitura } = {},
 ): Promise<ActionResult<SugestoesView>> {
   const neg = await exigir(db, ator, "dinheiro", "conciliar o extrato do banco");
   if (neg) return neg;
@@ -395,8 +404,79 @@ export async function sugerirParesAction(
   if (de !== null && !ehDataCalendario(de)) return fail("VALIDATION_ERROR", "Informe a data inicial no formato AAAA-MM-DD.", 422, "de");
   if (ate !== null && !ehDataCalendario(ate)) return fail("VALIDATION_ERROR", "Informe a data final no formato AAAA-MM-DD.", 422, "ate");
   if (de !== null && ate !== null && de > ate) return fail("VALIDATION_ERROR", "A data inicial não pode ser depois da final.", 422, "de");
-  const { linhas, semPar } = await calcularSugestoes(db, contaId, de, ate);
-  return ok({ lines: linhas, unmatched_movements: semPar });
+  const status = input?.status === undefined || (input.status as unknown) === "" ? "aberta" : input.status;
+  if (status !== "aberta" && status !== "casada" && status !== "ignorada" && status !== "todas") {
+    return fail("VALIDATION_ERROR", "Informe o status: aberta, casada, ignorada ou todas.", 422, "status");
+  }
+
+  const abertas = status === "aberta" || status === "todas" ? await calcularSugestoes(db, contaId, de, ate) : { linhas: [], semPar: [] };
+  const daAberta = abertas.linhas.map((l): LinhaDoExtratoView => ({ ...l, status: "aberta", match: null, ignored: null }));
+  if (status === "aberta") return ok({ lines: daAberta, unmatched_movements: abertas.semPar });
+
+  // Casadas e ignoradas: leitura direta, no período da data da linha. Sugestões e `unmatched_movements` só existem
+  // para as abertas: com `casada` ou `ignorada` não são calculados (vêm vazios); com `todas` vêm das abertas.
+  const decididas = await db.emporioBankStatementLine.findMany({
+    where: {
+      bank_account_id: contaId,
+      status: status === "todas" ? { in: ["casada", "ignorada"] } : status,
+      ...(de !== null || ate !== null ? { posted_on: { ...(de !== null ? { gte: diaDeCalendario(de) } : {}), ...(ate !== null ? { lte: diaDeCalendario(ate) } : {}) } } : {}),
+    },
+    include: {
+      cash_movement: { select: { id: true, direction: true, amount: true, occurred_at: true, origin: true, notes: true } },
+      card_receivable: { select: { id: true, effective_on: true, effective_net: true, installment: true, installments: true } },
+    },
+  });
+  const idsQuem = [...new Set(decididas.map((l) => l.matched_by_user_id).filter((u): u is string => !!u))];
+  const nomes = new Map(
+    idsQuem.length ? (await db.user.findMany({ where: { id: { in: idsQuem } }, select: { id: true, name: true } })).map((u) => [u.id, u.name] as const) : [],
+  );
+  const quem = (id: string | null) => (id ? (nomes.get(id) ?? null) : null);
+  const daDecidida = decididas.map((l): LinhaDoExtratoView => {
+    let match: ParDaLinhaView | null = null;
+    let ignored: IgnoradaView | null = null;
+    if (l.status === "casada") {
+      const base = { matched_by: quem(l.matched_by_user_id), matched_at: isoOrNull(l.matched_at) };
+      if (l.cash_movement) {
+        const c = centavos(decToNum(l.cash_movement.amount) ?? 0);
+        match = {
+          kind: "movimento",
+          id: l.cash_movement.id,
+          date: diaIsoEmBrasilia(l.cash_movement.occurred_at),
+          amount: reais(l.cash_movement.direction === "entrada" ? c : -c),
+          description: descricaoDoMovimento(l.cash_movement),
+          ...base,
+        };
+      } else if (l.card_receivable) {
+        const p = l.card_receivable;
+        match = {
+          kind: "cartao",
+          id: p.id,
+          date: diaDoDate(p.effective_on),
+          amount: decToNum(p.effective_net) ?? 0,
+          description: `Cartão, parcela ${p.installment}/${p.installments}`,
+          ...base,
+        };
+      }
+    } else {
+      ignored = { reason: l.ignored_reason, ignored_by: quem(l.matched_by_user_id), ignored_at: isoOrNull(l.matched_at) };
+    }
+    return {
+      id: l.id,
+      import_id: l.import_id,
+      fitid: l.fitid,
+      posted_on: diaDoDate(l.posted_on),
+      amount: decToNum(l.amount) ?? 0,
+      trn_type: l.trn_type,
+      description: l.description,
+      strong: false,
+      candidates: [],
+      status: l.status === "casada" ? "casada" : "ignorada",
+      match,
+      ignored,
+    };
+  });
+  const lines = [...daAberta, ...daDecidida].sort((a, b) => (a.posted_on < b.posted_on ? -1 : a.posted_on > b.posted_on ? 1 : a.id < b.id ? -1 : 1));
+  return ok({ lines, unmatched_movements: abertas.semPar });
 }
 
 type ParDeEntrada = { line_id?: unknown; cash_movement_id?: unknown; card_receivable_id?: unknown };

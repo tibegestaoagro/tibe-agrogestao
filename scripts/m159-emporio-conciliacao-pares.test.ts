@@ -410,6 +410,47 @@ async function main() {
     check("linha de outro tenant: 404 (ignorar e desfazer)", erroDe(await ignorar(tok, cB, lB, { reason: "teste" }), 404, "bank_account_id") && erroDe(await desfazer(tok, cB, lB), 404, "bank_account_id"));
     check("linha de outra conta na URL desta conta: 404 em line_id", erroDe(await ignorar(tok, c10, lB, { reason: "teste" }), 404, "line_id") && erroDe(await desfazer(tok, c10, l1), 404, "line_id"));
     check("a linha do outro tenant não mudou", (await linhaDe(lB)).status === "aberta");
+
+    // ------------------------------------------------------------------ 11. listar por status
+    console.log("\n11. listar_por_status");
+    const c11 = await mkConta("status");
+    const lCasada = await mkLinha(c11, 77, atras(6));
+    const mCasado = await mkMov(c11, "entrada", 77, atras(6), { notes: "Pix do João" });
+    const lIgnorada = await mkLinha(c11, -3.5, atras(5));
+    const lAberta = await mkLinha(c11, 1234.56, atras(4));
+    const lCasadaFora = await mkLinha(c11, 88, atras(20));
+    const mCasadoFora = await mkMov(c11, "entrada", 88, atras(20));
+    await confirmar(tok, c11, { pairs: [par(lCasada, mCasado), par(lCasadaFora, mCasadoFora)] });
+    await ignorar(tok, c11, lIgnorada, { reason: "Tarifa do banco" });
+    const ids = (r: Resp) => (r.corpo?.data?.lines ?? []).map((l: Dado) => l.id).sort();
+    const sd = await sugerir(tok, c11);
+    check("o padrão traz só as abertas, como antes", j(ids(sd)) === j([lAberta].sort()), j(ids(sd)));
+    const sa = await sugerir(tok, c11, "?status=aberta");
+    check("status=aberta é igual ao padrão", j(ids(sa)) === j(ids(sd)));
+    const sc = await sugerir(tok, c11, "?status=casada");
+    const lcas11 = (sc.corpo?.data?.lines ?? []).find((l: Dado) => l.id === lCasada);
+    check("status=casada traz as casadas", sc.status === 200 && j(ids(sc)) === j([lCasada, lCasadaFora].sort()), j(ids(sc)));
+    check(
+      "casada traz o par: tipo, id, data, valor, descrição, quem casou e quando",
+      !!lcas11 && lcas11.status === "casada" && lcas11.match?.kind === "movimento" && lcas11.match.id === mCasado && lcas11.match.date === atras(6) && lcas11.match.amount === 77 && lcas11.match.description === "Pix do João" && lcas11.match.matched_by === ownerRow.name && typeof lcas11.match.matched_at === "string" && lcas11.ignored === null,
+      j(lcas11),
+    );
+    check("com status casada, sugestões e sem-par vêm vazios", j(sc.corpo?.data?.unmatched_movements) === "[]" && (sc.corpo?.data?.lines ?? []).every((l: Dado) => l.candidates.length === 0 && l.strong === false));
+    const si = await sugerir(tok, c11, "?status=ignorada");
+    const li11 = (si.corpo?.data?.lines ?? []).find((l: Dado) => l.id === lIgnorada);
+    check("status=ignorada traz a ignorada com motivo, quem e quando", si.status === 200 && j(ids(si)) === j([lIgnorada]) && li11?.status === "ignorada" && li11.ignored?.reason === "Tarifa do banco" && li11.ignored.ignored_by === ownerRow.name && typeof li11.ignored.ignored_at === "string" && li11.match === null, j(li11));
+    const st11 = await sugerir(tok, c11, "?status=todas");
+    check("status=todas traz as quatro, cada uma com o seu status", j(ids(st11)) === j([lCasada, lIgnorada, lAberta, lCasadaFora].sort()) && (st11.corpo?.data?.lines ?? []).map((l: Dado) => `${l.id}:${l.status}`).sort().join() === [`${lCasada}:casada`, `${lIgnorada}:ignorada`, `${lAberta}:aberta`, `${lCasadaFora}:casada`].sort().join(), j(ids(st11)));
+    const scPeriodo = await sugerir(tok, c11, `?status=casada&de=${atras(7)}&ate=${atras(5)}`);
+    check("o período vale para todos os status: só a casada de dentro", j(ids(scPeriodo)) === j([lCasada]), j(ids(scPeriodo)));
+    const stPeriodo = await sugerir(tok, c11, `?status=todas&de=${atras(7)}&ate=${atras(5)}`);
+    check("todas com período: a casada e a ignorada de dentro", j(ids(stPeriodo)) === j([lCasada, lIgnorada].sort()), j(ids(stPeriodo)));
+    check("status inválido: 422 em status", erroDe(await sugerir(tok, c11, "?status=qualquer"), 422, "status"));
+    await desfazer(tok, c11, lCasada);
+    await desfazer(tok, c11, lIgnorada);
+    const sv = await sugerir(tok, c11);
+    check("depois de desfazer, as duas voltam a aparecer em aberta", j(ids(sv)) === j([lCasada, lIgnorada, lAberta].sort()), j(ids(sv)));
+    check("e saem de casada e de ignorada", j(ids(await sugerir(tok, c11, "?status=casada"))) === j([lCasadaFora]) && ids(await sugerir(tok, c11, "?status=ignorada")).length === 0);
   } finally {
     for (const id of tenantIds) {
       try {
