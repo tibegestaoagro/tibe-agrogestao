@@ -18,6 +18,7 @@ const schema = z
     de: diaIso("de"),
     ate: diaIso("ate"),
     apenas_sem_carimbo: z.boolean().optional(),
+    company_id: z.string().min(1, "Escolha a empresa.").optional(),
   })
   .superRefine((v, ctx) => {
     if (v.id || (v.kind === "conta" && v.bank_account_id)) return;
@@ -40,11 +41,12 @@ async function GETHandler(request: Request) {
     de: sp.get("de") ?? undefined,
     ate: sp.get("ate") ?? undefined,
     apenas_sem_carimbo: sp.get("apenas_sem_carimbo") === "1" || sp.get("apenas_sem_carimbo") === "true",
+    company_id: sp.get("company_id") || undefined,
   });
   if (!parsed.success) return apiErroDeZod(parsed.error);
-  const { kind, id, bank_account_id, de, ate, apenas_sem_carimbo } = parsed.data;
+  const { kind, id, bank_account_id, de, ate, apenas_sem_carimbo, company_id } = parsed.data;
   return respostaDaAction(
-    await lerExtratoAction(g.db, g.user, { lugar: { kind, id: (id ?? bank_account_id) as string }, de, ate, apenas_sem_carimbo }),
+    await lerExtratoAction(g.db, g.user, { lugar: { kind, id: (id ?? bank_account_id) as string }, de, ate, apenas_sem_carimbo, company_id }),
   );
 }
 

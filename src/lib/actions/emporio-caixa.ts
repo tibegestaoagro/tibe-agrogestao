@@ -255,14 +255,16 @@ function filtroDeLojas(visiveis: Set<string> | null): Record<string, unknown> {
 export async function listarFiadoAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { establishment_id?: string; customer_id?: string } = {},
+  opts: { establishment_id?: string; customer_id?: string; lojas?: Set<string> | null } = {},
 ): Promise<ActionResult<FiadoClienteView[]>> {
   const visiveis = await lojasDoAtor(db, ator);
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
   const abertas = await entradasAbertas(db, {
-    ...(opts.establishment_id ? { establishment_id: opts.establishment_id } : filtroDeLojas(visiveis)),
+    ...(opts.establishment_id
+      ? { establishment_id: opts.establishment_id }
+      : filtroDeLojas(opts.lojas ? (visiveis ? new Set([...opts.lojas].filter((l) => visiveis.has(l))) : opts.lojas) : visiveis)),
     ...(opts.customer_id ? { emporio_customer_id: opts.customer_id } : { emporio_customer_id: { not: null } }),
   });
   const clientesDb = await db.emporioCustomer.findMany({

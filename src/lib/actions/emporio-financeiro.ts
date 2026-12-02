@@ -10,6 +10,7 @@ import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { dataBr } from "@/lib/emporio/datas";
 import { CATEGORIA_RECEBER_AVULSA } from "@/lib/actions/emporio-receber";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
+import { cruzarLojas, recorteDaEmpresa } from "@/lib/actions/emporio-empresas";
 import {
   entradasAbertas,
   lerDataDaBaixaDoAtor,
@@ -269,11 +270,12 @@ export const ROTULO_ORIGEM: Record<string, string> = {
 
 /**
  * As posições (gaveta e gerência de cada loja, e as contas bancárias): cada saldo é a soma das movimentações.
- * `visiveis` recorta as lojas do alcance (nulo ou ausente: todas); as contas só entram com `comContas`.
+ * `visiveis` recorta as lojas do alcance (nulo ou ausente: todas); as contas só entram com `comContas`, e `contas`
+ * (o recorte de uma empresa) limita quais.
  */
 export async function lerPosicoes(
   db: TenantPrismaClient,
-  opts: { lojaId?: string; visiveis?: Set<string> | null; comContas: boolean },
+  opts: { lojaId?: string; visiveis?: Set<string> | null; comContas: boolean; contas?: Set<string> | null },
 ): Promise<PosicaoView[]> {
   const { lojaId, visiveis } = opts;
   const lojas = await db.establishment.findMany({
@@ -290,7 +292,7 @@ export async function lerPosicoes(
     positions.push({ kind: "gerencia", id: l.id, name: l.name, establishment_id: l.id, balance: (await saldoDaGerencia(db, l.id)) / 100 });
   }
   if (opts.comContas) {
-    const contas = await db.bankAccount.findMany({ where: { archived_at: null }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+    const contas = await db.bankAccount.findMany({ where: { archived_at: null, ...(opts.contas ? { id: { in: [...opts.contas] } } : {}) }, select: { id: true, name: true }, orderBy: { name: "asc" } });
     const saldos = await saldosDasContas(db);
     for (const c of contas) {
       positions.push({ kind: "conta", id: c.id, name: c.name, establishment_id: null, balance: (saldos.get(c.id) ?? 0) / 100 });
@@ -303,7 +305,7 @@ export async function lerPosicoes(
 export async function lerResumoHojeAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { establishment_id?: string } = {},
+  opts: { establishment_id?: string; company_id?: string } = {},
 ): Promise<ActionResult<HojeView>> {
   const neg = await exigir(db, ator, "dinheiro", "ver a posição de caixa");
   if (neg) return neg;
@@ -311,15 +313,28 @@ export async function lerResumoHojeAction(
   if (lojaId && !(await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true } }))) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
+  // C29: com empresa, todo número de dinheiro vem só das lojas e contas dela, cruzadas com o alcance do papel.
+  const rec = await recorteDaEmpresa(db, opts?.company_id);
+  if (!rec.ok) return rec;
+  const recorte = rec.data;
+  if (lojaId && recorte && !recorte.lojas.has(lojaId)) return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
+  const visiveis = await lojasDoAtor(db, ator);
+  const lojasDaEmpresa = recorte ? cruzarLojas(visiveis, recorte.lojas) : null;
+  const naEmpresa = lojasDaEmpresa ? { establishment_id: { in: [...lojasDaEmpresa] } } : {};
 
   const hoje = hojeEmBrasilia();
   const fimDoDia = new Date(hoje.getTime() + DIA_MS - 1);
 
-  const positions = await lerPosicoes(db, { lojaId, comContas: true });
+  const positions = await lerPosicoes(db, {
+    lojaId,
+    comContas: true,
+    ...(recorte ? { visiveis: lojasDaEmpresa, contas: recorte.contas } : {}),
+  });
   const total = positions.reduce((s, p) => s + centavos(p.balance), 0) / 100;
 
   const pagar = await listarContasAPagarAction(db, ator, {
     establishment_id: lojaId,
+    lojas: lojasDaEmpresa,
     status: "pending",
     ate: fimDoDia,
     limit: 500,
@@ -327,17 +342,17 @@ export async function lerResumoHojeAction(
   if (!pagar.ok) return pagar;
   const itens = pagar.data;
   // A lista tem teto de 500; a contagem é do filtro inteiro.
-  const quantas = await lerQuantidadeDeContasAPagar(db, ator, { establishment_id: lojaId, status: "pending", ate: fimDoDia });
+  const quantas = await lerQuantidadeDeContasAPagar(db, ator, { establishment_id: lojaId, lojas: lojasDaEmpresa, status: "pending", ate: fimDoDia });
   if (!quantas.ok) return quantas;
 
-  const visiveis = await lojasDoAtor(db, ator);
+  const escopo = recorte ? lojasDaEmpresa : visiveis;
   const abertas = (
     await entradasAbertas(db, {
       emporio_customer_id: { not: null },
-      ...(lojaId ? { establishment_id: lojaId } : visiveis ? { establishment_id: { in: [...visiveis] } } : {}),
+      ...(lojaId ? { establishment_id: lojaId } : escopo ? { establishment_id: { in: [...escopo] } } : {}),
     })
   ).filter((e) => e.effective_due_date.getTime() <= fimDoDia.getTime());
-  const lojasDoFiltro = lojaId ? { establishment_id: lojaId } : {};
+  const lojasDoFiltro = lojaId ? { establishment_id: lojaId } : naEmpresa;
   const cheques = await db.emporioCheck.findMany({
     where: { status: { in: ["recebido", "reapresentado", "depositado"] }, good_for: { lte: hoje }, ...lojasDoFiltro },
     select: { amount: true },
@@ -347,7 +362,7 @@ export async function lerResumoHojeAction(
     await db.emporioCheck.findMany({
       where: {
         status: { in: ["recebido", "reapresentado"] },
-        ...(lojaId ? { establishment_id: lojaId } : visiveis ? { establishment_id: { in: [...visiveis] } } : {}),
+        ...(lojaId ? { establishment_id: lojaId } : escopo ? { establishment_id: { in: [...escopo] } } : {}),
       },
       select: { status: true, bank: true, agency: true, account: true, number: true, holder_name: true, holder_document: true, amount: true, good_for: true },
     })
@@ -360,23 +375,31 @@ export async function lerResumoHojeAction(
     where: { canceled_at: null, effective_on: hoje, ...lojasDoFiltro },
     select: { effective_net: true },
   });
-  const fiado = await listarFiadoAction(db, ator, { establishment_id: lojaId });
+  const fiado = await listarFiadoAction(db, ator, { establishment_id: lojaId, lojas: lojasDaEmpresa });
   if (!fiado.ok) return fiado;
   const vencidos = fiado.data.filter((c) => c.overdue_amount > 0);
   // Com filtro de loja: os pedidos pela gaveta daquela loja, mais os pela conta bancária (a conta não é de loja).
   const pedidos = await db.emporioPaymentRequest.findMany({
-    where: { status: "pendente", ...(lojaId ? { OR: [{ establishment_id: lojaId }, { establishment_id: null }] } : {}) },
+    where: {
+      status: "pendente",
+      // Com empresa: o pedido pela gaveta de uma loja dela ou por uma conta dela (o pedido só de cheque não tem origem e fica fora).
+      ...(recorte
+        ? { OR: [{ establishment_id: { in: lojaId ? [lojaId] : [...(lojasDaEmpresa as Set<string>)] } }, { bank_account_id: { in: [...recorte.contas] } }] }
+        : lojaId
+          ? { OR: [{ establishment_id: lojaId }, { establishment_id: null }] }
+          : {}),
+    },
     select: { total: true },
   });
   // `unreconciled` (sem carimbo) não filtra por loja de propósito: conta bancária não é de loja.
   const desdeCarimbo = new Date(hoje.getTime() - 30 * DIA_MS);
   const [movsSem, cartoesSem] = await Promise.all([
     db.cashMovement.findMany({
-      where: { bank_account_id: { not: null }, reconciled_at: null, occurred_at: { gte: new Date(desdeCarimbo.getTime() + MEIA_NOITE_SP_EM_UTC_MS), lt: new Date(hoje.getTime() + DIA_MS + MEIA_NOITE_SP_EM_UTC_MS) } },
+      where: { bank_account_id: recorte ? { in: [...recorte.contas] } : { not: null }, reconciled_at: null, occurred_at: { gte: new Date(desdeCarimbo.getTime() + MEIA_NOITE_SP_EM_UTC_MS), lt: new Date(hoje.getTime() + DIA_MS + MEIA_NOITE_SP_EM_UTC_MS) } },
       select: { amount: true },
     }),
     db.cardReceivable.findMany({
-      where: { canceled_at: null, reconciled_at: null, effective_on: { gte: desdeCarimbo, lte: hoje } },
+      where: { canceled_at: null, reconciled_at: null, effective_on: { gte: desdeCarimbo, lte: hoje }, ...(recorte ? { bank_account_id: { in: [...recorte.contas] } } : {}) },
       select: { effective_net: true },
     }),
   ]);
@@ -795,7 +818,7 @@ export async function lerExtratoDaContaAction(
 export async function lerExtratoAction(
   db: TenantPrismaClient,
   ator: Ator,
-  input: { lugar: LugarDoExtrato; de: Date; ate: Date; apenas_sem_carimbo?: boolean },
+  input: { lugar: LugarDoExtrato; de: Date; ate: Date; apenas_sem_carimbo?: boolean; company_id?: string },
   agora: Date = new Date(),
 ): Promise<ActionResult<ExtratoView>> {
   const kind = input?.lugar?.kind;
@@ -830,17 +853,20 @@ export async function lerExtratoAction(
   if ((ateDia.getTime() - deDia.getTime()) / DIA_MS + 1 > PERIODO_MAXIMO_DIAS) {
     return fail("VALIDATION_ERROR", `O período do extrato é de até ${PERIODO_MAXIMO_DIAS} dias.`, 422, "ate");
   }
+  const rec = await recorteDaEmpresa(db, input?.company_id);
+  if (!rec.ok) return rec;
+  const recorte = rec.data;
   let conta: { id: string; name: string; bank: string | null } | null = null;
   let lugar: { kind: "conta" | "gaveta" | "gerencia"; id: string; name: string };
   let ondeMovimentos: { bank_account_id: string } | { establishment_id: string } | { manager_establishment_id: string };
   if (kind === "conta") {
     conta = await db.bankAccount.findFirst({ where: { id: lugarId }, select: { id: true, name: true, bank: true } });
-    if (!conta) return fail("NOT_FOUND", "Conta não encontrada.", 404, "bank_account_id");
+    if (!conta || (recorte && !recorte.contas.has(conta.id))) return fail("NOT_FOUND", "Conta não encontrada.", 404, "bank_account_id");
     lugar = { kind, id: conta.id, name: conta.name };
     ondeMovimentos = { bank_account_id: conta.id };
   } else {
     const loja = await db.establishment.findFirst({ where: { id: lugarId }, select: { id: true, name: true } });
-    if (!loja) return fail("NOT_FOUND", "Loja não encontrada.", 404, "id");
+    if (!loja || (recorte && !recorte.lojas.has(loja.id))) return fail("NOT_FOUND", "Loja não encontrada.", 404, "id");
     const negLoja = await exigirUma(db, ator, acoesDaLoja, oQue, loja.id);
     if (negLoja) return fail("NOT_FOUND", "Loja não encontrada.", 404, "id");
     lugar = { kind, id: loja.id, name: loja.name };

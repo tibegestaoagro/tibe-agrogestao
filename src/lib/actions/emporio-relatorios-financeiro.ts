@@ -7,6 +7,7 @@ import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
 import { diasDeAtraso } from "@/lib/emporio/fiado";
 import { faixaDeIdade, type FaixaDeIdade } from "@/lib/emporio/projecao";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
+import { cruzarLojas, recorteDaEmpresa } from "@/lib/actions/emporio-empresas";
 import { entradasAbertas } from "@/lib/actions/emporio-caixa";
 import { lerPosicoes, ROTULO_ORIGEM } from "@/lib/actions/emporio-financeiro";
 import { listarContasAPagarAction, TETO_DE_CONTAS_A_PAGAR } from "@/lib/actions/emporio-despesas";
@@ -349,7 +350,7 @@ export type PosicaoPorLugarView = {
 export async function lerPosicaoPorLugarAction(
   db: TenantPrismaClient,
   ator: Ator,
-  input: { establishment_id?: string; de: Date; ate: Date },
+  input: { establishment_id?: string; de: Date; ate: Date; company_id?: string },
 ): Promise<ActionResult<PosicaoPorLugarView>> {
   const neg = await exigir(db, ator, "dinheiro", "ver a posição de caixa por lugar");
   if (neg) return neg;
@@ -357,12 +358,22 @@ export async function lerPosicaoPorLugarAction(
   if (ehRecusa(periodo)) return periodo;
   const al = await alcance(db, ator, input.establishment_id);
   if (ehRecusa(al)) return al;
+  // C29: com empresa, só as lojas e as contas dela, cruzadas com o alcance do papel.
+  const rec = await recorteDaEmpresa(db, input?.company_id);
+  if (!rec.ok) return rec;
+  const recorte = rec.data;
+  if (al.lojaId && recorte && !recorte.lojas.has(al.lojaId)) return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
 
   const { de, ate } = periodo;
   const desde = new Date(de.getTime() + MEIA_NOITE_SP_EM_UTC_MS);
   const ateInstante = new Date(ate.getTime() + DIA_MS + MEIA_NOITE_SP_EM_UTC_MS);
   const fimDeHoje = fimDeHojeEmBrasilia();
-  const posicoes = await lerPosicoes(db, { lojaId: al.lojaId, visiveis: al.visiveis, comContas: !al.lojaId });
+  const posicoes = await lerPosicoes(db, {
+    lojaId: al.lojaId,
+    visiveis: recorte ? cruzarLojas(al.visiveis, recorte.lojas) : al.visiveis,
+    comContas: !al.lojaId,
+    ...(recorte ? { contas: recorte.contas } : {}),
+  });
 
   // Uma consulta por tabela, distribuída em memória por lugar.
   const movimentos = await db.cashMovement.groupBy({
