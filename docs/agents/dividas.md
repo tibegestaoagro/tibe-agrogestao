@@ -181,7 +181,7 @@ na spec §11). Nova mensagem enviada pelo usuário à Laiza (Agromax) em 01/12,
 | 2.91 | dados do cheque | obrigatórios (A12) | respondida; Entrega 3 |
 | 2.92 | repasse e reapresentação | mantidos (A12) | respondida |
 | 2.93 | recorrente a receber | não há hoje; mantém sem cadastro (A13) | respondida |
-| 2.94 | OFX | Bradesco e Banco do Brasil (A14) | **parcial**: faltam os arquivos (2.103) |
+| 2.94 | OFX | Bradesco e Banco do Brasil (A14) | **parcial**: Bradesco real recebido e lido em 02/12; Banco do Brasil no cenário fictício (2.103) |
 | 2.95 | requisitos CC antes do 100 | pendência da Agromax | aberta (2.102) |
 | 2.96 | tela à letra | tempos obrigatórios, aparência livre (A25) | respondida; revê a Q403, decisão do usuário sobre quando |
 | 2.97 | homologação | registro por requisito, Agromax aprova, contador valida (A26) | respondida |
@@ -190,12 +190,12 @@ Perguntas novas (enviadas em 01/12):
 
 | # | pergunta | até a resposta |
 |---|---|---|
-| 2.98 | as mesmas pessoas operam os dois grupos? (Central do Milho é outra conta no Tibé; árvore e consolidação únicas pedem juntar as contas) | **decidido pelo usuário em 02/12: ficam as duas contas.** Cada conta é um grupo; árvore copiada com os mesmos códigos; sem nível geral gerencial; a 4c vale dentro de cada conta |
-| 2.99 | qual loja e qual conta bancária pertencem a cada CNPJ | uma empresa na conta Da Mata |
+| 2.98 | as mesmas pessoas operam os dois grupos? (Central do Milho é outra conta no Tibé; árvore e consolidação únicas pedem juntar as contas) | **respondida em 02/12: cada grupo com acessos separados**, uma árvore em cada conta (confirma a decisão do usuário: ficam as duas contas, sem nível geral gerencial, a 4c dentro de cada conta) |
+| 2.99 | qual loja e qual conta bancária pertencem a cada CNPJ | **parcial (02/12):** cada nome é uma loja. Grupo Agromax: AGROMAX MOC, DA MATTA, VAI ADMIN e BLOCO B; Central do Milho: CM BM, CM MOC e CM CD. Com a A01, dá 3 empresas em cada conta. Faltam: qual das quatro é a loja "AGROMAX" de hoje e a conta bancária de cada CNPJ (proposta pelo nome das contas enviada à Agromax em 02/12). Até lá: uma empresa em cada conta |
 | 2.100 | CNPJ da Central do Milho MOC | loja sem CNPJ próprio |
-| 2.101 | quem aprova a planilha de subcentros, e quando | árvore só com os nós de sistema |
+| 2.101 | quem aprova a planilha de subcentros, e quando | sem resposta em 02/12; a planilha segue a de 01/12 (179 folhas "Proposta"). **Usuário decidiu esperar a aprovação.** Árvore só com os nós de sistema |
 | 2.102 | requisitos de centros de custo anteriores ao nº 100 (tempos RN-CC-100 a 126) | intenção no kit |
-| 2.103 | OFX de exemplo dos dois bancos, XML de fornecedores, datas das safras | leitor genérico; custo como hoje; safra sem definir |
+| 2.103 | OFX de exemplo dos dois bancos, XML de fornecedores, datas das safras | **OFX real do Bradesco recebido em 02/12** e lido pelo leitor (depois da correção do `DTASOF`, dívida 5.40); Banco do Brasil: a Agromax só usa Bradesco por ora, fica o cenário fictício. XML e safras seguem abertos |
 
 ## 3. Rede de segurança com furo
 
@@ -384,8 +384,15 @@ Triados em 02/12/2026 (juiz Sonnet 9/10, só achados menores, corrigidos
 numa onda). Plano `2026-12-02-emporio-mestre-entrega-5-conciliacao.md` (C43 a
 C50, R1 e R2).
 
-- Os OFX são fictícios (decisão do usuário): rodar o leitor contra os OFX
-  reais do Bradesco e do Banco do Brasil quando a Agromax mandar (A14).
+- ~~Rodar o leitor contra o OFX real~~: **Bradesco feito em 02/12** (commit
+  `a1df3fd8`). O arquivo real era recusado inteiro: o Bradesco grava
+  `<DTASOF>00000000`; agora vale como "sem data" (saldo no fim do período).
+  Lido: 19 linhas, FITIDs únicos, cp1252 com acento certo. Dois traços do
+  Bradesco a acompanhar: o período declarado (DTSTART e DTEND) cobre só o
+  dia da exportação, mas as linhas vão de um dia antes a oito depois; e vem
+  **lançamento agendado** (débito futuro), que pode voltar com outro FITID
+  quando cair e aparecer duas vezes. Banco do Brasil: segue o fictício (a
+  Agromax só usa Bradesco por ora).
 - Um crédito do banco que soma várias parcelas de cartão não casa (pares de
   um para um).
 - OFX de cartão de crédito (`CCSTMTRS`) é recusado.
