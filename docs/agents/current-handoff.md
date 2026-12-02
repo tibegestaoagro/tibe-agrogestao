@@ -56,16 +56,15 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Termo "carimbo" fora da tela: EM PRODUÇÃO desde 02/12** (merge
   `f13106a8`, autorizado; Vercel e CI verdes). Junto foram a limpeza da conta
   do seed numa passada e o `TIBE_CHROME_PERFIL`.
-  **OFX real do Bradesco (02/12): lido, correção na branch
-  `ambiente-e-proximas`, SEM merge** (`a1df3fd8`: `DTASOF 00000000` vale
-  como sem data; `.gitattributes` com os OFX de exemplo `-text`; `m158`
-  verde). Respostas da Agromax de 02/12 nas dívidas 2.98, 2.99, 2.101 e
-  2.103 e na spec §11; mensagem de confirmação (loja "AGROMAX", contas por
-  CNPJ, planilha) entregue ao usuário, fora do git. Planilha: esperar a
-  aprovação (decisão do usuário).
-  **Próximo:** merge da `a1df3fd8` (precisa de autorização; sem migração);
-  cadastrar empresas e mover lojas e contas é do usuário, quando a Agromax
-  confirmar; depois 4c, 6 ou 7.
+  **OFX real do Bradesco: EM PRODUÇÃO desde 02/12** (merge `afb50fc2`,
+  autorizado; Vercel e CI verdes): `DTASOF 00000000` vale como sem data;
+  `.gitattributes` com os OFX de exemplo `-text`. Respostas da Agromax de
+  02/12 nas dívidas 2.98, 2.99, 2.101 e 2.103 e na spec §11. O usuário
+  mandou à Laiza em 02/12 a mensagem de confirmação (loja "AGROMAX", contas
+  por CNPJ, planilha); planilha: esperar a aprovação (decisão do usuário).
+  **Próximo:** quando a Agromax confirmar, o usuário cadastra as empresas e
+  move lojas e contas pelas telas; frente seguinte: 4c, 6 ou 7, à escolha
+  do usuário. Nada sem merge.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
