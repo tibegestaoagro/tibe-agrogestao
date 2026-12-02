@@ -378,6 +378,34 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
 
+### 5.38 Empório, Documento Mestre entrega 4a (tesouraria): o que ficou para depois
+
+Triados em 02/12/2026 (juiz Sonnet 8/10, os dois achados corrigidos). Plano
+`2026-12-01-emporio-mestre-entrega-4a-tesouraria.md` (C28 a C36, R1 a R5).
+A 4b (fluxo por dia, recorrentes) e a 4c (entre empresas, encontro de
+contas, juros; depende da 2.98) seguem no roteiro.
+
+- "PDF" do extrato é imprimir em PDF pelo navegador (C31); arquivo gerado
+  no servidor não existe.
+- Comprovante da transferência é só texto (C36): o Tibé não guarda arquivo.
+- Tarifa precisa de loja (o lançamento direto exige): com várias lojas na
+  empresa da conta, a tela pede a loja (R2).
+- No extrato consolidado, a linha de ajuste do cartão pode vir antes da
+  parcela (só ordem); um par de transferência cortado pela borda do período
+  não fecha a soma (raro). "Internas" é o líquido da janela: um estorno na
+  janela cuja transferência ficou antes dela dá valor negativo.
+- A lista de transferências carrega o período inteiro (até 92 dias) antes de
+  filtrar; acima de 500 visíveis, recusa e pede intervalo menor.
+- Os destinos do formulário de transferir não seguem o seletor de empresa
+  (o servidor recusa cruzar empresas).
+- O seletor de empresa não chegou à aba Dinheiro das Estatísticas nem às
+  telas de A pagar e A receber.
+- Figuras do manual para o seletor, o extrato de vários lugares, a tarifa, o
+  estorno, os limites e as disponibilidades não existem: a demonstração do
+  manual tem uma empresa só.
+- O roteiro `emporio-cheques` passou de 9 minutos num bloco (103 ok até o
+  passo 5 de 8): dividir em dois.
+
 ### 5.37 Empório, Documento Mestre entrega 3 (cheques): o que ficou para depois
 
 Triados em 01/12/2026 (juiz Sonnet 8/10, achados 1, 2, 3 e 5 corrigidos).
