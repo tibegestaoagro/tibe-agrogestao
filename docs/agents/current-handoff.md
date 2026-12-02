@@ -67,8 +67,8 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   (valem após reiniciar o Claude Code); `scripts/navegador.ts` lê
   `TIBE_CHROME_PERFIL` (branch `ambiente-e-proximas`, sem merge). Falta o
   usuário: exclusão do Defender e apagar as pastas velhas do C:.
-  **Próximo:** decisão do usuário sobre o termo "carimbo" (dívida 5.40); depois
-  4c (dentro de cada conta), Entrega 6 (fechamentos) ou 7 (resultados).
+  **Próximo:** tirar o termo "carimbo" da tela, decidido pelo usuário em 02/12
+  (dívida 5.40), na branch `ambiente-e-proximas`; depois 4c, 6 ou 7.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;

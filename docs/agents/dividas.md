@@ -394,8 +394,11 @@ C50, R1 e R2).
   inteiro (a tela avisa).
 - A sugestão de pares carrega todos os movimentos sem carimbo da conta a cada
   leitura: acompanhar em conta grande.
-- Decisão do usuário pendente: o jargão "carimbo" voltou à tela do extrato
-  ("Carimbar as marcadas", "Sem carimbo"), que a onda 1 de UX tinha tirado.
+- **Decidido pelo usuário em 02/12: tirar o termo "carimbo" da tela** (extrato,
+  conciliação, manual e roteiros que leem o texto), usando "conferido"
+  ("Marcar como conferidas", "Não conferidas", "Conferido à mão", "Conferido
+  pelo OFX"). Os nomes no código e na API (`reconciled_*`, `carimbo=sem`)
+  ficam.
 
 ### 5.39 Empório, Documento Mestre entrega 4b (fluxo por dia e recorrentes): o que ficou para depois
 
