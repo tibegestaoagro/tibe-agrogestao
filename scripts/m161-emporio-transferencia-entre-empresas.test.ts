@@ -465,7 +465,7 @@ async function main() {
     const itemComum = item(dentro.corpo?.data?.id);
     check(
       "lista_de_transferencias_nao_oferece_estornar_entre_empresas: can_reverse falso e motivo em português",
-      lista.ok && itemEntre?.can_reverse === false && itemEntre?.reverse_blocked_reason === "Esta transferência é entre empresas: estorne em Transferir entre empresas, no Caixa.",
+      lista.ok && itemEntre?.can_reverse === false && itemEntre?.reverse_blocked_reason === "Esta transferência é entre empresas: estorne pelo botão Entre empresas, no alto do Caixa.",
       j(itemEntre),
     );
     check("a recusa do estorno diz a mesma frase", viaAntiga.corpo?.error?.message === itemEntre?.reverse_blocked_reason, j(viaAntiga.corpo));

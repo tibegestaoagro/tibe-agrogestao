@@ -289,6 +289,38 @@ async function main() {
       j(p1),
     );
 
+    // ------------------------------------------------------------------ o título entre empresas não é da fazenda
+    console.log("\n9b. o título entre empresas fica fora do Meu Dia e dos alertas da fazenda");
+    {
+      const { lerItensDoDia, historicoDoDia, resumoDaFazenda } = await import("@/lib/actions/meu-dia");
+      const { generateAlertsForTenant } = await import("@/lib/actions/alerts");
+      // Um empréstimo com parcela vencendo em 2 dias (dentro da janela do Meu Dia e dos 3 dias do alerta `bill_due`).
+      const curto = await emprestar(c1, c2, 100, [{ due: em(2), amount: 100 }]);
+      const titulosEntre = [...ida.pagar, ...ida.receber, ...volta.pagar, ...volta.receber, ...curto.pagar, ...curto.receber];
+      const daFazenda = await P.financialEntry.count({ where: { tenant_id: A.t.id, establishment_id: null, emporio_company_id: null } });
+      check("preparo: o tenant não tem nenhum lançamento de fazenda, só os entre empresas", daFazenda === 0, String(daFazenda));
+      const dbA = prismaForTenant(A.t.id) as Dado;
+      const itens = (await lerItensDoDia(dbA, {})) as Dado[];
+      const dosTitulos = itens.filter((i) => titulosEntre.some((id) => i.chave === `pagar:${id}` || i.chave === `receber:${id}`));
+      check("meu_dia_nao_lista_titulo_entre_empresas: nenhum a pagar nem a receber entre empresas entra nos itens do dia", dosTitulos.length === 0, j(dosTitulos.map((i) => i.chave)));
+      const resumo = await resumoDaFazenda(dbA, { temFazenda: false });
+      check("meu_dia_totais_sem_entre_empresas: a pagar e a receber da fazenda ficam em zero", resumo.aPagar === 0 && resumo.aReceber === 0, j([resumo.aPagar, resumo.aReceber]));
+      await generateAlertsForTenant(A.t.id);
+      const alertas = await P.alert.count({ where: { tenant_id: A.t.id, alert_type: "bill_due" } });
+      check("alerta_bill_due_ignora_entre_empresas: nenhum alerta de conta a vencer de fazenda", alertas === 0, String(alertas));
+      const { listPendingEntries } = await import("@/lib/actions/financial-reports");
+      const fim = new Date(Date.now() + 60 * DIA);
+      const pagarPend = (await listPendingEntries(dbA, { entry_type: "expense", end: fim })) as Dado[];
+      const receberPend = (await listPendingEntries(dbA, { entry_type: "income", end: fim })) as Dado[];
+      const vazados = [...pagarPend, ...receberPend].filter((e) => titulosEntre.includes(e.id));
+      check("pendentes_a_pagar_e_a_receber_sem_entre_empresas: listPendingEntries (WhatsApp) não traz título entre empresas", vazados.length === 0, `${vazados.length} títulos`);
+      // As baixas da devolução (e as negativas do estorno) nascem hoje: o histórico do dia da fazenda não as mostra.
+      const baixas = (await P.financialPayment.findMany({ where: { tenant_id: A.t.id }, select: { id: true } })) as Dado[];
+      const historico = (await historicoDoDia(dbA, {})) as Dado[];
+      const dasBaixas = historico.filter((h) => baixas.some((b) => h.chave === `pagamento:${b.id}`));
+      check("meu_dia_historico_sem_baixa_entre_empresas: as baixas da devolução não entram nas baixas do dia", baixas.length >= 4 && dasBaixas.length === 0, `${baixas.length} baixas, ${dasBaixas.length} no histórico`);
+    }
+
     // ------------------------------------------------------------------ mundo B: uma empresa só
     console.log("\n10. conta com uma empresa só");
     const B = await mundo("B", false);

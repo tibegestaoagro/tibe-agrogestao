@@ -224,6 +224,36 @@ async function main() {
     const rData = await devolver(corpoDev(chave("r7"), e2.pagar[0], 10, { occurred_on: somaDias(3) }));
     check("data futura: 422 em occurred_on", erroDe(rData, 422, "occurred_on"), j(rData.corpo));
 
+    // ------------------------------------------------------------------ 2b: data passada (ajuste final da Entrega 4c-1)
+    console.log("\n2b. devolução com data passada");
+    const diaBr = (k: number) => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() + k * DIA));
+    const e2b = await emprestar(300, [300]);
+    // O empréstimo é "de 5 dias atrás" (meio-dia de Brasília): só o banco base muda o instante da transferência.
+    await P.cashTransfer.update({ where: { id: e2b.transferId }, data: { created_at: new Date(`${diaBr(-5)}T15:00:00Z`) } });
+    const antesDoEmprestimo = await devolver(corpoDev(chave("p1"), e2b.pagar[0], 50, { occurred_on: diaBr(-6) }));
+    check(
+      "devolucao_antes_do_emprestimo_recusa_field_occurred_on: um dia antes do empréstimo, 422 em occurred_on, em português",
+      erroDe(antesDoEmprestimo, 422, "occurred_on") && /anterior/.test(String(antesDoEmprestimo.corpo?.error?.message)),
+      j(antesDoEmprestimo.corpo),
+    );
+    const noDiaDoEmprestimo = await devolver(corpoDev(chave("p2"), e2b.pagar[0], 50, { occurred_on: diaBr(-5) }));
+    check("no mesmo dia do empréstimo: 201", noDiaDoEmprestimo.status === 201, j(noDiaDoEmprestimo.corpo));
+    const passada = await devolver(corpoDev(chave("p3"), e2b.pagar[0], 50, { occurred_on: diaBr(-3) }));
+    check("depois do empréstimo e no passado: 201", passada.status === 201, j(passada.corpo));
+    {
+      const { listarTransferenciasAction: listar } = await import("@/lib/actions/emporio-caixa");
+      const diaUtc = (k: number) => new Date(`${diaBr(k)}T00:00:00Z`);
+      const l = await listar(db, { id: ownerRow.id, role: "OWNER" }, { de: diaUtc(-10), ate: diaUtc(1) });
+      const item = l.ok ? (l.data as Dado[]).find((x) => x.id === passada.corpo?.data?.transfer_id) : undefined;
+      const movsP = (await P.cashMovement.findMany({ where: { cash_transfer_id: passada.corpo?.data?.transfer_id } })) as Dado[];
+      const diaDoMov = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(movsP[0]?.occurred_at);
+      check(
+        "lista_do_caixa_mostra_a_data_do_movimento: a devolução de 3 dias atrás aparece nesse dia, o mesmo dos movimentos",
+        !!item && item.occurred_on === diaBr(-3) && diaDoMov === diaBr(-3),
+        j([item?.occurred_on, diaDoMov, diaBr(-3)]),
+      );
+    }
+
     // ------------------------------------------------------------------ 3: estornar a devolução
     console.log("\n3. estornar a devolução");
     const e3 = await emprestar(900, [900]);
@@ -252,7 +282,7 @@ async function main() {
     const itemEmp = lista.ok ? (lista.data as Dado[]).find((x) => x.id === e3.transferId) : undefined;
     check(
       "lista do Caixa: a transferência de devolução traz can_reverse falso e a frase da devolução; a do empréstimo segue com a da transferência",
-      itemDev?.can_reverse === false && itemDev?.reverse_blocked_reason === FRASE_DEV && itemEmp?.can_reverse === false && itemEmp?.reverse_blocked_reason === "Esta transferência é entre empresas: estorne em Transferir entre empresas, no Caixa.",
+      itemDev?.can_reverse === false && itemDev?.reverse_blocked_reason === FRASE_DEV && itemEmp?.can_reverse === false && itemEmp?.reverse_blocked_reason === "Esta transferência é entre empresas: estorne pelo botão Entre empresas, no alto do Caixa.",
       j([itemDev?.reverse_blocked_reason, itemEmp?.reverse_blocked_reason]),
     );
     check("lista do Caixa: entre_empresas diz 'devolucao' na devolução e 'emprestimo' no empréstimo", itemDev?.entre_empresas === "devolucao" && itemEmp?.entre_empresas === "emprestimo", j([itemDev?.entre_empresas, itemEmp?.entre_empresas]));

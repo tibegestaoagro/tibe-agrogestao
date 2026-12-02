@@ -3781,7 +3781,7 @@ async function transferenciaVisivel(
 export type PontaResolvida = { gerenciaId: string | null; contaId: string | null };
 
 /** O motivo de o Caixa não estornar a transferência entre empresas (a lista e a recusa dizem o mesmo). */
-export const MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA = "Esta transferência é entre empresas: estorne em Transferir entre empresas, no Caixa.";
+export const MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA = "Esta transferência é entre empresas: estorne pelo botão Entre empresas, no alto do Caixa.";
 
 /** A frase da C52: a transferência do Caixa não atravessa empresas. */
 export const FRASE_ENTRE_EMPRESAS = "Entre empresas, use Transferir entre empresas, no Caixa.";
@@ -3886,6 +3886,8 @@ export async function gravarTransferenciaNaTx(
       notes: notas,
       receipt_ref: comprovante,
       created_by_user_id: ator.id,
+      // A lista do Caixa dá a data da transferência pelo `created_at`: a devolução de um dia passado leva o mesmo instante dos movimentos.
+      created_at: agora,
     }),
   });
   const comum = {

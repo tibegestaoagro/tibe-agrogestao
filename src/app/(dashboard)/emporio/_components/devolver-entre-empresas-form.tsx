@@ -20,8 +20,8 @@ type Campo = (typeof ORDEM)[number];
 
 export type ContaDaDevolucao = { id: string; name: string; balance: number };
 
-/** Texto de um número em reais para o campo de valor ("1500,5"), sem separador de milhar. */
-const paraCampo = (n: number) => String(n).replace(".", ",");
+/** Texto de um número em reais para o campo de valor, no formato brasileiro de duas casas ("2500,00"), como nos outros campos de dinheiro do Empório. */
+const paraCampo = (n: number) => n.toFixed(2).replace(".", ",");
 
 /**
  * Devolver (parte de) um empréstimo entre empresas: o dinheiro anda da conta de quem deve para a de quem emprestou e

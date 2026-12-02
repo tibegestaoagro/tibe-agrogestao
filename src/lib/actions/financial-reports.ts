@@ -226,6 +226,8 @@ export async function listPendingEntries(
       status: "pending",
       entry_type: params.entry_type,
       due_date: { lte: end },
+      // C55: título entre empresas não é conta a pagar nem a receber da fazenda. A loja do Empório segue aparecendo.
+      emporio_company_id: null,
     },
     select: {
       id: true,

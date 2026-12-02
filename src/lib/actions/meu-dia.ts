@@ -5,6 +5,7 @@ import { listStays } from "@/lib/actions/herd-stays";
 import { getPositions } from "@/lib/actions/herd-ledger";
 import { summarizePositions } from "@/lib/herd/summary";
 import { reaisBr } from "@/lib/numero-br";
+import { SO_DA_FAZENDA } from "@/lib/financial-area";
 import { ROTULO_ESTOQUE, ROTULO_LEITE, ROTULO_REBANHO } from "@/lib/rotulos-de-movimento";
 
 /**
@@ -101,7 +102,7 @@ export async function lerItensDoDia(
      */
     db.financialEntry.findMany({
       // Módulo 39 (Q108, Q113): conta do Empório não é da fazenda; quem a vê lê `itensDoEmporioNoDia`.
-      where: { status: "pending", due_date: { lte: limite }, establishment_id: null, ...porFazenda },
+      where: { status: "pending", due_date: { lte: limite }, ...SO_DA_FAZENDA, ...porFazenda },
       include: {
         property: { select: { name: true } },
         contact: { select: { name: true } },
@@ -360,7 +361,7 @@ export async function historicoDoDia(
       where: {
         paid_at: periodo,
         /* F5 (Q108): o pagamento do Empório não é história da fazenda. */
-        entry: { establishment_id: null, ...(fazenda ? { OR: [{ property_id: fazenda }, { property_id: null }] } : {}) },
+        entry: { ...SO_DA_FAZENDA, ...(fazenda ? { OR: [{ property_id: fazenda }, { property_id: null }] } : {}) },
       },
       select: {
         id: true,
@@ -482,7 +483,7 @@ export async function resumoDaFazenda(
       ? getPositions(db, opts.property_id ? { property_id: opts.property_id } : {})
       : Promise.resolve(null),
     db.financialEntry.findMany({
-      where: { status: "pending", establishment_id: null, ...porFazenda },
+      where: { status: "pending", ...SO_DA_FAZENDA, ...porFazenda },
       select: { entry_type: true, amount: true, payments: { select: { amount: true } } },
     }),
     db.shoppingItem.count({ where: { status: "pendente" } }),

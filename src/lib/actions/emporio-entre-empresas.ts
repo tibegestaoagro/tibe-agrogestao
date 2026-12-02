@@ -19,6 +19,7 @@ import {
   transferenciaEhEntreEmpresas,
 } from "@/lib/actions/emporio-caixa";
 import { estornarBaixaSemDinheiroNaTransacao } from "@/lib/actions/emporio-estornos";
+import { MOTIVO_DEVOLUCAO_NAO_ESTORNA } from "@/lib/emporio/entre-empresas";
 
 function ehErroUnico(e: unknown): boolean {
   return (e as { code?: unknown })?.code === "P2002";
@@ -337,7 +338,7 @@ export async function estornarTransferenciaEntreEmpresasAction(
   }
   // A transferência de uma devolução tem baixas penduradas nos movimentos: só se desfaz estornando a devolução.
   if ((await baixasDaDevolucao(db, alvo.id)).length > 0) {
-    return fail("E_DEVOLUCAO", "Esta é uma devolução: estorne pela devolução, em Entre empresas.", 409, "id");
+    return fail("E_DEVOLUCAO", MOTIVO_DEVOLUCAO_NAO_ESTORNA, 409, "id");
   }
 
   const repetida = async (): Promise<ActionResult<EstornoEntreEmpresasView> | null> => {
@@ -497,7 +498,16 @@ export async function devolverEntreEmpresasAction(
     const r = await runSerializableTenantTransaction(db, async (tx) => {
       const aPagar = await tx.financialEntry.findFirst({
         where: { id: pagarId },
-        select: { id: true, entry_type: true, amount: true, status: true, emporio_company_id: true, emporio_counterparty_company_id: true, emporio_mirror_entry_id: true },
+        select: {
+          id: true,
+          entry_type: true,
+          amount: true,
+          status: true,
+          emporio_company_id: true,
+          emporio_counterparty_company_id: true,
+          emporio_mirror_entry_id: true,
+          emporio_cash_transfer_id: true,
+        },
       });
       if (!aPagar) throw new RecusaCaixa(fail("NOT_FOUND", "Título a pagar não encontrado.", 404, "payable_entry_id"));
       if (aPagar.entry_type !== "expense" || !aPagar.emporio_counterparty_company_id || !aPagar.emporio_mirror_entry_id) {
@@ -507,6 +517,15 @@ export async function devolverEntreEmpresasAction(
       }
       if (aPagar.status === "cancelled") {
         throw new RecusaCaixa(fail("ENTRY_CANCELED", "Esse título foi cancelado: não há o que devolver.", 409, "payable_entry_id"));
+      }
+      // Não se devolve antes de o dinheiro ter sido emprestado: o dia da devolução não é anterior ao da transferência.
+      const emprestimo = aPagar.emporio_cash_transfer_id
+        ? await tx.cashTransfer.findFirst({ where: { id: aPagar.emporio_cash_transfer_id }, select: { created_at: true } })
+        : null;
+      if (emprestimo && data.data.dia.getTime() < hojeEmBrasilia(emprestimo.created_at).getTime()) {
+        throw new RecusaCaixa(
+          fail("VALIDATION_ERROR", "A devolução não pode ter data anterior à do empréstimo.", 422, "occurred_on"),
+        );
       }
       const aReceber = await tx.financialEntry.findFirst({
         where: { id: aPagar.emporio_mirror_entry_id },
