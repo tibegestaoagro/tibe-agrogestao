@@ -61,13 +61,11 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   e `f2ad020b`; suítes `m148` a `m154`; detalhe em `historico/2026-12.md`;
   dívidas 5.37 e 5.38).
 
-  **Entrega 4b (fluxo por dia e recorrentes): PRONTA na branch
-  `emporio-mestre-4b`, NÃO em produção** (plano
-  `2026-12-02-emporio-mestre-entrega-4b-fluxo-e-recorrentes.md`; suítes
-  `m155` a `m157`; juiz 7/10, achado corrigido; ensaio com ROLLBACK passou;
-  dívida 5.39). **Próximo:** autorização (migração
-  `20261202180000_emporio_fluxo_e_recorrentes`, merge, push); depois, a 4c
-  espera a 2.98 da Agromax.
+  **Entrega 4b (fluxo por dia e recorrentes): EM PRODUÇÃO desde 02/12**
+  (migração `20261202180000_emporio_fluxo_e_recorrentes` e merge `0b78a87a`,
+  autorizados; Vercel e CI verdes; suítes `m155` a `m157`; dívida 5.39).
+  **Próximo:** a 4c espera a 2.98 da Agromax; a Entrega 5 (conciliação OFX)
+  espera os OFX de exemplo (A14); o usuário escolhe.
 - A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
   produção, nada sem merge (detalhe em `historico/2026-11.md`).
 - Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
