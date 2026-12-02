@@ -13,7 +13,7 @@ import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
 import { lerLinhasDasAbas, type LinhaDaPlanilha } from "@/lib/emporio/centros-planilha";
-import type { ImportacaoView, AcaoDaLinha } from "@/lib/actions/emporio-centros-importar";
+import type { ImportacaoView, LinhaImportadaView, AcaoDaLinha } from "@/lib/actions/emporio-centros-importar";
 
 /** Os nomes dos campos são os da API. A ordem é a visual: o arquivo, depois a data. */
 const ORDEM = ["rows", "valid_from"] as const;
@@ -26,6 +26,17 @@ const ROTULO: Record<AcaoDaLinha, { texto: string; cor: "green" | "gray" | "blue
   recusa: { texto: "Recusada", cor: "red" },
 };
 const PESO: Record<AcaoDaLinha, number> = { recusa: 0, criar: 1, mover_sistema: 2, existe: 3 };
+
+function Observacoes({ r }: { r: LinhaImportadaView }) {
+  return (
+    <>
+      {r.motivo && <p className="text-perigo-tinta">{r.motivo}</p>}
+      {r.avisos.map((a) => (
+        <p key={a}>{a}</p>
+      ))}
+    </>
+  );
+}
 
 /**
  * Importar a planilha de centros de custo (C65 a C72). O arquivo é lido AQUI, no navegador: o servidor
@@ -182,7 +193,7 @@ export function ImportarPlanilha({ inicioDoMes }: { inicioDoMes: string }) {
                 <TableHead>Código</TableHead>
                 <TableHead>Descrição</TableHead>
                 <TableHead>O que acontece</TableHead>
-                <TableHead>Motivo e avisos</TableHead>
+                <TableHead className="hidden sm:table-cell">Motivo e avisos</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -190,15 +201,18 @@ export function ImportarPlanilha({ inicioDoMes }: { inicioDoMes: string }) {
                 <TableRow key={r.linha}>
                   <TableCell>{r.linha}</TableCell>
                   <TableCell>{r.codigo}</TableCell>
-                  <TableCell>{r.descricao}</TableCell>
+                  <TableCell>
+                    {r.descricao}
+                    {/* No celular a quinta coluna não cabe: o motivo desce para baixo da descrição e quebra linha. */}
+                    <div className="mt-1 space-y-1 whitespace-normal break-words text-xs text-texto-secundario sm:hidden">
+                      <Observacoes r={r} />
+                    </div>
+                  </TableCell>
                   <TableCell>
                     <Badge variant={ROTULO[r.acao].cor}>{ROTULO[r.acao].texto}</Badge>
                   </TableCell>
-                  <TableCell className="space-y-1 text-xs text-texto-secundario">
-                    {r.motivo && <p className="text-perigo-tinta">{r.motivo}</p>}
-                    {r.avisos.map((a) => (
-                      <p key={a}>{a}</p>
-                    ))}
+                  <TableCell className="hidden space-y-1 whitespace-normal break-words text-xs text-texto-secundario sm:table-cell">
+                    <Observacoes r={r} />
                   </TableCell>
                 </TableRow>
               ))}

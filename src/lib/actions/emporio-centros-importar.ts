@@ -8,6 +8,7 @@ import { garantirEstruturaDoEmporio } from "@/lib/emporio/estrutura";
 import { proximoNumero } from "@/lib/emporio/numeracao";
 import {
   NOS_DE_SISTEMA_DA_PLANILHA,
+  erroDeCelulaNaoTexto,
   normalizarTexto,
   traduzirLinhaDaPlanilha,
   type LinhaDaPlanilha,
@@ -121,7 +122,9 @@ export async function importarCentrosAction(
           item.acao = "recusa";
           item.motivo = m;
         };
-        if (!codigo) recusar(`Linha ${linha}: falta o Código.`);
+        const naoTexto = erroDeCelulaNaoTexto({ ...r, linha });
+        if (naoTexto) recusar(naoTexto);
+        else if (!codigo) recusar(`Linha ${linha}: falta o Código.`);
         else if (codigo.length > 20) recusar(`Linha ${linha}: o Código ${codigo} passa de 20 caracteres.`);
         else if (!descricao) recusar(`Linha ${linha}: falta a Descrição.`);
         else if (descricao.length > 120) recusar(`Linha ${linha}: a Descrição passa de 120 letras.`);
@@ -130,11 +133,18 @@ export async function importarCentrosAction(
         itens.push(item);
         if (item.acao === "recusa") return;
         porCodigo.set(codigo, item);
-        if (daConta.has(codigo)) {
+        const chave = NOS_DE_SISTEMA_DA_PLANILHA[codigo];
+        const dono = daConta.get(codigo);
+        if (dono && chave && dono.system_key !== chave) {
+          // O código é o lugar de um nó de sistema, mas um centro comum já o ocupa: dizer "existe" esconderia o nó.
+          const no = lista.find((c) => c.system_key === chave);
+          recusar(`Linha ${linha}: o código ${codigo} está no centro ${dono.name}, mas é o lugar do centro do sistema ${no?.name ?? chave}. Mude o código de ${dono.name} antes de importar.`);
+          return;
+        }
+        if (dono) {
           item.acao = "existe";
           return;
         }
-        const chave = NOS_DE_SISTEMA_DA_PLANILHA[codigo];
         if (chave) {
           const no = lista.find((c) => c.system_key === chave);
           if (!no) recusar(`Linha ${linha}: o centro do sistema para o código ${codigo} não foi encontrado na conta.`);

@@ -27,6 +27,7 @@ const schema = z.object({
         natureza: celula,
         recorrencia: celula,
         efeito_financeiro: celula,
+        nao_texto: z.object({ codigo: celula, codigo_pai: celula }).optional(),
       }),
       { error: "Envie as linhas da planilha." },
     )

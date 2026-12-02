@@ -42,6 +42,7 @@ async function main() {
   const { runSerializableTenantTransaction } = await import("@/lib/financial");
   const E = await import("@/lib/emporio/estrutura");
   const { traduzirLinhaDaPlanilha } = await import("@/lib/emporio/centros-planilha");
+  const P0 = await import("@/lib/emporio/centros-planilha");
   (globalThis as unknown as { AsyncLocalStorage: unknown }).AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
 
   const R = {
@@ -259,6 +260,40 @@ async function main() {
     const f70 = await porCodigo(B, "70.1");
     const p70 = await porCodigo(B, "70");
     check("o pai pode vir depois do filho na planilha", filhoAntes.status === 200 && f70?.parent_id === p70?.id, j(filhoAntes.corpo));
+
+    // B1: o código do nó de sistema ocupado por um centro comum não pode virar "existe".
+    const raizB = await prisma.emporioCostCenter.findFirstOrThrow({ where: { tenant_id: B.tenantId, parent_id: null, type: "despesa" } });
+    const comum = (await criarCentro(B.token, R, "Transporte avulso", raizB.id)).corpo.data;
+    await chamar(B.token, R.um, "PATCH", "emporio/cost-centers/x", { code_label: "04.01.01" }, comum.id);
+    const fSist = await prisma.emporioCostCenter.findFirstOrThrow({ where: { tenant_id: B.tenantId, system_key: "frete" } });
+    const ocupado = await imp(B.token, [L(2, "04.01.01", "", "Fretes de venda")], true);
+    check(
+      "codigo_do_no_de_sistema_ocupado_por_centro_comum_recusa",
+      ocupado.corpo.data?.rows?.[0]?.acao === "recusa" &&
+        ocupado.corpo.data.rows[0].motivo === `Linha 2: o código 04.01.01 está no centro Transporte avulso, mas é o lugar do centro do sistema ${fSist.name}. Mude o código de Transporte avulso antes de importar.`,
+      j(ocupado.corpo.data?.rows),
+    );
+    await prisma.emporioCostCenter.update({ where: { id: comum.id }, data: { code_label: null } });
+    await prisma.emporioCostCenter.update({ where: { id: fSist.id }, data: { code_label: "04.01.01" } });
+    const proprio = await imp(B.token, [L(2, "04.01.01", "", "Fretes de venda")], true);
+    check("quando o dono do código é o próprio nó de sistema, continua 'existe'", proprio.corpo.data?.rows?.[0]?.acao === "existe", j(proprio.corpo.data?.rows));
+    await prisma.emporioCostCenter.update({ where: { id: fSist.id }, data: { code_label: null } });
+
+    // B2: célula numérica ou de data em Código e Código pai recusa a linha (o zero à esquerda se perderia).
+    const lidoNum = P0.lerLinhasDasAbas([{ sheet: "Plano", data: [["Código", "Código pai", "Descrição"], [1, "", "Pessoal"], ["01.01", 10.1, "Salários"], [new Date("2026-01-02T00:00:00Z"), null, "Data"]] }]);
+    check(
+      "celula_numerica_no_codigo_vira_marcador_na_leitura",
+      lidoNum.ok && lidoNum.linhas[0].nao_texto?.codigo === "1" && lidoNum.linhas[1].nao_texto?.codigo_pai === "10.1" && lidoNum.linhas[2].nao_texto?.codigo === "2026-01-02",
+      j(lidoNum),
+    );
+    const numerico = await imp(B.token, lidoNum.ok ? lidoNum.linhas : [], true);
+    const nm = numerico.corpo.data?.rows ?? [];
+    check(
+      "celula_numerica_recusa_a_linha_com_a_frase (pela rota, a marca atravessa o Zod)",
+      numerico.status === 200 && nm[0]?.motivo === "Linha 2: a coluna Código precisa estar formatada como texto (o valor lido foi 1)." &&
+        nm[1]?.motivo === "Linha 3: a coluna Código pai precisa estar formatada como texto (o valor lido foi 10.1)." && nm[2]?.acao === "recusa",
+      j(nm),
+    );
 
     console.log("\nSeção 7: limite, permissão e isolamento");
     const muitas = Array.from({ length: 1001 }, (_, i) => L(i + 2, `Z${i}`, "", `Centro ${i}`));

@@ -15,7 +15,17 @@ export type LinhaDaPlanilha = {
   natureza?: string;
   recorrencia?: string;
   efeito_financeiro?: string;
+  /** O valor lido (em texto) de uma célula de Código ou Código pai que NÃO era texto no arquivo (número ou data). */
+  nao_texto?: { codigo?: string; codigo_pai?: string };
 };
+
+/** B2: número ou data em Código perde o zero à esquerda ("01" vira 1) ou some; a linha é recusada, nunca adivinhada. */
+export function erroDeCelulaNaoTexto(l: LinhaDaPlanilha): string | null {
+  const nt = l.nao_texto;
+  if (nt?.codigo !== undefined) return `Linha ${l.linha}: a coluna Código precisa estar formatada como texto (o valor lido foi ${nt.codigo}).`;
+  if (nt?.codigo_pai !== undefined) return `Linha ${l.linha}: a coluna Código pai precisa estar formatada como texto (o valor lido foi ${nt.codigo_pai}).`;
+  return null;
+}
 
 export type ValoresDaLinha = {
   behavior: "fixo" | "variavel" | null;
@@ -143,7 +153,16 @@ export function lerLinhasDasAbas(
       for (let i = h + 1; i < aba.data.length; i++) {
         const l: LinhaDaPlanilha = { linha: i + 1 };
         for (const [campo, idx] of Object.entries(cols) as [CampoDaPlanilha, number][]) {
-          const t = celulaEmTexto(aba.data[i][idx]);
+          const bruto = aba.data[i][idx];
+          if ((campo === "codigo" || campo === "codigo_pai") && bruto !== null && bruto !== undefined && typeof bruto !== "string") {
+            const lido = bruto instanceof Date && !Number.isNaN(bruto.getTime()) ? bruto.toISOString().slice(0, 10) : String(bruto).trim();
+            if (lido !== "") {
+              l[campo] = lido;
+              l.nao_texto = { ...l.nao_texto, [campo]: lido };
+            }
+            continue;
+          }
+          const t = celulaEmTexto(bruto);
           if (t !== undefined) l[campo] = t;
         }
         if (l.codigo === undefined && l.descricao === undefined) continue;
