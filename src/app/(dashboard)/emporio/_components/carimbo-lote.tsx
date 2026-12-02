@@ -68,8 +68,14 @@ export function CarimboLoteBarra() {
       aviso.erro(res.message);
       return;
     }
-    aviso.sucesso(carimbar ? `${res.data.count} linhas carimbadas.` : `${res.data.count} carimbos tirados.`);
-    setQuantas(0);
+    const n = res.data.count;
+    aviso.sucesso(
+      carimbar
+        ? `${n} ${n === 1 ? "linha carimbada" : "linhas carimbadas"}.`
+        : `${n} ${n === 1 ? "carimbo tirado" : "carimbos tirados"}.`,
+    );
+    // O DOM da tabela sobrevive ao refresh: sem desmarcar, o próximo envio levaria as marcas antigas.
+    marcarTodas(false);
     router.refresh();
   }
 

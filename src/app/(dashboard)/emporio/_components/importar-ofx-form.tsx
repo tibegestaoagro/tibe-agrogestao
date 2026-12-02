@@ -25,17 +25,35 @@ type Resultado = {
   bank_balance_on: string | null;
 };
 
+const SEM_LEITURA = "Não consegui ler os acentos do arquivo. Baixe o OFX de novo no banco, ou abra e salve como UTF-8.";
+
 /**
- * Lê o arquivo com o charset que o próprio cabeçalho do OFX declara: `CHARSET:1252` (e o
- * ISO-8859-1, que na prática é o mesmo) é windows-1252, e o resto é UTF-8. O Tibé não guarda o
- * arquivo: o texto vai no corpo JSON.
+ * Lê o arquivo com o charset que ele declara: `CHARSET:` do cabeçalho 1.x, `ENCODING:` ou o
+ * `encoding="..."` da declaração XML 2.x. 1252 e ISO-8859-1 viram windows-1252. Sem declaração útil
+ * (`CHARSET:NONE` é comum nos bancos brasileiros, com bytes cp1252 de verdade), tenta UTF-8 estrito e,
+ * se os bytes não forem UTF-8 válido, windows-1252. Texto com U+FFFD é recusado, para os acentos
+ * nunca virarem lixo em silêncio. O Tibé não guarda o arquivo: o texto vai no corpo JSON.
  */
-async function lerOfx(arquivo: File): Promise<string> {
-  const bytes = await arquivo.arrayBuffer();
+function lerOfx(bytes: ArrayBuffer): string | null {
   const cabecalho = new TextDecoder("latin1").decode(bytes.slice(0, 1024));
-  const charset = /CHARSET:\s*([A-Za-z0-9-]+)/i.exec(cabecalho)?.[1]?.toLowerCase() ?? "";
-  const codificacao = charset === "1252" || charset === "windows-1252" || charset === "iso-8859-1" ? "windows-1252" : "utf-8";
-  return new TextDecoder(codificacao).decode(bytes);
+  const declarado = (
+    /CHARSET:\s*([A-Za-z0-9_-]+)/i.exec(cabecalho)?.[1] ??
+    /encoding\s*=\s*["']([A-Za-z0-9_-]+)["']/i.exec(cabecalho)?.[1] ??
+    /ENCODING:\s*([A-Za-z0-9_-]+)/i.exec(cabecalho)?.[1] ??
+    ""
+  ).toLowerCase();
+  const eh1252 = ["1252", "windows-1252", "cp1252", "iso-8859-1", "iso8859-1", "latin1"].includes(declarado);
+  let texto: string;
+  if (eh1252) {
+    texto = new TextDecoder("windows-1252").decode(bytes);
+  } else {
+    try {
+      texto = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      texto = new TextDecoder("windows-1252").decode(bytes);
+    }
+  }
+  return texto.includes("�") ? null : texto;
 }
 
 /** Importar o extrato OFX do banco para a conta: escolher o arquivo, enviar o texto e mostrar o que entrou. */
@@ -62,13 +80,16 @@ export function ImportarOfxForm({ contaId, contaNome }: { contaId: string; conta
     }
     err.limparTudo();
     setLoading(true);
-    let texto: string;
+    let texto: string | null;
     try {
-      texto = await lerOfx(arquivo);
+      texto = lerOfx(await arquivo.arrayBuffer());
     } catch {
+      texto = null;
+    }
+    if (texto === null) {
       setLoading(false);
       err.setGlobal(null);
-      err.reprovar({ file: "Não consegui ler o arquivo. Baixe o OFX de novo no banco." });
+      err.reprovar({ file: SEM_LEITURA });
       return;
     }
     const res = await apiPost<Resultado>(`/api/v1/emporio/bank-accounts/${contaId}/statement-imports`, {

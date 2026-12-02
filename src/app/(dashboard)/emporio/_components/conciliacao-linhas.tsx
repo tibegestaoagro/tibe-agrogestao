@@ -13,6 +13,7 @@ import { reaisBr } from "@/lib/numero-br";
 import { dataBr } from "@/lib/emporio/datas";
 import { IgnorarLinhaForm } from "./ignorar-linha-form";
 
+const MAXIMO_DE_PARES = 500;
 const ROTULO_DO_ALVO = { movimento: "Movimento", cartao: "Parcela de cartão" } as const;
 
 function distancia(dias: number): string {
@@ -30,7 +31,8 @@ export function ConciliacaoLinhas({ contaId, linhas }: { contaId: string; linhas
   const aviso = useAviso();
   const [pending, setPending] = useState(false);
   const [recusa, setRecusa] = useState<string | null>(null);
-  const fortes = linhas.filter((l) => l.strong).length;
+  // As fortes que a tela mostra (o período filtra a lista): o lote sai delas, nunca de um recálculo na conta inteira.
+  const fortes = linhas.filter((l) => l.strong && l.candidates.length === 1).slice(0, MAXIMO_DE_PARES);
   const urlDeConfirmar = `/api/v1/emporio/bank-accounts/${contaId}/statement-lines/confirm`;
 
   async function enviar(corpo: Record<string, unknown>, sucesso: (n: number) => string) {
@@ -55,9 +57,13 @@ export function ConciliacaoLinhas({ contaId, linhas }: { contaId: string; linhas
     router.refresh();
   }
 
+  const parDe = (linha: LinhaSugeridaView, c: CandidatoView) => ({
+    line_id: linha.id,
+    ...(c.kind === "movimento" ? { cash_movement_id: c.id } : { card_receivable_id: c.id }),
+  });
+
   function confirmarUm(linha: LinhaSugeridaView, c: CandidatoView) {
-    const par = { line_id: linha.id, ...(c.kind === "movimento" ? { cash_movement_id: c.id } : { card_receivable_id: c.id }) };
-    return enviar({ pairs: [par] }, () => "Par confirmado.");
+    return enviar({ pairs: [parDe(linha, c)] }, () => "Par confirmado.");
   }
 
   if (linhas.length === 0) {
@@ -73,10 +79,10 @@ export function ConciliacaoLinhas({ contaId, linhas }: { contaId: string; linhas
       <div className="flex flex-wrap items-center gap-3">
         <Button
           size="sm"
-          onClick={() => enviar({ fortes: true }, (n) => `${n} ${n === 1 ? "par confirmado" : "pares confirmados"}.`)}
-          disabled={pending || fortes === 0}
+          onClick={() => enviar({ pairs: fortes.map((l) => parDe(l, l.candidates[0])) }, (n) => `${n} ${n === 1 ? "par confirmado" : "pares confirmados"}.`)}
+          disabled={pending || fortes.length === 0}
         >
-          {pending ? "..." : `Confirmar as fortes (${fortes})`}
+          {pending ? "..." : `Confirmar as fortes (${fortes.length})`}
         </Button>
         <p className="text-xs text-texto-secundario">
           Forte é a linha com um candidato só, de mesmo valor e até 3 dias de distância, que nenhuma outra linha disputa.
