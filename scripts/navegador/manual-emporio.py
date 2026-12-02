@@ -32,10 +32,15 @@
 # sessao: gestor gestor.demo.emporio@example.com
 # sessao: vendedor_centro vendedor.centro.demo.emporio@example.com
 # sessao: caixa vendedor.rodovia.demo.emporio@example.com
+# cenario: scripts/_cenario-emporio-centros-e-titulos.ts --nomes-do-manual
+# sessao: ct ct-dono@teste.local
 import base64
 import datetime
 import json
 import os
+import shutil
+import subprocess
+import tempfile
 
 SAIDA = os.path.join(os.getcwd(), "public", "manual", "emporio")
 FILTRO = [x for x in os.environ.get("FIGURAS", "").split(",") if x]
@@ -377,6 +382,13 @@ def fechar_painel():
 # ---------------------------------------------------------------------------
 
 def preparar():
+    if FILTRO and all(f in FIGURAS_DA_4C1B for f in FILTRO):
+        # So as figuras da 4c-1b: a conta propria delas nao precisa do preparo da demonstracao. Dispensa os convites do PWA.
+        passo("0. Preparo: so os convites do PWA (figuras da 4c-1b)")
+        entrar("ct")
+        ir("/emporio")
+        js("localStorage.setItem('tibe.pwa.convite-dispensado', '1'); localStorage.setItem('tibe.push.convite-dispensado', '1')")
+        return
     passo("0. Preparo: uma compra pendente e um minimo de estoque")
     entrar("gestor")
     ir("/emporio")
@@ -1525,6 +1537,78 @@ figura("entre-empresas-devolver", "grupoee", preparar_entre_empresas, [
     (3, "M.L('Data da devolução')", "o campo Data da devolucao"),
     (4, "document.querySelector('[role=dialog] button[type=submit]')", "o botao Devolver"),
 ], estado=estado_entre_empresas_devolver, hd=700, hc=1000)
+
+# As figuras da Entrega 4c-1b (importar a planilha de centros e receber por titulo) saem de uma conta propria, montada por
+# scripts/_cenario-emporio-centros-e-titulos.ts (--nomes-do-manual): a sessao se chama 'ct'. Rodam sozinhas, sem o preparo
+# da demonstracao: FIGURAS=centros-importar-previa,receber-por-titulo,receber-titulos-marcados.
+FIGURAS_DA_4C1B = ["centros-importar-previa", "receber-por-titulo", "receber-titulos-marcados"]
+
+
+def estado_centros_importar_previa():
+    pasta = tempfile.mkdtemp(prefix="tibe-planilha-manual-")
+    r = subprocess.run([shutil.which("python") or "python", os.path.join(os.getcwd(), "scripts", "navegador", "_planilha-de-centros.py"), pasta, "--nomes-do-manual"], capture_output=True, text=True, encoding="utf-8")
+    confere("centros-importar-previa: gerei a planilha de exemplo", r.returncode == 0, r.stderr[-200:])
+    esperar(lambda: js("!!Array.from(document.querySelectorAll('button')).find(b => b.innerText.trim() === 'Importar planilha')"), 60)
+    fim_em = time.time() + 90
+    while time.time() < fim_em and not painel_aberto():
+        clicar("Importar planilha")
+        esperar(painel_aberto, 4)
+    esperar(lambda: js("document.querySelectorAll('[role=dialog] label').length") or 0, 20)
+    time.sleep(0.8)
+    raiz = cdp("DOM.getDocument", depth=0)["root"]["nodeId"]
+    no = cdp("DOM.querySelector", nodeId=raiz, selector="[role=dialog] input[type=file]")["nodeId"]
+    cdp("DOM.setFileInputFiles", files=[os.path.join(pasta, "planilha-de-centros.xlsx")], nodeId=no)
+    time.sleep(0.8)
+    enviar_painel()
+    confere("centros-importar-previa: a previa chegou", bool(esperar(lambda: "a reposicionar" in (js("(document.querySelector('[role=dialog]') || {innerText: ''}).innerText") or ""), 60)))
+    time.sleep(0.8)
+    shutil.rmtree(pasta, ignore_errors=True)
+
+
+def marcar_titulo(trecho):
+    return js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(x => x.innerText.includes(" + json.dumps(trecho) + ")); const i = tr && tr.querySelector('input[type=checkbox]'); if (!i) return false; if (!i.checked) i.click(); return i.checked; })()")
+
+
+def estado_receber_por_titulo():
+    esperar(lambda: js("!!document.querySelector('main tbody input[type=checkbox]')"), 90)
+    time.sleep(1.5)
+    confere("receber-por-titulo: marquei a venda nova", bool(esperar(lambda: marcar_titulo("30,00"), 30)))
+    time.sleep(0.8)
+
+
+def estado_receber_titulos_marcados():
+    estado_receber_por_titulo()
+    fim_em = time.time() + 60
+    while time.time() < fim_em and not painel_aberto():
+        clicar("Receber os marcados (1)")
+        esperar(painel_aberto, 4)
+    esperar(lambda: js("document.querySelectorAll('[role=dialog] label').length") or 0, 20)
+    time.sleep(0.8)
+
+
+figura("centros-importar-previa", "ct", "/emporio/centros-de-custo", [
+    (1, "M.L('Arquivo da planilha')", "o campo Arquivo da planilha"),
+    (2, "M.L('Vale a partir de')", "o campo Vale a partir de"),
+    (3, "M.C('a criar').parentElement", "os totais da previa"),
+    (4, "M.X('Reposicionar')", "a marca Reposicionar"),
+    (5, "document.querySelector('[role=dialog] button[type=submit]')", "o botao Importar centros"),
+], estado=estado_centros_importar_previa, hd=1000, hc=1500)
+
+figura("receber-por-titulo", "ct", "/emporio/financeiro/receber", [
+    (1, "M.L('Buscar título')", "o campo Buscar titulo"),
+    (2, "M.B('Receber os marcados (1)')", "o botao Receber os marcados"),
+    (3, "document.querySelector('main tbody tr input[type=checkbox]:checked')", "a caixa de marcar de um titulo"),
+    (4, "M.TH('Vencimento')", "o cabecalho Vencimento"),
+    (5, "M.TH('Em aberto')", "a coluna Em aberto"),
+    (6, "M.C('Total em aberto').parentElement", "o rodape com o total em aberto e o marcado"),
+], estado=estado_receber_por_titulo, hd=1400, hc=1900)
+
+figura("receber-titulos-marcados", "ct", "/emporio/financeiro/receber", [
+    (1, "M.A('Valor a receber de Venda nº 2 (Maria Souza)')", "o valor do titulo"),
+    (2, "M.X('Total').parentElement", "a linha Total"),
+    (3, "M.L('Como pagaram')", "o campo Como pagaram"),
+    (4, "M.L('Loja que recebe')", "o campo Loja que recebe"),
+], estado=estado_receber_titulos_marcados, hd=900, hc=1300)
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).
