@@ -59,14 +59,13 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **OFX real do Bradesco: EM PRODUÇÃO desde 02/12** (merge `afb50fc2`).
   Respostas da Agromax de 02/12: dívidas 2.98 a 2.103 e spec §11.
   **Entrega 4c-1 (transferência entre empresas, devolução, posição; Q414 a
-  Q416): PRONTA na branch `ambiente-e-proximas`, SEM merge e SEM migração no
-  Neon** (commits `5a0bbfb6` a `74a7e913`; suítes `m161` a `m163`; roteiro
-  `emporio-entre-empresas` 82 ok; `test:all` 165/166, só a `m121` do início
-  do mês; juiz Sonnet 6/10, achado corrigido; dívida 5.41). Migração em duas:
-  `20261203115900` (enum, aditiva) e `20261203120000`; a principal só se
-  ensaia com ROLLBACK depois da do enum confirmada. Falta, com autorização:
-  aplicar a do enum no Neon, ensaiar a principal, aplicá-la, merge e push.
-  **Próximo:** essa autorização; depois 4c-2 (encontro de contas), 4c-3
+  Q416): EM PRODUÇÃO desde 02/12** (migrações `20261203115900` e
+  `20261203120000` aplicadas no Neon e merge fast-forward de
+  `ambiente-e-proximas` na `main`, os dois autorizados; ensaio com ROLLBACK
+  limpo: 86 lançamentos intactos, nós 15 e 16 nas 3 contas; suítes `m161` a
+  `m163`; roteiro `emporio-entre-empresas` 82 ok; `test:all` 165/166, só a
+  `m121` do início do mês; juiz Sonnet 6/10, achado corrigido; dívida 5.41).
+  **Próximo:** 4c-2 (encontro de contas), 4c-3
   (juros e multa desligados), Entrega 6 e Entrega 7 (ordem do usuário). A
   Agromax ainda confirma loja "AGROMAX", contas por CNPJ e planilha
   (mensagem à Laiza em 02/12; planilha: esperar a aprovação).
