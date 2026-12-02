@@ -2,7 +2,7 @@
 # docs/superpowers/specs/2026-11-24-emporio-ux-design.md 5.10 e 5.11 e o plano
 # `2026-11-27-emporio-ux-onda5-estatisticas.md` (no histórico do git)): o item unico do menu, a
 # Visao geral com os tres cartoes, o filtro de periodo e loja, o Gestor de uma loja so, os quatro
-# enderecos que somem, os Relatorios para imprimir (as oito planilhas e as folhas) e o celular.
+# enderecos que somem, os Relatorios para imprimir (as nove planilhas e as folhas) e o celular.
 #
 # O cenario tem a "U5 Loja A" (Gestor so dela, Caixa dela) e a "U5 Loja B", o Financeiro e o Dono.
 # Loja A, no dia 1 do mes corrente: vendas de 200,00 (Zeca Gestor U5), 100,00, 50,00 (devolvida
@@ -456,12 +456,13 @@ print("   /financeiro/projecao ->", endereco())
 confere("/emporio/financeiro/projecao vira a aba Dinheiro, com loja e dias=60", endereco().startswith("/emporio/estatisticas") and param("aba") == "dinheiro" and loja_no_topo(loja_a) and param("dias") == "60", endereco())
 
 # --- 6. Relatórios para imprimir ---------------------------------------------------------------
-passo("6. Relatórios para imprimir: os oito do Dono (folhas e planilhas) e os quatro do Gestor")
+passo("6. Relatórios para imprimir: os nove do Dono (folhas e planilhas) e os quatro do Gestor")
 ir(url_da_aba("imprimir", "&loja=" + (loja_a or "")))
 rels = relatorios_da_aba()
 print("   relatórios do Dono:", [r[0] for r in rels])
 confere("o Dono vê as três seções: Vendas, Dinheiro e Resultado", [h for h in titulos_h2() if h in ("Vendas", "Dinheiro", "Resultado")] == ["Vendas", "Dinheiro", "Resultado"], titulos_h2())
-confere("o Dono vê os oito relatórios", [r[0] for r in rels] == ["Curva ABC de produtos", "Vendas por vendedor", "Produtos parados", "A receber por idade", "A pagar por vencimento", "Posição de caixa", "Fluxo projetado", "Resultado do mês por loja"], [r[0] for r in rels])
+# Entrega 4b: entrou o "Fluxo de caixa" (por dia, no periodo do filtro) ao lado do "Fluxo projetado" (por semana), que segue.
+confere("o Dono vê os nove relatórios", [r[0] for r in rels] == ["Curva ABC de produtos", "Vendas por vendedor", "Produtos parados", "A receber por idade", "A pagar por vencimento", "Posição de caixa", "Fluxo de caixa", "Fluxo projetado", "Resultado do mês por loja"], [r[0] for r in rels])
 confere("todo relatório tem a folha e a planilha", all(r[1] and r[2] for r in rels), rels)
 cabecalhos = {
     "Curva ABC de produtos": "Classe;Nome;Valor;%;% acumulado",

@@ -446,10 +446,14 @@ por_cookie(l2)
 ir("/emporio/estatisticas?aba=imprimir")
 rels = js("Array.from(document.querySelectorAll('main li')).map(li => { const t = li.querySelector('p.font-medium'); const ach = (rot) => { const a = Array.from(li.querySelectorAll('a')).find(x => x.innerText.trim() === rot); return a ? a.getAttribute('href') : null; }; return [t ? t.innerText.trim() : '', ach('Imprimir ou PDF'), ach('Planilha')]; })") or []
 print("   relatorios:", len(rels), "| botao:", botao_topo())
-confere("a aba tem os oito relatorios", len(rels) == 8, [r[0] for r in rels])
+# Entrega 4b: entrou o "Fluxo de caixa" (nove relatorios). Ele recorta por EMPRESA e usa o periodo do filtro, nao a loja:
+# a folha e a planilha dele levam de=, ate=, agrupar= (e empresa= quando ha uma escolhida), e nunca loja=.
+confere("a aba tem os nove relatorios", len(rels) == 9, [r[0] for r in rels])
 confere("o botao do topo diz a Loja 2", botao_topo() == "Loja: " + LOJA_2, botao_topo())
-sem_loja = [r[0] for r in rels if "loja=" + str(l2) not in (r[1] or "")]
-confere("toda folha de imprimir leva loja=<Loja 2> (aberta noutra aba, sem o cookie da tela)", not sem_loja, sem_loja)
+sem_loja = [r[0] for r in rels if r[0] != "Fluxo de caixa" and "loja=" + str(l2) not in (r[1] or "")]
+confere("toda folha de imprimir (menos o Fluxo de caixa) leva loja=<Loja 2> (aberta noutra aba, sem o cookie da tela)", not sem_loja, sem_loja)
+fluxo_rel = next((r for r in rels if r[0] == "Fluxo de caixa"), None)
+confere("a folha do Fluxo de caixa leva o periodo e o agrupamento, e nao leva loja=", bool(fluxo_rel) and "/fluxo?" in (fluxo_rel[1] or "") and "de=" in fluxo_rel[1] and "ate=" in fluxo_rel[1] and "agrupar=" in fluxo_rel[1] and "loja=" not in fluxo_rel[1], fluxo_rel)
 res = next((r for r in rels if r[0] == "Resultado do mês por loja"), None)
 folha = buscar(res[1]) if res else {"status": None, "texto": ""}
 print("   folha do Resultado:", res[1] if res else None, folha["status"], len(folha["texto"]))

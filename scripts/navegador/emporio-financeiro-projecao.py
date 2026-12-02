@@ -8,13 +8,16 @@
 #      faturamento: a Pro Loja 1 fica com o triplo da Pro Loja 2 (R$ 300,00 e
 #      R$ 100,00 no mes anterior) e so o mes corrente nasce; muda para area: a
 #      Pro Loja 2 (sem area) fica com zero e a tela avisa.
-#   3. A aba Projecao, filtrada na Pro Loja 1: o fiado vencido na semana 1, a conta
-#      de R$ 200,00 e o cartao na semana 2, o fiado de daqui a 20 dias na semana
-#      3; em 60 dias o cheque aparece na semana 6 e a estimativa da despesa fixa
-#      do mes seguinte vem marcada.
+#   3. A projecao, pela API da loja (semanas) e pelo Fluxo de caixa por dia da "Pro Empresa" (Entrega 4b: a aba
+#      Projecao virou uma secao da aba Dinheiro das Estatisticas, e o endereco antigo redireciona): o fiado vencido
+#      vai para os ATRASADOS (desde a 2b-2, nao entra na semana 1), a conta de R$ 200,00 sai em hoje+8, o cartao
+#      entra na semana 2, o fiado de daqui a 20 dias em hoje+20; em 60 dias o cheque entra em hoje+40 e a
+#      estimativa da despesa fixa do mes seguinte vem marcada.
+#      O cenario poe as duas lojas e a Pro Banco numa empresa so delas ("Pro Empresa"): rode o cenario com
+#      --limpar ao fim, porque com mais de uma empresa ativa os outros cenarios recusam a loja ("Escolha a empresa").
 #   4. A aba Relatorios: o Pro Devedor nas faixas "Em dia" e "16 a 30", a conta de
 #      R$ 200,00 na semana certa e a Pro Banco na posicao por lugar.
-#   5. A 390 px: Projecao e Relatorios sem rolagem horizontal.
+#   5. A 390 px: o Fluxo de caixa (a antiga Projecao) e os Relatorios sem rolagem horizontal.
 #
 # O banco de dev tem lojas de outros cenarios e da demonstracao: o rateio divide
 # entre TODAS as lojas ativas, entao o roteiro confere a proporcao entre as duas
@@ -225,7 +228,10 @@ fluxo30 = dados("/api/v1/emporio/finance/projection?establishment_id=" + loja1_i
 semanas = fluxo30.get("weeks") or []
 confere("a API devolve 5 semanas em 30 dias", len(semanas) == 5, len(semanas))
 if len(semanas) == 5:
-    confere("semana 1: o fiado vencido de R$ 80,00", abs(semanas[0]["receivables"]["fiado"] - 80) < 0.005, semanas[0])
+    # Desde a 2b-2 (C19), o titulo com a data ja vencida e sem previsao NAO entra na semana 1: vai para os atrasados, fora
+    # das semanas e do saldo. O roteiro conferia o fiado de R$ 80,00 na semana 1 e estava velho desde entao.
+    confere("semana 1: o fiado vencido de R$ 80,00 nao entra na semana (vai para os atrasados)", semanas[0]["receivables"]["fiado"] == 0, semanas[0])
+    confere("os atrasados da projecao: 1 conta, R$ 80,00 a receber e nada a pagar", (fluxo30.get("overdue") or {}).get("receivables") == 80 and (fluxo30.get("overdue") or {}).get("payables") == 0 and (fluxo30.get("overdue") or {}).get("count") == 1, fluxo30.get("overdue"))
     confere("semana 2: a conta de R$ 200,00", abs(semanas[1]["payables"]["entries"] - 200) < 0.005, semanas[1])
     confere("semana 2: o cartao liquido de R$ 98,00", abs(semanas[1]["receivables"]["cards"] - 98) < 0.005, semanas[1])
     confere("semana 3: o fiado de R$ 60,00 que vence em 20 dias", abs(semanas[2]["receivables"]["fiado"] - 60) < 0.005, semanas[2])
@@ -237,18 +243,53 @@ todas = dados("/api/v1/emporio/finance/projection?days=30") or {}
 posicoes = dados("/api/v1/emporio/finance/today")["positions"]
 confere("sem loja, a abertura e a soma das posicoes de hoje (com a Pro Banco)", abs(todas.get("opening_balance", -1) - round(sum(float(p["balance"]) for p in posicoes), 2)) < 0.005 and any(BANCO in (p.get("name") or "") for p in posicoes), [todas.get("opening_balance")])
 
+# Entrega 4b: a aba Projecao virou o "Fluxo de caixa" da aba Dinheiro das Estatisticas (dia a dia, periodo livre, recorte
+# por empresa em vez de por loja). O endereco antigo redireciona. O roteiro confere o mesmo cenario pela tela nova, na
+# "Pro Empresa" (so as duas lojas Pro e a Pro Banco): o fiado, a conta, o cartao, em 60 dias o cheque e a estimativa.
+empresa_pro = next((e for e in lista_da_api("/api/v1/emporio/companies") if e.get("name") == "Pro Empresa"), None)
+pro_id = (empresa_pro or {}).get("id", "")
+confere("a API lista a Pro Empresa (o cenario poe as lojas e a conta nela)", bool(pro_id), [e.get("name") for e in lista_da_api("/api/v1/emporio/companies")][-3:])
+
+
+def fluxo_da_pro(dias, agrupar="dia"):
+    de, ate = HOJE, HOJE + datetime.timedelta(days=dias - 1)
+    return dados("/api/v1/emporio/finance/cash-flow?de=" + de.isoformat() + "&ate=" + ate.isoformat() + "&agrupar=" + agrupar + "&company_id=" + pro_id) or {}
+
+
+def tabela_do_fluxo():
+    return js("(() => { const h = Array.from(document.querySelectorAll('main h2')).find(x => x.innerText.trim() === 'Fluxo de caixa'); const s = h && h.closest('section'); return s ? s.innerText.replace(/\\u00a0/g, ' ') : ''; })()") or ""
+
+
 ir("/emporio/financeiro/projecao?loja=" + loja1_id + "&dias=30")
-confere("a aba Projecao abre", esperar(lambda: tem("Saldo de hoje:") and tem("Semana 1"), 90), texto_principal(500))
-confere("a tela mostra o saldo de hoje da API", tem("Saldo de hoje: " + brl(fluxo30["opening_balance"])), [texto_principal(300), brl(fluxo30["opening_balance"])])
-confere("a semana 1 mostra o fiado de R$ 80,00", "fiado " + brl(80) in linha_da_semana(1), linha_da_semana(1))
-confere("a semana 2 mostra contas de R$ 200,00", "contas " + brl(200) in linha_da_semana(2), linha_da_semana(2))
-confere("a semana 2 mostra o cartao de R$ 98,00", "cartão " + brl(98) in linha_da_semana(2), linha_da_semana(2))
-confere("a semana 3 mostra o fiado de R$ 60,00", "fiado " + brl(60) in linha_da_semana(3), linha_da_semana(3))
-confere("a tela de 30 dias nao mostra o cheque de R$ 70,00", "cheque " + brl(70) not in linha_da_semana(5) and not tem("cheque " + brl(70)))
-confere("a nota da conta bancaria aparece", tem("A conta bancária é da rede inteira e só entra em Todas as lojas."))
-confere("o botao 60 dias abre a janela de 60", bool(js("(() => { const a = Array.from(document.querySelectorAll('nav[aria-label=\"Janela da projeção\"] a')).find(x => x.innerText.trim() === '60 dias'); if (!a) return false; a.click(); return true; })()")))
-confere("a janela de 60 dias tem a semana 9", esperar(lambda: tem("Semana 9"), 90), texto_principal(300))
-confere("em 60 dias o cheque de R$ 70,00 aparece na semana 6", esperar(lambda: "cheque " + brl(70) in linha_da_semana(6), 40), linha_da_semana(6))
+confere("o endereco antigo da Projecao redireciona para o Fluxo de caixa da aba Dinheiro", bool(esperar(lambda: "/emporio/estatisticas" in js("location.pathname") and "aba=dinheiro" in js("location.search") and tem("Fluxo de caixa"), 90)), [js("location.pathname + location.search"), texto_principal(200)])
+f30 = fluxo_da_pro(30)
+d30 = {d["date"]: d for d in f30.get("days", [])}
+dia_conta = (HOJE + datetime.timedelta(days=8)).isoformat()
+dia_cartao = (HOJE + datetime.timedelta(days=10)).isoformat()
+dia_fiado = (HOJE + datetime.timedelta(days=20)).isoformat()
+dia_aluguel = datetime.date(HOJE.year, HOJE.month, dia_do_aluguel).isoformat()
+parte_aluguel = parte(modelo(ALUGUEL), LOJA1) if dia_aluguel >= HOJE.isoformat() else 0
+confere("a API do fluxo da Pro Empresa tem 30 dias", len(f30.get("days", [])) == 30, len(f30.get("days", [])))
+confere("o saldo inicial do fluxo e o de ontem: os R$ 320,00 dos Pix do mes anterior (os R$ 5.000,00 da Pro Banco entram hoje)", f30.get("opening_balance") == 320, f30.get("opening_balance"))
+confere("hoje entram os R$ 5.000,00 da implantacao da conta e o saldo de hoje fecha em R$ 5.320,00 (a Pro Banco)", d30.get(HOJE.isoformat(), {}).get("inflow") == 5000 and d30.get(HOJE.isoformat(), {}).get("closing_balance") == 5320, d30.get(HOJE.isoformat()))
+confere("a conta de R$ 200,00 sai em hoje+8 (mais a parte do aluguel, se vence nesse dia)", d30.get(dia_conta, {}).get("outflow") == round(200 + (parte_aluguel if dia_aluguel == dia_conta else 0), 2), d30.get(dia_conta))
+dias_do_cartao = [d["date"] for d in f30.get("days", []) if d["inflow"] == 98]
+confere("o cartao liquido de R$ 98,00 entra num so dia, na semana 2 (hoje+7 a hoje+13, ou o dia util seguinte: o cenario diz a data)", len(dias_do_cartao) == 1 and (HOJE + datetime.timedelta(days=7)).isoformat() <= dias_do_cartao[0] <= (HOJE + datetime.timedelta(days=16)).isoformat(), dias_do_cartao)
+confere("o fiado de R$ 60,00 entra em hoje+20", d30.get(dia_fiado, {}).get("inflow") == 60, d30.get(dia_fiado))
+confere("em 30 dias entram so os R$ 5.158,00 (a implantacao de hoje, o cartao e o fiado; nao o cheque de R$ 70,00 nem o fiado vencido)", round(sum(d["inflow"] for d in f30.get("days", [])), 2) == 5158, round(sum(d["inflow"] for d in f30.get("days", [])), 2))
+confere("o fiado vencido de R$ 80,00 fica nos atrasados, fora dos dias", f30.get("overdue", {}).get("receivables") == 80 and f30.get("overdue", {}).get("count") == 1, f30.get("overdue"))
+ir("/emporio/estatisticas?aba=dinheiro&agrupar=dia&de=" + HOJE.isoformat() + "&ate=" + (HOJE + datetime.timedelta(days=29)).isoformat() + "&empresa=" + pro_id)
+confere("a tela traz o saldo inicial da API", bool(esperar(lambda: ("Saldo inicial (antes de " + HOJE.strftime("%d/%m/%Y") + "): " + brl(f30["opening_balance"])) in tabela_do_fluxo(), 90)), tabela_do_fluxo()[:300])
+confere("a tela mostra uma linha por dia (30)", js("(() => { const h = Array.from(document.querySelectorAll('main h2')).find(x => x.innerText.trim() === 'Fluxo de caixa'); const s = h && h.closest('section'); return s ? s.querySelectorAll('tbody tr').length : -1; })()") == 30)
+confere("a tela mostra a conta de R$ 200,00, o cartao de R$ 98,00 e o fiado de R$ 60,00", all(t in tabela_do_fluxo() for t in [brl(200), brl(98), brl(60)]), tabela_do_fluxo()[:600])
+confere("a faixa dos atrasados mostra a receber R$ 80,00", "Atrasados sem previsão" in tabela_do_fluxo() and ("a receber " + brl(80)) in tabela_do_fluxo().replace("\n", " "), tabela_do_fluxo()[-700:])
+confere("a tela de 30 dias nao mostra o cheque de R$ 70,00", brl(70) not in tabela_do_fluxo())
+f60 = fluxo_da_pro(60)
+d60 = {d["date"]: d for d in f60.get("days", [])}
+dia_cheque = (HOJE + datetime.timedelta(days=40)).isoformat()
+confere("em 60 dias o cheque de R$ 70,00 entra em hoje+40", d60.get(dia_cheque, {}).get("inflow") == 70, d60.get(dia_cheque))
+ir("/emporio/estatisticas?aba=dinheiro&agrupar=dia&de=" + HOJE.isoformat() + "&ate=" + (HOJE + datetime.timedelta(days=59)).isoformat() + "&empresa=" + pro_id)
+confere("na tela de 60 dias o cheque de R$ 70,00 aparece", bool(esperar(lambda: brl(70) in tabela_do_fluxo(), 90)), tabela_do_fluxo()[:300])
 confere("em 60 dias a estimativa da despesa fixa vem marcada", tem("Despesas fixas dos meses sem conta gerada são estimativa (as automáticas, com a base de hoje).") and tem("estimativa"), texto_principal(300))
 
 # --- 4 ---------------------------------------------------------------------------------
@@ -283,9 +324,9 @@ confere("a tela mostra o saldo da Pro Banco", linha_tem(BANCO, brl(lugar.get("ba
 # --- 5 ---------------------------------------------------------------------------------
 passo("5. A 390 px: Projecao e Relatorios sem rolagem horizontal")
 cdp("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=3, mobile=True)
-ir("/emporio/financeiro/projecao?loja=" + loja1_id + "&dias=60")
-esperar(lambda: tem("Semana 6"), 60)
-sem_rolagem("A Projecao")
+ir("/emporio/estatisticas?aba=dinheiro&agrupar=dia&de=" + HOJE.isoformat() + "&ate=" + (HOJE + datetime.timedelta(days=59)).isoformat() + "&empresa=" + pro_id)
+esperar(lambda: tem("Saldo inicial (antes de"), 60)
+sem_rolagem("O Fluxo de caixa (a antiga Projecao)")
 api("POST", "/api/v1/emporio/loja-do-topo", {"establishment_id": None})  # onda 6: o link com ?loja= da projecao virou a loja do topo
 ir("/emporio/financeiro/relatorios")
 esperar(lambda: tem("Posição de caixa por lugar"), 60)

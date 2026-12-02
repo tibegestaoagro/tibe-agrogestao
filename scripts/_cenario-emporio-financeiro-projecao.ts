@@ -14,6 +14,8 @@ import { setTenantFeatureAction } from "@/lib/actions/platform-features";
  * Nao e suite.
  *
  * Na conta do seed, com o prefixo "Pro ":
+ *   - a empresa "Pro Empresa" (Entrega 4b), com as duas lojas e a Pro Banco dentro: o fluxo de caixa por dia recorta por
+ *     empresa. RODE `--limpar` AO FIM: com mais de uma empresa ativa, os outros cenarios recusam a loja nova ("Escolha a empresa");
  *   - o recurso ligado para a conta inteira;
  *   - "Pro Loja 1" (80 m2, 3 funcionarios) e "Pro Loja 2" (sem area, 1 funcionario);
  *   - pro-gestor@teste.local: Gestor da Loja 1 so;
@@ -133,6 +135,7 @@ async function limpar(tenant_id: string) {
   await limparTaxasDeCenario(prisma, { tenant_id, establishment_ids: lojas });
   await prisma.establishment.deleteMany({ where: { tenant_id, id: { in: lojas } } });
   await prisma.bankAccount.deleteMany({ where: { tenant_id, id: { in: contas } } });
+  await prisma.emporioCompany.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
 }
 
 async function usuario(tenant_id: string, email: string, name: string, extra: Record<string, unknown>) {
@@ -184,8 +187,12 @@ async function main() {
   const categoria = await prisma.productCategory.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { name: "asc" } });
   if (!categoria) throw new Error("A conta do seed nao tem categoria de produto: abra o Estoque uma vez.");
 
-  const loja1 = (exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 1`, area_m2: 80, employees_count: 3 } as never), "loja 1") as { id: string }).id;
-  const loja2 = (exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 2`, employees_count: 1 } as never), "loja 2") as { id: string }).id;
+  // Entrega 4b: o fluxo de caixa por dia recorta por EMPRESA (nao por loja), entao as duas lojas e a conta ficam numa
+  // empresa so delas: o roteiro confere o fluxo da "Pro Empresa" sem o ruido das outras empresas do banco de dev.
+  const emp = await import("@/lib/actions/emporio-empresas");
+  const company_id = (exigir(await emp.criarEmpresaAction(db, dono, { name: `${PREFIXO}Empresa` }), "empresa") as { id: string }).id;
+  const loja1 = (exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 1`, area_m2: 80, employees_count: 3, company_id } as never), "loja 1") as { id: string }).id;
+  const loja2 = (exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 2`, employees_count: 1, company_id } as never), "loja 2") as { id: string }).id;
   await prisma.userEstablishment.create({ data: { tenant_id, user_id: gestor.id, establishment_id: loja1 } });
 
   const racao = (
@@ -203,7 +210,7 @@ async function main() {
   }
 
   // O dinheiro: a conta com R$ 5.000,00, o Pix das duas lojas e o cartao da Loja 1 (credito a vista em 10 dias).
-  const conta = (exigir(await cx.criarContaAction(db, dono, { name: `${PREFIXO}Banco`, bank: "Banco Pro" }), "conta") as { id: string }).id;
+  const conta = (exigir(await cx.criarContaAction(db, dono, { name: `${PREFIXO}Banco`, bank: "Banco Pro", company_id } as never), "conta") as { id: string }).id;
   exigir(await cx.saldoInicialCaixaAction(db, dono, { bank_account_id: conta, amount: 5000 }), "saldo inicial da conta");
   const turno1 = await abrirTurnoDeTeste(db, dono, loja1);
   const turno2 = await abrirTurnoDeTeste(db, dono, loja2);
@@ -271,7 +278,7 @@ async function main() {
   if (!cheque) throw new Error("A venda no cheque nao gerou cheque.");
 
   console.log("Conta do seed:", tenant_id);
-  console.log("Lojas:", loja1, loja2, "Conta:", conta);
+  console.log("Lojas:", loja1, loja2, "Conta:", conta, "Empresa:", company_id);
   console.log("Parcela de cartao em:", cartao.expected_on.toISOString().slice(0, 10), "Cheque bom para:", (cheque.good_for?.toISOString().slice(0, 10) ?? "sem data"), "(hoje:", hojeStr + ")");
   await prisma.$disconnect();
 }

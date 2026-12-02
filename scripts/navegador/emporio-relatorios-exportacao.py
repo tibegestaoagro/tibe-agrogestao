@@ -178,21 +178,33 @@ confere("posição de todas as lojas: título, 'Todas as lojas' e a Rel Banco", 
 ir("/emporio/imprimir/relatorio/inexistente")
 confere("tipo desconhecido é 404", eh_404(), texto_principal(200))
 
-passo("4. Projeção: o gráfico do saldo, a planilha e a lista 'Sem vencimento'")
+passo("4. Fluxo de caixa (a antiga Projeção): a planilha, a folha, a lista 'Sem vencimento' e as saídas antigas da projeção")
+# Entrega 4b: a projeção por semana (gráfico, tabela Semana) virou o "Fluxo de caixa" por dia da aba Dinheiro. O gráfico
+# saiu de propósito. A aba conta TODAS as lojas da empresa (o filtro de loja não vale para ele), então o que é só da
+# "Rel Loja" (a semana negativa, o CSV por semana) passa a ser conferido pela rota e pela folha antigas da projeção, que
+# seguem vivas (a Hoje e os Relatórios para imprimir as usam).
 ir("/emporio/estatisticas?aba=dinheiro&loja=" + LOJA)
-confere("o gráfico monta (legenda do saldo e linha do Recharts)", bool(esperar(lambda: js("!!document.querySelector('main .recharts-wrapper .recharts-line-curve')") and tem("Saldo ao fim da semana"), 30)), texto_do_main(1200))
-confere("o gráfico traz ponto de saldo negativo destacado (r=5) e o aviso", bool(js("document.querySelectorAll('main .recharts-wrapper circle[r=\"5\"]').length > 0")) and re.search(r"\d+ semanas? (fica|ficam) negativas?|1 semana fica negativa", texto_do_main(2500)) is not None, texto_do_main(1500))
-confere("a tabela segue como leitura (cabeçalho Semana, A receber, A pagar, Saldo ao fim)", all(t.lower() in texto_do_main().lower() for t in ["A receber", "A pagar", "Saldo ao fim"]))  # o innerText devolve o cabeçalho com o uppercase do CSS: compara sem caixa
+confere("o Fluxo de caixa monta na aba Dinheiro (o gráfico antigo saiu)", bool(esperar(lambda: tem("Fluxo de caixa") and tem("Saldo inicial (antes de"), 60)) and not js("!!document.querySelector('main .recharts-wrapper')"), texto_do_main(600))
+confere("a tabela do fluxo traz as colunas Entradas, Saídas, Saldo inicial, Saldo final, Menor saldo e Maior saldo", all(t.lower() in texto_do_main().lower() for t in ["Entradas", "Saídas", "Saldo inicial", "Saldo final", "Menor saldo", "Maior saldo"]))  # o innerText devolve o cabeçalho com o uppercase do CSS: compara sem caixa
+confere("os botões de agrupamento Dia, Semana, Mês, Trimestre, Semestre e Ano existem", bool(js("(() => { const n = document.querySelector('nav[aria-label=\"Agrupamento do fluxo de caixa\"]'); return !!n && Array.from(n.querySelectorAll('a')).map(a => a.innerText.trim()).join('|') === 'Dia|Semana|Mês|Trimestre|Semestre|Ano'; })()")))
 confere("o bloco 'Sem vencimento': 1 conta, R$ 80,00 no total", tem("Sem vencimento") and tem("1 conta, R$ 80,00 no total"), texto_do_main(6000))
-csv_proj = href_da_acao("Baixar planilha", 3)
-proj = baixar(csv_proj)
-confere("projeção: text/csv, BOM e nome projecao-de-caixa-AAAA-MM-DD.csv", eh_csv_brasileiro(proj) and nome_do_arquivo(proj, "projecao-de-caixa"), [proj["status"], proj["ct"], proj["cd"], proj["bom"]])
+csv_fluxo = href_da_acao("Baixar planilha", 3)
+fluxo_csv = baixar(csv_fluxo)
+confere("fluxo: text/csv, BOM e nome fluxo-de-caixa-AAAA-MM-DD.csv", eh_csv_brasileiro(fluxo_csv) and nome_do_arquivo(fluxo_csv, "fluxo-de-caixa"), [fluxo_csv["status"], fluxo_csv["ct"], fluxo_csv["cd"], fluxo_csv["bom"]])
+lf = linhas_do_csv(fluxo_csv)
+confere("fluxo: cabeçalho 'Período;De;Até;Saldo inicial;Entradas;Saídas;Saldo final;Menor saldo...' e uma linha por grupo", len(lf) >= 2 and lf[0].startswith("Período;De;Até;Saldo inicial;Entradas;Sa") and "Maior saldo" in lf[0], lf[:2])
+confere("fluxo: o dinheiro sai com vírgula decimal e a data em DD/MM/AAAA", len(lf) >= 2 and re.search(r";-?\d+,\d{2};", lf[1]) is not None and re.search(r"\d{2}/\d{2}/\d{4}", lf[1]) is not None, lf[1:2])
+print_fluxo = href_da_acao("Imprimir ou salvar em PDF", 3)
+ir(print_fluxo)
+confere("a folha do fluxo: título 'Fluxo de caixa', o período, a data de emissão e o botão Imprimir", tem("Fluxo de caixa") and tem("Fluxo de ") and tem("Emitido em") and bool(js("Array.from(document.querySelectorAll('button')).some(b => b.innerText.trim() === 'Imprimir')")), texto_do_main(600))
+# As saídas antigas da projeção por semana, que seguem no ar: a rota (CSV) e a folha (A4), com a loja do cenário.
+proj = baixar("/api/v1/emporio/finance/projection?establishment_id=" + LOJA + "&days=30&format=csv")
+confere("projeção (rota antiga): text/csv, BOM e nome projecao-de-caixa-AAAA-MM-DD.csv", eh_csv_brasileiro(proj) and nome_do_arquivo(proj, "projecao-de-caixa"), [proj["status"], proj["ct"], proj["cd"], proj["bom"]])
 lj = linhas_do_csv(proj)
-confere("projeção: cabeçalho 'Semana;Entradas;Sa...;Saldo projetado' e as linhas das semanas", len(lj) >= 5 and lj[0].startswith("Semana;Entradas;Sa") and lj[0].endswith(";Saldo projetado"), lj[:2])
-confere("projeção: o saldo da semana negativa sai com sinal e vírgula decimal", any(re.search(r";-\d+,\d{2}$", l) for l in lj[1:]), lj)
-print_proj = href_da_acao("Imprimir ou salvar em PDF", 3)
-ir(print_proj)
-confere("a folha da projeção: título, 'Próximos 30 dias' e a Rel Loja", tem("Fluxo de caixa projetado") and tem("Próximos 30 dias") and tem("Rel Loja"), texto_do_main(600))
+confere("projeção (rota antiga): cabeçalho 'Semana;Entradas;Sa...;Saldo projetado' e as linhas das semanas", len(lj) >= 5 and lj[0].startswith("Semana;Entradas;Sa") and lj[0].endswith(";Saldo projetado"), lj[:2])
+confere("projeção (rota antiga): o saldo da semana negativa sai com sinal e vírgula decimal", any(re.search(r";-\d+,\d{2}$", l) for l in lj[1:]), lj)
+ir("/emporio/imprimir/relatorio/projecao?loja=" + LOJA + "&dias=30")
+confere("a folha antiga da projeção: título, 'Próximos 30 dias' e a Rel Loja", tem("Fluxo de caixa projetado") and tem("Próximos 30 dias") and tem("Rel Loja"), texto_do_main(600))
 
 passo("5. Resultado: o 'Custo do cartão'")
 ir("/emporio/estatisticas?aba=resultado&loja=" + LOJA)

@@ -198,7 +198,25 @@ def hoje_em_brasilia():
 
 
 def esperar_projecao():
-    return esperar(lambda: "Saldo de hoje:" in texto_do_main() and "Semana 1" in texto_do_main(), 120)
+    """Entrega 4b: a projecao virou o 'Fluxo de caixa' da aba Dinheiro das Estatisticas (a tela espera o saldo inicial)."""
+    return esperar(lambda: "Saldo inicial (antes de" in texto_do_main(), 120)
+
+
+def faixa_em_numeros():
+    """(contas, a receber, a pagar) em centavos da faixa Atrasados sem previsao, ou None sem faixa."""
+    t = faixa_dos_atrasados().replace(NBSP, " ").replace("\n", " ")
+    m = re.search(r"(\d+) contas? com a data já passada: a receber R\$ ([\d.]+,\d{2}), a pagar R\$ ([\d.]+,\d{2})", t)
+    if not m:
+        return None
+    cent = lambda s: int(s.replace(".", "").replace(",", ""))
+    return (int(m.group(1)), cent(m.group(2)), cent(m.group(3)))
+
+
+def dia_do_fluxo(dia_iso):
+    """O dia no fluxo de caixa de todas as empresas (API), para conferir o que entra em hoje+10."""
+    r = api("GET", "/api/v1/emporio/finance/cash-flow?de=" + dia_iso + "&ate=" + dia_iso + "&agrupar=dia")
+    dias = ((r.get("body") or {}).get("data") or {}).get("days") or []
+    return dias[0] if dias else {}
 
 
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
@@ -378,13 +396,17 @@ dados = dados.get("items") if isinstance(dados, dict) else dados
 loja_id = next((x["id"] for x in (dados or []) if x.get("name") == LOJA), None)
 confere("achei o id da Tp Loja 1", loja_id is not None, resp)
 api("POST", "/api/v1/emporio/loja-do-topo", {"establishment_id": loja_id})
+# Entrega 4b: o endereco antigo redireciona para o Fluxo de caixa. O fluxo conta TODAS as lojas da conta (nao so a
+# Tp Loja 1), entao o banco de dev traz titulos atrasados de outros cenarios: o roteiro mede a DIFERENCA que a previsao
+# faz (um titulo a menos na faixa, R$ 80,00 a menos a receber, e R$ 80,00 a mais no dia da previsao), nao o total.
+em_10_iso = (datetime.date.fromisoformat(hoje_em_brasilia()) + datetime.timedelta(days=10)).isoformat()
+dia10_antes = dia_do_fluxo(em_10_iso)
 ir("/emporio/financeiro/projecao?dias=30")
-confere("a projecao abre", bool(esperar_projecao()), texto_principal(300))
+confere("a projecao abre (o endereco antigo redireciona para o Fluxo de caixa)", bool(esperar_projecao()) and "/emporio/estatisticas" in js("location.pathname"), [js("location.pathname"), texto_principal(300)])
 faixa = faixa_dos_atrasados()
 print("   faixa antes:", faixa.replace("\n", " "))
-confere("ANTES: a faixa Atrasados sem previsao existe", bool(faixa) and "Atrasados sem previsão" in faixa, texto_principal(300))
-confere("ANTES: a faixa conta 1 conta e a receber R$ 80,00", "1 conta" in faixa.replace(NBSP, " ") and "80,00" in faixa, faixa)
-confere("ANTES: o fiado de R$ 80,00 NAO esta em nenhuma semana", not alguma_semana_com("fiado R$ 80,00"), linha_da_semana(1))
+antes = faixa_em_numeros()
+confere("ANTES: a faixa Atrasados sem previsao existe e inclui o fiado de R$ 80,00 do Tp Devedor", bool(faixa) and "Atrasados sem previsão" in faixa and antes is not None and antes[0] >= 1 and antes[1] >= 8000, [faixa, antes])
 
 ir(RECEBER)
 esperar(lambda: linha_da_tabela("Tp Devedor") is not None, 90)
@@ -407,8 +429,14 @@ ir("/emporio/financeiro/projecao?dias=30")
 confere("a projecao abre de novo", bool(esperar_projecao()), texto_principal(300))
 faixa2 = faixa_dos_atrasados()
 print("   faixa depois:", faixa2.replace("\n", " ") if faixa2 else "(sem faixa)")
-confere("DEPOIS: a faixa Atrasados sem previsao sumiu", faixa2 == "", faixa2)
-confere("DEPOIS: o fiado de R$ 80,00 entrou numa semana da projecao", bool(alguma_semana_com("fiado R$ 80,00")), [linha_da_semana(n) for n in (1, 2, 3)])
+depois = faixa_em_numeros()
+dia10_depois = dia_do_fluxo(em_10_iso)
+# Sem outro atrasado no banco a faixa some; com outros, ela perde exatamente um titulo e R$ 80,00 a receber.
+if antes is not None and antes[0] == 1:
+    confere("DEPOIS: a faixa Atrasados sem previsao sumiu (era o unico atrasado)", faixa2 == "", faixa2)
+else:
+    confere("DEPOIS: a faixa perdeu 1 titulo e R$ 80,00 a receber e nada a pagar", antes is not None and depois is not None and depois[0] == antes[0] - 1 and depois[1] == antes[1] - 8000 and depois[2] == antes[2], [antes, depois])
+confere("DEPOIS: o fiado de R$ 80,00 entrou no dia da previsao (hoje+10): R$ 80,00 a mais de entrada", round(dia10_depois.get("inflow", 0) - dia10_antes.get("inflow", 0), 2) == 80, [dia10_antes, dia10_depois])
 api("POST", "/api/v1/emporio/loja-do-topo", {"establishment_id": None})
 
 # --- 5. Aprovacoes ---------------------------------------------------------------------------------------
