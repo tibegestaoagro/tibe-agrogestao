@@ -1303,7 +1303,7 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/fixed-expenses",
         auth: "Sessão · emporio:write · Gestor da loja, Financeiro, Gerente geral e Dono (os outros papéis: 403)",
-        description: "Cria o modelo (`cost_center_id` opcional, folha ativa de despesa; sem ele, \"A classificar\"; as contas herdam o centro) e gera 12 meses a partir de `starts_on` (padrão: o mês atual): uma conta a pagar pendente por loja e mês, no `due_day` (no mês curto, o último dia). `split_kind` `percentual` fecha 100 e `valor` fecha o `amount` (422 `splits`); no percentual o centavo que sobra vai na primeira loja. Outras recusas: 422 `name`, `amount`, `due_day`, `split_kind`. `category` omitida usa o nome. Desde 08/11/2026 (entrega 4, Q236, Q240): `split_kind` tem cinco valores, `percentual`, `valor` e os automáticos `faturamento` (faturamento líquido do mês anterior de cada loja), `area` (`area_m2`) e `funcionarios` (`employees_count`). Nos automáticos `splits` é opcional (dispensado), a divisão é entre TODAS as lojas ativas e é calculada quando a ocorrência do mês nasce: só a do mês corrente nasce no ato (`months_ahead` 1), e a do mês seguinte nasce no primeiro acesso do Empório naquele mês. Loja sem base recebe zero, e se nenhuma tem base a divisão é em partes iguais; os dois casos vêm em `avisos`, e `base_label` diz a base usada. Quem não vê todas as lojas (vínculo a uma loja) e pede um automático: 403 `CRITERIO_SEM_LOJAS` em `split_kind`.",
+        description: "Cria o modelo (`cost_center_id` opcional, folha ativa de despesa; sem ele, \"A classificar\"; as contas herdam o centro) e gera 12 meses a partir de `starts_on` (padrão: o mês atual): uma conta a pagar pendente por loja e mês, no `due_day` (no mês curto, o último dia). `split_kind` `percentual` fecha 100 e `valor` fecha o `amount` (422 `splits`); no percentual o centavo que sobra vai na primeira loja. Outras recusas: 422 `name`, `amount`, `due_day`, `split_kind`. `category` omitida usa o nome. Desde 08/11/2026 (entrega 4, Q236, Q240): `split_kind` tem cinco valores, `percentual`, `valor` e os automáticos `faturamento` (faturamento líquido do mês anterior de cada loja), `area` (`area_m2`) e `funcionarios` (`employees_count`). Nos automáticos `splits` é opcional (dispensado), a divisão é entre TODAS as lojas ativas e é calculada quando a ocorrência do mês nasce: só a do mês corrente nasce no ato (`months_ahead` 1), e a do mês seguinte nasce no primeiro acesso do Empório naquele mês. Loja sem base recebe zero, e se nenhuma tem base a divisão é em partes iguais; os dois casos vêm em `avisos`, e `base_label` diz a base usada. Quem não vê todas as lojas (vínculo a uma loja) e pede um automático: 403 `CRITERIO_SEM_LOJAS` em `split_kind`. Entrega 4b (C40, aditivo): `advance_months` (inteiro de 0 a 12, padrão 0; fora disso 422 `advance_months`) faz o modelo automático gerar, ao acessar, o mês atual e os próximos `advance_months` meses, sem duplicar; `PATCH` também o aceita, subir gera os meses que faltam e voltar a 0 não apaga nada. Os modelos de rateio manual não mudam.",
         request: `{ "name": "Energia elétrica", "amount": 1380, "due_day": 15, "split_kind": "faturamento", "starts_on": "2026-11-01" }`,
         response: `201
 { "data": { "id": "cl...", "name": "Energia elétrica", "amount": 1380, "split_kind": "faturamento", "base_label": "Faturamento de outubro/2026", "avisos": [], "months_ahead": 1, "needs_renewal": false }, "meta": {} }`,
@@ -1341,6 +1341,32 @@ export const GROUPS: Group[] = [
         request: `{ "month": "2026-11" }`,
         response: `200
 { "data": { "month": "2026-11", "parts": [{ "establishment_id": "cl...", "amount": 375 }, { "establishment_id": "cl...", "amount": 625 }] }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/fixed-expenses/:id/amount-changes",
+        auth: "Sessão · emporio:read · Gestor da loja, Financeiro, Gerente geral e Dono (os outros papéis: 403)",
+        description: "Entrega 4b (C41): as mudanças de valor da despesa fixa, da mais antiga à mais nova, cada uma com as ocorrências que ela alcança (do mês dela até a próxima mudança). Cada ocorrência traz `current_amount`, `new_amount` (a parte da loja no mês com o valor vigente), `locked` (com baixa, parcial ou total: nunca muda, `locked_reason` \"já tem pagamento\") e `needs_apply` (aberta e com valor diferente do vigente). Despesa fora da vista: 404.",
+        response: `200
+{ "data": [{ "id": "cl...", "amount": 1200, "effective_from": "2026-12-01", "reason": "Reajuste do contrato", "occurrences": [{ "occurrence_id": "cl...", "financial_entry_id": "cl...", "establishment_id": "cl...", "establishment_name": "Loja Centro", "period": "2026-12", "due_date": "2026-12-28", "current_amount": 500, "new_amount": 600, "locked": false, "locked_reason": null, "needs_apply": true }] }], "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/fixed-expenses/:id/amount-changes",
+        auth: "Sessão · emporio:write · Gestor da loja, Financeiro, Gerente geral e Dono (os outros papéis: 403)",
+        description: "Entrega 4b (C41): registra a mudança de valor da despesa fixa a partir de um mês. `effective_from` é `AAAA-MM` ou `AAAA-MM-01` (outro dia: 422 `effective_from`); já existir mudança no mesmo mês: 409 `AMOUNT_CHANGE_EXISTS` em `effective_from`; `amount` maior que zero (422 `amount`) e `reason` obrigatório (422 `reason`). Nenhuma conta muda aqui: a resposta traz a mudança e as ocorrências afetadas (as abertas com o valor atual e o novo, as com baixa com `locked: true`), e cada uma se confirma em `amount-changes/apply`. Os meses que ainda não nasceram (geração ao acessar e `renew`) já usam o valor vigente. Registra `despesa.fixa.valor` no Histórico. Encerrada: 409 `EXPENSE_ENDED`.",
+        request: `{ "amount": 1200, "effective_from": "2026-12", "reason": "Reajuste do contrato" }`,
+        response: `201
+{ "data": { "change": { "id": "cl...", "amount": 1200, "effective_from": "2026-12-01", "reason": "Reajuste do contrato" }, "occurrences": [{ "occurrence_id": "cl...", "period": "2026-12", "current_amount": 500, "new_amount": 600, "locked": false, "needs_apply": true }] }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/fixed-expenses/:id/amount-changes/apply",
+        auth: "Sessão · emporio:write · Gestor da loja, Financeiro, Gerente geral e Dono (os outros papéis: 403)",
+        description: "Entrega 4b (C41): aplica o valor vigente a UMA conta aberta da despesa, escolhida por `occurrence_id` ou por `financial_entry_id` (um dos dois; nenhum: 422 `occurrence_id`). O mesmo lançamento é atualizado no lugar, com a parte da loja no mês (`changed: true`); com o valor já aplicado responde 200 com `changed: false`, sem gravar nada. Conta com baixa (parcial ou total): 409 `OCCURRENCE_HAS_PAYMENT`; cancelada: 409 `OCCURRENCE_CANCELLED`; com pedido de aprovação pendente: 409 `CONTA_EM_APROVACAO`. Registra `despesa.fixa.valor_aplicar` no Histórico.",
+        request: `{ "occurrence_id": "cl..." }`,
+        response: `200
+{ "data": { "occurrence_id": "cl...", "financial_entry_id": "cl...", "establishment_id": "cl...", "period": "2026-12", "previous_amount": 500, "amount": 600, "changed": true }, "meta": {} }`,
       },
       {
         method: "GET",

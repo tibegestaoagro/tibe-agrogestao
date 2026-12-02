@@ -27,8 +27,9 @@ import {
   NOTA_VIROU_AUTOMATICO,
   listarContasAPagarAction,
   partesAutomaticas,
-  partesDoMes,
+  partesManuaisComValor,
   TETO_DE_CONTAS_A_PAGAR,
+  valorVigente,
 } from "@/lib/actions/emporio-despesas";
 
 /**
@@ -581,6 +582,7 @@ async function estimarFixas(
       split_kind: true,
       starts_on: true,
       splits: { select: { establishment_id: true, value: true }, orderBy: { id: "asc" } },
+      amount_changes: { select: { amount: true, effective_from: true } },
     },
   });
   if (modelos.length === 0) return [];
@@ -632,14 +634,16 @@ async function estimarFixas(
       let soma = 0;
       if (ehCriterioAutomatico(kind)) {
         const bases = await basesDe(kind);
-        const { partes } = partesAutomaticas(centavos(decToNum(modelo.amount) ?? 0), bases.pesos);
+        const { partes } = partesAutomaticas(centavos(valorVigente(decToNum(modelo.amount) ?? 0, modelo.amount_changes, mes)), bases.pesos);
         lojas.forEach((l, k) => {
           if (daLoja(l.id)) soma += partes[k];
         });
       } else if (kind === "percentual" || kind === "valor") {
-        const partes = partesDoMes(
+        const base = decToNum(modelo.amount) ?? 0;
+        const partes = partesManuaisComValor(
           kind,
-          decToNum(modelo.amount) ?? 0,
+          base,
+          valorVigente(base, modelo.amount_changes, mes),
           modelo.splits.map((sp) => ({ establishment_id: sp.establishment_id, value: decToNum(sp.value) ?? 0 })),
         );
         for (const [id, parte] of partes) if (daLoja(id)) soma += parte;

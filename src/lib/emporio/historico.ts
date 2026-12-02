@@ -102,6 +102,8 @@ export const ACOES_DO_HISTORICO = {
   "cartao.taxa.remover": "Removeu ou encerrou uma taxa de cartão",
   "despesa.fixa": "Mexeu numa despesa fixa",
   "despesa.fixa.recalcular": "Recalculou o mês de uma despesa fixa",
+  "despesa.fixa.valor": "Mudou o valor de uma despesa fixa a partir de um mês",
+  "despesa.fixa.valor_aplicar": "Aplicou o novo valor a uma conta de despesa fixa",
   "despesa.regra_variavel": "Mexeu numa regra de despesa variável",
   "despesa.corrigir": "Corrigiu uma despesa",
   "despesa.pagar": "Pagou despesas",

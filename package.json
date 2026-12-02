@@ -137,6 +137,7 @@
     "test:m153": "tsx scripts/m153-emporio-transferencia-tarifa-e-estorno.test.ts",
     "test:m154": "tsx scripts/m154-emporio-limite-e-disponibilidades.test.ts",
     "test:m155": "tsx scripts/m155-emporio-fluxo-de-caixa.test.ts",
+    "test:m156": "tsx scripts/m156-emporio-recorrentes-antecedencia-e-valor.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

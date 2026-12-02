@@ -478,6 +478,46 @@ export async function editarRegraVariavelAction(
 
 export const MESES_GERADOS = 12;
 
+/** C40: o teto da antecedência (meses à frente), o mesmo do CHECK do banco. */
+export const MAX_ANTECEDENCIA = 12;
+
+type MudancaDeValor = { amount: unknown; effective_from: Date };
+
+/** C41: o valor da despesa num mês: a mudança mais recente com `effective_from` até o mês, ou o valor do modelo. */
+export function valorVigente(base: number, mudancas: MudancaDeValor[], mes: MesCivil): number {
+  const limite = primeiroDia(mes).getTime();
+  let melhor: { t: number; v: number } | null = null;
+  for (const c of mudancas) {
+    const t = c.effective_from.getTime();
+    if (t <= limite && (!melhor || t > melhor.t)) melhor = { t, v: decToNum(c.amount) ?? base };
+  }
+  return melhor ? melhor.v : base;
+}
+
+/**
+ * As partes de cada loja num mês (centavos) com o valor `vigente`. No critério `valor` as partes são reais fixos que
+ * fecham o valor do modelo: com outro valor vigente elas escalam na mesma proporção (o centavo que sobra fica na primeira).
+ */
+export function partesManuaisComValor(
+  kind: "percentual" | "valor",
+  base: number,
+  vigente: number,
+  splits: { establishment_id: string; value: number }[],
+): Map<string, number> {
+  if (kind === "percentual" || centavos(vigente) === centavos(base)) return partesDoMes(kind, vigente, splits);
+  const total = centavos(vigente);
+  const partes = new Map<string, number>();
+  let usado = 0;
+  for (const s of splits) {
+    const parte = Math.floor((total * centavos(s.value)) / centavos(base));
+    partes.set(s.establishment_id, parte);
+    usado += parte;
+  }
+  const primeira = splits[0].establishment_id;
+  partes.set(primeira, (partes.get(primeira) ?? 0) + (total - usado));
+  return partes;
+}
+
 export type DespesaFixaView = {
   id: string;
   name: string;
@@ -486,6 +526,8 @@ export type DespesaFixaView = {
   amount: number;
   due_day: number;
   split_kind: SplitKind;
+  /** C40: meses à frente que a geração ao acessar cria (só o critério automático usa). */
+  advance_months: number;
   starts_on: string;
   ended_at: string | null;
   /** No critério automático: todas as lojas participantes, com a parte do mês corrente (ou a estimativa de agora). */
@@ -664,6 +706,7 @@ async function viewsDasFixas(db: TenantPrismaClient, ator: Ator, linhas: FixaRow
         amount,
         due_day: t.due_day,
         split_kind: t.split_kind,
+        advance_months: t.advance_months,
         starts_on: diaIso(t.starts_on),
         ended_at: isoOrNull(t.ended_at),
         splits,
@@ -733,11 +776,22 @@ type FixaDados = {
   amount: number;
   due_day: number;
   split_kind: SplitKind;
+  /** C40: quantos meses à frente a geração ao acessar cria (0 a 12). */
+  advance_months: number;
   /** No critério automático: todas as lojas não arquivadas, com `value` 0 (a parte nasce do rateio do mês). */
   splits: { establishment_id: string; value: number }[];
   /** Só no critério automático: as lojas já carregadas, com a base que o rateio usa. */
   lojas: LojaDoRateio[];
 };
+
+/** C40: ausente vale 0; o que vier tem de ser inteiro de 0 a 12. */
+function lerAntecedencia(v: unknown): ActionResult<number> {
+  if (v === undefined || v === null) return ok(0);
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > MAX_ANTECEDENCIA) {
+    return fail("VALIDATION_ERROR", `A antecedência deve ser um número inteiro de meses, de 0 a ${MAX_ANTECEDENCIA}.`, 422, "advance_months");
+  }
+  return ok(v);
+}
 
 async function validarFixa(db: TenantPrismaClient, ator: Ator, raw: Record<string, unknown>): Promise<ActionResult<FixaDados>> {
   const name = texto(raw.name);
@@ -766,6 +820,9 @@ async function validarFixa(db: TenantPrismaClient, ator: Ator, raw: Record<strin
   }
   const splitKind: SplitKind = kindRecebido;
 
+  const antecedencia = lerAntecedencia(raw.advance_months);
+  if (!antecedencia.ok) return antecedencia;
+
   if (ehCriterioAutomatico(splitKind)) {
     const lojas = await lojasDoRateio(db);
     if (lojas.length === 0) {
@@ -785,6 +842,7 @@ async function validarFixa(db: TenantPrismaClient, ator: Ator, raw: Record<strin
       amount,
       due_day: raw.due_day,
       split_kind: splitKind,
+      advance_months: antecedencia.data,
       splits: lojas.map((l) => ({ establishment_id: l.id, value: 0 })),
       lojas,
     });
@@ -824,7 +882,7 @@ async function validarFixa(db: TenantPrismaClient, ator: Ator, raw: Record<strin
       "splits",
     );
   }
-  return ok({ name, category, amount, due_day: raw.due_day, split_kind: splitKind, splits, lojas: [] });
+  return ok({ name, category, amount, due_day: raw.due_day, split_kind: splitKind, advance_months: antecedencia.data, splits, lojas: [] });
 }
 
 /** O valor de cada loja num mês, em centavos, nos critérios manuais; o automático nasce de `ratearOMes`. */
@@ -931,6 +989,7 @@ const ROTULOS_FIXA: Record<string, string> = {
   amount: "Valor",
   due_day: "Dia do vencimento",
   split_kind: "Divisão",
+  advance_months: "Antecedência (meses)",
   rateio: "Rateio entre lojas",
 };
 
@@ -959,6 +1018,8 @@ export type CriarDespesaFixaInput = {
   splits?: { establishment_id: string; value: number }[];
   /** Documento Mestre, Entrega 1: a folha de despesa das ocorrências; sem ela, "A classificar". */
   cost_center_id?: string | null;
+  /** Entrega 4b, C40: meses à frente gerados ao acessar (0 a 12, padrão 0). Só o critério automático usa. */
+  advance_months?: number | null;
 };
 
 export async function criarDespesaFixaAction(
@@ -1006,6 +1067,7 @@ export async function criarDespesaFixaAction(
         amount: d.amount,
         due_day: d.due_day,
         split_kind: d.split_kind,
+        advance_months: d.advance_months,
         starts_on: primeiroDia(inicio),
         created_by_user_id: ator.id,
         updated_by_user_id: ator.id,
@@ -1040,6 +1102,8 @@ export async function criarDespesaFixaAction(
     if (err instanceof RecusaDespesa) return err.recusa;
     throw err;
   }
+  // C40: com antecedência, os meses seguintes nascem já na criação (a mesma regra da leitura).
+  if (automatica && d.advance_months > 0) await garantirOcorrenciasDoMes(db, ator);
   const v = await fixaPorId(db, ator, id);
   return v ? ok(v) : NAO_ACHADO("Despesa fixa");
 }
@@ -1065,6 +1129,7 @@ export async function editarDespesaFixaAction(
     amount: decToNum(t.amount),
     due_day: t.due_day,
     split_kind: t.split_kind,
+    advance_months: t.advance_months,
     splits: t.splits.map((s) => ({ establishment_id: s.establishment_id, value: decToNum(s.value) ?? 0 })),
   };
   // Mudar o valor ou o tipo de divisão sem mandar o rateio novo deixaria o rateio antigo incoerente: a validação recusa em `splits`.
@@ -1081,17 +1146,29 @@ export async function editarDespesaFixaAction(
   const d = dados.data;
   const automatico = ehCriterioAutomatico(d.split_kind);
   const atual = mesAtualEmBrasilia();
-  const proximo = somarMeses(atual, 1);
-  // Automático: a base de agora, só para as ocorrências que já existem (a do mês corrente e a do seguinte).
+  // O horizonte do automático: o mês seguinte e, com antecedência (C40), até `advance_months` adiante.
+  const proximo = somarMeses(atual, Math.max(1, d.advance_months));
+  const mudancas = await db.fixedExpenseAmountChange.findMany({ where: { template_id: id }, select: { amount: true, effective_from: true } });
+  // Automático: a base de agora, só para as ocorrências que já existem (a do mês corrente e as seguintes até o horizonte).
   const partesDoMesAuto = new Map<string, Map<string, number>>();
   if (ehCriterioAutomatico(d.split_kind)) {
-    const temProximo = (await db.fixedExpenseOccurrence.count({ where: { template_id: id, period: primeiroDia(proximo) } })) > 0;
-    for (const m of temProximo ? [atual, proximo] : [atual]) {
-      partesDoMesAuto.set(textoDoMes(m), (await ratearOMes(db, d.split_kind, centavos(d.amount), d.lojas, m)).partes);
+    const futuras = await db.fixedExpenseOccurrence.findMany({
+      where: { template_id: id, period: { gt: primeiroDia(atual), lte: primeiroDia(proximo) } },
+      select: { period: true },
+    });
+    const comOcorrencia = new Set(futuras.map((o) => textoDoMes(mesDaData(o.period))));
+    for (let m = atual; compararMeses(m, proximo) <= 0; m = somarMeses(m, 1)) {
+      if (compararMeses(m, atual) !== 0 && !comOcorrencia.has(textoDoMes(m))) continue;
+      const valor = valorVigente(d.amount, mudancas, m);
+      partesDoMesAuto.set(textoDoMes(m), (await ratearOMes(db, d.split_kind, centavos(valor), d.lojas, m)).partes);
     }
   }
   const partesManual = partesManuais(d);
-  const partesDe = (m: MesCivil) => partesDoMesAuto.get(textoDoMes(m)) ?? partesManual;
+  const partesDe = (m: MesCivil) =>
+    partesDoMesAuto.get(textoDoMes(m)) ??
+    (d.split_kind === "percentual" || d.split_kind === "valor"
+      ? partesManuaisComValor(d.split_kind, d.amount, valorVigente(d.amount, mudancas, m), d.splits)
+      : partesManual);
   const lojaUnica = !automatico && d.splits.length === 1 ? d.splits[0].establishment_id : null;
 
   try {
@@ -1121,6 +1198,7 @@ export async function editarDespesaFixaAction(
         amount: d.amount,
         due_day: d.due_day,
         split_kind: d.split_kind,
+        advance_months: d.advance_months,
         updated_by_user_id: ator.id,
       },
     });
@@ -1149,9 +1227,10 @@ export async function editarDespesaFixaAction(
           amount: decToNum(t.amount),
           due_day: t.due_day,
           split_kind: t.split_kind,
+          advance_months: t.advance_months,
           rateio: rateioAntes,
         },
-        { name: d.name, category: d.category, amount: d.amount, due_day: d.due_day, split_kind: d.split_kind, rateio: rateioDepois },
+        { name: d.name, category: d.category, amount: d.amount, due_day: d.due_day, split_kind: d.split_kind, advance_months: d.advance_months, rateio: rateioDepois },
         ROTULOS_FIXA,
         {
           amount: (x) => (x == null ? null : dinheiro(x as number)),
@@ -1292,7 +1371,7 @@ export async function editarDespesaFixaAction(
         const m = somarMeses(inicioJanela, i);
         for (const s of d.splits) {
           if (chaves.has(`${s.establishment_id}|${textoDoMes(m)}`)) continue;
-          await criarOcorrencia(tx, nova, s.establishment_id, m, partesManual.get(s.establishment_id) ?? 0);
+          await criarOcorrencia(tx, nova, s.establishment_id, m, partesDe(m).get(s.establishment_id) ?? 0);
         }
       }
     }
@@ -1301,6 +1380,8 @@ export async function editarDespesaFixaAction(
     if (err instanceof RecusaDespesa) return err.recusa;
     throw err;
   }
+  // C40: subir a antecedência gera os meses que faltam agora (voltar a 0 não apaga nada).
+  if (automatico && d.advance_months > 0) await garantirOcorrenciasDoMes(db, ator);
   const v = await fixaPorId(db, ator, id);
   return v ? ok(v) : NAO_ACHADO("Despesa fixa");
 }
@@ -1378,7 +1459,9 @@ export async function renovarDespesaFixaAction(
   const atual = mesAtualEmBrasilia();
   const comeco = compararMeses(mesDaData(t.starts_on), atual) > 0 ? mesDaData(t.starts_on) : atual;
   const splits = t.splits.map((s) => ({ establishment_id: s.establishment_id, value: decToNum(s.value) ?? 0 }));
-  const partes = partesDoMes(t.split_kind, decToNum(t.amount) ?? 0, splits);
+  const base = decToNum(t.amount) ?? 0;
+  const mudancas = await db.fixedExpenseAmountChange.findMany({ where: { template_id: id }, select: { amount: true, effective_from: true } });
+  const partesDe = (m: MesCivil) => partesManuaisComValor(t.split_kind as "percentual" | "valor", base, valorVigente(base, mudancas, m), splits);
 
   try {
     const criadas = await transacaoLonga(db, async (tx) => {
@@ -1392,7 +1475,7 @@ export async function renovarDespesaFixaAction(
         const m = somarMeses(comeco, i);
         for (const s of splits) {
           if (chaves.has(`${s.establishment_id}|${textoDoMes(m)}`)) continue;
-          if (await criarOcorrencia(tx, t, s.establishment_id, m, partes.get(s.establishment_id) ?? 0)) n++;
+          if (await criarOcorrencia(tx, t, s.establishment_id, m, partesDe(m).get(s.establishment_id) ?? 0)) n++;
         }
       }
       await registrarNoHistorico(tx, ator, {
@@ -1558,6 +1641,331 @@ export async function recalcularMesDaDespesaFixaAction(
   });
 }
 
+// ---------------------------------------------------------------------------
+// Mudança de valor com vigência (Entrega 4b, C41)
+// ---------------------------------------------------------------------------
+
+export type MudancaDeValorView = {
+  id: string;
+  amount: number;
+  /** O primeiro dia do mês (AAAA-MM-DD). */
+  effective_from: string;
+  reason: string;
+  created_by_user_id: string | null;
+  created_at: string;
+};
+
+export type OcorrenciaDaMudancaView = {
+  occurrence_id: string;
+  financial_entry_id: string;
+  establishment_id: string;
+  establishment_name: string;
+  /** AAAA-MM. */
+  period: string;
+  due_date: string | null;
+  current_amount: number;
+  /** A parte da loja no mês com o valor vigente. */
+  new_amount: number;
+  /** Com baixa (parcial ou total): nunca muda. */
+  locked: boolean;
+  locked_reason: string | null;
+  /** Aberta e com valor diferente do vigente: falta confirmar. */
+  needs_apply: boolean;
+};
+
+export type MudancaDeValorComOcorrencias = MudancaDeValorView & { occurrences: OcorrenciaDaMudancaView[] };
+
+const MOTIVO_COM_PAGAMENTO = "já tem pagamento";
+
+function viewDaMudanca(c: { id: string; amount: unknown; effective_from: Date; reason: string; created_by_user_id: string | null; created_at: Date }): MudancaDeValorView {
+  return {
+    id: c.id,
+    amount: decToNum(c.amount) ?? 0,
+    effective_from: diaIso(c.effective_from),
+    reason: c.reason,
+    created_by_user_id: c.created_by_user_id,
+    created_at: c.created_at.toISOString(),
+  };
+}
+
+/** Normaliza `effective_from`: Date, `AAAA-MM` ou `AAAA-MM-DD` (este só no dia 1). */
+function lerVigencia(v: unknown): ActionResult<MesCivil> {
+  const pedido = "Informe o mês em que o valor novo começa (AAAA-MM).";
+  let txt: string | null = null;
+  if (v instanceof Date) txt = dataValida(v) ? diaIso(v) : null;
+  else if (typeof v === "string") txt = v.trim();
+  if (!txt) return fail("VALIDATION_ERROR", pedido, 422, "effective_from");
+  const completa = /^(\d{4}-\d{2})-(\d{2})$/.exec(txt);
+  if (completa) {
+    if (completa[2] !== "01") {
+      return fail("VALIDATION_ERROR", "O valor novo vale a partir do primeiro dia de um mês.", 422, "effective_from");
+    }
+    txt = completa[1];
+  }
+  const mes = lerMes(txt);
+  return mes ? ok(mes) : fail("VALIDATION_ERROR", pedido, 422, "effective_from");
+}
+
+/** A parte de cada loja num mês (centavos) com o valor vigente nele: a base da conta que `ocorrência` deveria ter. */
+async function partesVigentesDoMes(
+  db: TenantPrismaClient,
+  t: { split_kind: SplitKind; amount: unknown; splits: { establishment_id: string; value: unknown }[] },
+  mudancas: MudancaDeValor[],
+  mes: MesCivil,
+  lojas: LojaDoRateio[],
+): Promise<Map<string, number>> {
+  const base = decToNum(t.amount) ?? 0;
+  const vigente = valorVigente(base, mudancas, mes);
+  if (ehCriterioAutomatico(t.split_kind)) return (await ratearOMes(db, t.split_kind, centavos(vigente), lojas, mes)).partes;
+  if (t.split_kind !== "percentual" && t.split_kind !== "valor") return new Map();
+  const splits = t.splits.map((s) => ({ establishment_id: s.establishment_id, value: decToNum(s.value) ?? 0 }));
+  return partesManuaisComValor(t.split_kind, base, vigente, splits);
+}
+
+/** As ocorrências de `de` até `ateExclusivo` (ou sem fim), as não canceladas, com o valor atual, o vigente e a trava. */
+async function ocorrenciasDaVigencia(
+  db: TenantPrismaClient,
+  t: FixaRow,
+  mudancas: MudancaDeValor[],
+  de: MesCivil,
+  ateExclusivo: MesCivil | null,
+): Promise<OcorrenciaDaMudancaView[]> {
+  const linhas = await db.fixedExpenseOccurrence.findMany({
+    where: { template_id: t.id, period: { gte: primeiroDia(de), ...(ateExclusivo ? { lt: primeiroDia(ateExclusivo) } : {}) } },
+    orderBy: [{ period: "asc" }, { id: "asc" }],
+    select: {
+      id: true,
+      establishment_id: true,
+      period: true,
+      financial_entry_id: true,
+      establishment: { select: { name: true } },
+      financial_entry: { select: { amount: true, status: true, due_date: true } },
+    },
+  });
+  const vivas = linhas.filter((o) => o.financial_entry.status !== "cancelled");
+  if (vivas.length === 0) return [];
+  const pagas = await comPagamento(db as unknown as Tx, vivas.map((o) => o.financial_entry_id));
+  const lojas = ehCriterioAutomatico(t.split_kind) ? await lojasDoRateio(db) : [];
+  const partesPorMes = new Map<string, Map<string, number>>();
+  const saida: OcorrenciaDaMudancaView[] = [];
+  for (const o of vivas) {
+    const mes = mesDaData(o.period);
+    const chave = textoDoMes(mes);
+    if (!partesPorMes.has(chave)) partesPorMes.set(chave, await partesVigentesDoMes(db, t, mudancas, mes, lojas));
+    const atual = decToNum(o.financial_entry.amount) ?? 0;
+    const parte = partesPorMes.get(chave)!.get(o.establishment_id);
+    const novo = parte && parte > 0 ? parte / 100 : atual;
+    const travada = pagas.has(o.financial_entry_id) || o.financial_entry.status === "paid";
+    saida.push({
+      occurrence_id: o.id,
+      financial_entry_id: o.financial_entry_id,
+      establishment_id: o.establishment_id,
+      establishment_name: o.establishment.name,
+      period: chave,
+      due_date: o.financial_entry.due_date ? diaIso(o.financial_entry.due_date) : null,
+      current_amount: atual,
+      new_amount: novo,
+      locked: travada,
+      locked_reason: travada ? MOTIVO_COM_PAGAMENTO : null,
+      needs_apply: !travada && centavos(novo) !== centavos(atual),
+    });
+  }
+  return saida;
+}
+
+const mudancasDoModelo = (db: TenantPrismaClient, id: string) =>
+  db.fixedExpenseAmountChange.findMany({ where: { template_id: id }, orderBy: { effective_from: "asc" } });
+
+/**
+ * C41: registra a mudança de valor da despesa fixa a partir de um mês. Não mexe em conta nenhuma: devolve as
+ * ocorrências daquele mês em diante (até a próxima mudança), as abertas com o valor atual e o novo, as com baixa
+ * travadas ("já tem pagamento"). A pessoa confirma uma a uma (`aplicarValorVigenteAction`). Os meses que ainda
+ * não nasceram nascem com o valor vigente.
+ */
+export async function mudarValorDaDespesaFixaAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  id: string,
+  input: { amount: number; effective_from: Date | string; reason: string },
+): Promise<ActionResult<{ change: MudancaDeValorView; occurrences: OcorrenciaDaMudancaView[] }>> {
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
+  if (neg) return neg;
+  const t = await fixaVisivelParaEscrita(db, ator, id);
+  if (!t) return NAO_ACHADO("Despesa fixa");
+  if (t.ended_at) return fail("EXPENSE_ENDED", "Essa despesa foi encerrada e não pode mais ser alterada.", 409);
+
+  const raw = (input ?? {}) as unknown as Record<string, unknown>;
+  if (!numero(raw.amount) || centavos(raw.amount) <= 0) {
+    return fail("VALIDATION_ERROR", "O valor novo deve ser maior que zero.", 422, "amount");
+  }
+  const amount = arred2(raw.amount);
+  const vigencia = lerVigencia(raw.effective_from);
+  if (!vigencia.ok) return vigencia;
+  const mes = vigencia.data;
+  const motivo = texto(raw.reason);
+  if (!motivo) return fail("VALIDATION_ERROR", "Diga o motivo da mudança de valor.", 422, "reason");
+  if (motivo.length > 200) return fail("VALIDATION_ERROR", "O motivo deve ter até 200 caracteres.", 422, "reason");
+  if (compararMeses(mes, mesDaData(t.starts_on)) < 0) {
+    return fail("VALIDATION_ERROR", "A despesa ainda não valia nesse mês.", 422, "effective_from");
+  }
+  const JA_EXISTE = () => fail("AMOUNT_CHANGE_EXISTS", `Já existe uma mudança de valor para ${mesPorExtenso(mes)}.`, 409, "effective_from");
+  if (await db.fixedExpenseAmountChange.findFirst({ where: { template_id: id, effective_from: primeiroDia(mes) }, select: { id: true } })) {
+    return JA_EXISTE();
+  }
+
+  let criada: { id: string };
+  try {
+    criada = await transacaoLonga(db, async (tx) => {
+      const c = await tx.fixedExpenseAmountChange.create({
+        data: scoped({ template_id: id, amount, effective_from: primeiroDia(mes), reason: motivo, created_by_user_id: ator.id }),
+        select: { id: true },
+      });
+      await registrarNoHistorico(tx, ator, {
+        action: "despesa.fixa.valor",
+        establishment_id: t.splits.length === 1 && !ehCriterioAutomatico(t.split_kind) ? t.splits[0].establishment_id : null,
+        target_type: "despesa_fixa",
+        target_id: id,
+        summary: `Mudou o valor da despesa fixa ${t.name} de ${dinheiro(decToNum(t.amount) ?? 0)} para ${dinheiro(amount)} a partir de ${mesPorExtenso(mes)}: ${motivo}`,
+        changes: [{ campo: "Valor a partir de " + mesPorExtenso(mes), antes: dinheiro(decToNum(t.amount) ?? 0), depois: dinheiro(amount) }],
+      });
+      return c;
+    });
+  } catch (err) {
+    if (ehErroUnico(err)) return JA_EXISTE();
+    throw err;
+  }
+
+  const todas = await mudancasDoModelo(db, id);
+  const nova = todas.find((c) => c.id === criada.id);
+  if (!nova) return NAO_ACHADO("Mudança de valor");
+  const seguinte = todas.find((c) => c.effective_from.getTime() > nova.effective_from.getTime());
+  const occurrences = await ocorrenciasDaVigencia(db, t, todas, mes, seguinte ? mesDaData(seguinte.effective_from) : null);
+  return ok({ change: viewDaMudanca(nova), occurrences });
+}
+
+/** As mudanças de valor da despesa, da mais antiga à mais nova, cada uma com as ocorrências que ela alcança. */
+export async function listarMudancasDeValorAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  id: string,
+): Promise<ActionResult<MudancaDeValorComOcorrencias[]>> {
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
+  if (neg) return neg;
+  const t = await fixaVisivelParaEscrita(db, ator, id);
+  if (!t) return NAO_ACHADO("Despesa fixa");
+  const todas = await mudancasDoModelo(db, id);
+  const saida: MudancaDeValorComOcorrencias[] = [];
+  for (let i = 0; i < todas.length; i++) {
+    const proxima = todas[i + 1];
+    saida.push({
+      ...viewDaMudanca(todas[i]),
+      occurrences: await ocorrenciasDaVigencia(db, t, todas, mesDaData(todas[i].effective_from), proxima ? mesDaData(proxima.effective_from) : null),
+    });
+  }
+  return ok(saida);
+}
+
+export type ValorAplicadoView = {
+  occurrence_id: string;
+  financial_entry_id: string;
+  establishment_id: string;
+  period: string;
+  previous_amount: number;
+  amount: number;
+  /** Falso quando a conta já tinha o valor vigente: nada a mudar. */
+  changed: boolean;
+};
+
+/**
+ * C41: confirma UMA ocorrência: a conta aberta (sem baixa nenhuma) passa a ter a parte da loja no mês com o valor
+ * vigente. O mesmo lançamento é atualizado no lugar (não se cancela e recria, como o recalcular do mês inteiro faz),
+ * e a divisão usa o mesmo cálculo do recalcular (`ratearOMes`) e do renovar. Aceita `occurrence_id` ou
+ * `financial_entry_id` (um dos dois). Conta com baixa: 409 `OCCURRENCE_HAS_PAYMENT`. Repetir é idempotente.
+ */
+export async function aplicarValorVigenteAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  modeloId: string,
+  input: { occurrence_id?: string | null; financial_entry_id?: string | null },
+): Promise<ActionResult<ValorAplicadoView>> {
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
+  if (neg) return neg;
+  const t = await fixaVisivelParaEscrita(db, ator, modeloId);
+  if (!t) return NAO_ACHADO("Despesa fixa");
+  if (t.ended_at) return fail("EXPENSE_ENDED", "Essa despesa foi encerrada e não pode mais ser alterada.", 409);
+
+  const porOcorrencia = idOuNulo(input?.occurrence_id);
+  const porLancamento = idOuNulo(input?.financial_entry_id);
+  if (!porOcorrencia && !porLancamento) {
+    return fail("VALIDATION_ERROR", "Escolha a conta a atualizar (occurrence_id ou financial_entry_id).", 422, "occurrence_id");
+  }
+  const o = await db.fixedExpenseOccurrence.findFirst({
+    where: { template_id: modeloId, ...(porOcorrencia ? { id: porOcorrencia } : { financial_entry_id: porLancamento! }) },
+    select: {
+      id: true,
+      establishment_id: true,
+      period: true,
+      financial_entry_id: true,
+      financial_entry: { select: { amount: true, status: true } },
+    },
+  });
+  if (!o) return NAO_ACHADO("Conta da despesa fixa", "occurrence_id");
+  if (o.financial_entry.status === "cancelled") {
+    return fail("OCCURRENCE_CANCELLED", "Essa conta foi cancelada: não há o que atualizar.", 409, "occurrence_id");
+  }
+  const COM_PAGAMENTO = () =>
+    fail("OCCURRENCE_HAS_PAYMENT", `Essa conta ${MOTIVO_COM_PAGAMENTO}: o valor dela não muda.`, 409, "occurrence_id");
+  if ((await comPagamento(db as unknown as Tx, [o.financial_entry_id])).size > 0 || o.financial_entry.status === "paid") {
+    return COM_PAGAMENTO();
+  }
+  if (await contaEmAprovacao(db as unknown as Tx, [o.financial_entry_id])) {
+    return fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "occurrence_id");
+  }
+
+  const mes = mesDaData(o.period);
+  const mudancas = await mudancasDoModelo(db, modeloId);
+  const lojas = ehCriterioAutomatico(t.split_kind) ? await lojasDoRateio(db) : [];
+  const parte = (await partesVigentesDoMes(db, t, mudancas, mes, lojas)).get(o.establishment_id) ?? 0;
+  const anterior = decToNum(o.financial_entry.amount) ?? 0;
+  const pronto = (amount: number, changed: boolean) =>
+    ok({
+      occurrence_id: o.id,
+      financial_entry_id: o.financial_entry_id,
+      establishment_id: o.establishment_id,
+      period: textoDoMes(mes),
+      previous_amount: anterior,
+      amount,
+      changed,
+    });
+  // Loja sem parte no mês (critério sem base): não há valor a pôr, a conta fica como está.
+  if (parte <= 0 || parte === centavos(anterior)) return pronto(anterior, false);
+
+  try {
+    await runSerializableTenantTransaction(db, async (txs) => {
+      const tx = txs as unknown as Tx;
+      const viva = await temBaixaViva(tx, o.financial_entry_id);
+      const { count } = await tx.financialEntry.updateMany({
+        where: { id: o.financial_entry_id, status: "pending" },
+        data: { amount: parte / 100, updated_by_user_id: ator.id },
+      });
+      // Um pagamento confirmado entre a checagem e a escrita: a escrita volta inteira.
+      if (count !== 1 || viva) throw new RecusaDespesa(COM_PAGAMENTO());
+      await registrarNoHistorico(tx, ator, {
+        action: "despesa.fixa.valor_aplicar",
+        establishment_id: o.establishment_id,
+        target_type: "despesa_fixa",
+        target_id: t.id,
+        summary: `Aplicou o valor vigente à conta de ${mesPorExtenso(mes)} do ${t.name}: de ${dinheiro(anterior)} para ${dinheiro(parte / 100)}`,
+        changes: [{ campo: "Valor", antes: dinheiro(anterior), depois: dinheiro(parte / 100) }],
+      });
+    });
+  } catch (err) {
+    if (err instanceof RecusaDespesa) return err.recusa;
+    throw err;
+  }
+  return pronto(parte / 100, true);
+}
+
 /**
  * O gatilho de leitura do rateio automático: faz nascer, em `mes` (o atual por padrão), a ocorrência de cada
  * loja que ainda não a tem, com a base daquele momento, e refaz a conta que a troca de critério cancelou.
@@ -1570,10 +1978,41 @@ export async function garantirOcorrenciasDoMes(
   ator: Ator,
   mes: MesCivil = mesAtualEmBrasilia(),
 ): Promise<number> {
+  let nasceram = await garantirUmMes(db, ator, mes, 0);
+  // C40: a antecedência. Só olha adiante o que algum modelo pede (o maior `advance_months` entre os automáticos).
+  try {
+    const maior = await db.fixedExpenseTemplate.findFirst({
+      where: { ended_at: null, split_kind: { in: [...CRITERIOS_AUTOMATICOS] }, advance_months: { gt: 0 } },
+      orderBy: { advance_months: "desc" },
+      select: { advance_months: true },
+    });
+    for (let k = 1; k <= (maior?.advance_months ?? 0); k++) nasceram += await garantirUmMes(db, ator, somarMeses(mes, k), k);
+  } catch (e) {
+    console.warn("garantirOcorrenciasDoMes (antecedência) falhou", e);
+  }
+  return nasceram;
+}
+
+/** Um mês do gatilho: com `adiante` > 0, só os modelos cuja antecedência alcança esse mês. */
+async function garantirUmMes(db: TenantPrismaClient, ator: Ator, mes: MesCivil, adiante: number): Promise<number> {
   try {
     const modelos = await db.fixedExpenseTemplate.findMany({
-      where: { ended_at: null, split_kind: { in: [...CRITERIOS_AUTOMATICOS] }, starts_on: { lte: primeiroDia(mes) } },
-      select: { id: true, name: true, category: true, cost_center_id: true, due_day: true, amount: true, split_kind: true },
+      where: {
+        ended_at: null,
+        split_kind: { in: [...CRITERIOS_AUTOMATICOS] },
+        starts_on: { lte: primeiroDia(mes) },
+        ...(adiante > 0 ? { advance_months: { gte: adiante } } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        category: true,
+        cost_center_id: true,
+        due_day: true,
+        amount: true,
+        split_kind: true,
+        amount_changes: { select: { amount: true, effective_from: true } },
+      },
     });
     if (modelos.length === 0) return 0;
     const lojas = await lojasDoRateio(db);
@@ -1605,7 +2044,7 @@ export async function garantirOcorrenciasDoMes(
       const faltam = nascido ? [] : lojas.filter((l) => !doModelo.some((o) => o.establishment_id === l.id));
       if (faltam.length === 0 && refazer.length === 0) continue;
 
-      const { partes } = await ratearOMes(db, kind, centavos(decToNum(m.amount) ?? 0), lojas, mes);
+      const { partes } = await ratearOMes(db, kind, centavos(valorVigente(decToNum(m.amount) ?? 0, m.amount_changes, mes)), lojas, mes);
       const aCriar = faltam.filter((l) => (partes.get(l.id) ?? 0) > 0);
       const aRefazer = refazer.filter((o) => (partes.get(o.establishment_id) ?? 0) > 0);
       if (aCriar.length === 0 && aRefazer.length === 0) continue;

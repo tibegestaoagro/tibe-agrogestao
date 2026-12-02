@@ -16,6 +16,7 @@ const schema = z.object({
   split_kind: z
     .enum(["percentual", "valor", "faturamento", "area", "funcionarios"], { error: "Escolha como dividir entre as lojas." })
     .optional(),
+  advance_months: z.number({ error: "Informe a antecedência em meses, de 0 a 12." }).optional(),
   splits: z
     .array(
       z.object({

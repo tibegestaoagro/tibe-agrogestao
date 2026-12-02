@@ -326,13 +326,13 @@ enum VariableExpenseKind {
   embalagem
 }
 
-/// Módulo 39 (F4a, Q100): como a despesa fixa se divide entre as lojas.
 /// Entrega 4b (C42): o recorrente é a pagar (padrão) ou a receber.
 enum FixedExpenseKind {
   pagar
   receber
 }
 
+/// Módulo 39 (F4a, Q100): como a despesa fixa se divide entre as lojas.
 enum FixedSplitKind {
   percentual
   valor

@@ -26,6 +26,8 @@ const schema = z.object({
     error: "Escolha como dividir entre as lojas.",
   }),
   starts_on: dataIso.nullish(),
+  // C40: meses à frente gerados ao acessar (0 a 12; a action recusa o resto em `advance_months`).
+  advance_months: z.number({ error: "Informe a antecedência em meses, de 0 a 12." }).nullish(),
   // Obrigatório nos critérios manuais (a action recusa a falta); o automático divide entre todas as lojas.
   splits: z.array(splitDaDespesaSchema, { error: "Escolha as lojas da despesa." }).optional(),
 });
