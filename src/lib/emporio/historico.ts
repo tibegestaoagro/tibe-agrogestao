@@ -143,6 +143,7 @@ export const ACOES_DO_HISTORICO = {
   "centro_de_custo.criar": "Criou um centro de custo",
   "centro_de_custo.editar": "Editou um centro de custo",
   "centro_de_custo.mover": "Moveu um centro de custo",
+  "centro_de_custo.importar": "Importou centros de custo de uma planilha",
   "centro_de_custo.ordenar": "Mudou a ordem dos centros de custo",
   "centro_de_custo.inativar": "Inativou um centro de custo",
   "centro_de_custo.reativar": "Reativou um centro de custo",

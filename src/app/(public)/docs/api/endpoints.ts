@@ -1905,6 +1905,15 @@ export const GROUPS: Group[] = [
 { "data": { "id": "cl...", "parent_id": "cl...", "sort_order": 3 }, "meta": {} }`,
       },
       {
+        method: "POST",
+        path: "/api/v1/emporio/cost-centers/import",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Importa a planilha de centros de custo de despesa. O corpo traz as linhas em texto cru (`linha`, `codigo`, `codigo_pai`, `nivel`, `descricao`, `aceita_despesa`, `comportamento`, `natureza`, `recorrencia`, `efeito_financeiro`; até 1000 linhas, cada coluna até 200 letras) e `dry_run`. Com `dry_run: true` devolve a prévia sem gravar; com `false` grava tudo numa transação ou nada. O servidor traduz o texto (sem acento nem caixa): Comportamento Fixa/Variável/A validar, Natureza Operacional/Financeira/Tributária sobre resultado, Recorrência Recorrente/Não recorrente, Efeito financeiro Com desembolso/Sem desembolso/A validar; vazio e A validar ficam em branco. Código pai vazio põe o centro dentro de Despesas; o pai tem de estar na planilha ou já existir na conta com esse `code_label`. Os códigos 04.01.01, 09.01.04, 09.01.01 e 09.02.05 reposicionam os nós de sistema (frete, taxas de cartão, tarifas bancárias, antecipação) em vez de criar. Código que já existe vira `existe` e não muda nada (reimportar é inofensivo). Cada linha da prévia traz `acao` (`criar`, `existe`, `mover_sistema` ou `recusa`), `motivo` (nas recusas, com a linha e a coluna) e `avisos` (nível e aceita despesa divergentes, sem recusar). `valid_from` (AAAA-MM-DD, padrão dia 1 do mês em Brasília) é o início da classificação. Com qualquer recusa, `dry_run: false` responde 422 `IMPORT_HAS_ERRORS` em `rows` e não grava nada. Grava no Histórico uma linha (`centro_de_custo.importar`).",
+        request: `{ "rows": [{ "linha": 2, "codigo": "01.01", "codigo_pai": "01", "descricao": "Remuneração", "comportamento": "Fixa", "natureza": "Operacional", "recorrencia": "Recorrente", "efeito_financeiro": "Com desembolso" }], "valid_from": "2026-12-01", "dry_run": true }`,
+        response: `200
+{ "data": { "dry_run": true, "rows": [{ "linha": 2, "codigo": "01.01", "descricao": "Remuneração", "acao": "criar", "avisos": [] }], "totals": { "criar": 1, "existe": 0, "mover_sistema": 0, "recusa": 0 } }, "meta": {} }`,
+      },
+      {
         method: "PUT",
         path: "/api/v1/emporio/cost-centers/order",
         auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",

@@ -72,7 +72,7 @@ const POR_PAGINA_LANCAMENTOS = 50;
 
 const NAO_ACHADO = () => fail("NOT_FOUND", "Centro de custo não encontrado.", 404);
 
-type Linha = {
+export type Linha = {
   id: string;
   code: number;
   code_label: string | null;
@@ -113,7 +113,7 @@ function validarCodigo(v: unknown): ActionResult<string | null> {
 
 const idTexto = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 
-async function lerTodos(tx: Tx): Promise<Map<string, Linha>> {
+export async function lerTodos(tx: Tx): Promise<Map<string, Linha>> {
   const linhas = await tx.emporioCostCenter.findMany({
     select: { id: true, code: true, code_label: true, name: true, description: true, parent_id: true, sort_order: true, type: true, system_key: true, active: true },
     orderBy: [{ sort_order: "asc" }, { id: "asc" }],
@@ -139,7 +139,7 @@ function comDescendentes(todos: Map<string, Linha>, id: string): Linha[] {
 }
 
 /** O dia de hoje em Brasília, como data de calendário (meia-noite UTC), comparável com `valid_from`. */
-function hojeEmData(): Date {
+export function hojeEmData(): Date {
   return dataCalendario(diaIsoEmBrasilia(new Date()));
 }
 
@@ -209,7 +209,7 @@ export async function listarArvoreAction(
 }
 
 /** O pai aceita um filho novo (criar ou mover): não é nó de sistema com chave, está ativo e não tem lançamentos. */
-async function exigirPaiQueAceita(tx: Tx, pai: Linha, semChecarLancamentos = false): Promise<ActionFail | null> {
+export async function exigirPaiQueAceita(tx: Tx, pai: Linha, semChecarLancamentos = false): Promise<ActionFail | null> {
   if (pai.system_key !== null) {
     return fail("SYSTEM_NODE", "Este centro é do sistema e não recebe subcentros.", 409, "parent_id") as ActionFail;
   }
@@ -493,7 +493,7 @@ export async function definirAtivoAction(
 const COMPORTAMENTOS = ["fixo", "variavel"] as const;
 const NATUREZAS = ["operacional", "financeira", "tributaria_resultado"] as const;
 
-function diaValido(v: unknown): Date | null {
+export function diaValido(v: unknown): Date | null {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
   const t = Date.parse(`${v}T00:00:00Z`);
   return Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== v ? null : new Date(t);

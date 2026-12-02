@@ -54,12 +54,13 @@ export async function runSerializableTenantTransaction<T>(
   db: TenantPrismaClient,
   operation: (tx: TenantTransactionClient) => Promise<T>,
   maxAttempts = 3,
+  opcoes: { timeout?: number } = {},
 ): Promise<T> {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       return await db.$transaction(
         async (tx) => operation(tx as TenantTransactionClient),
-        { isolationLevel: "Serializable" },
+        { isolationLevel: "Serializable", ...(opcoes.timeout ? { timeout: opcoes.timeout } : {}) },
       );
     } catch (error) {
       const retryable = isSerializableConflict(error);
