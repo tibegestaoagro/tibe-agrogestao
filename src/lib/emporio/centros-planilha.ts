@@ -89,3 +89,68 @@ export function traduzirLinhaDaPlanilha(l: LinhaDaPlanilha): { valores: ValoresD
   };
   return { valores, erros };
 }
+
+type CampoDaPlanilha = keyof Omit<LinhaDaPlanilha, "linha">;
+
+const COLUNAS: Record<string, CampoDaPlanilha> = {
+  codigo: "codigo",
+  "codigo pai": "codigo_pai",
+  nivel: "nivel",
+  descricao: "descricao",
+  "aceita despesa": "aceita_despesa",
+  comportamento: "comportamento",
+  natureza: "natureza",
+  recorrencia: "recorrencia",
+  "efeito financeiro": "efeito_financeiro",
+};
+const OBRIGATORIAS = ["codigo", "codigo_pai", "descricao"] as const;
+const NOME_DA_COLUNA: Record<string, string> = { codigo: "Código", codigo_pai: "Código pai", descricao: "Descrição" };
+const LINHAS_PARA_ACHAR_O_CABECALHO = 10;
+
+/** C65: acha as colunas pelo NOME do cabeçalho (sem acento, sem caixa). Colunas desconhecidas ficam de fora. */
+export function detectarColunas(cabecalho: unknown[]): Partial<Record<CampoDaPlanilha, number>> {
+  const achadas: Partial<Record<CampoDaPlanilha, number>> = {};
+  cabecalho.forEach((c, i) => {
+    const campo = COLUNAS[normalizarTexto(c)];
+    if (campo && achadas[campo] === undefined) achadas[campo] = i;
+  });
+  return achadas;
+}
+
+const celulaEmTexto = (v: unknown): string | undefined => {
+  if (v === null || v === undefined || v instanceof Date) return undefined;
+  const t = String(v).trim();
+  return t === "" ? undefined : t;
+};
+
+/**
+ * C65: a primeira aba cujo cabeçalho tem Código e Descrição. Devolve as linhas (com o número no arquivo)
+ * ou a frase do que faltou. Linha sem Código e sem Descrição é pulada.
+ */
+export function lerLinhasDasAbas(
+  abas: { sheet: string; data: unknown[][] }[],
+): { ok: true; linhas: LinhaDaPlanilha[] } | { ok: false; message: string } {
+  for (const aba of abas) {
+    const limite = Math.min(aba.data.length, LINHAS_PARA_ACHAR_O_CABECALHO);
+    for (let h = 0; h < limite; h++) {
+      const cols = detectarColunas(aba.data[h]);
+      if (cols.codigo === undefined || cols.descricao === undefined) continue;
+      const faltando = OBRIGATORIAS.filter((c) => cols[c] === undefined).map((c) => NOME_DA_COLUNA[c]);
+      if (faltando.length > 0) {
+        return { ok: false, message: `A aba ${aba.sheet} não tem a coluna ${faltando.join(", ")}.` };
+      }
+      const linhas: LinhaDaPlanilha[] = [];
+      for (let i = h + 1; i < aba.data.length; i++) {
+        const l: LinhaDaPlanilha = { linha: i + 1 };
+        for (const [campo, idx] of Object.entries(cols) as [CampoDaPlanilha, number][]) {
+          const t = celulaEmTexto(aba.data[i][idx]);
+          if (t !== undefined) l[campo] = t;
+        }
+        if (l.codigo === undefined && l.descricao === undefined) continue;
+        linhas.push(l);
+      }
+      return { ok: true, linhas };
+    }
+  }
+  return { ok: false, message: "Não achei uma aba com as colunas Código e Descrição." };
+}

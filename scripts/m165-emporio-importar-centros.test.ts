@@ -293,6 +293,32 @@ async function main() {
     check("a árvore da conta B não traz centro da planilha da Agromax", !arvB.some((c) => c.code_label === "10.02.01"));
     void lancDepois;
     void porId;
+
+    // A leitura das colunas da planilha (a tela usa a mesma função): pelo nome, não pela posição.
+    const P = await import("../src/lib/emporio/centros-planilha");
+    const trocada = P.lerLinhasDasAbas([
+      {
+        sheet: "Plano",
+        data: [
+          ["Descrição", "Situação", "Código pai", "Código", "Observação", "Efeito financeiro"],
+          ["Frete", "Ativo", "04.01", "04.01.01", "x", "Com desembolso"],
+          [null, null, null, null, null, null],
+        ],
+      },
+    ]);
+    check(
+      "ordem das colunas trocada vale, e a linha vazia é pulada",
+      trocada.ok && trocada.linhas.length === 1 && trocada.linhas[0].codigo === "04.01.01" && trocada.linhas[0].codigo_pai === "04.01" && trocada.linhas[0].descricao === "Frete" && trocada.linhas[0].efeito_financeiro === "Com desembolso" && trocada.linhas[0].linha === 2,
+      j(trocada),
+    );
+    check(
+      "Situação e Observação são ignoradas",
+      trocada.ok && !Object.values(trocada.linhas[0]).some((v) => v === "Ativo" || v === "x"),
+    );
+    const semPai = P.lerLinhasDasAbas([{ sheet: "Plano", data: [["Código", "Descrição"], ["1", "A"]] }]);
+    check("falta de Código pai é recusada com a frase", !semPai.ok && semPai.message.includes("Código pai"), j(semPai));
+    const semAba = P.lerLinhasDasAbas([{ sheet: "Outra", data: [["Nome", "Valor"]] }]);
+    check("sem aba com Código e Descrição é recusada", !semAba.ok, j(semAba));
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));
