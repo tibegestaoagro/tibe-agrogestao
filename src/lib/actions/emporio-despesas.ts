@@ -812,7 +812,13 @@ function lerAntecedencia(v: unknown): ActionResult<number> {
   return ok(v);
 }
 
-async function validarFixa(db: TenantPrismaClient, ator: Ator, raw: Record<string, unknown>): Promise<ActionResult<FixaDados>> {
+async function validarFixa(
+  db: TenantPrismaClient,
+  ator: Ator,
+  raw: Record<string, unknown>,
+  /** Na edição: o devedor gravado. Se não mudou, o cliente arquivado depois não impede renomear. */
+  devedorAtual?: { customer_id: string | null; other_name: string | null },
+): Promise<ActionResult<FixaDados>> {
   const name = texto(raw.name);
   if (!name) return fail("VALIDATION_ERROR", "Dê um nome à despesa.", 422, "name");
   if (name.length > 80) return fail("VALIDATION_ERROR", "O nome da despesa deve ter até 80 caracteres.", 422, "name");
@@ -847,7 +853,10 @@ async function validarFixa(db: TenantPrismaClient, ator: Ator, raw: Record<strin
   const kind = tipo.data;
   let customer_id: string | null = null;
   let other_name: string | null = null;
-  if (kind === "receber") {
+  if (kind === "receber" && devedorAtual && idOuNulo(raw.customer_id) === devedorAtual.customer_id && (texto(raw.other_name) || null) === devedorAtual.other_name) {
+    customer_id = devedorAtual.customer_id;
+    other_name = devedorAtual.other_name;
+  } else if (kind === "receber") {
     const devedor = await lerDevedor(db as unknown as Tx, { customer_id: raw.customer_id, other_name: raw.other_name });
     if (!devedor.ok) return devedor;
     customer_id = devedor.data.customerId;
@@ -1246,7 +1255,7 @@ export async function editarDespesaFixaAction(
   // As partes do modelo automático (todas 0) não valem para um critério manual: a pessoa precisa mandar o rateio.
   const eraAutomatico = ehCriterioAutomatico(t.split_kind);
   if (eraAutomatico && p.splits === undefined) mesclado.splits = [];
-  const dados = await validarFixa(db, ator, mesclado);
+  const dados = await validarFixa(db, ator, mesclado, { customer_id: t.customer_id, other_name: t.other_name });
   if (!dados.ok) return dados;
   const escolhaDoCentro = p.cost_center_id !== undefined ? await centroDoModelo(db, p.cost_center_id, t.kind) : ok(undefined);
   if (!escolhaDoCentro.ok) return escolhaDoCentro;
@@ -1463,7 +1472,11 @@ export async function editarDespesaFixaAction(
                   // A conta a receber guarda a categoria fixa da conta avulsa; o devedor acompanha o modelo.
                   ...(d.kind === "pagar"
                     ? { category: d.category }
-                    : { emporio_customer_id: d.customer_id, emporio_other_name: d.other_name }),
+                    : {
+                        emporio_customer_id: d.customer_id,
+                        emporio_other_name: d.other_name,
+                        emporio_manual_description: `${d.name} (${mesPorExtenso(m)})`,
+                      }),
                   ...(mudouOCentro && lancamento?.emporio_cost_center_id === t.cost_center_id ? { emporio_cost_center_id: centroDaFixa } : {}),
                   ...(mudouODia || voltaAoRateio ? { due_date: vencimento } : {}),
                   ...(voltaAoRateio ? { notes: semNotaSaiuDoRateio(lancamento?.notes ?? null) } : {}),
@@ -1483,6 +1496,18 @@ export async function editarDespesaFixaAction(
         await tx.financialEntry.update({
           where: { id: o.financial_entry_id },
           data: cancelarPorRateio(o.financial_entry_id),
+        });
+      }
+    }
+
+    // C42: renomear acompanha a descrição das contas a receber abertas, sem recebimento (inclusive as de um mês
+    // fechado, que o laço acima não toca). As com recebimento e as canceladas ficam como estão.
+    if (d.kind === "receber" && d.name !== t.name) {
+      for (const o of ocorrencias) {
+        if (compararMeses(mesDaData(o.period), inicioJanela) < 0 || pagas.has(o.financial_entry_id)) continue;
+        await tx.financialEntry.updateMany({
+          where: { id: o.financial_entry_id, status: "pending" },
+          data: { emporio_manual_description: `${d.name} (${mesPorExtenso(mesDaData(o.period))})` },
         });
       }
     }

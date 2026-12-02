@@ -567,9 +567,8 @@ async function main() {
         const r = await Pj.lerFluxoDeCaixaAction(D.db, D.ator, { de: em(0), ate: em(6), agrupar: "dia", ...(empresa ? { company_id: empresa } : {}) });
         return (r.ok ? r.data.days : []).find((d: Dia) => d.date === em(5))?.inflow;
       };
-      // A loja é da empresa 1 e a conta é da empresa 2: o filtro por loja segue valendo (a empresa 2 não a projeta),
-      // e o novo filtro por conta tira a parcela da empresa 1, que não é dona da conta onde o dinheiro cai.
-      check("cartao_projetado_segue_a_conta_no_recorte: com recorte, a parcela que cai na conta da outra empresa não entra na empresa 1 (0), e a empresa 2 segue sem projetá-la pela loja (0)", (await doRecorte(D.empresa1)) === 0 && (await doRecorte(empresaD2.id)) === 0, j([await doRecorte(D.empresa1), await doRecorte(empresaD2.id)]));
+      // A loja é da empresa 1 e a conta é da empresa 2: com recorte, a parcela segue a CONTA, como o realizado.
+      check("cartao_projetado_segue_a_conta_no_recorte: a parcela que cai na conta da empresa 2 é projetada só nela (0 na empresa 1, 50 na 2)", (await doRecorte(D.empresa1)) === 0 && (await doRecorte(empresaD2.id)) === 50,j([await doRecorte(D.empresa1), await doRecorte(empresaD2.id)]));
       check("e o consolidado, sem recorte, continua projetando os 50 uma vez", (await doRecorte(undefined)) === 50, String(await doRecorte(undefined)));
     }
   } finally {

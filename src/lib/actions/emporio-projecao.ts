@@ -162,14 +162,14 @@ async function lerFontesDoFluxo(
   ];
   for (const e of abertas) lancar(dataDoTitulo(e.expected_on, e.effective_due_date), e.open_cent, "fiado", "receivables");
 
-  // Com recorte de empresa (a visão por dia), a parcela cai numa conta, e o realizado e o saldo inicial já medem por
-  // conta: a projetada mede igual, senão a parcela de uma loja do recorte cairia numa conta de outra empresa.
+  // Com recorte de empresa (a visão por dia), a parcela segue a CONTA onde cai, como o realizado e o saldo inicial:
+  // a loja pode ser de uma empresa e a conta de outra. Sem recorte, ou com loja escolhida, vale o filtro por loja.
+  const porConta = ctx.lojasDoRecorte !== undefined && ctx.contasAgendadas && !lojaId;
   const cartoes = await db.cardReceivable.findMany({
     where: {
       canceled_at: null,
       effective_on: { gt: hoje, lte: fimDaJanela },
-      ...ondeLoja,
-      ...(ctx.lojasDoRecorte !== undefined && ctx.contasAgendadas ? { bank_account_id: { in: [...ctx.contasAgendadas] } } : {}),
+      ...(porConta ? { bank_account_id: { in: [...ctx.contasAgendadas!] } } : ondeLoja),
     },
     select: { effective_on: true, effective_net: true },
   });

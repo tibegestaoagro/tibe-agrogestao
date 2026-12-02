@@ -321,6 +321,36 @@ async function main() {
       check("a edição também vai ao Histórico", hist2.length === 2, String(hist2.length));
     }
 
+    console.log("\n5b. cliente arquivado depois e renomear");
+    {
+      const cli = await P.emporioCustomer.create({ data: { tenant_id: A.t.id, name: `M157 Sairá ${stamp}` } });
+      const id = await nova({ customer_id: cli.id });
+      await P.emporioCustomer.update({ where: { id: cli.id }, data: { archived_at: new Date() } });
+      const r = (await Dp.editarDespesaFixaAction(A.db, A.ator, id, { name: `Renomeado arquivado ${stamp}` })) as Dado;
+      check("editar_modelo_de_cliente_arquivado_sem_trocar_devedor: renomear aceita", r.ok === true && r.data?.customer_id === cli.id, j(r).slice(0, 200));
+      const troca = (await Dp.editarDespesaFixaAction(A.db, A.ator, id, { customer_id: cli.id, other_name: null })) as Dado;
+      check("mandar o mesmo cliente arquivado também não é troca: aceita", troca.ok === true, j(troca).slice(0, 200));
+      const novoArq = (await Dp.editarDespesaFixaAction(A.db, A.ator, id, { customer_id: (await P.emporioCustomer.create({ data: { tenant_id: A.t.id, name: `M157 Outro arq ${stamp}`, archived_at: new Date() } })).id })) as Dado;
+      check("trocar para outro cliente arquivado segue recusando 422 em customer_id", !novoArq.ok && novoArq.status === 422 && novoArq.field === "customer_id", j(novoArq));
+    }
+    {
+      const id = await nova({ advance_months: 1, name: `Nome antigo ${stamp}` });
+      const oc = await ocorrencias(id);
+      const paga = oc.find((o: Dado) => o.period.toISOString().startsWith(t0) && o.establishment_id === A.loja1.id);
+      await P.financialPayment.create({ data: { tenant_id: A.t.id, entry_id: paga.financial_entry_id, amount: 100, paid_at: new Date(), method: "dinheiro" } });
+      const r = (await Dp.editarDespesaFixaAction(A.db, A.ator, id, { name: `Nome novo ${stamp}` })) as Dado;
+      const depois = await ocorrencias(id);
+      const desc = (o: Dado) => o.financial_entry.emporio_manual_description as string;
+      const abertas = depois.filter((o: Dado) => o.id !== paga.id);
+      check(
+        "renomear_atualiza_a_descricao_das_abertas: as sem recebimento passam a 'Nome novo (mês/ano)'",
+        r.ok && abertas.length === 3 && abertas.every((o: Dado) => desc(o).startsWith(`Nome novo ${stamp} (`)),
+        j(abertas.map(desc)),
+      );
+      const intacta = depois.find((o: Dado) => o.id === paga.id);
+      check("a que já tem recebimento mantém o nome antigo", desc(intacta).startsWith(`Nome antigo ${stamp} (`), desc(intacta));
+    }
+
     // ---------------------------------------------------------------- seção 6
     console.log("\n6. as rotas");
     {
