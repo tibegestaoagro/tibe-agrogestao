@@ -7,6 +7,7 @@ import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { entradasAbertas, lerDataDaBaixaDoAtor } from "@/lib/actions/emporio-caixa";
 import { contasAPagarParaEncontro } from "@/lib/actions/emporio-despesas";
 import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
+import { CATEGORIA_ENTRE_EMPRESAS_PAGAR, CATEGORIA_ENTRE_EMPRESAS_RECEBER } from "@/lib/actions/emporio-entre-empresas";
 import { estornarBaixaSemDinheiroNaTransacao } from "@/lib/actions/emporio-estornos";
 import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
@@ -17,7 +18,7 @@ import { formatarNumero, proximoNumero } from "@/lib/emporio/numeracao";
 import { pagoLiquido, situacaoDoTitulo } from "@/lib/emporio/baixas";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { contaEmAprovacao } from "@/lib/emporio/pedido-pagamento";
-import { runSerializableTenantTransaction } from "@/lib/financial";
+import { runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 
 /**
  * Meu Empório, Entrega 4c-2 (RF-FIN-019 e 020, C80, C81, C84): a leitura do encontro de contas entre o cliente que
@@ -273,16 +274,90 @@ async function rotuloDoTitulo(tx: object, entryId: string): Promise<string> {
   return e.emporio_manual_description ?? e.category ?? "título";
 }
 
-async function indisponivel(tx: object, field: string, entryId: string): Promise<RecusaEncontro> {
+async function indisponivel(
+  tx: object,
+  field: string,
+  entryId: string,
+  quem = "do cliente e do fornecedor escolhidos",
+): Promise<RecusaEncontro> {
   return new RecusaEncontro(
     fail(
       "TITULO_INDISPONIVEL",
-      `O título "${await rotuloDoTitulo(tx, entryId)}" mudou desde que você abriu o encontro (foi recebido, pago, cancelado ou não é do cliente e do fornecedor escolhidos): abra o encontro de novo.`,
+      `O título "${await rotuloDoTitulo(tx, entryId)}" mudou desde que você abriu o encontro (foi recebido, pago, cancelado ou não é ${quem}): abra o encontro de novo.`,
       409,
       field,
       { entry_id: entryId },
     ),
   );
+}
+
+type BaixaDoEncontro = ParteDoTitulo & { valor: number };
+
+/**
+ * O núcleo da gravação, comum aos dois tipos: o encontro com o número, as duas liquidações (`receber` e `pagar`) e uma
+ * baixa do principal por item, sem `CashMovement`. Quem chama já conferiu tudo; aqui só se grava, dentro da transação dele.
+ */
+async function gravarEncontroNaTx(
+  tx: TenantTransactionClient,
+  ator: Ator,
+  p: {
+    kind: "cliente_fornecedor" | "entre_empresas";
+    companyId: string;
+    counterpartyCompanyId?: string;
+    customerId?: string;
+    supplierId?: string;
+    chave: string;
+    instante: Date;
+    notas: string | null;
+    totalCent: number;
+    receber: BaixaDoEncontro[];
+    pagar: BaixaDoEncontro[];
+  },
+) {
+  const numero = await proximoNumero(tx, "encontro");
+  const offset = await tx.emporioOffset.create({
+    data: scoped({
+      number: numero,
+      kind: p.kind,
+      company_id: p.companyId,
+      counterparty_company_id: p.counterpartyCompanyId ?? null,
+      customer_id: p.customerId ?? null,
+      supplier_id: p.supplierId ?? null,
+      amount: p.totalCent / 100,
+      occurred_at: p.instante,
+      notes: p.notas,
+      operation_key: p.chave,
+      created_by_user_id: ator.id,
+    }),
+  });
+  for (const lado of ["receber", "pagar"] as const) {
+    const liquidacao = await tx.emporioSettlement.create({
+      data: scoped({
+        kind: lado,
+        occurred_at: p.instante,
+        operation_key: `encontro:${p.chave}:${lado}`,
+        created_by_user_id: ator.id,
+        notes: p.notas,
+        offset_id: offset.id,
+      }),
+    });
+    for (const b of lado === "receber" ? p.receber : p.pagar) {
+      const antes = await tx.financialPayment.findMany({ where: { entry_id: b.entry_id }, select: { amount: true } });
+      await tx.financialPayment.create({
+        data: scoped({
+          entry_id: b.entry_id,
+          amount: b.cent / 100,
+          paid_at: p.instante,
+          settlement_id: liquidacao.id,
+          created_by_user_id: ator.id,
+        }),
+      });
+      if (situacaoDoTitulo(b.valor, pagoLiquido(antes) + b.cent / 100) === "liquidada") {
+        await tx.financialEntry.update({ where: { id: b.entry_id }, data: { status: "paid", paid_at: p.instante } });
+      }
+    }
+  }
+  return { offset, numero };
 }
 
 /**
@@ -425,48 +500,18 @@ export async function compensarClienteFornecedorAction(
         );
       }
 
-      const numero = await proximoNumero(tx, "encontro");
-      const offset = await tx.emporioOffset.create({
-        data: scoped({
-          number: numero,
-          kind: "cliente_fornecedor" as const,
-          company_id: companyId,
-          customer_id: cliente.id,
-          supplier_id: fornecedor.id,
-          amount: totalCent / 100,
-          occurred_at: instante,
-          notes: notas,
-          operation_key: chave,
-          created_by_user_id: ator.id,
-        }),
+      const { offset, numero } = await gravarEncontroNaTx(tx, ator, {
+        kind: "cliente_fornecedor",
+        companyId,
+        customerId: cliente.id,
+        supplierId: fornecedor.id,
+        chave,
+        instante,
+        notas,
+        totalCent,
+        receber: rec.data.map((p) => ({ ...p, valor: valorDoTitulo.get(p.entry_id) ?? 0 })),
+        pagar: pag.data.map((p) => ({ ...p, valor: valorDoTitulo.get(p.entry_id) ?? 0 })),
       });
-      for (const lado of ["receber", "pagar"] as const) {
-        const liquidacao = await tx.emporioSettlement.create({
-          data: scoped({
-            kind: lado,
-            occurred_at: instante,
-            operation_key: `encontro:${chave}:${lado}`,
-            created_by_user_id: ator.id,
-            notes: notas,
-            offset_id: offset.id,
-          }),
-        });
-        for (const p of lado === "receber" ? rec.data : pag.data) {
-          const antes = await tx.financialPayment.findMany({ where: { entry_id: p.entry_id }, select: { amount: true } });
-          await tx.financialPayment.create({
-            data: scoped({
-              entry_id: p.entry_id,
-              amount: p.cent / 100,
-              paid_at: instante,
-              settlement_id: liquidacao.id,
-              created_by_user_id: ator.id,
-            }),
-          });
-          if (situacaoDoTitulo(valorDoTitulo.get(p.entry_id) ?? 0, pagoLiquido(antes) + p.cent / 100) === "liquidada") {
-            await tx.financialEntry.update({ where: { id: p.entry_id }, data: { status: "paid", paid_at: instante } });
-          }
-        }
-      }
       const empresa = await tx.emporioCompany.findFirst({ where: { id: companyId }, select: { name: true } });
       await registrarNoHistorico(tx, ator, {
         action: "encontro.compensar",
@@ -487,7 +532,201 @@ export async function compensarClienteFornecedorAction(
   }
 }
 
-export type EstornarEncontroInput = { operation_key: string; reason: string };
+export type CompensarEntreEmpresasInput = {
+  operation_key: string;
+  company_id: string;
+  counterparty_company_id: string;
+  receivables: { entry_id: string; amount: number }[];
+  payables: { entry_id: string; amount: number }[];
+  occurred_on?: string;
+  notes?: string | null;
+};
+
+/**
+ * C87 (RF-FIN-019): compensa, sem dinheiro, os títulos a receber da empresa contra os a pagar dela com a mesma outra
+ * empresa do grupo. Cada baixa num título repete no espelho (a outra empresa), com o mesmo valor e a mesma data; na
+ * liquidação `receber` vão as baixas dos a receber e dos espelhos dos a pagar, e na `pagar` o inverso. Relê tudo dentro
+ * da transação. O piso da data é a emissão do título mais novo entre os títulos e os espelhos (C83).
+ */
+export async function compensarEntreEmpresasAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: CompensarEntreEmpresasInput,
+): Promise<ActionResult<EncontroGravado>> {
+  const neg = await exigir(db, ator, "encontro_de_contas", oQue);
+  if (neg) return neg;
+  const chave = texto(input?.operation_key);
+  if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
+  const companyId = texto(input?.company_id);
+  if (!companyId) return fail("VALIDATION_ERROR", "Escolha a empresa.", 422, "company_id");
+  const contraId = texto(input?.counterparty_company_id);
+  if (!contraId) return fail("VALIDATION_ERROR", "Escolha a outra empresa do grupo.", 422, "counterparty_company_id");
+  if (contraId === companyId) {
+    return fail("VALIDATION_ERROR", "O encontro entre empresas precisa de duas empresas diferentes.", 422, "counterparty_company_id");
+  }
+  const rec = lerPartes(input.receivables, "receivables");
+  if (!rec.ok) return rec;
+  const pag = lerPartes(input.payables, "payables");
+  if (!pag.ok) return pag;
+  const conferencia = conferirLados(rec.data, pag.data);
+  if (conferencia) return fail("VALIDATION_ERROR", conferencia.message, 422, conferencia.field);
+  const notas = input.notes === undefined || input.notes === null ? null : texto(input.notes) || null;
+  if (notas && notas.length > 500) return fail("VALIDATION_ERROR", "A observação deve ter até 500 caracteres.", 422, "notes");
+  const totalCent = rec.data.reduce((s, p) => s + p.cent, 0);
+
+  const gravado = async (): Promise<ActionResult<EncontroGravado> | null> => {
+    const o = await db.emporioOffset.findFirst({
+      where: { operation_key: chave },
+      include: { settlements: { include: { payments: { where: { amount: { gt: 0 } }, select: { entry_id: true, amount: true } } } } },
+    });
+    if (!o) return null;
+    const dele = new Set(o.settlements.flatMap((s) => s.payments.map((p) => `${p.entry_id}:${centavos(decToNum(p.amount) ?? 0)}`)));
+    const pedido = [...rec.data, ...pag.data].map((p) => `${p.entry_id}:${p.cent}`);
+    // Cada parte pedida tem de estar gravada, e o resto são os espelhos (um por parte).
+    const igual =
+      o.kind === "entre_empresas" &&
+      o.company_id === companyId &&
+      o.counterparty_company_id === contraId &&
+      pedido.every((x) => dele.has(x)) &&
+      dele.size === pedido.length * 2;
+    if (!igual) return fail("CONFLICT", "Essa chave de operação já foi usada em outra operação.", 409, "operation_key");
+    return ok({ offset_id: o.id, number: o.number, amount: decToNum(o.amount) ?? 0, replayed: true });
+  };
+  const repetida = await gravado();
+  if (repetida) return repetida;
+
+  const empresa = await db.emporioCompany.findFirst({ where: { id: companyId }, select: { id: true, name: true } });
+  if (!empresa) return fail("NOT_FOUND", "Empresa não encontrada.", 404, "company_id");
+  const contra = await db.emporioCompany.findFirst({ where: { id: contraId }, select: { id: true, name: true } });
+  if (!contra) return fail("NOT_FOUND", "Empresa não encontrada.", 404, "counterparty_company_id");
+  const data = await lerDataDaBaixaDoAtor(db, ator, input.occurred_on ?? null, "occurred_on");
+  if (!data.ok) return data;
+  if (data.data.dia.getTime() > hojeEmBrasilia().getTime()) {
+    return fail("VALIDATION_ERROR", "O encontro de contas não pode ter data futura.", 422, "occurred_on");
+  }
+  const instante = data.data.instante(new Date());
+  const diaDoEncontro = data.data.dia.toISOString().slice(0, 10);
+  const quem = "entre as duas empresas escolhidas";
+
+  try {
+    const r = await runSerializableTenantTransaction(db, async (tx) => {
+      if (await tx.emporioOffset.findFirst({ where: { operation_key: chave }, select: { id: true } })) throw new JaGravado();
+
+      const campos = {
+        id: true,
+        entry_type: true,
+        category: true,
+        status: true,
+        amount: true,
+        created_at: true,
+        emporio_company_id: true,
+        emporio_counterparty_company_id: true,
+        emporio_mirror_entry_id: true,
+        payments: { select: { amount: true } },
+      } as const;
+      const titulos = new Map(
+        (await tx.financialEntry.findMany({ where: { id: { in: [...rec.data, ...pag.data].map((p) => p.entry_id) } }, select: campos })).map((e) => [e.id, e]),
+      );
+      const emissoes: string[] = [];
+      const abertoDe = (e: { amount: unknown; payments: { amount: unknown }[] }) =>
+        centavos(decToNum(e.amount) ?? 0) - centavos(pagoLiquido(e.payments as { amount: never }[]));
+
+      type Item = { parte: ParteDoTitulo; titulo: NonNullable<ReturnType<typeof titulos.get>>; espelho: NonNullable<ReturnType<typeof titulos.get>> };
+      const conferir = async (partes: ParteDoTitulo[], lado: "receivables" | "payables"): Promise<Item[]> => {
+        const itens: Item[] = [];
+        const tipo = lado === "receivables" ? "income" : "expense";
+        const categoria = lado === "receivables" ? CATEGORIA_ENTRE_EMPRESAS_RECEBER : CATEGORIA_ENTRE_EMPRESAS_PAGAR;
+        for (const p of partes) {
+          const e = titulos.get(p.entry_id);
+          if (
+            !e ||
+            e.entry_type !== tipo ||
+            e.category !== categoria ||
+            e.status !== "pending" ||
+            e.emporio_company_id !== companyId ||
+            e.emporio_counterparty_company_id !== contraId ||
+            !e.emporio_mirror_entry_id ||
+            abertoDe(e) <= 0
+          ) {
+            throw await indisponivel(tx, lado, p.entry_id, quem);
+          }
+          const aberto = abertoDe(e);
+          if (p.cent > aberto) {
+            throw new RecusaEncontro(
+              fail(
+                "AMOUNT_EXCEEDS_OPEN",
+                `A parte do título "${await rotuloDoTitulo(tx, p.entry_id)}" passa do que falta: faltam ${dinheiro(aberto / 100)}.`,
+                422,
+                lado,
+                { entry_id: p.entry_id },
+              ),
+            );
+          }
+          const esp = await tx.financialEntry.findFirst({ where: { id: e.emporio_mirror_entry_id }, select: campos });
+          if (
+            !esp ||
+            esp.status !== "pending" ||
+            esp.entry_type === tipo ||
+            esp.emporio_company_id !== contraId ||
+            esp.emporio_counterparty_company_id !== companyId ||
+            esp.emporio_mirror_entry_id !== e.id ||
+            abertoDe(esp) < p.cent
+          ) {
+            throw await indisponivel(tx, lado, p.entry_id, quem);
+          }
+          emissoes.push(diaBr.format(e.created_at), diaBr.format(esp.created_at));
+          itens.push({ parte: p, titulo: e, espelho: esp });
+        }
+        return itens;
+      };
+      const itensReceber = await conferir(rec.data, "receivables");
+      const itensPagar = await conferir(pag.data, "payables");
+
+      // C83: nunca antes da emissão do título mais novo do encontro, contando os espelhos.
+      const piso = [...emissoes].sort().at(-1) as string;
+      if (diaDoEncontro < piso) {
+        const [a, m, d] = piso.split("-");
+        throw new RecusaEncontro(
+          fail("VALIDATION_ERROR", `O encontro não pode ter data anterior à emissão do título mais novo (${d}/${m}/${a}).`, 422, "occurred_on"),
+        );
+      }
+
+      const baixa = (e: { amount: unknown; id: string }, cent: number): BaixaDoEncontro => ({
+        entry_id: e.id,
+        cent,
+        valor: decToNum(e.amount) ?? 0,
+      });
+      const { offset, numero } = await gravarEncontroNaTx(tx, ator, {
+        kind: "entre_empresas",
+        companyId,
+        counterpartyCompanyId: contraId,
+        chave,
+        instante,
+        notas,
+        totalCent,
+        receber: [...itensReceber.map((i) => baixa(i.titulo, i.parte.cent)), ...itensPagar.map((i) => baixa(i.espelho, i.parte.cent))],
+        pagar: [...itensPagar.map((i) => baixa(i.titulo, i.parte.cent)), ...itensReceber.map((i) => baixa(i.espelho, i.parte.cent))],
+      });
+      await registrarNoHistorico(tx, ator, {
+        action: "encontro.compensar_entre_empresas",
+        target_type: "encontro",
+        target_id: offset.id,
+        summary: `Encontro de contas nº ${formatarNumero(numero)} entre ${empresa.name} e ${contra.name}: ${dinheiro(totalCent / 100)} em ${rec.data.length} título(s) a receber e ${pag.data.length} a pagar de ${empresa.name}, com os espelhos de ${contra.name}`,
+      });
+      return { offset_id: offset.id, number: numero, amount: totalCent / 100, replayed: false };
+    });
+    return ok(r);
+  } catch (err) {
+    if (err instanceof RecusaEncontro) return err.recusa;
+    if (err instanceof JaGravado || ehErroUnico(err)) {
+      const igual = await gravado();
+      if (igual) return igual;
+    }
+    throw err;
+  }
+}
+
+export type EstornarEncontroInput ={ operation_key: string; reason: string };
 
 /**
  * C85 (e a ruling 1 da Task 3): estorna todas as baixas vivas das liquidações do encontro, sem olhar o tipo (as dos

@@ -723,7 +723,8 @@ export type TituloDaPosicao = {
   due_date: string | null;
   amount: number;
   open: number;
-  payments: { id: string; amount: number; paid_at: string; reversed: boolean }[];
+  /** `offset_number`: o número do encontro de contas, quando a baixa (ou o estorno dela) é de um encontro. */
+  payments: { id: string; amount: number; paid_at: string; reversed: boolean; offset_number: number | null }[];
 };
 
 export type ParDaPosicao = {
@@ -772,7 +773,17 @@ export async function lerPosicaoEntreEmpresasAction(
       emporio_installment_no: true,
       emporio_company_id: true,
       emporio_counterparty_company_id: true,
-      payments: { select: { id: true, amount: true, paid_at: true, reversed_at: true }, orderBy: [{ paid_at: "asc" }, { id: "asc" }] },
+      payments: {
+        select: {
+          id: true,
+          amount: true,
+          paid_at: true,
+          reversed_at: true,
+          settlement: { select: { offset: { select: { number: true } } } },
+          reverses_payment: { select: { settlement: { select: { offset: { select: { number: true } } } } } },
+        },
+        orderBy: [{ paid_at: "asc" }, { id: "asc" }],
+      },
     },
     orderBy: [{ due_date: "asc" }, { emporio_installment_no: "asc" }, { id: "asc" }],
   });
@@ -811,6 +822,7 @@ export async function lerPosicaoEntreEmpresasAction(
         amount: decToNum(p.amount) ?? 0,
         paid_at: p.paid_at.toISOString(),
         reversed: p.reversed_at !== null,
+        offset_number: p.settlement?.offset?.number ?? p.reverses_payment?.settlement?.offset?.number ?? null,
       })),
     });
   }
