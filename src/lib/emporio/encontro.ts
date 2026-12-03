@@ -67,7 +67,7 @@ export function conferirLados(
   }
   const soma = (l: ParteDoTitulo[]) => l.reduce((s, p) => s + p.cent, 0);
   if (soma(receber) !== soma(pagar)) {
-    return { field: "payables", message: "Os dois lados precisam somar o mesmo valor." };
+    return { field: "receivables", message: "Os dois lados precisam somar o mesmo valor." };
   }
   return null;
 }

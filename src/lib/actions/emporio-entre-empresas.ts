@@ -362,7 +362,7 @@ export async function estornarTransferenciaEntreEmpresasAction(
       });
       for (const t of titulos) {
         if (t.status !== "cancelled" && (await temBaixaViva(tx, t.id))) {
-          throw new RecusaCaixa(fail("TEM_DEVOLUCAO", "Estorne as devoluções antes.", 409));
+          throw new RecusaCaixa(fail("TEM_DEVOLUCAO", "Estorne as devoluções e os encontros de contas antes.", 409));
         }
       }
       const nomes = empresas.ok ? `${empresas.data.de.name} e ${empresas.data.para.name}` : "as duas empresas";

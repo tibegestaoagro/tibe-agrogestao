@@ -1,14 +1,23 @@
-import type { TenantPrismaClient } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
+import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { fail, ok, type ActionResult } from "@/lib/actions/types";
 import { exigir } from "@/lib/emporio/papel";
 import { decToNum } from "@/lib/serialize";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
-import { entradasAbertas } from "@/lib/actions/emporio-caixa";
+import { entradasAbertas, lerDataDaBaixaDoAtor } from "@/lib/actions/emporio-caixa";
 import { contasAPagarParaEncontro } from "@/lib/actions/emporio-despesas";
 import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
+import { estornarBaixaSemDinheiroNaTransacao } from "@/lib/actions/emporio-estornos";
 import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
+import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
 import { ehConsumidorFinal } from "@/lib/emporio/cliente-cadastro";
-import { documentoComparavel } from "@/lib/emporio/encontro";
+import { conferirLados, documentoComparavel, type ParteDoTitulo } from "@/lib/emporio/encontro";
+import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
+import { formatarNumero, proximoNumero } from "@/lib/emporio/numeracao";
+import { pagoLiquido, situacaoDoTitulo } from "@/lib/emporio/baixas";
+import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { contaEmAprovacao } from "@/lib/emporio/pedido-pagamento";
+import { runSerializableTenantTransaction } from "@/lib/financial";
 
 /**
  * Meu Empório, Entrega 4c-2 (RF-FIN-019 e 020, C80, C81, C84): a leitura do encontro de contas entre o cliente que
@@ -53,6 +62,33 @@ async function lojasDaEmpresa(db: TenantPrismaClient, ator: Ator, companyId: unk
   if (!empresa) return fail("NOT_FOUND", "Empresa não encontrada.", 404, "company_id");
   const lojas = await db.establishment.findMany({ where: { company_id: empresa.id }, select: { id: true, name: true } });
   return ok({ ids: lojas.map((l) => l.id), nomes: new Map(lojas.map((l) => [l.id, l.name])) });
+}
+
+/** O cliente e o fornecedor existem na conta e casam pelo documento (C80). Aceita o client da conta ou o `tx`. */
+async function acharPar(
+  db: TenantPrismaClient,
+  customerId: string,
+  supplierId: string,
+): Promise<
+  ActionResult<{
+    cliente: { id: string; name: string; document: string | null; system_key: string | null };
+    fornecedor: { id: string; name: string; document: string | null };
+  }>
+> {
+  const cliente = await db.emporioCustomer.findFirst({ where: { id: customerId }, select: { id: true, name: true, document: true, system_key: true } });
+  if (!cliente) return fail("NOT_FOUND", "Cliente não encontrado.", 404, "customer_id");
+  const fornecedor = await db.emporioSupplier.findFirst({ where: { id: supplierId }, select: { id: true, name: true, document: true } });
+  if (!fornecedor) return fail("NOT_FOUND", "Fornecedor não encontrado.", 404, "supplier_id");
+  const docCliente = documentoComparavel(cliente.document);
+  if (ehConsumidorFinal(cliente) || !docCliente || docCliente !== documentoComparavel(fornecedor.document)) {
+    return fail(
+      "DOCUMENTOS_DIFERENTES",
+      "O encontro de contas só vale para o mesmo CPF ou CNPJ: cliente e fornecedor precisam ter o mesmo documento cadastrado.",
+      422,
+      "supplier_id",
+    );
+  }
+  return ok({ cliente, fornecedor });
 }
 
 export async function listarParesParaEncontroAction(
@@ -124,22 +160,9 @@ export async function lerTitulosParaEncontroAction(
   if (typeof input.supplier_id !== "string" || !input.supplier_id.trim()) {
     return fail("VALIDATION_ERROR", "Escolha o fornecedor.", 422, "supplier_id");
   }
-  const cliente = await db.emporioCustomer.findFirst({
-    where: { id: input.customer_id },
-    select: { id: true, document: true, system_key: true },
-  });
-  if (!cliente) return fail("NOT_FOUND", "Cliente não encontrado.", 404, "customer_id");
-  const fornecedor = await db.emporioSupplier.findFirst({ where: { id: input.supplier_id }, select: { id: true, document: true } });
-  if (!fornecedor) return fail("NOT_FOUND", "Fornecedor não encontrado.", 404, "supplier_id");
-  const docCliente = documentoComparavel(cliente.document);
-  if (ehConsumidorFinal(cliente) || !docCliente || docCliente !== documentoComparavel(fornecedor.document)) {
-    return fail(
-      "DOCUMENTOS_DIFERENTES",
-      "O encontro de contas só vale para o mesmo CPF ou CNPJ: cliente e fornecedor precisam ter o mesmo documento cadastrado.",
-      422,
-      "supplier_id",
-    );
-  }
+  const par = await acharPar(db, input.customer_id, input.supplier_id);
+  if (!par.ok) return par;
+  const { cliente, fornecedor } = par.data;
 
   const receivables: TituloDoEncontro[] = (
     await entradasAbertas(db, { establishment_id: { in: lojas.ids }, emporio_customer_id: cliente.id })
@@ -176,4 +199,433 @@ export async function lerTitulosParaEncontroAction(
   }));
 
   return ok({ receivables, payables });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Task 3 (C79, C83 a C86, C91): compensar, estornar, listar e a trava dos cancelamentos
+// ---------------------------------------------------------------------------------------------------------------------
+
+const centavos = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
+const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+class RecusaEncontro extends Error {
+  constructor(public recusa: ActionResult<never>) {
+    super("recusa de encontro");
+  }
+}
+
+/** A chave já gravou um encontro (visto dentro da transação): quem chama devolve o gravado. */
+class JaGravado extends Error {}
+
+function ehErroUnico(e: unknown): boolean {
+  return (e as { code?: unknown })?.code === "P2002";
+}
+
+export { encontroVivoDosTitulos, recusaTemEncontro } from "@/lib/emporio/encontro-trava";
+
+export type CompensarClienteFornecedorInput = {
+  operation_key: string;
+  company_id: string;
+  customer_id: string;
+  supplier_id: string;
+  receivables: { entry_id: string; amount: number }[];
+  payables: { entry_id: string; amount: number }[];
+  occurred_on?: string;
+  notes?: string | null;
+};
+
+export type EncontroGravado = { offset_id: string; number: number; amount: number; replayed: boolean };
+
+function lerPartes(v: unknown, field: string): ActionResult<ParteDoTitulo[]> {
+  if (!Array.isArray(v)) return fail("VALIDATION_ERROR", "Escolha ao menos um título.", 422, field);
+  const partes: ParteDoTitulo[] = [];
+  for (const x of v as { entry_id?: unknown; amount?: unknown }[]) {
+    const id = texto(x?.entry_id);
+    if (!id || typeof x.amount !== "number" || !Number.isFinite(x.amount)) {
+      return fail("VALIDATION_ERROR", "Cada título precisa do código e do valor da parte.", 422, field);
+    }
+    partes.push({ entry_id: id, cent: centavos(x.amount) });
+  }
+  return ok(partes);
+}
+
+const indisponivel = (field: string) =>
+  new RecusaEncontro(
+    fail(
+      "TITULO_INDISPONIVEL",
+      "Um título mudou desde que você abriu o encontro (foi recebido, pago, cancelado ou não é do cliente e do fornecedor escolhidos): abra o encontro de novo.",
+      409,
+      field,
+    ),
+  );
+
+/**
+ * C79, C83: compensa o a receber do cliente contra o a pagar do fornecedor (mesmo CPF ou CNPJ), sem dinheiro. Grava o
+ * encontro, duas liquidações e uma baixa do principal por título, sem `CashMovement`. A action não divide nada: confere
+ * as partes (Σ receber = Σ pagar > 0) e RELÊ a elegibilidade e o aberto de cada título dentro da transação.
+ */
+export async function compensarClienteFornecedorAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: CompensarClienteFornecedorInput,
+): Promise<ActionResult<EncontroGravado>> {
+  const neg = await exigir(db, ator, "encontro_de_contas", oQue);
+  if (neg) return neg;
+  const chave = texto(input?.operation_key);
+  if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
+  const companyId = texto(input?.company_id);
+  if (!companyId) return fail("VALIDATION_ERROR", "Escolha a empresa.", 422, "company_id");
+  if (!texto(input?.customer_id)) return fail("VALIDATION_ERROR", "Escolha o cliente.", 422, "customer_id");
+  if (!texto(input?.supplier_id)) return fail("VALIDATION_ERROR", "Escolha o fornecedor.", 422, "supplier_id");
+  const rec = lerPartes(input.receivables, "receivables");
+  if (!rec.ok) return rec;
+  const pag = lerPartes(input.payables, "payables");
+  if (!pag.ok) return pag;
+  const conferencia = conferirLados(rec.data, pag.data);
+  if (conferencia) return fail("VALIDATION_ERROR", conferencia.message, 422, conferencia.field);
+  const notas = input.notes === undefined || input.notes === null ? null : texto(input.notes) || null;
+  if (notas && notas.length > 500) return fail("VALIDATION_ERROR", "A observação deve ter até 500 caracteres.", 422, "notes");
+  const totalCent = rec.data.reduce((s, p) => s + p.cent, 0);
+
+  const gravado = async (): Promise<ActionResult<EncontroGravado> | null> => {
+    const o = await db.emporioOffset.findFirst({
+      where: { operation_key: chave },
+      include: { settlements: { include: { payments: { where: { amount: { gt: 0 } }, select: { entry_id: true, amount: true } } } } },
+    });
+    if (!o) return null;
+    const dele = o.settlements.flatMap((s) => s.payments.map((p) => `${p.entry_id}:${centavos(decToNum(p.amount) ?? 0)}`)).sort();
+    const pedido = [...rec.data, ...pag.data].map((p) => `${p.entry_id}:${p.cent}`).sort();
+    const igual =
+      o.kind === "cliente_fornecedor" &&
+      o.company_id === companyId &&
+      o.customer_id === input.customer_id &&
+      o.supplier_id === input.supplier_id &&
+      dele.length === pedido.length &&
+      dele.every((x, i) => x === pedido[i]);
+    if (!igual) return fail("CONFLICT", "Essa chave de operação já foi usada em outra operação.", 409, "operation_key");
+    return ok({ offset_id: o.id, number: o.number, amount: decToNum(o.amount) ?? 0, replayed: true });
+  };
+  const repetida = await gravado();
+  if (repetida) return repetida;
+
+  const l = await lojasDaEmpresa(db, ator, companyId);
+  if (!l.ok) return l;
+  const lojas = l.data;
+  const par = await acharPar(db, input.customer_id, input.supplier_id);
+  if (!par.ok) return par;
+  const { cliente, fornecedor } = par.data;
+  const data = await lerDataDaBaixaDoAtor(db, ator, input.occurred_on ?? null, "occurred_on");
+  if (!data.ok) return data;
+  if (data.data.dia.getTime() > hojeEmBrasilia().getTime()) {
+    return fail("VALIDATION_ERROR", "O encontro de contas não pode ter data futura.", 422, "occurred_on");
+  }
+  const instante = data.data.instante(new Date());
+  const diaDoEncontro = data.data.dia.toISOString().slice(0, 10);
+
+  try {
+    const r = await runSerializableTenantTransaction(db, async (tx) => {
+      const t = tx as unknown as TenantPrismaClient;
+      if (await tx.emporioOffset.findFirst({ where: { operation_key: chave }, select: { id: true } })) throw new JaGravado();
+
+      // Review Focus 3: a elegibilidade e o aberto vêm do banco agora, nunca da tela.
+      const abertosReceber = new Map(
+        (
+          await entradasAbertas(t, {
+            establishment_id: { in: lojas.ids },
+            emporio_customer_id: cliente.id,
+            id: { in: rec.data.map((p) => p.entry_id) },
+          })
+        ).map((e) => [e.id, e]),
+      );
+      const abertosPagar = new Map(
+        (await contasAPagarParaEncontro(t, lojas.ids, [fornecedor.id])).map((x) => [x.view.entry_id, x]),
+      );
+      const emissoes: string[] = [];
+      const valorDoTitulo = new Map<string, number>();
+      for (const p of rec.data) {
+        const e = abertosReceber.get(p.entry_id);
+        if (!e) throw indisponivel("receivables");
+        if (p.cent > e.open_cent) {
+          throw new RecusaEncontro(
+            fail("AMOUNT_EXCEEDS_OPEN", `A parte de um título a receber passa do que falta: faltam ${dinheiro(e.open_cent / 100)}.`, 422, "receivables"),
+          );
+        }
+        emissoes.push(diaBr.format(e.sold_at));
+        valorDoTitulo.set(p.entry_id, decToNum(e.amount) ?? 0);
+      }
+      for (const p of pag.data) {
+        const x = abertosPagar.get(p.entry_id);
+        if (!x) {
+          if (await contaEmAprovacao(tx, [p.entry_id])) {
+            throw new RecusaEncontro(fail("CONTA_EM_APROVACAO", "Esta conta está esperando aprovação de pagamento.", 409, "payables"));
+          }
+          throw indisponivel("payables");
+        }
+        const aberto = centavos(x.view.open_amount);
+        if (p.cent > aberto) {
+          throw new RecusaEncontro(
+            fail("AMOUNT_EXCEEDS_OPEN", `A parte de um título a pagar passa do que falta: faltam ${dinheiro(aberto / 100)}.`, 422, "payables"),
+          );
+        }
+        emissoes.push(x.issued_on);
+        valorDoTitulo.set(p.entry_id, x.view.amount);
+      }
+      // C83: nunca antes da emissão do título mais novo do encontro.
+      const piso = [...emissoes].sort().at(-1) as string;
+      if (diaDoEncontro < piso) {
+        const [a, m, d] = piso.split("-");
+        throw new RecusaEncontro(
+          fail("VALIDATION_ERROR", `O encontro não pode ter data anterior à emissão do título mais novo (${d}/${m}/${a}).`, 422, "occurred_on"),
+        );
+      }
+
+      const numero = await proximoNumero(tx, "encontro");
+      const offset = await tx.emporioOffset.create({
+        data: scoped({
+          number: numero,
+          kind: "cliente_fornecedor" as const,
+          company_id: companyId,
+          customer_id: cliente.id,
+          supplier_id: fornecedor.id,
+          amount: totalCent / 100,
+          occurred_at: instante,
+          notes: notas,
+          operation_key: chave,
+          created_by_user_id: ator.id,
+        }),
+      });
+      for (const lado of ["receber", "pagar"] as const) {
+        const liquidacao = await tx.emporioSettlement.create({
+          data: scoped({
+            kind: lado,
+            occurred_at: instante,
+            operation_key: `encontro:${chave}:${lado}`,
+            created_by_user_id: ator.id,
+            notes: notas,
+            offset_id: offset.id,
+          }),
+        });
+        for (const p of lado === "receber" ? rec.data : pag.data) {
+          const antes = await tx.financialPayment.findMany({ where: { entry_id: p.entry_id }, select: { amount: true } });
+          await tx.financialPayment.create({
+            data: scoped({
+              entry_id: p.entry_id,
+              amount: p.cent / 100,
+              paid_at: instante,
+              settlement_id: liquidacao.id,
+              created_by_user_id: ator.id,
+            }),
+          });
+          if (situacaoDoTitulo(valorDoTitulo.get(p.entry_id) ?? 0, pagoLiquido(antes) + p.cent / 100) === "liquidada") {
+            await tx.financialEntry.update({ where: { id: p.entry_id }, data: { status: "paid", paid_at: instante } });
+          }
+        }
+      }
+      const empresa = await tx.emporioCompany.findFirst({ where: { id: companyId }, select: { name: true } });
+      await registrarNoHistorico(tx, ator, {
+        action: "encontro.compensar",
+        target_type: "encontro",
+        target_id: offset.id,
+        summary: `Encontro de contas nº ${formatarNumero(numero)} da ${empresa?.name ?? "empresa"} com ${cliente.name} (cliente) e ${fornecedor.name} (fornecedor): ${dinheiro(totalCent / 100)} em ${rec.data.length} título(s) a receber e ${pag.data.length} a pagar`,
+      });
+      return { offset_id: offset.id, number: numero, amount: totalCent / 100, replayed: false };
+    });
+    return ok(r);
+  } catch (err) {
+    if (err instanceof RecusaEncontro) return err.recusa;
+    if (err instanceof JaGravado || ehErroUnico(err)) {
+      const igual = await gravado();
+      if (igual) return igual;
+    }
+    throw err;
+  }
+}
+
+export type EstornarEncontroInput = { operation_key: string; reason: string };
+
+/**
+ * C85 (e a ruling 1 da Task 3): estorna todas as baixas vivas das liquidações do encontro, sem olhar o tipo (as dos
+ * espelhos entre empresas estão nas mesmas liquidações), pelo caminho sem dinheiro, e marca o encontro como estornado.
+ * Serve os dois tipos. Chave repetida devolve o mesmo estorno.
+ */
+export async function estornarEncontroAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  offsetId: string,
+  input: EstornarEncontroInput,
+): Promise<ActionResult<{ offset_id: string; replayed: boolean }>> {
+  const neg = await exigir(db, ator, "encontro_de_contas", oQue);
+  if (neg) return neg;
+  const motivo = texto(input?.reason);
+  if (!motivo) return fail("REASON_REQUIRED", "Diga o motivo do estorno.", 422, "reason");
+  if (motivo.length > 300) return fail("VALIDATION_ERROR", "O motivo deve ter até 300 caracteres.", 422, "reason");
+  const chave = texto(input?.operation_key);
+  if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
+  const alvo = typeof offsetId === "string" && offsetId ? await db.emporioOffset.findFirst({ where: { id: offsetId }, select: { id: true, reversed_at: true } }) : null;
+  if (!alvo) return fail("NOT_FOUND", "Encontro de contas não encontrado.", 404, "id");
+
+  const prefixo = `estorno:encontro:${chave}:`;
+  const repetida = async (): Promise<ActionResult<{ offset_id: string; replayed: boolean }> | null> => {
+    const l = await db.emporioSettlement.findFirst({
+      where: { operation_key: { startsWith: prefixo } },
+      select: { payments: { select: { reverses_payment: { select: { settlement: { select: { offset_id: true } } } } } } },
+    });
+    if (!l) return null;
+    const daqui = l.payments.every((p) => p.reverses_payment?.settlement?.offset_id === alvo.id);
+    return daqui
+      ? ok({ offset_id: alvo.id, replayed: true })
+      : fail("CONFLICT", "Essa chave de operação já foi usada em outro estorno.", 409, "operation_key");
+  };
+  const igual = await repetida();
+  if (igual) return igual;
+  if (alvo.reversed_at) return fail("ALREADY_REVERSED", "Esse encontro de contas já foi estornado.", 409);
+
+  try {
+    await runSerializableTenantTransaction(db, async (tx) => {
+      const o = await tx.emporioOffset.findFirst({
+        where: { id: alvo.id },
+        select: { id: true, number: true, kind: true, amount: true, reversed_at: true },
+      });
+      if (!o) throw new RecusaEncontro(fail("NOT_FOUND", "Encontro de contas não encontrado.", 404, "id"));
+      if (o.reversed_at) throw new RecusaEncontro(fail("ALREADY_REVERSED", "Esse encontro de contas já foi estornado.", 409));
+      const baixas = await tx.financialPayment.findMany({
+        where: { settlement: { offset_id: o.id }, amount: { gt: 0 } },
+        select: { id: true, amount: true, reversals: { select: { amount: true } } },
+        orderBy: { created_at: "asc" },
+      });
+      const vivas = baixas.filter(
+        (b) => centavos(decToNum(b.amount) ?? 0) + b.reversals.reduce((s, r) => s + centavos(decToNum(r.amount) ?? 0), 0) > 0,
+      );
+      for (const b of vivas) {
+        const r = await estornarBaixaSemDinheiroNaTransacao(tx, ator, b.id, motivo, `encontro:${chave}:${b.id}`);
+        if (!r.ok) throw new RecusaEncontro(r);
+      }
+      const marcado = await tx.emporioOffset.updateMany({
+        where: { id: o.id, reversed_at: null },
+        data: { reversed_at: new Date(), reversal_reason: motivo, reversed_by_user_id: ator.id },
+      });
+      if (marcado.count === 0) throw new RecusaEncontro(fail("ALREADY_REVERSED", "Esse encontro de contas já foi estornado.", 409));
+      await registrarNoHistorico(tx, ator, {
+        action: o.kind === "entre_empresas" ? "encontro.estornar_entre_empresas" : "encontro.estornar",
+        target_type: "encontro",
+        target_id: o.id,
+        summary: `Estornou o encontro de contas nº ${formatarNumero(o.number)} de ${dinheiro(decToNum(o.amount) ?? 0)}, reabrindo ${vivas.length} baixa(s): ${motivo}`,
+      });
+    });
+    return ok({ offset_id: alvo.id, replayed: false });
+  } catch (err) {
+    if (err instanceof RecusaEncontro) return err.recusa;
+    if (ehErroUnico(err)) {
+      const outra = await repetida();
+      if (outra) return outra;
+    }
+    throw err;
+  }
+}
+
+export type EncontroView = {
+  id: string;
+  number: number;
+  kind: string;
+  company: { id: string; name: string };
+  counterparty_label: string;
+  amount: number;
+  occurred_on: string;
+  notes: string | null;
+  reversed: boolean;
+  reversal_reason: string | null;
+  items: { entry_id: string; side: "receber" | "pagar"; label: string; amount: number }[];
+};
+
+export type FiltroDeEncontros = { company_id?: string; kind?: "cliente_fornecedor" | "entre_empresas"; from?: string; to?: string };
+
+const AAAA_MM_DD = /^\d{4}-\d{2}-\d{2}$/;
+
+export async function listarEncontrosAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: FiltroDeEncontros = {},
+): Promise<ActionResult<{ offsets: EncontroView[] }>> {
+  const neg = await exigir(db, ator, "encontro_de_contas", oQue);
+  if (neg) return neg;
+  const where: Prisma.EmporioOffsetWhereInput = {};
+  const companyId = texto(input?.company_id);
+  if (companyId) where.OR = [{ company_id: companyId }, { counterparty_company_id: companyId }];
+  if (input?.kind !== undefined && input.kind !== null) {
+    if (input.kind !== "cliente_fornecedor" && input.kind !== "entre_empresas") {
+      return fail("VALIDATION_ERROR", "Tipo de encontro inválido.", 422, "kind");
+    }
+    where.kind = input.kind;
+  }
+  for (const campo of ["from", "to"] as const) {
+    const v = input?.[campo];
+    if (v !== undefined && v !== null && v !== "" && (!AAAA_MM_DD.test(v) || Number.isNaN(Date.parse(`${v}T00:00:00Z`)))) {
+      return fail("VALIDATION_ERROR", "Informe a data como AAAA-MM-DD.", 422, campo);
+    }
+  }
+  const de = input?.from ? new Date(`${input.from}T00:00:00-03:00`) : null;
+  const ate = input?.to ? new Date(`${input.to}T23:59:59.999-03:00`) : null;
+  if (de || ate) where.occurred_at = { ...(de ? { gte: de } : {}), ...(ate ? { lte: ate } : {}) };
+
+  const offsets = await db.emporioOffset.findMany({
+    where,
+    orderBy: { number: "desc" },
+    include: {
+      company: { select: { id: true, name: true } },
+      counterparty_company: { select: { name: true } },
+      customer: { select: { name: true } },
+      supplier: { select: { name: true } },
+      settlements: {
+        select: {
+          kind: true,
+          payments: {
+            where: { amount: { gt: 0 } },
+            orderBy: { created_at: "asc" },
+            select: {
+              amount: true,
+              entry: { select: { id: true, category: true, related_id: true, emporio_manual_description: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  const vendaIds = [
+    ...new Set(
+      offsets.flatMap((o) =>
+        o.settlements.flatMap((s) =>
+          s.payments.flatMap((p) =>
+            p.entry.related_id && (p.entry.category === CATEGORIA_VENDAS || p.entry.category === CATEGORIA_FRETE) ? [p.entry.related_id] : [],
+          ),
+        ),
+      ),
+    ),
+  ];
+  const vendas = vendaIds.length ? await db.emporioSale.findMany({ where: { id: { in: vendaIds } }, select: { id: true, number: true } }) : [];
+  const numeroDaVenda = new Map(vendas.map((v) => [v.id, v.number]));
+  const rotulo = (e: { category: string | null; related_id: string | null; emporio_manual_description: string | null }): string => {
+    const n = e.related_id ? numeroDaVenda.get(e.related_id) : undefined;
+    if (e.category === CATEGORIA_VENDAS && n !== undefined) return `Venda nº ${n}`;
+    if (e.category === CATEGORIA_FRETE) return n !== undefined ? `Frete da venda nº ${n}` : "Frete de entrega";
+    if (e.category === CATEGORIA_ACORDO) return "Parcela de acordo";
+    return e.emporio_manual_description ?? e.category ?? "Título";
+  };
+  return ok({
+    offsets: offsets.map((o) => ({
+      id: o.id,
+      number: o.number,
+      kind: o.kind,
+      company: o.company,
+      counterparty_label:
+        o.kind === "cliente_fornecedor" ? `${o.customer?.name ?? "Cliente"} e ${o.supplier?.name ?? "fornecedor"}` : (o.counterparty_company?.name ?? "Empresa do grupo"),
+      amount: decToNum(o.amount) ?? 0,
+      occurred_on: diaBr.format(o.occurred_at),
+      notes: o.notes,
+      reversed: o.reversed_at !== null,
+      reversal_reason: o.reversal_reason,
+      items: o.settlements.flatMap((s) =>
+        s.payments.map((p) => ({ entry_id: p.entry.id, side: s.kind, label: rotulo(p.entry), amount: decToNum(p.amount) ?? 0 })),
+      ),
+    })),
+  });
 }

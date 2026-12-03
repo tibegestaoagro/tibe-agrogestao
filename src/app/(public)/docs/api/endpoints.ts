@@ -2251,6 +2251,32 @@ export const GROUPS: Group[] = [
 { "data": { "receivables": [{ "entry_id": "cl...", "origin": "venda", "label": "Venda nº 12", "establishment_name": "Loja 1", "issued_on": "2026-12-01", "due_date": "2026-12-31", "amount": 300, "open": 300 }], "payables": [] }, "meta": {} }`,
       },
       {
+        method: "GET",
+        path: "/api/v1/emporio/finance/offsets",
+        auth: "Sessão · emporio:read · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-2: lista os encontros de contas, do número maior para o menor. Filtros: `company_id` (a empresa do encontro ou a contraparte dele), `kind` (`cliente_fornecedor` ou `entre_empresas`; outro valor: 422 `kind`), `from` e `to` (AAAA-MM-DD, pela data do encontro; inválida: 422 no campo). Cada encontro traz `number`, `company`, `counterparty_label`, `amount` (o valor de cada lado), `occurred_on`, `notes`, `reversed`, `reversal_reason` e `items` (`entry_id`, `side` receber ou pagar, `label`, `amount`).",
+        response: `200
+{ "data": { "offsets": [{ "id": "cl...", "number": 12, "kind": "cliente_fornecedor", "company": { "id": "cl...", "name": "Matriz" }, "counterparty_label": "Ana Silva e Ana Silva ME", "amount": 100, "occurred_on": "2026-12-02", "notes": null, "reversed": false, "reversal_reason": null, "items": [{ "entry_id": "cl...", "side": "receber", "label": "Venda nº 12", "amount": 100 }, { "entry_id": "cl...", "side": "pagar", "label": "Conserto do silo", "amount": 100 }] }] }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/finance/offsets",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-2: compensa, sem dinheiro, o a receber do cliente contra o a pagar do fornecedor (mesmo CPF ou CNPJ). Corpo: `operation_key`, `company_id`, `customer_id`, `supplier_id`, `receivables` e `payables` (`{ entry_id, amount }`, a parte de cada título), `occurred_on` (AAAA-MM-DD, opcional, nunca no futuro nem antes da emissão do título mais novo: 422 `occurred_on`) e `notes`. A divisão é da tela: a action confere cada parte (maior que zero e até o aberto: 422 `AMOUNT_EXCEEDS_OPEN` em `receivables` ou `payables`) e que os dois lados somam o mesmo valor (422 `receivables`). Relê os títulos dentro da transação: título que mudou (recebido, pago, cancelado ou de outro cliente) recusa 409 `TITULO_INDISPONIVEL`, e conta em aprovação, 409 `CONTA_EM_APROVACAO`, sem gravar nada. Grava o encontro com número próprio, uma baixa do principal por título e nenhum movimento de caixa. `operation_key` repetida (ou concorrente) grava uma vez só e devolve o mesmo encontro com 200.",
+        request: `{ "operation_key": "k-41", "company_id": "cl...", "customer_id": "cl...", "supplier_id": "cl...", "receivables": [{ "entry_id": "cl...", "amount": 100 }], "payables": [{ "entry_id": "cl...", "amount": 100 }] }`,
+        response: `201
+{ "data": { "offset_id": "cl...", "number": 12, "amount": 100 }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/finance/offsets/:id/reverse",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-2: estorna o encontro de contas inteiro, dos dois tipos (não há estorno por título). `reason` obrigatório (422 `reason`) e `operation_key` obrigatória. Desfaz toda baixa viva do encontro e reabre os títulos. Segundo estorno com outra chave: 409 `ALREADY_REVERSED`. Repetir a mesma chave devolve o mesmo resultado com 200. Encontro inexistente ou de outra conta: 404 em `id`. Enquanto o encontro vive, o estorno genérico de baixa e o da liquidação recusam 409 `OFFSET_PAYMENT`, e cancelar a venda, a compra, a conta a pagar ou a conta a receber do título recusa 409 `TEM_ENCONTRO` com o número do encontro.",
+        request: `{ "operation_key": "k-42", "reason": "Valor errado" }`,
+        response: `201
+{ "data": { "offset_id": "cl..." }, "meta": {} }`,
+      },
+      {
         method: "POST",
         path: "/api/v1/emporio/payables/:id/carrier",
         auth: "Sessão · emporio:write · OWNER e Gerente geral (403 para os demais)",

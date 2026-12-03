@@ -1,3 +1,4 @@
+import { encontroVivoDosTitulos, recusaTemEncontro } from "@/lib/emporio/encontro-trava";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
@@ -815,6 +816,8 @@ export async function cancelarCompraAction(
         where: { related_module: "emporio", related_id: id, status: { not: "cancelled" } },
         select: { id: true, status: true },
       });
+      const noEncontro = await encontroVivoDosTitulos(tx, lancs.map((l) => l.id));
+      if (noEncontro) throw new AbortarCompra(recusaTemEncontro(noEncontro.number, "purchase_id"));
       if (await contaEmAprovacao(tx, lancs.map((l) => l.id))) {
         throw new AbortarCompra(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "purchase_id"));
       }

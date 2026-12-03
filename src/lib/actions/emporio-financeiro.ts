@@ -1,3 +1,4 @@
+import { formatarNumero } from "@/lib/emporio/numeracao";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
@@ -535,7 +536,16 @@ export async function listarContasAReceberAction(
   ator: Ator,
   opts: { establishment_id?: string; de?: string; ate?: string } = {},
 ): Promise<
-  ActionResult<AReceberView & { summary: ResumoAReceber; received_items: RecebimentoView[]; period: Periodo; manual_titles: TituloAvulsoAReceberView[] }>
+  ActionResult<
+    AReceberView & {
+      summary: ResumoAReceber;
+      received_items: RecebimentoView[];
+      /** 4c-2 (C88, aditivo): as baixas de encontro de contas do período, que dizem o número do encontro e ficam fora de `received`. */
+      offset_items: BaixaDeEncontroView[];
+      period: Periodo;
+      manual_titles: TituloAvulsoAReceberView[];
+    }
+  >
 > {
   const neg = await exigir(db, ator, "dinheiro", "ver as contas a receber");
   if (neg) return neg;
@@ -630,12 +640,66 @@ export async function listarContasAReceberAction(
   return ok({
     summary,
     received_items: recebidos,
+    offset_items: await baixasDeEncontroNoPeriodo(db, lojas, periodo.data),
     period: periodo.data,
     fiado: fiado.data,
     checks: cheques,
     boletos: boletos.data,
     cards: parcelas.map((p) => viewDoCartao(p, hoje)),
     manual_titles: manuais,
+  });
+}
+
+/** Uma baixa (ou o estorno dela) de encontro de contas num título a receber. Não é dinheiro: não entra em nenhum total. */
+export type BaixaDeEncontroView = {
+  id: string;
+  entry_id: string;
+  is_reversal: boolean;
+  offset_number: number;
+  /** "Encontro de contas nº 000012": no lugar da origem do dinheiro. */
+  source_label: string;
+  occurred_on: string;
+  customer_id: string | null;
+  customer_name: string | null;
+  establishment_name: string | null;
+  amount: number;
+};
+
+async function baixasDeEncontroNoPeriodo(
+  db: TenantPrismaClient,
+  lojas: { establishment_id?: string | { in: string[] } },
+  periodo: Periodo,
+): Promise<BaixaDeEncontroView[]> {
+  const { since, until } = periodoDeDatasEmSaoPaulo(periodo.de, periodo.ate);
+  const doEncontro = { settlement: { offset_id: { not: null } } };
+  const nome = { select: { name: true } };
+  const baixas = await db.financialPayment.findMany({
+    where: {
+      paid_at: { gte: since, lte: until },
+      entry: { related_module: "emporio", entry_type: "income", status: { not: "cancelled" }, emporio_company_id: null, ...lojas },
+      OR: [doEncontro, { reverses_payment: doEncontro }],
+    },
+    include: {
+      settlement: { select: { offset: { select: { number: true } } } },
+      reverses_payment: { select: { settlement: { select: { offset: { select: { number: true } } } } } },
+      entry: { select: { emporio_customer_id: true, emporio_customer: nome, establishment: nome } },
+    },
+    orderBy: [{ paid_at: "desc" }, { id: "desc" }],
+  });
+  return baixas.map((p) => {
+    const numero = (p.settlement?.offset?.number ?? p.reverses_payment?.settlement?.offset?.number) as number;
+    return {
+      id: p.id,
+      entry_id: p.entry_id,
+      is_reversal: p.reverses_payment_id !== null,
+      offset_number: numero,
+      source_label: `Encontro de contas nº ${formatarNumero(numero)}`,
+      occurred_on: dia(inicioDoDiaEmSaoPaulo(p.paid_at)),
+      customer_id: p.entry.emporio_customer_id,
+      customer_name: p.entry.emporio_customer?.name ?? null,
+      establishment_name: p.entry.establishment?.name ?? null,
+      amount: decToNum(p.amount) ?? 0,
+    };
   });
 }
 

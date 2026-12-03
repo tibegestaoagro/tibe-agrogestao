@@ -7,6 +7,7 @@ import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { resolverTurno, type TurnoResolvido } from "@/lib/emporio/turno";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { formatarNumero } from "@/lib/emporio/numeracao";
 import { dinheiroDaBaixa, recusaDeSaldoNegativo, situacaoDoTitulo, temEncargosOuDesconto, type Situacao } from "@/lib/emporio/baixas";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { lerDataDaBaixaDoAtor, saldoDoCaixa, saldosDasContas } from "@/lib/actions/emporio-caixa";
@@ -199,6 +200,16 @@ async function executarEstornos(
     }
     if (centavos(decToNum(original.amount) ?? 0) <= 0 || original.reverses_payment_id) {
       throw new RecusaEstorno(fail("PAYMENT_IS_REVERSAL", "Essa linha já é um estorno: não se estorna um estorno.", 422));
+    }
+    // 4c-2 (C86): a baixa de encontro de contas só se desfaz estornando o encontro inteiro (que chega por `semDinheiro`).
+    if (!ctx.semDinheiro && original.reversed_at === null && original.settlement?.offset_id) {
+      throw new RecusaEstorno(
+        fail(
+          "OFFSET_PAYMENT",
+          `Esta baixa é do encontro de contas nº ${formatarNumero(original.settlement.offset?.number ?? 0)}: estorne o encontro inteiro, na tela Encontro de contas.`,
+          409,
+        ),
+      );
     }
     // Entrega 3 (C27): a baixa do fornecedor paga com cheque repassado só se desfaz pela devolução do cheque (que
     // chega aqui pelo caminho `semDinheiro`), nunca pelo estorno genérico, individual ou da liquidação inteira.
@@ -512,6 +523,7 @@ function carregarBaixa(tx: Tx, id: string) {
       entry: { select: { id: true, related_module: true, status: true, amount: true, entry_type: true, establishment_id: true, emporio_direct: true } },
       cash_movements: true,
       reversals: { select: { amount: true } },
+      settlement: { select: { offset_id: true, offset: { select: { number: true } } } },
     },
   });
 }

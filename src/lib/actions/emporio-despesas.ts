@@ -1,3 +1,5 @@
+import { formatarNumero } from "@/lib/emporio/numeracao";
+import { encontroVivoDosTitulos, recusaTemEncontro } from "@/lib/emporio/encontro-trava";
 import type { Prisma } from "@/generated/prisma/client";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
@@ -2537,6 +2539,8 @@ export type PagamentoView = {
   amount: number;
   /** 2b-2 (aditivo): o título é um lançamento direto (selo e Estornar próprio na tela). */
   direct: boolean;
+  /** 4c-2 (aditivo): o número do encontro de contas da baixa (ou do estorno dela); fica fora do total pago. */
+  offset_number?: number | null;
 };
 
 /**
@@ -2577,9 +2581,24 @@ export async function resumoDoAPagarAction(
   const { since, until } = periodoDeDatasEmSaoPaulo(de, ate);
   const pagamentos = await db.financialPayment.findMany({
     where: { paid_at: { gte: since, lte: until }, entry: { AND: [escopo.data.where, { status: { not: "cancelled" } }] } },
-    include: { entry: { include: INCLUDE_CONTA }, reverses_payment: true },
+    include: {
+      entry: { include: INCLUDE_CONTA },
+      reverses_payment: true,
+      settlement: { select: { offset: { select: { number: true } } } },
+    },
     orderBy: [{ paid_at: "desc" }, { id: "desc" }],
   });
+  // 4c-2 (C88): o número do encontro da baixa; o estorno de baixa de encontro carrega o mesmo número, pela original.
+  const originaisDeEncontro = new Map(
+    (
+      await db.financialPayment.findMany({
+        where: { id: { in: pagamentos.flatMap((p) => (p.reverses_payment_id ? [p.reverses_payment_id] : [])) }, settlement: { offset_id: { not: null } } },
+        select: { id: true, settlement: { select: { offset: { select: { number: true } } } } },
+      })
+    ).map((o) => [o.id, o.settlement?.offset?.number ?? null] as const),
+  );
+  const numeroDoEncontro = (p: (typeof pagamentos)[number]): number | null =>
+    p.settlement?.offset?.number ?? (p.reverses_payment_id ? (originaisDeEncontro.get(p.reverses_payment_id) ?? null) : null);
   const contasDosPagamentos = await viewsDasContas(db, [...new Map(pagamentos.map((p) => [p.entry.id, p.entry])).values()]);
   const viewDaEntrada = new Map(contasDosPagamentos.map((v) => [v.entry_id, v]));
   const saidas = pagamentos.length
@@ -2628,7 +2647,9 @@ export async function resumoDoAPagarAction(
       supplier_id: v.supplier_id,
       supplier_name: v.supplier_name,
       origin: v.origin,
+      offset_number: numeroDoEncontro(p),
       source_label:
+        (numeroDoEncontro(p) !== null ? `Encontro de contas nº ${formatarNumero(numeroDoEncontro(p) as number)}` : null) ??
         origemDoPagamento.get(p.id) ??
         (baixasDeCheque.has(p.id) || (p.reverses_payment_id && baixasDeCheque.has(p.reverses_payment_id))
           ? "Cheque repassado"
@@ -2639,7 +2660,8 @@ export async function resumoDoAPagarAction(
     };
   });
   // O lançamento direto aparece na lista, mas não é conta prevista: fica fora do total e do % do previsto, como na A receber.
-  const pagosDoPrevisto = paid_items.filter((i) => !i.direct);
+  // 4c-2 (C88): a baixa de encontro de contas aparece na lista mas não é dinheiro que saiu: fica fora do total e da contagem.
+  const pagosDoPrevisto = paid_items.filter((i) => !i.direct && (i.offset_number ?? null) === null);
   const diretosDoPeriodo = paid_items.filter((i) => i.direct);
   const pagoCent = pagosDoPrevisto.reduce((s, i) => s + centavos(i.amount), 0);
   const diretoCent = diretosDoPeriodo.reduce((s, i) => s + centavos(i.amount), 0);
@@ -3891,6 +3913,8 @@ export async function cancelarContaAction(
         throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "entry_id"));
       }
       const e = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true, notes: true } });
+      const noEncontro = await encontroVivoDosTitulos(tx, [conta.id]);
+      if (noEncontro) throw new RecusaDespesa(recusaTemEncontro(noEncontro.number, "entry_id"));
       // C9: a conta estornada por inteiro cancela como a sem pagamento.
       const pagamentos = (await temBaixaViva(tx, conta.id)) ? 1 : 0;
       if (pagamentos > 0 || e?.status === "paid") {

@@ -1,3 +1,4 @@
+import { encontroVivoDosTitulos, recusaTemEncontro } from "@/lib/emporio/encontro-trava";
 import type { Prisma } from "@/generated/prisma/client";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
@@ -2221,6 +2222,10 @@ async function cancelarNaTransacao(
 ): Promise<void> {
   const id = venda.id;
   const agora = new Date();
+  // 4c-2 (C86): o fiado ou o frete desta venda num encontro de contas vivo: o fornecedor ficaria pago por um título que sumiu.
+  const titulosDaVenda = await tx.financialEntry.findMany({ where: { related_module: "emporio", related_id: id }, select: { id: true } });
+  const noEncontro = await encontroVivoDosTitulos(tx, titulosDaVenda.map((t) => t.id));
+  if (noEncontro) throw new AbortarVenda(recusaTemEncontro(noEncontro.number, "sale_id"));
   const emAcordo = await tx.financialEntry.findFirst({
     where: { related_module: "emporio", entry_type: "income", related_id: id, agreement_id: { not: null } },
     select: { agreement: { select: { created_at: true } } },
