@@ -169,8 +169,9 @@ async function main() {
     check("mês inválido recusa no campo month", erroDe(mesRuim, 422, "month"), j(mesRuim.corpo));
     const semEmpresa = await fechar(tok, { company_id: "nao-existe", month: mesPassado });
     check("empresa inexistente: 404 em company_id", erroDe(semEmpresa, 404, "company_id"), j(semEmpresa.corpo));
-    const eco = await fechar(tok, { company_id: empA.id, month: mesPassado, kind: "economico" });
-    check("rota: kind economico recusa VALIDATION_ERROR nesta fatia (422, kind)", erroDe(eco, 422, "kind", "VALIDATION_ERROR"), j(eco.corpo));
+    // Desde a Entrega 6b o `economico` fecha (suíte m178); aqui a recusa vale para um tipo que não existe.
+    const eco = await fechar(tok, { company_id: empA.id, month: mesPassado, kind: "outro" });
+    check("rota: kind desconhecido recusa VALIDATION_ERROR (422, kind)", erroDe(eco, 422, "kind", "VALIDATION_ERROR"), j(eco.corpo));
     check("nada foi gravado pelas recusas", (await linhasDe(empA.id, mesPassado)).length === 0 && (await P.emporioPeriodClose.count({ where: { tenant_id: t.id } })) === 0);
 
     const negSem = await fechar(tokSemFechar, { company_id: empA.id, month: mesPassado });
