@@ -165,6 +165,7 @@
     "test:m180": "tsx scripts/m180-emporio-fechamento-economico-escritas.test.ts",
     "test:m181": "tsx scripts/m181-emporio-configuracoes-resultado.test.ts",
     "test:m182": "tsx scripts/m182-emporio-dre-competencia.test.ts",
+    "test:m183": "tsx scripts/m183-emporio-dre-caixa.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

@@ -367,7 +367,7 @@ async function main() {
     check("período de 13 meses: 422 em to", recusou(await dreDe("consolidada", undefined, "2025-01", "2026-01"), 422, "to"));
     check("fim antes do início: 422 em to", recusou(await dreDe("consolidada", undefined, m1, m2), 422, "to"));
     const caixa = await Dre.lerDreAction(db, dono, { scope: "consolidada", from: m1, to: m1, regime: "caixa" });
-    check("o regime de caixa ainda recusa NOT_IMPLEMENTED em regime", recusou(caixa, 422, "regime", "NOT_IMPLEMENTED"), j(caixa));
+    check("o regime de caixa (Task 3) já responde, com as linhas de caixa (a suíte m183 prova os valores)", caixa.ok && caixa.data.regime === "caixa" && caixa.data.lines.some((l: Dado) => l.key === "resultado_caixa"), j(caixa).slice(0, 200));
     const dois = await dreOk("loja", C.loja, m2, m1);
     check("período de 2 meses soma os meses (fixas 1.000 + 60)", valor(dois, "despesas_fixas") === 1060, String(valor(dois, "despesas_fixas")));
 
@@ -448,11 +448,42 @@ async function main() {
     const r3 = await chamar(tokDono, R.dre, `emporio/result/dre?scope=consolidada&from=2026-1&to=${m1}&regime=competencia`);
     check("mês torto: 422 no campo from", erroDe(r3, 422, "from"), j(r3.corpo));
     const r4 = await chamar(tokDono, R.dre, `emporio/result/dre?scope=consolidada&from=${m1}&to=${m1}&regime=caixa`);
-    check("regime caixa: 422 NOT_IMPLEMENTED no campo regime", erroDe(r4, 422, "regime", "NOT_IMPLEMENTED"), j(r4.corpo));
+    check("regime caixa: desde a Task 3 devolve a DRE de caixa (200, com o resultado de caixa)", r4.status === 200 && r4.corpo.data?.regime === "caixa" && !!r4.corpo.data.lines.find((l: Dado) => l.key === "resultado_caixa"), j(r4.corpo).slice(0, 200));
     const r5 = await chamar(tokDono, R.origem, `emporio/result/dre/origin?scope=empresa&id=${empC.id}&from=${m1}&to=${m1}&regime=competencia&line=despesas_fixas`);
     check("GET result/dre/origin lista a origem (200)", r5.status === 200 && r5.corpo.data?.items?.length === 2 && r5.corpo.data.total_count === 2, j(r5.corpo).slice(0, 200));
     const r6 = await chamar(tokDono, R.origem, `emporio/result/dre/origin?scope=empresa&id=${empC.id}&from=${m1}&to=${m1}&regime=competencia`);
     check("sem line: 422 no campo line", erroDe(r6, 422, "line"), j(r6.corpo));
+    // ------------------------------------------------------------------ seção 9: desconto e devolução (empresa própria, mês atual)
+    console.log("\nSeção 9: o desconto comercial e a devolução nas linhas 1 a 3 e no CMV");
+    const empD = await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: "Empresa D M182" } });
+    const D1 = await mkLoja("Loja D", empD.id);
+    const precoD = await Cat.definirPrecoAction(db, dono, { establishment_id: D1.loja, presentation_id: pres.data.id, price: 10 });
+    if (!precoD.ok) throw new Error(`preço D: ${j(precoD)}`);
+    const impD = await Est.implantarEstoqueAction(db, dono, { establishment_id: D1.loja, emporio_product_id: prod.data.id, sealed: [], loose_qty: 5000, unit_cost: 6 });
+    if (!impD.ok) throw new Error(`implantar D: ${j(impD)}`);
+    const turnoD = await abrirTurnoDeTeste(db, dono, D1.loja);
+    // 10 kg a 10 = 100 de bruto, com 2 de desconto no total: a venda liquida 98. Custo 6 por kg: CMV 60.
+    const vD = await Vd.venderAction(db, dono, {
+      operation_key: chave("vendaD"), establishment_id: D1.loja, cash_register_id: turnoD.cash_register_id, customer_id: consumidor,
+      items: [{ emporio_product_id: prod.data.id, presentation_id: pres.data.id, quantity: 10 }],
+      payments: [{ kind: "dinheiro", amount: 98 }],
+      order_discount_amount: 2,
+    } as Dado);
+    if (!vD.ok) throw new Error(`venda D: ${j(vD)}`);
+    const itemD = await P.emporioSaleItem.findFirstOrThrow({ where: { sale_id: vD.data.id } });
+    // Devolução de 2 kg no mês: tira 2 x 9,80 (preço já com o rateio do desconto) da receita e 2 x 6 do CMV.
+    const devD = await Vd.devolverAction(db, dono, vD.data.id, {
+      operation_key: chave("devD"), refund_kind: "dinheiro", cash_register_id: turnoD.cash_register_id, items: [{ sale_item_id: itemD.id, quantity: 2 }],
+    } as Dado);
+    if (!devD.ok) throw new Error(`devolução D: ${j(devD)}`);
+    const devolucaoD = await P.emporioSaleReturn.findFirstOrThrow({ where: { sale_id: vD.data.id } });
+    check("a devolução gravada é de 19,60 (2 kg a 9,80)", Number(devolucaoD.amount) === 19.6, String(devolucaoD.amount));
+    const d9 = await dreOk("empresa", empD.id, mAtual);
+    check("linha 1: valor bruto 100 (líquido 98 mais o desconto 2)", valor(d9, "valor_bruto") === 100, String(valor(d9, "valor_bruto")));
+    check("linha 2: descontos comerciais 2", valor(d9, "descontos") === 2, String(valor(d9, "descontos")));
+    check("linha 3: devoluções 19,60", valor(d9, "devolucoes") === 19.6, String(valor(d9, "devolucoes")));
+    check("valor vendido 78,40 (100 menos 2 menos 19,60)", valor(d9, "valor_vendido") === 78.4, String(valor(d9, "valor_vendido")));
+    check("CMV 48 (60 das 10 unidades menos 12 do custo das 2 devolvidas)", valor(d9, "cmv") === 48, String(valor(d9, "cmv")));
     void eFalta;
   } finally {
     for (const id of tenantIds.reverse()) {

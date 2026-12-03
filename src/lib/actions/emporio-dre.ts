@@ -9,15 +9,19 @@ import { diaDoInstante, inicioDoMesInstante, lerMes, primeiroDia, somarMeses, te
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { apurarLoja } from "@/lib/actions/emporio-resultado";
 import { regimeDaEmpresaNoMes } from "@/lib/actions/emporio-configuracoes-resultado";
+import { lerFatosDeCaixa } from "@/lib/actions/emporio-dre-caixa";
 import {
+  LINHAS_DE_CAIXA,
   linhaDoLancamento,
   montarLinhasDaDre,
+  montarLinhasDeCaixa,
   pesoDoLancamentoCent,
   type DeducaoDaEmpresa,
   type DreGap,
   type DreRegime,
   type DreScope,
   type DreView,
+  type FatoDeCaixa,
   type FatosDaDre,
   type LancamentoDaDre,
   type LinhaDeLancamento,
@@ -93,7 +97,7 @@ async function carregarClassificador(db: TenantPrismaClient) {
   };
   return { centros, doSubcentro };
 }
-type Classificador = Awaited<ReturnType<typeof carregarClassificador>>;
+export type Classificador = Awaited<ReturnType<typeof carregarClassificador>>;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Fatos do mês
@@ -325,6 +329,8 @@ type Carga = {
   meses: MesCivil[];
   lojas: { id: string; name: string; company_id: string }[];
   fatos: FatosDaDre[];
+  /** Só no regime de caixa (C124): o dinheiro que entrou e saiu. */
+  fatosDeCaixa: FatoDeCaixa[];
   deducoes: DeducaoDaEmpresa[];
   gaps: DreGap[];
   classificador: Classificador | null;
@@ -374,10 +380,22 @@ async function carregar(db: TenantPrismaClient, ator: Ator, input: DreInput): Pr
     empresas = [...new Set(todasAsLojas.map((x) => x.company_id))];
   }
 
-  if (regime === "caixa") return fail("NOT_IMPLEMENTED", "A DRE de caixa ainda não está disponível.", 422, "regime");
-
   const meses: MesCivil[] = [];
   for (let i = 0; i < n; i++) meses.push(somarMeses(de, i));
+
+  if (regime === "caixa") {
+    // C124: caixa lê sempre ao vivo do extrato, mesmo em mês fechado (o fechamento financeiro já protege as linhas dele).
+    const doCaixa = await lerFatosDeCaixa(db, ator, {
+      scope,
+      lojaId: scope === "loja" ? lojas[0].id : null,
+      empresas,
+      meses,
+      classificador: await carregarClassificador(db),
+    });
+    if (!doCaixa.ok) return doCaixa;
+    return ok({ scope, regime, from: textoDoMes(de), to: textoDoMes(ate), meses, lojas, fatos: [], fatosDeCaixa: doCaixa.data, deducoes: [], gaps: [], classificador: null });
+  }
+
   const fechamentos = await db.emporioPeriodClose.findMany({
     where: { company_id: { in: empresas }, month: { in: meses.map(textoDoMes) }, kind: "economico", reopened_at: null },
     orderBy: { closed_at: "desc" },
@@ -428,14 +446,15 @@ async function carregar(db: TenantPrismaClient, ator: Ator, input: DreInput): Pr
   if (antesDaDre > 0) {
     gaps.push({ key: "mes_fechado_antes_da_dre", message: "Mês fechado antes da DRE: números calculados agora.", count: antesDaDre });
   }
-  return ok({ scope, regime, from: textoDoMes(de), to: textoDoMes(ate), meses, lojas, fatos, deducoes, gaps, classificador });
+  return ok({ scope, regime, from: textoDoMes(de), to: textoDoMes(ate), meses, lojas, fatos, fatosDeCaixa: [], deducoes, gaps, classificador });
 }
 
 /** C125: a DRE do período, por escopo (consolidada, empresa ou loja). Competência lê o retrato quando o mês está fechado. */
 export async function lerDreAction(db: TenantPrismaClient, ator: Ator, input: DreInput): Promise<ActionResult<DreView>> {
   const c = await carregar(db, ator, input);
   if (!c.ok) return c;
-  const { scope, regime, from, to, fatos, deducoes, gaps } = c.data;
+  const { scope, regime, from, to, fatos, fatosDeCaixa, deducoes, gaps } = c.data;
+  if (regime === "caixa") return ok(montarLinhasDeCaixa(fatosDeCaixa, { scope, from, to, regime, deducoes }));
   const view = montarLinhasDaDre(fatos, { scope, from, to, regime, deducoes });
   view.gaps.push(...gaps);
   return ok(view);
@@ -446,7 +465,8 @@ export async function lerDreAction(db: TenantPrismaClient, ator: Ator, input: Dr
 // ---------------------------------------------------------------------------------------------------------------------
 
 export type OrigemDaDreItem = {
-  kind: "venda" | "devolucao" | "lancamento" | "conferencia" | "entrega" | "perda" | "transferencia";
+  /** `movimento` e `cartao` são as linhas de dinheiro da DRE de caixa. */
+  kind: "venda" | "devolucao" | "lancamento" | "conferencia" | "entrega" | "perda" | "transferencia" | "movimento" | "cartao";
   id: string;
   date: string;
   description: string;
@@ -477,6 +497,7 @@ export async function lerOrigemDaLinhaDaDreAction(
   input: OrigemInput,
 ): Promise<ActionResult<OrigemDaDreView>> {
   const linha = typeof input?.line === "string" ? input.line.trim() : "";
+  if (input?.regime === "caixa") return lerOrigemDaLinhaDeCaixa(db, ator, input, linha);
   const ehLancamento = (LINHAS_DE_LANCAMENTO as readonly string[]).includes(linha);
   const ehVenda = (LINHAS_DE_VENDA as readonly string[]).includes(linha);
   if (!ehLancamento && !ehVenda && linha !== "perdas") {
@@ -514,6 +535,38 @@ export async function lerOrigemDaLinhaDaDreAction(
     }
   }
 
+  itens.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return ok({ line: linha, items: itens.slice(0, MAXIMO_DA_ORIGEM), total_count: itens.length, truncated: itens.length > MAXIMO_DA_ORIGEM });
+}
+
+/** C124: os movimentos de dinheiro que formam uma linha de caixa (o valor de cada um é o seu peso na linha), até 500. */
+async function lerOrigemDaLinhaDeCaixa(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: OrigemInput,
+  linha: string,
+): Promise<ActionResult<OrigemDaDreView>> {
+  if (!(LINHAS_DE_CAIXA as readonly string[]).includes(linha)) {
+    return fail("VALIDATION_ERROR", "Essa linha é um resultado calculado ou não existe no caixa: abra uma linha de valor.", 422, "line");
+  }
+  const c = await carregar(db, ator, input);
+  if (!c.ok) return c;
+  const centro = typeof input.cost_center_id === "string" && input.cost_center_id.trim() ? input.cost_center_id.trim() : null;
+  // Linha de entrada soma o efeito no caixa; as de saída, o inverso (a grandeza positiva), como na linha.
+  const sinal = linha === "entradas_vendas" || linha === "recebimentos_prazo" || linha === "outras_entradas" || linha === "entre_empresas" ? 1 : -1;
+  const itens: OrigemDaDreItem[] = [];
+  for (const f of c.data.fatosDeCaixa) {
+    if (f.linha !== linha) continue;
+    if (centro && f.centro_id !== centro) continue;
+    itens.push({
+      kind: f.kind,
+      id: f.id,
+      date: f.data,
+      description: f.centro ? `${f.descricao} (${f.centro})` : f.descricao,
+      amount: (sinal * f.cent) / 100,
+      href: f.entry_id ? `/emporio/financeiro/lancamentos/${f.entry_id}` : f.sale_id ? `/emporio/vendas/${f.sale_id}` : null,
+    });
+  }
   itens.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   return ok({ line: linha, items: itens.slice(0, MAXIMO_DA_ORIGEM), total_count: itens.length, truncated: itens.length > MAXIMO_DA_ORIGEM });
 }
