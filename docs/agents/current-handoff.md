@@ -61,13 +61,15 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   (migrações `20261203115900` e `20261203120000` no Neon, merge commit
   `00eac563`, autorizados; suítes `m161` a `m163`; dívida 5.41).
   **Entrega 4c-1b (A receber por título e importação da planilha de centros;
-  Q421 a Q424): PRONTA na branch `ambiente-e-proximas`, falta migração no
-  Neon e merge** (migração `20261203130000_emporio_codigo_do_centro`, aplicada
-  só no Docker; suítes `m164` a `m166`; roteiro `emporio-centros-e-titulos`
-  0 falha, sabotagem 8 falhas; `test:all` 168/169, só a `m121` do início do
-  mês; juiz Sonnet 8/10, achados corrigidos; dívida 5.42). A Agromax sobe a
-  planilha na conta Da Mata pela tela; o agente não importa. Vão junto o hook
-  do python e a regra do juiz (commit `6ae58514`).
+  Q421 a Q424): NA MAIN desde 02/12** (migração
+  `20261203130000_emporio_codigo_do_centro` aplicada no Neon, `migrate
+  status` em dia, ensaio com ROLLBACK limpo, 86 lançamentos intactos; merge
+  commit `0529b5fc` empurrado; os três autorizados). **Conferir CI e Vercel
+  do `0529b5fc`**: estavam rodando quando este handoff foi escrito. Suítes
+  `m164` a `m166`; roteiro `emporio-centros-e-titulos` 0 falha, sabotagem 8;
+  `test:all` 168/169 (só a `m121`); juiz Sonnet 8/10, corrigido; dívida 5.42.
+  A Agromax sobe a planilha na Da Mata pela tela; o agente não importa. Foram
+  junto o hook do python e a regra do juiz. A autorização de 02/12 foi usada.
   **Próximo:** 4c-2 (encontro de contas; Q417 a Q420 decididas, plano a
   escrever, reaproveita a tabela por título), 4c-3 (juros e multa
   desligados), Entrega 6 e Entrega 7 (ordem do usuário). Agromax: confirma
