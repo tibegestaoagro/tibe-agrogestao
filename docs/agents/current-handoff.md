@@ -63,8 +63,9 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   Sonnet 8/10; dívida 5.45. Suítes `m173` a `m177`, conferência 22 do
   `check`, roteiro `emporio-fechamento`; `test:all` 179/180 (só a `m121`).
   Olho humano: tela Fechamentos e coluna da Equipe no celular.
-  **Próximo:** planejar a 6b (econômico, retrato lido no Resultado, C7;
-  trocar o marcador de classificar e mover centro pela guarda econômica),
+  **Próximo:** executar a 6b pelo plano
+  `2026-12-03-emporio-mestre-entrega-6b-fechamento-economico.md` (C114 a
+  C120, Q432: só o quadro congela; sem schema novo; suítes `m178` a `m180`),
   depois a Entrega 7 e o juiz final em Opus 5.5. Agromax: confirma loja
   "AGROMAX" e contas por CNPJ (Q421).
   **Da Mata, estoque zerado em 03/12 (autorizado):** 470 movimentações, 67
