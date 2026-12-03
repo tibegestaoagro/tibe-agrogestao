@@ -37,20 +37,16 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   PRODUÇÃO desde 01/12** (merges `63f28005` e `4a7a1237`; detalhe em
   `historico/2026-12.md`). A `m121` reprova nos 3 primeiros dias do mês
   (dívida 5.33); 5 contas avulsas antigas em "A classificar".
-
   **Entregas 2 (2a, 2b-1, 2b-2), 3 (cheques) e 4a (tesouraria): EM
   PRODUÇÃO** (detalhe em `historico/2026-12.md`; dívidas 5.34 a 5.38).
-
   **Respostas da Agromax (01/12):** spec §11 (A01 a A26), dívidas 2.78 a
   2.103. Contas oficiais: Da Mata e Central do Milho; "Max Dias Agromax" em
   verificação pelo usuário.
-
   **EM PRODUÇÃO desde 02/12:** Entrega 4b (fluxo e recorrentes, merge
   `0b78a87a`, dívida 5.39), Entrega 5 (conciliação, `edd680ce`, 5.40),
   "carimbo" fora da tela (`f13106a8`), OFX real do Bradesco (`afb50fc2`) e
   Entrega 4c-1 (entre empresas, `00eac563`, 5.41). 2.98: ficam as duas contas.
-  Respostas da Agromax de 02/12: dívidas 2.98 a 2.103 e spec §11. Disco C:
-  temporários no D:; falta o usuário (Defender, pastas velhas).
+  Respostas de 02/12: dívidas 2.98 a 2.103. Disco C: falta o usuário.
   **EM PRODUÇÃO:** Entrega 4c-1b (A receber por título e planilha de centros,
   Q421 a Q424; merge `0529b5fc`, juiz 8/10, dívida 5.42) e Entrega 4c-2
   (encontro de contas, Q416 a Q420; merge `102daaa6` em 03/12, migração no
@@ -61,15 +57,21 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Entrega 4c-3 (juros e multa automáticos, desligados; Q425 a Q428):
   EM PRODUÇÃO desde 03/12** (plano
   `2026-12-03-emporio-mestre-entrega-4c3-juros-e-multa.md`, C92 a C103;
-  merge commit `f41b23dc`; os três autorizados na conversa; CI e Vercel verdes). Ensaio com
-  ROLLBACK limpo; migração `20261203150000_emporio_juros_e_multa` aplicada
-  no Neon, `migrate status` em dia.
-  Suítes `m170` a `m172`; roteiro `emporio-juros-e-multa` 69 ok (sabotado:
-  22 e 7 falhas); `test:all` 174/175 (`m121` do dia 3); juiz 8,5/10, sem
-  achado grave; dívida 5.44. Nenhuma regra nasce gravada: a Agromax liga em
-  Configurações › Juros e multa.
-  **Próximo:** Entrega 6, depois Entrega 7 (ordem do usuário) e o juiz final
-  em Opus 5.5. Agromax: confirma loja "AGROMAX" e contas por CNPJ (Q421).
+  merge commit `f41b23dc`; os três autorizados; CI e Vercel verdes; migração
+  no Neon). Suítes `m170` a `m172`; juiz 8,5/10; dívida 5.44. Nenhuma regra
+  nasce gravada: a Agromax liga em Configurações › Juros e multa.
+  **Entrega 6a (fechamento financeiro, guarda do período, quatro permissões;
+  Q429 a Q431): EM EXECUÇÃO (SDD)** desde 03/12, na branch
+  `ambiente-e-proximas`. Plano
+  `2026-12-03-emporio-mestre-entrega-6a-fechamento-financeiro.md` (C104 a
+  C113, 6 tarefas, commit do plano `317016ab`). Ledger em
+  `.superpowers/sdd/2026-12-03-emporio-mestre-entrega-6a-fechamento-financeiro/progress.md`
+  (fora do git): o ledger e o `git log` dizem qual tarefa está feita. Suítes
+  previstas `m173` a `m176`; migração `20261203160000_emporio_fechamento`.
+  **Próximo:** terminar a 6a (juiz Sonnet, `test:all`, autorização para
+  ensaio, migração, merge e push); depois 6b (econômico, retrato lido no
+  Resultado, C7), Entrega 7 e o juiz final em Opus 5.5. Agromax: confirma
+  loja "AGROMAX" e contas por CNPJ (Q421).
 - Em produção até 24/11 (e a frente de UX do Empório, ondas 1 a 7) (detalhe em `historico/2026-11.md`): lint zerado;
   decisões pendentes D1 a D7 (Q374 a Q386, `m129`); data da baixa (Q370 a
   Q373, `m127`); sobras sem a Agromax (`m128`); plano do GestãoClick A, B, C,
