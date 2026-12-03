@@ -268,7 +268,6 @@ async function main() {
     check("loja com lucro positivo ainda tem classes", soNeg.ok && soNeg.data.classes.length === 4);
     const vazia = await Rel.curvaAbcAction(db, dono, { from: `${hojeStr}`, to: hojeStr, establishment_id: A.loja, kind: "products", measure: "contribution" } as Dado);
     check("período sem vendas: itens e classes vazios, limits presente", vazia.ok && vazia.data.itens.length === 0 && vazia.data.classes.length === 0 && vazia.data.limits?.a === 70, j(vazia));
-    void It;
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));
