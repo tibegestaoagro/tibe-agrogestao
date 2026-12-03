@@ -51,27 +51,28 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Entrega 5 (conciliação, OFX fictícios): EM PRODUÇÃO desde 02/12**
   (migração `20261202190000_emporio_conciliacao` e merge `edd680ce`,
   autorizados; dívida 5.40). 2.98: ficam as duas contas (4c dentro de cada uma).
-  **Disco C: (02/12):** temporários, npm e Chrome de testes no D:. Falta o
-  usuário: exclusão do Defender e apagar as pastas velhas do C:.
+  **Disco C: (02/12):** temporários no D:; falta o usuário (Defender, pastas velhas).
   **Termo "carimbo" fora da tela: EM PRODUÇÃO desde 02/12** (merge
   `f13106a8`, autorizado; Vercel e CI verdes). Junto foram a limpeza da conta
   do seed numa passada e o `TIBE_CHROME_PERFIL`.
   **OFX real do Bradesco: EM PRODUÇÃO desde 02/12** (merge `afb50fc2`).
   Respostas da Agromax de 02/12: dívidas 2.98 a 2.103 e spec §11.
-  **Entrega 4c-1 (transferência entre empresas, devolução, posição; Q414 a
-  Q416): EM PRODUÇÃO desde 02/12** (migrações `20261203115900` e
-  `20261203120000` aplicadas no Neon e merge fast-forward de
-  `ambiente-e-proximas` na `main`, os dois autorizados; ensaio com ROLLBACK
-  limpo: 86 lançamentos intactos, nós 15 e 16 nas 3 contas; suítes `m161` a
-  `m163`; roteiro `emporio-entre-empresas` 82 ok; `test:all` 165/166, só a
-  `m121` do início do mês; juiz Sonnet 6/10, achado corrigido; dívida 5.41).
-  **Próximo:** 4c-2 (encontro de contas), 4c-3
-  (juros e multa desligados), Entrega 6 e Entrega 7 (ordem do usuário). A
-  Agromax ainda confirma loja "AGROMAX", contas por CNPJ e planilha
-  (mensagem à Laiza em 02/12; planilha: esperar a aprovação).
-- A frente de UX do Empório terminou: ondas 1 a 7 e os ajustes de 28/11 em
-  produção, nada sem merge (detalhe em `historico/2026-11.md`).
-- Em produção até 24/11 (detalhe em `historico/2026-11.md`): lint zerado;
+  **Entrega 4c-1 (entre empresas; Q414 a Q416): EM PRODUÇÃO desde 02/12**
+  (migrações `20261203115900` e `20261203120000` no Neon, merge commit
+  `00eac563`, autorizados; suítes `m161` a `m163`; dívida 5.41).
+  **Entrega 4c-1b (A receber por título e importação da planilha de centros;
+  Q421 a Q424): PRONTA na branch `ambiente-e-proximas`, falta migração no
+  Neon e merge** (migração `20261203130000_emporio_codigo_do_centro`, aplicada
+  só no Docker; suítes `m164` a `m166`; roteiro `emporio-centros-e-titulos`
+  0 falha, sabotagem 8 falhas; `test:all` 168/169, só a `m121` do início do
+  mês; juiz Sonnet 8/10, achados corrigidos; dívida 5.42). A Agromax sobe a
+  planilha na conta Da Mata pela tela; o agente não importa. Vão junto o hook
+  do python e a regra do juiz (commit `6ae58514`).
+  **Próximo:** 4c-2 (encontro de contas; Q417 a Q420 decididas, plano a
+  escrever, reaproveita a tabela por título), 4c-3 (juros e multa
+  desligados), Entrega 6 e Entrega 7 (ordem do usuário). Agromax: confirma
+  loja "AGROMAX" e contas por CNPJ (ela mesma ajusta pelas telas, Q421).
+- Em produção até 24/11 (e a frente de UX do Empório, ondas 1 a 7) (detalhe em `historico/2026-11.md`): lint zerado;
   decisões pendentes D1 a D7 (Q374 a Q386, `m129`); data da baixa (Q370 a
   Q373, `m127`); sobras sem a Agromax (`m128`); plano do GestãoClick A, B, C,
   D, H e paginação. Falta a Central do Milho editar as vendas 1, 2 e 4 e a

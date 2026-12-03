@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Recusa dois tipos de comando Bash, antes de rodarem.
+ * Recusa tres tipos de comando Bash, antes de rodarem: heredoc com escape,
+ * python sem script, e merge, push na main ou deploy sem a marca.
  *
  * Existe porque as regras equivalentes viviam em prosa no CLAUDE.md, no topo,
  * em negrito, e mesmo assim foram violadas. Em 2026-08-18 um heredoc com `\t` e
@@ -187,10 +188,71 @@ function precisaDeAutorizacao(cmd) {
   return null;
 }
 
+/**
+ * Python sem script: `python -` ou `python` sozinho.
+ *
+ * Em 2026-12-02 um `python3 -` rodado por subagente, sem stdin de verdade, caiu
+ * no REPL sem console e gravou o mesmo traceback em laco: 19 GB num unico
+ * arquivo de saida, e o disco C: ficou com 300 MB livres. O aviso no pedido nao
+ * bastou: outro subagente repetiu horas depois, mesmo avisado.
+ *
+ * Libera script em arquivo, `-c`, `-m`, `--version` e stdin vindo de arquivo
+ * (`python < x.py`). So olha segmento que COMECA com o python.
+ */
+const PYTHON = /^(?:\S*[\\/])?(?:python3?|py)(?:\.exe)?$/i;
+const OPCOES_COM_VALOR = new Set(["-W", "-X"]);
+
+function pythonSemScript(cmd) {
+  for (const seg of segmentos(cmd)) {
+    const partes = semAspas(seg).replace(/<<-?[\s\S]*$/, "").split(/\s+/).filter(Boolean);
+    const [prog, ...resto] = partes;
+    if (!prog || !PYTHON.test(prog)) continue;
+
+    let alvo = null;
+    for (let i = 0; i < resto.length; i++) {
+      const a = resto[i];
+      if (/^\d*>/.test(a)) {
+        if (/^\d*>>?$/.test(a)) i++;
+        continue;
+      }
+      if (a.startsWith("<")) {
+        alvo = "stdin de arquivo";
+        break;
+      }
+      if (a === "-") {
+        alvo = "-";
+        break;
+      }
+      if (/^-[cm]/.test(a) || /^(-V|--version|-h|--help)$/.test(a)) {
+        alvo = a;
+        break;
+      }
+      if (a.startsWith("-")) {
+        if (OPCOES_COM_VALOR.has(a)) i++;
+        continue;
+      }
+      alvo = a;
+      break;
+    }
+    if (alvo !== null && alvo !== "-") continue;
+
+    return (
+      "Bloqueado: python sem script (`python -` ou `python` sozinho).\n\n" +
+      "Em 2026-12-02 um `python3 -` sem stdin caiu no REPL sem console e " +
+      "gravou o mesmo erro em laco: 19 GB num arquivo so, e o disco C: ficou " +
+      "com 300 MB livres. Aconteceu duas vezes no mesmo dia, mesmo com aviso.\n\n" +
+      "Caminho certo: escreva o script num arquivo .py com a ferramenta Write " +
+      "(no scratchpad) e rode `python caminho/do/script.py`. Para uma linha so, " +
+      '`python -c "..."` tambem serve.'
+    );
+  }
+  return null;
+}
+
 const entrada = await lerEntrada();
 const cmd = entrada?.tool_input?.command;
 if (typeof cmd === "string" && cmd.length > 0) {
-  const motivo = heredocPerigoso(cmd) ?? precisaDeAutorizacao(cmd);
+  const motivo = heredocPerigoso(cmd) ?? pythonSemScript(cmd) ?? precisaDeAutorizacao(cmd);
   if (motivo) recusar(motivo);
 }
 process.exit(0);

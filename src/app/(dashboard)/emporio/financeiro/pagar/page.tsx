@@ -179,7 +179,7 @@ export default async function FinanceiroPagarPage({
         nomes.unshift(a.name);
         a = a.parent_id ? nomeDoCentro.get(a.parent_id) : undefined;
       }
-      return { id: c.id, rotulo: `${c.code} ${nomes.join(" > ")}${c.active ? "" : " (inativo)"}` };
+      return { id: c.id, rotulo: `${c.code_label ?? c.code} ${nomes.join(" > ")}${c.active ? "" : " (inativo)"}` };
     });
   const hojeIso = hojeEmBrasilia();
   const todasAsContas = contasRes.ok ? contasRes.data : [];

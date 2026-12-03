@@ -9,6 +9,7 @@ import { diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { garantirEstruturaDoEmporio } from "@/lib/emporio/estrutura";
 import { recusaDeTituloEntreEmpresas } from "@/lib/emporio/entre-empresas";
 import { proximoNumero } from "@/lib/emporio/numeracao";
+import { rotuloComNumero } from "@/lib/emporio/centros";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 
 /**
@@ -25,11 +26,12 @@ import type { Ator } from "@/lib/actions/emporio-catalogo";
 type Tx = Prisma.TransactionClient;
 type ActionFail = Extract<ActionResult<never>, { ok: false }>;
 type Tipo = "despesa" | "receita";
+type Natureza = "operacional" | "financeira" | "tributaria_resultado";
 
 export type ClassificacaoView = {
   valid_from: string;
   behavior: "fixo" | "variavel" | null;
-  nature: "operacional" | "financeira" | null;
+  nature: Natureza | null;
   recurring: boolean | null;
   cash: boolean | null;
 };
@@ -37,6 +39,8 @@ export type ClassificacaoView = {
 export type CentroView = {
   id: string;
   code: number;
+  /** C62: o código de texto da conta (ex.: 01.01.03); nulo quando não há. */
+  code_label: string | null;
   name: string;
   description: string | null;
   parent_id: string | null;
@@ -68,9 +72,10 @@ const POR_PAGINA_LANCAMENTOS = 50;
 
 const NAO_ACHADO = () => fail("NOT_FOUND", "Centro de custo não encontrado.", 404);
 
-type Linha = {
+export type Linha = {
   id: string;
   code: number;
+  code_label: string | null;
   name: string;
   description: string | null;
   parent_id: string | null;
@@ -97,11 +102,20 @@ function validarDescricao(v: unknown): ActionResult<string | null> {
   return ok(d || null);
 }
 
+/** C62: texto livre de até 20 caracteres, sem espaço nas pontas; vazio grava nulo. */
+function validarCodigo(v: unknown): ActionResult<string | null> {
+  if (v == null) return ok(null);
+  if (typeof v !== "string") return fail("VALIDATION_ERROR", "O código precisa ser um texto.", 422, "code_label");
+  const c = v.trim();
+  if (c.length > 20) return fail("VALIDATION_ERROR", "O código tem no máximo 20 caracteres.", 422, "code_label");
+  return ok(c || null);
+}
+
 const idTexto = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 
-async function lerTodos(tx: Tx): Promise<Map<string, Linha>> {
+export async function lerTodos(tx: Tx): Promise<Map<string, Linha>> {
   const linhas = await tx.emporioCostCenter.findMany({
-    select: { id: true, code: true, name: true, description: true, parent_id: true, sort_order: true, type: true, system_key: true, active: true },
+    select: { id: true, code: true, code_label: true, name: true, description: true, parent_id: true, sort_order: true, type: true, system_key: true, active: true },
     orderBy: [{ sort_order: "asc" }, { id: "asc" }],
   });
   return new Map(linhas.map((l) => [l.id, l as Linha]));
@@ -125,7 +139,7 @@ function comDescendentes(todos: Map<string, Linha>, id: string): Linha[] {
 }
 
 /** O dia de hoje em Brasília, como data de calendário (meia-noite UTC), comparável com `valid_from`. */
-function hojeEmData(): Date {
+export function hojeEmData(): Date {
   return dataCalendario(diaIsoEmBrasilia(new Date()));
 }
 
@@ -159,6 +173,7 @@ async function carregarViews(tx: Tx): Promise<CentroView[]> {
     saida.push({
       id: c.id,
       code: c.code,
+      code_label: c.code_label,
       name: c.name,
       description: c.description,
       parent_id: c.parent_id,
@@ -194,7 +209,7 @@ export async function listarArvoreAction(
 }
 
 /** O pai aceita um filho novo (criar ou mover): não é nó de sistema com chave, está ativo e não tem lançamentos. */
-async function exigirPaiQueAceita(tx: Tx, pai: Linha, semChecarLancamentos = false): Promise<ActionFail | null> {
+export async function exigirPaiQueAceita(tx: Tx, pai: Linha, semChecarLancamentos = false): Promise<ActionFail | null> {
   if (pai.system_key !== null) {
     return fail("SYSTEM_NODE", "Este centro é do sistema e não recebe subcentros.", 409, "parent_id") as ActionFail;
   }
@@ -278,11 +293,16 @@ export async function editarCentroAction(
   db: TenantPrismaClient,
   ator: Ator,
   id: string,
-  input: { name?: string; description?: string | null },
+  input: { name?: string; description?: string | null; code_label?: string | null },
 ): Promise<ActionResult<CentroView>> {
   const neg = await exigir(db, ator, "dinheiro", "mudar um centro de custo");
   if (neg) return neg;
-  const data: { name?: string; description?: string | null } = {};
+  const data: { name?: string; description?: string | null; code_label?: string | null } = {};
+  if (input?.code_label !== undefined) {
+    const c = validarCodigo(input.code_label);
+    if (!c.ok) return c;
+    data.code_label = c.data;
+  }
   if (input?.name !== undefined) {
     const nome = validarNome(input.name);
     if (!nome.ok) return nome;
@@ -297,6 +317,10 @@ export async function editarCentroAction(
     await garantirEstruturaDoEmporio(tx);
     const atual = (await lerTodos(tx)).get(id);
     if (!atual) return NAO_ACHADO();
+    if (data.code_label) {
+      const outro = await tx.emporioCostCenter.findFirst({ where: { code_label: data.code_label, id: { not: id } }, select: { id: true } });
+      if (outro) return fail("CODE_TAKEN", `Já existe um centro de custo com o código ${data.code_label}.`, 409, "code_label");
+    }
     if (Object.keys(data).length > 0) {
       await tx.emporioCostCenter.update({ where: { id }, data });
       await registrarNoHistorico(tx, ator, {
@@ -305,9 +329,13 @@ export async function editarCentroAction(
         target_id: id,
         summary: `Editou o centro de custo ${atual.code} ${atual.name}`,
         changes: diferencas(
-          { name: atual.name, description: atual.description },
-          { name: data.name ?? atual.name, description: data.description !== undefined ? data.description : atual.description },
-          { name: "Nome", description: "Descrição" },
+          { name: atual.name, description: atual.description, code_label: atual.code_label },
+          {
+            name: data.name ?? atual.name,
+            description: data.description !== undefined ? data.description : atual.description,
+            code_label: data.code_label !== undefined ? data.code_label : atual.code_label,
+          },
+          { name: "Nome", description: "Descrição", code_label: "Código" },
         ),
       });
     }
@@ -350,9 +378,8 @@ export async function moverCentroAction(
         "parent_id",
       );
     }
-    if (no.system_key !== null && destino.parent_id !== null) {
-      return fail("SYSTEM_NODE", "Este centro é do sistema: só pode ficar direto na raiz do tipo dele.", 409, "parent_id");
-    }
+    // C64: o nó de sistema pode morar dentro de um grupo do mesmo tipo (a verificação de tipo acima já vale);
+    // o destino que não aceita filhos (outro nó de sistema, inativo, com lançamentos) é recusado por exigirPaiQueAceita.
     const mesmoPai = destino.id === no.parent_id;
     const recusa = await exigirPaiQueAceita(tx, destino, mesmoPai);
     if (recusa) return recusa;
@@ -446,6 +473,11 @@ export async function definirAtivoAction(
     }
     if (no.active !== ativo) {
       const alvo = ativo ? [no] : comDescendentes(todos, id).filter((c) => c.active);
+      // C64: o nó de sistema pode morar dentro de um grupo, e inativar o grupo o levaria junto sem a tela poder reativá-lo.
+      const doSistema = ativo ? undefined : alvo.find((c) => c.system_key !== null);
+      if (doSistema) {
+        return fail("SYSTEM_NODE", `Dentro deste centro está o centro do sistema ${doSistema.name}: mova-o para fora antes de inativar.`, 409, "active");
+      }
       await tx.emporioCostCenter.updateMany({ where: { id: { in: alvo.map((c) => c.id) } }, data: { active: ativo } });
       await registrarNoHistorico(tx, ator, {
         action: ativo ? "centro_de_custo.reativar" : "centro_de_custo.inativar",
@@ -459,9 +491,9 @@ export async function definirAtivoAction(
 }
 
 const COMPORTAMENTOS = ["fixo", "variavel"] as const;
-const NATUREZAS = ["operacional", "financeira"] as const;
+const NATUREZAS = ["operacional", "financeira", "tributaria_resultado"] as const;
 
-function diaValido(v: unknown): Date | null {
+export function diaValido(v: unknown): Date | null {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
   const t = Date.parse(`${v}T00:00:00Z`);
   return Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== v ? null : new Date(t);
@@ -474,7 +506,7 @@ export async function classificarCentroAction(
   input: {
     valid_from: string;
     behavior?: "fixo" | "variavel" | null;
-    nature?: "operacional" | "financeira" | null;
+    nature?: Natureza | null;
     recurring?: boolean | null;
     cash?: boolean | null;
   },
@@ -491,7 +523,7 @@ export async function classificarCentroAction(
     return fail("VALIDATION_ERROR", "Escolha fixo ou variável.", 422, "behavior");
   }
   if (nature !== null && !NATUREZAS.includes(nature)) {
-    return fail("VALIDATION_ERROR", "Escolha operacional ou financeira.", 422, "nature");
+    return fail("VALIDATION_ERROR", "Escolha operacional, financeira ou tributária sobre resultado.", 422, "nature");
   }
   if (recurring !== null && typeof recurring !== "boolean") return fail("VALIDATION_ERROR", "Informe sim ou não.", 422, "recurring");
   if (cash !== null && typeof cash !== "boolean") return fail("VALIDATION_ERROR", "Informe sim ou não.", 422, "cash");
@@ -575,7 +607,7 @@ export async function lancamentosDoCentroAction(
 
 export type LancamentoReclassificadoView = {
   id: string;
-  cost_center: { id: string; code: number; name: string };
+  cost_center: { id: string; code: number; code_label: string | null; name: string };
 };
 
 /** Só o lançamento do Empório: o da fazenda não tem subcentro e nunca passa por aqui. */
@@ -600,7 +632,7 @@ export async function reclassificarLancamentoAction(
   return runSerializableTenantTransaction(db, async (tx): Promise<ActionResult<LancamentoReclassificadoView>> => {
     const lanc = await tx.financialEntry.findFirst({
       where: { id: entryId, related_module: "emporio" },
-      select: { id: true, entry_type: true, category: true, establishment_id: true, emporio_manual_description: true, emporio_cost_center: { select: { code: true, name: true } } },
+      select: { id: true, entry_type: true, category: true, establishment_id: true, emporio_manual_description: true, emporio_cost_center: { select: { code: true, code_label: true, name: true } } },
     });
     if (!lanc) return NAO_E_LANCAMENTO();
     // C55: o título entre empresas fica no nó de sistema; sair dele o faria contar nos relatórios por centro.
@@ -608,17 +640,17 @@ export async function reclassificarLancamentoAction(
     if (entreEmpresas) return entreEmpresas;
     const recusa = await exigirFolhaAtiva(tx, centroId, lanc.entry_type === "expense" ? "despesa" : "receita");
     if (recusa) return recusa;
-    const novo = await tx.emporioCostCenter.findFirstOrThrow({ where: { id: centroId }, select: { id: true, code: true, name: true } });
-    const antes = lanc.emporio_cost_center ? `${lanc.emporio_cost_center.code} ${lanc.emporio_cost_center.name}` : null;
-    if (antes !== `${novo.code} ${novo.name}`) {
+    const novo = await tx.emporioCostCenter.findFirstOrThrow({ where: { id: centroId }, select: { id: true, code: true, code_label: true, name: true } });
+    const antes = lanc.emporio_cost_center ? rotuloComNumero(lanc.emporio_cost_center) : null;
+    if (antes !== rotuloComNumero(novo)) {
       await tx.financialEntry.update({ where: { id: lanc.id }, data: { emporio_cost_center_id: novo.id, updated_by_user_id: ator.id } });
       await registrarNoHistorico(tx, ator, {
         action: "lancamento.reclassificar",
         establishment_id: lanc.establishment_id,
         target_type: "lancamento",
         target_id: lanc.id,
-        summary: `Mudou o centro de custo de ${lanc.emporio_manual_description ?? lanc.category ?? "um lançamento"} para ${novo.code} ${novo.name}`,
-        changes: [{ campo: "Centro de custo", antes, depois: `${novo.code} ${novo.name}` }],
+        summary: `Mudou o centro de custo de ${lanc.emporio_manual_description ?? lanc.category ?? "um lançamento"} para ${rotuloComNumero(novo)}`,
+        changes: [{ campo: "Centro de custo", antes, depois: rotuloComNumero(novo) }],
       });
     }
     return ok({ id: lanc.id, cost_center: novo });
@@ -628,7 +660,7 @@ export async function reclassificarLancamentoAction(
 export type ExcecaoView = {
   id: string;
   behavior: "fixo" | "variavel" | null;
-  nature: "operacional" | "financeira" | null;
+  nature: Natureza | null;
   recurring: boolean | null;
   cash: boolean | null;
   reason: string | null;
@@ -647,7 +679,7 @@ export async function sobrescreverClassificacaoAction(
   entryId: string,
   input: {
     behavior?: "fixo" | "variavel" | null;
-    nature?: "operacional" | "financeira" | null;
+    nature?: Natureza | null;
     recurring?: boolean | null;
     cash?: boolean | null;
     reason?: string;
@@ -667,7 +699,7 @@ export async function sobrescreverClassificacaoAction(
     if (!motivo) return fail("VALIDATION_ERROR", "Diga o motivo da exceção.", 422, "reason");
     if (motivo.length > 500) return fail("VALIDATION_ERROR", "O motivo pode ter até 500 letras.", 422, "reason");
     if (behavior !== null && !COMPORTAMENTOS.includes(behavior)) return fail("VALIDATION_ERROR", "Escolha fixo ou variável.", 422, "behavior");
-    if (nature !== null && !NATUREZAS.includes(nature)) return fail("VALIDATION_ERROR", "Escolha operacional ou financeira.", 422, "nature");
+    if (nature !== null && !NATUREZAS.includes(nature)) return fail("VALIDATION_ERROR", "Escolha operacional, financeira ou tributária sobre resultado.", 422, "nature");
     if (recurring !== null && typeof recurring !== "boolean") return fail("VALIDATION_ERROR", "Informe sim ou não.", 422, "recurring");
     if (cash !== null && typeof cash !== "boolean") return fail("VALIDATION_ERROR", "Informe sim ou não.", 422, "cash");
     if (behavior === null && nature === null && recurring === null && cash === null) {

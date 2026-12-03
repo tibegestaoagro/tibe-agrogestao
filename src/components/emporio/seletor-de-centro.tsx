@@ -16,7 +16,7 @@ export type AriaDoCampo = {
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-type Opcao = { id: string; code: number; name: string; caminho: string; pais: string };
+type Opcao = { id: string; code: number; code_label: string | null; name: string; caminho: string; pais: string };
 
 /** As folhas ativas do tipo, cada uma com o caminho "Despesas > Pessoal > Salários". */
 function opcoesDaArvore(centros: CentroView[], tipo: "despesa" | "receita"): Opcao[] {
@@ -38,6 +38,7 @@ function opcoesDaArvore(centros: CentroView[], tipo: "despesa" | "receita"): Opc
       return {
         id: c.id,
         code: c.code,
+        code_label: c.code_label,
         name: c.name,
         caminho: nomes.join(" > "),
         pais: nomes.slice(0, -1).join(" > "),
@@ -101,7 +102,7 @@ export function SeletorDeCentro({
   const visiveis = useMemo(() => {
     const t = semAcento(termo.trim());
     if (!t) return opcoes;
-    return opcoes.filter((o) => semAcento(`${o.code} ${o.name} ${o.caminho}`).includes(t));
+    return opcoes.filter((o) => semAcento(`${o.code} ${o.code_label ?? ""} ${o.name} ${o.caminho}`).includes(t));
   }, [opcoes, termo]);
 
   function escolher(novo: string) {
@@ -119,7 +120,7 @@ export function SeletorDeCentro({
     : centros === null
       ? "Carregando os subcentros..."
       : escolhida
-        ? `${escolhida.code} ${escolhida.caminho}`
+        ? `${escolhida.code_label ?? escolhida.code} ${escolhida.caminho}`
         : value
           ? "Subcentro que não aceita mais lançamento: escolha outro"
           : opcional
@@ -212,7 +213,7 @@ export function SeletorDeCentro({
                   )}
                 >
                   <span className="font-medium">
-                    {o.code} {o.name}
+                    {o.code_label ?? o.code} {o.name}
                   </span>
                   <span className="text-xs text-texto-secundario">{o.pais}</span>
                 </button>

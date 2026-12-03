@@ -42,6 +42,7 @@ export default async function FinanceiroReceberPage({
     aba?: string;
     faixa?: string;
     situacao?: string;
+    modo?: string;
   }>;
 }) {
   const user = await requireFeaturePage("emporio");
@@ -55,7 +56,10 @@ export default async function FinanceiroReceberPage({
     aba: abaDaUrl,
     faixa: faixaDaUrl = "",
     situacao: situacaoDaUrl = "",
+    modo: modoDaUrl,
   } = await searchParams;
+  // C73: o A receber por título é a vista padrão do Fiado; `?modo=cliente` traz a por cliente.
+  const modo = modoDaUrl === "cliente" ? "cliente" : "titulo";
   const situacao = SITUACOES_DO_CHEQUE.find((s) => s.valor === situacaoDaUrl)?.valor ?? "";
   const ver = verDoReceber(verDaUrl);
   const aba = abaDoReceber(abaDaUrl, chequesDaUrl);
@@ -132,6 +136,17 @@ export default async function FinanceiroReceberPage({
     if (ver) q.set("ver", ver);
     if (deDaUrl) q.set("de", deDaUrl);
     if (ateDaUrl) q.set("ate", ateDaUrl);
+    if (modo === "cliente") q.set("modo", "cliente");
+    const qs = q.toString();
+    return qs ? `${CAMINHO}?${qs}` : CAMINHO;
+  };
+  // Alterna a vista do Fiado e preserva o recorte e o período.
+  const hrefDoModo = (valor: "titulo" | "cliente") => {
+    const q = new URLSearchParams();
+    if (ver) q.set("ver", ver);
+    if (deDaUrl) q.set("de", deDaUrl);
+    if (ateDaUrl) q.set("ate", ateDaUrl);
+    if (valor === "cliente") q.set("modo", "cliente");
     const qs = q.toString();
     return qs ? `${CAMINHO}?${qs}` : CAMINHO;
   };
@@ -163,7 +178,7 @@ export default async function FinanceiroReceberPage({
         <ResumoFaixa
           ativo={ver}
           caminho={CAMINHO}
-          params={{ aba: abaParam, faixa: faixa || undefined, de: periodo.de, ate: periodo.ate }}
+          params={{ aba: abaParam, faixa: faixa || undefined, de: periodo.de, ate: periodo.ate, modo: modo === "cliente" ? "cliente" : undefined }}
           cartoes={[
             { chave: "vencido", rotulo: "Vencido", ...dadosRes.data.summary.overdue, alerta: true },
             { chave: "hoje", rotulo: "Vence hoje", ...dadosRes.data.summary.due_today },
@@ -188,7 +203,7 @@ export default async function FinanceiroReceberPage({
           ]}
         />
       )}
-      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ aba: abaParam, ver: ver ?? undefined, faixa: faixa || undefined }} />
+      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ aba: abaParam, ver: ver ?? undefined, faixa: faixa || undefined, modo: modo === "cliente" ? "cliente" : undefined }} />
 
       {!dadosRes.ok ? (
         <EmptyState titulo="Não foi possível ler o que receber">{dadosRes.message}</EmptyState>
@@ -221,6 +236,8 @@ export default async function FinanceiroReceberPage({
           padraoId={padraoId}
           previsoes={previsoes}
           situacao={situacao}
+          modo={modo}
+          hrefsDoModo={{ titulo: hrefDoModo("titulo"), cliente: hrefDoModo("cliente") }}
           repassados={repassadosRes?.ok ? repassadosRes.data : []}
           dados={dadosRes.data}
           papel={papel}

@@ -378,6 +378,38 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
 
+### 5.42 Empório, Documento Mestre entrega 4c-1b (A receber por título e importação de centros): o que ficou para depois
+
+Triados em 02/12/2026 (juiz Sonnet 8/10, três achados corrigidos antes do
+merge: código no filtro de A pagar, desconto conferido pelo principal abatido,
+código de nó de sistema ocupado por centro comum). Plano
+`2026-12-02-emporio-mestre-entrega-4c1b-titulos-e-centros.md` (C62 a C77,
+Q421 a Q424).
+
+- **A maquininha (Stone, Cielo, Mercado Pago) não tem empresa nem conta de
+  recebimento** (C77). A pergunta à Agromax "cada uma recebe em qual
+  empresa?" não tem onde ser respondida no sistema. Decidir com o usuário se
+  entra numa entrega.
+- A vista por título do A receber não tem Prever, Cancelar conta nem receber
+  com vários meios: ficam na vista por cliente (`?modo=cliente`), e a tela
+  avisa.
+- Títulos de lojas diferentes não se recebem juntos (o recebimento tem uma loja
+  por pedido); a tela desliga o botão. A mistura de lojas, a ordenação por
+  clique e a busca de título não foram vistas no navegador (o cenário tem uma
+  loja), nem PIX, desconto e encargos por título.
+- Importação: a ordem dos irmãos sai fora da ordem da planilha quando o filho
+  vem antes do pai; a classificação de um nó de sistema na mesma data de
+  vigência é sobrescrita (campos vazios inclusive); a linha pulada (sem Código
+  e sem Descrição) não é informada; o rótulo desligado diz "Importar 0
+  centros".
+- Faltam testes: corrida de dois PATCH com o mesmo código (hoje vira retry
+  serializável ou `DUPLICATE` sem campo), pai da conta com lançamentos na
+  prévia, P2002 de `code_label` no meio da importação, teto de 1.000 linhas na
+  leitura; o teste da data padrão da importação é tautológico e o do
+  `issued_on` só discrimina entre 21h e 24h de Brasília.
+- A prévia da importação no celular (a coluna de motivo desce para baixo da
+  descrição) não foi vista em aparelho.
+
 ### 5.41 Empório, Documento Mestre entrega 4c-1 (entre empresas): o que ficou para depois
 
 Triados em 02/12/2026 (juiz Sonnet 6/10, um achado corrigido antes do merge:

@@ -150,7 +150,8 @@ async function main() {
     check("mover para pai inativo: 409 PARENT_INACTIVE", erroDe(await mover(idCond, idInativa), 409, "parent_id", "PARENT_INACTIVE"));
     check("mover despesa para a raiz Receitas: 409 TYPE_MISMATCH", erroDe(await mover(idCond, raizR.id), 409, "parent_id", "TYPE_MISMATCH"));
     check("mover para dentro de folha com lançamento: 409 HAS_ENTRIES", erroDe(await mover(idCond, idEmb), 409, "parent_id", "HAS_ENTRIES"));
-    check("mover nó de sistema para fora da raiz: 409 SYSTEM_NODE", erroDe(await mover(l0[1].id, idVar), 409, "parent_id", "SYSTEM_NODE"));
+    // C64 (Entrega 4c-1b): o nó de sistema pode ir para dentro de um grupo; o que segue recusado é outro nó de sistema como destino.
+    check("mover nó de sistema para dentro de outro nó de sistema: 409 SYSTEM_NODE", erroDe(await mover(l0[1].id, l0[2].id), 409, "parent_id", "SYSTEM_NODE"));
     check("mover a raiz: 409 SYSTEM_NODE", erroDe(await mover(raizD.id, idVar), 409, "parent_id", "SYSTEM_NODE"));
     const volta = await mover(l0[1].id, raizD.id);
     check("nó de sistema pode ir para o fim da própria raiz: 200", volta.status === 200 && volta.corpo.data.parent_id === raizD.id, `${volta.status} ${j(volta.corpo)}`);

@@ -304,6 +304,17 @@ const CASOS_HOOK: [string, Record<string, unknown>, number, string][] = [
     "merge com a marca de autorizacao explicita",
   ],
   ["guarda-bash.mjs", { command: "git merge higiene-instrucoes" }, 2, "merge sem a marca"],
+  // Python sem script: em 2026-12-02 virou REPL em laco e encheu o disco C:.
+  ["guarda-bash.mjs", { command: "python3 - <<'EOF'\nprint(1)\nEOF" }, 2, "python - com heredoc"],
+  ["guarda-bash.mjs", { command: "cd x && python - 2>/dev/null || echo nopython" }, 2, "python - depois de &&"],
+  ["guarda-bash.mjs", { command: "python" }, 2, "python sozinho"],
+  ["guarda-bash.mjs", { command: "python -I 2>/dev/null" }, 2, "python so com opcao e redirecao"],
+  ["guarda-bash.mjs", { command: "python scripts/x.py" }, 0, "python com script"],
+  ["guarda-bash.mjs", { command: "python -I D:/tmp/x.py arg" }, 0, "python com opcao e script"],
+  ["guarda-bash.mjs", { command: `python -c "print(1)"` }, 0, "python -c"],
+  ["guarda-bash.mjs", { command: "py -m pip --version" }, 0, "python -m"],
+  ["guarda-bash.mjs", { command: "python < scripts/x.py" }, 0, "script pelo stdin, vindo de arquivo"],
+  ["guarda-bash.mjs", { command: "grep -rn 'python -' docs/" }, 0, "procurar por python - num arquivo"],
   ["guarda-escrita.mjs", { content: `frase ${TRAVESSAO} com travessao` }, 2, "Write com travessao"],
   ["guarda-escrita.mjs", { content: "frase limpa" }, 0, "Write limpo"],
   [

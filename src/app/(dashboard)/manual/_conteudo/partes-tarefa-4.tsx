@@ -52,7 +52,7 @@ export function ParteDeDinheiro() {
         passos={[
           <>Abra <strong>Dinheiro</strong> e <strong>A receber</strong>. No alto, quatro cartões somam <strong>Vencido</strong>, <strong>Vence hoje</strong>, <strong>A vencer</strong> e <strong>Recebido no período</strong>. Clique num deles para filtrar a aba aberta.</>,
           <>Abaixo do período (escolha um atalho ou use <strong>Escolher</strong>, com <strong>De</strong> e <strong>Até</strong>), ficam as cinco abas: <strong>Fiado</strong>, <strong>Cheques</strong>, <strong>Boletos</strong>, <strong>Cartões</strong> e <strong>Vencidos</strong>. Cada nome traz o total da aba.</>,
-          <>Em <strong>Fiado</strong>, digite o nome, o CPF ou o telefone em <strong>Buscar cliente</strong> para achar quem deve. Na linha do cliente, clique em <strong>Receber</strong>. Digite o valor (pode ser parcial) e escolha a loja que recebe. O Financeiro recebe só por Pix, na conta da loja; o dinheiro em espécie entra na gaveta, com o Vendedor ou o Caixa. A entrada aparece no extrato da conta como <strong>Fiado recebido</strong>. Se o recebimento foi lançado por engano, o Dono, o Gerente geral e o Financeiro o estornam na ficha do cliente, em <strong>Recebimentos</strong>: veja <Link className="underline" href={`${B}/fiado#estornar-recebimento`}>Fiado</Link>.</>,
+          <>Em <strong>Fiado</strong>, a lista abre por título (veja <Link className="underline" href={`${B}/dinheiro#receber-por-titulo`}>Receber por título</Link>). Na vista <strong>Por cliente</strong>, digite o nome, o CPF ou o telefone em <strong>Buscar cliente</strong> para achar quem deve. Na linha do cliente, clique em <strong>Receber</strong>. Digite o valor (pode ser parcial) e escolha a loja que recebe. O Financeiro recebe só por Pix, na conta da loja; o dinheiro em espécie entra na gaveta, com o Vendedor ou o Caixa. A entrada aparece no extrato da conta como <strong>Fiado recebido</strong>. Se o recebimento foi lançado por engano, o Dono, o Gerente geral e o Financeiro o estornam na ficha do cliente, em <strong>Recebimentos</strong>: veja <Link className="underline" href={`${B}/fiado#estornar-recebimento`}>Fiado</Link>.</>,
           <>Em <strong>Cheques</strong>, cada cheque passa por recebido, depositado, compensado ou devolvido, e pode ser reapresentado (o banco devolveu e vai apresentar de novo) ou repassado a um fornecedor. O cheque com o selo <strong>A completar</strong> ainda não tem banco, agência, conta, número, emitente, CPF ou CNPJ do emitente ou bom para: clique em <strong>Completar</strong>. Ele não se deposita nem se repassa enquanto falta dado. As ações <strong>Devolução temporária</strong>, <strong>Voltou de vez</strong> e <strong>Repassado voltou</strong> estão em <Link className="underline" href={`${B}/caixa#cartao-e-cheques`}>Cartão a receber e cheques</Link>.</>,
           <>Em <strong>Boletos</strong>, filtre por <strong>Abertos</strong>, <strong>Vencidos</strong>, <strong>Pagos</strong> ou <strong>No fiado</strong>. Quando o banco pagar, clique em <strong>Boleto pago</strong>. Se o cliente não pagou, clique em <strong>Mandar para o fiado</strong>.</>,
           <>Em <strong>Cartões</strong>, cada parcela mostra a bandeira, a data e o líquido, com um estado: <strong>Prevista</strong>, <strong>A conferir</strong>, <strong>Atrasada</strong> ou <strong>Conferida</strong>. É aqui que se antecipa e que se confere o cartão (veja abaixo).</>,
@@ -74,6 +74,35 @@ export function ParteDeDinheiro() {
         ]}
       >
         <Figura id="financeiro-cobranca" />
+      </Tarefa>
+
+      <Subtitulo id="receber-por-titulo">Receber por título</Subtitulo>
+      <Tarefa
+        paraQueServe="Receber o título certo: marcar na lista a venda, a parcela ou a conta que o cliente pagou, e dar baixa só nela. É do Dono, do Gerente geral, do Financeiro e de quem recebe na loja."
+        passos={[
+          <>Em <strong>A receber</strong>, na aba <strong>Fiado</strong>, a lista já abre <strong>Por título</strong>: uma linha para cada venda no fiado, cada parcela de acordo e cada conta a receber, com <strong>Documento</strong>, <strong>Emissão</strong>, <strong>Vencimento</strong>, <strong>Cliente</strong>, <strong>Loja</strong>, <strong>Valor</strong>, <strong>Recebido</strong>, <strong>Em aberto</strong> e <strong>Situação</strong> (Vencido, Vence hoje ou A vencer). A lista abre pelo vencimento mais antigo. Clique no nome de uma coluna para ordenar, e de novo para inverter.</>,
+          <>Em <strong>Buscar título</strong>, digite o cliente, o CPF ou CNPJ, o telefone ou o número da venda. Os cartões do alto (<strong>Vencido</strong>, <strong>Vence hoje</strong>, <strong>A vencer</strong>) e a loja do topo também valem aqui. No rodapé, <strong>Total em aberto</strong> soma a lista e <strong>Marcado</strong> soma o que você marcou.</>,
+          <>Marque a caixinha de cada título que o cliente pagou (ou a do cabeçalho, para marcar todos). Clique em <strong>Receber os marcados</strong>. Cada título aparece com o valor <strong>Em aberto</strong> já digitado. Para receber só uma parte de um título, digite o valor menor: ele fica parcial, com o resto em aberto. Quem pode dar desconto vê, em cada título, <strong>Desconto e encargos deste título</strong>.</>,
+          <>Escolha <strong>Como pagaram</strong>, a <strong>Loja que recebe</strong> e, no dinheiro, o caixa. Clique em <strong>Receber</strong>. O dinheiro abate exatamente os títulos marcados: marcar só a venda mais nova deixa a mais antiga do mesmo cliente intacta. Para desfazer, estorne o recebimento inteiro.</>,
+          <>Para ver tudo de um cliente numa linha só, ou para prever data, cancelar conta ou receber com vários meios, clique em <strong>Por cliente</strong>, acima da lista. O endereço dessa vista termina em <code>?modo=cliente</code>, e <strong>Por título</strong> volta à lista de títulos.</>,
+        ]}
+        problemas={[
+          {
+            quando: "O botão Receber os marcados está desligado e aparece “Marque títulos de uma loja só.”",
+            fazer: "O recebimento entra numa loja só. Desmarque os títulos de uma das lojas e receba em duas vezes.",
+          },
+          {
+            quando: "“... o valor passa do que falta”, embaixo de Valor a receber por título",
+            fazer: "O valor digitado é maior que o Em aberto daquele título. Digite no máximo o que falta. Só quem pode dar desconto passa do aberto, e é pelo campo Desconto e encargos.",
+          },
+          {
+            quando: "A conta a receber de um cliente aparece uma vez só, e a de “outro” também",
+            fazer: "É assim mesmo: cada título aparece uma única vez, tenha cliente ou não. O Total em aberto da lista é o do fiado dos clientes mais as contas avulsas sem cliente.",
+          },
+        ]}
+      >
+        <Figura id="receber-por-titulo" />
+        <Figura id="receber-titulos-marcados" />
       </Tarefa>
 
       <Subtitulo id="conta-a-receber">Conta a receber manual</Subtitulo>

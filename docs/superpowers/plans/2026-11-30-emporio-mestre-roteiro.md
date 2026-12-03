@@ -31,8 +31,8 @@ segunda a sexta com feriados, ABC 80/15/5).
   duplo.
 - Suíte escrita **da spec** (agente `prova-suite`), em paralelo à
   implementação, com número livre a partir de `m137`. Roteiro de navegador em
-  `scripts/navegador/`, provado nos dois sentidos. Juiz (`prova-juiz`) sobre
-  o range de commits. Manual (`/manual`) e figuras atualizados quando a tela
+  `scripts/navegador/`, provado nos dois sentidos. Juiz (`prova-juiz`, em
+  Sonnet) sobre o range de commits da entrega. Manual (`/manual`) e figuras atualizados quando a tela
   muda.
 - `tsc`, `lint`, `npm run check`, `npm run test:docs-api` e `npm run test:all`
   limpos antes de pedir merge. Merge e push na `main` só com autorização na
@@ -159,6 +159,15 @@ deduções 500, CMV 6.000, variáveis 500: receita líquida 9.500, lucro bruto
 180.000 + complemento 220.000, contribuição 25%, vendas 1.000.000: equilíbrio
 1.600.000, restante 600.000, DRE inalterada); o que falta de regra aparece como
 "não informado", nunca como zero.
+
+## Juiz final, em Opus 5.5
+
+Decisão do usuário em 02/12/2026: cada entrega tem o seu juiz em Sonnet, e
+depois da última onda planejada (Entrega 7, com 4c-2, 4c-3 e 6 já em
+produção) roda um juiz em Opus 5.5 (`claude-opus-5-5`) sobre o range
+inteiro do Documento Mestre, do primeiro commit da Entrega 1 ao último da 7,
+contra a spec inteira. Os achados dele entram numa onda única de correção,
+como nas entregas.
 
 ## O teste H do documento
 

@@ -10,7 +10,7 @@ import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 const schema = z.object({
   valid_from: z.string({ error: "Informe a data de início (AAAA-MM-DD)." }),
   behavior: z.enum(["fixo", "variavel"], { error: "Escolha fixo ou variável." }).nullish(),
-  nature: z.enum(["operacional", "financeira"], { error: "Escolha operacional ou financeira." }).nullish(),
+  nature: z.enum(["operacional", "financeira", "tributaria_resultado"], { error: "Escolha operacional, financeira ou tributária sobre resultado." }).nullish(),
   recurring: z.boolean({ error: "Informe sim ou não." }).nullish(),
   cash: z.boolean({ error: "Informe sim ou não." }).nullish(),
 });

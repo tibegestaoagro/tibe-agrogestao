@@ -21,7 +21,7 @@ const HERDA = "__herda__";
 
 export type ExcecaoAtual = {
   behavior: "fixo" | "variavel" | null;
-  nature: "operacional" | "financeira" | null;
+  nature: "operacional" | "financeira" | "tributaria_resultado" | null;
   recurring: boolean | null;
   cash: boolean | null;
   reason: string | null;
@@ -157,6 +157,7 @@ export function ExcecaoForm({ entryId, atual }: { entryId: string; atual: Exceca
               <SelectItem value={HERDA}>Usar a do subcentro</SelectItem>
               <SelectItem value="operacional">Operacional</SelectItem>
               <SelectItem value="financeira">Financeira</SelectItem>
+              <SelectItem value="tributaria_resultado">Tributária sobre resultado</SelectItem>
             </SelectContent>
           </Select>
         )}

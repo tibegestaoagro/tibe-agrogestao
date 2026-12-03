@@ -1436,13 +1436,13 @@ export const GROUPS: Group[] = [
         description: "Muda o subcentro de um lançamento do Empório (despesa ou receita; a `category` não muda). Exige folha ativa do mesmo tipo do lançamento: sem `cost_center_id` ou inexistente, 422; com subcentros, 409 `NOT_A_LEAF`; inativo, 409 `COST_CENTER_INACTIVE`; tipo errado, 409 `TYPE_MISMATCH` (todas em `cost_center_id`). Lançamento que não é do Empório ou de outra conta: 404. Grava no Histórico (`lancamento.reclassificar`).",
         request: `{ "cost_center_id": "cl..." }`,
         response: `200
-{ "data": { "id": "cl...", "cost_center": { "id": "cl...", "code": 15, "name": "Aluguel" } }, "meta": {} }`,
+{ "data": { "id": "cl...", "cost_center": { "id": "cl...", "code": 15, "code_label": null, "name": "Aluguel" } }, "meta": {} }`,
       },
       {
         method: "PUT",
         path: "/api/v1/emporio/payables/:id/classification-override",
         auth: "Sessão · emporio:write · Financeiro, Gerente geral e Dono (os outros papéis: 403)",
-        description: "Exceção individual na classificação de uma despesa (o padrão do subcentro não muda). Cada chamada regrava `behavior` (`fixo`/`variavel`), `nature` (`operacional`/`financeira`), `recurring` e `cash`; o que não vem fica nulo e herda do subcentro. `reason` é obrigatório (422 `reason`), e ao menos um dos quatro precisa vir (422 `behavior`). Guarda quem abriu a exceção e quando (`by_user_id`, `at`). `{ \"limpar\": true }` volta ao padrão (sem `reason`). Receita: 409 `TYPE_MISMATCH` em `entry_id`. Grava no Histórico (`lancamento.excecao`, `lancamento.excecao_limpar`).",
+        description: "Exceção individual na classificação de uma despesa (o padrão do subcentro não muda). Cada chamada regrava `behavior` (`fixo`/`variavel`), `nature` (`operacional`/`financeira`/`tributaria_resultado`), `recurring` e `cash`; o que não vem fica nulo e herda do subcentro. `reason` é obrigatório (422 `reason`), e ao menos um dos quatro precisa vir (422 `behavior`). Guarda quem abriu a exceção e quando (`by_user_id`, `at`). `{ \"limpar\": true }` volta ao padrão (sem `reason`). Receita: 409 `TYPE_MISMATCH` em `entry_id`. Grava no Histórico (`lancamento.excecao`, `lancamento.excecao_limpar`).",
         request: `{ "behavior": "variavel", "recurring": false, "reason": "Pico de safra, não se repete" }`,
         response: `200
 { "data": { "id": "cl...", "behavior": "variavel", "nature": null, "recurring": false, "cash": null, "reason": "Pico de safra, não se repete", "by_user_id": "cl...", "at": "2026-11-30T15:00:00.000Z" }, "meta": {} }`,
@@ -1873,9 +1873,9 @@ export const GROUPS: Group[] = [
         method: "GET",
         path: "/api/v1/emporio/cost-centers",
         auth: "Sessão · emporio:read · todos os papéis do Empório, menos o Caixa (403)",
-        description: "A árvore de centros de custo (Documento Mestre, 30/11/2026) em lista plana, em ordem de árvore (cada pai seguido dos filhos, irmãos por `sort_order`). Cada nó traz `code` (fixo para sempre), `type` (`despesa` ou `receita`), `system_key` (nulo nos criados pelo usuário), `children_count`, `entries_count` (lançamentos em qualquer status), `is_leaf` e `classification` (a vigente hoje, ou nula). `incluir_inativos=1` traz os inativos. A conta nova ganha a árvore na primeira leitura.",
+        description: "A árvore de centros de custo (Documento Mestre, 30/11/2026) em lista plana, em ordem de árvore (cada pai seguido dos filhos, irmãos por `sort_order`). Cada nó traz `code` (fixo para sempre), `code_label` (o código de texto da conta, ex.: `01.01.03`, ou nulo), `type` (`despesa` ou `receita`), `system_key` (nulo nos criados pelo usuário), `children_count`, `entries_count` (lançamentos em qualquer status), `is_leaf` e `classification` (a vigente hoje, ou nula). `incluir_inativos=1` traz os inativos. A conta nova ganha a árvore na primeira leitura.",
         response: `200
-{ "data": [{ "id": "cl...", "code": 1, "name": "Despesas", "description": null, "parent_id": null, "sort_order": 1, "type": "despesa", "system_key": null, "active": true, "children_count": 8, "entries_count": 0, "is_leaf": false, "classification": null }], "meta": {} }`,
+{ "data": [{ "id": "cl...", "code": 1, "code_label": null, "name": "Despesas", "description": null, "parent_id": null, "sort_order": 1, "type": "despesa", "system_key": null, "active": true, "children_count": 8, "entries_count": 0, "is_leaf": false, "classification": null }], "meta": {} }`,
       },
       {
         method: "POST",
@@ -1884,25 +1884,34 @@ export const GROUPS: Group[] = [
         description: "Cria um subcentro dentro de `parent_id` (obrigatório: não existe raiz nova). Vai ao fim dos irmãos, herda o `type` do pai e ganha o próximo `code` da conta. Sem nome: 422 `name`. Pai que não existe: 422 `parent_id`. Pai inativo: 409 `PARENT_INACTIVE`. Pai com lançamentos: 409 `HAS_ENTRIES` (a mensagem traz o número). Pai que é nó de sistema (os 12 com `system_key`): 409 `SYSTEM_NODE`. Grava no Histórico (`centro_de_custo.criar`).",
         request: `{ "name": "Aluguel", "description": "Todo mês", "parent_id": "cl..." }`,
         response: `201
-{ "data": { "id": "cl...", "code": 15, "name": "Aluguel", "parent_id": "cl...", "sort_order": 9, "type": "despesa", "active": true, "children_count": 0, "entries_count": 0, "is_leaf": true, "classification": null }, "meta": {} }`,
+{ "data": { "id": "cl...", "code": 15, "code_label": null, "name": "Aluguel", "parent_id": "cl...", "sort_order": 9, "type": "despesa", "active": true, "children_count": 0, "entries_count": 0, "is_leaf": true, "classification": null }, "meta": {} }`,
       },
       {
         method: "PATCH",
         path: "/api/v1/emporio/cost-centers/:id",
         auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
-        description: "Edita `name` e `description`. O `code` nunca muda: se vier no corpo, é descartado. Nó de sistema pode ser renomeado. Centro de outra conta: 404. Grava no Histórico (`centro_de_custo.editar`).",
-        request: `{ "name": "Aluguel das lojas" }`,
+        description: "Edita `name`, `description` e `code_label` (texto de até 20 caracteres, sem espaço nas pontas; vazio ou nulo limpa; mais de 20: 422 `code_label`; já usado por outro centro da conta: 409 `CODE_TAKEN` em `code_label`). O `code` nunca muda: se vier no corpo, é descartado. Nó de sistema pode ser renomeado. Centro de outra conta: 404. Grava no Histórico (`centro_de_custo.editar`).",
+        request: `{ "name": "Aluguel das lojas", "code_label": "06.01" }`,
         response: `200
-{ "data": { "id": "cl...", "code": 15, "name": "Aluguel das lojas" }, "meta": {} }`,
+{ "data": { "id": "cl...", "code": 15, "code_label": "06.01", "name": "Aluguel das lojas" }, "meta": {} }`,
       },
       {
         method: "POST",
         path: "/api/v1/emporio/cost-centers/:id/move",
         auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
-        description: "Move o centro para dentro de `parent_id`, levando os descendentes, e o põe no fim dos irmãos. Para dentro de si mesmo ou de um descendente: 409 `CYCLE`. Para raiz ou pai de outro tipo: 409 `TYPE_MISMATCH`. Pai inativo: 409 `PARENT_INACTIVE`. Pai com lançamentos: 409 `HAS_ENTRIES`. As raízes não se movem, e nó de sistema só vai para o fim da própria raiz: 409 `SYSTEM_NODE`. Todas em `parent_id`. Grava no Histórico (`centro_de_custo.mover`).",
+        description: "Move o centro para dentro de `parent_id`, levando os descendentes, e o põe no fim dos irmãos. Para dentro de si mesmo ou de um descendente: 409 `CYCLE`. Para raiz ou pai de outro tipo: 409 `TYPE_MISMATCH`. Pai inativo: 409 `PARENT_INACTIVE`. Pai com lançamentos: 409 `HAS_ENTRIES`. As raízes não se movem (409 `SYSTEM_NODE`). Nó de sistema pode ir para dentro de um grupo do mesmo tipo (e voltar para a raiz), mas não para dentro de outro nó de sistema (409 `SYSTEM_NODE`). Todas em `parent_id`. Grava no Histórico (`centro_de_custo.mover`).",
         request: `{ "parent_id": "cl..." }`,
         response: `200
 { "data": { "id": "cl...", "parent_id": "cl...", "sort_order": 3 }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/cost-centers/import",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Importa a planilha de centros de custo de despesa. O corpo traz as linhas em texto cru (`linha`, `codigo`, `codigo_pai`, `nivel`, `descricao`, `aceita_despesa`, `comportamento`, `natureza`, `recorrencia`, `efeito_financeiro`; até 1000 linhas, cada coluna até 200 letras) e `dry_run`. Com `dry_run: true` devolve a prévia sem gravar; com `false` grava tudo numa transação ou nada. O servidor traduz o texto (sem acento nem caixa): Comportamento Fixa/Variável/A validar, Natureza Operacional/Financeira/Tributária sobre resultado, Recorrência Recorrente/Não recorrente, Efeito financeiro Com desembolso/Sem desembolso/A validar; vazio e A validar ficam em branco. Código pai vazio põe o centro dentro de Despesas; o pai tem de estar na planilha ou já existir na conta com esse `code_label`. Os códigos 04.01.01, 09.01.04, 09.01.01 e 09.02.05 reposicionam os nós de sistema (frete, taxas de cartão, tarifas bancárias, antecipação) em vez de criar. Código que já existe vira `existe` e não muda nada (reimportar é inofensivo). Cada linha da prévia traz `acao` (`criar`, `existe`, `mover_sistema` ou `recusa`), `motivo` (nas recusas, com a linha e a coluna) e `avisos` (nível e aceita despesa divergentes, sem recusar). `valid_from` (AAAA-MM-DD, padrão dia 1 do mês em Brasília) é o início da classificação. Com qualquer recusa, `dry_run: false` responde 422 `IMPORT_HAS_ERRORS` em `rows` e não grava nada. Grava no Histórico uma linha (`centro_de_custo.importar`).",
+        request: `{ "rows": [{ "linha": 2, "codigo": "01.01", "codigo_pai": "01", "descricao": "Remuneração", "comportamento": "Fixa", "natureza": "Operacional", "recorrencia": "Recorrente", "efeito_financeiro": "Com desembolso" }], "valid_from": "2026-12-01", "dry_run": true }`,
+        response: `200
+{ "data": { "dry_run": true, "rows": [{ "linha": 2, "codigo": "01.01", "descricao": "Remuneração", "acao": "criar", "avisos": [] }], "totals": { "criar": 1, "existe": 0, "mover_sistema": 0, "recusa": 0 } }, "meta": {} }`,
       },
       {
         method: "PUT",
@@ -1926,7 +1935,7 @@ export const GROUPS: Group[] = [
         method: "PUT",
         path: "/api/v1/emporio/cost-centers/:id/classification",
         auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
-        description: "Classifica uma folha de despesa a partir de `valid_from` (AAAA-MM-DD). `behavior`: `fixo` ou `variavel`; `nature`: `operacional` ou `financeira`; `recurring` e `cash`: booleanos; nulo ou ausente herda do pai. A mesma data de novo atualiza a linha. A view mostra a vigência de hoje. Centro com subcentros: 409 `NOT_A_LEAF`; centro de receita: 409 `TYPE_MISMATCH` (as duas em `cost_center_id`). Grava no Histórico (`centro_de_custo.classificar`).",
+        description: "Classifica uma folha de despesa a partir de `valid_from` (AAAA-MM-DD). `behavior`: `fixo` ou `variavel`; `nature`: `operacional`, `financeira` ou `tributaria_resultado` (Tributária sobre resultado); `recurring` e `cash`: booleanos; nulo ou ausente herda do pai. A mesma data de novo atualiza a linha. A view mostra a vigência de hoje. Centro com subcentros: 409 `NOT_A_LEAF`; centro de receita: 409 `TYPE_MISMATCH` (as duas em `cost_center_id`). Grava no Histórico (`centro_de_custo.classificar`).",
         request: `{ "valid_from": "2026-12-01", "behavior": "fixo", "nature": "operacional", "recurring": true, "cash": true }`,
         response: `200
 { "data": { "id": "cl...", "classification": { "valid_from": "2026-12-01", "behavior": "fixo", "nature": "operacional", "recurring": true, "cash": true } }, "meta": {} }`,

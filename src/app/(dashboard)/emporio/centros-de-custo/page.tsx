@@ -8,6 +8,7 @@ import { listarArvoreAction } from "@/lib/actions/emporio-centros-de-custo";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CabecalhoDaTela } from "../_components/cabecalho-da-tela";
 import { Arvore } from "./_components/arvore";
+import { ImportarPlanilha } from "./_components/importar-planilha";
 
 /**
  * Centros de custo (Documento Mestre, Entrega 1): a árvore de Despesas e Receitas.
@@ -33,6 +34,12 @@ export default async function CentrosDeCustoPage() {
           ? "Escolha um centro para criar subcentros, editar, mover, inativar ou classificar."
           : "Só leitura: quem cuida do dinheiro muda a árvore."}
       </CabecalhoDaTela>
+
+      {podeEscrever && (
+        <div className="flex justify-end">
+          <ImportarPlanilha inicioDoMes={`${hojeEmBrasilia().slice(0, 8)}01`} />
+        </div>
+      )}
 
       {res.ok ? (
         <Arvore centros={res.data} podeEscrever={podeEscrever} hoje={hojeEmBrasilia()} />

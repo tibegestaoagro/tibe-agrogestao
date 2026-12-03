@@ -20,9 +20,10 @@ export function ParteDeCentrosDeCusto() {
       <Chamada tipo="saiba">
         <p>
           Só o subcentro do último nível recebe despesa. Um centro que já tem subcentros dentro serve para agrupar, e um
-          subcentro que já tem lançamentos não ganha subcentros novos: mova os lançamentos antes. O código de cada subcentro é
-          criado pelo sistema, aparece ao lado do nome e <strong>nunca muda</strong>, nem quando você muda o nome ou move o
-          subcentro de lugar.
+          subcentro que já tem lançamentos não ganha subcentros novos: mova os lançamentos antes. O número de cada subcentro é
+          criado pelo sistema e <strong>nunca muda</strong>, nem quando você muda o nome ou move o subcentro de lugar. O{" "}
+          <strong>Código</strong> em texto (como 01.01.03) é seu: aparece na frente do nome e você pode digitar ou mudar quando
+          quiser.
         </p>
       </Chamada>
 
@@ -32,7 +33,7 @@ export function ParteDeCentrosDeCusto() {
         passos={[
           <>Abra <strong>Dinheiro</strong> e <strong>Centros de custo</strong>. Clique em <strong>Expandir tudo</strong> para abrir os níveis, ou na setinha de um centro para abrir só ele. <strong>Recolher tudo</strong> fecha de novo.</>,
           <>Use a busca para achar pelo nome ou pelo número do código. O filtro de situação mostra os <strong>ativos</strong>, os <strong>inativos</strong> ou todos.</>,
-          <>Os centros com a marca <strong>Do sistema</strong> já vêm prontos e o Empório usa por conta própria: <strong>Mercadorias para revenda</strong>, <strong>Frete de entrega</strong>, <strong>Taxas de cartão</strong>, <strong>Antecipação de recebíveis</strong>, <strong>Diferença de caixa (falta)</strong>, <strong>Devoluções de vendas</strong>, <strong>Tarifas bancárias</strong> e <strong>A classificar</strong>, nas despesas; <strong>Vendas</strong>, <strong>Acordo de fiado</strong>, <strong>Diferença de caixa (sobra)</strong> e <strong>Receitas a classificar</strong>, nas receitas. Eles não se movem, não se inativam e não ganham subcentros.</>,
+          <>Os centros com a marca <strong>Do sistema</strong> já vêm prontos e o Empório usa por conta própria: <strong>Mercadorias para revenda</strong>, <strong>Frete de entrega</strong>, <strong>Taxas de cartão</strong>, <strong>Antecipação de recebíveis</strong>, <strong>Diferença de caixa (falta)</strong>, <strong>Devoluções de vendas</strong>, <strong>Tarifas bancárias</strong> e <strong>A classificar</strong>, nas despesas; <strong>Vendas</strong>, <strong>Acordo de fiado</strong>, <strong>Diferença de caixa (sobra)</strong> e <strong>Receitas a classificar</strong>, nas receitas. Eles não se inativam e não ganham subcentros, mas podem ser postos dentro de um grupo seu, com <strong>Mover</strong> (o frete, por exemplo, pode morar dentro de um grupo Logística). As duas raízes não se movem.</>,
           <>Clique no nome de um centro para escolhê-lo. Embaixo dele aparecem os botões do que dá para fazer ali.</>,
         ]}
         problemas={[
@@ -56,7 +57,7 @@ export function ParteDeCentrosDeCusto() {
           <>Clique no centro onde o novo vai ficar (por exemplo, <strong>Despesas</strong>) e em <strong>Novo subcentro</strong>.</>,
           <>Digite o <strong>Nome</strong> (por exemplo, Energia elétrica) e, se quiser, a <strong>Descrição</strong>. O campo <strong>Fica dentro de</strong> só mostra onde ele vai entrar.</>,
           <>Clique em <strong>Criar subcentro</strong>. Ele entra no fim da lista do centro, com o código que o sistema escolheu.</>,
-          <>Para mudar o nome ou a descrição, clique no subcentro e em <strong>Editar</strong>. O código aparece ali, mas não se muda.</>,
+          <>Para mudar o nome ou a descrição, clique no subcentro e em <strong>Editar</strong>. No campo <strong>Código</strong>, digite o código da sua planilha (até 20 caracteres, sem repetir o de outro centro). Deixar em branco tira o código.</>,
           <>Para parar de usar um subcentro, clique em <strong>Inativar</strong> e confirme. Ele e os subcentros dele deixam de receber lançamentos novos, e o histórico continua aparecendo. <strong>Reativar</strong> traz só aquele de volta.</>,
         ]}
         problemas={[
@@ -72,6 +73,47 @@ export function ParteDeCentrosDeCusto() {
       >
         <Figura id="centros-acoes" />
         <Figura id="centros-novo-subcentro" />
+      </Tarefa>
+
+      <Subtitulo id="importar-planilha">Importar a planilha de centros</Subtitulo>
+      <Tarefa
+        paraQueServe="Criar de uma vez só os centros de despesa que já estão numa planilha do Excel, em vez de digitar um por um. Quem importa é o Dono, o Gerente geral ou o Financeiro."
+        passos={[
+          <>Na tela <strong>Centros de custo</strong>, clique em <strong>Importar planilha</strong>. Em <strong>Arquivo da planilha</strong>, escolha o arquivo <strong>.xlsx</strong>. Ele é lido no seu computador: nada vai para o sistema antes da sua confirmação.</>,
+          <>A planilha precisa ter as colunas <strong>Código</strong>, <strong>Código pai</strong> e <strong>Descrição</strong>. As colunas <strong>Nível</strong>, <strong>Aceita despesa</strong>, <strong>Comportamento</strong>, <strong>Natureza</strong>, <strong>Recorrência</strong> e <strong>Efeito financeiro</strong> são lidas se existirem. Qualquer outra (como <strong>Situação</strong> e <strong>Observação</strong>) é ignorada. As colunas são achadas pelo nome, não pela posição, e a primeira aba que tem Código e Descrição é a usada.</>,
+          <>Em <strong>Vale a partir de</strong>, escolha desde quando a classificação (comportamento, natureza, recorrência e desembolso) vale. Já vem o primeiro dia do mês. Clique em <strong>Ver prévia</strong>.</>,
+          <>A prévia mostra, linha por linha, o que vai acontecer: <strong>Criar</strong>, <strong>Já existe</strong>, <strong>Reposicionar</strong> (um centro do sistema que sai da raiz e vai para o lugar que a planilha manda) ou <strong>Recusada</strong>. No alto, os totais. Avisos (como o nível da planilha diferente do lugar na árvore) aparecem sem recusar a linha.</>,
+          <>Se nenhuma linha foi recusada, clique em <strong>Importar N centros</strong>. A importação é tudo ou nada: ou entram todos, ou nenhum.</>,
+        ]}
+        problemas={[
+          {
+            quando: "A prévia mostra linhas Recusadas e o botão de importar fica desligado",
+            fazer: "Cada recusa diz a linha e a coluna, por exemplo “Linha 12: o código pai 99.99 não existe na planilha nem na conta” ou “Comportamento 'Mensalzinho' não é um valor aceito”. Corrija na planilha e escolha o arquivo de novo. Nada é gravado enquanto houver recusa.",
+          },
+          {
+            quando: "Importei a mesma planilha duas vezes: vai duplicar?",
+            fazer: "Não. O centro cujo código já existe aparece como Já existe e não muda nada. Se tudo já existe, a prévia diz isso e o botão fica desligado.",
+          },
+          {
+            quando: "“Não consegui abrir este arquivo”",
+            fazer: "Use uma planilha .xlsx (não .xls nem .csv). Salve de novo no Excel nesse formato.",
+          },
+          {
+            quando: "“A aba Cadastro não tem a coluna Código pai” ou “Não achei uma aba com as colunas Código e Descrição”",
+            fazer: "A planilha precisa dessas três colunas, e a de Código pai pode ficar vazia nos centros de primeiro nível (eles entram dentro da raiz Despesas). Confira o nome da coluna no cabeçalho.",
+          },
+        ]}
+      >
+        <Figura id="centros-importar-previa" />
+        <Chamada tipo="saiba">
+          <p>
+            Os centros do sistema (frete, taxas de cartão, tarifas bancárias e antecipação) nunca são criados de novo: quando a
+            planilha traz o código de um deles, a importação o <strong>reposiciona</strong>, com o nome e o código da planilha.
+            Os lançamentos que já estavam ligados a ele continuam ligados. Natureza em branco ou <strong>A validar</strong>{" "}
+            fica em branco. A natureza <strong>Tributária sobre resultado</strong> (IRPJ, CSLL) existe para os impostos sobre o
+            lucro.
+          </p>
+        </Chamada>
       </Tarefa>
 
       <Subtitulo id="mover">Mudar de lugar e mudar a ordem</Subtitulo>
