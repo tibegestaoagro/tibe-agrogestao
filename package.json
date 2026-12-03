@@ -156,6 +156,7 @@
     "test:m171": "tsx scripts/m171-emporio-juros-e-multa-receber.test.ts",
     "test:m172": "tsx scripts/m172-emporio-juros-e-multa-pagar.test.ts",
     "test:m173": "tsx scripts/m173-emporio-fechamento-guarda.test.ts",
+    "test:m174": "tsx scripts/m174-emporio-fechamento-escritas-caixa.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

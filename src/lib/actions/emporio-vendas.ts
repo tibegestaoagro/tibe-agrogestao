@@ -20,6 +20,7 @@ import { custoMedio } from "@/lib/emporio/custo-medio";
 import { formatarNumero, proximoNumero } from "@/lib/emporio/numeracao";
 import { cancelarVendeuPagou, gravarVendeuPagou } from "@/lib/emporio/vendeu-pagou";
 import { resolverTurno, type TurnoResolvido } from "@/lib/emporio/turno";
+import { empresaDaLoja, escritaComDataDeHoje, guardaDoPeriodo, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { vendedoresDaLoja } from "@/lib/emporio/vendedores";
 import { CONSUMIDOR_FINAL } from "@/lib/contatos/cadastro";
 import { regraDePrazo, sugerirVencimento } from "@/lib/emporio/fiado";
@@ -1662,6 +1663,14 @@ async function gravarVenda(
   turno: TurnoResolvido,
   extra: { exchange_return_id?: string | null; replaces_sale_id?: string | null } = {},
 ): Promise<string> {
+  // C107: a baixa e o movimento de dinheiro da venda caem em `sold_at` (a venda em fiado puro não move dinheiro, e o
+  // efeito econômico dela fica para a 6b). Serve à venda, à edição (a nova nasce na data da antiga) e à troca.
+  if (p.troca > 0 || p.pagamentos.some((x) => x.kind !== "fiado")) {
+    const fechado = await guardaDoPeriodo(tx, [
+      { companyId: await empresaDaLoja(tx, p.loja.id), data: p.sold_at, tipo: "financeiro", field: "sold_at" },
+    ]);
+    if (!fechado.ok) throw new AbortarVenda(fechado);
+  }
   const { movs, custos } = await planejarBaixa(tx, p);
 
   const numero = await proximoNumero(tx, "venda");
@@ -2198,6 +2207,9 @@ export async function cancelarVendaAction(
 ): Promise<ActionResult<VendaView>> {
   const conf = await conferirCancelamento(db, ator, id);
   if (!conf.ok) return conf;
+  // Os estornos de dinheiro gravam na data de hoje; os movimentos originais não são tocados (§6.7). O efeito
+  // econômico (`sold_at` da venda cancelada) fica para a 6b.
+  escritaComDataDeHoje();
   const venda = conf.data;
   const motivo = String(input?.reason ?? "").trim();
   if (!motivo) return fail("VALIDATION_ERROR", "Diga o motivo do cancelamento.", 422, "reason");
@@ -2659,6 +2671,7 @@ export async function mudarPedidoParaEntregaAction(
   const venda = lida.data;
   const neg = await exigir(db, ator, "fatura_na_loja", "mudar o pedido para entrega", venda.establishment_id);
   if (neg) return neg;
+  semEfeitoNoPeriodo("só troca a marca de entrega e o endereço do pedido: nenhum dinheiro nem resultado muda");
   if (venda.status === "cancelada") return VENDA_CANCELADA_NAO_MUDA();
   if (venda.returns.some((r) => r.exchange_sale_id)) return VENDA_TROCADA_NAO_MUDA();
   // Sem a marca no corpo, o pedido não vira retirada por omissão.
@@ -3157,6 +3170,7 @@ export async function devolverAction(
 ): Promise<ActionResult<DevolucaoView & { replayed: boolean }>> {
   const neg = await exigir(db, ator, "chave:devolver_trocar", "devolver uma venda");
   if (neg) return neg;
+  escritaComDataDeHoje(); // a devolução e o reembolso gravam na data de hoje; a venda original não é tocada (§6.7)
   const chave = String(input?.operation_key ?? "").trim();
   if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
 

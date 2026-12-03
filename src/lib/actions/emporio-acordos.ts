@@ -13,6 +13,7 @@ import { dataBr } from "@/lib/emporio/datas";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
 import { encontroVivoDosTitulos, recusaTemEncontro } from "@/lib/emporio/encontro-trava";
+import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 
 /**
  * Meu Empório, financeiro, entrega 3: o acordo de fiado. Várias contas em aberto do cliente
@@ -177,6 +178,7 @@ export async function fazerAcordoAction(
 ): Promise<ActionResult<AcordoView>> {
   const neg = await exigir(db, ator, "acordo", "fazer acordo");
   if (neg) return neg;
+  semEfeitoNoPeriodo("o acordo só troca títulos a receber em aberto por parcelas novas: nenhum dinheiro se move e não há despesa");
 
   if (typeof customerId !== "string" || !customerId) return fail("NOT_FOUND", "Cliente não encontrado.", 404, "customer_id");
   const cliente = await db.emporioCustomer.findFirst({
@@ -321,6 +323,7 @@ export async function desfazerAcordoAction(
 ): Promise<ActionResult<AcordoView>> {
   const neg = await exigir(db, ator, "acordo", "desfazer acordo");
   if (neg) return neg;
+  semEfeitoNoPeriodo("só desfaz acordo sem movimento (nenhuma parcela paga): devolve títulos em aberto, sem dinheiro");
 
   if (typeof acordoId !== "string" || !acordoId) return fail("NOT_FOUND", "Acordo não encontrado.", 404, "agreement_id");
   const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";

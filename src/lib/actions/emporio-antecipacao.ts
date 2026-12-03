@@ -8,6 +8,7 @@ import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/finan
 import { exigirUma } from "@/lib/emporio/papel";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { registrarNoHistorico, dinheiro } from "@/lib/emporio/historico";
+import { empresaDaLoja, guardaDoPeriodo } from "@/lib/emporio/fechamento";
 import { conferidaPelaAntecipacao } from "@/lib/actions/emporio-conferencia-cartao";
 import { CATEGORIA_ANTECIPACAO, hojeEmBrasilia, pctEfetivoMes, ratearCustoCent } from "@/lib/emporio/cartao";
 
@@ -270,6 +271,16 @@ export async function anteciparAction(
         if (negLoja) throw new AbortarAntecipacao(negLoja);
       }
 
+      // C107: a operação (a despesa do custo e a nova data das parcelas) cai em `operated_on`; mês fechado de
+      // qualquer empresa das parcelas recusa antes de gravar.
+      const empresasDasParcelas = new Set<string>();
+      for (const lojaId of new Set(parcelas.map((p) => p.establishment_id))) empresasDasParcelas.add(await empresaDaLoja(tx, lojaId));
+      const fechado = await guardaDoPeriodo(
+        tx,
+        [...empresasDasParcelas].map((companyId) => ({ companyId, data: dia, tipo: "financeiro" as const, field: "operated_on" })),
+      );
+      if (!fechado.ok) throw new AbortarAntecipacao(fechado);
+
       const recusar = (msg: string) =>
         new AbortarAntecipacao(fail("VALIDATION_ERROR", msg, 422, "receivable_ids"));
       if (parcelas.some((p) => p.canceled_at !== null)) throw recusar("Há parcela cancelada na seleção.");
@@ -443,6 +454,14 @@ export async function desfazerAntecipacaoAction(
           ),
         );
       }
+
+      // C107: desfazer cancela a despesa do custo, que está no dia da operação (`operated_on`); se esse mês está
+      // fechado, o financeiro dele não pode mudar.
+      const fechado = await guardaDoPeriodo(
+        tx,
+        await Promise.all([...lojas].map(async (lojaId) => ({ companyId: await empresaDaLoja(tx, lojaId), data: op.operated_on, tipo: "financeiro" as const, field: "id" }))),
+      );
+      if (!fechado.ok) throw new AbortarAntecipacao(fechado);
 
       const marcada = await tx.cardAnticipation.updateMany({
         where: { id: op.id, undone_at: null },
