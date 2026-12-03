@@ -102,6 +102,8 @@ function custoDoCartao(cartaoCent: number, mdrCent: number, antecipacaoCent: num
 }
 
 export type ResultadoDaLojaView = {
+  /** C117: as lojas do quadro cujo número vem do retrato do fechamento econômico (vazio quando nada está congelado). */
+  frozen: { establishment_id: string; close_id: string; closed_at: string; closed_by: string | null }[];
   establishment_id: string;
   establishment_name: string;
   month: string;
@@ -626,9 +628,71 @@ export async function resultadoDaLojaAction(
   if (!visao.ok) return visao;
   const { lojas, todas, mes, janela } = visao.data;
 
+  const congeladas = await lerCongeladas(db, lojas, mes);
   const apuradas: ApuradaDaLoja[] = [];
-  for (const l of lojas) apuradas.push({ loja: l, apuracao: await apurarLoja(db, l.id, mes, janela) });
-  return ok(await montarQuadro(apuradas, { todas, mes, janela }, db));
+  const frozen: ResultadoDaLojaView["frozen"] = [];
+  for (const l of lojas) {
+    const c = congeladas.get(l.id);
+    if (c) {
+      apuradas.push({ loja: l, apuracao: c.apuracao });
+      frozen.push(c.frozen);
+    } else {
+      apuradas.push({ loja: l, apuracao: await apurarLoja(db, l.id, mes, janela) });
+    }
+  }
+  const quadro = await montarQuadro(apuradas, { todas, mes, janela }, db);
+  quadro.frozen = frozen;
+  return ok(quadro);
+}
+
+/**
+ * C117: para cada loja pedida, a apuração do retrato do fechamento econômico vigente da empresa dela naquele mês, se o
+ * retrato traz a loja. Uma consulta só para todas as empresas. Retrato sem `formato: 1` ou torto: a loja sai viva.
+ */
+async function lerCongeladas(
+  db: TenantPrismaClient,
+  lojas: { id: string }[],
+  mes: MesCivil,
+): Promise<Map<string, { apuracao: ApuracaoDaLoja; frozen: ResultadoDaLojaView["frozen"][number] }>> {
+  const saida = new Map<string, { apuracao: ApuracaoDaLoja; frozen: ResultadoDaLojaView["frozen"][number] }>();
+  if (lojas.length === 0) return saida;
+  const estabelecimentos = await db.establishment.findMany({
+    where: { id: { in: lojas.map((l) => l.id) } },
+    select: { id: true, company_id: true },
+  });
+  const empresas = [...new Set(estabelecimentos.map((e) => e.company_id).filter((c): c is string => !!c))];
+  if (empresas.length === 0) return saida;
+  const fechamentos = await db.emporioPeriodClose.findMany({
+    where: { company_id: { in: empresas }, month: textoDoMes(mes), kind: "economico", reopened_at: null },
+    orderBy: { closed_at: "desc" },
+  });
+  if (fechamentos.length === 0) return saida;
+  const idsUsuarios = [...new Set(fechamentos.map((f) => f.closed_by_user_id).filter((u): u is string => !!u))];
+  const nomes = new Map(
+    idsUsuarios.length ? (await db.user.findMany({ where: { id: { in: idsUsuarios } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]) : [],
+  );
+  const porEmpresa = new Map<string, (typeof fechamentos)[number]>();
+  for (const f of fechamentos) if (!porEmpresa.has(f.company_id)) porEmpresa.set(f.company_id, f);
+  for (const e of estabelecimentos) {
+    const f = e.company_id ? porEmpresa.get(e.company_id) : undefined;
+    if (!f) continue;
+    const snap = f.snapshot as { formato?: unknown; lojas?: unknown } | null;
+    if (!snap || typeof snap !== "object" || snap.formato !== 1 || !Array.isArray(snap.lojas)) continue;
+    const doRetrato = (snap.lojas as { establishment_id?: unknown; apuracao?: unknown }[]).find(
+      (l) => l && l.establishment_id === e.id && l.apuracao && typeof l.apuracao === "object",
+    );
+    if (!doRetrato) continue;
+    saida.set(e.id, {
+      apuracao: doRetrato.apuracao as ApuracaoDaLoja,
+      frozen: {
+        establishment_id: e.id,
+        close_id: f.id,
+        closed_at: f.closed_at.toISOString(),
+        closed_by: f.closed_by_user_id ? (nomes.get(f.closed_by_user_id) ?? null) : null,
+      },
+    });
+  }
+  return saida;
 }
 
 export type ApuradaDaLoja = { loja: { id: string; name: string }; apuracao: ApuracaoDaLoja };
@@ -786,6 +850,7 @@ export async function montarQuadro(
   }
 
   const view: ResultadoDaLojaView = {
+    frozen: [],
     establishment_id: todas ? TODAS_AS_LOJAS : lojas[0]?.id ?? "",
     establishment_name: todas ? "Todas as lojas" : lojas[0]?.name ?? "",
     month: textoDoMes(mes),

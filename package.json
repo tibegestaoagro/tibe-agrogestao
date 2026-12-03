@@ -161,6 +161,7 @@
     "test:m176": "tsx scripts/m176-emporio-fechamento-escritas-conciliacao.test.ts",
     "test:m177": "tsx scripts/m177-emporio-fechamento-permissoes.test.ts",
     "test:m178": "tsx scripts/m178-emporio-fechamento-economico.test.ts",
+    "test:m179": "tsx scripts/m179-emporio-resultado-retrato.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

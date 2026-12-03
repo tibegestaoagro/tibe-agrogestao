@@ -275,7 +275,9 @@ async function main() {
     });
 
     const normalizar = (v: Dado) => {
-      const { tracking, stores, ...resto } = v;
+      // `frozen` (C117, Task 2) é aditivo e vazio sem retrato: a medida de antes da refatoração não o tem.
+      const { tracking, stores, frozen, ...resto } = v;
+      void frozen;
       const dias = (tracking.days as Dado[]).filter((d) => d.sales !== 0).map((d) => [d.date, d.sales]);
       const cru = j({ ...resto, tracking: { ...tracking, days: undefined, dias_com_venda: dias }, ...(stores ? { stores } : {}) });
       const texto = cru
