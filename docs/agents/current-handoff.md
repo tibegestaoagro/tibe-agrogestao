@@ -52,8 +52,7 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   (encontro de contas, Q416 a Q420; merge `102daaa6` em 03/12, migração no
   Neon com ensaio limpo, CI e Vercel verdes, juiz 7/10, dívida 5.43; olho
   humano: tabela do encontro no celular e texto do manual).
-  **Ambiente (03/12):** `npm run dev:parar` encerra só o next dev desta pasta
-  e apaga `.next/dev` (liberado em `.claude/settings.json`).
+  **Ambiente (03/12):** `npm run dev:parar` encerra o next dev e apaga `.next/dev`.
   **Entrega 4c-3 (juros e multa, desligados; Q425 a Q428): EM PRODUÇÃO
   desde 03/12** (merge `f41b23dc`, juiz 8,5/10, dívida 5.44).
   **Entrega 6a (fechamento financeiro, guarda do período, quatro permissões;
