@@ -279,6 +279,9 @@ async function main() {
     const reaberta = (await linhasDe(empA.id, mesPassado))[0];
     check("a linha grava quando, quem e o motivo", reaberta.reopened_at !== null && reaberta.reopened_by_user_id === finSemFecharRow.id && reaberta.reopen_reason === "Faltou uma conta");
     check("depois de reabrir, a guarda libera o financeiro de A", (await guarda([{ companyId: empA.id, data: `${mesPassado}-15`, tipo: "financeiro", field: "paid_on" }])).ok);
+    const retardado = await fechar(tok, { company_id: empA.id, month: mesPassado, operation_key: k1 });
+    check("retry atrasado do fechar com a chave de uma linha já reaberta: 409 CONFLICT em operation_key", erroDe(retardado, 409, "operation_key", "CONFLICT"), j(retardado.corpo));
+    check("e esse retry não criou linha nova nem fechou o mês", (await linhasDe(empA.id, mesPassado)).length === 1 && (await linhasDe(empA.id, mesPassado))[0].reopened_at !== null);
 
     const f2 = await fechar(tok, { company_id: empA.id, month: mesPassado });
     check("fechar de novo cria a segunda linha (201)", f2.status === 201 && f2.corpo.data?.id !== linha1.id, j(f2.corpo));

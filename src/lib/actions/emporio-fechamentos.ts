@@ -215,6 +215,9 @@ export async function fecharMesFinanceiroAction(
     if (l.company_id !== empresa.data.id || l.month !== mes || l.kind !== "financeiro") {
       return fail("CONFLICT", "Essa chave de operação já foi usada em outra operação.", 409, "operation_key");
     }
+    if (l.reopened_at) {
+      return fail("CONFLICT", "Esse fechamento já foi reaberto. Abra o painel de novo para fechar o mês.", 409, "operation_key");
+    }
     return ok({ id: l.id, company_id: l.company_id, month: l.month, kind: "financeiro", closed_at: l.closed_at.toISOString(), replayed: true });
   };
   const vigenteDe = (q: Pick<TenantPrismaClient, "emporioPeriodClose">) =>
