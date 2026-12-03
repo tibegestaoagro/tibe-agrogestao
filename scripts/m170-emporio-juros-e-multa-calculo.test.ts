@@ -398,6 +398,14 @@ async function main() {
     check("a prévia na data do vencimento: zero dias, zero encargo", emDia.corpo?.data?.charges?.[0]?.dias_atraso === 0 && emDia.corpo?.data?.charges?.[0]?.multa_sobre_aberto === 0 && emDia.corpo?.data?.charges?.[0]?.juros_sobre_aberto === 0, j(emDia.corpo));
     const inelegivel = await chamar(tok, R.previa, "GET", `${P}?entry_ids=${trEntre}&date=${hoje}`);
     check("título que não é elegível: ativo falso e zero", inelegivel.status === 200 && inelegivel.corpo?.data?.charges?.[0]?.ativo === false && inelegivel.corpo?.data?.charges?.[0]?.multa_sobre_aberto === 0, j(inelegivel.corpo));
+    const paraRegraDaEmpresa = (active: boolean) => prisma.emporioChargeRule.updateMany({ where: { tenant_id: t.id, company_id: emp1.id, side: "receber" }, data: { active } });
+    await paraRegraDaEmpresa(false);
+    const semRegra = await chamar(tok, R.previa, "GET", `${P}?entry_ids=${tr2}&date=${hoje}`);
+    await paraRegraDaEmpresa(true);
+    check("título elegível com a empresa desligada: elegivel true e ativo false (a exceção do título ainda cabe)", semRegra.corpo?.data?.charges?.[0]?.elegivel === true && semRegra.corpo?.data?.charges?.[0]?.ativo === false, j(semRegra.corpo));
+    check("título entre empresas: elegivel false", inelegivel.corpo?.data?.charges?.[0]?.elegivel === false, j(inelegivel.corpo));
+    const liquidado = await chamar(tok, R.previa, "GET", `${P}?entry_ids=${trPago}&date=${hoje}`);
+    check("título liquidado: elegivel false", liquidado.status === 200 && liquidado.corpo?.data?.charges?.[0]?.elegivel === false && liquidado.corpo?.data?.charges?.[0]?.ativo === false, j(liquidado.corpo));
     const muitos = await chamar(tok, R.previa, "GET", `${P}?entry_ids=${Array.from({ length: 101 }, (_, i) => `id${i}`).join(",")}&date=${hoje}`);
     check("mais de 100 ids: 422 em entry_ids", erroDe(muitos, 422, "entry_ids"), j(muitos));
     const cemIds = await chamar(tok, R.previa, "GET", `${P}?entry_ids=${tr2}&date=${hoje}`);

@@ -433,6 +433,8 @@ export async function removerRegraDeEncargoAction(
 
 export type PreviaDeEncargo = {
   entry_id: string;
+  /** O título aceita encargo (pendente, de uma empresa só, sem liquidação). Independe de haver regra ligada. */
+  elegivel: boolean;
   ativo: boolean;
   origem: Origem | null;
   fine_pct: number | null;
@@ -489,6 +491,7 @@ export async function lerPreviaDeEncargosAction(
     const calc = t && achada ? calcularEncargos(t.abertoCent, achada.regra, dias) : { multaCent: 0, jurosCent: 0 };
     charges.push({
       entry_id: id,
+      elegivel: t !== null,
       ativo: achada !== null,
       origem: achada?.origem ?? null,
       fine_pct: achada?.regra.finePct ?? null,

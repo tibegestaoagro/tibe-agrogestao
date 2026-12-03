@@ -108,7 +108,7 @@ export default async function LancamentoPage({
   );
   const hoje = hojeEmBrasilia();
   // Juros e multa: a exceção deste título, só para dono e financeiro e só se o título aceita encargo (C95). A prévia diz
-  // isso: ela vem ativa quando alguma regra vale para ele. Título que já tem exceção gravada mostra a seção de qualquer jeito,
+  // isso em `elegivel`, qualquer que seja a regra da empresa (a do título vale mesmo com ela desligada, C94). Título que já tem exceção gravada mostra a seção de qualquer jeito,
   // para a pessoa poder desfazê-la. O servidor recusa o resto (CHARGE_RULE_ENTRY_NOT_ELIGIBLE).
   let excecaoDeEncargo: RegraView | null = null;
   let mostrarEncargo = false;
@@ -118,7 +118,7 @@ export default async function LancamentoPage({
       lerPreviaDeEncargosAction(db, user, { entry_ids: [e.id], date: hoje }),
     ]);
     excecaoDeEncargo = regrasRes.ok ? (regrasRes.data.rules.find((r) => r.entry_id === e.id) ?? null) : null;
-    mostrarEncargo = regrasRes.ok && (excecaoDeEncargo !== null || (previaRes.ok && previaRes.data.charges[0]?.ativo === true));
+    mostrarEncargo = regrasRes.ok && (excecaoDeEncargo !== null || (previaRes.ok && previaRes.data.charges[0]?.elegivel === true));
   }
   // C18: o lançamento direto se estorna inteiro, pelo painel próprio; a baixa dele não tem o Estornar comum.
   const baixaViva = baixas.find((b) => b.reverses_payment_id === null && b.reversed_at === null);
