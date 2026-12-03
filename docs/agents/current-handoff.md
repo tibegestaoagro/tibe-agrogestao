@@ -54,12 +54,8 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   humano: tabela do encontro no celular e texto do manual).
   **Ambiente (03/12):** `npm run dev:parar` encerra só o next dev desta pasta
   e apaga `.next/dev` (liberado em `.claude/settings.json`).
-  **Entrega 4c-3 (juros e multa automáticos, desligados; Q425 a Q428):
-  EM PRODUÇÃO desde 03/12** (plano
-  `2026-12-03-emporio-mestre-entrega-4c3-juros-e-multa.md`, C92 a C103;
-  merge commit `f41b23dc`; os três autorizados; CI e Vercel verdes; migração
-  no Neon). Suítes `m170` a `m172`; juiz 8,5/10; dívida 5.44. Nenhuma regra
-  nasce gravada: a Agromax liga em Configurações › Juros e multa.
+  **Entrega 4c-3 (juros e multa, desligados; Q425 a Q428): EM PRODUÇÃO
+  desde 03/12** (merge `f41b23dc`, juiz 8,5/10, dívida 5.44).
   **Entrega 6a (fechamento financeiro, guarda do período, quatro permissões;
   Q429 a Q431): PRONTA NA BRANCH** `ambiente-e-proximas` (plano
   `2026-12-03-emporio-mestre-entrega-6a-fechamento-financeiro.md`, C104 a
@@ -73,12 +69,10 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   marcador de classificar e mover centro pela guarda econômica), Entrega 7
   e o juiz final em Opus 5.5. Agromax: confirma loja "AGROMAX" e contas por
   CNPJ (Q421).
-  **Da Mata, estoque zerado em 03/12 (autorizado):** pedido da Laiza; saíram
-  470 movimentações, 67 produções e 124 linhas do Histórico de estoque e
-  produção, por `scripts/zerar-estoque-conta.ts` (`97768e7d`, impressão
-  digital das 45 tabelas que ficam). Ficaram o cadastro, os limites, as 2
-  vendas e todo o financeiro (a venda nº 1 é o teste de fiado, cheque e
-  conciliação da equipe). A Laiza lança o estoque inicial de novo.
+  **Da Mata, estoque zerado em 03/12 (autorizado):** 470 movimentações, 67
+  produções e 124 linhas do Histórico, por `scripts/zerar-estoque-conta.ts`.
+  Ficaram cadastro, limites, as 2 vendas e o financeiro (a venda nº 1 é o
+  teste de fiado e conciliação da equipe).
 - Em produção até 24/11 (e a frente de UX do Empório, ondas 1 a 7) (detalhe em `historico/2026-11.md`): lint zerado;
   decisões pendentes D1 a D7 (Q374 a Q386, `m129`); data da baixa (Q370 a
   Q373, `m127`); sobras sem a Agromax (`m128`); plano do GestãoClick A, B, C,
