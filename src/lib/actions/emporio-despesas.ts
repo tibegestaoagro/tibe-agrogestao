@@ -7,7 +7,8 @@ import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { diferencas, dinheiro, registrarNoHistorico, type MudancaDoHistorico } from "@/lib/emporio/historico";
 import { idDoCentroDeSistema } from "@/lib/emporio/estrutura";
-import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
+import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
+import { empresaDaLoja, empresaDoTitulo, guardaDoPeriodo, semEfeitoNoPeriodo, type EfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
@@ -108,6 +109,34 @@ export class RecusaDespesa extends Error {
   constructor(public recusa: ActionResult<never>) {
     super("recusa de despesa");
   }
+}
+
+/**
+ * Entrega 6a (C107): a guarda do período fechado, DENTRO da transação da escrita, antes de gravar. Mês fechado
+ * recusa com `PERIODO_FECHADO` e desfaz a transação inteira.
+ */
+async function guardarPeriodo(tx: Tx, efeitos: EfeitoNoPeriodo[]): Promise<void> {
+  const r = await guardaDoPeriodo(tx as unknown as TenantTransactionClient, efeitos);
+  if (!r.ok) throw new RecusaDespesa(r);
+}
+
+/** A empresa de uma loja, para a guarda (a loja já foi validada pela action). */
+const empresaDaLojaNaTx = (tx: Tx, lojaId: string) => empresaDaLoja(tx as unknown as TenantTransactionClient, lojaId);
+
+/**
+ * C107, econômico: o `due_date` ATUAL das despesas dadas (o Resultado conta despesa pelo vencimento). Quem muda,
+ * cancela ou reclassifica uma despesa mexe no mês onde ela está hoje; a data nova, se houver, entra à parte.
+ */
+async function efeitosEconomicosDosTitulos(tx: Tx, entryIds: string[], field: string): Promise<EfeitoNoPeriodo[]> {
+  if (entryIds.length === 0) return [];
+  const linhas = await tx.financialEntry.findMany({
+    where: { id: { in: entryIds }, entry_type: "expense" },
+    select: { due_date: true, emporio_company_id: true, establishment: { select: { company_id: true } } },
+  });
+  return linhas.flatMap((l) => {
+    const companyId = l.establishment?.company_id ?? l.emporio_company_id;
+    return companyId && l.due_date ? [{ companyId, data: l.due_date, tipo: "economico" as const, field }] : [];
+  });
 }
 
 async function lojaVisivel(db: TenantPrismaClient, ator: Ator, lojaId: string): Promise<boolean> {
@@ -350,6 +379,7 @@ export async function criarRegraVariavelAction(
 ): Promise<ActionResult<RegraVariavelView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
   if (neg) return neg;
+  semEfeitoNoPeriodo("a regra do Vendeu, Pagou só vale para vendas futuras: nenhuma despesa nem dinheiro do passado muda");
   const loja = await acharLojaParaEscrita(db, ator, input?.establishment_id);
   if (!loja.ok) return loja;
   const dados = await validarRegra(db, (input ?? {}) as unknown as Record<string, unknown>);
@@ -398,6 +428,7 @@ export async function editarRegraVariavelAction(
 ): Promise<ActionResult<RegraVariavelView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
   if (neg) return neg;
+  semEfeitoNoPeriodo("editar a regra do Vendeu, Pagou vale para vendas futuras: as despesas já geradas não mudam");
   const atual = await db.variableExpenseRule.findFirst({ where: { id } });
   if (!atual || !(await lojaVisivel(db, ator, atual.establishment_id))) return NAO_ACHADO("Regra");
 
@@ -1020,7 +1051,7 @@ type ModeloDaOcorrencia = {
  * A conta de UMA ocorrência (loja e mês). `pagar`: conta a pagar do Empório. `receber` (C42): conta a receber avulsa,
  * pelo mesmo núcleo da conta manual (`criarEntradaAReceber`), uma por loja e mês, sem venda.
  */
-async function contaDaOcorrencia(tx: Tx, t: ModeloDaOcorrencia, lojaId: string, mes: MesCivil, parteCent: number) {
+async function contaDaOcorrencia(tx: Tx, t: ModeloDaOcorrencia, lojaId: string, mes: MesCivil, parteCent: number, campo = "due_day") {
   const vencimento = diaDoMes(mes, t.due_day);
   if (t.kind === "receber") {
     return criarEntradaAReceber(tx, {
@@ -1036,6 +1067,9 @@ async function contaDaOcorrencia(tx: Tx, t: ModeloDaOcorrencia, lojaId: string, 
       installment_no: 1,
     });
   }
+  // C107: a despesa fixa nasce no vencimento do mês; mês com o resultado fechado recusa. A conta a receber (acima) não
+  // entra no Resultado (que conta despesa pelo vencimento), então não tem efeito econômico.
+  await guardarPeriodo(tx, [{ companyId: await empresaDaLojaNaTx(tx, lojaId), data: vencimento, tipo: "economico", field: campo }]);
   return createLinkedEntry(tx, {
     entry_type: "expense",
     category: t.category,
@@ -1056,9 +1090,10 @@ async function criarOcorrencia(
   lojaId: string,
   mes: MesCivil,
   parteCent: number,
+  campo = "due_day",
 ): Promise<boolean> {
   if (parteCent <= 0) return false;
-  const conta = await contaDaOcorrencia(tx, t, lojaId, mes, parteCent);
+  const conta = await contaDaOcorrencia(tx, t, lojaId, mes, parteCent, campo);
   await tx.fixedExpenseOccurrence.create({
     data: scoped({
       template_id: t.id,
@@ -1186,13 +1221,13 @@ export async function criarDespesaFixaAction(
     if (automatica) {
       if (nascerAgora) {
         for (const s of d.splits) {
-          await criarOcorrencia(tx, t, s.establishment_id, mesDaPrimeira, partes.get(s.establishment_id) ?? 0);
+          await criarOcorrencia(tx, t, s.establishment_id, mesDaPrimeira, partes.get(s.establishment_id) ?? 0, "starts_on");
         }
       }
     } else {
       for (let n = 0; n < MESES_GERADOS; n++) {
         for (const s of d.splits) {
-          await criarOcorrencia(tx, t, s.establishment_id, somarMeses(inicio, n), partes.get(s.establishment_id) ?? 0);
+          await criarOcorrencia(tx, t, s.establishment_id, somarMeses(inicio, n), partes.get(s.establishment_id) ?? 0, "starts_on");
         }
       }
     }
@@ -1321,11 +1356,26 @@ export async function editarDespesaFixaAction(
     // em toda ocorrência da janela (do mês atual em diante) que não tem pagamento.
     const daJanela = await tx.fixedExpenseOccurrence.findMany({
       where: { template_id: id, period: { gte: primeiroDia(compararMeses(mesDaData(t.starts_on), atual) > 0 ? mesDaData(t.starts_on) : atual) } },
-      select: { financial_entry_id: true },
+      select: { financial_entry_id: true, establishment_id: true, period: true },
     });
     if (await contaEmAprovacao(tx, daJanela.map((o) => o.financial_entry_id))) {
       throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "fixed_expense_id"));
     }
+    // C107: a janela só vai do mês atual em diante, mas a guarda recebe as duas pontas do que a edição mexe: o
+    // vencimento de hoje das contas (valor, categoria, cancelamento) e o vencimento novo, se o dia mudou.
+    await guardarPeriodo(tx, [
+      ...(await efeitosEconomicosDosTitulos(tx, daJanela.map((o) => o.financial_entry_id), "due_day")),
+      ...(t.kind === "pagar" && d.due_day !== t.due_day
+        ? await Promise.all(
+            daJanela.map(async (o) => ({
+              companyId: await empresaDaLojaNaTx(tx, o.establishment_id),
+              data: diaDoMes(mesDaData(o.period), d.due_day),
+              tipo: "economico" as const,
+              field: "due_day",
+            })),
+          )
+        : []),
+    ]);
     await tx.fixedExpenseTemplate.update({
       where: { id },
       data: {
@@ -1582,6 +1632,8 @@ export async function encerrarDespesaFixaAction(
     });
     const pagas = await comPagamento(tx, futuras.map((o) => o.financial_entry_id));
     const livres = futuras.map((o) => o.financial_entry_id).filter((e) => !pagas.has(e));
+    // C107: cancelar a conta tira a despesa do mês onde ela vence.
+    await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, livres, "id"));
     if (livres.length > 0) {
       await tx.financialEntry.updateMany({
         where: { id: { in: livres }, status: "pending" },
@@ -1649,6 +1701,7 @@ export async function renovarDespesaFixaAction(
     const v = await fixaPorId(db, ator, id);
     return v ? ok({ ...v, created: criadas }) : NAO_ACHADO("Despesa fixa");
   } catch (err) {
+    if (err instanceof RecusaDespesa) return err.recusa;
     // Duas renovações ao mesmo tempo: a segunda esbarra no único por modelo, loja e mês.
     if (ehErroUnico(err)) return fail("CONFLICT", "A despesa foi renovada ao mesmo tempo. Tente de novo.", 409);
     throw err;
@@ -1715,6 +1768,8 @@ export async function recalcularMesDaDespesaFixaAction(
       if (await contaEmAprovacao(tx, ids)) {
         throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "month"));
       }
+      // C107: recalcular cancela as contas do mês e cria outras: o vencimento das atuais também passa pela guarda.
+      await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, ids, "month"));
 
       const cancelar = async (lanc: { id: string; notes: string | null }) => {
         // C9: a trava de "sem pagamento" é a baixa viva (a estornada por inteiro entra no recálculo).
@@ -1748,10 +1803,10 @@ export async function recalcularMesDaDespesaFixaAction(
           continue;
         }
         if (!o) {
-          await criarOcorrencia(tx, modelo, l.id, mes, parte);
+          await criarOcorrencia(tx, modelo, l.id, mes, parte, "month");
         } else {
           // A ocorrência é única por (modelo, loja, mês): ela passa a apontar para a conta nova.
-          const conta = await contaDaOcorrencia(tx, modelo, l.id, mes, parte);
+          const conta = await contaDaOcorrencia(tx, modelo, l.id, mes, parte, "month");
           await tx.fixedExpenseOccurrence.update({ where: { id: o.id }, data: { financial_entry_id: conta.id } });
         }
         mudancas.push({ campo: nomes.get(l.id) ?? "loja", antes, depois: dinheiro(parte / 100) });
@@ -1938,6 +1993,7 @@ export async function mudarValorDaDespesaFixaAction(
 ): Promise<ActionResult<{ change: MudancaDeValorView; occurrences: OcorrenciaDaMudancaView[] }>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
   if (neg) return neg;
+  semEfeitoNoPeriodo("só registra a mudança de valor da despesa fixa: nenhuma conta muda até a pessoa confirmar cada uma (aplicar o valor vigente tem a guarda própria)");
   const t = await fixaVisivelParaEscrita(db, ator, id);
   if (!t) return NAO_ACHADO("Despesa fixa");
   if (t.ended_at) return fail("EXPENSE_ENDED", "Essa despesa foi encerrada e não pode mais ser alterada.", 409);
@@ -2091,6 +2147,8 @@ export async function aplicarValorVigenteAction(
   try {
     await runSerializableTenantTransaction(db, async (txs) => {
       const tx = txs as unknown as Tx;
+      // C107: o valor da conta muda o resultado do mês do vencimento dela (que pode ser um mês passado).
+      await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [o.financial_entry_id], "occurrence_id"));
       const viva = await temBaixaViva(tx, o.financial_entry_id);
       const { count } = await tx.financialEntry.updateMany({
         where: { id: o.financial_entry_id, status: "pending" },
@@ -2207,6 +2265,20 @@ async function garantirUmMes(db: TenantPrismaClient, ator: Ator, mes: MesCivil, 
           for (const l of aCriar) {
             if (await criarOcorrencia(tx, m, l.id, mes, partes.get(l.id) ?? 0)) nasceu.push(l.id);
           }
+          // C107: refazer troca o vencimento antigo da conta cancelada pelo novo; as duas datas passam pela guarda.
+          await guardarPeriodo(tx, [
+            ...(await efeitosEconomicosDosTitulos(tx, aRefazer.map((o) => o.financial_entry_id), "due_day")),
+            ...(m.kind === "pagar"
+              ? await Promise.all(
+                  aRefazer.map(async (o) => ({
+                    companyId: await empresaDaLojaNaTx(tx, o.establishment_id),
+                    data: diaDoMes(mes, m.due_day),
+                    tipo: "economico" as const,
+                    field: "due_day",
+                  })),
+                )
+              : []),
+          ]);
           for (const o of aRefazer) {
             // Condicional: de dois leitores ao mesmo tempo, só o que acha a conta ainda cancelada a refaz.
             const refeita = await tx.financialEntry.updateMany({
@@ -2739,6 +2811,8 @@ export async function corrigirDespesaAction(
       if (await contaEmAprovacao(tx, [conta.id])) {
         throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "amount"));
       }
+      // C107: o valor novo cai no resultado do mês do vencimento (o valor não muda de mês, só de tamanho).
+      await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [conta.id], "amount"));
       // Relê dentro da transação: um pagamento que entrou agora fecha a correção.
       const e = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true } });
       // C9: só a baixa viva trava (a conta estornada por inteiro se corrige como a sem pagamento).
@@ -3199,6 +3273,18 @@ export async function executarPagamentoDeContas(
       if (outraEmpresa) throw new RecusaDespesa({ ...outraEmpresa, field: campo });
     }
   }
+
+  // C107: a baixa cai em `pagoEm` (a data de HOJE no pedido aprovado), na empresa de cada conta paga. Liquidar um
+  // título antigo no mês aberto passa: o efeito é a data da baixa, não o vencimento. Nada foi gravado até aqui.
+  const empresasDasContas = new Set<string>();
+  for (const c of contas) {
+    const empresa = await empresaDoTitulo(tx as unknown as TenantTransactionClient, c.id);
+    if (empresa) empresasDasContas.add(empresa);
+  }
+  await guardarPeriodo(
+    tx,
+    [...empresasDasContas].map((companyId) => ({ companyId, data: pagoEm, tipo: "financeiro" as const, field: "paid_at" })),
+  );
 
   // Da gaveta, o dinheiro sai do turno aberto, e o saldo que vale é o do caixa dele. Cada origem confere o seu saldo.
   const turnos: ({ id: string; cash_register_id: string } | null)[] = [];
@@ -3876,6 +3962,9 @@ export async function gravarContaAvulsaNaTx(
 ): Promise<ContaAvulsaCriadaView> {
   const recusaNaTx = await exigirFolhaAtiva(tx, v.centroId, "despesa");
   if (recusaNaTx) throw new RecusaDespesa(recusaNaTx);
+  // C107: a despesa nasce no mês do vencimento (o Resultado conta despesa por ele). Se já nasce paga, a baixa tem a
+  // guarda própria em `executarPagamentoDeContas`.
+  await guardarPeriodo(tx, [{ companyId: await empresaDaLojaNaTx(tx, v.loja.id), data: input.due_date, tipo: "economico", field: "due_date" }]);
   const entry = await createLinkedEntry(tx, {
     entry_type: "expense", category: "Conta avulsa", amount: arred2(input.amount),
     related_module: "emporio", related_id: v.loja.id, occurred_at: new Date(),
@@ -3953,6 +4042,14 @@ export async function adiarVencimentoContaAction(
       if (e?.status !== "pending") {
         throw new RecusaDespesa(fail("NOT_PENDING", "Só é possível adiar o vencimento de uma conta pendente.", 422, "due_date"));
       }
+      // C107: adiar tira a despesa do mês do vencimento antigo e a põe no do novo: as duas datas passam pela guarda.
+      const companyId = (await empresaDoTitulo(tx as unknown as TenantTransactionClient, conta.id)) as string | null;
+      if (companyId) {
+        await guardarPeriodo(tx, [
+          ...(e.due_date ? [{ companyId, data: e.due_date, tipo: "economico" as const, field: "due_date" }] : []),
+          { companyId, data: nova, tipo: "economico" as const, field: "due_date" },
+        ]);
+      }
       await tx.financialEntry.update({ where: { id: conta.id }, data: { due_date: nova, updated_by_user_id: ator.id } });
       await registrarNoHistorico(tx, ator, {
         action: "despesa.adiar",
@@ -3992,6 +4089,8 @@ export async function cancelarContaAction(
         throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "entry_id"));
       }
       const e = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true, notes: true } });
+      // C107: cancelar tira a despesa do resultado do mês do vencimento.
+      await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [conta.id], "entry_id"));
       const noEncontro = await encontroVivoDosTitulos(tx, [conta.id]);
       if (noEncontro) throw new RecusaDespesa(recusaTemEncontro(noEncontro.number, "entry_id"));
       // C9: a conta estornada por inteiro cancela como a sem pagamento.
@@ -4094,6 +4193,7 @@ export async function definirTransportadoraDoFreteAction(
 ): Promise<ActionResult<{ entry_id: string; supplier_id: string | null; replayed: boolean }>> {
   const neg = await exigir(db, ator, "conta", "definir a transportadora do frete");
   if (neg) return neg;
+  semEfeitoNoPeriodo("só grava quem é a transportadora do frete: o valor, o vencimento e o dinheiro não mudam");
   const chaveDaOperacao = texto(input?.operation_key);
   if (!chaveDaOperacao) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
   const conta = await acharContaDoEmporio(db, ator, entryId);

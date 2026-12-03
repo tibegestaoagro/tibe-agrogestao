@@ -6,6 +6,7 @@ import { decToNum } from "@/lib/serialize";
 import { exigir } from "@/lib/emporio/papel";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
+import { escritaComDataDeHoje, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { executarPagamentoDeContas, RecusaDespesa, type PagarDespesasInput } from "@/lib/actions/emporio-despesas";
 import {
@@ -108,6 +109,8 @@ export async function aprovarPedidoDePagamentoAction(
 ): Promise<ActionResult<PedidoDePagamentoView>> {
   const neg = await exigir(db, ator, "conta", "aprovar pagamentos");
   if (neg) return neg;
+  // A aprovação paga com a data de HOJE (o pedido não guarda `paid_at`); a guarda do período roda dentro de `executarPagamentoDeContas`.
+  escritaComDataDeHoje();
   const existe = typeof id === "string" && id ? await db.emporioPaymentRequest.findFirst({ where: { id }, select: { id: true } }) : null;
   if (!existe) return NAO_ACHADO();
 
@@ -210,6 +213,7 @@ export async function recusarPedidoDePagamentoAction(
 ): Promise<ActionResult<PedidoDePagamentoView>> {
   const neg = await exigir(db, ator, "conta", "recusar pagamentos");
   if (neg) return neg;
+  semEfeitoNoPeriodo("recusar só marca o pedido como recusado: nenhum dinheiro se move");
   const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
   if (motivo.length < 3 || motivo.length > 300) {
     return fail("VALIDATION_ERROR", "Diga o motivo da recusa, de 3 a 300 caracteres.", 422, "reason");

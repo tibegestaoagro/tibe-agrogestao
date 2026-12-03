@@ -4,7 +4,8 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { exigir } from "@/lib/emporio/papel";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
-import { runSerializableTenantTransaction } from "@/lib/financial";
+import { runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
+import { empresaDoTitulo, guardaDoPeriodo } from "@/lib/emporio/fechamento";
 import { resolverTurno, type TurnoResolvido } from "@/lib/emporio/turno";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { formatarNumero } from "@/lib/emporio/numeracao";
@@ -331,6 +332,20 @@ async function executarEstornos(
       if (negativo) throw new RecusaEstorno(negativo);
     }
   }
+
+  // C107 (§6.7): o estorno grava na data do estorno (`ctx.instante`), na empresa de cada título. A baixa original,
+  // de mês fechado ou não, NÃO é tocada nem entra na guarda: estornar baixa de novembro com novembro fechado passa
+  // e o estorno fica no mês aberto. Só um estorno com data informada num mês fechado recusa.
+  const empresasDosEstornos = new Set<string>();
+  for (const p of planos) {
+    const empresa = await empresaDoTitulo(tx as unknown as TenantTransactionClient, p.original.entry_id);
+    if (empresa) empresasDosEstornos.add(empresa);
+  }
+  const fechado = await guardaDoPeriodo(
+    tx as unknown as TenantTransactionClient,
+    [...empresasDosEstornos].map((companyId) => ({ companyId, data: ctx.instante, tipo: "financeiro" as const, field: "occurred_on" })),
+  );
+  if (!fechado.ok) throw new RecusaEstorno(fechado);
 
   const tipo = ctx.daLiquidacao?.kind ?? (planos[0].original.entry.entry_type === "expense" ? "pagar" : "receber");
   const liquidacao = await tx.emporioSettlement.create({
