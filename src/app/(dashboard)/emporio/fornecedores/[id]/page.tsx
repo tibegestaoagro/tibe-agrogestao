@@ -6,6 +6,8 @@ import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { lerFornecedorAction } from "@/lib/actions/emporio-fornecedores";
 import { listarComprasAction } from "@/lib/actions/emporio-compras";
+import { listarRegrasDeEncargoAction } from "@/lib/actions/emporio-encargos";
+import { ExcecaoDeEncargoForm } from "../../_components/excecao-de-encargo-form";
 import { formatarCep, formatarDocumento } from "@/lib/contatos/cadastro";
 import { formatarTelefone } from "@/lib/emporio/telefone";
 import { reaisBr } from "@/lib/numero-br";
@@ -64,6 +66,10 @@ export default async function FornecedorFichaPage({ params }: { params: Promise<
   const veCompras = papel.papel !== "caixa";
   const comprasRes = veCompras ? await listarComprasAction(db, user, { supplier_id: id, limit: 20 }) : null;
   const compras = comprasRes?.ok ? comprasRes.data.linhas : [];
+
+  // Juros e multa: a exceção deste fornecedor. Só o dono e o financeiro veem (a leitura das regras também é só deles).
+  const regrasRes = pode(papel, "encargos") ? await listarRegrasDeEncargoAction(db, user) : null;
+  const excecaoDeEncargo = regrasRes?.ok ? (regrasRes.data.rules.find((r) => r.supplier_id === f.id) ?? null) : null;
 
   const endereco = [
     [f.address_street, f.address_number].filter(Boolean).join(", "),
@@ -138,6 +144,8 @@ export default async function FornecedorFichaPage({ params }: { params: Promise<
           {f.notes ?? "-"}
         </p>
       </section>
+
+      {regrasRes?.ok && <ExcecaoDeEncargoForm alvo={{ supplier_id: f.id }} regra={excecaoDeEncargo} quem={`o fornecedor ${f.name}`} />}
 
       {veCompras && (
         <section className="space-y-3">

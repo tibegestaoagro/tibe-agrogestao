@@ -105,6 +105,8 @@ export type AcaoEmporio =
   | "entre_empresas"
   /** Q416 (4c-2): o encontro de contas, ler a tela, compensar e estornar. Só Dono e Financeiro. */
   | "encontro_de_contas"
+  /** C100 (4c-3): mudar as regras de juros e multa. Só Dono e Financeiro. */
+  | "encargos"
   | `chave:${EmporioKey}`;
 
 const noAlcance = (c: PapelContexto, lojaId?: string) => !lojaId || !c.lojas || c.lojas.has(lojaId);
@@ -119,7 +121,7 @@ export function pode(c: PapelContexto, acao: AcaoEmporio, lojaId?: string): bool
   if (acao === "conta") return conta;
   if (acao === "dinheiro") return conta || c.papel === "financeiro";
   // Q233: o acordo renegocia dívida do cliente; o gerente geral NÃO passa, de propósito.
-  if (acao === "acordo" || acao === "entre_empresas" || acao === "encontro_de_contas") return c.papel === "dono" || c.papel === "financeiro";
+  if (acao === "acordo" || acao === "entre_empresas" || acao === "encontro_de_contas" || acao === "encargos") return c.papel === "dono" || c.papel === "financeiro";
   if (acao === "fora_do_caixa") return c.papel !== "caixa";
   if (c.papel === "financeiro") return false;
   if (conta) return true;
@@ -152,6 +154,7 @@ const FRASES: Record<string, string> = {
   acordo: "Só o financeiro e o dono podem fazer isso.",
   entre_empresas: "Só o financeiro e o dono podem transferir entre empresas.",
   encontro_de_contas: "Só o financeiro e o dono podem fazer o encontro de contas.",
+  encargos: "Só o financeiro e o dono podem mudar juros e multa.",
 };
 
 /** Frase de recusa por papel (403). `oQue` complementa: "cancelar uma venda". */
@@ -167,7 +170,7 @@ export function recusaDe(acao: AcaoEmporio, oQue?: string) {
   if (oQue && acao === "dinheiro") {
     return fail("FORBIDDEN", `Só o financeiro, o gerente geral e o dono podem ${oQue}.`, 403);
   }
-  if (oQue && (acao === "acordo" || acao === "entre_empresas" || acao === "encontro_de_contas")) return fail("FORBIDDEN", `Só o financeiro e o dono podem ${oQue}.`, 403);
+  if (oQue && (acao === "acordo" || acao === "entre_empresas" || acao === "encontro_de_contas" || acao === "encargos")) return fail("FORBIDDEN", `Só o financeiro e o dono podem ${oQue}.`, 403);
   if (oQue && acao === "gestor_da_loja") {
     return fail("FORBIDDEN", `Só o gestor da loja pode ${oQue}.`, 403);
   }

@@ -30,6 +30,7 @@ const schema = z.object({
         interest: z.number({ error: "Informe os juros." }).nullish(),
         fine: z.number({ error: "Informe a multa." }).nullish(),
         other_charges: z.number({ error: "Informe os acréscimos." }).nullish(),
+        charges_waiver_reason: z.string({ error: "Informe o motivo de cobrar menos juros ou multa." }).nullish(),
         /** Entrega 3: os dados do cheque, na linha `cheque`. */
         check: chequeDaLinha,
       }),
@@ -50,6 +51,7 @@ const schema = z.object({
         interest: z.number({ error: "Informe os juros." }).nullish(),
         fine: z.number({ error: "Informe a multa." }).nullish(),
         other_charges: z.number({ error: "Informe os acréscimos." }).nullish(),
+        charges_waiver_reason: z.string({ error: "Informe o motivo de cobrar menos juros ou multa." }).nullish(),
       }),
       { error: "Informe os ajustes de cada conta." },
     )

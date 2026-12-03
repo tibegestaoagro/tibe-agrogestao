@@ -642,6 +642,7 @@ model Tenant {
   emporio_companies                   EmporioCompany[]
   emporio_settlements                 EmporioSettlement[]
   emporio_offsets                     EmporioOffset[]
+  emporio_charge_rules                EmporioChargeRule[]
   emporio_cost_centers                EmporioCostCenter[]
   emporio_cost_center_classifications EmporioCostCenterClassification[]
   emporio_sale_items                  EmporioSaleItem[]
@@ -733,33 +734,34 @@ model User {
   /// Nunca sai em resposta.
   emporio_auth_pin_hash String?
 
-  tenant                     Tenant                   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  whatsapp_contacts          WhatsAppContact[]
-  password_resets            PasswordResetCode[]
-  agent_flows                AgentFlowState[]
-  refresh_tokens             RefreshToken[]
-  herd_movements             HerdMovement[]
-  herd_stays                 HerdStay[]
-  negotiations               Negotiation[]            @relation("NegotiationRecordedBy")
-  negotiations_canceled      Negotiation[]            @relation("NegotiationCanceledBy")
-  stock_movements            StockMovement[]          @relation("StockRecordedBy")
-  push_subscriptions         PushSubscription[]
-  financial_entries_created  FinancialEntry[]         @relation("FinancialEntryCreatedBy")
-  emporio_offsets_created    EmporioOffset[]          @relation("EmporioOffsetCreatedBy")
-  emporio_offsets_reversed   EmporioOffset[]          @relation("EmporioOffsetReversedBy")
-  financial_entries_updated  FinancialEntry[]         @relation("FinancialEntryUpdatedBy")
-  financial_payments_created FinancialPayment[]       @relation("FinancialPaymentCreatedBy")
-  workers_recorded           Worker[]                 @relation("WorkerRecordedBy")
-  service_jobs_recorded      ServiceJob[]             @relation("ServiceJobRecordedBy")
-  service_jobs_canceled      ServiceJob[]             @relation("ServiceJobCanceledBy")
-  service_costs_recorded     ServiceJobCost[]         @relation("ServiceCostRecordedBy")
-  shopping_items_created     ShoppingItem[]           @relation("ShoppingItemCreatedBy")
-  establishments_responsible Establishment[]          @relation("EstablishmentResponsible")
-  emporio_credit_releases    EmporioCreditRelease[]
-  emporio_credit_agreements  EmporioCreditAgreement[]
-  emporio_payment_requests   EmporioPaymentRequest[]
-  tenant_feature_users       TenantFeatureUser[]      @relation("TenantFeatureUserUser")
-  user_establishments        UserEstablishment[]
+  tenant                       Tenant                   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  whatsapp_contacts            WhatsAppContact[]
+  password_resets              PasswordResetCode[]
+  agent_flows                  AgentFlowState[]
+  refresh_tokens               RefreshToken[]
+  herd_movements               HerdMovement[]
+  herd_stays                   HerdStay[]
+  negotiations                 Negotiation[]            @relation("NegotiationRecordedBy")
+  negotiations_canceled        Negotiation[]            @relation("NegotiationCanceledBy")
+  stock_movements              StockMovement[]          @relation("StockRecordedBy")
+  push_subscriptions           PushSubscription[]
+  financial_entries_created    FinancialEntry[]         @relation("FinancialEntryCreatedBy")
+  emporio_offsets_created      EmporioOffset[]          @relation("EmporioOffsetCreatedBy")
+  emporio_offsets_reversed     EmporioOffset[]          @relation("EmporioOffsetReversedBy")
+  emporio_charge_rules_updated EmporioChargeRule[]      @relation("EmporioChargeRuleUpdatedBy")
+  financial_entries_updated    FinancialEntry[]         @relation("FinancialEntryUpdatedBy")
+  financial_payments_created   FinancialPayment[]       @relation("FinancialPaymentCreatedBy")
+  workers_recorded             Worker[]                 @relation("WorkerRecordedBy")
+  service_jobs_recorded        ServiceJob[]             @relation("ServiceJobRecordedBy")
+  service_jobs_canceled        ServiceJob[]             @relation("ServiceJobCanceledBy")
+  service_costs_recorded       ServiceJobCost[]         @relation("ServiceCostRecordedBy")
+  shopping_items_created       ShoppingItem[]           @relation("ShoppingItemCreatedBy")
+  establishments_responsible   Establishment[]          @relation("EstablishmentResponsible")
+  emporio_credit_releases      EmporioCreditRelease[]
+  emporio_credit_agreements    EmporioCreditAgreement[]
+  emporio_payment_requests     EmporioPaymentRequest[]
+  tenant_feature_users         TenantFeatureUser[]      @relation("TenantFeatureUserUser")
+  user_establishments          UserEstablishment[]
 
   @@index([tenant_id])
 }
@@ -1928,9 +1930,9 @@ model CashTransfer {
   /// Entrega 4a (R3): a chave do estorno, para a repetição devolver o mesmo resultado.
   reversed_operation_key String?
 
-  tenant         Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  fee_entry      FinancialEntry? @relation("CashTransferFeeEntry", fields: [fee_entry_id], references: [id], onDelete: SetNull)
-  cash_movements CashMovement[]
+  tenant                 Tenant           @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  fee_entry              FinancialEntry?  @relation("CashTransferFeeEntry", fields: [fee_entry_id], references: [id], onDelete: SetNull)
+  cash_movements         CashMovement[]
   /// Entrega 4c-1: os títulos espelhados a receber/a pagar desta transferência entre empresas.
   entre_empresas_entries FinancialEntry[] @relation("FinancialEntryTransfer")
 
@@ -2087,13 +2089,14 @@ model EmporioCompany {
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
 
-  tenant         Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  establishments Establishment[]
-  bank_accounts  BankAccount[]
-  entries              FinancialEntry[] @relation("FinancialEntryCompany")
-  counterparty_entries FinancialEntry[] @relation("FinancialEntryCounterparty")
-  offsets              EmporioOffset[]  @relation("EmporioOffsetCompany")
-  counterparty_offsets EmporioOffset[]  @relation("EmporioOffsetCounterparty")
+  tenant               Tenant              @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  establishments       Establishment[]
+  bank_accounts        BankAccount[]
+  entries              FinancialEntry[]    @relation("FinancialEntryCompany")
+  counterparty_entries FinancialEntry[]    @relation("FinancialEntryCounterparty")
+  offsets              EmporioOffset[]     @relation("EmporioOffsetCompany")
+  counterparty_offsets EmporioOffset[]     @relation("EmporioOffsetCounterparty")
+  charge_rules         EmporioChargeRule[]
 
   @@unique([tenant_id, document])
   @@index([tenant_id])
@@ -3476,11 +3479,11 @@ model FinancialEntry {
   emporio_cash_transfer_id        String?
   emporio_mirror_entry_id         String? @unique
 
-  emporio_company              EmporioCompany?  @relation("FinancialEntryCompany", fields: [emporio_company_id], references: [id], onDelete: Restrict)
-  emporio_counterparty_company EmporioCompany?  @relation("FinancialEntryCounterparty", fields: [emporio_counterparty_company_id], references: [id], onDelete: Restrict)
-  emporio_cash_transfer        CashTransfer?    @relation("FinancialEntryTransfer", fields: [emporio_cash_transfer_id], references: [id], onDelete: Restrict)
-  emporio_mirror_entry         FinancialEntry?  @relation("FinancialEntryMirror", fields: [emporio_mirror_entry_id], references: [id], onDelete: Restrict)
-  emporio_mirrored_by          FinancialEntry?  @relation("FinancialEntryMirror")
+  emporio_company              EmporioCompany? @relation("FinancialEntryCompany", fields: [emporio_company_id], references: [id], onDelete: Restrict)
+  emporio_counterparty_company EmporioCompany? @relation("FinancialEntryCounterparty", fields: [emporio_counterparty_company_id], references: [id], onDelete: Restrict)
+  emporio_cash_transfer        CashTransfer?   @relation("FinancialEntryTransfer", fields: [emporio_cash_transfer_id], references: [id], onDelete: Restrict)
+  emporio_mirror_entry         FinancialEntry? @relation("FinancialEntryMirror", fields: [emporio_mirror_entry_id], references: [id], onDelete: Restrict)
+  emporio_mirrored_by          FinancialEntry? @relation("FinancialEntryMirror")
 
   emporio_cost_center EmporioCostCenter?      @relation(fields: [emporio_cost_center_id], references: [id], onDelete: Restrict)
   tenant              Tenant                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
@@ -3502,7 +3505,9 @@ model FinancialEntry {
   fixed_occurrence      FixedExpenseOccurrence?
 
   /// Os pagamentos parciais. O valor pago é a SOMA deles, nunca um campo.
-  payments FinancialPayment[]
+  payments     FinancialPayment[]
+  /// Entrega 4c-3 (C92): a exceção de juros e multa deste título (no máximo uma).
+  charge_rules EmporioChargeRule[]
 
   /// Entrega 4a: transferências cuja tarifa bancária é este lançamento.
   fee_of_transfers CashTransfer[] @relation("CashTransferFeeEntry")
@@ -3575,6 +3580,16 @@ model FinancialPayment {
   /// Na original, quando o estorno a zera.
   reversed_at         DateTime?
 
+  /// Entrega 4c-3 (C93): o que a regra de juros e multa calculou, ao lado do que
+  /// foi aplicado (`interest_amount`, `fine_amount`). Nulos quando nenhuma regra
+  /// ativa valeu (toda baixa anterior à entrega).
+  interest_calculated_amount Decimal? @db.Decimal(14, 2)
+  fine_calculated_amount     Decimal? @db.Decimal(14, 2)
+  /// `titulo`, `cliente`, `fornecedor` ou `empresa`.
+  charges_rule_source        String?
+  charges_days_late          Int?
+  charges_waiver_reason      String?
+
   created_at         DateTime @default(now())
   created_by_user_id String?
 
@@ -3634,6 +3649,50 @@ model EmporioSettlement {
   @@index([offset_id])
 }
 
+enum EmporioChargeSide {
+  receber
+  pagar
+}
+
+/// Entrega 4c-3 (C92): regra de juros e multa automáticos. Uma linha por alvo:
+/// a empresa (um por lado), a exceção do cliente (ao receber), a do fornecedor
+/// (ao pagar) ou a do título. `active = false` numa exceção significa "isento".
+/// Nenhuma taxa é presumida: a migração não cria linha alguma.
+///
+/// ⚠️ Três CHECK só na migração (o schema não representa):
+/// `EmporioChargeRule_um_alvo` (exatamente um alvo), `EmporioChargeRule_lado`
+/// (customer_id só com receber, supplier_id só com pagar) e
+/// `EmporioChargeRule_faixas` (multa e juros de 0 a 100, carência de 0 a 365).
+model EmporioChargeRule {
+  id                 String            @id @default(cuid())
+  tenant_id          String
+  side               EmporioChargeSide
+  company_id         String?
+  customer_id        String?
+  supplier_id        String?
+  entry_id           String?
+  active             Boolean           @default(false)
+  fine_pct           Decimal           @default(0) @db.Decimal(5, 2)
+  interest_month_pct Decimal           @default(0) @db.Decimal(6, 3)
+  grace_days         Int               @default(0)
+  updated_by_user_id String?
+  created_at         DateTime          @default(now())
+  updated_at         DateTime          @updatedAt
+
+  tenant     Tenant           @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  company    EmporioCompany?  @relation(fields: [company_id], references: [id], onDelete: Cascade)
+  customer   EmporioCustomer? @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+  supplier   EmporioSupplier? @relation(fields: [supplier_id], references: [id], onDelete: Cascade)
+  entry      FinancialEntry?  @relation(fields: [entry_id], references: [id], onDelete: Cascade)
+  updated_by User?            @relation("EmporioChargeRuleUpdatedBy", fields: [updated_by_user_id], references: [id], onDelete: SetNull)
+
+  @@unique([tenant_id, company_id, side])
+  @@unique([tenant_id, customer_id])
+  @@unique([tenant_id, supplier_id])
+  @@unique([tenant_id, entry_id])
+  @@index([tenant_id])
+}
+
 enum EmporioOffsetKind {
   cliente_fornecedor
   entre_empresas
@@ -3667,13 +3726,13 @@ model EmporioOffset {
   created_by_user_id      String?
   created_at              DateTime          @default(now())
 
-  tenant               Tenant            @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  company              EmporioCompany    @relation("EmporioOffsetCompany", fields: [company_id], references: [id], onDelete: Restrict)
-  counterparty_company EmporioCompany?   @relation("EmporioOffsetCounterparty", fields: [counterparty_company_id], references: [id], onDelete: Restrict)
-  customer             EmporioCustomer?  @relation(fields: [customer_id], references: [id], onDelete: Restrict)
-  supplier             EmporioSupplier?  @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
-  created_by           User?             @relation("EmporioOffsetCreatedBy", fields: [created_by_user_id], references: [id], onDelete: SetNull)
-  reversed_by          User?             @relation("EmporioOffsetReversedBy", fields: [reversed_by_user_id], references: [id], onDelete: SetNull)
+  tenant               Tenant              @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  company              EmporioCompany      @relation("EmporioOffsetCompany", fields: [company_id], references: [id], onDelete: Restrict)
+  counterparty_company EmporioCompany?     @relation("EmporioOffsetCounterparty", fields: [counterparty_company_id], references: [id], onDelete: Restrict)
+  customer             EmporioCustomer?    @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+  supplier             EmporioSupplier?    @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+  created_by           User?               @relation("EmporioOffsetCreatedBy", fields: [created_by_user_id], references: [id], onDelete: SetNull)
+  reversed_by          User?               @relation("EmporioOffsetReversedBy", fields: [reversed_by_user_id], references: [id], onDelete: SetNull)
   settlements          EmporioSettlement[]
 
   @@unique([tenant_id, number])
@@ -4374,6 +4433,7 @@ model EmporioCustomer {
   credit_releases   EmporioCreditRelease[]
   credit_agreements EmporioCreditAgreement[]
   offsets           EmporioOffset[]
+  charge_rules      EmporioChargeRule[]
   fixed_templates   FixedExpenseTemplate[]
 
   @@unique([tenant_id, document])
@@ -4540,12 +4600,13 @@ model EmporioSupplier {
   created_at         DateTime            @default(now())
   updated_at         DateTime            @updatedAt
 
-  tenant            Tenant            @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  property          Property?         @relation(fields: [property_id], references: [id], onDelete: SetNull)
+  tenant            Tenant              @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  property          Property?           @relation(fields: [property_id], references: [id], onDelete: SetNull)
   purchases         EmporioPurchase[]
   financial_entries FinancialEntry[]
   checks            EmporioCheck[]
   offsets           EmporioOffset[]
+  charge_rules      EmporioChargeRule[]
 
   @@unique([tenant_id, document])
   @@unique([tenant_id, property_id])

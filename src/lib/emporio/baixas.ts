@@ -114,6 +114,15 @@ export function lerAjusteDaBaixa(raw: Record<string, unknown> | null | undefined
 }
 
 /**
+ * C98: quais encargos o pedido trouxe. Ausente ou nulo é "não informado" (o automático entra); zero é informado, e é
+ * assim que a pessoa pede para não cobrar. Mesmo item que `lerAjusteDaBaixa` lê (o do agente não passa pelo Zod).
+ */
+export function encargosInformados(raw: Record<string, unknown> | null | undefined): { juros: boolean; multa: boolean } {
+  const trouxe = (nome: string) => raw?.[nome] !== undefined && raw?.[nome] !== null;
+  return { juros: trouxe("interest"), multa: trouxe("fine") };
+}
+
+/**
  * C12: de um título com `abertoCent` em aberto e `disponivelCent` de DINHEIRO para ele, o principal que a baixa
  * abate e o dinheiro que ela move. `principal = min(aberto, dinheiro + desconto - encargos)` e
  * `dinheiro = principal + encargos - desconto`. Desconto maior que o aberto recusa (campo `discount`); todo desconto

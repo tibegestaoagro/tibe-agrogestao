@@ -95,6 +95,10 @@ resumido em §2.
 | Q422 | **O centro de custo ganha um "Código" de texto** (ex.: `01.01.03`), editável na árvore e único por conta; o número automático continua por baixo. **A natureza ganha um terceiro valor, "Tributária sobre resultado"** (IRPJ, CSLL). "A validar" na planilha entra em branco. Decisão do usuário em 02/12/2026. |
 | Q423 | **Os nós de sistema que repetem folhas da planilha vão para o lugar dela:** na importação, o nó de sistema (Frete, Taxas de cartão, Tarifas bancárias, Antecipação) passa para dentro do grupo da planilha e recebe o código e o nome dela; a folha repetida não é criada; os lançamentos seguem ligados nele. Decisão do usuário em 02/12/2026. |
 | Q424 | **A receber por título:** uma linha por título (venda, parcela de acordo, conta avulsa), com caixa de marcar e colunas; receber os marcados abate exatamente aqueles títulos. Entra antes da 4c-2, que reaproveita a mesma tabela. Pedido da Agromax em 02/12 (modelo: a tela de títulos do sistema anterior). Decisão do usuário em 02/12/2026. |
+| Q425 | **Juros e multa automáticos valem para receber e para pagar.** A empresa tem dois conjuntos de parâmetros (ao receber, ao pagar); a exceção do cliente vale ao receber e a do fornecedor ao pagar. Decisão do usuário em 03/12/2026. |
+| Q426 | **A carência é tolerância:** quem paga dentro dela não paga encargo; passou dela, os juros contam desde o vencimento. A validação legal fica com a Agromax (A11). Decisão do usuário em 03/12/2026. |
+| Q427 | **Cobrar menos que o calculado (reduzir ou dispensar) é só da gestão**, a mesma do desconto (Q412), sempre com motivo, que vai para o Histórico. Decisão do usuário em 03/12/2026. |
+| Q428 | **A sugestão automática vale para fiado e avulsas:** ao receber, fiado de venda, parcela de acordo e conta a receber avulsa; ao pagar, conta avulsa, compra e frete. Cheque, boleto, cartão e entre empresas ficam de fora. Decisão do usuário em 03/12/2026. |
 
 **Revistas pelas respostas da Agromax de 01/12 (§11):** Q403 (os tempos de
 espera, salvamento e verificação passam a ser obrigatórios, A25), Q404 (quatro

@@ -1,0 +1,339 @@
+import "./_env-local";
+import { exigirBancoLocal } from "./_banco-local";
+
+exigirBancoLocal();
+
+/**
+ * M172: Módulo 39 (Empório), Documento Mestre, Entrega 4c-3, Task 4: juros e multa automáticos ao PAGAR (C97 a C99, C102).
+ * Roda: `npm run test:m172`
+ *
+ * Os caminhos de pagamento (pagarDespesasAction, o lote `settlements` e o pedido aprovado) passam por
+ * `executarPagamentoDeContas`. Desligado grava o que sempre gravou; ligado, os encargos entram sozinhos e saem do
+ * dinheiro antes do principal. O pedido de aprovação calcula na data da execução.
+ */
+
+let falhas = 0;
+function check(nome: string, cond: boolean, detalhe?: string) {
+  if (cond) console.log(`  ✅ ${nome}`);
+  else {
+    falhas += 1;
+    console.log(`  ❌ ${nome}${detalhe ? ` -> ${detalhe}` : ""}`);
+  }
+}
+
+console.log("💸 M172: Módulo 39 (Empório), Entrega 4c-3: juros e multa ao pagar\n");
+
+const DIA = 86_400_000;
+const stamp = Date.now().toString(36);
+const SENHA = "SenhaForte#2026";
+const tenantIds: string[] = [];
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Dado = any;
+const j = (x: unknown) => JSON.stringify(x);
+const diaBr = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
+const somaDias = (k: number) => new Date(Date.now() + k * DIA);
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+let seq = 0;
+const chave = (p: string) => `m172-${p}-${stamp}-${(seq += 1)}`;
+
+async function main() {
+  (globalThis as unknown as { AsyncLocalStorage: unknown }).AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
+  const { prisma, prismaForTenant } = await import("@/lib/prisma");
+  const { runSerializableTenantTransaction } = await import("@/lib/financial");
+  const { papelFinanceiro } = await import("./_emporio-papel");
+  const E = await import("@/lib/emporio/estrutura");
+  const Dp = await import("@/lib/actions/emporio-despesas");
+  const Cx = await import("@/lib/actions/emporio-caixa");
+  const Ap = await import("@/lib/actions/emporio-aprovacoes");
+  const bcrypt = (await import("bcryptjs")).default;
+  const rotaTok = await import("@/app/api/v1/auth/token/route");
+  const { withBearer } = await import("./_escopo-de-requisicao");
+  const hash = await bcrypt.hash(SENHA, 4);
+
+  try {
+    const t = await prisma.tenant.create({
+      data: { name: `M172 A ${stamp}`, document: `M172A${stamp}`.slice(0, 14), plan: "grupo", status: "trial", trial_ends_at: new Date(Date.now() + DIA) },
+    });
+    tenantIds.push(t.id);
+    await prisma.tenantProfile.create({ data: { tenant_id: t.id, profile_type: "emporio", active: true } });
+    await prisma.tenantFeature.create({ data: { tenant_id: t.id, feature_key: "emporio", enabled: true } });
+    const emp1 = await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: "Matriz M172" } });
+    const loja1 = await prisma.establishment.create({ data: { tenant_id: t.id, name: "Loja 1 M172", company_id: emp1.id } });
+    const db = prismaForTenant(t.id) as Dado;
+    await runSerializableTenantTransaction(db, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+    const mkUser = (suf: string, role: "OWNER" | "OPERADOR", extra: Dado = {}) =>
+      prisma.user.create({ data: { tenant_id: t.id, name: `M172 ${suf}`, email: `m172-${suf}-${stamp}@teste.local`, password_hash: hash, role, ...extra } });
+    const ownerRow = await mkUser("own", "OWNER");
+    const finRow = await mkUser("fin", "OPERADOR", { ...papelFinanceiro(), emporio_keys: [] });
+    const gestRow = await mkUser("gest", "OPERADOR", { emporio_role: "gestor", emporio_keys: [] });
+    await prisma.userEstablishment.create({ data: { tenant_id: t.id, user_id: gestRow.id, establishment_id: loja1.id } });
+    const dono = { id: ownerRow.id as string, role: "OWNER" as const };
+    const fin = { id: finRow.id as string, role: "OPERADOR" as const };
+    const gestor = { id: gestRow.id as string, role: "OPERADOR" as const };
+    const token = async (email: string) =>
+      String(((await (await rotaTok.POST(new Request("http://localhost/api/v1/auth/token", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: SENHA }),
+      }))).json()) as Dado)?.data?.access_token ?? "");
+    const tokFin = await token(finRow.email);
+    await prisma.emporioSettings.upsert({
+      where: { tenant_id: t.id },
+      create: { tenant_id: t.id, fiado_due_days: 30, fiado_block_after_days: 365, fiado_default_limit: null, fiado_collection_message: null, payment_approval_limit: null },
+      update: { payment_approval_limit: null },
+    });
+    const limite = (v: number | null) => prisma.emporioSettings.update({ where: { tenant_id: t.id }, data: { payment_approval_limit: v } });
+
+    const despesa = (await runSerializableTenantTransaction(db, (tx: Dado) => E.idDoCentroDeSistema(tx, "a_classificar"))) as string;
+    const diaIso = (k: number) => diaBr(somaDias(k));
+
+    const contaR = await Cx.criarContaAction(db, dono, { name: `M172 Banco ${stamp}`, bank: "Banco M172", company_id: emp1.id } as Dado);
+    if (!contaR.ok) throw new Error(`conta: ${j(contaR)}`);
+    const conta = contaR.data.id as string;
+    await prisma.bankAccount.update({ where: { id: conta }, data: { company_id: emp1.id } });
+    const sal = await Cx.saldoInicialCaixaAction(db, dono, { bank_account_id: conta, amount: 1_000_000 });
+    if (!sal.ok) throw new Error(`saldo inicial: ${j(sal)}`);
+
+    const fornecedor = (nome: string) => prisma.emporioSupplier.create({ data: { tenant_id: t.id, kind: "externo", name: `M172 ${nome}` } });
+    const aPagar = async (forn: Dado, valor: number, vencDias: number) => {
+      const r = await Dp.criarContaAvulsaAction(db, dono, {
+        establishment_id: loja1.id, description: "Conta M172", amount: valor, due_date: new Date(`${diaIso(vencDias)}T00:00:00.000Z`), status: "pending",
+        emporio_supplier_id: forn.id, cost_center_id: despesa,
+      });
+      if (!r.ok) throw new Error(`conta avulsa: ${j(r)}`);
+      return r.data.entry.entry_id as string;
+    };
+    const baixas = (entryId: string) => prisma.financialPayment.findMany({ where: { entry_id: entryId, amount: { gt: 0 } }, orderBy: { created_at: "asc" } });
+    const dinheiroDe = async (paymentId: string) => {
+      const ms = await prisma.cashMovement.findMany({ where: { financial_payment_id: paymentId } });
+      return ms.reduce((s, m) => s + Math.round(Number(m.amount) * 100), 0) / 100;
+    };
+    const status = async (id: string) => (await prisma.financialEntry.findUnique({ where: { id } }))?.status;
+    const regra = (alvo: Dado, active: boolean, fine = 0, juros = 0, grace = 0) =>
+      prisma.emporioChargeRule.create({
+        data: { tenant_id: t.id, active, fine_pct: fine, interest_month_pct: juros, grace_days: grace, ...alvo },
+      });
+    const regraEmpresaPagar = (active: boolean, fine: number, juros: number, grace = 0) =>
+      prisma.emporioChargeRule.upsert({
+        where: { tenant_id_company_id_side: { tenant_id: t.id, company_id: emp1.id, side: "pagar" } },
+        update: { active, fine_pct: fine, interest_month_pct: juros, grace_days: grace },
+        create: { tenant_id: t.id, company_id: emp1.id, side: "pagar", active, fine_pct: fine, interest_month_pct: juros, grace_days: grace },
+      });
+    const camposNulos = (p: Dado) =>
+      p.interest_calculated_amount === null && p.fine_calculated_amount === null && p.charges_rule_source === null && p.charges_days_late === null && p.charges_waiver_reason === null;
+    const pagar = (ator: Dado, entryIds: string[], extra: Dado = {}) =>
+      Dp.pagarDespesasAction(db, ator, { entry_ids: entryIds, from: { bank_account_id: conta }, ...extra } as Dado);
+    const post = async (rota: () => Promise<Dado>, url: string, tk: string, corpo: unknown) => {
+      const m = await rota();
+      const req = new Request(`http://localhost/api/v1/${url}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) });
+      const res = await withBearer(tk, (): Promise<Response> => m.POST(req));
+      return { status: res.status, corpo: (await res.json().catch(() => ({}))) as Dado };
+    };
+
+    const forn = await fornecedor("Fornecedor");
+
+    // ------------------------------------------------------------------ Seção 1: desligado não muda nada
+    for (const [fase, ligar] of [["sem regra", false], ["regra da empresa desligada", true]] as const) {
+      console.log(`\nSeção 1 (${fase}): conta avulsa vencida há 40 dias`);
+      if (ligar) await regraEmpresaPagar(false, 2, 1, 0);
+      const c = await aPagar(forn, 1000, -40);
+      const r = await pagar(fin, [c]);
+      check(`${fase}: o financeiro paga`, r.ok, j(r));
+      const [p, ...resto] = await baixas(c);
+      check(`${fase}: uma baixa de 1.000,00, juros e multa nulos e os campos da C93 nulos`,
+        !!p && resto.length === 0 && num(p.amount) === 1000 && p.interest_amount === null && p.fine_amount === null && camposNulos(p), j(p));
+      check(`${fase}: o dinheiro movido é 1.000,00 e a conta quitou`, !!p && (await dinheiroDe(p.id)) === 1000 && (await status(c)) === "paid");
+    }
+
+    // ------------------------------------------------------------------ Seção 2: a regra do lado receber não vale ao pagar
+    console.log("\nSeção 2: a regra do lado receber da empresa não vale ao pagar");
+    await prisma.emporioChargeRule.deleteMany({ where: { tenant_id: t.id, company_id: emp1.id, side: "pagar" } });
+    await regra({ company_id: emp1.id, side: "receber" }, true, 2, 1, 0);
+    const cLado = await aPagar(forn, 1000, -15);
+    const rLado = await pagar(fin, [cLado]);
+    const [pLado] = await baixas(cLado);
+    check("só com a regra de receber ligada, a conta a pagar vencida há 15 dias paga como hoje",
+      rLado.ok && !!pLado && num(pLado.amount) === 1000 && pLado.fine_amount === null && pLado.interest_amount === null && camposNulos(pLado), j(pLado));
+
+    // ------------------------------------------------------------------ Seção 3: ligado pela empresa
+    console.log("\nSeção 3: empresa, lado pagar, multa 2% e juros 1% ao mês");
+    await regraEmpresaPagar(true, 2, 1, 0);
+    const cEmp = await aPagar(forn, 1000, -15);
+    const rEmp = await pagar(fin, [cEmp]);
+    check("o financeiro paga sem mandar encargos", rEmp.ok, j(rEmp));
+    const [pEmp] = await baixas(cEmp);
+    check("principal 1.000,00, multa 20,00 e juros 5,00",
+      !!pEmp && num(pEmp.amount) === 1000 && num(pEmp.fine_amount) === 20 && num(pEmp.interest_amount) === 5, j(pEmp));
+    check("os campos da C93: calculado 20,00 e 5,00, origem empresa, 15 dias, sem dispensa",
+      !!pEmp && num(pEmp.fine_calculated_amount) === 20 && num(pEmp.interest_calculated_amount) === 5 && pEmp.charges_rule_source === "empresa" && pEmp.charges_days_late === 15 && pEmp.charges_waiver_reason === null, j(pEmp));
+    check("o dinheiro movido é 1.025,00 e a conta quitou", !!pEmp && (await dinheiroDe(pEmp.id)) === 1025 && (await status(cEmp)) === "paid");
+    if (rEmp.ok && !rEmp.data.waiting_approval) {
+      const v = rEmp.data;
+      check("a resposta traz os encargos: principal 1.000,00, encargos 25,00, total 1.025,00", v.principal_total === 1000 && v.charges_total === 25 && v.total === 1025, j(v));
+    }
+
+    console.log("\nSeção 3b: parcial com dinheiro 409,33 (o dinheiro cobre os encargos antes do principal)");
+    const cPar = await aPagar(forn, 1000, -10);
+    const rPar = await pagar(fin, [cPar], { valores: [{ entry_id: cPar, amount: 409.33 }] });
+    check("paga 409,33 sem mandar encargos", rPar.ok, j(rPar));
+    const [pPar] = await baixas(cPar);
+    check("principal 400,00, multa 8,00 e juros 1,33, 10 dias",
+      !!pPar && num(pPar.amount) === 400 && num(pPar.fine_amount) === 8 && num(pPar.interest_amount) === 1.33 && pPar.charges_days_late === 10, j(pPar));
+    check("o dinheiro movido é 409,33 e a conta segue aberta", !!pPar && (await dinheiroDe(pPar.id)) === 409.33 && (await status(cPar)) === "pending");
+
+    // ------------------------------------------------------------------ Seção 4: a regra do fornecedor vence
+    console.log("\nSeção 4: a regra do fornecedor vence a da empresa");
+    const fornP = await fornecedor("Fornecedor com regra");
+    await regra({ supplier_id: fornP.id, side: "pagar" }, true, 5, 3, 0);
+    const cF = await aPagar(fornP, 1000, -15);
+    const rF = await pagar(fin, [cF]);
+    const [pF] = await baixas(cF);
+    check("multa 50,00 e juros 15,00, origem fornecedor",
+      rF.ok && !!pF && num(pF.fine_amount) === 50 && num(pF.interest_amount) === 15 && pF.charges_rule_source === "fornecedor", j(pF));
+
+    // ------------------------------------------------------------------ Seção 5: dispensa
+    console.log("\nSeção 5: dispensa de juros e multa");
+    const cD = await aPagar(forn, 1000, -15);
+    const antes = await prisma.financialPayment.count({ where: { tenant_id: t.id } });
+    const dSem = await pagar(fin, [cD], { valores: [{ entry_id: cD, amount: 100, fine: 0 }] });
+    check("multa 0 sem motivo: CHARGES_WAIVER_REASON_REQUIRED 422 em charges_waiver_reason",
+      !dSem.ok && dSem.status === 422 && dSem.code === "CHARGES_WAIVER_REASON_REQUIRED" && dSem.field === "charges_waiver_reason", j(dSem));
+    check("nada foi gravado", (await prisma.financialPayment.count({ where: { tenant_id: t.id } })) === antes);
+    const dOk = await pagar(fin, [cD], { valores: [{ entry_id: cD, amount: 100, fine: 0, charges_waiver_reason: "Fornecedor antigo" }] });
+    check("com motivo passa", dOk.ok, j(dOk));
+    const [pD] = await baixas(cD);
+    check("grava o motivo, multa aplicada nula, multa calculada maior que zero e os juros automáticos",
+      !!pD && pD.charges_waiver_reason === "Fornecedor antigo" && pD.fine_amount === null && Number(pD.fine_calculated_amount) > 0 &&
+        Number(pD.interest_amount) > 0 && num(pD.interest_amount) === num(pD.interest_calculated_amount), j(pD));
+    const hist = await prisma.emporioAuditLog.findMany({ where: { tenant_id: t.id, action: "encargos.dispensa", target_id: cD } });
+    check("o Histórico tem encargos.dispensa, uma vez, com o motivo", hist.length === 1 && hist[0].summary.includes("Fornecedor antigo"), j(hist));
+
+    const cDono = await aPagar(forn, 1000, -15);
+    const dDono = await pagar(dono, [cDono], { valores: [{ entry_id: cDono, amount: 100, fine: 0, charges_waiver_reason: "Dono dispensa" }] });
+    check("o dono (gestão) cobra menos multa, com motivo, e passa", dDono.ok, j(dDono));
+    const [pDono] = await baixas(cDono);
+    check("grava o motivo, multa aplicada nula e a calculada maior que zero",
+      !!pDono && pDono.charges_waiver_reason === "Dono dispensa" && pDono.fine_amount === null && Number(pDono.fine_calculated_amount) > 0, j(pDono));
+    check("e o Histórico tem encargos.dispensa", (await prisma.emporioAuditLog.count({ where: { tenant_id: t.id, action: "encargos.dispensa", target_id: cDono } })) === 1);
+
+    // ------------------------------------------------------------------ Seção 6: pedido de aprovação
+    console.log("\nSeção 6: pedido de aprovação, calculado na data da execução");
+    await limite(500);
+    const cPed = await aPagar(forn, 1000, -2);
+    const pedido = await pagar(gestor, [cPed]);
+    check("o gestor da loja pede pagamento acima do teto: vira pedido", pedido.ok && pedido.data.waiting_approval === true, j(pedido));
+    const ped = await prisma.emporioPaymentRequest.findFirst({ where: { tenant_id: t.id, entry_ids: { has: cPed } }, orderBy: { created_at: "desc" } });
+    check("o pedido guarda o aberto (1.000,00), sem encargos", Number(ped?.total) === 1000, j(ped));
+    check("nada foi pago ainda", (await baixas(cPed)).length === 0);
+    // Passam 5 dias até a aprovação: o vencimento recua.
+    await prisma.financialEntry.update({ where: { id: cPed }, data: { due_date: new Date(`${diaIso(-7)}T00:00:00.000Z`) } });
+    const apr = await Ap.aprovarPedidoDePagamentoAction(db, dono, String(ped?.id));
+    check("o dono aprova", apr.ok, j(apr));
+    check("a resposta traz o que saiu: 1.022,33 com juros 2,33 e multa 20,00 (o pedido era de 1.000,00)",
+      apr.ok && apr.data.total === 1000 && apr.data.paid?.cash_amount === 1022.33 && apr.data.paid?.interest === 2.33 && apr.data.paid?.fine === 20, j(apr));
+    const histAp = await prisma.emporioAuditLog.findMany({ where: { tenant_id: t.id, action: "pagamento.aprovar", target_id: String(ped?.id) } });
+    check("o Histórico pagamento.aprovar diz o pedido, o que saiu e os encargos",
+      histAp.length === 1 && histAp[0].summary.includes("R$ 1.000,00") && histAp[0].summary.includes("R$ 1.022,33") && histAp[0].summary.includes("juros R$ 2,33") && histAp[0].summary.includes("multa R$ 20,00"), j(histAp));
+    const [pPed] = await baixas(cPed);
+    check("a baixa calcula na data da execução: 7 dias, multa 20,00 e juros 2,33",
+      !!pPed && pPed.charges_days_late === 7 && num(pPed.fine_amount) === 20 && num(pPed.interest_amount) === 2.33 && pPed.charges_rule_source === "empresa", j(pPed));
+    check("o dinheiro movido é 1.022,33 e a conta quitou", !!pPed && (await dinheiroDe(pPed.id)) === 1022.33 && (await status(cPed)) === "paid");
+
+    const cPed2 = await aPagar(forn, 1000, -2);
+    const pedido2 = await pagar(gestor, [cPed2], { valores: [{ entry_id: cPed2, amount: 600, fine: 0, charges_waiver_reason: "Acordo" }] });
+    check("pedido com multa 0 e motivo", pedido2.ok && pedido2.data.waiting_approval === true, j(pedido2));
+    const ped2 = await prisma.emporioPaymentRequest.findFirst({ where: { tenant_id: t.id, entry_ids: { has: cPed2 } }, orderBy: { created_at: "desc" } });
+    const apr2 = await Ap.aprovarPedidoDePagamentoAction(db, dono, String(ped2?.id));
+    check("aprovado: o motivo guardado vale na execução", apr2.ok, j(apr2));
+    const [pPed2] = await baixas(cPed2);
+    check("a multa aplicada é nula, a calculada existe e o motivo foi gravado",
+      !!pPed2 && pPed2.fine_amount === null && Number(pPed2.fine_calculated_amount) > 0 && pPed2.charges_waiver_reason === "Acordo", j(pPed2));
+    await limite(null);
+
+    // ------------------------------------------------------------------ Seção 7: fora da regra
+    console.log("\nSeção 7: contas fora da regra seguem sem encargo");
+    const cDir = await aPagar(forn, 300, -15);
+    await prisma.financialEntry.update({ where: { id: cDir }, data: { emporio_direct: true } });
+    const rDir = await pagar(fin, [cDir]);
+    const [pDir] = await baixas(cDir);
+    check("conta de cartão (emporio_direct): paga 300,00 sem encargo e campos da C93 nulos",
+      rDir.ok && !!pDir && num(pDir.amount) === 300 && pDir.fine_amount === null && pDir.interest_amount === null && camposNulos(pDir), j(pDir));
+    const emp2 = await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: "Filial M172" } });
+    const cEnt = await aPagar(forn, 300, -15);
+    await prisma.financialEntry.update({ where: { id: cEnt }, data: { establishment_id: null, emporio_company_id: emp1.id, emporio_counterparty_company_id: emp2.id } });
+    const rEnt = await pagar(fin, [cEnt]);
+    const [pEnt] = await baixas(cEnt);
+    check("conta entre empresas: a C55 recusa 409 TITULO_ENTRE_EMPRESAS e nada é gravado", !rEnt.ok && rEnt.status === 409 && rEnt.code === "TITULO_ENTRE_EMPRESAS" && !pEnt, j([rEnt, pEnt]));
+
+    // ------------------------------------------------------------------ Seção 8: pelas rotas e o lote
+    console.log("\nSeção 8: pelas rotas (payables/pay e settlements)");
+    const rotaPay = () => import("@/app/api/v1/emporio/payables/pay/route");
+    const rotaLote = () => import("@/app/api/v1/emporio/settlements/route");
+    const cR1 = await aPagar(forn, 1000, -15);
+    const rr1 = await post(rotaPay, "emporio/payables/pay", tokFin, { entry_ids: [cR1], from: { bank_account_id: conta }, valores: [{ entry_id: cR1, amount: 100, fine: 0, charges_waiver_reason: "Pela rota" }] });
+    check("a rota repassa charges_waiver_reason e a multa 0 passa", rr1.status === 201, j(rr1));
+    const [pR1] = await baixas(cR1);
+    check("a baixa da rota grava o motivo e deixa a multa aplicada nula", !!pR1 && pR1.charges_waiver_reason === "Pela rota" && pR1.fine_amount === null, j(pR1));
+    const cR2 = await aPagar(forn, 1000, -15);
+    const rr2 = await post(rotaPay, "emporio/payables/pay", tokFin, { entry_ids: [cR2], from: { bank_account_id: conta }, valores: [{ entry_id: cR2, amount: 409.33 }] });
+    check("a rota com juros e multa omitidos paga e cobra os automáticos", rr2.status === 201, j(rr2));
+    const [pR2] = await baixas(cR2);
+    check("principal 399,34, multa 7,99 e juros 2,00 (15 dias), e o dinheiro de 409,33 cobre os encargos antes do principal",
+      !!pR2 && num(pR2.amount) === 399.34 && num(pR2.fine_amount) === 7.99 && num(pR2.interest_amount) === 2 && (await dinheiroDe(pR2.id)) === 409.33, j(pR2));
+    const cL1 = await aPagar(forn, 1000, -15);
+    const cL2 = await aPagar(forn, 500, -30);
+    const rl = await post(rotaLote, "emporio/settlements", tokFin, { kind: "pagar", operation_key: chave("lote"), entry_ids: [cL1, cL2], from: { bank_account_id: conta } });
+    check("o lote paga as duas contas sem mandar encargos", rl.status === 201, j(rl));
+    const [pL1] = await baixas(cL1);
+    const [pL2] = await baixas(cL2);
+    check("cada conta leva os encargos dela: 1.000,00 (15 dias) com 20,00 e 5,00, e 500,00 (30 dias) com 10,00 e 5,00",
+      !!pL1 && !!pL2 && num(pL1.fine_amount) === 20 && num(pL1.interest_amount) === 5 && num(pL2.fine_amount) === 10 && num(pL2.interest_amount) === 5, j([pL1, pL2]));
+    const cL3 = await aPagar(forn, 1000, -15);
+    const rl3 = await post(rotaLote, "emporio/settlements", tokFin, {
+      kind: "pagar", operation_key: chave("lote"), entry_ids: [cL3], from: { bank_account_id: conta },
+      valores: [{ entry_id: cL3, amount: 100, interest: 0, charges_waiver_reason: "Lote" }],
+    });
+    check("o lote repassa charges_waiver_reason", rl3.status === 201, j(rl3));
+    const [pL3] = await baixas(cL3);
+    check("a baixa do lote grava o motivo", !!pL3 && pL3.charges_waiver_reason === "Lote" && pL3.interest_amount === null, j(pL3));
+
+    // ------------------------------------------------------------------ Seção 9: conta que nasce paga
+    console.log("\nSeção 9: conta avulsa criada já paga não ganha encargo automático");
+    const nasce = await Dp.criarContaAvulsaAction(db, dono, {
+      establishment_id: loja1.id, description: "Conta já paga M172", amount: 200, due_date: new Date(`${diaIso(-30)}T00:00:00.000Z`), status: "paid",
+      paid_at: new Date(), from: { bank_account_id: conta }, emporio_supplier_id: forn.id, cost_center_id: despesa,
+    } as Dado);
+    check("criada paga", nasce.ok, j(nasce));
+    if (nasce.ok) {
+      const [pN] = await baixas(nasce.data.entry.entry_id);
+      check("a baixa é de 200,00, sem encargo e campos da C93 nulos", !!pN && num(pN.amount) === 200 && pN.fine_amount === null && camposNulos(pN), j(pN));
+    }
+
+    // ------------------------------------------------------------------ Seção 10: a chave repetida
+    console.log("\nSeção 10: repetir a chave devolve a liquidação com encargo automático, sem pagar de novo");
+    const cK1 = await aPagar(forn, 1000, -15);
+    const k1 = chave("k1");
+    const k1a: Dado = await pagar(fin, [cK1], { operation_key: k1 });
+    const k1b: Dado = await pagar(fin, [cK1], { operation_key: k1 });
+    check("sem valores: a repetição é o replay da mesma liquidação", k1a.ok && k1b.ok && k1b.data.replayed === true && k1b.data.settlement_id === k1a.data.settlement_id, j(k1b));
+    check("e só há uma baixa", (await baixas(cK1)).length === 1);
+    const cK2 = await aPagar(forn, 1000, -15);
+    const k2 = chave("k2");
+    const k2a = await pagar(fin, [cK2], { operation_key: k2, valores: [{ entry_id: cK2, amount: 409.33 }] });
+    const k2b: Dado = await pagar(fin, [cK2], { operation_key: k2, valores: [{ entry_id: cK2, amount: 409.33 }] });
+    check("com valores: a repetição é o replay", k2a.ok && k2b.ok && k2b.data.replayed === true && (await baixas(cK2)).length === 1, j(k2b));
+    const k2c = await pagar(fin, [cK2], { operation_key: k2, valores: [{ entry_id: cK2, amount: 300 }] });
+    check("outro valor com a mesma chave segue sendo CONFLICT", !k2c.ok && k2c.code === "CONFLICT", j(k2c));
+  } finally {
+    for (const id of tenantIds.reverse()) {
+      await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));
+    }
+    await prisma.$disconnect();
+  }
+  console.log(falhas === 0 ? "\n✅ M172 passou" : `\n❌ M172: ${falhas} falha(s)`);
+  process.exit(falhas === 0 ? 0 : 1);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

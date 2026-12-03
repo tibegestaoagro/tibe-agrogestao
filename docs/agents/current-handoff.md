@@ -51,27 +51,25 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   Entrega 4c-1 (entre empresas, `00eac563`, 5.41). 2.98: ficam as duas contas.
   Respostas da Agromax de 02/12: dívidas 2.98 a 2.103 e spec §11. Disco C:
   temporários no D:; falta o usuário (Defender, pastas velhas).
-  **Entrega 4c-1b (A receber por título e importação da planilha de centros;
-  Q421 a Q424): EM PRODUÇÃO desde 02/12** (migração
-  `20261203130000_emporio_codigo_do_centro` aplicada no Neon, `migrate
-  status` em dia, ensaio com ROLLBACK limpo, 86 lançamentos intactos; merge
-  commit `0529b5fc`; os três autorizados; CI e Vercel verdes; juiz 8/10; dívida 5.42).
-  **Entrega 4c-2 (encontro de contas; Q416 a Q420): PRONTA NA BRANCH
-  `ambiente-e-proximas`, falta a migração no Neon e o merge** (plano
-  `2026-12-02-emporio-mestre-entrega-4c2-encontro-de-contas.md`, C78 a C91;
-  commits `daef8d9a` a `41dca08f`). Migração
-  `20261203140000_emporio_encontro_de_contas` aplicada só no Docker; `migrate
-  status` no Neon mostra só ela pendente; script do ensaio com ROLLBACK
-  pronto no scratchpad (não rodado, espera autorização). Suítes `m167` a
-  `m169`; roteiro `emporio-encontro-de-contas` 0 falha (sabotagens: 5, 13 e
-  4); `test:all` 169/172 (`m121` do dia 3; `m130` e `m133` corrigidas
-  depois); juiz 7/10, achado do acordo corrigido; dívida 5.43.
-  **Ambiente (03/12):** `npm run dev:parar` (só o next dev desta pasta, apaga
-  `.next/dev`), liberado em `.claude/settings.json` e lembrado pelo
-  `guarda-contexto` antes do handoff (commit `140a5799`).
+  **EM PRODUÇÃO:** Entrega 4c-1b (A receber por título e planilha de centros,
+  Q421 a Q424; merge `0529b5fc`, juiz 8/10, dívida 5.42) e Entrega 4c-2
+  (encontro de contas, Q416 a Q420; merge `102daaa6` em 03/12, migração no
+  Neon com ensaio limpo, CI e Vercel verdes, juiz 7/10, dívida 5.43; olho
+  humano: tabela do encontro no celular e texto do manual).
+  **Ambiente (03/12):** `npm run dev:parar` encerra só o next dev desta pasta
+  e apaga `.next/dev` (liberado em `.claude/settings.json`).
+  **Entrega 4c-3 (juros e multa automáticos, desligados; Q425 a Q428):
+  PRONTA NA BRANCH `ambiente-e-proximas`, falta a migração no Neon e o
+  merge** (plano `2026-12-03-emporio-mestre-entrega-4c3-juros-e-multa.md`,
+  C92 a C103; commits `8253697a` a `0ab89b77`). Migração
+  `20261203150000_emporio_juros_e_multa` só no Docker (Neon: pendente).
+  Suítes `m170` a `m172`; roteiro `emporio-juros-e-multa` 69 ok (sabotado:
+  22 e 7 falhas); `test:all` 174/175 (`m121` do dia 3); juiz 8,5/10, sem
+  achado grave; dívida 5.44. Nenhuma regra nasce gravada: a Agromax liga em
+  Configurações › Juros e multa.
   **Próximo:** autorização para ensaio, migração no Neon, merge e push da
-  4c-2; depois 4c-3 (juros e multa desligados), Entrega 6 e Entrega 7 (ordem
-  do usuário). Agromax: confirma loja "AGROMAX" e contas por CNPJ (Q421).
+  4c-3; depois Entrega 6 e Entrega 7 (ordem do usuário) e o juiz final em
+  Opus 5.5. Agromax: confirma loja "AGROMAX" e contas por CNPJ (Q421).
 - Em produção até 24/11 (e a frente de UX do Empório, ondas 1 a 7) (detalhe em `historico/2026-11.md`): lint zerado;
   decisões pendentes D1 a D7 (Q374 a Q386, `m129`); data da baixa (Q370 a
   Q373, `m127`); sobras sem a Agromax (`m128`); plano do GestãoClick A, B, C,

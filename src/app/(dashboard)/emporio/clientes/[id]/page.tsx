@@ -13,6 +13,8 @@ import { listarEstabelecimentosAction } from "@/lib/actions/emporio-catalogo";
 import { listarAcordosDoClienteAction } from "@/lib/actions/emporio-acordos";
 import { listarFiadoAction } from "@/lib/actions/emporio-caixa";
 import { hojeEmBrasilia } from "@/lib/emporio/datas";
+import { listarRegrasDeEncargoAction } from "@/lib/actions/emporio-encargos";
+import { ExcecaoDeEncargoForm } from "../../_components/excecao-de-encargo-form";
 import { AcordosDoCliente } from "../_components/acordos-do-cliente";
 import { RecebimentosDoCliente } from "../_components/recebimentos-do-cliente";
 import { CreditoDoCliente } from "../_components/credito-do-cliente";
@@ -170,6 +172,10 @@ export default async function ClienteFichaPage({ params }: { params: Promise<{ i
     };
   });
 
+  // Juros e multa: a exceção deste cliente. Só o dono e o financeiro veem (a leitura das regras também é só deles).
+  const regrasRes = !c.fixed && pode(papel, "encargos") ? await listarRegrasDeEncargoAction(db, user) : null;
+  const excecaoDeEncargo = regrasRes?.ok ? (regrasRes.data.rules.find((r) => r.customer_id === c.id) ?? null) : null;
+
   const principal = linhaEndereco(c.address_street, c.address_number, c.address_complement, c.address_district, c.city, c.address_state, c.address_zip);
   const entrega = linhaEndereco(c.delivery_street, c.delivery_number, c.delivery_complement, c.delivery_district, c.delivery_city, c.delivery_state, c.delivery_zip);
 
@@ -248,6 +254,8 @@ export default async function ClienteFichaPage({ params }: { params: Promise<{ i
           {entrega ?? "-"}
         </p>
       </section>
+
+      {regrasRes?.ok && <ExcecaoDeEncargoForm alvo={{ customer_id: c.id }} regra={excecaoDeEncargo} quem={`o cliente ${c.name}`} />}
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="Resumo">
         <div className="rounded-lg border border-borda p-4">

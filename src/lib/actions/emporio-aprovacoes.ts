@@ -111,6 +111,7 @@ export async function aprovarPedidoDePagamentoAction(
   const existe = typeof id === "string" && id ? await db.emporioPaymentRequest.findFirst({ where: { id }, select: { id: true } }) : null;
   if (!existe) return NAO_ACHADO();
 
+  let saiu: { cash_amount: number; interest: number; fine: number } | null = null;
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
       // Relê dentro da transação: duas aprovações ao mesmo tempo pagariam duas vezes.
@@ -139,8 +140,9 @@ export async function aprovarPedidoDePagamentoAction(
         throw new RecusaDespesa(fail("PEDIDO_DESATUALIZADO", msg, 409, "request_id"));
       }
       // `paid_at` fica de fora de propósito: a data do pagamento é a da aprovação.
+      let pago: Awaited<ReturnType<typeof executarPagamentoDeContas>>;
       try {
-        await executarPagamentoDeContas(
+        pago = await executarPagamentoDeContas(
           tx,
           ator,
           {
@@ -167,12 +169,23 @@ export async function aprovarPedidoDePagamentoAction(
         where: { id },
         data: { status: "aprovado", decided_by_user_id: ator.id, decided_at: new Date(), last_failure: null },
       });
+      // C99: o encargo automático é calculado na data da execução, então o dinheiro que sai pode passar do total do pedido.
+      const centavos = (n: number) => Math.round(n * 100);
+      const soma = (f: (x: (typeof pago.pagos)[number]) => number) => pago.pagos.reduce((s, x) => s + centavos(f(x)), 0) / 100;
+      saiu = { cash_amount: soma((x) => x.cash_amount), interest: soma((x) => x.interest), fine: soma((x) => x.fine) };
+      const comEncargo = saiu.interest > 0 || saiu.fine > 0;
+      const diferente = centavos(saiu.cash_amount) !== totalPedidoCent;
       await registrarNoHistorico(tx, ator, {
         action: "pagamento.aprovar",
         establishment_id: p.establishment_id,
         target_type: "pedido_pagamento",
         target_id: p.id,
-        summary: `Aprovou o pagamento de ${p.entry_ids.length} conta(s), ${dinheiro(Number(p.total))}`,
+        summary:
+          comEncargo || diferente
+            ? `Aprovou o pagamento de ${p.entry_ids.length} conta(s): pedido de ${dinheiro(Number(p.total))}, saíram ${dinheiro(saiu.cash_amount)}${
+                comEncargo ? ` (juros ${dinheiro(saiu.interest)} e multa ${dinheiro(saiu.fine)} pelo atraso)` : ""
+              }`
+            : `Aprovou o pagamento de ${p.entry_ids.length} conta(s), ${dinheiro(Number(p.total))}`,
       });
     });
   } catch (err) {
@@ -185,7 +198,8 @@ export async function aprovarPedidoDePagamentoAction(
     return r;
   }
   const view = await viewDoPedidoDePagamento(db, id);
-  return view ? ok(view) : NAO_ACHADO();
+  const dinheiroQueSaiu = saiu as { cash_amount: number; interest: number; fine: number } | null;
+  return view ? ok(dinheiroQueSaiu ? { ...view, paid: dinheiroQueSaiu } : view) : NAO_ACHADO();
 }
 
 export async function recusarPedidoDePagamentoAction(

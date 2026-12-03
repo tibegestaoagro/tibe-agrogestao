@@ -85,6 +85,11 @@ export type PedidoDePagamentoView = {
   decided_by: { name: string } | null;
   decided_at: string | null;
   pay_input: PayInputDoPedidoView | null;
+  /**
+   * Entrega 4c-3 (aditivo), só na resposta de `approve`: o que de fato saiu na aprovação. Difere de `total` quando a regra
+   * de juros e multa calculou encargos na data da execução.
+   */
+  paid?: { cash_amount: number; interest: number; fine: number };
 };
 
 type PedidoRow = Prisma.EmporioPaymentRequestGetPayload<{ include: { requested_by: { select: { id: true; name: true } } } }>;

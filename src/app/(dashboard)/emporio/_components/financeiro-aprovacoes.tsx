@@ -162,7 +162,7 @@ function AprovarBotao({ pedido }: { pedido: PedidoDePagamentoView }) {
   const [saldoNegativo, setSaldoNegativo] = useState<SaldoNegativo | null>(null);
 
   async function aprovar() {
-    const res = await apiPost(
+    const res = await apiPost<{ paid?: { cash_amount: number; interest: number; fine: number } }>(
       `/api/v1/emporio/finance/payment-requests/${pedido.id}/approve`,
       saldoNegativo ? { confirmar_saldo_negativo: true } : undefined,
     );
@@ -179,7 +179,16 @@ function AprovarBotao({ pedido }: { pedido: PedidoDePagamentoView }) {
       router.refresh();
       return;
     }
-    aviso.sucesso("Pagamento aprovado e feito.");
+    // C103: o pedido foi pedido com um total, mas a execução calcula juros e multa na data do pagamento. O que saiu de
+    // fato pode passar do total, e quem aprovou precisa ler isso.
+    const pago = res.data?.paid;
+    if (pago && pago.cash_amount > pedido.total) {
+      aviso.sucesso(
+        `Pagamento aprovado e feito. Saíram ${reaisBr(pago.cash_amount)}: ${reaisBr(pago.interest)} de juros e ${reaisBr(pago.fine)} de multa pelo atraso.`,
+      );
+    } else {
+      aviso.sucesso("Pagamento aprovado e feito.");
+    }
     router.refresh();
   }
 
