@@ -41,6 +41,7 @@ const receber = z.object({
       bank_account_id: z.string().nullish(),
       cash_register_id: caixaDoTurno,
       ...ajustes,
+      charges_waiver_reason: z.string({ error: "Informe o motivo de cobrar menos juros ou multa." }).nullish(),
       /** Entrega 3: os dados do cheque, na linha `cheque`. */
       check: chequeDaLinha,
     }),

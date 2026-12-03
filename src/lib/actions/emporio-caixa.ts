@@ -10,12 +10,13 @@ import {
   camposDeEncargoParaGravar,
   dinheiroDaBaixa,
   encargosDaBaixa,
+  encargosInformados,
   lerAjusteDaBaixa,
   recusaDeDescontoSemPapel,
   recusaDeSaldoNegativo,
-  resolverBaixa,
   type AjusteDaBaixa,
 } from "@/lib/emporio/baixas";
+import { conferirEncargosDaBaixa, type ConferenciaDeEncargos } from "@/lib/actions/emporio-encargos";
 import { CATEGORIA_DIFERENCA_CAIXA, VIGENCIA_DESDE_SEMPRE, hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { fimDeHojeEmBrasilia, instanteDaBaixa, lerDataDaBaixa } from "@/lib/emporio/data-da-baixa";
 import {
@@ -421,6 +422,8 @@ export type LinhaDeRecebimento = {
   interest?: number | null;
   fine?: number | null;
   other_charges?: number | null;
+  /** C98: o motivo de cobrar menos juros ou multa que o calculado (só vale com `interest` ou `fine` abaixo do automático). */
+  charges_waiver_reason?: string | null;
   /** Só na linha `cheque`: os dados do cheque (e do emitente), que podem vir incompletos. */
   check?: ChequeDaLinha | null;
 };
@@ -463,8 +466,36 @@ export type ReceberFiadoInput = {
     interest?: number | null;
     fine?: number | null;
     other_charges?: number | null;
+    charges_waiver_reason?: string | null;
   }[];
 };
+
+/** Um plano de baixa: o principal, o dinheiro, o ajuste final e o que o conferente de encargos devolveu (C98). */
+type BaixaPlanejada<E> = {
+  e: E;
+  principalCent: number;
+  dinheiroCent: number;
+  ajuste: AjusteDaBaixa | null;
+  campos: ConferenciaDeEncargos["camposCalculados"];
+  dispensa: ConferenciaDeEncargos["dispensa"];
+};
+
+/** C98 e C102: a dispensa (aplicado menor que o calculado) entra no Histórico DENTRO da transação da baixa. */
+async function registrarDispensaDeEncargos(
+  tx: TenantTransactionClient,
+  ator: Ator,
+  p: { entryId: string; lojaId: string | null; dispensa: ConferenciaDeEncargos["dispensa"]; campos: ConferenciaDeEncargos["camposCalculados"] },
+) {
+  if (!p.dispensa) return;
+  const { calculado, aplicado } = p.dispensa;
+  await registrarNoHistorico(tx, ator, {
+    action: "encargos.dispensa",
+    establishment_id: p.lojaId,
+    target_type: "titulo",
+    target_id: p.entryId,
+    summary: `Cobrou menos juros ou multa que o calculado: calculado multa ${dinheiro(calculado.multaCent / 100)} e juros ${dinheiro(calculado.jurosCent / 100)}, cobrado multa ${dinheiro(aplicado.multaCent / 100)} e juros ${dinheiro(aplicado.jurosCent / 100)}. Motivo: ${String(p.campos.charges_waiver_reason ?? "")}`,
+  });
+}
 
 /** Uma parte do recebimento: `amount` é o PRINCIPAL que abateu o título; `cash_amount` é o dinheiro que ela moveu (C11). */
 export type ParteDoRecebimento = {
@@ -639,6 +670,9 @@ export async function receberFiadoAction(
   }
   // Entrega 2b: juros, multa, acréscimos e desconto por título.
   const ajustes = new Map<string, AjusteDaBaixa>();
+  // C98: o que o pedido trouxe de juros e multa (ausente não é zero) e o motivo de cobrar menos, por título.
+  const encargosPedidos = new Map<string, { juros: boolean; multa: boolean }>();
+  const motivosDeDispensa = new Map<string, string | null>();
   if (input.valores !== undefined && input.valores !== null) {
     if (!Array.isArray(input.valores)) return fail("VALIDATION_ERROR", "Informe os encargos e descontos de cada conta.", 422, "valores");
     for (const v of input.valores) {
@@ -649,14 +683,14 @@ export async function receberFiadoAction(
       const a = lerAjusteDaBaixa(v as Record<string, unknown>);
       if (!a.ok) return a;
       if (a.data) ajustes.set(v.entry_id, a.data);
+      encargosPedidos.set(v.entry_id, encargosInformados(v as Record<string, unknown>));
+      motivosDeDispensa.set(v.entry_id, typeof v.charges_waiver_reason === "string" ? v.charges_waiver_reason : null);
     }
   }
   // Q412: desconto só da gestão (Gestor desta loja, Financeiro, Gerente geral, Dono).
   const papelDoAtor = await papelDoEmporio(db, ator);
-  const semPapel = recusaDeDescontoSemPapel(
-    [...ajustes.values()],
-    pode(papelDoAtor, "gestor_da_loja", loja.data.id) || pode(papelDoAtor, "dinheiro"),
-  );
+  const gestao = pode(papelDoAtor, "gestor_da_loja", loja.data.id) || pode(papelDoAtor, "dinheiro");
+  const semPapel = recusaDeDescontoSemPapel([...ajustes.values()], gestao);
   if (semPapel) return semPapel;
   // Com desconto o dinheiro pode ser zero (a conta quita só com o desconto); sem ele, tem de ser maior que zero.
   const temDesconto = [...ajustes.values()].some((a) => a.descontoCent > 0);
@@ -732,20 +766,27 @@ export async function receberFiadoAction(
       // O plano de cada título (principal e dinheiro) sai ANTES de gravar qualquer coisa: a recusa não deixa rastro.
       // C12: o desconto não passa do aberto, e o dinheiro de um título com ajuste é `principal + encargos - desconto`.
       let sobra = valorCent;
-      const plano: { e: (typeof abertas)[number]; principalCent: number; dinheiroCent: number; ajuste: AjusteDaBaixa | null }[] = [];
+      const plano: BaixaPlanejada<(typeof abertas)[number]>[] = [];
       for (const e of abertas) {
         const ajuste = ajustes.get(e.id) ?? null;
         if (sobra <= 0 && !ajuste) continue;
-        const r = resolverBaixa(e.open_cent, sobra, ajuste);
-        if (!r.ok) throw new RecusaCaixa(r);
-        if (r.data.principalCent <= 0) {
-          if (ajuste) {
-            throw new RecusaCaixa(fail("VALIDATION_ERROR", "O valor recebido não cobre os encargos dessa conta.", 422, "amount"));
-          }
-          continue;
+        // C98 e C99: sem regra ativa o conferente devolve o que `resolverBaixa` devolvia; com regra, os encargos saem do dinheiro antes do principal.
+        const c = await conferirEncargosDaBaixa(tx, {
+          entryId: e.id,
+          dataBaixa: data.data.dia.toISOString().slice(0, 10),
+          abertoCent: e.open_cent,
+          disponivelCent: sobra,
+          ajuste,
+          informados: encargosPedidos.get(e.id) ?? { juros: false, multa: false },
+          motivoDispensa: motivosDeDispensa.get(e.id) ?? null,
+          gestao,
+        });
+        if (!c.ok) throw new RecusaCaixa(c);
+        if (c.data.principalCent <= 0) {
+          throw new RecusaCaixa(fail("VALIDATION_ERROR", "O valor recebido não cobre os encargos dessa conta.", 422, "amount"));
         }
-        sobra -= r.data.dinheiroCent;
-        plano.push({ e, principalCent: r.data.principalCent, dinheiroCent: r.data.dinheiroCent, ajuste });
+        sobra -= c.data.dinheiroCent;
+        plano.push({ e, principalCent: c.data.principalCent, dinheiroCent: c.data.dinheiroCent, ajuste: c.data.ajuste, campos: c.data.camposCalculados, dispensa: c.data.dispensa });
       }
       if (sobra > 0 || plano.length === 0) {
         throw new RecusaCaixa(
@@ -775,12 +816,13 @@ export async function receberFiadoAction(
       const liquidacao = await tx.emporioSettlement.create({
         data: scoped({ kind: "receber" as const, occurred_at: instante, operation_key: chaveDaLiquidacaoDeReceber(chave), created_by_user_id: ator.id }),
       });
-      for (const { e, principalCent, dinheiroCent, ajuste } of plano) {
+      for (const { e, principalCent, dinheiroCent, ajuste, campos, dispensa } of plano) {
         const fp = await tx.financialPayment.create({
           data: scoped({
             entry_id: e.id,
             amount: principalCent / 100,
             ...camposDeEncargoParaGravar(ajuste),
+            ...campos,
             paid_at: instante,
             method: input.kind as "dinheiro" | "pix",
             settlement_id: liquidacao.id,
@@ -809,6 +851,7 @@ export async function receberFiadoAction(
             }),
           });
         }
+        await registrarDispensaDeEncargos(tx, ator, { entryId: e.id, lojaId: loja.data.id, dispensa, campos });
         feitas.push(parteDaBaixa(fp, e));
       }
       await registrarNoHistorico(tx, ator, {
@@ -861,6 +904,8 @@ export async function gravarBaixaDeRecebimentoNaTx(
     entryId: string;
     principalCent: number;
     ajuste?: AjusteDaBaixa | null;
+    /** C93: os campos do calculado que o conferente de encargos devolveu (vazio sem regra). */
+    camposCalculados?: ConferenciaDeEncargos["camposCalculados"];
     instante: Date;
     method: "dinheiro" | "pix" | "outro" | "cheque";
     settlementId: string;
@@ -884,6 +929,7 @@ export async function gravarBaixaDeRecebimentoNaTx(
       entry_id: p.entryId,
       amount: p.principalCent / 100,
       ...camposDeEncargoParaGravar(p.ajuste ?? null),
+      ...(p.camposCalculados ?? {}),
       paid_at: p.instante,
       method: p.method,
       settlement_id: p.settlementId,
@@ -987,6 +1033,9 @@ export async function receberPorLinhas(
     contaPedida: string | null;
     caixa: string | null;
     ajuste: AjusteDaBaixa | null;
+    /** C98: juros e multa que a linha trouxe (ausente não é zero) e o motivo de cobrar menos. */
+    informados: { juros: boolean; multa: boolean };
+    motivoDispensa: string | null;
     cheque: ChequeLido | null;
   };
   const lidas: Lida[] = [];
@@ -1026,6 +1075,9 @@ export async function receberPorLinhas(
       contaPedida: texto(l.bank_account_id),
       caixa: texto(l.cash_register_id) ?? texto(input.cash_register_id),
       ajuste: ajuste.data,
+      // O encargo pedido é de UMA conta: sem `entry_id` a linha distribui o dinheiro e os automáticos entram.
+      informados: entryId ? encargosInformados(l as unknown as Record<string, unknown>) : { juros: false, multa: false },
+      motivoDispensa: typeof l.charges_waiver_reason === "string" ? l.charges_waiver_reason : null,
       cheque,
     });
   }
@@ -1089,10 +1141,8 @@ export async function receberPorLinhas(
   if (!loja.ok) return loja;
   // Q412: desconto só da gestão (Gestor desta loja, Financeiro, Gerente geral, Dono).
   const papelDoAtor = await papelDoEmporio(db, ator);
-  const semPapel = recusaDeDescontoSemPapel(
-    lidas.map((l) => l.ajuste),
-    pode(papelDoAtor, "gestor_da_loja", loja.data.id) || pode(papelDoAtor, "dinheiro"),
-  );
+  const gestao = pode(papelDoAtor, "gestor_da_loja", loja.data.id) || pode(papelDoAtor, "dinheiro");
+  const semPapel = recusaDeDescontoSemPapel(lidas.map((l) => l.ajuste), gestao);
   if (semPapel) return semPapel;
   const data = await lerDataDaBaixaDoAtor(db, ator, input.received_on, "received_on");
   if (!data.ok) return data;
@@ -1175,24 +1225,30 @@ export async function receberPorLinhas(
             a.sold_at.getTime() - b.sold_at.getTime() ||
             a.created_at.getTime() - b.created_at.getTime(),
         );
-        const plano: { e: (typeof abertas)[number]; principalCent: number; dinheiroCent: number; ajuste: AjusteDaBaixa | null }[] = [];
+        const plano: BaixaPlanejada<(typeof abertas)[number]>[] = [];
         let sobra = l.cent;
-        if (l.ajuste) {
-          const e = abertas[0];
-          const r = resolverBaixa(e.open_cent, sobra, l.ajuste);
-          if (!r.ok) throw new RecusaCaixa(r);
-          if (r.data.principalCent <= 0) {
+        const dataBaixa = data.data.dia.toISOString().slice(0, 10);
+        // C98 e C99: cada título passa pelo conferente com o dinheiro que sobrou para ele. Sem regra ativa o resultado é o de
+        // sempre; com regra, os encargos de cada título saem do dinheiro antes do principal. Com ajuste a linha é de uma conta só.
+        for (const e of abertas) {
+          if (sobra <= 0 && !l.ajuste) break;
+          const c = await conferirEncargosDaBaixa(tx, {
+            entryId: e.id,
+            dataBaixa,
+            abertoCent: e.open_cent,
+            disponivelCent: sobra,
+            ajuste: l.ajuste,
+            informados: l.informados,
+            motivoDispensa: l.motivoDispensa,
+            gestao,
+          });
+          if (!c.ok) throw new RecusaCaixa(c);
+          if (c.data.principalCent <= 0) {
             throw new RecusaCaixa(fail("VALIDATION_ERROR", "O valor da linha não cobre os encargos da conta.", 422, "linhas"));
           }
-          plano.push({ e, principalCent: r.data.principalCent, dinheiroCent: r.data.dinheiroCent, ajuste: l.ajuste });
-          sobra -= r.data.dinheiroCent;
-        } else {
-          for (const e of abertas) {
-            if (sobra <= 0) break;
-            const principalCent = Math.min(e.open_cent, sobra);
-            plano.push({ e, principalCent, dinheiroCent: principalCent, ajuste: null });
-            sobra -= principalCent;
-          }
+          plano.push({ e, principalCent: c.data.principalCent, dinheiroCent: c.data.dinheiroCent, ajuste: c.data.ajuste, campos: c.data.camposCalculados, dispensa: c.data.dispensa });
+          sobra -= c.data.dinheiroCent;
+          if (l.ajuste) break;
         }
         if (sobra > 0 || plano.length === 0) {
           const devido = abertas.reduce((s, e) => s + e.open_cent, 0);
@@ -1251,7 +1307,7 @@ export async function receberPorLinhas(
           });
         }
 
-        for (const { e, principalCent, dinheiroCent, ajuste } of plano) {
+        for (const { e, principalCent, dinheiroCent, ajuste, campos, dispensa } of plano) {
           // O dinheiro não atravessa empresas: a conta (ou a gaveta) é da empresa da loja do título.
           if (e.establishment_id) {
             const outraEmpresa = contaId
@@ -1263,6 +1319,7 @@ export async function receberPorLinhas(
             entryId: e.id,
             principalCent,
             ajuste,
+            camposCalculados: campos,
             instante,
             method: l.metodo,
             settlementId: liquidacao.id,
@@ -1282,6 +1339,7 @@ export async function receberPorLinhas(
                   }
                 : null,
           });
+          await registrarDispensaDeEncargos(tx, ator, { entryId: e.id, lojaId: loja.data.id, dispensa, campos });
           feitas.push(parteDaBaixa(fp, e));
         }
         const dosTitulos = plano.reduce((s, p) => s + p.dinheiroCent, 0);
