@@ -786,8 +786,8 @@ export async function montarQuadro(
   }
 
   const view: ResultadoDaLojaView = {
-    establishment_id: todas ? TODAS_AS_LOJAS : lojas[0].id,
-    establishment_name: todas ? "Todas as lojas" : lojas[0].name,
+    establishment_id: todas ? TODAS_AS_LOJAS : lojas[0]?.id ?? "",
+    establishment_name: todas ? "Todas as lojas" : lojas[0]?.name ?? "",
     month: textoDoMes(mes),
     sales: reais(m.vendasCent),
     sales_count: m.nVendas,

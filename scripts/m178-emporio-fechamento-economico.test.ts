@@ -392,6 +392,16 @@ async function main() {
     check("kind desconhecido recusa no campo kind (422)", erroDe(kindRuim, 422, "kind"), j(kindRuim.corpo));
     const semLoja = await fechar(tokFin, { company_id: empA.id, month: mesAtual, kind: "economico" });
     check("pela rota, mês corrente também recusa MES_NAO_TERMINOU", erroDe(semLoja, 422, "month", "MES_NAO_TERMINOU"), j(semLoja.corpo));
+    // Empresa sem nenhuma loja ativa: o resultado fecha com lojas vazio e total zerado (o Resultado é por loja).
+    const empC = await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: "Sem Loja M178" } });
+    await prisma.establishment.create({ data: { tenant_id: t.id, name: "Loja Arquivada C M178", company_id: empC.id, archived_at: new Date() } });
+    const zero = { sales: 0, margin: 0, fixed_expenses: 0, losses: 0, result: 0 };
+    const prevC = await previa(tok, empC.id, "economico");
+    check("empresa sem loja ativa: prévia econômica ok, lojas vazio e total zero", prevC.status === 200 && prevC.corpo.data?.lojas?.length === 0 && prevC.corpo.data?.resumo?.lojas?.length === 0 && isDeepStrictEqual(prevC.corpo.data?.resumo?.total, zero), j(prevC.corpo).slice(0, 300));
+    const fecC = await fechar(tok, { company_id: empC.id, month: mesPassado, kind: "economico" });
+    check("empresa sem loja ativa: fechar o econômico responde 201", fecC.status === 201 && fecC.corpo.data?.kind === "economico", j(fecC.corpo));
+    const snapC = ((await linhasDe(empC.id, mesPassado, "economico"))[0]?.snapshot ?? {}) as Dado;
+    check("o retrato dela grava lojas vazio e total zero", snapC.lojas?.length === 0 && isDeepStrictEqual(snapC.resumo?.total, zero), j(snapC).slice(0, 300));
     void [lojaB, F, tokFin];
   } finally {
     for (const id of tenantIds) {

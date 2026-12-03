@@ -249,7 +249,7 @@ async function montarRetratoEconomico(
     company: empresa,
     formato: 1,
     lojas: apuradas.map((a) => ({ establishment_id: a.loja.id, name: a.loja.name, apuracao: a.apuracao })),
-    resumo: { lojas: resumoLojas, total: await resumoDe(apuradas) },
+    resumo: { lojas: resumoLojas, total: apuradas.length === 0 ? { sales: 0, margin: 0, fixed_expenses: 0, losses: 0, result: 0 } : await resumoDe(apuradas) },
     pendencias: {
       a_classificar: { count: aClassificar.length, total: aClassificar.reduce((s, e) => s + centavos(decToNum(e.amount) ?? 0), 0) / 100 },
       fixas_nao_pagas: somaDe((a) => a.fixasNaoPagas),
