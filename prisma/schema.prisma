@@ -643,6 +643,7 @@ model Tenant {
   emporio_settlements                 EmporioSettlement[]
   emporio_offsets                     EmporioOffset[]
   emporio_charge_rules                EmporioChargeRule[]
+  emporio_period_closes               EmporioPeriodClose[]
   emporio_cost_centers                EmporioCostCenter[]
   emporio_cost_center_classifications EmporioCostCenterClassification[]
   emporio_sale_items                  EmporioSaleItem[]
@@ -730,6 +731,10 @@ model User {
   emporio_only          Boolean      @default(false)
   /// Q129: as chaves de confiança do Vendedor (lista fixa no código).
   emporio_keys          String[]     @default([])
+  /// Entrega 6a (C105): as permissões de fechamento NEGADAS ao Financeiro
+  /// (fechar_financeiro, reabrir_financeiro, fechar_economico, reabrir_economico).
+  /// Vazio = tem as quatro. Só o Dono muda.
+  emporio_close_denied  String[]     @default([])
   /// Q331/Q332: o hash bcrypt do PIN de autorização de desconto do Empório.
   /// Nunca sai em resposta.
   emporio_auth_pin_hash String?
@@ -749,6 +754,8 @@ model User {
   emporio_offsets_created      EmporioOffset[]          @relation("EmporioOffsetCreatedBy")
   emporio_offsets_reversed     EmporioOffset[]          @relation("EmporioOffsetReversedBy")
   emporio_charge_rules_updated EmporioChargeRule[]      @relation("EmporioChargeRuleUpdatedBy")
+  emporio_period_closes_closed   EmporioPeriodClose[]   @relation("EmporioPeriodCloseClosedBy")
+  emporio_period_closes_reopened EmporioPeriodClose[]   @relation("EmporioPeriodCloseReopenedBy")
   financial_entries_updated    FinancialEntry[]         @relation("FinancialEntryUpdatedBy")
   financial_payments_created   FinancialPayment[]       @relation("FinancialPaymentCreatedBy")
   workers_recorded             Worker[]                 @relation("WorkerRecordedBy")
@@ -2097,6 +2104,7 @@ model EmporioCompany {
   offsets              EmporioOffset[]     @relation("EmporioOffsetCompany")
   counterparty_offsets EmporioOffset[]     @relation("EmporioOffsetCounterparty")
   charge_rules         EmporioChargeRule[]
+  period_closes        EmporioPeriodClose[]
 
   @@unique([tenant_id, document])
   @@index([tenant_id])
@@ -3691,6 +3699,39 @@ model EmporioChargeRule {
   @@unique([tenant_id, supplier_id])
   @@unique([tenant_id, entry_id])
   @@index([tenant_id])
+}
+
+enum EmporioPeriodKind {
+  financeiro
+  economico
+}
+
+/// Entrega 6a (C104): o fechamento de um mês de uma empresa, por tipo. O vigente
+/// é a linha com `reopened_at` nulo; no máximo um por (empresa, mês, tipo), o que
+/// a ação confere numa transação serializável (índice parcial o schema não
+/// representa). Reabrir marca a linha, nunca a apaga.
+///
+/// ⚠️ CHECK `EmporioPeriodClose_mes` só na migração: `month` no formato AAAA-MM.
+model EmporioPeriodClose {
+  id                  String            @id @default(cuid())
+  tenant_id           String
+  company_id          String
+  month               String
+  kind                EmporioPeriodKind
+  closed_at           DateTime
+  closed_by_user_id   String?
+  reopened_at         DateTime?
+  reopened_by_user_id String?
+  reopen_reason       String?
+  snapshot            Json
+  created_at          DateTime          @default(now())
+
+  tenant      Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  company     EmporioCompany @relation(fields: [company_id], references: [id], onDelete: Restrict)
+  closed_by   User?          @relation("EmporioPeriodCloseClosedBy", fields: [closed_by_user_id], references: [id], onDelete: SetNull)
+  reopened_by User?          @relation("EmporioPeriodCloseReopenedBy", fields: [reopened_by_user_id], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id, company_id, month, kind])
 }
 
 enum EmporioOffsetKind {

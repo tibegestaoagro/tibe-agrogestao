@@ -133,6 +133,24 @@ export function pode(c: PapelContexto, acao: AcaoEmporio, lojaId?: string): bool
   return c.papel === "vendedor" && c.chaves.has(chave) && noAlcance(c, lojaId);
 }
 
+export type PermissaoFechamento = "fechar_financeiro" | "reabrir_financeiro" | "fechar_economico" | "reabrir_economico";
+export const PERMISSOES_FECHAMENTO: readonly PermissaoFechamento[] = [
+  "fechar_financeiro",
+  "reabrir_financeiro",
+  "fechar_economico",
+  "reabrir_economico",
+];
+
+/**
+ * C105: fechar e reabrir mês. Dono sempre; Financeiro salvo o que o Dono negou
+ * (`User.emporio_close_denied`); nenhum outro papel. Não lê o banco.
+ */
+export function podeFechamento(papel: PapelEmporio, negadas: string[], qual: PermissaoFechamento): boolean {
+  if (papel === "dono") return true;
+  if (papel === "financeiro") return !negadas.includes(qual);
+  return false;
+}
+
 /** Lojas que o ator enxerga por inteiro: nulo = todas. Papel nulo não vê nenhuma. */
 export function lojasDoPapel(c: PapelContexto): Set<string> | null {
   return c.papel ? c.lojas : new Set();
