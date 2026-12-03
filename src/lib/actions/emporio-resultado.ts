@@ -43,7 +43,8 @@ const DIA_MS = 86_400_000;
 /** `establishment_id` da visão somada (Q103). */
 export const TODAS_AS_LOJAS = "all";
 
-export type ResultadoInput = { establishment_id: string; month: string };
+/** `company_id` (C126) só vale com `establishment_id = "all"`: o quadro soma só as lojas daquela empresa. */
+export type ResultadoInput = { establishment_id: string; month: string; company_id?: string };
 
 export type PontoDeEquilibrioView = {
   status: "ok" | "sem_dados" | "nao_se_paga";
@@ -590,6 +591,10 @@ async function lerVisao(db: TenantPrismaClient, ator: Ator, input: ResultadoInpu
   if (!lojaId) return fail("VALIDATION_ERROR", "Escolha a loja.", 422, "establishment_id");
   const mes = lerMes(input?.month);
   if (!mes) return fail("VALIDATION_ERROR", "Informe o mês no formato AAAA-MM.", 422, "month");
+  const empresaId = typeof input?.company_id === "string" ? input.company_id.trim() : "";
+  if (empresaId && lojaId !== TODAS_AS_LOJAS) {
+    return fail("VALIDATION_ERROR", "O filtro de empresa só vale na visão de todas as lojas.", 422, "company_id");
+  }
 
   await garantirOcorrenciasDoMes(db, ator);
   const visiveis = await lojasDoAtor(db, ator);
@@ -604,8 +609,12 @@ async function lerVisao(db: TenantPrismaClient, ator: Ator, input: ResultadoInpu
         "establishment_id",
       );
     }
+    // Empresa arquivada ainda filtra: o mês dela pode ter fechamento, e as lojas arquivadas saem de qualquer forma.
+    if (empresaId && !(await db.emporioCompany.findFirst({ where: { id: empresaId }, select: { id: true } }))) {
+      return fail("NOT_FOUND", "Empresa não encontrada.", 404, "company_id");
+    }
     const lojas = await db.establishment.findMany({
-      where: { archived_at: null },
+      where: { archived_at: null, ...(empresaId ? { company_id: empresaId } : {}) },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     });
@@ -976,12 +985,16 @@ function linhaDaLoja(v: ResultadoDaLojaView): LojaDoResultadoView {
 export async function resultadoPorLojaAction(
   db: TenantPrismaClient,
   ator: Ator,
-  input: { month: string; establishment_id?: string },
+  input: { month: string; establishment_id?: string; company_id?: string },
 ): Promise<ActionResult<ResultadoPorLojaView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "ver o resultado da loja");
   if (neg) return neg;
   const pedida = typeof input?.establishment_id === "string" ? input.establishment_id.trim() : "";
   const todas = !pedida || pedida === TODAS_AS_LOJAS;
+  const empresaId = typeof input?.company_id === "string" ? input.company_id.trim() : "";
+  if (empresaId && !todas) {
+    return fail("VALIDATION_ERROR", "O filtro de empresa só vale na visão de todas as lojas.", 422, "company_id");
+  }
 
   let lojas: LojaDoResultadoView[];
   let month: string;
@@ -992,8 +1005,13 @@ export async function resultadoPorLojaAction(
     month = r.data.month;
   } else {
     const visiveis = await lojasDoAtor(db, ator);
-    if (!visiveis) {
-      const r = await resultadoDaLojaAction(db, ator, { establishment_id: TODAS_AS_LOJAS, month: input?.month });
+    // Com empresa, é sempre a visão "Todas as lojas" (quem vê só algumas recebe a recusa dela).
+    if (!visiveis || empresaId) {
+      const r = await resultadoDaLojaAction(db, ator, {
+        establishment_id: TODAS_AS_LOJAS,
+        month: input?.month,
+        ...(empresaId ? { company_id: empresaId } : {}),
+      });
       if (!r.ok) return r;
       lojas = r.data.stores ?? [];
       month = r.data.month;
