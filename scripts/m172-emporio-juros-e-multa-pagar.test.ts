@@ -207,6 +207,14 @@ async function main() {
     const hist = await prisma.emporioAuditLog.findMany({ where: { tenant_id: t.id, action: "encargos.dispensa", target_id: cD } });
     check("o Histórico tem encargos.dispensa, uma vez, com o motivo", hist.length === 1 && hist[0].summary.includes("Fornecedor antigo"), j(hist));
 
+    const cDono = await aPagar(forn, 1000, -15);
+    const dDono = await pagar(dono, [cDono], { valores: [{ entry_id: cDono, amount: 100, fine: 0, charges_waiver_reason: "Dono dispensa" }] });
+    check("o dono (gestão) cobra menos multa, com motivo, e passa", dDono.ok, j(dDono));
+    const [pDono] = await baixas(cDono);
+    check("grava o motivo, multa aplicada nula e a calculada maior que zero",
+      !!pDono && pDono.charges_waiver_reason === "Dono dispensa" && pDono.fine_amount === null && Number(pDono.fine_calculated_amount) > 0, j(pDono));
+    check("e o Histórico tem encargos.dispensa", (await prisma.emporioAuditLog.count({ where: { tenant_id: t.id, action: "encargos.dispensa", target_id: cDono } })) === 1);
+
     // ------------------------------------------------------------------ Seção 6: pedido de aprovação
     console.log("\nSeção 6: pedido de aprovação, calculado na data da execução");
     await limite(500);
@@ -220,6 +228,11 @@ async function main() {
     await prisma.financialEntry.update({ where: { id: cPed }, data: { due_date: new Date(`${diaIso(-7)}T00:00:00.000Z`) } });
     const apr = await Ap.aprovarPedidoDePagamentoAction(db, dono, String(ped?.id));
     check("o dono aprova", apr.ok, j(apr));
+    check("a resposta traz o que saiu: 1.022,33 com juros 2,33 e multa 20,00 (o pedido era de 1.000,00)",
+      apr.ok && apr.data.total === 1000 && apr.data.paid?.cash_amount === 1022.33 && apr.data.paid?.interest === 2.33 && apr.data.paid?.fine === 20, j(apr));
+    const histAp = await prisma.emporioAuditLog.findMany({ where: { tenant_id: t.id, action: "pagamento.aprovar", target_id: String(ped?.id) } });
+    check("o Histórico pagamento.aprovar diz o pedido, o que saiu e os encargos",
+      histAp.length === 1 && histAp[0].summary.includes("R$ 1.000,00") && histAp[0].summary.includes("R$ 1.022,33") && histAp[0].summary.includes("juros R$ 2,33") && histAp[0].summary.includes("multa R$ 20,00"), j(histAp));
     const [pPed] = await baixas(cPed);
     check("a baixa calcula na data da execução: 7 dias, multa 20,00 e juros 2,33",
       !!pPed && pPed.charges_days_late === 7 && num(pPed.fine_amount) === 20 && num(pPed.interest_amount) === 2.33 && pPed.charges_rule_source === "empresa", j(pPed));
@@ -249,7 +262,7 @@ async function main() {
     await prisma.financialEntry.update({ where: { id: cEnt }, data: { establishment_id: null, emporio_company_id: emp1.id, emporio_counterparty_company_id: emp2.id } });
     const rEnt = await pagar(fin, [cEnt]);
     const [pEnt] = await baixas(cEnt);
-    check("conta entre empresas: ou a pagar recusa, ou paga sem encargo (nunca com)", !rEnt.ok ? !pEnt : !!pEnt && pEnt.fine_amount === null && camposNulos(pEnt), j([rEnt, pEnt]));
+    check("conta entre empresas: a C55 recusa 409 TITULO_ENTRE_EMPRESAS e nada é gravado", !rEnt.ok && rEnt.status === 409 && rEnt.code === "TITULO_ENTRE_EMPRESAS" && !pEnt, j([rEnt, pEnt]));
 
     // ------------------------------------------------------------------ Seção 8: pelas rotas e o lote
     console.log("\nSeção 8: pelas rotas (payables/pay e settlements)");
@@ -264,8 +277,8 @@ async function main() {
     const rr2 = await post(rotaPay, "emporio/payables/pay", tokFin, { entry_ids: [cR2], from: { bank_account_id: conta }, valores: [{ entry_id: cR2, amount: 409.33 }] });
     check("a rota com juros e multa omitidos paga e cobra os automáticos", rr2.status === 201, j(rr2));
     const [pR2] = await baixas(cR2);
-    check("principal 400,00 (15 dias: multa 8,00 e juros 2,00), o dinheiro de 409,33 cobre os encargos antes",
-      !!pR2 && num(pR2.fine_amount) !== null && num(pR2.amount)! < 400.01 && (await dinheiroDe(pR2.id)) === 409.33, j(pR2));
+    check("principal 399,34, multa 7,99 e juros 2,00 (15 dias), e o dinheiro de 409,33 cobre os encargos antes do principal",
+      !!pR2 && num(pR2.amount) === 399.34 && num(pR2.fine_amount) === 7.99 && num(pR2.interest_amount) === 2 && (await dinheiroDe(pR2.id)) === 409.33, j(pR2));
     const cL1 = await aPagar(forn, 1000, -15);
     const cL2 = await aPagar(forn, 500, -30);
     const rl = await post(rotaLote, "emporio/settlements", tokFin, { kind: "pagar", operation_key: chave("lote"), entry_ids: [cL1, cL2], from: { bank_account_id: conta } });
