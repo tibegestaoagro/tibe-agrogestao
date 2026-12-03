@@ -5,6 +5,11 @@ import type { EngineInterface, Register } from 'claude-code'
 // ANTES do resumo, e não reconstruído de memória depois.
 const HANDOFF = 'docs/agents/current-handoff.md'
 
+// Um `next dev` que atravessa o resumo deixa de ser "processo desta conversa", e a
+// permissão automática passa a negar o encerramento (03/12/2026). O comando só
+// mexe no `next dev` desta pasta e está liberado em `.claude/settings.json`.
+const PARAR_DEV = '`npm run dev:parar` (encerra o next dev desta pasta e apaga o cache .next/dev)'
+
 // O additionalContext tem teto de ~10 mil caracteres por entrada.
 const TETO_REINJECAO = 9000
 
@@ -84,12 +89,12 @@ async function lembrete($: EngineInterface, limiares: Limiares): Promise<string 
     marcas.pediuEm = await $.clock.now()
     marcas.avisou = true
     $.ui.toast(`guarda-contexto: ${p}%, handoff e compactação`)
-    return `Contexto em ${p}%. Antes de qualquer outro passo, atualize ${HANDOFF} (estado, branch, commit, próximo passo exato). A conversa será compactada no fim deste turno e retomada a partir dele.`
+    return `Contexto em ${p}%. Antes de qualquer outro passo, atualize ${HANDOFF} (estado, branch, commit, próximo passo exato) e rode ${PARAR_DEV}. A conversa será compactada no fim deste turno e retomada a partir dele.`
   }
   if (!marcas.avisou) {
     marcas.avisou = true
     $.ui.toast(`guarda-contexto: ${p}%, handoff ao fechar a tarefa`)
-    return `Contexto em ${p}%. Ao fechar a tarefa atual, atualize ${HANDOFF} (estado, branch, commit, próximo passo) antes de seguir.`
+    return `Contexto em ${p}%. Ao fechar a tarefa atual, atualize ${HANDOFF} (estado, branch, commit, próximo passo) antes de seguir. Se não for usar o navegador de novo antes do resumo, rode ${PARAR_DEV}.`
   }
   return undefined
 }

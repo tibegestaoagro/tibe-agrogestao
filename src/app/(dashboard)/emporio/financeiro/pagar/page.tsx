@@ -289,6 +289,7 @@ export default async function FinanceiroPagarPage({
           cheques={chequesParaRepasse}
           podeAdiarECancelar={pode(papel, "dinheiro")}
           podeReclassificar={pode(papel, "dinheiro")}
+          podeTransportadora={pode(papel, "conta")}
           podePrever={pode(papel, "gestor_da_loja") || pode(papel, "dinheiro")}
         />
       )}

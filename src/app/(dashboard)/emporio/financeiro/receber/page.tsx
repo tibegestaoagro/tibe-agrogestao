@@ -210,6 +210,7 @@ export default async function FinanceiroReceberPage({
       ) : ver === "recebido" ? (
         <RecebidosLista
           itens={dadosRes.data.received_items}
+          encontros={dadosRes.data.offset_items}
           padraoId={padraoId}
           podeEstornarDireto={pode(papel, "dinheiro")}
           periodo={`De ${dataBr(periodo.de)} a ${dataBr(periodo.ate)}.`}

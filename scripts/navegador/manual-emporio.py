@@ -34,6 +34,8 @@
 # sessao: caixa vendedor.rodovia.demo.emporio@example.com
 # cenario: scripts/_cenario-emporio-centros-e-titulos.ts --nomes-do-manual
 # sessao: ct ct-dono@teste.local
+# cenario: scripts/_cenario-emporio-encontro-de-contas.ts --nomes-do-manual
+# sessao: ec ec-dono@teste.local
 import base64
 import datetime
 import json
@@ -382,10 +384,10 @@ def fechar_painel():
 # ---------------------------------------------------------------------------
 
 def preparar():
-    if FILTRO and all(f in FIGURAS_DA_4C1B for f in FILTRO):
-        # So as figuras da 4c-1b: a conta propria delas nao precisa do preparo da demonstracao. Dispensa os convites do PWA.
-        passo("0. Preparo: so os convites do PWA (figuras da 4c-1b)")
-        entrar("ct")
+    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 for f in FILTRO):
+        # So as figuras da 4c-1b e da 4c-2: a conta propria delas nao precisa do preparo da demonstracao. Dispensa os convites do PWA.
+        passo("0. Preparo: so os convites do PWA (figuras da 4c-1b e da 4c-2)")
+        entrar("ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
         ir("/emporio")
         js("localStorage.setItem('tibe.pwa.convite-dispensado', '1'); localStorage.setItem('tibe.push.convite-dispensado', '1')")
         return
@@ -1609,6 +1611,57 @@ figura("receber-titulos-marcados", "ct", "/emporio/financeiro/receber", [
     (3, "M.L('Como pagaram')", "o campo Como pagaram"),
     (4, "M.L('Loja que recebe')", "o campo Loja que recebe"),
 ], estado=estado_receber_titulos_marcados, hd=900, hc=1300)
+
+# As figuras da Entrega 4c-2 (o encontro de contas) saem de uma conta propria, montada por
+# scripts/_cenario-emporio-encontro-de-contas.ts (--nomes-do-manual): a sessao se chama 'ec'. Rodam sozinhas, sem o preparo da
+# demonstracao: FIGURAS=encontro-de-contas-titulos,encontro-de-contas-resumo. Misturar com as da 4c-1b nao funciona (sessoes
+# diferentes): rode em duas passadas.
+FIGURAS_DA_4C2 = ["encontro-de-contas-titulos", "encontro-de-contas-resumo"]
+
+
+def pagina_do_encontro():
+    """O endereco do encontro da Matriz com o par cliente e fornecedor, ja escolhido (a figura mostra os dois quadros)."""
+    empresas = {c["name"]: c["id"] for c in (api("GET", "/api/v1/emporio/companies")["body"]["data"] or [])}
+    matriz = empresas.get("Sementes Matriz", "")
+    pares = ((api("GET", "/api/v1/emporio/finance/offsets/candidates?company_id=" + matriz)["body"] or {}).get("data") or {}).get("pairs") or []
+    confere("encontro: achei o par cliente e fornecedor", len(pares) == 1, str(pares)[:200])
+    if not pares:
+        return "/emporio/financeiro/encontro-de-contas"
+    return "/emporio/financeiro/encontro-de-contas?empresa=" + matriz + "&cliente=" + pares[0]["customer"]["id"] + "&fornecedor=" + pares[0]["supplier"]["id"]
+
+
+def estado_encontro_titulos():
+    esperar(lambda: js("document.querySelectorAll('main input[aria-label=\"Marcar todos os títulos da lista\"]').length") == 2, 90)
+    time.sleep(1.5)
+    js("Array.from(document.querySelectorAll('main input[aria-label=\"Marcar todos os títulos da lista\"]')).forEach(i => { if (!i.checked) i.click(); })")
+    confere("encontro-de-contas-titulos: os dois lados marcados, os dois lados somam o mesmo valor", bool(esperar(lambda: "Os dois lados somam o mesmo valor" in (js("document.querySelector('main').innerText") or ""), 30)))
+    time.sleep(0.8)
+
+
+def estado_encontro_resumo():
+    estado_encontro_titulos()
+    fim_em = time.time() + 60
+    while time.time() < fim_em and not painel_aberto():
+        clicar("Conferir e confirmar o encontro")
+        esperar(painel_aberto, 4)
+    esperar(lambda: js("document.querySelectorAll('[role=dialog] label').length") or 0, 20)
+    time.sleep(0.8)
+
+
+figura("encontro-de-contas-titulos", "ec", pagina_do_encontro, [
+    (1, "M.TH('Parte')", "a coluna Parte"),
+    (2, "M.L('Valor do encontro')", "o campo Valor do encontro"),
+    (3, "M.C('Os dois lados somam o mesmo valor').parentElement", "a soma dos dois lados"),
+    (4, "M.B('Conferir e confirmar o encontro')", "o botao Conferir e confirmar o encontro"),
+], estado=estado_encontro_titulos, hd=1500, hc=2300)
+
+figura("encontro-de-contas-resumo", "ec", pagina_do_encontro, [
+    (1, "M.L('A receber de cliente, compensado')", "o lado a receber"),
+    (2, "M.L('A pagar a fornecedor, compensado')", "o lado a pagar"),
+    (3, "M.L('Data do encontro')", "o campo Data do encontro"),
+    (4, "M.L('Termo ou referência')", "o campo Termo ou referencia"),
+    (5, "document.querySelector('[role=dialog] button[type=submit]')", "o botao Confirmar"),
+], estado=estado_encontro_resumo, hd=1000, hc=1300)
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).

@@ -354,7 +354,7 @@ async function main() {
     const pagamentoVivo = await P.financialPayment.create({ data: { tenant_id: t.id, entry_id: rec[0].id, amount: 10, paid_at: new Date() } });
     const mE = await contarMov();
     const eViva = await estornar(idT, { operation_key: chave("e1"), reason: "Valor errado" });
-    check("com baixa viva: 409 TEM_DEVOLUCAO (\"Estorne as devoluções antes.\")", erroDe(eViva, 409, undefined, "TEM_DEVOLUCAO") && eViva.corpo?.error?.message === "Estorne as devoluções antes.", j(eViva.corpo));
+    check("com baixa viva: 409 TEM_DEVOLUCAO (\"Estorne as devoluções antes.\")", erroDe(eViva, 409, undefined, "TEM_DEVOLUCAO") && eViva.corpo?.error?.message === "Estorne as devoluções e os encontros de contas antes.", j(eViva.corpo));
     check("sem gravar nada: transferência ativa, títulos pendentes, nenhum movimento novo", (await contarMov()) === mE && (await P.cashTransfer.findFirst({ where: { id: idT } }))?.reversed_at === null && (await P.financialEntry.count({ where: { id: { in: ids }, status: "cancelled" } })) === 0);
     await P.financialPayment.delete({ where: { id: pagamentoVivo.id } });
     const kE = chave("e2");

@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:parar": "node scripts/dev-parar.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint . --max-warnings 0",
@@ -148,6 +149,9 @@
     "test:m164": "tsx scripts/m164-emporio-codigo-do-centro.test.ts",
     "test:m165": "tsx scripts/m165-emporio-importar-centros.test.ts",
     "test:m166": "tsx scripts/m166-emporio-receber-por-titulo.test.ts",
+    "test:m167": "tsx scripts/m167-emporio-encontro-titulos.test.ts",
+    "test:m168": "tsx scripts/m168-emporio-encontro-cliente-fornecedor.test.ts",
+    "test:m169": "tsx scripts/m169-emporio-encontro-entre-empresas.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

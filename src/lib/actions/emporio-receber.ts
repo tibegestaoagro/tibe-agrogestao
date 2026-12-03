@@ -1,3 +1,4 @@
+import { encontroVivoDosTitulos, recusaTemEncontro } from "@/lib/emporio/encontro-trava";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import type { TenantPrismaClient } from "@/lib/prisma";
@@ -271,6 +272,8 @@ export async function cancelarContaAReceberAction(
         throw new RecusaReceber(fail("DIRECT_ENTRY", "O lançamento direto não se cancela: estorne a baixa dele.", 409, "entry_id"));
       }
       if (e.status === "cancelled") throw new RecusaReceber(fail("ENTRY_CANCELED", "Essa conta já foi cancelada.", 409, "entry_id"));
+      const noEncontro = await encontroVivoDosTitulos(tx, [e.id]);
+      if (noEncontro) throw new RecusaReceber(recusaTemEncontro(noEncontro.number, "entry_id"));
       if (e.status === "paid" || (await temBaixaViva(tx, e.id))) {
         throw new RecusaReceber(fail("ENTRY_HAS_PAYMENTS", "Esta conta já tem recebimento registrado.", 422, "entry_id"));
       }

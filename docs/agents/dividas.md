@@ -378,6 +378,45 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
 
+### 5.43 Empório, Documento Mestre entrega 4c-2 (encontro de contas): o que ficou para depois
+
+Triados em 03/12/2026 (juiz Sonnet 7/10, um achado corrigido antes do merge:
+o acordo de fiado absorvia título com encontro vivo, e o estorno do encontro
+depois perdia a dívida do cliente). Plano
+`2026-12-02-emporio-mestre-entrega-4c2-encontro-de-contas.md` (C78 a C91,
+Q416 a Q420).
+
+- **Termo de compensação** (C89, "validade jurídica" do RF-FIN-019): só a
+  referência em texto (`notes`). Termo assinado ou anexo, se a Agromax pedir.
+- A ficha do cliente (`emporio-clientes.ts`) não mostra a baixa de encontro;
+  o A receber mostra numa tabela própria ("Baixas por encontro de contas").
+- Na recusa por título, a tela põe a mensagem (com o rótulo do título) embaixo
+  do lado certo, mas não destaca a linha: `useErrosDeFormulario` não expõe
+  `details`. O erro de parte acima do aberto, conferido na tela, não diz qual
+  título.
+- Celular: na tabela do encontro, Valor e Emissão somem abaixo de `md`, e a
+  coluna Parte só aparece rolando para o lado. Falta olho humano.
+- O roteiro `emporio-encontro-de-contas` entra só como dono e com duas
+  empresas: não prova o seletor de empresa sumindo com uma empresa só, o menu
+  por papel (as suítes `m130` e `m133` provam) nem o "fora dos totais" do A
+  pagar (a suíte `m168` prova).
+- Transportadora do frete: chave nova com o fornecedor já gravado devolve
+  `replayed` sem guardar a chave; repetida depois de trocar o fornecedor,
+  regrava.
+- Testes que ainda não discriminam: as quatro recusas do espelho entre
+  empresas, o piso da data contando os espelhos (mesmo `created_at`), dupla
+  invertida e título já quitado no entre empresas, o `offset_number` da baixa
+  de estorno na posição, e `conferirLados` conferido só por `!== null`.
+- O rótulo do título fora do conjunto elegível (`rotuloDoTitulo`) é mais pobre
+  para compra e acordo do que o da leitura.
+- O aviso do `pg` "client.query() already executing" aparece uma vez nas
+  suítes `m162`, `m168` e `m169`: vem do caminho comum da 4c-1, não desta
+  entrega. Rastrear.
+- Devolução em dinheiro de venda cujo fiado foi quitado por encontro: o teto
+  conta a baixa de encontro como recebida (como PIX e cheque). Decidido como
+  correto (a loja recebeu valor ao abater o que devia), a confirmar com a
+  Agromax.
+
 ### 5.42 Empório, Documento Mestre entrega 4c-1b (A receber por título e importação de centros): o que ficou para depois
 
 Triados em 02/12/2026 (juiz Sonnet 8/10, três achados corrigidos antes do

@@ -2227,12 +2227,72 @@ export const GROUPS: Group[] = [
 { "data": { "transfer_id": "cl..." }, "meta": {} }`,
       },
       {
+        method: "POST",
+        path: "/api/v1/emporio/finance/intercompany/offsets",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-2: compensa, sem dinheiro, os títulos a receber da empresa contra os a pagar dela com outra empresa do grupo (categorias \"Entre empresas: a receber\" e \"a pagar\", só da dupla escolhida). Corpo: `operation_key`, `company_id`, `counterparty_company_id` (a mesma empresa: 422 `counterparty_company_id`; inexistente: 404 no campo), `receivables` e `payables` (`{ entry_id, amount }`, a parte de cada título), `occurred_on` (AAAA-MM-DD, opcional, nunca no futuro nem antes da emissão do título mais novo, contando os espelhos: 422 `occurred_on`) e `notes`. Os dois lados precisam somar o mesmo valor (422 `receivables`) e cada parte vai até o aberto (422 `AMOUNT_EXCEEDS_OPEN` em `receivables` ou `payables`). Relê tudo dentro da transação: título comum, de outra dupla, no lado errado, pago ou cancelado recusa 409 `TITULO_INDISPONIVEL` no lado do título, com `details.entry_id`, sem gravar nada. Cada baixa repete no título espelho da outra empresa, com o mesmo valor e a mesma data; na liquidação `receber` vão os a receber e os espelhos dos a pagar, e na `pagar` o inverso. Nenhum movimento de caixa. `operation_key` repetida (ou concorrente) grava uma vez só e devolve o mesmo encontro com 200. O estorno é `POST /api/v1/emporio/finance/offsets/:id/reverse` e reabre os quatro lados.",
+        request: `{ "operation_key": "k-43", "company_id": "cl...", "counterparty_company_id": "cl...", "receivables": [{ "entry_id": "cl...", "amount": 500 }], "payables": [{ "entry_id": "cl...", "amount": 500 }] }`,
+        response: `201
+{ "data": { "offset_id": "cl...", "number": 13, "amount": 500 }, "meta": {} }`,
+      },
+      {
         method: "GET",
         path: "/api/v1/emporio/finance/intercompany/position",
         auth: "Sessão · emporio:read · Dono, Financeiro e quem tem o dinheiro (403 para os demais)",
-        description: "Entrega 4c-1: a posição entre empresas, por par (empresa, contraparte), sem compensar. Cada par traz `rights` (a receber) e `obligations` (a pagar) com `original`, `settled` (soma das baixas, o estorno é baixa negativa), `open` e `overdue` (aberto com vencimento antes de `ate`), `net` (direitos em aberto menos obrigações em aberto) e a lista `titles` com as baixas e os estornos. Filtros: `company_id` (só os pares dessa empresa; inexistente: 404 em `company_id`) e `ate` (AAAA-MM-DD, padrão hoje em Brasília; inválido: 422 em `ate`). `format=csv` baixa uma linha por título. Título cancelado fica de fora.",
+        description: "Entrega 4c-1: a posição entre empresas, por par (empresa, contraparte), sem compensar. Cada par traz `rights` (a receber) e `obligations` (a pagar) com `original`, `settled` (soma das baixas, o estorno é baixa negativa), `open` e `overdue` (aberto com vencimento antes de `ate`), `net` (direitos em aberto menos obrigações em aberto) e a lista `titles` com as baixas e os estornos (`offset_number`: o número do encontro de contas, quando a baixa é de um encontro, senão nulo). Filtros: `company_id` (só os pares dessa empresa; inexistente: 404 em `company_id`) e `ate` (AAAA-MM-DD, padrão hoje em Brasília; inválido: 422 em `ate`). `format=csv` baixa uma linha por título. Título cancelado fica de fora.",
         response: `200
-{ "data": { "today": "2026-12-02", "until": "2026-12-02", "company_id": null, "pairs": [{ "company": { "id": "cl...", "name": "Matriz" }, "counterparty": { "id": "cl...", "name": "Filial" }, "rights": { "original": 1000, "settled": 200, "open": 800, "overdue": 0 }, "obligations": { "original": 0, "settled": 0, "open": 0, "overdue": 0 }, "net": 800, "titles": [{ "entry_id": "cl...", "direction": "receber", "installment_no": 1, "due_date": "2026-12-12", "amount": 600, "open": 400, "payments": [{ "id": "cl...", "amount": 200, "paid_at": "2026-12-02T15:00:00.000Z", "reversed": false }] }] }] }, "meta": {} }`,
+{ "data": { "today": "2026-12-02", "until": "2026-12-02", "company_id": null, "pairs": [{ "company": { "id": "cl...", "name": "Matriz" }, "counterparty": { "id": "cl...", "name": "Filial" }, "rights": { "original": 1000, "settled": 200, "open": 800, "overdue": 0 }, "obligations": { "original": 0, "settled": 0, "open": 0, "overdue": 0 }, "net": 800, "titles": [{ "entry_id": "cl...", "direction": "receber", "installment_no": 1, "due_date": "2026-12-12", "amount": 600, "open": 400, "payments": [{ "id": "cl...", "amount": 200, "paid_at": "2026-12-02T15:00:00.000Z", "reversed": false, "offset_number": null }] }] }] }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/finance/offsets/candidates",
+        auth: "Sessão · emporio:read · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-2: os pares para o encontro de contas entre cliente e fornecedor. `company_id` obrigatório (422 `company_id`; inexistente ou de outra conta: 404). Casa cliente e fornecedor pelo mesmo CPF ou CNPJ (só letras e dígitos, maiúsculas; documento vazio e o consumidor final nunca casam) e devolve só os pares com aberto nos dois lados, olhando as lojas da empresa. `receivable_open` soma o fiado, as parcelas de acordo e as contas a receber avulsas do cliente; `payable_open` soma as contas avulsas, de compra e de frete (com transportadora) do fornecedor, fora de aprovação, sem lançamento direto e sem título entre empresas.",
+        response: `200
+{ "data": { "pairs": [{ "customer": { "id": "cl...", "name": "Ana Silva" }, "supplier": { "id": "cl...", "name": "Ana Silva ME" }, "document": "12345678909", "receivable_open": 300, "payable_open": 180 }] }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/finance/offsets/titles",
+        auth: "Sessão · emporio:read · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-2: os títulos de cada lado do encontro. `company_id`, `customer_id` e `supplier_id` obrigatórios (422 no campo; cliente ou fornecedor de outra conta: 404 no campo). Documentos diferentes, vazios, ou cliente consumidor final: 422 `DOCUMENTOS_DIFERENTES` em `supplier_id`. `receivables` e `payables` trazem `entry_id`, `origin` (`venda`, `acordo`, `avulsa`, `compra`, `frete`), `label`, `establishment_name`, `issued_on`, `due_date`, `amount` e `open`.",
+        response: `200
+{ "data": { "receivables": [{ "entry_id": "cl...", "origin": "venda", "label": "Venda nº 12", "establishment_name": "Loja 1", "issued_on": "2026-12-01", "due_date": "2026-12-31", "amount": 300, "open": 300 }], "payables": [] }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/finance/offsets",
+        auth: "Sessão · emporio:read · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-2: lista os encontros de contas, do número maior para o menor. Filtros: `company_id` (a empresa do encontro ou a contraparte dele), `kind` (`cliente_fornecedor` ou `entre_empresas`; outro valor: 422 `kind`), `from` e `to` (AAAA-MM-DD, pela data do encontro; inválida: 422 no campo). Cada encontro traz `number`, `company`, `counterparty_label`, `amount` (o valor de cada lado), `occurred_on`, `notes`, `reversed`, `reversal_reason` e `items` (`entry_id`, `side` receber ou pagar, `label`, `amount`).",
+        response: `200
+{ "data": { "offsets": [{ "id": "cl...", "number": 12, "kind": "cliente_fornecedor", "company": { "id": "cl...", "name": "Matriz" }, "counterparty_label": "Ana Silva e Ana Silva ME", "amount": 100, "occurred_on": "2026-12-02", "notes": null, "reversed": false, "reversal_reason": null, "items": [{ "entry_id": "cl...", "side": "receber", "label": "Venda nº 12", "amount": 100 }, { "entry_id": "cl...", "side": "pagar", "label": "Conserto do silo", "amount": 100 }] }] }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/finance/offsets",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-2: compensa, sem dinheiro, o a receber do cliente contra o a pagar do fornecedor (mesmo CPF ou CNPJ). Corpo: `operation_key`, `company_id`, `customer_id`, `supplier_id`, `receivables` e `payables` (`{ entry_id, amount }`, a parte de cada título), `occurred_on` (AAAA-MM-DD, opcional, nunca no futuro nem antes da emissão do título mais novo: 422 `occurred_on`) e `notes`. A divisão é da tela: a action confere cada parte (maior que zero e até o aberto: 422 `AMOUNT_EXCEEDS_OPEN` em `receivables` ou `payables`) e que os dois lados somam o mesmo valor (422 `receivables`). Relê os títulos dentro da transação: título que mudou (recebido, pago, cancelado ou de outro cliente) recusa 409 `TITULO_INDISPONIVEL`, e conta em aprovação, 409 `CONTA_EM_APROVACAO`, sem gravar nada. Grava o encontro com número próprio, uma baixa do principal por título e nenhum movimento de caixa. `operation_key` repetida (ou concorrente) grava uma vez só e devolve o mesmo encontro com 200.",
+        request: `{ "operation_key": "k-41", "company_id": "cl...", "customer_id": "cl...", "supplier_id": "cl...", "receivables": [{ "entry_id": "cl...", "amount": 100 }], "payables": [{ "entry_id": "cl...", "amount": 100 }] }`,
+        response: `201
+{ "data": { "offset_id": "cl...", "number": 12, "amount": 100 }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/finance/offsets/:id/reverse",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-2: estorna o encontro de contas inteiro, dos dois tipos (não há estorno por título). `reason` obrigatório (422 `reason`) e `operation_key` obrigatória. Desfaz toda baixa viva do encontro e reabre os títulos. Segundo estorno com outra chave: 409 `ALREADY_REVERSED`. Repetir a mesma chave devolve o mesmo resultado com 200. Encontro inexistente ou de outra conta: 404 em `id`. Enquanto o encontro vive, o estorno genérico de baixa e o da liquidação recusam 409 `OFFSET_PAYMENT`, e cancelar a venda, a compra, a conta a pagar ou a conta a receber do título recusa 409 `TEM_ENCONTRO` com o número do encontro.",
+        request: `{ "operation_key": "k-42", "reason": "Valor errado" }`,
+        response: `201
+{ "data": { "offset_id": "cl..." }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/payables/:id/carrier",
+        auth: "Sessão · emporio:write · OWNER e Gerente geral (403 para os demais)",
+        description: "Entrega 4c-2: define a transportadora (`supplier_id`, ou `null` para tirar) de uma conta de frete pendente, para o frete poder entrar no encontro de contas. `operation_key` obrigatória. Conta que não é de frete: 422 `NOT_FREIGHT` em `entry_id`; conta não pendente: 422 `NOT_PENDING`; em aprovação: 409 `CONTA_EM_APROVACAO`; fornecedor inexistente: 404 `supplier_id`. A `operation_key` fica no Histórico (`conta.transportadora`): repetir a mesma chave com o mesmo fornecedor devolve `replayed: true` sem regravar; a mesma chave com outro fornecedor, ou em outra conta, recusa 409 `CONFLICT` em `operation_key`. Chave nova com o fornecedor que já está gravado também devolve `replayed: true`, sem histórico.",
+        request: `{ "operation_key": "k-40", "supplier_id": "cl..." }`,
+        response: `200
+{ "data": { "entry_id": "cl...", "supplier_id": "cl...", "replayed": false }, "meta": {} }`,
       },
       {
         method: "GET",

@@ -209,6 +209,12 @@ check("A pagar do gestor aponta para /emporio/financeiro/pagar", itens(mg).find(
 check("gestor não vê Despesas", !rotG.includes("Despesas"), j(rotG));
 check("gestor não vê Hoje", !rotG.includes("Hoje"), j(rotG));
 check("gestor não vê A receber", !rotG.includes("A receber"), j(rotG));
+check(
+  "gestor, vendedor e caixa não veem Encontro de contas",
+  !rotG.includes("Encontro de contas") &&
+    (["vendedor", "caixa"] as const).every((p) => !itens(menuDoEmporio(ctx(p, ["L"]))).some((i) => i.rotulo === "Encontro de contas")),
+  j(rotG),
+);
 check("gestor não tem href /emporio/financeiro nem receber", !hrefG.includes("/emporio/financeiro") && !hrefG.includes("/emporio/financeiro/receber"), j(hrefG));
 check("gestor abre /emporio/financeiro/pagar", veAPagina(gestor, "/emporio/financeiro/pagar") === true);
 check("gestor não abre /emporio/financeiro/receber", veAPagina(gestor, "/emporio/financeiro/receber") === false);
@@ -217,8 +223,8 @@ check("caixa não abre /emporio/financeiro/pagar", veAPagina(ctx("caixa", ["L"])
 
 const fin = menuDoEmporio(ctx("financeiro", null));
 check(
-  "Financeiro: Dinheiro com 5 itens",
-  j(rotulosDe(grupo(fin, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Aprovações", "Centros de custo"]),
+  "Financeiro: Dinheiro com 6 itens (inclui Encontro de contas)",
+  j(rotulosDe(grupo(fin, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Encontro de contas", "Aprovações", "Centros de custo"]),
   j(rotulosDe(grupo(fin, "Dinheiro"))),
 );
 check(

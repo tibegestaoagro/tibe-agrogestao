@@ -641,6 +641,7 @@ model Tenant {
   emporio_counters                    EmporioCounter[]
   emporio_companies                   EmporioCompany[]
   emporio_settlements                 EmporioSettlement[]
+  emporio_offsets                     EmporioOffset[]
   emporio_cost_centers                EmporioCostCenter[]
   emporio_cost_center_classifications EmporioCostCenterClassification[]
   emporio_sale_items                  EmporioSaleItem[]
@@ -744,6 +745,8 @@ model User {
   stock_movements            StockMovement[]          @relation("StockRecordedBy")
   push_subscriptions         PushSubscription[]
   financial_entries_created  FinancialEntry[]         @relation("FinancialEntryCreatedBy")
+  emporio_offsets_created    EmporioOffset[]          @relation("EmporioOffsetCreatedBy")
+  emporio_offsets_reversed   EmporioOffset[]          @relation("EmporioOffsetReversedBy")
   financial_entries_updated  FinancialEntry[]         @relation("FinancialEntryUpdatedBy")
   financial_payments_created FinancialPayment[]       @relation("FinancialPaymentCreatedBy")
   workers_recorded           Worker[]                 @relation("WorkerRecordedBy")
@@ -2089,6 +2092,8 @@ model EmporioCompany {
   bank_accounts  BankAccount[]
   entries              FinancialEntry[] @relation("FinancialEntryCompany")
   counterparty_entries FinancialEntry[] @relation("FinancialEntryCounterparty")
+  offsets              EmporioOffset[]  @relation("EmporioOffsetCompany")
+  counterparty_offsets EmporioOffset[]  @relation("EmporioOffsetCounterparty")
 
   @@unique([tenant_id, document])
   @@index([tenant_id])
@@ -3615,14 +3620,68 @@ model EmporioSettlement {
   operation_key      String?
   created_by_user_id String?
   notes              String?
+  /// Entrega 4c-2: o encontro de contas a que a liquidação pertence (nulo nas comuns).
+  offset_id          String?
   created_at         DateTime              @default(now())
 
   tenant   Tenant             @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  offset   EmporioOffset?     @relation(fields: [offset_id], references: [id], onDelete: Restrict)
   payments FinancialPayment[]
   checks   EmporioCheck[]
 
   @@unique([tenant_id, operation_key])
   @@index([tenant_id, occurred_at])
+  @@index([offset_id])
+}
+
+enum EmporioOffsetKind {
+  cliente_fornecedor
+  entre_empresas
+}
+
+/// Entrega 4c-2 (C78): o encontro de contas. Compensa o a receber contra o a pagar
+/// da mesma contraparte, sem dinheiro: grava duas liquidações (receber e pagar)
+/// ligadas a ele, e `amount` é o valor de CADA lado (os dois somam o mesmo).
+///
+/// ⚠️ CHECK `EmporioOffset_lados` (só na migração, o schema não representa):
+/// `cliente_fornecedor` exige customer_id e supplier_id e nenhuma contraparte;
+/// `entre_empresas` exige counterparty_company_id diferente de company_id, sem
+/// cliente nem fornecedor.
+model EmporioOffset {
+  id                      String            @id @default(cuid())
+  tenant_id               String
+  /// Número próprio por conta ("Encontro nº 000012"): o ID único do RF-FIN-019.
+  number                  Int
+  kind                    EmporioOffsetKind
+  company_id              String
+  counterparty_company_id String?
+  customer_id             String?
+  supplier_id             String?
+  amount                  Decimal           @db.Decimal(14, 2)
+  occurred_at             DateTime
+  notes                   String?
+  operation_key           String?
+  reversed_at             DateTime?
+  reversal_reason         String?
+  reversed_by_user_id     String?
+  created_by_user_id      String?
+  created_at              DateTime          @default(now())
+
+  tenant               Tenant            @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  company              EmporioCompany    @relation("EmporioOffsetCompany", fields: [company_id], references: [id], onDelete: Restrict)
+  counterparty_company EmporioCompany?   @relation("EmporioOffsetCounterparty", fields: [counterparty_company_id], references: [id], onDelete: Restrict)
+  customer             EmporioCustomer?  @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+  supplier             EmporioSupplier?  @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+  created_by           User?             @relation("EmporioOffsetCreatedBy", fields: [created_by_user_id], references: [id], onDelete: SetNull)
+  reversed_by          User?             @relation("EmporioOffsetReversedBy", fields: [reversed_by_user_id], references: [id], onDelete: SetNull)
+  settlements          EmporioSettlement[]
+
+  @@unique([tenant_id, number])
+  @@unique([tenant_id, operation_key])
+  @@index([tenant_id, occurred_at])
+  @@index([company_id])
+  @@index([customer_id])
+  @@index([supplier_id])
 }
 
 /// §16 do documento do cliente, menos duas.
@@ -4314,6 +4373,7 @@ model EmporioCustomer {
   financial_entries FinancialEntry[]
   credit_releases   EmporioCreditRelease[]
   credit_agreements EmporioCreditAgreement[]
+  offsets           EmporioOffset[]
   fixed_templates   FixedExpenseTemplate[]
 
   @@unique([tenant_id, document])
@@ -4485,6 +4545,7 @@ model EmporioSupplier {
   purchases         EmporioPurchase[]
   financial_entries FinancialEntry[]
   checks            EmporioCheck[]
+  offsets           EmporioOffset[]
 
   @@unique([tenant_id, document])
   @@unique([tenant_id, property_id])

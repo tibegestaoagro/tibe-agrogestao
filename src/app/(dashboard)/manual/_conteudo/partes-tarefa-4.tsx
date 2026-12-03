@@ -256,6 +256,52 @@ export function ParteDeDinheiro() {
         <Figura id="financeiro-aprovacoes" />
       </Tarefa>
 
+      <Subtitulo id="encontro-de-contas">Encontro de contas</Subtitulo>
+      <Tarefa
+        paraQueServe="Compensar, sem dinheiro, o que um cliente deve com o que a empresa deve a ele como fornecedor (o mesmo CPF ou CNPJ). É do Dono e do Financeiro. Entre duas empresas do grupo, veja Caixa, Entre empresas."
+        passos={[
+          <>Abra <strong>Dinheiro</strong> e <strong>Encontro de contas</strong>. Se a conta tem mais de uma empresa, escolha a <strong>Empresa</strong>: o encontro vale dentro de uma empresa só. Com uma empresa, o seletor não aparece.</>,
+          <>A lista mostra quem é cliente e fornecedor ao mesmo tempo (o sistema casa pelo CPF ou CNPJ, escrito com ou sem pontos) e tem título em aberto dos dois lados. Clique em <strong>Fazer o encontro</strong> na linha dele.</>,
+          <>Dois quadros se abrem: <strong>Títulos a receber</strong> (vendas no fiado, parcelas de acordo e contas a receber do cliente) e <strong>Títulos a pagar</strong> (contas avulsas, compras e fretes do fornecedor). Marque os títulos que entram no encontro. Um frete só aparece depois de você informar a transportadora, em <strong>A pagar</strong>, no botão <strong>Informar transportadora</strong> da linha do frete.</>,
+          <>O campo <strong>Valor do encontro</strong> já vem com o menor dos dois totais marcados, e o sistema reparte o valor pelo vencimento mais antigo primeiro. A coluna <strong>Parte</strong> mostra quanto de cada título entra, e você pode ajustar qualquer uma. Embaixo, a tela soma os dois lados e mostra a <strong>Diferença</strong> enquanto não batem.</>,
+          <>Com os dois lados somando o mesmo valor, o botão <strong>Conferir e confirmar o encontro</strong> liga. Ele abre o resumo: os títulos de cada lado, com a parte de cada um, e o total. Em <strong>Data do encontro</strong>, deixe hoje ou escolha um dia que já passou. Em <strong>Termo ou referência</strong>, digite o número do termo assinado, se houver. Clique em <strong>Confirmar</strong>.</>,
+          <>O encontro ganha um <strong>número</strong> (como 000001) e aparece em <strong>Encontros feitos</strong>. Nenhum dinheiro se move: o caixa e as contas ficam como estavam. Em <strong>A receber</strong>, <strong>Recebido</strong>, e em <strong>A pagar</strong>, <strong>Pagos</strong>, a baixa diz <strong>Encontro de contas nº 000001</strong>, e fica fora dos totais de dinheiro recebido e pago.</>,
+          <>Para desfazer, clique em <strong>Estornar</strong> na linha do encontro e escreva o <strong>Motivo</strong>. O encontro inteiro é estornado: todas as baixas dos dois lados reabrem. Não existe estorno de um título só.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“O título ... mudou desde que você abriu o encontro”, embaixo de um dos lados do resumo",
+            fazer: "Alguém recebeu, pagou ou cancelou aquele título depois que você abriu a tela, ou ele foi para aprovação. Nada foi gravado. Feche o resumo, abra o encontro de novo e escolha os títulos que ainda estão em aberto.",
+          },
+          {
+            quando: "“Este título está no encontro de contas nº ...: estorne o encontro antes.”",
+            fazer: "A venda, a compra ou a conta tem baixa de um encontro e não pode ser cancelada assim. Estorne o encontro em Dinheiro, Encontro de contas, e cancele depois.",
+          },
+          {
+            quando: "“Esta baixa é do encontro de contas nº ...: estorne o encontro inteiro.”",
+            fazer: "A baixa de um encontro não se estorna sozinha, nem pelo detalhe da conta. O estorno é do encontro, na tela Encontro de contas.",
+          },
+          {
+            quando: "O cliente e o fornecedor não aparecem como par",
+            fazer: "Os dois precisam ter o mesmo CPF ou CNPJ no cadastro, e título em aberto dos dois lados, nas lojas da empresa escolhida. Conta em aprovação, lançamento direto e título entre empresas ficam de fora.",
+          },
+          {
+            quando: "O botão Conferir e confirmar o encontro está desligado",
+            fazer: "Os dois lados precisam somar o mesmo valor, maior que zero, e nenhuma parte passa do que falta no título. A tela diz a diferença: ajuste as partes até ela sumir.",
+          },
+        ]}
+      >
+        <Figura id="encontro-de-contas-titulos" />
+        <Figura id="encontro-de-contas-resumo" />
+        <Chamada tipo="saiba">
+          <p>
+            O encontro não é pagamento nem recebimento: não entra no caixa, no fluxo realizado nem na DRE. Ele só baixa o
+            principal dos títulos, e por isso não aceita juros, multa nem desconto. O termo assinado fica fora do sistema por
+            enquanto: o campo <strong>Termo ou referência</strong> guarda só o número.
+          </p>
+        </Chamada>
+      </Tarefa>
+
       <Subtitulo id="conferir-com-o-banco">Conferir o extrato com o banco</Subtitulo>
       <Tarefa
         paraQueServe="Marcar, linha por linha, o que já foi conferido com o extrato do banco, e ver o que ainda falta."

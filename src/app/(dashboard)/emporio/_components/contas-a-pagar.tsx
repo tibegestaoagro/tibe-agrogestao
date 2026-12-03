@@ -19,6 +19,7 @@ import { CorrigirContaForm } from "./corrigir-conta-form";
 import type { CaixaDaLoja } from "./caixas-da-loja";
 import { PagarContasForm, type ChequeParaRepasse, type OrigemDoDinheiro } from "./pagar-contas-form";
 import { AdiarVencimentoForm, CancelarContaForm } from "./conta-acoes";
+import { InformarTransportadoraForm } from "./informar-transportadora-form";
 import { ReclassificarForm } from "./reclassificar-form";
 import { PreverForm } from "./prever-form";
 import { rotuloComNumero } from "@/lib/emporio/centros";
@@ -46,8 +47,11 @@ export function ContasAPagar({
   podeAdiarECancelar,
   podeReclassificar,
   podePrever = false,
+  podeTransportadora = false,
   cheques = [],
 }: {
+  /** Informar a transportadora do frete é da ação `conta` (Dono e Gerente geral): o servidor confere de novo. */
+  podeTransportadora?: boolean;
   /** Os cheques completos da carteira, para o repasse ao fornecedor. */
   cheques?: ChequeParaRepasse[];
   /** Prever a liquidação é do Gestor da loja, do Financeiro, do Gerente geral e do Dono: o servidor confere de novo. */
@@ -108,7 +112,7 @@ export function ContasAPagar({
           <span className="block text-xs font-normal text-texto-secundario">
             {ORIGEM_ROTULO[c.origin]}
             {c.establishment_name ? `, ${c.establishment_name}` : ""}
-            {c.origin === "avulsa" && c.supplier_name && (
+            {(c.origin === "avulsa" || c.origin === "frete") && c.supplier_name && (
               <>
                 , <NomeDoFornecedor id={c.supplier_id} nome={c.supplier_name} />
               </>
@@ -165,6 +169,9 @@ export function ContasAPagar({
                 hoje={hoje}
                 titulos={[{ entry_id: c.entry_id, rotulo: "Conta a pagar", open: c.open_amount, previsao: c.expected_on }]}
               />
+            )}
+            {podeTransportadora && c.origin === "frete" && (
+              <InformarTransportadoraForm entryId={c.entry_id} nome={c.name} atual={c.supplier_name} />
             )}
             {podeAdiarECancelar && <AdiarVencimentoForm entryId={c.entry_id} nome={c.name} vencimento={c.due_date} />}
             {podeAdiarECancelar && c.paid_amount === 0 && <CancelarContaForm entryId={c.entry_id} nome={c.name} />}
