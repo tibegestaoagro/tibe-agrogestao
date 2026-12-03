@@ -60,13 +60,13 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   `2026-12-03-emporio-mestre-entrega-6a-fechamento-financeiro.md`, C104 a
   C113; merge `6a94612b`, os quatro autorizados; ensaio limpo e migração
   `20261203160000_emporio_fechamento` no Neon; CI e Vercel verdes). Juiz
-  Sonnet 8/10; dívida 5.45. Suítes `m173` a `m177`, conferência 22 do
-  `check`, roteiro `emporio-fechamento`; `test:all` 179/180 (só a `m121`).
-  Olho humano: tela Fechamentos e coluna da Equipe no celular.
-  **Próximo:** executar a 6b pelo plano
-  `2026-12-03-emporio-mestre-entrega-6b-fechamento-economico.md` (C114 a
-  C120, Q432: só o quadro congela; sem schema novo; suítes `m178` a `m180`),
-  depois a Entrega 7 e o juiz final em Opus 5.5. Agromax: confirma loja
+  Sonnet 8/10; dívida 5.45. Suítes `m173` a `m177`, conferência 22, roteiro
+  `emporio-fechamento`. Olho humano: Fechamentos e Equipe no celular.
+  **Entrega 6b (fechamento econômico; C114 a C120, Q432: só o quadro do
+  Resultado congela): PRONTA NA BRANCH** `ambiente-e-proximas` (commits
+  `0174c039..0b27ca79`, sem schema novo, logo sem migração). Juiz Sonnet
+  8/10, dívida 5.46; `test:all` 182/183 (só a `m121`). Falta autorização de
+  merge e push. **Depois:** a Entrega 7 e o juiz final em Opus 5.5. Agromax: confirma loja
   "AGROMAX" e contas por CNPJ (Q421).
   **Da Mata, estoque zerado em 03/12 (autorizado):** 470 movimentações, 67
   produções e 124 linhas do Histórico, por `scripts/zerar-estoque-conta.ts`.
