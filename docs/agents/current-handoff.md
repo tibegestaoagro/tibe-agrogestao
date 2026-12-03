@@ -61,14 +61,13 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   C113; merge `6a94612b`, migração no Neon; CI e Vercel verdes). Juiz 8/10;
   dívida 5.45; `m173` a `m177`, conferência 22. Olho humano: Fechamentos e
   Equipe no celular.
-  **Entrega 6b (fechamento econômico; C114 a C120, Q432: só o quadro do
-  Resultado congela): EM PRODUÇÃO desde 03/12** (merge `9528f5ac`,
-  sem migração; CI e Vercel verdes). Juiz 8/10, dívida 5.46; `test:all`
+  **Entrega 6b (fechamento econômico; C114 a C120, Q432): EM PRODUÇÃO desde
+  03/12** (merge `9528f5ac`, sem migração; CI e Vercel verdes). Juiz 8/10, dívida 5.46; `test:all`
   182/183 (só a `m121`). Olho humano: "Fechar o resultado" no celular.
   **Próximo:** Entrega 7 em quatro fatias (Q433 a Q435); 7a pelo plano
   `2026-12-03-emporio-mestre-entrega-7a-dre-e-configuracoes.md` (C121 a C127,
-  migração nova, suítes `m181` a `m184`); depois 7b, 7c, 7d e o juiz em Opus.
-  Agromax: confirma loja "AGROMAX" e contas por CNPJ (Q421).
+  migração nova, `m181` a `m184`); depois 7b, 7c, 7d e o juiz em Opus. Agromax:
+  confirma loja "AGROMAX" e contas por CNPJ (Q421).
   **Da Mata, estoque zerado em 03/12 (autorizado):** 470 movimentações, 67
   produções e 124 linhas do Histórico, por `scripts/zerar-estoque-conta.ts`.
   Ficaram cadastro, limites, as 2 vendas e o financeiro (a venda nº 1 é o
