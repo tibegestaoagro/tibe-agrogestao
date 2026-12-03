@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { apiErroDeZod } from "@/lib/api";
 import { withApi } from "@/lib/route";
-import { previaDeEncargosAction } from "@/lib/actions/emporio-encargos";
+import { lerPreviaDeEncargosAction } from "@/lib/actions/emporio-encargos";
 import { diaEmTexto, guardEmporio, queryComoObjeto, respostaDaAction } from "@/lib/emporio/rota";
 
 /**
@@ -23,7 +23,7 @@ async function GETHandler(request: Request) {
   if ("error" in g) return g.error;
   const parsed = schema.safeParse(queryComoObjeto(request));
   if (!parsed.success) return apiErroDeZod(parsed.error);
-  return respostaDaAction(await previaDeEncargosAction(g.db, g.user, parsed.data));
+  return respostaDaAction(await lerPreviaDeEncargosAction(g.db, g.user, parsed.data));
 }
 
 export const GET = withApi(GETHandler);

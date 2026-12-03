@@ -100,7 +100,7 @@
 - `encargosInformados(raw: Record<string, unknown> | null | undefined): { juros: boolean; multa: boolean }` (em `src/lib/emporio/baixas.ts`; ausente ou nulo é "não informado")
 - `regraDoTitulo(tx: TenantTx, entryId: string): Promise<{ regra: RegraDeEncargo; origem: "titulo" | "cliente" | "fornecedor" | "empresa" } | null>` (C94 e C95; nulo também para regra `active = false` e para título não elegível)
 - `conferirEncargosDaBaixa(tx: TenantTx, args: { entryId: string; dataBaixa: string; abertoCent: number; disponivelCent: number; ajuste: AjusteDaBaixa | null; informados: { juros: boolean; multa: boolean }; motivoDispensa: string | null; gestao: boolean }): Promise<ActionResult<{ principalCent: number; dinheiroCent: number; ajuste: AjusteDaBaixa | null; camposCalculados: Record<string, unknown>; dispensa: { calculado: { multaCent: number; jurosCent: number }; aplicado: { multaCent: number; jurosCent: number } } | null }>>` (C98; `camposCalculados` traz os campos da C93 para o `create`; vazio sem regra)
-- `listarRegrasDeEncargoAction`, `gravarRegraDeEncargoAction`, `removerRegraDeEncargoAction`, `previaDeEncargosAction(db, ator, { entry_ids: string[]; date: string })`
+- `listarRegrasDeEncargoAction`, `gravarRegraDeEncargoAction`, `removerRegraDeEncargoAction`, `lerPreviaDeEncargosAction(db, ator, { entry_ids: string[]; date: string })`
 
 - [ ] **Teste primeiro.** A `m170` cobre:
   - `diasDeAtraso("2026-11-01", "2026-11-11") === 10`; o mesmo dia dá 0; vencimento nulo dá 0.

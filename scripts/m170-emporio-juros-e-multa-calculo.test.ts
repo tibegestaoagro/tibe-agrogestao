@@ -50,7 +50,7 @@ async function chamar(tok: string, rota: () => Promise<Dado>, metodo: "GET" | "P
 
 async function main() {
   (globalThis as unknown as { AsyncLocalStorage: unknown }).AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
-  const { prisma, prismaForTenant } = await import("@/lib/prisma");
+  const { prisma, prismaForTenant, scoped } = await import("@/lib/prisma");
   const { runSerializableTenantTransaction } = await import("@/lib/financial");
   const { papelFinanceiro, papelDeFixture } = await import("./_emporio-papel");
   const E = await import("@/lib/emporio/estrutura");
@@ -183,7 +183,7 @@ async function main() {
     };
     const aPagar = async (forn: Dado, valor: number, vencDias: number) => {
       const r = await Dp.criarContaAvulsaAction(db, ator, {
-        establishment_id: loja1.id, description: "Conta M170", amount: valor, due_date: somaDias(vencDias), status: "pending",
+        establishment_id: loja1.id, description: "Conta M170", amount: valor, due_date: new Date(`${diaIso(vencDias)}T00:00:00.000Z`), status: "pending",
         emporio_supplier_id: forn.id, cost_center_id: despesa,
       });
       if (!r.ok) throw new Error(`conta avulsa: ${j(r)}`);
@@ -233,6 +233,44 @@ async function main() {
     const trPago = await aReceber(cli2, 300, -10);
     await prisma.financialEntry.update({ where: { id: trPago }, data: { status: "paid" } });
     check("título liquidado dá nulo", (await resolver(trPago)) === null);
+    // Cheque e boleto pelo caminho real da venda: o pagamento quita o lançamento da venda na hora (a parcela É o recebido).
+    const Cat = await import("@/lib/actions/emporio-catalogo");
+    const Est = await import("@/lib/actions/emporio-estoque");
+    const V = await import("@/lib/actions/emporio-vendas");
+    const { abrirTurnoDeTeste } = await import("./_emporio-turno");
+    const cat = await db.productCategory.create({ data: scoped({ name: `M170 categoria ${stamp}` }) });
+    const prod = await Cat.criarProdutoEmporioAction(db, ator, { name: `M170 Ração ${stamp}`, category_id: cat.id, base_unit: "quilograma" });
+    if (!prod.ok) throw new Error(`produto: ${j(prod)}`);
+    const pres = await Cat.criarApresentacaoAction(db, ator, prod.data.id, { name: "Quilo", base_qty: 1, is_sealed_package: false });
+    if (!pres.ok) throw new Error(`apresentação: ${j(pres)}`);
+    const pr = await Cat.definirPrecoAction(db, ator, { establishment_id: loja1.id, presentation_id: pres.data.id, price: 10 });
+    if (!pr.ok) throw new Error(`preço: ${j(pr)}`);
+    const imp = await Est.implantarEstoqueAction(db, ator, { establishment_id: loja1.id, emporio_product_id: prod.data.id, sealed: [], loose_qty: 1000, unit_cost: 4 });
+    if (!imp.ok) throw new Error(`implantar: ${j(imp)}`);
+    const caixa = await prisma.cashRegister.create({ data: { tenant_id: t.id, establishment_id: loja1.id, number: 1 } });
+    await abrirTurnoDeTeste(db, ator, loja1.id);
+    const vender = async (pagamento: Dado, n: number) => {
+      const r = await V.venderAction(db, ator, {
+        operation_key: `m170-venda-${stamp}-${n}`, establishment_id: loja1.id, cash_register_id: caixa.id, customer_id: cli.id,
+        items: [{ emporio_product_id: prod.data.id, presentation_id: pres.data.id, quantity: 10 }],
+        payments: [pagamento],
+      } as Dado);
+      if (!r.ok) throw new Error(`venda de ${pagamento.kind}: ${j(r)}`);
+      return (r.data as Dado).id as string;
+    };
+    const lancamentosDaVenda = (vendaId: string) => prisma.financialEntry.findMany({ where: { tenant_id: t.id, related_module: "emporio", related_id: vendaId, entry_type: "income" } });
+    const vCheque = await vender({ kind: "cheque", amount: 100, check: { holder_name: "Titular M170", number: "1", bank: "Banco", good_for: new Date(`${diaIso(-30)}T00:00:00.000Z`) } }, 1);
+    const vBoleto = await vender({ kind: "boleto", amount: 100, boleto: { due_on: new Date(`${hoje}T00:00:00.000Z`), number: "B-170" } }, 2);
+    const lCheque = await lancamentosDaVenda(vCheque);
+    const lBoleto = await lancamentosDaVenda(vBoleto);
+    console.log(`    (cheque: ${lCheque.map((l) => `${l.category}/${l.status}`).join(",") || "nenhum lançamento"}; boleto: ${lBoleto.map((l) => `${l.category}/${l.status}`).join(",") || "nenhum lançamento"})`);
+    for (const [nome, ls] of [["cheque", lCheque], ["boleto", lBoleto]] as const) {
+      for (const l of ls) await prisma.financialEntry.update({ where: { id: l.id }, data: { due_date: new Date(`${diaIso(-30)}T00:00:00.000Z`) } });
+      const regras = await Promise.all(ls.map((l) => resolver(l.id)));
+      check(`venda no ${nome}: regraDoTitulo dá nulo com a regra da empresa ligada (lançamento da venda: ${ls.length})`, regras.every((r) => r === null), j(regras));
+      const pv = ls.length ? await chamar(tok, R.previa, "GET", `emporio/finance/charges?entry_ids=${ls.map((l) => l.id).join(",")}&date=${hoje}`) : null;
+      check(`venda no ${nome}: a prévia dá ativo falso e encargo zero`, pv === null || (pv.status === 200 && (pv.corpo?.data?.charges ?? []).every((c: Dado) => c.ativo === false && c.multa_sobre_aberto === 0 && c.juros_sobre_aberto === 0)), j(pv?.corpo));
+    }
     const tpDireto = await aPagar(forn, 50, -5);
     await prisma.financialEntry.update({ where: { id: tpDireto }, data: { emporio_direct: true } });
     check("lançamento direto a pagar dá nulo", (await resolver(tpDireto)) === null);
@@ -269,9 +307,12 @@ async function main() {
     check("juros maior que o calculado é aceito, sem dispensa", k5.ok && k5.data.ajuste?.jurosCent === 5000 && k5.data.dispensa === null, j(k5));
     const k6 = await conferir(tr2, { disponivelCent: 51000 });
     // 40 dias: multa 2% e juros 1%/30*40 = 1,3333% do principal; o dinheiro cobre os encargos primeiro.
-    check("com dinheiro limitado, o principal sai do dinheiro e já cobre os encargos (51000 de dinheiro: principal 49.516? não passa)",
-      k6.ok && k6.data.dinheiroCent <= 51000 && k6.data.dinheiroCent >= 50999 && k6.data.principalCent < 49000 + 1000 &&
-        k6.data.ajuste !== null && k6.data.principalCent + k6.data.ajuste.jurosCent + k6.data.ajuste.multaCent === k6.data.dinheiroCent, j(k6));
+    const maisUm = k6.ok ? k6.data.principalCent + 1 : 0;
+    const encMaisUm = Enc.calcularEncargos(maisUm, { finePct: 2, interestMonthPct: 1, graceDays: 0 }, 40);
+    check("com dinheiro limitado, o principal sai do dinheiro e cobre os encargos: cabe no dinheiro e um centavo a mais de principal passaria",
+      k6.ok && k6.data.dinheiroCent <= 51000 && k6.data.ajuste !== null &&
+        k6.data.principalCent + k6.data.ajuste.jurosCent + k6.data.ajuste.multaCent === k6.data.dinheiroCent &&
+        maisUm + encMaisUm.jurosCent + encMaisUm.multaCent > 51000, j(k6));
     const k7 = await conferir(tr2, { ajuste: { descontoCent: 0, jurosCent: 0, multaCent: 0, outrosCent: 0, motivo: null }, informados: { juros: true, multa: false }, motivoDispensa: "x".repeat(301), gestao: true });
     check("motivo da dispensa acima de 300 caracteres recusa", !k7.ok && k7.status === 422 && k7.field === "charges_waiver_reason", j(k7));
     const k8 = await conferir(tp1, { abertoCent: 50000 });

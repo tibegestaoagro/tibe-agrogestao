@@ -450,7 +450,7 @@ const TETO_DA_PREVIA = 100;
  * loja do título (ou mexe no dinheiro); pagar, para a gestão da loja. Título que o ator não pode ver é 404, como nas
  * outras rotas. Título que existe mas não aceita encargo volta com `ativo: false`.
  */
-export async function previaDeEncargosAction(
+export async function lerPreviaDeEncargosAction(
   db: TenantPrismaClient,
   ator: Ator,
   input: { entry_ids: string[]; date: string },
