@@ -19,6 +19,9 @@ import { lerEmpresaDaUrl } from "../../_components/empresa-da-url";
 import { TransferirEntreEmpresasForm, type ContaEntreEmpresas, type LojaDaTarifaEntreEmpresas } from "../../_components/transferir-entre-empresas-form";
 import { DevolverEntreEmpresasForm } from "../../_components/devolver-entre-empresas-form";
 import { EstornarEntreEmpresasForm } from "../../_components/estornar-entre-empresas-form";
+import { EncontroDeContasPainel, type TituloParaEncontro } from "../../_components/encontro-de-contas-painel";
+import { EncontrosLista } from "../../_components/encontros-lista";
+import { listarEncontrosAction } from "@/lib/actions/emporio-encontro";
 
 const CAMINHO = "/emporio/caixa/entre-empresas";
 const DATA_HORA = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -87,6 +90,21 @@ export default async function EntreEmpresasPage({
   }
 
   const pares: ParDaPosicao[] = posicaoRes.ok ? posicaoRes.data.pairs : [];
+  const encontrosRes = await listarEncontrosAction(db, user, { company_id: empresa || undefined, kind: "entre_empresas" });
+  // Sem escolher a empresa, cada par aparece dos dois lados: o encontro é o mesmo, então só um deles oferece a compensação.
+  const paresDoEncontro = pares.filter((p) => empresa !== "" || p.company.id < p.counterparty.id);
+  const titulosDoLado = (p: ParDaPosicao, lado: "receber" | "pagar"): TituloParaEncontro[] =>
+    p.titles
+      .filter((t) => t.direction === lado && t.open > 0)
+      .map((t) => ({
+        entry_id: t.entry_id,
+        label: `${lado === "receber" ? "A receber" : "A pagar"}${t.installment_no ? `, parcela ${t.installment_no}` : ""}`,
+        establishment_name: "",
+        issued_on: "",
+        due_date: t.due_date,
+        amount: t.amount,
+        open: t.open,
+      }));
   const csv = new URLSearchParams({ format: "csv" });
   if (empresa) csv.set("company_id", empresa);
   const transferencias = transferenciasRes.ok ? transferenciasRes.data.filter((t) => t.reverse_blocked_reason !== null) : [];
@@ -174,7 +192,16 @@ export default async function EntreEmpresasPage({
                           </TableCell>
                           <TableCell>{t.due_date ? dataBr(t.due_date) : "-"}</TableCell>
                           <TableCell>{reaisBr(t.amount)}</TableCell>
-                          <TableCell>{t.open > 0 ? reaisBr(t.open) : <Badge variant="green">Quitado</Badge>}</TableCell>
+                          <TableCell>
+                            {t.open > 0 ? reaisBr(t.open) : <Badge variant="green">Quitado</Badge>}
+                            {t.payments
+                              .filter((x) => x.offset_number !== null)
+                              .map((x) => (
+                                <span key={x.id} className="block text-xs text-texto-secundario">
+                                  {x.reversed ? "Estornada: " : ""}Encontro de contas nº {String(x.offset_number).padStart(6, "0")}: {reaisBr(x.amount)}
+                                </span>
+                              ))}
+                          </TableCell>
                           <TableCell>
                             {t.direction === "pagar" && t.open > 0 ? (
                               <DevolverEntreEmpresasForm
@@ -197,6 +224,41 @@ export default async function EntreEmpresasPage({
               </div>
             ))}
           </div>
+        )}
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="text-lg font-semibold text-texto">Encontro de contas</h2>
+        <p className="text-sm text-texto-secundario">
+          Quando uma empresa deve à outra e a outra também lhe deve, compense os títulos sem mover dinheiro: cada baixa repete no título da outra empresa, e o encontro ganha um número.
+        </p>
+        {paresDoEncontro.map((p) => {
+          const receber = titulosDoLado(p, "receber");
+          const pagar = titulosDoLado(p, "pagar");
+          if (receber.length === 0 || pagar.length === 0) return null;
+          return (
+            <div key={`enc-${p.company.id}|${p.counterparty.id}`} className="space-y-3 rounded-lg border border-borda bg-superficie p-5 shadow-sm">
+              <h3 className="text-base font-semibold text-texto">
+                {p.company.name} e {p.counterparty.name}
+              </h3>
+              <EncontroDeContasPainel
+                idBase={`encontro-${p.company.id}-${p.counterparty.id}`}
+                endereco="/api/v1/emporio/finance/intercompany/offsets"
+                corpoBase={{ company_id: p.company.id, counterparty_company_id: p.counterparty.id }}
+                contraparte={`${p.company.name} e ${p.counterparty.name}`}
+                textoDoLadoReceber={`A receber de ${p.company.name}, compensado`}
+                textoDoLadoPagar={`A pagar de ${p.company.name}, compensado`}
+                receber={receber}
+                pagar={pagar}
+                mostrarLoja={false}
+              />
+            </div>
+          );
+        })}
+        {encontrosRes.ok ? (
+          <EncontrosLista encontros={encontrosRes.data.offsets} />
+        ) : (
+          <EmptyState titulo="Não foi possível ler os encontros">{encontrosRes.message}</EmptyState>
         )}
       </section>
 

@@ -954,6 +954,34 @@ export const FIGURAS: Figura[] = [
       { numero: 4, alvo: "o campo Loja que recebe", texto: "O recebimento entra numa loja só: títulos de lojas diferentes não se marcam juntos." },
     ],
   },
+  // As figuras da Entrega 4c-2: o encontro de contas.
+  {
+    id: "encontro-de-contas-titulos",
+    pagina: "/emporio/financeiro/encontro-de-contas",
+    papel: "dono",
+    legenda: "Encontro de contas: os títulos a receber e a pagar do mesmo CPF ou CNPJ, com a parte de cada um",
+    alt: "Tela Encontro de contas com o quadro de títulos a receber e o de títulos a pagar, o campo Valor do encontro, a coluna Parte editável, a soma dos dois lados e o botão Conferir e confirmar o encontro",
+    marcas: [
+      { numero: 1, alvo: "a coluna Parte", texto: "Quanto de cada título entra no encontro. O sistema reparte pelo vencimento mais antigo, e você pode ajustar." },
+      { numero: 2, alvo: "o campo Valor do encontro", texto: "Já vem com o menor dos dois totais marcados. Mude para compensar menos." },
+      { numero: 3, alvo: "a soma dos dois lados", texto: "O que entra de cada lado. Se não baterem, a tela mostra a diferença." },
+      { numero: 4, alvo: "o botão Conferir e confirmar o encontro", texto: "Só liga com os dois lados somando o mesmo valor. Abre o resumo antes de gravar." },
+    ],
+  },
+  {
+    id: "encontro-de-contas-resumo",
+    pagina: "/emporio/financeiro/encontro-de-contas",
+    papel: "dono",
+    legenda: "O resumo do encontro de contas: os títulos de cada lado, a data e a referência do termo",
+    alt: "Painel Confirmar o encontro de contas com os títulos a receber e a pagar compensados e o total de cada lado, a data do encontro, o termo ou referência e o botão Confirmar",
+    marcas: [
+      { numero: 1, alvo: "o lado a receber", texto: "Os títulos do cliente que são baixados, com a parte de cada um e o total." },
+      { numero: 2, alvo: "o lado a pagar", texto: "Os títulos do fornecedor que são baixados. O total é igual ao do outro lado." },
+      { numero: 3, alvo: "o campo Data do encontro", texto: "Hoje, ou um dia que já passou. Não pode ser anterior à emissão do título mais novo." },
+      { numero: 4, alvo: "o campo Termo ou referência", texto: "Opcional: o número do termo assinado, se houver." },
+      { numero: 5, alvo: "o botão Confirmar", texto: "Grava o encontro com um número. Nenhum dinheiro se move." },
+    ],
+  },
   {
     id: "conta-avulsa-nova",
     pagina: "/emporio/financeiro/pagar",

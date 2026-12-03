@@ -608,6 +608,15 @@ export function ParteDeCaixa() {
             o movimento diz <strong>Transferência entre empresas</strong> e o nome da outra empresa.
           </p>
         </Chamada>
+        <Chamada tipo="saiba">
+          <p>
+            Quando as duas empresas se devem, em vez de devolver com dinheiro, use a seção <strong>Encontro de contas</strong>,
+            na mesma tela: marque os títulos a receber e a pagar da empresa, deixe os dois lados somarem o mesmo valor e
+            confirme. Cada baixa se repete no título da outra empresa, o encontro ganha um número e, na tabela de títulos, a
+            baixa diz <strong>Encontro de contas nº ...</strong>. O passo a passo está em{" "}
+            <Link className="underline" href={`${B}/dinheiro#encontro-de-contas`}>Dinheiro, Encontro de contas</Link>.
+          </p>
+        </Chamada>
       </Tarefa>
 
       <Subtitulo>Contas bancárias e PIX</Subtitulo>

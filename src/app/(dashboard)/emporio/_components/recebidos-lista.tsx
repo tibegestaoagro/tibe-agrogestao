@@ -1,4 +1,4 @@
-import type { RecebimentoView } from "@/lib/actions/emporio-financeiro";
+import type { BaixaDeEncontroView, RecebimentoView } from "@/lib/actions/emporio-financeiro";
 import { dataBr } from "@/lib/emporio/datas";
 import { reaisBr } from "@/lib/numero-br";
 import { Badge } from "@/components/ui/badge";
@@ -24,8 +24,11 @@ export function RecebidosLista({
   padraoId,
   periodo,
   podeEstornarDireto = false,
+  encontros = [],
 }: {
   itens: RecebimentoView[];
+  /** As baixas de encontro de contas do período: dizem o número do encontro e ficam fora dos totais (não são dinheiro). */
+  encontros?: BaixaDeEncontroView[];
   padraoId: string | null;
   periodo: string;
   /** Só quem tem o papel dinheiro estorna lançamento direto. */
@@ -83,6 +86,43 @@ export function RecebidosLista({
             ))}
           </TableBody>
         </Table>
+      )}
+      {encontros.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-base font-semibold text-texto">Baixas por encontro de contas</h3>
+          <p className="text-sm text-texto-secundario">Não são dinheiro recebido: abateram o título contra o que a empresa deve, e ficam fora dos totais.</p>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Data</TableHead>
+                <TableHead>Cliente</TableHead>
+                <TableHead>Origem</TableHead>
+                <TableHead>Loja</TableHead>
+                <TableHead>Valor</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {encontros.map((b) => (
+                <TableRow key={b.id}>
+                  <TableCell>{dataBr(b.occurred_on)}</TableCell>
+                  <TableCell>
+                    <NomeDoCliente id={b.customer_id} nome={b.customer_name} padraoId={padraoId} />
+                  </TableCell>
+                  <TableCell>
+                    {b.source_label}
+                    {b.is_reversal && (
+                      <Badge variant="red" className="ml-2">
+                        Estorno
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell>{b.establishment_name ?? "-"}</TableCell>
+                  <TableCell>{reaisBr(b.amount)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
     </section>
   );
