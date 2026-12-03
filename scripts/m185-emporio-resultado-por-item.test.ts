@@ -353,7 +353,8 @@ async function main() {
     await P.emporioSaleItem.updateMany({ where: { sale_id: S5.id }, data: { cost_estimated: true } });
     const comLacuna = await lerOk();
     check("custo_ausente: 1 item, e o item sai marcado com o CMV zero", gap(comLacuna, "custo_ausente")?.count === 1 && item(comLacuna, "P8").custo_ausente === true && item(comLacuna, "P8").cmv === 0, j(gap(comLacuna, "custo_ausente")));
-    check("custo_estimado: 1 item", gap(comLacuna, "custo_estimado")?.count === 1 && item(comLacuna, "P7").custo_estimado === true);
+    check("custo ausente: o custo congelado por unidade é null, não 0 (A17)", item(comLacuna, "P8").unit_cost_frozen === null, j(item(comLacuna, "P8").unit_cost_frozen));
+    check("custo_estimado: 1 item",gap(comLacuna, "custo_estimado")?.count === 1 && item(comLacuna, "P7").custo_estimado === true);
 
     // ------------------------------------------------------------------ 10: escopo e permissão
     console.log("\nSeção 10: escopo e permissão");
@@ -396,8 +397,46 @@ async function main() {
     const f = await chamar("", `emporio/result/items?${q}`);
     check("sem sessão: 401", f.status === 401, j(f));
 
-    // ------------------------------------------------------------------ 12: mês fechado
-    console.log("\nSeção 12: a lacuna mes_fechado");
+    // ------------------------------------------------------------------ 12: troca
+    console.log("\nSeção 12: a venda nova da troca leva troca = true");
+    await mkProd("P9", "cat1", "Marca T", [{ x: A, custo: 6 }]);
+    const S7 = await vender(A, turnoA, { itens: [{ k: "P9", qtd: 5 }], dinheiro: true });
+    const itemS7 = await P.emporioSaleItem.findFirstOrThrow({ where: { sale_id: S7.id } });
+    const tr = await Vd.trocarAction(db, dono, S7.id, {
+      operation_key: chave("troca"), cash_register_id: turnoA.cash_register_id, items_devolvidos: [{ sale_item_id: itemS7.id, quantity: 1 }],
+      venda: { customer_id: consumidor, items: [{ emporio_product_id: prods.P9.id, presentation_id: prods.P9.pres, quantity: 1 }], payments: [] },
+    } as Dado);
+    check("a troca foi feita", tr.ok, j(tr));
+    const apurT = await It.apurarLinhasDoPeriodo(db, dono, { ...periodo, establishment_id: A.loja });
+    const linhasP9 = apurT.ok ? apurT.data.linhas.filter((l: Dado) => l.emporio_product_id === prods.P9.id) : [];
+    const daNova = linhasP9.filter((l: Dado) => l.troca === true);
+    const demais = linhasP9.filter((l: Dado) => l.troca === false);
+    check("uma linha da venda nova da troca (troca true, venda diferente da original)", daNova.length === 1 && daNova[0].sale_id !== S7.id && daNova[0].qty === 1, j(linhasP9.map((l: Dado) => [l.sale_id === S7.id, l.troca, l.qty])));
+    check("as da venda comum (e a da devolução, da venda original) saem com troca false", demais.length === 2 && demais.every((l: Dado) => l.sale_id === S7.id), j(demais.map((l: Dado) => [l.sale_id === S7.id, l.qty])));
+
+    // ------------------------------------------------------------------ 13: frete pago ligado à venda
+    console.log("\nSeção 13: o frete pago ligado à venda entra na despesa variável dos itens dela");
+    await mkProd("P10", "cat2", "Marca F", [{ x: A, custo: 6 }]);
+    await mkProd("P11", "cat2", "Marca F", [{ x: A, custo: 6 }]);
+    const rf = await Vd.venderAction(db, dono, {
+      operation_key: chave("vfrete"), establishment_id: A.loja, cash_register_id: turnoA.cash_register_id, customer_id: consumidor,
+      items: [
+        { emporio_product_id: prods.P10.id, presentation_id: prods.P10.pres, quantity: 100 },
+        { emporio_product_id: prods.P11.id, presentation_id: prods.P11.pres, quantity: 300 },
+      ],
+      payments: [{ kind: "pix", amount: 4020, bank_account_id: A.conta }], freight_amount: 20, sold_at: vendaEm,
+    } as Dado);
+    if (!rf.ok) throw new Error(`venda com frete: ${j(rf)}`);
+    const tituloFrete = (await P.financialEntry.findFirstOrThrow({ where: { tenant_id: t.id, related_id: rf.data.id, entry_type: "expense", category: "Frete de entrega" } })) as Dado;
+    const fretePago = Number(tituloFrete.amount);
+    check("a venda gerou o frete pago (título de despesa ligado à venda)", fretePago > 0, String(fretePago));
+    const comFrete = await lerOk();
+    const f10 = item(comFrete, "P10");
+    const f11 = item(comFrete, "P11");
+    check("o frete pago foi repartido pelo valor dos itens (1/4 e 3/4) e a soma fecha", !!f10 && !!f11 && perto(f10.variavel + f11.variavel, fretePago) && perto(f10.variavel, fretePago / 4) && perto(f11.variavel, (fretePago * 3) / 4), j([f10?.variavel, f11?.variavel, fretePago]));
+    check("e o frete pago não aparece como despesa variável não rateada", (comFrete.gaps.find((g: Dado) => g.key === "variaveis_nao_rateadas")?.total ?? 0) === 77);
+    // ------------------------------------------------------------------ 14: mês fechado (por último: fechar m1 trava novas vendas nele)
+    console.log("\nSeção 14: a lacuna mes_fechado");
     const Fe = await import("@/lib/actions/emporio-fechamentos");
     check("antes de fechar, sem a lacuna", !(await lerOk()).gaps.some((g: Dado) => g.key === "mes_fechado"));
     const fecho = await Fe.fecharMesEconomicoAction(db, dono, { company_id: empA.id, month: m1 });
@@ -410,6 +449,7 @@ async function main() {
     check("período sem mês fechado: sem a lacuna", soAtual.ok && !soAtual.data.gaps.some((g: Dado) => g.key === "mes_fechado"), j(soAtual.ok ? soAtual.data.gaps : soAtual));
     const soB2 = await lerOk({ company_id: empB.id });
     check("a empresa B (sem fechamento) não leva a lacuna mesmo com m1 no período", !soB2.gaps.some((g: Dado) => g.key === "mes_fechado"));
+
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));

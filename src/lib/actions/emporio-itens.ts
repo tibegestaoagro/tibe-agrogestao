@@ -439,7 +439,7 @@ export async function lerResultadoPorItemAction(
         ? {
             base_unit: nomes.get(g.key)?.base_unit,
             replacement: reposicao.get(g.key) ?? null,
-            unit_cost_frozen: g.quantity > 0 ? Math.round((g.cmv / g.quantity) * 10000) / 10000 : null,
+            unit_cost_frozen: g.quantity > 0 && !g.custo_ausente ? Math.round((g.cmv / g.quantity) * 10000) / 10000 : null,
           }
         : {}),
     }))
