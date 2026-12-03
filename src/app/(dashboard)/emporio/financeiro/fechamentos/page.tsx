@@ -82,7 +82,7 @@ export default async function FechamentosPage({ searchParams }: { searchParams: 
             <TableRow>
               <TableHead>Mês</TableHead>
               <TableHead>Financeiro</TableHead>
-              <TableHead>Resultado</TableHead>
+              <TableHead className="hidden sm:table-cell">Resultado</TableHead>
               <TableHead>Ações</TableHead>
             </TableRow>
           </TableHeader>
@@ -118,7 +118,7 @@ export default async function FechamentosPage({ searchParams }: { searchParams: 
                     )}
                   </TableCell>
                   <TableCell className="align-top">{estadoDe(doMes, "financeiro")}</TableCell>
-                  <TableCell className="align-top">{estadoDe(doMes, "economico")}</TableCell>
+                  <TableCell className="hidden align-top sm:table-cell">{estadoDe(doMes, "economico")}</TableCell>
                   <TableCell className="align-top">
                     {vigente
                       ? podeReabrir && <ReabrirMesForm closeId={vigente.id} mesTexto={mesTexto} />

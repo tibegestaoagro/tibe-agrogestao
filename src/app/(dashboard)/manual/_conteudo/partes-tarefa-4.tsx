@@ -364,6 +364,8 @@ export function ParteDeDinheiro() {
           },
         ]}
       >
+        <Figura id="fechamento-lista" />
+        <Figura id="fechamento-previa" />
         <Chamada tipo="saiba">
           <p>
             O estorno de uma baixa de mês fechado passa e grava na data do estorno: a baixa original não muda. O fechamento

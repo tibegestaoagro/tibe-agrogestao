@@ -1009,6 +1009,32 @@ export const FIGURAS: Figura[] = [
       { numero: 4, alvo: "a linha Calculado", texto: "O total de juros e multa, os dias de atraso e de onde vem a regra: empresa, cliente, fornecedor ou título." },
     ],
   },
+  // As figuras da Entrega 6a: fechamento do mês.
+  {
+    id: "fechamento-lista",
+    pagina: "/emporio/financeiro/fechamentos",
+    papel: "dono",
+    legenda: "Fechamentos: cada mês diz se o financeiro está aberto ou fechado, e quem fechou",
+    alt: "Tela Fechamentos com a lista dos meses, a coluna Financeiro com Aberto e Fechado, o botão Fechar o financeiro num mês aberto, o botão Reabrir num mês fechado e o Histórico do mês",
+    marcas: [
+      { numero: 1, alvo: "a coluna Financeiro", texto: "Aberto, ou Fechado com o dia e quem fechou. A coluna Resultado só mostra o estado por enquanto." },
+      { numero: 2, alvo: "o botão Fechar o financeiro", texto: "Abre a prévia do mês. Só aparece para o Dono e para o Financeiro com a permissão." },
+      { numero: 3, alvo: "o botão Reabrir", texto: "Pede o motivo e volta o mês a ficar aberto. Só aparece para quem tem a permissão de reabrir." },
+      { numero: 4, alvo: "o Histórico do mês", texto: "Abra para ler cada fechamento e cada reabertura, com o motivo." },
+    ],
+  },
+  {
+    id: "fechamento-previa",
+    pagina: "/emporio/financeiro/fechamentos",
+    papel: "dono",
+    legenda: "A prévia do fechamento: o resumo do mês e as pendências, antes de confirmar",
+    alt: "Painel Fechar o financeiro do mês com o resumo por conta, o saldo no início, as entradas, as saídas e o saldo no fim, as pendências e o botão Fechar o mês",
+    marcas: [
+      { numero: 1, alvo: "o resumo do mês", texto: "Por conta e por gaveta da empresa: o saldo no início do mês, as entradas, as saídas e o saldo no fim." },
+      { numero: 2, alvo: "as pendências", texto: "Movimentos sem conciliar, diferença de saldo informado, cheques não compensados e cartão a creditar. Avisam, mas não impedem fechar." },
+      { numero: 3, alvo: "o botão Fechar o mês", texto: "Confirma e guarda o retrato do mês. Depois disso, a escrita com data nesse mês é recusada." },
+    ],
+  },
   {
     id: "conta-avulsa-nova",
     pagina: "/emporio/financeiro/pagar",

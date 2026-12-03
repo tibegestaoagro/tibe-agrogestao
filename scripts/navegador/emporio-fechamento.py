@@ -9,7 +9,8 @@
 #   4. Reabrir pede o motivo (sem motivo, a recusa fica embaixo do campo Motivo); com motivo o mes volta a "Aberto" e o
 #      historico do mes guarda o fechamento, a reabertura e o motivo
 #   5. Dono, Equipe: as quatro caixas do Financeiro vem marcadas; desmarcar "Fechar o financeiro" grava (a API confere)
-#   6. Financeiro com "Fechar o financeiro" desmarcado NAO ve o botao; o Dono marca de novo e o botao volta
+#   6. As duas permissoes sao independentes (Fechar e Reabrir, cada uma pela sua): so Fechar negado ve Reabrir e nao ve Fechar;
+#      so Reabrir negado ve Fechar e nao ve Reabrir; com as duas, ve os dois
 #   7. Celular (390 px): a tela Fechamentos nao rola de lado
 #
 # Valores no cabecalho do cenario: FE Banco recebe R$ 1.000,00 no dia 10 do mes passado (sem conferir); FE Maria
@@ -130,7 +131,7 @@ passo("2. Dono fecha o mes passado pela previa: resumo e pendencias a vista")
 confere("abre o painel Fechar o financeiro", clicar_na_linha_do_mes("Fechar o financeiro"), texto_do_main()[:200])
 esperar(lambda: "Resumo do mês" in painel(), 90)
 confere("o painel traz o titulo com o mes", ("Fechar o financeiro de " + MES_TEXTO) in painel(), painel()[:200])
-confere("o resumo mostra a conta FE Banco com o saldo no fim R$ 1.000,00", "FE Banco" in painel() and "Saldo no fim R$ 1.000,00" in painel().replace("Saldo no fim ", "Saldo no fim ") , painel()[:500])
+confere("o resumo mostra a conta FE Banco com o saldo no fim R$ 1.000,00", "FE Banco" in painel() and "Saldo no fim R$ 1.000,00" in painel(), painel()[:500])
 confere("as pendencias mostram o movimento sem conciliar", "Pendências" in painel() and "sem conciliar" in painel(), painel()[:700])
 confere("o painel avisa que a pendencia nao impede", "não impedem" in painel(), painel()[-200:])
 confere("o fechamento confirma e fecha o painel", enviar_e_esperar_fechar(), painel()[:300])
@@ -187,23 +188,53 @@ esperar(lambda: caixa(CAIXA_FECHAR) is not None, 60)
 confere("depois de recarregar, a caixa segue desmarcada e as outras marcadas", caixa(CAIXA_FECHAR) is False and caixa("Reabrir o financeiro: FE Financeiro") is True, [caixa(CAIXA_FECHAR), caixa("Reabrir o financeiro: FE Financeiro")])
 
 # --- 6. O Financeiro sem a permissao -------------------------------------------------------------------------
-passo("6. Financeiro com Fechar o financeiro desmarcado nao ve o botao")
-entrar("fin")
-ir(FECHAMENTOS)
-esperar(lambda: MES_TEXTO in texto_do_main(), 60)
-confere("o Financeiro abre a tela", titulo_da_tela() == "Fechamentos" and "Aberto" in linha_do_mes(), [titulo_da_tela(), linha_do_mes()])
-confere("sem a permissao, a linha NAO tem o botao Fechar o financeiro", "Fechar o financeiro" not in botoes_da_linha_do_mes(), botoes_da_linha_do_mes())
-confere("nenhum botao Fechar o financeiro na tela", js("Array.from(document.querySelectorAll('main button')).filter(b => b.innerText.trim() === 'Fechar o financeiro').length") == 0)
+passo("6. As duas permissoes sao independentes: Fechar e Reabrir aparecem cada uma pela sua")
+# O Dono fecha o mes passado de novo (pela API, com a sessao dele): a linha do mes passado passa a ter Reabrir, e o
+# mes de antes (aberto) segue com Fechar. Assim as duas permissoes aparecem em linhas diferentes.
+anterior = ultimo_do_passado.replace(day=1) - datetime.timedelta(days=1)
+MES_ANTERIOR = anterior.strftime("%Y-%m")
+empresas = {c["name"]: c["id"] for c in ((api("GET", "/api/v1/emporio/companies").get("body") or {}).get("data") or [])}
+fechou = api("POST", "/api/v1/emporio/finance/period-closes", {"company_id": empresas.get("FE Empresa", ""), "month": MES})
+confere("o Dono fecha o mes passado de novo, pela API", fechou["status"] == 201, str(fechou)[:200])
 
+
+def botoes_do_mes(mes):
+    return js("(() => { const tr = document.querySelector('main tr[data-mes=" + '"' + mes + '"' + "]'); return tr ? Array.from(tr.querySelectorAll('button')).map(b => b.innerText.trim()) : null; })()") or []
+
+
+def ver_como_financeiro():
+    entrar("fin")
+    ir(FECHAMENTOS)
+    esperar(lambda: MES_TEXTO in texto_do_main() and "Fechado" in linha_do_mes(), 60)
+
+
+# A: so "fechar o financeiro" negado (o estado em que a Equipe da secao 5 deixou o Financeiro)
+ver_como_financeiro()
+confere("o Financeiro abre a tela", titulo_da_tela() == "Fechamentos" and "Fechado" in linha_do_mes(), [titulo_da_tela(), linha_do_mes()])
+confere("A. so com 'fechar' negado: NAO ve Fechar em nenhum mes", js("Array.from(document.querySelectorAll('main button')).filter(b => b.innerText.trim() === 'Fechar o financeiro').length") == 0)
+confere("A. so com 'fechar' negado: o mes aberto de antes nao tem botao", "Fechar o financeiro" not in botoes_do_mes(MES_ANTERIOR), botoes_do_mes(MES_ANTERIOR))
+confere("A. so com 'fechar' negado: VE Reabrir no mes fechado", "Reabrir" in botoes_do_mes(MES), botoes_do_mes(MES))
+
+# B: so "reabrir o financeiro" negado (pela API do Dono: a caixa da Equipe ja foi provada na secao 5)
 entrar("dono")
 ir(EQUIPE)
 esperar(lambda: caixa(CAIXA_FECHAR) is not None, 60)
 clicar_caixa(CAIXA_FECHAR)
-confere("o Dono marca de novo: a API volta ao padrao (nenhuma negada)", bool(esperar(lambda: negadas_do_financeiro() == [], 40)), negadas_do_financeiro())
-entrar("fin")
-ir(FECHAMENTOS)
-esperar(lambda: MES_TEXTO in texto_do_main(), 60)
-confere("com a caixa marcada, o botao Fechar o financeiro volta para o Financeiro", "Fechar o financeiro" in botoes_da_linha_do_mes(), botoes_da_linha_do_mes())
+confere("o Dono marca Fechar de novo: a API volta ao padrao (nenhuma negada)", bool(esperar(lambda: negadas_do_financeiro() == [], 40)), negadas_do_financeiro())
+usuarios = ((api("GET", "/api/v1/emporio/team").get("body") or {}).get("data") or {}).get("users") or []
+id_do_fin = next((u["id"] for u in usuarios if u.get("email") == "fe-fin@teste.local"), "")
+negou = api("PATCH", "/api/v1/emporio/team/" + id_do_fin + "/close-permissions", {"denied": ["reabrir_financeiro"]})
+confere("o Dono nega so 'reabrir o financeiro'", negou["status"] == 200 and negadas_do_financeiro() == ["reabrir_financeiro"], str(negou)[:200])
+ver_como_financeiro()
+confere("B. so com 'reabrir' negado: VE Fechar no mes aberto", "Fechar o financeiro" in botoes_do_mes(MES_ANTERIOR), botoes_do_mes(MES_ANTERIOR))
+confere("B. so com 'reabrir' negado: NAO ve Reabrir no mes fechado", "Reabrir" not in botoes_do_mes(MES), botoes_do_mes(MES))
+
+# C: as duas permissoes
+entrar("dono")
+volta = api("PATCH", "/api/v1/emporio/team/" + id_do_fin + "/close-permissions", {"denied": []})
+confere("o Dono devolve as duas permissoes", volta["status"] == 200 and negadas_do_financeiro() == [], str(volta)[:200])
+ver_como_financeiro()
+confere("C. com as duas: VE Fechar no mes aberto e Reabrir no mes fechado", "Fechar o financeiro" in botoes_do_mes(MES_ANTERIOR) and "Reabrir" in botoes_do_mes(MES), [botoes_do_mes(MES_ANTERIOR), botoes_do_mes(MES)])
 
 # --- 7. Celular ----------------------------------------------------------------------------------------------
 passo("7. Celular (390 px): a tela nao rola de lado")

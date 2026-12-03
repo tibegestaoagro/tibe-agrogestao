@@ -38,6 +38,8 @@
 # sessao: ec ec-dono@teste.local
 # cenario: scripts/_cenario-emporio-juros-e-multa.ts --nomes-do-manual
 # sessao: jm jm-dono@teste.local
+# cenario: scripts/_cenario-emporio-fechamento.ts --nomes-do-manual
+# sessao: fe fe-dono@teste.local
 import base64
 import datetime
 import json
@@ -386,10 +388,10 @@ def fechar_painel():
 # ---------------------------------------------------------------------------
 
 def preparar():
-    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 + FIGURAS_DA_4C3 for f in FILTRO):
+    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 + FIGURAS_DA_4C3 + FIGURAS_DA_6A for f in FILTRO):
         # So as figuras da 4c-1b, da 4c-2 e da 4c-3: a conta propria delas nao precisa do preparo da demonstracao. Dispensa os convites do PWA.
         passo("0. Preparo: so os convites do PWA (figuras da 4c-1b, da 4c-2 e da 4c-3)")
-        entrar("jm" if all(f in FIGURAS_DA_4C3 for f in FILTRO) else "ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
+        entrar("fe" if all(f in FIGURAS_DA_6A for f in FILTRO) else "jm" if all(f in FIGURAS_DA_4C3 for f in FILTRO) else "ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
         ir("/emporio")
         js("localStorage.setItem('tibe.pwa.convite-dispensado', '1'); localStorage.setItem('tibe.push.convite-dispensado', '1')")
         return
@@ -1717,6 +1719,49 @@ figura("juros-e-multa-receber", "jm", "/emporio/financeiro/receber", [
     (3, "M.A('Multa (R$) de Venda nº 1 (Ana Souza)')", "o campo Multa"),
     (4, "M.C('Calculado:')", "a linha Calculado"),
 ], estado=estado_juros_receber, hd=1000, hc=1500)
+
+# As figuras da Entrega 6a (fechamento do mes) saem de uma conta propria, montada por
+# scripts/_cenario-emporio-fechamento.ts (--nomes-do-manual): a sessao se chama 'fe'. Rodam sozinhas:
+# FIGURAS=fechamento-lista,fechamento-previa
+FIGURAS_DA_6A = ["fechamento-lista", "fechamento-previa"]
+
+
+def estado_fechamento_lista():
+    """Fecha o financeiro de dois meses atras (pela API, 409 se ja esta fechado) para a lista mostrar os dois estados."""
+    hoje = datetime.date.today()
+    mes_atras = (hoje.replace(day=1) - datetime.timedelta(days=1)).replace(day=1)
+    dois_atras = (mes_atras - datetime.timedelta(days=1)).strftime("%Y-%m")
+    empresas = {c["name"]: c["id"] for c in (api("GET", "/api/v1/emporio/companies")["body"]["data"] or [])}
+    r = api("POST", "/api/v1/emporio/finance/period-closes", {"company_id": empresas.get("Sementes Matriz", ""), "month": dois_atras})
+    confere("fechamento-lista: o mes de dois meses atras esta fechado", r["status"] in (201, 409), str(r)[:200])
+    ir("/emporio/financeiro/fechamentos")
+    esperar(lambda: js("!!document.querySelector('main tr[data-mes]')"), 90)
+    time.sleep(1.5)
+
+
+def estado_fechamento_previa():
+    """Abre a previa do mes passado (nada e gravado: a figura sai antes de confirmar)."""
+    esperar(lambda: js("!!document.querySelector('main tr[data-mes]')"), 90)
+    fim_em = time.time() + 60
+    while time.time() < fim_em and not painel_aberto():
+        js("(() => { const b = Array.from(document.querySelectorAll('main tbody button')).find(x => x.innerText.trim() === 'Fechar o financeiro'); if (b) b.click(); })()")
+        esperar(painel_aberto, 4)
+    confere("fechamento-previa: a previa chegou (Resumo do mes)", bool(esperar(lambda: "Resumo do mês" in (js("document.querySelector('[role=dialog]').innerText") or ""), 90)))
+    time.sleep(1.2)
+
+
+figura("fechamento-lista", "fe", "/emporio/financeiro/fechamentos", [
+    (1, "M.TH('Financeiro')", "a coluna Financeiro"),
+    (2, "M.B('Fechar o financeiro')", "o botao Fechar o financeiro"),
+    (3, "M.B('Reabrir')", "o botao Reabrir"),
+    (4, "M.C('Histórico (1)')", "o Historico do mes"),
+], estado=estado_fechamento_lista, hd=700, hc=1100)
+
+figura("fechamento-previa", "fe", "/emporio/financeiro/fechamentos", [
+    (1, "M.S('Resumo do mês')", "o resumo do mes"),
+    (2, "M.S('Pendências')", "as pendencias"),
+    (3, "document.querySelector('[role=dialog] button[type=submit]')", "o botao Fechar o mes"),
+], estado=estado_fechamento_previa, hd=1000, hc=1500)
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).

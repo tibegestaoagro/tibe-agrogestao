@@ -134,6 +134,21 @@ async function main() {
     check("Dono como alvo: 403", donoAlvo.status === 403, j(donoAlvo.corpo));
     const inexistente = await patch(tokDono, "nao-existe", { denied: [] });
     check("usuário inexistente: 404", inexistente.status === 404, j(inexistente.corpo));
+
+    console.log("\nSeção 5: entre contas");
+    const t2 = await prisma.tenant.create({
+      data: { name: `M177 B ${stamp}`, document: `M177B${stamp}`.slice(0, 14), plan: "grupo", status: "trial", trial_ends_at: new Date(Date.now() + DIA) },
+    });
+    tenantIds.push(t2.id);
+    await prisma.tenantProfile.create({ data: { tenant_id: t2.id, profile_type: "emporio", active: true } });
+    await prisma.tenantFeature.create({ data: { tenant_id: t2.id, feature_key: "emporio", enabled: true } });
+    const finDeFora = await prisma.user.create({
+      data: { tenant_id: t2.id, name: "M177 fin de fora", email: `m177-fin-b-${stamp}@teste.local`, password_hash: hash, role: "OPERADOR", ...papelFinanceiro(), emporio_keys: [] },
+    });
+    const entreContas = await patch(tokDono, finDeFora.id, { denied: ["fechar_financeiro", "reabrir_financeiro"] });
+    check("o Dono de outra conta não grava as negadas deste usuário (404)", entreContas.status === 404, j(entreContas.corpo));
+    check("emporio_close_denied do usuário de fora não mudou", (await negadasDe(finDeFora.id)).length === 0, j(await negadasDe(finDeFora.id)));
+    check("nenhuma linha de Histórico nasceu na conta de fora", (await prisma.emporioAuditLog.count({ where: { tenant_id: t2.id, action: "equipe.permissoes_fechamento" } })) === 0);
   } finally {
     for (const id of tenantIds) {
       try {
