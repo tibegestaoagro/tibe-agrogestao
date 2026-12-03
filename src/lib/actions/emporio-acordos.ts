@@ -12,6 +12,7 @@ import { entradasAbertas, ehParcelaExtra } from "@/lib/actions/emporio-caixa";
 import { dataBr } from "@/lib/emporio/datas";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
+import { encontroVivoDosTitulos, recusaTemEncontro } from "@/lib/emporio/encontro-trava";
 
 /**
  * Meu Empório, financeiro, entrega 3: o acordo de fiado. Várias contas em aberto do cliente
@@ -210,6 +211,10 @@ export async function fazerAcordoAction(
           fail("ACORDO_SEM_ORIGEM", "Alguma das contas escolhidas não está mais em aberto, ou já está em um acordo.", 422, "entry_ids"),
         );
       }
+      // 4c-2 (C86): o fiado absorvido some do aberto; se ele está num encontro vivo, estornar o encontro reabriria só o
+      // fornecedor e a dívida do cliente sumiria. O encontro se estorna antes.
+      const noEncontro = await encontroVivoDosTitulos(tx, origens.map((o) => o.id));
+      if (noEncontro) throw new RecusaAcordo(recusaTemEncontro(noEncontro.number, "entry_ids"));
       const totalCent = origens.reduce((s, o) => s + o.open_cent, 0);
       const hoje = hojeEmBrasilia();
       const valida = validarParcelas(parcelas, totalCent, hoje);

@@ -252,6 +252,10 @@ function lerPartes(v: unknown, field: string): ActionResult<ParteDoTitulo[]> {
     if (!id || typeof x.amount !== "number" || !Number.isFinite(x.amount)) {
       return fail("VALIDATION_ERROR", "Cada título precisa do código e do valor da parte.", 422, field);
     }
+    // Fração de centavo (10,004) seria arredondada em silêncio: recusa em vez de gravar outro valor.
+    if (!Number.isInteger(Number((x.amount * 100).toPrecision(12)))) {
+      return fail("VALIDATION_ERROR", "Informe o valor em reais e centavos.", 422, field);
+    }
     partes.push({ entry_id: id, cent: centavos(x.amount) });
   }
   return ok(partes);
@@ -751,10 +755,16 @@ export async function estornarEncontroAction(
 
   const prefixo = `estorno:encontro:${chave}:`;
   const repetida = async (): Promise<ActionResult<{ offset_id: string; replayed: boolean }> | null> => {
-    const l = await db.emporioSettlement.findFirst({
+    // O estorno grava `<prefixo><id da baixa estornada>`; o `startsWith` só afunila, e a igualdade exata tira a chave
+    // `a:b` de quem pede `a` (o prefixo de uma é pedaço da outra).
+    const candidatas = await db.emporioSettlement.findMany({
       where: { operation_key: { startsWith: prefixo } },
-      select: { payments: { select: { reverses_payment: { select: { settlement: { select: { offset_id: true } } } } } } },
+      select: {
+        operation_key: true,
+        payments: { select: { reverses_payment_id: true, reverses_payment: { select: { settlement: { select: { offset_id: true } } } } } },
+      },
     });
+    const l = candidatas.find((c) => c.payments.some((p) => p.reverses_payment_id !== null && c.operation_key === `${prefixo}${p.reverses_payment_id}`));
     if (!l) return null;
     const daqui = l.payments.every((p) => p.reverses_payment?.settlement?.offset_id === alvo.id);
     return daqui

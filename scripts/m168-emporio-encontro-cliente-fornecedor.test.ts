@@ -65,6 +65,7 @@ async function main() {
   const Dp = await import("@/lib/actions/emporio-despesas");
   const Fin = await import("@/lib/actions/emporio-financeiro");
   const Es = await import("@/lib/actions/emporio-estornos");
+  const Ac = await import("@/lib/actions/emporio-acordos");
   const { abrirTurnoDeTeste } = await import("./_emporio-turno");
   const bcrypt = (await import("bcryptjs")).default;
   const rotaTok = await import("@/app/api/v1/auth/token/route");
@@ -465,6 +466,64 @@ async function main() {
         lista.find((o) => o.number === numT)?.reversal_reason === "Valor errado", j(itemVenda));
     const lBad = await chamar(tok, R.offsets, "GET", "emporio/finance/offsets?from=ontem");
     check("data inválida: 422 em from", erroDe(lBad, 422, "from"), j(lBad));
+
+    // ------------------------------------------------------------------ correção do juiz
+    console.log("\nSeção 9: correção do juiz (acordo, chave exata do estorno, centavos)");
+    const venceAcordo = diaBr(somaDias(10));
+    const acordosAntes = await prisma.emporioCreditAgreement.count({ where: { tenant_id: t.id } });
+    const fAc = await fiado(ana, 100);
+    const pAc = await aPagar(40, "Para o acordo");
+    const eAc = await compensar([parte(fAc.entryId, 40)], [parte(pAc, 40)]);
+    if (eAc.status !== 201) throw new Error(`encontro do acordo: ${j(eAc)}`);
+    const aRec = await Ac.fazerAcordoAction(db, ator, ana.id, { entry_ids: [fAc.entryId], installments: [{ due_date: venceAcordo, amount: 60 }] });
+    check("acordo_que_absorve_titulo_com_encontro_recusa_TEM_ENCONTRO: 409 com o número e o field entry_ids",
+      !aRec.ok && aRec.code === "TEM_ENCONTRO" && aRec.status === 409 && aRec.field === "entry_ids" && aRec.message.includes(num6(eAc.corpo.data.number)), j(aRec));
+    check("a recusa não gravou nada: o fiado segue pendente com 60 aberto e nenhum acordo novo",
+      (await statusDe(fAc.entryId)) === "pending" && (await aberto(fAc.entryId)) === 60 && (await prisma.emporioCreditAgreement.count({ where: { tenant_id: t.id } })) === acordosAntes);
+    const estAc = await estornar(eAc.corpo.data.offset_id, { reason: "Para o acordo passar" });
+    check("estornar o encontro do fiado", estAc.status === 201, j(estAc));
+    const aOk = await Ac.fazerAcordoAction(db, ator, ana.id, { entry_ids: [fAc.entryId], installments: [{ due_date: venceAcordo, amount: 100 }] });
+    check("depois de estornar o encontro, o acordo passa (o fiado reaberto em 100)", aOk.ok, j(aOk));
+    if (aOk.ok) {
+      const parcela = aOk.data.installments[0].entry_id;
+      const pPar = await aPagar(30, "Para a parcela do acordo");
+      const ePar = await compensar([parte(parcela, 30)], [parte(pPar, 30)]);
+      check("a parcela do acordo entra num encontro (201)", ePar.status === 201, j(ePar));
+      const desfaz = await Ac.desfazerAcordoAction(db, ator, aOk.data.id, { reason: "Teste" });
+      check("desfazer_acordo_com_parcela_em_encontro_recusa: a baixa de encontro conta como movimento (ACORDO_COM_MOVIMENTO 409)",
+        !desfaz.ok && desfaz.code === "ACORDO_COM_MOVIMENTO" && desfaz.status === 409, j(desfaz));
+    }
+
+    // A chave `a` e a chave `a:b` não se confundem: o prefixo de uma é pedaço da outra.
+    const rX1 = await aReceber(ana, 11, "Chave curta");
+    const pX1 = await aPagar(11, "Chave curta");
+    const rX2 = await aReceber(ana, 13, "Chave longa");
+    const pX2 = await aPagar(13, "Chave longa");
+    const eX1 = await compensar([parte(rX1, 11)], [parte(pX1, 11)]);
+    const eX2 = await compensar([parte(rX2, 13)], [parte(pX2, 13)]);
+    if (eX1.status !== 201 || eX2.status !== 201) throw new Error(`encontros das chaves: ${j([eX1, eX2])}`);
+    const kCurta = chave("est-a");
+    const kLonga = `${kCurta}:b`;
+    const estLonga = await estornar(eX2.corpo.data.offset_id, { operation_key: kLonga });
+    const estCurta = await estornar(eX1.corpo.data.offset_id, { operation_key: kCurta });
+    check("chave_a_e_a_b_nao_se_confundem: estornar com `a` depois de `a:b` em outro encontro passa (201, não CONFLICT)",
+      estLonga.status === 201 && estCurta.status === 201, j([estLonga, estCurta]));
+    const repLonga = await estornar(eX2.corpo.data.offset_id, { operation_key: kLonga });
+    const repCurta = await estornar(eX1.corpo.data.offset_id, { operation_key: kCurta });
+    check("cada uma repete o próprio estorno com 200 (replay)", repLonga.status === 200 && repCurta.status === 200, j([repLonga, repCurta]));
+    const cruzada = await estornar(eX1.corpo.data.offset_id, { operation_key: kLonga });
+    check("e a chave longa usada no outro encontro recusa 409 CONFLICT em operation_key", erroDe(cruzada, 409, "operation_key", "CONFLICT"), j(cruzada));
+
+    // Fração de centavo: recusa, não arredonda em silêncio.
+    const rFr = await aReceber(ana, 20, "Fração");
+    const pFr = await aPagar(20, "Fração");
+    const dFr1 = await compensar([parte(rFr, 10.004)], [parte(pFr, 10)]);
+    check("parte_com_fracao_de_centavo_recusa: 10,004 a receber vira 422 VALIDATION_ERROR em receivables, com a frase",
+      erroDe(dFr1, 422, "receivables", "VALIDATION_ERROR") && dFr1.corpo.error.message === "Informe o valor em reais e centavos.", j(dFr1));
+    const dFr2 = await compensar([parte(rFr, 10)], [parte(pFr, 10.004)]);
+    check("e 10,004 a pagar recusa em payables", erroDe(dFr2, 422, "payables", "VALIDATION_ERROR") && dFr2.corpo.error.message === "Informe o valor em reais e centavos.", j(dFr2));
+    const dFr3 = await compensar([parte(rFr, 10.1)], [parte(pFr, 10.1)]);
+    check("o valor com centavos normais (10,10) segue valendo", dFr3.status === 201, j(dFr3));
   } finally {
     for (const id of [...tenantIds].reverse()) {
       await prisma.emporioSettlement.deleteMany({ where: { tenant_id: id } }).catch(() => undefined);

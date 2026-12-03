@@ -77,7 +77,7 @@ check(
 );
 check(
   "grupo Dinheiro",
-  j(rotulosDe(grupo(dono, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Aprovações", "Centros de custo"]),
+  j(rotulosDe(grupo(dono, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Encontro de contas", "Aprovações", "Centros de custo"]),
   j(rotulosDe(grupo(dono, "Dinheiro"))),
 );
 check(
@@ -146,11 +146,17 @@ const rotulosFin = todosOsItens(fin).map((i) => i.rotulo);
 check("não tem Vender", !rotulosFin.includes("Vender"), j(rotulosFin));
 check("não tem Equipe", !rotulosFin.includes("Equipe"), j(rotulosFin));
 check(
-  "Dinheiro com os 5 itens",
-  j(rotulosDe(grupo(fin, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Aprovações", "Centros de custo"]),
+  "Dinheiro com os 6 itens (inclui Encontro de contas, só do financeiro e do dono)",
+  j(rotulosDe(grupo(fin, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Encontro de contas", "Aprovações", "Centros de custo"]),
   j(rotulosDe(grupo(fin, "Dinheiro"))),
 );
 check("Financeiro tem o item Estatísticas", itemSolto(fin, "Estatísticas")?.href === "/emporio/estatisticas", j(fin.map((e) => e.rotulo)));
+
+check(
+  "Encontro de contas só aparece para dono e financeiro: gerente geral, gestor, vendedor e caixa não o veem",
+  PAPEIS.every((p) => (hrefDe(menuDoEmporio(CONTEXTOS[p]), "Encontro de contas") === "/emporio/financeiro/encontro-de-contas") === (p === "dono" || p === "financeiro")),
+  j(PAPEIS.map((p) => [p, hrefDe(menuDoEmporio(CONTEXTOS[p]), "Encontro de contas") ?? null])),
+);
 
 console.log("\n6. Grupo de um item só vira item solto (vendedor)");
 const vend = menuDoEmporio(CONTEXTOS.vendedor);

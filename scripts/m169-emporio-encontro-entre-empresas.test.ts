@@ -301,6 +301,11 @@ async function main() {
     check("lados que não somam o mesmo: 422 em receivables", erroDe(rSoma, 422, "receivables"), j(rSoma.corpo));
     const rVazio = await compensar(corpoEnc(chave("r6"), emp1.id, emp2.id, [], [[l6.pagar[0], 90]]));
     check("sem títulos a receber: 422 em receivables", erroDe(rVazio, 422, "receivables"), j(rVazio.corpo));
+    const rFracao = await compensar(corpoEnc(chave("r5a"), emp1.id, emp2.id, [[l5.receber[0], 10.004]], [[l6.pagar[0], 10]]));
+    check("parte_com_fracao_de_centavo_recusa: 10,004 a receber vira 422 em receivables, sem arredondar em silêncio",
+      erroDe(rFracao, 422, "receivables", "VALIDATION_ERROR") && rFracao.corpo.error.message === "Informe o valor em reais e centavos.", j(rFracao.corpo));
+    const rFracaoP = await compensar(corpoEnc(chave("r5b"), emp1.id, emp2.id, [[l5.receber[0], 10]], [[l6.pagar[0], 10.004]]));
+    check("e a fração no lado a pagar recusa em payables", erroDe(rFracaoP, 422, "payables", "VALIDATION_ERROR") && rFracaoP.corpo.error.message === "Informe o valor em reais e centavos.", j(rFracaoP.corpo));
     const rMesma = await compensar(corpoEnc(chave("r7"), emp1.id, emp1.id, [[l5.receber[0], 100]], [[l6.pagar[0], 100]]));
     check("mesma_empresa_recusa_field_counterparty_company_id: 422", erroDe(rMesma, 422, "counterparty_company_id"), j(rMesma.corpo));
     const rNada = await compensar(corpoEnc(chave("r8"), emp1.id, "nao-existe", [[l5.receber[0], 100]], [[l6.pagar[0], 100]]));
