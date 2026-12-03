@@ -61,11 +61,10 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   (migrações `20261203115900` e `20261203120000` no Neon, merge commit
   `00eac563`, autorizados; suítes `m161` a `m163`; dívida 5.41).
   **Entrega 4c-1b (A receber por título e importação da planilha de centros;
-  Q421 a Q424): NA MAIN desde 02/12** (migração
+  Q421 a Q424): EM PRODUÇÃO desde 02/12** (migração
   `20261203130000_emporio_codigo_do_centro` aplicada no Neon, `migrate
   status` em dia, ensaio com ROLLBACK limpo, 86 lançamentos intactos; merge
-  commit `0529b5fc` empurrado; os três autorizados). **Conferir CI e Vercel
-  do `0529b5fc`**: estavam rodando quando este handoff foi escrito. Suítes
+  commit `0529b5fc`; os três autorizados; CI e Vercel verdes). Suítes
   `m164` a `m166`; roteiro `emporio-centros-e-titulos` 0 falha, sabotagem 8;
   `test:all` 168/169 (só a `m121`); juiz 8/10; dívida 5.42. A Agromax importa pela tela.
   **Próximo:** 4c-2 (encontro de contas; Q417 a Q420 decididas, plano a
