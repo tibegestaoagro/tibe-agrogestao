@@ -814,7 +814,7 @@ export async function cancelarCompraAction(
 ): Promise<ActionResult<CompraView>> {
   const neg = await exigir(db, ator, "gestor_da_loja", "cancelar uma compra");
   if (neg) return neg;
-  semEfeitoNoPeriodo("só cancela compra sem pagamento (com pagamento recusa): nenhum dinheiro se move; o econômico fica para a 6b");
+  semEfeitoNoPeriodo("só cancela compra sem pagamento (com pagamento recusa): nenhum dinheiro se move, e o Resultado não lê a compra (o custo é o congelado na venda), então o econômico não muda");
   const compra = await compraVisivel(db, ator, id);
   if (!compra) return NAO_ACHADO("Compra");
   if (compra.canceled_at) return fail("ALREADY_CANCELED", "Essa compra já foi cancelada.", 409);

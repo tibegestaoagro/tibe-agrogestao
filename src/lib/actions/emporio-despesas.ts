@@ -131,11 +131,21 @@ async function efeitosEconomicosDosTitulos(tx: Tx, entryIds: string[], field: st
   if (entryIds.length === 0) return [];
   const linhas = await tx.financialEntry.findMany({
     where: { id: { in: entryIds }, entry_type: "expense" },
-    select: { due_date: true, emporio_company_id: true, establishment: { select: { company_id: true } } },
+    select: { due_date: true, related_module: true, related_id: true, emporio_company_id: true, establishment: { select: { company_id: true } } },
   });
+  // C118: o título ligado a uma venda (frete, taxa de cartão, despesa do Vendeu, Pagou: `related_id` é a venda) entra
+  // no Resultado pelo `sold_at` da venda, não pelo vencimento; mexer nele leva o mês da venda.
+  const idsDeVenda = linhas.flatMap((l) => (l.related_module === "emporio" && l.related_id ? [l.related_id] : []));
+  const vendas = idsDeVenda.length
+    ? new Map(
+        (await tx.emporioSale.findMany({ where: { id: { in: idsDeVenda } }, select: { id: true, sold_at: true } })).map((v) => [v.id, v.sold_at]),
+      )
+    : new Map<string, Date>();
   return linhas.flatMap((l) => {
     const companyId = l.establishment?.company_id ?? l.emporio_company_id;
-    return companyId && l.due_date ? [{ companyId, data: l.due_date, tipo: "economico" as const, field }] : [];
+    const soldAt = l.related_id ? vendas.get(l.related_id) : undefined;
+    const data = soldAt ?? l.due_date;
+    return companyId && data ? [{ companyId, data, tipo: "economico" as const, field }] : [];
   });
 }
 
@@ -2226,6 +2236,18 @@ async function garantirUmMes(db: TenantPrismaClient, ator: Ator, mes: MesCivil, 
     if (modelos.length === 0) return 0;
     const lojas = await lojasDoRateio(db);
     if (lojas.length === 0) return 0;
+    const fechamentos = await db.emporioPeriodClose.findMany({
+      where: { reopened_at: null, kind: "economico", month: textoDoMes(mes) },
+      select: { company_id: true },
+    });
+    const empresasFechadas = new Set(fechamentos.map((f) => f.company_id));
+    const lojasFechadas = new Set(
+      empresasFechadas.size === 0
+        ? []
+        : (await db.establishment.findMany({ where: { id: { in: lojas.map((l) => l.id) } }, select: { id: true, company_id: true } }))
+            .filter((l) => empresasFechadas.has(l.company_id))
+            .map((l) => l.id),
+    );
     const feitas = await db.fixedExpenseOccurrence.findMany({
       where: { template_id: { in: modelos.map((m) => m.id) }, period: primeiroDia(mes) },
       select: {
@@ -2254,8 +2276,10 @@ async function garantirUmMes(db: TenantPrismaClient, ator: Ator, mes: MesCivil, 
       if (faltam.length === 0 && refazer.length === 0) continue;
 
       const { partes } = await ratearOMes(db, kind, centavos(valorVigente(decToNum(m.amount) ?? 0, m.amount_changes, mes)), lojas, mes);
-      const aCriar = faltam.filter((l) => (partes.get(l.id) ?? 0) > 0);
-      const aRefazer = refazer.filter((o) => (partes.get(o.establishment_id) ?? 0) > 0);
+      // C119: o mês com o resultado fechado na empresa da loja não ganha ocorrência dela. Pula, não recusa: um mês
+      // fechado não derruba a geração das outras lojas nem a dos outros modelos.
+      const aCriar = faltam.filter((l) => (partes.get(l.id) ?? 0) > 0 && !lojasFechadas.has(l.id));
+      const aRefazer = refazer.filter((o) => (partes.get(o.establishment_id) ?? 0) > 0 && !lojasFechadas.has(o.establishment_id));
       if (aCriar.length === 0 && aRefazer.length === 0) continue;
 
       const nomes = new Map(lojas.map((l) => [l.id, l.name]));
@@ -3281,10 +3305,19 @@ export async function executarPagamentoDeContas(
     const empresa = await empresaDoTitulo(tx as unknown as TenantTransactionClient, c.id);
     if (empresa) empresasDasContas.add(empresa);
   }
-  await guardarPeriodo(
-    tx,
-    [...empresasDasContas].map((companyId) => ({ companyId, data: pagoEm, tipo: "financeiro" as const, field: "paid_at" })),
-  );
+  // C118, econômico: a baixa com juros, multa, acréscimo ou desconto muda o Resultado do mês de `paid_at`, na empresa
+  // da loja da conta (o Resultado lê a loja do lançamento). Baixa só do principal não muda o quadro.
+  const empresasComEncargo = new Set<string>();
+  for (let n = 0; n < contas.length; n++) {
+    const a = ajustes[n];
+    const estabelecimento = contas[n].establishment_id;
+    if (!a || !estabelecimento || a.jurosCent + a.multaCent + a.outrosCent + a.descontoCent <= 0) continue;
+    empresasComEncargo.add(await empresaDaLojaNaTx(tx, estabelecimento));
+  }
+  await guardarPeriodo(tx, [
+    ...[...empresasDasContas].map((companyId) => ({ companyId, data: pagoEm, tipo: "financeiro" as const, field: "paid_at" })),
+    ...[...empresasComEncargo].map((companyId) => ({ companyId, data: pagoEm, tipo: "economico" as const, field: "paid_at" })),
+  ]);
 
   // Da gaveta, o dinheiro sai do turno aberto, e o saldo que vale é o do caixa dele. Cada origem confere o seu saldo.
   const turnos: ({ id: string; cash_register_id: string } | null)[] = [];
@@ -4044,7 +4077,15 @@ export async function adiarVencimentoContaAction(
       }
       // C107: adiar tira a despesa do mês do vencimento antigo e a põe no do novo: as duas datas passam pela guarda.
       const companyId = (await empresaDoTitulo(tx as unknown as TenantTransactionClient, conta.id)) as string | null;
-      if (companyId) {
+      const ligada = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { related_module: true, related_id: true } });
+      const daVenda =
+        ligada?.related_module === "emporio" && ligada.related_id
+          ? await tx.emporioSale.findFirst({ where: { id: ligada.related_id }, select: { id: true } })
+          : null;
+      if (daVenda) {
+        // C118: o título da venda (frete, taxa, Vendeu, Pagou) é do mês da venda; mudar o vencimento não o move.
+        await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [conta.id], "due_date"));
+      } else if (companyId) {
         await guardarPeriodo(tx, [
           ...(e.due_date ? [{ companyId, data: e.due_date, tipo: "economico" as const, field: "due_date" }] : []),
           { companyId, data: nova, tipo: "economico" as const, field: "due_date" },

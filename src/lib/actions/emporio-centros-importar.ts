@@ -14,7 +14,8 @@ import {
   type LinhaDaPlanilha,
   type ValoresDaLinha,
 } from "@/lib/emporio/centros-planilha";
-import { diaValido, exigirPaiQueAceita, lerTodos, type Linha } from "@/lib/actions/emporio-centros-de-custo";
+import { diaValido, efeitosDaVigencia, exigirPaiQueAceita, lerTodos, type Linha } from "@/lib/actions/emporio-centros-de-custo";
+import { guardaDoPeriodo } from "@/lib/emporio/fechamento";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 
 export type { LinhaDaPlanilha } from "@/lib/emporio/centros-planilha";
@@ -251,6 +252,18 @@ export async function importarCentrosAction(
           "rows",
         );
       }
+
+      // C118, econômico: a classificação vale de `valid_from` em diante, então toca os meses fechados que ela alcança.
+      // Centro novo não tem vigência seguinte; o do sistema reposicionado pode ter.
+      const efeitosDaClassificacao = [];
+      for (const it of itens) {
+        const v = it.valores;
+        if (it.acao !== "criar" && it.acao !== "mover_sistema") continue;
+        if (v.behavior === null && v.nature === null && v.recurring === null && v.cash === null) continue;
+        efeitosDaClassificacao.push(...(await efeitosDaVigencia(tx, it.acao === "mover_sistema" ? (it.sistemaId as string) : "", validFrom)));
+      }
+      const fechado = await guardaDoPeriodo(tx, efeitosDaClassificacao);
+      if (!fechado.ok) return fechado;
 
       // Gravação: cada centro nasce depois do pai, e os irmãos seguem a ordem da planilha.
       const fim = new Map<string, number>();

@@ -3,7 +3,7 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { runSerializableTenantTransaction } from "@/lib/financial";
-import { empresaDaConta, guardaDoPeriodo } from "@/lib/emporio/fechamento";
+import { empresaDaConta, empresaDaLoja, guardaDoPeriodo } from "@/lib/emporio/fechamento";
 import { exigir } from "@/lib/emporio/papel";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { proximoDiaUtil } from "@/lib/emporio/dia-util";
@@ -184,12 +184,17 @@ export async function conferirParcelaAction(
         throw new AbortarConferencia(fail("VALIDATION_ERROR", "Só se confere a parcela que já caiu.", 422, "id"));
       }
       // C107: conferir carimba a parcela e pode lançar o ajuste, os dois no dia em que o dinheiro devia ter caído.
-      const fechado = await guardaDoPeriodo(tx, [
-        { companyId: await empresaDaConta(tx, p.bank_account_id), data: p.effective_on, tipo: "financeiro", field: "id" },
-      ]);
-      if (!fechado.ok) throw new AbortarConferencia(fechado);
+      // C118, econômico: o ajuste (se o que caiu difere do previsto) cai no Resultado do mês da parcela, na empresa da
+      // loja do recebível. Conferir sem diferença não muda o quadro.
       const previstoCent = centavos(decToNum(p.effective_net) ?? 0);
       const ajusteCent = valor.cent - previstoCent;
+      const fechado = await guardaDoPeriodo(tx, [
+        { companyId: await empresaDaConta(tx, p.bank_account_id), data: p.effective_on, tipo: "financeiro", field: "id" },
+        ...(ajusteCent !== 0
+          ? [{ companyId: await empresaDaLoja(tx, p.establishment_id), data: p.effective_on, tipo: "economico" as const, field: "id" }]
+          : []),
+      ]);
+      if (!fechado.ok) throw new AbortarConferencia(fechado);
       const marcou = await tx.cardReceivable.updateMany({
         where: { id: p.id, reconciled_at: null },
         data: { reconciled_at: agora, reconciled_by_user_id: ator.id, confirmed_net: reais(valor.cent) },
@@ -293,14 +298,20 @@ export async function conferirDiaAction(
         );
       }
       // C107: o carimbo e os ajustes caem no dia informado (`effective_on`), na empresa da conta.
-      const fechado = await guardaDoPeriodo(tx, [
-        { companyId: await empresaDaConta(tx, conta.id), data, tipo: "financeiro", field: "effective_on" },
-      ]);
-      if (!fechado.ok) throw new AbortarConferencia(fechado);
       const liquidos = parcelas.map((p) => centavos(decToNum(p.effective_net) ?? 0));
       const previstoCent = liquidos.reduce((a, b) => a + b, 0);
       const diferencaCent = valor.cent - previstoCent;
       const partes = repartirDiferencaCent(diferencaCent, liquidos);
+      // C118, econômico: cada ajuste cai no Resultado do mês da parcela, na empresa da loja dela.
+      const empresasComAjuste = new Set<string>();
+      for (let i = 0; i < parcelas.length; i++) {
+        if (partes[i] !== 0) empresasComAjuste.add(await empresaDaLoja(tx, parcelas[i].establishment_id));
+      }
+      const fechado = await guardaDoPeriodo(tx, [
+        { companyId: await empresaDaConta(tx, conta.id), data, tipo: "financeiro", field: "effective_on" },
+        ...[...empresasComAjuste].map((companyId) => ({ companyId, data, tipo: "economico" as const, field: "effective_on" })),
+      ]);
+      if (!fechado.ok) throw new AbortarConferencia(fechado);
       const ajustes: { receivable_id: string; cent: number }[] = [];
       for (let i = 0; i < parcelas.length; i++) {
         const p = parcelas[i];
@@ -411,8 +422,13 @@ export async function desfazerConferenciaAction(
         );
       }
       // C107: desfazer tira o carimbo e apaga o ajuste, que vivem no dia em que o dinheiro devia ter caído.
+      // C118, econômico: apagar um ajuste tira o valor do Resultado do mês da parcela.
+      const temAjuste = (await tx.cashMovement.count({ where: { card_receivable_id: p.id, origin: "ajuste_cartao" } })) > 0;
       const fechado = await guardaDoPeriodo(tx, [
         { companyId: await empresaDaConta(tx, p.bank_account_id), data: p.effective_on, tipo: "financeiro", field: "id" },
+        ...(temAjuste
+          ? [{ companyId: await empresaDaLoja(tx, p.establishment_id), data: p.effective_on, tipo: "economico" as const, field: "id" }]
+          : []),
       ]);
       if (!fechado.ok) throw new AbortarConferencia(fechado);
       const antesCent = centavos(decToNum(p.confirmed_net) ?? decToNum(p.effective_net) ?? 0);

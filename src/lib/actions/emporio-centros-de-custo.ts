@@ -7,7 +7,7 @@ import { runSerializableTenantTransaction } from "@/lib/financial";
 import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { garantirEstruturaDoEmporio } from "@/lib/emporio/estrutura";
-import { empresaDoTitulo, guardaDoPeriodo, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
+import { empresaDoTitulo, guardaDoPeriodo, mesDe, semEfeitoNoPeriodo, type EfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { recusaDeTituloEntreEmpresas } from "@/lib/emporio/entre-empresas";
 import { proximoNumero } from "@/lib/emporio/numeracao";
 import { rotuloComNumero } from "@/lib/emporio/centros";
@@ -354,7 +354,7 @@ export async function moverCentroAction(
 ): Promise<ActionResult<CentroView>> {
   const neg = await exigir(db, ator, "dinheiro", "mover um centro de custo");
   if (neg) return neg;
-  semEfeitoNoPeriodo("mover não grava dinheiro do caixa nem muda data ou valor de lançamento; muda o agrupamento do Resultado de meses passados, que a guarda econômica (Entrega 6b) vai cobrir");
+  semEfeitoNoPeriodo("mover não grava dinheiro nem muda data ou valor de lançamento, e o mês fechado lê o retrato do fechamento; a árvore congelada é assunto do retrato da DRE (Entrega 7)");
   if (!idTexto(input?.parent_id)) return fail("VALIDATION_ERROR", "Escolha para onde mover.", 422, "parent_id");
   const destinoId = input.parent_id;
 
@@ -496,6 +496,31 @@ export async function definirAtivoAction(
   });
 }
 
+/**
+ * C118, econômico: criar ou mudar a vigência de um centro vale a partir de `desde` até a vigência seguinte (ou sem
+ * fim), então toca cada mês com o resultado fechado dentro desse intervalo: um efeito por fechamento econômico
+ * vigente, na empresa dele. O mês de `desde` entra sempre, mesmo que a vigência seguinte comece no mesmo mês.
+ */
+export async function efeitosDaVigencia(tx: Tx, centroId: string, desde: Date): Promise<EfeitoNoPeriodo[]> {
+  const primeiro = mesDe(desde);
+  const seguinte = await tx.emporioCostCenterClassification.findFirst({
+    where: { cost_center_id: centroId, valid_from: { gt: desde } },
+    orderBy: { valid_from: "asc" },
+    select: { valid_from: true },
+  });
+  let ultimo: string | null = null;
+  if (seguinte) {
+    const [a, m] = mesDe(seguinte.valid_from).split("-").map(Number);
+    const anterior = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
+    ultimo = anterior < primeiro ? primeiro : anterior;
+  }
+  const fechamentos = await tx.emporioPeriodClose.findMany({
+    where: { reopened_at: null, kind: "economico", month: { gte: primeiro, ...(ultimo ? { lte: ultimo } : {}) } },
+    select: { company_id: true, month: true },
+  });
+  return fechamentos.map((f) => ({ companyId: f.company_id, data: `${f.month}-01`, tipo: "economico" as const, field: "valid_from" }));
+}
+
 const COMPORTAMENTOS = ["fixo", "variavel"] as const;
 const NATUREZAS = ["operacional", "financeira", "tributaria_resultado"] as const;
 
@@ -519,7 +544,7 @@ export async function classificarCentroAction(
 ): Promise<ActionResult<CentroView>> {
   const neg = await exigir(db, ator, "dinheiro", "classificar um centro de custo");
   if (neg) return neg;
-  semEfeitoNoPeriodo("classificar não grava dinheiro do caixa; o valid_from mexe no Resultado de meses passados, que a guarda econômica (Entrega 6b) vai cobrir");
+  // C118: não grava dinheiro do caixa; o valid_from passa pela guarda econômica de cada mês fechado que a vigência alcança.
   const desde = diaValido(input?.valid_from);
   if (!desde) return fail("VALIDATION_ERROR", "Informe a data de início (AAAA-MM-DD).", 422, "valid_from");
   const behavior = input.behavior ?? null;
@@ -546,6 +571,8 @@ export async function classificarCentroAction(
     if (no.type !== "despesa") {
       return fail("TYPE_MISMATCH", "Só centros de despesa têm classificação.", 409, "cost_center_id");
     }
+    const fechado = await guardaDoPeriodo(tx, await efeitosDaVigencia(tx, id, desde));
+    if (!fechado.ok) return fechado;
     const existente = await tx.emporioCostCenterClassification.findFirst({ where: { cost_center_id: id, valid_from: desde } });
     if (existente) {
       await tx.emporioCostCenterClassification.update({ where: { id: existente.id }, data: { behavior, nature, recurring, cash } });

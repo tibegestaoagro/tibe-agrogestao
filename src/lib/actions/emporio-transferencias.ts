@@ -1,6 +1,7 @@
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
+import { empresaDaLoja, guardaDoPeriodo, type TenantTx } from "@/lib/emporio/fechamento";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, papelDoEmporio, pode, recusarCaixa } from "@/lib/emporio/papel";
@@ -673,6 +674,24 @@ async function produtosDe(db: TenantPrismaClient, t: TransferenciaComItens) {
   return new Map(produtos.map((p) => [p.id, p]));
 }
 
+class RecusaDoPeriodo extends Error {
+  constructor(public recusa: ActionResult<never>) {
+    super("período fechado");
+  }
+}
+
+/**
+ * C118, econômico: a diferença da transferência é perda da loja de ORIGEM, no mês de `received_at`, que `liquidar`
+ * grava com o instante da própria resolução. A recusa desfaz a transação inteira, antes de qualquer escrita.
+ */
+async function guardarDiferenca(tx: unknown, t: TransferenciaComItens, agora: Date): Promise<void> {
+  const leitor = tx as TenantTx;
+  const r = await guardaDoPeriodo(leitor, [
+    { companyId: await empresaDaLoja(leitor, t.origin_establishment_id), data: agora, tipo: "economico", field: "resolution" },
+  ]);
+  if (!r.ok) throw new RecusaDoPeriodo(r);
+}
+
 /** `resolution` e `reason` do corpo, ou a recusa no campo. */
 function lerResolucao(
   resolution: unknown,
@@ -786,6 +805,7 @@ export async function receberTransferenciaAction(
         });
         return;
       }
+      if (chegouMenos) await guardarDiferenca(tx, t, agora);
       const feito = await liquidar(tx, t, "em_transito", decididos, porProduto, ator, agora, ator.id, resolucao);
       if (!feito) throw new Recusa();
       await registrarNoHistorico(tx, ator, {
@@ -797,6 +817,7 @@ export async function receberTransferenciaAction(
       });
     });
   } catch (err) {
+    if (err instanceof RecusaDoPeriodo) return err.recusa;
     if (err instanceof Recusa) return NAO_EM_TRANSITO();
     throw err;
   }
@@ -868,6 +889,7 @@ export async function resolverDiferencaAction(
   const lojasR = await nomesDasLojas(db, t.origin_establishment_id, t.destination_establishment_id);
   try {
     await db.$transaction(async (tx) => {
+      await guardarDiferenca(tx, t, agora);
       const feito = await liquidar(
         tx,
         t,
@@ -891,6 +913,7 @@ export async function resolverDiferencaAction(
       });
     });
   } catch (err) {
+    if (err instanceof RecusaDoPeriodo) return err.recusa;
     if (err instanceof Recusa) {
       return fail("TRANSFER_NOT_AWAITING", "Essa transferência não está aguardando o gestor.", 409);
     }
