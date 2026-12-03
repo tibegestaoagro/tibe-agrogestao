@@ -2236,6 +2236,31 @@ export const GROUPS: Group[] = [
       },
       {
         method: "GET",
+        path: "/api/v1/emporio/finance/offsets/candidates",
+        auth: "Sessão · emporio:read · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-2: os pares para o encontro de contas entre cliente e fornecedor. `company_id` obrigatório (422 `company_id`; inexistente ou de outra conta: 404). Casa cliente e fornecedor pelo mesmo CPF ou CNPJ (só letras e dígitos, maiúsculas; documento vazio e o consumidor final nunca casam) e devolve só os pares com aberto nos dois lados, olhando as lojas da empresa. `receivable_open` soma o fiado, as parcelas de acordo e as contas a receber avulsas do cliente; `payable_open` soma as contas avulsas, de compra e de frete (com transportadora) do fornecedor, fora de aprovação, sem lançamento direto e sem título entre empresas.",
+        response: `200
+{ "data": { "pairs": [{ "customer": { "id": "cl...", "name": "Ana Silva" }, "supplier": { "id": "cl...", "name": "Ana Silva ME" }, "document": "12345678909", "receivable_open": 300, "payable_open": 180 }] }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/finance/offsets/titles",
+        auth: "Sessão · emporio:read · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-2: os títulos de cada lado do encontro. `company_id`, `customer_id` e `supplier_id` obrigatórios (422 no campo; cliente ou fornecedor de outra conta: 404 no campo). Documentos diferentes, vazios, ou cliente consumidor final: 422 `DOCUMENTOS_DIFERENTES` em `supplier_id`. `receivables` e `payables` trazem `entry_id`, `origin` (`venda`, `acordo`, `avulsa`, `compra`, `frete`), `label`, `establishment_name`, `issued_on`, `due_date`, `amount` e `open`.",
+        response: `200
+{ "data": { "receivables": [{ "entry_id": "cl...", "origin": "venda", "label": "Venda nº 12", "establishment_name": "Loja 1", "issued_on": "2026-12-01", "due_date": "2026-12-31", "amount": 300, "open": 300 }], "payables": [] }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/payables/:id/carrier",
+        auth: "Sessão · emporio:write · OWNER e Gerente geral (403 para os demais)",
+        description: "Entrega 4c-2: define a transportadora (`supplier_id`, ou `null` para tirar) de uma conta de frete pendente, para o frete poder entrar no encontro de contas. `operation_key` obrigatória. Conta que não é de frete: 422 `NOT_FREIGHT` em `entry_id`; conta não pendente: 422 `NOT_PENDING`; em aprovação: 409 `CONTA_EM_APROVACAO`; fornecedor inexistente: 404 `supplier_id`. Repetir o mesmo fornecedor devolve `replayed: true` sem novo histórico.",
+        request: `{ "operation_key": "k-40", "supplier_id": "cl..." }`,
+        response: `200
+{ "data": { "entry_id": "cl...", "supplier_id": "cl...", "replayed": false }, "meta": {} }`,
+      },
+      {
+        method: "GET",
         path: "/api/v1/emporio/cash/counts",
         auth: "Sessão · emporio:read · quem tem a loja no vínculo",
         description: "Histórico das conferências de gaveta, da mais recente. Filtros: `establishment_id`, `limit`. Paginação (desde 18/11/2026): `page` (padrão 1; além da última devolve a última), `per_page` (20, 40, 80 ou 100, padrão 20; outro valor: 422 em `per_page`) e `order` (`desc`, o padrão, ou `asc`, pela data da conferência; outro valor: 422 em `order`). Sem `page` nem `per_page`, o `limit` antigo (máximo 500) continua valendo como tamanho da primeira página. O `meta` traz `total` (as linhas do filtro, antes de paginar), `page` (a efetiva) e `per_page`.",

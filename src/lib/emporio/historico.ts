@@ -126,6 +126,7 @@ export const ACOES_DO_HISTORICO = {
   "despesa.avulsa.criar": "Criou uma conta avulsa",
   "despesa.adiar": "Adiou o vencimento de uma conta",
   "despesa.cancelar": "Cancelou uma conta",
+  "conta.transportadora": "Definiu a transportadora de um frete",
   "titulo.prever": "Previu a liquidação de um título",
   "receber.avulsa.criar": "Criou uma conta a receber avulsa",
   "receber.avulsa.cancelar": "Cancelou uma conta a receber avulsa",

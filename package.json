@@ -148,6 +148,7 @@
     "test:m164": "tsx scripts/m164-emporio-codigo-do-centro.test.ts",
     "test:m165": "tsx scripts/m165-emporio-importar-centros.test.ts",
     "test:m166": "tsx scripts/m166-emporio-receber-por-titulo.test.ts",
+    "test:m167": "tsx scripts/m167-emporio-encontro-titulos.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",
