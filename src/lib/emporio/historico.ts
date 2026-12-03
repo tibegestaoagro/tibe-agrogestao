@@ -183,6 +183,8 @@ export const ACOES_DO_HISTORICO = {
   "desconto.autorizar": "Autorizou um desconto com PIN",
   "pin.definir": "Definiu o PIN de autorização",
   "equipe.pin_apagar": "Apagou o PIN de alguém da equipe",
+  "fechamento.fechar": "Fechou o mês de uma empresa",
+  "fechamento.reabrir": "Reabriu o mês de uma empresa",
   "configuracoes.editar": "Editou as configurações do Empório",
   "configuracoes.logo": "Mexeu no logo do Empório",
 } as const;

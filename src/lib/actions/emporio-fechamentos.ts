@@ -1,0 +1,375 @@
+import type { Prisma } from "@/generated/prisma/client";
+import { scoped, type TenantPrismaClient } from "@/lib/prisma";
+import { ok, fail, type ActionResult } from "@/lib/actions/types";
+import { decToNum, isoOrNull } from "@/lib/serialize";
+import { exigir, papelDoEmporio, podeFechamento, type PermissaoFechamento } from "@/lib/emporio/papel";
+import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
+import { lerMes, mesAtualEmBrasilia, textoDoMes, type MesCivil } from "@/lib/emporio/mes";
+import { mesPorExtenso } from "@/lib/emporio/fechamento";
+import { registrarNoHistorico } from "@/lib/emporio/historico";
+import { lerExtratoAction } from "@/lib/actions/emporio-financeiro";
+import { listarSaldosInformadosAction } from "@/lib/actions/emporio-conciliacao";
+import type { Ator } from "@/lib/actions/emporio-catalogo";
+
+/**
+ * Meu Empório, Entrega 6a (C106, C110, C111): fechar e reabrir o financeiro de um mês, por empresa. O retrato que
+ * o fechamento grava é um relatório congelado (§6.7), não um saldo: o saldo continua sendo a soma das movimentações.
+ * A guarda que recusa a escrita em mês fechado está em `src/lib/emporio/fechamento.ts`.
+ */
+
+const MAXIMO_DO_MOTIVO = 300;
+const TRES_HORAS_MS = 3 * 3_600_000;
+const centavos = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
+const ABERTOS = ["recebido", "depositado", "reapresentado"] as const;
+
+export type LugarDoRetrato = {
+  kind: "conta" | "gaveta";
+  id: string;
+  name: string;
+  opening_balance: number;
+  inflow: number;
+  outflow: number;
+  closing_balance: number;
+};
+
+export type RetratoDoFechamento = {
+  month: string;
+  company: { id: string; name: string };
+  summary: { places: LugarDoRetrato[] };
+  pendencias: {
+    unreconciled: { count: number; total: number };
+    balance_checks: { bank_account_id: string; bank_account_name: string; balance_on: string; bank_balance: number; system_balance: number; difference: number }[];
+    checks_not_cleared: { count: number; total: number };
+    cards_to_credit: { count: number; total: number };
+  };
+};
+
+export type FechamentoView = {
+  id: string;
+  company_id: string;
+  company_name: string;
+  month: string;
+  kind: "financeiro" | "economico";
+  /** Vigente (não reaberto). */
+  active: boolean;
+  closed_at: string;
+  closed_by: string | null;
+  reopened_at: string | null;
+  reopened_by: string | null;
+  reopen_reason: string | null;
+  snapshot: unknown;
+};
+
+const chaveDe = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+async function exigirFechamento(db: TenantPrismaClient, ator: Ator, qual: PermissaoFechamento, oQue: string) {
+  const c = await papelDoEmporio(db, ator);
+  const u = await db.user.findFirst({ where: { id: ator.id }, select: { emporio_close_denied: true } });
+  if (c.papel && podeFechamento(c.papel, u?.emporio_close_denied ?? [], qual)) return null;
+  return fail("FORBIDDEN", `Você não tem permissão para ${oQue}. Peça ao dono.`, 403);
+}
+
+async function acharEmpresa(db: TenantPrismaClient, companyId: unknown): Promise<ActionResult<{ id: string; name: string }>> {
+  const id = typeof companyId === "string" ? companyId.trim() : "";
+  if (!id) return fail("VALIDATION_ERROR", "Escolha a empresa.", 422, "company_id");
+  const e = await db.emporioCompany.findFirst({ where: { id }, select: { id: true, name: true } });
+  return e ? ok(e) : fail("NOT_FOUND", "Empresa não encontrada.", 404, "company_id");
+}
+
+function lerMesDeFechar(month: unknown): ActionResult<MesCivil> {
+  const m = lerMes(month);
+  if (!m) return fail("VALIDATION_ERROR", "Informe o mês no formato AAAA-MM.", 422, "month");
+  return ok(m);
+}
+
+/** C110: o resumo por conta e gaveta da empresa, e as pendências, calculados pelas leituras do extrato da 4a. */
+async function montarRetrato(
+  db: TenantPrismaClient,
+  ator: Ator,
+  empresa: { id: string; name: string },
+  mes: MesCivil,
+): Promise<ActionResult<RetratoDoFechamento>> {
+  const mesTxt = textoDoMes(mes);
+  const de = new Date(Date.UTC(mes.ano, mes.mes - 1, 1));
+  const ate = new Date(Date.UTC(mes.ano, mes.mes, 0));
+  const deIso = de.toISOString().slice(0, 10);
+  const ateIso = ate.toISOString().slice(0, 10);
+  const fimDoMes = new Date(Date.UTC(mes.ano, mes.mes, 1) + TRES_HORAS_MS);
+
+  const [contas, lojas] = await Promise.all([
+    db.bankAccount.findMany({ where: { company_id: empresa.id }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.establishment.findMany({ where: { company_id: empresa.id }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+  ]);
+
+  const places: LugarDoRetrato[] = [];
+  let semCarimbo = { count: 0, total: 0 };
+  const saldos: RetratoDoFechamento["pendencias"]["balance_checks"] = [];
+
+  const somar = (linhas: { direction: "entrada" | "saida"; amount: number }[]) => {
+    let entrada = 0;
+    let saida = 0;
+    for (const l of linhas) {
+      if (l.direction === "entrada") entrada += centavos(l.amount);
+      else saida += centavos(l.amount);
+    }
+    return { entrada: entrada / 100, saida: saida / 100 };
+  };
+
+  for (const conta of contas) {
+    const r = await lerExtratoAction(db, ator, { lugar: { kind: "conta", id: conta.id }, de, ate, company_id: empresa.id });
+    if (!r.ok) return r;
+    const { entrada, saida } = somar(r.data.lines);
+    if (r.data.opening_balance !== 0 || r.data.closing_balance !== 0 || r.data.lines.length > 0) {
+      places.push({ kind: "conta", id: conta.id, name: conta.name, opening_balance: r.data.opening_balance, inflow: entrada, outflow: saida, closing_balance: r.data.closing_balance });
+    }
+    semCarimbo = { count: semCarimbo.count + r.data.unreconciled_count, total: (centavos(semCarimbo.total) + centavos(r.data.unreconciled_total)) / 100 };
+    const s = await listarSaldosInformadosAction(db, ator, conta.id, { de: deIso, ate: ateIso });
+    if (!s.ok) return s;
+    const ultimo = s.data.checks[0];
+    if (ultimo) {
+      saldos.push({
+        bank_account_id: conta.id,
+        bank_account_name: conta.name,
+        balance_on: ultimo.balance_on,
+        bank_balance: ultimo.bank_balance,
+        system_balance: ultimo.system_balance,
+        difference: ultimo.difference,
+      });
+    }
+  }
+  for (const loja of lojas) {
+    const r = await lerExtratoAction(db, ator, { lugar: { kind: "gaveta", id: loja.id }, de, ate, company_id: empresa.id });
+    if (!r.ok) return r;
+    if (r.data.opening_balance === 0 && r.data.closing_balance === 0 && r.data.lines.length === 0) continue;
+    const { entrada, saida } = somar(r.data.lines);
+    places.push({ kind: "gaveta", id: loja.id, name: loja.name, opening_balance: r.data.opening_balance, inflow: entrada, outflow: saida, closing_balance: r.data.closing_balance });
+  }
+
+  const [cheques, cartoes] = await Promise.all([
+    db.emporioCheck.aggregate({
+      where: { establishment: { company_id: empresa.id }, status: { in: [...ABERTOS] }, created_at: { lt: fimDoMes } },
+      _count: { _all: true },
+      _sum: { amount: true },
+    }),
+    db.cardReceivable.aggregate({
+      where: { bank_account: { company_id: empresa.id }, canceled_at: null, reconciled_at: null, effective_on: { gte: de, lte: ate } },
+      _count: { _all: true },
+      _sum: { effective_net: true },
+    }),
+  ]);
+
+  return ok({
+    month: mesTxt,
+    company: empresa,
+    summary: { places },
+    pendencias: {
+      unreconciled: semCarimbo,
+      balance_checks: saldos,
+      checks_not_cleared: { count: cheques._count._all, total: decToNum(cheques._sum.amount) ?? 0 },
+      cards_to_credit: { count: cartoes._count._all, total: decToNum(cartoes._sum.effective_net) ?? 0 },
+    },
+  });
+}
+
+/** C111: o retrato do mês, calculado agora e sem gravar. Dono e Financeiro. */
+export async function lerPreviaDoFechamentoAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: { company_id: string; month: string },
+): Promise<ActionResult<RetratoDoFechamento>> {
+  const neg = await exigir(db, ator, "acordo", "ver a prévia do fechamento");
+  if (neg) return neg;
+  const empresa = await acharEmpresa(db, input?.company_id);
+  if (!empresa.ok) return empresa;
+  const mes = lerMesDeFechar(input?.month);
+  if (!mes.ok) return mes;
+  return montarRetrato(db, ator, empresa.data, mes.data);
+}
+
+export type FecharMesInput = { company_id: string; month: string; operation_key?: string };
+export type FecharMesResultado = { id: string; company_id: string; month: string; kind: "financeiro"; closed_at: string; replayed: boolean };
+
+const JA_FECHADO = () => fail("JA_FECHADO", "O financeiro desse mês já está fechado para essa empresa.", 409, "month");
+
+export async function fecharMesFinanceiroAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: FecharMesInput,
+): Promise<ActionResult<FecharMesResultado>> {
+  const neg = await exigirFechamento(db, ator, "fechar_financeiro", "fechar o financeiro do mês");
+  if (neg) return neg;
+  const empresa = await acharEmpresa(db, input?.company_id);
+  if (!empresa.ok) return empresa;
+  const mesLido = lerMesDeFechar(input?.month);
+  if (!mesLido.ok) return mesLido;
+  const mes = textoDoMes(mesLido.data);
+  if (mes >= textoDoMes(mesAtualEmBrasilia())) {
+    return fail("MES_NAO_TERMINOU", "Só se fecha um mês que já terminou. Escolha um mês anterior ao atual.", 422, "month");
+  }
+  const chave = chaveDe(input?.operation_key);
+
+  const repetida = async (q: Pick<TenantPrismaClient, "emporioPeriodClose">): Promise<ActionResult<FecharMesResultado> | null> => {
+    if (!chave) return null;
+    const l = await q.emporioPeriodClose.findFirst({ where: { snapshot: { path: ["operation_key"], equals: chave } } });
+    if (!l) return null;
+    if (l.company_id !== empresa.data.id || l.month !== mes || l.kind !== "financeiro") {
+      return fail("CONFLICT", "Essa chave de operação já foi usada em outra operação.", 409, "operation_key");
+    }
+    return ok({ id: l.id, company_id: l.company_id, month: l.month, kind: "financeiro", closed_at: l.closed_at.toISOString(), replayed: true });
+  };
+  const vigenteDe = (q: Pick<TenantPrismaClient, "emporioPeriodClose">) =>
+    q.emporioPeriodClose.findFirst({ where: { company_id: empresa.data.id, month: mes, kind: "financeiro", reopened_at: null }, select: { id: true } });
+
+  const antes = await repetida(db);
+  if (antes) return antes;
+  if (await vigenteDe(db)) return JA_FECHADO();
+
+  // O retrato sai das leituras do extrato e fica fora da transação serializável; a conferência de "já fechado" repete dentro dela.
+  const retrato = await montarRetrato(db, ator, empresa.data, mesLido.data);
+  if (!retrato.ok) return retrato;
+  const snapshot = { ...retrato.data, generated_at: new Date().toISOString(), ...(chave ? { operation_key: chave } : {}) };
+
+  try {
+    return await runSerializableTenantTransaction(db, async (tx): Promise<ActionResult<FecharMesResultado>> => {
+      const igual = await repetida(tx as unknown as TenantPrismaClient);
+      if (igual) return igual;
+      if (await vigenteDe(tx as unknown as TenantPrismaClient)) return JA_FECHADO();
+      const linha = await tx.emporioPeriodClose.create({
+        data: scoped({
+          company_id: empresa.data.id,
+          month: mes,
+          kind: "financeiro" as const,
+          closed_at: new Date(),
+          closed_by_user_id: ator.id,
+          snapshot: snapshot as unknown as Prisma.InputJsonValue,
+        }),
+      });
+      await registrarNoHistorico(tx, ator, {
+        action: "fechamento.fechar",
+        target_type: "fechamento",
+        target_id: linha.id,
+        summary: `Fechou o financeiro de ${mesPorExtenso(mes)} da empresa ${empresa.data.name}.`,
+        changes: [
+          { campo: "Empresa", antes: null, depois: empresa.data.name },
+          { campo: "Mês", antes: null, depois: mes },
+          { campo: "Tipo", antes: null, depois: "financeiro" },
+        ],
+      });
+      return ok({ id: linha.id, company_id: linha.company_id, month: linha.month, kind: "financeiro", closed_at: linha.closed_at.toISOString(), replayed: false });
+    });
+  } catch (e) {
+    if (isSerializableConflict(e)) return fail("CONFLICT", "Outro fechamento estava em andamento. Tente de novo.", 409);
+    throw e;
+  }
+}
+
+export type ReabrirMesInput = { close_id: string; reason: string; operation_key?: string };
+export type ReabrirMesResultado = { id: string; company_id: string; month: string; kind: "financeiro" | "economico"; reopened_at: string; replayed: boolean };
+
+export async function reabrirMesFinanceiroAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: ReabrirMesInput,
+): Promise<ActionResult<ReabrirMesResultado>> {
+  const neg = await exigir(db, ator, "acordo", "reabrir um mês");
+  if (neg) return neg;
+  const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
+  if (!motivo) return fail("REASON_REQUIRED", "Diga o motivo de reabrir o mês.", 422, "reason");
+  if (motivo.length > MAXIMO_DO_MOTIVO) return fail("VALIDATION_ERROR", `O motivo deve ter até ${MAXIMO_DO_MOTIVO} caracteres.`, 422, "reason");
+  const id = typeof input?.close_id === "string" ? input.close_id.trim() : "";
+  const alvo = id ? await db.emporioPeriodClose.findFirst({ where: { id }, include: { company: { select: { name: true } } } }) : null;
+  if (!alvo) return fail("NOT_FOUND", "Fechamento não encontrado.", 404, "close_id");
+  const negKind = await exigirFechamento(
+    db,
+    ator,
+    alvo.kind === "financeiro" ? "reabrir_financeiro" : "reabrir_economico",
+    alvo.kind === "financeiro" ? "reabrir o financeiro do mês" : "reabrir o resultado do mês",
+  );
+  if (negKind) return negKind;
+  const chave = chaveDe(input?.operation_key);
+
+  try {
+    return await runSerializableTenantTransaction(db, async (tx): Promise<ActionResult<ReabrirMesResultado>> => {
+      const atual = await tx.emporioPeriodClose.findFirst({ where: { id: alvo.id } });
+      if (!atual) return fail("NOT_FOUND", "Fechamento não encontrado.", 404, "close_id");
+      const snap = (atual.snapshot ?? {}) as Record<string, unknown>;
+      if (atual.reopened_at) {
+        if (chave && snap.reopen_operation_key === chave) {
+          return ok({ id: atual.id, company_id: atual.company_id, month: atual.month, kind: atual.kind, reopened_at: atual.reopened_at.toISOString(), replayed: true });
+        }
+        return fail("JA_REABERTO", "Esse mês já foi reaberto.", 409, "close_id");
+      }
+      const agora = new Date();
+      await tx.emporioPeriodClose.update({
+        where: { id: atual.id },
+        data: {
+          reopened_at: agora,
+          reopened_by_user_id: ator.id,
+          reopen_reason: motivo,
+          ...(chave ? { snapshot: { ...snap, reopen_operation_key: chave } as unknown as Prisma.InputJsonValue } : {}),
+        },
+      });
+      await registrarNoHistorico(tx, ator, {
+        action: "fechamento.reabrir",
+        target_type: "fechamento",
+        target_id: atual.id,
+        summary: `Reabriu o ${atual.kind === "financeiro" ? "financeiro" : "resultado"} de ${mesPorExtenso(atual.month)} da empresa ${alvo.company.name}: ${motivo}`,
+        changes: [
+          { campo: "Empresa", antes: null, depois: alvo.company.name },
+          { campo: "Mês", antes: null, depois: atual.month },
+          { campo: "Tipo", antes: null, depois: atual.kind },
+          { campo: "Motivo", antes: null, depois: motivo },
+        ],
+      });
+      return ok({ id: atual.id, company_id: atual.company_id, month: atual.month, kind: atual.kind, reopened_at: agora.toISOString(), replayed: false });
+    });
+  } catch (e) {
+    if (isSerializableConflict(e)) return fail("CONFLICT", "Outra reabertura estava em andamento. Tente de novo.", 409);
+    throw e;
+  }
+}
+
+/** C111: os fechamentos (um por linha, vigentes e reabertos), do mais recente para o mais antigo. Dono e Financeiro. */
+export async function listarFechamentosAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: { company_id?: string; year?: number } = {},
+): Promise<ActionResult<FechamentoView[]>> {
+  const neg = await exigir(db, ator, "acordo", "ver os fechamentos");
+  if (neg) return neg;
+  let companyId: string | undefined;
+  if (input?.company_id !== undefined && input.company_id !== "") {
+    const e = await acharEmpresa(db, input.company_id);
+    if (!e.ok) return e;
+    companyId = e.data.id;
+  }
+  const ano = input?.year;
+  if (ano !== undefined && (!Number.isInteger(ano) || ano < 2000 || ano > 2200)) {
+    return fail("VALIDATION_ERROR", "Informe um ano válido.", 422, "year");
+  }
+  const linhas = await db.emporioPeriodClose.findMany({
+    where: { ...(companyId ? { company_id: companyId } : {}), ...(ano !== undefined ? { month: { startsWith: `${ano}-` } } : {}) },
+    include: { company: { select: { name: true } } },
+    orderBy: [{ month: "desc" }, { closed_at: "desc" }],
+  });
+  const idsUsuarios = [...new Set(linhas.flatMap((l) => [l.closed_by_user_id, l.reopened_by_user_id]).filter((u): u is string => !!u))];
+  const nomes = new Map(
+    idsUsuarios.length ? (await db.user.findMany({ where: { id: { in: idsUsuarios } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]) : [],
+  );
+  return ok(
+    linhas.map((l) => ({
+      id: l.id,
+      company_id: l.company_id,
+      company_name: l.company.name,
+      month: l.month,
+      kind: l.kind,
+      active: l.reopened_at === null,
+      closed_at: l.closed_at.toISOString(),
+      closed_by: l.closed_by_user_id ? (nomes.get(l.closed_by_user_id) ?? null) : null,
+      reopened_at: isoOrNull(l.reopened_at),
+      reopened_by: l.reopened_by_user_id ? (nomes.get(l.reopened_by_user_id) ?? null) : null,
+      reopen_reason: l.reopen_reason,
+      snapshot: l.snapshot,
+    })),
+  );
+}
