@@ -48,9 +48,9 @@
 - **C125. Leitura, escopo e mês fechado.**
   - `lerDreAction(db, ator, { scope: "consolidada" | "empresa" | "loja", id?: string, from: "AAAA-MM", to: "AAAA-MM", regime: "competencia" | "caixa" })`. Período de 1 a 12 meses.
   - Consolidada e empresa: só quem alcança todas as lojas (como a visão "Todas as lojas" do Resultado). Loja: quem vê a loja, com a mesma permissão da aba Resultado.
-  - Competência, mês a mês: o mês com fechamento econômico vigente da empresa lê os fatos gravados no retrato. O retrato passa ao `formato: 2`, com `dre: FatosDaDre` por loja e o bloco "sem loja" da empresa. Retrato `formato: 1` (ou sem `dre`) cai na leitura viva daquele mês, com a lacuna "mês fechado antes da DRE: números calculados agora". O quadro da 6b continua lendo `lojas[].apuracao` como hoje.
+  - Competência, mês a mês: o mês com fechamento econômico vigente da empresa lê os fatos gravados no retrato. O retrato segue `formato: 1` (o formato do quadro) e ganha o campo aditivo `dre: { versao: 2, ... }`, com os `FatosDaDre` por loja e o bloco "sem loja" da empresa. Retrato `formato: 1` (ou sem `dre`) cai na leitura viva daquele mês, com a lacuna "mês fechado antes da DRE: números calculados agora". O quadro da 6b continua lendo `lojas[].apuracao` como hoje.
   - `lerOrigemDaLinhaDaDreAction(db, ator, { mesmos filtros, line: string, cost_center_id?: string })`: as vendas, devoluções ou lançamentos que formam a linha, até 500, com link para cada um.
-  - Rotas: `GET /api/v1/emporio/results/dre` e `GET /api/v1/emporio/results/dre/origin`. As das configurações: `GET/PUT /api/v1/emporio/settings/tax-regimes` (lista e cria vigência por empresa), `GET/PUT /api/v1/emporio/settings/calendar` (dias e limites ABC), `GET/POST/DELETE` de feriados e de safras. Zod na rota, `endpoints.ts`.
+  - Rotas: `GET /api/v1/emporio/result/dre` e `GET /api/v1/emporio/result/dre/origin`. As das configurações: `GET/PUT /api/v1/emporio/settings/tax-regimes` (lista e cria vigência por empresa), `GET/PUT /api/v1/emporio/settings/calendar` (dias e limites ABC), `GET/POST/DELETE` de feriados e de safras. Zod na rota, `endpoints.ts`.
 - **C126. Filtro Empresa na aba Resultado (5.33).** `resultadoDaLojaAction` e `resultadoPorLojaAction` aceitam `company_id` opcional junto com `establishment_id = "all"`: o quadro soma só as lojas daquela empresa, no servidor. Mesma permissão da visão "Todas as lojas".
 - **C127. Telas.**
   - **Estatísticas › DRE** (aba nova, ao lado de Resultado): escopo (Consolidada, empresa, loja), período (de, até), regime (Competência, Caixa). Tabela com as linhas da C123 (ou da C124), valor e %, linhas de despesa que expandem nos subcentros, e cada valor abre a lista da origem. As lacunas aparecem num bloco no topo; "não informado" aparece escrito, nunca como R$ 0,00.
@@ -75,7 +75,7 @@
 1. **Teste A do documento:** venda 10.000, deduções 500 (5%), CMV 6.000, variáveis 500: receita líquida 9.500, lucro bruto 3.500, contribuição 3.000, markup 66,67%, margem de contribuição 30% (Task 2).
 2. **Dedução e regime não informados:** a linha sai "não informado", as seguintes saem marcadas, e nada aparece como zero; lucro líquido "não informado" (Task 2).
 3. **Nada contado duas vezes:** a compra de mercadoria não vira despesa na competência, o recebimento de fiado não vira receita de novo, a diferença de caixa não entra duas vezes, e o frete e a taxa de uma venda caem no mês da venda (Task 2 e Task 3).
-4. **Mês fechado:** a DRE de um mês com o resultado fechado não muda quando um dado do mês muda direto no banco; reabrir mostra o número novo; um retrato `formato: 1` cai no vivo com a lacuna (Task 2).
+4. **Mês fechado:** a DRE de um mês com o resultado fechado não muda quando um dado do mês muda direto no banco; reabrir mostra o número novo; um retrato sem `dre` cai no vivo com a lacuna (Task 2).
 5. **Escopo e permissão:** a loja de outra empresa não entra na DRE da empresa; quem vê só uma loja não lê a consolidada nem a da empresa (403); o bloco "sem loja" só aparece na empresa e na consolidada (Task 2).
 
 ---
@@ -97,9 +97,9 @@
   - isolamento: outra conta não vê nada.
 - [ ] Rode, veja falhar, implemente, veja passar. `tsc`, `lint`, `check`, `test:docs-api`. Relate.
 
-### Task 2: DRE de competência, retrato formato 2 e o teste A (C122, C123, C125)
+### Task 2: DRE de competência, a DRE no retrato e o teste A (C122, C123, C125)
 
-**Files:** `src/lib/emporio/dre.ts` (novo: a função pura das linhas), `src/lib/actions/emporio-dre.ts` (novo: fatos de competência, leitura, origem), `src/lib/actions/emporio-resultado.ts` (exportar o que a DRE reaproveita), `src/lib/actions/emporio-fechamentos.ts` (retrato `formato: 2`), as rotas `results/dre` e `results/dre/origin`.
+**Files:** `src/lib/emporio/dre.ts` (novo: a função pura das linhas), `src/lib/actions/emporio-dre.ts` (novo: fatos de competência, leitura, origem), `src/lib/actions/emporio-resultado.ts` (exportar o que a DRE reaproveita), `src/lib/actions/emporio-fechamentos.ts` (retrato `formato: 2`), as rotas `result/dre` e `result/dre/origin` (ao lado da rota `result` existente).
 
 **Test:** `scripts/m182-emporio-dre-competencia.test.ts` (`test:m182`).
 
@@ -112,7 +112,7 @@
   - **sem dupla contagem:** compra de mercadoria paga no mês não aparece nas despesas; recebimento de fiado não muda a receita; o frete pago de uma venda de novembro com vencimento em dezembro cai em novembro;
   - **subcentros:** a linha 13 traz os subcentros com o nome do pai, e a soma deles fecha com a linha;
   - **escopo:** a empresa B não entra na DRE da A; o bloco "sem loja" entra na empresa e na consolidada e não na loja; quem vê só uma loja recebe 403 na consolidada;
-  - **mês fechado:** fechar o resultado de novembro grava `formato: 2` com `dre`; mudar no banco o `unit_cost` de um item de novembro não muda a DRE de novembro; reabrir muda; um retrato `formato: 1` dá o número vivo com a lacuna;
+  - **mês fechado:** fechar o resultado de novembro grava `dre.versao === 2` (o `formato` segue 1); mudar no banco o `unit_cost` de um item de novembro não muda a DRE de novembro; reabrir muda; um retrato sem `dre` dá o número vivo com a lacuna;
   - **origem:** a origem da linha 13 lista os lançamentos dela;
   - o quadro da aba Resultado não muda (rode as `m178`, `m179` e as suítes do Resultado).
 - [ ] Rode, veja falhar, implemente, veja passar. `tsc`, `lint`, `check`, `test:docs-api`. Relate.
