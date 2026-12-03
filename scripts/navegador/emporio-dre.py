@@ -181,7 +181,10 @@ confere("clicou em Exportar planilha", clicar("Exportar planilha"))
 csv = esperar(lambda: js("window.__csv ? window.__csv.text() : null"), 15) or ""
 confere("o CSV comeca pelo cabecalho Linha;Valor;Percentual", csv.lstrip(chr(0xFEFF)).startswith("Linha;Valor;Percentual"), csv[:80])
 confere("o CSV traz o valor bruto com virgula e sem milhar", "Valor bruto;1500,00;" in csv, csv[:300])
-confere("o CSV traz a deducao como 'não informado'", "Deduções sobre a venda: não informado (sem a dedução);não informado;" in csv or "Deduções sobre a venda: não informado;não informado;" in csv, [l for l in csv.splitlines() if "Deduções" in l])
+linhas_csv = csv.splitlines()
+confere("o CSV traz a deducao como 'não informado', sem a marca (a linha da deducao nao leva)", "(-) Deduções sobre a venda: não informado;não informado;" in linhas_csv, [l for l in linhas_csv if "Deduções" in l])
+confere("o CSV traz uma linha completa com valor e percentual", "Valor bruto;1500,00;100,00" in linhas_csv and "Lucro bruto (sem a dedução);900,00;60,00" in linhas_csv, linhas_csv[:12])
+confere("o CSV traz o valor negativo com sinal e vírgula", "(+/-) Resultado financeiro (sem a dedução);-50,00;-3,33" in linhas_csv, [l for l in linhas_csv if "financeiro" in l])
 confere("o CSV traz os subcentros recuados", "    Ocupação > Aluguel;300,00;" in csv, [l for l in csv.splitlines() if "Aluguel" in l])
 
 # --- 5. Caixa ---------------------------------------------------------------------------------------------------------
@@ -197,6 +200,11 @@ ordem = ordem_das_linhas()
 confere("'Entre empresas' vem depois do resultado de caixa", "entre_empresas" in ordem and ordem.index("entre_empresas") == ordem.index("resultado_caixa") + 1, ordem)
 confere("'Entre empresas' esta separado, sob 'Fora do resultado'", js("(() => { const s = document.querySelector('main tr[data-separador=\"fora-do-resultado\"]'); const e = document.querySelector('main tr[data-linha=\"entre_empresas\"]'); return !!s && !!e && s.nextElementSibling === e; })()") is True)
 confere("a nota da DRE vale tambem em caixa", NOTA_DA_DRE in texto_do_main())
+js("(() => { window.__csv = null; const o = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { window.__csv = b; return o(b); }; return 1; })()")
+confere("clicou em Exportar planilha em caixa", clicar("Exportar planilha"))
+csv_caixa = esperar(lambda: js("window.__csv ? window.__csv.text() : null"), 15) or ""
+linhas_caixa = csv_caixa.splitlines()
+confere("o CSV de caixa marca a linha Entre empresas como fora do resultado", any(l.startswith("Entre empresas (fora do resultado);") for l in linhas_caixa), [l for l in linhas_caixa if "Entre" in l])
 confere("em caixa nao ha a marca nem a lacuna de deducao", quantas_marcas() == 0 and "Dedução sobre a venda" not in texto_do_main(), quantas_marcas())
 
 # --- 6. Escopo: uma empresa ---------------------------------------------------------------------------------------------
@@ -247,6 +255,13 @@ confere("o cartao da Um passa a mostrar a regra que vale hoje", bool(esperar(lam
 confere("a vigencia aparece na lista, a partir do dia 1", js("!!document.querySelector('#resultados [data-vigencia=\"" + hoje.replace(day=1).isoformat() + "\"]')") is True, secao_resultados()[:600])
 sr = secao_resultados()
 confere("a Dois segue a definir", sr.count("Regime e dedução: " + A_DEFINIR) == 1, sr.count("Regime e dedução: " + A_DEFINIR))
+# Uma vigencia gravada como "nao informado" e sem deducao e o neutro da C127: nao e regra vigente.
+neutra = api("PUT", "/api/v1/emporio/settings/tax-regimes", {"company_id": empresas().get("DR Empresa Dois", ""), "valid_from": hoje.replace(day=1).isoformat(), "regime": "nao_informado", "sales_deduction_pct": None})
+confere("grava para a Dois uma vigencia 'nao informado' sem deducao", neutra["status"] == 200, str(neutra)[:200])
+ir(CONFIG)
+esperar(lambda: "Resultados" in secao_resultados(), 120)
+sr = secao_resultados()
+confere("a vigencia neutra da Dois continua mostrando 'a definir', nao 'Vale hoje'", sr.count("Regime e dedução: " + A_DEFINIR) == 1 and sr.count("Vale hoje:") == 1, sr[:700])
 
 # --- 9. A DRE sem a marca -----------------------------------------------------------------------------------------------
 passo("9. A DRE da empresa Um mostra a receita liquida sem a marca")

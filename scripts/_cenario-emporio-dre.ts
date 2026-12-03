@@ -14,7 +14,8 @@ import { abrirTurnoDeTeste } from "./_emporio-turno";
  *
  *   empresa "DR Empresa Um", loja "DR Loja Um": uma venda de 100 kg a R$ 10,00 (R$ 1.000,00, custo R$ 4,00 o quilo),
  *     paga no PIX; mais dois lancamentos de despesa fixa vencendo hoje, no grupo "Ocupacao":
- *     Aluguel R$ 300,00 e Energia R$ 100,00 (despesas fixas R$ 400,00 na DRE)
+ *     Aluguel R$ 300,00 e Energia R$ 100,00 (despesas fixas R$ 400,00 na DRE); e uma despesa financeira de R$ 50,00
+ *     (juros do banco), que deixa o resultado financeiro NEGATIVO (-50,00) para o CSV provar o formato do negativo
  *   empresa "DR Empresa Dois", loja "DR Loja Dois": uma venda de 50 kg a R$ 10,00 (R$ 500,00), paga no PIX
  *
  * Os dois dias de venda e de vencimento sao HOJE (Brasilia), porque a DRE abre no mes de hoje.
@@ -145,6 +146,8 @@ async function main() {
   const grupo = await criarCentro("Ocupação", raiz.id);
   const aluguel = await criarCentro("Aluguel", grupo);
   const energia = await criarCentro("Energia", grupo);
+  const juros = await criarCentro("Juros bancários", raiz.id);
+  exigir(await centros.classificarCentroAction(db, ator, juros, { valid_from: "2020-01-01", behavior: "variavel", nature: "financeira" }), "classificacao dos juros");
   for (const id of [aluguel, energia]) {
     exigir(await centros.classificarCentroAction(db, ator, id, { valid_from: "2020-01-01", behavior: "fixo", nature: "operacional" }), "classificacao");
   }
@@ -164,6 +167,7 @@ async function main() {
     });
   await lancar(aluguel, 300, "Aluguel do mês");
   await lancar(energia, 100, "Conta de energia");
+  await lancar(juros, 50, "Juros do banco");
 
   console.log("Conta:", t.id, "Empresas:", empresa1.id, empresa2.id, "Lojas:", loja1, loja2, "(hoje:", hojeStr + ")");
   await prisma.$disconnect();

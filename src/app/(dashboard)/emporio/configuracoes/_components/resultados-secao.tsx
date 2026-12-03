@@ -25,7 +25,11 @@ function diasPorExtenso(dias: number[]): string {
   return nomes.length === 1 ? nomes[0] : `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`;
 }
 
+/** Uma vigência gravada como "não informado" e sem dedução é o neutro da C127: não é regra vigente. */
+const ehNeutra = (v: { regime: string; sales_deduction_pct: number | null }) => v.regime === "nao_informado" && v.sales_deduction_pct === null;
+
 function textoDaVigencia(v: { regime: string; sales_deduction_pct: number | null }): string {
+  if (ehNeutra(v)) return A_DEFINIR;
   const regime = NOME_DO_REGIME[v.regime] ?? v.regime;
   return `${regime}, ${v.sales_deduction_pct === null ? "dedução não informada" : `dedução de ${pctTexto(v.sales_deduction_pct)}`}`;
 }
@@ -83,7 +87,7 @@ export function ResultadosSecao({
                     <div className="space-y-0.5">
                       <h4 className="font-medium text-texto">{e.name}</h4>
                       <p className="text-sm text-texto-secundario" data-vigente>
-                        {vigente ? `Vale hoje: ${textoDaVigencia(vigente)}.` : `Regime e dedução: ${A_DEFINIR}.`}
+                        {vigente && !ehNeutra(vigente) ? `Vale hoje: ${textoDaVigencia(vigente)}.` : `Regime e dedução: ${A_DEFINIR}.`}
                       </p>
                     </div>
                     <ResultadosRegimeForm empresa={e} meses={meses} mesDeHoje={mesDeHoje} vigente={vigente} />
