@@ -309,6 +309,17 @@ async function main() {
     const eCancelar = await avulsa(lojaA, diaDoMesPassado, 100);
     const eDeB = await avulsa(lojaB, diaDoMesPassado, 100);
     const dirNovId = dirNov.ok ? (dirNov.data as Dado).entry_id : "";
+    // Correção 1 (item 3): uma despesa fixa que começa no mês passado, com uma mudança de valor registrada, ainda sem
+    // aplicar. Nasce antes de o resultado fechar (depois, criar uma fixa em novembro recusa).
+    const fixaVig = await Dp.criarDespesaFixaAction(db, dono, {
+      name: `Aluguel vigente M175 ${(seq += 1)}`, amount: 100, due_day: 10, split_kind: "valor", splits: [{ establishment_id: lojaA, value: 100 }],
+      starts_on: diaUtc(`${mesPassado}-01`), cost_center_id: despesa,
+    } as Dado);
+    const fixaVigId = fixaVig.ok ? ((fixaVig.data as Dado).id as string) : "";
+    const mv = await Dp.mudarValorDaDespesaFixaAction(db, dono, fixaVigId, { amount: 150, effective_from: `${mesPassado}-01`, reason: "Reajuste M175" });
+    check("a despesa fixa de novembro e a mudança de valor nascem antes do fechamento do resultado", fixaVig.ok && mv.ok, j({ fixaVig, mv }));
+    const ocNov = (await P.fixedExpenseOccurrence.findFirst({ where: { template_id: fixaVigId, period: diaUtc(`${mesPassado}-01`) } })) as Dado;
+    const ocAtual = (await P.fixedExpenseOccurrence.findFirst({ where: { template_id: fixaVigId, period: diaUtc(`${mesAtualTxt}-01`) } })) as Dado;
     await P.emporioPeriodClose.create({ data: { tenant_id: t.id, company_id: empA.id, month: mesPassado, kind: "economico", closed_at: new Date(), snapshot: {} } });
 
     const ad1 = await Dp.adiarVencimentoContaAction(db, dono, { entry_id: eVencida, due_date: diaUtc(hojeStr) });
@@ -358,6 +369,77 @@ async function main() {
 
     const pEco = await pagar([eVencida]);
     check("com só o resultado fechado, pagar hoje a conta vencida em novembro passa (os tipos são independentes)", pEco.ok, j(pEco));
+
+    // Correção 1, item 3: aplicar o valor vigente numa conta pendente de novembro, com o resultado de novembro fechado.
+    const av = await Dp.aplicarValorVigenteAction(db, dono, fixaVigId, { occurrence_id: ocNov?.id });
+    check("aplicar o valor vigente à conta pendente de novembro (resultado fechado): PERIODO_FECHADO em occurrence_id", fechada(av, "occurrence_id"), j(av));
+    const contaNov = (await entrada(ocNov?.financial_entry_id)) as Dado;
+    check("e o valor da conta de novembro não mudou", Number(contaNov.amount) === 100, j(contaNov));
+    const avOk = await Dp.aplicarValorVigenteAction(db, dono, fixaVigId, { occurrence_id: ocAtual?.id });
+    check("aplicar o valor vigente à conta do mês aberto passa", avOk.ok && Number((await entrada(ocAtual?.financial_entry_id)).amount) === 150, j(avOk));
+
+    // ------------------------------------------------------------------ seção 10: encontro entre empresas e a empresa que não fechou
+    console.log("\nSeção 10 (Correção 1): encontro entre empresas, devolução e encontro da empresa que não fechou");
+    const emprestimo = async (de: string, para: string, valor: number) => {
+      const r = await Ee.transferirEntreEmpresasAction(db, dono, {
+        operation_key: chave("emp10"), from_bank_account_id: de, to_bank_account_id: para, amount: valor, obrigacao_de_devolver: true,
+        parcelas: [{ due_date: hojeStr, amount: valor }],
+      });
+      if (!r.ok) throw new Error(`empréstimo: ${j(r)}`);
+      return r.data;
+    };
+    const emp1 = await emprestimo(contaA, contaB, 200);
+    const emp2 = await emprestimo(contaB, contaA, 200);
+    const aReceberA = emp1.receivable_ids[0] as string;
+    const aPagarA = emp2.payable_ids[0] as string;
+    const compensarEE = (extra: Dado = {}) =>
+      Enc.compensarEntreEmpresasAction(db, dono, {
+        operation_key: chave("ee"), company_id: empA.id, counterparty_company_id: empB.id,
+        receivables: [{ entry_id: aReceberA, amount: 100 }], payables: [{ entry_id: aPagarA, amount: 100 }], ...extra,
+      });
+    const offsets = () => P.emporioOffset.count({ where: { tenant_id: t.id, kind: "entre_empresas" } }) as Promise<number>;
+    const o0 = await offsets();
+    const ee1 = await compensarEE({ occurred_on: diaDoMesPassado });
+    check("encontro entre empresas com o mês fechado só na A (a que pede): PERIODO_FECHADO em occurred_on", fechada(ee1, "occurred_on"), j(ee1));
+    await reabrirA();
+    const fechamentoB = await P.emporioPeriodClose.create({
+      data: { tenant_id: t.id, company_id: empB.id, month: mesPassado, kind: "financeiro", closed_at: new Date(), snapshot: {} },
+    });
+    const ee2 = await compensarEE({ occurred_on: diaDoMesPassado });
+    check("encontro entre empresas com o mês fechado só na B (a contraparte): PERIODO_FECHADO em occurred_on", fechada(ee2, "occurred_on"), j(ee2));
+    await P.emporioPeriodClose.update({ where: { id: fechamentoB.id }, data: { reopened_at: new Date(), reopen_reason: "fim do caso" } });
+    await refecharA();
+    check("e nenhum encontro nem baixa foi gravado nos dois casos", (await offsets()) === o0 && (await baixasDe(aReceberA)) === 0 && (await baixasDe(aPagarA)) === 0);
+    const ee3 = await compensarEE();
+    check("o mesmo encontro com a data de hoje (mês aberto) passa", ee3.ok && (await baixasDe(aReceberA)) === 1, j(ee3));
+
+    // A empresa B (e C) seguem livres com o mês fechado só na A.
+    const cliB = await P.emporioCustomer.create({ data: { tenant_id: t.id, name: "M175 Bia", phone: "(65) 99999-1234", document: "987.654.321-00" } });
+    const fornB = await P.emporioSupplier.create({ data: { tenant_id: t.id, kind: "externo", name: "M175 Bia ME", document: "98765432100" } });
+    const recB = await Rc.criarContaAReceberAction(db, dono, {
+      establishment_id: lojaB, cost_center_id: receita, description: "Título B M175", amount: 100, issued_on: diaUtc(hojeStr),
+      parcelas: [{ amount: 100, due_date: diaUtc(hojeStr) }], customer_id: cliB.id,
+    } as Dado);
+    if (!recB.ok) throw new Error(`título B: ${j(recB)}`);
+    const tRecB = recB.data.entries[0].id as string;
+    const tPagB = await avulsa(lojaB, hojeStr, 100, { emporio_supplier_id: fornB.id });
+    // A emissão de um título é o created_at: volta dois meses para a data de novembro não ser anterior a ela.
+    for (const id of [tRecB, tPagB]) await P.financialEntry.update({ where: { id }, data: { created_at: meioDia(`${M.textoDoMes(M.somarMeses(atual, -2))}-10`) } });
+    const encB = await Enc.compensarClienteFornecedorAction(db, dono, {
+      operation_key: chave("encB"), company_id: empB.id, customer_id: cliB.id, supplier_id: fornB.id,
+      receivables: [{ entry_id: tRecB, amount: 100 }], payables: [{ entry_id: tPagB, amount: 100 }], occurred_on: diaDoMesPassado,
+    });
+    check("empresa B (mês aberto) faz encontro com a data do mês passado, com o mês fechado só na A: passa", encB.ok && (await baixasDe(tRecB)) === 1, j(encB));
+
+    const empC = await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: "Terceira M175" } });
+    const contaC = await mkConta("Conta C", empC.id);
+    const emp3 = await emprestimo(contaB, contaC, 100);
+    await P.cashTransfer.update({ where: { id: emp3.transfer_id }, data: { created_at: meioDia(`${M.textoDoMes(M.somarMeses(atual, -2))}-10`) } });
+    const devBC = await Ee.devolverEntreEmpresasAction(db, dono, {
+      operation_key: chave("devBC"), payable_entry_id: emp3.payable_ids[0] as string, amount: 50, from_bank_account_id: contaC, to_bank_account_id: contaB,
+      occurred_on: diaDoMesPassado,
+    });
+    check("devolução entre B e C com a data do mês passado, com o mês fechado só na A: passa", devBC.ok && (await baixasDe(emp3.payable_ids[0] as string)) === 1, j(devBC));
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));
