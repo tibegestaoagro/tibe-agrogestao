@@ -140,6 +140,25 @@ async function main() {
     const vazio = await ler("all", "");
     check("company_id vazio é o mesmo que sem", vazio.ok && vazio.data.sales === 450);
 
+    // Crédito pago ao franqueado sem loja: chega à empresa pela conta bancária de onde saiu; sem conta, fica fora do filtro.
+    const contaA = await P.bankAccount.create({ data: { tenant_id: t.id, name: `Conta A M184 ${stamp}`, company_id: empA.id } });
+    const contaB = await P.bankAccount.create({ data: { tenant_id: t.id, name: `Conta B M184 ${stamp}`, company_id: empB.id } });
+    const franqueado = await P.emporioFranchisee.create({ data: { tenant_id: t.id, name: `M184 franqueado ${stamp}`, phone: "(65) 99999-0000" } });
+    const pagar = (valor: number, conta: string | null) =>
+      P.emporioFranchiseePayment.create({
+        data: { tenant_id: t.id, franchisee_id: franqueado.id, amount: valor, paid_at: em("15"), establishment_id: null, bank_account_id: conta, operation_key: chave("fr"), created_by_user_id: owner.id },
+      });
+    await pagar(30, contaA.id);
+    await pagar(20, contaB.id);
+    await pagar(7, null);
+    const pagoDe = (v: Dado) => v.data.franchisee_credit.paid;
+    const credTodas = await ler("all");
+    check("sem company_id o crédito pago sem loja soma todos (30 + 20 + 7), como sempre", credTodas.ok && pagoDe(credTodas) === 57, String(credTodas.data?.franchisee_credit?.paid));
+    const credA = await ler("all", empA.id);
+    check("com a empresa A, só o pago por conta da A (30)", credA.ok && pagoDe(credA) === 30, String(credA.data?.franchisee_credit?.paid));
+    const credB = await ler("all", empB.id);
+    check("com a empresa B, só o pago por conta da B (20); sem conta fica fora do filtro", credB.ok && pagoDe(credB) === 20, String(credB.data?.franchisee_credit?.paid));
+
     // ------------------------------------------------------------------ seção 2
     console.log("\nSeção 2: mês fechado da A: o filtro vale para loja congelada e viva");
     const fe = await Fech.fecharMesEconomicoAction(db, ator, { company_id: empA.id, month: mesPassado });

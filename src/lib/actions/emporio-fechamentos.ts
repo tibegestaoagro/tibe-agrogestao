@@ -251,7 +251,8 @@ async function montarRetratoEconomico(
     month: textoDoMes(mes),
     company: empresa,
     formato: 1,
-    dre: await fatosParaORetrato(db, empresa.id, lojas, mes),
+    // A DRE grava também as lojas arquivadas da empresa; o quadro (a lista de lojas acima) segue só com as ativas.
+    dre: await fatosParaORetrato(db, empresa.id, await db.establishment.findMany({ where: { company_id: empresa.id }, select: { id: true }, orderBy: { name: "asc" } }), mes),
     lojas: apuradas.map((a) => ({ establishment_id: a.loja.id, name: a.loja.name, apuracao: a.apuracao })),
     resumo: { lojas: resumoLojas, total: apuradas.length === 0 ? { sales: 0, margin: 0, fixed_expenses: 0, losses: 0, result: 0 } : await resumoDe(apuradas) },
     pendencias: {

@@ -581,6 +581,8 @@ type Visao = {
   todas: boolean;
   mes: MesCivil;
   janela: Janela;
+  /** Filtro Empresa (C126), só na visão somada. */
+  empresaId?: string;
 };
 
 /** O que as três leituras do Resultado validam igual: papel, loja (ou "all") e mês. */
@@ -618,7 +620,7 @@ async function lerVisao(db: TenantPrismaClient, ator: Ator, input: ResultadoInpu
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     });
-    return ok({ lojas, todas: true, mes, janela });
+    return ok({ lojas, todas: true, mes, janela, ...(empresaId ? { empresaId } : {}) });
   }
 
   const loja = await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true, name: true } });
@@ -635,7 +637,7 @@ export async function resultadoDaLojaAction(
 ): Promise<ActionResult<ResultadoDaLojaView>> {
   const visao = await lerVisao(db, ator, input);
   if (!visao.ok) return visao;
-  const { lojas, todas, mes, janela } = visao.data;
+  const { lojas, todas, mes, janela, empresaId } = visao.data;
 
   const congeladas = await lerCongeladas(db, lojas, mes);
   const apuradas: ApuradaDaLoja[] = [];
@@ -649,7 +651,7 @@ export async function resultadoDaLojaAction(
       apuradas.push({ loja: l, apuracao: await apurarLoja(db, l.id, mes, janela) });
     }
   }
-  const quadro = await montarQuadro(apuradas, { todas, mes, janela }, db);
+  const quadro = await montarQuadro(apuradas, { todas, mes, janela, empresaId }, db);
   quadro.frozen = frozen;
   return ok(quadro);
 }
@@ -713,7 +715,7 @@ export type ApuradaDaLoja = { loja: { id: string; name: string }; apuracao: Apur
  */
 export async function montarQuadro(
   apuradas: ApuradaDaLoja[],
-  ctx: { todas: boolean; mes: MesCivil; janela: Janela },
+  ctx: { todas: boolean; mes: MesCivil; janela: Janela; empresaId?: string },
   db: TenantPrismaClient,
 ): Promise<ResultadoDaLojaView> {
   const { todas, mes, janela: mesJanela } = ctx;
@@ -752,7 +754,13 @@ export async function montarQuadro(
   let creditoPagoCent = m.creditoPagoCent;
   if (todas) {
     const semLoja = await db.emporioFranchiseePayment.findMany({
-      where: { establishment_id: null, canceled_at: null, paid_at: { gte: mesJanela.de, lt: mesJanela.ate } },
+      where: {
+        establishment_id: null,
+        canceled_at: null,
+        paid_at: { gte: mesJanela.de, lt: mesJanela.ate },
+        // Com o filtro Empresa, o pagamento sem loja chega à empresa pela conta bancária de onde saiu; sem conta, fica de fora.
+        ...(ctx.empresaId ? { bank_account: { company_id: ctx.empresaId } } : {}),
+      },
       select: { amount: true },
     });
     creditoPagoCent += semLoja.reduce((s, p) => s + centavos(decToNum(p.amount) ?? 0), 0);

@@ -359,8 +359,8 @@ async function carregar(db: TenantPrismaClient, ator: Ator, input: DreInput): Pr
   if (scope !== "loja" && visiveis) {
     return fail("FORBIDDEN", "Só o dono, o gerente geral e o financeiro veem a DRE da empresa e a consolidada.", 403, "scope");
   }
+  // Na competência as lojas arquivadas entram: o que elas venderam num mês aberto continua sendo da empresa (como no caixa).
   const todasAsLojas = await db.establishment.findMany({
-    where: { archived_at: null },
     select: { id: true, name: true, company_id: true },
     orderBy: { name: "asc" },
   });
@@ -445,6 +445,27 @@ async function carregar(db: TenantPrismaClient, ator: Ator, input: DreInput): Pr
   const gaps: DreGap[] = [];
   if (antesDaDre > 0) {
     gaps.push({ key: "mes_fechado_antes_da_dre", message: "Mês fechado antes da DRE: números calculados agora.", count: antesDaDre });
+  }
+  if (scope === "consolidada") {
+    // Lançamento sem loja e sem empresa não pertence a nenhuma DRE de empresa: fica fora das linhas, mas a lacuna avisa.
+    const orfaos = await db.financialEntry.findMany({
+      where: {
+        related_module: "emporio",
+        status: { not: "cancelled" },
+        establishment_id: null,
+        emporio_company_id: null,
+        due_date: { gte: primeiroDia(de), lt: primeiroDia(somarMeses(ate, 1)) },
+      },
+      select: { amount: true },
+    });
+    if (orfaos.length > 0) {
+      gaps.push({
+        key: "lancamentos_sem_empresa",
+        message: "Há lançamentos do Empório sem loja e sem empresa no período: eles não entram nas linhas.",
+        count: orfaos.length,
+        total: orfaos.reduce((t, e) => t + centavos(decToNum(e.amount) ?? 0), 0) / 100,
+      });
+    }
   }
   return ok({ scope, regime, from: textoDoMes(de), to: textoDoMes(ate), meses, lojas, fatos, fatosDeCaixa: [], deducoes, gaps, classificador });
 }

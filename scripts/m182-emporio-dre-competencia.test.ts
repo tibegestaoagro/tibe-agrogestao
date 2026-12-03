@@ -432,6 +432,46 @@ async function main() {
     const o6 = await Dre.lerOrigemDaLinhaDaDreAction(db, gestor, { scope: "empresa", id: empC.id, from: m1, to: m1, regime: "competencia", line: "despesas_fixas" });
     check("a origem respeita o escopo (403 para quem vê só uma loja)", recusou(o6, 403, "scope"), j(o6));
 
+    // ------------------------------------------------------------------ seção 9: correções do juiz
+    console.log("\nSeção 10: loja arquivada, tributo não lançado e lançamento sem empresa");
+    const empArq = await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: "Empresa Arq M182" } });
+    const LA = await mkLoja("Loja Arq", empArq.id);
+    const precoArq = await Cat.definirPrecoAction(db, dono, { establishment_id: LA.loja, presentation_id: pres.data.id, price: 10 });
+    const impArq = await Est.implantarEstoqueAction(db, dono, { establishment_id: LA.loja, emporio_product_id: prod.data.id, sealed: [], loose_qty: 5000, unit_cost: 6 });
+    if (!precoArq.ok || !impArq.ok) throw new Error(`loja arquivada: ${j([precoArq, impArq])}`);
+    const turnoArq = await abrirTurnoDeTeste(db, dono, LA.loja);
+    await vender(LA, turnoArq, { qtd: 2 });
+    check("a loja arquivada vende 20 em m1 (a consolidada soma 11.060 com ela)", valor(await dreOk("consolidada", undefined, m1), "valor_vendido") === 11060);
+    await P.establishment.update({ where: { id: LA.loja }, data: { archived_at: new Date() } });
+    const arqCons = await dreOk("consolidada", undefined, m1);
+    const arqEmp = await dreOk("empresa", empArq.id, m1);
+    const arqLoja = await dreOk("loja", LA.loja, m1);
+    check("arquivada a loja, a consolidada e a empresa do mês seguem com a venda dela", valor(arqCons, "valor_vendido") === 11060 && valor(arqEmp, "valor_vendido") === 20, j([valor(arqCons, "valor_vendido"), valor(arqEmp, "valor_vendido")]));
+    check("e quem a alcança lê a loja arquivada no escopo loja", valor(arqLoja, "valor_vendido") === 20 && valor(arqLoja, "cmv") === 12, j([valor(arqLoja, "valor_vendido"), valor(arqLoja, "cmv")]));
+    const fArq = await Fe.fecharMesEconomicoAction(db, dono, { company_id: empArq.id, month: m1 });
+    const snapArq = fArq.ok ? ((await P.emporioPeriodClose.findFirstOrThrow({ where: { tenant_id: t.id, company_id: empArq.id, month: m1, kind: "economico", reopened_at: null } })).snapshot as Dado) : null;
+    check("o retrato grava a loja arquivada na DRE (e o quadro segue sem ela)", fArq.ok && snapArq?.dre?.lojas?.length === 1 && snapArq.dre.lojas[0].establishment_id === LA.loja && snapArq.lojas.length === 0, j([fArq, snapArq?.dre?.lojas?.length, snapArq?.lojas?.length]));
+    check("fechado, a DRE da empresa arquivada lê o fato gravado (vendido 20)", valor(await dreOk("empresa", empArq.id, m1), "valor_vendido") === 20);
+
+    check("lucro presumido sem tributo lançado emite a lacuna (empresa A, 5%)", temGap(a1, "tributos_nao_lancados") && /nenhum tributo lançado/.test(a1.gaps.find((g: Dado) => g.key === "tributos_nao_lancados").message), j(a1.gaps));
+    check("com o tributo lançado (empresa C), a lacuna não sai", !temGap(c1, "tributos_nao_lancados"), j(c1.gaps));
+    const simples = await Cfg.salvarRegimeAction(db, dono, { company_id: empB.id, valid_from: "2020-01-01", regime: "simples_nacional", sales_deduction_pct: 4 });
+    check("cadastra o Simples Nacional na empresa B", simples.ok, j(simples));
+    const bSimples = await dreOk("empresa", empB.id, m1);
+    check("no Simples não emite a lacuna (o tributo está na dedução) e o lucro líquido é calculado", !temGap(bSimples, "tributos_nao_lancados") && valor(bSimples, "lucro_liquido") !== null && valor(bSimples, "deducoes") === 40, j([bSimples.gaps, valor(bSimples, "lucro_liquido"), valor(bSimples, "deducoes")]));
+
+    await lanc({ centro: nAClassificar, valor: 77, dia: `${m1}-23`, loja: null, empresa: null, desc: "Sem loja e sem empresa" });
+    await lanc({ centro: nAClassificar, valor: 50, dia: `${m1}-23`, loja: null, empresa: null, desc: "Cancelado", status: "cancelled" });
+    await lanc({ centro: nAClassificar, valor: 30, dia: `${m2}-23`, loja: null, empresa: null, desc: "Em outro mês" });
+    const orf = await dreOk("consolidada", undefined, m1);
+    const gOrf = orf.gaps.find((g: Dado) => g.key === "lancamentos_sem_empresa");
+    check("a consolidada emite a lacuna com a contagem e o total (1 lançamento, 77; o cancelado e o de outro mês ficam de fora)", gOrf?.count === 1 && gOrf?.total === 77, j(orf.gaps));
+    check("e o lançamento sem empresa não entra em nenhuma linha", valor(orf, "sem_classificacao") === 135, String(valor(orf, "sem_classificacao")));
+    const orfEmp = await dreOk("empresa", empC.id, m1);
+    const orfLoja = await dreOk("loja", C.loja, m1);
+    check("a lacuna sai só na consolidada (nem na empresa nem na loja)", !temGap(orfEmp, "lancamentos_sem_empresa") && !temGap(orfLoja, "lancamentos_sem_empresa"));
+    check("a consolidada de m2 conta o do outro mês", (await dreOk("consolidada", undefined, m2)).gaps.find((g: Dado) => g.key === "lancamentos_sem_empresa")?.total === 30);
+
     // ------------------------------------------------------------------ seção 8: rotas
     console.log("\nSeção 8: as rotas");
     const tokDono = String(((await (await rotaTok.POST(new Request("http://localhost/api/v1/auth/token", {

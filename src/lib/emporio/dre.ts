@@ -377,12 +377,14 @@ export function montarLinhasDaDre(fatos: FatosDaDre[], ctx: ContextoDaDre): DreV
   const regraDe = (x: FatosDaDre) => ctx.deducoes.find((d) => d.company_id === x.company_id && d.mes === x.mes);
   let deducaoInformada = true;
   let regimeInformado = true;
+  let regimeComTributo = false;
   let deducoesCent = 0;
   for (const x of fatos) {
     const r = regraDe(x);
     if (!r || r.pct === null) deducaoInformada = false;
     else deducoesCent += Math.round(Number((((x.brutoCent - x.descontosCent - x.devolvidoCent) * r.pct) / 100).toPrecision(12)));
     if (!r || r.regime === "nao_informado") regimeInformado = false;
+    if (r && (r.regime === "lucro_presumido" || r.regime === "lucro_real")) regimeComTributo = true;
   }
 
   const receitaLiquidaCent = vendidoCent - (deducaoInformada ? deducoesCent : 0);
@@ -487,6 +489,13 @@ export function montarLinhasDaDre(fatos: FatosDaDre[], ctx: ContextoDaDre): DreV
   if (semCusto > 0) gaps.push({ key: "perda_sem_custo", message: "Perdas sem custo conhecido, contadas como zero.", count: semCusto });
   if (!deducaoInformada) gaps.push({ key: "deducao_nao_informada", message: "Dedução sobre a venda não informada: as linhas seguintes saem sem a dedução." });
   if (!regimeInformado) gaps.push({ key: "regime_nao_informado", message: "Regime de impostos não informado: o lucro líquido não é calculado." });
+  // O Simples não entra: o tributo dele já está na dedução sobre a venda.
+  if (regimeComTributo && tributosCent === 0) {
+    gaps.push({
+      key: "tributos_nao_lancados",
+      message: "Regime com tributo sobre o lucro, mas nenhum tributo lançado no período: o lucro líquido sai sem ele.",
+    });
+  }
 
   return {
     scope: ctx.scope,
