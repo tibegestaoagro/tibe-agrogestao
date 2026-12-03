@@ -742,6 +742,15 @@ export const GROUPS: Group[] = [
 { "data": { "id": "cl..." }, "meta": {} }`,
       },
       {
+        method: "PATCH",
+        path: "/api/v1/emporio/team/:userId/close-permissions",
+        auth: "Sessão · emporio:write · só o dono (403 `FORBIDDEN` para os demais, inclusive o gerente geral)",
+        description: "Entrega 6a (C105, C112): diz quais das quatro permissões de fechar e reabrir mês o Financeiro NÃO tem. Corpo: `denied`, lista com `fechar_financeiro`, `reabrir_financeiro`, `fechar_economico` e `reabrir_economico` (valor desconhecido: 422 `denied`); lista vazia devolve as quatro. Todo Financeiro nasce com as quatro. O alvo precisa ser Financeiro: outra função devolve 409 `NOT_FINANCEIRO`. Dono como alvo: 403; usuário inexistente ou de outra conta: 404. O Dono sempre pode fechar e reabrir, e os outros papéis nunca. Registra `equipe.permissoes_fechamento` no Histórico (só quando algo mudou). `GET /api/v1/emporio/team` traz `emporio_close_denied` em cada pessoa.",
+        request: `{ "denied": ["reabrir_financeiro"] }`,
+        response: `200
+{ "data": { "id": "cl...", "denied": ["reabrir_financeiro"] }, "meta": {} }`,
+      },
+      {
         method: "PUT",
         path: "/api/v1/me/emporio-pin",
         auth: "Sessão (sem módulo) · só o dono, o gerente geral e o gestor do Empório (403 `FORBIDDEN`)",

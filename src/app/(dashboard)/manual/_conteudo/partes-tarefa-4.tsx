@@ -338,6 +338,40 @@ export function ParteDeDinheiro() {
         </Chamada>
       </Tarefa>
 
+      <Subtitulo id="fechamento-do-mes">Fechamento do mês</Subtitulo>
+      <Tarefa
+        paraQueServe="Travar o financeiro de um mês que já terminou, empresa por empresa, para ninguém mexer no dinheiro dele sem querer. É só do Dono e do Financeiro."
+        passos={[
+          <>Abra <strong>Dinheiro</strong> e <strong>Fechamentos</strong>. Se a conta tem mais de uma empresa, escolha a empresa no campo <strong>Empresa</strong>. A lista mostra os últimos meses, e cada um diz se o financeiro está <strong>Aberto</strong> ou <strong>Fechado</strong> (em que dia e por quem).</>,
+          <>No mês que terminou, toque em <strong>Fechar o financeiro</strong>. O painel mostra a prévia: por conta e por gaveta da empresa, o saldo no início do mês, as entradas, as saídas e o saldo no fim, e abaixo as <strong>Pendências</strong> (movimentos sem conciliar, diferença do último saldo informado, cheques não compensados e cartão a creditar).</>,
+          <>As pendências avisam, mas não impedem. Confira, e toque em <strong>Fechar o mês</strong>. O retrato fica guardado. Só se fecha um mês que já terminou, e cada empresa fecha o seu: fechar novembro de uma empresa não trava a outra.</>,
+          <>Com o mês fechado, qualquer baixa, pagamento, estorno, transferência ou lançamento de dinheiro com data dentro dele é recusado, com a frase embaixo do campo da data. Use uma data de um mês aberto. Receber ou pagar hoje um título que venceu no mês fechado funciona: vale a data da baixa, não a do vencimento.</>,
+          <>Para voltar a mexer, toque em <strong>Reabrir</strong> no mês e escreva o <strong>Motivo</strong>, obrigatório. O motivo fica no Histórico, e em <strong>Histórico</strong>, na linha do mês, aparecem o fechamento e a reabertura. Fechar de novo grava um retrato novo.</>,
+          <>O Dono decide quem fecha e reabre. Em <strong>Equipe</strong>, cada Financeiro tem quatro caixas (<strong>Fechar o financeiro</strong>, <strong>Reabrir o financeiro</strong>, <strong>Fechar o resultado</strong> e <strong>Reabrir o resultado</strong>), todas marcadas de início. Desmarcar tira a permissão na hora. O Dono sempre pode, e os outros papéis nunca.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“Só se fecha um mês que já terminou. Escolha um mês anterior ao atual.”",
+            fazer: "O mês de hoje ainda está correndo. Feche depois de ele terminar.",
+          },
+          {
+            quando: "“O financeiro de novembro de 2026 da empresa … está fechado. Use uma data de um mês aberto ou peça para reabrir o mês.”",
+            fazer: "A data escolhida cai num mês fechado. Troque por uma data de um mês aberto, ou peça ao Dono ou ao Financeiro com permissão para reabrir o mês.",
+          },
+          {
+            quando: "O botão Fechar ou Reabrir não aparece",
+            fazer: "Quem está logado não tem a permissão. Peça ao Dono para marcar a caixa correspondente na Equipe.",
+          },
+        ]}
+      >
+        <Chamada tipo="saiba">
+          <p>
+            O estorno de uma baixa de mês fechado passa e grava na data do estorno: a baixa original não muda. O fechamento
+            do resultado (vendas e despesas) ainda não está disponível: a coluna <strong>Resultado</strong> só mostra o estado.
+          </p>
+        </Chamada>
+      </Tarefa>
+
       <Subtitulo id="conferir-com-o-banco">Conferir o extrato com o banco</Subtitulo>
       <Tarefa
         paraQueServe="Marcar, linha por linha, o que já foi conferido com o extrato do banco, e ver o que ainda falta."
