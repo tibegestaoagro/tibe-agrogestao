@@ -2254,7 +2254,7 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/payables/:id/carrier",
         auth: "Sessão · emporio:write · OWNER e Gerente geral (403 para os demais)",
-        description: "Entrega 4c-2: define a transportadora (`supplier_id`, ou `null` para tirar) de uma conta de frete pendente, para o frete poder entrar no encontro de contas. `operation_key` obrigatória. Conta que não é de frete: 422 `NOT_FREIGHT` em `entry_id`; conta não pendente: 422 `NOT_PENDING`; em aprovação: 409 `CONTA_EM_APROVACAO`; fornecedor inexistente: 404 `supplier_id`. Repetir o mesmo fornecedor devolve `replayed: true` sem novo histórico.",
+        description: "Entrega 4c-2: define a transportadora (`supplier_id`, ou `null` para tirar) de uma conta de frete pendente, para o frete poder entrar no encontro de contas. `operation_key` obrigatória. Conta que não é de frete: 422 `NOT_FREIGHT` em `entry_id`; conta não pendente: 422 `NOT_PENDING`; em aprovação: 409 `CONTA_EM_APROVACAO`; fornecedor inexistente: 404 `supplier_id`. A `operation_key` fica no Histórico (`conta.transportadora`): repetir a mesma chave com o mesmo fornecedor devolve `replayed: true` sem regravar; a mesma chave com outro fornecedor, ou em outra conta, recusa 409 `CONFLICT` em `operation_key`. Chave nova com o fornecedor que já está gravado também devolve `replayed: true`, sem histórico.",
         request: `{ "operation_key": "k-40", "supplier_id": "cl..." }`,
         response: `200
 { "data": { "entry_id": "cl...", "supplier_id": "cl...", "replayed": false }, "meta": {} }`,

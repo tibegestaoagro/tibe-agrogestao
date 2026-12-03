@@ -3,7 +3,7 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
-import { diferencas, dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
+import { diferencas, dinheiro, registrarNoHistorico, type MudancaDoHistorico } from "@/lib/emporio/historico";
 import { idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
 import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
@@ -3922,8 +3922,9 @@ export async function cancelarContaAction(
 
 /**
  * 4c-2 (C80): os títulos a pagar de fornecedor que o encontro de contas aceita. Contas pendentes do Empório, com
- * fornecedor cadastrado, nas lojas dadas, de origem avulsa, compra ou frete, sem lançamento direto, sem contraparte
- * de empresa e fora de aprovação. Não confere papel: quem chama já conferiu.
+ * fornecedor cadastrado, nas lojas dadas, de origem avulsa, compra ou frete, sem lançamento direto e fora de
+ * aprovação. O título entre empresas não tem loja (CHECK `FinancialEntry_entre_empresas`), então o filtro de loja já o
+ * deixa de fora: não há filtro de contraparte à parte. Não confere papel: quem chama já conferiu.
  */
 export async function contasAPagarParaEncontro(
   db: TenantPrismaClient,
@@ -3936,7 +3937,6 @@ export async function contasAPagarParaEncontro(
     establishment_id: { in: lojaIds },
     emporio_supplier_id: supplierIds ? { in: supplierIds } : { not: null },
     emporio_direct: false,
-    emporio_counterparty_company_id: null,
   };
   const filtro = await filtroDoEmporio(db, base);
   const linhas = await db.financialEntry.findMany({
@@ -3952,8 +3952,26 @@ export async function contasAPagarParaEncontro(
   const livres = linhas.filter((l) => !emAprovacao.has(l.id));
   const views = await viewsDasContas(db, livres);
   const diaBr = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+  // A emissão: a data da compra (compra), a da venda (frete) e a emitida da conta (avulsa, ou o lançamento).
+  const compraIds = livres.filter((_, i) => views[i].origin === "compra" && livres[i].related_id).map((l) => l.related_id as string);
+  const vendaIds = livres.filter((_, i) => views[i].origin === "frete" && livres[i].related_id).map((l) => l.related_id as string);
+  const compras = compraIds.length
+    ? await db.emporioPurchase.findMany({ where: { id: { in: compraIds } }, select: { id: true, purchased_at: true } })
+    : [];
+  const vendas = vendaIds.length
+    ? await db.emporioSale.findMany({ where: { id: { in: vendaIds } }, select: { id: true, sold_at: true } })
+    : [];
+  const compraEm = new Map(compras.map((c) => [c.id, c.purchased_at]));
+  const vendaEm = new Map(vendas.map((v) => [v.id, v.sold_at]));
+  const emissao = (i: number): string => {
+    const l = livres[i];
+    const origem = views[i].origin;
+    if (origem === "compra") return diaBr.format(compraEm.get(l.related_id ?? "") ?? l.created_at);
+    if (origem === "frete") return diaBr.format(vendaEm.get(l.related_id ?? "") ?? l.created_at);
+    return l.emporio_issued_on ? l.emporio_issued_on.toISOString().slice(0, 10) : diaBr.format(l.created_at);
+  };
   return views
-    .map((view, i) => ({ view, issued_on: diaBr.format(livres[i].created_at) }))
+    .map((view, i) => ({ view, issued_on: emissao(i) }))
     .filter(({ view: v }) => (v.origin === "avulsa" || v.origin === "compra" || v.origin === "frete") && v.open_amount > 0);
 }
 
@@ -3961,8 +3979,9 @@ export type DefinirTransportadoraInput = { operation_key: string; supplier_id: s
 
 /**
  * 4c-2 (C81): a conta de frete nasce sem fornecedor. Esta action grava a transportadora numa conta de frete pendente,
- * para o frete poder entrar no encontro de contas. Sem tabela de chaves: gravar o mesmo fornecedor duas vezes é a
- * mesma coisa, e a repetição devolve `replayed` sem novo histórico.
+ * para o frete poder entrar no encontro de contas. A `operation_key` fica no registro `conta.transportadora` do
+ * Histórico: a mesma chave com o mesmo fornecedor devolve `replayed` sem regravar, e com outro fornecedor (ou em outra
+ * conta) recusa `CONFLICT`. Chave nova com o fornecedor que já está gravado também devolve `replayed`, sem histórico.
  */
 export async function definirTransportadoraDoFreteAction(
   db: TenantPrismaClient,
@@ -3972,7 +3991,8 @@ export async function definirTransportadoraDoFreteAction(
 ): Promise<ActionResult<{ entry_id: string; supplier_id: string | null; replayed: boolean }>> {
   const neg = await exigir(db, ator, "conta", "definir a transportadora do frete");
   if (neg) return neg;
-  if (!texto(input?.operation_key)) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
+  const chaveDaOperacao = texto(input?.operation_key);
+  if (!chaveDaOperacao) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
   const conta = await acharContaDoEmporio(db, ator, entryId);
   if (!conta) return NAO_ACHADO("Conta", "entry_id");
   if (viewDaConta(conta).origin !== "frete") {
@@ -3987,6 +4007,22 @@ export async function definirTransportadoraDoFreteAction(
   }
   try {
     const replayed = await runSerializableTenantTransaction(db, async (tx) => {
+      // A chave mora no Histórico (sem coluna nova): o registro anterior com a mesma chave decide o replay.
+      const anterior = await tx.emporioAuditLog.findFirst({
+        where: { action: "conta.transportadora", changes: { array_contains: [{ operation_key: chaveDaOperacao }] } },
+        select: { target_id: true, changes: true },
+      });
+      if (anterior) {
+        const gravado = Array.isArray(anterior.changes)
+          ? ((anterior.changes as unknown as { supplier_id?: string | null }[]).find((m) => m && "supplier_id" in m)?.supplier_id ?? null)
+          : null;
+        if (anterior.target_id !== conta.id || gravado !== novo) {
+          throw new RecusaDespesa(
+            fail("CONFLICT", "Esta chave de operação já foi usada com outro pedido.", 409, "operation_key"),
+          );
+        }
+        return true;
+      }
       const e = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true, emporio_supplier_id: true } });
       if (e?.status !== "pending") {
         throw new RecusaDespesa(fail("NOT_PENDING", "Só a conta de frete pendente aceita transportadora.", 422, "entry_id"));
@@ -4002,7 +4038,10 @@ export async function definirTransportadoraDoFreteAction(
         target_type: "despesa",
         target_id: conta.id,
         summary: nomeNovo ? `Definiu a transportadora do frete: ${nomeNovo}` : "Tirou a transportadora do frete",
-        changes: [{ campo: "Transportadora", antes: conta.emporio_supplier?.name ?? null, depois: nomeNovo }],
+        // `operation_key` e `supplier_id` ficam na mesma linha da mudança: a tela só lê campo, antes e depois.
+        changes: [
+          { campo: "Transportadora", antes: conta.emporio_supplier?.name ?? null, depois: nomeNovo, operation_key: chaveDaOperacao, supplier_id: novo },
+        ] as unknown as MudancaDoHistorico[],
       });
       return false;
     });

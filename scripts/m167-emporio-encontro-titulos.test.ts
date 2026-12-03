@@ -83,10 +83,10 @@ async function main() {
   const d1b = P.distribuirPeloVencimento([t0("a", 3000, "2026-12-10")], 9000);
   check("total maior que o aberto reparte só o que cabe", j(d1b) === j([{ entry_id: "a", cent: 3000 }]), j(d1b));
   const d2 = P.distribuirPeloVencimento(
-    [t0("sem", 1000, null, "2026-11-01"), t0("y", 1000, "2026-12-10", "2026-12-02"), t0("x", 1000, "2026-12-10", "2026-12-01"), t0("z", 1000, "2026-12-10", "2026-12-01")],
+    [t0("sem", 1000, null, "2026-11-01"), t0("y", 1000, "2026-12-10", "2026-12-02"), t0("z", 1000, "2026-12-10", "2026-12-01"), t0("x", 1000, "2026-12-10", "2026-12-01")],
     4000,
   );
-  check("sem_vencimento_vai_por_ultimo_e_empate_pela_emissao: x e z (mesma emissão, pelo id), y, e sem vencimento por último",
+  check("sem_vencimento_vai_por_ultimo_e_empate_pela_emissao: x e z (mesma emissão, entrando z antes de x: o id desempata), y, e sem vencimento por último",
     j(d2.map((p) => p.entry_id)) === j(["x", "z", "y", "sem"]), j(d2));
   const ok1 = [{ entry_id: "a", cent: 5000 }];
   check("conferir_lados: lados iguais passam", P.conferirLados(ok1, [{ entry_id: "p", cent: 5000 }]) === null);
@@ -217,6 +217,11 @@ async function main() {
     const avulsaAna = await avulsaAReceber(ana, 50, "Aluguel do silo");
     await fiado(bia, 30);
     await fiado(caio, 30);
+    // Dora: cliente sem documento, contra o fornecedor sem documento (nulo contra nulo nunca casa).
+    const dora = await cliente("Dora", null);
+    await avulsaAReceber(dora, 20, "Da Dora");
+    // Fiado da Ana numa loja de OUTRA empresa: o a receber da empresa 1 não pode somá-lo.
+    const avulsaAnaLoja2 = await avulsaAReceber(ana, 17, "Da Ana na Loja 2", loja2.id);
     // A conta avulsa recusa o consumidor final, então o título dele nasce por cópia de uma conta de cliente: é só para
     // provar que, se um dia existir, o encontro não o toma por par.
     const modelo = await prisma.financialEntry.findUniqueOrThrow({ where: { id: avulsaAna } });
@@ -229,8 +234,10 @@ async function main() {
 
     console.log("Seção 3: títulos do fornecedor (C80, C81)");
     const apAvulsa = await avulsaAPagar(anaForn, 80, "Conserto do silo", loja1.id, 3);
+    // A avulsa emitida há 10 dias (emporio_issued_on), a compra retroativa de 20 dias e o frete de venda de 3 dias atrás.
+    await prisma.financialEntry.update({ where: { id: apAvulsa }, data: { emporio_issued_on: new Date(`${diaBr(somaDias(-10))}T00:00:00.000Z`) } });
     const compra = await Cp.criarCompraAction(db, ator, {
-      operation_key: chave("compra"), establishment_id: loja1.id, supplier_id: anaForn.id, purchased_at: new Date(), received: true, freight: 0,
+      operation_key: chave("compra"), establishment_id: loja1.id, supplier_id: anaForn.id, purchased_at: somaDias(-20), received: true, freight: 0,
       items: [{ emporio_product_id: prod.data.id, quantity: 10, item_total: 60 }],
       payment: { kind: "a_prazo", due_date: somaDias(9) },
     } as Dado);
@@ -257,6 +264,7 @@ async function main() {
     const vendaFreteId = (vFrete.data as Dado).id as string;
     const numeroFrete = (await prisma.emporioSale.findUnique({ where: { id: vendaFreteId } }))!.number as number;
     const freteEntry = (await prisma.financialEntry.findFirst({ where: { tenant_id: t.id, related_id: vendaFreteId, category: "Frete de entrega" } }))!;
+    await prisma.emporioSale.update({ where: { id: vendaFreteId }, data: { sold_at: somaDias(-3) } });
 
     const pares = (c: string, tk = tok) => chamar(tk, R.candidatos, "GET", `emporio/finance/offsets/candidates?company_id=${c}`);
     const titulosDe = (cl: string, fo: string, c = emp1.id, tk = tok) =>
@@ -284,13 +292,23 @@ async function main() {
       !pagar.some((x) => [apDireta, apAprov, apOutraEmpresa].includes(x.entry_id)), j(pagar.map((x) => [x.label, x.open])));
     check("loja_de_outra_empresa_fica_de_fora: a conta da Loja 2 não aparece para a empresa 1", !pagar.some((x) => x.entry_id === apOutraEmpresa));
 
-    // Título entre empresas (sem loja, com contraparte) nunca entra: a conta direta vira título de empresa para o teste.
+    // Título entre empresas: o CHECK do banco exige loja nula quando há contraparte, então não existe título entre
+    // empresas que passe pelo filtro de loja (por isso a action não tem filtro de contraparte à parte). Prova: a conta
+    // entra enquanto tem loja, e sai quando vira título de empresa.
+    const apEntre = await avulsaAPagar(anaForn, 14, "Vai virar entre empresas");
+    const comLoja = await titulosDe(ana.id, anaForn.id);
+    check("antes de virar título entre empresas, a conta de 14 entra", (comLoja.corpo?.data?.payables ?? []).some((x: Dado) => x.entry_id === apEntre), j(comLoja.corpo).slice(0, 300));
     await prisma.financialEntry.update({
-      where: { id: apOutraEmpresa },
+      where: { id: apEntre },
       data: { establishment_id: null, emporio_company_id: emp1.id, emporio_counterparty_company_id: emp2.id },
     });
     const tAna2 = await titulosDe(ana.id, anaForn.id);
-    check("o título a pagar entre empresas (com contraparte) também fica de fora", (tAna2.corpo?.data?.payables ?? []).length === 2, j(tAna2.corpo).slice(0, 300));
+    check("o título a pagar entre empresas (com contraparte e sem loja) fica de fora", (tAna2.corpo?.data?.payables ?? []).length === 2, j(tAna2.corpo).slice(0, 300));
+    check("filtro de empresa no a receber: a conta a receber da Ana na Loja 2 (17) não entra para a empresa 1",
+      receb.every((x) => x.entry_id !== avulsaAnaLoja2) && receb.reduce((s, x) => s + x.open, 0) === 240, j(receb.map((x) => [x.label, x.open])));
+    check("a emissão do a pagar: avulsa pela data emitida (-10), compra pela data da compra (-20), antes do frete",
+      pagar.find((x) => x.entry_id === apAvulsa)?.issued_on === diaBr(somaDias(-10)) && pagar.find((x) => x.entry_id === apCompra.id)?.issued_on === diaBr(somaDias(-20)),
+      j(pagar.map((x) => [x.label, x.issued_on])));
 
     // Transportadora do frete (C81).
     console.log("\nSeção 4: transportadora do frete (C81)");
@@ -306,11 +324,29 @@ async function main() {
     const tAna3 = await titulosDe(ana.id, anaForn.id);
     const frete = (tAna3.corpo?.data?.payables ?? []).find((x: Dado) => x.entry_id === freteEntry.id);
     check("o frete entra nos títulos do fornecedor, com o rótulo da venda e o aberto de 20",
-      frete?.origin === "frete" && frete?.label === `Frete da venda nº ${numeroFrete}` && frete?.open === 20 && frete?.issued_on === hoje, j(frete));
-    const rT2 = await chamar(tok, R.transportadora, "POST", "emporio/payables/x/carrier", { operation_key: chave("transp2"), supplier_id: anaForn.id }, freteEntry.id);
-    check("repetir o mesmo fornecedor devolve replayed true e não grava histórico novo",
-      rT2.status === 200 && rT2.corpo?.data?.replayed === true &&
-        (await prisma.emporioAuditLog.count({ where: { tenant_id: t.id, action: "conta.transportadora", target_id: freteEntry.id } })) === 1);
+      frete?.origin === "frete" && frete?.label === `Frete da venda nº ${numeroFrete}` && frete?.open === 20 && frete?.issued_on === diaBr(somaDias(-3)), j(frete));
+    const transp = (key: string | undefined, sup: string | null, id = freteEntry.id, tk = tok) =>
+      chamar(tk, R.transportadora, "POST", "emporio/payables/x/carrier", key === undefined ? { supplier_id: sup } : { operation_key: key, supplier_id: sup }, id);
+    const historicos = () => prisma.emporioAuditLog.count({ where: { tenant_id: t.id, action: "conta.transportadora", target_id: freteEntry.id } });
+    const fornecedorDoFrete = async () => (await prisma.financialEntry.findUnique({ where: { id: freteEntry.id } }))?.emporio_supplier_id;
+    const rT2 = await transp(k1, anaForn.id);
+    check("mesma chave duas vezes grava uma vez: a segunda devolve replayed true e não grava histórico novo",
+      rT2.status === 200 && rT2.corpo?.data?.replayed === true && (await historicos()) === 1, j(rT2));
+    const outraTransp = await fornecedor("Outra transportadora", "90000000077");
+    const kMuda = chave("transp-muda");
+    const rMuda = await transp(kMuda, outraTransp.id);
+    check("outra chave com outro fornecedor grava (replayed false) e o frete passa a ser da outra transportadora",
+      rMuda.status === 200 && rMuda.corpo?.data?.replayed === false && (await fornecedorDoFrete()) === outraTransp.id && (await historicos()) === 2, j(rMuda));
+    const rVelha = await transp(k1, anaForn.id);
+    check("depois de mudar o fornecedor com outra chave, repetir a chave antiga NÃO regrava",
+      rVelha.status === 200 && rVelha.corpo?.data?.replayed === true && (await fornecedorDoFrete()) === outraTransp.id && (await historicos()) === 2, j(rVelha));
+    const rConflito = await transp(k1, outraTransp.id);
+    check("a mesma chave com fornecedor diferente recusa CONFLICT 409 em operation_key, sem gravar",
+      erroDe(rConflito, 409, "operation_key", "CONFLICT") && (await fornecedorDoFrete()) === outraTransp.id && (await historicos()) === 2, j(rConflito));
+    const rNovaMesmo = await transp(chave("transp-igual"), outraTransp.id);
+    check("chave nova com o fornecedor que já está gravado devolve replayed true, sem histórico", rNovaMesmo.status === 200 && rNovaMesmo.corpo?.data?.replayed === true && (await historicos()) === 2, j(rNovaMesmo));
+    const rVolta = await transp(chave("transp-volta"), anaForn.id);
+    check("voltar para a Ana com chave nova grava", rVolta.status === 200 && rVolta.corpo?.data?.replayed === false && (await fornecedorDoFrete()) === anaForn.id, j(rVolta));
     const rAvulsa = await chamar(tok, R.transportadora, "POST", "emporio/payables/x/carrier", { operation_key: chave("t3"), supplier_id: anaForn.id }, apAvulsa);
     check("transportadora_so_em_frete_pendente: conta avulsa recusa NOT_FREIGHT em entry_id", erroDe(rAvulsa, 422, "entry_id", "NOT_FREIGHT"), j(rAvulsa));
     const rCompra = await chamar(tok, R.transportadora, "POST", "emporio/payables/x/carrier", { operation_key: chave("t4"), supplier_id: anaForn.id }, apCompra.id);
@@ -322,6 +358,8 @@ async function main() {
     } as Dado);
     if (!vFrete2.ok) throw new Error(`venda com frete 2: ${j(vFrete2)}`);
     const frete2 = (await prisma.financialEntry.findFirst({ where: { tenant_id: t.id, related_id: (vFrete2.data as Dado).id, category: "Frete de entrega" } }))!;
+    const rOutraConta = await transp(k1, anaForn.id, frete2.id);
+    check("a chave já usada noutra conta (outro frete pendente) recusa CONFLICT", erroDe(rOutraConta, 409, "operation_key", "CONFLICT") && (await prisma.financialEntry.findUnique({ where: { id: frete2.id } }))?.emporio_supplier_id === null, j(rOutraConta));
     await prisma.financialEntry.update({ where: { id: frete2.id }, data: { status: "paid" } });
     const rPago = await chamar(tok, R.transportadora, "POST", "emporio/payables/x/carrier", { operation_key: chave("t5"), supplier_id: anaForn.id }, frete2.id);
     check("o frete que já não está pendente recusa NOT_PENDING em entry_id", erroDe(rPago, 422, "entry_id", "NOT_PENDING"), j(rPago));
@@ -340,16 +378,20 @@ async function main() {
     check("par_so_com_aberto_nos_dois_lados_e_na_empresa_escolhida: 200 e só o par da Ana, com 240 a receber e 160 a pagar",
       rp.status === 200 && lista.length === 1 && lista[0].customer.id === ana.id && lista[0].supplier.id === anaForn.id &&
         lista[0].receivable_open === 240 && lista[0].payable_open === 160 && lista[0].document === "12345678909", j(rp.corpo));
-    check("Bia (sem fornecedor) e Caio (documentos diferentes) não são par, e fornecedor sem documento nunca casa",
-      !lista.some((p) => [bia.id, caio.id].includes(p.customer.id)) && !lista.some((p) => p.supplier.id === semDocForn.id));
+    check("Bia (sem fornecedor) e Caio (documentos diferentes) não são par, e documento vazio nunca casa (Dora e o fornecedor sem documento)",
+      !lista.some((p) => [bia.id, caio.id, dora.id].includes(p.customer.id)) && !lista.some((p) => p.supplier.id === semDocForn.id));
     check("consumidor_final_nunca_vira_par: mesmo com documento igual ao de um fornecedor e título nos dois lados",
       !lista.some((p) => p.customer.id === cf.id || p.supplier.id === cfForn.id));
     const rp2 = await pares(emp2.id);
-    check("na empresa 2 não há par (a Ana só tem conta a pagar lá, e nada a receber)", rp2.status === 200 && (rp2.corpo?.data?.pairs ?? []).length === 0, j(rp2.corpo));
+    const lista2: Dado[] = rp2.corpo?.data?.pairs ?? [];
+    check("filtro de empresa nos pares: na empresa 2 só há o par da Ana com o que é da Loja 2 (17 a receber, 13 a pagar)",
+      rp2.status === 200 && lista2.length === 1 && lista2[0].customer.id === ana.id && lista2[0].receivable_open === 17 && lista2[0].payable_open === 13, j(rp2.corpo));
     const dEntre = await titulosDe(caio.id, caioForn.id);
     check("documentos_diferentes_recusa_field_supplier_id: 422 DOCUMENTOS_DIFERENTES", erroDe(dEntre, 422, "supplier_id", "DOCUMENTOS_DIFERENTES"), j(dEntre));
     const dCf = await titulosDe(cf.id, cfForn.id);
     check("o consumidor final também recusa nos títulos", erroDe(dCf, 422, "supplier_id", "DOCUMENTOS_DIFERENTES"), j(dCf));
+    const dDora = await titulosDe(dora.id, semDocForn.id);
+    check("documento vazio na action: cliente sem documento contra fornecedor sem documento recusa nos títulos", erroDe(dDora, 422, "supplier_id", "DOCUMENTOS_DIFERENTES"), j(dDora));
     const dSem = await titulosDe(ana.id, semDocForn.id);
     check("fornecedor sem documento recusa nos títulos", erroDe(dSem, 422, "supplier_id", "DOCUMENTOS_DIFERENTES"), j(dSem));
 
@@ -378,6 +420,16 @@ async function main() {
     check("o cliente de outra conta, lido pela conta A, é 404 em customer_id", erroDe(cB2, 404, "customer_id"), j(cB2));
     const semEmpresa = await chamar(tok, R.candidatos, "GET", "emporio/finance/offsets/candidates");
     check("sem company_id: 422 em company_id", erroDe(semEmpresa, 422, "company_id"), j(semEmpresa));
+
+    console.log("\nSeção 7: cadastro arquivado entra (C80)");
+    await prisma.emporioCustomer.update({ where: { id: ana.id }, data: { archived_at: new Date() } });
+    await prisma.emporioSupplier.update({ where: { id: anaForn.id }, data: { archived_at: new Date() } });
+    const parArq = await pares(emp1.id);
+    const titArq = await titulosDe(ana.id, anaForn.id);
+    check("cadastro_arquivado_entra: com cliente e fornecedor arquivados o par continua, com 240 e 160",
+      parArq.status === 200 && (parArq.corpo?.data?.pairs ?? []).length === 1 && parArq.corpo.data.pairs[0].receivable_open === 240 && parArq.corpo.data.pairs[0].payable_open === 160, j(parArq.corpo));
+    check("e os títulos dos dois lados continuam (4 a receber, 3 a pagar com o frete)",
+      titArq.status === 200 && titArq.corpo.data.receivables.length === 4 && titArq.corpo.data.payables.length === 3, j(titArq.corpo).slice(0, 300));
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));
