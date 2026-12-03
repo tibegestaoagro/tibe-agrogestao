@@ -1052,7 +1052,7 @@ export async function resultadoPorLojaAction(
 // ---------------------------------------------------------------------------
 
 /** Reparte `totalCent` na proporção dos pesos, sem perder centavo (maior resto primeiro). */
-function ratear(totalCent: number, pesos: number[]): number[] {
+export function ratear(totalCent: number, pesos: number[]): number[] {
   if (pesos.length === 0) return [];
   let soma = pesos.reduce((s, p) => s + p, 0);
   const p = soma > 0 ? pesos : pesos.map(() => 1);

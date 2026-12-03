@@ -167,6 +167,7 @@
     "test:m182": "tsx scripts/m182-emporio-dre-competencia.test.ts",
     "test:m183": "tsx scripts/m183-emporio-dre-caixa.test.ts",
     "test:m184": "tsx scripts/m184-emporio-resultado-empresa.test.ts",
+    "test:m185": "tsx scripts/m185-emporio-resultado-por-item.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

@@ -65,7 +65,7 @@ const diaTexto = (d: Date) => d.toISOString().slice(0, 10);
 
 type Classe = { behavior: LancamentoDaDre["behavior"]; nature: LancamentoDaDre["nature"]; cash: boolean | null };
 
-async function carregarClassificador(db: TenantPrismaClient) {
+export async function carregarClassificador(db: TenantPrismaClient) {
   const centros = new Map(
     (await db.emporioCostCenter.findMany({ select: { id: true, name: true, parent_id: true, system_key: true } })).map((c) => [c.id, c]),
   );
@@ -103,7 +103,7 @@ export type Classificador = Awaited<ReturnType<typeof carregarClassificador>>;
 // Fatos do mês
 // ---------------------------------------------------------------------------------------------------------------------
 
-const SELECAO_LANCAMENTO = {
+export const SELECAO_LANCAMENTO = {
   id: true,
   entry_type: true,
   amount: true,
@@ -119,7 +119,7 @@ const SELECAO_LANCAMENTO = {
   fixed_occurrence: { select: { template: { select: { name: true } } } },
 } satisfies Prisma.FinancialEntrySelect;
 
-type LinhaDeLancamentoBruta = {
+export type LinhaDeLancamentoBruta = {
   id: string;
   entry_type: "income" | "expense";
   amount: unknown;
@@ -134,7 +134,7 @@ type LinhaDeLancamentoBruta = {
 };
 
 /** O lançamento no formato da DRE, ou nulo se a chave de sistema dele já entra por outro caminho. */
-function lancamentoDaDre(e: LinhaDeLancamentoBruta, data: string, c: Classificador): LancamentoDaDre | null {
+export function lancamentoDaDre(e: LinhaDeLancamentoBruta, data: string, c: Classificador): LancamentoDaDre | null {
   const centro = e.emporio_cost_center_id ? c.centros.get(e.emporio_cost_center_id) : undefined;
   const sistema = centro?.system_key ?? null;
   if (sistema && CHAVES_FORA_DAS_LINHAS.has(sistema)) return null;
@@ -156,7 +156,7 @@ function lancamentoDaDre(e: LinhaDeLancamentoBruta, data: string, c: Classificad
   };
 }
 
-const FORA_DE_LANCAMENTO_DA_VENDA: Prisma.FinancialEntryWhereInput[] = [
+export const FORA_DE_LANCAMENTO_DA_VENDA: Prisma.FinancialEntryWhereInput[] = [
   { sale_variable_expense: { isNot: null } },
   { category: { in: [CATEGORIA_FRETE, CATEGORIA_TAXAS_CARTAO] }, related_id: { not: null } },
 ];

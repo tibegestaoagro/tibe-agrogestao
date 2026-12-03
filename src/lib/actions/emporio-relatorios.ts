@@ -27,7 +27,8 @@ const DIA_MS = 86_400_000;
 const TRES_HORAS = 3 * 3_600_000;
 const MAX_DIAS = 366;
 
-export type RelatorioDeVendasInput = { from: string; to: string; establishment_id?: string };
+/** `company_id` (C128) restringe às lojas da empresa; só as linhas apuradas dos itens o usam. */
+export type RelatorioDeVendasInput = { from: string; to: string; establishment_id?: string; company_id?: string };
 
 export type VendasPorOrigem = {
   origin: "balcao" | "ecommerce";
@@ -116,7 +117,7 @@ const ticket = (s: Soma) => (s.count > 0 ? reais(Math.round(s.cent / s.count)) :
  * ORIGINAL). As duas actions somam em cima disto, para o mesmo período e a mesma
  * loja darem o mesmo total.
  */
-async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input: RelatorioDeVendasInput) {
+export async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input: RelatorioDeVendasInput) {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "ver os relatórios");
   if (neg) return neg;
 
@@ -131,16 +132,27 @@ async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input
   // As lojas do relatório: a pedida (mesmo arquivada), ou todas as não arquivadas que o ator vê.
   const visiveis = await lojasDoAtor(db, ator);
   const lojaId = typeof input?.establishment_id === "string" ? input.establishment_id.trim() : "";
+  const empresaId = typeof input?.company_id === "string" ? input.company_id.trim() : "";
+  if (empresaId && !(await db.emporioCompany.findFirst({ where: { id: empresaId }, select: { id: true } }))) {
+    return fail("NOT_FOUND", "Empresa não encontrada.", 404, "company_id");
+  }
   let lojas: { id: string; name: string }[];
   if (lojaId) {
-    const loja = await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true, name: true } });
+    const loja = await db.establishment.findFirst({
+      where: { id: lojaId, ...(empresaId ? { company_id: empresaId } : {}) },
+      select: { id: true, name: true },
+    });
     if (!loja || (visiveis && !visiveis.has(lojaId))) {
       return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
     }
     lojas = [loja];
   } else {
     lojas = await db.establishment.findMany({
-      where: { archived_at: null, ...(visiveis ? { id: { in: [...visiveis] } } : {}) },
+      where: {
+        archived_at: null,
+        ...(empresaId ? { company_id: empresaId } : {}),
+        ...(visiveis ? { id: { in: [...visiveis] } } : {}),
+      },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     });
@@ -150,6 +162,7 @@ async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input
   const vendas = await db.emporioSale.findMany({
     where: { establishment_id: { in: lojaIds }, status: "concluida", sold_at: janela },
     select: {
+      id: true,
       establishment_id: true,
       sold_at: true,
       seller_user_id: true,
@@ -162,6 +175,9 @@ async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input
       items: {
         select: {
           emporio_product_id: true,
+          presentation_id: true,
+          quantity: true,
+          suggested_price: true,
           base_qty: true,
           total: true,
           unit_cost: true,
@@ -175,6 +191,7 @@ async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input
   const devolucoes = await db.emporioSaleReturn.findMany({
     where: { returned_at: janela, sale: { establishment_id: { in: lojaIds }, status: "concluida" } },
     select: {
+      sale_id: true,
       franchisee_credit: true,
       returned_at: true,
       sale: { select: { establishment_id: true, seller_user_id: true, customer_id: true, origin: true } },
@@ -183,7 +200,14 @@ async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input
           quantity: true,
           base_qty: true,
           sale_item: {
-            select: { emporio_product_id: true, quantity: true, total: true, unit_cost: true },
+            select: {
+              emporio_product_id: true,
+              quantity: true,
+              total: true,
+              unit_cost: true,
+              cost_estimated: true,
+              cost_provisional: true,
+            },
           },
         },
       },
