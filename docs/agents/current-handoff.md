@@ -56,22 +56,20 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   `20261203130000_emporio_codigo_do_centro` aplicada no Neon, `migrate
   status` em dia, ensaio com ROLLBACK limpo, 86 lançamentos intactos; merge
   commit `0529b5fc`; os três autorizados; CI e Vercel verdes; juiz 8/10; dívida 5.42).
-  **Entrega 4c-2 (encontro de contas; Q416 a Q420): PRONTA NA BRANCH
-  `ambiente-e-proximas`, falta a migração no Neon e o merge** (plano
+  **Entrega 4c-2 (encontro de contas; Q416 a Q420): EM PRODUÇÃO desde
+  03/12** (plano
   `2026-12-02-emporio-mestre-entrega-4c2-encontro-de-contas.md`, C78 a C91;
-  commits `daef8d9a` a `41dca08f`). Migração
-  `20261203140000_emporio_encontro_de_contas` aplicada só no Docker; `migrate
-  status` no Neon mostra só ela pendente; script do ensaio com ROLLBACK
-  pronto no scratchpad (não rodado, espera autorização). Suítes `m167` a
-  `m169`; roteiro `emporio-encontro-de-contas` 0 falha (sabotagens: 5, 13 e
-  4); `test:all` 169/172 (`m121` do dia 3; `m130` e `m133` corrigidas
-  depois); juiz 7/10, achado do acordo corrigido; dívida 5.43.
+  merge commit `102daaa6`; os três autorizados na conversa). Ensaio com
+  ROLLBACK limpo (86 lançamentos, 75 baixas e 8 liquidações intactos);
+  migração `20261203140000_emporio_encontro_de_contas` aplicada no Neon,
+  `migrate status` em dia. Suítes `m167` a `m169`; roteiro
+  `emporio-encontro-de-contas` 0 falha; juiz 7/10; dívida 5.43. Olho
+  humano: tabela do encontro no celular e texto do manual.
   **Ambiente (03/12):** `npm run dev:parar` (só o next dev desta pasta, apaga
   `.next/dev`), liberado em `.claude/settings.json` e lembrado pelo
   `guarda-contexto` antes do handoff (commit `140a5799`).
-  **Próximo:** autorização para ensaio, migração no Neon, merge e push da
-  4c-2; depois 4c-3 (juros e multa desligados), Entrega 6 e Entrega 7 (ordem
-  do usuário). Agromax: confirma loja "AGROMAX" e contas por CNPJ (Q421).
+  **Próximo:** 4c-3 (juros e multa desligados), depois Entrega 6 e Entrega 7
+  (ordem do usuário) e o juiz final em Opus 5.5. Agromax: confirma loja "AGROMAX" e contas por CNPJ (Q421).
 - Em produção até 24/11 (e a frente de UX do Empório, ondas 1 a 7) (detalhe em `historico/2026-11.md`): lint zerado;
   decisões pendentes D1 a D7 (Q374 a Q386, `m129`); data da baixa (Q370 a
   Q373, `m127`); sobras sem a Agromax (`m128`); plano do GestãoClick A, B, C,
