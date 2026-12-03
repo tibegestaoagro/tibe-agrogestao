@@ -9,6 +9,8 @@ import { dataCalendario, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from 
 import { conferirPeriodo, type Faixa, type Periodo } from "@/lib/emporio/periodo";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { dataBr } from "@/lib/emporio/datas";
+import { empresaDaConta, guardaDoPeriodo } from "@/lib/emporio/fechamento";
+import type { TenantTransactionClient } from "@/lib/financial";
 import { CATEGORIA_RECEBER_AVULSA } from "@/lib/actions/emporio-receber";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { cruzarLojas, recorteDaEmpresa, type RecorteDaEmpresa } from "@/lib/actions/emporio-empresas";
@@ -1484,6 +1486,9 @@ export async function carimbarLinhaAction(
   const agora = new Date();
   const quem = await db.user.findFirst({ where: { id: ator.id }, select: { name: true } });
   const gravou = await db.$transaction(async (tx) => {
+    // C107: carimbar é efeito financeiro no dia da linha, na empresa da conta.
+    const fechado = await guardaDoPeriodo(tx as unknown as TenantTransactionClient, [{ companyId: await empresaDaConta(tx as unknown as TenantTransactionClient, linha.conta_id as string), data: linha.dia, tipo: "financeiro", field: "id" }]);
+    if (!fechado.ok) return fechado;
     const alvo = { where: { id, reconciled_at: null }, data: { reconciled_at: agora, reconciled_by_user_id: ator.id, reconciled_source: "manual" as const } };
     const r = input.kind === "movimento" ? await tx.cashMovement.updateMany(alvo) : await tx.cardReceivable.updateMany(alvo);
     if (r.count === 0) return false;
@@ -1495,6 +1500,7 @@ export async function carimbarLinhaAction(
     });
     return true;
   });
+  if (typeof gravou === "object") return gravou;
   if (!gravou) return fail("JA_CARIMBADO", "Esta linha já foi conferida com o banco.", 409, "id");
   return ok({ kind: input.kind, id, reconciled_at: agora.toISOString(), reconciled_by: quem?.name ?? "" });
 }
@@ -1523,6 +1529,9 @@ export async function descarimbarLinhaAction(
   const limpou = await db.$transaction(async (tx) => {
     const casada = await tx.emporioBankStatementLine.findFirst({ where: { cash_movement_id: id }, select: { id: true } });
     if (casada) return "casada" as const;
+    // C107: descarimbar é efeito financeiro no dia da linha, na empresa da conta.
+    const fechado = await guardaDoPeriodo(tx as unknown as TenantTransactionClient, [{ companyId: await empresaDaConta(tx as unknown as TenantTransactionClient, linha.conta_id as string), data: linha.dia, tipo: "financeiro", field: "id" }]);
+    if (!fechado.ok) return fechado;
     const alvo = {
       where: { id, reconciled_at: { not: null }, statement_line: { is: null } },
       data: { reconciled_at: null, reconciled_by_user_id: null, reconciled_source: null },
@@ -1540,6 +1549,7 @@ export async function descarimbarLinhaAction(
     });
     return true;
   });
+  if (typeof limpou === "object") return limpou;
   if (limpou === "casada") {
     return fail("CASADA_NO_EXTRATO", "Esta linha está casada com uma linha do extrato do banco: desfaça o par na conciliação primeiro.", 409, "id");
   }
@@ -1589,6 +1599,18 @@ async function lerLinhasDoLote(tx: TenantPrismaClient, ids: string[]) {
   return ids.map((id) => porId.get(id) as (typeof linhas)[number]);
 }
 
+/** C107: carimbar ou descarimbar muda o efeito financeiro no dia de CADA linha, na empresa da conta dela. */
+async function guardaDasLinhasDoLote(tx: Parameters<typeof guardaDoPeriodo>[0], linhas: { bank_account_id: string | null; occurred_at: Date }[]) {
+  const empresas = new Map<string, string>();
+  const efeitos = [];
+  for (const m of linhas) {
+    const conta = m.bank_account_id as string;
+    if (!empresas.has(conta)) empresas.set(conta, await empresaDaConta(tx, conta));
+    efeitos.push({ companyId: empresas.get(conta) as string, data: m.occurred_at, tipo: "financeiro" as const, field: "ids" });
+  }
+  return guardaDoPeriodo(tx, efeitos);
+}
+
 /** O alvo do Histórico: a conta, quando o lote é todo de uma conta só. */
 const contaDoLote = (linhas: { bank_account_id: string | null }[]) => {
   const contas = new Set(linhas.map((l) => l.bank_account_id));
@@ -1616,6 +1638,8 @@ export async function carimbarLinhasEmLoteAction(
       for (const m of linhas) {
         if (m.reconciled_at) throw recusaDaLinha("JA_CARIMBADO", "Esta linha já foi conferida com o banco.", 409, m.id);
       }
+      const fechado = await guardaDasLinhasDoLote(tx as unknown as TenantTransactionClient, linhas);
+      if (!fechado.ok) throw new RecusaDoLote(fechado);
       const r = await tx.cashMovement.updateMany({
         where: { id: { in: ids }, reconciled_at: null },
         data: { reconciled_at: agora, reconciled_by_user_id: ator.id, reconciled_source: "manual" },
@@ -1660,6 +1684,8 @@ export async function descarimbarLinhasEmLoteAction(
       if (casada) {
         throw recusaDaLinha("CASADA_NO_EXTRATO", "Esta linha está casada com uma linha do extrato do banco: desfaça o par na conciliação primeiro.", 409, casada);
       }
+      const fechado = await guardaDasLinhasDoLote(tx as unknown as TenantTransactionClient, linhas);
+      if (!fechado.ok) throw new RecusaDoLote(fechado);
       const r = await tx.cashMovement.updateMany({
         where: { id: { in: ids }, reconciled_at: { not: null }, statement_line: { is: null } },
         data: { reconciled_at: null, reconciled_by_user_id: null, reconciled_source: null },
@@ -1716,6 +1742,13 @@ export async function corrigirDataDoMovimentoAction(
   const de = dia(inicioDoDiaEmSaoPaulo(m.occurred_at));
 
   const gravou = await db.$transaction(async (tx) => {
+    // C107: a correção muda o efeito de uma data para outra: a antiga e a nova entram na guarda.
+    const empresa = await empresaDaConta(tx as unknown as TenantTransactionClient, m.bank_account_id as string);
+    const fechado = await guardaDoPeriodo(tx as unknown as TenantTransactionClient, [
+      { companyId: empresa, data: m.occurred_at, tipo: "financeiro", field: "occurred_on" },
+      { companyId: empresa, data: novo, tipo: "financeiro", field: "occurred_on" },
+    ]);
+    if (!fechado.ok) return fechado;
     const r = await tx.cashMovement.updateMany({ where: { id: m.id, reconciled_at: null }, data: { occurred_at: novo } });
     if (r.count === 0) return false;
     await registrarNoHistorico(tx, ator, {
@@ -1726,6 +1759,7 @@ export async function corrigirDataDoMovimentoAction(
     });
     return true;
   });
+  if (typeof gravou === "object") return gravou;
   if (!gravou) return fail("JA_CARIMBADA", "Desfaça a conferência antes de corrigir a data.", 409, "occurred_on");
   return ok(linhaDeMovimento({ ...m, occurred_at: novo }, "", { reconciled_at: null, reconciled_by: null, reconciled_source: null }));
 }

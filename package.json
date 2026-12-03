@@ -158,6 +158,7 @@
     "test:m173": "tsx scripts/m173-emporio-fechamento-guarda.test.ts",
     "test:m174": "tsx scripts/m174-emporio-fechamento-escritas-caixa.test.ts",
     "test:m175": "tsx scripts/m175-emporio-fechamento-escritas-pagar.test.ts",
+    "test:m176": "tsx scripts/m176-emporio-fechamento-escritas-conciliacao.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

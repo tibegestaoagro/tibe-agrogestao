@@ -1401,7 +1401,11 @@ const PREFIXOS_DE_LEITURA = [
   "escolherLojaDoTopo",
 ];
 
-export function acoesDeEscritaSemHistorico(fonte: string): string[] {
+/**
+ * A unidade das conferencias 19 e 22: as actions de escrita (`export function *Action`, fora dos prefixos de
+ * leitura) cujo corpo NAO tem a marca, nem por chamada transitiva a outra funcao do mesmo arquivo.
+ */
+function acoesDeEscritaSem(fonte: string, temAMarca: (corpo: string) => boolean): string[] {
   const sem = removerComentarios(fonte);
   const corpos = new Map<string, string>();
   const inicios = [...sem.matchAll(/^(?:export\s+)?(?:async\s+)?function\s+(\w+)/gm)];
@@ -1409,24 +1413,28 @@ export function acoesDeEscritaSemHistorico(fonte: string): string[] {
     corpos.set(m[1], sem.slice(m.index!, i + 1 < inicios.length ? inicios[i + 1].index : sem.length));
   });
 
-  const registra = (nome: string, vistos: Set<string>): boolean => {
+  const marca = (nome: string, vistos: Set<string>): boolean => {
     if (vistos.has(nome)) return false;
     vistos.add(nome);
     const corpo = corpos.get(nome) ?? "";
-    if (/\bregistrarNoHistorico\s*\(/.test(corpo)) return true;
+    if (temAMarca(corpo)) return true;
     for (const outro of corpos.keys()) {
-      if (outro !== nome && new RegExp(`\\b${outro}\\s*\\(`).test(corpo) && registra(outro, vistos)) return true;
+      if (outro !== nome && new RegExp(`\\b${outro}\\s*\\(`).test(corpo) && marca(outro, vistos)) return true;
     }
     return false;
   };
 
-  const sem_registro: string[] = [];
+  const sem_marca: string[] = [];
   for (const m of sem.matchAll(/^export\s+(?:async\s+)?function\s+(\w+Action)\b/gm)) {
     const nome = m[1];
     if (PREFIXOS_DE_LEITURA.some((p) => nome.startsWith(p))) continue;
-    if (!registra(nome, new Set())) sem_registro.push(nome);
+    if (!marca(nome, new Set())) sem_marca.push(nome);
   }
-  return sem_registro;
+  return sem_marca;
+}
+
+export function acoesDeEscritaSemHistorico(fonte: string): string[] {
+  return acoesDeEscritaSem(fonte, (corpo) => /\bregistrarNoHistorico\s*\(/.test(corpo));
 }
 
 function conferirEscritaDoEmporioNoHistorico() {
@@ -1614,6 +1622,81 @@ function conferirLancamentoComCentro() {
   );
 }
 
+// ------------------------------- 22. escrita de dinheiro do Emporio olha o periodo fechado
+/**
+ * 22. Toda action de escrita de um arquivo que escreve dinheiro ou resultado olha o periodo fechado.
+ *
+ * Meu Emporio, Entrega 6a (C107 a C109): com o mes fechado, nenhuma escrita pode mudar o dinheiro dele. Uma
+ * action nova nasce sem a guarda e ninguem percebe: o mes "fechado" aceita a escrita. A UNIDADE e a mesma da 19
+ * (a funcao exportada `*Action` fora de `PREFIXOS_DE_LEITURA`, seguindo a CHAMADA transitiva dentro do arquivo:
+ * `venderAction` e `trocarAction` passam por `gravarVenda`, que guarda). A marca e UMA destas, no corpo da action
+ * ou de quem ela chama no mesmo arquivo:
+ *  - `guardaDoPeriodo(`: a escrita que muda dinheiro ou resultado em data informada;
+ *  - `escritaComDataDeHoje(`: a que grava so com a data de hoje;
+ *  - `semEfeitoNoPeriodo("motivo")`: a que nao toca dinheiro nem resultado. O motivo NAO pode ser vazio:
+ *    `semEfeitoNoPeriodo()` e `semEfeitoNoPeriodo("")` nao valem.
+ * "Arquivo que escreve dinheiro": `emporio-*.ts` com `.create`, `.createMany`, `.update`, `.updateMany`,
+ * `.upsert` ou `.delete*` em `financialEntry`, `financialPayment`, `cashMovement`, `cashTransfer`,
+ * `emporioSettlement`, `emporioOffset`, `emporioCheck`, `emporioSale`, `emporioSaleReturn`, `emporioPurchase`,
+ * `emporioBankStatementLine` ou `emporioBankBalanceCheck`, ou que chama `createLinkedEntry(`.
+ * Sem linha de base: as Tasks 3 a 5 deixaram zero. Le so arquivos versionados.
+ */
+const MODELOS_DE_DINHEIRO = [
+  "financialEntry",
+  "financialPayment",
+  "cashMovement",
+  "cashTransfer",
+  "emporioSettlement",
+  "emporioOffset",
+  "emporioCheck",
+  "emporioSale",
+  "emporioSaleReturn",
+  "emporioPurchase",
+  "emporioBankStatementLine",
+  "emporioBankBalanceCheck",
+];
+
+export function arquivoEscreveDinheiro(fonte: string): boolean {
+  const sem = removerComentarios(fonte);
+  const escrita = new RegExp(`\\b(?:${MODELOS_DE_DINHEIRO.join("|")})\\.(?:create|createMany|update|updateMany|upsert|delete|deleteMany)\\s*\\(`);
+  return escrita.test(sem) || /\bcreateLinkedEntry\s*\(/.test(sem);
+}
+
+export function acoesDeEscritaSemGuardaDoPeriodo(fonte: string): string[] {
+  return acoesDeEscritaSem(
+    fonte,
+    (corpo) =>
+      /\b(?:guardaDoPeriodo|escritaComDataDeHoje)\s*\(/.test(corpo) ||
+      // o motivo de `semEfeitoNoPeriodo` precisa existir: sem argumento ou com texto vazio nao vale
+      /\bsemEfeitoNoPeriodo\s*\(\s*(?!\)|(["'`])\s*\1)/.test(corpo),
+  );
+}
+
+function conferirGuardaDoPeriodo() {
+  console.log("\n22. Escrita de dinheiro do Emporio olha o periodo fechado");
+
+  const ofensores: string[] = [];
+  let total = 0;
+  for (const rel of versionados()) {
+    if (!/^src\/lib\/actions\/emporio-[\w-]+\.ts$/.test(rel)) continue;
+    const full = join(RAIZ, rel);
+    if (!existsSync(full)) continue;
+    const fonte = readFileSync(full, "utf8");
+    if (!arquivoEscreveDinheiro(fonte)) continue;
+    total += 1;
+    for (const nome of acoesDeEscritaSemGuardaDoPeriodo(fonte)) ofensores.push(`${rel}: ${nome}`);
+  }
+
+  check("ha arquivos do Emporio que escrevem dinheiro para conferir", total > 0, "o padrao do caminho ou das escritas deixou de achar arquivos");
+  check(
+    "toda action de escrita de dinheiro do Emporio olha o periodo fechado",
+    ofensores.length === 0,
+    ofensores.length > 0
+      ? `chame guardaDoPeriodo( dentro da transacao (com TODA data de efeito, a antiga e a nova), escritaComDataDeHoje( se so grava a data de hoje, ou semEfeitoNoPeriodo("motivo") se nao toca dinheiro nem resultado; ver @/lib/emporio/fechamento:\n       ${ofensores.join("\n       ")}`
+      : undefined,
+  );
+}
+
 function main() {
   console.log("🔎 Conferencia estatica do repositorio (sem banco)");
   conferirCaminhos();
@@ -1638,6 +1721,7 @@ function main() {
   conferirEscritaDoEmporioNoHistorico();
   conferirCabecalhoDoEmporio();
   conferirLancamentoComCentro();
+  conferirGuardaDoPeriodo();
 
   console.log("");
   if (falhas === 0) console.log("✅ Repositorio consistente: 0 falhas.");
