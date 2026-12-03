@@ -1660,6 +1660,90 @@ export const GROUPS: Group[] = [
       },
       {
         method: "GET",
+        path: "/api/v1/emporio/settings/tax-regimes",
+        auth: "Sessão · emporio:read · qualquer papel com função no Empório",
+        description: "Entrega 7a (C121, A16 e A17): as vigências do regime de impostos e da dedução sobre a venda, por empresa, da mais recente para a mais antiga. Query: `company_id` (opcional; inexistente ou de outra conta: 404 em `company_id`). Sem vigência gravada, a empresa vale `nao_informado` com dedução não informada (nula): ausente não é zero.",
+        response: `200
+{ "data": [{ "id": "cl...", "company_id": "cl...", "valid_from": "2026-06-01", "regime": "lucro_presumido", "sales_deduction_pct": 9.25, "updated_by_user_id": "cl...", "created_at": "2026-12-03T12:00:00.000Z" }], "meta": {} }`,
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/emporio/settings/tax-regimes",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 7a (C121): cria a vigência do regime de uma empresa a partir de `valid_from`; se já existe uma nessa data, ela é corrigida (uma linha por empresa e data). Corpo: `company_id`, `valid_from` (AAAA-MM-DD, 422 em `valid_from`), `regime` (`nao_informado`, `simples_nacional`, `lucro_presumido` ou `lucro_real`; 422 em `regime`) e `sales_deduction_pct` (0 a 100, até 2 casas; ausente ou nulo = não informado; 422 em `sales_deduction_pct`). Vale a vigência de maior `valid_from` que já começou no primeiro dia do mês lido. O Histórico grava a escrita.",
+        request: `{ "company_id": "cl...", "valid_from": "2026-06-01", "regime": "lucro_presumido", "sales_deduction_pct": 9.25 }`,
+        response: `200
+{ "data": { "id": "cl...", "company_id": "cl...", "valid_from": "2026-06-01", "regime": "lucro_presumido", "sales_deduction_pct": 9.25, "updated_by_user_id": "cl...", "created_at": "2026-12-03T12:00:00.000Z" }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/settings/calendar",
+        auth: "Sessão · emporio:read · qualquer papel com função no Empório",
+        description: "Entrega 7a (C121, A18 e A21): os dias comerciais (`commercial_weekdays`, 0 = domingo; padrão segunda a sexta) e os limites da curva ABC (`abc_limit_a` e `abc_limit_b`, em %; padrão 80 e 95). `is_default` é verdadeiro enquanto os valores são os neutros de fábrica (a tela diz \"a definir com a Agromax\").",
+        response: `200
+{ "data": { "commercial_weekdays": [1, 2, 3, 4, 5], "abc_limit_a": 80, "abc_limit_b": 95, "is_default": true }, "meta": {} }`,
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/emporio/settings/calendar",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 7a (C121): grava os dias comerciais e os limites da ABC; cada campo é opcional. `commercial_weekdays`: ao menos um dia, de 0 a 6 (repetidos somem; 422 em `commercial_weekdays`). Limites: inteiros com 0 < A < B < 100 considerando o que vai valer (o novo ou o gravado); a recusa 422 vai em `abc_limit_b` quando o B veio no pedido, senão em `abc_limit_a`.",
+        request: `{ "commercial_weekdays": [1, 2, 3, 4, 5, 6], "abc_limit_a": 70, "abc_limit_b": 90 }`,
+        response: `200
+{ "data": { "commercial_weekdays": [1, 2, 3, 4, 5, 6], "abc_limit_a": 70, "abc_limit_b": 90, "is_default": false }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/settings/holidays",
+        auth: "Sessão · emporio:read · qualquer papel com função no Empório",
+        description: "Entrega 7a (C121, A19): os feriados do calendário comercial, por data. `establishment_id` nulo vale para todas as lojas; preenchido, só para aquela loja (a exceção por loja).",
+        response: `200
+{ "data": [{ "id": "cl...", "date": "2026-12-25", "name": "Natal", "establishment_id": null, "establishment_name": null }], "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/settings/holidays",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 7a (C121): cadastra um feriado. Corpo: `date` (AAAA-MM-DD, 422 em `date`), `name` (até 80 caracteres, 422 em `name`) e `establishment_id` (opcional; ausente = todas as lojas; loja inexistente ou de outra conta: 404 em `establishment_id`). A mesma data para a mesma loja (ou para \"todas as lojas\" duas vezes): 409 `DUPLICATE_HOLIDAY` em `date`; a exceção de uma loja convive com o feriado geral da mesma data.",
+        request: `{ "date": "2026-12-25", "name": "Natal", "establishment_id": null }`,
+        response: `201
+{ "data": { "id": "cl...", "date": "2026-12-25", "name": "Natal", "establishment_id": null, "establishment_name": null }, "meta": {} }`,
+      },
+      {
+        method: "DELETE",
+        path: "/api/v1/emporio/settings/holidays/:id",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 7a (C121): remove um feriado. Inexistente ou de outra conta: 404.",
+        response: `200
+{ "data": { "id": "cl..." }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/settings/harvests",
+        auth: "Sessão · emporio:read · qualquer papel com função no Empório",
+        description: "Entrega 7a (C121, A20): as safras, da que começou por último para a mais antiga.",
+        response: `200
+{ "data": [{ "id": "cl...", "name": "Safra 2026/27", "starts_on": "2026-09-01", "ends_on": "2027-03-31" }], "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/settings/harvests",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 7a (C121): cadastra uma safra, que pode cruzar o ano. Corpo: `name` (até 80 caracteres, 422 em `name`), `starts_on` e `ends_on` (AAAA-MM-DD; 422 no campo inválido; fim antes do início: 422 em `ends_on`).",
+        request: `{ "name": "Safra 2026/27", "starts_on": "2026-09-01", "ends_on": "2027-03-31" }`,
+        response: `201
+{ "data": { "id": "cl...", "name": "Safra 2026/27", "starts_on": "2026-09-01", "ends_on": "2027-03-31" }, "meta": {} }`,
+      },
+      {
+        method: "DELETE",
+        path: "/api/v1/emporio/settings/harvests/:id",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 7a (C121): remove uma safra. Inexistente ou de outra conta: 404.",
+        response: `200
+{ "data": { "id": "cl..." }, "meta": {} }`,
+      },
+      {
+        method: "GET",
         path: "/api/v1/emporio/finance/availability",
         auth: "Sessão · emporio:read · Financeiro, Gerente geral e Dono (os outros papéis: 403)",
         description: "As disponibilidades de hoje (Entrega 4a, C35). Por lugar (conta, gerência e gaveta ao alcance de quem lê): `own` (o saldo, a soma das movimentações), `limit` (o limite bancário vigente hoje, só conta; nulo sem limite vigente), `used` (`max(0, -own)`), `available` (`own + limit`) e `situation`: `ok` (saldo zero ou mais), `usando_limite` (negativo, dentro do limite), `excedido` (negativo além do limite, ou negativo sem nunca ter tido limite) e `limite_vencido` (negativo, sem limite vigente, em conta que já teve limite; um limite que ainda vai começar não conta). Os lugares vêm agrupados por empresa em `companies`, cada uma com `positive_total` e `negative_total` SEPARADOS, `net_total`, `limit_total`, `used_total` e `available_total`. `consolidated` traz os mesmos totais e `note`: com mais de uma empresa no resultado, a frase \"Soma de empresas diferentes: o dinheiro de uma não está livre para a outra.\"; com uma só, nulo. `company_id` opcional deixa só aquela empresa (que não existe ou é de outro tenant: 404 em `company_id`). `format=csv` baixa a planilha. O limite só informa: nada aqui bloqueia pagamento ou transferência.",
