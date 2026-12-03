@@ -232,14 +232,14 @@ async function main() {
     const dSoma = await compensar([parte(rC, 100)], [parte(pC, 90)]);
     check("soma_diferente_recusa_field_receivables: 422", erroDe(dSoma, 422, "receivables"), j(dSoma));
     const dAcima = await compensar([parte(rC, 150)], [parte(pC, 150)]);
-    check("parte_acima_do_aberto_recusa_com_o_field_do_titulo: 422 AMOUNT_EXCEEDS_OPEN no lado a receber", erroDe(dAcima, 422, "receivables", "AMOUNT_EXCEEDS_OPEN"), j(dAcima));
+    check("parte_acima_do_aberto_recusa_com_o_field_do_titulo: 422 AMOUNT_EXCEEDS_OPEN no lado a receber", erroDe(dAcima, 422, "receivables", "AMOUNT_EXCEEDS_OPEN") && dAcima.corpo.error.details?.entry_id === rC && dAcima.corpo.error.message.includes("Para as recusas"), j(dAcima));
     const pQuitada = await aPagar(30, "Quitada");
     const rQuitada = await aReceber(ana, 30, "Para a quitada");
     const dAcimaP2 = await compensar([parte(rQuitada, 30)], [parte(pQuitada, 40)]);
     check("lados diferentes (30 a receber, 40 a pagar) caem na soma, em receivables", erroDe(dAcimaP2, 422, "receivables"), j(dAcimaP2));
     const rExtra = await aReceber(ana, 100, "Extra para igualar");
     const dAcimaP3 = await compensar([parte(rQuitada, 30), parte(rExtra, 10)], [parte(pQuitada, 40)]);
-    check("parte de 40 num a pagar de 30 (os dois lados somam 40) recusa AMOUNT_EXCEEDS_OPEN em payables", erroDe(dAcimaP3, 422, "payables", "AMOUNT_EXCEEDS_OPEN"), j(dAcimaP3));
+    check("parte de 40 num a pagar de 30 (os dois lados somam 40) recusa AMOUNT_EXCEEDS_OPEN em payables", erroDe(dAcimaP3, 422, "payables", "AMOUNT_EXCEEDS_OPEN") && dAcimaP3.corpo.error.details?.entry_id === pQuitada, j(dAcimaP3));
     const dZero = await compensar([parte(rC, 0)], [parte(pC, 0)]);
     check("parte zero recusa 422", dZero.status === 422 && ["receivables", "payables"].includes(dZero.corpo?.error?.field), j(dZero));
     const dRepetido = await compensar([parte(rC, 50), parte(rC, 50)], [parte(pC, 100)]);
@@ -252,26 +252,26 @@ async function main() {
     await prisma.financialEntry.update({ where: { id: rMeio }, data: { status: "paid", paid_at: new Date() } });
     const dMeio = await compensar([parte(rMeio, 40)], [parte(pMeio, 40)]);
     check("titulo_recebido_no_meio_recusa_e_nada_grava: 409 TITULO_INDISPONIVEL em receivables, sem encontro nem baixa nova",
-      erroDe(dMeio, 409, "receivables", "TITULO_INDISPONIVEL") && (await aberto(pMeio)) === 40, j(dMeio));
+      erroDe(dMeio, 409, "receivables", "TITULO_INDISPONIVEL") && dMeio.corpo.error.details?.entry_id === rMeio && dMeio.corpo.error.message.includes("Recebido no meio") && (await aberto(pMeio)) === 40, j(dMeio));
     const rMeio2 = await aReceber(ana, 25, "Cancelado no meio");
     await prisma.financialEntry.update({ where: { id: rMeio2 }, data: { status: "cancelled" } });
     const dMeio2 = await compensar([parte(rMeio2, 25)], [parte(pMeio, 25)]);
-    check("o título cancelado no meio também recusa, e o a pagar segue intacto", erroDe(dMeio2, 409, "receivables", "TITULO_INDISPONIVEL") && (await aberto(pMeio)) === 40, j(dMeio2));
+    check("o título cancelado no meio também recusa, e o a pagar segue intacto", erroDe(dMeio2, 409, "receivables", "TITULO_INDISPONIVEL") && dMeio2.corpo.error.details?.entry_id === rMeio2 && (await aberto(pMeio)) === 40, j(dMeio2));
     const pPago = await aPagar(20, "Pago no meio");
     await prisma.financialEntry.update({ where: { id: pPago }, data: { status: "paid" } });
     const dMeio3 = await compensar([parte(rC, 20)], [parte(pPago, 20)]);
-    check("o a pagar pago no meio recusa 409 TITULO_INDISPONIVEL em payables", erroDe(dMeio3, 409, "payables", "TITULO_INDISPONIVEL"), j(dMeio3));
+    check("o a pagar pago no meio recusa 409 TITULO_INDISPONIVEL em payables", erroDe(dMeio3, 409, "payables", "TITULO_INDISPONIVEL") && dMeio3.corpo.error.details?.entry_id === pPago, j(dMeio3));
 
     // Outro cliente e outra empresa.
     const rBia = await fiado(bia, 30);
     const dBia = await compensar([parte(rBia.entryId, 30)], [parte(pC, 30)]);
-    check("titulo_de_outra_empresa_ou_outro_cliente_recusa: o fiado da Bia não entra no encontro da Ana (409)", erroDe(dBia, 409, "receivables", "TITULO_INDISPONIVEL"), j(dBia));
+    check("titulo_de_outra_empresa_ou_outro_cliente_recusa: o fiado da Bia não entra no encontro da Ana (409)", erroDe(dBia, 409, "receivables", "TITULO_INDISPONIVEL") && dBia.corpo.error.details?.entry_id === rBia.entryId, j(dBia));
     const rLoja2 = await aReceber(ana, 30, "Da loja da outra empresa", loja2.id);
     const dLoja2 = await compensar([parte(rLoja2, 30)], [parte(pC, 30)]);
-    check("o título de loja de outra empresa não entra no encontro da empresa 1 (409)", erroDe(dLoja2, 409, "receivables", "TITULO_INDISPONIVEL"), j(dLoja2));
+    check("o título de loja de outra empresa não entra no encontro da empresa 1 (409)", erroDe(dLoja2, 409, "receivables", "TITULO_INDISPONIVEL") && dLoja2.corpo.error.details?.entry_id === rLoja2, j(dLoja2));
     const pLoja2 = await aPagar(30, "A pagar da loja da outra empresa", loja2.id);
     const dLoja2b = await compensar([parte(rC, 30)], [parte(pLoja2, 30)]);
-    check("o a pagar de loja de outra empresa também recusa (409 em payables)", erroDe(dLoja2b, 409, "payables", "TITULO_INDISPONIVEL"), j(dLoja2b));
+    check("o a pagar de loja de outra empresa também recusa (409 em payables)", erroDe(dLoja2b, 409, "payables", "TITULO_INDISPONIVEL") && dLoja2b.corpo.error.details?.entry_id === pLoja2, j(dLoja2b));
     const outroForn = await prisma.emporioSupplier.create({ data: { tenant_id: t.id, kind: "externo", name: "M168 Outro", document: "99988877766" } });
     const dDocs = await compensar([parte(rC, 30)], [parte(pC, 30)], {}, tok, ana.id, outroForn.id);
     check("cliente e fornecedor de documentos diferentes recusam 422 DOCUMENTOS_DIFERENTES", erroDe(dDocs, 422, "supplier_id", "DOCUMENTOS_DIFERENTES"), j(dDocs));
@@ -280,7 +280,7 @@ async function main() {
     const pAprov = await aPagar(30, "Em aprovação");
     await prisma.emporioPaymentRequest.create({ data: { tenant_id: t.id, requested_by_user_id: ownerRow.id, entry_ids: [pAprov], total: 30, status: "pendente" } });
     const dAprov = await compensar([parte(rC, 30)], [parte(pAprov, 30)]);
-    check("conta_em_aprovacao_recusa_CONTA_EM_APROVACAO: 409 em payables", erroDe(dAprov, 409, "payables", "CONTA_EM_APROVACAO"), j(dAprov));
+    check("conta_em_aprovacao_recusa_CONTA_EM_APROVACAO: 409 em payables", erroDe(dAprov, 409, "payables", "CONTA_EM_APROVACAO") && dAprov.corpo.error.details?.entry_id === pAprov && dAprov.corpo.error.message.includes("Em aprovação"), j(dAprov));
 
     // Data.
     const amanha = diaBr(somaDias(1));
@@ -378,6 +378,19 @@ async function main() {
     check("estornar_duas_vezes_recusa_ALREADY_REVERSED: outra chave recusa 409", erroDe(estDois, 409, undefined, "ALREADY_REVERSED"), j(estDois));
     const estOutro = await estornar(e1.corpo.data.offset_id, { operation_key: kEst });
     check("a chave de um estorno usada em outro encontro recusa 409 CONFLICT em operation_key", erroDe(estOutro, 409, "operation_key", "CONFLICT"), j(estOutro));
+    // Estorno concorrente com a mesma chave: um conjunto de estornos, e o perdedor recebe o replay (nunca ALREADY_REVERSED).
+    const rCo = await aReceber(ana, 22, "Estorno concorrente");
+    const pCo = await aPagar(22, "Estorno concorrente");
+    const eCo = await compensar([parte(rCo, 22)], [parte(pCo, 22)]);
+    if (eCo.status !== 201) throw new Error(`encontro do estorno concorrente: ${j(eCo)}`);
+    const kCo = chave("est-conc");
+    const [x1, x2] = await Promise.all([
+      estornar(eCo.corpo.data.offset_id, { operation_key: kCo }),
+      estornar(eCo.corpo.data.offset_id, { operation_key: kCo }),
+    ]);
+    const negativasCo = await prisma.financialPayment.count({ where: { tenant_id: t.id, entry_id: { in: [rCo, pCo] }, amount: { lt: 0 } } });
+    check("estorno_concorrente_com_a_mesma_chave_grava_uma_vez: um 201 e um 200 (replay), nunca ALREADY_REVERSED, e só duas baixas negativas",
+      [x1.status, x2.status].sort().join() === "200,201" && x1.corpo?.data?.offset_id === x2.corpo?.data?.offset_id && negativasCo === 2, j([x1, x2, negativasCo]));
     const estB = await estornar(e1.corpo.data.offset_id, {}, tokB);
     check("outra conta não acha o encontro: 404 em id", erroDe(estB, 404, "id"), j(estB));
     const cV2 = await V.cancelarVendaAction(db, ator, vendaT.vendaId, { reason: "Depois do estorno" });
@@ -422,8 +435,8 @@ async function main() {
     check("historico_do_encontro_e_do_estorno: encontro.compensar traz o número, a contraparte e o valor",
       !!logCompensar && logCompensar.summary.includes(num6(numero1)) && logCompensar.summary.includes("M168 Ana") && logCompensar.summary.includes("150,00") && logCompensar.target_type === "encontro", logCompensar?.summary);
     check("encontro.estornar traz o número, o valor e o motivo", !!logEstornar && logEstornar.summary.includes(num6(numT)) && logEstornar.summary.includes("Valor errado"), logEstornar?.summary);
-    check("um registro por encontro compensado e um por estornado (a repetição da chave não duplica: dois estornos, dois registros)",
-      logs.filter((l) => l.action === "encontro.estornar").length === 2 && logs.filter((l) => l.action === "encontro.compensar").length === (await offsetsDoTenant()), j(logs.map((l) => l.action)));
+    check("um registro por encontro compensado e um por estornado (a repetição da chave não duplica: três estornos, três registros)",
+      logs.filter((l) => l.action === "encontro.estornar").length === 3 && logs.filter((l) => l.action === "encontro.compensar").length === (await offsetsDoTenant()), j(logs.map((l) => l.action)));
 
     // ------------------------------------------------------------------ lista
     console.log("\nSeção 8: lista (C90)");

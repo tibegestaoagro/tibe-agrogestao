@@ -146,6 +146,23 @@ export async function listarParesParaEncontroAction(
   return ok({ pairs });
 }
 
+/** O rótulo do título a receber, o mesmo da leitura e das recusas por título. */
+function rotuloDoReceber(e: {
+  sale_number: number | null;
+  installment_label: string | null;
+  manual_description: string | null;
+  category: string | null;
+}): string {
+  return e.sale_number !== null ? `Venda nº ${e.sale_number}` : (e.installment_label ?? e.manual_description ?? e.category ?? "Título a receber");
+}
+
+/** O rótulo do título a pagar, o mesmo da leitura e das recusas por título. */
+function rotuloDoPagar(v: { origin: string; sale_number: number | null; supplier_name: string | null; name: string }): string {
+  if (v.origin === "frete") return v.sale_number !== null ? `Frete da venda nº ${v.sale_number}` : "Frete de entrega";
+  if (v.origin === "compra") return `Compra de ${v.supplier_name ?? "fornecedor"}`;
+  return v.name;
+}
+
 export async function lerTitulosParaEncontroAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -169,10 +186,7 @@ export async function lerTitulosParaEncontroAction(
   ).map((e) => ({
     entry_id: e.id,
     origin: e.category === CATEGORIA_VENDAS && !e.agreement_id ? "venda" : e.category === CATEGORIA_ACORDO ? "acordo" : "avulsa",
-    label:
-      e.sale_number !== null
-        ? `Venda nº ${e.sale_number}`
-        : (e.installment_label ?? e.manual_description ?? e.category ?? "Título a receber"),
+    label: rotuloDoReceber(e),
     establishment_name: lojas.nomes.get(e.establishment_id ?? "") ?? "",
     issued_on: diaBr.format(e.sold_at),
     due_date: e.effective_due_date.toISOString().slice(0, 10),
@@ -183,14 +197,7 @@ export async function lerTitulosParaEncontroAction(
   const payables: TituloDoEncontro[] = (await contasAPagarParaEncontro(db, lojas.ids, [fornecedor.id])).map(({ view: v, issued_on }) => ({
     entry_id: v.entry_id,
     origin: v.origin as "avulsa" | "compra" | "frete",
-    label:
-      v.origin === "frete"
-        ? v.sale_number !== null
-          ? `Frete da venda nº ${v.sale_number}`
-          : "Frete de entrega"
-        : v.origin === "compra"
-          ? `Compra de ${v.supplier_name ?? "fornecedor"}`
-          : v.name,
+    label: rotuloDoPagar(v),
     establishment_name: v.establishment_name ?? "",
     issued_on,
     due_date: v.due_date,
@@ -249,15 +256,34 @@ function lerPartes(v: unknown, field: string): ActionResult<ParteDoTitulo[]> {
   return ok(partes);
 }
 
-const indisponivel = (field: string) =>
-  new RecusaEncontro(
+/** O rótulo de um título que saiu do conjunto elegível (pago, cancelado ou de outro): lido do banco, sem depender da leitura. */
+async function rotuloDoTitulo(tx: object, entryId: string): Promise<string> {
+  const leitor = tx as Prisma.TransactionClient;
+  const e = await leitor.financialEntry.findFirst({
+    where: { id: entryId },
+    select: { category: true, related_id: true, emporio_manual_description: true },
+  });
+  if (!e) return "título";
+  const venda =
+    e.related_id && (e.category === CATEGORIA_VENDAS || e.category === CATEGORIA_FRETE)
+      ? await leitor.emporioSale.findFirst({ where: { id: e.related_id }, select: { number: true } })
+      : null;
+  if (e.category === CATEGORIA_VENDAS && venda) return `Venda nº ${venda.number}`;
+  if (e.category === CATEGORIA_FRETE) return venda ? `Frete da venda nº ${venda.number}` : "Frete de entrega";
+  return e.emporio_manual_description ?? e.category ?? "título";
+}
+
+async function indisponivel(tx: object, field: string, entryId: string): Promise<RecusaEncontro> {
+  return new RecusaEncontro(
     fail(
       "TITULO_INDISPONIVEL",
-      "Um título mudou desde que você abriu o encontro (foi recebido, pago, cancelado ou não é do cliente e do fornecedor escolhidos): abra o encontro de novo.",
+      `O título "${await rotuloDoTitulo(tx, entryId)}" mudou desde que você abriu o encontro (foi recebido, pago, cancelado ou não é do cliente e do fornecedor escolhidos): abra o encontro de novo.`,
       409,
       field,
+      { entry_id: entryId },
     ),
   );
+}
 
 /**
  * C79, C83: compensa o a receber do cliente contra o a pagar do fornecedor (mesmo CPF ou CNPJ), sem dinheiro. Grava o
@@ -344,10 +370,16 @@ export async function compensarClienteFornecedorAction(
       const valorDoTitulo = new Map<string, number>();
       for (const p of rec.data) {
         const e = abertosReceber.get(p.entry_id);
-        if (!e) throw indisponivel("receivables");
+        if (!e) throw await indisponivel(tx, "receivables", p.entry_id);
         if (p.cent > e.open_cent) {
           throw new RecusaEncontro(
-            fail("AMOUNT_EXCEEDS_OPEN", `A parte de um título a receber passa do que falta: faltam ${dinheiro(e.open_cent / 100)}.`, 422, "receivables"),
+            fail(
+              "AMOUNT_EXCEEDS_OPEN",
+              `A parte do título "${rotuloDoReceber(e)}" passa do que falta: faltam ${dinheiro(e.open_cent / 100)}.`,
+              422,
+              "receivables",
+              { entry_id: p.entry_id },
+            ),
           );
         }
         emissoes.push(diaBr.format(e.sold_at));
@@ -357,14 +389,28 @@ export async function compensarClienteFornecedorAction(
         const x = abertosPagar.get(p.entry_id);
         if (!x) {
           if (await contaEmAprovacao(tx, [p.entry_id])) {
-            throw new RecusaEncontro(fail("CONTA_EM_APROVACAO", "Esta conta está esperando aprovação de pagamento.", 409, "payables"));
+            throw new RecusaEncontro(
+              fail(
+                "CONTA_EM_APROVACAO",
+                `O título "${await rotuloDoTitulo(tx, p.entry_id)}" está esperando aprovação de pagamento.`,
+                409,
+                "payables",
+                { entry_id: p.entry_id },
+              ),
+            );
           }
-          throw indisponivel("payables");
+          throw await indisponivel(tx, "payables", p.entry_id);
         }
         const aberto = centavos(x.view.open_amount);
         if (p.cent > aberto) {
           throw new RecusaEncontro(
-            fail("AMOUNT_EXCEEDS_OPEN", `A parte de um título a pagar passa do que falta: faltam ${dinheiro(aberto / 100)}.`, 422, "payables"),
+            fail(
+              "AMOUNT_EXCEEDS_OPEN",
+              `A parte do título "${rotuloDoPagar(x.view)}" passa do que falta: faltam ${dinheiro(aberto / 100)}.`,
+              422,
+              "payables",
+              { entry_id: p.entry_id },
+            ),
           );
         }
         emissoes.push(x.issued_on);
@@ -514,6 +560,11 @@ export async function estornarEncontroAction(
     });
     return ok({ offset_id: alvo.id, replayed: false });
   } catch (err) {
+    // O perdedor da corrida com a mesma chave: o encontro já estornado é dessa chave, então é replay, não recusa.
+    if (err instanceof RecusaEncontro && !err.recusa.ok && err.recusa.code === "ALREADY_REVERSED") {
+      const outra = await repetida();
+      if (outra) return outra;
+    }
     if (err instanceof RecusaEncontro) return err.recusa;
     if (ehErroUnico(err)) {
       const outra = await repetida();
