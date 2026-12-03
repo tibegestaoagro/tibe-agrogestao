@@ -276,8 +276,18 @@ export async function anteciparAction(
       // Também o dia de que o saldo sai (`effective_on` atual de cada parcela): a data antiga e a nova (C107).
       const empresaDaLojaDaParcela = new Map<string, string>();
       for (const lojaId of new Set(parcelas.map((p) => p.establishment_id))) empresaDaLojaDaParcela.set(lojaId, await empresaDaLoja(tx, lojaId));
+      // C118, econômico: o custo da antecipação é despesa de cada loja no dia da operação, e o Resultado a lê pelo
+      // vencimento. Só as lojas que ficam com custo (parte maior que zero) mexem no quadro.
+      const liquidosAntes = parcelas.map((p) => centavos(decToNum(p.effective_net) ?? 0));
+      const custoAntesCent = liquidosAntes.reduce((a, b) => a + b, 0) - recebidoCent;
+      const partesAntes = custoAntesCent > 0 ? ratearCustoCent(custoAntesCent, liquidosAntes) : liquidosAntes.map(() => 0);
+      const empresasComCusto = new Set<string>();
+      parcelas.forEach((p, i) => {
+        if (partesAntes[i] > 0) empresasComCusto.add(empresaDaLojaDaParcela.get(p.establishment_id) as string);
+      });
       const fechado = await guardaDoPeriodo(tx, [
         ...[...new Set(empresaDaLojaDaParcela.values())].map((companyId) => ({ companyId, data: dia, tipo: "financeiro" as const, field: "operated_on" })),
+        ...[...empresasComCusto].map((companyId) => ({ companyId, data: dia, tipo: "economico" as const, field: "operated_on" })),
         ...parcelas.map((p) => ({
           companyId: empresaDaLojaDaParcela.get(p.establishment_id) as string,
           data: p.effective_on,
@@ -466,8 +476,20 @@ export async function desfazerAntecipacaoAction(
       // Também o dia para onde o saldo volta (`expected_on` de cada parcela): a data antiga e a nova (C107).
       const empresaDaLojaDoDesfazer = new Map<string, string>();
       for (const lojaId of lojas) empresaDaLojaDoDesfazer.set(lojaId, await empresaDaLoja(tx, lojaId));
+      // C118, econômico: cancelar a despesa do custo tira o valor do Resultado do mês da operação, nas lojas dela.
+      const lojasComCusto = new Set(
+        (
+          await tx.financialEntry.findMany({
+            where: { related_module: "emporio", entry_type: "expense", category: CATEGORIA_ANTECIPACAO, related_id: op.id, status: { not: "cancelled" } },
+            select: { establishment_id: true },
+          })
+        ).flatMap((d) => (d.establishment_id ? [d.establishment_id] : [])),
+      );
+      const empresasComCusto = new Set<string>();
+      for (const lojaId of lojasComCusto) empresasComCusto.add(empresaDaLojaDoDesfazer.get(lojaId) ?? (await empresaDaLoja(tx, lojaId)));
       const fechado = await guardaDoPeriodo(tx, [
         ...[...empresaDaLojaDoDesfazer.values()].map((companyId) => ({ companyId, data: op.operated_on, tipo: "financeiro" as const, field: "id" })),
+        ...[...empresasComCusto].map((companyId) => ({ companyId, data: op.operated_on, tipo: "economico" as const, field: "id" })),
         ...op.receivables.map((r) => ({
           companyId: empresaDaLojaDoDesfazer.get(r.establishment_id) as string,
           data: r.expected_on,

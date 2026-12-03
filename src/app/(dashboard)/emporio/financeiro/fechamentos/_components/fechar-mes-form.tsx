@@ -100,8 +100,9 @@ export function FecharMesForm({
       }}
       onSubmit={submit}
       submitLabel="Fechar o mês"
-      submitPendingLabel="Fechando..."
-      pending={loading || carregando}
+      submitPendingLabel={loading ? "Fechando..." : carregando ? "Montando a prévia..." : "Prévia indisponível"}
+      // Só confirma com a prévia na tela: o FormSheet não tem prop de desabilitar, então "pending" cobre o que falta (carregando, falhou).
+      pending={loading || !previa}
       error={err.global}
       focarCampoId={err.focarCampoId}
       tentativa={err.tentativa}
@@ -113,7 +114,7 @@ export function FecharMesForm({
       {carregando && <Carregando linhas={3} />}
       {falhaDaPrevia && (
         <p role="alert" className="rounded-md bg-perigo-suave px-3 py-2 text-sm text-perigo-tinta">
-          Não consegui montar a prévia: {falhaDaPrevia}
+          Não consegui montar a prévia: {falhaDaPrevia.replace(/[. ]+$/, "")}. Feche e abra o painel de novo para tentar outra vez.
         </p>
       )}
 

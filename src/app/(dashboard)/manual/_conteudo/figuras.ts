@@ -1017,7 +1017,7 @@ export const FIGURAS: Figura[] = [
     legenda: "Fechamentos: cada mês diz se o financeiro está aberto ou fechado, e quem fechou",
     alt: "Tela Fechamentos com a lista dos meses, a coluna Financeiro com Aberto e Fechado, o botão Fechar o financeiro num mês aberto, o botão Reabrir num mês fechado e o Histórico do mês",
     marcas: [
-      { numero: 1, alvo: "a coluna Financeiro", texto: "Aberto, ou Fechado com o dia e quem fechou. A coluna Resultado só mostra o estado por enquanto." },
+      { numero: 1, alvo: "a coluna Financeiro", texto: "Aberto, ou Fechado com o dia e quem fechou. A coluna Resultado mostra o mesmo, para o fechamento do resultado." },
       { numero: 2, alvo: "o botão Fechar o financeiro", texto: "Abre a prévia do mês. Só aparece para o Dono e para o Financeiro com a permissão." },
       { numero: 3, alvo: "o botão Reabrir", texto: "Pede o motivo e volta o mês a ficar aberto. Só aparece para quem tem a permissão de reabrir." },
       { numero: 4, alvo: "o Histórico do mês", texto: "Abra para ler cada fechamento e cada reabertura, com o motivo." },
@@ -1033,6 +1033,19 @@ export const FIGURAS: Figura[] = [
       { numero: 1, alvo: "o resumo do mês", texto: "Por conta e por gaveta da empresa: o saldo no início do mês, as entradas, as saídas e o saldo no fim." },
       { numero: 2, alvo: "as pendências", texto: "Movimentos sem conciliar, diferença de saldo informado, cheques não compensados e cartão a creditar. Avisam, mas não impedem fechar." },
       { numero: 3, alvo: "o botão Fechar o mês", texto: "Confirma e guarda o retrato do mês. Depois disso, a escrita com data nesse mês é recusada." },
+    ],
+  },
+  // As figuras da Entrega 6b: fechamento do resultado.
+  {
+    id: "fechamento-resultado",
+    pagina: "/emporio/financeiro/fechamentos",
+    papel: "dono",
+    legenda: "A prévia do fechamento do resultado: o quadro de cada loja e as pendências, antes de confirmar",
+    alt: "Painel Fechar o resultado do mês com o resumo por loja, vendas, margem, despesas fixas, perdas e resultado, as pendências e o botão Fechar o resultado",
+    marcas: [
+      { numero: 1, alvo: "o resumo do mês", texto: "O quadro de cada loja da empresa, como o Resultado vai ficar congelado: vendas, margem, despesas fixas, perdas e resultado." },
+      { numero: 2, alvo: "as pendências", texto: "Despesas sem subcentro, despesas fixas não pagas, itens com custo estimado e perdas sem custo. Avisam, mas não impedem fechar." },
+      { numero: 3, alvo: "o botão Fechar o resultado", texto: "Confirma e guarda o retrato. Depois disso, a escrita que mudaria o Resultado desse mês é recusada, até alguém reabrir." },
     ],
   },
   {

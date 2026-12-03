@@ -13,6 +13,7 @@ import { lerEmpresaDaUrl } from "../../_components/empresa-da-url";
 import { rotuloDoMes } from "../../_components/meses";
 import { FecharMesForm } from "./_components/fechar-mes-form";
 import { ReabrirMesForm } from "./_components/reabrir-mes-form";
+import { FecharResultadoForm } from "./_components/fechar-resultado-form";
 
 const CAMINHO = "/emporio/financeiro/fechamentos";
 const MESES_A_MOSTRAR = 12;
@@ -36,7 +37,7 @@ function estadoDe(linhas: FechamentoView[], kind: FechamentoView["kind"]) {
   );
 }
 
-/** Financeiro, "Fechamentos": fecha e reabre o financeiro de um mês, por empresa. Só Dono e Financeiro. */
+/** Financeiro, "Fechamentos": fecha e reabre o financeiro e o resultado de um mês, por empresa. Só Dono e Financeiro. */
 export default async function FechamentosPage({ searchParams }: { searchParams: Promise<{ empresa?: string }> }) {
   const user = await requireFeaturePage("emporio");
   const q = await searchParams;
@@ -49,13 +50,15 @@ export default async function FechamentosPage({ searchParams }: { searchParams: 
   const negadas = eu?.emporio_close_denied ?? [];
   const podeFechar = !!papel.papel && podeFechamento(papel.papel, negadas, "fechar_financeiro");
   const podeReabrir = !!papel.papel && podeFechamento(papel.papel, negadas, "reabrir_financeiro");
+  const podeFecharEco = !!papel.papel && podeFechamento(papel.papel, negadas, "fechar_economico");
+  const podeReabrirEco = !!papel.papel && podeFechamento(papel.papel, negadas, "reabrir_economico");
 
   const { empresas, empresa: daUrl } = await lerEmpresaDaUrl(db, user, q.empresa);
   const empresa = daUrl || (empresas.length === 1 ? empresas[0].id : "");
   const nomeDaEmpresa = empresas.find((e) => e.id === empresa)?.name ?? "";
   const caminho = [{ rotulo: "Dinheiro", href: "/emporio/financeiro" }];
   const ajuda =
-    "Fechar o financeiro de um mês trava as baixas, pagamentos e lançamentos de dinheiro com data dentro dele, só naquela empresa. Só se fecha um mês que já terminou, e a prévia mostra o resumo e as pendências antes de confirmar. Reabrir pede um motivo, que fica no Histórico.";
+    "Fechar o financeiro de um mês trava as baixas, pagamentos e lançamentos de dinheiro com data dentro dele, só naquela empresa. Só se fecha um mês que já terminou, e a prévia mostra o resumo e as pendências antes de confirmar. Fechar o resultado congela o quadro do Resultado do mês com o retrato de agora, e recusa o que o mudaria. Reabrir pede um motivo, que fica no Histórico.";
 
   const res = empresa ? await listarFechamentosAction(db, user, { company_id: empresa }) : null;
   const linhas = res?.ok ? res.data : [];
@@ -90,6 +93,7 @@ export default async function FechamentosPage({ searchParams }: { searchParams: 
             {ordenados.map((mes) => {
               const doMes = linhas.filter((l) => l.month === mes);
               const vigente = doMes.find((l) => l.kind === "financeiro" && l.active);
+              const vigenteEco = doMes.find((l) => l.kind === "economico" && l.active);
               const mesCivil = lerMes(mes);
               const mesTexto = mesCivil ? rotuloDoMes(mesCivil) : mes;
               return (
@@ -120,20 +124,22 @@ export default async function FechamentosPage({ searchParams }: { searchParams: 
                   <TableCell className="align-top">{estadoDe(doMes, "financeiro")}</TableCell>
                   <TableCell className="hidden align-top sm:table-cell">{estadoDe(doMes, "economico")}</TableCell>
                   <TableCell className="align-top">
-                    {vigente
-                      ? podeReabrir && <ReabrirMesForm closeId={vigente.id} mesTexto={mesTexto} />
-                      : podeFechar && <FecharMesForm companyId={empresa} companyName={nomeDaEmpresa} month={mes} mesTexto={mesTexto} />}
+                    <div className="flex flex-wrap gap-2">
+                      {vigente
+                        ? podeReabrir && <ReabrirMesForm closeId={vigente.id} mesTexto={mesTexto} />
+                        : podeFechar && <FecharMesForm companyId={empresa} companyName={nomeDaEmpresa} month={mes} mesTexto={mesTexto} />}
+                      {vigenteEco
+                        ? podeReabrirEco && <ReabrirMesForm closeId={vigenteEco.id} mesTexto={mesTexto} tipo="economico" />
+                        : podeFecharEco && (
+                            <FecharResultadoForm companyId={empresa} companyName={nomeDaEmpresa} month={mes} mesTexto={mesTexto} />
+                          )}
+                    </div>
                   </TableCell>
                 </TableRow>
               );
             })}
           </TableBody>
         </Table>
-      )}
-      {empresa && (
-        <p className="text-xs text-texto-discreto">
-          O fechamento do resultado (vendas e despesas) ainda não está disponível: a coluna Resultado só mostra o estado.
-        </p>
       )}
     </div>
   );

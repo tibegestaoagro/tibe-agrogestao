@@ -1663,15 +1663,17 @@ async function gravarVenda(
   turno: TurnoResolvido,
   extra: { exchange_return_id?: string | null; replaces_sale_id?: string | null; sobra_devolvida_em_dinheiro?: boolean } = {},
 ): Promise<string> {
-  // C107: a baixa e o movimento de dinheiro da venda caem em `sold_at` (a venda em fiado puro não move dinheiro, e o
-  // efeito econômico dela fica para a 6b). Serve à venda, à edição (a nova nasce na data da antiga) e à troca.
+  // C107: a baixa e o movimento de dinheiro da venda caem em `sold_at` (a venda em fiado puro não move dinheiro).
   // A troca devolve a sobra em dinheiro com `occurred_at` em `sold_at`: também é movimento de dinheiro.
-  if (p.troca > 0 || extra.sobra_devolvida_em_dinheiro || p.pagamentos.some((x) => x.kind !== "fiado")) {
-    const fechado = await guardaDoPeriodo(tx, [
-      { companyId: await empresaDaLoja(tx, p.loja.id), data: p.sold_at, tipo: "financeiro", field: "sold_at" },
-    ]);
-    if (!fechado.ok) throw new AbortarVenda(fechado);
-  }
+  // C118: o efeito econômico vale sempre, também em fiado puro, porque o Resultado põe a venda no mês do `sold_at`.
+  // Serve à venda, à edição (a nova nasce na data da antiga) e à troca.
+  const empresaDaVenda = await empresaDaLoja(tx, p.loja.id);
+  const movimentaDinheiro = p.troca > 0 || extra.sobra_devolvida_em_dinheiro || p.pagamentos.some((x) => x.kind !== "fiado");
+  const fechado = await guardaDoPeriodo(tx, [
+    ...(movimentaDinheiro ? [{ companyId: empresaDaVenda, data: p.sold_at, tipo: "financeiro" as const, field: "sold_at" }] : []),
+    { companyId: empresaDaVenda, data: p.sold_at, tipo: "economico" as const, field: "sold_at" },
+  ]);
+  if (!fechado.ok) throw new AbortarVenda(fechado);
   const { movs, custos } = await planejarBaixa(tx, p);
 
   const numero = await proximoNumero(tx, "venda");
@@ -2209,7 +2211,7 @@ export async function cancelarVendaAction(
   const conf = await conferirCancelamento(db, ator, id);
   if (!conf.ok) return conf;
   // Os estornos de dinheiro gravam na data de hoje; os movimentos originais não são tocados (§6.7). O efeito
-  // econômico (`sold_at` da venda cancelada) fica para a 6b.
+  // econômico (`sold_at` da venda cancelada) passa pela guarda dentro de `cancelarNaTransacao` (C118).
   escritaComDataDeHoje();
   const venda = conf.data;
   const motivo = String(input?.reason ?? "").trim();
@@ -2235,6 +2237,12 @@ async function cancelarNaTransacao(
 ): Promise<void> {
   const id = venda.id;
   const agora = new Date();
+  // C118: cancelar tira a venda (e seu frete, taxa e despesa do Vendeu, Pagou) do Resultado do mês do `sold_at`, na
+  // empresa da loja; vale em fiado puro e é a primeira coisa da transação, antes de qualquer escrita.
+  const fechado = await guardaDoPeriodo(tx, [
+    { companyId: await empresaDaLoja(tx, venda.establishment_id), data: venda.sold_at, tipo: "economico", field: "sold_at" },
+  ]);
+  if (!fechado.ok) throw new AbortarVenda(fechado);
   // 4c-2 (C86): o fiado ou o frete desta venda num encontro de contas vivo: o fornecedor ficaria pago por um título que sumiu.
   const titulosDaVenda = await tx.financialEntry.findMany({ where: { related_module: "emporio", related_id: id }, select: { id: true } });
   const noEncontro = await encontroVivoDosTitulos(tx, titulosDaVenda.map((t) => t.id));

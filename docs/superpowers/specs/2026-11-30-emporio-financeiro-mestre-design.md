@@ -102,6 +102,7 @@ resumido em §2.
 | Q429 | **As quatro permissões de fechamento (A15) só existem para Dono e Financeiro.** O Dono tem sempre as quatro. Cada Financeiro nasce com as quatro marcadas, e o Dono desmarca, uma por uma, na tela Equipe. Decisão do usuário em 03/12/2026. |
 | Q430 | **Só fecha mês que já terminou** (no fuso de Brasília): dezembro fecha a partir de 1º de janeiro. O balcão, que grava com a data de hoje, nunca é travado por fechamento. Decisão do usuário em 03/12/2026. |
 | Q431 | **A Entrega 6 vai em duas fatias:** 6a (fechamento financeiro, as quatro permissões, a guarda em todas as escritas e a trava do `npm run check`) e 6b (fechamento econômico, retrato lido no Resultado e despesa fixa respeitando mês fechado). O teste F completo fecha na 6b. Decisão do usuário em 03/12/2026. |
+| Q432 | **No fechamento econômico, só o quadro do Resultado congela:** o retrato guarda os números de cada loja da empresa (vendas, custo, margem, perdas, fixas, frete, cartão, resultado), e a aba Resultado do mês fechado lê o retrato. Os produtos do mês e as vendas com margem negativa continuam calculados na hora, com um aviso. A Entrega 7 (DRE) lê o mesmo retrato. Decisão do usuário em 03/12/2026. |
 
 **Revistas pelas respostas da Agromax de 01/12 (§11):** Q403 (os tempos de
 espera, salvamento e verificação passam a ser obrigatórios, A25), Q404 (quatro

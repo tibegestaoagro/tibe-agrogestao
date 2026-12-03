@@ -347,6 +347,9 @@ export function ParteDeDinheiro() {
           <>As pendências avisam, mas não impedem. Confira, e toque em <strong>Fechar o mês</strong>. O retrato fica guardado. Só se fecha um mês que já terminou, e cada empresa fecha o seu: fechar novembro de uma empresa não trava a outra.</>,
           <>Com o mês fechado, qualquer baixa, pagamento, estorno, transferência ou lançamento de dinheiro com data dentro dele é recusado, com a frase embaixo do campo da data. Use uma data de um mês aberto. Receber ou pagar hoje um título que venceu no mês fechado funciona: vale a data da baixa, não a do vencimento.</>,
           <>Para voltar a mexer, toque em <strong>Reabrir</strong> no mês e escreva o <strong>Motivo</strong>, obrigatório. O motivo fica no Histórico, e em <strong>Histórico</strong>, na linha do mês, aparecem o fechamento e a reabertura. Fechar de novo grava um retrato novo.</>,
+          <>Para travar o <strong>Resultado</strong> do mês (as vendas, a margem, as despesas fixas e as perdas), toque em <strong>Fechar o resultado</strong> no mesmo mês. A prévia mostra o resumo de cada loja da empresa e as <strong>Pendências</strong> (despesas ainda sem subcentro, despesas fixas não pagas, itens com custo estimado e perdas sem custo). Elas avisam, mas não impedem. Toque em <strong>Fechar o resultado</strong> para confirmar. O resultado e o financeiro se fecham separados: um não depende do outro.</>,
+          <>Com o resultado fechado, em <strong>Estatísticas</strong>, aba <strong>Resultado</strong>, o mês mostra o aviso <strong>O resultado de novembro de 2026 está fechado</strong>, com o dia do retrato e quem fechou: os números não mudam mais. Vender, cancelar ou editar uma venda com data desse mês, entre outras escritas que mudariam o Resultado, é recusado com a frase embaixo do campo da data. A lista de produtos e a de vendas com margem negativa continuam calculadas na hora, e a tela avisa.</>,
+          <>Para voltar a calcular, toque em <strong>Reabrir o resultado</strong> e escreva o <strong>Motivo</strong>. O aviso some e o Resultado do mês volta a ser calculado com o que há agora.</>,
           <>O Dono decide quem fecha e reabre. Em <strong>Equipe</strong>, cada Financeiro tem quatro caixas (<strong>Fechar o financeiro</strong>, <strong>Reabrir o financeiro</strong>, <strong>Fechar o resultado</strong> e <strong>Reabrir o resultado</strong>), todas marcadas de início. Desmarcar tira a permissão na hora. O Dono sempre pode, e os outros papéis nunca.</>,
         ]}
         problemas={[
@@ -359,6 +362,10 @@ export function ParteDeDinheiro() {
             fazer: "A data escolhida cai num mês fechado. Troque por uma data de um mês aberto, ou peça ao Dono ou ao Financeiro com permissão para reabrir o mês.",
           },
           {
+            quando: "“O resultado de novembro de 2026 da empresa … está fechado. Use uma data de um mês aberto ou peça para reabrir o mês.”",
+            fazer: "A venda ou o lançamento tem data num mês com o resultado fechado. Use uma data de um mês aberto, ou peça ao Dono ou ao Financeiro com permissão para reabrir o resultado.",
+          },
+          {
             quando: "O botão Fechar ou Reabrir não aparece",
             fazer: "Quem está logado não tem a permissão. Peça ao Dono para marcar a caixa correspondente na Equipe.",
           },
@@ -366,10 +373,12 @@ export function ParteDeDinheiro() {
       >
         <Figura id="fechamento-lista" />
         <Figura id="fechamento-previa" />
+        <Figura id="fechamento-resultado" />
         <Chamada tipo="saiba">
           <p>
             O estorno de uma baixa de mês fechado passa e grava na data do estorno: a baixa original não muda. O fechamento
-            do resultado (vendas e despesas) ainda não está disponível: a coluna <strong>Resultado</strong> só mostra o estado.
+            do resultado grava o retrato do quadro: se um número do mês mudar por fora (um custo corrigido, por exemplo), o
+            Resultado fechado continua com o do retrato até alguém reabrir.
           </p>
         </Chamada>
       </Tarefa>

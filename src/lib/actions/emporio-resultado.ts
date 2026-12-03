@@ -102,6 +102,8 @@ function custoDoCartao(cartaoCent: number, mdrCent: number, antecipacaoCent: num
 }
 
 export type ResultadoDaLojaView = {
+  /** C117: as lojas do quadro cujo número vem do retrato do fechamento econômico (vazio quando nada está congelado). */
+  frozen: { establishment_id: string; close_id: string; closed_at: string; closed_by: string | null }[];
   establishment_id: string;
   establishment_name: string;
   month: string;
@@ -159,7 +161,6 @@ export type ResultadoDaLojaView = {
 };
 
 type Janela = { de: Date; ate: Date };
-type Margem = Awaited<ReturnType<typeof margemDaJanela>>;
 
 /** Vendas, custo e "Vendeu, Pagou" de uma janela: a conta da margem, usada no mês e nos últimos 30 dias. */
 async function margemDaJanela(db: TenantPrismaClient, lojaId: string, j: Janela) {
@@ -279,33 +280,72 @@ async function margemDaJanela(db: TenantPrismaClient, lojaId: string, j: Janela)
   };
 }
 
-/** Soma as margens de várias lojas: a visão somada reaproveita a conta da loja, sem reescrevê-la. */
-function somarMargens(ms: Margem[]): Margem {
-  const regras = new Map<string, number>();
-  for (const m of ms) for (const [nome, c] of m.regras) regras.set(nome, (regras.get(nome) ?? 0) + c);
-  const soma = (f: (m: Margem) => number) => ms.reduce((s, m) => s + f(m), 0);
-  return {
-    vendas: ms.flatMap((m) => m.vendas),
-    devolucoes: ms.flatMap((m) => m.devolucoes),
-    vendasCent: soma((m) => m.vendasCent),
-    devolvidoCent: soma((m) => m.devolvidoCent),
-    custoCent: soma((m) => m.custoCent),
-    regras,
-    taxasCent: soma((m) => m.taxasCent),
-    vendeuPagouCent: soma((m) => m.vendeuPagouCent),
-    margemCent: soma((m) => m.margemCent),
-    freteRecebidoCent: soma((m) => m.freteRecebidoCent),
-    fretePagoCent: soma((m) => m.fretePagoCent),
-    creditoRecebidoCent: soma((m) => m.creditoRecebidoCent),
-    creditoDevolvidoCent: soma((m) => m.creditoDevolvidoCent),
-    creditoPagoCent: soma((m) => m.creditoPagoCent),
-    itensEstimados: soma((m) => m.itensEstimados),
-    embalagensProvisorias: soma((m) => m.embalagensProvisorias),
-  };
+/**
+ * C114: tudo o que o resultado de UMA loja precisa no mês, em centavos, só com números, textos e listas (sem `Date`,
+ * `Decimal` nem `Map`). É o que o fechamento econômico congela, e o que o quadro lê, vivo ou congelado: a conta do
+ * quadro é a mesma função nos dois casos (`montarQuadro`).
+ */
+export type ApuracaoDaLoja = {
+  vendasCent: number;
+  devolvidoCent: number;
+  custoCent: number;
+  taxasCent: number;
+  vendeuPagouCent: number;
+  margemCent: number;
+  freteRecebidoCent: number;
+  fretePagoCent: number;
+  creditoRecebidoCent: number;
+  creditoDevolvidoCent: number;
+  creditoPagoCent: number;
+  itensEstimados: number;
+  embalagensProvisorias: number;
+  /** As regras do "Vendeu, Pagou" do mês, na ordem em que aparecem. */
+  regras: { name: string; cent: number }[];
+  n_vendas: number;
+  /** Dia `AAAA-MM-DD` em Brasília: vendas menos devoluções, em centavos. */
+  por_dia: Record<string, number>;
+  cartaoCent: number;
+  boletoJurosCent: number;
+  boletoDescontoCent: number;
+  descontoDadoCent: number;
+  descontoRecebidoCent: number;
+  encargosRecebidosCent: number;
+  encargosPagosCent: number;
+  antecipacaoCent: number;
+  ajusteCartaoCent: number;
+  perdasEstoqueCent: number;
+  diferencaTransfCent: number;
+  conferenciaCent: number;
+  perdasCent: number;
+  perdaSemCusto: number;
+  fixas: { name: string; establishment_id: string; amount: number; due_date: string; status: string }[];
+  fixasCent: number;
+  fixasNaoPagas: number;
+  /**
+   * A janela de 30 dias que termina no fim do mês (ou hoje, se o mês não acabou): preenchido só no retrato do
+   * fechamento (`comUltimos30`). Na leitura viva é nulo e o quadro calcula quando faz falta.
+   */
+  ultimos30: { vendasCent: number; margemCent: number; n: number } | null;
+};
+
+/** A janela de 30 dias do ponto de equilíbrio: termina no fim do mês, ou agora se o mês ainda não acabou. */
+function janelaDosUltimos30(mesJanela: Janela): Janela {
+  const fim = new Date(Math.min(new Date().getTime(), mesJanela.ate.getTime()));
+  return { de: new Date(fim.getTime() - 30 * DIA_MS), ate: new Date(fim.getTime() + 1) };
 }
 
-/** Tudo o que o resultado de UMA loja precisa no mês: margem, perdas e fixas, em centavos. */
-async function apurarLoja(db: TenantPrismaClient, lojaId: string, mes: MesCivil, mesJanela: Janela) {
+async function ultimos30Da(db: TenantPrismaClient, lojaId: string, mesJanela: Janela): Promise<NonNullable<ApuracaoDaLoja["ultimos30"]>> {
+  const u = await margemDaJanela(db, lojaId, janelaDosUltimos30(mesJanela));
+  return { vendasCent: u.vendasCent, margemCent: u.margemCent, n: u.vendas.length };
+}
+
+export async function apurarLoja(
+  db: TenantPrismaClient,
+  lojaId: string,
+  mes: MesCivil,
+  mesJanela: Janela,
+  opcoes: { comUltimos30?: boolean } = {},
+): Promise<ApuracaoDaLoja> {
   const m = await margemDaJanela(db, lojaId, mesJanela);
 
   // Perdas e quebras
@@ -351,7 +391,8 @@ async function apurarLoja(db: TenantPrismaClient, lojaId: string, mes: MesCivil,
     select: { difference: true },
   });
   // `difference` = contado menos esperado: negativo é falta, que soma nas perdas.
-  const conferenciaCent = -conferencias.reduce((s, c) => s + centavos(decToNum(c.difference) ?? 0), 0);
+  // `0 -` e não o sinal de menos: sem conferência o resultado seria -0, que o JSON do retrato grava como 0.
+  const conferenciaCent = 0 - conferencias.reduce((s, c) => s + centavos(decToNum(c.difference) ?? 0), 0);
   const perdasCent = perdasEstoqueCent + diferencaTransfCent + conferenciaCent;
 
   // Fixas: pelo vencimento no mês (data de calendário, meia-noite UTC). A despesa
@@ -479,8 +520,34 @@ async function apurarLoja(db: TenantPrismaClient, lojaId: string, mes: MesCivil,
     }
   }
 
+  // Vendas por dia (líquidas das devoluções), para o acompanhamento do mês.
+  const porDia = new Map<string, number>();
+  for (const v of m.vendas) {
+    const d = diaDoInstante(v.sold_at);
+    porDia.set(d, (porDia.get(d) ?? 0) + centavos(decToNum(v.net_amount) ?? 0));
+  }
+  for (const d of m.devolucoes) {
+    const dia = diaDoInstante(d.returned_at);
+    porDia.set(dia, (porDia.get(dia) ?? 0) - centavos(decToNum(d.amount) ?? 0));
+  }
+
   return {
-    m,
+    vendasCent: m.vendasCent,
+    devolvidoCent: m.devolvidoCent,
+    custoCent: m.custoCent,
+    taxasCent: m.taxasCent,
+    vendeuPagouCent: m.vendeuPagouCent,
+    margemCent: m.margemCent,
+    freteRecebidoCent: m.freteRecebidoCent,
+    fretePagoCent: m.fretePagoCent,
+    creditoRecebidoCent: m.creditoRecebidoCent,
+    creditoDevolvidoCent: m.creditoDevolvidoCent,
+    creditoPagoCent: m.creditoPagoCent,
+    itensEstimados: m.itensEstimados,
+    embalagensProvisorias: m.embalagensProvisorias,
+    regras: [...m.regras.entries()].map(([name, cent]) => ({ name, cent })),
+    n_vendas: m.vendas.length,
+    por_dia: Object.fromEntries(porDia),
     cartaoCent,
     boletoJurosCent,
     boletoDescontoCent,
@@ -495,13 +562,18 @@ async function apurarLoja(db: TenantPrismaClient, lojaId: string, mes: MesCivil,
     conferenciaCent,
     perdasCent,
     perdaSemCusto,
-    fixas,
+    fixas: fixas.map((f) => ({
+      name: f.fixed_occurrence?.template.name ?? "",
+      establishment_id: f.establishment_id as string,
+      amount: decToNum(f.amount) ?? 0,
+      due_date: (f.due_date as Date).toISOString().slice(0, 10),
+      status: f.status,
+    })),
     fixasCent,
     fixasNaoPagas: fixas.filter((f) => f.status !== "paid").length,
+    ultimos30: opcoes.comUltimos30 ? await ultimos30Da(db, lojaId, mesJanela) : null,
   };
 }
-
-type Apuracao = Awaited<ReturnType<typeof apurarLoja>>;
 
 type Visao = {
   lojas: { id: string; name: string }[];
@@ -554,13 +626,109 @@ export async function resultadoDaLojaAction(
 ): Promise<ActionResult<ResultadoDaLojaView>> {
   const visao = await lerVisao(db, ator, input);
   if (!visao.ok) return visao;
-  const { lojas, todas, mes, janela: mesJanela } = visao.data;
+  const { lojas, todas, mes, janela } = visao.data;
 
-  const apuradas: Apuracao[] = [];
-  for (const l of lojas) apuradas.push(await apurarLoja(db, l.id, mes, mesJanela));
+  const congeladas = await lerCongeladas(db, lojas, mes);
+  const apuradas: ApuradaDaLoja[] = [];
+  const frozen: ResultadoDaLojaView["frozen"] = [];
+  for (const l of lojas) {
+    const c = congeladas.get(l.id);
+    if (c) {
+      apuradas.push({ loja: l, apuracao: c.apuracao });
+      frozen.push(c.frozen);
+    } else {
+      apuradas.push({ loja: l, apuracao: await apurarLoja(db, l.id, mes, janela) });
+    }
+  }
+  const quadro = await montarQuadro(apuradas, { todas, mes, janela }, db);
+  quadro.frozen = frozen;
+  return ok(quadro);
+}
 
-  const m = somarMargens(apuradas.map((a) => a.m));
-  const soma = (f: (a: Apuracao) => number) => apuradas.reduce((s, a) => s + f(a), 0);
+/**
+ * C117: para cada loja pedida, a apuração do retrato do fechamento econômico vigente da empresa dela naquele mês, se o
+ * retrato traz a loja. Uma consulta só para todas as empresas. Retrato sem `formato: 1` ou torto: a loja sai viva.
+ */
+async function lerCongeladas(
+  db: TenantPrismaClient,
+  lojas: { id: string }[],
+  mes: MesCivil,
+): Promise<Map<string, { apuracao: ApuracaoDaLoja; frozen: ResultadoDaLojaView["frozen"][number] }>> {
+  const saida = new Map<string, { apuracao: ApuracaoDaLoja; frozen: ResultadoDaLojaView["frozen"][number] }>();
+  if (lojas.length === 0) return saida;
+  const estabelecimentos = await db.establishment.findMany({
+    where: { id: { in: lojas.map((l) => l.id) } },
+    select: { id: true, company_id: true },
+  });
+  const empresas = [...new Set(estabelecimentos.map((e) => e.company_id).filter((c): c is string => !!c))];
+  if (empresas.length === 0) return saida;
+  const fechamentos = await db.emporioPeriodClose.findMany({
+    where: { company_id: { in: empresas }, month: textoDoMes(mes), kind: "economico", reopened_at: null },
+    orderBy: { closed_at: "desc" },
+  });
+  if (fechamentos.length === 0) return saida;
+  const idsUsuarios = [...new Set(fechamentos.map((f) => f.closed_by_user_id).filter((u): u is string => !!u))];
+  const nomes = new Map(
+    idsUsuarios.length ? (await db.user.findMany({ where: { id: { in: idsUsuarios } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]) : [],
+  );
+  const porEmpresa = new Map<string, (typeof fechamentos)[number]>();
+  for (const f of fechamentos) if (!porEmpresa.has(f.company_id)) porEmpresa.set(f.company_id, f);
+  for (const e of estabelecimentos) {
+    const f = e.company_id ? porEmpresa.get(e.company_id) : undefined;
+    if (!f) continue;
+    const snap = f.snapshot as { formato?: unknown; lojas?: unknown } | null;
+    if (!snap || typeof snap !== "object" || snap.formato !== 1 || !Array.isArray(snap.lojas)) continue;
+    const doRetrato = (snap.lojas as { establishment_id?: unknown; apuracao?: unknown }[]).find(
+      (l) => l && l.establishment_id === e.id && l.apuracao && typeof l.apuracao === "object",
+    );
+    if (!doRetrato) continue;
+    saida.set(e.id, {
+      apuracao: doRetrato.apuracao as ApuracaoDaLoja,
+      frozen: {
+        establishment_id: e.id,
+        close_id: f.id,
+        closed_at: f.closed_at.toISOString(),
+        closed_by: f.closed_by_user_id ? (nomes.get(f.closed_by_user_id) ?? null) : null,
+      },
+    });
+  }
+  return saida;
+}
+
+export type ApuradaDaLoja = { loja: { id: string; name: string }; apuracao: ApuracaoDaLoja };
+
+/**
+ * A conta do quadro do Resultado a partir das apurações das lojas, vivas ou congeladas (C114): a mesma função nos
+ * dois casos, para o retrato lido logo depois de fechar ser igual à leitura viva. Só o que não é de loja (o
+ * pagamento de crédito sem loja, na visão somada) e o recuo de 30 dias de quem não trouxe o seu vão ao banco.
+ */
+export async function montarQuadro(
+  apuradas: ApuradaDaLoja[],
+  ctx: { todas: boolean; mes: MesCivil; janela: Janela },
+  db: TenantPrismaClient,
+): Promise<ResultadoDaLojaView> {
+  const { todas, mes, janela: mesJanela } = ctx;
+  const lojas = apuradas.map((a) => a.loja);
+  const lista = apuradas.map((a) => a.apuracao);
+  const soma = (f: (a: ApuracaoDaLoja) => number) => lista.reduce((s, a) => s + f(a), 0);
+  const m = {
+    vendasCent: soma((a) => a.vendasCent),
+    devolvidoCent: soma((a) => a.devolvidoCent),
+    custoCent: soma((a) => a.custoCent),
+    taxasCent: soma((a) => a.taxasCent),
+    vendeuPagouCent: soma((a) => a.vendeuPagouCent),
+    margemCent: soma((a) => a.margemCent),
+    freteRecebidoCent: soma((a) => a.freteRecebidoCent),
+    fretePagoCent: soma((a) => a.fretePagoCent),
+    creditoRecebidoCent: soma((a) => a.creditoRecebidoCent),
+    creditoDevolvidoCent: soma((a) => a.creditoDevolvidoCent),
+    creditoPagoCent: soma((a) => a.creditoPagoCent),
+    itensEstimados: soma((a) => a.itensEstimados),
+    embalagensProvisorias: soma((a) => a.embalagensProvisorias),
+    nVendas: soma((a) => a.n_vendas),
+  };
+  const regras = new Map<string, number>();
+  for (const a of lista) for (const r of a.regras) regras.set(r.name, (regras.get(r.name) ?? 0) + r.cent);
   const perdasEstoqueCent = soma((a) => a.perdasEstoqueCent);
   const diferencaTransfCent = soma((a) => a.diferencaTransfCent);
   const conferenciaCent = soma((a) => a.conferenciaCent);
@@ -568,7 +736,7 @@ export async function resultadoDaLojaAction(
   const perdaSemCusto = soma((a) => a.perdaSemCusto);
   const fixasCent = soma((a) => a.fixasCent);
   const fixasNaoPagas = soma((a) => a.fixasNaoPagas);
-  const fixas = apuradas.flatMap((a) => a.fixas).sort((a, b) => (a.due_date as Date).getTime() - (b.due_date as Date).getTime());
+  const fixas = lista.flatMap((a) => a.fixas).sort((a, b) => (a.due_date < b.due_date ? -1 : a.due_date > b.due_date ? 1 : 0));
 
   // Pagamento ao franqueado por conta bancária grava establishment_id nulo: não é de loja nenhuma, então
   // só a visão somada o consolida (a da loja mostra o que saiu da gaveta dela). Só informativo.
@@ -596,16 +764,14 @@ export async function resultadoDaLojaAction(
     descontoDadoCent + descontoRecebidoCent + encargosRecebidosCent - encargosPagosCent;
 
   // Ponto de equilíbrio (Q26): no somado, o recuo de 30 dias também sai da soma das lojas.
-  let base = { vendasCent: m.vendasCent, margemCent: m.margemCent, n: m.vendas.length };
+  let base = { vendasCent: m.vendasCent, margemCent: m.margemCent, n: m.nVendas };
   let origem: "mes" | "ultimos_30_dias" = "mes";
-  if (m.vendas.length < 10) {
-    const agora = new Date();
-    const fim = new Date(Math.min(agora.getTime(), mesJanela.ate.getTime()));
-    const janela30: Janela = { de: new Date(fim.getTime() - 30 * DIA_MS), ate: new Date(fim.getTime() + 1) };
-    const ults: Margem[] = [];
-    for (const l of lojas) ults.push(await margemDaJanela(db, l.id, janela30));
-    const ult = somarMargens(ults);
-    base = { vendasCent: ult.vendasCent, margemCent: ult.margemCent, n: ult.vendas.length };
+  if (m.nVendas < 10) {
+    base = { vendasCent: 0, margemCent: 0, n: 0 };
+    for (const { loja, apuracao } of apuradas) {
+      const u = apuracao.ultimos30 ?? (await ultimos30Da(db, loja.id, mesJanela));
+      base = { vendasCent: base.vendasCent + u.vendasCent, margemCent: base.margemCent + u.margemCent, n: base.n + u.n };
+    }
     origem = "ultimos_30_dias";
   }
   let pe: PontoDeEquilibrioView;
@@ -647,14 +813,7 @@ export async function resultadoDaLojaAction(
   // Acompanhamento do mês: vendas por dia (líquidas das devoluções), acumulado e projeção linear.
   const nDias = diasNoMes(mes);
   const porDia = new Map<string, number>();
-  for (const v of m.vendas) {
-    const d = diaDoInstante(v.sold_at);
-    porDia.set(d, (porDia.get(d) ?? 0) + centavos(decToNum(v.net_amount) ?? 0));
-  }
-  for (const d of m.devolucoes) {
-    const dia = diaDoInstante(d.returned_at);
-    porDia.set(dia, (porDia.get(dia) ?? 0) - centavos(decToNum(d.amount) ?? 0));
-  }
+  for (const a of lista) for (const [dia, cent] of Object.entries(a.por_dia)) porDia.set(dia, (porDia.get(dia) ?? 0) + cent);
   const hoje = mesAtualEmBrasilia();
   const cmp = compararMeses(mes, hoje);
   const diaDeHoje = Number(diaDoInstante(new Date()).slice(8, 10));
@@ -691,15 +850,16 @@ export async function resultadoDaLojaAction(
   }
 
   const view: ResultadoDaLojaView = {
-    establishment_id: todas ? TODAS_AS_LOJAS : lojas[0].id,
-    establishment_name: todas ? "Todas as lojas" : lojas[0].name,
+    frozen: [],
+    establishment_id: todas ? TODAS_AS_LOJAS : lojas[0]?.id ?? "",
+    establishment_name: todas ? "Todas as lojas" : lojas[0]?.name ?? "",
     month: textoDoMes(mes),
     sales: reais(m.vendasCent),
-    sales_count: m.vendas.length,
+    sales_count: m.nVendas,
     returns_amount: reais(m.devolvidoCent),
     cost: reais(m.custoCent),
     variable_expenses: reais(m.vendeuPagouCent),
-    variable_expenses_by_rule: [...m.regras.entries()].map(([name, c]) => ({ name, amount: reais(c) })),
+    variable_expenses_by_rule: [...regras.entries()].map(([name, c]) => ({ name, amount: reais(c) })),
     card_fees: reais(m.taxasCent),
     margin: reais(m.margemCent),
     margin_pct: m.vendasCent > 0 ? pct2((m.margemCent / m.vendasCent) * 100) : null,
@@ -710,13 +870,7 @@ export async function resultadoDaLojaAction(
       cash_count_differences: reais(conferenciaCent),
     },
     fixed_expenses: reais(fixasCent),
-    fixed_expenses_items: fixas.map((f) => ({
-      name: f.fixed_occurrence?.template.name ?? "",
-      establishment_id: f.establishment_id as string,
-      amount: decToNum(f.amount) ?? 0,
-      due_date: (f.due_date as Date).toISOString().slice(0, 10),
-      status: f.status,
-    })),
+    fixed_expenses_items: fixas,
     freight: {
       received: reais(m.freteRecebidoCent),
       paid: reais(m.fretePagoCent),
@@ -739,21 +893,21 @@ export async function resultadoDaLojaAction(
   };
   if (todas) {
     view.stores = lojas.map((l, i) => {
-      const a = apuradas[i];
+      const a = lista[i];
       return {
         establishment_id: l.id,
         name: l.name,
-        sales: reais(a.m.vendasCent),
-        margin: reais(a.m.margemCent),
-        margin_pct: a.m.vendasCent > 0 ? pct2((a.m.margemCent / a.m.vendasCent) * 100) : null,
+        sales: reais(a.vendasCent),
+        margin: reais(a.margemCent),
+        margin_pct: a.vendasCent > 0 ? pct2((a.margemCent / a.vendasCent) * 100) : null,
         losses: reais(a.perdasCent),
         fixed_expenses: reais(a.fixasCent),
         freight: {
-          received: reais(a.m.freteRecebidoCent),
-          paid: reais(a.m.fretePagoCent),
-          difference: reais(a.m.freteRecebidoCent - a.m.fretePagoCent),
+          received: reais(a.freteRecebidoCent),
+          paid: reais(a.fretePagoCent),
+          difference: reais(a.freteRecebidoCent - a.fretePagoCent),
         },
-        franchisee_credit: { received: reais(a.m.creditoRecebidoCent), returned: reais(a.m.creditoDevolvidoCent), paid: reais(a.m.creditoPagoCent) },
+        franchisee_credit: { received: reais(a.creditoRecebidoCent), returned: reais(a.creditoDevolvidoCent), paid: reais(a.creditoPagoCent) },
         anticipation_costs: reais(a.antecipacaoCent),
         boleto_interest: reais(a.boletoJurosCent),
         boleto_discount: reais(a.boletoDescontoCent),
@@ -762,25 +916,25 @@ export async function resultadoDaLojaAction(
         charges_received: reais(a.encargosRecebidosCent),
         charges_paid: reais(a.encargosPagosCent),
         result: reais(
-          a.m.margemCent -
+          a.margemCent -
             a.descontoDadoCent +
             a.descontoRecebidoCent +
             a.encargosRecebidosCent -
             a.encargosPagosCent -
             a.perdasCent -
             a.fixasCent +
-            a.m.freteRecebidoCent -
-            a.m.fretePagoCent -
+            a.freteRecebidoCent -
+            a.fretePagoCent -
             a.antecipacaoCent -
             a.ajusteCartaoCent +
             a.boletoJurosCent -
             a.boletoDescontoCent,
         ),
-        card_cost: custoDoCartao(a.cartaoCent, a.m.taxasCent, a.antecipacaoCent, a.ajusteCartaoCent),
+        card_cost: custoDoCartao(a.cartaoCent, a.taxasCent, a.antecipacaoCent, a.ajusteCartaoCent),
       };
     });
   }
-  return ok(view);
+  return view;
 }
 
 export type ResultadoPorLojaView = {

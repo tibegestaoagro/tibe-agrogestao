@@ -119,6 +119,8 @@ const FIGURAS_NOVAS = [
   // Documento Mestre, Entrega 6a.
   "fechamento-lista",
   "fechamento-previa",
+  // Documento Mestre, Entrega 6b.
+  "fechamento-resultado",
 ];
 
 /**

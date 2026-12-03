@@ -33,7 +33,7 @@ import { MOTIVO_DEVOLUCAO_NAO_ESTORNA, recusaDeTituloEntreEmpresas, transferenci
 import { diferencas, dinheiro, registrarNoHistorico, type AcaoDoHistorico } from "@/lib/emporio/historico";
 import { campoFaltante, chequeIncompleto, lerCamposDoEmitente, NOME_DO_STATUS, ordenarCarteira, ROTULO_DO_CAMPO } from "@/lib/emporio/cheque";
 import { diaUtc, vencimentoEfetivo } from "@/lib/emporio/fiado";
-import { empresaDaConta, empresaDaLoja, escritaComDataDeHoje, guardaDoPeriodo, mesDe, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
+import { empresaDaConta, empresaDaLoja, escritaComDataDeHoje, guardaDoPeriodo, mesDe, semEfeitoNoPeriodo, type EfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
 import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
@@ -481,6 +481,25 @@ type BaixaPlanejada<E> = {
   dispensa: ConferenciaDeEncargos["dispensa"];
 };
 
+/**
+ * C118, econômico: a baixa com juros, multa, acréscimo ou desconto cai no Resultado do mês de `paid_at`, na empresa
+ * da loja do título (o Resultado lê a loja do lançamento). Baixa sem nenhum desses valores não muda o quadro.
+ */
+async function efeitosEconomicosDasBaixas(
+  tx: TenantTransactionClient,
+  plano: BaixaPlanejada<{ establishment_id: string | null }>[],
+  instante: Date,
+  lojaPadrao: string,
+): Promise<EfeitoNoPeriodo[]> {
+  const empresas = new Set<string>();
+  for (const p of plano) {
+    const a = p.ajuste;
+    if (!a || a.jurosCent + a.multaCent + a.outrosCent + a.descontoCent <= 0) continue;
+    empresas.add(await empresaDaLoja(tx, p.e.establishment_id ?? lojaPadrao));
+  }
+  return [...empresas].map((companyId) => ({ companyId, data: instante, tipo: "economico" as const, field: "received_on" }));
+}
+
 /** C98 e C102: a dispensa (aplicado menor que o calculado) entra no Histórico DENTRO da transação da baixa. */
 async function registrarDispensaDeEncargos(
   tx: TenantTransactionClient,
@@ -813,7 +832,10 @@ export async function receberFiadoAction(
       const agora = new Date();
       const instante = data.data.instante(agora);
       // C107: a baixa e o movimento caem na data de `received_on`; mês fechado da empresa da loja recusa.
-      const fechado = await guardaDoPeriodo(tx, [{ companyId: await empresaDaLoja(tx, loja.data.id), data: instante, tipo: "financeiro", field: "received_on" }]);
+      const fechado = await guardaDoPeriodo(tx, [
+        { companyId: await empresaDaLoja(tx, loja.data.id), data: instante, tipo: "financeiro", field: "received_on" },
+        ...(await efeitosEconomicosDasBaixas(tx, plano, instante, loja.data.id)),
+      ]);
       if (!fechado.ok) throw new RecusaCaixa(fechado);
       const feitas: RecebimentoView["parts"] = [];
       // Entrega 2a: a liquidação agrupa as baixas deste recebimento; a chave da operação é a mesma dela.
@@ -1270,6 +1292,11 @@ export async function receberPorLinhas(
             ),
           );
         }
+
+        // C118, econômico: baixa com encargo ou desconto muda o Resultado do mês da baixa (a recusa desfaz o lote).
+        const efeitosDaLinha = await efeitosEconomicosDasBaixas(tx, plano, instante, loja.data.id);
+        const fechadoDaLinha = await guardaDoPeriodo(tx, efeitosDaLinha);
+        if (!fechadoDaLinha.ok) throw new RecusaCaixa(fechadoDaLinha);
 
         const naGaveta = l.metodo === "dinheiro";
         let turno: Awaited<ReturnType<typeof resolverTurno>> = { ok: true as const, turno: null };
@@ -3632,7 +3659,14 @@ export async function pagarBoletoAction(
     await runSerializableTenantTransaction(db, async (tx) => {
       const agora = new Date();
       // C107: o dinheiro entra na conta na data de `paid_on`; mês fechado da empresa da conta recusa.
-      const fechado = await guardaDoPeriodo(tx, [{ companyId: await empresaDaConta(tx, conta.id), data: data.data.instante(agora), tipo: "financeiro", field: "paid_on" }]);
+      // C118, econômico: o Resultado põe a diferença (juros ou desconto) no mês de `paid_on`, na empresa da loja do
+      // boleto. Pago pelo valor exato não muda o quadro, então só entra o efeito quando o valor difere.
+      const fechado = await guardaDoPeriodo(tx, [
+        { companyId: await empresaDaConta(tx, conta.id), data: data.data.instante(agora), tipo: "financeiro", field: "paid_on" },
+        ...(diferencaCent !== 0
+          ? [{ companyId: await empresaDaLoja(tx, boleto.establishment_id), data: pagoEm, tipo: "economico" as const, field: "paid_on" }]
+          : []),
+      ]);
       if (!fechado.ok) throw new RecusaCaixa(fechado);
       const r = await tx.emporioBoleto.updateMany({
         where: { id, status: "aberto" },

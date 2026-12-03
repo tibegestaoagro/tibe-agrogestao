@@ -418,6 +418,34 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.46 Empório, Documento Mestre entrega 6b (fechamento econômico): o que ficou para depois
+
+Triados em 03/12/2026 (juiz Sonnet 8/10, sem achado grave). Plano
+`2026-12-03-emporio-mestre-entrega-6b-fechamento-economico.md` (C114 a C120,
+Q432).
+
+- **Corrida no fechar:** o retrato econômico é lido fora da transação
+  serializável, como o financeiro (5.45). Uma venda com data no mês, gravada
+  entre a leitura e a criação do fechamento, passa pela guarda e fica fora do
+  retrato; reabrir mostra o número certo. Janela de milissegundos.
+- **Loja arquivada depois do fechamento** some de "Todas as lojas" do mês
+  fechado (`lerVisao` só lista lojas não arquivadas), e o quadro deixa de bater
+  com o `resumo.total` gravado. Já era assim na leitura viva.
+- **Visão "Resultado das suas lojas"** (quem alcança só algumas lojas) não
+  mostra o aviso do retrato: `resultadoPorLojaAction` não devolve `frozen`.
+- **Despesa fixa automática (C7):** a loja pulada num mês fechado não recebe a
+  ocorrência depois de reabrir, e o rateio das outras lojas já contou a parte
+  dela. Hoje o gatilho só olha o mês corrente e os seguintes, que não fecham.
+- O retrato aceita `apuracao` malformada se tiver `formato: 1` (só dado
+  corrompido à mão), e a pendência "A classificar" não tem teste por empresa.
+- Sem teste: conferir o dia e desfazer a conferência do cartão, o receber por
+  linhas com juros, o ramo de refazer do C7, vigência no meio, o importador de
+  centros, o caso "N de M lojas" e as linhas de pendência do painel no roteiro.
+- O resolver diferença de transferência guarda no instante da resolução: o
+  fluxo grava `received_at` agora, então a guarda nunca dispara.
+- Não visto por olho humano: o botão "Fechar o resultado" e o aviso no
+  Resultado no celular.
+
 ### 5.44 Empório, Documento Mestre entrega 4c-3 (juros e multa automáticos): o que ficou para depois
 
 Triados em 03/12/2026 (juiz Sonnet 8,5/10, sem achado grave). Plano

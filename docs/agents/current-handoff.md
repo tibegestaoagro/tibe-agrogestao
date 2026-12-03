@@ -56,18 +56,18 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Entrega 4c-3 (juros e multa, desligados; Q425 a Q428): EM PRODUÇÃO
   desde 03/12** (merge `f41b23dc`, juiz 8,5/10, dívida 5.44).
   **Entrega 6a (fechamento financeiro, guarda do período, quatro permissões;
-  Q429 a Q431): PRONTA NA BRANCH** `ambiente-e-proximas` (plano
+  Q429 a Q431): EM PRODUÇÃO desde 03/12** (plano
   `2026-12-03-emporio-mestre-entrega-6a-fechamento-financeiro.md`, C104 a
-  C113; commits `da53c434` a `81f0f4ff`). As 6 tarefas revisadas; juiz
-  Sonnet 8/10, o achado de comportamento corrigido (`81f0f4ff`); dívida
-  5.45. Suítes `m173` a `m177`, conferência 22 do `check`, roteiro
-  `emporio-fechamento`. `test:all` 179/180 (só a `m121`, dívida 5.33).
-  Migração `20261203160000_emporio_fechamento` aplicada SÓ no Docker.
-  **Próximo:** pedir autorização para ensaio e migração no Neon, merge e
-  push; depois 6b (econômico, retrato lido no Resultado, C7; trocar o
-  marcador de classificar e mover centro pela guarda econômica), Entrega 7
-  e o juiz final em Opus 5.5. Agromax: confirma loja "AGROMAX" e contas por
-  CNPJ (Q421).
+  C113; merge `6a94612b`, os quatro autorizados; ensaio limpo e migração
+  `20261203160000_emporio_fechamento` no Neon; CI e Vercel verdes). Juiz
+  Sonnet 8/10; dívida 5.45. Suítes `m173` a `m177`, conferência 22, roteiro
+  `emporio-fechamento`. Olho humano: Fechamentos e Equipe no celular.
+  **Entrega 6b (fechamento econômico; C114 a C120, Q432: só o quadro do
+  Resultado congela): PRONTA NA BRANCH** `ambiente-e-proximas` (commits
+  `0174c039..0b27ca79`, sem schema novo, logo sem migração). Juiz Sonnet
+  8/10, dívida 5.46; `test:all` 182/183 (só a `m121`). Falta autorização de
+  merge e push. **Depois:** a Entrega 7 e o juiz final em Opus 5.5. Agromax: confirma loja
+  "AGROMAX" e contas por CNPJ (Q421).
   **Da Mata, estoque zerado em 03/12 (autorizado):** 470 movimentações, 67
   produções e 124 linhas do Histórico, por `scripts/zerar-estoque-conta.ts`.
   Ficaram cadastro, limites, as 2 vendas e o financeiro (a venda nº 1 é o

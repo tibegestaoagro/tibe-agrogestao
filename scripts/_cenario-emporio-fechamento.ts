@@ -15,6 +15,8 @@ import { abrirTurnoDeTeste } from "./_emporio-turno";
  *   a FE Banco recebe R$ 1.000,00 de entrada no dia 10 do MES PASSADO, sem conferir: a previa do fechamento mostra o
  *   saldo e a pendencia "movimento sem conciliar"
  *   o cliente "FE Maria" com um fiado de R$ 200,00, vendido no dia 5 do mes passado e vencido no dia 5 deste mes
+ *   o cliente "FE Joao" com um fiado de R$ 100,00, vendido no dia 6 do mes passado (a venda que o roteiro tenta
+ *   cancelar com o resultado do mes passado fechado, Entrega 6b)
  *
  * O "mes passado" vem do relogio (dia de hoje em Brasilia), porque so se fecha mes que ja terminou.
  *
@@ -28,8 +30,8 @@ const stamp = Date.now().toString(36);
 const EMAIL_DONO = "fe-dono@teste.local";
 const EMAIL_FIN = "fe-fin@teste.local";
 const N = process.argv.includes("--nomes-do-manual")
-  ? { empresa: "Sementes Matriz", loja: "Loja Matriz", banco: "Banco Matriz", maria: "Maria Souza", produto: "Ração", dono: "Paulo Mendes", fin: "Carla Nunes" }
-  : { empresa: "FE Empresa", loja: "FE Loja", banco: "FE Banco", maria: "FE Maria", produto: "FE Racao", dono: "FE Dono", fin: "FE Financeiro" };
+  ? { empresa: "Sementes Matriz", loja: "Loja Matriz", banco: "Banco Matriz", maria: "Maria Souza", joao: "João Lima", produto: "Ração", dono: "Paulo Mendes", fin: "Carla Nunes" }
+  : { empresa: "FE Empresa", loja: "FE Loja", banco: "FE Banco", maria: "FE Maria", joao: "FE Joao", produto: "FE Racao", dono: "FE Dono", fin: "FE Financeiro" };
 const hojeStr = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const [anoHoje, mesHoje] = hojeStr.split("-").map(Number);
 const mesPassado = mesHoje === 1 ? `${anoHoje - 1}-12` : `${anoHoje}-${String(mesHoje - 1).padStart(2, "0")}`;
@@ -105,6 +107,22 @@ async function main() {
       payments: [{ amount: 200, kind: "fiado", due_date: new Date(`${hojeStr.slice(0, 7)}-05T12:00:00.000Z`) }],
     } as never),
     "venda no fiado",
+  );
+
+  // A venda que o roteiro tenta cancelar depois de fechar o resultado do mes passado (Entrega 6b): um fiado sem recebimento
+  // nenhum, para a unica razao de recusa ser o mes fechado.
+  const joao = await prisma.emporioCustomer.create({ data: { tenant_id: t.id, name: N.joao, person_kind: "pf", phone: "34990000602" } as never });
+  exigir(
+    await vendas.venderAction(db, ator, {
+      operation_key: `cenario-fe-joao-${stamp}`,
+      establishment_id: loja,
+      cash_register_id: turno.cash_register_id,
+      customer_id: joao.id,
+      sold_at: new Date(`${diaDoMesPassado(6)}T15:00:00Z`),
+      items: [{ emporio_product_id: racao, presentation_id: quilo, quantity: 10 }],
+      payments: [{ amount: 100, kind: "fiado", due_date: new Date(`${hojeStr.slice(0, 7)}-06T12:00:00.000Z`) }],
+    } as never),
+    "venda no fiado do Joao",
   );
 
   console.log("Conta:", t.id, "Empresa:", empresa.id, "Loja:", loja, "Mes passado:", mesPassado, "(hoje:", hojeStr + ")");
