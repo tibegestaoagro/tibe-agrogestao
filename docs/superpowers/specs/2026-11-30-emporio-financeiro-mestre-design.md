@@ -99,6 +99,9 @@ resumido em §2.
 | Q426 | **A carência é tolerância:** quem paga dentro dela não paga encargo; passou dela, os juros contam desde o vencimento. A validação legal fica com a Agromax (A11). Decisão do usuário em 03/12/2026. |
 | Q427 | **Cobrar menos que o calculado (reduzir ou dispensar) é só da gestão**, a mesma do desconto (Q412), sempre com motivo, que vai para o Histórico. Decisão do usuário em 03/12/2026. |
 | Q428 | **A sugestão automática vale para fiado e avulsas:** ao receber, fiado de venda, parcela de acordo e conta a receber avulsa; ao pagar, conta avulsa, compra e frete. Cheque, boleto, cartão e entre empresas ficam de fora. Decisão do usuário em 03/12/2026. |
+| Q429 | **As quatro permissões de fechamento (A15) só existem para Dono e Financeiro.** O Dono tem sempre as quatro. Cada Financeiro nasce com as quatro marcadas, e o Dono desmarca, uma por uma, na tela Equipe. Decisão do usuário em 03/12/2026. |
+| Q430 | **Só fecha mês que já terminou** (no fuso de Brasília): dezembro fecha a partir de 1º de janeiro. O balcão, que grava com a data de hoje, nunca é travado por fechamento. Decisão do usuário em 03/12/2026. |
+| Q431 | **A Entrega 6 vai em duas fatias:** 6a (fechamento financeiro, as quatro permissões, a guarda em todas as escritas e a trava do `npm run check`) e 6b (fechamento econômico, retrato lido no Resultado e despesa fixa respeitando mês fechado). O teste F completo fecha na 6b. Decisão do usuário em 03/12/2026. |
 
 **Revistas pelas respostas da Agromax de 01/12 (§11):** Q403 (os tempos de
 espera, salvamento e verificação passam a ser obrigatórios, A25), Q404 (quatro
