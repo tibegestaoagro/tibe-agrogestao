@@ -2286,6 +2286,39 @@ export const GROUPS: Group[] = [
 { "data": { "offset_id": "cl..." }, "meta": {} }`,
       },
       {
+        method: "GET",
+        path: "/api/v1/emporio/finance/charge-rules",
+        auth: "Sessão · emporio:read · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 4c-3: as regras de juros e multa automáticos (nascem desligadas, nenhuma taxa é presumida): as das empresas (uma por lado, `receber` e `pagar`) e as exceções (cliente, fornecedor e título). `company_id` opcional: as exceções vêm sempre e, das empresas, só a escolhida.",
+        response: `200
+{ "data": { "rules": [{ "id": "cl...", "side": "receber", "company_id": "cl...", "customer_id": null, "supplier_id": null, "entry_id": null, "active": true, "fine_pct": 2, "interest_month_pct": 1, "grace_days": 0 }] }, "meta": {} }`,
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/emporio/finance/charge-rules",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 `FORBIDDEN` para os demais)",
+        description: "Entrega 4c-3: grava a regra de UM alvo, criando ou mudando a que já existe. Alvo: `{ company_id, side }` (o lado é obrigatório: 422 `side`), `{ customer_id }` (só vale ao receber), `{ supplier_id }` (só vale ao pagar) ou `{ entry_id }` (o lado é o do título, que precisa ser elegível: 422 `CHARGE_RULE_ENTRY_NOT_ELIGIBLE` em `entry_id`). Mais de um alvo, ou nenhum: 422. `side` contrário ao do cliente ou do fornecedor: 422 `side`. Alvo de outra conta ou inexistente: 404 no campo. Corpo: `active`, `fine_pct` (0 a 100, 2 casas), `interest_month_pct` (0 a 100, 3 casas) e `grace_days` (0 a 365), cada um com 422 no próprio campo. Regra com `active: false` é \"isento\": vence a da empresa e não cobra nada. A mais específica vence (título, cliente ou fornecedor, empresa), sem herança campo a campo. O Histórico guarda o antes e o depois (`encargos.regra`).",
+        request: `{ "company_id": "cl...", "side": "receber", "active": true, "fine_pct": 2, "interest_month_pct": 1, "grace_days": 0 }`,
+        response: `200
+{ "data": { "rule": { "id": "cl...", "side": "receber", "company_id": "cl...", "customer_id": null, "supplier_id": null, "entry_id": null, "active": true, "fine_pct": 2, "interest_month_pct": 1, "grace_days": 0 } }, "meta": {} }`,
+      },
+      {
+        method: "DELETE",
+        path: "/api/v1/emporio/finance/charge-rules",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 `FORBIDDEN` para os demais)",
+        description: "Entrega 4c-3: remove a exceção de um cliente, fornecedor ou título (`customer_id`, `supplier_id` ou `entry_id` na query); o alvo volta a seguir a regra da empresa. A regra da empresa não se remove, só se desliga: 422 `CHARGE_RULE_COMPANY_KEEP`. Regra que não existe: 404. Sem alvo, ou com mais de um: 422. Vai ao Histórico (`encargos.regra_removida`).",
+        response: `200
+{ "data": { "removed": true }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/finance/charges",
+        auth: "Sessão · emporio:read · quem pode dar baixa no título (receber: quem vende na loja do título ou mexe no dinheiro; pagar: gestão da loja ou dinheiro)",
+        description: "Entrega 4c-3: a prévia dos juros e da multa de cada título na data pedida. `entry_ids` (separados por vírgula, de 1 a 100: 422 `entry_ids`) e `date` (AAAA-MM-DD, obrigatória: 422 `date`). Título que não existe ou que o ator não pode ver: 404 `entry_ids`. Por título: `entry_id`, `ativo`, `origem` (`titulo`, `cliente`, `fornecedor` ou `empresa`), `fine_pct`, `interest_month_pct`, `grace_days`, `dias_atraso` (dias corridos desde o vencimento), `multa_sobre_aberto` e `juros_sobre_aberto` (em reais, sobre o aberto inteiro; juros simples, mês de 30 dias, depois da carência). Sem regra ativa, ou título que não aceita encargo: `ativo: false`, `origem` e os percentuais nulos, encargos zero.",
+        response: `200
+{ "data": { "charges": [{ "entry_id": "cl...", "ativo": true, "origem": "empresa", "fine_pct": 2, "interest_month_pct": 1, "grace_days": 0, "dias_atraso": 40, "multa_sobre_aberto": 20, "juros_sobre_aberto": 13.33 }] }, "meta": {} }`,
+      },
+      {
         method: "POST",
         path: "/api/v1/emporio/payables/:id/carrier",
         auth: "Sessão · emporio:write · OWNER e Gerente geral (403 para os demais)",
