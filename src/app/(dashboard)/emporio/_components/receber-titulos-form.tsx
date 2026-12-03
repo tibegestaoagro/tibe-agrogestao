@@ -19,10 +19,20 @@ import { centavosParaCampo, diaDeHoje, type ContaPixDaLoja } from "./venda-estad
 import { ContaPixSelect } from "./venda-campos";
 import { CaixaDaOperacao } from "./caixa-da-operacao";
 import { abertosDaLoja, caixaInicial, type CaixaDaLoja } from "./caixas-da-loja";
+import {
+  LinhaCalculado,
+  cobraMenos,
+  dinheiroParaQuitar,
+  encargoDoTitulo,
+  resolverDoTitulo,
+  usePreviaDeEncargos,
+  type AjusteDoTitulo,
+} from "./encargos-da-baixa";
 
 // Ordem visual. `linhas` é a lista de títulos (a recusa de uma linha cai ali); `method` é o meio do recebimento
-// (não é campo do servidor: o meio vai dentro de cada linha); `discount_reason` vale para todo título com desconto.
-const ORDEM = ["linhas", "discount_reason", "method", "establishment_id", "bank_account_id", "received_on", "cash_register_id"] as const;
+// (não é campo do servidor: o meio vai dentro de cada linha); `discount_reason` vale para todo título com desconto e
+// `charges_waiver_reason` para todo título em que a gestão cobrou menos juros ou multa que o calculado.
+const ORDEM = ["linhas", "discount_reason", "charges_waiver_reason", "method", "establishment_id", "bank_account_id", "received_on", "cash_register_id"] as const;
 type Campo = (typeof ORDEM)[number];
 
 export type TituloDoRecebimento = {
@@ -83,6 +93,9 @@ export function ReceberTitulosForm({
   const [digitados, setDigitados] = useState<Record<string, string>>({});
   const [ajustes, setAjustes] = useState<Record<string, Ajuste>>({});
   const [motivo, setMotivo] = useState("");
+  // Juros e multa que a pessoa mexeu (chave `entry_id:juros`): só esses vão ao servidor, o resto fica por conta do calculado.
+  const [tocados, setTocados] = useState<Record<string, boolean>>({});
+  const [motivoEnc, setMotivoEnc] = useState("");
   const [forma, setForma] = useState(soPix ? "pix" : "dinheiro");
   const lojasMarcadas = lojasDosTitulos(titulos);
   const misturaLojas = lojasMarcadas.length > 1;
@@ -113,9 +126,36 @@ export function ReceberTitulosForm({
   const mostrarData = podeMudarData && forma === "pix";
   const mostrarCaixa = forma === "dinheiro" && loja !== "" && (abertos.length !== 1 || !!err.erros.cash_register_id);
 
-  const bruto = (t: TituloDoRecebimento) => digitados[t.entry_id] ?? centavosParaCampo(t.abertoCent);
-  const valorDe = (t: TituloDoRecebimento) => lerNumeroBr(bruto(t));
   const ajusteDe = (t: TituloDoRecebimento): Ajuste => ajustes[t.entry_id] ?? VAZIO;
+  const previas = usePreviaDeEncargos(
+    titulos.map((t) => t.entry_id),
+    mostrarData ? caiuEm || hoje : hoje,
+    open,
+  );
+  const encDe = (t: TituloDoRecebimento) => encargoDoTitulo(previas.get(t.entry_id), t.abertoCent);
+  const ajusteDoTitulo = (t: TituloDoRecebimento): AjusteDoTitulo => {
+    const a = ajusteDe(t);
+    return {
+      descontoCent: cent(a.desconto),
+      outrosCent: cent(a.outros),
+      jurosCent: cent(a.juros),
+      multaCent: cent(a.multa),
+      jurosTocado: tocados[`${t.entry_id}:juros`] === true,
+      multaTocada: tocados[`${t.entry_id}:multa`] === true,
+      motivo: motivoEnc.trim(),
+    };
+  };
+  // Com regra ligada e atraso, o valor já vem com o que quita o título inteiro: aberto mais juros e multa calculados.
+  const bruto = (t: TituloDoRecebimento) => {
+    const enc = encDe(t);
+    return digitados[t.entry_id] ?? centavosParaCampo(enc ? dinheiroParaQuitar(enc, t.abertoCent, ajusteDoTitulo(t)) : t.abertoCent);
+  };
+  const valorDe = (t: TituloDoRecebimento) => lerNumeroBr(bruto(t));
+  const resolucaoDe = (t: TituloDoRecebimento) => {
+    const enc = encDe(t);
+    return enc ? resolverDoTitulo(enc, t.abertoCent, Math.round((valorDe(t) ?? 0) * 100), ajusteDoTitulo(t)) : null;
+  };
+  const precisaMotivoDeEncargo = titulos.some((t) => cobraMenos(resolucaoDe(t), ajusteDoTitulo(t)));
   const comAjuste = (t: TituloDoRecebimento) => {
     const a = ajusteDe(t);
     return cent(a.desconto) + cent(a.juros) + cent(a.multa) + cent(a.outros) > 0;
@@ -129,6 +169,10 @@ export function ReceberTitulosForm({
 
   function mudarAjuste(t: TituloDoRecebimento, campo: keyof Ajuste, v: string) {
     setAjustes((a) => ({ ...a, [t.entry_id]: { ...(a[t.entry_id] ?? VAZIO), [campo]: v } }));
+    if (campo === "juros" || campo === "multa") {
+      setTocados((x) => ({ ...x, [`${t.entry_id}:${campo}`]: true }));
+      err.limparCampo("charges_waiver_reason");
+    }
     err.limparCampo("linhas");
   }
 
@@ -138,6 +182,16 @@ export function ReceberTitulosForm({
     else {
       for (const t of titulos) {
         const v = valorDe(t);
+        if (encDe(t)) {
+          const res = resolucaoDe(t);
+          if (v === null || v <= 0) novos.linhas = `Informe quanto receber de ${t.documento} (${t.cliente}).`;
+          else if (!res || res.principalCent <= 0) novos.linhas = `${t.documento} (${t.cliente}): o valor não cobre os juros e a multa.`;
+          else if (Math.round(v * 100) > res.dinheiroCent) {
+            novos.linhas = `${t.documento} (${t.cliente}): com juros, multa e desconto, o valor a receber é no máximo ${reaisBr(res.dinheiroCent / 100)}.`;
+          }
+          if (novos.linhas) break;
+          continue;
+        }
         const soDesconto = cent(ajusteDe(t).desconto) > 0 && v === 0;
         if (v === null || (v <= 0 && !soDesconto)) {
           novos.linhas = `Informe quanto receber de ${t.documento} (${t.cliente}).`;
@@ -155,6 +209,7 @@ export function ReceberTitulosForm({
       }
     }
     if (algumDesconto && !motivo.trim()) novos.discount_reason = "Diga o motivo do desconto.";
+    if (precisaMotivoDeEncargo && !motivoEnc.trim()) novos.charges_waiver_reason = "Diga o motivo de cobrar menos juros ou multa.";
     if (!loja) novos.establishment_id = "Escolha a loja onde o dinheiro entra.";
     else if (forma === "dinheiro" && abertos.length > 1 && !caixaEscolhido) novos.cash_register_id = "Escolha o caixa que recebe.";
     else if (forma === "pix" && contas && !contaDoPix) {
@@ -183,13 +238,24 @@ export function ReceberTitulosForm({
             customer_id: t.customer_id,
             valor: valorDe(t) as number,
             desconto: cent(a.desconto) / 100,
-            juros: cent(a.juros) / 100,
-            multa: cent(a.multa) / 100,
+            // Com regra, juros e multa vão só se a pessoa os mexeu (logo abaixo): zero aqui é "não mandar".
+            juros: encDe(t) ? 0 : cent(a.juros) / 100,
+            multa: encDe(t) ? 0 : cent(a.multa) / 100,
             outros: cent(a.outros) / 100,
           };
         }),
         { method: forma, bank_account_id: contaDoPix, discount_reason: motivo.trim() },
-      ),
+      ).map((linha, i) => {
+        const t = titulos[i];
+        if (!encDe(t)) return linha;
+        const aj = ajusteDoTitulo(t);
+        return {
+          ...linha,
+          ...(aj.jurosTocado ? { interest: aj.jurosCent / 100 } : {}),
+          ...(aj.multaTocada ? { fine: aj.multaCent / 100 } : {}),
+          ...(cobraMenos(resolucaoDe(t), aj) ? { charges_waiver_reason: motivoEnc.trim() } : {}),
+        };
+      }),
     });
     setLoading(false);
     if (!res.ok) {
@@ -216,6 +282,25 @@ export function ReceberTitulosForm({
     );
   }
 
+  /** Juros ou multa de um título com regra: vem o calculado sobre o principal, e só a gestão muda (o resto fica travado). */
+  function campoDeEncargo(t: TituloDoRecebimento, rotulo: string, campo: "juros" | "multa") {
+    const calc = resolucaoDe(t)?.calculado ?? encDe(t)!.maximo;
+    const calculado = campo === "juros" ? calc.jurosCent : calc.multaCent;
+    const tocado = tocados[`${t.entry_id}:${campo}`] === true;
+    return (
+      <div className="space-y-1">
+        <p className="text-xs text-texto-secundario">{rotulo}</p>
+        <MoneyInput
+          aria-label={`${rotulo} de ${t.documento} (${t.cliente})`}
+          value={tocado ? ajusteDe(t)[campo] : centavosParaCampo(calculado)}
+          hideEcho
+          disabled={!podeDarDesconto}
+          onValueChange={(v) => mudarAjuste(t, campo, v)}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col items-end gap-1">
       <FormSheet
@@ -229,6 +314,8 @@ export function ReceberTitulosForm({
             setDigitados({});
             setAjustes({});
             setMotivo("");
+            setTocados({});
+            setMotivoEnc("");
             setCaiuEm("");
             setLoja(lojasMarcadas[0] ?? (lojas.length === 1 ? lojas[0].id : ""));
             setChave(crypto.randomUUID());
@@ -266,18 +353,32 @@ export function ReceberTitulosForm({
                       err.limparCampo("linhas");
                     }}
                   />
+                  {encDe(t) && (
+                    <div className="space-y-1 pt-1">
+                      <div className="grid grid-cols-2 gap-3">
+                        {campoDeEncargo(t, "Juros (R$)", "juros")}
+                        {campoDeEncargo(t, "Multa (R$)", "multa")}
+                      </div>
+                      <LinhaCalculado
+                        totalCent={(resolucaoDe(t)?.calculado ?? encDe(t)!.maximo).jurosCent + (resolucaoDe(t)?.calculado ?? encDe(t)!.maximo).multaCent}
+                        dias={encDe(t)!.dias}
+                        origem={encDe(t)!.origem}
+                      />
+                      <p className="text-xs text-texto-secundario">Abate {reaisBr((resolucaoDe(t)?.principalCent ?? 0) / 100)} do título</p>
+                    </div>
+                  )}
                   {podeDarDesconto && (
                     <details className="pt-1">
                       <summary className="cursor-pointer text-xs font-medium text-texto-marca">Desconto e encargos deste título</summary>
                       <div className="mt-2 grid grid-cols-2 gap-3">
                         {campoDoAjuste(t, "Desconto (R$)", "desconto")}
-                        {campoDoAjuste(t, "Juros (R$)", "juros")}
-                        {campoDoAjuste(t, "Multa (R$)", "multa")}
+                        {!encDe(t) && campoDoAjuste(t, "Juros (R$)", "juros")}
+                        {!encDe(t) && campoDoAjuste(t, "Multa (R$)", "multa")}
                         {campoDoAjuste(t, "Outros acréscimos (R$)", "outros")}
                       </div>
                     </details>
                   )}
-                  {podeDarDesconto && comAjuste(t) && (
+                  {podeDarDesconto && !encDe(t) && comAjuste(t) && (
                     <p className="text-xs text-texto-secundario">
                       Abate {reaisBr(principalAbatido(Math.round((valorDe(t) ?? 0) * 100), ajustesEmCentavos(t)) / 100)} do título
                     </p>
@@ -303,6 +404,29 @@ export function ReceberTitulosForm({
                 onChange={(e) => {
                   setMotivo(e.target.value);
                   err.limparCampo("discount_reason");
+                }}
+              />
+            )}
+          </Field>
+        )}
+
+        {podeDarDesconto && precisaMotivoDeEncargo && (
+          <Field
+            label="Motivo para cobrar menos"
+            required
+            id={err.idDe("charges_waiver_reason")}
+            error={err.erros.charges_waiver_reason}
+            hint="Vale para todo título em que os juros ou a multa ficaram abaixo do calculado."
+          >
+            {({ id, ...aria }) => (
+              <Input
+                id={id}
+                {...aria}
+                value={motivoEnc}
+                maxLength={300}
+                onChange={(e) => {
+                  setMotivoEnc(e.target.value);
+                  err.limparCampo("charges_waiver_reason");
                 }}
               />
             )}

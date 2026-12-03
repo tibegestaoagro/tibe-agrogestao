@@ -21,6 +21,16 @@ import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { AvisoDeSaldoNegativo, lerSaldoNegativo, type SaldoNegativo } from "./saldo-negativo";
 import { CaixaDaOperacao } from "./caixa-da-operacao";
 import { abertosDaLoja, caixaInicial, type CaixaDaLoja } from "./caixas-da-loja";
+import { centavosParaCampo } from "./venda-estado";
+import {
+  LinhaCalculado,
+  cobraMenos,
+  dinheiroParaQuitar,
+  encargoDoTitulo,
+  resolverDoTitulo,
+  usePreviaDeEncargos,
+  type AjusteDoTitulo,
+} from "./encargos-da-baixa";
 
 // Ordem visual. `valores` é a lista de contas com o valor de cada uma, no topo (a recusa de conta
 // de fora do Empório, `entry_ids`, cai no rodapé: não é campo da tela); `from` e `paid_at` vêm da API.
@@ -33,6 +43,7 @@ const ORDEM = [
   "discount_reason",
   "interest",
   "fine",
+  "charges_waiver_reason",
   "other_charges",
   "amount",
   "check_ids",
@@ -110,6 +121,10 @@ export function PagarContasForm({
   const [juros, setJuros] = useState("");
   const [multa, setMulta] = useState("");
   const [outros, setOutros] = useState("");
+  // Juros e multa que a pessoa mexeu: só esses vão ao servidor, o resto fica por conta do calculado.
+  const [jurosTocado, setJurosTocado] = useState(false);
+  const [multaTocada, setMultaTocada] = useState(false);
+  const [motivoEnc, setMotivoEnc] = useState("");
   const [extras, setExtras] = useState<ExtraOrigem[]>([]);
   // Os cheques escolhidos para pagar a conta. Só valem com UMA conta marcada (o servidor recusa o lote: CHECK_SINGLE_ENTRY).
   const [marcadosDeCheque, setMarcadosDeCheque] = useState<string[]>([]);
@@ -127,38 +142,72 @@ export function PagarContasForm({
   const caixaEscolhido = abertos.some((c) => c.id === caixa) ? caixa : caixaInicial(abertos, usuarioId);
   const mostrarCaixa = lojaDaGaveta !== "" && (abertos.length !== 1 || !!err.erros.cash_register_id);
 
-  // Com cheques, o valor da conta é o DINHEIRO: o que os cheques não cobrem (o servidor usa a mesma conta).
-  const padrao = (c: { open_amount: number }) => (Math.max(0, cent(c.open_amount) - chequeCent) / 100).toFixed(2).replace(".", ",");
-  const bruto = (c: { entry_id: string; open_amount: number }) => digitados[c.entry_id] ?? padrao(c);
+  // Juros e multa automáticos (C103): a prévia de cada conta na data do pagamento. Sem regra, ou na carência, é tudo nulo.
+  const previas = usePreviaDeEncargos(
+    contas.map((c) => c.entry_id),
+    data,
+    open,
+  );
+  const encDe = (c: { entry_id: string; open_amount: number }) => encargoDoTitulo(previas.get(c.entry_id), cent(c.open_amount));
+  const alvo = contas.find((c) => c.entry_id === contaDoAjuste) ?? contas.find((c) => encDe(c) !== null) ?? contas[0] ?? null;
+  const encAlvo = alvo ? encDe(alvo) : null;
+  // Com uma conta só e atraso, o ajuste já abre sozinho: é onde Juros e Multa vêm preenchidos. Com várias, o servidor
+  // calcula conta por conta e o ajuste continua sendo uma escolha.
+  const ajusteAtivo = comAjuste || (contas.length === 1 && encAlvo !== null);
+  const descontoCent = ajusteAtivo ? lerCent(desconto) : 0;
+  const ajusteDoTitulo: AjusteDoTitulo = {
+    descontoCent,
+    outrosCent: ajusteAtivo ? lerCent(outros) : 0,
+    jurosCent: lerCent(juros),
+    multaCent: lerCent(multa),
+    jurosTocado,
+    multaTocada,
+    motivo: motivoEnc.trim(),
+  };
+  const encargosSemRegraCent = ajusteAtivo ? lerCent(juros) + lerCent(multa) + lerCent(outros) : 0;
+  const encAutomaticoCent = (c: { entry_id: string; open_amount: number }) => {
+    const e = encDe(c);
+    return e ? e.maximo.jurosCent + e.maximo.multaCent : 0;
+  };
+  // Com cheques, o valor da conta é o DINHEIRO: o que os cheques não cobrem (o servidor usa a mesma conta). Com regra
+  // e atraso, o dinheiro que quita a conta inteira leva também os juros e a multa.
+  const padraoCent = (c: { entry_id: string; open_amount: number }) => {
+    const aberto = cent(c.open_amount);
+    if (ajusteAtivo && alvo?.entry_id === c.entry_id) {
+      const quita = encAlvo ? dinheiroParaQuitar(encAlvo, aberto, ajusteDoTitulo) : aberto + encargosSemRegraCent - descontoCent;
+      return Math.max(0, quita - chequeCent);
+    }
+    return Math.max(0, aberto + encAutomaticoCent(c) - chequeCent);
+  };
+  const bruto = (c: { entry_id: string; open_amount: number }) => digitados[c.entry_id] ?? centavosParaCampo(padraoCent(c));
   const valorDe = (c: { entry_id: string; open_amount: number }) => lerValorDoCampo(bruto(c));
   // Soma do DINHEIRO: com ajuste, o valor da conta já é o dinheiro; sem ajuste, dinheiro e principal são o mesmo número.
   const totalCent = contas.reduce((s, c) => s + Math.round((valorDe(c) ?? 0) * 100), 0);
-  const alvo = contas.find((c) => c.entry_id === contaDoAjuste) ?? contas[0] ?? null;
-  const descontoCent = comAjuste ? lerCent(desconto) : 0;
-  const encargosCent = comAjuste ? lerCent(juros) + lerCent(multa) + lerCent(outros) : 0;
   const dinheiroDoAlvoCent = alvo ? Math.round((valorDe(alvo) ?? 0) * 100) : 0;
+  const resolucao =
+    ajusteAtivo && alvo && encAlvo ? resolverDoTitulo(encAlvo, Math.max(0, cent(alvo.open_amount) - chequeCent), dinheiroDoAlvoCent, ajusteDoTitulo) : null;
+  const encargosCent = resolucao?.ajuste ? resolucao.ajuste.jurosCent + resolucao.ajuste.multaCent + resolucao.ajuste.outrosCent : encargosSemRegraCent;
   // O principal que o dinheiro quita (sem teto, para o submit conferir com a régua do servidor) e o que a conta abate
   // no total: esse principal (até o aberto) mais os cheques, que abatem direto o principal.
-  const principalDoDinheiroCent = alvo ? Math.max(0, dinheiroDoAlvoCent + descontoCent - encargosCent) : 0;
+  const principalDoDinheiroCent = resolucao ? resolucao.principalCent : alvo ? Math.max(0, dinheiroDoAlvoCent + descontoCent - encargosCent) : 0;
   const principalDoAlvoCent = alvo ? Math.min(cent(alvo.open_amount), principalDoDinheiroCent) + chequeCent : 0;
   const extrasCent = extras.reduce((s, x) => s + lerCent(x.valor), 0);
+  const cobrarMenos = cobraMenos(resolucao, ajusteDoTitulo);
 
-  /** Mexeu no ajuste: o valor da conta acompanha o dinheiro que a quita (aberto mais encargos menos desconto). */
-  function mudouAjuste(p: { desconto?: string; juros?: string; multa?: string; outros?: string; entryId?: string; chequeCent?: number }) {
-    const a = contas.find((c) => c.entry_id === (p.entryId ?? contaDoAjuste)) ?? contas[0];
-    if (!a) return;
-    const d = lerCent(p.desconto ?? desconto);
-    const e = lerCent(p.juros ?? juros) + lerCent(p.multa ?? multa) + lerCent(p.outros ?? outros);
-    const doCheque = p.chequeCent ?? chequeCent;
-    setDigitados((x) => ({ ...x, [a.entry_id]: (Math.max(0, cent(a.open_amount) + e - d - doCheque) / 100).toFixed(2).replace(".", ",") }));
+  /** Mexeu no ajuste: o valor da conta volta ao padrão, que acompanha o dinheiro que a quita (aberto mais encargos menos desconto). */
+  function mudouAjuste(entradas: string[] = []) {
+    setDigitados((x) => {
+      const novo = { ...x };
+      for (const id of [alvo?.entry_id, ...entradas]) if (id) delete novo[id];
+      return novo;
+    });
   }
 
   /** Marcou ou desmarcou um cheque: o dinheiro da conta acompanha (sem ajuste, volta ao padrão; com ajuste, recalcula). */
   function alternarCheque(id: string, marcar: boolean) {
     const novos = marcar ? [...marcadosDeCheque, id] : marcadosDeCheque.filter((x) => x !== id);
     setMarcadosDeCheque(novos);
-    const novoCent = cheques.filter((c) => novos.includes(c.id)).reduce((s, c) => s + cent(c.amount), 0);
-    if (comAjuste) mudouAjuste({ chequeCent: novoCent });
+    if (ajusteAtivo) mudouAjuste();
     else setDigitados({});
     setSaldoNegativo(null);
     err.limparCampo("check_ids");
@@ -169,7 +218,7 @@ export function PagarContasForm({
   const chequePassaDaConta = !!contaDoCheque && chequeCent > cent(contaDoCheque.open_amount);
   // O cheque cobre a conta inteira e não sobra dinheiro: nada sai de gaveta nem de conta (o servidor dispensa `from`).
   const soCheque =
-    !!contaDoCheque && chequeCent > 0 && !chequePassaDaConta && totalCent === 0 && !comAjuste;
+    !!contaDoCheque && chequeCent > 0 && !chequePassaDaConta && totalCent === 0 && !ajusteAtivo;
 
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
@@ -182,10 +231,18 @@ export function PagarContasForm({
           novos.valores = `Informe quanto pagar de ${c.name}.`;
           break;
         }
-        const ajustada = comAjuste && alvo?.entry_id === c.entry_id;
-        if (!ajustada && Math.round(v * 100) + chequeCent > Math.round(c.open_amount * 100)) {
-          novos.valores = `${c.name}: o valor passa do que falta (${reaisBr(c.open_amount)}).`;
+        const ajustada = ajusteAtivo && alvo?.entry_id === c.entry_id;
+        // Com regra e atraso, o dinheiro que quita a conta leva também os juros e a multa.
+        if (!ajustada && Math.round(v * 100) + chequeCent > Math.round(c.open_amount * 100) + encAutomaticoCent(c)) {
+          novos.valores = `${c.name}: o valor passa do que falta (${reaisBr((Math.round(c.open_amount * 100) + encAutomaticoCent(c)) / 100)}).`;
           break;
+        }
+        if (ajustada && resolucao) {
+          if (resolucao.principalCent <= 0) novos.valores = `${c.name}: o valor não cobre os juros e a multa.`;
+          else if (Math.round(v * 100) > resolucao.dinheiroCent) {
+            novos.valores = `${c.name}: com juros, multa e desconto, o valor a pagar é no máximo ${reaisBr(resolucao.dinheiroCent / 100)}.`;
+          }
+          if (novos.valores) break;
         }
         // Com ajuste, o servidor confere o principal da baixa mais os cheques contra o aberto.
         if (ajustada && chequeCent > 0 && principalDoDinheiroCent + chequeCent > Math.round(c.open_amount * 100)) {
@@ -194,9 +251,10 @@ export function PagarContasForm({
         }
       }
     }
-    if (comAjuste && descontoCent > 0 && !motivo.trim()) {
+    if (ajusteAtivo && descontoCent > 0 && !motivo.trim()) {
       novos.discount_reason = "Diga o motivo do desconto.";
     }
+    if (cobrarMenos && !motivoEnc.trim()) novos.charges_waiver_reason = "Diga o motivo de cobrar menos juros ou multa.";
     if (extras.length > 0 && !soCheque) {
       if (extras.some((x) => !x.origem || lerCent(x.valor) <= 0)) novos.origens = "Escolha a origem e o valor de cada saída.";
       else if (extrasCent >= totalCent) novos.origens = "As outras saídas somam o total: não sobra nada para a primeira origem.";
@@ -225,12 +283,27 @@ export function PagarContasForm({
             valores: contas.map((c) => ({
               entry_id: c.entry_id,
               amount: valorDe(c),
-              ...(comAjuste && alvo?.entry_id === c.entry_id
+              ...(ajusteAtivo && alvo?.entry_id === c.entry_id
                 ? {
                     ...(descontoCent > 0 ? { discount: descontoCent / 100 } : {}),
                     ...(descontoCent > 0 && motivo.trim() ? { discount_reason: motivo.trim() } : {}),
-                    ...(lerCent(juros) > 0 ? { interest: lerCent(juros) / 100 } : {}),
-                    ...(lerCent(multa) > 0 ? { fine: lerCent(multa) / 100 } : {}),
+                    // Com regra e atraso, juros e multa vão só se a pessoa os mexeu (zero incluso: é a dispensa). O que
+                    // ela não tocou fica de fora e o servidor aplica o calculado: mandar zero ali seria dispensa falsa.
+                    ...(encAlvo
+                      ? jurosTocado
+                        ? { interest: lerCent(juros) / 100 }
+                        : {}
+                      : lerCent(juros) > 0
+                        ? { interest: lerCent(juros) / 100 }
+                        : {}),
+                    ...(encAlvo
+                      ? multaTocada
+                        ? { fine: lerCent(multa) / 100 }
+                        : {}
+                      : lerCent(multa) > 0
+                        ? { fine: lerCent(multa) / 100 }
+                        : {}),
+                    ...(cobrarMenos ? { charges_waiver_reason: motivoEnc.trim() } : {}),
                     ...(lerCent(outros) > 0 ? { other_charges: lerCent(outros) / 100 } : {}),
                   }
                 : {}),
@@ -309,6 +382,9 @@ export function PagarContasForm({
           setJuros("");
           setMulta("");
           setOutros("");
+          setJurosTocado(false);
+          setMultaTocada(false);
+          setMotivoEnc("");
           setExtras([]);
           setMarcadosDeCheque([]);
         }
@@ -354,6 +430,9 @@ export function PagarContasForm({
                     err.limparCampo("valores");
                   }}
                 />
+                {encDe(c) && !(ajusteAtivo && alvo?.entry_id === c.entry_id) && (
+                  <LinhaCalculado totalCent={encAutomaticoCent(c)} dias={encDe(c)!.dias} origem={encDe(c)!.origem} />
+                )}
               </div>
             ))}
             <p className="flex justify-between gap-3 border-t border-borda pt-1 font-semibold text-texto">
@@ -370,7 +449,7 @@ export function PagarContasForm({
         )}
       </Field>
 
-      {!comAjuste && contas.length > 0 && (
+      {!ajusteAtivo && contas.length > 0 && (
         <div>
           <Button
             type="button"
@@ -378,7 +457,7 @@ export function PagarContasForm({
             size="sm"
             onClick={() => {
               setComAjuste(true);
-              mudouAjuste({});
+              mudouAjuste();
             }}
           >
             Dar desconto ou lançar juros e multa
@@ -386,7 +465,7 @@ export function PagarContasForm({
         </div>
       )}
 
-      {comAjuste && alvo && (
+      {ajusteAtivo && alvo && (
         <>
           <Field
             label="Conta que recebe o desconto ou os encargos"
@@ -400,7 +479,12 @@ export function PagarContasForm({
                 onValueChange={(v) => {
                   if (v === "") return;
                   setContaDoAjuste(v);
-                  mudouAjuste({ entryId: v });
+                  // O que se digitou de juros e multa era de outra conta.
+                  setJuros("");
+                  setMulta("");
+                  setJurosTocado(false);
+                  setMultaTocada(false);
+                  mudouAjuste([v]);
                 }}
               >
                 <SelectTrigger id={id} {...aria}>
@@ -418,28 +502,45 @@ export function PagarContasForm({
           </Field>
           {(
             [
-              ["Desconto (R$)", "discount", desconto, setDesconto, "desconto"],
-              ["Juros (R$)", "interest", juros, setJuros, "juros"],
-              ["Multa (R$)", "fine", multa, setMulta, "multa"],
-              ["Outros acréscimos (R$)", "other_charges", outros, setOutros, "outros"],
+              ["Desconto (R$)", "discount", desconto, setDesconto],
+              ["Juros (R$)", "interest", juros, setJuros],
+              ["Multa (R$)", "fine", multa, setMulta],
+              ["Outros acréscimos (R$)", "other_charges", outros, setOutros],
             ] as const
-          ).map(([rotulo, nome, v, set, chaveDoProximo]) => (
-            <Field key={nome} label={rotulo} id={err.idDe(nome)} error={err.erros[nome]}>
-              {({ id, ...aria }) => (
-                <MoneyInput
-                  id={id}
-                  {...aria}
-                  value={v}
-                  onValueChange={(x) => {
-                    set(x);
-                    setSaldoNegativo(null);
-                    err.limparCampo(nome);
-                    mudouAjuste({ [chaveDoProximo]: x });
-                  }}
-                />
-              )}
-            </Field>
-          ))}
+          ).map(([rotulo, nome, v, set]) => {
+            // Com regra e atraso, Juros e Multa vêm com o calculado sobre o principal até a pessoa mexer.
+            const calc = resolucao?.calculado ?? encAlvo?.maximo ?? { jurosCent: 0, multaCent: 0 };
+            const automatico = encAlvo !== null && (nome === "interest" || nome === "fine");
+            const tocado = nome === "interest" ? jurosTocado : multaTocada;
+            const calculadoCent = nome === "interest" ? calc.jurosCent : calc.multaCent;
+            return (
+              <Field key={nome} label={rotulo} id={err.idDe(nome)} error={err.erros[nome]}>
+                {({ id, ...aria }) => (
+                  <MoneyInput
+                    id={id}
+                    {...aria}
+                    value={automatico && !tocado ? centavosParaCampo(calculadoCent) : v}
+                    onValueChange={(x) => {
+                      set(x);
+                      if (nome === "interest") setJurosTocado(true);
+                      if (nome === "fine") setMultaTocada(true);
+                      setSaldoNegativo(null);
+                      err.limparCampo(nome);
+                      err.limparCampo("charges_waiver_reason");
+                      mudouAjuste();
+                    }}
+                  />
+                )}
+              </Field>
+            );
+          })}
+          {encAlvo && (
+            <LinhaCalculado
+              totalCent={(resolucao?.calculado ?? encAlvo.maximo).jurosCent + (resolucao?.calculado ?? encAlvo.maximo).multaCent}
+              dias={encAlvo.dias}
+              origem={encAlvo.origem}
+            />
+          )}
           <Field
             label="Motivo do desconto"
             id={err.idDe("discount_reason")}
@@ -459,6 +560,28 @@ export function PagarContasForm({
               />
             )}
           </Field>
+          {cobrarMenos && (
+            <Field
+              label="Motivo para cobrar menos"
+              required
+              id={err.idDe("charges_waiver_reason")}
+              error={err.erros.charges_waiver_reason}
+              hint="Obrigatório quando os juros ou a multa ficam abaixo do calculado."
+            >
+              {({ id, ...aria }) => (
+                <Input
+                  id={id}
+                  {...aria}
+                  value={motivoEnc}
+                  maxLength={300}
+                  onChange={(e) => {
+                    setMotivoEnc(e.target.value);
+                    err.limparCampo("charges_waiver_reason");
+                  }}
+                />
+              )}
+            </Field>
+          )}
           <Field label="Dinheiro desta conta" id={err.idDe("amount")} error={err.erros.amount}>
             {({ id, ...aria }) => (
               <p id={id} tabIndex={-1} {...aria} className="text-sm text-texto focus-visible:outline-none">

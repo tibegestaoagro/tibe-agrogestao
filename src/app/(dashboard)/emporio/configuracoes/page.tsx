@@ -20,6 +20,8 @@ import { BalcaoEtiquetasForm } from "./_components/balcao-etiquetas-form";
 import { CartoesSecao } from "./_components/cartoes-secao";
 import { EmpresasSecao } from "./_components/empresas-secao";
 import { listarEmpresasAction } from "@/lib/actions/emporio-empresas";
+import { listarRegrasDeEncargoAction } from "@/lib/actions/emporio-encargos";
+import { JurosEMultaSecao } from "./_components/juros-e-multa-secao";
 import { reaisBr } from "@/lib/numero-br";
 
 function enderecoDaLoja(l: EstablishmentView): string {
@@ -53,7 +55,9 @@ export default async function ConfiguracoesPage() {
 
   // As contas só quem gere loja ou cuida do dinheiro lista: para os outros, a tabela de taxas é só leitura.
   const veContas = pode(papel, "gestor_da_loja") || pode(papel, "dinheiro");
-  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes, empresasRes] = await Promise.all([
+  // Juros e multa: só o dono e o financeiro (a ação `encargos`). O financeiro não edita empresa, mas precisa listá-las aqui.
+  const podeMudarEncargos = pode(papel, "encargos");
+  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes, empresasRes, empresasDosEncargosRes, regrasRes] = await Promise.all([
     lerConfiguracoesAction(db, user),
     listarEstabelecimentosAction(db, user),
     db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -61,7 +65,11 @@ export default async function ConfiguracoesPage() {
     listarTaxasAction(db, user, { incluir_encerradas: true }),
     veContas ? listarContasAction(db, user) : Promise.resolve(null),
     podeEditarConta ? listarEmpresasAction(db, user, { incluir_arquivadas: true }) : Promise.resolve(null),
+    podeMudarEncargos ? listarEmpresasAction(db, user) : Promise.resolve(null),
+    podeMudarEncargos ? listarRegrasDeEncargoAction(db, user) : Promise.resolve(null),
   ]);
+  const empresasDosEncargos = empresasDosEncargosRes && empresasDosEncargosRes.ok ? empresasDosEncargosRes.data.map((e) => ({ id: e.id, name: e.name })) : [];
+  const regrasDasEmpresas = regrasRes && regrasRes.ok ? regrasRes.data.rules.filter((r) => r.company_id !== null) : [];
   const empresas = empresasRes && empresasRes.ok ? empresasRes.data : [];
   const empresasAtivas = empresas.filter((e) => !e.archived_at).map((e) => ({ id: e.id, name: e.name }));
   const adquirentes = adquirentesRes.ok ? adquirentesRes.data : [];
@@ -242,6 +250,8 @@ export default async function ConfiguracoesPage() {
       )}
 
       {podeEditarConta && <EmpresasSecao empresas={empresas} podeEditarConta={podeEditarConta} />}
+
+      {podeMudarEncargos && <JurosEMultaSecao empresas={empresasDosEncargos} regras={regrasDasEmpresas} />}
 
       <CartoesSecao
         adquirentes={adquirentes}

@@ -302,6 +302,42 @@ export function ParteDeDinheiro() {
         </Chamada>
       </Tarefa>
 
+      <Subtitulo id="juros-e-multa">Juros e multa</Subtitulo>
+      <Tarefa
+        paraQueServe="Cobrar sozinho juros e multa de quem paga um título vencido, e calcular os que a empresa paga em atraso. Vem desligado: só vale depois que o Dono ou o Financeiro liga."
+        passos={[
+          <>O Dono ou o Financeiro abre <strong>Configurações</strong> e desce até a seção <strong>Juros e multa</strong>. Cada empresa tem dois blocos: <strong>Ao receber</strong> (fiado, parcela de acordo e conta a receber) e <strong>Ao pagar</strong> (conta avulsa, compra e frete). Enquanto ninguém ligar, o bloco diz <strong>Desligado. A definir com a Agromax.</strong> e nenhuma tela muda.</>,
+          <>Clique em <strong>Mudar</strong> no bloco, marque <strong>Ligado</strong> e preencha os três campos. <strong>Multa (%)</strong> é cobrada uma vez sobre o valor que está sendo pago. <strong>Juros (% ao mês)</strong> são juros simples, contados por dia de atraso (mês de 30 dias). <strong>Carência (dias)</strong> é a tolerância: até esse atraso não se cobra nada, e passou dela os juros contam desde o vencimento. Digite com vírgula, como 2 ou 1,5.</>,
+          <>Com a regra ligada, ao receber ou pagar um título vencido o painel já vem com <strong>Juros</strong> e <strong>Multa</strong> preenchidos, e logo abaixo a linha <strong>Calculado</strong>, que diz o valor, os dias de atraso e de onde vem a regra (empresa, cliente, fornecedor ou título). O valor sugerido já inclui os dois. Receber ou pagar só uma parte cobra encargo só sobre essa parte: o resto cobra depois, no dia em que for pago.</>,
+          <>Só a gestão (gestor da loja, financeiro, gerente geral e dono) pode cobrar menos que o calculado. Quem muda <strong>Juros</strong> ou <strong>Multa</strong> para baixo vê o campo <strong>Motivo para cobrar menos</strong>, obrigatório, e o Histórico guarda o que era o calculado, o que foi cobrado e o motivo. Caixa e vendedor veem os dois campos travados no calculado.</>,
+          <>Para um cliente, um fornecedor ou um título específico, abra a ficha dele (ou o detalhe do lançamento) e use <strong>Mudar juros e multa</strong>, na seção <strong>Juros e multa</strong>. São três escolhas: <strong>Segue a empresa</strong>, <strong>Isento</strong> (nunca cobra) e <strong>Regra própria</strong> (multa, juros e carência só dali). Só o Dono e o Financeiro mudam.</>,
+          <>Pagamento grande que ficou esperando aprovação calcula juros e multa no dia em que o Dono ou o Gerente geral aprova. Ao aprovar, se saiu mais do que o total do pedido, o aviso diz quanto foi de juros e quanto foi de multa.</>,
+        ]}
+        problemas={[
+          {
+            quando: "O painel não mostra Juros preenchido nem a linha Calculado",
+            fazer: "A regra da empresa está desligada, o título ainda não venceu ou está na carência, ou o cliente ou fornecedor está como Isento. Entram só fiado de venda, parcela de acordo, conta a receber avulsa e, ao pagar, conta avulsa, de compra ou de frete.",
+          },
+          {
+            quando: "“Só a gestão (gestor da loja, financeiro, gerente geral ou dono) pode cobrar menos juros ou multa que o calculado.”",
+            fazer: "Quem está logado não é da gestão. Deixe os campos no calculado, ou peça a alguém da gestão para fazer a baixa.",
+          },
+          {
+            quando: "“A regra da empresa não se remove: desligue-a.”",
+            fazer: "A regra da empresa fica sempre cadastrada. Para parar de cobrar, abra Mudar e desmarque Ligado. As exceções de cliente, fornecedor e título voltam a seguir a empresa pela escolha Segue a empresa.",
+          },
+        ]}
+      >
+        <Figura id="juros-e-multa-configuracoes" />
+        <Figura id="juros-e-multa-receber" />
+        <Chamada tipo="saiba">
+          <p>
+            O encontro de contas e o dinheiro entre empresas do grupo nunca cobram juros nem multa: eles só baixam o principal.
+            O que já foi recebido ou pago não muda quando a regra muda: cada baixa guarda o que foi calculado no dia dela.
+          </p>
+        </Chamada>
+      </Tarefa>
+
       <Subtitulo id="conferir-com-o-banco">Conferir o extrato com o banco</Subtitulo>
       <Tarefa
         paraQueServe="Marcar, linha por linha, o que já foi conferido com o extrato do banco, e ver o que ainda falta."

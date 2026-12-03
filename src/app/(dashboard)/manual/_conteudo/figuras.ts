@@ -982,6 +982,33 @@ export const FIGURAS: Figura[] = [
       { numero: 5, alvo: "o botão Confirmar", texto: "Grava o encontro com um número. Nenhum dinheiro se move." },
     ],
   },
+  // As figuras da Entrega 4c-3: juros e multa automáticos.
+  {
+    id: "juros-e-multa-configuracoes",
+    pagina: "/emporio/configuracoes",
+    papel: "dono",
+    legenda: "Configurações, Juros e multa: ligando a regra da empresa ao receber",
+    alt: "Painel Juros e multa: ao receber, com a caixa Ligado marcada, a Multa em porcentagem, os Juros em porcentagem ao mês, a Carência em dias e o botão Salvar",
+    marcas: [
+      { numero: 1, alvo: "a caixa Ligado", texto: "Desligada, a regra não cobra nada. É assim que ela nasce: só vale depois que o Dono ou o Financeiro liga." },
+      { numero: 2, alvo: "o campo Multa (%)", texto: "Cobrada uma vez sobre o valor que está sendo pago." },
+      { numero: 3, alvo: "o campo Juros (% ao mês)", texto: "Juros simples, contados por dia de atraso, num mês de 30 dias." },
+      { numero: 4, alvo: "o campo Carência (dias)", texto: "Até esse atraso não se cobra nada. Passou dela, os juros contam desde o vencimento." },
+    ],
+  },
+  {
+    id: "juros-e-multa-receber",
+    pagina: "/emporio/financeiro/receber",
+    papel: "dono",
+    legenda: "Receber um título vencido: Juros e Multa já vêm calculados, com a linha Calculado",
+    alt: "Painel Receber os títulos marcados com o título vencido, os campos Juros e Multa preenchidos, a linha Calculado com o valor e os dias de atraso, e o valor a receber já somado aos encargos",
+    marcas: [
+      { numero: 1, alvo: "o valor a receber do título", texto: "Já vem com o que falta mais os juros e a multa. Digite menos para receber só uma parte." },
+      { numero: 2, alvo: "o campo Juros", texto: "Vem preenchido com o calculado. A gestão pode baixar o valor, e então o painel pede o motivo. Caixa e vendedor veem o campo travado." },
+      { numero: 3, alvo: "o campo Multa", texto: "Também vem calculada, e tem a mesma regra do Juros." },
+      { numero: 4, alvo: "a linha Calculado", texto: "O total de juros e multa, os dias de atraso e de onde vem a regra: empresa, cliente, fornecedor ou título." },
+    ],
+  },
   {
     id: "conta-avulsa-nova",
     pagina: "/emporio/financeiro/pagar",

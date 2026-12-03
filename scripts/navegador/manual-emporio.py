@@ -36,6 +36,8 @@
 # sessao: ct ct-dono@teste.local
 # cenario: scripts/_cenario-emporio-encontro-de-contas.ts --nomes-do-manual
 # sessao: ec ec-dono@teste.local
+# cenario: scripts/_cenario-emporio-juros-e-multa.ts --nomes-do-manual
+# sessao: jm jm-dono@teste.local
 import base64
 import datetime
 import json
@@ -384,10 +386,10 @@ def fechar_painel():
 # ---------------------------------------------------------------------------
 
 def preparar():
-    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 for f in FILTRO):
-        # So as figuras da 4c-1b e da 4c-2: a conta propria delas nao precisa do preparo da demonstracao. Dispensa os convites do PWA.
-        passo("0. Preparo: so os convites do PWA (figuras da 4c-1b e da 4c-2)")
-        entrar("ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
+    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 + FIGURAS_DA_4C3 for f in FILTRO):
+        # So as figuras da 4c-1b, da 4c-2 e da 4c-3: a conta propria delas nao precisa do preparo da demonstracao. Dispensa os convites do PWA.
+        passo("0. Preparo: so os convites do PWA (figuras da 4c-1b, da 4c-2 e da 4c-3)")
+        entrar("jm" if all(f in FIGURAS_DA_4C3 for f in FILTRO) else "ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
         ir("/emporio")
         js("localStorage.setItem('tibe.pwa.convite-dispensado', '1'); localStorage.setItem('tibe.push.convite-dispensado', '1')")
         return
@@ -1662,6 +1664,59 @@ figura("encontro-de-contas-resumo", "ec", pagina_do_encontro, [
     (4, "M.L('Termo ou referência')", "o campo Termo ou referencia"),
     (5, "document.querySelector('[role=dialog] button[type=submit]')", "o botao Confirmar"),
 ], estado=estado_encontro_resumo, hd=1000, hc=1300)
+
+# As figuras da Entrega 4c-3 (juros e multa) saem de uma conta propria, montada por
+# scripts/_cenario-emporio-juros-e-multa.ts (--nomes-do-manual): a sessao se chama 'jm'. Rodam sozinhas:
+# FIGURAS=juros-e-multa-configuracoes,juros-e-multa-receber
+FIGURAS_DA_4C3 = ["juros-e-multa-configuracoes", "juros-e-multa-receber"]
+
+
+def estado_juros_configuracoes():
+    """Abre o Mudar do bloco 'Ao receber' e o deixa como a pessoa deixaria antes de salvar: ligado, 2, 1 e 0 (nada e gravado)."""
+    rotulo = "Mudar juros e multa de Sementes Matriz, ao receber"
+    fim_em = time.time() + 60
+    while time.time() < fim_em and not painel_aberto():
+        js("(() => { const b = document.querySelector('button[aria-label=' + " + json.dumps(json.dumps(rotulo)) + " + ']'); if (b) b.click(); })()")
+        esperar(painel_aberto, 4)
+    esperar(lambda: js("document.querySelectorAll('[role=dialog] label').length") or 0, 20)
+    time.sleep(0.8)
+    marcar("Cobrar juros e multa automaticamente", True)
+    preencher("Multa (%)", "2")
+    preencher("Juros (% ao mês)", "1")
+    preencher("Carência (dias)", "0")
+    time.sleep(0.6)
+
+
+def estado_juros_receber():
+    """Liga a regra da empresa ao receber (2%, 1% ao mes, sem carencia), marca o titulo vencido e abre o painel de receber."""
+    empresas = {c["name"]: c["id"] for c in (api("GET", "/api/v1/emporio/companies")["body"]["data"] or [])}
+    resposta = api("PUT", "/api/v1/emporio/finance/charge-rules", {"company_id": empresas.get("Sementes Matriz", ""), "side": "receber", "active": True, "fine_pct": 2, "interest_month_pct": 1, "grace_days": 0})
+    confere("juros-e-multa-receber: a regra da empresa ao receber esta ligada", resposta["status"] == 200, str(resposta)[:200])
+    esperar(lambda: js("!!document.querySelector('main tbody input[type=checkbox]')"), 90)
+    time.sleep(1.5)
+    confere("juros-e-multa-receber: marquei o titulo da Ana", bool(esperar(lambda: marcar_titulo("Ana Souza"), 30)))
+    time.sleep(0.8)
+    fim_em = time.time() + 60
+    while time.time() < fim_em and not painel_aberto():
+        clicar("Receber os marcados (1)")
+        esperar(painel_aberto, 4)
+    confere("juros-e-multa-receber: a previa chegou (campo Juros)", bool(esperar(lambda: js("!!Array.from(document.querySelectorAll('[role=dialog] input[aria-label]')).find(e => e.getAttribute('aria-label').startsWith('Juros (R$) de'))"), 60)))
+    time.sleep(1.2)
+
+
+figura("juros-e-multa-configuracoes", "jm", "/emporio/configuracoes", [
+    (1, "M.CK('Cobrar juros e multa')", "a caixa Ligado"),
+    (2, "M.L('Multa (%)')", "o campo Multa"),
+    (3, "M.L('Juros (% ao mês)')", "o campo Juros"),
+    (4, "M.L('Carência (dias)')", "o campo Carencia"),
+], estado=estado_juros_configuracoes, hd=900, hc=1300)
+
+figura("juros-e-multa-receber", "jm", "/emporio/financeiro/receber", [
+    (1, "M.A('Valor a receber de Venda nº 1 (Ana Souza)')", "o valor a receber do titulo"),
+    (2, "M.A('Juros (R$) de Venda nº 1 (Ana Souza)')", "o campo Juros"),
+    (3, "M.A('Multa (R$) de Venda nº 1 (Ana Souza)')", "o campo Multa"),
+    (4, "M.C('Calculado:')", "a linha Calculado"),
+], estado=estado_juros_receber, hd=1000, hc=1500)
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).
