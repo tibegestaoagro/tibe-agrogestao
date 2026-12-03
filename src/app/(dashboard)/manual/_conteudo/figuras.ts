@@ -547,7 +547,7 @@ export const FIGURAS: Figura[] = [
     alt: "Tela Estatísticas na aba Visão geral, com o filtro de período, a barra de abas e os cartões Vendas, Dinheiro e Resultado",
     marcas: [
       { numero: 1, alvo: "o filtro de período", texto: "Hoje, 7 dias, Este mês, Mês passado ou Escolher datas. Vale para todas as abas, menos para o que olha para a frente." },
-      { numero: 2, alvo: "a barra de abas", texto: "Visão geral, Vendas, Dinheiro, Resultado e Relatórios para imprimir. A aba Dinheiro só aparece para quem cuida do dinheiro." },
+      { numero: 2, alvo: "a barra de abas", texto: "Visão geral, Vendas, Dinheiro, Resultado, DRE e Relatórios para imprimir. A aba Dinheiro só aparece para quem cuida do dinheiro." },
       { numero: 3, alvo: "a frase que compara com o mês passado", texto: "Compara o período com o mesmo trecho do mês anterior. Sem vendas no mês anterior, a frase diz isso, como na foto." },
       { numero: 4, alvo: "o cartão Dinheiro", texto: "Olha de hoje para a frente e não usa o período escolhido." },
       { numero: 5, alvo: "o cartão Resultado", texto: "O resultado do mês da data final, e o ponto de equilíbrio quando há uma loja escolhida no topo." },
@@ -837,7 +837,7 @@ export const FIGURAS: Figura[] = [
     alt: "Aba Vendas das Estatísticas com o filtro de período e os campos De e Até, a barra de abas e os blocos Por origem e Vendas por vendedor",
     marcas: [
       { numero: 1, alvo: "o filtro de período, com os campos De e Até", texto: "Toque em Hoje, 7 dias, Este mês ou Mês passado, ou em Escolher datas para digitar De e Até (os dois dias inclusos, até 366 dias) e em Aplicar. A loja vem do seletor do topo." },
-      { numero: 2, alvo: "a barra de abas, com Vendas escolhida", texto: "Visão geral, Vendas, Dinheiro, Resultado e Relatórios para imprimir. O período vale para todas." },
+      { numero: 2, alvo: "a barra de abas, com Vendas escolhida", texto: "Visão geral, Vendas, Dinheiro, Resultado, DRE e Relatórios para imprimir. O período vale para as abas, menos a DRE, que escolhe meses." },
       { numero: 3, alvo: "o bloco Por origem", texto: "Balcão e e-commerce, já sem o que foi devolvido." },
       { numero: 4, alvo: "o bloco Vendas por vendedor", texto: "Vendas, Total e Ticket médio de cada vendedor. Serve para acertar a comissão." },
     ],
@@ -1046,6 +1046,45 @@ export const FIGURAS: Figura[] = [
       { numero: 1, alvo: "o resumo do mês", texto: "O quadro de cada loja da empresa, como o Resultado vai ficar congelado: vendas, margem, despesas fixas, perdas e resultado." },
       { numero: 2, alvo: "as pendências", texto: "Despesas sem subcentro, despesas fixas não pagas, itens com custo estimado e perdas sem custo. Avisam, mas não impedem fechar." },
       { numero: 3, alvo: "o botão Fechar o resultado", texto: "Confirma e guarda o retrato. Depois disso, a escrita que mudaria o Resultado desse mês é recusada, até alguém reabrir." },
+    ],
+  },
+  // As figuras da Entrega 7a: a DRE e Configurações, Resultados.
+  {
+    id: "dre-quadro",
+    pagina: "/emporio/estatisticas?aba=dre",
+    papel: "dono",
+    legenda: "A DRE de competência: o filtro, o que falta, a dedução ainda não informada e as despesas abertas nos subcentros",
+    alt: "Aba DRE das Estatísticas com os campos Escopo, De e Até, os botões Competência e Caixa, o bloco de lacunas, a tabela com a dedução escrita não informado e as despesas fixas abertas nos subcentros Aluguel e Energia",
+    marcas: [
+      { numero: 1, alvo: "o filtro da DRE", texto: "Escopo (consolidada, uma empresa ou uma loja), os meses De e Até e o regime, Competência ou Caixa." },
+      { numero: 2, alvo: "o bloco de lacunas", texto: "O que falta para a DRE ficar completa: dedução e regime sem informar, despesas sem classificação, custo estimado." },
+      { numero: 3, alvo: "o valor da dedução", texto: "Quando o sistema não sabe, escreve não informado. Nunca R$ 0,00. As linhas de baixo levam a marca sem a dedução." },
+      { numero: 4, alvo: "as despesas fixas, abertas", texto: "A seta abre os subcentros que formam a linha. O valor de cada um abre a lista de onde ele vem." },
+    ],
+  },
+  {
+    id: "dre-origem",
+    pagina: "/emporio/estatisticas?aba=dre&origem=despesas_fixas",
+    papel: "dono",
+    legenda: "A origem de um valor da DRE: os lançamentos que formam as despesas fixas",
+    alt: "Embaixo da tabela da DRE, o quadro Origem: Despesas fixas, com a data, o que é, o valor e o link Abrir de cada lançamento",
+    marcas: [
+      { numero: 1, alvo: "o título da origem", texto: "Diz de qual linha são os itens. Fechar a origem volta só à tabela." },
+      { numero: 2, alvo: "a lista de itens", texto: "Cada venda, devolução ou lançamento que entrou no valor, com a data e o valor dele." },
+      { numero: 3, alvo: "o link Abrir", texto: "Leva à tela da venda ou do lançamento. Perdas e diferenças não têm tela própria e ficam sem o link." },
+    ],
+  },
+  {
+    id: "configuracoes-resultados",
+    pagina: "/emporio/configuracoes",
+    papel: "dono",
+    legenda: "Configurações, Resultados: o regime e a dedução de cada empresa, os dias comerciais, os feriados e as safras",
+    alt: "Seção Resultados das Configurações com o cartão de cada empresa dizendo a definir com a Agromax e o botão Definir, os dias comerciais e limites da curva ABC, e as listas de feriados e safras",
+    marcas: [
+      { numero: 1, alvo: "o cartão da empresa", texto: "O regime e a dedução que valem hoje, ou a definir com a Agromax. As regras antigas ficam em Vigências." },
+      { numero: 2, alvo: "o botão Definir", texto: "Abre o painel do regime e da dedução, a valer a partir do dia 1 do mês escolhido." },
+      { numero: 3, alvo: "os dias comerciais e a curva ABC", texto: "Os dias em que a loja vende e onde a curva ABC separa as classes A, B e C." },
+      { numero: 4, alvo: "os feriados", texto: "Cada feriado, para todas as lojas ou para uma. Remover tira da lista." },
     ],
   },
   {

@@ -23,6 +23,16 @@ import { listarEmpresasAction } from "@/lib/actions/emporio-empresas";
 import { listarRegrasDeEncargoAction } from "@/lib/actions/emporio-encargos";
 import { JurosEMultaSecao } from "./_components/juros-e-multa-secao";
 import { reaisBr } from "@/lib/numero-br";
+import {
+  listarRegimesAction,
+  lerCalendarioAction,
+  listarFeriadosAction,
+  listarSafrasAction,
+} from "@/lib/actions/emporio-configuracoes-resultado";
+import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { lerMes } from "@/lib/emporio/mes";
+import { opcoesDeMes } from "../_components/meses";
+import { ResultadosSecao } from "./_components/resultados-secao";
 
 function enderecoDaLoja(l: EstablishmentView): string {
   const cidade = [l.city, l.state].filter(Boolean).join("/");
@@ -57,7 +67,9 @@ export default async function ConfiguracoesPage() {
   const veContas = pode(papel, "gestor_da_loja") || pode(papel, "dinheiro");
   // Juros e multa: só o dono e o financeiro (a ação `encargos`). O financeiro não edita empresa, mas precisa listá-las aqui.
   const podeMudarEncargos = pode(papel, "encargos");
-  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes, empresasRes, empresasDosEncargosRes, regrasRes] = await Promise.all([
+  // Resultados (regime, dedução, calendário, feriados, safras): também só o dono e o financeiro.
+  const veResultados = pode(papel, "acordo");
+  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes, empresasRes, empresasDosEncargosRes, regrasRes, regimesRes, calendarioRes, feriadosRes, safrasRes] = await Promise.all([
     lerConfiguracoesAction(db, user),
     listarEstabelecimentosAction(db, user),
     db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -67,7 +79,12 @@ export default async function ConfiguracoesPage() {
     podeEditarConta ? listarEmpresasAction(db, user, { incluir_arquivadas: true }) : Promise.resolve(null),
     podeMudarEncargos ? listarEmpresasAction(db, user) : Promise.resolve(null),
     podeMudarEncargos ? listarRegrasDeEncargoAction(db, user) : Promise.resolve(null),
+    veResultados ? listarRegimesAction(db, user) : Promise.resolve(null),
+    veResultados ? lerCalendarioAction(db, user) : Promise.resolve(null),
+    veResultados ? listarFeriadosAction(db, user) : Promise.resolve(null),
+    veResultados ? listarSafrasAction(db, user) : Promise.resolve(null),
   ]);
+  const mesDeHoje = hojeEmBrasilia().toISOString().slice(0, 7);
   const empresasDosEncargos = empresasDosEncargosRes && empresasDosEncargosRes.ok ? empresasDosEncargosRes.data.map((e) => ({ id: e.id, name: e.name })) : [];
   const regrasDasEmpresas = regrasRes && regrasRes.ok ? regrasRes.data.rules.filter((r) => r.company_id !== null) : [];
   const empresas = empresasRes && empresasRes.ok ? empresasRes.data : [];
@@ -252,6 +269,19 @@ export default async function ConfiguracoesPage() {
       {podeEditarConta && <EmpresasSecao empresas={empresas} podeEditarConta={podeEditarConta} />}
 
       {podeMudarEncargos && <JurosEMultaSecao empresas={empresasDosEncargos} regras={regrasDasEmpresas} />}
+
+      {veResultados && (
+        <ResultadosSecao
+          empresas={empresasDosEncargos}
+          regimes={regimesRes && regimesRes.ok ? regimesRes.data : []}
+          calendario={calendarioRes && calendarioRes.ok ? calendarioRes.data : null}
+          feriados={feriadosRes && feriadosRes.ok ? feriadosRes.data : []}
+          safras={safrasRes && safrasRes.ok ? safrasRes.data : []}
+          lojas={lojas.map((l) => ({ id: l.id, name: l.name }))}
+          meses={opcoesDeMes(lerMes(mesDeHoje) ?? { ano: 2026, mes: 1 }, 24, 12)}
+          mesDeHoje={mesDeHoje}
+        />
+      )}
 
       <CartoesSecao
         adquirentes={adquirentes}

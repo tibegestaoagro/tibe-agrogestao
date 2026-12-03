@@ -1038,3 +1038,68 @@ export function ParteDeEstatisticas() {
     </div>
   );
 }
+
+export function ParteDeDre() {
+  return (
+    <div className="space-y-2">
+      <p>
+        A <strong>DRE</strong> é a aba ao lado de <strong>Resultado</strong>, em <strong>Estatísticas</strong>. Ela conta o que a loja
+        ganhou e gastou, da venda até o lucro líquido, linha por linha. É do Gestor (só da loja dele), do Gerente geral, do
+        Financeiro e do Dono.
+      </p>
+      <Chamada tipo="saiba">
+        <p>
+          A DRE conta <strong>todas</strong> as despesas, cada uma pelo subcentro onde foi lançada. O quadro da aba{" "}
+          <strong>Resultado</strong> conta só as despesas fixas, por isso os dois resultados diferem. Cada aba traz essa nota na tela.
+        </p>
+      </Chamada>
+
+      <Subtitulo id="ler">Ler a DRE</Subtitulo>
+      <Tarefa
+        paraQueServe="Ver, numa tabela só, quanto entrou, o que custou, o que sobrou depois das despesas e dos impostos, de uma empresa, de uma loja ou de tudo junto."
+        passos={[
+          <>Abra <strong>Estatísticas</strong> e a aba <strong>DRE</strong>. Em <strong>Escopo</strong>, escolha <strong>Consolidada</strong> (todas as empresas), <strong>Uma empresa</strong> ou <strong>Uma loja</strong>. Quem alcança só algumas lojas vê só a DRE de loja.</>,
+          <>Em <strong>De</strong> e <strong>Até</strong>, escolha os meses. O período vai de 1 a 12 meses, e sem escolher nada vale o mês de hoje.</>,
+          <>Escolha o regime. <strong>Competência</strong> conta a venda e a despesa no mês em que aconteceram, mesmo que o dinheiro ainda não tenha entrado ou saído. <strong>Caixa</strong> conta só o dinheiro que entrou e saiu nas contas, pela data do movimento.</>,
+          <>Leia a tabela de cima para baixo. Cada linha tem o <strong>Valor</strong> e o percentual: em competência, sobre o valor vendido; em caixa, sobre as entradas. As linhas de despesa trazem uma seta: clique no nome para abrir os subcentros que a formam.</>,
+          <>No alto, o bloco <strong>O que falta para esta DRE ficar completa</strong> lista as lacunas: despesas sem classificação, custo estimado, dedução ou regime sem informar.</>,
+          <>Para guardar, clique em <strong>Imprimir</strong> (a página sai sem menu e sem botões) ou em <strong>Exportar planilha</strong>, que baixa um arquivo para o Excel, com as linhas, os valores e os percentuais.</>,
+        ]}
+        problemas={[
+          {
+            quando: "A linha diz “não informado” em vez de um valor",
+            fazer: <>É de propósito: o sistema não escreve R$ 0,00 no lugar do que não sabe. A dedução sobre a venda e o regime de impostos se informam em <Link className="underline" href={`${B}/configuracoes#resultados`}>Configurações, seção Resultados</Link>. Enquanto faltarem, as linhas depois da dedução levam a marca <strong>sem a dedução</strong>: foram calculadas sem ela.</>,
+          },
+          {
+            quando: "Aparece “Período inválido. Mostrando este mês.”",
+            fazer: "O mês inicial não pode ser depois do final, e o período vai até 12 meses. Escolha de novo em De e Até.",
+          },
+          {
+            quando: "Em Caixa, a linha “Entre empresas” aparece separada",
+            fazer: "É dinheiro que passou de uma empresa do grupo para outra. Ele não é lucro nem despesa de ninguém, então fica fora do resultado de caixa, logo abaixo, sob “Fora do resultado”.",
+          },
+        ]}
+      >
+        <Figura id="dre-quadro" />
+      </Tarefa>
+
+      <Subtitulo id="origem">De onde vem cada valor</Subtitulo>
+      <Tarefa
+        paraQueServe="Conferir de quais vendas, devoluções e lançamentos um valor da DRE foi feito, sem sair da tela."
+        passos={[
+          <>Na tabela, clique no próprio <strong>valor</strong> da linha (ou no valor de um subcentro, aberto pela seta). Os resultados calculados, como Lucro bruto, não abrem: eles são a conta das linhas de cima.</>,
+          <>Embaixo da tabela aparece <strong>Origem</strong>, com a data, o que é, o valor e o link <strong>Abrir</strong> de cada item. O link leva à venda ou ao lançamento.</>,
+          <>A lista mostra até 500 itens, e a tela avisa quando há mais. Para voltar só à tabela, clique em <strong>Fechar a origem</strong>.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Um item da origem não tem o link Abrir",
+            fazer: "Perdas, diferenças de caixa e de entrega e transferências não têm uma tela própria para abrir: o item mostra a data, a descrição e o valor.",
+          },
+        ]}
+      >
+        <Figura id="dre-origem" />
+      </Tarefa>
+    </div>
+  );
+}

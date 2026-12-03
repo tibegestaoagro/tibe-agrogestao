@@ -40,6 +40,8 @@
 # sessao: jm jm-dono@teste.local
 # cenario: scripts/_cenario-emporio-fechamento.ts --nomes-do-manual
 # sessao: fe fe-dono@teste.local
+# cenario: scripts/_cenario-emporio-dre.ts --nomes-do-manual
+# sessao: dre dr-dono@teste.local
 import base64
 import datetime
 import json
@@ -1779,6 +1781,36 @@ figura("fechamento-resultado", "fe", "/emporio/financeiro/fechamentos", [
     (2, "M.S('Pendências')", "as pendencias"),
     (3, "document.querySelector('[role=dialog] button[type=submit]')", "o botao Fechar o resultado"),
 ], estado=estado_fechamento_resultado, hd=1000, hc=1500)
+
+FIGURAS_DA_7A = ["dre-quadro", "dre-origem", "configuracoes-resultados"]
+
+
+def estado_dre_quadro():
+    """Espera a DRE e abre as despesas fixas nos subcentros (nada e gravado)."""
+    confere("dre-quadro: a DRE carregou", bool(esperar(lambda: js("!!document.querySelector('main tr[data-linha=\"despesas_fixas\"] summary')"), 120)))
+    js("(() => { const s = document.querySelector('main tr[data-linha=\"despesas_fixas\"] summary'); const d = s && s.parentElement; if (d && !d.open) s.click(); })()")
+    time.sleep(0.8)
+
+
+figura("dre-quadro", "dre", "/emporio/estatisticas?aba=dre", [
+    (1, "document.querySelector('[aria-label=\"Filtros da DRE\"]')", "o filtro da DRE"),
+    (2, "document.querySelector('main [data-dre-lacunas]')", "o bloco de lacunas"),
+    (3, "document.querySelector('main tr[data-linha=\"deducoes\"] [data-valor]')", "o valor da deducao"),
+    (4, "document.querySelector('main tr[data-linha=\"despesas_fixas\"] summary')", "as despesas fixas, abertas"),
+], estado=estado_dre_quadro, hd=1850, hc=2900)
+
+figura("dre-origem", "dre", "/emporio/estatisticas?aba=dre&origem=despesas_fixas", [
+    (1, "M.H('Origem')", "o titulo da origem"),
+    (2, "document.querySelector('main [data-dre-origem] table')", "a lista de itens"),
+    (3, "document.querySelector('main [data-dre-origem] tbody a')", "o link Abrir"),
+], rolar="M.H('Origem')", hd=500, hc=800)
+
+figura("configuracoes-resultados", "dre", "/emporio/configuracoes", [
+    (1, "document.querySelector('#resultados [aria-label=\"Regime de Sementes Matriz\"]')", "o cartao da empresa"),
+    (2, "Array.from(document.querySelectorAll('#resultados [aria-label=\"Regime de Sementes Matriz\"] button')).find(b => b.innerText.trim() === 'Definir')", "o botao Definir"),
+    (3, "document.querySelector('#resultados [data-calendario]')", "os dias comerciais e a curva ABC"),
+    (4, "M.H('Feriados')", "os feriados"),
+], rolar="M.H('Resultados')", hd=1100, hc=1700)
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).

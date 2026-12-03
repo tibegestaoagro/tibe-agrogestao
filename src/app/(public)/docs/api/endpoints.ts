@@ -1660,6 +1660,90 @@ export const GROUPS: Group[] = [
       },
       {
         method: "GET",
+        path: "/api/v1/emporio/settings/tax-regimes",
+        auth: "Sessão · emporio:read · qualquer papel com função no Empório",
+        description: "Entrega 7a (C121, A16 e A17): as vigências do regime de impostos e da dedução sobre a venda, por empresa, da mais recente para a mais antiga. Query: `company_id` (opcional; inexistente ou de outra conta: 404 em `company_id`). Sem vigência gravada, a empresa vale `nao_informado` com dedução não informada (nula): ausente não é zero.",
+        response: `200
+{ "data": [{ "id": "cl...", "company_id": "cl...", "valid_from": "2026-06-01", "regime": "lucro_presumido", "sales_deduction_pct": 9.25, "updated_by_user_id": "cl...", "created_at": "2026-12-03T12:00:00.000Z" }], "meta": {} }`,
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/emporio/settings/tax-regimes",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 7a (C121): cria a vigência do regime de uma empresa a partir de `valid_from`; se já existe uma nessa data, ela é corrigida (uma linha por empresa e data). Corpo: `company_id`, `valid_from` (AAAA-MM-DD, 422 em `valid_from`), `regime` (`nao_informado`, `simples_nacional`, `lucro_presumido` ou `lucro_real`; 422 em `regime`) e `sales_deduction_pct` (0 a 100, até 2 casas; ausente ou nulo = não informado; 422 em `sales_deduction_pct`). Vale a vigência de maior `valid_from` que já começou no primeiro dia do mês lido. O Histórico grava a escrita.",
+        request: `{ "company_id": "cl...", "valid_from": "2026-06-01", "regime": "lucro_presumido", "sales_deduction_pct": 9.25 }`,
+        response: `200
+{ "data": { "id": "cl...", "company_id": "cl...", "valid_from": "2026-06-01", "regime": "lucro_presumido", "sales_deduction_pct": 9.25, "updated_by_user_id": "cl...", "created_at": "2026-12-03T12:00:00.000Z" }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/settings/calendar",
+        auth: "Sessão · emporio:read · qualquer papel com função no Empório",
+        description: "Entrega 7a (C121, A18 e A21): os dias comerciais (`commercial_weekdays`, 0 = domingo; padrão segunda a sexta) e os limites da curva ABC (`abc_limit_a` e `abc_limit_b`, em %; padrão 80 e 95). `is_default` é verdadeiro enquanto os valores são os neutros de fábrica (a tela diz \"a definir com a Agromax\").",
+        response: `200
+{ "data": { "commercial_weekdays": [1, 2, 3, 4, 5], "abc_limit_a": 80, "abc_limit_b": 95, "is_default": true }, "meta": {} }`,
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/emporio/settings/calendar",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 7a (C121): grava os dias comerciais e os limites da ABC; cada campo é opcional. `commercial_weekdays`: ao menos um dia, de 0 a 6 (repetidos somem; 422 em `commercial_weekdays`). Limites: inteiros com 0 < A < B < 100 considerando o que vai valer (o novo ou o gravado); a recusa 422 vai em `abc_limit_b` quando o B veio no pedido, senão em `abc_limit_a`.",
+        request: `{ "commercial_weekdays": [1, 2, 3, 4, 5, 6], "abc_limit_a": 70, "abc_limit_b": 90 }`,
+        response: `200
+{ "data": { "commercial_weekdays": [1, 2, 3, 4, 5, 6], "abc_limit_a": 70, "abc_limit_b": 90, "is_default": false }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/settings/holidays",
+        auth: "Sessão · emporio:read · qualquer papel com função no Empório",
+        description: "Entrega 7a (C121, A19): os feriados do calendário comercial, por data. `establishment_id` nulo vale para todas as lojas; preenchido, só para aquela loja (a exceção por loja).",
+        response: `200
+{ "data": [{ "id": "cl...", "date": "2026-12-25", "name": "Natal", "establishment_id": null, "establishment_name": null }], "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/settings/holidays",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 7a (C121): cadastra um feriado. Corpo: `date` (AAAA-MM-DD, 422 em `date`), `name` (até 80 caracteres, 422 em `name`) e `establishment_id` (opcional; ausente = todas as lojas; loja inexistente ou de outra conta: 404 em `establishment_id`). A mesma data para a mesma loja (ou para \"todas as lojas\" duas vezes): 409 `DUPLICATE_HOLIDAY` em `date`; a exceção de uma loja convive com o feriado geral da mesma data.",
+        request: `{ "date": "2026-12-25", "name": "Natal", "establishment_id": null }`,
+        response: `201
+{ "data": { "id": "cl...", "date": "2026-12-25", "name": "Natal", "establishment_id": null, "establishment_name": null }, "meta": {} }`,
+      },
+      {
+        method: "DELETE",
+        path: "/api/v1/emporio/settings/holidays/:id",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 7a (C121): remove um feriado. Inexistente ou de outra conta: 404.",
+        response: `200
+{ "data": { "id": "cl..." }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/settings/harvests",
+        auth: "Sessão · emporio:read · qualquer papel com função no Empório",
+        description: "Entrega 7a (C121, A20): as safras, da que começou por último para a mais antiga.",
+        response: `200
+{ "data": [{ "id": "cl...", "name": "Safra 2026/27", "starts_on": "2026-09-01", "ends_on": "2027-03-31" }], "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/settings/harvests",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 7a (C121): cadastra uma safra, que pode cruzar o ano. Corpo: `name` (até 80 caracteres, 422 em `name`), `starts_on` e `ends_on` (AAAA-MM-DD; 422 no campo inválido; fim antes do início: 422 em `ends_on`).",
+        request: `{ "name": "Safra 2026/27", "starts_on": "2026-09-01", "ends_on": "2027-03-31" }`,
+        response: `201
+{ "data": { "id": "cl...", "name": "Safra 2026/27", "starts_on": "2026-09-01", "ends_on": "2027-03-31" }, "meta": {} }`,
+      },
+      {
+        method: "DELETE",
+        path: "/api/v1/emporio/settings/harvests/:id",
+        auth: "Sessão · emporio:write · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 7a (C121): remove uma safra. Inexistente ou de outra conta: 404.",
+        response: `200
+{ "data": { "id": "cl..." }, "meta": {} }`,
+      },
+      {
+        method: "GET",
         path: "/api/v1/emporio/finance/availability",
         auth: "Sessão · emporio:read · Financeiro, Gerente geral e Dono (os outros papéis: 403)",
         description: "As disponibilidades de hoje (Entrega 4a, C35). Por lugar (conta, gerência e gaveta ao alcance de quem lê): `own` (o saldo, a soma das movimentações), `limit` (o limite bancário vigente hoje, só conta; nulo sem limite vigente), `used` (`max(0, -own)`), `available` (`own + limit`) e `situation`: `ok` (saldo zero ou mais), `usando_limite` (negativo, dentro do limite), `excedido` (negativo além do limite, ou negativo sem nunca ter tido limite) e `limite_vencido` (negativo, sem limite vigente, em conta que já teve limite; um limite que ainda vai começar não conta). Os lugares vêm agrupados por empresa em `companies`, cada uma com `positive_total` e `negative_total` SEPARADOS, `net_total`, `limit_total`, `used_total` e `available_total`. `consolidated` traz os mesmos totais e `note`: com mais de uma empresa no resultado, a frase \"Soma de empresas diferentes: o dinheiro de uma não está livre para a outra.\"; com uma só, nulo. `company_id` opcional deixa só aquela empresa (que não existe ou é de outro tenant: 404 em `company_id`). `format=csv` baixa a planilha. O limite só informa: nada aqui bloqueia pagamento ou transferência.",
@@ -1706,7 +1790,7 @@ export const GROUPS: Group[] = [
         method: "GET",
         path: "/api/v1/emporio/result",
         auth: "Sessão · emporio:read · só OWNER e ADMIN; com vínculo, só as lojas dele (404 `establishment_id` nas outras)",
-        description: "Resultado da Loja no mês (F4a, Q101), calculado na leitura. Query: `establishment_id` (ou `all`, a visão somada de todas as lojas não arquivadas, só para quem não tem vínculo: 403 `FORBIDDEN`; a resposta ganha `stores`, uma linha por loja), `month` (AAAA-MM, 422 `month`). Devolve `sales`, `cost`, `variable_expenses` (regras mais `card_fees`), `margin` e `margin_pct`, `losses` (perdas e quebras, linha própria), `fixed_expenses`, `freight` (desde 09/11/2026, o frete de entrega como repasse: `received` é o frete cobrado nas vendas do mês, `paid` o valor das contas \"Frete de entrega\" não canceladas, `difference` a diferença; fora de `variable_expenses` e da margem, e a visão `stores` traz o mesmo por loja), `anticipation_costs` (as despesas \"Antecipação de recebíveis\" não canceladas do mês, pela data da operação; despesa financeira, fora de `variable_expenses` e da margem; a visão `stores` traz por loja), `boleto_interest` e `boleto_discount` (desde 19/11/2026, também em cada item de `stores`: a diferença entre o valor pago e o original nos boletos pagos da loja; `boleto_interest` soma os pagos a mais, \"Juros recebidos\", `boleto_discount` os pagos a menos, \"Desconto concedido\"; contam no mês do `paid_on` do boleto, mesmo quando essa data ainda é futura, ou seja, agendada), `discount_given`, `discount_obtained`, `charges_received` e `charges_paid` (Entrega 2b, também em cada item de `stores`: o desconto dado ao receber um fiado, o desconto obtido ao pagar uma conta, e os juros, multa e acréscimos recebidos e pagos nas baixas; contam no mês do `paid_at` da baixa, da loja do lançamento, já líquidos de estorno: o estorno leva os mesmos valores com sinal trocado e, se cair em outro mês, deixa o valor negativo no mês dele), `result` (margem menos perdas, fixas, `anticipation_costs`, `card_cost.adjustments`, `boleto_discount`, `discount_given` e `charges_paid`, mais `freight.difference`, `boleto_interest`, `discount_obtained` e `charges_received`), `card_cost` (desde 09/11/2026, o custo efetivo do cartão no mês, também em cada item de `stores`: `card_sales` é o que passou no débito e no crédito nas vendas concluídas do mês, `mdr` as taxas de cartão (`card_fees`), `anticipation` o custo de antecipação, `adjustments` (frente B, 17/11/2026) a soma dos ajustes da conferência do cartão no mês, pela data da parcela (positivo quando caiu menos que o previsto) e `pct` o (`mdr` + `anticipation` + `adjustments`) sobre `card_sales`, com 2 casas, nulo sem venda no cartão), `break_even` (`status` `ok`, `sem_dados` ou `nao_se_paga`; `amount` e `missing`, nunca negativo), `tracking` (vendas por dia, acumulado e projeção linear) e `estimated` com `estimated_reasons`.",
+        description: "Resultado da Loja no mês (F4a, Q101), calculado na leitura. Query: `establishment_id` (ou `all`, a visão somada de todas as lojas não arquivadas, só para quem não tem vínculo: 403 `FORBIDDEN`; a resposta ganha `stores`, uma linha por loja), `month` (AAAA-MM, 422 `month`), `company_id` opcional (desde 03/12/2026, só com `establishment_id=all`: o quadro soma só as lojas daquela empresa, congeladas ou vivas, com `frozen` só delas; com loja específica: 422 `company_id`; empresa de outra conta ou inexistente: 404 `company_id`; empresa arquivada ainda filtra). Devolve `sales`, `cost`, `variable_expenses` (regras mais `card_fees`), `margin` e `margin_pct`, `losses` (perdas e quebras, linha própria), `fixed_expenses`, `freight` (desde 09/11/2026, o frete de entrega como repasse: `received` é o frete cobrado nas vendas do mês, `paid` o valor das contas \"Frete de entrega\" não canceladas, `difference` a diferença; fora de `variable_expenses` e da margem, e a visão `stores` traz o mesmo por loja), `anticipation_costs` (as despesas \"Antecipação de recebíveis\" não canceladas do mês, pela data da operação; despesa financeira, fora de `variable_expenses` e da margem; a visão `stores` traz por loja), `boleto_interest` e `boleto_discount` (desde 19/11/2026, também em cada item de `stores`: a diferença entre o valor pago e o original nos boletos pagos da loja; `boleto_interest` soma os pagos a mais, \"Juros recebidos\", `boleto_discount` os pagos a menos, \"Desconto concedido\"; contam no mês do `paid_on` do boleto, mesmo quando essa data ainda é futura, ou seja, agendada), `discount_given`, `discount_obtained`, `charges_received` e `charges_paid` (Entrega 2b, também em cada item de `stores`: o desconto dado ao receber um fiado, o desconto obtido ao pagar uma conta, e os juros, multa e acréscimos recebidos e pagos nas baixas; contam no mês do `paid_at` da baixa, da loja do lançamento, já líquidos de estorno: o estorno leva os mesmos valores com sinal trocado e, se cair em outro mês, deixa o valor negativo no mês dele), `result` (margem menos perdas, fixas, `anticipation_costs`, `card_cost.adjustments`, `boleto_discount`, `discount_given` e `charges_paid`, mais `freight.difference`, `boleto_interest`, `discount_obtained` e `charges_received`), `card_cost` (desde 09/11/2026, o custo efetivo do cartão no mês, também em cada item de `stores`: `card_sales` é o que passou no débito e no crédito nas vendas concluídas do mês, `mdr` as taxas de cartão (`card_fees`), `anticipation` o custo de antecipação, `adjustments` (frente B, 17/11/2026) a soma dos ajustes da conferência do cartão no mês, pela data da parcela (positivo quando caiu menos que o previsto) e `pct` o (`mdr` + `anticipation` + `adjustments`) sobre `card_sales`, com 2 casas, nulo sem venda no cartão), `break_even` (`status` `ok`, `sem_dados` ou `nao_se_paga`; `amount` e `missing`, nunca negativo), `tracking` (vendas por dia, acumulado e projeção linear) e `estimated` com `estimated_reasons`. Com `establishment_id=all` e `company_id` (filtro Empresa), o `franchisee_credit.paid` conta só os pagamentos sem loja cuja conta bancária é da empresa; o pagamento sem loja e sem conta fica fora do filtro (sem `company_id` entra todo, como sempre).",
         response: `200
 { "data": { "month": "2026-11", "sales": 12000, "cost": 6000, "variable_expenses": 600, "margin": 5400, "margin_pct": 45, "losses": 100, "fixed_expenses": 3000, "anticipation_costs": 0, "boleto_interest": 0.2, "boleto_discount": 0, "discount_given": 0, "discount_obtained": 0, "charges_received": 0, "charges_paid": 0, "result": 2300.2, "card_cost": { "card_sales": 300, "mdr": 10.5, "anticipation": 9, "adjustments": 0, "pct": 6.5 }, "break_even": { "status": "ok", "amount": 6666.67, "missing": 0, "margin_pct_used": 45, "basis": "mes" }, "estimated": false, "estimated_reasons": [] }, "meta": {} }`,
       },
@@ -1746,9 +1830,25 @@ export const GROUPS: Group[] = [
         method: "GET",
         path: "/api/v1/emporio/result/stores",
         auth: "Sessão · emporio:read · quem tem a permissão do Gestor da loja ou a do Dinheiro (o Vendedor e o Caixa: 403); quem alcança só algumas lojas vê só elas",
-        description: "O resultado do mês loja por loja (desde 27/11/2026), no formato de `stores` da visão `all` do Resultado, mais a soma. Query: `month` (AAAA-MM; 422 em `month`), `establishment_id` opcional (uma loja do alcance, ou `all`; fora do alcance: 404) e `format` (`json`, padrão, ou `csv`: a planilha com Loja, Vendas, Margem, Despesas fixas, Perdas e Resultado, mais a linha Total; outro valor: 422 em `format`). Sem `establishment_id`, ou com `all`, vêm todas as lojas do alcance de quem pede: quem tem vínculo com algumas lojas não recebe 403. `total` soma `sales`, `margin`, `fixed_expenses`, `losses` e `result`; `margin_pct` é a margem total sobre as vendas totais, com 1 casa, nulo sem vendas.",
+        description: "O resultado do mês loja por loja (desde 27/11/2026), no formato de `stores` da visão `all` do Resultado, mais a soma. Query: `month` (AAAA-MM; 422 em `month`), `establishment_id` opcional (uma loja do alcance, ou `all`; fora do alcance: 404), `company_id` opcional (desde 03/12/2026, só sem loja ou com `all`: só as lojas da empresa, e quem tem vínculo com algumas lojas recebe 403 como na visão `all`; com loja específica: 422 `company_id`; empresa inexistente: 404 `company_id`) e `format` (`json`, padrão, ou `csv`: a planilha com Loja, Vendas, Margem, Despesas fixas, Perdas e Resultado, mais a linha Total; outro valor: 422 em `format`). Sem `establishment_id`, ou com `all`, vêm todas as lojas do alcance de quem pede: quem tem vínculo com algumas lojas não recebe 403. `total` soma `sales`, `margin`, `fixed_expenses`, `losses` e `result`; `margin_pct` é a margem total sobre as vendas totais, com 1 casa, nulo sem vendas.",
         response: `200
 { "data": { "month": "2026-11", "lojas": [{ "establishment_id": "cl...", "name": "Loja Centro", "sales": 12000, "margin": 6000, "margin_pct": 50, "losses": 40, "fixed_expenses": 1500, "result": 4460 }], "total": { "sales": 12000, "margin": 6000, "margin_pct": 50, "fixed_expenses": 1500, "losses": 40, "result": 4460 } }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/result/dre",
+        auth: "Sessão · emporio:read · quem tem a permissão do Gestor da loja ou a do Dinheiro; `scope` consolidada ou empresa só para quem alcança todas as lojas (403 em `scope`), loja só para quem vê a loja (404 em `id`)",
+        description: "A DRE do período (Entrega 7a, C123). Query: `scope` (`consolidada`, `empresa` ou `loja`; 422 em `scope`), `id` (a empresa ou a loja; 404 em `id`), `from` e `to` (AAAA-MM, de 1 a 12 meses; 422 em `from` ou `to`) e `regime` (`competencia` ou `caixa`; 422 em `regime`). Caixa (C124): o dinheiro que entrou e saiu, lido do extrato das contas e gavetas da empresa, em `lines` com as chaves `entradas_vendas`, `recebimentos_prazo`, `outras_entradas`, `pagamento_mercadorias`, `despesas_variaveis_pagas`, `despesas_fixas_pagas`, `sem_classificacao`, `financeiras`, `tributos`, `outras_saidas`, `resultado_caixa` e `entre_empresas` (esta última aparece mas fica fora do resultado); `pct` sobre o total das entradas (nulo se zero), `markup` nulo, sem CMV nem dedução, sempre lido na hora; origem sem mapa vai para outras entradas ou saídas com a lacuna `origem_nao_mapeada`. Competência: as 21 linhas do documento em `lines` (`key`, `label`, `amount`, `pct` sobre o valor vendido), nas despesas com os subcentros em `cost_centers` (o pai, depois as folhas). Linhas de despesa trazem o valor positivo; `resultado_financeiro` é assinado. Informação ausente não é zero: sem dedução cadastrada, `deducoes` vem com `amount` nulo e as linhas seguintes com `sem_deducoes: true`; com o regime `nao_informado`, `lucro_liquido` vem nulo. `markup` traz o fator e o percentual (nulos sem CMV). `gaps` lista as lacunas (`sem_classificacao`, `custo_estimado`, `perda_sem_custo`, `deducao_nao_informada`, `regime_nao_informado`, `mes_fechado_antes_da_dre`, `tributos_nao_lancados` (regime com tributo sobre o lucro e nenhum tributo lançado no período) e, só na consolidada, `lancamentos_sem_empresa`, com `count` e `total` dos lançamentos sem loja e sem empresa, que ficam fora das linhas). Na competência, as lojas arquivadas entram na empresa e na consolidada. O mês com o resultado fechado lê os fatos gravados no retrato (`dre.versao 2`); retrato de antes da DRE sai calculado agora, com a lacuna. A DRE conta todas as despesas pelo subcentro; o quadro da aba Resultado conta só as fixas.",
+        response: `200
+{ "data": { "scope": "empresa", "from": "2026-11", "to": "2026-11", "regime": "competencia", "lines": [{ "key": "valor_vendido", "label": "Valor vendido", "amount": 10000, "pct": 100 }, { "key": "deducoes", "label": "(-) Deduções sobre a venda", "amount": 500, "pct": 5 }, { "key": "despesas_fixas", "label": "(-) Despesas fixas", "amount": 800, "pct": 8, "cost_centers": [{ "id": "cl...", "name": "Aluguel", "parent_name": "Ocupação", "amount": 800 }] }], "markup": { "factor": 1.6667, "pct": 66.67 }, "gaps": [] }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/result/dre/origin",
+        auth: "Sessão · emporio:read · as mesmas pessoas e escopos da DRE",
+        description: "O que forma uma linha da DRE (Entrega 7a, C125), no máximo 500 itens no total (`total_count` diz quantos existem e `truncated` avisa do corte). Query: os mesmos filtros da DRE mais `line` (a `key` de uma linha de valor do regime pedido; as linhas de resultado calculado e as chaves do outro regime recusam com 422 em `line`) e `cost_center_id` opcional (só os itens daquele subcentro). No regime `caixa`, cada item é uma linha de dinheiro do extrato (`kind` `movimento` ou `cartao`), com o `amount` no sinal da linha e o `href` da venda ou do lançamento que a baixa pagou. Em competência, cada item traz `kind` (`venda`, `devolucao`, `lancamento`, `conferencia`, `entrega`, `perda` ou `transferencia`), `id`, `date`, `description`, `amount` e `href` (a tela da venda, da devolução, que é a venda, ou do lançamento; nulo para entrega, conferência, perda e transferência, que não têm tela própria). `total_count` e `truncated` dizem se a lista foi cortada. Vendas, devoluções e perdas são lidas na hora, mesmo em mês fechado; os lançamentos seguem o retrato.",
+        response: `200
+{ "data": { "line": "despesas_fixas", "items": [{ "kind": "lancamento", "id": "cl...", "date": "2026-11-10", "description": "Aluguel (Aluguel)", "amount": 800, "href": "/emporio/financeiro/lancamentos/cl..." }], "total_count": 1, "truncated": false }, "meta": {} }`,
       },
       {
         method: "GET",

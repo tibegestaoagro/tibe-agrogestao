@@ -17,6 +17,9 @@ import { ResultadoFechadoAviso, ResultadoListasCalculadasNota } from "./resultad
 import { rotuloDoMes } from "./meses";
 import { pctBr } from "./formato";
 
+/** C127: o que o quadro desta aba conta, para ninguém comparar com a DRE sem saber. */
+export const NOTA_DO_RESULTADO = "Este quadro conta só as despesas fixas. A DRE, na aba ao lado, conta todas.";
+
 const corDoResultado = (n: number) => (n < 0 ? "text-perigo-tinta" : n > 0 ? "text-sucesso-tinta" : "text-texto");
 
 /**
@@ -33,6 +36,8 @@ export async function EstatisticasResultado({
   loja,
   alcanceTotal,
   maisDeUmMes,
+  empresa = "",
+  seletorDeEmpresa = null,
 }: {
   db: TenantPrismaClient;
   user: Parameters<typeof resultadoDaLojaAction>[1];
@@ -43,8 +48,17 @@ export async function EstatisticasResultado({
   alcanceTotal: boolean;
   /** O período do filtro pega mais de um mês. */
   maisDeUmMes: boolean;
+  /** A empresa escolhida ao lado da loja (vazio: todas). Só vale na visão de todas as lojas. */
+  empresa?: string;
+  /** O seletor Empresa, que a página monta para quem vê todas as lojas. */
+  seletorDeEmpresa?: React.ReactNode;
 }) {
   const civil = lerMes(mes);
+  const nota = (
+    <p className="text-sm text-texto-secundario" data-nota-do-resultado>
+      {NOTA_DO_RESULTADO}
+    </p>
+  );
   const aviso = maisDeUmMes && civil && (
     <p role="status" className="text-sm text-texto-secundario">
       O resultado é por mês: mostrando {rotuloDoMes(civil)}.
@@ -57,6 +71,7 @@ export async function EstatisticasResultado({
     const t = res.data.total;
     return (
       <div className="space-y-6">
+        {nota}
         {aviso}
         <section className="rounded-lg border border-borda bg-superficie p-5 shadow-sm">
           <h2 className="text-lg font-semibold text-texto">Resultado das suas lojas</h2>
@@ -76,7 +91,7 @@ export async function EstatisticasResultado({
     );
   }
 
-  const entrada = { establishment_id: loja || TODAS_AS_LOJAS, month: mes };
+  const entrada = { establishment_id: loja || TODAS_AS_LOJAS, month: mes, ...(!loja && empresa ? { company_id: empresa } : {}) };
   const [resultado, produtos, negativas] = await Promise.all([
     resultadoDaLojaAction(db, user, entrada),
     produtosDoMesAction(db, user, entrada),
@@ -86,6 +101,8 @@ export async function EstatisticasResultado({
 
   return (
     <div className="space-y-6">
+      {seletorDeEmpresa}
+      {nota}
       {aviso}
       {resultado.ok ? (
         <>

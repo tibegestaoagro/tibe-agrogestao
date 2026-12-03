@@ -418,6 +418,49 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.47 Empório, Documento Mestre entrega 7a (DRE e configurações neutras): o que ficou para depois
+
+Triados em 03/12/2026 (juiz Sonnet 8/10; os quatro achados que pediam código
+foram corrigidos na mesma entrega). Plano
+`2026-12-03-emporio-mestre-entrega-7a-dre-e-configuracoes.md` (C121 a C127,
+Q433 a Q435).
+
+- **Quadro e DRE divergem por desenho em dois pontos além da Q435:** o quadro
+  não conta a diferença de malote e sangria (`confirmarEntregaAction` grava a
+  "Diferença de caixa" sem `CashCount`, e `apurarLoja` não lê `CashHandover`),
+  e não lista lojas arquivadas; a DRE conta as duas. Lacuna anterior à 7a.
+- **Nós de sistema sem classificação:** `frete`, `taxas_cartao`,
+  `antecipacao` e `tarifas_bancarias` não têm comportamento nem natureza
+  semeados. Em produção caem na linha 14, com a lacuna, até a Agromax
+  classificar; o EBITDA sai distorcido até lá.
+- **Período com mês sem dedução** descarta a dedução dos meses que têm regra
+  (sai marcado e com lacuna, honesto, mas pior que o parcial). A dedução é
+  arredondada por loja e mês: centavos de diferença contra uma conta única.
+- **Meses fechados antes da 7a** mostram a DRE calculada agora, com a lacuna,
+  até serem reabertos e fechados de novo. A origem de vendas, devoluções e
+  perdas é lida viva mesmo em mês fechado (só os totais congelam). Loja nascida
+  depois do fechamento entra viva no mês congelado, sem aviso.
+- **Caixa:** a transferência entre empresas só é vista quando as duas pontas são
+  contas bancárias; `pagamento_franqueado` e `conferencia` caem em "Outras"
+  sem lacuna (decidir com a Agromax). A lacuna de lançamento sem empresa só
+  existe na competência, e a consulta dela não exclui título ligado à venda
+  (risco teórico).
+- **Lacuna `tributos_nao_lancados`** olha o total do período: na consolidada,
+  uma empresa de lucro presumido sem tributo some atrás de outra que lançou.
+- **Desempenho:** a DRE de 12 meses na consolidada chama `apurarLoja` e o
+  extrato em série, por mês e por loja.
+- **Configurações:** corrida em `salvarRegimeAction` (PUT simultâneo na mesma
+  data dá 500) e no "antes" do calendário; feriado "todas as lojas" sem índice
+  parcial (a action barra, com janela de corrida); a escrita reaproveita a
+  permissão `acordo`; feriado sem nível (nacional, estadual, municipal), não
+  exigido pela A19; valor digitado igual ao neutro volta a mostrar "a definir".
+- Sem teste: receita financeira, cancelamento de venda, `cheque_compensado` e
+  `boleto_pago` na DRE de caixa; 404 e 403 de `company_id` em
+  `resultadoPorLojaAction`; origem com `truncated` e `href` nulo no roteiro.
+- Não visto por olho humano: a impressão da DRE, o tema escuro, o toque nos
+  valores no celular e as figuras `dre-origem` e `configuracoes-resultados` no
+  celular.
+
 ### 5.46 Empório, Documento Mestre entrega 6b (fechamento econômico): o que ficou para depois
 
 Triados em 03/12/2026 (juiz Sonnet 8/10, sem achado grave). Plano

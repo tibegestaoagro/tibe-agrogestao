@@ -11,7 +11,7 @@
  * registra a falha daquela parte e cai para o `id="..."` literal do código da
  * função, para os outros links não ficarem sem checagem.
  *
- * Seção 1: as 28 partes, o mapa de conteúdo e os slugs que saíram.
+ * Seção 1: as 29 partes, o mapa de conteúdo e os slugs que saíram.
  * Seção 2: PARTES_ANTIGAS (os redirecionamentos da decisão 6).
  * Seção 3: as âncoras fixas da decisão 7.
  * Seção 4: todo link /manual/emporio/<slug>(#id) aponta para parte viva e âncora existente.
@@ -121,6 +121,10 @@ const FIGURAS_NOVAS = [
   "fechamento-previa",
   // Documento Mestre, Entrega 6b.
   "fechamento-resultado",
+  // Documento Mestre, Entrega 7a.
+  "dre-quadro",
+  "dre-origem",
+  "configuracoes-resultados",
 ];
 
 /**
@@ -185,7 +189,7 @@ const slugsDeConteudo = Object.keys(CONTEUDOS);
 
 // ---------------------------------------------------------------- 1
 console.log("1. As partes");
-check("são 28 partes em PARTES_DO_EMPORIO", PARTES_DO_EMPORIO.length === 28, `são ${PARTES_DO_EMPORIO.length}`);
+check("são 29 partes em PARTES_DO_EMPORIO", PARTES_DO_EMPORIO.length === 29, `são ${PARTES_DO_EMPORIO.length}`);
 check("nenhum slug repetido", new Set(slugsVivos).size === slugsVivos.length);
 const semConteudo = slugsVivos.filter((s) => typeof CONTEUDOS[s] !== "function");
 check("toda parte de PARTES_DO_EMPORIO tem conteúdo em CONTEUDOS", semConteudo.length === 0, semConteudo.join(", "));

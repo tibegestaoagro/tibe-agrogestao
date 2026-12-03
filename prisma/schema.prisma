@@ -644,6 +644,9 @@ model Tenant {
   emporio_offsets                     EmporioOffset[]
   emporio_charge_rules                EmporioChargeRule[]
   emporio_period_closes               EmporioPeriodClose[]
+  emporio_tax_regimes                 EmporioTaxRegime[]
+  emporio_holidays                    EmporioHoliday[]
+  emporio_harvests                    EmporioHarvest[]
   emporio_cost_centers                EmporioCostCenter[]
   emporio_cost_center_classifications EmporioCostCenterClassification[]
   emporio_sale_items                  EmporioSaleItem[]
@@ -756,6 +759,7 @@ model User {
   emporio_charge_rules_updated EmporioChargeRule[]      @relation("EmporioChargeRuleUpdatedBy")
   emporio_period_closes_closed   EmporioPeriodClose[]   @relation("EmporioPeriodCloseClosedBy")
   emporio_period_closes_reopened EmporioPeriodClose[]   @relation("EmporioPeriodCloseReopenedBy")
+  emporio_tax_regimes_updated    EmporioTaxRegime[]     @relation("EmporioTaxRegimeUpdatedBy")
   financial_entries_updated    FinancialEntry[]         @relation("FinancialEntryUpdatedBy")
   financial_payments_created   FinancialPayment[]       @relation("FinancialPaymentCreatedBy")
   workers_recorded             Worker[]                 @relation("WorkerRecordedBy")
@@ -861,6 +865,7 @@ model Establishment {
   sales                     EmporioSale[]
   credit_releases           EmporioCreditRelease[]
   quotes                    EmporioQuote[]
+  holidays                  EmporioHoliday[]
   cash_movements            CashMovement[]
   card_fee_rates            CardFeeRate[]
   card_receivables          CardReceivable[]
@@ -1552,6 +1557,11 @@ model EmporioSettings {
   label_roll_height        Decimal   @default(25) @db.Decimal(6, 2)
   label_roll_columns       Int       @default(1)
   label_roll_gap_x         Decimal   @default(2) @db.Decimal(6, 2)
+  /// Entrega 7a (C121, A18): dias comerciais da semana (0 = domingo). Padrão: segunda a sexta.
+  commercial_weekdays      Int[]     @default([1, 2, 3, 4, 5])
+  /// A21: limites da curva ABC, em %. ⚠️ CHECK `EmporioSettings_abc_limites` só na migração: 0 < a < b < 100.
+  abc_limit_a              Int       @default(80)
+  abc_limit_b              Int       @default(95)
   created_at               DateTime  @default(now())
   updated_at               DateTime  @updatedAt
 
@@ -2105,6 +2115,7 @@ model EmporioCompany {
   counterparty_offsets EmporioOffset[]     @relation("EmporioOffsetCounterparty")
   charge_rules         EmporioChargeRule[]
   period_closes        EmporioPeriodClose[]
+  tax_regimes          EmporioTaxRegime[]
 
   @@unique([tenant_id, document])
   @@index([tenant_id])
@@ -3698,6 +3709,65 @@ model EmporioChargeRule {
   @@unique([tenant_id, customer_id])
   @@unique([tenant_id, supplier_id])
   @@unique([tenant_id, entry_id])
+  @@index([tenant_id])
+}
+
+enum EmporioTaxRegimeKind {
+  nao_informado
+  simples_nacional
+  lucro_presumido
+  lucro_real
+}
+
+/// Entrega 7a (C121, A16 e A17): o regime de impostos e a dedução sobre a venda de uma empresa, por vigência.
+/// Vale a linha de maior `valid_from` até a data. Sem linha: `nao_informado`. `sales_deduction_pct` nulo = não informado.
+/// ⚠️ CHECK `EmporioTaxRegime_pct` só na migração: 0 a 100.
+model EmporioTaxRegime {
+  id                  String               @id @default(cuid())
+  tenant_id           String
+  company_id          String
+  valid_from          DateTime             @db.Date
+  regime              EmporioTaxRegimeKind
+  sales_deduction_pct Decimal?             @db.Decimal(5, 2)
+  updated_by_user_id  String?
+  created_at          DateTime             @default(now())
+
+  tenant     Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  company    EmporioCompany @relation(fields: [company_id], references: [id], onDelete: Cascade)
+  updated_by User?          @relation("EmporioTaxRegimeUpdatedBy", fields: [updated_by_user_id], references: [id], onDelete: SetNull)
+
+  @@unique([company_id, valid_from])
+  @@index([tenant_id])
+}
+
+/// Entrega 7a (C121, A19): feriado do calendário comercial. `establishment_id` nulo = todas as lojas; preenchido = só aquela loja.
+/// O Postgres trata nulo como distinto no índice único, então a repetição "todas as lojas" na mesma data é recusada na action.
+model EmporioHoliday {
+  id               String   @id @default(cuid())
+  tenant_id        String
+  date             DateTime @db.Date
+  name             String
+  establishment_id String?
+  created_at       DateTime @default(now())
+
+  tenant        Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  establishment Establishment? @relation(fields: [establishment_id], references: [id], onDelete: Cascade)
+
+  @@unique([tenant_id, date, establishment_id])
+}
+
+/// Entrega 7a (C121, A20): a safra, um intervalo de datas que pode cruzar o ano.
+/// ⚠️ CHECK `EmporioHarvest_datas` só na migração: ends_on >= starts_on.
+model EmporioHarvest {
+  id         String   @id @default(cuid())
+  tenant_id  String
+  name       String
+  starts_on  DateTime @db.Date
+  ends_on    DateTime @db.Date
+  created_at DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
   @@index([tenant_id])
 }
 

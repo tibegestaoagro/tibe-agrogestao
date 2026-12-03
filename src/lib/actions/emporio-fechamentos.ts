@@ -6,6 +6,7 @@ import { exigir, papelDoEmporio, podeFechamento, type PermissaoFechamento } from
 import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
 import { inicioDoMesInstante, lerMes, mesAtualEmBrasilia, primeiroDia, somarMeses, textoDoMes, type MesCivil } from "@/lib/emporio/mes";
 import { apurarLoja, montarQuadro, type ApuracaoDaLoja } from "@/lib/actions/emporio-resultado";
+import { fatosParaORetrato, type DreDoRetrato } from "@/lib/actions/emporio-dre";
 import { mesPorExtenso } from "@/lib/emporio/fechamento";
 import { registrarNoHistorico } from "@/lib/emporio/historico";
 import { lerExtratoAction } from "@/lib/actions/emporio-financeiro";
@@ -194,6 +195,8 @@ export type RetratoEconomico = {
   month: string;
   company: { id: string; name: string };
   formato: 1;
+  /** Entrega 7a (C125): os fatos da DRE de competência, congelados. Retrato sem `dre` é de antes da DRE. */
+  dre: DreDoRetrato;
   lojas: { establishment_id: string; name: string; apuracao: ApuracaoDaLoja }[];
   resumo: { lojas: (ResumoDoResultado & { establishment_id: string; name: string })[]; total: ResumoDoResultado };
   pendencias: {
@@ -248,6 +251,8 @@ async function montarRetratoEconomico(
     month: textoDoMes(mes),
     company: empresa,
     formato: 1,
+    // A DRE grava também as lojas arquivadas da empresa; o quadro (a lista de lojas acima) segue só com as ativas.
+    dre: await fatosParaORetrato(db, empresa.id, await db.establishment.findMany({ where: { company_id: empresa.id }, select: { id: true }, orderBy: { name: "asc" } }), mes),
     lojas: apuradas.map((a) => ({ establishment_id: a.loja.id, name: a.loja.name, apuracao: a.apuracao })),
     resumo: { lojas: resumoLojas, total: apuradas.length === 0 ? { sales: 0, margin: 0, fixed_expenses: 0, losses: 0, result: 0 } : await resumoDe(apuradas) },
     pendencias: {
