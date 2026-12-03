@@ -12,6 +12,7 @@ import {
   abaDaEstatistica,
   atalhosDasEstatisticas,
   mesDoPeriodo,
+  periodoDaDre,
   periodoDasEstatisticas,
   periodoPegaMaisDeUmMes,
 } from "@/lib/emporio/estatisticas";
@@ -24,6 +25,12 @@ import { EstatisticasDinheiro } from "../_components/estatisticas-dinheiro";
 import { EstatisticasResultado } from "../_components/estatisticas-resultado";
 import { EstatisticasImprimir } from "../_components/estatisticas-imprimir";
 import { EstatisticasVisaoGeral } from "../_components/estatisticas-visao-geral";
+import { EstatisticasDre } from "../_components/estatisticas-dre";
+import { DreFiltro } from "../_components/dre-filtro";
+import { EmpresaFiltro } from "../_components/empresa-filtro";
+import { opcoesDeMes } from "../_components/meses";
+import type { EscopoDaDre, FiltroDaDre } from "../_components/dre-endereco";
+import { lerMes } from "@/lib/emporio/mes";
 
 type Parametros = Record<string, string | string[] | undefined>;
 const um = (v: string | string[] | undefined): string => (Array.isArray(v) ? (v[0] ?? "") : (v ?? ""));
@@ -72,6 +79,7 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
     { valor: "vendas", rotulo: "Vendas" },
     ...(pode(papel, "dinheiro") ? [{ valor: "dinheiro", rotulo: "Dinheiro" }] : []),
     { valor: "resultado", rotulo: "Resultado" },
+    { valor: "dre", rotulo: "DRE" },
     { valor: "imprimir", rotulo: "Relatórios para imprimir" },
   ].map((a) => ({ ...a, href: hrefDaAba(a.valor) }));
 
@@ -79,8 +87,33 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
   const lojaDoResultado = loja || (lojas.length === 1 ? lojas[0].id : "");
 
   // A empresa da URL só vale se a conta a tem; o fluxo de caixa a manda ao servidor como `company_id`.
+  const alcanceTotal = (await lojasDoAtor(db, user)) === null;
   const { empresas: empresasDaConta, empresa } =
-    aba === "dinheiro" ? await lerEmpresaDaUrl(db, user, sp.empresa) : { empresas: [], empresa: "" };
+    aba === "dinheiro" || aba === "dre" || (aba === "resultado" && alcanceTotal)
+      ? await lerEmpresaDaUrl(db, user, sp.empresa)
+      : { empresas: [], empresa: "" };
+
+  // A aba DRE tem filtro próprio: escopo, meses e regime. Quem alcança só algumas lojas só vê a DRE de loja.
+  const periodoDre = periodoDaDre(
+    { mesDe: um(sp.mes_de) || undefined, mesAte: um(sp.mes_ate) || undefined, de: periodoNaUrl ? periodo.de : undefined, ate: periodoNaUrl ? periodo.ate : undefined },
+    hoje,
+  );
+  const escoposDaDre: EscopoDaDre[] = alcanceTotal ? ["consolidada", "empresa", "loja"] : ["loja"];
+  const escopoDaDre = (escoposDaDre as string[]).includes(um(sp.escopo)) ? (um(sp.escopo) as EscopoDaDre) : escoposDaDre[0];
+  const filtroDaDre: FiltroDaDre = {
+    escopo: escopoDaDre,
+    empresa: empresa || empresasDaConta[0]?.id || "",
+    loja: lojas.some((l) => l.id === um(sp.dre_loja)) ? um(sp.dre_loja) : loja || lojas[0]?.id || "",
+    mesDe: periodoDre.de,
+    mesAte: periodoDre.ate,
+    regime: um(sp.regime) === "caixa" ? "caixa" : "competencia",
+  };
+  const mesesDaDre = (() => {
+    const esteMes = lerMes(hoje.toISOString().slice(0, 7));
+    if (!esteMes) return [];
+    const distancia = (aaaaMm: string) => (Number(aaaaMm.slice(0, 4)) - esteMes.ano) * 12 + Number(aaaaMm.slice(5, 7)) - esteMes.mes;
+    return opcoesDeMes(esteMes, Math.max(35, -distancia(periodoDre.de)), Math.max(0, distancia(periodoDre.ate)));
+  })();
 
   let conteudo: React.ReactNode;
   if (lojas.length === 0) {
@@ -109,8 +142,36 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
         user={user}
         mes={mesDoPeriodo(periodo.ate)}
         loja={lojaDoResultado}
-        alcanceTotal={(await lojasDoAtor(db, user)) === null}
+        alcanceTotal={alcanceTotal}
         maisDeUmMes={periodoPegaMaisDeUmMes(periodo.de, periodo.ate)}
+        empresa={lojaDoResultado ? "" : empresa}
+        seletorDeEmpresa={
+          alcanceTotal && !lojaDoResultado ? (
+            <EmpresaFiltro
+              empresas={empresasDaConta}
+              empresa={empresa}
+              caminho="/emporio/estatisticas"
+              preservar={{ aba: "resultado", ...(periodoNaUrl ? { de: periodo.de, ate: periodo.ate } : {}) }}
+            />
+          ) : null
+        }
+      />
+    );
+  } else if (aba === "dre") {
+    conteudo = (
+      <EstatisticasDre
+        db={db}
+        user={user}
+        filtro={filtroDaDre}
+        nomeDoEscopo={
+          filtroDaDre.escopo === "empresa"
+            ? (empresasDaConta.find((e) => e.id === filtroDaDre.empresa)?.name ?? "")
+            : filtroDaDre.escopo === "loja"
+              ? (lojas.find((l) => l.id === filtroDaDre.loja)?.name ?? "")
+              : ""
+        }
+        origem={um(sp.origem)}
+        centro={um(sp.centro)}
       />
     );
   } else if (aba === "geral") {
@@ -123,7 +184,7 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
         ate={periodo.ate}
         loja={loja}
         lojaDoResultado={lojaDoResultado}
-        alcanceTotal={(await lojasDoAtor(db, user)) === null}
+        alcanceTotal={alcanceTotal}
         podeDinheiro={pode(papel, "dinheiro")}
         hrefDaAba={hrefDaAba}
       />
@@ -149,15 +210,28 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
         titulo="Estatísticas"
         ajuda="Os números da loja num lugar só: vendas, dinheiro e resultado, no período que você escolher aqui e na loja do seletor lá em cima."
       />
-      <EstatisticasFiltro
-        aba={aba}
-        de={periodo.de}
-        ate={periodo.ate}
-        atalhos={atalhosDasEstatisticas(hoje)}
-        invalido={periodo.invalido}
-        manter={manter}
-      />
-      <AbasDaTela rotulo="Abas das Estatísticas" abas={abas} atual={aba} />
+      {aba === "dre" ? (
+        <DreFiltro
+          escopos={escoposDaDre}
+          empresas={empresasDaConta}
+          lojas={lojas}
+          meses={mesesDaDre}
+          atual={filtroDaDre}
+          invalido={periodoDre.invalido}
+        />
+      ) : (
+        <EstatisticasFiltro
+          aba={aba}
+          de={periodo.de}
+          ate={periodo.ate}
+          atalhos={atalhosDasEstatisticas(hoje)}
+          invalido={periodo.invalido}
+          manter={manter}
+        />
+      )}
+      <div className={aba === "dre" ? "print:hidden" : undefined}>
+        <AbasDaTela rotulo="Abas das Estatísticas" abas={abas} atual={aba} />
+      </div>
       {conteudo}
     </div>
   );

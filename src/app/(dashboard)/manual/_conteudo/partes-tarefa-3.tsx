@@ -125,6 +125,40 @@ export function ParteDeConfiguracoes() {
         ]}
       />
 
+      <Subtitulo id="resultados">Resultados: regime, dedução, dias comerciais, feriados e safras</Subtitulo>
+      <Tarefa
+        paraQueServe="Dizer à DRE e às telas de resultado o que só você sabe: o regime de impostos e a dedução sobre a venda de cada empresa, os dias em que a loja vende, os feriados, as safras e onde a curva ABC separa A, B e C. Só o Dono e o Financeiro veem e mudam."
+        passos={[
+          <>Em <strong>Configurações</strong>, ache a seção <strong>Resultados</strong>. Tudo o que ainda não foi combinado aparece como <strong>a definir com a Agromax</strong>: nada nasce preenchido por você.</>,
+          <>Em <strong>Regime de impostos e dedução</strong>, no cartão da empresa, clique em <strong>Definir</strong>. Escolha o mês em <strong>Vale a partir de</strong> (a regra vale do dia 1 desse mês em diante), o <strong>Regime de impostos</strong> e a <strong>Dedução sobre a venda (%)</strong>, por exemplo 5 para 5%. Deixe a dedução vazia se ainda não souber: a DRE avisa e calcula sem ela.</>,
+          <>Cada vez que o regime ou a dedução mudam, defina de novo a partir do mês da mudança. As regras antigas ficam em <strong>Vigências</strong>, e a DRE de cada mês usa a que valia nele. Definir de novo para um mês que já tem regra corrige essa regra.</>,
+          <>Em <strong>Dias comerciais e curva ABC</strong>, clique em <strong>Mudar</strong>. Marque os dias da semana em que a loja vende e digite os limites das classes A e B (por exemplo 80 e 95).</>,
+          <>Em <strong>Feriados</strong>, clique em <strong>Novo feriado</strong>, escolha a <strong>Data</strong>, escreva o <strong>Nome</strong> e diga se vale para todas as lojas ou para uma. Em <strong>Safras</strong>, <strong>Nova safra</strong> pede o nome e as datas de início e fim. Para tirar um feriado ou uma safra, clique em <strong>Remover</strong> na linha dele.</>,
+        ]}
+        problemas={[
+          {
+            quando: "A DRE continua dizendo “não informado” na dedução depois de eu definir",
+            fazer: "A regra vale a partir do mês escolhido. Para um mês anterior a ele, a DRE segue sem a regra. E na DRE consolidada, basta uma empresa sem dedução para a linha ficar “não informado”: defina a de todas.",
+          },
+          {
+            quando: "“Já existe um feriado em … para todas as lojas.”",
+            fazer: "Esse dia já está cadastrado para a mesma loja (ou para todas). Remova o antigo, se quiser trocar o nome.",
+          },
+          {
+            quando: "Não vejo a seção Resultados",
+            fazer: "É de propósito: ela é só do Dono e do Financeiro.",
+          },
+        ]}
+      >
+        <Figura id="configuracoes-resultados" />
+        <Chamada tipo="saiba">
+          <p>
+            A DRE que usa estas regras está em <Link className="underline" href={`${B}/dre`}>DRE</Link>. Os dias comerciais, os feriados, as
+            safras e os limites da curva ABC ficam guardados aqui para as telas de resultado que vêm a seguir.
+          </p>
+        </Chamada>
+      </Tarefa>
+
       <Subtitulo>Impressão, validade do orçamento e logo</Subtitulo>
       <Tarefa
         paraQueServe="Ajustar o que vale para todas as lojas da conta: a validade do orçamento, a bobina, os rodapés e o logo. Só o Dono e o Gerente geral mudam isso."

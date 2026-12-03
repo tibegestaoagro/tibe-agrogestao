@@ -15,11 +15,11 @@ const DIA_MS = 86_400_000;
 const MAX_DIAS = 366;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-export type AbaDaEstatistica = "geral" | "vendas" | "dinheiro" | "resultado" | "imprimir";
+export type AbaDaEstatistica = "geral" | "vendas" | "dinheiro" | "resultado" | "dre" | "imprimir";
 
 /** A aba da URL; valor desconhecido, ou Dinheiro sem permissão, cai na Visão geral. */
 export function abaDaEstatistica(v: string | undefined, podeDinheiro: boolean): AbaDaEstatistica {
-  if (v === "vendas" || v === "resultado" || v === "imprimir") return v;
+  if (v === "vendas" || v === "resultado" || v === "dre" || v === "imprimir") return v;
   if (v === "dinheiro" && podeDinheiro) return "dinheiro";
   return "geral";
 }
@@ -118,6 +118,33 @@ export function textoDaComparacao(atualCent: number, anteriorCent: number, deAnt
 /** O mês ("AAAA-MM") do resultado: o da data final do período. */
 export function mesDoPeriodo(ate: string): string {
   return ate.slice(0, 7);
+}
+
+const MESES_MAXIMOS_DA_DRE = 12;
+const MES_TEXTO = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/**
+ * O período da DRE, em meses ("AAAA-MM"). Vale o `mesDe` e `mesAte` da URL; sem eles, o mês do período dos dias
+ * (quando a URL traz um), senão o mês de hoje. Mês que não existe, `de` depois de `ate` ou mais de 12 meses volta ao
+ * mês de hoje com `invalido: true`, para a tela avisar em vez de a DRE recusar com 422.
+ */
+export function periodoDaDre(
+  sp: { mesDe?: string; mesAte?: string; de?: string; ate?: string },
+  hoje: Date,
+): { de: string; ate: string; invalido: boolean } {
+  const esteMes = iso(hoje).slice(0, 7);
+  const dosDias =
+    sp.de && sp.ate && ehDataCalendario(sp.de) && ehDataCalendario(sp.ate) && sp.de <= sp.ate
+      ? { de: sp.de.slice(0, 7), ate: sp.ate.slice(0, 7) }
+      : null;
+  const naUrl = Boolean(sp.mesDe || sp.mesAte);
+  const pedido = naUrl ? { de: sp.mesDe ?? "", ate: sp.mesAte ?? "" } : dosDias;
+  if (!pedido) return { de: esteMes, ate: esteMes, invalido: false };
+  if (MES_TEXTO.test(pedido.de) && MES_TEXTO.test(pedido.ate) && pedido.de <= pedido.ate) {
+    const meses = (Number(pedido.ate.slice(0, 4)) - Number(pedido.de.slice(0, 4))) * 12 + Number(pedido.ate.slice(5)) - Number(pedido.de.slice(5)) + 1;
+    if (meses <= MESES_MAXIMOS_DA_DRE) return { ...pedido, invalido: false };
+  }
+  return { de: esteMes, ate: esteMes, invalido: naUrl };
 }
 
 export function periodoPegaMaisDeUmMes(de: string, ate: string): boolean {
