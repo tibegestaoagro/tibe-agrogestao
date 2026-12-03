@@ -169,7 +169,7 @@ na spec §11). Nova mensagem enviada pelo usuário à Laiza (Agromax) em 01/12,
 | 2.79 | custo médio por loja ou CNPJ | por pessoa jurídica, MOC e BLOCO B juntas (A03) | respondida; Entrega 7, com migração |
 | 2.80 | transferência e compensação entre empresas | só dentro do grupo, com obrigação de devolver (A04 a A06) | respondida; Entrega 4 |
 | 2.81 | contas no fiado | conta compartilhada na mesma raiz (A07) | respondida |
-| 2.82 | juros e multa | estrutura confirmada, taxas com validação legal (A11) | **parcial**: segue desligado |
+| 2.82 | juros e multa | estrutura confirmada, taxas com validação legal (A11) | **parcial**: mecanismo pronto e desligado desde a 4c-3 (03/12); falta a Agromax definir taxas, carência e ligar em Configurações |
 | 2.83 | quem fecha e reabre | Dono e Financeiro, quatro permissões (A15) | respondida; Entrega 6 |
 | 2.84 | regime e deduções | regimes por CNPJ; parâmetros do contador (A16, A17) | **parcial**: falta o contador |
 | 2.85 | calendário, feriados, safra | segunda a sexta, feriados e exceção por loja; safra livre (A18 a A20) | **parcial**: faltam as datas de safra |
@@ -377,6 +377,41 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
 - A suíte `m97` não cobre PJ sem documento nem `person_kind` nulo no resolver, e
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
+
+### 5.44 Empório, Documento Mestre entrega 4c-3 (juros e multa automáticos): o que ficou para depois
+
+Triados em 03/12/2026 (juiz Sonnet 8,5/10, sem achado grave). Plano
+`2026-12-03-emporio-mestre-entrega-4c3-juros-e-multa.md` (C92 a C103, Q425 a
+Q428). Tudo abaixo só aparece com uma regra LIGADA; desligado, nenhuma baixa
+muda.
+
+- **Desconto que quitaria a conta não quita** (`resolverBaixaComRegra`): conta
+  de 100,00 vencida, regra de 2%, desconto de 100,00 e dinheiro zero sem
+  informar multa nem juros. O desconto paga os encargos, o principal baixado é
+  97,09 e a conta fica com 2,91 aberto. Contorno: informar multa e juros 0 com
+  motivo. Decidir com a Agromax se desconto total dispensa o encargo.
+- **Teto de aprovação do pagar compara só o principal** (Q412): quem paga
+  direto, abaixo do teto, paga principal mais encargos, e o dinheiro pode
+  passar do teto sem pedido.
+- **Pedido aprovado dias depois paga mais que o total visto** (encargos na
+  data da execução, C99): o Histórico e a resposta mostram o dinheiro real e a
+  tela de Aprovações avisa. A alternativa (recusar com `PEDIDO_DESATUALIZADO`)
+  fica para a Agromax decidir.
+- Na distribuição sem `entry_id`, sobra de poucos centavos que não cobre os
+  encargos do título seguinte vira recusa ("não cobre os encargos") em vez de
+  ser ignorada.
+- Repetição de chave no pagar sem `valores`: aceita baixa com juros e multa
+  manuais quando a conta tem regra e quitou (mesmo dinheiro). No receber, a
+  repetição já não comparava valores (de antes desta entrega).
+- O teste de cheque e boleto da `m170` não exige lista não vazia nem status
+  `paid` (um `every` sobre lista vazia passaria).
+- Miúdos: `Number.MAX_SAFE_INTEGER / 4` como dinheiro disponível sem
+  constante nomeada; `field` arbitrário (`customer_id`) com dois alvos no PUT
+  de regra; "Calculado" sem `role`; comentário da prévia sem `elegivel`.
+- Não visto na tela: modo escuro, celular de fiado, pagar e fichas, o aviso
+  das Aprovações e a seção das Configurações como financeiro.
+- O agente do WhatsApp que recebe fiado também recebe os encargos automáticos
+  quando a regra estiver ligada, mas a resposta dele não os menciona.
 
 ### 5.43 Empório, Documento Mestre entrega 4c-2 (encontro de contas): o que ficou para depois
 
