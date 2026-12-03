@@ -59,17 +59,17 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Ambiente (03/12):** `npm run dev:parar` encerra só o next dev desta pasta
   e apaga `.next/dev` (liberado em `.claude/settings.json`).
   **Entrega 4c-3 (juros e multa automáticos, desligados; Q425 a Q428):
-  PRONTA NA BRANCH `ambiente-e-proximas`, falta a migração no Neon e o
-  merge** (plano `2026-12-03-emporio-mestre-entrega-4c3-juros-e-multa.md`,
-  C92 a C103; commits `8253697a` a `0ab89b77`). Migração
-  `20261203150000_emporio_juros_e_multa` só no Docker (Neon: pendente).
+  EM PRODUÇÃO desde 03/12** (plano
+  `2026-12-03-emporio-mestre-entrega-4c3-juros-e-multa.md`, C92 a C103;
+  merge commit `f41b23dc`; os três autorizados na conversa; CI e Vercel verdes). Ensaio com
+  ROLLBACK limpo; migração `20261203150000_emporio_juros_e_multa` aplicada
+  no Neon, `migrate status` em dia.
   Suítes `m170` a `m172`; roteiro `emporio-juros-e-multa` 69 ok (sabotado:
   22 e 7 falhas); `test:all` 174/175 (`m121` do dia 3); juiz 8,5/10, sem
   achado grave; dívida 5.44. Nenhuma regra nasce gravada: a Agromax liga em
   Configurações › Juros e multa.
-  **Próximo:** autorização para ensaio, migração no Neon, merge e push da
-  4c-3; depois Entrega 6 e Entrega 7 (ordem do usuário) e o juiz final em
-  Opus 5.5. Agromax: confirma loja "AGROMAX" e contas por CNPJ (Q421).
+  **Próximo:** Entrega 6, depois Entrega 7 (ordem do usuário) e o juiz final
+  em Opus 5.5. Agromax: confirma loja "AGROMAX" e contas por CNPJ (Q421).
 - Em produção até 24/11 (e a frente de UX do Empório, ondas 1 a 7) (detalhe em `historico/2026-11.md`): lint zerado;
   decisões pendentes D1 a D7 (Q374 a Q386, `m129`); data da baixa (Q370 a
   Q373, `m127`); sobras sem a Agromax (`m128`); plano do GestãoClick A, B, C,
