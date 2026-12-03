@@ -154,6 +154,7 @@
     "test:m169": "tsx scripts/m169-emporio-encontro-entre-empresas.test.ts",
     "test:m170": "tsx scripts/m170-emporio-juros-e-multa-calculo.test.ts",
     "test:m171": "tsx scripts/m171-emporio-juros-e-multa-receber.test.ts",
+    "test:m172": "tsx scripts/m172-emporio-juros-e-multa-pagar.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

@@ -32,6 +32,7 @@ import {
   camposDeEncargoParaGravar,
   dinheiroDaBaixa,
   encargosDaBaixa,
+  encargosInformados,
   lerAjusteDaBaixa,
   recusaDeDescontoSemPapel,
   pagoLiquido,
@@ -43,7 +44,8 @@ import {
   type AjusteDaBaixa,
   type Situacao,
 } from "@/lib/emporio/baixas";
-import { fimDoDiaEmSaoPaulo, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
+import { conferirEncargosDaBaixa, type ConferenciaDeEncargos } from "@/lib/actions/emporio-encargos";
+import { diaIsoEmBrasilia, fimDoDiaEmSaoPaulo, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { conferirPeriodo, type Faixa, type Periodo } from "@/lib/emporio/periodo";
 import { CATEGORIAS_RESERVADAS } from "@/lib/emporio/vendeu-pagou";
@@ -2819,6 +2821,8 @@ export type PagarDespesasInput = {
     interest?: number | null;
     fine?: number | null;
     other_charges?: number | null;
+    /** Entrega 4c-3 (C98): o motivo de cobrar menos juros ou multa que o calculado (só da gestão). */
+    charges_waiver_reason?: string | null;
   }[];
   /** Entrega 2a (Q402): reenviar com `true` depois de `SALDO_NEGATIVO_CONFIRMAR` deixa a conta bancária ficar negativa. */
   confirmar_saldo_negativo?: boolean;
@@ -2970,6 +2974,8 @@ async function carregarContasDoPagamento(
   ids: string[],
   valores?: PagarDespesasInput["valores"],
   checkIds?: unknown,
+  /** C98 e C99: a data da baixa (AAAA-MM-DD) liga os juros e a multa automáticos. Nulo: a conta de hoje, sem regra (o teto do pedido). */
+  automaticos: { dataBaixa: string } | null = null,
 ) {
   const contas: ContaRow[] = [];
   // C55: título entre empresas só anda pela devolução.
@@ -2998,6 +3004,8 @@ async function carregarContasDoPagamento(
   // Baixa parcial (Entrega 2a): sem `valores` paga o aberto de cada conta; com ele, o valor dito, até o aberto.
   const pedido = new Map<string, number>();
   const ajusteDe = new Map<string, AjusteDaBaixa>();
+  const informadosDe = new Map<string, { juros: boolean; multa: boolean }>();
+  const motivoDe = new Map<string, string | null>();
   if (valores !== undefined) {
     if (!Array.isArray(valores)) throw new RecusaDespesa(fail("VALIDATION_ERROR", "Informe os valores a pagar.", 422, "valores"));
     for (const v of valores) {
@@ -3014,26 +3022,54 @@ async function carregarContasDoPagamento(
         throw new RecusaDespesa(fail("VALIDATION_ERROR", "O valor a pagar de cada conta deve ser maior que zero.", 422, "valores"));
       }
       if (ajuste.data) ajusteDe.set(v.entry_id, ajuste.data);
+      informadosDe.set(v.entry_id, encargosInformados(v as Record<string, unknown>));
+      motivoDe.set(v.entry_id, typeof v.charges_waiver_reason === "string" ? v.charges_waiver_reason : null);
       pedido.set(v.entry_id, centavos(v.amount));
     }
   }
   // Q412: desconto obtido só da gestão (Gestor da loja, Financeiro, Gerente geral, Dono).
-  if (ajusteDe.size > 0) {
+  // Q427: a gestão que cobra menos juros ou multa que o calculado é a mesma do desconto.
+  let gestao = false;
+  if (ajusteDe.size > 0 || automaticos) {
     const papelDoAtor = await papelDoEmporio(leitor, ator);
-    const semPapel = recusaDeDescontoSemPapel([...ajusteDe.values()], pode(papelDoAtor, "gestor_da_loja") || pode(papelDoAtor, "dinheiro"));
+    gestao = pode(papelDoAtor, "gestor_da_loja") || pode(papelDoAtor, "dinheiro");
+    const semPapel = recusaDeDescontoSemPapel([...ajusteDe.values()], gestao);
     if (semPapel) throw new RecusaDespesa(semPapel);
   }
   // `pagarCent` é o PRINCIPAL de cada baixa e `dinheiroCent` o que sai de caixa (C12: desconto não passa do aberto).
   const pagarCent: number[] = [];
   const dinheiroCent: number[] = [];
   const ajustes: (AjusteDaBaixa | null)[] = [];
+  // C93 e C102: os campos calculados de cada baixa e a dispensa (aplicado menor que o calculado), vazios sem regra ativa.
+  const camposDe: ConferenciaDeEncargos["camposCalculados"][] = [];
+  const dispensas: ConferenciaDeEncargos["dispensa"][] = [];
+  /** Sem `automaticos` é o de sempre; com ele, a regra do título entra na conta (o conferente devolve o de sempre sem regra ativa). */
+  const resolver = async (c: ContaRow, aberto: number, disponivel: number, ajuste: AjusteDaBaixa | null) => {
+    if (!automaticos) {
+      const r = resolverBaixa(aberto, disponivel, ajuste);
+      return r.ok ? ok({ ...r.data, ajuste, camposCalculados: {} as ConferenciaDeEncargos["camposCalculados"], dispensa: null as ConferenciaDeEncargos["dispensa"] }) : r;
+    }
+    return conferirEncargosDaBaixa(leitor as unknown as Parameters<typeof conferirEncargosDaBaixa>[0], {
+      entryId: c.id,
+      dataBaixa: automaticos.dataBaixa,
+      abertoCent: aberto,
+      disponivelCent: disponivel,
+      ajuste,
+      informados: informadosDe.get(c.id) ?? { juros: false, multa: false },
+      motivoDispensa: motivoDe.get(c.id) ?? null,
+      gestao,
+    });
+  };
   // Entrega 3 (C26, R3): os cheques do repasse abatem a única conta sem passar por caixa nem por conta bancária.
   const cheques = await lerChequesDoRepasse(leitor, ator, checkIds, contas);
   const chequeCent = cheques.reduce((s, c) => s + c.cent, 0);
-  contas.forEach((c, n) => {
+  for (let n = 0; n < contas.length; n++) {
+    const c = contas[n];
     const querido = pedido.get(c.id);
     const ajuste = ajusteDe.get(c.id) ?? null;
     ajustes.push(ajuste);
+    camposDe.push({});
+    dispensas.push(null);
     if (chequeCent > abertoCent[n]) {
       throw new RecusaDespesa(
         fail(
@@ -3046,14 +3082,30 @@ async function carregarContasDoPagamento(
     }
     if (querido === undefined) {
       // Sem valor dito, o dinheiro é o que os cheques não cobrem (pode ser zero: a conta quita só com cheque).
-      pagarCent.push(abertoCent[n] - chequeCent);
-      dinheiroCent.push(abertoCent[n] - chequeCent);
-      return;
+      const alvo = abertoCent[n] - chequeCent;
+      if (automaticos && alvo > 0) {
+        // C97: o principal é o que falta; os encargos automáticos se somam ao dinheiro (nada limita o dinheiro aqui).
+        const a = await resolver(c, alvo, Number.MAX_SAFE_INTEGER / 4, null);
+        if (!a.ok) throw new RecusaDespesa(a);
+        ajustes[n] = a.data.ajuste;
+        camposDe[n] = a.data.camposCalculados;
+        dispensas[n] = a.data.dispensa;
+        pagarCent.push(a.data.principalCent);
+        dinheiroCent.push(a.data.dinheiroCent);
+        continue;
+      }
+      pagarCent.push(alvo);
+      dinheiroCent.push(alvo);
+      continue;
     }
-    const r = resolverBaixa(abertoCent[n], querido, ajuste);
+    const r = await resolver(c, abertoCent[n], querido, ajuste);
     if (!r.ok) throw new RecusaDespesa(r);
-    const encargos = ajuste ? ajuste.jurosCent + ajuste.multaCent + ajuste.outrosCent : 0;
-    const teto = abertoCent[n] + encargos - (ajuste?.descontoCent ?? 0);
+    ajustes[n] = r.data.ajuste;
+    camposDe[n] = r.data.camposCalculados;
+    dispensas[n] = r.data.dispensa;
+    const ajusteFinal = r.data.ajuste;
+    const encargos = ajusteFinal ? ajusteFinal.jurosCent + ajusteFinal.multaCent + ajusteFinal.outrosCent : 0;
+    const teto = abertoCent[n] + encargos - (ajusteFinal?.descontoCent ?? 0);
     if (querido > teto) {
       throw new RecusaDespesa(
         fail(
@@ -3080,8 +3132,8 @@ async function carregarContasDoPagamento(
     }
     pagarCent.push(r.data.principalCent);
     dinheiroCent.push(r.data.dinheiroCent);
-  });
-  return { contas, abertoCent, pagarCent, dinheiroCent, ajustes, totalCent: dinheiroCent.reduce((s, v) => s + v, 0), cheques, chequeCent };
+  }
+  return { contas, abertoCent, pagarCent, dinheiroCent, ajustes, camposDe, dispensas, totalCent: dinheiroCent.reduce((s, v) => s + v, 0), cheques, chequeCent };
 }
 
 /**
@@ -3094,17 +3146,19 @@ export async function executarPagamentoDeContas(
   tx: Tx,
   ator: Ator,
   input: PagarDespesasInput,
-  opts: { pagoPor: Ator },
+  /** `semEncargosAutomaticos`: a conta que nasce paga (o pagamento já foi feito) não ganha juros nem multa da regra. */
+  opts: { pagoPor: Ator; semEncargosAutomaticos?: boolean },
 ): Promise<{ pagos: Pagos; totalCent: number; pagoEm: Date; settlementId: string; origens: OrigemGravada[] }> {
   const pagoEm = input.paid_at != null ? input.paid_at : new Date();
   const pagoPor = opts.pagoPor;
   const leitor = tx as unknown as TenantPrismaClient;
-  const { contas, abertoCent, pagarCent, dinheiroCent, ajustes, totalCent, cheques, chequeCent } = await carregarContasDoPagamento(
+  const { contas, abertoCent, pagarCent, dinheiroCent, ajustes, camposDe, dispensas, totalCent, cheques, chequeCent } = await carregarContasDoPagamento(
     leitor,
     ator,
     input.entry_ids,
     input.valores,
     input.check_ids,
+    opts.semEncargosAutomaticos ? null : { dataBaixa: diaIsoEmBrasilia(pagoEm) },
   );
   const comOrigens = Array.isArray(input.origens);
   const campo = comOrigens ? "origens" : "from";
@@ -3227,13 +3281,23 @@ export async function executarPagamentoDeContas(
         data: scoped({
           entry_id: c.id,
           amount: principais[k] / 100,
-          ...(k === doAjuste ? camposDeEncargoParaGravar(ajustes[n]) : {}),
+          ...(k === doAjuste ? { ...camposDeEncargoParaGravar(ajustes[n]), ...camposDe[n] } : {}),
           paid_at: pagoEm,
           method: origem.lojaId ? ("dinheiro" as const) : ("outro" as const),
           settlement_id: liquidacao.id,
           created_by_user_id: pagoPor.id,
         }),
       });
+      if (k === doAjuste && dispensas[n]) {
+        const { calculado, aplicado } = dispensas[n] as NonNullable<ConferenciaDeEncargos["dispensa"]>;
+        await registrarNoHistorico(tx, pagoPor, {
+          action: "encargos.dispensa",
+          establishment_id: c.establishment_id ?? origem.lojaId ?? null,
+          target_type: "titulo",
+          target_id: c.id,
+          summary: `Cobrou menos juros ou multa que o calculado: calculado multa ${dinheiro(calculado.multaCent / 100)} e juros ${dinheiro(calculado.jurosCent / 100)}, cobrado multa ${dinheiro(aplicado.multaCent / 100)} e juros ${dinheiro(aplicado.jurosCent / 100)}. Motivo: ${String(camposDe[n].charges_waiver_reason ?? "")}`,
+        });
+      }
       abatidoCent += principais[k];
       // O movimento carrega o DINHEIRO que sai, não o principal (C11). Dinheiro zero (desconto que quita) não move caixa.
       if (pedacos[k].cash > 0) {
@@ -3486,6 +3550,7 @@ async function pagarDespesas(
                         interest: v.interest ?? null,
                         fine: v.fine ?? null,
                         other_charges: v.other_charges ?? null,
+                        charges_waiver_reason: v.charges_waiver_reason ?? null,
                       }))
                     : null,
                   origens: comOrigens ? origensDoPedido : null,
@@ -3521,7 +3586,8 @@ async function pagarDespesas(
         }
       }
 
-      const r = await executarPagamentoDeContas(tx, ator, { ...input, entry_ids: ids, paid_at: pagoEm }, { pagoPor: ator });
+      // A conta avulsa que nasce paga (`txExistente`) já foi paga: a regra de juros e multa não a alcança.
+      const r = await executarPagamentoDeContas(tx, ator, { ...input, entry_ids: ids, paid_at: pagoEm }, { pagoPor: ator, semEncargosAutomaticos: !!txExistente });
       return { pedidoId: null, pago: r };
     };
     const feito = txExistente ? await executar(txExistente) : await runSerializableTenantTransaction(db, executar);
@@ -3565,7 +3631,7 @@ async function repeticaoDaChave(
   const valores = input.valores;
   const lida = await liquidacaoGravada(db, chave);
   if (!lida) return null;
-  const { view: gravada, quitou, origensGravadas, chequesGravados } = lida;
+  const { view: gravada, quitou, comRegra, origensGravadas, chequesGravados } = lida;
   const conflito = () => fail("CONFLICT", "Essa chave de operação já foi usada em outro pagamento.", 409, "operation_key");
   // Os cheques do repasse também são parte do pedido: outros cheques com a mesma chave são outro pagamento.
   const pedidos = Array.isArray(input.check_ids) ? [...input.check_ids].sort() : [];
@@ -3603,13 +3669,23 @@ async function repeticaoDaChave(
     if (!g) return false;
     // Sem valor dito, o pedido é "pagar a conta inteira": só é a mesma operação se aquela baixa a quitou, sem ajuste.
     if (!v) {
-      return quitou.has(id) && centavos(g.discount) === 0 && centavos(g.interest) === 0 && centavos(g.fine) === 0 && centavos(g.other_charges) === 0;
+      // Juros e multa gravados por regra (C93) são do automático, e o pedido de "pagar a conta inteira" não os repete.
+      const automatico = comRegra.has(id);
+      return (
+        quitou.has(id) &&
+        centavos(g.discount) === 0 &&
+        (automatico || (centavos(g.interest) === 0 && centavos(g.fine) === 0)) &&
+        centavos(g.other_charges) === 0
+      );
     }
+    // Juros ou multa que o pedido não trouxe, numa baixa de regra: o calculado entrou sozinho e não precisa bater com zero.
+    const jurosAutomaticos = comRegra.has(id) && (v.interest === undefined || v.interest === null);
+    const multaAutomatica = comRegra.has(id) && (v.fine === undefined || v.fine === null);
     return (
       centavos(g.cash_amount) === centavos(v.amount) &&
       centavos(g.discount) === centavos(v.discount ?? 0) &&
-      centavos(g.interest) === centavos(v.interest ?? 0) &&
-      centavos(g.fine) === centavos(v.fine ?? 0) &&
+      (jurosAutomaticos || centavos(g.interest) === centavos(v.interest ?? 0)) &&
+      (multaAutomatica || centavos(g.fine) === centavos(v.fine ?? 0)) &&
       centavos(g.other_charges) === centavos(v.other_charges ?? 0)
     );
   });
@@ -3628,6 +3704,8 @@ async function liquidacaoGravada(
 ): Promise<{
   view: Extract<PagamentoDeContasView, { waiting_approval: false }>;
   quitou: Set<string>;
+  /** As contas cuja baixa carrega encargo de regra (C93): juros e multa que o pedido não precisa repetir. */
+  comRegra: Set<string>;
   origensGravadas: OrigemGravada[];
   chequesGravados: string[];
 } | null> {
@@ -3680,6 +3758,7 @@ async function liquidacaoGravada(
   return {
     chequesGravados: baixas.flatMap((p) => p.passed_checks.map((c) => c.id)),
     quitou,
+    comRegra: new Set(baixas.filter((p) => p.charges_rule_source !== null).map((p) => p.entry_id)),
     origensGravadas: origens.length > 0 ? origens : lerNotaDasOrigens(l.notes).map((o) => ({ ...o, amount: 0 })),
     view: {
       waiting_approval: false,

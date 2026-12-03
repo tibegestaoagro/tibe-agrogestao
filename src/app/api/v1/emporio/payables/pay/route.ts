@@ -48,6 +48,8 @@ const schema = z.object({
         interest: z.number({ error: "Informe os juros." }).nullish(),
         fine: z.number({ error: "Informe a multa." }).nullish(),
         other_charges: z.number({ error: "Informe os acréscimos." }).nullish(),
+        /** Entrega 4c-3: o motivo de cobrar menos juros ou multa que o calculado (só da gestão). */
+        charges_waiver_reason: z.string({ error: "Informe o motivo de cobrar menos juros ou multa." }).nullish(),
       }),
       { error: "Informe os valores a pagar." },
     )
