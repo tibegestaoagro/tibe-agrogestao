@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { UNIDADE_BASE_SUFIXO, numeroBr, pctBr } from "../../_components/formato";
 
-const VARIANTE: Record<CurvaAbcClasse, "green" | "amber" | "gray"> = { A: "green", B: "amber", C: "gray" };
+const VARIANTE: Record<CurvaAbcClasse, "green" | "amber" | "gray"> = { A: "green", B: "amber", C: "gray", N: "gray" };
 
 const ABA =
   "inline-flex min-h-11 items-center rounded-lg border px-4 text-sm font-medium sm:min-h-9";
