@@ -67,9 +67,7 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   commit `0529b5fc` empurrado; os três autorizados). **Conferir CI e Vercel
   do `0529b5fc`**: estavam rodando quando este handoff foi escrito. Suítes
   `m164` a `m166`; roteiro `emporio-centros-e-titulos` 0 falha, sabotagem 8;
-  `test:all` 168/169 (só a `m121`); juiz Sonnet 8/10, corrigido; dívida 5.42.
-  A Agromax sobe a planilha na Da Mata pela tela; o agente não importa. Foram
-  junto o hook do python e a regra do juiz. A autorização de 02/12 foi usada.
+  `test:all` 168/169 (só a `m121`); juiz 8/10; dívida 5.42. A Agromax importa pela tela.
   **Próximo:** 4c-2 (encontro de contas; Q417 a Q420 decididas, plano a
   escrever, reaproveita a tabela por título), 4c-3 (juros e multa
   desligados), Entrega 6 e Entrega 7 (ordem do usuário). Agromax: confirma
