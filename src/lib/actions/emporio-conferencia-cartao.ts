@@ -3,6 +3,7 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { runSerializableTenantTransaction } from "@/lib/financial";
+import { empresaDaConta, guardaDoPeriodo } from "@/lib/emporio/fechamento";
 import { exigir } from "@/lib/emporio/papel";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { proximoDiaUtil } from "@/lib/emporio/dia-util";
@@ -182,6 +183,11 @@ export async function conferirParcelaAction(
       if (p.effective_on.getTime() > hoje.getTime()) {
         throw new AbortarConferencia(fail("VALIDATION_ERROR", "Só se confere a parcela que já caiu.", 422, "id"));
       }
+      // C107: conferir carimba a parcela e pode lançar o ajuste, os dois no dia em que o dinheiro devia ter caído.
+      const fechado = await guardaDoPeriodo(tx, [
+        { companyId: await empresaDaConta(tx, p.bank_account_id), data: p.effective_on, tipo: "financeiro", field: "id" },
+      ]);
+      if (!fechado.ok) throw new AbortarConferencia(fechado);
       const previstoCent = centavos(decToNum(p.effective_net) ?? 0);
       const ajusteCent = valor.cent - previstoCent;
       const marcou = await tx.cardReceivable.updateMany({
@@ -286,6 +292,11 @@ export async function conferirDiaAction(
           fail("SEM_PARCELA_A_CONFERIR", "Não há parcela a conferir nesta conta, adquirente e data.", 409, "effective_on"),
         );
       }
+      // C107: o carimbo e os ajustes caem no dia informado (`effective_on`), na empresa da conta.
+      const fechado = await guardaDoPeriodo(tx, [
+        { companyId: await empresaDaConta(tx, conta.id), data, tipo: "financeiro", field: "effective_on" },
+      ]);
+      if (!fechado.ok) throw new AbortarConferencia(fechado);
       const liquidos = parcelas.map((p) => centavos(decToNum(p.effective_net) ?? 0));
       const previstoCent = liquidos.reduce((a, b) => a + b, 0);
       const diferencaCent = valor.cent - previstoCent;
@@ -399,6 +410,11 @@ export async function desfazerConferenciaAction(
           fail("CASADA_NO_EXTRATO", "Esta parcela está casada com uma linha do extrato do banco: desfaça o par na conciliação primeiro.", 409, "id"),
         );
       }
+      // C107: desfazer tira o carimbo e apaga o ajuste, que vivem no dia em que o dinheiro devia ter caído.
+      const fechado = await guardaDoPeriodo(tx, [
+        { companyId: await empresaDaConta(tx, p.bank_account_id), data: p.effective_on, tipo: "financeiro", field: "id" },
+      ]);
+      if (!fechado.ok) throw new AbortarConferencia(fechado);
       const antesCent = centavos(decToNum(p.confirmed_net) ?? decToNum(p.effective_net) ?? 0);
       const limpou = await tx.cardReceivable.updateMany({
         where: { id: p.id, reconciled_at: { not: null } },

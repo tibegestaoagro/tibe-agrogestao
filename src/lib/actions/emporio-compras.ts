@@ -11,6 +11,7 @@ import { lacradoEfetivo, lojasDoAtor, type Ator } from "@/lib/actions/emporio-ca
 import { saldoDoCaixa, saldosDasContas } from "@/lib/actions/emporio-caixa";
 import { camposDeCusto, chaveLojaProduto, lerCustosDasLojas } from "@/lib/emporio/custos-da-loja";
 import { resolverTurno } from "@/lib/emporio/turno";
+import { empresaDaLoja, guardaDoPeriodo, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { momentoDaEntrada } from "@/lib/emporio/datas";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { recusaDeSaldoNegativo, temBaixaViva } from "@/lib/emporio/baixas";
@@ -557,6 +558,14 @@ export async function criarCompraAction(
     // Serializável (com a repetição do helper): duas compras à vista da mesma gaveta ou conta não passam juntas pelo saldo.
     const id = await runSerializableTenantTransaction(db, async (txSerial) => {
       const tx = txSerial as unknown as TxLike;
+      // C107: a parte paga na hora (à vista ou entrada) sai em `purchased_at`; mês fechado da empresa da loja recusa.
+      // Compra a prazo só cria título: não move dinheiro.
+      if (lancamentos.some((l) => l.paid)) {
+        const fechado = await guardaDoPeriodo(txSerial, [
+          { companyId: await empresaDaLoja(txSerial, loja.id), data: input.purchased_at, tipo: "financeiro", field: "purchased_at" },
+        ]);
+        if (!fechado.ok) throw new AbortarCompra(fechado);
+      }
       // Da gaveta o dinheiro sai do turno aberto, e o saldo que vale é o do caixa dele; da conta, o saldo da conta.
       let turno: { id: string; cash_register_id: string } | null = null;
       if (lugar) {
@@ -740,6 +749,7 @@ export async function receberCompraAction(
   if (foraDoCaixa) return foraDoCaixa;
   const neg = await exigir(db, ator, "vendedor_da_loja", "receber compra");
   if (neg) return neg;
+  semEfeitoNoPeriodo("receber a compra só entra a mercadoria no estoque: nenhum dinheiro se move");
   const compra = await compraVisivel(db, ator, id);
   if (!compra) return NAO_ACHADO("Compra");
   if (compra.canceled_at) return fail("PURCHASE_CANCELED", "Essa compra foi cancelada.", 409);
@@ -804,6 +814,7 @@ export async function cancelarCompraAction(
 ): Promise<ActionResult<CompraView>> {
   const neg = await exigir(db, ator, "gestor_da_loja", "cancelar uma compra");
   if (neg) return neg;
+  semEfeitoNoPeriodo("só cancela compra sem pagamento (com pagamento recusa): nenhum dinheiro se move; o econômico fica para a 6b");
   const compra = await compraVisivel(db, ator, id);
   if (!compra) return NAO_ACHADO("Compra");
   if (compra.canceled_at) return fail("ALREADY_CANCELED", "Essa compra já foi cancelada.", 409);

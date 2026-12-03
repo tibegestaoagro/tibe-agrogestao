@@ -20,6 +20,7 @@ import {
 } from "@/lib/actions/emporio-caixa";
 import { estornarBaixaSemDinheiroNaTransacao } from "@/lib/actions/emporio-estornos";
 import { MOTIVO_DEVOLUCAO_NAO_ESTORNA } from "@/lib/emporio/entre-empresas";
+import { escritaComDataDeHoje, guardaDoPeriodo } from "@/lib/emporio/fechamento";
 
 function ehErroUnico(e: unknown): boolean {
   return (e as { code?: unknown })?.code === "P2002";
@@ -138,6 +139,8 @@ export async function transferirEntreEmpresasAction(
 ): Promise<ActionResult<TransferenciaEntreEmpresasView>> {
   const neg = await exigir(db, ator, "entre_empresas", "transferir entre empresas");
   if (neg) return neg;
+  // A transferência grava sempre com a data de hoje; os títulos espelhados nascem sem loja e sem entrar no Resultado.
+  escritaComDataDeHoje();
   const chave = String(input?.operation_key ?? "").trim();
   if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
 
@@ -320,6 +323,7 @@ export async function estornarTransferenciaEntreEmpresasAction(
 ): Promise<ActionResult<EstornoEntreEmpresasView>> {
   const neg = await exigir(db, ator, "entre_empresas", "estornar uma transferência entre empresas");
   if (neg) return neg;
+  escritaComDataDeHoje(); // o estorno grava na data de hoje; a transferência original não é tocada (§6.7)
   const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
   if (!motivo) return fail("REASON_REQUIRED", "Diga o motivo do estorno.", 422, "reason");
   if (motivo.length > 300) return fail("VALIDATION_ERROR", "O motivo deve ter até 300 caracteres.", 422, "reason");
@@ -518,6 +522,15 @@ export async function devolverEntreEmpresasAction(
       if (aPagar.status === "cancelled") {
         throw new RecusaCaixa(fail("ENTRY_CANCELED", "Esse título foi cancelado: não há o que devolver.", 409, "payable_entry_id"));
       }
+      // C107: a transferência e as duas baixas caem em `occurred_on`, nas duas empresas do par (a que deve e a que
+      // recebe). Vem antes das outras datas: um mês fechado recusa primeiro, seja qual for o dia do empréstimo.
+      const fechado = await guardaDoPeriodo(
+        tx,
+        [...new Set([aPagar.emporio_company_id, aPagar.emporio_counterparty_company_id])].flatMap((companyId) =>
+          companyId ? [{ companyId, data: instante, tipo: "financeiro" as const, field: "occurred_on" }] : [],
+        ),
+      );
+      if (!fechado.ok) throw new RecusaCaixa(fechado);
       // Não se devolve antes de o dinheiro ter sido emprestado: o dia da devolução não é anterior ao da transferência.
       const emprestimo = aPagar.emporio_cash_transfer_id
         ? await tx.cashTransfer.findFirst({ where: { id: aPagar.emporio_cash_transfer_id }, select: { created_at: true } })
@@ -653,6 +666,7 @@ export async function estornarDevolucaoEntreEmpresasAction(
 ): Promise<ActionResult<EstornoEntreEmpresasView>> {
   const neg = await exigir(db, ator, "entre_empresas", "estornar uma devolução entre empresas");
   if (neg) return neg;
+  escritaComDataDeHoje(); // o estorno e as baixas negativas gravam hoje (guarda em `executarEstornos`); a devolução original não é tocada (§6.7)
   const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
   if (!motivo) return fail("REASON_REQUIRED", "Diga o motivo do estorno.", 422, "reason");
   if (motivo.length > 300) return fail("VALIDATION_ERROR", "O motivo deve ter até 300 caracteres.", 422, "reason");

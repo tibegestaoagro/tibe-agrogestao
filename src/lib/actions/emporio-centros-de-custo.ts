@@ -7,6 +7,7 @@ import { runSerializableTenantTransaction } from "@/lib/financial";
 import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { garantirEstruturaDoEmporio } from "@/lib/emporio/estrutura";
+import { empresaDoTitulo, guardaDoPeriodo, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { recusaDeTituloEntreEmpresas } from "@/lib/emporio/entre-empresas";
 import { proximoNumero } from "@/lib/emporio/numeracao";
 import { rotuloComNumero } from "@/lib/emporio/centros";
@@ -251,6 +252,7 @@ export async function criarCentroAction(
 ): Promise<ActionResult<CentroView>> {
   const neg = await exigir(db, ator, "dinheiro", "criar um centro de custo");
   if (neg) return neg;
+  semEfeitoNoPeriodo("cadastrar um centro de custo não lança nem move dinheiro");
   const nome = validarNome(input?.name);
   if (!nome.ok) return nome;
   const descricao = validarDescricao(input?.description);
@@ -297,6 +299,7 @@ export async function editarCentroAction(
 ): Promise<ActionResult<CentroView>> {
   const neg = await exigir(db, ator, "dinheiro", "mudar um centro de custo");
   if (neg) return neg;
+  semEfeitoNoPeriodo("mudar o nome ou o código de um centro de custo não lança nem move dinheiro");
   const data: { name?: string; description?: string | null; code_label?: string | null } = {};
   if (input?.code_label !== undefined) {
     const c = validarCodigo(input.code_label);
@@ -351,6 +354,7 @@ export async function moverCentroAction(
 ): Promise<ActionResult<CentroView>> {
   const neg = await exigir(db, ator, "dinheiro", "mover um centro de custo");
   if (neg) return neg;
+  semEfeitoNoPeriodo("mover não grava dinheiro do caixa nem muda data ou valor de lançamento; muda o agrupamento do Resultado de meses passados, que a guarda econômica (Entrega 6b) vai cobrir");
   if (!idTexto(input?.parent_id)) return fail("VALIDATION_ERROR", "Escolha para onde mover.", 422, "parent_id");
   const destinoId = input.parent_id;
 
@@ -408,6 +412,7 @@ export async function ordenarIrmaosAction(
 ): Promise<ActionResult<CentroView[]>> {
   const neg = await exigir(db, ator, "dinheiro", "reordenar os centros de custo");
   if (neg) return neg;
+  semEfeitoNoPeriodo("reordenar irmãos só muda a ordem de exibição");
   if (!idTexto(input?.operation_key)) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
   if (!idTexto(input?.parent_id)) return fail("VALIDATION_ERROR", "Escolha o centro que tem os subcentros.", 422, "parent_id");
   if (!Array.isArray(input.ids) || input.ids.some((x) => !idTexto(x))) {
@@ -454,6 +459,7 @@ export async function definirAtivoAction(
 ): Promise<ActionResult<CentroView>> {
   const neg = await exigir(db, ator, "dinheiro", "ativar ou inativar um centro de custo");
   if (neg) return neg;
+  semEfeitoNoPeriodo("ativar ou inativar um centro só vale para lançamentos novos, os existentes não mudam");
   if (typeof input?.active !== "boolean") return fail("VALIDATION_ERROR", "Informe se o centro fica ativo.", 422, "active");
   const ativo = input.active;
 
@@ -513,6 +519,7 @@ export async function classificarCentroAction(
 ): Promise<ActionResult<CentroView>> {
   const neg = await exigir(db, ator, "dinheiro", "classificar um centro de custo");
   if (neg) return neg;
+  semEfeitoNoPeriodo("classificar não grava dinheiro do caixa; o valid_from mexe no Resultado de meses passados, que a guarda econômica (Entrega 6b) vai cobrir");
   const desde = diaValido(input?.valid_from);
   if (!desde) return fail("VALIDATION_ERROR", "Informe a data de início (AAAA-MM-DD).", 422, "valid_from");
   const behavior = input.behavior ?? null;
@@ -632,9 +639,15 @@ export async function reclassificarLancamentoAction(
   return runSerializableTenantTransaction(db, async (tx): Promise<ActionResult<LancamentoReclassificadoView>> => {
     const lanc = await tx.financialEntry.findFirst({
       where: { id: entryId, related_module: "emporio" },
-      select: { id: true, entry_type: true, category: true, establishment_id: true, emporio_manual_description: true, emporio_cost_center: { select: { code: true, code_label: true, name: true } } },
+      select: { id: true, entry_type: true, category: true, establishment_id: true, due_date: true, emporio_manual_description: true, emporio_cost_center: { select: { code: true, code_label: true, name: true } } },
     });
     if (!lanc) return NAO_E_LANCAMENTO();
+    // C107: reclassificar muda o resultado do mês da competência do lançamento (`due_date`, a data que o Resultado usa).
+    const empresa = await empresaDoTitulo(tx, lanc.id);
+    if (empresa && lanc.due_date) {
+      const fechado = await guardaDoPeriodo(tx, [{ companyId: empresa, data: lanc.due_date, tipo: "economico", field: "cost_center_id" }]);
+      if (!fechado.ok) return fechado;
+    }
     // C55: o título entre empresas fica no nó de sistema; sair dele o faria contar nos relatórios por centro.
     const entreEmpresas = await recusaDeTituloEntreEmpresas(tx, [lanc.id], "entry_id");
     if (entreEmpresas) return entreEmpresas;
@@ -710,9 +723,15 @@ export async function sobrescreverClassificacaoAction(
   return runSerializableTenantTransaction(db, async (tx): Promise<ActionResult<ExcecaoView>> => {
     const lanc = await tx.financialEntry.findFirst({
       where: { id: entryId, related_module: "emporio" },
-      select: { id: true, entry_type: true, category: true, establishment_id: true, emporio_manual_description: true },
+      select: { id: true, entry_type: true, category: true, establishment_id: true, due_date: true, emporio_manual_description: true },
     });
     if (!lanc) return NAO_E_LANCAMENTO();
+    // C107: a exceção muda a classificação, e com ela o resultado do mês da competência (`due_date`).
+    const empresaDoLancamento = await empresaDoTitulo(tx, lanc.id);
+    if (empresaDoLancamento && lanc.due_date) {
+      const fechado = await guardaDoPeriodo(tx, [{ companyId: empresaDoLancamento, data: lanc.due_date, tipo: "economico", field: "entry_id" }]);
+      if (!fechado.ok) return fechado;
+    }
     const entreEmpresas = await recusaDeTituloEntreEmpresas(tx, [lanc.id], "entry_id");
     if (entreEmpresas) return entreEmpresas;
     if (lanc.entry_type !== "expense") {

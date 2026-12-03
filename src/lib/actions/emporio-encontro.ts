@@ -19,6 +19,7 @@ import { pagoLiquido, situacaoDoTitulo } from "@/lib/emporio/baixas";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { contaEmAprovacao } from "@/lib/emporio/pedido-pagamento";
 import { runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
+import { escritaComDataDeHoje, guardaDoPeriodo } from "@/lib/emporio/fechamento";
 
 /**
  * Meu Empório, Entrega 4c-2 (RF-FIN-019 e 020, C80, C81, C84): a leitura do encontro de contas entre o cliente que
@@ -432,6 +433,10 @@ export async function compensarClienteFornecedorAction(
       const t = tx as unknown as TenantPrismaClient;
       if (await tx.emporioOffset.findFirst({ where: { operation_key: chave }, select: { id: true } })) throw new JaGravado();
 
+      // C107: as baixas do encontro caem em `occurred_on`; mês fechado da empresa recusa antes de gravar.
+      const fechado = await guardaDoPeriodo(tx, [{ companyId, data: instante, tipo: "financeiro", field: "occurred_on" }]);
+      if (!fechado.ok) throw new RecusaEncontro(fechado);
+
       // Review Focus 3: a elegibilidade e o aberto vêm do banco agora, nunca da tela.
       const abertosReceber = new Map(
         (
@@ -616,6 +621,13 @@ export async function compensarEntreEmpresasAction(
     const r = await runSerializableTenantTransaction(db, async (tx) => {
       if (await tx.emporioOffset.findFirst({ where: { operation_key: chave }, select: { id: true } })) throw new JaGravado();
 
+      // C107: as baixas caem em `occurred_on` nas DUAS empresas (cada título tem o espelho na outra).
+      const fechado = await guardaDoPeriodo(
+        tx,
+        [companyId, contraId].map((empresaId) => ({ companyId: empresaId, data: instante, tipo: "financeiro" as const, field: "occurred_on" })),
+      );
+      if (!fechado.ok) throw new RecusaEncontro(fechado);
+
       const campos = {
         id: true,
         entry_type: true,
@@ -750,6 +762,7 @@ export async function estornarEncontroAction(
   if (motivo.length > 300) return fail("VALIDATION_ERROR", "O motivo deve ter até 300 caracteres.", 422, "reason");
   const chave = texto(input?.operation_key);
   if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
+  escritaComDataDeHoje(); // os estornos das baixas gravam na data de hoje (guarda em `executarEstornos`); as baixas originais não são tocadas (§6.7)
   const alvo = typeof offsetId === "string" && offsetId ? await db.emporioOffset.findFirst({ where: { id: offsetId }, select: { id: true, reversed_at: true } }) : null;
   if (!alvo) return fail("NOT_FOUND", "Encontro de contas não encontrado.", 404, "id");
 

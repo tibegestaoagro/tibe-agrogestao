@@ -20,6 +20,7 @@ import { FUNCAO_ROTULO } from "./_components/funcao";
 import { EquipeTirarBotao } from "./_components/equipe-tirar-botao";
 import { EquipeApagarPinBotao } from "./_components/equipe-apagar-pin-botao";
 import { EquipeReativarBotao } from "./_components/equipe-reativar-botao";
+import { EquipeFechamentoCaixas } from "./_components/equipe-fechamento-caixas";
 
 const ROTULO_DA_CHAVE = new Map<string, string>(EMPORIO_KEYS.map((k) => [k.id, k.label]));
 
@@ -75,6 +76,7 @@ export default async function EquipePage() {
               <TableHead>Função</TableHead>
               <TableHead>Lojas</TableHead>
               <TableHead>Chaves</TableHead>
+              <TableHead>Fechar o mês</TableHead>
               <TableHead>Ações</TableHead>
             </TableRow>
           </TableHeader>
@@ -116,6 +118,18 @@ export default async function EquipePage() {
                     {funcao === "vendedor"
                       ? u.emporio_keys.map((k) => ROTULO_DA_CHAVE.get(k) ?? k).join(", ") || "Nenhuma"
                       : "Não se aplica"}
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    {funcao === "financeiro" ? (
+                      <EquipeFechamentoCaixas
+                        userId={u.id}
+                        nome={u.name}
+                        negadas={u.emporio_close_denied}
+                        podeMudar={papel.papel === "dono"}
+                      />
+                    ) : (
+                      "Não se aplica"
+                    )}
                   </TableCell>
                   <TableCell>
                     {podeEditar && (

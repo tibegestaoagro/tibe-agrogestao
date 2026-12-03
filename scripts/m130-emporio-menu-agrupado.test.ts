@@ -77,7 +77,7 @@ check(
 );
 check(
   "grupo Dinheiro",
-  j(rotulosDe(grupo(dono, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Encontro de contas", "Aprovações", "Centros de custo"]),
+  j(rotulosDe(grupo(dono, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Encontro de contas", "Aprovações", "Fechamentos", "Centros de custo"]),
   j(rotulosDe(grupo(dono, "Dinheiro"))),
 );
 check(
@@ -146,8 +146,8 @@ const rotulosFin = todosOsItens(fin).map((i) => i.rotulo);
 check("não tem Vender", !rotulosFin.includes("Vender"), j(rotulosFin));
 check("não tem Equipe", !rotulosFin.includes("Equipe"), j(rotulosFin));
 check(
-  "Dinheiro com os 6 itens (inclui Encontro de contas, só do financeiro e do dono)",
-  j(rotulosDe(grupo(fin, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Encontro de contas", "Aprovações", "Centros de custo"]),
+  "Dinheiro com os 8 itens (inclui Encontro de contas, só do financeiro e do dono)",
+  j(rotulosDe(grupo(fin, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Encontro de contas", "Aprovações", "Fechamentos", "Centros de custo"]),
   j(rotulosDe(grupo(fin, "Dinheiro"))),
 );
 check("Financeiro tem o item Estatísticas", itemSolto(fin, "Estatísticas")?.href === "/emporio/estatisticas", j(fin.map((e) => e.rotulo)));

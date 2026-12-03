@@ -7,6 +7,7 @@ import { exigir } from "@/lib/emporio/papel";
 import { dinheiro, diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
 import { resolverTurno } from "@/lib/emporio/turno";
+import { empresaDaConta, empresaDaLoja, guardaDoPeriodo, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { recusaDeSaldoNegativo } from "@/lib/emporio/baixas";
 import { runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { decToNum, isoOrNull } from "@/lib/serialize";
@@ -150,6 +151,7 @@ export async function cadastrarFranqueadoAction(
 ): Promise<ActionResult<FranchiseeView>> {
   const neg = await exigir(db, ator, "chave:lancar_compra", "cadastrar um franqueado");
   if (neg) return neg;
+  semEfeitoNoPeriodo("cadastro de um franqueado novo: nasce sem crédito nem pagamento");
 
   const nome = textoOuNulo(input?.name);
   if (!nome) return fail("VALIDATION_ERROR", "Informe o nome do franqueado.", 422, "name");
@@ -185,6 +187,7 @@ export async function editarFranqueadoAction(
 ): Promise<ActionResult<FranchiseeView>> {
   const neg = await exigir(db, ator, "chave:lancar_compra", "editar um franqueado");
   if (neg) return neg;
+  semEfeitoNoPeriodo("edita o cadastro (nome, telefone, documento, observação): nenhum dinheiro muda");
 
   const atual = await db.emporioFranchisee.findFirst({ where: { id } });
   if (!atual) return NAO_ACHADO();
@@ -232,6 +235,7 @@ export async function arquivarFranqueadoAction(
 ): Promise<ActionResult<FranchiseeView>> {
   const neg = await exigir(db, ator, "gestor_da_loja", "arquivar um franqueado");
   if (neg) return neg;
+  semEfeitoNoPeriodo("arquivar só esconde o cadastro: o saldo segue sendo a soma dos lançamentos");
   const atual = await db.emporioFranchisee.findFirst({ where: { id } });
   if (!atual) return NAO_ACHADO();
 
@@ -424,6 +428,17 @@ export async function pagarFranqueadoAction(
     const criado = await runSerializableTenantTransaction(db, async (txSerial) => {
       const leitor = txSerial as unknown as TenantPrismaClient;
       const tx = txSerial as unknown as Parameters<Parameters<TenantPrismaClient["$transaction"]>[0]>[0];
+
+      // C107: a saída cai em `paid_at`; mês fechado da empresa da gaveta (loja) ou da conta recusa antes de gravar.
+      const fechado = await guardaDoPeriodo(txSerial, [
+        {
+          companyId: gavetaId ? await empresaDaLoja(txSerial, gavetaId) : await empresaDaConta(txSerial, contaId as string),
+          data: quando,
+          tipo: "financeiro",
+          field: "paid_at",
+        },
+      ]);
+      if (!fechado.ok) throw new AbortarPagamento(fechado);
 
       const saldoF = (await saldosEmCentavos(leitor, [id])).get(id) ?? 0;
       if (valorC > saldoF) {

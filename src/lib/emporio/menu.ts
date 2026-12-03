@@ -40,6 +40,7 @@ const ESTRUTURA: readonly EntradaDoMenu[] = [
       { href: "/emporio/financeiro/pagar", rotulo: "A pagar" },
       { href: "/emporio/financeiro/encontro-de-contas", rotulo: "Encontro de contas" },
       { href: "/emporio/financeiro/aprovacoes", rotulo: "Aprovações" },
+      { href: "/emporio/financeiro/fechamentos", rotulo: "Fechamentos" },
       { href: "/emporio/centros-de-custo", rotulo: "Centros de custo" },
     ],
   },

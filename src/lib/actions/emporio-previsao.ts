@@ -9,6 +9,7 @@ import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
 import { CATEGORIA_RECEBER_AVULSA } from "@/lib/actions/emporio-receber";
 import { lojaVisivel, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharContaDoEmporio } from "@/lib/actions/emporio-despesas";
+import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 
 /**
  * Meu Empório, Documento Mestre 2b-2 (RF-FIN-031, Q408, C19, C20): a previsão de liquidação.
@@ -42,6 +43,7 @@ export async function preverLiquidacaoAction(
 ): Promise<ActionResult<PrevisaoView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "prever a liquidação dos títulos");
   if (neg) return neg;
+  semEfeitoNoPeriodo("a previsão (`expected_on`) só move o fluxo projetado: não é paid_at, occurred_at nem due_date, e nenhum dinheiro nem resultado muda");
   const id = typeof input?.entry_id === "string" ? input.entry_id : "";
   if (!id) return NAO_ACHADO();
 

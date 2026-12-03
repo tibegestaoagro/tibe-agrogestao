@@ -742,6 +742,15 @@ export const GROUPS: Group[] = [
 { "data": { "id": "cl..." }, "meta": {} }`,
       },
       {
+        method: "PATCH",
+        path: "/api/v1/emporio/team/:userId/close-permissions",
+        auth: "Sessão · emporio:write · só o dono (403 `FORBIDDEN` para os demais, inclusive o gerente geral)",
+        description: "Entrega 6a (C105, C112): diz quais das quatro permissões de fechar e reabrir mês o Financeiro NÃO tem. Corpo: `denied`, lista com `fechar_financeiro`, `reabrir_financeiro`, `fechar_economico` e `reabrir_economico` (valor desconhecido: 422 `denied`); lista vazia devolve as quatro. Todo Financeiro nasce com as quatro. O alvo precisa ser Financeiro: outra função devolve 409 `NOT_FINANCEIRO`. Dono como alvo: 403; usuário inexistente ou de outra conta: 404. O Dono sempre pode fechar e reabrir, e os outros papéis nunca. Registra `equipe.permissoes_fechamento` no Histórico (só quando algo mudou). `GET /api/v1/emporio/team` traz `emporio_close_denied` em cada pessoa.",
+        request: `{ "denied": ["reabrir_financeiro"] }`,
+        response: `200
+{ "data": { "id": "cl...", "denied": ["reabrir_financeiro"] }, "meta": {} }`,
+      },
+      {
         method: "PUT",
         path: "/api/v1/me/emporio-pin",
         auth: "Sessão (sem módulo) · só o dono, o gerente geral e o gestor do Empório (403 `FORBIDDEN`)",
@@ -1614,6 +1623,40 @@ export const GROUPS: Group[] = [
         description: "A posição de caixa por lugar (Q235): o saldo de hoje de cada gaveta, gerência e conta (`balance`) e o que se moveu em cada uma no período, por origem (`period.entradas`, `period.saidas`, `by_origin`). Query: `establishment_id` (opcional), `de` e `ate` (como no a pagar por vencimento; até 366 dias) e `format` (`json`, padrão, ou `csv`: planilha com lugar, tipo e saldo; outro valor: 422 em `format`). Por loja, a conta bancária fica de fora (é da rede, Q242). Na conta, a parcela de cartão do período entra com a origem `cartao`. Entrega 4a (C29, aditivo): `company_id` opcional deixa só as lojas e contas da empresa (e o CSV acompanha); empresa que não existe: 404 em `company_id`.",
         response: `200
 { "data": { "de": "2026-11-01", "ate": "2026-11-08", "places": [{ "kind": "conta", "id": "cl...", "name": "Conta principal", "establishment_id": null, "balance": 5000, "period": { "entradas": 95.5, "saidas": 220, "by_origin": [{ "origin": "cartao", "label": "Cartão", "entradas": 95.5, "saidas": 0 }] } }], "total_balance": 5000 }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/finance/period-closes",
+        auth: "Sessão · emporio:read · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 6a (C111): os fechamentos de mês, um por linha, vigentes (`active: true`) e reabertos, do mês mais recente para o mais antigo. Filtros opcionais: `company_id` (inexistente ou de outro tenant: 404 em `company_id`) e `year`. Cada linha traz a empresa, o mês (`AAAA-MM`), o tipo (`financeiro` ou `economico`), quem fechou e quando, quem reabriu, quando e o motivo, e o `snapshot` (o retrato congelado na hora de fechar).",
+        response: `200
+{ "data": [{ "id": "cl...", "company_id": "cl...", "company_name": "Agromax Ltda", "month": "2026-11", "kind": "financeiro", "active": true, "closed_at": "2026-12-03T12:00:00.000Z", "closed_by": "Fulana", "reopened_at": null, "reopened_by": null, "reopen_reason": null, "snapshot": {} }], "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/finance/period-closes/preview",
+        auth: "Sessão · emporio:read · só OWNER e Financeiro (403 para os demais)",
+        description: "Entrega 6a (C110, C111): o retrato que o fechamento gravaria, calculado agora e sem gravar nada. Query: `company_id` e `month` (`AAAA-MM`, 422 em `month` se inválido). `summary.places` traz, por conta bancária e por gaveta da empresa, `opening_balance`, `inflow`, `outflow` e `closing_balance` (as mesmas contas do extrato do mês). `pendencias` traz `unreconciled` (movimentos do mês sem carimbo: `count` e `total`), `balance_checks` (o último saldo informado do banco no mês, por conta, com a diferença), `checks_not_cleared` (cheques recebidos e ainda não compensados) e `cards_to_credit` (parcelas de cartão com previsão no mês e sem conferência). As pendências não impedem fechar.",
+        response: `200
+{ "data": { "month": "2026-11", "company": { "id": "cl...", "name": "Agromax Ltda" }, "summary": { "places": [{ "kind": "conta", "id": "cl...", "name": "Conta principal", "opening_balance": 100, "inflow": 50, "outflow": 20, "closing_balance": 130 }] }, "pendencias": { "unreconciled": { "count": 2, "total": 70 }, "balance_checks": [], "checks_not_cleared": { "count": 0, "total": 0 }, "cards_to_credit": { "count": 0, "total": 0 } } }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/finance/period-closes",
+        auth: "Sessão · emporio:write · OWNER sempre; Financeiro com a permissão `fechar_financeiro` (403 para os demais)",
+        description: "Entrega 6a (C106, C111): fecha o financeiro de um mês de uma empresa e grava o retrato. Corpo: `company_id`, `month` (`AAAA-MM`) e `operation_key` (opcional). `kind` só aceita `financeiro` nesta fatia: `economico` recusa 422 em `kind`. Só se fecha um mês anterior ao mês de hoje em Brasília: senão 422 `MES_NAO_TERMINOU` em `month`. Mês já fechado na empresa: 409 `JA_FECHADO` em `month`. Meses fecham em qualquer ordem. Com o mês fechado, a escrita financeira da empresa com data dentro dele recusa 409 `PERIODO_FECHADO` no campo da data. `operation_key` repetida (ou concorrente) grava uma linha só e devolve o mesmo fechamento com 200.",
+        request: `{ "company_id": "cl...", "month": "2026-11", "operation_key": "k-60" }`,
+        response: `201
+{ "data": { "id": "cl...", "company_id": "cl...", "month": "2026-11", "kind": "financeiro", "closed_at": "2026-12-03T12:00:00.000Z" }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/finance/period-closes/:id/reopen",
+        auth: "Sessão · emporio:write · OWNER sempre; Financeiro com a permissão `reabrir_financeiro` (403 para os demais)",
+        description: "Entrega 6a (C111): reabre um mês fechado. Corpo: `reason` (obrigatório, até 300 caracteres: 422 `reason`) e `operation_key` (opcional). Mês já reaberto: 409 `JA_REABERTO` em `close_id`. Fechamento inexistente ou de outro tenant: 404 em `close_id`. Depois de reabrir, a escrita volta a valer e fechar de novo grava um retrato novo (uma segunda linha). O Histórico guarda `fechamento.fechar` e `fechamento.reabrir`. `operation_key` repetida devolve o mesmo resultado.",
+        request: `{ "reason": "Faltou lançar uma conta de novembro", "operation_key": "k-61" }`,
+        response: `200
+{ "data": { "id": "cl...", "company_id": "cl...", "month": "2026-11", "kind": "financeiro", "reopened_at": "2026-12-04T12:00:00.000Z" }, "meta": {} }`,
       },
       {
         method: "GET",

@@ -8,6 +8,7 @@ import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/finan
 import { CATEGORIA_DIFERENCA_CAIXA } from "@/lib/emporio/cartao";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
+import { escritaComDataDeHoje, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { cruzarLojas, recorteDaEmpresa } from "@/lib/actions/emporio-empresas";
 import {
@@ -308,6 +309,7 @@ export async function criarCaixaAction(
 ): Promise<ActionResult<CaixaRegistradoView>> {
   const neg = await exigir(db, ator, "gestor_da_loja", "criar um caixa");
   if (neg) return neg;
+  semEfeitoNoPeriodo("cadastro de um caixa novo: nasce sem movimento");
   const loja = await acharLojaParaEscrita(db, ator, input?.establishment_id);
   if (!loja.ok) return loja;
   const negLoja = await exigir(db, ator, "gestor_da_loja", "criar um caixa", loja.data.id);
@@ -366,6 +368,7 @@ export async function abrirTurnoAction(
 ): Promise<ActionResult<TurnoGravadoView>> {
   const neg = await exigir(db, ator, "vendedor_da_loja", "abrir o caixa");
   if (neg) return neg;
+  escritaComDataDeHoje(); // o turno, o reforço e a contagem gravam com o instante de agora
   const chave = String(input?.operation_key ?? "").trim();
   if (!chave) return SEM_CHAVE();
   const caixaId = texto(input?.cash_register_id);
@@ -478,6 +481,7 @@ export async function sangriaAction(
 ): Promise<ActionResult<EntregaView & { replayed: boolean }>> {
   const neg = await exigir(db, ator, "vendedor_da_loja", "fazer sangria");
   if (neg) return neg;
+  escritaComDataDeHoje(); // a sangria grava com o instante de agora
   const chave = String(input?.operation_key ?? "").trim();
   if (!chave) return SEM_CHAVE();
   if (chave.startsWith(PREFIXO_DO_MALOTE)) return CHAVE_USADA();
@@ -576,6 +580,7 @@ export async function encerrarTurnoAction(
 ): Promise<ActionResult<TurnoGravadoView>> {
   const neg = await exigir(db, ator, "vendedor_da_loja", "encerrar o caixa");
   if (neg) return neg;
+  escritaComDataDeHoje(); // a contagem, o malote e a diferença gravam com o instante de agora
   const chave = String(input?.operation_key ?? "").trim();
   if (!chave) return SEM_CHAVE();
   const repeticao = () => turnoGravado(db, ator, { close_operation_key: chave }, { id: String(sessionId ?? "") });
@@ -695,6 +700,7 @@ export async function confirmarEntregaAction(
 ): Promise<ActionResult<EntregaView & { replayed: boolean }>> {
   const neg = await exigir(db, ator, "gestor_da_loja", "confirmar o dinheiro recebido");
   if (neg) return neg;
+  escritaComDataDeHoje(); // a entrada na gerência e a diferença gravam com o instante de agora
   const chave = String(input?.operation_key ?? "").trim();
   if (!chave) return SEM_CHAVE();
   const repeticao = () => entregaGravada(db, ator, { confirm_operation_key: chave }, { id: String(handoverId ?? "") });

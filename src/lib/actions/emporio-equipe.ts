@@ -2,7 +2,8 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { inviteUserAction } from "@/lib/actions/users";
 import { checkSeatAvailable, getSeatUsage, type SeatUsage } from "@/lib/seats";
-import { EMPORIO_KEYS, EMPORIO_KEY_IDS, exigir, papelDoEmporio, type PapelEmporio } from "@/lib/emporio/papel";
+import { EMPORIO_KEYS, EMPORIO_KEY_IDS, PERMISSOES_FECHAMENTO, exigir, papelDoEmporio, type PapelEmporio } from "@/lib/emporio/papel";
+import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import type { AppUserRole } from "@/types/next-auth";
 
@@ -38,6 +39,8 @@ export type MembroView = {
   establishment_ids: string[];
   /** Só diz se existe PIN de autorização. O hash nunca sai. */
   has_pin: boolean;
+  /** C105: as permissões de fechar e reabrir mês que o Dono NEGOU (só vale para o Financeiro). */
+  emporio_close_denied: string[];
 };
 
 export type EquipeView = {
@@ -190,6 +193,7 @@ export async function listarEquipeAction(db: TenantPrismaClient, ator: Ator): Pr
     emporio_keys: u.emporio_keys,
     establishment_ids: porUsuario.get(u.id) ?? [],
     has_pin: u.emporio_auth_pin_hash !== null,
+    emporio_close_denied: u.emporio_close_denied,
   });
 
   return ok({
@@ -448,6 +452,53 @@ export async function apagarPinAction(
     });
   });
   return ok({ id: userId });
+}
+
+const ROTULO_DA_PERMISSAO: Record<string, string> = {
+  fechar_financeiro: "fechar o financeiro",
+  reabrir_financeiro: "reabrir o financeiro",
+  fechar_economico: "fechar o resultado",
+  reabrir_economico: "reabrir o resultado",
+};
+
+/**
+ * C105, C112: o Dono diz quais das quatro permissões de fechar e reabrir mês o Financeiro NÃO tem
+ * (`User.emporio_close_denied`). Só o Dono muda, e só vale para quem é Financeiro.
+ */
+export async function definirPermissoesDeFechamentoAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  userId: string,
+  input: { denied: unknown },
+): Promise<ActionResult<{ id: string; denied: string[] }>> {
+  semEfeitoNoPeriodo("só grava quem pode fechar e reabrir mês: permissão de usuário, sem dinheiro nem resultado");
+  const papel = await papelDoEmporio(db, ator);
+  if (papel.papel !== "dono") return fail("FORBIDDEN", "Só o dono pode mudar quem fecha e reabre o mês.", 403);
+  const lista = input?.denied;
+  if (!Array.isArray(lista) || lista.some((p) => typeof p !== "string" || !PERMISSOES_FECHAMENTO.includes(p as never))) {
+    return fail("VALIDATION_ERROR", "As permissões negadas precisam ser uma lista das quatro conhecidas.", 422, "denied");
+  }
+  const negadas = PERMISSOES_FECHAMENTO.filter((p) => lista.includes(p));
+  const { alvo, neg: recusaAlvo } = await alvoPermitido(db, ator, userId);
+  if (recusaAlvo || !alvo) return recusaAlvo ?? fail("NOT_FOUND", "Usuário não encontrado.", 404);
+  if (alvo.emporio_role !== "financeiro") {
+    return fail("NOT_FINANCEIRO", "Só quem tem a função de financeiro recebe essas permissões. O dono sempre pode.", 409);
+  }
+  const texto = (l: string[]) => (l.length ? l.map((p) => ROTULO_DA_PERMISSAO[p] ?? p).join(", ") : "nenhuma");
+  const antes = PERMISSOES_FECHAMENTO.filter((p) => alvo.emporio_close_denied.includes(p));
+  if (antes.join("|") === negadas.join("|")) return ok({ id: userId, denied: negadas });
+
+  await db.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: userId }, data: { emporio_close_denied: negadas } });
+    await registrarNoHistorico(tx, ator, {
+      action: "equipe.permissoes_fechamento",
+      target_type: "usuario",
+      target_id: userId,
+      summary: `Mudou quem fecha e reabre o mês para ${alvo.name}`,
+      changes: [{ campo: "Não pode", antes: texto(antes), depois: texto(negadas) }],
+    });
+  });
+  return ok({ id: userId, denied: negadas });
 }
 
 /**

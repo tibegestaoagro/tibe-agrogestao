@@ -15,6 +15,7 @@ import { criarContaAReceberNaTx } from "@/lib/actions/emporio-receber";
 import { gravarContaAvulsaNaTx, validarContaAvulsa, RecusaDespesa, type CriarContaAvulsaInput } from "@/lib/actions/emporio-despesas";
 import { estornarBaixaNaTransacao } from "@/lib/actions/emporio-estornos";
 import { chaveDaLiquidacaoDeReceber, chavesDaLiquidacao } from "@/lib/emporio/chave-da-liquidacao";
+import { empresaDaLoja, guardaDoPeriodo } from "@/lib/emporio/fechamento";
 
 /**
  * Meu Empório, Documento Mestre 2b-2 (RF-FIN-042, C18): o lançamento direto, entrada ou saída de dinheiro que já
@@ -290,6 +291,14 @@ export async function lancarDiretoAction(
 
   try {
     const entryId = await runSerializableTenantTransaction(db, async (tx) => {
+      // C107: o dinheiro se move em `occurred_on` (financeiro) e, na saída, a despesa vence nesse mesmo dia
+      // (econômico). Mês fechado da empresa da loja recusa no campo da data, antes de gravar qualquer coisa.
+      const empresaDoLancamento = await empresaDaLoja(tx, lojaDoLancamento.id);
+      const fechado = await guardaDoPeriodo(tx, [
+        { companyId: empresaDoLancamento, data: data.data.instante(new Date()), tipo: "financeiro", field: "occurred_on" },
+        ...(entrada ? [] : [{ companyId: empresaDoLancamento, data: ped.dia, tipo: "economico" as const, field: "occurred_on" }]),
+      ]);
+      if (!fechado.ok) throw new RecusaDespesa(fechado);
       let nomeDoLugar = "gaveta";
       let id: string;
       if (entrada) {
@@ -416,9 +425,17 @@ export async function estornarLancamentoDiretoNaTx(
   chave: string,
   confirmar_saldo_negativo?: boolean,
 ): Promise<string> {
-  const e = await tx.financialEntry.findFirst({ where: { id: alvo.id }, select: { status: true, notes: true } });
+  const e = await tx.financialEntry.findFirst({ where: { id: alvo.id }, select: { status: true, notes: true, due_date: true } });
   if (!e || e.status === "cancelled") {
     throw new RecusaDespesa(fail("PAYMENT_ALREADY_REVERSED", "Esse lançamento já foi estornado.", 409, "entry_id"));
+  }
+  // C107: o estorno do dinheiro grava hoje (guarda dentro de `estornarBaixaNaTransacao`). Já cancelar a despesa direta
+  // tira o valor do resultado do mês em que ela vence: se esse mês tem o resultado fechado, recusa antes de gravar.
+  if (alvo.entry_type === "expense" && alvo.establishment_id && e.due_date) {
+    const fechado = await guardaDoPeriodo(tx, [
+      { companyId: await empresaDaLoja(tx, alvo.establishment_id), data: e.due_date, tipo: "economico", field: "entry_id" },
+    ]);
+    if (!fechado.ok) throw new RecusaDespesa(fechado);
   }
   const baixa = await tx.financialPayment.findFirst({
     where: { entry_id: alvo.id, amount: { gt: 0 }, reversed_at: null },

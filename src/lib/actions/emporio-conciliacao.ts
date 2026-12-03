@@ -3,12 +3,13 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, exigirUma } from "@/lib/emporio/papel";
-import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
+import { isSerializableConflict, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { diaIsoEmBrasilia, ehDataCalendario, periodoDeDatasEmSaoPaulo, somarDiasCalendario } from "@/lib/dia-calendario";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { descricaoDoMovimento } from "@/lib/actions/emporio-financeiro";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { lerOfx } from "@/lib/emporio/ofx";
+import { empresaDaConta, guardaDoPeriodo, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 
 /**
@@ -101,6 +102,8 @@ export async function importarOfxAction(
     return CONTA_NAO_ACHADA();
   }
 
+  // C109: importar só traz o que o banco diz (linhas e saldo informado do arquivo); nenhum dinheiro do Tibé muda, só carimbar muda.
+  semEfeitoNoPeriodo("importar o extrato não cria nem altera dinheiro: as linhas entram abertas, sem carimbo");
   const lido = lerOfx(conteudo);
   if (!lido.ok) return lido;
   const ofx = lido.data;
@@ -596,6 +599,12 @@ export async function confirmarParesAction(
           throw new RecusaDoPar(invalido(i, par.line_id, `a data de ${alvoTexto} está a mais de ${DIAS_DE_TOLERANCIA} dias da linha do extrato.`));
         }
 
+        // C107: casar carimba a linha do extrato e o movimento (ou a parcela): os dois dias de efeito entram na guarda.
+        const fechado = await guardaDoPeriodo(tx, [
+          { companyId: await empresaDaConta(tx, contaId), data: linhaDia, tipo: "financeiro", field: "pairs" },
+          { companyId: await empresaDaConta(tx, contaId), data: alvoDia, tipo: "financeiro", field: "pairs" },
+        ]);
+        if (!fechado.ok) throw new RecusaDoPar(fechado);
         const casou = await tx.emporioBankStatementLine.updateMany({
           where: { id: linha.id, status: "aberta", cash_movement_id: null, card_receivable_id: null },
           data: {
@@ -662,6 +671,22 @@ export async function desfazerParAction(
       if (linha.status === "aberta") {
         throw new RecusaDoPar(fail("LINE_OPEN", "Esta linha do extrato ainda está aberta: não há o que desfazer.", 409, "line_id"));
       }
+      // C107: desfazer um par tira o carimbo do movimento (ou da parcela); voltar uma ignorada a aberta não mexe em dinheiro.
+      if (linha.status === "ignorada") {
+        semEfeitoNoPeriodo("voltar a aberta uma linha ignorada não carimba nem desfaz carimbo de dinheiro");
+      } else {
+        const efeitos = [{ companyId: await empresaDaConta(tx, contaId), data: diaDoDate(linha.posted_on), tipo: "financeiro" as const, field: "line_id" }];
+        if (linha.cash_movement_id) {
+          const m = await tx.cashMovement.findFirst({ where: { id: linha.cash_movement_id }, select: { occurred_at: true } });
+          if (m) efeitos.push({ ...efeitos[0], data: diaIsoEmBrasilia(m.occurred_at) });
+        }
+        if (linha.card_receivable_id) {
+          const c = await tx.cardReceivable.findFirst({ where: { id: linha.card_receivable_id }, select: { effective_on: true } });
+          if (c) efeitos.push({ ...efeitos[0], data: diaDoDate(c.effective_on) });
+        }
+        const fechado = await guardaDoPeriodo(tx, efeitos);
+        if (!fechado.ok) throw new RecusaDoPar(fechado);
+      }
       const volta = { status: "aberta" as const, cash_movement_id: null, card_receivable_id: null, ignored_reason: null, matched_by_user_id: null, matched_at: null };
       const limpou = await tx.emporioBankStatementLine.updateMany({ where: { id, status: linha.status }, data: volta });
       if (limpou.count === 0) throw new RecusaDoPar(fail("PAIR_CONFLICT", "A linha do extrato mudou enquanto você desfazia. Recarregue e tente de novo.", 409, "line_id"));
@@ -712,6 +737,8 @@ export async function ignorarLinhaAction(
   const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
   if (motivo.length < 3 || motivo.length > 300) return fail("VALIDATION_ERROR", "Diga o motivo, de 3 a 300 caracteres.", 422, "reason");
 
+  // C109: ignorar só muda a situação da linha do extrato (do banco); nada é carimbado nem movimentado no Tibé.
+  semEfeitoNoPeriodo("ignorar uma linha do extrato não carimba nem movimenta dinheiro do Tibé");
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
       const linha = await tx.emporioBankStatementLine.findFirst({ where: { id, bank_account_id: contaId } });
@@ -862,6 +889,9 @@ export async function informarSaldoAction(
   }
 
   const criado = await db.$transaction(async (tx) => {
+    // C107: o dia do saldo informado é efeito financeiro (`balance_on`).
+    const fechado = await guardaDoPeriodo(tx as unknown as TenantTransactionClient, [{ companyId: await empresaDaConta(tx as unknown as TenantTransactionClient, conta.id), data, tipo: "financeiro", field: "balance_on" }]);
+    if (!fechado.ok) return fechado;
     const linha = await tx.emporioBankBalanceCheck.create({
       data: scoped({
         bank_account_id: conta.id,
@@ -881,6 +911,7 @@ export async function informarSaldoAction(
     });
     return linha;
   });
+  if ("ok" in criado) return criado;
   const [view] = await viewsDosSaldos(db, conta.id, [criado as unknown as LinhaDoSaldo]);
   return ok(view);
 }

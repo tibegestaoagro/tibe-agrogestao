@@ -33,6 +33,7 @@ import { MOTIVO_DEVOLUCAO_NAO_ESTORNA, recusaDeTituloEntreEmpresas, transferenci
 import { diferencas, dinheiro, registrarNoHistorico, type AcaoDoHistorico } from "@/lib/emporio/historico";
 import { campoFaltante, chequeIncompleto, lerCamposDoEmitente, NOME_DO_STATUS, ordenarCarteira, ROTULO_DO_CAMPO } from "@/lib/emporio/cheque";
 import { diaUtc, vencimentoEfetivo } from "@/lib/emporio/fiado";
+import { empresaDaConta, empresaDaLoja, escritaComDataDeHoje, guardaDoPeriodo, mesDe, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
 import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
@@ -811,6 +812,9 @@ export async function receberFiadoAction(
 
       const agora = new Date();
       const instante = data.data.instante(agora);
+      // C107: a baixa e o movimento caem na data de `received_on`; mês fechado da empresa da loja recusa.
+      const fechado = await guardaDoPeriodo(tx, [{ companyId: await empresaDaLoja(tx, loja.data.id), data: instante, tipo: "financeiro", field: "received_on" }]);
+      if (!fechado.ok) throw new RecusaCaixa(fechado);
       const feitas: RecebimentoView["parts"] = [];
       // Entrega 2a: a liquidação agrupa as baixas deste recebimento; a chave da operação é a mesma dela.
       const liquidacao = await tx.emporioSettlement.create({
@@ -1191,6 +1195,9 @@ export async function receberPorLinhas(
     const feito = await runSerializableTenantTransaction(db, async (tx) => {
       const leitor = tx as unknown as TenantPrismaClient;
       const instante = data.data.instante(new Date());
+      // C107: toda baixa do lote cai em `received_on`; mês fechado da empresa da loja recusa antes de gravar.
+      const fechado = await guardaDoPeriodo(tx, [{ companyId: await empresaDaLoja(tx, loja.data.id), data: instante, tipo: "financeiro", field: "received_on" }]);
+      if (!fechado.ok) throw new RecusaCaixa(fechado);
       const liquidacao = await tx.emporioSettlement.create({
         data: scoped({ kind: "receber" as const, occurred_at: instante, operation_key: chaveDaLiquidacaoDeReceber(chave), created_by_user_id: ator.id }),
       });
@@ -1580,6 +1587,7 @@ export async function criarContaAction(
 ): Promise<ActionResult<ContaView>> {
   const neg = await exigirUma(db, ator, ["conta", "dinheiro"], "criar uma conta bancária");
   if (neg) return neg;
+  semEfeitoNoPeriodo("cadastro de uma conta nova: nasce sem movimento");
   const nome = validarNomeDaConta(input?.name);
   if (!nome.ok) return nome;
   const banco = typeof input.bank === "string" && input.bank.trim() ? input.bank.trim() : null;
@@ -1668,6 +1676,8 @@ export async function editarContaAction(
 ): Promise<ActionResult<ContaView>> {
   const neg = await exigirUma(db, ator, ["conta", "dinheiro"], "mudar uma conta bancária");
   if (neg) return neg;
+  // A edição de cadastro sem troca de empresa não move dinheiro; a troca de empresa passa pela guarda, dentro da transação.
+  semEfeitoNoPeriodo("edita o cadastro da conta (nome, banco, PIX, arquivar); a troca de empresa tem a guarda própria abaixo");
   const atual = await db.bankAccount.findFirst({ where: { id }, include: { pix_establishments: { select: { establishment_id: true } } } });
   if (!atual) return NAO_ACHADO("Conta");
   if (input?.company_id !== undefined && input.company_id !== atual.company_id) {
@@ -1776,6 +1786,16 @@ export async function editarContaAction(
           const troca = await empresaParaTroca(tx as unknown as TxEmpresa, input.company_id);
           if (!troca.ok) throw new RecusaDeEmpresa(troca);
           if (troca.data !== atual.company_id) {
+            // C107: os movimentos da conta passam a contar para a empresa nova: o saldo de cada mês deles muda nas
+            // duas empresas. Um efeito por mês de movimento, para a antiga e para a nova.
+            const movs = await tx.cashMovement.findMany({ where: { bank_account_id: id }, select: { occurred_at: true } });
+            const meses = [...new Set(movs.map((m) => mesDe(m.occurred_at)))];
+            const empresas = [atual.company_id, troca.data].filter((x): x is string => !!x);
+            const fechado = await guardaDoPeriodo(
+              tx as unknown as TenantTransactionClient,
+              empresas.flatMap((companyId) => meses.map((mes) => ({ companyId, data: `${mes}-15`, tipo: "financeiro" as const, field: "company_id" }))),
+            );
+            if (!fechado.ok) throw new RecusaDeEmpresa(fechado);
             data.company_id = troca.data;
             const nomes = await tx.emporioCompany.findMany({
               where: { id: { in: [atual.company_id, troca.data].filter((x): x is string => !!x) } },
@@ -1840,6 +1860,7 @@ export async function definirContaPixAction(
 ): Promise<ActionResult<{ establishment_id: string; pix_bank_account_id: string | null }>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "definir a conta PIX da loja");
   if (neg) return neg;
+  semEfeitoNoPeriodo("escolhe a conta do PIX da loja: configuração, sem dinheiro");
   const loja = await acharLojaParaEscrita(db, ator, establishment_id);
   if (!loja.ok) return loja;
   let contaId: string | null = null;
@@ -2610,6 +2631,16 @@ export async function saldoInicialCaixaAction(
           ),
         );
       }
+      // C107: o saldo inicial entra na data informada; a empresa é a da loja (caixa ou gerência) ou a da conta.
+      const fechado = await guardaDoPeriodo(tx, [
+        {
+          companyId: contaId ? await empresaDaConta(tx, contaId) : await empresaDaLoja(tx, (lojaId ?? gerenciaId) as string),
+          data: quando,
+          tipo: "financeiro",
+          field: "occurred_at",
+        },
+      ]);
+      if (!fechado.ok) throw new RecusaCaixa(fechado);
       const mov = await tx.cashMovement.create({
         data: scoped({
           establishment_id: lojaId,
@@ -2738,6 +2769,7 @@ export async function definirRegraCartaoAction(
 ): Promise<ActionResult<RegraCartaoView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "definir a regra de cartão");
   if (neg) return neg;
+  semEfeitoNoPeriodo("regra de cartão (taxa e prazo) vale para vendas futuras; nada do passado muda");
   const loja = await acharLojaParaEscrita(db, ator, input?.establishment_id);
   if (!loja.ok) return loja;
   if (!(FORMAS_DE_CARTAO as readonly unknown[]).includes(input.kind)) {
@@ -2807,6 +2839,7 @@ export async function removerRegraCartaoAction(
   ator: Ator,
   id: string,
 ): Promise<ActionResult<{ id: string }>> {
+  semEfeitoNoPeriodo("encerra ou remove uma regra de cartão: configuração, sem dinheiro");
   let res = await removerTaxaAction(db, ator, id);
   if (!res.ok && res.code === "RATE_IN_USE") res = await removerTaxaAction(db, ator, id, { encerrar: true });
   if (!res.ok) return res;
@@ -2907,6 +2940,10 @@ export async function depositarChequeAction(
   if (!data.ok) return data;
   try {
     await db.$transaction(async (tx) => {
+      // C107: o depósito leva a data informada (`deposited_on`) e a conta escolhida; mês fechado da empresa da conta recusa.
+      const txGuarda = tx as unknown as TenantTransactionClient;
+      const fechado = await guardaDoPeriodo(txGuarda, [{ companyId: await empresaDaConta(txGuarda, conta.id), data: data.data.instante(new Date()), tipo: "financeiro", field: "deposited_on" }]);
+      if (!fechado.ok) throw new RecusaCaixa(fechado);
       const r = await tx.emporioCheck.updateMany({
         where: { id, status: { in: ["recebido", "reapresentado"] } },
         data: { status: "depositado", bank_account_id: conta.id, deposited_at: data.data.instante(new Date()), updated_by_user_id: ator.id },
@@ -2921,7 +2958,10 @@ export async function depositarChequeAction(
       });
     });
   } catch (err) {
-    if (err instanceof RecusaCaixa) return FORA_DE_ORDEM((await acharCheque(db, ator, id))?.status ?? "recebido");
+    if (err instanceof RecusaCaixa) {
+      if (err.recusa.ok === false && err.recusa.code === "PERIODO_FECHADO") return err.recusa;
+      return FORA_DE_ORDEM((await acharCheque(db, ator, id))?.status ?? "recebido");
+    }
     throw err;
   }
   return chequePorId(db, id);
@@ -2952,6 +2992,7 @@ export async function completarChequeAction(
   if (!achado) return NAO_ACHADO("Cheque");
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "completar o cheque", achado.establishment_id);
   if (neg) return neg;
+  semEfeitoNoPeriodo("completa os dados do cheque (número, banco, emitente, bom para): nenhum dinheiro se move");
 
   const dado = input ?? {};
   const informou = (v: unknown) => v !== undefined;
@@ -3103,6 +3144,9 @@ export async function compensarChequeAction(
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
       const agora = data.data.instante(new Date());
+      // C107: a compensação entra na conta na data informada (`cleared_on`); mês fechado da empresa da conta recusa.
+      const fechado = await guardaDoPeriodo(tx, [{ companyId: await empresaDaConta(tx, cheque.bank_account_id as string), data: agora, tipo: "financeiro", field: "cleared_on" }]);
+      if (!fechado.ok) throw new RecusaCaixa(fechado);
       const r = await tx.emporioCheck.updateMany({
         where: { id, status: "depositado" },
         data: { status: "compensado", cleared_at: agora, updated_by_user_id: ator.id },
@@ -3150,6 +3194,7 @@ export async function chequeDevolvidoTemporarioAction(
 ): Promise<ActionResult<ChequeView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "registrar a devolução temporária do cheque");
   if (neg) return neg;
+  semEfeitoNoPeriodo("devolução temporária: o cheque volta a ser reapresentado e nenhum dinheiro se move (o depósito nunca creditou o banco)");
   const cheque = await acharCheque(db, ator, id);
   if (!cheque) return NAO_ACHADO("Cheque");
   if (cheque.status !== "depositado") return FORA_DE_ORDEM(cheque.status);
@@ -3202,6 +3247,7 @@ export async function chequeVoltouAction(
 ): Promise<ActionResult<ChequeView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "marcar o cheque como devolvido");
   if (neg) return neg;
+  escritaComDataDeHoje(); // o estorno da baixa do cheque grava na data de hoje; a baixa original não é tocada (§6.7)
   const cheque = await acharCheque(db, ator, id);
   if (!cheque) return NAO_ACHADO("Cheque");
   if (cheque.status !== "recebido" && cheque.status !== "reapresentado" && cheque.status !== "depositado") return FORA_DE_ORDEM(cheque.status);
@@ -3265,6 +3311,7 @@ export async function chequeRepassadoVoltouAction(
 ): Promise<ActionResult<ChequeView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "registrar a devolução do cheque repassado");
   if (neg) return neg;
+  escritaComDataDeHoje(); // os dois estornos gravam na data de hoje; as baixas originais não são tocadas (§6.7)
   const cheque = await acharCheque(db, ator, id);
   if (!cheque) return NAO_ACHADO("Cheque");
   if (cheque.status !== "repassado") return FORA_DE_ORDEM(cheque.status);
@@ -3584,6 +3631,9 @@ export async function pagarBoletoAction(
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
       const agora = new Date();
+      // C107: o dinheiro entra na conta na data de `paid_on`; mês fechado da empresa da conta recusa.
+      const fechado = await guardaDoPeriodo(tx, [{ companyId: await empresaDaConta(tx, conta.id), data: data.data.instante(agora), tipo: "financeiro", field: "paid_on" }]);
+      if (!fechado.ok) throw new RecusaCaixa(fechado);
       const r = await tx.emporioBoleto.updateMany({
         where: { id, status: "aberto" },
         data: {
@@ -3634,6 +3684,7 @@ export async function boletoParaFiadoAction(
 ): Promise<ActionResult<BoletoView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mandar o boleto para o fiado");
   if (neg) return neg;
+  escritaComDataDeHoje(); // o estorno e a parcela extra do acordo gravam com a data de hoje (§6.7)
   const boleto = await acharBoleto(db, ator, id);
   if (!boleto) return NAO_ACHADO("Boleto");
   if (boleto.status !== "aberto") return BOLETO_FORA_DE_ORDEM(boleto.status);
@@ -4060,6 +4111,7 @@ export async function transferirCaixaAction(
 ): Promise<ActionResult<TransferenciaView>> {
   const negBase = await exigir(db, ator, "vendedor_da_loja", "transferir entre caixas");
   if (negBase) return negBase;
+  escritaComDataDeHoje(); // a transferência e a tarifa gravam sempre com a data de hoje
   const chave = String(input?.operation_key ?? "").trim();
   if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
 
@@ -4434,6 +4486,7 @@ export async function estornarTransferenciaAction(
 ): Promise<ActionResult<TransferenciaView>> {
   const negBase = await exigir(db, ator, "vendedor_da_loja", "estornar uma transferência");
   if (negBase) return negBase;
+  escritaComDataDeHoje(); // o estorno grava na data de hoje; os movimentos originais não são tocados (§6.7)
   const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
   if (!motivo) return fail("REASON_REQUIRED", "Diga o motivo do estorno.", 422, "reason");
   if (motivo.length > 300) return fail("VALIDATION_ERROR", "O motivo deve ter até 300 caracteres.", 422, "reason");
@@ -4590,6 +4643,7 @@ export async function conferirGavetaAction(
 ): Promise<ActionResult<ConferenciaView>> {
   const neg = await exigir(db, ator, "vendedor_da_loja", "conferir a gaveta");
   if (neg) return neg;
+  escritaComDataDeHoje(); // a contagem e a diferença gravam com o instante de agora
   const pedido = texto(input?.cash_register_id);
   let lojaId = texto(input?.establishment_id);
   if (pedido) {

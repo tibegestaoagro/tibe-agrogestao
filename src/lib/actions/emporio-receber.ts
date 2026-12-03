@@ -5,6 +5,7 @@ import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { exigirUma } from "@/lib/emporio/papel";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
+import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
@@ -219,6 +220,7 @@ export async function criarContaAReceberAction(
 ): Promise<ActionResult<ContaAReceberCriadaView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas contas a receber da loja");
   if (neg) return neg;
+  semEfeitoNoPeriodo("conta a receber avulsa é só um título: não move dinheiro, e o Resultado conta a despesa pelo vencimento, não a receita avulsa");
   if (!idOuNulo(input?.establishment_id)) return fail("VALIDATION_ERROR", "Escolha a loja.", 422, "establishment_id");
   const loja = await acharLojaParaEscrita(db, ator, input.establishment_id);
   if (!loja.ok) return { ...loja, field: "establishment_id" };
@@ -247,6 +249,7 @@ export async function cancelarContaAReceberAction(
 ): Promise<ActionResult<ContaAReceberCanceladaView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas contas a receber da loja");
   if (neg) return neg;
+  semEfeitoNoPeriodo("só cancela título a receber sem baixa viva: nenhum dinheiro se move");
   const entryId = idOuNulo(input?.entry_id);
   const alvo = entryId
     ? await db.financialEntry.findFirst({

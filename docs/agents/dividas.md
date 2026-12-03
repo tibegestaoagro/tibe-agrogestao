@@ -378,6 +378,46 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
   a seção 3 confere o `field` mas não a mensagem exata do principal incompleto e
   do "outro" sem bairro.
 
+### 5.45 Empório, Documento Mestre entrega 6a (fechamento financeiro): o que ficou para depois
+
+Triados em 03/12/2026 (juiz Sonnet 8/10, sem achado grave). Plano
+`2026-12-03-emporio-mestre-entrega-6a-fechamento-financeiro.md` (C104 a C113,
+Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
+
+- **A conferência 22 é catraca de texto e tem furos conhecidos.** Ela não vê
+  action escrita como arrow function (`export const xAction = async`: hoje não
+  existe nenhuma no Empório), aceita a guarda chamada sem ler o `.ok`, não sabe
+  em que ramo a marca está, não segue model por alias (`const c =
+  tx.cashMovement`) nem model fora da lista, e só confere arquivo que escreve
+  dinheiro direto: um `emporio-*.ts` que grava só por helper de `lib/emporio`
+  fica de fora. A limpeza de texto lê regex literal depois de `return` ou `=>`
+  como divisão, e a chamada transitiva casa `obj.metodo(` pelo nome. Inverter o
+  critério (todo arquivo com action de escrita) pede marcador em dezenas de
+  actions: fazer como catraca, numa entrega própria.
+- **Classificar e mover centro de custo** mexem no Resultado de meses passados
+  (o `valid_from` e o agrupamento) e ficam com `semEfeitoNoPeriodo` até a 6b
+  ligar a guarda econômica. O motivo no código já diz isso.
+- **Título do Empório sem loja e sem empresa passa pela guarda sem recusa**
+  (`empresaDoTitulo` devolve nulo e a lista de efeitos fica vazia). Em
+  produção não existe nenhum (conferido em 03/12); vale um `assert`.
+  `efeitosEconomicosDosTitulos` e o adiar também pulam em silêncio.
+- **Importar OFX grava o saldo do arquivo em mês fechado** (o brief manda
+  passar), e o saldo informado à mão é recusado. Decidir se o do OFX também
+  recusa.
+- Corridas de milissegundos: o retrato é montado fora da transação
+  serializável, e algumas guardas rodam em transação comum (carimbar,
+  depositar cheque, corrigir data).
+- O retrato lê os cheques pelo status de agora, não pelo do fim do mês.
+- `mesDe` lê um instante exato em 00:00:00.000Z como dia de calendário.
+- A `m175` caiu uma vez com erro do Prisma logo depois da `m174` e passou nas
+  três seguintes; causa não achada.
+- Tela: a nota ao pé e o manual citam a coluna Resultado, que some no celular;
+  o campo "Mês a fechar" abre selecionado; "1 movimento(s)" na pendência; a
+  marca 4 da figura do celular cobre uma letra; o desfazer antecipação recusa
+  no field `id`; a troca com sobra devolvida não tem caso de recusa na `m174`.
+- Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
+  celular, e a cor das pendências no painel.
+
 ### 5.44 Empório, Documento Mestre entrega 4c-3 (juros e multa automáticos): o que ficou para depois
 
 Triados em 03/12/2026 (juiz Sonnet 8,5/10, sem achado grave). Plano
