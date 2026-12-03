@@ -25,7 +25,7 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
 
 ## Estado atual
 
-- Atualizado em: 2026-12-02. **Frente em curso: Documento Mestre do Empório**
+- Atualizado em: 2026-12-03. **Frente em curso: Documento Mestre do Empório**
   (Agromax, 30/11; o `.docx` fica fora do git, em
   `docs/ajustes-financeiro-emporio/`, Q411). Desenho:
   [2026-11-30-emporio-financeiro-mestre-design.md](../superpowers/specs/2026-11-30-emporio-financeiro-mestre-design.md)
@@ -45,32 +45,33 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   2.103. Contas oficiais: Da Mata e Central do Milho; "Max Dias Agromax" em
   verificação pelo usuário.
 
-  **Entrega 4b (fluxo por dia e recorrentes): EM PRODUÇÃO desde 02/12**
-  (migração `20261202180000_emporio_fluxo_e_recorrentes` e merge `0b78a87a`,
-  autorizados; Vercel e CI verdes; suítes `m155` a `m157`; dívida 5.39).
-  **Entrega 5 (conciliação, OFX fictícios): EM PRODUÇÃO desde 02/12**
-  (migração `20261202190000_emporio_conciliacao` e merge `edd680ce`,
-  autorizados; dívida 5.40). 2.98: ficam as duas contas (4c dentro de cada uma).
-  **Disco C: (02/12):** temporários no D:; falta o usuário (Defender, pastas velhas).
-  **Termo "carimbo" fora da tela: EM PRODUÇÃO desde 02/12** (merge
-  `f13106a8`, autorizado; Vercel e CI verdes). Junto foram a limpeza da conta
-  do seed numa passada e o `TIBE_CHROME_PERFIL`.
-  **OFX real do Bradesco: EM PRODUÇÃO desde 02/12** (merge `afb50fc2`).
-  Respostas da Agromax de 02/12: dívidas 2.98 a 2.103 e spec §11.
-  **Entrega 4c-1 (entre empresas; Q414 a Q416): EM PRODUÇÃO desde 02/12**
-  (migrações `20261203115900` e `20261203120000` no Neon, merge commit
-  `00eac563`, autorizados; suítes `m161` a `m163`; dívida 5.41).
+  **EM PRODUÇÃO desde 02/12:** Entrega 4b (fluxo e recorrentes, merge
+  `0b78a87a`, dívida 5.39), Entrega 5 (conciliação, `edd680ce`, 5.40),
+  "carimbo" fora da tela (`f13106a8`), OFX real do Bradesco (`afb50fc2`) e
+  Entrega 4c-1 (entre empresas, `00eac563`, 5.41). 2.98: ficam as duas contas.
+  Respostas da Agromax de 02/12: dívidas 2.98 a 2.103 e spec §11. Disco C:
+  temporários no D:; falta o usuário (Defender, pastas velhas).
   **Entrega 4c-1b (A receber por título e importação da planilha de centros;
   Q421 a Q424): EM PRODUÇÃO desde 02/12** (migração
   `20261203130000_emporio_codigo_do_centro` aplicada no Neon, `migrate
   status` em dia, ensaio com ROLLBACK limpo, 86 lançamentos intactos; merge
-  commit `0529b5fc`; os três autorizados; CI e Vercel verdes). Suítes
-  `m164` a `m166`; roteiro `emporio-centros-e-titulos` 0 falha, sabotagem 8;
-  `test:all` 168/169 (só a `m121`); juiz 8/10; dívida 5.42. A Agromax importa pela tela.
-  **Próximo:** 4c-2 (encontro de contas; Q417 a Q420 decididas, plano a
-  escrever, reaproveita a tabela por título), 4c-3 (juros e multa
-  desligados), Entrega 6 e Entrega 7 (ordem do usuário). Agromax: confirma
-  loja "AGROMAX" e contas por CNPJ (ela mesma ajusta pelas telas, Q421).
+  commit `0529b5fc`; os três autorizados; CI e Vercel verdes; juiz 8/10; dívida 5.42).
+  **Entrega 4c-2 (encontro de contas; Q416 a Q420): PRONTA NA BRANCH
+  `ambiente-e-proximas`, falta a migração no Neon e o merge** (plano
+  `2026-12-02-emporio-mestre-entrega-4c2-encontro-de-contas.md`, C78 a C91;
+  commits `daef8d9a` a `41dca08f`). Migração
+  `20261203140000_emporio_encontro_de_contas` aplicada só no Docker; `migrate
+  status` no Neon mostra só ela pendente; script do ensaio com ROLLBACK
+  pronto no scratchpad (não rodado, espera autorização). Suítes `m167` a
+  `m169`; roteiro `emporio-encontro-de-contas` 0 falha (sabotagens: 5, 13 e
+  4); `test:all` 169/172 (`m121` do dia 3; `m130` e `m133` corrigidas
+  depois); juiz 7/10, achado do acordo corrigido; dívida 5.43.
+  **Ambiente (03/12):** `npm run dev:parar` (só o next dev desta pasta, apaga
+  `.next/dev`), liberado em `.claude/settings.json` e lembrado pelo
+  `guarda-contexto` antes do handoff (commit `140a5799`).
+  **Próximo:** autorização para ensaio, migração no Neon, merge e push da
+  4c-2; depois 4c-3 (juros e multa desligados), Entrega 6 e Entrega 7 (ordem
+  do usuário). Agromax: confirma loja "AGROMAX" e contas por CNPJ (Q421).
 - Em produção até 24/11 (e a frente de UX do Empório, ondas 1 a 7) (detalhe em `historico/2026-11.md`): lint zerado;
   decisões pendentes D1 a D7 (Q374 a Q386, `m129`); data da baixa (Q370 a
   Q373, `m127`); sobras sem a Agromax (`m128`); plano do GestãoClick A, B, C,
