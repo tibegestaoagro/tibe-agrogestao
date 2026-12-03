@@ -327,6 +327,17 @@ ir(RESULTADO_DO_MES)
 esperar(lambda: "Resultado de FE Loja" in texto_do_main() or "Resultado das suas lojas" in texto_do_main(), 90)
 confere("o aviso do retrato sumiu da aba Resultado", AVISO not in texto_do_main() and NOTA_DAS_LISTAS not in texto_do_main(), texto_do_main()[:300])
 
+# --- 11b. Previa que falha: o botao de confirmar fica desabilitado -------------------------------------------------
+passo("11b. Se a previa falha, o painel avisa e o botao de confirmar fica desabilitado")
+ir(FECHAMENTOS)
+esperar(lambda: "Fechar o resultado" in botoes_da_linha_do_mes(), 60)
+js("(() => { const f = window.fetch; window.fetch = (u, ...r) => String(u).includes('period-closes/preview') ? Promise.resolve(new Response(JSON.stringify({ error: { message: 'falha forcada pelo roteiro' } }), { status: 500, headers: { 'Content-Type': 'application/json' } })) : f(u, ...r); })()")
+confere("abre o painel Fechar o resultado com a previa forcada a falhar", clicar_na_linha_do_mes("Fechar o resultado"), texto_do_main()[:200])
+esperar(lambda: "Não consegui montar a prévia" in painel(), 60)
+confere("o painel avisa que nao montou a previa e diz como tentar de novo", "Não consegui montar a prévia" in painel() and "Feche e abra o painel de novo" in painel(), painel()[:400])
+confere("o botao de confirmar esta desabilitado", js("(() => { const d = document.querySelector('[role=dialog]'); const b = d && d.querySelector('button[type=submit]'); return !!b && b.disabled; })()") is True, painel()[-200:])
+ir(FECHAMENTOS)
+
 # --- 12. O Financeiro sem a permissao de fechar o resultado -------------------------------------------------------
 passo("12. Financeiro com 'Fechar o resultado' desmarcado nao ve o botao")
 ver_como_financeiro()
