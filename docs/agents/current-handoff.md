@@ -61,17 +61,24 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   no Neon). Suítes `m170` a `m172`; juiz 8,5/10; dívida 5.44. Nenhuma regra
   nasce gravada: a Agromax liga em Configurações › Juros e multa.
   **Entrega 6a (fechamento financeiro, guarda do período, quatro permissões;
-  Q429 a Q431): EM EXECUÇÃO (SDD)** desde 03/12, na branch
-  `ambiente-e-proximas`. Plano
-  `2026-12-03-emporio-mestre-entrega-6a-fechamento-financeiro.md` (C104 a
-  C113, 6 tarefas, commit do plano `317016ab`). Ledger em
-  `.superpowers/sdd/2026-12-03-emporio-mestre-entrega-6a-fechamento-financeiro/progress.md`
-  (fora do git): o ledger e o `git log` dizem qual tarefa está feita. Suítes
-  previstas `m173` a `m176`; migração `20261203160000_emporio_fechamento`.
-  **Próximo:** terminar a 6a (juiz Sonnet, `test:all`, autorização para
-  ensaio, migração, merge e push); depois 6b (econômico, retrato lido no
-  Resultado, C7), Entrega 7 e o juiz final em Opus 5.5. Agromax: confirma
-  loja "AGROMAX" e contas por CNPJ (Q421).
+  Q429 a Q431): PRONTA NA BRANCH** `ambiente-e-proximas` (plano
+  `2026-12-03-emporio-mestre-entrega-6a-fechamento-financeiro.md`, C104 a
+  C113; commits `da53c434` a `81f0f4ff`). As 6 tarefas revisadas; juiz
+  Sonnet 8/10, o achado de comportamento corrigido (`81f0f4ff`); dívida
+  5.45. Suítes `m173` a `m177`, conferência 22 do `check`, roteiro
+  `emporio-fechamento`. `test:all` 179/180 (só a `m121`, dívida 5.33).
+  Migração `20261203160000_emporio_fechamento` aplicada SÓ no Docker.
+  **Próximo:** pedir autorização para ensaio e migração no Neon, merge e
+  push; depois 6b (econômico, retrato lido no Resultado, C7; trocar o
+  marcador de classificar e mover centro pela guarda econômica), Entrega 7
+  e o juiz final em Opus 5.5. Agromax: confirma loja "AGROMAX" e contas por
+  CNPJ (Q421).
+  **Da Mata, estoque zerado em 03/12 (autorizado):** pedido da Laiza; saíram
+  470 movimentações, 67 produções e 124 linhas do Histórico de estoque e
+  produção, por `scripts/zerar-estoque-conta.ts` (`97768e7d`, impressão
+  digital das 45 tabelas que ficam). Ficaram o cadastro, os limites, as 2
+  vendas e todo o financeiro (a venda nº 1 é o teste de fiado, cheque e
+  conciliação da equipe). A Laiza lança o estoque inicial de novo.
 - Em produção até 24/11 (e a frente de UX do Empório, ondas 1 a 7) (detalhe em `historico/2026-11.md`): lint zerado;
   decisões pendentes D1 a D7 (Q374 a Q386, `m129`); data da baixa (Q370 a
   Q373, `m127`); sobras sem a Agromax (`m128`); plano do GestãoClick A, B, C,
