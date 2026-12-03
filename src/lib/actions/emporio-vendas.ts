@@ -1661,11 +1661,12 @@ async function gravarVenda(
   ator: Ator,
   p: Preparada,
   turno: TurnoResolvido,
-  extra: { exchange_return_id?: string | null; replaces_sale_id?: string | null } = {},
+  extra: { exchange_return_id?: string | null; replaces_sale_id?: string | null; sobra_devolvida_em_dinheiro?: boolean } = {},
 ): Promise<string> {
   // C107: a baixa e o movimento de dinheiro da venda caem em `sold_at` (a venda em fiado puro não move dinheiro, e o
   // efeito econômico dela fica para a 6b). Serve à venda, à edição (a nova nasce na data da antiga) e à troca.
-  if (p.troca > 0 || p.pagamentos.some((x) => x.kind !== "fiado")) {
+  // A troca devolve a sobra em dinheiro com `occurred_at` em `sold_at`: também é movimento de dinheiro.
+  if (p.troca > 0 || extra.sobra_devolvida_em_dinheiro || p.pagamentos.some((x) => x.kind !== "fiado")) {
     const fechado = await guardaDoPeriodo(tx, [
       { companyId: await empresaDaLoja(tx, p.loja.id), data: p.sold_at, tipo: "financeiro", field: "sold_at" },
     ]);
@@ -3338,7 +3339,8 @@ export async function trocarAction(
         creditoCent: rev.data.creditoCent,
         reason: motivo,
       });
-      await gravarVenda(tx, ator, prep.data, turno, { exchange_return_id: devolucaoId });
+      const sobraDaTrocaCent = rev.data.totalCent + rev.data.creditoCent - centavos(prep.data.troca);
+      await gravarVenda(tx, ator, prep.data, turno, { exchange_return_id: devolucaoId, sobra_devolvida_em_dinheiro: sobraDaTrocaCent > 0 });
       await registrarNoHistorico(tx, ator, {
         action: "venda.trocar",
         establishment_id: atual.establishment_id,

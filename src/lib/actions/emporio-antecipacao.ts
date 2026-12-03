@@ -273,12 +273,18 @@ export async function anteciparAction(
 
       // C107: a operação (a despesa do custo e a nova data das parcelas) cai em `operated_on`; mês fechado de
       // qualquer empresa das parcelas recusa antes de gravar.
-      const empresasDasParcelas = new Set<string>();
-      for (const lojaId of new Set(parcelas.map((p) => p.establishment_id))) empresasDasParcelas.add(await empresaDaLoja(tx, lojaId));
-      const fechado = await guardaDoPeriodo(
-        tx,
-        [...empresasDasParcelas].map((companyId) => ({ companyId, data: dia, tipo: "financeiro" as const, field: "operated_on" })),
-      );
+      // Também o dia de que o saldo sai (`effective_on` atual de cada parcela): a data antiga e a nova (C107).
+      const empresaDaLojaDaParcela = new Map<string, string>();
+      for (const lojaId of new Set(parcelas.map((p) => p.establishment_id))) empresaDaLojaDaParcela.set(lojaId, await empresaDaLoja(tx, lojaId));
+      const fechado = await guardaDoPeriodo(tx, [
+        ...[...new Set(empresaDaLojaDaParcela.values())].map((companyId) => ({ companyId, data: dia, tipo: "financeiro" as const, field: "operated_on" })),
+        ...parcelas.map((p) => ({
+          companyId: empresaDaLojaDaParcela.get(p.establishment_id) as string,
+          data: p.effective_on,
+          tipo: "financeiro" as const,
+          field: "receivable_ids",
+        })),
+      ]);
       if (!fechado.ok) throw new AbortarAntecipacao(fechado);
 
       const recusar = (msg: string) =>
@@ -457,10 +463,18 @@ export async function desfazerAntecipacaoAction(
 
       // C107: desfazer cancela a despesa do custo, que está no dia da operação (`operated_on`); se esse mês está
       // fechado, o financeiro dele não pode mudar.
-      const fechado = await guardaDoPeriodo(
-        tx,
-        await Promise.all([...lojas].map(async (lojaId) => ({ companyId: await empresaDaLoja(tx, lojaId), data: op.operated_on, tipo: "financeiro" as const, field: "id" }))),
-      );
+      // Também o dia para onde o saldo volta (`expected_on` de cada parcela): a data antiga e a nova (C107).
+      const empresaDaLojaDoDesfazer = new Map<string, string>();
+      for (const lojaId of lojas) empresaDaLojaDoDesfazer.set(lojaId, await empresaDaLoja(tx, lojaId));
+      const fechado = await guardaDoPeriodo(tx, [
+        ...[...empresaDaLojaDoDesfazer.values()].map((companyId) => ({ companyId, data: op.operated_on, tipo: "financeiro" as const, field: "id" })),
+        ...op.receivables.map((r) => ({
+          companyId: empresaDaLojaDoDesfazer.get(r.establishment_id) as string,
+          data: r.expected_on,
+          tipo: "financeiro" as const,
+          field: "id",
+        })),
+      ]);
       if (!fechado.ok) throw new AbortarAntecipacao(fechado);
 
       const marcada = await tx.cardAnticipation.updateMany({

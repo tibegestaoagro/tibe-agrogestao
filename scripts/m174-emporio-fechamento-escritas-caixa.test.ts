@@ -348,6 +348,63 @@ async function main() {
     check("transferência de caixa (sempre de hoje) passa", tr.ok, j(tr));
     const cf = await Cx.conferirGavetaAction(db, dono, { cash_register_id: turnoA.cash_register_id, counted: 0 });
     check("conferência da gaveta (sempre de hoje) passa", cf.ok, j(cf));
+
+    // ------------------------------------------------------------------ seção 9: trocar a empresa de uma conta
+    console.log("\nSeção 9: trocar a empresa de uma conta com movimento (Correção 1)");
+    const mesRetrasado = M.textoDoMes(M.somarMeses(atual, -2));
+    const contaComMov = await mkConta("Conta com movimento", empA.id);
+    await P.cashMovement.create({ data: { tenant_id: t.id, bank_account_id: contaComMov, direction: "entrada", origin: "lancamento_direto", amount: 10, occurred_at: meioDia(`${mesPassado}-10`) } });
+    const tc1 = await Cx.editarContaAction(db, dono, contaComMov, { company_id: empB.id });
+    check("trocar a conta (movimento em mês fechado da empresa antiga) de empresa: PERIODO_FECHADO em company_id", fechada(tc1, "company_id"), j(tc1));
+    check("e a conta segue na empresa A", (await P.bankAccount.findFirst({ where: { id: contaComMov } })).company_id === empA.id);
+    const contaDeB = await mkConta("Conta de B com movimento", empB.id);
+    await P.cashMovement.create({ data: { tenant_id: t.id, bank_account_id: contaDeB, direction: "entrada", origin: "lancamento_direto", amount: 10, occurred_at: meioDia(`${mesPassado}-10`) } });
+    const tc2 = await Cx.editarContaAction(db, dono, contaDeB, { company_id: empA.id });
+    check("trazer a conta (movimento em mês fechado da empresa nova) para a empresa A: PERIODO_FECHADO em company_id", fechada(tc2, "company_id"), j(tc2));
+    const contaAberta = await mkConta("Conta só em mês aberto", empA.id);
+    await P.cashMovement.create({ data: { tenant_id: t.id, bank_account_id: contaAberta, direction: "entrada", origin: "lancamento_direto", amount: 10, occurred_at: meioDia(`${mesRetrasado}-10`) } });
+    const tc3 = await Cx.editarContaAction(db, dono, contaAberta, { company_id: empB.id });
+    check("conta com movimento só em mês aberto troca de empresa: passa", tc3.ok && (await P.bankAccount.findFirst({ where: { id: contaAberta } })).company_id === empB.id, j(tc3));
+    const contaVazia = await mkConta("Conta sem movimento", empA.id);
+    const tc4 = await Cx.editarContaAction(db, dono, contaVazia, { company_id: empB.id });
+    check("conta sem movimento troca de empresa: passa", tc4.ok, j(tc4));
+    const tc5 = await Cx.editarContaAction(db, dono, contaComMov, { name: `Conta renomeada ${stamp}` });
+    check("renomear a conta com movimento em mês fechado (sem trocar de empresa) passa", tc5.ok, j(tc5));
+
+    // ------------------------------------------------------------------ seção 10: antecipação com os dois dias em meses diferentes
+    console.log("\nSeção 10: antecipação, o dia de onde o saldo sai e o dia para onde volta (Correção 1)");
+    const parcelaPrevistaPara = async (dia: string) => {
+      const v = await vendaNoBanco(lojaA);
+      const sp = await P.emporioSalePayment.create({ data: { tenant_id: t.id, sale_id: v.id, kind: "credito_vista", amount: 100, bank_account_id: contaA } });
+      const quando = new Date(`${dia}T00:00:00.000Z`);
+      return (await P.cardReceivable.create({
+        data: {
+          tenant_id: t.id, sale_id: v.id, sale_payment_id: sp.id, establishment_id: lojaA, bank_account_id: contaA, installment: 1, installments: 1,
+          gross_amount: 100, net_amount: 100, expected_on: quando, effective_on: quando, effective_net: 100,
+        },
+      })).id as string;
+    };
+    const diaAberto = meioDia(`${mesRetrasado}-20`);
+    const pcFechada = await parcelaPrevistaPara(`${mesPassado}-05`);
+    const an5 = await Ant.anteciparAction(db, dono, { receivable_ids: [pcFechada], operated_on: diaAberto, received_net: 95 });
+    check("antecipar em mês aberto uma parcela prevista para mês fechado: PERIODO_FECHADO em receivable_ids", fechada(an5, "receivable_ids"), j(an5));
+    check("e a parcela segue sem antecipação", (await P.cardReceivable.findFirst({ where: { id: pcFechada } })).anticipation_id === null);
+    const pcAberta = await parcelaPrevistaPara(`${mesRetrasado}-25`);
+    const an6 = await Ant.anteciparAction(db, dono, { receivable_ids: [pcAberta], operated_on: diaAberto, received_net: 95 });
+    check("antecipar em mês aberto uma parcela prevista para outro mês aberto: passa", an6.ok, j(an6));
+
+    // Desfazer: a antecipação nasce com o mês reaberto (dia aberto, parcela prevista para o mês fechado) e o mês fecha de novo.
+    await P.emporioPeriodClose.update({ where: { id: fechamentoA.id }, data: { reopened_at: new Date(), reopen_reason: "preparo do teste 10" } });
+    const pcVolta = await parcelaPrevistaPara(`${mesPassado}-06`);
+    const an7 = await Ant.anteciparAction(db, dono, { receivable_ids: [pcVolta], operated_on: diaAberto, received_net: 95 });
+    check("com o mês reaberto, antecipar a parcela prevista para o mês passado passa", an7.ok, j(an7));
+    await P.emporioPeriodClose.update({ where: { id: fechamentoA.id }, data: { reopened_at: null, reopen_reason: null } });
+    const idAn7 = an7.ok ? (an7.data as Dado).id : "";
+    const ds4 = await Ant.desfazerAntecipacaoAction(db, dono, idAn7);
+    check("desfazer em mês aberto (dia da operação aberto) uma parcela prevista para mês fechado: PERIODO_FECHADO em id", fechada(ds4, "id"), j(ds4));
+    check("e a antecipação segue de pé", (await P.cardAnticipation.findFirst({ where: { id: idAn7 } })).undone_at === null);
+    const ds5 = await Ant.desfazerAntecipacaoAction(db, dono, an6.ok ? (an6.data as Dado).id : "");
+    check("desfazer a antecipação toda em meses abertos passa", ds5.ok, j(ds5));
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));

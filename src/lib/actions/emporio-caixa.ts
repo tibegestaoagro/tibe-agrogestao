@@ -33,7 +33,7 @@ import { MOTIVO_DEVOLUCAO_NAO_ESTORNA, recusaDeTituloEntreEmpresas, transferenci
 import { diferencas, dinheiro, registrarNoHistorico, type AcaoDoHistorico } from "@/lib/emporio/historico";
 import { campoFaltante, chequeIncompleto, lerCamposDoEmitente, NOME_DO_STATUS, ordenarCarteira, ROTULO_DO_CAMPO } from "@/lib/emporio/cheque";
 import { diaUtc, vencimentoEfetivo } from "@/lib/emporio/fiado";
-import { empresaDaConta, empresaDaLoja, escritaComDataDeHoje, guardaDoPeriodo, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
+import { empresaDaConta, empresaDaLoja, escritaComDataDeHoje, guardaDoPeriodo, mesDe, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
 import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
@@ -1676,7 +1676,8 @@ export async function editarContaAction(
 ): Promise<ActionResult<ContaView>> {
   const neg = await exigirUma(db, ator, ["conta", "dinheiro"], "mudar uma conta bancária");
   if (neg) return neg;
-  semEfeitoNoPeriodo("edita o cadastro da conta (nome, banco, PIX, arquivar); nenhum movimento muda de data");
+  // A edição de cadastro sem troca de empresa não move dinheiro; a troca de empresa passa pela guarda, dentro da transação.
+  semEfeitoNoPeriodo("edita o cadastro da conta (nome, banco, PIX, arquivar); a troca de empresa tem a guarda própria abaixo");
   const atual = await db.bankAccount.findFirst({ where: { id }, include: { pix_establishments: { select: { establishment_id: true } } } });
   if (!atual) return NAO_ACHADO("Conta");
   if (input?.company_id !== undefined && input.company_id !== atual.company_id) {
@@ -1785,6 +1786,16 @@ export async function editarContaAction(
           const troca = await empresaParaTroca(tx as unknown as TxEmpresa, input.company_id);
           if (!troca.ok) throw new RecusaDeEmpresa(troca);
           if (troca.data !== atual.company_id) {
+            // C107: os movimentos da conta passam a contar para a empresa nova: o saldo de cada mês deles muda nas
+            // duas empresas. Um efeito por mês de movimento, para a antiga e para a nova.
+            const movs = await tx.cashMovement.findMany({ where: { bank_account_id: id }, select: { occurred_at: true } });
+            const meses = [...new Set(movs.map((m) => mesDe(m.occurred_at)))];
+            const empresas = [atual.company_id, troca.data].filter((x): x is string => !!x);
+            const fechado = await guardaDoPeriodo(
+              tx as unknown as TenantTransactionClient,
+              empresas.flatMap((companyId) => meses.map((mes) => ({ companyId, data: `${mes}-15`, tipo: "financeiro" as const, field: "company_id" }))),
+            );
+            if (!fechado.ok) throw new RecusaDeEmpresa(fechado);
             data.company_id = troca.data;
             const nomes = await tx.emporioCompany.findMany({
               where: { id: { in: [atual.company_id, troca.data].filter((x): x is string => !!x) } },
