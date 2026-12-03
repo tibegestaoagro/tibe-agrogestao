@@ -12,6 +12,12 @@
 #   6. As duas permissoes sao independentes (Fechar e Reabrir, cada uma pela sua): so Fechar negado ve Reabrir e nao ve Fechar;
 #      so Reabrir negado ve Fechar e nao ve Reabrir; com as duas, ve os dois
 #   7. Celular (390 px): a tela Fechamentos nao rola de lado
+#   Entrega 6b (fechamento economico, C120):
+#   8. Dono fecha o resultado do mes passado pela previa (resumo por loja e pendencias a vista)
+#   9. A aba Resultado do mes fechado mostra o aviso do retrato e a nota das listas; a do mes corrente nao
+#  10. Cancelar uma venda do mes fechado mostra a recusa (PERIODO_FECHADO) no painel
+#  11. Reabrir o resultado pede o motivo; o aviso some e o financeiro segue fechado
+#  12. O Financeiro com "Fechar o resultado" desmarcado nao ve o botao
 #
 # Valores no cabecalho do cenario: FE Banco recebe R$ 1.000,00 no dia 10 do mes passado (sem conferir); FE Maria
 # tem um fiado de R$ 200,00. O "mes passado" vem do relogio.
@@ -243,5 +249,95 @@ ir(FECHAMENTOS)
 esperar(lambda: MES_TEXTO in texto_do_main(), 60)
 confere("sem rolagem horizontal na pagina", js("document.documentElement.scrollWidth <= 390"), js("document.documentElement.scrollWidth"))
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
+
+# --- 8. Fechar o resultado pela previa (Entrega 6b, C120) ------------------------------------------------------------
+passo("8. Dono fecha o resultado do mes passado pela previa: resumo por loja e pendencias a vista")
+entrar("dono")
+ir(FECHAMENTOS)
+esperar(lambda: "Fechar o resultado" in botoes_da_linha_do_mes(), 60)
+confere("a linha do mes tem Fechar o resultado, e a frase de que nao estava disponivel sumiu", "Fechar o resultado" in botoes_da_linha_do_mes() and "ainda não está disponível" not in texto_do_main(), [botoes_da_linha_do_mes(), texto_do_main()[-200:]])
+confere("abre o painel Fechar o resultado", clicar_na_linha_do_mes("Fechar o resultado"), texto_do_main()[:200])
+esperar(lambda: "Resumo do mês" in painel(), 90)
+confere("o painel traz o titulo com o mes", ("Fechar o resultado de " + MES_TEXTO) in painel(), painel()[:200])
+confere("o resumo mostra a loja FE Loja com as vendas do mes (R$ 300,00)", "Loja: FE Loja" in painel() and "Vendas R$ 300,00" in painel(), painel()[:600])
+confere("o resumo traz margem, despesas fixas, perdas e resultado", all(x in painel() for x in ("Margem", "Despesas fixas", "Perdas", "Resultado R$")), painel()[:600])
+confere("as pendencias estao a vista e o painel avisa que nao impedem", "Pendências" in painel() and "não impedem" in painel(), painel()[-300:])
+confere("o fechamento do resultado confirma e fecha o painel", enviar_e_esperar_fechar(), painel()[:300])
+espera_a_linha_do_mes("Reabrir o resultado")
+confere("a linha passa a ter Reabrir o resultado e perde o Fechar o resultado", "Reabrir o resultado" in botoes_da_linha_do_mes() and "Fechar o resultado" not in botoes_da_linha_do_mes(), botoes_da_linha_do_mes())
+confere("a coluna Resultado diz Fechado por FE Dono", linha_do_mes().count("Fechado") >= 2 and linha_do_mes().count("por FE Dono") >= 2, linha_do_mes())
+
+# --- 9. A aba Resultado: o aviso do retrato ----------------------------------------------------------------------
+passo("9. A aba Resultado do mes fechado mostra o aviso do retrato; a do mes corrente nao")
+RESULTADO_DO_MES = "/emporio/estatisticas?aba=resultado&de=" + MES + "-01&ate=" + ultimo_do_passado.isoformat()
+RESULTADO_DE_HOJE = "/emporio/estatisticas?aba=resultado&de=" + primeiro_deste_mes.isoformat() + "&ate=" + HOJE
+AVISO = "está fechado (retrato de"
+NOTA_DAS_LISTAS = "Estas listas são calculadas agora; o quadro acima é o retrato do fechamento."
+ir(RESULTADO_DO_MES)
+esperar(lambda: "Resultado de FE Loja" in texto_do_main() or "Resultado das suas lojas" in texto_do_main(), 90)
+confere("o mes fechado mostra o aviso com o mes e quem fechou", ("O resultado de " + MES_TEXTO + " está fechado (retrato de") in texto_do_main() and "por FE Dono" in texto_do_main(), texto_do_main()[:400])
+confere("o aviso diz que os numeros nao mudam ate reabrir", "Estes números não mudam até alguém reabrir o mês." in texto_do_main(), texto_do_main()[:400])
+confere("embaixo das listas, a nota de que elas sao calculadas agora", NOTA_DAS_LISTAS in texto_do_main(), texto_do_main()[-300:])
+ir(RESULTADO_DE_HOJE)
+esperar(lambda: "Resultado de FE Loja" in texto_do_main() or "Resultado das suas lojas" in texto_do_main(), 90)
+confere("o mes corrente nao tem aviso nem a nota das listas", AVISO not in texto_do_main() and NOTA_DAS_LISTAS not in texto_do_main(), texto_do_main()[:300])
+
+# --- 10. Cancelar uma venda do mes fechado -----------------------------------------------------------------------
+passo("10. Cancelar uma venda do mes com o resultado fechado: a recusa aparece no painel")
+vendas_lista = (api("GET", "/api/v1/emporio/sales?per_page=100").get("body") or {}).get("data") or []
+id_da_venda = next((v["id"] for v in vendas_lista if v.get("customer_name") == "FE Joao"), "")
+confere("achou a venda do FE Joao (mes passado)", bool(id_da_venda), str(vendas_lista)[:200])
+ir("/emporio/vendas/" + id_da_venda)
+esperar(lambda: "Cancelar venda" in texto_do_main(), 60)
+
+
+def abrir_cancelar_venda(segundos=60):
+    fim_em = time.time() + segundos
+    while time.time() < fim_em:
+        if painel_aberto():
+            time.sleep(1)
+            return True
+        js("(() => { const b = Array.from(document.querySelectorAll('main button')).find(x => x.innerText.trim() === 'Cancelar venda'); if (b) b.click(); })()")
+        time.sleep(2)
+    return painel_aberto()
+
+
+confere("abre o painel Cancelar venda", abrir_cancelar_venda(), texto_do_main()[:200])
+preencher("Motivo", "Teste do fechamento do resultado")
+enviar_painel()
+recusa_da_venda = esperar(lambda: ("está fechado" in painel()) and painel(), 40)
+confere("a recusa diz que o resultado do mes esta fechado", bool(recusa_da_venda) and ("O resultado de " + MES_TEXTO) in painel(), painel()[:400])
+confere("o painel segue aberto", painel_aberto())
+
+# --- 11. Reabrir o resultado --------------------------------------------------------------------------------------
+passo("11. Reabrir o resultado pede o motivo, e o aviso some")
+ir(FECHAMENTOS)
+esperar(lambda: "Reabrir o resultado" in botoes_da_linha_do_mes(), 60)
+confere("abre o painel Reabrir o resultado", clicar_na_linha_do_mes("Reabrir o resultado"), texto_do_main()[:200])
+confere("o painel e o do resultado", ("Reabrir o resultado de " + MES_TEXTO) in painel(), painel()[:200])
+enviar_painel()
+sem_motivo_eco = esperar(lambda: erro_do_campo("Motivo"), 40)
+confere("sem motivo, a recusa fica embaixo do campo Motivo", bool(sem_motivo_eco) and "motivo" in sem_motivo_eco.lower(), sem_motivo_eco)
+preencher("Motivo", "Faltou lancar uma despesa fixa")
+confere("com motivo, reabre o resultado e fecha o painel", enviar_e_esperar_fechar(), painel()[:300])
+espera_a_linha_do_mes("Fechar o resultado")
+confere("o botao volta a Fechar o resultado, sem Reabrir o resultado", "Fechar o resultado" in botoes_da_linha_do_mes() and "Reabrir o resultado" not in botoes_da_linha_do_mes(), botoes_da_linha_do_mes())
+confere("o financeiro segue fechado (os dois tipos sao independentes)", "Reabrir" in botoes_da_linha_do_mes(), botoes_da_linha_do_mes())
+ir(RESULTADO_DO_MES)
+esperar(lambda: "Resultado de FE Loja" in texto_do_main() or "Resultado das suas lojas" in texto_do_main(), 90)
+confere("o aviso do retrato sumiu da aba Resultado", AVISO not in texto_do_main() and NOTA_DAS_LISTAS not in texto_do_main(), texto_do_main()[:300])
+
+# --- 12. O Financeiro sem a permissao de fechar o resultado -------------------------------------------------------
+passo("12. Financeiro com 'Fechar o resultado' desmarcado nao ve o botao")
+ver_como_financeiro()
+confere("controle: com a permissao, o Financeiro ve Fechar o resultado", "Fechar o resultado" in botoes_do_mes(MES), botoes_do_mes(MES))
+entrar("dono")
+negou_eco = api("PATCH", "/api/v1/emporio/team/" + id_do_fin + "/close-permissions", {"denied": ["fechar_economico"]})
+confere("o Dono nega so 'fechar o resultado'", negou_eco["status"] == 200 and negadas_do_financeiro() == ["fechar_economico"], str(negou_eco)[:200])
+ver_como_financeiro()
+confere("sem a permissao, o Financeiro NAO ve Fechar o resultado em mes nenhum", js("Array.from(document.querySelectorAll('main button')).filter(b => b.innerText.trim() === 'Fechar o resultado').length") == 0, [botoes_do_mes(MES), botoes_do_mes(MES_ANTERIOR)])
+confere("e segue vendo Fechar o financeiro no mes aberto", "Fechar o financeiro" in botoes_do_mes(MES_ANTERIOR), botoes_do_mes(MES_ANTERIOR))
+entrar("dono")
+api("PATCH", "/api/v1/emporio/team/" + id_do_fin + "/close-permissions", {"denied": []})
 
 fim()

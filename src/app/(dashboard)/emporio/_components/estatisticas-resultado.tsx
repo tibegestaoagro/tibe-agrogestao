@@ -13,6 +13,7 @@ import { ResultadoMes } from "./resultado-mes";
 import { ResultadoLojas } from "./resultado-lojas";
 import { ResultadoProdutos } from "./resultado-produtos";
 import { ResultadoMargemNegativa } from "./resultado-margem-negativa";
+import { ResultadoFechadoAviso, ResultadoListasCalculadasNota } from "./resultado-fechado-aviso";
 import { rotuloDoMes } from "./meses";
 import { pctBr } from "./formato";
 
@@ -88,6 +89,7 @@ export async function EstatisticasResultado({
       {aviso}
       {resultado.ok ? (
         <>
+          <ResultadoFechadoAviso r={resultado.data} mes={mes} />
           <ResultadoMes r={resultado.data} />
           {somada && resultado.data.stores && <ResultadoLojas lojas={resultado.data.stores} />}
         </>
@@ -96,6 +98,7 @@ export async function EstatisticasResultado({
       )}
       {produtos.ok && <ResultadoProdutos topSales={produtos.data.top_sales} topMargin={produtos.data.top_margin} />}
       {negativas.ok && <ResultadoMargemNegativa vendas={negativas.data} mostrarLoja={somada} />}
+      {resultado.ok && resultado.data.frozen.length > 0 && <ResultadoListasCalculadasNota />}
     </div>
   );
 }

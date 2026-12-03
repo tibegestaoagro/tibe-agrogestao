@@ -1723,7 +1723,7 @@ figura("juros-e-multa-receber", "jm", "/emporio/financeiro/receber", [
 # As figuras da Entrega 6a (fechamento do mes) saem de uma conta propria, montada por
 # scripts/_cenario-emporio-fechamento.ts (--nomes-do-manual): a sessao se chama 'fe'. Rodam sozinhas:
 # FIGURAS=fechamento-lista,fechamento-previa
-FIGURAS_DA_6A = ["fechamento-lista", "fechamento-previa"]
+FIGURAS_DA_6A = ["fechamento-lista", "fechamento-previa", "fechamento-resultado"]
 
 
 def estado_fechamento_lista():
@@ -1750,6 +1750,17 @@ def estado_fechamento_previa():
     time.sleep(1.2)
 
 
+def estado_fechamento_resultado():
+    """Abre a previa do resultado do mes passado (nada e gravado: a figura sai antes de confirmar)."""
+    esperar(lambda: js("!!document.querySelector('main tr[data-mes]')"), 90)
+    fim_em = time.time() + 60
+    while time.time() < fim_em and not painel_aberto():
+        js("(() => { const b = Array.from(document.querySelectorAll('main tbody button')).find(x => x.innerText.trim() === 'Fechar o resultado'); if (b) b.click(); })()")
+        esperar(painel_aberto, 4)
+    confere("fechamento-resultado: a previa chegou (Resumo do mes)", bool(esperar(lambda: "Resumo do mês" in (js("document.querySelector('[role=dialog]').innerText") or ""), 90)))
+    time.sleep(1.2)
+
+
 figura("fechamento-lista", "fe", "/emporio/financeiro/fechamentos", [
     (1, "M.TH('Financeiro')", "a coluna Financeiro"),
     (2, "M.B('Fechar o financeiro')", "o botao Fechar o financeiro"),
@@ -1762,6 +1773,12 @@ figura("fechamento-previa", "fe", "/emporio/financeiro/fechamentos", [
     (2, "M.S('Pendências')", "as pendencias"),
     (3, "document.querySelector('[role=dialog] button[type=submit]')", "o botao Fechar o mes"),
 ], estado=estado_fechamento_previa, hd=1000, hc=1500)
+
+figura("fechamento-resultado", "fe", "/emporio/financeiro/fechamentos", [
+    (1, "M.S('Resumo do mês')", "o resumo do mes"),
+    (2, "M.S('Pendências')", "as pendencias"),
+    (3, "document.querySelector('[role=dialog] button[type=submit]')", "o botao Fechar o resultado"),
+], estado=estado_fechamento_resultado, hd=1000, hc=1500)
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).

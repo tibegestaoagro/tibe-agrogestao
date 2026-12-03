@@ -15,10 +15,21 @@ const ORDEM = ["reason"] as const;
 const MOTIVO_MAX = 300;
 
 /** Reabre um mês fechado. O motivo é obrigatório e fica no Histórico. Um painel por linha, por isso o prefixo de id. */
-export function ReabrirMesForm({ closeId, mesTexto }: { closeId: string; mesTexto: string }) {
+export function ReabrirMesForm({
+  closeId,
+  mesTexto,
+  tipo = "financeiro",
+}: {
+  closeId: string;
+  mesTexto: string;
+  /** O que se reabre: o financeiro ou o resultado (a rota é a mesma). */
+  tipo?: "financeiro" | "economico";
+}) {
   const router = useRouter();
   const aviso = useAviso();
   const err = useErrosDeFormulario(ORDEM, `reabrir-${closeId}`);
+  const oQue = tipo === "economico" ? "o resultado" : "o financeiro";
+  const oQueMaiusculo = tipo === "economico" ? "Resultado" : "Financeiro";
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [motivo, setMotivo] = useState("");
@@ -36,7 +47,7 @@ export function ReabrirMesForm({ closeId, mesTexto }: { closeId: string; mesText
       err.doServidor(res);
       return;
     }
-    aviso.sucesso(`Financeiro de ${mesTexto} reaberto.`);
+    aviso.sucesso(`${oQueMaiusculo} de ${mesTexto} reaberto.`);
     setOpen(false);
     router.refresh();
   }
@@ -44,12 +55,16 @@ export function ReabrirMesForm({ closeId, mesTexto }: { closeId: string; mesText
   return (
     <FormSheet
       trigger={
-        <Button variant="outline" size="sm" aria-label={`Reabrir o financeiro de ${mesTexto}`}>
-          Reabrir
+        <Button variant="outline" size="sm" aria-label={`Reabrir ${oQue} de ${mesTexto}`}>
+          {tipo === "economico" ? "Reabrir o resultado" : "Reabrir"}
         </Button>
       }
-      title={`Reabrir o financeiro de ${mesTexto}`}
-      description="A escrita com data desse mês volta a valer. Fechar de novo grava um retrato novo, e o histórico guarda as duas linhas."
+      title={`Reabrir ${oQue} de ${mesTexto}`}
+      description={
+        tipo === "economico"
+          ? "O Resultado desse mês volta a ser calculado na hora, e a escrita que o muda volta a valer. Fechar de novo grava um retrato novo, e o histórico guarda as duas linhas."
+          : "A escrita com data desse mês volta a valer. Fechar de novo grava um retrato novo, e o histórico guarda as duas linhas."
+      }
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
