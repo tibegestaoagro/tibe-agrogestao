@@ -1402,11 +1402,95 @@ const PREFIXOS_DE_LEITURA = [
 ];
 
 /**
+ * Deixa so o CODIGO de um `.ts`, sem mudar o tamanho nem as quebras de linha: comentarios (de linha, inclusive de
+ * fim de linha, e de bloco) viram espaco, e o conteudo de strings e de texto fixo de template vira `x` (o espaco
+ * dentro dela continua espaco, para `""` e `"  "` seguirem distinguiveis de um motivo de verdade). Assim um
+ * marcador ou uma chamada citado num comentario ou num texto nao conta. `${ ... }` de template segue sendo codigo,
+ * e `//` dentro de string (uma URL) nao e comentario. Literal de regex e pulado por heuristica (vem depois de
+ * `( , = : [ ! & | ? { } ;` ou do inicio).
+ */
+export function limparCodigo(texto: string): string {
+  const saida = texto.split("");
+  const n = texto.length;
+  const brancos = (de: number, ate: number) => {
+    for (let k = de; k < ate; k++) if (texto[k] !== "\n") saida[k] = " ";
+  };
+  const enche = (de: number, ate: number) => {
+    for (let k = de; k < ate; k++) if (!/\s/.test(texto[k])) saida[k] = "x";
+  };
+  // Pilha dos templates abertos: cada nivel guarda quantas `{` do `${` ainda estao abertas.
+  const pilha: number[] = [];
+  let ultimo = "";
+  let i = 0;
+  const texto_do_template = () => {
+    const ini = i;
+    while (i < n && texto[i] !== "`" && !(texto[i] === "$" && texto[i + 1] === "{")) i += texto[i] === "\\" ? 2 : 1;
+    enche(ini, Math.min(i, n));
+    if (texto[i] === "`") {
+      i += 1;
+      ultimo = "`";
+    } else if (texto[i] === "$") {
+      i += 2;
+      pilha.push(1);
+      ultimo = "{";
+    }
+  };
+  while (i < n) {
+    const c = texto[i];
+    if (c === "/" && texto[i + 1] === "/") {
+      const ini = i;
+      while (i < n && texto[i] !== "\n") i += 1;
+      brancos(ini, i);
+    } else if (c === "/" && texto[i + 1] === "*") {
+      const ini = i;
+      const fim = texto.indexOf("*/", i + 2);
+      i = fim < 0 ? n : fim + 2;
+      brancos(ini, i);
+    } else if (c === '"' || c === "'") {
+      const ini = i + 1;
+      i += 1;
+      while (i < n && texto[i] !== c && texto[i] !== "\n") i += texto[i] === "\\" ? 2 : 1;
+      enche(ini, Math.min(i, n));
+      i += 1;
+      ultimo = c;
+    } else if (c === "`") {
+      i += 1;
+      texto_do_template();
+    } else if (c === "/" && (ultimo === "" || "(,=:[!&|?{};".includes(ultimo))) {
+      i += 1;
+      let classe = false;
+      while (i < n && texto[i] !== "\n" && (classe || texto[i] !== "/")) {
+        if (texto[i] === "\\") i += 1;
+        else if (texto[i] === "[") classe = true;
+        else if (texto[i] === "]") classe = false;
+        i += 1;
+      }
+      i += 1;
+      ultimo = "x";
+    } else {
+      if (pilha.length > 0 && c === "{") pilha[pilha.length - 1] += 1;
+      if (pilha.length > 0 && c === "}") {
+        pilha[pilha.length - 1] -= 1;
+        if (pilha[pilha.length - 1] === 0) {
+          pilha.pop();
+          i += 1;
+          texto_do_template();
+          continue;
+        }
+      }
+      if (!/\s/.test(c)) ultimo = c;
+      i += 1;
+    }
+  }
+  return saida.join("");
+}
+
+/**
  * A unidade das conferencias 19 e 22: as actions de escrita (`export function *Action`, fora dos prefixos de
  * leitura) cujo corpo NAO tem a marca, nem por chamada transitiva a outra funcao do mesmo arquivo.
  */
 function acoesDeEscritaSem(fonte: string, temAMarca: (corpo: string) => boolean): string[] {
-  const sem = removerComentarios(fonte);
+  const sem = limparCodigo(fonte);
   const corpos = new Map<string, string>();
   const inicios = [...sem.matchAll(/^(?:export\s+)?(?:async\s+)?function\s+(\w+)/gm)];
   inicios.forEach((m, i) => {
@@ -1638,7 +1722,8 @@ function conferirLancamentoComCentro() {
  * "Arquivo que escreve dinheiro": `emporio-*.ts` com `.create`, `.createMany`, `.update`, `.updateMany`,
  * `.upsert` ou `.delete*` em `financialEntry`, `financialPayment`, `cashMovement`, `cashTransfer`,
  * `emporioSettlement`, `emporioOffset`, `emporioCheck`, `emporioSale`, `emporioSaleReturn`, `emporioPurchase`,
- * `emporioBankStatementLine` ou `emporioBankBalanceCheck`, ou que chama `createLinkedEntry(`.
+ * `emporioBankStatementLine`, `emporioBankBalanceCheck`, `cardReceivable` ou `emporioSalePayment` (tambem `createManyAndReturn`
+ * e `updateManyAndReturn`), ou que chama `createLinkedEntry(` ou `$executeRaw`.
  * Sem linha de base: as Tasks 3 a 5 deixaram zero. Le so arquivos versionados.
  */
 const MODELOS_DE_DINHEIRO = [
@@ -1654,22 +1739,29 @@ const MODELOS_DE_DINHEIRO = [
   "emporioPurchase",
   "emporioBankStatementLine",
   "emporioBankBalanceCheck",
+  "cardReceivable",
+  "emporioSalePayment",
 ];
 
 export function arquivoEscreveDinheiro(fonte: string): boolean {
-  const sem = removerComentarios(fonte);
-  const escrita = new RegExp(`\\b(?:${MODELOS_DE_DINHEIRO.join("|")})\\.(?:create|createMany|update|updateMany|upsert|delete|deleteMany)\\s*\\(`);
-  return escrita.test(sem) || /\bcreateLinkedEntry\s*\(/.test(sem);
+  const sem = limparCodigo(fonte);
+  const escrita = new RegExp(
+    `\\b(?:${MODELOS_DE_DINHEIRO.join("|")})\\.(?:create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)\\s*\\(`,
+  );
+  return escrita.test(sem) || /\bcreateLinkedEntry\s*\(/.test(sem) || /\$executeRaw(?:Unsafe)?\b/.test(sem);
+}
+
+/** Alguma chamada de `semEfeitoNoPeriodo(` com motivo de verdade: `( )`, `("")` e `( "  " )` nao valem. */
+function temSemEfeitoComMotivo(corpo: string): boolean {
+  for (const m of corpo.matchAll(/\bsemEfeitoNoPeriodo\s*\(/g)) {
+    const depois = corpo.slice(m.index! + m[0].length);
+    if (!/^\s*(?:\)|(["'`])\s*\1)/.test(depois)) return true;
+  }
+  return false;
 }
 
 export function acoesDeEscritaSemGuardaDoPeriodo(fonte: string): string[] {
-  return acoesDeEscritaSem(
-    fonte,
-    (corpo) =>
-      /\b(?:guardaDoPeriodo|escritaComDataDeHoje)\s*\(/.test(corpo) ||
-      // o motivo de `semEfeitoNoPeriodo` precisa existir: sem argumento ou com texto vazio nao vale
-      /\bsemEfeitoNoPeriodo\s*\(\s*(?!\)|(["'`])\s*\1)/.test(corpo),
-  );
+  return acoesDeEscritaSem(fonte, (corpo) => /\b(?:guardaDoPeriodo|escritaComDataDeHoje)\s*\(/.test(corpo) || temSemEfeitoComMotivo(corpo));
 }
 
 function conferirGuardaDoPeriodo() {
@@ -1678,7 +1770,8 @@ function conferirGuardaDoPeriodo() {
   const ofensores: string[] = [];
   let total = 0;
   for (const rel of versionados()) {
-    if (!/^src\/lib\/actions\/emporio-[\w-]+\.ts$/.test(rel)) continue;
+    // `emporio-*.ts` em src/lib/actions e em qualquer subpasta dela (hoje so existe whatsapp-handlers, sem esse padrao).
+    if (!/^src\/lib\/actions\/(?:[\w-]+\/)*emporio-[\w-]+\.ts$/.test(rel)) continue;
     const full = join(RAIZ, rel);
     if (!existsSync(full)) continue;
     const fonte = readFileSync(full, "utf8");

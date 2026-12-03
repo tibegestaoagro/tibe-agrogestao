@@ -354,7 +354,7 @@ export async function moverCentroAction(
 ): Promise<ActionResult<CentroView>> {
   const neg = await exigir(db, ator, "dinheiro", "mover um centro de custo");
   if (neg) return neg;
-  semEfeitoNoPeriodo("mover o centro na árvore não muda a data nem o valor de nenhum lançamento");
+  semEfeitoNoPeriodo("mover não grava dinheiro do caixa nem muda data ou valor de lançamento; muda o agrupamento do Resultado de meses passados, que a guarda econômica (Entrega 6b) vai cobrir");
   if (!idTexto(input?.parent_id)) return fail("VALIDATION_ERROR", "Escolha para onde mover.", 422, "parent_id");
   const destinoId = input.parent_id;
 
@@ -519,7 +519,7 @@ export async function classificarCentroAction(
 ): Promise<ActionResult<CentroView>> {
   const neg = await exigir(db, ator, "dinheiro", "classificar um centro de custo");
   if (neg) return neg;
-  semEfeitoNoPeriodo("a classificação padrão do centro não grava dinheiro; só a exceção por lançamento tem data (sobrescreverClassificacaoAction guarda)");
+  semEfeitoNoPeriodo("classificar não grava dinheiro do caixa; o valid_from mexe no Resultado de meses passados, que a guarda econômica (Entrega 6b) vai cobrir");
   const desde = diaValido(input?.valid_from);
   if (!desde) return fail("VALIDATION_ERROR", "Informe a data de início (AAAA-MM-DD).", 422, "valid_from");
   const behavior = input.behavior ?? null;
