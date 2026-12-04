@@ -40,6 +40,14 @@ export async function EstatisticasEquilibrio({
   const complemento = lido(filtro.complemento);
   const objetivo = lido(filtro.objetivo);
   const objetivoPct = lido(filtro.objetivoPct);
+  // Digitado e ilegível não pode sumir em silêncio: o campo fica fora da conta e a página avisa.
+  const ilegiveis = (
+    [
+      ["o complemento", filtro.complemento, complemento],
+      ["o objetivo", filtro.objetivo, objetivo],
+      ["o percentual do objetivo", filtro.objetivoPct, objetivoPct],
+    ] as const
+  ).filter(([, texto, n]) => texto.trim() !== "" && n === undefined);
   const res = await lerEquilibrioAction(db, user, {
     scope: filtro.escopo,
     id,
@@ -62,6 +70,14 @@ export async function EstatisticasEquilibrio({
           Os números são os da DRE do mês. O complemento e o objetivo ficam só neste endereço: nada é gravado. O objetivo é sobre o resultado antes dos tributos.
         </p>
       </div>
+
+      {ilegiveis.length > 0 && (
+        <ul className="list-disc space-y-1 rounded-lg border border-atencao-tinta/30 bg-atencao-suave p-4 pl-8 text-sm text-atencao-tinta" data-eq-ilegiveis>
+          {ilegiveis.map(([nome]) => (
+            <li key={nome}>Não consegui ler {nome} no endereço; ele ficou de fora da conta.</li>
+          ))}
+        </ul>
+      )}
 
       {v.avisos.length > 0 && (
         <ul className="list-disc space-y-1 rounded-lg border border-atencao-tinta/30 bg-atencao-suave p-4 pl-8 text-sm text-atencao-tinta" data-eq-avisos>

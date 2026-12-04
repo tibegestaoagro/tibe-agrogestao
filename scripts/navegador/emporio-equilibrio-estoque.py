@@ -286,3 +286,12 @@ ir(ESTOQUE)
 esperar_o_estoque()
 confere("a pagina da aba Estoque nao rola de lado (as tabelas rolam por dentro)", js("document.documentElement.scrollWidth <= 390"), js("document.documentElement.scrollWidth"))
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
+
+passo("14. Objetivo ilegivel no endereco: a pagina avisa e o campo fica fora da conta")
+ir(EQ + "&objetivo=abc")
+confere("a aba carregou com objetivo=abc", esperar_o_equilibrio(), texto_do_main()[:300])
+aviso_ilegivel = js("(document.querySelector('main [data-eq-ilegiveis]') || { innerText: '' }).innerText") or ""
+confere("o aviso diz que nao leu o objetivo e que ele ficou de fora", "Não consegui ler o objetivo no endereço; ele ficou de fora da conta." in aviso_ilegivel, aviso_ilegivel)
+confere("sem objetivo na conta: nenhum valor de objetivo, e o equilibrio segue calculado", valor("objetivo") is None and valor("equilibrio") == "R$ 2.000,00", [valor("objetivo"), valor("equilibrio")])
+ir(EQ)
+confere("sem texto ilegivel, nenhum aviso de leitura", esperar_o_equilibrio() and js("!!document.querySelector('main [data-eq-ilegiveis]')") is False)

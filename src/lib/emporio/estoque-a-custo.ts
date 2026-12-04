@@ -81,10 +81,13 @@ export type EntradaDeTotal = {
 };
 
 export type TotalDeEstoque = IndicesSobreEstoque & {
-  value: number;
+  /** Nulo quando nenhuma linha do grupo tem valor (A17): só negativo e sem custo não é R$ 0,00. */
+  value: number | null;
   cmv: number;
   lucro_bruto: number;
   contribuicao: number;
+  /** CMV do período das linhas sem valor, que ficam fora do `cmv` acima. */
+  cmv_fora_do_valor: number;
   zerados: number;
   negativos: number;
   custo_ausente: number;
@@ -99,11 +102,17 @@ export function somarEstoque(linhas: EntradaDeTotal[]): TotalDeEstoque {
   let zerados = 0;
   let negativos = 0;
   let ausentes = 0;
+  let comValor = 0;
+  let cmvFora = 0;
   for (const l of linhas) {
     if (l.situacao === "negativo") negativos += 1;
     else if (l.situacao === "custo_ausente") ausentes += 1;
     // Só as linhas com valor entram: o número mostrado e o índice usam o mesmo conjunto.
-    if (l.valueCent === null) continue;
+    if (l.valueCent === null) {
+      cmvFora += l.cmvCent;
+      continue;
+    }
+    comValor += 1;
     valor += l.valueCent;
     cmv += l.cmvCent;
     lucro += l.lucroBrutoCent;
@@ -111,11 +120,12 @@ export function somarEstoque(linhas: EntradaDeTotal[]): TotalDeEstoque {
     if (l.situacao === "zerado") zerados += 1;
   }
   return {
-    value: valor / 100,
+    value: comValor === 0 ? null : valor / 100,
     cmv: cmv / 100,
     lucro_bruto: lucro / 100,
     contribuicao: contribuicao / 100,
-    ...indicesSobreEstoque(valor, cmv, lucro, contribuicao),
+    cmv_fora_do_valor: cmvFora / 100,
+    ...indicesSobreEstoque(comValor === 0 ? null : valor, cmv, lucro, contribuicao),
     zerados,
     negativos,
     custo_ausente: ausentes,

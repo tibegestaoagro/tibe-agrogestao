@@ -97,6 +97,15 @@ async function main() {
     ]);
     check("a soma deixa negativo e custo ausente fora do valor e os conta", tot.value === 50 && tot.negativos === 1 && tot.custo_ausente === 1 && tot.zerados === 1 && tot.cmv_sobre_estoque === 2, j(tot));
     check("a soma só traz CMV, lucro e contribuição das linhas com valor", tot.cmv === 100 && tot.lucro_bruto === 40 && tot.contribuicao === 30, j(tot));
+    check("o CMV das linhas fora do valor vai em cmv_fora_do_valor (24 + 7 = 31)", tot.cmv_fora_do_valor === 31, j(tot));
+    const soFora = Pure.somarEstoque([
+      { situacao: "negativo", valueCent: null, cmvCent: 2400, lucroBrutoCent: 600, contribuicaoCent: 500 },
+      { situacao: "custo_ausente", valueCent: null, cmvCent: 700, lucroBrutoCent: 300, contribuicaoCent: 200 },
+    ]);
+    check("grupo só com negativo e sem custo: value nulo (A17), nunca 0, e o CMV fica em cmv_fora_do_valor", soFora.value === null && soFora.cmv === 0 && soFora.cmv_fora_do_valor === 31 && soFora.negativos === 1 && soFora.custo_ausente === 1 && soFora.cmv_sobre_estoque === null, j(soFora));
+    const soZerado = Pure.somarEstoque([{ situacao: "zerado", valueCent: 0, cmvCent: 0, lucroBrutoCent: 0, contribuicaoCent: 0 }]);
+    check("grupo só com zerado: value 0 de verdade", soZerado.value === 0 && soZerado.zerados === 1 && soZerado.cmv_fora_do_valor === 0, j(soZerado));
+    check("grupo vazio: value nulo", Pure.somarEstoque([]).value === null);
 
     // ------------------------------------------------------------------ o mundo
     const from = diaAtras(29);
@@ -322,7 +331,7 @@ async function main() {
     const db2 = prismaForTenant(t2.id) as Dado;
     await runSerializableTenantTransaction(db2, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
     const r2 = await Res.lerEstoqueDoPeriodoAction(db2, { id: owner2.id, role: "OWNER" }, periodo);
-    check("outra conta não vê nada", r2.ok && r2.data.linhas.length === 0 && r2.data.sem_vendas.length === 0 && r2.data.total.value === 0, j(r2));
+    check("outra conta não vê nada", r2.ok && r2.data.linhas.length === 0 && r2.data.sem_vendas.length === 0 && r2.data.total.value === null, j(r2));
 
     // ------------------------------------------------------------------ rota
     console.log("\nSeção 8: a rota");

@@ -158,7 +158,7 @@ function Totais({ view }: { view: EstoqueDoPeriodoView }) {
                   {nome}
                 </TableCell>
                 <TableCell className={celula} data-col="valor">
-                  {reaisBr(t.value)}
+                  {t.value === null ? <Ausente texto="sem valor de estoque" /> : reaisBr(t.value)}
                 </TableCell>
                 <TableCell className={celula} data-col="cmv">
                   {reaisBr(t.cmv)}
@@ -186,6 +186,17 @@ function Totais({ view }: { view: EstoqueDoPeriodoView }) {
           })}
         </TableBody>
       </Table>
+      {linhas.some(({ t }) => t.cmv_fora_do_valor !== 0) && (
+        <ul className="space-y-0.5 text-sm text-texto-secundario" data-cmv-fora>
+          {linhas
+            .filter(({ t }) => t.cmv_fora_do_valor !== 0)
+            .map(({ chave, nome, t }) => (
+              <li key={chave} data-cmv-fora-de={chave}>
+                {nome}: CMV dessas linhas fora do total: {reaisBr(t.cmv_fora_do_valor)}
+              </li>
+            ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -199,6 +210,7 @@ function Selo({ l }: { l: LinhaDeEstoqueView }) {
 
 function Cobertura({ l }: { l: LinhaDeEstoqueView }) {
   if (l.coverage_days !== null) return <>{numeroBr(l.coverage_days)} dias</>;
+  if (l.sold_qty < 0) return <Ausente texto="sem base (devolução maior que a venda)" />;
   if (l.quantity > 0) return <Ausente texto="sem venda no período" />;
   return <Ausente texto="sem base" />;
 }
