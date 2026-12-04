@@ -33,7 +33,7 @@ function Corpo({ d }: { d: DadosDaEstatistica }) {
         {r.measure === "contribution"
           ? "Medida: contribuição (lucro bruto menos a despesa variável da venda)."
           : lucro
-            ? "Medida: lucro bruto (venda menos custo)."
+            ? "Medida: lucro bruto (venda menos dedução e custo)."
             : "Medida: faturamento."}{" "}
         {limitesPorExtenso(r.limits)}.{lucro && r.sem_deducoes ? ` Valores ${AVISO_SEM_DEDUCAO}.` : ""}
       </p>

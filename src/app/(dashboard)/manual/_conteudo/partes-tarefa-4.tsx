@@ -914,7 +914,7 @@ export function ParteDeEstatisticas() {
         paraQueServe="Ver os poucos produtos e clientes que fazem a maior parte das vendas, para cuidar do estoque, da promoção e do relacionamento."
         passos={[
           <>Na aba <strong>Vendas</strong>, escolha o período e a loja e veja a <strong>Curva ABC</strong>.</>,
-          <>Escolha <strong>Produtos</strong> ou <strong>Clientes</strong>, e a medida: <strong>Faturamento</strong>, <strong>Lucro (venda menos custo)</strong> ou <strong>Contribuição (lucro menos a despesa da venda)</strong>. Quem não vê o lucro não recebe a escolha da medida.</>,
+          <>Escolha <strong>Produtos</strong> ou <strong>Clientes</strong>, e a medida: <strong>Faturamento</strong>, <strong>Lucro bruto (venda menos dedução e custo)</strong> ou <strong>Contribuição (lucro menos a despesa da venda)</strong>. Quem não vê o lucro não recebe a escolha da medida.</>,
           <>A lista vem do maior para o menor. Com os limites de fábrica, <strong>A</strong> são os que, somados, chegam a 80% do total; <strong>B</strong>, os que levam de 80% a 95%; <strong>C</strong>, o resto. A frase no alto da curva diz os limites que valem (por exemplo, “A até 80%, B até 95%”): mude-os em <Link className="underline" href={`${B}/configuracoes#resultados`}>Configurações, seção Resultados</Link>.</>,
           <>No alto, o resumo diz quantos itens tem cada classe e quanto eles somam. A coluna <strong>Acumulado</strong> mostra até onde a soma chegou em cada linha.</>,
           <>Quem ficou com valor <strong>zero ou negativo</strong> (por exemplo, o produto vendido abaixo do custo, na medida Lucro ou Contribuição) não entra em A, B nem C: aparece no bloco <strong>Zero ou negativo</strong>, embaixo, fora do acumulado.</>,
@@ -1175,7 +1175,7 @@ export function ParteDeDre() {
           <>A comparação é sempre por mês inteiro. Com <strong>Safra</strong>, escolha a safra cadastrada em <Link className="underline" href={`${B}/configuracoes#resultados`}>Configurações, seção Resultados</Link>: a DRE conta os meses inteiros que ela toca, e a tela avisa quando a safra não começa no dia 1 ou não termina no último dia. Safra com mais de 12 meses a tela recusa: use o período livre.</>,
           <><strong>Outra empresa ou loja</strong> compara os mesmos meses de dois escopos, e só aparece para quem alcança todas as lojas. Escolha se é uma empresa ou uma loja e qual.</>,
           <>A tabela ganha as colunas <strong>Comparado</strong>, <strong>Variação R$</strong> (a base menos o comparado), <strong>Variação %</strong> (a variação sobre o comparado) e <strong>p.p.</strong> (a diferença, em pontos percentuais, da coluna de percentual). Em cima, a frase diz com o que a DRE foi comparada.</>,
-          <>O atalho <strong>Atalho: meses de uma safra</strong>, no filtro, preenche <strong>De</strong> e <strong>Até</strong> com os meses da safra que você escolher. Serve para ver a DRE da safra inteira sem escolher mês a mês.</>,
+          <>O atalho <strong>Atalho: meses de uma safra</strong>, no filtro, preenche <strong>De</strong> e <strong>Até</strong> com os meses da safra que você escolher. Serve para ver a DRE da safra inteira sem escolher mês a mês. A DRE vai até 12 meses: se a safra tiver mais, o atalho preenche os 12 primeiros e a tela avisa &quot;A safra tem mais de 12 meses: a DRE mostra os 12 primeiros.&quot;</>,
           <><strong>Exportar planilha</strong> baixa a DRE comparada, com as mesmas colunas.</>,
         ]}
         problemas={[

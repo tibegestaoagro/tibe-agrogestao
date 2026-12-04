@@ -130,7 +130,7 @@ export function CurvaAbcSecao({
             Faturamento
           </Link>
           <Link href={href(abcUrl, "lucro")} className={measure === "profit" ? ABA_ATIVA : ABA_INATIVA}>
-            Lucro (venda menos custo)
+            Lucro bruto (venda menos dedução e custo)
           </Link>
           <Link href={href(abcUrl, "contribuicao")} className={measure === "contribution" ? ABA_ATIVA : ABA_INATIVA}>
             Contribuição (lucro menos a despesa da venda)

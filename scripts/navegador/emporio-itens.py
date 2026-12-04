@@ -213,6 +213,7 @@ ir(CURVA + "&medida=contribuicao")
 confere("a curva carregou", esperar_a_curva(), texto_do_main()[:300])
 confere("o seletor de medida tem a Contribuicao", "Contribuição (lucro menos a despesa da venda)" in texto_do_main(), texto_do_main()[:400])
 limites = js("(document.querySelector('main [data-curva-limites]') || { innerText: '' }).innerText") or ""
+confere("a medida de lucro tem o rotulo 'Lucro bruto (venda menos dedução e custo)'", "Lucro bruto (venda menos dedução e custo)" in texto_do_main() and "Lucro (venda menos custo)" not in texto_do_main(), texto_do_main()[:400])
 confere("os limites aparecem lidos: A ate 80%, B ate 95%", "A até 80%, B até 95%" in limites, limites)
 bloco_n = (js("(() => { const b = document.querySelector('main [data-curva-bloco-n]'); return b ? b.innerText : ''; })()") or "").replace(NBSP, " ")
 confere("o bloco 'Zero ou negativo' existe e traz o IT Brinde", "Zero ou negativo" in bloco_n and "IT Brinde" in bloco_n, bloco_n[:300])
@@ -278,6 +279,31 @@ mes_ate_safra = hoje.strftime("%Y-%m")
 confere("a URL passa a ter os dois meses da safra", bool(esperar(lambda: ("mes_de=" + mes_de_safra) in js("location.search") and ("mes_ate=" + mes_ate_safra) in js("location.search"), 60)), js("location.search"))
 esperar_a_dre()
 confere("o titulo da DRE cobre os dois meses", " a " in (js("(document.querySelector('main [data-dre-titulo]') || { innerText: '' }).innerText") or ""), js("(document.querySelector('main [data-dre-titulo]') || { innerText: '' }).innerText"))
+
+
+def mes_com_deslocamento(n):
+    total = hoje.year * 12 + (hoje.month - 1) + n
+    return "%04d-%02d" % (total // 12, total % 12 + 1)
+
+
+ir(DRE)
+esperar_a_dre()
+confere("sem safra cortada, nao ha o aviso das 12 meses", js("!!document.querySelector('main [data-dre-safra-cortada]')") is False)
+confere("escolhe o atalho Safra IT Futura (tres meses, 14 meses a frente)", escolher("Atalho: meses de uma safra", "IT Futura") is True)
+futura_de, futura_ate = mes_com_deslocamento(14), mes_com_deslocamento(16)
+confere("a URL leva os tres meses da safra futura, e nao o primeiro mes da lista", bool(esperar(lambda: ("mes_de=" + futura_de) in js("location.search") and ("mes_ate=" + futura_ate) in js("location.search"), 60)), js("location.search"))
+esperar_a_dre()
+NOMES_DOS_MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+texto_de = (js("(document.getElementById('dre-mes-de') || { innerText: '' }).innerText") or "").lower()
+confere("o seletor De mostra o mes da safra futura (a opcao existe no Select)", NOMES_DOS_MESES[int(futura_de[5:]) - 1] in texto_de and futura_de[:4] in texto_de, texto_de)
+confere("a safra futura nao mostra o aviso das 12 meses", js("!!document.querySelector('main [data-dre-safra-cortada]')") is False)
+ir(DRE)
+esperar_a_dre()
+confere("escolhe o atalho Safra IT Longa (14 meses)", escolher("Atalho: meses de uma safra", "IT Longa") is True)
+longa_de, longa_ate = mes_com_deslocamento(-13), mes_com_deslocamento(-2)
+confere("a URL leva 12 meses: do primeiro mes da safra ate o decimo segundo", bool(esperar(lambda: ("mes_de=" + longa_de) in js("location.search") and ("mes_ate=" + longa_ate) in js("location.search"), 60)), js("location.search"))
+esperar_a_dre()
+confere("a safra longa mostra o aviso 'mais de 12 meses'", "A safra tem mais de 12 meses: a DRE mostra os 12 primeiros." in (js("(document.querySelector('main [data-dre-safra-cortada]') || { innerText: '' }).innerText") or ""), texto_do_main()[:300])
 ir(DRE)
 esperar_a_dre()
 confere("escolhe Comparar com Periodo anterior", escolher("Comparar com", "Período anterior") is True)

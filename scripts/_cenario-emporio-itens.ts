@@ -52,6 +52,8 @@ const N = process.argv.includes("--nomes-do-manual")
       brinde: "Brinde",
       adquirente: "Stone",
       safra: "Safra 2026",
+      safraFutura: "Safra 2028",
+      safraLonga: "Safra longa",
       fornecedor1: "Agro Fornecedor",
       fornecedor2: "Minerais do Sul",
     }
@@ -68,6 +70,8 @@ const N = process.argv.includes("--nomes-do-manual")
       brinde: "IT Brinde",
       adquirente: "IT Stone",
       safra: "IT Safra",
+      safraFutura: "IT Futura",
+      safraLonga: "IT Longa",
       fornecedor1: "IT Fornecedor Um",
       fornecedor2: "IT Fornecedor Dois",
     };
@@ -194,6 +198,24 @@ async function main() {
       ends_on: `${anoHoje}-${String(mesHoje).padStart(2, "0")}-${String(ultimoDiaDoMesDeHoje).padStart(2, "0")}`,
     }),
     "safra",
+  );
+
+  // Mais duas safras, para o atalho nos extremos: "IT Futura" (tres meses, comecando 14 meses depois do mes de hoje,
+  // bem alem da lista do seletor) e "IT Longa" (14 meses, terminando no mes de hoje: passa do limite de 12 da DRE).
+  const mesComDeslocamento = (n: number) => {
+    const total = anoHoje * 12 + (mesHoje - 1) + n;
+    return { ano: Math.floor(total / 12), mes: (total % 12) + 1 };
+  };
+  const primeiroDoMes = (m: { ano: number; mes: number }) => `${m.ano}-${String(m.mes).padStart(2, "0")}-01`;
+  const ultimoDoMes = (m: { ano: number; mes: number }) => `${m.ano}-${String(m.mes).padStart(2, "0")}-${String(new Date(Date.UTC(m.ano, m.mes, 0)).getUTCDate()).padStart(2, "0")}`;
+  const configuracoes = await import("@/lib/actions/emporio-configuracoes-resultado");
+  exigir(
+    await configuracoes.criarSafraAction(db, ator, { name: N.safraFutura, starts_on: primeiroDoMes(mesComDeslocamento(14)), ends_on: ultimoDoMes(mesComDeslocamento(16)) }),
+    "safra futura",
+  );
+  exigir(
+    await configuracoes.criarSafraAction(db, ator, { name: N.safraLonga, starts_on: primeiroDoMes(mesComDeslocamento(-13)), ends_on: ultimoDoMes(mesComDeslocamento(0)) }),
+    "safra longa",
   );
 
   // As duas compras, de fornecedores diferentes, depois das vendas.

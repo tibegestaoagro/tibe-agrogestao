@@ -418,6 +418,36 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.48 Empório, Documento Mestre entrega 7b (itens, ABC e comparações): o que ficou para depois
+
+Triados em 03/12/2026 (juiz Sonnet 8/10; o atalho Safra e o rótulo do lucro
+foram corrigidos na mesma entrega). Plano
+`2026-12-03-emporio-mestre-entrega-7b-itens-abc-comparacoes.md` (C128 a C134,
+Q436 a Q438).
+
+- **Desempenho:** a reposição e as opções de fornecedor da aba Itens leem
+  todas as compras dos produtos, de qualquer data, e reduzem em memória.
+- **Despesa ligada a venda fora do período** (frete ou taxa de uma venda
+  cancelada ou de outro mês) fica fora do item e fora de "não rateado", como na
+  DRE.
+- **Dedução no grupo:** basta uma linha sem dedução para o grupo e o total
+  saírem "não informado", descartando a dedução das empresas que têm (a mesma
+  regra do consolidado da DRE, 5.47).
+- **Curva ABC:** com o total menor ou igual a zero e itens positivos, os
+  positivos saem "C" com `classes` vazio (já era assim antes; a A21 não cobre o
+  caso). `emporio-relatorios.ts` e `emporio-itens.ts` se importam mutuamente,
+  sem risco hoje (só chamadas dentro de funções); mover
+  `carregarVendasDoPeriodo` para um módulo neutro.
+- **Roteiro `emporio-curva-abc` não roda:** o cenário
+  `_cenario-emporio-curva-abc.ts` falha com "Loja 1: Escolha a empresa"
+  (anterior à 7b, desde a empresa obrigatória da 1b).
+- Sem teste: na `m187`, a safra de outra conta, o mês fechado e o regime de
+  caixa na comparação, e a comparação com base de vários meses pela action;
+  na tela, "Outra empresa ou loja" com dado real e os papéis Gestor e
+  Financeiro na aba Itens.
+- Não visto por olho humano: a tabela larga da aba Itens e a DRE comparada no
+  celular, o aviso da safra longa e o seletor com a safra futura.
+
 ### 5.47 Empório, Documento Mestre entrega 7a (DRE e configurações neutras): o que ficou para depois
 
 Triados em 03/12/2026 (juiz Sonnet 8/10; os quatro achados que pediam código

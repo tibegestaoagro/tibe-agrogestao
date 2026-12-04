@@ -111,6 +111,7 @@ export async function EstatisticasDre({
   if (!res.ok) return <EmptyState titulo="Não foi possível calcular a DRE">{res.message}</EmptyState>;
   const view = res.data;
   const comparadas = new Map((comparacao?.linhas ?? []).map((l) => [l.key, l]));
+  const pctDoComparado = (key: string): number | null => comparacao?.comparado.lines.find((l) => l.key === key)?.pct ?? null;
   const colunas = comparacao ? 7 : 3;
 
   const podeAbrir = (linha: string) =>
@@ -186,7 +187,7 @@ export async function EstatisticasDre({
           </TableHeader>
           <TableBody>
             {linhasDoResultado.map((l) => (
-              <LinhaDaDre key={l.key} linha={l} abre={podeAbrir(l.key)} hrefDaLinha={hrefDaLinha} forte={LINHAS_DE_RESULTADO.has(l.key)} comp={comparacao ? comparadas.get(l.key) : undefined} />
+              <LinhaDaDre key={l.key} linha={l} abre={podeAbrir(l.key)} hrefDaLinha={hrefDaLinha} forte={LINHAS_DE_RESULTADO.has(l.key)} comp={comparacao ? comparadas.get(l.key) : undefined} pctComparado={pctDoComparado(l.key)} />
             ))}
             {entreEmpresas && (
               <>
@@ -195,7 +196,7 @@ export async function EstatisticasDre({
                     Fora do resultado
                   </TableCell>
                 </TableRow>
-                <LinhaDaDre linha={entreEmpresas} abre={podeAbrir(entreEmpresas.key)} hrefDaLinha={hrefDaLinha} forte={false} comp={comparacao ? comparadas.get(entreEmpresas.key) : undefined} />
+                <LinhaDaDre linha={entreEmpresas} abre={podeAbrir(entreEmpresas.key)} hrefDaLinha={hrefDaLinha} forte={false} comp={comparacao ? comparadas.get(entreEmpresas.key) : undefined} pctComparado={pctDoComparado(entreEmpresas.key)} />
               </>
             )}
           </TableBody>
@@ -244,6 +245,7 @@ function LinhaDaDre({
   hrefDaLinha,
   forte,
   comp,
+  pctComparado,
 }: {
   linha: DreLine;
   abre: boolean;
@@ -251,6 +253,8 @@ function LinhaDaDre({
   forte: boolean;
   /** A linha comparada; ausente quando a tela não compara. */
   comp?: LinhaComparada;
+  /** O percentual da mesma linha no período comparado: diz se a linha tem percentual quando só um lado o traz. */
+  pctComparado: number | null;
 }) {
   const naoInformado = <span className="font-normal italic text-texto-secundario">não informado</span>;
   const semBase = <span className="font-normal italic text-texto-secundario">sem base</span>;
@@ -321,7 +325,7 @@ function LinhaDaDre({
             {comp.var_pct !== null ? <span className="text-texto">{pctBr(comp.var_pct)}</span> : comp.var_valor === null ? naoInformado : semBase}
           </TableCell>
           <TableCell className="whitespace-nowrap text-right align-top text-texto-secundario" data-var-pp>
-            {comp.var_pp === null ? "" : `${NUMERO_PP.format(comp.var_pp)} p.p.`}
+            {comp.var_pp !== null ? `${NUMERO_PP.format(comp.var_pp)} p.p.` : linha.pct !== null || pctComparado !== null ? naoInformado : ""}
           </TableCell>
         </>
       )}

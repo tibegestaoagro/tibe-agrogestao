@@ -413,7 +413,7 @@ if s:
         pres.append(float(m.group(1).replace(",", ".")) if m else None)
     confere("curva: o resumo das classes soma exatamente 100,00%", len(res) == 3 and None not in pres and round(sum(p * 100 for p in pres)) == 10000, res)
     confere("curva: o resumo mostra o total em reais das classes (A, B e C: 30 no total)", "R$ 30,00" in " ".join(res) or "R$ 20,00" in " ".join(res), res)
-    confere("curva: o seletor de lucro aparece para o Dono (Faturamento e Lucro)", ["Faturamento", True] in s["abas"] and ["Lucro (venda menos custo)", False] in s["abas"], s["abas"])
+    confere("curva: o seletor de lucro aparece para o Dono (Faturamento e Lucro)", ["Faturamento", True] in s["abas"] and ["Lucro bruto (venda menos dedução e custo)", False] in s["abas"], s["abas"])
 else:
     confere("a secao 'Curva ABC' existe", False, caminho())
 

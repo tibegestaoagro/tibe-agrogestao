@@ -9,6 +9,12 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 
 const MESES_MAXIMOS = 12;
 
+/** Soma meses a um "AAAA-MM". */
+function somarMeses(aaaaMm: string, n: number): string {
+  const total = Number(aaaaMm.slice(0, 4)) * 12 + (Number(aaaaMm.slice(5, 7)) - 1) + n;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
+}
+
 const CHIP =
   "inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors sm:min-h-9 sm:px-3";
 const CHIP_ATIVO = "border-primaria-tinta bg-primaria text-sobre-primaria";
@@ -61,15 +67,26 @@ export function DreFiltro({
 
   const rotuloDoMes = (valor: string) => meses.find((m) => m.valor === valor)?.rotulo ?? valor;
 
-  /** O atalho "Safra": preenche De e Até com os meses que a safra toca, dentro da lista e do limite de 12 meses. */
+  /**
+   * O atalho "Safra": De e Até saem das datas da safra, sem depender da lista de meses (a página estende as opções para
+   * cobrir o período da URL). Safra de mais de 12 meses mostra os 12 primeiros, e a tela avisa.
+   */
+  const mesesDaSafra = (s: { starts_on: string; ends_on: string }) => {
+    const de = s.starts_on.slice(0, 7);
+    const fim = s.ends_on.slice(0, 7);
+    const limite = somarMeses(de, MESES_MAXIMOS - 1);
+    return { de, ate: fim < limite ? fim : limite, passaDoLimite: fim > limite };
+  };
   function preencherComSafra(id: string) {
     const s = safras.find((x) => x.id === id);
-    if (!s || meses.length === 0) return;
-    const i0 = Math.max(0, meses.findIndex((m) => m.valor >= s.starts_on.slice(0, 7)));
-    const achado = meses.findIndex((m) => m.valor > s.ends_on.slice(0, 7));
-    const i1 = Math.min(achado === -1 ? meses.length - 1 : achado - 1, i0 + MESES_MAXIMOS - 1);
-    ir({ mesDe: meses[i0].valor, mesAte: meses[Math.max(i0, i1)].valor });
+    if (!s) return;
+    const { de, ate } = mesesDaSafra(s);
+    ir({ mesDe: de, mesAte: ate });
   }
+  const safraCortada = safras.some((s) => {
+    const m = mesesDaSafra(s);
+    return m.passaDoLimite && m.de === atual.mesDe && m.ate === atual.mesAte;
+  });
 
   return (
     <div className="space-y-3 print:hidden" role="group" aria-label="Filtros da DRE">
@@ -304,6 +321,12 @@ export function DreFiltro({
           </>
         )}
       </div>
+
+      {safraCortada && (
+        <p role="status" className="text-sm text-atencao-tinta" data-dre-safra-cortada>
+          A safra tem mais de 12 meses: a DRE mostra os 12 primeiros.
+        </p>
+      )}
 
       <nav aria-label="Regime da DRE" className="flex flex-wrap items-center gap-2">
         {(["competencia", "caixa"] as const).map((r) => (
