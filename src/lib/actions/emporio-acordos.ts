@@ -13,7 +13,8 @@ import { dataBr } from "@/lib/emporio/datas";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
 import { encontroVivoDosTitulos, recusaTemEncontro } from "@/lib/emporio/encontro-trava";
-import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
+import { guardaDoPeriodo } from "@/lib/emporio/fechamento";
+import { efeitosEconomicosDosLancamentos } from "@/lib/emporio/entra-na-dre";
 
 /**
  * Meu Empório, financeiro, entrega 3: o acordo de fiado. Várias contas em aberto do cliente
@@ -178,7 +179,6 @@ export async function fazerAcordoAction(
 ): Promise<ActionResult<AcordoView>> {
   const neg = await exigir(db, ator, "acordo", "fazer acordo");
   if (neg) return neg;
-  semEfeitoNoPeriodo("o acordo só troca títulos a receber em aberto por parcelas novas: nenhum dinheiro se move e não há despesa");
 
   if (typeof customerId !== "string" || !customerId) return fail("NOT_FOUND", "Cliente não encontrado.", 404, "customer_id");
   const cliente = await db.emporioCustomer.findFirst({
@@ -221,6 +221,10 @@ export async function fazerAcordoAction(
       const hoje = hojeEmBrasilia();
       const valida = validarParcelas(parcelas, totalCent, hoje);
       if (!valida.ok) throw new RecusaAcordo(fail(valida.code, valida.message, 422, valida.field));
+      // C147: as origens saem do aberto (cancelam). A receita avulsa entre elas é lida pela DRE no mês do vencimento;
+      // a origem de venda e as parcelas do acordo ficam fora do predicado. Resultado fechado nesse mês recusa.
+      const fechado = await guardaDoPeriodo(tx, await efeitosEconomicosDosLancamentos(tx, origens.map((o) => o.id), "entry_ids"));
+      if (!fechado.ok) throw new RecusaAcordo(fechado);
 
       const agora = new Date();
       const lojaId = origens[0].establishment_id;
@@ -323,7 +327,6 @@ export async function desfazerAcordoAction(
 ): Promise<ActionResult<AcordoView>> {
   const neg = await exigir(db, ator, "acordo", "desfazer acordo");
   if (neg) return neg;
-  semEfeitoNoPeriodo("só desfaz acordo sem movimento (nenhuma parcela paga): devolve títulos em aberto, sem dinheiro");
 
   if (typeof acordoId !== "string" || !acordoId) return fail("NOT_FOUND", "Acordo não encontrado.", 404, "agreement_id");
   const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
@@ -359,6 +362,9 @@ export async function desfazerAcordoAction(
       });
       const parcelasIds = lancamentos.filter((l) => l.category === CATEGORIA_ACORDO).map((l) => l.id);
       const origensIds = lancamentos.filter((l) => l.category !== CATEGORIA_ACORDO).map((l) => l.id);
+      // C147: as origens VOLTAM ao aberto (estavam canceladas): a receita avulsa delas volta ao mês do vencimento.
+      const fechado = await guardaDoPeriodo(tx, await efeitosEconomicosDosLancamentos(tx, origensIds, "agreement_id", { reabre: true }));
+      if (!fechado.ok) throw new RecusaAcordo(fechado);
       await tx.financialEntry.updateMany({ where: { id: { in: parcelasIds } }, data: { status: "cancelled" } });
       await tx.financialEntry.updateMany({
         where: { id: { in: origensIds } },

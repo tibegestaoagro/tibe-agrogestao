@@ -5,7 +5,7 @@ import { decToNum } from "@/lib/serialize";
 import { exigirUma } from "@/lib/emporio/papel";
 import { CATEGORIA_TAXAS_CARTAO } from "@/lib/emporio/cartao";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
-import { ENTRA_NA_DRE_PELO_VENCIMENTO } from "@/lib/emporio/entra-na-dre";
+import { CHAVES_FORA_DAS_LINHAS as CHAVES_FORA_DAS_LINHAS_DA_DRE, ENTRA_NA_DRE_PELO_VENCIMENTO } from "@/lib/emporio/entra-na-dre";
 import { diaDoInstante, inicioDoMesInstante, lerMes, primeiroDia, somarMeses, textoDoMes, compararMeses, type MesCivil } from "@/lib/emporio/mes";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { apurarLoja } from "@/lib/actions/emporio-resultado";
@@ -47,16 +47,7 @@ const MAXIMO_DA_ORIGEM = 500;
  * `entre_empresas_*` (fora do resultado) e `diferenca_caixa_*` (a conferência entra pelas perdas do quadro e a
  * diferença de sangria e malote pelo fato `diferencaEntregaCent`).
  */
-const CHAVES_FORA_DAS_LINHAS = new Set([
-  "mercadorias",
-  "vendas",
-  "acordo",
-  "entre_empresas_receber",
-  "entre_empresas_pagar",
-  "devolucoes",
-  "diferenca_caixa_falta",
-  "diferenca_caixa_sobra",
-]);
+const CHAVES_FORA_DAS_LINHAS = new Set(CHAVES_FORA_DAS_LINHAS_DA_DRE);
 
 type Janela = { de: Date; ate: Date };
 const janelaDoMes = (mes: MesCivil): Janela => ({ de: inicioDoMesInstante(mes), ate: inicioDoMesInstante(somarMeses(mes, 1)) });

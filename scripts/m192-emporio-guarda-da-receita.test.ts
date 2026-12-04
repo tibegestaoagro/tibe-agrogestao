@@ -57,6 +57,7 @@ async function main() {
   const Ld = await import("@/lib/actions/emporio-lancamento-direto");
   const Dp = await import("@/lib/actions/emporio-despesas");
   const Vd = await import("@/lib/actions/emporio-vendas");
+  const Ac = await import("@/lib/actions/emporio-acordos");
   const { mesPorExtenso } = await import("@/lib/emporio/fechamento");
   const bcrypt = (await import("bcryptjs")).default;
   const hash = await bcrypt.hash(SENHA, 4);
@@ -148,6 +149,14 @@ async function main() {
     const rHoje = await receber({ due: hojeStr });
     if (!rHoje.ok) throw new Error(`receber de hoje de preparo: ${j(rHoje)}`);
     const idRecebivelDeHoje = rHoje.data.entries[0].id as string;
+    // O acordo de fiado (rodada de correção 1): origem avulsa vencida no mês que vai fechar, e outra de mês aberto.
+    const origemFechada = await receber({ due: diaDoMesPassado });
+    const origemAberta = await receber({ due: hojeStr });
+    const origemDoDesfazer = await receber({ due: diaDoMesPassado });
+    if (!origemFechada.ok || !origemAberta.ok || !origemDoDesfazer.ok) throw new Error("origens do acordo de preparo");
+    const parcelaFutura = (valor: number) => [{ due_date: new Date(Date.now() + 20 * DIA).toISOString().slice(0, 10), amount: valor }];
+    const acordoDoDesfazer = await Ac.fazerAcordoAction(db, dono, cli.id, { entry_ids: [origemDoDesfazer.data.entries[0].id], installments: parcelaFutura(100) });
+    if (!acordoDoDesfazer.ok) throw new Error(`acordo de preparo: ${j(acordoDoDesfazer)}`);
     const vFiado = await Vd.venderAction(db, dono, {
       operation_key: chave("venda"), establishment_id: loja, cash_register_id: turno.cash_register_id, customer_id: cli.id,
       items: [{ emporio_product_id: prod.data.id, presentation_id: pres.data.id, quantity: 2 }],
@@ -182,6 +191,22 @@ async function main() {
     const r5 = await saida(diaDoMesPassado);
     check("controle: a saída direta no mês fechado continua recusando", fechada(r5, "occurred_on"), j(r5));
 
+    console.log("\nO acordo de fiado tira a receita avulsa do mês (fazer) e a devolve (desfazer)");
+    const idOrigemFechada = origemFechada.ok ? origemFechada.data.entries[0].id : "";
+    const ac1 = await Ac.fazerAcordoAction(db, dono, cli.id, { entry_ids: [idOrigemFechada], installments: parcelaFutura(100) });
+    check("acordo sobre receita avulsa que vence no mês fechado: PERIODO_FECHADO em entry_ids", fechada(ac1, "entry_ids"), j(ac1));
+    check("e a origem segue pendente, fora de qualquer acordo", (await statusDe(idOrigemFechada)) === "pending");
+    const ac2 = await Ac.desfazerAcordoAction(db, dono, acordoDoDesfazer.data.id, { reason: "teste M192" });
+    check("desfazer o acordo cuja origem vence no mês fechado: PERIODO_FECHADO em agreement_id", fechada(ac2, "agreement_id"), j(ac2));
+    check("e o acordo segue vivo, com a origem cancelada", (await statusDe(origemDoDesfazer.ok ? origemDoDesfazer.data.entries[0].id : "")) === "cancelled");
+    const nFixas = await P.fixedExpenseTemplate.count({ where: { tenant_id: t.id } });
+    const fx2 = await Dp.criarDespesaFixaAction(db, dono, {
+      name: `Aluguel passado M192 ${stamp}`, amount: 500, due_day: 15, split_kind: "percentual", splits: [{ establishment_id: loja, value: 100 }],
+      kind: "receber", cost_center_id: receita, other_name: "Inquilino", starts_on: diaUtc(`${mesPassado}-01`),
+    } as Dado);
+    check("o recorrente a receber que nasce num mês de resultado fechado recusa (a ocorrência é do mês)", fechada(fx2, "starts_on"), j(fx2));
+    check("e nenhum modelo nem título ficou", (await P.fixedExpenseTemplate.count({ where: { tenant_id: t.id } })) === nFixas);
+
     console.log("\nA mesma escrita num mês aberto passa");
     const a1 = await receber({ due: hojeStr });
     check("conta a receber vencendo num mês aberto passa", a1.ok, j(a1));
@@ -191,6 +216,8 @@ async function main() {
     check("cancelar a conta a receber de um mês aberto passa", a3.ok && (await statusDe(idRecebivelDeHoje)) === "cancelled", j(a3));
     const a4 = await estornar(idEntradaDeHoje);
     check("estornar a entrada direta de um mês aberto passa", a4.ok && (await statusDe(idEntradaDeHoje)) === "cancelled", j(a4));
+    const a5 = await Ac.fazerAcordoAction(db, dono, cli.id, { entry_ids: [origemAberta.ok ? origemAberta.data.entries[0].id : ""], installments: parcelaFutura(100) });
+    check("acordo sobre receita avulsa de um mês aberto passa", a5.ok, j(a5));
 
     console.log("\nO recorrente a receber (a janela de edição vai do mês atual em diante)");
     const ed1 = await Dp.editarDespesaFixaAction(db, dono, idFixa, { amount: 600 } as Dado);
