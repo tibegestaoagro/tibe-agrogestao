@@ -13,10 +13,10 @@ import { regimeDaEmpresaNoMes } from "@/lib/actions/emporio-configuracoes-result
 import {
   carregarClassificador,
   lancamentoDaDre,
-  FORA_DE_LANCAMENTO_DA_VENDA,
   SELECAO_LANCAMENTO,
   type LinhaDeLancamentoBruta,
 } from "@/lib/actions/emporio-dre";
+import { FORA_DE_LANCAMENTO_DA_VENDA } from "@/lib/emporio/entra-na-dre";
 
 /**
  * Meu Empório, Entrega 7b (C128 a C131): as linhas apuradas de item e o resultado por item. Só leitura, calculado

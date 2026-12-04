@@ -1,0 +1,226 @@
+import "./_env-local";
+import { exigirBancoLocal } from "./_banco-local";
+
+exigirBancoLocal();
+
+/**
+ * M192: Módulo 39 (Empório), Documento Mestre, Entrega 7e, Task 1: a guarda do resultado fechado vale para a
+ * RECEITA (C146, C147). A DRE conta a receita pelo vencimento desde a Entrega 7a, então criar, cancelar e estornar
+ * receita com vencimento num mês de resultado fechado muda um número que já foi fechado.
+ * Roda: `npm run test:m192`
+ *
+ * Monta tudo com o mês passado ABERTO, fecha o resultado (econômico) do mês passado da empresa direto no banco e
+ * prova que a escrita de receita recusa PERIODO_FECHADO no campo da data, e que a mesma escrita num mês aberto passa.
+ * Fecha ainda o mês seguinte (a conta a receber de uma venda segue a C118) e o mês atual (o recorrente a receber).
+ */
+
+let falhas = 0;
+function check(nome: string, cond: boolean, detalhe?: string) {
+  if (cond) console.log(`  ✅ ${nome}`);
+  else {
+    falhas += 1;
+    console.log(`  ❌ ${nome}${detalhe ? ` -> ${detalhe}` : ""}`);
+  }
+}
+
+console.log("🔒 M192: Módulo 39 (Empório), Entrega 7e: a guarda do resultado fechado vale para a receita\n");
+
+const DIA = 86_400_000;
+const stamp = Date.now().toString(36);
+const SENHA = "SenhaForte#2026";
+const tenantIds: string[] = [];
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Dado = any;
+const j = (x: unknown) => JSON.stringify(x);
+let seq = 0;
+const chave = (p: string) => `m192-${p}-${stamp}-${(seq += 1)}`;
+const hojeStr = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
+const diaUtc = (dia: string) => new Date(`${dia}T00:00:00.000Z`);
+
+/** A recusa da guarda: 409 PERIODO_FECHADO no campo dado. */
+const fechada = (r: Dado, field: string) => r?.ok === false && r.code === "PERIODO_FECHADO" && r.status === 409 && r.field === field;
+
+async function main() {
+  (globalThis as unknown as { AsyncLocalStorage: unknown }).AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
+  const { prisma, prismaForTenant, scoped } = await import("@/lib/prisma");
+  const { runSerializableTenantTransaction } = await import("@/lib/financial");
+  const { papelDeFixture } = await import("./_emporio-papel");
+  const { abrirTurnoDeTeste } = await import("./_emporio-turno");
+  const E = await import("@/lib/emporio/estrutura");
+  const M = await import("@/lib/emporio/mes");
+  const Cat = await import("@/lib/actions/emporio-catalogo");
+  const Est = await import("@/lib/actions/emporio-estoque");
+  const Cli = await import("@/lib/actions/emporio-clientes");
+  const Cx = await import("@/lib/actions/emporio-caixa");
+  const Rc = await import("@/lib/actions/emporio-receber");
+  const Ld = await import("@/lib/actions/emporio-lancamento-direto");
+  const Dp = await import("@/lib/actions/emporio-despesas");
+  const Vd = await import("@/lib/actions/emporio-vendas");
+  const { mesPorExtenso } = await import("@/lib/emporio/fechamento");
+  const bcrypt = (await import("bcryptjs")).default;
+  const hash = await bcrypt.hash(SENHA, 4);
+  const P = prisma as Dado;
+
+  try {
+    // ------------------------------------------------------------------ o mundo
+    const atual = M.mesAtualEmBrasilia();
+    const mesPassado = M.textoDoMes(M.somarMeses(atual, -1));
+    const mesAtualTxt = M.textoDoMes(atual);
+    const mesSeguinte = M.textoDoMes(M.somarMeses(atual, 1));
+    const ultimoDia = new Date(Date.UTC(atual.ano, atual.mes - 1, 0)).getUTCDate();
+    const diaDoMesPassado = `${mesPassado}-${String(ultimoDia).padStart(2, "0")}`;
+
+    const t = await prisma.tenant.create({
+      data: { name: `M192 ${stamp}`, document: `M192${stamp}`.slice(0, 14), plan: "grupo", status: "trial", trial_ends_at: new Date(Date.now() + DIA) },
+    });
+    tenantIds.push(t.id);
+    await prisma.tenantProfile.create({ data: { tenant_id: t.id, profile_type: "emporio", active: true } });
+    await prisma.tenantFeature.create({ data: { tenant_id: t.id, feature_key: "emporio", enabled: true } });
+    await P.emporioSettings.upsert({
+      where: { tenant_id: t.id },
+      create: { tenant_id: t.id, fiado_due_days: 30, fiado_block_after_days: 365, fiado_default_limit: null, fiado_collection_message: null, payment_approval_limit: null },
+      update: {},
+    });
+    const empA = await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: "AGROMAX M192" } });
+    const u = await prisma.user.create({
+      data: { tenant_id: t.id, name: "M192 own", email: `m192-own-${stamp}@teste.local`, password_hash: hash, role: "OWNER", ...papelDeFixture("OWNER") },
+    });
+    const dono = { id: u.id as string, role: "OWNER" as const };
+    const db = prismaForTenant(t.id) as Dado;
+    await runSerializableTenantTransaction(db, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+
+    const l = await Cat.criarEstabelecimentoAction(db, dono, { name: `Loja A ${stamp}`, company_id: empA.id } as Dado);
+    if (!l.ok) throw new Error(`loja: ${j(l)}`);
+    const loja = l.data.id as string;
+    const c = await Cx.criarContaAction(db, dono, { name: `Conta A ${stamp}`, company_id: empA.id });
+    if (!c.ok) throw new Error(`conta: ${j(c)}`);
+    const conta = c.data.id as string;
+    await P.cashMovement.create({ data: { tenant_id: t.id, bank_account_id: conta, direction: "entrada", origin: "implantacao", amount: 100000, occurred_at: new Date(`${atual.ano - 1}-01-10T15:00:00.000Z`) } });
+    const receita = (await runSerializableTenantTransaction(db, (tx: Dado) => E.idDoCentroDeSistema(tx, "receitas_a_classificar"))) as string;
+    const despesa = (await runSerializableTenantTransaction(db, (tx: Dado) => E.idDoCentroDeSistema(tx, "a_classificar"))) as string;
+
+    // Para a venda (Review Focus 2): produto, preço, estoque, turno e um cliente de fiado.
+    await P.establishment.update({ where: { id: loja }, data: { area_m2: 100 } });
+    const cat = await db.productCategory.create({ data: scoped({ name: "M192 categoria" }) });
+    const prod = await Cat.criarProdutoEmporioAction(db, dono, { name: `M192 Ração ${stamp}`, category_id: cat.id, base_unit: "quilograma" });
+    if (!prod.ok) throw new Error(`produto: ${j(prod)}`);
+    const pres = await Cat.criarApresentacaoAction(db, dono, prod.data.id, { name: "Quilo", base_qty: 1, is_sealed_package: false });
+    if (!pres.ok) throw new Error(`apresentação: ${j(pres)}`);
+    const preco = await Cat.definirPrecoAction(db, dono, { establishment_id: loja, presentation_id: pres.data.id, price: 10 });
+    if (!preco.ok) throw new Error(`preço: ${j(preco)}`);
+    const imp = await Est.implantarEstoqueAction(db, dono, { establishment_id: loja, emporio_product_id: prod.data.id, sealed: [], loose_qty: 1000, unit_cost: 4 });
+    if (!imp.ok) throw new Error(`implantar: ${j(imp)}`);
+    const turno = await abrirTurnoDeTeste(db, dono, loja);
+    await Cli.garantirConsumidorFinal(db);
+    const cli = (await P.emporioCustomer.create({ data: { tenant_id: t.id, name: `M192 cli ${stamp}`, phone: "(65) 99999-1234" } })) as Dado;
+
+    const receber = (o: { due: string; valor?: number; issued?: string }) =>
+      Rc.criarContaAReceberAction(db, dono, {
+        establishment_id: loja, cost_center_id: receita, description: `Receita M192 ${(seq += 1)}`, amount: o.valor ?? 100,
+        issued_on: diaUtc(o.issued ?? o.due), parcelas: [{ amount: o.valor ?? 100, due_date: diaUtc(o.due) }], customer_id: cli.id,
+      } as Dado);
+    const entrada = (dia: string) =>
+      Ld.lancarDiretoAction(db, dono, {
+        operation_key: chave("ent"), nature: "entrada", establishment_id: loja, place: { bank_account_id: conta }, amount: 300, occurred_on: dia,
+        description: `Entrada M192 ${(seq += 1)}`, cost_center_id: receita, other_name: "Fulano",
+      } as Dado);
+    const saida = (dia: string) =>
+      Ld.lancarDiretoAction(db, dono, {
+        operation_key: chave("sai"), nature: "saida", establishment_id: loja, place: { bank_account_id: conta }, amount: 300, occurred_on: dia,
+        description: `Saída M192 ${(seq += 1)}`, cost_center_id: despesa, other_name: "Fulano",
+      } as Dado);
+    const estornar = (entryId: string) => Ld.estornarLancamentoDiretoAction(db, dono, { entry_id: entryId, reason: "teste M192", operation_key: chave("est") });
+    const cancelar = (entryId: string) => Rc.cancelarContaAReceberAction(db, dono, { entry_id: entryId, reason: "teste M192" });
+    const statusDe = async (id: string) => (await P.financialEntry.findFirst({ where: { id } })).status as string;
+    const totalDeLancamentos = () => P.financialEntry.count({ where: { tenant_id: t.id, related_module: "emporio" } }) as Promise<number>;
+
+    // ------------------------------------------------------------------ o que nasce ANTES do fechamento
+    const rAberta = await receber({ due: diaDoMesPassado });
+    if (!rAberta.ok) throw new Error(`receber de preparo: ${j(rAberta)}`);
+    const idRecebivel = rAberta.data.entries[0].id as string;
+    const dAberta = await entrada(diaDoMesPassado);
+    if (!dAberta.ok) throw new Error(`entrada de preparo: ${j(dAberta)}`);
+    const idEntradaDireta = (dAberta.data as Dado).entry_id as string;
+    const dHoje = await entrada(hojeStr);
+    if (!dHoje.ok) throw new Error(`entrada de hoje de preparo: ${j(dHoje)}`);
+    const idEntradaDeHoje = (dHoje.data as Dado).entry_id as string;
+    const rHoje = await receber({ due: hojeStr });
+    if (!rHoje.ok) throw new Error(`receber de hoje de preparo: ${j(rHoje)}`);
+    const idRecebivelDeHoje = rHoje.data.entries[0].id as string;
+    const vFiado = await Vd.venderAction(db, dono, {
+      operation_key: chave("venda"), establishment_id: loja, cash_register_id: turno.cash_register_id, customer_id: cli.id,
+      items: [{ emporio_product_id: prod.data.id, presentation_id: pres.data.id, quantity: 2 }],
+      payments: [{ kind: "fiado", amount: 20 }],
+    } as Dado);
+    if (!vFiado.ok) throw new Error(`venda de preparo: ${j(vFiado)}`);
+
+    // O recorrente a receber, na empresa, a partir do mês atual (manual, uma loja só).
+    const fx = await Dp.criarDespesaFixaAction(db, dono, {
+      name: `Aluguel M192 ${stamp}`, amount: 500, due_day: 15, split_kind: "percentual", splits: [{ establishment_id: loja, value: 100 }],
+      kind: "receber", cost_center_id: receita, other_name: "Inquilino",
+    } as Dado);
+    if (!fx.ok) throw new Error(`recorrente a receber: ${j(fx)}`);
+    const idFixa = (fx.data as Dado).id as string;
+
+    // ------------------------------------------------------------------ o resultado do mês passado fecha
+    await P.emporioPeriodClose.create({ data: { tenant_id: t.id, company_id: empA.id, month: mesPassado, kind: "economico", closed_at: new Date(), snapshot: {} } });
+
+    console.log("Review Focus 1: a receita num mês de resultado fechado");
+    const antes = await totalDeLancamentos();
+    const r1 = await receber({ due: diaDoMesPassado });
+    check("conta a receber vencendo no mês fechado: PERIODO_FECHADO no campo das parcelas", fechada(r1, "parcelas"), j(r1));
+    const r2 = await entrada(diaDoMesPassado);
+    check("entrada direta com data no mês fechado: PERIODO_FECHADO em occurred_on", fechada(r2, "occurred_on"), j(r2));
+    check("e nenhuma das duas gravou um lançamento", (await totalDeLancamentos()) === antes, `${antes} -> ${await totalDeLancamentos()}`);
+    const r3 = await cancelar(idRecebivel);
+    check("cancelar a conta a receber que vence no mês fechado: PERIODO_FECHADO em entry_id", fechada(r3, "entry_id"), j(r3));
+    check("e a conta segue pendente", (await statusDe(idRecebivel)) === "pending");
+    const r4 = await estornar(idEntradaDireta);
+    check("estornar a entrada direta do mês fechado: PERIODO_FECHADO em entry_id", fechada(r4, "entry_id"), j(r4));
+    check("e a entrada segue paga, sem estorno", (await statusDe(idEntradaDireta)) === "paid" && (await P.financialPayment.count({ where: { entry_id: idEntradaDireta, reversed_at: { not: null } } })) === 0);
+    const r5 = await saida(diaDoMesPassado);
+    check("controle: a saída direta no mês fechado continua recusando", fechada(r5, "occurred_on"), j(r5));
+
+    console.log("\nA mesma escrita num mês aberto passa");
+    const a1 = await receber({ due: hojeStr });
+    check("conta a receber vencendo num mês aberto passa", a1.ok, j(a1));
+    const a2 = await entrada(hojeStr);
+    check("entrada direta com data de um mês aberto passa", a2.ok, j(a2));
+    const a3 = await cancelar(idRecebivelDeHoje);
+    check("cancelar a conta a receber de um mês aberto passa", a3.ok && (await statusDe(idRecebivelDeHoje)) === "cancelled", j(a3));
+    const a4 = await estornar(idEntradaDeHoje);
+    check("estornar a entrada direta de um mês aberto passa", a4.ok && (await statusDe(idEntradaDeHoje)) === "cancelled", j(a4));
+
+    console.log("\nO recorrente a receber (a janela de edição vai do mês atual em diante)");
+    const ed1 = await Dp.editarDespesaFixaAction(db, dono, idFixa, { amount: 600 } as Dado);
+    check("com os meses dos títulos abertos, mudar o valor do recorrente passa", ed1.ok, j(ed1));
+    const fechaAtual = await P.emporioPeriodClose.create({ data: { tenant_id: t.id, company_id: empA.id, month: mesAtualTxt, kind: "economico", closed_at: new Date(), snapshot: {} } });
+    const ed2: Dado = await Dp.editarDespesaFixaAction(db, dono, idFixa, { amount: 700 } as Dado);
+    check("com o resultado do mês de um título fechado, mudar o valor do recorrente recusa em due_day", fechada(ed2, "due_day"), j(ed2));
+    check("e a recusa cita o mês atual", String(ed2.message ?? "").includes(mesPorExtenso(mesAtualTxt)), String(ed2.message));
+    await P.emporioPeriodClose.update({ where: { id: fechaAtual.id }, data: { reopened_at: new Date() } });
+
+    console.log("\nReview Focus 2: a conta a receber de venda segue a C118 (mês do sold_at), não o vencimento");
+    const diaDoTituloDaVenda = (await P.financialEntry.findFirst({ where: { related_id: (vFiado.data as Dado).id, related_module: "emporio", entry_type: "income" } }))?.due_date as Date | null;
+    const mesDoTitulo = diaDoTituloDaVenda ? diaDoTituloDaVenda.toISOString().slice(0, 7) : "";
+    check("o título da venda fiada vence depois do mês da venda", mesDoTitulo !== "" && mesDoTitulo !== mesAtualTxt, mesDoTitulo);
+    await P.emporioPeriodClose.create({ data: { tenant_id: t.id, company_id: empA.id, month: mesDoTitulo || mesSeguinte, kind: "economico", closed_at: new Date(), snapshot: {} } });
+    const cv = await Vd.cancelarVendaAction(db, dono, (vFiado.data as Dado).id, { reason: "teste M192" });
+    check("com o mês do vencimento fechado, cancelar a venda do mês aberto passa (a venda é pelo sold_at)", cv.ok, j(cv));
+
+  } finally {
+    for (const id of tenantIds.reverse()) {
+      await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));
+    }
+    await prisma.$disconnect();
+  }
+
+  console.log(falhas === 0 ? "\n✅ M192 (Módulo 39, Empório): a guarda da receita passou." : `\n❌ M192 (Módulo 39, Empório): ${falhas} afirmação(ões) falharam.`);
+  process.exit(falhas === 0 ? 0 : 1);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

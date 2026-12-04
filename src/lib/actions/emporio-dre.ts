@@ -5,6 +5,7 @@ import { decToNum } from "@/lib/serialize";
 import { exigirUma } from "@/lib/emporio/papel";
 import { CATEGORIA_TAXAS_CARTAO } from "@/lib/emporio/cartao";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
+import { ENTRA_NA_DRE_PELO_VENCIMENTO } from "@/lib/emporio/entra-na-dre";
 import { diaDoInstante, inicioDoMesInstante, lerMes, primeiroDia, somarMeses, textoDoMes, compararMeses, type MesCivil } from "@/lib/emporio/mes";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { apurarLoja } from "@/lib/actions/emporio-resultado";
@@ -158,11 +159,6 @@ export function lancamentoDaDre(e: LinhaDeLancamentoBruta, data: string, c: Clas
   };
 }
 
-export const FORA_DE_LANCAMENTO_DA_VENDA: Prisma.FinancialEntryWhereInput[] = [
-  { sale_variable_expense: { isNot: null } },
-  { category: { in: [CATEGORIA_FRETE, CATEGORIA_TAXAS_CARTAO] }, related_id: { not: null } },
-];
-
 async function fatosDaLoja(db: TenantPrismaClient, companyId: string, lojaId: string, mes: MesCivil, c: Classificador): Promise<FatosDaDre> {
   const janela = janelaDoMes(mes);
   const apuracao = await apurarLoja(db, lojaId, mes, janela);
@@ -198,11 +194,10 @@ async function fatosDaLoja(db: TenantPrismaClient, companyId: string, lojaId: st
         });
   const pelaData = await db.financialEntry.findMany({
     where: {
-      related_module: "emporio",
-      status: { not: "cancelled" },
-      establishment_id: lojaId,
-      due_date: { gte: primeiroDia(mes), lt: primeiroDia(somarMeses(mes, 1)) },
-      NOT: FORA_DE_LANCAMENTO_DA_VENDA,
+      AND: [
+        ENTRA_NA_DRE_PELO_VENCIMENTO,
+        { establishment_id: lojaId, due_date: { gte: primeiroDia(mes), lt: primeiroDia(somarMeses(mes, 1)) } },
+      ],
     },
     select: SELECAO_LANCAMENTO,
   });
