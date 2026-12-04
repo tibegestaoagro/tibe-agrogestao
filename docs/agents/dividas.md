@@ -418,6 +418,40 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.49 Empório, Documento Mestre entrega 7c (equilíbrio, estoque, cobertura e sem vendas): o que ficou para depois
+
+Triados em 04/12/2026 (juiz Sonnet 8/10; o total sem valor válido, o CMV fora
+do total, o aviso de valor ilegível no endereço e a frase da cobertura foram
+corrigidos na mesma entrega). Plano
+`2026-12-03-emporio-mestre-entrega-7c-equilibrio-e-estoque.md` (C135 a C140,
+Q439 a Q441).
+
+- **Unidade na folha de Produtos parados:** a coluna Estoque da folha A4 (e da
+  tabela "Sem vendas") sai sem a unidade, porque `SemVendasItem` não traz
+  `base_unit`. Campo aditivo, depois tela, folha e CSV.
+- **Desempenho:** `produtosSemVendas` lê toda a história de vendas concluídas
+  e de compras dos candidatos para achar a mais recente; um `_max` agrupado
+  resolve.
+- **Roteiro `emporio-ux-onda5` não roda:** o cenário
+  `_cenario-emporio-ux-onda5.ts` falha com "loja A: Escolha a empresa" (desde
+  a 1b). O cabeçalho do CSV de parados já está atualizado; quando o cenário
+  voltar, o "U5 Milheto" precisa de estoque implantado para seguir parado
+  (C139).
+- **Equilíbrio:** a linha `despesas_fixas` da DRE nula viraria fixas zero
+  (hoje a DRE de competência sempre dá número); `complement=` vazio na rota
+  vira 0; uma recusa da action (só por endereço digitado à mão) troca a aba
+  por um aviso genérico, sem a frase no campo.
+- **Estoque:** o custo unitário aparece com 4 casas e o valor usa o custo sem
+  arredondar, então quantidade x custo exibido pode não bater no centavo; a
+  folha A4 repete a formatação de `tabela-de-parados.tsx`.
+- Sem teste: venda cancelada no período não tira o produto de parados; o
+  roteiro não afirma o texto do cartão do Resultado no cenário ("já foi
+  batido"), só que ele não mostra os números da aba.
+- Não visto por olho humano: as abas Equilíbrio e Estoque no celular, os
+  selos de zerado, negativo e sem custo no tema escuro, a folha A4 de parados
+  com as oito colunas, e a marca 3 da figura `estoque-a-custo`, que encosta na
+  célula vizinha.
+
 ### 5.48 Empório, Documento Mestre entrega 7b (itens, ABC e comparações): o que ficou para depois
 
 Triados em 03/12/2026 (juiz Sonnet 8/10; o atalho Safra e o rótulo do lucro
