@@ -26,6 +26,8 @@ import { EstatisticasResultado } from "../_components/estatisticas-resultado";
 import { EstatisticasImprimir } from "../_components/estatisticas-imprimir";
 import { EstatisticasVisaoGeral } from "../_components/estatisticas-visao-geral";
 import { EstatisticasDre } from "../_components/estatisticas-dre";
+import { EstatisticasItens } from "../_components/estatisticas-itens";
+import type { FiltroDeItens } from "../_components/itens-endereco";
 import { DreFiltro } from "../_components/dre-filtro";
 import { EmpresaFiltro } from "../_components/empresa-filtro";
 import { opcoesDeMes } from "../_components/meses";
@@ -61,8 +63,34 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
     : "dia";
   const abc = um(sp.abc);
   const medida = um(sp.medida);
+  const filtroDosItens: FiltroDeItens = {
+    agrupar: um(sp.agrupar) === "categoria" ? "categoria" : "produto",
+    categoria: um(sp.categoria),
+    marca: um(sp.marca),
+    fornecedor: um(sp.fornecedor),
+    vendedor: um(sp.vendedor),
+    cliente: um(sp.cliente),
+    busca: um(sp.busca).trim(),
+  };
   const manter =
-    aba === "dinheiro" ? { agrupar: agruparPedido, empresa: um(sp.empresa) } : aba === "vendas" ? { abc, medida } : aba === "imprimir" ? { medida } : {};
+    aba === "dinheiro"
+      ? { agrupar: agruparPedido, empresa: um(sp.empresa) }
+      : aba === "vendas"
+        ? { abc, medida }
+        : aba === "imprimir"
+          ? { medida }
+          : aba === "itens"
+            ? {
+                empresa: um(sp.empresa),
+                agrupar: filtroDosItens.agrupar === "categoria" ? "categoria" : "",
+                categoria: filtroDosItens.categoria,
+                marca: filtroDosItens.marca,
+                fornecedor: filtroDosItens.fornecedor,
+                vendedor: filtroDosItens.vendedor,
+                cliente: filtroDosItens.cliente,
+                busca: filtroDosItens.busca,
+              }
+            : {};
 
   const hrefDaAba = (valor: string) => {
     const q = new URLSearchParams({ aba: valor });
@@ -79,6 +107,7 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
     { valor: "vendas", rotulo: "Vendas" },
     ...(pode(papel, "dinheiro") ? [{ valor: "dinheiro", rotulo: "Dinheiro" }] : []),
     { valor: "resultado", rotulo: "Resultado" },
+    { valor: "itens", rotulo: "Itens" },
     { valor: "dre", rotulo: "DRE" },
     { valor: "imprimir", rotulo: "Relatórios para imprimir" },
   ].map((a) => ({ ...a, href: hrefDaAba(a.valor) }));
@@ -89,7 +118,7 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
   // A empresa da URL só vale se a conta a tem; o fluxo de caixa a manda ao servidor como `company_id`.
   const alcanceTotal = (await lojasDoAtor(db, user)) === null;
   const { empresas: empresasDaConta, empresa } =
-    aba === "dinheiro" || aba === "dre" || (aba === "resultado" && alcanceTotal)
+    aba === "dinheiro" || aba === "dre" || ((aba === "resultado" || aba === "itens") && alcanceTotal)
       ? await lerEmpresaDaUrl(db, user, sp.empresa)
       : { empresas: [], empresa: "" };
 
@@ -152,6 +181,28 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
               empresa={empresa}
               caminho="/emporio/estatisticas"
               preservar={{ aba: "resultado", ...(periodoNaUrl ? { de: periodo.de, ate: periodo.ate } : {}) }}
+            />
+          ) : null
+        }
+      />
+    );
+  } else if (aba === "itens") {
+    conteudo = (
+      <EstatisticasItens
+        db={db}
+        user={user}
+        de={periodo.de}
+        ate={periodo.ate}
+        loja={loja}
+        empresa={loja ? "" : empresa}
+        filtro={{ ...filtroDosItens, de: periodo.de, ate: periodo.ate, empresa: loja ? "" : empresa }}
+        seletorDeEmpresa={
+          alcanceTotal && !loja ? (
+            <EmpresaFiltro
+              empresas={empresasDaConta}
+              empresa={empresa}
+              caminho="/emporio/estatisticas"
+              preservar={{ aba: "itens", ...(periodoNaUrl ? { de: periodo.de, ate: periodo.ate } : {}) }}
             />
           ) : null
         }
