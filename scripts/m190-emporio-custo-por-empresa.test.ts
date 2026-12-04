@@ -98,7 +98,24 @@ async function puras() {
       [...movs, mov("MOC", "venda", 1, 5)],
       new Map([["T1", { interna: true, final: true, received_at: em(10) }]]),
     );
-    check("no envio ainda não caiu (venda antes do recebimento: saldo 9 até lá, 7 no fim)", noEnvio.saldo === 7, String(noEnvio.saldo));
+    check("venda no meio do trânsito e perda no recebimento: saldo final 7", noEnvio.saldo === 7, String(noEnvio.saldo));
+  }
+
+  console.log("\nFoco 3 (instante): a perda cai no received_at, não no envio");
+  {
+    const t: Transf = new Map([["T3", { interna: true, final: true, received_at: em(10) }]]);
+    const r = custoMedioDaEmpresa(
+      [
+        mov("MOC", "compra", 10, 0, { unit_cost: 10 }),
+        mov("MOC", "transferencia_saida", 5, 2, { transfer_id: "T3", unit_cost: 10 }),
+        mov("BLOCO", "compra", 5, 5, { unit_cost: 40 }),
+        mov("BLOCO", "transferencia_entrada", 3, 10, { transfer_id: "T3", unit_cost: 10 }),
+      ],
+      t,
+    );
+    // compra de 5 a 40 sobre saldo 10 (o trânsito conta): 20; a perda de 2 só sai depois: saldo 13.
+    // Com a perda no envio, a compra pesaria sobre saldo 8 e o custo seria 280/13 (cerca de 21,54).
+    check("custo 20 e saldo 13", perto(r.custo_medio, 20) && r.saldo === 13, JSON.stringify(r));
   }
 
   console.log("\nTransferência com outra empresa");
