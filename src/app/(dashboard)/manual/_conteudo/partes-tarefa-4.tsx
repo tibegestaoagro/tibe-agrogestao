@@ -866,7 +866,7 @@ export function ParteDeEstatisticas() {
           },
           {
             quando: "Um produto não aparece em Produtos parados",
-            fazer: "Só entra o produto com preço na loja e que não está arquivado. Produto sem preço na loja fica de fora.",
+            fazer: "Só entra o produto com preço na loja, que não está arquivado e tem estoque positivo hoje. Produto sem preço na loja ou sem estoque fica de fora.",
           },
         ]}
       >
@@ -890,7 +890,9 @@ export function ParteDeEstatisticas() {
           o menor.
         </li>
         <li>
-          <strong>Produtos parados</strong>: têm preço na loja e não venderam nada no período. Com mais de uma loja, cada
+          <strong>Produtos parados</strong>: têm preço na loja, estoque positivo hoje e não venderam nada no período. Cada
+          linha traz o estoque, a última venda, os dias sem vender, a última compra, o custo unitário e o capital parado
+          (estoque vezes custo). Quem nunca vendeu aparece como <strong>Nunca vendeu</strong>. Com mais de uma loja, cada
           linha diz a loja.
         </li>
         <li>
@@ -1198,6 +1200,108 @@ export function ParteDeDre() {
         ]}
       >
         <Figura id="dre-comparada" />
+      </Tarefa>
+    </div>
+  );
+}
+
+export function ParteDeEquilibrio() {
+  return (
+    <div className="space-y-2">
+      <p>
+        A aba <strong>Equilíbrio</strong> fica depois da <strong>DRE</strong>, em <strong>Estatísticas</strong>. Ela diz quanto a loja
+        precisa vender no mês para cobrir as despesas fixas, quanto falta e quanto vender por dia. É do Gestor (só da loja dele), do
+        Gerente geral, do Financeiro e do Dono.
+      </p>
+      <Chamada tipo="saiba">
+        <p>
+          Os números são os da <strong>DRE</strong> do mês: despesas fixas, receita líquida e margem de contribuição. O cartão{" "}
+          <strong>Ponto de equilíbrio</strong>, da aba <strong>Resultado</strong>, faz uma conta rápida só com as despesas fixas do
+          quadro: a aba Equilíbrio usa a DRE inteira e aceita complemento e objetivo.
+        </p>
+      </Chamada>
+
+      <Subtitulo id="ler">Ler o equilíbrio do mês</Subtitulo>
+      <Tarefa
+        paraQueServe="Saber quanto precisa vender para não ter prejuízo no mês, quanto já falta e quanto vender por dia comercial."
+        passos={[
+          <>Abra <strong>Estatísticas</strong> e a aba <strong>Equilíbrio</strong>. Em <strong>Escopo</strong>, escolha <strong>Consolidada</strong>, <strong>Uma empresa</strong> ou <strong>Uma loja</strong>, e em <strong>Mês</strong>, o mês. Sem escolher, vale o mês de hoje.</>,
+          <>O quadro <strong>Realizado no mês</strong> traz as despesas fixas, o complemento, a receita líquida e a margem de contribuição do mês.</>,
+          <><strong>Receita líquida de equilíbrio</strong> é quanto precisa entrar para a margem cobrir as despesas fixas e o complemento. <strong>Falta vender</strong> é a diferença para o que já foi vendido.</>,
+          <>O complemento é um valor a mais para cobrir, que você digita em <strong>Complemento</strong>. Para ver o que precisa vender para um lucro, digite o <strong>Objetivo em R$</strong> ou o <strong>Objetivo em % da receita líquida</strong> e clique em <strong>Calcular</strong>. Com os dois, vale o que pedir mais venda, e a tela diz qual manda.</>,
+          <><strong>Dias comerciais restantes</strong> conta os dias da semana comercial até o fim do mês, com hoje, sem os feriados de Configurações. <strong>Precisa vender por dia</strong> é o que falta dividido por esses dias.</>,
+        ]}
+        problemas={[
+          {
+            quando: "A tela diz que a margem não comporta o lucro",
+            fazer: "O objetivo em porcentagem é igual ou maior que a margem de contribuição: por mais que venda, a conta não fecha. O equilíbrio continua calculado. Diminua o objetivo.",
+          },
+          {
+            quando: "Em vez de um valor aparece “não informado” ou “sem margem no mês”",
+            fazer: <>É de propósito: o sistema não escreve R$ 0,00 no lugar do que não sabe. Falta lançar a dedução sobre a venda ou haver venda no mês. Veja <Link className="underline" href={`${B}/configuracoes#resultados`}>Configurações, seção Resultados</Link>.</>,
+          },
+          {
+            quando: "Em vez da venda por dia aparece uma frase",
+            fazer: "O mês já terminou ou não restam dias comerciais. Escolha o mês em curso para ver a venda por dia.",
+          },
+        ]}
+      >
+        <Figura id="equilibrio-quadro" />
+      </Tarefa>
+      <Chamada tipo="dica">
+        <p>
+          O complemento e o objetivo ficam só no endereço da página: nada é gravado. Copie o endereço para mostrar a mesma conta a outra pessoa.
+        </p>
+      </Chamada>
+    </div>
+  );
+}
+
+export function ParteDeEstoqueACusto() {
+  return (
+    <div className="space-y-2">
+      <p>
+        A aba <strong>Estoque</strong> fica depois de <strong>Itens</strong>, em <strong>Estatísticas</strong>. Ela mostra quanto vale o
+        estoque a custo, quanto dele se vendeu no período e quantos dias dura. É do Gestor (só da loja dele), do Gerente geral, do Financeiro e do Dono. Para
+        contar, perder ou repor, use a parte <Link className="underline" href={`${B}/estoque`}>Estoque</Link>.
+      </p>
+      <Chamada tipo="saiba">
+        <p>
+          O estoque é o de <strong>hoje</strong>, a custo médio. As vendas, o CMV e o lucro são do <strong>período</strong> do filtro do
+          topo. Por isso, os índices dividem o resultado do período pelo valor do estoque de hoje.
+        </p>
+      </Chamada>
+
+      <Subtitulo id="ler">Ler o estoque a custo</Subtitulo>
+      <Tarefa
+        paraQueServe="Saber quanto dinheiro está parado no estoque, em que produtos e por quantos dias ele dura."
+        passos={[
+          <>Abra <strong>Estatísticas</strong> e a aba <strong>Estoque</strong>. O período é o do filtro do topo e a loja é a do botão <strong>Loja</strong>. Quem alcança todas as lojas também escolhe a <strong>Empresa</strong>.</>,
+          <>O bloco <strong>Estoque a custo</strong> traz os totais por loja (e por empresa, quando há mais de uma): o valor do estoque, o CMV, o lucro bruto e a contribuição do período, e os três índices sobre o estoque.</>,
+          <><strong>CMV sobre o estoque (vezes)</strong> diz quantas vezes o custo vendido cobre o valor do estoque. <strong>Lucro bruto sobre o estoque</strong> e <strong>Contribuição sobre o estoque</strong> são o lucro e a contribuição como porcentagem do valor do estoque.</>,
+          <>Embaixo, a tabela <strong>Por produto</strong> traz o estoque, o custo médio, o valor, o CMV, os índices e a <strong>Cobertura (dias)</strong>: em quantos dias o estoque de hoje acaba se as vendas seguirem na média do período. Não é previsão nem sugestão de compra.</>,
+          <>No fim, <strong>Sem vendas</strong> lista os produtos com preço na loja e estoque positivo que não venderam nada no período: o estoque, a última venda, os dias sem vender, a última compra, o custo unitário e o <strong>capital parado</strong> (estoque vezes custo). Quem nunca vendeu aparece como <strong>Nunca vendeu</strong>.</>,
+        ]}
+        problemas={[
+          {
+            quando: "O valor do produto diz “saldo negativo”",
+            fazer: <>O saldo está abaixo de zero, e o valor não entra no total. Conte o produto na parte <Link className="underline" href={`${B}/estoque`}>Estoque</Link> para acertar o saldo.</>,
+          },
+          {
+            quando: "O valor do produto diz “sem custo”",
+            fazer: "O produto tem saldo, mas o sistema não sabe o custo. O valor fica fora do total, e o bloco de cima conta quantas linhas ficaram de fora. Lance uma compra ou informe o custo do estoque inicial.",
+          },
+          {
+            quando: "A cobertura diz “sem venda no período”",
+            fazer: "O produto não vendeu no período escolhido, então não há média para dividir. Escolha um período maior.",
+          },
+          {
+            quando: "Um índice diz “sem base”",
+            fazer: "O valor do estoque é zero ou não existe, e não há porcentagem sobre zero.",
+          },
+        ]}
+      >
+        <Figura id="estoque-a-custo" />
       </Tarefa>
     </div>
   );

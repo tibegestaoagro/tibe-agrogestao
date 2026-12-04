@@ -11,6 +11,9 @@
 #   5. A DRE do mesmo mes continua com os mesmos numeros, antes e depois das leituras com complemento e objetivo
 #   6. A nota do cartao "Ponto de equilibrio" da aba Resultado e o link abrem a aba Equilibrio no mes e na loja do quadro
 #   7. Celular (390 px): a pagina nao rola de lado
+#   8 a 13. (Task 4) A aba Estoque: totais e valor de um produto, selo do negativo e do sem custo (fora do total), cobertura
+#      em dias, "Sem vendas" com ultima venda e capital parado, "Produtos parados" dos relatorios, da folha impressa e da
+#      Visao geral com as mesmas linhas, e o celular
 #
 # Valores do cenario: ver o cabecalho de scripts/_cenario-emporio-7c.ts.
 #
@@ -191,4 +194,95 @@ cdp("Emulation.setDeviceMetricsOverride", width=390, height=800, deviceScaleFact
 ir(EQ + "&complemento=300&objetivo=600&objetivo_pct=70")
 esperar_o_equilibrio()
 confere("a aba Equilibrio nao rola de lado", js("document.documentElement.scrollWidth <= 390"), js("document.documentElement.scrollWidth"))
+cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
+
+# ===================================================================================================================================
+# A aba Estoque (Task 4). Valores do cenario: Racao 99.850 kg a R$ 4,00 (R$ 399.400,00, 100 kg vendidos no mes), Milho 200 kg a
+# R$ 3,00 (R$ 600,00, ultima venda ha dois meses), Aveia 20 kg a R$ 5,00 (R$ 100,00, nunca vendeu), Sal em menos 3 kg e Farelo
+# com 30 kg sem custo (os dois fora do total). Total do estoque R$ 400.100,00.
+# ===================================================================================================================================
+ESTOQUE = "/emporio/estatisticas?aba=estoque"
+_m = hoje.replace(day=1)
+_m = (_m - datetime.timedelta(days=1)).replace(day=1)
+_m = (_m - datetime.timedelta(days=1)).replace(day=15)
+ULTIMA_VENDA_DO_MILHO = _m.strftime("%d/%m/%Y")
+
+
+def esperar_o_estoque(segundos=150):
+    return bool(esperar(lambda: js("!!document.querySelector('main [data-estoque-totais] tr[data-total=total]')") is True, segundos))
+
+
+def celula_do_estoque(produto, coluna):
+    r = js("(() => { const c = document.querySelector('main tr[data-estoque-linha=" + '"' + produto + '"' + "] [data-col=" + coluna + "]'); return c ? c.innerText : null; })()")
+    return None if r is None else r.replace(NBSP, " ").replace("\n", " ").strip()
+
+
+def celula_dos_totais(chave, coluna):
+    r = js("(() => { const c = document.querySelector('main [data-estoque-totais] tr[data-total" + chave + "] [data-col=" + coluna + "]'); return c ? c.innerText : null; })()")
+    return None if r is None else r.replace(NBSP, " ").replace("\n", " ").strip()
+
+
+def parado(produto, coluna, raiz="main"):
+    r = js("(() => { const c = document.querySelector('" + raiz + " tr[data-parado=" + '"' + produto + '"' + "] [data-col=" + coluna + "]'); return c ? c.innerText : null; })()")
+    return None if r is None else r.replace(NBSP, " ").replace("\n", " ").strip()
+
+
+def milhar_br(x, casas=1):
+    s = format(x, ",." + str(casas) + "f").replace(",", "X").replace(".", ",").replace("X", ".")
+    return s[:-2] if s.endswith(",0") else s
+
+
+passo("8. Estatisticas > Estoque: a aba, os totais e o valor de um produto")
+ir(ESTOQUE)
+confere("a aba Estoque carregou", esperar_o_estoque(), texto_do_main()[:300])
+abas = js("Array.from(document.querySelectorAll('nav[aria-label=\"Abas das Estatísticas\"] a')).map(a => a.innerText.trim())") or []
+confere("a aba Estoque vem logo depois de Itens", "Estoque" in abas and abas.index("Estoque") == abas.index("Itens") + 1, abas)
+confere("o titulo diz o periodo do mes", "Estoque a custo, 01/" + hoje.strftime("%m/%Y") in (js("(document.querySelector('main [data-estoque-titulo]') || { innerText: '' }).innerText") or ""), texto_do_main()[:200])
+confere("total da loja: valor R$ 400.100,00 (negativo e sem custo ficam fora)", celula_dos_totais("^=loja-", "valor") == "R$ 400.100,00", celula_dos_totais("^=loja-", "valor"))
+confere("total geral: valor R$ 400.100,00 e CMV R$ 400,00 do periodo", celula_dos_totais("=total", "valor") == "R$ 400.100,00" and celula_dos_totais("=total", "cmv") == "R$ 400,00", [celula_dos_totais("=total", "valor"), celula_dos_totais("=total", "cmv")])
+confere("o total conta 1 negativo e 1 sem custo fora do valor", celula_dos_totais("=total", "fora") == "1 negativo, 1 sem custo", celula_dos_totais("=total", "fora"))
+confere("o valor do Milho e R$ 600,00 (200 kg a R$ 3,00)", celula_do_estoque("E7 Milho", "valor") == "R$ 600,00", celula_do_estoque("E7 Milho", "valor"))
+confere("o estoque e o custo do Milho: 200 kg e R$ 3,00", celula_do_estoque("E7 Milho", "estoque") == "200 kg" and celula_do_estoque("E7 Milho", "custo") == "R$ 3,00", [celula_do_estoque("E7 Milho", "estoque"), celula_do_estoque("E7 Milho", "custo")])
+confere("o valor da Racao e R$ 399.400,00", celula_do_estoque("E7 Racao", "valor") == "R$ 399.400,00", celula_do_estoque("E7 Racao", "valor"))
+confere("as lacunas dizem o que ficou fora e que o estoque e o de hoje", "saldo negativo" in (js("(document.querySelector('main [data-estoque-lacunas]') || { innerText: '' }).innerText") or "") and "O estoque é o de hoje" in (js("(document.querySelector('main [data-estoque-lacunas]') || { innerText: '' }).innerText") or ""), js("(document.querySelector('main [data-estoque-lacunas]') || { innerText: '' }).innerText"))
+
+passo("9. O produto com estoque negativo aparece com o selo e fora do total; o sem custo, com o selo dele")
+confere("o Sal tem o selo 'saldo negativo' no lugar do valor", celula_do_estoque("E7 Sal", "valor") == "saldo negativo" and js("!!document.querySelector('main tr[data-estoque-linha=\"E7 Sal\"] [data-selo=negativo]')") is True, celula_do_estoque("E7 Sal", "valor"))
+confere("o saldo do Sal e -3 kg", celula_do_estoque("E7 Sal", "estoque") == "-3 kg", celula_do_estoque("E7 Sal", "estoque"))
+confere("o Farelo tem o selo 'sem custo' no lugar do valor, nunca R$ 0,00", celula_do_estoque("E7 Farelo", "valor") == "sem custo" and js("!!document.querySelector('main tr[data-estoque-linha=\"E7 Farelo\"] [data-selo=custo_ausente]')") is True, celula_do_estoque("E7 Farelo", "valor"))
+confere("nenhuma linha de estoque mostra 'R$ 0,00' no valor", js("Array.from(document.querySelectorAll('main tr[data-estoque-linha] [data-col=valor]')).every(c => !/R\\$\\s*0,00/.test(c.innerText))") is True)
+
+passo("10. A cobertura em dias de um produto")
+esperada = hoje.day * 998.5
+confere("a Racao cobre " + milhar_br(esperada) + " dias (99.850 kg, 100 kg em " + str(hoje.day) + " dias corridos)", celula_do_estoque("E7 Racao", "cobertura") == milhar_br(esperada) + " dias", [celula_do_estoque("E7 Racao", "cobertura"), milhar_br(esperada) + " dias"])
+confere("o Milho nao vendeu no periodo: a frase 'sem venda no período', nunca 0 dia", celula_do_estoque("E7 Milho", "cobertura") == "sem venda no período", celula_do_estoque("E7 Milho", "cobertura"))
+
+passo("11. 'Sem vendas' com a ultima venda e o capital parado")
+secao = "main [data-estoque-sem-vendas]"
+confere("Sem vendas lista o Milho e a Aveia, e so eles", js("Array.from(document.querySelectorAll('" + secao + " tr[data-parado]')).map(t => t.getAttribute('data-parado')).sort()") == ["E7 Aveia", "E7 Milho"], js("Array.from(document.querySelectorAll('" + secao + " tr[data-parado]')).map(t => t.getAttribute('data-parado'))"))
+confere("Milho: estoque 200, ultima venda " + ULTIMA_VENDA_DO_MILHO + ", capital R$ 600,00", parado("E7 Milho", "estoque", secao) == "200" and parado("E7 Milho", "ultima_venda", secao) == ULTIMA_VENDA_DO_MILHO and parado("E7 Milho", "capital", secao) == "R$ 600,00", [parado("E7 Milho", c, secao) for c in ("estoque", "ultima_venda", "dias_sem_vender", "ultima_compra", "custo_unitario", "capital")])
+confere("Milho: os dias sem vender sao os de calendario ate hoje", parado("E7 Milho", "dias_sem_vender", secao) == str((hoje - _m).days), [parado("E7 Milho", "dias_sem_vender", secao), (hoje - _m).days])
+confere("Aveia: 'Nunca vendeu', custo R$ 5,00 e capital R$ 100,00", parado("E7 Aveia", "ultima_venda", secao) == "Nunca vendeu" and parado("E7 Aveia", "custo_unitario", secao) == "R$ 5,00" and parado("E7 Aveia", "capital", secao) == "R$ 100,00", [parado("E7 Aveia", c, secao) for c in ("ultima_venda", "custo_unitario", "capital")])
+
+passo("12. 'Produtos parados' dos relatorios tem as mesmas linhas")
+ir("/emporio/estatisticas?aba=vendas")
+esperar(lambda: js("!!document.querySelector('main tr[data-parado]')") is True, 150)
+confere("o bloco 'Produtos parados' lista o Milho e a Aveia, e so eles", js("Array.from(document.querySelectorAll('main tr[data-parado]')).map(t => t.getAttribute('data-parado')).sort()") == ["E7 Aveia", "E7 Milho"], js("Array.from(document.querySelectorAll('main tr[data-parado]')).map(t => t.getAttribute('data-parado'))"))
+confere("a regra do bloco cita o estoque positivo", "estoque positivo" in texto_do_main(), texto_do_main()[:200])
+confere("Milho: ultima venda, dias e capital iguais aos da aba Estoque", parado("E7 Milho", "ultima_venda") == ULTIMA_VENDA_DO_MILHO and parado("E7 Milho", "dias_sem_vender") == str((hoje - _m).days) and parado("E7 Milho", "capital") == "R$ 600,00", [parado("E7 Milho", c) for c in ("ultima_venda", "dias_sem_vender", "capital")])
+confere("Aveia: 'Nunca vendeu' e capital R$ 100,00", parado("E7 Aveia", "ultima_venda") == "Nunca vendeu" and parado("E7 Aveia", "capital") == "R$ 100,00", [parado("E7 Aveia", c) for c in ("ultima_venda", "capital")])
+ini = hoje.replace(day=1).isoformat()
+fim_mes = ((hoje.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)).isoformat()
+folha = js("fetch('/emporio/imprimir/relatorio/parados?de=" + ini + "&ate=" + fim_mes + "').then(async r => ({ s: r.status, t: await r.text() }))")
+texto_folha = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<style.*?</style>", " ", folha["t"] or "", flags=re.S))).replace("&nbsp;", " ")
+confere("a folha impressa 'Produtos parados' traz as colunas novas, o Milho com o capital e a Aveia 'Nunca vendeu'", folha["s"] == 200 and "Capital parado" in texto_folha and "E7 Milho" in texto_folha and "R$ 600,00" in texto_folha and "E7 Aveia" in texto_folha and "Nunca vendeu" in texto_folha and "E7 Racao" not in texto_folha, [folha["s"], texto_folha[:300]])
+ir("/emporio/estatisticas")
+esperar(lambda: "Produtos parados no período" in texto_do_main(), 150)
+confere("a Visao geral conta 2 produtos parados", "Produtos parados no período 2" in re.sub(r"\s+", " ", texto_do_main()), re.sub(r"\s+", " ", texto_do_main())[:300])
+
+passo("13. Celular (390 px): a aba Estoque nao rola de lado")
+cdp("Emulation.setDeviceMetricsOverride", width=390, height=800, deviceScaleFactor=2, mobile=True)
+ir(ESTOQUE)
+esperar_o_estoque()
+confere("a pagina da aba Estoque nao rola de lado (as tabelas rolam por dentro)", js("document.documentElement.scrollWidth <= 390"), js("document.documentElement.scrollWidth"))
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)

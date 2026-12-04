@@ -15,11 +15,11 @@ const DIA_MS = 86_400_000;
 const MAX_DIAS = 366;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-export type AbaDaEstatistica = "geral" | "vendas" | "dinheiro" | "resultado" | "itens" | "dre" | "equilibrio" | "imprimir";
+export type AbaDaEstatistica = "geral" | "vendas" | "dinheiro" | "resultado" | "itens" | "estoque" | "dre" | "equilibrio" | "imprimir";
 
 /** A aba da URL; valor desconhecido, ou Dinheiro sem permissão, cai na Visão geral. */
 export function abaDaEstatistica(v: string | undefined, podeDinheiro: boolean): AbaDaEstatistica {
-  if (v === "vendas" || v === "resultado" || v === "itens" || v === "dre" || v === "equilibrio" || v === "imprimir") return v;
+  if (v === "vendas" || v === "resultado" || v === "itens" || v === "estoque" || v === "dre" || v === "equilibrio" || v === "imprimir") return v;
   if (v === "dinheiro" && podeDinheiro) return "dinheiro";
   return "geral";
 }

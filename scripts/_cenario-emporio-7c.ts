@@ -21,8 +21,8 @@ import { abrirTurnoDeTeste } from "./_emporio-turno";
  *                    despesa fixa Aluguel R$ 600,00 vencendo no dia 15. Equilibrio R$ 1.000,00; falta R$ 500,00.
  *
  * O cenario nao tem feriado nem calendario proprios: os dias comerciais restantes vem do padrao da conta, e o roteiro os
- * le da tela. A Task 4 estende este arquivo com estoque (saldo, custo, devolucao, perda, sem vendas), sem mexer no que
- * esta acima.
+ * le da tela. A Task 4 estendeu este arquivo com o estoque conhecido (ver o comentario antes das despesas fixas), sem
+ * mexer no que esta acima: as vendas novas sao de dois meses atras.
  *
  * So banco local: `exigirBancoLocal()` barra o resto, e nada aqui toca a conta Da Mata. `--limpar` so libera o email.
  * Com `--nomes-do-manual` os nomes saem como numa conta de verdade.
@@ -33,8 +33,8 @@ const DIA = 86_400_000;
 const stamp = Date.now().toString(36);
 const EMAIL_DONO = "e7-dono@teste.local";
 const N = process.argv.includes("--nomes-do-manual")
-  ? { dono: "Paulo Mendes", empresa: "Sementes Matriz", loja: "Loja Matriz", banco: "Banco Matriz", produto: "Ração", categoria: "Grãos" }
-  : { dono: "E7 Dono", empresa: "E7 Empresa", loja: "E7 Loja", banco: "E7 Banco", produto: "E7 Racao", categoria: "E7 Categoria" };
+  ? { dono: "Paulo Mendes", empresa: "Sementes Matriz", loja: "Loja Matriz", banco: "Banco Matriz", produto: "Ração", categoria: "Grãos", milho: "Milho", aveia: "Aveia", sal: "Sal mineral", farelo: "Farelo" }
+  : { dono: "E7 Dono", empresa: "E7 Empresa", loja: "E7 Loja", banco: "E7 Banco", produto: "E7 Racao", categoria: "E7 Categoria", milho: "E7 Milho", aveia: "E7 Aveia", sal: "E7 Sal", farelo: "E7 Farelo" };
 const hojeStr = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
 function exigir<T>(r: { ok: true; data: T } | { ok: false; message: string }, o_que: string): T {
@@ -108,6 +108,55 @@ async function main() {
   const diaDoMesAnterior = `${anterior.ano}-${String(anterior.mes).padStart(2, "0")}-15`;
   await vender("hoje", 100, new Date());
   await vender("anterior", 50, new Date(`${diaDoMesAnterior}T12:00:00-03:00`));
+
+  // Estoque conhecido (aba Estoque, Task 4). Tudo fica FORA do mes de hoje e do mes anterior, para a DRE e o equilibrio
+  // do roteiro nao mudarem: as vendas destes produtos sao de dois meses atras.
+  //   Racao: saldo 99.850 kg a R$ 4,00 (R$ 399.400,00), 100 kg vendidos no mes: a cobertura sai do dia do mes de hoje.
+  //   Milho: 200 kg a R$ 3,00 (R$ 600,00), ultima venda ha dois meses, sem venda no mes: parado, capital R$ 600,00.
+  //   Aveia: 20 kg a R$ 5,00 (R$ 100,00), nunca vendeu: parada, "Nunca vendeu".
+  //   Sal:   saldo de menos 3 kg (implantou 5 kg, vendeu 8 kg com a loja liberando negativo): selo, fora do total.
+  //   Farelo: 30 kg SEM custo e sem preco: selo "sem custo", fora do total.
+  // Total do estoque: R$ 400.100,00 (Racao + Milho + Aveia). Negativo e sem custo ficam fora.
+  const doisMesesAtras = (() => {
+    const m = anterior.mes === 1 ? { ano: anterior.ano - 1, mes: 12 } : { ano: anterior.ano, mes: anterior.mes - 1 };
+    return `${m.ano}-${String(m.mes).padStart(2, "0")}-15`;
+  })();
+  await prisma.establishment.update({ where: { id: loja }, data: { allow_negative_stock: true } });
+  const novoProduto = async (nome: string, preco: number | null) => {
+    const id = (exigir(await cat.criarProdutoEmporioAction(db, ator, { name: nome, category_id: categoria.id, base_unit: "quilograma" } as never), nome) as { id: string }).id;
+    const ap = (exigir(await cat.criarApresentacaoAction(db, ator, id, { name: "Quilo", base_qty: 1, is_sealed_package: false } as never), `quilo ${nome}`) as { id: string }).id;
+    if (preco !== null) exigir(await cat.definirPrecoAction(db, ator, { establishment_id: loja, presentation_id: ap, price: preco }), `preco ${nome}`);
+    return { id, ap };
+  };
+  const implantar = async (id: string, kg: number, custo: number | null) =>
+    exigir(
+      await est.implantarEstoqueAction(db, ator, { establishment_id: loja, emporio_product_id: id, sealed: [], loose_qty: kg, ...(custo === null ? {} : { unit_cost: custo }) } as never),
+      "implantacao",
+    );
+  const venderAntigo = async (chave: string, p: { id: string; ap: string }, kg: number, preco: number) =>
+    exigir(
+      await vendas.venderAction(db, ator, {
+        operation_key: `cenario-e7-${chave}-${stamp}`,
+        establishment_id: loja,
+        cash_register_id: turno.cash_register_id,
+        customer_id: consumidor,
+        sold_at: new Date(`${doisMesesAtras}T12:00:00-03:00`),
+        items: [{ emporio_product_id: p.id, presentation_id: p.ap, quantity: kg }],
+        payments: [{ amount: kg * preco, kind: "pix", bank_account_id: banco }],
+        confirmar_saldo_negativo: true,
+      } as never),
+      `venda ${chave}`,
+    );
+  const milho = await novoProduto(N.milho, 10);
+  await implantar(milho.id, 210, 3);
+  await venderAntigo("milho", milho, 10, 10);
+  const aveia = await novoProduto(N.aveia, 10);
+  await implantar(aveia.id, 20, 5);
+  const sal = await novoProduto(N.sal, 10);
+  await implantar(sal.id, 5, 2);
+  await venderAntigo("sal", sal, 8, 10);
+  const farelo = await novoProduto(N.farelo, null);
+  await implantar(farelo.id, 30, null);
 
   // Despesas fixas, em subcentros do grupo "Ocupacao" (fixo e operacional desde sempre).
   const raiz = await prisma.emporioCostCenter.findFirstOrThrow({ where: { tenant_id: t.id, parent_id: null, system_key: null, type: "despesa" }, select: { id: true } });

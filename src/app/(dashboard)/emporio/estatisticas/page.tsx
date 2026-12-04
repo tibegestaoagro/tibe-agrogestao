@@ -27,6 +27,7 @@ import { EstatisticasImprimir } from "../_components/estatisticas-imprimir";
 import { EstatisticasVisaoGeral } from "../_components/estatisticas-visao-geral";
 import { EstatisticasDre } from "../_components/estatisticas-dre";
 import { EstatisticasItens } from "../_components/estatisticas-itens";
+import { EstatisticasEstoque } from "../_components/estatisticas-estoque";
 import type { FiltroDeItens } from "../_components/itens-endereco";
 import { DreFiltro } from "../_components/dre-filtro";
 import { EmpresaFiltro } from "../_components/empresa-filtro";
@@ -94,7 +95,9 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
                 cliente: filtroDosItens.cliente,
                 busca: filtroDosItens.busca,
               }
-            : {};
+            : aba === "estoque"
+              ? { empresa: um(sp.empresa) }
+              : {};
 
   const hrefDaAba = (valor: string) => {
     const q = new URLSearchParams({ aba: valor });
@@ -112,6 +115,7 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
     ...(pode(papel, "dinheiro") ? [{ valor: "dinheiro", rotulo: "Dinheiro" }] : []),
     { valor: "resultado", rotulo: "Resultado" },
     { valor: "itens", rotulo: "Itens" },
+    { valor: "estoque", rotulo: "Estoque" },
     { valor: "dre", rotulo: "DRE" },
     { valor: "equilibrio", rotulo: "Equilíbrio" },
     { valor: "imprimir", rotulo: "Relatórios para imprimir" },
@@ -123,7 +127,7 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
   // A empresa da URL só vale se a conta a tem; o fluxo de caixa a manda ao servidor como `company_id`.
   const alcanceTotal = (await lojasDoAtor(db, user)) === null;
   const { empresas: empresasDaConta, empresa } =
-    aba === "dinheiro" || aba === "dre" || aba === "equilibrio" || ((aba === "resultado" || aba === "itens") && alcanceTotal)
+    aba === "dinheiro" || aba === "dre" || aba === "equilibrio" || ((aba === "resultado" || aba === "itens" || aba === "estoque") && alcanceTotal)
       ? await lerEmpresaDaUrl(db, user, sp.empresa)
       : { empresas: [], empresa: "" };
 
@@ -245,6 +249,27 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
               empresa={empresa}
               caminho="/emporio/estatisticas"
               preservar={{ aba: "itens", ...(periodoNaUrl ? { de: periodo.de, ate: periodo.ate } : {}) }}
+            />
+          ) : null
+        }
+      />
+    );
+  } else if (aba === "estoque") {
+    conteudo = (
+      <EstatisticasEstoque
+        db={db}
+        user={user}
+        de={periodo.de}
+        ate={periodo.ate}
+        loja={loja}
+        empresa={loja ? "" : empresa}
+        seletorDeEmpresa={
+          alcanceTotal && !loja ? (
+            <EmpresaFiltro
+              empresas={empresasDaConta}
+              empresa={empresa}
+              caminho="/emporio/estatisticas"
+              preservar={{ aba: "estoque", ...(periodoNaUrl ? { de: periodo.de, ate: periodo.ate } : {}) }}
             />
           ) : null
         }
