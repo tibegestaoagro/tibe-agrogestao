@@ -314,7 +314,7 @@ export async function lerEstoqueDoPeriodoAction(
   const gaps: DreGap[] = [...gapsDaApuracao];
   const ausentes = calculadas.filter((c) => c.view.situacao === "custo_ausente").length;
   if (ausentes > 0) {
-    gaps.push({ key: "custo_ausente", message: `${contagem(ausentes, "linha", "linhas")} com saldo e sem custo: o valor fica fora do total.`, count: ausentes });
+    gaps.push({ key: "estoque_custo_ausente", message: `${contagem(ausentes, "linha", "linhas")} com saldo e sem custo: o valor fica fora do total.`, count: ausentes });
   }
   const negativos = calculadas.filter((c) => c.view.situacao === "negativo").length;
   if (negativos > 0) {
@@ -322,7 +322,7 @@ export async function lerEstoqueDoPeriodoAction(
   }
   const estimados = calculadas.filter((c) => c.view.custo_estimado).length;
   if (estimados > 0) {
-    gaps.push({ key: "custo_estimado", message: `${contagem(estimados, "linha", "linhas")} com custo estimado.`, count: estimados });
+    gaps.push({ key: "estoque_custo_estimado", message: `${contagem(estimados, "linha", "linhas")} com custo estimado.`, count: estimados });
   }
   gaps.push({ key: "saldo_de_hoje", message: "O estoque é o de hoje; vendas e CMV são do período." });
 

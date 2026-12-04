@@ -188,6 +188,8 @@ async function main() {
     await mkProd("PZ", A, { preco: 5, saldo: 10, custo: 2 });
     await vender(A, turnoA, "PZ", 10, diaAtras(3)); // saldo zerado
     await mkProd("PA", A, { preco: 5, saldo: 5, custo: null }); // custo ausente
+    await mkProd("PX", A, { preco: 5, saldo: 10, custo: null }); // vendido sem custo no período
+    await vender(A, turnoA, "PX", 2, diaAtras(3)); // saldo 8, custo ausente; a venda entra com CMV zero
     await mkProd("PN", B, { preco: 5, saldo: 5, custo: 3 });
     await vender(B, turnoB, "PN", 8, diaAtras(3)); // saldo -3, CMV 24
     await mkProd("PB", B, { preco: 5, saldo: 10, custo: 2 });
@@ -255,9 +257,11 @@ async function main() {
     check("PN com saldo negativo: value nulo, situação negativo", pn?.quantity === -3 && pn.value === null && pn.situacao === "negativo" && pn.cmv_sobre_estoque === null, j(pn));
     const pa = linha(tudo, "PA", A.loja);
     check("PA com saldo e sem custo: unit_cost e value nulos, custo_ausente", pa?.quantity === 5 && pa.unit_cost === null && pa.value === null && pa.situacao === "custo_ausente", j(pa));
-    check("os dois ficam fora do valor da loja e são contados", lojaB.value === 12 && lojaB.negativos === 1 && lojaA.custo_ausente === 1 && tudo.total.negativos === 1 && tudo.total.custo_ausente === 1, j([lojaA, lojaB]));
+    check("os dois ficam fora do valor da loja e são contados", lojaB.value === 12 && lojaB.negativos === 1 && lojaA.custo_ausente === 2 && tudo.total.negativos === 1 && tudo.total.custo_ausente === 2, j([lojaA, lojaB]));
     const gapDe = (v: Dado, key: string) => v.gaps.find((g: Dado) => g.key === key);
-    check("as lacunas contam custo_ausente e estoque_negativo", gapDe(tudo, "custo_ausente")?.count === 1 && gapDe(tudo, "estoque_negativo")?.count === 1, j(tudo.gaps));
+    check("as lacunas do estoque contam estoque_custo_ausente (PA e PX) e estoque_negativo (PN)", gapDe(tudo, "estoque_custo_ausente")?.count === 2 && gapDe(tudo, "estoque_negativo")?.count === 1, j(tudo.gaps));
+    const chaves = tudo.gaps.map((g: Dado) => g.key);
+    check("com um item VENDIDO sem custo (PX): custo_ausente da apuração e estoque_custo_ausente do estoque, uma vez cada, sem chave repetida", gapDe(tudo, "custo_ausente")?.count === 1 && /sem custo: o CMV deles entra como zero/.test(gapDe(tudo, "custo_ausente")?.message) && chaves.filter((c: string) => c === "custo_ausente").length === 1 && chaves.filter((c: string) => c === "estoque_custo_ausente").length === 1 && new Set(chaves).size === chaves.length, j(tudo.gaps));
     check("a lacuna saldo_de_hoje avisa que o estoque é o de hoje", gapDe(tudo, "saldo_de_hoje")?.message === "O estoque é o de hoje; vendas e CMV são do período.");
     check("a loja B (sem regime) traz a lacuna da dedução, a empresa A não", !!gapDe(await lerOk({ company_id: empB.id }), "deducao_nao_informada") && !gapDe(await lerOk({ company_id: empA.id }), "deducao_nao_informada"));
 
