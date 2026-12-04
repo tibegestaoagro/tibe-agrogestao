@@ -7,7 +7,7 @@ import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/
 import { inicioDoMesInstante, lerMes, mesAtualEmBrasilia, primeiroDia, somarMeses, textoDoMes, type MesCivil } from "@/lib/emporio/mes";
 import { apurarLoja, montarQuadro, type ApuracaoDaLoja } from "@/lib/actions/emporio-resultado";
 import { fatosParaORetrato, type DreDoRetrato } from "@/lib/actions/emporio-dre";
-import { mesPorExtenso } from "@/lib/emporio/fechamento";
+import { mesPorExtenso, RETRATO_PENDENTE } from "@/lib/emporio/fechamento";
 import { registrarNoHistorico } from "@/lib/emporio/historico";
 import { lerExtratoAction } from "@/lib/actions/emporio-financeiro";
 import { listarSaldosInformadosAction } from "@/lib/actions/emporio-conciliacao";
@@ -280,6 +280,10 @@ export async function lerPreviaDoFechamentoEconomicoAction(
   return montarRetratoEconomico(db, empresa.data, mes.data);
 }
 
+const MOTIVO_DO_RETRATO_QUE_FALHOU = "retrato falhou";
+const MOTIVO_DO_RETRATO_ABANDONADO = "o retrato não terminou";
+const RETRATO_ABANDONADO_MS = 2 * 60_000;
+
 export type FecharMesInput = { company_id: string; month: string; operation_key?: string };
 export type FecharMesResultado = { id: string; company_id: string; month: string; kind: "financeiro" | "economico"; closed_at: string; replayed: boolean };
 
@@ -339,6 +343,7 @@ async function fecharMes(
   }
   const chave = chaveDe(input?.operation_key);
 
+  let emAndamento = false;
   const repetida = async (q: Pick<TenantPrismaClient, "emporioPeriodClose">): Promise<ActionResult<FecharMesResultado> | null> => {
     if (!chave) return null;
     const l = await q.emporioPeriodClose.findFirst({ where: { snapshot: { path: ["operation_key"], equals: chave } } });
@@ -349,22 +354,87 @@ async function fecharMes(
     if (l.reopened_at) {
       return fail("CONFLICT", "Esse fechamento já foi reaberto. Abra o painel de novo para fechar o mês.", 409, "operation_key");
     }
+    // C150: com o retrato pendente o fechamento pode ainda ser desfeito; dizer "fechado" aqui seria prometer o que talvez não fique.
+    if ((l.snapshot as Record<string, unknown> | null)?.[RETRATO_PENDENTE] === true) {
+      emAndamento = true;
+      return fail("CONFLICT", "O fechamento deste mês ainda está em andamento. Tente de novo em instantes.", 409, "operation_key");
+    }
     return ok({ id: l.id, company_id: l.company_id, month: l.month, kind: tipo.kind, closed_at: l.closed_at.toISOString(), replayed: true });
   };
   const vigenteDe = (q: Pick<TenantPrismaClient, "emporioPeriodClose">) =>
-    q.emporioPeriodClose.findFirst({ where: { company_id: empresa.data.id, month: mes, kind: tipo.kind, reopened_at: null }, select: { id: true } });
+    q.emporioPeriodClose.findFirst({ where: { company_id: empresa.data.id, month: mes, kind: tipo.kind, reopened_at: null }, select: { id: true, snapshot: true } });
+  const retratoPendente = (snapshot: unknown) => (snapshot as Record<string, unknown> | null)?.[RETRATO_PENDENTE] === true;
+  const EM_ANDAMENTO = () => fail("CONFLICT", "O fechamento deste mês ainda está em andamento. Tente de novo em instantes.", 409, "month");
 
-  const antes = await repetida(db);
+  const reabrirRetratoAbandonado = async () => {
+    const limite = new Date(Date.now() - RETRATO_ABANDONADO_MS);
+    const abandonadas = await db.emporioPeriodClose.findMany({
+      where: {
+        company_id: empresa.data.id,
+        month: mes,
+        kind: tipo.kind,
+        reopened_at: null,
+        closed_at: { lt: limite },
+        snapshot: { path: [RETRATO_PENDENTE], equals: true },
+      },
+      select: { id: true },
+    });
+    for (const a of abandonadas) {
+      try {
+        await runSerializableTenantTransaction(db, async (tx) => {
+          const r = await tx.emporioPeriodClose.updateMany({
+            where: { id: a.id, reopened_at: null, snapshot: { path: [RETRATO_PENDENTE], equals: true } },
+            data: { reopened_at: new Date(), reopened_by_user_id: ator.id, reopen_reason: MOTIVO_DO_RETRATO_ABANDONADO, snapshot: { retrato_abandonado: true } },
+          });
+          if (r.count === 0) return;
+          await registrarNoHistorico(tx, ator, {
+            action: "fechamento.reabrir",
+            target_type: "fechamento",
+            target_id: a.id,
+            summary: `Reabriu o fechamento ${tipo.historico} de ${mesPorExtenso(mes)} da empresa ${empresa.data.name}: ${MOTIVO_DO_RETRATO_ABANDONADO}`,
+            changes: [{ campo: "Motivo", antes: null, depois: MOTIVO_DO_RETRATO_ABANDONADO }],
+          });
+        });
+      } catch (e) {
+        // Outro pedido reabriu a mesma linha ao mesmo tempo: o que importa é ela não estar mais vigente, o que o seguinte confere.
+        if (!isSerializableConflict(e)) throw e;
+      }
+    }
+  };
+
+  const esperarVigente = async () => {
+    let v = await vigenteDe(db);
+    for (let tentativa = 0; v && retratoPendente(v.snapshot) && tentativa < 30; tentativa++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      v = await vigenteDe(db);
+    }
+    return v;
+  };
+
+  // O clique duplo com a mesma chave espera o primeiro terminar (alguns segundos) em vez de ouvir "em andamento".
+  const repetidaEsperando = async (primeira: ActionResult<FecharMesResultado> | null) => {
+    let r = primeira;
+    for (let tentativa = 0; r && emAndamento && tentativa < 30; tentativa++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      emAndamento = false;
+      r = await repetida(db);
+    }
+    return r;
+  };
+  // Um retrato pendente há mais de 2 minutos é de um processo que morreu no meio: a linha é reaberta e o mês fecha de novo.
+  await reabrirRetratoAbandonado();
+  const antes = await repetidaEsperando(await repetida(db));
   if (antes) return antes;
-  if (await vigenteDe(db)) return JA_FECHADO();
+  // Sem chave (ou com a chave de outra linha), o vigente com retrato pendente também espera, como a repetição com chave.
+  const vigente = await esperarVigente();
+  if (vigente) return retratoPendente(vigente.snapshot) ? EM_ANDAMENTO() : JA_FECHADO();
 
-  // O retrato sai das leituras do extrato e fica fora da transação serializável; a conferência de "já fechado" repete dentro dela.
-  const retrato = await tipo.retrato(db, ator, empresa.data, mesLido.data);
-  if (!retrato.ok) return retrato;
-  const snapshot = { ...retrato.data, generated_at: new Date().toISOString(), ...(chave ? { operation_key: chave } : {}) };
-
+  // C150: o fechamento é gravado PRIMEIRO, com um retrato pendente (a partir daí a guarda recusa escrita nova no mês), e o
+  // retrato é calculado e gravado depois. Uma escrita que passou pela guarda antes do fechamento já está no banco e entra
+  // no retrato; uma depois dele é recusada. Enquanto o retrato é pendente, as leituras do mês usam os dados vivos.
+  let gravado: ActionResult<FecharMesResultado>;
   try {
-    return await runSerializableTenantTransaction(db, async (tx): Promise<ActionResult<FecharMesResultado>> => {
+    gravado = await runSerializableTenantTransaction(db, async (tx): Promise<ActionResult<FecharMesResultado>> => {
       const igual = await repetida(tx as unknown as TenantPrismaClient);
       if (igual) return igual;
       if (await vigenteDe(tx as unknown as TenantPrismaClient)) return JA_FECHADO();
@@ -375,7 +445,7 @@ async function fecharMes(
           kind: tipo.kind,
           closed_at: new Date(),
           closed_by_user_id: ator.id,
-          snapshot: snapshot as unknown as Prisma.InputJsonValue,
+          snapshot: { [RETRATO_PENDENTE]: true, ...(chave ? { operation_key: chave } : {}) } as unknown as Prisma.InputJsonValue,
         }),
       });
       await registrarNoHistorico(tx, ator, {
@@ -395,6 +465,63 @@ async function fecharMes(
     if (isSerializableConflict(e)) return fail("CONFLICT", "Outro fechamento estava em andamento. Tente de novo.", 409);
     throw e;
   }
+  // A chave repetida em paralelo achou o fechamento do outro pedido ainda pendente dentro da transação: espera como acima.
+  if (!gravado.ok && emAndamento) return (await repetidaEsperando(gravado)) ?? gravado;
+  if (!gravado.ok || gravado.data.replayed) return gravado;
+
+  const idDoFechamento = gravado.data.id;
+  /** Reabre a linha pendente (só se ninguém a reabriu antes). Devolve a recusa a mostrar se NÃO conseguiu desfazer. */
+  const desfazer = async (): Promise<ActionResult<never> | null> => {
+    try {
+      await runSerializableTenantTransaction(db, async (tx) => {
+        const r = await tx.emporioPeriodClose.updateMany({
+          where: { id: idDoFechamento, reopened_at: null },
+          data: { reopened_at: new Date(), reopened_by_user_id: ator.id, reopen_reason: MOTIVO_DO_RETRATO_QUE_FALHOU, snapshot: { retrato_falhou: true } },
+        });
+        if (r.count === 0) return;
+        await registrarNoHistorico(tx, ator, {
+          action: "fechamento.reabrir",
+          target_type: "fechamento",
+          target_id: idDoFechamento,
+          summary: `Desfez o fechamento ${tipo.historico} de ${mesPorExtenso(mes)} da empresa ${empresa.data.name}: ${MOTIVO_DO_RETRATO_QUE_FALHOU}`,
+          changes: [{ campo: "Motivo", antes: null, depois: MOTIVO_DO_RETRATO_QUE_FALHOU }],
+        });
+      });
+      return null;
+    } catch (e) {
+      console.error("fecharMes: o fechamento sem retrato não pôde ser desfeito", e);
+      // Melhor esforço: o Histórico guarda que o mês ficou fechado sem retrato, para alguém reabrir.
+      await runSerializableTenantTransaction(db, (tx) =>
+        registrarNoHistorico(tx, ator, {
+          action: "fechamento.desfazer_falhou",
+          target_type: "fechamento",
+          target_id: idDoFechamento,
+          summary: `O retrato de ${mesPorExtenso(mes)} da empresa ${empresa.data.name} falhou e o fechamento ${tipo.historico} não pôde ser desfeito: reabra o mês e feche de novo.`,
+          changes: [{ campo: "Motivo", antes: null, depois: MOTIVO_DO_RETRATO_QUE_FALHOU }],
+        }),
+      ).catch(() => undefined);
+      return fail("RETRATO_FALHOU", "O retrato do mês falhou e o fechamento não pôde ser desfeito: reabra o mês e feche de novo.", 500, "month");
+    }
+  };
+
+  try {
+    const retrato = await tipo.retrato(db, ator, empresa.data, mesLido.data);
+    if (!retrato.ok) return (await desfazer()) ?? retrato;
+    const snapshot = { ...retrato.data, generated_at: new Date().toISOString(), ...(chave ? { operation_key: chave } : {}) };
+    const gravou = await db.emporioPeriodClose.updateMany({
+      where: { id: idDoFechamento, reopened_at: null },
+      data: { snapshot: snapshot as unknown as Prisma.InputJsonValue },
+    });
+    if (gravou.count === 0) return fail("CONFLICT", "O fechamento foi reaberto enquanto o retrato era calculado. Feche o mês de novo.", 409, "month");
+  } catch (e) {
+    const naoDesfez = await desfazer();
+    if (naoDesfez) {
+      console.error("fecharMes: o retrato falhou (exceção original)", e);
+      return naoDesfez;
+    }
+    throw e;
+  }
+  return gravado;
 }
 
 export type ReabrirMesInput = { close_id: string; reason: string; operation_key?: string };

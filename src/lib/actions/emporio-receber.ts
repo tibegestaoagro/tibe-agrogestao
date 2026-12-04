@@ -5,7 +5,8 @@ import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { exigirUma } from "@/lib/emporio/papel";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
-import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
+import { guardaDoPeriodo } from "@/lib/emporio/fechamento";
+import { efeitosEconomicosDosLancamentos } from "@/lib/emporio/entra-na-dre";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
@@ -220,7 +221,6 @@ export async function criarContaAReceberAction(
 ): Promise<ActionResult<ContaAReceberCriadaView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas contas a receber da loja");
   if (neg) return neg;
-  semEfeitoNoPeriodo("conta a receber avulsa é só um título: não move dinheiro, e o Resultado conta a despesa pelo vencimento, não a receita avulsa");
   if (!idOuNulo(input?.establishment_id)) return fail("VALIDATION_ERROR", "Escolha a loja.", 422, "establishment_id");
   const loja = await acharLojaParaEscrita(db, ator, input.establishment_id);
   if (!loja.ok) return { ...loja, field: "establishment_id" };
@@ -230,6 +230,10 @@ export async function criarContaAReceberAction(
     return await runSerializableTenantTransaction(db, async (tx) => {
       const r = await criarContaAReceberNaTx(tx, ator, input, { id: loja.data.id, name: loja.data.name });
       if (!r.ok) throw new RecusaReceber(r);
+      // C147: a DRE conta a receita pelo vencimento; parcela em mês de resultado fechado recusa e desfaz a transação
+      // inteira (a guarda lê os títulos já criados, pelo mesmo predicado que a DRE usa).
+      const fechado = await guardaDoPeriodo(tx, await efeitosEconomicosDosLancamentos(tx, r.data.entries.map((e) => e.id), "parcelas"));
+      if (!fechado.ok) throw new RecusaReceber(fechado);
       return r;
     });
   } catch (err) {
@@ -249,7 +253,6 @@ export async function cancelarContaAReceberAction(
 ): Promise<ActionResult<ContaAReceberCanceladaView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas contas a receber da loja");
   if (neg) return neg;
-  semEfeitoNoPeriodo("só cancela título a receber sem baixa viva: nenhum dinheiro se move");
   const entryId = idOuNulo(input?.entry_id);
   const alvo = entryId
     ? await db.financialEntry.findFirst({
@@ -291,11 +294,15 @@ export async function cancelarContaAReceberAction(
       const canceladas: string[] = [];
       const mantidas: string[] = [];
       const nota = `Cancelada: ${motivo}`;
+      const aCancelar: typeof alvos = [];
       for (const a of alvos) {
-        if (a.id !== e.id && (await temBaixaViva(tx, a.id))) {
-          mantidas.push(a.id);
-          continue;
-        }
+        if (a.id !== e.id && (await temBaixaViva(tx, a.id))) mantidas.push(a.id);
+        else aCancelar.push(a);
+      }
+      // C147: cancelar tira a receita do mês em que ela vence (a DRE a conta pelo vencimento).
+      const fechado = await guardaDoPeriodo(tx, await efeitosEconomicosDosLancamentos(tx, aCancelar.map((a) => a.id), "entry_id"));
+      if (!fechado.ok) throw new RecusaReceber(fechado);
+      for (const a of aCancelar) {
         await tx.financialEntry.update({
           where: { id: a.id },
           data: { status: "cancelled", notes: a.notes ? `${a.notes} | ${nota}` : nota, updated_by_user_id: ator.id },

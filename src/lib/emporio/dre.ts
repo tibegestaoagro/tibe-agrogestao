@@ -94,6 +94,7 @@ export type DreView = {
 export type LinhaDeLancamento =
   | "despesas_variaveis"
   | "outras_receitas"
+  | "receitas_sem_classificacao"
   | "despesas_fixas"
   | "sem_classificacao"
   | "depreciacao"
@@ -106,10 +107,16 @@ const pct2 = (n: number) => Math.round(n * 100) / 100;
 /**
  * A linha do lançamento. Despesa: sem natureza ou no "A classificar" é sem classificação; financeira e tributária
  * pela natureza; operacional com desembolso falso é depreciação; sem comportamento é sem classificação; senão
- * variável ou fixa. Receita: operacional é "outras receitas"; financeira e tributária pela natureza.
+ * variável ou fixa. Receita: no centro de sistema "Receitas a classificar" (ou sem centro) é "receitas sem
+ * classificação" (C149); financeira e tributária pela natureza; o resto é "outras receitas". Receita não tem
+ * classificação de subcentro (só despesa tem): o centro que o usuário escolheu é a classificação dela.
+ *
+ * Mês fechado lê o retrato, que guarda fatos (com `sistema`) e não linhas: um retrato anterior à C149 passa a mostrar
+ * a receita do "Receitas a classificar" na linha nova. O EBITDA não muda, o valor só troca de linha dentro dele.
  */
 export function linhaDoLancamento(l: LancamentoDaDre): LinhaDeLancamento {
   if (l.tipo === "income") {
+    if (l.sistema === "receitas_a_classificar" || l.centro_id === null) return "receitas_sem_classificacao";
     if (l.nature === "financeira") return "resultado_financeiro";
     if (l.nature === "tributaria_resultado") return "tributos";
     return "outras_receitas";
@@ -125,7 +132,7 @@ export function linhaDoLancamento(l: LancamentoDaDre): LinhaDeLancamento {
 /** Quanto o lançamento pesa na linha dele, em centavos: despesa soma, receita abate (e o inverso no financeiro e nas outras receitas). */
 export function pesoDoLancamentoCent(l: LancamentoDaDre): number {
   const linha = linhaDoLancamento(l);
-  const aFavor = linha === "outras_receitas" || linha === "resultado_financeiro";
+  const aFavor = linha === "outras_receitas" || linha === "receitas_sem_classificacao" || linha === "resultado_financeiro";
   const positivo = l.tipo === "income" ? aFavor : !aFavor;
   return positivo ? l.cent : -l.cent;
 }
@@ -276,6 +283,7 @@ export function linhaDeCaixaDaOrigem(
       const l = linhaDoLancamento(titulo.lancamento);
       const mapa: Record<LinhaDeLancamento, LinhaDeCaixa> = {
         outras_receitas: "outras_entradas",
+        receitas_sem_classificacao: "outras_entradas",
         despesas_variaveis: "despesas_variaveis_pagas",
         despesas_fixas: "despesas_fixas_pagas",
         depreciacao: "despesas_fixas_pagas",
@@ -404,7 +412,9 @@ export function montarLinhasDaDre(fatos: FatosDaDre[], ctx: ContextoDaDre): DreV
   const fixasCent = totalDe(fixas);
   const semClasse = doTipo("sem_classificacao");
   const semClasseCent = totalDe(semClasse);
-  const ebitdaCent = contribuicaoCent + outrasCent - perdasCent - fixasCent - semClasseCent;
+  const receitasSemClasse = doTipo("receitas_sem_classificacao");
+  const receitasSemClasseCent = totalDe(receitasSemClasse);
+  const ebitdaCent = contribuicaoCent + outrasCent + receitasSemClasseCent - perdasCent - fixasCent - semClasseCent;
 
   const depreciacao = doTipo("depreciacao");
   const depreciacaoCent = totalDe(depreciacao);
@@ -454,6 +464,11 @@ export function montarLinhasDaDre(fatos: FatosDaDre[], ctx: ContextoDaDre): DreV
     marca(linha("perdas", "(-) Perdas e quebras", perdasCent)),
     marca(linha("despesas_fixas", "(-) Despesas fixas", fixasCent, { cost_centers: subcentros(fixas, []) })),
     marca(linha("sem_classificacao", "(-) Despesas sem classificação", semClasseCent, { cost_centers: subcentros(semClasse, []) })),
+    marca(
+      linha("receitas_sem_classificacao", "(+) Receitas sem classificação", receitasSemClasseCent, {
+        cost_centers: subcentros(receitasSemClasse, []),
+      }),
+    ),
     marca(linha("ebitda", "EBITDA", ebitdaCent)),
     marca(linha("depreciacao", "(-) Depreciação e afins", depreciacaoCent, { cost_centers: subcentros(depreciacao, []) })),
     marca(linha("resultado_operacional", "Resultado operacional", operacionalCent)),
@@ -479,6 +494,14 @@ export function montarLinhasDaDre(fatos: FatosDaDre[], ctx: ContextoDaDre): DreV
       message: "Há lançamentos sem classificação (no A classificar ou em subcentro sem comportamento ou natureza).",
       count: semClasse.length,
       total: reais(semClasseCent),
+    });
+  }
+  if (receitasSemClasse.length > 0) {
+    gaps.push({
+      key: "receitas_sem_classificacao",
+      message: "Há receitas no Receitas a classificar ou sem centro: confira antes de ler o EBITDA.",
+      count: receitasSemClasse.length,
+      total: reais(receitasSemClasseCent),
     });
   }
   const estimados = soma((x) => x.itensEstimados);

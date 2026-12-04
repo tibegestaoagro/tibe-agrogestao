@@ -666,7 +666,7 @@ export async function estornarDevolucaoEntreEmpresasAction(
 ): Promise<ActionResult<EstornoEntreEmpresasView>> {
   const neg = await exigir(db, ator, "entre_empresas", "estornar uma devolução entre empresas");
   if (neg) return neg;
-  escritaComDataDeHoje(); // o estorno e as baixas negativas gravam hoje (guarda em `executarEstornos`); a devolução original não é tocada (§6.7)
+  escritaComDataDeHoje(); // o estorno e as baixas negativas gravam hoje (guarda financeira em `executarEstornos`, e também a do resultado no mês do estorno quando a baixa desfaz juros, multa ou desconto, C148); a devolução original não é tocada (§6.7)
   const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
   if (!motivo) return fail("REASON_REQUIRED", "Diga o motivo do estorno.", 422, "reason");
   if (motivo.length > 300) return fail("VALIDATION_ERROR", "O motivo deve ter até 300 caracteres.", 422, "reason");

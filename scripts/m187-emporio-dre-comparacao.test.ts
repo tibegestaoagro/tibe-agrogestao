@@ -230,7 +230,7 @@ async function main() {
     const c1 = await okc({ compare: "periodo_anterior" });
     const lv1 = linhaDe(c1, "valor_vendido");
     check("novembro contra outubro (mês contra o anterior): vendido 1.000 contra 500, +500 e +100%", lv1.base === 1000 && lv1.comparado === 500 && lv1.var_valor === 500 && lv1.var_pct === 100, j(lv1));
-    check("a base e o comparado trazem a DRE inteira do mês certo", c1.base.from === m1 && c1.comparado.from === m2 && c1.comparado.to === m2 && c1.base.lines.length === 21, j([c1.base.from, c1.comparado.from]));
+    check("a base e o comparado trazem a DRE inteira do mês certo", c1.base.from === m1 && c1.comparado.from === m2 && c1.comparado.to === m2 && c1.base.lines.length === 22, j([c1.base.from, c1.comparado.from]));
     check("o rótulo diz o período anterior com meses em português", c1.comparado_rotulo === `Período anterior: ${br(m2)}`, c1.comparado_rotulo);
     check("os dois meses fechados, sem aviso de período incompleto", !temAviso(c1, "periodo_incompleto_base") && !temAviso(c1, "periodo_incompleto_comparado"), j(c1.avisos));
     check("a dedução (5%) existe dos dois lados e varia: 50 contra 25", linhaDe(c1, "deducoes").base === 50 && linhaDe(c1, "deducoes").comparado === 25 && linhaDe(c1, "deducoes").var_pct === 100, j(linhaDe(c1, "deducoes")));

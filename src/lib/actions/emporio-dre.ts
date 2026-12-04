@@ -5,12 +5,14 @@ import { decToNum } from "@/lib/serialize";
 import { exigirUma } from "@/lib/emporio/papel";
 import { CATEGORIA_TAXAS_CARTAO } from "@/lib/emporio/cartao";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
+import { CHAVES_FORA_DAS_LINHAS as CHAVES_FORA_DAS_LINHAS_DA_DRE, ENTRA_NA_DRE_PELO_VENCIMENTO } from "@/lib/emporio/entra-na-dre";
 import { diaDoInstante, inicioDoMesInstante, lerMes, primeiroDia, somarMeses, textoDoMes, compararMeses, type MesCivil } from "@/lib/emporio/mes";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { apurarLoja } from "@/lib/actions/emporio-resultado";
 import { regimeDaEmpresaNoMes } from "@/lib/actions/emporio-configuracoes-resultado";
 import { lerFatosDeCaixa } from "@/lib/actions/emporio-dre-caixa";
 import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
+import { RETRATO_PENDENTE } from "@/lib/emporio/fechamento";
 import { compararDres, periodoComparado, type ComparacaoDaDre } from "@/lib/emporio/dre-comparacao";
 import {
   LINHAS_DE_CAIXA,
@@ -46,16 +48,7 @@ const MAXIMO_DA_ORIGEM = 500;
  * `entre_empresas_*` (fora do resultado) e `diferenca_caixa_*` (a conferência entra pelas perdas do quadro e a
  * diferença de sangria e malote pelo fato `diferencaEntregaCent`).
  */
-const CHAVES_FORA_DAS_LINHAS = new Set([
-  "mercadorias",
-  "vendas",
-  "acordo",
-  "entre_empresas_receber",
-  "entre_empresas_pagar",
-  "devolucoes",
-  "diferenca_caixa_falta",
-  "diferenca_caixa_sobra",
-]);
+const CHAVES_FORA_DAS_LINHAS = new Set(CHAVES_FORA_DAS_LINHAS_DA_DRE);
 
 type Janela = { de: Date; ate: Date };
 const janelaDoMes = (mes: MesCivil): Janela => ({ de: inicioDoMesInstante(mes), ate: inicioDoMesInstante(somarMeses(mes, 1)) });
@@ -158,11 +151,6 @@ export function lancamentoDaDre(e: LinhaDeLancamentoBruta, data: string, c: Clas
   };
 }
 
-export const FORA_DE_LANCAMENTO_DA_VENDA: Prisma.FinancialEntryWhereInput[] = [
-  { sale_variable_expense: { isNot: null } },
-  { category: { in: [CATEGORIA_FRETE, CATEGORIA_TAXAS_CARTAO] }, related_id: { not: null } },
-];
-
 async function fatosDaLoja(db: TenantPrismaClient, companyId: string, lojaId: string, mes: MesCivil, c: Classificador): Promise<FatosDaDre> {
   const janela = janelaDoMes(mes);
   const apuracao = await apurarLoja(db, lojaId, mes, janela);
@@ -198,11 +186,10 @@ async function fatosDaLoja(db: TenantPrismaClient, companyId: string, lojaId: st
         });
   const pelaData = await db.financialEntry.findMany({
     where: {
-      related_module: "emporio",
-      status: { not: "cancelled" },
-      establishment_id: lojaId,
-      due_date: { gte: primeiroDia(mes), lt: primeiroDia(somarMeses(mes, 1)) },
-      NOT: FORA_DE_LANCAMENTO_DA_VENDA,
+      AND: [
+        ENTRA_NA_DRE_PELO_VENCIMENTO,
+        { establishment_id: lojaId, due_date: { gte: primeiroDia(mes), lt: primeiroDia(somarMeses(mes, 1)) } },
+      ],
     },
     select: SELECAO_LANCAMENTO,
   });
@@ -404,7 +391,11 @@ async function carregar(db: TenantPrismaClient, ator: Ator, input: DreInput): Pr
     select: { company_id: true, month: true, snapshot: true },
   });
   const fechadoDe = new Map<string, unknown>();
-  for (const f of fechamentos) if (!fechadoDe.has(`${f.company_id}|${f.month}`)) fechadoDe.set(`${f.company_id}|${f.month}`, f.snapshot);
+  for (const f of fechamentos) {
+    // C150: o retrato ainda não foi calculado (o fechamento acabou de ser gravado): vale o dado vivo, sem a lacuna de "antes da DRE".
+    if ((f.snapshot as Record<string, unknown> | null)?.[RETRATO_PENDENTE] === true) continue;
+    if (!fechadoDe.has(`${f.company_id}|${f.month}`)) fechadoDe.set(`${f.company_id}|${f.month}`, f.snapshot);
+  }
 
   let classificador: Classificador | null = null;
   const comClassificador = async () => (classificador ??= await carregarClassificador(db));
@@ -593,6 +584,7 @@ export type OrigemInput = DreInput & { line: string; cost_center_id?: string };
 const LINHAS_DE_LANCAMENTO: readonly LinhaDeLancamento[] = [
   "despesas_variaveis",
   "outras_receitas",
+  "receitas_sem_classificacao",
   "despesas_fixas",
   "sem_classificacao",
   "depreciacao",

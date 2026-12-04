@@ -336,15 +336,21 @@ async function executarEstornos(
   // C107 (§6.7): o estorno grava na data do estorno (`ctx.instante`), na empresa de cada título. A baixa original,
   // de mês fechado ou não, NÃO é tocada nem entra na guarda: estornar baixa de novembro com novembro fechado passa
   // e o estorno fica no mês aberto. Só um estorno com data informada num mês fechado recusa.
+  // C148: a baixa que carrega juros, multa, acréscimos ou desconto tem o encargo invertido NO estorno, e `apurarLoja`
+  // soma esses campos pela data da baixa (o `paid_at` do estorno, que é `ctx.instante`). Então esse estorno também
+  // muda o resultado do mês dele e passa pela guarda econômica; o sem encargo só mexe no caixa.
   const empresasDosEstornos = new Set<string>();
+  const empresasComEncargo = new Set<string>();
   for (const p of planos) {
     const empresa = await empresaDoTitulo(tx as unknown as TenantTransactionClient, p.original.entry_id);
-    if (empresa) empresasDosEstornos.add(empresa);
+    if (!empresa) continue;
+    empresasDosEstornos.add(empresa);
+    if (temEncargosOuDesconto(p.original)) empresasComEncargo.add(empresa);
   }
-  const fechado = await guardaDoPeriodo(
-    tx as unknown as TenantTransactionClient,
-    [...empresasDosEstornos].map((companyId) => ({ companyId, data: ctx.instante, tipo: "financeiro" as const, field: "occurred_on" })),
-  );
+  const fechado = await guardaDoPeriodo(tx as unknown as TenantTransactionClient, [
+    ...[...empresasDosEstornos].map((companyId) => ({ companyId, data: ctx.instante, tipo: "financeiro" as const, field: "occurred_on" })),
+    ...[...empresasComEncargo].map((companyId) => ({ companyId, data: ctx.instante, tipo: "economico" as const, field: "occurred_on" })),
+  ]);
   if (!fechado.ok) throw new RecusaEstorno(fechado);
 
   const tipo = ctx.daLiquidacao?.kind ?? (planos[0].original.entry.entry_type === "expense" ? "pagar" : "receber");

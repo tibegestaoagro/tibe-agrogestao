@@ -124,13 +124,15 @@ async function guardarPeriodo(tx: Tx, efeitos: EfeitoNoPeriodo[]): Promise<void>
 const empresaDaLojaNaTx = (tx: Tx, lojaId: string) => empresaDaLoja(tx as unknown as TenantTransactionClient, lojaId);
 
 /**
- * C107, econômico: o `due_date` ATUAL das despesas dadas (o Resultado conta despesa pelo vencimento). Quem muda,
- * cancela ou reclassifica uma despesa mexe no mês onde ela está hoje; a data nova, se houver, entra à parte.
+ * C107, C147, econômico: o `due_date` ATUAL dos títulos dados, despesa OU receita (a DRE conta as duas pelo
+ * vencimento; o recorrente a receber também passa por aqui). Quem muda, cancela ou reclassifica um título mexe no mês
+ * onde ele está hoje; a data nova, se houver, entra à parte. Aqui o título cancelado entra de propósito: refazer uma
+ * ocorrência cancelada a traz de volta para o mês.
  */
 async function efeitosEconomicosDosTitulos(tx: Tx, entryIds: string[], field: string): Promise<EfeitoNoPeriodo[]> {
   if (entryIds.length === 0) return [];
   const linhas = await tx.financialEntry.findMany({
-    where: { id: { in: entryIds }, entry_type: "expense" },
+    where: { id: { in: entryIds } },
     select: { due_date: true, related_module: true, related_id: true, emporio_company_id: true, establishment: { select: { company_id: true } } },
   });
   // C118: o título ligado a uma venda (frete, taxa de cartão, despesa do Vendeu, Pagou: `related_id` é a venda) entra
@@ -1063,6 +1065,9 @@ type ModeloDaOcorrencia = {
  */
 async function contaDaOcorrencia(tx: Tx, t: ModeloDaOcorrencia, lojaId: string, mes: MesCivil, parteCent: number, campo = "due_day") {
   const vencimento = diaDoMes(mes, t.due_day);
+  // C107, C147: a ocorrência nasce no vencimento do mês, a despesa e a receita (a DRE conta as duas pelo vencimento);
+  // mês com o resultado fechado recusa.
+  await guardarPeriodo(tx, [{ companyId: await empresaDaLojaNaTx(tx, lojaId), data: vencimento, tipo: "economico", field: campo }]);
   if (t.kind === "receber") {
     return criarEntradaAReceber(tx, {
       loja_id: lojaId,
@@ -1077,9 +1082,6 @@ async function contaDaOcorrencia(tx: Tx, t: ModeloDaOcorrencia, lojaId: string, 
       installment_no: 1,
     });
   }
-  // C107: a despesa fixa nasce no vencimento do mês; mês com o resultado fechado recusa. A conta a receber (acima) não
-  // entra no Resultado (que conta despesa pelo vencimento), então não tem efeito econômico.
-  await guardarPeriodo(tx, [{ companyId: await empresaDaLojaNaTx(tx, lojaId), data: vencimento, tipo: "economico", field: campo }]);
   return createLinkedEntry(tx, {
     entry_type: "expense",
     category: t.category,
@@ -1375,7 +1377,7 @@ export async function editarDespesaFixaAction(
     // vencimento de hoje das contas (valor, categoria, cancelamento) e o vencimento novo, se o dia mudou.
     await guardarPeriodo(tx, [
       ...(await efeitosEconomicosDosTitulos(tx, daJanela.map((o) => o.financial_entry_id), "due_day")),
-      ...(t.kind === "pagar" && d.due_day !== t.due_day
+      ...(d.due_day !== t.due_day
         ? await Promise.all(
             daJanela.map(async (o) => ({
               companyId: await empresaDaLojaNaTx(tx, o.establishment_id),
@@ -2292,16 +2294,14 @@ async function garantirUmMes(db: TenantPrismaClient, ator: Ator, mes: MesCivil, 
           // C107: refazer troca o vencimento antigo da conta cancelada pelo novo; as duas datas passam pela guarda.
           await guardarPeriodo(tx, [
             ...(await efeitosEconomicosDosTitulos(tx, aRefazer.map((o) => o.financial_entry_id), "due_day")),
-            ...(m.kind === "pagar"
-              ? await Promise.all(
-                  aRefazer.map(async (o) => ({
-                    companyId: await empresaDaLojaNaTx(tx, o.establishment_id),
-                    data: diaDoMes(mes, m.due_day),
-                    tipo: "economico" as const,
-                    field: "due_day",
-                  })),
-                )
-              : []),
+            ...(await Promise.all(
+              aRefazer.map(async (o) => ({
+                companyId: await empresaDaLojaNaTx(tx, o.establishment_id),
+                data: diaDoMes(mes, m.due_day),
+                tipo: "economico" as const,
+                field: "due_day",
+              })),
+            )),
           ]);
           for (const o of aRefazer) {
             // Condicional: de dois leitores ao mesmo tempo, só o que acha a conta ainda cancelada a refaz.

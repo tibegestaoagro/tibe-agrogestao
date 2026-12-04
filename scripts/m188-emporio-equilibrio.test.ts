@@ -227,7 +227,7 @@ async function main() {
     const antes = (await dreDe("loja", lojaA, m1)) as Dado;
     await okEq({ complement: 220000 });
     const depois = (await dreDe("loja", lojaA, m1)) as Dado;
-    check("DRE intacta: as linhas antes e depois do complemento de 220.000 são iguais, campo a campo", j(antes.data.lines) === j(depois.data.lines) && antes.data.lines.length === 21, "");
+    check("DRE intacta: as linhas antes e depois do complemento de 220.000 são iguais, campo a campo", j(antes.data.lines) === j(depois.data.lines) && antes.data.lines.length === 22, "");
 
     // ------------------------------------------------------------------ seção 4: dias, avisos e feriados por escopo
     console.log("\nSeção 4: dias, avisos e a diária");

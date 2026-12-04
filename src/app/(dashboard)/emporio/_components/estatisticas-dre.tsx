@@ -26,6 +26,7 @@ const LINHAS_COM_ORIGEM_DE_COMPETENCIA = new Set([
   "cmv",
   "despesas_variaveis",
   "outras_receitas",
+  "receitas_sem_classificacao",
   "perdas",
   "despesas_fixas",
   "sem_classificacao",
