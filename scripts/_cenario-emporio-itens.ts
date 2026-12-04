@@ -21,8 +21,15 @@ import { abrirTurnoDeTeste } from "./_emporio-turno";
  *   "IT Fornecedor Dois": 20 kg de IT Sal a R$ 8,00 o quilo, ontem
  * IT Milho nao tem compra (a reposicao diz "Sem compra registrada").
  *
+ * Mais, para a curva ABC e a DRE comparada (Task 5 da 7b): "IT Brinde" (categoria IT Minerais), 10 kg a R$ 3,00 com custo
+ * de R$ 5,00, vendido no dia 15 do MES ANTERIOR (R$ 30,00 de venda, CMV R$ 50,00: contribuicao de menos R$ 20,00, o item
+ * cai no bloco "Zero ou negativo"). Fica fora do mes de hoje, entao os numeros da aba Itens nao mudam. E a safra
+ * "IT Safra", do dia 1 do mes anterior ao fim do mes de hoje.
+ *
  * Totais do mes (sem deducao): vendido R$ 1.800,00, CMV R$ 770,00, despesa variavel R$ 14,00, lucro bruto R$ 1.030,00,
  * contribuicao R$ 1.016,00. As vendas sao de HOJE (Brasilia), porque as Estatisticas abrem no mes de hoje.
+ *
+ * Com `--nomes-do-manual` os nomes saem como numa conta de verdade (para as figuras do manual).
  *
  * So banco local: `exigirBancoLocal()` barra o resto, e nada aqui toca a conta Da Mata. `--limpar` so libera o email.
  */
@@ -31,6 +38,39 @@ exigirBancoLocal();
 const DIA = 86_400_000;
 const stamp = Date.now().toString(36);
 const EMAIL_DONO = "it-dono@teste.local";
+const N = process.argv.includes("--nomes-do-manual")
+  ? {
+      dono: "Paulo Mendes",
+      empresa: "Sementes Matriz",
+      loja: "Loja Matriz",
+      banco: "Banco Matriz",
+      graos: "Grãos",
+      minerais: "Minerais",
+      racao: "Ração",
+      milho: "Milho",
+      sal: "Sal mineral",
+      brinde: "Brinde",
+      adquirente: "Stone",
+      safra: "Safra 2026",
+      fornecedor1: "Agro Fornecedor",
+      fornecedor2: "Minerais do Sul",
+    }
+  : {
+      dono: "IT Dono",
+      empresa: "IT Empresa",
+      loja: "IT Loja",
+      banco: "IT Banco",
+      graos: "IT Graos",
+      minerais: "IT Minerais",
+      racao: "IT Racao",
+      milho: "IT Milho",
+      sal: "IT Sal",
+      brinde: "IT Brinde",
+      adquirente: "IT Stone",
+      safra: "IT Safra",
+      fornecedor1: "IT Fornecedor Um",
+      fornecedor2: "IT Fornecedor Dois",
+    };
 const hojeStr = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const diaAntes = (n: number) => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() - n * DIA));
 
@@ -55,7 +95,7 @@ async function main() {
   await prisma.tenantProfile.create({ data: { tenant_id: t.id, profile_type: "emporio", active: true } });
   await prisma.tenantFeature.create({ data: { tenant_id: t.id, feature_key: "emporio", enabled: true } });
   const dono = await prisma.user.create({
-    data: { tenant_id: t.id, name: "IT Dono", email: EMAIL_DONO, password_hash: "sem-senha-o-cookie-vem-do-script", role: "OWNER" },
+    data: { tenant_id: t.id, name: N.dono, email: EMAIL_DONO, password_hash: "sem-senha-o-cookie-vem-do-script", role: "OWNER" },
   });
   const db = prismaForTenant(t.id);
   await runSerializableTenantTransaction(db, (tx) => garantirEstruturaDoEmporio(tx as never));
@@ -77,14 +117,14 @@ async function main() {
   const consumidor = (await clientes.garantirConsumidorFinal(db)).id as string;
 
   const empresa = await prisma.emporioCompany.findFirstOrThrow({ where: { tenant_id: t.id }, orderBy: { created_at: "asc" } });
-  await prisma.emporioCompany.update({ where: { id: empresa.id }, data: { name: "IT Empresa" } });
+  await prisma.emporioCompany.update({ where: { id: empresa.id }, data: { name: N.empresa } });
 
-  const loja = (exigir(await cat.criarEstabelecimentoAction(db, ator, { name: "IT Loja", company_id: empresa.id } as never), "loja") as { id: string }).id;
-  const banco = (exigir(await cx.criarContaAction(db, ator, { name: "IT Banco", bank: "Banco IT", pix_all_establishments: true, company_id: empresa.id } as never), "conta") as { id: string }).id;
+  const loja = (exigir(await cat.criarEstabelecimentoAction(db, ator, { name: N.loja, company_id: empresa.id } as never), "loja") as { id: string }).id;
+  const banco = (exigir(await cx.criarContaAction(db, ator, { name: N.banco, bank: N.banco, pix_all_establishments: true, company_id: empresa.id } as never), "conta") as { id: string }).id;
   exigir(await cx.definirContaPixAction(db, ator, loja, { bank_account_id: banco }), "conta PIX padrao da loja");
 
-  const graos = await prisma.productCategory.create({ data: { tenant_id: t.id, name: "IT Graos" } });
-  const minerais = await prisma.productCategory.create({ data: { tenant_id: t.id, name: "IT Minerais" } });
+  const graos = await prisma.productCategory.create({ data: { tenant_id: t.id, name: N.graos } });
+  const minerais = await prisma.productCategory.create({ data: { tenant_id: t.id, name: N.minerais } });
 
   async function produto(nome: string, categoriaId: string, preco: number, custo: number) {
     const id = (exigir(await cat.criarProdutoEmporioAction(db, ator, { name: nome, category_id: categoriaId, base_unit: "quilograma" } as never), nome) as { id: string }).id;
@@ -93,12 +133,12 @@ async function main() {
     exigir(await est.implantarEstoqueAction(db, ator, { establishment_id: loja, emporio_product_id: id, sealed: [], loose_qty: 1000, unit_cost: custo } as never), "estoque");
     return { id, quilo };
   }
-  const racao = await produto("IT Racao", graos.id, 10, 4);
-  const milho = await produto("IT Milho", graos.id, 8, 5);
-  const sal = await produto("IT Sal", minerais.id, 20, 6);
+  const racao = await produto(N.racao, graos.id, 10, 4);
+  const milho = await produto(N.milho, graos.id, 8, 5);
+  const sal = await produto(N.sal, minerais.id, 20, 6);
 
   // A taxa do cartao: credito parcelado de 2 a 12 vezes, 3,5% em 30 dias.
-  const adquirente = exigir(await cartoes.criarAdquirenteAction(db, ator, { name: "IT Stone" }), "adquirente") as { id: string };
+  const adquirente = exigir(await cartoes.criarAdquirenteAction(db, ator, { name: N.adquirente }), "adquirente") as { id: string };
   exigir(
     await cartoes.criarTaxaAction(db, ator, {
       establishment_id: loja,
@@ -115,15 +155,20 @@ async function main() {
     "taxa do cartao",
   );
 
+  // O produto vendido ABAIXO do custo, no MES ANTERIOR (dia 15): a curva por contribuicao o poe no bloco "Zero ou
+  // negativo", e a DRE comparada com o periodo anterior ganha uma base de comparacao. Fica fora do mes de hoje de
+  // proposito, para os numeros da aba Itens (que abre no mes de hoje) nao mudarem.
+  const brinde = await produto(N.brinde, minerais.id, 3, 5);
+
   const turno = await abrirTurnoDeTeste(db, ator, loja);
-  const vender = async (chave: string, p: { id: string; quilo: string }, kg: number, preco: number, pagamento: Record<string, unknown>) =>
+  const vender = async (chave: string, p: { id: string; quilo: string }, kg: number, preco: number, pagamento: Record<string, unknown>, quando: Date = new Date()) =>
     exigir(
       await vendas.venderAction(db, ator, {
         operation_key: `cenario-it-${chave}-${stamp}`,
         establishment_id: loja,
         cash_register_id: turno.cash_register_id,
         customer_id: consumidor,
-        sold_at: new Date(),
+        sold_at: quando,
         items: [{ emporio_product_id: p.id, presentation_id: p.quilo, quantity: kg }],
         payments: [{ amount: kg * preco, ...pagamento }],
       } as never),
@@ -133,10 +178,28 @@ async function main() {
   await vender("milho", milho, 50, 8, { kind: "pix", bank_account_id: banco });
   await vender("sal", sal, 20, 20, { kind: "credito_parcelado", installments: 3, acquirer_id: adquirente.id, brand: "visa_master" });
 
+  // Mes anterior, dia 15: 10 kg de IT Brinde a R$ 3,00 (R$ 30,00) com custo de R$ 5,00 (CMV R$ 50,00): contribuicao de menos R$ 20,00.
+  const [anoHoje, mesHoje] = hojeStr.split("-").map(Number);
+  const anterior = mesHoje === 1 ? { ano: anoHoje - 1, mes: 12 } : { ano: anoHoje, mes: mesHoje - 1 };
+  const diaDoBrinde = `${anterior.ano}-${String(anterior.mes).padStart(2, "0")}-15`;
+  await vender("brinde", brinde, 10, 3, { kind: "pix", bank_account_id: banco }, new Date(`${diaDoBrinde}T12:00:00-03:00`));
+
+  // A safra "IT Safra": do dia 1 do mes anterior ao ultimo dia do mes de hoje (dois meses, inteiros), para o atalho
+  // "Safra" do filtro da DRE preencher De e Ate com esses dois meses.
+  const ultimoDiaDoMesDeHoje = new Date(Date.UTC(anoHoje, mesHoje, 0)).getUTCDate();
+  exigir(
+    await (await import("@/lib/actions/emporio-configuracoes-resultado")).criarSafraAction(db, ator, {
+      name: N.safra,
+      starts_on: `${anterior.ano}-${String(anterior.mes).padStart(2, "0")}-01`,
+      ends_on: `${anoHoje}-${String(mesHoje).padStart(2, "0")}-${String(ultimoDiaDoMesDeHoje).padStart(2, "0")}`,
+    }),
+    "safra",
+  );
+
   // As duas compras, de fornecedores diferentes, depois das vendas.
   const fornecedor = async (nome: string) => (exigir(await fornecedores.cadastrarFornecedorAction(db, ator, { kind: "externo", name: nome } as never), nome) as { id: string }).id;
-  const um = await fornecedor("IT Fornecedor Um");
-  const dois = await fornecedor("IT Fornecedor Dois");
+  const um = await fornecedor(N.fornecedor1);
+  const dois = await fornecedor(N.fornecedor2);
   const comprar = async (chave: string, fornecedorId: string, p: { id: string; quilo: string }, kg: number, total: number, dia: string) =>
     exigir(
       await compras.criarCompraAction(db, ator, {

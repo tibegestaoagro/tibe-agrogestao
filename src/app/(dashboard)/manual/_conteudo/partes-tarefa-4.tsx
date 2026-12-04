@@ -909,14 +909,16 @@ export function ParteDeEstatisticas() {
         </p>
       </Chamada>
 
-      <Subtitulo>Curva ABC</Subtitulo>
+      <Subtitulo id="curva-abc">Curva ABC</Subtitulo>
       <Tarefa
         paraQueServe="Ver os poucos produtos e clientes que fazem a maior parte das vendas, para cuidar do estoque, da promoção e do relacionamento."
         passos={[
           <>Na aba <strong>Vendas</strong>, escolha o período e a loja e veja a <strong>Curva ABC</strong>.</>,
-          <>Escolha <strong>Produtos</strong> ou <strong>Clientes</strong>, e a medida: <strong>Faturamento</strong> ou <strong>Lucro (venda menos custo)</strong>. Quem não vê o lucro não recebe a escolha da medida.</>,
-          <>A lista vem do maior para o menor. <strong>A</strong> são os que, somados, chegam a 80% do total; <strong>B</strong>, os que levam de 80% a 95%; <strong>C</strong>, o resto.</>,
+          <>Escolha <strong>Produtos</strong> ou <strong>Clientes</strong>, e a medida: <strong>Faturamento</strong>, <strong>Lucro (venda menos custo)</strong> ou <strong>Contribuição (lucro menos a despesa da venda)</strong>. Quem não vê o lucro não recebe a escolha da medida.</>,
+          <>A lista vem do maior para o menor. Com os limites de fábrica, <strong>A</strong> são os que, somados, chegam a 80% do total; <strong>B</strong>, os que levam de 80% a 95%; <strong>C</strong>, o resto. A frase no alto da curva diz os limites que valem (por exemplo, “A até 80%, B até 95%”): mude-os em <Link className="underline" href={`${B}/configuracoes#resultados`}>Configurações, seção Resultados</Link>.</>,
           <>No alto, o resumo diz quantos itens tem cada classe e quanto eles somam. A coluna <strong>Acumulado</strong> mostra até onde a soma chegou em cada linha.</>,
+          <>Quem ficou com valor <strong>zero ou negativo</strong> (por exemplo, o produto vendido abaixo do custo, na medida Lucro ou Contribuição) não entra em A, B nem C: aparece no bloco <strong>Zero ou negativo</strong>, embaixo, fora do acumulado.</>,
+          <>Em <strong>Relatórios para imprimir</strong>, a curva sai em folha ou em planilha com a medida escolhida, os limites e o bloco Zero ou negativo.</>,
         ]}
         problemas={[
           {
@@ -927,14 +929,25 @@ export function ParteDeEstatisticas() {
             quando: "Um produto aparece com “sem custo” ou “custo estimado”",
             fazer: "No Lucro, a venda saiu sem a compra lançada ou com o custo provisório. Lance a compra para o custo ficar certo.",
           },
+          {
+            quando: "Aparece “sem a dedução sobre a venda (não informada)”",
+            fazer: <>No Lucro e na Contribuição, a dedução sobre a venda ainda não foi informada, e o valor sai sem ela. Informe-a em <Link className="underline" href={`${B}/configuracoes#resultados`}>Configurações, seção Resultados</Link>.</>,
+          },
+          {
+            quando: "Um produto que vendeu bem está no bloco “Zero ou negativo”",
+            fazer: "Na Contribuição, ele vendeu, mas o custo e a despesa da venda passaram do que entrou. Compare com o Faturamento: no Faturamento ele aparece nas classes.",
+          },
         ]}
       >
+        <Figura id="curva-abc-contribuicao" />
         <Chamada tipo="saiba">
           <p>
             Nos Clientes, o Consumidor final e as vendas sem cliente ficam fora da curva, numa linha à parte: eles juntam
-            todo mundo que não se identificou. O Lucro da curva é a venda menos o custo da mercadoria. O{" "}
+            todo mundo que não se identificou. O Lucro da curva é a venda menos o custo da mercadoria (menos a dedução, quando
+            ela está informada). A Contribuição ainda tira a despesa variável da venda: o &quot;Vendeu, Pagou&quot;, a taxa do
+            cartão e o frete pago ligado à venda. O{" "}
             <Link className="underline" href={`${B}/estatisticas#resultado`}>Resultado</Link> também desconta as despesas variáveis e a
-            taxa do cartão, então os dois números não são iguais.
+            taxa do cartão, então os números não são iguais.
           </p>
         </Chamada>
       </Tarefa>
@@ -1039,6 +1052,59 @@ export function ParteDeEstatisticas() {
   );
 }
 
+export function ParteDeItens() {
+  return (
+    <div className="space-y-2">
+      <p>
+        A aba <strong>Itens</strong> fica entre <strong>Resultado</strong> e <strong>DRE</strong>, em <strong>Estatísticas</strong>.
+        Ela mostra quanto cada produto (ou cada categoria) vendeu, custou e deixou de lucro no período. É do Gestor (só da loja dele),
+        do Gerente geral, do Financeiro e do Dono.
+      </p>
+      <Chamada tipo="saiba">
+        <p>
+          A despesa variável de um item é só a que nasceu da venda dele: o <strong>Vendeu, Pagou</strong>, a taxa do cartão e o frete pago
+          ligado à venda, repartidos pelo valor dos itens de cada venda. O que não está ligado a uma venda não é espalhado: aparece em
+          <strong> O que falta</strong>, como despesa não rateada, com o valor.
+        </p>
+      </Chamada>
+
+      <Subtitulo id="ler">Ler o resultado por item</Subtitulo>
+      <Tarefa
+        paraQueServe="Saber quais produtos dão lucro de verdade, depois do custo e das despesas da venda, e quanto custa repor cada um."
+        passos={[
+          <>Abra <strong>Estatísticas</strong> e a aba <strong>Itens</strong>. O período é o do filtro do topo (até 366 dias) e a loja é a do botão <strong>Loja</strong>. Quem alcança todas as lojas também escolhe a <strong>Empresa</strong>.</>,
+          <>Em <strong>Agrupar por</strong>, escolha <strong>Produto</strong> ou <strong>Categoria</strong>. Use os filtros <strong>Categoria</strong>, <strong>Marca</strong>, <strong>Fornecedor</strong>, <strong>Vendedor</strong> e <strong>Cliente</strong>, e <strong>Buscar produto</strong> para procurar pelo nome.</>,
+          <>Cada linha traz a quantidade, o preço médio, o desconto, o vendido, as deduções, a receita líquida, o CMV (o custo da mercadoria vendida), a despesa variável, o <strong>markup</strong> (quanto se vendeu a mais sobre o custo), o <strong>lucro bruto</strong>, a <strong>contribuição</strong> (o lucro bruto menos a despesa variável), as duas margens e quanto o item pesa no vendido, no lucro bruto e na contribuição. A última linha é o <strong>Total</strong>, recalculado sobre a soma: nunca é a média das linhas.</>,
+          <>Ao agrupar por produto, a coluna da reposição mostra o <strong>custo congelado</strong> (o custo que a venda guardou) ao lado da <strong>última compra</strong>: a data, o valor e o fornecedor. As duas visões nunca se somam, e nada disso mexe no estoque.</>,
+          <>No alto, <strong>O que falta</strong> lista as lacunas: dedução sobre a venda não informada, custo estimado ou ausente e as despesas variáveis não rateadas.</>,
+          <>Para guardar, clique em <strong>Imprimir</strong> ou em <strong>Exportar planilha</strong>, que baixa o que está na tela para o Excel.</>,
+          <>Na aba <strong>Resultado</strong>, o link <strong>Ver todos os itens</strong>, embaixo do top 10, abre esta aba no mês do quadro.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Um valor diz “não informado” em vez de R$ 0,00",
+            fazer: <>É de propósito: o sistema não escreve zero no lugar do que não sabe. A dedução sobre a venda se informa em <Link className="underline" href={`${B}/configuracoes#resultados`}>Configurações, seção Resultados</Link>. Enquanto faltar, a receita líquida leva a marca <strong>sem a dedução</strong>.</>,
+          },
+          {
+            quando: "O markup ou a margem aparece como “sem base”",
+            fazer: "O item não tem custo (CMV zero) ou não vendeu nada no período: não existe percentual para calcular.",
+          },
+          {
+            quando: "“Nenhuma venda nos itens escolhidos”",
+            fazer: "Nenhum item bate com os filtros e a busca no período. Limpe um filtro ou mude as datas.",
+          },
+          {
+            quando: "O produto diz “Sem compra registrada” na reposição",
+            fazer: "Nenhuma compra desse produto foi lançada nas lojas do escopo. Lance a compra para a reposição aparecer.",
+          },
+        ]}
+      >
+        <Figura id="itens-resultado" />
+      </Tarefa>
+    </div>
+  );
+}
+
 export function ParteDeDre() {
   return (
     <div className="space-y-2">
@@ -1099,6 +1165,39 @@ export function ParteDeDre() {
         ]}
       >
         <Figura id="dre-origem" />
+      </Tarefa>
+
+      <Subtitulo id="comparar">Comparar com outro período, safra ou loja</Subtitulo>
+      <Tarefa
+        paraQueServe="Ver, linha a linha, o quanto a DRE mudou em relação a outro período, a uma safra ou a outra empresa ou loja."
+        passos={[
+          <>Na aba <strong>DRE</strong>, em <strong>Comparar com</strong>, escolha: <strong>Período anterior</strong> (o mesmo número de meses, logo antes), <strong>Mesmo período do ano anterior</strong>, <strong>Período livre</strong> (escolha <strong>Comparar de</strong> e <strong>Comparar até</strong>, de 1 a 12 meses), <strong>Safra</strong> ou <strong>Outra empresa ou loja</strong>. <strong>Nada</strong> volta à DRE simples.</>,
+          <>A comparação é sempre por mês inteiro. Com <strong>Safra</strong>, escolha a safra cadastrada em <Link className="underline" href={`${B}/configuracoes#resultados`}>Configurações, seção Resultados</Link>: a DRE conta os meses inteiros que ela toca, e a tela avisa quando a safra não começa no dia 1 ou não termina no último dia. Safra com mais de 12 meses a tela recusa: use o período livre.</>,
+          <><strong>Outra empresa ou loja</strong> compara os mesmos meses de dois escopos, e só aparece para quem alcança todas as lojas. Escolha se é uma empresa ou uma loja e qual.</>,
+          <>A tabela ganha as colunas <strong>Comparado</strong>, <strong>Variação R$</strong> (a base menos o comparado), <strong>Variação %</strong> (a variação sobre o comparado) e <strong>p.p.</strong> (a diferença, em pontos percentuais, da coluna de percentual). Em cima, a frase diz com o que a DRE foi comparada.</>,
+          <>O atalho <strong>Atalho: meses de uma safra</strong>, no filtro, preenche <strong>De</strong> e <strong>Até</strong> com os meses da safra que você escolher. Serve para ver a DRE da safra inteira sem escolher mês a mês.</>,
+          <><strong>Exportar planilha</strong> baixa a DRE comparada, com as mesmas colunas.</>,
+        ]}
+        problemas={[
+          {
+            quando: "A variação diz “não informado”",
+            fazer: "Um dos lados não tem o valor (por exemplo, a dedução ainda não foi informada). O sistema não inventa zero: informe o dado em Configurações.",
+          },
+          {
+            quando: "A variação em porcentagem diz “sem base”",
+            fazer: "O período comparado ficou em zero nessa linha, e não existe porcentagem sobre zero. Veja a variação em reais.",
+          },
+          {
+            quando: "Aparece o aviso de período incompleto",
+            fazer: "Um dos lados inclui o mês em curso, que ainda não terminou: os números dele estão incompletos e a comparação tende a mostrar queda.",
+          },
+          {
+            quando: "“Não foi possível comparar”",
+            fazer: "O motivo vem escrito logo abaixo (por exemplo, período livre com mais de 12 meses ou safra comprida demais). Corrija a escolha e a DRE da base continua na tela.",
+          },
+        ]}
+      >
+        <Figura id="dre-comparada" />
       </Tarefa>
     </div>
   );

@@ -1,6 +1,7 @@
 import type { CurvaAbc, RelatorioDeVendas } from "@/lib/actions/emporio-relatorios";
 import type { ResultadoPorLojaView } from "@/lib/actions/emporio-resultado";
 import { reaisBr } from "@/lib/numero-br";
+import { AVISO_SEM_DEDUCAO, limitesPorExtenso } from "../curva-medida";
 import { ESTILO } from "./relatorio-financeiro-a4";
 
 /**
@@ -26,8 +27,17 @@ export const TITULO_DA_ESTATISTICA = {
 function Corpo({ d }: { d: DadosDaEstatistica }) {
   if (d.tipo === "curva-abc") {
     const { r } = d;
-    const lucro = r.measure === "profit";
-    const medida = <p>{lucro ? "Medida: lucro bruto (venda menos custo)." : "Medida: faturamento."}</p>;
+    const lucro = r.measure !== "revenue";
+    const medida = (
+      <p>
+        {r.measure === "contribution"
+          ? "Medida: contribuição (lucro bruto menos a despesa variável da venda)."
+          : lucro
+            ? "Medida: lucro bruto (venda menos custo)."
+            : "Medida: faturamento."}{" "}
+        {limitesPorExtenso(r.limits)}.{lucro && r.sem_deducoes ? ` Valores ${AVISO_SEM_DEDUCAO}.` : ""}
+      </p>
+    );
     if (r.itens.length === 0)
       return (
         <>
@@ -36,10 +46,10 @@ function Corpo({ d }: { d: DadosDaEstatistica }) {
         </>
       );
     const temEstimado = lucro && r.itens.some((i) => i.cost_estimated);
-    return (
-      <>
-      {medida}
-      {temEstimado && <p>* custo estimado ou provisório em alguma venda do período.</p>}
+    const separaN = r.classes.length > 0;
+    const itensDaCurva = separaN ? r.itens.filter((i) => i.classe !== "N") : r.itens;
+    const itensN = separaN ? r.itens.filter((i) => i.classe === "N") : [];
+    const tabela = (itens: CurvaAbc["itens"]) => (
       <table>
         <thead>
           <tr>
@@ -51,7 +61,7 @@ function Corpo({ d }: { d: DadosDaEstatistica }) {
           </tr>
         </thead>
         <tbody>
-          {r.itens.map((i) => (
+          {itens.map((i) => (
             <tr key={i.id}>
               <td>{i.classe}</td>
               <td>
@@ -59,12 +69,26 @@ function Corpo({ d }: { d: DadosDaEstatistica }) {
                 {lucro && i.cost_estimated ? " *" : ""}
               </td>
               <td className="num">{reaisBr(i.amount)}</td>
-              <td className="num">{pct(i.share_pct)}</td>
-              <td className="num">{pct(i.cumulative_pct)}</td>
+              <td className="num">{i.classe === "N" ? "-" : pct(i.share_pct)}</td>
+              <td className="num">{i.classe === "N" ? "-" : pct(i.cumulative_pct)}</td>
             </tr>
           ))}
         </tbody>
       </table>
+    );
+    return (
+      <>
+        {medida}
+        {temEstimado && <p>* custo estimado ou provisório em alguma venda do período.</p>}
+        {itensDaCurva.length > 0 && tabela(itensDaCurva)}
+        {itensN.length > 0 && (
+          <>
+            <p>
+              <strong>Zero ou negativo</strong> (fora das classes A, B e C e do acumulado):
+            </p>
+            {tabela(itensN)}
+          </>
+        )}
       </>
     );
   }

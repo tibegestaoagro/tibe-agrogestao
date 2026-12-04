@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
-import { enderecoDaDre, type EscopoDaDre, type FiltroDaDre } from "./dre-endereco";
+import { enderecoDaDre, type ComparacaoDaDreEscolhida, type EscopoDaDre, type FiltroDaDre } from "./dre-endereco";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 
 const MESES_MAXIMOS = 12;
@@ -31,10 +31,13 @@ export function DreFiltro({
   meses,
   atual,
   invalido,
+  safras,
 }: {
   escopos: EscopoDaDre[];
   empresas: Opcao[];
   lojas: Opcao[];
+  /** As safras cadastradas (Configurações › Resultados), para o atalho e para "Comparar com Safra". */
+  safras: { id: string; name: string; starts_on: string; ends_on: string }[];
   meses: { valor: string; rotulo: string }[];
   atual: FiltroDaDre;
   invalido: boolean;
@@ -57,6 +60,16 @@ export function DreFiltro({
   }
 
   const rotuloDoMes = (valor: string) => meses.find((m) => m.valor === valor)?.rotulo ?? valor;
+
+  /** O atalho "Safra": preenche De e Até com os meses que a safra toca, dentro da lista e do limite de 12 meses. */
+  function preencherComSafra(id: string) {
+    const s = safras.find((x) => x.id === id);
+    if (!s || meses.length === 0) return;
+    const i0 = Math.max(0, meses.findIndex((m) => m.valor >= s.starts_on.slice(0, 7)));
+    const achado = meses.findIndex((m) => m.valor > s.ends_on.slice(0, 7));
+    const i1 = Math.min(achado === -1 ? meses.length - 1 : achado - 1, i0 + MESES_MAXIMOS - 1);
+    ir({ mesDe: meses[i0].valor, mesAte: meses[Math.max(i0, i1)].valor });
+  }
 
   return (
     <div className="space-y-3 print:hidden" role="group" aria-label="Filtros da DRE">
@@ -150,6 +163,146 @@ export function DreFiltro({
             </SelectContent>
           </Select>
         </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {safras.length > 0 && (
+          <div className="space-y-1">
+            <Label htmlFor="dre-atalho-safra">Atalho: meses de uma safra</Label>
+            <Select value="" onValueChange={(v) => preencherComSafra(v)}>
+              <SelectTrigger id="dre-atalho-safra">
+                <SelectValue placeholder="Safra" />
+              </SelectTrigger>
+              <SelectContent>
+                {safras.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        <div className="space-y-1">
+          <Label htmlFor="dre-comparar">Comparar com</Label>
+          <Select
+            value={atual.comparar || "nada"}
+            onValueChange={(v) => {
+              const comparar = (v === "nada" ? "" : v) as ComparacaoDaDreEscolhida;
+              ir({
+                comparar,
+                compDe: atual.compDe || atual.mesDe,
+                compAte: atual.compAte || atual.mesAte,
+                safra: atual.safra || safras[0]?.id || "",
+                compId: atual.compId || (atual.compEscopo === "empresa" ? empresas[0]?.id : lojas[0]?.id) || "",
+              });
+            }}
+          >
+            <SelectTrigger id="dre-comparar">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="nada">Nada</SelectItem>
+              <SelectItem value="periodo_anterior">Período anterior</SelectItem>
+              <SelectItem value="ano_anterior">Mesmo período do ano anterior</SelectItem>
+              <SelectItem value="periodo">Período livre</SelectItem>
+              {safras.length > 0 && <SelectItem value="safra">Safra</SelectItem>}
+              {escopos.includes("empresa") && <SelectItem value="escopo">Outra empresa ou loja</SelectItem>}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {atual.comparar === "periodo" && (
+          <>
+            <div className="space-y-1">
+              <Label htmlFor="dre-comp-de">Comparar de</Label>
+              <Select value={atual.compDe} onValueChange={(v) => ir({ compDe: v })}>
+                <SelectTrigger id="dre-comp-de">
+                  <SelectValue>{rotuloDoMes(atual.compDe)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {meses.map((m) => (
+                    <SelectItem key={m.valor} value={m.valor}>
+                      {m.rotulo}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="dre-comp-ate">Comparar até</Label>
+              <Select value={atual.compAte} onValueChange={(v) => ir({ compAte: v })}>
+                <SelectTrigger id="dre-comp-ate">
+                  <SelectValue>{rotuloDoMes(atual.compAte)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {meses.map((m) => (
+                    <SelectItem key={m.valor} value={m.valor}>
+                      {m.rotulo}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </>
+        )}
+
+        {atual.comparar === "safra" && (
+          <div className="space-y-1">
+            <Label htmlFor="dre-comp-safra">Safra a comparar</Label>
+            <Select value={atual.safra} onValueChange={(v) => ir({ safra: v })}>
+              <SelectTrigger id="dre-comp-safra">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {safras.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {atual.comparar === "escopo" && (
+          <>
+            <div className="space-y-1">
+              <Label htmlFor="dre-comp-escopo">Comparar com</Label>
+              <Select
+                value={atual.compEscopo}
+                onValueChange={(v) => {
+                  const compEscopo = v as "empresa" | "loja";
+                  ir({ compEscopo, compId: (compEscopo === "empresa" ? empresas[0]?.id : lojas[0]?.id) ?? "" });
+                }}
+              >
+                <SelectTrigger id="dre-comp-escopo">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="empresa">Uma empresa</SelectItem>
+                  <SelectItem value="loja">Uma loja</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="dre-comp-id">{atual.compEscopo === "empresa" ? "Empresa a comparar" : "Loja a comparar"}</Label>
+              <Select value={atual.compId} onValueChange={(v) => ir({ compId: v })}>
+                <SelectTrigger id="dre-comp-id">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(atual.compEscopo === "empresa" ? empresas : lojas).map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </>
+        )}
       </div>
 
       <nav aria-label="Regime da DRE" className="flex flex-wrap items-center gap-2">

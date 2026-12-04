@@ -1,5 +1,6 @@
 import type { TenantPrismaClient } from "@/lib/prisma";
-import { curvaAbcAction, podeVerLucroAction, relatorioDeVendasAction, type CurvaAbc } from "@/lib/actions/emporio-relatorios";
+import { curvaAbcAction, podeVerLucroAction, relatorioDeVendasAction, type CurvaAbc, type CurvaAbcMedida } from "@/lib/actions/emporio-relatorios";
+import { MEDIDA_DO_SERVIDOR, medidaDaUrl, type MedidaDaUrl } from "@/components/emporio/curva-medida";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RelatoriosBlocos } from "./relatorios-blocos";
 import { CurvaAbcSecao } from "../relatorios/_components/curva-abc";
@@ -36,12 +37,12 @@ export async function EstatisticasVendas({
   const kind = abc === "clientes" ? "customers" : "products";
   // Quem não vê o lucro nem recebe o seletor: decidido aqui, antes de renderizar.
   const mostrarMedida = await podeVerLucroAction(db, user);
-  let measure: "revenue" | "profit" = mostrarMedida && medida === "lucro" ? "profit" : "revenue";
+  let measure: CurvaAbcMedida = MEDIDA_DO_SERVIDOR[medidaDaUrl(medida, mostrarMedida)];
   let erroAbc: string | null = null;
   let curva: CurvaAbc | null = null;
-  const pedirAbc = (m: "revenue" | "profit") => curvaAbcAction(db, user, { from: de, to: ate, kind, measure: m, ...estab });
+  const pedirAbc = (m: CurvaAbcMedida) => curvaAbcAction(db, user, { from: de, to: ate, kind, measure: m, ...estab });
   let resAbc = await pedirAbc(measure);
-  if (!resAbc.ok && measure === "profit" && resAbc.status === 403) {
+  if (!resAbc.ok && measure !== "revenue" && resAbc.status === 403) {
     measure = "revenue";
     erroAbc = resAbc.message;
     resAbc = await pedirAbc(measure);
@@ -49,7 +50,7 @@ export async function EstatisticasVendas({
   if (resAbc.ok) curva = resAbc.data;
   else erroAbc = resAbc.message;
 
-  const hrefAbc = (a: "produtos" | "clientes", m: "faturamento" | "lucro") => {
+  const hrefAbc = (a: "produtos" | "clientes", m: MedidaDaUrl) => {
     const q = new URLSearchParams({ aba: "vendas", de, ate, abc: a, medida: m });
     return `/emporio/estatisticas?${q.toString()}`;
   };

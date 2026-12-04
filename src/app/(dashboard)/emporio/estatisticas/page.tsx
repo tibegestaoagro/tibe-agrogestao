@@ -31,7 +31,8 @@ import type { FiltroDeItens } from "../_components/itens-endereco";
 import { DreFiltro } from "../_components/dre-filtro";
 import { EmpresaFiltro } from "../_components/empresa-filtro";
 import { opcoesDeMes } from "../_components/meses";
-import type { EscopoDaDre, FiltroDaDre } from "../_components/dre-endereco";
+import { COMPARACOES_DA_DRE, type ComparacaoDaDreEscolhida, type EscopoDaDre, type FiltroDaDre } from "../_components/dre-endereco";
+import { listarSafrasAction } from "@/lib/actions/emporio-configuracoes-resultado";
 import { lerMes } from "@/lib/emporio/mes";
 
 type Parametros = Record<string, string | string[] | undefined>;
@@ -129,6 +130,16 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
   );
   const escoposDaDre: EscopoDaDre[] = alcanceTotal ? ["consolidada", "empresa", "loja"] : ["loja"];
   const escopoDaDre = (escoposDaDre as string[]).includes(um(sp.escopo)) ? (um(sp.escopo) as EscopoDaDre) : escoposDaDre[0];
+  // As safras só são lidas na aba DRE (atalho do filtro e "Comparar com Safra"); a recusa de leitura deixa a lista vazia.
+  const safras = aba === "dre" ? await listarSafrasAction(db, user) : null;
+  const safrasDaDre = safras?.ok ? safras.data : [];
+  const comparar = (COMPARACOES_DA_DRE as readonly string[]).includes(um(sp.comparar))
+    ? (um(sp.comparar) as ComparacaoDaDreEscolhida)
+    : "";
+  // "Outra empresa ou loja" só existe para quem alcança todas as lojas, como os escopos da DRE.
+  const compararComEscopo = comparar === "escopo" && alcanceTotal;
+  const compEscopo = um(sp.comp_escopo) === "empresa" ? "empresa" : "loja";
+  const opcoesDoOutroEscopo = compEscopo === "empresa" ? empresasDaConta : lojas;
   const filtroDaDre: FiltroDaDre = {
     escopo: escopoDaDre,
     empresa: empresa || empresasDaConta[0]?.id || "",
@@ -136,6 +147,12 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
     mesDe: periodoDre.de,
     mesAte: periodoDre.ate,
     regime: um(sp.regime) === "caixa" ? "caixa" : "competencia",
+    comparar: comparar === "escopo" && !compararComEscopo ? "" : comparar,
+    compDe: lerMes(um(sp.comp_de)) ? um(sp.comp_de) : periodoDre.de,
+    compAte: lerMes(um(sp.comp_ate)) ? um(sp.comp_ate) : periodoDre.ate,
+    safra: safrasDaDre.some((s) => s.id === um(sp.safra)) ? um(sp.safra) : (safrasDaDre[0]?.id ?? ""),
+    compEscopo,
+    compId: opcoesDoOutroEscopo.some((o) => o.id === um(sp.comp_id)) ? um(sp.comp_id) : (opcoesDoOutroEscopo[0]?.id ?? ""),
   };
   const mesesDaDre = (() => {
     const esteMes = lerMes(hoje.toISOString().slice(0, 7));
@@ -269,6 +286,7 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
           meses={mesesDaDre}
           atual={filtroDaDre}
           invalido={periodoDre.invalido}
+          safras={safrasDaDre}
         />
       ) : (
         <EstatisticasFiltro

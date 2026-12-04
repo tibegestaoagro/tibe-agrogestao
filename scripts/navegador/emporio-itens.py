@@ -10,7 +10,13 @@
 #      compra diz "Sem compra registrada"
 #   5. "Exportar planilha" baixa o CSV (separador ;, decimal com virgula, "nao informado" na deducao)
 #   6. O link "Ver todos os itens" do top 10 da aba Resultado abre a aba Itens no mes do quadro
-#   7. Celular (390 px): a pagina nao rola de lado (a tabela larga rola dentro dela)
+#   6b. Curva ABC por contribuicao (aba Vendas, no periodo que cobre o mes anterior): o IT Brinde, vendido abaixo do custo,
+#      fica no bloco "Zero ou negativo" (classe N) e fora da tabela de A, B e C; os limites aparecem lidos; o aviso "sem a
+#      dedução sobre a venda (não informada)"; no faturamento o IT Brinde NAO e N; o CSV e o impresso trazem a classe N
+#   6c. DRE comparada com o periodo anterior: a variacao esperada do valor vendido (R$ 1.800,00 contra R$ 30,00),
+#      variacao nula escrita "não informado" ou "sem base" (nunca 0), avisos no topo, CSV com as colunas novas
+#   6d. O atalho "Safra" preenche os meses; "Comparar com" escolhe pela tela
+#   7. Celular (390 px): a pagina nao rola de lado (aba Itens, curva com o bloco N e DRE comparada)
 #
 # Valores do cenario: ver o cabecalho de scripts/_cenario-emporio-itens.ts.
 #
@@ -187,10 +193,106 @@ confere("a aba Itens abre", esperar_a_tabela(), texto_do_main()[:200])
 confere("a URL esta na aba Itens", "aba=itens" in js("location.search"), js("location.search"))
 confere("a aba Itens segue com os tres produtos", {"IT Racao", "IT Milho", "IT Sal"} <= set(linhas().keys()), list(linhas().keys()))
 
+# --- 6b. Curva ABC por contribuicao ------------------------------------------------------------------------------------------
+primeiro_do_mes_anterior = (hoje.replace(day=1) - datetime.timedelta(days=1)).replace(day=1)
+PERIODO_DA_CURVA = "&de=" + primeiro_do_mes_anterior.isoformat() + "&ate=" + hoje.isoformat()
+CURVA = "/emporio/estatisticas?aba=vendas" + PERIODO_DA_CURVA
+
+
+def esperar_a_curva(segundos=120):
+    return bool(esperar(lambda: js("!!document.querySelector('main [data-curva-limites]')") is True and "Curva ABC" in texto_do_main(), segundos))
+
+
+def classes_das_linhas():
+    """Cada linha da curva: (nome, classe)."""
+    return js("Array.from(document.querySelectorAll('main tr[data-curva-linha]')).map(tr => [tr.cells[1].childNodes[0].textContent.trim(), tr.dataset.curvaLinha])") or []
+
+
+passo("6b. A curva por contribuicao poe o produto abaixo do custo no bloco 'Zero ou negativo'")
+ir(CURVA + "&medida=contribuicao")
+confere("a curva carregou", esperar_a_curva(), texto_do_main()[:300])
+confere("o seletor de medida tem a Contribuicao", "Contribuição (lucro menos a despesa da venda)" in texto_do_main(), texto_do_main()[:400])
+limites = js("(document.querySelector('main [data-curva-limites]') || { innerText: '' }).innerText") or ""
+confere("os limites aparecem lidos: A ate 80%, B ate 95%", "A até 80%, B até 95%" in limites, limites)
+bloco_n = (js("(() => { const b = document.querySelector('main [data-curva-bloco-n]'); return b ? b.innerText : ''; })()") or "").replace(NBSP, " ")
+confere("o bloco 'Zero ou negativo' existe e traz o IT Brinde", "Zero ou negativo" in bloco_n and "IT Brinde" in bloco_n, bloco_n[:300])
+cl = dict(classes_das_linhas())
+confere("o IT Brinde e a unica linha N; os outros tres ficam em A, B ou C", cl.get("IT Brinde") == "N" and {cl.get("IT Racao"), cl.get("IT Milho"), cl.get("IT Sal")} <= {"A", "B", "C"}, cl)
+confere("o IT Brinde nao esta na tabela das classes A, B e C", js("Array.from(document.querySelectorAll('main tr[data-curva-linha=\"N\"]')).every(tr => !!tr.closest('[data-curva-bloco-n]'))") is True)
+aviso = (js("(document.querySelector('main [data-curva-sem-deducao]') || { innerText: '' }).innerText") or "")
+confere("o aviso 'sem a dedução sobre a venda (não informada)' aparece", "sem a dedução sobre a venda (não informada)" in aviso, aviso)
+ir(CURVA + "&medida=faturamento")
+esperar_a_curva()
+confere("no faturamento o IT Brinde vende acima de zero e NAO esta no bloco N", js("!!document.querySelector('main [data-curva-bloco-n]')") is False and dict(classes_das_linhas()).get("IT Brinde") in ("A", "B", "C"), classes_das_linhas())
+confere("no faturamento nao ha aviso da deducao", js("!!document.querySelector('main [data-curva-sem-deducao]')") is False)
+js("(() => { window.__abc = null; fetch('/api/v1/emporio/reports/abc?from=" + primeiro_do_mes_anterior.isoformat() + "&to=" + hoje.isoformat() + "&kind=products&measure=contribution&format=csv').then(r => r.text()).then(t => { window.__abc = t; }); return 1; })()")
+csv_abc = esperar(lambda: js("window.__abc"), 30) or ""
+confere("o CSV da curva por contribuicao leva o IT Brinde na classe N", any(x.startswith("N;IT Brinde;-20,00;") for x in csv_abc.lstrip(chr(0xFEFF)).splitlines()), csv_abc[:400])
+ir("/emporio/imprimir/relatorio/curva-abc?de=" + primeiro_do_mes_anterior.isoformat() + "&ate=" + hoje.isoformat() + "&medida=contribuicao")
+esperar(lambda: "Zero ou negativo" in texto_do_main() or "Zero ou negativo" in (js("document.body.innerText") or ""), 90)
+corpo_impresso = (js("document.body.innerText") or "").replace(NBSP, " ")
+confere("o impresso diz a medida, os limites e o bloco 'Zero ou negativo'", "contribuição" in corpo_impresso and "A até 80%, B até 95%" in corpo_impresso and "Zero ou negativo" in corpo_impresso and "IT Brinde" in corpo_impresso, corpo_impresso[:400])
+
+# --- 6c. DRE comparada ------------------------------------------------------------------------------------------------------
+DRE = "/emporio/estatisticas?aba=dre"
+
+
+def celula(chave, col):
+    r = js("(() => { const tr = document.querySelector('main tr[data-linha=" + '"' + chave + '"' + "]'); const c = tr && tr.querySelector('[" + col + "]'); return c ? c.innerText : null; })()")
+    return None if r is None else r.replace(NBSP, " ").strip()
+
+
+def esperar_a_dre(segundos=120):
+    return bool(esperar(lambda: celula("valor_bruto", "data-valor") is not None, segundos))
+
+
+def esperar_a_dre_comparada(segundos=120):
+    return bool(esperar(lambda: celula("valor_vendido", "data-comparado") is not None, segundos))
+
+
+passo("6c. A DRE comparada com o periodo anterior mostra a variacao esperada")
+ir(DRE + "&comparar=periodo_anterior")
+confere("a DRE comparada carregou", esperar_a_dre_comparada(), texto_do_main()[:300])
+rotulo_comparado = (js("(document.querySelector('main [data-dre-comparado-rotulo]') || { innerText: '' }).innerText") or "")
+confere("diz com o que comparou (periodo anterior)", "Período anterior" in rotulo_comparado, rotulo_comparado)
+confere("a linha do valor vendido: base R$ 1.800,00, comparado R$ 30,00, variacao R$ 1.770,00 e 5.900%", [celula("valor_vendido", "data-valor"), celula("valor_vendido", "data-comparado"), celula("valor_vendido", "data-var-valor"), celula("valor_vendido", "data-var-pct")] == ["R$ 1.800,00", "R$ 30,00", "R$ 1.770,00", "5.900%"], [celula("valor_vendido", "data-valor"), celula("valor_vendido", "data-comparado"), celula("valor_vendido", "data-var-valor"), celula("valor_vendido", "data-var-pct")])
+confere("as colunas Comparado, Variacao R$, Variacao % e p.p. estao no cabecalho", all(t in (js("Array.from(document.querySelectorAll('main thead th')).map(th => th.innerText.trim().toLowerCase()).join('|')") or "") for t in ["comparado", "variação r$", "variação %", "p.p."]))
+confere("o aviso do periodo em curso (base) esta no topo", js("!!document.querySelector('main [data-dre-avisos] [data-aviso=periodo_incompleto_base]')") is True, texto_do_main()[:300])
+confere("variacao nula nunca vira 0: a deducao (nao informada) diz 'não informado'", "não informado" in (celula("deducoes", "data-var-valor") or ""), [celula("deducoes", "data-comparado"), celula("deducoes", "data-var-valor")])
+confere("comparado zero com base cheia diz 'sem base' (despesas variaveis R$ 14,00 contra zero)", celula("despesas_variaveis", "data-var-pct") == "sem base", [celula("despesas_variaveis", "data-valor"), celula("despesas_variaveis", "data-comparado"), celula("despesas_variaveis", "data-var-pct")])
+confere("o aviso 'base zero' esta no topo", js("!!document.querySelector('main [data-dre-avisos] [data-aviso=base_zero]')") is True)
+js("(() => { window.__csv = null; const o = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { window.__csv = b; return o(b); }; return 1; })()")
+clicar("Exportar planilha")
+csv_dre = esperar(lambda: js("window.__csv ? window.__csv.text() : null"), 15) or ""
+linhas_dre = csv_dre.lstrip(chr(0xFEFF)).splitlines()
+confere("o CSV da DRE comparada tem as colunas novas e o valor vendido com a variacao", any(x.startswith("Linha;Base;Comparado;Variação R$;Variação %;Variação p.p.") for x in linhas_dre) and any(x.startswith("Valor vendido") and ";1800,00;30,00;1770,00;5900,00;" in x for x in linhas_dre), linhas_dre[:6])
+ir(DRE + "&comparar=ano_anterior")
+confere("com o ano anterior a base e o comparado sem venda: variacao 'não informado' ou 'sem base', nunca 0", esperar_a_dre_comparada() and (celula("valor_vendido", "data-var-pct") or "") in ("sem base", "não informado") and "Mesmo período do ano anterior" in (js("(document.querySelector('main [data-dre-comparado-rotulo]') || { innerText: '' }).innerText") or ""), [celula("valor_vendido", "data-comparado"), celula("valor_vendido", "data-var-pct")])
+
+passo("6d. O atalho 'Safra' preenche os meses, e 'Comparar com' escolhe pela tela")
+ir(DRE)
+esperar_a_dre()
+confere("escolhe o atalho Safra IT Safra", escolher("Atalho: meses de uma safra", "IT Safra") is True)
+mes_de_safra = primeiro_do_mes_anterior.strftime("%Y-%m")
+mes_ate_safra = hoje.strftime("%Y-%m")
+confere("a URL passa a ter os dois meses da safra", bool(esperar(lambda: ("mes_de=" + mes_de_safra) in js("location.search") and ("mes_ate=" + mes_ate_safra) in js("location.search"), 60)), js("location.search"))
+esperar_a_dre()
+confere("o titulo da DRE cobre os dois meses", " a " in (js("(document.querySelector('main [data-dre-titulo]') || { innerText: '' }).innerText") or ""), js("(document.querySelector('main [data-dre-titulo]') || { innerText: '' }).innerText"))
+ir(DRE)
+esperar_a_dre()
+confere("escolhe Comparar com Periodo anterior", escolher("Comparar com", "Período anterior") is True)
+confere("a DRE passa a comparar", bool(esperar(lambda: "comparar=periodo_anterior" in js("location.search"), 60)) and esperar_a_dre_comparada(), js("location.search"))
+
 # --- 7. Celular ---------------------------------------------------------------------------------------------------------------
 passo("7. Celular (390 px): a pagina nao rola de lado")
 cdp("Emulation.setDeviceMetricsOverride", width=390, height=800, deviceScaleFactor=2, mobile=True)
 ir(ITENS)
 esperar_a_tabela()
 confere("a aba Itens nao rola de lado", js("document.documentElement.scrollWidth <= 390"), js("document.documentElement.scrollWidth"))
+ir(CURVA + "&medida=contribuicao")
+esperar_a_curva()
+confere("a curva (com o bloco N) nao rola de lado", js("document.documentElement.scrollWidth <= 390"), js("document.documentElement.scrollWidth"))
+ir(DRE + "&comparar=periodo_anterior")
+esperar_a_dre_comparada()
+confere("a DRE comparada nao rola de lado (a tabela larga rola dentro dela)", js("document.documentElement.scrollWidth <= 390"), js("document.documentElement.scrollWidth"))
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)

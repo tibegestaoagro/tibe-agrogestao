@@ -28,6 +28,7 @@ import {
   type DadosDaEstatistica,
 } from "@/components/emporio/impresso/relatorio-estatisticas-a4";
 import { relatorioDeVendasAction, curvaAbcAction, podeVerLucroAction } from "@/lib/actions/emporio-relatorios";
+import { MEDIDA_DO_SERVIDOR, medidaDaUrl } from "@/components/emporio/curva-medida";
 import { resultadoPorLojaAction } from "@/lib/actions/emporio-resultado";
 import { periodoDasEstatisticas } from "@/lib/emporio/estatisticas";
 import { hojeEmBrasilia as hojeEmBrasiliaData } from "@/lib/emporio/cartao";
@@ -88,13 +89,13 @@ export default async function ImprimirRelatorioPage({
       const periodoTexto = `${dmy(p.de)} a ${dmy(p.ate)}`;
       periodoE = periodoTexto;
       if (tipo === "curva-abc") {
-        const lucro = q.medida === "lucro" && (await podeVerLucroAction(db, user));
+        const medida = medidaDaUrl(q.medida, await podeVerLucroAction(db, user));
         const res = await curvaAbcAction(db, user, {
           from: p.de,
           to: p.ate,
           establishment_id: estab,
           kind: "products",
-          measure: lucro ? "profit" : "revenue",
+          measure: MEDIDA_DO_SERVIDOR[medida],
         });
         if (!res.ok) notFound();
         dadosE = { tipo: "curva-abc", r: res.data };

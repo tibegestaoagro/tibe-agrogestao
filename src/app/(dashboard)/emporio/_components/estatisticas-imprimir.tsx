@@ -2,6 +2,7 @@ import type { TenantPrismaClient } from "@/lib/prisma";
 import { podeVerLucroAction } from "@/lib/actions/emporio-relatorios";
 import { mesDoPeriodo } from "@/lib/emporio/estatisticas";
 import { somarDiasCalendario } from "@/lib/dia-calendario";
+import { MEDIDA_DO_SERVIDOR, medidaDaUrl } from "@/components/emporio/curva-medida";
 import { Button } from "@/components/ui/button";
 import { consulta } from "./relatorio-acoes";
 
@@ -68,16 +69,16 @@ export async function EstatisticasImprimir({
   podeDinheiro: boolean;
 }) {
   const estab = loja || undefined;
-  const lucro = medida === "lucro" && (await podeVerLucroAction(db, user));
+  const medidaDaCurva = medidaDaUrl(medida, await podeVerLucroAction(db, user));
   const mes = mesDoPeriodo(ate);
   const pagarAte = somarDiasCalendario(hoje, 30);
 
   const vendas: Relatorio[] = [
     {
       titulo: "Curva ABC de produtos",
-      frase: "Quem mais pesa no faturamento ou no lucro, no período",
-      csvHref: `/api/v1/emporio/reports/abc${consulta({ from: de, to: ate, establishment_id: estab, kind: "products", measure: lucro ? "profit" : "revenue", format: "csv" })}`,
-      imprimirHref: `${IMPRIMIR}/curva-abc${consulta({ de, ate, loja: estab, medida: lucro ? "lucro" : undefined })}`,
+      frase: "Quem mais pesa no faturamento, no lucro ou na contribuição, no período",
+      csvHref: `/api/v1/emporio/reports/abc${consulta({ from: de, to: ate, establishment_id: estab, kind: "products", measure: MEDIDA_DO_SERVIDOR[medidaDaCurva], format: "csv" })}`,
+      imprimirHref: `${IMPRIMIR}/curva-abc${consulta({ de, ate, loja: estab, medida: medidaDaCurva === "faturamento" ? undefined : medidaDaCurva })}`,
     },
     {
       titulo: "Vendas por vendedor",
