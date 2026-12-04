@@ -1562,6 +1562,8 @@ model EmporioSettings {
   /// A21: limites da curva ABC, em %. ⚠️ CHECK `EmporioSettings_abc_limites` só na migração: 0 < a < b < 100.
   abc_limit_a              Int       @default(80)
   abc_limit_b              Int       @default(95)
+  /// Entrega 7d (C141): escopo do custo médio, "loja" ou "empresa". ⚠️ CHECK `EmporioSettings_cost_scope` só na migração. Sem linha, vale "loja".
+  cost_scope               String    @default("loja")
   created_at               DateTime  @default(now())
   updated_at               DateTime  @updatedAt
 
