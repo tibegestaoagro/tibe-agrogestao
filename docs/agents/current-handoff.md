@@ -65,9 +65,9 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   PRODUÇÃO desde 03/12** (merge `192e57ae`, migração no Neon com ensaio limpo,
   CI e Vercel verdes). Juiz 8/10, 4 achados corrigidos, dívida 5.47;
   `test:all` 186/187 (só a `m121`). Olho humano: impressão, tema escuro.
-  **EM EXECUÇÃO: 7b** (SDD aprovada, Q436 a Q438, sem migração), plano e ledger
-  `2026-12-03-emporio-mestre-entrega-7b-itens-abc-comparacoes` (plano em
-  `docs/superpowers/plans/`, ledger em `.superpowers/sdd/<nome>/progress.md`, fora do git).
+  **Entrega 7b (itens, ABC, comparações; C128 a C134, Q436 a Q438): PRONTA na
+  branch, sem migração**; juiz 8/10 corrigido, dívida 5.48. Falta autorização
+  para merge e push na `main`. Depois 7c, 7d (A03), juiz Opus 5.5.
   **Da Mata, estoque zerado em 03/12 (autorizado):** 470 movimentações, 67
   produções e 124 linhas do Histórico, por `scripts/zerar-estoque-conta.ts`.
   Ficaram cadastro, limites, as 2 vendas e o financeiro (a venda nº 1 é o

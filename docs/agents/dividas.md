@@ -441,6 +441,9 @@ Q436 a Q438).
 - **Roteiro `emporio-curva-abc` não roda:** o cenário
   `_cenario-emporio-curva-abc.ts` falha com "Loja 1: Escolha a empresa"
   (anterior à 7b, desde a empresa obrigatória da 1b).
+- **`m164` reprova depois das 21h de Brasília:** o teste grava a vigência da
+  classificação com a data UTC (`toISOString`), já do dia seguinte, e a view lê
+  o dia de Brasília. Defeito do teste, anterior à 7b.
 - Sem teste: na `m187`, a safra de outra conta, o mês fechado e o regime de
   caixa na comparação, e a comparação com base de vários meses pela action;
   na tela, "Outra empresa ou loja" com dado real e os papéis Gestor e
