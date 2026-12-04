@@ -32,8 +32,11 @@ import { DreFiltro } from "../_components/dre-filtro";
 import { EmpresaFiltro } from "../_components/empresa-filtro";
 import { opcoesDeMes } from "../_components/meses";
 import { COMPARACOES_DA_DRE, type ComparacaoDaDreEscolhida, type EscopoDaDre, type FiltroDaDre } from "../_components/dre-endereco";
+import { EstatisticasEquilibrio } from "../_components/estatisticas-equilibrio";
+import { EquilibrioFiltro } from "../_components/equilibrio-filtro";
+import type { FiltroDoEquilibrio } from "../_components/equilibrio-endereco";
 import { listarSafrasAction } from "@/lib/actions/emporio-configuracoes-resultado";
-import { lerMes } from "@/lib/emporio/mes";
+import { lerMes, textoDoMes } from "@/lib/emporio/mes";
 
 type Parametros = Record<string, string | string[] | undefined>;
 const um = (v: string | string[] | undefined): string => (Array.isArray(v) ? (v[0] ?? "") : (v ?? ""));
@@ -110,6 +113,7 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
     { valor: "resultado", rotulo: "Resultado" },
     { valor: "itens", rotulo: "Itens" },
     { valor: "dre", rotulo: "DRE" },
+    { valor: "equilibrio", rotulo: "Equilíbrio" },
     { valor: "imprimir", rotulo: "Relatórios para imprimir" },
   ].map((a) => ({ ...a, href: hrefDaAba(a.valor) }));
 
@@ -119,7 +123,7 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
   // A empresa da URL só vale se a conta a tem; o fluxo de caixa a manda ao servidor como `company_id`.
   const alcanceTotal = (await lojasDoAtor(db, user)) === null;
   const { empresas: empresasDaConta, empresa } =
-    aba === "dinheiro" || aba === "dre" || ((aba === "resultado" || aba === "itens") && alcanceTotal)
+    aba === "dinheiro" || aba === "dre" || aba === "equilibrio" || ((aba === "resultado" || aba === "itens") && alcanceTotal)
       ? await lerEmpresaDaUrl(db, user, sp.empresa)
       : { empresas: [], empresa: "" };
 
@@ -159,6 +163,27 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
     if (!esteMes) return [];
     const distancia = (aaaaMm: string) => (Number(aaaaMm.slice(0, 4)) - esteMes.ano) * 12 + Number(aaaaMm.slice(5, 7)) - esteMes.mes;
     return opcoesDeMes(esteMes, Math.max(35, -distancia(periodoDre.de)), Math.max(0, distancia(periodoDre.ate)));
+  })();
+
+  // A aba Equilíbrio: um mês só (o da URL, senão o de hoje) e o escopo da DRE; complemento e objetivo vivem na URL.
+  const mesDoEquilibrio = (() => {
+    const m = lerMes(um(sp.mes));
+    return m ? textoDoMes(m) : hoje.toISOString().slice(0, 7);
+  })();
+  const filtroDoEquilibrio: FiltroDoEquilibrio = {
+    escopo: filtroDaDre.escopo,
+    empresa: filtroDaDre.empresa,
+    loja: filtroDaDre.loja,
+    mes: mesDoEquilibrio,
+    complemento: um(sp.complemento).trim(),
+    objetivo: um(sp.objetivo).trim(),
+    objetivoPct: um(sp.objetivo_pct).trim(),
+  };
+  const mesesDoEquilibrio = (() => {
+    const esteMes = lerMes(hoje.toISOString().slice(0, 7));
+    if (!esteMes) return [];
+    const distancia = (Number(mesDoEquilibrio.slice(0, 4)) - esteMes.ano) * 12 + Number(mesDoEquilibrio.slice(5, 7)) - esteMes.mes;
+    return opcoesDeMes(esteMes, Math.max(35, -distancia), Math.max(0, distancia));
   })();
 
   let conteudo: React.ReactNode;
@@ -242,6 +267,21 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
         centro={um(sp.centro)}
       />
     );
+  } else if (aba === "equilibrio") {
+    conteudo = (
+      <EstatisticasEquilibrio
+        db={db}
+        user={user}
+        filtro={filtroDoEquilibrio}
+        nomeDoEscopo={
+          filtroDoEquilibrio.escopo === "empresa"
+            ? (empresasDaConta.find((e) => e.id === filtroDoEquilibrio.empresa)?.name ?? "")
+            : filtroDoEquilibrio.escopo === "loja"
+              ? (lojas.find((l) => l.id === filtroDoEquilibrio.loja)?.name ?? "")
+              : ""
+        }
+      />
+    );
   } else if (aba === "geral") {
     conteudo = (
       <EstatisticasVisaoGeral
@@ -288,6 +328,8 @@ export default async function EstatisticasPage({ searchParams }: { searchParams:
           invalido={periodoDre.invalido}
           safras={safrasDaDre}
         />
+      ) : aba === "equilibrio" ? (
+        <EquilibrioFiltro escopos={escoposDaDre} empresas={empresasDaConta} lojas={lojas} meses={mesesDoEquilibrio} atual={filtroDoEquilibrio} />
       ) : (
         <EstatisticasFiltro
           aba={aba}
