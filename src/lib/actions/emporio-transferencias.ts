@@ -7,7 +7,7 @@ import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, papelDoEmporio, pode, recusarCaixa } from "@/lib/emporio/papel";
 import { descreverQuantidade } from "@/lib/stock/units";
 import { itens as frasItens, registrarNoHistorico } from "@/lib/emporio/historico";
-import { custoMedio } from "@/lib/emporio/custo-medio";
+import { custoVigente } from "@/lib/emporio/custos-da-loja";
 import {
   INCLUDE_PRODUTO,
   lacradoEfetivo,
@@ -470,7 +470,7 @@ export async function enviarTransferenciaAction(
             ),
           );
         }
-        const medio = custoMedio(movs).custo_medio;
+        const medio = (await custoVigente(tx, origem.id, i.produto.product_id)).custo_medio;
         custos.push(medio === null ? null : arred4(medio));
       }
 

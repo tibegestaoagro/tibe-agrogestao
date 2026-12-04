@@ -1,5 +1,7 @@
 import type { CalendarioView, FeriadoView, RegimeView, SafraView } from "@/lib/actions/emporio-configuracoes-resultado";
+import type { EscopoDoCustoView } from "@/lib/actions/emporio-custo-escopo";
 import { EmptyState } from "@/components/ui/empty-state";
+import { CustoMedioSecao } from "./custo-medio-secao";
 import { DIAS_COMERCIAIS_PADRAO, LIMITE_ABC_A_PADRAO, LIMITE_ABC_B_PADRAO } from "@/lib/actions/emporio-configuracoes-resultado";
 import { ResultadosRegimeForm } from "./resultados-regime-form";
 import { NOME_DO_REGIME } from "./resultados-nomes";
@@ -48,6 +50,8 @@ export function ResultadosSecao({
   lojas,
   meses,
   mesDeHoje,
+  custo,
+  podeTrocarCusto,
 }: {
   empresas: { id: string; name: string }[];
   regimes: RegimeView[];
@@ -57,6 +61,8 @@ export function ResultadosSecao({
   lojas: { id: string; name: string }[];
   meses: { valor: string; rotulo: string }[];
   mesDeHoje: string;
+  custo: EscopoDoCustoView | null;
+  podeTrocarCusto: boolean;
 }) {
   // A DRE lê o regime pelo primeiro dia do mês: vale a vigência de maior início que já começou no dia 1 deste mês.
   const primeiroDoMes = `${mesDeHoje}-01`;
@@ -191,6 +197,8 @@ export function ResultadosSecao({
           </ul>
         )}
       </div>
+
+      <CustoMedioSecao custo={custo} podeTrocar={podeTrocarCusto} />
     </section>
   );
 }

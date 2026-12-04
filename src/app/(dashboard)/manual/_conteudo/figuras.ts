@@ -1087,6 +1087,20 @@ export const FIGURAS: Figura[] = [
       { numero: 4, alvo: "os feriados", texto: "Cada feriado, para todas as lojas ou para uma. Remover tira da lista." },
     ],
   },
+  // A figura da Entrega 7d: o custo médio por empresa.
+  {
+    id: "custo-medio-empresa",
+    pagina: "/emporio/configuracoes",
+    papel: "dono",
+    legenda: "Configurações, Resultados, Custo médio: o modo da conta, a prévia por empresa e o botão de trocar",
+    alt: "Seção Custo médio das Configurações com o modo atual Por loja, a tabela da prévia com o custo de cada loja da empresa e o custo da empresa, e o botão Ligar custo por empresa",
+    marcas: [
+      { numero: 1, alvo: "o modo atual", texto: "Por loja ou Por empresa. A frase lembra que o custo das vendas passadas não muda." },
+      { numero: 2, alvo: "o custo da primeira loja", texto: "O custo médio que cada loja tem hoje para o produto, com o estoque dela. As outras lojas vêm logo abaixo." },
+      { numero: 3, alvo: "o custo da empresa", texto: "O custo médio das lojas juntas, com a diferença para a loja mais distante." },
+      { numero: 4, alvo: "o botão de trocar", texto: "Só o Dono troca, e confirma antes. Vale para o que acontecer depois." },
+    ],
+  },
   // As figuras da Entrega 7b: a aba Itens, a curva ABC por contribuição e a DRE comparada.
   {
     id: "itens-resultado",

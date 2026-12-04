@@ -46,6 +46,8 @@
 # sessao: it it-dono@teste.local
 # cenario: scripts/_cenario-emporio-7c.ts --nomes-do-manual
 # sessao: e7 e7-dono@teste.local
+# cenario: scripts/_cenario-emporio-custo-empresa.ts --nomes-do-manual
+# sessao: ce ce-dono@teste.local
 import base64
 import datetime
 import json
@@ -394,10 +396,10 @@ def fechar_painel():
 # ---------------------------------------------------------------------------
 
 def preparar():
-    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 + FIGURAS_DA_4C3 + FIGURAS_DA_6A + FIGURAS_DA_7C for f in FILTRO):
+    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 + FIGURAS_DA_4C3 + FIGURAS_DA_6A + FIGURAS_DA_7C + FIGURAS_DA_7D for f in FILTRO):
         # So as figuras da 4c-1b, da 4c-2, da 4c-3, da 6a e da 7c: a conta propria delas nao precisa do preparo da demonstracao. Dispensa os convites do PWA.
         passo("0. Preparo: so os convites do PWA (figuras da 4c-1b, da 4c-2, da 4c-3, da 6a e da 7c)")
-        entrar("e7" if all(f in FIGURAS_DA_7C for f in FILTRO) else "fe" if all(f in FIGURAS_DA_6A for f in FILTRO) else "jm" if all(f in FIGURAS_DA_4C3 for f in FILTRO) else "ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
+        entrar("ce" if all(f in FIGURAS_DA_7D for f in FILTRO) else "e7" if all(f in FIGURAS_DA_7C for f in FILTRO) else "fe" if all(f in FIGURAS_DA_6A for f in FILTRO) else "jm" if all(f in FIGURAS_DA_4C3 for f in FILTRO) else "ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
         ir("/emporio")
         js("localStorage.setItem('tibe.pwa.convite-dispensado', '1'); localStorage.setItem('tibe.push.convite-dispensado', '1')")
         return
@@ -1874,6 +1876,17 @@ figura("estoque-a-custo", "e7", "/emporio/estatisticas?aba=estoque", [
     (4, "document.querySelector('main tr[data-estoque-linha=\"Ração\"] [data-col=cobertura]')", "a cobertura em dias"),
     (5, "document.querySelector('main [data-estoque-sem-vendas]')", "o bloco Sem vendas"),
 ], estado=estado_estoque_a_custo, hd=1900, hc=2900)
+
+FIGURAS_DA_7D = ["custo-medio-empresa"]
+
+# A conta da 7d (cenario _cenario-emporio-custo-empresa.ts --nomes-do-manual): duas empresas, a Racao com custo R$ 10,00 numa
+# loja e R$ 20,00 na outra da mesma empresa (custo da empresa R$ 15,00), com a chave em "loja".
+figura("custo-medio-empresa", "ce", "/emporio/configuracoes", [
+    (1, "document.querySelector('main [data-custo-medio] [data-custo-modo]')", "o modo atual"),
+    (2, "document.querySelector('main [data-custo-medio] tr[data-custo-loja] [data-col=custo-loja]')", "o custo de cada loja"),
+    (3, "document.querySelector('main [data-custo-medio] [data-custo-da-empresa] [data-col=custo-empresa]')", "o custo da empresa"),
+    (4, "Array.from(document.querySelectorAll('main [data-custo-medio] button')).find(b => b.innerText.trim() === 'Ligar custo por empresa')", "o botao de trocar"),
+], rolar="document.querySelector('main [data-custo-medio] h3')", hd=900, hc=1500)
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).

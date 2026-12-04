@@ -8,6 +8,7 @@ import { registrarNoHistorico } from "@/lib/emporio/historico";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { descreverQuantidade } from "@/lib/stock/units";
 import { custoMedio } from "@/lib/emporio/custo-medio";
+import { custoVigente } from "@/lib/emporio/custos-da-loja";
 import { INCLUDE_PRODUTO, lacradoEfetivo, lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import {
   acharLojaParaEscrita,
@@ -607,10 +608,12 @@ export async function produzirAction(
               : `"${nome}": faltam ${descreverQuantidade(falta, comp1.base_unit)} (há ${descreverQuantidade(disponivel, comp1.base_unit)} e a produção usa ${descreverQuantidade(b.consumo, comp1.base_unit)})`,
           );
         }
-        const medio = resumo.custo_medio === null ? null : arred4(resumo.custo_medio);
+        // O disponível é da loja; o custo do consumo segue a chave da conta (C143).
+        const vigente = await custoVigente(tx, loja.data.id, comp1.product_id);
+        const medio = vigente.custo_medio === null ? null : arred4(vigente.custo_medio);
         if (medio === null) algumSemCusto = true;
-        if (resumo.estimado) estimado = true;
-        custoTotal += b.consumo * (resumo.custo_medio ?? 0);
+        if (vigente.estimado) estimado = true;
+        custoTotal += b.consumo * (vigente.custo_medio ?? 0);
         consumos.push({
           product_id: comp1.product_id,
           estado: separa ? "avulso" : null,

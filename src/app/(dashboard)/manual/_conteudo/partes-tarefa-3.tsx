@@ -159,6 +159,34 @@ export function ParteDeConfiguracoes() {
         </Chamada>
       </Tarefa>
 
+      <Subtitulo id="custo-medio-por-empresa">Custo médio por empresa</Subtitulo>
+      <Tarefa
+        paraQueServe="Escolher se o custo médio de cada produto é calculado loja por loja ou por empresa, somando as lojas dela. O Dono e o Financeiro veem a prévia; só o Dono troca."
+        passos={[
+          <>Em <strong>Configurações</strong>, na seção <strong>Resultados</strong>, ache <strong>Custo médio</strong>. A frase <strong>Modo atual</strong> diz se a conta está <strong>Por loja</strong> ou <strong>Por empresa</strong>. A conta começa por loja.</>,
+          <>Abaixo, a prévia mostra, para cada produto com estoque, o custo médio de cada loja da empresa e o <strong>Custo da empresa</strong>, com a diferença entre os dois. A prévia vale com o modo em qualquer posição: serve para decidir antes de trocar.</>,
+          <>Para trocar, o Dono clica em <strong>Ligar custo por empresa</strong> (ou <strong>Voltar para custo por loja</strong>) e confirma. O custo das vendas passadas não muda; a troca vale para o que acontecer depois.</>,
+          <>Com o custo por empresa ligado, as lojas da mesma empresa passam a ter o mesmo custo, e a coluna de custo da tela <strong>Estoque</strong> se chama <strong>Custo médio da empresa</strong>. O saldo continua sendo o de cada loja: loja sem estoque continua sem poder vender.</>,
+          <>Cada troca fica no <Link className="underline" href={`${B}/historico`}>Histórico</Link>.</>,
+        ]}
+        problemas={[
+          {
+            quando: "A seção avisa “Todas as lojas estão na mesma empresa: cadastre as empresas antes de ligar.”",
+            fazer: "Com uma empresa só, o custo por empresa e o custo por loja dão o mesmo resultado. O aviso não impede a troca; cadastre as empresas em Configurações se a conta tem mais de uma.",
+          },
+          {
+            quando: "Eu não vejo o botão de trocar",
+            fazer: "É de propósito: só o Dono liga e desliga o custo por empresa. O Financeiro vê o modo e a prévia.",
+          },
+          {
+            quando: "O custo de uma venda de ontem não mudou depois da troca",
+            fazer: "É de propósito: cada venda guarda o custo do momento em que foi feita. A troca vale só para o que vier depois.",
+          },
+        ]}
+      >
+        <Figura id="custo-medio-empresa" />
+      </Tarefa>
+
       <Subtitulo>Impressão, validade do orçamento e logo</Subtitulo>
       <Tarefa
         paraQueServe="Ajustar o que vale para todas as lojas da conta: a validade do orçamento, a bobina, os rodapés e o logo. Só o Dono e o Gerente geral mudam isso."

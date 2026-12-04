@@ -66,8 +66,8 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   CI e Vercel verdes). Juiz 8/10, dívida 5.47; olho humano: impressão, tema escuro.
   **Entrega 7b (itens, ABC, comparações; C128 a C134, Q436 a Q438): EM
   PRODUÇÃO desde 03/12** (merge `3c918bcb`, sem migração); juiz 8/10, dívida
-  5.48. **Entrega 7c (equilíbrio, estoque, sem vendas; C135 a C140, Q439 a Q441): PRONTA NA BRANCH**
-  em 04/12, sem migração; juiz 8/10, dívida 5.49; falta autorizar merge e push. Depois: 7d (A03), juiz Opus 5.5.
+  5.48. **Entrega 7c (equilíbrio, estoque, sem vendas; C135 a C140, Q439 a Q441): EM PRODUÇÃO desde 04/12**
+  (merge `d773cd9a`, sem migração); juiz 8/10, dívida 5.49; olho humano: abas no celular. **7d (A03, custo médio por empresa; C141 a C145, Q442 a Q444): PRONTA NA BRANCH** (commits `bded8123` a `c8f15e98`); juiz 9/10, onda única feita, `test:all` 194/194, dívida 5.50. ⚠️ Tem migração (`20261204120000_emporio_custo_por_empresa`): falta, com autorização na hora, o ensaio num branch do Neon, a migração em produção (URL Direct) ANTES do push, e o merge e push na `main`. A chave nasce "loja": o deploy não muda nada até o Dono ligar. Depois: juiz Opus 5.5 sobre a frente inteira.
   **Da Mata, estoque zerado em 03/12 (autorizado):** 470 movimentações, 67
   produções e 124 linhas do Histórico, por `scripts/zerar-estoque-conta.ts`.
   Ficaram cadastro, limites, as 2 vendas e o financeiro (a venda nº 1 é o

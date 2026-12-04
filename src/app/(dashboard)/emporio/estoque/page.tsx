@@ -9,6 +9,8 @@ import {
   estoqueConsolidadoAction,
   precisaReporAction,
 } from "@/lib/actions/emporio-estoque";
+import { delegates } from "@/lib/prisma-delegates";
+import { lerEscopoDoCusto } from "@/lib/emporio/custos-da-loja";
 import { reaisBr } from "@/lib/numero-br";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -61,6 +63,8 @@ export default async function EstoquePage({
   // Sem loja no topo, uma loja só ao alcance é a loja (tela como sempre foi); várias, a visão somada.
   const lojaAtual = loja ? (lojas.find((l) => l.id === loja) ?? null) : lojas.length === 1 ? lojas[0] : null;
   const consolidado = lojas.length > 0 && !lojaAtual;
+  // A chave do custo médio (C141): no modo empresa, a coluna de custo da loja é o custo da empresa (C145).
+  const custoPorEmpresa = (await lerEscopoDoCusto(delegates(db))) === "empresa";
 
   // Cada aba carrega só o que mostra.
   const [saldoRes, consolidadoRes, reporRes] = await Promise.all([
@@ -250,7 +254,7 @@ export default async function EstoquePage({
                         <TableHead>Total</TableHead>
                         <TableHead>Lacrado</TableHead>
                         <TableHead>Avulso</TableHead>
-                        <TableHead>Custo</TableHead>
+                        <TableHead>{custoPorEmpresa ? "Custo médio da empresa" : "Custo"}</TableHead>
                         <TableHead>Mínimo</TableHead>
                         <TableHead>Máximo</TableHead>
                       </TableRow>

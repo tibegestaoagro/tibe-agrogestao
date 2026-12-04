@@ -71,13 +71,15 @@ export function deltaDaLoja(m: Pick<MovimentoDeCusto, "movement_type" | "quantit
 const arred3 = (n: number) => Math.round(n * 1000) / 1000;
 const tempo = (d: Date | string | undefined) => (d === undefined ? 0 : new Date(d).getTime());
 
-export function custoMedio(movimentos: MovimentoDeCusto[]): ResultadoCusto {
-  const ordenados = movimentos
-    .filter((m) => m.canceled_at == null)
-    .sort(
-    (a, b) => tempo(a.occurred_at) - tempo(b.occurred_at) || tempo(a.created_at) - tempo(b.created_at),
-  );
+const porTempo = (a: MovimentoDeCusto, b: MovimentoDeCusto) =>
+  tempo(a.occurred_at) - tempo(b.occurred_at) || tempo(a.created_at) - tempo(b.created_at);
 
+export function custoMedio(movimentos: MovimentoDeCusto[]): ResultadoCusto {
+  return reduzirCusto(movimentos.filter((m) => m.canceled_at == null).sort(porTempo));
+}
+
+/** O laço do custo, sobre movimentações já filtradas e na ordem do tempo. */
+function reduzirCusto(ordenados: MovimentoDeCusto[]): ResultadoCusto {
   let saldo = 0;
   let medio: number | null = null;
   let estimado = false;
@@ -102,6 +104,51 @@ export function custoMedio(movimentos: MovimentoDeCusto[]): ResultadoCusto {
 
   if (saldo > 0 && medio === null) estimado = true;
   return { saldo, custo_medio: medio, estimado, ultima_compra_custo: ultimaCusto };
+}
+
+export type TransferenciaDaEmpresa = {
+  /** Origem e destino são lojas da mesma empresa. */
+  interna: boolean;
+  /** Status diferente de `em_transito` e de `aguardando_gestor`. */
+  final: boolean;
+  received_at: Date | string | null;
+};
+
+/**
+ * O custo médio do produto na EMPRESA (C142, Entrega 7d): as movimentações de
+ * todas as lojas dela, na mesma ordem e com as mesmas regras de `custoMedio`,
+ * salvo a transferência INTERNA: as pernas dela (saída, entrada e o estorno
+ * `nao_enviada`) não mexem em saldo nem em custo, porque a mercadoria em
+ * trânsito continua da empresa. Quando a interna fecha, a perda no caminho
+ * (saídas menos entradas, se positiva) sai do saldo no `received_at`, sem mexer
+ * no custo. A transferência com outra empresa conta como hoje: o `unit_cost` da
+ * entrada é o custo da empresa de origem (Q443).
+ */
+export function custoMedioDaEmpresa(
+  movimentos: (MovimentoDeCusto & { establishment_id: string | null; transfer_id: string | null })[],
+  transferencias: Map<string, TransferenciaDaEmpresa>,
+): ResultadoCusto {
+  const vivos = movimentos.filter((m) => m.canceled_at == null);
+  const internas = (m: { transfer_id: string | null }) => m.transfer_id !== null && transferencias.get(m.transfer_id)?.interna === true;
+
+  const eventos: MovimentoDeCusto[] = vivos.filter((m) => !internas(m));
+
+  const saidas = new Map<string, number>();
+  const entradas = new Map<string, number>();
+  for (const m of vivos) {
+    if (!internas(m) || m.transfer_id === null) continue;
+    if (m.movement_type === "transferencia_saida") saidas.set(m.transfer_id, (saidas.get(m.transfer_id) ?? 0) + m.quantity);
+    else if (m.movement_type === "transferencia_entrada") entradas.set(m.transfer_id, (entradas.get(m.transfer_id) ?? 0) + m.quantity);
+  }
+  for (const [id, t] of transferencias) {
+    if (!t.interna || !t.final || t.received_at === null) continue;
+    const perdido = arred3((saidas.get(id) ?? 0) - (entradas.get(id) ?? 0));
+    if (perdido > 0) {
+      eventos.push({ movement_type: "perda", quantity: perdido, unit_cost: null, occurred_at: t.received_at, created_at: t.received_at });
+    }
+  }
+
+  return reduzirCusto(eventos.sort(porTempo));
 }
 
 /**

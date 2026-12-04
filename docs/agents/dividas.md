@@ -418,6 +418,36 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.50 Empório, Documento Mestre entrega 7d (custo médio por empresa): o que ficou para depois
+
+Triados em 04/12/2026 (juiz Sonnet 9/10; o texto do manual sobre o Gerente
+geral, a diferença da prévia com loja arquivada, o aviso de empresa única e a
+perda no recebimento provada no banco foram corrigidos na mesma entrega).
+Plano `2026-12-04-emporio-mestre-entrega-7d-custo-por-empresa.md` (C141 a
+C145, Q442 a Q444).
+
+- **A chave nasce em "loja" em todas as contas.** Quem liga é o Dono, pela
+  tela (Configurações › Resultados › Custo médio), depois de cadastrar as
+  empresas. Hoje as três contas têm uma empresa só.
+- **Conversão de unidade:** a prévia da conversão (`emporio-conversao.ts`)
+  mostra o custo da loja mesmo com a chave em "empresa". O plano decidiu que a
+  conversão não muda (o fator escala qualquer média), mas a prévia diverge da
+  página Estoque nesse modo.
+- **Desempenho no modo empresa:** `custoVigente` relê as lojas, as
+  movimentações de todas as lojas da empresa e as transferências a cada item
+  da venda e da produção, dentro da transação serializável. Venda grande fica
+  mais lenta e a janela de conflito cresce. A prévia lê as movimentações duas
+  vezes (loja e empresa).
+- **Troca da chave:** roda em transação comum; dois PUTs simultâneos do Dono
+  com o mesmo valor novo podem gravar dois Históricos.
+- **Leitura da prévia pela API:** o GET pede "dinheiro" (inclui o Gerente
+  geral), mas a seção na tela só aparece para quem tem "acordo" (Dono e
+  Financeiro).
+- Não visto por olho humano: a seção Custo médio no celular e no tema escuro,
+  o diálogo de confirmação com uma recusa do servidor, e o rótulo "Custo médio
+  da empresa" na aba Estoque das Estatísticas (o roteiro prova só a página
+  Estoque).
+
 ### 5.49 Empório, Documento Mestre entrega 7c (equilíbrio, estoque, cobertura e sem vendas): o que ficou para depois
 
 Triados em 04/12/2026 (juiz Sonnet 8/10; o total sem valor válido, o CMV fora

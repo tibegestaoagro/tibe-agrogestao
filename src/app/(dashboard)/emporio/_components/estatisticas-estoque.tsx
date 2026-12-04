@@ -1,5 +1,7 @@
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { reaisBr } from "@/lib/numero-br";
+import { delegates } from "@/lib/prisma-delegates";
+import { lerEscopoDoCusto } from "@/lib/emporio/custos-da-loja";
 import { lerEstoqueDoPeriodoAction, type EstoqueDoPeriodoView, type LinhaDeEstoqueView } from "@/lib/actions/emporio-estoque-resultado";
 import type { TotalDeEstoque } from "@/lib/emporio/estoque-a-custo";
 import type { DreGap } from "@/lib/emporio/dre";
@@ -79,7 +81,7 @@ export async function EstatisticasEstoque({
       ) : (
         <>
           <Totais view={view} />
-          <TabelaDeLinhas linhas={view.linhas} varias={varias} />
+          <TabelaDeLinhas linhas={view.linhas} varias={varias} custoPorEmpresa={(await lerEscopoDoCusto(delegates(db))) === "empresa"} />
         </>
       )}
 
@@ -215,7 +217,7 @@ function Cobertura({ l }: { l: LinhaDeEstoqueView }) {
   return <Ausente texto="sem base" />;
 }
 
-function TabelaDeLinhas({ linhas, varias }: { linhas: LinhaDeEstoqueView[]; varias: boolean }) {
+function TabelaDeLinhas({ linhas, varias, custoPorEmpresa }: { linhas: LinhaDeEstoqueView[]; varias: boolean; custoPorEmpresa: boolean }) {
   return (
     <section aria-label="Estoque por produto" className="space-y-2" data-estoque-linhas>
       <h3 className="text-base font-semibold text-texto">Por produto</h3>
@@ -225,7 +227,7 @@ function TabelaDeLinhas({ linhas, varias }: { linhas: LinhaDeEstoqueView[]; vari
             <TableHead>Produto</TableHead>
             {varias && <TableHead>Loja</TableHead>}
             <TableHead className="text-right">Estoque</TableHead>
-            <TableHead className="text-right">Custo médio</TableHead>
+            <TableHead className="text-right">{custoPorEmpresa ? "Custo médio da empresa" : "Custo médio"}</TableHead>
             <TableHead className="text-right">Valor</TableHead>
             <TableHead className="text-right">CMV</TableHead>
             <TableHead className="text-right">CMV sobre o estoque (vezes)</TableHead>

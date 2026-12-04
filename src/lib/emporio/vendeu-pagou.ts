@@ -7,6 +7,7 @@ import { createLinkedEntry } from "@/lib/financial";
 import { temBaixaViva } from "@/lib/emporio/baixas";
 import { idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { custoMedio } from "@/lib/emporio/custo-medio";
+import { custoVigente } from "@/lib/emporio/custos-da-loja";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
 import { mesDoInstante, ultimoDia } from "@/lib/emporio/mes";
 import { INCLUDE_PRODUTO, lacradoEfetivo } from "@/lib/actions/emporio-catalogo";
@@ -112,7 +113,9 @@ export async function gravarVendeuPagou(tx: Tx, ator: { id: string }, v: VendaPa
 
       const movs = await lerMovimentos(tx, [v.establishment_id], [embalagem.product_id]);
       const resumo = custoMedio(movs);
-      const custo = resumo.custo_medio === null ? null : arred4(resumo.custo_medio);
+      // O saldo (provisório) é da loja; o custo segue a chave da conta (C143).
+      const vigente = await custoVigente(tx, v.establishment_id, embalagem.product_id);
+      const custo = vigente.custo_medio === null ? null : arred4(vigente.custo_medio);
       const provisorio = custo === null || resumo.saldo - baixa < 0;
       const separa = lacradoEfetivo(embalagem);
       snapshot.units = unidades;
