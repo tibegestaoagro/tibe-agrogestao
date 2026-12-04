@@ -299,7 +299,7 @@ async function secao1() {
   check("empate: Alfa antes de Zeta (Zeta foi criado primeiro)", j(itensDe(rc).map((i) => i.name)) === j([grande.nome, alfa.nome, zeta.nome]), j(itensDe(rc).map((i) => i.name)));
   check("classes A, A, B (acumulado antes 0, 60, 80)", j(itensDe(rc).map((i) => i.classe)) === j(["A", "A", "B"]), j(itensDe(rc).map((i) => i.classe)));
 
-  console.log("  (d) produto com tudo devolvido: medida 0, fim da lista, classe C");
+  console.log("  (d) produto com tudo devolvido: medida 0, fim da lista, classe N (A21)");
   const L3 = await novaLoja(A, "S1d");
   const vivo = await novoProd(A, "M124 Vivo", 100, [L3]);
   const devolvido = await novoProd(A, "M124 Devolvido", 20, [L3]);
@@ -309,7 +309,7 @@ async function secao1() {
   const id = itensDe(rd);
   const zero = achar(rd, devolvido.nome);
   check("o devolvido por inteiro fica com valor 0", !!zero && perto(zero.amount, 0), j(zero));
-  check("e é o último da lista, em classe C", id.length === 2 && id[1].name === devolvido.nome && id[1].classe === "C", j(id.map((i) => [i.name, i.classe])));
+  check("e é o último da lista, em classe N (A21: valor zero ou negativo, fora do acumulado)", id.length === 2 && id[1].name === devolvido.nome && id[1].classe === "N", j(id.map((i) => [i.name, i.classe])));
   check("o outro item é A com acumulado 100 (o zero não entra no acumulado)", id[0]?.name === vivo.nome && id[0].classe === "A" && perto(id[0].cumulative_pct, 100) && perto(id[0].share_pct, 100), j(id[0]));
   check("total 100", perto(dados(rd)?.total, 100), j(dados(rd)?.total));
 

@@ -7,13 +7,13 @@ import { curvaAbcAction } from "@/lib/actions/emporio-relatorios";
 import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 
 /**
- * GET /api/v1/emporio/reports/abc  ?from= &to= &establishment_id= &kind=products|customers &measure=revenue|profit &format=json|csv
- * A curva ABC de produtos ou de clientes: mesmo guard do relatório de vendas; `measure=profit` exige a permissão do Resultado.
+ * GET /api/v1/emporio/reports/abc  ?from= &to= &establishment_id= &kind=products|customers &measure=revenue|profit|contribution &format=json|csv
+ * A curva ABC de produtos ou de clientes: mesmo guard do relatório de vendas; `profit` e `contribution` exigem a permissão do Resultado.
  */
 
 const filtros = z.object({
   kind: z.enum(["products", "customers"], { error: "Escolha a curva: products ou customers." }),
-  measure: z.enum(["revenue", "profit"], { error: "Escolha a medida: revenue ou profit." }),
+  measure: z.enum(["revenue", "profit", "contribution"], { error: "Escolha a medida: revenue, profit ou contribution." }),
   format: z.enum(["json", "csv"], { error: "Escolha json ou csv." }).optional(),
 });
 

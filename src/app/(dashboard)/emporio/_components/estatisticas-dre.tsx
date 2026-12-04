@@ -1,8 +1,9 @@
 import Link from "next/link";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { reaisBr } from "@/lib/numero-br";
-import { lerDreAction, lerOrigemDaLinhaDaDreAction, type OrigemDaDreView } from "@/lib/actions/emporio-dre";
+import { lerComparacaoDaDreAction, lerDreAction, lerOrigemDaLinhaDaDreAction, type ComparacaoView, type OrigemDaDreView } from "@/lib/actions/emporio-dre";
 import { LINHAS_DE_CAIXA, type DreLine, type DreView } from "@/lib/emporio/dre";
+import type { LinhaComparada } from "@/lib/emporio/dre-comparacao";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -46,6 +47,7 @@ const LINHAS_DE_RESULTADO = new Set([
   "resultado_caixa",
 ]);
 
+const NUMERO_PP = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dataBr = (iso: string) => iso.split("-").reverse().join("/");
 const ESCOPO_POR_EXTENSO = { consolidada: "consolidada", empresa: "da empresa", loja: "da loja" } as const;
 
@@ -88,9 +90,29 @@ export async function EstatisticasDre({
     return <EmptyState titulo="Escolha o que a DRE mostra">Escolha {filtro.escopo === "empresa" ? "uma empresa" : "uma loja"} no filtro acima.</EmptyState>;
   }
 
-  const res = await lerDreAction(db, user, entrada);
+  // Com "Comparar com", uma leitura só traz a base e o comparado. Se o servidor recusa a comparação (período livre
+  // além de 12 meses, safra comprida demais), a recusa aparece no topo e a DRE da base segue sem comparação.
+  let comparacao: ComparacaoView | null = null;
+  let recusaDaComparacao: string | null = null;
+  if (filtro.comparar) {
+    const pedido = {
+      ...entrada,
+      compare: filtro.comparar,
+      ...(filtro.comparar === "periodo" ? { compare_from: filtro.compDe, compare_to: filtro.compAte } : {}),
+      ...(filtro.comparar === "safra" ? { harvest_id: filtro.safra } : {}),
+      ...(filtro.comparar === "escopo" ? { compare_scope: filtro.compEscopo, compare_id: filtro.compId } : {}),
+    };
+    const rc = await lerComparacaoDaDreAction(db, user, pedido);
+    if (rc.ok) comparacao = rc.data;
+    else recusaDaComparacao = rc.message;
+  }
+
+  const res = comparacao ? ({ ok: true, data: comparacao.base } as const) : await lerDreAction(db, user, entrada);
   if (!res.ok) return <EmptyState titulo="Não foi possível calcular a DRE">{res.message}</EmptyState>;
   const view = res.data;
+  const comparadas = new Map((comparacao?.linhas ?? []).map((l) => [l.key, l]));
+  const pctDoComparado = (key: string): number | null => comparacao?.comparado.lines.find((l) => l.key === key)?.pct ?? null;
+  const colunas = comparacao ? 7 : 3;
 
   const podeAbrir = (linha: string) =>
     filtro.regime === "caixa" ? (LINHAS_DE_CAIXA as readonly string[]).includes(linha) : LINHAS_COM_ORIGEM_DE_COMPETENCIA.has(linha);
@@ -117,9 +139,32 @@ export async function EstatisticasDre({
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
           <BotaoImprimir />
-          <DreExportar view={view} nomeDoArquivo={`dre-${filtro.regime}-${filtro.mesDe}-${filtro.mesAte}.csv`} />
+          <DreExportar view={view} comparacao={comparacao ?? undefined} nomeDoArquivo={`dre-${filtro.regime}-${filtro.mesDe}-${filtro.mesAte}${comparacao ? "-comparada" : ""}.csv`} />
         </div>
       </div>
+
+      {recusaDaComparacao && (
+        <p role="alert" className="rounded-lg border border-perigo-tinta/30 bg-perigo-suave p-3 text-sm text-perigo-tinta" data-dre-comparacao-recusa>
+          Não foi possível comparar: {recusaDaComparacao}
+        </p>
+      )}
+
+      {comparacao && (
+        <section aria-label="Comparação" className="space-y-2" data-dre-comparacao>
+          <p className="text-sm font-medium text-texto" data-dre-comparado-rotulo>
+            Comparado com {comparacao.comparado_rotulo}
+          </p>
+          {comparacao.avisos.length > 0 && (
+            <ul className="list-disc space-y-1 rounded-lg border border-atencao-tinta/30 bg-atencao-suave p-4 pl-8 text-sm text-atencao-tinta" data-dre-avisos>
+              {comparacao.avisos.map((a) => (
+                <li key={a.key} data-aviso={a.key}>
+                  {a.message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <Lacunas view={view} />
 
@@ -130,20 +175,28 @@ export async function EstatisticasDre({
               <TableHead>Linha</TableHead>
               <TableHead className="text-right">Valor</TableHead>
               <TableHead className="text-right">{filtro.regime === "caixa" ? "% das entradas" : "% do valor vendido"}</TableHead>
+              {comparacao && (
+                <>
+                  <TableHead className="text-right">Comparado</TableHead>
+                  <TableHead className="text-right">Variação R$</TableHead>
+                  <TableHead className="text-right">Variação %</TableHead>
+                  <TableHead className="text-right">p.p.</TableHead>
+                </>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
             {linhasDoResultado.map((l) => (
-              <LinhaDaDre key={l.key} linha={l} abre={podeAbrir(l.key)} hrefDaLinha={hrefDaLinha} forte={LINHAS_DE_RESULTADO.has(l.key)} />
+              <LinhaDaDre key={l.key} linha={l} abre={podeAbrir(l.key)} hrefDaLinha={hrefDaLinha} forte={LINHAS_DE_RESULTADO.has(l.key)} comp={comparacao ? comparadas.get(l.key) : undefined} pctComparado={pctDoComparado(l.key)} />
             ))}
             {entreEmpresas && (
               <>
                 <TableRow className="border-t-2 border-borda-forte" data-separador="fora-do-resultado">
-                  <TableCell colSpan={3} className="pt-4 text-xs font-medium uppercase tracking-wide text-texto-secundario">
+                  <TableCell colSpan={colunas} className="pt-4 text-xs font-medium uppercase tracking-wide text-texto-secundario">
                     Fora do resultado
                   </TableCell>
                 </TableRow>
-                <LinhaDaDre linha={entreEmpresas} abre={podeAbrir(entreEmpresas.key)} hrefDaLinha={hrefDaLinha} forte={false} />
+                <LinhaDaDre linha={entreEmpresas} abre={podeAbrir(entreEmpresas.key)} hrefDaLinha={hrefDaLinha} forte={false} comp={comparacao ? comparadas.get(entreEmpresas.key) : undefined} pctComparado={pctDoComparado(entreEmpresas.key)} />
               </>
             )}
           </TableBody>
@@ -160,6 +213,7 @@ export async function EstatisticasDre({
       {view.markup.factor !== null && view.markup.pct !== null && (
         <p className="text-sm text-texto-secundario" data-dre-markup>
           Markup: fator {view.markup.factor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ({pctBr(view.markup.pct)} sobre o custo).
+          {comparacao && comparacao.markup_var_pp !== null && ` Contra o comparado: ${pctBr(comparacao.markup_var_pp)} em pontos percentuais.`}
         </p>
       )}
 
@@ -190,12 +244,20 @@ function LinhaDaDre({
   abre,
   hrefDaLinha,
   forte,
+  comp,
+  pctComparado,
 }: {
   linha: DreLine;
   abre: boolean;
   hrefDaLinha: (linha: string, centro?: string) => string;
   forte: boolean;
+  /** A linha comparada; ausente quando a tela não compara. */
+  comp?: LinhaComparada;
+  /** O percentual da mesma linha no período comparado: diz se a linha tem percentual quando só um lado o traz. */
+  pctComparado: number | null;
 }) {
+  const naoInformado = <span className="font-normal italic text-texto-secundario">não informado</span>;
+  const semBase = <span className="font-normal italic text-texto-secundario">sem base</span>;
   const subcentros = linha.cost_centers ?? [];
   const peso = forte ? "font-semibold" : "";
   const marca = linha.sem_deducoes && (
@@ -251,6 +313,22 @@ function LinhaDaDre({
       <TableCell className="whitespace-nowrap text-right align-top text-texto-secundario" data-pct>
         {linha.pct === null ? "" : pctBr(linha.pct)}
       </TableCell>
+      {comp && (
+        <>
+          <TableCell className={`whitespace-nowrap text-right align-top ${peso}`} data-comparado>
+            {comp.comparado === null ? naoInformado : <span className="text-texto">{reaisBr(comp.comparado)}</span>}
+          </TableCell>
+          <TableCell className={`whitespace-nowrap text-right align-top ${peso}`} data-var-valor>
+            {comp.var_valor === null ? naoInformado : <span className="text-texto">{reaisBr(comp.var_valor)}</span>}
+          </TableCell>
+          <TableCell className={`whitespace-nowrap text-right align-top ${peso}`} data-var-pct>
+            {comp.var_pct !== null ? <span className="text-texto">{pctBr(comp.var_pct)}</span> : comp.var_valor === null ? naoInformado : semBase}
+          </TableCell>
+          <TableCell className="whitespace-nowrap text-right align-top text-texto-secundario" data-var-pp>
+            {comp.var_pp !== null ? `${NUMERO_PP.format(comp.var_pp)} p.p.` : linha.pct !== null || pctComparado !== null ? naoInformado : ""}
+          </TableCell>
+        </>
+      )}
     </TableRow>
   );
 }

@@ -24,7 +24,7 @@ import {
   ParteDeFranqueados,
   ParteDeOrcamento,
 } from "./partes-tarefa-3";
-import { ParteDeAPagar, ParteDeDinheiro, ParteDeDre, ParteDeEstatisticas } from "./partes-tarefa-4";
+import { ParteDeAPagar, ParteDeDinheiro, ParteDeDre, ParteDeEstatisticas, ParteDeItens } from "./partes-tarefa-4";
 import { ParteDeCentrosDeCusto } from "./partes-tarefa-5";
 import { ParteDeGlossario, ParteDePerguntas } from "./partes-consulta";
 
@@ -55,6 +55,7 @@ export const CONTEUDOS: Record<string, () => ReactNode> = {
   "a-pagar": ParteDeAPagar,
   "centros-de-custo": ParteDeCentrosDeCusto,
   estatisticas: ParteDeEstatisticas,
+  itens: ParteDeItens,
   dre: ParteDeDre,
   historico: ParteDeHistorico,
   glossario: ParteDeGlossario,

@@ -42,6 +42,8 @@
 # sessao: fe fe-dono@teste.local
 # cenario: scripts/_cenario-emporio-dre.ts --nomes-do-manual
 # sessao: dre dr-dono@teste.local
+# cenario: scripts/_cenario-emporio-itens.ts --nomes-do-manual
+# sessao: it it-dono@teste.local
 import base64
 import datetime
 import json
@@ -1811,6 +1813,40 @@ figura("configuracoes-resultados", "dre", "/emporio/configuracoes", [
     (3, "document.querySelector('#resultados [data-calendario]')", "os dias comerciais e a curva ABC"),
     (4, "M.H('Feriados')", "os feriados"),
 ], rolar="M.H('Resultados')", hd=1100, hc=1700)
+
+FIGURAS_DA_7B = ["itens-resultado", "curva-abc-contribuicao", "dre-comparada"]
+
+# A conta da 7b (cenario _cenario-emporio-itens.ts) tem vendas neste mes e uma venda abaixo do custo no mes anterior:
+# a curva precisa de um periodo que cubra os dois meses, e a DRE comparada tem o mes anterior como base de comparacao.
+_hoje_7b = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3))).date()
+_inicio_7b = (_hoje_7b.replace(day=1) - datetime.timedelta(days=1)).replace(day=1)
+
+figura("itens-resultado", "it", "/emporio/estatisticas?aba=itens", [
+    (1, "document.querySelector('[aria-label=\"Filtros dos itens\"]')", "os filtros dos itens"),
+    (2, "document.querySelector('main [data-itens-lacunas]')", "o bloco do que falta"),
+    (3, "document.querySelector('main section[aria-label=\"Itens do período\"] tbody tr [data-nome]')", "o nome do produto, no comeco da linha"),
+    (4, "Array.from(document.querySelectorAll('main button')).find(b => b.innerText.trim() === 'Exportar planilha')", "o botao Exportar planilha"),
+], hd=1300, hc=2300)
+
+figura("curva-abc-contribuicao", "it", "/emporio/estatisticas?aba=vendas&medida=contribuicao&de=" + _inicio_7b.isoformat() + "&ate=" + _hoje_7b.isoformat(), [
+    (1, "document.querySelector('[aria-label=\"Medida da curva\"]')", "a escolha da medida"),
+    (2, "document.querySelector('main [data-curva-limites]')", "os limites das classes"),
+    (3, "document.querySelector('main [data-curva-sem-deducao]')", "o aviso da deducao"),
+    (4, "document.querySelector('main [data-curva-bloco-n]')", "o bloco Zero ou negativo"),
+], rolar="document.querySelector('main [data-curva-limites]')", hd=1100, hc=1800)
+
+
+def estado_dre_comparada():
+    confere("dre-comparada: a DRE comparada carregou", bool(esperar(lambda: js("!!document.querySelector('main tr[data-linha=\"valor_vendido\"] [data-comparado]')"), 120)))
+    time.sleep(0.8)
+
+
+figura("dre-comparada", "it", "/emporio/estatisticas?aba=dre&comparar=periodo_anterior", [
+    (1, "document.querySelector('#dre-comparar').parentElement", "o campo Comparar com"),
+    (2, "document.querySelector('main [data-dre-avisos]')", "os avisos da comparacao"),
+    (3, "Array.from(document.querySelectorAll('main thead th')).find(th => th.innerText.trim().toLowerCase() === 'comparado')", "as colunas da comparacao"),
+    (4, "document.querySelector('main tr[data-linha=\"despesas_variaveis\"] [data-var-pct]')", "uma variacao sem base"),
+], estado=estado_dre_comparada, hd=1900, hc=2900)
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).

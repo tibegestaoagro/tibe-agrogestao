@@ -547,7 +547,7 @@ export const FIGURAS: Figura[] = [
     alt: "Tela Estatísticas na aba Visão geral, com o filtro de período, a barra de abas e os cartões Vendas, Dinheiro e Resultado",
     marcas: [
       { numero: 1, alvo: "o filtro de período", texto: "Hoje, 7 dias, Este mês, Mês passado ou Escolher datas. Vale para todas as abas, menos para o que olha para a frente." },
-      { numero: 2, alvo: "a barra de abas", texto: "Visão geral, Vendas, Dinheiro, Resultado, DRE e Relatórios para imprimir. A aba Dinheiro só aparece para quem cuida do dinheiro." },
+      { numero: 2, alvo: "a barra de abas", texto: "Visão geral, Vendas, Dinheiro, Resultado, Itens, DRE e Relatórios para imprimir. A aba Dinheiro só aparece para quem cuida do dinheiro." },
       { numero: 3, alvo: "a frase que compara com o mês passado", texto: "Compara o período com o mesmo trecho do mês anterior. Sem vendas no mês anterior, a frase diz isso, como na foto." },
       { numero: 4, alvo: "o cartão Dinheiro", texto: "Olha de hoje para a frente e não usa o período escolhido." },
       { numero: 5, alvo: "o cartão Resultado", texto: "O resultado do mês da data final, e o ponto de equilíbrio quando há uma loja escolhida no topo." },
@@ -837,7 +837,7 @@ export const FIGURAS: Figura[] = [
     alt: "Aba Vendas das Estatísticas com o filtro de período e os campos De e Até, a barra de abas e os blocos Por origem e Vendas por vendedor",
     marcas: [
       { numero: 1, alvo: "o filtro de período, com os campos De e Até", texto: "Toque em Hoje, 7 dias, Este mês ou Mês passado, ou em Escolher datas para digitar De e Até (os dois dias inclusos, até 366 dias) e em Aplicar. A loja vem do seletor do topo." },
-      { numero: 2, alvo: "a barra de abas, com Vendas escolhida", texto: "Visão geral, Vendas, Dinheiro, Resultado, DRE e Relatórios para imprimir. O período vale para as abas, menos a DRE, que escolhe meses." },
+      { numero: 2, alvo: "a barra de abas, com Vendas escolhida", texto: "Visão geral, Vendas, Dinheiro, Resultado, Itens, DRE e Relatórios para imprimir. O período vale para as abas, menos a DRE, que escolhe meses." },
       { numero: 3, alvo: "o bloco Por origem", texto: "Balcão e e-commerce, já sem o que foi devolvido." },
       { numero: 4, alvo: "o bloco Vendas por vendedor", texto: "Vendas, Total e Ticket médio de cada vendedor. Serve para acertar a comissão." },
     ],
@@ -1085,6 +1085,46 @@ export const FIGURAS: Figura[] = [
       { numero: 2, alvo: "o botão Definir", texto: "Abre o painel do regime e da dedução, a valer a partir do dia 1 do mês escolhido." },
       { numero: 3, alvo: "os dias comerciais e a curva ABC", texto: "Os dias em que a loja vende e onde a curva ABC separa as classes A, B e C." },
       { numero: 4, alvo: "os feriados", texto: "Cada feriado, para todas as lojas ou para uma. Remover tira da lista." },
+    ],
+  },
+  // As figuras da Entrega 7b: a aba Itens, a curva ABC por contribuição e a DRE comparada.
+  {
+    id: "itens-resultado",
+    pagina: "/emporio/estatisticas?aba=itens",
+    papel: "dono",
+    legenda: "A aba Itens: o resultado de cada produto, com o que falta, a reposição e o custo congelado",
+    alt: "Aba Itens das Estatísticas com os filtros Agrupar por, Categoria, Marca, Fornecedor, Vendedor, Cliente e a busca, o bloco do que falta, a tabela com um produto por linha e o botão Exportar planilha",
+    marcas: [
+      { numero: 1, alvo: "os filtros dos itens", texto: "Agrupe por Produto ou por Categoria e filtre por categoria, marca, fornecedor, vendedor ou cliente. A busca procura pelo nome do produto." },
+      { numero: 2, alvo: "o bloco do que falta", texto: "Dedução não informada, custo estimado ou ausente e despesas que não puderam ser ligadas a uma venda." },
+      { numero: 3, alvo: "a linha de um produto", texto: "Quantidade, preço médio, vendido, custo, markup, lucro bruto, contribuição, margens e quanto o produto pesa no total." },
+      { numero: 4, alvo: "o botão Exportar planilha", texto: "Baixa o que está na tela para o Excel. Na tabela, a coluna da direita traz a reposição: a última compra (data, valor e fornecedor) ao lado do custo que a venda guardou. São duas visões e nunca se somam." },
+    ],
+  },
+  {
+    id: "curva-abc-contribuicao",
+    pagina: "/emporio/estatisticas?aba=vendas&medida=contribuicao",
+    papel: "dono",
+    legenda: "A curva ABC por contribuição: os limites lidos e o produto abaixo do custo no bloco Zero ou negativo",
+    alt: "Curva ABC da aba Vendas com a medida Contribuição escolhida, os limites A até 80% e B até 95%, o aviso da dedução não informada, a tabela das classes e o bloco Zero ou negativo com um produto de valor negativo",
+    marcas: [
+      { numero: 1, alvo: "a escolha da medida", texto: "Faturamento, Lucro ou Contribuição (o lucro menos a despesa da venda). Quem não vê o lucro não recebe a escolha." },
+      { numero: 2, alvo: "os limites das classes", texto: "A frase diz onde cada classe termina. Os limites vêm das Configurações, na seção Resultados." },
+      { numero: 3, alvo: "o aviso da dedução", texto: "Com lucro ou contribuição, avisa quando a dedução sobre a venda não foi informada: o valor sai sem ela." },
+      { numero: 4, alvo: "o bloco Zero ou negativo", texto: "Quem vendeu abaixo do custo (ou teve tudo devolvido) fica de fora de A, B e C e do acumulado, porque não ajuda a compor o total." },
+    ],
+  },
+  {
+    id: "dre-comparada",
+    pagina: "/emporio/estatisticas?aba=dre&comparar=periodo_anterior",
+    papel: "dono",
+    legenda: "A DRE comparada com o período anterior: o aviso do mês em curso e as colunas Comparado e Variação",
+    alt: "Aba DRE das Estatísticas com o campo Comparar com escolhido, o aviso de mês em curso, e a tabela com as colunas Valor, Comparado, Variação em reais, Variação em porcentagem e pontos percentuais",
+    marcas: [
+      { numero: 1, alvo: "o campo Comparar com", texto: "Nada, Período anterior, Mesmo período do ano anterior, Período livre, Safra ou Outra empresa ou loja. Ao lado, o atalho Safra preenche os meses De e Até." },
+      { numero: 2, alvo: "os avisos da comparação", texto: "Mês ainda em curso é período incompleto; a safra que não fecha mês cheio é arredondada; comparado zero não permite a variação em porcentagem." },
+      { numero: 3, alvo: "as colunas da comparação", texto: "Comparado, Variação em reais, Variação em % e, nas linhas de percentual, a variação em pontos percentuais (p.p.)." },
+      { numero: 4, alvo: "uma variação sem base", texto: "Quando falta informação ou o comparado é zero, a célula diz não informado ou sem base. Nunca escreve 0." },
     ],
   },
   {

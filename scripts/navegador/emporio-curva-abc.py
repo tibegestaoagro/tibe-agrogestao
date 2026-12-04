@@ -147,7 +147,7 @@ if s:
 
 # --- 2 ------------------------------------------------------------------------------------------------------------------
 passo("2. Lucro (venda menos custo): trocar a medida pelo link")
-confere("clica em 'Lucro (venda menos custo)'", bool(js("(() => { const a = Array.from(document.querySelectorAll('main section a')).find(x => x.innerText.trim() === 'Lucro (venda menos custo)'); if (!a) return false; a.click(); return true; })()")))
+confere("clica em 'Lucro bruto (venda menos dedução e custo)'", bool(js("(() => { const a = Array.from(document.querySelectorAll('main section a')).find(x => x.innerText.trim() === 'Lucro bruto (venda menos dedução e custo)'); if (!a) return false; a.click(); return true; })()")))
 esperar(lambda: "medida=lucro" in caminho(), 60)
 esperar(lambda: (secao_abc() or {"texto": ""})["texto"].find("Lucro") >= 0 and "Lucro" in (secao_abc() or {"linhas": [[""]*7]})["texto"], 60)
 time.sleep(2)
@@ -165,7 +165,7 @@ if s and len(s["linhas"]) == 5:
     confere("o Arroz (sem unit_cost) mostra 'sem custo'", "sem custo" in s["linhas"][2][1] and "custo estimado" not in s["linhas"][2][1], s["linhas"][2][1])
     confere("o Trigo (custo estimado) mostra 'custo estimado'", "custo estimado" in s["linhas"][4][1] and "sem custo" not in s["linhas"][4][1], s["linhas"][4][1])
     confere("Milho e Feijao nao carregam nenhum dos dois avisos", "custo" not in s["linhas"][0][1] and "custo" not in s["linhas"][3][1], [s["linhas"][0][1], s["linhas"][3][1]])
-    confere("a coluna se chama Lucro e o seletor Lucro esta ativo", "Lucro" in s["texto"] and ["Lucro (venda menos custo)", True] in s["abas"], s["abas"])
+    confere("a coluna se chama Lucro e o seletor Lucro esta ativo", "Lucro" in s["texto"] and ["Lucro bruto (venda menos dedução e custo)", True] in s["abas"], s["abas"])
     res = s["resumo"]
     confere("resumo: A 3 produtos R$ 3.800,00; B 1 produto R$ 600,00; C 1 produto R$ 100,00", len(res) == 3 and "3 produtos" in res[0] and "R$ 3.800,00" in res[0] and "1 produto," in res[1] and "R$ 600,00" in res[1] and "1 produto," in res[2] and "R$ 100,00" in res[2], res)
 else:
@@ -213,7 +213,7 @@ esperar(lambda: secao_abc() is not None, 60)
 time.sleep(2)
 s = secao_abc()
 confere("depois de 'Aplicar' a URL tem o periodo novo E mantem abc=clientes e medida=lucro", "de=2026-03-09" in caminho() and "abc=clientes" in caminho() and "medida=lucro" in caminho(), caminho())
-confere("e a tela segue na aba Clientes com a medida Lucro ativa", s is not None and ["Clientes", True] in s["abas"] and ["Lucro (venda menos custo)", True] in s["abas"], s and s["abas"])
+confere("e a tela segue na aba Clientes com a medida Lucro ativa", s is not None and ["Clientes", True] in s["abas"] and ["Lucro bruto (venda menos dedução e custo)", True] in s["abas"], s and s["abas"])
 
 # Achado do juiz (18/11): no dia so com a Soja vendida e devolvida inteira (Loja 2, 2026-03-12), a lista sai sem
 # classes: aviso "Sem vendas positivas no periodo" e nenhum selo A, B ou C na coluna Classe.

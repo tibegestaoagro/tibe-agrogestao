@@ -8,6 +8,9 @@ import { diaDoInstante } from "@/lib/emporio/mes";
 import { diaIsoEmBrasilia, somarDiasCalendario } from "@/lib/dia-calendario";
 import { trechosDaComparacao } from "@/lib/emporio/estatisticas";
 import { variacaoDoMes } from "@/lib/emporio/inicio";
+import { somarLinhas, SEM_CLIENTE, type GrupoDeItens, type LinhaApurada } from "@/lib/emporio/itens";
+import { apurarLinhasDoPeriodo } from "@/lib/actions/emporio-itens";
+import { LIMITE_ABC_A_PADRAO, LIMITE_ABC_B_PADRAO } from "@/lib/actions/emporio-configuracoes-resultado";
 
 /**
  * Meu Empório, entrega 3: o relatório de vendas por vendedor, por produto, os
@@ -27,7 +30,8 @@ const DIA_MS = 86_400_000;
 const TRES_HORAS = 3 * 3_600_000;
 const MAX_DIAS = 366;
 
-export type RelatorioDeVendasInput = { from: string; to: string; establishment_id?: string };
+/** `company_id` (C128) restringe às lojas da empresa; só as linhas apuradas dos itens o usam. */
+export type RelatorioDeVendasInput = { from: string; to: string; establishment_id?: string; company_id?: string };
 
 export type VendasPorOrigem = {
   origin: "balcao" | "ecommerce";
@@ -116,7 +120,7 @@ const ticket = (s: Soma) => (s.count > 0 ? reais(Math.round(s.cent / s.count)) :
  * ORIGINAL). As duas actions somam em cima disto, para o mesmo período e a mesma
  * loja darem o mesmo total.
  */
-async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input: RelatorioDeVendasInput) {
+export async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input: RelatorioDeVendasInput) {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "ver os relatórios");
   if (neg) return neg;
 
@@ -131,16 +135,27 @@ async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input
   // As lojas do relatório: a pedida (mesmo arquivada), ou todas as não arquivadas que o ator vê.
   const visiveis = await lojasDoAtor(db, ator);
   const lojaId = typeof input?.establishment_id === "string" ? input.establishment_id.trim() : "";
+  const empresaId = typeof input?.company_id === "string" ? input.company_id.trim() : "";
+  if (empresaId && !(await db.emporioCompany.findFirst({ where: { id: empresaId }, select: { id: true } }))) {
+    return fail("NOT_FOUND", "Empresa não encontrada.", 404, "company_id");
+  }
   let lojas: { id: string; name: string }[];
   if (lojaId) {
-    const loja = await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true, name: true } });
+    const loja = await db.establishment.findFirst({
+      where: { id: lojaId, ...(empresaId ? { company_id: empresaId } : {}) },
+      select: { id: true, name: true },
+    });
     if (!loja || (visiveis && !visiveis.has(lojaId))) {
       return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
     }
     lojas = [loja];
   } else {
     lojas = await db.establishment.findMany({
-      where: { archived_at: null, ...(visiveis ? { id: { in: [...visiveis] } } : {}) },
+      where: {
+        archived_at: null,
+        ...(empresaId ? { company_id: empresaId } : {}),
+        ...(visiveis ? { id: { in: [...visiveis] } } : {}),
+      },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     });
@@ -150,6 +165,7 @@ async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input
   const vendas = await db.emporioSale.findMany({
     where: { establishment_id: { in: lojaIds }, status: "concluida", sold_at: janela },
     select: {
+      id: true,
       establishment_id: true,
       sold_at: true,
       seller_user_id: true,
@@ -162,6 +178,9 @@ async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input
       items: {
         select: {
           emporio_product_id: true,
+          presentation_id: true,
+          quantity: true,
+          suggested_price: true,
           base_qty: true,
           total: true,
           unit_cost: true,
@@ -175,6 +194,7 @@ async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input
   const devolucoes = await db.emporioSaleReturn.findMany({
     where: { returned_at: janela, sale: { establishment_id: { in: lojaIds }, status: "concluida" } },
     select: {
+      sale_id: true,
       franchisee_credit: true,
       returned_at: true,
       sale: { select: { establishment_id: true, seller_user_id: true, customer_id: true, origin: true } },
@@ -183,7 +203,14 @@ async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator, input
           quantity: true,
           base_qty: true,
           sale_item: {
-            select: { emporio_product_id: true, quantity: true, total: true, unit_cost: true },
+            select: {
+              emporio_product_id: true,
+              quantity: true,
+              total: true,
+              unit_cost: true,
+              cost_estimated: true,
+              cost_provisional: true,
+            },
           },
         },
       },
@@ -451,21 +478,24 @@ export async function compararVendasAction(
   });
 }
 
+export type CurvaAbcMedida = "revenue" | "profit" | "contribution";
+
 export type CurvaAbcInput = {
   from: string;
   to: string;
   establishment_id?: string;
   kind: "products" | "customers";
-  measure: "revenue" | "profit";
+  measure: CurvaAbcMedida;
 };
 
-export type CurvaAbcClasse = "A" | "B" | "C";
+/** `N` (A21): valor zero ou negativo, fora do acumulado. */
+export type CurvaAbcClasse = "A" | "B" | "C" | "N";
 
 export type CurvaAbc = {
   periodo: { from: string; to: string };
   kind: "products" | "customers";
-  measure: "revenue" | "profit";
-  /** A medida somada do período, a mesma base do `por_produto` (faturamento) ou ela menos o custo (lucro). Em clientes, inclui `fora_da_curva`. */
+  measure: CurvaAbcMedida;
+  /** A medida somada do período: o vendido, o lucro bruto ou a contribuição das linhas apuradas. Em clientes, inclui `fora_da_curva`. */
   total: number;
   classes: { classe: CurvaAbcClasse; count: number; amount: number; share_pct: number }[];
   itens: {
@@ -483,6 +513,10 @@ export type CurvaAbc = {
     cost_missing: boolean;
   }[];
   fora_da_curva?: { label: string; amount: number; sales_count: number };
+  /** Os limites das classes A e B, em %, vigentes na leitura (80 e 95 sem configuração). */
+  limits: { a: number; b: number };
+  /** Verdadeiro quando alguma linha ficou sem dedução informada (o lucro sai sem dedução nela). */
+  sem_deducoes: boolean;
 };
 
 /**
@@ -509,14 +543,6 @@ function repartirEmCentesimos(centavosPorItem: number[], base: number): number[]
 const ROTULO_FORA_DA_CURVA = "Consumidor final e vendas sem cliente";
 const CONSUMIDOR_FINAL_KEY = "consumidor_final";
 
-type Acumulado = {
-  cent: number;
-  qty: number;
-  vendas: number;
-  estimado: boolean;
-  semCusto: boolean;
-};
-
 /** A mesma permissão do Resultado (`lerVisao`). */
 const PERMISSOES_DO_LUCRO: ["gestor_da_loja", "dinheiro"] = ["gestor_da_loja", "dinheiro"];
 
@@ -526,12 +552,13 @@ export async function podeVerLucroAction(db: TenantPrismaClient, ator: Ator): Pr
   return !neg;
 }
 
+const FORA = "__fora_da_curva__";
+
 /**
- * A curva ABC de produtos ou de clientes, na mesma conta do relatório de vendas
- * (`carregarVendasDoPeriodo`): o faturamento é a soma do `total` das linhas, menos
- * o devolvido no período (que vai ao produto e ao cliente da venda ORIGINAL). O
- * lucro é esse faturamento menos `unit_cost` x `base_qty`, com o custo devolvido
- * saindo junto. Calculada na leitura, nada é gravado.
+ * A curva ABC (C132, A21) de produtos ou de clientes, lida das linhas apuradas dos itens (`apurarLinhasDoPeriodo`):
+ * `revenue` é o vendido, `profit` o lucro bruto e `contribution` a contribuição, os mesmos números do resultado por
+ * item. Os limites das classes A e B vêm das configurações (80 e 95 sem elas). Quem tem valor zero ou negativo vai
+ * para a classe N, fora do acumulado. Calculada na leitura, nada é gravado.
  */
 export async function curvaAbcAction(
   db: TenantPrismaClient,
@@ -541,65 +568,59 @@ export async function curvaAbcAction(
   if (input?.kind !== "products" && input?.kind !== "customers") {
     return fail("VALIDATION_ERROR", "Escolha a curva: produtos ou clientes.", 422, "kind");
   }
-  if (input.measure !== "revenue" && input.measure !== "profit") {
-    return fail("VALIDATION_ERROR", "Escolha a medida: faturamento ou lucro.", 422, "measure");
+  if (input.measure !== "revenue" && input.measure !== "profit" && input.measure !== "contribution") {
+    return fail("VALIDATION_ERROR", "Escolha a medida: faturamento, lucro ou contribuição.", 422, "measure");
   }
   const { kind, measure } = input;
-  if (measure === "profit") {
+  if (measure !== "revenue") {
     const neg = await exigirUma(db, ator, PERMISSOES_DO_LUCRO, "ver o lucro");
     if (neg && !neg.ok) return fail(neg.code, neg.message, neg.status, "measure");
   }
 
-  const carga = await carregarVendasDoPeriodo(db, ator, input);
-  if (!carga.ok) return carga;
-  const { periodo, vendas, devolucoes } = carga.data;
-  const comLucro = measure === "profit";
+  const apuracao = await apurarLinhasDoPeriodo(db, ator, input);
+  if (!apuracao.ok) return apuracao;
+  const { periodo, linhas } = apuracao.data;
+  const comLucro = measure !== "revenue";
 
-  const mapa = new Map<string, Acumulado>();
-  const fora: Acumulado = { cent: 0, qty: 0, vendas: 0, estimado: false, semCusto: false };
+  const cfg = await db.emporioSettings.findFirst({ select: { abc_limit_a: true, abc_limit_b: true } });
+  const limits = { a: cfg?.abc_limit_a ?? LIMITE_ABC_A_PADRAO, b: cfg?.abc_limit_b ?? LIMITE_ABC_B_PADRAO };
+
   let consumidorFinalId: string | null = null;
   if (kind === "customers") {
     const cf = await db.emporioCustomer.findFirst({ where: { system_key: CONSUMIDOR_FINAL_KEY }, select: { id: true } });
     consumidorFinalId = cf?.id ?? null;
   }
-  const alvo = (produtoId: string, clienteId: string | null): Acumulado => {
-    if (kind === "products") {
-      let a = mapa.get(produtoId);
-      if (!a) mapa.set(produtoId, (a = { cent: 0, qty: 0, vendas: 0, estimado: false, semCusto: false }));
-      return a;
-    }
-    if (clienteId === null || clienteId === consumidorFinalId) return fora;
-    let a = mapa.get(clienteId);
-    if (!a) mapa.set(clienteId, (a = { cent: 0, qty: 0, vendas: 0, estimado: false, semCusto: false }));
-    return a;
+  const destinoDe = (l: LinhaApurada): string => {
+    if (kind === "products") return l.emporio_product_id;
+    return l.customer_id === null || l.customer_id === consumidorFinalId ? FORA : l.customer_id;
   };
-  const custoCent = (unitCost: unknown, baseQty: unknown) =>
-    Math.round((decToNum(unitCost as never) ?? 0) * (decToNum(baseQty as never) ?? 0) * 100);
 
-  for (const v of vendas) {
-    if (kind === "customers" && !v.exchange_return_id) alvo("", v.customer_id).vendas += 1;
-    for (const i of v.items) {
-      const a = alvo(i.emporio_product_id, v.customer_id);
-      a.cent += centavos(decToNum(i.total) ?? 0);
-      a.qty += decToNum(i.base_qty) ?? 0;
-      if (comLucro) {
-        a.cent -= custoCent(i.unit_cost, i.base_qty);
-        if (i.unit_cost === null) a.semCusto = true;
-        if (i.cost_estimated || i.cost_provisional) a.estimado = true;
-      }
+  // As vendas (menos a venda nova da troca) e os avisos de custo, só das linhas de venda: a devolução não conta.
+  const extras = new Map<string, { vendas: Set<string>; estimado: boolean; semCusto: boolean }>();
+  for (const l of linhas) {
+    if (l.qty < 0) continue;
+    const k = destinoDe(l);
+    let e = extras.get(k);
+    if (!e) extras.set(k, (e = { vendas: new Set(), estimado: false, semCusto: false }));
+    if (!l.troca) e.vendas.add(l.sale_id);
+    if (comLucro) {
+      if (l.custo_estimado) e.estimado = true;
+      if (l.custo_ausente) e.semCusto = true;
     }
   }
-  for (const d of devolucoes) {
-    for (const i of d.items) {
-      const a = alvo(i.sale_item.emporio_product_id, d.sale.customer_id);
-      a.cent -= valorDevolvidoDoItemCent(i);
-      a.qty -= decToNum(i.base_qty) ?? 0;
-      if (comLucro) a.cent += custoCent(i.sale_item.unit_cost, i.base_qty);
-    }
-  }
+
+  const { grupos, sem_deducoes } = somarLinhas(linhas, kind === "products" ? "produto" : "cliente");
+  const valorDe = (g: GrupoDeItens) => centavos(measure === "revenue" ? g.vendido : measure === "profit" ? g.lucro_bruto : g.contribuicao);
+  const doGrupo = (g: GrupoDeItens) => (kind === "products" || (g.key !== SEM_CLIENTE && g.key !== consumidorFinalId) ? g.key : FORA);
+  let foraCent = 0;
+  const reais1 = grupos.filter((g) => {
+    if (doGrupo(g) !== FORA) return true;
+    foraCent += valorDe(g);
+    return false;
+  });
 
   // Nomes
-  const ids = [...mapa.keys()];
+  const ids = reais1.map((g) => g.key);
   const nomes = new Map<string, { name: string; base_unit?: string }>();
   if (ids.length > 0) {
     if (kind === "products") {
@@ -614,60 +635,65 @@ export async function curvaAbcAction(
     }
   }
 
-  const lista = ids
-    .map((id) => ({ id, name: nomes.get(id)?.name ?? "", base_unit: nomes.get(id)?.base_unit, a: mapa.get(id) as Acumulado }))
-    .sort((x, y) => y.a.cent - x.a.cent || x.name.localeCompare(y.name, "pt-BR"));
+  const lista = reais1
+    .map((g) => ({ id: g.key, name: nomes.get(g.key)?.name ?? "", base_unit: nomes.get(g.key)?.base_unit, qty: g.quantity, cent: valorDe(g) }))
+    .sort((x, y) => y.cent - x.cent || x.name.localeCompare(y.name, "pt-BR"));
 
-  const baseCent = lista.reduce((s, x) => s + (x.a.cent > 0 ? x.a.cent : 0), 0);
-  const totalCent = lista.reduce((s, x) => s + x.a.cent, 0) + (kind === "customers" ? fora.cent : 0);
+  const baseCent = lista.reduce((s, x) => s + (x.cent > 0 ? x.cent : 0), 0);
+  const totalCent = lista.reduce((s, x) => s + x.cent, 0) + (kind === "customers" ? foraCent : 0);
   const comClasses = totalCent > 0 && baseCent > 0;
   // Participações pelo maior resto, em centésimos de ponto: só quem tem valor positivo participa, e a soma fecha em 100,00.
-  const partItens = comClasses ? repartirEmCentesimos(lista.map((x) => x.a.cent), baseCent) : lista.map(() => 0);
+  const partItens = comClasses ? repartirEmCentesimos(lista.map((x) => x.cent), baseCent) : lista.map(() => 0);
   let acumuladoCentesimos = 0;
   let acumulado = 0;
   const somaClasse: Record<CurvaAbcClasse, { count: number; cent: number; positivo: number }> = {
     A: { count: 0, cent: 0, positivo: 0 },
     B: { count: 0, cent: 0, positivo: 0 },
     C: { count: 0, cent: 0, positivo: 0 },
+    N: { count: 0, cent: 0, positivo: 0 },
   };
   const itens: CurvaAbc["itens"] = lista.map((x, idx) => {
-    let classe: CurvaAbcClasse = "C";
-    if (comClasses && x.a.cent > 0) {
+    let classe: CurvaAbcClasse = x.cent > 0 ? "C" : "N";
+    if (comClasses && x.cent > 0) {
       // O acumulado ANTES do item decide: quem cruza o corte fica na classe de cima.
-      classe = acumulado * 100 < 80 * baseCent ? "A" : acumulado * 100 < 95 * baseCent ? "B" : "C";
-      acumulado += x.a.cent;
+      classe = acumulado * 100 < limits.a * baseCent ? "A" : acumulado * 100 < limits.b * baseCent ? "B" : "C";
+      acumulado += x.cent;
     }
     if (comClasses) {
       somaClasse[classe].count += 1;
-      somaClasse[classe].cent += x.a.cent;
-      somaClasse[classe].positivo += x.a.cent > 0 ? x.a.cent : 0;
+      somaClasse[classe].cent += x.cent;
+      somaClasse[classe].positivo += x.cent > 0 ? x.cent : 0;
     }
     acumuladoCentesimos += partItens[idx];
+    const e = extras.get(x.id);
     return {
       posicao: idx + 1,
       id: x.id,
       name: x.name,
       ...(kind === "products"
-        ? { quantity: Math.round(x.a.qty * 1000) / 1000, base_unit: x.base_unit }
-        : { sales_count: x.a.vendas }),
-      amount: reais(x.a.cent),
+        ? { quantity: Math.round(x.qty * 1000) / 1000, base_unit: x.base_unit }
+        : { sales_count: e?.vendas.size ?? 0 }),
+      amount: reais(x.cent),
       share_pct: partItens[idx] / 100,
       cumulative_pct: acumuladoCentesimos / 100,
       classe,
-      cost_estimated: x.a.estimado,
-      cost_missing: x.a.semCusto,
+      cost_estimated: e?.estimado ?? false,
+      cost_missing: e?.semCusto ?? false,
     };
   });
 
-  const ordemDasClasses = ["A", "B", "C"] as const;
+  const ordemDasClasses = ["A", "B", "C", "N"] as const;
   const partClasses = comClasses ? repartirEmCentesimos(ordemDasClasses.map((c) => somaClasse[c].positivo), baseCent) : [];
   const classes: CurvaAbc["classes"] = comClasses
-    ? ordemDasClasses.map((c, k) => ({
-        classe: c,
-        count: somaClasse[c].count,
-        amount: reais(somaClasse[c].cent),
-        share_pct: partClasses[k] / 100,
-      }))
+    ? ordemDasClasses
+        .map((c, k) => ({
+          classe: c,
+          count: somaClasse[c].count,
+          amount: reais(somaClasse[c].cent),
+          share_pct: partClasses[k] / 100,
+        }))
+        // A N só aparece quando há item nela: sem ela o resumo é A, B e C, como antes da 7b.
+        .filter((c) => c.classe !== "N" || c.count > 0)
     : [];
 
   return ok({
@@ -678,7 +704,10 @@ export async function curvaAbcAction(
     classes,
     itens,
     ...(kind === "customers"
-      ? { fora_da_curva: { label: ROTULO_FORA_DA_CURVA, amount: reais(fora.cent), sales_count: fora.vendas } }
+      ? { fora_da_curva: { label: ROTULO_FORA_DA_CURVA, amount: reais(foraCent), sales_count: extras.get(FORA)?.vendas.size ?? 0 } }
       : {}),
+    limits,
+    sem_deducoes,
   });
 }
+

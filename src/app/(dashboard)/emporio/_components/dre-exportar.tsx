@@ -3,12 +3,13 @@
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { DreView } from "@/lib/emporio/dre";
-import { csvDaDre } from "./dre-csv";
+import type { ComparacaoView } from "@/lib/actions/emporio-dre";
+import { csvDaComparacao, csvDaDre } from "./dre-csv";
 
 /** "Exportar planilha": monta o CSV da DRE que está na tela e baixa. Sem rota: os números já vieram com a página. */
-export function DreExportar({ view, nomeDoArquivo }: { view: DreView; nomeDoArquivo: string }) {
+export function DreExportar({ view, comparacao, nomeDoArquivo }: { view: DreView; comparacao?: ComparacaoView; nomeDoArquivo: string }) {
   function baixar() {
-    const blob = new Blob([csvDaDre(view)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([comparacao ? csvDaComparacao(comparacao) : csvDaDre(view)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

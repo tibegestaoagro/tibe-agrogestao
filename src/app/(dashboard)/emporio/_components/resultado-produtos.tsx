@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ProdutoDoMesView } from "@/lib/actions/emporio-resultado";
 import { reaisBr } from "@/lib/numero-br";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -43,10 +44,24 @@ function Lista({ titulo, linhas }: { titulo: string; linhas: ProdutoDoMesView[] 
 }
 
 /** Os produtos do mês (Q104): os dez que mais vendem e os dez que mais dão margem. */
-export function ResultadoProdutos({ topSales, topMargin }: { topSales: ProdutoDoMesView[]; topMargin: ProdutoDoMesView[] }) {
+export function ResultadoProdutos({
+  topSales,
+  topMargin,
+  hrefDosItens,
+}: {
+  topSales: ProdutoDoMesView[];
+  topMargin: ProdutoDoMesView[];
+  /** A aba Itens no mês do quadro. */
+  hrefDosItens: string;
+}) {
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-semibold text-texto">Produtos do mês</h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-semibold text-texto">Produtos do mês</h2>
+        <Link href={hrefDosItens} className="text-sm font-medium text-primaria-tinta hover:underline print:hidden" data-ver-todos-os-itens>
+          Ver todos os itens
+        </Link>
+      </div>
       <Lista titulo="Mais vendem" linhas={topSales} />
       <Lista titulo="Mais dão margem" linhas={topMargin} />
     </div>

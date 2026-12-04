@@ -10,6 +10,8 @@ import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { apurarLoja } from "@/lib/actions/emporio-resultado";
 import { regimeDaEmpresaNoMes } from "@/lib/actions/emporio-configuracoes-resultado";
 import { lerFatosDeCaixa } from "@/lib/actions/emporio-dre-caixa";
+import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
+import { compararDres, periodoComparado, type ComparacaoDaDre } from "@/lib/emporio/dre-comparacao";
 import {
   LINHAS_DE_CAIXA,
   linhaDoLancamento,
@@ -65,7 +67,7 @@ const diaTexto = (d: Date) => d.toISOString().slice(0, 10);
 
 type Classe = { behavior: LancamentoDaDre["behavior"]; nature: LancamentoDaDre["nature"]; cash: boolean | null };
 
-async function carregarClassificador(db: TenantPrismaClient) {
+export async function carregarClassificador(db: TenantPrismaClient) {
   const centros = new Map(
     (await db.emporioCostCenter.findMany({ select: { id: true, name: true, parent_id: true, system_key: true } })).map((c) => [c.id, c]),
   );
@@ -103,7 +105,7 @@ export type Classificador = Awaited<ReturnType<typeof carregarClassificador>>;
 // Fatos do mês
 // ---------------------------------------------------------------------------------------------------------------------
 
-const SELECAO_LANCAMENTO = {
+export const SELECAO_LANCAMENTO = {
   id: true,
   entry_type: true,
   amount: true,
@@ -119,7 +121,7 @@ const SELECAO_LANCAMENTO = {
   fixed_occurrence: { select: { template: { select: { name: true } } } },
 } satisfies Prisma.FinancialEntrySelect;
 
-type LinhaDeLancamentoBruta = {
+export type LinhaDeLancamentoBruta = {
   id: string;
   entry_type: "income" | "expense";
   amount: unknown;
@@ -134,7 +136,7 @@ type LinhaDeLancamentoBruta = {
 };
 
 /** O lançamento no formato da DRE, ou nulo se a chave de sistema dele já entra por outro caminho. */
-function lancamentoDaDre(e: LinhaDeLancamentoBruta, data: string, c: Classificador): LancamentoDaDre | null {
+export function lancamentoDaDre(e: LinhaDeLancamentoBruta, data: string, c: Classificador): LancamentoDaDre | null {
   const centro = e.emporio_cost_center_id ? c.centros.get(e.emporio_cost_center_id) : undefined;
   const sistema = centro?.system_key ?? null;
   if (sistema && CHAVES_FORA_DAS_LINHAS.has(sistema)) return null;
@@ -156,7 +158,7 @@ function lancamentoDaDre(e: LinhaDeLancamentoBruta, data: string, c: Classificad
   };
 }
 
-const FORA_DE_LANCAMENTO_DA_VENDA: Prisma.FinancialEntryWhereInput[] = [
+export const FORA_DE_LANCAMENTO_DA_VENDA: Prisma.FinancialEntryWhereInput[] = [
   { sale_variable_expense: { isNot: null } },
   { category: { in: [CATEGORIA_FRETE, CATEGORIA_TAXAS_CARTAO] }, related_id: { not: null } },
 ];
@@ -479,6 +481,94 @@ export async function lerDreAction(db: TenantPrismaClient, ator: Ator, input: Dr
   const view = montarLinhasDaDre(fatos, { scope, from, to, regime, deducoes });
   view.gaps.push(...gaps);
   return ok(view);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Comparações (C133, Q438)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type ComparacaoInput = DreInput & {
+  compare: string;
+  compare_from?: string;
+  compare_to?: string;
+  harvest_id?: string;
+  compare_scope?: string;
+  compare_id?: string;
+};
+
+export type ComparacaoView = ComparacaoDaDre & { base: DreView; comparado: DreView; comparado_rotulo: string };
+
+const COMPARACOES: readonly string[] = ["periodo_anterior", "ano_anterior", "periodo", "safra", "escopo"];
+
+const mesBR = (m: string) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
+const periodoBR = (de: string, ate: string) => (de === ate ? mesBR(de) : `${mesBR(de)} a ${mesBR(ate)}`);
+
+/** C133: a DRE da base contra outra (período anterior, ano anterior, período livre, safra ou outro escopo), mês a mês. */
+export async function lerComparacaoDaDreAction(db: TenantPrismaClient, ator: Ator, input: ComparacaoInput): Promise<ActionResult<ComparacaoView>> {
+  if (!COMPARACOES.includes(input?.compare)) {
+    return fail("VALIDATION_ERROR", "Escolha período anterior, ano anterior, período livre, safra ou outro escopo.", 422, "compare");
+  }
+  const base = await lerDreAction(db, ator, input);
+  if (!base.ok) return base;
+
+  let periodo: { from: string; to: string };
+  let escopo = { scope: input.scope, id: input.id };
+  let rotulo: string;
+  const arredondada = { valor: false };
+
+  if (input.compare === "escopo") {
+    const cs = typeof input.compare_scope === "string" ? input.compare_scope.trim() : "";
+    if (!cs) return fail("VALIDATION_ERROR", "Escolha consolidada, empresa ou loja para comparar.", 422, "compare_scope");
+    escopo = { scope: cs, id: typeof input.compare_id === "string" ? input.compare_id : undefined };
+    periodo = { from: base.data.from, to: base.data.to };
+    rotulo = "";
+  } else {
+    let safra: { starts_on: string; ends_on: string } | undefined;
+    let nomeDaSafra = "";
+    if (input.compare === "safra") {
+      const id = typeof input.harvest_id === "string" ? input.harvest_id.trim() : "";
+      if (!id) return fail("VALIDATION_ERROR", "Escolha a safra.", 422, "harvest_id");
+      const h = await db.emporioHarvest.findFirst({ where: { id }, select: { name: true, starts_on: true, ends_on: true } });
+      if (!h) return fail("NOT_FOUND", "Safra não encontrada.", 404, "harvest_id");
+      safra = { starts_on: diaTexto(h.starts_on), ends_on: diaTexto(h.ends_on) };
+      nomeDaSafra = h.name;
+    }
+    const p = periodoComparado(input.compare, base.data, { compare_from: input.compare_from, compare_to: input.compare_to, safra });
+    if ("erro" in p) return fail("VALIDATION_ERROR", p.erro, 422, p.field);
+    periodo = p;
+    arredondada.valor = p.arredondada;
+    const rotuloDoPeriodo = periodoBR(p.from, p.to);
+    rotulo =
+      input.compare === "periodo_anterior"
+        ? `Período anterior: ${rotuloDoPeriodo}`
+        : input.compare === "ano_anterior"
+          ? `Mesmo período do ano anterior: ${rotuloDoPeriodo}`
+          : input.compare === "periodo"
+            ? `Período livre: ${rotuloDoPeriodo}`
+            : `Safra ${nomeDaSafra}: ${rotuloDoPeriodo}`;
+  }
+
+  const comp = await lerDreAction(db, ator, { scope: escopo.scope, id: escopo.id, from: periodo.from, to: periodo.to, regime: input.regime });
+  if (!comp.ok) {
+    if (input.compare !== "escopo") return comp;
+    // O lado comparado fala pelo campo dele: o escopo e o id dele são `compare_scope` e `compare_id`.
+    const field = comp.field === "scope" ? "compare_scope" : comp.field === "id" ? "compare_id" : comp.field;
+    return fail(comp.code, comp.message, comp.status, field);
+  }
+
+  if (input.compare === "escopo") {
+    let nome = "Consolidada";
+    if (escopo.scope === "empresa") nome = (await db.emporioCompany.findFirst({ where: { id: escopo.id ?? "" }, select: { name: true } }))?.name ?? "Empresa";
+    else if (escopo.scope === "loja") nome = (await db.establishment.findFirst({ where: { id: escopo.id ?? "" }, select: { name: true } }))?.name ?? "Loja";
+    rotulo = `${nome}, ${periodoBR(periodo.from, periodo.to)}`;
+  }
+
+  const hoje = diaIsoEmBrasilia(new Date());
+  const c = compararDres(base.data, comp.data, hoje);
+  if (arredondada.valor) {
+    c.avisos.push({ key: "safra_arredondada", message: "A safra não começa no dia 1 ou não termina no último dia: a comparação conta os meses inteiros que ela toca." });
+  }
+  return ok({ base: base.data, comparado: comp.data, comparado_rotulo: rotulo, ...c });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

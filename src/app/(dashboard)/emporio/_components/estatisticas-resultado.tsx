@@ -7,7 +7,8 @@ import {
   vendasComMargemNegativaAction,
   TODAS_AS_LOJAS,
 } from "@/lib/actions/emporio-resultado";
-import { lerMes } from "@/lib/emporio/mes";
+import { lerMes, textoDoMes, ultimoDia } from "@/lib/emporio/mes";
+import { enderecoDosItens } from "./itens-endereco";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ResultadoMes } from "./resultado-mes";
 import { ResultadoLojas } from "./resultado-lojas";
@@ -113,7 +114,13 @@ export async function EstatisticasResultado({
       ) : (
         <EmptyState titulo="Não foi possível calcular o resultado">{resultado.message}</EmptyState>
       )}
-      {produtos.ok && <ResultadoProdutos topSales={produtos.data.top_sales} topMargin={produtos.data.top_margin} />}
+      {produtos.ok && civil && (
+        <ResultadoProdutos
+          topSales={produtos.data.top_sales}
+          topMargin={produtos.data.top_margin}
+          hrefDosItens={enderecoDosItens({ de: `${textoDoMes(civil)}-01`, ate: ultimoDia(civil).toISOString().slice(0, 10) })}
+        />
+      )}
       {negativas.ok && <ResultadoMargemNegativa vendas={negativas.data} mostrarLoja={somada} />}
       {resultado.ok && resultado.data.frozen.length > 0 && <ResultadoListasCalculadasNota />}
     </div>
