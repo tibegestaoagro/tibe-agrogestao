@@ -25,9 +25,8 @@ function Pct({ n }: { n: number | null }) {
 
 /**
  * A aba Itens das Estatísticas (C134): o resultado por produto ou por categoria no período do filtro do topo.
- * Lacunas no topo; o que falta fica escrito ("não informado", "sem base"), nunca R$ 0,00. A busca por nome resolve os
- * produtos no servidor: com um só, o servidor filtra (e o total acompanha); com vários, a lista é recortada aqui e o
- * total segue sendo o do período inteiro, dito na linha.
+ * Lacunas no topo; o que falta fica escrito ("não informado", "sem base"), nunca R$ 0,00. A busca por nome vai ao servidor
+ * (`product_search`), então o total, as participações e o CSV saem só dos itens filtrados, nos dois agrupamentos.
  */
 export async function EstatisticasItens({
   db,
@@ -50,32 +49,12 @@ export async function EstatisticasItens({
   filtro: FiltroDeItens;
   seletorDeEmpresa: React.ReactNode;
 }) {
-  let produtoUnico = "";
-  let nomesDaBusca: Set<string> | null = null;
-  if (filtro.busca) {
-    const achados = await db.emporioProduct.findMany({
-      where: { product: { name: { contains: filtro.busca, mode: "insensitive" } } },
-      select: { id: true },
-      take: 200,
-    });
-    if (achados.length === 0) {
-      return (
-        <div className="space-y-5">
-          {seletorDeEmpresa}
-          <EmptyState titulo="Nenhum produto com esse nome">Mude a busca ou limpe o campo para ver todos os itens.</EmptyState>
-        </div>
-      );
-    }
-    if (achados.length === 1) produtoUnico = achados[0].id;
-    else nomesDaBusca = new Set(achados.map((a) => a.id));
-  }
-
   const res = await lerResultadoPorItemAction(db, user, {
     from: de,
     to: ate,
     group_by: filtro.agrupar,
     ...(loja ? { establishment_id: loja } : empresa ? { company_id: empresa } : {}),
-    ...(produtoUnico ? { emporio_product_id: produtoUnico } : {}),
+    ...(filtro.busca ? { product_search: filtro.busca } : {}),
     ...(filtro.categoria ? { category_id: filtro.categoria } : {}),
     ...(filtro.marca ? { brand: filtro.marca } : {}),
     ...(filtro.fornecedor ? { supplier_id: filtro.fornecedor } : {}),
@@ -85,11 +64,9 @@ export async function EstatisticasItens({
   if (!res.ok) return <EmptyState titulo="Não foi possível calcular os itens">{res.message}</EmptyState>;
   const view = res.data;
 
-  const itens = nomesDaBusca && view.group_by === "produto" ? view.itens.filter((i) => nomesDaBusca.has(i.id)) : view.itens;
-  const recortada = itens.length !== view.itens.length;
+  const itens = view.itens;
   const porProduto = view.group_by === "produto";
   const titulo = `Resultado por ${porProduto ? "produto" : "categoria"}, ${dataBr(view.periodo.from)} a ${dataBr(view.periodo.to)}`;
-  const vista = recortada ? { ...view, itens } : view;
 
   return (
     <div className="space-y-5">
@@ -100,7 +77,7 @@ export async function EstatisticasItens({
         </h2>
         <div className="flex flex-wrap gap-2 print:hidden">
           <BotaoImprimir />
-          <ItensExportar view={vista} nomeDoArquivo={`itens-${view.group_by}-${view.periodo.from}-${view.periodo.to}.csv`} />
+          <ItensExportar view={view} nomeDoArquivo={`itens-${view.group_by}-${view.periodo.from}-${view.periodo.to}.csv`} />
         </div>
       </div>
 
@@ -110,7 +87,7 @@ export async function EstatisticasItens({
       {itens.length === 0 ? (
         <EmptyState titulo="Nenhuma venda nos itens escolhidos">Mude o período ou os filtros para ver os itens.</EmptyState>
       ) : (
-        <Tabela view={view} itens={itens} recortada={recortada} />
+        <Tabela view={view} itens={itens} />
       )}
 
       {view.sem_deducoes && (
@@ -144,7 +121,7 @@ function Lacunas({ gaps }: { gaps: DreGap[] }) {
   );
 }
 
-function Tabela({ view, itens, recortada }: { view: ResultadoPorItemView; itens: ItemDoResultadoView[]; recortada: boolean }) {
+function Tabela({ view, itens }: { view: ResultadoPorItemView; itens: ItemDoResultadoView[] }) {
   const porProduto = view.group_by === "produto";
   return (
     <section aria-label="Itens do período">
@@ -175,7 +152,7 @@ function Tabela({ view, itens, recortada }: { view: ResultadoPorItemView; itens:
           {itens.map((i) => (
             <Linha key={i.id} g={i} nome={i.name || "(sem nome)"} unidade={porProduto ? (UNIDADE_BASE_SUFIXO[i.base_unit ?? ""] ?? i.base_unit ?? "") : ""} item={i} porProduto={porProduto} />
           ))}
-          <Linha g={view.total} nome={recortada ? "Total do período (todos os itens)" : "Total"} unidade="" item={null} porProduto={porProduto} total />
+          <Linha g={view.total} nome="Total" unidade="" item={null} porProduto={porProduto} total />
         </TableBody>
       </Table>
     </section>
