@@ -58,6 +58,7 @@ async function main() {
   const Dp = await import("@/lib/actions/emporio-despesas");
   const Vd = await import("@/lib/actions/emporio-vendas");
   const Ac = await import("@/lib/actions/emporio-acordos");
+  const Es = await import("@/lib/actions/emporio-estornos");
   const { mesPorExtenso } = await import("@/lib/emporio/fechamento");
   const bcrypt = (await import("bcryptjs")).default;
   const hash = await bcrypt.hash(SENHA, 4);
@@ -172,6 +173,24 @@ async function main() {
     if (!fx.ok) throw new Error(`recorrente a receber: ${j(fx)}`);
     const idFixa = (fx.data as Dado).id as string;
 
+    // Três contas a pagar quitadas no mês passado, ainda aberto: duas com R$ 5 de juros e uma sem encargo (C148).
+    const pagarNoMesPassado = async (juros: number) => {
+      const av = await Dp.criarContaAvulsaAction(db, dono, {
+        establishment_id: loja, description: `Conta M192 ${(seq += 1)}`, amount: 100, due_date: diaUtc(diaDoMesPassado), status: "pending", cost_center_id: despesa,
+      } as Dado);
+      if (!av.ok) throw new Error(`conta a pagar de preparo: ${j(av)}`);
+      const eid = (av.data as Dado).entry.entry_id as string;
+      const pg = await Dp.pagarDespesasAction(db, dono, {
+        entry_ids: [eid], from: { bank_account_id: conta }, paid_at: new Date(`${diaDoMesPassado}T15:00:00.000Z`),
+        valores: [{ entry_id: eid, amount: 100 + juros, ...(juros > 0 ? { interest: juros } : {}) }],
+      } as Dado);
+      if (!pg.ok) throw new Error(`baixa de preparo: ${j(pg)}`);
+      return (await P.financialPayment.findFirst({ where: { entry_id: eid, amount: { gt: 0 } } })) as Dado;
+    };
+    const baixaComJuros = await pagarNoMesPassado(5);
+    const baixaComJuros2 = await pagarNoMesPassado(5);
+    const baixaSemJuros = await pagarNoMesPassado(0);
+
     // ------------------------------------------------------------------ o resultado do mês passado fecha
     await P.emporioPeriodClose.create({ data: { tenant_id: t.id, company_id: empA.id, month: mesPassado, kind: "economico", closed_at: new Date(), snapshot: {} } });
 
@@ -227,6 +246,19 @@ async function main() {
     check("com o resultado do mês de um título fechado, mudar o valor do recorrente recusa em due_day", fechada(ed2, "due_day"), j(ed2));
     check("e a recusa cita o mês atual", String(ed2.message ?? "").includes(mesPorExtenso(mesAtualTxt)), String(ed2.message));
     await P.emporioPeriodClose.update({ where: { id: fechaAtual.id }, data: { reopened_at: new Date() } });
+
+    console.log("\nReview Focus 3 (C148): o estorno de baixa com encargo passa pela guarda do resultado");
+    check("a baixa de preparo carrega juros", Number(baixaComJuros.interest_amount) === 5 && baixaSemJuros.interest_amount === null, j(baixaComJuros));
+    const estornoBaixa = (id: string, dia?: string) =>
+      Es.estornarBaixaAction(db, dono, id, { operation_key: chave("eb"), reason: "teste M192", ...(dia ? { occurred_on: dia } : {}) } as Dado);
+    const semEstorno = async (id: string) => (await P.financialPayment.count({ where: { reverses_payment_id: id } })) === 0;
+    const e1 = await estornoBaixa(baixaComJuros.id, diaDoMesPassado);
+    check("estorno da baixa com juros, occurred_on no mês de resultado fechado: PERIODO_FECHADO em occurred_on", fechada(e1, "occurred_on"), j(e1));
+    check("e a baixa segue sem estorno", await semEstorno(baixaComJuros.id));
+    const e2 = await estornoBaixa(baixaSemJuros.id, diaDoMesPassado);
+    check("estorno da baixa SEM encargo, no mesmo mês, passa (só a guarda financeira vale)", e2.ok, j(e2));
+    const e3 = await estornoBaixa(baixaComJuros2.id);
+    check("estorno da baixa com juros, com a data de hoje (mês aberto), passa", e3.ok, j(e3));
 
     console.log("\nReview Focus 2: a conta a receber de venda segue a C118 (mês do sold_at), não o vencimento");
     const diaDoTituloDaVenda = (await P.financialEntry.findFirst({ where: { related_id: (vFiado.data as Dado).id, related_module: "emporio", entry_type: "income" } }))?.due_date as Date | null;
