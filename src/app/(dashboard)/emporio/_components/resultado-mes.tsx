@@ -1,9 +1,14 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import type { ResultadoDaLojaView } from "@/lib/actions/emporio-resultado";
 import { reaisBr } from "@/lib/numero-br";
 import { Badge } from "@/components/ui/badge";
 import { AcompanhamentoGrafico } from "./acompanhamento-grafico";
 import { pctBr } from "./formato";
+
+/** C140: o cartão é a conta rápida; o equilíbrio completo mora na aba Equilíbrio. */
+export const NOTA_DO_EQUILIBRIO =
+  "Conta rápida: só as despesas fixas do quadro e a margem das vendas. A aba Equilíbrio usa a DRE do mês e aceita complemento e objetivo.";
 
 const dataBr = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 
@@ -61,7 +66,7 @@ function Item({ rotulo, valor }: { rotulo: ReactNode; valor: string }) {
 }
 
 /** O Resultado da Loja de um mês, como uma conta de cima para baixo (Q26 e Q101). */
-export function ResultadoMes({ r }: { r: ResultadoDaLojaView }) {
+export function ResultadoMes({ r, hrefDoEquilibrio }: { r: ResultadoDaLojaView; hrefDoEquilibrio?: string }) {
   const pe = r.break_even;
   const tomDoResultado = r.result < 0 ? "perigo" : r.result > 0 ? "sucesso" : undefined;
   const d = r.losses_detail;
@@ -270,6 +275,17 @@ export function ResultadoMes({ r }: { r: ResultadoDaLojaView }) {
             {pe.message}
           </p>
         )}
+        <p className="text-xs text-texto-secundario" data-nota-do-equilibrio>
+          {NOTA_DO_EQUILIBRIO}
+          {hrefDoEquilibrio && (
+            <>
+              {" "}
+              <Link href={hrefDoEquilibrio} className="font-medium text-primaria-tinta hover:underline" data-ver-equilibrio>
+                Abrir a aba Equilíbrio
+              </Link>
+            </>
+          )}
+        </p>
       </section>
 
       <section className="space-y-3 rounded-lg border border-borda bg-superficie p-5 shadow-sm">

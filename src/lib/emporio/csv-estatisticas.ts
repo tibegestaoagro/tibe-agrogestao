@@ -18,6 +18,12 @@ export function csvDosParados(r: RelatorioDeVendas): string {
   const colunas: ColunaCsv<RelatorioDeVendas["parados"][number]>[] = [
     { titulo: "Produto", valor: (p) => p.name },
     { titulo: "Loja", valor: (p) => p.establishment_name },
+    { titulo: "Estoque", valor: (p) => String(p.quantity).replace(".", ",") },
+    { titulo: "Última venda", valor: (p) => (p.last_sale_at ? new Date(p.last_sale_at) : null) },
+    { titulo: "Dias sem vender", valor: (p) => (p.days_without_sale === null ? "Nunca vendeu" : String(p.days_without_sale)) },
+    { titulo: "Última compra", valor: (p) => (p.last_purchase_at ? new Date(p.last_purchase_at) : null) },
+    { titulo: "Custo unitário", valor: (p) => p.unit_cost },
+    { titulo: "Capital parado", valor: (p) => p.capital },
   ];
   return gerarCsv(colunas, r.parados);
 }

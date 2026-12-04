@@ -1127,6 +1127,34 @@ export const FIGURAS: Figura[] = [
       { numero: 4, alvo: "uma variação sem base", texto: "Quando falta informação ou o comparado é zero, a célula diz não informado ou sem base. Nunca escreve 0." },
     ],
   },
+  // As figuras da Entrega 7c: a aba Equilíbrio e a aba Estoque.
+  {
+    id: "equilibrio-quadro",
+    pagina: "/emporio/estatisticas?aba=equilibrio&complemento=300&objetivo=600",
+    papel: "dono",
+    legenda: "A aba Equilíbrio: o que a loja precisa vender no mês, com complemento e objetivo de lucro",
+    alt: "Aba Equilíbrio das Estatísticas com o filtro de escopo, mês, complemento e objetivos, o quadro Realizado no mês, a receita líquida de equilíbrio, o quanto falta vender, a receita para o objetivo e o quanto vender por dia",
+    marcas: [
+      { numero: 1, alvo: "o filtro do equilíbrio", texto: "Escolha o escopo e o mês, digite um complemento e um objetivo de lucro (em R$ ou em % da receita líquida) e clique em Calcular. Nada é gravado." },
+      { numero: 2, alvo: "a receita líquida de equilíbrio", texto: "Quanto precisa entrar no mês para a margem de contribuição cobrir as despesas fixas e o complemento." },
+      { numero: 3, alvo: "o quanto falta vender", texto: "A receita de equilíbrio menos a receita líquida que já entrou no mês." },
+      { numero: 4, alvo: "o quanto vender por dia", texto: "O que falta, dividido pelos dias comerciais que restam no mês, com hoje. No mês que já terminou, a tela diz isso em vez de mostrar um valor." },
+    ],
+  },
+  {
+    id: "estoque-a-custo",
+    pagina: "/emporio/estatisticas?aba=estoque",
+    papel: "dono",
+    legenda: "A aba Estoque: o valor a custo, os selos de saldo negativo e sem custo, a cobertura e os produtos sem vendas",
+    alt: "Aba Estoque das Estatísticas com os totais do estoque a custo, o bloco do que falta, a tabela por produto com os selos saldo negativo e sem custo no lugar do valor, a cobertura em dias e o bloco Sem vendas com a última venda e o capital parado",
+    marcas: [
+      { numero: 1, alvo: "os totais do estoque a custo", texto: "O valor do estoque, o CMV, o lucro bruto e a contribuição do período, e os três índices sobre o estoque. Saldo negativo e produto sem custo ficam fora do valor e são contados na última coluna." },
+      { numero: 2, alvo: "o bloco do que falta", texto: "Diz quantas linhas ficaram sem custo ou com saldo negativo, e lembra que o estoque é o de hoje enquanto as vendas são do período." },
+      { numero: 3, alvo: "um selo no lugar do valor", texto: "Saldo negativo, sem custo e zerado aparecem como selo. O sistema nunca escreve R$ 0,00 no lugar de um valor que não existe." },
+      { numero: 4, alvo: "a cobertura em dias", texto: "Em quantos dias o estoque de hoje acaba, se as vendas seguirem na média do período. Sem venda no período, a tela diz isso." },
+      { numero: 5, alvo: "o bloco Sem vendas", texto: "Os produtos com preço e estoque que não venderam no período: a última venda, os dias sem vender, a última compra e o capital parado." },
+    ],
+  },
   {
     id: "conta-avulsa-nova",
     pagina: "/emporio/financeiro/pagar",

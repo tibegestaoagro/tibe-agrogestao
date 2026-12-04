@@ -9,6 +9,7 @@ import {
 } from "@/lib/actions/emporio-resultado";
 import { lerMes, textoDoMes, ultimoDia } from "@/lib/emporio/mes";
 import { enderecoDosItens } from "./itens-endereco";
+import { enderecoDoEquilibrio } from "./equilibrio-endereco";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ResultadoMes } from "./resultado-mes";
 import { ResultadoLojas } from "./resultado-lojas";
@@ -108,7 +109,18 @@ export async function EstatisticasResultado({
       {resultado.ok ? (
         <>
           <ResultadoFechadoAviso r={resultado.data} mes={mes} />
-          <ResultadoMes r={resultado.data} />
+          <ResultadoMes
+            r={resultado.data}
+            hrefDoEquilibrio={enderecoDoEquilibrio({
+              escopo: loja ? "loja" : empresa ? "empresa" : "consolidada",
+              empresa,
+              loja,
+              mes,
+              complemento: "",
+              objetivo: "",
+              objetivoPct: "",
+            })}
+          />
           {somada && resultado.data.stores && <ResultadoLojas lojas={resultado.data.stores} />}
         </>
       ) : (

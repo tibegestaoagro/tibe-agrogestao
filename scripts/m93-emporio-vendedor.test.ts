@@ -388,9 +388,10 @@ async function secao3() {
   };
   const P1 = await mkProduto("M93R Arroz", [[L1, 10], [L2, 10]], [L1, L2]);
   const P2 = await mkProduto("M93R Feijao", [[L1, 30], [L2, 30]], [L1, L2]);
-  const P3 = await mkProduto("M93R Parado", [[L1, 5], [L2, 5], [L3, 5]], []);
+  const P3 = await mkProduto("M93R Parado", [[L1, 5], [L2, 5], [L3, 5]], [L1, L2]);
   const P4 = await mkProduto("M93R Arquivado", [[L1, 5]], []);
-  const P5 = await mkProduto("M93R So na Loja 2", [[L2, 7]], []);
+  const P5 = await mkProduto("M93R So na Loja 2", [[L2, 7]], [L2]);
+  const P6 = await mkProduto("M93R Sem estoque", [[L1, 4]], []);
   await prisma.emporioProduct.update({ where: { id: P4.id }, data: { archived_at: new Date() } });
 
   const cf = (await Cli.garantirConsumidorFinal(db)).id;
@@ -504,11 +505,12 @@ async function secao3() {
 
   const parados = r.parados.map((x) => `${x.emporio_product_id}@${x.establishment_id}`).sort();
   check(
-    "parados: o produto com preço e sem venda em cada loja, e o que só tem preço na Loja 2",
+    "parados: o produto com preço e sem venda em cada loja, e o que só tem preço na Loja 2 (C139: só com estoque positivo)",
     j(parados) === j([`${P3.id}@${L1}`, `${P3.id}@${L2}`, `${P5.id}@${L2}`].sort()),
     j(r.parados),
   );
   check("parados não traz o arquivado, o sem preço na loja, o vendido nem a loja arquivada", !r.parados.some((x) => [P1.id, P2.id, P4.id].includes(x.emporio_product_id) || x.establishment_id === L3));
+  check("parados não traz o produto com preço, sem venda e SEM estoque (C139)", !r.parados.some((x) => x.emporio_product_id === P6.id), j(r.parados));
   const pl = r.parados.find((x) => x.emporio_product_id === P3.id && x.establishment_id === L1);
   check("a linha do parado traz o nome do produto e o da loja", pl?.name === P3.name && pl?.establishment_name === "M93R Loja 1", j(pl));
 

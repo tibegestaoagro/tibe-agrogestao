@@ -200,7 +200,7 @@ const chaveDoTamanho = (base: number) => `lacrado|${arred3(base).toFixed(3)}`;
  * Saldo por estado: chave `lacrado|<tamanho com 3 casas>` (Q323) ou `avulso|-`
  * (avulso e produto sem separação). Movimento cuja apresentação não é fechada
  * (desmarcada depois, ou de outro produto) cai em `lacrado|?<id>`, para o saldo
- * não sumir; `montarLinhas` mostra essa linha com o nome e as embalagens da
+ * não sumir; `montarLinhasDeEstoque` mostra essa linha com o nome e as embalagens da
  * apresentação, quando ela é do produto.
  */
 export function saldosPorEstado(movs: MovimentoLido[], tamanhos: TamanhosDoProduto): Map<string, number> {
@@ -255,7 +255,7 @@ export function tamanhosFechados(p: Pick<ProdutoRow, "presentations">): TamanhoF
  * houver filtro). Produto arquivado só aparece com saldo diferente de zero, ou
  * quando foi pedido pelo id.
  */
-async function montarLinhas(
+export async function montarLinhasDeEstoque(
   c: Tx,
   lojas: Loja[],
   opts: { emporio_product_id?: string } = {},
@@ -512,7 +512,7 @@ export async function saldoDaLojaAction(
   // Q128: o Gestor lê o estoque de qualquer loja.
   const loja = await acharLoja(db, ator, establishment_id, true);
   if (!loja.ok) return loja;
-  return ok(await montarLinhas(delegates(db), [loja.data]));
+  return ok(await montarLinhasDeEstoque(delegates(db), [loja.data]));
 }
 
 export async function saldoDoProdutoAction(
@@ -525,7 +525,7 @@ export async function saldoDoProdutoAction(
   const p = await acharProduto(db, emporio_product_id);
   if (!p.ok) return p;
   const lojas = await lojasVisiveis(db, ator, false, true);
-  const stores = await montarLinhas(delegates(db), lojas, { emporio_product_id });
+  const stores = await montarLinhasDeEstoque(delegates(db), lojas, { emporio_product_id });
   const [consolidated] = consolidar(stores);
   return ok({
     emporio_product_id,
@@ -552,7 +552,7 @@ export async function estoqueConsolidadoAction(
   const foraDoCaixa = await recusarCaixa(db, ator, "ver o estoque");
   if (foraDoCaixa) return foraDoCaixa;
   const lojas = await lojasVisiveis(db, ator, false, true);
-  const linhas = await montarLinhas(delegates(db), lojas);
+  const linhas = await montarLinhasDeEstoque(delegates(db), lojas);
   return ok(consolidar(linhas));
 }
 
@@ -571,7 +571,7 @@ export async function precisaReporAction(
   } else {
     lojas = await lojasVisiveis(db, ator);
   }
-  const linhas = await montarLinhas(delegates(db), lojas);
+  const linhas = await montarLinhasDeEstoque(delegates(db), lojas);
   return ok(linhas.filter((l) => l.needs_restock));
 }
 
@@ -833,7 +833,7 @@ export async function implantarEstoqueAction(
 }
 
 async function saldoAtual(db: TenantPrismaClient, loja: Loja, emporio_product_id: string): Promise<ActionResult<StockLine>> {
-  const [linha] = await montarLinhas(delegates(db), [loja], { emporio_product_id });
+  const [linha] = await montarLinhasDeEstoque(delegates(db), [loja], { emporio_product_id });
   if (!linha) return NAO_ACHADO("Produto");
   return ok(linha);
 }

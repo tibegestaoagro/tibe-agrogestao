@@ -10,6 +10,7 @@ import { trechosDaComparacao } from "@/lib/emporio/estatisticas";
 import { variacaoDoMes } from "@/lib/emporio/inicio";
 import { somarLinhas, SEM_CLIENTE, type GrupoDeItens, type LinhaApurada } from "@/lib/emporio/itens";
 import { apurarLinhasDoPeriodo } from "@/lib/actions/emporio-itens";
+import { produtosSemVendas, type SemVendasItem } from "@/lib/actions/emporio-estoque-resultado";
 import { LIMITE_ABC_A_PADRAO, LIMITE_ABC_B_PADRAO } from "@/lib/actions/emporio-configuracoes-resultado";
 
 /**
@@ -55,7 +56,8 @@ export type RelatorioDeVendas = {
     average_ticket: number | null;
   }[];
   por_produto: { emporio_product_id: string; name: string; base_unit: string; quantity: number; total: number }[];
-  parados: { emporio_product_id: string; name: string; establishment_id: string; establishment_name: string }[];
+  /** C139: preço na loja, saldo hoje e nenhuma venda concluída no período; além dos quatro primeiros, os campos são aditivos. */
+  parados: SemVendasItem[];
   por_loja: {
     establishment_id: string;
     name: string;
@@ -244,7 +246,6 @@ export async function relatorioDeVendasAction(
   const porVendedor = new Map<string | null, Soma>();
   const porLoja = new Map<string, Soma>(lojaIds.map((id) => [id, { count: 0, cent: 0 }]));
   const porProduto = new Map<string, { qty: number; cent: number }>();
-  const vendidoNaLoja = new Set<string>();
   const origemTotal = somaVazia();
   const origemDaLoja = new Map<string, Record<Origem, SomaOrigem>>(lojaIds.map((id) => [id, somaVazia()]));
   const pixTotal: PixMapa = new Map();
@@ -286,7 +287,6 @@ export async function relatorioDeVendasAction(
       const p = produto(i.emporio_product_id);
       p.qty += decToNum(i.base_qty) ?? 0;
       p.cent += centavos(decToNum(i.total) ?? 0);
-      vendidoNaLoja.add(`${i.emporio_product_id}@${v.establishment_id}`);
     }
   }
   for (const d of devolucoes) {
@@ -375,41 +375,15 @@ export async function relatorioDeVendasAction(
     })
     .sort(porNome);
 
-  // Parados: produto não arquivado com preço numa apresentação ativa da loja, e nada vendido nela no período.
-  const precos = await db.presentationPrice.findMany({
-    where: {
-      establishment_id: { in: lojaIds },
-      price: { not: null },
-      presentation: { archived_at: null, emporio_product: { archived_at: null } },
-    },
-    select: {
-      establishment_id: true,
-      presentation: { select: { emporio_product: { select: { id: true, product: { select: { name: true } } } } } },
-    },
-  });
-  const nomeDaLoja = new Map(lojas.map((l) => [l.id, l.name]));
-  const parados = new Map<string, RelatorioDeVendas["parados"][number]>();
-  for (const p of precos) {
-    const prod = p.presentation.emporio_product;
-    const chave = `${prod.id}@${p.establishment_id}`;
-    if (vendidoNaLoja.has(chave) || parados.has(chave)) continue;
-    parados.set(chave, {
-      emporio_product_id: prod.id,
-      name: prod.product.name,
-      establishment_id: p.establishment_id,
-      establishment_name: nomeDaLoja.get(p.establishment_id) ?? "",
-    });
-  }
+  // Parados (C139): preço na loja, saldo hoje e nenhuma venda concluída na loja no período.
+  const parados = await produtosSemVendas(db, lojas, periodo, diaIsoEmBrasilia(new Date()));
 
   return ok({
     periodo,
     lojas,
     por_vendedor,
     por_produto,
-    parados: [...parados.values()].sort(
-      (a, b) =>
-        a.establishment_name.localeCompare(b.establishment_name, "pt-BR") || a.name.localeCompare(b.name, "pt-BR"),
-    ),
+    parados,
     por_loja,
     by_origin: viewDeOrigens(origemTotal),
     pix_by_account: viewDoPix(pixTotal),

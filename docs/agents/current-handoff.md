@@ -63,11 +63,11 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   182/183 (só a `m121`). Olho humano: "Fechar o resultado" no celular.
   **Entrega 7a (DRE e configurações neutras; C121 a C127, Q433 a Q435): EM
   PRODUÇÃO desde 03/12** (merge `192e57ae`, migração no Neon com ensaio limpo,
-  CI e Vercel verdes). Juiz 8/10, 4 achados corrigidos, dívida 5.47;
-  `test:all` 186/187 (só a `m121`). Olho humano: impressão, tema escuro.
-  **Entrega 7b (itens, ABC, comparações; C128 a C134, Q436 a Q438): PRONTA na
-  branch, sem migração**; juiz 8/10 corrigido, dívida 5.48. Falta autorização
-  para merge e push na `main`. Depois 7c, 7d (A03), juiz Opus 5.5.
+  CI e Vercel verdes). Juiz 8/10, dívida 5.47; olho humano: impressão, tema escuro.
+  **Entrega 7b (itens, ABC, comparações; C128 a C134, Q436 a Q438): EM
+  PRODUÇÃO desde 03/12** (merge `3c918bcb`, sem migração); juiz 8/10, dívida
+  5.48. **Entrega 7c (equilíbrio, estoque, sem vendas; C135 a C140, Q439 a Q441): PRONTA NA BRANCH**
+  em 04/12, sem migração; juiz 8/10, dívida 5.49; falta autorizar merge e push. Depois: 7d (A03), juiz Opus 5.5.
   **Da Mata, estoque zerado em 03/12 (autorizado):** 470 movimentações, 67
   produções e 124 linhas do Histórico, por `scripts/zerar-estoque-conta.ts`.
   Ficaram cadastro, limites, as 2 vendas e o financeiro (a venda nº 1 é o

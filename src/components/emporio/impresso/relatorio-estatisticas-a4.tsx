@@ -1,6 +1,7 @@
 import type { CurvaAbc, RelatorioDeVendas } from "@/lib/actions/emporio-relatorios";
 import type { ResultadoPorLojaView } from "@/lib/actions/emporio-resultado";
 import { reaisBr } from "@/lib/numero-br";
+import { diaDoInstante } from "@/lib/emporio/mes";
 import { AVISO_SEM_DEDUCAO, limitesPorExtenso } from "../curva-medida";
 import { ESTILO } from "./relatorio-financeiro-a4";
 
@@ -119,23 +120,39 @@ function Corpo({ d }: { d: DadosDaEstatistica }) {
   }
   if (d.tipo === "parados") {
     if (d.r.length === 0) return <p className="vazio">Nenhum produto parado no período.</p>;
+    const dia = (iso: string | null, falta: string) => (iso ? diaDoInstante(new Date(iso)).split("-").reverse().join("/") : falta);
     return (
-      <table>
-        <thead>
-          <tr>
-            <th>Produto</th>
-            <th>Loja</th>
-          </tr>
-        </thead>
-        <tbody>
-          {d.r.map((p) => (
-            <tr key={`${p.emporio_product_id}:${p.establishment_id}`}>
-              <td>{p.name}</td>
-              <td>{p.establishment_name}</td>
+      <>
+        <p>Produtos com preço na loja e estoque positivo hoje que não venderam nada no período.</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Produto</th>
+              <th>Loja</th>
+              <th className="num">Estoque</th>
+              <th className="num">Última venda</th>
+              <th className="num">Dias sem vender</th>
+              <th className="num">Última compra</th>
+              <th className="num">Custo unitário</th>
+              <th className="num">Capital parado</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {d.r.map((p) => (
+              <tr key={`${p.emporio_product_id}:${p.establishment_id}`}>
+                <td>{p.name}</td>
+                <td>{p.establishment_name}</td>
+                <td className="num">{p.quantity.toLocaleString("pt-BR", { maximumFractionDigits: 3 })}</td>
+                <td className="num">{dia(p.last_sale_at, "Nunca vendeu")}</td>
+                <td className="num">{p.days_without_sale === null ? "Nunca vendeu" : p.days_without_sale}</td>
+                <td className="num">{dia(p.last_purchase_at, "sem compra")}</td>
+                <td className="num">{p.unit_cost === null ? "sem custo" : reaisBr(p.unit_cost)}</td>
+                <td className="num">{p.capital === null ? "sem custo" : reaisBr(p.capital)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </>
     );
   }
   const { r } = d;

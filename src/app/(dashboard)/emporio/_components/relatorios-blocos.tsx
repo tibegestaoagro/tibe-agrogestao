@@ -4,6 +4,7 @@ import { reaisBr } from "@/lib/numero-br";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { UNIDADE_BASE_SUFIXO, numeroBr, pctBr } from "./formato";
+import { TabelaDeParados } from "./tabela-de-parados";
 
 function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
@@ -179,28 +180,13 @@ export function RelatoriosBlocos({ r }: { r: RelatorioDeVendas }) {
       </Bloco>
 
       <Bloco titulo="Produtos parados">
-        <p className="text-sm text-texto-secundario">Têm preço na loja e não venderam nada no período.</p>
+        <p className="text-sm text-texto-secundario">Têm preço na loja, estoque positivo hoje e não venderam nada no período.</p>
         {r.parados.length === 0 ? (
           <EmptyState compacto titulo="Nenhum produto parado">
-            Tudo o que tem preço vendeu pelo menos uma vez no período.
+            Tudo o que tem preço e estoque vendeu pelo menos uma vez no período.
           </EmptyState>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Produto</TableHead>
-                {varias && <TableHead>Loja</TableHead>}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {r.parados.map((p) => (
-                <TableRow key={`${p.emporio_product_id}:${p.establishment_id}`}>
-                  <TableCell className="font-medium">{p.name}</TableCell>
-                  {varias && <TableCell>{p.establishment_name}</TableCell>}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <TabelaDeParados itens={r.parados} varias={varias} rotulo="Produtos parados" />
         )}
       </Bloco>
 

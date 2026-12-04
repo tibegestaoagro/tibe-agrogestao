@@ -44,6 +44,8 @@
 # sessao: dre dr-dono@teste.local
 # cenario: scripts/_cenario-emporio-itens.ts --nomes-do-manual
 # sessao: it it-dono@teste.local
+# cenario: scripts/_cenario-emporio-7c.ts --nomes-do-manual
+# sessao: e7 e7-dono@teste.local
 import base64
 import datetime
 import json
@@ -392,10 +394,10 @@ def fechar_painel():
 # ---------------------------------------------------------------------------
 
 def preparar():
-    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 + FIGURAS_DA_4C3 + FIGURAS_DA_6A for f in FILTRO):
-        # So as figuras da 4c-1b, da 4c-2 e da 4c-3: a conta propria delas nao precisa do preparo da demonstracao. Dispensa os convites do PWA.
-        passo("0. Preparo: so os convites do PWA (figuras da 4c-1b, da 4c-2 e da 4c-3)")
-        entrar("fe" if all(f in FIGURAS_DA_6A for f in FILTRO) else "jm" if all(f in FIGURAS_DA_4C3 for f in FILTRO) else "ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
+    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 + FIGURAS_DA_4C3 + FIGURAS_DA_6A + FIGURAS_DA_7C for f in FILTRO):
+        # So as figuras da 4c-1b, da 4c-2, da 4c-3, da 6a e da 7c: a conta propria delas nao precisa do preparo da demonstracao. Dispensa os convites do PWA.
+        passo("0. Preparo: so os convites do PWA (figuras da 4c-1b, da 4c-2, da 4c-3, da 6a e da 7c)")
+        entrar("e7" if all(f in FIGURAS_DA_7C for f in FILTRO) else "fe" if all(f in FIGURAS_DA_6A for f in FILTRO) else "jm" if all(f in FIGURAS_DA_4C3 for f in FILTRO) else "ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
         ir("/emporio")
         js("localStorage.setItem('tibe.pwa.convite-dispensado', '1'); localStorage.setItem('tibe.push.convite-dispensado', '1')")
         return
@@ -1847,6 +1849,31 @@ figura("dre-comparada", "it", "/emporio/estatisticas?aba=dre&comparar=periodo_an
     (3, "Array.from(document.querySelectorAll('main thead th')).find(th => th.innerText.trim().toLowerCase() === 'comparado')", "as colunas da comparacao"),
     (4, "document.querySelector('main tr[data-linha=\"despesas_variaveis\"] [data-var-pct]')", "uma variacao sem base"),
 ], estado=estado_dre_comparada, hd=1900, hc=2900)
+
+FIGURAS_DA_7C = ["equilibrio-quadro", "estoque-a-custo"]
+
+# A conta da 7c (cenario _cenario-emporio-7c.ts --nomes-do-manual): uma loja, a Racao vendida neste mes, o Milho e a Aveia
+# parados, o Sal em saldo negativo e o Farelo sem custo.
+figura("equilibrio-quadro", "e7", "/emporio/estatisticas?aba=equilibrio&complemento=300&objetivo=600", [
+    (1, "document.querySelector('[aria-label=\"Filtros do equilíbrio\"]')", "o filtro do equilibrio"),
+    (2, "document.querySelector('main [data-eq=\"equilibrio\"]')", "a receita liquida de equilibrio"),
+    (3, "document.querySelector('main [data-eq=\"falta\"]')", "o quanto falta vender"),
+    (4, "document.querySelector('main [data-eq=\"diaria\"]')", "o quanto vender por dia"),
+], hd=1450, hc=2100)
+
+
+def estado_estoque_a_custo():
+    confere("estoque-a-custo: a aba Estoque carregou", bool(esperar(lambda: js("!!document.querySelector('main [data-estoque-totais] tr[data-total=total]')"), 120)))
+    time.sleep(0.8)
+
+
+figura("estoque-a-custo", "e7", "/emporio/estatisticas?aba=estoque", [
+    (1, "document.querySelector('main [data-estoque-totais]')", "os totais do estoque a custo"),
+    (2, "document.querySelector('main [data-estoque-lacunas]')", "o bloco do que falta"),
+    (3, "document.querySelector('main tr[data-estoque-linha=\"Sal mineral\"] [data-col=valor]')", "o selo saldo negativo no lugar do valor"),
+    (4, "document.querySelector('main tr[data-estoque-linha=\"Ração\"] [data-col=cobertura]')", "a cobertura em dias"),
+    (5, "document.querySelector('main [data-estoque-sem-vendas]')", "o bloco Sem vendas"),
+], estado=estado_estoque_a_custo, hd=1900, hc=2900)
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).

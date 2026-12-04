@@ -467,7 +467,7 @@ confere("todo relatório tem a folha e a planilha", all(r[1] and r[2] for r in r
 cabecalhos = {
     "Curva ABC de produtos": "Classe;Nome;Valor;%;% acumulado",
     "Vendas por vendedor": "Vendedor;Vendas;Total;Ticket médio",
-    "Produtos parados": "Produto;Loja",
+    "Produtos parados": "Produto;Loja;Estoque;Última venda;Dias sem vender;Última compra;Custo unitário;Capital parado",
     "Resultado do mês por loja": "Loja;Vendas;Margem;Despesas fixas;Perdas;Resultado",
 }
 for titulo, folha, planilha in rels:
