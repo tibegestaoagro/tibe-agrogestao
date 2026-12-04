@@ -338,6 +338,24 @@ async function main() {
     check("cliente 1: P1, P2 e P3", mesmos(await lerOk({ customer_id: c1.id }), ["P1", "P2", "P3"]));
     check("vendedor: P4 e P6 (a devolução também é da venda dele)", mesmos(await lerOk({ seller_user_id: vendedor.id }), ["P4", "P6"]));
     check("produto: só ele", mesmos(await lerOk({ emporio_product_id: prods.P3.id }), ["P3"]));
+    // Correção 3: busca por trecho do nome. P1 e P2 passam a ter "ra" no nome; o P3 não.
+    for (const [k, nome] of [["P1", "M185 Ração"], ["P2", "M185 Mistura"]] as const) {
+      const ep = await P.emporioProduct.findFirstOrThrow({ where: { id: prods[k].id } });
+      await P.product.update({ where: { id: ep.product_id }, data: { name: `${nome} ${stamp}` } });
+    }
+    const buscaRa = await lerOk({ product_search: "ra" });
+    check("busca 'ra': acha P1 e P2 e não o P3", mesmos(buscaRa, ["P1", "P2"]), j([...ids(buscaRa)]));
+    const buscaRA = await lerOk({ product_search: "  RA " });
+    check("maiúscula e minúscula (e espaços nas pontas) dão o mesmo resultado", mesmos(buscaRA, ["P1", "P2"]));
+    check(
+      "o total.vendido é a soma dos dois itens",
+      buscaRa.total.vendido === item(buscaRa, "P1").vendido + item(buscaRa, "P2").vendido && buscaRa.total.vendido < tudo.total.vendido,
+      j([buscaRa.total.vendido, tudo.total.vendido]),
+    );
+    check("busca vazia ou só espaços é o mesmo que sem filtro", (await lerOk({ product_search: "   " })).itens.length === tudo.itens.length);
+    check("a busca guarda a despesa rateada sobre todos os itens da venda", item(buscaRa, "P2")?.variavel === item(tudo, "P2")?.variavel);
+    check("mais de 80 caracteres: 422 em product_search", recusou(await ler({ product_search: "a".repeat(81) }), 422, "product_search"));
+    check("80 caracteres passam", (await ler({ product_search: "a".repeat(80) })).ok === true);
     const r404f = await ler({ supplier_id: "nao-existe" });
     check("fornecedor inexistente: 404 em supplier_id", recusou(r404f, 404, "supplier_id"));
     check("group_by inválido: 422 em group_by", recusou(await ler({ group_by: "x" }), 422, "group_by"));
@@ -386,6 +404,10 @@ async function main() {
     const a = await chamar(tokDono, `emporio/result/items?${q}&brand=Marca%20X`);
     check("200 com os itens filtrados", a.status === 200 && Array.isArray(a.corpo?.data?.itens) && a.corpo.data.itens.length === 2, j(a).slice(0, 300));
     check("o número da rota é o da action (P1 vendido 10.000)", a.corpo?.data?.itens?.find((i: Dado) => i.id === prods.P1.id)?.vendido === 10000);
+    const busca = await chamar(tokDono, `emporio/result/items?${q}&product_search=ra`);
+    check("a rota aceita product_search", busca.status === 200 && busca.corpo?.data?.itens?.length === 2, j(busca).slice(0, 300));
+    const buscaLonga = await chamar(tokDono, `emporio/result/items?${q}&product_search=${"a".repeat(81)}`);
+    check("a rota recusa 81 caracteres: 422 em product_search", buscaLonga.status === 422 && buscaLonga.corpo?.error?.field === "product_search", j(buscaLonga));
     const b = await chamar(tokDono, `emporio/result/items?from=2026-1&to=${hojeStr}`);
     check("data torta: 422 em from", b.status === 422 && b.corpo?.error?.field === "from", j(b));
     const c = await chamar(tokDono, `emporio/result/items?${q}&group_by=marca`);

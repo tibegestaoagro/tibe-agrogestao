@@ -303,6 +303,7 @@ export type ResultadoPorItemInput = RelatorioDeVendasInput & {
   emporio_product_id?: string;
   category_id?: string;
   brand?: string;
+  product_search?: string;
   supplier_id?: string;
   customer_id?: string;
   seller_user_id?: string;
@@ -336,10 +337,24 @@ export async function lerResultadoPorItemAction(
   if (grupoPor !== "produto" && grupoPor !== "categoria") {
     return fail("VALIDATION_ERROR", "Agrupe por produto ou por categoria.", 422, "group_by");
   }
+  const busca = texto(input?.product_search);
+  if (busca.length > 80) {
+    return fail("VALIDATION_ERROR", "A busca por produto aceita até 80 caracteres.", 422, "product_search");
+  }
   const apuracao = await apurarLinhasDoPeriodo(db, ator, input);
   if (!apuracao.ok) return apuracao;
   const { periodo, lojas, linhas: todas, gaps } = apuracao.data;
   const lojaIds = lojas.map((l) => l.id);
+
+  // O filtro de nome vale depois do rateio da despesa (feito sobre todos os itens da venda), como os demais.
+  let produtosDaBusca: Set<string> | null = null;
+  if (busca) {
+    const achados = await db.emporioProduct.findMany({
+      where: { product: { name: { contains: busca, mode: "insensitive" } } },
+      select: { id: true },
+    });
+    produtosDaBusca = new Set(achados.map((p) => p.id));
+  }
 
   const fornecedorId = texto(input.supplier_id);
   let produtosDoFornecedor: Set<string> | null = null;
@@ -365,6 +380,7 @@ export async function lerResultadoPorItemAction(
       (!categoriaId || l.category_id === categoriaId) &&
       (!marca || (l.brand ?? "").trim().toLowerCase() === marca) &&
       (!produtosDoFornecedor || produtosDoFornecedor.has(l.emporio_product_id)) &&
+      (!produtosDaBusca || produtosDaBusca.has(l.emporio_product_id)) &&
       (!clienteId || l.customer_id === clienteId) &&
       (!vendedorId || l.seller_user_id === vendedorId),
   );
