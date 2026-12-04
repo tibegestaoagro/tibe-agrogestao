@@ -161,7 +161,7 @@ export function ParteDeConfiguracoes() {
 
       <Subtitulo id="custo-medio-por-empresa">Custo médio por empresa</Subtitulo>
       <Tarefa
-        paraQueServe="Escolher se o custo médio de cada produto é calculado loja por loja ou por empresa, somando as lojas dela. Só o Dono troca; o Financeiro e o Gerente geral veem."
+        paraQueServe="Escolher se o custo médio de cada produto é calculado loja por loja ou por empresa, somando as lojas dela. O Dono e o Financeiro veem a prévia; só o Dono troca."
         passos={[
           <>Em <strong>Configurações</strong>, na seção <strong>Resultados</strong>, ache <strong>Custo médio</strong>. A frase <strong>Modo atual</strong> diz se a conta está <strong>Por loja</strong> ou <strong>Por empresa</strong>. A conta começa por loja.</>,
           <>Abaixo, a prévia mostra, para cada produto com estoque, o custo médio de cada loja da empresa e o <strong>Custo da empresa</strong>, com a diferença entre os dois. A prévia vale com o modo em qualquer posição: serve para decidir antes de trocar.</>,

@@ -12,7 +12,7 @@ const SEM_CUSTO = <span className="italic text-texto-secundario">sem custo</span
  * A prévia compara os dois modos, então vale com a chave em qualquer posição. Só o Dono troca (o servidor confere de novo).
  * Com uma empresa só, a troca não faz diferença e a seção avisa; o aviso não bloqueia.
  */
-export function CustoMedioSecao({ custo, totalDeEmpresas, podeTrocar }: { custo: EscopoDoCustoView | null; totalDeEmpresas: number; podeTrocar: boolean }) {
+export function CustoMedioSecao({ custo, podeTrocar }: { custo: EscopoDoCustoView | null; podeTrocar: boolean }) {
   return (
     <div className="space-y-3" data-custo-medio>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -26,7 +26,7 @@ export function CustoMedioSecao({ custo, totalDeEmpresas, podeTrocar }: { custo:
           <p className="text-sm text-texto" data-custo-modo={custo.cost_scope}>
             Modo atual: <strong>{custo.cost_scope === "empresa" ? "Por empresa" : "Por loja"}</strong>. O custo das vendas passadas não muda; a troca vale para o que acontecer depois.
           </p>
-          {totalDeEmpresas === 1 && (
+          {custo.empresas.length === 1 && (
             <p className="rounded-lg border border-atencao-tinta/30 bg-atencao-suave p-3 text-sm text-texto" role="note" data-custo-uma-empresa>
               Todas as lojas estão na mesma empresa: cadastre as empresas antes de ligar.
             </p>

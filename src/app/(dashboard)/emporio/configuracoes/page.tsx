@@ -70,7 +70,7 @@ export default async function ConfiguracoesPage() {
   const podeMudarEncargos = pode(papel, "encargos");
   // Resultados (regime, dedução, calendário, feriados, safras): também só o dono e o financeiro.
   const veResultados = pode(papel, "acordo");
-  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes, empresasRes, empresasDosEncargosRes, regrasRes, regimesRes, calendarioRes, feriadosRes, safrasRes, custoRes] =await Promise.all([
+  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes, empresasRes, empresasDosEncargosRes, regrasRes, regimesRes, calendarioRes, feriadosRes, safrasRes, custoRes] = await Promise.all([
     lerConfiguracoesAction(db, user),
     listarEstabelecimentosAction(db, user),
     db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),

@@ -179,7 +179,7 @@ async function chave() {
     `SELECT conname FROM pg_constraint WHERE conname = 'EmporioSettings_cost_scope'`,
   );
   check("CHECK EmporioSettings_cost_scope existe", chk.length === 1);
-  await prisma.$disconnect();
+  // Quem desconecta é o fim da suíte (`comBanco`): a conexão é a mesma e a próxima parte ainda a usa.
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -455,11 +455,55 @@ async function comBanco() {
     await mkProd("SG");
     await compra("SG", MOC, 10, 10);
     const sgLoja = (await db.$transaction((tx: Dado) => Est.montarLinhasDeEstoque(tx, lojas, { emporio_product_id: prods.SG.id }))) as Dado[];
-    check("loja: a loja sem saldo não usa o médio da outra", sgLoja.find((l) => l.establishment_id === BLOCO)?.suggested_cost_source !== "medio", j(sgLoja.map((l) => l.suggested_cost_source)));
+    check("loja: a loja sem saldo não usa o médio da outra (sem compra nem referência: origem nula)", sgLoja.find((l) => l.establishment_id === BLOCO)?.suggested_cost_source === null, j(sgLoja.map((l) => l.suggested_cost_source)));
     await escopo("empresa");
     const sgEmp = (await db.$transaction((tx: Dado) => Est.montarLinhasDeEstoque(tx, lojas, { emporio_product_id: prods.SG.id }))) as Dado[];
     const sgB = sgEmp.find((l) => l.establishment_id === BLOCO);
     check("empresa: loja sem saldo numa empresa com saldo usa o médio da empresa (origem medio, 10)", sgB?.total_qty === 0 && sgB?.suggested_cost_source === "medio" && perto(sgB?.suggested_cost, 10), j([sgB?.total_qty, sgB?.suggested_cost_source, sgB?.suggested_cost]));
+    check("empresa: average_cost da loja com saldo 0 é o médio da empresa (10)", perto(sgB?.average_cost, 10), String(sgB?.average_cost));
+    await escopo("loja");
+
+    // ---- a chave só aceita loja ou empresa, também direto no banco
+    const recusaDoBanco = await prisma.$executeRawUnsafe(`UPDATE "EmporioSettings" SET cost_scope = 'rede' WHERE tenant_id = '${t.id}'`).then(
+      () => null,
+      (e: unknown) => (e instanceof Error ? e.message : String(e)),
+    );
+    check("gravar 'rede' direto no banco é recusado pela CHECK", recusaDoBanco !== null && /EmporioSettings_cost_scope/.test(recusaDoBanco), String(recusaDoBanco).slice(0, 200));
+    check("e a chave segue loja", (await P.emporioSettings.findUniqueOrThrow({ where: { tenant_id: t.id } })).cost_scope === "loja");
+
+    // ---- perda no recebimento e transferência cancelada, lidas pelo banco no modo empresa
+    console.log("\nPerda no recebimento e cancelamento, pelo banco (modo empresa)");
+    await mkProd("RC");
+    await compra("RC", MOC, 10, 10);
+    await escopo("empresa");
+    const envRc = await Tr.enviarTransferenciaAction(db, dono, {
+      operation_key: chaveOp("tr"), origin_establishment_id: MOC, destination_establishment_id: BLOCO,
+      items: [{ emporio_product_id: prods.RC.id, quantity: 5 }],
+    } as Dado);
+    if (!envRc.ok) throw new Error(`envio RC: ${j(envRc)}`);
+    const emTransitoRc = await vigente("RC", MOC);
+    check("em trânsito: saldo da empresa segue 10 (a mercadoria é da empresa)", emTransitoRc.saldo_empresa === 10 && perto(emTransitoRc.custo_medio, 10), j(emTransitoRc));
+    const itRc = await P.stockTransferItem.findFirstOrThrow({ where: { transfer_id: envRc.data.id } });
+    const recRc = await Tr.receberTransferenciaAction(db, dono, envRc.data.id, {
+      items: [{ item_id: itRc.id, received_qty: 3 }], resolution: "perda_no_caminho", reason: "avaria no caminho",
+    } as Dado);
+    if (!recRc.ok) throw new Error(`recebimento RC: ${j(recRc)}`);
+    const statusRc = await P.stockTransfer.findUniqueOrThrow({ where: { id: envRc.data.id } });
+    check("a transferência fechou como recebida, com received_at", statusRc.status === "recebida" && statusRc.received_at !== null, j([statusRc.status, statusRc.received_at]));
+    const aposRc = await vigente("RC", MOC);
+    check("recebeu 3 de 5, perda no caminho: saldo da empresa 8 e custo 10", aposRc.saldo_empresa === 8 && perto(aposRc.custo_medio, 10), j(aposRc));
+
+    await mkProd("CC");
+    await compra("CC", MOC, 10, 10);
+    const envCc = await Tr.enviarTransferenciaAction(db, dono, {
+      operation_key: chaveOp("tr"), origin_establishment_id: MOC, destination_establishment_id: BLOCO,
+      items: [{ emporio_product_id: prods.CC.id, quantity: 4 }],
+    } as Dado);
+    if (!envCc.ok) throw new Error(`envio CC: ${j(envCc)}`);
+    const canc = await Tr.cancelarTransferenciaAction(db, dono, envCc.data.id, { reason: "engano" });
+    if (!canc.ok) throw new Error(`cancelamento CC: ${j(canc)}`);
+    const aposCc = await vigente("CC", MOC);
+    check("transferência interna cancelada: saldo da empresa 10 e custo 10", aposCc.saldo_empresa === 10 && perto(aposCc.custo_medio, 10), j(aposCc));
     await escopo("loja");
 
     // ---- o que o banco de dev tem de recebida sem received_at (a perda só existe com a data)

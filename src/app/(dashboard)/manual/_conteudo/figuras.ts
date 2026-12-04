@@ -1096,7 +1096,7 @@ export const FIGURAS: Figura[] = [
     alt: "Seção Custo médio das Configurações com o modo atual Por loja, a tabela da prévia com o custo de cada loja da empresa e o custo da empresa, e o botão Ligar custo por empresa",
     marcas: [
       { numero: 1, alvo: "o modo atual", texto: "Por loja ou Por empresa. A frase lembra que o custo das vendas passadas não muda." },
-      { numero: 2, alvo: "o custo de cada loja", texto: "O custo médio que cada loja tem hoje para o produto, com o estoque dela." },
+      { numero: 2, alvo: "o custo da primeira loja", texto: "O custo médio que cada loja tem hoje para o produto, com o estoque dela. As outras lojas vêm logo abaixo." },
       { numero: 3, alvo: "o custo da empresa", texto: "O custo médio das lojas juntas, com a diferença para a loja mais distante." },
       { numero: 4, alvo: "o botão de trocar", texto: "Só o Dono troca, e confirma antes. Vale para o que acontecer depois." },
     ],

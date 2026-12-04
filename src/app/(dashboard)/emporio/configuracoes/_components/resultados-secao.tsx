@@ -198,7 +198,7 @@ export function ResultadosSecao({
         )}
       </div>
 
-      <CustoMedioSecao custo={custo} totalDeEmpresas={empresas.length} podeTrocar={podeTrocarCusto} />
+      <CustoMedioSecao custo={custo} podeTrocar={podeTrocarCusto} />
     </section>
   );
 }

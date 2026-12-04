@@ -69,9 +69,11 @@ export async function lerEscopoDoCustoAction(db: TenantPrismaClient, ator: Ator)
           });
           if (!linhas.some((l) => l.saldo !== 0)) continue;
           const custoEmpresa = linhas.find((l) => l.custo_emp !== null)?.custo_emp ?? null;
+          // A loja arquivada só aparece se ainda guarda saldo, e a diferença é calculada sobre as que aparecem.
+          const visiveis = linhas.filter((l) => !l.loja.archived_at || l.saldo !== 0);
           let dif: number | null = null;
           if (custoEmpresa !== null && custoEmpresa !== 0) {
-            for (const l of linhas) {
+            for (const l of visiveis) {
               if (l.custo_loja === null) continue;
               const d = (Math.abs(l.custo_loja - custoEmpresa) / custoEmpresa) * 100;
               if (dif === null || d > dif) dif = d;
@@ -81,9 +83,7 @@ export async function lerEscopoDoCustoAction(db: TenantPrismaClient, ator: Ator)
             emporio_product_id: p.id,
             name: p.product.name,
             base_unit: p.base_unit,
-            // A loja arquivada só aparece se ainda guarda saldo.
-            lojas: linhas
-              .filter((l) => !l.loja.archived_at || l.saldo !== 0)
+            lojas: visiveis
               .map((l) => ({ establishment_id: l.loja.id, name: l.loja.name, saldo: l.saldo, custo_medio: l.custo_loja === null ? null : arred(l.custo_loja, 4) })),
             custo_empresa: custoEmpresa === null ? null : arred(custoEmpresa, 4),
             diferenca_max_pct: dif === null ? null : arred(dif, 2),

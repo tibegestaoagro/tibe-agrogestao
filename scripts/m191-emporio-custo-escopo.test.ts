@@ -124,6 +124,19 @@ async function main() {
     await A.mov(X.productId, A.BLOCO, "compra", 10, 20);
     await A.mov(Y.productId, A.MOC, "compra", 5, 8);
     await A.mov(Y.productId, A.MOC, "perda", 5, 8);
+    // W: uma loja arquivada com saldo zero e custo de loja (50) bem diferente do da empresa (10).
+    const W = await A.mkProd("Ração W");
+    const arqCriada = await Cat.criarEstabelecimentoAction(A.db, A.dono, { name: `ARQ A ${stamp}`, company_id: A.empresa.id } as Dado);
+    if (!arqCriada.ok) throw new Error(`loja arquivada: ${j(arqCriada)}`);
+    const ARQ = arqCriada.data.id as string;
+    await A.mov(W.productId, ARQ, "compra", 10, 50);
+    await A.mov(W.productId, ARQ, "venda", 10, null);
+    await A.mov(W.productId, A.MOC, "compra", 10, 10);
+    await A.mov(W.productId, A.BLOCO, "compra", 10, 10);
+    await P.establishment.update({ where: { id: ARQ }, data: { archived_at: new Date() } });
+    // N: só entrada sem custo, então não há custo de loja nem de empresa.
+    const N = await A.mkProd("Ração N");
+    await A.mov(N.productId, A.MOC, "compra", 5, null);
 
     console.log("Prévia (modo loja)");
     const pr = await Esc.lerEscopoDoCustoAction(A.db, A.dono);
@@ -140,6 +153,11 @@ async function main() {
     check("base_unit e id do Empório vêm no produto", px?.base_unit === "quilograma" && px?.emporio_product_id === X.id, j(px));
     check("produto com saldo zero não entra", !emp?.produtos.some((p) => p.name === Y.nome), j(emp?.produtos.map((p) => p.name)));
     check("produto sem movimento não entra", !emp?.produtos.some((p) => p.name.startsWith("Ração Z")), j(emp?.produtos.map((p) => p.name)));
+    const pw = emp?.produtos.find((p) => p.name === W.nome);
+    check("loja arquivada com saldo zero não aparece na lista do produto W", !!pw && !pw.lojas.some((l) => l.establishment_id === ARQ) && pw.lojas.length === 2, j(pw?.lojas));
+    check("e o custo dela (50) não entra no diferenca_max_pct: custo 10 nas lojas que aparecem, diferença 0", perto(pw?.custo_empresa, 10) && pw?.diferenca_max_pct === 0, j([pw?.custo_empresa, pw?.diferenca_max_pct]));
+    const pn = emp?.produtos.find((p) => p.name === N.nome);
+    check("produto com custo nulo: custo_empresa e diferenca_max_pct nulos", !!pn && pn.custo_empresa === null && pn.diferenca_max_pct === null, j(pn));
 
     console.log("\nPrévia com a chave já em empresa (não depende da chave)");
     await A.escopo("empresa");
