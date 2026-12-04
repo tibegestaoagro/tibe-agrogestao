@@ -67,7 +67,7 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
   **Entrega 7b (itens, ABC, comparações; C128 a C134, Q436 a Q438): EM
   PRODUÇÃO desde 03/12** (merge `3c918bcb`, sem migração); juiz 8/10, dívida
   5.48. **Entrega 7c (equilíbrio, estoque, sem vendas; C135 a C140, Q439 a Q441): EM PRODUÇÃO desde 04/12**
-  (merge `d773cd9a`, sem migração); juiz 8/10, dívida 5.49; olho humano: abas no celular. **7d (A03) EM EXECUÇÃO** (aprovada 04/12, subagentes; plano `plans/2026-12-04-...-7d-custo-por-empresa.md`, caderno em `.superpowers/sdd/<plano>/progress.md`). Depois: juiz Opus 5.5.
+  (merge `d773cd9a`, sem migração); juiz 8/10, dívida 5.49; olho humano: abas no celular. **7d (A03): as 4 tarefas prontas e revisadas na branch** (commits `bded8123` a `7e94cf36`; caderno em `.superpowers/sdd/<plano>/progress.md`, com os minors adiados). Em curso: juiz sonnet, depois onda única de correção, `test:all`, dívida 5.50. ⚠️ Tem migração (`20261204120000_emporio_custo_por_empresa`): ensaio no Neon, migração em produção e merge pedem autorização na hora. Depois: juiz Opus 5.5.
   **Da Mata, estoque zerado em 03/12 (autorizado):** 470 movimentações, 67
   produções e 124 linhas do Histórico, por `scripts/zerar-estoque-conta.ts`.
   Ficaram cadastro, limites, as 2 vendas e o financeiro (a venda nº 1 é o
