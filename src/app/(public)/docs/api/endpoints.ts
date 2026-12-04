@@ -365,6 +365,23 @@ export const GROUPS: Group[] = [
 { "data": { "quote_validity_days": 7, "quote_footer": null, "sale_footer": null, "receipt_width": 80, "has_logo": false, "logo_updated_at": null, "fiado_due_days": 30, "fiado_block_after_days": 15, "fiado_default_limit": null, "fiado_collection_message": null, "fiado_collection_message_effective": "Olá, {nome}! Aqui é da {loja}. Consta um fiado de {valor} vencido há {dias}. Pode nos ajudar a acertar? Obrigado!", "payment_approval_limit": null, "shortcuts": { "produto": "F2", "cliente": "F4", "vendedor": "F8", "pagamento": "F9", "fechar": "Ctrl+Enter" }, "show_shortcut_legend": true, "label_default_format": "a4", "label_a4": { "columns": 3, "rows": 7, "width": 63.5, "height": 38.1, "margin_top": 15.15, "margin_left": 7.2, "gap_x": 2.5, "gap_y": 0 }, "label_roll": { "width": 40, "height": 25, "columns": 1, "gap_x": 2 } }, "meta": {} }`,
       },
       {
+        method: "GET",
+        path: "/api/v1/emporio/settings/cost-scope",
+        auth: "Sessão · emporio:read · só o Financeiro, o Gerente geral e o Dono (os outros papéis: 403 `FORBIDDEN`)",
+        description: "A chave do custo médio (`cost_scope`: `loja` ou `empresa`) e a prévia por empresa. Entram só os produtos com saldo diferente de zero em alguma loja. Cada produto traz `lojas` (`saldo` físico e `custo_medio` da loja), `custo_empresa` e `diferenca_max_pct` (a maior diferença entre o custo de uma loja e o da empresa, em % do custo da empresa, 2 casas; `null` sem custo). A prévia compara os dois modos e não depende da chave gravada.",
+        response: `200
+{ "data": { "cost_scope": "loja", "empresas": [ { "company_id": "cl...", "name": "Empresa 1", "produtos": [ { "emporio_product_id": "cl...", "name": "Ração X", "base_unit": "quilograma", "lojas": [ { "establishment_id": "cl...", "name": "MOC", "saldo": 10, "custo_medio": 10 }, { "establishment_id": "cl...", "name": "BLOCO B", "saldo": 10, "custo_medio": 20 } ], "custo_empresa": 15, "diferenca_max_pct": 33.33 } ] } ] }, "meta": {} }`,
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/emporio/settings/cost-scope",
+        auth: "Sessão · emporio:write · só o Dono (os outros papéis: 403 `FORBIDDEN`)",
+        description: "Troca o custo médio entre por loja e por empresa. Vale só para o que acontecer depois: o custo congelado nas vendas passadas não muda. `cost_scope` fora da lista: 422 no campo `cost_scope`. Repetir o valor atual responde 200 sem gravar nada. Cada troca entra no Histórico (\"Ligou o custo médio por empresa\" ou \"Voltou ao custo médio por loja\").",
+        request: `{ "cost_scope": "empresa" }`,
+        response: `200
+{ "data": { "cost_scope": "empresa" }, "meta": {} }`,
+      },
+      {
         method: "PATCH",
         path: "/api/v1/emporio/settings/balcao",
         auth: "Sessão · emporio:write · só o Gerente geral e o Dono (os outros papéis: 403 `FORBIDDEN`)",

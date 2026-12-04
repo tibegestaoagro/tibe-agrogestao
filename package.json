@@ -173,6 +173,7 @@
     "test:m188": "tsx scripts/m188-emporio-equilibrio.test.ts",
     "test:m189": "tsx scripts/m189-emporio-estoque-a-custo.test.ts",
     "test:m190": "tsx scripts/m190-emporio-custo-por-empresa.test.ts",
+    "test:m191": "tsx scripts/m191-emporio-custo-escopo.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

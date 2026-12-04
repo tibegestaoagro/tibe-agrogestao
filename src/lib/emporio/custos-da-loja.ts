@@ -41,6 +41,12 @@ export async function lerCustosDasLojas(
 ): Promise<Map<string, CustoDaLoja>> {
   if (lojaIds.length === 0 || productIds.length === 0) return new Map();
   if ((await lerEscopoDoCusto(c)) === "empresa") return lerCustosPorEmpresa(c, lojaIds, productIds);
+  return lerCustosPorLoja(c, lojaIds, productIds);
+}
+
+/** O custo de cada loja só pelas movimentações dela, seja qual for a chave (a prévia da troca compara os dois modos). */
+export async function lerCustosPorLoja(c: Tx, lojaIds: string[], productIds: string[]): Promise<Map<string, CustoDaLoja>> {
+  if (lojaIds.length === 0 || productIds.length === 0) return new Map();
   const saida = new Map<string, CustoDaLoja>();
   const linhas = await c.stockMovement.findMany({
     where: { canceled_at: null, establishment_id: { in: lojaIds }, product_id: { in: productIds } },
@@ -81,7 +87,8 @@ export async function lerCustosDasLojas(
  * Modo "empresa": o custo (médio, estimado, última compra) é o da empresa da loja,
  * e `saldo` segue o da loja. A empresa conta todas as lojas dela, as arquivadas incluídas.
  */
-async function lerCustosPorEmpresa(c: Tx, lojaIds: string[], productIds: string[]): Promise<Map<string, CustoDaLoja>> {
+export async function lerCustosPorEmpresa(c: Tx, lojaIds: string[], productIds: string[]): Promise<Map<string, CustoDaLoja>> {
+  if (lojaIds.length === 0 || productIds.length === 0) return new Map();
   const todas = await c.establishment.findMany({ select: { id: true, company_id: true } });
   const empresaDaLoja = new Map(todas.map((l) => [l.id, l.company_id]));
   const empresas = new Set<string>();
