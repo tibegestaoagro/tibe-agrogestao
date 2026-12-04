@@ -233,7 +233,7 @@ async function main() {
     check("margem de contribuição 30% (sobre o valor vendido)", linha(a1, "contribuicao").pct === 30, j(linha(a1, "contribuicao")));
     check("EBITDA 3.000 e lucro líquido 3.000 (regime informado, sem tributo)", valor(a1, "ebitda") === 3000 && valor(a1, "lucro_liquido") === 3000, j([valor(a1, "ebitda"), valor(a1, "lucro_liquido")]));
     check("nenhuma linha sem_deducoes e sem lacuna de regime ou dedução", a1.lines.every((l: Dado) => !l.sem_deducoes) && !temGap(a1, "deducao_nao_informada") && !temGap(a1, "regime_nao_informado"), j(a1.gaps));
-    check("as 21 linhas, na ordem do documento", a1.lines.length === 21 && a1.lines[0].key === "valor_bruto" && a1.lines[20].key === "lucro_liquido", String(a1.lines.length));
+    check("as 22 linhas, na ordem do documento", a1.lines.length === 22 && a1.lines[0].key === "valor_bruto" && a1.lines[21].key === "lucro_liquido", String(a1.lines.length));
     const aLoja = await dreOk("loja", A.loja, m1);
     check("a DRE da loja A é a mesma da empresa A (a loja tem a regra da empresa)", valor(aLoja, "lucro_liquido") === 3000 && valor(aLoja, "receita_liquida") === 9500);
 
@@ -243,7 +243,7 @@ async function main() {
     const b1 = await dreOk("empresa", empB.id, m1);
     check("sem dedução cadastrada, a linha 5 é nula, com o rótulo 'não informado' e sem percentual", valor(b1, "deducoes") === null && linha(b1, "deducoes").pct === null && /não informado/.test(linha(b1, "deducoes").label), j(linha(b1, "deducoes")));
     const seguintes = b1.lines.slice(5);
-    check("as linhas de 6 em diante saem marcadas sem_deducoes", seguintes.length === 16 && seguintes.every((l: Dado) => l.sem_deducoes === true), j(seguintes.map((l: Dado) => [l.key, l.sem_deducoes])));
+    check("as linhas de 6 em diante saem marcadas sem_deducoes", seguintes.length === 17 && seguintes.every((l: Dado) => l.sem_deducoes === true), j(seguintes.map((l: Dado) => [l.key, l.sem_deducoes])));
     check("e calculadas sem a dedução: receita líquida 1.000, lucro bruto 400", valor(b1, "receita_liquida") === 1000 && valor(b1, "lucro_bruto") === 400, j([valor(b1, "receita_liquida"), valor(b1, "lucro_bruto")]));
     check("o lucro líquido é nulo (regime não informado), com o resultado antes dos tributos visível", valor(b1, "lucro_liquido") === null && valor(b1, "antes_dos_tributos") === 400, j([valor(b1, "lucro_liquido"), valor(b1, "antes_dos_tributos")]));
     check("as lacunas citam a dedução e o regime", temGap(b1, "deducao_nao_informada") && temGap(b1, "regime_nao_informado"), j(b1.gaps));
@@ -482,7 +482,7 @@ async function main() {
       origem: () => import("@/app/api/v1/emporio/result/dre/origin/route"),
     };
     const r1 = await chamar(tokDono, R.dre, `emporio/result/dre?scope=empresa&id=${empC.id}&from=${m1}&to=${m1}&regime=competencia`);
-    check("GET result/dre devolve as linhas (200)", r1.status === 200 && r1.corpo.data?.lines?.length === 21 && r1.corpo.data.lines.find((l: Dado) => l.key === "despesas_fixas")?.amount === 1000, j(r1.corpo).slice(0, 200));
+    check("GET result/dre devolve as linhas (200)", r1.status === 200 && r1.corpo.data?.lines?.length === 22 && r1.corpo.data.lines.find((l: Dado) => l.key === "despesas_fixas")?.amount === 1000, j(r1.corpo).slice(0, 200));
     const r2 = await chamar(tokDono, R.dre, `emporio/result/dre?scope=tudo&from=${m1}&to=${m1}&regime=competencia`);
     check("scope inválido: 422 no campo scope, em português", erroDe(r2, 422, "scope") && /consolidada/.test(r2.corpo.error.message), j(r2.corpo));
     const r3 = await chamar(tokDono, R.dre, `emporio/result/dre?scope=consolidada&from=2026-1&to=${m1}&regime=competencia`);

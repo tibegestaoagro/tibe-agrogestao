@@ -579,6 +579,7 @@ export type OrigemInput = DreInput & { line: string; cost_center_id?: string };
 const LINHAS_DE_LANCAMENTO: readonly LinhaDeLancamento[] = [
   "despesas_variaveis",
   "outras_receitas",
+  "receitas_sem_classificacao",
   "despesas_fixas",
   "sem_classificacao",
   "depreciacao",

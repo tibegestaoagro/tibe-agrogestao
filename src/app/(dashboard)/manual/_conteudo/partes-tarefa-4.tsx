@@ -1130,7 +1130,7 @@ export function ParteDeDre() {
           <>Em <strong>De</strong> e <strong>Até</strong>, escolha os meses. O período vai de 1 a 12 meses, e sem escolher nada vale o mês de hoje.</>,
           <>Escolha o regime. <strong>Competência</strong> conta a venda e a despesa no mês em que aconteceram, mesmo que o dinheiro ainda não tenha entrado ou saído. <strong>Caixa</strong> conta só o dinheiro que entrou e saiu nas contas, pela data do movimento.</>,
           <>Leia a tabela de cima para baixo. Cada linha tem o <strong>Valor</strong> e o percentual: em competência, sobre o valor vendido; em caixa, sobre as entradas. As linhas de despesa trazem uma seta: clique no nome para abrir os subcentros que a formam.</>,
-          <>No alto, o bloco <strong>O que falta para esta DRE ficar completa</strong> lista as lacunas: despesas sem classificação, custo estimado, dedução ou regime sem informar.</>,
+          <>No alto, o bloco <strong>O que falta para esta DRE ficar completa</strong> lista as lacunas: despesas sem classificação, custo estimado, dedução ou regime sem informar. Receita que caiu no <strong>Receitas a classificar</strong> (ou foi lançada sem centro de custo) não entra em <strong>Outras receitas operacionais</strong>: aparece na linha <strong>Receitas sem classificação</strong>, e o aviso pede para conferir antes de ler o EBITDA.</>,
           <>Para guardar, clique em <strong>Imprimir</strong> (a página sai sem menu e sem botões) ou em <strong>Exportar planilha</strong>, que baixa um arquivo para o Excel, com as linhas, os valores e os percentuais.</>,
         ]}
         problemas={[
