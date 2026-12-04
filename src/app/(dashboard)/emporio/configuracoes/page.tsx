@@ -19,6 +19,7 @@ import { AlcadaForm } from "./_components/alcada-form";
 import { BalcaoEtiquetasForm } from "./_components/balcao-etiquetas-form";
 import { CartoesSecao } from "./_components/cartoes-secao";
 import { EmpresasSecao } from "./_components/empresas-secao";
+import { lerEscopoDoCustoAction } from "@/lib/actions/emporio-custo-escopo";
 import { listarEmpresasAction } from "@/lib/actions/emporio-empresas";
 import { listarRegrasDeEncargoAction } from "@/lib/actions/emporio-encargos";
 import { JurosEMultaSecao } from "./_components/juros-e-multa-secao";
@@ -69,7 +70,7 @@ export default async function ConfiguracoesPage() {
   const podeMudarEncargos = pode(papel, "encargos");
   // Resultados (regime, dedução, calendário, feriados, safras): também só o dono e o financeiro.
   const veResultados = pode(papel, "acordo");
-  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes, empresasRes, empresasDosEncargosRes, regrasRes, regimesRes, calendarioRes, feriadosRes, safrasRes] = await Promise.all([
+  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes, empresasRes, empresasDosEncargosRes, regrasRes, regimesRes, calendarioRes, feriadosRes, safrasRes, custoRes] =await Promise.all([
     lerConfiguracoesAction(db, user),
     listarEstabelecimentosAction(db, user),
     db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -83,6 +84,7 @@ export default async function ConfiguracoesPage() {
     veResultados ? lerCalendarioAction(db, user) : Promise.resolve(null),
     veResultados ? listarFeriadosAction(db, user) : Promise.resolve(null),
     veResultados ? listarSafrasAction(db, user) : Promise.resolve(null),
+    veResultados ? lerEscopoDoCustoAction(db, user) : Promise.resolve(null),
   ]);
   const mesDeHoje = hojeEmBrasilia().toISOString().slice(0, 7);
   const empresasDosEncargos = empresasDosEncargosRes && empresasDosEncargosRes.ok ? empresasDosEncargosRes.data.map((e) => ({ id: e.id, name: e.name })) : [];
@@ -280,6 +282,8 @@ export default async function ConfiguracoesPage() {
           lojas={lojas.map((l) => ({ id: l.id, name: l.name }))}
           meses={opcoesDeMes(lerMes(mesDeHoje) ?? { ano: 2026, mes: 1 }, 24, 12)}
           mesDeHoje={mesDeHoje}
+          custo={custoRes && custoRes.ok ? custoRes.data : null}
+          podeTrocarCusto={papel.papel === "dono"}
         />
       )}
 
