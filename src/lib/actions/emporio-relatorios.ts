@@ -685,12 +685,15 @@ export async function curvaAbcAction(
   const ordemDasClasses = ["A", "B", "C", "N"] as const;
   const partClasses = comClasses ? repartirEmCentesimos(ordemDasClasses.map((c) => somaClasse[c].positivo), baseCent) : [];
   const classes: CurvaAbc["classes"] = comClasses
-    ? ordemDasClasses.map((c, k) => ({
-        classe: c,
-        count: somaClasse[c].count,
-        amount: reais(somaClasse[c].cent),
-        share_pct: partClasses[k] / 100,
-      }))
+    ? ordemDasClasses
+        .map((c, k) => ({
+          classe: c,
+          count: somaClasse[c].count,
+          amount: reais(somaClasse[c].cent),
+          share_pct: partClasses[k] / 100,
+        }))
+        // A N só aparece quando há item nela: sem ela o resumo é A, B e C, como antes da 7b.
+        .filter((c) => c.classe !== "N" || c.count > 0)
     : [];
 
   return ok({

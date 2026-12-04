@@ -198,6 +198,7 @@ async function main() {
     const fat = await curvaOk("products", "revenue");
     check("revenue é o vendido (P1 5.000, P6 400)", perto(por(fat, "P1")?.amount, 5000) && perto(por(fat, "P6")?.amount, 400), j([por(fat, "P1")?.amount, por(fat, "P6")?.amount]));
     check("revenue não leva a classe N com P6 (valor positivo)", por(fat, "P6")?.classe !== "N");
+    check("sem item N, o resumo classes traz só A, B e C", j(fat.classes.map((c: Dado) => c.classe)) === j(["A", "B", "C"]), j(fat.classes));
 
     // ------------------------------------------------------------------ 2: classe N
     console.log("\nSeção 2: o item abaixo do custo vai para N, fora do acumulado");
@@ -265,7 +266,7 @@ async function main() {
     // ------------------------------------------------------------------ 7: lista vazia
     console.log("\nSeção 7: sem base positiva, classes continua vazio");
     const soNeg = await Rel.curvaAbcAction(db, dono, { from: periodo.from, to: periodo.to, establishment_id: B.loja, kind: "products", measure: "profit" } as Dado);
-    check("loja com lucro positivo ainda tem classes", soNeg.ok && soNeg.data.classes.length === 4);
+    check("loja com lucro positivo e sem item N ainda tem classes (A, B e C)", soNeg.ok && j(soNeg.data.classes.map((c: Dado) => c.classe)) === j(["A", "B", "C"]), j(soNeg));
     const vazia = await Rel.curvaAbcAction(db, dono, { from: `${hojeStr}`, to: hojeStr, establishment_id: A.loja, kind: "products", measure: "contribution" } as Dado);
     check("período sem vendas: itens e classes vazios, limits presente", vazia.ok && vazia.data.itens.length === 0 && vazia.data.classes.length === 0 && vazia.data.limits?.a === 70, j(vazia));
   } finally {
