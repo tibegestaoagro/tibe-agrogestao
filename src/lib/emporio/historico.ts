@@ -186,6 +186,7 @@ export const ACOES_DO_HISTORICO = {
   "equipe.permissoes_fechamento": "Mudou quem fecha e reabre o mês",
   "fechamento.fechar": "Fechou o mês de uma empresa",
   "fechamento.reabrir": "Reabriu o mês de uma empresa",
+  "fechamento.desfazer_falhou": "Um fechamento ficou sem retrato e precisa ser reaberto",
   "configuracoes.editar": "Editou as configurações do Empório",
   "configuracoes.logo": "Mexeu no logo do Empório",
 } as const;

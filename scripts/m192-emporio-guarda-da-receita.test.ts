@@ -332,12 +332,20 @@ async function main() {
 
     let vigentesNoMeio = -1;
     let escritaNoMeio: Dado = null;
+    const Fe = await import("@/lib/actions/emporio-fechamentos");
+    const chaveDoRetrato = chave("fecha");
+    let repeticaoNoMeio: Dado = null;
     const dbComEscritaNoMeio = noMeioDoRetrato(async () => {
       vigentesNoMeio = await vigentesB();
       escritaNoMeio = await contaAvulsaB(555.55, diaRetrato);
+      repeticaoNoMeio = await Fe.fecharMesEconomicoAction(db, dono, { company_id: empB.id, month: mesRetrato, operation_key: chaveDoRetrato });
     });
-    const Fe = await import("@/lib/actions/emporio-fechamentos");
-    const fechou = await Fe.fecharMesEconomicoAction(dbComEscritaNoMeio, dono, { company_id: empB.id, month: mesRetrato, operation_key: chave("fecha") });
+    const fechou = await Fe.fecharMesEconomicoAction(dbComEscritaNoMeio, dono, { company_id: empB.id, month: mesRetrato, operation_key: chaveDoRetrato });
+    check(
+      "repetir a chave DURANTE o cálculo do retrato: 409 CONFLICT 'em andamento' (não 'fechado')",
+      repeticaoNoMeio?.ok === false && repeticaoNoMeio.code === "CONFLICT" && repeticaoNoMeio.status === 409 && /em andamento/.test(repeticaoNoMeio.message),
+      j(repeticaoNoMeio),
+    );
     check("o fechamento passou", fechou.ok, j(fechou));
     check("quando o retrato começou, o fechamento já estava gravado", vigentesNoMeio === 1, String(vigentesNoMeio));
     check("a escrita gravada DURANTE o cálculo do retrato é recusada: PERIODO_FECHADO em due_date", fechada(escritaNoMeio, "due_date") || fechada(escritaNoMeio, "due_dates"), j(escritaNoMeio));
@@ -366,6 +374,35 @@ async function main() {
     check("o desfeito está registrado: reaberto com o motivo 'retrato falhou'", linhasFalha.length === 1 && linhasFalha[0].reopen_reason === "retrato falhou", j(linhasFalha.map((x) => x.reopen_reason)));
     const novaTentativa = await Fe.fecharMesEconomicoAction(db, dono, { company_id: empB.id, month: mesFalha, operation_key: chaveFalha });
     check("repetir a mesma chave depois da falha fecha o mês (a chave não ficou presa à linha desfeita)", novaTentativa.ok && novaTentativa.data.replayed === false, j(novaTentativa));
+
+    console.log("\nC150: o retrato falha E o desfazer também falha");
+    const mesDuplaFalha = M.textoDoMes(M.somarMeses(atual, -4));
+    let transacaoQuebrada = false;
+    const dbDuplaFalha = new Proxy(
+      noMeioDoRetrato(async () => {
+        transacaoQuebrada = true;
+        throw new Error("retrato forçado a falhar");
+      }),
+      {
+        get(alvo, prop) {
+          if (prop === "$transaction" && transacaoQuebrada) {
+            return async () => {
+              throw new Error("transação forçada a falhar");
+            };
+          }
+          const v = alvo[prop];
+          return typeof v === "function" ? v.bind(alvo) : v;
+        },
+      },
+    ) as Dado;
+    const dupla: Dado = await Fe.fecharMesEconomicoAction(dbDuplaFalha, dono, { company_id: empB.id, month: mesDuplaFalha });
+    check(
+      "a recusa diz que o fechamento não pôde ser desfeito: 500 RETRATO_FALHOU",
+      dupla?.ok === false && dupla.code === "RETRATO_FALHOU" && dupla.status === 500 && /não pôde ser desfeito/.test(dupla.message),
+      j(dupla),
+    );
+    const linhaDupla = (await P.emporioPeriodClose.findFirst({ where: { tenant_id: t.id, company_id: empB.id, month: mesDuplaFalha, kind: "economico" } })) as Dado;
+    check("e a linha segue vigente com o retrato pendente (o mês está protegido até alguém reabrir)", linhaDupla?.reopened_at === null && linhaDupla?.snapshot?.retrato_pendente === true, j(linhaDupla));
 
   } finally {
     for (const id of tenantIds.reverse()) {

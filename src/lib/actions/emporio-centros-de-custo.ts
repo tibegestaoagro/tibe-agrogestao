@@ -676,7 +676,7 @@ export async function reclassificarLancamentoAction(
       if (!fechado.ok) return fechado;
     }
     // C150: a DRE de caixa classifica o PAGO pelo centro do lançamento, então reclassificar muda o mês de cada baixa
-    // (e de cada estorno) dele, mesmo quando o vencimento está num mês aberto.
+    // (e de cada estorno, que é uma baixa de valor negativo) dele, mesmo quando o vencimento está num mês aberto.
     if (empresa) {
       const baixas = await tx.financialPayment.findMany({ where: { entry_id: lanc.id }, select: { paid_at: true } });
       const meses = [...new Set(baixas.map((b) => mesDe(b.paid_at)))];
