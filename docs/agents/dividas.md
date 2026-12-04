@@ -418,6 +418,42 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.51 Empório, Documento Mestre entrega 7e (correções do juiz final): o que ficou para depois
+
+Triados em 04/12/2026. O juiz final da frente (Opus 5.5, `bfa36a0a..213bf31d`)
+deu 6/10; a 7e corrigiu os três importantes e dois menores, e o juiz dela
+(Sonnet) deu 8/10, com a onda única feita. Plano
+`2026-12-04-emporio-mestre-entrega-7e-correcoes-do-juiz-final.md` (C146 a
+C150, Q445 e Q446).
+
+- **Safra no fluxo de caixa (§6.5):** adiada pela 4b para a Entrega 7 e não
+  feita (Q446): fica até haver safra real cadastrada.
+- **Testes de aceitação sem prova que discrimine:** E1 ("conta com uma empresa
+  não percebe diferença"; "as antigas estão em A classificar") e E2 ("nenhum
+  relatório existente muda de número para lançamentos antigos").
+- **Reclassificação em massa:** `moverCentroAction` e a vigência da
+  classificação ainda podem mudar a DRE de caixa de um mês financeiro fechado
+  (a reclassificação de um lançamento já é guardada).
+- **Juros e desconto de boleto:** vêm de `EmporioBoleto` (`paid_on`), fora do
+  estorno; se o fluxo do boleto puder mudar um mês de resultado fechado, é
+  outra frente.
+- **Escrita em voo no fechamento:** uma escrita que passou pela guarda antes do
+  fechamento e faz commit depois de o retrato ser lido fica dentro do mês e
+  fora do retrato (janela de milissegundos; o isolamento serializável não a
+  aborta).
+- **Retrato abandonado:** um pendente há mais de 2 minutos é reaberto por quem
+  fecha de novo; até alguém fechar de novo, o mês fica fechado e lido ao vivo.
+  Um fechamento lento de verdade (mais de 2 minutos) poderia ser reaberto por
+  um segundo (o lento recebe o 409 "foi reaberto", sem sobrescrever nada).
+  Sem prova: repetir a chave depois dessa reabertura devolve `replayed`; o
+  Histórico do `fechamento.desfazer_falhou`; a contagem fixa de 6 lançamentos
+  no retrato da `m193`.
+- **Receita a classificar no equilíbrio:** o aviso `sem_classificacao` do
+  equilíbrio só olha a despesa (o cálculo não muda).
+- Não visto por olho humano: a linha "(+) Receitas sem classificação" e a
+  lacuna na tela da DRE, e as recusas `PERIODO_FECHADO` novas nos formulários
+  de conta a receber, entrada direta, acordo e reclassificação.
+
 ### 5.50 Empório, Documento Mestre entrega 7d (custo médio por empresa): o que ficou para depois
 
 Triados em 04/12/2026 (juiz Sonnet 9/10; o texto do manual sobre o Gerente
