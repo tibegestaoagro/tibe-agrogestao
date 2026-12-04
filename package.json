@@ -171,6 +171,7 @@
     "test:m186": "tsx scripts/m186-emporio-curva-abc-contribuicao.test.ts",
     "test:m187": "tsx scripts/m187-emporio-dre-comparacao.test.ts",
     "test:m188": "tsx scripts/m188-emporio-equilibrio.test.ts",
+    "test:m189": "tsx scripts/m189-emporio-estoque-a-custo.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

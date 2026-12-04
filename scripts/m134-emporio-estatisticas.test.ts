@@ -554,7 +554,7 @@ async function secao6() {
   const par = await chamarCsv(A.tok.owner, RT.sales, `emporio/reports/sales?${q}&format=csv&relatorio=parados`);
   const pl = semBom(par.texto).split("\r\n");
   check("parados: 200 text/csv e arquivo produtos-parados", par.status === 200 && /^text\/csv/i.test(par.tipo) && /filename="produtos-parados-/.test(par.disp), `${par.status} ${par.disp}`);
-  check("parados: títulos Produto;Loja", pl[0] === "Produto;Loja", pl[0]);
+  check("parados: títulos da C139 (Produto;Loja;Estoque;Última venda;Dias sem vender;Última compra;Custo unitário;Capital parado)", pl[0] === "Produto;Loja;Estoque;Última venda;Dias sem vender;Última compra;Custo unitário;Capital parado", pl[0]);
   check("parados: traz o produto parado na L1", pl.some((l) => l.startsWith(`Parado ${stamp}`) && l.includes(`M134 A L1 ${stamp}`)), j(pl));
   check("parados: o gestor da L1 recebe 200", (await chamarCsv(tokG, RT.sales, `emporio/reports/sales?${q}&format=csv&relatorio=parados`)).status === 200);
   check("parados: o Caixa, 403", (await chamarCsv(tokC, RT.sales, `emporio/reports/sales?${q}&format=csv&relatorio=parados`)).status === 403);
