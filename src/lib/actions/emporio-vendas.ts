@@ -17,6 +17,7 @@ import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura
 import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
 import { descreverQuantidade } from "@/lib/stock/units";
 import { custoMedio } from "@/lib/emporio/custo-medio";
+import { custoVigente, lerEscopoDoCusto } from "@/lib/emporio/custos-da-loja";
 import { formatarNumero, proximoNumero } from "@/lib/emporio/numeracao";
 import { cancelarVendeuPagou, gravarVendeuPagou } from "@/lib/emporio/vendeu-pagou";
 import { resolverTurno, type TurnoResolvido } from "@/lib/emporio/turno";
@@ -1551,6 +1552,7 @@ async function planejarBaixa(tx: Tx, p: Preparada): Promise<{ movs: MovimentoPla
   for (const pid of new Set(p.itens.map((i) => i.produto.product_id))) {
     porProduto.set(pid, await lerMovimentos(tx, [lojaId], [pid]));
   }
+  const escopoDoCusto = await lerEscopoDoCusto(tx);
   const planejadas: MovimentoPlanejado[] = [];
   const custos: CustoDoItem[] = [];
   const base = Date.now();
@@ -1562,7 +1564,9 @@ async function planejarBaixa(tx: Tx, p: Preparada): Promise<{ movs: MovimentoPla
     const nome = produto.product.name;
     const movs = porProduto.get(pid) as Movs;
     const resumo = custoMedio(movs);
-    const custo = resumo.custo_medio === null ? null : arred4(resumo.custo_medio);
+    // O saldo (e a recusa de estoque) é da loja; o custo congelado segue a chave da conta (C143).
+    const vigente = escopoDoCusto === "empresa" ? await custoVigente(tx, lojaId, pid) : resumo;
+    const custo = vigente.custo_medio === null ? null : arred4(vigente.custo_medio);
     const separa = lacradoEfetivo(produto);
     const tamanhos = tamanhosDe(produto);
 
@@ -1644,7 +1648,7 @@ async function planejarBaixa(tx: Tx, p: Preparada): Promise<{ movs: MovimentoPla
     const depois = custoMedio(movs).saldo;
     custos.push({
       unit_cost: custo,
-      cost_estimated: resumo.estimado || custo === null,
+      cost_estimated: vigente.estimado || custo === null,
       cost_provisional: depois < 0,
     });
   }

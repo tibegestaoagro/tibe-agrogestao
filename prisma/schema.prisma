@@ -1599,7 +1599,7 @@ model EmporioSaleItem {
   suggested_price    Decimal? @db.Decimal(14, 2)
   unit_price         Decimal  @db.Decimal(14, 2)
   total              Decimal  @db.Decimal(14, 2)
-  /// Por unidade-base: o custo médio da loja antes da baixa (Q64).
+  /// Por unidade-base: o custo médio da loja ou da empresa, conforme a chave, antes da baixa (Q64, C143).
   unit_cost          Decimal? @db.Decimal(14, 4)
   cost_estimated     Boolean  @default(false)
   /// Q32: a venda deixou o saldo negativo e usou o último custo médio.

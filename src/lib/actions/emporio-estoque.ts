@@ -7,8 +7,8 @@ import { decToNum } from "@/lib/serialize";
 import { exigir, recusarCaixa } from "@/lib/emporio/papel";
 import { diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { descreverQuantidade, findUnit } from "@/lib/stock/units";
-import { custoMedio, deltaDaLoja, type MovimentoDeCusto, type OrigemCustoSugerido } from "@/lib/emporio/custo-medio";
-import { camposDeCusto } from "@/lib/emporio/custos-da-loja";
+import { custoMedio, deltaDaLoja, type MovimentoDeCusto, type OrigemCustoSugerido, type ResultadoCusto } from "@/lib/emporio/custo-medio";
+import { camposDeCusto, chaveLojaProduto, custoVigente, lerCustosDasLojas, lerEscopoDoCusto } from "@/lib/emporio/custos-da-loja";
 import {
   INCLUDE_PRODUTO,
   lacradoEfetivo,
@@ -315,12 +315,17 @@ export async function montarLinhasDeEstoque(
     else movsPorPar.set(k, [m]);
   }
 
+  const custosDaEmpresa =
+    (await lerEscopoDoCusto(c)) === "empresa" ? await lerCustosDasLojas(c, lojaIds, produtos.map((p) => p.product_id)) : null;
+
   const linhas: StockLine[] = [];
   for (const loja of lojas) {
     for (const p of produtos) {
       const k = `${loja.id}|${p.id}`;
       const dosMovs = movsPorPar.get(k) ?? [];
-      const custo = custoMedio(dosMovs);
+      // Modo empresa (C143): custo e "médio vale" são da empresa; o saldo físico segue o da loja.
+      const custo: ResultadoCusto & { saldo_empresa?: number | null } =
+        custosDaEmpresa?.get(chaveLojaProduto(loja.id, p.product_id)) ?? custoMedio(dosMovs);
       if (p.archived_at && custo.saldo === 0 && !opts.emporio_product_id) continue;
 
       const porEstado = saldosPorEstado(dosMovs, tamanhosDe(p));
@@ -378,7 +383,7 @@ export async function montarLinhasDeEstoque(
         total_qty: custo.saldo,
         loose_qty: arred3(solto),
         sealed: lacrado,
-        average_cost: custo.saldo > 0 && custo.custo_medio !== null ? arred4(custo.custo_medio) : null,
+        average_cost: (custo.saldo_empresa ?? custo.saldo) > 0 && custo.custo_medio !== null ? arred4(custo.custo_medio) : null,
         estimated: custo.estimado,
         min_qty: min,
         max_qty: max,
@@ -1031,7 +1036,7 @@ export async function registrarPerdaAction(
     if (base > saldo && !loja.data.allow_negative_stock) {
       return { saldo };
     }
-    const medio = custoMedio(movs).custo_medio;
+    const medio = (await custoVigente(tx, loja.data.id, p.product_id)).custo_medio;
     await tx.stockMovement.create({
       data: scoped({
         product_id: p.product_id,
