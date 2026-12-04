@@ -65,6 +65,9 @@ export async function guardaDoPeriodo(tx: TenantTx, efeitos: EfeitoNoPeriodo[]):
   return ok(null);
 }
 
+/** C150: o retrato de um fechamento recém-gravado ainda não foi calculado; quem lê o mês usa os dados vivos. */
+export const RETRATO_PENDENTE = "retrato_pendente";
+
 /** C108: marca, só para quem procura depois, a escrita que grava sempre com a data de hoje. Não faz nada. */
 export function escritaComDataDeHoje(): void {}
 

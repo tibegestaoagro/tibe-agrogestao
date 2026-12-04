@@ -7,7 +7,7 @@ import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/
 import { inicioDoMesInstante, lerMes, mesAtualEmBrasilia, primeiroDia, somarMeses, textoDoMes, type MesCivil } from "@/lib/emporio/mes";
 import { apurarLoja, montarQuadro, type ApuracaoDaLoja } from "@/lib/actions/emporio-resultado";
 import { fatosParaORetrato, type DreDoRetrato } from "@/lib/actions/emporio-dre";
-import { mesPorExtenso } from "@/lib/emporio/fechamento";
+import { mesPorExtenso, RETRATO_PENDENTE } from "@/lib/emporio/fechamento";
 import { registrarNoHistorico } from "@/lib/emporio/historico";
 import { lerExtratoAction } from "@/lib/actions/emporio-financeiro";
 import { listarSaldosInformadosAction } from "@/lib/actions/emporio-conciliacao";
@@ -280,7 +280,9 @@ export async function lerPreviaDoFechamentoEconomicoAction(
   return montarRetratoEconomico(db, empresa.data, mes.data);
 }
 
-export type FecharMesInput = { company_id: string; month: string; operation_key?: string };
+const MOTIVO_DO_RETRATO_QUE_FALHOU = "retrato falhou";
+
+export type FecharMesInput ={ company_id: string; month: string; operation_key?: string };
 export type FecharMesResultado = { id: string; company_id: string; month: string; kind: "financeiro" | "economico"; closed_at: string; replayed: boolean };
 
 /** O que difere entre fechar o financeiro e fechar o resultado: o resto (mês, chave, vigência, transação) é igual. */
@@ -358,13 +360,12 @@ async function fecharMes(
   if (antes) return antes;
   if (await vigenteDe(db)) return JA_FECHADO();
 
-  // O retrato sai das leituras do extrato e fica fora da transação serializável; a conferência de "já fechado" repete dentro dela.
-  const retrato = await tipo.retrato(db, ator, empresa.data, mesLido.data);
-  if (!retrato.ok) return retrato;
-  const snapshot = { ...retrato.data, generated_at: new Date().toISOString(), ...(chave ? { operation_key: chave } : {}) };
-
+  // C150: o fechamento é gravado PRIMEIRO, com um retrato pendente (a partir daí a guarda recusa escrita nova no mês), e o
+  // retrato é calculado e gravado depois. Uma escrita que passou pela guarda antes do fechamento já está no banco e entra
+  // no retrato; uma depois dele é recusada. Enquanto o retrato é pendente, as leituras do mês usam os dados vivos.
+  let gravado: ActionResult<FecharMesResultado>;
   try {
-    return await runSerializableTenantTransaction(db, async (tx): Promise<ActionResult<FecharMesResultado>> => {
+    gravado = await runSerializableTenantTransaction(db, async (tx): Promise<ActionResult<FecharMesResultado>> => {
       const igual = await repetida(tx as unknown as TenantPrismaClient);
       if (igual) return igual;
       if (await vigenteDe(tx as unknown as TenantPrismaClient)) return JA_FECHADO();
@@ -375,7 +376,7 @@ async function fecharMes(
           kind: tipo.kind,
           closed_at: new Date(),
           closed_by_user_id: ator.id,
-          snapshot: snapshot as unknown as Prisma.InputJsonValue,
+          snapshot: { [RETRATO_PENDENTE]: true, ...(chave ? { operation_key: chave } : {}) } as unknown as Prisma.InputJsonValue,
         }),
       });
       await registrarNoHistorico(tx, ator, {
@@ -395,6 +396,41 @@ async function fecharMes(
     if (isSerializableConflict(e)) return fail("CONFLICT", "Outro fechamento estava em andamento. Tente de novo.", 409);
     throw e;
   }
+  if (!gravado.ok || gravado.data.replayed) return gravado;
+
+  const desfazer = async () => {
+    try {
+      await runSerializableTenantTransaction(db, async (tx) => {
+        await tx.emporioPeriodClose.update({
+          where: { id: gravado.ok ? gravado.data.id : "" },
+          data: { reopened_at: new Date(), reopened_by_user_id: ator.id, reopen_reason: MOTIVO_DO_RETRATO_QUE_FALHOU, snapshot: { retrato_falhou: true } },
+        });
+        await registrarNoHistorico(tx, ator, {
+          action: "fechamento.reabrir",
+          target_type: "fechamento",
+          target_id: gravado.ok ? gravado.data.id : "",
+          summary: `Desfez o fechamento ${tipo.historico} de ${mesPorExtenso(mes)} da empresa ${empresa.data.name}: ${MOTIVO_DO_RETRATO_QUE_FALHOU}`,
+          changes: [{ campo: "Motivo", antes: null, depois: MOTIVO_DO_RETRATO_QUE_FALHOU }],
+        });
+      });
+    } catch (e) {
+      console.error("fecharMes: o fechamento sem retrato não pôde ser desfeito", e);
+    }
+  };
+
+  try {
+    const retrato = await tipo.retrato(db, ator, empresa.data, mesLido.data);
+    if (!retrato.ok) {
+      await desfazer();
+      return retrato;
+    }
+    const snapshot = { ...retrato.data, generated_at: new Date().toISOString(), ...(chave ? { operation_key: chave } : {}) };
+    await db.emporioPeriodClose.update({ where: { id: gravado.data.id }, data: { snapshot: snapshot as unknown as Prisma.InputJsonValue } });
+  } catch (e) {
+    await desfazer();
+    throw e;
+  }
+  return gravado;
 }
 
 export type ReabrirMesInput = { close_id: string; reason: string; operation_key?: string };

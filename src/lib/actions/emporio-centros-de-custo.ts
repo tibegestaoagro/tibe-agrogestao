@@ -675,6 +675,17 @@ export async function reclassificarLancamentoAction(
       const fechado = await guardaDoPeriodo(tx, [{ companyId: empresa, data: lanc.due_date, tipo: "economico", field: "cost_center_id" }]);
       if (!fechado.ok) return fechado;
     }
+    // C150: a DRE de caixa classifica o PAGO pelo centro do lançamento, então reclassificar muda o mês de cada baixa
+    // (e de cada estorno) dele, mesmo quando o vencimento está num mês aberto.
+    if (empresa) {
+      const baixas = await tx.financialPayment.findMany({ where: { entry_id: lanc.id }, select: { paid_at: true } });
+      const meses = [...new Set(baixas.map((b) => mesDe(b.paid_at)))];
+      const fechadoNoPago = await guardaDoPeriodo(
+        tx,
+        meses.map((m) => ({ companyId: empresa, data: `${m}-01`, tipo: "financeiro" as const, field: "cost_center_id" })),
+      );
+      if (!fechadoNoPago.ok) return fechadoNoPago;
+    }
     // C55: o título entre empresas fica no nó de sistema; sair dele o faria contar nos relatórios por centro.
     const entreEmpresas = await recusaDeTituloEntreEmpresas(tx, [lanc.id], "entry_id");
     if (entreEmpresas) return entreEmpresas;

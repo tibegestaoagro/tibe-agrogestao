@@ -59,6 +59,7 @@ async function main() {
   const Vd = await import("@/lib/actions/emporio-vendas");
   const Ac = await import("@/lib/actions/emporio-acordos");
   const Es = await import("@/lib/actions/emporio-estornos");
+  const Cc = await import("@/lib/actions/emporio-centros-de-custo");
   const { mesPorExtenso } = await import("@/lib/emporio/fechamento");
   const bcrypt = (await import("bcryptjs")).default;
   const hash = await bcrypt.hash(SENHA, 4);
@@ -267,6 +268,104 @@ async function main() {
     await P.emporioPeriodClose.create({ data: { tenant_id: t.id, company_id: empA.id, month: mesDoTitulo || mesSeguinte, kind: "economico", closed_at: new Date(), snapshot: {} } });
     const cv = await Vd.cancelarVendaAction(db, dono, (vFiado.data as Dado).id, { reason: "teste M192" });
     check("com o mês do vencimento fechado, cancelar a venda do mês aberto passa (a venda é pelo sold_at)", cv.ok, j(cv));
+
+    console.log("\nC150: reclassificar a despesa PAGA num mês de financeiro fechado (a DRE de caixa classifica o pago pelo centro)");
+    const raizDespesa = (await P.emporioCostCenter.findFirstOrThrow({ where: { tenant_id: t.id, parent_id: null, type: "despesa" } })).id as string;
+    const novoCentro = await Cc.criarCentroAction(db, dono, { name: `Folha M192 ${stamp}`, parent_id: raizDespesa });
+    if (!novoCentro.ok) throw new Error(`centro de preparo: ${j(novoCentro)}`);
+    const contaPagaEm = async (due: string, pagoEm: string) => {
+      const av = await Dp.criarContaAvulsaAction(db, dono, {
+        establishment_id: loja, description: `Reclassificar M192 ${(seq += 1)}`, amount: 100, due_date: diaUtc(due), status: "pending", cost_center_id: despesa,
+      } as Dado);
+      if (!av.ok) throw new Error(`conta de preparo: ${j(av)}`);
+      const eid = (av.data as Dado).entry.entry_id as string;
+      const pg = await Dp.pagarDespesasAction(db, dono, { entry_ids: [eid], from: { bank_account_id: conta }, paid_at: new Date(`${pagoEm}T15:00:00.000Z`) } as Dado);
+      if (!pg.ok) throw new Error(`baixa de preparo: ${j(pg)}`);
+      return eid;
+    };
+    const paga1 = await contaPagaEm(hojeStr, diaDoMesPassado);
+    const paga2 = await contaPagaEm(hojeStr, hojeStr);
+    await P.emporioPeriodClose.create({ data: { tenant_id: t.id, company_id: empA.id, month: mesPassado, kind: "financeiro", closed_at: new Date(), snapshot: {} } });
+    const rc1 = await Cc.reclassificarLancamentoAction(db, dono, paga1, { cost_center_id: novoCentro.data.id });
+    check("despesa vencendo no mês aberto, mas paga num mês de financeiro fechado: PERIODO_FECHADO em cost_center_id", fechada(rc1, "cost_center_id"), j(rc1));
+    check("e o centro do lançamento não mudou", (await P.financialEntry.findFirst({ where: { id: paga1 } })).emporio_cost_center_id === despesa);
+    const rc2 = await Cc.reclassificarLancamentoAction(db, dono, paga2, { cost_center_id: novoCentro.data.id });
+    check("a mesma despesa paga num mês aberto passa", rc2.ok, j(rc2));
+
+    console.log("\nC150: o retrato nasce DEPOIS de o fechamento estar gravado");
+    const mesRetrato = M.textoDoMes(M.somarMeses(atual, -2));
+    const diaRetrato = `${mesRetrato}-10`;
+    const empB = await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: "RETRATO M192" } });
+    const lb = await Cat.criarEstabelecimentoAction(db, dono, { name: `Loja B ${stamp}`, company_id: empB.id } as Dado);
+    if (!lb.ok) throw new Error(`loja B: ${j(lb)}`);
+    await P.establishment.update({ where: { id: lb.data.id }, data: { area_m2: 100 } });
+    const contaAvulsaB = (valor: number, dia: string) =>
+      Dp.criarContaAvulsaAction(db, dono, {
+        establishment_id: lb.data.id, description: `Retrato M192 ${(seq += 1)}`, amount: valor, due_date: diaUtc(dia), status: "pending", cost_center_id: despesa,
+      } as Dado);
+    const antesDoFechamento = await contaAvulsaB(777.77, diaRetrato);
+    if (!antesDoFechamento.ok) throw new Error(`escrita de preparo: ${j(antesDoFechamento)}`);
+    const vigentesB = () => P.emporioPeriodClose.count({ where: { tenant_id: t.id, company_id: empB.id, month: mesRetrato, kind: "economico", reopened_at: null } }) as Promise<number>;
+
+    // O retrato lê o centro "a classificar" do banco: é por aí que a prova entra no meio do cálculo, sem mudar assinatura.
+    const noMeioDoRetrato = (gancho: () => Promise<void>) =>
+      new Proxy(db, {
+        get(alvo, prop) {
+          if (prop === "emporioCostCenter") {
+            return new Proxy(alvo.emporioCostCenter, {
+              get(m, nome) {
+                if (nome === "findFirst") {
+                  return async (...args: unknown[]) => {
+                    await gancho();
+                    return m.findFirst(...args);
+                  };
+                }
+                const v = m[nome];
+                return typeof v === "function" ? v.bind(m) : v;
+              },
+            });
+          }
+          const v = alvo[prop];
+          return typeof v === "function" ? v.bind(alvo) : v;
+        },
+      }) as Dado;
+
+    let vigentesNoMeio = -1;
+    let escritaNoMeio: Dado = null;
+    const dbComEscritaNoMeio = noMeioDoRetrato(async () => {
+      vigentesNoMeio = await vigentesB();
+      escritaNoMeio = await contaAvulsaB(555.55, diaRetrato);
+    });
+    const Fe = await import("@/lib/actions/emporio-fechamentos");
+    const fechou = await Fe.fecharMesEconomicoAction(dbComEscritaNoMeio, dono, { company_id: empB.id, month: mesRetrato, operation_key: chave("fecha") });
+    check("o fechamento passou", fechou.ok, j(fechou));
+    check("quando o retrato começou, o fechamento já estava gravado", vigentesNoMeio === 1, String(vigentesNoMeio));
+    check("a escrita gravada DURANTE o cálculo do retrato é recusada: PERIODO_FECHADO em due_date", fechada(escritaNoMeio, "due_date") || fechada(escritaNoMeio, "due_dates"), j(escritaNoMeio));
+    const linhaFechada = (await P.emporioPeriodClose.findFirst({ where: { tenant_id: t.id, company_id: empB.id, month: mesRetrato, kind: "economico", reopened_at: null } })) as Dado;
+    const pend = linhaFechada?.snapshot?.pendencias?.a_classificar;
+    check("o retrato traz a escrita de ANTES do fechamento (e só ela)", pend?.count === 1 && Math.abs(pend?.total - 777.77) < 0.005, j(pend));
+    check("o retrato gravado é o completo (formato 1) e guarda a chave de operação", linhaFechada?.snapshot?.formato === 1 && typeof linhaFechada?.snapshot?.operation_key === "string", j(Object.keys(linhaFechada?.snapshot ?? {})));
+    const repetido = await Fe.fecharMesEconomicoAction(db, dono, { company_id: empB.id, month: mesRetrato, operation_key: linhaFechada?.snapshot?.operation_key });
+    check("repetir a mesma chave devolve o fechamento gravado (replayed)", repetido.ok && repetido.data.replayed === true && repetido.data.id === linhaFechada?.id, j(repetido));
+
+    console.log("\nC150: o cálculo do retrato falha: o fechamento é desfeito");
+    const mesFalha = M.textoDoMes(M.somarMeses(atual, -3));
+    const chaveFalha = chave("falha");
+    const dbQueFalha = noMeioDoRetrato(async () => {
+      throw new Error("retrato forçado a falhar");
+    });
+    let lancou: unknown = null;
+    try {
+      await Fe.fecharMesEconomicoAction(dbQueFalha, dono, { company_id: empB.id, month: mesFalha, operation_key: chaveFalha });
+    } catch (e) {
+      lancou = e;
+    }
+    check("a falha do retrato volta a quem fechou", lancou instanceof Error && /forçado/.test(lancou.message), String(lancou));
+    const linhasFalha = (await P.emporioPeriodClose.findMany({ where: { tenant_id: t.id, company_id: empB.id, month: mesFalha, kind: "economico" } })) as Dado[];
+    check("nenhum fechamento vigente ficou", linhasFalha.every((x) => x.reopened_at !== null));
+    check("o desfeito está registrado: reaberto com o motivo 'retrato falhou'", linhasFalha.length === 1 && linhasFalha[0].reopen_reason === "retrato falhou", j(linhasFalha.map((x) => x.reopen_reason)));
+    const novaTentativa = await Fe.fecharMesEconomicoAction(db, dono, { company_id: empB.id, month: mesFalha, operation_key: chaveFalha });
+    check("repetir a mesma chave depois da falha fecha o mês (a chave não ficou presa à linha desfeita)", novaTentativa.ok && novaTentativa.data.replayed === false, j(novaTentativa));
 
   } finally {
     for (const id of tenantIds.reverse()) {

@@ -12,6 +12,7 @@ import { apurarLoja } from "@/lib/actions/emporio-resultado";
 import { regimeDaEmpresaNoMes } from "@/lib/actions/emporio-configuracoes-resultado";
 import { lerFatosDeCaixa } from "@/lib/actions/emporio-dre-caixa";
 import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
+import { RETRATO_PENDENTE } from "@/lib/emporio/fechamento";
 import { compararDres, periodoComparado, type ComparacaoDaDre } from "@/lib/emporio/dre-comparacao";
 import {
   LINHAS_DE_CAIXA,
@@ -390,7 +391,11 @@ async function carregar(db: TenantPrismaClient, ator: Ator, input: DreInput): Pr
     select: { company_id: true, month: true, snapshot: true },
   });
   const fechadoDe = new Map<string, unknown>();
-  for (const f of fechamentos) if (!fechadoDe.has(`${f.company_id}|${f.month}`)) fechadoDe.set(`${f.company_id}|${f.month}`, f.snapshot);
+  for (const f of fechamentos) {
+    // C150: o retrato ainda não foi calculado (o fechamento acabou de ser gravado): vale o dado vivo, sem a lacuna de "antes da DRE".
+    if ((f.snapshot as Record<string, unknown> | null)?.[RETRATO_PENDENTE] === true) continue;
+    if (!fechadoDe.has(`${f.company_id}|${f.month}`)) fechadoDe.set(`${f.company_id}|${f.month}`, f.snapshot);
+  }
 
   let classificador: Classificador | null = null;
   const comClassificador = async () => (classificador ??= await carregarClassificador(db));
