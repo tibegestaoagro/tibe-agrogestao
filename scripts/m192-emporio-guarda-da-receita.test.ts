@@ -335,16 +335,23 @@ async function main() {
     const Fe = await import("@/lib/actions/emporio-fechamentos");
     const chaveDoRetrato = chave("fecha");
     let repeticaoNoMeio: Dado = null;
+    let repeticaoSemChaveNoMeio: Dado = null;
     const dbComEscritaNoMeio = noMeioDoRetrato(async () => {
       vigentesNoMeio = await vigentesB();
       escritaNoMeio = await contaAvulsaB(555.55, diaRetrato);
       repeticaoNoMeio = await Fe.fecharMesEconomicoAction(db, dono, { company_id: empB.id, month: mesRetrato, operation_key: chaveDoRetrato });
+      repeticaoSemChaveNoMeio = await Fe.fecharMesEconomicoAction(db, dono, { company_id: empB.id, month: mesRetrato });
     });
     const fechou = await Fe.fecharMesEconomicoAction(dbComEscritaNoMeio, dono, { company_id: empB.id, month: mesRetrato, operation_key: chaveDoRetrato });
     check(
       "repetir a chave DURANTE o cálculo do retrato: 409 CONFLICT 'em andamento' (não 'fechado')",
       repeticaoNoMeio?.ok === false && repeticaoNoMeio.code === "CONFLICT" && repeticaoNoMeio.status === 409 && /em andamento/.test(repeticaoNoMeio.message),
       j(repeticaoNoMeio),
+    );
+    check(
+      "repetir SEM chave durante o retrato: 409 CONFLICT 'em andamento' (não JA_FECHADO)",
+      repeticaoSemChaveNoMeio?.ok === false && repeticaoSemChaveNoMeio.code === "CONFLICT" && repeticaoSemChaveNoMeio.status === 409 && /em andamento/.test(repeticaoSemChaveNoMeio.message),
+      j(repeticaoSemChaveNoMeio),
     );
     check("o fechamento passou", fechou.ok, j(fechou));
     check("quando o retrato começou, o fechamento já estava gravado", vigentesNoMeio === 1, String(vigentesNoMeio));
@@ -403,6 +410,35 @@ async function main() {
     );
     const linhaDupla = (await P.emporioPeriodClose.findFirst({ where: { tenant_id: t.id, company_id: empB.id, month: mesDuplaFalha, kind: "economico" } })) as Dado;
     check("e a linha segue vigente com o retrato pendente (o mês está protegido até alguém reabrir)", linhaDupla?.reopened_at === null && linhaDupla?.snapshot?.retrato_pendente === true, j(linhaDupla));
+
+    console.log("\nC150: retrato pendente abandonado (o processo morreu) não prende o mês");
+    const mesAbandonado = M.textoDoMes(M.somarMeses(atual, -5));
+    const chaveAbandonada = chave("abandonada");
+    const pendenteVelha = await P.emporioPeriodClose.create({
+      data: { tenant_id: t.id, company_id: empB.id, month: mesAbandonado, kind: "economico", closed_at: new Date(Date.now() - 5 * 60_000), snapshot: { retrato_pendente: true, operation_key: chaveAbandonada } },
+    });
+    const refeito: Dado = await Fe.fecharMesEconomicoAction(db, dono, { company_id: empB.id, month: mesAbandonado, operation_key: chaveAbandonada });
+    check("fechar de novo com a chave, com a pendente de 5 minutos atrás: ok, fechamento novo", refeito.ok && refeito.data.replayed === false && refeito.data.id !== pendenteVelha.id, j(refeito));
+    const velhaDepois = (await P.emporioPeriodClose.findFirst({ where: { id: pendenteVelha.id } })) as Dado;
+    check("a linha velha ficou reaberta com o motivo 'o retrato não terminou'", velhaDepois?.reopened_at !== null && velhaDepois?.reopen_reason === "o retrato não terminou", j(velhaDepois));
+    const novaLinha = (await P.emporioPeriodClose.findFirst({ where: { tenant_id: t.id, company_id: empB.id, month: mesAbandonado, kind: "economico", reopened_at: null } })) as Dado;
+    check("e o retrato da linha nova está completo", novaLinha?.snapshot?.formato === 1 && !novaLinha?.snapshot?.retrato_pendente, j(Object.keys(novaLinha?.snapshot ?? {})));
+
+    const mesAbandonado2 = M.textoDoMes(M.somarMeses(atual, -6));
+    const pendenteVelha2 = await P.emporioPeriodClose.create({
+      data: { tenant_id: t.id, company_id: empB.id, month: mesAbandonado2, kind: "economico", closed_at: new Date(Date.now() - 5 * 60_000), snapshot: { retrato_pendente: true } },
+    });
+    const refeito2: Dado = await Fe.fecharMesEconomicoAction(db, dono, { company_id: empB.id, month: mesAbandonado2 });
+    check("o mesmo SEM chave: ok, e a linha velha fica reaberta", refeito2.ok && refeito2.data.id !== pendenteVelha2.id && (await P.emporioPeriodClose.findFirst({ where: { id: pendenteVelha2.id } }))?.reopen_reason === "o retrato não terminou", j(refeito2));
+
+    const mesRecente = M.textoDoMes(M.somarMeses(atual, -7));
+    const pendenteNova = await P.emporioPeriodClose.create({
+      data: { tenant_id: t.id, company_id: empB.id, month: mesRecente, kind: "economico", closed_at: new Date(), snapshot: { retrato_pendente: true } },
+    });
+    const inicio = Date.now();
+    const recente: Dado = await Fe.fecharMesEconomicoAction(db, dono, { company_id: empB.id, month: mesRecente });
+    check("pendente de agora: espera até 3 s e responde 409 'em andamento'", recente?.ok === false && recente.status === 409 && /em andamento/.test(recente.message) && Date.now() - inicio >= 2500, `${j(recente)} ${Date.now() - inicio}ms`);
+    check("e a linha recente segue vigente", (await P.emporioPeriodClose.findFirst({ where: { id: pendenteNova.id } }))?.reopened_at === null);
 
   } finally {
     for (const id of tenantIds.reverse()) {

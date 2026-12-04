@@ -281,6 +281,8 @@ export async function lerPreviaDoFechamentoEconomicoAction(
 }
 
 const MOTIVO_DO_RETRATO_QUE_FALHOU = "retrato falhou";
+const MOTIVO_DO_RETRATO_ABANDONADO = "o retrato não terminou";
+const RETRATO_ABANDONADO_MS = 2 * 60_000;
 
 export type FecharMesInput = { company_id: string; month: string; operation_key?: string };
 export type FecharMesResultado = { id: string; company_id: string; month: string; kind: "financeiro" | "economico"; closed_at: string; replayed: boolean };
@@ -360,7 +362,54 @@ async function fecharMes(
     return ok({ id: l.id, company_id: l.company_id, month: l.month, kind: tipo.kind, closed_at: l.closed_at.toISOString(), replayed: true });
   };
   const vigenteDe = (q: Pick<TenantPrismaClient, "emporioPeriodClose">) =>
-    q.emporioPeriodClose.findFirst({ where: { company_id: empresa.data.id, month: mes, kind: tipo.kind, reopened_at: null }, select: { id: true } });
+    q.emporioPeriodClose.findFirst({ where: { company_id: empresa.data.id, month: mes, kind: tipo.kind, reopened_at: null }, select: { id: true, snapshot: true } });
+  const retratoPendente = (snapshot: unknown) => (snapshot as Record<string, unknown> | null)?.[RETRATO_PENDENTE] === true;
+  const EM_ANDAMENTO = () => fail("CONFLICT", "O fechamento deste mês ainda está em andamento. Tente de novo em instantes.", 409, "month");
+
+  const reabrirRetratoAbandonado = async () => {
+    const limite = new Date(Date.now() - RETRATO_ABANDONADO_MS);
+    const abandonadas = await db.emporioPeriodClose.findMany({
+      where: {
+        company_id: empresa.data.id,
+        month: mes,
+        kind: tipo.kind,
+        reopened_at: null,
+        closed_at: { lt: limite },
+        snapshot: { path: [RETRATO_PENDENTE], equals: true },
+      },
+      select: { id: true },
+    });
+    for (const a of abandonadas) {
+      try {
+        await runSerializableTenantTransaction(db, async (tx) => {
+          const r = await tx.emporioPeriodClose.updateMany({
+            where: { id: a.id, reopened_at: null, snapshot: { path: [RETRATO_PENDENTE], equals: true } },
+            data: { reopened_at: new Date(), reopened_by_user_id: ator.id, reopen_reason: MOTIVO_DO_RETRATO_ABANDONADO, snapshot: { retrato_abandonado: true } },
+          });
+          if (r.count === 0) return;
+          await registrarNoHistorico(tx, ator, {
+            action: "fechamento.reabrir",
+            target_type: "fechamento",
+            target_id: a.id,
+            summary: `Reabriu o fechamento ${tipo.historico} de ${mesPorExtenso(mes)} da empresa ${empresa.data.name}: ${MOTIVO_DO_RETRATO_ABANDONADO}`,
+            changes: [{ campo: "Motivo", antes: null, depois: MOTIVO_DO_RETRATO_ABANDONADO }],
+          });
+        });
+      } catch (e) {
+        // Outro pedido reabriu a mesma linha ao mesmo tempo: o que importa é ela não estar mais vigente, o que o seguinte confere.
+        if (!isSerializableConflict(e)) throw e;
+      }
+    }
+  };
+
+  const esperarVigente = async () => {
+    let v = await vigenteDe(db);
+    for (let tentativa = 0; v && retratoPendente(v.snapshot) && tentativa < 30; tentativa++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      v = await vigenteDe(db);
+    }
+    return v;
+  };
 
   // O clique duplo com a mesma chave espera o primeiro terminar (alguns segundos) em vez de ouvir "em andamento".
   const repetidaEsperando = async (primeira: ActionResult<FecharMesResultado> | null) => {
@@ -372,9 +421,13 @@ async function fecharMes(
     }
     return r;
   };
+  // Um retrato pendente há mais de 2 minutos é de um processo que morreu no meio: a linha é reaberta e o mês fecha de novo.
+  await reabrirRetratoAbandonado();
   const antes = await repetidaEsperando(await repetida(db));
   if (antes) return antes;
-  if (await vigenteDe(db)) return JA_FECHADO();
+  // Sem chave (ou com a chave de outra linha), o vigente com retrato pendente também espera, como a repetição com chave.
+  const vigente = await esperarVigente();
+  if (vigente) return retratoPendente(vigente.snapshot) ? EM_ANDAMENTO() : JA_FECHADO();
 
   // C150: o fechamento é gravado PRIMEIRO, com um retrato pendente (a partir daí a guarda recusa escrita nova no mês), e o
   // retrato é calculado e gravado depois. Uma escrita que passou pela guarda antes do fechamento já está no banco e entra
@@ -462,7 +515,10 @@ async function fecharMes(
     if (gravou.count === 0) return fail("CONFLICT", "O fechamento foi reaberto enquanto o retrato era calculado. Feche o mês de novo.", 409, "month");
   } catch (e) {
     const naoDesfez = await desfazer();
-    if (naoDesfez) return naoDesfez;
+    if (naoDesfez) {
+      console.error("fecharMes: o retrato falhou (exceção original)", e);
+      return naoDesfez;
+    }
     throw e;
   }
   return gravado;

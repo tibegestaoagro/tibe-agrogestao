@@ -499,7 +499,7 @@ export function montarLinhasDaDre(fatos: FatosDaDre[], ctx: ContextoDaDre): DreV
   if (receitasSemClasse.length > 0) {
     gaps.push({
       key: "receitas_sem_classificacao",
-      message: "Há receitas no Receitas a classificar: confira antes de ler o EBITDA.",
+      message: "Há receitas no Receitas a classificar ou sem centro: confira antes de ler o EBITDA.",
       count: receitasSemClasse.length,
       total: reais(receitasSemClasseCent),
     });

@@ -127,7 +127,7 @@ async function main() {
     const g = gap(d1, "receitas_sem_classificacao");
     check(
       "a lacuna nova nomeia a receita, com count 2 e total 1.025",
-      !!g && g.count === 2 && g.total === 1025 && g.message === "Há receitas no Receitas a classificar: confira antes de ler o EBITDA.",
+      !!g && g.count === 2 && g.total === 1025 && g.message === "Há receitas no Receitas a classificar ou sem centro: confira antes de ler o EBITDA.",
       j(g),
     );
     check("a lacuna da despesa segue a de antes (count 1, total 40)", gap(d1, "sem_classificacao")?.count === 1 && gap(d1, "sem_classificacao")?.total === 40, j(gap(d1, "sem_classificacao")));

@@ -762,7 +762,7 @@ export async function estornarEncontroAction(
   if (motivo.length > 300) return fail("VALIDATION_ERROR", "O motivo deve ter até 300 caracteres.", 422, "reason");
   const chave = texto(input?.operation_key);
   if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
-  escritaComDataDeHoje(); // os estornos das baixas gravam na data de hoje (guarda em `executarEstornos`); as baixas originais não são tocadas (§6.7)
+  escritaComDataDeHoje(); // os estornos das baixas gravam na data de hoje (guarda financeira em `executarEstornos`, e também a do resultado no mês do estorno quando a baixa desfaz juros, multa ou desconto, C148); as baixas originais não são tocadas (§6.7)
   const alvo = typeof offsetId === "string" && offsetId ? await db.emporioOffset.findFirst({ where: { id: offsetId }, select: { id: true, reversed_at: true } }) : null;
   if (!alvo) return fail("NOT_FOUND", "Encontro de contas não encontrado.", 404, "id");
 
