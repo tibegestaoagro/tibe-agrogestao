@@ -115,6 +115,8 @@ grep -rl "^tipo: armadilha" docs/conhecimento/
 | [o fiado que vira acordo perde a venda de vista](o-fiado-que-vira-acordo-perde-a-venda-de-vista.md) | armadilha | as parcelas do acordo nascem sem `sale_id`; quem pergunta "a venda ainda deve?" só pela venda responde "já pagou" |
 | [a suíte e o roteiro no mesmo banco reprovam sem defeito](a-suite-e-o-roteiro-no-mesmo-banco-reprovam-sem-defeito.md) | armadilha | `TransactionWriteConflict` na `m92` e 14 falhas em cascata no roteiro, ambos verdes sozinhos; rode em sequência |
 | [o cenário com data relativa muda de mês conforme o dia em que roda](o-cenario-com-data-relativa-muda-de-mes-conforme-o-dia-em-que-roda.md) | armadilha | "há 25 dias" falha do dia 26 em diante, e a suíte do Início aprovava o dia em UTC; data pelo calendário e venda entre 0h e 3h |
+| [a guarda que supõe o que a leitura ignora abre quando a leitura muda](a-guarda-que-supoe-o-que-a-leitura-ignora-abre-quando-a-leitura-muda.md) | licao | a 6b guardava só despesa, a 7a passou a ler receita; só o juiz da frente inteira viu; guarda e leitura com um predicado só, auditoria por "toca" |
+| [o retrato calculado depois do fechamento precisa de marca e prazo](o-retrato-calculado-depois-do-fechamento-precisa-de-marca-e-prazo.md) | decisao | grava pendente, completa depois; abandonado após 2 min é reaberto por quem fecha; repetição espera 3 s porque o 409 puro quebrou o clique duplo |
 
 ⚠️ **`[[wikilink]]` para nota que não existe reprova o `npm run check`**
 (conferência 13). É o que impede esta pasta de virar um cemitério de links
