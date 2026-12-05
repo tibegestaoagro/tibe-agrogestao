@@ -919,24 +919,22 @@ figura("balcao-pagamento", "vendedor_centro", "/emporio/vender", [
     (2, "M.todos('button').filter(b => /^\\+ /.test(b.innerText.trim()))", "os botoes de forma de pagamento"),
     (3, "[M.todos('[aria-label^=\"Valor em\"]'), M.C('Falta') || M.C('Troco') || M.C('Pagamento fechado')]", "o valor em cada forma e a linha Falta, Troco ou Pagamento fechado"),
     (4, "M.B('Fechar a venda')", "o botao Fechar a venda"),
-], estado=estado_pagamento, hd=1250, hc=2350)
+], estado=estado_pagamento, hd=2000, hc=2350)
 
 
-def estado_mais_opcoes():
+def estado_campos_a_vista():
     adicionar_ao_balcao("Milho", "Milho em Grão", "2")
     escolher_aria("Apresentação do item 1", "Saca 50 kg")
-    confere("balcao-mais-opcoes: abriu Mais opções", abrir_mais_opcoes() is True)
     time.sleep(0.8)
 
 
-figura("balcao-mais-opcoes", "vendedor_centro", "/emporio/vender", [
-    (1, "M.todos('summary').find(s => M.norm(s.innerText).startsWith('mais opções'))", "o titulo Mais opcoes"),
-    (2, "M.L('Desconto no total (R$, opcional)')", "o campo Desconto no total (R$, opcional)"),
-    (3, "M.L('Frete cobrado do cliente (opcional)')", "o campo Frete cobrado do cliente (opcional)"),
-    (4, "M.L('Entrega')", "o campo Entrega, com a caixa Pedido para entrega"),
-    (5, "M.L('Franqueado (opcional)')", "o campo Franqueado (opcional)"),
-    (6, "M.L('Orçamento nº')", "o campo Orçamento nº, com o botao Carregar"),
-], estado=estado_mais_opcoes, hd=1600, hc=2200)
+figura("balcao-campos-a-vista", "vendedor_centro", "/emporio/vender", [
+    (1, "M.L('Desconto no total (R$, opcional)')", "o campo Desconto no total (R$, opcional)"),
+    (2, "M.L('Frete cobrado do cliente (opcional)')", "o campo Frete cobrado do cliente (opcional)"),
+    (3, "M.L('Entrega')", "o campo Entrega, com a caixa Pedido para entrega"),
+    (4, "M.L('Franqueado (opcional)')", "o campo Franqueado (opcional)"),
+    (5, "M.L('Orçamento nº')", "o campo Orçamento nº, com o botao Carregar"),
+], estado=estado_campos_a_vista, hd=1600, hc=2200)
 
 
 def estado_balcao_caixa():
@@ -988,8 +986,6 @@ def estado_orcamento(cliente="Haras Santa Clara"):
     adicionar_ao_balcao("Ferradura", "Ferradura nº 4", "10")
     escolher_cliente(cliente)
     preencher("Observação", "Entrega na fazenda, na sexta de manhã.")
-    # O desconto no total, o frete e a entrega moram em "Mais opções", recolhido.
-    confere("orcamento: abriu Mais opções", abrir_mais_opcoes() is True)
     time.sleep(0.6)
 
 
@@ -998,10 +994,10 @@ figura("orcamento-balcao", "vendedor_centro", "/emporio/vender", [
     (2, "M.L('Cliente')", "o campo Cliente"),
     (3, "M.L('Observação')", "o campo Observacao"),
     (4, "M.A('Desconto do item 1 (%)')", "o campo Desconto (%) de um item"),
-    (5, "M.L('Desconto no total (R$, opcional)')", "o campo Desconto no total (R$), dentro de Mais opcoes"),
+    (5, "M.L('Desconto no total (R$, opcional)')", "o campo Desconto no total (R$)"),
     (6, "M.todos('p').find(p => M.norm(p.innerText) === 'total do orçamento').parentElement", "o Total do orcamento"),
     (7, "[M.B('Faturar'), M.B('Salvar orçamento')]", "os botoes Faturar e Salvar orcamento"),
-], estado=estado_orcamento, hd=1450, hc=1900)
+], estado=estado_orcamento, hd=2100, hc=1900)
 
 
 def estado_orcamento_salvo():
@@ -1040,8 +1036,6 @@ figura("orcamentos-lista", "gestor", "/emporio/orcamentos", [
 
 
 def estado_orcamento_faturar():
-    # O campo do numero fica em "Mais opções", recolhido: sem abrir, o rotulo nao e achado.
-    confere("orcamento-faturar: abriu Mais opções", abrir_mais_opcoes() is True)
     time.sleep(0.6)
     preencher("Orçamento nº", str(NUMERO_ORCAMENTO_FATURAR))
     clicar("Carregar")
@@ -1060,8 +1054,6 @@ figura("orcamento-faturar", "caixa", "/emporio/vender", [
 def estado_balcao_entrega():
     adicionar_ao_balcao("Arame", "Arame Liso Galvanizado 1000 m", "2")
     escolher_cliente("Fazenda Pedra Branca")
-    # A entrega mora em "Mais opções", recolhido.
-    confere("balcao-entrega: abriu Mais opções", abrir_mais_opcoes() is True)
     time.sleep(0.6)
     confere("balcao-entrega: marcou Pedido para entrega", marcar("Pedido para entrega") is True)
     # As opcoes do cadastro vem de uma leitura: espera o grupo aparecer.

@@ -144,7 +144,7 @@ const PERGUNTAS: { pergunta: string; resposta: React.ReactNode }[] = [
   },
   {
     pergunta: "O cliente não quer dar o CPF, mas quer entrega. O que eu faço?",
-    resposta: <>Para entrega, a pessoa física precisa do CPF no cadastro: a frase é “Para entrega, informe o CPF do cliente.” Sem o CPF, o pedido não sai marcado para entrega. Peça o CPF e clique em <strong>Completar cadastro</strong>, embaixo do cliente. Se o cliente não quer dar o CPF, o pedido é retirada no balcão: desmarque <strong>Pedido para entrega</strong>, em <strong>Mais opções</strong>. O Consumidor final também não vale para entrega.</>,
+    resposta: <>Para entrega, a pessoa física precisa do CPF no cadastro: a frase é “Para entrega, informe o CPF do cliente.” Sem o CPF, o pedido não sai marcado para entrega. Peça o CPF e clique em <strong>Completar cadastro</strong>, embaixo do cliente. Se o cliente não quer dar o CPF, o pedido é retirada no balcão: desmarque <strong>Pedido para entrega</strong>. O Consumidor final também não vale para entrega.</>,
   },
   {
     pergunta: "Posso mudar o endereço depois de fechar a venda?",

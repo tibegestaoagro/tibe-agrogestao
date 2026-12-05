@@ -30,7 +30,7 @@ const BLOCOS: { titulo: string; passos: string[] }[] = [
       "Monte os itens como numa venda.",
       "Escolha o cliente, ou o Consumidor final.",
       "Clique em Salvar orçamento e imprima.",
-      "Cliente voltou: em Venda, abra Mais opções, digite o Orçamento nº e clique em Carregar.",
+      "Cliente voltou: em Venda, digite o Orçamento nº e clique em Carregar.",
     ],
   },
   {

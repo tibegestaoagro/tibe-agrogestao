@@ -566,8 +566,6 @@ def balcao_credito_franqueado():
     escolher_loja_do_balcao(LOJA)
     adicionar_ao_balcao("Sal Mineral Pr", PROD_C, "5")
     confere(aid + ": escolhe Consumidor final", escolher_cliente("Consumidor final") is True)
-    # passo 1: o campo Franqueado escolhido (fica em "Mais opções", recolhido)
-    confere(aid + ": abre Mais opções", abrir_mais_opcoes() is True)
     time.sleep(0.6)
     confere(aid + ": escolhe o franqueado " + FRANQUEADO, escolher("Franqueado (opcional)", FRANQUEADO) is True)
     time.sleep(0.6)

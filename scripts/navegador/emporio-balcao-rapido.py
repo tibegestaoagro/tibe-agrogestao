@@ -29,9 +29,13 @@
 import json
 import re
 import base64
+import os
+import tempfile
 
 LOJA = "Br Loja 1"
-SCRATCH = r"C:\Users\dilto\AppData\Local\Temp\claude\78673c3e58596bf8\0853c334-cdbe-4cc2-88f9-860a06ec0b1b\scratchpad"
+# As fotos de conferência vão para o temporário da máquina (uma pasta fixa de sessão some com a sessão).
+SCRATCH = os.path.join(tempfile.gettempdir(), "tibe-roteiros")
+os.makedirs(SCRATCH, exist_ok=True)
 ROTULO_CODIGO = "Código de barras (opcional)"
 
 # --- o EAN, escrito de novo aqui (nao importa nada do app) --------------------------------------------------------------

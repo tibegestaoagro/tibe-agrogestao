@@ -1,65 +1,10 @@
 /**
- * Regras puras da tela do Vender (desenho §5.7, onda 3 da UX do Empório, decisões 3 e 10 do
- * plano). Sem React e sem servidor, para a suíte `test:m132` provar sem navegador.
+ * Regras puras da tela do Vender (desenho §5.7, onda 3 da UX do Empório). Sem React e sem servidor, para a suíte `test:m132` provar sem navegador.
  *
  * O fuso importa: o turno do caixa pode abrir antes da meia-noite. Comparar o dia pela
  * máquina (ou por UTC) mostraria "só a hora" para um turno de ontem, então tudo aqui
  * formata em America/Sao_Paulo.
  */
-import { reaisBr } from "@/lib/numero-br";
-import type { OrigemDaVenda } from "@/lib/emporio/frete";
-
-export type MaisOpcoesPreenchidas = {
-  descontoNoTotalCent: number;
-  freteCent: number;
-  origem: OrigemDaVenda;
-  paraEntrega: boolean;
-  franqueadoNome: string | null;
-  creditoDoFranqueadoCent: number;
-  orcamentoNumero: string | null;
-};
-
-function partesDasMaisOpcoes(p: MaisOpcoesPreenchidas): string[] {
-  const partes: string[] = [];
-  if (p.descontoNoTotalCent > 0) partes.push("desconto " + reaisBr(p.descontoNoTotalCent / 100));
-  if (p.freteCent > 0) partes.push("frete " + reaisBr(p.freteCent / 100));
-  if (p.origem !== "balcao") partes.push("e-commerce");
-  if (p.paraEntrega) partes.push("para entrega");
-  if (p.franqueadoNome) partes.push("franqueado " + p.franqueadoNome);
-  if (p.creditoDoFranqueadoCent > 0) partes.push("crédito " + reaisBr(p.creditoDoFranqueadoCent / 100));
-  if (p.orcamentoNumero) partes.push("orçamento nº " + p.orcamentoNumero);
-  return partes;
-}
-
-export function algoNasMaisOpcoes(p: MaisOpcoesPreenchidas): boolean {
-  return partesDasMaisOpcoes(p).length > 0;
-}
-
-export function tituloDasMaisOpcoes(p: MaisOpcoesPreenchidas): string {
-  const partes = partesDasMaisOpcoes(p);
-  return partes.length === 0 ? "Mais opções" : "Mais opções (" + partes.join(", ") + ")";
-}
-
-/** Nomes dos campos da API que vivem em "Mais opções", na ordem visual da seção. */
-export const CAMPOS_DAS_MAIS_OPCOES: readonly string[] = [
-  "order_discount_amount",
-  "freight_amount",
-  "origin",
-  "for_delivery",
-  "delivery_address_kind",
-  "delivery_zip",
-  "delivery_street",
-  "delivery_number",
-  "delivery_complement",
-  "delivery_district",
-  "delivery_city",
-  "delivery_state",
-  "franchisee_id",
-  "franchisee_credit",
-  "number",
-  "quote_id",
-];
-
 export type FaixaDoCaixa = { tom: "aberto" | "fechado"; texto: string };
 
 const FUSO = "America/Sao_Paulo";
