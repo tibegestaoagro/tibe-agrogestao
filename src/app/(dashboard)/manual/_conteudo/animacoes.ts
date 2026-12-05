@@ -75,8 +75,8 @@ export const ANIMACOES: Animacao[] = [
     legenda: "O crédito do franqueado na venda",
     alt: "Animação do balcão com um franqueado escolhido e o crédito do franqueado somando ao total da venda",
     passos: [
-      { numero: 1, texto: "Monte a venda, abra Mais opções e escolha o Franqueado." },
-      { numero: 2, texto: "Ainda em Mais opções, digite o Crédito do franqueado: ele soma ao total que o cliente paga." },
+      { numero: 1, texto: "Monte a venda e escolha o Franqueado." },
+      { numero: 2, texto: "Logo abaixo, digite o Crédito do franqueado: ele soma ao total que o cliente paga." },
       { numero: 3, texto: "Feche a venda: a tela mostra o crédito separado do valor da venda. Ele fica fora do faturamento e entra no saldo do franqueado." },
     ],
   },

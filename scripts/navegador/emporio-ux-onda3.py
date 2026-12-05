@@ -1,7 +1,7 @@
 # Validacao viva da onda 3 da frente de UX do Meu Empório (o Vender na ordem do balcao,
 # docs/superpowers/specs/2026-11-24-emporio-ux-design.md 5.7 e o plano
 # `2026-11-26-emporio-ux-onda3-vender.md` (no histórico do git)): a faixa do caixa, o vendedor do
-# Caixa em botoes, o Consumidor final ja escolhido, "Mais opcoes", as teclas junto do campo, o
+# Caixa em botoes, o Consumidor final ja escolhido, os campos todos a vista numa coluna so, as teclas junto do campo, o
 # celular e a TROCA (que nenhum roteiro cobria e que a T1 partiu em blocos).
 #
 # O cenario tem duas lojas: A com o caixa FECHADO e vendedores Ana, Bruno, o Dono e o Gestor
@@ -109,23 +109,28 @@ def focar_busca_pelo_js():
     js("document.querySelector('[data-atalho=\"busca\"]').focus()")
 
 
-def mais_opcoes():
-    """(titulo, aberto) da secao 'Mais opções', ou None."""
-    return js("(() => { const d = Array.from(document.querySelectorAll('details')).find(x => ((x.querySelector('summary') || { innerText: '' }).innerText || '').trim().startsWith('Mais opções')); return d ? [norm(d.querySelector('summary').innerText.trim()), d.open] : null; function norm(s) { return s.replace(/\\u00a0/g, ' '); } })()")
+CAMPOS_A_VISTA = (
+    "Desconto no total (R$, opcional)",
+    "Frete cobrado do cliente (opcional)",
+    "Entrega",
+    "Origem da venda",
+    "Orçamento nº",
+)
 
 
-def fechar_mais_opcoes():
-    js("(() => { const d = Array.from(document.querySelectorAll('details')).find(x => ((x.querySelector('summary') || { innerText: '' }).innerText || '').trim().startsWith('Mais opções')); if (d && d.open) d.querySelector('summary').click(); })()")
-    time.sleep(0.5)
+def campo_visivel(rotulo):
+    """O <label> com este texto esta na tela (largura e altura maiores que zero), sem clicar em nada."""
+    return bool(js("(() => { const l = Array.from(document.querySelectorAll('label')).find(x => x.innerText.replace('*', '').trim() === " + repr(rotulo) + "); if (!l) return false; const b = l.getBoundingClientRect(); return b.width > 0 && b.height > 0; })()"))
 
 
-def foco_dentro_de_mais_opcoes():
-    return bool(js("(() => { const d = Array.from(document.querySelectorAll('details')).find(x => ((x.querySelector('summary') || { innerText: '' }).innerText || '').trim().startsWith('Mais opções')); return !!d && d.contains(document.activeElement); })()"))
+def campos_a_vista(rotulos):
+    """Os rotulos que NAO estao visiveis (lista vazia = todos a vista)."""
+    return [r for r in rotulos if not campo_visivel(r)]
 
 
-def recusas_dentro_de_mais_opcoes():
-    """Texto de cada campo recusado (aria-invalid) dentro de 'Mais opções'."""
-    return js("(() => { const d = Array.from(document.querySelectorAll('details')).find(x => ((x.querySelector('summary') || { innerText: '' }).innerText || '').trim().startsWith('Mais opções')); if (!d) return []; return Array.from(d.querySelectorAll('[aria-invalid=true]')).map(el => (el.getAttribute('aria-describedby') || '').split(' ').map(i => (document.getElementById(i) || {}).innerText || '').join(' ').trim()); })()") or []
+def sem_secao_recolhida():
+    """Nao existe <details> no balcao: nada fica recolhido."""
+    return js("document.querySelectorAll('form details').length === 0")
 
 
 def teclas_junto():
@@ -206,8 +211,9 @@ tj = teclas_junto()
 print("   teclas junto dos campos:", tj)
 confere("as cinco teclas aparecem junto do campo (a partir de lg)", tj == ["cliente", "fechar", "pagamento", "produto", "vendedor"], tj)
 confere("a legenda do rodapé saiu", not legenda_do_rodape())
-mo = mais_opcoes()
-confere("'Mais opções' começa recolhido e sem nada: título 'Mais opções'", mo == ["Mais opções", False], mo)
+faltam = campos_a_vista(CAMPOS_A_VISTA)
+confere("desconto no total, frete, entrega, origem e orçamento nº estão à vista, sem clicar em nada", faltam == [], faltam)
+confere("nada no balcão fica recolhido (sem <details>)", sem_secao_recolhida() is True)
 confere("monta o item (1 kg)", montar_item("1"))
 confere("paga em dinheiro R$ 10,00", pagar_em_dinheiro("10"))
 
@@ -279,58 +285,44 @@ confere("e o cliente volta ao Consumidor final (não ao anterior, nem a vazio)",
 confere("e o vendedor volta vazio", marcado_do_vendedor() == [], vendedores())
 confere("o foco volta à busca", foco_na_busca(), foco())
 
-# --- 3. "Mais opções": título com o que está preenchido, e a recusa que a abre -------------
-passo("3. 'Mais opções': título com o preenchido, e recusa de campo recolhido abre a seção")
+# --- 3. Campos à vista: nada recolhido, e a recusa cai embaixo do campo --------------------
+passo("3. Frete, desconto, entrega, origem e orçamento à vista, e o frete preenchido sem abrir nada")
 abrir_vender(LOJA_A)
-confere("fechado e vazio, o título é 'Mais opções'", mais_opcoes() == ["Mais opções", False], mais_opcoes())
-confere("abre a seção", abrir_mais_opcoes() is True)
-confere("preenche o frete de R$ 30,00", preencher(FRETE_ROTULO, "30,00") == "freight_amount")
-mo = mais_opcoes()
-confere("com frete de R$ 30, o título é 'Mais opções (frete R$ 30,00)'", mo and mo[0] == "Mais opções (frete R$ 30,00)", mo)
-fechar_mais_opcoes()
-mo = mais_opcoes()
-confere("recolhida, a seção mantém o título com o frete", mo == ["Mais opções (frete R$ 30,00)", False], mo)
+faltam = campos_a_vista(CAMPOS_A_VISTA)
+confere("os campos estão à vista logo ao abrir", faltam == [], faltam)
+confere("nada no balcão fica recolhido (sem <details>)", sem_secao_recolhida() is True)
+confere("preenche o frete de R$ 30,00 sem clicar em nada antes", preencher(FRETE_ROTULO, "30,00") == "freight_amount")
+confere("o campo de frete mostra R$ 30,00", "30,00" in (js("(document.getElementById('freight_amount') || {}).value") or ""))
 
-passo("3b. Pedido para entrega marcado com a seção fechada: a recusa abre a seção, fica embaixo do campo e leva o foco")
+passo("3b. Pedido para entrega marcado sem escolher o endereço: a recusa fica embaixo do campo e leva o foco")
 abrir_vender(LOJA_A)
-confere("abre a seção", abrir_mais_opcoes() is True)
 confere("marca 'Pedido para entrega'", marcar("Pedido para entrega") is True)
-mo = mais_opcoes()
-confere("o título passa a dizer 'para entrega'", bool(mo) and "para entrega" in mo[0], mo)
-fechar_mais_opcoes()
-confere("a seção está recolhida antes de fechar a venda", (mais_opcoes() or [None, True])[1] is False, mais_opcoes())
 confere("monta o item", montar_item("1"))
 confere("paga em dinheiro R$ 10,00", pagar_em_dinheiro("10"))
 confere("escolhe o vendedor Ana", escolher("Vendedor", "Ana U3") is True)
 enviar_venda()
-abriu = esperar(lambda: (mais_opcoes() or [None, False])[1], 15)
-confere("a recusa abre 'Mais opções'", bool(abriu), mais_opcoes())
-recusas = esperar(recusas_dentro_de_mais_opcoes, 10)
-print("   recusas dentro de 'Mais opções':", recusas)
-confere("a recusa fica embaixo de um campo de dentro da seção, com texto", bool(recusas) and all(r and r != "invalido sem texto" for r in recusas), recusas)
-confere("o foco foi a um campo de dentro da seção", esperar(foco_dentro_de_mais_opcoes, 8), foco())
+recusa_entrega = esperar(lambda: js("Array.from(document.querySelectorAll('form [aria-invalid=true]')).map(el => (el.getAttribute('aria-describedby') || '').split(' ').map(i => (document.getElementById(i) || {}).innerText || '').join(' ').trim())"), 15)
+print("   recusas na tela:", recusa_entrega)
+confere("a recusa fica embaixo de um campo, com texto", bool(recusa_entrega) and all(r and r != "invalido sem texto" for r in recusa_entrega), recusa_entrega)
+confere("o foco foi a um campo recusado", js("!!document.activeElement && document.activeElement.getAttribute('aria-invalid') === 'true'") is True, foco())
 confere("a venda não saiu", not tem("Venda registrada"), texto_principal(200))
-foto("recusa-em-mais-opcoes-1280")
+foto("recusa-de-entrega-1280")
 
-passo("3c. Frete negativo com a seção fechada: a recusa também abre a seção")
+passo("3c. Frete negativo: a recusa fica embaixo do frete")
 abrir_vender(LOJA_A)
-confere("abre a seção", abrir_mais_opcoes() is True)
 preencher(FRETE_ROTULO, "-5,00")
 valor_frete = js("(document.getElementById('freight_amount') || {}).value")
 print("   o campo de frete ficou com:", repr(valor_frete))
-fechar_mais_opcoes()
 confere("monta o item", montar_item("1"))
 confere("paga em dinheiro R$ 10,00", pagar_em_dinheiro("10"))
 confere("escolhe o vendedor Ana", escolher("Vendedor", "Ana U3") is True)
 enviar_venda()
 time.sleep(3)
 if "-" in (valor_frete or ""):
-    abriu = esperar(lambda: (mais_opcoes() or [None, False])[1], 15)
-    confere("o frete negativo abre 'Mais opções'", bool(abriu), mais_opcoes())
-    confere("a recusa fica embaixo do frete", "frete" in (erro_do_campo(FRETE_ROTULO) or "").lower(), erro_do_campo(FRETE_ROTULO))
+    confere("a recusa fica embaixo do frete", "frete" in (esperar(lambda: erro_do_campo(FRETE_ROTULO), 15) or "").lower(), erro_do_campo(FRETE_ROTULO))
     confere("o foco foi ao campo do frete", foco().endswith("freight_amount"), foco())
 else:
-    print("   (o campo de frete não aceita sinal negativo: o 3c não se aplica, a recusa de dentro é a do 3b)")
+    print("   (o campo de frete não aceita sinal negativo: o 3c não se aplica)")
 
 # --- 4. Loja B: vendedor único e turno de ontem ----------------------------------------------
 passo("4. Loja B (um vendedor só, caixa aberto desde ontem 23h50)")
@@ -365,22 +357,18 @@ confere("clica em 'Novo atendimento'", js("(() => { const b = Array.from(documen
 confere("depois de 'Novo atendimento', o foco está na busca", foco_na_busca(), foco())
 confere("e o cliente é o Consumidor final", CONSUMIDOR in cliente_agora(), cliente_agora())
 
-passo("5b. Orçamento com frete, 'Faturar agora': a venda abre com 'Mais opções' aberto (achado do juiz)")
+passo("5b. Orçamento com frete, 'Faturar agora': a venda abre com o frete à vista (achado do juiz)")
 confere("monta o item do orçamento com frete", montar_item("1"))
 confere("escolhe o vendedor Ana", escolher("Vendedor", "Ana U3") is True)
-confere("abre a seção para o frete", abrir_mais_opcoes() is True)
 confere("preenche o frete de R$ 30,00 no orçamento", preencher(FRETE_ROTULO, "30,00") == "freight_amount")
-fechar_mais_opcoes()
-confere("a seção fica fechada antes de salvar", (mais_opcoes() or [None, None])[1] is False, mais_opcoes())
 confere("clica em 'Salvar orçamento'", js("(() => { const b = Array.from(document.querySelectorAll('button[type=submit]')).find(x => x.innerText.includes('Salvar orçamento')); if (!b) return false; b.click(); return true; })()") is True)
 confere("o orçamento com frete é salvo", bool(esperar(lambda: tem("salvo, válido até"), 40)), texto_principal(300))
 confere("clica em 'Faturar agora'", clicar("Faturar agora"))
 time.sleep(1.5)
-mo = mais_opcoes()
-confere("na venda faturada, 'Mais opções' já vem aberto com o frete no título", bool(mo) and mo[1] is True and "frete R$ 30,00" in mo[0], mo)
+confere("na venda faturada, o campo de frete está à vista com R$ 30,00", campo_visivel(FRETE_ROTULO) and "30,00" in (js("(document.getElementById('freight_amount') || {}).value") or ""), js("(document.getElementById('freight_amount') || {}).value"))
 
-# --- 6. Editar a venda com frete: 'Mais opções' já aberto ---------------------------------
-passo("6. Dono: editar a venda com frete abre 'Mais opções' já aberto")
+# --- 6. Editar a venda com frete: o frete já à vista ---------------------------------
+passo("6. Dono: editar a venda com frete mostra o frete à vista")
 entrar("dono")
 vs = (api("GET", "/api/v1/emporio/sales?limit=500") or {}).get("body", {}).get("data", [])
 com_frete = [x for x in vs if x.get("customer_name") == CLIENTE and abs(x.get("freight_amount", 0) - 30) < 0.005 and x.get("status") != "cancelada"]
@@ -390,8 +378,7 @@ confere("achou a venda de R$ 30 para a troca", len(sem_frete) >= 1, [x.get("id")
 if com_frete:
     ir("/emporio/vender?editar=" + com_frete[0]["id"])
     esperar(lambda: tem("Editando a venda"), 30)
-    mo = mais_opcoes()
-    confere("a edição abre 'Mais opções' já aberto, com o frete no título", bool(mo) and mo[1] is True and "frete R$ 30,00" in mo[0], mo)
+    confere("a edição mostra o campo de frete à vista, sem clicar em nada", campo_visivel(FRETE_ROTULO))
     confere("o campo de frete mostra R$ 30,00", "30,00" in (js("(document.getElementById('freight_amount') || {}).value") or ""), js("(document.getElementById('freight_amount') || {}).value"))
     foto("edicao-com-frete-1280")
 
@@ -407,7 +394,7 @@ if sem_frete:
     ordem = [r for r in rotulos if r in ("O que o cliente devolve", "Valor devolvido", "Cliente", "Pagamento", "Motivo da troca")]
     confere("a troca mostra, nesta ordem, devolução, valor, cliente, pagamento e motivo", ordem == ["O que o cliente devolve", "Valor devolvido", "Cliente", "Pagamento", "Motivo da troca"], rotulos)
     texto_painel = norm(js("document.querySelector('[role=dialog]').innerText") or "")
-    confere("a troca não ganhou 'Mais opções', frete, loja nem a faixa do caixa", all(x not in texto_painel for x in ("Mais opções", "Frete cobrado", "Caixa 1 aberto")) and "Loja" not in rotulos, rotulos)
+    confere("a troca não ganhou frete, loja nem a faixa do caixa", all(x not in texto_painel for x in ("Frete cobrado", "Caixa 1 aberto")) and "Loja" not in rotulos, rotulos)
     confere("o cliente da venda de origem vem escolhido", CLIENTE in norm(js("(document.querySelector('[role=dialog] [data-escolhido=cliente]') || { innerText: '' }).innerText")), texto_painel[:300])
     confere("informa 1 kg devolvido", preencher_aria("Quantidade devolvida de " + PRODUTO, "1") != "SEM CAMPO")
     time.sleep(0.8)

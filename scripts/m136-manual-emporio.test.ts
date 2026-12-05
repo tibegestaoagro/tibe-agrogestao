@@ -83,7 +83,7 @@ const FIGURAS_NOVAS = [
   "loja-do-topo",
   "inicio",
   "estatisticas-visao-geral",
-  "balcao-mais-opcoes",
+  "balcao-campos-a-vista",
   // Documento Mestre, Entrega 1.
   "centros-arvore",
   "centros-acoes",

@@ -229,7 +229,7 @@ export function ParteVendedor() {
           <>O Consumidor final não compra fiado nem paga em cheque: ao escolher essas formas de pagamento, a janela de clientes abre sozinha. Escolha o cliente de verdade ou, na janela, clique em <strong>Não achou? Cadastrar novo</strong>.</>,
           <>Se aparecer <strong>Cadastro incompleto</strong>, clique em <strong>Completar cadastro</strong>. A venda passa assim mesmo, mas o orçamento não.</>,
           <>O campo <strong>Vendedor</strong> já vem com o seu nome. Se outro colega atendeu o cliente, escolha o nome dele.</>,
-          <>Se a mercadoria vai sair da loja, abra <strong>Mais opções</strong>, marque <strong>Pedido para entrega</strong> e escolha o endereço. Veja <Link className="underline" href={`${B}/entrega`}>Pedido para entrega e romaneio</Link>.</>,
+          <>Se a mercadoria vai sair da loja, marque <strong>Pedido para entrega</strong> e escolha o endereço. Veja <Link className="underline" href={`${B}/entrega`}>Pedido para entrega e romaneio</Link>.</>,
           <>No fim, clique em <strong>Fechar a venda</strong>.</>,
         ]}
       />
@@ -252,7 +252,7 @@ export function ParteVendedor() {
       <Passos
         itens={[
           <>Em <strong>Vender</strong>, toque em <strong>Orçamento</strong>, no alto da tela.</>,
-          "Monte os itens como numa venda: produto e quantidade. O preço vem do cadastro e você não o digita. O desconto vai em Desconto (%) na linha ou em Desconto no total (R$), que fica em Mais opções, no mesmo limite da loja; acima dele, use Pedir autorização do gestor.",
+          "Monte os itens como numa venda: produto e quantidade. O preço vem do cadastro e você não o digita. O desconto vai em Desconto (%) na linha ou em Desconto no total (R$), que fica logo depois dos itens, no mesmo limite da loja; acima dele, use Pedir autorização do gestor.",
           "O cliente já começa como Consumidor final, para quem não quer se identificar. Para outro, clique em Trocar e busque pelo nome, pelo CPF ou CNPJ ou pelo pedaço do telefone. Para o orçamento bastam o nome e o telefone do cliente; o que falta para a venda aparece num aviso depois de salvar.",
           <>Clique em <strong>Salvar orçamento</strong>. Ele ganha um número e a data <strong>Válido até</strong>.</>,
           <>Imprima com <strong>Imprimir A4</strong> ou <strong>Imprimir cupom</strong> e entregue ao cliente.</>,
@@ -260,7 +260,7 @@ export function ParteVendedor() {
       />
       <p>
         O orçamento não tira do estoque nem reserva mercadoria. Quando o cliente voltar, fique em <strong>Venda</strong>,
-        abra <strong>Mais opções</strong>, digite o número em <strong>Orçamento nº</strong> e clique em <strong>Carregar</strong>. Os itens entram na venda.
+        digite o número em <strong>Orçamento nº</strong> e clique em <strong>Carregar</strong>. Os itens entram na venda.
         Dentro da validade, a venda mantém o preço e o desconto orçados. Depois da validade, vale o preço de hoje do
         cadastro. Na lista <Link className="underline" href={`${B}/orcamento`}>Orçamentos</Link> você busca pelo telefone,
         CPF, CNPJ, nome ou número.
@@ -353,7 +353,7 @@ export function ParteCaixa() {
       <Titulo>Faturar um orçamento</Titulo>
       <Passos
         itens={[
-          <>Em <strong>Vender</strong>, abra <strong>Mais opções</strong>, digite o número que está no papel do cliente em <strong>Orçamento nº</strong> e clique em <strong>Carregar</strong>.</>,
+          <>Em <strong>Vender</strong>, digite o número que está no papel do cliente em <strong>Orçamento nº</strong> e clique em <strong>Carregar</strong>.</>,
           "Os itens e o cliente entram na venda. O vendedor é o do orçamento: você não precisa escolher.",
           "Leia os avisos na faixa do orçamento: preço que mudou, orçamento vencido ou estoque que falta.",
           <>Escolha o pagamento e clique em <strong>Fechar a venda</strong>.</>,

@@ -150,7 +150,7 @@ async function main() {
 
   const cliente = await prisma.emporioCustomer.create({ data: { tenant_id, name: `${PREFIXO}Cliente` } });
 
-  // Duas vendas do Dono na loja B: uma com frete (a edicao abre "Mais opcoes" ja aberto) e outra para a troca.
+  // Duas vendas do Dono na loja B: uma com frete (a edicao abre com o frete preenchido) e outra para a troca.
   const rodada = Date.now();
   const vender = async (chave: string, qty: number, payments: unknown[], extra: Record<string, unknown> = {}) =>
     exigir(

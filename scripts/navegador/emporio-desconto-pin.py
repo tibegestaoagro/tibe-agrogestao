@@ -221,7 +221,6 @@ confere("a tela da venda mostra: Desconto autorizado por Dp Gestor", ("Desconto 
 passo("7. Desconto no total (R$ 10,00): passa e o papel mostra Desconto no total")
 abrir_balcao()
 adicionar("Dp Aru", ARUANA, 1, "1")
-confere("abre Mais opções (o desconto no total mora nela desde a onda 3)", abrir_mais_opcoes() is True)
 time.sleep(0.5)
 confere("digita o desconto no total", preencher("Desconto no total (R$, opcional)", "10,00") not in ("SEM ROTULO", "SEM CAMPO"))
 time.sleep(1)

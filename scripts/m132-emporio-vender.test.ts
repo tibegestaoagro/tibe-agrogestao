@@ -1,15 +1,10 @@
 import "./_env-local";
 import {
-  algoNasMaisOpcoes,
-  tituloDasMaisOpcoes,
-  CAMPOS_DAS_MAIS_OPCOES,
   faixaDoCaixa,
   vendedorQueVemEscolhido,
   vendedorPelaTecla,
   formaPedeClienteDeVerdade,
-  type MaisOpcoesPreenchidas,
 } from "@/lib/emporio/balcao-tela";
-import { reaisBr } from "@/lib/numero-br";
 
 /**
  * M132: Módulo 39 (Meu Empório), UX onda 3: as regras puras do Vender (`balcao-tela.ts`).
@@ -18,8 +13,6 @@ import { reaisBr } from "@/lib/numero-br";
  * Escrita só do plano `2026-11-26-emporio-ux-onda3-vender.md` (no histórico do git) (T2) e do
  * desenho §5.7, sem ler a implementação. Pura, sem banco.
  *
- * Seção 1: título e conteúdo de "Mais opções".
- * Seção 2: campos que vivem em "Mais opções".
  * Seção 3: faixa do caixa, com o fuso de São Paulo.
  * Seção 4: vendedor que vem escolhido.
  * Seção 5: vendedor pela tecla.
@@ -35,77 +28,7 @@ function check(nome: string, cond: boolean, detalhe?: string) {
   }
 }
 
-const vazio: MaisOpcoesPreenchidas = {
-  descontoNoTotalCent: 0,
-  freteCent: 0,
-  origem: "balcao",
-  paraEntrega: false,
-  franqueadoNome: null,
-  creditoDoFranqueadoCent: 0,
-  orcamentoNumero: null,
-};
-
 console.log("🐄 M132: as regras puras do Vender\n");
-
-console.log("1. Título e conteúdo de Mais opções");
-check("vazio: algoNasMaisOpcoes falso", algoNasMaisOpcoes(vazio) === false);
-check("vazio: título simples", tituloDasMaisOpcoes(vazio) === "Mais opções", tituloDasMaisOpcoes(vazio));
-const soFrete = { ...vazio, freteCent: 3000 };
-check("só frete: conta como algo", algoNasMaisOpcoes(soFrete) === true);
-check(
-  "só frete de R$ 30",
-  tituloDasMaisOpcoes(soFrete) === `Mais opções (frete ${reaisBr(30)})`,
-  tituloDasMaisOpcoes(soFrete),
-);
-const freteEntrega = { ...vazio, freteCent: 3000, paraEntrega: true };
-check(
-  "frete e entrega, na ordem",
-  tituloDasMaisOpcoes(freteEntrega) === `Mais opções (frete ${reaisBr(30)}, para entrega)`,
-  tituloDasMaisOpcoes(freteEntrega),
-);
-const tudo: MaisOpcoesPreenchidas = {
-  descontoNoTotalCent: 1050,
-  freteCent: 3000,
-  origem: "ecommerce",
-  paraEntrega: true,
-  franqueadoNome: "João",
-  creditoDoFranqueadoCent: 20000,
-  orcamentoNumero: "0042",
-};
-check(
-  "os sete preenchidos, na ordem exata",
-  tituloDasMaisOpcoes(tudo) ===
-    `Mais opções (desconto ${reaisBr(10.5)}, frete ${reaisBr(30)}, e-commerce, para entrega, franqueado João, crédito ${reaisBr(200)}, orçamento nº 0042)`,
-  tituloDasMaisOpcoes(tudo),
-);
-check("origem balcão não conta", algoNasMaisOpcoes({ ...vazio, origem: "balcao" }) === false);
-check("origem e-commerce conta", algoNasMaisOpcoes({ ...vazio, origem: "ecommerce" }) === true);
-check(
-  "só e-commerce no título",
-  tituloDasMaisOpcoes({ ...vazio, origem: "ecommerce" }) === "Mais opções (e-commerce)",
-);
-check("só desconto conta", algoNasMaisOpcoes({ ...vazio, descontoNoTotalCent: 500 }) === true);
-check("só orçamento conta", algoNasMaisOpcoes({ ...vazio, orcamentoNumero: "7" }) === true);
-check("só franqueado conta", algoNasMaisOpcoes({ ...vazio, franqueadoNome: "Ana" }) === true);
-check("só crédito conta", algoNasMaisOpcoes({ ...vazio, creditoDoFranqueadoCent: 100 }) === true);
-
-console.log("\n2. Campos de Mais opções");
-for (const c of [
-  "order_discount_amount",
-  "freight_amount",
-  "origin",
-  "for_delivery",
-  "franchisee_id",
-  "franchisee_credit",
-  "number",
-  "quote_id",
-]) {
-  check(`lista contém ${c}`, CAMPOS_DAS_MAIS_OPCOES.includes(c));
-}
-check(
-  "existe ao menos um campo delivery_*",
-  CAMPOS_DAS_MAIS_OPCOES.some((c) => c.startsWith("delivery_")),
-);
 
 console.log("\n3. Faixa do caixa");
 const SEP = " · ";

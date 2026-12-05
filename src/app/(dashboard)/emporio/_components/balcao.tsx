@@ -33,17 +33,9 @@ import {
 } from "./balcao-orcamento";
 import { CaixaDaOperacao } from "./caixa-da-operacao";
 import { ProvedorDasTeclas, TeclaDoAtalho, useAtalhosDoBalcao } from "./atalhos-do-balcao";
-import { BalcaoMaisOpcoes } from "./balcao-mais-opcoes";
 import { VendedorDoBalcao } from "./balcao-vendedor";
 import { FaixaDoCaixa } from "./balcao-faixa-do-caixa";
-import {
-  algoNasMaisOpcoes,
-  CAMPOS_DAS_MAIS_OPCOES,
-  formaPedeClienteDeVerdade,
-  tituloDasMaisOpcoes,
-  vendedorQueVemEscolhido,
-  type MaisOpcoesPreenchidas,
-} from "@/lib/emporio/balcao-tela";
+import { formaPedeClienteDeVerdade, vendedorQueVemEscolhido } from "@/lib/emporio/balcao-tela";
 import type { AcaoDeAtalho } from "@/lib/emporio/atalhos";
 import {
   AVISO_SEM_ESCOLHA,
@@ -74,7 +66,7 @@ import {
  *
  * Não é um `FormSheet`: o balcão é uma PÁGINA, e abrir um painel lateral por
  * cima de um balcão que já ocupa a tela só adicionaria um toque a cada venda.
- * Os campos (os blocos de `venda-campos*.tsx`, montados aqui em duas colunas) vivem no kit (`Field`), a recusa do servidor cai
+ * Os campos (os blocos de `venda-campos*.tsx`, montados aqui numa coluna só, todos à vista) vivem no kit (`Field`), a recusa do servidor cai
  * embaixo do campo certo pelo `useErrosDeFormulario`, e o foco vai para o
  * primeiro campo recusado, como no `FormSheet`.
  *
@@ -92,22 +84,17 @@ import {
  * entra na assinatura da chave: mudar a marca ou o endereço é outra operação.
  */
 
-/**
- * A ordem VISUAL do balcão: o caixa no topo, os produtos à esquerda, a coluna da direita de cima para
- * baixo, e "Mais opções" por último (os campos dela, na ordem de `CAMPOS_DAS_MAIS_OPCOES`).
- */
+/** A ordem VISUAL do balcão: o caixa no topo e, no cartão, os campos de cima para baixo. */
 const ORDEM = [
   "cash_register_id",
+  "establishment_id",
+  "number",
+  "quote_id",
   "items",
   "discount_authorization",
-  "establishment_id",
+  "order_discount_amount",
   "customer_id",
   "seller_user_id",
-  "payments",
-  "acquirer_id",
-  "order_discount_amount",
-  "freight_amount",
-  "origin",
   "for_delivery",
   "delivery_address_kind",
   "delivery_zip",
@@ -117,10 +104,12 @@ const ORDEM = [
   "delivery_district",
   "delivery_city",
   "delivery_state",
+  "freight_amount",
+  "origin",
   "franchisee_id",
   "franchisee_credit",
-  "number",
-  "quote_id",
+  "payments",
+  "acquirer_id",
   "notes",
 ] as const;
 
@@ -251,7 +240,6 @@ export function Balcao({
   const [modo, setModo] = useState<ModoDoBalcao>(refazer ? "orcamento" : "venda");
   // O orçamento posto na Venda para faturar: o envio leva `quote_id`.
   const [orcamento, setOrcamento] = useState<OrcamentoView | null>(orcamentoInicial);
-  const [orcamentosCarregados, setOrcamentosCarregados] = useState(0);
   const [notas, setNotas] = useState(edicao?.venda.notes ?? refazer?.orcamento.notes ?? "");
   const [orcamentoSalvo, setOrcamentoSalvo] = useState<OrcamentoView | null>(null);
   const [pedido, setPedido] = useState<PedidoParaEntregaValor>(() =>
@@ -363,24 +351,6 @@ export function Balcao({
         ? "Salvar a venda nova"
         : "Fechar a venda";
 
-  // "Mais opções": o que está preenchido lá dentro dá o título, e uma recusa de campo de dentro a abre.
-  // O orçamento já carregado tem o campo dele fora da seção (na coluna), então a recusa dele não a abre.
-  const maisOpcoes: MaisOpcoesPreenchidas = {
-    descontoNoTotalCent: v.descontoNoTotalCent,
-    freteCent: v.freteCent,
-    origem: modo === "venda" ? v.origem : "balcao",
-    paraEntrega: pedido.for_delivery,
-    franqueadoNome: v.franqueadoId
-      ? (franqueadosDaTela.find((f) => f.id === v.franqueadoId)?.name ?? "Franqueado")
-      : null,
-    creditoDoFranqueadoCent: v.creditoCent,
-    orcamentoNumero: modo === "venda" && orcamento ? orcamento.numero : null,
-  };
-  const errosPorNome: Record<string, string | undefined> = err.erros;
-  const recusaEmMaisOpcoes = CAMPOS_DAS_MAIS_OPCOES.some(
-    (c) => !!errosPorNome[c] && !(c === "quote_id" && orcamento),
-  );
-
   // A busca de produto é onde o balcão começa.
   useEffect(focarBusca, []);
 
@@ -420,7 +390,6 @@ export function Balcao({
     v.carregarOrcamento(carga);
     setPedido(carga.pedido);
     setOrcamento(q);
-    setOrcamentosCarregados((n) => n + 1);
     setVendedorEscolhido("");
     setModo("venda");
     setResumo(null);
@@ -637,8 +606,7 @@ export function Balcao({
 
   const lojasDaTela =
     refazer?.tipo === "editar" ? lojas.filter((l) => l.id === refazer.orcamento.establishment_id) : lojas;
-  // O orçamento a faturar tem dois lugares: carregado, fica na coluna (é o que se está faturando);
-  // ainda por carregar, o campo do número fica em "Mais opções".
+  // O orçamento a faturar: o campo do número, ou o bloco do orçamento carregado, logo abaixo da loja.
   const orcamentoNaVenda = (
     <OrcamentoNaVenda
       loja={loja}
@@ -895,293 +863,279 @@ export function Balcao({
           </Field>
         )}
 
-        {/* Duas colunas a partir de `lg`; abaixo, uma só (produtos, depois a coluna da direita). */}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
-          <div className="space-y-5 rounded-lg border border-borda bg-superficie p-4 shadow-sm">
-            <CamposDosItens
-              v={v}
-              produtos={produtos}
-              erros={err.erros}
-              idDe={err.idDe}
-              limpar={err.limparCampo}
-              teclaDaBusca={<TeclaDoAtalho acao="produto" />}
-            />
+        {/* Uma coluna só, com todos os campos à vista, de cima para baixo. */}
+        <div className="space-y-5 rounded-lg border border-borda bg-superficie p-4 shadow-sm">
+          <CampoDaLoja
+            v={v}
+            lojas={lojasDaTela}
+            erros={err.erros}
+            idDe={err.idDe}
+            limpar={err.limparCampo}
+            aoEscolherLoja={lembrarLoja}
+          />
 
-            {/* A autorização fica fora de "Mais opções": o desconto de item também a pede. */}
-            <CampoDaAutorizacao
-              v={v}
-              erros={err.erros}
-              idDe={err.idDe}
-              limpar={err.limparCampo}
-              autorizacaoHerdada={
-                !!orcamento?.discount_authorized_by_user_id || !!edicao?.venda.discount_authorized_by_user_id
+          {modo === "venda" && orcamentoNaVenda}
+
+          <CamposDosItens
+            v={v}
+            produtos={produtos}
+            erros={err.erros}
+            idDe={err.idDe}
+            limpar={err.limparCampo}
+            teclaDaBusca={<TeclaDoAtalho acao="produto" />}
+          />
+
+          {/* A autorização vem logo depois dos itens: o desconto de item também a pede. */}
+          <CampoDaAutorizacao
+            v={v}
+            erros={err.erros}
+            idDe={err.idDe}
+            limpar={err.limparCampo}
+            autorizacaoHerdada={
+              !!orcamento?.discount_authorized_by_user_id || !!edicao?.venda.discount_authorized_by_user_id
+            }
+          />
+
+          <CampoDoDescontoNoTotal v={v} erros={err.erros} idDe={err.idDe} limpar={err.limparCampo} />
+
+          {v.linhas.length > 0 && v.descontoNoTotalCent > 0 && (
+            <p className="rounded-lg bg-superficie-afundada px-3 py-2 text-sm text-texto-secundario" aria-live="polite">
+              Itens {reaisBr(v.somaItensCent / 100)}, desconto {reaisBr(v.descontoNoTotalCent / 100)}, total{" "}
+              <strong className="text-texto">{reaisBr(v.totalCent / 100)}</strong>
+            </p>
+          )}
+
+          {v.descontoCent > 0 && (
+            <p className="rounded-lg bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
+              Desconto total: {reaisBr(v.descontoCent / 100)} ({pctBr(Math.round(v.descontoPct * 100) / 100)} sobre o
+              preço sugerido).
+            </p>
+          )}
+
+          <CampoDoCliente
+            v={v}
+            consumidorFinal={consumidorFinal}
+            erros={err.erros}
+            idDe={err.idDe}
+            limpar={err.limparCampo}
+            permitirCadastro
+            avisoDoCliente={pedido.for_delivery && modo === "venda" ? faltaDoPedido : null}
+            clienteTravado={modo === "venda" && (!!orcamento || !!edicao?.venda.quote)}
+            aoEscolherCliente={(c) => {
+              // Trocar o cliente limpa a escolha do endereço e mantém a marca.
+              if (c.id !== v.cliente?.id) {
+                setPedido((p) => ({ ...p, delivery_address_kind: "" }));
+                err.limparCampo("delivery_address_kind");
               }
-            />
+              setEscolhaDoCliente((n) => n + 1);
+            }}
+            pedirTroca={precisaDeClienteDeVerdade ? pedirTroca : null}
+            teclaDoCliente={<TeclaDoAtalho acao="cliente" />}
+          />
 
-            {v.linhas.length > 0 && v.descontoNoTotalCent > 0 && (
-              <p className="rounded-lg bg-superficie-afundada px-3 py-2 text-sm text-texto-secundario" aria-live="polite">
-                Itens {reaisBr(v.somaItensCent / 100)}, desconto {reaisBr(v.descontoNoTotalCent / 100)}, total{" "}
-                <strong className="text-texto">{reaisBr(v.totalCent / 100)}</strong>
-              </p>
-            )}
-
-            {v.descontoCent > 0 && (
-              <p className="rounded-lg bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
-                Desconto total: {reaisBr(v.descontoCent / 100)} ({pctBr(Math.round(v.descontoPct * 100) / 100)} sobre o
-                preço sugerido).
-              </p>
-            )}
-          </div>
-
-          {/* Abaixo de `lg` o wrapper some (`contents`): o cartão e a barra do total viram itens da grade, e a barra gruda no rodapé da tela toda. */}
-          <div className="contents lg:flex lg:flex-col lg:gap-4">
-            <div className="space-y-5 rounded-lg border border-borda bg-superficie p-4 shadow-sm">
-              <CampoDaLoja
-                v={v}
-                lojas={lojasDaTela}
-                erros={err.erros}
-                idDe={err.idDe}
-                limpar={err.limparCampo}
-                aoEscolherLoja={lembrarLoja}
-              />
-
-              {modo === "venda" && orcamento && orcamentoNaVenda}
-
-              <CampoDoCliente
-                v={v}
-                consumidorFinal={consumidorFinal}
-                erros={err.erros}
-                idDe={err.idDe}
-                limpar={err.limparCampo}
-                permitirCadastro
-                avisoDoCliente={pedido.for_delivery && modo === "venda" ? faltaDoPedido : null}
-                clienteTravado={modo === "venda" && (!!orcamento || !!edicao?.venda.quote)}
-                aoEscolherCliente={(c) => {
-                  // Trocar o cliente limpa a escolha do endereço e mantém a marca.
-                  if (c.id !== v.cliente?.id) {
-                    setPedido((p) => ({ ...p, delivery_address_kind: "" }));
-                    err.limparCampo("delivery_address_kind");
-                  }
-                  setEscolhaDoCliente((n) => n + 1);
-                }}
-                pedirTroca={precisaDeClienteDeVerdade ? pedirTroca : null}
-                teclaDoCliente={<TeclaDoAtalho acao="cliente" />}
-              />
-
-              {loja !== "" && (
-                <div className="relative">
-                  <TeclaDoAtalho acao="vendedor" className="absolute right-0 top-0" />
-                  <Field
-                    label="Vendedor"
-                    required={ehCaixa && !vendedorTravado}
-                    id={err.idDe("seller_user_id")}
-                    error={err.erros.seller_user_id}
-                    hint={
-                      vendedorTravado
-                        ? "O vendedor do orçamento."
-                        : vendedores.length === 0
-                          ? "Nenhum vendedor vinculado a esta loja."
-                          : undefined
-                    }
-                  >
-                    {({ id, ...aria }) =>
-                      vendedorTravado ? (
-                        <p id={id} tabIndex={-1} {...aria} className="text-sm font-medium text-texto">
-                          {orcamento?.seller_name ?? "Sem vendedor no orçamento"}
-                        </p>
-                      ) : ehCaixa ? (
-                        <VendedorDoBalcao
-                          id={id}
-                          aria={aria}
-                          vendedores={vendedores}
-                          valor={vendedor}
-                          aoEscolher={(escolhido) => {
-                            setVendedorEscolhido(escolhido);
-                            err.limparCampo("seller_user_id");
-                          }}
-                        />
-                      ) : (
-                        <Select
-                          value={vendedor}
-                          onValueChange={(valor) => {
-                            // O Radix dispara "" quando o valor some da lista: nunca é escolha de ninguém.
-                            if (valor === "") return;
-                            setVendedorEscolhido(valor);
-                            err.limparCampo("seller_user_id");
-                          }}
-                        >
-                          <SelectTrigger id={id} {...aria}>
-                            <SelectValue placeholder="Escolha o vendedor" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {vendedores.map((u) => (
-                              <SelectItem key={u.id} value={u.id}>
-                                {u.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )
-                    }
-                  </Field>
-                </div>
-              )}
-
-              {modo === "orcamento" ? (
-                <ResumoDoOrcamentoNaTela v={v} />
-              ) : (
-                <>
-                  <CampoDoPagamento
-                    v={v}
-                    erros={err.erros}
-                    idDe={err.idDe}
-                    limpar={err.limparCampo}
-                    creditoDoFiado={creditoDoFiado}
-                    aoAdicionarForma={(kind) => {
-                      // A linha entra normalmente; com o Consumidor final, a janela pede o cliente de verdade.
-                      if (!formaPedeClienteDeVerdade(kind) || !v.cliente?.fixed) return;
-                      setPedirTroca((p) => ({
-                        n: (p?.n ?? 0) + 1,
-                        motivo: `${FORMA_ROTULO[kind]} precisa do cliente de verdade: escolha quem paga.`,
-                      }));
-                    }}
-                    teclaDoPagamento={<TeclaDoAtalho acao="pagamento" className="absolute right-0 top-0" />}
-                  />
-                  {recusaDeCredito && err.erros.payments && v.cliente && (
-                    <p className="text-sm text-texto-secundario">
-                      {/* Em outra aba: a venda montada vive só no estado do balcão e se perderia na navegação. */}
-                      <Link
-                        href={`/emporio/clientes/${v.cliente.id}`}
-                        target="_blank"
-                        rel="noopener"
-                        className="font-medium text-texto-marca hover:underline"
-                      >
-                        Abrir a ficha do cliente para o gestor liberar
-                      </Link>{" "}
-                      (abre em outra aba; a venda fica aqui). Ou troque a forma de pagamento.
-                    </p>
-                  )}
-                </>
-              )}
-
-              <BalcaoMaisOpcoes
-                titulo={tituloDasMaisOpcoes(maisOpcoes)}
-                abertoDeInicio={algoNasMaisOpcoes(maisOpcoes) && !!(edicao || refazer || orcamentoInicial)}
-                temRecusa={recusaEmMaisOpcoes}
-                recusa={err.tentativa}
-                carga={orcamentosCarregados}
-                algoPreenchido={algoNasMaisOpcoes(maisOpcoes)}
+          {loja !== "" && (
+            <div className="relative">
+              <TeclaDoAtalho acao="vendedor" className="absolute right-0 top-0" />
+              <Field
+                label="Vendedor"
+                required={ehCaixa && !vendedorTravado}
+                id={err.idDe("seller_user_id")}
+                error={err.erros.seller_user_id}
+                hint={
+                  vendedorTravado
+                    ? "O vendedor do orçamento."
+                    : vendedores.length === 0
+                      ? "Nenhum vendedor vinculado a esta loja."
+                      : undefined
+                }
               >
-                <CampoDoDescontoNoTotal v={v} erros={err.erros} idDe={err.idDe} limpar={err.limparCampo} />
-                <CamposDoFrete
-                  v={v}
-                  erros={err.erros}
-                  idDe={err.idDe}
-                  limpar={err.limparCampo}
-                  comOrigem={modo === "venda"}
-                />
-                <PedidoParaEntregaCampos
-                  key={escolhaDoCliente}
-                  valor={pedido}
-                  aoMudar={setPedido}
-                  customerId={v.cliente?.id ?? null}
-                  erros={err.erros}
-                  idDe={err.idDe}
-                  limpar={err.limparCampo}
-                  aoVerFalta={setFaltaDoPedido}
-                  opcional={modo === "orcamento"}
-                />
-                <FranquiaCampos
-                  v={v}
-                  franqueados={franqueadosDaTela}
-                  erros={err.erros}
-                  idDe={err.idDe}
-                  limpar={err.limparCampo}
-                />
-                {modo === "venda" && !orcamento && orcamentoNaVenda}
-              </BalcaoMaisOpcoes>
-
-              {modo === "orcamento" && (
-                <ObservacaoDoOrcamento
-                  id={err.idDe("notes")}
-                  valor={notas}
-                  erro={err.erros.notes}
-                  aoMudar={(valor) => {
-                    setNotas(valor);
-                    err.limparCampo("notes");
-                  }}
-                />
-              )}
+                {({ id, ...aria }) =>
+                  vendedorTravado ? (
+                    <p id={id} tabIndex={-1} {...aria} className="text-sm font-medium text-texto">
+                      {orcamento?.seller_name ?? "Sem vendedor no orçamento"}
+                    </p>
+                  ) : ehCaixa ? (
+                    <VendedorDoBalcao
+                      id={id}
+                      aria={aria}
+                      vendedores={vendedores}
+                      valor={vendedor}
+                      aoEscolher={(escolhido) => {
+                        setVendedorEscolhido(escolhido);
+                        err.limparCampo("seller_user_id");
+                      }}
+                    />
+                  ) : (
+                    <Select
+                      value={vendedor}
+                      onValueChange={(valor) => {
+                        // O Radix dispara "" quando o valor some da lista: nunca é escolha de ninguém.
+                        if (valor === "") return;
+                        setVendedorEscolhido(valor);
+                        err.limparCampo("seller_user_id");
+                      }}
+                    >
+                      <SelectTrigger id={id} {...aria}>
+                        <SelectValue placeholder="Escolha o vendedor" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {vendedores.map((u) => (
+                          <SelectItem key={u.id} value={u.id}>
+                            {u.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )
+                }
+              </Field>
             </div>
+          )}
 
-            <div className="sticky bottom-0 z-10 space-y-2 border-t border-borda bg-superficie px-4 py-3 shadow-sm lg:rounded-lg lg:border">
-              {err.global && (
-                <p role="alert" className="rounded-md bg-perigo-suave px-3 py-2 text-sm text-perigo-tinta">
-                  {err.global}
+          <PedidoParaEntregaCampos
+            key={escolhaDoCliente}
+            valor={pedido}
+            aoMudar={setPedido}
+            customerId={v.cliente?.id ?? null}
+            erros={err.erros}
+            idDe={err.idDe}
+            limpar={err.limparCampo}
+            aoVerFalta={setFaltaDoPedido}
+            opcional={modo === "orcamento"}
+          />
+
+          <CamposDoFrete
+            v={v}
+            erros={err.erros}
+            idDe={err.idDe}
+            limpar={err.limparCampo}
+            comOrigem={modo === "venda"}
+          />
+
+          <FranquiaCampos
+            v={v}
+            franqueados={franqueadosDaTela}
+            erros={err.erros}
+            idDe={err.idDe}
+            limpar={err.limparCampo}
+          />
+
+          {modo === "orcamento" ? (
+            <ResumoDoOrcamentoNaTela v={v} />
+          ) : (
+            <>
+              <CampoDoPagamento
+                v={v}
+                erros={err.erros}
+                idDe={err.idDe}
+                limpar={err.limparCampo}
+                creditoDoFiado={creditoDoFiado}
+                aoAdicionarForma={(kind) => {
+                  // A linha entra normalmente; com o Consumidor final, a janela pede o cliente de verdade.
+                  if (!formaPedeClienteDeVerdade(kind) || !v.cliente?.fixed) return;
+                  setPedirTroca((p) => ({
+                    n: (p?.n ?? 0) + 1,
+                    motivo: `${FORMA_ROTULO[kind]} precisa do cliente de verdade: escolha quem paga.`,
+                  }));
+                }}
+                teclaDoPagamento={<TeclaDoAtalho acao="pagamento" className="absolute right-0 top-0" />}
+              />
+              {recusaDeCredito && err.erros.payments && v.cliente && (
+                <p className="text-sm text-texto-secundario">
+                  {/* Em outra aba: a venda montada vive só no estado do balcão e se perderia na navegação. */}
+                  <Link
+                    href={`/emporio/clientes/${v.cliente.id}`}
+                    target="_blank"
+                    rel="noopener"
+                    className="font-medium text-texto-marca hover:underline"
+                  >
+                    Abrir a ficha do cliente para o gestor liberar
+                  </Link>{" "}
+                  (abre em outra aba; a venda fica aqui). Ou troque a forma de pagamento.
                 </p>
               )}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs text-texto-secundario">
-                    {modo === "orcamento"
-                      ? "Total do orçamento"
-                      : v.freteCent > 0 || v.creditoCent > 0
-                        ? "Total a pagar"
-                        : "Total da venda"}
-                  </p>
-                  <p className="text-xl font-semibold text-texto">
-                    {reaisBr((v.totalCent + v.freteCent + v.creditoCent) / 100)}
-                  </p>
-                  {v.freteCent > 0 && (
-                    <p className="text-xs text-texto-secundario">
-                      Itens {reaisBr(v.totalCent / 100)} + frete {reaisBr(v.freteCent / 100)}
-                    </p>
-                  )}
-                  {v.creditoCent > 0 && (
-                    <p className="text-xs text-texto-secundario">
-                      Crédito do franqueado {reaisBr(v.creditoCent / 100)} (fora do faturamento)
-                    </p>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  {modo === "orcamento" ? (
-                    <>
-                      {/* Faturar sem salvar: passa o carrinho para a Venda, sem `quote_id`. */}
-                      {!refazer && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="lg"
-                          disabled={enviando}
-                          onClick={() => mudarModo("venda")}
-                        >
-                          Faturar
-                        </Button>
-                      )}
-                      <Button type="submit" data-atalho="fechar" size="lg" disabled={enviando} className="min-w-40">
-                        {enviando ? "Salvando..." : rotuloDoFechar}
-                      </Button>
-                    </>
-                  ) : (
+            </>
+          )}
+
+          {modo === "orcamento" && (
+            <ObservacaoDoOrcamento
+              id={err.idDe("notes")}
+              valor={notas}
+              erro={err.erros.notes}
+              aoMudar={(valor) => {
+                setNotas(valor);
+                err.limparCampo("notes");
+              }}
+            />
+          )}
+        </div>
+
+        <div className="sticky bottom-0 z-10 space-y-2 border-t border-borda bg-superficie px-4 py-3 shadow-sm lg:rounded-lg lg:border">
+          {err.global && (
+            <p role="alert" className="rounded-md bg-perigo-suave px-3 py-2 text-sm text-perigo-tinta">
+              {err.global}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-texto-secundario">
+                {modo === "orcamento"
+                  ? "Total do orçamento"
+                  : v.freteCent > 0 || v.creditoCent > 0
+                    ? "Total a pagar"
+                    : "Total da venda"}
+              </p>
+              <p className="text-xl font-semibold text-texto">
+                {reaisBr((v.totalCent + v.freteCent + v.creditoCent) / 100)}
+              </p>
+              {v.freteCent > 0 && (
+                <p className="text-xs text-texto-secundario">
+                  Itens {reaisBr(v.totalCent / 100)} + frete {reaisBr(v.freteCent / 100)}
+                </p>
+              )}
+              {v.creditoCent > 0 && (
+                <p className="text-xs text-texto-secundario">
+                  Crédito do franqueado {reaisBr(v.creditoCent / 100)} (fora do faturamento)
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {modo === "orcamento" ? (
+                <>
+                  {/* Faturar sem salvar: passa o carrinho para a Venda, sem `quote_id`. */}
+                  {!refazer && (
                     <Button
-                      type="submit"
-                      data-atalho="fechar"
+                      type="button"
+                      variant="outline"
                       size="lg"
-                      disabled={enviando || v.cartaoIncompleto}
-                      className="min-w-40"
+                      disabled={enviando}
+                      onClick={() => mudarModo("venda")}
                     >
-                      {enviando
-                        ? edicao
-                          ? "Salvando..."
-                          : "Registrando..."
-                        : edicao
-                          ? "Salvar a venda nova"
-                          : "Fechar a venda"}
+                      Faturar
                     </Button>
                   )}
-                  <TeclaDoAtalho acao="fechar" />
-                </div>
-              </div>
+                  <Button type="submit" data-atalho="fechar" size="lg" disabled={enviando} className="min-w-40">
+                    {enviando ? "Salvando..." : rotuloDoFechar}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  type="submit"
+                  data-atalho="fechar"
+                  size="lg"
+                  disabled={enviando || v.cartaoIncompleto}
+                  className="min-w-40"
+                >
+                  {enviando
+                    ? edicao
+                      ? "Salvando..."
+                      : "Registrando..."
+                    : edicao
+                      ? "Salvar a venda nova"
+                      : "Fechar a venda"}
+                </Button>
+              )}
+              <TeclaDoAtalho acao="fechar" />
             </div>
           </div>
         </div>

@@ -284,8 +284,8 @@ export function ParteDeOrcamento() {
           <>Abra <strong>Vender</strong> e toque em <strong>Orçamento</strong>, no alto da tela.</>,
           <>Busque os produtos e ajuste a quantidade, como numa venda. O preço vem do cadastro da loja e não se digita; produto sem preço na loja não entra. O desconto é o mesmo da venda: <strong>Desconto (%)</strong> em cada linha e <strong>Desconto no total (R$)</strong> para o orçamento inteiro, até o limite da loja. Acima dele, <strong>Pedir autorização do gestor</strong>: o gestor digita o PIN, e a autorização vale 15 minutos, naquela loja, até aquele percentual. Um item cadastrado com preço R$ 0,00 sai como <strong>Brinde</strong>.</>,
           <>O campo <strong>Cliente</strong> já começa em <strong>Consumidor final</strong>, que vale para o orçamento. Para outro cliente, clique em <strong>Trocar</strong> e busque pelo nome, pelo CPF ou CNPJ, ou por um pedaço do telefone. Para o orçamento bastam o nome e o telefone do cliente, de pessoa física ou jurídica: o CPF, o CNPJ e o endereço só são cobrados ao fechar a venda. Para um cliente novo, clique em <strong>Não achou? Cadastrar novo</strong>, na janela.</>,
-          <>Se o orçamento é de um franqueado, abra <strong>Mais opções</strong>, escolha o <strong>Franqueado (opcional)</strong> e digite o <strong>Crédito do franqueado (R$)</strong>. O papel do orçamento já sai com o crédito repartido nos itens, e a venda, ao faturar, nasce com os dois.</>,
-          <>Se vai ter entrega cobrada, em <strong>Mais opções</strong>, digite o <strong>Frete cobrado do cliente (opcional)</strong>. O papel do orçamento mostra o frete numa linha própria e o total com ele, e a venda, ao faturar, já nasce com o frete. O frete não entra no faturamento da loja.</>,
+          <>Se o orçamento é de um franqueado, escolha o <strong>Franqueado (opcional)</strong> e digite o <strong>Crédito do franqueado (R$)</strong>. O papel do orçamento já sai com o crédito repartido nos itens, e a venda, ao faturar, nasce com os dois.</>,
+          <>Se vai ter entrega cobrada, digite o <strong>Frete cobrado do cliente (opcional)</strong>. O papel do orçamento mostra o frete numa linha própria e o total com ele, e a venda, ao faturar, já nasce com o frete. O frete não entra no faturamento da loja.</>,
           <>Se quiser, escreva uma <strong>Observação</strong>.</>,
           <>Confira o <strong>Vendedor</strong>. Ele já vem com o seu nome. Se você é Caixa, escolha quem atendeu.</>,
           <>Clique em <strong>Salvar orçamento</strong>. O quadro verde mostra o número e a data até quando ele vale (<strong>válido até</strong>); vale até o fim desse dia. Se o cadastro do cliente ainda não tem o que a venda pede, um aviso amarelo (<strong>Antes de fechar a venda, complete o cadastro</strong>, ou <strong>Finalize os dados de entrega</strong>) lista o que falta, como o CPF e o endereço de entrega: o orçamento já está salvo, e o cadastro se completa na hora de vender.</>,
@@ -330,7 +330,7 @@ export function ParteDeOrcamento() {
       <Tarefa
         paraQueServe="Transformar o orçamento em venda quando o cliente volta."
         passos={[
-          <>Em <strong>Vender</strong>, fique em <strong>Venda</strong> e confira a loja. Abra <strong>Mais opções</strong>, digite o número do papel em <strong>Orçamento nº</strong> e clique em <strong>Carregar</strong>. Quem vê a lista também pode abrir o orçamento em <strong>Orçamentos</strong> e clicar em <strong>Faturar</strong>.</>,
+          <>Em <strong>Vender</strong>, fique em <strong>Venda</strong> e confira a loja. Digite o número do papel em <strong>Orçamento nº</strong> e clique em <strong>Carregar</strong>. Quem vê a lista também pode abrir o orçamento em <strong>Orçamentos</strong> e clicar em <strong>Faturar</strong>.</>,
           <>A faixa <strong>Faturando o orçamento nº</strong> mostra o cliente, o vendedor e a validade. Os itens e o cliente entram na venda.</>,
           "Leia os avisos da faixa, se houver: o preço que mudou, o orçamento vencido e o estoque que falta.",
           <>O <strong>Vendedor</strong> é o do orçamento. Ninguém precisa escolher.</>,
@@ -405,7 +405,7 @@ export function ParteDeEntrega() {
         paraQueServe="Dizer, na venda ou no orçamento, que a mercadoria vai sair da loja até o cliente, e para onde. Sem a marca, o pedido é retirada no balcão."
         passos={[
           <>Em <strong>Vender</strong>, monte a venda (ou toque em <strong>Orçamento</strong>) e clique em <strong>Trocar</strong> para escolher o cliente. Para entrega o cliente precisa ser de verdade: o <strong>Consumidor final</strong>, que já vem no campo, não vale.</>,
-          <>Abra <strong>Mais opções</strong> e marque <strong>Pedido para entrega</strong>. Aparece o campo <strong>Endereço de entrega</strong>.</>,
+          <>Marque <strong>Pedido para entrega</strong>. Aparece o campo <strong>Endereço de entrega</strong>.</>,
           <>Escolha um dos três endereços: <strong>Endereço principal</strong> (o do cadastro), <strong>Endereço de entrega do cadastro</strong> (só aparece se o cliente tem um) ou <strong>Outro endereço (só para este pedido)</strong>.</>,
           <>No <strong>Outro endereço</strong>, preencha <strong>CEP</strong>, <strong>Rua</strong>, <strong>Número</strong>, <strong>Bairro</strong>, <strong>Cidade</strong> e <strong>UF</strong>. O <strong>Complemento</strong> é opcional. Esse endereço vale só para este pedido: o cadastro do cliente não muda.</>,
           <>Se o cliente não tem o CPF ou o endereço no cadastro, a tela diz o que falta e mostra <strong>Completar cadastro</strong>. Clique, preencha e salve ali mesmo: o que você já montou na venda fica.</>,
@@ -645,7 +645,7 @@ export function ParteDeFranqueados() {
       <Tarefa
         paraQueServe="Registrar quanto o franqueado ganha numa venda, sem sujar o faturamento da loja."
         passos={[
-          <>No balcão, monte a venda, abra <strong>Mais opções</strong> e escolha o <strong>Franqueado (opcional)</strong>. Só um por venda.</>,
+          <>No balcão, monte a venda e escolha o <strong>Franqueado (opcional)</strong>. Só um por venda.</>,
           <>Digite o <strong>Crédito do franqueado (R$)</strong>. Ele soma ao total: o cliente paga os itens, mais o frete, se houver, mais o crédito.</>,
           <>Feche a venda. O crédito fica fora do faturamento, do custo e da margem, e entra no saldo do franqueado.</>,
           <>O <strong>Orçamento</strong> também aceita franqueado e crédito. Ao faturar, a venda já nasce com os dois.</>,

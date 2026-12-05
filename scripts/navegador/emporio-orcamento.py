@@ -113,7 +113,6 @@ def adicionar(produto, busca, quantidade, n):
 
 
 def carregar_orcamento(numero):
-    confere("abre Mais opções (o número do orçamento a faturar mora nela desde a onda 3 da UX)", abrir_mais_opcoes() is True)
     confere("o campo Orçamento nº existe", preencher("Orçamento nº", numero) not in ("SEM ROTULO", "SEM CAMPO"))
     confere("clica em Carregar", clicar("Carregar"))
     return esperar(lambda: tem("Faturando o orçamento nº"), 30)
@@ -205,7 +204,6 @@ definir_preco(ESCASSO, 8)
 
 entrar("caixa")
 abrir_balcao()
-confere("abre Mais opções (o número do orçamento a faturar mora nela desde a onda 3 da UX)", abrir_mais_opcoes() is True)
 confere("na Venda, o Caixa vê o campo Orçamento nº", campo_existe("Orçamento nº"))
 confere("carrega o orçamento pelo número", carregar_orcamento(numero), texto_principal(300))
 confere("a faixa mostra o cliente e o vendedor do orçamento", "Cliente " + CLIENTE in texto_do_main() and "vendedor " + VENDEDOR in texto_do_main(), texto_principal(500))
@@ -284,7 +282,6 @@ confere("aviso de vencido com a data de ontem", "Orçamento vencido em " + data_
 preco_v = re.search(r"Preço (?:(?:do orçamento|sugerido) )?(R\$ [\d.,]+)", principal)
 confere("o item vem pelo preço de hoje (R$ 18,00), não pelo orçado (R$ 15,00)", preco_v is not None and preco_v.group(1) == "R$ 18,00", principal[:800])
 confere("tira o orçamento", clicar("Tirar orçamento") and esperar(lambda: not tem("Faturando o orçamento nº"), 10))
-confere("abre Mais opções (recolhida de novo ao tirar o orçamento)", abrir_mais_opcoes() is True)
 confere("o campo Orçamento nº volta", campo_existe("Orçamento nº"))
 
 # --- 5. O Caixa não vê a lista de Orçamentos -------------------------------------------------
