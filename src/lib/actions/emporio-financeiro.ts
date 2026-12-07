@@ -539,7 +539,7 @@ export async function lerResumoHojeAction(
 export async function listarContasAReceberAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { establishment_id?: string; de?: string; ate?: string } = {},
+  opts: { establishment_id?: string; de?: string; ate?: string; lojas?: Set<string> | null } = {},
 ): Promise<
   ActionResult<
     AReceberView & {
@@ -561,15 +561,16 @@ export async function listarContasAReceberAction(
   const hoje = hojeEmBrasilia();
   const periodo = conferirPeriodo(opts?.de, opts?.ate, hoje);
   if (!periodo.ok) return periodo;
-  const fiado = await listarFiadoAction(db, ator, { establishment_id: lojaId });
+  const recorteDeLojas = opts?.lojas ?? null;
+  const fiado = await listarFiadoAction(db, ator, { establishment_id: lojaId, lojas: recorteDeLojas });
   if (!fiado.ok) return fiado;
-  const carteira = await listarChequesAction(db, ator, { establishment_id: lojaId });
+  const carteira = await listarChequesAction(db, ator, { establishment_id: lojaId, lojas: recorteDeLojas });
   if (!carteira.ok) return carteira;
-  const boletos = await listarBoletosAction(db, ator, { establishment_id: lojaId, status: "aberto" });
+  const boletos = await listarBoletosAction(db, ator, { establishment_id: lojaId, status: "aberto", lojas: recorteDeLojas });
   if (!boletos.ok) return boletos;
 
-  // Toda soma respeita as lojas do ator (quem vê uma loja só soma a dele).
-  const visiveis = await lojasDoAtor(db, ator);
+  // Toda soma respeita as lojas do ator (quem vê uma loja só soma a dele), cruzadas com o recorte da empresa.
+  const visiveis = cruzarLojas(await lojasDoAtor(db, ator), recorteDeLojas);
   const lojas = lojaId ? { establishment_id: lojaId } : visiveis ? { establishment_id: { in: [...visiveis] } } : {};
   const parcelas = await db.cardReceivable.findMany({
     // Frente B: as que ainda vão cair, as passadas que seguem sem conferência e as conferidas dos últimos 7 dias,

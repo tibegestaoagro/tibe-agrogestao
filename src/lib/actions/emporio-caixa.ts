@@ -281,6 +281,9 @@ export async function listarFiadoAction(
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
+  if (opts.establishment_id && opts.lojas && !opts.lojas.has(opts.establishment_id)) {
+    return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
+  }
   const abertas = await entradasAbertas(db, {
     ...(opts.establishment_id
       ? { establishment_id: opts.establishment_id }
@@ -2969,9 +2972,9 @@ const STATUS_DE_CHEQUE = ["recebido", "reapresentado", "depositado", "compensado
 export async function listarChequesAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { establishment_id?: string; customer_id?: string; status?: string } = {},
+  opts: { establishment_id?: string; customer_id?: string; status?: string; lojas?: Set<string> | null } = {},
 ): Promise<ActionResult<ChequeView[]>> {
-  const visiveis = await lojasDoAtor(db, ator);
+  const visiveis = cruzarLojas(await lojasDoAtor(db, ator), opts.lojas ?? null);
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
@@ -3638,11 +3641,11 @@ function viewDoBoleto(b: BoletoRow, hoje: Date): BoletoView {
 export async function listarBoletosAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { establishment_id?: string; customer_id?: string; status?: string; company_id?: string } = {},
+  opts: { establishment_id?: string; customer_id?: string; status?: string; company_id?: string; lojas?: Set<string> | null } = {},
 ): Promise<ActionResult<BoletoView[]>> {
   const rec = await recorteDaEmpresa(db, opts.company_id);
   if (!rec.ok) return rec;
-  const visiveis = cruzarLojas(await lojasDoAtor(db, ator), rec.data ? rec.data.lojas : null);
+  const visiveis = cruzarLojas(cruzarLojas(await lojasDoAtor(db, ator), rec.data ? rec.data.lojas : null), opts.lojas ?? null);
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }

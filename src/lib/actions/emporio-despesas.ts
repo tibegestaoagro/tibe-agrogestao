@@ -2539,7 +2539,7 @@ async function filtroDeContasAPagar(
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
   if (neg) return neg;
   const visiveis = await lojasDoAtor(db, ator);
-  if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
+  if (opts.establishment_id && ((visiveis && !visiveis.has(opts.establishment_id)) || (opts.lojas && !opts.lojas.has(opts.establishment_id)))) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
   const status = opts.status ?? "pending";
@@ -2649,12 +2649,12 @@ export type PagamentoView = {
 export async function resumoDoAPagarAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { establishment_id?: string; de?: string; ate?: string } = {},
+  opts: { establishment_id?: string; de?: string; ate?: string; lojas?: Set<string> | null } = {},
 ): Promise<ActionResult<{ summary: ResumoAPagar; paid_items: PagamentoView[]; period: Periodo }>> {
   const hoje = hojeEmBrasilia();
   const periodo = conferirPeriodo(opts?.de, opts?.ate, hoje);
   const lojaId = idOuNulo(opts?.establishment_id) ?? undefined;
-  const escopo = await filtroDeContasAPagar(db, ator, { establishment_id: lojaId, status: "all", incluir_diretos: true });
+  const escopo = await filtroDeContasAPagar(db, ator, { establishment_id: lojaId, lojas: opts?.lojas, status: "all", incluir_diretos: true });
   if (!escopo.ok) return escopo;
   if (lojaId && !(await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true } }))) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
@@ -2662,7 +2662,7 @@ export async function resumoDoAPagarAction(
   if (!periodo.ok) return periodo;
   const { de, ate } = periodo.data;
 
-  const pendentes = await listarContasAPagarAction(db, ator, { establishment_id: lojaId, status: "pending", limit: TETO_DE_CONTAS_A_PAGAR });
+  const pendentes = await listarContasAPagarAction(db, ator, { establishment_id: lojaId, lojas: opts?.lojas, status: "pending", limit: TETO_DE_CONTAS_A_PAGAR });
   if (!pendentes.ok) return pendentes;
 
   const hojeIso = diaIso(hoje);

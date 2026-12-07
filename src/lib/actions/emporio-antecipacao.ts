@@ -7,6 +7,7 @@ import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura
 import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
 import { exigirUma } from "@/lib/emporio/papel";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
+import { cruzarLojas } from "@/lib/actions/emporio-empresas";
 import { registrarNoHistorico, dinheiro } from "@/lib/emporio/historico";
 import { empresaDaLoja, guardaDoPeriodo } from "@/lib/emporio/fechamento";
 import { conferidaPelaAntecipacao } from "@/lib/actions/emporio-conferencia-cartao";
@@ -143,6 +144,8 @@ export async function listarAntecipacoesAction(
     de?: Date | null;
     ate?: Date | null;
     establishment_id?: string | null;
+    /** O recorte de uma empresa: só as operações das lojas deste conjunto, cruzado com o alcance do papel. */
+    lojas?: Set<string> | null;
     before?: { operated_on: Date; id: string } | null;
     limit?: number;
     page?: number;
@@ -158,7 +161,8 @@ export async function listarAntecipacoesAction(
 
   const visiveis = await lojasDoAtor(db, ator);
   const pedida = typeof filtro?.establishment_id === "string" && filtro.establishment_id ? filtro.establishment_id : null;
-  const alcance = pedida ? new Set(visiveis && !visiveis.has(pedida) ? [] : [pedida]) : visiveis;
+  const alcanceBase = cruzarLojas(visiveis, filtro?.lojas ?? null);
+  const alcance = pedida ? new Set(alcanceBase && !alcanceBase.has(pedida) ? [] : [pedida]) : alcanceBase;
   const custosPorOperacao = new Map<string, number>();
   const where: Prisma.CardAnticipationWhereInput = {};
   if (dataValida(filtro?.de) || dataValida(filtro?.ate)) {

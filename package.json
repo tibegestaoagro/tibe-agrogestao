@@ -179,6 +179,7 @@
     "test:m194": "tsx scripts/m194-emporio-receber-transferencia-e-cheque.test.ts",
     "test:m195": "tsx scripts/m195-emporio-pagar-data-futura.test.ts",
     "test:m196": "tsx scripts/m196-emporio-extrato-contraparte.test.ts",
+    "test:m197": "tsx scripts/m197-emporio-pagar-receber-por-empresa.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

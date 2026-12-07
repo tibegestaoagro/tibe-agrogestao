@@ -119,7 +119,9 @@ export function FaixaFiltro({
   ver = "",
   de = "",
   ate = "",
+  empresa = "",
 }: {
+  empresa?: string;
   faixa: string;
   ver?: string;
   de?: string;
@@ -132,6 +134,7 @@ export function FaixaFiltro({
     if (ver) q.set("ver", ver);
     if (de) q.set("de", de);
     if (ate) q.set("ate", ate);
+    if (empresa) q.set("empresa", empresa);
     if (nova) q.set("faixa", nova);
     router.push(`/emporio/financeiro/receber?${q.toString()}`);
   }
