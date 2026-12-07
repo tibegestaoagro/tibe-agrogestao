@@ -6,7 +6,9 @@ do git (o repositório é público): a pasta `docs/financeiro-emporio-07122026/`
 está no `.gitignore`.
 
 O estado atual de cada item foi lido no código em 07/12, na branch
-`ambiente-e-proximas`. Decisões do usuário: Q447 a Q450.
+`ambiente-e-proximas`. Decisões do usuário: Q447 a Q451. A ordem também foi
+decidida: Onda 1 primeiro e depois as ondas seguintes, cada uma com plano,
+revisão e aprovação do usuário antes do merge.
 
 ## 1. Itens, estado atual e tipo
 
@@ -45,8 +47,18 @@ formas de pagamento livres, com nome, conta de destino e prazo. O valor cheio
 cai na conta, sem taxa: os juros são lançados à parte pela equipe. "Parcelado"
 sai do Vender, e as vendas antigas ficam como estão. Já nascem cadastradas:
 Cielo, Stone, Mercado Pago e Mercado Livre.
-Em aberto, para o plano: como a forma nova convive com Débito e Crédito e com
-as maquininhas (`CardAcquirer`) que já existem.
+**Q451 (forma por cima da maquininha).** Leitura de produção em 07/12: a
+Central do Milho usa a maquininha STONE, com taxas de débito e de crédito à
+vista e 17 parcelas a receber. A Da Mata tem taxas de parcelado de até 17,74% e
+3 parcelas. Por isso a forma nova não pode desmontar o cartão. Decisão:
+- cada forma cadastrada tem nome, conta de destino, prazo e uma taxa opcional
+  (padrão zero), e fica por cima da maquininha;
+- no Vender, a lista de formas substitui os botões Débito, Crédito e Parcelado;
+- por dentro, a venda continua gerando o "A receber do cartão", e assim
+  conciliação, saldo agendado e parcelas abertas seguem como estão;
+- as taxas que já existem viram formas (ex.: "Stone débito" e "Stone crédito"
+  na Central do Milho), sem perder nada;
+- o Parcelado vira uma opção da forma, desligada na Da Mata.
 
 **Q450 (gaveta).** Três mudanças:
 1. o Financeiro também confirma a sangria, além do gestor da loja;
