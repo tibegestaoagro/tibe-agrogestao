@@ -63,7 +63,8 @@ export default async function FinanceiroPagarPage({
   const { empresas, empresa } = await lerEmpresaDaUrl(db, user, empresaDaUrl);
   const lojasDaEmpresa = await lojasDaEmpresaDaUrl(db, empresa);
   // Empresa e loja juntas valem como interseção: a loja do topo que é de outra empresa não vale (o servidor a recusaria).
-  const lojaDeOutraEmpresa = !!(lojasDaEmpresa && lojaDoTopo && !lojasDaEmpresa.has(lojaDoTopo));
+  // Só a aba Contas recorta por empresa: nas outras a loja do topo vale como está.
+  const lojaDeOutraEmpresa = aba === "contas" && !!(lojasDaEmpresa && lojaDoTopo && !lojasDaEmpresa.has(lojaDoTopo));
   const loja = lojaDeOutraEmpresa ? "" : lojaDoTopo;
   const filtroDeEmpresa = empresas.length > 1 && (
     <div className="space-y-2">
