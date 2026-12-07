@@ -27,7 +27,7 @@ import {
 } from "@/lib/emporio/pedido-pagamento";
 import { campoFaltante, NA_CARTEIRA, NOME_DO_STATUS, ROTULO_DO_CAMPO } from "@/lib/emporio/cheque";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
-import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
+import { fimDeHojeEmBrasilia, lerDataDaBaixa } from "@/lib/emporio/data-da-baixa";
 import { chaveDaLiquidacaoDePagar, chavesDaLiquidacao, lerNotaDasOrigens, notaDasOrigens } from "@/lib/emporio/chave-da-liquidacao";
 import {
   camposDeEncargoParaGravar,
@@ -46,7 +46,7 @@ import {
   type Situacao,
 } from "@/lib/emporio/baixas";
 import { conferirEncargosDaBaixa, type ConferenciaDeEncargos } from "@/lib/actions/emporio-encargos";
-import { diaIsoEmBrasilia, fimDoDiaEmSaoPaulo, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
+import { diaIsoEmBrasilia, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { conferirPeriodo, type Faixa, type Periodo } from "@/lib/emporio/periodo";
 import { CATEGORIAS_RESERVADAS } from "@/lib/emporio/vendeu-pagou";
@@ -3546,6 +3546,18 @@ export async function executarPagamentoDeContas(
   };
 }
 
+/**
+ * A data do pagamento (C154). O passado não tem limite; o futuro vai até `JANELA_DA_BAIXA_DIAS` à frente, pela frase
+ * de `lerDataDaBaixa`. Quem decide se a origem aceita data futura é o chamador.
+ */
+function lerDataDoPagamento(paidAt: Date): ActionResult<{ futura: boolean }> {
+  if (!dataValida(paidAt)) return fail("VALIDATION_ERROR", "Informe uma data de pagamento válida.", 422, "paid_at");
+  if (paidAt.getTime() < fimDeHojeEmBrasilia().getTime()) return ok({ futura: false });
+  const lida = lerDataDaBaixa(diaIsoEmBrasilia(paidAt), hojeEmBrasilia());
+  if (!lida.ok) return fail("VALIDATION_ERROR", lida.mensagem, 422, "paid_at");
+  return ok({ futura: true });
+}
+
 export async function pagarDespesasAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -3606,12 +3618,20 @@ async function pagarDespesas(
   const contaId = origensLidas.data[0].contaId;
 
   let pagoEm = new Date();
+  let dataFutura = false;
   if (input.paid_at != null) {
-    if (!dataValida(input.paid_at)) return fail("VALIDATION_ERROR", "Informe uma data de pagamento válida.", 422, "paid_at");
-    if (input.paid_at.getTime() >= fimDeHojeEmBrasilia().getTime()) {
-      return fail("VALIDATION_ERROR", "A data não pode ser futura.", 422, "paid_at");
-    }
+    const lida = lerDataDoPagamento(input.paid_at);
+    if (!lida.ok) return lida;
+    dataFutura = lida.data.futura;
     pagoEm = input.paid_at;
+  }
+  if (dataFutura) {
+    // C154: a data futura só vale quando todo o dinheiro sai de conta bancária. Com várias origens, só conta a que leva valor
+    // (o valor por origem já veio em centavos); com `from` o valor ainda não foi repartido e a origem é a única.
+    const comValor = origensLidas.data.filter((o) => (o.lojaId || o.contaId) && (!comOrigens || o.cent > 0));
+    if (comValor.length === 0 || comValor.some((o) => !o.contaId)) {
+      return fail("VALIDATION_ERROR", "Pagamento com data futura sai só de conta bancária.", 422, "paid_at");
+    }
   }
 
   const papel = await papelDoEmporio(db, ator);
@@ -3633,6 +3653,12 @@ async function pagarDespesas(
         // O cheque repassado também quita (e já foi conferido acima: o pedido não guarda cheque que não vale).
         const principalCent = pagarCent.reduce((s, v) => s + v, 0) + chequeCent;
         if (Math.max(totalCent, principalCent) > centavos(decToNum(limite) ?? 0)) {
+          // O pedido não guarda `paid_at`: a aprovação pagaria hoje, e a data futura se perderia em silêncio.
+          if (dataFutura) {
+            throw new RecusaDespesa(
+              fail("VALIDATION_ERROR", "Este pagamento precisa de aprovação e não pode ter data futura. Use a data de hoje.", 422, "paid_at"),
+            );
+          }
           if (totalCent > 0 && semNenhumaOrigem && !comOrigens) throw new RecusaDespesa(ORIGEM_FALTANDO());
           if (comOrigens && origensLidas.data.reduce((s, o) => s + o.cent, 0) !== totalCent) {
             throw new RecusaDespesa(
@@ -3971,9 +3997,8 @@ export async function validarContaAvulsa(
   if (recusaDoCentro) return recusaDoCentro;
   if (input.status === "paid") {
     if (!dataValida(input.paid_at)) return fail("VALIDATION_ERROR", "Informe uma data de pagamento válida.", 422, "paid_at");
-    if (input.paid_at > fimDoDiaEmSaoPaulo(new Date())) {
-      return fail("VALIDATION_ERROR", "A data de pagamento não pode ser futura.", 422, "paid_at");
-    }
+    const lida = lerDataDoPagamento(input.paid_at);
+    if (!lida.ok) return lida;
     if (!input.from) return fail("VALIDATION_ERROR", "Diga de onde sai o dinheiro.", 422, "from");
     if (idOuNulo(input.from.establishment_id) && input.from.establishment_id !== loja.data.id) {
       return fail("VALIDATION_ERROR", "Escolha a gaveta da loja da conta.", 422, "from");

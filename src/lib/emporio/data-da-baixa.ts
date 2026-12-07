@@ -47,6 +47,11 @@ export function instanteDaBaixa(dia: Date, hoje: Date, agora: Date): Date {
   return new Date(dia.getTime() + MEIO_DIA_SP_EM_UTC_MS);
 }
 
+/** O último dia que o campo de data aceita num pagamento agendado: hoje (`AAAA-MM-DD`) mais a janela. */
+export function ultimoDiaDoPagamentoAgendado(hoje: string): string {
+  return new Date(Date.parse(`${hoje}T00:00:00.000Z`) + JANELA_DA_BAIXA_DIAS * DIA_MS).toISOString().slice(0, 10);
+}
+
 /** O início de amanhã em Brasília: o limite exclusivo do saldo (movimento com data até hoje). */
 export function fimDeHojeEmBrasilia(agora: Date = new Date()): Date {
   return new Date(inicioDoDiaEmSaoPaulo(agora).getTime() + DIA_MS + MEIA_NOITE_SP_EM_UTC_MS);

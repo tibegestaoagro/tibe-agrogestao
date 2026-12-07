@@ -11,6 +11,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
+import { ultimoDiaDoPagamentoAgendado } from "@/lib/emporio/data-da-baixa";
 import { AvisoDeSaldoNegativo, lerSaldoNegativo, type SaldoNegativo } from "./saldo-negativo";
 import { SeletorDeCentro } from "@/components/emporio/seletor-de-centro";
 import type { FornecedorEscolhido } from "@/lib/actions/emporio-fornecedores";
@@ -412,7 +413,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
 
           type="date"
 
-          max={hoje}
+          max={ultimoDiaDoPagamentoAgendado(hoje)}
 
           value={data}
 

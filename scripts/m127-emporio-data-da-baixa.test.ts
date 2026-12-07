@@ -750,8 +750,10 @@ async function main() {
     if (conta120.ok) {
       const pago = await D.pagarDespesasAction(db, dono, { entry_ids: [conta120.data.entry.entry_id], from: { bank_account_id: conta.id } });
       check("pagar 120 por essa conta é recusado por saldo insuficiente", !pago.ok && pago.code === "SALDO_NEGATIVO_CONFIRMAR" && pago.details?.saldo_atual === 100 && pago.details?.saldo_resultante === -20, j(pago));
-      const futuro = await D.pagarDespesasAction(db, dono, { entry_ids: [conta120.data.entry.entry_id], from: { bank_account_id: conta.id }, paid_at: meioDiaDeAmanha });
-      check("pagar despesa com paid_at de amanhã: 422 em paid_at (A data não pode ser futura.)", !futuro.ok && futuro.status === 422 && futuro.field === "paid_at" && futuro.message === "A data não pode ser futura.", j(futuro));
+      // C154 (Onda 1, Task 3): o pagamento da conta bancária aceita data futura até 31 dias; passou disso, a frase da janela.
+      const alemDaJanela = new Date(meioDiaDeAmanha.getTime() + 31 * 86_400_000);
+      const futuro = await D.pagarDespesasAction(db, dono, { entry_ids: [conta120.data.entry.entry_id], from: { bank_account_id: conta.id }, paid_at: alemDaJanela });
+      check("pagar despesa com paid_at a 32 dias: 422 em paid_at (frase da janela)", !futuro.ok && futuro.status === 422 && futuro.field === "paid_at" && /^A data precisa estar entre /.test(futuro.message), j(futuro));
     }
 
     // Achado 5: a data futura não chega à gaveta nem à conta por estas portas (as telas já limitam a hoje).
