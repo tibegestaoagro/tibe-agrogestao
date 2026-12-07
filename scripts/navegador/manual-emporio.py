@@ -1380,7 +1380,7 @@ def id_da_conta_bancaria():
     return next(p["id"] for p in pos if p["kind"] == "conta")
 
 
-figura("financeiro-extrato", "dono", lambda: "/emporio/caixa?lugar=conta:" + id_da_conta_bancaria(), [
+figura("financeiro-extrato", "dono", lambda: "/emporio/caixa/extrato?lugar=conta:" + id_da_conta_bancaria(), [
     (1, "M.C('Não conferidas')", "o filtro Não conferidas"),
     (2, "M.C('A conferir no período')", "o total a conferir"),
     (3, "M.TH('Conferência')", "a coluna Conferência"),

@@ -208,7 +208,7 @@ export const FIGURAS: Figura[] = [
   },
   {
     id: "financeiro-extrato",
-    pagina: "/emporio/caixa?lugar=conta:[id]",
+    pagina: "/emporio/caixa/extrato?lugar=conta:[id]",
     papel: "dono",
     legenda: "Dinheiro › Caixa, Saldo de cada lugar: o extrato da conta, com a conferência com o banco",
     alt: "Extrato de uma conta bancária no Caixa, com o saldo de abertura e de fechamento, o total a conferir no período, o filtro Não conferidas e a coluna Conferência com os botões Conferir com o banco",
