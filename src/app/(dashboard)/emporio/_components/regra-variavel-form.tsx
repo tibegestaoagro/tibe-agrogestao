@@ -228,7 +228,7 @@ export function RegraVariavelForm({
         label="Subcentro"
         id={err.idDe("cost_center_id")}
         error={err.erros.cost_center_id}
-        hint="Onde a despesa gerada pela venda é classificada. Sem escolha, vai para A classificar."
+        hint="Diz em que linha do resultado (DRE) este valor cai. Os subcentros ficam em Centros de custo. Sem escolha, vai para A classificar."
       >
         {({ id, ...aria }) => (
           <SeletorDeCentro

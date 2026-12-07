@@ -29,6 +29,10 @@ for (const termo of ["ESTORNAR", "Estornar", "estornar", "éstorno"]) {
 }
 
 check("subcentro traz centros-de-custo", slugs("subcentro").includes("centros-de-custo"));
+check("extrato traz caixa", slugs("extrato").includes("caixa"));
+check("estornar transferência traz caixa", slugs("estornar transferencia").includes("caixa"));
+check("pagamento errado traz a-pagar", slugs("pagamento errado").includes("a-pagar"));
+check("desfazer recebimento traz fiado", slugs("desfazer recebimento").includes("fiado"));
 check("termo vazio traz todas", slugs("").length === PARTES_DO_EMPORIO.length);
 check("termo só de espaços traz todas", slugs("   ").length === PARTES_DO_EMPORIO.length);
 check("xyzw não traz nenhuma", slugs("xyzw").length === 0);

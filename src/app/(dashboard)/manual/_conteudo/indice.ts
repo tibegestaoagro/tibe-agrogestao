@@ -8,7 +8,7 @@ export type Parte = {
   grupo: GrupoDoCapitulo;
   resumo: string;
   /** Palavras que o leitor procura e que não aparecem no título nem no resumo (ex.: estorno, desfazer). */
-  palavras?: string;
+  palavras?: string[];
 };
 
 export const BASE_DO_EMPORIO = "/manual/emporio";
@@ -33,11 +33,11 @@ export const PARTES_DO_EMPORIO: Parte[] = [
   { slug: "orcamento", titulo: "Orçamento", grupo: "Por tarefa", resumo: "Salvar, imprimir, achar e faturar um orçamento." },
   { slug: "entrega", titulo: "Pedido para entrega e romaneio", grupo: "Por tarefa", resumo: "Marcar a entrega, mudar depois de fechada e imprimir o romaneio sem preço." },
   { slug: "devolver", titulo: "Devolver, trocar e cancelar", grupo: "Por tarefa", resumo: "Quando o cliente volta atrás." },
-  { slug: "fiado", titulo: "Fiado e receber fiado", grupo: "Por tarefa", resumo: "Vender para pagar depois, com limite e bloqueio por atraso, cobrar pelo WhatsApp e fazer acordo em parcelas.", palavras: "estorno estornar desfazer recebimento" },
-  { slug: "caixa", titulo: "Caixa", grupo: "Por tarefa", resumo: "Abrir e encerrar o turno, sangria, malote, banco, cartão e cheques." },
+  { slug: "fiado", titulo: "Fiado e receber fiado", grupo: "Por tarefa", resumo: "Vender para pagar depois, com limite e bloqueio por atraso, cobrar pelo WhatsApp e fazer acordo em parcelas.", palavras: ["estorno", "estornar", "desfazer", "estornar recebimento", "desfazer recebimento"] },
+  { slug: "caixa", titulo: "Caixa", grupo: "Por tarefa", resumo: "Abrir e encerrar o turno, sangria, malote, banco, cartão e cheques.", palavras: ["extrato", "estornar transferência", "estorno de transferência"] },
   { slug: "dinheiro", titulo: "Dinheiro", grupo: "Por tarefa", resumo: "Hoje, A receber, Aprovações e conferir com o banco." },
-  { slug: "a-pagar", titulo: "A pagar e despesas", grupo: "Por tarefa", resumo: "Pagar a conta da compra, despesas fixas e Vendeu, Pagou.", palavras: "estorno estornar desfazer pagamento data futura agendar" },
-  { slug: "centros-de-custo", titulo: "Centros de custo", grupo: "Por tarefa", resumo: "A árvore onde cada despesa é classificada: criar subcentros, mover, ordenar e reclassificar.", palavras: "subcentro" },
+  { slug: "a-pagar", titulo: "A pagar e despesas", grupo: "Por tarefa", resumo: "Pagar a conta da compra, despesas fixas e Vendeu, Pagou.", palavras: ["estorno", "estornar", "desfazer", "pagamento errado", "desfazer pagamento", "data futura", "agendar"] },
+  { slug: "centros-de-custo", titulo: "Centros de custo", grupo: "Por tarefa", resumo: "A árvore onde cada despesa é classificada: criar subcentros, mover, ordenar e reclassificar.", palavras: ["subcentro"] },
   { slug: "estatisticas", titulo: "Estatísticas", grupo: "Por tarefa", resumo: "Visão geral, vendas, dinheiro, resultado, itens, estoque, DRE, equilíbrio e relatórios para imprimir." },
   { slug: "itens", titulo: "Itens", grupo: "Por tarefa", resumo: "O resultado de cada produto ou categoria: markup, margem, contribuição e reposição." },
   { slug: "dre", titulo: "DRE", grupo: "Por tarefa", resumo: "Da venda ao lucro líquido, em competência ou em caixa, com a origem de cada valor e a comparação entre períodos." },
@@ -91,7 +91,12 @@ function normalizar(s: string): string {
 export function partesQueBatem(termo: string, partes: Parte[]): Parte[] {
   const alvo = normalizar(termo.trim());
   if (!alvo) return partes;
-  return partes.filter((p) => normalizar(`${p.titulo} ${p.resumo} ${p.palavras ?? ""}`).includes(alvo));
+  return partes.filter(
+    (p) =>
+      normalizar(p.titulo).includes(alvo) ||
+      normalizar(p.resumo).includes(alvo) ||
+      (p.palavras ?? []).some((w) => normalizar(w).includes(alvo)),
+  );
 }
 
 export function vizinhasDe(slug: string): { anterior: Parte | null; proxima: Parte | null } {
