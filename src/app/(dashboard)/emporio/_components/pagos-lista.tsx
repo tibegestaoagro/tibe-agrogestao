@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { PagamentoView } from "@/lib/actions/emporio-despesas";
 import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { reaisBr } from "@/lib/numero-br";
@@ -62,7 +63,12 @@ export function PagosLista({
                   )}
                 </TableCell>
                 <TableCell className="font-medium text-texto">
-                  {p.name}
+                  <Link
+                    href={`/emporio/financeiro/lancamentos/${p.entry_id}?voltar=${encodeURIComponent("/emporio/financeiro/pagar")}`}
+                    className="text-texto-marca hover:underline"
+                  >
+                    {p.name}
+                  </Link>
                   {ehDireto.has(p.entry_id) && (
                     <Badge variant="blue" className="ml-2">
                       Lançamento direto

@@ -4,19 +4,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
-import { BASE_DO_EMPORIO, GRUPOS, PARTES_DO_EMPORIO } from "../_conteudo/indice";
+import { BASE_DO_EMPORIO, GRUPOS, PARTES_DO_EMPORIO, partesQueBatem } from "../_conteudo/indice";
 
-function normalizar(s: string): string {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-}
-
-/** Filtra as partes do capítulo pelo título (e pelo resumo), sem servidor de busca. */
+/** Filtra as partes do capítulo pelo título, pelo resumo e pelas palavras de busca (estorno, desfazer), sem servidor. */
 export function BuscaDePartes() {
   const [termo, setTermo] = useState("");
-  const alvo = normalizar(termo.trim());
-  const achadas = PARTES_DO_EMPORIO.filter(
-    (p) => !alvo || normalizar(p.titulo).includes(alvo) || normalizar(p.resumo).includes(alvo),
-  );
+  const achadas = partesQueBatem(termo, PARTES_DO_EMPORIO);
 
   return (
     <div className="space-y-4">

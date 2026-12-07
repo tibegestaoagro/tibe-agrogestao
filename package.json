@@ -180,6 +180,7 @@
     "test:m195": "tsx scripts/m195-emporio-pagar-data-futura.test.ts",
     "test:m196": "tsx scripts/m196-emporio-extrato-contraparte.test.ts",
     "test:m197": "tsx scripts/m197-emporio-pagar-receber-por-empresa.test.ts",
+    "test:m198": "tsx scripts/m198-emporio-busca-do-manual.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

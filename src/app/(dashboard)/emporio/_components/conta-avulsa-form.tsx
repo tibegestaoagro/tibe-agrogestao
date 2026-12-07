@@ -238,6 +238,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
     </Field>
     <Field
       label="Subcentro"
+      hint="Onde a despesa é classificada: é ele que diz de que gasto se trata no resultado."
       required
       id={err.idDe("cost_center_id")}
       error={err.erros.cost_center_id}>

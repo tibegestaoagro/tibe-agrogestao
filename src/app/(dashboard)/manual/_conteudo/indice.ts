@@ -7,6 +7,8 @@ export type Parte = {
   titulo: string;
   grupo: GrupoDoCapitulo;
   resumo: string;
+  /** Palavras que o leitor procura e que não aparecem no título nem no resumo (ex.: estorno, desfazer). */
+  palavras?: string;
 };
 
 export const BASE_DO_EMPORIO = "/manual/emporio";
@@ -31,11 +33,11 @@ export const PARTES_DO_EMPORIO: Parte[] = [
   { slug: "orcamento", titulo: "Orçamento", grupo: "Por tarefa", resumo: "Salvar, imprimir, achar e faturar um orçamento." },
   { slug: "entrega", titulo: "Pedido para entrega e romaneio", grupo: "Por tarefa", resumo: "Marcar a entrega, mudar depois de fechada e imprimir o romaneio sem preço." },
   { slug: "devolver", titulo: "Devolver, trocar e cancelar", grupo: "Por tarefa", resumo: "Quando o cliente volta atrás." },
-  { slug: "fiado", titulo: "Fiado e receber fiado", grupo: "Por tarefa", resumo: "Vender para pagar depois, com limite e bloqueio por atraso, cobrar pelo WhatsApp e fazer acordo em parcelas." },
+  { slug: "fiado", titulo: "Fiado e receber fiado", grupo: "Por tarefa", resumo: "Vender para pagar depois, com limite e bloqueio por atraso, cobrar pelo WhatsApp e fazer acordo em parcelas.", palavras: "estorno estornar desfazer recebimento" },
   { slug: "caixa", titulo: "Caixa", grupo: "Por tarefa", resumo: "Abrir e encerrar o turno, sangria, malote, banco, cartão e cheques." },
   { slug: "dinheiro", titulo: "Dinheiro", grupo: "Por tarefa", resumo: "Hoje, A receber, Aprovações e conferir com o banco." },
-  { slug: "a-pagar", titulo: "A pagar e despesas", grupo: "Por tarefa", resumo: "Pagar a conta da compra, despesas fixas e Vendeu, Pagou." },
-  { slug: "centros-de-custo", titulo: "Centros de custo", grupo: "Por tarefa", resumo: "A árvore onde cada despesa é classificada: criar subcentros, mover, ordenar e reclassificar." },
+  { slug: "a-pagar", titulo: "A pagar e despesas", grupo: "Por tarefa", resumo: "Pagar a conta da compra, despesas fixas e Vendeu, Pagou.", palavras: "estorno estornar desfazer pagamento data futura agendar" },
+  { slug: "centros-de-custo", titulo: "Centros de custo", grupo: "Por tarefa", resumo: "A árvore onde cada despesa é classificada: criar subcentros, mover, ordenar e reclassificar.", palavras: "subcentro" },
   { slug: "estatisticas", titulo: "Estatísticas", grupo: "Por tarefa", resumo: "Visão geral, vendas, dinheiro, resultado, itens, estoque, DRE, equilíbrio e relatórios para imprimir." },
   { slug: "itens", titulo: "Itens", grupo: "Por tarefa", resumo: "O resultado de cada produto ou categoria: markup, margem, contribuição e reposição." },
   { slug: "dre", titulo: "DRE", grupo: "Por tarefa", resumo: "Da venda ao lucro líquido, em competência ou em caixa, com a origem de cada valor e a comparação entre períodos." },
@@ -80,6 +82,17 @@ export const CAPITULOS_DO_MANUAL: CapituloDoSistema[] = [
   { slug: "financeiro", titulo: "Financeiro", resumo: "Contas a pagar e a receber." },
   { slug: "whatsapp", titulo: "Agente no WhatsApp", resumo: "Registrar pelo celular, por conversa." },
 ];
+
+function normalizar(s: string): string {
+  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
+
+/** As partes cujo título, resumo ou palavras de busca contêm o termo (sem acento, sem maiúscula). Termo vazio traz todas. */
+export function partesQueBatem(termo: string, partes: Parte[]): Parte[] {
+  const alvo = normalizar(termo.trim());
+  if (!alvo) return partes;
+  return partes.filter((p) => normalizar(`${p.titulo} ${p.resumo} ${p.palavras ?? ""}`).includes(alvo));
+}
 
 export function vizinhasDe(slug: string): { anterior: Parte | null; proxima: Parte | null } {
   const i = PARTES_DO_EMPORIO.findIndex((p) => p.slug === slug);
