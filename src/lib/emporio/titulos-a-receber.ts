@@ -1,5 +1,5 @@
 import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
-import type { LinhaDeRecebimento } from "@/lib/actions/emporio-caixa";
+import type { ChequeDaLinha, LinhaDeRecebimento } from "@/lib/actions/emporio-caixa";
 import type { FiadoClienteView } from "@/lib/actions/emporio-caixa";
 import type { TituloAvulsoAReceberView } from "@/lib/actions/emporio-financeiro";
 
@@ -223,14 +223,23 @@ export type TituloMarcadoParaReceber = {
  */
 export function montarLinhasDeRecebimento(
   titulos: TituloMarcadoParaReceber[],
-  opcoes: { method: string; bank_account_id?: string | null; discount_reason?: string },
+  opcoes: {
+    method: "dinheiro" | "pix" | "transferencia" | "cheque";
+    bank_account_id?: string | null;
+    /** Só com `cheque`: os dados do cheque, uma vez para o recebimento (C152). */
+    check?: ChequeDaLinha;
+    discount_reason?: string;
+  },
 ): LinhaDeRecebimento[] {
+  // C152: um cheque só para todos os títulos marcados: a mesma chave em toda linha.
+  const checkKey = opcoes.method === "cheque" ? `cheque-${titulos.map((t) => t.entry_id).join("+")}` : null;
   return titulos.map((t) => ({
     entry_id: t.entry_id,
     ...(t.customer_id ? { customer_id: t.customer_id } : {}),
     method: opcoes.method,
     amount: t.valor,
-    ...(opcoes.method === "pix" && opcoes.bank_account_id ? { bank_account_id: opcoes.bank_account_id } : {}),
+    ...((opcoes.method === "pix" || opcoes.method === "transferencia") && opcoes.bank_account_id ? { bank_account_id: opcoes.bank_account_id } : {}),
+    ...(checkKey ? { check: opcoes.check ?? {}, check_key: checkKey } : {}),
     ...((t.desconto ?? 0) > 0 ? { discount: t.desconto, discount_reason: opcoes.discount_reason ?? "" } : {}),
     ...((t.juros ?? 0) > 0 ? { interest: t.juros } : {}),
     ...((t.multa ?? 0) > 0 ? { fine: t.multa } : {}),

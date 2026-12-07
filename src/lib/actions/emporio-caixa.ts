@@ -427,6 +427,8 @@ export type LinhaDeRecebimento = {
   charges_waiver_reason?: string | null;
   /** Só na linha `cheque`: os dados do cheque (e do emitente), que podem vir incompletos. */
   check?: ChequeDaLinha | null;
+  /** C152: linhas `cheque` com a mesma chave dividem UM cheque (do mesmo cliente), de valor igual à soma delas. */
+  check_key?: string | null;
 };
 
 export type ReceberPorLinhasInput = {
@@ -933,7 +935,7 @@ export async function gravarBaixaDeRecebimentoNaTx(
     /** C93: os campos do calculado que o conferente de encargos devolveu (vazio sem regra). */
     camposCalculados?: ConferenciaDeEncargos["camposCalculados"];
     instante: Date;
-    method: "dinheiro" | "pix" | "outro" | "cheque";
+    method: "dinheiro" | "pix" | "transferencia" | "outro" | "cheque";
     settlementId: string;
     /** Entrega 3 (R1): a baixa paga com cheque leva o cheque (e não move caixa: `movimento` nulo). */
     emporioCheckId?: string | null;
@@ -1054,9 +1056,11 @@ export async function receberPorLinhas(
   type Lida = {
     clienteId: string | null;
     entryId: string | null;
-    metodo: "dinheiro" | "pix" | "cheque";
+    metodo: "dinheiro" | "pix" | "transferencia" | "cheque";
     cent: number;
     contaPedida: string | null;
+    /** C152: linhas `cheque` com a mesma chave dividem um cheque só. */
+    checkKey: string | null;
     caixa: string | null;
     ajuste: AjusteDaBaixa | null;
     /** C98: juros e multa que a linha trouxe (ausente não é zero) e o motivo de cobrar menos. */
@@ -1069,8 +1073,12 @@ export async function receberPorLinhas(
     const clienteId = texto(l?.customer_id) ?? texto(input.customer_id);
     // C15: a linha de um título sem cliente (devedor "outro") dispensa o cliente, mas precisa dizer qual título é.
     if (!clienteId && !texto(l?.entry_id)) return fail("VALIDATION_ERROR", "Escolha o cliente de cada linha.", 422, "linhas");
-    if (l.method !== "dinheiro" && l.method !== "pix" && l.method !== "cheque") {
-      return fail("VALIDATION_ERROR", "Escolha o meio de cada linha: dinheiro, PIX ou cheque.", 422, "linhas");
+    if (l.method !== "dinheiro" && l.method !== "pix" && l.method !== "transferencia" && l.method !== "cheque") {
+      return fail("VALIDATION_ERROR", "Escolha o meio de cada linha: dinheiro, PIX, transferência ou cheque.", 422, "linhas");
+    }
+    // C151: a transferência não tem conta padrão como o PIX: a conta onde o dinheiro entrou é sempre dita.
+    if (l.method === "transferencia" && !texto(l.bank_account_id)) {
+      return fail("VALIDATION_ERROR", "Escolha a conta onde o dinheiro entrou.", 422, "linhas");
     }
     let cheque: ChequeLido | null = null;
     if (l.method === "cheque") {
@@ -1099,6 +1107,7 @@ export async function receberPorLinhas(
       metodo: l.method,
       cent: centavos(l.amount),
       contaPedida: texto(l.bank_account_id),
+      checkKey: l.method === "cheque" ? texto(l.check_key) : null,
       caixa: texto(l.cash_register_id) ?? texto(input.cash_register_id),
       ajuste: ajuste.data,
       // O encargo pedido é de UMA conta: sem `entry_id` a linha distribui o dinheiro e os automáticos entram.
@@ -1106,6 +1115,24 @@ export async function receberPorLinhas(
       motivoDispensa: typeof l.charges_waiver_reason === "string" ? l.charges_waiver_reason : null,
       cheque,
     });
+  }
+  // C152: as linhas de um mesmo cheque são de um cliente só e trazem os mesmos dados dele.
+  const doCheque = new Map<string, { clienteId: string | null; dados: string; cent: number }>();
+  for (const l of lidas) {
+    if (!l.checkKey || !l.cheque) continue;
+    const dados = JSON.stringify(l.cheque);
+    const g = doCheque.get(l.checkKey);
+    if (!g) {
+      doCheque.set(l.checkKey, { clienteId: l.clienteId, dados, cent: l.cent });
+      continue;
+    }
+    if (g.clienteId !== l.clienteId) {
+      return fail("VALIDATION_ERROR", "Um cheque é de um cliente só: marque títulos do mesmo cliente para receber em cheque.", 422, "linhas");
+    }
+    if (g.dados !== dados) {
+      return fail("VALIDATION_ERROR", "As linhas do mesmo cheque têm de trazer os mesmos dados do cheque.", 422, "linhas");
+    }
+    g.cent += l.cent;
   }
   // C55: título entre empresas só anda pela devolução.
   const entreEmpresas = await recusaDeTituloEntreEmpresas(db, lidas.flatMap((l) => (l.entryId ? [l.entryId] : [])), "linhas");
@@ -1142,7 +1169,7 @@ export async function receberPorLinhas(
       const pedidasPorLinha = new Map<string, number>();
       for (const l of lidas) {
         if (l.cent === 0) continue;
-        const conta = l.metodo === "pix" ? (l.contaPedida ?? lojaPix) : "";
+        const conta = l.metodo === "pix" ? (l.contaPedida ?? lojaPix) : l.metodo === "transferencia" ? (l.contaPedida ?? "") : "";
         const k = `${l.clienteId ?? ""}|${l.metodo}|${conta}`;
         pedidasPorLinha.set(k, (pedidasPorLinha.get(k) ?? 0) + l.cent);
       }
@@ -1189,6 +1216,15 @@ export async function receberPorLinhas(
   const lojaExtra = await db.establishment.findFirst({ where: { id: loja.data.id }, select: { pix_bank_account_id: true } });
   const contas: (string | null)[] = [];
   for (const l of lidas) {
+    if (l.metodo === "transferencia") {
+      // C151: qualquer conta ativa da empresa serve (sem `receives_pix` nem a conta PIX da loja); a empresa confere na gravação.
+      const conta = await db.bankAccount.findFirst({ where: { id: l.contaPedida as string }, select: { id: true, archived_at: true } });
+      if (!conta || conta.archived_at) {
+        return fail("VALIDATION_ERROR", "Essa conta não está mais ativa. Escolha outra conta.", 422, "linhas");
+      }
+      contas.push(conta.id);
+      continue;
+    }
     if (l.metodo !== "pix") {
       contas.push(null);
       continue;
@@ -1226,6 +1262,7 @@ export async function receberPorLinhas(
       const turnos = new Map<string, Awaited<ReturnType<typeof resolverTurno>>>();
       const feitas: ParteDoRecebimento[] = [];
       const chequeIds: string[] = [];
+      const chequesPorChave = new Map<string, string>();
 
       for (let n = 0; n < lidas.length; n++) {
         const l = lidas[n];
@@ -1310,8 +1347,9 @@ export async function receberPorLinhas(
         }
 
         // R1: o cheque nasce antes das baixas (que o levam em `emporio_check_id`), sem baixa própria ligada nele.
-        let chequeId: string | null = null;
-        if (l.cheque) {
+        // C152: com `check_key`, o cheque nasce na primeira linha do grupo (valor = soma do grupo) e as outras o reusam.
+        let chequeId: string | null = (l.checkKey ? chequesPorChave.get(l.checkKey) : null) ?? null;
+        if (l.cheque && !chequeId) {
           const novo = await tx.emporioCheck.create({
             data: scoped({
               customer_id: cliente.id,
@@ -1324,7 +1362,7 @@ export async function receberPorLinhas(
               holder_document: l.cheque.holder_document,
               good_for: l.cheque.good_for,
               notes: l.cheque.notes,
-              amount: l.cent / 100,
+              amount: (l.checkKey ? (doCheque.get(l.checkKey)?.cent ?? l.cent) : l.cent) / 100,
               status: "recebido" as const,
               settlement_id: liquidacao.id,
               updated_by_user_id: ator.id,
@@ -1332,12 +1370,13 @@ export async function receberPorLinhas(
           });
           chequeId = novo.id;
           chequeIds.push(novo.id);
+          if (l.checkKey) chequesPorChave.set(l.checkKey, novo.id);
           await registrarNoHistorico(tx, ator, {
             action: "cheque.receber",
             establishment_id: novo.establishment_id,
             target_type: "cheque",
             target_id: novo.id,
-            summary: `Recebeu o ${nomeDoCheque(novo.number)} de ${dinheiro(l.cent / 100)} de ${cliente.name} no fiado${chequeIncompleto(novo) ? " (a completar)" : ""}${data.data.sufixo}`,
+            summary: `Recebeu o ${nomeDoCheque(novo.number)} de ${dinheiro(Number(novo.amount))} de ${cliente.name} no fiado${chequeIncompleto(novo) ? " (a completar)" : ""}${data.data.sufixo}`,
           });
         }
 
@@ -1382,7 +1421,7 @@ export async function receberPorLinhas(
           establishment_id: loja.data.id,
           target_type: "fiado",
           target_id: cliente.id || (l.entryId as string),
-          summary: `Recebeu ${dinheiro(dosTitulos / 100)} de fiado de ${cliente.name} (${l.metodo === "pix" ? "PIX" : l.metodo === "cheque" ? "cheque" : "dinheiro"}, linha ${n + 1} de ${lidas.length})${data.data.sufixo}`,
+          summary: `Recebeu ${dinheiro(dosTitulos / 100)} de fiado de ${cliente.name} (${l.metodo === "pix" ? "PIX" : l.metodo === "transferencia" ? "transferência" : l.metodo === "cheque" ? "cheque" : "dinheiro"}, linha ${n + 1} de ${lidas.length})${data.data.sufixo}`,
         });
       }
       return { feitas, instante, settlementId: liquidacao.id, chequeIds };
