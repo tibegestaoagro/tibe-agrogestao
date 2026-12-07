@@ -128,14 +128,27 @@ async function main() {
     const contaDeB = await B.conta(`Conta secreta do B ${stamp}`, B.empresa1.id);
     const ana = await cliente("Ana");
     const e1 = await titulo(ana, 100);
-    const ok1 = await lote({ operation_key: chave("tr"), linhas: [{ customer_id: ana.id, entry_id: e1, method: "transferencia", amount: 100, bank_account_id: contaSemPix }] });
+    const chaveTr = chave("tr");
+    const ok1 = await lote({ operation_key: chaveTr, linhas: [{ customer_id: ana.id, entry_id: e1, method: "transferencia", amount: 100, bank_account_id: contaSemPix }] });
     check("transferência para conta que não recebe PIX: 201 e o título quitou", ok1.status === 201 && (await status(e1)) === "paid", `${ok1.status} ${j(ok1.corpo)}`);
     const baixa = await prisma.financialPayment.findFirst({ where: { entry_id: e1 } });
     check("a baixa tem method transferencia", baixa?.method === "transferencia", String(baixa?.method));
     const mov = await prisma.cashMovement.findFirst({ where: { financial_payment_id: baixa?.id ?? "sem-baixa" } });
     check("o movimento entra na conta, sem gaveta", mov?.bank_account_id === contaSemPix && mov?.cash_register_id === null && mov?.direction === "entrada" && Number(mov?.amount) === 100, j(mov));
-    const hist = await prisma.emporioAuditLog.findFirst({ where: { tenant_id: A.t.id, action: "fiado.receber" }, orderBy: { created_at: "desc" } }).catch(() => null);
-    if (hist) check("o Histórico diz transferência", /transferência/.test(String((hist as Dado).summary)), String((hist as Dado).summary));
+    const hist = await prisma.emporioAuditLog.findFirst({ where: { tenant_id: A.t.id, action: "fiado.receber" }, orderBy: { created_at: "desc" } });
+    check("o Histórico registra o recebimento e diz transferência", !!hist && /transferência/.test(hist.summary), String(hist?.summary));
+
+    // Replay: a mesma chave e o mesmo conteúdo devolvem o recebimento gravado, sem gravar de novo.
+    const baixasAntes = await prisma.financialPayment.count({ where: { entry_id: e1 } });
+    const movsAntes = await prisma.cashMovement.count({ where: { bank_account_id: contaSemPix } });
+    const replay = await lote({ operation_key: chaveTr, linhas: [{ customer_id: ana.id, entry_id: e1, method: "transferencia", amount: 100, bank_account_id: contaSemPix }] });
+    check("mesma chave e mesma transferência: devolve o recebimento da primeira vez (mesma liquidação)",
+      replay.status < 300 && replay.corpo.data?.settlement_id === ok1.corpo.data?.settlement_id, `${replay.status} ${j(replay.corpo)}`);
+    check("o replay não grava de novo",
+      (await prisma.financialPayment.count({ where: { entry_id: e1 } })) === baixasAntes && (await prisma.cashMovement.count({ where: { bank_account_id: contaSemPix } })) === movsAntes);
+    const outraConta = await A.conta(`Outra conta ${stamp}`, A.empresa1.id);
+    const conflito = await lote({ operation_key: chaveTr, linhas: [{ customer_id: ana.id, entry_id: e1, method: "transferencia", amount: 100, bank_account_id: outraConta }] });
+    check("mesma chave com outra conta: 409 CONFLICT em operation_key", erroDe(conflito, 409, "operation_key", "CONFLICT"), `${conflito.status} ${j(conflito.corpo)}`);
 
     const e2 = await titulo(ana, 50);
     const semConta = await lote({ operation_key: chave("sc"), linhas: [{ customer_id: ana.id, entry_id: e2, method: "transferencia", amount: 50 }] });
@@ -181,6 +194,18 @@ async function main() {
     check("mesma check_key com clientes diferentes: 422 com a frase", erroDe(mistos, 422, "linhas") &&
       mistos.corpo.error.message === "Um cheque é de um cliente só: marque títulos do mesmo cliente para receber em cheque.", j(mistos.corpo));
     check("nada gravado na recusa", (await cheques()).length === antes2 && (await status(tc)) === "pending" && (await status(td)) === "pending");
+
+    const antes3 = (await cheques()).length;
+    const dadosDiferentes = await lote({
+      operation_key: chave("dif"),
+      linhas: [
+        { customer_id: cadu.id, entry_id: tc, method: "cheque", amount: 20, check_key: "k3", check: { number: "D1" } },
+        { customer_id: cadu.id, entry_id: tc, method: "cheque", amount: 20, check_key: "k3", check: { number: "D2" } },
+      ],
+    });
+    check("mesma check_key com dados de cheque diferentes: 422 com a frase",
+      erroDe(dadosDiferentes, 422, "linhas") && dadosDiferentes.corpo.error.message === "As linhas do mesmo cheque têm de trazer os mesmos dados do cheque.", j(dadosDiferentes.corpo));
+    check("nada gravado na recusa dos dados diferentes", (await cheques()).length === antes3 && (await status(tc)) === "pending");
 
     const sem = await lote({
       operation_key: chave("sem"),
