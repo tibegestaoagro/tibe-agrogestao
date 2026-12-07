@@ -7,6 +7,7 @@ import { guardEmporio, incluirArquivados, respostaDaAction } from "@/lib/emporio
 
 /**
  * GET  /api/v1/emporio/bank-accounts  ?incluir_arquivados=1  só OWNER e ADMIN
+ *      ?establishment_id=<loja>  as contas ativas da empresa da loja, sem saldo (seletor de quem recebe)
  * POST /api/v1/emporio/bank-accounts  cadastra a conta: wrapper fino.
  */
 
@@ -24,7 +25,13 @@ const schema = z.object({
 async function GETHandler(request: Request) {
   const g = await guardEmporio("read");
   if ("error" in g) return g.error;
-  return respostaDaAction(await listarContasAction(g.db, g.user, { incluir_arquivadas: incluirArquivados(request) }));
+  const lojaId = new URL(request.url).searchParams.get("establishment_id")?.trim();
+  return respostaDaAction(
+    await listarContasAction(g.db, g.user, {
+      incluir_arquivadas: incluirArquivados(request),
+      ...(lojaId ? { establishment_id: lojaId } : {}),
+    }),
+  );
 }
 
 async function POSTHandler(request: Request) {

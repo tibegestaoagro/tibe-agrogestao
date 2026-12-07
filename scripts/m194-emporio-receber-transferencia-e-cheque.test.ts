@@ -229,6 +229,19 @@ async function main() {
       ck.length === 2 && !!ck[0].check_key && ck[0].check_key === ck[1].check_key && ck.every((l) => l.check?.number === "77") && ck.every((l) => l.bank_account_id === undefined), j(ck));
     const pixl = T.montarLinhasDeRecebimento(marcados, { method: "pix", bank_account_id: "b1" });
     check("pix segue sem check_key", pixl.every((l) => l.check_key === undefined && l.bank_account_id === "b1"));
+
+    // ------------------------------------------------------------------ Seção 4
+    console.log("\nSeção 4: lista de contas da loja (seletor Conta onde entrou)");
+    const rotaContas = { contas: () => import("@/app/api/v1/emporio/bank-accounts/route") };
+    const lista = await chamar(A.tok, rotaContas.contas, "GET", `emporio/bank-accounts?establishment_id=${A.loja.id}`);
+    const ids = ((lista.corpo.data ?? []) as { id: string }[]).map((c) => c.id);
+    check("lista as contas ativas da empresa da loja", lista.status === 200 && ids.includes(contaSemPix) && ids.includes(outraConta), `${lista.status} ${j(lista.corpo)}`);
+    check("não traz conta de outra empresa, arquivada nem de outro tenant", !ids.includes(contaOutraEmpresa) && !ids.includes(contaArquivada) && !ids.includes(contaDeB));
+    check("sem saldo no seletor", ((lista.corpo.data ?? []) as { balance: number }[]).every((c) => c.balance === 0));
+    const deOutroTenant = await chamar(A.tok, rotaContas.contas, "GET", `emporio/bank-accounts?establishment_id=${B.loja.id}`);
+    check("loja de outro tenant: 404, sem vazar conta", deOutroTenant.status === 404 && !j(deOutroTenant.corpo).includes("secreta"), `${deOutroTenant.status} ${j(deOutroTenant.corpo)}`);
+    const semFiltro = await chamar(A.tok, rotaContas.contas, "GET", "emporio/bank-accounts");
+    check("sem o filtro a lista continua a de sempre (todas as empresas)", semFiltro.status === 200 && ((semFiltro.corpo.data ?? []) as { id: string }[]).some((c) => c.id === contaOutraEmpresa));
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));

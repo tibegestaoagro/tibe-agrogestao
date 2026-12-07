@@ -155,7 +155,7 @@ export function FiadoPorTitulo({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-texto-secundario">
-          Marque os títulos e receba de uma vez. Para prever data, cancelar conta ou receber com vários meios, use a vista Por cliente.
+          Marque os títulos e receba de uma vez. Para prever data, cancelar conta ou dividir o mesmo recebimento em mais de um meio, use a vista Por cliente.
         </p>
         <ReceberTitulosForm
           titulos={selecionados.map((l) => ({
