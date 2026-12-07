@@ -1614,19 +1614,8 @@ async function viewsDasContas(db: TenantPrismaClient, where: Record<string, unkn
 export async function listarContasAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { incluir_arquivadas?: boolean; company_id?: string; establishment_id?: string } = {},
+  opts: { incluir_arquivadas?: boolean; company_id?: string } = {},
 ): Promise<ActionResult<ContaView[]>> {
-  // C153: `establishment_id` é o seletor "Conta onde entrou" de quem recebe (o vendedor da loja inclusive): devolve só as
-  // contas ATIVAS da empresa daquela loja, e sem saldo (`balance` 0), que continua sendo coisa da gestão.
-  if (opts.establishment_id !== undefined) {
-    const negLoja = await exigirUma(db, ator, ["vendedor_da_loja", "gestor_da_loja", "dinheiro"], "ver as contas da loja");
-    if (negLoja) return negLoja;
-    const loja = await acharLojaParaEscrita(db, ator, opts.establishment_id);
-    if (!loja.ok) return loja;
-    const empresa = await db.establishment.findFirst({ where: { id: loja.data.id }, select: { company_id: true } });
-    const contas = await viewsDasContas(db, { archived_at: null, company_id: empresa?.company_id ?? "sem-empresa" });
-    return ok(contas.map((c) => ({ ...c, balance: 0 })));
-  }
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "ver as contas bancárias");
   if (neg) return neg;
   const rec = await recorteDaEmpresa(db, opts.company_id);
@@ -1637,6 +1626,30 @@ export async function listarContasAction(
       ...(rec.data ? { id: { in: [...rec.data.contas] } } : {}),
     }),
   );
+}
+
+export type ContaDoSeletorView = { id: string; name: string; bank: string | null };
+
+/**
+ * C153: o seletor "Conta onde entrou" de quem recebe (o vendedor da loja inclusive): as contas ATIVAS da empresa da loja,
+ * só com `id`, `name` e `bank`. CNPJ, favorecido, saldo e regras do PIX continuam sendo da listagem completa, da gestão.
+ */
+export async function listarContasDaLojaAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  establishment_id: string,
+): Promise<ActionResult<ContaDoSeletorView[]>> {
+  const neg = await exigirUma(db, ator, ["vendedor_da_loja", "gestor_da_loja", "dinheiro"], "ver as contas da loja");
+  if (neg) return neg;
+  const loja = await acharLojaParaEscrita(db, ator, establishment_id);
+  if (!loja.ok) return loja;
+  const empresa = await db.establishment.findFirst({ where: { id: loja.data.id }, select: { company_id: true } });
+  const contas = await db.bankAccount.findMany({
+    where: { archived_at: null, company_id: empresa?.company_id ?? "sem-empresa" },
+    select: { id: true, name: true, bank: true },
+    orderBy: { name: "asc" },
+  });
+  return ok(contas);
 }
 
 function validarNomeDaConta(nome: unknown): ActionResult<string> {

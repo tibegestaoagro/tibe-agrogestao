@@ -237,7 +237,33 @@ async function main() {
     const ids = ((lista.corpo.data ?? []) as { id: string }[]).map((c) => c.id);
     check("lista as contas ativas da empresa da loja", lista.status === 200 && ids.includes(contaSemPix) && ids.includes(outraConta), `${lista.status} ${j(lista.corpo)}`);
     check("não traz conta de outra empresa, arquivada nem de outro tenant", !ids.includes(contaOutraEmpresa) && !ids.includes(contaArquivada) && !ids.includes(contaDeB));
-    check("sem saldo no seletor", ((lista.corpo.data ?? []) as { balance: number }[]).every((c) => c.balance === 0));
+    check("só id, name e bank no seletor", ((lista.corpo.data ?? []) as Record<string, unknown>[]).every((c) => Object.keys(c).sort().join(",") === "bank,id,name"), j(lista.corpo.data?.[0]));
+
+    // O vendedor da loja recebe, então lista as contas; mas não vê o que a gestão guarda da conta.
+    const { papelDeFixture, vincularTodas } = await import("./_emporio-papel");
+    await prisma.bankAccount.update({ where: { id: contaSemPix }, data: { document: "11222333000181", beneficiary: "Favorecido Sigiloso" } });
+    const lojaFora = await prisma.establishment.create({ data: { tenant_id: A.t.id, name: `Loja fora M194 ${stamp}`, company_id: A.empresa1.id } });
+    const vend = await prisma.user.create({
+      data: {
+        tenant_id: A.t.id, name: "M194 vend", email: `m194-vend-${stamp}@teste.local`, password_hash: await (await import("bcryptjs")).default.hash(SENHA, 4),
+        role: "OPERADOR", ...papelDeFixture("OPERADOR"), emporio_role: "vendedor", emporio_keys: [],
+      },
+    });
+    await vincularTodas(prisma, A.t.id, [vend.id], [A.loja.id]);
+    const tokVend = String(
+      ((await (await (await import("@/app/api/v1/auth/token/route")).POST(new Request("http://localhost/api/v1/auth/token", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: vend.email, password: SENHA }),
+      }))).json()) as Dado)?.data?.access_token ?? "",
+    );
+    const doVend = await chamar(tokVend, rotaContas.contas, "GET", `emporio/bank-accounts?establishment_id=${A.loja.id}`);
+    const dadosVend = (doVend.corpo.data ?? []) as Record<string, unknown>[];
+    check("vendedor lista as contas da própria loja", doVend.status === 200 && dadosVend.some((c) => c.id === contaSemPix), `${doVend.status} ${j(doVend.corpo)}`);
+    check("vendedor não vê document, beneficiary, saldo nem regras do PIX",
+      dadosVend.every((c) => Object.keys(c).sort().join(",") === "bank,id,name") && !j(doVend.corpo).includes("Sigiloso") && !j(doVend.corpo).includes("11222333000181"), j(doVend.corpo));
+    const foraVend = await chamar(tokVend, rotaContas.contas, "GET", `emporio/bank-accounts?establishment_id=${lojaFora.id}`);
+    check("vendedor pedindo loja fora das visíveis dele: 404", foraVend.status === 404, `${foraVend.status} ${j(foraVend.corpo)}`);
+    const semFiltroVend = await chamar(tokVend, rotaContas.contas, "GET", "emporio/bank-accounts");
+    check("vendedor sem o filtro continua recusado (listagem completa é da gestão)", semFiltroVend.status === 403, `${semFiltroVend.status} ${j(semFiltroVend.corpo)}`);
     const deOutroTenant = await chamar(A.tok, rotaContas.contas, "GET", `emporio/bank-accounts?establishment_id=${B.loja.id}`);
     check("loja de outro tenant: 404, sem vazar conta", deOutroTenant.status === 404 && !j(deOutroTenant.corpo).includes("secreta"), `${deOutroTenant.status} ${j(deOutroTenant.corpo)}`);
     const semFiltro = await chamar(A.tok, rotaContas.contas, "GET", "emporio/bank-accounts");
