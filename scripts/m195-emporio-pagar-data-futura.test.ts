@@ -161,6 +161,42 @@ async function main() {
     check("avulsa paga, amanhã, da gaveta: 422 em paid_at com a frase da C154",
       avGaveta.status === 422 && avGaveta.corpo?.error?.field === "paid_at" && avGaveta.corpo?.error?.message === FRASE_GAVETA, `${avGaveta.status} ${j(avGaveta.corpo)}`);
 
+    console.log("Seção 3b: só cheque próprio, e alçada, com data futura");
+    const cliente = await prisma.emporioCustomer.create({ data: { tenant_id: t.id, name: "M195 Cliente", phone: "(65) 99999-1234", document: "91000009501" } });
+    const liquidacao = await prisma.emporioSettlement.create({ data: { tenant_id: t.id, kind: "receber", occurred_at: new Date(), created_by_user_id: owner.id } });
+    const cheque = await prisma.emporioCheck.create({
+      data: {
+        tenant_id: t.id, customer_id: cliente.id, establishment_id: loja.id, settlement_id: liquidacao.id, number: "195", bank: "Sicredi",
+        holder_name: "Emitente M195", good_for: new Date(Date.now() + 10 * DIA), amount: 100, status: "recebido",
+      },
+    });
+    const c5 = await nova("Só cheque");
+    const pagasAntes = await prisma.financialPayment.count();
+    const soCheque = await chamar(tok, R.pagar, "emporio/payables/pay", { entry_ids: [c5], check_ids: [cheque.id], paid_at: emDias(1) });
+    check("só cheque próprio, sem origem, amanhã: 422 em paid_at com a frase da C154",
+      soCheque.status === 422 && soCheque.corpo?.error?.field === "paid_at" && soCheque.corpo?.error?.message === FRASE_GAVETA, `${soCheque.status} ${j(soCheque.corpo)}`);
+    const chequeDepois = await prisma.emporioCheck.findUniqueOrThrow({ where: { id: cheque.id } });
+    check("nada gravado: o cheque segue na carteira, a conta em aberto e sem baixa nova",
+      chequeDepois.status === "recebido" && (await abertas()).includes(c5) && (await prisma.financialPayment.count()) === pagasAntes, `${chequeDepois.status}`);
+
+    const gestor = await prisma.user.create({
+      data: { tenant_id: t.id, name: "M195 gestor", email: `m195-gestor-${stamp}@teste.local`, password_hash: hash, role: "OPERADOR", emporio_role: "gestor" },
+    });
+    await prisma.userEstablishment.create({ data: { tenant_id: t.id, user_id: gestor.id, establishment_id: loja.id } });
+    await prisma.emporioSettings.create({ data: { tenant_id: t.id, payment_approval_limit: 50 } });
+    const atorGestor = { id: gestor.id as string, role: "OPERADOR" as const };
+    const c6 = await nova("Acima do teto");
+    const FRASE_ALCADA = "Este pagamento precisa de aprovação e não pode ter data futura. Use a data de hoje.";
+    const futuroAlcada = await D.pagarDespesasAction(db, atorGestor, {
+      entry_ids: [c6], from: { bank_account_id: conta.id }, paid_at: new Date(Date.parse(emDias(1))),
+    });
+    check("acima do teto, sem papel de conta, amanhã: 422 em paid_at com a frase da alçada",
+      !futuroAlcada.ok && futuroAlcada.status === 422 && futuroAlcada.field === "paid_at" && futuroAlcada.message === FRASE_ALCADA, j(futuroAlcada));
+    check("nada gravado: nenhum pedido de aprovação e a conta segue em aberto",
+      (await prisma.emporioPaymentRequest.count({ where: { tenant_id: t.id } })) === 0 && (await abertas()).includes(c6));
+    const hojeAlcada = await D.pagarDespesasAction(db, atorGestor, { entry_ids: [c6], from: { bank_account_id: conta.id } });
+    check("controle: o mesmo pagamento com data de hoje cria o pedido de aprovação", hojeAlcada.ok && hojeAlcada.data.waiting_approval === true, j(hojeAlcada));
+
     console.log("Seção 4: o passado segue sem limite novo");
     const c4 = await nova("Passado");
     const passado = await chamar(tok, R.pagar, "emporio/payables/pay", { entry_ids: [c4], from: { bank_account_id: conta.id }, paid_at: emDias(-45) });
