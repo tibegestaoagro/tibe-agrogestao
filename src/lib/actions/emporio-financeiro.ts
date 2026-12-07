@@ -215,6 +215,8 @@ export type ExtratoLinhaView = {
   /** Frente A: ids para os links; nulos sem venda. */
   sale_id: string | null;
   customer_id: string | null;
+  /** Quem está do outro lado: o cliente da venda ou do fiado, ou o fornecedor da despesa paga; nulo sem ninguém (transferência, ajuste). Aditivo: `customer_name` segue como está. */
+  counterparty: string | null;
   /** Só na linha de cartão (Q254); nulos nas demais e nas parcelas antigas. */
   acquirer_name?: string | null;
   brand?: string | null;
@@ -262,7 +264,8 @@ export type Contraparte = { kind: "cliente" | "fornecedor"; id: string; name: st
 
 type LugarNomeado = ExtratoView["place"];
 
-export type ExtratoConsolidadoLinhaBase = ExtratoLinhaView & {
+/** O consolidado carrega a contraparte completa (tipo e id), não só o nome da linha de um lugar. */
+export type ExtratoConsolidadoLinhaBase = Omit<ExtratoLinhaView, "counterparty"> & {
   place: LugarNomeado;
   counterparty: Contraparte | null;
   /** A linha de uma transferência cujas duas pontas estão entre os lugares do extrato: fora das entradas e saídas externas. */
@@ -913,6 +916,8 @@ type MovimentoDoExtrato = {
   sale_id: string | null;
   establishment: { name: string } | null;
   sale: { number: number; customer_id: string | null; customer: { name: string } | null; establishment: { name: string } } | null;
+  /** Só o extrato de um lugar carrega a baixa (fornecedor ou cliente do lançamento pago). */
+  financial_payment?: ComContraparte["financial_payment"];
 };
 
 /** Um movimento como linha do extrato. `nomeDoLugar` é a loja da gerência quando o lugar é a gerência. */
@@ -940,6 +945,7 @@ function linhaDeMovimento(
     sale_number: m.sale?.number ?? null,
     sale_id: m.sale_id,
     customer_id: m.sale?.customer_id ?? null,
+    counterparty: contraparteDoMovimento({ sale: m.sale, financial_payment: m.financial_payment ?? null })?.name ?? null,
     ...carimbo,
   };
 }
@@ -1357,6 +1363,7 @@ async function calcularExtratoDoLugar(
       sale_number: p.sale?.number ?? null,
       sale_id: p.sale_id,
       customer_id: p.sale?.customer_id ?? null,
+      counterparty: p.sale?.customer?.name ?? null,
       acquirer_name: p.acquirer?.name ?? null,
       brand: p.brand,
       confirmed_net: decToNum(p.confirmed_net),
