@@ -418,6 +418,47 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.56 Empório, ajustes do financeiro Onda 5a: o que ficou para depois
+
+Triados em 08/12/2026. Plano
+`2026-12-08-emporio-ajustes-financeiro-onda-5a.md` (C185 a C194, uma
+migração e o script de conversão das taxas), juiz Sonnet 8/10,
+`604980ff..f5059807` mais a correção final.
+
+- **Decisões tomadas sem o usuário:**
+  - a forma ligada sempre tem maquininha (a do nome, criada ou reativada);
+  - o "Outro" grava como crédito por dentro;
+  - o caminho antigo do cartão por API continua aceito;
+  - o grupo da conversão com conta de outra empresa, ou crédito sem 1x, nasce desligado;
+  - arquivar a maquininha recusa enquanto uma forma ligada a usa (também pelo PATCH);
+  - editar uma forma arquivada recusa.
+- **Para retirar depois da conversão em produção:** o passo do cartão nos
+  primeiros passos aceita a tabela antiga junto com a forma ligada (para a
+  conta não ficar pendente entre o deploy e a conversão). Depois de converter,
+  deixar só a forma ligada e ajustar a `m85`.
+- **Servidor e script:**
+  - a conversão não escreve no Histórico, porque `registrarNoHistorico` exige um usuário;
+  - na segunda rodada, uma taxa que mudou entre as rodadas cria forma nova;
+  - o sufixo numérico do nome repetido não tem teste;
+  - no ensaio, o `enabled` das formas que já existem é o calculado, não o gravado;
+  - `garantirFormasIniciais` não escreve no Histórico.
+- **Telas:**
+  - a conta arquivada da forma some do seletor;
+  - a falha ao listar as formas vira "Nenhuma forma";
+  - a recusa da tabela de taxas não diz qual linha errou;
+  - `taxa-cartao-form.tsx` ficou sem uso;
+  - não há figura do Manual da seção de formas nem da de cartões.
+- **Roteiros:**
+  - no roteiro novo, a "venda registra" é por disjunção, o Orçamento só confere que não quebrou, e a faixa do líquido antecipado é larga;
+  - os passos de nova taxa, nova vigência e remover saíram da tela, e só a API os cobre;
+  - os roteiros dependem de uma segunda rodada na primeira compilação do `next dev`.
+- **Suíte da Onda 4:** a `m207` criava dois tenants com o rótulo "c" e quebrava
+  na suíte inteira (corrigido nesta onda).
+- **Não visto por olho humano:**
+  - o painel da forma e os botões do Vender no tema escuro;
+  - o Manual com o texto novo;
+  - o aviso da venda antiga na edição.
+
 ### 5.55 Empório, ajustes do financeiro Onda 4: o que ficou para depois
 
 Triados em 08/12/2026. Plano
