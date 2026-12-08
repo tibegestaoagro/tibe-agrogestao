@@ -3,7 +3,7 @@ import { readJson } from "@/lib/api-guard";
 import { withApi } from "@/lib/route";
 import { editarFormaAction } from "@/lib/actions/emporio-formas-pagamento";
 import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
-import { formaSchema } from "../_schema";
+import { formaSchema, paraEntrada } from "../_schema";
 
 /** PATCH /api/v1/emporio/payment-methods/:id  o corpo inteiro da forma (as taxas trocam todas de uma vez). */
 
@@ -19,7 +19,7 @@ async function PATCHHandler(request: Request, props: Props) {
   const parsed = formaSchema.safeParse(body.json);
   if (!parsed.success) return apiErroDeZod(parsed.error);
 
-  return respostaDaAction(await editarFormaAction(g.db, g.user, id, parsed.data as never));
+  return respostaDaAction(await editarFormaAction(g.db, g.user, id, paraEntrada(parsed.data)));
 }
 
 export const PATCH = withApi(PATCHHandler);

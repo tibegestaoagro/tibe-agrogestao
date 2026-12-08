@@ -423,6 +423,7 @@ export async function editarFormaAction(
   semEfeitoNoPeriodo("cadastro sem dinheiro");
   const atual = await acharForma(db, id);
   if (!atual) return NAO_ACHADA();
+  if (atual.archived_at) return fail("VALIDATION_ERROR", "A forma está arquivada: reative antes de editar.", 422);
   const n = await validar(db, input, { id: atual.id, kind: atual.kind });
   if (!n.ok) return n;
   const antes = await paraHistorico(db, viewDaForma(atual));

@@ -197,6 +197,9 @@ async function main() {
     check("arquivada fica com o nome ocupado", rec(await F.criarFormaAction(A.db, A.owner, entrada(A, "REDE CRÉDITO")), "VALIDATION_ERROR", 409, "name"));
     const lista = await F.listarFormasAction(A.db, A.owner);
     check("a lista põe as arquivadas no fim", lista.ok && lista.data[lista.data.length - 1].id === antes.id && lista.data.slice(0, -1).every((f: Dado) => f.archived_at === null), j(lista.data?.map((f: Dado) => `${f.name}:${f.archived_at ? "A" : "-"}`)));
+    const edArq = await F.editarFormaAction(A.db, A.owner, antes.id, entrada(A, "Rede Crédito", { acquirer_id: antes.acquirer_id, days: 99 }));
+    check("editar forma arquivada: 422 sem field", rec(edArq, "VALIDATION_ERROR", 422, undefined, "A forma está arquivada: reative antes de editar.") && edArq.field === undefined, j(edArq));
+    check("a forma arquivada não mudou", (await A.db.emporioPaymentMethod.findFirst({ where: { id: antes.id } }))?.days === 30);
     const rea = await F.reativarFormaAction(A.db, A.owner, antes.id);
     check("reativar com conta: volta ligada", rea.ok && rea.data.archived_at === null && rea.data.enabled === true, j(rea));
     await A.db.emporioPaymentMethod.update({ where: { id: c3.data.id }, data: { enabled: true, archived_at: new Date() } });
@@ -244,6 +247,17 @@ async function main() {
     await H.db.emporioPaymentMethod.create({ data: { tenant_id: H.t.id, name: "MERCADO PAGO", kind: "outro" } });
     await F.garantirFormasIniciais(H.db);
     check("nome ocupado por outra forma: não cria e não falha", (await H.db.emporioPaymentMethod.count()) === 4, String(await H.db.emporioPaymentMethod.count()));
+
+    console.log("Seção 5b: duas chamadas ao mesmo tempo numa conta nova");
+    const I = await novoTenant("i");
+    let excecao: unknown = null;
+    await Promise.all([F.garantirFormasIniciais(I.db), F.garantirFormasIniciais(I.db)]).catch((e) => {
+      excecao = e;
+    });
+    check("nenhuma exceção", excecao === null, String(excecao));
+    const formasI = await I.db.emporioPaymentMethod.findMany({ include: { fees: true } });
+    check("exatamente 4 formas", formasI.length === 4, String(formasI.length));
+    check("exatamente 1 linha de taxa em cada", formasI.every((f: Dado) => f.fees.length === 1), j(formasI.map((f: Dado) => f.fees.length)));
 
     console.log("Seção 6: permissão e Histórico");
     const lCx = await F.listarFormasAction(A.db, A.caixa);

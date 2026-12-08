@@ -1,9 +1,20 @@
 import { z } from "zod";
+import type { EntradaDaForma } from "@/lib/actions/emporio-formas-pagamento";
 
 /**
  * O corpo do POST e do PATCH das formas de pagamento. As regras de negócio
  * (faixas, empresa da loja, taxas) ficam na action: aqui só o formato.
  */
+/**
+ * O `kind` sai do Zod como texto, porque a action é quem recusa o tipo inválido
+ * (o agente do WhatsApp não passa pelo Zod). Só ele é convertido: o resto do
+ * objeto tem de bater com `EntradaDaForma`, e o compilador aponta a diferença.
+ */
+export const paraEntrada = (d: z.infer<typeof formaSchema>): EntradaDaForma => ({
+  ...d,
+  kind: d.kind as EntradaDaForma["kind"],
+});
+
 export const formaSchema = z.object({
   name: z.string({ error: "Dê um nome à forma de pagamento." }),
   kind: z.string({ error: "Escolha o tipo: cartão de débito, cartão de crédito ou outro." }),

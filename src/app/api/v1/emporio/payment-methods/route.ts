@@ -3,7 +3,7 @@ import { readJson } from "@/lib/api-guard";
 import { withApi } from "@/lib/route";
 import { criarFormaAction, listarFormasAction } from "@/lib/actions/emporio-formas-pagamento";
 import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
-import { formaSchema } from "./_schema";
+import { formaSchema, paraEntrada } from "./_schema";
 
 /**
  * GET  /api/v1/emporio/payment-methods  as formas de pagamento da conta (as arquivadas no fim)
@@ -25,7 +25,7 @@ async function POSTHandler(request: Request) {
   const parsed = formaSchema.safeParse(body.json);
   if (!parsed.success) return apiErroDeZod(parsed.error);
 
-  return respostaDaAction(await criarFormaAction(g.db, g.user, parsed.data as never), 201);
+  return respostaDaAction(await criarFormaAction(g.db, g.user, paraEntrada(parsed.data)), 201);
 }
 
 export const GET = withApi(GETHandler);
