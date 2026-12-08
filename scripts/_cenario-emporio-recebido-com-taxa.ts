@@ -18,6 +18,7 @@ import { VIGENCIA_DESDE_SEMPRE } from "@/lib/emporio/cartao";
  *   - "Maq Rec": dias corridos, sem antecipacao automatica;
  *   - a forma "Rec Cartao" (credito, prazo de 30 dias, 1x e 3x a 3%): as tres parcelas caem depois de hoje,
  *     todas abertas (a parcela que ja caiu nao e "aberta": a tela a deixa de fora do painel).
+ *   - "Hoje Rec" e a forma "Rec Hoje" (prazo de 0 dia): a 1ª parcela cai HOJE e espera conferencia.
  * Nenhuma venda: o roteiro vende pelo balcao. Apaga antes tudo o que rodadas anteriores criaram com o
  * prefixo, inclusive as antecipacoes e as despesas.
  *
@@ -149,6 +150,45 @@ async function main() {
       ],
     }),
     "forma Rec Cartao",
+  );
+
+  // A segunda maquininha tem prazo de 0 dia: a 1ª parcela da venda cai HOJE e espera conferencia (a parcela "ja caida").
+  const maquininhaHoje = await prisma.cardAcquirer.create({ data: { tenant_id, name: `Hoje${SUFIXO_ADQUIRENTE}`, business_day_rule: "dias_corridos", updated_by_user_id: owner.id } });
+  await prisma.cardFeeRate.create({
+    data: {
+      tenant_id,
+      establishment_id: loja.id,
+      acquirer_id: maquininhaHoje.id,
+      brand: "visa_master",
+      kind: "credito_parcelado",
+      installments_from: 2,
+      installments_to: 12,
+      fee_pct: 3,
+      fee_fixed: 0,
+      days: 0,
+      bank_account_id: conta.id,
+      valid_from: new Date(VIGENCIA_DESDE_SEMPRE),
+      valid_to: null,
+      updated_by_user_id: owner.id,
+    },
+  });
+  exigir(
+    await formas.criarFormaAction(db, ator, {
+      name: `${PREFIXO}Hoje`,
+      kind: "credito",
+      acquirer_id: maquininhaHoje.id,
+      bank_account_id: conta.id,
+      days: 0,
+      installments_enabled: true,
+      all_establishments: false,
+      establishment_ids: [loja.id],
+      enabled: true,
+      fees: [
+        { installments: 1, fee_pct: 3, fee_fixed: 0 },
+        { installments: 3, fee_pct: 3, fee_fixed: 0 },
+      ],
+    }),
+    "forma Rec Hoje",
   );
 
   console.log("Conta do seed:", tenant_id, "| limpos:", limpos.lojas, "loja(s),", limpos.vendas, "venda(s)");

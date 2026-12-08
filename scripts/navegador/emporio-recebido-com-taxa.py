@@ -12,6 +12,9 @@
 #      conferidas pela antecipacao, a despesa de R$ 10,00 no financeiro, o saldo da conta em R$ 281,00
 #   5. Desfazer: as parcelas voltam abertas, a despesa some e o saldo volta ao de antes
 #   6. a 390 px: o painel cabe na tela, sem rolagem horizontal
+#   7. a venda cuja 1ª parcela cai HOJE e espera conferencia (prazo de 0 dia, forma "Rec Hoje"): com o filtro
+#      "Vence hoje" a lista mostra só essa parcela, com o botão, e o painel traz as 3 parcelas e R$ 291,00;
+#      a prévia (R$ 281,00 com taxa de R$ 10,00) bate com o que o servidor grava, e as 3 ficam conferidas
 #
 # cenario: scripts/_cenario-emporio-recebido-com-taxa.ts
 # sessao: owner owner@example.com
@@ -89,9 +92,9 @@ def custo_do_mes(loja_id):
     return api("GET", "/api/v1/emporio/result?establishment_id=" + loja_id + "&month=" + hoje.strftime("%Y-%m"))["body"]["data"].get("anticipation_costs")
 
 
-def linhas_da_venda():
-    """As <tr> da tabela Cartoes a receber (cabecalho com Adquirente) com o botao 'Recebido com taxa'."""
-    return js("(() => { const t = Array.from(document.querySelectorAll('main table')).find(t => t.querySelector('thead').innerText.toLowerCase().includes('adquirente')); if (!t) return null; return Array.from(t.querySelectorAll('tbody tr')).filter(tr => tr.innerText.includes('Maq Rec')).map(tr => ({ txt: tr.innerText.replace(/\\u00a0/g, ' ').replace(/\\n/g, ' | '), botoes: Array.from(tr.querySelectorAll('button')).map(b => b.innerText.trim()) })); })()") or []
+def linhas_da_venda(adquirente="Maq Rec"):
+    """As <tr> da tabela Cartoes a receber (cabecalho com Adquirente) da `adquirente`: o texto e os botoes."""
+    return js("(() => { const t = Array.from(document.querySelectorAll('main table')).find(t => t.querySelector('thead').innerText.toLowerCase().includes('adquirente')); if (!t) return null; return Array.from(t.querySelectorAll('tbody tr')).filter(tr => tr.innerText.includes(" + repr(adquirente) + ")).map(tr => ({ txt: tr.innerText.replace(/\\u00a0/g, ' ').replace(/\\n/g, ' | '), botoes: Array.from(tr.querySelectorAll('button')).map(b => b.innerText.trim()) })); })()") or []
 
 
 def abrir_recebido_com_taxa():
@@ -211,5 +214,44 @@ confere("a página não ganhou rolagem horizontal", medida["rolagem"] <= 390, me
 painel = texto_da_pagina()
 confere("o painel traz a venda, a data, a taxa e a prévia", all(t in painel for t in ["Venda nº", "Data do recebimento", "Taxa da antecipação (R$)", "Fica recebido: R$ 291,00"]), painel[-500:])
 cdp("Emulation.clearDeviceMetricsOverride")
+
+passo("7. A venda cuja 1ª parcela cai hoje: o filtro, o painel e a prévia que bate com o servidor")
+ir("/emporio/vender")
+ok = escolher("Loja", "Rec Loja") is True and buscar_e_adicionar("Rec Ração")
+por_aria("Quantidade do item 1", "15")
+time.sleep(0.5)
+confere("loja e produto no balcão", ok)
+clicar("+ Rec Hoje")
+time.sleep(0.8)
+escolher_por_id("parcelas-", "3x")
+time.sleep(1)
+antes = {v["id"] for v in vendas_da_loja(loja["id"])}
+escolher_cliente("Consumidor final")
+fechar_venda()
+esperar(lambda: "Parcelado" in resumo(), 90)
+novas = [v["id"] for v in vendas_da_loja(loja["id"]) if v["id"] not in antes]
+confere("segunda venda registrada", len(novas) == 1, novas)
+confere("a parcela de hoje (R$ 97,00) já conta no saldo", saldo_da_conta() == 97, saldo_da_conta())
+ir("/emporio/financeiro/receber?aba=cartoes&ver=hoje&loja=" + loja["id"])
+hoje_rows = linhas_da_venda("Hoje Rec")
+confere("com Vence hoje a lista mostra só a parcela caída da venda (1 de 3)", len(hoje_rows) == 1 and "1/3" in hoje_rows[0]["txt"], [p["txt"][:140] for p in hoje_rows])
+confere("a parcela caída e não conferida tem o botão 'Recebido com taxa'", len(hoje_rows) == 1 and "Recebido com taxa" in hoje_rows[0]["botoes"], [p["botoes"] for p in hoje_rows])
+confere("abre o painel dela", abrir_recebido_com_taxa())
+painel = texto_da_pagina()
+confere("o painel mostra as 3 parcelas da venda inteira", all(("Parcela " + str(i) + "/3: R$ 97,00") in painel for i in (1, 2, 3)), painel[-600:])
+confere("o painel mostra 'Total líquido: R$ 291,00'", "Total líquido: R$ 291,00" in painel, painel[-600:])
+preencher("Taxa da antecipação (R$)", "10,00")
+time.sleep(0.8)
+confere("a prévia: 'Fica recebido: R$ 281,00'", "Fica recebido: R$ 281,00" in texto_da_pagina(), texto_da_pagina()[-300:])
+enviar_painel()
+confere("painel fechou", esperar(lambda: not painel_aberto(), 60), erro_do_campo("Taxa da antecipação (R$)"))
+vivas = lambda: [o for o in pontuais(loja["id"]) if o["undone_at"] is None]
+confere("uma operação viva gravada", bool(esperar(lambda: len(vivas()) == 1, 30)), len(vivas()))
+op = vivas()[0] if len(vivas()) == 1 else {}
+confere("o servidor gravou o que a prévia disse: previsto R$ 291,00, recebido R$ 281,00, custo R$ 10,00, 3 parcelas", op.get("expected_net") == 291 and op.get("received_net") == 281 and op.get("fee_amount") == 10 and op.get("receivables_count") == 3, op)
+confere("a API: saldo da Rec Banco R$ 281,00", saldo_da_conta() == 281, saldo_da_conta())
+ir("/emporio/financeiro/receber?aba=cartoes&loja=" + loja["id"])
+conf = linhas_da_venda("Hoje Rec")
+confere("as 3 parcelas ficam conferidas pela antecipação", len(conf) == 3 and all(AVISO_ANTECIPADA in p["txt"] for p in conf), [p["txt"][-120:] for p in conf])
 
 fim()
