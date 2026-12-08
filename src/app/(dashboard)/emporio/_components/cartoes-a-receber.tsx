@@ -78,6 +78,9 @@ export function CartoesAReceber({
   const totalAConferir = somaDe(cards.filter((p) => p.status === "a_conferir" || p.status === "atrasada"));
   const podeMarcar = (p: CartaoAReceberView) =>
     !p.anticipated && !p.received && lojasQueAntecipam.includes(p.establishment_id);
+  // "Recebido com taxa" vale para a parcela aberta (não conferida e não antecipada), tenha caído ou não: é o que o servidor recebe.
+  const abertaDaVenda = (p: CartaoAReceberView) => !p.anticipated && p.status !== "conferida";
+  const podeReceberComTaxa = (p: CartaoAReceberView) => abertaDaVenda(p) && lojasQueAntecipam.includes(p.establishment_id);
   const selecionadas = cards.filter((p) => marcadas.includes(p.id));
   const contas = new Set(selecionadas.map((p) => p.bank_account_id));
   const mesmaConta = contas.size <= 1;
@@ -238,12 +241,12 @@ export function CartoesAReceber({
                           <NomeDoCliente id={p.customer_id} nome={p.customer_name} padraoId={padraoId} />
                         </span>
                       )}
-                      {podeMarcar(p) && (
+                      {podeReceberComTaxa(p) && (
                         <div className="mt-1">
                           <ReceberCartaoForm
                             vendaId={p.sale_id}
                             vendaNumero={p.sale_number}
-                            parcelasAbertas={todasAsParcelas.filter((c) => c.sale_id === p.sale_id && !c.anticipated && !c.received)}
+                            parcelasAbertas={todasAsParcelas.filter((c) => c.sale_id === p.sale_id && abertaDaVenda(c))}
                           />
                         </div>
                       )}
