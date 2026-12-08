@@ -418,6 +418,36 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.54 Empório, ajustes do financeiro Onda 3: o que ficou para depois
+
+Triados em 08/12/2026. Plano
+`2026-12-08-emporio-ajustes-financeiro-onda-3.md` (C167 a C175, uma
+migração), juiz Sonnet 7/10, `a4f8a2d8..2ca47c74`.
+
+- **Do juiz:** a recusa "Este mês da despesa fixa já tem outra conta." (C169)
+  não foi feita, por decisão: `FixedExpenseOccurrence` é única por modelo,
+  loja e mês, e o "Recalcular este mês" pula a arquivada. A `m203` prova isso
+  (seção 4b, reprova sem a checagem). Se o Recalcular um dia passar a
+  substituir a arquivada, a recusa volta a ser necessária.
+- **Frete de venda cancelada:** a conta do frete arquivada à mão continua nas
+  Arquivadas depois que a venda é cancelada, e o "Voltar para a lista" sempre
+  recusa ("A venda desta conta foi cancelada: a conta não volta."). A conta de
+  COMPRA cancelada some das Arquivadas (regra antiga do `filtroDoEmporio`).
+- **Decisões tomadas sem o usuário:** "Saldo hoje" só aparece no extrato
+  quando o período chega até hoje (em período passado, só "Com agendados");
+  a visão Arquivadas esconde o filtro de período.
+- **Servidor:** o desarquivar da despesa fixa não confere o rateio; o motivo é
+  cortado no primeiro " | " da nota; a rota `?view=archived` do A receber não
+  repassa `lojas`; o `zerar-financeiro-conta.ts` não lista
+  `receber.avulsa.cancelar`; `lerPosicoes` faz uma agregação a mais.
+- **Testes:** sem a fronteira do movimento às 23h59 e 00h00; a `m204` depende
+  do relógio.
+- **Roteiro e figuras:** a 390 px o roteiro não vê o A receber nem as
+  Arquivadas dele; o texto do (i) do Caixa não é conferido; não existe figura
+  da tabela de posições com a coluna "Com agendados".
+- **Não visto por olho humano:** as Arquivadas e o "Com agendados" no celular
+  e no tema escuro; as páginas do Manual com o texto novo.
+
 ### 5.53 Empório, ajustes do financeiro Onda 2: o que ficou para depois
 
 Triados em 08/12/2026. Plano
