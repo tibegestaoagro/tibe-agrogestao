@@ -1,11 +1,12 @@
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
-import { exigirUma } from "@/lib/emporio/papel";
+import { exigir, exigirUma } from "@/lib/emporio/papel";
+import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { diferencas, dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
-import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { hojeEmBrasilia, type RegraDiaUtil } from "@/lib/emporio/cartao";
 import { runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 
 /**
@@ -53,14 +54,24 @@ export type FormaView = {
 };
 
 const INCLUDE = {
-  acquirer: { select: { name: true, archived_at: true } },
-  bank_account: { select: { name: true } },
+  acquirer: {
+    select: {
+      name: true,
+      archived_at: true,
+      business_day_rule: true,
+      auto_anticipation_enabled: true,
+      auto_anticipation_pct_month: true,
+      auto_anticipation_business_days: true,
+      auto_anticipation_since: true,
+    },
+  },
+  bank_account: { select: { name: true, company_id: true } },
   fees: { orderBy: { installments: "asc" } },
   establishments: { select: { establishment_id: true } },
   _count: { select: { sale_payments: true } },
 } as const;
 
-type Linha = {
+export type Linha = {
   id: string;
   name: string;
   kind: string;
@@ -71,8 +82,16 @@ type Linha = {
   all_establishments: boolean;
   enabled: boolean;
   archived_at: Date | null;
-  acquirer: { name: string; archived_at: Date | null } | null;
-  bank_account: { name: string } | null;
+  acquirer: {
+    name: string;
+    archived_at: Date | null;
+    business_day_rule: RegraDiaUtil;
+    auto_anticipation_enabled: boolean;
+    auto_anticipation_pct_month: unknown;
+    auto_anticipation_business_days: number;
+    auto_anticipation_since: Date | null;
+  } | null;
+  bank_account: { name: string; company_id: string } | null;
   fees: { installments: number; fee_pct: unknown; fee_fixed: unknown }[];
   establishments: { establishment_id: string }[];
   _count: { sale_payments: number };
@@ -353,6 +372,76 @@ export async function garantirFormasIniciais(db: TenantPrismaClient): Promise<vo
       if (!ehErroUnico(err)) throw err;
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Vender (C189, C190)
+// ---------------------------------------------------------------------------
+
+/** A forma com tudo o que a venda precisa (adquirente, conta, taxas, lojas); nula se não existe. */
+export async function formaParaVenda(db: TenantPrismaClient, id: unknown): Promise<Linha | null> {
+  return acharForma(db, id);
+}
+
+/**
+ * A forma vale na loja: a conta é da mesma empresa da loja e a forma é de todas as lojas ou
+ * lista esta. A empresa é conferida de novo aqui (o cadastro já a conferiu), porque a venda
+ * por API não passa pela tela.
+ */
+export function formaValeNaLoja(forma: Linha, loja: { id: string; company_id: string }): boolean {
+  if (!forma.bank_account || forma.bank_account.company_id !== loja.company_id) return false;
+  return forma.all_establishments || forma.establishments.some((e) => e.establishment_id === loja.id);
+}
+
+export type FormaDoBalcao = {
+  id: string;
+  name: string;
+  kind: Tipo;
+  installments_enabled: boolean;
+  days: number;
+  business_day_rule: RegraDiaUtil;
+  fees: { installments: number; fee_pct: number; fee_fixed: number }[];
+};
+
+/** As formas ligadas, não arquivadas e com maquininha ativa que valem na loja. */
+async function formasLigadasDaLoja(db: TenantPrismaClient, lojaId: string): Promise<Linha[]> {
+  const loja = await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true, company_id: true } });
+  if (!loja) return [];
+  const rows = (await db.emporioPaymentMethod.findMany({
+    where: { enabled: true, archived_at: null },
+    include: INCLUDE,
+    orderBy: { name: "asc" },
+  })) as unknown as Linha[];
+  return rows.filter((f) => f.acquirer && !f.acquirer.archived_at && formaValeNaLoja(f, loja));
+}
+
+/** Quantas formas ligadas valem na loja: o passo do cartão dos primeiros passos. */
+export async function contarFormasLigadasDaLoja(db: TenantPrismaClient, lojaId: string): Promise<number> {
+  return (await formasLigadasDaLoja(db, lojaId)).length;
+}
+
+export async function listarFormasDoBalcaoAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  establishmentId: string,
+): Promise<ActionResult<FormaDoBalcao[]>> {
+  const lojaId = typeof establishmentId === "string" ? establishmentId : "";
+  const neg = await exigir(db, ator, "vendedor_da_loja", "ver as formas de pagamento", lojaId || undefined);
+  if (neg) return neg;
+  const loja = await acharLojaParaEscrita(db, ator, lojaId);
+  if (!loja.ok) return loja;
+  const formas = await formasLigadasDaLoja(db, loja.data.id);
+  return ok(
+    formas.map((f) => ({
+      id: f.id,
+      name: f.name,
+      kind: f.kind as Tipo,
+      installments_enabled: f.installments_enabled,
+      days: f.days,
+      business_day_rule: (f.acquirer as NonNullable<Linha["acquirer"]>).business_day_rule,
+      fees: viewDaForma(f).fees,
+    })),
+  );
 }
 
 // ---------------------------------------------------------------------------

@@ -341,6 +341,14 @@ export const GROUPS: Group[] = [
       },
       {
         method: "GET",
+        path: "/api/v1/emporio/establishments/:id/payment-methods",
+        auth: "Sessão · emporio:read · vendedor da loja (Dono, Gerente geral, Gestor, Vendedor e Caixa nas lojas dele)",
+        description: "As formas de pagamento do balcão desta loja (Onda 5a): ligadas, não arquivadas, com maquininha ativa e que valem na loja (conta da mesma empresa, e todas as lojas ou esta na lista). Cada uma traz `kind` (`debito`, `credito` ou `outro`), `installments_enabled`, `days`, `business_day_rule` e as taxas por número de parcelas. Para vender por uma delas, mande o pagamento `{ \"kind\": \"forma\", \"payment_method_id\": \"cl...\", \"amount\": 300, \"installments\": 3 }` em `POST /api/v1/emporio/sales` (`installments` ausente vale 1). Loja fora do alcance ou inexistente: 404.",
+        response: `200
+{ "data": [{ "id": "cl...", "name": "Cielo", "kind": "credito", "installments_enabled": true, "days": 30, "business_day_rule": "proximo_dia_util", "fees": [{ "installments": 1, "fee_pct": 2.5, "fee_fixed": 0 }, { "installments": 3, "fee_pct": 4, "fee_fixed": 0 }] }], "meta": {} }`,
+      },
+      {
+        method: "GET",
         path: "/api/v1/emporio/establishments/:id/authorizers",
         auth: "Sessão · emporio:read · quem vende na loja (Dono, Gerente geral, Gestor, Vendedor e Caixa nas lojas dele)",
         description: "Quem pode autorizar desconto acima do limite nesta loja (Q331): o Dono, o Gerente geral e o Gestor vinculado à loja, ativos e com PIN cadastrado, por ordem de nome. Só `id` e `name`: o PIN e o hash nunca saem. Loja inexistente, arquivada ou de outra conta: 404 `NOT_FOUND`; loja fora do vínculo de quem pergunta: 403.",

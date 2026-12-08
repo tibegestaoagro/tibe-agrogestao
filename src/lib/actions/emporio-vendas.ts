@@ -86,6 +86,7 @@ import {
   tamanhosDe,
   tamanhosFechados,
 } from "@/lib/actions/emporio-estoque";
+import { formaParaVenda, formaValeNaLoja } from "@/lib/actions/emporio-formas-pagamento";
 
 /**
  * Meu Empório, F3a: venda, cancelamento, devolução e troca (Módulo 39, Q82 a
@@ -218,6 +219,9 @@ export type VendaPagamentoView = {
   brand: string | null;
   fee_fixed_amount: number | null;
   fee_rate_id: string | null;
+  /** Onda 5a: a forma de pagamento configurável da venda (nula nas antigas) e o nome dela. */
+  payment_method_id: string | null;
+  payment_method_name: string | null;
   check: {
     id: string;
     number: string | null;
@@ -349,6 +353,7 @@ const INCLUDE_VENDA = {
       check: true,
       boleto: true,
       acquirer: { select: { name: true } },
+      payment_method: { select: { name: true } },
       bank_account: { select: { name: true } },
       card_receivables: { where: { canceled_at: null }, orderBy: { installment: "asc" } },
     },
@@ -519,6 +524,8 @@ async function montarVendas(db: TenantPrismaClient, linhas: VendaRow[]): Promise
         brand: p.brand,
         fee_fixed_amount: decToNum(p.fee_fixed_amount),
         fee_rate_id: p.fee_rate_id,
+        payment_method_id: p.payment_method_id,
+        payment_method_name: p.payment_method?.name ?? null,
         receivables: p.card_receivables.map((c) => ({
           id: c.id,
           installment: c.installment,
@@ -668,6 +675,8 @@ export type VendaPagamentoInput = {
   /** Cartão (Q254): a adquirente e a bandeira. Sem a adquirente, vale a única com taxa vigente na loja. */
   acquirer_id?: string | null;
   brand?: Bandeira | null;
+  /** Onda 5a (C189): `kind: "forma"` vende pela forma de pagamento configurável; `installments` ausente vale 1. */
+  payment_method_id?: string | null;
   /** Cheque: número, banco, "bom para" e o titular (Q284) são obrigatórios. */
   check?: {
     number?: string | null;
@@ -863,6 +872,8 @@ type PagamentoPreparado = {
   amount: number;
   bank_account_id: string | null;
   due_date: Date | null;
+  /** A forma de pagamento configurável usada (C189); nulo no caminho antigo. */
+  payment_method_id: string | null;
   /** Cartão: a regra do momento, copiada para o pagamento (§23.4). */
   cartao: {
     installments: number | null;
@@ -873,7 +884,8 @@ type PagamentoPreparado = {
     acquirer_id: string;
     brand: Bandeira | null;
     fee_fixed_amount: number;
-    fee_rate_id: string;
+    /** Nulo quando a taxa vem de uma forma de pagamento (C189). */
+    fee_rate_id: string | null;
     regra_dia_util: RegraDiaUtil;
     /** A antecipação automática da adquirente que vale para esta venda (crédito, ligada, com taxa e já em vigor); senão nulo. */
     auto: { pct_mes: number; dias_uteis: number } | null;
@@ -1104,6 +1116,73 @@ const CAMPOS_DO_CLIENTE_DA_VENDA = {
   fiado_due_day: true,
 } as const;
 
+/**
+ * C189: o pagamento pela forma de pagamento configurável. A conta, o prazo, a regra de dia útil e a
+ * antecipação automática vêm da forma e da maquininha dela; a taxa, da linha do número de parcelas.
+ * Lê tudo de hoje: a venda guarda a taxa no pagamento e nada muda depois.
+ */
+async function prepararPagamentoPorForma(
+  db: TenantPrismaClient,
+  p: VendaPagamentoInput,
+  lojaId: string,
+  empresaDaLoja: string,
+  soldAt: Date,
+): Promise<ActionResult<PagamentoPreparado>> {
+  const forma = await formaParaVenda(db, p.payment_method_id);
+  if (!forma) return fail("NOT_FOUND", "Forma de pagamento não encontrada.", 404, "payments");
+  const recusa = (msg: string) => fail("VALIDATION_ERROR", msg, 422, "payments");
+  if (forma.archived_at) return recusa(`A forma ${forma.name} está arquivada: escolha outra.`);
+  if (!forma.enabled) return recusa(`A forma ${forma.name} está desligada: ligue em Configurações ou escolha outra.`);
+  if (!formaValeNaLoja(forma, { id: lojaId, company_id: empresaDaLoja })) {
+    return recusa(`A forma ${forma.name} não vale nesta loja.`);
+  }
+  const n = p.installments ?? 1;
+  if (!numero(n) || !Number.isInteger(n) || n < 1 || n > 12) return recusa("As parcelas vão de 1 a 12.");
+  if (n > 1 && (forma.kind === "debito" || !forma.installments_enabled)) {
+    return recusa(`A forma ${forma.name} não aceita parcelado.`);
+  }
+  const linhaDaForma = forma.fees.find((f) => f.installments === n);
+  if (!linhaDaForma) return recusa(`A forma ${forma.name} não tem taxa para ${n}x: cadastre em Configurações.`);
+  const adquirente = forma.acquirer;
+  if (!forma.acquirer_id || !adquirente || !forma.bank_account_id) {
+    return recusa(`A forma ${forma.name} está desligada: ligue em Configurações ou escolha outra.`);
+  }
+  if (adquirente.archived_at) return recusa(`A adquirente ${adquirente.name} está arquivada: escolha outra.`);
+
+  const linha = { fee_pct: decToNum(linhaDaForma.fee_pct as never) ?? 0, fee_fixed: decToNum(linhaDaForma.fee_fixed as never) ?? 0 };
+  const amountCent = centavos(p.amount);
+  if (Math.round(linha.fee_fixed * 100) >= amountCent) {
+    return recusa(`A taxa fixa de ${brl(linha.fee_fixed)} não cabe num pagamento de ${brl(arred2(p.amount))}.`);
+  }
+  const kind: FormaDeCartao = forma.kind === "debito" ? "debito" : n > 1 ? "credito_parcelado" : "credito_vista";
+  const dia = hojeEmBrasilia(soldAt).toISOString().slice(0, 10);
+  const pct = decToNum(adquirente.auto_anticipation_pct_month as never);
+  const desde = adquirente.auto_anticipation_since ? diaDaColuna(adquirente.auto_anticipation_since) : null;
+  const autoVale = kind !== "debito" && adquirente.auto_anticipation_enabled && pct !== null && desde !== null && desde <= dia;
+  return ok({
+    kind,
+    amount: arred2(p.amount),
+    bank_account_id: forma.bank_account_id,
+    due_date: null,
+    payment_method_id: forma.id,
+    cartao: {
+      regra_dia_util: adquirente.business_day_rule ?? REGRA_DIA_UTIL_PADRAO,
+      auto: autoVale ? { pct_mes: pct as number, dias_uteis: adquirente.auto_anticipation_business_days } : null,
+      installments: kind === "credito_parcelado" ? n : null,
+      parcelas: n,
+      fee_pct: linha.fee_pct,
+      fee_amount: taxaDoPagamentoCent(amountCent, linha) / 100,
+      days: forma.days,
+      acquirer_id: forma.acquirer_id,
+      brand: null,
+      fee_fixed_amount: linha.fee_fixed,
+      fee_rate_id: null,
+    },
+    cheque: null,
+    boleto: null,
+  });
+}
+
 async function prepararVenda(
   db: TenantPrismaClient,
   ator: Ator,
@@ -1132,7 +1211,7 @@ async function prepararVenda(
   if (!loja.ok) return loja;
   const lojaExtra = await db.establishment.findFirst({
     where: { id: loja.data.id },
-    select: { max_discount_pct: true, pix_bank_account_id: true },
+    select: { max_discount_pct: true, pix_bank_account_id: true, company_id: true },
   });
 
   const soldAt = input.sold_at == null ? new Date() : input.sold_at;
@@ -1263,7 +1342,15 @@ async function prepararVenda(
     if (kind === "troca") {
       return fail("VALIDATION_ERROR", "O pagamento por troca só nasce na troca de mercadoria.", 422, "payments");
     }
-    if (kind !== "dinheiro" && kind !== "pix" && kind !== "fiado" && kind !== "cheque" && kind !== "boleto" && !ehCartao(kind)) {
+    if (
+      kind !== "dinheiro" &&
+      kind !== "pix" &&
+      kind !== "fiado" &&
+      kind !== "cheque" &&
+      kind !== "boleto" &&
+      kind !== "forma" &&
+      !ehCartao(kind)
+    ) {
       return fail(
         "VALIDATION_ERROR",
         "Escolha a forma de pagamento: dinheiro, PIX, débito, crédito, cheque, boleto ou fiado.",
@@ -1273,6 +1360,12 @@ async function prepararVenda(
     }
     if (!numero(p.amount) || centavos(p.amount) <= 0) {
       return fail("VALIDATION_ERROR", "O valor de cada pagamento deve ser maior que zero.", 422, "payments");
+    }
+    if (kind === "forma") {
+      const preparado = await prepararPagamentoPorForma(db, p, loja.data.id, lojaExtra?.company_id ?? "", soldAt);
+      if (!preparado.ok) return preparado;
+      pagamentos.push(preparado.data);
+      continue;
     }
     let contaId: string | null = null;
     let venc: Date | null = null;
@@ -1458,7 +1551,16 @@ async function prepararVenda(
       }
       contaId = conta.id;
     }
-    pagamentos.push({ kind, amount: arred2(p.amount), bank_account_id: contaId, due_date: venc, cartao, cheque, boleto });
+    pagamentos.push({
+      kind,
+      amount: arred2(p.amount),
+      bank_account_id: contaId,
+      due_date: venc,
+      payment_method_id: null,
+      cartao,
+      cheque,
+      boleto,
+    });
   }
 
   const valorTroca = opts.valorTroca ?? 0;
@@ -1827,6 +1929,7 @@ async function gravarVenda(
           brand: pg.cartao.brand,
           fee_fixed_amount: pg.cartao.fee_fixed_amount,
           fee_rate_id: pg.cartao.fee_rate_id,
+          payment_method_id: pg.payment_method_id,
         }),
       });
       const cartaoDoPagamento = pg.cartao;

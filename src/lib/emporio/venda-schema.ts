@@ -72,6 +72,8 @@ export const pagamentoDeVendaSchema = z.object({
   /** Cartão (Q254): sem a adquirente vale a única com taxa vigente; sem a bandeira, só a linha `qualquer`. */
   acquirer_id: z.string().nullish(),
   brand: z.enum(BANDEIRAS, { error: "Escolha uma bandeira válida." }).nullish(),
+  /** Onda 5a (C189): com `kind: "forma"`, a forma de pagamento configurável; conta, prazo e taxa vêm dela. */
+  payment_method_id: z.string().nullish(),
   /** Cheque: titular (Q284, obrigatório na action) e número, banco e "bom para" opcionais (Q354: o Financeiro completa depois). */
   check: z
     .object({
