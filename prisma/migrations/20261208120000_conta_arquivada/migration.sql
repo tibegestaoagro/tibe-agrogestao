@@ -9,4 +9,4 @@ CREATE INDEX "FinancialEntry_tenant_id_emporio_archived_at_idx" ON "FinancialEnt
 -- constar como arquivadas. Cancelamento posto pelo sistema nao tem essa nota.
 UPDATE "FinancialEntry"
 SET "emporio_archived_at" = COALESCE("updated_at", "created_at")
-WHERE "status" = 'cancelled' AND "notes" LIKE '%Cancelada: %';
+WHERE "status" = 'cancelled' AND "related_module" = 'emporio' AND "notes" LIKE '%Cancelada: %';

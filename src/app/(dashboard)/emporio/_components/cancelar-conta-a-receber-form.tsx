@@ -79,7 +79,7 @@ export function CancelarContaAReceberForm({ id, nome, titulos }: { id: string; n
         </Button>
       }
       title="Arquivar a conta"
-      description={`${nome}: A conta sai da lista e fica em Arquivadas. Dá para trazer de volta. Só vale para parcela sem recebimento.`}
+      description={`${nome}: a conta sai da lista e fica em Arquivadas. Dá para trazer de volta. Só vale para parcela sem recebimento.`}
       open={open}
       onOpenChange={(o) => {
         setOpen(o);

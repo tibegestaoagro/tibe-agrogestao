@@ -265,6 +265,32 @@ async function main() {
     const arqNaoFixa = await Dp.desarquivarContaAction(db, dono, ocA.financial_entry_id);
     check("e ela, viva sem marca, recusa o desarquivar", arqNaoFixa.ok === false && arqNaoFixa.code === "ENTRY_NOT_ARCHIVED", j(arqNaoFixa));
 
+    // Despesa fixa de rateio automático: o mês tem UMA conta por loja (único modelo, loja, mês), e o Recalcular pula a arquivada.
+    console.log("\n4b. Despesa fixa automática: a arquivada não vira conta nova, nem pela geração nem pelo Recalcular");
+    const auto = await Dp.criarDespesaFixaAction(db, dono, {
+      other_name: "Fornecedor de teste", name: `Energia M203 ${(seq += 1)}`, amount: 300, due_day: 12, split_kind: "faturamento", cost_center_id: despesa,
+    } as Dado);
+    if (!auto.ok) throw new Error(`fixa automatica: ${j(auto)}`);
+    const autoId = (auto.data as Dado).id as string;
+    const doMesAuto = async () => (await P.fixedExpenseOccurrence.findMany({ where: { template_id: autoId, period: diaUtc(`${mesAtualTxt}-01`) } })) as Dado[];
+    const antesAuto = await doMesAuto();
+    const alvoAuto = antesAuto[0];
+    check("a automática nasceu com contas no mês", antesAuto.length >= 1, j(antesAuto.length));
+    const arAuto = await Dp.cancelarContaAction(db, dono, { entry_id: alvoAuto.financial_entry_id, reason: "Sem energia neste mês" });
+    check("arquivar a conta do mês da automática", arAuto.ok, j(arAuto));
+    await Dp.garantirOcorrenciasDoMes(db, dono);
+    const rcAuto = await Dp.recalcularMesDaDespesaFixaAction(db, dono, autoId, { month: mesAtualTxt });
+    check("o Recalcular do mês passa", rcAuto.ok, j(rcAuto));
+    const depoisAuto = await doMesAuto();
+    const arquivadaAuto = await entrada(alvoAuto.financial_entry_id);
+    check("o mês segue com as mesmas ocorrências, e a da arquivada aponta para a mesma conta", depoisAuto.length === antesAuto.length && depoisAuto.find((o) => o.id === alvoAuto.id)?.financial_entry_id === alvoAuto.financial_entry_id, j([antesAuto.length, depoisAuto.length]));
+    check("a arquivada segue arquivada, sem nota de recalculada, e nenhuma conta nova nasceu para a loja dela", arquivadaAuto.status === "cancelled" && arquivadaAuto.emporio_archived_at instanceof Date && arquivadaAuto.notes === "Arquivada: Sem energia neste mês", j([arquivadaAuto.status, arquivadaAuto.notes]));
+    const contasDaLojaAuto = (await P.financialEntry.count({ where: { related_module: "emporio", related_id: autoId, establishment_id: alvoAuto.establishment_id, due_date: arquivadaAuto.due_date } })) as number;
+    check("a loja da arquivada tem UMA conta no mês (a arquivada)", contasDaLojaAuto === 1, j(contasDaLojaAuto));
+    const dvAuto = await Dp.desarquivarContaAction(db, dono, alvoAuto.financial_entry_id);
+    const voltouAuto = await entrada(alvoAuto.financial_entry_id);
+    check("desarquivar: a conta volta pending e o mês segue com uma conta só para a loja", dvAuto.ok && voltouAuto.status === "pending" && voltouAuto.emporio_archived_at === null && (await doMesAuto()).filter((o) => o.establishment_id === alvoAuto.establishment_id).length === 1, j(dvAuto));
+
     // ------------------------------------------------------------------ 5. conta antiga migrada
     console.log("\n5. A conta antiga migrada (nota Cancelada: com a marca)");
     const eAntiga = await avulsa(lojaA, `${mesAtualTxt}-24`);

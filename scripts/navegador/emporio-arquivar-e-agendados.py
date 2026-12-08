@@ -21,7 +21,7 @@ PAGAR = "/emporio/financeiro/pagar"
 RECEBER = "/emporio/financeiro/receber"
 CAIXA = "/emporio/caixa"
 MANUAL = "/manual/emporio"
-TEXTO_DO_PAINEL = "A conta sai da lista e fica em Arquivadas. Dá para trazer de volta."
+TEXTO_DO_PAINEL = "a conta sai da lista e fica em Arquivadas. Dá para trazer de volta."
 TEXTO_DO_I = "Soma o que já está lançado com data futura e as parcelas do cartão que ainda vão cair."
 
 _confere_da_lib = confere
@@ -224,7 +224,9 @@ peso = js("(() => { const r = Array.from(document.querySelectorAll('main tbody t
 confere("o valor Com agendados vem em negrito quando difere do saldo", (peso or 0) >= 600, peso)
 gaveta = [l for l in linhas_da_tabela() if "Gaveta" in l or "Com a gerência" in l]
 print("   gaveta e gerencia:", gaveta)
-confere("gaveta e gerencia mostram o traco na coluna nova", len(gaveta) >= 1 and all(re.search(r"R\$ [\d.,]+ - ", l) or l.rstrip().endswith(" -") or " - Ver extrato" in l or " - Aberto" in l for l in gaveta), gaveta)
+celulas_agendados = js("Array.from(document.querySelectorAll('main tbody tr')).filter(tr => tr.innerText.includes('Gaveta') || tr.innerText.includes('Com a gerência')).map(tr => (tr.querySelectorAll('td')[2] || {innerText: ''}).innerText.trim())") or []
+print("   celulas Com agendados (gaveta e gerencia):", celulas_agendados)
+confere("gaveta e gerencia mostram o traco na coluna Com agendados", len(gaveta) >= 1 and len(celulas_agendados) == len(gaveta) and all(c == "-" for c in celulas_agendados), celulas_agendados)
 confere("a coluna tem o (i) 'Sobre o saldo com agendados'", bool(js("!!document.querySelector('main thead [aria-label=\"Sobre o saldo com agendados\"]')")))
 href_extrato = js("(() => { const r = Array.from(document.querySelectorAll('main tbody tr')).find(tr => tr.innerText.includes('AA Banco')); const a = r && r.querySelector('a'); return a ? a.getAttribute('href') : null; })()")
 m = re.search(r"lugar=conta(?::|%3A)([^&]+)", href_extrato or "")

@@ -33,7 +33,7 @@ const TEXTO_COM_AGENDADOS = "Soma o que já está lançado com data futura e as 
 /** "Cartão: 3 parcelas" (singular para 1), a linha do dia na seção Agendados. */
 const textoDoCartao = (n: number) => `Cartão: ${n} ${n === 1 ? "parcela" : "parcelas"}`;
 
-const ROTULO_DO_LUGAR ={ gaveta: "Gaveta", gerencia: "Com a gerência", conta: "Conta" } as const;
+const ROTULO_DO_LUGAR = { gaveta: "Gaveta", gerencia: "Com a gerência", conta: "Conta" } as const;
 
 type OrigemDoFiltro = "" | "sem" | "manual" | "ofx";
 
@@ -322,7 +322,7 @@ export function ExtratoDoLugar({
         <section className="space-y-2">
           <h3 className="text-base font-semibold text-texto">Agendados</h3>
           <p className="text-sm text-texto-secundario">
-            Baixas e parcelas do cartão com data depois de hoje. Ficam fora do saldo e entram sozinhas quando o dia chega.
+            Baixas e parcelas do cartão agendadas, as que ficam fora do saldo e entram sozinhas quando o dia chega.
           </p>
           <Table>
             <TableHeader>

@@ -120,7 +120,7 @@ export function CancelarContaForm({ entryId, nome }: { entryId: string; nome: st
         </Button>
       }
       title="Arquivar a conta"
-      description={`${nome}: A conta sai da lista e fica em Arquivadas. Dá para trazer de volta.`}
+      description={`${nome}: a conta sai da lista e fica em Arquivadas. Dá para trazer de volta.`}
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
