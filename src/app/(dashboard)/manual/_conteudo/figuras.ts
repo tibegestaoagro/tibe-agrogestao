@@ -649,8 +649,9 @@ export const FIGURAS: Figura[] = [
     alt: "Painel Sangria do Caixa 1 com o Valor retirado, a Observação e o botão Registrar sangria",
     marcas: [
       { numero: 1, alvo: "o campo Valor retirado (R$)", texto: "Não passa do que está no caixa." },
-      { numero: 2, alvo: "o campo Observação", texto: "Opcional. Por exemplo, notas de 100." },
-      { numero: 3, alvo: "o botão Registrar sangria", texto: "O dinheiro sai do caixa e fica aguardando o gerente confirmar." },
+      { numero: 2, alvo: "o campo Para onde vai", texto: "A Gerência da loja ou uma conta bancária da empresa da loja, para depositar." },
+      { numero: 3, alvo: "o campo Observação", texto: "Opcional. Por exemplo, notas de 100." },
+      { numero: 4, alvo: "o botão Registrar sangria", texto: "O dinheiro sai do caixa e fica aguardando a confirmação." },
     ],
   },
   {
@@ -677,6 +678,7 @@ export const FIGURAS: Figura[] = [
       { numero: 2, alvo: "o botão Confirmar", texto: "Abre o painel para digitar o Valor recebido (R$)." },
       { numero: 3, alvo: "o botão Relatório do turno", texto: "O fechamento do caixa que mandou o dinheiro." },
       { numero: 4, alvo: "a linha Com a gerência, no cartão da loja", texto: "O dinheiro que você já confirmou. Daqui ele vai ao banco por Transferir dinheiro." },
+      { numero: 5, alvo: "a coluna Destino", texto: "Para onde o dinheiro vai: Gerência, ou o nome da conta bancária escolhida na sangria." },
     ],
   },
   {

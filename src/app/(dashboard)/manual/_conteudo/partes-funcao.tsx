@@ -146,8 +146,10 @@ export function ParteGestor() {
 
       <Titulo>O dinheiro que o caixa entrega a você</Titulo>
       <p>
-        A sangria e o malote saem do caixa na hora, mas só entram em <strong>Com a gerência</strong> quando você confirma o
-        que recebeu. Até lá, eles aparecem em <strong>Aguardando o gerente</strong>, na tela Caixa, e o Meu Dia avisa.
+        A sangria e o malote saem do caixa na hora, mas só entram em <strong>Com a gerência</strong> (ou na conta bancária,
+        quando a sangria foi para o banco) quando você confirma o que recebeu. Até lá, eles aparecem em <strong>Aguardando
+        o gerente</strong>, na tela Caixa, e o Meu Dia avisa. A coluna <strong>Destino</strong> diz para onde vai. Quem
+        tem o Financeiro também confirma.
       </p>
       <Passos
         itens={[
@@ -385,12 +387,15 @@ export function ParteCaixa() {
         itens={[
           <>Em <strong>Caixa</strong>, na linha do seu caixa, clique em <strong>Sangria</strong>.</>,
           <>Digite o <strong>Valor retirado (R$)</strong>. A sangria não passa do que está no caixa.</>,
-          <>Clique em <strong>Registrar sangria</strong> e leve as notas ao gerente.</>,
+          <>Em <strong>Para onde vai</strong>, escolha <strong>Gerência da loja</strong> ou uma conta bancária da empresa da loja (para depositar).</>,
+          <>Clique em <strong>Registrar sangria</strong> e leve as notas ao destino.</>,
         ]}
       />
       <p>
-        O dinheiro sai do caixa na hora e fica aguardando o gerente. Ele conta e confirma o que recebeu. Para conferir o
-        caixa no meio do turno, sem encerrar, clique em <strong>Conferir</strong>.
+        O dinheiro sai do caixa na hora e fica aguardando a confirmação: o gerente (ou o Financeiro) conta e confirma o que
+        recebeu, e, se foi para uma conta bancária, só então o saldo da conta sobe. Para conferir o caixa no meio do turno,
+        sem encerrar, clique em <strong>Conferir</strong>. Precisa de troco? Em <strong>Passar para outra gaveta</strong>, o
+        dinheiro vai na hora para outro caixa aberto da mesma empresa, sem confirmação.
       </p>
 
       <Titulo>Encerrar o turno</Titulo>

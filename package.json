@@ -190,6 +190,7 @@
     "test:m205": "tsx scripts/m205-emporio-busca-do-manual-onda3.test.ts",
     "test:m206": "tsx scripts/m206-emporio-sangria-banco-e-financeiro.test.ts",
     "test:m207": "tsx scripts/m207-emporio-gaveta-para-gaveta.test.ts",
+    "test:m208": "tsx scripts/m208-emporio-busca-do-manual-onda4.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

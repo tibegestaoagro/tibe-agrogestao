@@ -462,10 +462,19 @@ export function ParteDeCaixa() {
         passos={[
           <>Na linha do caixa aberto, clique em <strong>Sangria</strong>.</>,
           <>Digite o <strong>Valor retirado (R$)</strong>. Se quiser, escreva uma <strong>Observação</strong>, como as notas que saíram.</>,
-          <>Clique em <strong>Registrar sangria</strong> e leve as notas ao gerente.</>,
-          "O dinheiro sai do caixa na hora e fica aguardando o gerente até ele confirmar o que recebeu.",
+          <>Em <strong>Para onde vai</strong>, escolha <strong>Gerência da loja</strong> (as notas vão ao gerente) ou uma conta bancária da empresa da loja (as notas vão ao banco para depósito).</>,
+          <>Clique em <strong>Registrar sangria</strong> e leve as notas ao destino.</>,
+          "O dinheiro sai do caixa na hora e fica aguardando a confirmação. Para a gerência, quem confirma é o Gestor da loja, o Gerente geral, o Dono ou o Financeiro. Para a conta bancária, o saldo da conta só sobe quando essa pessoa confirma quanto caiu.",
         ]}
         problemas={[
+          {
+            quando: "“Esta conta está arquivada: escolha outra.”",
+            fazer: "A conta bancária foi arquivada depois de aparecer na lista. Escolha outra conta ou a Gerência da loja.",
+          },
+          {
+            quando: "“A conta é de outra empresa: escolha uma conta da empresa desta loja.”",
+            fazer: "Só vale conta bancária da mesma empresa da loja. Escolha uma conta dela.",
+          },
           {
             quando: "“Não há dinheiro suficiente para isso.”",
             fazer: "A sangria passou do que está no caixa. Diminua o valor.",
@@ -478,6 +487,27 @@ export function ParteDeCaixa() {
       >
         <Figura id="caixa-sangria" />
       </Tarefa>
+
+      <Subtitulo>Passar dinheiro para outra gaveta</Subtitulo>
+      <Tarefa
+        paraQueServe="Passar troco de um caixa para outro, enquanto os dois estão com o turno aberto, na mesma empresa."
+        passos={[
+          <>Na linha do caixa que vai dar o troco, clique em <strong>Passar para outra gaveta</strong>.</>,
+          <>Em <strong>Para qual gaveta</strong>, escolha o caixa que vai receber (aparece como “Caixa N da” e o nome da loja).</>,
+          <>Digite o <strong>Valor (R$)</strong> e, se quiser, uma <strong>Observação</strong>.</>,
+          <>Clique em <strong>Passar o dinheiro</strong>. O dinheiro sai de uma gaveta e entra na outra na hora, sem confirmação e sem virar receita nem despesa. Os dois relatórios do turno mostram o que foi enviado e o que foi recebido.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“Nenhuma outra gaveta com o turno aberto nesta empresa.”",
+            fazer: "A outra gaveta precisa estar aberta, e de uma loja da mesma empresa. Abra o caixa dela primeiro.",
+          },
+          {
+            quando: "Passei o valor errado",
+            fazer: "A passagem entre gavetas não tem estorno: passe de volta, da gaveta que recebeu para a de origem.",
+          },
+        ]}
+      />
 
       <Subtitulo>Encerrar o turno</Subtitulo>
       <Tarefa
@@ -517,13 +547,13 @@ export function ParteDeCaixa() {
 
       <Subtitulo>Confirmar o dinheiro que chegou ao gerente</Subtitulo>
       <Tarefa
-        paraQueServe="Contar a sangria e o malote que o caixa entregou e pôr o dinheiro em Com a gerência. É do Gestor da loja, do Gerente geral e do Dono."
+        paraQueServe="Contar a sangria e o malote que o caixa entregou e pôr o dinheiro em Com a gerência, ou na conta bancária quando a sangria foi para o banco. É do Gestor da loja, do Gerente geral, do Dono e do Financeiro."
         passos={[
-          <>Abra <strong>Caixa</strong> e desça até <strong>Aguardando o gerente</strong>. O Meu Dia também avisa.</>,
+          <>Abra <strong>Caixa</strong> e desça até <strong>Aguardando o gerente</strong> (quem só tem o Financeiro vê <strong>Aguardando confirmação</strong>). A coluna <strong>Destino</strong> diz se vai para a Gerência ou para qual conta. O Meu Dia também avisa.</>,
           <>Na linha da entrega, clique em <strong>Confirmar</strong>.</>,
-          <>Conte as notas e digite em <strong>Valor recebido (R$)</strong>.</>,
+          <>Conte as notas (ou confira o depósito) e digite em <strong>Valor recebido (R$)</strong>. Quando há conta, a tela diz “Confirme quanto caiu na conta” e o nome dela.</>,
           <>Se não bater com o entregue, escreva o motivo em <strong>Observação</strong>. Ele é obrigatório.</>,
-          <>Clique em <strong>Confirmar o recebimento</strong>. O dinheiro passa para <strong>Com a gerência</strong>, e a diferença entra no resultado como Diferença de caixa.</>,
+          <>Clique em <strong>Confirmar o recebimento</strong>. O dinheiro passa para <strong>Com a gerência</strong> (ou para o saldo da conta bancária, em Caixa), e a diferença entra no resultado como Diferença de caixa.</>,
         ]}
         problemas={[
           {
