@@ -12,6 +12,7 @@ const schema = z.object({
   operation_key: chaveDeOperacao,
   amount: z.number({ error: "Informe o valor da sangria." }),
   notes: z.string().nullish(),
+  bank_account_id: z.string().nullish(),
 });
 
 type Props = { params: Promise<{ id: string }> };

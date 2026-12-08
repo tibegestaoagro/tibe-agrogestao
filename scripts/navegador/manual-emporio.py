@@ -1182,8 +1182,9 @@ def estado_sangria():
 
 figura("caixa-sangria", "caixa", "/emporio/caixa", [
     (1, "M.L('Valor retirado (R$)')", "o campo Valor retirado (R$)"),
-    (2, "M.L('Observação')", "o campo Observacao"),
-    (3, "document.querySelector('[role=dialog] button[type=submit]')", "o botao Registrar sangria"),
+    (2, "M.L('Para onde vai')", "o campo Para onde vai"),
+    (3, "M.L('Observação')", "o campo Observacao"),
+    (4, "document.querySelector('[role=dialog] button[type=submit]')", "o botao Registrar sangria"),
 ], estado=estado_sangria, hd=700, hc=900)
 
 
@@ -1212,7 +1213,7 @@ def so_caixas_e_entregas():
     a figura mostra as entregas junto da linha Com a gerencia."""
     js(r"""(() => {
       const M = window.__m;
-      for (const t of ['Contas bancárias', 'A receber do cartão', 'Cheques', 'Transferir dinheiro', 'Taxas de cartão', 'Movimentos']) {
+      for (const t of ['Contas bancárias', 'A receber do cartão', 'Cheques', 'Transferir dinheiro', 'Transferências do período', 'Taxas de cartão', 'Movimentos']) {
         const h = M.H(t); const s = h && h.closest('section'); if (s) s.style.display = 'none';
       }
       const c = M.H('Loja Centro'); const d = c && c.closest('div.rounded-lg'); if (d && d.parentElement && d.parentElement.children.length > 1) d.style.display = 'none';
@@ -1225,6 +1226,7 @@ figura("caixa-entregas", "gestor", "/emporio/caixa", [
     (2, "Array.from(" + ENTREGA + ".querySelectorAll('button')).find(b => b.innerText.trim() === 'Confirmar')", "o botao Confirmar"),
     (3, "Array.from(" + ENTREGA + ".querySelectorAll('a')).find(b => b.innerText.trim() === 'Relatório do turno')", "o botao Relatorio do turno"),
     (4, "Array.from(M.H('Loja da Rodovia').closest('div.rounded-lg').querySelectorAll('p')).find(p => p.innerText.startsWith('Com a gerência'))", "a linha Com a gerencia, no cartao da loja"),
+    (5, "Array.from(M.S('Aguardando o gerente').querySelectorAll('th')).find(h => h.innerText.trim().toUpperCase() === 'DESTINO')", "a coluna Destino"),
 ], antes=so_caixas_e_entregas, limite=4, hd=1320, hc=1700)
 
 

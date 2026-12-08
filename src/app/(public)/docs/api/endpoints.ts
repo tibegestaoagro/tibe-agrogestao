@@ -2607,7 +2607,7 @@ export const GROUPS: Group[] = [
         method: "GET",
         path: "/api/v1/emporio/cash/sessions/:id/report",
         auth: "Sessão · emporio:read · quem tem a loja no vínculo",
-        description: "Os dados do relatório de fechamento do turno (A4 e bobina): loja, caixa, operador, abertura e encerramento, troco inicial e reforço, vendas por forma, fiado recebido, sangrias (uma por linha, com `confirmada`), devoluções, cancelamentos e despesas em dinheiro, esperado, contado, diferença, justificativa, malote e troco que ficou. Turno aberto: os campos do encerramento vêm `null`. Turno de outra conta ou de loja fora do vínculo: 404.",
+        description: "Os dados do relatório de fechamento do turno (A4 e bobina): loja, caixa, operador, abertura e encerramento, troco inicial e reforço, vendas por forma, fiado recebido, sangrias (uma por linha, com `confirmada`), `gavetas_enviadas` e `gavetas_recebidas` (desde a Onda 4: o dinheiro passado para outra gaveta e o recebido de outra, cada linha com `em`, `valor` e `gaveta`, \"Caixa N da loja\"), devoluções, cancelamentos e despesas em dinheiro, esperado, contado, diferença, justificativa, malote e troco que ficou. Turno aberto: os campos do encerramento vêm `null`. Turno de outra conta ou de loja fora do vínculo: 404.",
         response: `200
 { "data": { "caixa": "Caixa 1", "troco_inicial": 100, "vendas_por_forma": [{ "forma": "Dinheiro", "valor": 70 }], "sangrias": [{ "em": "2026-11-04T15:00:00.000Z", "valor": 40, "confirmada": false }], "esperado": 110, "contado": 110, "diferenca": 0, "malote": 60, "troco_que_ficou": 50 }, "meta": {} }`,
       },
@@ -2615,10 +2615,27 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/cash/sessions/:id/withdrawals",
         auth: "Sessão · emporio:write · quem trabalha na loja (o Caixa incluso)",
-        description: "Sangria: o dinheiro sai do caixa (movimento `sangria`, no turno) e fica numa entrega aguardando o gerente; só entra em \"Com a gerência\" quando ele confirma. `amount` maior que zero (422 `amount`) e até o saldo do caixa (409 `INSUFFICIENT_CASH` em `amount`). Turno encerrado: 409 `SESSION_CLOSED`. `operation_key` obrigatória: repetir devolve a entrega com 200.",
-        request: `{ "operation_key": "k-31", "amount": 300, "notes": "Notas de 100" }`,
+        description: "Sangria: o dinheiro sai do caixa (movimento `sangria`, no turno) e fica numa entrega aguardando o gerente; só entra em \"Com a gerência\" quando ele confirma. `amount` maior que zero (422 `amount`) e até o saldo do caixa (409 `INSUFFICIENT_CASH` em `amount`). Turno encerrado: 409 `SESSION_CLOSED`. `operation_key` obrigatória: repetir devolve a entrega com 200, com o mesmo destino. `bank_account_id` (opcional, desde a Onda 4): leva a sangria para uma conta bancária em vez da gerência; a conta precisa existir (404 `bank_account_id`), estar ativa (422 `bank_account_id`) e ser da empresa da loja do turno (409 `EMPRESAS_DIFERENTES` em `bank_account_id`). A entrega devolve `bank_account_id` e `bank_account_name` (nulos quando vai à gerência).",
+        request: `{ "operation_key": "k-31", "amount": 300, "notes": "Notas de 100", "bank_account_id": "cl..." }`,
         response: `201
-{ "data": { "id": "cl...", "kind": "sangria", "amount": 300, "status": "pending" }, "meta": {} }`,
+{ "data": { "id": "cl...", "kind": "sangria", "amount": 300, "status": "pending", "bank_account_id": "cl...", "bank_account_name": "Conta Principal" }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/cash/sessions/:id/drawer-transfers",
+        auth: "Sessão · emporio:write · quem abriu o turno de origem ou o gestor da loja (loja sem papel Caixa: qualquer vendedor da loja)",
+        description: "Passa dinheiro da gaveta deste turno para a de outro turno aberto, de outro caixa, numa loja ativa da mesma empresa (pode ser a mesma loja). Grava uma transferência com as duas gavetas e dois movimentos `transferencia`, cada um no turno do seu lado; não toca o Financeiro. `to_session_id` obrigatório (422 `to_session_id`): o mesmo caixa, 422 \"Escolha outra gaveta.\"; turno de destino inexistente ou encerrado, 422 \"A gaveta de destino não está com o turno aberto.\" (conferido de novo na gravação); empresa diferente, 409 `EMPRESAS_DIFERENTES` em `to_session_id`. `amount` maior que zero (422 `amount`) e até o saldo da gaveta de origem (409 `INSUFFICIENT_CASH` em `amount`). Turno de origem encerrado: 409 `SESSION_CLOSED`. Outro operador, sem ser o gestor, na loja com papel Caixa: 403 `NOT_SESSION_OWNER`. `operation_key` obrigatória: repetir devolve a mesma transferência com 200. Não há estorno (o estorno da transferência recusa com 422): transfira de volta. A resposta é a transferência, com `from` e `to` levando `establishment_id` e `cash_register_id`.",
+        request: `{ "operation_key": "k-41", "to_session_id": "cl...", "amount": 50, "notes": "Troco" }`,
+        response: `201
+{ "data": { "id": "cl...", "amount": 50, "from": { "establishment_id": "cl...", "cash_register_id": "cl..." }, "to": { "establishment_id": "cl...", "cash_register_id": "cl..." } }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/cash/sessions/:id/drawer-targets",
+        auth: "Sessão · emporio:read · quem tem a loja do turno no vínculo",
+        description: "As gavetas para onde este turno pode passar dinheiro: os turnos abertos dos outros caixas das lojas ativas da mesma empresa. Cada item traz `session_id`, `establishment_id`, `establishment_name` e `register_number`. Não traz o próprio caixa, turno encerrado nem loja de outra empresa. Turno inexistente ou de outra conta: 404.",
+        response: `200
+{ "data": [{ "session_id": "cl...", "establishment_id": "cl...", "establishment_name": "Loja Centro", "register_number": 2 }], "meta": {} }`,
       },
       {
         method: "POST",
@@ -2632,7 +2649,7 @@ export const GROUPS: Group[] = [
       {
         method: "GET",
         path: "/api/v1/emporio/cash/handovers",
-        auth: "Sessão · emporio:read · quem tem a loja no vínculo",
+        auth: "Sessão · emporio:read · Gestor da loja (só as lojas dele) ou Financeiro, Gerente geral e Dono (todas as visíveis)",
         description: "Sangrias e malotes das lojas visíveis. `status`: `pending` (o padrão, da mais antiga) ou `confirmed` (da mais recente); outro valor: 422 `status`. Filtro: `establishment_id`. Paginação (desde 18/11/2026): `page` (padrão 1; além da última devolve a última), `per_page` (20, 40, 80 ou 100, padrão 20; outro valor: 422 em `per_page`) e `order` (`desc`, o padrão, ou `asc`, sem ele as pendentes vêm da mais antiga e as confirmadas da mais recente; outro valor: 422 em `order`). O `meta` traz `total` (as linhas do filtro, antes de paginar), `page` (a efetiva) e `per_page`.",
         response: `200
 { "data": [{ "id": "cl...", "kind": "malote", "amount": 100, "status": "pending", "register_number": 1, "establishment_name": "Loja Centro" }], "meta": { "total": 45, "page": 1, "per_page": 20 } }`,
@@ -2640,8 +2657,8 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/cash/handovers/:id/confirm",
-        auth: "Sessão · emporio:write · Gestor da loja da entrega para cima",
-        description: "O gerente confirma o valor recebido (`received_amount`, zero ou mais), que entra em \"Com a gerência\" (movimento `entrega_gerencia`). `difference` = recebido menos o entregue; diferente de zero exige `notes` (422 `notes`) e vira \"Diferença de caixa\" (despesa se faltou, receita se sobrou). Já confirmada: 409 `HANDOVER_ALREADY_CONFIRMED`. `operation_key` obrigatória: repetir devolve a entrega confirmada.",
+        auth: "Sessão · emporio:write · Gestor da loja da entrega, Financeiro, Gerente geral ou Dono (o Caixa não: 403)",
+        description: "O gerente ou o Financeiro confirma o valor recebido (`received_amount`, zero ou mais), que entra em \"Com a gerência\" (movimento `entrega_gerencia`) ou, na sangria com `bank_account_id`, na conta bancária (movimento `sangria`). `difference` = recebido menos o entregue; diferente de zero exige `notes` (422 `notes`) e vira \"Diferença de caixa\" (despesa se faltou, receita se sobrou). Já confirmada: 409 `HANDOVER_ALREADY_CONFIRMED`. `operation_key` obrigatória: repetir devolve a entrega confirmada.",
         request: `{ "operation_key": "k-33", "received_amount": 95, "notes": "Faltou uma nota de 5" }`,
         response: `200
 { "data": { "id": "cl...", "status": "confirmed", "received_amount": 95, "difference": -5 }, "meta": {} }`,

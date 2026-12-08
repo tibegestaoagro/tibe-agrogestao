@@ -28,10 +28,10 @@ const TERMOS: { termo: string; significa: React.ReactNode }[] = [
   { termo: "Turno", significa: "O tempo entre abrir e encerrar um caixa. Cada caixa tem no máximo um turno aberto. Toda venda, fiado recebido em dinheiro, devolução em dinheiro e despesa paga da gaveta cai num turno aberto. Um turno que passa da meia-noite continua valendo, e o Meu Dia avisa." },
   { termo: "Troco inicial", significa: "O dinheiro que fica na gaveta para começar o turno. É o que o turno anterior deixou. Abrir o caixa é contar esse troco: se não bater, você escreve o motivo." },
   { termo: "Reforço", significa: "Dinheiro que sai de Com a gerência e entra no caixa na abertura, quando falta troco. É opcional. Digite o valor em Reforço da gerência (R$) e ponha o dinheiro na gaveta. Depois conte tudo e digite em Troco contado (R$): o troco do turno anterior mais o reforço." },
-  { termo: "Sangria", significa: "Dinheiro tirado do caixa no meio do turno e levado ao gerente. Sai do caixa na hora e fica aguardando o gerente até ele confirmar." },
+  { termo: "Sangria", significa: "Dinheiro tirado do caixa no meio do turno e levado ao gerente ou ao banco (em Para onde vai, a Gerência da loja ou uma conta da empresa). Sai do caixa na hora e fica aguardando a confirmação. Para passar troco a outro caixa aberto da mesma empresa, use Passar para outra gaveta: grava na hora e não tem estorno." },
   { termo: "Malote", significa: "O dinheiro separado no encerramento para ir ao gerente, junto com o relatório do turno. O que sobra do contado fica na gaveta como troco do próximo turno." },
   { termo: "Com a gerência", significa: "O dinheiro que o gerente da loja já recebeu e confirmou. De lá ele vai ao banco pela transferência, ou volta a um caixa como reforço." },
-  { termo: "Aguardando o gerente", significa: "Sangria ou malote que saiu do caixa e ainda não foi confirmado. O Gestor da loja, o Gerente geral ou o Dono confirmam o valor recebido em Caixa. Se o recebido for diferente, a diferença fica registrada." },
+  { termo: "Aguardando o gerente", significa: "Sangria ou malote que saiu do caixa e ainda não foi confirmado. O Gestor da loja, o Gerente geral, o Dono ou o Financeiro confirmam o valor recebido em Caixa (na sangria para uma conta bancária, o saldo da conta sobe nessa hora). Se o recebido for diferente, a diferença fica registrada." },
   { termo: "Orçamento", significa: <>Uma promessa de preço para o cliente levar no papel. Não tira do estoque, não reserva mercadoria e não recebe dinheiro. Fica aberto, vencido ou faturado. Fatura uma vez só. Veja <Link className="underline" href={`${BASE_DO_EMPORIO}/orcamento`}>Orçamento</Link>.</> },
   { termo: "Validade", significa: <>Até quando vale o preço do orçamento: até o fim do dia que aparece em Válido até. A conta começa com 7 dias, e o Dono muda em <Link className="underline" href={`${BASE_DO_EMPORIO}/configuracoes`}>Configurações</Link>. Vencido, o orçamento ainda fatura, pelo preço de hoje.</> },
   { termo: "Consumidor final", significa: "O cliente de quem não quer se identificar. Serve para venda à vista e para orçamento. Não compra fiado e não paga em cheque. É fixo: não se edita nem se arquiva." },
@@ -200,7 +200,7 @@ const PERGUNTAS: { pergunta: string; resposta: React.ReactNode }[] = [
   },
   {
     pergunta: "Por que o Meu Dia me avisa do caixa?",
-    resposta: "Por um de dois motivos. O primeiro aparece como “Caixa 1 da Loja Centro aberto desde 04/11”: o turno começou num dia anterior e não foi encerrado. Quem abriu ou o Gestor da loja encerra. O segundo aparece como “R$ 500,00 aguardando o gerente na Loja Centro”: uma sangria ou um malote que ninguém confirmou em Caixa. Esse aviso vai só para quem pode confirmar: o Gestor da loja, o Gerente geral e o Dono.",
+    resposta: "Por um de dois motivos. O primeiro aparece como “Caixa 1 da Loja Centro aberto desde 04/11”: o turno começou num dia anterior e não foi encerrado. Quem abriu ou o Gestor da loja encerra. O segundo aparece como “R$ 500,00 aguardando o gerente na Loja Centro”: uma sangria ou um malote que ninguém confirmou em Caixa. Esse aviso vai só para quem pode confirmar: o Gestor da loja, o Gerente geral, o Dono e o Financeiro.",
   },
   {
     pergunta: "Ao adicionar uma conta, o sistema diz “Escolha o subcentro.”",

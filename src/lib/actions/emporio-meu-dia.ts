@@ -188,7 +188,8 @@ export async function itensDoEmporioNoDia(
   }
 
   // --- emporio_entrega (entrega 2): dinheiro aguardando o gerente -----------
-  const gerenciadas = ids.filter((id) => pode(papel, "gestor_da_loja", id));
+  // C179: o Financeiro também confirma a entrega, então o aviso vai a ele (todas as lojas visíveis).
+  const gerenciadas = ids.filter((id) => pode(papel, "gestor_da_loja", id) || pode(papel, "dinheiro", id));
   if (gerenciadas.length > 0) {
     const pendentes = await db.cashHandover.findMany({
       where: { establishment_id: { in: gerenciadas }, confirmed_at: null },

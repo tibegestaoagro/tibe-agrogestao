@@ -418,6 +418,35 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.55 Empório, ajustes do financeiro Onda 4: o que ficou para depois
+
+Triados em 08/12/2026. Plano
+`2026-12-08-emporio-ajustes-financeiro-onda-4.md` (C176 a C184, uma
+migração), juiz Sonnet 9/10, `0bcc9cfd..23b9aa4d` mais a correção final.
+
+- **Decisões tomadas sem o usuário:** a conta bancária arquivada depois da
+  sangria ainda recebe a confirmação (o dinheiro já foi depositado nela); a
+  transferência entre gavetas não tem estorno ("transfira de volta"); quem
+  passa o dinheiro não precisa enxergar a loja de destino; a entrada no banco
+  aparece no extrato com a origem "Sangria".
+- **Do juiz:** a repetição de `drawer-transfers` (e a da sangria) pela mesma
+  chave devolve a operação gravada sem conferir se o destino e o valor batem.
+  A tela não cai nisso, porque a chave muda com a assinatura do envio.
+- **Servidor:** a checagem da conta na sangria roda fora da transação
+  serializável; a checagem do destino dentro da transação não olha loja
+  arquivada; o teste do destino que fecha no meio não exerce o ramo de dentro
+  da transação; sem teste do gestor recebendo o aviso de entrega só nas lojas
+  dele (`emporio-meu-dia.ts`).
+- **Roteiros e cenários:** o cenário da sangria cria uma conta (tenant) nova a
+  cada rodada, sem limpeza (padrão dos outros cenários); a limpeza do cenário
+  de paginação apaga qualquer pedido pendente sem loja de 2020 em diante na
+  conta do seed (as sobras vinham da `m147`); a recusa "A gaveta de destino é
+  de outra empresa." só tem a `m207`, porque a tela só oferece gavetas da
+  mesma empresa; não há figura do painel "Passar para outra gaveta".
+- **Não visto por olho humano:** os painéis da sangria e da passagem no
+  celular e no tema escuro; as páginas do Manual com o texto novo; os
+  relatórios do turno impressos com as gavetas.
+
 ### 5.54 Empório, ajustes do financeiro Onda 3: o que ficou para depois
 
 Triados em 08/12/2026. Plano

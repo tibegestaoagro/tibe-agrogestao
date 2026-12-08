@@ -81,6 +81,12 @@ async function limpar(tenant_id: string) {
   // O pedido guarda a loja sem chave estrangeira: se outro cenario apagou as lojas Pag, os 25 pedidos ficam
   // orfaos e a lista de Aprovacoes dobra. Apaga tambem pela assinatura deles (2019, R$ 700 a 724).
   await prisma.emporioPaymentRequest.deleteMany({ where: { tenant_id, created_at: { lt: new Date(Date.UTC(2020, 0, 1)) }, total: { gte: 700, lte: 724 } } });
+  // As suites que rodam na conta do seed (a m147, por exemplo) deixam pedidos pendentes sem loja (R$ 400 e R$ 700, de
+  // hoje). Eles entram na lista de Aprovacoes depois dos 25 do cenario e viram os itens 26 e 27: a pagina 2 passa a
+  // trazer um "R$ 700,00" que o roteiro declara ausente. Os pendentes sem loja e posteriores a 2020 saem aqui.
+  await prisma.emporioPaymentRequest.deleteMany({
+    where: { tenant_id, status: "pendente", establishment_id: null, created_at: { gte: new Date(Date.UTC(2020, 0, 1)) } },
+  });
   await prisma.cashSession.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.cashRegister.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.stockLimit.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });

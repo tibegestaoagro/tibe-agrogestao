@@ -34,6 +34,10 @@ export type RelatorioTurno = {
   /** Documento Mestre 2b-2 (C18, aditivo): as entradas diretas do turno, fora do fiado recebido. */
   lancamentos_diretos: { forma: string; valor: number }[];
   sangrias: { em: string; valor: number; confirmada: boolean }[];
+  /** Onda 4 (C181, aditivo): o dinheiro que este turno passou para a gaveta de outro caixa, com a gaveta de destino. */
+  gavetas_enviadas: { em: string; valor: number; gaveta: string }[];
+  /** Onda 4 (C181, aditivo): o dinheiro que este turno recebeu de outra gaveta, com a gaveta de origem. */
+  gavetas_recebidas: { em: string; valor: number; gaveta: string }[];
   /** Líquido dos ajustes das contagens livres do turno (a de abertura já está no troco inicial). */
   ajustes_conferencia: number;
   devolucoes_dinheiro: number;
@@ -120,6 +124,38 @@ export async function lerRelatorioDoTurnoAction(
   if (diretoDinheiro > 0) lancamentos_diretos.push({ forma: FORMA_ROTULO.dinheiro, valor: diretoDinheiro / 100 });
   if (diretoConta > 0) lancamentos_diretos.push({ forma: "Em conta (fora da gaveta)", valor: diretoConta / 100 });
 
+  // C181: o dinheiro que passou de uma gaveta para outra neste turno, com a outra gaveta (a conta do encerramento fecha).
+  const passagens = await db.cashMovement.findMany({
+    where: { cash_session_id: t.id, origin: "transferencia", cash_register_id: { not: null }, cash_transfer_id: { not: null } },
+    select: { direction: true, amount: true, occurred_at: true, cash_transfer_id: true },
+    orderBy: { occurred_at: "asc" },
+  });
+  const gavetas_enviadas: { em: string; valor: number; gaveta: string }[] = [];
+  const gavetas_recebidas: { em: string; valor: number; gaveta: string }[] = [];
+  if (passagens.length > 0) {
+    const transferencias = await db.cashTransfer.findMany({
+      // Só passagem entre gavetas (as duas pontas são gaveta): a antiga, gaveta para gerência, fica de fora.
+      where: { id: { in: passagens.map((p) => p.cash_transfer_id as string) }, from_cash_register_id: { not: null }, to_cash_register_id: { not: null } },
+      select: { id: true, from_cash_register_id: true, from_establishment_id: true, to_cash_register_id: true, to_establishment_id: true },
+    });
+    const caixaIds = [...new Set(transferencias.flatMap((x) => [x.from_cash_register_id, x.to_cash_register_id]).filter((x): x is string => !!x))];
+    const lojaIds = [...new Set(transferencias.flatMap((x) => [x.from_establishment_id, x.to_establishment_id]).filter((x): x is string => !!x))];
+    const caixas = new Map((await db.cashRegister.findMany({ where: { id: { in: caixaIds } }, select: { id: true, number: true } })).map((c) => [c.id, c.number]));
+    const lojas = new Map((await db.establishment.findMany({ where: { id: { in: lojaIds } }, select: { id: true, name: true } })).map((e) => [e.id, e.name]));
+    const nomeDaGaveta = (caixaId: string | null, lojaId: string | null) => `Caixa ${caixas.get(caixaId ?? "") ?? "?"} da ${lojas.get(lojaId ?? "") ?? "loja"}`;
+    for (const p of passagens) {
+      const x = transferencias.find((y) => y.id === p.cash_transfer_id);
+      if (!x) continue;
+      const enviada = p.direction === "saida";
+      const linha = {
+        em: p.occurred_at.toISOString(),
+        valor: decToNum(p.amount) ?? 0,
+        gaveta: enviada ? nomeDaGaveta(x.to_cash_register_id, x.to_establishment_id) : nomeDaGaveta(x.from_cash_register_id, x.from_establishment_id),
+      };
+      (enviada ? gavetas_enviadas : gavetas_recebidas).push(linha);
+    }
+  }
+
   const sangrias = t.handovers
     .filter((h) => h.kind === "sangria")
     .map((h) => ({ em: h.created_at, valor: h.amount, confirmada: h.status === "confirmed" }));
@@ -153,6 +189,8 @@ export async function lerRelatorioDoTurnoAction(
     fiado_recebido,
     lancamentos_diretos,
     sangrias,
+    gavetas_enviadas,
+    gavetas_recebidas,
     ajustes_conferencia,
     devolucoes_dinheiro: soma("devolucao", "saida", true) / 100,
     cancelamentos_dinheiro: soma("cancelamento_venda", "saida", true) / 100,

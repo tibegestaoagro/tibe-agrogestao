@@ -112,6 +112,24 @@ export function RelatorioTurnoA4({ d }: { d: RelatorioTurno }) {
         ))}
       </section>
 
+      {d.gavetas_enviadas.length > 0 && (
+        <section className="bloco">
+          <div className="rot">Passado para outra gaveta</div>
+          {d.gavetas_enviadas.map((g, k) => (
+            <Par key={k} r={`${DATA_HORA.format(new Date(g.em))}, para ${g.gaveta}`} v={reaisBr(g.valor)} />
+          ))}
+        </section>
+      )}
+
+      {d.gavetas_recebidas.length > 0 && (
+        <section className="bloco">
+          <div className="rot">Recebido de outra gaveta</div>
+          {d.gavetas_recebidas.map((g, k) => (
+            <Par key={k} r={`${DATA_HORA.format(new Date(g.em))}, de ${g.gaveta}`} v={reaisBr(g.valor)} />
+          ))}
+        </section>
+      )}
+
       <section className="bloco">
         <div className="rot">Outros movimentos em dinheiro</div>
         <Par r="Ajustes de conferência" v={reaisBr(d.ajustes_conferencia)} />

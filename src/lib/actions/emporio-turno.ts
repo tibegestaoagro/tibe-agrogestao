@@ -2,23 +2,26 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir, papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
 import { CATEGORIA_DIFERENCA_CAIXA } from "@/lib/emporio/cartao";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
-import { escritaComDataDeHoje, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
+import { empresaDaLoja, escritaComDataDeHoje, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { cruzarLojas, recorteDaEmpresa } from "@/lib/actions/emporio-empresas";
 import {
+  COM_TARIFA,
   contarCaixa,
   fraseDaDiferenca,
   RecusaCaixa,
   saldoDaGerencia,
   saldoDoCaixa,
+  viewDaTransferencia,
   viewsDosCaixas,
   type CaixaRegistradoView,
+  type TransferenciaView,
 } from "@/lib/actions/emporio-caixa";
 
 export { resolverTurno, type ResultadoDoTurno, type TurnoResolvido } from "@/lib/emporio/turno";
@@ -55,6 +58,8 @@ const TURNO_ENCERRADO = () => fail("SESSION_CLOSED", "Este turno já foi encerra
 const SEM_DINHEIRO = (campo: string) => fail("INSUFFICIENT_CASH", "Não há dinheiro suficiente para isso.", 409, campo);
 const SO_QUEM_ABRIU = () => fail("NOT_SESSION_OWNER", "Só quem abriu o caixa ou o gestor da loja encerra este turno.", 403);
 const SO_QUEM_ABRIU_SANGRIA = () => fail("NOT_SESSION_OWNER", "Só quem abriu o caixa ou o gestor da loja faz sangria neste turno.", 403);
+const SO_QUEM_ABRIU_SANGRIA_GAVETA = () =>
+  fail("NOT_SESSION_OWNER", "Só quem abriu o caixa ou o gestor da loja passa dinheiro para outra gaveta neste turno.", 403);
 const MALOTE_GRANDE = () => fail("MALOTE_TOO_BIG", "O malote não pode passar do que foi contado.", 422, "malote_amount");
 const JA_CONFIRMADA = () => fail("HANDOVER_ALREADY_CONFIRMED", "Esta entrega já foi confirmada.", 409);
 const SEM_CHAVE = () => fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
@@ -100,11 +105,15 @@ export type EntregaView = {
   received_amount: number | null;
   difference: number | null;
   confirm_notes: string | null;
+  /** C177: a conta bancária que recebe a sangria; nulo = a gerência da loja. */
+  bank_account_id: string | null;
+  bank_account_name: string | null;
 };
 
 const INCLUDE_ENTREGA = {
   establishment: { select: { name: true } },
   cash_register: { select: { number: true } },
+  bank_account: { select: { name: true } },
 } as const;
 
 type EntregaRow = {
@@ -122,8 +131,10 @@ type EntregaRow = {
   received_amount: unknown;
   difference: unknown;
   confirm_notes: string | null;
+  bank_account_id: string | null;
   establishment: { name: string };
   cash_register: { number: number };
+  bank_account: { name: string } | null;
 };
 
 function viewDaEntrega(h: EntregaRow): EntregaView {
@@ -145,6 +156,8 @@ function viewDaEntrega(h: EntregaRow): EntregaView {
     received_amount: decToNum(h.received_amount as never),
     difference: decToNum(h.difference as never),
     confirm_notes: h.confirm_notes,
+    bank_account_id: h.bank_account_id,
+    bank_account_name: h.bank_account?.name ?? null,
   };
 }
 
@@ -471,12 +484,15 @@ export async function abrirTurnoAction(
   }
 }
 
-/** Sangria: notas saem da gaveta para o gerente, aguardando a confirmação dele. */
+/**
+ * Sangria: notas saem da gaveta para o gerente (ou para uma conta bancária da
+ * empresa da loja, C177), aguardando a confirmação.
+ */
 export async function sangriaAction(
   db: TenantPrismaClient,
   ator: Ator,
   sessionId: string,
-  input: { operation_key: string; amount: number; notes?: string | null },
+  input: { operation_key: string; amount: number; notes?: string | null; bank_account_id?: string | null },
   opts: RelogioInterno = {},
 ): Promise<ActionResult<EntregaView & { replayed: boolean }>> {
   const neg = await exigir(db, ator, "vendedor_da_loja", "fazer sangria");
@@ -511,6 +527,20 @@ export async function sangriaAction(
   const valorCent = centavos(input.amount);
   const notas = texto(input.notes);
 
+  // C177: o destino opcional. A conta precisa existir, estar ativa e ser da empresa da loja do turno.
+  let conta: { id: string; name: string } | null = null;
+  const contaPedida = texto(input.bank_account_id);
+  if (contaPedida) {
+    const c = await db.bankAccount.findFirst({ where: { id: contaPedida }, select: { id: true, name: true, archived_at: true, company_id: true } });
+    if (!c) return fail("NOT_FOUND", "Conta não encontrada.", 404, "bank_account_id");
+    if (c.archived_at) return fail("VALIDATION_ERROR", "Esta conta está arquivada: escolha outra.", 422, "bank_account_id");
+    const loja = await db.establishment.findFirst({ where: { id: sessao.establishment_id }, select: { company_id: true } });
+    if (!loja || loja.company_id !== c.company_id) {
+      return fail("EMPRESAS_DIFERENTES", "A conta é de outra empresa: escolha uma conta da empresa desta loja.", 409, "bank_account_id");
+    }
+    conta = { id: c.id, name: c.name };
+  }
+
   try {
     const id = await runSerializableTenantTransaction(db, async (tx) => {
       const aberta = await tx.cashSession.findFirst({ where: { id: sessao.id, open_register_id: { not: null } }, select: { id: true } });
@@ -530,6 +560,7 @@ export async function sangriaAction(
           notes: notas,
           created_by_user_id: ator.id,
           created_at: agora,
+          bank_account_id: conta?.id ?? null,
         }),
       });
       await tx.cashMovement.create({
@@ -551,7 +582,7 @@ export async function sangriaAction(
         establishment_id: sessao.establishment_id,
         target_type: "entrega",
         target_id: entrega.id,
-        summary: `Fez uma sangria de ${dinheiro(valorCent / 100)} do Caixa ${sessao.cash_register.number} da ${sessao.establishment.name}`,
+        summary: `Fez uma sangria de ${dinheiro(valorCent / 100)} do Caixa ${sessao.cash_register.number} da ${sessao.establishment.name}${conta ? ` para a conta ${conta.name}` : ""}`,
       });
       return entrega.id;
     });
@@ -564,6 +595,179 @@ export async function sangriaAction(
     }
     throw err;
   }
+}
+
+/** `empresaDaLoja` pede o client de transação: fora dela, o mesmo cálculo, pelo client escopado. */
+const empresaDaLojaLida = (db: TenantPrismaClient, lojaId: string) => empresaDaLoja(db as unknown as Parameters<typeof empresaDaLoja>[0], lojaId);
+
+const DESTINO_FECHADO = () =>
+  fail("VALIDATION_ERROR", "A gaveta de destino não está com o turno aberto.", 422, "to_session_id");
+
+export type GavetaDeDestinoView = {
+  session_id: string;
+  establishment_id: string;
+  establishment_name: string;
+  register_number: number;
+};
+
+/**
+ * C180: passa dinheiro da gaveta deste turno para a de outro turno aberto, de outro caixa, numa loja ativa da mesma
+ * empresa (pode ser a mesma loja). Sai da gaveta de origem e entra na de destino, cada movimento no turno do seu lado.
+ * A permissão é a da sangria na origem; não é preciso enxergar a loja de destino.
+ */
+export async function transferirEntreGavetasAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  sessionId: string,
+  input: { operation_key: string; to_session_id: string; amount: number; notes?: string | null },
+): Promise<ActionResult<TransferenciaView>> {
+  const neg = await exigir(db, ator, "vendedor_da_loja", "passar dinheiro entre gavetas");
+  if (neg) return neg;
+  escritaComDataDeHoje(); // a passagem grava com o instante de agora
+  const chave = String(input?.operation_key ?? "").trim();
+  if (!chave) return SEM_CHAVE();
+
+  const sessao = await db.cashSession.findFirst({
+    where: { id: String(sessionId ?? "") },
+    include: { establishment: { select: { name: true } }, cash_register: { select: { number: true } } },
+  });
+  if (!sessao) return NAO_ACHADO("Turno");
+  const negLoja = await exigir(db, ator, "vendedor_da_loja", "passar dinheiro entre gavetas", sessao.establishment_id);
+  if (negLoja) return negLoja;
+  // Na loja com Caixa, é de quem abriu o turno ou do gestor da loja (a mesma regra da sangria).
+  if (
+    sessao.opened_by_user_id !== ator.id &&
+    !pode(await papelDoEmporio(db, ator), "gestor_da_loja", sessao.establishment_id) &&
+    (await lojaTemCaixa(db, sessao.establishment_id))
+  ) {
+    return SO_QUEM_ABRIU_SANGRIA_GAVETA();
+  }
+
+  const repeticao = async (): Promise<ActionResult<TransferenciaView> | null> => {
+    const t = await db.cashTransfer.findFirst({ where: { operation_key: chave }, include: COM_TARIFA });
+    if (!t) return null;
+    if (t.from_cash_register_id !== sessao.cash_register_id || !t.to_cash_register_id) return CHAVE_USADA();
+    return ok(viewDaTransferencia(t, true));
+  };
+  const gravada = await repeticao();
+  if (gravada) return gravada;
+
+  if (sessao.closed_at) return TURNO_ENCERRADO();
+  if (!numero(input.amount) || centavos(input.amount) <= 0) {
+    return fail("VALIDATION_ERROR", "O valor da transferência deve ser maior que zero.", 422, "amount");
+  }
+  const valorCent = centavos(input.amount);
+  const notas = texto(input.notes);
+
+  const destinoId = texto(input.to_session_id);
+  if (!destinoId) return fail("VALIDATION_ERROR", "Escolha a gaveta de destino.", 422, "to_session_id");
+  if (destinoId === sessao.id) return fail("VALIDATION_ERROR", "Escolha outra gaveta.", 422, "to_session_id");
+  const destino = await db.cashSession.findFirst({
+    where: { id: destinoId },
+    include: { establishment: { select: { name: true, archived_at: true } }, cash_register: { select: { number: true } } },
+  });
+  if (!destino || destino.closed_at || destino.establishment.archived_at) return DESTINO_FECHADO();
+  if (destino.cash_register_id === sessao.cash_register_id) return fail("VALIDATION_ERROR", "Escolha outra gaveta.", 422, "to_session_id");
+  if ((await empresaDaLojaLida(db, destino.establishment_id)) !== (await empresaDaLojaLida(db, sessao.establishment_id))) {
+    return fail("EMPRESAS_DIFERENTES", "A gaveta de destino é de outra empresa.", 409, "to_session_id");
+  }
+
+  try {
+    const t = await runSerializableTenantTransaction(db, async (tx) => {
+      const aberta = await tx.cashSession.findFirst({ where: { id: sessao.id, open_register_id: { not: null } }, select: { id: true } });
+      if (!aberta) throw new RecusaCaixa(TURNO_ENCERRADO());
+      // O destino pode ter encerrado entre a lista e o envio: confere de novo, dentro da transação.
+      const destinoAberto = await tx.cashSession.findFirst({ where: { id: destino.id, open_register_id: { not: null } }, select: { id: true } });
+      if (!destinoAberto) throw new RecusaCaixa(DESTINO_FECHADO());
+      if ((await saldoDoCaixa(tx as unknown as TenantPrismaClient, sessao.cash_register_id)) < valorCent) {
+        throw new RecusaCaixa(SEM_DINHEIRO("amount"));
+      }
+      const agora = new Date();
+      const transf = await tx.cashTransfer.create({
+        data: scoped({
+          operation_key: chave,
+          from_establishment_id: sessao.establishment_id,
+          from_cash_register_id: sessao.cash_register_id,
+          to_establishment_id: destino.establishment_id,
+          to_cash_register_id: destino.cash_register_id,
+          amount: valorCent / 100,
+          notes: notas,
+          created_by_user_id: ator.id,
+          created_at: agora,
+        }),
+      });
+      const comum = { amount: valorCent / 100, origin: "transferencia" as const, occurred_at: agora, cash_transfer_id: transf.id, notes: notas, created_by_user_id: ator.id };
+      await tx.cashMovement.create({
+        data: scoped({
+          ...comum,
+          establishment_id: sessao.establishment_id,
+          cash_register_id: sessao.cash_register_id,
+          cash_session_id: sessao.id,
+          direction: "saida" as const,
+        }),
+      });
+      await tx.cashMovement.create({
+        data: scoped({
+          ...comum,
+          establishment_id: destino.establishment_id,
+          cash_register_id: destino.cash_register_id,
+          cash_session_id: destino.id,
+          direction: "entrada" as const,
+        }),
+      });
+      await registrarNoHistorico(tx, ator, {
+        action: "caixa.transferir_gaveta",
+        establishment_id: sessao.establishment_id,
+        target_type: "caixa",
+        target_id: transf.id,
+        summary: `Passou ${dinheiro(valorCent / 100)} do Caixa ${sessao.cash_register.number} da ${sessao.establishment.name} para o Caixa ${destino.cash_register.number} da ${destino.establishment.name}`,
+      });
+      return tx.cashTransfer.findFirstOrThrow({ where: { id: transf.id }, include: COM_TARIFA });
+    });
+    return ok(viewDaTransferencia(t, false));
+  } catch (err) {
+    if (err instanceof RecusaCaixa || ehErroUnico(err)) {
+      const igual = await repeticao();
+      if (igual) return igual;
+      if (err instanceof RecusaCaixa) return err.recusa;
+    }
+    throw err;
+  }
+}
+
+/** C180: os turnos abertos dos outros caixas das lojas da mesma empresa do turno, para escolher a gaveta de destino. */
+export async function listarGavetasDeDestinoAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  sessionId: string,
+): Promise<ActionResult<GavetaDeDestinoView[]>> {
+  const neg = await exigir(db, ator, "vendedor_da_loja", "ver as gavetas de destino");
+  if (neg) return neg;
+  const sessao = await db.cashSession.findFirst({
+    where: { id: String(sessionId ?? "") },
+    select: { cash_register_id: true, establishment_id: true },
+  });
+  if (!sessao) return NAO_ACHADO("Turno");
+  const negLoja = await exigir(db, ator, "vendedor_da_loja", "ver as gavetas de destino", sessao.establishment_id);
+  if (negLoja) return negLoja;
+  const turnos = await db.cashSession.findMany({
+    where: {
+      open_register_id: { not: null },
+      cash_register_id: { not: sessao.cash_register_id },
+      establishment: { company_id: await empresaDaLojaLida(db, sessao.establishment_id), archived_at: null },
+    },
+    include: { establishment: { select: { name: true } }, cash_register: { select: { number: true } } },
+  });
+  return ok(
+    turnos
+      .map((s) => ({
+        session_id: s.id,
+        establishment_id: s.establishment_id,
+        establishment_name: s.establishment.name,
+        register_number: s.cash_register.number,
+      }))
+      .sort((a, b) => a.establishment_name.localeCompare(b.establishment_name, "pt-BR") || a.register_number - b.register_number),
+  );
 }
 
 /**
@@ -698,7 +902,8 @@ export async function confirmarEntregaAction(
   input: { operation_key: string; received_amount: number; notes?: string | null },
   opts: RelogioInterno = {},
 ): Promise<ActionResult<EntregaView & { replayed: boolean }>> {
-  const neg = await exigir(db, ator, "gestor_da_loja", "confirmar o dinheiro recebido");
+  // C179: o gestor da loja ou o Financeiro (e quem tem a conta toda) confirma; o Caixa nunca.
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "confirmar o dinheiro recebido");
   if (neg) return neg;
   escritaComDataDeHoje(); // a entrada na gerência e a diferença gravam com o instante de agora
   const chave = String(input?.operation_key ?? "").trim();
@@ -709,7 +914,7 @@ export async function confirmarEntregaAction(
 
   const entrega = await db.cashHandover.findFirst({ where: { id: String(handoverId ?? "") }, include: INCLUDE_ENTREGA });
   if (!entrega || !(await lojaVisivel(db, ator, entrega.establishment_id))) return NAO_ACHADO("Entrega");
-  const negLoja = await exigir(db, ator, "gestor_da_loja", "confirmar o dinheiro recebido", entrega.establishment_id);
+  const negLoja = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "confirmar o dinheiro recebido", entrega.establishment_id);
   if (negLoja) return negLoja;
   if (entrega.confirmed_at) return (await repeticao()) ?? JA_CONFIRMADA();
   if (!numero(input.received_amount) || centavos(input.received_amount) < 0) {
@@ -746,11 +951,14 @@ export async function confirmarEntregaAction(
       if (recebidoCent > 0) {
         await tx.cashMovement.create({
           data: scoped({
-            manager_establishment_id: entrega.establishment_id,
+            // C178: a sangria com destino entra na conta bancária; o resto, na gerência da loja.
+            ...(entrega.bank_account_id
+              ? { bank_account_id: entrega.bank_account_id }
+              : { manager_establishment_id: entrega.establishment_id }),
             cash_handover_id: entrega.id,
             direction: "entrada" as const,
             amount: recebidoCent / 100,
-            origin: "entrega_gerencia" as const,
+            origin: entrega.bank_account_id ? ("sangria" as const) : ("entrega_gerencia" as const),
             occurred_at: agora,
             notes: notas,
             created_by_user_id: ator.id,
@@ -781,6 +989,7 @@ export async function confirmarEntregaAction(
         target_id: entrega.id,
         summary:
           `Confirmou ${dinheiro(recebidoCent / 100)} recebidos d${entrega.kind === "sangria" ? "a sangria" : "o malote"} de ${dinheiro(valorCent / 100)} do Caixa ${entrega.cash_register.number} da ${entrega.establishment.name}` +
+          (entrega.bank_account ? ` na conta ${entrega.bank_account.name}` : "") +
           (diffCent !== 0 ? `, ${fraseDaDiferenca(diffCent)}` : ""),
       });
     });
@@ -817,7 +1026,7 @@ export async function listarEntregasAction(
   ator: Ator,
   opts: { establishment_id?: string; status?: string; limit?: number; page?: number; per_page?: number; order?: "asc" | "desc"; company_id?: string } = {},
 ): Promise<ActionResult<{ linhas: EntregaView[]; total: number; page: number; per_page: number }>> {
-  const neg = await exigir(db, ator, "gestor_da_loja", "ver as entregas do caixa", opts.establishment_id);
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "ver as entregas do caixa", opts.establishment_id);
   if (neg) return neg;
   const rec = await recorteDaEmpresa(db, opts.company_id);
   if (!rec.ok) return rec;
@@ -832,12 +1041,12 @@ export async function listarEntregasAction(
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
-  // Só as lojas em que o ator é gestor (vê a loja não basta): o filtro vai na consulta, para o
+  // Só as lojas em que o ator é gestor ou tem a permissão de dinheiro (vê a loja não basta): o filtro vai na consulta, para o
   // total e as páginas contarem só o que a tela mostra (antes a tela filtrava depois de paginar).
   const papel = await papelDoEmporio(db, ator);
-  const lojasDoGestor = visiveis ? [...visiveis].filter((id) => pode(papel, "gestor_da_loja", id)) : null;
+  const lojasComAcesso = visiveis ? [...visiveis].filter((id) => pode(papel, "gestor_da_loja", id) || pode(papel, "dinheiro", id)) : null;
   const where = {
-    ...(opts.establishment_id ? { establishment_id: opts.establishment_id } : lojasDoGestor ? { establishment_id: { in: lojasDoGestor } } : {}),
+    ...(opts.establishment_id ? { establishment_id: opts.establishment_id } : lojasComAcesso ? { establishment_id: { in: lojasComAcesso } } : {}),
     confirmed_at: status === "pending" ? null : { not: null },
   };
   const total = await db.cashHandover.count({ where });

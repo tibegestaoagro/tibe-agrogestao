@@ -88,6 +88,7 @@ export const ACOES_DO_HISTORICO = {
   "caixa.criar": "Criou um caixa",
   "caixa.abrir": "Abriu o caixa",
   "caixa.sangria": "Fez uma sangria",
+  "caixa.transferir_gaveta": "Passou dinheiro de uma gaveta para outra",
   "caixa.encerrar": "Encerrou o caixa",
   "caixa.confirmar_entrega": "Confirmou o dinheiro recebido",
   "cheque.depositar": "Depositou um cheque",
