@@ -154,6 +154,19 @@ plano, juiz e a aprovação do usuário antes do merge:
   virando formas;
 - 5b: a taxa da antecipação ao marcar o cartão como recebido.
 
+**Q471 (5b, o que se marca).** O "recebido com a taxa da antecipação" vale
+para a venda: marca de uma vez todas as parcelas de cartão abertas dela, e a
+pessoa informa uma taxa só. Numa venda em 3x antecipada, a maquininha paga as
+três parcelas juntas no dia útil seguinte.
+
+**Q472 (5b, por dentro).** Usa a antecipação pontual que já existe: a despesa
+paga cai na categoria "Antecipação de recebíveis" (já separada da taxa do
+cartão no DRE), com a descrição "Taxa de antecipação". As parcelas ficam
+conferidas, e o "desfazer" da antecipação continua valendo.
+
+**Q473 (5b, valor).** A pessoa informa a taxa em reais. A tela mostra quanto
+fica recebido: o líquido das parcelas menos a taxa.
+
 ## 3. Ordem de entrega
 
 1. **Onda 1, sem decisão pendente:**

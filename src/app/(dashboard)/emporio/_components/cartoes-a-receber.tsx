@@ -23,6 +23,7 @@ import { NomeDoCliente, VendaLink } from "./amarras";
 import { ConferirDiaForm, type GrupoDoDia } from "./conferir-dia-form";
 import { ConferirParcelaForm } from "./conferir-parcela-form";
 import { DesfazerConferenciaForm } from "./desfazer-conferencia-form";
+import { ReceberCartaoForm } from "./receber-cartao-form";
 import { SeloDoEstado } from "./selo-do-estado";
 import { pctBr } from "./formato";
 
@@ -41,6 +42,7 @@ const cent = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
  */
 export function CartoesAReceber({
   cards,
+  todasAsParcelas,
   antecipacoes,
   paginacao = null,
   lojasQueAntecipam,
@@ -61,6 +63,8 @@ export function CartoesAReceber({
   /** Quem tem `dinheiro` confere, confere o dia e desfaz (o servidor confere de novo). */
   podeConferir?: boolean;
   cards: CartaoAReceberView[];
+  /** Todas as parcelas lidas, sem o recorte da tela: o painel do recebimento soma as abertas da venda inteira, como o servidor. */
+  todasAsParcelas: CartaoAReceberView[];
   antecipacoes: AntecipacaoView[];
   /** A barra de páginas das antecipações, vinda da página server. */
   paginacao?: ReactNode;
@@ -74,6 +78,9 @@ export function CartoesAReceber({
   const totalAConferir = somaDe(cards.filter((p) => p.status === "a_conferir" || p.status === "atrasada"));
   const podeMarcar = (p: CartaoAReceberView) =>
     !p.anticipated && !p.received && lojasQueAntecipam.includes(p.establishment_id);
+  // "Recebido com taxa" vale para a parcela aberta (não conferida e não antecipada), tenha caído ou não: é o que o servidor recebe.
+  const abertaDaVenda = (p: CartaoAReceberView) => !p.anticipated && p.status !== "conferida";
+  const podeReceberComTaxa = (p: CartaoAReceberView) => abertaDaVenda(p) && lojasQueAntecipam.includes(p.establishment_id);
   const selecionadas = cards.filter((p) => marcadas.includes(p.id));
   const contas = new Set(selecionadas.map((p) => p.bank_account_id));
   const mesmaConta = contas.size <= 1;
@@ -233,6 +240,15 @@ export function CartoesAReceber({
                         <span className="block text-xs text-texto-secundario">
                           <NomeDoCliente id={p.customer_id} nome={p.customer_name} padraoId={padraoId} />
                         </span>
+                      )}
+                      {podeReceberComTaxa(p) && (
+                        <div className="mt-1">
+                          <ReceberCartaoForm
+                            vendaId={p.sale_id}
+                            vendaNumero={p.sale_number}
+                            parcelasAbertas={todasAsParcelas.filter((c) => c.sale_id === p.sale_id && abertaDaVenda(c))}
+                          />
+                        </div>
                       )}
                     </TableCell>
                     {podeConferir && (

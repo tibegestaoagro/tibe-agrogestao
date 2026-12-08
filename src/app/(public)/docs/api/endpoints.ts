@@ -2285,6 +2285,15 @@ export const GROUPS: Group[] = [
       },
       {
         method: "POST",
+        path: "/api/v1/emporio/sales/:id/card-receipt",
+        auth: "Sessão · emporio:write · gestor da loja da venda, financeiro, gerente geral e OWNER",
+        description: "Recebe, de uma vez, as parcelas de cartão abertas de uma venda (não canceladas, não conferidas e não antecipadas), pagas com a taxa da antecipação que a adquirente cobrou. `received_on` (AAAA-MM-DD, não no futuro e não antes do dia da venda) e `fee_amount` (zero ou mais e menor que a soma dos líquidos das parcelas); `notes` é opcional. A parcela que já caiu fica no dia dela, as futuras passam para `received_on`, todas ficam conferidas, e nasce uma despesa paga \"Antecipação de recebíveis\" (descrição \"Taxa de antecipação\") com a taxa; com taxa zero não nasce despesa. O resultado é uma operação que se desfaz em `card-anticipations/:id/undo`. Venda inexistente ou de loja que o ator não vê: 404; sem parcela aberta: 409 `SEM_PARCELA`; taxa inválida ou que não cabe no líquido: 422 em `fee_amount`; data inválida, futura ou anterior à venda, ou parcelas em contas diferentes: 422 em `received_on`; mês fechado: 409 `PERIODO_FECHADO` em `received_on`.",
+        request: `{ "received_on": "2026-12-08", "fee_amount": 10, "notes": "Antecipação combinada com a Stone" }`,
+        response: `201
+{ "data": { "id": "cl...", "kind": "pontual", "acquirer_name": "Stone", "bank_account_id": "cl...", "bank_account_name": "Conta PIX", "operated_on": "2026-12-08", "gross_amount": 309, "expected_net": 300, "received_net": 290, "fee_amount": 10, "effective_pct_month": 1.8, "receivables_count": 3, "undone_at": null, "can_undo": true }, "meta": {} }`,
+      },
+      {
+        method: "POST",
         path: "/api/v1/emporio/card-anticipations/:id/undo",
         auth: "Sessão · emporio:write · gestor da loja de cada parcela, financeiro, gerente geral e OWNER",
         description: "Desfaz uma antecipação pontual: as parcelas voltam ao previsto (`effective_on` e `effective_net` iguais a `expected_on` e `net_amount`, sem custo) e a despesa de antecipação é cancelada. Já desfeita: 409 `ANTECIPACAO_DESFEITA`; com parcela carimbada na conciliação: 409 `ANTECIPACAO_CONCILIADA`; com parcela de venda cancelada: 409 `ANTECIPACAO_VENDA_CANCELADA` (o estorno já saiu pelo efetivo e o custo fica; `can_undo` vem falso); a automática se desfaz cancelando a venda (422 `VALIDATION_ERROR`).",
