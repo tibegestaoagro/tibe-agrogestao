@@ -14,18 +14,13 @@ import { apiPatch, apiPost } from "@/lib/client-api";
 import { lerNumeroBr } from "@/lib/numero-br";
 import type { FormaView } from "@/lib/actions/emporio-formas-pagamento";
 import { paraCampo } from "../../_components/formato";
+import { TIPO_DA_FORMA_ROTULO } from "./forma-pagamento-rotulos";
 
 /** Ordem VISUAL, com os nomes que a API usa. */
 const ORDEM = ["name", "kind", "bank_account_id", "days", "establishment_ids", "acquirer_id", "fees"] as const;
 type Campo = (typeof ORDEM)[number];
 
 type Opcao = { id: string; name: string };
-
-export const TIPO_DA_FORMA_ROTULO: Record<string, string> = {
-  debito: "Cartão de débito",
-  credito: "Cartão de crédito",
-  outro: "Outro (link de pagamento, marketplace)",
-};
 
 const MESMA = "__mesma__";
 const PARCELAS = Array.from({ length: 12 }, (_, i) => i + 1);

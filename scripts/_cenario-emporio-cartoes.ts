@@ -56,6 +56,8 @@ async function limpar(tenant_id: string) {
   await prisma.emporioCheck.deleteMany({ where: { tenant_id, sale_id: { in: vendas } } });
   await prisma.stockMovement.deleteMany({ where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { product_id: { in: produtos } }] } });
   await prisma.emporioSalePayment.deleteMany({ where: { tenant_id, sale_id: { in: vendas } } });
+  // As formas de pagamento do cenario apontam para a conta e a adquirente (Restrict): saem antes delas.
+  await prisma.emporioPaymentMethod.deleteMany({ where: { tenant_id, OR: [{ name: { startsWith: PREFIXO } }, { bank_account_id: { in: contas } }] } });
   await prisma.financialPayment.deleteMany({ where: { tenant_id, entry_id: { in: lancamentos } } });
   await soltarDespesaFixa(prisma, { tenant_id, lojas, lancamentos });
   await prisma.financialEntry.deleteMany({ where: { tenant_id, id: { in: lancamentos } } });
@@ -141,6 +143,29 @@ async function main() {
         updated_by_user_id: owner.id,
       },
     });
+  }
+
+  // O Vender vende no cartao pela forma de pagamento (Onda 5a): "Crt Elo" (4,5%) e "Crt Visa" (3,5%), na Stone Crt, 1x e 3x.
+  const formas = await import("@/lib/actions/emporio-formas-pagamento");
+  for (const [nome, pct] of [[`${PREFIXO}Elo`, 4.5], [`${PREFIXO}Visa`, 3.5]] as const) {
+    exigir(
+      await formas.criarFormaAction(db, ator, {
+        name: nome,
+        kind: "credito",
+        acquirer_id: stone.id,
+        bank_account_id: conta.id,
+        days: 30,
+        installments_enabled: true,
+        all_establishments: false,
+        establishment_ids: [loja.id],
+        enabled: true,
+        fees: [
+          { installments: 1, fee_pct: pct },
+          { installments: 3, fee_pct: pct },
+        ],
+      }),
+      `forma ${nome}`,
+    );
   }
 
   const maria = await prisma.emporioCustomer.create({ data: { tenant_id, name: `${PREFIXO}Maria` } });

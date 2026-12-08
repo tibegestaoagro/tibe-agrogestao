@@ -1,6 +1,8 @@
 # Validacao viva da entrega 1 das taxas de cartao do Meu Empório (Modulo 39):
 # adquirente e bandeira. `2026-11-09-emporio-taxas-de-cartao-design.md` (no histórico do git)
-# (Q250 a Q258).
+# (Q250 a Q258). Desde a Onda 5a o balcao vende pela FORMA de pagamento ("Crt Elo" e "Crt Visa"):
+# bandeira e adquirente saíram da tela do Vender, e a tabela de taxas virou "Taxas antigas (só consulta)".
+# Os numeros abaixo valem, a venda guarda a adquirente da forma (Stone Crt).
 #
 # Os numeros, conferidos na tela e pela API:
 #   o Caixa nao tem mais o bloco de taxas: so a linha com o link para Configurações
@@ -85,14 +87,13 @@ def abrir_balcao_com_racao(qtd):
     return ok
 
 
-def vender_parcelado(qtd, bandeira, parcelas):
-    """Venda de `qtd` kg (R$ 20,00 o kg) no parcelado, ate fechar. Devolve o id da venda nova."""
+def vender_parcelado(qtd, forma, parcelas):
+    """Venda de `qtd` kg (R$ 20,00 o kg) no parcelado pela forma `forma`, ate fechar. Devolve o id da venda nova."""
     antes = {v["id"] for v in vendas_da_loja(loja["id"])}
     abrir_balcao_com_racao(qtd)
-    clicar("+ Parcelado")
+    clicar("+ " + forma)
     time.sleep(0.8)
     escolher_por_id("parcelas-", str(parcelas) + "x")
-    clicar(bandeira)
     time.sleep(0.8)
     escolher_cliente("Consumidor final")
     fechar_venda()
@@ -120,131 +121,66 @@ confere("sem o botão 'Nova taxa'", not clicar("Nova taxa"))
 confere("a linha aponta Configurações", tem("As taxas de cartão agora ficam em Configurações"))
 confere("o link leva a #cartoes", js("Array.from(document.querySelectorAll('main a')).some(a => (a.getAttribute('href') || '').includes('/emporio/configuracoes#cartoes'))") is True)
 
-passo("2. Balcão com uma adquirente: sem bandeira não fecha")
+passo("2. Balcão: as formas da loja, sem bandeira nem adquirente, e só as parcelas que têm taxa")
 abrir_balcao_com_racao(5)
-clicar("+ Parcelado")
-# Desde a dívida 2.59 (09/11/2026) o primeiro pagamento mostra a adquirente única num <Field>
-# "Adquirente" (um <p> com o nome, sem seletor), para a recusa do servidor ter onde cair.
-def adquirente_unica():
-    return js("(() => { const l = Array.from(document.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === 'Adquirente'); const el = l && document.getElementById(l.htmlFor); return !!el && el.tagName === 'P' && el.innerText.trim() === 'Stone Crt'; })()")
-
-
-esperar(adquirente_unica, 30)
-confere("a adquirente única aparece como texto, sem seletor", adquirente_unica() is True)
-confere("as bandeiras aparecem sem nenhuma marcada", js("Array.from(document.querySelectorAll('button[aria-pressed]')).filter(b => ['Visa/Master','Elo','Hipercard','Amex','Outra'].includes(b.innerText.trim())).every(b => b.getAttribute('aria-pressed') === 'false')") is True)
-confere("pede a bandeira para mostrar a taxa", tem("Escolha a bandeira para ver a taxa"))
+botoes = js("Array.from(document.querySelectorAll('main button')).map(b => b.innerText.trim()).filter(t => t.startsWith('+ '))") or []
+confere("os botões: Dinheiro, PIX, Crt Elo, Crt Visa, Cheque, Boleto, Fiado (sem Débito, Crédito nem Parcelado)", botoes == ["+ Dinheiro", "+ PIX", "+ Crt Elo", "+ Crt Visa", "+ Cheque", "+ Boleto", "+ Fiado"], botoes)
+clicar("+ Crt Elo")
+time.sleep(1)
+confere("sem seletor de adquirente nem bandeiras na tela", not tem("Adquirente") and not tem("Visa/Master") and not tem("Escolha a bandeira"), texto_principal(900))
+xy = _centro("document.querySelector('[id^=\"parcelas-\"]')")
+click_at_xy(xy[0], xy[1])
+time.sleep(1)
+opcoes = js("Array.from(document.querySelectorAll('[role=option]')).map(o => o.innerText.trim())")
+confere("o seletor de parcelas traz só 1x e 3x", opcoes == ["1x", "3x"], opcoes)
+js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+time.sleep(0.8)
 escolher_cliente("Consumidor final")
-confere("Fechar a venda desabilitado sem bandeira", fechar_desabilitado() is True, fechar_desabilitado())
 escolher_por_id("parcelas-", "3x")
-clicar("Elo")
 time.sleep(1)
 confere("prévia: taxa 4,5%, líquido R$ 95,50", tem("Taxa 4,5") and tem("R$ 95,50"), texto_principal(900))
-confere("com a bandeira, Fechar a venda habilita", fechar_desabilitado() is False, fechar_desabilitado())
-clicar("Amex")
-time.sleep(1)
-confere("Amex no parcelado: sem taxa, aponta Configurações", tem("Sem taxa para Amex") and tem("cadastre em Configurações"), texto_principal(900))
-confere("sem taxa a venda não fecha", fechar_desabilitado() is True, fechar_desabilitado())
+confere("com a forma escolhida, Fechar a venda habilita", fechar_desabilitado() is False, fechar_desabilitado())
 
-passo("3. Duas vendas no cartão: Elo 3x de R$ 100,00 e Visa/Master 3x de R$ 300,00")
-venda_elo = vender_parcelado(5, "Elo", 3)
-confere("venda no Elo registrada", venda_elo is not None)
-venda_visa = vender_parcelado(15, "Visa/Master", 3)
-confere("venda no Visa/Master registrada", venda_visa is not None)
+passo("3. Duas vendas no cartão: Crt Elo 3x de R$ 100,00 e Crt Visa 3x de R$ 300,00")
+venda_elo = vender_parcelado(5, "Crt Elo", 3)
+confere("venda pela forma Crt Elo registrada", venda_elo is not None)
+venda_visa = vender_parcelado(15, "Crt Visa", 3)
+confere("venda pela forma Crt Visa registrada", venda_visa is not None)
 if venda_elo and venda_visa:
     elo = api("GET", "/api/v1/emporio/sales/" + venda_elo)["body"]["data"]["payments"][0]
     visa = api("GET", "/api/v1/emporio/sales/" + venda_visa)["body"]["data"]["payments"][0]
-    confere("Elo: bandeira, taxa 4,5% e R$ 4,50", elo.get("brand") == "elo" and elo.get("fee_pct") == 4.5 and elo.get("fee_amount") == 4.5, elo)
-    confere("Visa/Master: taxa 3,5% e R$ 10,50", visa.get("brand") == "visa_master" and visa.get("fee_pct") == 3.5 and visa.get("fee_amount") == 10.5, visa)
+    confere("Crt Elo: taxa 4,5% e R$ 4,50, Stone Crt", elo.get("fee_pct") == 4.5 and elo.get("fee_amount") == 4.5 and elo.get("acquirer_name") == "Stone Crt", elo)
+    confere("Crt Visa: taxa 3,5% e R$ 10,50, Stone Crt", visa.get("fee_pct") == 3.5 and visa.get("fee_amount") == 10.5 and visa.get("acquirer_name") == "Stone Crt", visa)
 
 passo("4. Detalhe, recibo e Cartões a receber")
 if venda_visa and venda_elo:
     ir("/emporio/vendas/" + venda_visa)
-    confere("detalhe: Visa/Master, Stone Crt, 3x, taxa 3,5% (R$ 10,50)", tem("Visa/Master, Stone Crt, 3x, taxa 3,5% (R$ 10,50)"), texto_principal(1500))
+    confere("detalhe: a forma Crt Visa em 3x, e Stone Crt, 3x, taxa 3,5% (R$ 10,50)", tem("Crt Visa em 3x") and tem("Stone Crt, 3x, taxa 3,5% (R$ 10,50)"), texto_principal(1500))
     ir("/emporio/imprimir/venda/" + venda_elo)
     p = texto_da_pagina()
-    confere("recibo: a linha do cartão traz Elo e Stone Crt", "Elo" in p and "Stone Crt" in p, p[:600])
+    confere("recibo: a linha do cartão traz a Stone Crt", "Stone Crt" in p, p[:600])
     ir("/emporio/financeiro/receber?aba=cartoes&loja=" + loja["id"])
     # O innerText devolve o cabeçalho já com o uppercase (atrito 7 do cofre): compara sem caixa.
     cabecalhos = [x.lower() for x in (js("Array.from(document.querySelectorAll('main th')).map(th => th.innerText.trim())") or [])]
     confere("Cartões a receber: colunas Bandeira e Adquirente", "bandeira" in cabecalhos and "adquirente" in cabecalhos, cabecalhos)
-    confere("as parcelas do Elo e do Visa/Master com a Stone Crt", tem("Elo") and tem("Visa/Master") and tem("Stone Crt") and tem("1/3"), texto_principal(1500))
+    confere("as parcelas das duas vendas com a Stone Crt", tem("Stone Crt") and tem("1/3") and tem("3/3"), texto_principal(1500))
 
-passo("5. Configurações: a seção, o 'em uso' e arquivar a Rede Crt")
+passo("5. Configurações: a seção, as taxas antigas só para consulta e arquivar a Rede Crt")
 ir("/emporio/configuracoes")
 confere("a seção Cartões: adquirentes e taxas", tem("Cartões: adquirentes e taxas"))
 confere("as duas adquirentes do cenário", tem("Stone Crt") and tem("Rede Crt"))
-confere("as linhas da Stone Crt têm o selo 'em uso' (as duas vendas)", js("Array.from(document.querySelectorAll('main td')).filter(td => td.innerText.includes('em uso')).length") >= 2)
-confere("a linha em uso oferece Encerrar, não Remover", clicar_no_bloco("Elo", "Encerrar"))
-time.sleep(1)
-confere("o diálogo explica que a taxa não se apaga", "não se apaga" in texto_da_pagina(), "")
-clicar("Voltar")
-time.sleep(1)
+confere("as Taxas antigas (só consulta) listam as quatro taxas da Stone Crt", tem("Taxas antigas (só consulta)") and tem("Stone Crt: "), texto_principal(400))
+sem_botao = js("(() => { const h = Array.from(document.querySelectorAll('main h3')).find(x => x.innerText.includes('Taxas antigas')); const sec = h && h.parentElement; return sec ? Array.from(sec.querySelectorAll('button')).map(b => b.innerText.trim()).filter(t => ['Nova taxa', 'Editar', 'Nova vigência', 'Remover', 'Encerrar'].includes(t)) : 'SEM SECAO'; })()")
+confere("a tabela antiga não oferece Nova taxa, Editar, Nova vigência, Remover nem Encerrar", sem_botao == [], sem_botao)
 confere("arquiva a Rede Crt", clicar_no_bloco("Rede Crt", "Arquivar"))
 confere("a Rede Crt fica Arquivada", bool(esperar(lambda: js("Array.from(document.querySelectorAll('main li')).some(li => li.innerText.includes('Rede Crt') && li.innerText.includes('Arquivada'))"), 30)))
 
-passo("6. Configurações: criar adquirente e criar taxa")
+passo("6. Configurações: criar adquirente (a taxa agora mora na forma de pagamento)")
 confere("abre Nova adquirente", clicar("Nova adquirente"))
 time.sleep(1.5)
 preencher("Nome", "Cielo Crt")
 enviar_painel()
 confere("painel fechou", esperar(lambda: not painel_aberto(), 60))
 confere("a Cielo Crt aparece", bool(esperar(lambda: tem("Cielo Crt"), 30)))
+confere("não existe mais o botão Nova taxa", not clicar("Nova taxa"))
 
-
-def preencher_taxa_cielo(desde):
-    confere("abre Nova taxa", clicar("Nova taxa"))
-    time.sleep(1.5)
-    escolher("Loja", "Crt Loja")
-    escolher("Adquirente", "Cielo Crt")
-    escolher("Bandeira", "Hipercard")
-    escolher("Modalidade", "Débito")
-    preencher("Taxa (%)", "1,5")
-    preencher("Prazo para cair (dias)", "1")
-    escolher("Conta que recebe", "Crt Banco")
-    preencher("Vale a partir de", desde)
-
-
-preencher_taxa_cielo("2026-01-01")
-enviar_painel()
-confere("painel fechou", esperar(lambda: not painel_aberto(), 60), erro_do_campo("Vale a partir de"))
-cielo = lambda: [t for t in taxas(loja["id"]) if t["acquirer_name"] == "Cielo Crt"]
-confere("a taxa da Cielo Crt (Hipercard, débito) existe", bool(esperar(lambda: len(cielo()) == 1, 30)), len(cielo()))
-
-passo("7. A mesma combinação, outra data de início: a sobreposição é recusada no campo")
-ir("/emporio/configuracoes")
-preencher_taxa_cielo("2026-06-01")
-enviar_painel()
-time.sleep(2)
-recusa = esperar(lambda: erro_do_campo("Vale a partir de"), 30)
-confere("a recusa aparece embaixo de 'Vale a partir de'", bool(recusa), recusa)
-confere("o painel segue aberto", painel_aberto())
-confere("nada foi gravado", len(cielo()) == 1, len(cielo()))
-
-passo("8. Nova vigência: a antiga termina na véspera")
-ir("/emporio/configuracoes")
-confere("abre Nova vigência da Hipercard", clicar_no_bloco("Hipercard", "Nova vigência"))
-time.sleep(1.5)
-preencher("Taxa (%)", "2,5")
-preencher("A partir de", "2027-01-01")
-enviar_painel()
-confere("painel fechou", esperar(lambda: not painel_aberto(), 60), erro_do_campo("A partir de"))
-confere("duas linhas da Cielo Crt", bool(esperar(lambda: len(cielo()) == 2, 30)), len(cielo()))
-antiga = [t for t in cielo() if t["fee_pct"] == 1.5]
-nova = [t for t in cielo() if t["fee_pct"] == 2.5]
-confere("a antiga termina em 31/12/2026 e a nova começa em 01/01/2027", len(antiga) == 1 and len(nova) == 1 and str(antiga[0]["valid_to"])[:10] == "2026-12-31" and str(nova[0]["valid_from"])[:10] == "2027-01-01" and nova[0]["valid_to"] is None, (antiga, nova))
-ir("/emporio/configuracoes")
-confere("a tabela mostra as duas vigências", tem("até 31/12/2026") and tem("desde 01/01/2027"))
-
-passo("9. Balcão com duas adquirentes: o seletor aparece")
-# A Rede Crt está arquivada e sem taxa; a Cielo Crt tem a Hipercard no débito (1,5% hoje).
-abrir_balcao_com_racao(5)
-clicar("+ Débito")
-time.sleep(1.5)
-confere("com duas adquirentes o seletor aparece", not tem("Adquirente: Stone Crt") and tem("Adquirente"), texto_principal(900))
-confere("escolhe a Cielo Crt", escolher("Adquirente", "Cielo Crt") is True)
-clicar("Hipercard")
-time.sleep(1)
-confere("prévia da Hipercard na Cielo Crt: taxa 1,5%", tem("Taxa 1,5"), texto_principal(900))
-clicar("Elo")
-time.sleep(1)
-confere("Elo na Cielo Crt: sem taxa, cai no aviso (a Cielo só tem Hipercard)", tem("Sem taxa para Elo, Cielo Crt"), texto_principal(900))

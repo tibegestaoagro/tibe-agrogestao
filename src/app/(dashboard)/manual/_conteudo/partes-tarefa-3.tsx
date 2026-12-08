@@ -101,26 +101,44 @@ export function ParteDeConfiguracoes() {
         </Chamada>
       </Tarefa>
 
-      <Subtitulo id="cartoes">Cartões: adquirentes e taxas</Subtitulo>
+      <Subtitulo id="formas-de-pagamento">Formas de pagamento</Subtitulo>
       <Tarefa
-        paraQueServe="Dizer quanto cada máquina de cartão cobra e em quantos dias o dinheiro cai, por loja, adquirente, bandeira e forma de pagamento."
+        paraQueServe="Dizer quais formas de pagamento o Vender oferece (cartão de débito, cartão de crédito, link de pagamento, marketplace), quanto cada uma cobra por número de parcelas, em quantos dias o dinheiro cai e em que conta. Só o Dono, o Gerente geral e o Financeiro veem e mudam."
         passos={[
-          <>Em <strong>Configurações</strong>, na seção <strong>Cartões: adquirentes e taxas</strong>, o Dono ou o Gerente geral clica em <strong>Nova adquirente</strong> e dá o nome da empresa da maquininha (Cielo, Stone, Rede).</>,
-          <>Quem gere a loja clica em <strong>Nova taxa</strong> e escolhe a loja, a adquirente, a bandeira (ou Qualquer bandeira, para as que não têm taxa própria) e a modalidade: débito, crédito à vista ou crédito parcelado.</>,
-          "No parcelado, informe a faixa de parcelas (de 2 a 6x, de 7 a 12x). Digite a taxa em %, a taxa fixa em reais se houver, o prazo em dias, a conta que recebe e a data em que a taxa começa a valer.",
-          <>Na linha da adquirente, <strong>Editar</strong> define como ela se comporta. Em <strong>Regra de dia útil</strong>, escolha <strong>Próximo dia útil</strong> para a data de cada parcela pular fim de semana e feriado nacional, ou <strong>Dias corridos</strong>. Em <strong>Devolve a taxa no cancelamento</strong>, diga se a adquirente devolve a taxa quando a venda é cancelada.</>,
-          <>Se a adquirente já antecipa sozinha as vendas no crédito, ligue <strong>Antecipação automática</strong> e preencha a taxa em % ao mês, os dias úteis até cair e a data a partir da qual vale. Só as vendas dessa data em diante nascem antecipadas, com o custo já descontado.</>,
-          <>Quando a taxa muda, clique em <strong>Nova vigência</strong> na linha: a antiga termina na véspera da data escolhida e a nova vale a partir dela. As vendas já feitas guardam a taxa que valia.</>,
-          <>Linha que nenhuma venda usou pode ser corrigida em <strong>Editar</strong> ou apagada em <strong>Remover</strong>. Linha com o selo <strong>em uso</strong> só se encerra, com <strong>Encerrar</strong>.</>,
+          <>Em <strong>Configurações</strong>, ache a seção <strong>Formas de pagamento</strong>, acima de Cartões. Ela já traz <strong>Cielo</strong>, <strong>Stone</strong>, <strong>Mercado Pago</strong> e <strong>Mercado Livre</strong>, todas <strong>Desligadas</strong>: nenhuma forma inicial vende antes de você ligar, e a linha diz <strong>Escolha a conta de destino para ligar.</strong></>,
+          <>Para ligar uma forma inicial, clique em <strong>Editar</strong>, escolha a <strong>Conta de destino</strong>, confira o prazo e a taxa, marque <strong>Ligada</strong> e salve.</>,
+          <>Para criar outra, clique em <strong>Nova forma de pagamento</strong>. Dê o <strong>Nome</strong> (é o que aparece no botão do Vender) e escolha o <strong>Tipo</strong>: <strong>Cartão de débito</strong>, <strong>Cartão de crédito</strong> ou <strong>Outro (link de pagamento, marketplace)</strong>. Use o Outro para o link de pagamento do Mercado Pago, as vendas do Mercado Livre e o que mais se paga fora da maquininha.</>,
+          <>Escolha a <strong>Conta de destino</strong> (onde o dinheiro cai) e o <strong>Prazo em dias</strong> até a primeira parcela cair; as seguintes caem de 30 em 30 dias. Em <strong>Lojas</strong>, deixe <strong>Todas as lojas</strong> ou marque só as lojas em que a forma vale: a conta e as lojas precisam ser da mesma empresa.</>,
+          <>Preencha a taxa. O débito tem uma taxa só. No crédito e no Outro, a taxa de <strong>1x</strong> é sempre preenchida; para vender em parcelas, marque <strong>Aceita parcelado</strong> e preencha a taxa em % (e a taxa fixa em reais, se houver) de cada número de parcelas que a forma aceita. O número de parcelas deixado em branco não aparece no Vender.</>,
+          <>Em <strong>Maquininha</strong>, deixe <strong>A mesma do nome</strong>, a menos que a forma use outra maquininha já cadastrada: é dela que vêm a regra de dia útil e a antecipação automática.</>,
+          <>A taxa nova vale para as vendas novas. As vendas já feitas guardam a taxa que valia na hora, e a forma que já tem venda não muda de tipo: crie outra forma. Para tirar uma forma do Vender sem perder o histórico, use <strong>Arquivar</strong> (ou desmarque Ligada).</>,
         ]}
         problemas={[
           {
-            quando: "A recusa aparece embaixo de Vale a partir de",
-            fazer: "Já existe taxa para a mesma loja, adquirente, bandeira, modalidade e faixa de parcelas naquelas datas. Use Nova vigência na linha que vale, em vez de criar outra.",
+            quando: "A recusa “Escolha a conta de destino antes de ligar a forma.” aparece embaixo de Conta de destino",
+            fazer: "A forma só liga com uma conta. Escolha a conta e salve de novo.",
           },
           {
-            quando: "A taxa que eu cadastrei não aparece na lista",
-            fazer: "A data final dela já passou, e a lista esconde as taxas encerradas. Marque Mostrar encerradas. Se nenhuma venda usou a taxa, ela ainda tem Editar: apague a data final para ela voltar a valer, ou corrija as datas.",
+            quando: "O botão da forma não aparece no Vender",
+            fazer: "A forma está desligada ou arquivada, ou não vale naquela loja (a lista de lojas não a inclui, ou a conta é de outra empresa). Confira em Formas de pagamento.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="cartoes">Cartões: adquirentes e taxas</Subtitulo>
+      <Tarefa
+        paraQueServe="Cuidar das maquininhas (adquirentes) e consultar as taxas antigas, de antes das formas de pagamento. A venda nova no cartão usa a forma de pagamento, não estas taxas."
+        passos={[
+          <>Em <strong>Configurações</strong>, na seção <strong>Cartões: adquirentes e taxas</strong>, o Dono ou o Gerente geral clica em <strong>Nova adquirente</strong> e dá o nome da empresa da maquininha (Cielo, Stone, Rede).</>,
+          <>A tabela <strong>Taxas antigas (só consulta)</strong> mostra as taxas por adquirente e bandeira que a loja já tinha. Ela não cria, edita, renova nem remove: as taxas de hoje vivem em <strong>Formas de pagamento</strong>, acima.</>,
+          <>Na linha da adquirente, <strong>Editar</strong> define como ela se comporta. Em <strong>Regra de dia útil</strong>, escolha <strong>Próximo dia útil</strong> para a data de cada parcela pular fim de semana e feriado nacional, ou <strong>Dias corridos</strong>. Em <strong>Devolve a taxa no cancelamento</strong>, diga se a adquirente devolve a taxa quando a venda é cancelada.</>,
+          <>Se a adquirente já antecipa sozinha as vendas no crédito, ligue <strong>Antecipação automática</strong> e preencha a taxa em % ao mês, os dias úteis até cair e a data a partir da qual vale. Só as vendas dessa data em diante nascem antecipadas, com o custo já descontado.</>,
+          "As vendas antigas no cartão guardam a taxa que valia na hora e não mudam com nada do que está aqui.",
+        ]}
+        problemas={[
+          {
+            quando: "Quero mudar a taxa do cartão e não acho o botão",
+            fazer: "Em Formas de pagamento: clique em Editar na forma e mude a taxa. A taxa nova vale para as vendas novas.",
           },
         ]}
       />

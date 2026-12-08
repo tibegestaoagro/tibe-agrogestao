@@ -48,8 +48,8 @@ def filtrar_loja(nome):
 
 
 def linhas():
-    """As linhas das tabelas de taxas: [{texto, botoes}]."""
-    return js("Array.from(document.querySelectorAll('main tbody tr')).map(tr => ({ texto: tr.innerText.replace(/\\s+/g, ' ').replace(/\\u00a0/g, ' '), botoes: Array.from(tr.querySelectorAll('button')).map(b => b.innerText.trim()) }))") or []
+    """As linhas das tabelas de taxas antigas: [{texto, botoes}]. So dentro da secao 'Taxas antigas': a pagina tem outras tabelas (o custo medio, uma por produto)."""
+    return js("(() => { const h = Array.from(document.querySelectorAll('main h3')).find(x => x.innerText.includes('Taxas antigas')); const sec = h ? h.parentElement : null; return sec ? Array.from(sec.querySelectorAll('tbody tr')) : []; })().map(tr => ({ texto: tr.innerText.replace(/\\s+/g, ' ').replace(/\\u00a0/g, ' '), botoes: Array.from(tr.querySelectorAll('button')).map(b => b.innerText.trim()) }))") or []
 
 
 def linha_da(trecho):
@@ -94,56 +94,24 @@ confere("o aviso some quando nada está escondido", "taxas encerradas escondidas
 encerradas = [l for l in linhas() if "encerrada" in l["texto"]]
 confere("três linhas com o selo 'encerrada'", len(encerradas) == 3, [l["texto"] for l in encerradas])
 sem_uso = linha_da("1,67")
-confere("a encerrada de 1,67% (sem venda) tem Editar e Remover", sem_uso is not None and "Editar" in sem_uso["botoes"] and "Remover" in sem_uso["botoes"], sem_uso)
+confere("a encerrada de 1,67% (sem venda) não tem botão nenhum (taxas antigas, só consulta)", sem_uso is not None and sem_uso["botoes"] == [], sem_uso)
 confere("a encerrada de 1,67% não está 'em uso'", sem_uso is not None and "em uso" not in sem_uso["texto"], sem_uso)
 em_uso = [l for l in linhas() if "em uso" in l["texto"] and "encerrada" in l["texto"]]
 confere("a encerrada EM USO é uma só (a de 3%)", len(em_uso) == 1 and "3%" in em_uso[0]["texto"].replace(",00", ""), [l["texto"] for l in em_uso])
 confere("a encerrada em uso não tem Editar nem Remover nem Encerrar", len(em_uso) == 1 and not any(b in em_uso[0]["botoes"] for b in ["Editar", "Remover", "Encerrar", "Nova vigência"]), em_uso)
 vigente = linha_da("1,49")
-confere("a vigente segue com as ações de vigente (Editar e Nova vigência)", vigente is not None and "Editar" in vigente["botoes"] and "Nova vigência".replace("ê", "e") in [b.replace("ê", "e") for b in vigente["botoes"]], vigente)
+confere("a vigente também é só consulta: sem Editar nem Nova vigência", vigente is not None and vigente["botoes"] == [], vigente)
 
-passo("3. Editar a encerrada sem venda: corrigir a taxa de 2,00% para 2,25% grava")
-elo_2 = [t for t in taxas(loja["id"]) if t["brand"] == "elo" and t["kind"] == "debito" and t["fee_pct"] == 2]
-confere("a Elo de 2% do cenário existe", len(elo_2) == 1, len(elo_2))
-confere("abre o Editar da Elo encerrada de 2%", clicar_na_linha("2,00", "Editar") or clicar_na_linha("2%", "Editar"))
-time.sleep(1.5)
-confere("o painel abriu", painel_aberto())
-preencher("Taxa (%)", "2,25")
-enviar_painel()
-confere("o painel fechou", esperar(lambda: not painel_aberto(), 60), erro_do_campo("Taxa (%)"))
-gravada = lambda: [t for t in taxas(loja["id"]) if t["id"] == elo_2[0]["id"]][0]
-confere("a API tem 2,25 e a vigência intacta", esperar(lambda: gravada()["fee_pct"] == 2.25, 30) and gravada()["valid_from"] == elo_2[0]["valid_from"] and gravada()["valid_to"] == elo_2[0]["valid_to"], gravada())
-ir("/emporio/configuracoes")
-filtrar_loja("Txe Loja")
+passo("3. As taxas antigas são só consulta: nenhuma linha oferece Editar, Remover, Encerrar nem Nova vigência")
+abrir_configuracoes()
 marcar("Mostrar encerradas", True)
 time.sleep(1)
-confere("a tela mostra 2,25 na linha", linha_da("2,25") is not None, [l["texto"] for l in linhas()])
+todos_os_botoes = [b for l in linhas() for b in l["botoes"]]
+confere("as cinco linhas, sem nenhum botão", len(linhas()) == 5 and todos_os_botoes == [], (len(linhas()), todos_os_botoes))
+confere("sem botão Nova taxa na seção", not clicar("Nova taxa"))
+confere("a API segue com as cinco taxas (nada foi mexido)", len(taxas(loja["id"])) == 5, len(taxas(loja["id"])))
 
-passo("4. Estender o fim da encerrada até D-3: cruza com a Elo vigente e a recusa fica no campo")
-fim_de_hoje3 = [t for t in taxas(loja["id"]) if t["brand"] == "elo" and t["kind"] == "debito" and t["fee_pct"] == 2.5][0]["valid_from"][:10]
-confere("abre o Editar da 2,25", clicar_na_linha("2,25", "Editar"))
-time.sleep(1.5)
-preencher("Vale até", fim_de_hoje3)
-enviar_painel()
-time.sleep(2)
-recusa = esperar(lambda: erro_do_campo("Vale até") or erro_do_campo("Vale a partir de"), 30)
-confere("a recusa de sobreposição aparece embaixo de um campo de vigência", bool(recusa), recusa)
-confere("o painel segue aberto", painel_aberto())
-confere("nada foi gravado (o fim continua o mesmo)", gravada()["valid_to"] == elo_2[0]["valid_to"], gravada())
-
-passo("5. Remover a encerrada sem venda a apaga")
-ir("/emporio/configuracoes")
-filtrar_loja("Txe Loja")
-marcar("Mostrar encerradas", True)
-time.sleep(1)
-confere("abre o Remover da 2,25", clicar_na_linha("2,25", "Remover"))
-time.sleep(1.5)
-confere("o diálogo de remover abriu", "Remover taxa de cartão" in texto_da_pagina(), "")
-confere("confirma", clicar("Remover taxa"))
-confere("a API não lista mais a taxa", bool(esperar(lambda: len([t for t in taxas(loja["id"]) if t["id"] == elo_2[0]["id"]]) == 0, 30)), len(taxas(loja["id"])))
-confere("restam quatro taxas", len(taxas(loja["id"])) == 4, len(taxas(loja["id"])))
-
-passo("6. Editar a venda: o fiado de D-2 (R$ 52,00) vira Débito Visa/Master")
+passo("6. Editar a venda: o fiado de D-2 (R$ 52,00) vira Débito, pela forma Txe Debito (1,67%)")
 
 
 def fiado_da_loja():
@@ -165,11 +133,9 @@ confere("a linha do Fiado veio preenchida", js("!!document.querySelector('[aria-
 js("(() => { const b = document.querySelector('[aria-label=\"Remover pagamento em Fiado\"]'); if (b) b.click(); })()")
 time.sleep(1)
 confere("tira o Fiado", js("!document.querySelector('[aria-label=\"Remover pagamento em Fiado\"]')") is True)
-confere("adiciona Débito", clicar("+ Débito"))
+confere("o balcão oferece a forma Txe Debito (e nenhum + Débito)", bool(esperar(lambda: clicar("+ Txe Debito"), 40)))
 time.sleep(1.5)
-confere("escolhe a bandeira Visa/Master", clicar("Visa/Master"))
-time.sleep(1.5)
-confere("a prévia mostra a taxa encerrada de 1,67% (a do dia da venda)", tem("Taxa 1,67"), texto_principal(1200))
+confere("a prévia mostra a taxa de 1,67% da forma", tem("Taxa 1,67"), texto_principal(1200))
 confere("Salvar a venda nova habilitado", js("(() => { const b = Array.from(document.querySelectorAll('button[type=submit]')).find(x => x.innerText.trim() === 'Salvar a venda nova'); return b ? !b.disabled : null; })()") is True)
 js("(() => { const b = Array.from(document.querySelectorAll('button[type=submit]')).find(x => x.innerText.trim() === 'Salvar a venda nova'); if (b) b.click(); })()")
 nova_id = esperar(lambda: (api("GET", "/api/v1/emporio/sales/" + antiga["id"])["body"]["data"].get("replaced_by") or {}).get("id"), 90)
@@ -180,20 +146,17 @@ if nova_id:
     confere("a antiga ficou cancelada com 'Substituída pela venda nº'", a["status"] == "cancelada" and "Substituída pela venda nº" in (a["canceled_reason"] or ""), a["canceled_reason"])
     confere("a nova está concluída, R$ 52,00, e aponta a antiga", n["status"] == "concluida" and n["total_amount"] == 52 and (n["replaces"] or {}).get("id") == antiga["id"], n["replaces"])
     pg = n["payments"][0]
-    confere("a nova no débito Visa/Master com taxa 1,67%", pg["kind"] == "debito" and pg["brand"] == "visa_master" and pg["fee_pct"] == 1.67, pg)
+    confere("a nova no débito com taxa 1,67% (a da forma Txe Debito)", pg["kind"] == "debito" and pg["fee_pct"] == 1.67 and pg["fee_amount"] == 0.87, pg)
     confere("a data da venda nova é a da antiga (D-2)", n["sold_at"][:10] == antiga["sold_at"][:10], (n["sold_at"], antiga["sold_at"]))
     ir("/emporio/vendas/" + antiga["id"])
     confere("o detalhe da antiga diz 'Substituída pela venda nº'", "Substituída pela venda nº" in texto_da_pagina(), texto_principal(800))
     ir("/emporio/vendas/" + nova_id)
     p = texto_da_pagina()
-    confere("o detalhe da nova mostra Visa/Master e 1,67%", "Visa/Master" in p and "1,67" in p, texto_principal(1200))
+    confere("o detalhe da nova mostra a forma Txe Debito e a taxa 1,67%", "Txe Debito" in p and "1,67" in p, texto_principal(1200))
     confere("o detalhe da nova diz 'Substitui a venda nº'", "Substitui a venda nº" in p, "")
 
-passo("7. Depois da venda, a taxa de 1,67% está em uso: perde Editar e Remover")
-abrir_configuracoes()
-marcar("Mostrar encerradas", True)
-time.sleep(1)
-l167 = linha_da("1,67")
-confere("a linha de 1,67% tem o selo 'em uso'", l167 is not None and "em uso" in l167["texto"], l167)
-confere("sem Editar nem Remover", l167 is not None and not any(b in l167["botoes"] for b in ["Editar", "Remover"]), l167)
-confere("a API confirma in_use", [t for t in taxas(loja["id"]) if t["fee_pct"] == 1.67][0]["in_use"] is True)
+passo("7. Depois da venda, a forma Txe Debito está em uso e a taxa antiga de 1,67% continua sem uso")
+formas = api("GET", "/api/v1/emporio/payment-methods")["body"]["data"]
+txe = [f for f in formas if f["name"] == "Txe Debito"]
+confere("a forma Txe Debito está em uso", len(txe) == 1 and txe[0]["in_use"] is True, txe)
+confere("a taxa antiga de 1,67% segue sem uso (a venda nova não a toca)", [x for x in taxas(loja["id"]) if x["fee_pct"] == 1.67][0]["in_use"] is False)

@@ -194,6 +194,7 @@
     "test:m209": "tsx scripts/m209-emporio-formas-de-pagamento.test.ts",
     "test:m210": "tsx scripts/m210-emporio-venda-com-forma.test.ts",
     "test:m211": "tsx scripts/m211-emporio-conversao-das-taxas.test.ts",
+    "test:m212": "tsx scripts/m212-emporio-busca-do-manual-onda5a.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

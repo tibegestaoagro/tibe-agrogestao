@@ -1,7 +1,8 @@
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { FormaView } from "@/lib/actions/emporio-formas-pagamento";
-import { FormaArquivarBotao, FormaPagamentoForm, TIPO_DA_FORMA_ROTULO } from "./forma-pagamento-form";
+import { FormaArquivarBotao, FormaPagamentoForm } from "./forma-pagamento-form";
+import { TIPO_DA_FORMA_ROTULO } from "./forma-pagamento-rotulos";
 
 /**
  * "Formas de pagamento" (C192): o que o Vender oferece. Quem cuida do dinheiro

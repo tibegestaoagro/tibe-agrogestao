@@ -112,7 +112,7 @@ const PERGUNTAS: { pergunta: string; resposta: React.ReactNode }[] = [
   },
   {
     pergunta: "Por que o cartão foi recusado?",
-    resposta: "Falta a taxa daquela combinação de adquirente, bandeira e forma de cartão (débito, crédito à vista ou parcelado, por faixa de parcelas) na loja, com o prazo. Sem ela, a margem sairia errada. Quem gere a loja cadastra em Configurações, em Cartões.",
+    resposta: "A forma de pagamento escolhida está desligada, arquivada, não vale nesta loja, não aceita parcelado ou não tem taxa para aquele número de parcelas. Sem a taxa, a margem sairia errada. O Dono ou o Financeiro acerta em Configurações, em Formas de pagamento.",
   },
   {
     pergunta: "Por que não consigo vender fiado?",

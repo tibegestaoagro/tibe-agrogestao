@@ -55,6 +55,8 @@ async function limpar(tenant_id: string) {
   await prisma.emporioCheck.deleteMany({ where: { tenant_id, sale_id: { in: vendas } } });
   await prisma.stockMovement.deleteMany({ where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { product_id: { in: produtos } }] } });
   await prisma.emporioSalePayment.deleteMany({ where: { tenant_id, sale_id: { in: vendas } } });
+  // As formas de pagamento do cenario apontam para a conta e a adquirente (Restrict): saem antes delas.
+  await prisma.emporioPaymentMethod.deleteMany({ where: { tenant_id, OR: [{ name: { startsWith: PREFIXO } }, { bank_account_id: { in: contas } }] } });
   await prisma.financialPayment.deleteMany({ where: { tenant_id, entry_id: { in: lancamentos } } });
   // A ocorrência de despesa fixa aponta para o lançamento que ela gerou (a tela de Despesas as cria ao abrir): sai antes dele.
   await prisma.fixedExpenseOccurrence.deleteMany({ where: { tenant_id, OR: [{ financial_entry_id: { in: lancamentos } }, { establishment_id: { in: lojas } }] } });
@@ -115,6 +117,26 @@ async function main() {
   for (const [kind, fee_pct, days] of [["debito", 2, 1], ["credito_vista", 3, 30], ["credito_parcelado", 4, 30]] as const) {
     exigir(await caixa.definirRegraCartaoAction(db, ator, { establishment_id: loja.id, kind, fee_pct, days, bank_account_id: conta.id } as never), `regra ${kind}`);
   }
+  // O Vender vende no cartao pela forma de pagamento (Onda 5a): uma forma de credito da loja, 1x 3% e 2x/3x 4%, 30 dias.
+  const formas = await import("@/lib/actions/emporio-formas-pagamento");
+  exigir(
+    await formas.criarFormaAction(db, ator, {
+      name: `${PREFIXO}Cartao`,
+      kind: "credito",
+      bank_account_id: conta.id,
+      days: 30,
+      installments_enabled: true,
+      all_establishments: false,
+      establishment_ids: [loja.id],
+      enabled: true,
+      fees: [
+        { installments: 1, fee_pct: 3 },
+        { installments: 2, fee_pct: 4 },
+        { installments: 3, fee_pct: 4 },
+      ],
+    }),
+    "forma de cartao",
+  );
   exigir(await caixa.saldoInicialCaixaAction(db, ator, { establishment_id: loja.id, amount: 200 } as never), "saldo inicial");
   // Entrega 2: toda venda cai num turno aberto; o Caixa 1 abre com os R$ 200,00 que estão lá.
   await abrirTurnoDeTeste(db, ator, loja.id);

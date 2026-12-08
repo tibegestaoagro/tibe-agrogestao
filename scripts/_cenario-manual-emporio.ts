@@ -1,7 +1,7 @@
 import "./_env-local";
 import { prisma } from "@/lib/prisma";
 import { exigirBancoLocal } from "./_banco-local";
-import { limparForaDaDemonstracao } from "./_limpar-conta-do-seed";
+import { limparForaDaDemonstracao, CONTA_DA_DEMONSTRACAO } from "./_limpar-conta-do-seed";
 
 /**
  * Prepara, no banco LOCAL, as sessoes do roteiro `scripts/navegador/manual-emporio.py`.
@@ -45,6 +45,36 @@ async function main() {
 
   const limpo = await limparForaDaDemonstracao(tenant_id);
   console.log(`Sujeira de outros cenarios apagada: ${limpo.lojas} lojas, ${limpo.clientes} clientes, ${limpo.contas} contas bancarias (${limpo.linhas} linhas).`);
+
+  // Onda 5a: o Vender oferece o cartao pela forma de pagamento. A figura do pagamento precisa de uma forma ligada (cartao)
+  // e outra "Outro" (marketplace), na conta da demonstracao. Idempotente pelo nome.
+  const { prismaForTenant } = await import("@/lib/prisma");
+  const formas = await import("@/lib/actions/emporio-formas-pagamento");
+  const db = prismaForTenant(tenant_id);
+  const ator = { id: owner.id, role: owner.role };
+  const conta = await prisma.bankAccount.findFirst({ where: { tenant_id, name: CONTA_DA_DEMONSTRACAO } });
+  if (!conta) throw new Error(`A conta "${CONTA_DA_DEMONSTRACAO}" da demonstracao nao existe: rode npm run cenario:emporio-demo.`);
+  for (const f of [
+    { name: "Cielo", kind: "credito" as const, parcelado: true, fees: [{ installments: 1, fee_pct: 3.5 }, { installments: 2, fee_pct: 4.5 }, { installments: 3, fee_pct: 4.5 }] },
+    { name: "Mercado Pago", kind: "outro" as const, parcelado: false, fees: [{ installments: 1, fee_pct: 4.5 }] },
+  ]) {
+    const existe = await prisma.emporioPaymentMethod.findFirst({ where: { tenant_id, name: f.name } });
+    if (existe?.enabled && existe.bank_account_id === conta.id) continue;
+    const entrada = {
+      name: f.name,
+      kind: f.kind,
+      bank_account_id: conta.id,
+      days: 30,
+      installments_enabled: f.parcelado,
+      all_establishments: true,
+      establishment_ids: [],
+      enabled: true,
+      fees: f.fees,
+    };
+    // A forma inicial (desligada, sem conta) que a tela de Configuracoes criou: liga em vez de criar outra.
+    const r = existe ? await formas.editarFormaAction(db, ator, existe.id, entrada) : await formas.criarFormaAction(db, ator, entrada);
+    if (!r.ok) throw new Error(`forma ${f.name}: ${r.message}`);
+  }
 
   const mantidos = [owner.id, ...equipe.map((u) => u.id)];
   await prisma.user.updateMany({ where: { tenant_id, id: { notIn: mantidos } }, data: { active: false } });
