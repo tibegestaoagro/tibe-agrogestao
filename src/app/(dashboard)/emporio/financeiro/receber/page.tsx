@@ -46,6 +46,7 @@ export default async function FinanceiroReceberPage({
     situacao?: string;
     modo?: string;
     empresa?: string;
+    quem?: string;
   }>;
 }) {
   const user = await requireFeaturePage("emporio");
@@ -61,7 +62,9 @@ export default async function FinanceiroReceberPage({
     situacao: situacaoDaUrl = "",
     modo: modoDaUrl,
     empresa: empresaDaUrl,
+    quem: quemDaUrl,
   } = await searchParams;
+  const quem = (quemDaUrl ?? "").trim();
   // C73: o A receber por título é a vista padrão do Fiado; `?modo=cliente` traz a por cliente.
   const modo = modoDaUrl === "cliente" ? "cliente" : "titulo";
   const situacao = SITUACOES_DO_CHEQUE.find((s) => s.valor === situacaoDaUrl)?.valor ?? "";
@@ -85,7 +88,13 @@ export default async function FinanceiroReceberPage({
   const loja = lojaDeOutraEmpresa ? "" : lojaDoTopo;
 
   const [dadosRes, cobrancaRes, antecipacoesRes, contasDoBanco, padraoId, repassadosRes] = await Promise.all([
-    listarContasAReceberAction(db, user, { establishment_id: loja || undefined, lojas: lojasDaEmpresa, de: periodo.de, ate: periodo.ate }),
+    listarContasAReceberAction(db, user, {
+      establishment_id: loja || undefined,
+      lojas: lojasDaEmpresa,
+      de: periodo.de,
+      ate: periodo.ate,
+      quem: ver === "recebido" ? quem : undefined,
+    }),
     // A aba Vencidos (a antiga Cobrança) não usa o recorte; a leitura é barata e dá o total do título da aba.
     listarCobrancaAction(db, user, { establishment_id: loja || undefined, lojas: lojasDaEmpresa, faixa: faixa || undefined }),
     // Quem não antecipa recebe a recusa de permissão: a lista fica vazia, sem erro na tela.
@@ -197,7 +206,7 @@ export default async function FinanceiroReceberPage({
             empresas={empresas}
             empresa={empresa}
             caminho={CAMINHO}
-            preservar={{ aba: abaParam, ver: ver ?? undefined, de: deDaUrl, ate: ateDaUrl, modo: modo === "cliente" ? "cliente" : undefined }}
+            preservar={{ aba: abaParam, ver: ver ?? undefined, de: deDaUrl, ate: ateDaUrl, modo: modo === "cliente" ? "cliente" : undefined, quem: ver === "recebido" ? quem || undefined : undefined }}
           />
           {lojaDeOutraEmpresa && (
             <p className="text-sm text-texto-secundario">
@@ -235,7 +244,7 @@ export default async function FinanceiroReceberPage({
           ]}
         />
       )}
-      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ aba: abaParam, ver: ver ?? undefined, faixa: faixa || undefined, modo: modo === "cliente" ? "cliente" : undefined, empresa: empresa || undefined }} />
+      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ aba: abaParam, ver: ver ?? undefined, faixa: faixa || undefined, modo: modo === "cliente" ? "cliente" : undefined, empresa: empresa || undefined, quem: ver === "recebido" ? quem || undefined : undefined }} />
 
       {!dadosRes.ok ? (
         <EmptyState titulo="Não foi possível ler o que receber">{dadosRes.message}</EmptyState>
@@ -246,6 +255,10 @@ export default async function FinanceiroReceberPage({
           padraoId={padraoId}
           podeEstornarDireto={pode(papel, "dinheiro")}
           periodo={`De ${dataBr(periodo.de)} a ${dataBr(periodo.ate)}.`}
+          caminho={CAMINHO}
+          preservar={{ ver: "recebido", de: periodo.de, ate: periodo.ate, empresa: empresa || undefined }}
+          quem={quem}
+          totalFiltrado={dadosRes.data.received_filtered_total}
         />
       ) : (
         <>

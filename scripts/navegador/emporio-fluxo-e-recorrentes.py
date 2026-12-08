@@ -311,6 +311,9 @@ confere("antes do criterio automatico o campo de antecedencia nao existe", "Gera
 confere("escolhe Por area (m2)", escolher("Dividir entre as lojas", "Por área (m²)") is True)
 confere("com o criterio automatico o campo de antecedencia aparece", "Gerar com antecedência (meses)" in painel_texto(), painel_texto()[-400:])
 confere("preenche a antecedencia 2", preenche_ok("Gerar com antecedência (meses)", "2"))
+# Onda 2 (C160): a despesa fixa a pagar exige o destinatario; aqui, um nome livre.
+confere("escolhe o Destinatario Outros", escolher("Destinatário", "Outros") is True)
+confere("preenche o nome de quem recebe", preenche_ok("Nome de quem recebe", "Fx Sindico"))
 enviar_painel()
 confere("o painel fechou (despesa gravada)", esperar(lambda: not painel_aberto(), 60), erro_do_campo("Nome") or erro_do_campo("Valor por mês") or erro_do_campo("Gerar com antecedência (meses)"))
 cond = esperar(lambda: (lambda m: m if m and m.get("months_ahead") == 3 else None)(modelo("Fx Condominio")), 60)

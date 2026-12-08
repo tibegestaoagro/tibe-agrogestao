@@ -335,6 +335,9 @@ confere("o tipo nasce em Saida", "Saída" in (valor_do_campo("Tipo") or ""), val
 preencher("Valor (R$)", "1.500,00")
 preencher("Descrição", "Tp Compra de lenha")
 confere("escolhe o subcentro de despesa", escolher_subcentro("Subcentro de despesa", "A classificar") is True, painel()[:300])
+# Onda 2 (C160): a saida direta exige para quem e (o painel abre em Fornecedor): aqui, um nome livre.
+confere("escolhe 'Para quem' Outro (nome livre)", escolher("Para quem", "Outro (nome livre)") is True, painel()[:300])
+preencher("Nome", "Tp Lenhador")
 confere("escolhe a conta Tp Banco como origem", escolher_por_prefixo("De onde sai o dinheiro", "Conta: Tp Banco (") is True, painel()[:300])
 enviar_painel()
 time.sleep(3)

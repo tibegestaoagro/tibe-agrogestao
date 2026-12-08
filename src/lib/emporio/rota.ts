@@ -83,6 +83,10 @@ export const filtroDeResumo = z.object({
   establishment_id: z.string().optional(),
   de: diaEmTexto.optional(),
   ate: diaEmTexto.optional(),
+  /** C163: só as listas "Pago no período" e "Recebido no período" leem estes três; as demais rotas os ignoram. */
+  quem: z.string().optional(),
+  supplier_id: z.string().optional(),
+  customer_id: z.string().optional(),
 });
 
 /** Os parâmetros da query como objeto, com o vazio fora (para o Zod ler "ausente"). */

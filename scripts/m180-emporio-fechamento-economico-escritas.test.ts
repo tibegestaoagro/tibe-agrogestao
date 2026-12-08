@@ -155,6 +155,7 @@ async function main() {
     const baixasDe = (entryId: string) => P.financialPayment.count({ where: { entry_id: entryId, amount: { gt: 0 } } }) as Promise<number>;
     const avulsa = async (loja: string, vencimento: string, valor = 100) => {
       const r = await Dp.criarContaAvulsaAction(db, dono, {
+        emporio_other_name: "Fornecedor de teste",
         establishment_id: loja, description: `Conta M180 ${(seq += 1)}`, amount: valor, due_date: diaUtc(vencimento), status: "pending", cost_center_id: despesa,
       } as Dado);
       if (!r.ok) throw new Error(`avulsa: ${j(r)}`);
@@ -372,7 +373,7 @@ async function main() {
 
     // ------------------------------------------------------------------ seção 9: C7, despesa fixa automática
     console.log("\nSeção 9: C7, a ocorrência automática pula o mês com o resultado fechado");
-    const fx = await Dp.criarDespesaFixaAction(db, dono, { name: `Fixa M180 ${stamp}`, amount: 1000, due_day: 28, split_kind: "area" } as Dado);
+    const fx = await Dp.criarDespesaFixaAction(db, dono, { other_name: "Fornecedor de teste", name: `Fixa M180 ${stamp}`, amount: 1000, due_day: 28, split_kind: "area" } as Dado);
     if (!fx.ok) throw new Error(`despesa fixa: ${j(fx)}`);
     const tmplId = (fx.data as Dado).id as string;
     await P.fixedExpenseTemplate.update({ where: { id: tmplId }, data: { starts_on: diaUtc(`${mesRetrasado}-01`) } });

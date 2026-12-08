@@ -13,6 +13,7 @@ import { EstornarBaixaForm, EstornarLiquidacaoForm } from "../../../_components/
 import { EstornarDiretoForm } from "../../../_components/estornar-direto-form";
 import { CabecalhoDaTela } from "../../../_components/cabecalho-da-tela";
 import { ReclassificarForm } from "../../../_components/reclassificar-form";
+import { MudarDestinatarioForm } from "../../../_components/mudar-destinatario-form";
 import { ExcecaoForm, LimparExcecaoBotao } from "../../../_components/excecao-form";
 import { rotuloComNumero } from "@/lib/emporio/centros";
 import { lerPreviaDeEncargosAction, listarRegrasDeEncargoAction, type RegraView } from "@/lib/actions/emporio-encargos";
@@ -52,7 +53,10 @@ export default async function LancamentoPage({
   const papel = await papelDoEmporio(db, user);
   if (!veAPagina(papel, "/emporio/financeiro/pagar")) redirect("/emporio");
 
-  const e = await db.financialEntry.findFirst({ where: { id, emporio_cost_center_id: { not: null } } });
+  const e = await db.financialEntry.findFirst({
+    where: { id, emporio_cost_center_id: { not: null } },
+    include: { emporio_supplier: { select: { name: true } }, fixed_occurrence: { select: { id: true } } },
+  });
   if (!e || !e.emporio_cost_center_id) notFound();
   // Quem só vê as próprias lojas não abre o lançamento de outra.
   if (papel.lojas && (!e.establishment_id || !papel.lojas.has(e.establishment_id))) notFound();
@@ -75,6 +79,10 @@ export default async function LancamentoPage({
   const despesa = e.entry_type === "expense";
   const nome = e.category ?? (despesa ? "Despesa" : "Receita");
   const podeEscrever = pode(papel, "dinheiro");
+  // Mesma permissão do "Informar transportadora" (`conta`). Compra, frete e Vendeu, Pagou têm o destinatário vindo de
+  // outro lugar e o servidor os recusa: só a conta avulsa (inclui o lançamento direto de saída) e a de despesa fixa.
+  const destinatario = e.emporio_supplier?.name ?? e.emporio_other_name ?? null;
+  const podeMudarDestinatario = despesa && pode(papel, "conta") && e.status !== "cancelled" && (e.emporio_manual || e.fixed_occurrence !== null);
   const temExcecao =
     e.emporio_override_at !== null &&
     (e.emporio_override_behavior !== null ||
@@ -156,15 +164,18 @@ export default async function LancamentoPage({
             : [{ rotulo: "Centros de custo", href: "/emporio/centros-de-custo" }]
         }
         acoes={
-          podeEscrever && (
+          (podeEscrever || podeMudarDestinatario) && (
             <div className="flex flex-wrap gap-2">
-              {podeEstornarDireto && <EstornarDiretoForm id={e.id} descricao={nome} valor={valorDoLancamento} />}
-              <ReclassificarForm
-                entryId={e.id}
-                nome={nome}
-                centroAtualId={centro.id}
-                tipo={despesa ? "despesa" : "receita"}
-              />
+              {podeMudarDestinatario && <MudarDestinatarioForm entryId={e.id} nome={nome} atual={destinatario} />}
+              {podeEscrever && podeEstornarDireto && <EstornarDiretoForm id={e.id} descricao={nome} valor={valorDoLancamento} />}
+              {podeEscrever && (
+                <ReclassificarForm
+                  entryId={e.id}
+                  nome={nome}
+                  centroAtualId={centro.id}
+                  tipo={despesa ? "despesa" : "receita"}
+                />
+              )}
             </div>
           )
         }
@@ -200,6 +211,12 @@ export default async function LancamentoPage({
           <dt className="text-sm text-texto-secundario">Loja</dt>
           <dd className="text-texto">{loja?.name ?? "Sem loja"}</dd>
         </div>
+        {despesa && (
+          <div>
+            <dt className="text-sm text-texto-secundario">Destinatário</dt>
+            <dd className="break-words text-texto">{destinatario ?? "Sem destinatário"}</dd>
+          </div>
+        )}
         {e.notes && (
           <div className="sm:col-span-2">
             <dt className="text-sm text-texto-secundario">Observação</dt>

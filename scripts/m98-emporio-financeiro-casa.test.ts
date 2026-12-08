@@ -429,6 +429,7 @@ async function secao3() {
   const eDup = await entradaDaCompra(A, compraDup);
   const Dd = await import("@/lib/actions/emporio-despesas");
   const rFixa = await Dd.criarDespesaFixaAction(A.db, A.owner, {
+    other_name: "Fornecedor de teste",
     name: "M98 Aluguel duplo", category: "Aluguel", amount: 40, due_day: 28, split_kind: "percentual",
     starts_on: meioDia(`${hojeStr.slice(0, 7)}-01`), splits: [{ establishment_id: A.L1, value: 100 }],
   } as Dado);

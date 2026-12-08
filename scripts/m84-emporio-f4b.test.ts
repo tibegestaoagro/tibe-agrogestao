@@ -335,6 +335,7 @@ async function comBanco() {
       if (!rEnv.ok || !rRec.ok) throw new Error(`transferência: ${j([rEnv, rRec])}`);
       // despesa fixa de R$ 3.000 dividida 50/50
       const rFx = await G.dd("criarDespesaFixaAction", G.admin, {
+        other_name: "Fornecedor de teste",
         name: "M84 Aluguel dividido", category: "Aluguel", amount: 3000, due_day: 28, split_kind: "percentual", starts_on: primeiroDia(mes),
         splits: [{ establishment_id: L1.id, value: 50 }, { establishment_id: L2.id, value: 50 }],
       });

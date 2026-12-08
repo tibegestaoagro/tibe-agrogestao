@@ -240,7 +240,7 @@ async function main() {
 
     // ---------------- Seção 3: despesa fixa ----------------
     console.log("\nSeção 3: despesa fixa");
-    const fixaBase = { amount: 100, due_day: 10, split_kind: "valor", splits: [{ establishment_id: lojaId, value: 100 }] };
+    const fixaBase = { other_name: "Fornecedor de teste", amount: 100, due_day: 10, split_kind: "valor", splits: [{ establishment_id: lojaId, value: 100 }] };
     const fixaComCentro = await Dp.criarDespesaFixaAction(db, dono, { ...fixaBase, name: "M139 Internet", cost_center_id: idAluguel });
     check("despesa fixa com centro: ok", fixaComCentro.ok && fixaComCentro.data.cost_center_id === idAluguel, JSON.stringify(fixaComCentro).slice(0, 200));
     const ocorrCom = fixaComCentro.ok ? await prisma.fixedExpenseOccurrence.findMany({ where: { template_id: fixaComCentro.data.id }, include: { financial_entry: true } }) : [];
@@ -268,7 +268,7 @@ async function main() {
     check("a conta reclassificada à mão continua em C", depoisB.get(ocs[1].financial_entry_id) === idMarketing);
     check("a conta paga não muda (segue em A)", depoisB.get(ocs[0].financial_entry_id) === idAluguel);
 
-    const auto = await Dp.criarDespesaFixaAction(db, dono, { name: "M139 Energia", amount: 100, due_day: 12, split_kind: "faturamento", cost_center_id: idAluguel } as Dado);
+    const auto = await Dp.criarDespesaFixaAction(db, dono, { other_name: "Fornecedor de teste", name: "M139 Energia", amount: 100, due_day: 12, split_kind: "faturamento", cost_center_id: idAluguel } as Dado);
     check("despesa fixa de rateio automático com centro: ok", auto.ok, JSON.stringify(auto).slice(0, 200));
     const mesAgora = hojeStr.slice(0, 7);
     const recalc = auto.ok ? await Dp.recalcularMesDaDespesaFixaAction(db, dono, auto.data.id, { month: mesAgora }) : null;

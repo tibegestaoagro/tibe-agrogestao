@@ -581,6 +581,7 @@ export function ParteDeFornecedores() {
         <>Para quem vende para a loja, escolha <strong>Fornecedor de fora</strong>. Só o nome é obrigatório; o CPF ou CNPJ, o telefone e o endereço são opcionais.</>,
         <>Para uma fazenda do dono que manda mercadoria (milho, feno, leite), escolha <strong>Propriedade do dono</strong> e a <strong>Propriedade</strong> na lista.</>,
         <>Clique em <strong>Cadastrar fornecedor</strong>. Ele aparece no campo <strong>Fornecedor</strong> da compra.</>,
+        <>Na ficha do fornecedor, a seção <strong>Contas pagas</strong> mostra o que a loja já pagou a ele nos últimos 90 dias, com atalhos de período e o total. <strong>Ver no A pagar</strong> abre a lista de pagos já filtrada por esse fornecedor.</>,
       ]}
       problemas={[
         {

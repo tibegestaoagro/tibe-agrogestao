@@ -25,6 +25,7 @@ import {
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
 import { FornecedorForm } from "../../_components/fornecedor-form";
 import { FornecedorArquivarBotao } from "../_components/fornecedor-arquivar-botao";
+import { ContasPagasDoFornecedor } from "../_components/contas-pagas-do-fornecedor";
 import { UNIDADE_BASE_SUFIXO, numeroBr } from "../../_components/formato";
 
 const DATA = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
@@ -41,9 +42,16 @@ const SITUACAO: Record<string, { rotulo: string; variante: "amber" | "green" | "
   cancelada: { rotulo: "Cancelada", variante: "gray" },
 };
 
-export default async function FornecedorFichaPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function FornecedorFichaPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ de?: string; ate?: string }>;
+}) {
   const user = await requireFeaturePage("emporio");
   const { id } = await params;
+  const { de, ate } = await searchParams;
   const db = await getTenantDb();
   const papel = await papelDoEmporio(db, user);
   if (!veAPagina(papel, "/emporio/fornecedores")) redirect("/emporio");
@@ -64,6 +72,8 @@ export default async function FornecedorFichaPage({ params }: { params: Promise<
   const podeArquivar = pode(papel, "gestor_da_loja");
   // O Caixa não vê compras: a ficha mostra o cadastro e deixa o histórico de fora.
   const veCompras = papel.papel !== "caixa";
+  // As contas pagas são do A pagar: só aparecem para o papel que vê essa página.
+  const veAPagar = veAPagina(papel, "/emporio/financeiro/pagar");
   const comprasRes = veCompras ? await listarComprasAction(db, user, { supplier_id: id, limit: 20 }) : null;
   const compras = comprasRes?.ok ? comprasRes.data.linhas : [];
 
@@ -146,6 +156,8 @@ export default async function FornecedorFichaPage({ params }: { params: Promise<
       </section>
 
       {regrasRes?.ok && <ExcecaoDeEncargoForm alvo={{ supplier_id: f.id }} regra={excecaoDeEncargo} quem={`o fornecedor ${f.name}`} />}
+
+      {veAPagar && <ContasPagasDoFornecedor db={db} user={user} fornecedorId={f.id} nome={f.name} de={de} ate={ate} />}
 
       {veCompras && (
         <section className="space-y-3">

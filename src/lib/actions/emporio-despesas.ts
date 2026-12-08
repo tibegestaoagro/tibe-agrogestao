@@ -48,6 +48,7 @@ import {
 import { conferirEncargosDaBaixa, type ConferenciaDeEncargos } from "@/lib/actions/emporio-encargos";
 import { diaIsoEmBrasilia, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { normalizar } from "@/lib/emporio/dinheiro-telas";
 import { conferirPeriodo, type Faixa, type Periodo } from "@/lib/emporio/periodo";
 import { CATEGORIAS_RESERVADAS } from "@/lib/emporio/vendeu-pagou";
 import { faturamentoLiquidoDoMes } from "@/lib/emporio/faturamento";
@@ -576,8 +577,11 @@ export type DespesaFixaView = {
   /** Só no `receber`: o cliente do Empório (ou nulo, quando o devedor é um nome livre). */
   customer_id: string | null;
   customer_name: string | null;
-  /** Só no `receber`: o nome livre de "Outros" (ou nulo, quando o devedor é cliente). */
+  /** `receber`: o nome livre de "Outros" do devedor. `pagar` (C161): o nome livre de quem recebe, quando não é fornecedor. */
   other_name: string | null;
+  /** Só no `pagar` (C161): o fornecedor que recebe a despesa (ou nulo, quando é um nome livre de Outros). */
+  supplier_id: string | null;
+  supplier_name: string | null;
   category: string;
   cost_center_id: string | null;
   amount: number;
@@ -605,6 +609,7 @@ export type DespesaFixaView = {
 const INCLUDE_FIXA = {
   splits: { include: { establishment: { select: { name: true } } }, orderBy: { id: "asc" } },
   customer: { select: { name: true } },
+  supplier: { select: { name: true } },
 } as const;
 
 type FixaRow = Prisma.FixedExpenseTemplateGetPayload<{ include: typeof INCLUDE_FIXA }>;
@@ -763,6 +768,8 @@ async function viewsDasFixas(db: TenantPrismaClient, ator: Ator, linhas: FixaRow
         customer_id: t.customer_id,
         customer_name: t.customer?.name ?? null,
         other_name: t.other_name,
+        supplier_id: t.supplier_id,
+        supplier_name: t.supplier?.name ?? null,
         category: t.category,
         cost_center_id: t.cost_center_id,
         amount,
@@ -832,6 +839,9 @@ export async function listarDespesasFixasAction(
   return ok(await viewsDasFixas(db, ator, linhas));
 }
 
+/** C160: a recusa da conta a pagar nova sem destinatário (conta avulsa, lançamento direto de saída, despesa fixa). */
+export const DESTINATARIO_OBRIGATORIO = "Escolha para quem é a conta: um fornecedor ou o nome de quem recebe.";
+
 type FixaDados = {
   name: string;
   category: string;
@@ -842,8 +852,9 @@ type FixaDados = {
   advance_months: number;
   /** C42: despesa a pagar ou recorrente a receber. */
   kind: "pagar" | "receber";
-  /** Só no `receber`: o devedor, um dos dois. */
+  /** `receber`: o devedor (`customer_id` ou `other_name`). `pagar`: quem recebe (`supplier_id` ou `other_name`). */
   customer_id: string | null;
+  supplier_id: string | null;
   other_name: string | null;
   /** No critério automático: todas as lojas não arquivadas, com `value` 0 (a parte nasce do rateio do mês). */
   splits: { establishment_id: string; value: number }[];
@@ -860,12 +871,39 @@ function lerAntecedencia(v: unknown): ActionResult<number> {
   return ok(v);
 }
 
+/**
+ * C161: a despesa a pagar diz para quem é, um fornecedor OU um nome de Outros. Na edição, o modelo que já tem
+ * destinatário o mantém; o modelo antigo, sem nenhum, recusa até quem edita preencher (C160).
+ */
+async function lerDestinatarioDaFixa(
+  db: TenantPrismaClient,
+  raw: Record<string, unknown>,
+  atual?: { other_name: string | null; supplier_id: string | null },
+): Promise<ActionResult<{ supplier_id: string | null; other_name: string | null }>> {
+  const sup = idOuNulo(raw.supplier_id);
+  const outro = texto(raw.other_name) || null;
+  if (atual && (atual.supplier_id || atual.other_name) && sup === atual.supplier_id && outro === atual.other_name) {
+    return ok({ supplier_id: atual.supplier_id, other_name: atual.other_name });
+  }
+  if (sup && outro) {
+    return fail("VALIDATION_ERROR", "Escolha um fornecedor ou informe o nome de quem recebe, não os dois.", 422, "supplier_id");
+  }
+  if (!sup && !outro) return fail("VALIDATION_ERROR", DESTINATARIO_OBRIGATORIO, 422, "supplier_id");
+  if (outro && outro.length > 200) {
+    return fail("VALIDATION_ERROR", "O nome de quem recebe deve ter até 200 caracteres.", 422, "other_name");
+  }
+  if (sup && !(await db.emporioSupplier.findFirst({ where: { id: sup, archived_at: null }, select: { id: true } }))) {
+    return NAO_ACHADO("Fornecedor", "supplier_id");
+  }
+  return ok({ supplier_id: sup, other_name: sup ? null : outro });
+}
+
 async function validarFixa(
   db: TenantPrismaClient,
   ator: Ator,
   raw: Record<string, unknown>,
   /** Na edição: o devedor gravado. Se não mudou, o cliente arquivado depois não impede renomear. */
-  devedorAtual?: { customer_id: string | null; other_name: string | null },
+  devedorAtual?: { customer_id: string | null; other_name: string | null; supplier_id: string | null },
 ): Promise<ActionResult<FixaDados>> {
   const name = texto(raw.name);
   if (!name) return fail("VALIDATION_ERROR", "Dê um nome à despesa.", 422, "name");
@@ -901,6 +939,10 @@ async function validarFixa(
   const kind = tipo.data;
   let customer_id: string | null = null;
   let other_name: string | null = null;
+  let supplier_id: string | null = null;
+  if (kind === "receber" && idOuNulo(raw.supplier_id)) {
+    return fail("VALIDATION_ERROR", "Só a despesa a pagar tem fornecedor.", 422, "supplier_id");
+  }
   if (kind === "receber" && devedorAtual && idOuNulo(raw.customer_id) === devedorAtual.customer_id && (texto(raw.other_name) || null) === devedorAtual.other_name) {
     customer_id = devedorAtual.customer_id;
     other_name = devedorAtual.other_name;
@@ -909,9 +951,19 @@ async function validarFixa(
     if (!devedor.ok) return devedor;
     customer_id = devedor.data.customerId;
     other_name = devedor.data.customerId ? null : devedor.data.otherName;
-  } else if (idOuNulo(raw.customer_id) || texto(raw.other_name)) {
+  } else if (idOuNulo(raw.customer_id)) {
     return fail("VALIDATION_ERROR", "Só o recorrente a receber tem devedor.", 422, "customer_id");
   }
+  // C161: o destinatário do `pagar` é conferido depois das demais regras (rateio e lojas), para a recusa mais antiga
+  // continuar vindo primeiro.
+  const destinatarioDoPagar = async (): Promise<ActionResult<null>> => {
+    if (kind !== "pagar") return ok(null);
+    const dest = await lerDestinatarioDaFixa(db, raw, devedorAtual);
+    if (!dest.ok) return dest;
+    supplier_id = dest.data.supplier_id;
+    other_name = dest.data.other_name;
+    return ok(null);
+  };
 
   if (ehCriterioAutomatico(splitKind)) {
     const lojas = await lojasDoRateio(db);
@@ -926,6 +978,8 @@ async function validarFixa(
         "split_kind",
       );
     }
+    const destAuto = await destinatarioDoPagar();
+    if (!destAuto.ok) return destAuto;
     return ok({
       name,
       category,
@@ -935,6 +989,7 @@ async function validarFixa(
       advance_months: antecedencia.data,
       kind,
       customer_id,
+      supplier_id,
       other_name,
       splits: lojas.map((l) => ({ establishment_id: l.id, value: 0 })),
       lojas,
@@ -975,7 +1030,9 @@ async function validarFixa(
       "splits",
     );
   }
-  return ok({ name, category, amount, due_day: raw.due_day, split_kind: splitKind, advance_months: antecedencia.data, kind, customer_id, other_name, splits, lojas: [] });
+  const destManual = await destinatarioDoPagar();
+  if (!destManual.ok) return destManual;
+  return ok({ name, category, amount, due_day: raw.due_day, split_kind: splitKind, advance_months: antecedencia.data, kind, customer_id, supplier_id, other_name, splits, lojas: [] });
 }
 
 /** C42: ausente vale `pagar`; o que vier tem de ser `pagar` ou `receber`. */
@@ -1056,6 +1113,7 @@ type ModeloDaOcorrencia = {
   due_day: number;
   cost_center_id: string | null;
   customer_id: string | null;
+  supplier_id: string | null;
   other_name: string | null;
 };
 
@@ -1093,6 +1151,8 @@ async function contaDaOcorrencia(tx: Tx, t: ModeloDaOcorrencia, lojaId: string, 
     due_date: vencimento,
     establishment_id: lojaId,
     emporio_cost_center_id: t.cost_center_id ?? (await idDoCentroDeSistema(tx, "a_classificar")),
+    emporio_supplier_id: t.supplier_id,
+    emporio_other_name: t.other_name,
   });
 }
 
@@ -1170,6 +1230,8 @@ export type CriarDespesaFixaInput = {
   /** Entrega 4b, C42: `pagar` (padrão) ou `receber`. No `receber`, `cost_center_id` é uma folha de receita e o devedor é `customer_id` OU `other_name`. */
   kind?: "pagar" | "receber" | null;
   customer_id?: string | null;
+  /** C161: no `pagar`, quem recebe é `supplier_id` OU `other_name` (obrigatório um dos dois). */
+  supplier_id?: string | null;
   other_name?: string | null;
 };
 
@@ -1215,6 +1277,7 @@ export async function criarDespesaFixaAction(
         name: d.name,
         kind: d.kind,
         customer_id: d.customer_id,
+        supplier_id: d.supplier_id,
         other_name: d.other_name,
         category: d.category,
         cost_center_id: centro.data ?? (await idDoCentroDeSistema(tx as unknown as Tx, "a_classificar")),
@@ -1288,10 +1351,15 @@ export async function editarDespesaFixaAction(
     return fail("VALIDATION_ERROR", "O tipo (a pagar ou a receber) não muda depois de criado. Crie outro e encerre este.", 422, "kind");
   }
   // O devedor: mandar um dos dois troca o devedor inteiro (o outro vira nulo); mandar os dois recusa na validação.
-  const mexeuNoDevedor = p.customer_id !== undefined || p.other_name !== undefined;
+  // No `pagar` o mesmo vale para o destinatário: mandar `supplier_id` ou `other_name` troca o destinatário inteiro.
+  const mexeuNoDevedor =
+    t.kind === "receber"
+      ? p.customer_id !== undefined || p.other_name !== undefined
+      : p.supplier_id !== undefined || p.other_name !== undefined;
   const mesclado: Record<string, unknown> = {
     kind: t.kind,
-    customer_id: mexeuNoDevedor ? p.customer_id : t.customer_id,
+    customer_id: t.kind === "receber" && mexeuNoDevedor ? p.customer_id : t.customer_id,
+    supplier_id: t.kind === "pagar" && mexeuNoDevedor ? p.supplier_id : t.supplier_id,
     other_name: mexeuNoDevedor ? p.other_name : t.other_name,
     name: t.name,
     category: t.category,
@@ -1307,7 +1375,7 @@ export async function editarDespesaFixaAction(
   // As partes do modelo automático (todas 0) não valem para um critério manual: a pessoa precisa mandar o rateio.
   const eraAutomatico = ehCriterioAutomatico(t.split_kind);
   if (eraAutomatico && p.splits === undefined) mesclado.splits = [];
-  const dados = await validarFixa(db, ator, mesclado, { customer_id: t.customer_id, other_name: t.other_name });
+  const dados = await validarFixa(db, ator, mesclado, { customer_id: t.customer_id, other_name: t.other_name, supplier_id: t.supplier_id });
   if (!dados.ok) return dados;
   const escolhaDoCentro = p.cost_center_id !== undefined ? await centroDoModelo(db, p.cost_center_id, t.kind) : ok(undefined);
   if (!escolhaDoCentro.ok) return escolhaDoCentro;
@@ -1394,7 +1462,9 @@ export async function editarDespesaFixaAction(
         name: d.name,
         category: d.category,
         ...(mudouOCentro ? { cost_center_id: centroDaFixa } : {}),
-        ...(d.kind === "receber" ? { customer_id: d.customer_id, other_name: d.other_name } : {}),
+        ...(d.kind === "receber"
+          ? { customer_id: d.customer_id, other_name: d.other_name }
+          : { supplier_id: d.supplier_id, other_name: d.other_name }),
         amount: d.amount,
         due_day: d.due_day,
         split_kind: d.split_kind,
@@ -1450,7 +1520,7 @@ export async function editarDespesaFixaAction(
     const ultimo = automatico && compararMeses(ultimoExistente, proximo) > 0 ? proximo : ultimoExistente;
     const pagas = await comPagamento(tx, ocorrencias.map((o) => o.financial_entry_id));
     const porChave = new Map(ocorrencias.map((o) => [`${o.establishment_id}|${textoDoMes(mesDaData(o.period))}`, o]));
-    const nova = { id, name: d.name, kind: d.kind, category: d.category, due_day: d.due_day, cost_center_id: centroDaFixa, customer_id: d.customer_id, other_name: d.other_name };
+    const nova = { id, name: d.name, kind: d.kind, category: d.category, due_day: d.due_day, cost_center_id: centroDaFixa, customer_id: d.customer_id, supplier_id: d.supplier_id, other_name: d.other_name };
     // As três regras das contas futuras sem pagamento:
     // 1. Conta cancelada à mão (`cancelarContaAction`, que grava "Cancelada: ..." nas `notes`) fica cancelada.
     // 2. Qualquer outra cancelada volta a `pending` quando a loja tem parte > 0, com o valor recalculado e o
@@ -1540,7 +1610,7 @@ export async function editarDespesaFixaAction(
                   ...(mudouValor || voltaAoRateio ? { amount: parte / 100 } : {}),
                   // A conta a receber guarda a categoria fixa da conta avulsa; o devedor acompanha o modelo.
                   ...(d.kind === "pagar"
-                    ? { category: d.category }
+                    ? { category: d.category, emporio_supplier_id: d.supplier_id, emporio_other_name: d.other_name }
                     : {
                         emporio_customer_id: d.customer_id,
                         emporio_other_name: d.other_name,
@@ -1756,7 +1826,7 @@ export async function recalcularMesDaDespesaFixaAction(
   if (lojas.length === 0) return fail("VALIDATION_ERROR", "Não há loja para dividir a despesa.", 422, "month");
   const { partes } = await ratearOMes(db, kind, centavos(decToNum(t.amount) ?? 0), lojas, mes);
   const nomes = new Map(lojas.map((l) => [l.id, l.name]));
-  const modelo = { id: t.id, name: t.name, kind: t.kind, category: t.category, due_day: t.due_day, cost_center_id: t.cost_center_id, customer_id: t.customer_id, other_name: t.other_name };
+  const modelo = { id: t.id, name: t.name, kind: t.kind, category: t.category, due_day: t.due_day, cost_center_id: t.cost_center_id, customer_id: t.customer_id, supplier_id: t.supplier_id, other_name: t.other_name };
 
   try {
     // Serializável e com cancelamento condicional: um pagamento confirmado entre a checagem e o cancelamento não
@@ -2226,6 +2296,7 @@ async function garantirUmMes(db: TenantPrismaClient, ator: Ator, mes: MesCivil, 
         name: true,
         kind: true,
         customer_id: true,
+        supplier_id: true,
         other_name: true,
         category: true,
         cost_center_id: true,
@@ -2397,6 +2468,17 @@ const INCLUDE_CONTA = {
 type ContaRow = Prisma.FinancialEntryGetPayload<{ include: typeof INCLUDE_CONTA }>;
 
 /**
+ * C160, C161: o nome de quem recebe um lançamento a pagar, um dos dois: o fornecedor cadastrado ou o nome livre de
+ * "Outros". Uma regra só para a conta (compra, frete, avulsa, despesa fixa) e para o lançamento direto de saída.
+ */
+export function nomeDoDestinatario(e: {
+  emporio_supplier?: { name: string } | null;
+  emporio_other_name?: string | null;
+}): string | null {
+  return e.emporio_supplier?.name ?? e.emporio_other_name ?? null;
+}
+
+/**
  * A marca explícita da avulsa prevalece sobre a categoria. As demais origens
  * já foram conferidas por `filtroDoEmporio` ou `acharContaDoEmporio`.
  */
@@ -2421,8 +2503,8 @@ function viewDaConta(e: ContaRow, saleNumber: number | null = null): ContaAPagar
           : (e.emporio_supplier?.name ?? "Compra sem fornecedor"),
     purchase_id: compra ? e.related_id : null,
     // 4c-2 (C81): o frete ganha a transportadora, e é ela que o encontro de contas casa com o cliente.
-    supplier_name: compra || avulsa || frete ? (e.emporio_supplier?.name ?? e.emporio_other_name ?? null) : null,
-    supplier_id: compra || avulsa || frete ? e.emporio_supplier_id : null,
+    supplier_name: compra || avulsa || frete || occ ? nomeDoDestinatario(e) : null,
+    supplier_id: compra || avulsa || frete || occ ? e.emporio_supplier_id : null,
     category: e.category,
     cost_center: e.emporio_cost_center,
     establishment_id: e.establishment_id,
@@ -2635,6 +2717,10 @@ export type PagamentoView = {
   source_label: string;
   establishment_name: string | null;
   amount: number;
+  /** C163: o valor da conta (`amount` da `ContaAPagarView`), ao lado do valor desta baixa. */
+  entry_amount: number;
+  /** C163: quem recebeu (fornecedor ou o nome de Outros); nulo só quando a conta não tem destinatário. */
+  payee_name: string | null;
   /** 2b-2 (aditivo): o título é um lançamento direto (selo e Estornar próprio na tela). */
   direct: boolean;
   /** 4c-2 (aditivo): o número do encontro de contas da baixa (ou do estorno dela); fica fora do total pago. */
@@ -2649,8 +2735,17 @@ export type PagamentoView = {
 export async function resumoDoAPagarAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { establishment_id?: string; de?: string; ate?: string; lojas?: Set<string> | null } = {},
-): Promise<ActionResult<{ summary: ResumoAPagar; paid_items: PagamentoView[]; period: Periodo }>> {
+  opts: {
+    establishment_id?: string;
+    de?: string;
+    ate?: string;
+    lojas?: Set<string> | null;
+    /** C163: filtra `paid_items` pelo nome de quem recebeu ("contém", sem acento nem caixa). `summary` não muda. */
+    quem?: string;
+    /** C163: filtra `paid_items` por este fornecedor, exato. */
+    supplier_id?: string;
+  } = {},
+): Promise<ActionResult<{ summary: ResumoAPagar; paid_items: PagamentoView[]; paid_filtered_total: number; period: Periodo }>> {
   const hoje = hojeEmBrasilia();
   const periodo = conferirPeriodo(opts?.de, opts?.ate, hoje);
   const lojaId = idOuNulo(opts?.establishment_id) ?? undefined;
@@ -2754,9 +2849,16 @@ export async function resumoDoAPagarAction(
           : "Sem saída de caixa registrada"),
       establishment_name: v.establishment_name,
       amount: dinheiroDoPagamento(p),
+      entry_amount: v.amount,
+      payee_name: nomeDoDestinatario(p.entry),
       direct: p.entry.emporio_direct === true,
     };
   });
+  const termo = normalizar(typeof opts?.quem === "string" ? opts.quem : "");
+  const fornecedor = typeof opts?.supplier_id === "string" && opts.supplier_id ? opts.supplier_id : null;
+  const filtrados = paid_items.filter(
+    (i) => (termo === "" || normalizar(i.payee_name ?? "").includes(termo)) && (fornecedor === null || i.supplier_id === fornecedor),
+  );
   // O lançamento direto aparece na lista, mas não é conta prevista: fica fora do total e do % do previsto, como na A receber.
   // 4c-2 (C88): a baixa de encontro de contas aparece na lista mas não é dinheiro que saiu: fica fora do total e da contagem.
   const pagosDoPrevisto = paid_items.filter((i) => !i.direct && (i.offset_number ?? null) === null);
@@ -2777,7 +2879,8 @@ export async function resumoDoAPagarAction(
         direct: { total: diretoCent / 100, count: diretosDoPeriodo.length },
       },
     },
-    paid_items,
+    paid_items: filtrados,
+    paid_filtered_total: filtrados.reduce((s, i) => s + centavos(i.amount), 0) / 100,
     period: periodo.data,
   });
 }
@@ -4007,6 +4110,9 @@ export async function validarContaAvulsa(
     if (input.from != null || input.cash_register_id != null) return fail("VALIDATION_ERROR", "A conta pendente não tem origem de pagamento.", 422, "from");
     if (input.paid_at != null) return fail("VALIDATION_ERROR", "A conta pendente não tem data de pagamento.", 422, "paid_at");
   }
+  // C160: a conta a pagar nova diz para quem é. Vem por último, para a recusa mais antiga continuar vindo primeiro; o
+  // lançamento direto de saída herda a regra (o campo dele é `supplier_id`).
+  if (!supplierId && !otherName) return fail("VALIDATION_ERROR", DESTINATARIO_OBRIGATORIO, 422, "emporio_supplier_id");
   return ok({ loja: { id: loja.data.id, name: loja.data.name }, description, supplierId, otherName, centroId });
 }
 
@@ -4319,4 +4425,60 @@ export async function definirTransportadoraDoFreteAction(
     if (err instanceof RecusaDespesa) return err.recusa;
     throw err;
   }
+}
+
+export type MudarDestinatarioInput = { supplier_id?: string | null; other_name?: string | null };
+
+/**
+ * C162: troca para quem é uma conta a pagar que já existe, mesmo paga (conserta as antigas "Sem destinatário"). Vale
+ * para a conta avulsa, a de despesa fixa e o lançamento direto de saída. A conta de compra e a de frete têm o
+ * fornecedor vindo da própria compra (ou da transportadora), então recusam. Mesma permissão de "Informar transportadora".
+ */
+export async function mudarDestinatarioAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  entryId: string,
+  input: MudarDestinatarioInput,
+): Promise<ActionResult<ContaAPagarView>> {
+  const neg = await exigir(db, ator, "conta", "mudar o destinatário de uma conta");
+  if (neg) return neg;
+  semEfeitoNoPeriodo("o destinatário não muda valor, data nem classificação");
+  const conta = await acharContaDoEmporio(db, ator, entryId);
+  if (!conta) return NAO_ACHADO("Conta", "entry_id");
+  const origem = viewDaConta(conta).origin;
+  if (origem === "compra" || origem === "frete") {
+    return fail("VALIDATION_ERROR", "O fornecedor desta conta vem da compra.", 422, "supplier_id");
+  }
+  if (origem === "vendeu_pagou") {
+    return fail("VALIDATION_ERROR", "O destinatário desta conta vem da regra do Vendeu, Pagou.", 422, "supplier_id");
+  }
+  const supplierId = idOuNulo(input?.supplier_id);
+  const otherName = texto(input?.other_name);
+  if (supplierId && otherName) {
+    return fail("VALIDATION_ERROR", "Escolha só um: um fornecedor ou o nome de quem recebe.", 422, "supplier_id");
+  }
+  if (!supplierId && !otherName) return fail("VALIDATION_ERROR", DESTINATARIO_OBRIGATORIO, 422, "supplier_id");
+  if (otherName.length > 200) return fail("VALIDATION_ERROR", "O nome de quem recebe aceita até 200 caracteres.", 422, "other_name");
+  let nomeNovo = otherName;
+  if (supplierId) {
+    const f = await db.emporioSupplier.findFirst({ where: { id: supplierId, archived_at: null }, select: { name: true } });
+    if (!f) return NAO_ACHADO("Fornecedor", "supplier_id");
+    nomeNovo = f.name;
+  }
+  await runSerializableTenantTransaction(db, async (tx) => {
+    await tx.financialEntry.update({
+      where: { id: conta.id },
+      data: { emporio_supplier_id: supplierId, emporio_other_name: supplierId ? null : otherName, updated_by_user_id: ator.id },
+    });
+    await registrarNoHistorico(tx, ator, {
+      action: "conta.destinatario",
+      establishment_id: conta.establishment_id,
+      target_type: "despesa",
+      target_id: conta.id,
+      summary: `Mudou o destinatário de ${viewDaConta(conta).name || "uma conta"} para ${nomeNovo}`,
+      changes: [{ campo: "Destinatário", antes: nomeDoDestinatario(conta), depois: nomeNovo }],
+    });
+  });
+  const atualizada = await acharContaDoEmporio(db, ator, entryId);
+  return atualizada ? ok((await viewsDasContas(db, [atualizada]))[0]) : NAO_ACHADO("Conta", "entry_id");
 }

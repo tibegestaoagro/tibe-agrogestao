@@ -457,7 +457,7 @@ async function fixturesA() {
   const avulsa = async (descricao: string, valor: number, vencDia: string, loja: string, opts: { supplier?: string; paga?: boolean } = {}) => {
     const r = await chamar(A.tok.owner, R.payables, "POST", "emporio/payables", {
       establishment_id: loja, cost_center_id: centroDaAvulsa, description: `M120 ${descricao}`, amount: valor, due_date: vencDia, status: opts.paga ? "paid" : "pending",
-      ...(opts.supplier ? { emporio_supplier_id: opts.supplier } : {}),
+      ...(opts.supplier ? { emporio_supplier_id: opts.supplier } : { emporio_other_name: "Fornecedor de teste" }),
       ...(opts.paga ? { paid_at: ONTEM, from: { bank_account_id: A.conta } } : {}),
     });
     const id = String(r.corpo?.data?.entry?.entry_id ?? r.corpo?.data?.entry_id ?? "");

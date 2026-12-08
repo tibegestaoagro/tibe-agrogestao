@@ -200,6 +200,7 @@ async function comBanco() {
       // despesa fixa na Loja A. A action grava a conta do mês; a data é forçada para daqui a 2 dias (o dia do mês de hoje é arbitrário).
       const antes = new Set((await S.db.financialEntry.findMany({ where: { establishment_id: A.id }, select: { id: true } })).map((e) => e.id));
       const rf = await chamar(D, "criarDespesaFixaAction", S.db, S.admin, {
+        other_name: "Fornecedor de teste",
         name: "M85 Aluguel", category: "Aluguel", amount: 900, due_day: 15, split_kind: "percentual",
         starts_on: new Date(`${diaBR(0).slice(0, 7)}-01T12:00:00Z`), splits: [{ establishment_id: A.id, value: 100 }],
       });
@@ -478,6 +479,7 @@ async function comBanco() {
       const rs = await chamar(X, "saldoInicialCaixaAction", Z.db, Z.owner, { establishment_id: L.id, amount: 100 });
       check("saldo inicial da gaveta lançado (precondição)", rs.ok, j(rs));
       const rf = await chamar(D, "criarDespesaFixaAction", Z.db, Z.admin, {
+        other_name: "Fornecedor de teste",
         name: "M85 Aluguel Z", category: "Aluguel", amount: 500, due_day: 10, split_kind: "percentual",
         starts_on: new Date(`${diaBR(0).slice(0, 7)}-01T12:00:00Z`), splits: [{ establishment_id: L.id, value: 100 }],
       });

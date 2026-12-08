@@ -297,9 +297,9 @@ async function comBanco() {
     // ------------------------------------------------------------------------------------------ 6
     await rodar("6. A pagar, aba Despesas fixas: a loja do topo filtra os modelos (achado do juiz da onda 6)", async () => {
       const D = await import("@/lib/actions/emporio-despesas");
-      const soA = await D.criarDespesaFixaAction(W.db, W.owner, { name: `M135 Fixa A ${stamp}`, amount: 100, due_day: 10, split_kind: "valor", splits: [{ establishment_id: W.lojas.A, value: 100 }] });
-      const soB = await D.criarDespesaFixaAction(W.db, W.owner, { name: `M135 Fixa B ${stamp}`, amount: 200, due_day: 10, split_kind: "valor", splits: [{ establishment_id: W.lojas.B, value: 200 }] });
-      const ambas = await D.criarDespesaFixaAction(W.db, W.owner, { name: `M135 Fixa AB ${stamp}`, amount: 300, due_day: 10, split_kind: "valor", splits: [{ establishment_id: W.lojas.A, value: 150 }, { establishment_id: W.lojas.B, value: 150 }] });
+      const soA = await D.criarDespesaFixaAction(W.db, W.owner, { other_name: "Fornecedor de teste", name: `M135 Fixa A ${stamp}`, amount: 100, due_day: 10, split_kind: "valor", splits: [{ establishment_id: W.lojas.A, value: 100 }] });
+      const soB = await D.criarDespesaFixaAction(W.db, W.owner, { other_name: "Fornecedor de teste", name: `M135 Fixa B ${stamp}`, amount: 200, due_day: 10, split_kind: "valor", splits: [{ establishment_id: W.lojas.B, value: 200 }] });
+      const ambas = await D.criarDespesaFixaAction(W.db, W.owner, { other_name: "Fornecedor de teste", name: `M135 Fixa AB ${stamp}`, amount: 300, due_day: 10, split_kind: "valor", splits: [{ establishment_id: W.lojas.A, value: 150 }, { establishment_id: W.lojas.B, value: 150 }] });
       check("(fixture) três despesas fixas criadas", soA.ok && soB.ok && ambas.ok, j([soA, soB, ambas].map((r) => (r.ok ? "ok" : r))));
       const nomes = (r: Dado) => (r.ok ? (r.data as { name: string }[]).map((f) => f.name).filter((n) => n.startsWith("M135 Fixa")).sort() : r);
 

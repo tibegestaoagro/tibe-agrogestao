@@ -421,7 +421,7 @@ async function secao3() {
   const patchLoja = (loja: string, corpo: unknown) => chamar(A.tok.fin, R.estab, "PATCH", `emporio/establishments/${loja}`, corpo, loja);
 
   const criar = (tok: string, nome: string, extra: Dado = {}) =>
-    chamar(tok, R.fixed, "POST", "emporio/fixed-expenses", { name: nome, category: "M101 Aluguel", amount: 1000, due_day: 20, starts_on: `${mesCorrente}-01`, ...extra });
+    chamar(tok, R.fixed, "POST", "emporio/fixed-expenses", { other_name: "Fornecedor de teste", name: nome, category: "M101 Aluguel", amount: 1000, due_day: 20, starts_on: `${mesCorrente}-01`, ...extra });
   const ocorrencias = async (tpl: string) => (await A.db.fixedExpenseOccurrence.findMany({ where: { template_id: tpl }, orderBy: { period: "asc" } })) as Dado[];
   /** estabelecimento -> a entrada (valor e status) da ocorrência daquele mês */
   async function doMes(tpl: string, ym: string): Promise<Record<string, { amount: number; status: string; id: string }>> {
@@ -681,6 +681,7 @@ async function secao4() {
   const e8 = await compra(150, 8);
   X.entradaCompra8 = String(e8?.id ?? "");
   const fx = await chamar(P.tok.owner, R.fixed, "POST", "emporio/fixed-expenses", {
+    other_name: "Fornecedor de teste",
     name: X.aluguelP, category: "M101 Aluguel P", amount: 100, due_day: Number(emDias(3).slice(8)), starts_on: `${emDias(3).slice(0, 7)}-01`,
     split_kind: "valor", splits: [{ establishment_id: P.L1, value: 100 }],
   });
@@ -780,6 +781,7 @@ async function secao4Estimativa() {
   const { E } = M!;
   const Dd = await import("@/lib/actions/emporio-despesas");
   const cf = await chamar(E.tok.owner, R.fixed, "POST", "emporio/fixed-expenses", {
+    other_name: "Fornecedor de teste",
     name: "M101 Aluguel E", category: "M101 Aluguel E", amount: 1000, due_day: 15, starts_on: `${mesCorrente}-01`, split_kind: "faturamento",
   });
   check("(fixture) o modelo por faturamento de R$ 1.000 (vencimento dia 15): 201", cf.status === 201, `${cf.status} ${j(cf.corpo)}`);
@@ -818,6 +820,7 @@ async function secao4Fixas() {
   const estimado = async (qs = "") => somaSemanas((await proj(F, F.tok.fin, `?days=90${qs}`)).corpo?.data, (s) => s.payables?.fixed_estimated);
   const criar = async (name: string, split_kind: string, amount: number, extra: Dado = {}) => {
     const r = await chamar(F.tok.owner, R.fixed, "POST", "emporio/fixed-expenses", {
+      other_name: "Fornecedor de teste",
       name, category: name, amount, due_day: 28, starts_on: `${mesCorrente}-01`, split_kind, ...extra,
     });
     check(`(fixture) ${name}: 201`, r.status === 201, `${r.status} ${j(r.corpo)}`);
@@ -872,6 +875,7 @@ async function secao4Juiz() {
 
   console.log("  (a) manual com ocorrência futura paga, trocado para área: o mês fechado soma o valor do modelo");
   const cf = await chamar(F.tok.owner, R.fixed, "POST", "emporio/fixed-expenses", {
+    other_name: "Fornecedor de teste",
     name: "M101 Fixa fechada", category: "M101 Fixa fechada", amount: 1000, due_day: 20, starts_on: `${mesCorrente}-01`,
     split_kind: "valor", splits: [{ establishment_id: F.L1, value: 750 }, { establishment_id: F.L2, value: 250 }],
   });
@@ -894,6 +898,7 @@ async function secao4Juiz() {
 
   console.log("  (a2) manual com a conta do MÊS CORRENTE já paga, trocado para área: o mês corrente também é fechado (juiz, rodada 2)");
   const cf2 = await chamar(F.tok.owner, R.fixed, "POST", "emporio/fixed-expenses", {
+    other_name: "Fornecedor de teste",
     name: "M101 Fixa fechada hoje", category: "M101 Fixa fechada hoje", amount: 1000, due_day: 20, starts_on: `${mesCorrente}-01`,
     split_kind: "valor", splits: [{ establishment_id: F.L1, value: 750 }, { establishment_id: F.L2, value: 250 }],
   });
@@ -933,6 +938,7 @@ async function secao4Juiz() {
   const e0 = await estimado();
   const e0L1 = await estimado(`&establishment_id=${F.L1}`);
   const velha = await chamar(F.tok.owner, R.fixed, "POST", "emporio/fixed-expenses", {
+    other_name: "Fornecedor de teste",
     name: "M101 Fixa lote acabou", category: "M101 Fixa lote acabou", amount: 700, due_day: 28, starts_on: `${somaMes(mesCorrente, -11)}-01`,
     split_kind: "valor", splits: [{ establishment_id: F.L1, value: 400 }, { establishment_id: F.L2, value: 300 }],
   });

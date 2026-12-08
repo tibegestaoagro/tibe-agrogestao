@@ -24,6 +24,8 @@ import { RATEIO_ROTULO } from "./venda-rotulos";
 import { SeletorDeCentro } from "@/components/emporio/seletor-de-centro";
 import type { ClienteEscolhido } from "@/lib/emporio/cliente-escolhido";
 import { EscolherCliente } from "./escolher-cliente";
+import type { FornecedorEscolhido } from "@/lib/actions/emporio-fornecedores";
+import { EscolherFornecedor } from "./escolher-fornecedor";
 
 /** O que cada critério automático usa como peso, na frase do formulário. */
 const BASE_DO_CRITERIO: Record<string, string> = {
@@ -32,12 +34,14 @@ const BASE_DO_CRITERIO: Record<string, string> = {
   funcionarios: "funcionários",
 };
 
-// Ordem visual, de cima para baixo. Os nomes são os da API (`fixed-expenses`). `customer_id` e `other_name` só existem
-// no recorrente a receber (um por vez), e `advance_months` só nos critérios automáticos.
+// Ordem visual, de cima para baixo. Os nomes são os da API (`fixed-expenses`). `customer_id` só existe no recorrente a
+// receber; `supplier_id` só na despesa a pagar; `other_name` serve aos dois (quem deve, quem recebe), um por vez. E
+// `advance_months` só nos critérios automáticos.
 const ORDEM = [
   "name",
   "kind",
   "customer_id",
+  "supplier_id",
   "other_name",
   "category",
   "cost_center_id",
@@ -51,6 +55,7 @@ const ORDEM = [
 type Campo = (typeof ORDEM)[number];
 
 type Devedor = "manter" | "cliente" | "outro";
+type Destinatario = "manter" | "fornecedor" | "outros";
 
 const cent = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
 
@@ -66,6 +71,9 @@ export type DespesaFixaParaEditar = {
   kind: "pagar" | "receber";
   customer_name: string | null;
   other_name: string | null;
+  /** Só no a pagar: quem recebe (fornecedor ou `other_name`). Modelo antigo pode não ter nenhum. */
+  supplier_id: string | null;
+  supplier_name: string | null;
   /** C40: meses à frente gerados ao acessar (0 a 12). */
   advance_months: number;
   /** Nos manuais, a parte de cada loja; nos automáticos, a parte do mês (só leitura aqui). */
@@ -107,10 +115,14 @@ export function DespesaFixaForm({
   const [loading, setLoading] = useState(false);
   // O cliente escolhido vive à parte do `f`: carrega o cadastro inteiro e não se zera ao reabrir o painel.
   const [cliente, setCliente] = useState<ClienteEscolhido | null>(null);
+  const [fornecedor, setFornecedor] = useState<FornecedorEscolhido | null>(null);
+  // Só há "manter" quando o modelo a pagar já tem destinatário: o antigo sem nenhum precisa escolher um.
+  const temDestinatario = !!despesa && despesa.kind === "pagar" && !!(despesa.supplier_id || despesa.other_name);
 
   const inicial = () => ({
     kind: (despesa?.kind ?? tipoInicial) as "pagar" | "receber",
     devedor: (despesa ? "manter" : "cliente") as Devedor,
+    destinatario: (temDestinatario ? "manter" : "fornecedor") as Destinatario,
     outro: despesa?.other_name ?? "",
     antecedencia: despesa ? String(despesa.advance_months) : "0",
     nome: despesa?.name ?? "",
@@ -154,6 +166,9 @@ export function DespesaFixaForm({
       if (f.devedor === "cliente" && !cliente) novos.customer_id = "Escolha o cliente.";
       if (f.devedor === "outro" && !f.outro.trim()) novos.other_name = "Informe o nome de quem deve.";
       if (!f.centro) novos.cost_center_id = "Escolha o subcentro de receita.";
+    } else {
+      if (f.destinatario === "fornecedor" && !fornecedor) novos.supplier_id = "Escolha o fornecedor.";
+      if (f.destinatario === "outros" && !f.outro.trim()) novos.other_name = "Informe o nome de quem recebe.";
     }
     const antecedencia = lerNumeroBr(f.antecedencia);
     if (automatico && (antecedencia === null || !Number.isInteger(antecedencia) || antecedencia < 0 || antecedencia > 12)) {
@@ -199,6 +214,9 @@ export function DespesaFixaForm({
       // O tipo é escolhido na criação e não muda; o devedor só vai quando há troca (ou na criação).
       ...(receber && f.devedor === "cliente" && cliente ? { customer_id: cliente.id } : {}),
       ...(receber && f.devedor === "outro" ? { other_name: f.outro.trim() } : {}),
+      // A pagar: "manter" não manda nada (o servidor guarda o destinatário do modelo); escolher manda um só dos dois.
+      ...(!receber && f.destinatario === "fornecedor" && fornecedor ? { supplier_id: fornecedor.id } : {}),
+      ...(!receber && f.destinatario === "outros" ? { other_name: f.outro.trim() } : {}),
     };
     const res = despesa
       ? await apiPatch(`/api/v1/emporio/fixed-expenses/${despesa.id}`, corpo)
@@ -221,6 +239,7 @@ export function DespesaFixaForm({
     if (!despesa) {
       setF(inicial());
       setCliente(null);
+      setFornecedor(null);
     }
     router.refresh();
   }
@@ -262,6 +281,7 @@ export function DespesaFixaForm({
         if (o) {
           setF(inicial());
           setCliente(null);
+          setFornecedor(null);
         }
         if (!o) err.limparTudo();
       }}
@@ -375,6 +395,70 @@ export function DespesaFixaForm({
               error={err.erros.other_name}
               hint="Quem não é cliente cadastrado. As contas aparecem em A receber, sem ficha e sem limite de crédito."
             >
+              {({ id, ...aria }) => (
+                <Input
+                  id={id}
+                  {...aria}
+                  maxLength={200}
+                  value={f.outro}
+                  onChange={(e) => {
+                    set({ outro: e.target.value });
+                    err.limparCampo("other_name");
+                  }}
+                />
+              )}
+            </Field>
+          )}
+        </>
+      )}
+
+      {!receber && (
+        <>
+          <Field label="Destinatário" id="fixa-destinatario" hint="Para quem é a conta, todo mês.">
+            {({ id, ...aria }) => (
+              <Select
+                value={f.destinatario}
+                onValueChange={(v) => {
+                  if (v !== "manter" && v !== "fornecedor" && v !== "outros") return;
+                  set({ destinatario: v });
+                  err.limparCampo("supplier_id");
+                  err.limparCampo("other_name");
+                }}
+              >
+                <SelectTrigger id={id} {...aria}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {temDestinatario && (
+                    <SelectItem value="manter">
+                      Manter: {despesa?.supplier_name ?? despesa?.other_name ?? "destinatário atual"}
+                    </SelectItem>
+                  )}
+                  <SelectItem value="fornecedor">Fornecedor</SelectItem>
+                  <SelectItem value="outros">Outros</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+          </Field>
+
+          {f.destinatario === "fornecedor" && (
+            <Field label="Fornecedor" required id={err.idDe("supplier_id")} error={err.erros.supplier_id}>
+              {(campo) => (
+                <EscolherFornecedor
+                  campo={campo}
+                  valor={fornecedor}
+                  permitirCadastro={false}
+                  onEscolher={(x) => {
+                    setFornecedor(x);
+                    err.limparCampo("supplier_id");
+                  }}
+                />
+              )}
+            </Field>
+          )}
+
+          {f.destinatario === "outros" && (
+            <Field label="Nome de quem recebe" required id={err.idDe("other_name")} error={err.erros.other_name}>
               {({ id, ...aria }) => (
                 <Input
                   id={id}

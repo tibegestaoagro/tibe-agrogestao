@@ -203,6 +203,7 @@ async function main() {
     await prisma.establishment.update({ where: { id: L }, data: { employees_count: 1 } });
     const nomeFixa = `M141 Rateio ${stamp}`;
     const fixa = await Desp.criarDespesaFixaAction(db, owner, {
+      other_name: "Fornecedor de teste",
       name: nomeFixa, category: nomeFixa, amount: 1000, due_day: 28, split_kind: "funcionarios", starts_on: meioDia(`${mesCorrente}-01`),
     } as Dado);
     if (!fixa.ok) throw new Error(`fixa: ${j(fixa)}`);

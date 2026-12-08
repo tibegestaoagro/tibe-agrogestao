@@ -141,7 +141,7 @@ async function main() {
 
     const A = await mkMundo("A");
     const nova = async (extra: Dado, mundo = A): Promise<string> =>
-      (dado<Dado>(await Dp.criarDespesaFixaAction(mundo.db, mundo.ator, { name: `Fixa ${Math.random().toString(36).slice(2, 8)}`, amount: 1000, due_day: 28, split_kind: "area", ...extra }))).id as string;
+      (dado<Dado>(await Dp.criarDespesaFixaAction(mundo.db, mundo.ator, { other_name: "Fornecedor de teste", name: `Fixa ${Math.random().toString(36).slice(2, 8)}`, amount: 1000, due_day: 28, split_kind: "area", ...extra }))).id as string;
     const ocorrencias = (id: string): Promise<Dado[]> =>
       P.fixedExpenseOccurrence.findMany({ where: { template_id: id }, orderBy: [{ period: "asc" }, { establishment_id: "asc" }], include: { financial_entry: true } });
     const valoresDoMes = async (id: string, mes: string) =>
@@ -162,7 +162,7 @@ async function main() {
     }
     {
       for (const ruim of [13, -1, 1.5, "2"]) {
-        const r = (await Dp.criarDespesaFixaAction(A.db, A.ator, { name: `Ruim ${String(ruim)}`, amount: 100, due_day: 5, split_kind: "area", advance_months: ruim })) as Dado;
+        const r = (await Dp.criarDespesaFixaAction(A.db, A.ator, { other_name: "Fornecedor de teste", name: `Ruim ${String(ruim)}`, amount: 100, due_day: 5, split_kind: "area", advance_months: ruim })) as Dado;
         check(`advance_months ${j(ruim)} recusa 422 no campo advance_months`, !r.ok && r.status === 422 && r.field === "advance_months", j(r));
       }
       const e = (await Dp.editarDespesaFixaAction(A.db, A.ator, dois, { advance_months: 13 })) as Dado;
@@ -312,6 +312,7 @@ async function main() {
     {
       // Critério valor com total indivisível: 100 em 3 partes de 33,33 (fecha 99,99) não vale; usa 1 / 2 de 10: 10 = 3,33 + 6,67.
       const id = (dado<Dado>(await Dp.criarDespesaFixaAction(A.db, A.ator, {
+        other_name: "Fornecedor de teste",
         name: `Valor ${stamp}`, amount: 10, due_day: 10, split_kind: "valor",
         splits: [{ establishment_id: A.loja1.id, value: 3.33 }, { establishment_id: A.loja2.id, value: 6.67 }],
       }))).id as string;

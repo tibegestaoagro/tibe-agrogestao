@@ -167,6 +167,7 @@ async function main() {
   for (const [loja, nome, valor] of [[loja1, "Conta Um", 111], [loja2, "Conta Dois", 222]] as const) {
     exigir(
       await desp.criarContaAvulsaAction(db, dono, {
+        emporio_other_name: "Fornecedor de teste",
         cost_center_id: await (await import("./_emporio-centro")).centroDeDespesaDeTeste(db),
         establishment_id: loja,
         description: `${PREFIXO}${nome}`,

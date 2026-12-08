@@ -144,6 +144,7 @@ async function main() {
   for (const [nome, valor] of [["Despesa", 100], ["Despesa Grande", 1000]] as const) {
     exigir(
       await desp.criarContaAvulsaAction(db, dono, {
+        emporio_other_name: "Fornecedor de teste",
         cost_center_id: aClassificar,
         establishment_id: loja,
         description: `${PREFIXO}${nome}`,

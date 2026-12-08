@@ -3,10 +3,14 @@ import type { PagamentoView } from "@/lib/actions/emporio-despesas";
 import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { reaisBr } from "@/lib/numero-br";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { NomeDoFornecedor } from "./amarras";
 import { EstornarDiretoForm } from "./estornar-direto-form";
+import { enderecoComPeriodo } from "./periodo-filtro";
 
 const ORIGEM_ROTULO: Record<PagamentoView["origin"], string> = {
   vendeu_pagou: "Vendeu, Pagou",
@@ -22,32 +26,83 @@ export function PagosLista({
   periodo,
   diretos = [],
   podeEstornarDireto = false,
+  caminho,
+  preservar = {},
+  quem = "",
+  totalFiltrado,
+  comBusca = true,
+  titulo = "Pago no período",
 }: {
   itens: PagamentoView[];
   periodo: string;
+  /** A rota da tela: o formulário de busca é GET para ela. */
+  caminho: string;
+  /** O que a tela já filtra (empresa, período, ver...): volta como campo escondido, para a busca não perdê-lo. */
+  preservar?: Record<string, string | undefined>;
+  /** O que foi buscado (vazio = sem filtro). */
+  quem?: string;
+  /** Soma das linhas filtradas, como o servidor devolve. */
+  totalFiltrado: number;
   /** Os lançamentos (entry_id) que são lançamento direto: levam o selo e o Estornar próprio. */
   diretos?: string[];
   /** Só quem tem o papel dinheiro estorna lançamento direto. */
   podeEstornarDireto?: boolean;
+  /** `false` esconde a busca por quem recebeu (a ficha do fornecedor já fixa o fornecedor) e mostra o total sempre. */
+  comBusca?: boolean;
+  titulo?: string;
 }) {
   const ehDireto = new Set(diretos);
   const hoje = hojeEmBrasilia();
+  const porEncontroCent = itens
+    .filter((p) => p.offset_number != null)
+    .reduce((s, p) => s + Math.round(p.amount * 100), 0);
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-semibold text-texto">Pago no período</h2>
+      <h2 className="text-lg font-semibold text-texto">{titulo}</h2>
       <p className="text-sm text-texto-secundario">{periodo}</p>
+      {comBusca && (
+        <form method="get" action={caminho} className="grid gap-3 sm:max-w-xl sm:grid-cols-[1fr_auto_auto] sm:items-end">
+          {Object.entries(preservar).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
+          <div className="space-y-1">
+            <Label htmlFor="busca-quem-pago">Fornecedor ou pessoa</Label>
+            <Input id="busca-quem-pago" type="search" name="quem" defaultValue={quem} placeholder="Nome de quem recebeu" />
+          </div>
+          <Button type="submit" variant="outline">
+            Buscar
+          </Button>
+          {quem && (
+            <Link
+              href={enderecoComPeriodo(caminho, preservar, "", "")}
+              className="inline-flex min-h-11 items-center text-sm text-texto-marca hover:underline sm:min-h-9"
+            >
+              Limpar
+            </Link>
+          )}
+        </form>
+      )}
+      {(quem || !comBusca) && (
+        <p className="text-sm font-medium text-texto">
+          Total pago no filtro: {reaisBr(totalFiltrado)}
+          {porEncontroCent > 0 && ` (${reaisBr(porEncontroCent / 100)} por encontro de contas)`}
+        </p>
+      )}
       {itens.length === 0 ? (
-        <EmptyState titulo="Nada pago neste período">As contas pagas entre as datas escolhidas aparecem aqui.</EmptyState>
+        quem ? (
+          <EmptyState titulo="Nada pago para essa busca">Ninguém com esse nome recebeu neste período. Confira a grafia ou limpe a busca.</EmptyState>
+        ) : (
+          <EmptyState titulo="Nada pago neste período">As contas pagas entre as datas escolhidas aparecem aqui.</EmptyState>
+        )
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Data</TableHead>
               <TableHead>Conta</TableHead>
-              <TableHead>Fornecedor</TableHead>
+              <TableHead>Fornecedor ou pessoa</TableHead>
               <TableHead>Origem</TableHead>
               <TableHead>Saiu de</TableHead>
-              <TableHead>Valor</TableHead>
+              <TableHead>Valor da conta</TableHead>
+              <TableHead>Pago</TableHead>
               {podeEstornarDireto && diretos.length > 0 && <TableHead>Ações</TableHead>}
             </TableRow>
           </TableHeader>
@@ -84,18 +139,28 @@ export function PagosLista({
                       Estornada
                     </Badge>
                   )}
+                  {p.offset_number != null && (
+                    <Badge variant="gray" className="ml-2">
+                      Encontro de contas nº {String(p.offset_number).padStart(6, "0")}
+                    </Badge>
+                  )}
                   {p.is_reversal && p.reason && (
                     <span className="block text-xs font-normal text-texto-secundario">Motivo: {p.reason}</span>
                   )}
                 </TableCell>
                 <TableCell>
-                  <NomeDoFornecedor id={p.supplier_id} nome={p.supplier_name} />
+                  {p.payee_name ? (
+                    <NomeDoFornecedor id={p.supplier_id} nome={p.payee_name} />
+                  ) : (
+                    <span className="text-texto-secundario">Sem destinatário</span>
+                  )}
                 </TableCell>
                 <TableCell>
                   {ORIGEM_ROTULO[p.origin]}
                   {p.establishment_name ? `, ${p.establishment_name}` : ""}
                 </TableCell>
                 <TableCell>{p.source_label}</TableCell>
+                <TableCell>{reaisBr(p.entry_amount)}</TableCell>
                 <TableCell>{reaisBr(p.amount)}</TableCell>
                 {podeEstornarDireto && diretos.length > 0 && (
                   <TableCell>

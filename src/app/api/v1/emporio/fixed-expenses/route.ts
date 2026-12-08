@@ -28,6 +28,8 @@ const schema = z.object({
   // C42: `receber` gera contas a receber avulsas (com `cost_center_id` de receita e um devedor); a action valida o resto.
   kind: z.enum(["pagar", "receber"], { error: "Escolha se a despesa é a pagar ou a receber." }).nullish(),
   customer_id: z.string().nullish(),
+  // C161: no `pagar`, quem recebe é `supplier_id` OU `other_name` (a action exige um dos dois).
+  supplier_id: z.string().nullish(),
   other_name: z.string().nullish(),
   starts_on: dataIso.nullish(),
   // C40: meses à frente gerados ao acessar (0 a 12; a action recusa o resto em `advance_months`).

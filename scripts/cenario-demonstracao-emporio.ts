@@ -987,6 +987,7 @@ async function montar(db: TenantPrismaClient, tenantId: string, owner: { id: str
     const aluguel = await db.fixedExpenseTemplate.findFirst({ where: { name: "Aluguel" } });
     if (!aluguel) {
       exigir(await desp.criarDespesaFixaAction(db, gerente, {
+        other_name: "Fornecedor de teste",
         name: "Aluguel",
         category: "Aluguel",
         amount: 5100,
@@ -999,6 +1000,7 @@ async function montar(db: TenantPrismaClient, tenantId: string, owner: { id: str
     const energia = await db.fixedExpenseTemplate.findFirst({ where: { name: "Energia elétrica" } });
     if (!energia) {
       exigir(await desp.criarDespesaFixaAction(db, gerente, {
+        other_name: "Fornecedor de teste",
         name: "Energia elétrica",
         category: "Energia elétrica",
         amount: 1380,

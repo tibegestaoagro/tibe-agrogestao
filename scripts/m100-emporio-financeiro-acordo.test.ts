@@ -634,6 +634,7 @@ async function despesa(w: Mundo, valor: number): Promise<Dado> {
   const Dd = await import("@/lib/actions/emporio-despesas");
   const categoria = `M100 Despesa ${stamp} ${(nDesp += 1)}`;
   const r = await Dd.criarDespesaFixaAction(w.db, w.owner, {
+    other_name: "Fornecedor de teste",
     name: categoria, category: categoria, amount: valor, due_day: 28, split_kind: "percentual",
     starts_on: meioDia(`${hojeStr.slice(0, 7)}-01`), splits: [{ establishment_id: w.L1, value: 100 }],
   } as Dado);
@@ -878,6 +879,7 @@ async function secao3() {
   const Dd = await import("@/lib/actions/emporio-despesas");
   const catT = `M100 Despesa fixa T ${stamp}`;
   const modelo = await Dd.criarDespesaFixaAction(A.db, A.owner, {
+    other_name: "Fornecedor de teste",
     name: catT, category: catT, amount: 150, due_day: 28, split_kind: "percentual",
     starts_on: meioDia(`${hojeStr.slice(0, 7)}-01`), splits: [{ establishment_id: A.L1, value: 100 }],
   } as Dado);

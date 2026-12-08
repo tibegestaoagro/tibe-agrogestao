@@ -35,7 +35,7 @@ export function fatiarPagina<T>(
   return { linhas: itens.slice((atual - 1) * porPagina, atual * porPagina), pagina: atual, total };
 }
 
-function normalizar(s: string): string {
+export function normalizar(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 }
 const soDigitos = (s: string | null) => (s ?? "").replace(/\D/g, "");

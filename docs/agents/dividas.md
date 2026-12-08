@@ -418,6 +418,43 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.53 Empório, ajustes do financeiro Onda 2: o que ficou para depois
+
+Triados em 08/12/2026. Plano
+`2026-12-07-emporio-ajustes-financeiro-onda-2.md` (C159 a C166, uma
+migração), juiz Sonnet 8/10, `4fee55d2..ca786d5b`.
+
+- **Do juiz:** o "Ver no A pagar" da ficha do fornecedor busca pelo NOME
+  (`quem`, como a C166 pede): "Silva" traz também "Silva Transportes", e o
+  total difere do da ficha. Para casar pelo id, o A pagar precisa aceitar
+  `supplier_id` pela URL.
+- **Decisões tomadas sem o usuário (relatadas no fim da onda):** a tarifa
+  bancária da transferência leva o banco da conta de origem como destinatário
+  ("Banco" se vazio); conta do Vendeu, Pagou não troca de destinatário; o
+  "Total pago no filtro" soma o encontro de contas e mostra a parte dele entre
+  parênteses (o cartão "Pago" segue sem o encontro). O selo "Encontro de
+  contas nº" da linha repete o que a coluna "Saiu de" já dizia: dá para tirar
+  o selo.
+- **Figuras:** a `conta-avulsa-nova` não tem marca nem legenda do Destinatário;
+  o `alt` da `despesa-rateio-automatico` não foi revisado.
+- **Testes:** `m199` sem a edição de modelo AUTOMÁTICO antigo sem
+  destinatário; `m200` sem Vendeu, Pagou, conta cancelada, os dois juntos e
+  nome acima de 200; `m201` "sem filtro igual ao de antes" compara a lista
+  consigo; `periodoDaFicha` sem teste; o rótulo do encontro de contas no Pago
+  não tem roteiro (o cenário não monta encontro).
+- **Ficha do cliente:** `entry_amount` = `amount`, inclusive em estorno e
+  devolução (não é o valor do título).
+- **Armadilha de ambiente (de novo):** os cenários
+  `emporio-financeiro-projecao` (Pro Empresa) e `emporio-fluxo-e-recorrentes`
+  (Fx Alfa, Fx Beta) deixam empresas ativas na conta do seed, e o `f4a` e o
+  `ux-onda6` morrem em "Escolha a empresa". As três foram arquivadas no banco
+  LOCAL em 08/12. O `emporio-titulos-e-previsao` reprova 1 por uma conta a
+  receber órfã ("Tp Mensalidade") de rodada anterior.
+- **Não visto por olho humano:** o rótulo e o total com encontro de contas, a
+  troca de empresa com busca ativa, as telas no celular.
+- **`test:all` 204/205 em 08/12:** só a `m155`, com as mesmas 3 falhas de data
+  da 5.52. A `m164` voltou a passar.
+
 ### 5.52 Empório, ajustes do financeiro Onda 1: o que ficou para depois
 
 Triados em 07/12/2026. Plano

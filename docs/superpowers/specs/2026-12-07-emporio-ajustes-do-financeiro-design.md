@@ -67,6 +67,25 @@ vista e 17 parcelas a receber. A Da Mata tem taxas de parcelado de até 17,74% e
 3. existe transferência de uma gaveta para outra gaveta, sem passar pela
    gerência.
 
+**Q452 (consulta, formato).** Uma linha por pagamento (ou recebimento), nas
+listas "Pago no período" e "Recebido no período", com filtro por quem recebeu
+(ou pagou), a coluna "Valor da conta" ao lado do valor pago e o total do
+filtro. Cada linha mostra para quem foi pago: o fornecedor ou, na folha, a
+pessoa.
+
+**Q453 (ficha do fornecedor).** A ficha do fornecedor ganha a seção "Contas
+pagas", no mesmo formato.
+
+**Q454 (destinatário obrigatório).** Toda conta a pagar NOVA diz para quem é:
+um fornecedor cadastrado ou "Outros", com o nome (ex.: o funcionário da folha).
+A opção "Nenhum" sai. As contas antigas sem destinatário aparecem como "Sem
+destinatário" e podem ganhar um depois.
+
+**Q455 (despesa fixa).** A despesa fixa a pagar ganha o "Destinatário", como a
+conta avulsa: fornecedor ou Outros. Cada mês gerado leva o destinatário. Isso
+pede um campo novo no banco, com ensaio antes e autorização do usuário no
+deploy.
+
 ## 3. Ordem de entrega
 
 1. **Onda 1, sem decisão pendente:**
