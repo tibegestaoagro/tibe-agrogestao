@@ -82,6 +82,12 @@ export function RelatorioTurnoCupom({ d }: { d: RelatorioTurno }) {
       {d.sangrias.map((s, k) => (
         <Linha key={k} r={`Sangria ${HORA.format(new Date(s.em))}${s.confirmada ? " (conf.)" : " (pend.)"}`} v={reaisBr(s.valor)} />
       ))}
+      {d.gavetas_enviadas.map((g, k) => (
+        <Linha key={`e${k}`} r={`Passado ${HORA.format(new Date(g.em))} p/ ${g.gaveta}`} v={reaisBr(g.valor)} />
+      ))}
+      {d.gavetas_recebidas.map((g, k) => (
+        <Linha key={`r${k}`} r={`Recebido ${HORA.format(new Date(g.em))} de ${g.gaveta}`} v={reaisBr(g.valor)} />
+      ))}
       <Linha r="Ajustes de conferência" v={reaisBr(d.ajustes_conferencia)} />
       <Linha r="Devoluções" v={reaisBr(d.devolucoes_dinheiro)} />
       <Linha r="Cancelamentos" v={reaisBr(d.cancelamentos_dinheiro)} />

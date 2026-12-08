@@ -45,6 +45,7 @@ import { BoletosLista } from "../_components/boletos-lista";
 import { ConferirGavetaForm } from "../_components/conferir-gaveta-form";
 import { AbrirTurnoForm } from "../_components/abrir-turno-form";
 import { SangriaForm } from "../_components/sangria-form";
+import { PassarGavetaForm } from "../_components/passar-gaveta-form";
 import { EncerrarTurnoForm } from "../_components/encerrar-turno-form";
 import { Paginacao, paginaDaUrl } from "../_components/paginacao";
 import { PaginacaoDaUrl } from "../_components/paginacao-da-url";
@@ -128,7 +129,7 @@ export default async function CaixaPage({
     }),
     // O saldo inicial de um caixa só vale antes do primeiro turno: quem já teve turno não o recebe.
     ehGestor ? db.cashSession.findMany({ select: { cash_register_id: true }, distinct: ["cash_register_id"] }) : Promise.resolve([]),
-    ehGestor ? listarEntregasAction(db, user, { status: "pending", page: paginaEnt, per_page: POR_PAGINA_CAIXA, company_id: companyId }) : Promise.resolve(null),
+    ehGestor || ehDinheiro ? listarEntregasAction(db, user, { status: "pending", page: paginaEnt, per_page: POR_PAGINA_CAIXA, company_id: companyId }) : Promise.resolve(null),
     idDoClientePadrao(db),
   ]);
   const caixa = caixaRes.ok
@@ -323,6 +324,13 @@ export default async function CaixaPage({
                             {trabalhaNaLoja && turno && (
                               <>
                                 <SangriaForm
+                                  turnoId={turno.id}
+                                  lojaId={d.establishment_id}
+                                  caixaId={r.id}
+                                  caixaNome={r.nome}
+                                  saldoCent={Math.round(r.saldo * 100)}
+                                />
+                                <PassarGavetaForm
                                   turnoId={turno.id}
                                   caixaId={r.id}
                                   caixaNome={r.nome}
@@ -646,9 +654,10 @@ export default async function CaixaPage({
         </section>
       )}
 
-      {ehGestor && (
+      {(ehGestor || ehDinheiro) && (
         <section className="space-y-3">
-          <h2 className="text-lg font-semibold text-texto">Aguardando o gerente</h2>
+          {/* O Financeiro também confirma (a sangria para o banco), então o título não pode dizer só "o gerente". */}
+          <h2 className="text-lg font-semibold text-texto">{ehGestor ? "Aguardando o gerente" : "Aguardando confirmação"}</h2>
           {entregas.length === 0 ? (
             <EmptyState titulo="Nenhuma entrega aguardando">
               As sangrias e os malotes dos caixas aparecem aqui até você confirmar o que recebeu.
@@ -659,6 +668,7 @@ export default async function CaixaPage({
                 <TableRow>
                   <TableHead>Entrega</TableHead>
                   <TableHead>Valor</TableHead>
+                  <TableHead>Destino</TableHead>
                   <TableHead>Feita em</TableHead>
                   <TableHead>Ações</TableHead>
                 </TableRow>
@@ -673,6 +683,7 @@ export default async function CaixaPage({
                         {e.notes && <span className="block text-xs font-normal text-texto-secundario">{e.notes}</span>}
                       </TableCell>
                       <TableCell>{reaisBr(e.amount)}</TableCell>
+                      <TableCell>{e.bank_account_name ?? "Gerência"}</TableCell>
                       <TableCell>{DATA_HORA.format(new Date(e.created_at))}</TableCell>
                       <TableCell>
                         <div className="flex flex-wrap gap-2">
@@ -680,6 +691,7 @@ export default async function CaixaPage({
                             entregaId={e.id}
                             descricao={rotulo}
                             valorCent={Math.round(e.amount * 100)}
+                            contaNome={e.bank_account_name}
                           />
                           <Button asChild variant="outline" size="sm">
                             <a

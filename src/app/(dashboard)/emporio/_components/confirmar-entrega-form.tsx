@@ -27,10 +27,13 @@ export function ConfirmarEntregaForm({
   entregaId,
   descricao,
   valorCent,
+  contaNome,
 }: {
   entregaId: string;
   descricao: string;
   valorCent: number;
+  /** A conta bancária que recebe a sangria; ausente = a gerência da loja. */
+  contaNome?: string | null;
 }) {
   const router = useRouter();
   const aviso = useAviso();
@@ -100,7 +103,8 @@ export function ConfirmarEntregaForm({
       tentativa={err.tentativa}
     >
       <p className="text-sm text-texto-secundario">
-        Foi entregue <strong className="text-texto">{reaisBr(valorCent / 100)}</strong>. Conte e diga quanto chegou.
+        Foi entregue <strong className="text-texto">{reaisBr(valorCent / 100)}</strong>.{" "}
+        {contaNome ? `Confirme quanto caiu na conta ${contaNome}.` : "Conte e diga quanto chegou."}
       </p>
 
       <Field label="Valor recebido (R$)" required id={err.idDe("received_amount")} error={err.erros.received_amount}>
