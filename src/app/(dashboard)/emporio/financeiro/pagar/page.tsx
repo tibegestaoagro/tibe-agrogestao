@@ -43,10 +43,11 @@ const CAMINHO = "/emporio/financeiro/pagar";
 export default async function FinanceiroPagarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ loja?: string; ver?: string; de?: string; ate?: string; aba?: string; centro?: string; empresa?: string }>;
+  searchParams: Promise<{ loja?: string; ver?: string; de?: string; ate?: string; aba?: string; centro?: string; empresa?: string; quem?: string }>;
 }) {
   const user = await requireFeaturePage("emporio");
-  const { loja: lojaDaUrl = "", ver: verDaUrl, de: deDaUrl, ate: ateDaUrl, aba: abaDaUrl, centro: centroDaUrl = "", empresa: empresaDaUrl } = await searchParams;
+  const { loja: lojaDaUrl = "", ver: verDaUrl, de: deDaUrl, ate: ateDaUrl, aba: abaDaUrl, centro: centroDaUrl = "", empresa: empresaDaUrl, quem: quemDaUrl } = await searchParams;
+  const quem = (quemDaUrl ?? "").trim();
   const aba = abaDoPagar(abaDaUrl);
   const ver = verDoPagar(verDaUrl);
   // Sem `de` e `ate` válidos, o período é Este mês (o Pago abre nele).
@@ -185,7 +186,7 @@ export default async function FinanceiroPagarPage({
       cost_center_id: centroDaUrl || undefined,
     }),
     lerCaixaAction(db, user),
-    resumoDoAPagarAction(db, user, { establishment_id: loja || undefined, lojas: lojasDaEmpresa, de: periodo.de, ate: periodo.ate }),
+    resumoDoAPagarAction(db, user, { establishment_id: loja || undefined, lojas: lojasDaEmpresa, de: periodo.de, ate: periodo.ate, quem: ver === "pago" ? quem : undefined }),
     listarArvoreAction(db, user, { incluir_inativos: true }),
   ]);
   // O filtro lista os subcentros de despesa (folhas), com o caminho; um id que não existe mais some do filtro.
@@ -272,7 +273,7 @@ export default async function FinanceiroPagarPage({
           ]}
         />
       )}
-      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ ver: ver ?? undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined }} />
+      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ ver: ver ?? undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined, quem: ver === "pago" ? quem || undefined : undefined }} />
       {centrosDoFiltro.length > 0 && <CentroFiltro centros={centrosDoFiltro} centro={centroDaUrl} />}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -287,6 +288,10 @@ export default async function FinanceiroPagarPage({
             periodo={`De ${dataBr(periodo.de)} a ${dataBr(periodo.ate)}.`}
             diretos={pagosDiretos}
             podeEstornarDireto={pode(papel, "dinheiro")}
+            caminho={CAMINHO}
+            preservar={{ ver: "pago", de: periodo.de, ate: periodo.ate, centro: centroDaUrl || undefined, empresa: empresa || undefined }}
+            quem={quem}
+            totalFiltrado={resumoRes.data.paid_filtered_total}
           />
         ) : (
           <EmptyState titulo="Não foi possível ler os pagamentos">{resumoRes.message}</EmptyState>
