@@ -206,7 +206,7 @@ export default async function FinanceiroReceberPage({
             empresas={empresas}
             empresa={empresa}
             caminho={CAMINHO}
-            preservar={{ aba: abaParam, ver: ver ?? undefined, de: deDaUrl, ate: ateDaUrl, modo: modo === "cliente" ? "cliente" : undefined }}
+            preservar={{ aba: abaParam, ver: ver ?? undefined, de: deDaUrl, ate: ateDaUrl, modo: modo === "cliente" ? "cliente" : undefined, quem: ver === "recebido" ? quem || undefined : undefined }}
           />
           {lojaDeOutraEmpresa && (
             <p className="text-sm text-texto-secundario">

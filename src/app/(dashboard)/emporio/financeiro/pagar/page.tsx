@@ -69,7 +69,7 @@ export default async function FinanceiroPagarPage({
   const loja = lojaDeOutraEmpresa ? "" : lojaDoTopo;
   const filtroDeEmpresa = empresas.length > 1 && (
     <div className="space-y-2">
-      <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ aba: abaDaUrl, de: deDaUrl, ate: ateDaUrl, ver: verDaUrl }} />
+      <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ aba: abaDaUrl, de: deDaUrl, ate: ateDaUrl, ver: verDaUrl, quem: verDaUrl === "pago" ? quem || undefined : undefined }} />
       {lojaDeOutraEmpresa && (
         <p className="text-sm text-texto-secundario">
           A loja escolhida no topo é de outra empresa, então esta tela mostra a empresa inteira. Troque a loja no topo para filtrar de novo.

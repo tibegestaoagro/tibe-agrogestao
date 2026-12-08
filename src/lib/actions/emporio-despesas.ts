@@ -882,8 +882,6 @@ async function lerDestinatarioDaFixa(
 ): Promise<ActionResult<{ supplier_id: string | null; other_name: string | null }>> {
   const sup = idOuNulo(raw.supplier_id);
   const outro = texto(raw.other_name) || null;
-  // C160: só o destinatário que o modelo já tem se mantém sem mandar de novo; o modelo antigo, sem nenhum, exige que
-  // quem edita preencha uma vez.
   if (atual && (atual.supplier_id || atual.other_name) && sup === atual.supplier_id && outro === atual.other_name) {
     return ok({ supplier_id: atual.supplier_id, other_name: atual.other_name });
   }
@@ -2470,10 +2468,6 @@ const INCLUDE_CONTA = {
 type ContaRow = Prisma.FinancialEntryGetPayload<{ include: typeof INCLUDE_CONTA }>;
 
 /**
- * A marca explícita da avulsa prevalece sobre a categoria. As demais origens
- * já foram conferidas por `filtroDoEmporio` ou `acharContaDoEmporio`.
- */
-/**
  * C160, C161: o nome de quem recebe um lançamento a pagar, um dos dois: o fornecedor cadastrado ou o nome livre de
  * "Outros". Uma regra só para a conta (compra, frete, avulsa, despesa fixa) e para o lançamento direto de saída.
  */
@@ -2484,6 +2478,10 @@ export function nomeDoDestinatario(e: {
   return e.emporio_supplier?.name ?? e.emporio_other_name ?? null;
 }
 
+/**
+ * A marca explícita da avulsa prevalece sobre a categoria. As demais origens
+ * já foram conferidas por `filtroDoEmporio` ou `acharContaDoEmporio`.
+ */
 function viewDaConta(e: ContaRow, saleNumber: number | null = null): ContaAPagarView {
   const sve = e.sale_variable_expense;
   const occ = e.fixed_occurrence;

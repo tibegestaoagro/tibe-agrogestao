@@ -53,6 +53,9 @@ export function PagosLista({
 }) {
   const ehDireto = new Set(diretos);
   const hoje = hojeEmBrasilia();
+  const porEncontroCent = itens
+    .filter((p) => p.offset_number != null)
+    .reduce((s, p) => s + Math.round(p.amount * 100), 0);
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold text-texto">{titulo}</h2>
@@ -78,7 +81,10 @@ export function PagosLista({
         </form>
       )}
       {(quem || !comBusca) && (
-        <p className="text-sm font-medium text-texto">Total pago no filtro: {reaisBr(totalFiltrado)}</p>
+        <p className="text-sm font-medium text-texto">
+          Total pago no filtro: {reaisBr(totalFiltrado)}
+          {porEncontroCent > 0 && ` (${reaisBr(porEncontroCent / 100)} por encontro de contas)`}
+        </p>
       )}
       {itens.length === 0 ? (
         quem ? (
@@ -131,6 +137,11 @@ export function PagosLista({
                   {p.reversed && (
                     <Badge variant="gray" className="ml-2">
                       Estornada
+                    </Badge>
+                  )}
+                  {p.offset_number != null && (
+                    <Badge variant="gray" className="ml-2">
+                      Encontro de contas nº {String(p.offset_number).padStart(6, "0")}
                     </Badge>
                   )}
                   {p.is_reversal && p.reason && (

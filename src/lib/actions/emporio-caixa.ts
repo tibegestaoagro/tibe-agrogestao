@@ -4160,7 +4160,9 @@ export async function gravarTransferenciaNaTx(
     // A tarifa é uma saída direta da conta de origem, no nó de tarifas; o saldo já foi conferido com ela somada.
     try {
       // C160: toda conta a pagar nova diz para quem é. A tarifa é de quem cobra: o banco da conta de origem.
-      const contaDaTarifa = await tx.bankAccount.findFirst({ where: { id: origem.data.contaId as string }, select: { bank: true } });
+      const contaDaTarifa = origem.data.contaId
+        ? await tx.bankAccount.findFirst({ where: { id: origem.data.contaId }, select: { bank: true } })
+        : null;
       const saida = await gravarSaidaDiretaNaTx(tx, ator, {
         loja: lojaDaTarifa,
         chave: `${chave}:tarifa`,

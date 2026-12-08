@@ -82,7 +82,7 @@ export default async function LancamentoPage({
   // Mesma permissão do "Informar transportadora" (`conta`). Compra, frete e Vendeu, Pagou têm o destinatário vindo de
   // outro lugar e o servidor os recusa: só a conta avulsa (inclui o lançamento direto de saída) e a de despesa fixa.
   const destinatario = e.emporio_supplier?.name ?? e.emporio_other_name ?? null;
-  const podeMudarDestinatario = despesa && pode(papel, "conta") && (e.emporio_manual || e.fixed_occurrence !== null);
+  const podeMudarDestinatario = despesa && pode(papel, "conta") && e.status !== "cancelled" && (e.emporio_manual || e.fixed_occurrence !== null);
   const temExcecao =
     e.emporio_override_at !== null &&
     (e.emporio_override_behavior !== null ||
