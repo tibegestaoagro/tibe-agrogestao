@@ -418,6 +418,27 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.57 Empório, ajustes do financeiro Onda 5b: o que ficou para depois
+
+Triados em 08/12/2026. Plano
+`2026-12-08-emporio-ajustes-financeiro-onda-5b.md` (C195 a C199, sem
+migração), juiz Sonnet 9/10, `bdf2f5e3..01bf2dd6` mais a correção final.
+
+- **Decisões tomadas sem o usuário:**
+  - parcela aberta, para o "Recebido com taxa", é a não conferida e não antecipada, tenha caído ou não (a caixa do "Antecipar" continua só com parcela futura);
+  - a taxa vazia é recusada pela tela: a pessoa digita 0 de propósito;
+  - a corrida perdida responde "Esta venda não tem parcela de cartão a receber."; o conflito esgotado com a venda ainda aberta responde "Outra pessoa mexeu nesta venda ao mesmo tempo. Recarregue e tente de novo.", no rodapé.
+- **Servidor:**
+  - o conflito esgotado com a venda ainda aberta não tem teste (exigiria forçar erro de serialização repetido);
+  - a recusa do mês fechado por causa da data antiga de uma parcela aparece no campo "Data do recebimento", porque a tela não tem campo de parcelas;
+  - uma taxa com fração de centavo (0,004) arredonda para zero sem recusa (a tela só aceita centavos);
+  - a `m213` lê o dia de hoje pelo relógio e tem um check aninhado difícil de ler.
+- **Tela e Manual:**
+  - o campo "Data do recebimento" não tem `max`;
+  - não há figura do Manual da lista de cartões.
+- **Ambiente:** no seed local, outro cenário deixa "Cielo" e "Mercado Pago" ligadas, e o roteiro `emporio-cartoes` reprova até desligá-las.
+- **Não visto por olho humano:** o painel do "Recebido com taxa" no celular e no tema escuro, e o texto novo do Manual.
+
 ### 5.56 Empório, ajustes do financeiro Onda 5a: o que ficou para depois
 
 Triados em 08/12/2026. Plano
