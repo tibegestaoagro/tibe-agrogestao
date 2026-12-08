@@ -207,6 +207,27 @@ export function ParteDeDinheiro() {
         </Chamada>
       </Tarefa>
 
+      <Subtitulo id="recebido-com-taxa">Recebido com taxa</Subtitulo>
+      <Tarefa
+        paraQueServe="Registrar de uma vez a venda no cartão que a maquininha antecipou e pagou com as parcelas juntas, com a taxa da antecipação que ela descontou."
+        passos={[
+          <>Em <strong>A receber</strong>, aba <strong>Cartões</strong>, clique em <strong>Recebido com taxa</strong> na célula da venda, em qualquer parcela ainda aberta dela. Use quando a maquininha antecipou e pagou as parcelas da venda juntas.</>,
+          <>O painel mostra a <strong>Venda nº</strong>, todas as parcelas abertas dela (mesmo que a lista esteja filtrada) e o total líquido. Confira a <strong>Data do recebimento</strong> e digite a <strong>Taxa da antecipação (R$)</strong>: o que a maquininha descontou. Sem taxa, digite 0.</>,
+          <>Veja a prévia <strong>Fica recebido</strong>: o líquido das parcelas menos a taxa. Clique em gravar. As parcelas ficam conferidas pela antecipação, o dinheiro entra na conta e a taxa vira a despesa <strong>Taxa de antecipação</strong>, que aparece no resultado, na linha da antecipação.</>,
+          <>Para voltar atrás, use o <strong>Desfazer</strong> da operação em <strong>Antecipações</strong>: as parcelas voltam a abertas e a despesa é cancelada.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“A taxa não pode ser igual ou maior que o líquido das parcelas”",
+            fazer: "Confira o valor digitado: a taxa é só o que a maquininha descontou, não o total recebido.",
+          },
+          {
+            quando: "“As parcelas desta venda caem em contas diferentes”",
+            fazer: "Antecipe pela lista do A receber, marcando as parcelas de cada conta.",
+          },
+        ]}
+      />
+
       <Subtitulo>Conferir o cartão</Subtitulo>
       <Tarefa
         paraQueServe="Dizer quanto do cartão caiu de fato na conta, para o saldo, o custo do cartão e o resultado baterem com o extrato da adquirente."
