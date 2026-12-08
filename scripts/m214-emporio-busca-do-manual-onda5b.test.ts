@@ -24,6 +24,7 @@ for (const termo of ["taxa da antecipação", "taxa da antecipacao", "recebido c
   check(`"${termo}" não traz tudo`, s.length < PARTES_DO_EMPORIO.length, s.join(","));
 }
 
+check(`"antecipação" sozinha traz dinheiro`, slugs("antecipação").includes("dinheiro"), slugs("antecipação").join(","));
 check("xyzw não traz nenhuma", slugs("xyzw").length === 0);
 check("as palavras da Onda 5a continuam: maquininha acha vender", slugs("maquininha").includes("vender"));
 check("as palavras da Onda 3 continuam: arquivar acha a-pagar", slugs("arquivar").includes("a-pagar"));

@@ -211,9 +211,9 @@ export function ParteDeDinheiro() {
       <Tarefa
         paraQueServe="Registrar de uma vez a venda no cartão que a maquininha antecipou e pagou com as parcelas juntas, com a taxa da antecipação que ela descontou."
         passos={[
-          <>Em <strong>A receber</strong>, aba <strong>Cartões</strong>, clique em <strong>Recebido com taxa</strong> na célula da venda, em qualquer parcela ainda aberta dela. Use quando a maquininha antecipou e pagou as parcelas da venda juntas.</>,
+          <>Em <strong>A receber</strong>, aba <strong>Cartões</strong>, clique em <strong>Recebido com taxa</strong> na célula da venda, em qualquer parcela ainda aberta dela. O botão aparece em toda parcela da venda ainda não conferida e não antecipada, inclusive a que já caiu e espera conferência. Use quando a maquininha antecipou e pagou as parcelas da venda juntas.</>,
           <>O painel mostra a <strong>Venda nº</strong>, todas as parcelas abertas dela (mesmo que a lista esteja filtrada) e o total líquido. Confira a <strong>Data do recebimento</strong> e digite a <strong>Taxa da antecipação (R$)</strong>: o que a maquininha descontou. Sem taxa, digite 0.</>,
-          <>Veja a prévia <strong>Fica recebido</strong>: o líquido das parcelas menos a taxa. Clique em gravar. As parcelas ficam conferidas pela antecipação, o dinheiro entra na conta e a taxa vira a despesa <strong>Taxa de antecipação</strong>, que aparece no resultado, na linha da antecipação.</>,
+          <>Veja a prévia <strong>Fica recebido</strong>: o líquido das parcelas menos a taxa. Clique em <strong>Registrar recebimento</strong>. As parcelas ficam conferidas pela antecipação, o dinheiro entra na conta e a taxa vira a despesa <strong>Taxa de antecipação</strong>, que aparece no resultado, na linha da antecipação.</>,
           <>Para voltar atrás, use o <strong>Desfazer</strong> da operação em <strong>Antecipações</strong>: as parcelas voltam a abertas e a despesa é cancelada.</>,
         ]}
         problemas={[

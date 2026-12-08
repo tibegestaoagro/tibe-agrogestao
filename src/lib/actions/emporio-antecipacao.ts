@@ -5,6 +5,7 @@ import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
+import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
 import { exigirUma } from "@/lib/emporio/papel";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { cruzarLojas } from "@/lib/actions/emporio-empresas";
@@ -291,7 +292,7 @@ async function executarAntecipacao(
         // As parcelas são lidas aqui, dentro da transação serializável: dois recebimentos juntos não pegam as mesmas.
         parcelas = await tx.cardReceivable.findMany({ where: { sale_id: venda.id, canceled_at: null, reconciled_at: null, anticipation_id: null } });
         if (parcelas.length === 0) throw new AbortarAntecipacao(SEM_PARCELA());
-        const diaDaVenda = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(v.sold_at);
+        const diaDaVenda = diaIsoEmBrasilia(v.sold_at);
         if (diaDe(dia) < diaDaVenda) {
           throw new AbortarAntecipacao(fail("VALIDATION_ERROR", "A data do recebimento não pode ser antes da venda.", 422, "received_on"));
         }
@@ -454,8 +455,15 @@ async function executarAntecipacao(
     return row ? ok(viewDaOperacao(row)) : NAO_ACHADA();
   } catch (err) {
     if (err instanceof AbortarAntecipacao) return err.recusa;
-    // Dois recebimentos juntos que esgotam as tentativas: o que perdeu vê a venda sem parcela aberta.
-    if (venda && isSerializableConflict(err)) return SEM_PARCELA();
+    // Conflito esgotado: só é "sem parcela" se outro recebimento levou as parcelas; senão a venda ainda está aberta.
+    if (venda && isSerializableConflict(err)) {
+      const aindaAberta = await db.cardReceivable.findFirst({
+        where: { sale_id: venda.id, canceled_at: null, reconciled_at: null, anticipation_id: null },
+        select: { id: true },
+      });
+      if (!aindaAberta) return SEM_PARCELA();
+      return fail("RECEIVE_CONFLICT", "Outra pessoa mexeu nesta venda ao mesmo tempo. Recarregue e tente de novo.", 409);
+    }
     throw err;
   }
 }
