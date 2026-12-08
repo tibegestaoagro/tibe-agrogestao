@@ -595,6 +595,7 @@ async function leituraFinanceiraDoCliente(
       establishment_id: p.sale.establishment_id,
       establishment_name: p.sale.establishment.name,
       amount: Number(p.amount),
+      entry_amount: Number(p.amount),
       scheduled: false,
     })),
     ...fiados.map((m): RecebimentoView => {
@@ -610,6 +611,7 @@ async function leituraFinanceiraDoCliente(
         establishment_id: e?.establishment_id ?? null,
         establishment_name: e?.establishment?.name ?? null,
         amount: Number(m.amount),
+        entry_amount: Number(m.amount),
         scheduled: agendado(m.occurred_at),
         payment_id: m.financial_payment?.id,
         reversible: m.financial_payment
@@ -636,6 +638,7 @@ async function leituraFinanceiraDoCliente(
         establishment_name: e?.establishment?.name ?? null,
         // Linha negativa, como a devolução: a lista soma o mesmo que o cartão Recebido.
         amount: -Number(m.amount),
+        entry_amount: -Number(m.amount),
         scheduled: agendado(m.occurred_at),
         reason: m.notes,
       };
@@ -653,6 +656,7 @@ async function leituraFinanceiraDoCliente(
         establishment_id: b.establishment_id,
         establishment_name: b.establishment.name,
         amount: Number(b.paid_amount ?? b.amount),
+        entry_amount: Number(b.paid_amount ?? b.amount),
         // O dia em que o dinheiro caiu (`paid_on`, o mesmo da linha) decide; `paid_at` é o instante do registro.
         scheduled: b.paid_on ? b.paid_on.getTime() > hoje.getTime() : agendado(b.paid_at),
       })),
@@ -667,6 +671,7 @@ async function leituraFinanceiraDoCliente(
       establishment_id: c.establishment_id,
       establishment_name: c.establishment.name,
       amount: Number(c.amount),
+      entry_amount: Number(c.amount),
       check_status: c.status,
       scheduled: c.status === "compensado" && agendado(c.cleared_at),
     })),
@@ -683,6 +688,7 @@ async function leituraFinanceiraDoCliente(
       establishment_name: d.sale.establishment.name,
       // O cliente recebe o item mais a parte do crédito do franqueado (Q379): é isso que sai do Recebido.
       amount: -(centavos(Number(d.amount)) + centavos(Number(d.franchisee_credit))) / 100,
+      entry_amount: -(centavos(Number(d.amount)) + centavos(Number(d.franchisee_credit))) / 100,
       scheduled: false,
     })),
   ];

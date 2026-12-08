@@ -4,6 +4,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { exigir, exigirUma } from "@/lib/emporio/papel";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { normalizar } from "@/lib/emporio/dinheiro-telas";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
 import { dataCalendario, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
 import { conferirPeriodo, type Faixa, type Periodo } from "@/lib/emporio/periodo";
@@ -145,6 +146,8 @@ export type RecebimentoView = {
   establishment_id: string | null;
   establishment_name: string | null;
   amount: number;
+  /** C163: o valor original do que foi recebido (título, cheque, boleto); onde não há conta distinta, é o próprio `amount`. */
+  entry_amount: number;
   /** Só no cheque: a situação dele. */
   check_status?: string;
   /** 2b-2 (aditivo): só no "Recebido no período": a linha é a entrada de um lançamento direto, e `entry_id` é o título dele (para estornar). */
@@ -539,12 +542,22 @@ export async function lerResumoHojeAction(
 export async function listarContasAReceberAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { establishment_id?: string; de?: string; ate?: string; lojas?: Set<string> | null } = {},
+  opts: {
+    establishment_id?: string;
+    de?: string;
+    ate?: string;
+    lojas?: Set<string> | null;
+    /** C163: filtra `received_items` pelo nome do cliente ou de Outros ("contém", sem acento nem caixa). `summary` não muda. */
+    quem?: string;
+    /** C163: filtra `received_items` por este cliente, exato. */
+    customer_id?: string;
+  } = {},
 ): Promise<
   ActionResult<
     AReceberView & {
       summary: ResumoAReceber;
       received_items: RecebimentoView[];
+      received_filtered_total: number;
       /** 4c-2 (C88, aditivo): as baixas de encontro de contas do período, que dizem o número do encontro e ficam fora de `received`. */
       offset_items: BaixaDeEncontroView[];
       period: Periodo;
@@ -643,9 +656,15 @@ export async function listarContasAReceberAction(
     },
   };
 
+  const termo = normalizar(typeof opts?.quem === "string" ? opts.quem : "");
+  const cliente = typeof opts?.customer_id === "string" && opts.customer_id ? opts.customer_id : null;
+  const filtrados = recebidos.filter(
+    (r) => (termo === "" || normalizar(r.customer_name ?? "").includes(termo)) && (cliente === null || r.customer_id === cliente),
+  );
   return ok({
     summary,
-    received_items: recebidos,
+    received_items: filtrados,
+    received_filtered_total: filtrados.reduce((s, r) => s + centavos(r.amount), 0) / 100,
     offset_items: await baixasDeEncontroNoPeriodo(db, lojas, periodo.data),
     period: periodo.data,
     fiado: fiado.data,
@@ -794,7 +813,7 @@ async function recebidosNoPeriodo(
       include: {
         sale: { select: { number: true } },
         financial_payment: {
-          select: { entry: { select: { emporio_customer_id: true, establishment_id: true, emporio_customer: nome, establishment: nome } } },
+          select: { entry: { select: { amount: true, emporio_customer_id: true, establishment_id: true, emporio_other_name: true, emporio_customer: nome, establishment: nome } } },
         },
       },
     }),
@@ -838,12 +857,13 @@ async function recebidosNoPeriodo(
         kind: "fiado",
         occurred_on: dia(inicioDoDiaEmSaoPaulo(m.occurred_at)),
         customer_id: e?.emporio_customer_id ?? null,
-        customer_name: e?.emporio_customer?.name ?? null,
+        customer_name: e?.emporio_customer?.name ?? e?.emporio_other_name ?? null,
         sale_id: m.sale_id,
         sale_number: m.sale?.number ?? null,
         establishment_id: e?.establishment_id ?? null,
         establishment_name: e?.establishment?.name ?? null,
         amount: decToNum(m.amount) ?? 0,
+        entry_amount: decToNum(e?.amount) ?? decToNum(m.amount) ?? 0,
       };
     }),
     ...diretos.map((m): RecebimentoView => {
@@ -860,6 +880,7 @@ async function recebidosNoPeriodo(
         establishment_id: e?.establishment_id ?? null,
         establishment_name: e?.establishment?.name ?? null,
         amount: decToNum(m.amount) ?? 0,
+        entry_amount: decToNum(m.amount) ?? 0,
         direct: true,
         entry_id: m.financial_payment?.entry_id,
       };
@@ -875,6 +896,7 @@ async function recebidosNoPeriodo(
       establishment_id: c.establishment_id,
       establishment_name: c.establishment.name,
       amount: decToNum(c.amount) ?? 0,
+      entry_amount: decToNum(c.amount) ?? 0,
       check_status: c.status,
     })),
     ...boletos.map((b): RecebimentoView => ({
@@ -888,6 +910,7 @@ async function recebidosNoPeriodo(
       establishment_id: b.establishment_id,
       establishment_name: b.establishment.name,
       amount: decToNum(b.paid_amount ?? b.amount) ?? 0,
+      entry_amount: decToNum(b.amount) ?? 0,
     })),
     ...cartoes.map((p): RecebimentoView => ({
       id: p.id,
@@ -900,6 +923,7 @@ async function recebidosNoPeriodo(
       establishment_id: p.establishment_id,
       establishment_name: p.establishment.name,
       amount: decToNum(p.effective_net) ?? 0,
+      entry_amount: decToNum(p.effective_net) ?? 0,
     })),
   ];
   return linhas.sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.id.localeCompare(a.id));

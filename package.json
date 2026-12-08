@@ -183,6 +183,7 @@
     "test:m198": "tsx scripts/m198-emporio-busca-do-manual.test.ts",
     "test:m199": "tsx scripts/m199-emporio-destinatario-obrigatorio.test.ts",
     "test:m200": "tsx scripts/m200-emporio-mudar-destinatario.test.ts",
+    "test:m201": "tsx scripts/m201-emporio-consulta-pagos-recebidos.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

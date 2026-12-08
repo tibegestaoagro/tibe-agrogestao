@@ -48,6 +48,7 @@ import {
 import { conferirEncargosDaBaixa, type ConferenciaDeEncargos } from "@/lib/actions/emporio-encargos";
 import { diaIsoEmBrasilia, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { normalizar } from "@/lib/emporio/dinheiro-telas";
 import { conferirPeriodo, type Faixa, type Periodo } from "@/lib/emporio/periodo";
 import { CATEGORIAS_RESERVADAS } from "@/lib/emporio/vendeu-pagou";
 import { faturamentoLiquidoDoMes } from "@/lib/emporio/faturamento";
@@ -2718,6 +2719,10 @@ export type PagamentoView = {
   source_label: string;
   establishment_name: string | null;
   amount: number;
+  /** C163: o valor da conta (`amount` da `ContaAPagarView`), ao lado do valor desta baixa. */
+  entry_amount: number;
+  /** C163: quem recebeu (fornecedor ou o nome de Outros); nulo só quando a conta não tem destinatário. */
+  payee_name: string | null;
   /** 2b-2 (aditivo): o título é um lançamento direto (selo e Estornar próprio na tela). */
   direct: boolean;
   /** 4c-2 (aditivo): o número do encontro de contas da baixa (ou do estorno dela); fica fora do total pago. */
@@ -2732,8 +2737,17 @@ export type PagamentoView = {
 export async function resumoDoAPagarAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { establishment_id?: string; de?: string; ate?: string; lojas?: Set<string> | null } = {},
-): Promise<ActionResult<{ summary: ResumoAPagar; paid_items: PagamentoView[]; period: Periodo }>> {
+  opts: {
+    establishment_id?: string;
+    de?: string;
+    ate?: string;
+    lojas?: Set<string> | null;
+    /** C163: filtra `paid_items` pelo nome de quem recebeu ("contém", sem acento nem caixa). `summary` não muda. */
+    quem?: string;
+    /** C163: filtra `paid_items` por este fornecedor, exato. */
+    supplier_id?: string;
+  } = {},
+): Promise<ActionResult<{ summary: ResumoAPagar; paid_items: PagamentoView[]; paid_filtered_total: number; period: Periodo }>> {
   const hoje = hojeEmBrasilia();
   const periodo = conferirPeriodo(opts?.de, opts?.ate, hoje);
   const lojaId = idOuNulo(opts?.establishment_id) ?? undefined;
@@ -2837,9 +2851,16 @@ export async function resumoDoAPagarAction(
           : "Sem saída de caixa registrada"),
       establishment_name: v.establishment_name,
       amount: dinheiroDoPagamento(p),
+      entry_amount: v.amount,
+      payee_name: nomeDoDestinatario(p.entry),
       direct: p.entry.emporio_direct === true,
     };
   });
+  const termo = normalizar(typeof opts?.quem === "string" ? opts.quem : "");
+  const fornecedor = typeof opts?.supplier_id === "string" && opts.supplier_id ? opts.supplier_id : null;
+  const filtrados = paid_items.filter(
+    (i) => (termo === "" || normalizar(i.payee_name ?? "").includes(termo)) && (fornecedor === null || i.supplier_id === fornecedor),
+  );
   // O lançamento direto aparece na lista, mas não é conta prevista: fica fora do total e do % do previsto, como na A receber.
   // 4c-2 (C88): a baixa de encontro de contas aparece na lista mas não é dinheiro que saiu: fica fora do total e da contagem.
   const pagosDoPrevisto = paid_items.filter((i) => !i.direct && (i.offset_number ?? null) === null);
@@ -2860,7 +2881,8 @@ export async function resumoDoAPagarAction(
         direct: { total: diretoCent / 100, count: diretosDoPeriodo.length },
       },
     },
-    paid_items,
+    paid_items: filtrados,
+    paid_filtered_total: filtrados.reduce((s, i) => s + centavos(i.amount), 0) / 100,
     period: periodo.data,
   });
 }
