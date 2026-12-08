@@ -24,6 +24,7 @@ import {
   saldoDaGaveta,
   saldoDaGerencia,
   saldosDasContas,
+  agendadosDasContas,
   type BoletoView,
   type ChequeView,
   type FiadoClienteView,
@@ -64,6 +65,8 @@ export type PosicaoView = {
   name: string;
   establishment_id: string | null;
   balance: number;
+  /** C171: o saldo mais o que já está lançado com data futura e as parcelas do cartão que ainda vão cair. Só conta bancária; nulo na gaveta e na gerência. */
+  balance_with_scheduled: number | null;
 };
 
 export type HojeView = {
@@ -256,6 +259,10 @@ export type ExtratoView = {
   lines: ExtratoLinhaView[];
   /** Só conta: os movimentos com data depois de hoje (Agendado). Ficam fora de `lines` e do saldo corrido; entram sozinhos quando o dia chega. */
   scheduled: ExtratoLinhaView[];
+  /** C171, só conta (nulo nos outros lugares): o saldo de hoje mais TODOS os agendados, independente do período do extrato. */
+  balance_with_scheduled: number | null;
+  /** C171, só conta (vazio nos outros lugares): as parcelas de cartão futuras dentro do período, uma linha por dia. `amount` soma o `effective_net`. */
+  scheduled_card: { date: string; count: number; amount: number }[];
   closing_balance: number;
   /** Linhas de conta sem carimbo no período e a soma dos valores absolutos, antes do filtro `apenas_sem_carimbo`. */
   unreconciled_count: number;
@@ -354,7 +361,7 @@ export const ROTULO_ORIGEM: Record<string, string> = {
  */
 export async function lerPosicoes(
   db: TenantPrismaClient,
-  opts: { lojaId?: string; visiveis?: Set<string> | null; comContas: boolean; contas?: Set<string> | null },
+  opts: { lojaId?: string; visiveis?: Set<string> | null; comContas: boolean; contas?: Set<string> | null; agora?: Date },
 ): Promise<PosicaoView[]> {
   const { lojaId, visiveis } = opts;
   const lojas = await db.establishment.findMany({
@@ -367,14 +374,23 @@ export async function lerPosicoes(
   });
   const positions: PosicaoView[] = [];
   for (const l of lojas) {
-    positions.push({ kind: "gaveta", id: l.id, name: l.name, establishment_id: l.id, balance: (await saldoDaGaveta(db, l.id)) / 100 });
-    positions.push({ kind: "gerencia", id: l.id, name: l.name, establishment_id: l.id, balance: (await saldoDaGerencia(db, l.id)) / 100 });
+    positions.push({ kind: "gaveta", id: l.id, name: l.name, establishment_id: l.id, balance: (await saldoDaGaveta(db, l.id)) / 100, balance_with_scheduled: null });
+    positions.push({ kind: "gerencia", id: l.id, name: l.name, establishment_id: l.id, balance: (await saldoDaGerencia(db, l.id)) / 100, balance_with_scheduled: null });
   }
   if (opts.comContas) {
     const contas = await db.bankAccount.findMany({ where: { archived_at: null, ...(opts.contas ? { id: { in: [...opts.contas] } } : {}) }, select: { id: true, name: true }, orderBy: { name: "asc" } });
-    const saldos = await saldosDasContas(db);
+    const saldos = await saldosDasContas(db, opts.agora);
+    const agendados = await agendadosDasContas(db, opts.agora);
     for (const c of contas) {
-      positions.push({ kind: "conta", id: c.id, name: c.name, establishment_id: null, balance: (saldos.get(c.id) ?? 0) / 100 });
+      const saldo = saldos.get(c.id) ?? 0;
+      positions.push({
+        kind: "conta",
+        id: c.id,
+        name: c.name,
+        establishment_id: null,
+        balance: saldo / 100,
+        balance_with_scheduled: (saldo + (agendados.get(c.id) ?? 0)) / 100,
+      });
     }
   }
   return positions;
@@ -1431,12 +1447,30 @@ async function calcularExtratoDoLugar(
     });
   }
 
+  // C171: só conta. O saldo com agendados não depende do período; as parcelas futuras do cartão aparecem só dentro dele.
+  let saldoComAgendados: number | null = null;
+  const cartaoAgendado: ExtratoView["scheduled_card"] = [];
+  if (conta) {
+    const saldoDeHoje = (await saldosDasContas(db, agora)).get(conta.id) ?? 0;
+    saldoComAgendados = (saldoDeHoje + ((await agendadosDasContas(db, agora)).get(conta.id) ?? 0)) / 100;
+    const porDia = await db.cardReceivable.groupBy({
+      by: ["effective_on"],
+      where: { bank_account_id: conta.id, canceled_at: null, effective_on: { gt: hojeDia, gte: deDia, lte: ateDia } },
+      _count: { _all: true },
+      _sum: { effective_net: true },
+      orderBy: { effective_on: "asc" },
+    });
+    for (const g of porDia) cartaoAgendado.push({ date: dia(g.effective_on), count: g._count._all, amount: centavos(decToNum(g._sum.effective_net) ?? 0) / 100 });
+  }
+
   const view: ExtratoView = {
     place: lugar,
     account: conta ? { id: conta.id, name: conta.name, bank: conta.bank } : null,
     opening_balance: abertura / 100,
     lines: linhas,
     scheduled: agendados.map(linhaDoMovimento),
+    balance_with_scheduled: saldoComAgendados,
+    scheduled_card: cartaoAgendado,
     closing_balance: (abertura + variacao) / 100,
     unreconciled_count: semCarimbo.length,
     unreconciled_total: semCarimbo.reduce((s, l) => s + centavos(Math.abs(l.amount)), 0) / 100,

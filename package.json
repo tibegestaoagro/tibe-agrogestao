@@ -186,6 +186,7 @@
     "test:m201": "tsx scripts/m201-emporio-consulta-pagos-recebidos.test.ts",
     "test:m202": "tsx scripts/m202-emporio-busca-do-manual-onda2.test.ts",
     "test:m203": "tsx scripts/m203-emporio-arquivar-conta.test.ts",
+    "test:m204": "tsx scripts/m204-emporio-saldo-com-agendados.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",
