@@ -1304,6 +1304,7 @@ model BankAccount {
   cash_movements      CashMovement[]
   franchisee_payments EmporioFranchiseePayment[]
   bank_limits         EmporioBankLimit[]
+  cash_handovers      CashHandover[]     @relation("CashHandoverBankAccount")
 
   @@unique([tenant_id, name])
   @@index([tenant_id])
@@ -1948,8 +1949,14 @@ model CashTransfer {
   reversed_by_user_id    String?
   /// Entrega 4a (R3): a chave do estorno, para a repetição devolver o mesmo resultado.
   reversed_operation_key String?
+  /// Onda 4 (C176): o caixa (gaveta) de origem e de destino da transferência
+  /// entre gavetas. A gaveta continua sendo um dos três lugares dos CHECKs.
+  from_cash_register_id  String?
+  to_cash_register_id    String?
 
   tenant                 Tenant           @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  from_cash_register     CashRegister?    @relation("CashTransferFromRegister", fields: [from_cash_register_id], references: [id], onDelete: Restrict)
+  to_cash_register       CashRegister?    @relation("CashTransferToRegister", fields: [to_cash_register_id], references: [id], onDelete: Restrict)
   fee_entry              FinancialEntry?  @relation("CashTransferFeeEntry", fields: [fee_entry_id], references: [id], onDelete: SetNull)
   cash_movements         CashMovement[]
   /// Entrega 4c-1: os títulos espelhados a receber/a pagar desta transferência entre empresas.
@@ -2025,6 +2032,8 @@ model CashRegister {
   handovers      CashHandover[]
   cash_movements CashMovement[]
   cash_counts    CashCount[]
+  transfers_out  CashTransfer[] @relation("CashTransferFromRegister")
+  transfers_in   CashTransfer[] @relation("CashTransferToRegister")
 
   @@unique([tenant_id, establishment_id, number])
 }
@@ -2084,16 +2093,21 @@ model CashHandover {
   received_amount       Decimal?         @db.Decimal(14, 2)
   difference            Decimal?         @db.Decimal(14, 2)
   confirm_notes         String?
+  /// Onda 4 (C176): para onde a sangria vai. Nulo = gerência da loja; preenchido
+  /// = a conta bancária que recebe o dinheiro.
+  bank_account_id       String?
 
   tenant         Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   establishment  Establishment  @relation(fields: [establishment_id], references: [id], onDelete: Cascade)
   cash_register  CashRegister   @relation(fields: [cash_register_id], references: [id], onDelete: Cascade)
   cash_session   CashSession    @relation(fields: [cash_session_id], references: [id], onDelete: Cascade)
+  bank_account   BankAccount?   @relation("CashHandoverBankAccount", fields: [bank_account_id], references: [id], onDelete: Restrict)
   cash_movements CashMovement[]
 
   @@unique([tenant_id, operation_key])
   @@unique([tenant_id, confirm_operation_key])
   @@index([tenant_id, establishment_id, confirmed_at])
+  @@index([tenant_id, bank_account_id])
 }
 
 /// Módulo 39, Documento Mestre (spec 2026-11-30 §6.1, Q398): a empresa (CNPJ)
