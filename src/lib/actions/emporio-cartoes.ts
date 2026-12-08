@@ -404,7 +404,7 @@ export async function arquivarAdquirenteAction(
     const nova = await runSerializableTenantTransaction(db, async (tx) => {
       await exigirSemTaxaVigente(tx, atual.id);
       await exigirSemFormaLigada(tx, atual.id);
-      const a =await tx.cardAcquirer.update({
+      const a = await tx.cardAcquirer.update({
         where: { id: atual.id },
         data: { archived_at: new Date(), updated_by_user_id: ator.id },
         include: INCLUDE_ADQUIRENTE,
