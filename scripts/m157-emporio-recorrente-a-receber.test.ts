@@ -150,8 +150,8 @@ async function main() {
       check("a ocorrência liga a conta ao modelo", oc.every((o: Dado) => o.template_id === base && o.financial_entry_id === o.financial_entry.id));
       const view = dado<Dado[]>(await Dp.listarDespesasFixasAction(A.db, A.ator)).find((v: Dado) => v.id === base);
       check("a lista de despesas fixas mostra o tipo e o devedor", view?.kind === "receber" && view?.customer_id === A.cliente.id && view?.customer_name === A.cliente.name, j(view));
-      const pagar = dado<Dado>(await Dp.criarDespesaFixaAction(A.db, A.ator, { name: `Luz ${stamp}`, amount: 100, due_day: 5, split_kind: "area" }));
-      check("sem kind, o modelo segue sendo a pagar (compatível)", pagar.kind === "pagar" && pagar.customer_id === null && pagar.other_name === null);
+      const pagar = dado<Dado>(await Dp.criarDespesaFixaAction(A.db, A.ator, { name: `Luz ${stamp}`, amount: 100, due_day: 5, split_kind: "area", other_name: "Fornecedor de teste" }));
+      check("sem kind, o modelo segue sendo a pagar (compatível)", pagar.kind === "pagar" && pagar.customer_id === null && pagar.other_name === "Fornecedor de teste");
       const contasAPagar = dado<Dado>(await Dp.listarContasAPagarAction(A.db, A.ator, {}));
       const lista: Dado[] = Array.isArray(contasAPagar) ? contasAPagar : (contasAPagar.entries ?? contasAPagar.items ?? []);
       check("a conta a receber não aparece em A pagar", !lista.some((c: Dado) => oc.some((o: Dado) => o.financial_entry_id === c.entry_id)), String(lista.length));
@@ -199,7 +199,7 @@ async function main() {
       check("subcentro_de_receita_obrigatorio: sem subcentro, 422 no campo cost_center_id", !semCentro.ok && semCentro.status === 422 && semCentro.field === "cost_center_id", j(semCentro));
       const centroDeDespesa = await tenta({ customer_id: A.cliente.id, cost_center_id: A.despesa });
       check("com subcentro de despesa: recusa (TYPE_MISMATCH) no campo cost_center_id", !centroDeDespesa.ok && centroDeDespesa.code === "TYPE_MISMATCH" && centroDeDespesa.field === "cost_center_id", j(centroDeDespesa));
-      const pagarComReceita = (await Dp.criarDespesaFixaAction(A.db, A.ator, { name: `Pagar2 ${stamp}`, amount: 100, due_day: 5, split_kind: "area", cost_center_id: A.receita })) as Dado;
+      const pagarComReceita = (await Dp.criarDespesaFixaAction(A.db, A.ator, { name: `Pagar2 ${stamp}`, amount: 100, due_day: 5, split_kind: "area", cost_center_id: A.receita, other_name: "Fornecedor de teste" })) as Dado;
       check("despesa a pagar com subcentro de receita: recusa (TYPE_MISMATCH) no campo cost_center_id", !pagarComReceita.ok && pagarComReceita.code === "TYPE_MISMATCH" && pagarComReceita.field === "cost_center_id", j(pagarComReceita));
       const n1 = await P.fixedExpenseTemplate.count({ where: { tenant_id: A.t.id } });
       check("as recusas não deixaram modelo nenhum", n1 === n0, `${n0} -> ${n1}`);

@@ -144,7 +144,7 @@ async function main() {
       description: `Lançamento ${seq}`, cost_center_id: receita, place: { bank_account_id: B1 }, ...extra,
     });
     const entrada = (extra: Dado = {}) => Ld.lancarDiretoAction(db, ator, base(extra));
-    const saida = (extra: Dado = {}) => Ld.lancarDiretoAction(db, ator, base({ nature: "saida", cost_center_id: despesa, ...extra }));
+    const saida = (extra: Dado = {}) => Ld.lancarDiretoAction(db, ator, base({ nature: "saida", cost_center_id: despesa, other_name: "Fornecedor de teste", ...extra }));
     const dado = <T>(r: { ok: boolean } & Dado): T => {
       if (!r.ok) throw new Error(`esperava ok: ${j(r)}`);
       return r.data as T;
@@ -248,6 +248,7 @@ async function main() {
     // ------------------------------------------------------------------ Seção 3
     console.log("\nSeção 3: fora de A pagar e de A receber");
     const normal = dado<Dado>(await Dp.criarContaAvulsaAction(db, ator, {
+      emporio_other_name: "Fornecedor de teste",
       establishment_id: loja.id, description: "Conta comum M145", amount: 30, due_date: mais(5), status: "pending", cost_center_id: despesa,
     } as Dado));
     const aPagar = await Dp.listarContasAPagarAction(db, ator, { status: "all" });
@@ -375,6 +376,7 @@ async function main() {
     check("e não gravou nada: mesmos lançamentos, liquidações e saldo", (await diretos()) === nDepois1 && (await liquidacoes()) === lDepois1 && (await saldoConta(B1)) === bRep);
     const chaveDaCompra = chave("liq");
     const paga = await Dp.criarContaAvulsaAction(db, ator, {
+      emporio_other_name: "Fornecedor de teste",
       establishment_id: loja.id, description: "Paga comum", amount: 5, due_date: hoje, status: "paid", cost_center_id: despesa, paid_at: new Date(), from: { bank_account_id: B1 },
     } as Dado);
     check("controle: a conta avulsa comum paga segue funcionando como antes (não é direta)", paga.ok && !(await prisma.financialEntry.findUnique({ where: { id: (paga as Dado).data.entry.entry_id } }))?.emporio_direct, j(paga));
@@ -393,7 +395,7 @@ async function main() {
     const rota2 = await chamar(tok, R.lancar, "emporio/direct-entries", corpoRota);
     const rota3 = await chamar(tok, R.lancar, "emporio/direct-entries", corpoRota);
     check("rota POST: a chave repetida devolve 200 com o mesmo lançamento", rota2.status === 201 && rota3.status === 200 && rota3.corpo.data?.entry_id === rota2.corpo.data?.entry_id, `${rota2.status} ${rota3.status}`);
-    const rotaSaldo = await chamar(tok, R.lancar, "emporio/direct-entries", { ...corpoRota, operation_key: chave("rota3"), nature: "saida", cost_center_id: despesa, place: { bank_account_id: B0 }, amount: 9999 });
+    const rotaSaldo = await chamar(tok, R.lancar, "emporio/direct-entries", { ...corpoRota, operation_key: chave("rota3"), nature: "saida", cost_center_id: despesa, other_name: "Fornecedor de teste", place: { bank_account_id: B0 }, amount: 9999 });
     check("rota POST: SALDO_NEGATIVO_CONFIRMAR chega com details e field place", erroDe(rotaSaldo, 409, "place", "SALDO_NEGATIVO_CONFIRMAR") && rotaSaldo.corpo.error?.details?.saldo_resultante !== undefined, `${rotaSaldo.status} ${j(rotaSaldo.corpo)}`);
     const rotaZod = await chamar(tok, R.lancar, "emporio/direct-entries", { nature: "outra" });
     check("rota POST: corpo inválido sai do Zod com field", rotaZod.status === 422 && !!rotaZod.corpo?.error?.field, `${rotaZod.status} ${j(rotaZod.corpo)}`);

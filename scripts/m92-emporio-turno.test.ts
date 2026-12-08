@@ -1022,6 +1022,7 @@ async function secao4(): Promise<Dado> {
   });
   check("troca: devolve 10, leva 5, a diferença de 5 volta em dinheiro", troca.ok, j(troca));
   const fixa = await Desp.criarDespesaFixaAction(db, owner, {
+    other_name: "Fornecedor de teste",
     name: `M92 s4 Luz ${stamp}`, category: "Energia", amount: 15, due_day: 10, split_kind: "percentual", splits: [{ establishment_id: L2, value: 100 }],
   });
   if (!fixa.ok) throw new Error(j(fixa));
@@ -1121,6 +1122,7 @@ async function secao4(): Promise<Dado> {
   const s1 = await Caixa.saldoDoCaixa(db, r1);
   const valorDesp = s1 / 100 + 1;
   const fixaL1 = await Desp.criarDespesaFixaAction(db, owner, {
+    other_name: "Fornecedor de teste",
     name: `M92 s4 Água ${stamp}`, category: "Água", amount: valorDesp, due_day: 10, split_kind: "percentual", splits: [{ establishment_id: L1, value: 100 }],
   });
   if (!fixaL1.ok) throw new Error(j(fixaL1));

@@ -342,7 +342,7 @@ async function comBanco() {
 
     // ---- Despesa fixa
     const criarFixa = (ator: Ator, o: Dado = {}) =>
-      dd("criarDespesaFixaAction", ator, { name: "M83 Aluguel", category: "Aluguel", amount: 1000, due_day: 10, split_kind: "percentual", starts_on: primeiroDia(mes), splits: [], ...o });
+      dd("criarDespesaFixaAction", ator, { other_name: "Fornecedor de teste", name: "M83 Aluguel", category: "Aluguel", amount: 1000, due_day: 10, split_kind: "percentual", starts_on: primeiroDia(mes), splits: [], ...o });
     const fixaId = (r: R): string => dados(r)?.id ?? "";
     const ocorrencia = (tpl: string, est: string, ym: string) => db.fixedExpenseOccurrence.findFirst({ where: { template_id: tpl, establishment_id: est, period: periodoDb(ym) } });
     const entradaFixa = async (tpl: string, est: string, ym: string) => entrada((await ocorrencia(tpl, est, ym))?.financial_entry_id);
@@ -1084,7 +1084,7 @@ async function comBanco() {
       check("pagar de novo pela rota: 422 em entry_ids", pp2.status === 422 && pp2.json?.error?.field === "entry_ids", `${pp2.status} ${j(pp2.json)}`);
 
       // despesas fixas
-      const corpoFx = { name: "M83 rota fixa", category: "Internet", amount: 40, due_day: 5, split_kind: "valor", starts_on: `${mes}-01`, splits: [{ establishment_id: L7.id, value: 40 }] };
+      const corpoFx = { other_name: "Fornecedor de teste", name: "M83 rota fixa", category: "Internet", amount: 40, due_day: 5, split_kind: "valor", starts_on: `${mes}-01`, splits: [{ establishment_id: L7.id, value: 40 }] };
       const pf = await chamar(tokenOwner, "fixed-expenses", "POST", "fixed-expenses", corpoFx);
       check("POST fixed-expenses: 200 ou 201", ok2xx(pf.status), `${pf.status} ${j(pf.json)}`);
       const tplRota = await db.fixedExpenseTemplate.findFirst({ where: { name: "M83 rota fixa" } });

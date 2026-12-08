@@ -37,11 +37,11 @@ async function main() {
     const gestor = await a.db.user.create({ data: scoped({ name: "Gestor", email: `m107-gestor-${stamp}@teste.local`, password_hash: "teste", role: "OPERADOR", emporio_role: "gestor" }) });
     const atorGestor = { id: gestor.id, role: gestor.role };
     await a.db.userEstablishment.create({ data: scoped({ user_id: gestor.id, establishment_id: a.loja.id }) });
-    const criar = (patch: Partial<Parameters<typeof actions.criarContaAvulsaAction>[2]> = {}) => actions.criarContaAvulsaAction(a.db, a.ator, { cost_center_id: centroA, establishment_id: a.loja.id, description: "Conserto", amount: 100, due_date: new Date("2026-11-20T12:00:00Z"), status: "pending", ...patch });
+    const criar = (patch: Partial<Parameters<typeof actions.criarContaAvulsaAction>[2]> = {}) => actions.criarContaAvulsaAction(a.db, a.ator, { emporio_other_name: "Fornecedor de teste", cost_center_id: centroA, establishment_id: a.loja.id, description: "Conserto", amount: 100, due_date: new Date("2026-11-20T12:00:00Z"), status: "pending", ...patch });
     for (const [field, patch] of [
       ["description", { description: " " }], ["amount", { amount: 0 }], ["amount", { amount: Number.NaN }],
       ["due_date", { due_date: new Date("inválida") }], ["establishment_id", { establishment_id: "" }],
-      ["establishment_id", { establishment_id: b.loja.id }], ["emporio_supplier_id", { emporio_supplier_id: b.fornecedor.id }],
+      ["establishment_id", { establishment_id: b.loja.id }], ["emporio_supplier_id", { emporio_supplier_id: b.fornecedor.id, emporio_other_name: undefined }],
       ["emporio_other_name", { emporio_other_name: " " }], ["emporio_other_name", { emporio_supplier_id: a.fornecedor.id, emporio_other_name: "Prestador" }],
       ["from", { from: { bank_account_id: a.conta.id } }], ["paid_at", { status: "paid" as const }],
     ] as const) {
@@ -50,7 +50,7 @@ async function main() {
       if (!r.ok) assert.equal(r.field, field);
     }
     assert.equal(await a.db.financialEntry.count(), 0, "recusas não criam obrigação");
-    const foraDaLoja = await actions.criarContaAvulsaAction(a.db, atorGestor, { cost_center_id: centroA, establishment_id: loja2.id, description: "Fora", amount: 10, due_date: new Date(), status: "pending" });
+    const foraDaLoja = await actions.criarContaAvulsaAction(a.db, atorGestor, { emporio_other_name: "Fornecedor de teste", cost_center_id: centroA, establishment_id: loja2.id, description: "Fora", amount: 10, due_date: new Date(), status: "pending" });
     assert.ok(!foraDaLoja.ok && foraDaLoja.field === "establishment_id");
     const outraGaveta = await criar({ status: "paid", paid_at: new Date(), from: { establishment_id: loja2.id } });
     assert.ok(!outraGaveta.ok && outraGaveta.field === "from");
@@ -92,7 +92,7 @@ async function main() {
     assert.ok(!semSaldo.ok && semSaldo.code === "SALDO_NEGATIVO_CONFIRMAR"); // Q402 (Entrega 2a): a conta bancária sem saldo pede confirmação, não recusa seca
     assert.equal(await a.db.financialEntry.count(), antes, "falha de pagamento reverte a conta nova");
     await a.db.cashMovement.create({ data: scoped({ bank_account_id: a.conta.id, direction: "entrada", origin: "implantacao", amount: 1000, occurred_at: new Date() }) });
-    const paga = await criar({ status: "paid", paid_at: new Date(), from: { bank_account_id: a.conta.id }, emporio_supplier_id: a.fornecedor.id });
+    const paga = await criar({ status: "paid", paid_at: new Date(), from: { bank_account_id: a.conta.id }, emporio_supplier_id: a.fornecedor.id, emporio_other_name: undefined });
     assert.ok(paga.ok && paga.data.entry.status === "paid" && paga.data.payment?.waiting_approval === false);
     const pendentes = await actions.listarContasAPagarAction(a.db, a.ator);
     assert.ok(pendentes.ok && paga.ok && !pendentes.data.some((e) => e.entry_id === paga.data.entry.entry_id));
@@ -133,21 +133,21 @@ async function main() {
       assert.equal(comFornecedor.data.payment.request.entries[0].supplier_or_category, "Fornecedor");
     }
     // Abaixo do teto da alçada o Gestor paga direto; acima dele, o Dono também.
-    const gestorAbaixo = await actions.criarContaAvulsaAction(a.db, atorGestor, { cost_center_id: centroA, establishment_id: a.loja.id, description: "Abaixo do teto", amount: 30, due_date: new Date(), status: "paid", paid_at: new Date(), from: { bank_account_id: a.conta.id } });
+    const gestorAbaixo = await actions.criarContaAvulsaAction(a.db, atorGestor, { emporio_other_name: "Fornecedor de teste", cost_center_id: centroA, establishment_id: a.loja.id, description: "Abaixo do teto", amount: 30, due_date: new Date(), status: "paid", paid_at: new Date(), from: { bank_account_id: a.conta.id } });
     assert.ok(gestorAbaixo.ok && gestorAbaixo.data.payment?.waiting_approval === false && gestorAbaixo.data.entry.status === "paid", "Gestor abaixo do teto paga direto");
-    const donoAcima = await actions.criarContaAvulsaAction(a.db, a.ator, { cost_center_id: centroA, establishment_id: a.loja.id, description: "Dono acima do teto", amount: 60, due_date: new Date(), status: "paid", paid_at: new Date(), from: { bank_account_id: a.conta.id } });
+    const donoAcima = await actions.criarContaAvulsaAction(a.db, a.ator, { emporio_other_name: "Fornecedor de teste", cost_center_id: centroA, establishment_id: a.loja.id, description: "Dono acima do teto", amount: 60, due_date: new Date(), status: "paid", paid_at: new Date(), from: { bank_account_id: a.conta.id } });
     assert.ok(donoAcima.ok && donoAcima.data.payment?.waiting_approval === false && donoAcima.data.entry.status === "paid", "Dono acima do teto paga direto");
     // Papel sem permissão de mexer nas despesas leva 403 e nada é criado.
     for (const papel of ["vendedor", "caixa"] as const) {
       const u = await a.db.user.create({ data: scoped({ name: papel, email: `m107-${papel}-${stamp}@teste.local`, password_hash: "teste", role: "OPERADOR", emporio_role: papel }) });
       await a.db.userEstablishment.create({ data: scoped({ user_id: u.id, establishment_id: a.loja.id }) });
       const antesPapel = await a.db.financialEntry.count();
-      const negado = await actions.criarContaAvulsaAction(a.db, { id: u.id, role: u.role }, { cost_center_id: centroA, establishment_id: a.loja.id, description: "Sem permissão", amount: 10, due_date: new Date(), status: "pending" });
+      const negado = await actions.criarContaAvulsaAction(a.db, { id: u.id, role: u.role }, { emporio_other_name: "Fornecedor de teste", cost_center_id: centroA, establishment_id: a.loja.id, description: "Sem permissão", amount: 10, due_date: new Date(), status: "pending" });
       assert.ok(!negado.ok && negado.status === 403, `${papel} deve levar 403`);
       assert.equal(await a.db.financialEntry.count(), antesPapel, `${papel} não cria obrigação`);
     }
     // Sem descrição, o pedido de pagamento dá nome próprio à avulsa (e não "Compra sem fornecedor").
-    const semDescricao = await actions.criarContaAvulsaAction(a.db, a.ator, { cost_center_id: centroA, establishment_id: a.loja.id, description: "Será apagada", amount: 70, due_date: new Date(), status: "pending", emporio_supplier_id: a.fornecedor.id });
+    const semDescricao = await actions.criarContaAvulsaAction(a.db, a.ator, { cost_center_id: centroA, establishment_id: a.loja.id, description: "Será apagada", amount: 70, due_date: new Date(), status: "pending", emporio_supplier_id: a.fornecedor.id, emporio_other_name: undefined });
     assert.ok(semDescricao.ok);
     if (semDescricao.ok) {
       await a.db.financialEntry.update({ where: { id: semDescricao.data.entry.entry_id }, data: { emporio_manual_description: null } });
@@ -187,7 +187,7 @@ async function main() {
     const chamarPost = (body: unknown) => withCookie(`${cookie.nome}=${cookie.valor}`, () => rota.POST(new Request("http://localhost/api/v1/emporio/payables", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     })));
-    const corpo = { establishment_id: a.loja.id, cost_center_id: centroA, description: "Conta pela API", amount: 23, due_date: "2026-11-30", status: "pending" };
+    const corpo = { establishment_id: a.loja.id, cost_center_id: centroA, description: "Conta pela API", amount: 23, due_date: "2026-11-30", status: "pending", emporio_other_name: "Fornecedor de teste" };
     const httpCriada = await chamarPost(corpo);
     assert.equal(httpCriada.status, 201);
     const criadaJson = await httpCriada.json();

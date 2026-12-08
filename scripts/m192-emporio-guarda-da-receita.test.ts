@@ -177,6 +177,7 @@ async function main() {
     // Três contas a pagar quitadas no mês passado, ainda aberto: duas com R$ 5 de juros e uma sem encargo (C148).
     const pagarNoMesPassado = async (juros: number) => {
       const av = await Dp.criarContaAvulsaAction(db, dono, {
+        emporio_other_name: "Fornecedor de teste",
         establishment_id: loja, description: `Conta M192 ${(seq += 1)}`, amount: 100, due_date: diaUtc(diaDoMesPassado), status: "pending", cost_center_id: despesa,
       } as Dado);
       if (!av.ok) throw new Error(`conta a pagar de preparo: ${j(av)}`);
@@ -275,6 +276,7 @@ async function main() {
     if (!novoCentro.ok) throw new Error(`centro de preparo: ${j(novoCentro)}`);
     const contaPagaEm = async (due: string, pagoEm: string) => {
       const av = await Dp.criarContaAvulsaAction(db, dono, {
+        emporio_other_name: "Fornecedor de teste",
         establishment_id: loja, description: `Reclassificar M192 ${(seq += 1)}`, amount: 100, due_date: diaUtc(due), status: "pending", cost_center_id: despesa,
       } as Dado);
       if (!av.ok) throw new Error(`conta de preparo: ${j(av)}`);
@@ -301,6 +303,7 @@ async function main() {
     await P.establishment.update({ where: { id: lb.data.id }, data: { area_m2: 100 } });
     const contaAvulsaB = (valor: number, dia: string) =>
       Dp.criarContaAvulsaAction(db, dono, {
+        emporio_other_name: "Fornecedor de teste",
         establishment_id: lb.data.id, description: `Retrato M192 ${(seq += 1)}`, amount: valor, due_date: diaUtc(dia), status: "pending", cost_center_id: despesa,
       } as Dado);
     const antesDoFechamento = await contaAvulsaB(777.77, diaRetrato);

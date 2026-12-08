@@ -199,6 +199,7 @@ async function main() {
   // A conta a pagar nos proximos 30 dias.
   exigir(
     await desp.criarContaAvulsaAction(db, dono, {
+        emporio_other_name: "Fornecedor de teste",
         cost_center_id: await (await import("./_emporio-centro")).centroDeDespesaDeTeste(db),
       establishment_id: lojaB,
       description: `${PREFIXO}Frete avulso`,

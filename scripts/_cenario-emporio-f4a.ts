@@ -129,6 +129,7 @@ async function main() {
   const agora = new Date();
   const inicioDoMes = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), 1));
   exigir(await despesas.criarDespesaFixaAction(db, ator, {
+    other_name: "Fornecedor de teste",
     name: `${PREFIXO}Aluguel`,
     amount: 1000,
     due_day: 10,

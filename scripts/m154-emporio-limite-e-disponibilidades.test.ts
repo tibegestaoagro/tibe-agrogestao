@@ -300,12 +300,12 @@ async function main() {
     check("com a confirmação a transferência segue, mesmo com o limite estourado, e a conta vai a -160", t2.status === 201 && (await saldoConta(cC.id)) === -160, j(t2.corpo));
     const pag1 = await chamar(tok, R.direto, "POST", "emporio/direct-entries", {
       operation_key: chave("n3"), nature: "saida", establishment_id: lojaA.id, occurred_on: hojeStr, amount: 10, description: "Pagamento com limite estourado",
-      cost_center_id: centro, place: { bank_account_id: cC.id },
+      cost_center_id: centro, other_name: "Fornecedor de teste", place: { bank_account_id: cC.id },
     });
     check("pagamento de conta excedida pede só SALDO_NEGATIVO_CONFIRMAR", erroDe(pag1, 409, "amount", "SALDO_NEGATIVO_CONFIRMAR") || erroDe(pag1, 409, undefined, "SALDO_NEGATIVO_CONFIRMAR"), j(pag1.corpo));
     const pag2 = await chamar(tok, R.direto, "POST", "emporio/direct-entries", {
       operation_key: chave("n4"), nature: "saida", establishment_id: lojaA.id, occurred_on: hojeStr, amount: 10, description: "Pagamento com limite estourado",
-      cost_center_id: centro, place: { bank_account_id: cC.id }, confirmar_saldo_negativo: true,
+      cost_center_id: centro, other_name: "Fornecedor de teste", place: { bank_account_id: cC.id }, confirmar_saldo_negativo: true,
     });
     check("com a confirmação o pagamento segue e a conta vai a -170", pag2.status === 201 && (await saldoConta(cC.id)) === -170, j(pag2.corpo));
     const de2 = await disponibilidades();

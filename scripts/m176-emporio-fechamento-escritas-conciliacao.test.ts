@@ -323,6 +323,7 @@ async function main() {
     if (!outro.ok) throw new Error(`centro: ${j(outro)}`);
     const avulsa = async (loja: string, vencimento: string) => {
       const r = await Dp.criarContaAvulsaAction(db, dono, {
+        emporio_other_name: "Fornecedor de teste",
         establishment_id: loja, description: `Conta M176 ${(seq += 1)}`, amount: 100, due_date: diaUtc(vencimento), status: "pending", cost_center_id: despesa,
       } as Dado);
       if (!r.ok) throw new Error(`avulsa: ${j(r)}`);

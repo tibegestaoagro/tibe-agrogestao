@@ -142,6 +142,7 @@ async function main() {
   });
   exigir(
     await desp.criarContaAvulsaAction(db, dono, {
+      emporio_other_name: "Fornecedor de teste",
       cost_center_id: aClassificar,
       establishment_id: loja,
       description: "Fx Conta Paga",
@@ -162,6 +163,7 @@ async function main() {
   ] as const) {
     exigir(
       await desp.criarContaAvulsaAction(db, dono, {
+        emporio_other_name: "Fornecedor de teste",
         cost_center_id: aClassificar,
         establishment_id: loja,
         description: descricao,
@@ -176,6 +178,7 @@ async function main() {
   // A despesa fixa manual: 100% da Alfa Loja. A do mes e paga hoje pelo Alfa Banco 1 (a unica com baixa).
   const internet = exigir(
     await desp.criarDespesaFixaAction(db, dono, {
+      other_name: "Fornecedor de teste",
       name: `${PREFIXO}Internet`,
       amount: 200,
       due_day: 20,

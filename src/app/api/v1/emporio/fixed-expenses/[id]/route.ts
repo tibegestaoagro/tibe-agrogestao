@@ -20,6 +20,7 @@ const schema = z.object({
   // C42: o tipo não muda (a action recusa outro valor em `kind`); o devedor do `receber` pode trocar.
   kind: z.enum(["pagar", "receber"], { error: "Escolha se a despesa é a pagar ou a receber." }).optional(),
   customer_id: z.string().nullish(),
+  supplier_id: z.string().nullish(),
   other_name: z.string().nullish(),
   splits: z
     .array(

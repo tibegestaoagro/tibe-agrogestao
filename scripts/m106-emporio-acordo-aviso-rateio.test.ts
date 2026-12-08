@@ -377,6 +377,7 @@ async function secao2() {
   await (prisma as Dado).emporioSettings.update({ where: { tenant_id: A.tenantId }, data: { payment_approval_limit: 100 } });
   const categoria = `M106 Despesa ${stamp}`;
   const cr = await Dd.criarDespesaFixaAction(A.db, A.owner, {
+    other_name: "Fornecedor de teste",
     name: categoria, category: categoria, amount: 150, due_day: 28, split_kind: "percentual",
     starts_on: meioDia(`${mesCorrente}-01`), splits: [{ establishment_id: A.L1, value: 100 }],
   } as Dado);
@@ -415,7 +416,7 @@ async function secao3() {
   const Cat = await import("@/lib/actions/emporio-catalogo");
   const recalcular = await acao(ESP_DESPESAS, "recalcularMesDaDespesaFixaAction");
   const criar = (nome: string, extra: Dado) =>
-    Dd.criarDespesaFixaAction(A.db, A.owner, { name: nome, category: nome, amount: 1000, due_day: 28, starts_on: meioDia(`${mesCorrente}-01`), ...extra } as Dado);
+    Dd.criarDespesaFixaAction(A.db, A.owner, { other_name: "Fornecedor de teste", name: nome, category: nome, amount: 1000, due_day: 28, starts_on: meioDia(`${mesCorrente}-01`), ...extra } as Dado);
   const ocs = async (tpl: string) => (await A.db.fixedExpenseOccurrence.findMany({ where: { template_id: tpl }, orderBy: { period: "asc" } })) as Dado[];
   /** as entradas do mês corrente que NÃO estão canceladas, por loja */
   async function ativas(tpl: string): Promise<Record<string, { id: string; amount: number }>> {

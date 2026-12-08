@@ -228,7 +228,7 @@ async function main() {
 
   // A despesa por funcionarios: o mes corrente nasce com as lojas de hoje e nenhuma conta paga.
   exigir(
-    await despesas.criarDespesaFixaAction(db, dono, { name: `${PREFIXO}Aluguel`, amount: 1000, due_day: 28, split_kind: "funcionarios" }),
+    await despesas.criarDespesaFixaAction(db, dono, { other_name: "Fornecedor de teste", name: `${PREFIXO}Aluguel`, amount: 1000, due_day: 28, split_kind: "funcionarios" }),
     "despesa Des Aluguel",
   );
 

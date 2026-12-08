@@ -136,6 +136,7 @@ async function main() {
 
   const agora = new Date();
   exigir(await desp.criarDespesaFixaAction(db, ator, {
+    other_name: "Fornecedor de teste",
     name: `${PREFIXO}Aluguel`,
     amount: 2000,
     due_day: 10,

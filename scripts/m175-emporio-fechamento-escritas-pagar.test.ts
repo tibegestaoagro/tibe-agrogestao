@@ -122,6 +122,7 @@ async function main() {
 
     const avulsa = async (loja: string, vencimento: string, valor = 100, extra: Dado = {}) => {
       const r = await Dp.criarContaAvulsaAction(db, dono, {
+        emporio_other_name: extra.emporio_supplier_id ? undefined : "Fornecedor de teste",
         establishment_id: loja, description: `Conta M175 ${(seq += 1)}`, amount: valor, due_date: diaUtc(vencimento), status: "pending", cost_center_id: despesa, ...extra,
       } as Dado);
       if (!r.ok) throw new Error(`avulsa: ${j(r)}`);
@@ -158,12 +159,14 @@ async function main() {
 
     const entradasAntes = await P.financialEntry.count({ where: { tenant_id: t.id } });
     const av1 = await Dp.criarContaAvulsaAction(db, dono, {
+      emporio_other_name: "Fornecedor de teste",
       establishment_id: lojaA, description: "Já nasce paga", amount: 50, due_date: diaUtc(hojeStr), status: "paid", paid_at: instanteDoMesPassado,
       from: { bank_account_id: contaA }, cost_center_id: despesa,
     } as Dado);
     check("criar avulsa já paga com paid_at no mês fechado: PERIODO_FECHADO em paid_at", fechada(av1, "paid_at"), j(av1));
     check("e a conta avulsa nem chegou a nascer", (await P.financialEntry.count({ where: { tenant_id: t.id } })) === entradasAntes);
     const av2 = await Dp.criarContaAvulsaAction(db, dono, {
+      emporio_other_name: "Fornecedor de teste",
       establishment_id: lojaA, description: "Já nasce paga hoje", amount: 50, due_date: diaUtc(hojeStr), status: "paid", paid_at: new Date(),
       from: { bank_account_id: contaA }, cost_center_id: despesa,
     } as Dado);
@@ -183,7 +186,7 @@ async function main() {
     const ld = (nature: "entrada" | "saida", extra: Dado = {}) =>
       Ld.lancarDiretoAction(db, dono, {
         operation_key: chave("ld"), nature, establishment_id: lojaA, occurred_on: hojeStr, amount: 10, description: `Direto ${(seq += 1)}`,
-        cost_center_id: nature === "entrada" ? receita : despesa, place: { bank_account_id: contaA }, ...extra,
+        cost_center_id: nature === "entrada" ? receita : despesa, ...(nature === "saida" ? { other_name: "Fornecedor de teste" } : {}), place: { bank_account_id: contaA }, ...extra,
       } as Dado);
     const diretos = () => P.financialEntry.count({ where: { tenant_id: t.id, emporio_direct: true } }) as Promise<number>;
     const d0 = await diretos();
@@ -312,6 +315,7 @@ async function main() {
     // Correção 1 (item 3): uma despesa fixa que começa no mês passado, com uma mudança de valor registrada, ainda sem
     // aplicar. Nasce antes de o resultado fechar (depois, criar uma fixa em novembro recusa).
     const fixaVig = await Dp.criarDespesaFixaAction(db, dono, {
+      other_name: "Fornecedor de teste",
       name: `Aluguel vigente M175 ${(seq += 1)}`, amount: 100, due_day: 10, split_kind: "valor", splits: [{ establishment_id: lojaA, value: 100 }],
       starts_on: diaUtc(`${mesPassado}-01`), cost_center_id: despesa,
     } as Dado);
@@ -342,17 +346,20 @@ async function main() {
 
     const nAntes = await P.financialEntry.count({ where: { tenant_id: t.id } });
     const nova1 = await Dp.criarContaAvulsaAction(db, dono, {
+      emporio_other_name: "Fornecedor de teste",
       establishment_id: lojaA, description: "Despesa no mês fechado", amount: 30, due_date: diaUtc(diaDoMesPassado), status: "pending", cost_center_id: despesa,
     } as Dado);
     check("criar avulsa com due_date em mês de resultado fechado: PERIODO_FECHADO em due_date", fechada(nova1, "due_date"), j(nova1));
     check("e a conta não nasceu", (await P.financialEntry.count({ where: { tenant_id: t.id } })) === nAntes);
     const nova2 = await Dp.criarContaAvulsaAction(db, dono, {
+      emporio_other_name: "Fornecedor de teste",
       establishment_id: lojaA, description: "Despesa no mês aberto", amount: 30, due_date: diaUtc(hojeStr), status: "pending", cost_center_id: despesa,
     } as Dado);
     check("criar avulsa com due_date no mês aberto passa", nova2.ok, j(nova2));
 
     const fixa = (inicio: string) =>
       Dp.criarDespesaFixaAction(db, dono, {
+        other_name: "Fornecedor de teste",
         name: `Aluguel M175 ${(seq += 1)}`, amount: 100, due_day: 10, split_kind: "valor", splits: [{ establishment_id: lojaA, value: 100 }],
         starts_on: diaUtc(`${inicio}-01`), cost_center_id: despesa,
       } as Dado);
