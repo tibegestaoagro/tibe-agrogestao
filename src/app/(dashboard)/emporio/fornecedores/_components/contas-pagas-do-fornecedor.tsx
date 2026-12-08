@@ -28,7 +28,6 @@ export async function ContasPagasDoFornecedor({
   nome,
   de,
   ate,
-  podeVerAPagar,
 }: {
   db: TenantPrismaClient;
   user: Ator;
@@ -36,8 +35,6 @@ export async function ContasPagasDoFornecedor({
   nome: string;
   de?: string;
   ate?: string;
-  /** Quem vê o A pagar: o link "Ver no A pagar" só existe para esse papel. */
-  podeVerAPagar: boolean;
 }) {
   const caminho = `/emporio/fornecedores/${fornecedorId}`;
   const periodo = periodoDaFicha(de, ate, hojeEmBrasilia());
@@ -64,11 +61,9 @@ export async function ContasPagasDoFornecedor({
       ) : (
         <EmptyState titulo="Não foi possível ler as contas pagas">{res.message}</EmptyState>
       )}
-      {podeVerAPagar && (
-        <Link href={verNoAPagar} className="inline-flex min-h-11 items-center text-sm text-texto-marca hover:underline sm:min-h-9">
-          Ver no A pagar
-        </Link>
-      )}
+      <Link href={verNoAPagar} className="inline-flex min-h-11 items-center text-sm text-texto-marca hover:underline sm:min-h-9">
+        Ver no A pagar
+      </Link>
     </section>
   );
 }

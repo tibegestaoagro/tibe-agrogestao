@@ -157,9 +157,7 @@ export default async function FornecedorFichaPage({
 
       {regrasRes?.ok && <ExcecaoDeEncargoForm alvo={{ supplier_id: f.id }} regra={excecaoDeEncargo} quem={`o fornecedor ${f.name}`} />}
 
-      {veAPagar && f.kind !== "propriedade" && (
-        <ContasPagasDoFornecedor db={db} user={user} fornecedorId={f.id} nome={f.name} de={de} ate={ate} podeVerAPagar={veAPagar} />
-      )}
+      {veAPagar && <ContasPagasDoFornecedor db={db} user={user} fornecedorId={f.id} nome={f.name} de={de} ate={ate} />}
 
       {veCompras && (
         <section className="space-y-3">
