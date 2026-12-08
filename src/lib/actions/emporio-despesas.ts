@@ -4406,3 +4406,59 @@ export async function definirTransportadoraDoFreteAction(
     throw err;
   }
 }
+
+export type MudarDestinatarioInput = { supplier_id?: string | null; other_name?: string | null };
+
+/**
+ * C162: troca para quem é uma conta a pagar que já existe, mesmo paga (conserta as antigas "Sem destinatário"). Vale
+ * para a conta avulsa, a de despesa fixa e o lançamento direto de saída. A conta de compra e a de frete têm o
+ * fornecedor vindo da própria compra (ou da transportadora), então recusam. Mesma permissão de "Informar transportadora".
+ */
+export async function mudarDestinatarioAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  entryId: string,
+  input: MudarDestinatarioInput,
+): Promise<ActionResult<ContaAPagarView>> {
+  const neg = await exigir(db, ator, "conta", "mudar o destinatário de uma conta");
+  if (neg) return neg;
+  semEfeitoNoPeriodo("o destinatário não muda valor, data nem classificação");
+  const conta = await acharContaDoEmporio(db, ator, entryId);
+  if (!conta) return NAO_ACHADO("Conta", "entry_id");
+  const origem = viewDaConta(conta).origin;
+  if (origem === "compra" || origem === "frete") {
+    return fail("VALIDATION_ERROR", "O fornecedor desta conta vem da compra.", 422, "supplier_id");
+  }
+  if (origem === "vendeu_pagou") {
+    return fail("VALIDATION_ERROR", "O destinatário desta conta vem da regra do Vendeu, Pagou.", 422, "supplier_id");
+  }
+  const supplierId = idOuNulo(input?.supplier_id);
+  const otherName = texto(input?.other_name);
+  if (supplierId && otherName) {
+    return fail("VALIDATION_ERROR", "Escolha só um: um fornecedor ou o nome de quem recebe.", 422, "supplier_id");
+  }
+  if (!supplierId && !otherName) return fail("VALIDATION_ERROR", DESTINATARIO_OBRIGATORIO, 422, "supplier_id");
+  if (otherName.length > 200) return fail("VALIDATION_ERROR", "O nome de quem recebe aceita até 200 caracteres.", 422, "other_name");
+  let nomeNovo = otherName;
+  if (supplierId) {
+    const f = await db.emporioSupplier.findFirst({ where: { id: supplierId, archived_at: null }, select: { name: true } });
+    if (!f) return NAO_ACHADO("Fornecedor", "supplier_id");
+    nomeNovo = f.name;
+  }
+  await runSerializableTenantTransaction(db, async (tx) => {
+    await tx.financialEntry.update({
+      where: { id: conta.id },
+      data: { emporio_supplier_id: supplierId, emporio_other_name: supplierId ? null : otherName, updated_by_user_id: ator.id },
+    });
+    await registrarNoHistorico(tx, ator, {
+      action: "conta.destinatario",
+      establishment_id: conta.establishment_id,
+      target_type: "despesa",
+      target_id: conta.id,
+      summary: `Mudou o destinatário de ${viewDaConta(conta).name || "uma conta"} para ${nomeNovo}`,
+      changes: [{ campo: "Destinatário", antes: nomeDoDestinatario(conta), depois: nomeNovo }],
+    });
+  });
+  const atualizada = await acharContaDoEmporio(db, ator, entryId);
+  return atualizada ? ok((await viewsDasContas(db, [atualizada]))[0]) : NAO_ACHADO("Conta", "entry_id");
+}
