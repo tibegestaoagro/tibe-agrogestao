@@ -3919,7 +3919,13 @@ export type PontaDeCaixa = {
   manager_establishment_id?: string | null;
 };
 
-type PontaView = { establishment_id: string | null; bank_account_id: string | null; manager_establishment_id: string | null };
+type PontaView = {
+  establishment_id: string | null;
+  bank_account_id: string | null;
+  manager_establishment_id: string | null;
+  /** Onda 4 (C180): o caixa da gaveta, só nas transferências entre gavetas. */
+  cash_register_id: string | null;
+};
 
 export type TransferenciaView = {
   id: string;
@@ -3951,6 +3957,8 @@ type TransferenciaRow = {
   to_establishment_id: string | null;
   to_bank_account_id: string | null;
   to_manager_establishment_id: string | null;
+  from_cash_register_id: string | null;
+  to_cash_register_id: string | null;
   amount: unknown;
   notes: string | null;
   created_at: Date;
@@ -3962,14 +3970,14 @@ type TransferenciaRow = {
   reversed_by_user_id: string | null;
 };
 
-const COM_TARIFA = { fee_entry: { select: { amount: true } } } as const;
+export const COM_TARIFA = { fee_entry: { select: { amount: true } } } as const;
 
-function viewDaTransferencia(t: TransferenciaRow, replayed: boolean): TransferenciaView {
+export function viewDaTransferencia(t: TransferenciaRow, replayed: boolean): TransferenciaView {
   return {
     id: t.id,
     operation_key: t.operation_key,
-    from: { establishment_id: t.from_establishment_id, bank_account_id: t.from_bank_account_id, manager_establishment_id: t.from_manager_establishment_id },
-    to: { establishment_id: t.to_establishment_id, bank_account_id: t.to_bank_account_id, manager_establishment_id: t.to_manager_establishment_id },
+    from: { establishment_id: t.from_establishment_id, bank_account_id: t.from_bank_account_id, manager_establishment_id: t.from_manager_establishment_id, cash_register_id: t.from_cash_register_id },
+    to: { establishment_id: t.to_establishment_id, bank_account_id: t.to_bank_account_id, manager_establishment_id: t.to_manager_establishment_id, cash_register_id: t.to_cash_register_id },
     amount: decToNum(t.amount as never) ?? 0,
     notes: t.notes,
     created_at: t.created_at.toISOString(),
@@ -4397,6 +4405,8 @@ export async function listarTransferenciasAction(
           { to_bank_account_id: { in: [...recorte.contas] } },
           { from_manager_establishment_id: { in: [...recorte.lojas] } },
           { to_manager_establishment_id: { in: [...recorte.lojas] } },
+          { from_establishment_id: { in: [...recorte.lojas] } },
+          { to_establishment_id: { in: [...recorte.lojas] } },
         ],
       }
     : {};
@@ -4413,18 +4423,32 @@ export async function listarTransferenciasAction(
   }
 
   const contaIds = [...new Set(visiveis.flatMap((l) => [l.from_bank_account_id, l.to_bank_account_id]).filter((x): x is string => !!x))];
-  const lojaIds = [...new Set(visiveis.flatMap((l) => [l.from_manager_establishment_id, l.to_manager_establishment_id]).filter((x): x is string => !!x))];
+  // A loja da gerência e a da gaveta (C180) entram juntas: o nome da gaveta é "Caixa N da <loja>".
+  const lojaIds = [
+    ...new Set(
+      visiveis
+        .flatMap((l) => [l.from_manager_establishment_id, l.to_manager_establishment_id, l.from_establishment_id, l.to_establishment_id])
+        .filter((x): x is string => !!x),
+    ),
+  ];
+  const caixaIds = [...new Set(visiveis.flatMap((l) => [l.from_cash_register_id, l.to_cash_register_id]).filter((x): x is string => !!x))];
   const userIds = [...new Set(visiveis.map((l) => l.created_by_user_id).filter((x): x is string => !!x))];
-  const [contas, lojas, usuarios] = await Promise.all([
+  const [contas, lojas, caixas, usuarios] = await Promise.all([
     contaIds.length ? db.bankAccount.findMany({ where: { id: { in: contaIds } }, select: { id: true, name: true } }) : [],
     lojaIds.length ? db.establishment.findMany({ where: { id: { in: lojaIds } }, select: { id: true, name: true } }) : [],
+    caixaIds.length ? db.cashRegister.findMany({ where: { id: { in: caixaIds } }, select: { id: true, number: true } }) : [],
     userIds.length ? db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }) : [],
   ]);
   const nomeConta = new Map(contas.map((c) => [c.id, c.name]));
   const nomeLoja = new Map(lojas.map((l) => [l.id, l.name]));
+  const numeroDoCaixa = new Map(caixas.map((c) => [c.id, c.number]));
   const nomeUsuario = new Map(usuarios.map((u) => [u.id, u.name]));
-  const nome = (contaId: string | null, lojaId: string | null) =>
-    contaId ? (nomeConta.get(contaId) ?? "Conta") : `Gerência da ${nomeLoja.get(lojaId ?? "") ?? "loja"}`;
+  const nome = (contaId: string | null, lojaId: string | null, caixaId: string | null = null, lojaDaGaveta: string | null = null) =>
+    caixaId
+      ? `Caixa ${numeroDoCaixa.get(caixaId) ?? "?"} da ${nomeLoja.get(lojaDaGaveta ?? "") ?? "loja"}`
+      : contaId
+        ? (nomeConta.get(contaId) ?? "Conta")
+        : `Gerência da ${nomeLoja.get(lojaId ?? "") ?? "loja"}`;
 
   const podeEstornar = new Map<string, boolean>();
   const entreEmpresas = new Map<string, string>();
@@ -4436,7 +4460,8 @@ export async function listarTransferenciasAction(
       tipoEntreEmpresas.set(l.id, devolucao ? "devolucao" : "emprestimo");
       entreEmpresas.set(l.id, devolucao ? MOTIVO_DEVOLUCAO_NAO_ESTORNA : MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA);
     }
-    podeEstornar.set(l.id, !entreEmpresas.has(l.id) && (await negarEstorno(db, ator, l)) === null);
+    const entreGavetas = !!l.from_cash_register_id && !!l.to_cash_register_id;
+    podeEstornar.set(l.id, !entreGavetas && !entreEmpresas.has(l.id) && (await negarEstorno(db, ator, l)) === null);
   }
 
   return ok(
@@ -4448,8 +4473,8 @@ export async function listarTransferenciasAction(
         entre_empresas: tipoEntreEmpresas.get(l.id) ?? null,
         ...v,
         occurred_on: new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(l.created_at),
-        from_name: nome(l.from_bank_account_id, l.from_manager_establishment_id),
-        to_name: nome(l.to_bank_account_id, l.to_manager_establishment_id),
+        from_name: nome(l.from_bank_account_id, l.from_manager_establishment_id, l.from_cash_register_id, l.from_establishment_id),
+        to_name: nome(l.to_bank_account_id, l.to_manager_establishment_id, l.to_cash_register_id, l.to_establishment_id),
         created_by_user_id: l.created_by_user_id,
         created_by_name: l.created_by_user_id ? (nomeUsuario.get(l.created_by_user_id) ?? null) : null,
         reversed: l.reversed_at !== null,
@@ -4629,6 +4654,10 @@ export async function estornarTransferenciaAction(
     typeof id === "string" && id ? tx.cashTransfer.findFirst({ where: { id }, include: COM_TARIFA }) : Promise.resolve(null);
   const alvo = await achar(db);
   if (!alvo || !(await transferenciaVisivel(db, ator, alvo))) return NAO_ACHADO("Transferência", "id");
+  // C180: a passagem de dinheiro entre gavetas não se estorna: devolve-se passando de volta.
+  if (alvo.from_cash_register_id && alvo.to_cash_register_id) {
+    return fail("VALIDATION_ERROR", "A transferência entre gavetas não tem estorno: transfira de volta.", 422);
+  }
   // A transferência entre empresas deixa títulos espelhados: só se estorna por `estornarTransferenciaEntreEmpresasAction`.
   if (await transferenciaEhEntreEmpresas(db, alvo)) {
     return fail("EMPRESAS_DIFERENTES", (await transferenciaEhDevolucao(db, alvo.id)) ? MOTIVO_DEVOLUCAO_NAO_ESTORNA : MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA, 409, "id");

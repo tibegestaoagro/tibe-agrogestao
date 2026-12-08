@@ -2607,7 +2607,7 @@ export const GROUPS: Group[] = [
         method: "GET",
         path: "/api/v1/emporio/cash/sessions/:id/report",
         auth: "Sessão · emporio:read · quem tem a loja no vínculo",
-        description: "Os dados do relatório de fechamento do turno (A4 e bobina): loja, caixa, operador, abertura e encerramento, troco inicial e reforço, vendas por forma, fiado recebido, sangrias (uma por linha, com `confirmada`), devoluções, cancelamentos e despesas em dinheiro, esperado, contado, diferença, justificativa, malote e troco que ficou. Turno aberto: os campos do encerramento vêm `null`. Turno de outra conta ou de loja fora do vínculo: 404.",
+        description: "Os dados do relatório de fechamento do turno (A4 e bobina): loja, caixa, operador, abertura e encerramento, troco inicial e reforço, vendas por forma, fiado recebido, sangrias (uma por linha, com `confirmada`), `gavetas_enviadas` e `gavetas_recebidas` (desde a Onda 4: o dinheiro passado para outra gaveta e o recebido de outra, cada linha com `em`, `valor` e `gaveta`, \"Caixa N da loja\"), devoluções, cancelamentos e despesas em dinheiro, esperado, contado, diferença, justificativa, malote e troco que ficou. Turno aberto: os campos do encerramento vêm `null`. Turno de outra conta ou de loja fora do vínculo: 404.",
         response: `200
 { "data": { "caixa": "Caixa 1", "troco_inicial": 100, "vendas_por_forma": [{ "forma": "Dinheiro", "valor": 70 }], "sangrias": [{ "em": "2026-11-04T15:00:00.000Z", "valor": 40, "confirmada": false }], "esperado": 110, "contado": 110, "diferenca": 0, "malote": 60, "troco_que_ficou": 50 }, "meta": {} }`,
       },
@@ -2619,6 +2619,23 @@ export const GROUPS: Group[] = [
         request: `{ "operation_key": "k-31", "amount": 300, "notes": "Notas de 100", "bank_account_id": "cl..." }`,
         response: `201
 { "data": { "id": "cl...", "kind": "sangria", "amount": 300, "status": "pending", "bank_account_id": "cl...", "bank_account_name": "Conta Principal" }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/cash/sessions/:id/drawer-transfers",
+        auth: "Sessão · emporio:write · quem abriu o turno de origem ou o gestor da loja (loja sem papel Caixa: qualquer vendedor da loja)",
+        description: "Passa dinheiro da gaveta deste turno para a de outro turno aberto, de outro caixa, numa loja ativa da mesma empresa (pode ser a mesma loja). Grava uma transferência com as duas gavetas e dois movimentos `transferencia`, cada um no turno do seu lado; não toca o Financeiro. `to_session_id` obrigatório (422 `to_session_id`): o mesmo caixa, 422 \"Escolha outra gaveta.\"; turno de destino inexistente ou encerrado, 422 \"A gaveta de destino não está com o turno aberto.\" (conferido de novo na gravação); empresa diferente, 409 `EMPRESAS_DIFERENTES` em `to_session_id`. `amount` maior que zero (422 `amount`) e até o saldo da gaveta de origem (409 `INSUFFICIENT_CASH` em `amount`). Turno de origem encerrado: 409 `SESSION_CLOSED`. Outro operador, sem ser o gestor, na loja com papel Caixa: 403 `NOT_SESSION_OWNER`. `operation_key` obrigatória: repetir devolve a mesma transferência com 200. Não há estorno (o estorno da transferência recusa com 422): transfira de volta. A resposta é a transferência, com `from` e `to` levando `establishment_id` e `cash_register_id`.",
+        request: `{ "operation_key": "k-41", "to_session_id": "cl...", "amount": 50, "notes": "Troco" }`,
+        response: `201
+{ "data": { "id": "cl...", "amount": 50, "from": { "establishment_id": "cl...", "cash_register_id": "cl..." }, "to": { "establishment_id": "cl...", "cash_register_id": "cl..." } }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/cash/sessions/:id/drawer-targets",
+        auth: "Sessão · emporio:read · quem tem a loja do turno no vínculo",
+        description: "As gavetas para onde este turno pode passar dinheiro: os turnos abertos dos outros caixas das lojas ativas da mesma empresa. Cada item traz `session_id`, `establishment_id`, `establishment_name` e `register_number`. Não traz o próprio caixa, turno encerrado nem loja de outra empresa. Turno inexistente ou de outra conta: 404.",
+        response: `200
+{ "data": [{ "session_id": "cl...", "establishment_id": "cl...", "establishment_name": "Loja Centro", "register_number": 2 }], "meta": {} }`,
       },
       {
         method: "POST",
