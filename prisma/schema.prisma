@@ -2294,11 +2294,14 @@ model FixedExpenseTemplate {
   /// Devedor do a receber: cliente do Empório ou nome livre (CHECK no SQL).
   customer_id        String?
   other_name         String?
+  /// Onda 2 (C159): destinatário do a pagar, fornecedor do Empório (ou `other_name`).
+  supplier_id        String?
   created_at         DateTime         @default(now())
   updated_at         DateTime         @updatedAt
 
   cost_center    EmporioCostCenter?         @relation(fields: [cost_center_id], references: [id], onDelete: Restrict)
   customer       EmporioCustomer?           @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+  supplier       EmporioSupplier?           @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
   tenant         Tenant                     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   splits         FixedExpenseSplit[]
   occurrences    FixedExpenseOccurrence[]
@@ -2306,6 +2309,7 @@ model FixedExpenseTemplate {
 
   @@index([tenant_id])
   @@index([customer_id])
+  @@index([supplier_id])
 }
 
 /// Entrega 4b (C41): mudança de valor com vigência (primeiro dia do mês).
@@ -4720,6 +4724,7 @@ model EmporioSupplier {
   checks            EmporioCheck[]
   offsets           EmporioOffset[]
   charge_rules      EmporioChargeRule[]
+  fixed_expenses    FixedExpenseTemplate[]
 
   @@unique([tenant_id, document])
   @@unique([tenant_id, property_id])
