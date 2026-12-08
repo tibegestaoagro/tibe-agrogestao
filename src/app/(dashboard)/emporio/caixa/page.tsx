@@ -53,6 +53,8 @@ import { lerPaginacaoDaUrl } from "../_components/paginacao-opcoes";
 import { ConfirmarEntregaForm } from "../_components/confirmar-entrega-form";
 import { TransferirCaixaForm, type LojaDaTarifa, type PontaOpcao } from "../_components/transferir-caixa-form";
 import { ORIGEM_CAIXA_ROTULO } from "../_components/venda-rotulos";
+import { AbasDaTela } from "../_components/abas-da-tela";
+import { abaDoCaixa, abasDoCaixa, enderecoDoCaixa, ROTULO_DA_ABA_DO_CAIXA } from "@/lib/emporio/dinheiro-telas";
 
 /** Data de calendário "AAAA-MM-DD" como "DD/MM/AAAA", sem passar por fuso. */
 const dataBr = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
@@ -70,6 +72,7 @@ export default async function CaixaPage({
 }: {
   searchParams: Promise<
     {
+      aba?: string;
       pagina_ent?: string;
       pagina_mov?: string;
       ordem_mov?: string;
@@ -112,9 +115,8 @@ export default async function CaixaPage({
     : { empresas: [], empresa: "" };
   const companyId = empresa || undefined;
 
-  const [caixaRes, boletosRes, contasRes, contasDoBanco, implantados, comTurno, entregasRes, padraoId] = await Promise.all([
+  const [caixaRes, contasRes, contasDoBanco, implantados, comTurno, entregasRes, padraoId] = await Promise.all([
     lerCaixaAction(db, user, { mov_page: paginaMov, mov_per_page: porPaginaMov, mov_order: ordemMov, company_id: companyId }),
-    listarBoletosAction(db, user, { status: "aberto", company_id: companyId }),
     veContas ? listarContasAction(db, user, { incluir_arquivadas: true, company_id: companyId }) : Promise.resolve(null),
     // Depositar cheque é do Vendedor com a chave, que não lista contas
     // pela action (é do Gestor para cima): aqui só id e nome, para escolher o destino.
@@ -179,8 +181,16 @@ export default async function CaixaPage({
     }
   }
 
+  // A aba aberta: a da URL se o papel a vê; senão, Contas para quem cuida do dinheiro e Gavetas para os outros.
+  const transfere = (podeEscrever && origens.length > 0) || ehGestor || ehDinheiro;
+  const visiveis = abasDoCaixa({ veContas, transfere });
+  const aba = abaDoCaixa(q.aba, visiveis, ehDinheiro);
+
+  // Só a aba que usa a leitura a faz.
+  const boletosRes = aba === "receber" ? await listarBoletosAction(db, user, { status: "aberto", company_id: companyId }) : null;
+
   // Limites bancários: do Dono e do Gerente geral, como o cadastro da conta.
-  const limitesDasContas = ehConta
+  const limitesDasContas = ehConta && aba === "contas"
     ? await Promise.all(
         contasAtivas.map(async (c) => {
           const r = await listarLimitesAction(db, user, c.id);
@@ -192,7 +202,7 @@ export default async function CaixaPage({
   // As transferências do período (o mesmo `de` e `ate` do extrato), da empresa escolhida.
   const periodo = periodoDaUrl(q, hojeEmBrasiliaTexto());
   const transferenciasRes =
-    ehGestor || ehDinheiro
+    aba === "transferencias" && (ehGestor || ehDinheiro)
       ? await listarTransferenciasAction(db, user, {
           de: new Date(`${periodo.de}T00:00:00Z`),
           ate: new Date(`${periodo.ate}T00:00:00Z`),
@@ -205,15 +215,18 @@ export default async function CaixaPage({
   const caixaComTurno = new Set(comTurno.map((s) => s.cash_register_id));
   // Cada lista tem o próprio parâmetro: mudar a página de uma preserva a da outra.
   const hrefDoCaixa = (ent: number, mov: number) => {
-    const p = new URLSearchParams();
+    const p = new URLSearchParams({ aba });
     if (ent > 1) p.set("pagina_ent", String(ent));
     if (mov > 1) p.set("pagina_mov", String(mov));
     if (ordemMov !== "desc") p.set("ordem_mov", ordemMov);
     if (porPaginaMov !== POR_PAGINA_CAIXA) p.set("por_pagina_mov", String(porPaginaMov));
     for (const k of ["empresa", "loja", "de", "ate"] as const) if (q[k]) p.set(k, q[k] as string);
     const texto = p.toString();
-    return texto ? `/emporio/caixa?${texto}` : "/emporio/caixa";
+    return `/emporio/caixa?${texto}`;
   };
+  const aguardando = entregasRes && entregasRes.ok ? entregasRes.data.total : 0;
+  const hrefDaAba = (valor: (typeof visiveis)[number]) =>
+    enderecoDoCaixa(valor, { empresa: empresa || undefined, loja: q.loja, de: q.de, ate: q.ate });
   // A action já filtra pelas lojas em que o ator é gestor (no `where`, antes da paginação).
   const entregas = entregasRes && entregasRes.ok ? entregasRes.data.linhas : [];
   const contaComSaldoInicial = new Set(implantados.flatMap((m) => (m.bank_account_id ? [m.bank_account_id] : [])));
@@ -239,20 +252,31 @@ export default async function CaixaPage({
 
       {ehDinheiro && empresasAtivas.length > 1 && (
         <div className="space-y-1">
-          <EmpresaFiltro empresas={empresasAtivas} empresa={empresa} caminho="/emporio/caixa" preservar={{ de: q.de, ate: q.ate }} />
+          <EmpresaFiltro empresas={empresasAtivas} empresa={empresa} caminho="/emporio/caixa" preservar={{ aba, de: q.de, ate: q.ate }} />
           <p className="text-xs text-texto-secundario">
             A empresa recorta tudo o que é dinheiro nesta tela: saldos, extrato, disponibilidades, caixas das lojas, contas, cartões, cheques, boletos, entregas, movimentos e transferências. Só a lista de destinos do formulário de transferir mostra todas as contas.
           </p>
         </div>
       )}
 
-      {ehDinheiro && (
+      <AbasDaTela
+        rotulo="Abas do Caixa"
+        atual={aba}
+        abas={visiveis.map((v) => ({
+          valor: v,
+          rotulo: v === "gavetas" && aguardando > 0 ? `${ROTULO_DA_ABA_DO_CAIXA[v]} (${aguardando} aguardando)` : ROTULO_DA_ABA_DO_CAIXA[v],
+          href: hrefDaAba(v),
+        }))}
+      />
+
+      {aba === "contas" && ehDinheiro && (
         <CaixaPosicoes
           db={db}
           user={user}
           q={q}
           empresa={empresa}
           paginas={{
+            aba,
             empresa: empresa || undefined,
             pagina_ent: paginaEnt > 1 ? String(paginaEnt) : undefined,
             pagina_mov: paginaMov > 1 ? String(paginaMov) : undefined,
@@ -262,8 +286,9 @@ export default async function CaixaPage({
         />
       )}
 
-      {ehDinheiro && <DisponibilidadesSecao db={db} user={user} empresa={empresa} />}
+      {aba === "contas" && ehDinheiro && <DisponibilidadesSecao db={db} user={user} empresa={empresa} />}
 
+      {aba === "gavetas" && (
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-texto">Caixas de cada loja</h2>
         {caixa.drawers.length === 0 ? (
@@ -401,8 +426,9 @@ export default async function CaixaPage({
           </div>
         )}
       </section>
+      )}
 
-      {veContas && (
+      {aba === "contas" && veContas && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-texto">Contas bancárias</h2>
@@ -478,7 +504,7 @@ export default async function CaixaPage({
 
       {ehConta && limitesDasContas.length > 0 && <LimitesBancarios contas={limitesDasContas} />}
 
-      {veContas && (
+      {aba === "receber" && veContas && (
         <section className="space-y-3">
           <h2 className="text-lg font-semibold text-texto">A receber do cartão</h2>
           {caixa.card_receivables.length === 0 ? (
@@ -543,6 +569,7 @@ export default async function CaixaPage({
         </section>
       )}
 
+      {aba === "receber" && (
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-texto">Cheques</h2>
         {caixa.checks.length === 0 ? (
@@ -598,17 +625,20 @@ export default async function CaixaPage({
           </Table>
         )}
       </section>
+      )}
 
-      <BoletosLista
-        iniciais={boletosRes.ok ? boletosRes.data : []}
-        padraoId={padraoId}
-        loja=""
-        contas={contasDoBanco}
-        ehDinheiro={ehDinheiro}
-        lojasDoGestor={caixa.drawers.filter((d) => pode(papel, "gestor_da_loja", d.establishment_id)).map((d) => d.establishment_id)}
-      />
+      {aba === "receber" && (
+        <BoletosLista
+          iniciais={boletosRes && boletosRes.ok ? boletosRes.data : []}
+          padraoId={padraoId}
+          loja=""
+          contas={contasDoBanco}
+          ehDinheiro={ehDinheiro}
+          lojasDoGestor={caixa.drawers.filter((d) => pode(papel, "gestor_da_loja", d.establishment_id)).map((d) => d.establishment_id)}
+        />
+      )}
 
-      {podeEscrever && origens.length > 0 && (
+      {aba === "transferencias" && podeEscrever && origens.length > 0 && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-texto">Transferir dinheiro</h2>
@@ -633,12 +663,9 @@ export default async function CaixaPage({
             de={periodo.de}
             ate={periodo.ate}
             extras={{
+              aba,
               empresa: empresa || undefined,
               loja: q.loja,
-              pagina_ent: q.pagina_ent,
-              pagina_mov: q.pagina_mov,
-              ordem_mov: q.ordem_mov,
-              por_pagina_mov: q.por_pagina_mov,
             }}
           />
           {transferenciasRes.ok ? (
@@ -654,7 +681,7 @@ export default async function CaixaPage({
         </section>
       )}
 
-      {(ehGestor || ehDinheiro) && (
+      {aba === "gavetas" && (ehGestor || ehDinheiro) && (
         <section className="space-y-3">
           {/* O Financeiro também confirma (a sangria para o banco), então o título não pode dizer só "o gerente". */}
           <h2 className="text-lg font-semibold text-texto">{ehGestor ? "Aguardando o gerente" : "Aguardando confirmação"}</h2>
@@ -721,16 +748,7 @@ export default async function CaixaPage({
         </section>
       )}
 
-      {veContas && (
-        <p className="text-sm text-texto-secundario">
-          As taxas de cartão agora ficam em{" "}
-          <Link href="/emporio/configuracoes#cartoes" className="font-medium text-texto underline">
-            Configurações
-          </Link>
-          .
-        </p>
-      )}
-
+      {aba === "movimentos" && (
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-texto">Movimentos</h2>
@@ -815,6 +833,7 @@ export default async function CaixaPage({
           hrefDe={(n) => hrefDoCaixa(paginaEnt, n)}
         />
       </section>
+      )}
     </div>
   );
 }
