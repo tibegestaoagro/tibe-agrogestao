@@ -83,7 +83,9 @@ async function main() {
   const Rc = (await import("@/lib/actions/emporio-receber")) as Dado;
   const Cx = (await import("@/lib/actions/emporio-caixa")) as Dado;
   const ator = { id: dono.id, role: dono.role };
-  const hoje = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+  // O dia de Brasilia (o que o "Hoje" da tela usa): o dia UTC passa a frente depois das 21h e o pago caia fora do chip.
+  const { hojeEmBrasilia } = await import("@/lib/emporio/cartao");
+  const hoje = hojeEmBrasilia();
   const dia = (n: number) => new Date(hoje.getTime() + n * DIA);
   let seq = 0;
 
@@ -98,7 +100,8 @@ async function main() {
   };
   const pagar = async (id: string, banco: string, valor?: number) => {
     const r = (await Dp.pagarDespesasAction(db, ator, {
-      entry_ids: [id], paid_at: hoje, from: { bank_account_id: banco }, ...(valor ? { valores: [{ entry_id: id, amount: valor }] } : {}),
+      // Sem `paid_at`: a action paga agora. Meia-noite UTC de hoje seria o dia anterior em Sao Paulo e cairia fora do chip "Hoje".
+      entry_ids: [id], from: { bank_account_id: banco }, ...(valor ? { valores: [{ entry_id: id, amount: valor }] } : {}),
     })) as Dado;
     if (!r.ok) throw new Error(`pagar ${id}: ${r.message}`);
   };
@@ -142,6 +145,17 @@ async function main() {
   })) as Dado;
   if (!antigaFixa.ok) throw new Error(`fixa antiga: ${antigaFixa.message}`);
   await prisma.fixedExpenseTemplate.update({ where: { id: antigaFixa.data.id }, data: { other_name: null, supplier_id: null } });
+
+  // A folha pela DESPESA FIXA (o caminho que o item 1 do Review Focus pede): o mes gerado e pago pela action, e depois o
+  // destinatario do MODELO muda. O mes ja pago tem de continuar "Maria Souza".
+  const folhaFixa = (await Dp.criarDespesaFixaAction(db, ator, {
+    name: "CP Folha Maria", kind: "pagar", cost_center_id: centroDespesa, amount: 800, due_day: 20, split_kind: "percentual",
+    splits: [{ establishment_id: lojaA.id, value: 100 }], other_name: "Maria Souza",
+  })) as Dado;
+  if (!folhaFixa.ok) throw new Error(`folha fixa: ${folhaFixa.message}`);
+  const ocFolha = await prisma.fixedExpenseOccurrence.findFirstOrThrow({ where: { template_id: folhaFixa.data.id } });
+  await pagar(ocFolha.financial_entry_id, bancoM.id);
+  await prisma.fixedExpenseTemplate.update({ where: { id: folhaFixa.data.id }, data: { other_name: "Maria S. Oliveira" } });
 
   // A receber.
   const cliente = (nome: string, tel: string) => prisma.emporioCustomer.create({ data: { tenant_id: t.id, name: nome, person_kind: "pf", phone: tel } as never });

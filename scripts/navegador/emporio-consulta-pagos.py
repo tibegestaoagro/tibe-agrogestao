@@ -228,6 +228,24 @@ url = buscar_quem("busca-quem-pago", "maria da conceicao")
 esperar(lambda: len(linhas_com("CP Folha")) > 0, 30)
 confere("'maria da conceicao' acha o nome livre de Outros", len(linhas_da_tabela()) == 1 and "Maria da Conceição" in linhas_da_tabela()[0] and "R$ 800,00" in linhas_da_tabela()[0], linhas_da_tabela())
 
+# Item 1 da Review Focus, de ponta a ponta: a folha pela DESPESA FIXA. O mes foi pago como "Maria Souza" e depois o modelo
+# passou a "Maria S. Oliveira": a linha ja paga nao pode mudar de nome.
+url = buscar_quem("busca-quem-pago", "maria")
+esperar(lambda: len(linhas_da_tabela()) == 2, 30)
+linhas = linhas_da_tabela()
+print("   maria:", linhas)
+fixa_maria = linhas_com("CP Folha Maria")
+confere("'maria' acha as duas folhas: a avulsa (Maria da Conceição) e a da despesa fixa (Maria Souza)", len(linhas) == 2 and len(fixa_maria) == 1 and len(linhas_com("CP Folha de pagamento")) == 1, linhas)
+confere("a linha da despesa fixa diz 'Maria Souza', Despesa fixa, Valor da conta R$ 800,00 e Pago R$ 800,00", len(fixa_maria) == 1 and "Maria Souza" in fixa_maria[0] and "Despesa fixa" in fixa_maria[0] and fixa_maria[0].count("R$ 800,00") == 2, fixa_maria)
+confere("o nome novo do modelo (Maria S. Oliveira) NAO aparece nessa linha nem na tela", "Oliveira" not in " ".join(linhas) and "Oliveira" not in texto_do_main(), linhas)
+confere("o total do filtro 'maria' e R$ 1.600,00", "Total pago no filtro: R$ 1.600,00" in texto_do_main(), texto_do_main()[:400])
+url = buscar_quem("busca-quem-pago", "oliveira")
+esperar(lambda: "Nada pago para essa busca" in texto_do_main(), 30)
+confere("buscar o nome NOVO do modelo ('oliveira') nao acha o mes ja pago", "Nada pago para essa busca" in texto_do_main() and len(linhas_da_tabela()) == 0, linhas_da_tabela())
+url = buscar_quem("busca-quem-pago", "maria souza")
+esperar(lambda: len(linhas_da_tabela()) == 1, 30)
+confere("'maria souza' acha so a folha da despesa fixa, com R$ 800,00", len(linhas_da_tabela()) == 1 and "CP Folha Maria" in linhas_da_tabela()[0], linhas_da_tabela())
+
 # --- 3. Loja, periodo e empresa -----------------------------------------------------------------------------------
 passo("3. A busca mantem a loja do topo, o periodo e a empresa; o Limpar mantem o periodo")
 ir(PAGAR + "?ver=pago")
@@ -263,7 +281,7 @@ time.sleep(3)
 p_limpo = parametros()
 print("   depois do Limpar:", caminho_e_busca())
 confere("o Limpar tira so a busca: o periodo (de e ate) e o ver=pago ficam", "quem" not in p_limpo and p_limpo.get("de") == p_hoje.get("de") and p_limpo.get("ate") == p_hoje.get("ate") and p_limpo.get("ver") == "pago", p_limpo)
-confere("depois do Limpar a lista volta inteira da Loja A (com a Folha) e some o total do filtro", len(linhas_com("CP Folha")) == 1 and "Total pago no filtro" not in texto_do_main(), linhas_da_tabela())
+confere("depois do Limpar a lista volta inteira da Loja A (com a Folha) e some o total do filtro", len(linhas_com("CP Folha de pagamento")) == 1 and len(linhas_com("CP Folha Maria")) == 1 and "Total pago no filtro" not in texto_do_main(), linhas_da_tabela())
 
 loja_do_topo(None)
 ir(PAGAR + "?ver=pago")
