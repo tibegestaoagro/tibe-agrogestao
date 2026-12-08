@@ -20,26 +20,20 @@ function resumoDaConfig(a: AdquirenteView): string {
 
 /**
  * "Cartões: adquirentes e taxas" (Q250 a Q253, Q258). As adquirentes são da
- * conta: Dono e Gerente geral criam, renomeiam e arquivam. As taxas são por
- * loja: quem gere a loja mexe nas dela. Os outros só leem.
+ * conta: Dono e Gerente geral criam, renomeiam e arquivam. As taxas antigas por
+ * loja são só consulta: a taxa nova nasce nas formas de pagamento.
  */
 export function CartoesSecao({
   adquirentes,
   taxas,
   lojas,
-  lojasQueGere,
-  contas,
   podeEditarConta,
 }: {
   adquirentes: AdquirenteView[];
   taxas: TaxaView[];
   lojas: { id: string; name: string }[];
-  lojasQueGere: string[];
-  contas: { id: string; name: string }[];
   podeEditarConta: boolean;
 }) {
-  const ativas = adquirentes.filter((a) => !a.archived_at).map((a) => ({ id: a.id, name: a.name }));
-
   return (
     <section id="cartoes" className="scroll-mt-4 space-y-4">
       <h2 className="text-lg font-semibold text-texto">Cartões: adquirentes e taxas</h2>
@@ -81,14 +75,8 @@ export function CartoesSecao({
       </div>
 
       <div className="space-y-3">
-        <h3 className="text-sm font-medium text-texto">Taxas por loja</h3>
-        <TaxasCartaoLista
-          taxas={taxas}
-          lojas={lojas}
-          lojasQueGere={lojasQueGere}
-          adquirentes={ativas}
-          contas={contas}
-        />
+        <h3 className="text-sm font-medium text-texto">Taxas antigas (só consulta)</h3>
+        <TaxasCartaoLista taxas={taxas} lojas={lojas} />
       </div>
     </section>
   );
