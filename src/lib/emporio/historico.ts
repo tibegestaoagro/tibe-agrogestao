@@ -107,6 +107,7 @@ export const ACOES_DO_HISTORICO = {
   "cartao.adquirente.criar": "Cadastrou uma adquirente",
   "cartao.adquirente.editar": "Editou uma adquirente",
   "cartao.antecipar": "Antecipou recebíveis do cartão",
+  "cartao.receber_venda": "Recebeu uma venda no cartão com a taxa da antecipação",
   "cartao.antecipacao.desfazer": "Desfez uma antecipação de recebíveis",
   "cartao.adquirente.arquivar": "Arquivou uma adquirente",
   "cartao.adquirente.reativar": "Reativou uma adquirente",

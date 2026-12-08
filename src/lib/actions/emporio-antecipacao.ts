@@ -4,7 +4,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
-import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
+import { createLinkedEntry, isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
 import { exigirUma } from "@/lib/emporio/papel";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { cruzarLojas } from "@/lib/actions/emporio-empresas";
@@ -232,17 +232,32 @@ export type AnteciparInput = {
   notes?: string | null;
 };
 
-export async function anteciparAction(
+/**
+ * C195: o corpo da antecipação pontual. `anteciparAction` chama com `aceitaJaCaidas: false` (só se antecipa o que
+ * cai depois da data da operação); o recebimento pela venda (C196) chama com `true`, e a parcela que já caiu entra
+ * sem mudar de dia. Com `venda`, as parcelas, o recebido e o Histórico vêm da venda, dentro da mesma transação.
+ */
+type OpcoesDoNucleo = {
+  aceitaJaCaidas: boolean;
+  venda?: { id: string; taxaCent: number; observacao: string | null };
+};
+
+const TAXA_DA_ANTECIPACAO = "Taxa de antecipação";
+const SEM_PARCELA = () => fail("SEM_PARCELA", "Esta venda não tem parcela de cartão a receber.", 409);
+
+async function executarAntecipacao(
   db: TenantPrismaClient,
   ator: Ator,
   input: AnteciparInput,
+  opcoes: OpcoesDoNucleo,
 ): Promise<ActionResult<AntecipacaoView>> {
+  const venda = opcoes.venda;
   const neg = await exigirUma(db, ator, PERMISSAO, "antecipar recebíveis do cartão");
   if (neg) return neg;
 
   const bruto = Array.isArray(input?.receivable_ids) ? input.receivable_ids : [];
   const ids = [...new Set(bruto.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim()))];
-  if (ids.length === 0) {
+  if (!venda && ids.length === 0) {
     return fail("VALIDATION_ERROR", "Escolha ao menos uma parcela para antecipar.", 422, "receivable_ids");
   }
   if (!dataValida(input?.operated_on)) {
@@ -252,23 +267,57 @@ export async function anteciparAction(
   if (dia.getTime() > hojeEmBrasilia().getTime()) {
     return fail("VALIDATION_ERROR", "A data da operação não pode estar no futuro.", 422, "operated_on");
   }
-  if (typeof input.received_net !== "number" || !Number.isFinite(input.received_net) || input.received_net <= 0) {
+  if (!venda && (typeof input.received_net !== "number" || !Number.isFinite(input.received_net) || input.received_net <= 0)) {
     return fail("VALIDATION_ERROR", "Informe o valor que a adquirente pagou, maior que zero.", 422, "received_net");
   }
   if (input.notes != null && typeof input.notes !== "string") {
     return fail("VALIDATION_ERROR", "A observação deve ser um texto.", 422, "notes");
   }
   const notes = typeof input.notes === "string" && input.notes.trim() ? input.notes.trim().slice(0, 500) : null;
-  const recebidoCent = centavos(input.received_net);
+  let recebidoCent = venda ? 0 : centavos(input.received_net);
 
   try {
     const id = await runSerializableTenantTransaction(db, async (tx) => {
-      const parcelas = await tx.cardReceivable.findMany({ where: { id: { in: ids } } });
-      if (parcelas.length !== ids.length) throw new AbortarAntecipacao(PARCELA_NAO_ACHADA());
-
       const visiveis = await lojasDoAtor(db, ator);
-      if (visiveis && parcelas.some((p) => !visiveis.has(p.establishment_id))) {
-        throw new AbortarAntecipacao(PARCELA_NAO_ACHADA());
+      let numeroDaVenda = 0;
+      let parcelas: Awaited<ReturnType<typeof tx.cardReceivable.findMany>>;
+      if (venda) {
+        const v = await tx.emporioSale.findFirst({ where: { id: venda.id }, select: { number: true, establishment_id: true, sold_at: true, status: true } });
+        if (!v || (visiveis && !visiveis.has(v.establishment_id))) throw new AbortarAntecipacao(fail("NOT_FOUND", "Venda não encontrada.", 404));
+        const negVenda = await exigirUma(db, ator, PERMISSAO, "antecipar recebíveis do cartão", v.establishment_id);
+        if (negVenda) throw new AbortarAntecipacao(negVenda);
+        if (v.status === "cancelada") throw new AbortarAntecipacao(SEM_PARCELA());
+        numeroDaVenda = v.number;
+        // As parcelas são lidas aqui, dentro da transação serializável: dois recebimentos juntos não pegam as mesmas.
+        parcelas = await tx.cardReceivable.findMany({ where: { sale_id: venda.id, canceled_at: null, reconciled_at: null, anticipation_id: null } });
+        if (parcelas.length === 0) throw new AbortarAntecipacao(SEM_PARCELA());
+        const diaDaVenda = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(v.sold_at);
+        if (diaDe(dia) < diaDaVenda) {
+          throw new AbortarAntecipacao(fail("VALIDATION_ERROR", "A data do recebimento não pode ser antes da venda.", 422, "received_on"));
+        }
+        if (new Set(parcelas.map((p) => p.bank_account_id)).size > 1) {
+          throw new AbortarAntecipacao(
+            fail("VALIDATION_ERROR", "As parcelas desta venda caem em contas diferentes: antecipe pela lista do A receber.", 422, "received_on"),
+          );
+        }
+        const somaVendaCent = parcelas.reduce((s, p) => s + centavos(decToNum(p.effective_net) ?? 0), 0);
+        if (venda.taxaCent >= somaVendaCent) {
+          throw new AbortarAntecipacao(
+            fail(
+              "VALIDATION_ERROR",
+              `A taxa não pode ser igual ou maior que o líquido das parcelas (${dinheiro(reais(somaVendaCent))}).`,
+              422,
+              "fee_amount",
+            ),
+          );
+        }
+        recebidoCent = somaVendaCent - venda.taxaCent;
+      } else {
+        parcelas = await tx.cardReceivable.findMany({ where: { id: { in: ids } } });
+        if (parcelas.length !== ids.length) throw new AbortarAntecipacao(PARCELA_NAO_ACHADA());
+        if (visiveis && parcelas.some((p) => !visiveis.has(p.establishment_id))) {
+          throw new AbortarAntecipacao(PARCELA_NAO_ACHADA());
+        }
       }
       for (const lojaId of new Set(parcelas.map((p) => p.establishment_id))) {
         const negLoja = await exigirUma(db, ator, PERMISSAO, "antecipar recebíveis do cartão", lojaId);
@@ -306,7 +355,7 @@ export async function anteciparAction(
       if (parcelas.some((p) => p.canceled_at !== null)) throw recusar("Há parcela cancelada na seleção.");
       if (parcelas.some((p) => p.anticipation_id !== null)) throw recusar("Há parcela já antecipada na seleção.");
       if (parcelas.some((p) => p.reconciled_at !== null)) throw recusar("Há parcela já conferida na seleção.");
-      if (parcelas.some((p) => p.effective_on.getTime() <= dia.getTime())) {
+      if (!opcoes.aceitaJaCaidas && parcelas.some((p) => p.effective_on.getTime() <= dia.getTime())) {
         throw recusar("Só se antecipa parcela que cai depois da data da operação.");
       }
       if (new Set(parcelas.map((p) => p.bank_account_id)).size > 1) {
@@ -341,7 +390,7 @@ export async function anteciparAction(
           expected_net: reais(somaCent),
           received_net: reais(recebidoCent),
           fee_amount: reais(custoCent),
-          notes,
+          notes: venda ? [TAXA_DA_ANTECIPACAO, venda.observacao].filter(Boolean).join(": ").slice(0, 500) : notes,
           created_by_user_id: ator.id,
         }),
       });
@@ -354,7 +403,8 @@ export async function anteciparAction(
         await tx.cardReceivable.update({
           where: { id: p.id },
           data: {
-            effective_on: dia,
+            // A parcela que já caiu (só no recebimento pela venda) fica no dia dela; a futura vem para a operação.
+            effective_on: p.effective_on.getTime() > dia.getTime() ? dia : p.effective_on,
             effective_net: reais(liquidos[i] - partes[i]),
             anticipation_fee: reais(partes[i]),
             anticipation_id: op.id,
@@ -378,24 +428,95 @@ export async function anteciparAction(
           due_date: dia,
           establishment_id: lojaId,
           emporio_cost_center_id: await idDoCentroDeSistema(tx, chaveDeSistemaPara(CATEGORIA_ANTECIPACAO, "expense")),
+          ...(venda ? { emporio_manual_description: TAXA_DA_ANTECIPACAO } : {}),
         });
       }
 
-      await registrarNoHistorico(tx, ator, {
-        action: "cartao.antecipar",
-        establishment_id: porLoja.size === 1 ? [...porLoja.keys()][0] : null,
-        target_type: "antecipacao",
-        target_id: op.id,
-        summary: `Antecipou ${parcelas.length} ${parcelas.length === 1 ? "parcela" : "parcelas"} de cartão (previsto ${dinheiro(reais(somaCent))}): recebeu ${dinheiro(reais(recebidoCent))}, custo ${dinheiro(reais(custoCent))}`,
-      });
+      const qtdParcelas = `${parcelas.length} ${parcelas.length === 1 ? "parcela" : "parcelas"}`;
+      await registrarNoHistorico(tx, ator, venda
+        ? {
+            action: "cartao.receber_venda",
+            establishment_id: parcelas[0].establishment_id,
+            target_type: "antecipacao",
+            target_id: op.id,
+            summary: `Recebeu a venda nº ${numeroDaVenda} no cartão (${qtdParcelas}, líquido ${dinheiro(reais(somaCent))}) ${custoCent > 0 ? `com taxa de antecipação de ${dinheiro(reais(custoCent))}` : "sem taxa"}`,
+          }
+        : {
+            action: "cartao.antecipar",
+            establishment_id: porLoja.size === 1 ? [...porLoja.keys()][0] : null,
+            target_type: "antecipacao",
+            target_id: op.id,
+            summary: `Antecipou ${qtdParcelas} de cartão (previsto ${dinheiro(reais(somaCent))}): recebeu ${dinheiro(reais(recebidoCent))}, custo ${dinheiro(reais(custoCent))}`,
+          });
       return op.id;
     });
     const row = await db.cardAnticipation.findFirst({ where: { id }, include: INCLUDE_OPERACAO });
     return row ? ok(viewDaOperacao(row)) : NAO_ACHADA();
   } catch (err) {
     if (err instanceof AbortarAntecipacao) return err.recusa;
+    // Dois recebimentos juntos que esgotam as tentativas: o que perdeu vê a venda sem parcela aberta.
+    if (venda && isSerializableConflict(err)) return SEM_PARCELA();
     throw err;
   }
+}
+
+/** A antecipação pontual da lista do A receber: só parcela que cai depois da data da operação. */
+export async function anteciparAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: AnteciparInput,
+): Promise<ActionResult<AntecipacaoView>> {
+  return executarAntecipacao(db, ator, input, { aceitaJaCaidas: false });
+}
+
+export type ReceberCartaoDaVendaInput = {
+  received_on: string;
+  fee_amount: number;
+  notes?: string | null;
+};
+
+/**
+ * C196: recebe, de uma vez, as parcelas de cartão abertas de UMA venda, pagas com a taxa da antecipação que a
+ * adquirente cobrou. Reaproveita o núcleo da antecipação com `aceitaJaCaidas: true`: a parcela que já caiu entra
+ * sem mudar de dia, as futuras vêm para `received_on`, e todas ficam conferidas. Taxa zero não lança despesa.
+ */
+export async function receberCartaoDaVendaAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  saleId: string,
+  input: ReceberCartaoDaVendaInput,
+): Promise<ActionResult<AntecipacaoView>> {
+  const neg = await exigirUma(db, ator, PERMISSAO, "receber a venda no cartão");
+  if (neg) return neg;
+  if (typeof saleId !== "string" || !saleId.trim()) return fail("NOT_FOUND", "Venda não encontrada.", 404);
+
+  const taxa = input?.fee_amount;
+  if (typeof taxa !== "number" || !Number.isFinite(taxa) || taxa < 0) {
+    return fail("VALIDATION_ERROR", "Informe a taxa da antecipação, zero ou mais.", 422, "fee_amount");
+  }
+  const texto = typeof input?.received_on === "string" ? input.received_on : "";
+  const data = /^\d{4}-\d{2}-\d{2}$/.test(texto) ? new Date(`${texto}T00:00:00.000Z`) : null;
+  if (!data || !dataValida(data) || diaDe(data) !== texto) {
+    return fail("VALIDATION_ERROR", "Informe a data do recebimento (AAAA-MM-DD).", 422, "received_on");
+  }
+  if (data.getTime() > hojeEmBrasilia().getTime()) {
+    return fail("VALIDATION_ERROR", "A data do recebimento não pode estar no futuro.", 422, "received_on");
+  }
+  if (input.notes != null && typeof input.notes !== "string") {
+    return fail("VALIDATION_ERROR", "A observação deve ser um texto.", 422, "notes");
+  }
+  const observacao = typeof input.notes === "string" && input.notes.trim() ? input.notes.trim() : null;
+
+  const r = await executarAntecipacao(
+    db,
+    ator,
+    { receivable_ids: [], operated_on: data, received_net: 0, notes: null },
+    { aceitaJaCaidas: true, venda: { id: saleId.trim(), taxaCent: centavos(taxa), observacao } },
+  );
+  // A tela do recebimento não tem os campos da antecipação comum: a recusa deles aparece na data (ou na taxa).
+  if (!r.ok && (r.field === "receivable_ids" || r.field === "operated_on")) return { ...r, field: "received_on" };
+  if (!r.ok && r.field === "received_net") return { ...r, field: "fee_amount" };
+  return r;
 }
 
 // ---------------------------------------------------------------------------
