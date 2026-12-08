@@ -167,6 +167,21 @@ conferidas, e o "desfazer" da antecipação continua valendo.
 **Q473 (5b, valor).** A pessoa informa a taxa em reais. A tela mostra quanto
 fica recebido: o líquido das parcelas menos a taxa.
 
+**Q474 (Onda 6, formato).** Na reunião, a equipe reclamou que precisa descer e
+subir a tela do Caixa. O Caixa passa a ter abas, com o mesmo padrão do A pagar
+e do A receber (`?aba=` na URL). Cada aba mostra só o seu grupo de seções.
+
+**Q475 (Onda 6, repetidos).** Cheques, boletos e A receber do cartão ficam no
+Caixa, numa aba "A receber". O motivo: o Vendedor com a chave de depositar
+cheque só deposita pelo Caixa, porque não entra no A receber.
+
+**Q476 (Onda 6, aba inicial).** Sem aba na URL, a aba inicial depende do
+papel. Quem cuida do dinheiro (Financeiro, Dono) abre em Contas, com os saldos.
+Quem trabalha na loja abre em Gavetas.
+
+**Q477 (Onda 6, escopo).** Só o Caixa. Se outra tela incomodar, ela entra numa
+onda própria depois da reação da Agromax.
+
 ## 3. Ordem de entrega
 
 1. **Onda 1, sem decisão pendente:**
