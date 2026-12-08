@@ -49,8 +49,9 @@ export function ReceberCartaoForm({
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
     if (!dia) novos.received_on = "Informe a data do recebimento (AAAA-MM-DD).";
-    if (taxaN === null || taxaN < 0) novos.fee_amount = "Informe a taxa da antecipação, zero ou mais.";
-    if (Object.keys(novos).length > 0 || taxaN === null) {
+    const taxaValida = taxaN !== null && taxaN >= 0 ? taxaN : null;
+    if (taxaValida === null) novos.fee_amount = "Informe a taxa da antecipação, zero ou mais.";
+    if (novos.received_on || taxaValida === null) {
       err.setGlobal(null);
       err.reprovar(novos);
       return;
@@ -59,7 +60,7 @@ export function ReceberCartaoForm({
     setLoading(true);
     const res = await apiPost(`/api/v1/emporio/sales/${vendaId}/card-receipt`, {
       received_on: dia,
-      fee_amount: taxaN,
+      fee_amount: taxaValida,
     });
     setLoading(false);
     if (!res.ok) {

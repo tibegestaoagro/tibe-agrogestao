@@ -42,6 +42,7 @@ const cent = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
  */
 export function CartoesAReceber({
   cards,
+  todasAsParcelas,
   antecipacoes,
   paginacao = null,
   lojasQueAntecipam,
@@ -62,6 +63,8 @@ export function CartoesAReceber({
   /** Quem tem `dinheiro` confere, confere o dia e desfaz (o servidor confere de novo). */
   podeConferir?: boolean;
   cards: CartaoAReceberView[];
+  /** Todas as parcelas lidas, sem o recorte da tela: o painel do recebimento soma as abertas da venda inteira, como o servidor. */
+  todasAsParcelas: CartaoAReceberView[];
   antecipacoes: AntecipacaoView[];
   /** A barra de páginas das antecipações, vinda da página server. */
   paginacao?: ReactNode;
@@ -240,7 +243,7 @@ export function CartoesAReceber({
                           <ReceberCartaoForm
                             vendaId={p.sale_id}
                             vendaNumero={p.sale_number}
-                            parcelasAbertas={cards.filter((c) => c.sale_id === p.sale_id && !c.anticipated && !c.received)}
+                            parcelasAbertas={todasAsParcelas.filter((c) => c.sale_id === p.sale_id && !c.anticipated && !c.received)}
                           />
                         </div>
                       )}

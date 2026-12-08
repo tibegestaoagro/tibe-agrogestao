@@ -335,6 +335,7 @@ export function FinanceiroReceber({
         <>
           <CartoesAReceber
             cards={cartoes}
+            todasAsParcelas={dados.cards}
             antecipacoes={antecipacoes}
             paginacao={paginacaoAntecipacoes}
             lojasQueAntecipam={lojasQueAntecipam}
