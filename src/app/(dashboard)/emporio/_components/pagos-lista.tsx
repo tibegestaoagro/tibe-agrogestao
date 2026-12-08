@@ -30,6 +30,8 @@ export function PagosLista({
   preservar = {},
   quem = "",
   totalFiltrado,
+  comBusca = true,
+  titulo = "Pago no período",
 }: {
   itens: PagamentoView[];
   periodo: string;
@@ -45,32 +47,37 @@ export function PagosLista({
   diretos?: string[];
   /** Só quem tem o papel dinheiro estorna lançamento direto. */
   podeEstornarDireto?: boolean;
+  /** `false` esconde a busca por quem recebeu (a ficha do fornecedor já fixa o fornecedor) e mostra o total sempre. */
+  comBusca?: boolean;
+  titulo?: string;
 }) {
   const ehDireto = new Set(diretos);
   const hoje = hojeEmBrasilia();
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-semibold text-texto">Pago no período</h2>
+      <h2 className="text-lg font-semibold text-texto">{titulo}</h2>
       <p className="text-sm text-texto-secundario">{periodo}</p>
-      <form method="get" action={caminho} className="grid gap-3 sm:max-w-xl sm:grid-cols-[1fr_auto_auto] sm:items-end">
-        {Object.entries(preservar).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
-        <div className="space-y-1">
-          <Label htmlFor="busca-quem-pago">Fornecedor ou pessoa</Label>
-          <Input id="busca-quem-pago" type="search" name="quem" defaultValue={quem} placeholder="Nome de quem recebeu" />
-        </div>
-        <Button type="submit" variant="outline">
-          Buscar
-        </Button>
-        {quem && (
-          <Link
-            href={enderecoComPeriodo(caminho, preservar, "", "")}
-            className="inline-flex min-h-11 items-center text-sm text-texto-marca hover:underline sm:min-h-9"
-          >
-            Limpar
-          </Link>
-        )}
-      </form>
-      {quem && (
+      {comBusca && (
+        <form method="get" action={caminho} className="grid gap-3 sm:max-w-xl sm:grid-cols-[1fr_auto_auto] sm:items-end">
+          {Object.entries(preservar).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
+          <div className="space-y-1">
+            <Label htmlFor="busca-quem-pago">Fornecedor ou pessoa</Label>
+            <Input id="busca-quem-pago" type="search" name="quem" defaultValue={quem} placeholder="Nome de quem recebeu" />
+          </div>
+          <Button type="submit" variant="outline">
+            Buscar
+          </Button>
+          {quem && (
+            <Link
+              href={enderecoComPeriodo(caminho, preservar, "", "")}
+              className="inline-flex min-h-11 items-center text-sm text-texto-marca hover:underline sm:min-h-9"
+            >
+              Limpar
+            </Link>
+          )}
+        </form>
+      )}
+      {(quem || !comBusca) && (
         <p className="text-sm font-medium text-texto">Total pago no filtro: {reaisBr(totalFiltrado)}</p>
       )}
       {itens.length === 0 ? (
