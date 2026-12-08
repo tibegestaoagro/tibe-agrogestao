@@ -3537,7 +3537,12 @@ model FinancialEntry {
   /// Entrega 4a: transferências cuja tarifa bancária é este lançamento.
   fee_of_transfers CashTransfer[] @relation("CashTransferFeeEntry")
 
+  /// Onda 3 (C167): a conta arquivada PELA PESSOA, diferente de `cancelled`
+  /// posto pelo sistema (compra ou venda cancelada). Nulo = na lista.
+  emporio_archived_at DateTime?
+
   @@index([tenant_id])
+  @@index([tenant_id, emporio_archived_at])
   @@index([negotiation_id])
   /// `getCashFlow` filtra por status pago mais a janela de `paid_at`;
   /// `getDre` e `getUpcoming` filtram por `due_date` mais status. Nenhuma das
