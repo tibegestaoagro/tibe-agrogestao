@@ -3,17 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { apiGet } from "@/lib/client-api";
 import { mascararDocumentoDoEmitente } from "./cheque-campos";
-import {
-  adquirentesComTaxa,
-  datasDasParcelas,
-  hojeEmBrasilia,
-  REGRA_DIA_UTIL_PADRAO,
-  resolverTaxa,
-  ROTULO_DA_BANDEIRA,
-  type Bandeira,
-  type LinhaDeTaxa,
-  type RegraDiaUtil,
-} from "@/lib/emporio/cartao";
+import { datasDasParcelas, hojeEmBrasilia, type RegraDiaUtil } from "@/lib/emporio/cartao";
+import { FORMA_ROTULO } from "./venda-rotulos";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { precoComDesconto, ratearDescontoNosItens } from "@/lib/emporio/desconto";
 import type { ClienteEscolhido } from "@/lib/emporio/cliente-escolhido";
@@ -74,9 +65,7 @@ export type AutorizacaoGuardada = {
 export type FormaDePagamento =
   | "dinheiro"
   | "pix"
-  | "debito"
-  | "credito_vista"
-  | "credito_parcelado"
+  | "forma"
   | "cheque"
   | "boleto"
   | "fiado";
@@ -92,7 +81,7 @@ export type LinhaPagamento = {
   chequeTitular: string;
   /** Falso enquanto o titular é o do cliente da venda: trocar de cliente o acompanha. */
   chequeTitularEditado: boolean;
-  /** Crédito parcelado: 2 a 12. */
+  /** Forma com parcelado: o número de parcelas ("1" é à vista). */
   parcelas: string;
   chequeNumero: string;
   chequeBanco: string;
@@ -103,10 +92,10 @@ export type LinhaPagamento = {
   chequeObs: string;
   /** "Bom para", AAAA-MM-DD. */
   chequeBomPara: string;
-  /** Cartão: a adquirente escolhida. Vazio com uma só adquirente com taxa na loja: vale a única. */
-  adquirenteId: string;
-  /** Cartão: a bandeira, sempre escolhida (nenhuma vem marcada). */
-  bandeira: Bandeira | "";
+  /** Cartão (`kind: "forma"`): a forma de pagamento da loja. Vazio no cartão de venda antiga: quem edita escolhe. */
+  formaId: string;
+  /** O nome da forma que a venda editada já tinha, para mostrá-la mesmo fora da lista da loja. */
+  formaNome: string;
   /** PIX: a conta escolhida. Vazio vale a padrão da loja (`contaPixDe`); na edição, a que a venda já tinha. */
   contaPixId: string;
   /** O nome da conta que a venda já tinha, para mostrá-la mesmo fora da lista da loja. */
@@ -123,18 +112,16 @@ export type ContaPixDaLoja = {
   is_store_default: boolean;
 };
 
-/** O que a prévia do balcão usa da configuração da adquirente (Q260, Q263). */
-export type ConfigDaAdquirente = {
+/** Uma forma de pagamento que vale na loja (`GET /emporio/establishments/[id]/payment-methods`). */
+export type FormaDaLoja = {
   id: string;
+  name: string;
+  kind: "debito" | "credito" | "outro";
+  installments_enabled: boolean;
+  days: number;
   business_day_rule: RegraDiaUtil;
-  auto_anticipation_enabled: boolean;
-  auto_anticipation_pct_month: number | null;
-  auto_anticipation_business_days: number;
-  auto_anticipation_since: string | null;
+  fees: { installments: number; fee_pct: number; fee_fixed: number }[];
 };
-
-/** Uma linha de taxa vigente da loja, com o nome da adquirente (a rota devolve os dois). */
-export type TaxaDaVenda = LinhaDeTaxa & { acquirer_name: string };
 
 export const FORMAS_DE_CARTAO: string[] = ["debito", "credito_vista", "credito_parcelado"];
 export const ehCartao = (kind: string) => FORMAS_DE_CARTAO.includes(kind);
@@ -145,7 +132,6 @@ export type CampoDaVenda =
   | "customer_id"
   | "freight_amount"
   | "origin"
-  | "acquirer_id"
   | "order_discount_amount"
   | "discount_authorization"
   | "payments";
@@ -197,12 +183,6 @@ export function apresentacaoDoCodigo(
   return null;
 }
 
-const CARTAO_NOME: Record<string, string> = {
-  debito: "débito",
-  credito_vista: "crédito à vista",
-  credito_parcelado: "crédito parcelado",
-};
-
 /** Hoje em Brasília, AAAA-MM-DD: o dia que vale para a taxa da venda. */
 export const diaDeHoje = () => hojeEmBrasilia().toISOString().slice(0, 10);
 
@@ -227,8 +207,8 @@ export type CorpoDaVenda = {
     amount: number;
     due_date: string | null;
     installments?: number;
-    acquirer_id?: string;
-    brand?: Bandeira;
+    /** Cartão: a forma de pagamento da loja (`kind: "forma"`). */
+    payment_method_id?: string;
     /** PIX: a conta que recebe. Omitida sem conta liberada: o servidor recusa. */
     bank_account_id?: string;
     check?: {
@@ -334,11 +314,12 @@ export function inicialDaVenda(
         daOriginal: { preco: i.unit_price, referencia: i.suggested_price ?? i.unit_price },
       })),
       pagamentos: venda.payments.map((p) => ({
-        kind: p.kind as FormaDePagamento,
+        // Cartão, com forma ou sem: a linha vira "forma" e, sem forma gravada, vem sem escolha (quem edita escolhe).
+        kind: (ehCartao(p.kind) ? "forma" : p.kind) as FormaDePagamento,
         valor: centavosParaCampo(cent(p.amount)),
         vencimento: p.boleto ? p.boleto.due_on.slice(0, 10) : p.due_date ? p.due_date.slice(0, 10) : "",
         boletoNumero: p.boleto?.number ?? "",
-        parcelas: String(p.installments ?? 2),
+        parcelas: String(p.installments ?? 1),
         chequeNumero: p.check?.number ?? "",
         chequeBanco: p.check?.bank ?? "",
         chequeAgencia: p.check?.agency ?? "",
@@ -348,9 +329,9 @@ export function inicialDaVenda(
         chequeBomPara: p.check?.good_for ? p.check.good_for.slice(0, 10) : "",
         chequeTitular: p.check?.holder_name ?? "",
         chequeTitularEditado: !!p.check && p.check.holder_name !== cliente?.name,
-        // O pagamento antigo sem adquirente e bandeira vem vazio: quem edita escolhe de novo.
-        adquirenteId: p.acquirer_id ?? "",
-        bandeira: (p.brand && p.brand !== "qualquer" ? p.brand : "") as Bandeira | "",
+        // O cartão antigo, sem forma, vem sem forma escolhida: quem edita escolhe.
+        formaId: p.payment_method_id ?? "",
+        formaNome: p.payment_method_name ?? "",
         contaPixId: p.kind === "pix" ? (p.bank_account_id ?? "") : "",
         contaPixNome: p.kind === "pix" ? (p.bank_account_name ?? "") : "",
       })),
@@ -645,31 +626,20 @@ export function useVenda({
   // O frete e o crédito do franqueado são cobrados além dos itens: o cliente paga itens mais frete mais crédito.
   const aPagarCent = Math.max(0, totalCent + freteCent + creditoCent - abatimentoCent);
 
-  // As linhas de taxa vigentes da loja escolhida (hoje, em Brasília): recarregam ao trocar de loja.
-  const [taxas, setTaxas] = useState<{ lojaId: string; linhas: TaxaDaVenda[] } | null>(null);
+  // As formas de pagamento da loja escolhida, em ordem alfabética: recarregam ao trocar de loja.
+  const [listaDeFormas, setListaDeFormas] = useState<{ lojaId: string; lista: FormaDaLoja[] } | null>(null);
   useEffect(() => {
     if (!loja) return;
     let vivo = true;
-    void apiGet<TaxaDaVenda[]>(
-      `/api/v1/emporio/card-fee-rates?establishment_id=${encodeURIComponent(loja)}&vigentes_em=${diaDaTaxa}`,
-    ).then((res) => {
-      if (vivo && res.ok) setTaxas({ lojaId: loja, linhas: res.data });
+    void apiGet<FormaDaLoja[]>(`/api/v1/emporio/establishments/${encodeURIComponent(loja)}/payment-methods`).then((res) => {
+      if (vivo && res.ok) {
+        setListaDeFormas({ lojaId: loja, lista: [...res.data].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")) });
+      }
     });
     return () => {
       vivo = false;
     };
-  }, [loja, diaDaTaxa]);
-  // A configuração das adquirentes (regra de dia útil, antecipação automática): uma vez só.
-  const [configs, setConfigs] = useState<ConfigDaAdquirente[]>([]);
-  useEffect(() => {
-    let vivo = true;
-    void apiGet<ConfigDaAdquirente[]>("/api/v1/emporio/card-acquirers").then((res) => {
-      if (vivo && res.ok) setConfigs(res.data);
-    });
-    return () => {
-      vivo = false;
-    };
-  }, []);
+  }, [loja]);
   // As contas do PIX que a loja escolhida aceita (a padrão primeiro): recarregam ao trocar de loja.
   const [contas, setContas] = useState<{ lojaId: string; lista: ContaPixDaLoja[] } | null>(null);
   useEffect(() => {
@@ -707,14 +677,9 @@ export function useVenda({
     return lista;
   }
 
-  const linhasDaLoja = taxas && taxas.lojaId === loja ? taxas.linhas : null;
-  const taxasCarregadas = linhasDaLoja !== null;
-  const adquirentes = linhasDaLoja
-    ? adquirentesComTaxa(linhasDaLoja, diaDaTaxa).map((id) => ({
-        id,
-        name: linhasDaLoja.find((l) => l.acquirer_id === id)?.acquirer_name ?? "",
-      }))
-    : [];
+  const formaListada = listaDeFormas && listaDeFormas.lojaId === loja ? listaDeFormas.lista : null;
+  const formasCarregadas = formaListada !== null;
+  const formas = formaListada ?? [];
 
   const somaPagamentos = pagamentos.reduce((s, p) => {
     const n = lerNumeroBr(p.valor);
@@ -723,7 +688,7 @@ export function useVenda({
   const faltaCent = Math.max(0, aPagarCent - somaPagamentos);
   const trocoCent = Math.max(0, somaPagamentos - aPagarCent);
 
-  function adicionarPagamento(kind: FormaDePagamento) {
+  function adicionarPagamento(kind: FormaDePagamento, formaId = "") {
     setPagamentos((lista) => {
       if (kind === "fiado" && lista.some((p) => p.kind === "fiado")) return lista;
       return [
@@ -734,7 +699,7 @@ export function useVenda({
           valor: faltaCent > 0 ? centavosParaCampo(faltaCent) : "",
           vencimento: "",
           boletoNumero: "",
-          parcelas: "2",
+          parcelas: "1",
           chequeNumero: "",
           chequeBanco: "",
           chequeAgencia: "",
@@ -744,8 +709,8 @@ export function useVenda({
           chequeBomPara: "",
           chequeTitular: kind === "cheque" ? (cliente?.name ?? "") : "",
           chequeTitularEditado: false,
-          adquirenteId: "",
-          bandeira: "",
+          formaId,
+          formaNome: "",
           contaPixId: "",
           contaPixNome: "",
         },
@@ -753,45 +718,50 @@ export function useVenda({
     });
   }
 
-  /**
-   * A adquirente que vale para o pagamento: a escolhida, ou a única com taxa na
-   * loja. Vazio quando há mais de uma e nenhuma foi escolhida.
-   */
-  function adquirenteDe(p: LinhaPagamento): string {
-    // A adquirente do pagamento antigo fica, mesmo sem linha vigente no dia: trocar em silêncio
-    // mudaria a taxa sem a pessoa ver. A prévia avisa e ela escolhe outra.
-    if (p.adquirenteId) return p.adquirenteId;
-    return adquirentes.length === 1 ? adquirentes[0].id : "";
+  /** A forma de pagamento da linha, entre as que valem na loja. `null` sem forma escolhida ou fora da lista. */
+  function formaDe(p: LinhaPagamento): FormaDaLoja | null {
+    if (p.kind !== "forma" || !formaListada) return null;
+    return formaListada.find((f) => f.id === p.formaId) ?? null;
   }
 
-  /** O que o cartão rende, com a mesma conta do servidor. `null` sem bandeira, sem adquirente ou sem linha. */
+  /** O número de parcelas que vale: só a forma com parcelado passa de 1x. */
+  function parcelasDe(p: LinhaPagamento): number {
+    const forma = formaDe(p);
+    if (!forma || !forma.installments_enabled) return 1;
+    const n = Number(p.parcelas);
+    return Number.isInteger(n) && n >= 1 ? n : 1;
+  }
+
+  /** As opções do seletor de parcelas: 1x e só os N que têm taxa cadastrada. */
+  function opcoesDeParcelas(p: LinhaPagamento): number[] {
+    const forma = formaDe(p);
+    if (!forma || !forma.installments_enabled) return [1];
+    return [...new Set([1, ...forma.fees.map((f) => f.installments)])].sort((a, b) => a - b);
+  }
+
+  /** O nome da linha na tela: a forma, e "em Nx" no parcelado. Sem forma escolhida, "Cartão". */
+  function rotuloDoPagamento(p: LinhaPagamento): string {
+    if (p.kind !== "forma") return FORMA_ROTULO[p.kind] ?? p.kind;
+    const nome = formaDe(p)?.name ?? (p.formaNome || "Cartão");
+    const n = parcelasDe(p);
+    return n > 1 ? `${nome} em ${n}x` : nome;
+  }
+
+  /** O que a forma rende, com a mesma conta do servidor. `null` sem forma ou sem linha de taxa para as parcelas. */
   function taxaDe(
     p: LinhaPagamento,
-  ): { linha: TaxaDaVenda; parcelas: number; primeira: Date; datas: Date[]; config: ConfigDaAdquirente | null; dia: string } | null {
-    if (!linhasDaLoja || p.bandeira === "") return null;
-    const acquirer_id = adquirenteDe(p);
-    if (!acquirer_id) return null;
-    const parcelas = p.kind === "credito_parcelado" ? Number(p.parcelas) || 2 : 1;
-    const linha = resolverTaxa(linhasDaLoja, {
-      acquirer_id,
-      brand: p.bandeira,
-      kind: p.kind as LinhaDeTaxa["kind"],
-      installments: parcelas,
-      dia: diaDaTaxa,
-    }) as TaxaDaVenda | null;
+  ): { linha: { fee_pct: number; fee_fixed: number }; parcelas: number; primeira: Date; datas: Date[] } | null {
+    const forma = formaDe(p);
+    if (!forma) return null;
+    const parcelas = parcelasDe(p);
+    const linha = forma.fees.find((f) => f.installments === parcelas);
     if (!linha) return null;
-    const config = configs.find((c) => c.id === acquirer_id) ?? null;
-    const datas = datasDasParcelas(
-      new Date(`${diaDaTaxa}T12:00:00Z`),
-      linha.days,
-      parcelas,
-      config?.business_day_rule ?? REGRA_DIA_UTIL_PADRAO,
-    );
-    return { linha, parcelas, primeira: datas[0], datas, config, dia: diaDaTaxa };
+    const datas = datasDasParcelas(new Date(`${diaDaTaxa}T12:00:00Z`), forma.days, parcelas, forma.business_day_rule);
+    return { linha, parcelas, primeira: datas[0], datas };
   }
 
-  /** Há cartão sem bandeira, sem adquirente ou sem taxa para a combinação: a venda não fecha. */
-  const cartaoIncompleto = taxasCarregadas && pagamentos.some((p) => ehCartao(p.kind) && taxaDe(p) === null);
+  /** Há cartão sem forma escolhida ou sem taxa para as parcelas: a venda não fecha. */
+  const cartaoIncompleto = formasCarregadas && pagamentos.some((p) => p.kind === "forma" && taxaDe(p) === null);
 
   function atualizarPagamento(key: number, parte: Partial<LinhaPagamento>) {
     setPagamentos((lista) => lista.map((p) => (p.key === key ? { ...p, ...parte } : p)));
@@ -933,11 +903,9 @@ export function useVenda({
       return n === null || n <= 0;
     });
     // Com as taxas da loja carregadas, a conferência é daqui; sem elas (leitura falhou) fica com o servidor.
-    const cartoes = taxasCarregadas && loja ? pagamentos.filter((p) => ehCartao(p.kind)) : [];
-    const semAdquirente = cartoes.find((p) => adquirenteDe(p) === "") && adquirentes.length > 1;
-    if (semAdquirente) novos.acquirer_id = "Escolha a adquirente do cartão.";
-    const semBandeira = cartoes.find((p) => p.bandeira === "");
-    const semTaxa = cartoes.find((p) => p.bandeira !== "" && adquirenteDe(p) !== "" && taxaDe(p) === null);
+    const cartoes = formasCarregadas && loja ? pagamentos.filter((p) => p.kind === "forma") : [];
+    const semForma = cartoes.find((p) => !formaDe(p));
+    const semTaxa = cartoes.find((p) => formaDe(p) && taxaDe(p) === null);
     const chequeSemTitular = pagamentos.some((p) => p.kind === "cheque" && !p.chequeTitular.trim());
     const boletoSemVencimento = pagamentos.some((p) => p.kind === "boleto" && !p.vencimento);
     const boletoAntesDoDia = pagamentos.some((p) => p.kind === "boleto" && p.vencimento && p.vencimento < diaDeHoje());
@@ -945,14 +913,10 @@ export function useVenda({
     const pixSemConta = contasPixCarregadas && pagamentos.some((p) => p.kind === "pix" && !contaPixDe(p));
     if (ilegivel) {
       novos.payments = "Cada pagamento precisa de um valor maior que zero.";
-    } else if (semAdquirente) {
-      // A recusa fica embaixo do seletor da adquirente; o rodapé do pagamento não repete.
-    } else if (semBandeira) {
-      novos.payments = `Escolha a bandeira do cartão (${CARTAO_NOME[semBandeira.kind] ?? "cartão"}).`;
-    } else if (adquirentes.length === 0 && cartoes.length > 0) {
-      novos.payments = "Esta loja não tem taxa de cartão cadastrada. Cadastre em Configurações, Cartões.";
+    } else if (semForma) {
+      novos.payments = "Escolha a forma de pagamento do cartão.";
     } else if (semTaxa) {
-      novos.payments = `Sem taxa para ${semTaxa.bandeira === "" ? "" : ROTULO_DA_BANDEIRA[semTaxa.bandeira]}, ${CARTAO_NOME[semTaxa.kind] ?? "cartão"}: cadastre em Configurações.`;
+      novos.payments = `A forma ${formaDe(semTaxa)?.name ?? ""} não tem taxa para ${parcelasDe(semTaxa)}x: cadastre em Configurações.`;
     } else if (chequeSemTitular) {
       novos.payments = "Informe em nome de quem é o cheque.";
     } else if (boletoSemVencimento) {
@@ -986,9 +950,8 @@ export function useVenda({
               kind: p.kind,
               amount: c / 100,
               due_date: p.kind === "fiado" && p.vencimento ? paraIso(p.vencimento) : null,
-              ...(p.kind === "credito_parcelado" ? { installments: Number(p.parcelas) || 2 } : {}),
-              ...(ehCartao(p.kind) && p.bandeira !== ""
-                ? { brand: p.bandeira, ...(adquirenteDe(p) ? { acquirer_id: adquirenteDe(p) } : {}) }
+              ...(p.kind === "forma"
+                ? { payment_method_id: p.formaId, ...(parcelasDe(p) > 1 ? { installments: parcelasDe(p) } : {}) }
                 : {}),
               ...(p.kind === "pix" && contaPixDe(p) ? { bank_account_id: contaPixDe(p) } : {}),
               ...(p.kind === "cheque"
@@ -1043,10 +1006,13 @@ export function useVenda({
     removerItem,
     pagamentos,
     adicionarPagamento,
-    adquirentes,
-    adquirenteDe,
+    formas,
+    formasCarregadas,
+    formaDe,
+    parcelasDe,
+    opcoesDeParcelas,
+    rotuloDoPagamento,
     taxaDe,
-    taxasCarregadas,
     contasPix,
     contasPixCarregadas,
     contaPixDe,

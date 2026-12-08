@@ -109,7 +109,6 @@ const ORDEM = [
   "franchisee_id",
   "franchisee_credit",
   "payments",
-  "acquirer_id",
   "notes",
 ] as const;
 

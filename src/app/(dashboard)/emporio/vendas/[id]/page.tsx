@@ -393,9 +393,13 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
             {venda.payments.map((p) => (
               <TableRow key={p.id}>
                 <TableCell>
-                  {FORMA_ROTULO[p.kind] ?? p.kind}
+                  {p.payment_method_name
+                    ? p.kind === "credito_parcelado" && p.installments
+                      ? `${p.payment_method_name} em ${p.installments}x`
+                      : p.payment_method_name
+                    : (FORMA_ROTULO[p.kind] ?? p.kind)}
                   {p.kind === "pix" && p.bank_account_name ? ` (${p.bank_account_name})` : ""}
-                  {p.installments && p.installments > 1 && (
+                  {!p.payment_method_name && p.installments && p.installments > 1 && (
                     <span className="block text-xs text-texto-secundario">em {p.installments}x</span>
                   )}
                 </TableCell>
