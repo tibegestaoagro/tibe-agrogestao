@@ -340,6 +340,22 @@ const INICIAIS: { name: string; kind: Tipo; seed_key: string }[] = [
  * a Stone pelo caminho antigo não ganha uma "Stone" genérica).
  */
 export async function garantirFormasIniciais(db: TenantPrismaClient): Promise<void> {
+  for (const s of await formasIniciaisQueNasceriam(db)) {
+    try {
+      await db.$transaction(async (tx) => {
+        const m = await tx.emporioPaymentMethod.create({
+          data: scoped({ name: s.name, kind: s.kind, seed_key: s.seed_key, days: 1, enabled: false }),
+        });
+        await tx.emporioPaymentMethodFee.create({ data: scoped({ method_id: m.id, installments: 1, fee_pct: 0 }) });
+      });
+    } catch (err) {
+      if (!ehErroUnico(err)) throw err;
+    }
+  }
+}
+
+/** Só leitura: quais das formas iniciais `garantirFormasIniciais` criaria agora (a mesma regra de pular). */
+export async function formasIniciaisQueNasceriam(db: TenantPrismaClient): Promise<{ name: string; kind: Tipo; seed_key: string }[]> {
   const formas = await db.emporioPaymentMethod.findMany({ select: { name: true, seed_key: true } });
   const hoje = hojeEmBrasilia();
   const adquirentes = await db.cardAcquirer.findMany({ where: { archived_at: null }, select: { id: true, name: true } });
@@ -357,21 +373,11 @@ export async function garantirFormasIniciais(db: TenantPrismaClient): Promise<vo
     ).map((r) => r.acquirer_id),
   );
   const minusculo = (s: string) => s.toLocaleLowerCase("pt-BR");
-  for (const s of INICIAIS) {
+  return INICIAIS.filter((s) => {
     const x = minusculo(s.name);
-    if (formas.some((f) => f.seed_key === s.seed_key || minusculo(f.name).startsWith(x))) continue;
-    if (adquirentes.some((a) => minusculo(a.name) === x && comTaxa.has(a.id))) continue;
-    try {
-      await db.$transaction(async (tx) => {
-        const m = await tx.emporioPaymentMethod.create({
-          data: scoped({ name: s.name, kind: s.kind, seed_key: s.seed_key, days: 1, enabled: false }),
-        });
-        await tx.emporioPaymentMethodFee.create({ data: scoped({ method_id: m.id, installments: 1, fee_pct: 0 }) });
-      });
-    } catch (err) {
-      if (!ehErroUnico(err)) throw err;
-    }
-  }
+    if (formas.some((f) => f.seed_key === s.seed_key || minusculo(f.name).startsWith(x))) return false;
+    return !adquirentes.some((a) => minusculo(a.name) === x && comTaxa.has(a.id));
+  });
 }
 
 // ---------------------------------------------------------------------------

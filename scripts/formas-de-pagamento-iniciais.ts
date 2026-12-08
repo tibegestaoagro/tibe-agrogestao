@@ -21,7 +21,7 @@ import "./_env-local";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { decToNum } from "@/lib/serialize";
 import { hojeEmBrasilia, resolverTaxa, type Bandeira, type LinhaDeTaxa } from "@/lib/emporio/cartao";
-import { garantirFormasIniciais } from "@/lib/actions/emporio-formas-pagamento";
+import { garantirFormasIniciais, formasIniciaisQueNasceriam } from "@/lib/actions/emporio-formas-pagamento";
 
 type Familia = "debito" | "credito";
 type Tabela = { installments: number; fee_pct: number; fee_fixed: number }[];
@@ -38,6 +38,8 @@ export type FormaDaConversao = {
   conta: string;
   days: number;
   installments_enabled: boolean;
+  /** Ligada ao nascer, salvo crédito sem linha de 1x ou conta de outra empresa que alguma loja. */
+  enabled: boolean;
   tabela: Tabela;
   seed_key: string;
 };
@@ -49,7 +51,7 @@ export type RelatorioDaConversao = {
     nome: string;
     formas: FormaDaConversao[];
     avisos: string[];
-    /** Nomes das formas iniciais que `garantirFormasIniciais` criou (só com `gravar`). */
+    /** Nomes das formas iniciais que `garantirFormasIniciais` criaria (no ensaio) ou criou (com `gravar`). */
     iniciais: string[];
   }[];
 };
@@ -59,13 +61,26 @@ const dia = (d: Date) => d.toISOString().slice(0, 10);
 /** Os sete números de parcelas que a forma de crédito guarda: 1x e 2x a 12x. */
 const PARCELAS_DO_CREDITO = Array.from({ length: 12 }, (_, i) => i + 1);
 
-type Planejada = Omit<FormaDaConversao, "acao" | "name"> & { acquirer_id: string; bank_account_id: string; loja_ids: string[]; familia: Familia };
+type Planejada = Omit<FormaDaConversao, "acao" | "name" | "enabled"> & {
+  acquirer_id: string;
+  bank_account_id: string;
+  loja_ids: string[];
+  familia: Familia;
+  /** Sem linha de 1x (crédito): a venda em 1x recusaria, então a forma nasce desligada. */
+  sem_1x: boolean;
+  /** Lojas de outra empresa que a conta: a venda recusa ("não vale nesta loja"), então a forma nasce desligada. */
+  lojas_de_outra_empresa: string[];
+};
 
 async function planejar(db: TenantPrismaClient, opcoes: OpcoesDaConversao, tenantId: string, avisos: string[]) {
   const hoje = dia(hojeEmBrasilia());
   const rows = await db.cardFeeRate.findMany({ include: { acquirer: { select: { name: true, archived_at: true } } } });
-  const lojas = new Map((await db.establishment.findMany({ select: { id: true, name: true } })).map((l) => [l.id, l.name]));
-  const contas = new Map((await db.bankAccount.findMany({ select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+  const lojaRows = await db.establishment.findMany({ select: { id: true, name: true, company_id: true } });
+  const lojas = new Map(lojaRows.map((l) => [l.id, l.name]));
+  const empresaDaLoja = new Map(lojaRows.map((l) => [l.id, l.company_id]));
+  const contaRows = await db.bankAccount.findMany({ select: { id: true, name: true, company_id: true } });
+  const contas = new Map(contaRows.map((c) => [c.id, c.name]));
+  const empresaDaConta = new Map(contaRows.map((c) => [c.id, c.company_id]));
 
   const nomes = new Map<string, string>();
   const linhasDaLoja = new Map<string, LinhaDeTaxa[]>();
@@ -127,8 +142,9 @@ async function planejar(db: TenantPrismaClient, opcoes: OpcoesDaConversao, tenan
           avisos.push(`${adquirente} (${lojaNome}), ${rotuloFamilia}: conta diferente em ${contaDiferente.map((e) => `${e.n}x`).join(", ")}; usei a da primeira linha.`);
         }
         const tabela: Tabela = escolhidas.map((e) => ({ installments: e.n, fee_pct: e.linha.fee_pct, fee_fixed: e.linha.fee_fixed }));
-        if (familia === "credito" && !escolhidas.some((e) => e.n === 1)) {
-          avisos.push(`${adquirente} (${lojaNome}), crédito: sem taxa à vista (1x); a forma nasce sem a linha de 1x.`);
+        const sem1x = familia === "credito" && !escolhidas.some((e) => e.n === 1);
+        if (sem1x) {
+          avisos.push(`${adquirente} (${lojaNome}), crédito: sem taxa à vista (1x); a forma nasce sem a linha de 1x e desligada.`);
         }
         const parcelado = familia === "credito" && tabela.some((t) => t.installments >= 2) && !opcoes.parceladoDesligado.includes(tenantId);
         const chave = [acquirerId, familia, primeira.bank_account_id, primeira.days, parcelado, JSON.stringify(tabela)].join("|");
@@ -150,6 +166,8 @@ async function planejar(db: TenantPrismaClient, opcoes: OpcoesDaConversao, tenan
             loja_ids: [lojaId],
             lojas: [lojaNome],
             seed_key: "",
+            sem_1x: sem1x,
+            lojas_de_outra_empresa: [],
           });
         }
       }
@@ -160,6 +178,10 @@ async function planejar(db: TenantPrismaClient, opcoes: OpcoesDaConversao, tenan
     g.loja_ids.sort();
     g.lojas.sort((a, b) => a.localeCompare(b, "pt-BR"));
     g.seed_key = `conversao:${g.acquirer_id}:${g.familia}:${g.loja_ids.join(",")}`;
+    g.lojas_de_outra_empresa = g.loja_ids
+      .filter((id) => empresaDaLoja.get(id) !== empresaDaConta.get(g.bank_account_id))
+      .map((id) => lojas.get(id) ?? id)
+      .sort((a, b) => a.localeCompare(b, "pt-BR"));
   }
   return planejadas;
 }
@@ -170,15 +192,24 @@ async function planejar(db: TenantPrismaClient, opcoes: OpcoesDaConversao, tenan
  */
 export async function converterTaxasEmFormas(opcoes: OpcoesDaConversao): Promise<RelatorioDaConversao> {
   const { prisma, prismaForTenant } = await import("@/lib/prisma");
-  const ids =
-    opcoes.contas && opcoes.contas.length > 0
-      ? opcoes.contas
-      : (await prisma.cardFeeRate.groupBy({ by: ["tenant_id"] })).map((g) => g.tenant_id);
+  const ids = [
+    ...new Set(
+      opcoes.contas && opcoes.contas.length > 0
+        ? opcoes.contas
+        : (await prisma.cardFeeRate.groupBy({ by: ["tenant_id"] })).map((g) => g.tenant_id),
+    ),
+  ].sort();
+  // Antes de ler ou gravar qualquer coisa: id digitado errado, ou fora das contas processadas, para tudo.
+  const nomesDasContas = new Map<string, string>();
+  for (const id of new Set([...ids, ...opcoes.parceladoDesligado])) {
+    const t = ids.includes(id) ? await prisma.tenant.findUnique({ where: { id }, select: { name: true } }) : null;
+    if (!t) throw new Error(`Conta ${id} não encontrada.`);
+    nomesDasContas.set(id, t.name);
+  }
   const relatorio: RelatorioDaConversao = { gravou: opcoes.gravar, contas: [] };
 
-  for (const tenantId of [...new Set(ids)].sort()) {
-    const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
-    if (!tenant) throw new Error(`conta não encontrada: ${tenantId}`);
+  for (const tenantId of ids) {
+    const tenant = { name: nomesDasContas.get(tenantId) as string };
     const db = prismaForTenant(tenantId);
     const avisos: string[] = [];
     const planejadas = await planejar(db, opcoes, tenantId, avisos);
@@ -195,10 +226,11 @@ export async function converterTaxasEmFormas(opcoes: OpcoesDaConversao): Promise
     const formas: FormaDaConversao[] = [];
     const aGravar: { forma: FormaDaConversao; g: Planejada }[] = [];
     for (const g of planejadas) {
-      const { familia: _f, acquirer_id: _a, bank_account_id: _b, loja_ids: _l, ...resto } = g;
+      const { familia: _f, acquirer_id: _a, bank_account_id: _b, loja_ids: _l, sem_1x, lojas_de_outra_empresa, ...resto } = g;
       void _f; void _a; void _b; void _l;
+      const ligada = !sem_1x && lojas_de_outra_empresa.length === 0;
       if (jaTem.has(g.seed_key)) {
-        formas.push({ ...resto, acao: "ja_existe", name: existentes.find((e) => e.seed_key === g.seed_key)?.name ?? base(g) });
+        formas.push({ ...resto, acao: "ja_existe", enabled: ligada, name: existentes.find((e) => e.seed_key === g.seed_key)?.name ?? base(g) });
         continue;
       }
       let nome = base(g);
@@ -211,12 +243,16 @@ export async function converterTaxasEmFormas(opcoes: OpcoesDaConversao): Promise
         nome = `${nome} ${k}`;
       }
       ocupados.add(minusculo(nome));
-      const forma: FormaDaConversao = { ...resto, acao: "criar", name: nome };
+      for (const loja of lojas_de_outra_empresa) {
+        avisos.push(`Forma ${nome} nasce desligada: a conta ${g.conta} é de outra empresa que a loja ${loja}.`);
+      }
+      const forma: FormaDaConversao = { ...resto, acao: "criar", enabled: ligada, name: nome };
       formas.push(forma);
       aGravar.push({ forma, g });
     }
 
-    let iniciais: string[] = [];
+    // Ensaio: as iniciais que a regra deixaria nascer (só leitura, a mesma função que `garantirFormasIniciais` usa).
+    let iniciais: string[] = opcoes.gravar ? [] : (await formasIniciaisQueNasceriam(db)).map((s) => s.name);
     if (opcoes.gravar) {
       await db.$transaction(
         async (tx) => {
@@ -230,7 +266,7 @@ export async function converterTaxasEmFormas(opcoes: OpcoesDaConversao): Promise
                 days: g.days,
                 installments_enabled: g.installments_enabled,
                 all_establishments: false,
-                enabled: true,
+                enabled: forma.enabled,
                 seed_key: g.seed_key,
               }),
             });
@@ -261,14 +297,14 @@ function imprimir(rel: RelatorioDaConversao): void {
       const tabela = f.tabela.map((t) => `${t.installments}x ${t.fee_pct}%${t.fee_fixed > 0 ? ` + R$ ${t.fee_fixed}` : ""}`).join(", ");
       console.log(
         `${f.acao === "criar" ? (rel.gravou ? "CRIADA " : "CRIARIA") : "JÁ EXISTE"}  ${f.name} [${f.kind}]` +
-          `\n    lojas: ${f.lojas.join(", ")}\n    conta: ${f.conta}, prazo: ${f.days} dia(s), parcelado: ${f.installments_enabled ? "ligado" : "desligado"}` +
+          `\n    lojas: ${f.lojas.join(", ")}\n    conta: ${f.conta}, prazo: ${f.days} dia(s), parcelado: ${f.installments_enabled ? "ligado" : "desligado"}, forma: ${f.enabled ? "ligada" : "DESLIGADA"}` +
           `\n    taxas: ${tabela}`,
       );
     }
     if (c.avisos.length > 0) console.log("Avisos:\n" + c.avisos.map((a) => `  - ${a}`).join("\n"));
-    if (rel.gravou) console.log(`Formas iniciais criadas: ${c.iniciais.join(", ") || "nenhuma"}`);
+    console.log(`Formas iniciais que ${rel.gravou ? "foram criadas" : "seriam criadas"}: ${c.iniciais.join(", ") || "nenhuma"}`);
   }
-  if (!rel.gravou) console.log("\nEnsaio: nada foi gravado. Use --gravar para escrever. (As formas iniciais só são criadas ao gravar.)");
+  if (!rel.gravou) console.log("\nEnsaio: nada foi gravado. Use --gravar para escrever.");
 }
 
 function valores(args: string[], nome: string): string[] {
