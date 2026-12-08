@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
@@ -7,6 +8,8 @@ import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
 import { listarChequesAction, viewsDosCaixas } from "@/lib/actions/emporio-caixa";
 import { listarAntecipacoesAction } from "@/lib/actions/emporio-antecipacao";
 import { listarContasAReceberAction } from "@/lib/actions/emporio-financeiro";
+import { listarContasAReceberArquivadasAction } from "@/lib/actions/emporio-receber";
+import { ContasArquivadas } from "../../_components/contas-arquivadas";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { dataBr, hojeEmBrasilia as hojeIsoEmBrasilia } from "@/lib/emporio/datas";
 import { periodoDaUrl } from "@/lib/emporio/periodo";
@@ -86,6 +89,57 @@ export default async function FinanceiroReceberPage({
   // Empresa e loja juntas valem como interseção: a loja do topo que é de outra empresa não vale (o servidor a recusaria).
   const lojaDeOutraEmpresa = !!(lojasDaEmpresa && lojaDoTopo && !lojasDaEmpresa.has(lojaDoTopo));
   const loja = lojaDeOutraEmpresa ? "" : lojaDoTopo;
+
+  // C172: a visão Arquivadas (`?ver=arquivadas`) troca a tela inteira pela lista das contas arquivadas.
+  const arquivadas = verDaUrl === "arquivadas";
+  const podeGestao = pode(papel, "gestor_da_loja") || pode(papel, "dinheiro");
+  const hrefDeArquivadas = (valor: boolean) => {
+    const q = new URLSearchParams();
+    if (valor) q.set("ver", "arquivadas");
+    if (empresa) q.set("empresa", empresa);
+    const qs = q.toString();
+    return qs ? `${CAMINHO}?${qs}` : CAMINHO;
+  };
+  if (arquivadas) {
+    const arquivadasRes = await listarContasAReceberArquivadasAction(db, user, { establishment_id: loja || undefined, lojas: lojasDaEmpresa });
+    return (
+      <div className="space-y-6">
+        <CabecalhoDaTela
+          titulo="A receber"
+          caminho={[{ rotulo: "Dinheiro", href: "/emporio/financeiro" }]}
+          ajuda="O que ainda vai entrar: fiado, contas a receber avulsas, cheques, boletos e parcelas de cartão."
+        />
+        {empresas.length > 1 && (
+          <div className="space-y-2">
+            <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ ver: "arquivadas" }} />
+            {lojaDeOutraEmpresa && (
+              <p className="text-sm text-texto-secundario">
+                A loja escolhida no topo é de outra empresa, então esta tela mostra a empresa inteira. Troque a loja no topo para filtrar de novo.
+              </p>
+            )}
+          </div>
+        )}
+        {arquivadasRes.ok ? (
+          <ContasArquivadas
+            lado="receber"
+            podeVoltar={podeGestao}
+            hrefDaLista={hrefDeArquivadas(false)}
+            linhas={arquivadasRes.data.map((c) => ({
+              entry_id: c.entry_id,
+              conta: [c.customer_name ?? "Sem cliente", c.description].filter(Boolean).join(", "),
+              detalhe: c.establishment_name,
+              valor: c.amount,
+              vencimento: c.due_date,
+              arquivada_em: c.archived_at,
+              motivo: c.archive_reason,
+            }))}
+          />
+        ) : (
+          <EmptyState titulo="Não foi possível ler as contas arquivadas">{arquivadasRes.message}</EmptyState>
+        )}
+      </div>
+    );
+  }
 
   const [dadosRes, cobrancaRes, antecipacoesRes, contasDoBanco, padraoId, repassadosRes] = await Promise.all([
     listarContasAReceberAction(db, user, {
@@ -199,6 +253,14 @@ export default async function FinanceiroReceberPage({
         caminho={[{ rotulo: "Dinheiro", href: "/emporio/financeiro" }]}
         ajuda="O que ainda vai entrar: fiado, contas a receber avulsas, cheques, boletos e parcelas de cartão."
       />
+
+      {podeGestao && (
+        <div className="flex justify-end">
+          <Link href={hrefDeArquivadas(true)} className="text-sm font-medium text-texto-marca hover:underline">
+            Arquivadas
+          </Link>
+        </div>
+      )}
 
       {empresas.length > 1 && (
         <div className="space-y-2">

@@ -43,7 +43,7 @@ export function CancelarContaAReceberForm({ id, nome, titulos }: { id: string; n
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
     if (!titulo) novos.entry_id = "Escolha a conta.";
-    if (!motivo.trim()) novos.reason = "Diga o motivo do cancelamento.";
+    if (!motivo.trim()) novos.reason = "Diga o motivo do arquivamento.";
     if (Object.keys(novos).length > 0 || !titulo) {
       err.setGlobal(null);
       err.reprovar(novos);
@@ -63,7 +63,7 @@ export function CancelarContaAReceberForm({ id, nome, titulos }: { id: string; n
     const n = res.data?.cancelled_ids.length ?? 1;
     const ficou = res.data?.kept_ids.length ?? 0;
     aviso.sucesso(
-      `${n === 1 ? "Conta cancelada" : `${n} parcelas canceladas`}${ficou > 0 ? `. ${ficou} ficou aberta (já tem baixa).` : "."}`,
+      `${n === 1 ? "Conta arquivada" : `${n} parcelas arquivadas`}${ficou > 0 ? `. ${ficou} ficou aberta (já tem baixa).` : "."}`,
     );
     setOpen(false);
     setMotivo("");
@@ -75,11 +75,11 @@ export function CancelarContaAReceberForm({ id, nome, titulos }: { id: string; n
     <FormSheet
       trigger={
         <Button variant="outline" size="sm">
-          Cancelar conta
+          Arquivar
         </Button>
       }
-      title="Cancelar a conta a receber"
-      description={`${nome}: a conta deixa de ser cobrada. Só vale para parcela sem recebimento. Nada é apagado.`}
+      title="Arquivar a conta"
+      description={`${nome}: A conta sai da lista e fica em Arquivadas. Dá para trazer de volta. Só vale para parcela sem recebimento.`}
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
@@ -90,7 +90,7 @@ export function CancelarContaAReceberForm({ id, nome, titulos }: { id: string; n
         } else err.limparTudo();
       }}
       onSubmit={submit}
-      submitLabel="Cancelar conta"
+      submitLabel="Arquivar"
       pending={loading}
       error={err.global}
       focarCampoId={err.focarCampoId}
@@ -149,7 +149,7 @@ export function CancelarContaAReceberForm({ id, nome, titulos }: { id: string; n
             onChange={(e) => setGrupo(e.target.checked)}
             className="mt-0.5 h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
           />
-          Cancelar também as outras parcelas deste grupo que seguem abertas e sem recebimento
+          Arquivar também as outras parcelas deste grupo que seguem abertas e sem recebimento
         </label>
       )}
     </FormSheet>

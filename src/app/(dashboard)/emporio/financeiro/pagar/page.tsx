@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
@@ -29,6 +30,7 @@ import { PeriodoFiltro } from "../../_components/periodo-filtro";
 import { noRecorte, verDoPagar } from "../../_components/recorte";
 import { ResumoFaixa } from "../../_components/resumo-faixa";
 import { ContasAPagar } from "../../_components/contas-a-pagar";
+import { ContasArquivadas } from "../../_components/contas-arquivadas";
 import { ContaAvulsaForm } from "../../_components/conta-avulsa-form";
 import { paraCaixasDaLoja } from "../../_components/caixas-da-loja";
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
@@ -178,9 +180,19 @@ export default async function FinanceiroPagarPage({
     );
   }
 
+  // C172: a visão Arquivadas (`?ver=arquivadas`) troca a lista de pendentes pela das contas arquivadas.
+  const arquivadas = verDaUrl === "arquivadas";
+  const hrefDeArquivadas = (valor: boolean) => {
+    const q = new URLSearchParams();
+    if (valor) q.set("ver", "arquivadas");
+    if (empresa) q.set("empresa", empresa);
+    if (centroDaUrl) q.set("centro", centroDaUrl);
+    const qs = q.toString();
+    return qs ? `${CAMINHO}?${qs}` : CAMINHO;
+  };
   const [contasRes, caixaRes, resumoRes, arvoreRes] = await Promise.all([
     listarContasAPagarAction(db, user, {
-      status: "pending",
+      status: arquivadas ? "archived" : "pending",
       establishment_id: loja || undefined,
       lojas: lojasDaEmpresa,
       cost_center_id: centroDaUrl || undefined,
@@ -237,7 +249,7 @@ export default async function FinanceiroPagarPage({
       {cabecalho}
       {abas}
       {filtroDeEmpresa}
-      {resumoRes.ok && (
+      {resumoRes.ok && !arquivadas && (
         <ResumoFaixa
           ativo={ver}
           caminho={CAMINHO}
@@ -273,15 +285,43 @@ export default async function FinanceiroPagarPage({
           ]}
         />
       )}
-      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ ver: ver ?? undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined, quem: ver === "pago" ? quem || undefined : undefined }} />
+      {!arquivadas && <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ ver: ver ?? undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined, quem: ver === "pago" ? quem || undefined : undefined }} />}
       {centrosDoFiltro.length > 0 && <CentroFiltro centros={centrosDoFiltro} centro={centroDaUrl} />}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-texto">Contas a pagar</h2>
-        <ContaAvulsaForm key={loja} lojaInicial={loja} lojas={lojas} origens={origens} caixas={caixasDaLoja} usuarioId={user.id} hoje={hojeIso} />
-      </div>
+      {!arquivadas && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-texto">Contas a pagar</h2>
+          <div className="flex flex-wrap items-center gap-3">
+            {pode(papel, "dinheiro") && (
+              <Link href={hrefDeArquivadas(true)} className="text-sm font-medium text-texto-marca hover:underline">
+                Arquivadas
+              </Link>
+            )}
+            <ContaAvulsaForm key={loja} lojaInicial={loja} lojas={lojas} origens={origens} caixas={caixasDaLoja} usuarioId={user.id} hoje={hojeIso} />
+          </div>
+        </div>
+      )}
 
-      {ver === "pago" ? (
+      {arquivadas ? (
+        contasRes.ok ? (
+          <ContasArquivadas
+            lado="pagar"
+            podeVoltar={pode(papel, "dinheiro")}
+            hrefDaLista={hrefDeArquivadas(false)}
+            linhas={contasRes.data.map((c) => ({
+              entry_id: c.entry_id,
+              conta: c.name,
+              detalhe: c.establishment_name,
+              valor: c.amount,
+              vencimento: c.due_date,
+              arquivada_em: c.archived_at,
+              motivo: c.archive_reason,
+            }))}
+          />
+        ) : (
+          <EmptyState titulo="Não foi possível ler as contas arquivadas">{contasRes.message}</EmptyState>
+        )
+      ) : ver === "pago" ? (
         resumoRes.ok ? (
           <PagosLista
             itens={resumoRes.data.paid_items}
