@@ -2218,6 +2218,48 @@ export const GROUPS: Group[] = [
       },
       {
         method: "GET",
+        path: "/api/v1/emporio/payment-methods",
+        auth: "Sessão · emporio:read · só OWNER, gerente geral e financeiro",
+        description: "Formas de pagamento configuráveis do Vender (cartão de débito, cartão de crédito ou outro), as arquivadas no fim. Na primeira leitura de uma conta a API cria, desligadas e sem conta, as formas iniciais Cielo, Stone, Mercado Pago e Mercado Livre (a Stone e as demais não nascem onde já existe forma de nome parecido ou adquirente de mesmo nome com taxa vigente). `fees` traz a taxa por número de parcelas (1 é à vista) e `in_use` diz se algum pagamento aponta para a forma.",
+        response: `200
+{ "data": [{ "id": "cl...", "name": "Stone", "kind": "credito", "acquirer_id": "cl...", "acquirer_name": "Stone", "bank_account_id": "cl...", "bank_account_name": "Conta PIX", "days": 30, "installments_enabled": true, "all_establishments": true, "establishment_ids": [], "enabled": true, "archived_at": null, "fees": [{ "installments": 1, "fee_pct": 2.5, "fee_fixed": 0 }, { "installments": 2, "fee_pct": 3.5, "fee_fixed": 0 }], "in_use": false }], "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/payment-methods",
+        auth: "Sessão · emporio:write · só OWNER, gerente geral e financeiro",
+        description: "Cadastra a forma. `kind`: `debito`, `credito` ou `outro`. `days` de 0 a 365. Ligar exige `bank_account_id` (422 no campo). Sem `acquirer_id`, ao ligar, a API usa a adquirente ativa de mesmo nome ou cria uma com os padrões de hoje. `all_establishments` falso exige `establishment_ids` (422 no campo), e loja de outra empresa que a conta recusa com 409 `EMPRESAS_DIFERENTES` em `establishment_ids`. `fees`: parcelas de 1 a 12 sem repetir, taxa de 0 a 100, `fee_fixed` opcional (não negativa); a linha 1x é obrigatória, o débito só tem 1x, e o parcelado ligado exige ao menos uma linha de 2x a 12x (422 em `fees`). Nome repetido, mesmo arquivada: 409 no campo `name`.",
+        request: `{ "name": "Stone", "kind": "credito", "bank_account_id": "cl...", "days": 30, "installments_enabled": true, "all_establishments": true, "establishment_ids": [], "enabled": true, "fees": [{ "installments": 1, "fee_pct": 2.5 }, { "installments": 2, "fee_pct": 3.5 }] }`,
+        response: `201
+{ "data": { "id": "cl...", "name": "Stone", "kind": "credito", "enabled": true, "in_use": false }, "meta": {} }`,
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/emporio/payment-methods/:id",
+        auth: "Sessão · emporio:write · só OWNER, gerente geral e financeiro",
+        description: "Edita a forma inteira (o mesmo corpo do POST); as linhas de taxa trocam todas de uma vez. A taxa nova vale para as vendas novas: a venda antiga guarda a taxa no pagamento. Mudar o tipo de uma forma com venda: 409 no campo `kind`.",
+        request: `{ "name": "Stone", "kind": "credito", "bank_account_id": "cl...", "days": 30, "installments_enabled": true, "all_establishments": true, "establishment_ids": [], "enabled": true, "fees": [{ "installments": 1, "fee_pct": 2.5 }, { "installments": 2, "fee_pct": 3.9 }] }`,
+        response: `200
+{ "data": { "id": "cl...", "name": "Stone", "kind": "credito", "enabled": true, "in_use": true }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/payment-methods/:id/archive",
+        auth: "Sessão · emporio:write · só OWNER, gerente geral e financeiro",
+        description: "Arquiva a forma: ela sai do Vender e guarda o nome (o nome continua ocupado). Repetir devolve a forma como está.",
+        response: `200
+{ "data": { "id": "cl...", "archived_at": "2026-12-08T12:00:00.000Z" }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/payment-methods/:id/unarchive",
+        auth: "Sessão · emporio:write · só OWNER, gerente geral e financeiro",
+        description: "Reativa a forma. Sem conta de destino, ela volta desligada.",
+        response: `200
+{ "data": { "id": "cl...", "archived_at": null, "enabled": false }, "meta": {} }`,
+      },
+      {
+        method: "GET",
         path: "/api/v1/emporio/card-anticipations",
         auth: "Sessão · emporio:read · gestor da loja, financeiro, gerente geral e OWNER (o gestor vê as lojas dele)",
         description: "Antecipações de recebíveis do cartão, da mais recente para a mais antiga (empate de dia pelo `id`). Filtros: `de` e `ate` (AAAA-MM-DD, sobre `operated_on`), `establishment_id` (os valores da operação saem só das parcelas dessa loja) e o cursor `before` (AAAA-MM-DD) mais `before_id`, o `operated_on` e o `id` da última da página anterior, sempre os dois juntos. Se vier só `before`, 422 no campo `before_id`; se vier só `before_id`, 422 no campo `before`. Paginação (desde 18/11/2026): `page` (padrão 1; além da última devolve a última), `per_page` (20, 40, 80 ou 100, padrão 20; outro valor: 422 em `per_page`) e `order` (`desc`, o padrão, ou `asc`; outro valor: 422 em `order`). O cursor `before` segue valendo (sempre decrescente) e, sem `page`, mantém o corte antigo em 200. O `meta` traz `total` (as linhas do filtro, antes de paginar), `page` (a efetiva) e `per_page`. `effective_pct_month` é o custo sobre o previsto, ao mês, pela média dos dias antecipados ponderada pelo líquido (nulo sem parcelas vivas). `can_undo` é verdadeiro na pontual não desfeita e sem parcela conciliada.",
