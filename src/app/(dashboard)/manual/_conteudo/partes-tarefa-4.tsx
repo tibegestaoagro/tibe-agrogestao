@@ -129,10 +129,6 @@ export function ParteDeDinheiro() {
             fazer: "A parcela já recebeu alguma coisa. Arquivar vale só para parcela sem recebimento: para desfazer um recebimento, estorne-o. O lançamento direto também não se arquiva: estorne a baixa dele.",
           },
           {
-            quando: "“A venda desta conta foi cancelada: a conta não volta.”",
-            fazer: "A venda de onde veio a conta foi cancelada depois de a conta ser arquivada. Ela fica em Arquivadas, e não há como trazê-la de volta.",
-          },
-          {
             quando: "A conta que cadastrei não mudou o Resultado da loja",
             fazer: "É de propósito. A conta a receber manual não entra no Resultado da Loja nesta versão: ela vale no que o cliente deve, no A receber e na projeção.",
           },
@@ -610,7 +606,7 @@ export function ParteDeAPagar() {
           <>Confira a <strong>Data do pagamento</strong> e clique no botão com o total. O saldo da conta cai e a saída entra no extrato como <strong>Conta paga</strong>.</>,
           <>A data do pagamento pode ser até 31 dias à frente, mas só quando o dinheiro sai de conta bancária. A conta já fica paga, e o valor sai do saldo no dia marcado. Em <strong>Pago no período</strong>, o pagamento aparece com o selo <strong>Agendado</strong> até a data chegar. Pagamento que vai para aprovação não aceita data futura. A conta avulsa que você já lança como paga segue a mesma regra.</>,
           <>Se a conta bancária não tem saldo para o pagamento, o painel avisa antes de pagar: “Saldo atual R$ X. Depois deste pagamento: R$ Y.” Confira o valor e a conta. Se quiser pagar mesmo assim, clique em <strong>Confirmar mesmo assim</strong>: a conta fica negativa, e o extrato mostra isso. A gaveta da loja é diferente: ela não aceita pagar mais do que tem de dinheiro.</>,
-          <>Para dar mais prazo, clique em <strong>Adiar</strong> na conta e escolha a nova data. Para tirar a conta da lista (lançada por engano, por exemplo), clique em <strong>Arquivar</strong> e diga o motivo; a compra em si continua valendo. A conta arquivada vai para <strong>Arquivadas</strong>, o link acima da lista, e <strong>Voltar para a lista</strong> a traz de volta. A conta de uma compra cancelada não volta: o aviso diz “A compra desta conta foi cancelada: a conta não volta.” Adiar e arquivar são de quem cuida do dinheiro.</>,
+          <>Para dar mais prazo, clique em <strong>Adiar</strong> na conta e escolha a nova data. Para tirar a conta da lista (lançada por engano, por exemplo), clique em <strong>Arquivar</strong> e diga o motivo; a compra em si continua valendo. A conta arquivada vai para <strong>Arquivadas</strong>, o link acima da lista, e <strong>Voltar para a lista</strong> a traz de volta. Se a compra for cancelada, a conta dela sai do A pagar e não aparece nas Arquivadas. Adiar e arquivar são de quem cuida do dinheiro.</>,
           <>Para uma conta que não veio de compra (a conta avulsa), clique em <strong>Adicionar conta</strong>. Escolha a <strong>Loja</strong>, digite a <strong>Descrição</strong>, o <strong>Valor</strong> e o <strong>Vencimento</strong> e escolha o <strong>Subcentro</strong>: ele é obrigatório, porque é ele que diz onde a despesa cai no resultado.</>,
           <>Na lista, a coluna <strong>Subcentro</strong> mostra onde cada conta foi classificada, e o botão <strong>Reclassificar</strong> troca o subcentro. Veja <Link className="underline" href={`${B}/centros-de-custo#reclassificar`}>Centros de custo</Link>.</>,
           <>Toda conta avulsa precisa de um destinatário. O campo <strong>Destinatário</strong> abre em <strong>Fornecedor</strong>: escolha o fornecedor cadastrado, ou troque para <strong>Outros</strong> e digite o nome de quem recebe (a folha de pagamento, um profissional, a companhia de energia). Não existe mais a opção Nenhum.</>,

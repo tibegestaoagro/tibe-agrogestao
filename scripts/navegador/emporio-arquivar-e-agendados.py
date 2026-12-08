@@ -3,7 +3,7 @@
 #
 #   1. A pagar: o botao da conta diz "Arquivar"; o painel "Arquivar a conta" exige o Motivo; a conta sai da lista, aparece em
 #      Arquivadas (Conta, Valor, Vencimento, Arquivada em, Motivo) e volta pelo "Voltar para a lista"
-#   2. item 3 da Review Focus: a conta de uma compra arquivada cuja compra foi cancelada recusa o voltar, por AVISO
+#   2. a conta de uma compra arquivada e depois cancelada NAO aparece em Arquivadas (decisao registrada, C175)
 #   3. A receber: o mesmo (Arquivar, Arquivadas, Voltar para a lista), e a lista vazia diz "Nenhuma conta arquivada."
 #   4. Caixa: a coluna "Com agendados" ao lado de Saldo (traco na gaveta e na gerencia, negrito quando difere do saldo)
 #   5. extrato da conta: "Saldo hoje" so quando o periodo chega a hoje, "Com agendados", o (i), e a secao Agendados com
@@ -21,7 +21,6 @@ PAGAR = "/emporio/financeiro/pagar"
 RECEBER = "/emporio/financeiro/receber"
 CAIXA = "/emporio/caixa"
 MANUAL = "/manual/emporio"
-RECUSA_COMPRA = "A compra desta conta foi cancelada: a conta não volta."
 TEXTO_DO_PAINEL = "A conta sai da lista e fica em Arquivadas. Dá para trazer de volta."
 TEXTO_DO_I = "Soma o que já está lançado com data futura e as parcelas do cartão que ainda vão cair."
 
@@ -173,15 +172,15 @@ esperar(lambda: len(linhas_com("AA Energia")) == 0, 60)
 confere("AA Energia saiu da lista", len(linhas_com("AA Energia")) == 0 and len(linhas_com("AA Aluguel")) == 1, linhas_da_tabela())
 
 # --- 2. Item 3: a compra cancelada ------------------------------------------------------------------------------------
-# DEFEITO RELATADO (nao afirmado como certo): a conta de uma compra arquivada e depois cancelada (cenario) fica FORA de
-# Arquivadas, porque `filtroDoEmporio` esconde conta de compra cancelada. A recusa "A compra desta conta foi cancelada: a conta
-# nao volta." existe na action, mas nao ha linha na tela com o botao que a dispara. Aqui so se registra o que a tela mostra.
-passo("2. Item 3 da Review Focus: a conta da compra cancelada (relato do que a tela mostra)")
+# Decisao registrada: a conta de uma compra arquivada e depois cancelada (cenario) NAO aparece em Arquivadas, porque
+# `filtroDoEmporio` tira conta de compra cancelada de toda lista do Emporio (C175: o cancelado pelo sistema nao aparece).
+# A recusa "A compra desta conta foi cancelada: a conta nao volta." fica so como guarda da API.
+passo("2. A conta da compra cancelada (arquivada antes) nao aparece em Arquivadas")
 ir(PAGAR + "?ver=arquivadas")
 esperar(lambda: len(linhas_com("AA Energia")) > 0, 120)
 print("   linhas em Arquivadas:", linhas_da_tabela())
-print("   RELATO: a conta 'AA Compra de mercadoria' (arquivada, compra cancelada) aparece em Arquivadas =", len(linhas_com("AA Compra de mercadoria")) == 1)
-print("   RELATO: o aviso '" + RECUSA_COMPRA + "' so seria alcancavel pela tela se a linha aparecesse")
+confere("a outra conta arquivada (AA Energia) aparece na mesma pagina", len(linhas_com("AA Energia")) == 1, linhas_da_tabela())
+confere("a conta da compra cancelada (descricao 'AA Compra de mercadoria', R$ 60,00) NAO aparece em Arquivadas", len(linhas_com("AA Compra de mercadoria")) == 0 and len(linhas_com("R$ 60,00")) == 0, linhas_da_tabela())
 ir(PAGAR)
 esperar(lambda: len(linhas_com("AA Aluguel")) > 0, 120)
 confere("a conta da compra arquivada nao reaparece na lista de A pagar", len(linhas_com("AA Compra de mercadoria")) == 0, linhas_da_tabela())
