@@ -17,6 +17,7 @@ import { maximoEmDinheiro, montarLinhasDeRecebimento, principalAbatido } from "@
 import { JANELA_DA_BAIXA_DIAS } from "@/lib/emporio/data-da-baixa";
 import { centavosParaCampo, diaDeHoje, type ContaPixDaLoja } from "./venda-estado";
 import { ContaPixSelect } from "./venda-campos";
+import { CamposDoCheque, chequeParaApi, chequeVazio, type ChequeDigitado } from "./cheque-campos";
 import { CaixaDaOperacao } from "./caixa-da-operacao";
 import { abertosDaLoja, caixaInicial, type CaixaDaLoja } from "./caixas-da-loja";
 import {
@@ -46,6 +47,11 @@ export type TituloDoRecebimento = {
   establishment_id: string | null;
   abertoCent: number;
 };
+
+type MeioDoRecebimento = "dinheiro" | "pix" | "transferencia" | "cheque";
+const ehMeio = (v: string): v is MeioDoRecebimento => v === "dinheiro" || v === "pix" || v === "transferencia" || v === "cheque";
+/** Uma conta bancária ativa da empresa da loja (`GET bank-accounts?establishment_id=`). */
+type ContaDaEmpresa = { id: string; name: string; bank: string | null };
 
 type Ajuste = { desconto: string; juros: string; multa: string; outros: string };
 type Resposta = { cash_amount?: number };
@@ -96,7 +102,14 @@ export function ReceberTitulosForm({
   // Juros e multa que a pessoa mexeu (chave `entry_id:juros`): só esses vão ao servidor, o resto fica por conta do calculado.
   const [tocados, setTocados] = useState<Record<string, boolean>>({});
   const [motivoEnc, setMotivoEnc] = useState("");
-  const [forma, setForma] = useState(soPix ? "pix" : "dinheiro");
+  const [formaEscolhida, setForma] = useState<MeioDoRecebimento>(soPix ? "pix" : "dinheiro");
+  // C153: um cheque é de um cliente só. Com clientes diferentes (ou um devedor sem cadastro) a opção fica desabilitada,
+  // e uma escolha de cheque que deixou de valer volta ao meio de sempre.
+  const chequePermitido = titulos.length > 0 && titulos.every((t) => t.customer_id !== null && t.customer_id === titulos[0].customer_id);
+  const forma: MeioDoRecebimento = formaEscolhida === "cheque" && !chequePermitido ? (soPix ? "pix" : "dinheiro") : formaEscolhida;
+  const [cheque, setCheque] = useState<ChequeDigitado>(chequeVazio());
+  const [contaTransf, setContaTransf] = useState("");
+  const [lidasBanco, setLidasBanco] = useState<{ lojaId: string; lista: ContaDaEmpresa[] } | null>(null);
   const lojasMarcadas = lojasDosTitulos(titulos);
   const misturaLojas = lojasMarcadas.length > 1;
   const [loja, setLoja] = useState("");
@@ -115,6 +128,24 @@ export function ReceberTitulosForm({
       vivo = false;
     };
   }, [open, forma, loja]);
+  useEffect(() => {
+    if (!open || forma !== "transferencia" || !loja) return;
+    let vivo = true;
+    void apiGet<ContaDaEmpresa[]>(`/api/v1/emporio/bank-accounts?establishment_id=${encodeURIComponent(loja)}`).then((res) => {
+      if (vivo && res.ok) setLidasBanco({ lojaId: loja, lista: res.data });
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [open, forma, loja]);
+  const contasDaEmpresa = lidasBanco && lidasBanco.lojaId === loja ? lidasBanco.lista : null;
+  const contaDaTransferencia = contasDaEmpresa
+    ? contasDaEmpresa.some((c) => c.id === contaTransf)
+      ? contaTransf
+      : contasDaEmpresa.length === 1
+        ? contasDaEmpresa[0].id
+        : ""
+    : "";
   const contas = lidas && lidas.lojaId === loja ? lidas.lista : null;
   const contaDoPix = contas
     ? contas.some((c) => c.id === contaEscolhida)
@@ -123,7 +154,7 @@ export function ReceberTitulosForm({
     : "";
   const abertos = abertosDaLoja(caixas, loja);
   const caixaEscolhido = abertos.some((c) => c.id === caixa) ? caixa : caixaInicial(abertos, usuarioId);
-  const mostrarData = podeMudarData && forma === "pix";
+  const mostrarData = podeMudarData && (forma === "pix" || forma === "transferencia");
   const mostrarCaixa = forma === "dinheiro" && loja !== "" && (abertos.length !== 1 || !!err.erros.cash_register_id);
 
   const ajusteDe = (t: TituloDoRecebimento): Ajuste => ajustes[t.entry_id] ?? VAZIO;
@@ -214,6 +245,9 @@ export function ReceberTitulosForm({
     else if (forma === "dinheiro" && abertos.length > 1 && !caixaEscolhido) novos.cash_register_id = "Escolha o caixa que recebe.";
     else if (forma === "pix" && contas && !contaDoPix) {
       novos.bank_account_id = contas.length === 0 ? "Nenhuma conta PIX liberada para esta loja." : "Escolha a conta do PIX.";
+    } else if (forma === "transferencia" && !contaDaTransferencia) {
+      novos.bank_account_id =
+        contasDaEmpresa && contasDaEmpresa.length === 0 ? "Esta empresa não tem conta bancária ativa." : "Escolha a conta onde o dinheiro entrou.";
     }
     if (Object.keys(novos).length > 0) {
       err.setGlobal(null);
@@ -244,7 +278,12 @@ export function ReceberTitulosForm({
             outros: cent(a.outros) / 100,
           };
         }),
-        { method: forma, bank_account_id: contaDoPix, discount_reason: motivo.trim() },
+        {
+          method: forma,
+          bank_account_id: forma === "transferencia" ? contaDaTransferencia : contaDoPix,
+          ...(forma === "cheque" ? { check: chequeParaApi(cheque) } : {}),
+          discount_reason: motivo.trim(),
+        },
       ).map((linha, i) => {
         const t = titulos[i];
         if (!encDe(t)) return linha;
@@ -317,6 +356,8 @@ export function ReceberTitulosForm({
             setTocados({});
             setMotivoEnc("");
             setCaiuEm("");
+            setCheque(chequeVazio());
+            setContaTransf("");
             setLoja(lojasMarcadas[0] ?? (lojas.length === 1 ? lojas[0].id : ""));
             setChave(crypto.randomUUID());
           }
@@ -433,13 +474,22 @@ export function ReceberTitulosForm({
           </Field>
         )}
 
-        <Field label="Como pagaram" required id={err.idDe("method")} error={err.erros.method}>
+        <Field
+          label="Como pagaram"
+          required
+          id={err.idDe("method")}
+          error={err.erros.method}
+          hint={chequePermitido ? undefined : "Cheque só quando todos os títulos marcados são do mesmo cliente."}
+        >
           {({ id, ...aria }) => (
             <Select
               value={forma}
               onValueChange={(v) => {
+                if (!ehMeio(v)) return;
                 setForma(v);
                 err.limparCampo("method");
+                err.limparCampo("linhas");
+                err.limparCampo("bank_account_id");
               }}
             >
               <SelectTrigger id={id} {...aria}>
@@ -448,10 +498,30 @@ export function ReceberTitulosForm({
               <SelectContent>
                 {!soPix && <SelectItem value="dinheiro">Dinheiro (entra na gaveta da loja)</SelectItem>}
                 <SelectItem value="pix">PIX (entra na conta PIX da loja)</SelectItem>
+                <SelectItem value="transferencia">Transferência ou depósito</SelectItem>
+                <SelectItem value="cheque" disabled={!chequePermitido}>
+                  {chequePermitido ? "Cheque (fica na carteira até compensar)" : "Cheque (só de um cliente)"}
+                </SelectItem>
               </SelectContent>
             </Select>
           )}
         </Field>
+
+        {forma === "cheque" && (
+          <div className="space-y-2">
+            <p className="text-sm text-texto">
+              Valor do cheque: <strong className="whitespace-nowrap">{reaisBr(totalCent / 100)}</strong>, o total marcado. Um cheque só para todos os títulos.
+            </p>
+            <CamposDoCheque
+              idBase="titulos-receber-cheque"
+              valor={cheque}
+              aoMudar={(campo, novo) => {
+                setCheque((c) => ({ ...c, [campo]: novo }));
+                err.limparCampo("linhas");
+              }}
+            />
+          </div>
+        )}
 
         <Field label="Loja que recebe" required id={err.idDe("establishment_id")} error={err.erros.establishment_id}>
           {({ id, ...aria }) => (
@@ -460,6 +530,7 @@ export function ReceberTitulosForm({
               onValueChange={(v) => {
                 setLoja(v);
                 setContaEscolhida("");
+                setContaTransf("");
                 err.limparCampo("establishment_id");
                 err.limparCampo("bank_account_id");
               }}
@@ -492,6 +563,31 @@ export function ReceberTitulosForm({
                   err.limparCampo("bank_account_id");
                 }}
               />
+            )}
+          </Field>
+        )}
+
+        {forma === "transferencia" && loja !== "" && contasDaEmpresa !== null && (
+          <Field label="Conta onde entrou" required id={err.idDe("bank_account_id")} error={err.erros.bank_account_id}>
+            {({ id, ...aria }) => (
+              <Select
+                value={contaDaTransferencia}
+                onValueChange={(v) => {
+                  setContaTransf(v);
+                  err.limparCampo("bank_account_id");
+                }}
+              >
+                <SelectTrigger id={id} {...aria}>
+                  <SelectValue placeholder="Escolha a conta" />
+                </SelectTrigger>
+                <SelectContent>
+                  {contasDaEmpresa.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.bank ? `${c.name} (${c.bank})` : c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
           </Field>
         )}

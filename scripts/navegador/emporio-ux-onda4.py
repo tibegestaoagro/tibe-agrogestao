@@ -260,7 +260,7 @@ confere("aba Vencidos: o filtro de atraso aparece", bool(js("!!document.querySel
 confere("aba Vencidos NÃO traz a lista de cheques nem a de fiado", not tem("Cheques em carteira"), texto_principal(200))
 
 passo("2b. Busca do Fiado, porta 1: a aba Fiado do A receber (Financeiro)")
-ir("/emporio/financeiro/receber")
+ir("/emporio/financeiro/receber?modo=cliente")
 confere("a busca 'Buscar cliente' existe, com a ajuda 'Nome, CPF ou telefone'", tem("Buscar cliente") and tem("Nome, CPF ou telefone"), texto_principal(400))
 confere("sem busca, os três clientes do cenário aparecem", set(clientes_na_lista()) == {JOAO, MARIA, PEDRO}, clientes_na_lista())
 for termo, esperado in (("joao", [JOAO]), ("123.456", [JOAO]), ("9988", [JOAO])):
@@ -284,10 +284,10 @@ conta_lugar = None
 if conta_href:
     m_ = re.search(r"lugar=(conta(?:%3A|:)[^&]+)", conta_href)
     conta_lugar = m_.group(1).replace("%3A", ":") if m_ else None
-confere("o link usa lugar=conta:<id> e fica no Caixa", bool(conta_lugar) and conta_href.startswith("/emporio/caixa?"), conta_href)
+confere("o link usa lugar=conta:<id> e abre a página própria do extrato", bool(conta_lugar) and conta_href.startswith("/emporio/caixa/extrato?"), conta_href)
 confere("clica em 'Ver extrato' da conta", clicar_ver_extrato_de(CONTA, "Conta") is True)
 confere("o extrato abre: 'Conta: " + CONTA + "'", bool(esperar(lambda: tem("Conta: " + CONTA), 40)), texto_principal(500))
-confere("o endereço do extrato é /emporio/caixa?lugar=conta:...", endereco().startswith("/emporio/caixa") and (param("lugar") or "").startswith("conta:"), endereco())
+confere("o endereço do extrato é /emporio/caixa/extrato?lugar=conta:...", endereco().startswith("/emporio/caixa/extrato") and (param("lugar") or "").startswith("conta:"), endereco())
 confere("o extrato da conta tem 'Conferir com o banco'", tem("Conferir com o banco"), texto_principal(400))
 
 passo("2d. Os três endereços antigos caem na aba e nos filtros certos (Financeiro)")
@@ -372,7 +372,7 @@ confere("390 px: Fiado sem rolagem lateral", sem_rolagem_lateral(), folga())
 # A tabela do Fiado rola dentro dela mesma; as colunas "Venda mais antiga" e "Vendas" somem no celular
 # para o botão Receber caber na tela sem rolar a tabela.
 BOTAO_RECEBER = "(() => { const b = [...document.querySelectorAll('main table button')].find((x) => x.innerText.trim() === 'Receber'); if (!b) return null; const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), window.innerWidth, [...b.closest('table').querySelectorAll('th')].map((th) => th.innerText.trim() + ':' + Math.round(th.getBoundingClientRect().width))]; })()"
-for tela_fiado in ("/emporio/fiado", "/emporio/financeiro/receber"):
+for tela_fiado in ("/emporio/fiado", "/emporio/financeiro/receber?modo=cliente"):
     ir(tela_fiado)
     caixa = esperar(lambda: js(BOTAO_RECEBER), 30)
     confere("390 px: " + tela_fiado + ": o botão Receber cabe na tela sem rolar a tabela", bool(caixa) and caixa[0] >= 0 and caixa[1] <= caixa[2], caixa)
@@ -386,7 +386,7 @@ for largura, altura, movel, sufixo in ((1280, 900, False, "1280"), (390, 844, Tr
     ir("/emporio/financeiro/pagar")
     abrir_o_grupo()
     foto("a-pagar-grupo-aberto-" + sufixo)
-    ir("/emporio/financeiro/receber")
+    ir("/emporio/financeiro/receber?modo=cliente")
     buscar_fiado("joao")
     foto("a-receber-fiado-com-busca-" + sufixo)
     ir("/emporio/financeiro/receber?aba=vencidos")

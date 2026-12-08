@@ -61,7 +61,7 @@ export function ExtratoPeriodo({
   /** O que mais a tela mantém na URL (as páginas do resto do Caixa). */
   preservar?: Record<string, string | undefined>;
 }) {
-  const caminho = "/emporio/caixa";
+  const caminho = "/emporio/caixa/extrato";
   const base = { ...preservar, loja, lugar, lugares: lugares || undefined, carimbo: origemDoCarimbo || undefined };
   return (
     <div className="space-y-3">
@@ -232,7 +232,7 @@ export function ExtratoDoLugar({
                   )}
                   <TableCell>{dataBr(l.occurred_on)}</TableCell>
                   <TableCell className={l.origin === "ajuste_cartao" ? "pl-6 text-sm text-texto-secundario" : "text-sm"}>
-                    {l.description}
+                    {l.counterparty ? `${l.description} · ${l.counterparty}` : l.description}
                     {l.kind === "cartao" && l.occurred_on > hoje && (
                       <Badge variant="gray" className="ml-2">
                         A cair
@@ -298,7 +298,7 @@ export function ExtratoDoLugar({
                   <TableRow key={`agendado-${l.id}`}>
                     <TableCell>{dataBr(l.occurred_on)}</TableCell>
                     <TableCell className="text-sm">
-                      {l.description}
+                      {l.counterparty ? `${l.description} · ${l.counterparty}` : l.description}
                       {l.establishment_name && (
                         <span className="block text-xs text-texto-secundario">{l.establishment_name}</span>
                       )}

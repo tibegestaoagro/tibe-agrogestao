@@ -7,6 +7,8 @@ import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
 import { lerCaixaAction } from "@/lib/actions/emporio-caixa";
 import { listarArvoreAction } from "@/lib/actions/emporio-centros-de-custo";
 import { CentroFiltro } from "../../_components/centro-filtro";
+import { EmpresaFiltro } from "../../_components/empresa-filtro";
+import { lerEmpresaDaUrl, lojasDaEmpresaDaUrl } from "../../_components/empresa-da-url";
 import {
   listarContasAPagarAction,
   listarDespesasFixasAction,
@@ -41,10 +43,10 @@ const CAMINHO = "/emporio/financeiro/pagar";
 export default async function FinanceiroPagarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ loja?: string; ver?: string; de?: string; ate?: string; aba?: string; centro?: string }>;
+  searchParams: Promise<{ loja?: string; ver?: string; de?: string; ate?: string; aba?: string; centro?: string; empresa?: string }>;
 }) {
   const user = await requireFeaturePage("emporio");
-  const { loja: lojaDaUrl = "", ver: verDaUrl, de: deDaUrl, ate: ateDaUrl, aba: abaDaUrl, centro: centroDaUrl = "" } = await searchParams;
+  const { loja: lojaDaUrl = "", ver: verDaUrl, de: deDaUrl, ate: ateDaUrl, aba: abaDaUrl, centro: centroDaUrl = "", empresa: empresaDaUrl } = await searchParams;
   const aba = abaDoPagar(abaDaUrl);
   const ver = verDoPagar(verDaUrl);
   // Sem `de` e `ate` válidos, o período é Este mês (o Pago abre nele).
@@ -57,11 +59,28 @@ export default async function FinanceiroPagarPage({
   // Os critérios automáticos da despesa fixa são de quem vê todas as lojas (o servidor recusa os demais).
   const podeAutomatico = papel.lojas === null;
 
-  const { lojas, loja } = await lerLojaDoTopo(db, user, lojaDaUrl);
+  const { lojas, loja: lojaDoTopo } = await lerLojaDoTopo(db, user, lojaDaUrl);
+  const { empresas, empresa } = await lerEmpresaDaUrl(db, user, empresaDaUrl);
+  const lojasDaEmpresa = await lojasDaEmpresaDaUrl(db, empresa);
+  // Empresa e loja juntas valem como interseção: a loja do topo que é de outra empresa não vale (o servidor a recusaria).
+  // Só a aba Contas recorta por empresa: nas outras a loja do topo vale como está.
+  const lojaDeOutraEmpresa = aba === "contas" && !!(lojasDaEmpresa && lojaDoTopo && !lojasDaEmpresa.has(lojaDoTopo));
+  const loja = lojaDeOutraEmpresa ? "" : lojaDoTopo;
+  const filtroDeEmpresa = empresas.length > 1 && (
+    <div className="space-y-2">
+      <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ aba: abaDaUrl, de: deDaUrl, ate: ateDaUrl, ver: verDaUrl }} />
+      {lojaDeOutraEmpresa && (
+        <p className="text-sm text-texto-secundario">
+          A loja escolhida no topo é de outra empresa, então esta tela mostra a empresa inteira. Troque a loja no topo para filtrar de novo.
+        </p>
+      )}
+    </div>
+  );
 
   const hrefDaAba = (valor: string) => {
     const q = new URLSearchParams();
     if (valor !== "contas") q.set("aba", valor);
+    if (empresa) q.set("empresa", empresa);
     const qs = q.toString();
     return qs ? `${CAMINHO}?${qs}` : CAMINHO;
   };
@@ -162,10 +181,11 @@ export default async function FinanceiroPagarPage({
     listarContasAPagarAction(db, user, {
       status: "pending",
       establishment_id: loja || undefined,
+      lojas: lojasDaEmpresa,
       cost_center_id: centroDaUrl || undefined,
     }),
     lerCaixaAction(db, user),
-    resumoDoAPagarAction(db, user, { establishment_id: loja || undefined, de: periodo.de, ate: periodo.ate }),
+    resumoDoAPagarAction(db, user, { establishment_id: loja || undefined, lojas: lojasDaEmpresa, de: periodo.de, ate: periodo.ate }),
     listarArvoreAction(db, user, { incluir_inativos: true }),
   ]);
   // O filtro lista os subcentros de despesa (folhas), com o caminho; um id que não existe mais some do filtro.
@@ -215,11 +235,12 @@ export default async function FinanceiroPagarPage({
     <div className="space-y-6">
       {cabecalho}
       {abas}
+      {filtroDeEmpresa}
       {resumoRes.ok && (
         <ResumoFaixa
           ativo={ver}
           caminho={CAMINHO}
-          params={{ de: periodo.de, ate: periodo.ate }}
+          params={{ de: periodo.de, ate: periodo.ate, empresa: empresa || undefined }}
           cartoes={[
             { chave: "vencida", rotulo: "Vencida", ...resumoRes.data.summary.overdue, alerta: true },
             { chave: "hoje", rotulo: "Vence hoje", ...resumoRes.data.summary.due_today },
@@ -251,7 +272,7 @@ export default async function FinanceiroPagarPage({
           ]}
         />
       )}
-      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ ver: ver ?? undefined, centro: centroDaUrl || undefined }} />
+      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ ver: ver ?? undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined }} />
       {centrosDoFiltro.length > 0 && <CentroFiltro centros={centrosDoFiltro} centro={centroDaUrl} />}
 
       <div className="flex flex-wrap items-center justify-between gap-3">

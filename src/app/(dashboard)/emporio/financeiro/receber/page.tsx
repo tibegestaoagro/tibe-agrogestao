@@ -17,6 +17,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { idDoClientePadrao } from "../../_components/cliente-padrao";
 import { Paginacao, paginaDaUrl } from "../../_components/paginacao";
 import { PeriodoFiltro } from "../../_components/periodo-filtro";
+import { EmpresaFiltro } from "../../_components/empresa-filtro";
+import { lerEmpresaDaUrl, lojasDaEmpresaDaUrl } from "../../_components/empresa-da-url";
 import { RecebidosLista } from "../../_components/recebidos-lista";
 import { totalDaAbaCartoes, valorDoFiadoNoRecorte, verDoReceber } from "../../_components/recorte";
 import { ResumoFaixa } from "../../_components/resumo-faixa";
@@ -43,6 +45,7 @@ export default async function FinanceiroReceberPage({
     faixa?: string;
     situacao?: string;
     modo?: string;
+    empresa?: string;
   }>;
 }) {
   const user = await requireFeaturePage("emporio");
@@ -57,6 +60,7 @@ export default async function FinanceiroReceberPage({
     faixa: faixaDaUrl = "",
     situacao: situacaoDaUrl = "",
     modo: modoDaUrl,
+    empresa: empresaDaUrl,
   } = await searchParams;
   // C73: o A receber por título é a vista padrão do Fiado; `?modo=cliente` traz a por cliente.
   const modo = modoDaUrl === "cliente" ? "cliente" : "titulo";
@@ -73,15 +77,21 @@ export default async function FinanceiroReceberPage({
   const papel = await papelDoEmporio(db, user);
   if (!veAPagina(papel, "/emporio/financeiro")) redirect("/emporio");
 
-  const { lojas, loja } = await lerLojaDoTopo(db, user, lojaDaUrl);
+  const { lojas, loja: lojaDoTopo } = await lerLojaDoTopo(db, user, lojaDaUrl);
+  const { empresas, empresa } = await lerEmpresaDaUrl(db, user, empresaDaUrl);
+  const lojasDaEmpresa = await lojasDaEmpresaDaUrl(db, empresa);
+  // Empresa e loja juntas valem como interseção: a loja do topo que é de outra empresa não vale (o servidor a recusaria).
+  const lojaDeOutraEmpresa = !!(lojasDaEmpresa && lojaDoTopo && !lojasDaEmpresa.has(lojaDoTopo));
+  const loja = lojaDeOutraEmpresa ? "" : lojaDoTopo;
 
   const [dadosRes, cobrancaRes, antecipacoesRes, contasDoBanco, padraoId, repassadosRes] = await Promise.all([
-    listarContasAReceberAction(db, user, { establishment_id: loja || undefined, de: periodo.de, ate: periodo.ate }),
+    listarContasAReceberAction(db, user, { establishment_id: loja || undefined, lojas: lojasDaEmpresa, de: periodo.de, ate: periodo.ate }),
     // A aba Vencidos (a antiga Cobrança) não usa o recorte; a leitura é barata e dá o total do título da aba.
-    listarCobrancaAction(db, user, { establishment_id: loja || undefined, faixa: faixa || undefined }),
+    listarCobrancaAction(db, user, { establishment_id: loja || undefined, lojas: lojasDaEmpresa, faixa: faixa || undefined }),
     // Quem não antecipa recebe a recusa de permissão: a lista fica vazia, sem erro na tela.
     listarAntecipacoesAction(db, user, {
       establishment_id: loja || undefined,
+      lojas: lojasDaEmpresa,
       page: paginaDaUrl(paginaAntDaUrl),
       per_page: 20,
     }),
@@ -90,7 +100,7 @@ export default async function FinanceiroReceberPage({
     idDoClientePadrao(db),
     // Repassado já saiu da carteira: só se lê quando a aba Cheques pede essa situação.
     aba === "cheques" && situacao === "repassado"
-      ? listarChequesAction(db, user, { establishment_id: loja || undefined, status: "repassado" })
+      ? listarChequesAction(db, user, { establishment_id: loja || undefined, lojas: lojasDaEmpresa, status: "repassado" })
       : Promise.resolve(null),
   ]);
   // C19: a previsão de liquidação de cada título aberto da lista (vem nas views do fiado e dos títulos avulsos).
@@ -102,11 +112,16 @@ export default async function FinanceiroReceberPage({
     : {};
   // Quem recebe dinheiro em espécie precisa dos caixas abertos; o Financeiro só recebe PIX.
   const caixas = pode(papel, "vendedor_da_loja") ? paraCaixasDaLoja(await viewsDosCaixas(db, lojas.map((l) => l.id))) : [];
-  const lojasDoRecebimento = loja ? lojas.filter((l) => l.id === loja) : lojas;
+  const lojasDoRecebimento = loja
+    ? lojas.filter((l) => l.id === loja)
+    : lojasDaEmpresa
+      ? lojas.filter((l) => lojasDaEmpresa.has(l.id))
+      : lojas;
 
   // Os demais parâmetros da tela seguem como vieram; só a página das antecipações muda.
   function hrefDaAntecipacao(n: number): string {
     const p = new URLSearchParams({ aba: "cartoes" });
+    if (empresa) p.set("empresa", empresa);
     if (ver) p.set("ver", ver);
     if (deDaUrl) p.set("de", deDaUrl);
     if (ateDaUrl) p.set("ate", ateDaUrl);
@@ -133,6 +148,7 @@ export default async function FinanceiroReceberPage({
   const hrefDaAba = (valor: string) => {
     const q = new URLSearchParams();
     if (valor !== "fiado") q.set("aba", valor);
+    if (empresa) q.set("empresa", empresa);
     if (ver) q.set("ver", ver);
     if (deDaUrl) q.set("de", deDaUrl);
     if (ateDaUrl) q.set("ate", ateDaUrl);
@@ -143,6 +159,7 @@ export default async function FinanceiroReceberPage({
   // Alterna a vista do Fiado e preserva o recorte e o período.
   const hrefDoModo = (valor: "titulo" | "cliente") => {
     const q = new URLSearchParams();
+    if (empresa) q.set("empresa", empresa);
     if (ver) q.set("ver", ver);
     if (deDaUrl) q.set("de", deDaUrl);
     if (ateDaUrl) q.set("ate", ateDaUrl);
@@ -174,11 +191,26 @@ export default async function FinanceiroReceberPage({
         ajuda="O que ainda vai entrar: fiado, contas a receber avulsas, cheques, boletos e parcelas de cartão."
       />
 
+      {empresas.length > 1 && (
+        <div className="space-y-2">
+          <EmpresaFiltro
+            empresas={empresas}
+            empresa={empresa}
+            caminho={CAMINHO}
+            preservar={{ aba: abaParam, ver: ver ?? undefined, de: deDaUrl, ate: ateDaUrl, modo: modo === "cliente" ? "cliente" : undefined }}
+          />
+          {lojaDeOutraEmpresa && (
+            <p className="text-sm text-texto-secundario">
+              A loja escolhida no topo é de outra empresa, então esta tela mostra a empresa inteira. Troque a loja no topo para filtrar de novo.
+            </p>
+          )}
+        </div>
+      )}
       {dadosRes.ok && (
         <ResumoFaixa
           ativo={ver}
           caminho={CAMINHO}
-          params={{ aba: abaParam, faixa: faixa || undefined, de: periodo.de, ate: periodo.ate, modo: modo === "cliente" ? "cliente" : undefined }}
+          params={{ aba: abaParam, faixa: faixa || undefined, de: periodo.de, ate: periodo.ate, modo: modo === "cliente" ? "cliente" : undefined, empresa: empresa || undefined }}
           cartoes={[
             { chave: "vencido", rotulo: "Vencido", ...dadosRes.data.summary.overdue, alerta: true },
             { chave: "hoje", rotulo: "Vence hoje", ...dadosRes.data.summary.due_today },
@@ -203,7 +235,7 @@ export default async function FinanceiroReceberPage({
           ]}
         />
       )}
-      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ aba: abaParam, ver: ver ?? undefined, faixa: faixa || undefined, modo: modo === "cliente" ? "cliente" : undefined }} />
+      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ aba: abaParam, ver: ver ?? undefined, faixa: faixa || undefined, modo: modo === "cliente" ? "cliente" : undefined, empresa: empresa || undefined }} />
 
       {!dadosRes.ok ? (
         <EmptyState titulo="Não foi possível ler o que receber">{dadosRes.message}</EmptyState>
@@ -220,7 +252,7 @@ export default async function FinanceiroReceberPage({
           {abas}
           {aba === "vencidos" ? (
             <div className="space-y-4">
-              <FaixaFiltro faixa={faixa} ver={ver ?? ""} de={deDaUrl ?? ""} ate={ateDaUrl ?? ""} />
+              <FaixaFiltro faixa={faixa} ver={ver ?? ""} de={deDaUrl ?? ""} ate={ateDaUrl ?? ""} empresa={empresa} />
               {cobrancaRes.ok ? (
                 <FinanceiroCobranca dados={cobrancaRes.data} loja={loja} />
               ) : (
@@ -233,6 +265,7 @@ export default async function FinanceiroReceberPage({
           ver={ver}
           soACompletar={soACompletar}
           loja={loja}
+          empresa={empresa}
           hoje={hoje}
           padraoId={padraoId}
           previsoes={previsoes}

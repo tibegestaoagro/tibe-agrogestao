@@ -44,6 +44,7 @@ const receber = z.object({
       charges_waiver_reason: z.string({ error: "Informe o motivo de cobrar menos juros ou multa." }).nullish(),
       /** Entrega 3: os dados do cheque, na linha `cheque`. */
       check: chequeDaLinha,
+      check_key: z.string().nullish(),
     }),
     { error: "Informe as linhas da liquidação." },
   ),

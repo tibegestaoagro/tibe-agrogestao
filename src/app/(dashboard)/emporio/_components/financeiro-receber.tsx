@@ -93,7 +93,10 @@ export function FinanceiroReceber({
   repassados = [],
   modo = "titulo",
   hrefsDoModo = { titulo: "/emporio/financeiro/receber", cliente: "/emporio/financeiro/receber?modo=cliente" },
+  empresa = "",
 }: {
+  /** A empresa do filtro da tela (vazia: todas); os endereços de volta a levam adiante. */
+  empresa?: string;
   /** C73: a vista da aba Fiado. Por título é a padrão; `?modo=cliente` traz a vista por cliente. */
   modo?: "titulo" | "cliente";
   /** Os endereços que alternam a vista, montados pela página (que conhece o período e o recorte). */
@@ -144,7 +147,7 @@ export function FinanceiroReceber({
     };
   }
   // O endereço de volta: a mesma aba Cheques, sem o filtro dos cheques (a loja vem do topo).
-  const enderecoDeTudo = "/emporio/financeiro/receber?aba=cheques";
+  const enderecoDeTudo = `/emporio/financeiro/receber?aba=cheques${empresa ? `&empresa=${encodeURIComponent(empresa)}` : ""}`;
   const trazAnteriores = ver === "hoje" && cartoes.some((p) => p.status === "a_conferir" && p.effective_on.slice(0, 10) < hoje);
   // Antecipar é de quem gere a loja da parcela ou cuida do dinheiro (o servidor confere de novo).
   const lojasQueAntecipam = [...new Set(dados.cards.map((c) => c.establishment_id))].filter(

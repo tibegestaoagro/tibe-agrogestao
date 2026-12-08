@@ -199,13 +199,13 @@ async function main() {
       assert.ok(resposta.status >= 400 && resposta.status < 500);
       assert.equal((await resposta.json()).error.field, field);
     }
-    // paid_at no futuro: recusa do schema da rota, em português, apontando o campo (nada é criado).
+    // paid_at além da janela de 31 dias (C154): recusa em português, apontando o campo (nada é criado).
     const antesFuturo = await a.db.financialEntry.count();
-    const futuroResp = await chamarPost({ ...corpo, status: "paid", paid_at: new Date(Date.now() + 3 * 86400000).toISOString(), from: { bank_account_id: a.conta.id } });
+    const futuroResp = await chamarPost({ ...corpo, status: "paid", paid_at: new Date(Date.now() + 40 * 86400000).toISOString(), from: { bank_account_id: a.conta.id } });
     assert.ok(futuroResp.status >= 400 && futuroResp.status < 500);
     const futuroErro = (await futuroResp.json()).error;
     assert.equal(futuroErro.field, "paid_at");
-    assert.match(futuroErro.message, /data de pagamento n[ãa]o pode ser futura/i);
+    assert.match(futuroErro.message, /A data precisa estar entre/);
     assert.equal(await a.db.financialEntry.count(), antesFuturo);
     const httpLista =await withCookie(`${cookie.nome}=${cookie.valor}`, () => rota.GET(new Request("http://localhost/api/v1/emporio/payables")));
     assert.equal(httpLista.status, 200);

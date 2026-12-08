@@ -1,0 +1,86 @@
+# Empório: ajustes pedidos pelo financeiro da Agromax (07/12/2026)
+
+Origem: reunião gravada de 07/12/2026. A equipe financeira mostrou o ERP que
+usa hoje e as telas do Tibé. A gravação, os quadros e a transcrição ficam fora
+do git (o repositório é público): a pasta `docs/financeiro-emporio-07122026/`
+está no `.gitignore`.
+
+O estado atual de cada item foi lido no código em 07/12, na branch
+`ambiente-e-proximas`. Decisões do usuário: Q447 a Q451. A ordem também foi
+decidida: Onda 1 primeiro e depois as ondas seguintes, cada uma com plano,
+revisão e aprovação do usuário antes do merge.
+
+## 1. Itens, estado atual e tipo
+
+| # | Pedido | Estado atual | Tipo |
+|---|---|---|---|
+| A1 | Receber por título: escolher qualquer conta em "Como pagaram" | A tela só oferece Dinheiro e PIX, e a conta só pode ser uma conta PIX da loja (`receber-titulos-form.tsx`). A rota `POST /api/v1/emporio/settlements` já aceita `bank_account_id` | ajuste de tela |
+| A2 | Receber por título: cheque | O cheque existe só no "Por cliente" (`receber-fiado-form.tsx`). A tela por título nasceu sem ele (`86d0e0ec`) e virou a padrão. A rota já aceita `check` por linha | ajuste de tela |
+| A3 | Pagar contas: data futura | A tela tem `max={hoje}` e `pagarDespesasAction` recusa (422, `paid_at`). O recebimento aceita até +31 dias (`lerDataDaBaixa`) | ajuste |
+| A4 | Extrato de uma conta: abrir focado | Abre embaixo, no Caixa, que tem até 10 seções, sem rolar até ele | ajuste de tela |
+| A5 | Extrato: nome do fornecedor ou do cliente | `contraparteDoMovimento` já acha o nome, mas só o extrato consolidado o mostra | ajuste |
+| A6 | Estorno de liquidação | Existe, no detalhe do lançamento e na ficha do cliente. Falta acesso: em "Pago no período" a conta não é link, e a busca do Manual só lê título e resumo, por isso "estorno" não acha nada | defeito de acesso |
+| A7 | Consultar contas pagas e recebidas por fornecedor ou cliente, com valor original e valor pago | "Pago no período" e "Recebido no período" não filtram por fornecedor ou cliente e só mostram o valor pago | novo |
+| A8 | A pagar e A receber por empresa | Só por loja. `FiltroDeContasAPagar.lojas` já recorta por empresa, e o `EmpresaFiltro` existe em outras telas | ajuste |
+| A9 | Subcentro: o que é | O campo não tem `hint`. A explicação fica na tela de Centros e no Manual | texto |
+| B1 | Excluir lançamento errado | Ver Q447 | novo |
+| B2 | Baixa com data futura no saldo | Ver Q448 | novo |
+| B3 | Formas de pagamento no Vender | Ver Q449 | novo |
+| B4 | Sangria e gaveta | Ver Q450 | novo |
+| B5 | Telas longas, principalmente o Caixa | O Caixa tem 10 seções | ajuste visual |
+| - | Saldo negativo ao pagar | Já pede confirmação (Q402) | nada a fazer |
+| - | Lote e transferência entre contas | Existem | nada a fazer |
+
+## 2. Decisões do usuário (07/12/2026)
+
+**Q447 (arquivar).** "Cancelar" vira "Arquivar", só para conta sem
+pagamento. A conta arquivada sai da lista, fica numa lista de arquivados e
+pode voltar. Conta com pagamento continua exigindo estorno antes. Motivo
+obrigatório, como no cancelar de hoje.
+
+**Q448 (agendados).** O saldo de hoje não muda: só conta movimento até hoje,
+para bater com o banco. Ao lado aparece o "Saldo com agendados", que soma as
+baixas com data futura. A decisão Q375 continua valendo.
+
+**Q449 (formas de pagamento).** Cadastro novo em Configurações: a Agromax cria
+formas de pagamento livres, com nome, conta de destino e prazo. O valor cheio
+cai na conta, sem taxa: os juros são lançados à parte pela equipe. "Parcelado"
+sai do Vender, e as vendas antigas ficam como estão. Já nascem cadastradas:
+Cielo, Stone, Mercado Pago e Mercado Livre.
+**Q451 (forma por cima da maquininha).** Leitura de produção em 07/12: a
+Central do Milho usa a maquininha STONE, com taxas de débito e de crédito à
+vista e 17 parcelas a receber. A Da Mata tem taxas de parcelado de até 17,74% e
+3 parcelas. Por isso a forma nova não pode desmontar o cartão. Decisão:
+- cada forma cadastrada tem nome, conta de destino, prazo e uma taxa opcional
+  (padrão zero), e fica por cima da maquininha;
+- no Vender, a lista de formas substitui os botões Débito, Crédito e Parcelado;
+- por dentro, a venda continua gerando o "A receber do cartão", e assim
+  conciliação, saldo agendado e parcelas abertas seguem como estão;
+- as taxas que já existem viram formas (ex.: "Stone débito" e "Stone crédito"
+  na Central do Milho), sem perder nada;
+- o Parcelado vira uma opção da forma, desligada na Da Mata.
+
+**Q450 (gaveta).** Três mudanças:
+1. o Financeiro também confirma a sangria, além do gestor da loja;
+2. na sangria, a pessoa escolhe o destino: a gerência (como hoje) ou uma
+   conta bancária;
+3. existe transferência de uma gaveta para outra gaveta, sem passar pela
+   gerência.
+
+## 3. Ordem de entrega
+
+1. **Onda 1, sem decisão pendente:**
+   - A6: a busca do Manual lê o corpo ou palavras-chave, e "Pago no período"
+     leva ao detalhe com o Estornar;
+   - A1 e A2;
+   - A3, com janela de +31 dias, como no recebimento;
+   - A5 e A4;
+   - A8 e A9.
+2. **Onda 2:** A7.
+3. **Onda 3:** B1 (Q447) e B2 (Q448).
+4. **Onda 4:** B4 (Q450).
+5. **Onda 5:** B3 (Q449), que precisa de plano próprio, com schema.
+6. **Onda 6:** B5, a limpeza visual do Caixa, depois que as ondas 4 e 5 mexerem nele.
+
+Cada onda segue o protocolo: action, rota e só então tela; roteiro de
+navegador; Manual atualizado.

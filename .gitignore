@@ -77,6 +77,9 @@ next-env.d.ts
 # Documento Mestre do Empório (Agromax, 30/11/2026): o ERP interno do grupo.
 # A spec cita os códigos (RF-FIN-001 e afins); o documento fica só na máquina.
 /docs/ajustes-financeiro-emporio/
+# Gravação da Agromax de 07/12/2026 (ajustes do financeiro) e qualquer vídeo solto em docs/
+/docs/financeiro-emporio-07122026/
+/docs/**/*.mp4
 
 # Quadros brutos dos GIFs do manual (scripts/navegador/manual-gifs.py): so os GIFs montados sao versionados
 /.cache/manual-gifs/

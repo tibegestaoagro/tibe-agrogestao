@@ -17,6 +17,7 @@ import {
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
+import { ultimoDiaDoPagamentoAgendado } from "@/lib/emporio/data-da-baixa";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { AvisoDeSaldoNegativo, lerSaldoNegativo, type SaldoNegativo } from "./saldo-negativo";
 import { CaixaDaOperacao } from "./caixa-da-operacao";
@@ -771,7 +772,7 @@ export function PagarContasForm({
             {...aria}
             type="date"
             value={data}
-            max={hoje}
+            max={ultimoDiaDoPagamentoAgendado(hoje)}
             onChange={(e) => {
               setData(e.target.value);
               err.limparCampo("paid_at");

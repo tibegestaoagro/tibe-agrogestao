@@ -72,7 +72,7 @@ export function ReclassificarForm({
       focarCampoId={err.focarCampoId}
       tentativa={err.tentativa}
     >
-      <Field label="Subcentro" required id={err.idDe("cost_center_id")} error={err.erros.cost_center_id}>
+      <Field label="Subcentro" required hint="Diz em que linha do resultado (DRE) este valor cai. Os subcentros ficam em Centros de custo." id={err.idDe("cost_center_id")} error={err.erros.cost_center_id}>
         {({ id, ...aria }) => (
           <SeletorDeCentro
             tipo={tipo}

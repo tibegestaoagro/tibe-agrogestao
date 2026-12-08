@@ -418,6 +418,40 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.52 Empório, ajustes do financeiro Onda 1: o que ficou para depois
+
+Triados em 07/12/2026. Plano
+`2026-12-07-emporio-ajustes-financeiro-onda-1.md` (C151 a C158), juiz Sonnet
+8/10 sem achado concreto, `b43e52a8..8e67fcdf`.
+
+- **Fora da onda, de propósito:** o recebimento em lote não tem "Transferência
+  ou depósito"; o filtro de empresa não vale em Despesas fixas nem em Vendeu,
+  Pagou.
+- **Defeito anterior à onda:** a 390 px, o botão Receber da vista Por cliente
+  sai da tela (`fiado-por-cliente.tsx`, borda em 426 px). O roteiro
+  `emporio-ux-onda4` passou a visitar `?modo=cliente` e reprova nisso.
+- **Armadilha de ambiente:** o roteiro `emporio-conciliacao` deixa a "Conc
+  Empresa" ativa na conta do seed; os roteiros seguintes morrem em "Escolha a
+  empresa" até ela ser arquivada.
+- **Extrato:** "Voltar ao Caixa" leva só a empresa (perde loja e período); os
+  links que vêm de actions (`emporio-inicio`, `historico`, `financeiro-hoje`)
+  ainda apontam para `/emporio/caixa?lugar=` e dependem do redirect; a página
+  nova não tem seletor de empresa; destaque morto (`lugarAtual=""`) em
+  `PosicoesTabela`.
+- **Telas do recebimento:** a falha ao carregar as contas some com o seletor
+  sem mensagem; a linha extra de transferência na vista Por cliente não diz
+  "empresa sem conta ativa"; tipo e seletor de conta duplicados nas duas telas.
+- **Testes:** `m196` aceita o nome em qualquer lugar do CSV; `m197` sem cheques
+  e boletos com `lojas`; sem teste da loja do topo de outra empresa nas abas
+  Fixas e Vendeu, Pagou; `docs/api` não cita `counterparty` no extrato de um
+  lugar.
+- **Não visto por olho humano:** transferência na vista Por cliente, CSV e
+  folha A4 com a contraparte, as telas no celular.
+- **`test:all` 199/201 em 07/12:** `m155` (fluxo de caixa, dia 2027-02-15 com
+  saída de 100 a mais) e `m164` (classificação da natureza nova volta nula)
+  falham IGUAL no código de antes da onda (`b43e52a8`, rodado num worktree):
+  dependem da data, não da onda. Em 04/12 passavam.
+
 ### 5.51 Empório, Documento Mestre entrega 7e (correções do juiz final): o que ficou para depois
 
 Triados em 04/12/2026. O juiz final da frente (Opus 5.5, `bfa36a0a..213bf31d`)

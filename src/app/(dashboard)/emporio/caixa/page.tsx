@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
@@ -77,6 +78,14 @@ export default async function CaixaPage({
 }) {
   const user = await requireFeaturePage("emporio");
   const q = await searchParams;
+  // Links antigos e favoritos: o extrato mora em página própria, com os mesmos parâmetros.
+  const lugaresDaUrl = (Array.isArray(q.lugares) ? q.lugares.join(",") : q.lugares) ?? "";
+  if (q.lugar || q.conta || lugaresDaUrl) {
+    const p = new URLSearchParams();
+    for (const k of ["empresa", "loja", "lugar", "conta", "de", "ate", "carimbo"] as const) if (q[k]) p.set(k, q[k] as string);
+    if (lugaresDaUrl) p.set("lugares", lugaresDaUrl);
+    redirect(`/emporio/caixa/extrato?${p.toString()}`);
+  }
   const { pagina_ent: paginaEntDaUrl, pagina_mov: paginaMovDaUrl, ordem_mov: ordemMovDaUrl, por_pagina_mov: porPaginaMovDaUrl } = q;
   const paginaEnt = paginaDaUrl(paginaEntDaUrl);
   const paginaMov = paginaDaUrl(paginaMovDaUrl);
@@ -200,10 +209,7 @@ export default async function CaixaPage({
     if (mov > 1) p.set("pagina_mov", String(mov));
     if (ordemMov !== "desc") p.set("ordem_mov", ordemMov);
     if (porPaginaMov !== POR_PAGINA_CAIXA) p.set("por_pagina_mov", String(porPaginaMov));
-    // A seção "Saldo de cada lugar" vive na URL: paginar o Caixa não a fecha.
-    for (const k of ["empresa", "loja", "lugar", "de", "ate", "carimbo"] as const) if (q[k]) p.set(k, q[k] as string);
-    const juntos = (Array.isArray(q.lugares) ? q.lugares.join(",") : q.lugares) ?? "";
-    if (juntos) p.set("lugares", juntos);
+    for (const k of ["empresa", "loja", "de", "ate"] as const) if (q[k]) p.set(k, q[k] as string);
     const texto = p.toString();
     return texto ? `/emporio/caixa?${texto}` : "/emporio/caixa";
   };
@@ -243,7 +249,6 @@ export default async function CaixaPage({
         <CaixaPosicoes
           db={db}
           user={user}
-          papel={papel}
           q={q}
           empresa={empresa}
           paginas={{
@@ -622,9 +627,6 @@ export default async function CaixaPage({
             extras={{
               empresa: empresa || undefined,
               loja: q.loja,
-              lugar: q.lugar,
-              lugares: (Array.isArray(q.lugares) ? q.lugares.join(",") : q.lugares) || undefined,
-              carimbo: q.carimbo,
               pagina_ent: q.pagina_ent,
               pagina_mov: q.pagina_mov,
               ordem_mov: q.ordem_mov,

@@ -21,6 +21,7 @@ import { runSerializableTenantTransaction } from "@/lib/financial";
 import { dinheiro, registrarNoHistorico, type MudancaDoHistorico } from "@/lib/emporio/historico";
 import { entradasAbertas } from "@/lib/actions/emporio-caixa";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
+import { cruzarLojas } from "@/lib/actions/emporio-empresas";
 
 /**
  * Meu Empório, financeiro, entrega 2: o crédito do fiado de cada cliente (limite, prazo,
@@ -573,14 +574,14 @@ export type CobrancaView = {
 export async function listarCobrancaAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { establishment_id?: string; faixa?: FaixaDeCobranca } = {},
+  opts: { establishment_id?: string; faixa?: FaixaDeCobranca; lojas?: Set<string> | null } = {},
 ): Promise<ActionResult<CobrancaView>> {
   const neg = await exigir(db, ator, "dinheiro", "ver a cobrança do fiado");
   if (neg) return neg;
   if (opts.faixa !== undefined && !FAIXAS_DE_COBRANCA.includes(opts.faixa)) {
     return fail("VALIDATION_ERROR", "Escolha uma faixa de atraso válida.", 422, "faixa");
   }
-  const visiveis = await lojasDoAtor(db, ator);
+  const visiveis = cruzarLojas(await lojasDoAtor(db, ator), opts.lojas ?? null);
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }

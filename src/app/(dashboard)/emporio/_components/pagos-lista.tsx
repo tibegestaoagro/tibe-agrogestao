@@ -1,5 +1,6 @@
+import Link from "next/link";
 import type { PagamentoView } from "@/lib/actions/emporio-despesas";
-import { dataBr } from "@/lib/emporio/datas";
+import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { reaisBr } from "@/lib/numero-br";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -30,6 +31,7 @@ export function PagosLista({
   podeEstornarDireto?: boolean;
 }) {
   const ehDireto = new Set(diretos);
+  const hoje = hojeEmBrasilia();
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold text-texto">Pago no período</h2>
@@ -52,9 +54,21 @@ export function PagosLista({
           <TableBody>
             {itens.map((p) => (
               <TableRow key={p.id}>
-                <TableCell>{dataBr(p.paid_on)}</TableCell>
+                <TableCell>
+                  {dataBr(p.paid_on)}
+                  {p.paid_on > hoje && (
+                    <Badge variant="amber" className="ml-2">
+                      Agendado
+                    </Badge>
+                  )}
+                </TableCell>
                 <TableCell className="font-medium text-texto">
-                  {p.name}
+                  <Link
+                    href={`/emporio/financeiro/lancamentos/${p.entry_id}?voltar=${encodeURIComponent("/emporio/financeiro/pagar")}`}
+                    className="text-texto-marca hover:underline"
+                  >
+                    {p.name}
+                  </Link>
                   {ehDireto.has(p.entry_id) && (
                     <Badge variant="blue" className="ml-2">
                       Lançamento direto
