@@ -10,6 +10,7 @@
 #   4. Passagem entre gavetas: R$ 50,00 da gaveta da Loja 1 para a da Loja 2 ("Caixa 1 da SG Loja 2"), com os dois saldos
 #      (R$ 170,00 e R$ 150,00); valor zero e recusado no campo "Valor (R$)"
 #   5. 390 px: o painel da sangria e o da passagem sem rolagem horizontal
+#   6. Sangria para a gerencia: a coluna Destino da linha dela mostra "Gerência"
 #
 # cenario: scripts/_cenario-emporio-sangria-e-gaveta.ts
 # sessao: dono sg-dono@teste.local
@@ -57,6 +58,11 @@ def linha_da_conta(nome):
     return (js("(() => { const r = Array.from(document.querySelectorAll('main tbody tr')).find(x => x.innerText.split('\\n')[0].trim() === " + repr(nome) + "); return r ? r.innerText : ''; })()") or "").replace(NBSP, " ")
 
 
+def celula_do_destino(trecho):
+    """O texto da celula da coluna Destino na linha da entrega que traz `trecho` (so a celula, nao a tela inteira)."""
+    return (js("(() => { const r = Array.from(document.querySelectorAll('main tbody tr')).find(x => x.innerText.includes(" + repr(trecho) + ")); const t = r && r.closest('table'); const cabecas = t ? Array.from(t.querySelectorAll('th')).map(x => x.innerText.trim().toUpperCase()) : []; const i = cabecas.indexOf('DESTINO'); const c = r && i >= 0 ? r.querySelectorAll('td')[i] : null; return c ? c.innerText.trim() : ''; })()") or "").replace(NBSP, " ")
+
+
 def preenchido(rotulo, valor):
     return preencher(rotulo, valor) not in ("SEM ROTULO", "SEM CAMPO")
 
@@ -102,7 +108,7 @@ enviar_painel()
 confere("a sangria fecha o painel", esperar(lambda: not painel_aberto(), 60))
 confere("a gaveta da Loja 1 cai para R$ 220,00 na hora", esperar(lambda: "220,00" in cartao_texto(LOJA1), 30), cartao_texto(LOJA1)[:200])
 confere("a conta continua em R$ 1.000,00 até confirmar", "1.000,00" in linha_da_conta("SG Banco"), linha_da_conta("SG Banco")[:200])
-confere("a entrega aparece em Aguardando o gerente com Destino SG Banco", esperar(lambda: "Sangria do Caixa 1, " + LOJA1 in texto_do_main() and "SG Banco" in texto_do_main(), 30), texto_do_main()[-400:])
+confere("a entrega aparece em Aguardando o gerente com Destino SG Banco", esperar(lambda: celula_do_destino("Sangria do Caixa 1, " + LOJA1) == "SG Banco", 30), celula_do_destino("Sangria do Caixa 1, " + LOJA1))
 
 # --- 2. Financeiro confirma ------------------------------------------------------
 entrar("fin")
@@ -112,7 +118,9 @@ confere("o Financeiro vê Aguardando confirmação (não Aguardando o gerente)",
 cabecas = js("Array.from(document.querySelectorAll('main th')).map(x => x.innerText.trim())") or []
 confere("a coluna Destino existe", "DESTINO" in [c.upper() for c in cabecas], cabecas)
 linha = (js("(() => { const r = Array.from(document.querySelectorAll('main tr')).find(x => x.innerText.includes('Sangria do Caixa 1')); return r ? r.innerText : ''; })()") or "").replace(NBSP, " ")
-confere("a linha mostra a sangria de R$ 80,00 com destino SG Banco", "80,00" in linha and "SG Banco" in linha, linha)
+confere("a linha mostra a sangria de R$ 80,00", "80,00" in linha, linha)
+confere("a coluna Destino da linha é SG Banco", celula_do_destino("Sangria do Caixa 1") == "SG Banco", celula_do_destino("Sangria do Caixa 1"))
+confere("o Financeiro não vê o botão Passar para outra gaveta", "Passar para outra gaveta" not in texto_do_main(), texto_do_main()[:200])
 abrir_painel(lambda: clicar_na_linha("Sangria do Caixa 1", "Confirmar"), "confirmar a sangria")
 confere("o painel diz: Confirme quanto caiu na conta SG Banco.", "Confirme quanto caiu na conta SG Banco." in painel(), painel()[:300])
 confere("preenche o valor recebido", preenchido("Valor recebido (R$)", "80"))
@@ -153,7 +161,7 @@ ops = opcoes_abertas()
 confere("a lista traz só a outra gaveta: Caixa 1 da SG Loja 2", ops == ["Caixa 1 da " + LOJA2], ops)
 js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
 time.sleep(0.8)
-confere("valor zero é recusado no campo", preenchido("Valor (R$)", "0"))
+confere("preenche o valor zero", preenchido("Valor (R$)", "0"))
 confere("escolhe a gaveta de destino", escolher("Para qual gaveta", "Caixa 1 da " + LOJA2) is True)
 enviar_painel()
 confere("a recusa do valor aparece no campo", esperar(lambda: erro_do_campo("Valor (R$)"), 20) == "O valor da transferência deve ser maior que zero.", erro_do_campo("Valor (R$)"))
@@ -183,5 +191,15 @@ abrir_painel(lambda: clicar_no_cartao(LOJA1, "Passar para outra gaveta"), "passa
 confere("o painel diz: Nenhuma outra gaveta com o turno aberto nesta empresa.", esperar(lambda: "Nenhuma outra gaveta com o turno aberto nesta empresa." in painel(), 20), painel()[:300])
 desligado = js("(() => { const b = document.querySelector('[role=dialog] button[type=submit]'); return !!b && b.disabled; })()")
 confere("o envio fica desligado", desligado is True, desligado)
+js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+time.sleep(1)
+
+# --- 6. Sangria para a gerência ---------------------------------------------------
+passo("6. Dono: sangria de R$ 10,00 para a gerência, com Gerência na coluna Destino")
+abrir_painel(lambda: clicar_no_cartao(LOJA1, "Sangria"), "sangria da Loja 1 (gerência)")
+confere("preenche o valor retirado", preenchido("Valor retirado (R$)", "10"))
+enviar_painel()
+confere("a sangria fecha o painel", esperar(lambda: not painel_aberto(), 60))
+confere("a coluna Destino da linha é Gerência", esperar(lambda: celula_do_destino("Sangria do Caixa 1, " + LOJA1) == "Gerência", 30), celula_do_destino("Sangria do Caixa 1, " + LOJA1))
 
 fim()

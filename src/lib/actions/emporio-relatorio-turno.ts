@@ -134,7 +134,8 @@ export async function lerRelatorioDoTurnoAction(
   const gavetas_recebidas: { em: string; valor: number; gaveta: string }[] = [];
   if (passagens.length > 0) {
     const transferencias = await db.cashTransfer.findMany({
-      where: { id: { in: passagens.map((p) => p.cash_transfer_id as string) } },
+      // Só passagem entre gavetas (as duas pontas são gaveta): a antiga, gaveta para gerência, fica de fora.
+      where: { id: { in: passagens.map((p) => p.cash_transfer_id as string) }, from_cash_register_id: { not: null }, to_cash_register_id: { not: null } },
       select: { id: true, from_cash_register_id: true, from_establishment_id: true, to_cash_register_id: true, to_establishment_id: true },
     });
     const caixaIds = [...new Set(transferencias.flatMap((x) => [x.from_cash_register_id, x.to_cash_register_id]).filter((x): x is string => !!x))];

@@ -1041,12 +1041,12 @@ export async function listarEntregasAction(
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
-  // Só as lojas em que o ator é gestor (vê a loja não basta): o filtro vai na consulta, para o
+  // Só as lojas em que o ator é gestor ou tem a permissão de dinheiro (vê a loja não basta): o filtro vai na consulta, para o
   // total e as páginas contarem só o que a tela mostra (antes a tela filtrava depois de paginar).
   const papel = await papelDoEmporio(db, ator);
-  const lojasDoGestor = visiveis ? [...visiveis].filter((id) => pode(papel, "gestor_da_loja", id) || pode(papel, "dinheiro", id)) : null;
+  const lojasComAcesso = visiveis ? [...visiveis].filter((id) => pode(papel, "gestor_da_loja", id) || pode(papel, "dinheiro", id)) : null;
   const where = {
-    ...(opts.establishment_id ? { establishment_id: opts.establishment_id } : lojasDoGestor ? { establishment_id: { in: lojasDoGestor } } : {}),
+    ...(opts.establishment_id ? { establishment_id: opts.establishment_id } : lojasComAcesso ? { establishment_id: { in: lojasComAcesso } } : {}),
     confirmed_at: status === "pending" ? null : { not: null },
   };
   const total = await db.cashHandover.count({ where });

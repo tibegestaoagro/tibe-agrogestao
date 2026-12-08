@@ -646,7 +646,7 @@ export const FIGURAS: Figura[] = [
     pagina: "/emporio/caixa",
     papel: "caixa",
     legenda: "Sangria: tirar o excesso de dinheiro do caixa",
-    alt: "Painel Sangria do Caixa 1 com o Valor retirado, a Observação e o botão Registrar sangria",
+    alt: "Painel Sangria do Caixa 1 com o Valor retirado, o campo Para onde vai, a Observação e o botão Registrar sangria",
     marcas: [
       { numero: 1, alvo: "o campo Valor retirado (R$)", texto: "Não passa do que está no caixa." },
       { numero: 2, alvo: "o campo Para onde vai", texto: "A Gerência da loja ou uma conta bancária da empresa da loja, para depositar." },
@@ -672,7 +672,7 @@ export const FIGURAS: Figura[] = [
     pagina: "/emporio/caixa",
     papel: "gestor",
     legenda: "O dinheiro que chega ao gerente: Aguardando o gerente",
-    alt: "Seção Aguardando o gerente com as sangrias e os malotes e os botões Confirmar e Relatório do turno",
+    alt: "Seção Aguardando o gerente com as sangrias e os malotes, a coluna Destino e os botões Confirmar e Relatório do turno",
     marcas: [
       { numero: 1, alvo: "uma linha da seção Aguardando o gerente (Sangria ou Malote do Caixa N)", texto: "Dinheiro que saiu do caixa e ainda não foi confirmado." },
       { numero: 2, alvo: "o botão Confirmar", texto: "Abre o painel para digitar o Valor recebido (R$)." },

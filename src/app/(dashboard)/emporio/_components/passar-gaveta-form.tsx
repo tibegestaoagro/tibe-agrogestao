@@ -17,7 +17,7 @@ import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 const ORDEM = ["to_session_id", "amount", "notes"] as const;
 type Campo = (typeof ORDEM)[number];
 
-type Destino = { session_id: string; establishment_id: string; establishment_name: string; register_number: number };
+type Destino = { session_id: string; establishment_name: string; register_number: number };
 
 /**
  * Passa dinheiro da gaveta deste turno para a de outro turno aberto da mesma
@@ -42,6 +42,7 @@ export function PassarGavetaForm({
   const [loading, setLoading] = useState(false);
   const chave = useRef<{ assinatura: string; key: string } | null>(null);
   const [destinos, setDestinos] = useState<Destino[] | null>(null);
+  const [falhaDeLeitura, setFalhaDeLeitura] = useState(false);
   const [para, setPara] = useState("");
   const [valor, setValor] = useState("");
   const [obs, setObs] = useState("");
@@ -50,15 +51,21 @@ export function PassarGavetaForm({
   useEffect(() => {
     if (!open) return;
     let vivo = true;
-    void apiGet<Destino[]>(`/api/v1/emporio/cash/sessions/${turnoId}/drawer-targets`).then((res) => {
-      if (vivo) setDestinos(res.ok ? res.data : []);
-    });
+    apiGet<Destino[]>(`/api/v1/emporio/cash/sessions/${turnoId}/drawer-targets`)
+      .then((res) => {
+        if (!vivo) return;
+        if (res.ok) setDestinos(res.data);
+        else setFalhaDeLeitura(true);
+      })
+      .catch(() => {
+        if (vivo) setFalhaDeLeitura(true);
+      });
     return () => {
       vivo = false;
     };
   }, [open, turnoId]);
 
-  const semDestino = destinos !== null && destinos.length === 0;
+  const semDestino = !falhaDeLeitura && destinos !== null && destinos.length === 0;
 
   async function submit() {
     const n = lerNumeroBr(valor);
@@ -107,11 +114,17 @@ export function PassarGavetaForm({
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
+        if (o) {
+          // Um destino que fechou desde a última vez não pode ficar visível nem escolhido.
+          setDestinos(null);
+          setPara("");
+          setFalhaDeLeitura(false);
+        }
         if (!o) err.limparTudo();
       }}
       onSubmit={submit}
       submitLabel="Passar o dinheiro"
-      pending={loading || destinos === null || semDestino}
+      pending={loading || destinos === null || semDestino || falhaDeLeitura}
       error={err.global}
       focarCampoId={err.focarCampoId}
       tentativa={err.tentativa}
@@ -123,6 +136,8 @@ export function PassarGavetaForm({
       {semDestino && (
         <p className="text-sm text-texto-secundario">Nenhuma outra gaveta com o turno aberto nesta empresa.</p>
       )}
+
+      {falhaDeLeitura && <p className="text-sm text-perigo-tinta">Não foi possível ler as gavetas. Tente de novo.</p>}
 
       <Field label="Para qual gaveta" required id={err.idDe("to_session_id")} error={err.erros.to_session_id}>
         {({ id, ...aria }) => (

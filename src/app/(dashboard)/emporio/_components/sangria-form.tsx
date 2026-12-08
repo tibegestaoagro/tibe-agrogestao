@@ -48,16 +48,28 @@ export function SangriaForm({
   const [obs, setObs] = useState("");
   const [destino, setDestino] = useState(GERENCIA);
   const [contas, setContas] = useState<{ id: string; name: string }[]>([]);
+  const [falhaDeContas, setFalhaDeContas] = useState(false);
 
   // As contas ativas da empresa da loja, lidas ao abrir o painel (o servidor decide o que vale).
   useEffect(() => {
     if (!open) return;
     let vivo = true;
-    void apiGet<{ id: string; name: string }[]>(
+    apiGet<{ id: string; name: string }[]>(
       `/api/v1/emporio/bank-accounts?establishment_id=${encodeURIComponent(lojaId)}`,
-    ).then((res) => {
-      if (vivo && res.ok) setContas(res.data);
-    });
+    )
+      .then((res) => {
+        if (!vivo) return;
+        if (res.ok) {
+          setContas(res.data);
+          // A conta escolhida antes pode ter saído da lista (arquivada): volta para a gerência.
+          setDestino((d) => (d === GERENCIA || res.data.some((c) => c.id === d) ? d : GERENCIA));
+        } else {
+          setFalhaDeContas(true);
+        }
+      })
+      .catch(() => {
+        if (vivo) setFalhaDeContas(true);
+      });
     return () => {
       vivo = false;
     };
@@ -107,6 +119,7 @@ export function SangriaForm({
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
+        if (o) setFalhaDeContas(false);
         if (!o) err.limparTudo();
       }}
       onSubmit={submit}
@@ -134,7 +147,12 @@ export function SangriaForm({
         )}
       </Field>
 
-      <Field label="Para onde vai" id={err.idDe("bank_account_id")} error={err.erros.bank_account_id}>
+      <Field
+        label="Para onde vai"
+        id={err.idDe("bank_account_id")}
+        error={err.erros.bank_account_id}
+        hint={falhaDeContas ? "Não foi possível ler as contas: por enquanto só a gerência." : undefined}
+      >
         {({ id, ...aria }) => (
           <Select
             value={destino}

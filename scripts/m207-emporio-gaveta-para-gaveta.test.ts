@@ -143,6 +143,35 @@ async function main() {
       j(rel2.data),
     );
 
+    console.log("Seção 1b: a transferência antiga (gaveta para gerência) não vira gaveta enviada");
+    const C = await novoTenant("c");
+    const TC = (await abrir(C, C.owner, C.L1, C.L1.r1)).id;
+    const antigaC = await prisma.cashTransfer.create({
+      data: {
+        tenant_id: C.t.id,
+        operation_key: k("antiga-c"),
+        from_establishment_id: C.L1.l.id,
+        from_cash_register_id: C.L1.r1.id,
+        to_manager_establishment_id: C.L1.l.id,
+        amount: 5,
+      },
+    });
+    await prisma.cashMovement.create({
+      data: {
+        tenant_id: C.t.id,
+        establishment_id: C.L1.l.id,
+        cash_register_id: C.L1.r1.id,
+        cash_session_id: TC,
+        cash_transfer_id: antigaC.id,
+        direction: "saida",
+        origin: "transferencia",
+        amount: 5,
+        occurred_at: new Date(),
+      },
+    });
+    const relC: Dado = await lerRelatorioDoTurnoAction(C.db, C.owner, TC);
+    check("a antiga não aparece em gavetas_enviadas nem em gavetas_recebidas", relC.ok && relC.data.gavetas_enviadas.length === 0 && relC.data.gavetas_recebidas.length === 0, j(relC.data));
+
     console.log("Seção 2: entre lojas da mesma empresa e entre empresas");
     const T3 = (await abrir(A, A.owner, A.L2, A.L2.r2)).id;
     const r2 = await Tu.transferirEntreGavetasAction(A.db, A.owner, T1, { operation_key: k("s2"), to_session_id: T3, amount: 20 });
