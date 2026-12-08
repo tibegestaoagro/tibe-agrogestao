@@ -3,16 +3,24 @@ import { apiErroDeZod } from "@/lib/api";
 import { readJson } from "@/lib/api-guard";
 import { withApi } from "@/lib/route";
 import { listarFiadoAction } from "@/lib/actions/emporio-caixa";
-import { criarContaAReceberAction } from "@/lib/actions/emporio-receber";
+import { criarContaAReceberAction, listarContasAReceberArquivadasAction } from "@/lib/actions/emporio-receber";
 import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 import { dataIso } from "@/lib/emporio/venda-schema";
 
-/** GET /api/v1/emporio/receivables  ?establishment_id= &customer_id=  o fiado em aberto, por cliente. */
+/** GET /api/v1/emporio/receivables  ?establishment_id= &customer_id=  o fiado em aberto, por cliente. Com `view=archived`: as contas a receber arquivadas. */
 
 async function GETHandler(request: Request) {
   const g = await guardEmporio("read");
   if ("error" in g) return g.error;
   const sp = new URL(request.url).searchParams;
+  if (sp.get("view") === "archived") {
+    return respostaDaAction(
+      await listarContasAReceberArquivadasAction(g.db, g.user, {
+        establishment_id: sp.get("establishment_id") ?? undefined,
+        customer_id: sp.get("customer_id") ?? undefined,
+      }),
+    );
+  }
   return respostaDaAction(
     await listarFiadoAction(g.db, g.user, {
       establishment_id: sp.get("establishment_id") ?? undefined,

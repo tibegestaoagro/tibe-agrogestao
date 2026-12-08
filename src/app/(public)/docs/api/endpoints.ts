@@ -1242,7 +1242,7 @@ export const GROUPS: Group[] = [
         method: "GET",
         path: "/api/v1/emporio/receivables",
         auth: "Sessão · emporio:read · perfil emporio · recurso `emporio` liberado",
-        description: "O fiado em aberto, por cliente: `owed`, `oldest_due_date`, `overdue_amount` e os lançamentos com o saldo de cada um. O saldo é o valor menos a soma dos pagamentos. Filtros: `establishment_id`, `customer_id` (antes `contact_id`). Cada cliente vem com `customer_id` e `customer_name` (antes `contact_id` e `contact_name`). 2b-2 (aditivo): cada lançamento traz `expected_on` (a previsão de liquidação, AAAA-MM-DD, ou nulo) e `category`.",
+        description: "O fiado em aberto, por cliente: `owed`, `oldest_due_date`, `overdue_amount` e os lançamentos com o saldo de cada um. O saldo é o valor menos a soma dos pagamentos. Filtros: `establishment_id`, `customer_id` (antes `contact_id`). Cada cliente vem com `customer_id` e `customer_name` (antes `contact_id` e `contact_name`). 2b-2 (aditivo): cada lançamento traz `expected_on` (a previsão de liquidação, AAAA-MM-DD, ou nulo) e `category`. Onda 3 (aditivo): com `view=archived` a mesma rota devolve as contas a receber arquivadas (parcelas `cancelled` com a marca), da mais recente para a mais antiga, no lugar do fiado, com os filtros `establishment_id` e `customer_id`; cada linha traz `entry_id`, `group_id`, `installment_no`, `description`, `customer_id`, `customer_name` (cliente ou nome de Outros), `establishment_id`, `establishment_name`, `amount`, `due_date`, `archived_at` e `archive_reason`.",
         response: `200
 { "data": [{ "customer_id": "cl...", "customer_name": "Seu Zé", "owed": 80, "oldest_due_date": "2026-11-30T03:00:00.000Z", "overdue_amount": 0, "entries": [{ "entry_id": "cl...", "open": 80 }] }], "meta": {} }`,
       },
@@ -1259,10 +1259,18 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/receivables/:id/cancel",
         auth: "Sessão · emporio:write · Gestor nas lojas vinculadas; Financeiro, Gerente geral e Dono",
-        description: "Cancela uma conta a receber manual sem recebimento, com `reason` (422 `reason` se vazio). Com baixa registrada: 422 `ENTRY_HAS_PAYMENTS`; já cancelada: 409 `ENTRY_CANCELED`; lançamento direto: 409 `DIRECT_ENTRY`; outra categoria ou fora do alcance: 404. `whole_group: true` cancela também as outras parcelas do grupo que seguem abertas e sem baixa (`kept_ids` lista as que ficaram). Grava no Histórico (`receber.avulsa.cancelar`).",
+        description: "Arquivar a conta a receber manual (o antigo Cancelar), sem recebimento, com `reason` (422 `reason` se vazio). A parcela fica `cancelled` com a marca de arquivada (`archived_at`) e a nota `Arquivada: <motivo>`. Com baixa registrada: 422 `ENTRY_HAS_PAYMENTS`; já cancelada: 409 `ENTRY_CANCELED`; lançamento direto: 409 `DIRECT_ENTRY`; outra categoria ou fora do alcance: 404. `whole_group: true` arquiva também as outras parcelas do grupo que seguem abertas e sem baixa (`kept_ids` lista as que ficaram). Grava no Histórico (`receber.avulsa.cancelar`, \"Conta arquivada\").",
         request: `{ "reason": "Contrato desfeito", "whole_group": true }`,
         response: `200
-{ "data": { "cancelled_ids": ["cl...", "cl..."], "kept_ids": [] }, "meta": {} }`,
+{ "data": { "cancelled_ids": ["cl...", "cl..."], "kept_ids": [], "archived_at": "2026-12-08T15:00:00.000Z" }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/receivables/:id/unarchive",
+        auth: "Sessão · emporio:write · Gestor nas lojas vinculadas; Financeiro, Gerente geral e Dono",
+        description: "Traz de volta UMA parcela arquivada, sem corpo e sem motivo: volta a `pending`, sem a marca, com a nota `Voltou do arquivo.`. As irmãs do grupo continuam arquivadas. Parcela sem a marca (inclui a cancelada pelo sistema): 422 `ENTRY_NOT_ARCHIVED`. Mês fechado: a mesma recusa do arquivar. Outra categoria, de outro tenant ou fora do alcance: 404. Grava no Histórico (`receber.avulsa.desarquivar`).",
+        response: `200
+{ "data": { "entry_id": "cl...", "status": "pending", "archived_at": null }, "meta": {} }`,
       },
       {
         method: "POST",
@@ -1398,7 +1406,7 @@ export const GROUPS: Group[] = [
         method: "GET",
         path: "/api/v1/emporio/payables",
         auth: "Sessão · emporio:read · só OWNER e ADMIN; com vínculo, só as lojas dele",
-        description: "Contas a pagar do \"Vendeu, Pagou\" (`origin` `vendeu_pagou`), das despesas fixas (`despesa_fixa`), das compras (`compra`, com `purchase_id` e `supplier_name`, sem correção de valor), dos fretes (`frete`, com `sale_id` e `sale_number`) e avulsas (`avulsa`, com descrição própria em `name` e destinatário opcional em `supplier_name`), por vencimento. Filtros: `establishment_id`, `status` (`pending` por padrão, `paid`, `cancelled`, `all`), `de` e `ate` (vencimento), `cost_center_id` (só as contas desse centro), `limit`. Cada conta traz `cost_center` (`{ id, code, name }` ou nulo). `can_correct` diz se ainda dá para corrigir o valor. Frente A: cada conta traz `supplier_id` (o fornecedor cadastrado da compra ou da avulsa; nulo sem fornecedor ou com `emporio_other_name`), e os lançamentos de `GET /api/v1/emporio/finance/payment-requests` também (em `entries`).",
+        description: "Contas a pagar do \"Vendeu, Pagou\" (`origin` `vendeu_pagou`), das despesas fixas (`despesa_fixa`), das compras (`compra`, com `purchase_id` e `supplier_name`, sem correção de valor), dos fretes (`frete`, com `sale_id` e `sale_number`) e avulsas (`avulsa`, com descrição própria em `name` e destinatário opcional em `supplier_name`), por vencimento. Filtros: `establishment_id`, `status` (`pending` por padrão, `paid`, `cancelled`, `archived` (as arquivadas, da mais recente para a mais antiga), `all`), `de` e `ate` (vencimento), `cost_center_id` (só as contas desse centro), `limit`. Cada conta traz `cost_center` (`{ id, code, name }` ou nulo). `can_correct` diz se ainda dá para corrigir o valor. Frente A: cada conta traz `supplier_id` (o fornecedor cadastrado da compra ou da avulsa; nulo sem fornecedor ou com `emporio_other_name`), e os lançamentos de `GET /api/v1/emporio/finance/payment-requests` também (em `entries`).",
         response: `200
 { "data": [{ "entry_id": "cl...", "origin": "vendeu_pagou", "name": "Comissão", "establishment_id": "cl...", "amount": 5, "paid_amount": 0, "open_amount": 5, "due_date": "2026-11-30", "status": "pending", "sale_id": "cl...", "can_correct": true }], "meta": {} }`,
       },
@@ -1450,10 +1458,18 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/payables/:id/cancel",
         auth: "Sessão · emporio:write · Financeiro, Gerente geral e Dono (o Gestor da loja recebe 403)",
-        description: "Cancela uma conta sem pagamento, com `reason` (422 `reason` se vazio). Conta com pagamento registrado: 422 `ENTRY_HAS_PAYMENTS`; já cancelada: 409 `ENTRY_CANCELED`; conta que não é do Empório: 404. Nada é apagado.",
+        description: "Arquivar a conta (o antigo Cancelar): conta sem pagamento, com `reason` (422 `reason` se vazio). A conta fica `cancelled` com a marca de arquivada (`archived_at` e `archive_reason` na view) e a nota `Arquivada: <motivo>`; dá para trazer de volta por `POST /payables/:id/unarchive`. Conta com pagamento registrado: 422 `ENTRY_HAS_PAYMENTS`; já cancelada: 409 `ENTRY_CANCELED`; conta que não é do Empório: 404. Nada é apagado. Grava no Histórico (`despesa.cancelar`, \"Conta arquivada\").",
         request: `{ "reason": "Compra lançada em duplicidade" }`,
         response: `200
-{ "data": { "entry_id": "cl...", "origin": "compra", "status": "cancelled" }, "meta": {} }`,
+{ "data": { "entry_id": "cl...", "origin": "compra", "status": "cancelled", "archived_at": "2026-12-08T15:00:00.000Z", "archive_reason": "Compra lançada em duplicidade" }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/payables/:id/unarchive",
+        auth: "Sessão · emporio:write · Financeiro, Gerente geral e Dono (o Gestor da loja recebe 403)",
+        description: "Traz de volta a conta arquivada, sem corpo e sem motivo: volta a `pending`, sem a marca, com a nota `Voltou do arquivo.`. Conta sem a marca de arquivada (inclui a cancelada pelo sistema, por venda ou compra cancelada ou por \"Recalcular este mês\"): 422 `ENTRY_NOT_ARCHIVED`. Conta de compra com a compra cancelada: 422 `PURCHASE_CANCELED`; frete ou Vendeu, Pagou com a venda cancelada: 422 `SALE_CANCELED`. Mês fechado: a mesma recusa do arquivar. Conta de outro tenant ou fora do alcance: 404. Grava no Histórico (`despesa.desarquivar`). A lista das arquivadas é `GET /payables?status=archived`, da mais recente para a mais antiga.",
+        response: `200
+{ "data": { "entry_id": "cl...", "origin": "avulsa", "status": "pending", "archived_at": null, "archive_reason": null }, "meta": {} }`,
       },
       {
         method: "PATCH",

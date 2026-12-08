@@ -151,6 +151,8 @@ function conta(parte: Partial<ContaAPagarView> & { entry_id: string }): ContaAPa
     supplier_name: null,
     supplier_id: null,
     can_correct: false,
+    archived_at: null,
+    archive_reason: null,
     ...parte,
   };
 }

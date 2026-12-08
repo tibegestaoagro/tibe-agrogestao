@@ -752,7 +752,7 @@ async function comBanco() {
       const t8antigaVolta = await entrada(t8antiga?.id);
       check("a cancelada de antes da marca (notes nulas) volta a pending com R$ 30", t8antigaVolta?.status === "pending" && perto(n(t8antigaVolta?.amount), 30), j([t8antigaVolta?.status, t8antigaVolta?.amount]));
       const t8maoVolta = await entrada(t8mao?.id);
-      check("a cancelada à mão continua cancelled depois de a loja sair e voltar", t8maoVolta?.status === "cancelled" && (t8maoVolta?.notes ?? "").startsWith("Cancelada: "), j([t8maoVolta?.status, t8maoVolta?.notes]));
+      check("a cancelada à mão continua cancelled depois de a loja sair e voltar", t8maoVolta?.status === "cancelled" && (t8maoVolta?.notes ?? "").startsWith("Arquivada: "), j([t8maoVolta?.status, t8maoVolta?.notes]));
 
       // renovar: modelo que começou há 10 meses gerou só até o mês +1
       const inicio = somaMeses(mes, -10);
