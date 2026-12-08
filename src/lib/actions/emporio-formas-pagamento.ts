@@ -538,8 +538,17 @@ export async function editarFormaAction(
     const nova = await runSerializableTenantTransaction(db, async (tx) => {
       // Sem escolha nova, a forma fica com a maquininha que já tem; ligada, ela precisa de uma ativa.
       let acquirerId = n.data.acquirer_id ?? atual.acquirer_id;
-      if (n.data.enabled && (!acquirerId || (n.data.acquirer_id === null && atual.acquirer?.archived_at))) {
+      if (n.data.enabled && !acquirerId) {
         acquirerId = await adquirenteDaForma(tx, ator, n.data.name);
+      } else if (n.data.enabled && n.data.acquirer_id === null && atual.acquirer?.archived_at && acquirerId) {
+        // A maquininha atual está arquivada: reativa essa mesma, em vez de criar outra com o nome da forma.
+        await tx.cardAcquirer.update({ where: { id: acquirerId }, data: { archived_at: null, updated_by_user_id: ator.id } });
+        await registrarNoHistorico(tx, ator, {
+          action: "cartao.adquirente.reativar",
+          target_type: "adquirente",
+          target_id: acquirerId,
+          summary: `Reativou a adquirente ${atual.acquirer.name}`,
+        });
       }
       await tx.emporioPaymentMethod.update({
         where: { id: atual.id },

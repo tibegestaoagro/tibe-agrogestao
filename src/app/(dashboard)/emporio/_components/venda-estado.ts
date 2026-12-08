@@ -919,7 +919,9 @@ export function useVenda({
     if (ilegivel) {
       novos.payments = "Cada pagamento precisa de um valor maior que zero.";
     } else if (semForma) {
-      novos.payments = "Escolha a forma de pagamento do cartão: a venda antiga usava a taxa por bandeira.";
+      novos.payments = inicial
+        ? "Escolha a forma de pagamento do cartão: a venda antiga usava a taxa por bandeira."
+        : "Escolha a forma de pagamento do cartão.";
     } else if (semTaxa) {
       novos.payments = `A forma ${formaDe(semTaxa)?.name ?? ""} não tem taxa para ${parcelasDe(semTaxa)}x: cadastre em Configurações.`;
     } else if (chequeSemTitular) {

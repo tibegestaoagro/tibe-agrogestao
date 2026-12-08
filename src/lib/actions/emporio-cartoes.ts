@@ -298,7 +298,10 @@ export async function editarAdquirenteAction(
   const mudancas = diferencas(antesCfg, paraHistorico(config.data), CAMPOS_DA_CONFIG);
   try {
     const nova = await runSerializableTenantTransaction(db, async (tx) => {
-      if (arquivar) await exigirSemTaxaVigente(tx, atual.id);
+      if (arquivar) {
+        await exigirSemTaxaVigente(tx, atual.id);
+        await exigirSemFormaLigada(tx, atual.id);
+      }
       const a = await tx.cardAcquirer.update({
         where: { id: atual.id },
         data: {
@@ -371,6 +374,20 @@ async function exigirSemTaxaVigente(tx: TenantTransactionClient, acquirerId: str
   }
 }
 
+/** Forma ligada que usa a maquininha sumiria do Vender se ela fosse arquivada. */
+async function exigirSemFormaLigada(tx: TenantTransactionClient, acquirerId: string): Promise<void> {
+  const formas = await tx.emporioPaymentMethod.findMany({
+    where: { acquirer_id: acquirerId, enabled: true, archived_at: null },
+    select: { name: true },
+    orderBy: { name: "asc" },
+  });
+  if (formas.length > 0) {
+    throw new RecusaDeCartao(
+      fail("VALIDATION_ERROR", `Desligue ou troque a maquininha das formas ${formas.map((f) => f.name).join(", ")} antes de arquivar.`, 409),
+    );
+  }
+}
+
 export async function arquivarAdquirenteAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -386,7 +403,8 @@ export async function arquivarAdquirenteAction(
   try {
     const nova = await runSerializableTenantTransaction(db, async (tx) => {
       await exigirSemTaxaVigente(tx, atual.id);
-      const a = await tx.cardAcquirer.update({
+      await exigirSemFormaLigada(tx, atual.id);
+      const a =await tx.cardAcquirer.update({
         where: { id: atual.id },
         data: { archived_at: new Date(), updated_by_user_id: ator.id },
         include: INCLUDE_ADQUIRENTE,

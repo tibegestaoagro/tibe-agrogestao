@@ -208,6 +208,29 @@ async function main() {
     check("arquivar e reativar de novo é idempotente", (await F.arquivarFormaAction(A.db, A.owner, c3.data.id)).ok && (await F.arquivarFormaAction(A.db, A.owner, c3.data.id)).ok && (await F.reativarFormaAction(A.db, A.owner, c3.data.id)).ok);
     check("arquivar forma inexistente: 404", rec(await F.arquivarFormaAction(A.db, A.owner, "nao-existe"), "NOT_FOUND", 404));
 
+    console.log("Seção 4b: a maquininha de forma ligada não arquiva; a arquivada volta na edição");
+    const Cart: Dado = await import("@/lib/actions/emporio-cartoes");
+    const adqY = await A.db.cardAcquirer.create({ data: { name: `Maq Y ${stamp}`, updated_by_user_id: A.ownerId } });
+    const umaTaxa = [{ installments: 1, fee_pct: 1, fee_fixed: 0 }];
+    const formaY = await F.criarFormaAction(A.db, A.owner, entrada(A, `Forma Y ${stamp}`, { kind: "debito", installments_enabled: false, fees: umaTaxa, acquirer_id: adqY.id }));
+    check("forma Y ligada com a maquininha Y", formaY.ok && formaY.data.acquirer_id === adqY.id, j(formaY));
+    const arqLigada = await Cart.arquivarAdquirenteAction(A.db, A.owner, adqY.id);
+    check(
+      "arquivar maquininha de forma ligada: 409 sem field, com o nome da forma",
+      rec(arqLigada, "VALIDATION_ERROR", 409, undefined, `Desligue ou troque a maquininha das formas Forma Y ${stamp} antes de arquivar.`) && arqLigada.field === undefined,
+      j(arqLigada),
+    );
+    check("a maquininha segue ativa", (await A.db.cardAcquirer.findFirst({ where: { id: adqY.id } }))?.archived_at === null);
+    const desligaY = await F.editarFormaAction(A.db, A.owner, formaY.data.id, entrada(A, `Forma Y ${stamp}`, { kind: "debito", installments_enabled: false, fees: umaTaxa, acquirer_id: adqY.id, enabled: false }));
+    check("desligar a forma Y: ok", desligaY.ok && desligaY.data.enabled === false, j(desligaY));
+    const arqDesligada = await Cart.arquivarAdquirenteAction(A.db, A.owner, adqY.id);
+    check("com a forma desligada, a maquininha arquiva", arqDesligada.ok && typeof arqDesligada.data.archived_at === "string", j(arqDesligada));
+    const nomesAntes = await A.db.cardAcquirer.count();
+    const religaY = await F.editarFormaAction(A.db, A.owner, formaY.data.id, entrada(A, `Forma Y ${stamp}`, { kind: "debito", installments_enabled: false, fees: umaTaxa, acquirer_id: null, enabled: true }));
+    check("ligar de novo: ok, com a MESMA maquininha reativada", religaY.ok && religaY.data.acquirer_id === adqY.id, j(religaY));
+    check("a maquininha Y voltou a ativa e nenhuma nova nasceu", (await A.db.cardAcquirer.findFirst({ where: { id: adqY.id } }))?.archived_at === null && (await A.db.cardAcquirer.count()) === nomesAntes);
+    check("a reativação está no Histórico", !!(await A.db.emporioAuditLog.findFirst({ where: { action: "cartao.adquirente.reativar", target_id: adqY.id } })));
+
     console.log("Seção 5: as formas iniciais");
     const C = await novoTenant("c");
     await F.garantirFormasIniciais(C.db);
