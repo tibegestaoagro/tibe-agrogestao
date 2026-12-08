@@ -260,7 +260,7 @@ confere("aba Vencidos: o filtro de atraso aparece", bool(js("!!document.querySel
 confere("aba Vencidos NÃO traz a lista de cheques nem a de fiado", not tem("Cheques em carteira"), texto_principal(200))
 
 passo("2b. Busca do Fiado, porta 1: a aba Fiado do A receber (Financeiro)")
-ir("/emporio/financeiro/receber")
+ir("/emporio/financeiro/receber?modo=cliente")
 confere("a busca 'Buscar cliente' existe, com a ajuda 'Nome, CPF ou telefone'", tem("Buscar cliente") and tem("Nome, CPF ou telefone"), texto_principal(400))
 confere("sem busca, os três clientes do cenário aparecem", set(clientes_na_lista()) == {JOAO, MARIA, PEDRO}, clientes_na_lista())
 for termo, esperado in (("joao", [JOAO]), ("123.456", [JOAO]), ("9988", [JOAO])):
@@ -372,7 +372,7 @@ confere("390 px: Fiado sem rolagem lateral", sem_rolagem_lateral(), folga())
 # A tabela do Fiado rola dentro dela mesma; as colunas "Venda mais antiga" e "Vendas" somem no celular
 # para o botão Receber caber na tela sem rolar a tabela.
 BOTAO_RECEBER = "(() => { const b = [...document.querySelectorAll('main table button')].find((x) => x.innerText.trim() === 'Receber'); if (!b) return null; const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), window.innerWidth, [...b.closest('table').querySelectorAll('th')].map((th) => th.innerText.trim() + ':' + Math.round(th.getBoundingClientRect().width))]; })()"
-for tela_fiado in ("/emporio/fiado", "/emporio/financeiro/receber"):
+for tela_fiado in ("/emporio/fiado", "/emporio/financeiro/receber?modo=cliente"):
     ir(tela_fiado)
     caixa = esperar(lambda: js(BOTAO_RECEBER), 30)
     confere("390 px: " + tela_fiado + ": o botão Receber cabe na tela sem rolar a tabela", bool(caixa) and caixa[0] >= 0 and caixa[1] <= caixa[2], caixa)
@@ -386,7 +386,7 @@ for largura, altura, movel, sufixo in ((1280, 900, False, "1280"), (390, 844, Tr
     ir("/emporio/financeiro/pagar")
     abrir_o_grupo()
     foto("a-pagar-grupo-aberto-" + sufixo)
-    ir("/emporio/financeiro/receber")
+    ir("/emporio/financeiro/receber?modo=cliente")
     buscar_fiado("joao")
     foto("a-receber-fiado-com-busca-" + sufixo)
     ir("/emporio/financeiro/receber?aba=vencidos")

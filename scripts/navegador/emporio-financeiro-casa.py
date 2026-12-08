@@ -392,6 +392,9 @@ confere("clica Ver extrato na gaveta", clicar_ver_extrato_de(LOJA1, "Gaveta") is
 confere("o extrato abre com o cabecalho 'Gaveta: Fin Loja 1'", esperar(lambda: tem("Gaveta: " + LOJA1), 40), texto_principal(500))
 fechamento = valor_apos(texto_do_main(), "Saldo de fechamento:")
 confere("o fechamento do extrato da gaveta e igual ao saldo da tabela", fechamento is not None and fechamento == saldo_gaveta, [fechamento, saldo_gaveta])
+# O extrato agora abre em pagina propria (C156): volta ao Caixa para a linha da gerencia.
+ir("/emporio/caixa")
+confere("de volta ao Caixa, a linha da gerencia aparece", esperar(lambda: saldo_da_linha(LOJA1, "Com a gerência") is not None, 30), texto_principal(400))
 saldo_gerencia = saldo_da_linha(LOJA1, "Com a gerência")
 confere("clica Ver extrato na linha Com a gerencia", clicar_ver_extrato_de(LOJA1, "Com a gerência") is True)
 confere("o extrato abre com 'Com a gerência: Fin Loja 1'", esperar(lambda: tem("Com a gerência: " + LOJA1), 40), texto_principal(500))

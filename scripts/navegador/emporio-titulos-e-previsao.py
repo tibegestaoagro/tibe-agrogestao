@@ -224,7 +224,7 @@ cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFac
 # --- 1. Conta a receber de "outro" em 3 parcelas -------------------------------------------------------
 passo("1. Dono cria a conta a receber de Tp Fulano (R$ 3.000,00) em 3 parcelas")
 entrar("dono")
-ir(RECEBER)
+ir(RECEBER + "?modo=cliente")
 confere("a tela A receber abre", not eh_404() and "A receber" in titulo_da_tela(), texto_principal(120))
 confere("o Dono ve o botao Nova conta a receber", bool(esperar(lambda: tem_botao_no_main("Nova conta a receber"), 60)), texto_principal(200))
 confere("abre o painel Nova conta a receber", abrir_botao("Nova conta a receber"), painel()[:200])
@@ -273,7 +273,7 @@ saldo1 = saldo_da_conta()
 confere("a Tp Banco tem R$ 1.000,00 (o PIX da parcela)", saldo1 == 1000.0, saldo1)
 
 passo("1c. Cancela as parcelas abertas do grupo com motivo")
-ir(RECEBER)
+ir(RECEBER + "?modo=cliente")
 esperar(lambda: len([l for l in avulsas() if "Tp Fulano" in l]) == 2, 60)
 confere("abre Cancelar conta na parcela 1/3", abrir_pela_linha("Parcela 1/3", "Cancelar conta"), texto_principal(200))
 enviar_painel()
@@ -289,7 +289,7 @@ confere("a Tp Banco segue com R$ 1.000,00 (a parcela recebida nao foi tocada)", 
 
 # --- 2. Conta a receber de cliente: aparece uma vez ------------------------------------------------------
 passo("2. Dono cria a conta a receber do cliente Tp Cliente (R$ 500,00): aparece uma vez, e na ficha")
-ir(RECEBER)
+ir(RECEBER + "?modo=cliente")
 esperar(lambda: tem_botao_no_main("Nova conta a receber"), 60)
 confere("abre o painel Nova conta a receber", abrir_botao("Nova conta a receber"), painel()[:200])
 escolher("Loja", LOJA)
@@ -408,7 +408,7 @@ print("   faixa antes:", faixa.replace("\n", " "))
 antes = faixa_em_numeros()
 confere("ANTES: a faixa Atrasados sem previsao existe e inclui o fiado de R$ 80,00 do Tp Devedor", bool(faixa) and "Atrasados sem previsão" in faixa and antes is not None and antes[0] >= 1 and antes[1] >= 8000, [faixa, antes])
 
-ir(RECEBER)
+ir(RECEBER + "?modo=cliente")
 esperar(lambda: linha_da_tabela("Tp Devedor") is not None, 90)
 confere("abre o painel Prever na linha do Tp Devedor", abrir_pela_linha("Tp Devedor", "Prever"), texto_principal(200))
 confere("o painel e o de prever e diz a conta (R$ 80,00)", "Prever a liquidação" in painel() and "80,00" in painel(), painel()[:300])
