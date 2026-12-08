@@ -102,6 +102,21 @@ próprio sistema cancelou (venda cancelada, despesa fixa recalculada) não entra
 nos arquivados. Leitura de produção em 08/12: há uma só, uma conta avulsa da Da
 Mata.
 
+**Q460 (sangria para o banco).** A sangria com destino numa conta bancária sai
+da gaveta na hora e fica pendente até o gestor da loja ou o Financeiro
+confirmar o valor que caiu na conta. A falta ou a sobra vira diferença de
+caixa, como na sangria para a gerência.
+
+**Q461 (gaveta para gaveta, onde).** A transferência vale entre gavetas de
+qualquer loja da mesma empresa (o mesmo CNPJ). Entre empresas diferentes, não.
+
+**Q462 (gaveta para gaveta, confirmação).** Grava na hora: sai de uma gaveta e
+entra na outra no mesmo instante, sem confirmação de quem recebe. A conferência
+acontece na contagem do encerramento.
+
+**Q463 (malote).** O Financeiro confirma a sangria e também o malote do
+encerramento do turno.
+
 ## 3. Ordem de entrega
 
 1. **Onda 1, sem decisão pendente:**
