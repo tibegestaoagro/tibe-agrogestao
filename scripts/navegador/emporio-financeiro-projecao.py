@@ -190,6 +190,9 @@ confere("escolhe Proporcional ao faturamento", escolher("Dividir entre as lojas"
 painel = js("(document.querySelector('[role=dialog]') || { innerText: '' }).innerText.replace(/\\u00a0/g, ' ')") or ""
 confere("o painel diz a base: faturamento do mes anterior", "Base: faturamento do mês anterior" in painel, painel[-500:])
 confere("o painel nao pede a parte de cada loja", "Parte de cada loja" not in painel, painel[-500:])
+# Onda 2 (C160): a despesa fixa a pagar exige o destinatario; aqui, um nome livre.
+confere("escolhe o Destinatario Outros", escolher("Destinatário", "Outros") is True)
+preencher("Nome de quem recebe", "Pro Locador")
 enviar_painel()
 confere("o painel fechou (despesa gravada)", esperar(lambda: not painel_aberto(), 60), erro_do_campo("Nome") or erro_do_campo("Valor por mês") or erro_do_campo("Dia do vencimento"))
 m = esperar(lambda: modelo(ALUGUEL), 30)

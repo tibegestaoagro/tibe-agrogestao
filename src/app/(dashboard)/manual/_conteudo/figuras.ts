@@ -1173,7 +1173,7 @@ export const FIGURAS: Figura[] = [
     pagina: "/emporio/financeiro/pagar",
     papel: "dono",
     legenda: "Adicionando uma conta avulsa: o Subcentro é obrigatório",
-    alt: "Painel Adicionar conta com Loja, Descrição, Subcentro, Valor e Vencimento, e o botão Adicionar conta",
+    alt: "Painel Adicionar conta com Loja, Descrição, Subcentro, Valor, Vencimento e Destinatário (aberto em Fornecedor), e o botão Adicionar conta",
     marcas: [
       { numero: 1, alvo: "o campo Loja", texto: "A loja a que a despesa pertence." },
       { numero: 2, alvo: "o campo Descrição", texto: "O que é a conta. É o nome que aparece em A pagar." },
