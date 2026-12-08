@@ -12,6 +12,7 @@ import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { temBaixaViva } from "@/lib/emporio/baixas";
+import { NOTA_ARQUIVADA, NOTA_VOLTOU_DO_ARQUIVO, NAO_ARQUIVADA, juntarNota, motivoDoArquivamento } from "@/lib/emporio/arquivo-de-conta";
 
 /**
  * Meu Empório, Documento Mestre 2b-2 (RF-FIN-008, C15, C16, C17, C21): a conta a receber manual.
@@ -244,7 +245,7 @@ export async function criarContaAReceberAction(
 
 export type CancelarContaAReceberInput = { entry_id: string; reason: string; whole_group?: boolean };
 
-export type ContaAReceberCanceladaView = { cancelled_ids: string[]; kept_ids: string[] };
+export type ContaAReceberCanceladaView = { cancelled_ids: string[]; kept_ids: string[]; archived_at: string };
 
 export async function cancelarContaAReceberAction(
   db: TenantPrismaClient,
@@ -293,7 +294,8 @@ export async function cancelarContaAReceberAction(
       }
       const canceladas: string[] = [];
       const mantidas: string[] = [];
-      const nota = `Cancelada: ${motivo}`;
+      const nota = `${NOTA_ARQUIVADA}${motivo}`;
+      const arquivadaEm = new Date();
       const aCancelar: typeof alvos = [];
       for (const a of alvos) {
         if (a.id !== e.id && (await temBaixaViva(tx, a.id))) mantidas.push(a.id);
@@ -305,7 +307,7 @@ export async function cancelarContaAReceberAction(
       for (const a of aCancelar) {
         await tx.financialEntry.update({
           where: { id: a.id },
-          data: { status: "cancelled", notes: a.notes ? `${a.notes} | ${nota}` : nota, updated_by_user_id: ator.id },
+          data: { status: "cancelled", emporio_archived_at: arquivadaEm, notes: juntarNota(a.notes, nota), updated_by_user_id: ator.id },
         });
         canceladas.push(a.id);
       }
@@ -314,12 +316,139 @@ export async function cancelarContaAReceberAction(
         establishment_id: alvo.establishment_id,
         target_type: "receber",
         target_id: e.id,
-        summary: `Cancelou ${canceladas.length === 1 ? "a conta a receber" : `${canceladas.length} parcelas da conta a receber`} ${e.emporio_manual_description ?? ""}: ${motivo}`.replace(/\s+:/, ":"),
+        summary: `Arquivou ${canceladas.length === 1 ? "a conta a receber" : `${canceladas.length} parcelas da conta a receber`} ${e.emporio_manual_description ?? ""}: ${motivo}`.replace(/\s+:/, ":"),
       });
-      return ok({ cancelled_ids: canceladas, kept_ids: mantidas });
+      return ok({ cancelled_ids: canceladas, kept_ids: mantidas, archived_at: arquivadaEm.toISOString() });
     });
   } catch (err) {
     if (err instanceof RecusaReceber) return err.recusa;
     throw err;
   }
+}
+
+export type ContaAReceberDesarquivadaView = { entry_id: string; status: "pending"; archived_at: null };
+
+/**
+ * C169: traz de volta UMA parcela arquivada (as irmãs do grupo continuam arquivadas): volta a `pending`, sem a marca,
+ * com a nota "Voltou do arquivo.". Só vale com `emporio_archived_at` preenchido (a cancelada pelo sistema recusa
+ * `ENTRY_NOT_ARCHIVED`). Mesma permissão e mesma guarda do período do arquivar.
+ */
+export async function desarquivarContaAReceberAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  entryId: string,
+): Promise<ActionResult<ContaAReceberDesarquivadaView>> {
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas contas a receber da loja");
+  if (neg) return neg;
+  const id = idOuNulo(entryId);
+  const alvo = id
+    ? await db.financialEntry.findFirst({
+        where: { id, related_module: "emporio", entry_type: "income", category: CATEGORIA_RECEBER_AVULSA },
+        select: { id: true, establishment_id: true, emporio_direct: true, emporio_manual_description: true },
+      })
+    : null;
+  const visiveis = await lojasDoAtor(db, ator);
+  if (!alvo || (visiveis && (!alvo.establishment_id || !visiveis.has(alvo.establishment_id)))) {
+    return fail("NOT_FOUND", "Conta a receber não encontrada.", 404, "entry_id");
+  }
+  if (alvo.emporio_direct) return fail("DIRECT_ENTRY", "O lançamento direto não tem arquivo: estorne a baixa dele.", 409, "entry_id");
+
+  try {
+    return await runSerializableTenantTransaction(db, async (tx) => {
+      const e = await tx.financialEntry.findFirst({ where: { id: alvo.id }, select: { notes: true, emporio_archived_at: true } });
+      if (!e) throw new RecusaReceber(fail("NOT_FOUND", "Conta a receber não encontrada.", 404, "entry_id"));
+      if (!e.emporio_archived_at) throw new RecusaReceber(NAO_ARQUIVADA());
+      // C147: voltar põe a receita de novo no mês em que ela vence.
+      const fechado = await guardaDoPeriodo(tx, await efeitosEconomicosDosLancamentos(tx, [alvo.id], "entry_id", { reabre: true }));
+      if (!fechado.ok) throw new RecusaReceber(fechado);
+      await tx.financialEntry.update({
+        where: { id: alvo.id },
+        data: {
+          status: "pending",
+          emporio_archived_at: null,
+          notes: juntarNota(e.notes, NOTA_VOLTOU_DO_ARQUIVO),
+          updated_by_user_id: ator.id,
+        },
+      });
+      await registrarNoHistorico(tx, ator, {
+        action: "receber.avulsa.desarquivar",
+        establishment_id: alvo.establishment_id,
+        target_type: "receber",
+        target_id: alvo.id,
+        summary: `Trouxe de volta do arquivo a conta a receber ${alvo.emporio_manual_description ?? ""}`.trimEnd(),
+      });
+      return ok({ entry_id: alvo.id, status: "pending" as const, archived_at: null });
+    });
+  } catch (err) {
+    if (err instanceof RecusaReceber) return err.recusa;
+    throw err;
+  }
+}
+
+export type ContaAReceberArquivadaView = {
+  entry_id: string;
+  group_id: string | null;
+  installment_no: number | null;
+  description: string | null;
+  customer_id: string | null;
+  /** O cliente cadastrado ou o nome livre de "Outros". */
+  customer_name: string | null;
+  establishment_id: string | null;
+  establishment_name: string | null;
+  amount: number;
+  due_date: string | null;
+  archived_at: string;
+  archive_reason: string | null;
+};
+
+/**
+ * C170: as contas a receber arquivadas (cancelada com `emporio_archived_at`), da mais recente para a mais antiga.
+ * Mesmo recorte de loja e de empresa do A receber (`lojas`, cruzado com o alcance do papel) e mesma permissão do arquivar.
+ */
+export async function listarContasAReceberArquivadasAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  filtro: { establishment_id?: string; customer_id?: string; lojas?: Set<string> | null; limit?: number } = {},
+): Promise<ActionResult<ContaAReceberArquivadaView[]>> {
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas contas a receber da loja");
+  if (neg) return neg;
+  const visiveis = await lojasDoAtor(db, ator);
+  const lojaId = idOuNulo(filtro?.establishment_id);
+  if (lojaId && ((visiveis && !visiveis.has(lojaId)) || (filtro.lojas && !filtro.lojas.has(lojaId)))) {
+    return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
+  }
+  const alcance = filtro.lojas ? (visiveis ? [...filtro.lojas].filter((l) => visiveis.has(l)) : [...filtro.lojas]) : visiveis ? [...visiveis] : null;
+  const limite = filtro.limit && filtro.limit > 0 ? Math.min(Math.floor(filtro.limit), 5000) : 200;
+  const clienteId = idOuNulo(filtro?.customer_id);
+  const linhas = await db.financialEntry.findMany({
+    where: {
+      related_module: "emporio",
+      entry_type: "income",
+      category: CATEGORIA_RECEBER_AVULSA,
+      emporio_direct: false,
+      status: "cancelled",
+      emporio_archived_at: { not: null },
+      ...(lojaId ? { establishment_id: lojaId } : alcance ? { establishment_id: { in: alcance } } : {}),
+      ...(clienteId ? { emporio_customer_id: clienteId } : {}),
+    },
+    include: { establishment: { select: { name: true } }, emporio_customer: { select: { name: true } } },
+    orderBy: [{ emporio_archived_at: "desc" }, { created_at: "desc" }],
+    take: limite,
+  });
+  return ok(
+    linhas.map((e) => ({
+      entry_id: e.id,
+      group_id: e.emporio_title_group_id,
+      installment_no: e.emporio_installment_no,
+      description: e.emporio_manual_description,
+      customer_id: e.emporio_customer_id,
+      customer_name: e.emporio_customer?.name ?? e.emporio_other_name,
+      establishment_id: e.establishment_id,
+      establishment_name: e.establishment?.name ?? null,
+      amount: Number(e.amount),
+      due_date: e.due_date ? diaIso(e.due_date) : null,
+      archived_at: (e.emporio_archived_at as Date).toISOString(),
+      archive_reason: motivoDoArquivamento(e.notes),
+    })),
+  );
 }

@@ -9,6 +9,7 @@ import { diferencas, dinheiro, registrarNoHistorico, type MudancaDoHistorico } f
 import { idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { empresaDaLoja, empresaDoTitulo, guardaDoPeriodo, semEfeitoNoPeriodo, type EfeitoNoPeriodo } from "@/lib/emporio/fechamento";
+import { NOTA_ARQUIVADA, NOTA_VOLTOU_DO_ARQUIVO, NAO_ARQUIVADA, juntarNota, motivoDoArquivamento } from "@/lib/emporio/arquivo-de-conta";
 import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
@@ -1088,9 +1089,17 @@ export function partesDoMes(
 export const NOTA_SAIU_DO_RATEIO = "Saiu do rateio da despesa fixa";
 const SEPARADOR_NOTA = " | ";
 
-/** `cancelarContaAction` grava `Cancelada: <motivo>` (sozinho ou depois de ` | `). */
-function canceladaAMao(notas: string | null): boolean {
-  return (notas ?? "").startsWith("Cancelada: ") || (notas ?? "").includes(`${SEPARADOR_NOTA}Cancelada: `);
+/**
+ * A conta que `cancelarContaAction` arquivou (marca `emporio_archived_at`, que nunca volta sozinha). Os registros de
+ * antes da marca têm só a nota `Cancelada: <motivo>` (sozinha ou depois de ` | `); essa leitura fica para eles, exceto
+ * quando a conta já voltou do arquivo (nota `Voltou do arquivo.`): ela está viva, e um cancelamento novo, do rateio,
+ * não é à mão.
+ */
+function canceladaAMao(l: { notes: string | null; emporio_archived_at: Date | null }): boolean {
+  if (l.emporio_archived_at) return true;
+  const notas = l.notes ?? "";
+  if (notas.includes(NOTA_VOLTOU_DO_ARQUIVO)) return false;
+  return notas.startsWith("Cancelada: ") || notas.includes(`${SEPARADOR_NOTA}Cancelada: `);
 }
 
 /** Tira a marca da conta cancelada pelo rateio (`NOTA_SAIU_DO_RATEIO` ou `NOTA_VIROU_AUTOMATICO`) quando ela volta. */
@@ -1522,7 +1531,7 @@ export async function editarDespesaFixaAction(
     const porChave = new Map(ocorrencias.map((o) => [`${o.establishment_id}|${textoDoMes(mesDaData(o.period))}`, o]));
     const nova = { id, name: d.name, kind: d.kind, category: d.category, due_day: d.due_day, cost_center_id: centroDaFixa, customer_id: d.customer_id, supplier_id: d.supplier_id, other_name: d.other_name };
     // As três regras das contas futuras sem pagamento:
-    // 1. Conta cancelada à mão (`cancelarContaAction`, que grava "Cancelada: ..." nas `notes`) fica cancelada.
+    // 1. Conta arquivada à mão (`cancelarContaAction`: marca `emporio_archived_at` e nota "Arquivada: ...") fica cancelada.
     // 2. Qualquer outra cancelada volta a `pending` quando a loja tem parte > 0, com o valor recalculado e o
     //    vencimento do modelo. A marca `NOTA_SAIU_DO_RATEIO` documenta as canceladas pela saída da loja do rateio
     //    a partir desta versão; as de antes não têm marca, e entre elas pode haver conta cancelada à mão pelo
@@ -1534,7 +1543,7 @@ export async function editarDespesaFixaAction(
       (
         await tx.financialEntry.findMany({
           where: { id: { in: ocorrencias.map((o) => o.financial_entry_id) } },
-          select: { id: true, status: true, notes: true, agreement_id: true, emporio_cost_center_id: true },
+          select: { id: true, status: true, notes: true, agreement_id: true, emporio_cost_center_id: true, emporio_archived_at: true },
         })
       ).map((e) => [e.id, e]),
     );
@@ -1572,14 +1581,14 @@ export async function editarDespesaFixaAction(
         if (pagas.has(o.financial_entry_id)) continue;
         const lancamento = lancamentos.get(o.financial_entry_id);
         // A cancelada à mão fica cancelada; a cancelada pela saída do rateio troca a marca, para o gatilho refazê-la.
-        if (lancamento?.status === "cancelled" && (canceladaAMao(lancamento.notes) || !(lancamento.notes ?? "").includes(NOTA_SAIU_DO_RATEIO))) continue;
+        if (lancamento?.status === "cancelled" && (canceladaAMao(lancamento) || !(lancamento.notes ?? "").includes(NOTA_SAIU_DO_RATEIO))) continue;
         const base = semNotaSaiuDoRateio(lancamento?.notes ?? null);
         const notas = base ? `${base}${SEPARADOR_NOTA}${NOTA_VIROU_AUTOMATICO}` : NOTA_VIROU_AUTOMATICO;
         await tx.financialEntry.update({
           where: { id: o.financial_entry_id },
           data: { status: "cancelled", notes: notas, updated_by_user_id: ator.id },
         });
-        lancamentos.set(o.financial_entry_id, { id: o.financial_entry_id, status: "cancelled", notes: notas, agreement_id: lancamentos.get(o.financial_entry_id)?.agreement_id ?? null, emporio_cost_center_id: lancamentos.get(o.financial_entry_id)?.emporio_cost_center_id ?? null });
+        lancamentos.set(o.financial_entry_id, { id: o.financial_entry_id, status: "cancelled", notes: notas, agreement_id: lancamentos.get(o.financial_entry_id)?.agreement_id ?? null, emporio_cost_center_id: lancamentos.get(o.financial_entry_id)?.emporio_cost_center_id ?? null, emporio_archived_at: lancamentos.get(o.financial_entry_id)?.emporio_archived_at ?? null });
       }
     }
 
@@ -1599,7 +1608,7 @@ export async function editarDespesaFixaAction(
         // Ruling R5: a conta cancelada por um acordo de fiado (tem `agreement_id`) nunca revive; as parcelas do acordo a substituem.
         if (lancamento?.status === "cancelled" && lancamento.agreement_id) continue;
         if (automatico && compararMeses(m, atual) > 0 && (lancamento?.notes ?? "").includes(NOTA_VIROU_AUTOMATICO)) continue;
-        const voltaAoRateio = lancamento?.status === "cancelled" && !canceladaAMao(lancamento.notes);
+        const voltaAoRateio = lancamento?.status === "cancelled" && !canceladaAMao(lancamento);
         if (lancamento?.status === "cancelled" && !(voltaAoRateio && parte > 0)) continue;
         const vencimento = diaDoMes(m, d.due_day);
         await tx.financialEntry.update({
@@ -1839,7 +1848,7 @@ export async function recalcularMesDaDespesaFixaAction(
       });
       const ids = doMes.map((o) => o.financial_entry_id);
       const lancamentos = new Map(
-        (await tx.financialEntry.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, notes: true, agreement_id: true } })).map((e) => [e.id, e]),
+        (await tx.financialEntry.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, notes: true, agreement_id: true, emporio_archived_at: true } })).map((e) => [e.id, e]),
       );
       const pagas = await comPagamento(tx, ids);
       if (doMes.some((o) => pagas.has(o.financial_entry_id) || lancamentos.get(o.financial_entry_id)?.status === "paid")) {
@@ -1877,7 +1886,7 @@ export async function recalcularMesDaDespesaFixaAction(
         const o = doMes.find((x) => x.establishment_id === l.id);
         const lanc = o ? lancamentos.get(o.financial_entry_id) : undefined;
         // Ruling R5: a conta absorvida por acordo de fiado fica como está, como a cancelada à mão.
-        if (o && lanc?.status === "cancelled" && (canceladaAMao(lanc.notes) || lanc.agreement_id)) continue;
+        if (o && lanc?.status === "cancelled" && (canceladaAMao(lanc) || lanc.agreement_id)) continue;
         const antes = lanc && lanc.status !== "cancelled" ? "conta ativa" : null;
         if (lanc && lanc.status !== "cancelled") await cancelar(lanc);
         if (parte <= 0) {
@@ -2454,6 +2463,9 @@ export type ContaAPagarView = {
   supplier_id: string | null;
   /** Corrigir só vale em conta pendente e sem pagamento, e não vale para a conta da compra. */
   can_correct: boolean;
+  /** Onda 3 (C170): quando a conta foi arquivada (nulo se não está) e o motivo, lido da última nota `Arquivada: `. */
+  archived_at: string | null;
+  archive_reason: string | null;
 };
 
 const INCLUDE_CONTA = {
@@ -2522,6 +2534,8 @@ function viewDaConta(e: ContaRow, saleNumber: number | null = null): ContaAPagar
     template_id: occ ? occ.template_id : null,
     period: occ ? textoDoMes(mesDaData(occ.period)) : null,
     can_correct: !compra && e.status === "pending" && pagoCent === 0,
+    archived_at: isoOrNull(e.emporio_archived_at),
+    archive_reason: e.emporio_archived_at ? motivoDoArquivamento(e.notes) : null,
   };
 }
 
@@ -2595,7 +2609,8 @@ type FiltroDeContasAPagar = {
   establishment_id?: string;
   /** O recorte de uma empresa (C29): só as contas das lojas deste conjunto, cruzado com o alcance do papel. */
   lojas?: Set<string> | null;
-  status?: "pending" | "paid" | "cancelled" | "all";
+  /** `archived` (C170): a cancelada com a marca `emporio_archived_at`, da mais recente para a mais antiga. */
+  status?: "pending" | "paid" | "cancelled" | "archived" | "all";
   de?: Date;
   ate?: Date;
   /** Só as contas sem vencimento (`due_date` nulo); `de` e `ate` não valem junto. */
@@ -2625,7 +2640,7 @@ async function filtroDeContasAPagar(
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
   const status = opts.status ?? "pending";
-  if (status !== "all" && status !== "pending" && status !== "paid" && status !== "cancelled") {
+  if (status !== "all" && status !== "pending" && status !== "paid" && status !== "cancelled" && status !== "archived") {
     return fail("VALIDATION_ERROR", "Escolha um status válido.", 422, "status");
   }
   const vencimento: Record<string, Date> = {};
@@ -2639,7 +2654,7 @@ async function filtroDeContasAPagar(
       : visiveis || opts.lojas
         ? { establishment_id: { in: [...(opts.lojas ? (visiveis ? [...opts.lojas].filter((l) => visiveis.has(l)) : opts.lojas) : (visiveis as Set<string>))] } }
         : {}),
-    ...(status === "all" ? {} : { status }),
+    ...(status === "all" ? {} : status === "archived" ? { status: "cancelled" as const, emporio_archived_at: { not: null } } : { status }),
     ...(opts.cost_center_id ? { emporio_cost_center_id: opts.cost_center_id } : {}),
     // C18: o lançamento direto nasce liquidado e nunca é conta a pagar (só o "Pago no período" o inclui).
     ...(opts.incluir_diretos ? {} : { emporio_direct: false }),
@@ -2674,7 +2689,10 @@ export async function listarContasAPagarAction(
   const linhas = await db.financialEntry.findMany({
     where: f.data.where,
     include: INCLUDE_CONTA,
-    orderBy: [{ due_date: "asc" }, { created_at: "asc" }],
+    orderBy:
+      opts.status === "archived"
+        ? [{ emporio_archived_at: "desc" }, { created_at: "desc" }]
+        : [{ due_date: "asc" }, { created_at: "asc" }],
     take: f.data.limite,
   });
   return ok(await viewsDasContas(db, linhas));
@@ -4242,6 +4260,74 @@ export async function adiarVencimentoContaAction(
 
 export type CancelarContaInput = { entry_id: string; reason: string };
 
+/**
+ * C169: traz de volta a conta arquivada (`emporio_archived_at` preenchido): volta a `pending`, sem a marca, com a nota
+ * "Voltou do arquivo.". A cancelada pelo sistema (venda ou compra cancelada, "Recalcular este mês") não tem a marca e
+ * recusa `ENTRY_NOT_ARCHIVED`. Mesma permissão e mesma guarda do período do arquivar.
+ */
+export async function desarquivarContaAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  entryId: string,
+): Promise<ActionResult<ContaAPagarView>> {
+  const neg = await exigir(db, ator, "dinheiro", "mexer nas contas da loja");
+  if (neg) return neg;
+  if (typeof entryId !== "string" || !entryId) return NAO_ACHADO("Conta", "entry_id");
+  const e = await db.financialEntry.findFirst({
+    where: { id: entryId, related_module: "emporio", entry_type: "expense" },
+    include: INCLUDE_CONTA,
+  });
+  if (!e || (e.establishment_id && !(await lojaVisivel(db, ator, e.establishment_id)))) return NAO_ACHADO("Conta", "entry_id");
+  if (e.emporio_direct) return LANCAMENTO_DIRETO();
+  if (!e.emporio_archived_at) return NAO_ARQUIVADA();
+  // A compra ou a venda de origem: `acharContaDoEmporio` deixa a conta de uma compra ou venda cancelada de fora, e aqui
+  // a recusa precisa dizer por quê.
+  if (!e.emporio_manual && !e.fixed_occurrence) {
+    if (e.sale_variable_expense || e.category === CATEGORIA_FRETE) {
+      const vendaId = e.sale_variable_expense?.sale_id ?? e.related_id;
+      const venda = vendaId ? await db.emporioSale.findFirst({ where: { id: vendaId }, select: { canceled_at: true } }) : null;
+      if (!venda) return NAO_ACHADO("Conta", "entry_id");
+      if (venda.canceled_at || e.sale_variable_expense?.canceled_at) {
+        return fail("SALE_CANCELED", "A venda desta conta foi cancelada: a conta não volta.", 422);
+      }
+    } else {
+      const compra = e.related_id ? await db.emporioPurchase.findFirst({ where: { id: e.related_id }, select: { canceled_at: true } }) : null;
+      if (!compra) return NAO_ACHADO("Conta", "entry_id");
+      if (compra.canceled_at) return fail("PURCHASE_CANCELED", "A compra desta conta foi cancelada: a conta não volta.", 422);
+    }
+  }
+
+  try {
+    await runSerializableTenantTransaction(db, async (tx) => {
+      const atual = await tx.financialEntry.findFirst({ where: { id: e.id }, select: { notes: true, emporio_archived_at: true } });
+      if (!atual?.emporio_archived_at) throw new RecusaDespesa(NAO_ARQUIVADA());
+      // C107: voltar põe a despesa de novo no resultado do mês do vencimento.
+      await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [e.id], "entry_id"));
+      await tx.financialEntry.update({
+        where: { id: e.id },
+        data: {
+          status: "pending",
+          emporio_archived_at: null,
+          notes: juntarNota(atual.notes, NOTA_VOLTOU_DO_ARQUIVO),
+          updated_by_user_id: ator.id,
+        },
+      });
+      await registrarNoHistorico(tx, ator, {
+        action: "despesa.desarquivar",
+        establishment_id: e.establishment_id,
+        target_type: "despesa",
+        target_id: e.id,
+        summary: `Trouxe de volta do arquivo ${viewDaConta(e).name || "uma conta"}`,
+      });
+    });
+  } catch (err) {
+    if (err instanceof RecusaDespesa) return err.recusa;
+    throw err;
+  }
+  const atualizada = await acharContaDoEmporio(db, ator, entryId);
+  return atualizada ? ok((await viewsDasContas(db, [atualizada]))[0]) : NAO_ACHADO("Conta", "entry_id");
+}
+
 export async function cancelarContaAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -4273,17 +4359,21 @@ export async function cancelarContaAction(
       if (e?.status === "cancelled") {
         throw new RecusaDespesa(fail("ENTRY_CANCELED", "Essa conta já foi cancelada.", 409));
       }
-      const nota = `Cancelada: ${motivo}`;
       await tx.financialEntry.update({
         where: { id: conta.id },
-        data: { status: "cancelled", notes: e?.notes ? `${e.notes} | ${nota}` : nota, updated_by_user_id: ator.id },
+        data: {
+          status: "cancelled",
+          emporio_archived_at: new Date(),
+          notes: juntarNota(e?.notes ?? null, `${NOTA_ARQUIVADA}${motivo}`),
+          updated_by_user_id: ator.id,
+        },
       });
       await registrarNoHistorico(tx, ator, {
         action: "despesa.cancelar",
         establishment_id: conta.establishment_id,
         target_type: "despesa",
         target_id: conta.id,
-        summary: `Cancelou ${viewDaConta(conta).name || "uma conta"}: ${motivo}`,
+        summary: `Arquivou ${viewDaConta(conta).name || "uma conta"}: ${motivo}`,
       });
     });
   } catch (err) {

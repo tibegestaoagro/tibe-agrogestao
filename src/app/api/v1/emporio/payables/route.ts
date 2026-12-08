@@ -22,7 +22,7 @@ async function GETHandler(request: Request) {
   return respostaDaAction(
     await listarContasAPagarAction(g.db, g.user, {
       establishment_id: sp.get("establishment_id") ?? undefined,
-      status: status === "pending" || status === "paid" || status === "cancelled" || status === "all" ? status : undefined,
+      status: status === "pending" || status === "paid" || status === "cancelled" || status === "archived" || status === "all" ? status : undefined,
       de: de?.success ? de.data : undefined,
       ate: ate?.success ? ate.data : undefined,
       cost_center_id: sp.get("cost_center_id") ?? undefined,

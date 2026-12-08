@@ -83,7 +83,7 @@ export function AdiarVencimentoForm({ entryId, nome, vencimento }: { entryId: st
 
 const ORDEM_CANCELAR = ["reason"] as const;
 
-/** Cancela uma conta sem pagamento. Cancelar a conta de uma compra não cancela a compra. */
+/** Arquiva uma conta sem pagamento (a rota ainda se chama cancel). Arquivar a conta de uma compra não cancela a compra. */
 export function CancelarContaForm({ entryId, nome }: { entryId: string; nome: string }) {
   const router = useRouter();
   const aviso = useAviso();
@@ -95,7 +95,7 @@ export function CancelarContaForm({ entryId, nome }: { entryId: string; nome: st
   async function submit() {
     if (!motivo.trim()) {
       err.setGlobal(null);
-      err.reprovar({ reason: "Diga o motivo do cancelamento." });
+      err.reprovar({ reason: "Diga o motivo do arquivamento." });
       return;
     }
     err.limparTudo();
@@ -106,7 +106,7 @@ export function CancelarContaForm({ entryId, nome }: { entryId: string; nome: st
       err.doServidor(res);
       return;
     }
-    aviso.sucesso("Conta cancelada.");
+    aviso.sucesso("Conta arquivada.");
     setOpen(false);
     setMotivo("");
     router.refresh();
@@ -116,18 +116,18 @@ export function CancelarContaForm({ entryId, nome }: { entryId: string; nome: st
     <FormSheet
       trigger={
         <Button variant="outline" size="sm">
-          Cancelar
+          Arquivar
         </Button>
       }
-      title="Cancelar a conta"
-      description={`${nome}: a conta deixa de ser cobrada. Se veio de uma compra, a compra continua valendo. Nada é apagado.`}
+      title="Arquivar a conta"
+      description={`${nome}: a conta sai da lista e fica em Arquivadas. Dá para trazer de volta.`}
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
         if (!o) err.limparTudo();
       }}
       onSubmit={submit}
-      submitLabel="Cancelar conta"
+      submitLabel="Arquivar"
       pending={loading}
       error={err.global}
       focarCampoId={err.focarCampoId}

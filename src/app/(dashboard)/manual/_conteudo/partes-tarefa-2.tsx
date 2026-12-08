@@ -401,7 +401,8 @@ export function ParteDeCaixa() {
         passos={[
           <>Abra <strong>Dinheiro</strong> e <strong>Caixa</strong>. A seção <strong>Saldo de cada lugar</strong> é a primeira da tela. Quem não cuida do dinheiro não a vê.</>,
           <>Se tiver mais de uma loja, escolha a loja no campo <strong>Filtrar por loja</strong>, dentro da própria seção. O botão <strong>Loja</strong> do alto da tela não vale no Caixa.</>,
-          <>Na linha do lugar, clique em <strong>Ver extrato</strong>. O extrato abre em página própria, com <strong>Voltar ao Caixa</strong>, e cada linha mostra a descrição e o fornecedor ou o cliente. Ele mostra as entradas e saídas do período, com o saldo de abertura e o de fechamento.</>,
+          <>Ao lado de <strong>Saldo</strong>, a coluna <strong>Com agendados</strong> soma ao saldo de hoje o que já está lançado com data futura (um pagamento agendado, por exemplo) e as parcelas do cartão que ainda vão cair. É o saldo futuro da conta. Quando difere do saldo, o número vem em negrito. Gaveta e gerência mostram um traço: a coluna é só das contas bancárias.</>,
+          <>Na linha do lugar, clique em <strong>Ver extrato</strong>. O extrato abre em página própria, com <strong>Voltar ao Caixa</strong>, e cada linha mostra a descrição e o fornecedor ou o cliente. Ele mostra as entradas e saídas do período, com o saldo de abertura e o de fechamento. Na conta bancária, a linha com <strong>Com agendados</strong> aparece sempre, e o <strong>Saldo hoje</strong> junto dela só quando o período chega até hoje. A seção <strong>Agendados</strong> lista também o <strong>Cartão</strong>, com as parcelas de cada dia.</>,
           <>Na linha de uma conta bancária, o extrato traz <strong>Conferir com o banco</strong>. Veja em <Link className="underline" href={`${B}/dinheiro#conferir-com-o-banco`}>Dinheiro</Link>.</>,
         ]}
       />

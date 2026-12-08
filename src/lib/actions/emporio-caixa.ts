@@ -1558,6 +1558,34 @@ export async function saldosDasContas(db: TenantPrismaClient, agora: Date = new 
   return mapa;
 }
 
+/**
+ * O que ainda vai cair em cada conta, em centavos (C171): o complemento exato de `saldosDasContas`. Soma os movimentos
+ * com data depois de hoje em Brasília (entrada positiva, saída negativa) e as parcelas de cartão não canceladas com
+ * `effective_on` depois de hoje (pelo `effective_net`). Sem teto de data. Nada é gravado.
+ */
+export async function agendadosDasContas(db: TenantPrismaClient, agora: Date = new Date()): Promise<Map<string, number>> {
+  const linhas = await db.cashMovement.groupBy({
+    by: ["bank_account_id", "direction"],
+    where: { bank_account_id: { not: null }, occurred_at: { gte: fimDeHojeEmBrasilia(agora) } },
+    _sum: { amount: true },
+  });
+  const mapa = new Map<string, number>();
+  for (const l of linhas) {
+    const id = l.bank_account_id as string;
+    const v = centavos(decToNum(l._sum.amount) ?? 0);
+    mapa.set(id, (mapa.get(id) ?? 0) + (l.direction === "entrada" ? v : -v));
+  }
+  const futuras = await db.cardReceivable.groupBy({
+    by: ["bank_account_id"],
+    where: { canceled_at: null, effective_on: { gt: hojeEmBrasilia(agora) } },
+    _sum: { effective_net: true },
+  });
+  for (const c of futuras) {
+    mapa.set(c.bank_account_id, (mapa.get(c.bank_account_id) ?? 0) + centavos(decToNum(c._sum.effective_net) ?? 0));
+  }
+  return mapa;
+}
+
 /** Entradas menos saídas, em centavos, dos movimentos que casam com o filtro. */
 async function saldoDosMovimentos(
   db: TenantPrismaClient,

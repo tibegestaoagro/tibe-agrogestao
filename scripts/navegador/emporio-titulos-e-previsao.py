@@ -3,8 +3,8 @@
 #
 #   1. Dono cria uma conta a receber de "outro" (Tp Fulano, R$ 3.000,00) em 3 parcelas: "Dividir em N parcelas" gera as
 #      linhas e o total e conferido (parcela alterada recusa embaixo de Parcelas); a lista de avulsas mostra "Parcela
-#      2/3" com o devedor; a parcela 2 e recebida por PIX dali (a Tp Banco ganha R$ 1.000,00); "Cancelar conta" com
-#      motivo e o grupo todo cancela as duas parcelas que seguiam abertas
+#      2/3" com o devedor; a parcela 2 e recebida por PIX dali (a Tp Banco ganha R$ 1.000,00); "Arquivar" com
+#      motivo e o grupo todo e arquivado, as duas parcelas que seguiam abertas
 #   2. Dono cria uma conta a receber para o cliente Tp Cliente (R$ 500,00): aparece UMA vez (na linha do cliente, nao
 #      duplicada na lista de avulsas) e na ficha do cliente
 #   3. Dono lanca uma SAIDA direta de R$ 1.500,00 da Tp Banco (saldo R$ 1.000,00): o aviso de saldo negativo
@@ -275,13 +275,13 @@ confere("a Tp Banco tem R$ 1.000,00 (o PIX da parcela)", saldo1 == 1000.0, saldo
 passo("1c. Cancela as parcelas abertas do grupo com motivo")
 ir(RECEBER + "?modo=cliente")
 esperar(lambda: len([l for l in avulsas() if "Tp Fulano" in l]) == 2, 60)
-confere("abre Cancelar conta na parcela 1/3", abrir_pela_linha("Parcela 1/3", "Cancelar conta"), texto_principal(200))
+confere("abre Arquivar na parcela 1/3", abrir_pela_linha("Parcela 1/3", "Arquivar"), texto_principal(200))
 enviar_painel()
 time.sleep(2)
 confere("sem motivo o painel recusa embaixo de Motivo", painel_aberto() and bool(erro_do_campo("Motivo")), erro_do_campo("Motivo"))
 preencher("Motivo", "Contrato desfeito")
-confere("o painel oferece cancelar tambem as outras parcelas do grupo", marcar("Cancelar também as outras parcelas") is True, painel()[-300:])
-confere("o cancelamento fecha o painel", enviar_e_esperar_fechar(), painel()[:300])
+confere("o painel oferece arquivar tambem as outras parcelas do grupo", marcar("Arquivar também as outras parcelas") is True, painel()[-300:])
+confere("o arquivamento fecha o painel", enviar_e_esperar_fechar(), painel()[:300])
 esperar(lambda: len([l for l in avulsas() if "Tp Fulano" in l]) == 0, 60)
 confere("as duas parcelas abertas sairam da lista", len([l for l in avulsas() if "Tp Fulano" in l]) == 0, avulsas())
 saldo1b = saldo_da_conta()

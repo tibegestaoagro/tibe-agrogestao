@@ -28,6 +28,11 @@ function diaMesEmBrasilia(iso: string): string {
   );
 }
 
+const TEXTO_COM_AGENDADOS = "Soma o que já está lançado com data futura e as parcelas do cartão que ainda vão cair.";
+
+/** "Cartão: 3 parcelas" (singular para 1), a linha do dia na seção Agendados. */
+const textoDoCartao = (n: number) => `Cartão: ${n} ${n === 1 ? "parcela" : "parcelas"}`;
+
 const ROTULO_DO_LUGAR = { gaveta: "Gaveta", gerencia: "Com a gerência", conta: "Conta" } as const;
 
 type OrigemDoFiltro = "" | "sem" | "manual" | "ofx";
@@ -105,6 +110,12 @@ export function PosicoesTabela({
         <TableRow>
           <TableHead>Lugar</TableHead>
           <TableHead>Saldo</TableHead>
+          <TableHead>
+            <span className="inline-flex items-center gap-2">
+              Com agendados
+              <AjudaDaTela rotulo="Sobre o saldo com agendados">{TEXTO_COM_AGENDADOS}</AjudaDaTela>
+            </span>
+          </TableHead>
           <TableHead>Extrato</TableHead>
         </TableRow>
       </TableHeader>
@@ -118,6 +129,15 @@ export function PosicoesTabela({
                 <span className="block text-xs font-normal text-texto-secundario">{ROTULO_DO_LUGAR[p.kind]}</span>
               </TableCell>
               <TableCell>{reaisBr(p.balance)}</TableCell>
+              <TableCell
+                className={
+                  p.balance_with_scheduled !== null && p.balance_with_scheduled !== p.balance
+                    ? "font-semibold text-texto"
+                    : "text-texto-secundario"
+                }
+              >
+                {p.balance_with_scheduled === null ? "-" : reaisBr(p.balance_with_scheduled)}
+              </TableCell>
               <TableCell>
                 <Button asChild variant={aberto ? "default" : "outline"} size="sm">
                   <a href={enderecoDoExtrato(p.kind, p.id)}>{aberto ? "Aberto abaixo" : "Ver extrato"}</a>
@@ -129,6 +149,7 @@ export function PosicoesTabela({
         <TableRow>
           <TableCell className="font-semibold text-texto">Total</TableCell>
           <TableCell className="font-semibold text-texto">{reaisBr(total)}</TableCell>
+          <TableCell />
           <TableCell />
         </TableRow>
       </TableBody>
@@ -143,9 +164,12 @@ export function ExtratoDoLugar({
   podeCarimbar = false,
   origemFiltrada = "",
   padraoId = null,
+  ate,
 }: {
   extrato: ExtratoView;
   hoje: string;
+  /** O fim do período: o fechamento só é o saldo de hoje quando o período vai até hoje (ou além). */
+  ate?: string;
   podeCarimbar?: boolean;
   /** O filtro por origem do carimbo ligado na URL: os saldos seguem sendo os do extrato inteiro. */
   origemFiltrada?: OrigemDoFiltro;
@@ -154,6 +178,11 @@ export function ExtratoDoLugar({
 }) {
   const ehConta = extrato.place.kind === "conta";
   const comCarimbo = ehConta && podeCarimbar;
+  // Os movimentos futuros e as parcelas do cartão por dia, na ordem de data (no mesmo dia, o movimento vem antes).
+  const agendadosJuntos = [
+    ...extrato.scheduled.map((linha) => ({ tipo: "movimento" as const, data: linha.occurred_on.slice(0, 10), linha })),
+    ...extrato.scheduled_card.map((cartao) => ({ tipo: "cartao" as const, data: cartao.date, cartao })),
+  ].sort((a, b) => (a.data === b.data ? (a.tipo === b.tipo ? 0 : a.tipo === "movimento" ? -1 : 1) : a.data < b.data ? -1 : 1));
   return (
     <div className="space-y-3">
       <p className="text-sm text-texto-secundario">
@@ -168,6 +197,19 @@ export function ExtratoDoLugar({
           Saldo de fechamento: <strong className="text-texto">{reaisBr(extrato.closing_balance)}</strong>
         </p>
       </div>
+      {extrato.balance_with_scheduled !== null && (
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-texto-secundario">
+          {ate !== undefined && ate >= hoje && (
+            <span>
+              Saldo hoje: <strong className="text-texto">{reaisBr(extrato.closing_balance)}</strong> ·
+            </span>
+          )}
+          <span>
+            Com agendados: <strong className="text-texto">{reaisBr(extrato.balance_with_scheduled)}</strong>
+          </span>
+          <AjudaDaTela rotulo="Sobre o saldo com agendados">{TEXTO_COM_AGENDADOS}</AjudaDaTela>
+        </p>
+      )}
       {origemFiltrada !== "" && (
         <p role="status" className="rounded-md bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
           Filtro ligado ({FILTROS_DE_ORIGEM.find((f) => f.valor === origemFiltrada)?.rotulo.toLowerCase()}): as linhas
@@ -276,11 +318,11 @@ export function ExtratoDoLugar({
           </TableBody>
         </Table>
       )}
-      {ehConta && extrato.scheduled.length > 0 && (
+      {ehConta && agendadosJuntos.length > 0 && (
         <section className="space-y-2">
           <h3 className="text-base font-semibold text-texto">Agendados</h3>
           <p className="text-sm text-texto-secundario">
-            Baixas com data depois de hoje. Ficam fora do saldo e entram sozinhas quando o dia chega.
+            Baixas e parcelas do cartão agendadas, as que ficam fora do saldo e entram sozinhas quando o dia chega.
           </p>
           <Table>
             <TableHeader>
@@ -292,7 +334,19 @@ export function ExtratoDoLugar({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {extrato.scheduled.map((l) => {
+              {agendadosJuntos.map((item) => {
+                if (item.tipo === "cartao") {
+                  const c = item.cartao;
+                  return (
+                    <TableRow key={`agendado-cartao-${c.date}`}>
+                      <TableCell>{dataBr(c.date)}</TableCell>
+                      <TableCell className="text-sm">{textoDoCartao(c.count)}</TableCell>
+                      <TableCell className="text-sucesso-tinta">+ {reaisBr(c.amount)}</TableCell>
+                      {comCarimbo && <TableCell />}
+                    </TableRow>
+                  );
+                }
+                const l = item.linha;
                 const entrada = l.direction === "entrada";
                 return (
                   <TableRow key={`agendado-${l.id}`}>

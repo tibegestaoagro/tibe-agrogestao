@@ -373,14 +373,14 @@ entrar("gestor")
 ir("/emporio/financeiro/pagar")
 confere("o Gestor ve a lista de contas a pagar (Fin Fornecedor)", esperar(lambda: tem(FORNECEDOR), 30), texto_principal(400))
 confere("o Gestor NAO tem o botao Adiar", botoes_com_texto("Adiar") == 0, botoes_com_texto("Adiar"))
-confere("o Gestor NAO tem o botao Cancelar", botoes_com_texto("Cancelar") == 0, botoes_com_texto("Cancelar"))
+confere("o Gestor NAO tem o botao Arquivar", botoes_com_texto("Arquivar") == 0, botoes_com_texto("Arquivar"))
 
 entrar("financeiro")
 # Filtrada pela loja do cenario: a conta de A pagar pagina e a conta do seed acumula centenas de outras lojas.
 ir("/emporio/financeiro/pagar?loja=" + (loja1 or {}).get("id", ""))
 confere("o Financeiro ve a conta em A pagar",esperar(lambda: tem(FORNECEDOR), 30), texto_principal(400))
 confere("o Financeiro tem o botao Adiar", esperar(lambda: botoes_com_texto("Adiar") > 0, 20), botoes_com_texto("Adiar"))
-confere("o Financeiro tem o botao Cancelar", botoes_com_texto("Cancelar") > 0, botoes_com_texto("Cancelar"))
+confere("o Financeiro tem o botao Arquivar", botoes_com_texto("Arquivar") > 0, botoes_com_texto("Arquivar"))
 
 ir("/emporio/caixa")
 confere("o Financeiro tem o botao de nova conta bancaria em Caixa", esperar(lambda: botoes_com_texto("Nova conta") > 0, 30), caminho() + " " + texto_principal(300))

@@ -140,6 +140,7 @@ export async function ExtratoDaUrl({
           <ExtratoDoLugar
             extrato={extrato.data}
             hoje={hoje}
+            ate={ate}
             podeCarimbar={pode(papel, "dinheiro")}
             origemFiltrada={origemDoCarimbo}
             padraoId={await idDoClientePadrao(db)}

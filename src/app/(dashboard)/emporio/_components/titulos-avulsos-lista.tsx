@@ -13,7 +13,7 @@ import { rotuloDaParcela } from "./rotulo-da-parcela";
 
 /**
  * As contas a receber manuais de quem não é cliente cadastrado ("outro"). Cada linha: a parcela, o devedor, o
- * vencimento com a previsão ao lado, e as ações (Receber, Prever, Cancelar conta). O título de cliente
+ * vencimento com a previsão ao lado, e as ações (Receber, Prever, Arquivar). O título de cliente
  * aparece no fiado dele, não aqui.
  */
 export function TitulosAvulsosLista({
