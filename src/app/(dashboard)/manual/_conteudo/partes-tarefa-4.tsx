@@ -116,7 +116,8 @@ export function ParteDeDinheiro() {
           <>Em <strong>Parcelas</strong>, digite quantas em <strong>Dividir em</strong> e clique em <strong>Dividir em N parcelas</strong>. A primeira vence na emissão, as outras de mês em mês, e a sobra de centavos vai para a última. Cada parcela mostra o <strong>Valor da parcela</strong> e o <strong>Vencimento da parcela</strong>, que você pode mudar. A linha <strong>Soma das parcelas</strong> diz <strong>Fecha.</strong> ou <strong>Não fecha ainda.</strong>: a conta só é criada quando a soma bate com o valor total.</>,
           <>Clique em <strong>Criar conta a receber</strong>. Se o devedor é um cliente, cada parcela aparece na linha dele no <strong>Fiado</strong> (por exemplo, “Parcela 2/3, NF 123”), conta no que ele deve e no limite de crédito, e fica na ficha dele. Se é <strong>Outro</strong>, as parcelas aparecem na seção <strong>Contas a receber avulsas</strong>, logo abaixo do fiado, com o nome, o selo <strong>Parcela 2/3</strong> e o vencimento.</>,
           <>Para receber, clique em <strong>Receber</strong> na linha do cliente (como no fiado) ou, no devedor <strong>Outro</strong>, na linha da parcela: digite o valor (pode ser parcial), escolha <strong>Como pagou</strong> (dinheiro na gaveta ou PIX na conta da loja) e clique em <strong>Registrar recebimento</strong>. Só a parcela recebida muda: as outras seguem abertas.</>,
-          <>Para desistir da conta, clique em <strong>Cancelar conta</strong> e escreva o <strong>Motivo</strong>. Marque <strong>Cancelar também as outras parcelas deste grupo</strong> para cancelar de uma vez as que seguem abertas e sem recebimento. Nada é apagado: a conta fica no histórico.</>,
+          <>Para tirar a conta da lista (lançada por engano, por exemplo), clique em <strong>Arquivar</strong> e escreva o <strong>Motivo</strong>. Marque <strong>Arquivar também as outras parcelas deste grupo</strong> para arquivar de uma vez as que seguem abertas e sem recebimento. Nada é apagado: a conta sai da lista e fica em <strong>Arquivadas</strong>, e o histórico guarda quem arquivou.</>,
+          <>Para ver o que foi arquivado, clique em <strong>Arquivadas</strong>, acima da lista. A tela mostra a <strong>Conta</strong>, o <strong>Valor</strong>, o <strong>Vencimento</strong>, quando foi <strong>Arquivada em</strong> e o <strong>Motivo</strong>. Para trazer a conta de volta, clique em <strong>Voltar para a lista</strong> na linha dela. <strong>Voltar para as contas</strong> leva de novo à lista normal.</>
         ]}
         problemas={[
           {
@@ -124,8 +125,12 @@ export function ParteDeDinheiro() {
             fazer: "A soma das parcelas precisa ser igual ao valor total. Ajuste o valor de uma parcela, ou clique de novo em Dividir em N parcelas para refazer as linhas.",
           },
           {
-            quando: "O botão Cancelar conta não aparece",
-            fazer: "A parcela já recebeu alguma coisa. Cancelar vale só para parcela sem recebimento: para desfazer um recebimento, estorne-o.",
+            quando: "O botão Arquivar não aparece",
+            fazer: "A parcela já recebeu alguma coisa. Arquivar vale só para parcela sem recebimento: para desfazer um recebimento, estorne-o. O lançamento direto também não se arquiva: estorne a baixa dele.",
+          },
+          {
+            quando: "“A venda desta conta foi cancelada: a conta não volta.”",
+            fazer: "A venda de onde veio a conta foi cancelada depois de a conta ser arquivada. Ela fica em Arquivadas, e não há como trazê-la de volta.",
           },
           {
             quando: "A conta que cadastrei não mudou o Resultado da loja",
@@ -605,7 +610,7 @@ export function ParteDeAPagar() {
           <>Confira a <strong>Data do pagamento</strong> e clique no botão com o total. O saldo da conta cai e a saída entra no extrato como <strong>Conta paga</strong>.</>,
           <>A data do pagamento pode ser até 31 dias à frente, mas só quando o dinheiro sai de conta bancária. A conta já fica paga, e o valor sai do saldo no dia marcado. Em <strong>Pago no período</strong>, o pagamento aparece com o selo <strong>Agendado</strong> até a data chegar. Pagamento que vai para aprovação não aceita data futura. A conta avulsa que você já lança como paga segue a mesma regra.</>,
           <>Se a conta bancária não tem saldo para o pagamento, o painel avisa antes de pagar: “Saldo atual R$ X. Depois deste pagamento: R$ Y.” Confira o valor e a conta. Se quiser pagar mesmo assim, clique em <strong>Confirmar mesmo assim</strong>: a conta fica negativa, e o extrato mostra isso. A gaveta da loja é diferente: ela não aceita pagar mais do que tem de dinheiro.</>,
-          <>Para dar mais prazo, clique em <strong>Adiar</strong> na conta e escolha a nova data. Para desistir da conta, clique em <strong>Cancelar</strong> e diga o motivo; a compra em si continua valendo. Adiar e cancelar são de quem cuida do dinheiro.</>,
+          <>Para dar mais prazo, clique em <strong>Adiar</strong> na conta e escolha a nova data. Para tirar a conta da lista (lançada por engano, por exemplo), clique em <strong>Arquivar</strong> e diga o motivo; a compra em si continua valendo. A conta arquivada vai para <strong>Arquivadas</strong>, o link acima da lista, e <strong>Voltar para a lista</strong> a traz de volta. A conta de uma compra cancelada não volta: o aviso diz “A compra desta conta foi cancelada: a conta não volta.” Adiar e arquivar são de quem cuida do dinheiro.</>,
           <>Para uma conta que não veio de compra (a conta avulsa), clique em <strong>Adicionar conta</strong>. Escolha a <strong>Loja</strong>, digite a <strong>Descrição</strong>, o <strong>Valor</strong> e o <strong>Vencimento</strong> e escolha o <strong>Subcentro</strong>: ele é obrigatório, porque é ele que diz onde a despesa cai no resultado.</>,
           <>Na lista, a coluna <strong>Subcentro</strong> mostra onde cada conta foi classificada, e o botão <strong>Reclassificar</strong> troca o subcentro. Veja <Link className="underline" href={`${B}/centros-de-custo#reclassificar`}>Centros de custo</Link>.</>,
           <>Toda conta avulsa precisa de um destinatário. O campo <strong>Destinatário</strong> abre em <strong>Fornecedor</strong>: escolha o fornecedor cadastrado, ou troque para <strong>Outros</strong> e digite o nome de quem recebe (a folha de pagamento, um profissional, a companhia de energia). Não existe mais a opção Nenhum.</>,
@@ -614,8 +619,8 @@ export function ParteDeAPagar() {
         ]}
         problemas={[
           {
-            quando: "“Não é possível cancelar: a conta já tem pagamento.”",
-            fazer: <>Conta com pagamento não se cancela. Estorne o pagamento antes, se foi engano. Veja <Link className="underline" href={`${B}/a-pagar#estornar`}>Estornar um pagamento</Link>.</>,
+            quando: "“Esta conta já tem pagamento registrado.” ao arquivar",
+            fazer: <>Conta com pagamento não se arquiva. Estorne o pagamento antes, se foi engano. Veja <Link className="underline" href={`${B}/a-pagar#estornar`}>Estornar um pagamento</Link>.</>,
           },
           {
             quando: "O Financeiro do Tibé (da fazenda) não mostra essa conta",
