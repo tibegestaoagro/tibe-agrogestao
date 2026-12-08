@@ -128,6 +128,8 @@ export function DespesasFixasSecao({
                         kind: d.kind,
                         customer_name: d.customer_name,
                         other_name: d.other_name,
+                        supplier_id: d.supplier_id,
+                        supplier_name: d.supplier_name,
                         advance_months: d.advance_months,
                         splits: d.splits.map((s) => ({ establishment_id: s.establishment_id, value: s.value })),
                         base_label: d.base_label,

@@ -74,7 +74,8 @@ export function LancamentoDiretoForm({
   const [valor, setValor] = useState("");
   const [descricao, setDescricao] = useState("");
   const [centro, setCentro] = useState("");
-  const [contraparte, setContraparte] = useState<Contraparte>("nenhum");
+  // A saída exige destinatário (abre em Fornecedor); a entrada pode seguir "Sem identificação".
+  const [contraparte, setContraparte] = useState<Contraparte>("fornecedor");
   const [cliente, setCliente] = useState<ClienteEscolhido | null>(null);
   const [fornecedor, setFornecedor] = useState<FornecedorEscolhido | null>(null);
   const [outro, setOutro] = useState("");
@@ -96,7 +97,7 @@ export function LancamentoDiretoForm({
     setValor("");
     setDescricao("");
     setCentro("");
-    setContraparte("nenhum");
+    setContraparte("fornecedor");
     setCliente(null);
     setFornecedor(null);
     setOutro("");
@@ -228,7 +229,7 @@ export function LancamentoDiretoForm({
               if (v !== "entrada" && v !== "saida") return;
               setNatureza(v);
               setCentro("");
-              setContraparte("nenhum");
+              setContraparte(v === "entrada" ? "nenhum" : "fornecedor");
               setSaldoNegativo(null);
               err.limparCampo("nature");
               err.limparCampo("cost_center_id");
@@ -338,7 +339,7 @@ export function LancamentoDiretoForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="nenhum">{entrada ? "Sem identificação" : "Nenhum"}</SelectItem>
+              {entrada && <SelectItem value="nenhum">Sem identificação</SelectItem>}
               {entrada ? <SelectItem value="cliente">Cliente do Empório</SelectItem> : <SelectItem value="fornecedor">Fornecedor</SelectItem>}
               <SelectItem value="outro">Outro (nome livre)</SelectItem>
             </SelectContent>

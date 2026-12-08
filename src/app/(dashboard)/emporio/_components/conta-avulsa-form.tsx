@@ -59,7 +59,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
   const [valor, setValor] = useState("");
   const [vencimento, setVencimento] = useState(hoje);
   const [status, setStatus] = useState("pending");
-  const [destinatario, setDestinatario] = useState("nenhum");
+  const [destinatario, setDestinatario] = useState("fornecedor");
   const [fornecedor, setFornecedor] = useState<FornecedorEscolhido | null>(null);
   const [outros, setOutros] = useState("");
   const [data, setData] = useState(hoje);
@@ -141,7 +141,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
     setCentro("");
     setValor("");
     setStatus("pending");
-    setDestinatario("nenhum");
+    setDestinatario("fornecedor");
     setFornecedor(null);
     setOutros("");
     setOrigem("");
@@ -344,7 +344,6 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="nenhum">Nenhum</SelectItem>
           <SelectItem value="fornecedor">Fornecedor</SelectItem>
           <SelectItem value="outros">Outros</SelectItem>
         </SelectContent>
