@@ -344,6 +344,18 @@ async function main() {
     };
     const rOp = await chamar(signAccessToken(A.op.id), A.L1.id);
     check("o vendedor da loja lê as formas do balcão (200)", rOp.status === 200 && rOp.json?.data?.some((f: Dado) => f.id === f3.id), j(rOp).slice(0, 300));
+    const fAutoRota = rOp.json?.data?.find((f: Dado) => f.id === fAuto.id);
+    check(
+      "a rota do balcão traz a antecipação automática da adquirente que antecipa",
+      !!fAutoRota && fAutoRota.auto_anticipation_enabled === true && fAutoRota.auto_anticipation_pct_month === 2 && fAutoRota.auto_anticipation_business_days === 1 && fAutoRota.auto_anticipation_since === "2020-01-01",
+      j(fAutoRota),
+    );
+    const fSemAuto = rOp.json?.data?.find((f: Dado) => f.id === f3.id);
+    check(
+      "e traz desligada na forma cuja adquirente não antecipa",
+      !!fSemAuto && fSemAuto.auto_anticipation_enabled === false && fSemAuto.auto_anticipation_pct_month === null && fSemAuto.auto_anticipation_since === null,
+      j(fSemAuto),
+    );
     const rOp2 = await chamar(signAccessToken(A.op.id), A.L2.id);
     check("o vendedor de outra loja não lê (403 ou 404)", rOp2.status === 403 || rOp2.status === 404, j(rOp2));
     const rOwn = await chamar(signAccessToken(A.owner.id), A.L1.id);

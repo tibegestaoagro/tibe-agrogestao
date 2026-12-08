@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/select";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import type { CreditoView } from "@/lib/actions/emporio-credito";
-import { taxaDoPagamentoCent } from "@/lib/emporio/cartao";
+import { custoAntecipacaoCent, dividirEmParcelas, taxaDoPagamentoCent } from "@/lib/emporio/cartao";
+import { somarDiasUteis } from "@/lib/emporio/dia-util";
 import { formatarDocumento } from "@/lib/contatos/cadastro";
 import { pctBr } from "./formato";
 import { mascararDocumentoDoEmitente } from "./cheque-campos";
@@ -197,11 +198,38 @@ function InfoDaForma({ v, p }: { v: EstadoDaVenda; p: EstadoDaVenda["pagamentos"
   }
   const valorCent = Math.round(Number((n * 100).toPrecision(12)));
   const liquidoCent = valorCent - taxaDoPagamentoCent(valorCent, linha);
+
+  // Antecipação automática (Q263): a mesma regra do servidor. Só no crédito, ligada, com pct, e a partir da data.
+  const pct = forma.auto_anticipation_pct_month;
+  const automatica =
+    forma.kind !== "debito" &&
+    forma.auto_anticipation_enabled &&
+    pct !== null &&
+    forma.auto_anticipation_since !== null &&
+    forma.auto_anticipation_since <= taxa.dia;
+  let antecipado: { cai: string; liquidoCent: number } | null = null;
+  if (automatica && pct !== null) {
+    const cai = somarDiasUteis(new Date(`${taxa.dia}T00:00:00Z`), forma.auto_anticipation_business_days);
+    const partes = dividirEmParcelas(liquidoCent, taxa.parcelas);
+    const custo = partes.reduce((soma, liq, i) => soma + custoAntecipacaoCent(liq, pct, cai, taxa.datas[i]), 0);
+    antecipado = {
+      cai: cai.toISOString().slice(0, 10).split("-").reverse().slice(0, 2).join("/"),
+      liquidoCent: liquidoCent - custo,
+    };
+  }
   return (
-    <p className="text-xs text-texto-secundario">
-      Taxa {pctBr(linha.fee_pct)}
-      {fixa}: líquido <strong className="text-texto">{reaisBr(liquidoCent / 100)}</strong>, 1ª parcela em {dia}.
-    </p>
+    <div className="space-y-1">
+      <p className="text-xs text-texto-secundario">
+        Taxa {pctBr(linha.fee_pct)}
+        {fixa}: líquido <strong className="text-texto">{reaisBr(liquidoCent / 100)}</strong>, 1ª parcela em {dia}.
+      </p>
+      {antecipado && (
+        <p className="text-xs text-texto-secundario">
+          Antecipado: cai em {antecipado.cai}, líquido estimado{" "}
+          <strong className="text-texto">{reaisBr(antecipado.liquidoCent / 100)}</strong>.
+        </p>
+      )}
+    </div>
   );
 }
 

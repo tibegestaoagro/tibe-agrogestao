@@ -407,6 +407,11 @@ export type FormaDoBalcao = {
   days: number;
   business_day_rule: RegraDiaUtil;
   fees: { installments: number; fee_pct: number; fee_fixed: number }[];
+  /** A antecipação automática da maquininha da forma (a prévia do líquido); `since` em AAAA-MM-DD. */
+  auto_anticipation_enabled: boolean;
+  auto_anticipation_pct_month: number | null;
+  auto_anticipation_business_days: number;
+  auto_anticipation_since: string | null;
 };
 
 /** As formas ligadas, não arquivadas e com maquininha ativa que valem na loja. */
@@ -438,15 +443,22 @@ export async function listarFormasDoBalcaoAction(
   if (!loja.ok) return loja;
   const formas = await formasLigadasDaLoja(db, loja.data.id);
   return ok(
-    formas.map((f) => ({
-      id: f.id,
-      name: f.name,
-      kind: f.kind as Tipo,
-      installments_enabled: f.installments_enabled,
-      days: f.days,
-      business_day_rule: (f.acquirer as NonNullable<Linha["acquirer"]>).business_day_rule,
-      fees: viewDaForma(f).fees,
-    })),
+    formas.map((f) => {
+      const a = f.acquirer as NonNullable<Linha["acquirer"]>;
+      return {
+        id: f.id,
+        name: f.name,
+        kind: f.kind as Tipo,
+        installments_enabled: f.installments_enabled,
+        days: f.days,
+        business_day_rule: a.business_day_rule,
+        fees: viewDaForma(f).fees,
+        auto_anticipation_enabled: a.auto_anticipation_enabled,
+        auto_anticipation_pct_month: decToNum(a.auto_anticipation_pct_month as never),
+        auto_anticipation_business_days: a.auto_anticipation_business_days,
+        auto_anticipation_since: a.auto_anticipation_since ? a.auto_anticipation_since.toISOString().slice(0, 10) : null,
+      };
+    }),
   );
 }
 

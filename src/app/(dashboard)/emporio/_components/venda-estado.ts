@@ -121,6 +121,11 @@ export type FormaDaLoja = {
   days: number;
   business_day_rule: RegraDiaUtil;
   fees: { installments: number; fee_pct: number; fee_fixed: number }[];
+  /** A antecipação automática da maquininha da forma (`since` em AAAA-MM-DD). */
+  auto_anticipation_enabled: boolean;
+  auto_anticipation_pct_month: number | null;
+  auto_anticipation_business_days: number;
+  auto_anticipation_since: string | null;
 };
 
 export const FORMAS_DE_CARTAO: string[] = ["debito", "credito_vista", "credito_parcelado"];
@@ -750,14 +755,14 @@ export function useVenda({
   /** O que a forma rende, com a mesma conta do servidor. `null` sem forma ou sem linha de taxa para as parcelas. */
   function taxaDe(
     p: LinhaPagamento,
-  ): { linha: { fee_pct: number; fee_fixed: number }; parcelas: number; primeira: Date; datas: Date[] } | null {
+  ): { linha: { fee_pct: number; fee_fixed: number }; parcelas: number; primeira: Date; datas: Date[]; dia: string } | null {
     const forma = formaDe(p);
     if (!forma) return null;
     const parcelas = parcelasDe(p);
     const linha = forma.fees.find((f) => f.installments === parcelas);
     if (!linha) return null;
     const datas = datasDasParcelas(new Date(`${diaDaTaxa}T12:00:00Z`), forma.days, parcelas, forma.business_day_rule);
-    return { linha, parcelas, primeira: datas[0], datas };
+    return { linha, parcelas, primeira: datas[0], datas, dia: diaDaTaxa };
   }
 
   /** Há cartão sem forma escolhida ou sem taxa para as parcelas: a venda não fecha. */
@@ -914,7 +919,7 @@ export function useVenda({
     if (ilegivel) {
       novos.payments = "Cada pagamento precisa de um valor maior que zero.";
     } else if (semForma) {
-      novos.payments = "Escolha a forma de pagamento do cartão.";
+      novos.payments = "Escolha a forma de pagamento do cartão: a venda antiga usava a taxa por bandeira.";
     } else if (semTaxa) {
       novos.payments = `A forma ${formaDe(semTaxa)?.name ?? ""} não tem taxa para ${parcelasDe(semTaxa)}x: cadastre em Configurações.`;
     } else if (chequeSemTitular) {
