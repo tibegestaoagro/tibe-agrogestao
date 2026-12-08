@@ -341,6 +341,14 @@ export const GROUPS: Group[] = [
       },
       {
         method: "GET",
+        path: "/api/v1/emporio/establishments/:id/payment-methods",
+        auth: "Sessão · emporio:read · vendedor da loja (Dono, Gerente geral, Gestor, Vendedor e Caixa nas lojas dele)",
+        description: "As formas de pagamento do balcão desta loja (Onda 5a): ligadas, não arquivadas, com maquininha ativa e que valem na loja (conta da mesma empresa, e todas as lojas ou esta na lista). Cada uma traz `kind` (`debito`, `credito` ou `outro`), `installments_enabled`, `days`, `business_day_rule`, as taxas por número de parcelas e a antecipação automática da maquininha (`auto_anticipation_enabled`, `auto_anticipation_pct_month`, `auto_anticipation_business_days`, `auto_anticipation_since` em AAAA-MM-DD), que a tela usa na prévia do líquido. Para vender por uma delas, mande o pagamento `{ \"kind\": \"forma\", \"payment_method_id\": \"cl...\", \"amount\": 300, \"installments\": 3 }` em `POST /api/v1/emporio/sales` (`installments` ausente vale 1). Loja fora do alcance ou inexistente: 404.",
+        response: `200
+{ "data": [{ "id": "cl...", "name": "Cielo", "kind": "credito", "installments_enabled": true, "days": 30, "business_day_rule": "proximo_dia_util", "fees": [{ "installments": 1, "fee_pct": 2.5, "fee_fixed": 0 }, { "installments": 3, "fee_pct": 4, "fee_fixed": 0 }], "auto_anticipation_enabled": false, "auto_anticipation_pct_month": null, "auto_anticipation_business_days": 1, "auto_anticipation_since": null }], "meta": {} }`,
+      },
+      {
+        method: "GET",
         path: "/api/v1/emporio/establishments/:id/authorizers",
         auth: "Sessão · emporio:read · quem vende na loja (Dono, Gerente geral, Gestor, Vendedor e Caixa nas lojas dele)",
         description: "Quem pode autorizar desconto acima do limite nesta loja (Q331): o Dono, o Gerente geral e o Gestor vinculado à loja, ativos e com PIN cadastrado, por ordem de nome. Só `id` e `name`: o PIN e o hash nunca saem. Loja inexistente, arquivada ou de outra conta: 404 `NOT_FOUND`; loja fora do vínculo de quem pergunta: 403.",
@@ -2215,6 +2223,48 @@ export const GROUPS: Group[] = [
         request: `{ "archived": true }`,
         response: `200
 { "data": { "id": "cl...", "name": "Stone", "archived_at": "2026-11-09T12:00:00.000Z", "rates_count": 4, "business_day_rule": "proximo_dia_util", "refunds_mdr_on_cancel": true, "auto_anticipation_enabled": false, "auto_anticipation_pct_month": null, "auto_anticipation_business_days": 1, "auto_anticipation_since": null }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/payment-methods",
+        auth: "Sessão · emporio:read · só OWNER, gerente geral e financeiro",
+        description: "Formas de pagamento configuráveis do Vender (cartão de débito, cartão de crédito ou outro), as arquivadas no fim. Na primeira leitura de uma conta a API cria, desligadas e sem conta, as formas iniciais Cielo, Stone, Mercado Pago e Mercado Livre (a Stone e as demais não nascem onde já existe forma de nome parecido ou adquirente de mesmo nome com taxa vigente). `fees` traz a taxa por número de parcelas (1 é à vista) e `in_use` diz se algum pagamento aponta para a forma.",
+        response: `200
+{ "data": [{ "id": "cl...", "name": "Stone", "kind": "credito", "acquirer_id": "cl...", "acquirer_name": "Stone", "bank_account_id": "cl...", "bank_account_name": "Conta PIX", "days": 30, "installments_enabled": true, "all_establishments": true, "establishment_ids": [], "enabled": true, "archived_at": null, "fees": [{ "installments": 1, "fee_pct": 2.5, "fee_fixed": 0 }, { "installments": 2, "fee_pct": 3.5, "fee_fixed": 0 }], "in_use": false }], "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/payment-methods",
+        auth: "Sessão · emporio:write · só OWNER, gerente geral e financeiro",
+        description: "Cadastra a forma. `kind`: `debito`, `credito` ou `outro`. `days` de 0 a 365. Ligar exige `bank_account_id` (422 no campo). Sem `acquirer_id`, ao ligar, a API usa a adquirente ativa de mesmo nome ou cria uma com os padrões de hoje. `all_establishments` falso exige `establishment_ids` (422 no campo), e loja de outra empresa que a conta recusa com 409 `EMPRESAS_DIFERENTES` em `establishment_ids`. `fees`: parcelas de 1 a 12 sem repetir, taxa de 0 a 100, `fee_fixed` opcional (não negativa); a linha 1x é obrigatória, o débito só tem 1x, e o parcelado ligado exige ao menos uma linha de 2x a 12x (422 em `fees`). Nome repetido, mesmo arquivada: 409 no campo `name`.",
+        request: `{ "name": "Stone", "kind": "credito", "bank_account_id": "cl...", "days": 30, "installments_enabled": true, "all_establishments": true, "establishment_ids": [], "enabled": true, "fees": [{ "installments": 1, "fee_pct": 2.5 }, { "installments": 2, "fee_pct": 3.5 }] }`,
+        response: `201
+{ "data": { "id": "cl...", "name": "Stone", "kind": "credito", "enabled": true, "in_use": false }, "meta": {} }`,
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/emporio/payment-methods/:id",
+        auth: "Sessão · emporio:write · só OWNER, gerente geral e financeiro",
+        description: "Edita a forma inteira (o mesmo corpo do POST); as linhas de taxa trocam todas de uma vez. A taxa nova vale para as vendas novas: a venda antiga guarda a taxa no pagamento. Mudar o tipo de uma forma com venda: 409 no campo `kind`.",
+        request: `{ "name": "Stone", "kind": "credito", "bank_account_id": "cl...", "days": 30, "installments_enabled": true, "all_establishments": true, "establishment_ids": [], "enabled": true, "fees": [{ "installments": 1, "fee_pct": 2.5 }, { "installments": 2, "fee_pct": 3.9 }] }`,
+        response: `200
+{ "data": { "id": "cl...", "name": "Stone", "kind": "credito", "enabled": true, "in_use": true }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/payment-methods/:id/archive",
+        auth: "Sessão · emporio:write · só OWNER, gerente geral e financeiro",
+        description: "Arquiva a forma: ela sai do Vender e guarda o nome (o nome continua ocupado). Repetir devolve a forma como está.",
+        response: `200
+{ "data": { "id": "cl...", "archived_at": "2026-12-08T12:00:00.000Z" }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/payment-methods/:id/unarchive",
+        auth: "Sessão · emporio:write · só OWNER, gerente geral e financeiro",
+        description: "Reativa a forma. Sem conta de destino, ela volta desligada.",
+        response: `200
+{ "data": { "id": "cl...", "archived_at": null, "enabled": false }, "meta": {} }`,
       },
       {
         method: "GET",

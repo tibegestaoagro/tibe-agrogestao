@@ -18,6 +18,8 @@ import { FiadoForm } from "./_components/fiado-form";
 import { AlcadaForm } from "./_components/alcada-form";
 import { BalcaoEtiquetasForm } from "./_components/balcao-etiquetas-form";
 import { CartoesSecao } from "./_components/cartoes-secao";
+import { FormasPagamentoSecao } from "./_components/formas-pagamento-secao";
+import { listarFormasAction } from "@/lib/actions/emporio-formas-pagamento";
 import { EmpresasSecao } from "./_components/empresas-secao";
 import { lerEscopoDoCustoAction } from "@/lib/actions/emporio-custo-escopo";
 import { listarEmpresasAction } from "@/lib/actions/emporio-empresas";
@@ -70,7 +72,9 @@ export default async function ConfiguracoesPage() {
   const podeMudarEncargos = pode(papel, "encargos");
   // Resultados (regime, dedução, calendário, feriados, safras): também só o dono e o financeiro.
   const veResultados = pode(papel, "acordo");
-  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes, empresasRes, empresasDosEncargosRes, regrasRes, regimesRes, calendarioRes, feriadosRes, safrasRes, custoRes] = await Promise.all([
+  // As formas de pagamento: a mesma permissão da action (dinheiro ou conta).
+  const veFormas = pode(papel, "dinheiro") || pode(papel, "conta");
+  const [cfgRes, lojasRes, usuarios, adquirentesRes, taxasRes, contasRes, empresasRes, empresasDosEncargosRes, regrasRes, regimesRes, calendarioRes, feriadosRes, safrasRes, custoRes, formasRes] = await Promise.all([
     lerConfiguracoesAction(db, user),
     listarEstabelecimentosAction(db, user),
     db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -85,7 +89,9 @@ export default async function ConfiguracoesPage() {
     veResultados ? listarFeriadosAction(db, user) : Promise.resolve(null),
     veResultados ? listarSafrasAction(db, user) : Promise.resolve(null),
     veResultados ? lerEscopoDoCustoAction(db, user) : Promise.resolve(null),
+    veFormas ? listarFormasAction(db, user) : Promise.resolve(null),
   ]);
+  const formas = formasRes && formasRes.ok ? formasRes.data : [];
   const mesDeHoje = hojeEmBrasilia().toISOString().slice(0, 7);
   const empresasDosEncargos = empresasDosEncargosRes && empresasDosEncargosRes.ok ? empresasDosEncargosRes.data.map((e) => ({ id: e.id, name: e.name })) : [];
   const regrasDasEmpresas = regrasRes && regrasRes.ok ? regrasRes.data.rules.filter((r) => r.company_id !== null) : [];
@@ -287,12 +293,19 @@ export default async function ConfiguracoesPage() {
         />
       )}
 
+      {veFormas && (
+        <FormasPagamentoSecao
+          formas={formas}
+          lojas={lojas.map((l) => ({ id: l.id, name: l.name }))}
+          contas={contasAtivas}
+          adquirentes={adquirentes.filter((a) => !a.archived_at).map((a) => ({ id: a.id, name: a.name }))}
+        />
+      )}
+
       <CartoesSecao
         adquirentes={adquirentes}
         taxas={taxas}
         lojas={lojas.map((l) => ({ id: l.id, name: l.name }))}
-        lojasQueGere={lojas.filter((l) => pode(papel, "gestor_da_loja", l.id) || pode(papel, "dinheiro")).map((l) => l.id)}
-        contas={contasAtivas}
         podeEditarConta={podeEditarConta}
       />
     </div>

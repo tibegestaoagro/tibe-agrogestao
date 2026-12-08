@@ -4,6 +4,7 @@ import { exigir, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { lojasSemGestor } from "@/lib/actions/emporio-equipe";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
+import { contarFormasLigadasDaLoja } from "@/lib/actions/emporio-formas-pagamento";
 
 /**
  * Meu Empório, F5: "Primeiros passos" por loja (Módulo 39, Q116).
@@ -108,6 +109,10 @@ export async function primeirosPassosAction(
     const semCusto = new Set(implantacoes.filter((m) => m.unit_cost === null).map((m) => m.product_id));
     const comRegra = new Set(regras.map((r) => r.kind as string));
     const faltam = cartaoVendido.map((p) => p.kind as string).filter((k) => !comRegra.has(k));
+    // Onda 5a (C190): uma forma de pagamento ligada que vale na loja também faz o passo. A tabela antiga
+    // continua valendo para quem ainda não migrou (a conversão da Tarefa 4 a leva para as formas).
+    const formasLigadas = cartaoVendido.length > 0 ? await contarFormasLigadasDaLoja(db, loja.id) : 0;
+    const cartaoPronto = formasLigadas > 0 || faltam.length === 0;
 
     const steps: PassoView[] = [
       { key: "preco", essential: true, done: precos > 0, href: "/emporio/produtos" },
@@ -126,11 +131,13 @@ export async function primeirosPassosAction(
       steps.push({
         key: "taxa_cartao",
         essential: true,
-        done: faltam.length === 0,
-        ...(faltam.length > 0
-          ? { detail: `Falta a taxa de ${faltam.map((k) => ROTULO_CARTAO[k] ?? k).join(", ")}` }
+        done: cartaoPronto,
+        ...(!cartaoPronto
+          ? {
+              detail: `Ligue uma forma de pagamento em Formas de pagamento, em Configurações. Falta a taxa de ${faltam.map((k) => ROTULO_CARTAO[k] ?? k).join(", ")}`,
+            }
           : {}),
-        href: "/emporio/configuracoes#cartoes",
+        href: "/emporio/configuracoes#formas-de-pagamento",
       });
     }
     steps.push(

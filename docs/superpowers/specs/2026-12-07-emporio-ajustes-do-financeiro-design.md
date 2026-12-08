@@ -117,6 +117,43 @@ acontece na contagem do encerramento.
 **Q463 (malote).** O Financeiro confirma a sangria e também o malote do
 encerramento do turno.
 
+**Q464 (forma configurável).** A forma de pagamento é configurada em
+Configurações. A forma de cartão tem a taxa de cada número de parcelas. O link
+de pagamento e outros meios têm a taxa deles. A taxa não vem da tabela de taxas
+por bandeira e vigência.
+
+**Q465 (bandeira).** A bandeira sai do Vender.
+
+**Q466 (lojas).** A forma é cadastrada uma vez e marca em quais lojas aparece
+(padrão: todas). A conta de destino é uma só por forma.
+
+**Q467 (formas iniciais).** Cielo, Stone, Mercado Pago e Mercado Livre nascem
+em toda conta do Empório, desligadas até alguém escolher a conta de destino. As
+formas que vêm das taxas de hoje (ex.: "Stone débito" e "Stone crédito") já
+nascem ligadas, com a conta da taxa. Onde já existe Stone pelas taxas, a
+"Stone" genérica não nasce.
+
+**Q468 (desenho da forma).** Cada forma tem nome, tipo (cartão de débito,
+cartão de crédito ou outro, como link de pagamento ou marketplace), conta de
+destino, prazo em dias e as lojas. No crédito e no outro, a pessoa liga ou
+desliga o parcelado e preenche a taxa de cada número de parcelas (1x, 2x,
+3x...). No débito, a taxa é uma só. A taxa vale para as vendas novas, e a venda
+antiga guarda a taxa que usou. A tabela de taxas atual para de ser usada nas
+vendas novas, e as taxas de hoje viram formas, com as taxas por parcela
+copiadas.
+
+**Q469 (taxa da antecipação).** Ao marcar como recebida uma parcela de cartão
+(que costuma cair no dia útil seguinte), a pessoa informa a taxa da
+antecipação. O valor vira uma despesa paga "Taxa de antecipação" na conta, e a
+parcela fica recebida pelo líquido menos essa taxa. No DRE, ela aparece
+separada da taxa do cartão.
+
+**Q470 (duas entregas).** A Onda 5 é dividida em duas entregas, cada uma com
+plano, juiz e a aprovação do usuário antes do merge:
+- 5a: o cadastro das formas, o Vender com a lista de formas e as taxas de hoje
+  virando formas;
+- 5b: a taxa da antecipação ao marcar o cartão como recebido.
+
 ## 3. Ordem de entrega
 
 1. **Onda 1, sem decisão pendente:**

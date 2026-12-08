@@ -14,13 +14,7 @@ import {
 } from "@/components/ui/select";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import type { CreditoView } from "@/lib/actions/emporio-credito";
-import {
-  BANDEIRAS,
-  ROTULO_DA_BANDEIRA,
-  custoAntecipacaoCent,
-  dividirEmParcelas,
-  taxaDoPagamentoCent,
-} from "@/lib/emporio/cartao";
+import { custoAntecipacaoCent, dividirEmParcelas, taxaDoPagamentoCent } from "@/lib/emporio/cartao";
 import { somarDiasUteis } from "@/lib/emporio/dia-util";
 import { formatarDocumento } from "@/lib/contatos/cadastro";
 import { pctBr } from "./formato";
@@ -28,25 +22,16 @@ import { mascararDocumentoDoEmitente } from "./cheque-campos";
 import { FORMA_ROTULO } from "./venda-rotulos";
 import {
   diaDeHoje,
-  ehCartao,
   type CampoDaVenda,
   type ContaPixDaLoja,
   type EstadoDaVenda,
   type FormaDePagamento,
 } from "./venda-estado";
 
-/** Na ordem do balcão: o que mais se usa primeiro. */
-export const FORMAS_DO_BALCAO: FormaDePagamento[] = [
-  "dinheiro",
-  "pix",
-  "debito",
-  "credito_vista",
-  "credito_parcelado",
-  "cheque",
-  "boleto",
-  "fiado",
-];
-const PARCELAS = Array.from({ length: 11 }, (_, i) => i + 2);
+/** Antes das formas da loja: o que mais se usa no balcão. */
+const FORMAS_ANTES: FormaDePagamento[] = ["dinheiro", "pix"];
+/** Depois das formas da loja. */
+const FORMAS_DEPOIS: FormaDePagamento[] = ["cheque", "boleto", "fiado"];
 
 /**
  * Número, banco e bom para do cheque (Q354): opcionais no balcão, num bloco
@@ -181,29 +166,21 @@ function DadosDoCheque({
 }
 
 /**
- * O que o cartão rende, antes de enviar (Q89): a taxa da loja, o líquido e o
- * prazo. Sem taxa cadastrada para a forma, avisa agora em vez de esperar a
- * recusa do servidor. Só informa: quem decide o valor é o campo acima.
+ * O que a forma rende, antes de enviar (Q89): a taxa, o líquido e o prazo, com a mesma conta do servidor
+ * (`taxaDoPagamentoCent`). Sem forma escolhida ou sem taxa para as parcelas, avisa agora em vez de esperar
+ * a recusa do servidor. Só informa: quem decide o valor é o campo acima.
  */
-function InfoDoCartao({ v, p }: { v: EstadoDaVenda; p: EstadoDaVenda["pagamentos"][number] }) {
-  if (!v.loja || !v.taxasCarregadas) return null;
-  if (v.adquirentes.length === 0) {
-    return (
-      <p className="rounded-md bg-atencao-suave px-3 py-2 text-xs text-atencao-tinta">
-        Esta loja ainda não tem taxa de cartão. Cadastre em Configurações, Cartões.
-      </p>
-    );
-  }
-  if (p.bandeira === "" || v.adquirenteDe(p) === "") {
-    return <p className="text-xs text-texto-secundario">Escolha {p.bandeira === "" ? "a bandeira" : "a adquirente"} para ver a taxa.</p>;
+function InfoDaForma({ v, p }: { v: EstadoDaVenda; p: EstadoDaVenda["pagamentos"][number] }) {
+  if (!v.loja || !v.formasCarregadas) return null;
+  const forma = v.formaDe(p);
+  if (!forma) {
+    return <p className="text-xs text-texto-secundario">Escolha a forma para ver a taxa.</p>;
   }
   const taxa = v.taxaDe(p);
   if (!taxa) {
-    const adq = v.adquirentes.find((a) => a.id === v.adquirenteDe(p))?.name ?? "adquirente sem taxa vigente";
     return (
       <p className="rounded-md bg-atencao-suave px-3 py-2 text-xs text-atencao-tinta">
-        Sem taxa para {ROTULO_DA_BANDEIRA[p.bandeira]}, {adq}, {FORMA_ROTULO[p.kind].toLowerCase()}
-        {p.kind === "credito_parcelado" ? ` em ${Number(p.parcelas) || 2}x` : ""}: cadastre em Configurações.
+        A forma {forma.name} não tem taxa para {v.parcelasDe(p)}x: cadastre em Configurações.
       </p>
     );
   }
@@ -222,23 +199,19 @@ function InfoDoCartao({ v, p }: { v: EstadoDaVenda; p: EstadoDaVenda["pagamentos
   const valorCent = Math.round(Number((n * 100).toPrecision(12)));
   const liquidoCent = valorCent - taxaDoPagamentoCent(valorCent, linha);
 
-  // Antecipação automática (Q263): só no crédito, e só a partir da data configurada.
-  const cfg = taxa.config;
+  // Antecipação automática (Q263): a mesma regra do servidor. Só no crédito, ligada, com pct, e a partir da data.
+  const pct = forma.auto_anticipation_pct_month;
   const automatica =
-    p.kind !== "debito" &&
-    cfg !== null &&
-    cfg.auto_anticipation_enabled &&
-    cfg.auto_anticipation_pct_month !== null &&
-    cfg.auto_anticipation_since !== null &&
-    cfg.auto_anticipation_since <= taxa.dia;
+    forma.kind !== "debito" &&
+    forma.auto_anticipation_enabled &&
+    pct !== null &&
+    forma.auto_anticipation_since !== null &&
+    forma.auto_anticipation_since <= taxa.dia;
   let antecipado: { cai: string; liquidoCent: number } | null = null;
-  if (automatica && cfg && cfg.auto_anticipation_pct_month !== null) {
-    const cai = somarDiasUteis(new Date(`${taxa.dia}T00:00:00Z`), cfg.auto_anticipation_business_days);
+  if (automatica && pct !== null) {
+    const cai = somarDiasUteis(new Date(`${taxa.dia}T00:00:00Z`), forma.auto_anticipation_business_days);
     const partes = dividirEmParcelas(liquidoCent, taxa.parcelas);
-    const custo = partes.reduce(
-      (soma, liq, i) => soma + custoAntecipacaoCent(liq, cfg.auto_anticipation_pct_month as number, cai, taxa.datas[i]),
-      0,
-    );
+    const custo = partes.reduce((soma, liq, i) => soma + custoAntecipacaoCent(liq, pct, cai, taxa.datas[i]), 0);
     antecipado = {
       cai: cai.toISOString().slice(0, 10).split("-").reverse().slice(0, 2).join("/"),
       liquidoCent: liquidoCent - custo,
@@ -260,93 +233,37 @@ function InfoDoCartao({ v, p }: { v: EstadoDaVenda; p: EstadoDaVenda["pagamentos
   );
 }
 
-/** Adquirente (quando há mais de uma com taxa) e bandeira do cartão: nenhuma bandeira vem marcada. */
-function EscolhaDoCartao({
-  v,
-  p,
-  primeiro,
-  erro,
-  idDoCampo,
-  limpar,
-}: {
-  v: EstadoDaVenda;
-  p: EstadoDaVenda["pagamentos"][number];
-  /** O primeiro seletor da tela leva o `id` da API (`acquirer_id`), onde a recusa do servidor cai. */
-  primeiro: boolean;
-  erro?: string;
-  idDoCampo: string;
-  limpar: () => void;
-}) {
-  if (!v.taxasCarregadas || v.adquirentes.length === 0) return null;
-  const seletor = (id: string, aria?: Record<string, unknown>) => (
-    <Select
-      value={p.adquirenteId}
-      onValueChange={(valor) => {
-        v.atualizarPagamento(p.key, { adquirenteId: valor });
-        limpar();
-      }}
-    >
-      <SelectTrigger id={id} {...aria}>
-        <SelectValue placeholder="Escolha a adquirente" />
-      </SelectTrigger>
-      <SelectContent>
-        {v.adquirentes.map((a) => (
-          <SelectItem key={a.id} value={a.id}>
-            {a.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
+/**
+ * Escolha da forma, só na linha de cartão sem forma (a venda antiga que se edita): quem edita escolhe.
+ * Com forma, o nome da linha já diz qual é.
+ */
+function EscolhaDaForma({ v, p, limpar }: { v: EstadoDaVenda; p: EstadoDaVenda["pagamentos"][number]; limpar: () => void }) {
+  if (!v.formasCarregadas || v.formaDe(p)) return null;
   return (
-    <div className="space-y-2">
-      {v.adquirentes.length > 1 || (p.adquirenteId !== "" && !v.adquirentes.some((a) => a.id === p.adquirenteId)) ? (
-        primeiro ? (
-          <Field label="Adquirente" required id={idDoCampo} error={erro}>
-            {({ id, ...aria }) => seletor(id, aria)}
-          </Field>
-        ) : (
-          <div className="space-y-1">
-            <label htmlFor={`adquirente-${p.key}`} className="text-xs text-texto-secundario">
-              Adquirente
-            </label>
-            {seletor(`adquirente-${p.key}`)}
-          </div>
-        )
-      ) : primeiro ? (
-        // Com uma só adquirente o seletor some, mas a recusa do servidor (2.59) precisa de onde cair.
-        <Field label="Adquirente" id={idDoCampo} error={erro}>
-          {({ id, ...aria }) => (
-            <p id={id} tabIndex={-1} {...aria} className="text-sm text-texto">
-              {v.adquirentes[0].name}
-            </p>
-          )}
-        </Field>
-      ) : (
-        <p className="text-xs text-texto-secundario">Adquirente: {v.adquirentes[0].name}</p>
-      )}
-      <div className="space-y-1">
-        <p id={`bandeira-${p.key}`} className="text-xs text-texto-secundario">
-          Bandeira
-        </p>
-        <div role="group" aria-labelledby={`bandeira-${p.key}`} className="flex flex-wrap gap-2">
-          {BANDEIRAS.map((b) => (
-            <Button
-              key={b}
-              type="button"
-              size="sm"
-              variant={p.bandeira === b ? "default" : "outline"}
-              aria-pressed={p.bandeira === b}
-              onClick={() => {
-                v.atualizarPagamento(p.key, { bandeira: b });
-                limpar();
-              }}
-            >
-              {ROTULO_DA_BANDEIRA[b]}
-            </Button>
+    <div className="space-y-1">
+      <label htmlFor={`forma-${p.key}`} className="text-xs text-texto-secundario">
+        Forma de pagamento
+      </label>
+      <Select
+        value={p.formaId}
+        onValueChange={(valor) => {
+          // O Radix dispara "" quando o valor some da lista: nunca é escolha de ninguém.
+          if (valor === "") return;
+          v.atualizarPagamento(p.key, { formaId: valor, parcelas: "1" });
+          limpar();
+        }}
+      >
+        <SelectTrigger id={`forma-${p.key}`}>
+          <SelectValue placeholder="Escolha a forma" />
+        </SelectTrigger>
+        <SelectContent>
+          {v.formas.map((f) => (
+            <SelectItem key={f.id} value={f.id}>
+              {f.name}
+            </SelectItem>
           ))}
-        </div>
-      </div>
+        </SelectContent>
+      </Select>
     </div>
   );
 }
@@ -459,26 +376,51 @@ export function CampoDoPagamento({
   /** A tecla do atalho do pagamento (um `TeclaDoAtalho`): posta na linha do rótulo; sem ela, nada muda. */
   teclaDoPagamento?: ReactNode;
 }) {
-  const [semTaxaDeCartao, setSemTaxaDeCartao] = useState(false);
   const hoje = diaDeHoje();
   const campo = (
       <Field label="Pagamento" required={v.aPagarCent > 0} id={idDe("payments")} error={erros.payments}>
         {({ id, ...aria }) => (
           <div id={id} tabIndex={-1} {...aria} className="space-y-3">
             <div className="flex flex-wrap gap-2">
-              {FORMAS_DO_BALCAO.map((k, n) => (
+              {FORMAS_ANTES.map((k, n) => (
                 <Button
                   key={k}
                   data-atalho={n === 0 ? "forma-de-pagamento" : undefined}
                   type="button"
                   variant="outline"
                   size="sm"
+                  onClick={() => {
+                    v.adicionarPagamento(k);
+                    limpar("payments");
+                    aoAdicionarForma?.(k);
+                  }}
+                >
+                  + {FORMA_ROTULO[k]}
+                </Button>
+              ))}
+              {v.formas.map((f) => (
+                <Button
+                  key={f.id}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    v.adicionarPagamento("forma", f.id);
+                    limpar("payments");
+                    aoAdicionarForma?.("forma");
+                  }}
+                >
+                  + {f.name}
+                </Button>
+              ))}
+              {FORMAS_DEPOIS.map((k) => (
+                <Button
+                  key={k}
+                  type="button"
+                  variant="outline"
+                  size="sm"
                   disabled={k === "fiado" && v.pagamentos.some((p) => p.kind === "fiado")}
                   onClick={() => {
-                    // Sem adquirente com taxa na loja, o cartão não entra: o aviso diz onde cadastrar.
-                    const semTaxaNaLoja = ehCartao(k) && v.taxasCarregadas && v.adquirentes.length === 0;
-                    setSemTaxaDeCartao(semTaxaNaLoja);
-                    if (semTaxaNaLoja) return;
                     v.adicionarPagamento(k);
                     limpar("payments");
                     aoAdicionarForma?.(k);
@@ -488,21 +430,21 @@ export function CampoDoPagamento({
                 </Button>
               ))}
             </div>
-            {semTaxaDeCartao && v.adquirentes.length === 0 && (
+            {v.formasCarregadas && v.formas.length === 0 && (
               <p className="rounded-md bg-atencao-suave px-3 py-2 text-xs text-atencao-tinta">
-                Esta loja não tem taxa de cartão. Cadastre em Configurações, Cartões.
+                Cadastre as formas de pagamento em Configurações.
               </p>
             )}
 
             {v.pagamentos.map((p) => (
               <div key={p.key} className="space-y-2 rounded-lg border border-borda bg-superficie-afundada p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-medium text-texto">{FORMA_ROTULO[p.kind]}</p>
+                  <p className="text-sm font-medium text-texto">{v.rotuloDoPagamento(p)}</p>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-label={`Remover pagamento em ${FORMA_ROTULO[p.kind]}`}
+                    aria-label={`Remover pagamento em ${v.rotuloDoPagamento(p)}`}
                     onClick={() => {
                       v.removerPagamento(p.key);
                       limpar("payments");
@@ -513,7 +455,7 @@ export function CampoDoPagamento({
                 </div>
                 <MoneyInput
                   hideEcho
-                  aria-label={`Valor em ${FORMA_ROTULO[p.kind]} (R$)`}
+                  aria-label={`Valor em ${v.rotuloDoPagamento(p)} (R$)`}
                   placeholder="Valor (R$)"
                   value={p.valor}
                   onValueChange={(valor) => {
@@ -521,7 +463,7 @@ export function CampoDoPagamento({
                     limpar("payments");
                   }}
                 />
-                {p.kind === "credito_parcelado" && (
+                {p.kind === "forma" && v.opcoesDeParcelas(p).length > 1 && (
                   <div className="space-y-1">
                     <label htmlFor={`parcelas-${p.key}`} className="text-xs text-texto-secundario">
                       Número de parcelas
@@ -537,7 +479,7 @@ export function CampoDoPagamento({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {PARCELAS.map((n) => (
+                        {v.opcoesDeParcelas(p).map((n) => (
                           <SelectItem key={n} value={String(n)}>
                             {n}x
                           </SelectItem>
@@ -563,20 +505,10 @@ export function CampoDoPagamento({
                     />
                   </div>
                 )}
-                {ehCartao(p.kind) && (
+                {p.kind === "forma" && (
                   <>
-                    <EscolhaDoCartao
-                      v={v}
-                      p={p}
-                      primeiro={v.pagamentos.find((q) => ehCartao(q.kind))?.key === p.key}
-                      erro={erros.acquirer_id}
-                      idDoCampo={idDe("acquirer_id")}
-                      limpar={() => {
-                        limpar("acquirer_id");
-                        limpar("payments");
-                      }}
-                    />
-                    <InfoDoCartao v={v} p={p} />
+                    <EscolhaDaForma v={v} p={p} limpar={() => limpar("payments")} />
+                    <InfoDaForma v={v} p={p} />
                   </>
                 )}
                 {p.kind === "cheque" && (

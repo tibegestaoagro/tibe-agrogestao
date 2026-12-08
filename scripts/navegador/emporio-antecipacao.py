@@ -6,8 +6,8 @@
 #   Configurações: a Stone Ant passa para "Próximo dia útil"; a Rede Ant liga a
 #     antecipacao automatica (2% ao mes, 1 dia util, desde 01/01/2026); ligar sem
 #     preencher e recusado nos campos
-#   balcao: Stone Ant, Visa/Master, 3x de R$ 300,00: liquido R$ 291,00, 1ª parcela
-#     em dia util, sem linha de antecipacao; Rede Ant, Elo: taxa 3% + R$ 1,00,
+#   balcao (pelas formas "Ant Stone" e "Ant Rede", Onda 5a): Ant Stone, 3x de R$ 300,00: liquido R$ 291,00, 1ª parcela
+#     em dia util, sem linha de antecipacao; Ant Rede: taxa 3% + R$ 1,00,
 #     liquido R$ 290,00 e "Antecipado: cai em <1 dia util>, líquido estimado ..."
 #   detalhe da venda da Rede: taxa fixa a parte e as 3 parcelas "antecipada"
 #   a receber: marcar as 3 parcelas da Stone, receber R$ 280,00 de R$ 291,00:
@@ -149,14 +149,14 @@ def abrir_balcao_com_racao(qtd):
     return ok
 
 
-def parcelado(parcelas, adquirente, bandeira, novo=True):
-    """Com `novo=False` troca a adquirente e a bandeira do parcelado ja aberto (a prévia muda sem somar outro pagamento)."""
-    if novo:
-        clicar("+ Parcelado")
+def parcelado(parcelas, forma, trocar=False):
+    """Soma o pagamento pela forma (o botao `+ <forma>`). Com `trocar=True` tira o pagamento aberto antes (a previa da outra forma, sem somar dois)."""
+    if trocar:
+        js("(() => { const b = Array.from(document.querySelectorAll('button')).find(x => (x.getAttribute('aria-label') || '').startsWith('Remover pagamento em')); if (b) b.click(); })()")
         time.sleep(0.8)
-        escolher_por_id("parcelas-", str(parcelas) + "x")
-    escolher("Adquirente", adquirente)
-    clicar(bandeira)
+    clicar("+ " + forma)
+    time.sleep(0.8)
+    escolher_por_id("parcelas-", str(parcelas) + "x")
     time.sleep(1)
 
 
@@ -232,7 +232,7 @@ confere("a lista resume a automática", tem("automática 2% a.m. desde 01/01/202
 
 passo("3. Balcão: a prévia da Stone Ant (dia útil, sem antecipação) e a da Rede Ant (antecipada)")
 abrir_balcao_com_racao(15)
-parcelado(3, "Stone Ant", "Visa/Master")
+parcelado(3, "Ant Stone")
 principal = texto_do_main()
 m_stone = re.search(r"Taxa 3[^:]*: líquido R\$ 291,00, 1ª parcela em (\d\d/\d\d)", principal)
 confere("Stone Ant: taxa 3%, líquido R$ 291,00 e a 1ª parcela", m_stone is not None, texto_principal(1500))
@@ -240,7 +240,7 @@ if m_stone:
     primeira = dia_mes_para_data(m_stone.group(1))
     confere("a 1ª parcela da Stone Ant cai em dia útil", eh_util(primeira), primeira.isoformat() + " " + primeira.strftime("%a"))
 confere("a Stone Ant não mostra a linha de antecipação", "Antecipado: cai em" not in principal)
-parcelado(3, "Rede Ant", "Elo", novo=False)
+parcelado(3, "Ant Rede", trocar=True)
 principal = texto_do_main()
 confere("Rede Ant: taxa 3% mais R$ 1,00, líquido R$ 290,00", re.search(r"Taxa 3[^:]*\+ R\$ 1,00: líquido R\$ 290,00", principal) is not None, texto_principal(1500))
 m_auto = re.search(r"Antecipado: cai em (\d\d/\d\d), líquido estimado R\$ ([\d.,]+)", principal)
@@ -259,7 +259,7 @@ confere("venda na Rede Ant registrada", venda_rede is not None)
 if venda_rede:
     ir("/emporio/vendas/" + venda_rede)
     detalhe = texto_do_main(4000)
-    confere("detalhe: Elo, Rede Ant, 3x, taxa 3% + R$ 1,00 (R$ 10,00)", re.search(r"Elo, Rede Ant, 3x, taxa 3[^(]*\+ R\$ 1,00 \(R\$ 10,00\)", detalhe) is not None, detalhe[:1500])
+    confere("detalhe: a forma Ant Rede em 3x, e Rede Ant, 3x, taxa 3% + R$ 1,00 (R$ 10,00)", "Ant Rede em 3x" in detalhe and re.search(r"Rede Ant, 3x, taxa 3[^(]*\+ R\$ 1,00 \(R\$ 10,00\)", detalhe) is not None, detalhe[:1500])
     confere("as 3 parcelas aparecem como antecipadas", len(re.findall(r"antecipada \(previsto", detalhe)) == 3, len(re.findall(r"antecipada \(previsto", detalhe)))
     confere("as parcelas trazem data e líquido efetivos", re.search(r"Parcela 1/3: \d\d/\d\d/\d{4}, R\$ ", detalhe) is not None, detalhe[:1500])
     auto_ops = automaticas(loja["id"])
@@ -272,7 +272,7 @@ else:
 
 passo("5. Venda da Stone Ant: 3x de R$ 300,00 no Visa/Master")
 abrir_balcao_com_racao(15)
-parcelado(3, "Stone Ant", "Visa/Master")
+parcelado(3, "Ant Stone")
 venda_stone = fechar_parcelado()
 confere("venda na Stone Ant registrada", venda_stone is not None)
 confere("o saldo da conta segue em R$ 0,00 (nenhuma parcela caiu)", saldo_da_conta() == 0, saldo_da_conta())

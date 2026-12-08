@@ -331,7 +331,7 @@ async function main() {
     const apagar = await prisma.tenant.delete({ where: { id: B.t.id } }).then(() => null, (e: unknown) => String(e).slice(0, 200));
     check("tenant B (sem transferência) apaga", apagar === null, String(apagar));
     tenantIds.splice(tenantIds.indexOf(B.t.id), 1);
-    const TD = (await novoTenant("c"));
+    const TD = (await novoTenant("d"));
     const D1 = (await abrir(TD, TD.owner, TD.L1, TD.L1.r1)).id;
     const D2 = (await abrir(TD, TD.owner, TD.L1, TD.L1.r2)).id;
     const rd = await Tu.transferirEntreGavetasAction(TD.db, TD.owner, D1, { operation_key: k("del"), to_session_id: D2, amount: 7 });

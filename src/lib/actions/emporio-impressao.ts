@@ -312,9 +312,14 @@ export async function lerImpressoDaVendaAction(
  */
 function formaNoPapel(p: {
   kind: string;
+  installments?: number | null;
+  payment_method_name?: string | null;
   check: { holder_name: string } | null;
   boleto: { due_on: string; number: string | null } | null;
 }): string {
+  if (p.payment_method_name) {
+    return p.kind === "credito_parcelado" && p.installments ? `${p.payment_method_name} em ${p.installments}x` : p.payment_method_name;
+  }
   if (p.kind === "boleto") {
     const vence = p.boleto ? `, vence ${p.boleto.due_on.slice(0, 10).split("-").reverse().join("/")}` : "";
     const numero = p.boleto?.number ? `, nº ${p.boleto.number}` : "";

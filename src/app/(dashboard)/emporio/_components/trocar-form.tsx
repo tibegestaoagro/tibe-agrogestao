@@ -25,7 +25,6 @@ const ORDEM = [
   "items",
   "discount_authorization",
   "customer_id",
-  "acquirer_id",
   "payments",
   "cash_register_id",
   "reason",
@@ -102,7 +101,6 @@ export function TrocarForm({
     if (m.novos.items) novos.items = m.novos.items;
     if (m.novos.discount_authorization) novos.discount_authorization = m.novos.discount_authorization;
     if (m.novos.customer_id) novos.customer_id = m.novos.customer_id;
-    if (m.novos.acquirer_id) novos.acquirer_id = m.novos.acquirer_id;
     if (m.novos.payments) novos.payments = m.novos.payments;
     if (abertos.length > 1 && !caixa) novos.cash_register_id = "Escolha o caixa da troca.";
     if (Object.keys(novos).length > 0 || !devolvidos.ok || !m.corpo) {

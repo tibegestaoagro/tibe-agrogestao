@@ -395,7 +395,7 @@ export const FIGURAS: Figura[] = [
     alt: "Tela Vender, com o Cliente, os botões de pagamento, o quanto falta pagar e o botão Fechar a venda",
     marcas: [
       { numero: 1, alvo: "o campo Cliente", texto: "O cliente já começa como Consumidor final, que não compra fiado nem paga em cheque. Toque em Trocar para escolher outro." },
-      { numero: 2, alvo: "os botões + Dinheiro, + PIX, + Débito, + Crédito, + Parcelado, + Cheque e + Fiado", texto: "Você pode dividir a venda em mais de uma forma." },
+      { numero: 2, alvo: "os botões + Dinheiro, + PIX, o de cada forma de pagamento da loja (como + Cielo e + Mercado Pago), + Cheque, + Boleto e + Fiado", texto: "Você pode dividir a venda em mais de uma forma. O cartão e o link de pagamento aparecem pelo nome da forma cadastrada em Configurações." },
       { numero: 3, alvo: "o valor em cada forma e a linha de baixo (Falta, Troco ou Pagamento fechado)", texto: "A soma precisa fechar o total." },
       { numero: 4, alvo: "o botão Fechar a venda", texto: "Grava a venda no caixa aberto, tira do estoque e lança o dinheiro." },
     ],
