@@ -86,6 +86,22 @@ conta avulsa: fornecedor ou Outros. Cada mês gerado leva o destinatário. Isso
 pede um campo novo no banco, com ensaio antes e autorização do usuário no
 deploy.
 
+**Q456 (agendados, onde).** O "Saldo com agendados" aparece no Caixa, na
+tabela de posições, ao lado do saldo de cada conta, e no topo do extrato da
+conta. A tesouraria fica como está.
+
+**Q457 (agendados, cartão).** As parcelas do cartão que ainda vão cair na conta
+também entram no "Saldo com agendados", além das baixas com data futura.
+
+**Q458 (arquivar, onde).** O "Cancelar" vira "Arquivar" no A pagar e no A
+receber, cada um com a sua lista de arquivadas e o "Voltar para a lista".
+
+**Q459 (arquivar, antigas).** A conta cancelada pela tela antes desta mudança
+(a que tem o motivo "Cancelada:") vira arquivada e pode voltar. A conta que o
+próprio sistema cancelou (venda cancelada, despesa fixa recalculada) não entra
+nos arquivados. Leitura de produção em 08/12: há uma só, uma conta avulsa da Da
+Mata.
+
 ## 3. Ordem de entrega
 
 1. **Onda 1, sem decisão pendente:**
