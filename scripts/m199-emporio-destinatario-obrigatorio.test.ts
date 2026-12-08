@@ -11,7 +11,7 @@ exigirBancoLocal();
  *
  * Seção 1: conta avulsa e lançamento direto de saída recusam sem destinatário (e a entrada sem identificação segue).
  * Seção 2: despesa fixa a pagar: recusas, nome livre, fornecedor, o nome na lista de contas a pagar.
- * Seção 3: trocar o destinatário do modelo muda a ocorrência pendente, nunca a paga; o modelo antigo segue editável.
+ * Seção 3: trocar o destinatário do modelo muda a ocorrência pendente, nunca a paga; o modelo antigo exige o destinatário na edição (C160), pela action e pela rota.
  * Seção 4: a despesa a receber segue com o devedor; isolamento (fornecedor de outro tenant); rota.
  */
 
@@ -167,13 +167,38 @@ async function main() {
     const trocaVazia = (await Dp.editarDespesaFixaAction(A.db, A.ator, idMaria, { other_name: " " })) as Dado;
     check("limpar o destinatário (nenhum dos dois): 422 em supplier_id", !trocaVazia.ok && trocaVazia.field === "supplier_id", j(trocaVazia));
 
-    // modelo antigo, sem destinatário: renomear continua valendo
+    // modelo antigo, sem destinatário: quem edita preenche uma vez (C160)
     const antigo = await P.fixedExpenseTemplate.create({
       data: { tenant_id: A.t.id, name: "Antigo M199", kind: "pagar", category: "Antigo M199", cost_center_id: A.despesa, amount: 100, due_day: 10, split_kind: "percentual", starts_on: new Date(Date.UTC(m1.ano, m1.mes - 1, 1)), created_by_user_id: A.ator.id, updated_by_user_id: A.ator.id },
     });
     await P.fixedExpenseSplit.create({ data: { tenant_id: A.t.id, template_id: antigo.id, establishment_id: A.loja.id, value: 100 } });
     const renomear = (await Dp.editarDespesaFixaAction(A.db, A.ator, antigo.id, { name: "Antigo renomeado M199" })) as Dado;
-    check("modelo antigo sem destinatário: renomear sem mexer no destinatário continua ok", renomear.ok === true && renomear.data.supplier_id === null && renomear.data.other_name === null, j(renomear));
+    check("modelo antigo sem destinatário: renomear sem destinatário recusa 422 em supplier_id com a frase", !renomear.ok && renomear.status === 422 && renomear.field === "supplier_id" && renomear.message === FRASE, j(renomear));
+    const renomearComNome = (await Dp.editarDespesaFixaAction(A.db, A.ator, antigo.id, { name: "Antigo renomeado M199", other_name: "Maria Souza" })) as Dado;
+    check("renomear mandando other_name: 200 e grava o destinatário", renomearComNome.ok === true && renomearComNome.data.name === "Antigo renomeado M199" && renomearComNome.data.other_name === "Maria Souza", j(renomearComNome));
+    const renomearDepois = (await Dp.editarDespesaFixaAction(A.db, A.ator, antigo.id, { name: "Antigo de novo M199" })) as Dado;
+    check("com o destinatário preenchido, renomear sem mexer nele segue ok", renomearDepois.ok === true && renomearDepois.data.other_name === "Maria Souza", j(renomearDepois));
+    const antigoRota = await P.fixedExpenseTemplate.create({
+      data: { tenant_id: A.t.id, name: "Antigo rota M199", kind: "pagar", category: "Antigo rota M199", cost_center_id: A.despesa, amount: 100, due_day: 10, split_kind: "percentual", starts_on: new Date(Date.UTC(m1.ano, m1.mes - 1, 1)), created_by_user_id: A.ator.id, updated_by_user_id: A.ator.id },
+    });
+    await P.fixedExpenseSplit.create({ data: { tenant_id: A.t.id, template_id: antigoRota.id, establishment_id: A.loja.id, value: 100 } });
+    const rotaId = await import("@/app/api/v1/emporio/fixed-expenses/[id]/route");
+    const patchRota = async (id: string, corpo: Dado) => {
+      const res = await withBearer(A.tok, (): Promise<Response> =>
+        rotaId.PATCH(new Request("http://localhost/api/v1/emporio/fixed-expenses/x", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) }), { params: Promise.resolve({ id }) }),
+      );
+      return { status: res.status, corpo: JSON.parse(await res.text()) as Dado };
+    };
+    const pr1 = await patchRota(antigoRota.id, { name: "Renomeado pela rota" });
+    check("rota PATCH de modelo antigo sem destinatário: 422 com field supplier_id", pr1.status === 422 && pr1.corpo?.error?.field === "supplier_id", j(pr1));
+    const pr2 = await patchRota(antigoRota.id, { name: "Renomeado pela rota", supplier_id: A.fornecedor.id });
+    check("rota PATCH com supplier_id: 200", pr2.status === 200 && pr2.corpo?.data?.supplier_id === A.fornecedor.id, j(pr2).slice(0, 300));
+
+    // critério automático a pagar (sem splits)
+    const auto = (await Dp.criarDespesaFixaAction(A.db, A.ator, { name: `Luz auto ${++seq}`, kind: "pagar", cost_center_id: A.despesa, amount: 300, due_day: 15, split_kind: "area" })) as Dado;
+    check("despesa fixa automática a pagar sem destinatário: 422 em supplier_id com a frase", !auto.ok && auto.status === 422 && auto.field === "supplier_id" && auto.message === FRASE, j(auto));
+    const autoOk = (await Dp.criarDespesaFixaAction(A.db, A.ator, { name: `Luz auto ${++seq}`, kind: "pagar", cost_center_id: A.despesa, amount: 300, due_day: 15, split_kind: "area", other_name: "Companhia de Luz" })) as Dado;
+    check("despesa fixa automática a pagar com destinatário: ok", autoOk.ok === true && autoOk.data.other_name === "Companhia de Luz", j(autoOk));
 
     // ---------------------------------------------------------------- 4
     console.log("\n4) a receber, isolamento e rota");

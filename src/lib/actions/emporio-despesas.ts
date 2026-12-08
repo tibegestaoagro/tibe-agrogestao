@@ -871,8 +871,8 @@ function lerAntecedencia(v: unknown): ActionResult<number> {
 }
 
 /**
- * C161: a despesa a pagar diz para quem é, um fornecedor OU um nome de Outros. O modelo antigo, sem destinatário, segue
- * editável enquanto ninguém mexer nesse campo: a regra vale para o que nasce, não reescreve o que já existe.
+ * C161: a despesa a pagar diz para quem é, um fornecedor OU um nome de Outros. Na edição, o modelo que já tem
+ * destinatário o mantém; o modelo antigo, sem nenhum, recusa até quem edita preencher (C160).
  */
 async function lerDestinatarioDaFixa(
   db: TenantPrismaClient,
@@ -881,7 +881,9 @@ async function lerDestinatarioDaFixa(
 ): Promise<ActionResult<{ supplier_id: string | null; other_name: string | null }>> {
   const sup = idOuNulo(raw.supplier_id);
   const outro = texto(raw.other_name) || null;
-  if (atual && sup === atual.supplier_id && outro === atual.other_name) {
+  // C160: só o destinatário que o modelo já tem se mantém sem mandar de novo; o modelo antigo, sem nenhum, exige que
+  // quem edita preencha uma vez.
+  if (atual && (atual.supplier_id || atual.other_name) && sup === atual.supplier_id && outro === atual.other_name) {
     return ok({ supplier_id: atual.supplier_id, other_name: atual.other_name });
   }
   if (sup && outro) {
