@@ -23,6 +23,7 @@ import { NomeDoCliente, VendaLink } from "./amarras";
 import { ConferirDiaForm, type GrupoDoDia } from "./conferir-dia-form";
 import { ConferirParcelaForm } from "./conferir-parcela-form";
 import { DesfazerConferenciaForm } from "./desfazer-conferencia-form";
+import { ReceberCartaoForm } from "./receber-cartao-form";
 import { SeloDoEstado } from "./selo-do-estado";
 import { pctBr } from "./formato";
 
@@ -233,6 +234,15 @@ export function CartoesAReceber({
                         <span className="block text-xs text-texto-secundario">
                           <NomeDoCliente id={p.customer_id} nome={p.customer_name} padraoId={padraoId} />
                         </span>
+                      )}
+                      {podeMarcar(p) && (
+                        <div className="mt-1">
+                          <ReceberCartaoForm
+                            vendaId={p.sale_id}
+                            vendaNumero={p.sale_number}
+                            parcelasAbertas={cards.filter((c) => c.sale_id === p.sale_id && !c.anticipated && !c.received)}
+                          />
+                        </div>
                       )}
                     </TableCell>
                     {podeConferir && (
