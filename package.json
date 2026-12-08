@@ -188,6 +188,7 @@
     "test:m203": "tsx scripts/m203-emporio-arquivar-conta.test.ts",
     "test:m204": "tsx scripts/m204-emporio-saldo-com-agendados.test.ts",
     "test:m205": "tsx scripts/m205-emporio-busca-do-manual-onda3.test.ts",
+    "test:m206": "tsx scripts/m206-emporio-sangria-banco-e-financeiro.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

@@ -2,7 +2,7 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir, papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
 import { CATEGORIA_DIFERENCA_CAIXA } from "@/lib/emporio/cartao";
@@ -100,11 +100,15 @@ export type EntregaView = {
   received_amount: number | null;
   difference: number | null;
   confirm_notes: string | null;
+  /** C177: a conta bancária que recebe a sangria; nulo = a gerência da loja. */
+  bank_account_id: string | null;
+  bank_account_name: string | null;
 };
 
 const INCLUDE_ENTREGA = {
   establishment: { select: { name: true } },
   cash_register: { select: { number: true } },
+  bank_account: { select: { name: true } },
 } as const;
 
 type EntregaRow = {
@@ -122,8 +126,10 @@ type EntregaRow = {
   received_amount: unknown;
   difference: unknown;
   confirm_notes: string | null;
+  bank_account_id: string | null;
   establishment: { name: string };
   cash_register: { number: number };
+  bank_account: { name: string } | null;
 };
 
 function viewDaEntrega(h: EntregaRow): EntregaView {
@@ -145,6 +151,8 @@ function viewDaEntrega(h: EntregaRow): EntregaView {
     received_amount: decToNum(h.received_amount as never),
     difference: decToNum(h.difference as never),
     confirm_notes: h.confirm_notes,
+    bank_account_id: h.bank_account_id,
+    bank_account_name: h.bank_account?.name ?? null,
   };
 }
 
@@ -471,12 +479,15 @@ export async function abrirTurnoAction(
   }
 }
 
-/** Sangria: notas saem da gaveta para o gerente, aguardando a confirmação dele. */
+/**
+ * Sangria: notas saem da gaveta para o gerente (ou para uma conta bancária da
+ * empresa da loja, C177), aguardando a confirmação.
+ */
 export async function sangriaAction(
   db: TenantPrismaClient,
   ator: Ator,
   sessionId: string,
-  input: { operation_key: string; amount: number; notes?: string | null },
+  input: { operation_key: string; amount: number; notes?: string | null; bank_account_id?: string | null },
   opts: RelogioInterno = {},
 ): Promise<ActionResult<EntregaView & { replayed: boolean }>> {
   const neg = await exigir(db, ator, "vendedor_da_loja", "fazer sangria");
@@ -511,6 +522,20 @@ export async function sangriaAction(
   const valorCent = centavos(input.amount);
   const notas = texto(input.notes);
 
+  // C177: o destino opcional. A conta precisa existir, estar ativa e ser da empresa da loja do turno.
+  let conta: { id: string; name: string } | null = null;
+  const contaPedida = texto(input.bank_account_id);
+  if (contaPedida) {
+    const c = await db.bankAccount.findFirst({ where: { id: contaPedida }, select: { id: true, name: true, archived_at: true, company_id: true } });
+    if (!c) return fail("NOT_FOUND", "Conta não encontrada.", 404, "bank_account_id");
+    if (c.archived_at) return fail("VALIDATION_ERROR", "Esta conta está arquivada: escolha outra.", 422, "bank_account_id");
+    const loja = await db.establishment.findFirst({ where: { id: sessao.establishment_id }, select: { company_id: true } });
+    if (!loja || loja.company_id !== c.company_id) {
+      return fail("EMPRESAS_DIFERENTES", "A conta é de outra empresa: escolha uma conta da empresa desta loja.", 409, "bank_account_id");
+    }
+    conta = { id: c.id, name: c.name };
+  }
+
   try {
     const id = await runSerializableTenantTransaction(db, async (tx) => {
       const aberta = await tx.cashSession.findFirst({ where: { id: sessao.id, open_register_id: { not: null } }, select: { id: true } });
@@ -530,6 +555,7 @@ export async function sangriaAction(
           notes: notas,
           created_by_user_id: ator.id,
           created_at: agora,
+          bank_account_id: conta?.id ?? null,
         }),
       });
       await tx.cashMovement.create({
@@ -551,7 +577,7 @@ export async function sangriaAction(
         establishment_id: sessao.establishment_id,
         target_type: "entrega",
         target_id: entrega.id,
-        summary: `Fez uma sangria de ${dinheiro(valorCent / 100)} do Caixa ${sessao.cash_register.number} da ${sessao.establishment.name}`,
+        summary: `Fez uma sangria de ${dinheiro(valorCent / 100)} do Caixa ${sessao.cash_register.number} da ${sessao.establishment.name}${conta ? ` para a conta ${conta.name}` : ""}`,
       });
       return entrega.id;
     });
@@ -698,7 +724,8 @@ export async function confirmarEntregaAction(
   input: { operation_key: string; received_amount: number; notes?: string | null },
   opts: RelogioInterno = {},
 ): Promise<ActionResult<EntregaView & { replayed: boolean }>> {
-  const neg = await exigir(db, ator, "gestor_da_loja", "confirmar o dinheiro recebido");
+  // C179: o gestor da loja ou o Financeiro (e quem tem a conta toda) confirma; o Caixa nunca.
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "confirmar o dinheiro recebido");
   if (neg) return neg;
   escritaComDataDeHoje(); // a entrada na gerência e a diferença gravam com o instante de agora
   const chave = String(input?.operation_key ?? "").trim();
@@ -709,7 +736,7 @@ export async function confirmarEntregaAction(
 
   const entrega = await db.cashHandover.findFirst({ where: { id: String(handoverId ?? "") }, include: INCLUDE_ENTREGA });
   if (!entrega || !(await lojaVisivel(db, ator, entrega.establishment_id))) return NAO_ACHADO("Entrega");
-  const negLoja = await exigir(db, ator, "gestor_da_loja", "confirmar o dinheiro recebido", entrega.establishment_id);
+  const negLoja = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "confirmar o dinheiro recebido", entrega.establishment_id);
   if (negLoja) return negLoja;
   if (entrega.confirmed_at) return (await repeticao()) ?? JA_CONFIRMADA();
   if (!numero(input.received_amount) || centavos(input.received_amount) < 0) {
@@ -746,11 +773,14 @@ export async function confirmarEntregaAction(
       if (recebidoCent > 0) {
         await tx.cashMovement.create({
           data: scoped({
-            manager_establishment_id: entrega.establishment_id,
+            // C178: a sangria com destino entra na conta bancária; o resto, na gerência da loja.
+            ...(entrega.bank_account_id
+              ? { bank_account_id: entrega.bank_account_id }
+              : { manager_establishment_id: entrega.establishment_id }),
             cash_handover_id: entrega.id,
             direction: "entrada" as const,
             amount: recebidoCent / 100,
-            origin: "entrega_gerencia" as const,
+            origin: entrega.bank_account_id ? ("sangria" as const) : ("entrega_gerencia" as const),
             occurred_at: agora,
             notes: notas,
             created_by_user_id: ator.id,
@@ -781,6 +811,7 @@ export async function confirmarEntregaAction(
         target_id: entrega.id,
         summary:
           `Confirmou ${dinheiro(recebidoCent / 100)} recebidos d${entrega.kind === "sangria" ? "a sangria" : "o malote"} de ${dinheiro(valorCent / 100)} do Caixa ${entrega.cash_register.number} da ${entrega.establishment.name}` +
+          (entrega.bank_account ? ` na conta ${entrega.bank_account.name}` : "") +
           (diffCent !== 0 ? `, ${fraseDaDiferenca(diffCent)}` : ""),
       });
     });
@@ -817,7 +848,7 @@ export async function listarEntregasAction(
   ator: Ator,
   opts: { establishment_id?: string; status?: string; limit?: number; page?: number; per_page?: number; order?: "asc" | "desc"; company_id?: string } = {},
 ): Promise<ActionResult<{ linhas: EntregaView[]; total: number; page: number; per_page: number }>> {
-  const neg = await exigir(db, ator, "gestor_da_loja", "ver as entregas do caixa", opts.establishment_id);
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "ver as entregas do caixa", opts.establishment_id);
   if (neg) return neg;
   const rec = await recorteDaEmpresa(db, opts.company_id);
   if (!rec.ok) return rec;
@@ -835,7 +866,7 @@ export async function listarEntregasAction(
   // Só as lojas em que o ator é gestor (vê a loja não basta): o filtro vai na consulta, para o
   // total e as páginas contarem só o que a tela mostra (antes a tela filtrava depois de paginar).
   const papel = await papelDoEmporio(db, ator);
-  const lojasDoGestor = visiveis ? [...visiveis].filter((id) => pode(papel, "gestor_da_loja", id)) : null;
+  const lojasDoGestor = visiveis ? [...visiveis].filter((id) => pode(papel, "gestor_da_loja", id) || pode(papel, "dinheiro", id)) : null;
   const where = {
     ...(opts.establishment_id ? { establishment_id: opts.establishment_id } : lojasDoGestor ? { establishment_id: { in: lojasDoGestor } } : {}),
     confirmed_at: status === "pending" ? null : { not: null },
