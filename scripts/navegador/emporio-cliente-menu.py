@@ -32,7 +32,9 @@ ITENS_DO_DONO = [
     "/emporio/caixa",
     "/emporio/financeiro/receber",
     "/emporio/financeiro/pagar",
+    "/emporio/financeiro/encontro-de-contas",
     "/emporio/financeiro/aprovacoes",
+    "/emporio/financeiro/fechamentos",  # entrou depois; a lista estava velha
     "/emporio/centros-de-custo",  # entrou na Entrega 1 do Documento Mestre (30/11); a lista estava velha desde entao
     "/emporio/estatisticas",
     "/emporio/estabelecimentos",
