@@ -395,7 +395,7 @@ export function ParteDeCaixa() {
       </p>
       <Figura id="caixa-gaveta" />
       <p>
-        A tela do Caixa tem cinco abas, numa barra logo abaixo do filtro de empresa: <strong>Gavetas</strong> (os caixas
+        A tela do Caixa tem cinco abas, numa barra no alto da tela:<strong>Gavetas</strong> (os caixas
         de cada loja e o dinheiro que aguarda o gerente), <strong>Contas</strong> (o saldo de cada lugar, as
         disponibilidades, as contas bancárias e os limites), <strong>A receber</strong> (cartão, cheques e boletos),{" "}
         <strong>Transferências</strong> (passar dinheiro de um lugar para outro) e <strong>Movimentos</strong> (tudo que
@@ -715,6 +715,7 @@ export function ParteDeCaixa() {
       <Tarefa
         paraQueServe="Acompanhar o dinheiro que está a caminho."
         passos={[
+          <>Abra <strong>Caixa</strong>, na aba <strong>A receber</strong>: o cartão, os cheques e os boletos ficam todos nela.</>,
           <>Em <strong>A receber do cartão</strong>, veja cada parcela com a bandeira, a adquirente, a data e o valor líquido, já sem a taxa. Quando a data chega, ela entra no saldo da conta sozinha. A data e o valor que aparecem são os que de fato vão cair: numa parcela antecipada, a data da antecipação e o líquido depois do custo, com o selo <strong>Antecipada</strong>. Aqui o cartão é só para leitura.</>,
           <>Para <strong>Antecipar</strong> parcelas, ver as <strong>Antecipações</strong> feitas e usar o <strong>Conferir o dia</strong>, vá a <Link className="underline" href={`${B}/dinheiro#a-receber`}>Dinheiro › A receber</Link>, aba <strong>Cartões</strong>. Isso é de quem gere a loja da parcela ou cuida do dinheiro.</>,
           <>Em <strong>Cheques</strong>, cada cheque passa por: recebido, depositado, compensado ou devolvido. Ele pode também ser <strong>reapresentado</strong> (o banco devolveu e vai apresentar de novo) ou <strong>repassado</strong> a um fornecedor. As abas <strong>Toda a carteira</strong>, <strong>Na carteira</strong>, <strong>Reapresentados</strong>, <strong>Depositados</strong> e <strong>Repassados</strong> filtram a lista.</>,

@@ -162,7 +162,7 @@ export function ParteGestor() {
       />
       <p>
         O botão <strong>Relatório do turno</strong>, na mesma linha, mostra o fechamento daquele caixa. Para levar o
-        dinheiro da gerência ao banco, use <strong>Transferir dinheiro</strong>. O passo a passo está em{" "}
+        dinheiro da gerência ao banco, use <strong>Transferir dinheiro</strong>, na aba <strong>Transferências</strong> do Caixa. O passo a passo está em{" "}
         <Link className="underline" href={`${B}/caixa`}>Caixa</Link>.
       </p>
       <Figura id="caixa-entregas" />
@@ -272,7 +272,7 @@ export function ParteVendedor() {
       <Lista
         itens={[
           <>Toda venda cai num caixa aberto. Com o caixa fechado, a faixa do caixa, no alto do balcão, mostra o botão <strong>Abrir o caixa</strong> (ou pede para escolher o caixa). Conte o troco e abra ali mesmo. Se foi o Fechar a venda que parou no caixa fechado, a venda fecha sozinha assim que o caixa abre.</>,
-          <>Muito dinheiro no caixa? Em <strong>Caixa</strong>, clique em <strong>Sangria</strong>. Leve as notas ao gerente: ele confirma o que recebeu.</>,
+          <>Muito dinheiro no caixa? Em <strong>Caixa</strong>, na aba <strong>Gavetas</strong>, clique em <strong>Sangria</strong>. Leve as notas ao gerente: ele confirma o que recebeu.</>,
           <>No fim do turno, clique em <strong>Encerrar</strong>: conte, separe o malote e deixe o troco. Imprima o relatório e leve junto com o malote.</>,
           <>Se a loja tem alguém com a função Caixa, a sangria e o encerramento são de quem abriu o caixa ou do Gestor.</>,
         ]}
@@ -325,7 +325,7 @@ export function ParteCaixa() {
       <Titulo>Abrir o caixa</Titulo>
       <Passos
         itens={[
-          <>Abra <strong>Caixa</strong>. Em <strong>Caixas de cada loja</strong>, ache o seu caixa (Caixa 1, Caixa 2) e clique em <strong>Abrir</strong>.</>,
+          <>Abra <strong>Caixa</strong>, na aba <strong>Gavetas</strong>. Em <strong>Caixas de cada loja</strong>, ache o seu caixa (Caixa 1, Caixa 2) e clique em <strong>Abrir</strong>.</>,
           <>Se falta troco, peça o reforço ao gerente e digite em <strong>Reforço da gerência (R$)</strong>. Ponha o reforço na gaveta. É opcional.</>,
           <>Conte tudo e digite em <strong>Troco contado (R$)</strong>: o troco do turno anterior mais o reforço, se houver. A tela mostra quanto o sistema espera.</>,
           <>Se o contado não bate com o esperado, escreva o motivo em <strong>Motivo da diferença</strong>.</>,
@@ -385,7 +385,7 @@ export function ParteCaixa() {
       <Titulo>Sangria: tirar o excesso de dinheiro</Titulo>
       <Passos
         itens={[
-          <>Em <strong>Caixa</strong>, na linha do seu caixa, clique em <strong>Sangria</strong>.</>,
+          <>Em <strong>Caixa</strong>, na aba <strong>Gavetas</strong>, na linha do seu caixa, clique em <strong>Sangria</strong>.</>,
           <>Digite o <strong>Valor retirado (R$)</strong>. A sangria não passa do que está no caixa.</>,
           <>Em <strong>Para onde vai</strong>, escolha <strong>Gerência da loja</strong> ou uma conta bancária da empresa da loja (para depositar).</>,
           <>Clique em <strong>Registrar sangria</strong> e leve as notas ao destino.</>,
@@ -401,7 +401,7 @@ export function ParteCaixa() {
       <Titulo>Encerrar o turno</Titulo>
       <Passos
         itens={[
-          <>Em <strong>Caixa</strong>, na linha do seu caixa, clique em <strong>Encerrar</strong>.</>,
+          <>Em <strong>Caixa</strong>, na aba <strong>Gavetas</strong>, na linha do seu caixa, clique em <strong>Encerrar</strong>.</>,
           <>Conte todo o dinheiro e digite em <strong>Valor contado (R$)</strong>.</>,
           <>Se o contado não bate com o esperado, escreva o motivo em <strong>Motivo da diferença</strong>.</>,
           <>Digite em <strong>Malote (R$)</strong> o que vai para o gerente. O resto fica na gaveta como troco do próximo turno. O malote não passa do que foi contado.</>,

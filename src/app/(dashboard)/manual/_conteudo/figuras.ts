@@ -485,7 +485,7 @@ export const FIGURAS: Figura[] = [
     marcas: [
       { numero: 1, alvo: "a linha de um caixa (Caixa 1), com o saldo e a marca Aberto ou Fechado", texto: "Cada caixa é uma gaveta, com o saldo que o sistema calculou. No aberto, a tela diz quem abriu e desde quando." },
       { numero: 2, alvo: "os botões Sangria, Conferir e Encerrar, na linha do caixa aberto", texto: "O que se faz durante o turno. No caixa fechado, aparece o botão Abrir." },
-      { numero: 3, alvo: "a barra de abas do Caixa", texto: "Gavetas, Contas, A receber, Transferências e Movimentos. Quem trabalha na loja abre em Gavetas." },
+      { numero: 3, alvo: "a barra de abas do Caixa", texto: "As abas do Caixa. Cada pessoa vê as abas do seu papel, e quem trabalha na loja abre em Gavetas." },
     ],
   },
   {
@@ -506,7 +506,7 @@ export const FIGURAS: Figura[] = [
     pagina: "/emporio/caixa?aba=receber",
     papel: "gestor",
     legenda: "Cartão a receber e cheques na carteira",
-    alt: "Seções A receber do cartão e Cheques da tela Caixa",
+    alt: "Aba A receber da tela Caixa, com as seções A receber do cartão, Cheques e Boletos",
     marcas: [
       { numero: 1, alvo: "a seção A receber do cartão", texto: "Parcelas que ainda não caíram na conta, com data, valor líquido e o estado (Prevista). Aqui só se lê: quem confere e antecipa é o Financeiro, em Dinheiro › A receber, aba Cartões." },
       { numero: 2, alvo: "a seção Cheques", texto: "Cheques recebidos, depositados, compensados e devolvidos." },
@@ -677,7 +677,7 @@ export const FIGURAS: Figura[] = [
       { numero: 1, alvo: "uma linha da seção Aguardando o gerente (Sangria ou Malote do Caixa N)", texto: "Dinheiro que saiu do caixa e ainda não foi confirmado." },
       { numero: 2, alvo: "o botão Confirmar", texto: "Abre o painel para digitar o Valor recebido (R$)." },
       { numero: 3, alvo: "o botão Relatório do turno", texto: "O fechamento do caixa que mandou o dinheiro." },
-      { numero: 4, alvo: "a linha Com a gerência, no cartão da loja", texto: "O dinheiro que você já confirmou. Daqui ele vai ao banco por Transferir dinheiro." },
+      { numero: 4, alvo: "a linha Com a gerência, no cartão da loja", texto: "O dinheiro que você já confirmou. Daqui ele vai ao banco por Transferir dinheiro, na aba Transferências." },
       { numero: 5, alvo: "a coluna Destino", texto: "Para onde o dinheiro vai: Gerência, ou o nome da conta bancária escolhida na sangria." },
     ],
   },

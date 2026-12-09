@@ -1144,9 +1144,9 @@ LINHA_DO_CAIXA_ABERTO = "M.B('Conferir').closest('li')"
 figura("caixa-gaveta", "vendedor_centro", "/emporio/caixa?aba=gavetas", [
     # Q153: a gaveta virou os caixas numerados de cada loja.
     (1, LINHA_DO_CAIXA_ABERTO + ".firstElementChild", "a linha de um caixa, com o saldo e a marca Aberto ou Fechado"),
-    (2, "Array.from(" + LINHA_DO_CAIXA_ABERTO + ".querySelectorAll('button')).filter(b => ['Sangria', 'Conferir', 'Encerrar'].includes(b.innerText.trim()))", "os botoes Sangria, Conferir e Encerrar"),
+    (2, "Array.from(" + LINHA_DO_CAIXA_ABERTO + ".querySelectorAll('button')).filter(b => ['Sangria', 'Passar para outra gaveta', 'Conferir', 'Encerrar'].includes(b.innerText.trim()))", "os botoes da linha do caixa aberto (Sangria, Passar para outra gaveta, Conferir e Encerrar)"),
     (3, "document.querySelector('nav[aria-label=\"Abas do Caixa\"]')", "a barra de abas do Caixa"),
-], limite=4, hd=1480, hc=1880)  # 18/11: a secao Movimentos ganhou a barra de paginas embaixo (Onda 6: ela foi para a aba Movimentos)
+], limite=4, hd=700, hc=1000)  # Onda 6: sem a secao Movimentos (foi para a aba Movimentos), a tela e curta
 
 
 def estado_abrir():
@@ -1261,7 +1261,7 @@ figura("caixa-cartao-cheques", "gestor", "/emporio/caixa?aba=receber", [
     (2, "M.S('Cheques')", "a secao Cheques"),
     # Onda 6: o botao Transferir dinheiro foi para a aba Transferencias; a marca 3 passou a ser a secao Boletos.
     (3, "M.S('Boletos')", "a secao Boletos"),
-], rolar="M.H('A receber do cartão')", limite=3, hd=1100, hc=1500)
+], limite=3, hd=1100, hc=1500)  # Onda 6: sem rolar, para a barra de abas aparecer inteira
 
 figura("despesas-fixas", "gestor", "/emporio/financeiro/pagar?aba=fixas", [
     (1, "M.B('Nova despesa fixa')", "o botao Nova despesa fixa"),
