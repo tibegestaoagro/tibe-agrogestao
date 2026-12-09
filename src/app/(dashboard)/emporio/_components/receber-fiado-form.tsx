@@ -348,7 +348,9 @@ export function ReceberFiadoForm({
     });
     setLoading(false);
     if (!res.ok) {
-      err.doServidor(res);
+      // Com o meio principal fora do cheque, o Field "check" não está na tela: a recusa é de uma linha extra
+      // e cai em "linhas", onde sempre apareceu.
+      err.doServidor(res.field === "check" && forma !== "cheque" ? { ...res, field: "linhas" } : res);
       return;
     }
     chave.current = null;
@@ -789,6 +791,7 @@ export function ReceberFiadoForm({
                     aoMudar={(campo, novo) => {
                       setExtras((l) => l.map((y) => (y.id === x.id ? { ...y, cheque: { ...y.cheque, [campo]: novo } } : y)));
                       err.limparCampo("linhas");
+                      err.limparCampo("check");
                     }}
                   />
                 )}
