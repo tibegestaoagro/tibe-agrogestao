@@ -283,9 +283,12 @@ ENT = "Aguardando o gerente"
 MOV = "Movimentos"
 
 
-def ir_caixa(extra=""):
-    ir("/emporio/caixa" + extra)
-    esperar(lambda: len(linhas(ENT)) > 0 and len(linhas(MOV)) > 0, 60)
+# Onda 6: o Caixa em abas. As entregas ("Aguardando o gerente") ficam na aba Gavetas e os
+# Movimentos, na aba Movimentos; cada visita confere a lista da sua aba. O estado das listas
+# vive na URL da aba (os links das abas zeram pagina_ent e pagina_mov, e isso e conferido).
+def ir_caixa(extra="", aba="movimentos"):
+    ir("/emporio/caixa?aba=" + aba + extra.replace("?", "&", 1))
+    esperar(lambda: len(linhas(ENT if aba == "gavetas" else MOV)) > 0, 60)
     time.sleep(1)
 
 
@@ -293,36 +296,53 @@ def valores(titulo, col):
     return [br(x) for x in linhas(titulo, col)]
 
 
+ir_caixa(aba="gavetas")
+me = mostrando(ENT)
+entregas_p1 = len(linhas(ENT))
+valores_ent_p1 = valores(ENT, 1)
 ir_caixa()
 mm = mostrando(MOV)
-me = mostrando(ENT)
 tm = re.search(r"de (\d+)$", mm)
 te = re.search(r"de (\d+)$", me)
 TM = int(tm.group(1)) if tm else 0
 TE = int(te.group(1)) if te else 0
 confere("caixa: movimentos 'Mostrando 1 a 20 de N' com N >= 45 e 20 linhas", mm.startswith("Mostrando 1 a 20 de ") and TM >= 45 and len(linhas(MOV)) == 20, [mm, len(linhas(MOV))])
-confere("caixa: entregas 'Mostrando 1 a 20 de N' com N >= 45 e 20 linhas", me.startswith("Mostrando 1 a 20 de ") and TE >= 45 and len(linhas(ENT)) == 20, [me, len(linhas(ENT))])
-confere("caixa: as entregas comecam pela mais antiga (sangrias de R$ 500,00 a R$ 519,00, criadas em 2020)", valores(ENT, 1) == [float(500 + k) for k in range(20)], valores(ENT, 1))
+confere("caixa: entregas 'Mostrando 1 a 20 de N' com N >= 45 e 20 linhas", me.startswith("Mostrando 1 a 20 de ") and TE >= 45 and entregas_p1 == 20, [me, entregas_p1])
+confere("caixa: as entregas comecam pela mais antiga (sangrias de R$ 500,00 a R$ 519,00, criadas em 2020)", valores_ent_p1 == [float(500 + k) for k in range(20)], valores_ent_p1)
 
-ir_caixa("?pagina_ent=2&pagina_mov=2")
+ir_caixa("?pagina_ent=2&pagina_mov=2", "gavetas")
 esperar_mostrando("Mostrando 21 a 40 de", ENT)
-esperar_mostrando("Mostrando 21 a 40 de", MOV)
-confere("caixa: pagina_ent=2&pagina_mov=2 mostram, cada uma, 21 a 40", mostrando(ENT).startswith("Mostrando 21 a 40 de") and mostrando(MOV).startswith("Mostrando 21 a 40 de"), [mostrando(ENT), mostrando(MOV)])
+confere("caixa: pagina_ent=2 mostra as entregas de 21 a 40 (aba Gavetas)", mostrando(ENT).startswith("Mostrando 21 a 40 de"), mostrando(ENT))
 confere("caixa: a pagina 2 das entregas segue a ordem da mais antiga (R$ 520,00 a R$ 539,00)", valores(ENT, 1) == [float(520 + k) for k in range(20)], valores(ENT, 1))
+ir_caixa("?pagina_ent=2&pagina_mov=2")
+esperar_mostrando("Mostrando 21 a 40 de", MOV)
+confere("caixa: pagina_mov=2 mostra os movimentos de 21 a 40 (aba Movimentos, com pagina_ent=2 na URL)", mostrando(MOV).startswith("Mostrando 21 a 40 de"), mostrando(MOV))
 href_mov3 = js("(() => { const h = Array.from(document.querySelectorAll('main h2')).find(x => x.innerText.trim() === 'Movimentos'); const a = h.closest('section').querySelector('nav a[aria-label=\"Página 3\"]'); return a ? a.getAttribute('href') : null; })()")
 confere("caixa: o link da pagina 3 dos movimentos preserva pagina_ent=2 e muda so pagina_mov=3", href_mov3 is not None and "pagina_ent=2" in href_mov3 and "pagina_mov=3" in href_mov3, href_mov3)
 confere("caixa: clica na pagina 3 dos movimentos", clicar_pagina(3, MOV))
 esperar(lambda: "pagina_mov=3" in caminho(), 60)
 esperar_mostrando("Mostrando 41 a", MOV)
-confere("caixa: mudar os movimentos para a pagina 3 NAO mexe nas entregas (seguem em 21 a 40, URL com pagina_ent=2)", mostrando(MOV).startswith("Mostrando 41 a") and mostrando(ENT).startswith("Mostrando 21 a 40 de") and "pagina_ent=2" in caminho() and "pagina_mov=3" in caminho(), [mostrando(ENT), mostrando(MOV), caminho()])
+confere("caixa: mudar os movimentos para a pagina 3 NAO mexe nas entregas (URL com pagina_ent=2 e pagina_mov=3)", mostrando(MOV).startswith("Mostrando 41 a") and "pagina_ent=2" in caminho() and "pagina_mov=3" in caminho(), [mostrando(MOV), caminho()])
+# Os links das abas zeram as paginas (so levam empresa, loja e periodo): o estado das duas listas vive na URL
+# da propria aba. Para ver as entregas intactas, abre a MESMA consulta na aba Gavetas.
+ir(caminho().replace("aba=movimentos", "aba=gavetas"))
+esperar(lambda: len(linhas(ENT)) > 0, 60)
+esperar_mostrando("Mostrando 21 a 40 de", ENT)
+confere("caixa: a mesma consulta na aba Gavetas segue com as entregas em 21 a 40", mostrando(ENT).startswith("Mostrando 21 a 40 de") and "pagina_mov=3" in caminho(), [mostrando(ENT), caminho()])
 confere("caixa: as entregas continuam em R$ 520,00 a R$ 539,00", valores(ENT, 1) == [float(520 + k) for k in range(20)], valores(ENT, 1))
+confere("caixa: o link da aba Movimentos zera as paginas (nao leva pagina_ent nem pagina_mov)", bool(js("(() => { const a = document.querySelector('main nav a[href*=\"aba=movimentos\"]'); return !!a && !a.getAttribute('href').includes('pagina_'); })()")))
 
 href_ent1 = js("(() => { const h = Array.from(document.querySelectorAll('main h2')).find(x => x.innerText.trim() === 'Aguardando o gerente'); const a = h.closest('section').querySelector('nav a[aria-label=\"Página 1\"]'); return a ? a.getAttribute('href') : null; })()")
 confere("caixa: o link da pagina 1 das entregas preserva pagina_mov=3 e nao leva pagina_ent", href_ent1 is not None and "pagina_mov=3" in href_ent1 and "pagina_ent" not in href_ent1, href_ent1)
 confere("caixa: clica na pagina 1 das entregas", clicar_pagina(1, ENT))
 esperar(lambda: "pagina_ent" not in caminho(), 60)
 esperar_mostrando("Mostrando 1 a 20 de", ENT)
-confere("caixa: mudar as entregas para a pagina 1 NAO mexe nos movimentos (seguem em 41 a ..., URL com pagina_mov=3 e sem pagina_ent)", mostrando(ENT).startswith("Mostrando 1 a 20 de") and mostrando(MOV).startswith("Mostrando 41 a") and "pagina_mov=3" in caminho() and "pagina_ent" not in caminho(), [mostrando(ENT), mostrando(MOV), caminho()])
+confere("caixa: mudar as entregas para a pagina 1 NAO mexe nos movimentos (URL com pagina_mov=3 e sem pagina_ent)", mostrando(ENT).startswith("Mostrando 1 a 20 de") and "pagina_mov=3" in caminho() and "pagina_ent" not in caminho(), [mostrando(ENT), caminho()])
+ir(caminho().replace("aba=gavetas", "aba=movimentos"))
+esperar(lambda: len(linhas(MOV)) > 0, 60)
+esperar_mostrando("Mostrando 41 a", MOV)
+confere("caixa: a mesma consulta na aba Movimentos segue com os movimentos em 41 a ...", mostrando(MOV).startswith("Mostrando 41 a") and "pagina_ent" not in caminho(), [mostrando(MOV), caminho()])
+ir_caixa(aba="gavetas")
 confere("caixa: as entregas voltam a R$ 500,00 a R$ 519,00 (a mais antiga primeiro)", valores(ENT, 1) == [float(500 + k) for k in range(20)], valores(ENT, 1))
 
 # Ordem e tamanho dos Movimentos (divida 5.28): ordem_mov e por_pagina_mov na URL, a pagina de Movimentos volta a 1.
@@ -347,7 +367,10 @@ esperar_mostrando("Mostrando 41 a", MOV)
 confere("caixa: 'Por pagina' dos movimentos 40 estando na pagina 3", aria_escolher("Por página", "40 por página") is True)
 esperar(lambda: "por_pagina_mov=40" in caminho(), 60)
 esperar_mostrando("Mostrando 1 a 40 de", MOV)
-confere("caixa: por_pagina_mov=40 volta a pagina 1 (URL sem pagina_mov), 40 linhas, entregas ainda em 20", "?pagina_mov" not in caminho() and "&pagina_mov" not in caminho() and len(linhas(MOV)) == 40 and len(linhas(ENT)) == 20, [caminho(), len(linhas(MOV)), len(linhas(ENT))])
+confere("caixa: por_pagina_mov=40 volta a pagina 1 (URL sem pagina_mov), 40 linhas, entregas ainda em 20", "?pagina_mov" not in caminho() and "&pagina_mov" not in caminho() and len(linhas(MOV)) == 40, [caminho(), len(linhas(MOV))])
+ir(caminho().replace("aba=movimentos", "aba=gavetas"))
+esperar(lambda: len(linhas(ENT)) > 0, 60)
+confere("caixa: por_pagina_mov=40 nao muda as entregas: seguem em 20 linhas (a mesma consulta na aba Gavetas)", len(linhas(ENT)) == 20 and "por_pagina_mov=40" in caminho(), [caminho(), len(linhas(ENT))])
 
 # --- 5b -----------------------------------------------------------------------------------------------------------------
 # Achado do juiz (18/11): a aba Esperando das Aprovacoes cortava em 200 em silencio. Os 25 pedidos do cenario
@@ -424,7 +447,8 @@ for nome, url, extra in [
     ("vendas", "/emporio/vendas?loja=" + L_VENDAS, ""),
     ("vendas pagina 3", "/emporio/vendas?loja=" + L_VENDAS + "&pagina=3", ""),
     ("compras", "/emporio/compras?loja=" + L_COMPRAS, ""),
-    ("caixa", "/emporio/caixa?pagina_ent=2&pagina_mov=2", ""),
+    ("caixa, aba Gavetas", "/emporio/caixa?aba=gavetas&pagina_ent=2&pagina_mov=2", ""),
+    ("caixa, aba Movimentos", "/emporio/caixa?aba=movimentos&pagina_ent=2&pagina_mov=2", ""),
     ("ficha do produto", "/emporio/produtos/" + (PROD["id"] if PROD else "x") + "?pagina_prod=2", ""),
 ]:
     ir(url)

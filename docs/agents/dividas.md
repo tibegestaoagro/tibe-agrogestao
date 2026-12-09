@@ -418,6 +418,26 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.58 Empório, ajustes do financeiro Onda 6: o que ficou para depois
+
+Triados em 09/12/2026. Plano
+`2026-12-08-emporio-ajustes-financeiro-onda-6.md` (o Caixa em abas; Q474 a
+Q477, C200 a C206, sem migração), juiz Sonnet 8,5/10, `86953591..26aee892`.
+
+- **Decisões tomadas sem o usuário:**
+  - sai do Caixa o aviso "As taxas de cartão agora ficam em Configurações" (as taxas viraram formas na Onda 5a);
+  - o rótulo "Gavetas (N aguardando)" avisa o Financeiro, que abre em Contas;
+  - a marca 3 da figura `caixa-gaveta` diz "As abas do Caixa. Cada pessoa vê as abas do seu papel, e quem trabalha na loja abre em Gavetas.", e não lista as cinco (a persona vê três).
+- **Código:** o JSX das seções Gavetas, Cheques e Movimentos ficou sem reindentar dentro do `aba === ...`; o `financeiro-hoje.tsx` mantém um `enderecoDoCaixa` local com o mesmo nome do de `dinheiro-telas.ts`; `listarEstabelecimentosAction` e a leitura das transferências entre empresas rodam em toda aba.
+- **Roteiros que reprovam por causa fora da onda (telas não tocadas):**
+  - `emporio-cartoes` (1 falha): abrir Configurações cria as formas iniciais (Cielo, Stone, Mercado Pago, Mercado Livre) na conta do seed, e o cenário só apaga as "Crt ";
+  - `emporio-desconto-e-lote` (9) e `emporio-data-da-baixa` (4): esperam o fiado por cliente, e desde a C73 o A receber abre por título; falta provar a troca para `?modo=cliente`;
+  - `emporio-ux-onda4` (2): no fiado a 390 px o botão Receber passa da tela (x=426), provavelmente pela coluna "Marcar" do lote.
+- **Cenários que deixam resíduo no banco local:** `emporio-titulos-e-previsao` deixa um título "Tp Mensalidade" pendente que quebra a rodada seguinte; `emporio-tesouraria` deixa "Tes Alfa" e "Tes Beta" ativas (derruba outros cenários em "Escolha a empresa."); `_cenario-emporio-titulos-e-previsao` e `_cenario-emporio-financeiro-acordo` gravam alçada de R$ 500 no tenant do seed (o do estorno agora zera).
+- **Roteiros, conferências fracas:** na tesouraria, a espera por "Caixa" vale pelo cabeçalho; na paginação, `"pagina_mov=3" in caminho()` é verdadeiro por construção, e a independência das duas listas agora é provada por URL e pela outra aba.
+- **Figuras:** no celular de `caixa-cartao-cheques`, o botão "Devolução temporária" encosta na borda do contorno da marca 2.
+- **Não visto por olho humano:** as abas no celular de verdade (a prova foi por emulação de 390 px) e no tema escuro, e a reação da Agromax.
+
 ### 5.57 Empório, ajustes do financeiro Onda 5b: o que ficou para depois
 
 Triados em 08/12/2026. Plano

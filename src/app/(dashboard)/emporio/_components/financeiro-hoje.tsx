@@ -65,11 +65,12 @@ export function FinanceiroHoje({ resumo, loja, empresa = "" }: { resumo: HojeVie
   // O Caixa tem o seletor de empresa: o link leva a empresa que o Hoje está mostrando (e a loja, que só vale dentro dela).
   const enderecoDoCaixa = (extra: Record<string, string> = {}) => {
     const p = new URLSearchParams();
+    // Sem `lugar`, a página não manda ao extrato e precisa da aba: quem olha a posição quer as Contas.
+    if (!extra.lugar) p.set("aba", "contas");
     if (empresa) p.set("empresa", empresa);
     if (loja) p.set("loja", loja);
     for (const [k, v] of Object.entries(extra)) p.set(k, v);
-    const s = p.toString();
-    return s ? `/emporio/caixa?${s}` : "/emporio/caixa";
+    return `/emporio/caixa?${p.toString()}`;
   };
   const enderecoSemCarimbo = conta ? enderecoDoCaixa({ lugar: `conta:${conta.id}`, carimbo: "sem" }) : enderecoDoCaixa();
   const enderecoDosCheques = "/emporio/financeiro/receber?aba=cheques&cheques=a_completar";

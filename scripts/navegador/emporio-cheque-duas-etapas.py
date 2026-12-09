@@ -367,7 +367,7 @@ confere("clicar em 'Ver tudo o que receber' volta o cheque completo", bool(esper
 # --- 5 ---------------------------------------------------------------------------------------------------------------------------
 passo("5. Caixa como Gestor da loja: selo, Completar, so o numero, apagar recusa")
 entrar("gestor")
-chegou = ir("/emporio/caixa")
+chegou = ir("/emporio/caixa?aba=receber")
 confere("o Gestor abre o Caixa", chegou == "/emporio/caixa" and not eh_404(), chegou)
 confere("o Caixa mostra R$ 150,00 com o selo 'A completar'", a_completar("R$ 150,00"), linha_cheque("R$ 150,00"))
 bg = botoes_cheque("R$ 150,00") or []
@@ -442,7 +442,7 @@ confere("o Hoje mostra o cheque completo no 'Vence hoje a receber'", "R$ 150,00"
 # --- 7 ---------------------------------------------------------------------------------------------------------------------------
 passo("7. Vendedor: sem Completar")
 entrar("vendedor")
-chegou = ir("/emporio/caixa")
+chegou = ir("/emporio/caixa?aba=receber")
 btn_vend = js("Array.from(document.querySelectorAll('main button')).map(b => b.innerText.trim())") or []
 print("   o Vendedor em /emporio/caixa: caminho=" + chegou + ", 404=" + str(eh_404()) + ", botoes=" + str(btn_vend[:12]))
 confere("o Vendedor nao ve nenhum botao Completar nem Corrigir no Caixa", "Completar" not in btn_vend and "Corrigir" not in btn_vend, btn_vend)
@@ -497,7 +497,7 @@ for rotulo, destino in [("A receber", RECEBER), ("Hoje do Financeiro", HOJE_FIN)
     larg = rolagem_horizontal()
     confere(rotulo + " a 390 px: a pagina nao rola na horizontal", larg is not None and larg[0] <= larg[1] and larg[1] == 390, larg)
 entrar("gestor")
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=receber")
 time.sleep(2)
 larg = rolagem_horizontal()
 confere("Caixa a 390 px: a pagina nao rola na horizontal", larg is not None and larg[0] <= larg[1] and larg[1] == 390, larg)

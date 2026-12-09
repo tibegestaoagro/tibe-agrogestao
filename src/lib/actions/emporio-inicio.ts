@@ -151,7 +151,7 @@ export async function lerInicioAction(
           quantidade: 1,
           valor: null,
           texto: `${t.nome} de ${t.establishment_name} segue aberto desde um dia anterior`,
-          href: "/emporio/caixa",
+          href: "/emporio/caixa?aba=gavetas",
           acao: "Fechar",
         });
       }
@@ -235,7 +235,7 @@ export async function lerInicioAction(
         texto: `${plural(h.unreconciled.count, "linha", "linhas")} da conta sem conferir com o banco`,
         href: conta
           ? `/emporio/caixa?lugar=conta:${conta.id}&carimbo=sem`
-          : "/emporio/caixa",
+          : "/emporio/caixa?aba=contas",
         acao: "Conferir",
       });
     }

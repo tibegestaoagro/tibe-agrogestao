@@ -125,7 +125,7 @@ export async function primeirosPassosAction(
           : {}),
         href: "/emporio/produtos",
       },
-      { key: "saldo_caixa", essential: true, done: saldo > 0, href: "/emporio/caixa" },
+      { key: "saldo_caixa", essential: true, done: saldo > 0, href: "/emporio/caixa?aba=gavetas" },
     ];
     if (cartaoVendido.length > 0) {
       steps.push({
@@ -143,7 +143,7 @@ export async function primeirosPassosAction(
     steps.push(
       { key: "despesa_fixa", essential: true, done: fixas > 0, href: "/emporio/financeiro/pagar?aba=fixas" },
       { key: "minimo_maximo", essential: false, done: limites > 0, href: "/emporio/produtos" },
-      { key: "conta_pix", essential: false, done: loja.pix_bank_account_id !== null, href: "/emporio/caixa" },
+      { key: "conta_pix", essential: false, done: loja.pix_bank_account_id !== null, href: "/emporio/caixa?aba=gavetas" },
     );
     // Q132: só quem pode definir o Gestor vê o aviso, e ele nunca conta como essencial
     // (nem entra em `steps`: `PassoKey` é fechado e a tela mapeia cada chave a um rótulo).

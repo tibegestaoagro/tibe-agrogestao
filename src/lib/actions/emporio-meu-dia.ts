@@ -182,7 +182,7 @@ export async function itensDoEmporioNoDia(
         urgente: false,
         dias: diasAte(data, agora),
         fazenda: null,
-        href: "/emporio/caixa",
+        href: "/emporio/caixa?aba=gavetas",
       });
     }
   }
@@ -219,7 +219,7 @@ export async function itensDoEmporioNoDia(
         urgente: false,
         dias: diasAte(data, agora),
         fazenda: null,
-        href: "/emporio/caixa",
+        href: "/emporio/caixa?aba=gavetas",
       });
     }
   }

@@ -17,6 +17,7 @@
 # sessao: owner owner@example.com
 import os
 import re
+import subprocess
 
 NBSP = chr(160)
 PASTA_OFX = os.path.abspath(os.path.join("scripts", "fixtures", "ofx"))
@@ -353,3 +354,9 @@ confere("o extrato com o lote sem rolagem horizontal", larg is not None and larg
 tam = js("Math.min(...Array.from(document.querySelectorAll('input[name=carimbo-lote]')).map(c => c.getBoundingClientRect().width))")
 confere("a caixinha do lote tem 20 px no celular", tam is not None and tam >= 20, tam)
 cdp("Emulation.clearDeviceMetricsOverride")
+
+# O cenario cria a empresa "Conc Empresa" ATIVA na conta do owner; com duas empresas ativas, os cenarios dos outros
+# roteiros recusam criar loja sem empresa ("Escolha a empresa."). O proprio cenario sabe apagar o que criou (--limpar).
+passo("Fim. Limpa o cenario: a conta do owner volta a ter uma empresa so")
+limpeza = subprocess.run("npx tsx scripts/_cenario-emporio-conciliacao.ts --limpar", shell=True, capture_output=True, text=True, timeout=180)
+confere("o cenario da conciliacao foi limpo (sem a Conc Empresa ativa)", limpeza.returncode == 0, (limpeza.stdout or "")[-200:] + (limpeza.stderr or "")[-300:])

@@ -836,7 +836,7 @@ export function Balcao({
                           />
                         ) : (
                           fechados.length === 0 && (
-                            <Link href="/emporio/caixa" className="text-sm font-medium underline">
+                            <Link href="/emporio/caixa?aba=gavetas" className="text-sm font-medium underline">
                               Ir para o Caixa
                             </Link>
                           )

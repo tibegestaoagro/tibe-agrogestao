@@ -156,7 +156,7 @@ def recusa_de(res):
 
 # --- Dono: Contas ----------------------------------------------------------------------------------------
 entrar("owner")
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=contas")
 time.sleep(2)
 confere("a página do Caixa abre", caminho() == "/emporio/caixa" and tem("Contas bancárias"), texto_principal(200))
 LOJAS = lojas_por_nome()
@@ -218,7 +218,7 @@ confere("a edição salvou o favorecido novo e manteve o CNPJ", bool(ln) and CNP
 
 # --- 2. Definir conta PIX da loja ---------------------------------------------------------------------------
 passo("2. Conta PIX da loja: só lista as liberadas para ela")
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=gavetas")
 confere("abre o painel da conta PIX da " + LOJA_B, bool(esperar(lambda: clicar_no_cartao(LOJA_B, "Trocar conta PIX"), 20)))
 time.sleep(1.5)
 confere("painel abriu", painel_aberto())
@@ -228,7 +228,7 @@ confere("a lista da loja B tem " + CONTA_B + " e " + CONTA_SITE, ops is not None
 confere("a lista da loja B NÃO tem " + CONTA_A, ops is not None and CONTA_A not in ops, ops)
 confere("a lista da loja B não tem a conta restrita à loja A (" + NOVA + ")", ops is not None and NOVA not in ops, ops)
 tocar_opcao_aberta(CONTA_B)
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=gavetas")
 confere("abre o painel da conta PIX da " + LOJA_A, bool(esperar(lambda: clicar_no_cartao(LOJA_A, "Trocar conta PIX"), 20)))
 time.sleep(1.5)
 ops = abrir_lista("Conta")
@@ -426,7 +426,7 @@ confere("a tela pede para escolher a conta do PIX, e a venda não sai", bool(rec
 
 # --- 10. Nao recebe PIX (Q318) ------------------------------------------------------------------------------------------------------
 passo("10. Conta que não recebe PIX: some da lista do balcão")
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=contas")
 confere("abre Editar da conta nova", bool(esperar(lambda: clicar_na_linha(NOVA, "Editar"), 20)))
 time.sleep(1.5)
 confere("o painel de edição abriu", painel_aberto())

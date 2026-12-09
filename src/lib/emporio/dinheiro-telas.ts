@@ -19,6 +19,37 @@ export function abaDoReceber(aba?: string, cheques?: string): AbaDoReceber {
   return aba && ABAS_DO_RECEBER.includes(aba) ? (aba as AbaDoReceber) : "fiado";
 }
 
+export type AbaDoCaixa = "gavetas" | "contas" | "receber" | "transferencias" | "movimentos";
+export const ROTULO_DA_ABA_DO_CAIXA: Record<AbaDoCaixa, string> = {
+  gavetas: "Gavetas",
+  contas: "Contas",
+  receber: "A receber",
+  transferencias: "Transferências",
+  movimentos: "Movimentos",
+};
+/** As abas que o papel vê, na ordem fixa da tela. */
+export function abasDoCaixa(p: { veContas: boolean; transfere: boolean }): AbaDoCaixa[] {
+  const abas: AbaDoCaixa[] = ["gavetas"];
+  if (p.veContas) abas.push("contas");
+  abas.push("receber");
+  if (p.transfere) abas.push("transferencias");
+  abas.push("movimentos");
+  return abas;
+}
+/** A aba da URL vale se estiver entre as visíveis; senão, quem cuida do dinheiro abre em Contas e os outros em Gavetas. */
+export function abaDoCaixa(aba: string | undefined, visiveis: readonly AbaDoCaixa[], cuidaDoDinheiro: boolean): AbaDoCaixa {
+  const pedida = visiveis.find((v) => v === aba);
+  if (pedida) return pedida;
+  return cuidaDoDinheiro && visiveis.includes("contas") ? "contas" : "gavetas";
+}
+export function enderecoDoCaixa(aba: AbaDoCaixa, extras: Record<string, string | undefined> = {}): string {
+  const q = new URLSearchParams({ aba });
+  for (const [k, v] of Object.entries(extras)) {
+    if (v !== undefined && v !== "") q.set(k, v);
+  }
+  return `/emporio/caixa?${q.toString()}`;
+}
+
 export type AbaDoEstoque = "repor" | "tudo";
 export function abaDoEstoque(aba?: string): AbaDoEstoque {
   return aba === "tudo" ? "tudo" : "repor";
@@ -84,6 +115,11 @@ export function enderecoDaTelaNova(
   if (antigo === "/emporio/financeiro/caixa") {
     const conta = primeiro(params.conta);
     if (conta && !q.has("lugar")) q.set("lugar", `conta:${conta}`);
+  }
+  if (antigo === "/emporio/financeiro/caixa" && !q.has("lugar")) {
+    const sem = new URLSearchParams({ aba: "contas" });
+    for (const [k, v] of q) sem.set(k, v);
+    return `${caminho}?${sem.toString()}`;
   }
   const qs = q.toString();
   return qs ? `${caminho}?${qs}` : caminho;

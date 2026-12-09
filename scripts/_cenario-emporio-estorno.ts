@@ -105,6 +105,12 @@ async function main() {
   }
 
   await prisma.tenant.update({ where: { id: tenant_id }, data: { plan: "grupo" } });
+  // Sem teto de aprovacao: outros cenarios gravam R$ 500,00 aqui, e o pagamento de R$ 1.000,00 viraria pedido.
+  await prisma.emporioSettings.upsert({
+    where: { tenant_id },
+    update: { payment_approval_limit: null },
+    create: { tenant_id, payment_approval_limit: null },
+  });
   const { setTenantFeatureAction } = await import("@/lib/actions/platform-features");
   const ligado = await setTenantFeatureAction({ tenantId: tenant_id, key: "emporio", enabled: true, user_ids: [] });
   if (!ligado.ok) throw new Error(ligado.message);

@@ -394,12 +394,20 @@ export function ParteDeCaixa() {
         fiado recebido em dinheiro, toda devolução em dinheiro e toda despesa paga da gaveta caem num turno aberto.
       </p>
       <Figura id="caixa-gaveta" />
+      <p>
+        A tela do Caixa tem cinco abas, numa barra no alto da tela: <strong>Gavetas</strong> (os caixas
+        de cada loja e o dinheiro que aguarda o gerente), <strong>Contas</strong> (o saldo de cada lugar, as
+        disponibilidades, as contas bancárias e os limites), <strong>A receber</strong> (cartão, cheques e boletos),{" "}
+        <strong>Transferências</strong> (passar dinheiro de um lugar para outro) e <strong>Movimentos</strong> (tudo que
+        entrou e saiu). Quem cuida do dinheiro abre em Contas. Quem trabalha na loja abre em Gavetas. Cada pessoa vê só as
+        abas que o seu papel permite. Quando há dinheiro aguardando confirmação, a aba Gavetas mostra o número.
+      </p>
 
       <Subtitulo>Saldo de cada lugar</Subtitulo>
       <Tarefa
         paraQueServe="Ver quanto dinheiro tem cada gaveta, a gerência de cada loja e cada conta bancária, e abrir o extrato. É de quem cuida do dinheiro: o Financeiro, o Gerente geral e o Dono."
         passos={[
-          <>Abra <strong>Dinheiro</strong> e <strong>Caixa</strong>. A seção <strong>Saldo de cada lugar</strong> é a primeira da tela. Quem não cuida do dinheiro não a vê.</>,
+          <>Abra <strong>Dinheiro</strong> e <strong>Caixa</strong>, na aba <strong>Contas</strong>. A seção <strong>Saldo de cada lugar</strong> é a primeira dela. Quem não cuida do dinheiro não vê a aba.</>,
           <>Se tiver mais de uma loja, escolha a loja no campo <strong>Filtrar por loja</strong>, dentro da própria seção. O botão <strong>Loja</strong> do alto da tela não vale no Caixa.</>,
           <>Ao lado de <strong>Saldo</strong>, a coluna <strong>Com agendados</strong> soma ao saldo de hoje o que já está lançado com data futura (um pagamento agendado, por exemplo) e as parcelas do cartão que ainda vão cair. É o saldo futuro da conta. Quando difere do saldo, o número vem em negrito. Gaveta e gerência mostram um traço: a coluna é só das contas bancárias.</>,
           <>Na linha do lugar, clique em <strong>Ver extrato</strong>. O extrato abre em página própria, com <strong>Voltar ao Caixa</strong>, e cada linha mostra a descrição e o fornecedor ou o cliente. Ele mostra as entradas e saídas do período, com o saldo de abertura e o de fechamento. Na conta bancária, a linha com <strong>Com agendados</strong> aparece sempre, e o <strong>Saldo hoje</strong> junto dela só quando o período chega até hoje. A seção <strong>Agendados</strong> lista também o <strong>Cartão</strong>, com as parcelas de cada dia.</>,
@@ -411,7 +419,7 @@ export function ParteDeCaixa() {
       <Tarefa
         paraQueServe="Começar o turno conferindo o troco que ficou na gaveta."
         passos={[
-          <>Abra <strong>Caixa</strong>. Em <strong>Caixas de cada loja</strong>, ache o caixa fechado e clique em <strong>Abrir</strong>.</>,
+          <>Abra <strong>Caixa</strong>, na aba <strong>Gavetas</strong>. Em <strong>Caixas de cada loja</strong>, ache o caixa fechado e clique em <strong>Abrir</strong>.</>,
           <>Se falta troco, peça o reforço ao gerente e digite em <strong>Reforço da gerência (R$)</strong>. Ponha o reforço na gaveta. É opcional.</>,
           <>Conte tudo e digite em <strong>Troco contado (R$)</strong>: o troco do turno anterior mais o reforço, se houver. A tela mostra quanto o sistema espera.</>,
           <>Se o contado não bate com o esperado, escreva o motivo em <strong>Motivo da diferença</strong>.</>,
@@ -549,7 +557,7 @@ export function ParteDeCaixa() {
       <Tarefa
         paraQueServe="Contar a sangria e o malote que o caixa entregou e pôr o dinheiro em Com a gerência, ou na conta bancária quando a sangria foi para o banco. É do Gestor da loja, do Gerente geral, do Dono e do Financeiro."
         passos={[
-          <>Abra <strong>Caixa</strong> e desça até <strong>Aguardando o gerente</strong> (quem só tem o Financeiro vê <strong>Aguardando confirmação</strong>). A coluna <strong>Destino</strong> diz se vai para a Gerência ou para qual conta. O Meu Dia também avisa.</>,
+          <>Abra <strong>Caixa</strong>, na aba <strong>Gavetas</strong>, e ache <strong>Aguardando o gerente</strong> (quem só tem o Financeiro vê <strong>Aguardando confirmação</strong>). A coluna <strong>Destino</strong> diz se vai para a Gerência ou para qual conta. O Meu Dia também avisa.</>,
           <>Na linha da entrega, clique em <strong>Confirmar</strong>.</>,
           <>Conte as notas (ou confira o depósito) e digite em <strong>Valor recebido (R$)</strong>. Quando há conta, a tela diz “Confirme quanto caiu na conta” e o nome dela.</>,
           <>Se não bater com o entregue, escreva o motivo em <strong>Observação</strong>. Ele é obrigatório.</>,
@@ -572,7 +580,7 @@ export function ParteDeCaixa() {
       <Tarefa
         paraQueServe="Registrar o dinheiro da gerência que foi depositado no banco. É do Gestor da loja, do Gerente geral e do Dono."
         passos={[
-          <>Em <strong>Caixa</strong>, na seção <strong>Transferir dinheiro</strong>, clique no botão <strong>Transferir dinheiro</strong>.</>,
+          <>Em <strong>Caixa</strong>, na aba <strong>Transferências</strong>, clique no botão <strong>Transferir dinheiro</strong>.</>,
           <>Em <strong>De</strong>, escolha a gerência da loja (Com a gerência). Em <strong>Para</strong>, escolha a conta bancária.</>,
           <>Digite o <strong>Valor (R$)</strong> e, se quiser, uma <strong>Observação</strong>.</>,
           <>Clique em <strong>Transferir</strong>. O dinheiro muda de lugar e não vira receita nem despesa.</>,
@@ -599,7 +607,7 @@ export function ParteDeCaixa() {
           <>Se o banco cobrou <strong>Tarifa do banco (R$)</strong>, digite o valor. Ela sai da conta de saída e vira despesa em Tarifas bancárias. Se a empresa tem mais de uma loja, escolha a <strong>Loja da tarifa</strong>.</>,
           <>Clique em <strong>Transferir</strong>. O dinheiro sai de uma conta e entra na outra. Não vira receita nem despesa de ninguém. Com obrigação de devolver, a empresa de saída passa a ter um <strong>a receber</strong> e a de entrada um <strong>a pagar</strong>, do mesmo valor.</>,
           <>Para <strong>devolver</strong>, na tabela da <strong>Posição por par de empresas</strong>, clique em <strong>Devolver</strong> na parcela a pagar. O valor já vem com o que falta e pode ser menor (devolução em parte). A data é a do dinheiro: hoje, ou um dia que já passou.</>,
-          <>Para <strong>estornar</strong>, na seção <strong>Transferências e devoluções do período</strong>, clique em <strong>Estornar</strong> na linha e escreva o <strong>Motivo</strong>. Estornar uma devolução reabre os dois títulos. Estornar uma transferência devolve o dinheiro à conta de onde saiu e cancela os títulos dela.</>,
+          <>Para <strong>estornar</strong>, na aba <strong>Transferências</strong>, na seção <strong>Transferências e devoluções do período</strong>, clique em <strong>Estornar</strong> na linha e escreva o <strong>Motivo</strong>. Estornar uma devolução reabre os dois títulos. Estornar uma transferência devolve o dinheiro à conta de onde saiu e cancela os títulos dela.</>,
         ]}
         problemas={[
           {
@@ -654,7 +662,7 @@ export function ParteDeCaixa() {
       <Tarefa
         paraQueServe="Cadastrar as contas do banco e dizer em quais lojas cada uma recebe PIX. O cadastro é do Dono e do Financeiro."
         passos={[
-          <>Em <strong>Caixa</strong>, na seção <strong>Contas bancárias</strong>, clique em <strong>Nova conta</strong>.</>,
+          <>Em <strong>Caixa</strong>, na aba <strong>Contas</strong>, clique em <strong>Nova conta</strong>.</>,
           <>Dê um <strong>identificador</strong> (o nome que você reconhece, como o nome do banco e da agência). Se quiser, preencha o <strong>banco</strong>, o <strong>CNPJ</strong> e o <strong>favorecido</strong> (quem aparece como dono da conta).</>,
           <>Em <strong>Disponível para PIX em</strong>, escolha <strong>Todas as lojas</strong>, <strong>Lojas escolhidas</strong> ou <strong>Não recebe PIX</strong>.</>,
           <>Com <strong>Lojas escolhidas</strong>, marque as lojas onde a conta vale.</>,
@@ -707,6 +715,7 @@ export function ParteDeCaixa() {
       <Tarefa
         paraQueServe="Acompanhar o dinheiro que está a caminho."
         passos={[
+          <>Abra <strong>Caixa</strong>, na aba <strong>A receber</strong>: o cartão, os cheques e os boletos ficam todos nela.</>,
           <>Em <strong>A receber do cartão</strong>, veja cada parcela com a bandeira, a adquirente, a data e o valor líquido, já sem a taxa. Quando a data chega, ela entra no saldo da conta sozinha. A data e o valor que aparecem são os que de fato vão cair: numa parcela antecipada, a data da antecipação e o líquido depois do custo, com o selo <strong>Antecipada</strong>. Aqui o cartão é só para leitura.</>,
           <>Para <strong>Antecipar</strong> parcelas, ver as <strong>Antecipações</strong> feitas e usar o <strong>Conferir o dia</strong>, vá a <Link className="underline" href={`${B}/dinheiro#a-receber`}>Dinheiro › A receber</Link>, aba <strong>Cartões</strong>. Isso é de quem gere a loja da parcela ou cuida do dinheiro.</>,
           <>Em <strong>Cheques</strong>, cada cheque passa por: recebido, depositado, compensado ou devolvido. Ele pode também ser <strong>reapresentado</strong> (o banco devolveu e vai apresentar de novo) ou <strong>repassado</strong> a um fornecedor. As abas <strong>Toda a carteira</strong>, <strong>Na carteira</strong>, <strong>Reapresentados</strong>, <strong>Depositados</strong> e <strong>Repassados</strong> filtram a lista.</>,

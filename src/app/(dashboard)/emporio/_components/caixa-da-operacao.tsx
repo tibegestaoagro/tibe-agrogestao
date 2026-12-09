@@ -34,7 +34,7 @@ export function CaixaDaOperacao({
     return (
       <p id={id} tabIndex={-1} {...aria} className="text-sm text-texto-secundario">
         Nenhum caixa aberto nesta loja.{" "}
-        <Link href="/emporio/caixa" className="font-medium text-texto-marca hover:underline">
+        <Link href="/emporio/caixa?aba=gavetas" className="font-medium text-texto-marca hover:underline">
           Abrir o caixa
         </Link>
       </p>

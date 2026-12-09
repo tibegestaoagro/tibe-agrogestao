@@ -337,7 +337,7 @@ async function comBanco() {
       const desde = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(tardeBR(1));
       const t1 = turno.filter((i) => i.chave === `emporio_turno:${turnoOntem}`);
       check(`turno aberto ontem: 'Caixa 1 da Loja CX1 aberto desde ${desde}'`, t1.length === 1 && t1[0].titulo === `Caixa 1 da Loja CX1 aberto desde ${desde}`, j(titulosDe(turno)));
-      check("a linha leva a /emporio/caixa e cai em Atenção (dia passado)", t1.length === 1 && t1[0].href === "/emporio/caixa" && typeof t1[0].dias === "number" && t1[0].dias < 0, j(t1[0]));
+      check("a linha leva a /emporio/caixa e cai em Atenção (dia passado)", t1.length === 1 && t1[0].href === "/emporio/caixa?aba=gavetas" && typeof t1[0].dias === "number" && t1[0].dias < 0, j(t1[0]));
       check("o turno aberto hoje (Loja CX3) não gera linha", !turno.some((i) => i.chave === `emporio_turno:${turnoHoje}`), j(titulosDe(turno)));
       const opB = doTipo((await chamar(EMD, "itensDoEmporioNoDia", S.db, opA, { agora })) as unknown as Dado[], "emporio_turno");
       check("quem não trabalha na Loja CX1 (Vendedor só da Loja A) não recebe a linha", opB.length === 0, j(titulosDe(opB)));

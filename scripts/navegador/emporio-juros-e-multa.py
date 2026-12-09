@@ -28,7 +28,7 @@ CONFIG = "/emporio/configuracoes"
 RECEBER = "/emporio/financeiro/receber"
 FIADO = "/emporio/fiado"
 PAGAR = "/emporio/financeiro/pagar"
-CAIXA = "/emporio/caixa"
+CAIXA = "/emporio/caixa?aba=contas"  # Onda 6: as contas bancarias ficam na aba Contas
 EMPRESA = "JM Empresa"
 CONTA = "JM Banco"
 CALCULADO = "Calculado: R$ 3,33 (40 dias de atraso, regra da empresa)"
