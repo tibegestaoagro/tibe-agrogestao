@@ -395,7 +395,7 @@ export function ParteDeCaixa() {
       </p>
       <Figura id="caixa-gaveta" />
       <p>
-        A tela do Caixa tem cinco abas, numa barra no alto da tela:<strong>Gavetas</strong> (os caixas
+        A tela do Caixa tem cinco abas, numa barra no alto da tela: <strong>Gavetas</strong> (os caixas
         de cada loja e o dinheiro que aguarda o gerente), <strong>Contas</strong> (o saldo de cada lugar, as
         disponibilidades, as contas bancárias e os limites), <strong>A receber</strong> (cartão, cheques e boletos),{" "}
         <strong>Transferências</strong> (passar dinheiro de um lugar para outro) e <strong>Movimentos</strong> (tudo que
