@@ -411,7 +411,7 @@ export function ParteDeDinheiro() {
       <Tarefa
         paraQueServe="Marcar, linha por linha, o que já foi conferido com o extrato do banco, e ver o que ainda falta."
         passos={[
-          <>Abra <strong>Dinheiro</strong> e <strong>Caixa</strong>, e desça até <strong>Saldo de cada lugar</strong>. Essa seção só aparece para quem cuida do dinheiro. Se tiver mais de uma loja, use o campo <strong>Filtrar por loja</strong> da própria seção.</>,
+          <>Abra <strong>Dinheiro</strong> e <strong>Caixa</strong>, na aba <strong>Contas</strong>, e ache <strong>Saldo de cada lugar</strong>. Essa aba só aparece para quem cuida do dinheiro. Se tiver mais de uma loja, use o campo <strong>Filtrar por loja</strong> da própria seção.</>,
           <>Na linha de uma conta bancária, clique em <strong>Ver extrato</strong>. O extrato abre em página própria, focada na conta, e <strong>Voltar ao Caixa</strong> traz de volta à lista. Ele mostra as entradas e saídas do período, com o saldo de abertura e o de fechamento. Cada linha diz a <strong>Descrição</strong> e, depois do ponto, o <strong>fornecedor ou o cliente</strong>. As contas têm a coluna <strong>Conferência</strong>.</>,
           <>Confira a linha com o extrato do banco e clique em <strong>Conferir com o banco</strong>. A linha passa a mostrar <strong>Conferido em</strong> com o dia.</>,
           <>Se conferiu por engano, clique em <strong>Desfazer a conferência</strong>.</>,
@@ -517,7 +517,7 @@ export function ParteDeDinheiro() {
       <Tarefa
         paraQueServe="Ver num extrato só o dinheiro de duas ou mais contas, gavetas ou gerências, com o saldo do conjunto."
         passos={[
-          <>Em <strong>Caixa</strong>, na seção <strong>Saldo de cada lugar</strong>, abra <strong>Juntar vários lugares num extrato só</strong>. Marque de 2 a 10 lugares e clique em <strong>Ver o extrato junto</strong>. Com um lugar só marcado, abre o extrato simples, com a conferência com o banco.</>,
+          <>Em <strong>Caixa</strong>, na aba <strong>Contas</strong>, na seção <strong>Saldo de cada lugar</strong>, abra <strong>Juntar vários lugares num extrato só</strong>. Marque de 2 a 10 lugares e clique em <strong>Ver o extrato junto</strong>. Com um lugar só marcado, abre o extrato simples, com a conferência com o banco.</>,
           <>O extrato mostra o <strong>Saldo de abertura</strong>, as <strong>Entradas externas</strong>, as <strong>Saídas externas</strong>, as <strong>Transferências internas</strong> e o <strong>Saldo de fechamento</strong>. As linhas vêm juntas, por data, com a coluna <strong>Lugar</strong>, a <strong>Contraparte</strong> (o cliente ou o fornecedor) e o <strong>Saldo corrido</strong> do conjunto.</>,
           <>A transferência entre dois lugares do próprio extrato aparece nas duas pontas, com o selo <strong>Interna</strong>, e fica fora das entradas e das saídas: o dinheiro só mudou de lugar, e o saldo do conjunto não muda. A transferência para um lugar que não está no extrato conta como entrada ou saída.</>,
           <>Quando o saldo corrido fica abaixo de zero, a linha vem em vermelho, com o selo <strong>Negativo</strong>.</>,
@@ -561,9 +561,9 @@ export function ParteDeDinheiro() {
       <Tarefa
         paraQueServe="Registrar o cheque especial de cada conta e ver, por empresa, quanto cada lugar tem e quanto ainda pode usar."
         passos={[
-          <>Em <strong>Caixa</strong>, na seção <strong>Limites bancários</strong> (do Dono e do Gerente geral), clique em <strong>Novo limite</strong> na conta. Digite o <strong>Valor do limite (R$)</strong>, <strong>Começa em</strong>, e, se quiser, <strong>Termina em</strong>, <strong>Taxa ao mês (%)</strong> (com vírgula, como 8,5) e <strong>Observação</strong>. Dois limites da mesma conta não podem se sobrepor no tempo.</>,
+          <>Em <strong>Caixa</strong>, na aba <strong>Contas</strong>, na seção <strong>Limites bancários</strong> (do Dono e do Gerente geral), clique em <strong>Novo limite</strong> na conta. Digite o <strong>Valor do limite (R$)</strong>, <strong>Começa em</strong>, e, se quiser, <strong>Termina em</strong>, <strong>Taxa ao mês (%)</strong> (com vírgula, como 8,5) e <strong>Observação</strong>. Dois limites da mesma conta não podem se sobrepor no tempo.</>,
           <>Para mudar, clique em <strong>Editar</strong>. Para acabar com o limite vigente, clique em <strong>Encerrar o limite</strong> e escolha o dia em <strong>Termina em</strong> (sem data, termina hoje). Não existe apagar: o histórico fica.</>,
-          <>A seção <strong>Disponibilidades</strong>, no alto do Caixa, mostra uma tabela por empresa com <strong>Próprio</strong> (o saldo), <strong>Limite</strong>, <strong>Usado</strong> (o quanto o saldo está abaixo de zero), <strong>Disponível</strong> (próprio mais limite) e a <strong>Situação</strong>.</>,
+          <>A seção <strong>Disponibilidades</strong>, no alto da aba <strong>Contas</strong> do Caixa, mostra uma tabela por empresa com <strong>Próprio</strong> (o saldo), <strong>Limite</strong>, <strong>Usado</strong> (o quanto o saldo está abaixo de zero), <strong>Disponível</strong> (próprio mais limite) e a <strong>Situação</strong>.</>,
           <>A situação é <strong>Em dia</strong>, <strong>Usando o limite</strong> (saldo negativo dentro do limite), <strong>Excedido</strong> (negativo além do limite, ou negativo sem limite) ou <strong>Limite vencido</strong> (negativo depois de o limite acabar). Cada empresa tem o subtotal, com os valores positivos e os negativos em somas separadas, e o <strong>Consolidado</strong> traz o aviso: “Soma de empresas diferentes: o dinheiro de uma não está livre para a outra.”</>,
           <>Use <strong>Baixar planilha</strong> e <strong>Imprimir ou salvar em PDF</strong> para levar as disponibilidades ao banco ou à contabilidade.</>,
         ]}

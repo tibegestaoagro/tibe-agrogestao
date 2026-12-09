@@ -30,12 +30,12 @@ export type Animacao = {
 export const ANIMACOES: Animacao[] = [
   {
     id: "conta-pix-cadastrar",
-    pagina: "/emporio/caixa",
+    pagina: "/emporio/caixa?aba=contas",
     papel: "dono",
     legenda: "Cadastrar uma conta PIX",
     alt: "Animação do cadastro de uma conta bancária em Caixa, com identificador, banco, CNPJ, favorecido e as lojas onde ela vale para o PIX",
     passos: [
-      { numero: 1, texto: "Em Caixa, na seção Contas bancárias, toque em Nova conta." },
+      { numero: 1, texto: "Em Caixa, na aba Contas, toque em Nova conta." },
       { numero: 2, texto: "Dê um identificador e, se quiser, o banco, o CNPJ e o favorecido." },
       { numero: 3, texto: "Em Disponível para PIX em, escolha Todas as lojas, Lojas escolhidas ou Não recebe PIX." },
       { numero: 4, texto: "Com Lojas escolhidas, marque as lojas onde a conta vale." },

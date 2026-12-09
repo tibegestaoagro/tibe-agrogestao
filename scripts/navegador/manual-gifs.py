@@ -449,7 +449,7 @@ CFG_CONTAS = {"linhas": [CONTA_CENTRO + "|" + CONTA_SITE + "|" + CONTA_NOVA], "o
 def conta_pix_cadastrar():
     aid = "conta-pix-cadastrar"
     passo("Animacao " + aid)
-    comecar(aid, "dono", "/emporio/caixa", 800)
+    comecar(aid, "dono", "/emporio/caixa?aba=contas", 800)
     confere(aid + ": o cenario existe (as contas)", bool(esperar(lambda: linha_da_tabela(CONTA_SITE), 30)))
     inicializar_pagina(CFG_CONTAS)
     rolar_topo("M.H('Contas bancárias')")

@@ -153,7 +153,7 @@ export function ParteGestor() {
       </p>
       <Passos
         itens={[
-          <>Abra <strong>Caixa</strong> e desça até <strong>Aguardando o gerente</strong>.</>,
+          <>Abra <strong>Caixa</strong>, na aba <strong>Gavetas</strong>, e ache <strong>Aguardando o gerente</strong>.</>,
           <>Na linha da entrega, clique em <strong>Confirmar</strong>.</>,
           <>Conte as notas e digite em <strong>Valor recebido (R$)</strong>.</>,
           <>Se não bater com o entregue, escreva o motivo em <strong>Observação</strong>. Ele é obrigatório.</>,

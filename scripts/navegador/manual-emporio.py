@@ -1141,12 +1141,12 @@ figura("financeiro-cobranca", "dono", "/emporio/financeiro/receber?aba=vencidos"
 ], limite=4, hd=800, hc=1100)
 
 LINHA_DO_CAIXA_ABERTO = "M.B('Conferir').closest('li')"
-figura("caixa-gaveta", "vendedor_centro", "/emporio/caixa", [
+figura("caixa-gaveta", "vendedor_centro", "/emporio/caixa?aba=gavetas", [
     # Q153: a gaveta virou os caixas numerados de cada loja.
     (1, LINHA_DO_CAIXA_ABERTO + ".firstElementChild", "a linha de um caixa, com o saldo e a marca Aberto ou Fechado"),
     (2, "Array.from(" + LINHA_DO_CAIXA_ABERTO + ".querySelectorAll('button')).filter(b => ['Sangria', 'Conferir', 'Encerrar'].includes(b.innerText.trim()))", "os botoes Sangria, Conferir e Encerrar"),
-    (3, "M.S('Movimentos')", "a secao Movimentos"),
-], limite=4, hd=1480, hc=1880)  # 18/11: a secao Movimentos ganhou a barra de paginas embaixo
+    (3, "document.querySelector('nav[aria-label=\"Abas do Caixa\"]')", "a barra de abas do Caixa"),
+], limite=4, hd=1480, hc=1880)  # 18/11: a secao Movimentos ganhou a barra de paginas embaixo (Onda 6: ela foi para a aba Movimentos)
 
 
 def estado_abrir():
@@ -1164,7 +1164,7 @@ def estado_abrir():
     time.sleep(0.6)
 
 
-figura("caixa-abrir", "caixa", "/emporio/caixa", [
+figura("caixa-abrir", "caixa", "/emporio/caixa?aba=gavetas", [
     (1, "M.L('Reforço da gerência (R$)')", "o campo Reforco da gerencia (R$)"),
     (2, "M.T('O sistema espera')", "a frase O sistema espera R$ ... no caixa"),
     (3, "M.L('Troco contado (R$)')", "o campo Troco contado (R$)"),
@@ -1180,7 +1180,7 @@ def estado_sangria():
     time.sleep(0.6)
 
 
-figura("caixa-sangria", "caixa", "/emporio/caixa", [
+figura("caixa-sangria", "caixa", "/emporio/caixa?aba=gavetas", [
     (1, "M.L('Valor retirado (R$)')", "o campo Valor retirado (R$)"),
     (2, "M.L('Para onde vai')", "o campo Para onde vai"),
     (3, "M.L('Observação')", "o campo Observacao"),
@@ -1200,7 +1200,7 @@ def estado_encerrar():
     time.sleep(0.6)
 
 
-figura("caixa-encerrar", "caixa", "/emporio/caixa", [
+figura("caixa-encerrar", "caixa", "/emporio/caixa?aba=gavetas", [
     (1, "M.L('Valor contado (R$)')", "o campo Valor contado (R$)"),
     (2, "M.L('Malote (R$)')", "o campo Malote (R$)"),
     (3, "M.T('Troco que fica no caixa')", "a frase Troco que fica no caixa"),
@@ -1221,7 +1221,7 @@ def so_caixas_e_entregas():
 
 
 ENTREGA = "M.S('Aguardando o gerente').querySelector('tbody tr')"
-figura("caixa-entregas", "gestor", "/emporio/caixa", [
+figura("caixa-entregas", "gestor", "/emporio/caixa?aba=gavetas", [
     (1, ENTREGA + ".querySelector('td')", "uma linha da secao Aguardando o gerente"),
     (2, "Array.from(" + ENTREGA + ".querySelectorAll('button')).find(b => b.innerText.trim() === 'Confirmar')", "o botao Confirmar"),
     (3, "Array.from(" + ENTREGA + ".querySelectorAll('a')).find(b => b.innerText.trim() === 'Relatório do turno')", "o botao Relatorio do turno"),
@@ -1249,18 +1249,18 @@ def estado_conferir():
     time.sleep(0.6)
 
 
-figura("caixa-conferir", "vendedor_centro", "/emporio/caixa", [
+figura("caixa-conferir", "vendedor_centro", "/emporio/caixa?aba=gavetas", [
     (1, "M.T('O sistema espera')", "o valor esperado"),
     (2, "M.L('Valor contado (R$)')", "o campo Valor contado"),
     (3, "M.L('Motivo da diferença')", "o campo Motivo da diferença"),
     (4, "document.querySelector('[role=dialog] button[type=submit]')", "o botao Registrar conferencia"),
 ], estado=estado_conferir, hd=700, hc=900)
 
-figura("caixa-cartao-cheques", "gestor", "/emporio/caixa", [
+figura("caixa-cartao-cheques", "gestor", "/emporio/caixa?aba=receber", [
     (1, "M.S('A receber do cartão')", "a secao A receber do cartao"),
     (2, "M.S('Cheques')", "a secao Cheques"),
-    # Q163: a gaveta vai ao gerente; a transferencia sai da gerencia para o banco.
-    (3, "M.B('Transferir dinheiro')", "o botao Transferir dinheiro"),
+    # Onda 6: o botao Transferir dinheiro foi para a aba Transferencias; a marca 3 passou a ser a secao Boletos.
+    (3, "M.S('Boletos')", "a secao Boletos"),
 ], rolar="M.H('A receber do cartão')", limite=3, hd=1100, hc=1500)
 
 figura("despesas-fixas", "gestor", "/emporio/financeiro/pagar?aba=fixas", [

@@ -478,19 +478,19 @@ export const FIGURAS: Figura[] = [
   },
   {
     id: "caixa-gaveta",
-    pagina: "/emporio/caixa",
+    pagina: "/emporio/caixa?aba=gavetas",
     papel: "vendedor",
     legenda: "O caixa: os caixas de cada loja",
     alt: "Tela Caixa com os caixas de cada loja, aberto ou fechado, os botões Sangria, Conferir e Encerrar na linha do caixa aberto e os movimentos",
     marcas: [
       { numero: 1, alvo: "a linha de um caixa (Caixa 1), com o saldo e a marca Aberto ou Fechado", texto: "Cada caixa é uma gaveta, com o saldo que o sistema calculou. No aberto, a tela diz quem abriu e desde quando." },
       { numero: 2, alvo: "os botões Sangria, Conferir e Encerrar, na linha do caixa aberto", texto: "O que se faz durante o turno. No caixa fechado, aparece o botão Abrir." },
-      { numero: 3, alvo: "a seção Movimentos", texto: "Tudo que entrou e saiu dos caixas." },
+      { numero: 3, alvo: "a barra de abas do Caixa", texto: "Gavetas, Contas, A receber, Transferências e Movimentos. Quem trabalha na loja abre em Gavetas." },
     ],
   },
   {
     id: "caixa-conferir",
-    pagina: "/emporio/caixa",
+    pagina: "/emporio/caixa?aba=gavetas",
     papel: "vendedor",
     legenda: "Conferindo o caixa no meio do turno",
     alt: "Painel Conferir o Caixa 1 com o valor que o sistema espera, o Valor contado e o Motivo da diferença",
@@ -503,14 +503,14 @@ export const FIGURAS: Figura[] = [
   },
   {
     id: "caixa-cartao-cheques",
-    pagina: "/emporio/caixa",
+    pagina: "/emporio/caixa?aba=receber",
     papel: "gestor",
     legenda: "Cartão a receber e cheques na carteira",
     alt: "Seções A receber do cartão e Cheques da tela Caixa",
     marcas: [
       { numero: 1, alvo: "a seção A receber do cartão", texto: "Parcelas que ainda não caíram na conta, com data, valor líquido e o estado (Prevista). Aqui só se lê: quem confere e antecipa é o Financeiro, em Dinheiro › A receber, aba Cartões." },
       { numero: 2, alvo: "a seção Cheques", texto: "Cheques recebidos, depositados, compensados e devolvidos." },
-      { numero: 3, alvo: "o botão Transferir dinheiro", texto: "Leva o dinheiro que está com a gerência para o banco." },
+      { numero: 3, alvo: "a seção Boletos", texto: "Boletos em aberto, com o que falta receber." },
     ],
   },
   {
@@ -630,7 +630,7 @@ export const FIGURAS: Figura[] = [
   },
   {
     id: "caixa-abrir",
-    pagina: "/emporio/caixa",
+    pagina: "/emporio/caixa?aba=gavetas",
     papel: "caixa",
     legenda: "Abrindo o caixa: contar o troco",
     alt: "Painel Abrir o Caixa 2 com o Reforço da gerência, o valor que o sistema espera, o Troco contado e o Motivo da diferença",
@@ -643,7 +643,7 @@ export const FIGURAS: Figura[] = [
   },
   {
     id: "caixa-sangria",
-    pagina: "/emporio/caixa",
+    pagina: "/emporio/caixa?aba=gavetas",
     papel: "caixa",
     legenda: "Sangria: tirar o excesso de dinheiro do caixa",
     alt: "Painel Sangria do Caixa 1 com o Valor retirado, o campo Para onde vai, a Observação e o botão Registrar sangria",
@@ -656,7 +656,7 @@ export const FIGURAS: Figura[] = [
   },
   {
     id: "caixa-encerrar",
-    pagina: "/emporio/caixa",
+    pagina: "/emporio/caixa?aba=gavetas",
     papel: "caixa",
     legenda: "Encerrando o turno: contar, separar o malote e deixar o troco",
     alt: "Painel Encerrar o Caixa 1 com o valor esperado, o Valor contado, o Malote e o troco que fica no caixa",
@@ -669,7 +669,7 @@ export const FIGURAS: Figura[] = [
   },
   {
     id: "caixa-entregas",
-    pagina: "/emporio/caixa",
+    pagina: "/emporio/caixa?aba=gavetas",
     papel: "gestor",
     legenda: "O dinheiro que chega ao gerente: Aguardando o gerente",
     alt: "Seção Aguardando o gerente com as sangrias e os malotes, a coluna Destino e os botões Confirmar e Relatório do turno",
