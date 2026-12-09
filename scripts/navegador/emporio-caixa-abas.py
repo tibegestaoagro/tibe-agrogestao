@@ -154,7 +154,12 @@ empresa_url = busca()
 clicar_aba("Contas")
 confere("trocar de aba mantem a empresa", esperar(lambda: "aba=contas" in busca(), 30) and "empresa=" in busca(), busca())
 confere("a empresa mantida e a mesma da troca", [p for p in busca().lstrip("?").split("&") if p.startswith("empresa=")] == [p for p in empresa_url.lstrip("?").split("&") if p.startswith("empresa=")], busca())
-confere("a empresa B recorta as contas (CA Banco B sim, CA Banco nao)", esperar(lambda: "CA Banco B" in texto_do_main(), 30) and "CA Banco\n" not in texto_do_main(), texto_do_main()[:200])
+def contas_da_tabela():
+    """A primeira linha de texto de cada linha da tabela da secao "Contas bancarias" (o nome da conta)."""
+    return js("(() => { const h = Array.from(document.querySelectorAll('main h2')).find(x => x.innerText.trim() === 'Contas bancárias'); const s = h && h.closest('section'); return s ? Array.from(s.querySelectorAll('tbody tr')).map(r => r.innerText.split(/[\\t\\n]/)[0].trim()) : []; })()") or []
+
+
+confere("a empresa B recorta as contas: a tabela tem CA Banco B e nao tem CA Banco", esperar(lambda: "CA Banco B" in contas_da_tabela(), 30) and "CA Banco" not in contas_da_tabela(), contas_da_tabela())
 
 passo("6. Dono: enderecos antigos")
 abrir("contas")
