@@ -22,6 +22,11 @@ NBSP = chr(160)
 ALFA = "Tes Alfa"
 BETA = "Tes Beta"
 CAIXA = "/emporio/caixa"
+# Onda 6: o Caixa em abas. Saldos, disponibilidades, contas e o "Juntar vários lugares" ficam em Contas;
+# "Transferir dinheiro" e "Transferências do período", em Transferências; cartão e cheques, em A receber;
+# caixas das lojas, em Gavetas; "Movimentos", em Movimentos.
+CAIXA_CONTAS = CAIXA + "?aba=contas"
+CAIXA_TRANSF = CAIXA + "?aba=transferencias"
 
 _confere_da_lib = confere
 
@@ -271,14 +276,29 @@ confere("e o seletor do Caixa mostra Tes Alfa", selecionado_no_seletor() == ALFA
 
 # --- R3c. O Caixa inteiro segue a empresa ------------------------------------------------------------------
 passo("R3c. Caixa: uma empresa nao mostra o que e da outra (gavetas, contas, cheques, movimentos), e as somas fecham")
-ir(CAIXA)
+def texto_de_todas_as_abas(empresa_id):
+    """O texto das cinco abas do Caixa da empresa, juntas (a tela inteira de antes das abas)."""
+    partes = []
+    for aba in ("gavetas", "contas", "receber", "transferencias", "movimentos"):
+        ir(CAIXA + "?aba=" + aba + "&empresa=" + empresa_id)
+        esperar(lambda: "Caixa" in texto_do_main(), 90)
+        time.sleep(2.5)
+        partes.append(texto_do_main())
+    return "\n".join(partes)
+
+
+ir(CAIXA_CONTAS)
 esperar(lambda: "Saldo de cada lugar" in texto_do_main(), 90)
 caixa_sem = total_da_secao("Saldo de cada lugar")
 confere("sem empresa o Caixa tem a linha Total de 'Saldo de cada lugar'", caixa_sem is not None, caixa_sem)
-confere("sem empresa o Caixa mostra as duas empresas do cenario", tem("Tes Alfa Banco 1") and tem("Tes Beta Banco") and tem("Tes Alfa Cliente") and tem("Tes Beta Cliente"), texto_principal(100))
+confere("sem empresa o Caixa mostra as duas empresas do cenario (contas, aba Contas)", tem("Tes Alfa Banco 1") and tem("Tes Beta Banco"), texto_principal(100))
+ir(CAIXA + "?aba=receber")
+esperar(lambda: "Cheques" in texto_do_main(), 90)
+time.sleep(2)
+confere("sem empresa o Caixa mostra as duas empresas do cenario (cheques, aba A receber)", tem("Tes Alfa Cliente") and tem("Tes Beta Cliente"), texto_principal(100))
 soma_caixa = 0.0
 for nome in empresas:
-    ir(CAIXA)
+    ir(CAIXA_CONTAS)
     esperar(lambda: "Saldo de cada lugar" in texto_do_main(), 90)
     confere("Caixa: escolhe " + nome, escolher_empresa(nome) is True, js("location.search"))
     esperar(lambda: "Saldo de cada lugar" in texto_do_main(), 60)
@@ -287,7 +307,7 @@ for nome in empresas:
     if nome not in (ALFA, BETA):
         continue
     outra = BETA if nome == ALFA else ALFA
-    t = texto_do_main()
+    t = texto_de_todas_as_abas(id_da_empresa_na_url())
     confere("Caixa de " + nome + ": nada da " + outra + " em tela nenhuma (saldos, contas, cheques, movimentos, transferencias)", outra not in t, [m for m in re.findall(outra + r"[\w ]*", t)][:3])
     confere("Caixa de " + nome + ": nada das lojas e contas do seed", "Loja Centro" not in t and "Conta da loja" not in t and "Depósito Central" not in t, texto_principal(150))
     confere("Caixa de " + nome + ": a gaveta, a conta, o cheque e o movimento dela estao la", (nome + " Loja") in t and (nome + " Banco") in t and (nome + " Cliente") in t and "Saldo inicial" in t, texto_principal(150))
@@ -295,7 +315,7 @@ confere("o Total de 'Saldo de cada lugar' de cada empresa soma o total sem empre
 
 # --- R1. O extrato de varios lugares -----------------------------------------------------------------------------
 passo("R1. Extrato junto de duas contas: a transferencia interna aparece nas duas pontas e fica fora dos totais externos")
-ir(CAIXA + "?empresa=" + ids_empresa[ALFA])
+ir(CAIXA_CONTAS + "&empresa=" + ids_empresa[ALFA])
 esperar(lambda: "Saldo de cada lugar" in texto_do_main(), 90)
 time.sleep(2)
 contas = ids_das_contas()
@@ -331,8 +351,8 @@ a3_id = contas["Tes Alfa Banco 3"]
 
 # --- R2. Transferencia com tarifa e comprovante, e o estorno ----------------------------------------------------
 passo("R2a. Transferir R$ 50,00 da Alfa Banco 2 para a Alfa Banco 1 com tarifa de R$ 5,00 e comprovante")
-ir(CAIXA + "?empresa=" + ids_empresa[ALFA])
-esperar(lambda: "Saldo de cada lugar" in texto_do_main(), 90)
+ir(CAIXA_TRANSF + "&empresa=" + ids_empresa[ALFA])
+esperar(lambda: "Transferir dinheiro" in texto_do_main(), 90)
 time.sleep(2)
 confere("abre o painel 'Transferir dinheiro'", abrir_transferir(), painel()[:150])
 confere("sem origem escolhida o painel NAO oferece tarifa", "Tarifa do banco" not in painel(), painel()[:300])
@@ -344,12 +364,13 @@ preencher("Tarifa do banco (R$)", "5,00")
 preencher("Comprovante", "COMP-4A")
 confere("a transferencia com tarifa fecha o painel", enviar_e_esperar_fechar(), painel()[:300])
 esperar(lambda: "COMP-4A" in texto_do_main(), 60)
+lista = secao("Transferências do período")
+ir(CAIXA_CONTAS + "&empresa=" + ids_empresa[ALFA])
 esperar(lambda: saldo_da_conta("Tes Alfa Banco 2") == 755.0, 60)
 saldo_a1_1 = saldo_da_conta("Tes Alfa Banco 1")
 saldo_a2_1 = saldo_da_conta("Tes Alfa Banco 2")
 print("   saldos depois: A1", saldo_a1_1, "A2", saldo_a2_1)
 confere("A1 sobe R$ 50,00 (740) e A2 cai R$ 55,00 (755): o valor mais a tarifa", (saldo_a1_1, saldo_a2_1) == (740.0, 755.0), [saldo_a1_1, saldo_a2_1])
-lista = secao("Transferências do período")
 confere("a lista mostra a transferencia com tarifa R$ 5,00 e o comprovante COMP-4A", "COMP-4A" in lista and "R$ 5,00" in lista and "R$ 50,00" in lista, lista[:500])
 ir(url_junto)
 confere("o extrato junto carrega de novo", aguardar_extrato_junto(), texto_principal(200))
@@ -366,10 +387,10 @@ confere("R1: o saldo final consolidado cai so a tarifa (1.500 para 1.495)", t1["
 confere("R1: quatro linhas internas agora (duas transferencias, duas pontas)", len([l for l in linhas1 if "Interna" in l]) == 4, [l for l in linhas1 if "Interna" in l])
 
 passo("R2b. Estornar a transferencia com motivo: os saldos voltam e a tarifa e estornada uma vez")
-ir(CAIXA + "?empresa=" + ids_empresa[ALFA])
+ir(CAIXA_TRANSF + "&empresa=" + ids_empresa[ALFA])
 esperar(lambda: "COMP-4A" in texto_do_main(), 90)
 time.sleep(2)
-linha_t = secao("Transferências do período")
+linha_t =secao("Transferências do período")
 confere("a transferencia com tarifa tem o botao Estornar", bool(js("(() => { const h = Array.from(document.querySelectorAll('main h2')).find(x => x.innerText.trim() === 'Transferências do período'); const s = h.closest('section'); const tr = Array.from(s.querySelectorAll('tbody tr')).find(r => r.innerText.includes('COMP-4A')); return !!tr && Array.from(tr.querySelectorAll('button')).some(b => b.innerText.trim() === 'Estornar'); })()")), linha_t[:200])
 # A linha dela nao tem observacao: o clique e pela linha do comprovante.
 def clicar_estornar_do_comprovante():
@@ -387,12 +408,13 @@ confere("sem motivo o painel recusa embaixo do campo 'Motivo'", "motivo" in erro
 preencher("Motivo", "Valor digitado errado")
 confere("o estorno com motivo fecha o painel", enviar_e_esperar_fechar(), painel()[:300])
 esperar(lambda: "Estornada" in secao("Transferências do período"), 60)
+lista2 = secao("Transferências do período")
+ir(CAIXA_CONTAS + "&empresa=" + ids_empresa[ALFA])
 esperar(lambda: saldo_da_conta("Tes Alfa Banco 2") == 810.0, 60)
 saldo_a1_2 = saldo_da_conta("Tes Alfa Banco 1")
 saldo_a2_2 = saldo_da_conta("Tes Alfa Banco 2")
 print("   saldos depois do estorno: A1", saldo_a1_2, "A2", saldo_a2_2)
 confere("os saldos das duas contas voltam ao de antes (690 e 810), com a tarifa devolvida", (saldo_a1_2, saldo_a2_2) == (690.0, 810.0), [saldo_a1_2, saldo_a2_2])
-lista2 = secao("Transferências do período")
 confere("a lista mostra 'Estornada' com o motivo", "Estornada" in lista2 and "Motivo: Valor digitado errado" in lista2, lista2[:600])
 ir(url_junto)
 aguardar_extrato_junto()
@@ -404,7 +426,7 @@ print("   linhas de estorno de baixa:", estornos_da_tarifa)
 confere("a tarifa e estornada UMA vez: uma so linha 'Estorno de baixa' de R$ 5,00 na Tes Alfa Banco 2", len(estornos_da_tarifa) == 1 and "Tes Alfa Banco 2" in estornos_da_tarifa[0] and "+ R$ 5,00" in estornos_da_tarifa[0], estornos_da_tarifa)
 confere("o saldo final consolidado volta a 1.500", t2["fechamento"] == 1500.0, t2)
 confere("as linhas de estorno da transferencia tambem sao internas (seis linhas internas: 3 transferencias, 2 pontas)", len([l for l in linhas2 if "Interna" in l]) == 6, len([l for l in linhas2 if "Interna" in l]))
-ir(CAIXA + "?empresa=" + ids_empresa[ALFA])
+ir(CAIXA_TRANSF + "&empresa=" + ids_empresa[ALFA])
 esperar(lambda: "Estornada" in texto_do_main(), 90)
 confere("a transferencia estornada nao oferece mais 'Estornar' (sem segunda vez)", not bool(js("(() => { const h = Array.from(document.querySelectorAll('main h2')).find(x => x.innerText.trim() === 'Transferências do período'); const s = h.closest('section'); const tr = Array.from(s.querySelectorAll('tbody tr')).find(r => r.innerText.includes('COMP-4A')); return !!tr && Array.from(tr.querySelectorAll('button')).some(b => b.innerText.trim() === 'Estornar'); })()")), secao("Transferências do período")[:200])
 # A segunda vez, direto na API (a tela ja barra): 409 TRANSFER_ALREADY_REVERSED.
@@ -422,12 +444,15 @@ confere("o servidor recusa a segunda vez: 409 TRANSFER_ALREADY_REVERSED", r2["st
 
 # --- R5. Estorno com destino sem dinheiro ---------------------------------------------------------------------------
 passo("R5a. Estorno cujo destino e a gerencia sem dinheiro: a recusa aparece e nada e gravado")
-ir(CAIXA + "?empresa=" + ids_empresa[ALFA])
-esperar(lambda: "R5 gerencia" in texto_do_main(), 90)
+ir(CAIXA_CONTAS + "&empresa=" + ids_empresa[ALFA])
+esperar(lambda: "Saldo de cada lugar" in texto_do_main(), 90)
 time.sleep(2)
 gerencia_0 = moeda(linha_na_secao("Saldo de cada lugar", "Tes Alfa Loja Com a gerência"))
 print("   gerencia da Tes Alfa Loja antes:", gerencia_0)
 confere("a gerencia da Alfa esta zerada e A1 tem R$ 690,00", gerencia_0 == 0.0 and saldo_da_conta("Tes Alfa Banco 1") == 690.0, [gerencia_0, saldo_da_conta("Tes Alfa Banco 1")])
+ir(CAIXA_TRANSF + "&empresa=" + ids_empresa[ALFA])
+esperar(lambda: "R5 gerencia" in texto_do_main(), 90)
+time.sleep(2)
 confere("abre o painel de estorno da transferencia A1 para a gerencia", abrir_painel_de_estorno("R5 gerencia"), painel()[:150])
 preencher("Motivo", "Teste de gerencia sem dinheiro")
 enviar_painel()
@@ -440,13 +465,19 @@ confere("a recusa NAO e o aviso de saldo negativo (gerencia nunca fica negativa)
 cdp("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
 cdp("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape", windowsVirtualKeyCode=27)
 esperar(lambda: not painel_aberto(), 10)
-ir(CAIXA + "?empresa=" + ids_empresa[ALFA])
+ir(CAIXA_TRANSF + "&empresa=" + ids_empresa[ALFA])
 esperar(lambda: "R5 gerencia" in texto_do_main(), 90)
 time.sleep(2)
 linha_g = linha_da_lista("R5 gerencia")
-confere("nada foi gravado: a transferencia segue 'Estornar' (nao 'Estornada'), A1 segue 690 e a gerencia 0", bool(linha_g) and "Estornada" not in linha_g and saldo_da_conta("Tes Alfa Banco 1") == 690.0 and moeda(linha_na_secao("Saldo de cada lugar", "Tes Alfa Loja Com a gerência")) == 0.0, linha_g)
+ir(CAIXA_CONTAS + "&empresa=" + ids_empresa[ALFA])
+esperar(lambda: "Saldo de cada lugar" in texto_do_main(), 90)
+time.sleep(2)
+confere("nada foi gravado: a transferencia segue 'Estornar' (nao 'Estornada'), A1 segue 690 e a gerencia 0",bool(linha_g) and "Estornada" not in linha_g and saldo_da_conta("Tes Alfa Banco 1") == 690.0 and moeda(linha_na_secao("Saldo de cada lugar", "Tes Alfa Loja Com a gerência")) == 0.0, linha_g)
 
 passo("R5b. Estorno cujo destino e uma conta sem saldo: o aviso de saldo negativo aparece e, confirmado, segue")
+ir(CAIXA_TRANSF + "&empresa=" + ids_empresa[ALFA])
+esperar(lambda: "R5 conta" in texto_do_main(), 90)
+time.sleep(2)
 confere("abre o painel de estorno da transferencia A1 para a Alfa Banco 3", abrir_painel_de_estorno("R5 conta"), painel()[:150])
 preencher("Motivo", "Teste de conta sem saldo")
 enviar_painel()
@@ -458,33 +489,39 @@ confere("o botao vira 'Confirmar mesmo assim'", rotulo_do_botao_de_enviar() == "
 cdp("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
 cdp("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape", windowsVirtualKeyCode=27)
 esperar(lambda: not painel_aberto(), 10)
-ir(CAIXA + "?empresa=" + ids_empresa[ALFA])
-esperar(lambda: "R5 conta" in texto_do_main(), 90)
+ir(CAIXA_CONTAS + "&empresa=" + ids_empresa[ALFA])
+esperar(lambda: "Saldo de cada lugar" in texto_do_main(), 90)
 time.sleep(2)
 confere("antes de confirmar nada mudou: A1 690 e A3 0", saldo_da_conta("Tes Alfa Banco 1") == 690.0 and saldo_da_conta("Tes Alfa Banco 3") == 0.0, [saldo_da_conta("Tes Alfa Banco 1"), saldo_da_conta("Tes Alfa Banco 3")])
+ir(CAIXA_TRANSF + "&empresa=" + ids_empresa[ALFA])
+esperar(lambda: "R5 conta" in texto_do_main(), 90)
+time.sleep(2)
 abrir_painel_de_estorno("R5 conta")
 preencher("Motivo", "Teste de conta sem saldo")
 enviar_painel()
 esperar(lambda: rotulo_do_botao_de_enviar() == "Confirmar mesmo assim", 40)
 confere("a confirmacao estorna e fecha o painel", enviar_e_esperar_fechar(), painel()[:300])
+esperar(lambda: "Estornada" in (linha_da_lista("R5 conta") or ""), 60)
+linha_r5 = linha_da_lista("R5 conta")
+ir(CAIXA_CONTAS + "&empresa=" + ids_empresa[ALFA])
 esperar(lambda: saldo_da_conta("Tes Alfa Banco 3") == -150.0, 60)
 saldo_a1_5 = saldo_da_conta("Tes Alfa Banco 1")
 saldo_a3_5 = saldo_da_conta("Tes Alfa Banco 3")
 print("   saldos depois da confirmacao: A1", saldo_a1_5, "A3", saldo_a3_5)
 confere("A1 volta a ter R$ 150,00 a mais (840) e a A3 fica em -R$ 150,00", (saldo_a1_5, saldo_a3_5) == (840.0, -150.0), [saldo_a1_5, saldo_a3_5])
-confere("a lista mostra a de 'R5 conta' como Estornada", "Estornada" in (linha_da_lista("R5 conta") or ""), linha_da_lista("R5 conta"))
+confere("a lista mostra a de 'R5 conta' como Estornada", "Estornada" in (linha_r5 or ""), linha_r5)
 
 # --- R4. Limite: nunca bloqueia ---------------------------------------------------------------------------------------
 passo("R4. Beta Banco (R$ 800,00, limite de R$ 2.000,00): duas transferencias a deixam negativa e depois excedida, sem bloqueio")
-ir(CAIXA + "?empresa=" + ids_empresa[BETA])
+ir(CAIXA_CONTAS + "&empresa=" + ids_empresa[BETA])
 esperar(lambda: "Disponibilidades" in texto_do_main() and "Tes Beta Banco" in texto_do_main(), 90)
 time.sleep(2)
 linha_d = linha_na_secao("Disponibilidades", "Tes Beta Banco")
 print("   disponibilidades da Beta Banco antes:", linha_d)
 confere("antes: proprio R$ 800,00, limite R$ 2.000,00, usado R$ 0,00, disponivel R$ 2.800,00, Em dia", bool(linha_d) and all(x in linha_d for x in ("R$ 800,00", "R$ 2.000,00", "R$ 0,00", "R$ 2.800,00", "Em dia")), linha_d)
 for valor, esperado_proprio, usado, disponivel, situacao in (("1.000,00", -200.0, "R$ 200,00", "R$ 1.800,00", "Usando o limite"), ("1.900,00", -2100.0, "R$ 2.100,00", "-R$ 100,00", "Excedido")):
-    ir(CAIXA + "?empresa=" + ids_empresa[BETA])
-    esperar(lambda: "Saldo de cada lugar" in texto_do_main(), 90)
+    ir(CAIXA_TRANSF + "&empresa=" + ids_empresa[BETA])
+    esperar(lambda: "Transferir dinheiro" in texto_do_main(), 90)
     time.sleep(2)
     confere("abre o painel 'Transferir dinheiro'", abrir_transferir(), painel()[:150])
     confere("escolhe a origem Tes Beta Banco", escolher_por_prefixo("De", "Conta: Tes Beta Banco") is True)
@@ -495,6 +532,7 @@ for valor, esperado_proprio, usado, disponivel, situacao in (("1.000,00", -200.0
     aviso = painel()
     confere("o limite NAO bloqueia: sai o aviso de saldo negativo (Q402) e nao uma recusa", "Saldo atual" in aviso and rotulo_do_botao_de_enviar() == "Confirmar mesmo assim", aviso[:300])
     confere("a confirmacao transfere R$ " + valor + " e fecha o painel", enviar_e_esperar_fechar(), painel()[:300])
+    ir(CAIXA_CONTAS + "&empresa=" + ids_empresa[BETA])
     esperar(lambda: saldo_da_conta("Tes Beta Banco") == esperado_proprio, 60)
     time.sleep(2)
     linha_d = linha_na_secao("Disponibilidades", "Tes Beta Banco")
@@ -505,7 +543,7 @@ for valor, esperado_proprio, usado, disponivel, situacao in (("1.000,00", -200.0
     confere("disponibilidades: usado " + usado + ", disponivel " + disponivel + " e situacao '" + situacao + "'", usado in linha_d and disponivel in linha_d and situacao in linha_d and "R$ 2.000,00" in linha_d, linha_d)
 tb = secao("Disponibilidades")
 confere("o subtotal da Beta separa os negativos (R$ -2.100,00 / -R$ 2.100,00) dos positivos", re.search(r"Negativos\s+-R\$\s*2\.100,00", tb) is not None, tb[tb.find("Subtotal"):tb.find("Subtotal") + 200])
-ir(CAIXA)
+ir(CAIXA_CONTAS)
 esperar(lambda: "Disponibilidades" in texto_do_main() and "Soma de empresas diferentes" in texto_do_main(), 90)
 confere("sem empresa, o consolidado leva a frase 'Soma de empresas diferentes'", tem("Soma de empresas diferentes: o dinheiro de uma não está livre para a outra."), "")
 linha_a3 = linha_na_secao("Disponibilidades", "Tes Alfa Banco 3") or ""
@@ -532,7 +570,7 @@ folha = texto_do_main()
 print("   folha A4:", folha[:2200].replace("\n", " | "))
 confere("a folha A4 do extrato traz as duas contas, 'Emitido em' e o botao Imprimir", "Tes Alfa Banco 1" in folha and "Tes Alfa Banco 2" in folha and "Emitido em" in folha and bool(js("Array.from(document.querySelectorAll('button')).some(b => b.innerText.trim() === 'Imprimir')")), folha[:300])
 confere("a folha traz os totais externos e internos e marca as linhas internas (selo 'Interna' em ao menos duas linhas)", "entradas externas" in folha.lower() and "transferências internas" in folha.lower() and folha.lower().count("interna") >= 3, folha[:600])
-ir(CAIXA + "?empresa=" + ids_empresa[BETA])
+ir(CAIXA_CONTAS + "&empresa=" + ids_empresa[BETA])
 esperar(lambda: "Disponibilidades" in texto_do_main(), 90)
 csv_disp = href_da_acao("Baixar planilha", 0)
 imp_disp = href_da_acao("Imprimir ou salvar em PDF", 0)
@@ -556,7 +594,7 @@ confere("a 390 px a pagina do extrato junto nao rola de lado", largura is not No
 confere("a 390 px os totais e a tabela do extrato estao na tela", tem("Entradas externas") and tem("Saldo corrido") and bool(js("(() => { const t = Array.from(document.querySelectorAll('main table')).find(x => x.innerText.toLowerCase().includes('contraparte')); return !!t && t.getBoundingClientRect().width > 0; })()")), texto_principal(150))
 tabela_cabe = js("(() => { const t = Array.from(document.querySelectorAll('main table')).find(x => x.innerText.toLowerCase().includes('contraparte')); const w = t && t.parentElement; return w ? [w.scrollWidth, w.clientWidth, getComputedStyle(w).overflowX] : null; })()")
 confere("a tabela larga rola DENTRO do proprio quadro (overflow-x), nao a pagina", bool(tabela_cabe) and tabela_cabe[2] in ("auto", "scroll"), tabela_cabe)
-ir(CAIXA)
+ir(CAIXA_CONTAS)
 esperar(lambda: "Disponibilidades" in texto_do_main(), 90)
 time.sleep(2)
 largura = js("document.documentElement.scrollWidth")

@@ -255,7 +255,7 @@ sem_origem = api("POST", "/api/v1/emporio/purchases", {
     "payment": {"kind": "a_vista"},
 })
 confere("a vista sem de onde saiu o dinheiro e recusada (422 paid_from)", sem_origem["status"] == 422 and ((sem_origem["body"] or {}).get("error") or {}).get("field") == "paid_from", sem_origem)
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=movimentos")
 confere("Caixa abre para o Gestor", caminho() == "/emporio/caixa", caminho())
 confere("o movimento da compra aparece em Caixa, saindo R$ 50,00", esperar(lambda: tem("- R$ 50,00"), 30), texto_principal(400))
 # O rotulo da origem: hoje a tela mostra o texto cru se ORIGEM_CAIXA_ROTULO nao o conhece.
@@ -382,10 +382,10 @@ confere("o Financeiro ve a conta em A pagar",esperar(lambda: tem(FORNECEDOR), 30
 confere("o Financeiro tem o botao Adiar", esperar(lambda: botoes_com_texto("Adiar") > 0, 20), botoes_com_texto("Adiar"))
 confere("o Financeiro tem o botao Arquivar", botoes_com_texto("Arquivar") > 0, botoes_com_texto("Arquivar"))
 
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=contas")
 confere("o Financeiro tem o botao de nova conta bancaria em Caixa", esperar(lambda: botoes_com_texto("Nova conta") > 0, 30), caminho() + " " + texto_principal(300))
 
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=contas")
 confere("a Posicao de caixa lista a gaveta da Fin Loja 1", esperar(lambda: saldo_da_linha(LOJA1, "Gaveta") is not None, 30), texto_principal(600))
 saldo_gaveta = saldo_da_linha(LOJA1, "Gaveta")
 confere("clica Ver extrato na gaveta", clicar_ver_extrato_de(LOJA1, "Gaveta") is True)
@@ -393,7 +393,7 @@ confere("o extrato abre com o cabecalho 'Gaveta: Fin Loja 1'", esperar(lambda: t
 fechamento = valor_apos(texto_do_main(), "Saldo de fechamento:")
 confere("o fechamento do extrato da gaveta e igual ao saldo da tabela", fechamento is not None and fechamento == saldo_gaveta, [fechamento, saldo_gaveta])
 # O extrato agora abre em pagina propria (C156): volta ao Caixa para a linha da gerencia.
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=contas")
 confere("de volta ao Caixa, a linha da gerencia aparece", esperar(lambda: saldo_da_linha(LOJA1, "Com a gerência") is not None, 30), texto_principal(400))
 saldo_gerencia = saldo_da_linha(LOJA1, "Com a gerência")
 confere("clica Ver extrato na linha Com a gerencia", clicar_ver_extrato_de(LOJA1, "Com a gerência") is True)

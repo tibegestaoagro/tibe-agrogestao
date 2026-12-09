@@ -32,7 +32,7 @@ CONTA = "Tp Banco"
 RECEBER = "/emporio/financeiro/receber"
 PAGAR = "/emporio/financeiro/pagar"
 HOJE = "/emporio/financeiro"
-CAIXA = "/emporio/caixa"
+CAIXA = "/emporio/caixa?aba=contas"  # Onda 6: "Saldo de cada lugar" (contas e gavetas) fica na aba Contas
 
 _confere_da_lib = confere
 

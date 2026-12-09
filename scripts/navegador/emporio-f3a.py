@@ -138,8 +138,9 @@ esperar(lambda: deve("F3a José") == 30, 40)
 confere("José deve R$ 30,00, sem venda nova", deve("F3a José") == 30 and len(api("GET", "/api/v1/emporio/sales?establishment_id=" + loja["id"])["body"]["data"]) == 2, deve("F3a José"))
 
 passo("4. O caixa: a gaveta é a soma dos movimentos")
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=contas")
 confere("gaveta da F3a Loja em R$ 182,00 (12 + 120 + 50)", gaveta(loja["id"]) == 182 and tem("R$ 182,00"), gaveta(loja["id"]))
+ir("/emporio/caixa?aba=movimentos")
 confere("movimentos com a origem em português", tem("Venda") and tem("Recebimento de fiado"), texto_principal(1500))
 
 passo("5. Cancelar a venda do sal pela tela")

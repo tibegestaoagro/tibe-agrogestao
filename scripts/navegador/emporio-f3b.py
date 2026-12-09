@@ -184,17 +184,21 @@ confere("venda no cheque registrada", esperar(lambda: "Cheque" in resumo() and "
 confere("o cheque está na carteira, recebido, e a gaveta não mudou", any(c.get("number") == "000123" and c.get("status") == "recebido" for c in caixa()["checks"]) and gaveta(loja["id"]) == 200, [[(c.get("number"), c.get("status")) for c in caixa()["checks"]][:6], gaveta(loja["id"])])
 
 passo("4. Depositar e compensar o cheque pelo caixa")
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=receber")
 # Q163: a seção "Transferir entre caixas" virou "Transferir dinheiro" (da gerência ao banco).
 # Entrega 1 das taxas de cartão: o bloco de taxas saiu do Caixa para Configurações (Q258).
-confere("seções novas no caixa", all(tem(x) for x in ["A receber do cartão", "Cheques", "Transferir dinheiro"]) and not tem("Taxas de cartão"))
+# Onda 6: o Caixa em abas. Cartão e Cheques ficam em A receber; Transferir dinheiro, em Transferências.
+confere("seções novas no caixa (aba A receber)", all(tem(x) for x in ["A receber do cartão", "Cheques"]) and not tem("Taxas de cartão"))
+ir("/emporio/caixa?aba=transferencias")
+confere("seções novas no caixa (aba Transferências)", tem("Transferir dinheiro") and not tem("Taxas de cartão"))
+ir("/emporio/caixa?aba=receber")
 confere("abre Depositar do cheque 000123", clicar_no_bloco("000123", "Depositar"))
 time.sleep(1.5)
 escolher("Conta do depósito", "F3b Banco")
 enviar_painel()
 confere("painel fechou", esperar(lambda: not painel_aberto(), 60))
 confere("cheque depositado", esperar(lambda: any(c.get("number") == "000123" and c.get("status") == "depositado" for c in caixa()["checks"]), 30))
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=receber")
 confere("abre Compensou", clicar_no_bloco("000123", "Compensou"))
 time.sleep(1.2)
 confere("confirma", clicar("Sim, compensou"))
@@ -213,7 +217,7 @@ s = api("POST", "/api/v1/emporio/cash/sessions/" + turno[0]["id"] + "/withdrawal
 confere("sangria de R$ 150,00 aguardando o gerente", s["status"] in (200, 201), s)
 c = api("POST", "/api/v1/emporio/cash/handovers/" + s["body"]["data"]["id"] + "/confirm", {"operation_key": chave + "-confirma", "received_amount": 150})
 confere("o gerente confirma os R$ 150,00", c["status"] == 200, c)
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=transferencias")
 confere("abre Transferir dinheiro", clicar("Transferir dinheiro"))
 time.sleep(1.5)
 escolher_por_inicio("De", "Com a gerência: F3b Loja")
@@ -225,7 +229,7 @@ confere("gaveta R$ 50,00 e conta R$ 347,00", gaveta(loja["id"]) == 50 and conta(
 confere("nenhum lançamento financeiro novo", lancamentos() == antes, (antes, lancamentos()))
 
 passo("6. Conferir a gaveta com R$ 5 a menos")
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=gavetas")
 confere("abre Conferir da F3b Loja", clicar_no_bloco("F3b Loja", "Conferir"))
 time.sleep(1.5)
 preencher("Valor contado (R$)", "45,00")

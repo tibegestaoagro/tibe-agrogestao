@@ -21,6 +21,9 @@ NBSP = chr(160)
 LOJA1 = "SG Loja 1"
 LOJA2 = "SG Loja 2"
 CAIXA = "/emporio/caixa"
+# Onda 6: o Caixa em abas. Os cartoes das lojas e as entregas ficam em Gavetas; as contas, em Contas.
+GAVETAS = CAIXA + "?aba=gavetas"
+CONTAS = CAIXA + "?aba=contas"
 
 _confere_da_lib = confere
 
@@ -55,7 +58,16 @@ def clicar_na_linha(trecho, rotulo):
 
 def linha_da_conta(nome):
     """O texto da linha da tabela Contas bancarias cuja primeira linha de texto e exatamente `nome`."""
-    return (js("(() => { const r = Array.from(document.querySelectorAll('main tbody tr')).find(x => x.innerText.split('\\n')[0].trim() === " + repr(nome) + "); return r ? r.innerText : ''; })()") or "").replace(NBSP, " ")
+    return (js("(() => { const r = Array.from(document.querySelectorAll('main tbody tr')).find(x => x.innerText.split(/[\\t\\n]/)[0].trim() === " + repr(nome) + "); return r ? r.innerText : ''; })()") or "").replace(NBSP, " ")
+
+
+def conta_no_caixa(nome):
+    """A linha da conta na aba Contas. Sai da aba Gavetas e volta a ela (sem painel aberto)."""
+    ir(CONTAS)
+    esperar(lambda: linha_da_conta(nome) != "", 30)
+    texto = linha_da_conta(nome)
+    ir(GAVETAS)
+    return texto
 
 
 def celula_do_destino(trecho):
@@ -88,12 +100,13 @@ def abrir_lista_do_campo(rotulo):
 
 # --- 1. Dono: sangria para a conta ------------------------------------------------
 entrar("dono")
-ir(CAIXA)
+ir(GAVETAS)
 passo("1. Dono: sangria de R$ 80,00 para a conta SG Banco")
 confere("a tela do Caixa abre", "Caixas de cada loja" in texto_do_main(), texto_do_main()[:200])
 confere("a gaveta da Loja 1 tem R$ 300,00", "300,00" in cartao_texto(LOJA1), cartao_texto(LOJA1)[:200])
 confere("a gaveta da Loja 2 tem R$ 100,00", "100,00" in cartao_texto(LOJA2), cartao_texto(LOJA2)[:200])
-confere("SG Banco começa com R$ 1.000,00", "1.000,00" in linha_da_conta("SG Banco"), linha_da_conta("SG Banco")[:200])
+_sg = conta_no_caixa("SG Banco")
+confere("SG Banco começa com R$ 1.000,00 (aba Contas)", "1.000,00" in _sg, _sg[:200])
 abrir_painel(lambda: clicar_no_cartao(LOJA1, "Sangria"), "sangria da Loja 1")
 confere("o campo Para onde vai existe", "Para onde vai" in painel(), painel()[:300])
 confere("a lista abre", abrir_lista_do_campo("Para onde vai") == "ABERTO")
@@ -107,12 +120,13 @@ confere("escolhe a conta SG Banco", escolher("Para onde vai", "SG Banco") is Tru
 enviar_painel()
 confere("a sangria fecha o painel", esperar(lambda: not painel_aberto(), 60))
 confere("a gaveta da Loja 1 cai para R$ 220,00 na hora", esperar(lambda: "220,00" in cartao_texto(LOJA1), 30), cartao_texto(LOJA1)[:200])
-confere("a conta continua em R$ 1.000,00 até confirmar", "1.000,00" in linha_da_conta("SG Banco"), linha_da_conta("SG Banco")[:200])
+_sg = conta_no_caixa("SG Banco")
+confere("a conta continua em R$ 1.000,00 até confirmar (aba Contas)", "1.000,00" in _sg, _sg[:200])
 confere("a entrega aparece em Aguardando o gerente com Destino SG Banco", esperar(lambda: celula_do_destino("Sangria do Caixa 1, " + LOJA1) == "SG Banco", 30), celula_do_destino("Sangria do Caixa 1, " + LOJA1))
 
 # --- 2. Financeiro confirma ------------------------------------------------------
 entrar("fin")
-ir(CAIXA)
+ir(GAVETAS)
 passo("2. Financeiro (sem loja): confirma a sangria e o saldo da conta sobe")
 confere("o Financeiro vê Aguardando confirmação (não Aguardando o gerente)", "Aguardando confirmação" in texto_do_main() and "Aguardando o gerente" not in texto_do_main(), texto_do_main()[-300:])
 cabecas = js("Array.from(document.querySelectorAll('main th')).map(x => x.innerText.trim())") or []
@@ -127,11 +141,12 @@ confere("preenche o valor recebido", preenchido("Valor recebido (R$)", "80"))
 enviar_painel()
 confere("a confirmação fecha o painel", esperar(lambda: not painel_aberto(), 60))
 confere("a entrega sai da lista", esperar(lambda: "Sangria do Caixa 1, " + LOJA1 not in texto_do_main(), 30), texto_do_main()[-300:])
-confere("o saldo de SG Banco sobe para R$ 1.080,00 no Caixa", esperar(lambda: "1.080,00" in linha_da_conta("SG Banco"), 30), linha_da_conta("SG Banco")[:200])
+ir(CONTAS)
+confere("o saldo de SG Banco sobe para R$ 1.080,00 no Caixa (aba Contas)", esperar(lambda: "1.080,00" in linha_da_conta("SG Banco"), 30), linha_da_conta("SG Banco")[:200])
 
 # --- 3. Recusa de conta de outra empresa -----------------------------------------
 entrar("dono")
-ir(CAIXA)
+ir(GAVETAS)
 passo("3. Dono: a conta muda de empresa depois de a lista carregar, e a recusa aparece no campo")
 abrir_painel(lambda: clicar_no_cartao(LOJA1, "Sangria"), "sangria da Loja 1 (conta que vai mudar)")
 confere("preenche o valor retirado", preenchido("Valor retirado (R$)", "10"))
@@ -152,7 +167,7 @@ js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles
 time.sleep(1)
 
 # --- 4. Passagem entre gavetas ---------------------------------------------------
-ir(CAIXA)
+ir(GAVETAS)
 passo("4. Dono: passa R$ 50,00 da gaveta da Loja 1 para a da Loja 2")
 confere("o cartão da Loja 1 tem o botão Passar para outra gaveta", "Passar para outra gaveta" in (js("(() => { const c = " + (CARTAO % repr(LOJA1)) + "; return c ? Array.from(c.querySelectorAll('button')).map(b => b.innerText.trim()) : []; })()") or []))
 abrir_painel(lambda: clicar_no_cartao(LOJA1, "Passar para outra gaveta"), "passar para outra gaveta")
