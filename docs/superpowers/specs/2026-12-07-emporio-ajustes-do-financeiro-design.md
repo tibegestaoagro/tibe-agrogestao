@@ -182,6 +182,20 @@ Quem trabalha na loja abre em Gavetas.
 **Q477 (Onda 6, escopo).** Só o Caixa. Se outra tela incomodar, ela entra numa
 onda própria depois da reação da Agromax.
 
+**Q478 (Onda 7, saldo negativo com agendados).** O juiz final mostrou que o
+pagamento agendado escapa da confirmação da Q402, porque a conferência usa só
+o saldo de hoje. Regra nova: o pagamento por conta bancária pede a confirmação
+se o saldo de hoje ficar negativo (pagamento com data de hoje ou anterior) OU
+se o saldo "Com agendados" da conta (o mesmo número da Q448, na tela) ficar
+negativo depois do pagamento. Vale para qualquer data do pagamento.
+
+**Q479 (Onda 7, venda parcelada antiga).** Editar uma venda gravada em crédito
+parcelado mostra a forma original ("Venda original: crédito em 3x"). Se a
+forma escolhida na edição não aceitar o mesmo número de parcelas, o servidor
+recusa com uma mensagem clara (escolher uma forma que parcele, ou ligar o
+parcelado na forma), em vez de gravar parcela única em silêncio. Em produção,
+em 09/12, há uma venda assim na Da Mata.
+
 ## 3. Ordem de entrega
 
 1. **Onda 1, sem decisão pendente:**
@@ -196,6 +210,12 @@ onda própria depois da reação da Agromax.
 4. **Onda 4:** B4 (Q450).
 5. **Onda 5:** B3 (Q449), que precisa de plano próprio, com schema.
 6. **Onda 6:** B5, a limpeza visual do Caixa, depois que as ondas 4 e 5 mexerem nele.
+7. **Onda 7:** as correções do juiz final da frente (dívida 5.59): Q478, Q479,
+   arquivar a adquirente com taxa antiga, a ajuda do subcentro nos dois
+   formulários que faltaram, o nome da forma no relatório do turno, a recusa
+   do cheque no campo certo e o texto do Manual. As despesas fixas antigas
+   sem destinatário ficam de fora: em 09/12 não há nenhuma a pagar ativa em
+   produção, e as novas já exigem o destinatário.
 
 Cada onda segue o protocolo: action, rota e só então tela; roteiro de
 navegador; Manual atualizado.
