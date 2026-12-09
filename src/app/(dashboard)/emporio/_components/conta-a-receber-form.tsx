@@ -285,7 +285,7 @@ export function ContaAReceberForm({
         )}
       </Field>
 
-      <Field label="Subcentro de receita" required id={err.idDe("cost_center_id")} error={err.erros.cost_center_id}>
+      <Field label="Subcentro de receita" required hint="Diz em que linha do resultado (DRE) este valor cai. Os subcentros ficam em Centros de custo." id={err.idDe("cost_center_id")} error={err.erros.cost_center_id}>
         {({ id, ...aria }) => (
           <SeletorDeCentro
             tipo="receita"

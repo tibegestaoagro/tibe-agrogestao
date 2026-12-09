@@ -33,7 +33,7 @@ import {
 // Ordem visual. `linhas` é a lista de títulos (a recusa de uma linha cai ali); `method` é o meio do recebimento
 // (não é campo do servidor: o meio vai dentro de cada linha); `discount_reason` vale para todo título com desconto e
 // `charges_waiver_reason` para todo título em que a gestão cobrou menos juros ou multa que o calculado.
-const ORDEM = ["linhas", "discount_reason", "charges_waiver_reason", "method", "establishment_id", "bank_account_id", "received_on", "cash_register_id"] as const;
+const ORDEM = ["linhas", "discount_reason", "charges_waiver_reason", "method", "check", "establishment_id", "bank_account_id", "received_on", "cash_register_id"] as const;
 type Campo = (typeof ORDEM)[number];
 
 export type TituloDoRecebimento = {
@@ -488,6 +488,7 @@ export function ReceberTitulosForm({
                 if (!ehMeio(v)) return;
                 setForma(v);
                 err.limparCampo("method");
+                err.limparCampo("check");
                 err.limparCampo("linhas");
                 err.limparCampo("bank_account_id");
               }}
@@ -512,14 +513,21 @@ export function ReceberTitulosForm({
             <p className="text-sm text-texto">
               Valor do cheque: <strong className="whitespace-nowrap">{reaisBr(totalCent / 100)}</strong>, o total marcado. Um cheque só para todos os títulos.
             </p>
-            <CamposDoCheque
-              idBase="titulos-receber-cheque"
-              valor={cheque}
-              aoMudar={(campo, novo) => {
-                setCheque((c) => ({ ...c, [campo]: novo }));
-                err.limparCampo("linhas");
-              }}
-            />
+            <Field label="Cheque" id={err.idDe("check")} error={err.erros.check}>
+              {({ id, ...aria }) => (
+                <CamposDoCheque
+                  idBase="titulos-receber-cheque"
+                  id={id}
+                  aria={aria}
+                  valor={cheque}
+                  aoMudar={(campo, novo) => {
+                    setCheque((c) => ({ ...c, [campo]: novo }));
+                    err.limparCampo("linhas");
+                    err.limparCampo("check");
+                  }}
+                />
+              )}
+            </Field>
           </div>
         )}
 

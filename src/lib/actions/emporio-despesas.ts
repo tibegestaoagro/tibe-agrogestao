@@ -15,7 +15,7 @@ import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { criarEntradaAReceber, lerDevedor } from "@/lib/actions/emporio-receber";
 import { randomUUID } from "node:crypto";
-import { saldoDoCaixa, saldosDasContas } from "@/lib/actions/emporio-caixa";
+import { saldoDoCaixa, saldosParaConferir } from "@/lib/actions/emporio-caixa";
 import { resolverTurno } from "@/lib/emporio/turno";
 import { exigirMesmaEmpresa, exigirMesmaEmpresaDeLojas } from "@/lib/actions/emporio-empresas";
 import { recusaDeTituloEntreEmpresas } from "@/lib/emporio/entre-empresas";
@@ -38,7 +38,9 @@ import {
   lerAjusteDaBaixa,
   recusaDeDescontoSemPapel,
   pagoLiquido,
+  ehInstanteFuturo,
   recusaDeSaldoNegativo,
+  type SaldoParaConferir,
   resolverBaixa,
   situacaoDoTitulo,
   temBaixaViva,
@@ -3442,7 +3444,7 @@ export async function executarPagamentoDeContas(
 
   // Da gaveta, o dinheiro sai do turno aberto, e o saldo que vale é o do caixa dele. Cada origem confere o seu saldo.
   const turnos: ({ id: string; cash_register_id: string } | null)[] = [];
-  let saldosDeContas: Map<string, number> | null = null;
+  let saldosDeContas: Map<string, SaldoParaConferir> | null = null;
   for (const o of origens) {
     let turno: { id: string; cash_register_id: string } | null = null;
     if (semDinheiroNaOrigem(o)) {
@@ -3471,8 +3473,14 @@ export async function executarPagamentoDeContas(
       }
     } else {
       // Q402: a conta bancária pode ficar negativa, com confirmação.
-      saldosDeContas ??= await saldosDasContas(leitor);
-      const negativo = recusaDeSaldoNegativo(saldosDeContas.get(o.contaId as string) ?? 0, o.cent, input.confirmar_saldo_negativo, campo);
+      saldosDeContas ??= await saldosParaConferir(leitor);
+      const negativo = recusaDeSaldoNegativo(
+        saldosDeContas.get(o.contaId as string) ?? { hoje: 0, com_agendados: 0 },
+        o.cent,
+        ehInstanteFuturo(pagoEm),
+        input.confirmar_saldo_negativo,
+        campo,
+      );
       if (negativo) throw new RecusaDespesa(negativo);
     }
   }

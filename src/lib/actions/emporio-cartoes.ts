@@ -299,7 +299,6 @@ export async function editarAdquirenteAction(
   try {
     const nova = await runSerializableTenantTransaction(db, async (tx) => {
       if (arquivar) {
-        await exigirSemTaxaVigente(tx, atual.id);
         await exigirSemFormaLigada(tx, atual.id);
       }
       const a = await tx.cardAcquirer.update({
@@ -364,16 +363,6 @@ class RecusaDeCartao extends Error {
   }
 }
 
-/** Dentro da transação: arquivar com taxa vigente deixaria a loja sem como resolver a venda dessa adquirente. */
-async function exigirSemTaxaVigente(tx: TenantTransactionClient, acquirerId: string): Promise<void> {
-  const vigentes = await tx.cardFeeRate.count({
-    where: { acquirer_id: acquirerId, OR: [{ valid_to: null }, { valid_to: { gte: hojeEmBrasilia() } }] },
-  });
-  if (vigentes > 0) {
-    throw new RecusaDeCartao(fail("VALIDATION_ERROR", "Encerre as taxas desta adquirente antes de arquivar.", 409));
-  }
-}
-
 /** Forma ligada que usa a maquininha sumiria do Vender se ela fosse arquivada. */
 async function exigirSemFormaLigada(tx: TenantTransactionClient, acquirerId: string): Promise<void> {
   const formas = await tx.emporioPaymentMethod.findMany({
@@ -402,7 +391,6 @@ export async function arquivarAdquirenteAction(
   }
   try {
     const nova = await runSerializableTenantTransaction(db, async (tx) => {
-      await exigirSemTaxaVigente(tx, atual.id);
       await exigirSemFormaLigada(tx, atual.id);
       const a = await tx.cardAcquirer.update({
         where: { id: atual.id },

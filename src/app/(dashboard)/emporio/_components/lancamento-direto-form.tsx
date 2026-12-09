@@ -305,6 +305,7 @@ export function LancamentoDiretoForm({
       <Field
         label={entrada ? "Subcentro de receita" : "Subcentro de despesa"}
         required
+        hint="Diz em que linha do resultado (DRE) este valor cai. Os subcentros ficam em Centros de custo."
         id={err.idDe("cost_center_id")}
         error={err.erros.cost_center_id}
       >

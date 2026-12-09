@@ -2219,7 +2219,7 @@ export const GROUPS: Group[] = [
         method: "PATCH",
         path: "/api/v1/emporio/card-acquirers/:id",
         auth: "Sessão · emporio:write · só OWNER e gerente geral",
-        description: "Renomeia (`name`), muda a configuração (os seis campos do POST; a validação vale sobre o estado final, então tirar o percentual com a automática ligada é 422 no campo) e arquiva ou reativa (`archived`), tudo numa transação só: se o arquivamento é recusado, nada muda. Arquivar com taxa vigente: 409 `VALIDATION_ERROR` (encerre as taxas antes). Mudar a configuração vale só para vendas futuras.",
+        description: "Renomeia (`name`), muda a configuração (os seis campos do POST; a validação vale sobre o estado final, então tirar o percentual com a automática ligada é 422 no campo) e arquiva ou reativa (`archived`), tudo numa transação só: se o arquivamento é recusado, nada muda. Arquivar com forma de pagamento ligada na maquininha: 409 `VALIDATION_ERROR` (desligue ou troque a maquininha da forma antes). A taxa antiga vigente não impede o arquivamento. Mudar a configuração vale só para vendas futuras.",
         request: `{ "archived": true }`,
         response: `200
 { "data": { "id": "cl...", "name": "Stone", "archived_at": "2026-11-09T12:00:00.000Z", "rates_count": 4, "business_day_rule": "proximo_dia_util", "refunds_mdr_on_cancel": true, "auto_anticipation_enabled": false, "auto_anticipation_pct_month": null, "auto_anticipation_business_days": 1, "auto_anticipation_since": null }, "meta": {} }`,

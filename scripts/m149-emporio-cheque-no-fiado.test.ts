@@ -211,7 +211,7 @@ async function main() {
     const semCli = await receberRota({ operation_key: chave("sc"), linhas: [{ method: "cheque", amount: 100, entry_id: (await P.financialEntry.findFirst({ where: { emporio_customer_id: c5 } })).id, check: cheque() }] });
     check("cheque de linha sem cliente recusa 422 em linhas", erroDe(semCli, 422, "linhas", "VALIDATION_ERROR"), `${semCli.status} ${j(semCli.corpo?.error)}`);
     const docRuim = await receberRota({ operation_key: chave("dr"), customer_id: c5, linhas: [{ method: "cheque", amount: 100, check: cheque({ holder_document: "529.982.247-26" }) }] });
-    check("CPF inválido do emitente recusa 422 em linhas", erroDe(docRuim, 422, "linhas"), `${docRuim.status} ${j(docRuim.corpo?.error)}`);
+    check("CPF inválido do emitente recusa 422 em check", erroDe(docRuim, 422, "check"), `${docRuim.status} ${j(docRuim.corpo?.error)}`);
     const passa = await receberRota({ operation_key: chave("ps"), customer_id: c5, linhas: [{ method: "cheque", amount: 900, check: cheque() }] });
     check("cheque maior que a dívida recusa 422 em linhas", erroDe(passa, 422, "linhas"), `${passa.status} ${j(passa.corpo?.error)}`);
     check("nenhuma recusa deixou cheque", (await P.emporioCheck.count({ where: { customer_id: c5 } })) === 0);

@@ -443,6 +443,15 @@ ondas), nota 7/10. Os dois primeiros foram conferidos no código pela sessão.
 - **O juiz não julgou:** navegador, produção (resultado da conversão), o script
   de conversão por inteiro, o desfazer depois do 5b, e as suítes antigas
   (m83 a m192).
+- **Onda 7 (09/12, plano `2026-12-09-emporio-ajustes-financeiro-onda-7.md`)
+  resolveu** os dois importantes e cinco dos menores: Q478, adquirente,
+  relatório do turno, cheque no campo, Q479, ajuda do subcentro e Manual.
+  O que sobrou:
+  - despesas fixas antigas sem destinatário: fora da onda por decisão (nenhuma a pagar ativa em produção em 09/12);
+  - no fiado, a recusa do cheque de uma linha extra aparece no bloco do cheque principal quando o principal também é cheque, e em "Outros meios" quando não é (o servidor não diz de qual cheque é);
+  - Q479 seguida ao pé da letra: numa forma que aceita as parcelas originais, a edição em 1x passa (a pessoa vê "Venda original: crédito em Nx."); a mensagem cita só o primeiro parcelado da original;
+  - o caso 6 da `m217` usa a compra com data futura (a transferência interna não aceita data); franqueado, estorno e transferência entre contas só são cobertos pelas suítes antigas;
+  - não visto por olho humano: os avisos e a linha "Venda original" no celular e no tema escuro, e o Manual.
 
 ### 5.58 Empório, ajustes do financeiro Onda 6: o que ficou para depois
 

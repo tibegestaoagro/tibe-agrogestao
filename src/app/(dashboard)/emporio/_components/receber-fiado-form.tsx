@@ -47,6 +47,7 @@ const ORDEM = [
   "other_charges",
   "amount",
   "kind",
+  "check",
   "establishment_id",
   "bank_account_id",
   "linhas",
@@ -347,7 +348,9 @@ export function ReceberFiadoForm({
     });
     setLoading(false);
     if (!res.ok) {
-      err.doServidor(res);
+      // Com o meio principal fora do cheque, o Field "check" não está na tela: a recusa é de uma linha extra
+      // e cai em "linhas", onde sempre apareceu.
+      err.doServidor(res.field === "check" && forma !== "cheque" ? { ...res, field: "linhas" } : res);
       return;
     }
     chave.current = null;
@@ -600,6 +603,7 @@ export function ReceberFiadoForm({
             onValueChange={(v) => {
               setForma(v);
               err.limparCampo("kind");
+              err.limparCampo("check");
             }}
           >
             <SelectTrigger id={id} {...aria}>
@@ -616,14 +620,21 @@ export function ReceberFiadoForm({
       </Field>
 
       {forma === "cheque" && (
-        <CamposDoCheque
-          idBase={`fiado-${contatoId}-cheque`}
-          valor={chequePrincipal}
-          aoMudar={(campo, novo) => {
-            setChequePrincipal((c) => ({ ...c, [campo]: novo }));
-            err.limparCampo("linhas");
-          }}
-        />
+        <Field label="Cheque" id={err.idDe("check")} error={err.erros.check}>
+          {({ id, ...aria }) => (
+            <CamposDoCheque
+              idBase={`fiado-${contatoId}-cheque`}
+              id={id}
+              aria={aria}
+              valor={chequePrincipal}
+              aoMudar={(campo, novo) => {
+                setChequePrincipal((c) => ({ ...c, [campo]: novo }));
+                err.limparCampo("linhas");
+                err.limparCampo("check");
+              }}
+            />
+          )}
+        </Field>
       )}
 
       <Field label="Loja que recebe" required id={err.idDe("establishment_id")} error={err.erros.establishment_id}>
@@ -780,6 +791,7 @@ export function ReceberFiadoForm({
                     aoMudar={(campo, novo) => {
                       setExtras((l) => l.map((y) => (y.id === x.id ? { ...y, cheque: { ...y.cheque, [campo]: novo } } : y)));
                       err.limparCampo("linhas");
+                      err.limparCampo("check");
                     }}
                   />
                 )}

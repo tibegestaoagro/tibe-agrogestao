@@ -77,18 +77,36 @@ export async function lerRelatorioDoTurnoAction(
   // Vendas do turno por forma: toda venda entra (a cancelada também; o
   // cancelamento tem linha própria, para o esperado fechar).
   const pagamentos = await db.emporioSalePayment.groupBy({
-    by: ["kind"],
+    by: ["kind", "payment_method_id"],
     where: { sale: { cash_session_id: t.id } },
     _sum: { amount: true },
   });
   // O rótulo do boleto é local: o mapa da tela (`FORMA_ROTULO`) ainda não o tem.
   const rotulos: Record<string, string> = { ...FORMA_ROTULO, boleto: "Boleto" };
   const ordem = Object.keys(rotulos);
-  const vendas_por_forma = pagamentos
-    .map((p) => ({ chave: p.kind as string, cent: centavos(decToNum(p._sum.amount) ?? 0) }))
-    .filter((p) => p.cent !== 0)
-    .sort((a, b) => ordem.indexOf(a.chave) - ordem.indexOf(b.chave))
-    .map((p) => ({ forma: p.chave === "troca" ? "Valor da troca (crédito, não é dinheiro)" : (rotulos[p.chave] ?? p.chave), valor: p.cent / 100 }));
+  const formaIds = [...new Set(pagamentos.map((p) => p.payment_method_id).filter((x): x is string => !!x))];
+  const nomesDasFormas = new Map(
+    formaIds.length ? (await db.emporioPaymentMethod.findMany({ where: { id: { in: formaIds } }, select: { id: true, name: true } })).map((f) => [f.id, f.name]) : [],
+  );
+  // Com forma, a linha leva o nome dela e soma o crédito à vista com o parcelado; sem forma, o rótulo do tipo.
+  const porTipo = new Map<string, number>();
+  const porForma = new Map<string, number>();
+  for (const p of pagamentos) {
+    const cent = centavos(decToNum(p._sum.amount) ?? 0);
+    const nome = p.payment_method_id ? nomesDasFormas.get(p.payment_method_id) : undefined;
+    if (nome) porForma.set(nome, (porForma.get(nome) ?? 0) + cent);
+    else porTipo.set(p.kind as string, (porTipo.get(p.kind as string) ?? 0) + cent);
+  }
+  const vendas_por_forma = [
+    ...[...porTipo.entries()]
+      .filter(([, cent]) => cent !== 0)
+      .sort((a, b) => ordem.indexOf(a[0]) - ordem.indexOf(b[0]))
+      .map(([chave, cent]) => ({ forma: chave === "troca" ? "Valor da troca (crédito, não é dinheiro)" : (rotulos[chave] ?? chave), valor: cent / 100 })),
+    ...[...porForma.entries()]
+      .filter(([, cent]) => cent !== 0)
+      .sort((a, b) => a[0].localeCompare(b[0], "pt-BR"))
+      .map(([forma, cent]) => ({ forma, valor: cent / 100 })),
+  ];
 
   const movs = await db.cashMovement.groupBy({
     by: ["origin", "direction", "cash_register_id"],

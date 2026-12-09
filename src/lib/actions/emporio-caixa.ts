@@ -13,8 +13,10 @@ import {
   encargosInformados,
   lerAjusteDaBaixa,
   recusaDeDescontoSemPapel,
+  ehInstanteFuturo,
   recusaDeSaldoNegativo,
   type AjusteDaBaixa,
+  type SaldoParaConferir,
 } from "@/lib/emporio/baixas";
 import { conferirEncargosDaBaixa, type ConferenciaDeEncargos } from "@/lib/actions/emporio-encargos";
 import { CATEGORIA_DIFERENCA_CAIXA, VIGENCIA_DESDE_SEMPRE, hojeEmBrasilia } from "@/lib/emporio/cartao";
@@ -1007,7 +1009,7 @@ type ChequeLido = {
 /**
  * Entrega 3 (C22, C23, Q413): os dados do cheque da linha. Tudo pode faltar (o cheque nasce "A completar"), mas o que
  * vem tem de ser válido. O emitente ausente grava nome vazio: nunca se copia o nome do cliente (C22). O campo da
- * recusa é `linhas`, o da linha de recebimento.
+ * recusa é `check`, o dos campos do cheque na tela.
  */
 function lerChequeDaLinha(c: ChequeDaLinha | null | undefined): ActionResult<ChequeLido> {
   const limpo = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -1015,7 +1017,7 @@ function lerChequeDaLinha(c: ChequeDaLinha | null | undefined): ActionResult<Che
   const numeroDoCheque = limpo(dado.number);
   const banco = limpo(dado.bank);
   const titular = limpo(dado.holder_name) ?? "";
-  const campo = (msg: string) => fail("VALIDATION_ERROR", msg, 422, "linhas");
+  const campo = (msg: string) => fail("VALIDATION_ERROR", msg, 422, "check");
   if (numeroDoCheque !== null && numeroDoCheque.length > 30) return campo("O número do cheque aceita até 30 caracteres.");
   if (banco !== null && banco.length > 60) return campo("O banco do cheque aceita até 60 caracteres.");
   if (titular.length > 120) return campo("O nome do titular do cheque aceita até 120 letras.");
@@ -1582,6 +1584,17 @@ export async function agendadosDasContas(db: TenantPrismaClient, agora: Date = n
   });
   for (const c of futuras) {
     mapa.set(c.bank_account_id, (mapa.get(c.bank_account_id) ?? 0) + centavos(decToNum(c._sum.effective_net) ?? 0));
+  }
+  return mapa;
+}
+
+/** Q478: o que a confirmação de saldo negativo confere por conta, em centavos. Conta ausente vale zero nas duas bases. */
+export async function saldosParaConferir(db: TenantPrismaClient, agora: Date = new Date()): Promise<Map<string, SaldoParaConferir>> {
+  const [hoje, agendados] = await Promise.all([saldosDasContas(db, agora), agendadosDasContas(db, agora)]);
+  const mapa = new Map<string, SaldoParaConferir>();
+  for (const id of new Set([...hoje.keys(), ...agendados.keys()])) {
+    const h = hoje.get(id) ?? 0;
+    mapa.set(id, { hoje: h, com_agendados: h + (agendados.get(id) ?? 0) });
   }
   return mapa;
 }
@@ -4114,9 +4127,7 @@ export async function gravarTransferenciaNaTx(
       lojaDaTarifa = lojas[0];
     }
   }
-  const saldo = origem.data.gerenciaId
-    ? await saldoDaGerencia(leitor, origem.data.gerenciaId)
-    : ((await saldosDasContas(leitor)).get(origem.data.contaId as string) ?? 0);
+  const saldo = origem.data.gerenciaId ? await saldoDaGerencia(leitor, origem.data.gerenciaId) : 0;
   if (origem.data.gerenciaId) {
     // A gerência (dinheiro de loja) nunca fica negativa.
     if (saldo < valorCent) {
@@ -4132,7 +4143,14 @@ export async function gravarTransferenciaNaTx(
   } else {
     // Q402: a conta bancária pode ficar negativa, com confirmação.
     // C32: o que sai da conta é o valor mais a tarifa.
-    const negativo = recusaDeSaldoNegativo(saldo, valorCent + tarifaCent, input.confirmar_saldo_negativo, "amount");
+    const saldoConta = (await saldosParaConferir(leitor)).get(origem.data.contaId as string) ?? { hoje: 0, com_agendados: 0 };
+    const negativo = recusaDeSaldoNegativo(
+      saldoConta,
+      valorCent + tarifaCent,
+      ehInstanteFuturo(p.instante ?? new Date()),
+      input.confirmar_saldo_negativo,
+      "amount",
+    );
     if (negativo) throw new RecusaCaixa(negativo);
   }
   const agora = p.instante ?? new Date();
@@ -4567,8 +4585,8 @@ export async function gravarEstornoDeTransferenciaNaTx(
       );
     }
   } else if (atual.to_bank_account_id) {
-    const saldo = (await saldosDasContas(leitor)).get(atual.to_bank_account_id) ?? 0;
-    const negativo = recusaDeSaldoNegativo(saldo, valorCent, input.confirmar_saldo_negativo, "amount");
+    const saldo = (await saldosParaConferir(leitor)).get(atual.to_bank_account_id) ?? { hoje: 0, com_agendados: 0 };
+    const negativo = recusaDeSaldoNegativo(saldo, valorCent, ehInstanteFuturo(agora), input.confirmar_saldo_negativo, "amount");
     if (negativo) throw new RecusaCaixa(negativo);
   }
 
