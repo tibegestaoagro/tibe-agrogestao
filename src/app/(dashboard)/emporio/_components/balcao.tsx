@@ -198,6 +198,9 @@ export function Balcao({
     daRefeita ? daRefeita.carga : orcamentoInicial ? cargaDoOrcamento(orcamentoInicial, consumidorFinal) : null,
   );
   const router = useRouter();
+  const parceladasDaOriginal = (edicao?.venda.payments ?? [])
+    .filter((p) => p.kind === "credito_parcelado" && typeof p.installments === "number")
+    .map((p) => p.installments as number);
   const [daEdicao] = useState(() => (edicao ? inicialDaVenda(edicao.venda, produtos, edicao.cliente) : null));
   const v = useVenda({
     produtos,
@@ -1023,6 +1026,11 @@ export function Balcao({
             <ResumoDoOrcamentoNaTela v={v} />
           ) : (
             <>
+              {edicao && parceladasDaOriginal.length > 0 && (
+                <p className="text-sm text-texto-secundario">
+                  Venda original: {parceladasDaOriginal.map((x) => `crédito em ${x}x`).join(", ")}.
+                </p>
+              )}
               <CampoDoPagamento
                 v={v}
                 erros={err.erros}
