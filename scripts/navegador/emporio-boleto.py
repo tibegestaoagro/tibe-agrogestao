@@ -199,7 +199,7 @@ if vc:
     confere("o detalhe mostra Em nome de Terceiro Silva", "Em nome de Terceiro Silva" in pagina, pagina[:600])
 
 passo("6. Caixa: seção Boletos, filtro Vencidos")
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=receber")
 confere("a seção Boletos existe", tem("Boletos"), texto_principal(200))
 confere("lista os dois boletos da Bol Maria abertos", esperar(lambda: js("Array.from(document.querySelectorAll('main tr')).filter(r => r.innerText.includes('Bol Maria') && r.innerText.includes('R$')).length") >= 2, 20) and tem("BOL-A") and tem("R$ 25,00") and tem("R$ 15,00"), texto_principal(1200))
 confere("clica em Vencidos", clicar("Vencidos"))

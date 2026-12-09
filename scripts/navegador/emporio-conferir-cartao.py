@@ -275,7 +275,7 @@ conferir_dia_d2 = itens_do_dia(D2_BR)
 confere("'Conferir o dia' do D2: 2 parcelas, R$ 100,00 previsto", "2 parcelas" in conferir_dia_d2 and "R$ 100,00 previsto" in conferir_dia_d2, conferir_dia_d2)
 confere("as parcelas de hoje tem o proprio 'Conferir o dia' (2 parcelas, R$ 170,00)", "2 parcelas" in itens_do_dia(HOJE_BR) and "R$ 170,00 previsto" in itens_do_dia(HOJE_BR), itens_do_dia(HOJE_BR))
 
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=receber")
 caixa_cartao = secao("A receber do cartão") or ""
 confere("o Caixa traz o mesmo selo na secao 'A receber do cartao' (coluna Estado, a parcela de R$ 70,00 Prevista)", "estado" in caixa_cartao.lower() and "Prevista" in caixa_cartao, caixa_cartao[:300])
 
@@ -480,7 +480,7 @@ if chegou == "/emporio/financeiro/receber" and not eh_404():
     confere("o Gestor nao ve nenhum botao Conferir, Conferir o dia nem Desfazer no A receber", not any(b in ("Conferir", "Conferir o dia", "Desfazer") for b in bts), bts)
 else:
     confere("o Gestor nao abre o A receber: so Dono, Gerente geral e Financeiro abrem, e a tela volta ao Inicio (sem 404)", chegou == "/emporio" and not eh_404(), [chegou, texto_principal(120)])
-chegou = ir("/emporio/caixa")
+chegou = ir("/emporio/caixa?aba=receber")
 confere("o Gestor abre o Caixa da loja", chegou == "/emporio/caixa" and not eh_404(), chegou)
 # O "Conferir" da gaveta (contagem de dinheiro) existe no Caixa e nao e o do cartao: a conferencia do cartao so se
 # procura dentro da secao 'A receber do cartao'.

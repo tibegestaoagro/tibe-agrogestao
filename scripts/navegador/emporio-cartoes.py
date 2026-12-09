@@ -114,7 +114,7 @@ for rota in ["/emporio/vender", "/emporio/caixa", "/emporio/configuracoes", "/em
 time.sleep(2)
 
 passo("1. O Caixa não tem mais o bloco de taxas")
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=receber")
 confere("o Caixa abre", tem("A receber do cartão"))
 confere("sem a seção 'Taxas de cartão'", not tem("Taxas de cartão"))
 confere("sem o botão 'Nova taxa'", not clicar("Nova taxa"))

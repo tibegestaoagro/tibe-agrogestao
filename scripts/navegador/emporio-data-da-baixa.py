@@ -282,7 +282,7 @@ confere("e a linha Juros recebidos segue com R$ 0,20", "R$ 0,20" in juros, juros
 
 passo("7c. Agendados na tela: Movimentos, ficha do cliente e venda do cheque")
 entrar("financeiro")
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=movimentos")
 esperar(lambda: "Movimentos" in texto_do_main(), 40)
 movs = js("(() => { const t = Array.from(document.querySelectorAll('main table')).find(t => t.querySelector('thead').innerText.toLowerCase().includes('origem')); return t ? Array.from(t.querySelectorAll('tbody tr')).map(tr => tr.innerText.replace(/\\u00a0/g, ' ').split('\\n').join(' | ')) : []; })()") or []
 agendada = linha_com(movs, "R$ 20,00", "Agendado")
@@ -318,13 +318,13 @@ confere("e NAO mostra Compensado (D4)", "Compensado" not in texto_do_main(), tex
 
 passo("7d. Gestor da loja: o campo da data do boleto nao aceita futuro")
 entrar("gestor")
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=receber")
 confere("o Gestor abre o boleto BOL-DD-4 em Boleto pago", abrir_pela_linha("BOL-DD-4", "Boleto pago"), texto_principal(200))
 confere("o painel tem o campo da data", tem_campo(CAMPO_DATA), painel()[:200])
 maximo = js("(() => { const raiz = document.querySelector('[role=dialog]'); const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + repr(CAMPO_DATA) + "); const el = l && document.getElementById(l.htmlFor); return el ? el.getAttribute('max') : null; })()")
 confere("o campo tem max igual a hoje", maximo == hoje, maximo)
 confere("a dica diz so para tras", "Até 31 dias para trás." in painel() and "Agendados" not in painel(), painel()[-300:])
-ir("/emporio/caixa")
+ir("/emporio/caixa?aba=receber")
 confere("o Gestor ve Compensou no cheque 000666 (depositado daqui a 3 dias)", abrir_pela_linha("R$ 15,00", "Compensou"), texto_principal(200))
 confere("o painel de compensar do Gestor NAO tem o campo da data", not tem_campo(CAMPO_DATA), painel()[:200])
 enviar_painel()
