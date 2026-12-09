@@ -418,6 +418,32 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.59 Empório, ajustes do financeiro: o juiz final da frente
+
+Triados em 09/12/2026. Juiz Opus 5.5 sobre `c4154836^..89d97330` (as seis
+ondas), nota 7/10. Os dois primeiros foram conferidos no código pela sessão.
+
+- **Importante, saldo negativo com pagamento agendado:** `saldosDasContas`
+  (`emporio-caixa.ts`) só soma movimento com `occurred_at` antes do fim de
+  hoje, e `emporio-despesas.ts` usa esse saldo na recusa da Q402. Com R$ 1.000
+  na conta, agendar R$ 800 e depois R$ 700 passa sem pedir confirmação, e o
+  "Com agendados" fica em R$ -500. Nenhum teste cobre dois agendamentos.
+- **Importante, adquirente que não arquiva:** `exigirSemTaxaVigente`
+  (`emporio-cartoes.ts`) recusa com "Encerre as taxas desta adquirente antes
+  de arquivar.", mas a tabela virou "Taxas antigas (só consulta)" sem botão, e
+  `taxa-cartao-form.tsx` não é importado por ninguém. A conversão da Onda 5a
+  não toca em `CardFeeRate`, então a STONE da Central segue com taxa vigente.
+- **Menores:**
+  - despesas fixas antigas, sem destinatário, seguem gerando contas "Sem destinatário" todo mês (Q454), e a lista não sinaliza o modelo sem ele;
+  - a ajuda do subcentro (A9) não chegou a `lancamento-direto-form.tsx` nem a `conta-a-receber-form.tsx` (rótulos diferentes de "Subcentro");
+  - editar uma venda antiga parcelada na Da Mata (crédito com parcelado desligado, Q451) grava parcela única sem a pessoa perceber;
+  - o relatório do turno agrupa por `kind`: a forma "outro" aparece como "Crédito" e a parcelada como "Parcelado";
+  - no A receber por título, a recusa do cheque cai em `linhas`, longe de `CamposDoCheque`, que não tem `error=`;
+  - o Manual ainda diz "cancelar conta" (`partes-tarefa-4.tsx`, agora é Arquivar) e "parcela com a bandeira" (`partes-tarefa-2.tsx`, venda nova sem bandeira).
+- **O juiz não julgou:** navegador, produção (resultado da conversão), o script
+  de conversão por inteiro, o desfazer depois do 5b, e as suítes antigas
+  (m83 a m192).
+
 ### 5.58 Empório, ajustes do financeiro Onda 6: o que ficou para depois
 
 Triados em 09/12/2026. Plano
