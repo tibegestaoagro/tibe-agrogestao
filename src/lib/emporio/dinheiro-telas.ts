@@ -50,7 +50,7 @@ export function enderecoDoCaixa(aba: AbaDoCaixa, extras: Record<string, string |
   return `/emporio/caixa?${q.toString()}`;
 }
 
-export type AbaDoEstoque ="repor" | "tudo";
+export type AbaDoEstoque = "repor" | "tudo";
 export function abaDoEstoque(aba?: string): AbaDoEstoque {
   return aba === "tudo" ? "tudo" : "repor";
 }

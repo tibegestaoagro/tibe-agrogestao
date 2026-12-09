@@ -226,7 +226,14 @@ export default async function CaixaPage({
   };
   const aguardando = entregasRes && entregasRes.ok ? entregasRes.data.total : 0;
   const hrefDaAba = (valor: (typeof visiveis)[number]) =>
-    enderecoDoCaixa(valor, { empresa: empresa || undefined, loja: q.loja, de: q.de, ate: q.ate });
+    enderecoDoCaixa(valor, {
+      empresa: empresa || undefined,
+      loja: q.loja,
+      de: q.de,
+      ate: q.ate,
+      ordem_mov: ordemMov !== "desc" ? ordemMov : undefined,
+      por_pagina_mov: porPaginaMov !== POR_PAGINA_CAIXA ? String(porPaginaMov) : undefined,
+    });
   // A action já filtra pelas lojas em que o ator é gestor (no `where`, antes da paginação).
   const entregas = entregasRes && entregasRes.ok ? entregasRes.data.linhas : [];
   const contaComSaldoInicial = new Set(implantados.flatMap((m) => (m.bank_account_id ? [m.bank_account_id] : [])));

@@ -2,6 +2,7 @@ import "./_env-local";
 import { papelDeFixture } from "./_emporio-papel";
 import { exigirBancoLocal } from "./_banco-local";
 import { abrirTurnoDeTeste } from "./_emporio-turno";
+import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 import {
   abaDoCaixa,
   abasDoCaixa,
@@ -110,6 +111,14 @@ async function comBanco() {
     const ini: Dado = await Ini.lerInicioAction(db, owner);
     const aviso = ini.ok ? ini.data.avisos.find((a: Dado) => a.chave === "caixa_de_ontem") : undefined;
     check("Início: o aviso 'caixa de ontem' leva a Gavetas", aviso?.href === "/emporio/caixa?aba=gavetas", j(ini.ok ? ini.data.avisos : ini));
+
+    // Linha sem conferir numa conta arquivada: o aviso existe, mas não há posição de conta para apontar o extrato.
+    const contaVelha = await db.bankAccount.create({ data: scoped({ company_id: await empresaDeTeste(t.id), name: "M215 Banco velho" }) });
+    await db.cashMovement.create({ data: scoped({ bank_account_id: contaVelha.id, direction: "entrada", origin: "implantacao", amount: 20, occurred_at: new Date() }) });
+    await db.bankAccount.update({ where: { id: contaVelha.id }, data: { archived_at: new Date() } });
+    const ini2: Dado = await Ini.lerInicioAction(db, owner);
+    const conferir = ini2.ok ? ini2.data.avisos.find((a: Dado) => a.chave === "conferir_banco") : undefined;
+    check("Início: 'conferir com o banco' sem conta leva a Contas", conferir?.href === "/emporio/caixa?aba=contas", j(ini2.ok ? ini2.data.avisos : ini2));
 
     const pp: Dado = await PP.primeirosPassosAction(db, owner);
     const passos: Dado[] = pp.ok ? JSON.parse(j(pp.data)).establishments?.flatMap((l: Dado) => l.steps) ?? [] : [];

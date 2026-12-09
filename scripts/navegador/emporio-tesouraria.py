@@ -390,7 +390,7 @@ passo("R2b. Estornar a transferencia com motivo: os saldos voltam e a tarifa e e
 ir(CAIXA_TRANSF + "&empresa=" + ids_empresa[ALFA])
 esperar(lambda: "COMP-4A" in texto_do_main(), 90)
 time.sleep(2)
-linha_t =secao("Transferências do período")
+linha_t = secao("Transferências do período")
 confere("a transferencia com tarifa tem o botao Estornar", bool(js("(() => { const h = Array.from(document.querySelectorAll('main h2')).find(x => x.innerText.trim() === 'Transferências do período'); const s = h.closest('section'); const tr = Array.from(s.querySelectorAll('tbody tr')).find(r => r.innerText.includes('COMP-4A')); return !!tr && Array.from(tr.querySelectorAll('button')).some(b => b.innerText.trim() === 'Estornar'); })()")), linha_t[:200])
 # A linha dela nao tem observacao: o clique e pela linha do comprovante.
 def clicar_estornar_do_comprovante():
@@ -472,7 +472,7 @@ linha_g = linha_da_lista("R5 gerencia")
 ir(CAIXA_CONTAS + "&empresa=" + ids_empresa[ALFA])
 esperar(lambda: "Saldo de cada lugar" in texto_do_main(), 90)
 time.sleep(2)
-confere("nada foi gravado: a transferencia segue 'Estornar' (nao 'Estornada'), A1 segue 690 e a gerencia 0",bool(linha_g) and "Estornada" not in linha_g and saldo_da_conta("Tes Alfa Banco 1") == 690.0 and moeda(linha_na_secao("Saldo de cada lugar", "Tes Alfa Loja Com a gerência")) == 0.0, linha_g)
+confere("nada foi gravado: a transferencia segue 'Estornar' (nao 'Estornada'), A1 segue 690 e a gerencia 0", bool(linha_g) and "Estornada" not in linha_g and saldo_da_conta("Tes Alfa Banco 1") == 690.0 and moeda(linha_na_secao("Saldo de cada lugar", "Tes Alfa Loja Com a gerência")) == 0.0, linha_g)
 
 passo("R5b. Estorno cujo destino e uma conta sem saldo: o aviso de saldo negativo aparece e, confirmado, segue")
 ir(CAIXA_TRANSF + "&empresa=" + ids_empresa[ALFA])
