@@ -2668,7 +2668,7 @@ export async function editarVendaAction(
     },
   );
   if (!prep.ok) return prep;
-  // Q479: a venda antiga no crédito parcelado só é refeita num crédito com o mesmo número de parcelas.
+  // Q479: a venda antiga no crédito parcelado, refeita em crédito, precisa de uma forma que aceite o mesmo número de parcelas (ou das mesmas parcelas).
   const parceladasDaAntiga = (
     await db.emporioSalePayment.findMany({
       where: { sale_id: id, kind: "credito_parcelado" },
@@ -2681,7 +2681,20 @@ export async function editarVendaAction(
   if (parceladasDaAntiga.length > 0) {
     const creditosNovos = prep.data.pagamentos.filter((p) => p.kind === "credito_vista" || p.kind === "credito_parcelado");
     const parcelasNovas = creditosNovos.map((p) => p.cartao?.parcelas ?? 1);
-    if (creditosNovos.length > 0 && !parcelasNovas.some((x) => parceladasDaAntiga.includes(x))) {
+    // Quem escolhe de propósito 1x numa forma que parcelaria passa; a recusa é só quando nenhuma forma usada aceita o N original.
+    let algumaAceita = false;
+    for (const p of creditosNovos) {
+      if (!p.payment_method_id) {
+        algumaAceita = true; // caminho antigo, sem forma
+        break;
+      }
+      const forma = await formaParaVenda(db, p.payment_method_id);
+      if (forma && forma.kind !== "debito" && forma.installments_enabled && parceladasDaAntiga.some((x) => forma.fees.some((f) => f.installments === x))) {
+        algumaAceita = true;
+        break;
+      }
+    }
+    if (creditosNovos.length > 0 && !parcelasNovas.some((x) => parceladasDaAntiga.includes(x)) && !algumaAceita) {
       const nx = parceladasDaAntiga[0];
       return fail(
         "VALIDATION_ERROR",

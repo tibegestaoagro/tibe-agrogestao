@@ -93,6 +93,7 @@ async function main() {
     const s3 = await mk3x();
     const rUm = await vender({ kind: "forma", payment_method_id: fVista.id, amount: 100 });
     const s4 = rUm.data.id as string;
+    const s5 = await mk3x();
 
     // O parcelado da forma velha é desligado depois das vendas.
     await F.editarFormaAction(db, ator, fVelha.id, {
@@ -123,6 +124,12 @@ async function main() {
     console.log("Caso 4: original sem parcelado, crédito 1x, grava");
     const r4 = await editar(s4, { kind: "forma", payment_method_id: fVista.id, amount: 100 });
     check("grava como hoje", r4.ok, j(r4));
+
+    console.log("Caso 5: forma que aceita 3x, escolhida de propósito em 1x, grava");
+    const r5 = await editar(s5, { kind: "forma", payment_method_id: fNova.id, amount: 300, installments: 1 });
+    check("grava", r5.ok, j(r5));
+    const p5 = r5.ok ? await db.emporioSalePayment.findFirst({ where: { sale_id: r5.data.id } }) : null;
+    check("a nova venda é credito_vista, sem parcelas", !!p5 && p5.kind === "credito_vista" && p5.installments === null, j(p5));
   } finally {
     for (const id of tenantIds) {
       try {
