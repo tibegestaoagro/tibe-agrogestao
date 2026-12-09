@@ -8,13 +8,13 @@ import { exigir, exigirUma, recusarCaixa } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { lacradoEfetivo, lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
-import { saldoDoCaixa, saldosDasContas } from "@/lib/actions/emporio-caixa";
+import { saldoDoCaixa, saldosParaConferir } from "@/lib/actions/emporio-caixa";
 import { camposDeCusto, chaveLojaProduto, lerCustosDasLojas } from "@/lib/emporio/custos-da-loja";
 import { resolverTurno } from "@/lib/emporio/turno";
 import { empresaDaLoja, guardaDoPeriodo, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { momentoDaEntrada } from "@/lib/emporio/datas";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
-import { recusaDeSaldoNegativo, temBaixaViva } from "@/lib/emporio/baixas";
+import { ehInstanteFuturo, recusaDeSaldoNegativo, temBaixaViva } from "@/lib/emporio/baixas";
 
 /**
  * Meu Empório, F2a: compras (Módulo 39, Q38, Q39, Q61 a Q63, Q70).
@@ -576,23 +576,30 @@ export async function criarCompraAction(
           if (!r.ok) throw new AbortarCompra(r);
           turno = r.turno;
         }
-        const saldo = turno
-          ? await saldoDoCaixa(leitor, turno.cash_register_id)
-          : ((await saldosDasContas(leitor)).get(lugar.conta_id as string) ?? 0);
-        if (saldo < pagoC) {
-          // Q402: da conta bancária o saldo pode ficar negativo, depois de a pessoa confirmar; a gaveta nunca.
-          const negativo = turno ? null : recusaDeSaldoNegativo(saldo, pagoC, input.confirmar_saldo_negativo, "paid_from");
-          if (turno || negativo) {
+        if (turno) {
+          // A gaveta nunca fica negativa.
+          const saldo = await saldoDoCaixa(leitor, turno.cash_register_id);
+          if (saldo < pagoC) {
             throw new AbortarCompra(
-              negativo ??
-                fail(
-                  "INSUFFICIENT_CASH",
-                  `Saldo insuficiente: há ${brl(saldo / 100)} e a parte paga da compra é ${brl(pagoC / 100)}.`,
-                  409,
-                  "paid_from",
-                ),
+              fail(
+                "INSUFFICIENT_CASH",
+                `Saldo insuficiente: há ${brl(saldo / 100)} e a parte paga da compra é ${brl(pagoC / 100)}.`,
+                409,
+                "paid_from",
+              ),
             );
           }
+        } else {
+          // Q402 e Q478: da conta bancária o saldo (de hoje e com agendados) pode ficar negativo, depois de a pessoa confirmar.
+          const saldoConta = (await saldosParaConferir(leitor)).get(lugar.conta_id as string) ?? { hoje: 0, com_agendados: 0 };
+          const negativo = recusaDeSaldoNegativo(
+            saldoConta,
+            pagoC,
+            ehInstanteFuturo(input.purchased_at),
+            input.confirmar_saldo_negativo,
+            "paid_from",
+          );
+          if (negativo) throw new AbortarCompra(negativo);
         }
       }
       const compra = await tx.emporioPurchase.create({

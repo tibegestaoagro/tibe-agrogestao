@@ -9,9 +9,9 @@ import { empresaDoTitulo, guardaDoPeriodo } from "@/lib/emporio/fechamento";
 import { resolverTurno, type TurnoResolvido } from "@/lib/emporio/turno";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { formatarNumero } from "@/lib/emporio/numeracao";
-import { dinheiroDaBaixa, recusaDeSaldoNegativo, situacaoDoTitulo, temEncargosOuDesconto, type Situacao } from "@/lib/emporio/baixas";
+import { dinheiroDaBaixa, ehInstanteFuturo, recusaDeSaldoNegativo, situacaoDoTitulo, temEncargosOuDesconto, type Situacao } from "@/lib/emporio/baixas";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
-import { lerDataDaBaixaDoAtor, saldoDoCaixa, saldosDasContas } from "@/lib/actions/emporio-caixa";
+import { lerDataDaBaixaDoAtor, saldoDoCaixa, saldosParaConferir } from "@/lib/actions/emporio-caixa";
 
 /**
  * Meu Empório, Documento Mestre, Entrega 2a (Q400, Q401, C8, C10): o estorno de baixa.
@@ -326,9 +326,15 @@ async function executarEstornos(
     }
   }
   if (saidaDaConta.size > 0) {
-    const saldos = await saldosDasContas(leitor);
+    const saldos = await saldosParaConferir(leitor);
     for (const [contaId, saiCent] of saidaDaConta) {
-      const negativo = recusaDeSaldoNegativo(saldos.get(contaId) ?? 0, saiCent, ctx.confirmar, ctx.campoDoValor);
+      const negativo = recusaDeSaldoNegativo(
+        saldos.get(contaId) ?? { hoje: 0, com_agendados: 0 },
+        saiCent,
+        ehInstanteFuturo(ctx.instante),
+        ctx.confirmar,
+        ctx.campoDoValor,
+      );
       if (negativo) throw new RecusaEstorno(negativo);
     }
   }

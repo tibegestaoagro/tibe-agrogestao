@@ -2,13 +2,13 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { EmporioFranchisee, Prisma } from "@/generated/prisma/client";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
-import { saldoDoCaixa, saldosDasContas } from "@/lib/actions/emporio-caixa";
+import { saldoDoCaixa, saldosParaConferir } from "@/lib/actions/emporio-caixa";
 import { exigir } from "@/lib/emporio/papel";
 import { dinheiro, diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
 import { resolverTurno } from "@/lib/emporio/turno";
 import { empresaDaConta, empresaDaLoja, guardaDoPeriodo, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
-import { recusaDeSaldoNegativo } from "@/lib/emporio/baixas";
+import { ehInstanteFuturo, recusaDeSaldoNegativo } from "@/lib/emporio/baixas";
 import { runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 
@@ -453,23 +453,24 @@ export async function pagarFranqueadoAction(
         if (!r.ok) throw new AbortarPagamento(r);
         turno = r.turno;
       }
-      const saldoCaixa = turno
-        ? await saldoDoCaixa(leitor, turno.cash_register_id)
-        : ((await saldosDasContas(leitor)).get(contaId as string) ?? 0);
-      if (saldoCaixa < valorC) {
-        // Q402: da conta bancária o saldo pode ficar negativo, depois de a pessoa confirmar; a gaveta nunca.
-        const negativo = turno ? null : recusaDeSaldoNegativo(saldoCaixa, valorC, input.confirmar_saldo_negativo, "paid_from");
-        if (turno || negativo) {
+      if (turno) {
+        // A gaveta nunca fica negativa.
+        const saldoCaixa = await saldoDoCaixa(leitor, turno.cash_register_id);
+        if (saldoCaixa < valorC) {
           throw new AbortarPagamento(
-            negativo ??
-              fail(
-                "INSUFFICIENT_CASH",
-                `Saldo insuficiente: há ${brl(saldoCaixa / 100)} e o pagamento é ${brl(valorC / 100)}.`,
-                409,
-                "paid_from",
-              ),
+            fail(
+              "INSUFFICIENT_CASH",
+              `Saldo insuficiente: há ${brl(saldoCaixa / 100)} e o pagamento é ${brl(valorC / 100)}.`,
+              409,
+              "paid_from",
+            ),
           );
         }
+      } else {
+        // Q402 e Q478: da conta bancária o saldo (de hoje e com agendados) pode ficar negativo, depois de a pessoa confirmar.
+        const saldoConta = (await saldosParaConferir(leitor)).get(contaId as string) ?? { hoje: 0, com_agendados: 0 };
+        const negativo = recusaDeSaldoNegativo(saldoConta, valorC, ehInstanteFuturo(quando), input.confirmar_saldo_negativo, "paid_from");
+        if (negativo) throw new AbortarPagamento(negativo);
       }
 
       const pagamento = await tx.emporioFranchiseePayment.create({

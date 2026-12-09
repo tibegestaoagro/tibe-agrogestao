@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { decToNum } from "@/lib/serialize";
 import { fail, ok, type ActionResult } from "@/lib/actions/types";
+import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
 
 /**
  * Meu Empório, Documento Mestre, Entrega 2a: o que se lê de uma baixa.
@@ -21,16 +22,48 @@ const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
  * vai ficar negativa. Nulo quando cabe no saldo ou quando a confirmação veio; senão a recusa 409 com os
  * dois números em `details`. A gaveta NÃO usa esta função: continua com `INSUFFICIENT_CASH`.
  */
-export function recusaDeSaldoNegativo(saldoCent: number, valorCent: number, confirmar: boolean | undefined, campo: string) {
-  if (saldoCent >= valorCent || confirmar === true) return null;
-  const resultante = (saldoCent - valorCent) / 100;
-  return fail(
-    "SALDO_NEGATIVO_CONFIRMAR",
-    `A conta tem ${brl(saldoCent / 100)} e a saída é de ${brl(valorCent / 100)}: o saldo ficaria em ${brl(resultante)}. Confirme para seguir.`,
-    409,
-    campo,
-    { saldo_atual: saldoCent / 100, saldo_resultante: resultante },
-  );
+/** Saldo da conta em centavos: o de hoje e o "Com agendados" (hoje mais o que ainda vai cair ou sair). */
+export type SaldoParaConferir = { hoje: number; com_agendados: number };
+
+/** Q478: o instante gravado no movimento cai depois de hoje em Brasília (a saída é agendada). */
+export function ehInstanteFuturo(instante: Date, agora: Date = new Date()): boolean {
+  return instante.getTime() >= fimDeHojeEmBrasilia(agora).getTime();
+}
+
+/**
+ * Q478: além do saldo de hoje, o "Com agendados" também não pode ficar negativo sem confirmação. Saída de hoje
+ * confere as duas bases (a de hoje primeiro); saída agendada (`futuro`) só a dos agendados, porque o dinheiro
+ * dela não sai hoje. `details.base` diz qual disparou.
+ */
+export function recusaDeSaldoNegativo(
+  saldo: SaldoParaConferir,
+  valorCent: number,
+  futuro: boolean,
+  confirmar: boolean | undefined,
+  campo: string,
+): ActionResult<never> | null {
+  if (confirmar === true) return null;
+  if (!futuro && saldo.hoje - valorCent < 0) {
+    const resultante = (saldo.hoje - valorCent) / 100;
+    return fail(
+      "SALDO_NEGATIVO_CONFIRMAR",
+      `A conta tem ${brl(saldo.hoje / 100)} e a saída é de ${brl(valorCent / 100)}: o saldo ficaria em ${brl(resultante)}. Confirme para seguir.`,
+      409,
+      campo,
+      { saldo_atual: saldo.hoje / 100, saldo_resultante: resultante, base: "hoje" },
+    );
+  }
+  if (saldo.com_agendados - valorCent < 0) {
+    const resultante = (saldo.com_agendados - valorCent) / 100;
+    return fail(
+      "SALDO_NEGATIVO_CONFIRMAR",
+      `A conta tem ${brl(saldo.com_agendados / 100)} com os agendados e a saída é de ${brl(valorCent / 100)}: o saldo com agendados ficaria em ${brl(resultante)}. Confirme para seguir.`,
+      409,
+      campo,
+      { saldo_atual: saldo.com_agendados / 100, saldo_resultante: resultante, base: "agendados" },
+    );
+  }
+  return null;
 }
 
 export type Situacao = "aberta" | "parcial" | "liquidada";
