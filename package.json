@@ -201,6 +201,7 @@
     "test:m216": "tsx scripts/m216-emporio-busca-do-manual-onda6.test.ts",
     "test:m217": "tsx scripts/m217-emporio-saldo-negativo-com-agendados.test.ts",
     "test:m218": "tsx scripts/m218-emporio-adquirente-arquiva.test.ts",
+    "test:m219": "tsx scripts/m219-emporio-relatorio-turno-formas.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",
