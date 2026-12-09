@@ -47,6 +47,7 @@ const ORDEM = [
   "other_charges",
   "amount",
   "kind",
+  "check",
   "establishment_id",
   "bank_account_id",
   "linhas",
@@ -600,6 +601,7 @@ export function ReceberFiadoForm({
             onValueChange={(v) => {
               setForma(v);
               err.limparCampo("kind");
+              err.limparCampo("check");
             }}
           >
             <SelectTrigger id={id} {...aria}>
@@ -616,14 +618,21 @@ export function ReceberFiadoForm({
       </Field>
 
       {forma === "cheque" && (
-        <CamposDoCheque
-          idBase={`fiado-${contatoId}-cheque`}
-          valor={chequePrincipal}
-          aoMudar={(campo, novo) => {
-            setChequePrincipal((c) => ({ ...c, [campo]: novo }));
-            err.limparCampo("linhas");
-          }}
-        />
+        <Field label="Cheque" id={err.idDe("check")} error={err.erros.check}>
+          {({ id, ...aria }) => (
+            <CamposDoCheque
+              idBase={`fiado-${contatoId}-cheque`}
+              id={id}
+              aria={aria}
+              valor={chequePrincipal}
+              aoMudar={(campo, novo) => {
+                setChequePrincipal((c) => ({ ...c, [campo]: novo }));
+                err.limparCampo("linhas");
+                err.limparCampo("check");
+              }}
+            />
+          )}
+        </Field>
       )}
 
       <Field label="Loja que recebe" required id={err.idDe("establishment_id")} error={err.erros.establishment_id}>

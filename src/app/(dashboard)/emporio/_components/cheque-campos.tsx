@@ -54,30 +54,41 @@ export function chequeParaApi(c: ChequeDigitado): Record<string, string> {
 }
 
 /**
- * Os campos do cheque do fiado, todos opcionais. A recusa do servidor desta linha cai no campo `linhas` do
- * painel que usa este bloco, então aqui não há `error=`.
+ * Os campos do cheque do fiado, todos opcionais. A recusa do servidor dos dados do cheque cai no campo `check` do
+ * painel: o `<Field>` que envolve este bloco entrega o `id` e o `aria` dele, que vão para o PRIMEIRO campo (o foco
+ * do erro cai ali). Sem `<Field>` em volta, nada muda.
  */
 export function CamposDoCheque({
   idBase,
   valor,
   aoMudar,
+  id,
+  aria,
 }: {
   /** Distingue os blocos quando há mais de um cheque no mesmo painel. */
   idBase: string;
   valor: ChequeDigitado;
   aoMudar: (campo: keyof ChequeDigitado, novo: string) => void;
+  /** O `id` do `<Field>` que envolve o bloco: vai para o primeiro campo. */
+  id?: string;
+  /** Os atributos de acessibilidade do `<Field>` (`aria-invalid`, `aria-describedby`): vão para o primeiro campo. */
+  aria?: Record<string, unknown>;
 }) {
   const campo = (
     chave: keyof ChequeDigitado,
     rotulo: string,
     extra: { type?: string; inputMode?: "numeric"; mascara?: (v: string) => string; larga?: boolean; maxLength?: number } = {},
-  ) => (
+  ) => {
+    const primeiro = chave === "number";
+    const idDoCampo = primeiro && id ? id : `${idBase}-${chave}`;
+    return (
     <div className={extra.larga ? "space-y-1 sm:col-span-2" : "space-y-1"}>
-      <label htmlFor={`${idBase}-${chave}`} className="text-xs text-texto-secundario">
+      <label htmlFor={idDoCampo} className="text-xs text-texto-secundario">
         {rotulo}
       </label>
       <Input
-        id={`${idBase}-${chave}`}
+        id={idDoCampo}
+        {...(primeiro ? aria : {})}
         type={extra.type}
         inputMode={extra.inputMode}
         autoComplete="off"
@@ -86,7 +97,8 @@ export function CamposDoCheque({
         onChange={(e) => aoMudar(chave, extra.mascara ? extra.mascara(e.target.value) : e.target.value)}
       />
     </div>
-  );
+    );
+  };
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <p className="text-xs text-texto-secundario sm:col-span-2">

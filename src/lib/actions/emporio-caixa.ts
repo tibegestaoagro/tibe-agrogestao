@@ -1009,7 +1009,7 @@ type ChequeLido = {
 /**
  * Entrega 3 (C22, C23, Q413): os dados do cheque da linha. Tudo pode faltar (o cheque nasce "A completar"), mas o que
  * vem tem de ser válido. O emitente ausente grava nome vazio: nunca se copia o nome do cliente (C22). O campo da
- * recusa é `linhas`, o da linha de recebimento.
+ * recusa é `check`, o dos campos do cheque na tela.
  */
 function lerChequeDaLinha(c: ChequeDaLinha | null | undefined): ActionResult<ChequeLido> {
   const limpo = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -1017,7 +1017,7 @@ function lerChequeDaLinha(c: ChequeDaLinha | null | undefined): ActionResult<Che
   const numeroDoCheque = limpo(dado.number);
   const banco = limpo(dado.bank);
   const titular = limpo(dado.holder_name) ?? "";
-  const campo = (msg: string) => fail("VALIDATION_ERROR", msg, 422, "linhas");
+  const campo = (msg: string) => fail("VALIDATION_ERROR", msg, 422, "check");
   if (numeroDoCheque !== null && numeroDoCheque.length > 30) return campo("O número do cheque aceita até 30 caracteres.");
   if (banco !== null && banco.length > 60) return campo("O banco do cheque aceita até 60 caracteres.");
   if (titular.length > 120) return campo("O nome do titular do cheque aceita até 120 letras.");
