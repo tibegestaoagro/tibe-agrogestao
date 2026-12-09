@@ -352,9 +352,13 @@ async function comBanco() {
       check("nova vigência anterior ao início da linha: recusa 422", !rNvAnt.ok && rNvAnt.status === 422, j(rNvAnt));
 
       // linha usada por venda: precisa de loja com estoque (L5 faz a venda real; aqui, a Elo da L3 não tem estoque)
-      // Aproveita a L5: ver seção 6 (RATE_IN_USE). Aqui a arquivada com linha vigente:
+      // Aproveita a L5: ver seção 6 (RATE_IN_USE). Aqui a arquivada com linha vigente (Onda 7: a tabela antiga é só
+      // consulta e ninguém a encerra, então a taxa vigente não impede arquivar; só forma de pagamento ligada impede):
       const rArq = await kk("arquivarAdquirenteAction", admin, STONE_L3);
-      check("arquivar adquirente com linha vigente: 409 VALIDATION_ERROR", recusa(rArq, "VALIDATION_ERROR", undefined, 409) && /encerre/i.test(!rArq.ok ? rArq.message : ""), j(rArq));
+      check("arquivar adquirente com linha vigente e sem forma ligada: ok, com archived_at", rArq.ok && typeof dados(rArq)?.archived_at === "string", j(rArq));
+      // As seções seguintes usam a adquirente ativa: reativa.
+      const rRea = await kk("editarAdquirenteAction", admin, STONE_L3, { archived: false });
+      check("reativar a adquirente: ok", rRea.ok && dados(rRea)?.archived_at === null, j(rRea));
 
       // Q232: o Financeiro mantém as taxas (sem vínculo com loja); o Vendedor não
       const uFin = await prisma.user.create({
