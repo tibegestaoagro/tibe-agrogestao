@@ -205,8 +205,11 @@ confere("aba Vendeu, Pagou: abre com o título da seção", endereco().startswit
 confere("aba Vendeu, Pagou: mostra a regra '" + COMISSAO + "'", tem(COMISSAO), texto_principal(300))
 
 passo("1c. Gestor: o Caixa sem 'Saldo de cada lugar'; os endereços antigos")
-ir("/emporio/caixa")
+# Onda 6: o Caixa em abas. 'Saldo de cada lugar' fica na aba Contas e so quem cuida do dinheiro a ve; o Gestor
+# ve a aba Contas (as contas bancarias), entao a conferencia so discrimina se a aba Contas estiver aberta.
+ir("/emporio/caixa?aba=contas")
 confere("o Gestor abre o Caixa", endereco().startswith("/emporio/caixa") and not eh_404(), endereco())
+confere("a aba Contas carregou para o Gestor (aba marcada e 'Contas bancárias' na tela)", aba_atual("Abas do Caixa") == ["Contas"] and tem("Contas bancárias"), [abas("Abas do Caixa"), texto_principal(200)])
 confere("o Gestor NÃO vê 'Saldo de cada lugar'", not tem("Saldo de cada lugar"), texto_principal(200))
 ir("/emporio/financeiro/cobranca")
 confere("/emporio/financeiro/cobranca leva o Gestor ao Início (A receber o devolve)", endereco() == "/emporio", endereco())
