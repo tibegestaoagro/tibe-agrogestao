@@ -83,6 +83,8 @@ export const TENANT_SCOPED_MODELS = new Set<string>([
   "EmporioSupplier",
   "EmporioFranchisee",
   "EmporioFranchiseePayment",
+  "EmporioSeller",
+  "EmporioSellerPayment",
   "CashTransfer",
   "EmporioBankLimit",
   "CashCount",

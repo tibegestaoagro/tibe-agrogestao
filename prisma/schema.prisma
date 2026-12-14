@@ -288,6 +288,8 @@ enum CashMovementOrigin {
   implantacao
   /// Q304: pagamento do crédito ao franqueado.
   pagamento_franqueado
+  /// Q494: pagamento de comissão ao vendedor.
+  pagamento_comissao
   /// F3b (Q92 a Q94).
   transferencia
   conferencia
@@ -682,6 +684,8 @@ model Tenant {
   emporio_suppliers                     EmporioSupplier[]
   emporio_franchisees                   EmporioFranchisee[]
   emporio_franchisee_payments           EmporioFranchiseePayment[]
+  emporio_sellers                       EmporioSeller[]
+  emporio_seller_payments               EmporioSellerPayment[]
   cash_transfers                        CashTransfer[]
   emporio_bank_limits                   EmporioBankLimit[]
   cash_counts                           CashCount[]
@@ -783,6 +787,7 @@ model User {
   emporio_payment_requests       EmporioPaymentRequest[]
   tenant_feature_users           TenantFeatureUser[]      @relation("TenantFeatureUserUser")
   user_establishments            UserEstablishment[]
+  emporio_sellers                EmporioSeller[]
 
   @@index([tenant_id])
 }
@@ -887,6 +892,7 @@ model Establishment {
   cash_handovers            CashHandover[]
   manager_cash_movements    CashMovement[]                      @relation("ManagerPlace")
   franchisee_payments       EmporioFranchiseePayment[]
+  seller_payments           EmporioSellerPayment[]
   variable_expense_rules    VariableExpenseRule[]
   fixed_expense_splits      FixedExpenseSplit[]
   fixed_expense_occurrences FixedExpenseOccurrence[]
@@ -1319,6 +1325,7 @@ model BankAccount {
   payment_methods     EmporioPaymentMethod[]
   cash_movements      CashMovement[]
   franchisee_payments EmporioFranchiseePayment[]
+  seller_payments     EmporioSellerPayment[]
   bank_limits         EmporioBankLimit[]
   cash_handovers      CashHandover[]                @relation("CashHandoverBankAccount")
 
@@ -1397,6 +1404,12 @@ model EmporioSale {
   franchisee_id                  String?
   /// Q301 e Q302: crédito do franqueado nesta venda, rateado nos itens do impresso; fora de `net_amount`.
   franchisee_credit              Decimal                     @default(0) @db.Decimal(14, 2)
+  /// Onda C (Q491 a Q493): o vendedor do cadastro (`EmporioSeller`), opcional; nunca junto de franqueado.
+  seller_id                      String?
+  /// Q493: o percentual do vendedor no momento da venda (mudar o cadastro depois não mexe aqui).
+  seller_commission_pct          Decimal?                    @db.Decimal(5, 2)
+  /// Q493: `round2(net_amount x pct / 100)`, gravado ao fechar a venda.
+  seller_commission              Decimal                     @default(0) @db.Decimal(14, 2)
   /// Q248: balcão ou e-commerce.
   origin                         EmporioSaleOrigin           @default(balcao)
   /// Q249: a venda que esta substitui ao ser editada (a original é cancelada).
@@ -1408,7 +1421,8 @@ model EmporioSale {
   establishment     Establishment         @relation(fields: [establishment_id], references: [id], onDelete: Restrict)
   customer          EmporioCustomer?      @relation(fields: [customer_id], references: [id], onDelete: Restrict)
   franchisee        EmporioFranchisee?    @relation(fields: [franchisee_id], references: [id], onDelete: Restrict)
-  replaces          EmporioSale?          @relation("SaleReplacement", fields: [replaces_sale_id], references: [id], onDelete: Restrict)
+  seller            EmporioSeller?        @relation(fields: [seller_id], references: [id], onDelete: NoAction)
+  replaces          EmporioSale?        @relation("SaleReplacement", fields: [replaces_sale_id], references: [id], onDelete: Restrict)
   replaced_by       EmporioSale?          @relation("SaleReplacement")
   exchange_return   EmporioSaleReturn?    @relation("ExchangeSale", fields: [exchange_return_id], references: [id], onDelete: Restrict)
   cash_session      CashSession?          @relation(fields: [cash_session_id], references: [id], onDelete: Restrict)
@@ -1431,6 +1445,7 @@ model EmporioSale {
   @@index([tenant_id, establishment_id, sold_at])
   @@index([tenant_id, customer_id])
   @@index([tenant_id, seller_user_id, sold_at])
+  @@index([tenant_id, seller_id, sold_at])
   @@index([tenant_id, quote_id])
   @@index([tenant_id, franchisee_id])
 }
@@ -1486,6 +1501,8 @@ model EmporioQuote {
   /// Q309: o orçamento leva o franqueado e o crédito, e a venda faturada os herda.
   franchisee_id                  String?
   franchisee_credit              Decimal                     @default(0) @db.Decimal(14, 2)
+  /// Onda C (Q491, Q492): o vendedor do cadastro; a venda faturada o herda.
+  seller_id                      String?
   /// Q326: o frete cobrado do cliente, como o da venda (Q244): fora do `net_amount`, no total
   /// do orçado e no impresso; a venda faturada o herda.
   freight_amount                 Decimal                     @default(0) @db.Decimal(14, 2)
@@ -1496,6 +1513,7 @@ model EmporioQuote {
   establishment Establishment      @relation(fields: [establishment_id], references: [id], onDelete: Restrict)
   customer      EmporioCustomer    @relation(fields: [customer_id], references: [id], onDelete: Restrict)
   franchisee    EmporioFranchisee? @relation(fields: [franchisee_id], references: [id], onDelete: Restrict)
+  seller        EmporioSeller?     @relation(fields: [seller_id], references: [id], onDelete: NoAction)
   sale          EmporioSale?       @relation("QuoteInvoice", fields: [sale_id], references: [id], onDelete: SetNull)
   sales         EmporioSale[]      @relation("SaleFromQuote")
   items         EmporioQuoteItem[]
@@ -2471,7 +2489,9 @@ model EmporioSaleReturn {
   amount              Decimal           @db.Decimal(14, 2)
   /// Q379: a parte do crédito do franqueado que voltou com os itens (rateio do papel). `amount` segue sendo o valor dos itens; o cliente recebe `amount + franchisee_credit`.
   franchisee_credit   Decimal           @default(0) @db.Decimal(14, 2)
-  returned_at         DateTime
+  /// Q493: a parte da comissão do vendedor que voltou com os itens (proporção do que voltou).
+  seller_commission   Decimal           @default(0) @db.Decimal(14, 2)
+  returned_at        DateTime
   returned_by_user_id String?
   reason              String?
   created_at          DateTime          @default(now())
@@ -2527,6 +2547,8 @@ model CashMovement {
   financial_payment_id     String?
   /// Q304: o pagamento de crédito ao franqueado que gerou a saída.
   franchisee_payment_id    String?
+  /// Q494: o pagamento de comissão ao vendedor que gerou a saída.
+  seller_payment_id        String?
   /// F3b: a transferência, a conferência, o cheque compensado ou a parcela de
   /// cartão estornada que gerou o movimento.
   cash_transfer_id         String?
@@ -2563,6 +2585,7 @@ model CashMovement {
   sale_return           EmporioSaleReturn?        @relation(fields: [sale_return_id], references: [id], onDelete: Restrict)
   financial_payment     FinancialPayment?         @relation(fields: [financial_payment_id], references: [id], onDelete: SetNull)
   franchisee_payment    EmporioFranchiseePayment? @relation(fields: [franchisee_payment_id], references: [id], onDelete: Restrict)
+  seller_payment        EmporioSellerPayment?     @relation(fields: [seller_payment_id], references: [id], onDelete: NoAction)
   cash_transfer         CashTransfer?             @relation(fields: [cash_transfer_id], references: [id], onDelete: Restrict)
   cash_count            CashCount?                @relation(fields: [cash_count_id], references: [id], onDelete: Restrict)
   check                 EmporioCheck?             @relation(fields: [check_id], references: [id], onDelete: Restrict)
@@ -2583,6 +2606,7 @@ model CashMovement {
   @@index([tenant_id, cash_session_id])
   @@index([tenant_id, manager_establishment_id])
   @@index([tenant_id, franchisee_payment_id])
+  @@index([tenant_id, seller_payment_id])
 }
 
 enum EmporioStatementLineStatus {
@@ -4782,6 +4806,66 @@ model EmporioFranchiseePayment {
   @@unique([tenant_id, operation_key])
   @@index([tenant_id])
   @@index([tenant_id, franchisee_id])
+}
+
+/// Onda C (Q491): quem vende e ganha comissão. Pode ou não ser um usuário
+/// (`user_id`, no máximo um vendedor por usuário). O saldo nunca é gravado: é a
+/// soma de `seller_commission` das vendas ativas menos as devoluções e os
+/// `EmporioSellerPayment` ativos.
+model EmporioSeller {
+  id             String    @id @default(cuid())
+  tenant_id      String
+  name           String
+  phone          String?
+  document       String?
+  notes          String?
+  /// Opcional, de 0 a 100, até 2 casas. Sem ele a comissão é zero.
+  commission_pct Decimal?  @db.Decimal(5, 2)
+  user_id        String?
+  archived_at    DateTime?
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+
+  tenant   Tenant                 @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  user     User?                  @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  sales    EmporioSale[]
+  quotes   EmporioQuote[]
+  payments EmporioSellerPayment[]
+
+  @@unique([tenant_id, user_id])
+  @@index([tenant_id])
+}
+
+/// Q494: pagamento da comissão ao vendedor (sai do caixa ou da conta). Não gera
+/// conta a pagar. Cancelar carimba `canceled_at`; o movimento é estornado pela action.
+model EmporioSellerPayment {
+  id                  String    @id @default(cuid())
+  tenant_id           String
+  seller_id           String
+  amount              Decimal   @db.Decimal(14, 2)
+  paid_at             DateTime
+  establishment_id    String?
+  bank_account_id     String?
+  cash_register_id    String?
+  cash_session_id     String?
+  notes               String?
+  /// §23.2: repetir a chave devolve este pagamento, sem duplicar.
+  operation_key       String
+  created_by_user_id  String?
+  canceled_at         DateTime?
+  canceled_by_user_id String?
+  cancel_reason       String?
+  created_at          DateTime  @default(now())
+
+  tenant         Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  seller         EmporioSeller  @relation(fields: [seller_id], references: [id], onDelete: NoAction)
+  establishment  Establishment? @relation(fields: [establishment_id], references: [id], onDelete: NoAction)
+  bank_account   BankAccount?   @relation(fields: [bank_account_id], references: [id], onDelete: NoAction)
+  cash_movements CashMovement[]
+
+  @@unique([tenant_id, operation_key])
+  @@index([tenant_id])
+  @@index([tenant_id, seller_id])
 }
 
 enum EmporioSupplierKind {

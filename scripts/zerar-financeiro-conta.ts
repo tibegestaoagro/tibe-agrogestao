@@ -90,6 +90,7 @@ const SAI: Record<string, string> = {
   EmporioCreditAgreement: "true",
   EmporioCreditRelease: "true",
   EmporioFranchiseePayment: "true",
+  EmporioSellerPayment: "true",
   EmporioPurchase: "true",
   EmporioPurchaseItem: "true",
   SaleVariableExpense: "true",

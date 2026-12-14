@@ -1718,6 +1718,14 @@ async function apagarCenario(tenantId: string, executar: boolean) {
   const entregas = (await prisma.cashHandover.findMany({ where: { ...t, establishment_id: { in: lojas } }, select: { id: true } })).map((x) => x.id);
   // Entrega 3: o acordo de fiado (as parcelas têm `related_id` = acordo) e o pedido de pagamento.
   const acordos = (await prisma.emporioCreditAgreement.findMany({ where: { ...t, customer_id: { in: clientes } }, select: { id: true } })).map((x) => x.id);
+  // Onda C: os vendedores do cenário são os ligados aos usuários dele; o pagamento é deles, ou da loja ou da conta apagadas.
+  const vendedores = (await prisma.emporioSeller.findMany({ where: { ...t, user_id: { in: usuarios } }, select: { id: true } })).map((x) => x.id);
+  const pagamentosVendedor = (
+    await prisma.emporioSellerPayment.findMany({
+      where: { ...t, OR: [{ seller_id: { in: vendedores } }, { establishment_id: { in: lojas } }, { bank_account_id: { in: contas } }] },
+      select: { id: true },
+    })
+  ).map((x) => x.id);
   const relacionados = [...vendasIds, ...devolucoes, ...comprasIds, ...modelos, ...conferencias, ...producoes, ...entregas, ...acordos];
   const entradas = (
     await prisma.financialEntry.findMany({
@@ -1744,7 +1752,9 @@ async function apagarCenario(tenantId: string, executar: boolean) {
   await prisma.cardReceivable.deleteMany({ where: { sale_id: { in: vendasIds } } });
   await prisma.emporioCheck.deleteMany({ where: { OR: [{ sale_id: { in: vendasIds } }, { establishment_id: { in: lojas } }] } });
   // Entrega 2: "Com a gerência" é um terceiro lugar do dinheiro; o turno, o caixa e a entrega caem com a loja.
-  await prisma.cashMovement.deleteMany({ where: { ...t, OR: [{ establishment_id: { in: lojas } }, { manager_establishment_id: { in: lojas } }, { bank_account_id: { in: contas } }, { sale_id: { in: vendasIds } }] } });
+  await prisma.cashMovement.deleteMany({ where: { ...t, OR: [{ establishment_id: { in: lojas } }, { manager_establishment_id: { in: lojas } }, { bank_account_id: { in: contas } }, { sale_id: { in: vendasIds } }, { seller_payment_id: { in: pagamentosVendedor } }] } });
+  // Onda C: o pagamento de comissão aponta para loja e conta (NoAction), depois do movimento e antes de vendedor.
+  await prisma.emporioSellerPayment.deleteMany({ where: { id: { in: pagamentosVendedor } } });
   await prisma.cashTransfer.deleteMany({
     where: {
       ...t,
@@ -1772,6 +1782,8 @@ async function apagarCenario(tenantId: string, executar: boolean) {
   await prisma.cashSession.deleteMany({ where: { ...t, establishment_id: { in: lojas } } });
   // Depois das vendas (que apontam para ele) e antes de loja, contato e apresentação; os itens vão em cascata.
   await prisma.emporioQuote.deleteMany({ where: { id: { in: orcamentos } } });
+  // Onda C: depois das vendas e dos orçamentos que apontam para ele, e antes do usuário.
+  await prisma.emporioSeller.deleteMany({ where: { id: { in: vendedores } } });
   await prisma.stockTransferItem.deleteMany({ where: { transfer_id: { in: transfIds } } });
   await prisma.stockTransfer.deleteMany({ where: { id: { in: transfIds } } });
   await prisma.emporioPurchaseItem.deleteMany({ where: { purchase_id: { in: comprasIds } } });

@@ -57,6 +57,7 @@ export const ORIGEM_CAIXA_ROTULO: Record<string, string> = {
   devolucao: "Devolução",
   implantacao: "Saldo inicial",
   pagamento_franqueado: "Pagamento ao franqueado",
+  pagamento_comissao: "Pagamento de comissão",
   transferencia: "Transferência entre caixas",
   conferencia: "Ajuste de conferência",
   cheque_compensado: "Cheque compensado",
