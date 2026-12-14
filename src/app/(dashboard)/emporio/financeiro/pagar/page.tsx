@@ -50,8 +50,10 @@ export default async function FinanceiroPagarPage({
   const user = await requireFeaturePage("emporio");
   const { loja: lojaDaUrl = "", ver: verDaUrl, de: deDaUrl, ate: ateDaUrl, aba: abaDaUrl, centro: centroDaUrl = "", empresa: empresaDaUrl, quem: quemDaUrl } = await searchParams;
   const quem = (quemDaUrl ?? "").trim();
-  const aba = abaDoPagar(abaDaUrl);
-  const ver = verDoPagar(verDaUrl);
+  const abaDaTela = abaDoPagar(abaDaUrl);
+  // `?ver=pago` (links salvos, outras telas) abre a aba Pagas; dentro dela, o recorte é sempre o do Pago.
+  const aba = abaDaTela === "contas" && verDaUrl === "pago" ? "pagas" : abaDaTela;
+  const ver = aba === "pagas" ? "pago" : verDoPagar(verDaUrl);
   // Sem `de` e `ate` válidos, o período é Este mês (o Pago abre nele).
   const periodo = periodoDaUrl({ de: deDaUrl, ate: ateDaUrl }, hojeDeBrasilia());
   const db = await getTenantDb();
@@ -67,11 +69,11 @@ export default async function FinanceiroPagarPage({
   const lojasDaEmpresa = await lojasDaEmpresaDaUrl(db, empresa);
   // Empresa e loja juntas valem como interseção: a loja do topo que é de outra empresa não vale (o servidor a recusaria).
   // Só a aba Contas recorta por empresa: nas outras a loja do topo vale como está.
-  const lojaDeOutraEmpresa = aba === "contas" && !!(lojasDaEmpresa && lojaDoTopo && !lojasDaEmpresa.has(lojaDoTopo));
+  const lojaDeOutraEmpresa = (aba === "contas" || aba === "pagas") && !!(lojasDaEmpresa && lojaDoTopo && !lojasDaEmpresa.has(lojaDoTopo));
   const loja = lojaDeOutraEmpresa ? "" : lojaDoTopo;
   const filtroDeEmpresa = empresas.length > 1 && (
     <div className="space-y-2">
-      <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ aba: abaDaUrl, de: deDaUrl, ate: ateDaUrl, ver: verDaUrl, quem: verDaUrl === "pago" ? quem || undefined : undefined }} />
+      <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ aba: abaDaUrl, de: deDaUrl, ate: ateDaUrl, ver: verDaUrl, quem: ver === "pago" ? quem || undefined : undefined }} />
       {lojaDeOutraEmpresa && (
         <p className="text-sm text-texto-secundario">
           A loja escolhida no topo é de outra empresa, então esta tela mostra a empresa inteira. Troque a loja no topo para filtrar de novo.
@@ -93,6 +95,7 @@ export default async function FinanceiroPagarPage({
       atual={aba}
       abas={[
         { valor: "contas", rotulo: "Contas", href: hrefDaAba("contas") },
+        { valor: "pagas", rotulo: "Pagas", href: hrefDaAba("pagas") },
         { valor: "fixas", rotulo: "Despesas fixas", href: hrefDaAba("fixas") },
         { valor: "vendeu_pagou", rotulo: "Vendeu, Pagou", href: hrefDaAba("vendeu_pagou") },
       ]}
@@ -181,7 +184,7 @@ export default async function FinanceiroPagarPage({
   }
 
   // C172: a visão Arquivadas (`?ver=arquivadas`) troca a lista de pendentes pela das contas arquivadas.
-  const arquivadas = verDaUrl === "arquivadas";
+  const arquivadas = aba === "contas" && verDaUrl === "arquivadas";
   const hrefDeArquivadas = (valor: boolean) => {
     const q = new URLSearchParams();
     if (valor) q.set("ver", "arquivadas");
@@ -269,6 +272,7 @@ export default async function FinanceiroPagarPage({
             },
             {
               chave: "pago",
+              aba: "pagas",
               rotulo: "Pago no período",
               total: resumoRes.data.summary.paid.total,
               count: resumoRes.data.summary.paid.count,
@@ -285,10 +289,10 @@ export default async function FinanceiroPagarPage({
           ]}
         />
       )}
-      {!arquivadas && <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ ver: ver ?? undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined, quem: ver === "pago" ? quem || undefined : undefined }} />}
+      {!arquivadas && <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ aba: aba === "pagas" ? "pagas" : undefined, ver: aba === "pagas" ? undefined : ver ?? undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined, quem: ver === "pago" ? quem || undefined : undefined }} />}
       {centrosDoFiltro.length > 0 && <CentroFiltro centros={centrosDoFiltro} centro={centroDaUrl} />}
 
-      {!arquivadas && (
+      {!arquivadas && aba !== "pagas" && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-texto">Contas a pagar</h2>
           <div className="flex flex-wrap items-center gap-3">
@@ -329,7 +333,7 @@ export default async function FinanceiroPagarPage({
             diretos={pagosDiretos}
             podeEstornarDireto={pode(papel, "dinheiro")}
             caminho={CAMINHO}
-            preservar={{ ver: "pago", de: periodo.de, ate: periodo.ate, centro: centroDaUrl || undefined, empresa: empresa || undefined }}
+            preservar={{ aba: "pagas", de: periodo.de, ate: periodo.ate, centro: centroDaUrl || undefined, empresa: empresa || undefined }}
             quem={quem}
             totalFiltrado={resumoRes.data.paid_filtered_total}
           />

@@ -13,6 +13,8 @@ export type CartaoDaFaixa = {
   nota?: string;
   /** Vencido e Vencida pedem atenção quando há valor. */
   alerta?: boolean;
+  /** Quando o cartão leva a uma aba (Pagas, Recebidas) em vez de filtrar por `?ver=`. */
+  aba?: string;
 };
 
 /**
@@ -39,7 +41,7 @@ export function ResumoFaixa({
           return (
             <Link
               key={c.chave}
-              href={enderecoComPeriodo(caminho, { ...params, ver: c.chave }, params.de ?? "", params.ate ?? "")}
+              href={enderecoComPeriodo(caminho, { ...params, ...(c.aba ? { aba: c.aba, ver: undefined } : { ver: c.chave }) }, params.de ?? "", params.ate ?? "")}
               aria-current={selecionado ? "true" : undefined}
               className={cn(
                 "block rounded-lg border p-3 transition-colors hover:bg-superficie-afundada",

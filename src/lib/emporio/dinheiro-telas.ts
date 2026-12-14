@@ -6,13 +6,13 @@ import type { ContaAPagarView } from "@/lib/actions/emporio-despesas";
  * Sem React e sem servidor, para a suíte rodar sem banco.
  */
 
-export type AbaDoPagar = "contas" | "fixas" | "vendeu_pagou";
+export type AbaDoPagar = "contas" | "pagas" | "fixas" | "vendeu_pagou";
 export function abaDoPagar(aba?: string): AbaDoPagar {
-  return aba === "fixas" || aba === "vendeu_pagou" ? aba : "contas";
+  return aba === "pagas" || aba === "fixas" || aba === "vendeu_pagou" ? aba : "contas";
 }
 
-export type AbaDoReceber = "fiado" | "cheques" | "boletos" | "cartoes" | "vencidos";
-const ABAS_DO_RECEBER: readonly string[] = ["fiado", "cheques", "boletos", "cartoes", "vencidos"];
+export type AbaDoReceber = "fiado" | "cheques" | "boletos" | "cartoes" | "vencidos" | "recebidas";
+const ABAS_DO_RECEBER: readonly string[] = ["fiado", "cheques", "boletos", "cartoes", "vencidos", "recebidas"];
 /** O link "Ver os cheques" do Hoje (`?cheques=a_completar`) vale mais que a aba. */
 export function abaDoReceber(aba?: string, cheques?: string): AbaDoReceber {
   if (cheques === "a_completar") return "cheques";

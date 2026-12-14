@@ -278,7 +278,7 @@ export function ParteDeFiado() {
       <Tarefa
         paraQueServe="Desfazer um recebimento lançado por engano, ou só uma parte dele, sem apagar nada: a dívida volta para o cliente e o histórico fica inteiro."
         passos={[
-          <>Abra a ficha do cliente (em <strong>Fiado</strong> ou <strong>Clientes</strong>, clicando no nome; ou em <strong>Recebido no período</strong>, no A receber, clicando no nome do cliente) e desça até <strong>Recebimentos</strong>. Só o Dono, o Gerente geral e o Financeiro veem o botão <strong>Estornar</strong>, na linha de cada recebimento.</>,
+          <>Abra a ficha do cliente (em <strong>Fiado</strong> ou <strong>Clientes</strong>, clicando no nome; ou na aba <strong>Recebidas</strong>, no A receber, clicando no nome do cliente) e desça até <strong>Recebimentos</strong>. Só o Dono, o Gerente geral e o Financeiro veem o botão <strong>Estornar</strong>, na linha de cada recebimento.</>,
           <>No painel, <strong>Valor a estornar</strong> já vem com o que ainda pode voltar daquele recebimento. Para estornar só uma parte, digite um valor menor.</>,
           <>Escreva o <strong>Motivo</strong>: ele é obrigatório. Quem pode escolher a data do recebimento também escolhe a <strong>Data do estorno</strong>; os outros estornam hoje.</>,
           <>Clique em <strong>Estornar</strong>. O dinheiro sai de onde tinha entrado (a gaveta ou a conta do PIX), e a dívida do cliente volta no valor estornado. O recebimento original continua na lista, e ao lado dele entra uma linha <strong>Estorno de recebimento</strong>, com o motivo.</>,

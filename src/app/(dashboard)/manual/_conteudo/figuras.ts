@@ -189,7 +189,7 @@ export const FIGURAS: Figura[] = [
     marcas: [
       { numero: 1, alvo: "a lista de contas a pagar", texto: "A conta de uma compra aparece com o nome do fornecedor e a loja. Comissões do Vendeu, Pagou com o mesmo nome, loja e vencimento vêm juntas numa linha só." },
       { numero: 2, alvo: "o botão Pagar selecionadas", texto: "Marque as contas e escolha de onde sai o dinheiro. O Financeiro paga pela conta bancária." },
-      { numero: 3, alvo: "os cartões de resumo", texto: "Vencida, Vence hoje, A vencer e Pago no período. Toque num cartão para ver só aquelas contas; em Pago, a lista do que já saiu. O período do Pago se escolhe logo abaixo." },
+      { numero: 3, alvo: "os cartões de resumo", texto: "Vencida, Vence hoje, A vencer e Pago no período. Toque num cartão para ver só aquelas contas. O cartão Pago no período abre a aba Pagas, com a lista do que já saiu, e o período se escolhe logo abaixo." },
       { numero: 4, alvo: "a coluna Saldo", texto: "O que ainda falta pagar de cada conta, com a situação: Aberta (nada pago) ou Parcial (já pagou uma parte, e a linha diz quanto)." },
     ],
   },
@@ -1309,7 +1309,7 @@ export const FIGURAS: Figura[] = [
       { numero: 2, alvo: "o campo Valor", texto: "Digite com vírgula, como 250,00." },
       { numero: 3, alvo: "o campo Subcentro", texto: "Obrigatório. O lançamento nasce liquidado e fica fora do Resultado da Loja nesta versão." },
       { numero: 4, alvo: "o campo De onde sai o dinheiro", texto: "A gaveta da loja ou uma conta bancária. Saída de conta sem saldo pede confirmação, e a da gaveta sem dinheiro é recusada." },
-      { numero: 5, alvo: "o botão Lançar", texto: "Lança na hora. Para desfazer, use Estornar na lista Pago no período ou Recebido no período." },
+      { numero: 5, alvo: "o botão Lançar", texto: "Lança na hora. Para desfazer, use Estornar na aba Pagas (A pagar) ou na aba Recebidas (A receber)." },
     ],
   },
 ];

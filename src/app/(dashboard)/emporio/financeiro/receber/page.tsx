@@ -71,8 +71,12 @@ export default async function FinanceiroReceberPage({
   // C73: o A receber por título é a vista padrão do Fiado; `?modo=cliente` traz a por cliente.
   const modo = modoDaUrl === "cliente" ? "cliente" : "titulo";
   const situacao = SITUACOES_DO_CHEQUE.find((s) => s.valor === situacaoDaUrl)?.valor ?? "";
-  const ver = verDoReceber(verDaUrl);
-  const aba = abaDoReceber(abaDaUrl, chequesDaUrl);
+  const abaDaTela = abaDoReceber(abaDaUrl, chequesDaUrl);
+  // `?ver=recebido` (links salvos, outras telas) abre a aba Recebidas; dentro dela, o recorte é sempre o do Recebido.
+  const aba = verDaUrl === "recebido" ? "recebidas" : abaDaTela;
+  const ver = aba === "recebidas" ? "recebido" : verDoReceber(verDaUrl);
+  // Os links das outras abas nunca levam o `?ver=recebido`: ele as mandaria de volta para Recebidas.
+  const verDosLinks = ver === "recebido" ? null : ver;
   const faixa = (FAIXAS_DE_COBRANCA as readonly string[]).includes(faixaDaUrl) ? (faixaDaUrl as FaixaDeCobranca) : "";
   // Filtro próprio (não é um valor do ?ver=): a faixa, o fiado e os cartões ficam como estão.
   const soACompletar = chequesDaUrl === "a_completar";
@@ -185,7 +189,7 @@ export default async function FinanceiroReceberPage({
   function hrefDaAntecipacao(n: number): string {
     const p = new URLSearchParams({ aba: "cartoes" });
     if (empresa) p.set("empresa", empresa);
-    if (ver) p.set("ver", ver);
+    if (verDosLinks) p.set("ver", verDosLinks);
     if (deDaUrl) p.set("de", deDaUrl);
     if (ateDaUrl) p.set("ate", ateDaUrl);
     if (n > 1) p.set("pagina_ant", String(n));
@@ -212,7 +216,7 @@ export default async function FinanceiroReceberPage({
     const q = new URLSearchParams();
     if (valor !== "fiado") q.set("aba", valor);
     if (empresa) q.set("empresa", empresa);
-    if (ver) q.set("ver", ver);
+    if (verDosLinks && valor !== "recebidas") q.set("ver", verDosLinks);
     if (deDaUrl) q.set("de", deDaUrl);
     if (ateDaUrl) q.set("ate", ateDaUrl);
     if (modo === "cliente") q.set("modo", "cliente");
@@ -223,7 +227,7 @@ export default async function FinanceiroReceberPage({
   const hrefDoModo = (valor: "titulo" | "cliente") => {
     const q = new URLSearchParams();
     if (empresa) q.set("empresa", empresa);
-    if (ver) q.set("ver", ver);
+    if (verDosLinks) q.set("ver", verDosLinks);
     if (deDaUrl) q.set("de", deDaUrl);
     if (ateDaUrl) q.set("ate", ateDaUrl);
     if (valor === "cliente") q.set("modo", "cliente");
@@ -242,6 +246,7 @@ export default async function FinanceiroReceberPage({
         { valor: "boletos", rotulo: tituloDaAba("boletos", "Boletos"), href: hrefDaAba("boletos") },
         { valor: "cartoes", rotulo: tituloDaAba("cartoes", "Cartões"), href: hrefDaAba("cartoes") },
         { valor: "vencidos", rotulo: tituloDaAba("vencidos", "Vencidos"), href: hrefDaAba("vencidos") },
+        { valor: "recebidas", rotulo: "Recebidas", href: hrefDaAba("recebidas") },
       ]}
     />
   );
@@ -268,7 +273,7 @@ export default async function FinanceiroReceberPage({
             empresas={empresas}
             empresa={empresa}
             caminho={CAMINHO}
-            preservar={{ aba: abaParam, ver: ver ?? undefined, de: deDaUrl, ate: ateDaUrl, modo: modo === "cliente" ? "cliente" : undefined, quem: ver === "recebido" ? quem || undefined : undefined }}
+            preservar={{ aba: abaParam, ver: verDosLinks ?? undefined, de: deDaUrl, ate: ateDaUrl, modo: modo === "cliente" ? "cliente" : undefined, quem: ver === "recebido" ? quem || undefined : undefined }}
           />
           {lojaDeOutraEmpresa && (
             <p className="text-sm text-texto-secundario">
@@ -281,13 +286,14 @@ export default async function FinanceiroReceberPage({
         <ResumoFaixa
           ativo={ver}
           caminho={CAMINHO}
-          params={{ aba: abaParam, faixa: faixa || undefined, de: periodo.de, ate: periodo.ate, modo: modo === "cliente" ? "cliente" : undefined, empresa: empresa || undefined }}
+          params={{ aba: aba === "recebidas" ? undefined : abaParam, faixa: faixa || undefined, de: periodo.de, ate: periodo.ate, modo: modo === "cliente" ? "cliente" : undefined, empresa: empresa || undefined }}
           cartoes={[
             { chave: "vencido", rotulo: "Vencido", ...dadosRes.data.summary.overdue, alerta: true },
             { chave: "hoje", rotulo: "Vence hoje", ...dadosRes.data.summary.due_today },
             { chave: "a_vencer", rotulo: "A vencer", ...dadosRes.data.summary.upcoming },
             {
               chave: "recebido",
+              aba: "recebidas",
               rotulo: "Recebido no período",
               total: dadosRes.data.summary.received.total,
               count: dadosRes.data.summary.received.count,
@@ -306,26 +312,26 @@ export default async function FinanceiroReceberPage({
           ]}
         />
       )}
-      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ aba: abaParam, ver: ver ?? undefined, faixa: faixa || undefined, modo: modo === "cliente" ? "cliente" : undefined, empresa: empresa || undefined, quem: ver === "recebido" ? quem || undefined : undefined }} />
+      <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ aba: abaParam, ver: verDosLinks ?? undefined, faixa: faixa || undefined, modo: modo === "cliente" ? "cliente" : undefined, empresa: empresa || undefined, quem: ver === "recebido" ? quem || undefined : undefined }} />
 
       {!dadosRes.ok ? (
         <EmptyState titulo="Não foi possível ler o que receber">{dadosRes.message}</EmptyState>
-      ) : ver === "recebido" ? (
-        <RecebidosLista
-          itens={dadosRes.data.received_items}
-          encontros={dadosRes.data.offset_items}
-          padraoId={padraoId}
-          podeEstornarDireto={pode(papel, "dinheiro")}
-          periodo={`De ${dataBr(periodo.de)} a ${dataBr(periodo.ate)}.`}
-          caminho={CAMINHO}
-          preservar={{ ver: "recebido", de: periodo.de, ate: periodo.ate, empresa: empresa || undefined }}
-          quem={quem}
-          totalFiltrado={dadosRes.data.received_filtered_total}
-        />
       ) : (
         <>
           {abas}
-          {aba === "vencidos" ? (
+          {aba === "recebidas" ? (
+            <RecebidosLista
+              itens={dadosRes.data.received_items}
+              encontros={dadosRes.data.offset_items}
+              padraoId={padraoId}
+              podeEstornarDireto={pode(papel, "dinheiro")}
+              periodo={`De ${dataBr(periodo.de)} a ${dataBr(periodo.ate)}.`}
+              caminho={CAMINHO}
+              preservar={{ aba: "recebidas", de: periodo.de, ate: periodo.ate, empresa: empresa || undefined }}
+              quem={quem}
+              totalFiltrado={dadosRes.data.received_filtered_total}
+            />
+          ) : aba === "vencidos" ? (
             <div className="space-y-4">
               <FaixaFiltro faixa={faixa} ver={ver ?? ""} de={deDaUrl ?? ""} ate={ateDaUrl ?? ""} empresa={empresa} />
               {cobrancaRes.ok ? (
@@ -337,7 +343,7 @@ export default async function FinanceiroReceberPage({
           ) : (
         <FinanceiroReceber
           aba={aba}
-          ver={ver}
+          ver={verDosLinks}
           soACompletar={soACompletar}
           loja={loja}
           empresa={empresa}
