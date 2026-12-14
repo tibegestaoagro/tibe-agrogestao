@@ -92,8 +92,5 @@ next-env.d.ts
 # Quadros brutos dos GIFs do manual (scripts/navegador/manual-gifs.py): so os GIFs montados sao versionados
 /.cache/manual-gifs/
 
-# Pacote publico de autoridades da ICP-Brasil (ITI): so certificados publicos, versionado de proposito
-!/src/lib/emporio/nfe/icp-brasil.pem
-
 # Raiz e intermediária de TESTE da NF-e (testes e roteiro escrevem, so fora de producao): nunca versionar
 /.tibe-icp-teste.pem

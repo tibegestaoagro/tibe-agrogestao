@@ -2,86 +2,115 @@ import { X509Certificate } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fail, ok, type ActionResult } from "@/lib/actions/types";
+import { PACOTE_ICP_BRASIL } from "./icp-brasil";
 
 /**
  * Quem assinou a nota: o certificado precisa fechar cadeia com o pacote público da
- * ICP-Brasil (arquivo versionado, nenhuma busca pela rede), valer na data da emissão
- * e ser da mesma empresa (raiz de 8 caracteres do CNPJ) do emitente.
+ * ICP-Brasil (texto versionado dentro do código, nenhuma busca pela rede), valer na
+ * data da emissão e ser da mesma empresa (raiz de 8 caracteres do CNPJ) do emitente.
  */
 
-const ARQUIVO_PACOTE = "src/lib/emporio/nfe/icp-brasil.pem";
 const ARQUIVO_TESTE = ".tibe-icp-teste.pem";
 const MAX_NIVEIS = 6;
 
 let pacoteEmCache: X509Certificate[] | null = null;
 
-function lerPem(arquivo: string): X509Certificate[] {
-  const texto = readFileSync(arquivo, "utf8");
+function lerPem(texto: string): X509Certificate[] {
   const blocos = texto.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? [];
   return blocos.map((b) => new X509Certificate(b));
 }
 
 /**
- * O pacote real fica em cache; o arquivo de teste (só fora de produção) é relido a
- * cada chamada, porque o roteiro o troca com o servidor de pé.
+ * O pacote real vem da constante gerada por `npm run icp:atualizar` (sem leitura de disco,
+ * para ir junto no bundle) e fica em cache; o arquivo de teste (só fora de produção) é
+ * relido a cada chamada, porque o roteiro o troca com o servidor de pé.
  */
 export function carregarPacoteIcp(): X509Certificate[] {
-  if (!pacoteEmCache) pacoteEmCache = lerPem(path.join(process.cwd(), ARQUIVO_PACOTE));
+  if (!pacoteEmCache) pacoteEmCache = lerPem(PACOTE_ICP_BRASIL);
   if (process.env.NODE_ENV === "production") return pacoteEmCache;
   const teste = path.join(process.cwd(), ARQUIVO_TESTE);
-  return existsSync(teste) ? [...pacoteEmCache, ...lerPem(teste)] : pacoteEmCache;
+  return existsSync(teste) ? [...pacoteEmCache, ...lerPem(readFileSync(teste, "utf8"))] : pacoteEmCache;
 }
 
 // ---------------------------------------------------------------------------
 // CNPJ dentro do certificado
 // ---------------------------------------------------------------------------
 
-const OID_SAN = Buffer.from([0x06, 0x03, 0x55, 0x1d, 0x11]);
-const OID_CNPJ_ICP = Buffer.from([0x06, 0x05, 0x60, 0x4c, 0x01, 0x03, 0x03]);
+const OID_SAN = Buffer.from([0x55, 0x1d, 0x11]); // 2.5.29.17
+const OID_CNPJ_ICP = Buffer.from([0x60, 0x4c, 0x01, 0x03, 0x03]); // 2.16.76.1.3.3
 
-/** Lê um comprimento DER a partir de `pos`; devolve o valor e quantos bytes ele ocupou. */
-function comprimentoDer(b: Buffer, pos: number): { len: number; bytes: number } | null {
-  const primeiro = b[pos];
-  if (primeiro === undefined) return null;
-  if (primeiro < 0x80) return { len: primeiro, bytes: 1 };
-  const n = primeiro & 0x7f;
-  if (n < 1 || n > 3 || pos + n >= b.length) return null;
-  let len = 0;
-  for (let i = 1; i <= n; i += 1) len = len * 256 + b[pos + i];
-  return { len, bytes: 1 + n };
+type Tlv = { tag: number; ini: number; fim: number };
+
+/** Um TLV DER em `pos`, dentro de [pos, limite). */
+function tlv(b: Buffer, pos: number, limite: number): Tlv | null {
+  if (pos + 2 > limite) return null;
+  const tag = b[pos];
+  const primeiro = b[pos + 1];
+  let len = primeiro;
+  let cab = 2;
+  if (primeiro >= 0x80) {
+    const n = primeiro & 0x7f;
+    if (n < 1 || n > 3 || pos + 2 + n > limite) return null;
+    len = 0;
+    for (let i = 0; i < n; i += 1) len = len * 256 + b[pos + 2 + i];
+    cab = 2 + n;
+  }
+  const ini = pos + cab;
+  const fim = ini + len;
+  return fim > limite ? null : { tag, ini, fim };
 }
 
-/** O primeiro texto (TLV) a partir de `pos`, entrando em marcas de contexto e sequências. */
-function textoDer(b: Buffer, pos: number): string | null {
-  for (let nivel = 0; nivel < 4; nivel += 1) {
-    const tag = b[pos];
-    const c = comprimentoDer(b, pos + 1);
-    if (tag === undefined || !c) return null;
-    const ini = pos + 1 + c.bytes;
-    if (ini + c.len > b.length) return null;
-    // OCTET STRING, UTF8String, PrintableString, IA5String
-    if (tag === 0x04 || tag === 0x0c || tag === 0x13 || tag === 0x16) return b.subarray(ini, ini + c.len).toString("latin1");
-    if (tag === 0xa0 || tag === 0x30) {
-      pos = ini;
-      continue;
-    }
-    return null;
+function filhosDer(b: Buffer, pai: Tlv): Tlv[] {
+  const out: Tlv[] = [];
+  for (let pos = pai.ini; pos < pai.fim; ) {
+    const t = tlv(b, pos, pai.fim);
+    if (!t) return out;
+    out.push(t);
+    pos = t.fim;
+  }
+  return out;
+}
+
+/** O valor (OCTET STRING) da extensão SubjectAltName, achada pela estrutura do certificado. */
+function valorDoSan(b: Buffer): Tlv | null {
+  const cert = tlv(b, 0, b.length);
+  if (!cert) return null;
+  const tbs = filhosDer(b, cert)[0];
+  if (!tbs) return null;
+  const exts = filhosDer(b, tbs).find((t) => t.tag === 0xa3);
+  const lista = exts ? filhosDer(b, exts)[0] : null;
+  if (!lista) return null;
+  for (const ext of filhosDer(b, lista)) {
+    const [oid, ...resto] = filhosDer(b, ext);
+    if (oid?.tag !== 0x06 || !b.subarray(oid.ini, oid.fim).equals(OID_SAN)) continue;
+    const valor = resto.find((t) => t.tag === 0x04);
+    return valor ?? null;
   }
   return null;
 }
 
+/**
+ * Se o otherName 2.16.76.1.3.3 existe no SubjectAltName, o resultado vem SÓ dele (valor
+ * ilegível dá null, nunca cai no CN). O CN `NOME:<14>` só vale quando esse OID não existe.
+ */
 export function cnpjDoCertificado(cert: X509Certificate): string | null {
   const raw = cert.raw;
-  const san = raw.indexOf(OID_SAN);
-  if (san >= 0) {
-    const idx = raw.indexOf(OID_CNPJ_ICP, san);
-    if (idx >= 0) {
-      const t = textoDer(raw, idx + OID_CNPJ_ICP.length);
-      if (t && /^[0-9A-Za-z]{14}$/.test(t.trim())) return t.trim().toUpperCase();
+  const san = valorDoSan(raw);
+  if (san) {
+    const nomes = tlv(raw, san.ini, san.fim);
+    for (const nome of nomes ? filhosDer(raw, nomes) : []) {
+      if (nome.tag !== 0xa0) continue;
+      const [oid, valor] = filhosDer(raw, nome);
+      if (oid?.tag !== 0x06 || !raw.subarray(oid.ini, oid.fim).equals(OID_CNPJ_ICP)) continue;
+      const interno = valor && valor.tag === 0xa0 ? filhosDer(raw, valor)[0] : null;
+      // OCTET STRING, UTF8String, PrintableString, IA5String
+      if (!interno || ![0x04, 0x0c, 0x13, 0x16].includes(interno.tag)) return null;
+      const texto = raw.subarray(interno.ini, interno.fim).toString("latin1");
+      return /^[0-9A-Z]{14}$/.test(texto) ? texto : null;
     }
   }
-  const cn = /^CN=.*:([0-9A-Za-z]{14})\s*$/m.exec(cert.subject);
-  return cn ? cn[1].toUpperCase() : null;
+  const cn = /^CN=.*:([0-9A-Z]{14})\s*$/m.exec(cert.subject);
+  return cn ? cn[1] : null;
 }
 
 // ---------------------------------------------------------------------------

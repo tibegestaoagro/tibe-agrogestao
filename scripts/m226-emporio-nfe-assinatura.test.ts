@@ -160,6 +160,16 @@ async function main() {
       check("otherName 2.16.76.1.3.3 do emitente", cnpjDoCertificado(new X509Certificate(pki.emitente.certPem)) === EMIT);
       check("otherName da outra empresa", cnpjDoCertificado(new X509Certificate(pki.outraEmpresa.certPem)) === OUTRO);
       check("certificado sem CNPJ (a raiz) dá null", cnpjDoCertificado(new X509Certificate(pki.raizPem)) === null);
+
+      instalarPkiDeTeste(pki);
+      // (a) otherName com o CNPJ do emitente e CN terminando em outro CNPJ: vale o otherName.
+      check("otherName=A e CN=...:B dá A", cnpjDoCertificado(new X509Certificate(pki.otherNameVence.certPem)) === EMIT);
+      const a = ler(nota(pki.otherNameVence));
+      check("lerNfe aceita a nota do emitente A assinada com ele", a.ok, codigo(a));
+      // (b) otherName ilegível (5 caracteres) e CN com o CNPJ do emitente: nunca cai no CN.
+      check("otherName ilegível e CN=...:B dá null", cnpjDoCertificado(new X509Certificate(pki.otherNameIlegivel.certPem)) === null);
+      const b = ler(nota(pki.otherNameIlegivel));
+      check("lerNfe da nota do emitente B assinada com ele: NFE_CERTIFICADO_OUTRO", codigo(b) === "NFE_CERTIFICADO_OUTRO", codigo(b));
     }
   } finally {
     desinstalarPkiDeTeste();

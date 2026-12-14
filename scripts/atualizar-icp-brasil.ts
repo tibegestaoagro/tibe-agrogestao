@@ -1,6 +1,6 @@
 /**
  * Baixa o pacote público de certificados das autoridades da ICP-Brasil (ITI) e
- * regrava `src/lib/emporio/nfe/icp-brasil.pem`, dizendo quantos entraram, saíram e ficaram.
+ * regrava `src/lib/emporio/nfe/icp-brasil.ts` (constante com o PEM inteiro), dizendo quantos entraram, saíram e ficaram.
  * Roda: `npm run icp:atualizar`. É o único lugar que fala com a rede: a importação da
  * nota lê só o arquivo.
  */
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const URL_PACOTE = "https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip";
-const DESTINO = path.join(process.cwd(), "src/lib/emporio/nfe/icp-brasil.pem");
+const DESTINO = path.join(process.cwd(), "src/lib/emporio/nfe/icp-brasil.ts");
 const LIMITE_ZIP = 20 * 1024 * 1024;
 
 function arquivosDe(dir: string): string[] {
@@ -92,8 +92,13 @@ async function main() {
 
     const ordenados = [...novos.values()].sort((a, b) => a.subject.localeCompare(b.subject) || a.fingerprint256.localeCompare(b.fingerprint256));
     const pem = ordenados.map((c) => c.toString().trim()).join("\n\n") + "\n";
-    writeFileSync(DESTINO, pem);
-    console.log(`icp-brasil.pem: ${ordenados.length} certificados (entraram ${entraram}, saíram ${sairam}, ficaram ${ficaram}).`);
+    const fonte =
+      "// GERADO por `npm run icp:atualizar` (scripts/atualizar-icp-brasil.ts): não edite à mão.\n" +
+      "// Pacote público de autoridades da ICP-Brasil (ITI). Fica no código, e não num arquivo lido do\n" +
+      "// disco, para ir junto no bundle da Vercel.\n" +
+      `export const PACOTE_ICP_BRASIL = \`${pem}\`;\n`;
+    writeFileSync(DESTINO, fonte);
+    console.log(`icp-brasil.ts: ${ordenados.length} certificados (entraram ${entraram}, saíram ${sairam}, ficaram ${ficaram}).`);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

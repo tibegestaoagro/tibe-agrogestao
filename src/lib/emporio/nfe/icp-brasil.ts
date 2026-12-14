@@ -1,4 +1,7 @@
------BEGIN CERTIFICATE-----
+// GERADO por `npm run icp:atualizar` (scripts/atualizar-icp-brasil.ts): não edite à mão.
+// Pacote público de autoridades da ICP-Brasil (ITI). Fica no código, e não num arquivo lido do
+// disco, para ir junto no bundle da Vercel.
+export const PACOTE_ICP_BRASIL = `-----BEGIN CERTIFICATE-----
 MIIIYTCCBkmgAwIBAgIIOZPfV2PKjp8wDQYJKoZIhvcNAQENBQAwgY8xCzAJBgNV
 BAYTAkJSMRMwEQYDVQQKDApJQ1AtQnJhc2lsMTQwMgYDVQQLDCtBdXRvcmlkYWRl
 IENlcnRpZmljYWRvcmEgUmFpeiBCcmFzaWxlaXJhIHY1MTUwMwYDVQQDDCxTRVJB
@@ -7743,3 +7746,4 @@ vBZieQfp253hnXb+H1hIbXLhALLJd8jUM8tSXV2QGf1E+HxWlA1EW0r9IU7sKgqA
 4qITozrW3eEGcDuxgsrit/8f8P1KwbW5N8tR7SMdedQbMFnwNRTLryyuxFtuTBT4
 0UY=
 -----END CERTIFICATE-----
+`;

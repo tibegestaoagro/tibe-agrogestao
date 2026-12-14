@@ -171,6 +171,10 @@ export type Pki = {
   outraEmpresa: Folha;
   /** do emitente, mas emitida por uma autoridade que não está no pacote */
   foraDoPacote: Folha;
+  /** otherName com o CNPJ do emitente e CN terminando em outro CNPJ (o do otherName vale) */
+  otherNameVence: Folha;
+  /** otherName com valor ilegível (5 caracteres) e CN terminando no CNPJ do emitente (não pode cair no CN) */
+  otherNameIlegivel: Folha;
   /** o `issuer` da folha do emitente (o que lerNfe devolve em certificado_emissor) */
   emissorIntermediaria: string;
 };
@@ -261,11 +265,12 @@ function autoridadeIntermediaria(raiz: Autoridade, dir: string, cn: string): Aut
   return { dir, certPath, keyPath };
 }
 
-function folha(ca: Autoridade, nome: string, cnpj: string, inicio: string, fim: string): Folha {
+/** `cnpj` vai no otherName; `cnNoCn` (se dado) vai no fim do CN no lugar dele. */
+function folha(ca: Autoridade, nome: string, cnpj: string, inicio: string, fim: string, cnNoCn?: string): Folha {
   const e = emitir(
     ca,
     nome,
-    `EMPRESA DE TESTE ${nome}:${cnpj}`,
+    `EMPRESA DE TESTE ${nome}:${cnNoCn ?? cnpj}`,
     ["basicConstraints=CA:FALSE", "keyUsage=digitalSignature,nonRepudiation", `subjectAltName=otherName:2.16.76.1.3.3;PRINTABLESTRING:${cnpj}`],
     inicio,
     fim,
@@ -284,13 +289,15 @@ export function criarPkiDeTeste(cnpjEmitente: string, cnpjOutraEmpresa: string):
   const vencida = folha(inter, "vencida", cnpjEmitente, "20200101000000Z", "20210101000000Z");
   const outraEmpresa = folha(inter, "outra", cnpjOutraEmpresa, "20250101000000Z", "20350101000000Z");
   const foraDoPacote = folha(externa, "fora", cnpjEmitente, "20250101000000Z", "20350101000000Z");
+  const otherNameVence = folha(inter, "vence", cnpjEmitente, "20250101000000Z", "20350101000000Z", cnpjOutraEmpresa);
+  const otherNameIlegivel = folha(inter, "ilegivel", "ABC12", "20250101000000Z", "20350101000000Z", cnpjEmitente);
 
   const interPem = readFileSync(inter.certPath, "utf8");
   const emissorIntermediaria = execFileSync("openssl", ["x509", "-in", inter.certPath, "-noout", "-subject", "-nameopt", "RFC2253"], { stdio: "pipe" })
     .toString()
     .replace(/^subject=\s*/, "")
     .trim();
-  return { dir, raizPem: readFileSync(raiz.certPath, "utf8"), intermediariaPem: interPem, emitente, vencida, outraEmpresa, foraDoPacote, emissorIntermediaria };
+  return { dir, raizPem: readFileSync(raiz.certPath, "utf8"), intermediariaPem: interPem, emitente, vencida, outraEmpresa, foraDoPacote, otherNameVence, otherNameIlegivel, emissorIntermediaria };
 }
 
 export function limparPkiDeTeste(pki: Pki): void {
