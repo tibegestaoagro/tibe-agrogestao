@@ -418,6 +418,28 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.60 Empório, saldo projetado e insumo (Onda A de 14/12): o que ficou para depois
+
+Triados em 14/12/2026. Plano
+`2026-12-14-emporio-onda-a-saldo-projetado-e-insumo.md` (Q480, Q486, Q487),
+branch `emporio-notas-e-saldo-projetado`, `16cd0137..11bae051`. Juiz Sonnet
+8/10, onda única de correção revisada limpa, `test:all` 224/227.
+
+- **Suíte com data vencida:** a `m70` (recebimento pelo WhatsApp) digita
+  "10/12/2026" como data futura (linha 806) e, desde 11/12, recebe "Essa data
+  já passou". A branch não mexe nela. Trocar as datas fixas por datas
+  relativas a hoje.
+- **`m155`:** falha igual antes da onda (dívida 5.52).
+- **Código:** o bloco do `Field` de insumo se repete em dois formulários
+  (`produto-novo-form.tsx` e `dados-comerciais-form.tsx`); a consulta do
+  `manter` roda com `in` vazio quando não há o que manter.
+- **Roteiro:** a conferência da etiqueta "Insumo" no `emporio-onda-a` pega
+  qualquer folha com esse texto exato fora de tabela e rótulo; hoje só a
+  Badge o tem.
+- **Não visto por olho humano:** a faixa "Daqui para frente" e o selo
+  "Agendado" no celular e no tema escuro, os interruptores de insumo e de só
+  para compra no celular, e as páginas novas do Manual.
+
 ### 5.59 Empório, ajustes do financeiro: o juiz final da frente
 
 Triados em 09/12/2026. Juiz Opus 5.5 sobre `c4154836^..89d97330` (as seis
