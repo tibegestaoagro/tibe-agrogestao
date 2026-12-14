@@ -483,6 +483,29 @@ ROLLBACK antes do push.
   teste de olho humano (nunca para a suíte).
 - Dizer quais insumos marcar além da etiqueta.
 - Dizer se compram de produtor rural com NF-e emitida por CPF (a B1 recusa).
+  Respondido em 14/12: **sim** (Q497).
+- Mandar 1 XML real de compra de produtor rural emitida por CPF, fora do git.
+
+**Prova com XML real (14/12/2026).** Dois XML da Agromax, fora do git, em
+`docs/financeiro-emporio-14122026/xmls/`. O primeiro passou em todas as
+travas. O segundo passou em tudo até o certificado e foi recusado nele: quem
+assinou foi "www.fsist.com.br (SEM VALIDADE JURÍDICA)", com certificado
+vencido em 2023. É uma cópia baixada de um site que troca a assinatura do
+fornecedor pela dele; não é o XML original.
+
+**Q496 (XML baixado de site).** Continua recusado, mas com aviso claro, e
+não com "Avise o suporte": quando a folha do certificado não fecha cadeia na
+ICP-Brasil, a recusa diz que o XML não traz a assinatura original do
+fornecedor e pede o XML ao fornecedor. **(chamada)** o código da recusa e o
+texto exato ficam com o construtor; o "Avise o suporte" fica só para o
+certificado ilegível.
+
+**Q497 (produtor rural por CPF).** A nota de emitente CPF passa a ser aceita.
+A regra da §6.4 para esse caso (certificado e-CPF do próprio produtor, com o
+mesmo CPF, ou o certificado da Secretaria da Fazenda na nota avulsa) espera
+um XML real de produtor rural. Entra na B1 antes do merge dela, junto com a
+Q496. A chave de acesso de emitente CPF traz o CPF nas posições do CNPJ,
+completado com zeros à esquerda.
 
 ## 11. Onda C: vendedor, comissão e crédito do franqueado
 
