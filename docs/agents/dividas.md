@@ -418,6 +418,47 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.62 Empório, vendedor com comissão (Onda C de 14/12): o que ficou para depois
+
+Triados em 14/12/2026. Plano
+`2026-12-14-emporio-onda-c-vendedor-e-comissao.md` (Q490 a Q495), branch
+`emporio-onda-c-comissao`, `00cbb16d..` o commit do handoff. Juiz Sonnet
+8/10, onda única de correção revisada limpa (15 de 15), `test:all` 227/230
+(`m70` e `m155` como na 5.60; `m136` contava 32 partes do Manual e foi
+corrigida para 33).
+
+- **Cadastro:** a migração liga vendedor só a quem já é usuário numa conta com
+  o Empório ligado (`TenantFeature`); usuário criado depois vende sem vendedor
+  até alguém ligar pela tela de Vendedores (não há vendedor automático ao
+  convidar). O pagamento do vendedor não tem FK para caixa, turno e usuários.
+- **Pagar e cancelar:** cancelar mapeia qualquer recusa do turno para
+  `CASH_SESSION_CLOSED`; pagamento sem movimento de saída vira erro 500 sem
+  teste; `amount` com mais de 2 casas é arredondado em silêncio (igual ao
+  franqueado); o saldo da lista é lido fora de transação (só exibição).
+  Cancelar pagamento de franqueado continua não existindo (§11.4).
+- **Venda:** ao faturar orçamento COM vendedor, o `seller_id` do corpo é
+  ignorado; com orçamento SEM vendedor, o do corpo vale, mas o texto de
+  `/docs/api` diz que é sempre ignorado. A ficha e a lista não mostram quem
+  lançou quando não há vendedor.
+- **Resultado:** a margem por produto e a lista de venda com margem negativa
+  não descontam a comissão, então não fecham com a margem do mês.
+- **Aba Itens:** link salvo com `?vendedor=<id de usuário>` abre vazio, sem
+  aviso (o filtro passou a ser o vendedor do cadastro).
+- **Roteiros:** os confere novos de F8, teclas 0 a 9 e vendedor herdado do
+  orçamento não foram provados plantando defeito; a conta de dev tem mais de 9
+  vendedores; outros `_cenario-emporio-*` que criem loja sem `company_id` podem
+  seguir morrendo em "Escolha a empresa." (corrigidos: franqueado,
+  balcao-rapido, vendedor, orcamento, ux-onda3, contas-pix, f6b).
+- **Manual:** a figura `balcao-cliente-vendedor` esconde os vendedores de
+  resíduo de teste da conta de dev, e por isso a numeração pula de "Sem
+  vendedor" para o 6. Limpar os vendedores de resíduo do seed (ou um cenário
+  com vendedores só de demonstração) devolve 1, 2, 3.
+- **Decisão pendente do usuário:** a comissão do vendedor aparece na ficha da
+  venda para qualquer papel que a abre.
+- **Não visto por olho humano:** telas de Vendedores e o campo Vendedor no
+  celular (360 px) e no tema escuro; Resultado e Relatórios com Comissões;
+  devolução e cancelamento de venda com comissão na tela.
+
 ### 5.60 Empório, saldo projetado e insumo (Onda A de 14/12): o que ficou para depois
 
 Triados em 14/12/2026. Plano
