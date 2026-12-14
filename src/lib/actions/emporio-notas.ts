@@ -1,0 +1,501 @@
+import { createHash } from "node:crypto";
+import { scoped, type TenantPrismaClient } from "@/lib/prisma";
+import { ok, fail, type ActionResult } from "@/lib/actions/types";
+import type { Prisma } from "@/generated/prisma/client";
+import type { Ator } from "@/lib/actions/emporio-catalogo";
+import { decToNum, isoOrNull } from "@/lib/serialize";
+import { exigir } from "@/lib/emporio/papel";
+import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
+import { diaIsoEmBrasilia, ehDataCalendario, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
+import { registrarNoHistorico } from "@/lib/emporio/historico";
+import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
+import { lerPagina, recortar } from "@/lib/emporio/paginacao";
+import { formatarDocumento } from "@/lib/contatos/cadastro";
+import { lerNfe } from "@/lib/emporio/nfe/ler-nfe";
+import { formatarChave } from "@/lib/emporio/nfe/chave";
+import { registrarFalha } from "@/lib/rate-limit";
+
+/**
+ * Meu Empório, Onda B1: as notas recebidas pelo XML da NF-e. Importar guarda a nota como veio (itens, duplicatas
+ * e o XML) na situação `pendente`; descartar e voltar mudam só a situação. Nada aqui cria compra, estoque nem
+ * lançamento financeiro: lançar a nota é a etapa seguinte. A permissão é a do dinheiro (`notas`).
+ */
+
+export type SituacaoDaNota = "pendente" | "lancada" | "descartada";
+const SITUACOES: readonly string[] = ["pendente", "lancada", "descartada"];
+
+export type NotaResumoView = {
+  id: string;
+  number: number;
+  series: number;
+  issued_at: string;
+  supplier: { id: string; name: string };
+  emitter_document: string;
+  company: { id: string; name: string };
+  total_invoice: number;
+  status: SituacaoDaNota;
+  discard_reason: string | null;
+  created_at: string;
+};
+
+export type NotaView = NotaResumoView & {
+  access_key: string;
+  protocol: string;
+  authorized_at: string | null;
+  totals: {
+    products: number;
+    freight: number;
+    insurance: number;
+    discount: number;
+    other: number;
+    ipi: number;
+    icms_st: number;
+    invoice: number;
+  };
+  items: {
+    item_number: number;
+    supplier_code: string;
+    description: string;
+    ean: string | null;
+    ncm: string | null;
+    cfop: string;
+    unit: string;
+    quantity: number;
+    unit_price: number;
+    amount: number;
+    freight: number;
+    insurance: number;
+    discount: number;
+    other: number;
+    ipi: number;
+    icms_st: number;
+  }[];
+  installments: { number: string; due_date: string; amount: number }[];
+  imported_by: { id: string; name: string };
+  discarded_by: { id: string; name: string } | null;
+  discarded_at: string | null;
+  file_name: string;
+};
+
+const NAO_ACHADA = () => fail("NOT_FOUND", "Nota não encontrada.", 404);
+const RECUSA_FILE = (code: string, message: string) => fail(code, message, 422, "file");
+
+class RecusaDaNota extends Error {
+  constructor(public recusa: ActionResult<never>) {
+    super("recusa da nota");
+  }
+}
+
+const ehUnico = (e: unknown) => (e as { code?: unknown })?.code === "P2002";
+const curto = (sha256: string) => sha256.slice(0, 12);
+const reais = (centavos: number) => (centavos / 100).toFixed(2);
+const diaBr = (iso: string) => iso.split("-").reverse().join("/");
+const ROTULO_DA_SITUACAO: Record<string, string> = { pendente: "Pendente", lancada: "Lançada", descartada: "Descartada" };
+
+const DENTRO_DA_NOTA = {
+  supplier: { select: { id: true, name: true } },
+  company: { select: { id: true, name: true } },
+  imported_by: { select: { id: true, name: true } },
+  discarded_by: { select: { id: true, name: true } },
+  items: { orderBy: { item_number: "asc" as const } },
+  installments: { orderBy: { due_date: "asc" as const } },
+} satisfies Prisma.EmporioReceivedInvoiceInclude;
+
+type NotaCompleta = Prisma.EmporioReceivedInvoiceGetPayload<{ include: typeof DENTRO_DA_NOTA }>;
+type NotaDaLista = Prisma.EmporioReceivedInvoiceGetPayload<{
+  select: {
+    id: true; number: true; series: true; issued_at: true; emitter_document: true; total_invoice: true;
+    status: true; discard_reason: true; created_at: true;
+    supplier: { select: { id: true; name: true } }; company: { select: { id: true; name: true } };
+  };
+}>;
+
+const SELECT_DA_LISTA = {
+  id: true, number: true, series: true, issued_at: true, emitter_document: true, total_invoice: true,
+  status: true, discard_reason: true, created_at: true,
+  supplier: { select: { id: true, name: true } },
+  company: { select: { id: true, name: true } },
+} as const;
+
+const n = (v: unknown) => decToNum(v) ?? 0;
+
+function viewResumo(x: NotaDaLista): NotaResumoView {
+  return {
+    id: x.id,
+    number: x.number,
+    series: x.series,
+    issued_at: isoOrNull(x.issued_at) as string,
+    supplier: x.supplier,
+    emitter_document: x.emitter_document,
+    company: x.company,
+    total_invoice: n(x.total_invoice),
+    status: x.status,
+    discard_reason: x.discard_reason,
+    created_at: isoOrNull(x.created_at) as string,
+  };
+}
+
+/** Nunca leva o XML. */
+function viewCompleta(x: NotaCompleta): NotaView {
+  return {
+    ...viewResumo(x),
+    access_key: x.access_key,
+    protocol: x.protocol,
+    authorized_at: isoOrNull(x.authorized_at),
+    totals: {
+      products: n(x.total_products),
+      freight: n(x.total_freight),
+      insurance: n(x.total_insurance),
+      discount: n(x.total_discount),
+      other: n(x.total_other),
+      ipi: n(x.total_ipi),
+      icms_st: n(x.total_icms_st),
+      invoice: n(x.total_invoice),
+    },
+    items: x.items.map((i) => ({
+      item_number: i.item_number,
+      supplier_code: i.supplier_code,
+      description: i.description,
+      ean: i.ean,
+      ncm: i.ncm,
+      cfop: i.cfop,
+      unit: i.unit,
+      quantity: n(i.quantity),
+      unit_price: n(i.unit_price),
+      amount: n(i.amount),
+      freight: n(i.freight),
+      insurance: n(i.insurance),
+      discount: n(i.discount),
+      other: n(i.other),
+      ipi: n(i.ipi),
+      icms_st: n(i.icms_st),
+    })),
+    installments: x.installments.map((p) => ({ number: p.number, due_date: p.due_date.toISOString().slice(0, 10), amount: n(p.amount) })),
+    imported_by: x.imported_by,
+    discarded_by: x.discarded_by,
+    discarded_at: isoOrNull(x.discarded_at),
+    file_name: x.file_name,
+  };
+}
+
+async function acharCompleta(db: TenantPrismaClient, id: string): Promise<NotaCompleta | null> {
+  if (typeof id !== "string" || !id) return null;
+  return db.emporioReceivedInvoice.findFirst({ where: { id }, include: DENTRO_DA_NOTA });
+}
+
+/** A nota que já tem a chave, como recusa 409 com o id dela; nulo se não existe. */
+async function recusaDeRepetida(db: TenantPrismaClient, chave: string): Promise<ActionResult<never> | null> {
+  const antiga = await db.emporioReceivedInvoice.findFirst({ where: { access_key: chave }, select: { id: true, status: true, created_at: true } });
+  if (!antiga) return null;
+  return fail(
+    "NFE_REPETIDA",
+    `Esta nota já foi recebida em ${diaBr(diaIsoEmBrasilia(antiga.created_at)).slice(0, 5)}, situação ${ROTULO_DA_SITUACAO[antiga.status]}.`,
+    409,
+    "file",
+    { id: antiga.id },
+  );
+}
+
+export async function importarNotaAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: { file_name?: string; content?: string },
+): Promise<ActionResult<NotaView>> {
+  const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
+  if (neg) return neg;
+
+  // Toda tentativa conta, antes de ler o arquivo: ler assinatura e certificado custa.
+  if ((await registrarFalha("emporio-nfe", ator.id, 30, 600)) > 30) {
+    return fail("RATE_LIMITED", "Muitos envios em pouco tempo. Espere alguns minutos e tente de novo.", 429);
+  }
+
+  // Importar guarda a nota na situação pendente: nenhum dinheiro, estoque nem compra muda.
+  semEfeitoNoPeriodo("importar guarda a nota como pendente: não cria compra, estoque nem lançamento");
+
+  const nome = typeof input?.file_name === "string" ? input.file_name : "";
+  const conteudo = typeof input?.content === "string" ? input.content : "";
+  const lido = lerNfe({ file_name: nome, content: conteudo });
+  const sha256 = createHash("sha256").update(conteudo, "utf8").digest("hex");
+
+  if (!lido.ok) {
+    if (lido.code === "NFE_CERTIFICADO") {
+      const emissor = typeof lido.details?.emissor === "string" ? lido.details.emissor : "desconhecido";
+      await db.$transaction(async (tx) => {
+        await registrarNoHistorico(tx, ator, {
+          action: "nota.recusada_certificado",
+          target_type: "nota",
+          summary: `Recusou uma NF pelo certificado de quem a emitiu (emissor ${emissor}, arquivo ${curto(sha256)})`,
+        });
+      });
+    }
+    return lido;
+  }
+  const nfe = lido.data;
+
+  const empresa = await db.emporioCompany.findFirst({
+    where: { document: nfe.destinatario_cnpj },
+    select: { id: true, name: true, archived_at: true },
+  });
+  if (!empresa) {
+    return RECUSA_FILE("NFE_OUTRO_CNPJ", `Esta nota é para o CNPJ ${formatarDocumento(nfe.destinatario_cnpj)}, que não é de nenhuma empresa desta conta.`);
+  }
+  if (empresa.archived_at) {
+    return RECUSA_FILE("NFE_EMPRESA_ARQUIVADA", `Esta nota é para a empresa ${empresa.name}, que está arquivada.`);
+  }
+
+  const gravar = () =>
+    runSerializableTenantTransaction(db, async (tx) => {
+      const repetida = await recusaDeRepetida(tx as unknown as TenantPrismaClient, nfe.chave);
+      if (repetida) throw new RecusaDaNota(repetida);
+
+      // Fornecedor arquivado com o mesmo CNPJ: a nota se liga a ele, sem desarquivar.
+      let fornecedor = await tx.emporioSupplier.findFirst({ where: { document: nfe.emitente.cnpj }, select: { id: true, name: true } });
+      if (!fornecedor) {
+        const e = nfe.emitente.endereco;
+        fornecedor = await tx.emporioSupplier.create({
+          data: scoped({
+            kind: "externo" as const,
+            person_kind: "pj" as const,
+            name: nfe.emitente.nome,
+            document: nfe.emitente.cnpj,
+            state_registration: nfe.emitente.ie,
+            address_street: e.logradouro,
+            address_number: e.numero,
+            address_complement: e.complemento,
+            address_district: e.bairro,
+            city: e.cidade,
+            address_state: e.uf,
+            address_zip: e.cep,
+          }) as Prisma.EmporioSupplierUncheckedCreateInput,
+          select: { id: true, name: true },
+        });
+        await registrarNoHistorico(tx, ator, {
+          action: "fornecedor.cadastrar",
+          target_type: "fornecedor",
+          target_id: fornecedor.id,
+          summary: `Cadastrou o fornecedor ${fornecedor.name} pela nota ${nfe.numero}`,
+        });
+      }
+
+      const t = nfe.totais;
+      const nota = await tx.emporioReceivedInvoice.create({
+        data: scoped({
+          company_id: empresa.id,
+          supplier_id: fornecedor.id,
+          access_key: nfe.chave,
+          number: nfe.numero,
+          series: nfe.serie,
+          issued_at: nfe.emitida_em,
+          authorized_at: nfe.autorizada_em,
+          protocol: nfe.protocolo,
+          emitter_document: nfe.emitente.cnpj,
+          emitter_name: nfe.emitente.nome,
+          recipient_document: nfe.destinatario_cnpj,
+          total_products: reais(t.produtos),
+          total_freight: reais(t.frete),
+          total_insurance: reais(t.seguro),
+          total_discount: reais(t.desconto),
+          total_other: reais(t.outras),
+          total_ipi: reais(t.ipi),
+          total_icms_st: reais(t.icms_st),
+          total_invoice: reais(t.nota),
+          status: "pendente" as const,
+          imported_by_id: ator.id,
+          file_name: nome.trim(),
+          sha256,
+          xml: conteudo,
+        }),
+        select: { id: true },
+      });
+      await tx.emporioReceivedInvoiceItem.createMany({
+        data: nfe.itens.map((i) =>
+          scoped({
+            invoice_id: nota.id,
+            item_number: i.numero,
+            supplier_code: i.codigo,
+            description: i.descricao,
+            ean: i.ean,
+            ncm: i.ncm,
+            cfop: i.cfop,
+            unit: i.unidade,
+            quantity: i.quantidade,
+            unit_price: i.valor_unitario,
+            amount: reais(i.valor),
+            freight: reais(i.frete),
+            insurance: reais(i.seguro),
+            discount: reais(i.desconto),
+            other: reais(i.outras),
+            ipi: reais(i.ipi),
+            icms_st: reais(i.icms_st),
+          }),
+        ),
+      });
+      if (nfe.duplicatas.length > 0) {
+        await tx.emporioReceivedInvoiceInstallment.createMany({
+          data: nfe.duplicatas.map((d) =>
+            scoped({ invoice_id: nota.id, number: d.numero, due_date: new Date(`${d.vencimento}T00:00:00Z`), amount: reais(d.valor) }),
+          ),
+        });
+      }
+      await registrarNoHistorico(tx, ator, {
+        action: "nota.importar",
+        target_type: "nota",
+        target_id: nota.id,
+        summary: `Importou a NF ${nfe.numero} de ${fornecedor.name} (chave ${formatarChave(nfe.chave)}, arquivo ${curto(sha256)})`,
+      });
+      return nota.id;
+    });
+
+  try {
+    let id: string;
+    try {
+      id = await gravar();
+    } catch (err) {
+      // Dois envios de notas diferentes do mesmo fornecedor novo: o segundo bate na unique do CNPJ e, na
+      // segunda volta, acha o fornecedor que o primeiro criou.
+      if (!ehUnico(err) || (await recusaDeRepetida(db, nfe.chave))) throw err;
+      id = await gravar();
+    }
+    const criada = await acharCompleta(db, id);
+    return criada ? ok(viewCompleta(criada)) : NAO_ACHADA();
+  } catch (err) {
+    if (err instanceof RecusaDaNota) return err.recusa;
+    if (isSerializableConflict(err) || ehUnico(err)) {
+      const repetida = await recusaDeRepetida(db, nfe.chave);
+      if (repetida) return repetida;
+      return fail("NFE_CONFLITO", "Outra importação estava em andamento. Tente de novo.", 409, "file");
+    }
+    throw err;
+  }
+}
+
+export async function listarNotasAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  filtros: {
+    status?: string;
+    company_id?: string;
+    supplier_id?: string;
+    issued_from?: string;
+    issued_to?: string;
+    page?: number;
+    per_page?: number;
+    order?: "asc" | "desc";
+  } = {},
+): Promise<ActionResult<{ linhas: NotaResumoView[]; total: number; page: number; per_page: number }>> {
+  const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
+  if (neg) return neg;
+  const pg = lerPagina(filtros, "notas");
+  if (!pg.ok) return pg;
+  if (filtros.status !== undefined && !SITUACOES.includes(filtros.status)) {
+    return fail("VALIDATION_ERROR", "Escolha a situação: pendente, lançada ou descartada.", 422, "status");
+  }
+  for (const campo of ["issued_from", "issued_to"] as const) {
+    if (filtros[campo] !== undefined && !ehDataCalendario(filtros[campo])) {
+      return fail("VALIDATION_ERROR", "Informe uma data válida (AAAA-MM-DD).", 422, campo);
+    }
+  }
+  const { since, until } = periodoDeDatasEmSaoPaulo(filtros.issued_from, filtros.issued_to);
+  const where: Prisma.EmporioReceivedInvoiceWhereInput = {
+    ...(filtros.status ? { status: filtros.status as SituacaoDaNota } : {}),
+    ...(filtros.company_id ? { company_id: filtros.company_id } : {}),
+    ...(filtros.supplier_id ? { supplier_id: filtros.supplier_id } : {}),
+    ...(since || until ? { issued_at: { ...(since ? { gte: since } : {}), ...(until ? { lte: until } : {}) } } : {}),
+  };
+  const total = await db.emporioReceivedInvoice.count({ where });
+  const { page, skip, take } = recortar(total, pg.data);
+  const linhas = await db.emporioReceivedInvoice.findMany({
+    where,
+    select: SELECT_DA_LISTA,
+    orderBy: [{ issued_at: pg.data.order }, { id: pg.data.order }],
+    skip,
+    take,
+  });
+  return ok({ linhas: linhas.map(viewResumo), total, page, per_page: pg.data.porPagina });
+}
+
+export async function lerNotaAction(db: TenantPrismaClient, ator: Ator, id: string): Promise<ActionResult<NotaView>> {
+  const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
+  if (neg) return neg;
+  const nota = await acharCompleta(db, id);
+  return nota ? ok(viewCompleta(nota)) : NAO_ACHADA();
+}
+
+const SO_PENDENTE = () => fail("NFE_SITUACAO", "Só uma nota pendente pode ser descartada.", 422);
+const SO_DESCARTADA = () => fail("NFE_SITUACAO", "Só uma nota descartada pode voltar para pendente.", 422);
+
+export async function descartarNotaAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  id: string,
+  input: { reason?: string },
+): Promise<ActionResult<NotaView>> {
+  const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
+  if (neg) return neg;
+  semEfeitoNoPeriodo("descartar só muda a situação da nota: não cria nem altera dinheiro");
+
+  const nota = await acharCompleta(db, id);
+  if (!nota) return NAO_ACHADA();
+  const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
+  if (!motivo) return fail("VALIDATION_ERROR", "Diga por que a nota não gera nada aqui.", 422, "reason");
+  if (motivo.length < 3 || motivo.length > 500) {
+    return fail("VALIDATION_ERROR", "O motivo deve ter de 3 a 500 caracteres.", 422, "reason");
+  }
+  if (nota.status !== "pendente") return SO_PENDENTE();
+
+  const hash = await sha(db, nota.id);
+  const resultado = await db.$transaction(async (tx) => {
+    // Só vira descartada quem ainda está pendente: dois descartes ao mesmo tempo, um só vale.
+    const r = await tx.emporioReceivedInvoice.updateMany({
+      where: { id: nota.id, status: "pendente" },
+      data: { status: "descartada", discard_reason: motivo, discarded_at: new Date(), discarded_by_id: ator.id },
+    });
+    if (r.count === 0) return false;
+    await registrarNoHistorico(tx, ator, {
+      action: "nota.descartar",
+      target_type: "nota",
+      target_id: nota.id,
+      summary: `Descartou a NF ${nota.number} de ${nota.supplier.name} (chave ${formatarChave(nota.access_key)}, arquivo ${curto(hash)}): ${motivo}`,
+    });
+    return true;
+  });
+  if (!resultado) return SO_PENDENTE();
+  const nova = await acharCompleta(db, nota.id);
+  return nova ? ok(viewCompleta(nova)) : NAO_ACHADA();
+}
+
+export async function voltarNotaParaPendenteAction(db: TenantPrismaClient, ator: Ator, id: string): Promise<ActionResult<NotaView>> {
+  const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
+  if (neg) return neg;
+  semEfeitoNoPeriodo("voltar só muda a situação da nota: não cria nem altera dinheiro");
+
+  const nota = await acharCompleta(db, id);
+  if (!nota) return NAO_ACHADA();
+  // Nesta onda só a descartada volta; a lançada volta quando a nota gerar compra ou despesa (B2).
+  if (nota.status !== "descartada") return SO_DESCARTADA();
+
+  const hash = await sha(db, nota.id);
+  const resultado = await db.$transaction(async (tx) => {
+    const r = await tx.emporioReceivedInvoice.updateMany({
+      where: { id: nota.id, status: "descartada" },
+      data: { status: "pendente", discard_reason: null, discarded_at: null, discarded_by_id: null },
+    });
+    if (r.count === 0) return false;
+    await registrarNoHistorico(tx, ator, {
+      action: "nota.voltar_pendente",
+      target_type: "nota",
+      target_id: nota.id,
+      summary: `Voltou a NF ${nota.number} de ${nota.supplier.name} para pendente (chave ${formatarChave(nota.access_key)}, arquivo ${curto(hash)})`,
+    });
+    return true;
+  });
+  if (!resultado) return SO_DESCARTADA();
+  const nova = await acharCompleta(db, nota.id);
+  return nova ? ok(viewCompleta(nova)) : NAO_ACHADA();
+}
+
+/** O hash do arquivo fica fora do `include` da view (que nunca leva o XML nem o hash). */
+async function sha(db: TenantPrismaClient, id: string): Promise<string> {
+  const r = await db.emporioReceivedInvoice.findFirst({ where: { id }, select: { sha256: true } });
+  return r?.sha256 ?? "";
+}

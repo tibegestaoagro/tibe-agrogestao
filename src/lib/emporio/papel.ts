@@ -99,6 +99,8 @@ export type AcaoEmporio =
   | "fatura_na_loja"
   /** Q215: mexer no dinheiro das lojas (pagar, receber, conciliar): Financeiro, Gerente geral e Dono. */
   | "dinheiro"
+  /** Onda B1: importar, ler, descartar e voltar as notas recebidas (NF-e). Mesmo conjunto do dinheiro. */
+  | "notas"
   /** Q233: acordo de fiado em parcelas. Só Dono e Financeiro. */
   | "acordo"
   /** Q416: dinheiro entre empresas do grupo (transferir, devolver, estornar). Só Dono e Financeiro. */
@@ -119,7 +121,7 @@ export function pode(c: PapelContexto, acao: AcaoEmporio, lojaId?: string): bool
   if (!c.papel) return false;
   const conta = c.papel === "dono" || c.papel === "gerente_geral";
   if (acao === "conta") return conta;
-  if (acao === "dinheiro") return conta || c.papel === "financeiro";
+  if (acao === "dinheiro" || acao === "notas") return conta || c.papel === "financeiro";
   // Q233: o acordo renegocia dívida do cliente; o gerente geral NÃO passa, de propósito.
   if (acao === "acordo" || acao === "entre_empresas" || acao === "encontro_de_contas" || acao === "encargos") return c.papel === "dono" || c.papel === "financeiro";
   if (acao === "fora_do_caixa") return c.papel !== "caixa";
@@ -169,6 +171,7 @@ const FRASES: Record<string, string> = {
   fora_do_caixa: "O acesso de caixa não inclui isso.",
   fatura_na_loja: "Seu acesso não permite fazer isso nessa loja.",
   dinheiro: "Só o financeiro, o gerente geral e o dono podem fazer isso.",
+  notas: "Só o financeiro, o gerente geral e o dono podem cuidar das notas recebidas.",
   acordo: "Só o financeiro e o dono podem fazer isso.",
   entre_empresas: "Só o financeiro e o dono podem transferir entre empresas.",
   encontro_de_contas: "Só o financeiro e o dono podem fazer o encontro de contas.",
@@ -185,7 +188,7 @@ export function recusaDe(acao: AcaoEmporio, oQue?: string) {
     );
   }
   if (oQue && acao === "conta") return fail("FORBIDDEN", `Só o dono e o gerente geral podem ${oQue}.`, 403);
-  if (oQue && acao === "dinheiro") {
+  if (oQue && (acao === "dinheiro" || acao === "notas")) {
     return fail("FORBIDDEN", `Só o financeiro, o gerente geral e o dono podem ${oQue}.`, 403);
   }
   if (oQue && (acao === "acordo" || acao === "entre_empresas" || acao === "encontro_de_contas" || acao === "encargos")) return fail("FORBIDDEN", `Só o financeiro e o dono podem ${oQue}.`, 403);

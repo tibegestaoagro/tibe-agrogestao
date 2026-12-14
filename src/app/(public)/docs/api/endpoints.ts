@@ -2063,6 +2063,48 @@ export const GROUPS: Group[] = [
       },
       {
         method: "GET",
+        path: "/api/v1/emporio/received-invoices",
+        auth: "Sessão · emporio:read · Dono, Gerente geral e Financeiro",
+        description: "As notas recebidas pelo XML da NF-e (Onda B1), da emissão mais recente para a mais antiga. Query opcional: `status` (`pendente`, `lancada` ou `descartada`; outro valor: 422 em `status`), `company_id`, `supplier_id`, `issued_from` e `issued_to` (`AAAA-MM-DD`, pelo dia de Brasília; inválida: 422 no próprio campo), `page`, `per_page` (20, 40, 80 ou 100) e `order` (`desc` padrão, `asc`). Cada linha traz o resumo, sem itens e nunca com o XML. O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois: na dúvida, consulte a chave no portal da NF-e. Gestor da loja, Vendedor e Caixa: 403.",
+        response: `200
+{ "data": [{ "id": "cl...", "number": 1234, "series": 1, "issued_at": "2026-11-10T13:30:00.000Z", "supplier": { "id": "cl...", "name": "Fornecedor Ficticio Ltda" }, "emitter_document": "11223344000155", "company": { "id": "cl...", "name": "Empresa Exemplo" }, "total_invoice": 100, "status": "pendente", "discard_reason": null, "created_at": "2026-12-14T12:00:00.000Z" }], "meta": { "total": 1, "page": 1, "per_page": 20 } }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/received-invoices",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Importa o XML de uma NF-e recebida, enviado como texto (`file_name` terminando em `.xml` e `content`). O Tibé confere o arquivo, a assinatura, a autorização da Receita, a chave e o certificado de quem emitiu; a nota entra `pendente`, com itens e duplicatas, e o fornecedor é o do CNPJ do emitente (criado se não existir; um fornecedor arquivado é reaproveitado, sem desarquivar). Nada cria compra, estoque nem lançamento. Corpo acima de 2.000.000 bytes (`Content-Length`): 422 `FILE_TOO_LARGE` em `file`, sem ler o corpo. Recusas em `file` (422): `NFE_DTD`, `NFE_ILEGIVEL`, `NFE_SEM_PROTOCOLO`, `NFE_MODELO`, `NFE_HOMOLOGACAO`, `NFE_NAO_AUTORIZADA`, `NFE_PROTOCOLO_OUTRA`, `NFE_CHAVE`, `NFE_ASSINATURA`, `NFE_CERTIFICADO` (grava `nota.recusada_certificado` no Histórico), `NFE_CERTIFICADO_VENCIDO`, `NFE_CERTIFICADO_OUTRO`, `NFE_EMITENTE_CPF`, `NFE_VALOR`, `NFE_OUTRO_CNPJ` (o CNPJ de destino não é de empresa da conta) e `NFE_EMPRESA_ARQUIVADA`; `NFE_NAO_XML` em `file_name`. A mesma nota de novo (inclusive dois envios simultâneos): 409 `NFE_REPETIDA` com `error.details.id` da nota que já existe. Mais de 30 tentativas em 10 minutos pelo mesmo usuário: 429 `RATE_LIMITED`. Entra no Histórico como `nota.importar` (e `fornecedor.cadastrar` quando o fornecedor é novo).",
+        request: `{ "file_name": "nota-1234.xml", "content": "<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?><nfeProc>...</nfeProc>" }`,
+        response: `201
+{ "data": { "id": "cl...", "number": 1234, "series": 1, "access_key": "35261111223344000155550010000012341123456786", "status": "pendente", "total_invoice": 100, "totals": { "products": 100, "freight": 0, "insurance": 0, "discount": 0, "other": 0, "ipi": 0, "icms_st": 0, "invoice": 100 }, "items": [{ "item_number": 1, "supplier_code": "P1", "description": "Produto de teste 1", "quantity": 1, "unit_price": 100, "amount": 100 }], "installments": [{ "number": "001", "due_date": "2026-12-10", "amount": 100 }], "supplier": { "id": "cl...", "name": "Fornecedor Ficticio Ltda" }, "imported_by": { "id": "cl...", "name": "Dono" }, "discarded_by": null, "file_name": "nota-1234.xml" }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/received-invoices/:id",
+        auth: "Sessão · emporio:read · Dono, Gerente geral e Financeiro",
+        description: "Uma nota recebida por inteiro: totais, itens (`quantity` e `unit_price` como número), duplicatas, quem importou e, se descartada, quem, quando e o motivo. Nunca devolve o XML. O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois: na dúvida, consulte a chave no portal da NF-e. Enquanto pendente, lançar a nota como compra ou despesa chega na próxima etapa: por enquanto, lance pela tela de Compras ou de A pagar. Nota inexistente ou de outro tenant: 404.",
+        response: `200
+{ "data": { "id": "cl...", "number": 1234, "status": "pendente", "access_key": "35261111223344000155550010000012341123456786", "protocol": "135260000000001", "authorized_at": "2026-11-10T13:31:00.000Z", "items": [], "installments": [], "discarded_by": null, "discarded_at": null }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/received-invoices/:id/discard",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Descarta uma nota `pendente`, com o motivo (3 a 500 caracteres): sem motivo, 422 em `reason` (\"Diga por que a nota não gera nada aqui.\"). Nota que não está pendente: 422 `NFE_SITUACAO`. Só muda a situação (`descartada`, quem, quando e o motivo): nada cria nem altera dinheiro. Entra no Histórico como `nota.descartar`. Nota de outro tenant: 404.",
+        request: `{ "reason": "Compra feita por outro fornecedor" }`,
+        response: `200
+{ "data": { "id": "cl...", "status": "descartada", "discard_reason": "Compra feita por outro fornecedor", "discarded_by": { "id": "cl...", "name": "Dono" }, "discarded_at": "2026-12-14T12:00:00.000Z" }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/received-invoices/:id/reopen",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Volta uma nota `descartada` para `pendente`, limpando o motivo, quem descartou e quando. Sem corpo. Nesta onda só a descartada volta: outra situação, 422 `NFE_SITUACAO`. Entra no Histórico como `nota.voltar_pendente`. Nota de outro tenant: 404.",
+        response: `200
+{ "data": { "id": "cl...", "status": "pendente", "discard_reason": null, "discarded_by": null, "discarded_at": null }, "meta": {} }`,
+      },
+      {
+        method: "GET",
         path: "/api/v1/emporio/bank-accounts/:id/statement-lines",
         auth: "Sessão · emporio:read · Dono, Gerente geral e Financeiro",
         description: "As sugestões de par da conciliação (Entrega 5, C47). Query opcional `de` e `ate` (`AAAA-MM-DD`; inválida ou invertida: 422 em `de`/`ate`) e `status` (`aberta`, padrão, `casada`, `ignorada` ou `todas`; outro valor: 422 em `status`). Com `casada`, cada linha traz `match` (`kind` `movimento` ou `cartao`, `id`, `date`, `amount`, `description`, `matched_by`, `matched_at`); com `ignorada`, `ignored` (`reason`, `ignored_by`, `ignored_at`); `todas` traz as três situações, cada linha com o seu `status`. `lines` filtra por `de`/`ate` em todos os status. As sugestões (`candidates`, `strong`) e `unmatched_movements` só existem para as abertas: com `casada` ou `ignorada` vêm vazios. Sem `status`, devolve as linhas ABERTAS do extrato no período, cada uma com os `candidates` do Tibé: movimentos da conta e parcelas de cartão já creditadas, sem carimbo e sem par, com o MESMO valor em centavos e o mesmo sinal (a parcela é entrada pelo líquido) e data a até 3 dias, da mais próxima para a mais distante. `strong` é verdadeiro quando há um candidato só e ele não é candidato de outra linha aberta da conta. `unmatched_movements` traz o que o Tibé tem no período e não é candidato de linha nenhuma. Não escreve nada. Conta de outro tenant: 404 em `bank_account_id`.",

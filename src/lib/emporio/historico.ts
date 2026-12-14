@@ -178,6 +178,10 @@ export const ACOES_DO_HISTORICO = {
   "fornecedor.editar": "Editou um fornecedor",
   "fornecedor.arquivar": "Arquivou um fornecedor",
   "fornecedor.desarquivar": "Desarquivou um fornecedor",
+  "nota.importar": "Importou uma nota recebida",
+  "nota.descartar": "Descartou uma nota recebida",
+  "nota.voltar_pendente": "Voltou uma nota recebida para pendente",
+  "nota.recusada_certificado": "Recusou uma nota pelo certificado de quem a emitiu",
   "franqueado.cadastrar": "Cadastrou um franqueado",
   "franqueado.editar": "Editou um franqueado",
   "franqueado.arquivar": "Arquivou um franqueado",
@@ -315,6 +319,8 @@ export function linkDoAlvo(targetType: string, targetId: string | null): string 
     case "cliente":
     case "contato":
       return targetId ? `/emporio/clientes/${targetId}` : null;
+    case "nota":
+      return targetId ? `/emporio/compras/notas/${targetId}` : null;
     case "fornecedor":
       return targetId ? `/emporio/fornecedores/${targetId}` : null;
     case "pedido_pagamento":

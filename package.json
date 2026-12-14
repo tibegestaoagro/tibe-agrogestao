@@ -209,6 +209,7 @@
     "test:m224": "tsx scripts/m224-emporio-insumo-fora-da-venda.test.ts",
     "test:m225": "tsx scripts/m225-emporio-nfe-leitura.test.ts",
     "test:m226": "tsx scripts/m226-emporio-nfe-assinatura.test.ts",
+    "test:m227": "tsx scripts/m227-emporio-notas-importar.test.ts",
     "icp:atualizar": "tsx scripts/atualizar-icp-brasil.ts",
     "test:m228": "tsx scripts/m228-emporio-vendedor-cadastro.test.ts",
     "test:m229": "tsx scripts/m229-emporio-comissao-na-venda.test.ts",
