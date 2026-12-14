@@ -133,7 +133,8 @@ async function main() {
   const categoria = await prisma.productCategory.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { name: "asc" } });
   if (!categoria) throw new Error("A conta do seed nao tem categoria de produto: abra o Estoque uma vez.");
 
-  const loja = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja` }), "loja") as { id: string };
+  const empresaPadrao = (await prisma.emporioCompany.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { created_at: "asc" }, select: { id: true } }))?.id ?? null;
+  const loja = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja`, company_id: empresaPadrao }), "loja") as { id: string };
   await prisma.userEstablishment.createMany({
     data: [
       { tenant_id, user_id: gestor.id, establishment_id: loja.id },

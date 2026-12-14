@@ -95,7 +95,9 @@ async function main() {
   const categoria = await prisma.productCategory.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { name: "asc" } });
   if (!categoria) throw new Error("A conta do seed nao tem categoria de produto: abra o Estoque uma vez.");
 
-  const loja = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja`, max_discount_pct: 10 }), "loja") as { id: string };
+  // Com mais de uma empresa na conta de dev, a loja precisa dizer de qual: usa a mais antiga.
+  const empresa = await prisma.emporioCompany.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { created_at: "asc" }, select: { id: true } });
+  const loja = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja`, max_discount_pct: 10, company_id: empresa?.id ?? null } as never), "loja") as { id: string };
 
   // Q378: um Caixa da loja (sessao sem senha) para o roteiro provar que o Caixa escolhe o franqueado e digita o credito.
   const caixaDados = { active: true, role: "OPERADOR" as const, tenant_id, emporio_role: "caixa" as const, emporio_only: false, emporio_keys: [] as string[] };
