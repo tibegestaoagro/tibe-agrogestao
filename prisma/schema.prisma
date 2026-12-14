@@ -759,40 +759,41 @@ model User {
   /// Nunca sai em resposta.
   emporio_auth_pin_hash String?
 
-  tenant                         Tenant                   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  whatsapp_contacts              WhatsAppContact[]
-  password_resets                PasswordResetCode[]
-  agent_flows                    AgentFlowState[]
-  refresh_tokens                 RefreshToken[]
-  herd_movements                 HerdMovement[]
-  herd_stays                     HerdStay[]
-  negotiations                   Negotiation[]            @relation("NegotiationRecordedBy")
-  negotiations_canceled          Negotiation[]            @relation("NegotiationCanceledBy")
-  stock_movements                StockMovement[]          @relation("StockRecordedBy")
-  push_subscriptions             PushSubscription[]
-  financial_entries_created      FinancialEntry[]         @relation("FinancialEntryCreatedBy")
-  emporio_offsets_created        EmporioOffset[]          @relation("EmporioOffsetCreatedBy")
-  emporio_offsets_reversed       EmporioOffset[]          @relation("EmporioOffsetReversedBy")
-  emporio_charge_rules_updated   EmporioChargeRule[]      @relation("EmporioChargeRuleUpdatedBy")
-  emporio_period_closes_closed   EmporioPeriodClose[]     @relation("EmporioPeriodCloseClosedBy")
-  emporio_period_closes_reopened EmporioPeriodClose[]     @relation("EmporioPeriodCloseReopenedBy")
-  emporio_tax_regimes_updated    EmporioTaxRegime[]       @relation("EmporioTaxRegimeUpdatedBy")
-  financial_entries_updated      FinancialEntry[]         @relation("FinancialEntryUpdatedBy")
-  financial_payments_created     FinancialPayment[]       @relation("FinancialPaymentCreatedBy")
-  workers_recorded               Worker[]                 @relation("WorkerRecordedBy")
-  service_jobs_recorded          ServiceJob[]             @relation("ServiceJobRecordedBy")
-  service_jobs_canceled          ServiceJob[]             @relation("ServiceJobCanceledBy")
-  service_costs_recorded         ServiceJobCost[]         @relation("ServiceCostRecordedBy")
-  shopping_items_created         ShoppingItem[]           @relation("ShoppingItemCreatedBy")
-  establishments_responsible     Establishment[]          @relation("EstablishmentResponsible")
-  emporio_received_invoices_imported  EmporioReceivedInvoice[] @relation("EmporioReceivedInvoiceImportedBy")
-  emporio_received_invoices_discarded EmporioReceivedInvoice[] @relation("EmporioReceivedInvoiceDiscardedBy")
-  emporio_credit_releases        EmporioCreditRelease[]
-  emporio_credit_agreements      EmporioCreditAgreement[]
-  emporio_payment_requests       EmporioPaymentRequest[]
-  tenant_feature_users           TenantFeatureUser[]      @relation("TenantFeatureUserUser")
-  user_establishments            UserEstablishment[]
-  emporio_sellers                EmporioSeller[]
+  tenant                                       Tenant                   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  whatsapp_contacts                            WhatsAppContact[]
+  password_resets                              PasswordResetCode[]
+  agent_flows                                  AgentFlowState[]
+  refresh_tokens                               RefreshToken[]
+  herd_movements                               HerdMovement[]
+  herd_stays                                   HerdStay[]
+  negotiations                                 Negotiation[]            @relation("NegotiationRecordedBy")
+  negotiations_canceled                        Negotiation[]            @relation("NegotiationCanceledBy")
+  stock_movements                              StockMovement[]          @relation("StockRecordedBy")
+  push_subscriptions                           PushSubscription[]
+  financial_entries_created                    FinancialEntry[]         @relation("FinancialEntryCreatedBy")
+  emporio_offsets_created                      EmporioOffset[]          @relation("EmporioOffsetCreatedBy")
+  emporio_offsets_reversed                     EmporioOffset[]          @relation("EmporioOffsetReversedBy")
+  emporio_charge_rules_updated                 EmporioChargeRule[]      @relation("EmporioChargeRuleUpdatedBy")
+  emporio_period_closes_closed                 EmporioPeriodClose[]     @relation("EmporioPeriodCloseClosedBy")
+  emporio_period_closes_reopened               EmporioPeriodClose[]     @relation("EmporioPeriodCloseReopenedBy")
+  emporio_tax_regimes_updated                  EmporioTaxRegime[]       @relation("EmporioTaxRegimeUpdatedBy")
+  financial_entries_updated                    FinancialEntry[]         @relation("FinancialEntryUpdatedBy")
+  financial_payments_created                   FinancialPayment[]       @relation("FinancialPaymentCreatedBy")
+  workers_recorded                             Worker[]                 @relation("WorkerRecordedBy")
+  service_jobs_recorded                        ServiceJob[]             @relation("ServiceJobRecordedBy")
+  service_jobs_canceled                        ServiceJob[]             @relation("ServiceJobCanceledBy")
+  service_costs_recorded                       ServiceJobCost[]         @relation("ServiceCostRecordedBy")
+  shopping_items_created                       ShoppingItem[]           @relation("ShoppingItemCreatedBy")
+  establishments_responsible                   Establishment[]          @relation("EstablishmentResponsible")
+  emporio_received_invoices_imported           EmporioReceivedInvoice[] @relation("EmporioReceivedInvoiceImportedBy")
+  emporio_received_invoices_discarded          EmporioReceivedInvoice[] @relation("EmporioReceivedInvoiceDiscardedBy")
+  emporio_received_invoices_signature_accepted EmporioReceivedInvoice[] @relation("EmporioReceivedInvoiceSignatureAcceptedBy")
+  emporio_credit_releases                      EmporioCreditRelease[]
+  emporio_credit_agreements                    EmporioCreditAgreement[]
+  emporio_payment_requests                     EmporioPaymentRequest[]
+  tenant_feature_users                         TenantFeatureUser[]      @relation("TenantFeatureUserUser")
+  user_establishments                          UserEstablishment[]
+  emporio_sellers                              EmporioSeller[]
 
   @@index([tenant_id])
 }
@@ -1152,47 +1153,53 @@ enum EmporioReceivedInvoiceStatus {
 /// Onda B1 (spec 2026-12-14 §5.1): a NF-e recebida, importada pelo XML. O XML
 /// inteiro fica guardado (Q489). Nesta onda nada nasce dela além da própria nota.
 model EmporioReceivedInvoice {
-  id                 String                       @id @default(cuid())
-  tenant_id          String
-  company_id         String
-  supplier_id        String
+  id                       String                       @id @default(cuid())
+  tenant_id                String
+  company_id               String
+  supplier_id              String
   /// Chave de acesso, 44 posições.
-  access_key         String
-  number             Int
-  series             Int
-  issued_at          DateTime
-  authorized_at      DateTime?
-  protocol           String
-  emitter_document   String
-  emitter_name       String
-  recipient_document String
-  total_products     Decimal                      @db.Decimal(14, 2)
-  total_freight      Decimal                      @db.Decimal(14, 2)
-  total_insurance    Decimal                      @db.Decimal(14, 2)
-  total_discount     Decimal                      @db.Decimal(14, 2)
-  total_other        Decimal                      @db.Decimal(14, 2)
-  total_ipi          Decimal                      @db.Decimal(14, 2)
-  total_icms_st      Decimal                      @db.Decimal(14, 2)
-  total_invoice      Decimal                      @db.Decimal(14, 2)
-  status             EmporioReceivedInvoiceStatus @default(pendente)
-  discard_reason     String?
-  discarded_at       DateTime?
-  discarded_by_id    String?
-  imported_by_id     String
-  file_name          String
-  sha256             String
+  access_key               String
+  number                   Int
+  series                   Int
+  issued_at                DateTime
+  authorized_at            DateTime?
+  protocol                 String
+  emitter_document         String
+  emitter_name             String
+  recipient_document       String
+  total_products           Decimal                      @db.Decimal(14, 2)
+  total_freight            Decimal                      @db.Decimal(14, 2)
+  total_insurance          Decimal                      @db.Decimal(14, 2)
+  total_discount           Decimal                      @db.Decimal(14, 2)
+  total_other              Decimal                      @db.Decimal(14, 2)
+  total_ipi                Decimal                      @db.Decimal(14, 2)
+  total_icms_st            Decimal                      @db.Decimal(14, 2)
+  total_invoice            Decimal                      @db.Decimal(14, 2)
+  status                   EmporioReceivedInvoiceStatus @default(pendente)
+  discard_reason           String?
+  discarded_at             DateTime?
+  discarded_by_id          String?
+  imported_by_id           String
+  /// false quando a cadeia do certificado nao fecha na ICP-Brasil e um usuario aceitou (Q499).
+  signature_official       Boolean                      @default(true)
+  /// Quem assinou o XML, quando a assinatura nao e oficial.
+  signature_issuer         String?
+  signature_accepted_by_id String?
+  file_name                String
+  sha256                   String
   /// O XML como veio do fornecedor (Q489).
-  xml                String
-  created_at         DateTime                     @default(now())
-  updated_at         DateTime                     @updatedAt
+  xml                      String
+  created_at               DateTime                     @default(now())
+  updated_at               DateTime                     @updatedAt
 
-  tenant       Tenant                              @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  company      EmporioCompany                      @relation(fields: [company_id], references: [id], onDelete: NoAction)
-  supplier     EmporioSupplier                     @relation(fields: [supplier_id], references: [id], onDelete: NoAction)
-  discarded_by User?                               @relation("EmporioReceivedInvoiceDiscardedBy", fields: [discarded_by_id], references: [id], onDelete: SetNull)
-  imported_by  User                                @relation("EmporioReceivedInvoiceImportedBy", fields: [imported_by_id], references: [id], onDelete: Restrict)
-  items        EmporioReceivedInvoiceItem[]
-  installments EmporioReceivedInvoiceInstallment[]
+  tenant                Tenant                              @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  company               EmporioCompany                      @relation(fields: [company_id], references: [id], onDelete: NoAction)
+  supplier              EmporioSupplier                     @relation(fields: [supplier_id], references: [id], onDelete: NoAction)
+  discarded_by          User?                               @relation("EmporioReceivedInvoiceDiscardedBy", fields: [discarded_by_id], references: [id], onDelete: SetNull)
+  imported_by           User                                @relation("EmporioReceivedInvoiceImportedBy", fields: [imported_by_id], references: [id], onDelete: Restrict)
+  signature_accepted_by User?                               @relation("EmporioReceivedInvoiceSignatureAcceptedBy", fields: [signature_accepted_by_id], references: [id], onDelete: SetNull)
+  items                 EmporioReceivedInvoiceItem[]
+  installments          EmporioReceivedInvoiceInstallment[]
 
   @@unique([tenant_id, access_key])
   @@index([tenant_id, status, issued_at])
@@ -2326,13 +2333,13 @@ model EmporioCompany {
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
 
-  tenant               Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  tenant               Tenant                   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   establishments       Establishment[]
   bank_accounts        BankAccount[]
-  entries              FinancialEntry[]     @relation("FinancialEntryCompany")
-  counterparty_entries FinancialEntry[]     @relation("FinancialEntryCounterparty")
-  offsets              EmporioOffset[]      @relation("EmporioOffsetCompany")
-  counterparty_offsets EmporioOffset[]      @relation("EmporioOffsetCounterparty")
+  entries              FinancialEntry[]         @relation("FinancialEntryCompany")
+  counterparty_entries FinancialEntry[]         @relation("FinancialEntryCounterparty")
+  offsets              EmporioOffset[]          @relation("EmporioOffsetCompany")
+  counterparty_offsets EmporioOffset[]          @relation("EmporioOffsetCounterparty")
   charge_rules         EmporioChargeRule[]
   period_closes        EmporioPeriodClose[]
   tax_regimes          EmporioTaxRegime[]
@@ -5007,8 +5014,8 @@ model EmporioSupplier {
   created_at         DateTime            @default(now())
   updated_at         DateTime            @updatedAt
 
-  tenant            Tenant                 @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  property          Property?              @relation(fields: [property_id], references: [id], onDelete: SetNull)
+  tenant            Tenant                   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  property          Property?                @relation(fields: [property_id], references: [id], onDelete: SetNull)
   purchases         EmporioPurchase[]
   financial_entries FinancialEntry[]
   checks            EmporioCheck[]
