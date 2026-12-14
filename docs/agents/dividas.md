@@ -418,6 +418,24 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.63 Empório, abas Pagas e Recebidas (Q498, 14/12): o que ficou para depois
+
+Triados em 14/12/2026. Spec `2026-12-14-emporio-abas-pagas-e-recebidas-design.md`,
+branch `emporio-abas-pagas-recebidas`. Juiz Sonnet 9/10, sem achado
+importante; o período que se perdia ao trocar de aba no A pagar foi corrigido
+na hora (não passou pelo roteiro de novo, só `tsc`, `lint` e `check`).
+
+- **Prioridade:** `?cheques=a_completar&ver=recebido` abre Recebidas na
+  página, mas `abaDoReceber` (testado na `m133`) dá cheques. Nenhum link gera
+  essa combinação.
+- **Celular:** no A receber são 6 abas, e Recebidas cai na segunda linha.
+  Existe e cabe na largura, mas não aparece sem rolar.
+- **Roteiro:** a prova nos dois sentidos plantou a falha só no A pagar.
+- **Manual:** a figura `financeiro-pagar` foi regravada com a conta do seed
+  poluída por cenários (9 empresas, por isso o filtro Empresa; contas "Tes
+  Alfa Conta" e "Fornecedor de teste"; valores de outras rodadas). A figura
+  antiga já mostrava "Tp Conta A". Imagem limpa pede um seed de manual enxuto.
+
 ### 5.62 Empório, vendedor com comissão (Onda C de 14/12): o que ficou para depois
 
 Triados em 14/12/2026. Plano
