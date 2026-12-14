@@ -121,9 +121,17 @@ Telas: o extrato da conta (`financeiro-extrato.tsx`) e o extrato consolidado
   abertura do período. Nas agendadas, o mesmo valor em tom secundário.
 - O último saldo da lista é igual ao número "Com agendados" do topo. Os dois
   números do topo ("Saldo hoje" e "Com agendados") ficam.
-- A coluna Saldo só aparece quando a lista mostra todas as linhas. Com o
-  filtro por grupo ligado, ela some, porque somaria só parte do dinheiro.
-  **(chamada)**
+- O saldo de cada linha é calculado sobre o extrato inteiro, antes do filtro
+  da conferência, como o extrato consolidado já faz desde a Entrega 5. Por
+  isso a coluna continua com o filtro ligado: cada número é o saldo real
+  depois daquela linha. O aviso "Filtro ligado" que já existe explica isso.
+  **(chamada, revista em 14/12 ao ler o código: a primeira versão escondia a
+  coluna)**
+- O período padrão do extrato termina hoje, e as agendadas de hoje só entram
+  na lista quando o período passa de hoje. Para o último saldo sempre bater
+  com "Com agendados", a lista termina com uma linha de resumo quando há
+  agendadas depois do fim do período: "Mais N agendados depois de DD/MM",
+  com o valor e o saldo final. **(chamada)**
 - Linha agendada não tem o botão de conferir com o banco nem entra no lote.
   O "Corrigir data" da venda, que existe hoje na seção Agendados, continua.
 - Ordem dentro do mesmo dia: a mesma que o extrato já usa. O saldo segue
@@ -150,8 +158,13 @@ que já aconteceu.
   interruptor com o (i): "Aparece em Compras e na entrada de nota. Não aparece
   no Vender, no orçamento nem na tabela de preços."
 - Onde some: o catálogo do Vender (`catalogo-venda.ts`), a busca e o leitor
-  de código de barras do Vender (`apresentacaoDoCodigo`), o orçamento, a
-  tabela de preços e o relatório "Sem vendas" (`produtosSemVendas`).
+  de código de barras do Vender (`apresentacaoDoCodigo`), o orçamento, as
+  etiquetas de preço e o relatório "Sem vendas" (`produtosSemVendas`). Não
+  existe uma tela de tabela de preços: o preço por loja fica na ficha do
+  produto, que continua mostrando tudo. **(revisto em 14/12 ao ler o código)**
+- O servidor também recusa: vender, trocar ou orçar um insumo ou uma
+  embalagem só para compra devolve 422 no campo dos itens. A exceção é editar
+  uma venda ou um orçamento que já tinha o item.
 - Onde fica: Compras, a entrada de nota, Composição, Produzir aqui, Estoque,
   contagem, perda, transferência, custo médio.
 - Uma venda antiga que já tem o item continua aberta e editável como hoje. A
