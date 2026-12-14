@@ -477,6 +477,44 @@ corrigida para 33).
   celular (360 px) e no tema escuro; Resultado e Relatórios com Comissões;
   devolução e cancelamento de venda com comissão na tela.
 
+### 5.61 Empório, notas recebidas pelo XML (Onda B1 de 14/12): o que ficou para depois
+
+Triados em 14/12/2026. Plano
+`2026-12-14-emporio-onda-b1-notas-recebidas.md` (spec §5.1 a §5.3 e §6),
+branch `emporio-notas-onda-b1`, `ffbc060e..058aa7c9`. Juiz Sonnet 9/10, onda
+única de correção, `test:all` 227/230 antes da onda (`m70` e `m155`
+conhecidas; `m130` corrigida na onda).
+
+- **Antes do merge, falta prova com o mundo:** 2 ou 3 XML reais da Agromax
+  pelo `scripts/_conferir-nfe-real.ts` (os XML ficam fora do git). O leitor é
+  estrito (aviso do xmldom vira `NFE_ILEGIVEL`): é a nota real que diz se
+  recusa nota legítima.
+- **Pergunta aberta para a Agromax:** compram de produtor rural com NF-e
+  emitida por CPF? A B1 recusa emitente CPF.
+- **Segurança, aceito por decisão:** a cadeia não confere keyUsage, pathLen
+  nem revogação (CRL); a tela avisa que o cancelamento não é conferido. A raiz
+  da ICP-Brasil não tem a validade conferida (âncora de confiança). A
+  validade usa `dhEmi` (data do emitente), como a spec §6.4 pede.
+- **Banco:** `imported_by` aponta para `User` com `Restrict`
+  (`discarded_by` é `SetNull`); a exclusão do tenant com notas passou na `m227`, mas a ordem da
+  cascata não é garantida. Trocar por `NoAction` numa migração futura, se
+  falhar.
+- **Código:** `normalizarCnpj` aceita máscara; o corte por tamanho é por
+  unidade UTF-16; a permissão é conferida depois do `Content-Length` na rota;
+  `sha()` faz uma consulta a mais; `file_name` sem limite na coluna; a
+  corrida de dois importes do mesmo fornecedor novo depende de temporização no
+  teste; a rota lê o corpo com teto e faz `JSON.parse` do texto, que, ao
+  contrário do `request.json()`, não tira um BOM no início do corpo (a tela
+  não manda BOM).
+- **Testes que faltam:** assinatura rsa-sha256 com digest sha256,
+  intermediária que não é CA, cadeia com mais de 6 elos.
+- **Telas:** o filtro de fornecedor é um Select (fica longo com muitos
+  fornecedores); as ações de Compras ficam sempre num `div`.
+- **Roteiro:** o fechamento do painel de descarte não é conferido;
+  `.tibe-icp-teste.pem` fica na raiz se o roteiro cair no meio (é gitignored).
+- **Não visto por olho humano:** Notas recebidas (lista, detalhe, importar e
+  descartar) no celular e no tema escuro.
+
 ### 5.60 Empório, saldo projetado e insumo (Onda A de 14/12): o que ficou para depois
 
 Triados em 14/12/2026. Plano
