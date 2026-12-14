@@ -4,6 +4,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { exigir, exigirUma } from "@/lib/emporio/papel";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { comSaldoCorrido } from "@/lib/emporio/saldo-projetado";
 import { normalizar } from "@/lib/emporio/dinheiro-telas";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
 import { dataCalendario, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
@@ -233,6 +234,8 @@ export type ExtratoLinhaView = {
   reconciled_source: OrigemDoCarimbo | null;
   /** Só na linha de cartão conferida: o valor que caiu (o `amount` segue o previsto, que é o que entra no saldo; a diferença é a linha `ajuste_cartao`). */
   confirmed_net?: number | null;
+  /** Q480: o saldo do lugar depois desta linha, a partir de `opening_balance`, sobre o extrato inteiro (antes de `apenas_sem_carimbo` e do filtro de origem). Preenchido em `lines`. */
+  running_balance?: number;
 };
 
 export type OrigemDoCarimbo = "manual" | "ofx";
@@ -250,6 +253,15 @@ const passaNoFiltroDeOrigem = (l: { reconciled_at: string | null; reconciled_sou
 
 export type LugarDoExtrato = { kind: "conta" | "gaveta" | "gerencia"; id: string };
 
+/**
+ * Q480: o que vem DEPOIS de hoje, numa lista só, com o saldo corrido a partir do fechamento. O `depois` é a linha de resumo
+ * dos agendados que ficam depois do fim do período (`amount` líquido com sinal; `after` é o último dia do período).
+ */
+export type LinhaProjetadaView =
+  | { kind: "movimento"; line: ExtratoLinhaView; running_balance: number }
+  | { kind: "cartao"; date: string; count: number; amount: number; running_balance: number }
+  | { kind: "depois"; after: string; count: number; amount: number; running_balance: number };
+
 export type ExtratoView = {
   /** O lugar do extrato; para gaveta e gerência o `id` é o da loja e o `name`, o dela. */
   place: { kind: "conta" | "gaveta" | "gerencia"; id: string; name: string };
@@ -263,6 +275,8 @@ export type ExtratoView = {
   balance_with_scheduled: number | null;
   /** C171, só conta (vazio nos outros lugares): as parcelas de cartão futuras dentro do período, uma linha por dia. `amount` soma o `effective_net`. */
   scheduled_card: { date: string; count: number; amount: number }[];
+  /** Q480, só conta e só com o período terminando hoje ou depois (senão vazio): os agendados em ordem, com o saldo corrido a partir de `closing_balance`. O último saldo é `balance_with_scheduled`. */
+  projected: LinhaProjetadaView[];
   closing_balance: number;
   /** Linhas de conta sem carimbo no período e a soma dos valores absolutos, antes do filtro `apenas_sem_carimbo`. */
   unreconciled_count: number;
@@ -289,10 +303,20 @@ export type ExtratoConsolidadoLinhaView = ExtratoConsolidadoLinhaBase & {
   negative_balance: boolean;
 };
 
+/** Q480: a projeção do consolidado; o movimento e o cartão dizem de que lugar vêm, e o `depois` soma todas as contas. */
+export type LinhaProjetadaConsolidadaView =
+  | { kind: "movimento"; line: ExtratoConsolidadoLinhaBase; running_balance: number }
+  | { kind: "cartao"; place: LugarNomeado; date: string; count: number; amount: number; running_balance: number }
+  | { kind: "depois"; after: string; count: number; amount: number; running_balance: number };
+
 export type ExtratoConsolidadoView = {
   places: LugarNomeado[];
   opening_balance: number;
   closing_balance: number;
+  /** Q480: o fechamento do conjunto mais os agendados das contas (nulo quando o período termina antes de hoje ou não há conta). */
+  balance_with_scheduled: number | null;
+  /** Q480: os agendados das contas em ordem, com o saldo do conjunto corrido a partir de `closing_balance`; vazio quando o período termina antes de hoje. */
+  projected: LinhaProjetadaConsolidadaView[];
   /** Entradas e saídas externas não contam a transferência interna; `internal` a soma uma vez por transferência. */
   totals: { inflow_external: number; outflow_external: number; internal: number };
   lines: ExtratoConsolidadoLinhaView[];
@@ -1250,10 +1274,62 @@ export async function lerExtratoConsolidadoAction(
   });
   const lines = linhasDoCorpo.filter((l) => passaNoFiltroDeOrigem(l, origem.data));
 
+  // Q480: a projeção do conjunto: os agendados das contas, na ordem do extrato (o cartão, sem hora, depois dos movimentos do dia).
+  const projected: LinhaProjetadaConsolidadaView[] = [];
+  let comAgendados: number | null = null;
+  if (per.data.ateDia.getTime() >= hojeEmBrasilia(agora).getTime() && achados.some((a) => a.conta)) {
+    type ItemProj = { data: string; hora: number; grupo: string; entrada: boolean; id: string; montar: (saldo: number) => LinhaProjetadaConsolidadaView; delta: number };
+    const itens: ItemProj[] = dosAgendados.map((d) => ({
+      data: d.linha.occurred_on.slice(0, 10),
+      hora: d.hora,
+      grupo: d.grupo,
+      entrada: d.linha.direction === "entrada",
+      id: d.linha.id,
+      delta: d.linha.direction === "entrada" ? centavos(d.linha.amount) : -centavos(d.linha.amount),
+      montar: (saldo) => ({ kind: "movimento", line: d.linha, running_balance: saldo / 100 }),
+    }));
+    let depoisCount = 0;
+    let depoisLiquido = 0;
+    calculados.forEach((c, i) => {
+      for (const p of c.view.projected) {
+        if (p.kind === "cartao") {
+          itens.push({
+            data: p.date,
+            hora: Number.MAX_SAFE_INTEGER,
+            grupo: "",
+            entrada: true,
+            id: achados[i].lugar.id,
+            delta: centavos(p.amount),
+            montar: (saldo) => ({ kind: "cartao", place: achados[i].lugar, date: p.date, count: p.count, amount: p.amount, running_balance: saldo / 100 }),
+          });
+        } else if (p.kind === "depois") {
+          depoisCount += p.count;
+          depoisLiquido += centavos(p.amount);
+        }
+      }
+    });
+    itens.sort(
+      (a, b) =>
+        a.data.localeCompare(b.data) || a.hora - b.hora || a.grupo.localeCompare(b.grupo) || (a.entrada === b.entrada ? 0 : a.entrada ? -1 : 1) || a.id.localeCompare(b.id),
+    );
+    let saldoProj = corrido;
+    for (const it of itens) {
+      saldoProj += it.delta;
+      projected.push(it.montar(saldoProj));
+    }
+    if (depoisCount > 0) {
+      saldoProj += depoisLiquido;
+      projected.push({ kind: "depois", after: dia(per.data.ateDia), count: depoisCount, amount: depoisLiquido / 100, running_balance: saldoProj / 100 });
+    }
+    comAgendados = saldoProj / 100;
+  }
+
   return ok({
     places: achados.map((a) => a.lugar),
     opening_balance: abertura / 100,
     closing_balance: corrido / 100,
+    balance_with_scheduled: comAgendados,
+    projected,
     totals: { inflow_external: entradas / 100, outflow_external: saidas / 100, internal: internasTotal / 100 },
     lines,
     scheduled: dosAgendados.map((d) => d.linha),
@@ -1428,11 +1504,13 @@ async function calcularExtratoDoLugar(
     if (l.kind === "cartao") todas.push(...(ajustesDe.get(l.id) ?? []));
   }
 
-  // O total sem carimbo se calcula ANTES do filtro, para o aviso não mudar com ele.
-  const semCarimbo = conta ? todas.filter((l) => l.reconciled_at === null) : [];
-  const linhas = todas.filter((l) => (apenasSemCarimbo ? l.reconciled_at === null : true) && passaNoFiltroDeOrigem(l, origemDoCarimbo));
+  // Q480: o saldo de cada linha sai do extrato inteiro, antes dos filtros: cada número é o saldo real depois daquela linha.
+  const corrida = comSaldoCorrido(abertura / 100, todas);
+  const comSaldo = corrida.linhas;
 
-  const variacao = todas.reduce((s, l) => s + (l.direction === "entrada" ? centavos(l.amount) : -centavos(l.amount)), 0);
+  // O total sem carimbo se calcula ANTES do filtro, para o aviso não mudar com ele.
+  const semCarimbo = conta ? comSaldo.filter((l) => l.reconciled_at === null) : [];
+  const linhas = comSaldo.filter((l) => (apenasSemCarimbo ? l.reconciled_at === null : true) && passaNoFiltroDeOrigem(l, origemDoCarimbo));
 
   const meta = new Map<string, MetaDaLinha>();
   for (const m of [...movs, ...agendados]) {
@@ -1450,17 +1528,62 @@ async function calcularExtratoDoLugar(
   // C171: só conta. O saldo com agendados não depende do período; as parcelas futuras do cartão aparecem só dentro dele.
   let saldoComAgendados: number | null = null;
   const cartaoAgendado: ExtratoView["scheduled_card"] = [];
+  const projetado: LinhaProjetadaView[] = [];
   if (conta) {
     const saldoDeHoje = (await saldosDasContas(db, agora)).get(conta.id) ?? 0;
     saldoComAgendados = (saldoDeHoje + ((await agendadosDasContas(db, agora)).get(conta.id) ?? 0)) / 100;
+    // Sem teto no começo do período: a projeção precisa de toda parcela entre hoje e o fim para o último saldo bater com `balance_with_scheduled`.
     const porDia = await db.cardReceivable.groupBy({
       by: ["effective_on"],
-      where: { bank_account_id: conta.id, canceled_at: null, effective_on: { gt: hojeDia, gte: deDia, lte: ateDia } },
+      where: { bank_account_id: conta.id, canceled_at: null, effective_on: { gt: hojeDia, lte: ateDia } },
       _count: { _all: true },
       _sum: { effective_net: true },
       orderBy: { effective_on: "asc" },
     });
-    for (const g of porDia) cartaoAgendado.push({ date: dia(g.effective_on), count: g._count._all, amount: centavos(decToNum(g._sum.effective_net) ?? 0) / 100 });
+    const cartaoPorDia = porDia.map((g) => ({ date: dia(g.effective_on), count: g._count._all, amount: centavos(decToNum(g._sum.effective_net) ?? 0) }));
+    for (const g of cartaoPorDia) if (g.date >= dia(deDia)) cartaoAgendado.push({ date: g.date, count: g.count, amount: g.amount / 100 });
+
+    // Q480: a projeção só existe quando o período chega até hoje; começa do fechamento e termina no `balance_with_scheduled`.
+    if (ateDia.getTime() >= hojeDia.getTime()) {
+      // A mesma ordem da tela: por dia, o movimento antes do cartão; os movimentos já vêm por `occurred_at` (o sort é estável).
+      const itens = [
+        ...agendados.map((m) => {
+          const linha = linhaDoMovimento(m);
+          return { data: linha.occurred_on.slice(0, 10), tipo: 0, linha };
+        }),
+        ...cartaoPorDia.map((g) => ({ data: g.date, tipo: 1, g })),
+      ].sort((a, b) => (a.data === b.data ? a.tipo - b.tipo : a.data < b.data ? -1 : 1));
+      let corridoProj = centavos(corrida.fechamento);
+      for (const it of itens) {
+        if ("linha" in it) {
+          corridoProj += it.linha.direction === "entrada" ? centavos(it.linha.amount) : -centavos(it.linha.amount);
+          projetado.push({ kind: "movimento", line: it.linha, running_balance: corridoProj / 100 });
+        } else {
+          corridoProj += it.g.amount;
+          projetado.push({ kind: "cartao", date: it.g.date, count: it.g.count, amount: it.g.amount / 100, running_balance: corridoProj / 100 });
+        }
+      }
+      // O que fica depois do fim do período: uma linha de resumo, para o último saldo bater com o do topo.
+      const [movDepois, cartaoDepois] = await Promise.all([
+        db.cashMovement.groupBy({ by: ["direction"], where: { ...ondeMovimentos, occurred_at: { gte: ate } }, _sum: { amount: true }, _count: { _all: true } }),
+        db.cardReceivable.aggregate({
+          where: { bank_account_id: conta.id, canceled_at: null, effective_on: { gt: ateDia } },
+          _sum: { effective_net: true },
+          _count: { _all: true },
+        }),
+      ]);
+      let liquidoDepois = centavos(decToNum(cartaoDepois._sum.effective_net) ?? 0);
+      let quantosDepois = cartaoDepois._count._all;
+      for (const g of movDepois) {
+        const v = centavos(decToNum(g._sum.amount) ?? 0);
+        liquidoDepois += g.direction === "entrada" ? v : -v;
+        quantosDepois += g._count._all;
+      }
+      if (quantosDepois > 0) {
+        corridoProj += liquidoDepois;
+        projetado.push({ kind: "depois", after: dia(ateDia), count: quantosDepois, amount: liquidoDepois / 100, running_balance: corridoProj / 100 });
+      }
+    }
   }
 
   const view: ExtratoView = {
@@ -1471,7 +1594,8 @@ async function calcularExtratoDoLugar(
     scheduled: agendados.map(linhaDoMovimento),
     balance_with_scheduled: saldoComAgendados,
     scheduled_card: cartaoAgendado,
-    closing_balance: (abertura + variacao) / 100,
+    projected: projetado,
+    closing_balance: corrida.fechamento,
     unreconciled_count: semCarimbo.length,
     unreconciled_total: semCarimbo.reduce((s, l) => s + centavos(Math.abs(l.amount)), 0) / 100,
   };
