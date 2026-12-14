@@ -99,8 +99,13 @@ def linhas_do_extrato(agendados=False):
     """O texto de cada <tr> da tabela do extrato (4+ colunas: Data, O que, Loja, Valor) ou da de Agendados (3 colunas)."""
     # Onda 4: o Caixa tem outra tabela (os movimentos, com linhas 'Agendado' de outras contas). Os Agendados do extrato
     # são só os da <section> cujo h3 é 'Agendados'.
-    tabelas = "Array.from(document.querySelectorAll('main section')).filter(s => { const h = s.querySelector('h3'); return h && h.innerText.trim() === 'Agendados'; }).flatMap(s => Array.from(s.querySelectorAll('table')))" if agendados else "Array.from(document.querySelectorAll('main table'))"
-    return js("(() => { const ts = " + tabelas + ".filter(t => { const h = t.querySelector('thead').innerText.toLowerCase(); return h.includes('data') && h.includes('valor') && !h.includes('loja') === " + ("true" if agendados else "false") + "; }); return ts.flatMap(t => Array.from(t.querySelectorAll('tbody tr')).map(tr => tr.innerText.replace(/\\u00a0/g, ' ').split('\\n').join(' | '))); })()") or []
+    # Onda A: o extrato agora tem UMA tabela, e o agendado vem depois da faixa 'Daqui para frente' (a secao 'Agendados'
+    # separada deixou de existir): `agendados=True` devolve as linhas depois da faixa, `False` as de antes dela.
+    todas = js("(() => { const ts = Array.from(document.querySelectorAll('main table')).filter(t => { const h = t.querySelector('thead').innerText.toLowerCase(); return h.includes('data') && h.includes('valor') && h.includes('loja'); }); return ts.flatMap(t => Array.from(t.querySelectorAll('tbody tr')).map(tr => tr.innerText.replace(/\\u00a0/g, ' ').split('\\n').join(' | '))); })()") or []
+    faixa = next((i for i, l in enumerate(todas) if l.strip().lower() == "daqui para frente"), None)
+    if faixa is None:
+        return [] if agendados else todas
+    return todas[faixa + 1:] if agendados else todas[:faixa]
 
 
 def linha_com(linhas, *trechos):
@@ -137,7 +142,8 @@ amanha = soma_dias(hoje, 1)
 
 passo("1. Financeiro recebe um fiado por PIX com a data de ontem")
 entrar("financeiro")
-ir(RECEBER)
+ir(RECEBER + "?modo=cliente")
+esperar(lambda: any("Dd Maria" in l for l in (js("Array.from(document.querySelectorAll('main tbody tr')).map(r => r.innerText)") or [])), 90)
 confere("A receber abre (nao e 404)", not eh_404(), texto_principal(120))
 confere("a linha do fiado de Dd Maria existe", abrir_pela_linha("Dd Maria", "Receber"), texto_principal(200))
 confere("o painel do fiado tem o campo da data", tem_campo(CAMPO_DATA), painel()[:200])
@@ -165,7 +171,7 @@ confere("abre o extrato da conta", abrir_extrato_da_conta(), texto_principal(150
 linhas = linhas_do_extrato()
 confere("a linha de ontem e UMA so: data, fiado e R$ 50,00", linha_com(linhas, br(ontem), "Fiado recebido", "R$ 50,00") is not None, linhas)
 confere("a linha de anteontem e UMA so: data, cheque e R$ 80,00", linha_com(linhas, br(anteontem), "Cheque compensado", "R$ 80,00") is not None, linhas)
-confere("sem Agendados ainda", not linhas_do_extrato(True) and "Agendados" not in texto_do_main(), [linhas_do_extrato(True)[:3], texto_do_main().count("Agendados"), (texto_do_main().split("Agendados")[-1][:200] if "Agendados" in texto_do_main() else "")])
+confere("sem agendados ainda (nenhuma faixa 'Daqui para frente')", not linhas_do_extrato(True) and "daqui para frente" not in texto_do_main().lower(), [linhas_do_extrato(True)[:3], texto_do_main()[-200:]])
 
 passo("4. Financeiro paga o boleto com data de amanha: Agendados, fora do saldo")
 confere("abre o extrato antes de pagar o boleto", abrir_extrato_da_conta(), texto_principal(150))
@@ -179,7 +185,7 @@ preencher(CAMPO_DATA, amanha)
 confere("o boleto agendado fecha o painel", enviar_e_esperar_fechar(), painel()[:200])
 confere("abre o extrato da conta de novo", abrir_extrato_da_conta(), texto_principal(150))
 agendadas = linhas_do_extrato(True)
-confere("existe a secao Agendados", "Agendados" in texto_do_main(), texto_do_main()[-300:])
+confere("existe a faixa 'Daqui para frente' (o agendado vem depois dela, na mesma tabela)", "daqui para frente" in texto_do_main().lower(), texto_do_main()[-300:])
 confere("o agendado e UMA linha: amanha, boleto e R$ 60,00", linha_com(agendadas, br(amanha), "Boleto pago", "R$ 60,00") is not None, agendadas)
 principal = linhas_do_extrato()
 confere("o boleto de amanha NAO esta na tabela principal (que tem as 2 linhas)", len(principal) >= 2 and linha_com(principal, br(amanha)) is None and linha_com(principal, "R$ 60,00") is None, principal)
