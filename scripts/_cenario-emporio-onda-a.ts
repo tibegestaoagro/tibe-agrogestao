@@ -78,7 +78,7 @@ async function main() {
     establishment_id: L1.id, description: "OA Fornecedor agendado", amount: 300, due_date: dia(4), status: "pending", cost_center_id: centroDespesa, emporio_other_name: "Fornecedor Agendado OA",
   })) as Dado;
   if (!conta.ok) throw new Error(`conta: ${conta.message}`);
-  const pg = (await Dp.pagarDespesasAction(db, ator, { entry_ids: [conta.data.entry.entry_id], from: { bank_account_id: banco.id }, paid_at: new Date(Date.now() + 3 * DIA) })) as Dado;
+  const pg = (await Dp.pagarDespesasAction(db, ator, { entry_ids: [conta.data.entry.entry_id], from: { bank_account_id: banco.id }, paid_at: new Date(dia(3).getTime() + DIA / 2) })) as Dado;
   if (!pg.ok) throw new Error(`pagamento agendado: ${pg.message}`);
   const venda = await prisma.emporioSale.create({ data: { tenant_id: t.id, establishment_id: L1.id, operation_key: `oa-v-${stamp}`, number: 1, sold_at: new Date(), net_amount: 150 } });
   const pagVenda = await prisma.emporioSalePayment.create({ data: { tenant_id: t.id, sale_id: venda.id, kind: "credito_vista", amount: 150, bank_account_id: banco.id } });

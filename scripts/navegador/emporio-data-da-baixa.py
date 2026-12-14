@@ -4,7 +4,7 @@
 #   1. Financeiro recebe um fiado por PIX com "Data em que caiu" de ontem; o extrato da conta mostra a linha em ontem
 #   2. Financeiro compensa um cheque: hoje mais 40 recusa embaixo do campo (com o painel aberto); anteontem passa e
 #      o extrato mostra a linha em anteontem
-#   3. Financeiro paga um boleto com data de amanha: aparece em "Agendados", fora do saldo de fechamento
+#   3. Financeiro paga um boleto com data de amanha: aparece depois da faixa "Daqui para frente", fora do saldo de fechamento
 #   4. Vendedor recebe fiado: o painel NAO tem o campo "Data em que caiu"
 #   5. Financeiro corrige o PIX de R$ 30,00 de uma venda para ontem (hoje mais 40 recusa embaixo do campo): a linha
 #      muda de dia na MESMA <tr> com o valor; a linha carimbada (R$ 40,00) nao mostra "Corrigir a data"
@@ -96,9 +96,8 @@ def abrir_extrato_da_conta():
 
 
 def linhas_do_extrato(agendados=False):
-    """O texto de cada <tr> da tabela do extrato (4+ colunas: Data, O que, Loja, Valor) ou da de Agendados (3 colunas)."""
-    # Onda 4: o Caixa tem outra tabela (os movimentos, com linhas 'Agendado' de outras contas). Os Agendados do extrato
-    # são só os da <section> cujo h3 é 'Agendados'.
+    """O texto de cada <tr> da tabela do extrato (4+ colunas: Data, O que, Loja, Valor) ou, com `agendados=True`, as linhas da mesma tabela depois da faixa "Daqui para frente"."""
+    # O Caixa tem outra tabela (os movimentos, com linhas 'Agendado' de outras contas): o filtro abaixo exige Data, Valor e Loja.
     # Onda A: o extrato agora tem UMA tabela, e o agendado vem depois da faixa 'Daqui para frente' (a secao 'Agendados'
     # separada deixou de existir): `agendados=True` devolve as linhas depois da faixa, `False` as de antes dela.
     todas = js("(() => { const ts = Array.from(document.querySelectorAll('main table')).filter(t => { const h = t.querySelector('thead').innerText.toLowerCase(); return h.includes('data') && h.includes('valor') && h.includes('loja'); }); return ts.flatMap(t => Array.from(t.querySelectorAll('tbody tr')).map(tr => tr.innerText.replace(/\\u00a0/g, ' ').split('\\n').join(' | '))); })()") or []
@@ -115,7 +114,7 @@ def linha_com(linhas, *trechos):
 
 def botoes_da_linha(trecho):
     """Os botoes da <tr> do extrato que tem `trecho` (o texto de cada um), ou None se a linha nao existe."""
-    # Só as tabelas do extrato (cabeçalho com Data e Valor, a principal e a de Agendados) e só a linha de VENDA:
+    # Só as tabelas do extrato (cabeçalho com Data e Valor; a lista única, com a faixa) e só a linha de VENDA:
     # outra tabela da página (ex.: cheques) pode ter o mesmo valor e nenhum botão.
     return js("(() => { const ts = Array.from(document.querySelectorAll('main table')).filter(t => { const h = t.querySelector('thead').innerText.toLowerCase(); return h.includes('data') && h.includes('valor'); }); const r = ts.flatMap(t => Array.from(t.querySelectorAll('tbody tr'))).find(tr => { const x = tr.innerText.replace(/\\u00a0/g, ' '); return x.includes(" + repr(trecho) + ") && x.includes('Venda'); }); return r ? Array.from(r.querySelectorAll('button')).map(b => b.innerText.trim()) : null; })()")
 

@@ -126,7 +126,7 @@ export function ExtratoConsolidado({ extrato }: { extrato: ExtratoConsolidadoVie
               <TableHead>O quê</TableHead>
               <TableHead>Contraparte</TableHead>
               <TableHead>Valor</TableHead>
-              <TableHead>Saldo corrido</TableHead>
+              <TableHead>Saldo</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

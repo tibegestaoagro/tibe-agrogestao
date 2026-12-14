@@ -197,7 +197,8 @@ confere("o aviso do filtro esta na tela (o filtro pegou)", "Filtro ligado (não 
 confere("a coluna Saldo esta no cabecalho com o filtro ligado", "saldo" in cabecalhos(), cabecalhos())
 confere("e a faixa 'Daqui para frente' tambem", "daqui para frente" in txt.lower(), txt[-300:])
 linhas = linhas_da_tabela()
-confere("as linhas de lancamento tem valor na coluna Saldo (nao so traco)", any(l for l in linhas if "Implantação" in l or "implantação" in l.lower()) or len(linhas) > 0, linhas)
+com_data = [l for l in linhas if re.match(r"\d{2}/\d{2}", l)]
+confere("as linhas de lancamento tem valor (R$) alem do Valor, na coluna Saldo (nao so traco)", len(com_data) > 0 and all(l.count("R$") >= 2 for l in com_data), com_data)
 
 # --- 4. consolidado ------------------------------------------------------------------------------------------------------------
 passo("4. Extrato consolidado (OA Banco + OA Poupanca): a faixa, o resumo e o Com agendados")
@@ -217,7 +218,7 @@ confere("a linha '" + resumo_txt + "' vem depois da faixa, no fim da tabela", id
 if idx_resumo >= 0:
     v = reais(linhas[idx_resumo])
     confere("o saldo da linha de resumo e o 'Com agendados' do topo", len(v) >= 1 and v[-1].replace(" ", "") == topo, [v, topo])
-confere("o cabecalho tem 'Saldo corrido'", "saldo corrido" in cabecalhos(), cabecalhos())
+confere("o cabecalho tem 'Saldo' (igual ao extrato da conta)", "saldo" in cabecalhos(), cabecalhos())
 
 # --- 5. Vender -----------------------------------------------------------------------------------------------------------------
 passo("5. Vender: o insumo e a embalagem so para compra nao aparecem; a Unidade aparece")
@@ -264,7 +265,8 @@ confere("achou o link dos dois produtos", bool(h_milho) and bool(h_ovo), [h_milh
 ir(h_milho)
 esperar(lambda: "OA Milho insumo" in texto_do_main(), 120)
 cab_txt = js("(document.querySelector('main h1') ? document.querySelector('main h1').parentElement.innerText : '')") or ""
-confere("a ficha do insumo mostra a etiqueta 'Insumo'", "Insumo" in re.sub(r"\s+", " ", texto_do_main()[:600]), texto_do_main()[:400])
+etiquetas = js("Array.from(document.querySelectorAll('main span, main div')).filter(e => e.children.length === 0 && !e.closest('table, label')).map(e => e.innerText.trim())") or []
+confere("a ficha do insumo mostra a etiqueta 'Insumo' (a Badge, texto exato)", "Insumo" in etiquetas, etiquetas)
 confere("abre o painel Dados comerciais (Editar)", abrir_botao("Editar"), texto_do_main()[:200])
 marcado = js("(() => { const i = document.querySelector('[role=dialog] input[id$=\"is_supply\"]'); return i ? i.checked : 'SEM CAIXA'; })()")
 confere("o interruptor 'Insumo: não se vende' esta ligado no insumo", marcado is True, marcado)

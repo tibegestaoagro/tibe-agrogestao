@@ -353,7 +353,7 @@ function BoletoPago({
           error={err.erros.paid_on}
           hint={
             podeAgendar
-              ? `Para o extrato bater com o do banco. Data futura fica em Agendados. Até ${JANELA_DA_BAIXA_DIAS} dias para trás ou para frente.`
+              ? `Para o extrato bater com o do banco. Data futura aparece no fim do extrato, depois de Daqui para frente. Até ${JANELA_DA_BAIXA_DIAS} dias para trás ou para frente.`
               : `Para o extrato bater com o do banco. Até ${JANELA_DA_BAIXA_DIAS} dias para trás.`
           }
         >

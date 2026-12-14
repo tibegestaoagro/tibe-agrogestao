@@ -144,6 +144,8 @@ async function main() {
     process.exit(1);
   }
   console.log("\n✅ M223 verde");
+  // A rota do token abre conexões (Redis) que seguram o processo; as outras suítes de rota também saem na mão.
+  process.exit(0);
 }
 
 main().catch((e) => {

@@ -1034,7 +1034,7 @@ model ProductPresentation {
   updated_at         DateTime  @updatedAt
 
   tenant                 Tenant                @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  emporio_product       EmporioProduct        @relation(fields: [emporio_product_id], references: [id], onDelete: Cascade)
+  emporio_product        EmporioProduct        @relation(fields: [emporio_product_id], references: [id], onDelete: Cascade)
   prices                 PresentationPrice[]
   stock_movements        StockMovement[]
   purchase_items         EmporioPurchaseItem[]
