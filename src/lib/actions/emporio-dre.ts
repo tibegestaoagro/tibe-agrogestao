@@ -223,6 +223,7 @@ async function fatosDaLoja(db: TenantPrismaClient, companyId: string, lojaId: st
     ajusteCartaoCent: apuracao.ajusteCartaoCent,
     perdasCent: apuracao.perdasCent,
     diferencaEntregaCent,
+    comissaoCent: (apuracao.comissaoVendedorCent ?? 0) + (apuracao.comissaoFranqueadoCent ?? 0),
     freteRecebidoCent: apuracao.freteRecebidoCent,
     boletoJurosCent: apuracao.boletoJurosCent,
     boletoDescontoCent: apuracao.boletoDescontoCent,

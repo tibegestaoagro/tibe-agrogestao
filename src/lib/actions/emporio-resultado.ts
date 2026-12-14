@@ -68,7 +68,9 @@ export type LojaDoResultadoView = {
   fixed_expenses: number;
   /** Frete de entrega (repasse): já dentro de `result`. */
   freight: { received: number; paid: number; difference: number };
-  /** Q303: crédito de franqueado (repasse): informativo, fora de `result`. */
+  /** Onda C: comissões do mês, já dentro de `margin` e `result`. */
+  commissions: { sellers: number; franchisees: number };
+  /** Crédito de franqueado: só o extrato (`paid` é o pago no mês); o custo é `commissions.franchisees`. */
   franchisee_credit: { received: number; returned: number; paid: number };
   /** Despesa financeira "Antecipação de recebíveis" do mês: fora da margem, já dentro de `result`. */
   anticipation_costs: number;
@@ -114,6 +116,8 @@ export type ResultadoDaLojaView = {
   cost: number;
   /** "Vendeu, Pagou" do mês: as regras mais as taxas de cartão. */
   variable_expenses: number;
+  /** Onda C (Q490): comissão do vendedor e crédito do franqueado do mês, já dentro de `variable_expenses`, `margin` e `result`. */
+  commissions: { sellers: number; franchisees: number };
   variable_expenses_by_rule: { name: string; amount: number }[];
   card_fees: number;
   margin: number;
@@ -173,6 +177,7 @@ async function margemDaJanela(db: TenantPrismaClient, lojaId: string, j: Janela)
       net_amount: true,
       freight_amount: true,
       franchisee_credit: true,
+      seller_commission: true,
       items: { select: { unit_cost: true, base_qty: true, cost_estimated: true, cost_provisional: true } },
     },
   });
@@ -181,6 +186,7 @@ async function margemDaJanela(db: TenantPrismaClient, lojaId: string, j: Janela)
     select: {
       amount: true,
       franchisee_credit: true,
+      seller_commission: true,
       returned_at: true,
       items: { select: { base_qty: true, sale_item: { select: { unit_cost: true } } } },
     },
@@ -261,6 +267,13 @@ async function margemDaJanela(db: TenantPrismaClient, lojaId: string, j: Janela)
   const taxasCent = taxas.reduce((s, t) => s + centavos(decToNum(t.amount) ?? 0), 0);
   const vendeuPagouCent = regrasCent + taxasCent;
 
+  // Onda C (Q490): a comissão do vendedor e o crédito do franqueado são despesa na data da venda; a devolução
+  // tira a parte devolvida, na data da devolução. O pagamento depois só quita o extrato.
+  const comissaoVendedorCent =
+    vendas.reduce((s, v) => s + centavos(decToNum(v.seller_commission) ?? 0), 0) -
+    devolucoes.reduce((s, d) => s + centavos(decToNum(d.seller_commission) ?? 0), 0);
+  const comissaoFranqueadoCent = creditoRecebidoCent - creditoDevolvidoCent;
+
   return {
     vendas,
     devolucoes,
@@ -270,7 +283,9 @@ async function margemDaJanela(db: TenantPrismaClient, lojaId: string, j: Janela)
     regras,
     taxasCent,
     vendeuPagouCent,
-    margemCent: vendasCent - custoCent - vendeuPagouCent,
+    comissaoVendedorCent,
+    comissaoFranqueadoCent,
+    margemCent: vendasCent - custoCent - vendeuPagouCent - comissaoVendedorCent - comissaoFranqueadoCent,
     freteRecebidoCent,
     fretePagoCent,
     creditoRecebidoCent,
@@ -292,6 +307,10 @@ export type ApuracaoDaLoja = {
   custoCent: number;
   taxasCent: number;
   vendeuPagouCent: number;
+  /** Onda C: comissão do vendedor do mês (vendas menos devoluções). Opcional: retrato antigo vale 0. `margemCent` já a subtrai. */
+  comissaoVendedorCent?: number;
+  /** Onda C: crédito do franqueado do mês, como despesa de comissão. Opcional: retrato antigo vale 0. */
+  comissaoFranqueadoCent?: number;
   margemCent: number;
   freteRecebidoCent: number;
   fretePagoCent: number;
@@ -538,6 +557,8 @@ export async function apurarLoja(
     custoCent: m.custoCent,
     taxasCent: m.taxasCent,
     vendeuPagouCent: m.vendeuPagouCent,
+    comissaoVendedorCent: m.comissaoVendedorCent,
+    comissaoFranqueadoCent: m.comissaoFranqueadoCent,
     margemCent: m.margemCent,
     freteRecebidoCent: m.freteRecebidoCent,
     fretePagoCent: m.fretePagoCent,
@@ -728,6 +749,8 @@ export async function montarQuadro(
     custoCent: soma((a) => a.custoCent),
     taxasCent: soma((a) => a.taxasCent),
     vendeuPagouCent: soma((a) => a.vendeuPagouCent),
+    comissaoVendedorCent: soma((a) => a.comissaoVendedorCent ?? 0),
+    comissaoFranqueadoCent: soma((a) => a.comissaoFranqueadoCent ?? 0),
     margemCent: soma((a) => a.margemCent),
     freteRecebidoCent: soma((a) => a.freteRecebidoCent),
     fretePagoCent: soma((a) => a.fretePagoCent),
@@ -875,7 +898,8 @@ export async function montarQuadro(
     sales_count: m.nVendas,
     returns_amount: reais(m.devolvidoCent),
     cost: reais(m.custoCent),
-    variable_expenses: reais(m.vendeuPagouCent),
+    variable_expenses: reais(m.vendeuPagouCent + m.comissaoVendedorCent + m.comissaoFranqueadoCent),
+    commissions: { sellers: reais(m.comissaoVendedorCent), franchisees: reais(m.comissaoFranqueadoCent) },
     variable_expenses_by_rule: [...regras.entries()].map(([name, c]) => ({ name, amount: reais(c) })),
     card_fees: reais(m.taxasCent),
     margin: reais(m.margemCent),
@@ -924,6 +948,7 @@ export async function montarQuadro(
           paid: reais(a.fretePagoCent),
           difference: reais(a.freteRecebidoCent - a.fretePagoCent),
         },
+        commissions: { sellers: reais(a.comissaoVendedorCent ?? 0), franchisees: reais(a.comissaoFranqueadoCent ?? 0) },
         franchisee_credit: { received: reais(a.creditoRecebidoCent), returned: reais(a.creditoDevolvidoCent), paid: reais(a.creditoPagoCent) },
         anticipation_costs: reais(a.antecipacaoCent),
         boleto_interest: reais(a.boletoJurosCent),
@@ -971,6 +996,7 @@ function linhaDaLoja(v: ResultadoDaLojaView): LojaDoResultadoView {
     losses: v.losses,
     fixed_expenses: v.fixed_expenses,
     freight: v.freight,
+    commissions: v.commissions,
     franchisee_credit: v.franchisee_credit,
     anticipation_costs: v.anticipation_costs,
     boleto_interest: v.boleto_interest,

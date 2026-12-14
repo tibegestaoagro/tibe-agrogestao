@@ -10,6 +10,7 @@ export function csvDosVendedores(r: RelatorioDeVendas): string {
     { titulo: "Vendas", valor: (v) => String(v.sales_count) },
     { titulo: "Total", valor: (v) => v.total },
     { titulo: "Ticket médio", valor: (v) => v.average_ticket },
+    { titulo: "Comissão", valor: (v) => v.commission },
   ];
   return gerarCsv(colunas, r.por_vendedor);
 }

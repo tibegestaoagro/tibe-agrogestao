@@ -37,7 +37,12 @@ export function PapelA4({ d }: { d: ImpressoVenda }) {
   const orcamento = d.tipo === "orcamento";
   const pesoTotalTexto = textoDoPesoTotal(d.peso_total_kg, d.itens_sem_peso);
   const contato = [d.loja.telefone, d.loja.whatsapp ? `WhatsApp ${d.loja.whatsapp}` : null].filter(Boolean).join(" · ");
-  const dadosCliente = d.cliente ? [d.cliente.documento, d.cliente.telefone, d.cliente.endereco].filter(Boolean).join(" · ") : "";
+  const dadosCliente = d.cliente ? [
+        d.cliente.documento,
+        d.cliente.inscricao_estadual ? `IE ${d.cliente.inscricao_estadual}` : null,
+        d.cliente.telefone,
+        d.cliente.endereco,
+      ].filter(Boolean).join(" · ") : "";
   return (
     <article className="a4">
       <style>{ESTILO}</style>

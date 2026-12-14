@@ -103,15 +103,17 @@ function Corpo({ d }: { d: DadosDaEstatistica }) {
             <th className="num">Vendas</th>
             <th className="num">Total</th>
             <th className="num">Ticket médio</th>
+            <th className="num">Comissão</th>
           </tr>
         </thead>
         <tbody>
           {d.r.map((v) => (
-            <tr key={v.seller_user_id ?? v.name}>
+            <tr key={v.seller_id ?? v.name}>
               <td>{v.name}</td>
               <td className="num">{v.sales_count}</td>
               <td className="num">{reaisBr(v.total)}</td>
               <td className="num">{v.average_ticket === null ? "-" : reaisBr(v.average_ticket)}</td>
+              <td className="num">{reaisBr(v.commission)}</td>
             </tr>
           ))}
         </tbody>

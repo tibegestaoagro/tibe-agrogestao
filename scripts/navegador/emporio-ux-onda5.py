@@ -466,7 +466,7 @@ confere("o Dono vê os nove relatórios", [r[0] for r in rels] == ["Curva ABC de
 confere("todo relatório tem a folha e a planilha", all(r[1] and r[2] for r in rels), rels)
 cabecalhos = {
     "Curva ABC de produtos": "Classe;Nome;Valor;%;% acumulado",
-    "Vendas por vendedor": "Vendedor;Vendas;Total;Ticket médio",
+    "Vendas por vendedor": "Vendedor;Vendas;Total;Ticket médio;Comissão",
     "Produtos parados": "Produto;Loja;Estoque;Última venda;Dias sem vender;Última compra;Custo unitário;Capital parado",
     "Resultado do mês por loja": "Loja;Vendas;Margem;Despesas fixas;Perdas;Resultado",
 }

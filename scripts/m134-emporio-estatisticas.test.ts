@@ -537,7 +537,7 @@ async function secao6() {
   check("vendedores: nome do arquivo", /filename="vendas-por-vendedor-\d{4}-\d{2}-\d{2}\.csv"/.test(vend.disp), vend.disp);
   check("vendedores: começa com o BOM", vend.bytes[0] === 0xef && vend.bytes[1] === 0xbb && vend.bytes[2] === 0xbf);
   const vl = semBom(vend.texto).split("\r\n");
-  check("vendedores: a primeira linha são os títulos", vl[0] === "Vendedor;Vendas;Total;Ticket médio", vl[0]);
+  check("vendedores: a primeira linha são os títulos", vl[0] === "Vendedor;Vendas;Total;Ticket médio;Comissão", vl[0]);
   check("vendedores: o total do dono sai com vírgula (1334,50)", vl.some((l) => l.includes(";1334,50;")), j(vl));
   check("vendedores: sem relatório válido, 422 no campo relatorio", await (async () => {
     const r = await chamarCsv(A.tok.owner, RT.sales, `emporio/reports/sales?${q}&format=csv`);

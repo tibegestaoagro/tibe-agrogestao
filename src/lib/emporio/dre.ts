@@ -45,6 +45,8 @@ export type FatosDaDre = {
   perdasCent: number;
   /** Diferença das entregas (sangria e malote) confirmadas no mês: falta soma, sobra abate. */
   diferencaEntregaCent: number;
+  /** Onda C: comissão do vendedor mais o crédito do franqueado do mês. Opcional: retrato antigo vale 0. */
+  comissaoCent?: number;
   freteRecebidoCent: number;
   boletoJurosCent: number;
   boletoDescontoCent: number;
@@ -262,8 +264,11 @@ export function linhaDeCaixaDaOrigem(
     case "boleto_pago":
       return { linha: "recebimentos_prazo", naoMapeada: false };
     case "conferencia":
-    case "pagamento_franqueado":
       return { linha: outras, naoMapeada: false };
+    // Onda C: o pagamento de comissão e o de crédito do franqueado quitam uma despesa variável (competência).
+    case "pagamento_franqueado":
+    case "pagamento_comissao":
+      return { linha: direcao === "saida" ? "despesas_variaveis_pagas" : outras, naoMapeada: false };
     case "implantacao":
     case "sangria":
     case "malote":
@@ -401,7 +406,8 @@ export function montarLinhasDaDre(fatos: FatosDaDre[], ctx: ContextoDaDre): DreV
 
   const variaveis = doTipo("despesas_variaveis");
   const ajusteCartaoCent = soma((x) => x.ajusteCartaoCent);
-  const variaveisCent = totalDe(variaveis) + ajusteCartaoCent;
+  const comissaoCent = soma((x) => x.comissaoCent ?? 0);
+  const variaveisCent = totalDe(variaveis) + ajusteCartaoCent + comissaoCent;
   const contribuicaoCent = lucroBrutoCent - variaveisCent;
 
   const outras = doTipo("outras_receitas");
@@ -452,7 +458,10 @@ export function montarLinhasDaDre(fatos: FatosDaDre[], ctx: ContextoDaDre): DreV
     marca(linha("lucro_bruto", "Lucro bruto", lucroBrutoCent)),
     marca(
       linha("despesas_variaveis", "(-) Despesas variáveis", variaveisCent, {
-        cost_centers: subcentros(variaveis, [{ id: "ajuste_cartao", name: "Ajuste do cartão", cent: ajusteCartaoCent }]),
+        cost_centers: subcentros(variaveis, [
+          { id: "ajuste_cartao", name: "Ajuste do cartão", cent: ajusteCartaoCent },
+          { id: "comissoes", name: "Comissões", cent: comissaoCent },
+        ]),
       }),
     ),
     marca(linha("contribuicao", "Contribuição", contribuicaoCent)),

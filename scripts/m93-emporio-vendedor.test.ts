@@ -486,6 +486,8 @@ async function secao3() {
   await prisma.establishment.update({ where: { id: L3 }, data: { archived_at: new Date() } });
   await prisma.user.update({ where: { id: vendB.id }, data: { active: false } });
 
+  // Onda C: o relatório é pelo cadastro de vendedores: o id da linha é o `seller_id`, não o do usuário.
+  const sv = { A: await sellerDoUsuario(vendA.id), B: await sellerDoUsuario(vendB.id), owner: await sellerDoUsuario(owner.id), gestor: await sellerDoUsuario(gestor.id) };
   const rel = await Rel.relatorioDeVendasAction(db, owner, P);
   check("o Dono, todas as lojas: ok", rel.ok, j(rel));
   if (!rel.ok) return;
@@ -493,21 +495,21 @@ async function secao3() {
   check("periodo ecoa o pedido", r.periodo.from === P.from && r.periodo.to === P.to, j(r.periodo));
   check("lojas: as duas ativas, sem a arquivada", j(r.lojas.map((l) => l.id).sort()) === j([L1, L2].sort()), j(r.lojas));
 
-  const vend = (id: string | null) => r.por_vendedor.find((x) => x.seller_user_id === id);
+  const vend = (id: string | null) => r.por_vendedor.find((x) => x.seller_id === id);
   const linha = (x: Dado) => (x ? [x.sales_count, x.total, x.average_ticket] : null);
-  check("Vendedor A: 3 vendas (sem a cancelada e sem a das 0h10), R$ 60, ticket 20", j(linha(vend(vendA.id))) === j([3, 60, 20]), j(vend(vendA.id)));
-  check("Vendedor B: 2 vendas, R$ 40, ticket 20", j(linha(vend(vendB.id))) === j([2, 40, 20]), j(vend(vendB.id)));
-  check("Vendedor desativado continua na linha dele, com o nome", vend(vendB.id)?.name === "M93R vendB", j(vend(vendB.id)));
-  check("o Dono: 1 venda (a nova da troca não conta), R$ 30 (30 + 30 da troca - 30 devolvido), ticket 30", j(linha(vend(owner.id))) === j([1, 30, 30]), j(vend(owner.id)));
-  check("venda sem vendedor: linha seller_user_id nulo, \"Sem vendedor\", 1 venda, R$ 10", j(linha(vend(null))) === j([1, 10, 10]) && vend(null)?.name === "Sem vendedor", j(vend(null)));
+  check("Vendedor A: 3 vendas (sem a cancelada e sem a das 0h10), R$ 60, ticket 20", j(linha(vend(sv.A))) === j([3, 60, 20]), j(vend(sv.A)));
+  check("Vendedor B: 2 vendas, R$ 40, ticket 20", j(linha(vend(sv.B))) === j([2, 40, 20]), j(vend(sv.B)));
+  check("Vendedor desativado continua na linha dele, com o nome", vend(sv.B)?.name === "M93R vendB", j(vend(sv.B)));
+  check("o Dono: 1 venda (a nova da troca não conta), R$ 30 (30 + 30 da troca - 30 devolvido), ticket 30", j(linha(vend(sv.owner))) === j([1, 30, 30]), j(vend(sv.owner)));
+  check("venda sem vendedor: linha seller_id nulo, \"Sem vendedor\", 1 venda, R$ 10", j(linha(vend(null))) === j([1, 10, 10]) && vend(null)?.name === "Sem vendedor", j(vend(null)));
   check(
     "devolução no período de venda de antes dele: o Gestor fica com 0 vendas, R$ -30 e ticket nulo",
-    j(linha(vend(gestor.id))) === j([0, -30, null]),
-    j(vend(gestor.id)),
+    j(linha(vend(sv.gestor))) === j([0, -30, null]),
+    j(vend(sv.gestor)),
   );
   check(
     "por_vendedor por total decrescente, só quem vendeu ou teve devolução",
-    j(r.por_vendedor.map((x) => x.seller_user_id)) === j([vendA.id, vendB.id, owner.id, null, gestor.id]),
+    j(r.por_vendedor.map((x) => x.seller_id)) === j([sv.A, sv.B, sv.owner, null, sv.gestor]),
     j(r.por_vendedor.map((x) => [x.name, x.total])),
   );
 
@@ -541,7 +543,7 @@ async function secao3() {
   const so2 = await Rel.relatorioDeVendasAction(db, owner, { ...P, establishment_id: L2 });
   check(
     "o Dono pedindo a Loja 2: só ela, com o Vendedor B em 1 venda de R$ 30",
-    so2.ok && j(so2.data.lojas.map((l) => l.id)) === j([L2]) && j(so2.data.por_loja.map(linha)) === j([[3, 70, 23.33]]) && j(linha(so2.data.por_vendedor.find((x) => x.seller_user_id === vendB.id))) === j([1, 30, 30]),
+    so2.ok && j(so2.data.lojas.map((l) => l.id)) === j([L2]) && j(so2.data.por_loja.map(linha)) === j([[3, 70, 23.33]]) && j(linha(so2.data.por_vendedor.find((x) => x.seller_id === sv.B))) === j([1, 30, 30]),
     j(so2),
   );
   const so3 = await Rel.relatorioDeVendasAction(db, owner, { ...P, establishment_id: L3 });
@@ -556,7 +558,7 @@ async function secao3() {
   );
   check(
     "e os vendedores só da Loja 1: Vendedor A 60, Vendedor B 10, Gestor -30",
-    doGestor.ok && j(doGestor.data.por_vendedor.map((x) => [x.seller_user_id, x.sales_count, x.total])) === j([[vendA.id, 3, 60], [vendB.id, 1, 10], [gestor.id, 0, -30]]),
+    doGestor.ok && j(doGestor.data.por_vendedor.map((x) => [x.seller_id, x.sales_count, x.total])) === j([[sv.A, 3, 60], [sv.B, 1, 10], [sv.gestor, 0, -30]]),
     j(doGestor.ok ? doGestor.data.por_vendedor : doGestor),
   );
   check("e os parados só da Loja 1", doGestor.ok && j(doGestor.data.parados.map((x) => `${x.emporio_product_id}@${x.establishment_id}`)) === j([`${P3.id}@${L1}`]), j(doGestor.ok ? doGestor.data.parados : doGestor));
@@ -593,13 +595,13 @@ async function secao3() {
   const umDia = await Rel.relatorioDeVendasAction(db, owner, { from: "2025-03-31", to: "2025-03-31" });
   check(
     "um dia só (31/03): só a venda das 23h30, do Vendedor A",
-    umDia.ok && j(umDia.data.por_vendedor.map((x) => [x.seller_user_id, x.sales_count, x.total])) === j([[vendA.id, 1, 10]]),
+    umDia.ok && j(umDia.data.por_vendedor.map((x) => [x.seller_id, x.sales_count, x.total])) === j([[sv.A, 1, 10]]),
     j(umDia.ok ? umDia.data.por_vendedor : umDia),
   );
   const abril = await Rel.relatorioDeVendasAction(db, owner, { from: "2025-04-01", to: "2025-04-01" });
   check(
     "o dia seguinte (01/04): só a venda das 0h10",
-    abril.ok && j(abril.data.por_vendedor.map((x) => [x.seller_user_id, x.sales_count, x.total])) === j([[vendA.id, 1, 10]]),
+    abril.ok && j(abril.data.por_vendedor.map((x) => [x.seller_id, x.sales_count, x.total])) === j([[sv.A, 1, 10]]),
     j(abril.ok ? abril.data.por_vendedor : abril),
   );
 

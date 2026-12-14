@@ -48,12 +48,27 @@ export type VendasPorOrigem = {
 export type RelatorioDeVendas = {
   periodo: { from: string; to: string };
   lojas: { id: string; name: string }[];
+  /**
+   * Pelo cadastro de vendedores (Onda C). `seller_user_id` repete `seller_id` e fica só para as telas antigas.
+   * A venda de franqueado não entra aqui (vai em `por_franqueado`); a sem vendedor cai em "Sem vendedor".
+   */
   por_vendedor: {
+    seller_id: string | null;
     seller_user_id: string | null;
     name: string;
     sales_count: number;
     total: number;
     average_ticket: number | null;
+    /** Comissão gerada no período: das vendas menos a das devoluções. */
+    commission: number;
+  }[];
+  /** Vendas de franqueado no período, com o crédito (despesa de comissão) líquido de devolução. */
+  por_franqueado: {
+    franchisee_id: string;
+    name: string;
+    sales_count: number;
+    total: number;
+    credit: number;
   }[];
   por_produto: { emporio_product_id: string; name: string; base_unit: string; quantity: number; total: number }[];
   /** C139: preço na loja, saldo hoje e nenhuma venda concluída no período; além dos quatro primeiros, os campos são aditivos. */
@@ -171,6 +186,9 @@ export async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator
       establishment_id: true,
       sold_at: true,
       seller_user_id: true,
+      seller_id: true,
+      seller_commission: true,
+      franchisee_id: true,
       customer_id: true,
       origin: true,
       freight_amount: true,
@@ -198,8 +216,18 @@ export async function carregarVendasDoPeriodo(db: TenantPrismaClient, ator: Ator
     select: {
       sale_id: true,
       franchisee_credit: true,
+      seller_commission: true,
       returned_at: true,
-      sale: { select: { establishment_id: true, seller_user_id: true, customer_id: true, origin: true } },
+      sale: {
+        select: {
+          establishment_id: true,
+          seller_user_id: true,
+          seller_id: true,
+          franchisee_id: true,
+          customer_id: true,
+          origin: true,
+        },
+      },
       items: {
         select: {
           quantity: true,
@@ -234,6 +262,7 @@ export async function relatorioDeVendasAction(
       periodo,
       lojas,
       por_vendedor: [],
+      por_franqueado: [],
       por_produto: [],
       parados: [],
       por_loja: [],
@@ -244,6 +273,13 @@ export async function relatorioDeVendasAction(
   }
 
   const porVendedor = new Map<string | null, Soma>();
+  const comissaoDoVendedor = new Map<string | null, number>();
+  const porFranqueado = new Map<string, Soma & { creditCent: number }>();
+  const doFranqueado = (id: string) => {
+    let f = porFranqueado.get(id);
+    if (!f) porFranqueado.set(id, (f = { count: 0, cent: 0, creditCent: 0 }));
+    return f;
+  };
   const porLoja = new Map<string, Soma>(lojaIds.map((id) => [id, { count: 0, cent: 0 }]));
   const porProduto = new Map<string, { qty: number; cent: number }>();
   const origemTotal = somaVazia();
@@ -264,9 +300,20 @@ export async function relatorioDeVendasAction(
   for (const v of vendas) {
     const cent = centavos(decToNum(v.net_amount) ?? 0);
     const conta = v.exchange_return_id ? 0 : 1;
-    for (const s of [soma(porVendedor, v.seller_user_id), soma(porLoja, v.establishment_id)]) {
+    for (const s of [soma(porLoja, v.establishment_id)]) {
       s.count += conta;
       s.cent += cent;
+    }
+    if (v.franchisee_id) {
+      const f = doFranqueado(v.franchisee_id);
+      f.count += conta;
+      f.cent += cent;
+      f.creditCent += centavos(decToNum(v.franchisee_credit) ?? 0);
+    } else {
+      const s = soma(porVendedor, v.seller_id);
+      s.count += conta;
+      s.cent += cent;
+      comissaoDoVendedor.set(v.seller_id, (comissaoDoVendedor.get(v.seller_id) ?? 0) + centavos(decToNum(v.seller_commission) ?? 0));
     }
     for (const o of [origemTotal[v.origin], (origemDaLoja.get(v.establishment_id) as Record<Origem, SomaOrigem>)[v.origin]]) {
       o.count += conta;
@@ -298,7 +345,17 @@ export async function relatorioDeVendasAction(
       p.qty -= decToNum(i.base_qty) ?? 0;
       p.cent -= valor;
     }
-    soma(porVendedor, d.sale.seller_user_id).cent -= devolvido;
+    if (d.sale.franchisee_id) {
+      const f = doFranqueado(d.sale.franchisee_id);
+      f.cent -= devolvido;
+      f.creditCent -= centavos(decToNum(d.franchisee_credit) ?? 0);
+    } else {
+      soma(porVendedor, d.sale.seller_id).cent -= devolvido;
+      comissaoDoVendedor.set(
+        d.sale.seller_id,
+        (comissaoDoVendedor.get(d.sale.seller_id) ?? 0) - centavos(decToNum(d.seller_commission) ?? 0),
+      );
+    }
     soma(porLoja, d.sale.establishment_id).cent -= devolvido;
     origemTotal[d.sale.origin].cent -= devolvido;
     (origemDaLoja.get(d.sale.establishment_id) as Record<Origem, SomaOrigem>)[d.sale.origin].cent -= devolvido;
@@ -308,23 +365,41 @@ export async function relatorioDeVendasAction(
     (origemDaLoja.get(d.sale.establishment_id) as Record<Origem, SomaOrigem>)[d.sale.origin].creditCent -= creditoDevolvido;
   }
 
-  // Nomes: o vendedor desativado continua com o nome dele.
+  // Nomes: o vendedor e o franqueado arquivados continuam com o nome deles.
   const sellerIds = [...porVendedor.keys()].filter((id): id is string => id !== null);
-  const usuarios =
+  const vendedores =
     sellerIds.length === 0
       ? []
-      : await db.user.findMany({ where: { id: { in: sellerIds } }, select: { id: true, name: true } });
-  const nomeDe = new Map(usuarios.map((u) => [u.id, u.name]));
+      : await db.emporioSeller.findMany({ where: { id: { in: sellerIds } }, select: { id: true, name: true } });
+  const nomeDe = new Map(vendedores.map((u) => [u.id, u.name]));
+  const franqueadoIds = [...porFranqueado.keys()];
+  const franqueados =
+    franqueadoIds.length === 0
+      ? []
+      : await db.emporioFranchisee.findMany({ where: { id: { in: franqueadoIds } }, select: { id: true, name: true } });
+  const nomeDoFranqueado = new Map(franqueados.map((f) => [f.id, f.name]));
   const porNome = (a: { total: number; name: string }, b: { total: number; name: string }) =>
     b.total - a.total || a.name.localeCompare(b.name, "pt-BR");
 
   const por_vendedor = [...porVendedor.entries()]
     .map(([id, s]) => ({
+      seller_id: id,
       seller_user_id: id,
-      name: id === null ? "Sem vendedor" : (nomeDe.get(id) ?? "Usuário removido"),
+      name: id === null ? "Sem vendedor" : (nomeDe.get(id) ?? "Vendedor removido"),
       sales_count: s.count,
       total: reais(s.cent),
       average_ticket: ticket(s),
+      commission: reais(comissaoDoVendedor.get(id) ?? 0),
+    }))
+    .sort(porNome);
+
+  const por_franqueado = [...porFranqueado.entries()]
+    .map(([id, f]) => ({
+      franchisee_id: id,
+      name: nomeDoFranqueado.get(id) ?? "Franqueado removido",
+      sales_count: f.count,
+      total: reais(f.cent),
+      credit: reais(f.creditCent),
     }))
     .sort(porNome);
 
@@ -382,6 +457,7 @@ export async function relatorioDeVendasAction(
     periodo,
     lojas,
     por_vendedor,
+    por_franqueado,
     por_produto,
     parados,
     por_loja,

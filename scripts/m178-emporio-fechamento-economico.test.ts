@@ -61,6 +61,7 @@ const SEM_VENDA = { margin_pct: null, losses: 0, fixed_expenses: 0, anticipation
 const LOJA_VAZIA = {
   sales: 0, margin: 0, ...SEM_VENDA,
   freight: { received: 0, paid: 0, difference: 0 },
+  commissions: { sellers: 0, franchisees: 0 },
   franchisee_credit: { received: 0, returned: 0, paid: 0 },
   card_cost: { card_sales: 0, mdr: 0, anticipation: 0, adjustments: 0, pct: null },
 };
@@ -80,6 +81,7 @@ const QUADRO_MEDIDO = {
   fixed_expenses: 300,
   fixed_expenses_items: [{ name: "M178 Aluguel", establishment_id: "<A>", amount: 300, due_date: "MES-10", status: "pending" }],
   freight: { received: 20, paid: 20, difference: 0 },
+  commissions: { sellers: 0, franchisees: 0 },
   franchisee_credit: { received: 0, returned: 0, paid: 0 },
   anticipation_costs: 15,
   boleto_interest: 0,
@@ -112,6 +114,7 @@ const ESPERADO_DE_TODAS: Dado = {
     {
       establishment_id: "<A>", name: "Loja A M178", sales: 280, margin: 153, margin_pct: 54.64, losses: 12, fixed_expenses: 300,
       freight: { received: 20, paid: 20, difference: 0 },
+      commissions: { sellers: 0, franchisees: 0 },
       franchisee_credit: { received: 0, returned: 0, paid: 0 },
       anticipation_costs: 15, boleto_interest: 0, boleto_discount: 0, discount_given: 10, discount_obtained: 5, charges_received: 4, charges_paid: 8,
       result: -183,

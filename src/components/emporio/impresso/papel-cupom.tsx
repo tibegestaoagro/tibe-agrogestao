@@ -110,6 +110,7 @@ export function PapelCupom({ d }: { d: ImpressoVenda }) {
         </div>
       )}
       {d.cliente && <div className="nome">Cliente: {d.cliente.nome}</div>}
+      {d.cliente?.inscricao_estadual && <div className="nome">IE {d.cliente.inscricao_estadual}</div>}
       {d.vendedor && <div className="nome">Vendedor: {d.vendedor}</div>}
       {d.caixa && <div className="nome">Caixa: {d.caixa}</div>}
       {d.observacoes && (

@@ -35,7 +35,14 @@ export type ImpressoVenda = {
   };
   tem_logo: boolean;
   logo_updated_at: string | null;
-  cliente: { nome: string; documento: string | null; telefone: string | null; endereco: string | null } | null;
+  cliente: {
+    nome: string;
+    documento: string | null;
+    /** Inscrição estadual do cadastro, como foi digitada; nulo quando vazia. */
+    inscricao_estadual: string | null;
+    telefone: string | null;
+    endereco: string | null;
+  } | null;
   itens: { produto: string; quantidade: string; peso_kg: number | null; preco: number; total: number }[];
   /** Q291: soma dos pesos; nulo quando nenhum item tem peso (o papel não mostra a linha). */
   peso_total_kg: number | null;
@@ -130,6 +137,7 @@ async function lerLojaEClienteDoPapel(
           name: true,
           system_key: true,
           document: true,
+          state_registration: true,
           phone: true,
           city: true,
           address_zip: true,
@@ -146,6 +154,7 @@ async function lerLojaEClienteDoPapel(
       ? {
           nome: contato.name,
           documento: vazioParaNull(formatarDocumento(contato.document)),
+          inscricao_estadual: vazioParaNull(contato.state_registration),
           telefone: vazioParaNull(contato.phone),
           endereco: linha([
             linha([contato.address_street, contato.address_number], ", "),
