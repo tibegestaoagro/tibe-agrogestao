@@ -122,7 +122,7 @@ export default async function NotasRecebidasPage({ searchParams }: { searchParam
                   <TableCell>
                     <Badge variant={s.variante}>{s.rotulo}</Badge>
                     {!n.signature_official && (
-                      <Badge variant="red" className="mt-1 block w-fit">
+                      <Badge variant="amber" className="mt-1 block w-fit">
                         Assinatura não oficial
                       </Badge>
                     )}

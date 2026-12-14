@@ -32,7 +32,6 @@ export function ImportarNotaForm() {
 
   async function enviar(aceitar: boolean) {
     setRepetidaId(null);
-    setPodeAceitar(false);
     if (!arquivo) {
       err.setGlobal(null);
       err.reprovar({ file: "Escolha o arquivo XML da nota." });
@@ -69,9 +68,11 @@ export function ImportarNotaForm() {
       // O servidor recusa o nome sem .xml em `file_name`; na tela o arquivo é um campo só.
       err.doServidor({ ...res, field: res.field === "file_name" ? "file" : res.field });
       if (res.code === "NFE_REPETIDA" && typeof res.details?.id === "string") setRepetidaId(res.details.id);
-      if (res.code === "NFE_ASSINATURA_NAO_OFICIAL" && res.details?.pode_aceitar === true) setPodeAceitar(true);
+      // O bloco do aceite fica montado até a resposta: some só quando a nova recusa não oferece o aceite.
+      setPodeAceitar(res.code === "NFE_ASSINATURA_NAO_OFICIAL" && res.details?.pode_aceitar === true);
       return;
     }
+    setPodeAceitar(false);
     aviso.sucesso("Nota importada.");
     setOpen(false);
     setArquivo(null);
