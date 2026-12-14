@@ -71,6 +71,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
         acoes={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={s.variante}>{s.rotulo}</Badge>
+            {!n.signature_official && <Badge variant="red">Assinatura não oficial</Badge>}
             {n.status === "pendente" && <DescartarNotaForm notaId={n.id} />}
             {n.status === "descartada" && <VoltarNotaBotao notaId={n.id} />}
           </div>
@@ -79,6 +80,14 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
         {AVISO_DO_CANCELAMENTO}
       </CabecalhoDaTela>
 
+      {!n.signature_official && (
+        <p className="rounded-lg bg-perigo-suave px-4 py-3 text-sm text-perigo-tinta">
+          O XML não trazia a assinatura original do fornecedor
+          {n.signature_issuer ? `: quem assinou foi ${n.signature_issuer}` : ""}.
+          {n.signature_accepted_by ? ` Quem aceitou a nota assim foi ${n.signature_accepted_by.name}.` : ""} Para ter certeza, peça o
+          XML ao fornecedor.
+        </p>
+      )}
       {n.status === "pendente" && (
         <p className="rounded-lg bg-superficie-afundada px-4 py-3 text-sm text-texto-secundario">{AVISO_DA_PROXIMA_ETAPA}</p>
       )}

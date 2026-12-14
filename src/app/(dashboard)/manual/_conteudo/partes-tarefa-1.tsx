@@ -435,6 +435,14 @@ export function ParteDeCompras() {
           fazer: "Cancele a compra, desde que nenhuma parcela tenha sido paga. O sistema desfaz a conta a pagar e, se o estoque já entrou, tira também. Nada é apagado: fica no Histórico.",
         },
         {
+          quando: "Você baixou o XML da nota num site e o Tibé recusou: “o XML não traz a assinatura original do fornecedor”",
+          fazer: "Sites que mostram a nota guardam um XML refeito, sem a assinatura do fornecedor. O melhor caminho é pedir o XML ao fornecedor. Se você confia no arquivo, o Dono, o Gerente geral ou o Financeiro podem clicar em Aceitar mesmo assim, em Compras, Notas recebidas, Importar XML. A nota fica marcada como assinatura não oficial, e o Histórico guarda quem aceitou.",
+        },
+        {
+          quando: "O fornecedor é produtor rural e a nota é impressa ou nem existe nota",
+          fazer: "Não há XML para importar. Lance a compra à mão, em Compras, Lançar compra, como nos passos acima.",
+        },
+        {
           quando: "Chegou só parte da mercadoria",
           fazer: "O recebimento é do pedido inteiro. Receba quando chegar tudo, ou cancele e lance de novo só com o que veio.",
         },

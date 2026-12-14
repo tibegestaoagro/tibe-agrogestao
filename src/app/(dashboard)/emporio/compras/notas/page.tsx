@@ -121,6 +121,11 @@ export default async function NotasRecebidasPage({ searchParams }: { searchParam
                   <TableCell>{reaisBr(n.total_invoice)}</TableCell>
                   <TableCell>
                     <Badge variant={s.variante}>{s.rotulo}</Badge>
+                    {!n.signature_official && (
+                      <Badge variant="red" className="mt-1 block w-fit">
+                        Assinatura não oficial
+                      </Badge>
+                    )}
                     {n.discard_reason && <span className="block text-xs text-texto-secundario">{n.discard_reason}</span>}
                   </TableCell>
                 </TableRow>

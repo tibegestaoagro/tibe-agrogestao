@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field } from "@/components/ui/field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
@@ -26,8 +27,12 @@ export function ImportarNotaForm() {
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [repetidaId, setRepetidaId] = useState<string | null>(null);
 
-  async function submit() {
+  /** O servidor recusou por assinatura não oficial e disse que quem importa pode aceitar mesmo assim. */
+  const [podeAceitar, setPodeAceitar] = useState(false);
+
+  async function enviar(aceitar: boolean) {
     setRepetidaId(null);
+    setPodeAceitar(false);
     if (!arquivo) {
       err.setGlobal(null);
       err.reprovar({ file: "Escolha o arquivo XML da nota." });
@@ -57,12 +62,14 @@ export function ImportarNotaForm() {
     const res = await apiPost<{ id: string }>("/api/v1/emporio/received-invoices", {
       file_name: arquivo.name,
       content: conteudo,
+      ...(aceitar ? { aceitar_assinatura_nao_oficial: true } : {}),
     });
     setLoading(false);
     if (!res.ok) {
       // O servidor recusa o nome sem .xml em `file_name`; na tela o arquivo é um campo só.
       err.doServidor({ ...res, field: res.field === "file_name" ? "file" : res.field });
       if (res.code === "NFE_REPETIDA" && typeof res.details?.id === "string") setRepetidaId(res.details.id);
+      if (res.code === "NFE_ASSINATURA_NAO_OFICIAL" && res.details?.pode_aceitar === true) setPodeAceitar(true);
       return;
     }
     aviso.sucesso("Nota importada.");
@@ -71,6 +78,8 @@ export function ImportarNotaForm() {
     router.push(`/emporio/compras/notas/${res.data.id}`);
     router.refresh();
   }
+
+  const submit = () => enviar(false);
 
   return (
     <FormSheet
@@ -84,6 +93,7 @@ export function ImportarNotaForm() {
           err.limparTudo();
           setArquivo(null);
           setRepetidaId(null);
+          setPodeAceitar(false);
         }
       }}
       onSubmit={submit}
@@ -110,11 +120,29 @@ export function ImportarNotaForm() {
             onChange={(e) => {
               setArquivo(e.target.files?.[0] ?? null);
               setRepetidaId(null);
+              setPodeAceitar(false);
               err.limparCampo("file");
             }}
           />
         )}
       </Field>
+      {podeAceitar && (
+        <div className="space-y-2 rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">
+          <p>Se você confia neste arquivo, pode aceitar mesmo assim. A nota fica marcada como assinatura não oficial.</p>
+          <ConfirmDialog
+            gatilho={
+              <Button type="button" variant="outline" size="sm">
+                Aceitar mesmo assim
+              </Button>
+            }
+            titulo="Aceitar nota com assinatura não oficial?"
+            descricao="A nota fica marcada como “assinatura não oficial” na lista e no detalhe, e o Histórico guarda que foi você quem aceitou. O Tibé continua conferindo a chave, os valores e o destinatário."
+            rotuloConfirmar="Aceitar mesmo assim"
+            destrutivo={false}
+            aoConfirmar={() => enviar(true)}
+          />
+        </div>
+      )}
       {repetidaId && (
         <p className="text-sm">
           <Link href={`/emporio/compras/notas/${repetidaId}`} className="font-medium text-texto-marca hover:underline">
