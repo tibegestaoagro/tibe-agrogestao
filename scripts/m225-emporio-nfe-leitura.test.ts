@@ -7,7 +7,7 @@
  */
 import { chaveValida, digitoDaChave, formatarChave, partesDaChave } from "../src/lib/emporio/nfe/chave";
 import { conferirForma, extrairNfe, lerEstrutura, type NfeLida } from "../src/lib/emporio/nfe/ler-nfe";
-import { DIGEST_FIXO, cnpjDeTeste, montarNfeXml, type OpcoesNfe } from "./_nfe-de-teste";
+import { DIGEST_FIXO, cnpjDeTeste, cpfDeTeste, montarNfeXml, type OpcoesNfe } from "./_nfe-de-teste";
 
 const j = (x: unknown) => JSON.stringify(x);
 let falhas = 0;
@@ -145,7 +145,7 @@ console.log("4. extrairNfe de uma nota com 3 itens e 2 duplicatas");
     check("chave, número e série", n.chave === chave && n.numero === 1234 && n.serie === 1);
     check("emitida_em e autorizada_em", n.emitida_em.toISOString() === "2026-11-10T13:30:00.000Z" && n.autorizada_em?.toISOString() === "2026-11-10T13:31:00.000Z");
     check("protocolo e digest", n.protocolo === "135260000000001" && n.digest === DIGEST_FIXO);
-    check("emitente", n.emitente.cnpj === EMIT && n.emitente.nome === "Fornecedor Ficticio Ltda" && n.emitente.ie === "123456789");
+    check("emitente", n.emitente.documento === EMIT && n.emitente.tipo === "cnpj" && n.emitente.nome === "Fornecedor Ficticio Ltda" && n.emitente.ie === "123456789");
     check("endereço", n.emitente.endereco.logradouro === "Rua do Teste" && n.emitente.endereco.uf === "SP" && n.emitente.endereco.cep === "01000000" && n.emitente.endereco.complemento === null);
     check("destinatário", n.destinatario_cnpj === DEST);
     check(
@@ -244,8 +244,15 @@ console.log("7. valores");
 // 8. emitente por CPF
 console.log("8. emitente por CPF");
 {
-  const r = ler(montarNfeXml(base({ emitente: { cpf: "12345678909", nome: "Produtor Ficticio" } })).xml);
-  check("CPF dá NFE_EMITENTE_CPF", codigo(r) === "NFE_EMITENTE_CPF");
+  const CPF = cpfDeTeste("123456789");
+  const r = ler(montarNfeXml(base({ emitente: { cpf: CPF, nome: "Produtor Ficticio" } })).xml);
+  check("CPF é lido: documento do CPF e tipo cpf", r.ok && r.data.emitente.documento === CPF && r.data.emitente.tipo === "cpf", codigo(r));
+  const semZeros = ler(montarNfeXml(base({ emitente: { cpf: CPF, nome: "Produtor Ficticio" }, documentoNaChave: `${CPF}000` })).xml);
+  check("chave com o CPF sem os zeros à esquerda: NFE_CHAVE", codigo(semZeros) === "NFE_CHAVE", codigo(semZeros));
+  const outroCpf = ler(montarNfeXml(base({ emitente: { cpf: CPF, nome: "Produtor Ficticio" }, documentoNaChave: cpfDeTeste("987654321").padStart(14, "0") })).xml);
+  check("chave com outro CPF: NFE_CHAVE", codigo(outroCpf) === "NFE_CHAVE", codigo(outroCpf));
+  const invalido = ler(montarNfeXml(base({ emitente: { cpf: "12345678900", nome: "Produtor Ficticio" } })).xml);
+  check("CPF com dígito errado: NFE_VALOR", codigo(invalido) === "NFE_VALOR", codigo(invalido));
 }
 
 // 9. tamanho dos textos

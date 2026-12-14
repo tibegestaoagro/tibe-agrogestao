@@ -38,6 +38,7 @@ export function carregarPacoteIcp(): X509Certificate[] {
 
 const OID_SAN = Buffer.from([0x55, 0x1d, 0x11]); // 2.5.29.17
 const OID_CNPJ_ICP = Buffer.from([0x60, 0x4c, 0x01, 0x03, 0x03]); // 2.16.76.1.3.3
+const OID_CPF_ICP = Buffer.from([0x60, 0x4c, 0x01, 0x03, 0x01]); // 2.16.76.1.3.1
 
 type Tlv = { tag: number; ini: number; fim: number };
 
@@ -90,27 +91,62 @@ function valorDoSan(b: Buffer): Tlv | null {
 }
 
 /**
+ * O texto do otherName `oid` no SubjectAltName: `undefined` se o OID não existe, `null` se existe com
+ * valor ilegível, o texto se existe e se lê.
+ */
+function otherNameDoSan(cert: X509Certificate, oidProcurado: Buffer): string | null | undefined {
+  const raw = cert.raw;
+  const san = valorDoSan(raw);
+  if (!san) return undefined;
+  const nomes = tlv(raw, san.ini, san.fim);
+  for (const nome of nomes ? filhosDer(raw, nomes) : []) {
+    if (nome.tag !== 0xa0) continue;
+    const [oid, valor] = filhosDer(raw, nome);
+    if (oid?.tag !== 0x06 || !raw.subarray(oid.ini, oid.fim).equals(oidProcurado)) continue;
+    const interno = valor && valor.tag === 0xa0 ? filhosDer(raw, valor)[0] : null;
+    // OCTET STRING, UTF8String, PrintableString, IA5String
+    if (!interno || ![0x04, 0x0c, 0x13, 0x16].includes(interno.tag)) return null;
+    return raw.subarray(interno.ini, interno.fim).toString("latin1");
+  }
+  return undefined;
+}
+
+/**
  * Se o otherName 2.16.76.1.3.3 existe no SubjectAltName, o resultado vem SÓ dele (valor
  * ilegível dá null, nunca cai no CN). O CN `NOME:<14>` só vale quando esse OID não existe.
  */
 export function cnpjDoCertificado(cert: X509Certificate): string | null {
-  const raw = cert.raw;
-  const san = valorDoSan(raw);
-  if (san) {
-    const nomes = tlv(raw, san.ini, san.fim);
-    for (const nome of nomes ? filhosDer(raw, nomes) : []) {
-      if (nome.tag !== 0xa0) continue;
-      const [oid, valor] = filhosDer(raw, nome);
-      if (oid?.tag !== 0x06 || !raw.subarray(oid.ini, oid.fim).equals(OID_CNPJ_ICP)) continue;
-      const interno = valor && valor.tag === 0xa0 ? filhosDer(raw, valor)[0] : null;
-      // OCTET STRING, UTF8String, PrintableString, IA5String
-      if (!interno || ![0x04, 0x0c, 0x13, 0x16].includes(interno.tag)) return null;
-      const texto = raw.subarray(interno.ini, interno.fim).toString("latin1");
-      return /^[0-9A-Z]{14}$/.test(texto) ? texto : null;
-    }
-  }
+  const texto = otherNameDoSan(cert, OID_CNPJ_ICP);
+  if (texto !== undefined) return texto !== null && /^[0-9A-Z]{14}$/.test(texto) ? texto : null;
   const cn = /^CN=.*:([0-9A-Z]{14})\s*$/m.exec(cert.subject);
   return cn ? cn[1] : null;
+}
+
+/**
+ * O CPF do e-CPF: o otherName 2.16.76.1.3.1 traz o nascimento (8 dígitos) e o CPF (11), nessa ordem, e
+ * vale sozinho se existir (ilegível dá null). Sem esse OID, vale o CN `NOME:<11>`.
+ */
+export function cpfDoCertificado(cert: X509Certificate): string | null {
+  const texto = otherNameDoSan(cert, OID_CPF_ICP);
+  if (texto !== undefined) {
+    const m = texto === null ? null : /^\d{8}(\d{11})/.exec(texto);
+    return m ? m[1] : null;
+  }
+  const cn = /^CN=.*:(\d{11})\s*$/m.exec(cert.subject);
+  return cn ? cn[1] : null;
+}
+
+/**
+ * Nota avulsa (emitente CPF) é assinada pela Secretaria da Fazenda do estado, não pelo produtor. Regra
+ * escolhida: o titular do certificado (que já fechou cadeia na ICP-Brasil) tem "SECRETARIA" e "FAZENDA",
+ * ou a sigla "SEFAZ", sem diferenciar maiúscula nem acento.
+ */
+export function certificadoDaSefaz(cert: X509Certificate): boolean {
+  const titular = cert.subject
+    .toUpperCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
+  return (titular.includes("SECRETARIA") && titular.includes("FAZENDA")) || /\bSEFAZ\b/.test(titular);
 }
 
 // ---------------------------------------------------------------------------
@@ -157,12 +193,20 @@ function valeNaData(cadeia: X509Certificate[], t: number): boolean {
   return cadeia.slice(0, -1).every((c) => t >= new Date(c.validFrom).getTime() && t <= new Date(c.validTo).getTime());
 }
 
+export type ConferenciaDoCertificado = { emissor: string; oficial: boolean };
+
+/**
+ * `documentoEmitente` é o CNPJ (14) ou o CPF (11) do emitente. Com `aceitarNaoOficial`, a cadeia que não
+ * fecha na ICP-Brasil passa (caem só cadeia, validade e documento do certificado); a cadeia que fecha segue
+ * todas as travas, com ou sem o aceite.
+ */
 export function conferirCertificado(
   certPem: string,
   emitidaEm: Date,
-  cnpjEmitente: string,
+  documentoEmitente: string,
   pacote: X509Certificate[],
-): ActionResult<{ emissor: string }> {
+  aceitarNaoOficial = false,
+): ActionResult<ConferenciaDoCertificado> {
   let folha: X509Certificate;
   try {
     folha = new X509Certificate(certPem);
@@ -172,12 +216,14 @@ export function conferirCertificado(
 
   const cadeias = montarCadeias(folha, pacote, []);
   if (cadeias.length === 0) {
+    const emissor = folha.issuer.split("\n").join(", ");
+    if (aceitarNaoOficial) return ok({ emissor, oficial: false });
     return fail(
-      "NFE_CERTIFICADO",
-      "Não foi possível confirmar o certificado de quem emitiu esta nota. Avise o suporte.",
+      "NFE_ASSINATURA_NAO_OFICIAL",
+      `Este XML não traz a assinatura original do fornecedor: foi assinado por ${emissor}, que não é da ICP-Brasil. Peça o XML ao fornecedor.`,
       422,
       "file",
-      { emissor: folha.issuer },
+      { emissor, pode_aceitar: true },
     );
   }
 
@@ -186,10 +232,14 @@ export function conferirCertificado(
     return fail("NFE_CERTIFICADO_VENCIDO", "O certificado que assinou esta nota não valia na data da emissão.", 422, "file");
   }
 
-  const cnpjCert = cnpjDoCertificado(folha);
-  if (!cnpjCert || cnpjCert.slice(0, 8) !== cnpjEmitente.slice(0, 8).toUpperCase()) {
-    return fail("NFE_CERTIFICADO_OUTRO", "Esta nota foi assinada com o certificado de outra empresa, não do emitente.", 422, "file");
+  const outro = () => fail("NFE_CERTIFICADO_OUTRO", "Esta nota foi assinada com o certificado de outra empresa, não do emitente.", 422, "file");
+  if (documentoEmitente.length === 11) {
+    // Emitente CPF: o e-CPF do mesmo CPF, ou o certificado da Secretaria da Fazenda (nota avulsa).
+    if (cpfDoCertificado(folha) !== documentoEmitente && !certificadoDaSefaz(folha)) return outro();
+  } else {
+    const cnpjCert = cnpjDoCertificado(folha);
+    if (!cnpjCert || cnpjCert.slice(0, 8) !== documentoEmitente.slice(0, 8).toUpperCase()) return outro();
   }
 
-  return ok({ emissor: folha.issuer });
+  return ok({ emissor: folha.issuer, oficial: true });
 }

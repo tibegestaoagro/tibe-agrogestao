@@ -36,6 +36,10 @@ export type NotaResumoView = {
   status: SituacaoDaNota;
   discard_reason: string | null;
   created_at: string;
+  /** false: a cadeia do certificado não fecha na ICP-Brasil e alguém aceitou assim mesmo */
+  signature_official: boolean;
+  signature_issuer: string | null;
+  signature_accepted_by: { id: string; name: string } | null;
 };
 
 export type NotaView = NotaResumoView & {
@@ -97,6 +101,7 @@ const DENTRO_DA_NOTA = {
   company: { select: { id: true, name: true } },
   imported_by: { select: { id: true, name: true } },
   discarded_by: { select: { id: true, name: true } },
+  signature_accepted_by: { select: { id: true, name: true } },
   items: { orderBy: { item_number: "asc" as const } },
   installments: { orderBy: { due_date: "asc" as const } },
 } satisfies Prisma.EmporioReceivedInvoiceInclude;
@@ -105,14 +110,16 @@ type NotaCompleta = Prisma.EmporioReceivedInvoiceGetPayload<{ include: typeof DE
 type NotaDaLista = Prisma.EmporioReceivedInvoiceGetPayload<{
   select: {
     id: true; number: true; series: true; issued_at: true; emitter_document: true; total_invoice: true;
-    status: true; discard_reason: true; created_at: true;
+    status: true; discard_reason: true; created_at: true; signature_official: true; signature_issuer: true;
+    signature_accepted_by: { select: { id: true; name: true } };
     supplier: { select: { id: true; name: true } }; company: { select: { id: true; name: true } };
   };
 }>;
 
 const SELECT_DA_LISTA = {
   id: true, number: true, series: true, issued_at: true, emitter_document: true, total_invoice: true,
-  status: true, discard_reason: true, created_at: true,
+  status: true, discard_reason: true, created_at: true, signature_official: true, signature_issuer: true,
+  signature_accepted_by: { select: { id: true, name: true } },
   supplier: { select: { id: true, name: true } },
   company: { select: { id: true, name: true } },
 } as const;
@@ -132,6 +139,9 @@ function viewResumo(x: NotaDaLista): NotaResumoView {
     status: x.status,
     discard_reason: x.discard_reason,
     created_at: isoOrNull(x.created_at) as string,
+    signature_official: x.signature_official,
+    signature_issuer: x.signature_issuer,
+    signature_accepted_by: x.signature_accepted_by,
   };
 }
 
@@ -199,7 +209,7 @@ async function recusaDeRepetida(db: TenantPrismaClient, chave: string): Promise<
 export async function importarNotaAction(
   db: TenantPrismaClient,
   ator: Ator,
-  input: { file_name?: string; content?: string },
+  input: { file_name?: string; content?: string; aceitar_assinatura_nao_oficial?: boolean },
 ): Promise<ActionResult<NotaView>> {
   const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
   if (neg) return neg;
@@ -214,7 +224,9 @@ export async function importarNotaAction(
 
   const nome = typeof input?.file_name === "string" ? input.file_name : "";
   const conteudo = typeof input?.content === "string" ? input.content : "";
-  const lido = lerNfe({ file_name: nome, content: conteudo });
+  // O aceite só vale com `true` de verdade (o agente do WhatsApp não passa pelo Zod da rota).
+  const aceitou = input?.aceitar_assinatura_nao_oficial === true;
+  const lido = lerNfe({ file_name: nome, content: conteudo }, { aceitarAssinaturaNaoOficial: aceitou });
   const sha256 = createHash("sha256").update(conteudo, "utf8").digest("hex");
 
   if (!lido.ok) {
@@ -249,15 +261,15 @@ export async function importarNotaAction(
       if (repetida) throw new RecusaDaNota(repetida);
 
       // Fornecedor arquivado com o mesmo CNPJ: a nota se liga a ele, sem desarquivar.
-      let fornecedor = await tx.emporioSupplier.findFirst({ where: { document: nfe.emitente.cnpj }, select: { id: true, name: true } });
+      let fornecedor = await tx.emporioSupplier.findFirst({ where: { document: nfe.emitente.documento }, select: { id: true, name: true } });
       if (!fornecedor) {
         const e = nfe.emitente.endereco;
         fornecedor = await tx.emporioSupplier.create({
           data: scoped({
             kind: "externo" as const,
-            person_kind: "pj" as const,
+            person_kind: nfe.emitente.tipo === "cpf" ? ("pf" as const) : ("pj" as const),
             name: nfe.emitente.nome,
-            document: nfe.emitente.cnpj,
+            document: nfe.emitente.documento,
             state_registration: nfe.emitente.ie,
             address_street: e.logradouro,
             address_number: e.numero,
@@ -288,7 +300,7 @@ export async function importarNotaAction(
           issued_at: nfe.emitida_em,
           authorized_at: nfe.autorizada_em,
           protocol: nfe.protocolo,
-          emitter_document: nfe.emitente.cnpj,
+          emitter_document: nfe.emitente.documento,
           emitter_name: nfe.emitente.nome,
           recipient_document: nfe.destinatario_cnpj,
           total_products: reais(t.produtos),
@@ -300,6 +312,9 @@ export async function importarNotaAction(
           total_icms_st: reais(t.icms_st),
           total_invoice: reais(t.nota),
           status: "pendente" as const,
+          signature_official: nfe.assinatura_oficial,
+          signature_issuer: nfe.assinatura_oficial ? null : nfe.certificado_emissor,
+          signature_accepted_by_id: nfe.assinatura_oficial ? null : ator.id,
           imported_by_id: ator.id,
           file_name: nome.trim(),
           sha256,
@@ -338,10 +353,12 @@ export async function importarNotaAction(
         });
       }
       await registrarNoHistorico(tx, ator, {
-        action: "nota.importar",
+        action: nfe.assinatura_oficial ? "nota.importar" : "nota.importar_assinatura_nao_oficial",
         target_type: "nota",
         target_id: nota.id,
-        summary: `Importou a NF ${nfe.numero} de ${fornecedor.name} (chave ${formatarChave(nfe.chave)}, arquivo ${curto(sha256)})`,
+        summary: nfe.assinatura_oficial
+          ? `Importou a NF ${nfe.numero} de ${fornecedor.name} (chave ${formatarChave(nfe.chave)}, arquivo ${curto(sha256)})`
+          : `Importou a NF ${nfe.numero} de ${fornecedor.name} aceitando a assinatura não oficial de ${nfe.certificado_emissor} (chave ${formatarChave(nfe.chave)}, arquivo ${curto(sha256)})`,
       });
       return nota.id;
     });

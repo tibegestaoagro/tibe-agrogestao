@@ -268,15 +268,14 @@ async function main() {
     console.log("\n7. certificado e assinatura");
     const histAntes = await P.emporioAuditLog.count({ where: { tenant_id: t.id } });
     const rCert = await importar(tk.dono, nota(1007, {}, pki.foraDoPacote));
-    check("certificado de autoridade fora do pacote: 422 NFE_CERTIFICADO em file", erroDe(rCert, 422, "NFE_CERTIFICADO", "file"), j(rCert.corpo));
-    const recusadas = (await P.emporioAuditLog.findMany({ where: { tenant_id: t.id, action: "nota.recusada_certificado" } })) as Dado[];
-    check("uma linha nota.recusada_certificado com o emissor e o arquivo", recusadas.length === 1 && recusadas[0].user_id === dono.id && recusadas[0].summary.includes("AC Fora do Pacote de Teste") && /arquivo [0-9a-f]{12}\)/.test(recusadas[0].summary), j(recusadas.map((h) => h.summary)));
+    check("certificado de autoridade fora do pacote: 422 NFE_ASSINATURA_NAO_OFICIAL em file, com emissor e pode_aceitar", erroDe(rCert, 422, "NFE_ASSINATURA_NAO_OFICIAL", "file") && rCert.corpo.error.details?.pode_aceitar === true && String(rCert.corpo.error.details?.emissor).includes("AC Fora do Pacote de Teste"), j(rCert.corpo));
+    check("a recusa pela cadeia não grava nada no histórico (o aceite é que grava)", (await P.emporioAuditLog.count({ where: { tenant_id: t.id } })) === histAntes);
     const boa = nota(1008);
     const adulterada = boa.replace("<vProd>100.00</vProd>", "<vProd>1.00</vProd>");
     const histMeio = await P.emporioAuditLog.count({ where: { tenant_id: t.id } });
     const rAss = await importar(tk.dono, adulterada);
     check("nota alterada: 422 NFE_ASSINATURA", adulterada !== boa && erroDe(rAss, 422, "NFE_ASSINATURA", "file"), j(rAss.corpo));
-    check("a assinatura recusada não grava nada no histórico", (await P.emporioAuditLog.count({ where: { tenant_id: t.id } })) === histMeio && histMeio === histAntes + 1);
+    check("a assinatura recusada não grava nada no histórico", (await P.emporioAuditLog.count({ where: { tenant_id: t.id } })) === histMeio && histMeio === histAntes);
     check("nenhuma das duas virou nota", (await P.emporioReceivedInvoice.count({ where: { tenant_id: t.id, number: { in: [1007, 1008] } } })) === 0);
 
     // ------------------------------------------------------------------ 8

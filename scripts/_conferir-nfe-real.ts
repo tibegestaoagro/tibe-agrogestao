@@ -43,7 +43,7 @@ function main() {
   if (!linha("protocolo, chave e valores", nota) || !nota.ok) return process.exit(1);
 
   const pacote = carregarPacoteIcp();
-  const cert = conferirCertificado(ass.data.certPem, nota.data.emitida_em, nota.data.emitente.cnpj, pacote);
+  const cert = conferirCertificado(ass.data.certPem, nota.data.emitida_em, nota.data.emitente.documento, pacote);
   if (!linha(`certificado (cadeia, validade, CNPJ; pacote de ${pacote.length})`, cert)) return process.exit(1);
 
   console.log("\nA nota passou em todas as travas.");

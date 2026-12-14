@@ -4,12 +4,13 @@
  *
  * 1 nota assinada pela folha do emitente; 2 valor trocado depois de assinar; 3 autoridade fora
  * do pacote; 4 folha vencida; 5 folha de outra empresa; 6 Reference e KeyInfo; 7 signature
- * wrapping; 8 sem o arquivo de teste e em produção; 9 o pacote real; 10 CNPJ no certificado.
+ * wrapping; 8 sem o arquivo de teste e em produção; 9 o pacote real; 10 CNPJ no certificado;
+ * 11 cadeia fora da ICP-Brasil e o aceite; 12 emitente CPF (e-CPF e Secretaria da Fazenda).
  */
 import { X509Certificate } from "node:crypto";
 import { DOMParser } from "@xmldom/xmldom";
 import { conferirAssinatura } from "../src/lib/emporio/nfe/assinatura";
-import { carregarPacoteIcp, cnpjDoCertificado } from "../src/lib/emporio/nfe/certificado";
+import { carregarPacoteIcp, certificadoDaSefaz, cnpjDoCertificado, cpfDoCertificado } from "../src/lib/emporio/nfe/certificado";
 import { NS_DSIG, NS_NFE, lerNfe, lerEstrutura } from "../src/lib/emporio/nfe/ler-nfe";
 import {
   assinarCom,
@@ -63,7 +64,7 @@ async function main() {
       check("aceita", r.ok, r.ok ? undefined : `${r.code}: ${r.message}`);
       if (r.ok) {
         check("certificado_emissor é o da intermediária de teste", r.data.certificado_emissor.includes("AC Intermediaria de Teste Tibe"), r.data.certificado_emissor);
-        check("o valor lido é o da nota", r.data.totais.nota === 10000 && r.data.emitente.cnpj === EMIT);
+        check("o valor lido é o da nota", r.data.totais.nota === 10000 && r.data.emitente.documento === EMIT && r.data.assinatura_oficial === true);
       }
     }
 
@@ -79,7 +80,7 @@ async function main() {
     console.log("\n3. autoridade fora do pacote");
     {
       const r = ler(nota(pki.foraDoPacote));
-      check("NFE_CERTIFICADO", codigo(r) === "NFE_CERTIFICADO", codigo(r));
+      check("NFE_ASSINATURA_NAO_OFICIAL", codigo(r) === "NFE_ASSINATURA_NAO_OFICIAL", codigo(r));
       check("traz o emissor em details", !r.ok && typeof r.details?.emissor === "string" && String(r.details.emissor).includes("AC Fora do Pacote de Teste"));
     }
 
@@ -144,14 +145,14 @@ async function main() {
     {
       desinstalarPkiDeTeste();
       const r = ler(boa);
-      check("sem .tibe-icp-teste.pem: NFE_CERTIFICADO", codigo(r) === "NFE_CERTIFICADO", codigo(r));
+      check("sem .tibe-icp-teste.pem: NFE_ASSINATURA_NAO_OFICIAL", codigo(r) === "NFE_ASSINATURA_NAO_OFICIAL", codigo(r));
       instalarPkiDeTeste(pki);
       check("com o arquivo de volta: aceita", ler(boa).ok);
       const env = process.env as Record<string, string | undefined>;
       const antes = env.NODE_ENV;
       env.NODE_ENV = "production";
       try {
-        check("NODE_ENV=production ignora o arquivo: NFE_CERTIFICADO", codigo(ler(boa)) === "NFE_CERTIFICADO");
+        check("NODE_ENV=production ignora o arquivo: NFE_ASSINATURA_NAO_OFICIAL", codigo(ler(boa)) === "NFE_ASSINATURA_NAO_OFICIAL");
       } finally {
         if (antes === undefined) delete env.NODE_ENV;
         else env.NODE_ENV = antes;
@@ -181,6 +182,46 @@ async function main() {
       check("otherName ilegível e CN=...:B dá null", cnpjDoCertificado(new X509Certificate(pki.otherNameIlegivel.certPem)) === null);
       const b = ler(nota(pki.otherNameIlegivel));
       check("lerNfe da nota do emitente B assinada com ele: NFE_CERTIFICADO_OUTRO", codigo(b) === "NFE_CERTIFICADO_OUTRO", codigo(b));
+    }
+
+    console.log("\n11. cadeia fora da ICP-Brasil (cópia do FSist) e o aceite");
+    {
+      const aceita = { aceitarAssinaturaNaoOficial: true };
+      const fsist = nota(pki.foraDoPacote);
+      const sem = ler(fsist);
+      check("sem o aceite: NFE_ASSINATURA_NAO_OFICIAL com emissor e pode_aceitar", !sem.ok && sem.code === "NFE_ASSINATURA_NAO_OFICIAL" && sem.details?.pode_aceitar === true && String(sem.details?.emissor).includes("AC Fora do Pacote de Teste"), codigo(sem));
+      check("a mensagem cita quem assinou", !sem.ok && sem.message.includes("AC Fora do Pacote de Teste"));
+      const com = lerNfe({ file_name: "nota.xml", content: fsist }, aceita);
+      check("com o aceite: lê, assinatura_oficial false e emissor", com.ok && com.data.assinatura_oficial === false && com.data.certificado_emissor.includes("AC Fora do Pacote de Teste"), codigo(com));
+      const adulterada = fsist.replace("<vProd>100.00</vProd>", "<vProd>1.00</vProd>");
+      const rAdu = lerNfe({ file_name: "nota.xml", content: adulterada }, aceita);
+      check("valor trocado depois de assinado, mesmo com o aceite: NFE_ASSINATURA", adulterada !== fsist && codigo(rAdu) === "NFE_ASSINATURA", codigo(rAdu));
+      const rVenc = lerNfe({ file_name: "nota.xml", content: nota(pki.vencida) }, aceita);
+      check("cadeia oficial com certificado vencido, mesmo com o aceite: NFE_CERTIFICADO_VENCIDO", codigo(rVenc) === "NFE_CERTIFICADO_VENCIDO", codigo(rVenc));
+      const rOutra = lerNfe({ file_name: "nota.xml", content: nota(pki.outraEmpresa) }, aceita);
+      check("cadeia oficial de outro CNPJ, mesmo com o aceite: NFE_CERTIFICADO_OUTRO", codigo(rOutra) === "NFE_CERTIFICADO_OUTRO", codigo(rOutra));
+      const rOk = lerNfe({ file_name: "nota.xml", content: boa }, aceita);
+      check("cadeia oficial boa com o aceite: segue oficial", rOk.ok && rOk.data.assinatura_oficial === true);
+    }
+
+    console.log("\n12. emitente CPF");
+    {
+      const CPF = pki.cpfEmitente.cnpj;
+      const emitenteCpf = { cpf: CPF, nome: "Produtor Ficticio" };
+      const rCpf = ler(nota(pki.cpfEmitente, { emitente: emitenteCpf }));
+      check("e-CPF do mesmo CPF: aceita, tipo cpf", rCpf.ok && rCpf.data.emitente.documento === CPF && rCpf.data.emitente.tipo === "cpf", codigo(rCpf));
+      check("cpfDoCertificado lê o CPF depois do nascimento", cpfDoCertificado(new X509Certificate(pki.cpfEmitente.certPem)) === CPF);
+      const rOutro = ler(nota(pki.cpfOutro, { emitente: emitenteCpf }));
+      check("e-CPF de outro CPF: NFE_CERTIFICADO_OUTRO", codigo(rOutro) === "NFE_CERTIFICADO_OUTRO", codigo(rOutro));
+      const rCnpj = ler(nota(pki.emitente, { emitente: emitenteCpf }));
+      check("certificado e-CNPJ para nota de CPF: NFE_CERTIFICADO_OUTRO", codigo(rCnpj) === "NFE_CERTIFICADO_OUTRO", codigo(rCnpj));
+      const rSefaz = ler(nota(pki.sefaz, { emitente: emitenteCpf }));
+      check("nota avulsa assinada pela Secretaria da Fazenda (cadeia oficial): aceita", rSefaz.ok && rSefaz.data.assinatura_oficial === true, codigo(rSefaz));
+      check("certificadoDaSefaz: só o titular da Fazenda", certificadoDaSefaz(new X509Certificate(pki.sefaz.certPem)) && !certificadoDaSefaz(new X509Certificate(pki.emitente.certPem)) && !certificadoDaSefaz(new X509Certificate(pki.cpfOutro.certPem)));
+      const rSefazFora = ler(nota(pki.foraDoPacote, { emitente: emitenteCpf }));
+      check("a Sefaz só vale com cadeia oficial: fora do pacote pede o aceite", codigo(rSefazFora) === "NFE_ASSINATURA_NAO_OFICIAL", codigo(rSefazFora));
+      const rSefazCnpj = ler(nota(pki.sefaz));
+      check("certificado da Fazenda não vale para emitente CNPJ: NFE_CERTIFICADO_OUTRO", codigo(rSefazCnpj) === "NFE_CERTIFICADO_OUTRO", codigo(rSefazCnpj));
     }
   } finally {
     desinstalarPkiDeTeste();

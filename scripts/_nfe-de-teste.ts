@@ -28,6 +28,14 @@ export function cnpjDeTeste(base8: string): string {
   return `${doze}${d1}${d2}`;
 }
 
+/** Completa 9 dígitos com os dois verificadores do CPF. */
+export function cpfDeTeste(base9: string): string {
+  const n = base9.split("").map(Number);
+  const d1 = dv(n, [10, 9, 8, 7, 6, 5, 4, 3, 2]);
+  const d2 = dv([...n, d1], [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
+  return `${base9}${d1}${d2}`;
+}
+
 export type ItemDeTeste = {
   codigo?: string;
   descricao?: string;
@@ -66,6 +74,8 @@ export type OpcoesNfe = {
   dhEmi?: string;
   tpEmis?: string;
   cNF?: string;
+  /** só para provar a recusa: o texto que vai nas 14 posições do documento da chave (padrão: CNPJ, ou o CPF com zeros à esquerda) */
+  documentoNaChave?: string;
   /** devolve o XML final (a Task 3 assina aqui) */
   assinar?: (xml: string) => string;
   /** sobrescritas para provar recusas */
@@ -87,7 +97,7 @@ export function montarNfeXml(op: OpcoesNfe): { xml: string; chave: string } {
   const tpEmis = op.tpEmis ?? "1";
   const cNF = op.cNF ?? "12345678";
   const cnpjEmit = op.emitente.cnpj ?? "";
-  const base43 = `35${dhEmi.slice(2, 4)}${dhEmi.slice(5, 7)}${cnpjEmit || "00000000000000"}${pad(mod, 2)}${pad(serie, 3)}${pad(numero, 9)}${tpEmis}${cNF}`;
+  const base43 = `35${dhEmi.slice(2, 4)}${dhEmi.slice(5, 7)}${op.documentoNaChave ?? (cnpjEmit || pad(op.emitente.cpf ?? "", 14))}${pad(mod, 2)}${pad(serie, 3)}${pad(numero, 9)}${tpEmis}${cNF}`;
   const cDV = digitoDaChave(base43);
   const chave = `${base43}${cDV}`;
 
@@ -175,6 +185,12 @@ export type Pki = {
   otherNameVence: Folha;
   /** otherName com valor ilegível (5 caracteres) e CN terminando no CNPJ do emitente (não pode cair no CN) */
   otherNameIlegivel: Folha;
+  /** e-CPF válido (otherName 2.16.76.1.3.1: nascimento mais CPF) do CPF passado em `criarPkiDeTeste` */
+  cpfEmitente: Folha;
+  /** e-CPF válido de outro CPF */
+  cpfOutro: Folha;
+  /** certificado válido do titular "SECRETARIA DA FAZENDA", sem CPF nem CNPJ de produtor (nota avulsa) */
+  sefaz: Folha;
   /** o `issuer` da folha do emitente (o que lerNfe devolve em certificado_emissor) */
   emissorIntermediaria: string;
 };
@@ -280,8 +296,26 @@ function folha(ca: Autoridade, nome: string, cnpj: string, inicio: string, fim: 
   return { certPem: e.certPem, keyPem: e.keyPem, cnpj };
 }
 
-/** Raiz e intermediária de teste, folhas e-CNPJ válidas, vencida, de outra empresa e de autoridade fora do pacote. */
-export function criarPkiDeTeste(cnpjEmitente: string, cnpjOutraEmpresa: string): Pki {
+/** e-CPF: otherName 2.16.76.1.3.1 (nascimento DDMMAAAA, CPF); `cpf` é o do titular. */
+function folhaCpf(ca: Autoridade, nome: string, cpf: string, cn: string): Folha {
+  const e = emitir(
+    ca,
+    nome,
+    cn,
+    ["basicConstraints=CA:FALSE", "keyUsage=digitalSignature,nonRepudiation", `subjectAltName=otherName:2.16.76.1.3.1;PRINTABLESTRING:01011980${cpf}`],
+    "20250101000000Z",
+    "20350101000000Z",
+  );
+  return { certPem: e.certPem, keyPem: e.keyPem, cnpj: cpf };
+}
+
+/** Raiz e intermediária de teste, folhas e-CNPJ válidas, vencida, de outra empresa e de autoridade fora do pacote; e-CPF e Sefaz. */
+export function criarPkiDeTeste(
+  cnpjEmitente: string,
+  cnpjOutraEmpresa: string,
+  cpfEmitente = cpfDeTeste("123456789"),
+  cpfOutro = cpfDeTeste("987654321"),
+): Pki {
   const dir = mkdtempSync(path.join(tmpdir(), "tibe-pki-"));
   const raiz = autoridadeRaiz(path.join(dir, "raiz"), "AC Raiz de Teste Tibe");
   const inter = autoridadeIntermediaria(raiz, path.join(dir, "inter"), "AC Intermediaria de Teste Tibe");
@@ -294,12 +328,17 @@ export function criarPkiDeTeste(cnpjEmitente: string, cnpjOutraEmpresa: string):
   const otherNameVence = folha(inter, "vence", cnpjEmitente, "20250101000000Z", "20350101000000Z", cnpjOutraEmpresa);
   const otherNameIlegivel = folha(inter, "ilegivel", "ABC12", "20250101000000Z", "20350101000000Z", cnpjEmitente);
 
+  const cpfEmitenteFolha = folhaCpf(inter, "cpfemit", cpfEmitente, `PRODUTOR DE TESTE:${cpfEmitente}`);
+  const cpfOutroFolha = folhaCpf(inter, "cpfoutro", cpfOutro, `OUTRO PRODUTOR DE TESTE:${cpfOutro}`);
+  const sefazEmitida = emitir(inter, "sefaz", "SECRETARIA DA FAZENDA DO ESTADO DE TESTE", ["basicConstraints=CA:FALSE", "keyUsage=digitalSignature,nonRepudiation"], "20250101000000Z", "20350101000000Z");
+  const sefaz: Folha = { certPem: sefazEmitida.certPem, keyPem: sefazEmitida.keyPem, cnpj: "" };
+
   const interPem = readFileSync(inter.certPath, "utf8");
   const emissorIntermediaria = execFileSync("openssl", ["x509", "-in", inter.certPath, "-noout", "-subject", "-nameopt", "RFC2253"], { stdio: "pipe" })
     .toString()
     .replace(/^subject=\s*/, "")
     .trim();
-  return { dir, raizPem: readFileSync(raiz.certPath, "utf8"), intermediariaPem: interPem, emitente, vencida, outraEmpresa, foraDoPacote, otherNameVence, otherNameIlegivel, emissorIntermediaria };
+  return { dir, raizPem: readFileSync(raiz.certPath, "utf8"), intermediariaPem: interPem, emitente, vencida, outraEmpresa, foraDoPacote, otherNameVence, otherNameIlegivel, cpfEmitente: cpfEmitenteFolha, cpfOutro: cpfOutroFolha, sefaz, emissorIntermediaria };
 }
 
 /**

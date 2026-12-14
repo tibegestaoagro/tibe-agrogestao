@@ -1,6 +1,6 @@
 import { DOMParser } from "@xmldom/xmldom";
 import { fail, ok, type ActionResult } from "@/lib/actions/types";
-import { cnpjValido, normalizarCnpj } from "@/lib/contatos/cadastro";
+import { cnpjValido, cpfValido, normalizarCnpj } from "@/lib/contatos/cadastro";
 import { conferirAssinatura } from "./assinatura";
 import { carregarPacoteIcp, conferirCertificado } from "./certificado";
 import { chaveValida, partesDaChave } from "./chave";
@@ -42,7 +42,9 @@ export type NfeLida = {
   protocolo: string;
   digest: string;
   emitente: {
-    cnpj: string;
+    /** CNPJ (14 caracteres) ou CPF (11 dígitos), conforme `tipo` */
+    documento: string;
+    tipo: "cnpj" | "cpf";
     nome: string;
     ie: string | null;
     endereco: {
@@ -265,17 +267,9 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
   }
 
   const cnpjBruto = texto(emit, "CNPJ");
-  if (cnpjBruto === null) {
-    if (texto(emit, "CPF") !== null) {
-      return fail(
-        "NFE_EMITENTE_CPF",
-        "Esta nota foi emitida por CPF. Por enquanto o Tibé só importa nota emitida por CNPJ.",
-        422,
-        "file",
-      );
-    }
-    throw new ValorInvalido("emit/CNPJ");
-  }
+  const cpfBruto = texto(emit, "CPF");
+  if (cnpjBruto === null && cpfBruto === null) throw new ValorInvalido("emit/CNPJ");
+  if (cnpjBruto !== null && cpfBruto !== null) throw new ValorInvalido("emit/CNPJ");
 
   const cStat = exigir(infProt, "cStat");
   if (cStat !== "100" && cStat !== "150") {
@@ -304,11 +298,12 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
   if (!/^\d{1,3}$/.test(serieTxt)) throw new ValorInvalido("serie");
 
   const p = partesDaChave(chave);
-  const cnpj = normalizarCnpj(cnpjBruto);
+  // Emitente CPF: a chave leva o CPF nas posições do CNPJ, completado com zeros à esquerda.
+  const documento = cnpjBruto !== null ? normalizarCnpj(cnpjBruto) : (cpfBruto as string).replace(/\D/g, "");
   const confere =
     p.cUF === exigir(ide, "cUF") &&
     p.aamm === `${dhEmiTxt.slice(2, 4)}${dhEmiTxt.slice(5, 7)}` &&
-    p.cnpj === cnpj &&
+    p.cnpj === (cnpjBruto !== null ? documento : documento.padStart(14, "0")) &&
     p.modelo === mod &&
     Number(p.serie) === Number(serieTxt) &&
     Number(p.numero) === Number(nNF) &&
@@ -317,7 +312,7 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
     p.cDV === exigir(ide, "cDV");
   if (!confere) return erroChave();
 
-  if (!cnpjValido(cnpj)) throw new ValorInvalido("emit/CNPJ");
+  if (cnpjBruto !== null ? !cnpjValido(documento) : !cpfValido(documento)) throw new ValorInvalido(cnpjBruto !== null ? "emit/CNPJ" : "emit/CPF");
 
   const nome = exigir(emit, "xNome").slice(0, 60);
   const ender = filho(emit, "enderEmit");
@@ -399,7 +394,8 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
     protocolo,
     digest: digVal,
     emitente: {
-      cnpj,
+      documento,
+      tipo: cnpjBruto !== null ? "cnpj" : "cpf",
       nome,
       ie: texto(emit, "IE"),
       endereco: {
@@ -423,7 +419,16 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
 // Função de ponta
 // ---------------------------------------------------------------------------
 
-export function lerNfe(input: { file_name: string; content: string }): ActionResult<NfeLida & { certificado_emissor: string }> {
+export type NfeAssinada = NfeLida & {
+  certificado_emissor: string;
+  /** false quando a cadeia não fecha na ICP-Brasil e o aceite foi dado */
+  assinatura_oficial: boolean;
+};
+
+export function lerNfe(
+  input: { file_name: string; content: string },
+  opcoes: { aceitarAssinaturaNaoOficial?: boolean } = {},
+): ActionResult<NfeAssinada> {
   const forma = conferirForma(input);
   if (!forma.ok) return forma;
   const est = lerEstrutura(forma.data);
@@ -447,7 +452,13 @@ export function lerNfe(input: { file_name: string; content: string }): ActionRes
   const nota = extrairNfe(assinado, protNFe, ass.data.digest);
   if (!nota.ok) return nota;
 
-  const cert = conferirCertificado(ass.data.certPem, nota.data.emitida_em, nota.data.emitente.cnpj, carregarPacoteIcp());
+  const cert = conferirCertificado(
+    ass.data.certPem,
+    nota.data.emitida_em,
+    nota.data.emitente.documento,
+    carregarPacoteIcp(),
+    opcoes.aceitarAssinaturaNaoOficial === true,
+  );
   if (!cert.ok) return cert;
-  return ok({ ...nota.data, certificado_emissor: cert.data.emissor });
+  return ok({ ...nota.data, certificado_emissor: cert.data.emissor, assinatura_oficial: cert.data.oficial });
 }
