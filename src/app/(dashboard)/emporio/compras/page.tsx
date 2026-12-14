@@ -7,6 +7,7 @@ import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
 import { listarComprasAction, lerSaldosParaCompraAction } from "@/lib/actions/emporio-compras";
 import { reaisBr } from "@/lib/numero-br";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   Table,
@@ -114,9 +115,16 @@ export default async function ComprasPage({
         titulo="Compras"
         ajuda="O que as lojas compraram dos fornecedores. A conta a pagar nasce junto."
         acoes={
-          lojasDoLancamento.length > 0 && (
-            <CompraForm key={loja} lojas={lojasDoLancamento} produtos={produtosForm} lojaInicial={loja} abrirAoEntrar={params.nova === "1"} />
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            {pode(papel, "notas") && (
+              <Button asChild variant="outline" size="sm">
+                <Link href="/emporio/compras/notas">Notas recebidas</Link>
+              </Button>
+            )}
+            {lojasDoLancamento.length > 0 && (
+              <CompraForm key={loja} lojas={lojasDoLancamento} produtos={produtosForm} lojaInicial={loja} abrirAoEntrar={params.nova === "1"} />
+            )}
+          </div>
         }
       />
 

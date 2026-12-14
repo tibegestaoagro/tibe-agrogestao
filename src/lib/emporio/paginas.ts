@@ -22,6 +22,7 @@ export const PAGINAS_DO_EMPORIO: readonly {
   { href: "/emporio/produtos", rotulo: "Produtos", exige: "fora_do_caixa" },
   { href: "/emporio/estoque", rotulo: "Estoque", exige: "fora_do_caixa" },
   { href: "/emporio/compras", rotulo: "Compras", exige: "fora_do_caixa" },
+  { href: "/emporio/compras/notas", rotulo: "Notas recebidas", exige: "notas" },
   { href: "/emporio/fornecedores", rotulo: "Fornecedores", exige: "fora_do_caixa" },
   { href: "/emporio/franqueados", rotulo: "Franqueados", exige: "fora_do_caixa" },
   { href: "/emporio/vendedores", rotulo: "Vendedores", exige: "fora_do_caixa" },
