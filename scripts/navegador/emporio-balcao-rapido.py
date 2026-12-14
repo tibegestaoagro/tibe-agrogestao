@@ -192,7 +192,7 @@ def legenda():
     None se nao ha tecla nenhuma no DOM; senao [texto, ok]: o texto e 'acao tecla' de cada uma, e ok e verdadeiro so
     quando TODAS estao visiveis E vizinhas do proprio campo (busca, botao Trocar ou Escolher cliente, rotulo Vendedor,
     primeira forma de pagamento, botao de fechar)."""
-    return js("(() => { const ks = Array.from(document.querySelectorAll('kbd[data-tecla-de]')); if (!ks.length) return null; const junto = { produto: '[data-atalho=\"busca\"]', vendedor: 'label[for=\"seller_user_id\"]', pagamento: '[data-atalho=\"forma-de-pagamento\"]', fechar: '[data-atalho=\"fechar\"]' }; const vizinho = k => k.dataset.teclaDe === 'cliente' ? Array.from(k.parentElement.querySelectorAll('button')).some(b => ['Trocar', 'Escolher cliente'].includes(b.innerText.trim())) : !!k.parentElement.querySelector(junto[k.dataset.teclaDe]); const ok = ks.every(k => getComputedStyle(k).display !== 'none' && k.getBoundingClientRect().width > 0 && vizinho(k)); return [ks.map(k => k.dataset.teclaDe + ' ' + k.textContent.trim()).join(' | '), ok]; })()")
+    return js("(() => { const ks = Array.from(document.querySelectorAll('kbd[data-tecla-de]')); if (!ks.length) return null; const junto = { produto: '[data-atalho=\"busca\"]', vendedor: 'label[for=\"seller_id\"]', pagamento: '[data-atalho=\"forma-de-pagamento\"]', fechar: '[data-atalho=\"fechar\"]' }; const vizinho = k => k.dataset.teclaDe === 'cliente' ? Array.from(k.parentElement.querySelectorAll('button')).some(b => ['Trocar', 'Escolher cliente'].includes(b.innerText.trim())) : !!k.parentElement.querySelector(junto[k.dataset.teclaDe]); const ok = ks.every(k => getComputedStyle(k).display !== 'none' && k.getBoundingClientRect().width > 0 && vizinho(k)); return [ks.map(k => k.dataset.teclaDe + ' ' + k.textContent.trim()).join(' | '), ok]; })()")
 
 
 def rotulo_comeca(prefixo):
@@ -421,7 +421,7 @@ f(2)
 confere("F2 com o foco na quantidade: foca a busca e nao escreve nada", em_foco().startswith("busca") and valor_de(QTD) == "1" and busca_valor() == "", [em_foco(), valor_de(QTD), busca_valor()])
 focar_seletor(QTD)
 f(8)
-confere("F8 foca o campo Vendedor", em_foco().split("|")[1] == "seller_user_id", em_foco())
+confere("F8 foca o campo Vendedor", em_foco().split("|")[1] == "seller_id", em_foco())
 focar_seletor(QTD)
 f(9)
 confere("F9 foca o primeiro '+ forma' (+ Dinheiro)", em_foco().startswith("forma-de-pagamento") and "+ Dinheiro" in em_foco(), em_foco())
@@ -432,7 +432,7 @@ confere("com a janela aberta (role=dialog), F2 nao age (o foco nao vai para a bu
 f(2)
 f(8)
 f(9)
-confere("com a janela aberta, F2, F8 e F9 nao movem o foco para o balcao", not em_foco().startswith("busca") and em_foco().split("|")[1] != "seller_user_id" and not em_foco().startswith("forma-de-pagamento"), em_foco())
+confere("com a janela aberta, F2, F8 e F9 nao movem o foco para o balcao", not em_foco().startswith("busca") and em_foco().split("|")[1] != "seller_id" and not em_foco().startswith("forma-de-pagamento"), em_foco())
 escape()
 confere("o Esc fecha a janela (continua como hoje)", bool(esperar(lambda: not painel_aberto(), 10)), "")
 confere("escolhe o cliente Br Maria", escolher_cliente("Br Maria") is True)
@@ -753,14 +753,14 @@ confere("salvar fecha o painel", bool(esperar(lambda: not painel_aberto(), 60)))
 time.sleep(1.5)
 confere("o servidor gravou o codigo editado", apresentacoes_do_cadastro().get("Br Saco 5 kg") == CODIGO_EDITADO, apresentacoes_do_cadastro())
 
-# F8 como Caixa. A loja do cenario nao tem vendedor vinculado: o campo Vendedor existe, vazio.
+# F8 como Caixa. O Caixa tem o grupo Vendedor (opcional), com "Sem vendedor" marcado.
 entrar("caixa")
 confere("o Caixa abre o balcao e escolhe a loja", na_pagina_do_balcao())
 ler_codigo(MILHO_PACOTE)
 focar_seletor(QTD)
 f(8)
 foco = em_foco()
-confere("F8 como Caixa leva o foco ao campo Vendedor (a tela nao quebra)", foco.count("|") >= 1 and foco.split("|")[1] == "seller_user_id" and caminho().startswith("/emporio/vender"), [foco, caminho()])
+confere("F8 como Caixa leva o foco ao campo Vendedor (a tela nao quebra)", foco.count("|") >= 1 and foco.split("|")[1] == "seller_id" and caminho().startswith("/emporio/vender"), [foco, caminho()])
 confere("e a tela segue de pe, com a linha do balcao", itens_do_balcao() == [["Br Milho", "Pacote 1 kg", "1"]], itens_do_balcao())
 
 # O Gestor abre a tela de etiquetas.

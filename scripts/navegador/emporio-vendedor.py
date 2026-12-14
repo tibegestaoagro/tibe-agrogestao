@@ -15,7 +15,8 @@ PRODUTO = "Vend Ração"
 PARADO = "Vend Parado"
 VENDEDOR = "Vend Vendedor Lojas 1 e 2"
 CAIXA = "Vend Caixa"
-RECUSA = "Escolha o vendedor que atendeu."
+OUTRO = "Vend Vendedor Loja 2"
+ROTULO = "Vendedor (opcional)"
 
 
 def caminho():
@@ -59,8 +60,32 @@ def texto_do_campo(rotulo):
 
 def vendedor_vazio():
     """O Caixa escolhe o vendedor em botoes (onda 3 da UX, 5.7): 'vazio' e nenhum botao marcado, com os botoes presentes."""
-    r = js("(() => { const g = document.querySelector('[role=radiogroup][aria-label=\"Vendedor\"]'); if (!g) return null; const b = Array.from(g.querySelectorAll('[role=radio]')); return b.length > 0 && b.every(x => x.getAttribute('aria-checked') !== 'true'); })()")
+    r = js("(() => { const g = document.querySelector('[role=radiogroup][aria-label=\"Vendedor\"]'); if (!g) return null; const b = Array.from(g.querySelectorAll('[role=radio]')); return b.length > 0 && b.filter(x => x.getAttribute('aria-checked') === 'true').map(x => x.innerText.trim()).join() === 'Sem vendedor'; })()")
     return r is True
+
+
+def marcado_do_caixa():
+    """O texto do botao marcado no grupo Vendedor do Caixa."""
+    return js("(() => { const g = document.querySelector('[role=radiogroup][aria-label=\"Vendedor\"]'); if (!g) return 'SEM GRUPO'; return Array.from(g.querySelectorAll('[role=radio]')).filter(x => x.getAttribute('aria-checked') === 'true').map(x => x.innerText.trim()).join() || 'NENHUM'; })()") or ""
+
+
+def botoes_do_caixa():
+    return js("(() => { const g = document.querySelector('[role=radiogroup][aria-label=\"Vendedor\"]'); return g ? Array.from(g.querySelectorAll('[role=radio]')).map(x => x.innerText.trim()) : []; })()") or []
+
+
+def foco_no_vendedor():
+    return js("(() => { const a = document.activeElement; return a ? (a.getAttribute('aria-label') || '') + '|' + a.id : ''; })()") or ""
+
+
+def tecla(key, code, vk, texto=None):
+    """Uma tecla de verdade (CDP): keyDown e keyUp."""
+    base = dict(key=key, code=code, windowsVirtualKeyCode=vk, nativeVirtualKeyCode=vk, modifiers=0)
+    if texto is not None:
+        cdp("Input.dispatchKeyEvent", type="keyDown", text=texto, unmodifiedText=texto, **base)
+    else:
+        cdp("Input.dispatchKeyEvent", type="rawKeyDown", **base)
+    cdp("Input.dispatchKeyEvent", type="keyUp", **base)
+    time.sleep(0.5)
 
 
 def href_do_link(rotulo):
@@ -99,34 +124,51 @@ def montar_venda(loja, quantidade, valor):
 
 # --- 1. O Caixa no balcao --------------------------------------------------------
 entrar("caixa")
-passo("1. O Caixa no balcão: o vendedor é obrigatório, trocar de loja limpa a escolha")
+passo("1. O Caixa no balcão: o vendedor é opcional (Onda C), a lista é a da conta, trocar de loja limpa a escolha, F8 e teclas 0 a 9")
 ir("/emporio/vender")
 confere("o balcão abre", caminho() == "/emporio/vender" and tem("Fechar a venda"), caminho())
 confere("escolhe a Loja 1", escolher("Loja", LOJA1) is True)
-confere("o campo Vendedor aparece vazio", vendedor_vazio(), texto_do_campo("Vendedor"))
-confere("a lista não tem o Caixa", True if escolher("Vendedor", CAIXA) == "SEM OPCAO" else False)
-js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
-time.sleep(1)
-confere("escolhe o Vendedor", escolher("Vendedor", VENDEDOR) is True)
-confere("o campo mostra o Vendedor escolhido", VENDEDOR in texto_do_campo("Vendedor"), texto_do_campo("Vendedor"))
+confere("o campo é Vendedor (opcional) e vem em Sem vendedor", vendedor_vazio(), marcado_do_caixa())
+botoes = botoes_do_caixa()
+print("   botões: " + str(botoes))
+confere("o primeiro botão é Sem vendedor", len(botoes) > 0 and botoes[0] == "Sem vendedor", botoes)
+confere("a lista tem o vendedor cadastrado (com a tecla do número)", any(b.endswith(VENDEDOR) for b in botoes), botoes)
+confere("a lista tem o outro vendedor cadastrado, de outra loja (a lista é da conta)", any(b.endswith(OUTRO) for b in botoes), botoes)
+confere("a lista não tem o Caixa", not any(b.endswith(CAIXA) for b in botoes), botoes)
+confere("escolhe o Vendedor", escolher(ROTULO, VENDEDOR) is True)
+confere("o botão marcado é o Vendedor escolhido", marcado_do_caixa().endswith(VENDEDOR), marcado_do_caixa())
 confere("troca para a Loja 2", escolher("Loja", LOJA2) is True)
-confere("na Loja 2 o campo volta vazio", vendedor_vazio(), texto_do_campo("Vendedor"))
-confere("escolhe de novo o Vendedor na Loja 2", escolher("Vendedor", VENDEDOR) is True)
+confere("na Loja 2 o campo volta a Sem vendedor", vendedor_vazio(), marcado_do_caixa())
+confere("escolhe de novo o Vendedor na Loja 2", escolher(ROTULO, VENDEDOR) is True)
 confere("volta para a Loja 1", escolher("Loja", LOJA1) is True)
-confere("loja 1, 2, 1: o campo do Caixa volta vazio", vendedor_vazio(), texto_do_campo("Vendedor"))
+confere("loja 1, 2, 1: o campo do Caixa volta a Sem vendedor", vendedor_vazio(), marcado_do_caixa())
+
+# F8 leva o foco ao grupo Vendedor; as teclas 1 a 9 escolhem pela posicao; a 0 volta a Sem vendedor.
+botoes = botoes_do_caixa()
+# A conta de dev tem outros vendedores: so os nove primeiros ganham tecla (o decimo nao tem), entao a tecla e
+# provada no que estiver ate a nona posicao; o que passa de 9 e dito no relatorio, nao escondido.
+posicao = [i for i, b in enumerate(botoes) if b.endswith(VENDEDOR) or b.endswith(OUTRO)]
+posicao = [i for i in posicao if i <= 9]
+confere("um dos dois vendedores do cenário está entre os nove primeiros (a tecla alcança)", bool(posicao), botoes)
+n = posicao[0] if posicao else 1
+ALVO = botoes[n].split(" ", 1)[1] if posicao else VENDEDOR
+print("   a tecla " + str(n) + " deve escolher: " + ALVO)
+js("document.activeElement && document.activeElement.blur()")
+tecla("F8", "F8", 119)
+confere("F8 leva o foco ao grupo Vendedor", foco_no_vendedor().startswith("Vendedor|"), foco_no_vendedor())
+tecla(str(n), "Digit" + str(n), 48 + n, str(n))
+confere("a tecla " + str(n) + " escolhe o " + ALVO, marcado_do_caixa().endswith(ALVO), marcado_do_caixa())
+tecla("0", "Digit0", 48, "0")
+confere("a tecla 0 volta a Sem vendedor", vendedor_vazio(), marcado_do_caixa())
+tecla(str(n), "Digit" + str(n), 48 + n, str(n))
+confere("a tecla " + str(n) + " escolhe de novo o " + ALVO, marcado_do_caixa().endswith(ALVO), marcado_do_caixa())
+tecla("0", "Digit0", 48, "0")
+confere("a tecla 0 volta a Sem vendedor de novo", vendedor_vazio(), marcado_do_caixa())
 
 montar_venda(LOJA1, "1", "20")
-confere("o campo Vendedor continua vazio", vendedor_vazio(), texto_do_campo("Vendedor"))
+confere("o campo Vendedor continua em Sem vendedor depois de montar a venda (a loja foi escolhida de novo)", vendedor_vazio(), marcado_do_caixa())
 confere("com o caixa fechado, o balcão oferece abrir o caixa", esperar(lambda: tem("Abrir o caixa"), 20), texto_principal(300))
-enviar_venda()
-recusa = esperar(lambda: erro_do_campo("Vendedor"), 20)
-confere("finalizar sem vendedor mostra a recusa no campo Vendedor", RECUSA in (recusa or ""), recusa)
-confere("a venda não saiu", not tem("Venda registrada"), texto_principal(200))
-# A recusa leva a tela ao campo Vendedor (rolagem animada): o toque por coordenada de `escolher` calculado no meio da
-# rolagem erra o botao. Espera a tela assentar antes de tocar (corrida do roteiro, nao da tela: a sonda que esperou escolheu).
-time.sleep(2)
-confere("escolhe o Vendedor", escolher("Vendedor", VENDEDOR) is True)
-confere("a recusa some ao escolher", esperar(lambda: not erro_do_campo("Vendedor"), 10))
+confere("escolhe o Vendedor", escolher(ROTULO, VENDEDOR) is True)
 enviar_venda()
 time.sleep(2)
 confere("o caixa fechado ainda pede para abrir", not tem("Venda registrada"), texto_principal(200))
@@ -137,7 +179,7 @@ confere("preenche o troco contado", preenchido("Troco contado (R$)", "100"))
 enviar_painel()
 confere("a venda sai sozinha depois de abrir o caixa", esperar(lambda: tem("Venda registrada"), 60), texto_principal(300))
 confere("o resumo mostra o vendedor", tem("vendedor " + VENDEDOR), texto_principal(400))
-confere("a segunda venda do Caixa começa com o vendedor vazio", vendedor_vazio(), texto_do_campo("Vendedor"))
+confere("a segunda venda do Caixa começa em Sem vendedor", vendedor_vazio(), marcado_do_caixa())
 href_venda1 = href_do_link("Ver a venda")
 href_cupom1 = href_do_link("Imprimir cupom")
 if not href_cupom1:
@@ -161,7 +203,7 @@ confere("a bobina mostra Caixa: Caixa 1 (Vend Caixa)", "Caixa: Caixa 1 (" + CAIX
 entrar("vendedor1")
 passo("3. O Vendedor no balcão: o campo vem com ele mesmo")
 montar_venda(LOJA1, "2", "40")
-confere("o campo Vendedor vem com o próprio Vendedor", VENDEDOR in texto_do_campo("Vendedor"), texto_do_campo("Vendedor"))
+confere("o campo Vendedor vem com o próprio Vendedor", VENDEDOR in texto_do_campo(ROTULO), texto_do_campo(ROTULO))
 enviar_venda()
 confere("a venda sai", esperar(lambda: tem("Venda registrada"), 60), texto_principal(300))
 confere("o resumo mostra o próprio Vendedor", tem("vendedor " + VENDEDOR), texto_principal(400))
@@ -184,6 +226,7 @@ por_vendedor = bloco("Vendas por vendedor")
 linha_v = linha(por_vendedor, VENDEDOR)
 confere("o Vendedor tem 2 vendas e R$ 60,00", "2" in linha_v and "60,00" in linha_v, por_vendedor)
 por_produto = bloco("Vendas por produto")
+confere("a comissão do vendedor (2% de R$ 60,00) é R$ 1,20", "1,20" in linha_v, por_vendedor)
 confere("o produto vendido soma R$ 60,00", PRODUTO in por_produto and "60,00" in linha(por_produto, PRODUTO), por_produto)
 por_loja = bloco("Vendas por loja")
 confere("a Loja 1 tem 2 vendas e R$ 60,00", "60,00" in linha(por_loja, LOJA1) and "2" in linha(por_loja, LOJA1), por_loja)

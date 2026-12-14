@@ -69,6 +69,7 @@ async function limpar(tenant_id: string) {
   await prisma.emporioSale.deleteMany({ where: { tenant_id, id: { in: vendas } } });
   // O orcamento so sai depois das vendas: a venda guarda `quote_id` com Restrict.
   await prisma.emporioQuote.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
+  await prisma.emporioSeller.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
   await prisma.emporioCustomer.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
   await prisma.cashHandover.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.cashSession.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
@@ -142,6 +143,10 @@ async function main() {
     ],
   });
 
+  // Onda C (Q491): o vendedor e um cadastro da conta; o ligado ao usuario comeca a venda e o orcamento dele.
+  const vendCad = await import("@/lib/actions/emporio-vendedores");
+  exigir(await vendCad.cadastrarVendedorAction(db, dono, { name: "Orc Vendedor", commission_pct: 3, user_id: vendedor.id }), "vendedor");
+
   const caixa = exigir(
     await equipe.cadastrarMembroAction(db, dono, {
       name: "Orc Caixa",
@@ -198,6 +203,7 @@ async function main() {
     operation_key: `cenario-orcamento-vencido-${Date.now()}`,
     establishment_id: loja.id,
     customer_id: vencido.id,
+    seller_id: null, // sem vendedor, de proposito: sem isso a action usaria o vendedor ligado ao usuario
     items: [{ emporio_product_id: parado.id, presentation_id: parado.ap, quantity: 1 }],
   });
   if (!salvo.ok) throw new Error(`orcamento vencido: ${salvo.message}`);

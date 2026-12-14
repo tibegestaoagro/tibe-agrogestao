@@ -107,8 +107,10 @@ async function main() {
   const categoria = await prisma.productCategory.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { name: "asc" } });
   if (!categoria) throw new Error("A conta do seed nao tem categoria de produto: abra o Estoque uma vez.");
 
-  const lojaA = (exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja A` }), "loja A") as { id: string }).id;
-  const lojaB = (exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja B` }), "loja B") as { id: string }).id;
+  // Com mais de uma empresa na conta de dev, a loja precisa dizer de qual: usa a mais antiga.
+  const empresaPadrao = (await prisma.emporioCompany.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { created_at: "asc" }, select: { id: true } }))?.id ?? null;
+  const lojaA = (exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja A`, company_id: empresaPadrao }), "loja A") as { id: string }).id;
+  const lojaB = (exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja B`, company_id: empresaPadrao }), "loja B") as { id: string }).id;
   await prisma.userEstablishment.createMany({
     data: [
       { tenant_id, user_id: ana.id, establishment_id: lojaA },
@@ -118,6 +120,16 @@ async function main() {
       { tenant_id, user_id: caixa.id, establishment_id: lojaB },
     ],
   });
+
+  // Onda C (Q491): o vendedor e um cadastro da conta, valido em todas as lojas (nao mais usuarios por loja).
+  // Os de rodadas anteriores saem (as vendas deles sairam com as lojas); os de outros cenarios ficam, e o
+  // roteiro acha cada botao pelo nome, nunca pela posicao.
+  const vend = await import("@/lib/actions/emporio-vendedores");
+  const NOMES_DOS_VENDEDORES = ["Ana U3", "Bruno U3", "Zeca Gestor U3"];
+  await prisma.emporioSeller.deleteMany({ where: { tenant_id, name: { in: NOMES_DOS_VENDEDORES } } });
+  for (const [nome, u] of [["Ana U3", ana], ["Bruno U3", bruno], ["Zeca Gestor U3", gestor]] as const) {
+    exigir(await vend.cadastrarVendedorAction(db, dono, { name: nome, commission_pct: null, user_id: u.id }), `vendedor ${nome}`);
+  }
 
   const racao = (
     exigir(await cat.criarProdutoEmporioAction(db, dono, { name: `${PREFIXO}Ração`, category_id: categoria.id, base_unit: "quilograma" } as never), "produto") as { id: string }

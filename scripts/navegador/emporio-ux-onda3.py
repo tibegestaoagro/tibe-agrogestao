@@ -24,7 +24,6 @@ PRODUTO = "U3 Ração"
 CLIENTE = "U3 Cliente"
 CONSUMIDOR = "Consumidor final"
 FRETE_ROTULO = "Frete cobrado do cliente (opcional)"
-RECUSA_VENDEDOR = "Escolha o vendedor que atendeu."
 
 
 def foto(nome, clip_de=None):
@@ -95,6 +94,19 @@ def vendedores():
 def marcado_do_vendedor():
     v = vendedores() or []
     return [t for t, m in v if m]
+
+
+def sem_vendedor_marcado():
+    """Onda C: o vendedor e opcional; 'nenhum escolhido' e o botao 'Sem vendedor' marcado."""
+    return marcado_do_vendedor() == ["Sem vendedor"]
+
+
+def posicao_do(nome):
+    """A posicao do botao do vendedor `nome` (a tecla de 1 a 9): a lista e da conta inteira, com os vendedores de outros cenarios, entao a posicao se acha pelo nome."""
+    for i, (t, m) in enumerate(vendedores() or []):
+        if t == nome or t.endswith(" " + nome):
+            return i
+    return -1
 
 
 def foco():
@@ -203,8 +215,9 @@ foto("vender-caixa-1280")
 foto("faixa-laranja-abrir-o-caixa", "[data-faixa-do-caixa]")
 v = vendedores()
 print("   vendedores do Caixa na Loja A:", v)
-confere("o vendedor é um grupo de botões: 1 Ana, 2 Bruno, 3 Dono, 4 Zeca", bool(v) and [t for t, m in v] == ["1 Ana U3", "2 Bruno U3", "3 Owner Da Mata", "4 Zeca Gestor U3"], v)
-confere("nenhum vendedor vem escolhido (o Caixa escolhe a cada venda)", marcado_do_vendedor() == [], v)
+textos = [t for t, m in (v or [])]
+confere("o vendedor é um grupo de botões: 'Sem vendedor' primeiro, depois os da conta (Ana, Bruno e Zeca do cenário, numerados)", bool(v) and textos[0] == "Sem vendedor" and 0 < posicao_do("Ana U3") < posicao_do("Bruno U3") and posicao_do("Zeca Gestor U3") > posicao_do("Bruno U3"), v)
+confere("nenhum vendedor vem escolhido: 'Sem vendedor' marcado", sem_vendedor_marcado(), v)
 confere("o cliente já vem como Consumidor final", CONSUMIDOR in cliente_agora(), cliente_agora())
 confere("não há 'Escolher cliente' (o botão é 'Trocar')", not clicar("Escolher cliente") and "Trocar" in cliente_agora(), cliente_agora())
 tj = teclas_junto()
@@ -218,18 +231,20 @@ confere("monta o item (1 kg)", montar_item("1"))
 confere("paga em dinheiro R$ 10,00", pagar_em_dinheiro("10"))
 
 enviar_venda()
-recusa = esperar(lambda: erro_do_campo("Vendedor"), 20)
-confere("'Fechar a venda' sem vendedor recusa no campo Vendedor", RECUSA_VENDEDOR in (recusa or ""), recusa)
-confere("o foco foi ao grupo do vendedor", "radiogroup" in foco(), foco())
+recusa_caixa = esperar(lambda: erro_do_campo("Caixa"), 20)
+confere("'Fechar a venda' sem vendedor NÃO recusa o vendedor (é opcional); a única recusa é a do caixa fechado", not erro_do_campo("Vendedor (opcional)") and "Nenhum caixa aberto" in (recusa_caixa or ""), [erro_do_campo("Vendedor (opcional)"), recusa_caixa])
 confere("a venda não saiu", not tem("Venda registrada"), texto_principal(200))
 focar_busca_pelo_js()
 tecla("F8", "F8", 119)
 confere("F8 leva o foco ao grupo do vendedor", "radiogroup" in foco(), foco())
-digito(2)
-confere("o dígito 2 escolhe o segundo vendedor (Bruno)", marcado_do_vendedor() == ["2 Bruno U3"], vendedores())
-digito(9)
-confere("o dígito 9 (sem vendedor naquela posição) não muda nada", marcado_do_vendedor() == ["2 Bruno U3"], vendedores())
-confere("a recusa do vendedor some ao escolher", not erro_do_campo("Vendedor"), erro_do_campo("Vendedor"))
+p_bruno = posicao_do("Bruno U3")
+confere("o Bruno está entre os nove primeiros (a tecla alcança)", 1 <= p_bruno <= 9, vendedores())
+digito(p_bruno)
+confere("o dígito " + str(p_bruno) + " escolhe o Bruno", marcado_do_vendedor() == [str(p_bruno) + " Bruno U3"], vendedores())
+digito(0)
+confere("o dígito 0 volta a 'Sem vendedor'", sem_vendedor_marcado(), vendedores())
+digito(p_bruno)
+confere("o dígito " + str(p_bruno) + " escolhe o Bruno de novo", marcado_do_vendedor() == [str(p_bruno) + " Bruno U3"], vendedores())
 
 enviar_venda()
 recusa_caixa = esperar(lambda: erro_do_campo("Caixa"), 20)
@@ -251,7 +266,7 @@ if m:
     hora_ok = abs(minutos - (agora.hour * 60 + agora.minute)) <= 3
 confere("'Abrir o caixa' deixa a faixa verde com a hora de hoje (sem data)", bool(fx) and bool(m) and hora_ok, f)
 confere("depois da venda, o cliente volta ao Consumidor final", CONSUMIDOR in cliente_agora(), cliente_agora())
-confere("depois da venda, o vendedor do Caixa volta vazio", marcado_do_vendedor() == [], vendedores())
+confere("depois da venda, o vendedor do Caixa volta a 'Sem vendedor'", sem_vendedor_marcado(), vendedores())
 confere("depois da venda, o foco volta à busca", foco_na_busca(), foco())
 
 # --- 2. O Consumidor final pedindo cliente de verdade, e o cliente que volta -------------
@@ -276,13 +291,13 @@ abrir_vender(LOJA_A)
 confere("escolhe " + CLIENTE, escolher_cliente(CLIENTE) is True)
 confere("monta o item", montar_item("1"))
 confere("paga em dinheiro R$ 10,00", pagar_em_dinheiro("10"))
-confere("escolhe o vendedor Ana pelo botão (escolher('Vendedor', ...))", escolher("Vendedor", "Ana U3") is True)
-confere("o botão da Ana ficou marcado", marcado_do_vendedor() == ["1 Ana U3"], vendedores())
+confere("escolhe o vendedor Ana pelo botão (escolher('Vendedor', ...))", escolher("Vendedor (opcional)", "Ana U3") is True)
+confere("o botão da Ana ficou marcado", marcado_do_vendedor() == [str(posicao_do("Ana U3")) + " Ana U3"], vendedores())
 enviar_venda()
 confere("a venda sai", venda_registrada(60), texto_principal(300))
 confere("o resumo cita o cliente " + CLIENTE, tem("cliente " + CLIENTE), texto_principal(400))
 confere("e o cliente volta ao Consumidor final (não ao anterior, nem a vazio)", CONSUMIDOR in cliente_agora(), cliente_agora())
-confere("e o vendedor volta vazio", marcado_do_vendedor() == [], vendedores())
+confere("e o vendedor volta a 'Sem vendedor'", sem_vendedor_marcado(), vendedores())
 confere("o foco volta à busca", foco_na_busca(), foco())
 
 # --- 3. Campos à vista: nada recolhido, e a recusa cai embaixo do campo --------------------
@@ -299,7 +314,7 @@ abrir_vender(LOJA_A)
 confere("marca 'Pedido para entrega'", marcar("Pedido para entrega") is True)
 confere("monta o item", montar_item("1"))
 confere("paga em dinheiro R$ 10,00", pagar_em_dinheiro("10"))
-confere("escolhe o vendedor Ana", escolher("Vendedor", "Ana U3") is True)
+confere("escolhe o vendedor Ana", escolher("Vendedor (opcional)", "Ana U3") is True)
 enviar_venda()
 recusa_entrega = esperar(lambda: js("Array.from(document.querySelectorAll('form [aria-invalid=true]')).map(el => (el.getAttribute('aria-describedby') || '').split(' ').map(i => (document.getElementById(i) || {}).innerText || '').join(' ').trim())"), 15)
 print("   recusas na tela:", recusa_entrega)
@@ -315,7 +330,7 @@ valor_frete = js("(document.getElementById('freight_amount') || {}).value")
 print("   o campo de frete ficou com:", repr(valor_frete))
 confere("monta o item", montar_item("1"))
 confere("paga em dinheiro R$ 10,00", pagar_em_dinheiro("10"))
-confere("escolhe o vendedor Ana", escolher("Vendedor", "Ana U3") is True)
+confere("escolhe o vendedor Ana", escolher("Vendedor (opcional)", "Ana U3") is True)
 enviar_venda()
 time.sleep(3)
 if "-" in (valor_frete or ""):
@@ -325,7 +340,7 @@ else:
     print("   (o campo de frete não aceita sinal negativo: o 3c não se aplica)")
 
 # --- 4. Loja B: vendedor único e turno de ontem ----------------------------------------------
-passo("4. Loja B (um vendedor só, caixa aberto desde ontem 23h50)")
+passo("4. Loja B (caixa aberto desde ontem 23h50; vendedor opcional, sem escolha única)")
 abrir_vender(LOJA_B)
 confere("a faixa aparece", bool(esperar(faixa, 20)), faixa())
 f = faixa() or {}
@@ -334,13 +349,13 @@ esperado = "Caixa 1 aberto desde " + ontem + ", 23:50 · " + LOJA_B
 confere("a faixa é verde e mostra a data de ontem: '" + esperado + "'", f.get("tom") == "aberto" and f.get("texto") == esperado, f)
 foto("faixa-com-a-data-de-ontem", "[data-faixa-do-caixa]")
 v = vendedores()
-confere("o vendedor único já vem escolhido: '1 Owner Da Mata' marcado", v == [["1 Owner Da Mata", True]], v)
+confere("a lista é a da conta (a mesma da Loja A): tem Ana, Bruno e Zeca, e nenhum vem escolhido ('Sem vendedor' marcado; o Dono deixou de ser o vendedor único)", sem_vendedor_marcado() and posicao_do("Ana U3") > 0 and posicao_do("Bruno U3") > 0, v)
 confere("monta o item", montar_item("1"))
 confere("paga em dinheiro R$ 10,00", pagar_em_dinheiro("10"))
 enviar_venda()
 confere("a venda fecha sem o Caixa escolher vendedor", venda_registrada(60), texto_principal(300))
-confere("o resumo mostra o vendedor Owner Da Mata", tem("vendedor Owner Da Mata"), texto_principal(400))
-confere("depois da venda, o vendedor único continua escolhido", marcado_do_vendedor() == ["1 Owner Da Mata"], vendedores())
+confere("o resumo NÃO cita vendedor", "vendedor " not in texto_principal(400), texto_principal(400))
+confere("depois da venda, continua 'Sem vendedor'", sem_vendedor_marcado(), vendedores())
 
 # --- 5. Orçamento: Consumidor final e 'Novo atendimento' -----------------------------------
 passo("5. Orçamento: Consumidor final já escolhido, e o foco na busca depois de 'Novo atendimento'")
@@ -350,7 +365,7 @@ time.sleep(1)
 confere("o cliente do orçamento já vem como Consumidor final", CONSUMIDOR in cliente_agora(), cliente_agora())
 confere("no modo Orçamento a faixa do caixa some", faixa() is None, faixa())
 confere("monta o item", montar_item("1"))
-confere("escolhe o vendedor Ana", escolher("Vendedor", "Ana U3") is True)
+confere("escolhe o vendedor Ana", escolher("Vendedor (opcional)", "Ana U3") is True)
 confere("clica em 'Salvar orçamento'", js("(() => { const b = Array.from(document.querySelectorAll('button[type=submit]')).find(x => x.innerText.includes('Salvar orçamento')); if (!b) return false; b.click(); return true; })()") is True)
 confere("o orçamento é salvo", bool(esperar(lambda: tem("salvo, válido até"), 40)), texto_principal(300))
 confere("clica em 'Novo atendimento'", js("(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.innerText.includes('Novo atendimento')); if (!b) return false; b.click(); return true; })()") is True)
@@ -359,7 +374,7 @@ confere("e o cliente é o Consumidor final", CONSUMIDOR in cliente_agora(), clie
 
 passo("5b. Orçamento com frete, 'Faturar agora': a venda abre com o frete à vista (achado do juiz)")
 confere("monta o item do orçamento com frete", montar_item("1"))
-confere("escolhe o vendedor Ana", escolher("Vendedor", "Ana U3") is True)
+confere("escolhe o vendedor Ana", escolher("Vendedor (opcional)", "Ana U3") is True)
 confere("preenche o frete de R$ 30,00 no orçamento", preencher(FRETE_ROTULO, "30,00") == "freight_amount")
 confere("clica em 'Salvar orçamento'", js("(() => { const b = Array.from(document.querySelectorAll('button[type=submit]')).find(x => x.innerText.includes('Salvar orçamento')); if (!b) return false; b.click(); return true; })()") is True)
 confere("o orçamento com frete é salvo", bool(esperar(lambda: tem("salvo, válido até"), 40)), texto_principal(300))

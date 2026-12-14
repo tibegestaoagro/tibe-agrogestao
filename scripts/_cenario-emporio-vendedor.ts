@@ -67,6 +67,8 @@ async function limpar(tenant_id: string) {
   await prisma.financialEntry.deleteMany({ where: { tenant_id, id: { in: lancamentos } } });
   await prisma.emporioSaleItem.deleteMany({ where: { tenant_id, sale_id: { in: vendas } } });
   await prisma.emporioSale.deleteMany({ where: { tenant_id, id: { in: vendas } } });
+  // O vendedor cadastrado (Onda C) so sai depois das vendas: a venda guarda `seller_id`.
+  await prisma.emporioSeller.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
   await prisma.cashHandover.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.cashSession.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.cashRegister.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
@@ -142,6 +144,11 @@ async function main() {
     ],
   });
 
+  // Onda C (Q491): o vendedor e um cadastro da conta, valido em todas as lojas; o ligado a um usuario comeca a venda dele.
+  const vend = await import("@/lib/actions/emporio-vendedores");
+  exigir(await vend.cadastrarVendedorAction(db, dono, { name: "Vend Vendedor Lojas 1 e 2", commission_pct: 2, user_id: vendedor1.id }), "vendedor 1");
+  exigir(await vend.cadastrarVendedorAction(db, dono, { name: "Vend Vendedor Loja 2", commission_pct: null, user_id: vendedor2.id }), "vendedor 2");
+
   const caixa = exigir(
     await equipe.cadastrarMembroAction(db, dono, {
       name: "Vend Caixa",
@@ -172,6 +179,11 @@ async function main() {
     exigir(
       await est.implantarEstoqueAction(db, dono, { establishment_id: loja.id, emporio_product_id: racao, sealed: [], loose_qty: 100, unit_cost: 10 } as never),
       "estoque",
+    );
+    // "Produtos parados" so lista o que tem preco E estoque positivo hoje: o parado ganha 10 kg, sem venda.
+    exigir(
+      await est.implantarEstoqueAction(db, dono, { establishment_id: loja.id, emporio_product_id: parado, sealed: [], loose_qty: 10, unit_cost: 5 } as never),
+      "estoque do parado",
     );
     // O troco da loja: saldo inicial do Caixa 1, lancado pelo Dono antes de qualquer turno.
     const registro = await prisma.cashRegister.findFirst({ where: { tenant_id, establishment_id: loja.id, number: 1 } });

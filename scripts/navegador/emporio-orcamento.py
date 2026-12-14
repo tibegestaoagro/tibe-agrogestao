@@ -211,7 +211,7 @@ confere("a faixa mostra Válido até " + validade, "Válido até " + validade in
 quadro = escolhido("cliente")
 confere("Q382: a venda do orçamento mostra o cliente só leitura: " + CLIENTE + " e 'Cliente do orçamento'", CLIENTE in quadro and "Cliente do orçamento" in quadro, quadro)
 confere("Q382: sem o botão Trocar cliente (nem o texto Trocar no quadro)", not js("!!document.querySelector('main [aria-label=\"Trocar cliente\"]')") and "Trocar" not in quadro, quadro)
-confere("o vendedor está travado no do orçamento", tag_do_campo("Vendedor") == "P" and VENDEDOR in texto_do_campo("Vendedor"), tag_do_campo("Vendedor") + " " + texto_do_campo("Vendedor"))
+confere("o vendedor está travado no do orçamento", tag_do_campo("Vendedor (opcional)") == "P" and VENDEDOR in texto_do_campo("Vendedor (opcional)"), tag_do_campo("Vendedor (opcional)") + " " + texto_do_campo("Vendedor (opcional)"))
 confere("aviso do escasso, que baixou: orçado R$ 10,00, hoje vale R$ 8,00", "O preço mudou: orçado R$ 10,00, hoje vale R$ 8,00." in texto_do_main(), texto_principal(800))
 confere("a ração, que subiu, não ganha aviso de preço", "orçado R$ 20,00" not in texto_do_main() and "hoje vale R$ 25,00" not in texto_do_main(), texto_principal(800))
 confere("aviso de estoque: há 3 na loja", "Falta estoque: há 3" in texto_do_main() and " na loja." in texto_do_main(), texto_principal(800))
@@ -234,6 +234,9 @@ ir(href_venda)
 pagina = texto_da_pagina()
 confere("a venda mostra Orçamento nº " + numero, "Orçamento nº " + numero in pagina, pagina[:400])
 confere("a venda mostra o Vendedor do orçamento e Registrada por o Caixa", "Vendedor: " + VENDEDOR in pagina and "Registrada por " + CAIXA in pagina, pagina[:500])
+vd = api("GET", "/api/v1/emporio/sales/" + venda_id)["body"]["data"]
+confere("a venda herdou o vendedor do orçamento e a comissão de 3% sobre R$ 64,00 (R$ 1,92)", bool(vd.get("seller_id")) and vd.get("net_amount") == 64 and vd.get("seller_commission") == 1.92, [vd.get("seller_id"), vd.get("net_amount"), vd.get("seller_commission")])
+confere("a página mostra a comissão de R$ 1,92", "1,92" in pagina, pagina[:600])
 
 # --- 3. O Gestor cancela a venda: o orçamento volta a aberto --------------------------------
 entrar("gestor")
@@ -281,7 +284,19 @@ principal = texto_do_main()
 confere("aviso de vencido com a data de ontem", "Orçamento vencido em " + data_br(HOJE - timedelta(days=1)) + ": vale o preço de hoje." in principal, principal[:800])
 preco_v = re.search(r"Preço (?:(?:do orçamento|sugerido) )?(R\$ [\d.,]+)", principal)
 confere("o item vem pelo preço de hoje (R$ 18,00), não pelo orçado (R$ 15,00)", preco_v is not None and preco_v.group(1) == "R$ 18,00", principal[:800])
-confere("tira o orçamento", clicar("Tirar orçamento") and esperar(lambda: not tem("Faturando o orçamento nº"), 10))
+confere("o orçamento vencido, salvo sem vendedor, mostra 'Sem vendedor no orçamento' travado", "Sem vendedor no orçamento" in texto_do_campo("Vendedor (opcional)") and tag_do_campo("Vendedor (opcional)") == "P", tag_do_campo("Vendedor (opcional)") + " " + texto_do_campo("Vendedor (opcional)"))
+# Faturar o orçamento SEM vendedor: a venda sai sem vendedor e sem comissão (Q491: o servidor herda o do orçamento).
+confere("adiciona o pagamento em dinheiro", clicar("+ Dinheiro"))
+time.sleep(1)
+confere("o valor em dinheiro é 18", preencher_aria("Valor em Dinheiro (R$)", "18") != "SEM CAMPO")
+confere("fecha a venda", enviar_botao("Fechar a venda"))
+confere("a venda do orçamento sem vendedor sai", esperar(lambda: tem("Venda registrada"), 60), texto_principal(400))
+resumo = texto_do_main()
+confere("o resumo cita o orçamento e NÃO cita vendedor", "do orçamento nº " + numero_v in resumo and "vendedor " not in resumo, resumo[:500])
+href_v = href_do_link("Ver a venda")
+vid = href_v.split("/emporio/vendas/")[1] if "/emporio/vendas/" in href_v else ""
+vd = api("GET", "/api/v1/emporio/sales/" + vid)["body"]["data"] if vid else {}
+confere("a API: a venda do orçamento sem vendedor não tem vendedor nem comissão", vid != "" and not vd.get("seller_id") and vd.get("seller_commission") in (0, None), [vd.get("seller_id"), vd.get("seller_commission")])
 confere("o campo Orçamento nº volta", campo_existe("Orçamento nº"))
 
 # --- 5. O Caixa não vê a lista de Orçamentos -------------------------------------------------

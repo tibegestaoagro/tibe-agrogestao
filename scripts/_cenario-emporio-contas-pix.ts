@@ -121,8 +121,10 @@ async function main() {
   const categoria = await prisma.productCategory.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { name: "asc" } });
   if (!categoria) throw new Error("A conta do seed nao tem categoria de produto: abra o Estoque uma vez.");
 
-  const lojaA = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja A`, max_discount_pct: 10 }), "loja A") as { id: string };
-  const lojaB = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja B`, max_discount_pct: 10 }), "loja B") as { id: string };
+  // Com mais de uma empresa na conta de dev, a loja precisa dizer de qual: usa a mais antiga.
+  const empresaPadrao = (await prisma.emporioCompany.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { created_at: "asc" }, select: { id: true } }))?.id ?? null;
+  const lojaA = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja A`, max_discount_pct: 10, company_id: empresaPadrao }), "loja A") as { id: string };
+  const lojaB = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja B`, max_discount_pct: 10, company_id: empresaPadrao }), "loja B") as { id: string };
 
   const produtoId = (exigir(await cat.criarProdutoEmporioAction(db, dono, { name: `${PREFIXO}Ração`, category_id: categoria.id, base_unit: "quilograma" } as never), "produto") as { id: string }).id;
   const quilo = (exigir(await cat.criarApresentacaoAction(db, dono, produtoId, { name: "Quilo", base_qty: 1, is_sealed_package: false } as never), "quilo") as { id: string }).id;
@@ -148,9 +150,9 @@ async function main() {
   await prisma.userEstablishment.create({ data: { tenant_id, user_id: caixa.id, establishment_id: lojaA.id } });
 
   const conta = async (input: Record<string, unknown>) => exigir(await caixaActions.criarContaAction(db, dono, input as never), String(input.name)) as { id: string };
-  const contaA = await conta({ name: "PIX LOJA A", bank: "Banco A", document: "11.222.333/0001-81", beneficiary: "Agromax Loja A Ltda", pix_all_establishments: false, establishment_ids: [lojaA.id] });
-  const contaB = await conta({ name: "PIX LOJA B", bank: "Banco B", pix_all_establishments: false, establishment_ids: [lojaB.id] });
-  const contaSite = await conta({ name: "PIX SITE", bank: "Banco Site", document: "45.723.174/0001-10", beneficiary: "Agromax Site Ltda", pix_all_establishments: true });
+  const contaA = await conta({ name: "PIX LOJA A", bank: "Banco A", document: "11.222.333/0001-81", beneficiary: "Agromax Loja A Ltda", pix_all_establishments: false, establishment_ids: [lojaA.id], company_id: empresaPadrao });
+  const contaB = await conta({ name: "PIX LOJA B", bank: "Banco B", pix_all_establishments: false, establishment_ids: [lojaB.id], company_id: empresaPadrao });
+  const contaSite = await conta({ name: "PIX SITE", bank: "Banco Site", document: "45.723.174/0001-10", beneficiary: "Agromax Site Ltda", pix_all_establishments: true, company_id: empresaPadrao });
   exigir(await caixaActions.definirContaPixAction(db, dono, lojaA.id, { bank_account_id: contaA.id }), "padrao da loja A");
   exigir(await caixaActions.definirContaPixAction(db, dono, lojaB.id, { bank_account_id: contaB.id }), "padrao da loja B");
 
