@@ -636,6 +636,9 @@ model Tenant {
   presentations                         ProductPresentation[]
   presentation_prices                   PresentationPrice[]
   emporio_purchases                     EmporioPurchase[]
+  emporio_received_invoices             EmporioReceivedInvoice[]
+  emporio_received_invoice_items        EmporioReceivedInvoiceItem[]
+  emporio_received_invoice_installments EmporioReceivedInvoiceInstallment[]
   emporio_purchase_items                EmporioPurchaseItem[]
   stock_limits                          StockLimit[]
   stock_transfers                       StockTransfer[]
@@ -782,6 +785,8 @@ model User {
   service_costs_recorded         ServiceJobCost[]         @relation("ServiceCostRecordedBy")
   shopping_items_created         ShoppingItem[]           @relation("ShoppingItemCreatedBy")
   establishments_responsible     Establishment[]          @relation("EstablishmentResponsible")
+  emporio_received_invoices_imported  EmporioReceivedInvoice[] @relation("EmporioReceivedInvoiceImportedBy")
+  emporio_received_invoices_discarded EmporioReceivedInvoice[] @relation("EmporioReceivedInvoiceDiscardedBy")
   emporio_credit_releases        EmporioCreditRelease[]
   emporio_credit_agreements      EmporioCreditAgreement[]
   emporio_payment_requests       EmporioPaymentRequest[]
@@ -1136,6 +1141,106 @@ model EmporioPurchaseItem {
 
   @@index([tenant_id])
   @@index([purchase_id])
+}
+
+enum EmporioReceivedInvoiceStatus {
+  pendente
+  lancada
+  descartada
+}
+
+/// Onda B1 (spec 2026-12-14 §5.1): a NF-e recebida, importada pelo XML. O XML
+/// inteiro fica guardado (Q489). Nesta onda nada nasce dela além da própria nota.
+model EmporioReceivedInvoice {
+  id                 String                       @id @default(cuid())
+  tenant_id          String
+  company_id         String
+  supplier_id        String
+  /// Chave de acesso, 44 posições.
+  access_key         String
+  number             Int
+  series             Int
+  issued_at          DateTime
+  authorized_at      DateTime?
+  protocol           String
+  emitter_document   String
+  emitter_name       String
+  recipient_document String
+  total_products     Decimal                      @db.Decimal(14, 2)
+  total_freight      Decimal                      @db.Decimal(14, 2)
+  total_insurance    Decimal                      @db.Decimal(14, 2)
+  total_discount     Decimal                      @db.Decimal(14, 2)
+  total_other        Decimal                      @db.Decimal(14, 2)
+  total_ipi          Decimal                      @db.Decimal(14, 2)
+  total_icms_st      Decimal                      @db.Decimal(14, 2)
+  total_invoice      Decimal                      @db.Decimal(14, 2)
+  status             EmporioReceivedInvoiceStatus @default(pendente)
+  discard_reason     String?
+  discarded_at       DateTime?
+  discarded_by_id    String?
+  imported_by_id     String
+  file_name          String
+  sha256             String
+  /// O XML como veio do fornecedor (Q489).
+  xml                String
+  created_at         DateTime                     @default(now())
+  updated_at         DateTime                     @updatedAt
+
+  tenant       Tenant                              @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  company      EmporioCompany                      @relation(fields: [company_id], references: [id], onDelete: Restrict)
+  supplier     EmporioSupplier                     @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+  discarded_by User?                               @relation("EmporioReceivedInvoiceDiscardedBy", fields: [discarded_by_id], references: [id], onDelete: SetNull)
+  imported_by  User                                @relation("EmporioReceivedInvoiceImportedBy", fields: [imported_by_id], references: [id], onDelete: Restrict)
+  items        EmporioReceivedInvoiceItem[]
+  installments EmporioReceivedInvoiceInstallment[]
+
+  @@unique([tenant_id, access_key])
+  @@index([tenant_id, status, issued_at])
+  @@index([tenant_id, supplier_id])
+}
+
+model EmporioReceivedInvoiceItem {
+  id            String  @id @default(cuid())
+  tenant_id     String
+  invoice_id    String
+  item_number   Int
+  supplier_code String
+  description   String
+  ean           String?
+  ncm           String?
+  cfop          String
+  unit          String
+  quantity      Decimal @db.Decimal(15, 4)
+  /// vUnCom: o leiaute da NF-e permite até 10 casas.
+  unit_price    Decimal @db.Decimal(21, 10)
+  amount        Decimal @db.Decimal(14, 2)
+  freight       Decimal @default(0) @db.Decimal(14, 2)
+  insurance     Decimal @default(0) @db.Decimal(14, 2)
+  discount      Decimal @default(0) @db.Decimal(14, 2)
+  other         Decimal @default(0) @db.Decimal(14, 2)
+  ipi           Decimal @default(0) @db.Decimal(14, 2)
+  icms_st       Decimal @default(0) @db.Decimal(14, 2)
+
+  tenant  Tenant                 @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  invoice EmporioReceivedInvoice @relation(fields: [invoice_id], references: [id], onDelete: Cascade)
+
+  @@unique([invoice_id, item_number])
+  @@index([tenant_id])
+}
+
+model EmporioReceivedInvoiceInstallment {
+  id         String   @id @default(cuid())
+  tenant_id  String
+  invoice_id String
+  number     String
+  due_date   DateTime @db.Date
+  amount     Decimal  @db.Decimal(14, 2)
+
+  tenant  Tenant                 @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  invoice EmporioReceivedInvoice @relation(fields: [invoice_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id])
+  @@index([invoice_id])
 }
 
 /// Q46 e Q67: mínimo e máximo por produto e loja, na unidade-base. O
@@ -2231,6 +2336,7 @@ model EmporioCompany {
   charge_rules         EmporioChargeRule[]
   period_closes        EmporioPeriodClose[]
   tax_regimes          EmporioTaxRegime[]
+  received_invoices    EmporioReceivedInvoice[]
 
   @@unique([tenant_id, document])
   @@index([tenant_id])
@@ -4909,6 +5015,7 @@ model EmporioSupplier {
   offsets           EmporioOffset[]
   charge_rules      EmporioChargeRule[]
   fixed_expenses    FixedExpenseTemplate[]
+  received_invoices EmporioReceivedInvoice[]
 
   @@unique([tenant_id, document])
   @@unique([tenant_id, property_id])
