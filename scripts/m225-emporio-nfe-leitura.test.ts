@@ -97,6 +97,9 @@ console.log("3. lerEstrutura");
   check("sem protNFe dá NFE_SEM_PROTOCOLO", codigo(lerEstrutura(xml.replace(/<protNFe[\s\S]*<\/protNFe>/, ""))) === "NFE_SEM_PROTOCOLO");
   check("sem Signature dá NFE_SEM_PROTOCOLO", codigo(lerEstrutura(xml.replace(/<Signature[\s\S]*<\/Signature>/, ""))) === "NFE_SEM_PROTOCOLO");
   check("nota íntegra é lida", lerEstrutura(xml).ok);
+  const sig = xml.match(/<Signature[\s\S]*<\/Signature>/)![0];
+  check("Signature também dentro de protNFe passa", lerEstrutura(xml.replace("</protNFe>", `${sig}</protNFe>`)).ok);
+  check("dois Signature filhos de NFe dá NFE_SEM_PROTOCOLO", codigo(lerEstrutura(xml.replace("</NFe>", `${sig}</NFe>`))) === "NFE_SEM_PROTOCOLO");
 }
 
 // 4. leitura completa
@@ -168,6 +171,28 @@ console.log("6. chave contra os dados");
     const ruim = chave.slice(0, 43) + ((Number(chave[43]) + 1) % 10);
     return codigo(ler(xml.replaceAll(chave, ruim))) === "NFE_CHAVE";
   })());
+  // Um campo por vez: troca só a parte da chave (Id e chNFe seguem coerentes, DV recalculado),
+  // e o ide fica como estava. Se ide/mod fosse diferente de 55 cairia em NFE_MODELO antes, por
+  // isso o mod é testado mudando o mod DA CHAVE (posições 20 a 21).
+  const chaveOriginal = xml.match(/Id="NFe(\d{44})"/)![1];
+  const comChave = (mudar: (c43: string) => string) => {
+    const c43 = mudar(chaveOriginal.slice(0, 43));
+    const dv = digitoDaChave(c43);
+    // o cDV do ide acompanha o novo dígito, senão ele mesmo causaria a divergência
+    return xml.replaceAll(chaveOriginal, `${c43}${dv}`).replace(`<cDV>${chaveOriginal[43]}</cDV>`, `<cDV>${dv}</cDV>`);
+  };
+  const troca = (c43: string, de: number, ate: number, por: string) => c43.slice(0, de) + por + c43.slice(ate);
+  check("só o cUF da chave diverge: NFE_CHAVE", codigo(ler(comChave((c) => troca(c, 0, 2, "41")))) === "NFE_CHAVE");
+  check("só o CNPJ da chave diverge: NFE_CHAVE", codigo(ler(comChave((c) => troca(c, 6, 20, cnpjDeTeste("99887766"))))) === "NFE_CHAVE");
+  check("só o mod da chave diverge: NFE_CHAVE", codigo(ler(comChave((c) => troca(c, 20, 22, "56")))) === "NFE_CHAVE");
+  check("só a série da chave diverge: NFE_CHAVE", codigo(ler(comChave((c) => troca(c, 22, 25, "002")))) === "NFE_CHAVE");
+  check("só o tpEmis da chave diverge: NFE_CHAVE", codigo(ler(comChave((c) => troca(c, 34, 35, "2")))) === "NFE_CHAVE");
+  const cDVReal = chaveOriginal[43];
+  const outroDV = String((Number(cDVReal) + 1) % 10);
+  check(
+    "só o cDV do ide diverge da chave: NFE_CHAVE",
+    codigo(ler(xml.replace(`<cDV>${cDVReal}</cDV>`, `<cDV>${outroDV}</cDV>`))) === "NFE_CHAVE",
+  );
   check("mês de dhEmi vale como escrito, antes do fuso", ler(montarNfeXml(base({ dhEmi: "2026-11-30T23:30:00-03:00" })).xml).ok);
 }
 

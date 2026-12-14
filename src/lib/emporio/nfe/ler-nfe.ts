@@ -134,11 +134,13 @@ export function lerEstrutura(xml: string): ActionResult<Estrutura> {
 
   const nfes = Array.from(doc.getElementsByTagNameNS(NS_NFE, "NFe"));
   const infs = Array.from(doc.getElementsByTagNameNS(NS_NFE, "infNFe"));
-  const sigs = Array.from(doc.getElementsByTagNameNS(NS_DSIG, "Signature"));
   const prots = Array.from(doc.getElementsByTagNameNS(NS_NFE, "protNFe"));
-  if (nfes.length !== 1 || infs.length !== 1 || sigs.length !== 1 || prots.length !== 1) return semProtocolo();
+  if (nfes.length !== 1 || infs.length !== 1 || prots.length !== 1) return semProtocolo();
 
   const [nfe] = nfes;
+  // Só a assinatura filha direta de NFe conta: a Sefaz também assina o protNFe, e essa fica de fora.
+  const sigs = Array.from(doc.getElementsByTagNameNS(NS_DSIG, "Signature")).filter((s) => s.parentNode === nfe);
+  if (sigs.length !== 1) return semProtocolo();
   const [infNFe] = infs;
   const [signature] = sigs;
   const [protNFe] = prots;
