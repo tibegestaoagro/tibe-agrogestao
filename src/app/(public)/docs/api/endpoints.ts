@@ -1024,6 +1024,67 @@ export const GROUPS: Group[] = [
 { "data": { "payment": { "id": "cl...", "amount": 4, "paid_at": "2026-11-12T10:00:00.000Z" }, "franchisee": { "id": "cl...", "name": "João da Franquia", "balance": 6 } }, "meta": {} }`,
       },
       {
+        method: "POST",
+        path: "/api/v1/emporio/sellers",
+        auth: "Sessão · emporio:write · dono, gerente geral, gestor e vendedor com a chave `lancar_compra` (os outros: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
+        description: "Cadastra o vendedor (Q491), da conta inteira. Só `name` é obrigatório (422 `name`); `phone`, `document`, `notes`, `commission_pct` e `user_id` são opcionais. `commission_pct` vai de 0 a 100, com no máximo 2 casas (fora disso: 422 `VALIDATION_ERROR` no campo `commission_pct`); sem ele a comissão é zero. `user_id` liga o vendedor a um usuário do sistema: usuário de outra conta, inexistente ou desativado dá 422 `INVALID_USER`, e usuário que já é o vendedor de outro cadastro dá 409 `SELLER_USER_TAKEN` (os dois no campo `user_id`). `balance` é a comissão a pagar, sempre calculada: comissão das vendas não canceladas, menos a das devoluções, menos os pagamentos não cancelados. Grava `vendedor.cadastrar` no Histórico.",
+        request: `{ "name": "Maria", "commission_pct": 2.5, "user_id": "cl..." }`,
+        response: `201
+{ "data": { "id": "cl...", "name": "Maria", "phone": null, "document": null, "notes": null, "commission_pct": 2.5, "user_id": "cl...", "user_name": "Maria Silva", "archived_at": null, "balance": 0 }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/sellers",
+        auth: "Sessão · emporio:read · dono, gerente geral, gestor e vendedor (o caixa: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
+        description: "A lista de vendedores por nome, cada um com o `balance` calculado. Query: `q` (nome, telefone ou documento) e `include_archived=1` (inclui os arquivados).",
+        response: `200
+{ "data": [{ "id": "cl...", "name": "Maria", "phone": null, "document": null, "notes": null, "commission_pct": 2.5, "user_id": null, "user_name": null, "archived_at": null, "balance": 5 }], "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/sellers/:id",
+        auth: "Sessão · emporio:read · dono, gerente geral, gestor e vendedor (o caixa: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
+        description: "O vendedor com o extrato (Q494): `statement` por data, com `kind` `comissao` (uma venda não cancelada com comissão: `sale_id`, `sale_number`), `devolucao` (a comissão que voltou numa devolução da venda), `pagamento` (`payment_id`, `paid_from` com a loja ou a conta de onde saiu, `notes`) ou `pagamento_cancelado` (o mesmo `payment_id`, na data do cancelamento, com o motivo em `notes`). O `amount` é sempre positivo e o `kind` diz o efeito: `comissao` e `pagamento_cancelado` somam ao saldo, `devolucao` e `pagamento` subtraem. Outra conta ou inexistente: 404.",
+        response: `200
+{ "data": { "id": "cl...", "name": "Maria", "commission_pct": 2.5, "balance": 2, "statement": [{ "kind": "comissao", "date": "2026-12-14T14:00:00.000Z", "amount": 5, "sale_id": "cl...", "sale_number": 12, "payment_id": null, "paid_from": null, "notes": null }, { "kind": "pagamento", "date": "2026-12-14T16:00:00.000Z", "amount": 3, "sale_id": null, "sale_number": null, "payment_id": "cl...", "paid_from": { "establishment_id": "cl...", "establishment_name": "AGROMAX", "bank_account_id": null, "bank_account_name": null }, "notes": null }] }, "meta": {} }`,
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/emporio/sellers/:id",
+        auth: "Sessão · emporio:write · dono, gerente geral, gestor e vendedor com a chave `lancar_compra` (os outros: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
+        description: "Edita os campos enviados (`null` limpa tudo o que é opcional, inclusive `commission_pct` e `user_id`; `name` não pode ficar vazio: 422 no campo). As mesmas recusas do cadastro valem para `commission_pct` e `user_id`. Mudar o percentual não mexe nas vendas antigas: a comissão já está gravada nelas. Grava `vendedor.editar` no Histórico.",
+        request: `{ "commission_pct": 3 }`,
+        response: `200
+{ "data": { "id": "cl...", "name": "Maria", "commission_pct": 3, "balance": 5 }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/sellers/:id/archive",
+        auth: "Sessão · emporio:write · dono, gerente geral e gestor da loja (vendedor e caixa: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
+        description: "Arquiva (corpo vazio ou `{ \"archived\": true }`) ou desarquiva (`{ \"archived\": false }`) o vendedor. O arquivado deixa de ser escolhido em venda ou orçamento novo, mas as vendas continuam com ele e ele segue recebendo o saldo. Grava `vendedor.arquivar` ou `vendedor.desarquivar` no Histórico.",
+        request: `{ "archived": true }`,
+        response: `200
+{ "data": { "id": "cl...", "name": "Maria", "archived_at": "2026-12-14T15:00:00.000Z", "balance": 0 }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/sellers/:id/payments",
+        auth: "Sessão · emporio:write · quem mexe no dinheiro da loja (papel `dinheiro`; os outros: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
+        description: "Paga a comissão do vendedor (Q494), toda ou em parte. `amount` maior que zero e no máximo o saldo (422 `AMOUNT_ABOVE_BALANCE` no campo `amount`). `paid_from` exige exatamente um: a gaveta da loja (`establishment_id`, mais `cash_register_id` quando há mais de um caixa aberto) ou uma conta (`bank_account_id`). Gaveta sem saldo: 409 `INSUFFICIENT_CASH` no campo `paid_from`. Conta bancária sem saldo: 409 `SALDO_NEGATIVO_CONFIRMAR` no campo `paid_from`, com `error.details` `{ saldo_atual, saldo_resultante }`, sem gravar nada; reenvie com `confirmar_saldo_negativo: true` (Q402). Mês fechado da empresa do lugar de onde sai: 409 `PERIODO_FECHADO` no campo `paid_at`. Cria o pagamento e a saída de caixa (origem `pagamento_comissao`), sem lançamento financeiro e sem conta a pagar (Q494). `operation_key` repetida devolve o mesmo pagamento. `paid_at` opcional (padrão agora; depois de hoje: 422 `paid_at`). Grava `vendedor.pagar` no Histórico.",
+        request: `{ "operation_key": "f0c1...", "amount": 3, "paid_from": { "establishment_id": "cl..." } }`,
+        response: `201
+{ "data": { "payment": { "id": "cl...", "amount": 3, "paid_at": "2026-12-14T16:00:00.000Z", "canceled_at": null }, "seller": { "id": "cl...", "name": "Maria", "balance": 2 } }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/sellers/:id/payments/:paymentId/cancel",
+        auth: "Sessão · emporio:write · quem mexe no dinheiro da loja (papel `dinheiro`; os outros: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
+        description: "Cancela o pagamento da comissão, com corpo opcional `{ \"reason\": \"...\" }`. Nada é apagado: o pagamento ganha `canceled_at`, `canceled_by_user_id` e `cancel_reason`, e o saldo volta a ser calculado sem ele. Cria a entrada de caixa que desfaz a saída original (`reverses_movement_id`), na mesma conta ou no mesmo caixa; se o turno do pagamento fechou, cai no turno aberto do mesmo caixa, e sem turno aberto recusa com 409 `CASH_SESSION_CLOSED`. Já cancelado: 409 `PAYMENT_ALREADY_CANCELED`. Pagamento de outro vendedor ou inexistente: 404. Mês de hoje fechado para a empresa do lugar: 409 `PERIODO_FECHADO` no campo `canceled_at`. Grava `vendedor.cancelar_pagamento` no Histórico.",
+        request: `{ "reason": "valor errado" }`,
+        response: `200
+{ "data": { "payment": { "id": "cl...", "amount": 3, "canceled_at": "2026-12-14T17:00:00.000Z", "cancel_reason": "valor errado" }, "seller": { "id": "cl...", "name": "Maria", "balance": 5 } }, "meta": {} }`,
+      },
+      {
         method: "GET",
         path: "/api/v1/emporio/history",
         auth: "Sessão · emporio:read · dono, gerente geral e gestor (vendedor e quem não tem função: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",

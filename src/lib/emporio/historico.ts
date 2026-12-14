@@ -183,6 +183,12 @@ export const ACOES_DO_HISTORICO = {
   "franqueado.arquivar": "Arquivou um franqueado",
   "franqueado.desarquivar": "Desarquivou um franqueado",
   "franqueado.pagar": "Pagou o crédito de um franqueado",
+  "vendedor.cadastrar": "Cadastrou um vendedor",
+  "vendedor.editar": "Editou um vendedor",
+  "vendedor.arquivar": "Arquivou um vendedor",
+  "vendedor.desarquivar": "Desarquivou um vendedor",
+  "vendedor.pagar": "Pagou a comissão de um vendedor",
+  "vendedor.cancelar_pagamento": "Cancelou o pagamento da comissão de um vendedor",
   "equipe.cadastrar": "Cadastrou alguém na equipe",
   "equipe.alterar": "Alterou alguém da equipe",
   // Antes da Q190 (06/11/2026), tirar zerava a função; as linhas antigas ficam com este rótulo.
