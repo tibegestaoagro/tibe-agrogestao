@@ -44,8 +44,8 @@ marcadas como **(chamada)** e o usuário pode corrigi-las.
 
 **Fora do escopo (Q481, Q482)**
 
-- Comissão por vendedor: espera o planejamento da Agromax e da Central do
-  Milho.
+- Comissão por meta, por equipe (o gestor sobre a equipe) e por produto.
+  A comissão simples por vendedor entrou na Onda C (§11, Q490).
 - Receber a nota por e-mail e buscar a nota na Receita pelo certificado
   digital (inclui a manifestação do destinatário e a consulta de nota
   cancelada).
@@ -72,7 +72,8 @@ marcadas como **(chamada)** e o usuário pode corrigi-las.
 **Q480 (saldo projetado).** "Integrado ao saldo" quer dizer ver o saldo
 projetado numa lista só. O saldo de hoje continua seguindo o banco (Q448).
 
-**Q481 (comissão).** Fica fora até o planejamento delas chegar.
+**Q481 (comissão).** Fica fora até o planejamento delas chegar. O
+planejamento chegou em 14/12, à tarde: ver a Onda C (§11, Q490 a Q495).
 
 **Q482 (canais).** E-mail e certificado digital ficam fora por agora. A nota
 entra por envio do arquivo XML.
@@ -456,6 +457,7 @@ na máquina, fora do git, antes do merge da onda B1.
 |---|---|
 | A | saldo projetado (§4.1) e insumo e embalagem só para compra (§4.2) |
 | B1 | modelo da nota, leitura e travas (§6), importar, lista, descartar (§5.1 a §5.3) |
+| C | vendedor, comissão, crédito do franqueado fora do total, inscrição estadual no impresso (§11, Q495: antes da B2) |
 | B2 | lançar: destinos, vínculo, custo, pagamento, nota mista (§5.4) |
 | B3 | bipar em Notas recebidas e em Compras (§5.5), Manual |
 
@@ -480,3 +482,102 @@ ROLLBACK antes do push.
 - Mandar 2 ou 3 XML reais de fornecedores diferentes, fora do git, para o
   teste de olho humano (nunca para a suíte).
 - Dizer quais insumos marcar além da etiqueta.
+- Dizer se compram de produtor rural com NF-e emitida por CPF (a B1 recusa).
+
+## 11. Onda C: vendedor, comissão e crédito do franqueado
+
+Origem: a reunião gravada de 14/12/2026 com a Agromax, os prints e nove
+áudios da Laiza no mesmo dia (fora do git, em
+`docs/financeiro-emporio-14122026/novas-demandas+comissao-vendedor/`).
+
+### 11.1 Por que
+
+Hoje o vendedor da venda e do orçamento é sempre um usuário do sistema
+(`src/lib/emporio/vendedores.ts`), vem marcado com quem lança e é
+obrigatório. A Agromax precisa de vendedor que não é usuário (inclusive o
+"Site", para os pedidos de lá), de um percentual de comissão por vendedor, e
+de saber quanto cada um tem a receber, sem encher o A pagar da Cláudia.
+
+E o crédito do franqueado, que hoje é cobrado a mais do cliente (Q302, de
+11/11), deve deixar de ser: o cliente paga só o que comprou.
+
+### 11.2 Decisões do usuário (14/12/2026, à tarde)
+
+**Q490 (crédito do franqueado).** O cliente paga só os itens menos o
+desconto, mais o frete. O crédito do franqueado sai do total a pagar e passa
+a ser **custo da loja**: despesa de comissão no Resultado e na DRE, e
+crédito no extrato do franqueado. Substitui a Q302 e a parte da Q303 que
+deixava o crédito fora do Resultado. Em produção, nenhuma venda tem crédito
+(conferido em 14/12); 61 orçamentos da Da Mata têm, e passam a mostrar o
+total sem ele. As regras da devolução (Q379) e da ficha do cliente (Q386)
+que dependem do crédito cobrado do cliente deixam de valer para as vendas
+novas: na devolução, o cliente recebe só os itens, e o crédito do
+franqueado diminui na mesma proporção.
+
+**Q491 (cadastro de vendedor).** Cadastro próprio, como o do franqueado:
+nome, telefone e documento opcionais, percentual de comissão **opcional**,
+arquivar. Pode ser ligado a um usuário do sistema (no máximo um vendedor
+por usuário) ou não ser de ninguém.
+
+**Q492 (vendedor ou franqueado).** Numa venda ou num orçamento, o Vendedor
+é **opcional**, e o vendedor e o franqueado **não vão juntos**: escolher um
+apaga o outro na tela, e a action recusa os dois juntos. O usuário que
+lançou continua gravado à parte, como hoje, para auditoria.
+
+**Q493 (base e momento).** A comissão é o percentual do vendedor sobre o
+valor dos itens já com o desconto, **sem o frete**, gerada ao fechar a
+venda, mesmo fiado. O percentual e o valor ficam gravados na venda (mudar o
+cadastro depois não mexe na venda antiga). A devolução tira a comissão na
+proporção do que voltou; a venda cancelada tira tudo. Sem percentual, a
+comissão é zero, mas o vendedor fica na venda e no relatório.
+
+**Q494 (pagar a comissão).** Igual ao "Pagar crédito" do franqueado (Q304):
+extrato com as comissões (venda, data, valor) e os pagamentos; o saldo é
+calculado, **nunca gravado**; pagar registra valor (até o saldo), data,
+forma e de onde sai (gaveta do turno ou conta bancária), entra no Histórico
+e pode ser cancelado. **Não gera conta a pagar.**
+
+**Q495 (ordem).** A Onda C vem antes da B2.
+
+### 11.3 Chamadas minhas (o usuário pode corrigir)
+
+- **Vendedor que vem marcado:** o ligado a quem está lançando, se houver;
+  dá para trocar ou deixar sem vendedor. O Caixa continua escolhendo.
+- **Quem aparece na lista:** os vendedores ativos da conta, em todas as
+  lojas. A regra de hoje, que limita o vendedor-usuário às lojas dele, não
+  vale para o cadastro novo.
+- **Cadastro inicial:** a migração cria um vendedor, sem percentual, para
+  cada usuário que já aparece como vendedor numa venda ou num orçamento, e
+  liga as vendas e os orçamentos a ele. Nada se perde no relatório.
+- **Onde fica:** ao lado de Franqueados. Quem edita e quem paga são os
+  mesmos de lá.
+- **A despesa conta uma vez:** a comissão do vendedor e o crédito do
+  franqueado entram no Resultado e na DRE como despesa de comissão na data
+  da venda (competência); o pagamento só quita o extrato e aparece no fluxo
+  de caixa como saída, sem virar despesa de novo.
+- **Relatório de vendas:** a vista por vendedor passa a ser pelo cadastro
+  novo, com "Sem vendedor" e, à parte, as vendas de franqueado, e mostra a
+  comissão gerada no período.
+- **Inscrição estadual:** o impresso do orçamento e da venda (A4 e cupom)
+  mostra a inscrição estadual do cliente quando ele tem (o cadastro já tem o
+  campo; o impresso não mostra).
+- **Branch:** a Onda C sai da `main`, independente da B1, para entrar em
+  produção sem esperar os XML reais.
+
+### 11.4 Fora da Onda C (a própria Agromax adiou)
+
+- Comissão por meta, por equipe e por produto (o produto com percentual
+  próprio, por cima do vendedor). O cadastro da Onda C não impede nenhuma
+  delas.
+- O orçamento em duas ou três colunas ("não vão gastar energia nem tempo
+  com isso agora").
+- Emitir NF-e de saída: depois que a venda estiver redonda.
+- Pedido da WBuy cair como orçamento no Tibé: na migração do servidor.
+
+### 11.5 Seria fracasso, mesmo funcionando
+
+- A comissão ou o crédito entrarem duas vezes no Resultado (na venda e no
+  pagamento).
+- Uma venda gerar comissão de vendedor e crédito de franqueado juntos.
+- Uma comissão virar conta a pagar.
+- Mudar o percentual do vendedor alterar venda já fechada.
