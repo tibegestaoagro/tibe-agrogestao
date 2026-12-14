@@ -686,11 +686,11 @@ export const FIGURAS: Figura[] = [
     pagina: "/emporio/vender",
     papel: "caixa",
     legenda: "No balcão do Caixa: o cliente e o vendedor que atendeu",
-    alt: "Tela Vender do Caixa com o campo Cliente já em Consumidor final, o botão Trocar e os botões de vendedor, obrigatórios",
+    alt: "Tela Vender do Caixa com o campo Cliente já em Consumidor final, o botão Trocar e os botões de vendedor, com a opção Sem vendedor",
     marcas: [
       { numero: 1, alvo: "o campo Cliente", texto: "O cliente já começa como Consumidor final. Trocar abre a busca por nome, CPF ou CNPJ ou telefone; o Consumidor final fica no alto da janela." },
       { numero: 2, alvo: "o botão Trocar", texto: "Na janela, o botão Não achou? Cadastrar novo cadastra na hora. Pessoa física: nome e telefone. Jurídica: também CNPJ e endereço." },
-      { numero: 3, alvo: "os botões de vendedor", texto: "Para o Caixa, obrigatório e vazio a cada venda. Toque em quem atendeu (ou use F8 e o número do vendedor)." },
+      { numero: 3, alvo: "os botões de vendedor", texto: "O vendedor é opcional, para todos os perfis, inclusive o Caixa. Toque em quem atendeu, em Sem vendedor (ou use F8 e o número; a tecla 0 é Sem vendedor). Vendedor e franqueado nunca vão juntos na mesma venda." },
       { numero: 4, alvo: "o botão Fechar a venda", texto: "Grava a venda no caixa aberto." },
     ],
   },

@@ -940,14 +940,23 @@ figura("balcao-campos-a-vista", "vendedor_centro", "/emporio/vender", [
 def estado_balcao_caixa():
     adicionar_ao_balcao("Ferradura", "Ferradura nº 4", "4")
     time.sleep(0.5)
+    # O repositorio e publico e o banco de dev guarda vendedores de roteiros de teste: so a captura
+    # mostra "Sem vendedor" e os vendedores da demonstracao. Nao grava nada.
+    js(r"""(() => {
+      const ok = /^(\d+\s+)?(Sem vendedor|Fernanda Souza|Marcos Oliveira|Rafael Almeida)$/i;
+      const campo = Array.from(document.querySelectorAll('main label')).find(l => /^Vendedor/i.test(l.innerText.trim()));
+      if (!campo) return;
+      campo.parentElement.querySelectorAll('button').forEach(b => { if (!ok.test(b.innerText.trim().replace(/\s+/g, ' '))) b.style.display = 'none'; });
+    })()""")
+    time.sleep(0.3)
 
 
 figura("balcao-cliente-vendedor", "caixa", "/emporio/vender", [
     (1, "M.L('Cliente')", "o campo Cliente"),
     (2, "M.A('Trocar cliente')", "o botao Trocar"),
-    (3, "M.L('Vendedor')", "os botoes de vendedor"),
+    (3, "M.L('Vendedor (opcional)')", "os botoes de vendedor"),
     (4, "M.B('Fechar a venda')", "o botao Fechar a venda"),
-], estado=estado_balcao_caixa, hd=1000, hc=1500)
+], estado=estado_balcao_caixa, hd=1300, hc=1500)
 
 
 def abrir_janela_do_cliente():
@@ -1047,7 +1056,7 @@ FAIXA = "M.T('Faturando o orçamento nº').closest('[tabindex]')"
 figura("orcamento-faturar", "caixa", "/emporio/vender", [
     (1, "M.T('Faturando o orçamento nº').parentElement", "a faixa Faturando o orcamento no ..., com o cliente, o vendedor e Valido ate"),
     (2, "Array.from(" + FAIXA + ".querySelectorAll('p.rounded-md, ul.rounded-md'))", "os avisos da faixa"),
-    (3, "M.L('Vendedor')", "o campo Vendedor, com O vendedor do orcamento."),
+    (3, "M.L('Vendedor (opcional)')", "o campo Vendedor, com O vendedor do orcamento."),
     (4, "M.B('Tirar orçamento')", "o botao Tirar orcamento"),
 ], estado=estado_orcamento_faturar, hd=1750, hc=2100)
 

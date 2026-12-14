@@ -192,12 +192,14 @@ async function main() {
   exigir(await est.implantarEstoqueAction(db, dono, { establishment_id: centro.id, emporio_product_id: C, sealed: [], loose_qty: 300, unit_cost: 3.5 } as never), "implantar C");
 
   // Contas PIX.
-  const conta = async (input: Record<string, unknown>) => exigir(await caixaActions.criarContaAction(db, dono, input as never), String(input.name)) as { id: string };
+  // Com mais de uma empresa na conta de dev, a conta precisa dizer de qual: usa a mais antiga.
+  const empresaPadrao = (await prisma.emporioCompany.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { created_at: "asc" }, select: { id: true } }))?.id ?? null;
+  const conta = async (input: Record<string, unknown>) => exigir(await caixaActions.criarContaAction(db, dono, { ...input, company_id: empresaPadrao } as never), String(input.name)) as { id: string };
   const contaCentro = await conta({ name: "PIX Loja Centro", bank: "Banco Exemplo", document: "11.222.333/0001-81", beneficiary: "Vale Verde Agropecuária Ltda", pix_all_establishments: false, establishment_ids: [centro.id] });
   await conta({ name: "PIX Site", bank: "Banco Exemplo", document: "45.723.174/0001-10", beneficiary: "Vale Verde Comércio Digital Ltda", pix_all_establishments: true });
   exigir(await caixaActions.definirContaPixAction(db, dono, centro.id, { bank_account_id: contaCentro.id }), "padrao da Loja Centro");
 
-  // O franqueado com um credito ja lancado: uma venda em dinheiro de R$ 30,00 mais R$ 12,00 de credito.
+  // O franqueado com um credito ja lancado: uma venda em dinheiro de R$ 30,00 e R$ 12,00 de credito que a loja paga (fora do total).
   const ademir = exigir(await franq.cadastrarFranqueadoAction(db, dono, { name: "Ademir Santos", phone: "(38) 99111-2233" } as never), "franqueado") as { id: string };
   const consumidor = await clientes.garantirConsumidorFinal(db);
   exigir(
@@ -206,7 +208,7 @@ async function main() {
       establishment_id: centro.id,
       customer_id: consumidor.id,
       items: [{ emporio_product_id: C, presentation_id: cQuilo, quantity: 5, unit_price: 6 }],
-      payments: [{ kind: "dinheiro", amount: 42 }],
+      payments: [{ kind: "dinheiro", amount: 30 }],
       franchisee_id: ademir.id,
       franchisee_credit: 12,
     } as never),
