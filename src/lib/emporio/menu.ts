@@ -17,6 +17,7 @@ const ESTRUTURA: readonly EntradaDoMenu[] = [
       { href: "/emporio/clientes", rotulo: "Clientes" },
       { href: "/emporio/fiado", rotulo: "Fiado" },
       { href: "/emporio/franqueados", rotulo: "Franqueados" },
+      { href: "/emporio/vendedores", rotulo: "Vendedores" },
     ],
   },
   {

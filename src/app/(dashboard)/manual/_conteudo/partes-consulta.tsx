@@ -10,7 +10,8 @@ const TERMOS: { termo: string; significa: React.ReactNode }[] = [
   { termo: "Unidade-base e conteúdo", significa: "A unidade-base é como o estoque é contado: saca, fardo, quilo, litro, metro ou unidade. O conteúdo diz quanto cabe em uma saca ou fardo, por exemplo 30 kg." },
   { termo: "Custo médio", significa: "O custo de cada produto na loja, calculado a cada compra, levando em conta o que você pagou antes e o que pagou agora. É com ele que o sistema calcula a margem de cada venda. É o único custo do produto enquanto há estoque. Sem estoque, vale o da última compra (“sem estoque: última compra”); sem compra, o custo de referência." },
   { termo: "Franqueado", significa: <>Quem leva clientes à loja e recebe um crédito pelas vendas. Tem cadastro próprio, separado do fornecedor, e uma conta com créditos, pagamentos e saldo. Veja <Link className="underline" href={`${BASE_DO_EMPORIO}/franqueados`}>Franqueados</Link>.</> },
-  { termo: "Crédito do franqueado", significa: "O valor que o vendedor digita na venda ou no orçamento. É cobrado a mais do cliente, fica fora do faturamento e entra no saldo do franqueado. O papel do cliente não mostra o crédito: ele vem repartido nos preços dos itens." },
+  { termo: "Crédito do franqueado", significa: "O valor que o vendedor digita na venda ou no orçamento. É o que a loja paga ao franqueado: não é cobrado do cliente, entra no saldo do franqueado e vira despesa de comissão da loja, na data da venda." },
+  { termo: "Vendedor e comissão", significa: <>Quem atendeu a venda, com cadastro próprio, que pode ou não ser um usuário do sistema. Tem um percentual de comissão opcional, aplicado sobre o valor dos itens (já com o desconto, sem o frete). A comissão fica gravada na venda e é despesa da loja. Veja <Link className="underline" href={`${BASE_DO_EMPORIO}/vendedores`}>Vendedores</Link>.</> },
   { termo: "Conta PIX", significa: "Uma conta bancária liberada para receber PIX. Tem identificador, banco, CNPJ e favorecido, e vale em todas as lojas, só em lojas escolhidas ou em nenhuma. No balcão, vem marcada a conta PIX da loja, e o caixa confere o favorecido e o CNPJ." },
   { termo: "Granel (fração)", significa: "Uma parte da saca vendida com preço próprio, como o quilo ou 300 g. Para vender fração, o produto deve ser estocado em quilo. A saca vira embalagem fechada e abre sozinha quando a fração é vendida." },
   { termo: "Converter para quilo", significa: "O botão que passa um produto de saca para quilo (ou litro), produto por produto. A prévia mostra o saldo e o custo de cada loja, antes e depois. Não tem volta." },
@@ -80,7 +81,7 @@ const PERGUNTAS: { pergunta: string; resposta: React.ReactNode }[] = [
   },
   {
     pergunta: "Por que o crédito do franqueado não aparece no papel do cliente?",
-    resposta: "O crédito é interno. No papel, ele vem repartido nos preços dos itens, para a soma bater com o que o cliente paga. Ele aparece só nas telas da venda e nos relatórios.",
+    resposta: "Porque o cliente não paga o crédito: ele é custo da loja. O papel mostra os preços dos itens, o frete e o total que o cliente paga. O crédito aparece só nas telas da venda, nos relatórios e no Resultado, como despesa de comissão.",
   },
   {
     pergunta: "Por que o saldo do franqueado ficou negativo?",

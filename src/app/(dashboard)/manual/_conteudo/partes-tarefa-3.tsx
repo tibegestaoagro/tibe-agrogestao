@@ -302,10 +302,10 @@ export function ParteDeOrcamento() {
           <>Abra <strong>Vender</strong> e toque em <strong>Orçamento</strong>, no alto da tela.</>,
           <>Busque os produtos e ajuste a quantidade, como numa venda. O preço vem do cadastro da loja e não se digita; produto sem preço na loja não entra. O desconto é o mesmo da venda: <strong>Desconto (%)</strong> em cada linha e <strong>Desconto no total (R$)</strong> para o orçamento inteiro, até o limite da loja. Acima dele, <strong>Pedir autorização do gestor</strong>: o gestor digita o PIN, e a autorização vale 15 minutos, naquela loja, até aquele percentual. Um item cadastrado com preço R$ 0,00 sai como <strong>Brinde</strong>.</>,
           <>O campo <strong>Cliente</strong> já começa em <strong>Consumidor final</strong>, que vale para o orçamento. Para outro cliente, clique em <strong>Trocar</strong> e busque pelo nome, pelo CPF ou CNPJ, ou por um pedaço do telefone. Para o orçamento bastam o nome e o telefone do cliente, de pessoa física ou jurídica: o CPF, o CNPJ e o endereço só são cobrados ao fechar a venda. Para um cliente novo, clique em <strong>Não achou? Cadastrar novo</strong>, na janela.</>,
-          <>Se o orçamento é de um franqueado, escolha o <strong>Franqueado (opcional)</strong> e digite o <strong>Crédito do franqueado (R$)</strong>. O papel do orçamento já sai com o crédito repartido nos itens, e a venda, ao faturar, nasce com os dois.</>,
+          <>Se o orçamento é de um franqueado, escolha o <strong>Franqueado (opcional)</strong> e digite o <strong>Crédito do franqueado (R$)</strong>. O crédito não aparece no papel nem soma ao total: o cliente vê só os itens e o frete. A venda, ao faturar, nasce com os dois. Orçamento de franqueado não leva vendedor.</>,
           <>Se vai ter entrega cobrada, digite o <strong>Frete cobrado do cliente (opcional)</strong>. O papel do orçamento mostra o frete numa linha própria e o total com ele, e a venda, ao faturar, já nasce com o frete. O frete não entra no faturamento da loja.</>,
           <>Se quiser, escreva uma <strong>Observação</strong>.</>,
-          <>Confira o <strong>Vendedor</strong>. Ele já vem com o seu nome. Se você é Caixa, escolha quem atendeu.</>,
+          <>Confira o <strong>Vendedor (opcional)</strong>. Se o seu usuário está ligado a um vendedor, ele já vem escolhido. Se você é Caixa, escolha quem atendeu, ou deixe Sem vendedor.</>,
           <>Clique em <strong>Salvar orçamento</strong>. O quadro verde mostra o número e a data até quando ele vale (<strong>válido até</strong>); vale até o fim desse dia. Se o cadastro do cliente ainda não tem o que a venda pede, um aviso amarelo (<strong>Antes de fechar a venda, complete o cadastro</strong>, ou <strong>Finalize os dados de entrega</strong>) lista o que falta, como o CPF e o endereço de entrega: o orçamento já está salvo, e o cadastro se completa na hora de vender.</>,
           <>Clique em <strong>Imprimir A4</strong> ou <strong>Imprimir cupom</strong> e entregue o papel ao cliente.</>,
         ]}
@@ -632,8 +632,8 @@ export function ParteDeFranqueados() {
   return (
     <div className="space-y-2">
       <p>
-        O franqueado é quem leva clientes à loja e recebe um crédito por isso. O crédito é digitado na venda, cobrado a
-        mais do cliente e guardado numa conta do franqueado, até a loja pagar.
+        O franqueado é quem leva clientes à loja e recebe um crédito por isso. O crédito é digitado na venda e guardado
+        numa conta do franqueado, até a loja pagar. O cliente não paga o crédito: ele é custo da loja.
       </p>
 
       <Subtitulo>Cadastrar o franqueado</Subtitulo>
@@ -662,17 +662,17 @@ export function ParteDeFranqueados() {
 
       <Subtitulo>Lançar o crédito na venda</Subtitulo>
       <Tarefa
-        paraQueServe="Registrar quanto o franqueado ganha numa venda, sem sujar o faturamento da loja."
+        paraQueServe="Registrar quanto o franqueado ganha numa venda, sem cobrar nada a mais do cliente."
         passos={[
-          <>No balcão, monte a venda e escolha o <strong>Franqueado (opcional)</strong>. Só um por venda.</>,
-          <>Digite o <strong>Crédito do franqueado (R$)</strong>. Ele soma ao total: o cliente paga os itens, mais o frete, se houver, mais o crédito.</>,
-          <>Feche a venda. O crédito fica fora do faturamento, do custo e da margem, e entra no saldo do franqueado.</>,
+          <>No balcão, monte a venda e escolha o <strong>Franqueado (opcional)</strong>. Só um por venda, e sem vendedor: escolher o franqueado tira o vendedor.</>,
+          <>Digite o <strong>Crédito do franqueado (R$)</strong>. Ele não soma ao total: o cliente paga os itens, mais o frete, se houver. A tela diz que o crédito é pago pela loja.</>,
+          <>Feche a venda. O crédito entra no saldo do franqueado e vira despesa de comissão da loja, na data da venda: aparece no Resultado, em Comissões.</>,
           <>O <strong>Orçamento</strong> também aceita franqueado e crédito. Ao faturar, a venda já nasce com os dois.</>,
         ]}
         problemas={[
           {
             quando: "O cliente leu o papel e não achou o crédito",
-            fazer: "É de propósito. O impresso para o cliente não mostra o crédito: ele vem repartido nos preços dos itens, para o papel somar o que o cliente paga. Por exemplo, produtos de 60 e 40, com crédito de 10, saem a 66 e 44. O crédito aparece só nas telas internas e nos relatórios.",
+            fazer: "É de propósito. O cliente não paga o crédito, então o impresso mostra os preços dos itens, o frete e o total de sempre. O crédito aparece só nas telas internas, nos relatórios e no Resultado.",
           },
           {
             quando: "Cancelei ou editei a venda, e o saldo do franqueado mudou",
@@ -705,10 +705,78 @@ export function ParteDeFranqueados() {
         <Animacao id="franqueado-pagar" />
         <Chamada tipo="saiba">
           <p>
-            O pagamento ao franqueado não vira despesa da loja. No{" "}
-            <Link className="underline" href={`${B}/estatisticas#resultado`}>Resultado</Link> e nos relatórios de{" "}
-            <Link className="underline" href={`${B}/estatisticas#vendas`}>Vendas</Link>, o crédito aparece como repasse, separado, com o
-            que entrou nas vendas e o que foi pago.
+            O pagamento ao franqueado não vira despesa de novo: a despesa é o crédito, contado uma vez, na data da venda. No{" "}
+            <Link className="underline" href={`${B}/estatisticas#resultado`}>Resultado</Link> ele aparece em Comissões, e o pagamento só
+            quita o extrato, saindo do caixa. Nos relatórios de{" "}
+            <Link className="underline" href={`${B}/estatisticas#vendas`}>Vendas</Link>, o bloco Vendas de franqueados mostra o crédito de cada um.
+          </p>
+        </Chamada>
+      </Tarefa>
+    </div>
+  );
+}
+
+export function ParteDeVendedores() {
+  return (
+    <div className="space-y-2">
+      <p>
+        O vendedor é quem atendeu a venda. Ele tem cadastro próprio, pode ou não ser um usuário do sistema, e pode ter uma
+        comissão: um percentual sobre o que vendeu, que a loja paga depois.
+      </p>
+
+      <Subtitulo>Cadastrar o vendedor</Subtitulo>
+      <Tarefa
+        paraQueServe="Guardar o vendedor e o percentual dele, para escolher na venda e no orçamento."
+        passos={[
+          <>Abra <strong>Meu Empório</strong>, <strong>Vendas</strong> e <strong>Vendedores</strong>. Clique em <strong>Novo vendedor</strong>.</>,
+          <>Só o nome é obrigatório. Em <strong>Comissão (%)</strong>, digite o percentual com vírgula, por exemplo 2,5, ou deixe vazio para um vendedor sem comissão (como o Site).</>,
+          <>Em <strong>Usuário do sistema</strong>, ligue o vendedor a quem entra no sistema, se for o caso: quando essa pessoa lançar uma venda, ele já vem escolhido. Cada usuário tem no máximo um vendedor.</>,
+          <>Clique em <strong>Cadastrar vendedor</strong>. Ele aparece na lista com a comissão e o saldo a pagar.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Mudei o percentual e as vendas antigas não mudaram",
+            fazer: "É assim mesmo: cada venda guarda o percentual e a comissão do dia em que foi fechada. Só as vendas novas usam o percentual novo.",
+          },
+          {
+            quando: "Não vejo o botão Novo vendedor",
+            fazer: "Cadastrar e editar vendedor é de quem lança compra: o Gestor, o Gerente geral, o Dono e o Vendedor com a chave Lançar compra.",
+          },
+        ]}
+      />
+
+      <Subtitulo>Vender com vendedor</Subtitulo>
+      <Tarefa
+        paraQueServe="Registrar quem atendeu, e gerar a comissão dele."
+        passos={[
+          <>No balcão ou no orçamento, o campo <strong>Vendedor (opcional)</strong> traz todos os vendedores ativos, e a opção <strong>Sem vendedor</strong>. Qualquer função pode escolher, inclusive o Caixa.</>,
+          <>A comissão é o percentual do vendedor sobre o valor dos itens, já com os descontos e sem o frete. Ela nasce ao fechar a venda, mesmo no fiado.</>,
+          <>Devolução tira a comissão na proporção do que voltou, e a venda cancelada tira tudo.</>,
+          <>Uma venda tem vendedor ou franqueado, nunca os dois: escolher um tira o outro da tela.</>,
+        ]}
+      />
+
+      <Subtitulo>Pagar a comissão</Subtitulo>
+      <Tarefa
+        paraQueServe="Acertar com o vendedor o que ele acumulou, e deixar o extrato dizendo quanto foi pago."
+        passos={[
+          "Abra o vendedor, tocando no nome dele na lista. O extrato mostra as comissões (com a venda, a data e o valor), as devoluções e os pagamentos. O saldo é a comissão menos o que já foi pago.",
+          <>Clique em <strong>Pagar comissão</strong>. Digite o <strong>Valor</strong> (até o saldo), a <strong>Data do pagamento</strong> e, em <strong>De onde sai o dinheiro</strong>, a gaveta (de um caixa com turno aberto) ou uma conta bancária.</>,
+          <>Confirme. O saldo cai e o pagamento entra no extrato e no Histórico. Não nasce conta a pagar.</>,
+          <>Pagou errado? No extrato, clique em <strong>Cancelar</strong> no pagamento e, se quiser, escreva o motivo. O dinheiro volta ao caixa de onde saiu e o saldo volta a mostrar a comissão a pagar.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Não vejo o botão Pagar comissão",
+            fazer: "Só quem cuida do dinheiro da loja paga o vendedor.",
+          },
+        ]}
+      >
+        <Chamada tipo="saiba">
+          <p>
+            A comissão é despesa da loja na data da venda: aparece no{" "}
+            <Link className="underline" href={`${B}/estatisticas#resultado`}>Resultado</Link>, em Comissões, dentro do Vendeu, Pagou.
+            O pagamento só quita o extrato e sai do caixa, sem virar despesa de novo.
           </p>
         </Chamada>
       </Tarefa>

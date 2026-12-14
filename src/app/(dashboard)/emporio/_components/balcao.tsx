@@ -35,7 +35,7 @@ import { CaixaDaOperacao } from "./caixa-da-operacao";
 import { ProvedorDasTeclas, TeclaDoAtalho, useAtalhosDoBalcao } from "./atalhos-do-balcao";
 import { VendedorDoBalcao } from "./balcao-vendedor";
 import { FaixaDoCaixa } from "./balcao-faixa-do-caixa";
-import { formaPedeClienteDeVerdade, vendedorQueVemEscolhido } from "@/lib/emporio/balcao-tela";
+import { formaPedeClienteDeVerdade, vendedorDaVenda } from "@/lib/emporio/balcao-tela";
 import type { AcaoDeAtalho } from "@/lib/emporio/atalhos";
 import {
   AVISO_SEM_ESCOLHA,
@@ -94,7 +94,7 @@ const ORDEM = [
   "discount_authorization",
   "order_discount_amount",
   "customer_id",
-  "seller_user_id",
+  "seller_id",
   "for_delivery",
   "delivery_address_kind",
   "delivery_zip",
@@ -112,11 +112,11 @@ const ORDEM = [
   "notes",
 ] as const;
 
-/** A mesma frase do servidor (`SELLER_REQUIRED`): a recusa daqui e a de lá são indistinguíveis. */
-const AVISO_SEM_VENDEDOR = "Escolha o vendedor que atendeu.";
-
 const AVISO_SEM_CAIXA = "Nenhum caixa aberto nesta loja. Abra o caixa com o troco inicial para vender.";
 const AVISO_VARIOS = "Há mais de um caixa aberto. Escolha o caixa.";
+
+/** O item "Sem vendedor" do seletor: o Radix não aceita valor vazio num item. */
+const SEM_VENDEDOR = "sem-vendedor";
 
 const CHAVE_LOJA = "tibe:emporio:loja-do-balcao";
 
@@ -148,7 +148,7 @@ export function Balcao({
   precos,
   consumidorFinal,
   usuarioId,
-  vendedoresPorLoja,
+  vendedores: vendedoresCadastrados,
   ehCaixa,
   orcamentoInicial = null,
   edicao = null,
@@ -184,13 +184,13 @@ export function Balcao({
   consumidorFinal: { id: string; name: string };
   /** Quem está vendendo, vindo da sessão no servidor: compara com quem abriu cada caixa. */
   usuarioId: string;
-  /** Quem pode ser o vendedor em cada loja (`vendedoresDaLoja`, lido no servidor). */
-  vendedoresPorLoja: Record<string, { id: string; name: string }[]>;
-  /** O Caixa não é vendedor: ele escolhe quem atendeu. Os demais vendem em nome próprio. */
+  /** Os vendedores ativos da conta (Q491, `listarVendedoresParaVendaAction`): valem em todas as lojas. `user_id` é o usuário dele, se for de alguém. */
+  vendedores: { id: string; name: string; user_id: string | null }[];
+  /** O Caixa continua escolhendo o vendedor: os demais já começam no vendedor ligado a eles, se houver. */
   ehCaixa: boolean;
 }) {
   const err = useErrosDeFormulario(ORDEM);
-  useAtalhosDoBalcao({ teclas: atalhos, idDoVendedor: err.idDe("seller_user_id") });
+  useAtalhosDoBalcao({ teclas: atalhos, idDoVendedor: err.idDe("seller_id") });
   const [daRefeita] = useState(() =>
     refazer ? cargaParaRefazer(refazer.orcamento, consumidorFinal, produtos, precos) : null,
   );
@@ -315,14 +315,39 @@ export function Balcao({
   // A recusa de crédito do servidor (bloqueio ou limite): mostra o caminho para o Gestor liberar.
   const [recusaDeCredito, setRecusaDeCredito] = useState(false);
 
-  // O vendedor: a escolha só vale se ainda está na lista da loja (trocar de loja a descarta). Quem não é Caixa
-  // começa nele mesmo, quando ele vende naquela loja.
-  const [vendedorEscolhido, setVendedorEscolhido] = useState(
-    edicao?.venda.seller_user_id ?? (refazer?.tipo === "editar" ? (refazer.orcamento.seller_user_id ?? "") : ""),
+  // O vendedor (Q491, Q492) é opcional: `null` é "ninguém mexeu" (vale o ligado a quem lança, menos para o Caixa) e
+  // "" é "Sem vendedor". Editar uma venda ou um orçamento começa no vendedor dele. Com franqueado, nunca há vendedor.
+  const [vendedorEscolhido, setVendedorEscolhido] = useState<string | null>(
+    edicao ? (edicao.venda.seller_id ?? "") : refazer?.tipo === "editar" ? (refazer.orcamento.seller_id ?? "") : null,
   );
-  // Nunca atravessa lojas: A, B, A volta vazio (o Caixa escolhe de novo, o resto cai nele mesmo).
-  const vendedores = vendedoresPorLoja[loja] ?? [];
-  const vendedor = vendedorQueVemEscolhido({ vendedores, ehCaixa, usuarioId, escolhido: vendedorEscolhido });
+  // Um vendedor arquivado depois da venda ou do orçamento continua na lista enquanto estiver escolhido; o servidor é
+  // que recusa gravar com ele (`INVALID_SELLER`).
+  const vendedores =
+    vendedorEscolhido === null || vendedorEscolhido === "" || vendedoresCadastrados.some((s) => s.id === vendedorEscolhido)
+      ? vendedoresCadastrados
+      : [
+          ...vendedoresCadastrados,
+          {
+            id: vendedorEscolhido,
+            name:
+              [edicao?.venda, refazer?.orcamento].find((o) => o?.seller_id === vendedorEscolhido)?.seller_name ?? "Vendedor",
+            user_id: null,
+          },
+        ];
+  const vendedor = vendedorDaVenda({
+    vendedores,
+    ehCaixa,
+    usuarioId,
+    escolhido: vendedorEscolhido,
+    comFranqueado: v.franqueadoId !== "",
+  });
+  // Q492: vendedor e franqueado nunca juntos. Escolher um apaga o outro na tela.
+  function escolherVendedor(escolhido: string) {
+    setVendedorEscolhido(escolhido);
+    if (escolhido !== "" && v.franqueadoId !== "") v.definirFranqueado("");
+    err.limparCampo("seller_id");
+    err.limparCampo("franchisee_id");
+  }
   // Cheque, boleto e fiado pedem o cliente de verdade: com o Consumidor final, a janela de clientes abre.
   const [pedirTroca, setPedirTroca] = useState<{ n: number; motivo: string } | null>(null);
   const precisaDeClienteDeVerdade = v.pagamentos.some((p) => formaPedeClienteDeVerdade(p.kind));
@@ -366,7 +391,7 @@ export function Balcao({
   }, [err.focarCampoId, err.tentativa]);
 
   function lembrarLoja(id: string) {
-    setVendedorEscolhido("");
+    setVendedorEscolhido(null);
     setPedido(PEDIDO_RETIRADA);
     // O orçamento só se fatura na loja dele: trocar de loja o tira (o `setLoja` já tirou o preço dele).
     setOrcamento(null);
@@ -392,7 +417,7 @@ export function Balcao({
     v.carregarOrcamento(carga);
     setPedido(carga.pedido);
     setOrcamento(q);
-    setVendedorEscolhido("");
+    setVendedorEscolhido(null);
     setModo("venda");
     setResumo(null);
     setOrcamentoSalvo(null);
@@ -412,7 +437,7 @@ export function Balcao({
     setResumo(null);
     v.reiniciar();
     setOrcamento(null);
-    setVendedorEscolhido("");
+    setVendedorEscolhido(null);
     setNotas("");
     setPedido(PEDIDO_RETIRADA);
     chave.current = null;
@@ -432,14 +457,13 @@ export function Balcao({
   async function salvarOrcamento() {
     const m = v.montar(true, { orcamento: true });
     const novos: typeof m.novos &
-      typeof m.novosDaFranquia & { seller_user_id?: string } = {
+      typeof m.novosDaFranquia = {
       ...m.novos,
       ...m.novosDaFranquia,
     };
-    if (ehCaixa && !vendedor) novos.seller_user_id = AVISO_SEM_VENDEDOR;
     // Q336: no orçamento o endereço de entrega é opcional (sem escolha, vai nulo); o alerta de
     // pendências aparece depois de salvar, e a recusa de verdade é a de fechar a venda.
-    if (!m.corpo || novos.seller_user_id) {
+    if (!m.corpo) {
       err.setGlobal(null);
       err.reprovar(novos);
       return;
@@ -465,7 +489,8 @@ export function Balcao({
       order_discount_amount: m.corpo.order_discount_amount ?? 0,
       ...(m.corpo.discount_authorization ? { discount_authorization: m.corpo.discount_authorization } : {}),
       ...corpoDoPedido,
-      ...(vendedor ? { seller_user_id: vendedor } : {}),
+      // Q491: vai sempre explícito (o PATCH regrava o corpo inteiro), nulo sem vendedor.
+      seller_id: vendedor || null,
       notes: observacao || null,
     };
     // Editar (Q285): a loja não muda e o corpo inteiro regrava o estado, sem chave de operação.
@@ -495,7 +520,7 @@ export function Balcao({
     setNotas("");
     setPedido(PEDIDO_RETIRADA);
     // Como na venda: a escolha do vendedor não passa para o próximo atendimento.
-    setVendedorEscolhido("");
+    setVendedorEscolhido(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
     focarBusca();
   }
@@ -507,17 +532,16 @@ export function Balcao({
     }
     const m = v.montar(true);
     const novos: typeof m.novos &
-      typeof m.novosDaFranquia & { seller_user_id?: string; quote_id?: string; delivery_address_kind?: string } = {
+      typeof m.novosDaFranquia & { quote_id?: string; delivery_address_kind?: string } = {
       ...m.novos,
       ...m.novosDaFranquia,
     };
-    if (ehCaixa && !vendedor && !orcamento) novos.seller_user_id = AVISO_SEM_VENDEDOR;
     if (pedido.for_delivery && !pedido.delivery_address_kind) novos.delivery_address_kind = AVISO_SEM_ESCOLHA;
     // O orçamento já faturado (aberto por `?orcamento=`): a mesma frase da faixa e do servidor.
     if (orcamento?.situacao === "faturado" && orcamento.sale) {
       novos.quote_id = `Este orçamento já foi faturado na venda nº ${orcamento.sale.numero}.`;
     }
-    if (!m.corpo || novos.seller_user_id || novos.quote_id || novos.delivery_address_kind) {
+    if (!m.corpo || novos.quote_id || novos.delivery_address_kind) {
       err.setGlobal(null);
       err.reprovar(novos);
       return;
@@ -563,7 +587,7 @@ export function Balcao({
         ...(edicao ? corpoSemLoja : { ...corpoSemLoja, establishment_id: lojaDoCorpo }),
         ...corpoDoPedido,
         // Faturando, o vendedor é o do orçamento: o servidor o herda, e a tela não manda outro.
-        ...(orcamento ? { quote_id: orcamento.id } : vendedor ? { seller_user_id: vendedor } : {}),
+        ...(orcamento ? { quote_id: orcamento.id } : { seller_id: vendedor || null }),
         ...(edicao ? { notes: notas.trim() || null } : {}),
         cash_register_id: escolhido || null,
       },
@@ -592,8 +616,8 @@ export function Balcao({
     setResumo({ venda: res.data, trocoCent });
     setOrcamentoSalvo(null);
     v.reiniciar();
-    // O Caixa escolhe o vendedor a cada venda: a escolha anterior não passa para a próxima. O orçamento e o pedido, idem.
-    setVendedorEscolhido("");
+    // A escolha do vendedor não passa para a próxima venda. O orçamento e o pedido, idem.
+    setVendedorEscolhido(null);
     setOrcamento(null);
     setPedido(PEDIDO_RETIRADA);
     // Tira o `?orcamento=` do endereço, para recarregar a página não trazer de volta o
@@ -691,9 +715,6 @@ export function Balcao({
           <p className="font-semibold">
             Venda registrada: {reaisBr(resumo.venda.net_amount)}
             {resumo.venda.freight_amount > 0 ? ` + frete ${reaisBr(resumo.venda.freight_amount)}` : ""}
-            {resumo.venda.franchisee_credit > 0
-              ? ` + crédito do franqueado ${reaisBr(resumo.venda.franchisee_credit)}`
-              : ""}
             <span className="ml-2 font-normal">
               Venda nº {numeroDaVenda(resumo.venda.number)}
               {resumo.venda.for_delivery ? ", para entrega" : ""}
@@ -719,6 +740,9 @@ export function Balcao({
               </>
             )}
             {resumo.venda.seller_name ? `, vendedor ${resumo.venda.seller_name}` : ""}
+            {resumo.venda.franchisee_credit > 0
+              ? `, crédito do franqueado ${reaisBr(resumo.venda.franchisee_credit)} (pago pela loja, não cobrado do cliente)`
+              : ""}
             {resumo.venda.quote ? `, do orçamento nº ${resumo.venda.quote.numero}` : ""}
           </p>
           {resumo.trocoCent > 0 && (
@@ -935,64 +959,58 @@ export function Balcao({
             teclaDoCliente={<TeclaDoAtalho acao="cliente" />}
           />
 
-          {loja !== "" && (
-            <div className="relative">
-              <TeclaDoAtalho acao="vendedor" className="absolute right-0 top-0" />
-              <Field
-                label="Vendedor"
-                required={ehCaixa && !vendedorTravado}
-                id={err.idDe("seller_user_id")}
-                error={err.erros.seller_user_id}
-                hint={
-                  vendedorTravado
-                    ? "O vendedor do orçamento."
-                    : vendedores.length === 0
-                      ? "Nenhum vendedor vinculado a esta loja."
-                      : undefined
-                }
-              >
-                {({ id, ...aria }) =>
-                  vendedorTravado ? (
-                    <p id={id} tabIndex={-1} {...aria} className="text-sm font-medium text-texto">
-                      {orcamento?.seller_name ?? "Sem vendedor no orçamento"}
-                    </p>
-                  ) : ehCaixa ? (
-                    <VendedorDoBalcao
-                      id={id}
-                      aria={aria}
-                      vendedores={vendedores}
-                      valor={vendedor}
-                      aoEscolher={(escolhido) => {
-                        setVendedorEscolhido(escolhido);
-                        err.limparCampo("seller_user_id");
-                      }}
-                    />
-                  ) : (
-                    <Select
-                      value={vendedor}
-                      onValueChange={(valor) => {
-                        // O Radix dispara "" quando o valor some da lista: nunca é escolha de ninguém.
-                        if (valor === "") return;
-                        setVendedorEscolhido(valor);
-                        err.limparCampo("seller_user_id");
-                      }}
-                    >
-                      <SelectTrigger id={id} {...aria}>
-                        <SelectValue placeholder="Escolha o vendedor" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {vendedores.map((u) => (
-                          <SelectItem key={u.id} value={u.id}>
-                            {u.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )
-                }
-              </Field>
-            </div>
-          )}
+          <div className="relative">
+            <TeclaDoAtalho acao="vendedor" className="absolute right-0 top-0" />
+            <Field
+              label="Vendedor (opcional)"
+              id={err.idDe("seller_id")}
+              error={err.erros.seller_id}
+              hint={
+                vendedorTravado
+                  ? "O vendedor do orçamento."
+                  : v.franqueadoId !== ""
+                    ? "Venda de franqueado não leva vendedor. Escolher um vendedor tira o franqueado."
+                    : undefined
+              }
+            >
+              {({ id, ...aria }) =>
+                vendedorTravado ? (
+                  <p id={id} tabIndex={-1} {...aria} className="text-sm font-medium text-texto">
+                    {orcamento?.seller_name ?? "Sem vendedor no orçamento"}
+                  </p>
+                ) : ehCaixa ? (
+                  <VendedorDoBalcao
+                    id={id}
+                    aria={aria}
+                    vendedores={vendedores}
+                    valor={vendedor}
+                    aoEscolher={escolherVendedor}
+                  />
+                ) : (
+                  <Select
+                    value={vendedor === "" ? SEM_VENDEDOR : vendedor}
+                    onValueChange={(valor) => {
+                      // O Radix dispara "" quando o valor some da lista: nunca é escolha de ninguém.
+                      if (valor === "") return;
+                      escolherVendedor(valor === SEM_VENDEDOR ? "" : valor);
+                    }}
+                  >
+                    <SelectTrigger id={id} {...aria}>
+                      <SelectValue placeholder="Sem vendedor" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={SEM_VENDEDOR}>Sem vendedor</SelectItem>
+                      {vendedores.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )
+              }
+            </Field>
+          </div>
 
           <PedidoParaEntregaCampos
             key={escolhaDoCliente}
@@ -1020,6 +1038,11 @@ export function Balcao({
             erros={err.erros}
             idDe={err.idDe}
             limpar={err.limparCampo}
+            aoEscolherFranqueado={() => {
+              // Q492: escolher o franqueado apaga o vendedor.
+              setVendedorEscolhido("");
+              err.limparCampo("seller_id");
+            }}
           />
 
           {modo === "orcamento" ? (
@@ -1088,12 +1111,12 @@ export function Balcao({
               <p className="text-xs text-texto-secundario">
                 {modo === "orcamento"
                   ? "Total do orçamento"
-                  : v.freteCent > 0 || v.creditoCent > 0
+                  : v.freteCent > 0
                     ? "Total a pagar"
                     : "Total da venda"}
               </p>
               <p className="text-xl font-semibold text-texto">
-                {reaisBr((v.totalCent + v.freteCent + v.creditoCent) / 100)}
+                {reaisBr((v.totalCent + v.freteCent) / 100)}
               </p>
               {v.freteCent > 0 && (
                 <p className="text-xs text-texto-secundario">
@@ -1102,7 +1125,7 @@ export function Balcao({
               )}
               {v.creditoCent > 0 && (
                 <p className="text-xs text-texto-secundario">
-                  Crédito do franqueado {reaisBr(v.creditoCent / 100)} (fora do faturamento)
+                  Crédito do franqueado {reaisBr(v.creditoCent / 100)} (pago pela loja, não cobrado do cliente)
                 </p>
               )}
             </div>

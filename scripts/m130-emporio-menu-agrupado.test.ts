@@ -67,7 +67,7 @@ check(
 );
 check(
   "grupo Vendas",
-  j(rotulosDe(grupo(dono, "Vendas"))) === j(["Vendas", "Orçamentos", "Clientes", "Fiado", "Franqueados"]),
+  j(rotulosDe(grupo(dono, "Vendas"))) === j(["Vendas", "Orçamentos", "Clientes", "Fiado", "Franqueados", "Vendedores"]),
   j(rotulosDe(grupo(dono, "Vendas"))),
 );
 check(

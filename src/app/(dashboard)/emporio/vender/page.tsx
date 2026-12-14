@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
-import { vendedoresDaLoja } from "@/lib/emporio/vendedores";
+import { listarVendedoresParaVendaAction } from "@/lib/actions/emporio-vendedores";
 import { listarEstabelecimentosAction } from "@/lib/actions/emporio-catalogo";
 import { lerOrcamentoAction, type OrcamentoView } from "@/lib/actions/emporio-orcamentos";
 import { lerVendaAction, type VendaView } from "@/lib/actions/emporio-vendas";
@@ -66,11 +66,9 @@ export default async function VenderPage({
     }
   }
 
-  // Quem pode ser o vendedor, por loja: a lista nasce no servidor (a regra é uma só, em `vendedoresDaLoja`).
-  const vendedoresPorLoja: Record<string, { id: string; name: string }[]> = {};
-  if (podeVender) {
-    for (const l of lojas) vendedoresPorLoja[l.id] = await vendedoresDaLoja(db, l.id);
-  }
+  // Os vendedores ativos da conta (Q491, Q492): o cadastro de vendedores, igual em todas as lojas. Opcional na venda.
+  const vendedoresRes = podeVender ? await listarVendedoresParaVendaAction(db, user) : null;
+  const vendedores = vendedoresRes?.ok ? vendedoresRes.data : [];
   const ehCaixa = (await papelDoEmporio(db, user)).papel === "caixa";
 
   // Os franqueados ativos para o crédito da venda. O perfil que não os enxerga recebe a lista vazia: os campos somem.
@@ -196,7 +194,7 @@ export default async function VenderPage({
           precos={catalogo.precos}
           consumidorFinal={catalogo.consumidorFinal}
           usuarioId={user.id}
-          vendedoresPorLoja={vendedoresPorLoja}
+          vendedores={vendedores}
           ehCaixa={ehCaixa}
           franqueados={franqueados}
           limitesPorLoja={limitesPorLoja}

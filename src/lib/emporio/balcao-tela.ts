@@ -63,6 +63,26 @@ export function vendedorPelaTecla(vendedores: { id: string }[], tecla: string): 
   return vendedores[Number(tecla) - 1]?.id ?? null;
 }
 
+/**
+ * O vendedor da venda desde a Onda C (Q491, Q492): opcional, e "" é sem vendedor. `escolhido` é `null` enquanto
+ * ninguém mexeu no campo, e então vale o vendedor ligado a quem lança (o Caixa não ganha padrão: ele continua
+ * escolhendo). Mexer no campo ("" inclusive) vale sempre, desde que o vendedor ainda esteja na lista. Com franqueado,
+ * vendedor nunca. A tecla 0 do balcão escolhe "Sem vendedor" (fica no componente: `vendedorPelaTecla` só conhece 1 a 9).
+ */
+export function vendedorDaVenda(a: {
+  vendedores: { id: string; user_id: string | null }[];
+  ehCaixa: boolean;
+  usuarioId: string;
+  escolhido: string | null;
+  comFranqueado: boolean;
+}): string {
+  if (a.comFranqueado) return "";
+  if (a.escolhido === "") return "";
+  if (a.escolhido && a.vendedores.some((v) => v.id === a.escolhido)) return a.escolhido;
+  if (a.ehCaixa) return "";
+  return a.vendedores.find((v) => v.user_id === a.usuarioId)?.id ?? "";
+}
+
 export function formaPedeClienteDeVerdade(kind: string): boolean {
   return kind === "cheque" || kind === "boleto" || kind === "fiado";
 }

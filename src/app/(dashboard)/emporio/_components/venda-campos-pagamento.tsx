@@ -606,15 +606,12 @@ export function CampoDoPagamento({
               )}
               {v.creditoCent > 0 && (
                 <p className="text-texto-secundario">
-                  Crédito do franqueado {reaisBr(v.creditoCent / 100)} (fora do faturamento). Total a pagar:{" "}
-                  <strong className="text-texto">
-                    {reaisBr((v.totalCent + v.freteCent + v.creditoCent) / 100)}
-                  </strong>
+                  Crédito do franqueado {reaisBr(v.creditoCent / 100)} (pago pela loja, não cobrado do cliente).
                 </p>
               )}
-              {v.totalCent > 0 && v.aPagarCent !== v.totalCent + v.freteCent + v.creditoCent && (
+              {v.totalCent > 0 && v.aPagarCent !== v.totalCent + v.freteCent && (
                 <p className="text-texto-secundario">
-                  Valor da troca abatido: {reaisBr((v.totalCent + v.freteCent + v.creditoCent - v.aPagarCent) / 100)}. A pagar:{" "}
+                  Valor da troca abatido: {reaisBr((v.totalCent + v.freteCent - v.aPagarCent) / 100)}. A pagar:{" "}
                   <strong className="text-texto">{reaisBr(v.aPagarCent / 100)}</strong>
                 </p>
               )}

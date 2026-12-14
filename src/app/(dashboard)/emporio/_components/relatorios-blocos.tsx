@@ -29,7 +29,6 @@ function TabelaPorOrigem({ origens }: { origens: VendasPorOrigem }) {
           <TableHead className="text-right">Vendas</TableHead>
           <TableHead className="text-right">Faturamento</TableHead>
           <TableHead className="text-right">Frete</TableHead>
-          <TableHead className="text-right">Crédito de franqueado</TableHead>
           <TableHead className="text-right">% do faturamento</TableHead>
         </TableRow>
       </TableHeader>
@@ -40,7 +39,6 @@ function TabelaPorOrigem({ origens }: { origens: VendasPorOrigem }) {
             <TableCell className="text-right">{o.count}</TableCell>
             <TableCell className={classeTotal(o.net)}>{reaisBr(o.net)}</TableCell>
             <TableCell className="text-right">{reaisBr(o.freight)}</TableCell>
-            <TableCell className="text-right">{reaisBr(o.franchisee_credit)}</TableCell>
             <TableCell className="text-right">{pctBr(o.share_pct)}</TableCell>
           </TableRow>
         ))}
@@ -79,7 +77,7 @@ export function RelatoriosBlocos({ r }: { r: RelatorioDeVendas }) {
     <div className="space-y-4">
       <Bloco titulo="Por origem">
         <p className="text-sm text-texto-secundario">
-          Balcão e e-commerce, já sem o que foi devolvido. Frete e crédito de franqueado ficam fora do faturamento.
+          Balcão e e-commerce, já sem o que foi devolvido. O frete fica fora do faturamento.
         </p>
         <TabelaPorOrigem origens={r.by_origin} />
         {varias && r.por_loja.length > 0 && (
@@ -134,15 +132,49 @@ export function RelatoriosBlocos({ r }: { r: RelatorioDeVendas }) {
                 <TableHead className="text-right">Vendas</TableHead>
                 <TableHead className="text-right">Total</TableHead>
                 <TableHead className="text-right">Ticket médio</TableHead>
+                <TableHead className="text-right">Comissão</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {r.por_vendedor.map((v) => (
-                <TableRow key={v.seller_user_id ?? "sem-vendedor"}>
+                <TableRow key={v.seller_id ?? "sem-vendedor"}>
                   <TableCell className="font-medium">{v.name}</TableCell>
                   <TableCell className="text-right">{v.sales_count}</TableCell>
                   <TableCell className={classeTotal(v.total)}>{reaisBr(v.total)}</TableCell>
                   <TableCell className="text-right">{ticket(v.average_ticket)}</TableCell>
+                  <TableCell className="text-right">{v.seller_id === null ? "-" : reaisBr(v.commission)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </Bloco>
+
+      <Bloco titulo="Vendas de franqueados">
+        <p className="text-sm text-texto-secundario">
+          Venda de franqueado não leva vendedor. O crédito é pago pela loja ao franqueado (não é cobrado do cliente) e já está nas despesas do Resultado.
+        </p>
+        {r.por_franqueado.length === 0 ? (
+          <EmptyState compacto titulo="Nenhuma venda de franqueado no período">
+            Os franqueados aparecem aqui quando houver venda com o crédito deles.
+          </EmptyState>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Franqueado</TableHead>
+                <TableHead className="text-right">Vendas</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead className="text-right">Crédito</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {r.por_franqueado.map((f) => (
+                <TableRow key={f.franchisee_id}>
+                  <TableCell className="font-medium">{f.name}</TableCell>
+                  <TableCell className="text-right">{f.sales_count}</TableCell>
+                  <TableCell className={classeTotal(f.total)}>{reaisBr(f.total)}</TableCell>
+                  <TableCell className="text-right">{reaisBr(f.credit)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

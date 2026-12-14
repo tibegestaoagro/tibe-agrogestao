@@ -383,7 +383,7 @@ export const FIGURAS: Figura[] = [
       { numero: 1, alvo: "o campo Desconto no total (R$, opcional)", texto: "Um desconto só sobre a soma dos itens, além do desconto de cada item." },
       { numero: 2, alvo: "o campo Frete cobrado do cliente (opcional)", texto: "O frete que o cliente paga. Fica fora do faturamento." },
       { numero: 3, alvo: "o campo Entrega, com a caixa Pedido para entrega", texto: "Marque quando a mercadoria vai sair da loja, e escolha o endereço." },
-      { numero: 4, alvo: "o campo Franqueado (opcional)", texto: "Para a venda com crédito de franqueado. Só aparece quando há franqueados cadastrados e o seu perfil os vê." },
+      { numero: 4, alvo: "o campo Franqueado (opcional)", texto: "Para a venda com crédito de franqueado, que a loja paga e não cobra do cliente. Só aparece quando há franqueados cadastrados e o seu perfil os vê." },
       { numero: 5, alvo: "o campo Orçamento nº, com o botão Carregar", texto: "Digite o número do orçamento e toque em Carregar para vender o que foi orçado." },
     ],
   },
@@ -840,7 +840,7 @@ export const FIGURAS: Figura[] = [
       { numero: 1, alvo: "o filtro de período, com os campos De e Até", texto: "Toque em Hoje, 7 dias, Este mês ou Mês passado, ou em Escolher datas para digitar De e Até (os dois dias inclusos, até 366 dias) e em Aplicar. A loja vem do seletor do topo." },
       { numero: 2, alvo: "a barra de abas, com Vendas escolhida", texto: "Visão geral, Vendas, Dinheiro, Resultado, Itens, DRE e Relatórios para imprimir. O período vale para as abas, menos a DRE, que escolhe meses." },
       { numero: 3, alvo: "o bloco Por origem", texto: "Balcão e e-commerce, já sem o que foi devolvido." },
-      { numero: 4, alvo: "o bloco Vendas por vendedor", texto: "Vendas, Total e Ticket médio de cada vendedor. Serve para acertar a comissão." },
+      { numero: 4, alvo: "o bloco Vendas por vendedor", texto: "Vendas, Total, Ticket médio e Comissão de cada vendedor." },
     ],
   },
   // As figuras do Documento Mestre, Entrega 1: centros de custo, conta avulsa e empresas.

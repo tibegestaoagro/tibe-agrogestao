@@ -132,7 +132,7 @@ async function CartaoDeVendas({
   const topo = <T extends { total: number }>(lista: T[]): T | undefined =>
     lista.reduce<T | undefined>((m, x) => (!m || x.total > m.total ? x : m), undefined);
   const produto = topo(r.por_produto);
-  const vendedor = topo(r.por_vendedor.filter((v) => v.seller_user_id !== null));
+  const vendedor = topo(r.por_vendedor.filter((v) => v.seller_id !== null));
 
   return (
     <Cartao titulo="Vendas" href={href} aviso="Ver vendas ›">

@@ -12,7 +12,6 @@ import { formatarNumero } from "@/lib/emporio/numeracao";
 import { ROTULO_DA_ORIGEM } from "@/lib/emporio/frete";
 import { linhaDoEndereco } from "@/lib/emporio/pedido-para-entrega";
 import { reaisBr } from "@/lib/numero-br";
-import { parteDoCreditoPorItemCent } from "@/lib/emporio/rateio-impresso";
 import { pesoBr, textoDoPesoTotal } from "@/lib/emporio/peso";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -98,11 +97,6 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
 
   // Escolha 7: o valor devolvido é proporcional ao que o item pagou (`total`), e o que as devoluções anteriores
   // já reembolsaram sai da mesma conta do servidor, para a última fração fechar o que sobra.
-  // Q379: a parte do crédito do franqueado em cada item, pelo mesmo rateio do servidor (itens na ordem do papel).
-  const partesDoCredito = parteDoCreditoPorItemCent(
-    [...venda.items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-    Math.round(venda.franchisee_credit * 100),
-  );
   const itensDevolviveis = devolviveis.map((i) => {
     const totalCent = Math.round(i.total * 100);
     const jaReembolsadoCent = venda.returns
@@ -118,7 +112,6 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
       total_cent: totalCent,
       sold_qty: i.quantity,
       ja_reembolsado_cent: jaReembolsadoCent,
-      parte_credito_cent: partesDoCredito.get(i.id) ?? 0,
       devolvida_qty: i.returned_qty,
     };
   });
@@ -225,6 +218,9 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
         {venda.seller_name && (
           <p>
             Vendedor: <span className="font-medium text-texto">{venda.seller_name}</span>
+            {venda.seller_commission_pct !== null
+              ? `, comissão de ${pctBr(venda.seller_commission_pct)} (${reaisBr(venda.seller_commission)}, sobre os itens, sem o frete)`
+              : ""}
             {venda.sold_by_user_id && venda.sold_by_user_id !== venda.seller_user_id && venda.sold_by_name
               ? `. Registrada por ${venda.sold_by_name}`
               : ""}
@@ -333,7 +329,7 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
           </TableBody>
         </Table>
         <p className="text-sm text-texto">
-          {venda.freight_amount > 0 || venda.franchisee_credit > 0 ? "Itens: " : "Total: "}
+          {venda.freight_amount > 0 ? "Itens: " : "Total: "}
           <strong>{reaisBr(venda.net_amount)}</strong>
           {venda.discount_amount > 0 && (
             <span className="text-texto-secundario">
@@ -363,11 +359,11 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
             </p>
             <p className="text-sm text-texto">
               Crédito do franqueado: <strong>{reaisBr(venda.franchisee_credit)}</strong>{" "}
-              <span className="text-texto-secundario">(fora do faturamento)</span>
+              <span className="text-texto-secundario">(pago pela loja, não cobrado do cliente)</span>
             </p>
           </>
         )}
-        {(venda.freight_amount > 0 || venda.franchisee_credit > 0) && (
+        {venda.freight_amount > 0 && (
           <p className="text-sm text-texto">
             Total a pagar: <strong>{reaisBr(venda.total_amount)}</strong>
           </p>
@@ -521,10 +517,10 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
                     {d.reason && <span className="block text-xs text-texto-secundario">{d.reason}</span>}
                   </TableCell>
                   <TableCell>
-                    {reaisBr(Math.round((d.amount + d.franchisee_credit) * 100) / 100)}
+                    {reaisBr(d.amount)}
                     {d.franchisee_credit > 0 && (
                       <span className="block text-xs text-texto-secundario">
-                        inclui {reaisBr(d.franchisee_credit)} do crédito do franqueado
+                        {reaisBr(d.franchisee_credit)} do crédito do franqueado voltou junto (sai do saldo dele, não do que o cliente recebe)
                       </span>
                     )}
                   </TableCell>

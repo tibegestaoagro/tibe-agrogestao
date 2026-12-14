@@ -43,7 +43,7 @@ export function ParteDono() {
       <Lista
         itens={[
           <>Olhar o <Link className="underline" href={`${B}/estatisticas#resultado`}>resultado das lojas</Link> (Estatísticas, aba <strong>Resultado</strong>) e ver se a conta fecha.</>,
-          <>Abrir <Link className="underline" href={`${B}/estatisticas#vendas`}>Estatísticas, aba Vendas</Link>, para ver as vendas por vendedor, por produto e por loja, e os produtos parados. O relatório mostra quanto cada um vendeu, para acertar a comissão. O percentual da comissão o sistema não calcula.</>,
+          <>Abrir <Link className="underline" href={`${B}/estatisticas#vendas`}>Estatísticas, aba Vendas</Link>, para ver as vendas por vendedor, por produto e por loja, e os produtos parados. O relatório mostra quanto cada um vendeu e a comissão dele, pelo percentual do cadastro de Vendedores.</>,
           <>Acompanhar os <Link className="underline" href={`${B}/orcamento`}>Orçamentos</Link> que ainda não viraram venda e ligar para quem não voltou.</>,
           <>Montar e ajustar a <Link className="underline" href={`${B}/equipe`}>Equipe</Link>: quem é Gerente geral, Gestor, Vendedor ou Caixa.</>,
           <>Decidir o preço da loja, o limite de desconto e as despesas fixas, ou deixar isso com o Gestor de cada loja. O vendedor não digita preço: ele vende pelo preço do cadastro. Você também tem o seu PIN de autorização (Configurações &gt; Minha senha) e apaga o PIN de alguém na Equipe, em <strong>Apagar PIN</strong>.</>,

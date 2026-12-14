@@ -100,9 +100,9 @@ export function ResultadoMes({ r, hrefDoEquilibrio }: { r: ResultadoDaLojaView; 
           <Linha
             rotulo={'(-) "Vendeu, Pagou"'}
             valor={reaisBr(r.variable_expenses)}
-            nota="Comissão, entrega, embalagem e taxa de cartão"
+            nota="Comissões, entrega, embalagem e taxa de cartão"
             detalhe={
-              r.variable_expenses_by_rule.length === 0 && r.card_fees === 0 ? (
+              r.variable_expenses_by_rule.length === 0 && r.card_fees === 0 && r.commissions.sellers === 0 && r.commissions.franchisees === 0 ? (
                 <p>Nenhuma despesa de venda no mês.</p>
               ) : (
                 <>
@@ -110,6 +110,8 @@ export function ResultadoMes({ r, hrefDoEquilibrio }: { r: ResultadoDaLojaView; 
                     <Item key={x.name} rotulo={x.name} valor={reaisBr(x.amount)} />
                   ))}
                   <Item rotulo="Taxas de cartão" valor={reaisBr(r.card_fees)} />
+                  <Item rotulo="Comissões dos vendedores" valor={reaisBr(r.commissions.sellers)} />
+                  <Item rotulo="Comissões dos franqueados (crédito)" valor={reaisBr(r.commissions.franchisees)} />
                 </>
               )
             }
@@ -168,12 +170,12 @@ export function ResultadoMes({ r, hrefDoEquilibrio }: { r: ResultadoDaLojaView; 
           />
           {(r.franchisee_credit.received !== 0 || r.franchisee_credit.returned !== 0 || r.franchisee_credit.paid !== 0) && (
             <Linha
-              rotulo="Créditos de franqueado (repasse)"
+              rotulo="Créditos de franqueado (a pagar)"
               valor={reaisBr(r.franchisee_credit.received - r.franchisee_credit.returned - r.franchisee_credit.paid)}
-              nota="O que o cliente pagou a mais por conta do franqueado, menos o que voltou nas devoluções e o que foi repassado a ele: não entra no resultado"
+              nota="O crédito que a loja deve aos franqueados. Já é despesa de comissão, contada na venda: pagar só quita o extrato, sem virar despesa de novo"
               detalhe={
                 <>
-                  <Item rotulo="Recebido nas vendas" valor={reaisBr(r.franchisee_credit.received)} />
+                  <Item rotulo="Crédito das vendas" valor={reaisBr(r.franchisee_credit.received)} />
                   <Item rotulo="Devolvido nas devoluções" valor={reaisBr(r.franchisee_credit.returned)} />
                   <Item rotulo="Pago aos franqueados" valor={reaisBr(r.franchisee_credit.paid)} />
                 </>

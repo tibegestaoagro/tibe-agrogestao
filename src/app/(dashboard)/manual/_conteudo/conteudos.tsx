@@ -23,6 +23,7 @@ import {
   ParteDeFornecedores,
   ParteDeFranqueados,
   ParteDeOrcamento,
+  ParteDeVendedores,
 } from "./partes-tarefa-3";
 import { ParteDeAPagar, ParteDeDinheiro, ParteDeDre, ParteDeEquilibrio, ParteDeEstatisticas, ParteDeEstoqueACusto, ParteDeItens } from "./partes-tarefa-4";
 import { ParteDeCentrosDeCusto } from "./partes-tarefa-5";
@@ -42,6 +43,7 @@ export const CONTEUDOS: Record<string, () => ReactNode> = {
   compras: ParteDeCompras,
   fornecedores: ParteDeFornecedores,
   franqueados: ParteDeFranqueados,
+  vendedores: ParteDeVendedores,
   estoque: ParteDeEstoque,
   transferencias: ParteDeTransferencias,
   vender: ParteDeVender,

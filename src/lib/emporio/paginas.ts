@@ -24,6 +24,7 @@ export const PAGINAS_DO_EMPORIO: readonly {
   { href: "/emporio/compras", rotulo: "Compras", exige: "fora_do_caixa" },
   { href: "/emporio/fornecedores", rotulo: "Fornecedores", exige: "fora_do_caixa" },
   { href: "/emporio/franqueados", rotulo: "Franqueados", exige: "fora_do_caixa" },
+  { href: "/emporio/vendedores", rotulo: "Vendedores", exige: "fora_do_caixa" },
   { href: "/emporio/transferencias", rotulo: "Transferências", exige: "fora_do_caixa" },
   { href: "/emporio/financeiro/pagar", rotulo: "A pagar", exige: ["gestor_da_loja", "dinheiro"] },
   { href: "/emporio/financeiro/encontro-de-contas", rotulo: "Encontro de contas", exige: "encontro_de_contas" },

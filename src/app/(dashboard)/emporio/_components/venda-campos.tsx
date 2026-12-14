@@ -44,12 +44,15 @@ export function FranquiaCampos({
   erros,
   idDe,
   limpar,
+  aoEscolherFranqueado,
 }: {
   v: EstadoDaVenda;
   franqueados: { id: string; name: string }[];
   erros: Partial<Record<CampoDaFranquia, string>>;
   idDe: (campo: CampoDaFranquia) => string;
   limpar: (campo: CampoDaFranquia | "payments") => void;
+  /** Q492: escolher um franqueado apaga o vendedor na tela (o balcão cuida do vendedor). */
+  aoEscolherFranqueado?: () => void;
 }) {
   if (franqueados.length === 0 && v.franqueadoId === "") return null;
   return (
@@ -62,6 +65,7 @@ export function FranquiaCampos({
               // O Radix dispara "" quando o valor some da lista: nunca é escolha de ninguém.
               if (valor === "") return;
               v.definirFranqueado(valor === SEM_FRANQUEADO ? "" : valor);
+              if (valor !== SEM_FRANQUEADO) aoEscolherFranqueado?.();
               limpar("franchisee_id");
               limpar("franchisee_credit");
               limpar("payments");
@@ -85,7 +89,7 @@ export function FranquiaCampos({
         label="Crédito do franqueado (R$)"
         id={idDe("franchisee_credit")}
         error={erros.franchisee_credit}
-        hint="Cobrado do cliente a mais e repassado ao franqueado: não entra no faturamento da loja."
+        hint="Crédito que a loja paga ao franqueado. Não é cobrado do cliente."
       >
         {({ id, ...aria }) => (
           <MoneyInput
@@ -323,16 +327,16 @@ export function ResumoDoOrcamentoNaTela({ v }: { v: EstadoDaVenda }) {
             <dd>{reaisBr(v.freteCent / 100)}</dd>
           </div>
         )}
+        <div className="flex justify-between gap-3 font-semibold text-texto">
+          <dt>Total do orçamento</dt>
+          <dd>{reaisBr((v.totalCent + v.freteCent) / 100)}</dd>
+        </div>
         {v.creditoCent > 0 && (
           <div className="flex justify-between gap-3">
-            <dt>Crédito do franqueado (fora do faturamento)</dt>
+            <dt>Crédito do franqueado (pago pela loja, não cobrado do cliente)</dt>
             <dd>{reaisBr(v.creditoCent / 100)}</dd>
           </div>
         )}
-        <div className="flex justify-between gap-3 font-semibold text-texto">
-          <dt>Total do orçamento</dt>
-          <dd>{reaisBr((v.totalCent + v.freteCent + v.creditoCent) / 100)}</dd>
-        </div>
       </dl>
   );
 }

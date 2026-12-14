@@ -233,7 +233,7 @@ export type CorpoDaVenda = {
   /** De onde veio a venda (Q248). */
   origin?: OrigemDaVenda;
   /**
-   * O franqueado e o crédito cobrado a mais por conta dele (Q301). Vão SEMPRE explícitos no balcão
+   * O franqueado e o crédito que a loja lhe paga (Q301; desde a Q490 não é cobrado do cliente). Vão SEMPRE explícitos no balcão
    * (nulo e zero quando não há): sem eles o servidor herda os do orçamento ou da venda antiga.
    */
   franchisee_id?: string | null;
@@ -628,8 +628,8 @@ export function useVenda({
   const creditoDigitadoCent = creditoLido === null || creditoLido <= 0 ? 0 : cent(creditoLido);
   // Sem franqueado escolhido o crédito não vale (o servidor também o ignora): a tela não o soma.
   const creditoCent = franqueadoId === "" ? 0 : creditoDigitadoCent;
-  // O frete e o crédito do franqueado são cobrados além dos itens: o cliente paga itens mais frete mais crédito.
-  const aPagarCent = Math.max(0, totalCent + freteCent + creditoCent - abatimentoCent);
+  // Q490: o cliente paga os itens (com os descontos) mais o frete. O crédito do franqueado é custo da loja e fica de fora.
+  const aPagarCent = Math.max(0, totalCent + freteCent - abatimentoCent);
 
   // As formas de pagamento da loja escolhida, em ordem alfabética: recarregam ao trocar de loja.
   const [listaDeFormas, setListaDeFormas] = useState<{ lojaId: string; lista: FormaDaLoja[] } | null>(null);

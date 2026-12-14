@@ -230,11 +230,11 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
               </p>
               <p>
                 Crédito do franqueado: <strong>{reaisBr(o.franchisee_credit)}</strong>{" "}
-                <span className="text-texto-secundario">(fora do faturamento)</span>
+                <span className="text-texto-secundario">(pago pela loja, não cobrado do cliente)</span>
               </p>
             </>
           )}
-          {(o.freight_amount > 0 || o.franchisee_credit > 0) && (
+          {o.freight_amount > 0 && (
             <p>
               Total a pagar: <strong>{reaisBr(o.total_amount)}</strong>
             </p>
