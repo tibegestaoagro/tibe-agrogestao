@@ -25,7 +25,7 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
 
 ## Estado atual
 
-- Atualizado em: 2026-12-03. **Frente em curso: Documento Mestre do Empório**
+- Atualizado em: 2026-12-14 (frente nova no "Próximo passo"). Antes: **Frente em curso: Documento Mestre do Empório**
   (Agromax, 30/11; o `.docx` fica fora do git, em
   `docs/ajustes-financeiro-emporio/`, Q411). Desenho:
   [2026-11-30-emporio-financeiro-mestre-design.md](../superpowers/specs/2026-11-30-emporio-financeiro-mestre-design.md)
@@ -89,7 +89,9 @@ real da Stone.
 
 ### ⏭️ Próximo passo
 
-**Frente dos ajustes do financeiro:** as seis ondas da spec estão em produção (Onda 6 em `89d97330`). O juiz final em Opus deu 7/10 (dívida 5.59). **Onda 7 (correções do juiz) EM PRODUÇÃO desde 09/12** (merge `895a1fa8`, autorizado; CI e Vercel verdes; sem migração). A frente dos ajustes do financeiro está fechada; pendente só o olho humano (celular, tema escuro, Manual) e a reação da Agromax. plano [2026-12-09-emporio-ajustes-financeiro-onda-7.md](../superpowers/plans/2026-12-09-emporio-ajustes-financeiro-onda-7.md), branch `ajustes-financeiro-onda-7` (`0b262bbe..ca44046c` mais o handoff). 7 tarefas revisadas (3 com uma rodada de correção: a `m103` esperava a guarda antiga; no fiado a recusa do cheque de linha extra sumia; a Q479 recusava mais que a spec), suítes novas m217 a m221, roteiro `emporio-onda7` provado nos dois sentidos, vizinhos verdes, juiz Sonnet 8/10 sem achado importante, `test:all` 223/224 (só `m155`). Decisões Q478 (a confirmação de saldo negativo olha hoje OU o "Com agendados", em todos os chamadores) e Q479 (editar venda parcelada antiga: avisa e só recusa quando nenhuma forma de crédito escolhida aceita as parcelas originais). O que sobrou está na dívida 5.59. Pendências herdadas: dívida 5.56 (retirar a metade antiga do passo do cartão nos primeiros passos e ajustar a `m85`) e o olho humano das Ondas 1 a 5b (celular, tema escuro, Manual).
+**Frente dos ajustes do financeiro: FECHADA, em produção** (Onda 7, merge `895a1fa8` em 09/12; Q478, Q479; resto na dívida 5.59). Pendências herdadas: dívida 5.56 e o olho humano das Ondas 1 a 7 (celular, tema escuro, Manual).
+
+**Frente nova (14/12): saldo projetado, insumo e entrada de nota pelo XML.** Spec [2026-12-14-emporio-notas-e-saldo-projetado-design.md](../superpowers/specs/2026-12-14-emporio-notas-e-saldo-projetado-design.md) (Q480 a Q489; comissão, e-mail e certificado ficam fora). Ondas: A (saldo projetado, insumo e embalagem só para compra), B1 (ler o XML com as travas de segurança, lista, descarte), B2 (lançar), B3 (bipar, Manual). Branch `emporio-notas-e-saldo-projetado`. **Onda A EM EXECUÇÃO (SDD, subagentes sonnet)**: plano [2026-12-14-emporio-onda-a-saldo-projetado-e-insumo.md](../superpowers/plans/2026-12-14-emporio-onda-a-saldo-projetado-e-insumo.md), ledger em `.superpowers/sdd/2026-12-14-emporio-onda-a-saldo-projetado-e-insumo/progress.md` (fora do git; se sumir, recuperar pelo `git log`). Migração `20261214120000_insumo_e_so_para_compra` vai ao Neon com ensaio em ROLLBACK antes do push. POP e CFOP da Agromax em `docs/financeiro-emporio-14122026/` (fora do git). Para a Agromax: 2 ou 3 XML reais (fora do git) e a lista de insumos.
 
 0. Central do Milho (orientação entregue ao usuário em 16/11): cadastrar taxas do cartão e editar as vendas lançadas como fiado; converter os produtos de granel. Transcrição em `docs/financeiro-reuniao/` (fora do git). Contas PIX: a Agromax cadastra as contas PIX das lojas e do site (CNPJ, favorecido, onde vale) e define a padrão de cada loja. Franqueado: em produção desde 23/11, a Agromax testa (Caixa escolhe, devolução com crédito). A Agromax testa o custo único (contar, depois lançar a compra).
 1. Na Agromax: criar a regra por apresentação (FRANQUIA) e editar e cancelar um orçamento real; conferir o boleto e o "Em nome de" numa venda real.
