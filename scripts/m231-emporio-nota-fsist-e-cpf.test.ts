@@ -222,6 +222,31 @@ async function main() {
     const r4f = await importar(tk.dono, notaCpf(2014, pki.foraDoPacote), true);
     check("e com o aceite importa, marcada como não oficial", r4f.status === 201 && r4f.corpo.data.signature_official === false, j(r4f.corpo).slice(0, 300));
 
+    // ------------------------------------------------------------------ 4b
+    console.log("\n4b. a regra da Secretaria da Fazenda olha só o CN, e só de pessoa jurídica");
+    for (const id of userIds) await resetLoginRateLimit("emporio-nfe", id);
+    const rOrgao = await importar(tk.dono, notaCpf(2020, pki.fazendaSoNoOrgao));
+    check("e-CNPJ com Secretaria e Fazenda só em O= e OU= (CN comum) não assina nota de CPF: NFE_CERTIFICADO_OUTRO", erroDe(rOrgao, 422, "NFE_CERTIFICADO_OUTRO", "file"), j(rOrgao.corpo));
+    const rCpfSefaz = await importar(tk.dono, notaCpf(2021, pki.cpfComSefazNoCn));
+    check("e-CPF com SEFAZ no CN não é a Secretaria (e o CPF não é o do emitente): NFE_CERTIFICADO_OUTRO", erroDe(rCpfSefaz, 422, "NFE_CERTIFICADO_OUTRO", "file"), j(rCpfSefaz.corpo));
+    const rSefazOk = await importar(tk.dono, notaCpf(2022, pki.sefaz));
+    check("o caso válido (e-CNPJ da Secretaria, CN com SECRETARIA e FAZENDA) segue passando", rSefazOk.status === 201 && rSefazOk.corpo.data.signature_official === true, j(rSefazOk.corpo).slice(0, 300));
+    const { certificadoDaSefaz } = await import("@/lib/emporio/nfe/certificado");
+    const { X509Certificate } = await import("node:crypto");
+    check("certificadoDaSefaz: só o CN do titular, com CNPJ", certificadoDaSefaz(new X509Certificate(pki.sefaz.certPem)) && !certificadoDaSefaz(new X509Certificate(pki.fazendaSoNoOrgao.certPem)) && !certificadoDaSefaz(new X509Certificate(pki.cpfComSefazNoCn.certPem)));
+
+    console.log("\n4c. o nome de quem assinou: titular sem CN e CN muito longo");
+    const rSemCn = await importar(tk.dono, nota(2023, pki.semCn));
+    check("titular sem CN: o subject inteiro em uma linha", erroDe(rSemCn, 422, "NFE_ASSINATURA_NAO_OFICIAL") && rSemCn.corpo.error.details?.emissor === "O=Titular Sem CN de Teste" && rSemCn.corpo.error.message.includes("assinado por O=Titular Sem CN de Teste,"), j(rSemCn.corpo));
+    const completo = new X509Certificate(pki.cnLongo.certPem).subject.split("\n").join(", ");
+    check("o subject longo tem mais de 120 caracteres (preparo)", completo.length > 120, String(completo.length));
+    const rLongo = await importar(tk.dono, nota(2024, pki.cnLongo));
+    const emissorLongo = String(rLongo.corpo.error?.details?.emissor);
+    check("subject longo sem CN: cortado em 120 com reticências, na mensagem também", erroDe(rLongo, 422, "NFE_ASSINATURA_NAO_OFICIAL") && emissorLongo.length === 120 && emissorLongo.endsWith("…") && completo.startsWith(emissorLongo.slice(0, 119)) && rLongo.corpo.error.message.includes(emissorLongo) && !rLongo.corpo.error.message.includes(completo), `${emissorLongo.length}: ${emissorLongo}`);
+    const rLongoOk = await importar(tk.dono, nota(2024, pki.cnLongo), true);
+    const histLongo = await P.emporioAuditLog.findFirst({ where: { tenant_id: t.id, target_id: rLongoOk.corpo.data?.id } });
+    check("aceito: signature_issuer com 120 e o Histórico cita o nome cortado", rLongoOk.status === 201 && rLongoOk.corpo.data.signature_issuer === emissorLongo && String(histLongo?.summary).includes(emissorLongo) && !String(histLongo?.summary).includes(completo), j(rLongoOk.corpo).slice(0, 300));
+
     // ------------------------------------------------------------------ 5
     console.log("\n5. lista e detalhe");
     const lista = await chamar(tk.dono, R.lista, "GET", "emporio/received-invoices");

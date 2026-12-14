@@ -189,8 +189,18 @@ export type Pki = {
   cpfEmitente: Folha;
   /** e-CPF válido de outro CPF */
   cpfOutro: Folha;
-  /** certificado válido do titular "SECRETARIA DA FAZENDA", sem CPF nem CNPJ de produtor (nota avulsa) */
+  /** e-CNPJ válido (CNPJ da Secretaria, no otherName) com o CN "SECRETARIA DA FAZENDA DO ESTADO DE TESTE" (nota avulsa) */
   sefaz: Folha;
+  /** e-CNPJ válido de empresa comum: CN comum, mas O= e OU= com "Secretaria" e "Fazenda" */
+  fazendaSoNoOrgao: Folha;
+  /** e-CPF válido do `cpfOutro` com "SEFAZ" no CN (sem CNPJ: não é pessoa jurídica) */
+  cpfComSefazNoCn: Folha;
+  /** fora do pacote, titular sem CN (só O=) */
+  semCn: Folha;
+  /** fora do pacote, sem CN e com o subject de mais de 120 caracteres em uma linha */
+  cnLongo: Folha;
+  /** o subject de `cnLongo` em uma linha, sem corte */
+  cnLongoTexto: string;
   /** o `issuer` da folha do emitente (o que lerNfe devolve em certificado_emissor) */
   emissorIntermediaria: string;
 };
@@ -234,13 +244,15 @@ function emitir(
   fim: string,
   /** chave já existente a reaproveitar (renovação de certificado com a mesma chave) */
   chaveExistente?: string,
+  /** campos do titular antes do CN (ex. `O=Empresa`); `cn` vazio emite um certificado sem CN */
+  dnExtra: string[] = [],
 ): { certPem: string; keyPem: string; certPath: string; keyPath: string } {
   const keyPath = chaveExistente ?? path.join(ca.dir, `${nome}.key`);
   const csr = path.join(ca.dir, `${nome}.csr`);
   const certPath = path.join(ca.dir, `${nome}.pem`);
   if (!chaveExistente) novaChave(keyPath);
   const reqCfg = path.join(ca.dir, `${nome}-req.cnf`);
-  writeFileSync(reqCfg, ["[req]", "distinguished_name=dn", "prompt=no", "[dn]", `CN=${cn}`, ""].join("\n"));
+  writeFileSync(reqCfg, ["[req]", "distinguished_name=dn", "prompt=no", "[dn]", ...dnExtra, ...(cn ? [`CN=${cn}`] : []), ""].join("\n"));
   openssl(["req", "-new", "-key", keyPath, "-config", reqCfg, "-out", csr]);
   const caCfg = path.join(ca.dir, `${nome}-ca.cnf`);
   writeFileSync(
@@ -260,7 +272,9 @@ function emitir(
       "unique_subject=no",
       "preserve=yes",
       "[pol]",
-      "commonName=supplied",
+      "commonName=optional",
+      "organizationName=optional",
+      "organizationalUnitName=optional",
       "[ext]",
       ...ext,
       "",
@@ -330,15 +344,30 @@ export function criarPkiDeTeste(
 
   const cpfEmitenteFolha = folhaCpf(inter, "cpfemit", cpfEmitente, `PRODUTOR DE TESTE:${cpfEmitente}`);
   const cpfOutroFolha = folhaCpf(inter, "cpfoutro", cpfOutro, `OUTRO PRODUTOR DE TESTE:${cpfOutro}`);
-  const sefazEmitida = emitir(inter, "sefaz", "SECRETARIA DA FAZENDA DO ESTADO DE TESTE", ["basicConstraints=CA:FALSE", "keyUsage=digitalSignature,nonRepudiation"], "20250101000000Z", "20350101000000Z");
-  const sefaz: Folha = { certPem: sefazEmitida.certPem, keyPem: sefazEmitida.keyPem, cnpj: "" };
+  const extCnpj = (cnpj: string) => ["basicConstraints=CA:FALSE", "keyUsage=digitalSignature,nonRepudiation", `subjectAltName=otherName:2.16.76.1.3.3;PRINTABLESTRING:${cnpj}`];
+  const cnpjSefaz = cnpjDeTeste("44556677");
+  const sefazEmitida = emitir(inter, "sefaz", "SECRETARIA DA FAZENDA DO ESTADO DE TESTE", extCnpj(cnpjSefaz), "20250101000000Z", "20350101000000Z");
+  const sefaz: Folha = { certPem: sefazEmitida.certPem, keyPem: sefazEmitida.keyPem, cnpj: cnpjSefaz };
+  const cnpjComum = cnpjDeTeste("22334455");
+  const orgao = emitir(inter, "fazendaorgao", "EMPRESA COMUM DE TESTE LTDA", extCnpj(cnpjComum), "20250101000000Z", "20350101000000Z", undefined, ["O=Secretaria da Fazenda Boa Vista", "OU=Secretaria Rural"]);
+  const fazendaSoNoOrgao: Folha = { certPem: orgao.certPem, keyPem: orgao.keyPem, cnpj: cnpjComum };
+  const cpfSefazNoCn = emitir(inter, "cpfsefaz", `PRODUTOR SEFAZ TESTE:${cpfOutro}`, ["basicConstraints=CA:FALSE", "keyUsage=digitalSignature,nonRepudiation", `subjectAltName=otherName:2.16.76.1.3.1;PRINTABLESTRING:01011980${cpfOutro}`], "20250101000000Z", "20350101000000Z");
+  const cpfComSefazNoCn: Folha = { certPem: cpfSefazNoCn.certPem, keyPem: cpfSefazNoCn.keyPem, cnpj: cpfOutro };
+  const extSimples = ["basicConstraints=CA:FALSE", "keyUsage=digitalSignature,nonRepudiation"];
+  const semCnEmitida = emitir(externa, "semcn", "", extSimples, "20250101000000Z", "20350101000000Z", undefined, ["O=Titular Sem CN de Teste"]);
+  const semCn: Folha = { certPem: semCnEmitida.certPem, keyPem: semCnEmitida.keyPem, cnpj: "" };
+  // O CN do X.520 passa de 64 caracteres só com campo extra: sem CN, o nome longo vem do subject inteiro.
+  const camposLongos = [`O=${"A".repeat(60)}`, `OU=${"B".repeat(60)}`, `OU=${"C".repeat(60)}`];
+  const cnLongoTexto = camposLongos.join(", ");
+  const longoEmitida = emitir(externa, "cnlongo", "", extSimples, "20250101000000Z", "20350101000000Z", undefined, camposLongos);
+  const cnLongo: Folha = { certPem: longoEmitida.certPem, keyPem: longoEmitida.keyPem, cnpj: "" };
 
   const interPem = readFileSync(inter.certPath, "utf8");
   const emissorIntermediaria = execFileSync("openssl", ["x509", "-in", inter.certPath, "-noout", "-subject", "-nameopt", "RFC2253"], { stdio: "pipe" })
     .toString()
     .replace(/^subject=\s*/, "")
     .trim();
-  return { dir, raizPem: readFileSync(raiz.certPath, "utf8"), intermediariaPem: interPem, emitente, vencida, outraEmpresa, foraDoPacote, otherNameVence, otherNameIlegivel, cpfEmitente: cpfEmitenteFolha, cpfOutro: cpfOutroFolha, sefaz, emissorIntermediaria };
+  return { dir, raizPem: readFileSync(raiz.certPath, "utf8"), intermediariaPem: interPem, emitente, vencida, outraEmpresa, foraDoPacote, otherNameVence, otherNameIlegivel, cpfEmitente: cpfEmitenteFolha, cpfOutro: cpfOutroFolha, sefaz, fazendaSoNoOrgao, cpfComSefazNoCn, semCn, cnLongo, cnLongoTexto, emissorIntermediaria };
 }
 
 /**

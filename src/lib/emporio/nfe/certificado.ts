@@ -138,16 +138,23 @@ export function cpfDoCertificado(cert: X509Certificate): string | null {
 
 /**
  * Nota avulsa (emitente CPF) é assinada pela Secretaria da Fazenda do estado, não pelo produtor. Regra
- * escolhida: o titular do certificado (que já fechou cadeia na ICP-Brasil) tem "SECRETARIA" e "FAZENDA",
- * ou a sigla "SEFAZ", sem diferenciar maiúscula nem acento.
+ * escolhida: o certificado (que já fechou cadeia na ICP-Brasil) é de pessoa jurídica (tem CNPJ) e o CN do
+ * titular, só o CN (O= e OU= não contam), tem "SECRETARIA" e "FAZENDA", ou a palavra "SEFAZ", sem diferenciar
+ * maiúscula nem acento.
  */
 export function certificadoDaSefaz(cert: X509Certificate): boolean {
-  const titular = cert.subject
+  if (cnpjDoCertificado(cert) === null) return false;
+  const cn = /^CN=(.+)$/m.exec(cert.subject)?.[1];
+  if (!cn) return false;
+  const titular = cn
     .toUpperCase()
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "");
   return (titular.includes("SECRETARIA") && titular.includes("FAZENDA")) || /\bSEFAZ\b/.test(titular);
 }
+
+const MAX_NOME = 120;
+const cortar = (s: string) => (s.length > MAX_NOME ? `${s.slice(0, MAX_NOME - 1)}…` : s);
 
 // ---------------------------------------------------------------------------
 // Cadeia
@@ -217,7 +224,7 @@ export function conferirCertificado(
   const cadeias = montarCadeias(folha, pacote, []);
   if (cadeias.length === 0) {
     // Quem assinou é o TITULAR do certificado (o CN do subject; sem CN, o subject inteiro em uma linha), não a AC.
-    const emissor = /^CN=(.+)$/m.exec(folha.subject)?.[1].trim() || folha.subject.split("\n").join(", ");
+    const emissor = cortar(/^CN=(.+)$/m.exec(folha.subject)?.[1].trim() || folha.subject.split("\n").join(", "));
     if (aceitarNaoOficial) return ok({ emissor, oficial: false });
     return fail(
       "NFE_ASSINATURA_NAO_OFICIAL",
