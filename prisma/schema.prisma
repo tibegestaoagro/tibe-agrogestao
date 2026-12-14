@@ -639,6 +639,8 @@ model Tenant {
   emporio_received_invoices             EmporioReceivedInvoice[]
   emporio_received_invoice_items        EmporioReceivedInvoiceItem[]
   emporio_received_invoice_installments EmporioReceivedInvoiceInstallment[]
+  emporio_received_invoice_entries      EmporioReceivedInvoiceEntry[]
+  emporio_supplier_item_links           EmporioSupplierItemLink[]
   emporio_purchase_items                EmporioPurchaseItem[]
   stock_limits                          StockLimit[]
   stock_transfers                       StockTransfer[]
@@ -788,6 +790,7 @@ model User {
   emporio_received_invoices_imported           EmporioReceivedInvoice[] @relation("EmporioReceivedInvoiceImportedBy")
   emporio_received_invoices_discarded          EmporioReceivedInvoice[] @relation("EmporioReceivedInvoiceDiscardedBy")
   emporio_received_invoices_signature_accepted EmporioReceivedInvoice[] @relation("EmporioReceivedInvoiceSignatureAcceptedBy")
+  emporio_received_invoices_launched           EmporioReceivedInvoice[] @relation("EmporioReceivedInvoiceLaunchedBy")
   emporio_credit_releases                      EmporioCreditRelease[]
   emporio_credit_agreements                    EmporioCreditAgreement[]
   emporio_payment_requests                     EmporioPaymentRequest[]
@@ -913,6 +916,7 @@ model Establishment {
   transfers_in              StockTransfer[]                     @relation("TransferDestination")
   productions               ProductionEntry[]
   payment_method_links      EmporioPaymentMethodEstablishment[]
+  received_invoices         EmporioReceivedInvoice[]
 
   @@unique([tenant_id, name])
   @@index([tenant_id])
@@ -1005,19 +1009,21 @@ model EmporioProduct {
   created_at         DateTime  @default(now())
   updated_at         DateTime  @updatedAt
 
-  tenant             Tenant                @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  product            Product               @relation(fields: [product_id], references: [id], onDelete: Restrict)
-  presentations      ProductPresentation[]
-  purchase_items     EmporioPurchaseItem[]
-  stock_limits       StockLimit[]
-  transfer_items     StockTransferItem[]
-  composition        Composition?
-  used_in            CompositionItem[]
-  productions        ProductionEntry[]
-  sale_items         EmporioSaleItem[]
-  quote_items        EmporioQuoteItem[]
-  rules_as_product   VariableExpenseRule[] @relation("RuleProduct")
-  rules_as_packaging VariableExpenseRule[] @relation("RulePackaging")
+  tenant                 Tenant                       @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  product                Product                      @relation(fields: [product_id], references: [id], onDelete: Restrict)
+  presentations          ProductPresentation[]
+  purchase_items         EmporioPurchaseItem[]
+  stock_limits           StockLimit[]
+  transfer_items         StockTransferItem[]
+  composition            Composition?
+  used_in                CompositionItem[]
+  productions            ProductionEntry[]
+  sale_items             EmporioSaleItem[]
+  quote_items            EmporioQuoteItem[]
+  rules_as_product       VariableExpenseRule[]        @relation("RuleProduct")
+  rules_as_packaging     VariableExpenseRule[]        @relation("RulePackaging")
+  received_invoice_items EmporioReceivedInvoiceItem[]
+  supplier_item_links    EmporioSupplierItemLink[]
 
   @@unique([tenant_id, internal_code])
   @@index([tenant_id])
@@ -1045,8 +1051,8 @@ model ProductPresentation {
   created_at         DateTime  @default(now())
   updated_at         DateTime  @updatedAt
 
-  tenant                 Tenant                @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  emporio_product        EmporioProduct        @relation(fields: [emporio_product_id], references: [id], onDelete: Cascade)
+  tenant                 Tenant                       @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  emporio_product        EmporioProduct               @relation(fields: [emporio_product_id], references: [id], onDelete: Cascade)
   prices                 PresentationPrice[]
   stock_movements        StockMovement[]
   purchase_items         EmporioPurchaseItem[]
@@ -1054,6 +1060,8 @@ model ProductPresentation {
   sale_items             EmporioSaleItem[]
   quote_items            EmporioQuoteItem[]
   variable_expense_rules VariableExpenseRule[]
+  received_invoice_items EmporioReceivedInvoiceItem[]
+  supplier_item_links    EmporioSupplierItemLink[]
 
   @@unique([emporio_product_id, name])
   @@index([tenant_id])
@@ -1108,11 +1116,12 @@ model EmporioPurchase {
   created_at         DateTime                    @default(now())
   updated_at         DateTime                    @updatedAt
 
-  tenant          Tenant                @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  establishment   Establishment         @relation(fields: [establishment_id], references: [id], onDelete: Restrict)
-  supplier        EmporioSupplier?      @relation(fields: [supplier_id], references: [id], onDelete: SetNull)
-  items           EmporioPurchaseItem[]
-  stock_movements StockMovement[]
+  tenant           Tenant                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  establishment    Establishment           @relation(fields: [establishment_id], references: [id], onDelete: Restrict)
+  supplier         EmporioSupplier?        @relation(fields: [supplier_id], references: [id], onDelete: SetNull)
+  items            EmporioPurchaseItem[]
+  stock_movements  StockMovement[]
+  received_invoice EmporioReceivedInvoice?
 
   @@unique([tenant_id, operation_key])
   @@index([tenant_id])
@@ -1189,6 +1198,11 @@ model EmporioReceivedInvoice {
   sha256                   String
   /// O XML como veio do fornecedor (Q489).
   xml                      String
+  /// B2: a loja que recebeu, a compra gerada, e quem lançou e quando.
+  establishment_id         String?
+  purchase_id              String?                      @unique
+  launched_at              DateTime?
+  launched_by_id           String?
   created_at               DateTime                     @default(now())
   updated_at               DateTime                     @updatedAt
 
@@ -1198,8 +1212,12 @@ model EmporioReceivedInvoice {
   discarded_by          User?                               @relation("EmporioReceivedInvoiceDiscardedBy", fields: [discarded_by_id], references: [id], onDelete: SetNull)
   imported_by           User                                @relation("EmporioReceivedInvoiceImportedBy", fields: [imported_by_id], references: [id], onDelete: Restrict)
   signature_accepted_by User?                               @relation("EmporioReceivedInvoiceSignatureAcceptedBy", fields: [signature_accepted_by_id], references: [id], onDelete: SetNull)
+  establishment         Establishment?                      @relation(fields: [establishment_id], references: [id], onDelete: NoAction)
+  purchase              EmporioPurchase?                    @relation(fields: [purchase_id], references: [id], onDelete: NoAction)
+  launched_by           User?                               @relation("EmporioReceivedInvoiceLaunchedBy", fields: [launched_by_id], references: [id], onDelete: SetNull)
   items                 EmporioReceivedInvoiceItem[]
   installments          EmporioReceivedInvoiceInstallment[]
+  entries               EmporioReceivedInvoiceEntry[]
 
   @@unique([tenant_id, access_key])
   @@index([tenant_id, status, issued_at])
@@ -1207,31 +1225,85 @@ model EmporioReceivedInvoice {
 }
 
 model EmporioReceivedInvoiceItem {
-  id            String  @id @default(cuid())
-  tenant_id     String
-  invoice_id    String
-  item_number   Int
-  supplier_code String
-  description   String
-  ean           String?
-  ncm           String?
-  cfop          String
-  unit          String
-  quantity      Decimal @db.Decimal(15, 4)
+  id                 String                         @id @default(cuid())
+  tenant_id          String
+  invoice_id         String
+  item_number        Int
+  supplier_code      String
+  description        String
+  ean                String?
+  ncm                String?
+  cfop               String
+  unit               String
+  quantity           Decimal                        @db.Decimal(15, 4)
   /// vUnCom: o leiaute da NF-e permite até 10 casas.
-  unit_price    Decimal @db.Decimal(21, 10)
-  amount        Decimal @db.Decimal(14, 2)
-  freight       Decimal @default(0) @db.Decimal(14, 2)
-  insurance     Decimal @default(0) @db.Decimal(14, 2)
-  discount      Decimal @default(0) @db.Decimal(14, 2)
-  other         Decimal @default(0) @db.Decimal(14, 2)
-  ipi           Decimal @default(0) @db.Decimal(14, 2)
-  icms_st       Decimal @default(0) @db.Decimal(14, 2)
+  unit_price         Decimal                        @db.Decimal(21, 10)
+  amount             Decimal                        @db.Decimal(14, 2)
+  freight            Decimal                        @default(0) @db.Decimal(14, 2)
+  insurance          Decimal                        @default(0) @db.Decimal(14, 2)
+  discount           Decimal                        @default(0) @db.Decimal(14, 2)
+  other              Decimal                        @default(0) @db.Decimal(14, 2)
+  ipi                Decimal                        @default(0) @db.Decimal(14, 2)
+  icms_st            Decimal                        @default(0) @db.Decimal(14, 2)
+  /// B2: o destino escolhido no lançamento, e a ligação do item.
+  destination        EmporioInvoiceItemDestination?
+  emporio_product_id String?
+  presentation_id    String?
+  cost_center_id     String?
 
-  tenant  Tenant                 @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  invoice EmporioReceivedInvoice @relation(fields: [invoice_id], references: [id], onDelete: Cascade)
+  tenant          Tenant                 @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  invoice         EmporioReceivedInvoice @relation(fields: [invoice_id], references: [id], onDelete: Cascade)
+  emporio_product EmporioProduct?        @relation(fields: [emporio_product_id], references: [id], onDelete: NoAction)
+  presentation    ProductPresentation?   @relation(fields: [presentation_id], references: [id], onDelete: NoAction)
+  cost_center     EmporioCostCenter?     @relation(fields: [cost_center_id], references: [id], onDelete: NoAction)
 
   @@unique([invoice_id, item_number])
+  @@index([tenant_id])
+}
+
+enum EmporioInvoiceItemDestination {
+  mercadoria
+  despesa
+  bonificacao
+}
+
+/// B2: a conta a pagar que a nota gerou (uma por parcela).
+model EmporioReceivedInvoiceEntry {
+  id                 String   @id @default(cuid())
+  tenant_id          String
+  invoice_id         String
+  financial_entry_id String   @unique
+  created_at         DateTime @default(now())
+
+  tenant          Tenant                 @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  invoice         EmporioReceivedInvoice @relation(fields: [invoice_id], references: [id], onDelete: Cascade)
+  financial_entry FinancialEntry         @relation(fields: [financial_entry_id], references: [id], onDelete: NoAction)
+
+  @@index([tenant_id])
+  @@index([invoice_id])
+}
+
+/// B2: o que o fornecedor chama de cada item (código dele) e para onde foi da última vez.
+model EmporioSupplierItemLink {
+  id                 String                        @id @default(cuid())
+  tenant_id          String
+  supplier_id        String
+  supplier_code      String
+  destination        EmporioInvoiceItemDestination
+  emporio_product_id String?
+  presentation_id    String?
+  cost_center_id     String?
+  updated_by_user_id String?
+  created_at         DateTime                      @default(now())
+  updated_at         DateTime                      @updatedAt
+
+  tenant          Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  supplier        EmporioSupplier      @relation(fields: [supplier_id], references: [id], onDelete: NoAction)
+  emporio_product EmporioProduct?      @relation(fields: [emporio_product_id], references: [id], onDelete: NoAction)
+  presentation    ProductPresentation? @relation(fields: [presentation_id], references: [id], onDelete: NoAction)
+  cost_center     EmporioCostCenter?   @relation(fields: [cost_center_id], references: [id], onDelete: NoAction)
+
+  @@unique([tenant_id, supplier_id, supplier_code])
   @@index([tenant_id])
 }
 
@@ -2367,13 +2439,15 @@ model EmporioCostCenter {
   created_at  DateTime                    @default(now())
   updated_at  DateTime                    @updatedAt
 
-  tenant            Tenant                            @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  parent            EmporioCostCenter?                @relation("CostCenterTree", fields: [parent_id], references: [id], onDelete: Restrict)
-  children          EmporioCostCenter[]               @relation("CostCenterTree")
-  classifications   EmporioCostCenterClassification[]
-  financial_entries FinancialEntry[]
-  fixed_templates   FixedExpenseTemplate[]
-  variable_rules    VariableExpenseRule[]
+  tenant                 Tenant                            @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  parent                 EmporioCostCenter?                @relation("CostCenterTree", fields: [parent_id], references: [id], onDelete: Restrict)
+  children               EmporioCostCenter[]               @relation("CostCenterTree")
+  classifications        EmporioCostCenterClassification[]
+  financial_entries      FinancialEntry[]
+  fixed_templates        FixedExpenseTemplate[]
+  variable_rules         VariableExpenseRule[]
+  received_invoice_items EmporioReceivedInvoiceItem[]
+  supplier_item_links    EmporioSupplierItemLink[]
 
   @@unique([tenant_id, code])
   @@unique([tenant_id, code_label])
@@ -3742,17 +3816,18 @@ model FinancialEntry {
   emporio_mirror_entry         FinancialEntry? @relation("FinancialEntryMirror", fields: [emporio_mirror_entry_id], references: [id], onDelete: Restrict)
   emporio_mirrored_by          FinancialEntry? @relation("FinancialEntryMirror")
 
-  emporio_cost_center EmporioCostCenter?      @relation(fields: [emporio_cost_center_id], references: [id], onDelete: Restrict)
-  tenant              Tenant                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  agreement           EmporioCreditAgreement? @relation(fields: [agreement_id], references: [id], onDelete: SetNull)
-  negotiation         Negotiation?            @relation(fields: [negotiation_id], references: [id], onDelete: SetNull)
-  created_by          User?                   @relation("FinancialEntryCreatedBy", fields: [created_by_user_id], references: [id], onDelete: SetNull)
-  updated_by          User?                   @relation("FinancialEntryUpdatedBy", fields: [updated_by_user_id], references: [id], onDelete: SetNull)
-  property            Property?               @relation(fields: [property_id], references: [id], onDelete: SetNull)
-  contact             Contact?                @relation(fields: [contact_id], references: [id], onDelete: SetNull)
-  emporio_customer    EmporioCustomer?        @relation(fields: [emporio_customer_id], references: [id], onDelete: SetNull)
-  emporio_supplier    EmporioSupplier?        @relation(fields: [emporio_supplier_id], references: [id], onDelete: SetNull)
-  establishment       Establishment?          @relation(fields: [establishment_id], references: [id], onDelete: SetNull)
+  emporio_cost_center    EmporioCostCenter?           @relation(fields: [emporio_cost_center_id], references: [id], onDelete: Restrict)
+  tenant                 Tenant                       @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  agreement              EmporioCreditAgreement?      @relation(fields: [agreement_id], references: [id], onDelete: SetNull)
+  negotiation            Negotiation?                 @relation(fields: [negotiation_id], references: [id], onDelete: SetNull)
+  created_by             User?                        @relation("FinancialEntryCreatedBy", fields: [created_by_user_id], references: [id], onDelete: SetNull)
+  updated_by             User?                        @relation("FinancialEntryUpdatedBy", fields: [updated_by_user_id], references: [id], onDelete: SetNull)
+  property               Property?                    @relation(fields: [property_id], references: [id], onDelete: SetNull)
+  contact                Contact?                     @relation(fields: [contact_id], references: [id], onDelete: SetNull)
+  emporio_customer       EmporioCustomer?             @relation(fields: [emporio_customer_id], references: [id], onDelete: SetNull)
+  emporio_supplier       EmporioSupplier?             @relation(fields: [emporio_supplier_id], references: [id], onDelete: SetNull)
+  establishment          Establishment?               @relation(fields: [establishment_id], references: [id], onDelete: SetNull)
+  received_invoice_entry EmporioReceivedInvoiceEntry?
 
   /// O livro-razão do rebanho aponta para cá (`HerdMovement.financial_entry_id`).
   herd_movements HerdMovement[]
@@ -5014,8 +5089,8 @@ model EmporioSupplier {
   created_at         DateTime            @default(now())
   updated_at         DateTime            @updatedAt
 
-  tenant            Tenant                   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  property          Property?                @relation(fields: [property_id], references: [id], onDelete: SetNull)
+  tenant            Tenant                    @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  property          Property?                 @relation(fields: [property_id], references: [id], onDelete: SetNull)
   purchases         EmporioPurchase[]
   financial_entries FinancialEntry[]
   checks            EmporioCheck[]
@@ -5023,6 +5098,7 @@ model EmporioSupplier {
   charge_rules      EmporioChargeRule[]
   fixed_expenses    FixedExpenseTemplate[]
   received_invoices EmporioReceivedInvoice[]
+  item_links        EmporioSupplierItemLink[]
 
   @@unique([tenant_id, document])
   @@unique([tenant_id, property_id])
