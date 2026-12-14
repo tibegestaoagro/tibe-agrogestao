@@ -127,6 +127,12 @@ export type OpcoesDePrecificacao = {
   /** A autorização assinada do gestor (`discount_authorization`). */
   authorization?: unknown;
   original?: OriginalNaPrecificacao | null;
+  /**
+   * Os ids de embalagem que a venda ou o orçamento
+   * em edição já tinham: valem mesmo que o produto virasse insumo ou a embalagem, só para compra.
+   * Item novo de insumo ou de embalagem só para compra é recusado.
+   */
+  manter?: Set<string>;
 };
 
 /**
@@ -211,6 +217,14 @@ export async function precificarItens(
     const ap = produto.presentations.find((x) => x.id === it.presentation_id);
     if (!ap || ap.archived_at) {
       return fail("VALIDATION_ERROR", `Escolha uma apresentação ativa de "${nome}".`, 422, "items");
+    }
+    // Insumo e embalagem só para compra não se vendem, salvo o item que a venda ou o orçamento em edição já tinha.
+    const mantido = !!opts.manter && (opts.manter.has(ap.id));
+    if (!mantido) {
+      if (produto.is_supply) return fail("VALIDATION_ERROR", `${nome} é insumo e não se vende.`, 422, "items");
+      if (ap.purchase_only) {
+        return fail("VALIDATION_ERROR", `A embalagem ${ap.name} de ${nome} é só para compra e não se vende.`, 422, "items");
+      }
     }
     if (!numero(it.quantity) || arred3(it.quantity) <= 0) {
       return fail("VALIDATION_ERROR", `A quantidade de "${nome}" deve ser maior que zero.`, 422, "items");

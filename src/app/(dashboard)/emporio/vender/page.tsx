@@ -66,9 +66,6 @@ export default async function VenderPage({
     }
   }
 
-  const catalogo =
-    podeVender && lojas.length > 0 ? await carregarCatalogoDeVenda(db, lojas.map((l) => l.id)) : null;
-
   // Quem pode ser o vendedor, por loja: a lista nasce no servidor (a regra é uma só, em `vendedoresDaLoja`).
   const vendedoresPorLoja: Record<string, { id: string; name: string }[]> = {};
   if (podeVender) {
@@ -134,6 +131,15 @@ export default async function VenderPage({
       edicao = { venda, cliente };
     }
   }
+
+  // Na edição da venda ou do orçamento, as embalagens que já estavam nela ficam no catálogo, mesmo que
+  // o produto tenha virado insumo depois (o servidor as aceita pela mesma razão).
+  const manter = new Set<string>([
+    ...(edicao?.venda.items ?? []).map((i) => i.presentation_id),
+    ...(refazer?.tipo === "editar" ? refazer.orcamento.items.map((i) => i.presentation_id) : []),
+  ]);
+  const catalogo =
+    podeVender && lojas.length > 0 ? await carregarCatalogoDeVenda(db, lojas.map((l) => l.id), { manter }) : null;
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">

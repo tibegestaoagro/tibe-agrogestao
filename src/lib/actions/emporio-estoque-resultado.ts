@@ -76,7 +76,7 @@ export async function produtosSemVendas(
     where: {
       establishment_id: { in: lojaIds },
       price: { not: null },
-      presentation: { archived_at: null, emporio_product: { archived_at: null } },
+      presentation: { archived_at: null, purchase_only: false, emporio_product: { archived_at: null, is_supply: false } },
     },
     select: {
       establishment_id: true,

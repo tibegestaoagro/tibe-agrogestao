@@ -13,12 +13,18 @@ import type { PrecosVenda, ProdutoVenda } from "./venda-estado";
 export async function carregarCatalogoDeVenda(
   db: TenantPrismaClient,
   lojaIds: string[],
+  /** Embalagens da venda ou do orçamento em edição: ficam, com o produto, mesmo sendo insumo ou só para compra. */
+  opts: { manter?: Set<string> } = {},
 ): Promise<{ produtos: ProdutoVenda[]; precos: PrecosVenda; consumidorFinal: { id: string; name: string } }> {
   // Conta nova ainda não tem o cliente fixo: garante antes de oferecê-lo.
   const consumidorFinal = await garantirConsumidorFinal(db);
+  const manter = [...(opts.manter ?? [])];
   const [linhas, tabela] = await Promise.all([
     db.emporioProduct.findMany({
-      where: { archived_at: null },
+      where: {
+        archived_at: null,
+        OR: [{ is_supply: false }, { presentations: { some: { id: { in: manter } } } }],
+      },
       select: {
         id: true,
         base_unit: true,
@@ -26,7 +32,10 @@ export async function carregarCatalogoDeVenda(
         internal_code: true,
         product: { select: { name: true, brand: true } },
         presentations: {
-          where: { archived_at: null },
+          where: {
+            archived_at: null,
+            OR: [{ purchase_only: false }, { id: { in: manter } }],
+          },
           select: { id: true, name: true, base_qty: true, is_sealed_package: true, barcode: true },
           orderBy: { name: "asc" },
         },

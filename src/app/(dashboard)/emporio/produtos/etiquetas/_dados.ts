@@ -43,7 +43,8 @@ export async function itensDeEtiqueta(
   const apresentacoes = await db.productPresentation.findMany({
     where: {
       archived_at: null,
-      emporio_product: { archived_at: null },
+      purchase_only: false,
+      emporio_product: { archived_at: null, is_supply: false },
       ...(ids ? { id: { in: ids } } : {}),
     },
     select: {

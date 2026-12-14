@@ -1200,6 +1200,8 @@ async function prepararVenda(
     original?: OriginalNaPrecificacao | null;
     /** A edição: o desconto no total da original, que o corpo sem `order_discount_amount` mantém (em centavos). */
     orderDiscountHerdadoCent?: number | null;
+    /** A edição: as embalagens que a venda já tinha, aceitas mesmo se viraram insumo ou só para compra. */
+    manter?: Set<string>;
   } = {},
 ): Promise<ActionResult<Preparada>> {
   const neg = await exigir(db, ator, "vendedor_da_loja", "vender");
@@ -1315,6 +1317,7 @@ async function prepararVenda(
       orderDiscountHerdadoCent: opts.orderDiscountHerdadoCent ?? null,
       authorization: input.discount_authorization,
       original: opts.original ?? null,
+      manter: opts.manter,
     },
   );
   if (!precificados.ok) return precificados;
@@ -2658,6 +2661,7 @@ export async function editarVendaAction(
       substituindo: id,
       original,
       orderDiscountHerdadoCent: centavos(decToNum(origem?.order_discount_amount) ?? 0),
+      manter: new Set((origem?.items ?? []).map((i) => i.presentation_id)),
       franqueadoAtual: antiga.franchisee_id,
       contasPixAtuais: (
         await db.emporioSalePayment.findMany({

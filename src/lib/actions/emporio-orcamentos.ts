@@ -561,6 +561,8 @@ async function prepararCorpo(
   input: OrcamentoCorpo,
   /** Na edição, o franqueado que o orçamento já tinha: aceito mesmo arquivado. */
   franqueadoAtual: string | null = null,
+  /** Na edição, as embalagens que o orçamento já tinha: aceitas mesmo se viraram insumo ou só para compra. */
+  manter?: Set<string>,
 ) {
   const lojaExtra = await db.establishment.findFirst({
     where: { id: loja.id },
@@ -621,6 +623,7 @@ async function prepararCorpo(
       // O orçamento regrava o estado inteiro: sem desconto no total no corpo, vale zero.
       orderDiscountAmount: input.order_discount_amount ?? null,
       authorization: input.discount_authorization,
+      manter,
     },
   );
   if (!precificados.ok) return precificados;
@@ -806,7 +809,7 @@ export async function editarOrcamentoAction(
   if (!loja.ok) return loja;
   // Q326: sem `freight_amount` no corpo, o frete que o orçamento já tinha continua.
   const corpo: OrcamentoCorpo = input.freight_amount === undefined ? { ...input, freight_amount: antes.freight_amount } : input;
-  const prep = await prepararCorpo(db, ator, loja.data, corpo, antes.franchisee_id);
+  const prep = await prepararCorpo(db, ator, loja.data, corpo, antes.franchisee_id, new Set(antes.items.map((i) => i.presentation_id)));
   if (!prep.ok) return prep;
   const { vendedor, cliente, entrega, p, notes, franquia, frete } = prep.data;
 
