@@ -28,10 +28,18 @@ function diaMesEmBrasilia(iso: string): string {
   );
 }
 
-const TEXTO_COM_AGENDADOS = "Soma o que já está lançado com data futura e as parcelas do cartão que ainda vão cair.";
+const TEXTO_COM_AGENDADOS =
+  "Soma o que já está lançado com data futura e as parcelas do cartão que ainda vão cair. As linhas aparecem no fim do extrato, depois de Daqui para frente.";
 
-/** "Cartão: 3 parcelas" (singular para 1), a linha do dia na seção Agendados. */
-const textoDoCartao = (n: number) => `Cartão: ${n} ${n === 1 ? "parcela" : "parcelas"}`;
+export const FAIXA_DAQUI_PARA_FRENTE = "Daqui para frente";
+export const ROTULO_AGENDADO = "Agendado";
+
+/** "Cartão: 3 parcelas" (singular para 1), a linha do dia entre os agendados. */
+export const textoDoCartao = (n: number) => `Cartão: ${n} ${n === 1 ? "parcela" : "parcelas"}`;
+
+/** O resumo do que fica depois do fim do período: "Mais 3 agendados depois de 31/12". */
+export const textoDoDepois = (n: number, apos: string) =>
+  `Mais ${n} ${n === 1 ? "agendado" : "agendados"} depois de ${dataBr(apos).slice(0, 5)}`;
 
 const ROTULO_DO_LUGAR = { gaveta: "Gaveta", gerencia: "Com a gerência", conta: "Conta" } as const;
 
@@ -178,11 +186,8 @@ export function ExtratoDoLugar({
 }) {
   const ehConta = extrato.place.kind === "conta";
   const comCarimbo = ehConta && podeCarimbar;
-  // Os movimentos futuros e as parcelas do cartão por dia, na ordem de data (no mesmo dia, o movimento vem antes).
-  const agendadosJuntos = [
-    ...extrato.scheduled.map((linha) => ({ tipo: "movimento" as const, data: linha.occurred_on.slice(0, 10), linha })),
-    ...extrato.scheduled_card.map((cartao) => ({ tipo: "cartao" as const, data: cartao.date, cartao })),
-  ].sort((a, b) => (a.data === b.data ? (a.tipo === b.tipo ? 0 : a.tipo === "movimento" ? -1 : 1) : a.data < b.data ? -1 : 1));
+  // Lote e Conferência só existem com carimbo; o resto (Data, O quê, Loja, Valor, Saldo) é fixo.
+  const colunas = comCarimbo ? 7 : 5;
   return (
     <div className="space-y-3">
       <p className="text-sm text-texto-secundario">
@@ -232,7 +237,7 @@ export function ExtratoDoLugar({
         </p>
       )}
       {comCarimbo && extrato.lines.some((l) => l.kind === "movimento") && <CarimboLoteBarra />}
-      {extrato.lines.length === 0 ? (
+      {extrato.lines.length === 0 && extrato.projected.length === 0 ? (
         <EmptyState titulo="Nada neste período">
           {origemFiltrada !== ""
             ? "Nenhuma linha desse grupo entre as datas escolhidas."
@@ -247,6 +252,7 @@ export function ExtratoDoLugar({
               <TableHead>O quê</TableHead>
               <TableHead>Loja</TableHead>
               <TableHead>Valor</TableHead>
+              <TableHead>Saldo</TableHead>
               {comCarimbo && (
                 <TableHead>
                   <span className="inline-flex items-center gap-2">
@@ -297,6 +303,11 @@ export function ExtratoDoLugar({
                       </span>
                     )}
                   </TableCell>
+                  <TableCell
+                    className={l.running_balance !== undefined && l.running_balance < 0 ? "text-perigo-tinta" : "text-texto"}
+                  >
+                    {l.running_balance === undefined ? "-" : reaisBr(l.running_balance)}
+                  </TableCell>
                   {comCarimbo && (
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-2">
@@ -315,64 +326,76 @@ export function ExtratoDoLugar({
                 </TableRow>
               );
             })}
-          </TableBody>
-        </Table>
-      )}
-      {ehConta && agendadosJuntos.length > 0 && (
-        <section className="space-y-2">
-          <h3 className="text-base font-semibold text-texto">Agendados</h3>
-          <p className="text-sm text-texto-secundario">
-            Baixas e parcelas do cartão agendadas, as que ficam fora do saldo e entram sozinhas quando o dia chega.
-          </p>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Data</TableHead>
-                <TableHead>O quê</TableHead>
-                <TableHead>Valor</TableHead>
-                {comCarimbo && <TableHead>Ações</TableHead>}
+            {extrato.projected.length > 0 && (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={colunas} className="py-2 text-xs font-semibold uppercase tracking-wide text-texto-discreto">
+                  {FAIXA_DAQUI_PARA_FRENTE}
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {agendadosJuntos.map((item) => {
-                if (item.tipo === "cartao") {
-                  const c = item.cartao;
-                  return (
-                    <TableRow key={`agendado-cartao-${c.date}`}>
-                      <TableCell>{dataBr(c.date)}</TableCell>
-                      <TableCell className="text-sm">{textoDoCartao(c.count)}</TableCell>
-                      <TableCell className="text-sucesso-tinta">+ {reaisBr(c.amount)}</TableCell>
-                      {comCarimbo && <TableCell />}
-                    </TableRow>
-                  );
-                }
-                const l = item.linha;
-                const entrada = l.direction === "entrada";
+            )}
+            {extrato.projected.map((p, i) => {
+              if (p.kind === "depois") {
                 return (
-                  <TableRow key={`agendado-${l.id}`}>
-                    <TableCell>{dataBr(l.occurred_on)}</TableCell>
-                    <TableCell className="text-sm">
-                      {l.counterparty ? `${l.description} · ${l.counterparty}` : l.description}
-                      {l.establishment_name && (
-                        <span className="block text-xs text-texto-secundario">{l.establishment_name}</span>
-                      )}
+                  <TableRow key={`projetado-depois-${i}`}>
+                    {comCarimbo && <TableCell />}
+                    <TableCell />
+                    <TableCell className="text-sm text-texto-secundario">{textoDoDepois(p.count, p.after)}</TableCell>
+                    <TableCell />
+                    <TableCell className={p.amount >= 0 ? "text-sucesso-tinta" : "text-perigo-tinta"}>
+                      {p.amount >= 0 ? "+" : "-"} {reaisBr(Math.abs(p.amount))}
                     </TableCell>
-                    <TableCell className={entrada ? "text-sucesso-tinta" : "text-perigo-tinta"}>
-                      {entrada ? "+" : "-"} {reaisBr(l.amount)}
-                    </TableCell>
-                    {comCarimbo && (
-                      <TableCell>
-                        {l.kind === "movimento" && l.origin === "venda" && !l.reconciled_at && (
-                          <CorrigirDataBotao id={l.id} diaAtual={l.occurred_on} />
-                        )}
-                      </TableCell>
-                    )}
+                    <TableCell className="text-texto-secundario">{reaisBr(p.running_balance)}</TableCell>
+                    {comCarimbo && <TableCell />}
                   </TableRow>
                 );
-              })}
-            </TableBody>
-          </Table>
-        </section>
+              }
+              if (p.kind === "cartao") {
+                return (
+                  <TableRow key={`projetado-cartao-${p.date}`}>
+                    {comCarimbo && <TableCell />}
+                    <TableCell>{dataBr(p.date)}</TableCell>
+                    <TableCell className="text-sm">
+                      {textoDoCartao(p.count)}
+                      <Badge variant="gray" className="ml-2">
+                        {ROTULO_AGENDADO}
+                      </Badge>
+                    </TableCell>
+                    <TableCell />
+                    <TableCell className="text-sucesso-tinta">+ {reaisBr(p.amount)}</TableCell>
+                    <TableCell className="text-texto-secundario">{reaisBr(p.running_balance)}</TableCell>
+                    {comCarimbo && <TableCell />}
+                  </TableRow>
+                );
+              }
+              const l = p.line;
+              const entrada = l.direction === "entrada";
+              return (
+                <TableRow key={`projetado-${l.id}`}>
+                  {comCarimbo && <TableCell />}
+                  <TableCell>{dataBr(l.occurred_on)}</TableCell>
+                  <TableCell className="text-sm">
+                    {l.counterparty ? `${l.description} · ${l.counterparty}` : l.description}
+                    <Badge variant="gray" className="ml-2">
+                      {ROTULO_AGENDADO}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>{l.establishment_name ?? "-"}</TableCell>
+                  <TableCell className={entrada ? "text-sucesso-tinta" : "text-perigo-tinta"}>
+                    {entrada ? "+" : "-"} {reaisBr(l.amount)}
+                  </TableCell>
+                  <TableCell className="text-texto-secundario">{reaisBr(p.running_balance)}</TableCell>
+                  {comCarimbo && (
+                    <TableCell>
+                      {l.kind === "movimento" && l.origin === "venda" && !l.reconciled_at && (
+                        <CorrigirDataBotao id={l.id} diaAtual={l.occurred_on} />
+                      )}
+                    </TableCell>
+                  )}
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
     </div>
   );

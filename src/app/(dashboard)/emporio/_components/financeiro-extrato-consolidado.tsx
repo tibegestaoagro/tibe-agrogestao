@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Label } from "@/components/ui/label";
+import { FAIXA_DAQUI_PARA_FRENTE, ROTULO_AGENDADO, textoDoCartao, textoDoDepois } from "./financeiro-extrato";
 import {
   Table,
   TableHeader,
@@ -109,7 +110,12 @@ export function ExtratoConsolidado({ extrato }: { extrato: ExtratoConsolidadoVie
         A transferência entre dois lugares deste extrato aparece nas duas pontas, como interna, e fica fora das entradas
         e saídas: o saldo de cada lugar continua certo e o do conjunto não muda.
       </p>
-      {extrato.lines.length === 0 ? (
+      {extrato.balance_with_scheduled !== null && (
+        <p className="text-sm text-texto-secundario">
+          Com agendados: <strong className="text-texto">{reaisBr(extrato.balance_with_scheduled)}</strong>
+        </p>
+      )}
+      {extrato.lines.length === 0 && extrato.projected.length === 0 ? (
         <EmptyState titulo="Nada neste período">Sem movimentos nem parcelas de cartão entre as datas escolhidas.</EmptyState>
       ) : (
         <Table>
@@ -172,38 +178,69 @@ export function ExtratoConsolidado({ extrato }: { extrato: ExtratoConsolidadoVie
                 </TableRow>
               );
             })}
-          </TableBody>
-        </Table>
-      )}
-      {extrato.scheduled.length > 0 && (
-        <section className="space-y-2">
-          <h3 className="text-base font-semibold text-texto">Agendados</h3>
-          <p className="text-sm text-texto-secundario">
-            Baixas com data depois de hoje, nas contas. Ficam fora do saldo e entram sozinhas quando o dia chega.
-          </p>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Data</TableHead>
-                <TableHead>Lugar</TableHead>
-                <TableHead>O quê</TableHead>
-                <TableHead>Valor</TableHead>
+            {extrato.projected.length > 0 && (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={6} className="py-2 text-xs font-semibold uppercase tracking-wide text-texto-discreto">
+                  {FAIXA_DAQUI_PARA_FRENTE}
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {extrato.scheduled.map((l) => (
-                <TableRow key={`agendado-${l.id}`}>
+            )}
+            {extrato.projected.map((p, i) => {
+              if (p.kind === "depois") {
+                return (
+                  <TableRow key={`projetado-depois-${i}`}>
+                    <TableCell />
+                    <TableCell className="text-sm">Todas as contas</TableCell>
+                    <TableCell className="text-sm text-texto-secundario">{textoDoDepois(p.count, p.after)}</TableCell>
+                    <TableCell />
+                    <TableCell className={p.amount >= 0 ? "text-sucesso-tinta" : "text-perigo-tinta"}>
+                      {p.amount >= 0 ? "+" : "-"} {reaisBr(Math.abs(p.amount))}
+                    </TableCell>
+                    <TableCell className="text-texto-secundario">{reaisBr(p.running_balance)}</TableCell>
+                  </TableRow>
+                );
+              }
+              if (p.kind === "cartao") {
+                return (
+                  <TableRow key={`projetado-cartao-${p.place.id}-${p.date}`}>
+                    <TableCell>{dataBr(p.date)}</TableCell>
+                    <TableCell className="text-sm">{p.place.name}</TableCell>
+                    <TableCell className="text-sm">
+                      {textoDoCartao(p.count)}
+                      <Badge variant="gray" className="ml-2">
+                        {ROTULO_AGENDADO}
+                      </Badge>
+                    </TableCell>
+                    <TableCell />
+                    <TableCell className="text-sucesso-tinta">+ {reaisBr(p.amount)}</TableCell>
+                    <TableCell className="text-texto-secundario">{reaisBr(p.running_balance)}</TableCell>
+                  </TableRow>
+                );
+              }
+              const l = p.line;
+              return (
+                <TableRow key={`projetado-${l.place.id}-${l.kind}-${l.id}`}>
                   <TableCell>{dataBr(l.occurred_on)}</TableCell>
                   <TableCell className="text-sm">{l.place.name}</TableCell>
-                  <TableCell className="text-sm">{l.description}</TableCell>
+                  <TableCell className="text-sm">
+                    {l.description}
+                    <Badge variant="gray" className="ml-2">
+                      {ROTULO_AGENDADO}
+                    </Badge>
+                    {l.establishment_name && (
+                      <span className="block text-xs text-texto-secundario">{l.establishment_name}</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-sm">{l.counterparty ? l.counterparty.name : "-"}</TableCell>
                   <TableCell className={l.direction === "entrada" ? "text-sucesso-tinta" : "text-perigo-tinta"}>
                     {l.direction === "entrada" ? "+" : "-"} {reaisBr(l.amount)}
                   </TableCell>
+                  <TableCell className="text-texto-secundario">{reaisBr(p.running_balance)}</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </section>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
     </div>
   );
