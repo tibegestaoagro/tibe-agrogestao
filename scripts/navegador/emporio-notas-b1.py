@@ -8,6 +8,9 @@
 #   5. descarta sem motivo (recusa embaixo do campo), com motivo (Descartada) e volta para pendente
 #   6. filtros da lista: situacao e data digitada
 #   7. Vendedor: sem o item no menu, a pagina manda para /emporio, sem o link em Compras
+#   8. (passo 7) XML de assinatura nao oficial (tipo FSist): aviso embaixo do campo, "Aceitar mesmo assim" com
+#      confirmacao sobre o painel (foco, Escape, Aguarde...), selo na lista e no detalhe, faixa com quem assinou e quem
+#      aceitou; alterada depois de assinada nao oferece o aceite; nota emitida por CPF; Vendedor com o aceite leva 403
 #
 # cenario: scripts/_cenario-emporio-notas-b1.ts
 # sessao: fin nb1-fin@teste.local
@@ -257,6 +260,154 @@ sem_link = not js("Array.from(document.querySelectorAll('main a')).some(a => (a.
 print("   Vendedor em /emporio/compras: " + ("abriu a tela de Compras" if caminho_compras == "/emporio/compras" else "foi levado para " + str(caminho_compras)))
 confere("Vendedor: ou abriu /emporio/compras sem o link Notas recebidas, ou foi levado para /emporio", (caminho_compras == "/emporio/compras" and sem_link) or caminho_compras == "/emporio", caminho_compras)
 confere("a API recusa o Vendedor (403)", status_api("/api/v1/emporio/received-invoices") == 403, status_api("/api/v1/emporio/received-invoices"))
+
+# --- 7 ---------------------------------------------------------------------------------
+TITULO_CONFIRMA = "Aceitar nota com assinatura não oficial?"
+AVISO_ACEITE = "Se você confia neste arquivo, pode aceitar mesmo assim."
+
+
+def confirma_aberta():
+    return bool(js("Array.from(document.querySelectorAll('[role=dialog]')).some(d => d.innerText.includes(" + repr(TITULO_CONFIRMA) + "))"))
+
+
+def painel_do_arquivo_aberto():
+    """O painel lateral do import (o dialogo que NAO e a confirmacao)."""
+    return bool(js("Array.from(document.querySelectorAll('[role=dialog]')).some(d => !d.innerText.includes(" + repr(TITULO_CONFIRMA) + ") && d.innerText.includes('Importar XML da nota'))"))
+
+
+def botao_aceitar_no_painel():
+    """O botao Aceitar mesmo assim do painel (o gatilho), nao o da confirmacao."""
+    return bool(js("Array.from(document.querySelectorAll('[role=dialog]')).filter(d => !d.innerText.includes(" + repr(TITULO_CONFIRMA) + ")).some(d => Array.from(d.querySelectorAll('button')).some(b => b.innerText.trim() === 'Aceitar mesmo assim'))"))
+
+
+def clicar_aceitar_no_painel():
+    return bool(js("(() => { const d = Array.from(document.querySelectorAll('[role=dialog]')).filter(x => !x.innerText.includes(" + repr(TITULO_CONFIRMA) + ")); for (const p of d) { const b = Array.from(p.querySelectorAll('button')).find(x => x.innerText.trim() === 'Aceitar mesmo assim'); if (b) { b.click(); return true; } } return false; })()"))
+
+
+def clicar_confirmar_na_confirmacao():
+    return bool(js("(() => { const d = Array.from(document.querySelectorAll('[role=dialog]')).find(x => x.innerText.includes(" + repr(TITULO_CONFIRMA) + ")); if (!d) return false; const b = Array.from(d.querySelectorAll('button')).find(x => x.innerText.trim() === 'Aceitar mesmo assim' || x.innerText.trim() === 'Aguarde...'); if (!b) return false; b.click(); return true; })()"))
+
+
+def foco_na_confirmacao():
+    return bool(js("(() => { const a = document.activeElement; const d = a && a.closest('[role=dialog]'); return !!d && d.innerText.includes(" + repr(TITULO_CONFIRMA) + "); })()"))
+
+
+def apertar_escape():
+    cdp("Input.dispatchKeyEvent", type="rawKeyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
+    cdp("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape", windowsVirtualKeyCode=27)
+    time.sleep(1.0)
+
+
+def selo_visivel():
+    """O selo da nota nao oficial tem fundo proprio, diferente do fundo de quem o envolve (nao some)."""
+    return js("(() => { const els = Array.from(document.querySelectorAll('main span, main div')).filter(e => e.children.length === 0 && e.innerText.trim() === 'Assinatura não oficial'); const e = els[0]; if (!e) return 'SEM SELO'; const cs = getComputedStyle(e); let p = e.parentElement, fundo = 'rgba(0, 0, 0, 0)'; while (p) { const f = getComputedStyle(p).backgroundColor; if (f !== 'rgba(0, 0, 0, 0)') { fundo = f; break; } p = p.parentElement; } return JSON.stringify({ bg: cs.backgroundColor, fundo: fundo, cor: cs.color, borda: cs.borderTopColor + ' ' + cs.borderTopWidth }); })()")
+
+
+passo("7. Assinatura nao oficial (XML do tipo FSist): aviso, aceite com confirmacao, selo, faixa; nota por CPF")
+entrar("fin")
+ir("/emporio/compras/notas")
+confere("o painel Importar XML abre (7)", abrir_painel_importar(), "")
+erro = enviar_arquivo("nota-nao-oficial.xml")
+confere("a nao oficial recusa embaixo do campo, citando quem assinou (o titular)", "EMPRESA DE TESTE" in erro, erro)
+confere("a recusa nao cita a autoridade (AC) como se fosse quem assinou", "AC Fora do Pacote" not in erro, erro)
+confere("o foco foi para o campo do arquivo na recusa", esperar(lambda: foco_no_campo("Arquivo XML da nota"), 10), "")
+confere("o bloco do aceite aparece com o botao Aceitar mesmo assim", AVISO_ACEITE in painel() and botao_aceitar_no_painel(), painel()[:400])
+confere("a recusa nao veio para o rodape do painel (so uma vez no painel)", painel().count("EMPRESA DE TESTE") == 1, painel()[:500])
+
+# Confirmacao aberta de dentro do painel lateral: camadas, foco e Escape.
+confere("clicar em Aceitar mesmo assim abre a confirmacao", bool(clicar_aceitar_no_painel()) and bool(esperar(confirma_aberta, 10)), "")
+confere("o painel lateral continua aberto por baixo da confirmacao", painel_do_arquivo_aberto(), "")
+confere("o foco foi para dentro da confirmacao", bool(esperar(foco_na_confirmacao, 5)), js("document.activeElement && (document.activeElement.tagName + '|' + document.activeElement.innerText)"))
+camadas = js("(() => { const d = Array.from(document.querySelectorAll('[role=dialog]')).find(x => x.innerText.includes(" + repr(TITULO_CONFIRMA) + ")); const s = Array.from(document.querySelectorAll('[role=dialog]')).find(x => x !== d); const z = e => parseInt(getComputedStyle(e).zIndex) || 0; return JSON.stringify({ confirma: z(d), painel: s ? z(s) : null }); })()")
+print("   z-index: " + str(camadas))
+confere("a confirmacao esta numa camada acima do painel", bool(camadas) and (lambda o: o["painel"] is not None and o["confirma"] > o["painel"])(__import__("json").loads(camadas)), camadas)
+apertar_escape()
+confere("Escape fecha SO a confirmacao", (not confirma_aberta()) and painel_do_arquivo_aberto(), "confirma=" + str(confirma_aberta()) + " painel=" + str(painel_do_arquivo_aberto()))
+confere("depois do Escape o aviso e o botao seguem no painel", botao_aceitar_no_painel() and "EMPRESA DE TESTE" in painel(), painel()[:300])
+
+# Aceita de verdade, com a resposta atrasada 4 s para ver o Aguarde...
+confere("reabre a confirmacao", bool(clicar_aceitar_no_painel()) and bool(esperar(confirma_aberta, 10)), "")
+js("(() => { if (!window.__f0) { window.__f0 = window.fetch; } window.fetch = (u, o) => (String(u).includes('received-invoices') && o && o.method === 'POST') ? new Promise(r => setTimeout(r, 4000)).then(() => window.__f0(u, o)) : window.__f0(u, o); })()")
+confere("clica em confirmar", bool(clicar_confirmar_na_confirmacao()), "")
+time.sleep(1.2)
+rotulo_durante = js("(() => { const d = Array.from(document.querySelectorAll('[role=dialog]')).find(x => x.innerText.includes(" + repr(TITULO_CONFIRMA) + ")); return d ? Array.from(d.querySelectorAll('button')).map(b => b.innerText.trim() + (b.disabled ? '(desabilitado)' : '')).join(' / ') : 'SEM CONFIRMACAO'; })()")
+confere("durante a resposta: Aguarde... e os botoes desabilitados", "Aguarde..." in rotulo_durante and rotulo_durante.count("(desabilitado)") == 2, rotulo_durante)
+apertar_escape()
+confere("Escape durante o envio nao fecha a confirmacao", confirma_aberta(), "")
+confere("a nota entra e cai no detalhe", bool(esperar(lambda: id_da_nota() and tem("Duplicatas") or (id_da_nota() and tem("Pendente")), 90)), caminho())
+ID_NAO_OFICIAL = id_da_nota()
+confere("o aceite fechou tudo (nenhum dialogo aberto)", not painel_aberto(), painel()[:200])
+t = pagina()
+confere("o detalhe tem o selo Assinatura nao oficial", "Assinatura não oficial" in t, t[:300])
+confere("a faixa diz que entrou sem a assinatura original, quem assinou e quem aceitou", "sem a assinatura original" in t and "EMPRESA DE TESTE" in t and "NB1 Financeiro" in t, t[:600])
+sv = selo_visivel()
+try:
+    o = __import__("json").loads(sv)
+    confere("selo do detalhe: fundo diferente do fundo de quem o envolve", o["bg"] != o["fundo"] and o["bg"] != "rgba(0, 0, 0, 0)", sv)
+except Exception:
+    confere("selo do detalhe legivel", False, sv)
+faixa_bg = js("(() => { const p = Array.from(document.querySelectorAll('main p')).find(e => e.innerText.includes('sem a assinatura original')); if (!p) return 'SEM FAIXA'; const a = getComputedStyle(p).backgroundColor; let q = p.parentElement, f = 'rgba(0, 0, 0, 0)'; while (q) { const c = getComputedStyle(q).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)') { f = c; break; } q = q.parentElement; } return a + ' sobre ' + f; })()")
+confere("a faixa tem fundo diferente do da pagina", bool(faixa_bg) and faixa_bg.split(" sobre ")[0] != faixa_bg.split(" sobre ")[-1], faixa_bg)
+
+ir("/emporio/compras/notas")
+linha = js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.includes('4400')); return tr ? tr.innerText.replace(/\\u00a0/g, ' ') : ''; })()")
+confere("a lista mostra o selo na linha da nota 4400", "Assinatura não oficial" in linha, linha)
+linha_boa = js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.includes('4321')); return tr ? tr.innerText : ''; })()")
+confere("a nota oficial (4321) nao tem o selo", linha_boa != "" and "Assinatura não oficial" not in linha_boa, linha_boa)
+print("   selo na lista: " + str(selo_visivel()))
+
+# Alterada depois de assinada: o aceite nao e oferecido.
+abrir_painel_importar()
+erro = enviar_arquivo("nota-nao-oficial-alterada.xml")
+confere("a nao oficial ALTERADA recusa pela assinatura, sem oferecer o aceite", erro == FRASE_ASSINATURA and not botao_aceitar_no_painel(), erro)
+# A mesma nota de novo: oferece o aceite, e com ele o servidor diz que ja foi recebida.
+erro = enviar_arquivo("nota-nao-oficial.xml")
+confere("a nao oficial repetida oferece o aceite (a recusa da cadeia vem antes da repetida)", botao_aceitar_no_painel(), erro)
+clicar_aceitar_no_painel()
+esperar(confirma_aberta, 10)
+clicar_confirmar_na_confirmacao()
+esperar(lambda: erro_do_campo("Arquivo XML da nota").startswith("Esta nota já foi recebida"), 40)
+erro = erro_do_campo("Arquivo XML da nota")
+confere("com o aceite, a repetida diz Esta nota ja foi recebida e mostra Abrir a nota", erro.startswith("Esta nota já foi recebida") and bool(js("Array.from(document.querySelectorAll('[role=dialog] a')).some(a => a.innerText.trim() === 'Abrir a nota' && a.getAttribute('href') === '/emporio/compras/notas/" + ID_NAO_OFICIAL + "')")), erro)
+confere("a confirmacao fechou e o painel segue aberto", (not confirma_aberta()) and painel_do_arquivo_aberto(), "")
+confere("depois da nova recusa o botao do aceite sumiu", not botao_aceitar_no_painel(), painel()[:300])
+# Trocar o arquivo apaga o aceite oferecido.
+erro = enviar_arquivo("nota-nao-oficial.xml")
+tinha = botao_aceitar_no_painel()
+escolher_arquivo("nota-alterada.xml")
+confere("trocar o arquivo some com o botao do aceite", tinha is False or not botao_aceitar_no_painel(), "")
+
+# Nota emitida por CPF (produtor rural), com e-CPF.
+js("(() => { const b = Array.from(document.querySelectorAll('[role=dialog] button')).find(x => /fechar|close/i.test((x.getAttribute('aria-label') || '') + x.innerText)); if (b) b.click(); })()")
+esperar(lambda: not painel_aberto(), 10)
+ir("/emporio/compras/notas")
+abrir_painel_importar()
+erro = enviar_arquivo("nota-cpf.xml")
+confere("a nota por CPF nao recusa", erro == "", erro)
+confere("cai no detalhe da nota por CPF", bool(esperar(lambda: id_da_nota() and id_da_nota() != ID_NAO_OFICIAL and tem("Produtor Rural Ficticio NB1"), 90)), caminho())
+t = pagina()
+confere("o detalhe mostra o produtor e o CPF formatado", "Produtor Rural Ficticio NB1" in t and "123.456.789-09" in t, t[:500])
+confere("a nota por CPF e oficial: sem selo nem faixa", "Assinatura não oficial" not in t and "sem a assinatura original" not in t, t[:300])
+confere("a nota por CPF esta Pendente com o item e o total", "Pendente" in t and "Milho de teste NB1 produtor" in t and "R$ 30,00" in t, t[:500])
+
+# Vendedor: o aceite nao passa pela API (permissao antes de tudo).
+entrar("vend")
+ir("/emporio")
+r = api("POST", "/api/v1/emporio/received-invoices", {"file_name": "x.xml", "content": "<a/>", "aceitar_assinatura_nao_oficial": True})
+confere("Vendedor com o aceite: 403", r and r.get("status") == 403, r)
+
+# Tema: o projeto so tem :root. Com o navegador pedindo escuro, os tokens do aviso nao mudam.
+entrar("fin")
+ir("/emporio/compras/notas/" + ID_NAO_OFICIAL)
+claro = js("(() => { const s = getComputedStyle(document.documentElement); return s.getPropertyValue('--atencao-suave').trim() + ' ' + s.getPropertyValue('--atencao-tinta').trim() + ' ' + s.getPropertyValue('--superficie').trim(); })()")
+cdp("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": "dark"}])
+time.sleep(1.0)
+escuro = js("(() => { const s = getComputedStyle(document.documentElement); return s.getPropertyValue('--atencao-suave').trim() + ' ' + s.getPropertyValue('--atencao-tinta').trim() + ' ' + s.getPropertyValue('--superficie').trim(); })()")
+cdp("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": "light"}])
+cdp("Emulation.setEmulatedMedia", media="")
+print("   tokens claro : " + str(claro))
+print("   tokens escuro: " + str(escuro))
+print("   (NAO VALIDADO: o projeto nao tem tema escuro em globals.css, so :root; se os tokens acima forem iguais, nao ha o que ver)")
 
 # O cenario instala o pacote de teste na raiz do repo e cria conta nova: limpar o que ele deixou.
 passo("Fim. Limpa o cenario (libera os emails e remove o pacote de teste)")

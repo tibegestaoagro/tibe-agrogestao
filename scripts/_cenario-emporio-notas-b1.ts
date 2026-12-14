@@ -6,7 +6,7 @@ import { prisma, prismaForTenant } from "@/lib/prisma";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { exigirBancoLocal } from "./_banco-local";
 import { vincularTodas } from "./_emporio-papel";
-import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDeTeste, instalarPkiDeTeste, montarNfeXml } from "./_nfe-de-teste";
+import { assinarCom, cnpjDeTeste, cpfDeTeste, criarPkiDeTeste, desinstalarPkiDeTeste, instalarPkiDeTeste, montarNfeXml } from "./_nfe-de-teste";
 
 /**
  * Monta, no banco LOCAL, o cenario da Onda B1 do Emporio (notas recebidas pelo XML da NF-e) para o roteiro
@@ -111,7 +111,30 @@ async function main() {
     itens: [{ valor: 5000 }],
     assinar: assinarCom(pki.emitente),
   }).xml;
+  // Assinatura NAO oficial (certificado de autoridade fora do pacote, como o XML baixado do FSist): a recusa com aceite.
+  const naoOficial = montarNfeXml({
+    emitente: { cnpj: EMIT, nome: "Fornecedor Ficticio NB1 Ltda" },
+    destinatario: { cnpj: DEST },
+    numero: 4400,
+    itens: [{ valor: 7000, descricao: "Semente de teste NB1 nao oficial" }],
+    assinar: assinarCom(pki.foraDoPacote),
+  }).xml;
+  // O mesmo, com o valor trocado depois de assinado: o aceite nao salva (NFE_ASSINATURA).
+  const naoOficialAlterada = naoOficial.replace("<vProd>70.00</vProd>", "<vProd>1.00</vProd>");
+  if (naoOficialAlterada === naoOficial) throw new Error("a nota nao oficial alterada ficou igual");
+  // Nota emitida por CPF (produtor rural), com e-CPF do mesmo CPF.
+  const cpfDoProdutor = cpfDeTeste("123456789");
+  const porCpf = montarNfeXml({
+    emitente: { cpf: cpfDoProdutor, nome: "Produtor Rural Ficticio NB1" },
+    destinatario: { cnpj: DEST },
+    numero: 4401,
+    itens: [{ valor: 3000, descricao: "Milho de teste NB1 produtor" }],
+    assinar: assinarCom(pki.cpfEmitente),
+  }).xml;
   mkdirSync(PASTA_XML, { recursive: true });
+  writeFileSync(path.join(PASTA_XML, "nota-nao-oficial.xml"), naoOficial);
+  writeFileSync(path.join(PASTA_XML, "nota-nao-oficial-alterada.xml"), naoOficialAlterada);
+  writeFileSync(path.join(PASTA_XML, "nota-cpf.xml"), porCpf);
   writeFileSync(path.join(PASTA_XML, "nota-boa.xml"), boa);
   writeFileSync(path.join(PASTA_XML, "nota-alterada.xml"), alterada);
   writeFileSync(path.join(PASTA_XML, "nota-outro-cnpj.xml"), outroCnpj);
