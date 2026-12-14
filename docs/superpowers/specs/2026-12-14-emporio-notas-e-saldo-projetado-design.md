@@ -484,7 +484,8 @@ ROLLBACK antes do push.
 - Dizer quais insumos marcar além da etiqueta.
 - Dizer se compram de produtor rural com NF-e emitida por CPF (a B1 recusa).
   Respondido em 14/12: **sim** (Q497).
-- Mandar 1 XML real de compra de produtor rural emitida por CPF, fora do git.
+- ~~Mandar 1 XML real de compra de produtor rural emitida por CPF~~: não é
+  mais preciso (Q500).
 
 **Prova com XML real (14/12/2026).** Dois XML da Agromax, fora do git, em
 `docs/financeiro-emporio-14122026/xmls/`. O primeiro passou em todas as
@@ -506,6 +507,31 @@ mesmo CPF, ou o certificado da Secretaria da Fazenda na nota avulsa) espera
 um XML real de produtor rural. Entra na B1 antes do merge dela, junto com a
 Q496. A chave de acesso de emitente CPF traz o CPF nas posições do CNPJ,
 completado com zeros à esquerda.
+
+**Q499 (revê a Q496, decisão do usuário em 14/12, noite).** O XML cuja
+assinatura não fecha cadeia na ICP-Brasil (o do FSist) pode ser **aceito**
+por Dono, Gerente geral e Financeiro. São os mesmos papéis que já abrem as
+Notas recebidas (`pode(papel, "notas")`), então quem importa nota pode
+aceitar. Primeiro vem a recusa com o aviso claro da Q496, com um sinal de
+que pode ser aceita; a tela mostra "Aceitar mesmo assim", pede confirmação e
+reenvia com a marca de aceite. Só caem as travas do certificado (cadeia,
+validade na data e CNPJ do certificado). Continuam valendo: a assinatura tem
+de conferir com o certificado que veio no XML (o arquivo não pode ter sido
+mexido depois de assinado), o protocolo, a chave, os valores, o destinatário
+ser uma empresa da conta e a nota repetida. A nota aceita assim fica marcada
+("assinatura não oficial", com quem aceitou e o emissor do certificado), a
+marca aparece na lista e no detalhe, e o Histórico registra o aceite.
+Certificado ilegível continua recusado sem aceite ("Avise o suporte").
+
+**Q500 (revê a Q497, decisão do usuário em 14/12, noite).** A Agromax
+explicou que a nota de produtor rural costuma vir impressa junto com a
+mercadoria, às vezes por e-mail, e muitas vezes nem é nota fiscal, mas gera
+estoque. Esse caso já é coberto por Compras, Lançar compra. A B1 só aceita o
+XML emitido por CPF quando ele vier, sem esperar um XML real: a regra é a da
+Q497 (certificado e-CPF do próprio produtor, com o mesmo CPF, ou certificado
+da Secretaria da Fazenda na nota avulsa, os dois fechando cadeia na
+ICP-Brasil), provada com XML inventado na suíte. O fornecedor nasce com o
+CPF no documento. Quando a assinatura não fechar, vale a Q499.
 
 ## 11. Onda C: vendedor, comissão e crédito do franqueado
 
