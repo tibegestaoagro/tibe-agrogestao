@@ -9,6 +9,7 @@ import { Field } from "@/components/ui/field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiPost, apiPatch } from "@/lib/client-api";
+import { AjudaDaTela } from "./ajuda-da-tela";
 import {
   lerOpcional,
   paraCampo,
@@ -23,13 +24,17 @@ export type ApresentacaoParaForm = {
   base_qty: number;
   content_equivalent: number | null;
   is_sealed_package: boolean;
+  purchase_only?: boolean;
   barcode?: string | null;
 };
 
 /** O conteúdo do produto (Q123): quando existe, a apresentação é informada nele (Q125). */
 export type ConteudoDoProduto = { qty: number; unit: string };
 
-const ORDEM = ["name", "base_qty", "content_qty", "is_sealed_package", "barcode"] as const;
+const ORDEM = ["name", "base_qty", "content_qty", "is_sealed_package", "purchase_only", "barcode"] as const;
+
+const TEXTO_SO_COMPRA =
+  "Aparece em Compras e na entrada de nota. Não aparece no Vender, no orçamento nem nas etiquetas de preço.";
 type Campo = (typeof ORDEM)[number];
 
 /** Criar (sem `apresentacao`) e editar (com) no mesmo painel. */
@@ -56,6 +61,7 @@ export function ApresentacaoForm({
   const [qtd, setQtd] = useState(paraCampo(apresentacao?.base_qty));
   const [qtdConteudo, setQtdConteudo] = useState(paraCampo(apresentacao?.content_equivalent));
   const [fechada, setFechada] = useState(apresentacao?.is_sealed_package ?? false);
+  const [soCompra, setSoCompra] = useState(apresentacao?.purchase_only ?? false);
   const [codigo, setCodigo] = useState(apresentacao?.barcode ?? "");
   const [gerando, setGerando] = useState(false);
 
@@ -78,6 +84,7 @@ export function ApresentacaoForm({
     setQtd(paraCampo(apresentacao?.base_qty));
     setQtdConteudo(paraCampo(apresentacao?.content_equivalent));
     setFechada(apresentacao?.is_sealed_package ?? false);
+    setSoCompra(apresentacao?.purchase_only ?? false);
     setCodigo(apresentacao?.barcode ?? "");
     err.limparTudo();
   }
@@ -110,6 +117,7 @@ export function ApresentacaoForm({
       name: name.trim(),
       ...(conteudo ? { content_qty: q as number } : { base_qty: q as number }),
       is_sealed_package: fechada,
+      purchase_only: soCompra,
       // Vazio ao editar limpa o código (null); ao criar, sem código nenhum, o campo nem vai.
       ...(editando ? { barcode: codigo.trim() === "" ? null : codigo.trim() } : codigo.trim() !== "" ? { barcode: codigo.trim() } : {}),
     };
@@ -233,6 +241,28 @@ export function ApresentacaoForm({
             />
             É uma embalagem fechada (lacrada)
           </label>
+        )}
+      </Field>
+
+      <Field label="Só para compra" id={err.idDe("purchase_only")} error={err.erros.purchase_only}>
+        {({ id, ...aria }) => (
+          <div className="flex items-center gap-2 text-sm text-texto-secundario">
+            <label className="flex items-center gap-2">
+              <input
+                id={id}
+                {...aria}
+                type="checkbox"
+                checked={soCompra}
+                onChange={(e) => {
+                  setSoCompra(e.target.checked);
+                  err.limparCampo("purchase_only");
+                }}
+                className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
+              />
+              Só para compra
+            </label>
+            <AjudaDaTela rotulo="Sobre só para compra">{TEXTO_SO_COMPRA}</AjudaDaTela>
+          </div>
         )}
       </Field>
 

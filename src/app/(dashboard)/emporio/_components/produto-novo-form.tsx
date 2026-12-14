@@ -16,6 +16,7 @@ import { Field } from "@/components/ui/field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiPost } from "@/lib/client-api";
+import { AjudaDaTela } from "./ajuda-da-tela";
 import {
   lerOpcional,
   rotuloCustoBase,
@@ -46,12 +47,16 @@ const ORDEM_NOVO = [
   "content_qty",
   "content_unit",
   "reference_cost",
+  "is_supply",
   "brand",
   "manufacturer",
   "internal_code",
   "species",
 ] as const;
 type CampoNovo = (typeof ORDEM_NOVO)[number];
+
+export const TEXTO_INSUMO =
+  "Usado na produção ou no uso da loja. Não aparece no Vender, no orçamento nem nas etiquetas de preço.";
 
 /** Unidades do produto que nasce na loja. A saca e o fardo pedem conteúdo (Q123). */
 const UNIDADES_NOVO = ["quilograma", "litro", "metro", "unidade", "saca", "fardo"];
@@ -146,6 +151,7 @@ export function ProdutoNovoForm({
   const [especies, setEspecies] = useState<string[]>([]);
   const [maisDados, setMaisDados] = useState(false);
   const [custo, setCusto] = useState("");
+  const [insumo, setInsumo] = useState(false);
 
   const opcoesConteudo = CONTEUDO_UNIDADES_POR_BASE[base] ?? null;
   const conteudoObrigatorio = base === "saca" || base === "fardo";
@@ -165,6 +171,7 @@ export function ProdutoNovoForm({
     setEspecies([]);
     setMaisDados(false);
     setCusto("");
+    setInsumo(false);
     err.limparTudo();
   }
 
@@ -201,6 +208,7 @@ export function ProdutoNovoForm({
       internal_code: codigo.trim() || null,
       species: especies,
       reference_cost: c as number | null,
+      is_supply: insumo,
     });
     setLoading(false);
     if (!res.ok) {
@@ -373,6 +381,28 @@ export function ProdutoNovoForm({
               err.limparCampo("reference_cost");
             }}
           />
+        )}
+      </Field>
+
+      <Field label="Insumo" id={err.idDe("is_supply")} error={err.erros.is_supply}>
+        {({ id, ...aria }) => (
+          <div className="flex items-center gap-2 text-sm text-texto-secundario">
+            <label className="flex items-center gap-2">
+              <input
+                id={id}
+                {...aria}
+                type="checkbox"
+                checked={insumo}
+                onChange={(e) => {
+                  setInsumo(e.target.checked);
+                  err.limparCampo("is_supply");
+                }}
+                className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
+              />
+              Insumo: não se vende
+            </label>
+            <AjudaDaTela rotulo="Sobre insumo">{TEXTO_INSUMO}</AjudaDaTela>
+          </div>
         )}
       </Field>
 

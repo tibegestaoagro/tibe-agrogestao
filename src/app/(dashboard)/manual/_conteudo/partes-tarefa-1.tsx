@@ -230,6 +230,15 @@ export function ParteDeProdutos() {
             número ou letra e 2 dígitos no fim. Se for recusado, a frase é “CNPJ inválido. Confira os 14 caracteres.”
           </p>
         </Chamada>
+        <Chamada tipo="saiba">
+          <p>
+            Nem tudo o que a loja compra é vendido. Marque <strong>Insumo: não se vende</strong> no produto usado na
+            produção ou no uso da loja, e <strong>Só para compra</strong> na embalagem que só entra na compra. Exemplo:
+            a etiqueta 6181 vem na <strong>Caixa com 600</strong>, que você marca como só para compra, e é usada na
+            Composição da saca. A caixa aparece em Compras e na entrada de nota, e some do Vender, do orçamento e das
+            etiquetas de preço. A ficha do produto mostra a marca <strong>Insumo</strong> ou <strong>Só para compra</strong>.
+          </p>
+        </Chamada>
       </Tarefa>
 
       <Subtitulo>Saca fechada e granel</Subtitulo>

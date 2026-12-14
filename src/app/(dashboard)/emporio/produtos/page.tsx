@@ -211,6 +211,11 @@ export default async function ProdutosEmporioPage({
                   <Link href={`/emporio/produtos/${p.id}`} className="hover:underline">
                     {p.name}
                   </Link>
+                  {p.is_supply && (
+                    <Badge variant="gray" className="ml-2">
+                      Insumo
+                    </Badge>
+                  )}
                   {p.archived_at && (
                     <Badge variant="gray" className="ml-2">
                       Arquivado

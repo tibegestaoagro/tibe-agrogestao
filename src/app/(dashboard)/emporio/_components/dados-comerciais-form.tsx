@@ -17,7 +17,8 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiPatch } from "@/lib/client-api";
 import { lerOpcional, paraCampo, rotuloCustoBase } from "./formato";
-import { SeletorEspecies, type EspecieParaForm } from "./produto-novo-form";
+import { SeletorEspecies, TEXTO_INSUMO, type EspecieParaForm } from "./produto-novo-form";
+import { AjudaDaTela } from "./ajuda-da-tela";
 
 export type ProdutoParaForm = {
   id: string;
@@ -31,6 +32,7 @@ export type ProdutoParaForm = {
   track_sealed_efetivo: boolean;
   track_lot: boolean;
   track_expiry: boolean;
+  is_supply: boolean;
   expense_pct: number | null;
   profit_pct: number | null;
 };
@@ -44,6 +46,7 @@ const ORDEM = [
   "track_sealed",
   "track_lot",
   "track_expiry",
+  "is_supply",
   "expense_pct",
   "profit_pct",
 ] as const;
@@ -76,6 +79,7 @@ export function DadosComerciaisForm({
   const [lacrado, setLacrado] = useState<Tri>(paraTri(produto.track_sealed));
   const [lote, setLote] = useState(produto.track_lot);
   const [validade, setValidade] = useState(produto.track_expiry);
+  const [insumo, setInsumo] = useState(produto.is_supply);
   const [despesa, setDespesa] = useState(paraCampo(produto.expense_pct));
   const [lucro, setLucro] = useState(paraCampo(produto.profit_pct));
 
@@ -88,6 +92,7 @@ export function DadosComerciaisForm({
     setLacrado(paraTri(produto.track_sealed));
     setLote(produto.track_lot);
     setValidade(produto.track_expiry);
+    setInsumo(produto.is_supply);
     setDespesa(paraCampo(produto.expense_pct));
     setLucro(paraCampo(produto.profit_pct));
     err.limparTudo();
@@ -118,6 +123,7 @@ export function DadosComerciaisForm({
       track_sealed: deTri(lacrado),
       track_lot: lote,
       track_expiry: validade,
+      is_supply: insumo,
       // Operador não pode tocar nas exceções: nem enviar, para o servidor não recusar.
       ...(podeExcecao ? { expense_pct: d as number | null, profit_pct: l as number | null } : {}),
     });
@@ -291,6 +297,28 @@ export function DadosComerciaisForm({
             />
             Controlar por validade
           </label>
+        )}
+      </Field>
+
+      <Field label="Insumo" id={err.idDe("is_supply")} error={err.erros.is_supply}>
+        {({ id, ...aria }) => (
+          <div className="flex items-center gap-2 text-sm text-texto-secundario">
+            <label className="flex items-center gap-2">
+              <input
+                id={id}
+                {...aria}
+                type="checkbox"
+                checked={insumo}
+                onChange={(e) => {
+                  setInsumo(e.target.checked);
+                  err.limparCampo("is_supply");
+                }}
+                className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
+              />
+              Insumo: não se vende
+            </label>
+            <AjudaDaTela rotulo="Sobre insumo">{TEXTO_INSUMO}</AjudaDaTela>
+          </div>
         )}
       </Field>
 

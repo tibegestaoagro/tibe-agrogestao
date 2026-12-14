@@ -167,6 +167,11 @@ export default async function ProdutoEmporioPage({
       >
         {conteudo && <span>{nomeComConteudo(p.base_unit, conteudo.qty, conteudo.unit)}. </span>}
         {p.category_name}, vendido por {(UNIDADE_BASE_ROTULO[p.base_unit] ?? p.base_unit).toLowerCase()}
+        {p.is_supply && (
+          <Badge variant="gray" className="ml-2 align-middle">
+            Insumo
+          </Badge>
+        )}
         {p.archived_at && (
           <Badge variant="gray" className="ml-2 align-middle">
             Arquivado
@@ -253,7 +258,14 @@ export default async function ProdutoEmporioPage({
                       </span>
                     )}
                   </TableCell>
-                  <TableCell>{a.is_sealed_package ? "Fechada" : "Avulsa"}</TableCell>
+                  <TableCell>
+                    {a.is_sealed_package ? "Fechada" : "Avulsa"}
+                    {a.purchase_only && (
+                      <Badge variant="gray" className="ml-2">
+                        Só para compra
+                      </Badge>
+                    )}
+                  </TableCell>
                   {podeEscrever && (
                     <TableCell>
                       <div className="flex flex-wrap gap-2">
