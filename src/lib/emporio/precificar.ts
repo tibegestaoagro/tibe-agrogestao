@@ -2,7 +2,6 @@ import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
-import { vendedoresDaLoja } from "@/lib/emporio/vendedores";
 import { precoComDesconto, ratearDescontoNosItens, pctDoDesconto } from "@/lib/emporio/desconto";
 import { conferirAutorizacao, marcaDoPin } from "@/lib/emporio/autorizacao-desconto";
 import { podeAutorizarNaLoja } from "@/lib/emporio/autorizadores";
@@ -135,34 +134,50 @@ export type OpcoesDePrecificacao = {
   manter?: Set<string>;
 };
 
+export type VendedorResolvido = { seller_id: string | null; user_id: string | null; pct: number | null };
+
 /**
- * Quem vendeu (entrega 3, Q168, Q169). `herdado` (a troca, o orçamento faturado)
- * vale sem revalidar: a pessoa pode ter sido desativada depois. Sem pedido, quem
- * registra é o vendedor, exceto o Caixa, que precisa escolher.
+ * Onda C (Q491, Q492): quem vendeu, pelo cadastro `EmporioSeller`. Opcional em todos os papéis, inclusive o Caixa, e nunca
+ * junto com o franqueado (`comFranqueado`). `sellerId` vindo do corpo: texto é a escolha, `null` é "sem vendedor", ausente
+ * (`undefined`) vale o vendedor ligado a quem lança, se houver e se a venda não tem franqueado. O arquivado só passa se for o
+ * `herdado` (a troca, o orçamento faturado, a venda editada), que vale sem revalidar. O franqueado vence o herdado e o padrão,
+ * sem recusa; só o corpo com os dois explícitos é `SELLER_AND_FRANCHISEE`. `pct` é o percentual de hoje do cadastro: quem
+ * herda de uma venda já gravada troca por ele o gravado.
  */
 export async function resolverVendedor(
   db: TenantPrismaClient,
   ator: Ator,
-  lojaId: string,
-  sellerUserId?: unknown,
+  sellerId?: unknown,
   herdado?: string | null,
-): Promise<ActionResult<string>> {
-  if (herdado) return ok(herdado);
-  if (sellerUserId != null && typeof sellerUserId !== "string") {
-    return fail("INVALID_SELLER", "Escolha um vendedor desta loja.", 422, "seller_user_id");
+  comFranqueado = false,
+): Promise<ActionResult<VendedorResolvido>> {
+  const SEM_VENDEDOR: VendedorResolvido = { seller_id: null, user_id: null, pct: null };
+  if (sellerId != null && typeof sellerId !== "string") {
+    return fail("INVALID_SELLER", "Escolha um vendedor da lista.", 422, "seller_id");
   }
-  const pedido = typeof sellerUserId === "string" ? sellerUserId.trim() : "";
+  const pedido = typeof sellerId === "string" ? sellerId.trim() : "";
+  if (pedido && comFranqueado) {
+    return fail("SELLER_AND_FRANCHISEE", "Escolha o vendedor ou o franqueado, não os dois.", 422, "seller_id");
+  }
+  if (comFranqueado) return ok(SEM_VENDEDOR);
+  const campos = { id: true, user_id: true, commission_pct: true, archived_at: true } as const;
+  const daLinha = (v: { id: string; user_id: string | null; commission_pct: unknown }): VendedorResolvido => ({
+    seller_id: v.id,
+    user_id: v.user_id,
+    pct: decToNum(v.commission_pct),
+  });
+  if (herdado) {
+    const v = await db.emporioSeller.findFirst({ where: { id: herdado }, select: campos });
+    return ok(v ? daLinha(v) : SEM_VENDEDOR);
+  }
   if (pedido) {
-    const possiveis = await vendedoresDaLoja(db, lojaId);
-    if (!possiveis.some((u) => u.id === pedido)) {
-      return fail("INVALID_SELLER", "Escolha um vendedor desta loja.", 422, "seller_user_id");
-    }
-    return ok(pedido);
+    const v = await db.emporioSeller.findFirst({ where: { id: pedido }, select: campos });
+    if (!v || v.archived_at) return fail("INVALID_SELLER", "Escolha um vendedor da lista.", 422, "seller_id");
+    return ok(daLinha(v));
   }
-  if ((await papelDoEmporio(db, ator)).papel === "caixa") {
-    return fail("SELLER_REQUIRED", "Escolha o vendedor que atendeu.", 422, "seller_user_id");
-  }
-  return ok(ator.id);
+  if (sellerId === null) return ok(SEM_VENDEDOR);
+  const dele = await db.emporioSeller.findFirst({ where: { user_id: ator.id, archived_at: null }, select: campos });
+  return ok(dele ? daLinha(dele) : SEM_VENDEDOR);
 }
 
 /**

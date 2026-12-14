@@ -67,7 +67,8 @@ import {
   type RegraDiaUtil,
 } from "@/lib/emporio/cartao";
 import { somarDiasUteis } from "@/lib/emporio/dia-util";
-import { creditoDaDevolucaoCent, parteDoCreditoPorItemCent } from "@/lib/emporio/rateio-impresso";
+import { creditoDaDevolucaoCent, parteDoCreditoPorItemCent, rateioPorItemCent } from "@/lib/emporio/rateio-impresso";
+import { comissaoCent } from "@/lib/emporio/comissao";
 import {
   INCLUDE_PRODUTO,
   lacradoEfetivo,
@@ -147,7 +148,7 @@ const pedidoDeCaixa = (v: unknown): string | null => (typeof v === "string" && v
 
 /**
  * Q301, Q302, Q309: o franqueado e o crédito dele, comuns à venda e ao orçamento. O crédito é digitado
- * (nada é calculado) e cobrado a mais do cliente, como o frete. Sem crédito não há o que controlar: o
+ * (nada é calculado) e, desde a Q490, é custo da loja: não entra no que o cliente paga. Sem crédito não há o que controlar: o
  * franqueado grava nulo. Não grava nada. `FRANCHISEE_ARCHIVED` vale só para escolha nova: o franqueado
  * que já estava no documento (`jaNoDocumento`: a venda editada, o orçamento faturado ou editado) segue aceito.
  */
@@ -263,8 +264,10 @@ export type DevolucaoView = {
   refund_kind: string;
   /** O valor dos itens devolvidos. */
   amount: number;
-  /** Q379: a parte do crédito do franqueado que voltou com os itens. O cliente recebe `amount + franchisee_credit`. */
+  /** Q379: a parte do crédito do franqueado que voltou com os itens. O cliente recebe só `amount` (Q490). */
   franchisee_credit: number;
+  /** Q493: a parte da comissão do vendedor que voltou com os itens. */
+  seller_commission: number;
   returned_at: string;
   returned_by_user_id: string | null;
   reason: string | null;
@@ -285,19 +288,23 @@ export type VendaView = {
   sold_at: string;
   sold_by_user_id: string | null;
   sold_by_name: string | null;
-  /** Entrega 3: quem de fato vendeu (difere de `sold_by_user_id` quando o Caixa registra). */
+  /** O usuário do vendedor escolhido (nulo quando o vendedor não é de ninguém ou não há vendedor); `sold_by_user_id` é quem registrou. */
   seller_user_id: string | null;
+  /** Onda C: o cadastro do vendedor (nunca junto com o franqueado), o percentual e a comissão gravados na venda (Q493). */
+  seller_id: string | null;
   seller_name: string | null;
+  seller_commission_pct: number | null;
+  seller_commission: number;
   /** O turno de caixa em que a venda foi feita; nulo nas vendas anteriores aos turnos. */
   cash_session_id: string | null;
   net_amount: number;
   /** Frete cobrado do cliente: fora do faturamento (os itens), dentro do recibo e do que o cliente paga. */
   freight_amount: number;
-  /** Q301 a Q303: o franqueado e o crédito dele, cobrado a mais do cliente, fora do faturamento. Interno: nunca vai ao impresso do cliente. */
+  /** Q490: o franqueado e o crédito dele, que é custo da loja e não entra no que o cliente paga. Interno: nunca vai ao impresso do cliente. */
   franchisee_id: string | null;
   franchisee_name: string | null;
   franchisee_credit: number;
-  /** `net_amount + freight_amount + franchisee_credit`: o que o cliente paga. */
+  /** `net_amount + freight_amount`: o que o cliente paga. */
   total_amount: number;
   origin: OrigemDaVenda;
   /** A venda que esta substituiu (Q249), e a que a substituiu. */
@@ -337,8 +344,9 @@ const INCLUDE_VENDA = {
   establishment: { select: { name: true } },
   customer: { select: { name: true } },
   franchisee: { select: { name: true } },
+  seller: { select: { name: true } },
   quote: { select: { id: true, number: true } },
-  replaces: { select: { id: true, number: true } },
+  replaces:{ select: { id: true, number: true } },
   replaced_by: { select: { id: true, number: true } },
   items: {
     include: {
@@ -388,6 +396,7 @@ function viewDaDevolucao(r: VendaRow["returns"][number]): DevolucaoView {
     refund_kind: r.refund_kind,
     amount: decToNum(r.amount) ?? 0,
     franchisee_credit: decToNum(r.franchisee_credit) ?? 0,
+    seller_commission: decToNum(r.seller_commission) ?? 0,
     returned_at: r.returned_at.toISOString(),
     returned_by_user_id: r.returned_by_user_id,
     reason: r.reason,
@@ -417,7 +426,7 @@ async function montarVendas(db: TenantPrismaClient, linhas: VendaRow[]): Promise
   }
   const entradaPorVenda = new Map(entradas.map((e) => [e.related_id as string, e]));
   // Os nomes de quem registrou e de quem vendeu: uma consulta só, ativos ou não.
-  const idsDeUsuario = [...new Set(linhas.flatMap((l) => [l.sold_by_user_id, l.seller_user_id]).filter((x): x is string => !!x))];
+  const idsDeUsuario = [...new Set(linhas.flatMap((l) => [l.sold_by_user_id]).filter((x): x is string => !!x))];
   const usuarios =
     idsDeUsuario.length > 0 ? await db.user.findMany({ where: { id: { in: idsDeUsuario } }, select: { id: true, name: true } }) : [];
   const nomeDoUsuario = new Map(usuarios.map((u) => [u.id, u.name]));
@@ -473,16 +482,17 @@ async function montarVendas(db: TenantPrismaClient, linhas: VendaRow[]): Promise
       sold_by_user_id: s.sold_by_user_id,
       sold_by_name: s.sold_by_user_id ? (nomeDoUsuario.get(s.sold_by_user_id) ?? null) : null,
       seller_user_id: s.seller_user_id,
-      seller_name: s.seller_user_id ? (nomeDoUsuario.get(s.seller_user_id) ?? null) : null,
+      seller_id: s.seller_id,
+      seller_name: s.seller?.name ?? null,
+      seller_commission_pct: decToNum(s.seller_commission_pct),
+      seller_commission: decToNum(s.seller_commission) ?? 0,
       cash_session_id: s.cash_session_id,
       net_amount: decToNum(s.net_amount) ?? 0,
       freight_amount: decToNum(s.freight_amount) ?? 0,
       franchisee_id: s.franchisee_id,
       franchisee_name: s.franchisee?.name ?? null,
       franchisee_credit: decToNum(s.franchisee_credit) ?? 0,
-      total_amount: arred2(
-        (decToNum(s.net_amount) ?? 0) + (decToNum(s.freight_amount) ?? 0) + (decToNum(s.franchisee_credit) ?? 0),
-      ),
+      total_amount: arred2((decToNum(s.net_amount) ?? 0) + (decToNum(s.freight_amount) ?? 0)),
       origin: s.origin,
       replaces: s.replaces ? { id: s.replaces.id, number: s.replaces.number } : null,
       replaced_by: s.replaced_by ? { id: s.replaced_by.id, number: s.replaced_by.number } : null,
@@ -703,8 +713,11 @@ export type VenderInput = PedidoParaEntregaInput & {
   notes?: string | null;
   /** Entrega 2: o caixa do turno; sem ele vale a regra de `resolverTurno`. */
   cash_register_id?: string | null;
-  /** Entrega 3: quem vendeu. O Caixa é obrigado a informar; os outros papéis vendem em nome próprio. */
-  seller_user_id?: string | null;
+  /**
+   * Onda C: o vendedor (cadastro `EmporioSeller`), opcional e nunca junto com o franqueado. Ausente, vale o vendedor
+   * ligado a quem lança (se houver, e se a venda não tem franqueado); `null` é "sem vendedor".
+   */
+  seller_id?: string | null;
   /**
    * Entrega 4: o orçamento que esta venda fatura. O vendedor passa a ser o do
    * orçamento; dentro da validade, os itens dele têm a referência de
@@ -721,7 +734,7 @@ export type VenderInput = PedidoParaEntregaInput & {
   /** Q331, Q333: a autorização assinada do gestor, exigida só quando o desconto passa do limite da loja. */
   discount_authorization?: string | null;
   /**
-   * Q301: o franqueado e o crédito dele, digitados, cobrados a mais do cliente como o frete. Ausentes
+   * Q301: o franqueado e o crédito dele, digitados; o crédito é custo da loja (Q490), não soma ao que o cliente paga. Ausentes
    * (`undefined`) ao faturar um orçamento herdam os dele; `null` é "sem franqueado".
    */
   franchisee_id?: string | null;
@@ -927,7 +940,12 @@ type Preparada = {
   troca: number;
   notes: string | null;
   cash_register_id: string | null;
-  seller_user_id: string;
+  /** O vendedor (Q491): nulo sem vendedor. `seller_user_id` é o usuário dele, se for de alguém. */
+  seller_id: string | null;
+  seller_user_id: string | null;
+  /** Q493: o percentual de hoje (ou o gravado, na edição) e a comissão sobre `net`, gravados na venda. */
+  seller_commission_pct: number | null;
+  seller_commission: number;
   /** O orçamento faturado: a transação o marca, e recusa se outra venda chegou antes. */
   quote: { id: string; number: number } | null;
   /** As nove colunas do pedido para entrega, já resolvidas contra o cliente da venda. */
@@ -946,6 +964,7 @@ const QUOTE_ALREADY_INVOICED = (numeroDaVenda: number) =>
 
 type OrcamentoAFaturar = {
   quote: { id: string; number: number };
+  /** O vendedor (`EmporioSeller`) do orçamento; nulo sem vendedor. Vale sem revalidar, mesmo arquivado. */
   vendedor: string | null;
   /** Para `precificarItens`; nulo quando vencido (a venda segue a regra normal). */
   precificacao: OrcamentoNaPrecificacao | null;
@@ -981,7 +1000,7 @@ async function orcamentoAFaturar(
       id: true,
       number: true,
       establishment_id: true,
-      seller_user_id: true,
+      seller_id: true,
       customer_id: true,
       customer: { select: { name: true } },
       valid_until: true,
@@ -1032,7 +1051,7 @@ async function orcamentoAFaturar(
   // Vencido: os itens do orçamento seguem a regra normal, sem referência nem autorização herdada.
   // Q383: só o dia de hoje em Brasília decide; o `sold_at` enviado não prolonga a validade.
   if (hojeEmBrasilia(new Date()).getTime() > q.valid_until.getTime()) {
-    return ok({ quote, vendedor: q.seller_user_id, precificacao: null, pedido, ...cliente, ...franquia });
+    return ok({ quote, vendedor: q.seller_id, precificacao: null, pedido, ...cliente, ...franquia });
   }
   const precos = await db.presentationPrice.findMany({
     where: { establishment_id: lojaId, presentation_id: { in: q.items.map((i) => i.presentation_id) } },
@@ -1076,7 +1095,7 @@ async function orcamentoAFaturar(
   }
   return ok({
     quote,
-    vendedor: q.seller_user_id,
+    vendedor: q.seller_id,
     precificacao: {
       linhas,
       autorizou: q.discount_authorized_by_user_id,
@@ -1190,7 +1209,10 @@ async function prepararVenda(
   /** `vendedorHerdado`: a troca leva o vendedor da venda original, sem revalidá-lo (pode ter sido desativado depois). */
   opts: {
     valorTroca?: number;
+    /** O `EmporioSeller` que a troca ou a edição levam da venda original (vale mesmo arquivado). */
     vendedorHerdado?: string | null;
+    /** A edição: o percentual gravado na original, que o mesmo vendedor mantém. */
+    pctHerdado?: number | null;
     substituindo?: string | null;
     /** O franqueado da venda que está sendo substituída: aceito mesmo arquivado. */
     franqueadoAtual?: string | null;
@@ -1254,17 +1276,22 @@ async function prepararVenda(
   // Q326: ao faturar, o corpo sem `freight_amount` herda o frete do orçamento.
   if (orcamento && input.freight_amount === undefined) freteCent = centavos(orcamento.freight_amount);
 
-  // O vendedor (entrega 3), validado aqui fora da transação como a loja e o cliente.
-  // Ao faturar, é o do orçamento, como a troca herda o da venda original.
+  // O vendedor (Onda C), validado aqui fora da transação como a loja e o cliente.
+  // Ao faturar, é o do orçamento, como a troca herda o da venda original; o franqueado vence o herdado (Q492).
   const vendedor = await resolverVendedor(
     db,
     ator,
-    loja.data.id,
-    input.seller_user_id,
+    input.seller_id,
     opts.vendedorHerdado ?? orcamento?.vendedor ?? null,
+    franquia.data.franchisee_id !== null,
   );
   if (!vendedor.ok) return vendedor;
-  const vendedorId = vendedor.data;
+  // Q493: a comissão é o percentual sobre os itens já com todos os descontos, sem o frete. Na venda editada que
+  // mantém o vendedor, o percentual gravado da original vale (mudar o cadastro depois não mexe na venda).
+  const pctDaVenda =
+    vendedor.data.seller_id !== null && vendedor.data.seller_id === opts.vendedorHerdado && opts.pctHerdado !== undefined
+      ? opts.pctHerdado
+      : vendedor.data.pct;
 
   // Toda venda tem cliente (design 2026-11-03-emporio-cliente-nome-menu): quem não quer se
   // identificar entra como Consumidor final, que não toma fiado nem cheque.
@@ -1567,7 +1594,8 @@ async function prepararVenda(
   }
 
   const valorTroca = opts.valorTroca ?? 0;
-  const totalCent = netCent + freteCent + creditoCent;
+  // Q490: o crédito do franqueado é custo da loja, não entra no que o cliente paga.
+  const totalCent = netCent + freteCent;
   const trocaCent = Math.min(centavos(valorTroca), totalCent);
   const somaCent = pagamentos.reduce((s, p) => s + centavos(p.amount), 0);
   if (somaCent + trocaCent !== totalCent) {
@@ -1576,10 +1604,8 @@ async function prepararVenda(
       "VALIDATION_ERROR",
       trocaCent > 0
         ? `Os pagamentos (${brl(somaCent / 100)}) precisam cobrir o que sobra da venda depois da troca (${brl(esperado)}).`
-        : freteCent > 0 || creditoCent > 0
-          ? `A soma dos pagamentos (${brl(somaCent / 100)}) precisa ser igual ao total da venda com ${
-              freteCent > 0 && creditoCent > 0 ? "o frete e o crédito do franqueado" : freteCent > 0 ? "o frete" : "o crédito do franqueado"
-            } (${brl(totalCent / 100)}).`
+        : freteCent > 0
+          ? `A soma dos pagamentos (${brl(somaCent / 100)}) precisa ser igual ao total da venda com o frete (${brl(totalCent / 100)}).`
           : `A soma dos pagamentos (${brl(somaCent / 100)}) precisa ser igual ao total da venda (${brl(net)}).`,
       422,
       "payments",
@@ -1615,7 +1641,10 @@ async function prepararVenda(
     troca: trocaCent / 100,
     notes: typeof input.notes === "string" && input.notes.trim() ? input.notes.trim() : null,
     cash_register_id: pedidoDeCaixa(input.cash_register_id),
-    seller_user_id: vendedorId,
+    seller_id: vendedor.data.seller_id,
+    seller_user_id: vendedor.data.user_id,
+    seller_commission_pct: pctDaVenda,
+    seller_commission: comissaoCent(netCent, pctDaVenda) / 100,
     quote: orcamento?.quote ?? null,
     pedido: pedido.data,
     credit_release_id: creditReleaseId,
@@ -1795,6 +1824,9 @@ async function gravarVenda(
       sold_at: p.sold_at,
       sold_by_user_id: ator.id,
       seller_user_id: p.seller_user_id,
+      seller_id: p.seller_id,
+      seller_commission_pct: p.seller_commission_pct,
+      seller_commission: p.seller_commission,
       net_amount: p.net,
       freight_amount: p.frete,
       franchisee_id: p.franchisee_id,
@@ -1886,7 +1918,7 @@ async function gravarVenda(
   const lancamento = await createLinkedEntry(tx, {
     entry_type: "income",
     category: CATEGORIA_VENDAS,
-    amount: arred2(p.net + p.frete + p.franchisee_credit),
+    amount: arred2(p.net + p.frete),
     related_module: "emporio",
     related_id: venda.id,
     occurred_at: p.sold_at,
@@ -2169,9 +2201,7 @@ async function gravarVenda(
     establishment_id: p.loja.id,
     sold_at: p.sold_at,
     net: p.net,
-    // O crédito do franqueado, como o frete, é cobrado a mais: entra na conta de quanto de cada forma foi
-    // paga (os pagamentos fecham net + frete + crédito), nunca na base das regras (Q303).
-    frete: arred2(p.frete + p.franchisee_credit),
+    frete: p.frete,
     itens: p.itens.map((i) => ({
       emporio_product_id: i.produto.id,
       presentation_id: i.apresentacao.id,
@@ -2253,6 +2283,8 @@ type VendaParaCancelar = PedidoParaEntregaColunas & {
   sold_at: Date;
   customer_id: string | null;
   seller_user_id: string | null;
+  seller_id: string | null;
+  seller_commission_pct: Prisma.Decimal | null;
   quote_id: string | null;
   franchisee_id: string | null;
   franchisee_credit: Prisma.Decimal;
@@ -2291,6 +2323,8 @@ async function conferirCancelamento(
       sold_at: true,
       customer_id: true,
       seller_user_id: true,
+      seller_id: true,
+      seller_commission_pct: true,
       ...COLUNAS_DE_ENTREGA_DA_VENDA,
       quote_id: true,
       franchisee_id: true,
@@ -2649,7 +2683,8 @@ export async function editarVendaAction(
       establishment_id: antiga.establishment_id,
       customer_id: input.customer_id ?? antiga.customer_id,
       sold_at: input.sold_at ?? antiga.sold_at,
-      seller_user_id: input.seller_user_id ?? antiga.seller_user_id,
+      // Sem `seller_id` no corpo, o vendedor é o da antiga (herdado abaixo); `null` é "sem vendedor".
+      seller_id: input.seller_id === undefined ? null : input.seller_id,
       // `undefined` herda o orçamento da antiga; `null` é "sem orçamento" (o cancelamento já o solta).
       quote_id: input.quote_id === undefined ? antiga.quote_id : input.quote_id,
       // Q305: a nova carrega o franqueado e o crédito da antiga quando o corpo não os traz (a antiga, cancelada, deixa de contar).
@@ -2659,6 +2694,11 @@ export async function editarVendaAction(
     },
     {
       substituindo: id,
+      // O mesmo vendedor da antiga (por omissão ou por escolha) vale mesmo arquivado e mantém o percentual gravado;
+      // outro vendedor usa o percentual de hoje dele.
+      vendedorHerdado:
+        input.seller_id === undefined || input.seller_id === antiga.seller_id ? antiga.seller_id : null,
+      pctHerdado: decToNum(antiga.seller_commission_pct),
       original,
       orderDiscountHerdadoCent: centavos(decToNum(origem?.order_discount_amount) ?? 0),
       manter: new Set((origem?.items ?? []).map((i) => i.presentation_id)),
@@ -2750,7 +2790,7 @@ export async function editarVendaAction(
         target_id: nova,
         summary: `Substituiu a venda nº ${formatarNumero(await numeroDaVenda(tx, id))} pela nº ${rotulo} na ${prep.data.loja.name} (${frasItens(
           prep.data.itens.length,
-        )}, total ${dinheiro(prep.data.net + prep.data.frete + prep.data.franchisee_credit)}${fraseDoCredito(prep.data.franchisee_credit)})${fraseDoAutorizador(prep.data.autorizou_nome)}${motivo ? `: ${motivo}` : ""}`,
+        )}, total ${dinheiro(prep.data.net + prep.data.frete)}${fraseDoCredito(prep.data.franchisee_credit)})${fraseDoAutorizador(prep.data.autorizou_nome)}${motivo ? `: ${motivo}` : ""}`,
       });
       return nova;
     });
@@ -2928,12 +2968,27 @@ type LinhaDevolucao = {
   valorCent: number;
   /** Q379: a parte do crédito do franqueado que volta com esta linha (rateio do papel). */
   creditoCent: number;
+  /** Q493: a parte da comissão do vendedor que volta com esta linha. */
+  comissaoCent: number;
   loss_reason: (typeof MOTIVOS_DE_PERDA)[number] | null;
 };
 
 /**
- * Q379: a parte do crédito do franqueado que cabe em cada item, pelo MESMO rateio e pelos mesmos totais
- * por item que o papel do cliente usa (`emporio-impressao`): o crédito some do papel e vira valor do item.
+ * Q493: a parte da comissão do vendedor que cabe em cada item, rateada pelo `total` do item (a base da comissão
+ * é o valor dos itens já com todos os descontos).
+ */
+function parteDaComissaoPorItem(venda: VendaParaDevolver): Map<string, number> {
+  const partes = rateioPorItemCent(
+    centavos(decToNum(venda.seller_commission) ?? 0),
+    venda.items.map((i) => centavos(decToNum(i.total) ?? 0)),
+  );
+  return new Map(venda.items.map((i, k) => [i.id, partes[k]]));
+}
+
+/**
+ * Q379: a parte do crédito do franqueado que cabe em cada item, pelos totais por item (quantidade x preço
+ * praticado, mais a diferença até o sugerido). Desde a Q490 o crédito não vai ao papel nem ao reembolso; a parte
+ * só diz quanto do crédito do franqueado volta (sai do saldo dele) com os itens.
  */
 function parteDoCreditoPorItem(venda: VendaParaDevolver): Map<string, number> {
   return parteDoCreditoPorItemCent(
@@ -2950,13 +3005,14 @@ function parteDoCreditoPorItem(venda: VendaParaDevolver): Map<string, number> {
 function validarItensDevolvidos(
   venda: VendaParaDevolver,
   entrada: unknown,
-): ActionResult<{ linhas: LinhaDevolucao[]; totalCent: number; creditoCent: number }> {
+): ActionResult<{ linhas: LinhaDevolucao[]; totalCent: number; creditoCent: number; comissaoCent: number }> {
   if (!Array.isArray(entrada) || entrada.length === 0) {
     return fail("VALIDATION_ERROR", "Escolha ao menos um item para devolver.", 422, "items");
   }
   const vistos = new Set<string>();
   const linhas: LinhaDevolucao[] = [];
   const partesDoCredito = parteDoCreditoPorItem(venda);
+  const partesDaComissao = parteDaComissaoPorItem(venda);
   for (const raw of entrada as Partial<DevolucaoItemInput>[]) {
     const item = venda.items.find((i) => i.id === raw?.sale_item_id);
     if (!item) return fail("VALIDATION_ERROR", "Um dos itens não pertence a essa venda.", 422, "items");
@@ -3007,22 +3063,23 @@ function validarItensDevolvidos(
     // Tudo devolvido fecha exato na parte do item, sem sobra nem falta de centavo.
     const parte = partesDoCredito.get(item.id) ?? 0;
     const creditoCent = creditoDaDevolucaoCent(parte, vendido, devolvido, quantity);
-    linhas.push({ item, quantity, base_qty, valorCent, creditoCent, loss_reason: motivo });
+    const comissaoDaLinhaCent = creditoDaDevolucaoCent(partesDaComissao.get(item.id) ?? 0, vendido, devolvido, quantity);
+    linhas.push({ item, quantity, base_qty, valorCent, creditoCent, comissaoCent: comissaoDaLinhaCent, loss_reason: motivo });
   }
   return ok({
     linhas,
     totalCent: linhas.reduce((s, l) => s + l.valorCent, 0),
     creditoCent: linhas.reduce((s, l) => s + l.creditoCent, 0),
+    comissaoCent: linhas.reduce((s, l) => s + l.comissaoCent, 0),
   });
 }
 
-/** Q379: o histórico diz quanto do valor devolvido era a parte do crédito do franqueado. */
+/** Q379: o histórico diz quanto do crédito do franqueado voltou junto (sai do saldo dele, não do que o cliente recebe). */
 const fraseDoCreditoDevolvido = (creditoCent: number) =>
-  creditoCent > 0 ? `, com ${dinheiro(creditoCent / 100)} de crédito do franqueado` : "";
+  creditoCent > 0 ? `, e ${dinheiro(creditoCent / 100)} do crédito do franqueado voltou junto` : "";
 
-/** O que já voltou ao cliente: os itens mais a parte do crédito do franqueado (Q379). */
-const reembolsadoCent = (soma: { amount: Prisma.Decimal | null; franchisee_credit: Prisma.Decimal | null }) =>
-  centavos(decToNum(soma.amount) ?? 0) + centavos(decToNum(soma.franchisee_credit) ?? 0);
+/** O que já voltou ao cliente: só o valor dos itens (Q490: o crédito do franqueado nunca foi cobrado dele). */
+const reembolsadoCent = (soma: { amount: Prisma.Decimal | null }) => centavos(decToNum(soma.amount) ?? 0);
 
 /**
  * Grava a devolução dentro de uma transação aberta: a linha da devolução, a
@@ -3040,17 +3097,18 @@ async function gravarDevolucao(
     refund_kind: "dinheiro" | "abater_fiado" | "troca";
     /** O valor dos itens devolvidos (`amount` da devolução). */
     totalCent: number;
-    /** Q379: a parte do crédito do franqueado que volta junto; o cliente recebe `totalCent + creditoCent`. */
+    /** Q379: a parte do crédito do franqueado que volta junto; sai do saldo dele e não muda o que o cliente recebe. */
     creditoCent: number;
+    /** Q493: a parte da comissão do vendedor que volta junto (sai do saldo dele). */
+    comissaoCent: number;
     reason: string | null;
     /** O turno de onde sai o dinheiro: obrigatório quando `refund_kind` é dinheiro. */
     turno?: TurnoResolvido | null;
   },
 ): Promise<string> {
   const agora = new Date();
-  // O que o cliente recebe: os itens mais a parte do crédito rateada neles (Q379). É este o valor de todo
-  // movimento de dinheiro, abatimento e despesa abaixo; `amount` da devolução continua sendo só os itens.
-  const reembolsoCent = d.totalCent + d.creditoCent;
+  // O que o cliente recebe: só os itens (Q490). É este o valor de todo movimento de dinheiro, abatimento e despesa abaixo.
+  const reembolsoCent = d.totalCent;
   const total = reembolsoCent / 100;
   const devolucao = await tx.emporioSaleReturn.create({
     data: scoped({
@@ -3059,6 +3117,7 @@ async function gravarDevolucao(
       refund_kind: d.refund_kind,
       amount: d.totalCent / 100,
       franchisee_credit: d.creditoCent / 100,
+      seller_commission: d.comissaoCent / 100,
       returned_at: agora,
       returned_by_user_id: ator.id,
       reason: d.reason,
@@ -3168,7 +3227,7 @@ async function gravarDevolucao(
     : null;
   const jaVoltou = await tx.emporioSaleReturn.aggregate({
     where: { sale_id: venda.id, refund_kind: { in: ["dinheiro", "troca"] }, id: { not: devolucao.id } },
-    _sum: { amount: true, franchisee_credit: true },
+    _sum: { amount: true },
   });
   // O recebido das parcelas é do acordo inteiro, então o que já voltou em dinheiro ou troca também é contado no
   // acordo inteiro (todas as vendas que entraram nele): senão duas vendas dividiriam o mesmo recebido em dobro.
@@ -3181,7 +3240,7 @@ async function gravarDevolucao(
     const vendasDoAcordo = origensDoAcordo.map((o) => o.related_id).filter((x): x is string => !!x);
     const voltouNoAcordo = await tx.emporioSaleReturn.aggregate({
       where: { sale_id: { in: vendasDoAcordo }, refund_kind: { in: ["dinheiro", "troca"] }, id: { not: devolucao.id } },
-      _sum: { amount: true, franchisee_credit: true },
+      _sum: { amount: true },
     });
     jaVoltouNoAcordoCent = reembolsadoCent(voltouNoAcordo._sum);
   }
@@ -3364,6 +3423,7 @@ export async function devolverAction(
         refund_kind: input.refund_kind as "dinheiro" | "abater_fiado",
         totalCent: rev.data.totalCent,
         creditoCent: rev.data.creditoCent,
+        comissaoCent: rev.data.comissaoCent,
         reason: motivo,
         turno,
       });
@@ -3379,7 +3439,7 @@ export async function devolverAction(
         establishment_id: atual.establishment_id,
         target_type: "venda",
         target_id: atual.id,
-        summary: `Devolveu ${dinheiro((rev.data.totalCent + rev.data.creditoCent) / 100)}${fraseDoCreditoDevolvido(rev.data.creditoCent)} (${frasItens(rev.data.linhas.length)}) de uma venda da ${await nomeDaLoja(tx, atual.establishment_id)}, ${
+        summary: `Devolveu ${dinheiro(rev.data.totalCent / 100)}${fraseDoCreditoDevolvido(rev.data.creditoCent)} (${frasItens(rev.data.linhas.length)}) de uma venda da ${await nomeDaLoja(tx, atual.establishment_id)}, ${
           input.refund_kind === "dinheiro"
             ? "em dinheiro"
             : emAcordo?.agreement
@@ -3462,8 +3522,8 @@ export async function trocarAction(
 
   const novaVenda: VenderInput = {
     ...(input.venda as VenderInput),
-    // O vendedor da troca é o da venda original (`vendedorHerdado`); sem ele, quem registra. O do corpo não vale.
-    seller_user_id: null,
+    // O vendedor da troca é o da venda original (`vendedorHerdado`); sem ele, a troca fica sem vendedor. O do corpo não vale.
+    seller_id: null,
     // A venda nova da troca não fatura orçamento, e nasce retirada (D6): quem fatura a marca depois.
     quote_id: null,
     // A troca não tem desconto no total (Q329, escolha 3); a autorização do gestor do corpo vale.
@@ -3474,8 +3534,8 @@ export async function trocarAction(
     cash_register_id: pedidoDeCaixa(input.cash_register_id) ?? pedidoDeCaixa(input.venda?.cash_register_id),
   };
   const prep = await prepararVenda(db, ator, novaVenda, {
-    valorTroca: (itens.data.totalCent + itens.data.creditoCent) / 100,
-    vendedorHerdado: origem.seller_user_id,
+    valorTroca: itens.data.totalCent / 100,
+    vendedorHerdado: origem.seller_id,
   });
   if (!prep.ok) return prep;
 
@@ -3492,20 +3552,21 @@ export async function trocarAction(
         refund_kind: "troca",
         totalCent: rev.data.totalCent,
         creditoCent: rev.data.creditoCent,
+        comissaoCent: rev.data.comissaoCent,
         reason: motivo,
       });
-      const sobraDaTrocaCent = rev.data.totalCent + rev.data.creditoCent - centavos(prep.data.troca);
+      const sobraDaTrocaCent = rev.data.totalCent - centavos(prep.data.troca);
       await gravarVenda(tx, ator, prep.data, turno, { exchange_return_id: devolucaoId, sobra_devolvida_em_dinheiro: sobraDaTrocaCent > 0 });
       await registrarNoHistorico(tx, ator, {
         action: "venda.trocar",
         establishment_id: atual.establishment_id,
         target_type: "venda",
         target_id: atual.id,
-        summary: `Trocou itens de uma venda da ${prep.data.loja.name}: devolveu ${dinheiro((rev.data.totalCent + rev.data.creditoCent) / 100)}${fraseDoCreditoDevolvido(rev.data.creditoCent)} e vendeu ${dinheiro(prep.data.net)}${fraseDoAutorizador(prep.data.autorizou_nome)}`,
+        summary: `Trocou itens de uma venda da ${prep.data.loja.name}: devolveu ${dinheiro(rev.data.totalCent / 100)}${fraseDoCreditoDevolvido(rev.data.creditoCent)} e vendeu ${dinheiro(prep.data.net)}${fraseDoAutorizador(prep.data.autorizou_nome)}`,
       });
 
       // Se o devolvido passa da venda nova, a diferença sai da gaveta.
-      const sobraCent = rev.data.totalCent + rev.data.creditoCent - centavos(prep.data.troca);
+      const sobraCent = rev.data.totalCent - centavos(prep.data.troca);
       if (sobraCent > 0) {
         await tx.cashMovement.create({
           data: scoped({

@@ -113,6 +113,8 @@ export type OrcamentoView = {
   /** O cliente do Empório (`EmporioCustomer`); antes da Frente 1, `contact`. */
   customer: { id: string; name: string; phone: string | null; document: string | null; incomplete: boolean };
   seller_user_id: string | null;
+  /** Onda C: o cadastro do vendedor (nunca junto com o franqueado). */
+  seller_id: string | null;
   seller_name: string | null;
   created_by_name: string | null;
   created_at: string;
@@ -132,13 +134,13 @@ export type OrcamentoView = {
   /** Todas as vendas que saíram dele, canceladas inclusive. */
   vendas: { id: string; numero: string; status: string }[];
   net_amount: number;
-  /** Q309: o franqueado e o crédito dele, cobrado a mais do cliente. Interno: o impresso rateia o crédito nos itens. */
+  /** Q309: o franqueado e o crédito dele. Desde a Q490 o crédito é custo da loja: não entra no total e nunca vai ao impresso. */
   franchisee_id: string | null;
   franchisee_name: string | null;
   franchisee_credit: number;
   /** Q326: o frete cobrado do cliente, como na venda (fora do `net_amount`). */
   freight_amount: number;
-  /** `net_amount + freight_amount + franchisee_credit`: o que o cliente paga pelo orçado. */
+  /** `net_amount + freight_amount`: o que o cliente paga pelo orçado. */
   total_amount: number;
   discount_amount: number;
   /** Q329: a parte de `discount_amount` dada no total do orçamento (rateada nas linhas). */
@@ -159,6 +161,7 @@ const INCLUDE_ORCAMENTO = {
   establishment: { select: { name: true } },
   customer: true,
   franchisee: { select: { name: true } },
+  seller: { select: { name: true } },
   sale: { select: { id: true, number: true } },
   sales: { select: { id: true, number: true, status: true }, orderBy: { created_at: "asc" } },
   based_on: { select: { id: true, number: true } },
@@ -190,7 +193,7 @@ async function montarOrcamentos(db: TenantPrismaClient, linhas: OrcamentoRow[]):
   if (linhas.length === 0) return [];
 
   const idsDeUsuario = [
-    ...new Set(linhas.flatMap((l) => [l.seller_user_id, l.created_by_user_id, l.canceled_by_user_id]).filter((x): x is string => !!x)),
+    ...new Set(linhas.flatMap((l) => [l.created_by_user_id, l.canceled_by_user_id]).filter((x): x is string => !!x)),
   ];
   const usuarios =
     idsDeUsuario.length > 0
@@ -279,7 +282,8 @@ async function montarOrcamentos(db: TenantPrismaClient, linhas: OrcamentoRow[]):
         incomplete: q.customer ? faltaNoCadastro(q.customer) !== null : false,
       },
       seller_user_id: q.seller_user_id,
-      seller_name: q.seller_user_id ? (nomeDoUsuario.get(q.seller_user_id) ?? null) : null,
+      seller_id: q.seller_id,
+      seller_name: q.seller?.name ?? null,
       created_by_name: q.created_by_user_id ? (nomeDoUsuario.get(q.created_by_user_id) ?? null) : null,
       created_at: q.created_at.toISOString(),
       valid_until: q.valid_until.toISOString().slice(0, 10),
@@ -298,8 +302,7 @@ async function montarOrcamentos(db: TenantPrismaClient, linhas: OrcamentoRow[]):
       franchisee_name: q.franchisee?.name ?? null,
       franchisee_credit: decToNum(q.franchisee_credit) ?? 0,
       freight_amount: decToNum(q.freight_amount) ?? 0,
-      total_amount:
-        Math.round(((decToNum(q.net_amount) ?? 0) + (decToNum(q.freight_amount) ?? 0) + (decToNum(q.franchisee_credit) ?? 0)) * 100) / 100,
+      total_amount: Math.round(((decToNum(q.net_amount) ?? 0) + (decToNum(q.freight_amount) ?? 0)) * 100) / 100,
       discount_amount: decToNum(q.discount_amount) ?? 0,
       order_discount_amount: decToNum(q.order_discount_amount) ?? 0,
       discount_authorized_by_user_id: q.discount_authorized_by_user_id,
@@ -474,17 +477,12 @@ export async function listarOrcamentosAction(
       establishment: { select: { name: true } },
       customer: { select: { name: true, phone: true } },
       sale: { select: { id: true, number: true } },
+      seller: { select: { name: true } },
     },
     orderBy: { number: order },
     skip: (page - 1) * porPagina,
     take: porPagina,
   });
-  const idsDeVendedor = [...new Set(linhas.map((l) => l.seller_user_id).filter((x): x is string => !!x))];
-  const usuarios =
-    idsDeVendedor.length > 0
-      ? await db.user.findMany({ where: { id: { in: idsDeVendedor } }, select: { id: true, name: true } })
-      : [];
-  const nomeDoUsuario = new Map(usuarios.map((u) => [u.id, u.name]));
   const hojeMs = hoje.getTime();
   return ok({
     total,
@@ -504,7 +502,7 @@ export async function listarOrcamentosAction(
       situacao: situacaoDe(l, hojeMs),
       venda_numero: l.sale ? formatarNumero(l.sale.number) : null,
       venda_id: l.sale?.id ?? null,
-      vendedor: l.seller_user_id ? (nomeDoUsuario.get(l.seller_user_id) ?? null) : null,
+      vendedor: l.seller?.name ?? null,
     })),
   });
 }
@@ -519,8 +517,8 @@ export type OrcamentoInput = PedidoParaEntregaInput & {
   /** O cliente do Empório (`EmporioCustomer`); o Consumidor final serve. */
   customer_id?: string | null;
   items: VendaItemInput[];
-  /** Quem atendeu: obrigatório para o Caixa, como na venda (Q168, Q169). */
-  seller_user_id?: string | null;
+  /** Onda C: o vendedor (cadastro), opcional e nunca junto do franqueado; ausente vale o ligado a quem lança, `null` é sem vendedor. */
+  seller_id?: string | null;
   notes?: string | null;
   /** Q286: o orçamento de origem ("novo orçamento a partir deste"); precisa ser visível ao ator. */
   based_on_quote_id?: string | null;
@@ -540,7 +538,7 @@ export type OrcamentoCorpo = Pick<
   OrcamentoInput,
   | "customer_id"
   | "items"
-  | "seller_user_id"
+  | "seller_id"
   | "notes"
   | "franchisee_id"
   | "franchisee_credit"
@@ -563,13 +561,24 @@ async function prepararCorpo(
   franqueadoAtual: string | null = null,
   /** Na edição, as embalagens que o orçamento já tinha: aceitas mesmo se viraram insumo ou só para compra. */
   manter?: Set<string>,
+  /** Na edição, o vendedor que o orçamento já tinha: vale mesmo arquivado, e é o que fica quando o corpo não diz. */
+  vendedorAtual?: string | null,
 ) {
   const lojaExtra = await db.establishment.findFirst({
     where: { id: loja.id },
     select: { max_discount_pct: true },
   });
 
-  const vendedor = await resolverVendedor(db, ator, loja.id, input.seller_user_id);
+  const franquia = await resolverFranqueadoDoCredito(db, input.franchisee_id, input.franchisee_credit, [franqueadoAtual]);
+  if (!franquia.ok) return franquia;
+  // Q492: o franqueado vence o vendedor herdado; só o corpo com os dois é recusado.
+  const vendedor = await resolverVendedor(
+    db,
+    ator,
+    input.seller_id === undefined && vendedorAtual !== undefined ? null : input.seller_id,
+    input.seller_id === undefined || input.seller_id === vendedorAtual ? (vendedorAtual ?? null) : null,
+    franquia.data.franchisee_id !== null,
+  );
   if (!vendedor.ok) return vendedor;
 
   // O cliente: o Consumidor final serve; os outros, com o cadastro completo para o tipo
@@ -581,9 +590,6 @@ async function prepararCorpo(
   if (falta) return CLIENTE_INCOMPLETO(falta.message);
   const entrega = resolverPedidoParaEntrega(cliente, input, "orcamento");
   if (!entrega.ok) return entrega;
-
-  const franquia = await resolverFranqueadoDoCredito(db, input.franchisee_id, input.franchisee_credit, [franqueadoAtual]);
-  if (!franquia.ok) return franquia;
 
   let freteCent = 0;
   if (input.freight_amount != null) {
@@ -710,7 +716,8 @@ export async function salvarOrcamentoAction(
           operation_key: chave,
           number: numero,
           customer_id: cliente.id,
-          seller_user_id: vendedor,
+          seller_user_id: vendedor.user_id,
+          seller_id: vendedor.seller_id,
           created_by_user_id: ator.id,
           valid_until: validUntil,
           net_amount: p.total_cent / 100,
@@ -809,7 +816,15 @@ export async function editarOrcamentoAction(
   if (!loja.ok) return loja;
   // Q326: sem `freight_amount` no corpo, o frete que o orçamento já tinha continua.
   const corpo: OrcamentoCorpo = input.freight_amount === undefined ? { ...input, freight_amount: antes.freight_amount } : input;
-  const prep = await prepararCorpo(db, ator, loja.data, corpo, antes.franchisee_id, new Set(antes.items.map((i) => i.presentation_id)));
+  const prep = await prepararCorpo(
+    db,
+    ator,
+    loja.data,
+    corpo,
+    antes.franchisee_id,
+    new Set(antes.items.map((i) => i.presentation_id)),
+    antes.seller_id,
+  );
   if (!prep.ok) return prep;
   const { vendedor, cliente, entrega, p, notes, franquia, frete } = prep.data;
 
@@ -823,7 +838,8 @@ export async function editarOrcamentoAction(
       where: { id: limpo, sale_id: null, canceled_at: null },
       data: {
         customer_id: cliente.id,
-        seller_user_id: vendedor,
+        seller_user_id: vendedor.user_id,
+        seller_id: vendedor.seller_id,
         valid_until: validUntil,
         net_amount: p.total_cent / 100,
         discount_amount: p.desconto_cent / 100,

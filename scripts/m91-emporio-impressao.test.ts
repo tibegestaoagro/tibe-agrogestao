@@ -432,6 +432,8 @@ async function secao3() {
     if (!ed.ok) throw new Error(`cabeçalho: ${j(ed)}`);
     const cfg = await S.salvarConfiguracoesAction(db, donoA, { sale_footer: "Obrigado pela preferência", receipt_width: 58 });
     if (!cfg.ok) throw new Error(`config: ${j(cfg)}`);
+    // Onda C: o vendedor da venda é o cadastro ligado a quem lança; sem ele a venda sai sem vendedor.
+    await db.emporioSeller.create({ data: scoped({ name: donoA.name, user_id: donoA.id }) });
 
     const categoria = await db.productCategory.create({ data: scoped({ name: `M91s3 cat ${stamp}` }) });
     const p = await Cat.criarProdutoEmporioAction(db, donoA, { name: `M91s3 Ração ${stamp}`, category_id: categoria.id, base_unit: "quilograma" });

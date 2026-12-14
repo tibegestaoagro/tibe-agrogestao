@@ -234,25 +234,25 @@ async function main() {
     await rodar("venda com crédito", async () => {
       console.log("\n2. Venda com crédito (Q301, Q302, Q303)");
       const antes = await vendasDe(A);
-      const r = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(110)], { franchisee_id: F1, franchisee_credit: 10 });
-      check("venda de 100 com crédito 10, paga 110: 201", r.status === 201, `${r.status} ${j(r.corpo)}`);
+      const r = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(100)], { franchisee_id: F1, franchisee_credit: 10 });
+      check("venda de 100 com crédito 10, o cliente paga 100 (Q490): 201", r.status === 201, `${r.status} ${j(r.corpo)}`);
       const s = await P.emporioSale.findUnique({ where: { id: idDe(r) } });
       check("net_amount segue 100 (o faturamento não muda)", perto(n(s?.net_amount), 100), `${s?.net_amount}`);
       check("o saldo do franqueado subiu para 10", perto(await saldoDe(A, F1), 10), `${await saldoDe(A, F1)}`);
 
-      const curto = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(100)], { franchisee_id: F1, franchisee_credit: 10 });
-      check("pagar só 100 com crédito 10 (falta o crédito): recusa 4xx", recusada(curto), `${curto.status} ${j(curto.corpo)}`);
-      const demais = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(120)], { franchisee_id: F1, franchisee_credit: 10 });
-      check("pagar 120 com crédito 10 (sobra): recusa 4xx", recusada(demais), `${demais.status} ${j(demais.corpo)}`);
+      const curto = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(110)], { franchisee_id: F1, franchisee_credit: 10 });
+      check("pagar 110 (itens mais crédito, Q490): recusa 4xx", recusada(curto), `${curto.status} ${j(curto.corpo)}`);
+      const demais = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(90)], { franchisee_id: F1, franchisee_credit: 10 });
+      check("pagar 90 (falta, o crédito não conta): recusa 4xx", recusada(demais), `${demais.status} ${j(demais.corpo)}`);
 
-      const semFranq = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(110)], { franchisee_credit: 10 });
+      const semFranq = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(100)], { franchisee_credit: 10 });
       check("crédito sem franqueado: 422 no campo franchisee_id", erro(semFranq, 422, "franchisee_id"), `${semFranq.status} ${j(semFranq.corpo)}`);
       const neg = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(90)], { franchisee_id: F1, franchisee_credit: -10 });
       check("crédito negativo: 422 no campo franchisee_credit", erro(neg, 422, "franchisee_credit"), `${neg.status} ${j(neg.corpo)}`);
 
       const arqId = idDe(await cadastrar(A, { name: "M113 Franqueado Arquivado", phone: "11944443333" }));
       await chamar(A.tok, R.archive, "POST", `emporio/franchisees/${arqId}/archive`, {}, arqId);
-      const arq = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(110)], { franchisee_id: arqId, franchisee_credit: 10 });
+      const arq = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(100)], { franchisee_id: arqId, franchisee_credit: 10 });
       check("franqueado arquivado: 422 FRANCHISEE_ARCHIVED no campo franchisee_id", erro(arq, 422, "franchisee_id", "FRANCHISEE_ARCHIVED"), `${arq.status} ${j(arq.corpo)}`);
 
       check("nenhuma das recusas criou venda (só a primeira)", (await vendasDe(A)) === antes + 1, `${antes} -> ${await vendasDe(A)}`);
@@ -269,7 +269,7 @@ async function main() {
     let vendaCredito5 = "";
     await rodar("extrato e pagamento", async () => {
       console.log("\n3. Extrato e pagamento do crédito (Q304)");
-      const r = await vender(A, CA, itensDe(A, ["a", 4]), [dinheiro(45)], { franchisee_id: F1, franchisee_credit: 5 });
+      const r = await vender(A, CA, itensDe(A, ["a", 4]), [dinheiro(40)], { franchisee_id: F1, franchisee_credit: 5 });
       vendaCredito5 = idDe(r);
       check("segunda venda com crédito 5: 201", r.status === 201, `${r.status} ${j(r.corpo)}`);
       check("saldo = 15", perto(await saldoDe(A, F1), 15), `${await saldoDe(A, F1)}`);
@@ -345,8 +345,8 @@ async function main() {
       const g3 = await chamar(A.tok, R.quote, "GET", `emporio/quotes/${qid}`, undefined, qid);
       check("a recusa deixou o crédito em 8", perto(n(g3.corpo?.data?.franchisee_credit), 8), j(g3.corpo?.data));
 
-      const v = await vender(A, CA, itensDe(A, ["a", 5]), [dinheiro(58)], { quote_id: qid });
-      check("faturar o orçamento (pago 50 mais crédito 8): 201", v.status === 201, `${v.status} ${j(v.corpo)}`);
+      const v = await vender(A, CA, itensDe(A, ["a", 5]), [dinheiro(50)], { quote_id: qid });
+      check("faturar o orçamento (pago 50, o crédito 8 fora do total): 201", v.status === 201, `${v.status} ${j(v.corpo)}`);
       const f = (await ficha(A, F1)).corpo?.data ?? {};
       check("a venda nasceu com o franqueado e o crédito: extrato com crédito 8 dessa venda", (f.statement ?? []).some((x: Dado) => x.kind === "credito" && x.sale_id === idDe(v) && perto(n(x.amount), 8)), j(f.statement));
       check("saldo = 6 + 8 = 14", perto(n(f.balance), 14), `${f.balance}`);
@@ -356,24 +356,24 @@ async function main() {
 
     // -------------------------------------------------------------------- 6
     await rodar("impresso", async () => {
-      console.log("\n6. Impresso rateado nos itens, sem rastro do franqueado (Q308)");
-      const v = await vender(A, CA, itensDe(A, ["a", 6], ["b", 2]), [dinheiro(110)], { franchisee_id: F1, franchisee_credit: 10 });
+      console.log("\n6. Impresso sem rateio do crédito e sem rastro do franqueado (Q308, Q490)");
+      const v = await vender(A, CA, itensDe(A, ["a", 6], ["b", 2]), [dinheiro(100)], { franchisee_id: F1, franchisee_credit: 10 });
       check("venda de 60 e 40 com crédito 10: 201", v.status === 201, `${v.status} ${j(v.corpo)}`);
       const rc = await chamar(A.tok, R.receipt, "GET", `emporio/sales/${idDe(v)}/receipt`, undefined, idDe(v));
       const d = rc.corpo?.data ?? {};
       const totais = (d.itens ?? []).map((i: Dado) => cent(i.total));
       check("receipt: 200", rc.status === 200, `${rc.status} ${j(rc.corpo)}`);
-      check("os itens saem 66 e 44", totais.length === 2 && totais[0] === 6600 && totais[1] === 4400, j(d.itens));
-      check("a soma dos itens bate o total pago (110)", totais.reduce((a: number, b: number) => a + b, 0) === 11000 && cent(d.total) === 11000, `${j(totais)} total ${d.total}`);
+      check("os itens saem 60 e 40, sem rateio do crédito (Q490)", totais.length === 2 && totais[0] === 6000 && totais[1] === 4000, j(d.itens));
+      check("a soma dos itens bate o total pago (100)", totais.reduce((a: number, b: number) => a + b, 0) === 10000 && cent(d.total) === 10000, `${j(totais)} total ${d.total}`);
       const txt = j(rc.corpo).toLowerCase();
       check("nenhum texto franqueado no corpo", !txt.includes("franqueado") && !txt.includes("franchisee"), txt.slice(0, 200));
 
-      const v3 = await vender(A, CA, itensDe(A, ["a", 1], ["a", 1], ["a", 1]), [dinheiro(40)], { franchisee_id: F1, franchisee_credit: 10 });
+      const v3 = await vender(A, CA, itensDe(A, ["a", 1], ["a", 1], ["a", 1]), [dinheiro(30)], { franchisee_id: F1, franchisee_credit: 10 });
       check("três itens de 10 com crédito 10: 201", v3.status === 201, `${v3.status} ${j(v3.corpo)}`);
       const rc3 = await chamar(A.tok, R.receipt, "GET", `emporio/sales/${idDe(v3)}/receipt`, undefined, idDe(v3));
       const t3 = (rc3.corpo?.data?.itens ?? []).map((i: Dado) => cent(i.total));
-      check("centavos que não dividem exato: a soma dos itens fecha em 40,00", t3.length === 3 && t3.reduce((a: number, b: number) => a + b, 0) === 4000 && cent(rc3.corpo?.data?.total) === 4000, `${j(t3)} total ${rc3.corpo?.data?.total}`);
-      check("cada item ficou perto de 13,33 (o resto vai para o último)", t3.length === 3 && t3.every((c: number) => c >= 1333 && c <= 1334), j(t3));
+      check("três itens de 10: a soma dos itens fecha em 30,00, sem rateio", t3.length === 3 && t3.reduce((a: number, b: number) => a + b, 0) === 3000 && cent(rc3.corpo?.data?.total) === 3000, `${j(t3)} total ${rc3.corpo?.data?.total}`);
+      check("cada item segue em 10,00", t3.length === 3 && t3.every((c: number) => c === 1000), j(t3));
 
       const vs = await vender(A, CA, itensDe(A, ["a", 6], ["b", 2]), [dinheiro(100)]);
       const rs = await chamar(A.tok, R.receipt, "GET", `emporio/sales/${idDe(vs)}/receipt`, undefined, idDe(vs));
@@ -384,10 +384,10 @@ async function main() {
     // -------------------------------------------------------------------- 8
     await rodar("arquivado depois, brinde e rateio", async () => {
       console.log("\n8. Franqueado arquivado depois, e o brinde no rateio (correções do juiz)");
-      const { ratearCreditoNosItens } = await import("@/lib/emporio/rateio-impresso");
-      const brinde = ratearCreditoNosItens([3000, 3000, 0], 1);
-      check("rateio [3000,3000,0] com crédito 1: o brinde fica em 0 e a soma é exata", brinde[2] === 0 && brinde.reduce((a, b) => a + b, 0) === 6001, j(brinde));
-      const todosZero = ratearCreditoNosItens([0, 0], 5);
+      const { rateioPorItemCent } = await import("@/lib/emporio/rateio-impresso");
+      const brinde = rateioPorItemCent(1, [3000, 3000, 0]);
+      check("rateio de 1 centavo em [3000,3000,0]: o brinde fica em 0 e a soma é exata", brinde[2] === 0 && brinde.reduce((a, b) => a + b, 0) === 1, j(brinde));
+      const todosZero = rateioPorItemCent(5, [0, 0]);
       check("rateio com tudo zero: o crédito cai na última", j(todosZero) === "[0,5]", j(todosZero));
 
       const arquivar = (id: string) => chamar(A.tok, R.archive, "POST", `emporio/franchisees/${id}/archive`, {}, id);
@@ -396,11 +396,11 @@ async function main() {
       const Fn = idDe(await cadastrar(A, { name: "M113 Novo Ativo", phone: "11900009999" }));
 
       // (b) editar a venda (replace) depois de arquivar o franqueado dela
-      const v = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(110)], { franchisee_id: Fa, franchisee_credit: 10 });
+      const v = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(100)], { franchisee_id: Fa, franchisee_credit: 10 });
       check("venda com crédito 10 do franqueado a arquivar: 201", v.status === 201, `${v.status} ${j(v.corpo)}`);
       await arquivar(Fa);
       await arquivar(Fb);
-      const corpoTroca = (extra: Dado) => ({ operation_key: chave("repl"), cash_register_id: A.reg, customer_id: CA.id, items: itensDe(A, ["a", 10]), payments: [dinheiro(110)], reason: "ajuste", ...extra });
+      const corpoTroca = (extra: Dado) => ({ operation_key: chave("repl"), cash_register_id: A.reg, customer_id: CA.id, items: itensDe(A, ["a", 10]), payments: [dinheiro(100)], reason: "ajuste", ...extra });
       const outro = await chamar(A.tok, R.replace, "POST", `emporio/sales/${idDe(v)}/replace`, corpoTroca({ franchisee_id: Fb, franchisee_credit: 10 }), idDe(v));
       check("replace trocando para OUTRO franqueado arquivado: 422 FRANCHISEE_ARCHIVED", erro(outro, 422, "franchisee_id", "FRANCHISEE_ARCHIVED"), `${outro.status} ${j(outro.corpo)}`);
       check("a recusa não cancelou a venda e o crédito segue", perto(await saldoDe(A, Fa), 10), `${await saldoDe(A, Fa)}`);
@@ -418,7 +418,7 @@ async function main() {
       check("editar o orçamento sem mudar o franqueado arquivado: 200", edArq.status === 200, `${edArq.status} ${j(edArq.corpo)}`);
       const edOutro = await chamar(A.tok, R.quote, "PATCH", `emporio/quotes/${idDe(oc)}`, { customer_id: CA.id, items: itensDe(A, ["a", 4]), franchisee_id: Fb, franchisee_credit: 6 }, idDe(oc));
       check("editar o orçamento para OUTRO arquivado: 422 FRANCHISEE_ARCHIVED", erro(edOutro, 422, "franchisee_id", "FRANCHISEE_ARCHIVED"), `${edOutro.status} ${j(edOutro.corpo)}`);
-      const fat = await vender(A, CA, itensDe(A, ["a", 4]), [dinheiro(46)], { quote_id: idDe(oc) });
+      const fat = await vender(A, CA, itensDe(A, ["a", 4]), [dinheiro(40)], { quote_id: idDe(oc) });
       check("faturar o orçamento com franqueado arquivado: 201", fat.status === 201, `${fat.status} ${j(fat.corpo)}`);
       check("a venda nasceu com o crédito 6 do franqueado", perto(await saldoDe(A, Fn), 6), `${await saldoDe(A, Fn)}`);
     });
@@ -440,7 +440,7 @@ async function main() {
       check("B arquiva o franqueado do A: 404", ar.status === 404, `${ar.status} ${j(ar.corpo)}`);
 
       const vB0 = await vendasDe(B);
-      const vB = await vender(B, CB, itensDe(B, ["a", 10]), [dinheiro(110)], { franchisee_id: F1, franchisee_credit: 10 });
+      const vB = await vender(B, CB, itensDe(B, ["a", 10]), [dinheiro(100)], { franchisee_id: F1, franchisee_credit: 10 });
       check("B vende com o franqueado do A: 404 ou 422 no campo, nunca 201", (vB.status === 404 || vB.status === 422) && vB.corpo?.error?.field === "franchisee_id", `${vB.status} ${j(vB.corpo)}`);
       check("e não criou venda", (await vendasDe(B)) === vB0);
       const oB0 = await orcDe(B);

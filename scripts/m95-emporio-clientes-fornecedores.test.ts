@@ -617,6 +617,7 @@ async function secao4() {
   const ownerB = await mk(tB.id, "ownb", "OWNER");
   const ownerC = await mk(tC.id, "ownc", "OWNER");
   const db = prismaForTenant(t.id) as Dado;
+  await db.emporioSeller.create({ data: scoped({ name: "M95d own", user_id: owner.id }) });
   const dbB = prismaForTenant(tB.id) as Dado;
   const dbC = prismaForTenant(tC.id) as Dado;
 

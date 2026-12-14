@@ -208,6 +208,7 @@
     "test:m223": "tsx scripts/m223-emporio-insumo-cadastro.test.ts",
     "test:m224": "tsx scripts/m224-emporio-insumo-fora-da-venda.test.ts",
     "test:m228": "tsx scripts/m228-emporio-vendedor-cadastro.test.ts",
+    "test:m229": "tsx scripts/m229-emporio-comissao-na-venda.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

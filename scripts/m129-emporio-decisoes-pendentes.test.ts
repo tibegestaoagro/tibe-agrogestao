@@ -346,21 +346,21 @@ async function secao4() {
 
     console.log("  (a) venda de 60 + 40 com crédito 10: devolver um item e depois o outro");
     const fa = await franqueado("Ana");
-    const va = await vender([item(p60), item(p40)], dinheiroDe(110), { franchisee_id: fa, franchisee_credit: 10 });
+    const va = await vender([item(p60), item(p40)], dinheiroDe(100), { franchisee_id: fa, franchisee_credit: 10 });
     check("o saldo começa em 10", (await saldo(fa)).balance === 10);
     const d1 = await devolver(va.id, itemDe(va, p60.id), 1);
     check("devolver o item de 60 passa", d1.ok, j(d1));
     if (d1.ok) {
       check("amount segue sendo o valor do item (60)", d1.data.amount === 60, String(d1.data.amount));
       check("franchisee_credit da devolução é 6", d1.data.franchisee_credit === 6, String(d1.data.franchisee_credit));
-      check("o cliente recebe 66 (saída de caixa)", (await saidaDe(d1.data.id)) === 66, String(await saidaDe(d1.data.id)));
+      check("o cliente recebe só o item, 60 (saída de caixa, Q490)", (await saidaDe(d1.data.id)) === 60, String(await saidaDe(d1.data.id)));
     }
     check("o franqueado perde 6: saldo 4", (await saldo(fa)).balance === 4, String((await saldo(fa)).balance));
     const d2 = await devolver(va.id, itemDe(va, p40.id), 1);
     check("devolver o item de 40 passa", d2.ok, j(d2));
     if (d2.ok) {
       check("franchisee_credit da devolução é 4", d2.data.franchisee_credit === 4, String(d2.data.franchisee_credit));
-      check("o cliente recebe 44", (await saidaDe(d2.data.id)) === 44, String(await saidaDe(d2.data.id)));
+      check("o cliente recebe 40", (await saidaDe(d2.data.id)) === 40, String(await saidaDe(d2.data.id)));
     }
     const sa = await saldo(fa);
     check("tudo devolvido: saldo 0", sa.balance === 0, String(sa.balance));
@@ -376,7 +376,7 @@ async function secao4() {
 
     console.log("  (b) devolução parcial em duas vezes: 1 de 3 e depois 2 de 3");
     const fb = await franqueado("Beto");
-    const vb = await vender([item(p30, 3)], dinheiroDe(100), { franchisee_id: fb, franchisee_credit: 10 });
+    const vb = await vender([item(p30, 3)], dinheiroDe(90), { franchisee_id: fb, franchisee_credit: 10 });
     const b1 = await devolver(vb.id, vb.items[0].id, 1);
     const b2 = await devolver(vb.id, vb.items[0].id, 2);
     check("as duas passam", b1.ok && b2.ok, j([b1, b2]));
@@ -389,7 +389,7 @@ async function secao4() {
 
     console.log("  (b2) devolver 1, 1 e 1 de 3 com crédito 10,00: o centavo acumulado fecha na última (Q379)");
     const fb2 = await franqueado("Bia");
-    const vb2 = await vender([item(p30, 3)], dinheiroDe(100), { franchisee_id: fb2, franchisee_credit: 10 });
+    const vb2 = await vender([item(p30, 3)], dinheiroDe(90), { franchisee_id: fb2, franchisee_credit: 10 });
     const t1 = await devolver(vb2.id, vb2.items[0].id, 1);
     const t2 = await devolver(vb2.id, vb2.items[0].id, 1);
     const t3 = await devolver(vb2.id, vb2.items[0].id, 1);
@@ -413,37 +413,37 @@ async function secao4() {
 
     console.log("  (d) crédito já pago ao franqueado: o saldo fica negativo (Q305)");
     const fd = await franqueado("Duda");
-    const vd = await vender([item(p60), item(p40)], dinheiroDe(110), { franchisee_id: fd, franchisee_credit: 10 });
+    const vd = await vender([item(p60), item(p40)], dinheiroDe(100), { franchisee_id: fd, franchisee_credit: 10 });
     const pg = await FR.pagarFranqueadoAction(db, dono, fd, { operation_key: chave("pag"), amount: 10, paid_from: { establishment_id: loja.id, cash_register_id: turno.cash_register_id } });
     check("pagar o crédito pela action passa", pg.ok, j(pg));
     const dd = await devolver(vd.id, itemDe(vd, p60.id), 1);
     check("devolver passa", dd.ok, j(dd));
     check("saldo -6", (await saldo(fd)).balance === -6, String((await saldo(fd)).balance));
 
-    console.log("  (d2) a ficha do cliente diz quanto do Recebido é crédito do franqueado (Q386)");
+    console.log("  (d2) a ficha do cliente não traz mais o crédito do franqueado (Q490 substitui a Q386)");
     const CLX: Dado = await import("@/lib/actions/emporio-clientes");
     const comCredito = await db.emporioCustomer.create({ data: scoped({ name: "M129d Com credito" }) });
     const semCredito = await db.emporioCustomer.create({ data: scoped({ name: "M129d Sem credito" }) });
     const fq = await franqueado("Quita");
-    const vq = await vender([item(p60), item(p40)], dinheiroDe(110), { franchisee_id: fq, franchisee_credit: 10, customer_id: comCredito.id });
+    const vq = await vender([item(p60), item(p40)], dinheiroDe(100), { franchisee_id: fq, franchisee_credit: 10, customer_id: comCredito.id });
     const fichaAntes = await CLX.lerFicha(db, dono, comCredito.id, 100);
     check("a ficha lê", fichaAntes.ok, j(fichaAntes));
-    if (fichaAntes.ok) check("sem devolução: o crédito é 10", fichaAntes.data.resumo.credito_franqueado === 10, String(fichaAntes.data.resumo.credito_franqueado));
+    if (fichaAntes.ok) check("sem devolução: o resumo não traz credito_franqueado e o Recebido é 100", !("credito_franqueado" in fichaAntes.data.resumo) && fichaAntes.data.resumo.recebido === 100, j(fichaAntes.data.resumo));
     const dq = await devolver(vq.id, itemDe(vq, p60.id), 1);
     check("devolução parcial (o item de 60) passa", dq.ok, j(dq));
     const fichaDepois = await CLX.lerFicha(db, dono, comCredito.id, 100);
     if (fichaDepois.ok) {
-      check("com a devolução parcial no meio: 10 menos 6 = 4", fichaDepois.data.resumo.credito_franqueado === 4, String(fichaDepois.data.resumo.credito_franqueado));
-      check("o Recebido segue o de antes (110 menos os 66 devolvidos = 44)", fichaDepois.data.resumo.recebido === 44, String(fichaDepois.data.resumo.recebido));
+      check("com a devolução parcial no meio: sem credito_franqueado no resumo", !("credito_franqueado" in fichaDepois.data.resumo), j(fichaDepois.data.resumo));
+      check("o Recebido é o pago menos o devolvido (100 menos os 60 devolvidos = 40)", fichaDepois.data.resumo.recebido === 40, String(fichaDepois.data.resumo.recebido));
     } else check("a ficha lê depois da devolução", false, j(fichaDepois));
     await vender([item(p30)], dinheiroDe(30), { customer_id: semCredito.id });
     const fichaSem = await CLX.lerFicha(db, dono, semCredito.id, 100);
-    check("cliente sem crédito: credito_franqueado é 0", fichaSem.ok && fichaSem.data.resumo.credito_franqueado === 0, j(fichaSem.ok ? fichaSem.data.resumo : fichaSem));
+    check("cliente sem crédito: o resumo também não traz credito_franqueado", fichaSem.ok && !("credito_franqueado" in fichaSem.data.resumo), j(fichaSem.ok ? fichaSem.data.resumo : fichaSem));
 
-    // Venda com crédito em fiado: o crédito só entra no Recebido quando o fiado é recebido inteiro.
+    // Venda com crédito em fiado: o crédito não entra no que o cliente deve nem no que pagou (Q490).
     const noFiado = await db.emporioCustomer.create({ data: scoped({ name: "M129d Credito no fiado" }) });
     const fz = await franqueado("Zeca");
-    await vender([item(p60), item(p40)], { kind: "fiado", amount: 110, due_date: new Date(Date.now() + 30 * DIA) }, { franchisee_id: fz, franchisee_credit: 10, customer_id: noFiado.id });
+    await vender([item(p60), item(p40)], { kind: "fiado", amount: 100, due_date: new Date(Date.now() + 30 * DIA) }, { franchisee_id: fz, franchisee_credit: 10, customer_id: noFiado.id });
     const resumoFiado = async () => {
       const f = await CLX.lerFicha(db, dono, noFiado.id, 100);
       if (!f.ok) throw new Error(`ficha: ${j(f)}`);
@@ -457,21 +457,21 @@ async function secao4() {
       check(`receber ${amount} do fiado passa`, r.ok, j(r));
     };
     const r0 = await resumoFiado();
-    check("fiado inteiro em aberto: credito_franqueado 0", r0.credito_franqueado === 0, String(r0.credito_franqueado));
-    check("o resto do resumo segue: recebido 0, em aberto 110", r0.recebido === 0 && r0.em_aberto === 110, j(r0));
+    check("fiado inteiro em aberto: sem credito_franqueado no resumo", !("credito_franqueado" in r0), j(r0));
+    check("recebido 0, em aberto 100 (só os itens)", r0.recebido === 0 && r0.em_aberto === 100, j(r0));
     await receberFiado(50);
     const r1 = await resumoFiado();
-    check("recebido só parte do fiado: credito_franqueado ainda 0", r1.credito_franqueado === 0, String(r1.credito_franqueado));
-    check("recebido 50, em aberto 60", r1.recebido === 50 && r1.em_aberto === 60, j(r1));
-    await receberFiado(60);
+    check("recebido só parte do fiado: sem credito_franqueado", !("credito_franqueado" in r1), j(r1));
+    check("recebido 50, em aberto 50", r1.recebido === 50 && r1.em_aberto === 50, j(r1));
+    await receberFiado(50);
     const r2 = await resumoFiado();
-    check("fiado recebido inteiro: o crédito passa a contar (10)", r2.credito_franqueado === 10, String(r2.credito_franqueado));
-    check("recebido 110, em aberto 0", r2.recebido === 110 && r2.em_aberto === 0, j(r2));
+    check("fiado recebido inteiro: sem credito_franqueado", !("credito_franqueado" in r2), j(r2));
+    check("recebido 100, em aberto 0", r2.recebido === 100 && r2.em_aberto === 0, j(r2));
 
     // Fiado reunido num acordo: a venda segue em aberto enquanto o acordo tiver parcela não quitada.
     const noAcordo = await db.emporioCustomer.create({ data: scoped({ name: "M129d Credito no acordo" }) });
     const fw = await franqueado("Wilma");
-    await vender([item(p60), item(p40)], { kind: "fiado", amount: 110, due_date: new Date(Date.now() + 30 * DIA) }, { franchisee_id: fw, franchisee_credit: 10, customer_id: noAcordo.id });
+    await vender([item(p60), item(p40)], { kind: "fiado", amount: 100, due_date: new Date(Date.now() + 30 * DIA) }, { franchisee_id: fw, franchisee_credit: 10, customer_id: noAcordo.id });
     const CXA: Dado = await import("@/lib/actions/emporio-caixa");
     const AC: Dado = await import("@/lib/actions/emporio-acordos");
     const creditoDoAcordo = async () => {
@@ -483,13 +483,13 @@ async function secao4() {
     const entradaId = aberto.ok ? aberto.data[0]?.entries[0]?.entry_id : undefined;
     const dia = (n: number) => new Date(Date.now() + n * DIA).toISOString().slice(0, 10);
     const acordo = await AC.fazerAcordoAction(db, dono, noAcordo.id, {
-      entry_ids: [entradaId], installments: [{ due_date: dia(10), amount: 60 }, { due_date: dia(40), amount: 50 }],
+      entry_ids: [entradaId], installments: [{ due_date: dia(10), amount: 60 }, { due_date: dia(40), amount: 40 }],
     });
     check("fazer o acordo pela action passa", acordo.ok, j(acordo));
     if (acordo.ok) {
       const parcelas = acordo.data.installments as Dado[];
       const a0 = await creditoDoAcordo();
-      check("acordo criado, parcelas abertas: credito_franqueado 0", a0.credito_franqueado === 0, String(a0.credito_franqueado));
+      check("acordo criado, parcelas abertas: recebido 0 e sem credito_franqueado", a0.recebido === 0 && !("credito_franqueado" in a0), j(a0));
       const pagarParcela = async (p: Dado) => {
         const r = await CXA.receberFiadoAction(db, dono, {
           operation_key: chave("parcela"), customer_id: noAcordo.id, establishment_id: loja.id, amount: p.amount, kind: "dinheiro", entry_id: p.entry_id, cash_register_id: turno.cash_register_id,
@@ -498,24 +498,24 @@ async function secao4() {
       };
       await pagarParcela(parcelas[0]);
       const a1 = await creditoDoAcordo();
-      check("uma parcela paga e outra aberta: credito_franqueado ainda 0", a1.credito_franqueado === 0, String(a1.credito_franqueado));
+      check("uma parcela paga e outra aberta: recebido 60", a1.recebido === 60, j(a1));
       await pagarParcela(parcelas[1]);
       const a2 = await creditoDoAcordo();
-      check("todas as parcelas pagas: o crédito passa a contar (10)", a2.credito_franqueado === 10, String(a2.credito_franqueado));
+      check("todas as parcelas pagas: recebido 100, sem credito_franqueado", a2.recebido === 100 && !("credito_franqueado" in a2), j(a2));
     }
 
-    console.log("  (e) abater do fiado leva o valor com a parte do crédito");
+    console.log("  (e) abater do fiado leva só o valor dos itens (Q490)");
     const fe = await franqueado("Edu");
-    const ve = await vender([item(p60), item(p40)], { kind: "fiado", amount: 110, due_date: new Date(Date.now() + 30 * DIA) }, { franchisee_id: fe, franchisee_credit: 10 });
+    const ve = await vender([item(p60), item(p40)], { kind: "fiado", amount: 100, due_date: new Date(Date.now() + 30 * DIA) }, { franchisee_id: fe, franchisee_credit: 10 });
     const e1 = await devolver(ve.id, itemDe(ve, p60.id), 1, "abater_fiado");
     check("abater passa", e1.ok, j(e1));
     const lanc = await db.financialEntry.findFirst({ where: { related_module: "emporio", entry_type: "income", related_id: ve.id } });
-    check("o fiado da venda caiu de 110 para 44", lanc && Number(lanc.amount) === 44, j(lanc?.amount));
+    check("o fiado da venda caiu de 100 para 40", lanc && Number(lanc.amount) === 40, j(lanc?.amount));
     check("saldo do franqueado 4", (await saldo(fe)).balance === 4);
 
-    console.log("  (f) troca: o valor que abate a venda nova leva a parte do crédito");
+    console.log("  (f) troca: o valor que abate a venda nova é só o dos itens (Q490)");
     const ff = await franqueado("Fabi");
-    const vf = await vender([item(p60), item(p40)], dinheiroDe(110), { franchisee_id: ff, franchisee_credit: 10 });
+    const vf = await vender([item(p60), item(p40)], dinheiroDe(100), { franchisee_id: ff, franchisee_credit: 10 });
     const tr = await V.trocarAction(db, dono, vf.id, {
       operation_key: chave("troca"), items_devolvidos: [{ sale_item_id: itemDe(vf, p60.id), quantity: 1 }], cash_register_id: turno.cash_register_id,
       venda: { customer_id: cliente.id, establishment_id: loja.id, items: [item(p40)], payments: [] },
@@ -523,17 +523,17 @@ async function secao4() {
     check("a troca passa", tr.ok, j(tr));
     if (tr.ok) {
       check("a devolução da troca leva crédito 6", tr.data.devolucao.franchisee_credit === 6, String(tr.data.devolucao.franchisee_credit));
-      check("a diferença devolvida na gaveta é 26 (66 menos a venda nova de 40)", (await saidaDe(tr.data.devolucao.id)) === 26, String(await saidaDe(tr.data.devolucao.id)));
+      check("a diferença devolvida na gaveta é 20 (60 menos a venda nova de 40)", (await saidaDe(tr.data.devolucao.id)) === 20, String(await saidaDe(tr.data.devolucao.id)));
     }
     check("saldo do franqueado 4", (await saldo(ff)).balance === 4);
 
-    console.log("  (g) ficha do cliente: o valor devolvido é o que o cliente recebeu (item mais crédito)");
+    console.log("  (g) ficha do cliente: o valor devolvido é o que o cliente recebeu (só os itens)");
     const CL: Dado = await import("@/lib/actions/emporio-clientes");
     const fg = await franqueado("Gil");
     const clienteG = await db.emporioCustomer.create({ data: scoped({ name: "M129d Cliente G" }) });
     const rg = await V.venderAction(db, dono, {
       operation_key: chave("venda-g"), establishment_id: loja.id, customer_id: clienteG.id, cash_register_id: turno.cash_register_id,
-      items: [item(p60), item(p40)], payments: [dinheiroDe(110)], franchisee_id: fg, franchisee_credit: 10,
+      items: [item(p60), item(p40)], payments: [dinheiroDe(100)], franchisee_id: fg, franchisee_credit: 10,
     });
     check("a venda com crédito passa", rg.ok, j(rg));
     if (rg.ok) {
@@ -541,12 +541,12 @@ async function secao4() {
       check("devolver o item de 60 passa", dg.ok, j(dg));
       const rec = await CL.listarRecebimentosDoClienteAction(db, dono, clienteG.id);
       const linha = rec.ok ? rec.data.items.find((i: Dado) => i.kind === "devolucao") : undefined;
-      check("a linha de devolução da ficha mostra -66", !!linha && linha.amount === -66, j(linha?.amount));
+      check("a linha de devolução da ficha mostra -60", !!linha && linha.amount === -60, j(linha?.amount));
       const fgRes = await CL.lerFicha(db, dono, clienteG.id);
       check("a ficha devolve ok", fgRes.ok, j(fgRes));
       if (fgRes.ok) {
         const r = fgRes.data.resumo;
-        check("o Recebido é o pago menos o devolvido (110 - 66 = 44)", r.recebido === 44, String(r.recebido));
+        check("o Recebido é o pago menos o devolvido (100 - 60 = 40)", r.recebido === 40, String(r.recebido));
         check("o Em aberto é 0", r.em_aberto === 0, String(r.em_aberto));
         check("o total comprado segue em valor de item (100 - 60 = 40, o crédito não é mercadoria)", r.total_comprado === 40, String(r.total_comprado));
       }
@@ -634,9 +634,9 @@ async function secao5() {
 
     const rv = await V.venderAction(db, caixa, {
       operation_key: `m129e-${stamp}`, establishment_id: loja.id, customer_id: cliente.id, cash_register_id: turno.cash_register_id,
-      seller_user_id: dono.id, franchisee_id: ativo.id, franchisee_credit: 10,
+      franchisee_id: ativo.id, franchisee_credit: 10,
       items: [{ emporio_product_id: prod.id, presentation_id: ap, quantity: 1 }],
-      payments: [{ kind: "dinheiro", amount: 110 }],
+      payments: [{ kind: "dinheiro", amount: 100 }],
     });
     check("a venda pelo Caixa com franqueado e crédito grava", rv.ok, j(rv));
     if (rv.ok) {

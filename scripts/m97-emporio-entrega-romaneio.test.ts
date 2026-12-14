@@ -1072,6 +1072,8 @@ async function secao6() {
   const db = prismaForTenant(t.id) as Dado;
   const dbB = prismaForTenant(tB.id) as Dado;
   const lojaR = await Cat.criarEstabelecimentoAction(db, owner, { name: "M97f Loja" });
+  await db.emporioSeller.create({ data: scoped({ name: "M97f own", user_id: owner.id }) });
+  await db.emporioSeller.create({ data: scoped({ name: "M97f vend", user_id: vend.id }) });
   const loja2R = await Cat.criarEstabelecimentoAction(db, owner, { name: "M97f Loja 2" });
   if (!lojaR.ok || !loja2R.ok) throw new Error(`lojas: ${j([lojaR, loja2R])}`);
   const L = lojaR.data.id;

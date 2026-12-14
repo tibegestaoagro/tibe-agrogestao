@@ -119,8 +119,8 @@ export const corpoDaVendaSchema = z.object({
   notes: z.string().nullish(),
   /** Entrega 2: o caixa do turno; sem ele a action resolve pelo turno aberto. */
   cash_register_id: caixaDoTurno,
-  /** Entrega 3: quem vendeu. Obrigatório para o Caixa (regra da action); na troca é ignorado (vale o da venda original). */
-  seller_user_id: z.string().nullish(),
+  /** Onda C: o vendedor (cadastro). Ausente vale o ligado a quem lança; `null` é sem vendedor; nunca junto do franqueado. Na troca é ignorado. */
+  seller_id: z.string().nullish(),
   /** Entrega 4: o orçamento que esta venda fatura. Na troca é ignorado (a venda nova não fatura orçamento). */
   quote_id: z.string().nullish(),
   /** Frete cobrado do cliente: soma ao que ele paga, não ao faturamento (Q244). */
@@ -139,7 +139,7 @@ export const corpoDoOrcamentoSchema = z.object({
   customer_id: z.string().nullish(),
   items: z.array(itemDeVendaSchema, { error: "Inclua os itens do orçamento." }),
   notes: z.string().nullish(),
-  seller_user_id: z.string().nullish(),
+  seller_id: z.string().nullish(),
   ...descontoDoCorpo,
 });
 

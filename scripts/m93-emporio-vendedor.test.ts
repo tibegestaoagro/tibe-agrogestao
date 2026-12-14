@@ -47,8 +47,7 @@ async function secao1() {
   const stamp = Date.now();
   const rec = (r: Dado, code: string, status: number, field?: string, message?: string) =>
     !!r && !r.ok && r.code === code && r.status === status && (field === undefined || r.field === field) && (message === undefined || r.message === message);
-  const MSG_SEM_VENDEDOR = "Escolha o vendedor que atendeu.";
-  const MSG_VENDEDOR_INVALIDO = "Escolha um vendedor desta loja.";
+  const MSG_VENDEDOR_INVALIDO = "Escolha um vendedor da lista.";
 
   type Role = "OWNER" | "ADMIN" | "OPERADOR" | "VISUALIZADOR";
   const mkTenant = async (rotulo: string) => {
@@ -112,15 +111,29 @@ async function secao1() {
   for (const est of [L1, L2]) await abrirTurnoDeTeste(db, owner, est);
 
   let seq = 0;
-  const vender = (ator: { id: string; role: Role }, est: string, extra: Dado = {}) =>
-    Ven.venderAction(db, ator as never, {
+  // Onda C (Q491): o vendedor é o cadastro `EmporioSeller`, não mais o usuário. Esta suíte segue pensando em usuários, então o
+  // cadastro ligado ao usuário nasce sob demanda e `seller_user_id` das chamadas vira o `seller_id` dele.
+  const sellerDoUsuario = async (userId: string): Promise<string> => {
+    const ja = await prisma.emporioSeller.findFirst({ where: { tenant_id: A.t.id, user_id: userId } });
+    if (ja) return ja.id;
+    const u = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    return (await prisma.emporioSeller.create({ data: { tenant_id: A.t.id, name: u.name, user_id: userId } })).id;
+  };
+  const doCaixa = (id: string) => [caixa.id, caixa2.id, caixaL2.id].includes(id);
+  const vender = async (ator: { id: string; role: Role }, est: string, extra: Dado = {}) => {
+    const { seller_user_id: quemVendeu, ...resto } = extra;
+    // Antes: sem vendedor no corpo, valia quem registra (menos o Caixa). Agora o Caixa fecha sem vendedor.
+    const quem: string | null | undefined = "seller_user_id" in extra ? quemVendeu : doCaixa(ator.id) ? null : ator.id;
+    return Ven.venderAction(db, ator as never, {
       operation_key: `m93-${stamp}-${(seq += 1)}`,
       establishment_id: est,
       customer_id: cf,
+      seller_id: quem ? await sellerDoUsuario(quem) : null,
       items: [{ emporio_product_id: prod.data.id, presentation_id: ap.data.id, quantity: 1, unit_price: 20 }],
       payments: [{ kind: "dinheiro", amount: 20 }],
-      ...extra,
+      ...resto,
     });
+  };
 
   // --- a lista de quem pode ser vendedor
   const lista = await vendedoresDaLoja(db, L1);
@@ -146,8 +159,8 @@ async function secao1() {
   // --- o Caixa sem vendedor
   const antes = await db.emporioSale.count();
   const semVend = await vender(caixa, L1);
-  check("o Caixa sem vendedor: 422 SELLER_REQUIRED em seller_user_id", rec(semVend, "SELLER_REQUIRED", 422, "seller_user_id", MSG_SEM_VENDEDOR), j(semVend));
-  check("e nenhuma venda foi gravada", (await db.emporioSale.count()) === antes);
+  check("o Caixa sem vendedor fecha a venda (Q492: o vendedor é opcional em todos os papéis)", semVend.ok, j(semVend));
+  check("e a venda grava sem vendedor", semVend.ok && semVend.data.seller_id === null && semVend.data.seller_user_id === null && (await db.emporioSale.count()) === antes + 1);
 
   // --- o Caixa com vendedor
   const comVend = await vender(caixa, L1, { seller_user_id: vend1.id });
@@ -169,18 +182,20 @@ async function secao1() {
   check("repetir a chave devolve a mesma venda", r1.ok && r2.ok && r2.data.id === r1.data.id && r2.data.replayed === true && r2.data.seller_user_id === vend1.id, j(r2));
 
   // --- vendedor inválido
+  // Onda C (§11.3): a lista é a dos vendedores ativos da conta, em todas as lojas; só o cadastro inexistente, de outra
+  // conta ou arquivado é recusado (as regras por loja e por usuário deixaram de valer).
   const invalido = async (nome: string, sellerId: string) => {
     const n0 = await db.emporioSale.count();
-    const r = await vender(caixa, L1, { seller_user_id: sellerId });
-    check(`vendedor inválido (${nome}): 422 INVALID_SELLER em seller_user_id, sem gravar`, rec(r, "INVALID_SELLER", 422, "seller_user_id", MSG_VENDEDOR_INVALIDO) && (await db.emporioSale.count()) === n0, j(r));
+    const r = await vender(caixa, L1, { seller_id: sellerId });
+    check(`vendedor inválido (${nome}): 422 INVALID_SELLER em seller_id, sem gravar`, rec(r, "INVALID_SELLER", 422, "seller_id", MSG_VENDEDOR_INVALIDO) && (await db.emporioSale.count()) === n0, j(r));
   };
-  await invalido("Vendedor só da Loja 2", vend2.id);
-  await invalido("outro Caixa", caixa2.id);
-  await invalido("usuário desativado", inativo.id);
-  await invalido("usuário de outra conta", vendB.id);
+  const deB = await prisma.emporioSeller.create({ data: { tenant_id: B.t.id, name: "M93 vendedor de B", user_id: vendB.id } });
+  const arquivado = await prisma.emporioSeller.create({ data: { tenant_id: A.t.id, name: "M93 arquivado", archived_at: new Date() } });
+  await invalido("cadastro de outra conta", deB.id);
+  await invalido("cadastro arquivado", arquivado.id);
   await invalido("id que não existe", "nao-existe");
   const doVendedor = await vender(vend1, L1, { seller_user_id: vend2.id });
-  check("o Vendedor que indica alguém inválido também é recusado", rec(doVendedor, "INVALID_SELLER", 422, "seller_user_id", MSG_VENDEDOR_INVALIDO), j(doVendedor));
+  check("o Vendedor da Loja 2 passa a valer em qualquer loja (§11.3)", doVendedor.ok && doVendedor.data.seller_user_id === vend2.id, j(doVendedor));
   const doVendedorOk = await vender(vend1, L1, { seller_user_id: gestor.id });
   check("o Vendedor que indica o Gestor da loja: seller = Gestor, sold_by = Vendedor", doVendedorOk.ok && doVendedorOk.data.seller_user_id === gestor.id && doVendedorOk.data.sold_by_user_id === vend1.id, j(doVendedorOk));
 
@@ -199,9 +214,10 @@ async function secao1() {
     j(troca.ok ? [troca.data.venda.seller_user_id, troca.data.venda.sold_by_user_id] : troca),
   );
 
-  // --- troca de venda sem vendedor (anterior à entrega): fica quem registrou, e o seller_user_id do corpo é ignorado
+  // --- troca de venda sem vendedor: a nova fica sem vendedor, e o seller_id do corpo é ignorado
   if (!doVendedorOk.ok) throw new Error("sem venda legada para trocar");
-  await prisma.emporioSale.update({ where: { id: doVendedorOk.data.id }, data: { seller_user_id: null } });
+  const vendedorDaOriginal = { seller_user_id: gestor.id, seller_id: await sellerDoUsuario(gestor.id) };
+  await prisma.emporioSale.update({ where: { id: doVendedorOk.data.id }, data: { seller_user_id: null, seller_id: null } });
   const trocaLegada = await Ven.trocarAction(db, gestor as never, doVendedorOk.data.id, {
     operation_key: `m93-${stamp}-troca-legada`,
     items_devolvidos: [{ sale_item_id: doVendedorOk.data.items[0].id, quantity: 1 }],
@@ -209,15 +225,15 @@ async function secao1() {
       items: [{ emporio_product_id: prod.data.id, presentation_id: ap.data.id, quantity: 1, unit_price: 20 }],
       payments: [],
       customer_id: cf,
-      seller_user_id: vend2.id,
+      seller_id: await sellerDoUsuario(vend2.id),
     },
   });
   check(
-    "troca de venda sem vendedor: a nova fica com quem registrou (Gestor), ignorando o seller_user_id do corpo",
-    trocaLegada.ok && trocaLegada.data.venda.seller_user_id === gestor.id && trocaLegada.data.venda.sold_by_user_id === gestor.id,
+    "troca de venda sem vendedor: a nova fica sem vendedor, ignorando o seller_id do corpo (sold_by = Gestor)",
+    trocaLegada.ok && trocaLegada.data.venda.seller_id === null && trocaLegada.data.venda.seller_user_id === null && trocaLegada.data.venda.sold_by_user_id === gestor.id,
     j(trocaLegada.ok ? [trocaLegada.data.venda.seller_user_id, trocaLegada.data.venda.sold_by_user_id] : trocaLegada),
   );
-  await prisma.emporioSale.update({ where: { id: doVendedorOk.data.id }, data: { seller_user_id: gestor.id } });
+  await prisma.emporioSale.update({ where: { id: doVendedorOk.data.id }, data: vendedorDaOriginal });
 
   // --- listarVendedoresDaLojaAction
   const lA = await Ven.listarVendedoresDaLojaAction(db, caixa as never, L1);
@@ -267,15 +283,13 @@ async function secao1() {
     ...extra,
   });
   const pSem = await chamar(tCaixa, "sales", "POST", "sales", corpo({}));
-  check("POST sales do Caixa sem seller_user_id: 422 SELLER_REQUIRED no campo", pSem.status === 422 && pSem.json?.error?.code === "SELLER_REQUIRED" && pSem.json?.error?.field === "seller_user_id" && pSem.json?.error?.message === MSG_SEM_VENDEDOR, `${pSem.status} ${j(pSem.json)}`);
-  const pOk = await chamar(tCaixa, "sales", "POST", "sales", corpo({ seller_user_id: vend1.id }));
-  check("POST sales do Caixa com seller_user_id: 201 com seller_name", pOk.status === 201 && pOk.json?.data?.seller_user_id === vend1.id && pOk.json?.data?.seller_name === "M93 vend1", `${pOk.status} ${j(pOk.json)}`);
-  const pRuim = await chamar(tCaixa, "sales", "POST", "sales", corpo({ seller_user_id: vend2.id }));
-  check("POST sales com vendedor de outra loja: 422 INVALID_SELLER", pRuim.status === 422 && pRuim.json?.error?.code === "INVALID_SELLER" && pRuim.json?.error?.field === "seller_user_id" && pRuim.json?.error?.message === MSG_VENDEDOR_INVALIDO, `${pRuim.status} ${j(pRuim.json)}`);
+  check("POST sales do Caixa sem seller_id: 201 sem vendedor (Q492)", pSem.status === 201 && pSem.json?.data?.seller_id === null, `${pSem.status} ${j(pSem.json)}`);
+  const pOk = await chamar(tCaixa, "sales", "POST", "sales", corpo({ seller_id: await sellerDoUsuario(vend1.id) }));
+  check("POST sales do Caixa com seller_id: 201 com seller_name", pOk.status === 201 && pOk.json?.data?.seller_user_id === vend1.id && pOk.json?.data?.seller_name === "M93 vend1", `${pOk.status} ${j(pOk.json)}`);
+  const pRuim = await chamar(tCaixa, "sales", "POST", "sales", corpo({ seller_id: "nao-existe" }));
+  check("POST sales com vendedor inexistente: 422 INVALID_SELLER", pRuim.status === 422 && pRuim.json?.error?.code === "INVALID_SELLER" && pRuim.json?.error?.field === "seller_id" && pRuim.json?.error?.message === MSG_VENDEDOR_INVALIDO, `${pRuim.status} ${j(pRuim.json)}`);
 
-  // --- a migração: ninguém com sold_by fica sem vendedor, e reaplicar o UPDATE conserta o que faltar
-  const orfas = await prisma.emporioSale.count({ where: { sold_by_user_id: { not: null }, seller_user_id: null } });
-  check("no banco local, nenhuma venda com sold_by_user_id fica com seller_user_id nulo", orfas === 0, String(orfas));
+  // --- a migração antiga (20261105140000): reaplicar o UPDATE de backfill continua preenchendo o usuário do vendedor
   if (sozinho.ok) {
     await prisma.emporioSale.update({ where: { id: sozinho.data.id }, data: { seller_user_id: null } });
     const sql = readFileSync("prisma/migrations/20261105140000_emporio_vendedor_da_venda/migration.sql", "utf8");
@@ -305,7 +319,7 @@ async function secao1() {
   await prisma.emporioSale.update({ where: { id: comVend.data.id }, data: { cash_session_id: null } });
   const semTurno = await lerImpressoDaVendaAction(db, owner, comVend.data.id);
   check("venda sem turno: caixa nulo, vendedor continua", semTurno.ok && semTurno.data.caixa === null && semTurno.data.vendedor === "M93 vend1", j(semTurno));
-  await prisma.emporioSale.update({ where: { id: comVend.data.id }, data: { seller_user_id: null } });
+  await prisma.emporioSale.update({ where: { id: comVend.data.id }, data: { seller_user_id: null, seller_id: null } });
   const semVendedor = await lerImpressoDaVendaAction(db, owner, comVend.data.id);
   check("venda antiga sem vendedor: vendedor nulo", semVendedor.ok && semVendedor.data.vendedor === null, j(semVendedor));
 }
@@ -398,14 +412,23 @@ async function secao3() {
   for (const est of [L1, L2]) await abrirTurnoDeTeste(db, owner, est);
 
   let seq = 0;
+  // Onda C: o vendedor é o cadastro ligado ao usuário (criado sob demanda); sem `seller_user_id`, vale quem registra.
+  const sellerDoUsuario = async (userId: string): Promise<string> => {
+    const ja = await prisma.emporioSeller.findFirst({ where: { tenant_id: C.t.id, user_id: userId } });
+    if (ja) return ja.id;
+    const u = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    return (await prisma.emporioSeller.create({ data: { tenant_id: C.t.id, name: u.name, user_id: userId } })).id;
+  };
   const vender = async (ator: { id: string; role: Role }, est: string, p: { id: string; ap: string }, qtd: number, preco: number, extra: Dado = {}) => {
+    const { seller_user_id: quemVendeu, ...resto } = extra;
     const r = await Ven.venderAction(db, ator as never, {
       operation_key: `m93r-${stamp}-${(seq += 1)}`,
       establishment_id: est,
       customer_id: cf,
+      seller_id: await sellerDoUsuario(quemVendeu ?? ator.id),
       items: [{ emporio_product_id: p.id, presentation_id: p.ap, quantity: qtd, unit_price: preco }],
       payments: [{ kind: "dinheiro", amount: qtd * preco }],
-      ...extra,
+      ...resto,
     });
     if (!r.ok) throw new Error(`venda: ${j(r)}`);
     return r.data;
@@ -458,7 +481,7 @@ async function secao3() {
   await mover(troca.data.venda.id, "2025-03-13T15:00:00Z");
   await prisma.emporioSaleReturn.update({ where: { id: troca.data.devolucao.id }, data: { returned_at: em("2025-03-13T15:00:00Z") } });
   await mover(S10.id, "2025-03-14T15:00:00Z");
-  await prisma.emporioSale.update({ where: { id: S10.id }, data: { seller_user_id: null } });
+  await prisma.emporioSale.update({ where: { id: S10.id }, data: { seller_user_id: null, seller_id: null } });
   // A Loja 3 sai do ar, e o Vendedor B sai da empresa
   await prisma.establishment.update({ where: { id: L3 }, data: { archived_at: new Date() } });
   await prisma.user.update({ where: { id: vendB.id }, data: { active: false } });

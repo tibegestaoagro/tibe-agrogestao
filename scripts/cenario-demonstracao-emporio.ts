@@ -1,6 +1,6 @@
 import "./_env-local";
 import { limparTaxasDeCenario } from "./_cartao-cenario";
-import { prisma, prismaForTenant, type TenantPrismaClient } from "@/lib/prisma";
+import { prisma, prismaForTenant, scoped, type TenantPrismaClient } from "@/lib/prisma";
 import type { ActionResult } from "@/lib/actions/types";
 import type { AppUserRole } from "@/types/next-auth";
 import { getSeatUsage } from "@/lib/seats";
@@ -1488,6 +1488,15 @@ async function confirmarMaloteDoDia(ctx: Ctx, c: ChaveVenda, d: number, t: turno
   );
 }
 
+/** O vendedor (cadastro, Onda C) do usuário: o que já existe, ou um novo, sem percentual. */
+async function vendedorDoUsuario(db: TenantPrismaClient, userId: string): Promise<string> {
+  const existente = await db.emporioSeller.findFirst({ where: { user_id: userId }, select: { id: true } });
+  if (existente) return existente.id;
+  const u = await db.user.findFirst({ where: { id: userId }, select: { name: true } });
+  const novo = await db.emporioSeller.create({ data: scoped({ name: u?.name ?? "Vendedor", user_id: userId }) });
+  return novo.id;
+}
+
 /** A venda no turno aberto da loja; o Caixa diz quem atendeu. */
 async function vender(ctx: Ctx, v: VendaPlan, consumidorFinalId: string): Promise<vendas.VendaView> {
   const { db, atores, lojas, contatos, prods, caixas } = ctx;
@@ -1504,7 +1513,7 @@ async function vender(ctx: Ctx, v: VendaPlan, consumidorFinalId: string): Promis
     customer_id: v.cliente ? contatos[v.cliente] : consumidorFinalId,
     // O caixa do turno que o cenário abriu: numa conta real com um segundo caixa aberto, sem ele a venda pediria a escolha.
     cash_register_id: caixas[v.loja],
-    seller_user_id: v.vendedor ? atores[v.vendedor].id : null,
+    seller_id: v.vendedor ? await vendedorDoUsuario(db, atores[v.vendedor].id) : null,
     sold_at: v.quando,
     items: v.itens.map((i) => {
       const res = prods.get(i.slug) as Resolvido;
@@ -1531,7 +1540,7 @@ async function montarOrcamentos(ctx: Ctx) {
           establishment_id: lojas[o.loja],
           customer_id: contatos[o.cliente],
           items: itens,
-          seller_user_id: o.vendedor ? atores[o.vendedor].id : null,
+          seller_id: o.vendedor ? await vendedorDoUsuario(db, atores[o.vendedor].id) : null,
           notes: o.notas ?? null,
           ...(o.entrega ? { for_delivery: true, ...o.entrega } : {}),
         },

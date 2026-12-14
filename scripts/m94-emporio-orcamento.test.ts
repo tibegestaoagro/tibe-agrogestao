@@ -58,8 +58,7 @@ async function secao1() {
   // Frente 1 do Empório (06/11): o Consumidor final serve, e a PF não precisa de documento.
   const MSG_CLIENTE = "Escolha o cliente do orçamento. Quem não quer se identificar entra como Consumidor final.";
   const MSG_INCOMPLETO = "Complete o cadastro do cliente antes de salvar o orçamento. Informe o telefone.";
-  const MSG_SEM_VENDEDOR = "Escolha o vendedor que atendeu.";
-  const MSG_VENDEDOR_INVALIDO = "Escolha um vendedor desta loja.";
+  const MSG_VENDEDOR_INVALIDO_NOVO = "Escolha um vendedor da lista.";
 
   // --- a regra do preço-base ao faturar (função pura, em centavos)
   check("dentro da validade, o de hoje mais barato: vale o de hoje", precoQueVale(2000, 1800, false) === 1800);
@@ -107,6 +106,12 @@ async function secao1() {
   const vend2 = await A.mkUser("vend2", "OPERADOR");
   const caixa = await A.mkUser("caixa", "OPERADOR", { emporio_role: "caixa", emporio_keys: [] });
   const ownerB = await B.mkUser("dono", "OWNER");
+  // Onda C: o vendedor é o cadastro `EmporioSeller`; quem lança (menos o Caixa) tem o seu, ligado ao usuário.
+  const sellerDe = new Map<string, string>();
+  for (const u of [owner, gestor, vend1, vend2]) {
+    const nome = (await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).name;
+    sellerDe.set(u.id, (await prisma.emporioSeller.create({ data: { tenant_id: A.t.id, name: nome, user_id: u.id } })).id);
+  }
 
   const l1 = await Cat.criarEstabelecimentoAction(db, owner, { name: "M94 Loja 1" });
   const l2 = await Cat.criarEstabelecimentoAction(db, owner, { name: "M94 Loja 2" });
@@ -147,14 +152,17 @@ async function secao1() {
 
   const item = (extra: Dado = {}) => ({ emporio_product_id: prod.data.id, presentation_id: ap.data.id, quantity: 2, ...extra });
   let seq = 0;
-  const orcar = (ator: { id: string; role: Role }, extra: Dado = {}) =>
-    Orc.salvarOrcamentoAction(db, ator as never, {
+  const orcar = (ator: { id: string; role: Role }, extra: Dado = {}) => {
+    const { seller_user_id: quem, ...resto } = extra;
+    return Orc.salvarOrcamentoAction(db, ator as never, {
       operation_key: `m94-${stamp}-${(seq += 1)}`,
       establishment_id: L1,
       customer_id: completo.id,
       items: [item()],
-      ...extra,
+      ...(quem ? { seller_id: sellerDe.get(quem) } : {}),
+      ...resto,
     });
+  };
 
   // --- o Vendedor salva com cliente completo
   const contar = async () => [await db.stockMovement.count(), await db.cashMovement.count(), await db.financialEntry.count()];
@@ -230,8 +238,9 @@ async function secao1() {
   await recusaSemGravar("cliente sem telefone", orcar(vend1, { customer_id: semTelefone.id }), "QUOTE_CUSTOMER_INCOMPLETE", 422, "customer_id", MSG_INCOMPLETO);
 
   // --- vendedor
-  await recusaSemGravar("Caixa sem seller_user_id", orcar(caixa), "SELLER_REQUIRED", 422, "seller_user_id", MSG_SEM_VENDEDOR);
-  await recusaSemGravar("Caixa com vendedor de outra loja", orcar(caixa, { seller_user_id: vend2.id }), "INVALID_SELLER", 422, "seller_user_id", MSG_VENDEDOR_INVALIDO);
+  const doCaixaSem = await orcar(caixa);
+  check("Caixa sem vendedor salva o orçamento (Q492)", doCaixaSem.ok && doCaixaSem.data.seller_id === null && doCaixaSem.data.seller_user_id === null, j(doCaixaSem));
+  await recusaSemGravar("vendedor inexistente", orcar(caixa, { seller_id: "nao-existe" }), "INVALID_SELLER", 422, "seller_id", MSG_VENDEDOR_INVALIDO_NOVO);
   const doCaixa = await orcar(caixa, { seller_user_id: vend1.id });
   check("Caixa com vendedor válido: ok, seller = Vendedor", doCaixa.ok && doCaixa.data.seller_user_id === vend1.id && doCaixa.data.created_by_name === "M94 caixa", j(doCaixa));
   const rowCaixa = doCaixa.ok ? await db.emporioQuote.findFirst({ where: { id: doCaixa.data.id } }) : null;
@@ -327,7 +336,7 @@ async function secao1() {
   const gL2 = await chamar(signAccessToken(vend2.id), "quotes/[id]", "GET", `quotes/${o1.data.id}`, undefined, o1.data.id);
   check("GET quotes/:id pelo Vendedor de outra loja: 404", gL2.status === 404, `${gL2.status} ${j(gL2.json)}`);
 
-  return { prisma, Orc, db, B, owner, ownerB, gestor, vend1, vend2, caixa, L1, L2, item, orcar, chamar, signAccessToken, rec, stamp, hoje, somarDias, vendaId: venda.ok ? venda.data.id : "", corpo };
+  return { sellerDe, prisma, Orc, db, B, owner, ownerB, gestor, vend1, vend2, caixa, L1, L2, item, orcar, chamar, signAccessToken, rec, stamp, hoje, somarDias, vendaId: venda.ok ? venda.data.id : "", corpo };
 }
 
 async function secao2(c: Dado) {
@@ -477,7 +486,7 @@ async function secao2(c: Dado) {
 
 async function secao3(c: Dado) {
   console.log("\nSeção 3: faturar o orçamento e cancelar a venda (com banco)");
-  const { Orc, db, B, owner, ownerB, gestor, vend1, vend2, caixa, L1, L2, chamar, signAccessToken, rec, stamp, hoje, somarDias } = c;
+  const { sellerDe, Orc, db, B, owner, ownerB, gestor, vend1, vend2, caixa, L1, L2, chamar, signAccessToken, rec, stamp, hoje, somarDias } = c;
   const Cat = await import("@/lib/actions/emporio-catalogo");
   const Est = await import("@/lib/actions/emporio-estoque");
   const Ven = await import("@/lib/actions/emporio-vendas");
@@ -632,7 +641,7 @@ async function secao3(c: Dado) {
     `${rE.status} ${j(rE.json)}`,
   );
   const qE2 = await orcarP(gestor); // vendedor = o Gestor
-  const vE2 = await faturar(caixa, qE2.id, 60, { seller_user_id: vend1.id });
+  const vE2 = await faturar(caixa, qE2.id, 60, { seller_id: sellerDe.get(vend1.id) });
   check("o vendedor mandado no corpo não troca o do orçamento", vE2.ok && vE2.data.seller_user_id === gestor.id, j(vE2.ok ? vE2.data.seller_user_id : vE2));
   const rZod = await chamar(tCaixa, "sales", "POST", "sales", {
     operation_key: chave("rota"),
