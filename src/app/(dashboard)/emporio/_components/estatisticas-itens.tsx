@@ -58,7 +58,7 @@ export async function EstatisticasItens({
     ...(filtro.categoria ? { category_id: filtro.categoria } : {}),
     ...(filtro.marca ? { brand: filtro.marca } : {}),
     ...(filtro.fornecedor ? { supplier_id: filtro.fornecedor } : {}),
-    ...(filtro.vendedor ? { seller_user_id: filtro.vendedor } : {}),
+    ...(filtro.vendedor ? { seller_id: filtro.vendedor } : {}),
     ...(filtro.cliente ? { customer_id: filtro.cliente } : {}),
   });
   if (!res.ok) return <EmptyState titulo="Não foi possível calcular os itens">{res.message}</EmptyState>;

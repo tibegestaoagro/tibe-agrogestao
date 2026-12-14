@@ -45,19 +45,6 @@ export function faixaDoCaixa(a: {
   return { tom: "aberto", texto: `${n}${sep}${a.lojaNome}` };
 }
 
-export function vendedorQueVemEscolhido(a: {
-  vendedores: { id: string }[];
-  ehCaixa: boolean;
-  usuarioId: string;
-  escolhido: string;
-}): string {
-  const naLista = (id: string) => a.vendedores.some((v) => v.id === id);
-  if (a.escolhido && naLista(a.escolhido)) return a.escolhido;
-  if (!a.ehCaixa && naLista(a.usuarioId)) return a.usuarioId;
-  if (a.ehCaixa && a.vendedores.length === 1) return a.vendedores[0].id;
-  return "";
-}
-
 export function vendedorPelaTecla(vendedores: { id: string }[], tecla: string): string | null {
   if (!/^[1-9]$/.test(tecla)) return null;
   return vendedores[Number(tecla) - 1]?.id ?? null;

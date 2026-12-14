@@ -48,6 +48,7 @@ export function ParteDono() {
           <>Montar e ajustar a <Link className="underline" href={`${B}/equipe`}>Equipe</Link>: quem é Gerente geral, Gestor, Vendedor ou Caixa.</>,
           <>Decidir o preço da loja, o limite de desconto e as despesas fixas, ou deixar isso com o Gestor de cada loja. O vendedor não digita preço: ele vende pelo preço do cadastro. Você também tem o seu PIN de autorização (Configurações &gt; Minha senha) e apaga o PIN de alguém na Equipe, em <strong>Apagar PIN</strong>.</>,
           <>Cuidar dos <Link className="underline" href={`${B}/franqueados`}>Franqueados</Link>: cadastrar, ver o saldo e pagar o crédito que cada um acumulou.</>,
+          <>Cuidar dos <Link className="underline" href={`${B}/vendedores`}>Vendedores</Link>: cadastrar quem vende, definir o percentual de comissão, ver o extrato e pagar a comissão que cada um acumulou.</>,
           <>Conferir o <Link className="underline" href={`${B}/historico`}>Histórico</Link> quando precisar saber quem fez o quê.</>,
         ]}
       />
@@ -82,7 +83,7 @@ export function ParteDono() {
           <><strong>Gerente geral</strong>: cuida de tudo, em todas as lojas.</>,
           <><strong>Gestor</strong>: comanda as lojas dele.</>,
           <><strong>Vendedor</strong>: vende no balcão e só faz o que você ligar nas chaves.</>,
-          <><strong>Caixa</strong>: recebe o pagamento, recebe fiado e opera o caixa. Não tem chave. Ele escolhe, em cada venda, o vendedor que atendeu.</>,
+          <><strong>Caixa</strong>: recebe o pagamento, recebe fiado e opera o caixa. Não tem chave. Em cada venda, ele pode escolher o vendedor que atendeu, ou deixar sem vendedor.</>,
         ]}
       />
       <Chamada tipo="atencao">
@@ -230,7 +231,7 @@ export function ParteVendedor() {
           <>Toda venda tem cliente. O balcão já começa com o <strong>Consumidor final</strong>, para quem não quer se identificar. Para outro cliente, clique em <strong>Trocar</strong> (ou aperte F4), no campo <strong>Cliente</strong>, e busque pelo nome, pelo CPF ou CNPJ ou pelo telefone.</>,
           <>O Consumidor final não compra fiado nem paga em cheque: ao escolher essas formas de pagamento, a janela de clientes abre sozinha. Escolha o cliente de verdade ou, na janela, clique em <strong>Não achou? Cadastrar novo</strong>.</>,
           <>Se aparecer <strong>Cadastro incompleto</strong>, clique em <strong>Completar cadastro</strong>. A venda passa assim mesmo, mas o orçamento não.</>,
-          <>O campo <strong>Vendedor</strong> já vem com o seu nome. Se outro colega atendeu o cliente, escolha o nome dele.</>,
+          <>O campo <strong>Vendedor</strong> é opcional. Se o seu usuário está ligado a um vendedor do cadastro, ele já vem com o seu nome. Se outro colega atendeu o cliente, escolha o nome dele, ou deixe <strong>Sem vendedor</strong>.</>,
           <>Se a mercadoria vai sair da loja, marque <strong>Pedido para entrega</strong> e escolha o endereço. Veja <Link className="underline" href={`${B}/entrega`}>Pedido para entrega e romaneio</Link>.</>,
           <>No fim, clique em <strong>Fechar a venda</strong>.</>,
         ]}
@@ -346,7 +347,7 @@ export function ParteCaixa() {
           <>Se o cliente tiver desconto, preencha <strong>Desconto (%)</strong> na linha ou <strong>Desconto no total (R$)</strong>. Passou do limite da loja? Clique em <strong>Pedir autorização do gestor</strong>, e o gestor digita o PIN dele. Um item de preço R$ 0,00 sai como <strong>Brinde</strong>.</>,
           <>Confira o <strong>Cliente</strong>. O balcão já começa com o Consumidor final, que não compra fiado nem paga em cheque. Para outro cliente, clique em <strong>Trocar</strong> (F4).</>,
           <>Escolha como o cliente paga, em <strong>Pagamento</strong>.</>,
-          <>Escolha o <strong>Vendedor</strong> que atendeu o cliente. É uma fileira de botões com o nome de cada um: clique no nome, ou aperte F8 e o número dele. Se a loja tem um vendedor só, ele já vem escolhido. Com mais de um, o campo é obrigatório e volta vazio a cada venda.</>,
+          <>Escolha o <strong>Vendedor</strong> que atendeu o cliente. É uma fileira de botões com o nome de cada um: clique no nome, ou aperte F8 e o número dele. O campo é opcional: sem escolha, a venda sai sem vendedor, e ele volta vazio a cada venda.</>,
           <>Clique em <strong>Fechar a venda</strong>. Depois, se o cliente quiser o papel, clique em <strong>Imprimir A4</strong> ou <strong>Imprimir cupom</strong>.</>,
         ]}
       />
@@ -435,8 +436,7 @@ export function ParteCaixa() {
       <Titulo>Quando o sistema recusa</Titulo>
       <Lista
         itens={[
-          <>“Escolha o vendedor que atendeu.”: escolha no campo <strong>Vendedor</strong> quem atendeu o cliente.</>,
-          <>“Escolha um vendedor desta loja.”: a pessoa escolhida não trabalha mais nesta loja. Escolha outra.</>,
+          <>“Escolha um vendedor da lista.”: o vendedor escolhido foi arquivado ou não existe mais. Escolha outro no campo <strong>Vendedor</strong>, ou deixe <strong>Sem vendedor</strong>.</>,
           <>“Só quem abriu o caixa ou o gestor da loja encerra este turno.” ou “Só quem abriu o caixa ou o gestor da loja faz sangria neste turno.”: o turno é de outra pessoa. Chame o Gestor.</>,
           <>“O malote não pode passar do que foi contado.”: diminua o malote. O que sobra fica de troco.</>,
           <>“Não há dinheiro suficiente para isso.”: a sangria passou do que está no caixa, ou o reforço passou do que está com a gerência.</>,

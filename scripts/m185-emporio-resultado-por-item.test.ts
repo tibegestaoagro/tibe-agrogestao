@@ -169,7 +169,13 @@ async function main() {
         sold_at: vendaEm,
       } as Dado);
       if (!r.ok) throw new Error(`venda: ${j(r)}`);
-      if (o.vendedor) await P.emporioSale.update({ where: { id: r.data.id }, data: { seller_user_id: o.vendedor } });
+      if (o.vendedor) {
+        // O vendedor é do cadastro (`EmporioSeller`, Onda C): o ligado ao usuário, criado na primeira vez.
+        const cadastro =
+          (await P.emporioSeller.findFirst({ where: { tenant_id: t.id, user_id: o.vendedor } })) ??
+          (await P.emporioSeller.create({ data: { tenant_id: t.id, name: `M185 vendedor ${o.vendedor.slice(-4)}`, user_id: o.vendedor } }));
+        await P.emporioSale.update({ where: { id: r.data.id }, data: { seller_user_id: o.vendedor, seller_id: cadastro.id } });
+      }
       return r.data as Dado;
     };
     const taxa = (saleId: string, loja: string, valor: number) =>
@@ -292,8 +298,8 @@ async function main() {
     check("o total geral é igual nos dois agrupamentos e as participações fecham em 100", porCat.total.vendido === tudo.total.vendido && Math.abs(tudo.itens.reduce((s: number, i: Dado) => s + (i.part_vendido_pct ?? 0), 0) - 100) < 0.2);
     const pura = Pure.somarLinhas(
       [
-        { emporio_product_id: "a", category_id: "c", brand: null, customer_id: null, seller_user_id: null, establishment_id: "l", company_id: "e", mes: "2026-01", qty: 1, brutoCent: 1000, descontoCent: 0, devolvidoCent: 0, deducaoCent: 0, cmvCent: 900, variavelCent: 0, custo_estimado: false, custo_ausente: false, sale_id: "s1", troca: false },
-        { emporio_product_id: "b", category_id: "c", brand: null, customer_id: null, seller_user_id: null, establishment_id: "l", company_id: "e", mes: "2026-01", qty: 3, brutoCent: 3000, descontoCent: 0, devolvidoCent: 0, deducaoCent: 0, cmvCent: 1500, variavelCent: 0, custo_estimado: false, custo_ausente: false, sale_id: "s2", troca: false },
+        { emporio_product_id: "a", category_id: "c", brand: null, customer_id: null, seller_user_id: null, seller_id: null, establishment_id: "l", company_id: "e", mes: "2026-01", qty: 1, brutoCent: 1000, descontoCent: 0, devolvidoCent: 0, deducaoCent: 0, cmvCent: 900, variavelCent: 0, custo_estimado: false, custo_ausente: false, sale_id: "s1", troca: false },
+        { emporio_product_id: "b", category_id: "c", brand: null, customer_id: null, seller_user_id: null, seller_id: null, establishment_id: "l", company_id: "e", mes: "2026-01", qty: 3, brutoCent: 3000, descontoCent: 0, devolvidoCent: 0, deducaoCent: 0, cmvCent: 1500, variavelCent: 0, custo_estimado: false, custo_ausente: false, sale_id: "s2", troca: false },
       ],
       "cliente",
     );
@@ -337,6 +343,9 @@ async function main() {
     check("marca (sem caixa): 'marca x' acha P1 e P6", mesmos(await lerOk({ brand: "MARCA X" }), ["P1", "P6"]));
     check("cliente 1: P1, P2 e P3", mesmos(await lerOk({ customer_id: c1.id }), ["P1", "P2", "P3"]));
     check("vendedor: P4 e P6 (a devolução também é da venda dele)", mesmos(await lerOk({ seller_user_id: vendedor.id }), ["P4", "P6"]));
+    const cadastroDoVendedor = await P.emporioSeller.findFirst({ where: { tenant_id: t.id, user_id: vendedor.id } });
+    check("vendedor pelo cadastro (seller_id): os mesmos P4 e P6", mesmos(await lerOk({ seller_id: cadastroDoVendedor.id }), ["P4", "P6"]));
+    check("seller_id de ninguém: nenhum item", mesmos(await lerOk({ seller_id: "inexistente" }), []));
     check("produto: só ele", mesmos(await lerOk({ emporio_product_id: prods.P3.id }), ["P3"]));
     // Correção 3: busca por trecho do nome. P1 e P2 passam a ter "ra" no nome; o P3 não.
     for (const [k, nome] of [["P1", "M185 Ração"], ["P2", "M185 Mistura"]] as const) {

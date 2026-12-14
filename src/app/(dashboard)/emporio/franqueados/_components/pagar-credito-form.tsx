@@ -134,7 +134,7 @@ export function PagarCreditoForm({
         </Button>
       }
       title="Pagar crédito"
-      description="O dinheiro sai da gaveta ou da conta que você escolher. Pagar o crédito não é despesa: só tira do caixa."
+      description="O dinheiro sai da gaveta ou da conta que você escolher. O crédito já entrou como despesa na venda: pagar só tira do caixa e quita o extrato."
       open={open}
       onOpenChange={mudarAberto}
       onSubmit={submit}

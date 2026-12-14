@@ -126,6 +126,7 @@ const R = {
   receipt: () => import("@/app/api/v1/emporio/sales/[id]/receipt/route"),
   ret: () => import("@/app/api/v1/emporio/sales/[id]/return/route"),
   replace: () => import("@/app/api/v1/emporio/sales/[id]/replace/route"),
+  exchange: () => import("@/app/api/v1/emporio/sales/[id]/exchange/route"),
   quotes: () => import("@/app/api/v1/emporio/quotes/route"),
   quote: () => import("@/app/api/v1/emporio/quotes/[id]/route"),
 };
@@ -383,6 +384,55 @@ async function main() {
       check("seller_id de outra conta na venda: 422 INVALID_SELLER", erro(v, 422, "seller_id", "INVALID_SELLER"), `${v.status} ${j(v.corpo)}`);
       const q = await orcar(A, CA, itensDe(A, ["a", 10]), { seller_id: SB });
       check("seller_id de outra conta no orçamento: 422 INVALID_SELLER", erro(q, 422, "seller_id", "INVALID_SELLER"), `${q.status} ${j(q.corpo)}`);
+    });
+
+    // -------------------------------------------------------------------- 12
+    await rodar("troca", async () => {
+      console.log("\n12. A troca: a venda nova tem comissão própria e a devolvida estorna a da antiga");
+      const S = await vendedor(A, { name: "M229 Da Troca", commission_pct: 10 });
+      // 10 kg de Ração (10,00) = 100,00, comissão 10,00.
+      const v = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(100)], { seller_id: S });
+      check("a venda original tem comissão 10,00", v.status === 201 && n(v.corpo?.data?.seller_commission) === 10, `${v.status} ${j(v.corpo)}`);
+      const saldo0 = await saldoDe(S);
+      const itemId = ((v.corpo?.data?.items ?? []) as Dado[])[0]?.id;
+      // Devolve os 10 kg (100,00) e leva 4 kg de Sal (20,00) = 80,00: a venda nova sai de graça pela troca e sobra 20,00 ao cliente.
+      const tr = await chamar(
+        A.tok, R.exchange, "POST", `emporio/sales/${idDe(v)}/exchange`,
+        { operation_key: chave("tr"), cash_register_id: A.reg, items_devolvidos: [{ sale_item_id: itemId, quantity: 10 }], venda: { customer_id: CA.id, items: itensDe(A, ["b", 4]), payments: [] } },
+        idDe(v),
+      );
+      check("a troca fecha: 201", tr.status === 201, `${tr.status} ${j(tr.corpo)}`);
+      const dev = tr.corpo?.data?.devolucao ?? {};
+      const nova = tr.corpo?.data?.venda ?? {};
+      check("a devolvida estorna a comissão da antiga (10,00)", n(dev.seller_commission) === 10, String(dev.seller_commission));
+      check("a venda nova tem o mesmo vendedor e comissão própria: 10% de 80,00 = 8,00", nova.seller_id === S && n(nova.net_amount) === 80 && n(nova.seller_commission) === 8, `${nova.seller_id} ${nova.net_amount} ${nova.seller_commission}`);
+      check("o saldo do vendedor: menos 10,00 da devolvida, mais 8,00 da nova", (await saldoDe(S)) === saldo0 - 1000 + 800, `${saldo0} -> ${await saldoDe(S)}`);
+    });
+
+    // -------------------------------------------------------------------- 13
+    await rodar("desconto no total", async () => {
+      console.log("\n13. Itens desiguais com desconto no total: a comissão é sobre o net já descontado");
+      const S = await vendedor(A, { name: "M229 Desconto", commission_pct: 3 });
+      // 7 kg de Ração (70,00) e 3 kg de Sal (60,00) = 130,00, menos 13,00 no total = 117,00; 3% de 117,00 = 3,51.
+      const v = await vender(A, CA, itensDe(A, ["a", 7], ["b", 3]), [dinheiro(117)], { seller_id: S, order_discount_amount: 13 });
+      check("a venda fecha: 201", v.status === 201, `${v.status} ${j(v.corpo)}`);
+      const d = v.corpo?.data ?? {};
+      const somaItens = ((d.items ?? []) as Dado[]).reduce((s, i) => s + cent(i.total), 0);
+      check("net_amount 117,00 e os itens (já com o rateio do desconto) somam 117,00", n(d.net_amount) === 117 && somaItens === 11700, `${d.net_amount} ${somaItens}`);
+      check("seller_commission = round2(net_amount x pct / 100) = 3,51", n(d.seller_commission) === 3.51, String(d.seller_commission));
+      check("o saldo do vendedor é 3,51", (await saldoDe(S)) === 351, String(await saldoDe(S)));
+    });
+
+    // -------------------------------------------------------------------- 14
+    await rodar("orçamento sem vendedor", async () => {
+      console.log("\n14. Orçamento salvo sem vendedor, faturado por quem tem vendedor ligado, sai sem vendedor");
+      // O Dono tem vendedor ligado (seção 3): sem `seller_id` no corpo, uma venda direta dele sai com ele.
+      const direta = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(100)]);
+      check("a venda direta do Dono sai com o vendedor ligado a ele (o padrão existe)", !!direta.corpo?.data?.seller_id, j(direta.corpo?.data?.seller_id));
+      const q = await orcar(A, CA, itensDe(A, ["a", 10]), { seller_id: null });
+      check("o orçamento nasce sem vendedor", q.status === 201 && q.corpo?.data?.seller_id === null, `${q.status} ${j(q.corpo?.data?.seller_id)}`);
+      const fat = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(100)], { quote_id: idDe(q) });
+      check("faturado: 201, sem vendedor e comissão 0 (não herda o de quem fatura)", fat.status === 201 && fat.corpo?.data?.seller_id === null && n(fat.corpo?.data?.seller_commission) === 0, `${fat.status} ${j(fat.corpo?.data?.seller_id)} ${fat.corpo?.data?.seller_commission}`);
     });
   } finally {
     for (const id of tenantIds.reverse()) {

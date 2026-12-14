@@ -148,6 +148,7 @@ export async function apurarLinhasDoPeriodo(
         brand: p?.brand ?? null,
         customer_id: v.customer_id,
         seller_user_id: v.seller_user_id,
+        seller_id: v.seller_id,
         establishment_id: v.establishment_id,
         company_id: companyId,
         mes,
@@ -182,6 +183,7 @@ export async function apurarLinhasDoPeriodo(
         brand: p?.brand ?? null,
         customer_id: d.sale.customer_id,
         seller_user_id: d.sale.seller_user_id,
+        seller_id: d.sale.seller_id,
         establishment_id: d.sale.establishment_id,
         company_id: companyId,
         mes,
@@ -306,6 +308,9 @@ export type ResultadoPorItemInput = RelatorioDeVendasInput & {
   product_search?: string;
   supplier_id?: string;
   customer_id?: string;
+  /** O vendedor do cadastro (Onda C). */
+  seller_id?: string;
+  /** O usuário do vendedor: apelido antigo, só para quem já o consome; prefira `seller_id`. */
   seller_user_id?: string;
 };
 
@@ -373,7 +378,8 @@ export async function lerResultadoPorItemAction(
   const categoriaId = texto(input.category_id);
   const marca = texto(input.brand).toLowerCase();
   const clienteId = texto(input.customer_id);
-  const vendedorId = texto(input.seller_user_id);
+  const vendedorId = texto(input.seller_id);
+  const vendedorUserId = texto(input.seller_user_id);
   const linhas = todas.filter(
     (l) =>
       (!produtoId || l.emporio_product_id === produtoId) &&
@@ -382,17 +388,18 @@ export async function lerResultadoPorItemAction(
       (!produtosDoFornecedor || produtosDoFornecedor.has(l.emporio_product_id)) &&
       (!produtosDaBusca || produtosDaBusca.has(l.emporio_product_id)) &&
       (!clienteId || l.customer_id === clienteId) &&
-      (!vendedorId || l.seller_user_id === vendedorId),
+      (!vendedorId || l.seller_id === vendedorId) &&
+      (!vendedorUserId || l.seller_user_id === vendedorUserId),
   );
 
   // As opções dos selects: o que existe no escopo, antes dos filtros de produto, cliente e vendedor.
   const idsDeProdutos = [...new Set(todas.map((l) => l.emporio_product_id))];
   const idsDeCategorias = [...new Set(todas.map((l) => l.category_id).filter(Boolean))];
   const idsDeClientes = [...new Set(todas.map((l) => l.customer_id).filter((x): x is string => !!x))];
-  const idsDeVendedores = [...new Set(todas.map((l) => l.seller_user_id).filter((x): x is string => !!x))];
+  const idsDeVendedores = [...new Set(todas.map((l) => l.seller_id).filter((x): x is string => !!x))];
   const categorias = idsDeCategorias.length ? await db.productCategory.findMany({ where: { id: { in: idsDeCategorias } }, select: { id: true, name: true } }) : [];
   const clientes = idsDeClientes.length ? await db.emporioCustomer.findMany({ where: { id: { in: idsDeClientes } }, select: { id: true, name: true } }) : [];
-  const vendedores = idsDeVendedores.length ? await db.user.findMany({ where: { id: { in: idsDeVendedores } }, select: { id: true, name: true } }) : [];
+  const vendedores = idsDeVendedores.length ? await db.emporioSeller.findMany({ where: { id: { in: idsDeVendedores } }, select: { id: true, name: true } }) : [];
   const comprasDosProdutos = idsDeProdutos.length
     ? await db.emporioPurchaseItem.findMany({
         where: { emporio_product_id: { in: idsDeProdutos }, purchase: { canceled_at: null, supplier_id: { not: null } } },

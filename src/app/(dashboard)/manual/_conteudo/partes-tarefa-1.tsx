@@ -53,7 +53,7 @@ export function ParteDePrimeirosPassos() {
     <Lista
       itens={[
         <><strong>Início</strong> e <strong>Vender</strong>, no alto.</>,
-        <><strong>Vendas</strong>: Vendas, Orçamentos, Clientes, Fiado e Franqueados.</>,
+        <><strong>Vendas</strong>: Vendas, Orçamentos, Clientes, Fiado, Franqueados e Vendedores.</>,
         <><strong>Estoque</strong>: Produtos, Estoque, Compras, Transferências e Fornecedores.</>,
         <><strong>Dinheiro</strong>: Hoje, Caixa, A receber, A pagar e Aprovações.</>,
         <><strong>Estatísticas</strong>, solta no menu.</>,
@@ -149,7 +149,7 @@ export function ParteDeEquipe() {
         passos={[
           <>Em <strong>Cadastrar pessoa</strong>, escolha a Função <strong>Caixa</strong> e marque as lojas dele.</>,
           "O Caixa vende, fatura orçamento pelo número, recebe fiado, vê as vendas de hoje e abre, faz sangria e encerra o caixa.",
-          "Em cada venda, ele escolhe o vendedor que atendeu o cliente. O Caixa nunca aparece como vendedor.",
+          "Em cada venda, ele pode escolher o vendedor que atendeu o cliente, ou deixar sem vendedor. O Caixa nunca aparece como vendedor.",
           "Ele não abre Produtos, Estoque, Compras, Transferências, Lojas, a lista de Orçamentos, A pagar nem Estatísticas, e não tem Início: o Meu Empório dele abre em Vender. Não devolve, não troca e não cancela venda.",
         ]}
       >

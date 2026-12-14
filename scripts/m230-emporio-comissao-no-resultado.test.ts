@@ -235,6 +235,25 @@ async function main() {
       check("nenhuma origem não mapeada", !d.data.gaps.some((g) => g.key === "origem_nao_mapeada"), j(d.data.gaps));
       const r = await Res.resultadoDaLojaAction(A.db, A.owner, { establishment_id: A.L1, month: mesTxt });
       check("pagar não conta a despesa de novo no Resultado (continua 13,00)", r.ok && r.data.variable_expenses === 13, r.ok ? String(r.data.variable_expenses) : j(r));
+
+      // A entrada do cancelamento abate a mesma linha: pagar 3,00 e cancelar no mesmo mês deixa só os 10,00 do franqueado.
+      const { linhaDeCaixaDaOrigem } = await import("@/lib/emporio/dre");
+      check("a entrada de pagamento_comissao e de pagamento_franqueado cai em despesas_variaveis_pagas",
+        linhaDeCaixaDaOrigem("pagamento_comissao", "entrada", null).linha === "despesas_variaveis_pagas" &&
+          linhaDeCaixaDaOrigem("pagamento_franqueado", "entrada", null).linha === "despesas_variaveis_pagas");
+      const pagamentoId = String(pv.ok ? pv.data.payment.id : "");
+      const canc = await Pagar.cancelarPagamentoDoVendedorAction(A.db, A.owner, S1, pagamentoId, { reason: "teste" });
+      check("cancelar o pagamento de 3,00 ao vendedor", canc.ok, j(canc).slice(0, 300));
+      const depois = await Dre.lerDreAction(A.db, A.owner, { scope: "empresa", id: A.companyId, from: mesTxt, to: mesTxt, regime: "caixa" });
+      if (!depois.ok) throw new Error(j(depois));
+      const pagasDepois = depois.data.lines.find((l) => l.key === "despesas_variaveis_pagas");
+      const entradasDepois = depois.data.lines.find((l) => l.key === "outras_entradas");
+      const entradasAntes = d.data.lines.find((l) => l.key === "outras_entradas");
+      check("despesas variáveis pagas caem para 10,00 (o estorno abate a linha)", pagasDepois?.amount === 10, String(pagasDepois?.amount));
+      check("o estorno não vira outras entradas", entradasDepois?.amount === entradasAntes?.amount, `${entradasAntes?.amount} -> ${entradasDepois?.amount}`);
+      // Volta ao estado de antes para as seções seguintes.
+      const repago = await Pagar.pagarVendedorAction(A.db, A.owner, S1, { operation_key: chave("pv2"), amount: 3, paid_from: paidFrom });
+      check("pagar de novo os 3,00", repago.ok, j(repago).slice(0, 300));
     });
 
     // -------------------------------------------------------------------- 4

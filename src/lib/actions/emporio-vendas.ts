@@ -346,7 +346,7 @@ const INCLUDE_VENDA = {
   franchisee: { select: { name: true } },
   seller: { select: { name: true } },
   quote: { select: { id: true, number: true } },
-  replaces:{ select: { id: true, number: true } },
+  replaces: { select: { id: true, number: true } },
   replaced_by: { select: { id: true, number: true } },
   items: {
     include: {
@@ -1278,10 +1278,13 @@ async function prepararVenda(
 
   // O vendedor (Onda C), validado aqui fora da transação como a loja e o cliente.
   // Ao faturar, é o do orçamento, como a troca herda o da venda original; o franqueado vence o herdado (Q492).
+  // Orçamento salvo sem vendedor, faturado sem `seller_id` no corpo: sai sem vendedor (`null`), em vez de herdar o de quem fatura.
+  const semVendedorDoOrcamento =
+    input.seller_id === undefined && !opts.vendedorHerdado && orcamento !== null && !orcamento.vendedor;
   const vendedor = await resolverVendedor(
     db,
     ator,
-    input.seller_id,
+    semVendedorDoOrcamento ? null : input.seller_id,
     opts.vendedorHerdado ?? orcamento?.vendedor ?? null,
     franquia.data.franchisee_id !== null,
   );

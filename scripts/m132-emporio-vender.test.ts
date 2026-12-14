@@ -1,7 +1,7 @@
 import "./_env-local";
 import {
   faixaDoCaixa,
-  vendedorQueVemEscolhido,
+  vendedorDaVenda,
   vendedorPelaTecla,
   formaPedeClienteDeVerdade,
 } from "@/lib/emporio/balcao-tela";
@@ -82,43 +82,30 @@ check(
 );
 
 console.log("\n4. Vendedor que vem escolhido");
-const dois = [{ id: "u1" }, { id: "u2" }];
+// Os vendedores são do cadastro (`EmporioSeller`): `id` é o do vendedor, `user_id` o usuário ligado a ele, se houver.
+const dois = [
+  { id: "s1", user_id: "u1" },
+  { id: "s2", user_id: "u2" },
+];
+const base = { vendedores: dois, ehCaixa: false, usuarioId: "u2", escolhido: null as string | null, comFranqueado: false };
+check("quem lança e tem vendedor ligado: ninguém mexeu, vale o dele", vendedorDaVenda(base) === "s2");
 check(
-  "Caixa com um vendedor recebe ele",
-  vendedorQueVemEscolhido({ vendedores: [{ id: "u1" }], ehCaixa: true, usuarioId: "cx", escolhido: "" }) === "u1",
+  "o Caixa não ganha padrão, mesmo com um vendedor só ligado a ele",
+  vendedorDaVenda({ ...base, vendedores: [{ id: "s1", user_id: "cx" }], ehCaixa: true, usuarioId: "cx" }) === "",
 );
-check(
-  "Caixa com dois recebe vazio",
-  vendedorQueVemEscolhido({ vendedores: dois, ehCaixa: true, usuarioId: "cx", escolhido: "" }) === "",
-);
-check(
-  "gestor na lista recebe a si mesmo",
-  vendedorQueVemEscolhido({ vendedores: dois, ehCaixa: false, usuarioId: "u2", escolhido: "" }) === "u2",
-);
-check(
-  "escolha fora da lista é descartada",
-  vendedorQueVemEscolhido({ vendedores: dois, ehCaixa: true, usuarioId: "cx", escolhido: "zz" }) === "",
-);
-check(
-  "escolha fora da lista cai em si mesmo quando gestor",
-  vendedorQueVemEscolhido({ vendedores: dois, ehCaixa: false, usuarioId: "u1", escolhido: "zz" }) === "u1",
-);
-check(
-  "escolha dentro da lista é mantida para o Caixa com dois",
-  vendedorQueVemEscolhido({ vendedores: dois, ehCaixa: true, usuarioId: "cx", escolhido: "u2" }) === "u2",
-);
-check(
-  "escolha dentro da lista vence o próprio usuário",
-  vendedorQueVemEscolhido({ vendedores: dois, ehCaixa: false, usuarioId: "u1", escolhido: "u2" }) === "u2",
-);
-check(
-  "gestor fora da lista, lista de dois: vazio",
-  vendedorQueVemEscolhido({ vendedores: dois, ehCaixa: false, usuarioId: "g", escolhido: "" }) === "",
-);
+check("outro papel sem vendedor ligado a si: vazio", vendedorDaVenda({ ...base, usuarioId: "g" }) === "");
+check("outro papel com vendedor ligado a si: o dele", vendedorDaVenda({ ...base, usuarioId: "u1" }) === "s1");
+check("escolha dentro da lista vale (Caixa)", vendedorDaVenda({ ...base, ehCaixa: true, usuarioId: "cx", escolhido: "s2" }) === "s2");
+check("escolha dentro da lista vence o vendedor ligado a quem lança", vendedorDaVenda({ ...base, usuarioId: "u1", escolhido: "s2" }) === "s2");
+check("escolha fora da lista (Caixa): vazio", vendedorDaVenda({ ...base, ehCaixa: true, usuarioId: "cx", escolhido: "zz" }) === "");
+check("escolha fora da lista cai no vendedor ligado a quem lança", vendedorDaVenda({ ...base, usuarioId: "u1", escolhido: "zz" }) === "s1");
+check('"Sem vendedor" explícito vale mesmo com vendedor ligado a quem lança', vendedorDaVenda({ ...base, escolhido: "" }) === "");
+check("franqueado escolhido devolve vazio, mesmo com escolha na lista", vendedorDaVenda({ ...base, escolhido: "s1", comFranqueado: true }) === "");
+check("franqueado escolhido devolve vazio, mesmo com vendedor ligado a quem lança", vendedorDaVenda({ ...base, comFranqueado: true }) === "");
 
 console.log("\n5. Vendedor pela tecla");
-check('"1" dá o primeiro', vendedorPelaTecla(dois, "1") === "u1");
-check('"2" dá o segundo', vendedorPelaTecla(dois, "2") === "u2");
+check('"1" dá o primeiro', vendedorPelaTecla(dois, "1") === "s1");
+check('"2" dá o segundo', vendedorPelaTecla(dois, "2") === "s2");
 check('"3" com dois dá null', vendedorPelaTecla(dois, "3") === null);
 check('"a" dá null', vendedorPelaTecla(dois, "a") === null);
 check('"0" dá null', vendedorPelaTecla(dois, "0") === null);

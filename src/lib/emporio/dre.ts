@@ -266,9 +266,10 @@ export function linhaDeCaixaDaOrigem(
     case "conferencia":
       return { linha: outras, naoMapeada: false };
     // Onda C: o pagamento de comissão e o de crédito do franqueado quitam uma despesa variável (competência).
+    // A entrada (estorno, cancelamento do pagamento) abate a mesma linha: pagar 100 e cancelar dá zero.
     case "pagamento_franqueado":
     case "pagamento_comissao":
-      return { linha: direcao === "saida" ? "despesas_variaveis_pagas" : outras, naoMapeada: false };
+      return { linha: "despesas_variaveis_pagas", naoMapeada: false };
     case "implantacao":
     case "sangria":
     case "malote":

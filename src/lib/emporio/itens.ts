@@ -10,6 +10,8 @@ export type LinhaApurada = {
   brand: string | null;
   customer_id: string | null;
   seller_user_id: string | null;
+  /** O vendedor do cadastro (`EmporioSeller`), nulo sem vendedor. */
+  seller_id: string | null;
   establishment_id: string;
   company_id: string;
   /** `AAAA-MM` de Brasília: o da venda, ou o da devolução. */

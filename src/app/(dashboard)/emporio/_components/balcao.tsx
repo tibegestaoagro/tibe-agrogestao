@@ -966,17 +966,19 @@ export function Balcao({
               id={err.idDe("seller_id")}
               error={err.erros.seller_id}
               hint={
-                vendedorTravado
-                  ? "O vendedor do orçamento."
-                  : v.franqueadoId !== ""
-                    ? "Venda de franqueado não leva vendedor. Escolher um vendedor tira o franqueado."
+                v.franqueadoId !== ""
+                  ? vendedorTravado
+                    ? "Venda de franqueado não leva vendedor: o vendedor do orçamento não vai para esta venda."
+                    : "Venda de franqueado não leva vendedor. Escolher um vendedor tira o franqueado."
+                  : vendedorTravado
+                    ? "O vendedor do orçamento."
                     : undefined
               }
             >
               {({ id, ...aria }) =>
                 vendedorTravado ? (
                   <p id={id} tabIndex={-1} {...aria} className="text-sm font-medium text-texto">
-                    {orcamento?.seller_name ?? "Sem vendedor no orçamento"}
+                    {v.franqueadoId !== "" ? "Sem vendedor" : (orcamento?.seller_name ?? "Sem vendedor no orçamento")}
                   </p>
                 ) : ehCaixa ? (
                   <VendedorDoBalcao

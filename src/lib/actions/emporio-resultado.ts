@@ -130,9 +130,9 @@ export type ResultadoDaLojaView = {
   /** Frete cobrado do cliente (repasse): fora da margem, a diferença entra no resultado. */
   freight: { received: number; paid: number; difference: number };
   /**
-   * Q303: crédito de franqueado cobrado nas vendas do mês e pago aos franqueados no mês (pagamentos
-   * não cancelados da loja). Só informativo: o saldo é do franqueado, nada disso entra em vendas, custo,
-   * margem nem `result`.
+   * Q490: crédito de franqueado das vendas do mês (não cobrado do cliente), o devolvido e o pago aos
+   * franqueados no mês (pagamentos não cancelados da loja). `received` líquido de `returned` é despesa de
+   * comissão (entra em `commissions.franchisees` e na margem); `paid` é só informativo, não é despesa.
    */
   franchisee_credit: { received: number; returned: number; paid: number };
   /** Antecipação de recebíveis (despesa financeira): subtraída de `result`, fora da margem e de `variable_expenses`. */
@@ -228,7 +228,8 @@ async function margemDaJanela(db: TenantPrismaClient, lojaId: string, j: Janela)
         });
   const freteRecebidoCent = vendas.reduce((s, v) => s + centavos(decToNum(v.freight_amount) ?? 0), 0);
   const fretePagoCent = fretes.reduce((s, f) => s + centavos(decToNum(f.amount) ?? 0), 0);
-  // Q303: o crédito do franqueado só é informado (recebido nas vendas, pago no período); não toca o resultado.
+  // Q490: o crédito do franqueado não é cobrado do cliente; é despesa de comissão na data da venda (entra em
+  // `comissaoFranqueadoCent` e subtrai de `margemCent`). O pago no período é só informação: quita o extrato.
   // Q379: o crédito devolvido com as devoluções do período é uma linha própria (`returned`, positivo), pela data
   // da devolução (como o faturamento); nunca um "recebido" negativo. O líquido é recebido - devolvido - pago.
   const creditoRecebidoCent = vendas.reduce((s, v) => s + centavos(decToNum(v.franchisee_credit) ?? 0), 0);

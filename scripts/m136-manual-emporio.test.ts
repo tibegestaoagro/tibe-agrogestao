@@ -11,7 +11,7 @@
  * registra a falha daquela parte e cai para o `id="..."` literal do código da
  * função, para os outros links não ficarem sem checagem.
  *
- * Seção 1: as 32 partes, o mapa de conteúdo e os slugs que saíram.
+ * Seção 1: as 33 partes, o mapa de conteúdo e os slugs que saíram.
  * Seção 2: PARTES_ANTIGAS (os redirecionamentos da decisão 6).
  * Seção 3: as âncoras fixas da decisão 7.
  * Seção 4: todo link /manual/emporio/<slug>(#id) aponta para parte viva e âncora existente.
@@ -57,7 +57,7 @@ const EXTRAS_VALIDAS = new Set(["vendedor-imprimir"]);
 /** Decisão 1: saem estes quatro. */
 const SLUGS_QUE_SAIRAM = ["resultado", "relatorios", "despesas", "financeiro-das-lojas"];
 /** Decisão 1: entram estes três. */
-const SLUGS_NOVOS = ["dinheiro", "a-pagar", "estatisticas", "centros-de-custo"];
+const SLUGS_NOVOS = ["dinheiro", "a-pagar", "estatisticas", "centros-de-custo", "vendedores"];
 /** Decisão 6, literal. */
 const ANTIGAS_ESPERADAS: Record<string, string> = {
   "financeiro-das-lojas": "dinheiro",
@@ -196,7 +196,7 @@ const slugsDeConteudo = Object.keys(CONTEUDOS);
 
 // ---------------------------------------------------------------- 1
 console.log("1. As partes");
-check("são 32 partes em PARTES_DO_EMPORIO", PARTES_DO_EMPORIO.length === 32, `são ${PARTES_DO_EMPORIO.length}`);
+check("são 33 partes em PARTES_DO_EMPORIO", PARTES_DO_EMPORIO.length === 33, `são ${PARTES_DO_EMPORIO.length}`);
 check("nenhum slug repetido", new Set(slugsVivos).size === slugsVivos.length);
 const semConteudo = slugsVivos.filter((s) => typeof CONTEUDOS[s] !== "function");
 check("toda parte de PARTES_DO_EMPORIO tem conteúdo em CONTEUDOS", semConteudo.length === 0, semConteudo.join(", "));

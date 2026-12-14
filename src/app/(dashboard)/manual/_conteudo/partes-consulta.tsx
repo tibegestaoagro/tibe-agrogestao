@@ -136,8 +136,8 @@ const PERGUNTAS: { pergunta: string; resposta: React.ReactNode }[] = [
     resposta: <>Toda venda cai num caixa aberto, em qualquer forma de pagamento. A frase é “Nenhum caixa aberto nesta loja. Abra o caixa com o troco inicial para vender.” Na faixa do caixa, no alto do balcão, clique em <strong>Abrir o caixa</strong> (se houver mais de um caixa fechado, escolha antes qual abrir), conte o troco e confirme. A venda continua com os mesmos itens. Se a loja tem mais de um caixa aberto, a frase é “Há mais de um caixa aberto. Escolha o caixa.”: escolha em qual caixa a venda cai.</>,
   },
   {
-    pergunta: "Por que aparece “Escolha o vendedor que atendeu.”?",
-    resposta: <>Quem tem a função Caixa registra a venda, mas não é o vendedor. Ele escolhe, a cada venda, quem atendeu o cliente, na fileira de botões do <strong>Vendedor</strong> (clique no nome, ou F8 e o número). Se a loja tem um vendedor só, ele já vem escolhido. Com mais de um, a escolha volta vazia na venda seguinte, de propósito: o nome de um atendimento não passa para o outro. Se a frase for “Escolha um vendedor desta loja.”, a pessoa escolhida não está mais ligada a esta loja ou foi desativada. Escolha outra.</>,
+    pergunta: "Quem é o vendedor da venda no balcão do Caixa?",
+    resposta: <>Quem tem a função Caixa registra a venda, mas não é o vendedor, e o campo é opcional. Ele pode escolher quem atendeu o cliente, na fileira de botões do <strong>Vendedor</strong> (clique no nome, ou F8 e o número; o 0 é Sem vendedor). A escolha volta vazia na venda seguinte, de propósito: o nome de um atendimento não passa para o outro. Se a frase for “Escolha um vendedor da lista.”, o vendedor escolhido foi arquivado ou não existe mais. Escolha outro, ou deixe Sem vendedor.</>,
   },
   {
     pergunta: "Por que o orçamento não salva?",

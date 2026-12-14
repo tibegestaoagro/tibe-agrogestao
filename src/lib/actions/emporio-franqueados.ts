@@ -16,8 +16,8 @@ import { decToNum, isoOrNull } from "@/lib/serialize";
  * O franqueado do Empório (Q300, Q304, Q305): cadastro curto da conta (nome e telefone) e o
  * crédito interno que ele acumula nas vendas. O saldo nunca é gravado (invariante 2): é a soma
  * de `EmporioSale.franchisee_credit` das vendas ativas, menos o `franchisee_credit` das devoluções
- * delas (Q379), menos a de `EmporioFranchiseePayment` ativos, e pode ficar negativo (venda cancelada depois de paga). O crédito não é despesa:
- * o pagamento não cria `FinancialEntry`, só a saída de caixa.
+ * delas (Q379), menos a de `EmporioFranchiseePayment` ativos, e pode ficar negativo (venda cancelada depois de paga). O crédito é despesa de
+ * comissão no Resultado e na DRE (Q490); o pagamento não cria `FinancialEntry`, só a saída de caixa.
  */
 
 export type FranchiseeInput = {
@@ -364,7 +364,8 @@ export async function lerFranqueadoAction(
 
 /**
  * Q304: paga parte ou todo o crédito. Sai da gaveta do turno aberto ou de uma conta bancária,
- * com a mesma checagem de saldo do pagamento de compra. Não cria `FinancialEntry` (Q303, Q306).
+ * com a mesma checagem de saldo do pagamento de compra. Não cria `FinancialEntry` (Q494): o crédito já
+ * é despesa de comissão na data da venda (Q490), e o pagamento só quita o extrato.
  * Franqueado arquivado ainda recebe: pode ter saldo a quitar.
  */
 export async function pagarFranqueadoAction(

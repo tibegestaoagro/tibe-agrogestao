@@ -1402,7 +1402,7 @@ model EmporioSale {
   freight_amount                 Decimal                     @default(0) @db.Decimal(14, 2)
   /// Q300: o franqueado que traz a venda (opcional). O crédito dele vira dívida interna do Empório.
   franchisee_id                  String?
-  /// Q301 e Q302: crédito do franqueado nesta venda, rateado nos itens do impresso; fora de `net_amount`.
+  /// Q301 e Q302: crédito do franqueado nesta venda, fora de `net_amount` e do que o cliente paga (Q490); é despesa de comissão no Resultado e na DRE.
   franchisee_credit              Decimal                     @default(0) @db.Decimal(14, 2)
   /// Onda C (Q491 a Q493): o vendedor do cadastro (`EmporioSeller`), opcional; nunca junto de franqueado.
   seller_id                      String?
@@ -1422,7 +1422,7 @@ model EmporioSale {
   customer          EmporioCustomer?      @relation(fields: [customer_id], references: [id], onDelete: Restrict)
   franchisee        EmporioFranchisee?    @relation(fields: [franchisee_id], references: [id], onDelete: Restrict)
   seller            EmporioSeller?        @relation(fields: [seller_id], references: [id], onDelete: NoAction)
-  replaces          EmporioSale?        @relation("SaleReplacement", fields: [replaces_sale_id], references: [id], onDelete: Restrict)
+  replaces          EmporioSale?          @relation("SaleReplacement", fields: [replaces_sale_id], references: [id], onDelete: Restrict)
   replaced_by       EmporioSale?          @relation("SaleReplacement")
   exchange_return   EmporioSaleReturn?    @relation("ExchangeSale", fields: [exchange_return_id], references: [id], onDelete: Restrict)
   cash_session      CashSession?          @relation(fields: [cash_session_id], references: [id], onDelete: Restrict)
@@ -2487,11 +2487,11 @@ model EmporioSaleReturn {
   operation_key       String
   refund_kind         EmporioRefundKind
   amount              Decimal           @db.Decimal(14, 2)
-  /// Q379: a parte do crédito do franqueado que voltou com os itens (rateio do papel). `amount` segue sendo o valor dos itens; o cliente recebe `amount + franchisee_credit`.
+  /// Q379: a parte do crédito do franqueado que voltou com os itens (proporção do que voltou). `amount` é o valor dos itens e é só ele que o cliente recebe (Q490); este valor só abate o saldo do franqueado.
   franchisee_credit   Decimal           @default(0) @db.Decimal(14, 2)
   /// Q493: a parte da comissão do vendedor que voltou com os itens (proporção do que voltou).
   seller_commission   Decimal           @default(0) @db.Decimal(14, 2)
-  returned_at        DateTime
+  returned_at         DateTime
   returned_by_user_id String?
   reason              String?
   created_at          DateTime          @default(now())

@@ -75,7 +75,7 @@ const RECUSAS: [string, string][] = [
   ["Desconto recusado", "Passou do limite. Chame o Gestor."],
   ["Fiado ou cheque recusado", "O Consumidor final não compra fiado nem paga em cheque. Clique em Trocar e escolha o cliente."],
   ["Nenhum caixa aberto", "Clique em Abrir o caixa, conte o troco e abra. A venda continua."],
-  ["Escolha o vendedor que atendeu", "No campo Vendedor, escolha quem atendeu o cliente."],
+  ["Escolha um vendedor da lista", "O vendedor escolhido foi arquivado. No campo Vendedor, escolha outro ou deixe Sem vendedor."],
   ["Orçamento recusado", "Escolha o cliente, ou o Consumidor final. Se aparecer Cadastro incompleto, clique em Completar cadastro."],
   ["Botão que não aparece", "Essa permissão está desligada para você. Peça ao Dono."],
 ];
