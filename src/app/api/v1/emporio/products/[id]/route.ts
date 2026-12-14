@@ -15,6 +15,7 @@ const editarSchema = z.object({
   manufacturer: z.string().nullish(),
   internal_code: z.string().nullish(),
   species: z.array(z.string(), { error: "Escolha as espécies da lista." }).optional(),
+  is_supply: z.boolean({ error: "Informe sim ou não." }).optional(),
   // Fixos depois de criado: passam pelo schema para a action recusar no campo, com a explicação.
   content_qty: z.number({ error: "O conteúdo deve ser um número." }).nullish(),
   content_unit: z.string().nullish(),

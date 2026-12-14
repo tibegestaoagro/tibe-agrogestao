@@ -25,6 +25,7 @@ const schema = z.object({
   manufacturer: z.string().nullish(),
   internal_code: z.string().nullish(),
   species: z.array(z.string(), { error: "Escolha as espécies da lista." }).optional(),
+  is_supply: z.boolean({ error: "Informe sim ou não." }).optional(),
   base_unit: z.enum(EMPORIO_BASE_UNITS, {
     error: "Escolha a unidade-base: quilograma, litro, metro, unidade, saca ou fardo.",
   }),

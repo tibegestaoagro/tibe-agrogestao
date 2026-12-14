@@ -985,6 +985,8 @@ model EmporioProduct {
   internal_code      String?
   /// Ids de `EMPORIO_SPECIES` (cão, gato, bovino...), vários por produto.
   species            String[]  @default([])
+  /// Q486: insumo, não se vende (Vender, orçamento, etiquetas, Sem vendas).
+  is_supply          Boolean   @default(false)
   archived_at        DateTime?
   created_by_user_id String?
   updated_by_user_id String?
@@ -1023,6 +1025,8 @@ model ProductPresentation {
   /// apresentações ativas da conta, conferido na action (Q359; sem índice
   /// parcial: o schema não o representa).
   barcode            String?
+  /// Q486: só para compra, não se vende.
+  purchase_only      Boolean   @default(false)
   archived_at        DateTime?
   created_by_user_id String?
   updated_by_user_id String?
@@ -1030,7 +1034,7 @@ model ProductPresentation {
   updated_at         DateTime  @updatedAt
 
   tenant                 Tenant                @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  emporio_product        EmporioProduct        @relation(fields: [emporio_product_id], references: [id], onDelete: Cascade)
+  emporio_product       EmporioProduct        @relation(fields: [emporio_product_id], references: [id], onDelete: Cascade)
   prices                 PresentationPrice[]
   stock_movements        StockMovement[]
   purchase_items         EmporioPurchaseItem[]

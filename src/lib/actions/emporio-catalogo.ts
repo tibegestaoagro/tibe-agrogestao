@@ -603,6 +603,8 @@ export type PresentationView = {
   is_sealed_package: boolean;
   /** Q358: EAN-8 ou EAN-13 (o UPC-A de 12 fica com o "0" na frente); nulo sem código. */
   barcode: string | null;
+  /** Q486: só para compra, não se vende. */
+  purchase_only: boolean;
   archived_at: string | null;
 };
 
@@ -636,6 +638,8 @@ export type EmporioProductView = {
   manufacturer: string | null;
   internal_code: string | null;
   species: string[];
+  /** Q486: insumo, não se vende. */
+  is_supply: boolean;
   created_in_emporio: boolean;
   reference_cost: number | null;
   track_sealed: boolean | null;
@@ -661,6 +665,7 @@ export type ProdutoRow = {
   manufacturer: string | null;
   internal_code: string | null;
   species: string[];
+  is_supply: boolean;
   created_in_emporio: boolean;
   reference_cost: unknown;
   track_sealed: boolean | null;
@@ -676,6 +681,7 @@ export type ProdutoRow = {
     base_qty: unknown;
     is_sealed_package: boolean;
     barcode: string | null;
+    purchase_only: boolean;
     archived_at: Date | null;
   }[];
 };
@@ -709,6 +715,7 @@ function viewProduto(p: ProdutoRow): EmporioProductView {
     manufacturer: p.manufacturer,
     internal_code: p.internal_code,
     species: p.species,
+    is_supply: p.is_supply,
     created_in_emporio: p.created_in_emporio,
     reference_cost: decToNum(p.reference_cost),
     track_sealed: p.track_sealed,
@@ -866,6 +873,7 @@ function viewApresentacao(a: ProdutoRow["presentations"][number], conteudo: unkn
     content_equivalent: c == null ? null : Math.round(base * c * 1000) / 1000,
     is_sealed_package: a.is_sealed_package,
     barcode: a.barcode,
+    purchase_only: a.purchase_only,
     archived_at: isoOrNull(a.archived_at),
   };
 }
@@ -1017,6 +1025,8 @@ export type CriarProdutoEmporioInput = {
   manufacturer?: string | null;
   internal_code?: string | null;
   species?: string[];
+  /** Q486: insumo, não se vende. */
+  is_supply?: boolean;
   base_unit?: string;
   content_qty?: number | null;
   content_unit?: string | null;
@@ -1040,6 +1050,8 @@ export async function criarProdutoEmporioAction(
   }
   const rc = recusaDinheiro(input.reference_cost, "O custo");
   if (rc) return fail("VALIDATION_ERROR", rc, 422, "reference_cost");
+  const rmarca = recusaMarca(input.is_supply, "is_supply");
+  if (rmarca) return rmarca;
 
   const baseUnit = input.base_unit;
   const rcont = recusaConteudo(baseUnit, input.content_qty, input.content_unit);
@@ -1059,6 +1071,7 @@ export async function criarProdutoEmporioAction(
     manufacturer: aparar(input.manufacturer),
     internal_code: codigo,
     species: especiesUnicas(input.species ?? []),
+    is_supply: input.is_supply ?? false,
     reference_cost: input.reference_cost ?? null,
   };
 
@@ -1182,6 +1195,7 @@ const ROTULOS_PRODUTO: Record<string, string> = {
   manufacturer: "Fabricante",
   internal_code: "Código interno",
   species: "Espécies",
+  is_supply: "Insumo",
   reference_cost: "Custo de referência",
   track_sealed: "Controla lacrado e avulso",
   track_lot: "Controla lote",
@@ -1196,6 +1210,8 @@ export type EditarProdutoEmporioInput = {
   manufacturer?: string | null;
   internal_code?: string | null;
   species?: string[];
+  /** Q486: insumo, não se vende. */
+  is_supply?: boolean;
   /** Fixos depois de criado: mandar qualquer um dos dois é recusado. */
   content_qty?: number | null;
   content_unit?: string | null;
@@ -1239,6 +1255,8 @@ export async function editarProdutoEmporioAction(
   if (input.track_sealed != null && typeof input.track_sealed !== "boolean") {
     return fail("VALIDATION_ERROR", "Informe sim, não ou automático.", 422, "track_sealed");
   }
+  const rmarca = recusaMarca(input.is_supply, "is_supply");
+  if (rmarca) return rmarca;
 
   const rdados = validarDados(input);
   if (rdados) return fail("VALIDATION_ERROR", rdados.message, 422, rdados.field);
@@ -1276,6 +1294,7 @@ export async function editarProdutoEmporioAction(
           ...(input.manufacturer !== undefined ? { manufacturer: aparar(input.manufacturer) } : {}),
           ...(codigo !== undefined ? { internal_code: codigo } : {}),
           ...(input.species !== undefined ? { species: especiesUnicas(input.species) } : {}),
+          ...(input.is_supply !== undefined ? { is_supply: input.is_supply } : {}),
           ...(input.reference_cost !== undefined ? { reference_cost: input.reference_cost } : {}),
           ...(input.track_sealed !== undefined ? { track_sealed: input.track_sealed } : {}),
           ...(input.track_lot !== undefined ? { track_lot: input.track_lot } : {}),
@@ -1292,6 +1311,7 @@ export async function editarProdutoEmporioAction(
           manufacturer: atual.manufacturer,
           internal_code: atual.internal_code,
           species: [...atual.species].sort(),
+          is_supply: atual.is_supply,
           reference_cost: decToNum(atual.reference_cost),
           track_sealed: atual.track_sealed,
           track_lot: atual.track_lot,
@@ -1305,6 +1325,7 @@ export async function editarProdutoEmporioAction(
           manufacturer: depois.manufacturer,
           internal_code: depois.internal_code,
           species: [...depois.species].sort(),
+          is_supply: depois.is_supply,
           reference_cost: decToNum(depois.reference_cost),
           track_sealed: depois.track_sealed,
           track_lot: depois.track_lot,
@@ -1313,7 +1334,7 @@ export async function editarProdutoEmporioAction(
           profit_pct: decToNum(depois.profit_pct),
         },
         ROTULOS_PRODUTO,
-        { reference_cost: (v) => (v == null ? null : dinheiro(v as number)) },
+        { reference_cost: (v) => (v == null ? null : dinheiro(v as number)), is_supply: (v) => (v ? "Sim" : "Não") },
       );
       await registrarNoHistorico(tx, ator, {
         action: "produto.editar",
@@ -1384,6 +1405,7 @@ const ROTULOS_APRESENTACAO: Record<string, string> = {
   base_qty: "Quantidade na unidade-base",
   is_sealed_package: "Embalagem fechada",
   barcode: "Código de barras",
+  purchase_only: "Só para compra",
 };
 
 /**
@@ -1456,7 +1478,15 @@ export type ApresentacaoInput = {
   /** Em produto com conteúdo, no lugar de `base_qty`: quanto cabe (kg, L ou un). */
   content_qty?: number;
   is_sealed_package?: boolean;
+  /** Q486: só para compra, não se vende. */
+  purchase_only?: boolean;
 };
+
+/** Q486: a marca, quando vem, é sim ou não (o caminho do WhatsApp não passa pelo Zod). */
+function recusaMarca(valor: unknown, campo: "is_supply" | "purchase_only") {
+  if (valor === undefined || typeof valor === "boolean") return null;
+  return fail("VALIDATION_ERROR", "Informe sim ou não.", 422, campo);
+}
 
 /**
  * A quantidade na unidade-base que a entrada pede, seja por `base_qty` ou por
@@ -1511,6 +1541,8 @@ export async function criarApresentacaoAction(
 
   const nome = String(input.name ?? "").trim();
   if (!nome) return fail("VALIDATION_ERROR", "Informe o nome da apresentação.", 422, "name");
+  const rmarca = recusaMarca(input.purchase_only, "purchase_only");
+  if (rmarca) return rmarca;
   const rb = resolverBaseQty(p, input, true);
   if ("field" in rb) return fail("VALIDATION_ERROR", rb.message, 422, rb.field);
   const cb = lerCodigoDeBarras(input);
@@ -1536,6 +1568,7 @@ export async function criarApresentacaoAction(
           base_qty: rb.base as number,
           is_sealed_package: input.is_sealed_package ?? false,
           barcode: codigo,
+          purchase_only: input.purchase_only ?? false,
           created_by_user_id: ator.id,
           updated_by_user_id: ator.id,
         }),
@@ -1577,6 +1610,8 @@ export async function editarApresentacaoAction(
     });
     if (igual) return fail("DUPLICATE_NAME", `Esse produto já tem a apresentação "${igual.name}".`, 409, "name");
   }
+  const rmarca = recusaMarca(input.purchase_only, "purchase_only");
+  if (rmarca) return rmarca;
   const rb = resolverBaseQty(atual.emporio_product, input, false);
   if ("field" in rb) return fail("VALIDATION_ERROR", rb.message, 422, rb.field);
   const cb = lerCodigoDeBarras(input);
@@ -1598,6 +1633,7 @@ export async function editarApresentacaoAction(
           ...(rb.base !== undefined ? { base_qty: rb.base } : {}),
           ...(input.is_sealed_package !== undefined ? { is_sealed_package: input.is_sealed_package } : {}),
           ...(codigo !== undefined ? { barcode: codigo } : {}),
+          ...(input.purchase_only !== undefined ? { purchase_only: input.purchase_only } : {}),
         },
       });
       await registrarNoHistorico(tx, ator, {
@@ -1611,15 +1647,17 @@ export async function editarApresentacaoAction(
             base_qty: decToNum(atual.base_qty),
             is_sealed_package: atual.is_sealed_package,
             barcode: atual.barcode,
+            purchase_only: atual.purchase_only,
           },
           {
             name: nova.name,
             base_qty: decToNum(nova.base_qty),
             is_sealed_package: nova.is_sealed_package,
             barcode: nova.barcode,
+            purchase_only: nova.purchase_only,
           },
           ROTULOS_APRESENTACAO,
-          { is_sealed_package: (v) => (v ? "Sim" : "Não") },
+          { is_sealed_package: (v) => (v ? "Sim" : "Não"), purchase_only: (v) => (v ? "Sim" : "Não") },
         ),
       });
       return { nova };
