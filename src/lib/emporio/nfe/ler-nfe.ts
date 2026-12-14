@@ -1,12 +1,14 @@
 import { DOMParser } from "@xmldom/xmldom";
 import { fail, ok, type ActionResult } from "@/lib/actions/types";
 import { cnpjValido, normalizarCnpj } from "@/lib/contatos/cadastro";
+import { conferirAssinatura } from "./assinatura";
+import { carregarPacoteIcp, conferirCertificado } from "./certificado";
 import { chaveValida, partesDaChave } from "./chave";
 
 /**
- * Leitor puro da NF-e 4.00 recebida (sem banco, sem rede). A conferência da
- * assinatura XMLDSig entra em outro módulo: aqui só se confere a forma do
- * arquivo, a estrutura, o protocolo, a chave de acesso e os valores.
+ * Leitor da NF-e 4.00 recebida (sem banco, sem rede): forma do arquivo, estrutura,
+ * assinatura XMLDSig, protocolo, chave de acesso, valores e o certificado de quem
+ * assinou. `lerNfe` é a função de ponta.
  */
 
 export const NS_NFE = "http://www.portalfiscal.inf.br/nfe";
@@ -412,4 +414,37 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
     itens,
     duplicatas,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Função de ponta
+// ---------------------------------------------------------------------------
+
+export function lerNfe(input: { file_name: string; content: string }): ActionResult<NfeLida & { certificado_emissor: string }> {
+  const forma = conferirForma(input);
+  if (!forma.ok) return forma;
+  const est = lerEstrutura(forma.data);
+  if (!est.ok) return est;
+  const { infNFe, signature, protNFe } = est.data;
+
+  const ass = conferirAssinatura(forma.data, signature, infNFe.getAttribute("Id") ?? "");
+  if (!ass.ok) return ass;
+
+  // Os dados saem do trecho assinado, nunca do documento de fora (signature wrapping).
+  let assinado: Element | null = null;
+  try {
+    assinado = new DOMParser().parseFromString(ass.data.assinado, "text/xml").documentElement as unknown as Element | null;
+  } catch {
+    assinado = null;
+  }
+  if (!assinado || assinado.localName !== "infNFe" || assinado.namespaceURI !== NS_NFE) {
+    return fail("NFE_ASSINATURA", "A assinatura da nota não confere: o arquivo foi alterado depois de emitido.", 422, "file");
+  }
+
+  const nota = extrairNfe(assinado, protNFe, ass.data.digest);
+  if (!nota.ok) return nota;
+
+  const cert = conferirCertificado(ass.data.certPem, nota.data.emitida_em, nota.data.emitente.cnpj, carregarPacoteIcp());
+  if (!cert.ok) return cert;
+  return ok({ ...nota.data, certificado_emissor: cert.data.emissor });
 }

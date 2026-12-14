@@ -4,6 +4,11 @@
  * vem do parâmetro `assinar` (a Tarefa 3 fornece); sem ele, o XML leva um `Signature`
  * de forma válida com `DigestValue` fixo, só para as travas do leitor.
  */
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { SignedXml } from "xml-crypto";
 import { digitoDaChave } from "../src/lib/emporio/nfe/chave";
 
 export const DIGEST_FIXO = "ZGlnZXN0LWZpeG8tZGUtdGVzdGU=";
@@ -147,4 +152,180 @@ export function montarNfeXml(op: OpcoesNfe): { xml: string; chave: string } {
   const xml =
     `<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="${NS}" versao="4.00"><NFe>${infNFe}${signature}</NFe>${prot}</nfeProc>`;
   return { xml: op.assinar ? op.assinar(xml) : xml, chave };
+}
+
+// ---------------------------------------------------------------------------
+// PKI de teste (OpenSSL, pasta temporária, nenhuma chave vai para o git)
+// ---------------------------------------------------------------------------
+
+export type Folha = { certPem: string; keyPem: string; cnpj: string };
+export type Pki = {
+  dir: string;
+  raizPem: string;
+  intermediariaPem: string;
+  /** certificado e-CNPJ válido do emitente, emitido pela intermediária */
+  emitente: Folha;
+  /** mesmo CNPJ, vencido em 2021 */
+  vencida: Folha;
+  /** válida, de outra empresa (raiz de CNPJ diferente) */
+  outraEmpresa: Folha;
+  /** do emitente, mas emitida por uma autoridade que não está no pacote */
+  foraDoPacote: Folha;
+  /** o `issuer` da folha do emitente (o que lerNfe devolve em certificado_emissor) */
+  emissorIntermediaria: string;
+};
+
+const ARQUIVO_PKI_NO_REPO = ".tibe-icp-teste.pem";
+
+function openssl(args: string[], cwd?: string): void {
+  execFileSync("openssl", args, { stdio: "pipe", cwd });
+}
+const barra = (p: string) => p.replace(/\\/g, "/");
+
+type Autoridade = { dir: string; certPath: string; keyPath: string };
+
+function novaChave(arquivo: string): void {
+  openssl(["genrsa", "-out", arquivo, "2048"]);
+}
+
+function autoridadeRaiz(dir: string, cn: string): Autoridade {
+  mkdirSync(dir, { recursive: true });
+  const keyPath = path.join(dir, "ca.key");
+  const certPath = path.join(dir, "ca.pem");
+  novaChave(keyPath);
+  const cfg = path.join(dir, "raiz.cnf");
+  writeFileSync(
+    cfg,
+    ["[req]", "distinguished_name=dn", "prompt=no", "x509_extensions=ext", "[dn]", `CN=${cn}`, "[ext]", "basicConstraints=critical,CA:true", "keyUsage=critical,keyCertSign,cRLSign", ""].join("\n"),
+  );
+  openssl(["req", "-x509", "-new", "-key", keyPath, "-sha256", "-days", "7000", "-config", cfg, "-out", certPath]);
+  writeFileSync(path.join(dir, "index.txt"), "");
+  writeFileSync(path.join(dir, "serial"), "01\n");
+  return { dir, certPath, keyPath };
+}
+
+/** Emite um certificado com `openssl ca`, que aceita datas de validade no passado. */
+function emitir(
+  ca: Autoridade,
+  nome: string,
+  cn: string,
+  ext: string[],
+  inicio: string,
+  fim: string,
+): { certPem: string; keyPem: string; certPath: string; keyPath: string } {
+  const keyPath = path.join(ca.dir, `${nome}.key`);
+  const csr = path.join(ca.dir, `${nome}.csr`);
+  const certPath = path.join(ca.dir, `${nome}.pem`);
+  novaChave(keyPath);
+  const reqCfg = path.join(ca.dir, `${nome}-req.cnf`);
+  writeFileSync(reqCfg, ["[req]", "distinguished_name=dn", "prompt=no", "[dn]", `CN=${cn}`, ""].join("\n"));
+  openssl(["req", "-new", "-key", keyPath, "-config", reqCfg, "-out", csr]);
+  const caCfg = path.join(ca.dir, `${nome}-ca.cnf`);
+  writeFileSync(
+    caCfg,
+    [
+      "[ca]",
+      "default_ca=CA_default",
+      "[CA_default]",
+      `dir=${barra(ca.dir)}`,
+      "database=$dir/index.txt",
+      "new_certs_dir=$dir",
+      "serial=$dir/serial",
+      "certificate=$dir/ca.pem",
+      "private_key=$dir/ca.key",
+      "default_md=sha256",
+      "policy=pol",
+      "unique_subject=no",
+      "preserve=yes",
+      "[pol]",
+      "commonName=supplied",
+      "[ext]",
+      ...ext,
+      "",
+    ].join("\n"),
+  );
+  openssl(["ca", "-batch", "-config", caCfg, "-in", csr, "-out", certPath, "-notext", "-startdate", inicio, "-enddate", fim, "-extensions", "ext"]);
+  return { certPem: readFileSync(certPath, "utf8"), keyPem: readFileSync(keyPath, "utf8"), certPath, keyPath };
+}
+
+/** A intermediária é emitida pela raiz; devolve uma Autoridade que assina folhas. */
+function autoridadeIntermediaria(raiz: Autoridade, dir: string, cn: string): Autoridade {
+  const e = emitir(raiz, "intermediaria", cn, ["basicConstraints=critical,CA:true,pathlen:0", "keyUsage=critical,keyCertSign,cRLSign"], "20200101000000Z", "20450101000000Z");
+  mkdirSync(dir, { recursive: true });
+  const keyPath = path.join(dir, "ca.key");
+  const certPath = path.join(dir, "ca.pem");
+  writeFileSync(keyPath, e.keyPem);
+  writeFileSync(certPath, e.certPem);
+  writeFileSync(path.join(dir, "index.txt"), "");
+  writeFileSync(path.join(dir, "serial"), "01\n");
+  return { dir, certPath, keyPath };
+}
+
+function folha(ca: Autoridade, nome: string, cnpj: string, inicio: string, fim: string): Folha {
+  const e = emitir(
+    ca,
+    nome,
+    `EMPRESA DE TESTE ${nome}:${cnpj}`,
+    ["basicConstraints=CA:FALSE", "keyUsage=digitalSignature,nonRepudiation", `subjectAltName=otherName:2.16.76.1.3.3;PRINTABLESTRING:${cnpj}`],
+    inicio,
+    fim,
+  );
+  return { certPem: e.certPem, keyPem: e.keyPem, cnpj };
+}
+
+/** Raiz e intermediária de teste, folhas e-CNPJ válidas, vencida, de outra empresa e de autoridade fora do pacote. */
+export function criarPkiDeTeste(cnpjEmitente: string, cnpjOutraEmpresa: string): Pki {
+  const dir = mkdtempSync(path.join(tmpdir(), "tibe-pki-"));
+  const raiz = autoridadeRaiz(path.join(dir, "raiz"), "AC Raiz de Teste Tibe");
+  const inter = autoridadeIntermediaria(raiz, path.join(dir, "inter"), "AC Intermediaria de Teste Tibe");
+  const externa = autoridadeRaiz(path.join(dir, "externa"), "AC Fora do Pacote de Teste");
+
+  const emitente = folha(inter, "emitente", cnpjEmitente, "20250101000000Z", "20350101000000Z");
+  const vencida = folha(inter, "vencida", cnpjEmitente, "20200101000000Z", "20210101000000Z");
+  const outraEmpresa = folha(inter, "outra", cnpjOutraEmpresa, "20250101000000Z", "20350101000000Z");
+  const foraDoPacote = folha(externa, "fora", cnpjEmitente, "20250101000000Z", "20350101000000Z");
+
+  const interPem = readFileSync(inter.certPath, "utf8");
+  const emissorIntermediaria = execFileSync("openssl", ["x509", "-in", inter.certPath, "-noout", "-subject", "-nameopt", "RFC2253"], { stdio: "pipe" })
+    .toString()
+    .replace(/^subject=\s*/, "")
+    .trim();
+  return { dir, raizPem: readFileSync(raiz.certPath, "utf8"), intermediariaPem: interPem, emitente, vencida, outraEmpresa, foraDoPacote, emissorIntermediaria };
+}
+
+export function limparPkiDeTeste(pki: Pki): void {
+  rmSync(pki.dir, { recursive: true, force: true });
+}
+
+/** Escreve raiz e intermediária pela mesma porta que o código usa (`.tibe-icp-teste.pem` na raiz do repo). */
+export function instalarPkiDeTeste(pki: Pki): void {
+  writeFileSync(path.join(process.cwd(), ARQUIVO_PKI_NO_REPO), `${pki.raizPem}\n${pki.intermediariaPem}\n`);
+}
+
+export function desinstalarPkiDeTeste(): void {
+  const alvo = path.join(process.cwd(), ARQUIVO_PKI_NO_REPO);
+  if (existsSync(alvo)) rmSync(alvo);
+}
+
+/** Assina o `infNFe` como a NF-e manda (rsa-sha1, sha1, c14n 2001) e acerta o `digVal` do protocolo de teste. */
+export function assinarCom(folhaDeTeste: Folha): (xml: string) => string {
+  return (xml) => {
+    const semAssinatura = xml.replace(/<Signature [\s\S]*?<\/Signature>/, "");
+    const sx = new SignedXml({
+      privateKey: folhaDeTeste.keyPem,
+      publicCert: folhaDeTeste.certPem,
+      signatureAlgorithm: "http://www.w3.org/2000/09/xmldsig#rsa-sha1",
+      canonicalizationAlgorithm: "http://www.w3.org/TR/2001/REC-xml-c14n-20010315",
+      getKeyInfoContent: SignedXml.getKeyInfoContent,
+    });
+    sx.addReference({
+      xpath: "//*[local-name(.)='infNFe']",
+      transforms: ["http://www.w3.org/2000/09/xmldsig#enveloped-signature", "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"],
+      digestAlgorithm: "http://www.w3.org/2000/09/xmldsig#sha1",
+    });
+    sx.computeSignature(semAssinatura, { location: { reference: "//*[local-name(.)='NFe']", action: "append" } });
+    const assinado = sx.getSignedXml();
+    const digest = /<DigestValue>([^<]+)<\/DigestValue>/.exec(assinado)![1];
+    return assinado.replace(`<digVal>${DIGEST_FIXO}</digVal>`, `<digVal>${digest}</digVal>`);
+  };
 }
