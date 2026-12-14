@@ -25,7 +25,7 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
 
 ## Estado atual
 
-- Atualizado em: 2026-12-14 (frente nova no "Próximo passo"). Antes: **Frente em curso: Documento Mestre do Empório**
+- Atualizado em: 2026-12-14 (Onda A da frente de 14/12 pronta na branch, ver "Frente nova (14/12)"). Antes: **Frente em curso: Documento Mestre do Empório**
   (Agromax, 30/11; o `.docx` fica fora do git, em
   `docs/ajustes-financeiro-emporio/`, Q411). Desenho:
   [2026-11-30-emporio-financeiro-mestre-design.md](../superpowers/specs/2026-11-30-emporio-financeiro-mestre-design.md)
