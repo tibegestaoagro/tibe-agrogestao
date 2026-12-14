@@ -10,7 +10,7 @@
 import { X509Certificate } from "node:crypto";
 import { DOMParser } from "@xmldom/xmldom";
 import { conferirAssinatura } from "../src/lib/emporio/nfe/assinatura";
-import { carregarPacoteIcp, certificadoDaSefaz, cnpjDoCertificado, cpfDoCertificado } from "../src/lib/emporio/nfe/certificado";
+import { carregarPacoteIcp, certificadoDaSefaz, conferirCertificado, cnpjDoCertificado, cpfDoCertificado } from "../src/lib/emporio/nfe/certificado";
 import { NS_DSIG, NS_NFE, lerNfe, lerEstrutura } from "../src/lib/emporio/nfe/ler-nfe";
 import {
   assinarCom,
@@ -81,7 +81,7 @@ async function main() {
     {
       const r = ler(nota(pki.foraDoPacote));
       check("NFE_ASSINATURA_NAO_OFICIAL", codigo(r) === "NFE_ASSINATURA_NAO_OFICIAL", codigo(r));
-      check("traz o emissor em details", !r.ok && typeof r.details?.emissor === "string" && String(r.details.emissor).includes("AC Fora do Pacote de Teste"));
+      check("traz o emissor em details", !r.ok && typeof r.details?.emissor === "string" && String(r.details.emissor).includes("EMPRESA DE TESTE fora"));
     }
 
     console.log("\n4. folha vencida na data da emissão");
@@ -189,10 +189,10 @@ async function main() {
       const aceita = { aceitarAssinaturaNaoOficial: true };
       const fsist = nota(pki.foraDoPacote);
       const sem = ler(fsist);
-      check("sem o aceite: NFE_ASSINATURA_NAO_OFICIAL com emissor e pode_aceitar", !sem.ok && sem.code === "NFE_ASSINATURA_NAO_OFICIAL" && sem.details?.pode_aceitar === true && String(sem.details?.emissor).includes("AC Fora do Pacote de Teste"), codigo(sem));
-      check("a mensagem cita quem assinou", !sem.ok && sem.message.includes("AC Fora do Pacote de Teste"));
+      check("sem o aceite: NFE_ASSINATURA_NAO_OFICIAL com emissor e pode_aceitar", !sem.ok && sem.code === "NFE_ASSINATURA_NAO_OFICIAL" && sem.details?.pode_aceitar === true && String(sem.details?.emissor).includes("EMPRESA DE TESTE fora"), codigo(sem));
+      check("a mensagem cita quem assinou", !sem.ok && sem.message.includes("EMPRESA DE TESTE fora"));
       const com = lerNfe({ file_name: "nota.xml", content: fsist }, aceita);
-      check("com o aceite: lê, assinatura_oficial false e emissor", com.ok && com.data.assinatura_oficial === false && com.data.certificado_emissor.includes("AC Fora do Pacote de Teste"), codigo(com));
+      check("com o aceite: lê, assinatura_oficial false e emissor", com.ok && com.data.assinatura_oficial === false && com.data.certificado_emissor.includes("EMPRESA DE TESTE fora"), codigo(com));
       const adulterada = fsist.replace("<vProd>100.00</vProd>", "<vProd>1.00</vProd>");
       const rAdu = lerNfe({ file_name: "nota.xml", content: adulterada }, aceita);
       check("valor trocado depois de assinado, mesmo com o aceite: NFE_ASSINATURA", adulterada !== fsist && codigo(rAdu) === "NFE_ASSINATURA", codigo(rAdu));
@@ -202,6 +202,14 @@ async function main() {
       check("cadeia oficial de outro CNPJ, mesmo com o aceite: NFE_CERTIFICADO_OUTRO", codigo(rOutra) === "NFE_CERTIFICADO_OUTRO", codigo(rOutra));
       const rOk = lerNfe({ file_name: "nota.xml", content: boa }, aceita);
       check("cadeia oficial boa com o aceite: segue oficial", rOk.ok && rOk.data.assinatura_oficial === true);
+    }
+
+    console.log("\n11b. certificado ilegível (a assinatura falha antes numa nota inteira: chama a conferência direto)");
+    {
+      const ilegivel = conferirCertificado("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----", new Date("2026-11-10T13:30:00Z"), EMIT, carregarPacoteIcp());
+      check("PEM inválido: NFE_CERTIFICADO com 'Avise o suporte', mesmo com o aceite", !ilegivel.ok && ilegivel.code === "NFE_CERTIFICADO" && ilegivel.message.includes("Avise o suporte"), codigo(ilegivel));
+      const comAceite = conferirCertificado("lixo", new Date("2026-11-10T13:30:00Z"), EMIT, carregarPacoteIcp(), true);
+      check("com o aceite continua NFE_CERTIFICADO", codigo(comAceite) === "NFE_CERTIFICADO", codigo(comAceite));
     }
 
     console.log("\n12. emitente CPF");

@@ -216,7 +216,8 @@ export function conferirCertificado(
 
   const cadeias = montarCadeias(folha, pacote, []);
   if (cadeias.length === 0) {
-    const emissor = folha.issuer.split("\n").join(", ");
+    // Quem assinou é o TITULAR do certificado (o CN do subject; sem CN, o subject inteiro em uma linha), não a AC.
+    const emissor = /^CN=(.+)$/m.exec(folha.subject)?.[1].trim() || folha.subject.split("\n").join(", ");
     if (aceitarNaoOficial) return ok({ emissor, oficial: false });
     return fail(
       "NFE_ASSINATURA_NAO_OFICIAL",

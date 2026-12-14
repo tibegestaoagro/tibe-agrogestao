@@ -268,7 +268,7 @@ async function main() {
     console.log("\n7. certificado e assinatura");
     const histAntes = await P.emporioAuditLog.count({ where: { tenant_id: t.id } });
     const rCert = await importar(tk.dono, nota(1007, {}, pki.foraDoPacote));
-    check("certificado de autoridade fora do pacote: 422 NFE_ASSINATURA_NAO_OFICIAL em file, com emissor e pode_aceitar", erroDe(rCert, 422, "NFE_ASSINATURA_NAO_OFICIAL", "file") && rCert.corpo.error.details?.pode_aceitar === true && String(rCert.corpo.error.details?.emissor).includes("AC Fora do Pacote de Teste"), j(rCert.corpo));
+    check("certificado de autoridade fora do pacote: 422 NFE_ASSINATURA_NAO_OFICIAL em file, com emissor e pode_aceitar", erroDe(rCert, 422, "NFE_ASSINATURA_NAO_OFICIAL", "file") && rCert.corpo.error.details?.pode_aceitar === true && String(rCert.corpo.error.details?.emissor).includes("EMPRESA DE TESTE fora"), j(rCert.corpo));
     check("a recusa pela cadeia não grava nada no histórico (o aceite é que grava)", (await P.emporioAuditLog.count({ where: { tenant_id: t.id } })) === histAntes);
     const boa = nota(1008);
     const adulterada = boa.replace("<vProd>100.00</vProd>", "<vProd>1.00</vProd>");

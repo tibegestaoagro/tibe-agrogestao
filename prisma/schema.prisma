@@ -1180,9 +1180,9 @@ model EmporioReceivedInvoice {
   discarded_at             DateTime?
   discarded_by_id          String?
   imported_by_id           String
-  /// false quando a cadeia do certificado nao fecha na ICP-Brasil e um usuario aceitou (Q499).
+  /// false quando a cadeia do certificado não fecha na ICP-Brasil e um usuário aceitou (Q499).
   signature_official       Boolean                      @default(true)
-  /// Quem assinou o XML, quando a assinatura nao e oficial.
+  /// Quem assinou o XML (o titular do certificado, CN do subject), quando a assinatura não é oficial.
   signature_issuer         String?
   signature_accepted_by_id String?
   file_name                String

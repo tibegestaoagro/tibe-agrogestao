@@ -149,7 +149,8 @@ async function main() {
     console.log("1. cadeia fora da ICP-Brasil sem o aceite");
     const fsist = nota(2001, pki.foraDoPacote);
     const r1 = await importar(tk.dono, fsist);
-    check("422 NFE_ASSINATURA_NAO_OFICIAL em file, com details.emissor e pode_aceitar", erroDe(r1, 422, "NFE_ASSINATURA_NAO_OFICIAL", "file") && r1.corpo.error.details?.pode_aceitar === true && String(r1.corpo.error.details?.emissor).includes("AC Fora do Pacote de Teste"), j(r1.corpo));
+    check("422 NFE_ASSINATURA_NAO_OFICIAL em file, com details.emissor e pode_aceitar", erroDe(r1, 422, "NFE_ASSINATURA_NAO_OFICIAL", "file") && r1.corpo.error.details?.pode_aceitar === true && String(r1.corpo.error.details?.emissor).includes("EMPRESA DE TESTE fora"), j(r1.corpo));
+    check("quem assinou é o titular (CN do subject), não a AC emissora", !String(r1.corpo.error?.details?.emissor).includes("AC Fora do Pacote") && !String(r1.corpo.error?.message).includes("AC Fora do Pacote") && String(r1.corpo.error?.message).includes("EMPRESA DE TESTE fora"), j(r1.corpo));
     check("a mensagem diz que falta a assinatura original e pede o XML ao fornecedor", r1.corpo.error?.message.includes("assinatura original do fornecedor") && r1.corpo.error.message.includes("Peça o XML ao fornecedor"), r1.corpo.error?.message);
     check("nada gravado", (await notas()) === 0);
     const rStr = await importar(tk.dono, fsist, "true");
@@ -161,11 +162,11 @@ async function main() {
     console.log("\n2. o aceite grava a marca, quem aceitou e o Histórico");
     const r2 = await importar(tk.fin, fsist, true);
     const n2 = r2.corpo.data;
-    check("201 com signature_official false, o emissor e quem aceitou", r2.status === 201 && n2?.signature_official === false && String(n2.signature_issuer).includes("AC Fora do Pacote de Teste") && n2.signature_accepted_by?.id === fin.id, j(r2.corpo).slice(0, 300));
+    check("201 com signature_official false, o emissor e quem aceitou", r2.status === 201 && n2?.signature_official === false && String(n2.signature_issuer).includes("EMPRESA DE TESTE fora") && n2.signature_accepted_by?.id === fin.id, j(r2.corpo).slice(0, 300));
     const gravada = await P.emporioReceivedInvoice.findFirst({ where: { id: n2?.id } });
-    check("no banco: signature_official false, signature_issuer e signature_accepted_by_id", gravada?.signature_official === false && String(gravada.signature_issuer).includes("AC Fora do Pacote de Teste") && gravada.signature_accepted_by_id === fin.id);
+    check("no banco: signature_official false, signature_issuer e signature_accepted_by_id", gravada?.signature_official === false && String(gravada.signature_issuer).includes("EMPRESA DE TESTE fora") && gravada.signature_accepted_by_id === fin.id);
     const hist = (await P.emporioAuditLog.findMany({ where: { tenant_id: t.id, target_id: n2?.id } })) as Dado[];
-    check("Histórico com ação própria, o emissor e a chave", hist.length === 1 && hist[0].action === "nota.importar_assinatura_nao_oficial" && hist[0].user_id === fin.id && hist[0].summary.includes("AC Fora do Pacote de Teste") && hist[0].summary.replace(/ /g, "").includes(n2.access_key), j(hist.map((h) => [h.action, h.summary])));
+    check("Histórico com ação própria, o emissor e a chave", hist.length === 1 && hist[0].action === "nota.importar_assinatura_nao_oficial" && hist[0].user_id === fin.id && hist[0].summary.includes("EMPRESA DE TESTE fora") && hist[0].summary.replace(/ /g, "").includes(n2.access_key), j(hist.map((h) => [h.action, h.summary])));
     const { rotuloDaAcao } = await import("@/lib/emporio/historico");
     check("o rótulo do Histórico é próprio", rotuloDaAcao("nota.importar_assinatura_nao_oficial") === "Importou uma nota recebida aceitando a assinatura não oficial", rotuloDaAcao("nota.importar_assinatura_nao_oficial"));
 
@@ -225,7 +226,7 @@ async function main() {
     console.log("\n5. lista e detalhe");
     const lista = await chamar(tk.dono, R.lista, "GET", "emporio/received-invoices");
     const linha = lista.corpo.data?.find((x: Dado) => x.id === n2.id);
-    check("a lista traz signature_official, signature_issuer e quem aceitou", lista.status === 200 && linha?.signature_official === false && String(linha.signature_issuer).includes("AC Fora do Pacote de Teste") && linha.signature_accepted_by?.id === fin.id && linha.signature_accepted_by?.name === fin.name, j(linha));
+    check("a lista traz signature_official, signature_issuer e quem aceitou", lista.status === 200 && linha?.signature_official === false && String(linha.signature_issuer).includes("EMPRESA DE TESTE fora") && linha.signature_accepted_by?.id === fin.id && linha.signature_accepted_by?.name === fin.name, j(linha));
     const oficial = lista.corpo.data?.find((x: Dado) => x.id === r2b.corpo.data.id);
     check("a oficial vem com true e nulos", oficial?.signature_official === true && oficial.signature_issuer === null && oficial.signature_accepted_by === null);
     const det = await chamar(tk.dono, R.um, "GET", `emporio/received-invoices/${n2.id}`, undefined, { id: n2.id });
