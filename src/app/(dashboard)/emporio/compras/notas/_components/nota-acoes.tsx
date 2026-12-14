@@ -57,6 +57,7 @@ export function DescartarNotaForm({ notaId }: { notaId: string }) {
       }}
       onSubmit={submit}
       submitLabel="Descartar nota"
+      submitPendingLabel="Descartando..."
       pending={loading}
       error={err.global}
       focarCampoId={err.focarCampoId}

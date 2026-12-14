@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { apiError, apiErroDeZod } from "@/lib/api";
-import { readJson } from "@/lib/api-guard";
 import { withApi } from "@/lib/route";
 import { importarNotaAction, listarNotasAction } from "@/lib/actions/emporio-notas";
 import { guardEmporio, paginaDaQuery, respostaDaAction, respostaPaginada } from "@/lib/emporio/rota";
@@ -18,6 +17,25 @@ const schema = z.object({
   file_name: z.string({ error: "Informe o nome do arquivo." }),
   content: z.string({ error: "Envie o conteúdo do arquivo XML." }),
 });
+
+/** O corpo como texto, ou null se passar do teto (a leitura para na hora). */
+async function lerCorpoComTeto(request: Request): Promise<string | null> {
+  if (!request.body) return "";
+  const leitor = request.body.getReader();
+  const pedacos: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > LIMITE_DO_CORPO) {
+      await leitor.cancel();
+      return null;
+    }
+    pedacos.push(value);
+  }
+  return Buffer.concat(pedacos).toString("utf8");
+}
 
 async function GETHandler(request: Request) {
   const g = await guardEmporio("read");
@@ -41,14 +59,20 @@ async function POSTHandler(request: Request) {
   const g = await guardEmporio("write");
   if ("error" in g) return g.error;
 
+  const grande = () => apiError("FILE_TOO_LARGE", "O arquivo passa de 1 MB. Uma NF-e tem bem menos que isso.", 422, "file");
   const tamanho = Number(request.headers.get("content-length"));
-  if (Number.isFinite(tamanho) && tamanho > LIMITE_DO_CORPO) {
-    return apiError("FILE_TOO_LARGE", "O arquivo passa de 1 MB. Uma NF-e tem bem menos que isso.", 422, "file");
-  }
+  if (Number.isFinite(tamanho) && tamanho > LIMITE_DO_CORPO) return grande();
 
-  const body = await readJson(request);
-  if ("error" in body) return body.error;
-  const parsed = schema.safeParse(body.json);
+  // O cabeçalho pode faltar ou mentir: os bytes são contados enquanto o corpo é lido.
+  const lido = await lerCorpoComTeto(request);
+  if (lido === null) return grande();
+  let json: unknown;
+  try {
+    json = JSON.parse(lido);
+  } catch {
+    return apiError("INVALID_JSON", "Corpo da requisição inválido", 400);
+  }
+  const parsed = schema.safeParse(json);
   if (!parsed.success) return apiErroDeZod(parsed.error);
 
   return respostaDaAction(await importarNotaAction(g.db, g.user, parsed.data), 201);

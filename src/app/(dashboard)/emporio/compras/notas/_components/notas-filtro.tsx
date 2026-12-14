@@ -23,7 +23,14 @@ const SITUACOES: { valor: string; rotulo: string }[] = [
   { valor: "descartada", rotulo: "Descartada" },
 ];
 
-/** Filtro da lista de notas: vive na URL. As datas só aplicam quando a data está completa (ou vazia). */
+function dataCompleta(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
+
+/** Filtro da lista de notas: vive na URL. As datas só aplicam quando a data está completa e válida (ou vazia). */
 export function NotasFiltro({
   atual,
   empresas,
@@ -37,6 +44,12 @@ export function NotasFiltro({
 
   function ir(mudanca: Partial<EstadoDasNotas>) {
     router.push(enderecoDasNotas({ ...atual, ...mudanca }));
+  }
+
+  /** A data só aplica vazia ou completa e válida (AAAA-MM-DD): digitada pela metade, a lista não muda. */
+  function irComData(campo: "de" | "ate", valor: string) {
+    if (valor !== "" && !dataCompleta(valor)) return;
+    ir({ [campo]: valor });
   }
 
   return (
@@ -93,11 +106,11 @@ export function NotasFiltro({
           </div>
           <div className="space-y-1">
             <Label htmlFor="notas-de">Emissão de</Label>
-            <Input id="notas-de" type="date" defaultValue={atual.de} onChange={(e) => ir({ de: e.target.value })} />
+            <Input id="notas-de" type="date" defaultValue={atual.de} onChange={(e) => irComData("de", e.target.value)} />
           </div>
           <div className="space-y-1">
             <Label htmlFor="notas-ate">até</Label>
-            <Input id="notas-ate" type="date" defaultValue={atual.ate} onChange={(e) => ir({ ate: e.target.value })} />
+            <Input id="notas-ate" type="date" defaultValue={atual.ate} onChange={(e) => irComData("ate", e.target.value)} />
           </div>
         </>
       }

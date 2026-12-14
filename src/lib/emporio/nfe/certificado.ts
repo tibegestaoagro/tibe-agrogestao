@@ -133,20 +133,28 @@ function foiEmitidoPor(c: X509Certificate, emissor: X509Certificate): boolean {
   }
 }
 
-/** A cadeia da folha até uma raiz autoassinada do pacote (folha inclusa, raiz inclusa), ou null. */
-function montarCadeia(atual: X509Certificate, pacote: X509Certificate[], acima: X509Certificate[]): X509Certificate[] | null {
+/**
+ * Todas as cadeias da folha até uma raiz autoassinada do pacote (folha inclusa, raiz inclusa). Pode haver mais
+ * de uma: uma intermediária renovada com a mesma chave e o mesmo sujeito tem os dois certificados no pacote.
+ */
+function montarCadeias(atual: X509Certificate, pacote: X509Certificate[], acima: X509Certificate[]): X509Certificate[][] {
   const ate = [...acima, atual];
-  if (ate.length > MAX_NIVEIS) return null;
+  if (ate.length > MAX_NIVEIS) return [];
   if (autoassinado(atual)) {
-    return pacote.some((p) => p.raw.equals(atual.raw)) ? ate : null;
+    return pacote.some((p) => p.raw.equals(atual.raw)) ? [ate] : [];
   }
+  const cadeias: X509Certificate[][] = [];
   for (const candidato of pacote) {
     if (candidato.raw.equals(atual.raw) || ate.some((x) => x.raw.equals(candidato.raw))) continue;
     if (!foiEmitidoPor(atual, candidato)) continue;
-    const cadeia = montarCadeia(candidato, pacote, ate);
-    if (cadeia) return cadeia;
+    cadeias.push(...montarCadeias(candidato, pacote, ate));
   }
-  return null;
+  return cadeias;
+}
+
+/** A raiz fica de fora: as raízes antigas da ICP-Brasil já passaram da validade e continuam sendo a âncora. */
+function valeNaData(cadeia: X509Certificate[], t: number): boolean {
+  return cadeia.slice(0, -1).every((c) => t >= new Date(c.validFrom).getTime() && t <= new Date(c.validTo).getTime());
 }
 
 export function conferirCertificado(
@@ -162,8 +170,8 @@ export function conferirCertificado(
     return fail("NFE_CERTIFICADO", "Não foi possível confirmar o certificado de quem emitiu esta nota. Avise o suporte.", 422, "file");
   }
 
-  const cadeia = montarCadeia(folha, pacote, []);
-  if (!cadeia) {
+  const cadeias = montarCadeias(folha, pacote, []);
+  if (cadeias.length === 0) {
     return fail(
       "NFE_CERTIFICADO",
       "Não foi possível confirmar o certificado de quem emitiu esta nota. Avise o suporte.",
@@ -173,12 +181,9 @@ export function conferirCertificado(
     );
   }
 
-  // A raiz fica de fora: as raízes antigas da ICP-Brasil já passaram da validade e continuam sendo a âncora.
-  const t = emitidaEm.getTime();
-  for (const c of cadeia.slice(0, -1)) {
-    if (t < new Date(c.validFrom).getTime() || t > new Date(c.validTo).getTime()) {
-      return fail("NFE_CERTIFICADO_VENCIDO", "O certificado que assinou esta nota não valia na data da emissão.", 422, "file");
-    }
+  // Com mais de uma cadeia, basta uma valer na data da emissão: a outra é a intermediária antiga, já renovada.
+  if (!cadeias.some((c) => valeNaData(c, emitidaEm.getTime()))) {
+    return fail("NFE_CERTIFICADO_VENCIDO", "O certificado que assinou esta nota não valia na data da emissão.", 422, "file");
   }
 
   const cnpjCert = cnpjDoCertificado(folha);

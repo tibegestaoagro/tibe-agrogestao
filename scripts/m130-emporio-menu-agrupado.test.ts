@@ -72,8 +72,17 @@ check(
 );
 check(
   "grupo Estoque",
-  j(rotulosDe(grupo(dono, "Estoque"))) === j(["Produtos", "Estoque", "Compras", "Transferências", "Fornecedores"]),
+  j(rotulosDe(grupo(dono, "Estoque"))) === j(["Produtos", "Estoque", "Compras", "Notas recebidas", "Transferências", "Fornecedores"]),
   j(rotulosDe(grupo(dono, "Estoque"))),
+);
+check(
+  "Notas recebidas só aparece para dono, gerente geral e financeiro: gestor, vendedor e caixa não a veem",
+  PAPEIS.every(
+    (p) =>
+      (hrefDe(menuDoEmporio(CONTEXTOS[p]), "Notas recebidas") === "/emporio/compras/notas") ===
+      (p === "dono" || p === "gerente_geral" || p === "financeiro"),
+  ),
+  j(PAPEIS.map((p) => [p, hrefDe(menuDoEmporio(CONTEXTOS[p]), "Notas recebidas") ?? null])),
 );
 check(
   "grupo Dinheiro",

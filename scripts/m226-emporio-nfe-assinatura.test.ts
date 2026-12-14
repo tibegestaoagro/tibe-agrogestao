@@ -17,6 +17,7 @@ import {
   criarPkiDeTeste,
   desinstalarPkiDeTeste,
   instalarPkiDeTeste,
+  intermediariaAntigaVencida,
   limparPkiDeTeste,
   montarNfeXml,
   type Folha,
@@ -84,6 +85,16 @@ async function main() {
 
     console.log("\n4. folha vencida na data da emissão");
     check("NFE_CERTIFICADO_VENCIDO", codigo(ler(nota(pki.vencida))) === "NFE_CERTIFICADO_VENCIDO");
+
+    console.log("\n4b. intermediária renovada com a mesma chave e o mesmo sujeito (uma vencida, outra válida na data)");
+    {
+      // A vencida vem ANTES no pacote: sem preferir a que vale na data, a primeira que fecha cadeia dá VENCIDO falso.
+      instalarPkiDeTeste(pki, intermediariaAntigaVencida(pki));
+      const r = ler(boa);
+      check("a nota é aceita pela intermediária que vale na data", r.ok, r.ok ? undefined : `${r.code}: ${r.message}`);
+      check("a folha vencida continua vencida", codigo(ler(nota(pki.vencida))) === "NFE_CERTIFICADO_VENCIDO");
+      instalarPkiDeTeste(pki);
+    }
 
     console.log("\n5. folha válida de outra empresa");
     check("NFE_CERTIFICADO_OUTRO", codigo(ler(nota(pki.outraEmpresa))) === "NFE_CERTIFICADO_OUTRO");

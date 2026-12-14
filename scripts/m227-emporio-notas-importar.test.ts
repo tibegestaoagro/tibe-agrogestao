@@ -337,7 +337,32 @@ async function main() {
     console.log("\n11. Content-Length");
     const rGrande = await chamar(tk.dono, R.lista, "POST", "emporio/received-invoices", { file_name: "x.xml", content: "x" }, undefined, { "content-length": "2000001" });
     check("2.000.001 bytes: 422 FILE_TOO_LARGE em file, sem ler o corpo", erroDe(rGrande, 422, "FILE_TOO_LARGE", "file") && rGrande.corpo.error.message === "O arquivo passa de 1 MB. Uma NF-e tem bem menos que isso.", j(rGrande.corpo));
-    const rJustoSemLer = await chamar(tk.dono, R.lista, "POST", "emporio/received-invoices", { content: "x" });
+    // Corpo em fluxo, sem content-length: o teto vale contado enquanto lê.
+    {
+      const { withBearer } = await import("./_escopo-de-requisicao");
+      const m = await R.lista();
+      const bloco = new Uint8Array(100_000).fill(120);
+      let enviados = 0;
+      const corpoEmFluxo = new ReadableStream<Uint8Array>({
+        pull(ctrl) {
+          if (enviados >= 2_000_001) return ctrl.close();
+          const n = Math.min(bloco.length, 2_000_001 - enviados);
+          ctrl.enqueue(bloco.subarray(0, n));
+          enviados += n;
+        },
+      });
+      const req = new Request("http://localhost/api/v1/emporio/received-invoices", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: corpoEmFluxo,
+        duplex: "half",
+      } as RequestInit);
+      check("o Request de teste não leva content-length", req.headers.get("content-length") === null);
+      const res = await withBearer(tk.dono, (): Promise<Response> => m.POST(req));
+      const corpo = await res.json().catch(() => ({}));
+      check("2.000.001 bytes sem content-length: 422 FILE_TOO_LARGE em file", erroDe({ status: res.status, corpo }, 422, "FILE_TOO_LARGE", "file"), j({ status: res.status, corpo }));
+    }
+    const rJustoSemLer =await chamar(tk.dono, R.lista, "POST", "emporio/received-invoices", { content: "x" });
     check("sem file_name: 422 do Zod no campo", erroDe(rJustoSemLer, 422, undefined, "file_name"), j(rJustoSemLer.corpo));
 
     // ------------------------------------------------------------------ 12
@@ -382,11 +407,13 @@ async function main() {
     }
     for (const id of tenantIds) {
       try {
-        // A nota tem FK Restrict para a empresa e o fornecedor: sai antes de o tenant cascatear a apagá-los.
-        await prisma.emporioReceivedInvoice.deleteMany({ where: { tenant_id: id } });
+        // A FK da nota para a empresa e o fornecedor é NoAction: o tenant cai de uma vez, com as notas dentro.
+        const notasAntes = await prisma.emporioReceivedInvoice.count({ where: { tenant_id: id } });
         await prisma.tenant.delete({ where: { id } });
+        const sobraram = await prisma.emporioReceivedInvoice.count({ where: { tenant_id: id } });
+        check(`limpeza: o tenant com ${notasAntes} nota(s) apaga sem deleteMany e nada sobra`, sobraram === 0);
       } catch (e) {
-        console.log(`  (limpeza do tenant ${id} ficou para o banco de dev: ${(e as Error).message.slice(0, 120)})`);
+        check("limpeza: o tenant com notas apaga sem deleteMany", false, (e as Error).message.slice(0, 160));
       }
     }
     await prisma.$disconnect();

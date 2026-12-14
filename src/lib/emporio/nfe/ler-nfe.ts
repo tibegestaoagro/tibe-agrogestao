@@ -85,7 +85,7 @@ export function conferirForma(input: { file_name: string; content: string }): Ac
   if (Buffer.byteLength(texto, "utf8") > MAX_BYTES) {
     return fail("FILE_TOO_LARGE", "O arquivo passa de 1 MB. Uma NF-e tem bem menos que isso.", 422, "file");
   }
-  const semBom = texto.replace(/^﻿/, "");
+  const semBom = texto.replace(/^\uFEFF/, "");
   if (/<!DOCTYPE|<!ENTITY/i.test(semBom)) {
     return fail(
       "NFE_DTD",
@@ -156,8 +156,9 @@ export function lerEstrutura(xml: string): ActionResult<Estrutura> {
 // Leitura de elementos
 // ---------------------------------------------------------------------------
 
-function filhos(el: Element, nome: string): Element[] {
+function filhos(el: Element | null, nome: string): Element[] {
   const out: Element[] = [];
+  if (!el) return out;
   for (let n = el.firstChild; n; n = n.nextSibling) {
     if (n.nodeType === 1 && (n as Element).localName === nome && (n as Element).namespaceURI === NS_NFE) {
       out.push(n as Element);
@@ -282,7 +283,10 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
   }
 
   const id = infNFe.getAttribute("Id") ?? "";
-  const chave = id.startsWith("NFe") ? id.slice(3) : "";
+  const erroChave = () => fail("NFE_CHAVE", "A chave de acesso da nota não confere com os dados dela.", 422, "file");
+  // Sem o prefixo "NFe" o Id nem é uma chave: é problema da chave, não do protocolo.
+  if (!id.startsWith("NFe")) return erroChave();
+  const chave = id.slice(3);
 
   const outraProtocolo = () => fail("NFE_PROTOCOLO_OUTRA", "O protocolo da Receita neste arquivo não é desta nota.", 422, "file");
   const digVal = texto(infProt, "digVal");
@@ -290,7 +294,6 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
     return outraProtocolo();
   }
 
-  const erroChave = () => fail("NFE_CHAVE", "A chave de acesso da nota não confere com os dados dela.", 422, "file");
   if (!chaveValida(chave)) return erroChave();
 
   const dhEmiTxt = exigir(ide, "dhEmi");
@@ -377,7 +380,7 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
   };
 
   // Duplicatas
-  const duplicatas = filhos(filho(infNFe, "cobr") ?? infNFe, "dup").map((dup) => {
+  const duplicatas = filhos(filho(infNFe, "cobr"), "dup").map((dup) => {
     const vencimento = exigir(dup, "dVenc");
     if (!dataValida(vencimento)) throw new ValorInvalido("dVenc");
     return {

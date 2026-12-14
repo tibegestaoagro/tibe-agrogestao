@@ -9,6 +9,7 @@ import { chaveValida, digitoDaChave, formatarChave, partesDaChave } from "../src
 import { conferirForma, extrairNfe, lerEstrutura, type NfeLida } from "../src/lib/emporio/nfe/ler-nfe";
 import { DIGEST_FIXO, cnpjDeTeste, montarNfeXml, type OpcoesNfe } from "./_nfe-de-teste";
 
+const j = (x: unknown) => JSON.stringify(x);
 let falhas = 0;
 function check(nome: string, cond: boolean, detalhe?: string) {
   if (cond) console.log(`  ✅ ${nome}`);
@@ -55,6 +56,26 @@ console.log("1. chave");
   const adulterada = `${chave.slice(0, 10)}${(Number(chave[10]) + 1) % 10}${chave.slice(11)}`;
   check("trocar um número a invalida", !chaveValida(adulterada));
   check("43 caracteres não é chave", !chaveValida(chave.slice(0, 43)));
+  // Resto 0 e resto 1 da soma dão dígito 0 (os dois), e o resto 2 em diante dá 11 menos o resto.
+  const restoDe = (c43: string) => {
+    let soma = 0;
+    let peso = 2;
+    for (let i = c43.length - 1; i >= 0; i--) {
+      soma += Number(c43[i]) * peso;
+      peso = peso === 9 ? 2 : peso + 1;
+    }
+    return soma % 11;
+  };
+  const porResto = new Map<number, string>();
+  for (let k = 0; k < 400 && porResto.size < 3; k++) {
+    const c43 = String(k).padStart(6, "0").padEnd(43, "7");
+    const r = restoDe(c43);
+    if ((r === 0 || r === 1 || r === 5) && !porResto.has(r)) porResto.set(r, c43);
+  }
+  check("achou chaves de resto 0, 1 e 5", porResto.size === 3, j(Array.from(porResto.keys())));
+  check("resto 0 dá dígito 0", digitoDaChave(porResto.get(0)!) === 0);
+  check("resto 1 dá dígito 0", digitoDaChave(porResto.get(1)!) === 0);
+  check("resto 5 dá dígito 6 (11 menos 5)", digitoDaChave(porResto.get(5)!) === 6);
   const alfa = "AB12CD34000199"; // CNPJ alfanumérico de teste (14 posições)
   const c43 = `352611${alfa}55001000000042187654321`;
   const alfaChave = `${c43}${digitoDaChave(c43)}`;
@@ -80,7 +101,7 @@ console.log("2. conferirForma");
   check("<!doctype minúsculo dá NFE_DTD", codigo(conferirForma({ file_name: "n.xml", content: "<!doctype x><a/>" })) === "NFE_DTD");
   check("<!DOCTYPE depois de comentário dá NFE_DTD", codigo(conferirForma({ file_name: "n.xml", content: "<!-- c --><!DOCTYPE x><a/>" })) === "NFE_DTD");
   check("<!ENTITY dá NFE_DTD", codigo(conferirForma({ file_name: "n.xml", content: '<a><!ENTITY x "y"></a>' })) === "NFE_DTD");
-  const bom = conferirForma({ file_name: "n.xml", content: "﻿<a/>" });
+  const bom = conferirForma({ file_name: "n.xml", content: "\uFEFF<a/>" });
   check("BOM é tirado", bom.ok && bom.data === "<a/>");
 }
 
@@ -139,6 +160,11 @@ console.log("4. extrairNfe de uma nota com 3 itens e 2 duplicatas");
     check("item 3: IPI e ICMS ST", n.itens[2].ipi === 400 && n.itens[2].icms_st === 150 && n.itens[0].ipi === 0);
     check("duplicatas", n.duplicatas.length === 2 && n.duplicatas[0].numero === "001/1" && n.duplicatas[0].vencimento === "2026-12-10" && n.duplicatas[1].valor === 23100);
   }
+  check("sem cobr, as duplicatas são [] (dup solto dentro de infNFe não conta)", (() => {
+    const x = montarNfeXml(base({ duplicatas: [{ numero: "1", vencimento: "2026-12-10", valor: 10000 }] })).xml.replace("<cobr>", "").replace("</cobr>", "");
+    const q = ler(x);
+    return q.ok && q.data.duplicatas.length === 0;
+  })());
   check("cEAN vazio vira nulo", (() => {
     const x = montarNfeXml(base()).xml.replace("<cEAN>SEM GTIN</cEAN>", "<cEAN></cEAN>");
     const q = ler(x);
@@ -193,6 +219,7 @@ console.log("6. chave contra os dados");
     "só o cDV do ide diverge da chave: NFE_CHAVE",
     codigo(ler(xml.replace(`<cDV>${cDVReal}</cDV>`, `<cDV>${outroDV}</cDV>`))) === "NFE_CHAVE",
   );
+  check("Id sem o prefixo NFe dá NFE_CHAVE (não NFE_PROTOCOLO_OUTRA)", codigo(ler(xml.replace(`Id="NFe${chaveOriginal}"`, `Id="${chaveOriginal}"`))) === "NFE_CHAVE");
   check("mês de dhEmi vale como escrito, antes do fuso", ler(montarNfeXml(base({ dhEmi: "2026-11-30T23:30:00-03:00" })).xml).ok);
 }
 

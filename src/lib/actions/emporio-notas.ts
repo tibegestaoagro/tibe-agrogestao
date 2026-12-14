@@ -101,7 +101,7 @@ const DENTRO_DA_NOTA = {
   installments: { orderBy: { due_date: "asc" as const } },
 } satisfies Prisma.EmporioReceivedInvoiceInclude;
 
-type NotaCompleta = Prisma.EmporioReceivedInvoiceGetPayload<{ include: typeof DENTRO_DA_NOTA }>;
+type NotaCompleta = Prisma.EmporioReceivedInvoiceGetPayload<{ include: typeof DENTRO_DA_NOTA; omit: { xml: true } }>;
 type NotaDaLista = Prisma.EmporioReceivedInvoiceGetPayload<{
   select: {
     id: true; number: true; series: true; issued_at: true; emitter_document: true; total_invoice: true;
@@ -180,7 +180,7 @@ function viewCompleta(x: NotaCompleta): NotaView {
 
 async function acharCompleta(db: TenantPrismaClient, id: string): Promise<NotaCompleta | null> {
   if (typeof id !== "string" || !id) return null;
-  return db.emporioReceivedInvoice.findFirst({ where: { id }, include: DENTRO_DA_NOTA });
+  return db.emporioReceivedInvoice.findFirst({ where: { id }, include: DENTRO_DA_NOTA, omit: { xml: true } });
 }
 
 /** A nota que já tem a chave, como recusa 409 com o id dela; nulo se não existe. */

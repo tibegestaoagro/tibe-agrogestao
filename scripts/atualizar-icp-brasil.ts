@@ -84,11 +84,17 @@ async function main() {
     }
     if (novos.size < 50) throw new Error(`Só ${novos.size} certificados lidos do pacote: algo mudou no formato, nada foi gravado.`);
 
-    const antes = new Set(lerPemAtual().map((c) => c.fingerprint256));
+    const atuais = new Map(lerPemAtual().map((c) => [c.fingerprint256, c] as const));
+    const antes = new Set(atuais.keys());
     const depois = new Set(novos.keys());
-    const entraram = [...depois].filter((f) => !antes.has(f)).length;
-    const sairam = [...antes].filter((f) => !depois.has(f)).length;
+    const entraramFp = [...depois].filter((f) => !antes.has(f));
+    const sairamFp = [...antes].filter((f) => !depois.has(f));
+    const entraram = entraramFp.length;
+    const sairam = sairamFp.length;
     const ficaram = [...depois].filter((f) => antes.has(f)).length;
+    const sujeito = (c: X509Certificate) => c.subject.replace(/\n/g, ", ");
+    for (const f of entraramFp) console.log(`  entrou: ${sujeito(novos.get(f)!)}`);
+    for (const f of sairamFp) console.log(`  saiu: ${sujeito(atuais.get(f)!)}`);
 
     const ordenados = [...novos.values()].sort((a, b) => a.subject.localeCompare(b.subject) || a.fingerprint256.localeCompare(b.fingerprint256));
     const pem = ordenados.map((c) => c.toString().trim()).join("\n\n") + "\n";

@@ -110,7 +110,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
         <div>
           <dt className="text-texto-secundario">Autorização</dt>
           <dd className="text-texto">
-            {n.authorized_at ? DATA_E_HORA.format(new Date(n.authorized_at)) : "-"}, protocolo {n.protocol}
+            {n.authorized_at ? `${DATA_E_HORA.format(new Date(n.authorized_at))}, protocolo ${n.protocol}` : `Protocolo ${n.protocol}`}
           </dd>
         </div>
         <div className="sm:col-span-2">

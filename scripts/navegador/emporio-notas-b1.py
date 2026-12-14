@@ -72,7 +72,10 @@ def abrir_painel_importar():
 
 def enviar_arquivo(nome_do_arquivo):
     """Escolhe o arquivo no painel aberto e envia; espera a recusa do campo ou a navegacao para a nota."""
-    escolher_arquivo(nome_do_arquivo)
+    escolhido = escolher_arquivo(nome_do_arquivo)
+    if escolhido is not True:
+        confere("o arquivo " + nome_do_arquivo + " foi escolhido no painel", False, escolhido)
+        return "NAO ESCOLHEU: " + str(escolhido)
     enviar_painel()
     esperar(lambda: erro_do_campo("Arquivo XML da nota") or re.search(r"/emporio/compras/notas/[a-z0-9]{10,}", js("location.pathname") or ""), 60)
     return erro_do_campo("Arquivo XML da nota")
@@ -230,6 +233,12 @@ confere("ate 09/11/2026: a URL leva ate=2026-11-09", "ate=2026-11-09" in caminho
 confere("ate 09/11/2026 a nota some (Nenhuma nota encontrada)", bool(esperar(lambda: "Nenhuma nota encontrada" in pagina(), 30)), pagina()[:200])
 confere("o campo ate manteve 2026-11-09", js("document.querySelector('#notas-ate').value") == "2026-11-09", js("document.querySelector('#notas-ate').value"))
 
+ir("/emporio/compras/notas")
+digitar_data("#notas-de", "11112026")
+confere("data de posterior a emissao (11/11/2026): a URL leva de=2026-11-11", "de=2026-11-11" in caminho(), caminho())
+confere("de 11/11/2026 a nota emitida em 10/11 some (Nenhuma nota encontrada)", bool(esperar(lambda: "Nenhuma nota encontrada" in pagina(), 30)), pagina()[:200])
+confere("o campo de manteve 2026-11-11", js("document.querySelector('#notas-de').value") == "2026-11-11", js("document.querySelector('#notas-de').value"))
+
 # --- 6 ---------------------------------------------------------------------------------
 passo("6. Vendedor: sem o item no menu, a pagina manda para /emporio, sem o link em Compras")
 entrar("vend")
@@ -242,8 +251,11 @@ confere("a pagina da lista manda para /emporio", js("location.pathname") == "/em
 ir("/emporio/compras/notas/" + ID_BOA)
 confere("a pagina do detalhe manda para /emporio", js("location.pathname") == "/emporio", js("location.pathname"))
 ir("/emporio/compras")
+esperar(lambda: js("location.pathname") in ("/emporio", "/emporio/compras"), 30)
+caminho_compras = js("location.pathname")
 sem_link = not js("Array.from(document.querySelectorAll('main a')).some(a => (a.getAttribute('href') || '').startsWith('/emporio/compras/notas'))")
-confere("Compras nao mostra o link Notas recebidas ao Vendedor (se a tela abrir)", sem_link, js("location.pathname"))
+print("   Vendedor em /emporio/compras: " + ("abriu a tela de Compras" if caminho_compras == "/emporio/compras" else "foi levado para " + str(caminho_compras)))
+confere("Vendedor: ou abriu /emporio/compras sem o link Notas recebidas, ou foi levado para /emporio", (caminho_compras == "/emporio/compras" and sem_link) or caminho_compras == "/emporio", caminho_compras)
 confere("a API recusa o Vendedor (403)", status_api("/api/v1/emporio/received-invoices") == 403, status_api("/api/v1/emporio/received-invoices"))
 
 # O cenario instala o pacote de teste na raiz do repo e cria conta nova: limpar o que ele deixou.

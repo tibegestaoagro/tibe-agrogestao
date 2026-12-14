@@ -216,11 +216,13 @@ function emitir(
   ext: string[],
   inicio: string,
   fim: string,
+  /** chave já existente a reaproveitar (renovação de certificado com a mesma chave) */
+  chaveExistente?: string,
 ): { certPem: string; keyPem: string; certPath: string; keyPath: string } {
-  const keyPath = path.join(ca.dir, `${nome}.key`);
+  const keyPath = chaveExistente ?? path.join(ca.dir, `${nome}.key`);
   const csr = path.join(ca.dir, `${nome}.csr`);
   const certPath = path.join(ca.dir, `${nome}.pem`);
-  novaChave(keyPath);
+  if (!chaveExistente) novaChave(keyPath);
   const reqCfg = path.join(ca.dir, `${nome}-req.cnf`);
   writeFileSync(reqCfg, ["[req]", "distinguished_name=dn", "prompt=no", "[dn]", `CN=${cn}`, ""].join("\n"));
   openssl(["req", "-new", "-key", keyPath, "-config", reqCfg, "-out", csr]);
@@ -300,13 +302,31 @@ export function criarPkiDeTeste(cnpjEmitente: string, cnpjOutraEmpresa: string):
   return { dir, raizPem: readFileSync(raiz.certPath, "utf8"), intermediariaPem: interPem, emitente, vencida, outraEmpresa, foraDoPacote, otherNameVence, otherNameIlegivel, emissorIntermediaria };
 }
 
+/**
+ * A intermediária de teste renovada ao contrário: o MESMO sujeito e a MESMA chave, mas com a validade
+ * de 2020 a 2022 (vencida na data das notas de teste). Quem assinou a folha fecha cadeia com as duas.
+ */
+export function intermediariaAntigaVencida(pki: Pki): string {
+  const raiz: Autoridade = { dir: path.join(pki.dir, "raiz"), certPath: path.join(pki.dir, "raiz", "ca.pem"), keyPath: path.join(pki.dir, "raiz", "ca.key") };
+  const e = emitir(
+    raiz,
+    "intermediaria-antiga",
+    "AC Intermediaria de Teste Tibe",
+    ["basicConstraints=critical,CA:true,pathlen:0", "keyUsage=critical,keyCertSign,cRLSign"],
+    "20200101000000Z",
+    "20220101000000Z",
+    path.join(pki.dir, "inter", "ca.key"),
+  );
+  return e.certPem;
+}
+
 export function limparPkiDeTeste(pki: Pki): void {
   rmSync(pki.dir, { recursive: true, force: true });
 }
 
 /** Escreve raiz e intermediária pela mesma porta que o código usa (`.tibe-icp-teste.pem` na raiz do repo). */
-export function instalarPkiDeTeste(pki: Pki): void {
-  writeFileSync(path.join(process.cwd(), ARQUIVO_PKI_NO_REPO), `${pki.raizPem}\n${pki.intermediariaPem}\n`);
+export function instalarPkiDeTeste(pki: Pki, antesDaIntermediaria = ""): void {
+  writeFileSync(path.join(process.cwd(), ARQUIVO_PKI_NO_REPO), `${pki.raizPem}\n${antesDaIntermediaria}\n${pki.intermediariaPem}\n`);
 }
 
 export function desinstalarPkiDeTeste(): void {
