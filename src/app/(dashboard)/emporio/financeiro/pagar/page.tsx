@@ -86,6 +86,9 @@ export default async function FinanceiroPagarPage({
     const q = new URLSearchParams();
     if (valor !== "contas") q.set("aba", valor);
     if (empresa) q.set("empresa", empresa);
+    // Como no A receber: trocar de aba mantém o período escolhido.
+    if (deDaUrl) q.set("de", deDaUrl);
+    if (ateDaUrl) q.set("ate", ateDaUrl);
     const qs = q.toString();
     return qs ? `${CAMINHO}?${qs}` : CAMINHO;
   };
