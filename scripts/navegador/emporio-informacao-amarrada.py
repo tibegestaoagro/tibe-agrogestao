@@ -3,7 +3,7 @@
 #
 #   1. A receber: a faixa (Vencido, Vence hoje, A vencer, Recebido) com os valores do cenario; clicar em cada
 #      cartao filtra as secoes (no Vencido, a frase dos cartoes); "Ver tudo" volta
-#   2. Periodo: Hoje, Mes passado e Este mes mudam o Recebido; ?ver=recebido lista o recebido sem o dinheiro
+#   2. Periodo: Hoje, Mes passado e Este mes mudam o Recebido; ?aba=recebidas lista o recebido sem o dinheiro
 #      recebido no ato da venda
 #   3. A pagar: os quatro cartoes; o Pago lista com o fornecedor como link; os recortes filtram
 #   4. Amarras: do cartao a receber ("Venda no X (i/n)") a venda, da venda ao cliente, da ficha de volta a uma
@@ -160,7 +160,7 @@ linha_parcial = linha("Ia Cliente Parcial")  # antes de sair da aba Fiado
 cheques = da_aba("cheques", "vencido", "Cheques em carteira")
 cartoes = da_aba("cartoes", "vencido", "Cartões a receber")
 confere("Vencido: o fiado so tem Vencido, Parcial e Ficha", all(n in fiado for n in ["Ia Cliente Vencido", "Ia Cliente Parcial", FICHA]) and "Ia Cliente Hoje" not in fiado and "Ia Cliente Amanha" not in fiado, fiado[:300])
-confere("Vencido: o total do recorte do fiado e R$ 250,00 em 3 clientes", "R$ 250,00" in fiado and "3 clientes" in fiado, fiado[:200])
+confere("Vencido: o total do recorte do fiado e R$ 250,00 (a vista padrao e por titulo: o \"N clientes\" so existe em ?modo=cliente)", "R$ 250,00" in fiado, fiado[:200])
 confere("Vencido: o cliente Parcial mostra o aberto de R$ 40,00 (nao os 100 vendidos)", "R$ 40,00" in linha_parcial, linha_parcial)
 confere("Vencido: so o cheque IA-K1 (bom para ontem)", "IA-K1" in cheques and "IA-K2" not in cheques, cheques[:200])
 boletos = da_aba("boletos", "vencido", "Boletos")
@@ -176,7 +176,7 @@ cartoes = da_aba("cartoes", "hoje", "Cartões a receber")
 confere("Hoje: o fiado so tem o Cliente Hoje", "Ia Cliente Hoje" in fiado and "Ia Cliente Vencido" not in fiado and "Ia Cliente Amanha" not in fiado, fiado[:250])
 confere("Hoje: nenhum cheque neste recorte", "Nenhum cheque neste recorte" in cheques, cheques[:200])
 confere("Hoje: a parcela de cartao e so a de R$ 200,00 (nao a de 100 nem a de 60)", "R$ 200,00" in cartoes and "R$ 100,00" not in cartoes and "R$ 60,00" not in cartoes, cartoes[:400])
-confere("Hoje: o fiado total do recorte e R$ 40,00", "R$ 40,00" in fiado and "1 cliente" in fiado, fiado[:200])
+confere("Hoje: o fiado total do recorte e R$ 40,00 (vista por titulo)", "R$ 40,00" in fiado, fiado[:200])
 
 ir(RECEBER)
 confere("clica em A vencer", clicar_cartao("A vencer"))
@@ -192,7 +192,7 @@ confere("A vencer: os cartoes de R$ 100,00 e R$ 60,00 (nao o de 200) e a soma R$
 ir(RECEBER)
 confere("clica em Recebido no periodo", clicar_cartao("Recebido no período"))
 confere("Recebido: as secoes dao lugar a lista 'Recebido no periodo'", bool(esperar(lambda: secao("Recebido no período") is not None, 20)) and "Ia Cliente Vencido" not in texto_do_main() and secao("Cheques em carteira") is None, caminho())
-confere("a URL tem ?ver=recebido", "ver=recebido" in caminho(), caminho())
+confere("a URL tem ?aba=recebidas (e nao mais ?ver=recebido)", "aba=recebidas" in caminho() and "ver=recebido" not in caminho(), caminho())
 
 confere("'Ver tudo' volta", clicar_link("Ver tudo"))
 confere("depois do Ver tudo: URL sem ?ver, a lista do fiado de volta e nenhum cartao ativo", bool(esperar(lambda: "Ia Cliente Vencido" in texto_do_main(), 30)) and "ver=" not in caminho() and cartao_ativo() == "", caminho())
@@ -230,7 +230,7 @@ datas = js("Array.from(document.querySelectorAll('main section tbody tr')).map(t
 confere("a lista vem da mais recente para a mais antiga", len(datas) == 5 and all(datas[i] >= datas[i + 1] for i in range(len(datas) - 1)), datas)
 
 confere("Mes passado + ver=recebido: so o fiado de R$ 40,00 do Cliente Mes Passado", chip("Mês passado") and bool(esperar(lambda: "Ia Cliente Mes Passado" in (secao("Recebido no período") or ""), 30)) and linhas_da_secao("Recebido no período") == 1 and "Ia Cliente Parcial" not in (secao("Recebido no período") or ""), (secao("Recebido no período") or "")[:300])
-confere("o atalho preservou o ?ver=recebido", "ver=recebido" in caminho(), caminho())
+confere("o atalho preservou a aba=recebidas", "aba=recebidas" in caminho(), caminho())
 
 # --- 3 -----------------------------------------------------------------------------------------
 passo("3. A pagar: os quatro cartoes")

@@ -152,8 +152,10 @@ async function main() {
   const categoria = await prisma.productCategory.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { name: "asc" } });
   if (!categoria) throw new Error("A conta do seed nao tem categoria de produto: abra o Estoque uma vez.");
 
-  const loja1 = (exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 1` } as never), "loja 1") as { id: string }).id;
-  const loja2 = (exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 2` } as never), "loja 2") as { id: string }).id;
+  // Com mais de uma empresa ativa na conta do seed (outros cenarios criam), a loja pede a empresa: a mais antiga.
+  const empresa = await prisma.emporioCompany.findFirstOrThrow({ where: { tenant_id }, orderBy: { created_at: "asc" } });
+  const loja1 = (exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 1`, company_id: empresa.id } as never), "loja 1") as { id: string }).id;
+  const loja2 = (exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 2`, company_id: empresa.id } as never), "loja 2") as { id: string }).id;
   await prisma.userEstablishment.create({ data: { tenant_id, user_id: gestor.id, establishment_id: loja1 } });
 
   const racao = (exigir(await cat.criarProdutoEmporioAction(db, dono, { name: `${PREFIXO}Ração`, category_id: categoria.id, base_unit: "quilograma" } as never), "produto") as { id: string }).id;
@@ -163,7 +165,7 @@ async function main() {
     exigir(await est.implantarEstoqueAction(db, dono, { establishment_id: l, emporio_product_id: racao, sealed: [], loose_qty: 100000, unit_cost: 4 } as never), "estoque");
   }
 
-  const conta = (exigir(await cx.criarContaAction(db, dono, { name: `${PREFIXO}Banco`, bank: "Banco Ia" }), "conta") as { id: string }).id;
+  const conta = (exigir(await cx.criarContaAction(db, dono, { name: `${PREFIXO}Banco`, bank: "Banco Ia", company_id: empresa.id } as never), "conta") as { id: string }).id;
   exigir(await cx.saldoInicialCaixaAction(db, dono, { bank_account_id: conta, amount: 5000 }), "saldo inicial da conta");
   const turno1 = await abrirTurnoDeTeste(db, dono, loja1);
   const turno2 = await abrirTurnoDeTeste(db, dono, loja2);
@@ -288,7 +290,8 @@ async function main() {
         amount: valor,
         due_date: new Date(`${venc}T00:00:00Z`),
         status: opcoes.paga ? "paid" : "pending",
-        ...(opcoes.fornecedor ? { emporio_supplier_id: opcoes.fornecedor } : {}),
+        // A conta avulsa pede o destinatario (fornecedor ou nome livre): sem fornecedor, vai um nome livre.
+        ...(opcoes.fornecedor ? { emporio_supplier_id: opcoes.fornecedor } : { emporio_other_name: "Ia Destinatario" }),
         ...(opcoes.paga ? { paid_at: new Date(`${ONTEM}T00:00:00Z`), from: { bank_account_id: conta } } : {}),
       } as never),
       `conta ${descricao}`,
