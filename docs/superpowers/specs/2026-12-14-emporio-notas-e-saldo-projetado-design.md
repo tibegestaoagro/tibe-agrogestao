@@ -531,7 +531,10 @@ XML emitido por CPF quando ele vier, sem esperar um XML real: a regra é a da
 Q497 (certificado e-CPF do próprio produtor, com o mesmo CPF, ou certificado
 da Secretaria da Fazenda na nota avulsa, os dois fechando cadeia na
 ICP-Brasil), provada com XML inventado na suíte. O fornecedor nasce com o
-CPF no documento. Quando a assinatura não fechar, vale a Q499.
+CPF no documento. Quando a assinatura não fechar, vale a Q499. **(chamada,
+do juiz)** o certificado da Secretaria da Fazenda é reconhecido só pelo CN
+do titular ("SECRETARIA" e "FAZENDA", ou "SEFAZ") e só sendo de pessoa
+jurídica; conferir com um certificado real quando aparecer (dívida 5.64).
 
 ## 11. Onda C: vendedor, comissão e crédito do franqueado
 

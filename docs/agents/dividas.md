@@ -418,6 +418,35 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.64 Empório, B1 revisada: XML do FSist aceito e nota por CPF (Q499, Q500, 14/12): o que ficou para depois
+
+Triados em 14/12/2026. Plano `2026-12-14-emporio-onda-b1-fsist-e-cpf.md`,
+branch `emporio-notas-onda-b1` (rebaseada sobre a `main` `5988242a`),
+`58bea08e..` o commit do handoff. Juiz Sonnet 8/10 (a regra da Sefaz olhava o
+titular inteiro; corrigida), onda única de correção revisada limpa.
+
+- **Troca pela original:** nota aceita como não oficial, mesmo descartada,
+  bloqueia o XML original da mesma chave (`NFE_REPETIDA`, situação
+  Descartada). Não há caminho de trocar a cópia do FSist pela original; o
+  conteúdo é o mesmo, só muda a assinatura. Decisão de produto pendente.
+- **Ordem das recusas:** a cópia do FSist repetida, sem o aceite, devolve a
+  recusa da cadeia antes da de nota repetida; com o aceite, vale a repetida.
+- **Regra da Sefaz:** reconhece pelo CN do titular ("SECRETARIA" e
+  "FAZENDA", ou "SEFAZ") e exige CNPJ no certificado; continua heurística de
+  nome, e um e-CNPJ comum com "SECRETARIA DA FAZENDA" no CN passaria. Conferir
+  com um certificado real de nota avulsa quando aparecer.
+- **Histórico:** a recusa da cadeia não grava Histórico (só o aceite grava); o
+  nome de quem assinou fica só no texto do resumo; `nota.recusada_certificado`
+  pela rota segue sem teste (a assinatura falha antes numa nota inteira).
+- **Tela:** se o reenvio com aceite for recusado de novo pelo mesmo motivo, o
+  diálogo fecha sem dizer que o aceite foi tentado; o selo "Assinatura não
+  oficial" usa o mesmo tom do "Pendente" e quase não se destaca do fundo.
+- **Corte do nome:** `cortar` conta unidades UTF-16 e pode partir um par
+  substituto na posição 119 (só o texto exibido).
+- **Tema escuro:** o app não tem; `globals.css` só define `:root`. As linhas
+  "no tema escuro" das pendências de olho humano não têm efeito.
+- **Não visto por olho humano:** o aviso e o diálogo no celular.
+
 ### 5.63 Empório, abas Pagas e Recebidas (Q498, 14/12): o que ficou para depois
 
 Triados em 14/12/2026. Spec `2026-12-14-emporio-abas-pagas-e-recebidas-design.md`,
