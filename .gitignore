@@ -80,6 +80,14 @@ next-env.d.ts
 # Gravação da Agromax de 07/12/2026 (ajustes do financeiro) e qualquer vídeo solto em docs/
 /docs/financeiro-emporio-07122026/
 /docs/**/*.mp4
+# POP de entrada de nota e planilha de CFOP da Agromax (14/12/2026)
+/docs/financeiro-emporio-14122026/
+# Notas fiscais, planilhas e extratos do cliente que caiam soltos em docs/
+/docs/**/*.xml
+/docs/**/*.pdf
+/docs/**/*.xlsx
+/docs/**/*.docx
+/docs/**/*.ofx
 
 # Quadros brutos dos GIFs do manual (scripts/navegador/manual-gifs.py): so os GIFs montados sao versionados
 /.cache/manual-gifs/
