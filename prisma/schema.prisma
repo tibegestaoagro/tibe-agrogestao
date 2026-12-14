@@ -1187,8 +1187,8 @@ model EmporioReceivedInvoice {
   updated_at         DateTime                     @updatedAt
 
   tenant       Tenant                              @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  company      EmporioCompany                      @relation(fields: [company_id], references: [id], onDelete: Restrict)
-  supplier     EmporioSupplier                     @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+  company      EmporioCompany                      @relation(fields: [company_id], references: [id], onDelete: NoAction)
+  supplier     EmporioSupplier                     @relation(fields: [supplier_id], references: [id], onDelete: NoAction)
   discarded_by User?                               @relation("EmporioReceivedInvoiceDiscardedBy", fields: [discarded_by_id], references: [id], onDelete: SetNull)
   imported_by  User                                @relation("EmporioReceivedInvoiceImportedBy", fields: [imported_by_id], references: [id], onDelete: Restrict)
   items        EmporioReceivedInvoiceItem[]
