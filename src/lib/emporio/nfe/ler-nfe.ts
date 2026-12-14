@@ -1,0 +1,413 @@
+import { DOMParser } from "@xmldom/xmldom";
+import { fail, ok, type ActionResult } from "@/lib/actions/types";
+import { cnpjValido, normalizarCnpj } from "@/lib/contatos/cadastro";
+import { chaveValida, partesDaChave } from "./chave";
+
+/**
+ * Leitor puro da NF-e 4.00 recebida (sem banco, sem rede). A conferência da
+ * assinatura XMLDSig entra em outro módulo: aqui só se confere a forma do
+ * arquivo, a estrutura, o protocolo, a chave de acesso e os valores.
+ */
+
+export const NS_NFE = "http://www.portalfiscal.inf.br/nfe";
+export const NS_DSIG = "http://www.w3.org/2000/09/xmldsig#";
+
+export type ItemLido = {
+  numero: number;
+  codigo: string;
+  descricao: string;
+  ean: string | null;
+  ncm: string | null;
+  cfop: string;
+  unidade: string;
+  quantidade: string;
+  valor_unitario: string;
+  valor: number;
+  frete: number;
+  seguro: number;
+  desconto: number;
+  outras: number;
+  ipi: number;
+  icms_st: number;
+};
+
+export type NfeLida = {
+  chave: string;
+  numero: number;
+  serie: number;
+  emitida_em: Date;
+  autorizada_em: Date | null;
+  protocolo: string;
+  digest: string;
+  emitente: {
+    cnpj: string;
+    nome: string;
+    ie: string | null;
+    endereco: {
+      logradouro: string | null;
+      numero: string | null;
+      complemento: string | null;
+      bairro: string | null;
+      cidade: string | null;
+      uf: string | null;
+      cep: string | null;
+    };
+  };
+  destinatario_cnpj: string;
+  totais: {
+    produtos: number;
+    frete: number;
+    seguro: number;
+    desconto: number;
+    outras: number;
+    ipi: number;
+    icms_st: number;
+    nota: number;
+  };
+  itens: ItemLido[];
+  duplicatas: { numero: string; vencimento: string; valor: number }[];
+};
+
+const MAX_BYTES = 1_048_576;
+
+// ---------------------------------------------------------------------------
+// Forma do arquivo
+// ---------------------------------------------------------------------------
+
+export function conferirForma(input: { file_name: string; content: string }): ActionResult<string> {
+  const nome = typeof input.file_name === "string" ? input.file_name.trim() : "";
+  if (!nome || nome.length > 200 || !/\.xml$/i.test(nome)) {
+    return fail("NFE_NAO_XML", "Envie um arquivo .xml.", 422, "file_name");
+  }
+  const texto = typeof input.content === "string" ? input.content : "";
+  if (Buffer.byteLength(texto, "utf8") > MAX_BYTES) {
+    return fail("FILE_TOO_LARGE", "O arquivo passa de 1 MB. Uma NF-e tem bem menos que isso.", 422, "file");
+  }
+  const semBom = texto.replace(/^﻿/, "");
+  if (/<!DOCTYPE|<!ENTITY/i.test(semBom)) {
+    return fail(
+      "NFE_DTD",
+      "Este arquivo tem uma declaração que o Tibé não aceita (DOCTYPE ou ENTITY). Envie o XML da nota como veio do fornecedor.",
+      422,
+      "file",
+    );
+  }
+  return ok(semBom);
+}
+
+// ---------------------------------------------------------------------------
+// Estrutura
+// ---------------------------------------------------------------------------
+
+const ilegivel = () => fail("NFE_ILEGIVEL", "Não foi possível ler este arquivo como XML.", 422, "file");
+const semProtocolo = () =>
+  fail("NFE_SEM_PROTOCOLO", "Este arquivo não é o XML de uma NF-e autorizada: falta o protocolo da Receita.", 422, "file");
+
+export type Estrutura = { doc: Document; infNFe: Element; signature: Element; protNFe: Element };
+
+export function lerEstrutura(xml: string): ActionResult<Estrutura> {
+  let doc: Document;
+  let erro = false;
+  try {
+    const parser = new DOMParser({
+      errorHandler: {
+        // o xmldom aceita tag mal fechada como simples aviso: XML bem formado não gera nenhum
+        warning: () => {
+          erro = true;
+        },
+        error: () => {
+          erro = true;
+        },
+        fatalError: () => {
+          erro = true;
+        },
+      },
+    });
+    doc = parser.parseFromString(xml, "text/xml") as unknown as Document;
+  } catch {
+    return ilegivel();
+  }
+  const raiz = doc?.documentElement;
+  if (erro || !raiz) return ilegivel();
+
+  if (raiz.localName !== "nfeProc" || raiz.namespaceURI !== NS_NFE) return semProtocolo();
+
+  const nfes = Array.from(doc.getElementsByTagNameNS(NS_NFE, "NFe"));
+  const infs = Array.from(doc.getElementsByTagNameNS(NS_NFE, "infNFe"));
+  const sigs = Array.from(doc.getElementsByTagNameNS(NS_DSIG, "Signature"));
+  const prots = Array.from(doc.getElementsByTagNameNS(NS_NFE, "protNFe"));
+  if (nfes.length !== 1 || infs.length !== 1 || sigs.length !== 1 || prots.length !== 1) return semProtocolo();
+
+  const [nfe] = nfes;
+  const [infNFe] = infs;
+  const [signature] = sigs;
+  const [protNFe] = prots;
+  if (nfe.parentNode !== raiz || protNFe.parentNode !== raiz) return semProtocolo();
+  if (infNFe.parentNode !== nfe || signature.parentNode !== nfe) return semProtocolo();
+
+  return ok({ doc, infNFe, signature, protNFe });
+}
+
+// ---------------------------------------------------------------------------
+// Leitura de elementos
+// ---------------------------------------------------------------------------
+
+function filhos(el: Element, nome: string): Element[] {
+  const out: Element[] = [];
+  for (let n = el.firstChild; n; n = n.nextSibling) {
+    if (n.nodeType === 1 && (n as Element).localName === nome && (n as Element).namespaceURI === NS_NFE) {
+      out.push(n as Element);
+    }
+  }
+  return out;
+}
+
+function filho(el: Element | null | undefined, ...caminho: string[]): Element | null {
+  let atual: Element | null | undefined = el;
+  for (const nome of caminho) {
+    if (!atual) return null;
+    atual = filhos(atual, nome)[0] ?? null;
+  }
+  return atual ?? null;
+}
+
+function texto(el: Element | null | undefined, ...caminho: string[]): string | null {
+  const alvo = filho(el, ...caminho);
+  if (!alvo) return null;
+  const t = (alvo.textContent ?? "").trim();
+  return t === "" ? null : t;
+}
+
+const REGEX_DINHEIRO = /^\d{1,13}(\.\d{1,2})?$/;
+const REGEX_QTD = /^\d{1,11}(\.\d{1,4})?$/;
+const REGEX_UNIT = /^\d{1,11}(\.\d{1,10})?$/;
+
+function centavos(valor: string): number {
+  const [int, dec = ""] = valor.split(".");
+  return Number(int) * 100 + Number(dec.padEnd(2, "0"));
+}
+
+class ValorInvalido extends Error {
+  constructor(public tag: string, public item?: number) {
+    super(tag);
+  }
+}
+
+function dinheiro(el: Element | null, tag: string, obrigatorio: boolean, item?: number): number {
+  const t = texto(el, tag);
+  if (t === null) {
+    if (obrigatorio) throw new ValorInvalido(tag, item);
+    return 0;
+  }
+  if (!REGEX_DINHEIRO.test(t)) throw new ValorInvalido(tag, item);
+  return centavos(t);
+}
+
+function exigir(el: Element | null, tag: string, item?: number, ...caminho: string[]): string {
+  const t = texto(el, ...caminho, tag);
+  if (t === null) throw new ValorInvalido(tag, item);
+  return t;
+}
+
+function dataValida(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
+
+function dataHora(s: string, tag: string): Date {
+  const m = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(s);
+  if (!m || !dataValida(m[1])) throw new ValorInvalido(tag);
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) throw new ValorInvalido(tag);
+  return d;
+}
+
+const ou = (t: string | null, max: number): string | null => (t === null ? null : t.slice(0, max));
+
+// ---------------------------------------------------------------------------
+// Extração
+// ---------------------------------------------------------------------------
+
+export function extrairNfe(infNFe: Element, protNFe: Element, digestDaAssinatura: string): ActionResult<NfeLida> {
+  const valorRuim = (e: ValorInvalido) =>
+    fail(
+      "NFE_VALOR",
+      `A nota tem um valor que o Tibé não consegue ler (${e.tag}${e.item !== undefined ? `, item ${e.item}` : ""}).`,
+      422,
+      "file",
+    );
+  try {
+    return extrair(infNFe, protNFe, digestDaAssinatura);
+  } catch (e) {
+    if (e instanceof ValorInvalido) return valorRuim(e);
+    throw e;
+  }
+}
+
+function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string): ActionResult<NfeLida> {
+  const ide = filho(infNFe, "ide");
+  const emit = filho(infNFe, "emit");
+  const infProt = filho(protNFe, "infProt");
+  if (!ide || !emit || !infProt) throw new ValorInvalido(!ide ? "ide" : !emit ? "emit" : "infProt");
+
+  const mod = exigir(ide, "mod");
+  if (mod !== "55") return fail("NFE_MODELO", "Este arquivo não é uma NF-e modelo 55.", 422, "file");
+
+  if (exigir(ide, "tpAmb") !== "1") {
+    return fail("NFE_HOMOLOGACAO", "Esta nota é de homologação (teste da Receita) e não vale.", 422, "file");
+  }
+
+  const cnpjBruto = texto(emit, "CNPJ");
+  if (cnpjBruto === null) {
+    if (texto(emit, "CPF") !== null) {
+      return fail(
+        "NFE_EMITENTE_CPF",
+        "Esta nota foi emitida por CPF. Por enquanto o Tibé só importa nota emitida por CNPJ.",
+        422,
+        "file",
+      );
+    }
+    throw new ValorInvalido("emit/CNPJ");
+  }
+
+  const cStat = exigir(infProt, "cStat");
+  if (cStat !== "100" && cStat !== "150") {
+    return fail("NFE_NAO_AUTORIZADA", "Esta nota não tem a autorização da Receita.", 422, "file");
+  }
+
+  const id = infNFe.getAttribute("Id") ?? "";
+  const chave = id.startsWith("NFe") ? id.slice(3) : "";
+
+  const outraProtocolo = () => fail("NFE_PROTOCOLO_OUTRA", "O protocolo da Receita neste arquivo não é desta nota.", 422, "file");
+  const digVal = texto(infProt, "digVal");
+  if (texto(infProt, "chNFe") !== chave || digVal === null || digVal !== digestDaAssinatura.trim()) {
+    return outraProtocolo();
+  }
+
+  const erroChave = () => fail("NFE_CHAVE", "A chave de acesso da nota não confere com os dados dela.", 422, "file");
+  if (!chaveValida(chave)) return erroChave();
+
+  const dhEmiTxt = exigir(ide, "dhEmi");
+  const emitida_em = dataHora(dhEmiTxt, "dhEmi");
+  const nNF = exigir(ide, "nNF");
+  const serieTxt = exigir(ide, "serie");
+  if (!/^\d{1,9}$/.test(nNF)) throw new ValorInvalido("nNF");
+  if (!/^\d{1,3}$/.test(serieTxt)) throw new ValorInvalido("serie");
+
+  const p = partesDaChave(chave);
+  const cnpj = normalizarCnpj(cnpjBruto);
+  const confere =
+    p.cUF === exigir(ide, "cUF") &&
+    p.aamm === `${dhEmiTxt.slice(2, 4)}${dhEmiTxt.slice(5, 7)}` &&
+    p.cnpj === cnpj &&
+    p.modelo === mod &&
+    Number(p.serie) === Number(serieTxt) &&
+    Number(p.numero) === Number(nNF) &&
+    p.tpEmis === exigir(ide, "tpEmis") &&
+    p.cNF === exigir(ide, "cNF") &&
+    p.cDV === exigir(ide, "cDV");
+  if (!confere) return erroChave();
+
+  if (!cnpjValido(cnpj)) throw new ValorInvalido("emit/CNPJ");
+
+  const nome = exigir(emit, "xNome").slice(0, 60);
+  const ender = filho(emit, "enderEmit");
+  const destCnpj = texto(filho(infNFe, "dest"), "CNPJ");
+  if (destCnpj === null) throw new ValorInvalido("dest/CNPJ");
+  const destinatario_cnpj = normalizarCnpj(destCnpj);
+  if (!cnpjValido(destinatario_cnpj)) throw new ValorInvalido("dest/CNPJ");
+
+  const dhRecbto = texto(infProt, "dhRecbto");
+  const autorizada_em = dhRecbto === null ? null : dataHora(dhRecbto, "dhRecbto");
+  const protocolo = exigir(infProt, "nProt");
+
+  // Itens
+  const itens: ItemLido[] = filhos(infNFe, "det").map((det) => {
+    const numTxt = det.getAttribute("nItem") ?? "";
+    if (!/^\d{1,3}$/.test(numTxt) || Number(numTxt) < 1) throw new ValorInvalido("nItem");
+    const n = Number(numTxt);
+    const prod = filho(det, "prod");
+    if (!prod) throw new ValorInvalido("prod", n);
+    const quantidade = exigir(prod, "qCom", n);
+    if (!REGEX_QTD.test(quantidade)) throw new ValorInvalido("qCom", n);
+    const valor_unitario = exigir(prod, "vUnCom", n);
+    if (!REGEX_UNIT.test(valor_unitario)) throw new ValorInvalido("vUnCom", n);
+    const ean = texto(prod, "cEAN");
+    const icms = filho(det, "imposto", "ICMS");
+    const icmsFilho = icms ? Array.from(icms.childNodes).find((c) => c.nodeType === 1) : undefined;
+    return {
+      numero: n,
+      codigo: exigir(prod, "cProd", n).slice(0, 60),
+      descricao: exigir(prod, "xProd", n).slice(0, 120),
+      ean: ean === null || /^SEM GTIN$/i.test(ean) ? null : ean,
+      ncm: texto(prod, "NCM"),
+      cfop: exigir(prod, "CFOP", n),
+      unidade: exigir(prod, "uCom", n).slice(0, 6),
+      quantidade,
+      valor_unitario,
+      valor: dinheiro(prod, "vProd", true, n),
+      frete: dinheiro(prod, "vFrete", false, n),
+      seguro: dinheiro(prod, "vSeg", false, n),
+      desconto: dinheiro(prod, "vDesc", false, n),
+      outras: dinheiro(prod, "vOutro", false, n),
+      ipi: dinheiro(filho(det, "imposto", "IPI", "IPITrib"), "vIPI", false, n),
+      icms_st: dinheiro((icmsFilho as Element | undefined) ?? null, "vICMSST", false, n),
+    };
+  });
+  if (itens.length === 0) throw new ValorInvalido("det");
+
+  // Totais
+  const tot = filho(infNFe, "total", "ICMSTot");
+  if (!tot) throw new ValorInvalido("ICMSTot");
+  const totais = {
+    produtos: dinheiro(tot, "vProd", true),
+    frete: dinheiro(tot, "vFrete", false),
+    seguro: dinheiro(tot, "vSeg", false),
+    desconto: dinheiro(tot, "vDesc", false),
+    outras: dinheiro(tot, "vOutro", false),
+    ipi: dinheiro(tot, "vIPI", false),
+    icms_st: dinheiro(tot, "vST", false),
+    nota: dinheiro(tot, "vNF", true),
+  };
+
+  // Duplicatas
+  const duplicatas = filhos(filho(infNFe, "cobr") ?? infNFe, "dup").map((dup) => {
+    const vencimento = exigir(dup, "dVenc");
+    if (!dataValida(vencimento)) throw new ValorInvalido("dVenc");
+    return {
+      numero: exigir(dup, "nDup").slice(0, 60),
+      vencimento,
+      valor: dinheiro(dup, "vDup", true),
+    };
+  });
+
+  return ok({
+    chave,
+    numero: Number(nNF),
+    serie: Number(serieTxt),
+    emitida_em,
+    autorizada_em,
+    protocolo,
+    digest: digVal,
+    emitente: {
+      cnpj,
+      nome,
+      ie: texto(emit, "IE"),
+      endereco: {
+        logradouro: ou(texto(ender, "xLgr"), 60),
+        numero: ou(texto(ender, "nro"), 60),
+        complemento: ou(texto(ender, "xCpl"), 60),
+        bairro: ou(texto(ender, "xBairro"), 60),
+        cidade: ou(texto(ender, "xMun"), 60),
+        uf: ou(texto(ender, "UF"), 2),
+        cep: ou(texto(ender, "CEP"), 8),
+      },
+    },
+    destinatario_cnpj,
+    totais,
+    itens,
+    duplicatas,
+  });
+}
