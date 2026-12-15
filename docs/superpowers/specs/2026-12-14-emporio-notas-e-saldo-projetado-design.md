@@ -536,6 +536,12 @@ do juiz)** o certificado da Secretaria da Fazenda é reconhecido só pelo CN
 do titular ("SECRETARIA" e "FAZENDA", ou "SEFAZ") e só sendo de pessoa
 jurídica; conferir com um certificado real quando aparecer (dívida 5.64).
 
+**Q501 (B2, decisão do usuário em 14/12, noite).** Quem pode lançar nota
+(Dono, Gerente geral e Financeiro, `pode(papel, "notas")`) cria o produto e a
+embalagem de dentro do painel de lançar, mesmo sem a chave `cadastrar_produto`
+(o Financeiro nunca a tem, e é quem mais lança nota). Fora da nota, a regra da
+chave continua como é hoje.
+
 ## 11. Onda C: vendedor, comissão e crédito do franqueado
 
 Origem: a reunião gravada de 14/12/2026 com a Agromax, os prints e nove
