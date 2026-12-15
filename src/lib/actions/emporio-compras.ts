@@ -45,7 +45,7 @@ function ehErroUnico(e: unknown): boolean {
 }
 
 /** Aborta a transação com uma recusa de negócio (o rollback desfaz o que já foi escrito). */
-class AbortarCompra extends Error {
+export class AbortarCompra extends Error {
   constructor(public recusa: ActionResult<never>) {
     super("compra abortada");
   }
@@ -358,6 +358,31 @@ function ratearFrete(totaisEmCentavos: number[], freteEmCentavos: number): numbe
   return partes;
 }
 
+export type PlanoDeCompra = {
+  loja: { id: string; name: string };
+  fornecedor: { id: string; kind: "propriedade" | "externo" } | null;
+  itens: ItemPlanejado[];
+  lancamentos: Lancamento[];
+  lugar: { gaveta: boolean; conta_id: string | null; conta_nome: string | null; caixa_pedido: string | undefined } | null;
+  payment_kind: PaymentKind | null;
+  purchased_at: Date;
+  received: boolean;
+  notes: string | null;
+  operation_key: string;
+  freight_cent: number;
+  total_cent: number;
+  pago_cent: number;
+  confirmar_saldo_negativo: boolean | undefined;
+  produtos: Map<string, ProdutoDaCompra>;
+};
+
+export type OpcoesDoPlanoDeCompra = {
+  /** Frete de cada item em reais, na ordem de `input.items`: substitui o rateio, e `freight` vira a soma. */
+  partes_do_frete?: number[];
+  /** Lançamentos já montados: substituem os que nasceriam de `input.payment`. */
+  lancamentos?: { amount: number; due_date: Date; paid: boolean }[];
+};
+
 export async function criarCompraAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -378,6 +403,41 @@ export async function criarCompraAction(
     if (v && (!visiveis || visiveis.has(v.establishment_id))) return ok({ ...v, replayed: true });
     return NAO_ACHADO("Compra");
   }
+
+  const plano = await planejarCompra(db, ator, input);
+  if (!plano.ok) return plano;
+
+  try {
+    // Serializável (com a repetição do helper): duas compras à vista da mesma gaveta ou conta não passam juntas pelo saldo.
+    const id = await runSerializableTenantTransaction(db, (tx) => gravarCompraNaTx(tx, ator, plano.data));
+    const v = await viewDaCompra(db, id);
+    return v ? ok({ ...v, replayed: false }) : NAO_ACHADO("Compra");
+  } catch (err) {
+    if (err instanceof AbortarCompra) return err.recusa;
+    if (ehErroUnico(err)) {
+      // Duas requisições com a mesma chave ao mesmo tempo: a perdedora devolve a gravada.
+      const igual = await db.emporioPurchase.findFirst({ where: { operation_key: chave }, select: { id: true } });
+      const v = igual ? await viewDaCompra(db, igual.id) : null;
+      if (v) return ok({ ...v, replayed: true });
+    }
+    throw err;
+  }
+}
+
+/**
+ * As validações e as contas da compra, sem gravar a compra. Quem chama confere a permissão e a repetição pela chave.
+ * A categoria "Mercadorias para revenda" nasce aqui, sob demanda, fora da transação de `gravarCompraNaTx`.
+ */
+export async function planejarCompra(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: CompraInput,
+  opcoes: OpcoesDoPlanoDeCompra = {},
+): Promise<ActionResult<PlanoDeCompra>> {
+  const chave = String(input?.operation_key ?? "").trim();
+  if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
+
+  const visiveis = await lojasDoAtor(db, ator);
 
   if (!input.establishment_id || (visiveis && !visiveis.has(input.establishment_id))) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
@@ -404,7 +464,18 @@ export async function criarCompraAction(
   if (typeof input.received !== "boolean") {
     return fail("VALIDATION_ERROR", "Informe se a mercadoria já chegou.", 422, "received");
   }
-  const frete = input.freight ?? 0;
+  const partesDoFrete = opcoes.partes_do_frete;
+  let frete = input.freight ?? 0;
+  if (partesDoFrete) {
+    if (
+      !Array.isArray(input.items) ||
+      partesDoFrete.length !== input.items.length ||
+      partesDoFrete.some((p) => typeof p !== "number" || !Number.isFinite(p) || p < 0)
+    ) {
+      return fail("VALIDATION_ERROR", "O frete de cada item não pode ser negativo.", 422, "freight");
+    }
+    frete = partesDoFrete.reduce((s, p) => s + centavos(p), 0) / 100;
+  }
   if (typeof frete !== "number" || !Number.isFinite(frete) || frete < 0) {
     return fail("VALIDATION_ERROR", "O frete não pode ser negativo.", 422, "freight");
   }
@@ -458,7 +529,7 @@ export async function criarCompraAction(
 
   const totaisC = parciais.map((i) => centavos(i.item_total));
   const freteC = centavos(frete);
-  const partes = ratearFrete(totaisC, freteC);
+  const partes = partesDoFrete ? partesDoFrete.map(centavos) : ratearFrete(totaisC, freteC);
   const itens: ItemPlanejado[] = parciais.map((i, idx) => ({
     ...i,
     freight_share: partes[idx] / 100,
@@ -469,10 +540,18 @@ export async function criarCompraAction(
   // Pagamento: os lançamentos que vão nascer (Q39, Q62).
   const pg = semPagamento ? null : input.payment;
   const lancamentos: Lancamento[] = [];
-  if (!semPagamento && (!pg || !(PAYMENT_KINDS as readonly string[]).includes(pg.kind))) {
+  const prontos = semPagamento ? undefined : opcoes.lancamentos;
+  if (!semPagamento && !prontos && (!pg || !(PAYMENT_KINDS as readonly string[]).includes(pg.kind))) {
     return fail("VALIDATION_ERROR", "Escolha como a compra foi paga: à vista, a prazo ou parcelada.", 422, "payment");
   }
-  if (!pg) {
+  if (prontos) {
+    for (const l of prontos) {
+      if (typeof l?.amount !== "number" || !Number.isFinite(l.amount) || l.amount <= 0 || !dataValida(l.due_date)) {
+        return fail("VALIDATION_ERROR", "Cada lançamento precisa de valor maior que zero e vencimento.", 422, "payment");
+      }
+      lancamentos.push({ amount: centavos(l.amount) / 100, due_date: l.due_date, paid: l.paid === true });
+    }
+  } else if (!pg) {
     // compra de propriedade: nenhum lançamento
   } else if (pg.kind === "a_vista") {
     if (totalC > 0) lancamentos.push({ amount: totalC / 100, due_date: input.purchased_at, paid: true });
@@ -509,9 +588,9 @@ export async function criarCompraAction(
   }
 
   // A parte paga na hora (à vista ou entrada) sai da gaveta da loja OU de uma conta: dinheiro não aparece (Q215).
-  let lugar: { gaveta: boolean; conta_id: string | null; conta_nome: string | null; caixa_pedido: string | undefined } | null = null;
-  if (pg && lancamentos.some((l) => l.paid)) {
-    const pf = pg.paid_from;
+  let lugar: PlanoDeCompra["lugar"] = null;
+  if (!semPagamento && lancamentos.some((l) => l.paid)) {
+    const pf = input.payment?.paid_from;
     const gavetaId = typeof pf?.establishment_id === "string" && pf.establishment_id.trim() ? pf.establishment_id.trim() : null;
     const contaId = typeof pf?.bank_account_id === "string" && pf.bank_account_id.trim() ? pf.bank_account_id.trim() : null;
     if ((gavetaId === null) === (contaId === null)) {
@@ -550,13 +629,49 @@ export async function criarCompraAction(
     }
   }
 
-  // Q298: compra de hoje entra no estoque na hora do lançamento, depois de uma contagem feita antes.
-  const recebidaEm = input.received ? momentoDaEntrada(input.purchased_at) : null;
   const pagoCent = lancamentos.filter((l) => l.paid).reduce((s, l) => s + centavos(l.amount), 0);
 
-  try {
-    // Serializável (com a repetição do helper): duas compras à vista da mesma gaveta ou conta não passam juntas pelo saldo.
-    const id = await runSerializableTenantTransaction(db, async (txSerial) => {
+  const kindValido = pg && (PAYMENT_KINDS as readonly string[]).includes(pg.kind) ? pg.kind : null;
+  const paymentKind: PaymentKind | null =
+    kindValido ?? (!prontos || lancamentos.length === 0 ? null : lancamentos.length > 1 ? "parcelada" : lancamentos[0].paid ? "a_vista" : "a_prazo");
+
+  return ok({
+    loja: { id: loja.id, name: loja.name },
+    fornecedor,
+    itens,
+    lancamentos,
+    lugar,
+    payment_kind: paymentKind,
+    purchased_at: input.purchased_at,
+    received: input.received,
+    notes: input.notes?.trim() || null,
+    operation_key: chave,
+    freight_cent: freteC,
+    total_cent: totalC,
+    pago_cent: pagoCent,
+    confirmar_saldo_negativo: input.confirmar_saldo_negativo,
+    produtos: porId,
+  });
+}
+
+/**
+ * Grava a compra dentro da transação de quem chama (que deve ser serializável): o período, o turno, o saldo, a compra,
+ * os itens, os lançamentos com o pagamento, o estoque e o histórico. Não abre transação e não engole recusa:
+ * ela sai como `AbortarCompra`. Devolve o id da compra.
+ */
+export async function gravarCompraNaTx(
+  txSerial: TenantTransactionClient,
+  ator: Ator,
+  plano: PlanoDeCompra,
+): Promise<string> {
+  const { loja, fornecedor, itens, lancamentos, lugar, pago_cent: pagoCent, total_cent: totalC, freight_cent: freteC } = plano;
+  const chave = plano.operation_key;
+  const input = { purchased_at: plano.purchased_at, confirmar_saldo_negativo: plano.confirmar_saldo_negativo, notes: plano.notes };
+  const porId = plano.produtos;
+  // Q298: compra de hoje entra no estoque na hora do lançamento, depois de uma contagem feita antes.
+  const recebidaEm = plano.received ? momentoDaEntrada(plano.purchased_at) : null;
+  {
+    {
       const tx = txSerial as unknown as TxLike;
       // C107: a parte paga na hora (à vista ou entrada) sai em `purchased_at`; mês fechado da empresa da loja recusa.
       // Compra a prazo só cria título: não move dinheiro.
@@ -610,8 +725,8 @@ export async function criarCompraAction(
           purchased_at: input.purchased_at,
           received_at: recebidaEm,
           freight: freteC / 100,
-          payment_kind: pg?.kind ?? null,
-          notes: input.notes?.trim() || null,
+          payment_kind: plano.payment_kind,
+          notes: plano.notes,
           created_by_user_id: ator.id,
         }),
       });
@@ -676,18 +791,7 @@ export async function criarCompraAction(
           : undefined,
       });
       return compra.id;
-    });
-    const v = await viewDaCompra(db, id);
-    return v ? ok({ ...v, replayed: false }) : NAO_ACHADO("Compra");
-  } catch (err) {
-    if (err instanceof AbortarCompra) return err.recusa;
-    if (ehErroUnico(err)) {
-      // Duas requisições com a mesma chave ao mesmo tempo: a perdedora devolve a gravada.
-      const igual = await db.emporioPurchase.findFirst({ where: { operation_key: chave }, select: { id: true } });
-      const v = igual ? await viewDaCompra(db, igual.id) : null;
-      if (v) return ok({ ...v, replayed: true });
     }
-    throw err;
   }
 }
 
