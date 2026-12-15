@@ -665,3 +665,36 @@ e pode ser cancelado. **Não gera conta a pagar.**
 - Uma venda gerar comissão de vendedor e crédito de franqueado juntos.
 - Uma comissão virar conta a pagar.
 - Mudar o percentual do vendedor alterar venda já fechada.
+
+## 12. Onda D: o crédito do franqueado volta a ser cobrado do cliente
+
+Origem: três áudios da Laiza de 15/12/2026 (fora do git, em
+`docs/financeiro-emporio-15122026/audios/`). Ela explica que, ao pedir a
+Q490, "bugou": o crédito do franqueado tinha mesmo de somar. O caso real: o
+representante vende a semente ao cliente por R$ 180, a tabela dele é
+R$ 150; o cliente paga R$ 180, o pedido impresso mostra R$ 180, e por dentro
+a loja fica com R$ 150 e os R$ 30 são crédito do representante. A parte do
+vendedor e da comissão da Onda C está certa e fica.
+
+**Q504 (decisão do usuário em 15/12).** O crédito do franqueado volta a ser
+como antes da Onda C. O cliente paga os itens, menos o desconto, mais o
+frete, **mais o crédito**. O impresso do orçamento e da venda (A4 e cupom)
+reparte o crédito no preço dos itens e mostra só o total completo, sem linha
+de crédito (como a Q308). O crédito vai para o extrato do franqueado e fica
+fora do Resultado e da DRE, nem receita nem despesa (como a Q303). A
+devolução e a ficha do cliente voltam às regras da Q379 e da Q386. Revoga a
+Q490. O vendedor, a comissão, "vendedor ou franqueado" e a inscrição
+estadual do cliente no impresso (Q491 a Q494 e as chamadas da §11.3) ficam.
+
+**Q505 (decisão do usuário em 15/12).** As vendas já feitas na regra da
+Q490 ficam como foram feitas: em produção, duas (números 4 e 5, R$ 10 de
+crédito cada, conferido só lendo em 15/12). A regra antiga vale para as
+vendas novas; nada é regravado em produção.
+
+**Q506 (decisão do usuário em 15/12).** A Laiza pediu a inscrição estadual
+no impresso. A do cliente já sai desde 14/12; o pedido é a **da empresa**,
+no cabeçalho, ao lado do CNPJ, quando existir. O cadastro da empresa ganha
+o campo.
+
+**Q507 (decisão do usuário em 15/12).** A Onda D vem antes da frente da nota
+impressa (lançar a nota pela chave, sem o XML).
