@@ -236,7 +236,8 @@ uma) e confere cada item. Para cada item, o destino:
 | Despesa | parte de uma conta a pagar, com centro de custo | x.653 (combustível), x.407 e x.556 (material de uso), x.252 e x.253 (energia), x.303 (comunicação) |
 | Bonificação | entrada de estoque com custo zero, sem conta a pagar | x.910 |
 
-A sugestão vem do CFOP (x = 1 ou 2). Sem sugestão, a pessoa escolhe. A
+A sugestão vem do CFOP (x = 1 ou 2; o CFOP de saída que vem na nota, x = 5
+ou 6, segue a Q502, logo depois da Q501). Sem sugestão, a pessoa escolhe. A
 tabela exata de CFOP para destino fica num arquivo de código, fácil de
 estender.
 
@@ -541,6 +542,31 @@ jurídica; conferir com um certificado real quando aparecer (dívida 5.64).
 embalagem de dentro do painel de lançar, mesmo sem a chave `cadastrar_produto`
 (o Financeiro nunca a tem, e é quem mais lança nota). Fora da nota, a regra da
 chave continua como é hoje.
+
+**Q502 (decisão do usuário em 15/12, depois do juiz final).** O XML que o
+fornecedor manda traz o CFOP de SAÍDA dele (5.xxx no estado, 6.xxx de fora);
+o 1.xxx e o 2.xxx da §5.4 são a escrituração do destinatário e não vêm na
+nota. Com a regra "x = 1 ou 2", nenhuma nota real recebia sugestão (as duas
+notas reais da Agromax trazem 5.403 e 5.101). A sugestão passa a ler também o
+CFOP de saída, pelos mesmos três últimos números da tabela da §5.4:
+
+| CFOP de saída do fornecedor | sugere |
+|---|---|
+| x.101, x.102, x.401, x.403, x.405 (x = 5 ou 6) | Mercadoria |
+| x.910 | Bonificação |
+| x.653, x.656, x.667 (combustível para consumidor final) | Despesa |
+| o resto | nada |
+
+O material de uso não se distingue pelo CFOP do fornecedor (sai como venda
+comum): a sugestão diz Mercadoria e o vínculo guardado aprende a Despesa na
+primeira nota. Os CFOP de entrada (1.xxx e 2.xxx) continuam valendo. Continua
+sendo só sugestão: a pessoa confere cada item.
+
+**Q503 (decisão do usuário em 15/12).** Os outros achados do juiz final entram
+na mesma onda de correção: a nota de fornecedor arquivado diz o que fazer
+antes de lançar; a recusa da cadeia do certificado vai para o Histórico com
+o emissor (§6.4.5); o Histórico guarda o SHA-256 inteiro (§6.1); a data
+recusada na despesa à vista aparece embaixo de Data da compra.
 
 ## 11. Onda C: vendedor, comissão e crédito do franqueado
 
