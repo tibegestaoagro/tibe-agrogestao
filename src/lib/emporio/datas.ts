@@ -26,3 +26,13 @@ const diaEmBrasilia = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: 
 export function momentoDaEntrada(data: Date, agora: Date = new Date()): Date {
   return diaEmBrasilia(data) === diaEmBrasilia(agora) ? agora : data;
 }
+
+/**
+ * O dia de um `received_at` como "DD/MM/AAAA". Existem dois formatos: a compra já lançada como
+ * recebida guarda o dia de calendário (meia-noite UTC), e o recebimento de agora guarda o instante.
+ * O primeiro se lê em UTC; o segundo, no dia de Brasília.
+ */
+export function diaDoRecebimento(iso: string): string {
+  if (iso.endsWith("T00:00:00.000Z")) return dataBr(iso);
+  return dataBr(diaEmBrasilia(new Date(iso)));
+}

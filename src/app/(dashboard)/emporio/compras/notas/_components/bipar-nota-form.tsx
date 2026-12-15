@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,8 @@ export function BiparNotaForm() {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [chave, setChave] = useState("");
+  /** Só a última busca, com o painel aberto, navega: fechar ou digitar invalida a que está no ar. */
+  const busca = useRef(0);
 
   async function submit() {
     if (!chave.trim()) {
@@ -27,10 +29,12 @@ export function BiparNotaForm() {
       return;
     }
     err.limparTudo();
+    const minha = ++busca.current;
     setLoading(true);
     const res = await apiGet<{ id: string; status: string }>(
       `/api/v1/emporio/received-invoices/by-key/${encodeURIComponent(chave.trim())}`,
     );
+    if (minha !== busca.current) return;
     setLoading(false);
     if (!res.ok) {
       err.doServidor(res);
@@ -54,6 +58,8 @@ export function BiparNotaForm() {
       onOpenChange={(o) => {
         setOpen(o);
         if (!o) {
+          busca.current++;
+          setLoading(false);
           err.limparTudo();
           setChave("");
         }
@@ -77,6 +83,8 @@ export function BiparNotaForm() {
             inputMode="text"
             onChange={(e) => {
               setChave(e.target.value);
+              busca.current++;
+              setLoading(false);
               err.limparCampo("chave");
             }}
           />

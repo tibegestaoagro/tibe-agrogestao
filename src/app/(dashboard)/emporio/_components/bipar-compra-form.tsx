@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiGet, apiPost } from "@/lib/client-api";
+import { diaDoRecebimento } from "@/lib/emporio/datas";
 import { BIPAR_CHAVE_VAZIA, BIPAR_DICA_DA_CHAVE } from "../compras/notas/_components/notas-textos";
 
 const ORDEM = ["chave"] as const;
@@ -24,8 +25,6 @@ type Achada = {
   };
 };
 
-const DATA = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" });
-
 /** Bipar a chave do DANFE na loja: achar a compra da nota e, se estiver pendente, receber. */
 export function BiparCompraForm() {
   const router = useRouter();
@@ -36,8 +35,12 @@ export function BiparCompraForm() {
   const [recebendo, setRecebendo] = useState(false);
   const [chave, setChave] = useState("");
   const [achada, setAchada] = useState<Achada | null>(null);
+  /** Só a última busca, com o painel aberto, aplica o resultado: fechar ou digitar invalida a que está no ar. */
+  const busca = useRef(0);
 
   function limpar() {
+    busca.current++;
+    setLoading(false);
     err.limparTudo();
     setChave("");
     setAchada(null);
@@ -51,8 +54,10 @@ export function BiparCompraForm() {
       return;
     }
     err.limparTudo();
+    const minha = ++busca.current;
     setLoading(true);
     const res = await apiGet<Achada>(`/api/v1/emporio/purchases/by-invoice-key/${encodeURIComponent(chave.trim())}`);
+    if (minha !== busca.current) return;
     setLoading(false);
     if (!res.ok) {
       err.doServidor(res);
@@ -112,6 +117,8 @@ export function BiparCompraForm() {
             inputMode="text"
             onChange={(e) => {
               setChave(e.target.value);
+              busca.current++;
+              setLoading(false);
               setAchada(null);
               err.limparCampo("chave");
             }}
@@ -135,7 +142,7 @@ export function BiparCompraForm() {
           )}
           {compra.status === "recebida" && (
             <p className="text-texto-secundario">
-              Recebida em {compra.received_at ? DATA.format(new Date(compra.received_at)) : "data não registrada"}.
+              Recebida em {compra.received_at ? diaDoRecebimento(compra.received_at) : "data não registrada"}.
             </p>
           )}
           {compra.status === "cancelada" && <p className="text-texto-secundario">Esta compra foi cancelada.</p>}
