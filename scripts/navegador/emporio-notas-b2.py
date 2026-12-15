@@ -1,17 +1,21 @@
 # Validacao viva da Onda B2 do Emporio (LANCAR a nota recebida), pelas telas, com tres notas INVENTADAS que o cenario
 # importa pela propria action (assinadas por certificados de teste; nenhuma nota real):
 #
-#   1. nota 5001 (mercadoria em caixa, combustivel, bonificado, 2 duplicatas): o painel abre com as sugestoes do CFOP,
-#      recusa embaixo do campo (loja, item sem produto, folha), liga produto e embalagem "Caixa com 600", escolhe a folha,
-#      mostra os totais, recusa as parcelas que passam do total, e lanca com 75,00 e 65,00 (divisao nao redonda)
-#   2. a nota lancada: o que gerou (loja, quem, compra, 4 contas somando 100,00 e 40,00, cada duplicata fechada),
-#      o destino de cada item, "Lancada: Compra e despesa" na lista, e nao ha como voltar com a compra viva
-#   3. nota 5002: o item do mesmo codigo ja vem ligado (vinculo), recusa das parcelas que nao fecham no campo (tela e rota)
-#   4. nota 5003 a vista: gaveta sem turno recusa em "Caixa de onde saiu o dinheiro"; conta sem saldo pede a confirmacao
+#   0. entrar como Financeiro e achar as tres notas pendentes
+#   1. nota 5001 (mercadoria em caixa, combustivel, bonificado, 2 duplicatas): o painel abre com as sugestoes do CFOP
+#      e as recusas embaixo dos campos
+#   2. nota 5001: loja, produto e embalagem "Caixa com 600", brinde, folha, totais, e recusa das parcelas que passam
+#      do total
+#   3. lancar a nota 5001 com 75,00 e 65,00 (divisao nao redonda) e ver o que gerou (loja, quem, compra, 4 contas
+#      somando 100,00 e 40,00, cada duplicata fechada), o destino de cada item, "Lancada: Compra e despesa" na lista,
+#      e nao ha como voltar com a compra viva
+#   4. nota 5002: o item do mesmo codigo ja vem ligado (vinculo), recusa das parcelas que nao fecham no campo (tela e rota)
+#   5. nota 5003 a vista: gaveta sem turno recusa em "Caixa de onde saiu o dinheiro"; conta sem saldo pede a confirmacao
 #      e, confirmada, lanca como despesa e o saldo da conta fica negativo
-#   6. nota 5004 (CFOP 5949 com codigo de barras de produto do catalogo) e nota 5005 (fornecedor arquivado)
-#   5. voltar a nota 1: a rota recusa com a compra viva; com a compra e as contas canceladas, o botao aparece, a nota
+#   6. voltar a nota 1: a rota recusa com a compra viva; com a compra e as contas canceladas, o botao aparece, a nota
 #      volta a Pendente e o vinculo continua valendo
+#   7. nota 5004 (CFOP 5949 com codigo de barras de produto do catalogo)
+#   8. nota 5005 (fornecedor arquivado)
 #
 # cenario: scripts/_cenario-emporio-notas-b2.ts
 # sessao: fin nb2-fin@teste.local
@@ -211,7 +215,7 @@ confere("a nota pendente oferece o botao Lancar", bool(js("Array.from(document.q
 confere("o painel Lancar abre", abrir_lancar(), "")
 confere("o titulo do painel e Lancar a NF 5001", "Lançar a NF 5001" in painel(), painel()[:120])
 confere("com duas lojas, o campo Loja aparece", bool(js("Array.from(document.querySelectorAll('[role=dialog] label')).some(l => l.innerText.replace('*','').trim() === 'Loja')")), "")
-confere("a tabela de itens mostra os CFOP de saida 5.102, 5.656 e 5.910 (os da nota real)", all(c in pagina() for c in ("5102", "5656", "5910")) or all(c in js("document.body.innerText") for c in ("5102", "5656", "5910")), "")
+confere("a tabela de itens mostra os CFOP de saida 5.102, 5.656 e 5.910 (os da nota real)", all(c in pagina() for c in ("5102", "5656", "5910")), "")
 confere("o destino do item 1 vem Mercadoria (CFOP 5102)", gatilho_texto("Destino do item 1") == "Mercadoria", gatilho_texto("Destino do item 1"))
 confere("o destino do item 2 vem Despesa (CFOP 5656)", gatilho_texto("Destino do item 2") == "Despesa", gatilho_texto("Destino do item 2"))
 confere("o destino do item 3 vem Bonificacao (CFOP 5910)", gatilho_texto("Destino do item 3") == "Bonificação", gatilho_texto("Destino do item 3"))

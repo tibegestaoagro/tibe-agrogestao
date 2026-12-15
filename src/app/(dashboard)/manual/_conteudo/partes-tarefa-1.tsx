@@ -539,6 +539,10 @@ export function ParteDeNotasRecebidas() {
             fazer: "Nada foi gravado. Se for isso mesmo, clique em Confirmar mesmo assim. Se não, troque a conta ou o valor.",
           },
           {
+            quando: "“O fornecedor ... está arquivado: desarquive em Fornecedores para lançar esta nota”",
+            fazer: "A tela avisa isso em cima da nota, com um link para a ficha do fornecedor. Desarquive o fornecedor em Fornecedores e lance a nota de novo.",
+          },
+          {
             quando: "“Nenhuma loja da empresa ... está ao seu alcance”",
             fazer: "Você não enxerga nenhuma loja da empresa dona da nota, e por isso o botão Lançar nem aparece na nota: no lugar dele, a tela mostra essa frase. Peça ao Dono para lançar, ou para ligar você à loja.",
           },
