@@ -707,3 +707,50 @@ o campo.
 
 **Q507 (decisão do usuário em 15/12).** A Onda D vem antes da frente da nota
 impressa (lançar a nota pela chave, sem o XML).
+
+## 13. A nota que chega só no papel (contexto da próxima frente, 15/12)
+
+Este trecho guarda o contexto. A frente própria terá spec própria.
+
+**O que existe hoje para a nota impressa:**
+
+- Pedir o XML ao fornecedor (quem emite tem de entregá-lo a quem compra).
+- Baixar o XML pelo FSist com a chave do DANFE e enviar ao Tibé: funciona, com
+  o aviso de assinatura não oficial e o aceite (Q499).
+- Lançar à mão em Compras: gera estoque e contas a pagar, mas não guarda a
+  chave nem a nota.
+- A chave sozinha não traz a nota: a Receita só entrega o XML completo a quem
+  se identifica com o certificado digital (A1) do CNPJ comprador.
+
+**Os três caminhos apresentados ao usuário:**
+
+| caminho | o que resolve | custo e risco |
+|---|---|---|
+| A. Buscar na Receita com o certificado A1 | As notas emitidas contra o CNPJ chegam sozinhas, antes da mercadoria. | Grande: guardar o certificado com segurança, consultar a Receita, manifestar o recebimento. Cada empresa cadastra o seu. |
+| B. Lançar a nota impressa pela chave | Bipa ou digita a chave e preenche fornecedor, itens e duplicatas; a chave fica guardada, a duplicidade é barrada e o bipar em Compras funciona igual. | Médio. Não prova que a nota é verdadeira: vale o que foi digitado, como no Lançar compra. |
+| C. Receber o XML por e-mail | O fornecedor manda para um endereço do Tibé e a nota entra pendente. | Médio. Depende de o fornecedor mandar ao endereço certo. |
+
+O usuário escolheu o **B** ("vamos seguir com a frente para o caminho B").
+
+**O que o desenho do B precisa decidir.** Em 15/12 o usuário mandou à Laiza
+seis perguntas, e o desenho espera as respostas:
+
+1. Quem pega o papel primeiro: a loja que recebe a mercadoria ou o escritório?
+2. O que fazem hoje com ele (lançam à mão, pedem o arquivo, baixam por site,
+   guardam para depois)?
+3. Quantas notas assim por semana, e se são sempre dos mesmos fornecedores.
+4. O que dá trabalho ou dá errado hoje.
+5. Se o XML dessa nota às vezes chega depois, por e-mail.
+6. Se precisam dos itens um a um ou basta fornecedor, total e parcelas.
+
+**O que cada resposta muda:**
+
+- **Perguntas 1 e 2:** a tela. É Notas recebidas, com a permissão da §6.1, ou o
+  receber da loja, em Compras.
+- **Perguntas 4 e 6:** o tamanho. Há duas formas:
+  - uma nota digitada completa, no mesmo lugar das notas pelo XML. Ela exige
+    tornar opcionais `xml`, `sha256`, `file_name` e `protocol` em
+    `EmporioReceivedInvoice` e marcar a origem;
+  - só a chave presa ao Lançar compra, única na conta e achada pelo bipar.
+- **Pergunta 5:** se a nota digitada pode receber o XML depois e virar
+  conferida, com a assinatura checada contra o que foi digitado.
