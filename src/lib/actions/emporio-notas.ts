@@ -79,6 +79,7 @@ export type EscolhaDoItem = {
 };
 
 const AVISO_ARQUIVADO = "O produto ligado antes foi arquivado.";
+const AVISO_CENTRO_INVALIDO = "O centro de custo ligado antes foi desativado.";
 const AVISO_EAN_REPETIDO = "Mais de uma embalagem tem este código de barras. Escolha o produto.";
 
 export type NotaView = NotaResumoView & {
@@ -300,6 +301,17 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
   });
   const porCodigo = new Map(links.map((l) => [l.supplier_code, l]));
 
+  // Centro do vínculo que não serve mais para despesa (inativo, de outro tipo ou com subcentros) não vem pré-selecionado.
+  const idsDeCentro = [...new Set(links.map((l) => l.cost_center_id).filter((v): v is string => !!v))];
+  const centrosBons = new Set<string>();
+  if (idsDeCentro.length) {
+    const centros = await db.emporioCostCenter.findMany({
+      where: { id: { in: idsDeCentro }, active: true, type: "despesa", children: { none: {} } },
+      select: { id: true },
+    });
+    for (const c of centros) centrosBons.add(c.id);
+  }
+
   const eans = [...new Set(nota.items.map((i) => i.ean).filter((e): e is string => !!e && CODIGO_DE_BARRAS.test(e)))];
   const embalagens = eans.length
     ? await db.productPresentation.findMany({
@@ -323,7 +335,8 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
         s.destination = link.destination;
         s.emporio_product_id = link.emporio_product_id;
         s.presentation_id = link.presentation_id;
-        s.cost_center_id = link.cost_center_id;
+        if (link.cost_center_id && centrosBons.has(link.cost_center_id)) s.cost_center_id = link.cost_center_id;
+        else if (link.cost_center_id) s.warning = AVISO_CENTRO_INVALIDO;
         s.source = "vinculo";
       }
     }
@@ -852,8 +865,7 @@ export async function lancarNotaAction(
     return RECUSA_ITENS(`A nota tem ${brl(calc.ajuste_sem_destino_cent)} a pagar e todos os itens estão como bonificação. Marque um item como mercadoria ou despesa.`);
   }
   if (calc.algum_valor_negativo) {
-    const ruim = calc.itens.find((i) => i.destino !== "bonificacao" && i.valor_cent < 0);
-    return RECUSA_ITENS(`Os valores desta nota não fecham com o total: o item ${ruim?.item_number} ficaria com valor negativo. Confira a nota com o fornecedor.`);
+    return RECUSA_ITENS(`Os valores desta nota não fecham com o total: o item ${calc.primeiro_item_negativo} ficaria com valor negativo. Confira a nota com o fornecedor.`);
   }
 
   // O pagamento: à vista é uma parcela paga na data da compra; a prazo, as parcelas da nota.

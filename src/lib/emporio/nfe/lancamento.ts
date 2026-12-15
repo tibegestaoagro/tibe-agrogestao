@@ -34,8 +34,10 @@ export type LancamentoCalculado = {
   ajuste_cent: number;
   /** o ajuste quando não há item não bonificado para carregá-lo; 0 no resto. A Task 4 recusa lançar com ele */
   ajuste_sem_destino_cent: number;
-  /** algum item não bonificado ficou com valor negativo depois do rateio: a Task 4 recusa */
+  /** algum item não bonificado ficou com valor negativo (ou menor que o próprio frete) depois do rateio: a action recusa */
   algum_valor_negativo: boolean;
+  /** o número do primeiro item que causa `algum_valor_negativo`; null quando não há */
+  primeiro_item_negativo: number | null;
 };
 
 /**
@@ -68,6 +70,8 @@ export function calcularLancamento(
     });
   }
 
+  // A compra desconta o frete do valor do item (valor - frete): menor que zero ali também é nota que não fecha.
+  const ruim = pagos.find((i) => i.valor_cent < 0 || (i.destino === "mercadoria" && i.valor_cent - i.frete_cent < 0));
   const soma = (d: Destino) => base.filter((i) => i.destino === d).reduce((a, i) => a + i.valor_cent, 0);
   const compra = soma("mercadoria");
   const despesa = soma("despesa");
@@ -79,7 +83,8 @@ export function calcularLancamento(
     a_pagar_cent: compra + despesa,
     ajuste_cent: ajuste,
     ajuste_sem_destino_cent: pagos.length === 0 ? ajuste : 0,
-    algum_valor_negativo: pagos.some((i) => i.valor_cent < 0),
+    algum_valor_negativo: !!ruim,
+    primeiro_item_negativo: ruim ? ruim.item_number : null,
   };
 }
 

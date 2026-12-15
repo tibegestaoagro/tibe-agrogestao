@@ -244,6 +244,20 @@ async function main() {
     await P.emporioReceivedInvoice.update({ where: { id: n9.id }, data: { total_invoice: 0.5 } });
     const r10 = await lancar(n9, { items: its([1, "mercadoria", pA], [2, "bonificacao", pC]), payment: prazo(["2027-07-10", 0.5]) });
     check("valor negativo: campo items, com o número do item", r10.ok === false && r10.field === "items" && r10.message.startsWith("Os valores desta nota não fecham com o total: o item 1 ficaria com valor negativo."), j(r10));
+    const nF = await importar([{ codigo: "C-F9", cfop: "1102", valor: 500, frete: 1000 }]);
+    await P.emporioReceivedInvoice.update({ where: { id: nF.id }, data: { total_invoice: 5 } });
+    const rF = await lancar(nF, { items: its([1, "mercadoria", pA]), payment: prazo(["2027-07-10", 5]) });
+    check(
+      "valor positivo mas menor que o frete: a recusa da nota, campo items, com o número do item",
+      rF.ok === false && rF.field === "items" && rF.message === "Os valores desta nota não fecham com o total: o item 1 ficaria com valor negativo. Confira a nota com o fornecedor.",
+      j(rF),
+    );
+    check(
+      "e nada foi gravado",
+      (await P.emporioReceivedInvoice.findFirst({ where: { id: nF.id } })).status === "pendente" &&
+        (await P.emporioPurchase.count({ where: { operation_key: { startsWith: `nota-${nF.id}-` } } })) === 0 &&
+        (await P.emporioReceivedInvoiceEntry.count({ where: { invoice_id: nF.id } })) === 0,
+    );
     const n10 = await importar([{ codigo: "C-M10", cfop: "1102", valor: 10000 }]);
     const r11 = await lancar(n10, { items: its([1, "mercadoria", pA]), payment: { kind: "a_vista", paid_from: { establishment_id: loja.id } } });
     check("à vista da gaveta sem turno aberto: CASH_CLOSED, a regra de hoje (campo cash_register_id)", r11.ok === false && r11.code === "CASH_CLOSED" && r11.field === "cash_register_id", j(r11));

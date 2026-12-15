@@ -86,6 +86,21 @@ function partePura() {
   );
   check("ajuste que deixa a mercadoria negativa liga algum_valor_negativo", neg.algum_valor_negativo === true && neg.itens[0].valor_cent === 10 - 460, j(neg));
 
+  const negFrete = calcularLancamento(
+    { total_invoice: 5, items: [{ item_number: 1, amount: 5, ...z, freight: 10 }] },
+    new Map([[1, "mercadoria" as const]]),
+  );
+  check(
+    "valor positivo mas menor que o frete (valor - frete negativo) liga algum_valor_negativo e diz o item",
+    negFrete.itens[0].valor_cent === 5 * 100 && negFrete.itens[0].frete_cent === 1000 && negFrete.algum_valor_negativo === true && negFrete.primeiro_item_negativo === 1,
+    j(negFrete),
+  );
+  check("sem valor negativo, primeiro_item_negativo é nulo", c.primeiro_item_negativo === null && fora.primeiro_item_negativo === null);
+  check("com o item 1 bonificado e o 2 ruim, o número é o do 2", calcularLancamento(
+    { total_invoice: 5, items: [{ item_number: 1, amount: 1, ...z }, { item_number: 2, amount: 5, ...z, freight: 10 }] },
+    new Map([[1, "bonificacao" as const], [2, "mercadoria" as const]]),
+  ).primeiro_item_negativo === 2);
+
   console.log("\n4. parcelas");
   const p = dividirParcelas([33333, 33333, 33334], 60000);
   check("333,33 + 333,33 + 333,34 com compra de 600,00: cada lado fecha", !!p && p.compra.reduce((a, x) => a + x, 0) === 60000 && p.despesa.reduce((a, x) => a + x, 0) === 40000, j(p));
@@ -154,7 +169,7 @@ async function main() {
     const pProdArq = await mkProduto("Produto arquivado M232");
     const eDoProdArq = await mkEmb(pProdArq, "Unidade");
     await P.emporioProduct.update({ where: { id: pProdArq }, data: { archived_at: new Date() } });
-    const centro = await P.emporioCostCenter.findFirst({ where: { tenant_id: t.id }, orderBy: { code: "asc" } });
+    const centro = await P.emporioCostCenter.findFirst({ where: { tenant_id: t.id, type: "despesa", active: true, children: { none: {} } }, orderBy: { code: "asc" } });
     if (!centro) throw new Error("sem centro de custo no cenário");
 
     const xml = montarNfeXml({
@@ -199,6 +214,21 @@ async function main() {
     check("V6: CFOP que não sugere nada", s(6)?.source === null && s(6).destination === null, j(s(6)));
     check("V7: vínculo de produto arquivado: sem ligação e com o aviso", s(7)?.emporio_product_id === null && s(7).presentation_id === null && s(7).warning === "O produto ligado antes foi arquivado." && s(7).source === "cfop", j(s(7)));
     check("V8: vínculo de despesa sugere despesa e o centro de custo", s(8)?.source === "vinculo" && s(8).destination === "despesa" && s(8).cost_center_id === centro.id && s(8).emporio_product_id === null, j(s(8)));
+    // O centro do vínculo que ficou inativo, ou que ganhou subcentro, não vem pré-selecionado.
+    await P.emporioCostCenter.update({ where: { id: centro.id }, data: { active: false } });
+    const comCentroInativo = (await notas.lerNotaAction(db, ator, notaId)) as Dado;
+    const s8a = comCentroInativo.data.items.find((i: Dado) => i.item_number === 8).suggestion;
+    check(
+      "V8 com centro inativo: despesa continua, sem centro e com o aviso",
+      s8a.source === "vinculo" && s8a.destination === "despesa" && s8a.cost_center_id === null && s8a.warning === "O centro de custo ligado antes foi desativado.",
+      j(s8a),
+    );
+    await P.emporioCostCenter.update({ where: { id: centro.id }, data: { active: true } });
+    const filhoDoCentro = await P.emporioCostCenter.create({ data: { tenant_id: t.id, code: 9101, name: "Filho M232", sort_order: 0, type: centro.type, parent_id: centro.id } });
+    const comSubcentro = (await notas.lerNotaAction(db, ator, notaId)) as Dado;
+    const s8b = comSubcentro.data.items.find((i: Dado) => i.item_number === 8).suggestion;
+    check("V8 com centro que deixou de ser folha: sem centro e com o aviso", s8b.destination === "despesa" && s8b.cost_center_id === null && s8b.warning === "O centro de custo ligado antes foi desativado.", j(s8b));
+    await P.emporioCostCenter.delete({ where: { id: filhoDoCentro.id } });
     const itemDe = (n: number) => lida.data.items.find((i: Dado) => i.item_number === n);
     check("indTot 0 grava in_total false; os outros true", itemDe(9).in_total === false && itemDe(1).in_total === true, j([itemDe(9)?.in_total, itemDe(1)?.in_total]));
     check("o total da nota deixa o item fora do vNF", lida.data.total_invoice === 80, String(lida.data.total_invoice));
