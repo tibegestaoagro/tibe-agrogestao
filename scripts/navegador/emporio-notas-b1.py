@@ -23,7 +23,6 @@ NBSP = chr(160)
 PASTA_XML = os.path.join(tempfile.gettempdir(), "tibe-nb1")
 FRASE_ASSINATURA = "A assinatura da nota não confere: o arquivo foi alterado depois de emitido."
 AVISO_CANCELAMENTO = "O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois."
-AVISO_PROXIMA = "Lançar a nota como compra ou despesa chega na próxima etapa."
 
 _confere_da_lib = confere
 
@@ -160,7 +159,8 @@ esperar(lambda: tem("Duplicatas"), 60)
 t = pagina()
 confere("o titulo e NF 4321, serie 1", titulo_da_tela().startswith("NF 4321"), titulo_da_tela())
 confere("a situacao e Pendente", "Pendente" in t, t[:200])
-confere("o aviso da proxima etapa aparece", AVISO_PROXIMA in t, t[:400])
+confere("a nota pendente oferece o botao Lancar", bool(js("Array.from(document.querySelectorAll('main button')).some(b => b.innerText.trim() === 'Lançar')")), t[:400])
+confere("o aviso da proxima etapa (da B1) nao existe mais", "chega na próxima etapa" not in t, t[:400])
 confere("o aviso do cancelamento aparece", AVISO_CANCELAMENTO in t, t[:400])
 confere("os tres itens aparecem", all(x in t for x in ("Racao de teste NB1", "Vitamina de teste NB1", "Sal de teste NB1")), t[:600])
 confere("o valor unitario do item 2 e R$ 8,50", "R$ 8,50" in t, "")
