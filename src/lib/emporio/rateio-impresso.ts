@@ -1,8 +1,26 @@
 /**
  * O rateio de um valor em centavos pelos itens de uma venda: a parte do crédito do franqueado (Q379) e a da comissão do
- * vendedor (Q493) que voltam numa devolução. Funções puras, em centavos inteiros. Desde a Q490 o crédito não vai mais
- * ao papel do cliente, então nada aqui rateia preço de impresso.
+ * vendedor (Q493) que voltam numa devolução, e o crédito rateado nos itens do papel das vendas em que o cliente o paga
+ * (`franchisee_credit_charged`, Q504). Funções puras, em centavos inteiros.
  */
+
+/**
+ * Q308 (de volta pela Q504): o crédito do franqueado nunca sai como linha no papel do cliente. Para o impresso somar
+ * o que o cliente paga, o crédito é rateado nos itens pelo valor: reparte `creditoCent` nos totais de linha,
+ * proporcional a cada uma (60 e 40 com crédito 10 saem 66 e 44); o que sobrar de centavo vai para a última linha com
+ * valor. Sem linhas ou sem crédito devolve os totais como vieram.
+ */
+export function ratearCreditoNosItens(totaisCent: number[], creditoCent: number): number[] {
+  if (totaisCent.length === 0 || creditoCent <= 0) return [...totaisCent];
+  const partes = rateioPorItemCent(creditoCent, totaisCent);
+  return totaisCent.map((t, i) => t + partes[i]);
+}
+
+/** Preço unitário de exibição a partir do total da linha rateado: arredondado, só para mostrar. */
+export function precoUnitarioDoRateio(totalCent: number, quantidade: number): number {
+  if (!(quantidade > 0)) return totalCent / 100;
+  return Math.round(totalCent / quantidade) / 100;
+}
 
 /**
  * Reparte `totalCent` pelos `pesos`, proporcional a cada um (arredondado para baixo); o que sobrar de centavo vai para a

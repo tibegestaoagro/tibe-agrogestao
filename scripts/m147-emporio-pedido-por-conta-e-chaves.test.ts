@@ -417,7 +417,7 @@ async function main() {
     const vf = await V.venderAction(db, ator, {
       operation_key: chave("venda"), establishment_id: loja.id, cash_register_id: reg, customer_id: clienteF.id,
       items: [{ emporio_product_id: prod.data.id, presentation_id: pres.data.id, quantity: 20 }],
-      payments: [{ kind: "dinheiro", amount: 200 }], franchisee_id: franq.data.id, franchisee_credit: 50,
+      payments: [{ kind: "dinheiro", amount: 250 }], franchisee_id: franq.data.id, franchisee_credit: 50,
     } as Dado);
     if (!vf.ok) throw new Error(`venda do franqueado: ${j(vf)}`);
     const contaCurta = await mkConta("Curta", empresa1.id, 20);

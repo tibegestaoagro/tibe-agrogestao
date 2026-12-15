@@ -184,6 +184,21 @@ const vendedor = async (w: Mundo, corpo: Dado) => {
   if (r.status !== 201) throw new Error(`vendedor: ${r.status} ${j(r.corpo)}`);
   return idDe(r);
 };
+/**
+ * Uma venda da regra da Q490 (14/12 à noite): o cliente pagou só os itens (mais o frete) e o crédito do franqueado
+ * foi custo da loja. A action de hoje não a cria mais, então ela nasce sem franqueado e o banco recebe o franqueado,
+ * o crédito e a coluna `franchisee_credit_charged = false`, como a migração deixou as vendas daquele dia.
+ */
+async function venderPelaQ490(w: Mundo, cli: Dado, items: Dado[], pago: number, franchisee_id: string, credito: number, extra: Dado = {}) {
+  const r = await vender(w, cli, items, [dinheiro(pago)], { seller_id: null, ...extra });
+  if (r.status === 201) {
+    await w.db.emporioSale.update({
+      where: { id: idDe(r) },
+      data: { franchisee_id, franchisee_credit: credito, franchisee_credit_charged: false },
+    });
+  }
+  return r;
+}
 const lerVenda = (w: Mundo, id: string) => chamar(w.tok, R.sale, "GET", `emporio/sales/${id}`, undefined, id);
 
 async function main() {
@@ -249,27 +264,31 @@ async function main() {
     // -------------------------------------------------------------------- 4
     let F1 = "";
     await rodar("franqueado", async () => {
-      console.log("\n4. O franqueado: o cliente paga só os itens");
+      console.log("\n4. O franqueado: a venda de hoje cobra o crédito (Q504), a da Q490 (coluna false) só os itens");
       const f = (await A.db.emporioFranchisee.create({ data: scoped({ name: "M229 Franqueado", phone: "11988887777" }) })) as Dado;
       F1 = f.id;
-      // 8,5 kg a R$ 10 = 85,00, crédito de 100,00: o cliente paga 85,00.
-      const v = await vender(A, CA, itensDe(A, ["a", 8.5]), [dinheiro(85)], { franchisee_id: F1, franchisee_credit: 100 });
-      check("paga 85,00: 201", v.status === 201, `${v.status} ${j(v.corpo)}`);
-      const d = v.corpo?.data ?? {};
-      check("total_amount 85,00 e crédito 100,00 gravado", n(d.total_amount) === 85 && n(d.franchisee_credit) === 100, `${d.total_amount} ${d.franchisee_credit}`);
+      // 8,5 kg a R$ 10 = 85,00, crédito de 100,00. Regra da Q490 (coluna false): o cliente pagou 85,00.
+      const v = await venderPelaQ490(A, CA, itensDe(A, ["a", 8.5]), 85, F1, 100);
+      check("venda da Q490 paga 85,00: 201", v.status === 201, `${v.status} ${j(v.corpo)}`);
+      const d = (await lerVenda(A, idDe(v))).corpo?.data ?? {};
+      check("total_amount 85,00 (sem o crédito), crédito 100,00 gravado e franchisee_credit_charged false", n(d.total_amount) === 85 && n(d.franchisee_credit) === 100 && d.franchisee_credit_charged === false, `${d.total_amount} ${d.franchisee_credit} ${d.franchisee_credit_charged}`);
       check("a receita lançada é 85,00", (await receitaDe(idDe(v))) === 85, String(await receitaDe(idDe(v))));
       check("seller_id nulo e comissão 0 (o vendedor do dono saiu, sem recusa)", d.seller_id === null && n(d.seller_commission) === 0, `${d.seller_id} ${d.seller_commission}`);
-      const a = await vender(A, CA, itensDe(A, ["a", 8.5]), [dinheiro(185)], { franchisee_id: F1, franchisee_credit: 100 });
-      check("pagar 185,00 (itens mais crédito) é recusado", a.status === 422 && a.corpo?.error?.field === "payments", `${a.status} ${j(a.corpo)}`);
-      const dois = await vender(A, CA, itensDe(A, ["a", 8.5]), [dinheiro(85)], { franchisee_id: F1, franchisee_credit: 100, seller_id: S1 });
+      // A venda de hoje: itens 85,00 mais o crédito 100,00 = 185,00.
+      const hoje = await vender(A, CA, itensDe(A, ["a", 8.5]), [dinheiro(185)], { franchisee_id: F1, franchisee_credit: 100 });
+      check("venda de hoje paga 185,00 (itens mais crédito): 201, total 185,00 e charged true", hoje.status === 201 && n(hoje.corpo?.data?.total_amount) === 185 && hoje.corpo?.data?.franchisee_credit_charged === true, `${hoje.status} ${j(hoje.corpo)}`);
+      check("a receita da venda de hoje é 185,00", (await receitaDe(idDe(hoje))) === 185, String(await receitaDe(idDe(hoje))));
+      const a = await vender(A, CA, itensDe(A, ["a", 8.5]), [dinheiro(85)], { franchisee_id: F1, franchisee_credit: 100 });
+      check("venda de hoje paga só 85,00 (sem o crédito) é recusada no campo payments", a.status === 422 && a.corpo?.error?.field === "payments", `${a.status} ${j(a.corpo)}`);
+      const dois = await vender(A, CA, itensDe(A, ["a", 8.5]), [dinheiro(185)], { franchisee_id: F1, franchisee_credit: 100, seller_id: S1 });
       check("seller_id e franqueado juntos: 422 SELLER_AND_FRANCHISEE no campo seller_id", erro(dois, 422, "seller_id", "SELLER_AND_FRANCHISEE"), `${dois.status} ${j(dois.corpo)}`);
       check("a mensagem é a combinada", dois.corpo?.error?.message === "Escolha o vendedor ou o franqueado, não os dois.", String(dois.corpo?.error?.message));
-      const comNulo = await vender(A, CA, itensDe(A, ["a", 8.5]), [dinheiro(85)], { franchisee_id: F1, franchisee_credit: 100, seller_id: null });
+      const comNulo = await vender(A, CA, itensDe(A, ["a", 8.5]), [dinheiro(185)], { franchisee_id: F1, franchisee_credit: 100, seller_id: null });
       check("seller_id null com franqueado: vale", comNulo.status === 201, `${comNulo.status} ${j(comNulo.corpo)}`);
       const orc = await orcar(A, CA, itensDe(A, ["a", 8.5]), { seller_id: S1, franchisee_id: F1, franchisee_credit: 100 });
       check("orçamento com os dois: 422 SELLER_AND_FRANCHISEE", erro(orc, 422, "seller_id", "SELLER_AND_FRANCHISEE"), `${orc.status} ${j(orc.corpo)}`);
       const orcF = await orcar(A, CA, itensDe(A, ["a", 8.5]), { franchisee_id: F1, franchisee_credit: 100 });
-      check("orçamento com franqueado: total 85,00 (sem o crédito) e vendedor nulo", orcF.status === 201 && n(orcF.corpo?.data?.total_amount) === 85 && orcF.corpo?.data?.seller_id === null, `${orcF.status} ${orcF.corpo?.data?.total_amount} ${orcF.corpo?.data?.seller_id}`);
+      check("orçamento com franqueado: total 185,00 (com o crédito, Q504) e vendedor nulo", orcF.status === 201 && n(orcF.corpo?.data?.total_amount) === 185 && orcF.corpo?.data?.seller_id === null, `${orcF.status} ${orcF.corpo?.data?.total_amount} ${orcF.corpo?.data?.seller_id}`);
     });
 
     // -------------------------------------------------------------------- 5
@@ -290,8 +309,8 @@ async function main() {
       check("os outros dois: 1,50 e 1,50, total igual a 4,50", n(d2.corpo?.data?.seller_commission) === 1.5 && n(d3.corpo?.data?.seller_commission) === 1.5 && soma === 450, `${d2.corpo?.data?.seller_commission} ${d3.corpo?.data?.seller_commission}`);
       check("o saldo do vendedor voltou ao de antes da venda", (await saldoDe(S1)) === saldo0 - 450, `${saldo0} -> ${await saldoDe(S1)}`);
 
-      // O reembolso é só o valor dos itens, inclusive com crédito de franqueado.
-      const vf = await vender(A, CA, itensDe(A, ["b", 3]), [dinheiro(60)], { franchisee_id: F1, franchisee_credit: 10 });
+      // Venda da Q490 (crédito não cobrado): o reembolso é só o valor dos itens, mesmo com crédito de franqueado.
+      const vf = await venderPelaQ490(A, CA, itensDe(A, ["b", 3]), 60, F1, 10);
       const itF = (vf.corpo?.data?.items ?? []) as Dado[];
       const df = await chamar(A.tok, R.ret, "POST", `emporio/sales/${idDe(vf)}/return`, { operation_key: chave("devf"), refund_kind: "dinheiro", cash_register_id: A.reg, items: [{ sale_item_id: itF[0].id, quantity: 1 }] }, idDe(vf));
       check("com crédito de franqueado: devolve 1 de 3 e o cliente recebe só os itens (20,00)", df.status === 201 && n(df.corpo?.data?.amount) === 20, `${df.status} ${j(df.corpo)}`);
@@ -321,7 +340,7 @@ async function main() {
       const SQ = await vendedor(A, { name: "M229 Do Orçamento", commission_pct: 4 });
       const q = await orcar(A, CA, itensDe(A, ["a", 10]), { seller_id: SQ });
       check("orçamento com vendedor: seller_id e seller_name na resposta", q.status === 201 && q.corpo?.data?.seller_id === SQ && q.corpo?.data?.seller_name === "M229 Do Orçamento", `${q.status} ${j(q.corpo)}`);
-      const fat = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(100)], { quote_id: idDe(q), franchisee_id: F1, franchisee_credit: 20 });
+      const fat = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(120)], { quote_id: idDe(q), franchisee_id: F1, franchisee_credit: 20 });
       check("faturar com franchisee_id no corpo: o franqueado vence, sem recusa", fat.status === 201 && fat.corpo?.data?.franchisee_id === F1, `${fat.status} ${j(fat.corpo)}`);
       check("o vendedor do orçamento saiu e a comissão é 0", fat.corpo?.data?.seller_id === null && n(fat.corpo?.data?.seller_commission) === 0, `${fat.corpo?.data?.seller_id}`);
       const q2 = await orcar(A, CA, itensDe(A, ["a", 10]), { seller_id: SQ });
@@ -366,10 +385,10 @@ async function main() {
 
     // -------------------------------------------------------------------- 10
     await rodar("impresso", async () => {
-      console.log("\n10. O papel da venda com crédito de franqueado");
-      // 2 kg de Ração (10,00) e 1 kg de Sal (20,00) = 40,00, mais frete de 5,00, com crédito de 8,00.
-      const v = await vender(A, CA, itensDe(A, ["a", 2], ["b", 1]), [dinheiro(45)], { franchisee_id: F1, franchisee_credit: 8, freight_amount: 5 });
-      check("a venda com crédito e frete fecha em 45,00", v.status === 201 && n(v.corpo?.data?.total_amount) === 45, `${v.status} ${j(v.corpo)}`);
+      console.log("\n10. O papel da venda da Q490 com crédito de franqueado (sem rateio)");
+      // 2 kg de Ração (10,00) e 1 kg de Sal (20,00) = 40,00, mais frete de 5,00, com crédito de 8,00 não cobrado.
+      const v = await venderPelaQ490(A, CA, itensDe(A, ["a", 2], ["b", 1]), 45, F1, 8, { freight_amount: 5 });
+      check("a venda da Q490 com crédito e frete fecha em 45,00", v.status === 201 && n((await lerVenda(A, idDe(v))).corpo?.data?.total_amount) === 45, `${v.status} ${j(v.corpo)}`);
       const r = await chamar(A.tok, R.receipt, "GET", `emporio/sales/${idDe(v)}/receipt`, undefined, idDe(v));
       const totais = ((r.corpo?.data?.itens ?? []) as Dado[]).map((i) => cent(i.total)).sort((a, b) => a - b);
       check("os itens saem com o preço de lista, sem rateio do crédito (20,00 e 20,00)", totais.length === 2 && totais[0] === 2000 && totais[1] === 2000, j(totais));

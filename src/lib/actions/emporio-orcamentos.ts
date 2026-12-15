@@ -134,7 +134,7 @@ export type OrcamentoView = {
   /** Todas as vendas que saíram dele, canceladas inclusive. */
   vendas: { id: string; numero: string; status: string }[];
   net_amount: number;
-  /** Q309: o franqueado e o crédito dele. Desde a Q490 o crédito é custo da loja: não entra no total e nunca vai ao impresso. */
+  /** Q309: o franqueado e o crédito dele. Q504: o cliente o paga (entra no total) e o impresso o reparte nos itens. */
   franchisee_id: string | null;
   franchisee_name: string | null;
   franchisee_credit: number;
@@ -302,7 +302,8 @@ async function montarOrcamentos(db: TenantPrismaClient, linhas: OrcamentoRow[]):
       franchisee_name: q.franchisee?.name ?? null,
       franchisee_credit: decToNum(q.franchisee_credit) ?? 0,
       freight_amount: decToNum(q.freight_amount) ?? 0,
-      total_amount: Math.round(((decToNum(q.net_amount) ?? 0) + (decToNum(q.freight_amount) ?? 0)) * 100) / 100,
+      total_amount:
+        Math.round(((decToNum(q.net_amount) ?? 0) + (decToNum(q.freight_amount) ?? 0) + (decToNum(q.franchisee_credit) ?? 0)) * 100) / 100,
       discount_amount: decToNum(q.discount_amount) ?? 0,
       order_discount_amount: decToNum(q.order_discount_amount) ?? 0,
       discount_authorized_by_user_id: q.discount_authorized_by_user_id,

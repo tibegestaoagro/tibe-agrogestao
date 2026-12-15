@@ -10,6 +10,7 @@ import { CONSUMIDOR_FINAL, formatarCep, formatarDocumento } from "@/lib/contatos
 import { ehConsumidorFinal } from "@/lib/emporio/cliente-cadastro";
 import { formatarNumero } from "@/lib/emporio/numeracao";
 import { pesoTotal } from "@/lib/emporio/peso";
+import { precoUnitarioDoRateio, ratearCreditoNosItens } from "@/lib/emporio/rateio-impresso";
 import { ROTULO_DA_BANDEIRA, type Bandeira } from "@/lib/emporio/cartao";
 import { FORMA_ROTULO } from "@/app/(dashboard)/emporio/_components/venda-rotulos";
 import { numeroBr } from "@/app/(dashboard)/emporio/_components/formato";
@@ -210,6 +211,28 @@ function itensNoPrecoSugerido(
 
 const emCentavos = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
 
+/**
+ * Q308, de volta pela Q504: o crédito do franqueado é interno, então some do papel e entra nos itens, rateado pelo
+ * valor (o que sobrar de centavo fica no último). Preço unitário recalculado do total rateado. Crédito zero devolve
+ * tudo como veio. Só recebe crédito quando o cliente o paga (`franchisee_credit_charged`).
+ */
+function comCreditoRateado(
+  itens: ImpressoVenda["itens"],
+  quantidades: number[],
+  subtotal: number,
+  creditoCent: number,
+): { itens: ImpressoVenda["itens"]; subtotal: number } {
+  if (creditoCent <= 0) return { itens, subtotal };
+  const totais = ratearCreditoNosItens(
+    itens.map((i) => emCentavos(i.total)),
+    creditoCent,
+  );
+  return {
+    itens: itens.map((i, k) => ({ ...i, total: totais[k] / 100, preco: precoUnitarioDoRateio(totais[k], quantidades[k]) })),
+    subtotal: totais.reduce((s, t) => s + t, 0) / 100,
+  };
+}
+
 export async function lerImpressoDaVendaAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -230,7 +253,9 @@ export async function lerImpressoDaVendaAction(
     : null;
   const caixa = turno ? `Caixa ${turno.cash_register.number} (${v.sold_by_name ?? "sem nome"})` : null;
 
-  const { itens, subtotal } = itensNoPrecoSugerido(
+  // Q504: o crédito só entra nos itens da venda em que o cliente o paga; na da Q490 o papel é o de sempre.
+  const creditoCent = v.franchisee_credit_charged ? emCentavos(v.franchisee_credit) : 0;
+  const cru = itensNoPrecoSugerido(
     v.items.map((i) => ({
       produto: `${i.product_name} (${i.presentation_name})`,
       quantity: i.quantity,
@@ -239,8 +264,12 @@ export async function lerImpressoDaVendaAction(
       peso_kg: i.weight_kg,
     })),
   );
-  // O papel fecha com o total gravado: itens mais frete. O crédito do franqueado não entra nem aparece (Q490).
-  const total = v.total_amount;
+  const { itens, subtotal } = comCreditoRateado(cru.itens, v.items.map((i) => i.quantity), cru.subtotal, creditoCent);
+  // O papel fecha: itens rateados menos desconto mais frete. Sem crédito cobrado vale o total gravado.
+  const total =
+    creditoCent > 0
+      ? (emCentavos(subtotal) - emCentavos(v.discount_amount) + emCentavos(v.freight_amount)) / 100
+      : v.total_amount;
   const pesos = pesoTotal(itens.map((i) => i.peso_kg));
   const pago = v.payments.reduce((t, p) => t + p.amount, 0);
   // So e nao nulo se a soma dos pagamentos passar do total; hoje o dinheiro e gravado sem o valor entregue, entao fica null.
@@ -399,7 +428,9 @@ export async function lerImpressoDoOrcamentoAction(
   if (!base.ok) return base;
   const { loja, cfg, cliente } = base.data;
 
-  const { itens, subtotal } = itensNoPrecoSugerido(
+  // Q504: o orçamento (sem coluna) sempre cobra o crédito, e a venda que sair dele nasce na regra de hoje.
+  const creditoCent = emCentavos(q.franchisee_credit);
+  const cru = itensNoPrecoSugerido(
     q.items.map((i) => ({
       produto: `${i.produto} (${i.apresentacao})`,
       quantity: i.quantity,
@@ -408,8 +439,10 @@ export async function lerImpressoDoOrcamentoAction(
       peso_kg: i.peso_kg,
     })),
   );
-  // Q326: o frete do orçamento sai em linha própria e soma ao total, como na venda. O crédito do franqueado não aparece (Q490).
-  const total = (emCentavos(q.net_amount) + emCentavos(q.freight_amount)) / 100;
+  const { itens, subtotal } = comCreditoRateado(cru.itens, q.items.map((i) => i.quantity), cru.subtotal, creditoCent);
+  // Q326: o frete do orçamento sai em linha própria e soma ao total, como na venda.
+  const itensMenosDesconto = creditoCent > 0 ? emCentavos(subtotal) - emCentavos(q.discount_amount) : emCentavos(q.net_amount);
+  const total = (itensMenosDesconto + emCentavos(q.freight_amount)) / 100;
   const pesos = pesoTotal(itens.map((i) => i.peso_kg));
   const [ano, mes, dia] = q.valid_until.split("-");
 
