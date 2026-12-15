@@ -233,7 +233,7 @@ export type CorpoDaVenda = {
   /** De onde veio a venda (Q248). */
   origin?: OrigemDaVenda;
   /**
-   * O franqueado e o crédito que a loja lhe paga (Q301; desde a Q490 não é cobrado do cliente). Vão SEMPRE explícitos no balcão
+   * O franqueado e o crédito cobrado a mais por conta dele (Q301, Q504). Vão SEMPRE explícitos no balcão
    * (nulo e zero quando não há): sem eles o servidor herda os do orçamento ou da venda antiga.
    */
   franchisee_id?: string | null;
@@ -291,6 +291,8 @@ export type InicialDaVenda = {
   credito: string;
   /** Q329: o desconto no total da venda original, como texto do campo de dinheiro. */
   descontoTotal: string;
+  /** Q504: a regra da venda gravada. Falso nas vendas da Q490 (o crédito nunca foi cobrado do cliente). Sem ele vale a regra antiga. */
+  creditoCobrado?: boolean;
 };
 
 /**
@@ -346,6 +348,7 @@ export function inicialDaVenda(
       franqueadoId: venda.franchisee_credit > 0 ? (venda.franchisee_id ?? "") : "",
       credito: venda.franchisee_credit > 0 ? centavosParaCampo(cent(venda.franchisee_credit)) : "",
       descontoTotal: venda.order_discount_amount > 0 ? centavosParaCampo(cent(venda.order_discount_amount)) : "",
+      creditoCobrado: venda.franchisee_credit_charged,
     },
   };
 }
@@ -628,8 +631,10 @@ export function useVenda({
   const creditoDigitadoCent = creditoLido === null || creditoLido <= 0 ? 0 : cent(creditoLido);
   // Sem franqueado escolhido o crédito não vale (o servidor também o ignora): a tela não o soma.
   const creditoCent = franqueadoId === "" ? 0 : creditoDigitadoCent;
-  // Q490: o cliente paga os itens (com os descontos) mais o frete. O crédito do franqueado é custo da loja e fica de fora.
-  const aPagarCent = Math.max(0, totalCent + freteCent - abatimentoCent);
+  // Q504: o cliente paga os itens (com os descontos) mais o frete mais o crédito do franqueado. Só a venda gravada na
+  // regra da Q490 (`creditoCobrado` falso, na edição) deixa o crédito de fora; a venda nova é sempre da regra antiga.
+  const creditoCobrado = inicial?.creditoCobrado ?? true;
+  const aPagarCent = Math.max(0, totalCent + freteCent + (creditoCobrado ? creditoCent : 0) - abatimentoCent);
 
   // As formas de pagamento da loja escolhida, em ordem alfabética: recarregam ao trocar de loja.
   const [listaDeFormas, setListaDeFormas] = useState<{ lojaId: string; lista: FormaDaLoja[] } | null>(null);
@@ -1054,6 +1059,7 @@ export function useVenda({
     definirFranqueado: setFranqueado,
     credito,
     creditoCent,
+    creditoCobrado,
     definirCredito: setCredito,
     origem,
     definirOrigem: setOrigem,

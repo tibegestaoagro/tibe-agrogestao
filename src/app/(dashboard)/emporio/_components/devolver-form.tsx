@@ -72,8 +72,11 @@ export function DevolverForm({
   const mostrarCaixa = saiDaGaveta && (abertos.length !== 1 || !!err.erros.cash_register_id);
 
   const lido = montarDevolvidos(itens, escolha);
-  // Q490: o cliente recebe só o valor dos itens (o crédito do franqueado é custo da loja, nunca foi cobrado dele).
-  const totalCent = lido.ok ? lido.totalCent : 0;
+  const itensCent = lido.ok ? lido.totalCent : 0;
+  const creditoCent = lido.ok ? lido.creditoCent : 0;
+  // Q379: o cliente recebe o valor dos itens mais a parte do crédito do franqueado que cabia neles
+  // (zero nas vendas da Q490, onde o crédito nunca foi cobrado dele).
+  const totalCent = itensCent + creditoCent;
 
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
@@ -145,6 +148,11 @@ export function DevolverForm({
         {({ id, ...aria }) => (
           <div id={id} tabIndex={-1} {...aria}>
             <p className="text-lg font-semibold text-texto">{reaisBr(totalCent / 100)}</p>
+            {creditoCent > 0 && (
+              <p className="text-xs text-texto-secundario">
+                Itens {reaisBr(itensCent / 100)} mais {reaisBr(creditoCent / 100)} do crédito do franqueado.
+              </p>
+            )}
           </div>
         )}
       </Field>

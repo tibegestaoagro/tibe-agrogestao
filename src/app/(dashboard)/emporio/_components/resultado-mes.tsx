@@ -111,7 +111,9 @@ export function ResultadoMes({ r, hrefDoEquilibrio }: { r: ResultadoDaLojaView; 
                   ))}
                   <Item rotulo="Taxas de cartão" valor={reaisBr(r.card_fees)} />
                   <Item rotulo="Comissões dos vendedores" valor={reaisBr(r.commissions.sellers)} />
-                  <Item rotulo="Comissões dos franqueados (crédito)" valor={reaisBr(r.commissions.franchisees)} />
+                  {r.commissions.franchisees !== 0 && (
+                    <Item rotulo="Comissões dos franqueados (crédito das vendas da Q490)" valor={reaisBr(r.commissions.franchisees)} />
+                  )}
                 </>
               )
             }
@@ -170,12 +172,12 @@ export function ResultadoMes({ r, hrefDoEquilibrio }: { r: ResultadoDaLojaView; 
           />
           {(r.franchisee_credit.received !== 0 || r.franchisee_credit.returned !== 0 || r.franchisee_credit.paid !== 0) && (
             <Linha
-              rotulo="Créditos de franqueado (a pagar)"
+              rotulo="Créditos de franqueado (repasse)"
               valor={reaisBr(r.franchisee_credit.received - r.franchisee_credit.returned - r.franchisee_credit.paid)}
-              nota="O crédito que a loja deve aos franqueados. Já é despesa de comissão, contada na venda: pagar só quita o extrato, sem virar despesa de novo"
+              nota="O que o cliente pagou a mais por conta do franqueado, menos o que voltou nas devoluções e o que foi repassado a ele: não entra no resultado"
               detalhe={
                 <>
-                  <Item rotulo="Crédito das vendas" valor={reaisBr(r.franchisee_credit.received)} />
+                  <Item rotulo="Recebido nas vendas" valor={reaisBr(r.franchisee_credit.received)} />
                   <Item rotulo="Devolvido nas devoluções" valor={reaisBr(r.franchisee_credit.returned)} />
                   <Item rotulo="Pago aos franqueados" valor={reaisBr(r.franchisee_credit.paid)} />
                 </>

@@ -89,7 +89,11 @@ export function FranquiaCampos({
         label="Crédito do franqueado (R$)"
         id={idDe("franchisee_credit")}
         error={erros.franchisee_credit}
-        hint="Crédito que a loja paga ao franqueado. Não é cobrado do cliente."
+        hint={
+          v.creditoCobrado
+            ? "Cobrado do cliente a mais e repassado ao franqueado: não entra no faturamento da loja."
+            : "Crédito que a loja paga ao franqueado. Não é cobrado do cliente."
+        }
       >
         {({ id, ...aria }) => (
           <MoneyInput
@@ -327,16 +331,16 @@ export function ResumoDoOrcamentoNaTela({ v }: { v: EstadoDaVenda }) {
             <dd>{reaisBr(v.freteCent / 100)}</dd>
           </div>
         )}
-        <div className="flex justify-between gap-3 font-semibold text-texto">
-          <dt>Total do orçamento</dt>
-          <dd>{reaisBr((v.totalCent + v.freteCent) / 100)}</dd>
-        </div>
         {v.creditoCent > 0 && (
           <div className="flex justify-between gap-3">
-            <dt>Crédito do franqueado (pago pela loja, não cobrado do cliente)</dt>
+            <dt>Crédito do franqueado (fora do faturamento)</dt>
             <dd>{reaisBr(v.creditoCent / 100)}</dd>
           </div>
         )}
+        <div className="flex justify-between gap-3 font-semibold text-texto">
+          <dt>Total do orçamento</dt>
+          <dd>{reaisBr((v.totalCent + v.freteCent + v.creditoCent) / 100)}</dd>
+        </div>
       </dl>
   );
 }

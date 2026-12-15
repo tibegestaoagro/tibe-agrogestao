@@ -9,6 +9,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
+import { creditoDaDevolucaoCent } from "@/lib/emporio/rateio-impresso";
 import { MOTIVO_PERDA_ROTULO, numeroBr } from "./formato";
 
 /**
@@ -30,6 +31,8 @@ export type ItemDevolvivel = {
   sold_qty: number;
   /** O que as devoluções anteriores já reembolsaram do item, com a mesma conta do servidor, em centavos. */
   ja_reembolsado_cent: number;
+  /** Q379: a parte do crédito do franqueado que cabe no item (rateio do papel), em centavos. 0 sem crédito e nas vendas da Q490. */
+  parte_credito_cent: number;
   /** A quantidade que as devoluções anteriores já levaram do item. */
   devolvida_qty: number;
 };
@@ -55,8 +58,10 @@ export type DevolvidosMontados =
   | {
       ok: true;
       itens: { sale_item_id: string; quantity: number; loss_reason: string | null }[];
-      /** O valor dos itens: é o que o cliente recebe (Q490: o crédito do franqueado nunca foi cobrado dele). */
+      /** O valor dos itens. O cliente recebe `totalCent + creditoCent`. */
       totalCent: number;
+      /** Q379: a parte do crédito do franqueado que volta junto, pela mesma conta do servidor (0 nas vendas da Q490). */
+      creditoCent: number;
     }
   | { ok: false; erro: string };
 
@@ -64,6 +69,7 @@ export type DevolvidosMontados =
 export function montarDevolvidos(itens: ItemDevolvivel[], escolha: EscolhaDevolucao): DevolvidosMontados {
   const saida: { sale_item_id: string; quantity: number; loss_reason: string | null }[] = [];
   let total = 0;
+  let credito = 0;
   for (const i of itens) {
     const bruto = escolha.qtds[i.id] ?? "";
     if (bruto.trim() === "") continue;
@@ -78,9 +84,10 @@ export function montarDevolvidos(itens: ItemDevolvivel[], escolha: EscolhaDevolu
     const motivo = escolha.avarias[i.id];
     saida.push({ sale_item_id: i.id, quantity: q, loss_reason: motivo && motivo !== VOLTA ? motivo : null });
     total += valorDevolvidoCent(i, q);
+    credito += creditoDaDevolucaoCent(i.parte_credito_cent, i.sold_qty, i.devolvida_qty, q);
   }
   if (saida.length === 0) return { ok: false, erro: "Informe a quantidade de ao menos um item." };
-  return { ok: true, itens: saida, totalCent: total };
+  return { ok: true, itens: saida, totalCent: total, creditoCent: credito };
 }
 
 export function DevolucaoItens({
@@ -103,7 +110,8 @@ export function DevolucaoItens({
                 {i.product_name} <span className="text-sm font-normal text-texto-secundario">({i.presentation_name})</span>
               </p>
               <p className="text-xs text-texto-secundario">
-                Pode devolver {numeroBr(i.returnable_qty)} (o item foi pago {reaisBr(i.total_cent / 100)})
+                Pode devolver {numeroBr(i.returnable_qty)} (o item foi pago {reaisBr((i.total_cent + i.parte_credito_cent) / 100)}
+                {i.parte_credito_cent > 0 ? `, inclui ${reaisBr(i.parte_credito_cent / 100)} de crédito do franqueado` : ""})
               </p>
             </div>
             <MoneyInput

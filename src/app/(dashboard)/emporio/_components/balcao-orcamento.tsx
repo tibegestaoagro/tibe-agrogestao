@@ -377,11 +377,8 @@ export function ResumoDoOrcamento({
       <p>
         {reaisBr(orcamento.net_amount)}
         {orcamento.freight_amount > 0 ? ` + frete ${reaisBr(orcamento.freight_amount)}` : ""}
-        , cliente {orcamento.customer.name}
+        {orcamento.franchisee_credit > 0 ? ` + crédito do franqueado ${reaisBr(orcamento.franchisee_credit)}` : ""}, cliente {orcamento.customer.name}
         {orcamento.seller_name ? `, vendedor ${orcamento.seller_name}` : ""}
-        {orcamento.franchisee_credit > 0
-          ? `, crédito do franqueado ${reaisBr(orcamento.franchisee_credit)} (pago pela loja, não cobrado do cliente)`
-          : ""}
       </p>
       {orcamento.for_delivery && (
         <p>Pedido para entrega: {linhaDoEndereco(orcamento.delivery_address) ?? "sem endereço"}</p>

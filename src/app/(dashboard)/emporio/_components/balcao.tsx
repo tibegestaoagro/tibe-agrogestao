@@ -131,6 +131,7 @@ type VendaGravada = {
   net_amount: number;
   freight_amount: number;
   franchisee_credit: number;
+  franchisee_credit_charged: boolean;
   customer_id: string | null;
   customer_name: string | null;
   seller_name: string | null;
@@ -240,6 +241,8 @@ export function Balcao({
   const [enviando, setEnviando] = useState(false);
   const [resumo, setResumo] = useState<Resumo | null>(null);
   const [modo, setModo] = useState<ModoDoBalcao>(refazer ? "orcamento" : "venda");
+  // Q504: o crédito soma ao total, salvo na edição de uma venda da regra da Q490 (o orçamento sempre cobra).
+  const noTotalCent = modo === "orcamento" || v.creditoCobrado ? v.creditoCent : 0;
   // O orçamento posto na Venda para faturar: o envio leva `quote_id`.
   const [orcamento, setOrcamento] = useState<OrcamentoView | null>(orcamentoInicial);
   const [notas, setNotas] = useState(edicao?.venda.notes ?? refazer?.orcamento.notes ?? "");
@@ -741,7 +744,9 @@ export function Balcao({
             )}
             {resumo.venda.seller_name ? `, vendedor ${resumo.venda.seller_name}` : ""}
             {resumo.venda.franchisee_credit > 0
-              ? `, crédito do franqueado ${reaisBr(resumo.venda.franchisee_credit)} (pago pela loja, não cobrado do cliente)`
+              ? resumo.venda.franchisee_credit_charged
+                ? `, crédito do franqueado ${reaisBr(resumo.venda.franchisee_credit)} (cobrado do cliente, repassado ao franqueado)`
+                : `, crédito do franqueado ${reaisBr(resumo.venda.franchisee_credit)} (pago pela loja, não cobrado do cliente)`
               : ""}
             {resumo.venda.quote ? `, do orçamento nº ${resumo.venda.quote.numero}` : ""}
           </p>
@@ -1113,12 +1118,12 @@ export function Balcao({
               <p className="text-xs text-texto-secundario">
                 {modo === "orcamento"
                   ? "Total do orçamento"
-                  : v.freteCent > 0
+                  : v.freteCent > 0 || noTotalCent > 0
                     ? "Total a pagar"
                     : "Total da venda"}
               </p>
               <p className="text-xl font-semibold text-texto">
-                {reaisBr((v.totalCent + v.freteCent) / 100)}
+                {reaisBr((v.totalCent + v.freteCent + noTotalCent) / 100)}
               </p>
               {v.freteCent > 0 && (
                 <p className="text-xs text-texto-secundario">
@@ -1127,7 +1132,8 @@ export function Balcao({
               )}
               {v.creditoCent > 0 && (
                 <p className="text-xs text-texto-secundario">
-                  Crédito do franqueado {reaisBr(v.creditoCent / 100)} (pago pela loja, não cobrado do cliente)
+                  Crédito do franqueado {reaisBr(v.creditoCent / 100)}{" "}
+                  {noTotalCent > 0 ? "(fora do faturamento)" : "(pago pela loja, não cobrado do cliente)"}
                 </p>
               )}
             </div>
