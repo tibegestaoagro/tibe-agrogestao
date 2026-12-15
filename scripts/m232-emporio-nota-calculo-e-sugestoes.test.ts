@@ -44,7 +44,11 @@ function partePura() {
   check("1.102 e 2.102 são mercadoria", destinoPeloCfop("1102") === "mercadoria" && destinoPeloCfop("2.102") === "mercadoria" && destinoPeloCfop("1.403") === "mercadoria");
   check("1.653 é despesa", destinoPeloCfop("1653") === "despesa" && destinoPeloCfop("2252") === "despesa");
   check("2.910 é bonificação", destinoPeloCfop("2910") === "bonificacao");
-  check("5.102 e lixo não sugerem nada", destinoPeloCfop("5102") === null && destinoPeloCfop("1999") === null && destinoPeloCfop("") === null && destinoPeloCfop("12") === null);
+  check("5.102, 6.102, 5.403, 5.405 e 6.401 são mercadoria", ["5102", "6.102", "5403", "5405", "6401", "5101"].every((c) => destinoPeloCfop(c) === "mercadoria"));
+  check("5.910 e 6.910 são bonificação", destinoPeloCfop("5910") === "bonificacao" && destinoPeloCfop("6.910") === "bonificacao");
+  check("5.656, 6.667 e 5.653 são despesa", destinoPeloCfop("5656") === "despesa" && destinoPeloCfop("6667") === "despesa" && destinoPeloCfop("5653") === "despesa");
+  check("5.949, 5.118, 5.252, 3.102, 7.102 e lixo não sugerem nada", ["5949", "5118", "5252", "3102", "7102", "1999", "", "12"].every((c) => destinoPeloCfop(c) === null));
+  check("a entrada continua: 1.102, 2.403, 1.653, 2.910", destinoPeloCfop("1102") === "mercadoria" && destinoPeloCfop("2403") === "mercadoria" && destinoPeloCfop("1653") === "despesa" && destinoPeloCfop("2910") === "bonificacao");
 
   console.log("\n2. valor do item");
   const v = valorDoItemCent({ amount: 100, freight: 5.5, insurance: 1.25, other: 2, ipi: 3.1, icms_st: 4.15, discount: 10 });
@@ -186,6 +190,7 @@ async function main() {
         { codigo: "V7", cfop: "1102", valor: 1000 },
         { codigo: "V8", cfop: "5102", valor: 1000 },
         { codigo: "V9", cfop: "2910", valor: 2000, indTot: "0" },
+        { codigo: "V10", cfop: "5949", ean: EAN_UNICO, valor: 1000, indTot: "0" },
       ],
       assinar: assinarCom(pki.emitente),
     }).xml;
@@ -194,7 +199,7 @@ async function main() {
     const notaId = imp.data.id as string;
     const fornecedorId = imp.data.supplier.id as string;
 
-    // V1 tem vínculo para o produto ativo (e a nota diz 5.102, que não sugere nada: o vínculo é quem manda).
+    // V1 tem vínculo para o produto ativo (e a nota diz 5.102, que sugeriria mercadoria: o vínculo é quem manda).
     await P.emporioSupplierItemLink.create({ data: { tenant_id: t.id, supplier_id: fornecedorId, supplier_code: "V1", destination: "mercadoria", emporio_product_id: pAtivo, presentation_id: eAtiva.id } });
     // V2 tem vínculo para uma embalagem arquivada.
     await P.emporioSupplierItemLink.create({ data: { tenant_id: t.id, supplier_id: fornecedorId, supplier_code: "V2", destination: "bonificacao", emporio_product_id: pArq, presentation_id: eArq.id } });
@@ -211,7 +216,8 @@ async function main() {
     check("V3: código de barras de uma embalagem, fonte ean", s(3)?.source === "ean" && s(3).presentation_id === eEan.id && s(3).emporio_product_id === pEan && s(3).destination === "mercadoria" && s(3).warning === null, j(s(3)));
     check("V4: código de barras em duas embalagens, sem ligação e com o aviso", s(4)?.presentation_id === null && s(4).emporio_product_id === null && s(4).warning === "Mais de uma embalagem tem este código de barras. Escolha o produto.", j(s(4)));
     check("V5: sem nada, só o CFOP (despesa)", s(5)?.source === "cfop" && s(5).destination === "despesa" && s(5).presentation_id === null && s(5).warning === null, j(s(5)));
-    check("V6: CFOP que não sugere nada", s(6)?.source === null && s(6).destination === null, j(s(6)));
+    check("V6: CFOP de saída 5.102 sugere mercadoria, fonte cfop", s(6)?.source === "cfop" && s(6).destination === "mercadoria", j(s(6)));
+    check("V10: código de barras conhecido com CFOP 5.949: fonte ean, sem destino, produto preenchido", s(10)?.source === "ean" && s(10).destination === null && s(10).emporio_product_id === pEan && s(10).presentation_id === eEan.id, j(s(10)));
     check("V7: vínculo de produto arquivado: sem ligação e com o aviso", s(7)?.emporio_product_id === null && s(7).presentation_id === null && s(7).warning === "O produto ligado antes foi arquivado." && s(7).source === "cfop", j(s(7)));
     check("V8: vínculo de despesa sugere despesa e o centro de custo", s(8)?.source === "vinculo" && s(8).destination === "despesa" && s(8).cost_center_id === centro.id && s(8).emporio_product_id === null, j(s(8)));
     // O centro do vínculo que ficou inativo, ou que ganhou subcentro, não vem pré-selecionado.
