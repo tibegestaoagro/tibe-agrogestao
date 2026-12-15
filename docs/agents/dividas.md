@@ -418,6 +418,37 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.68 Empório, o crédito do franqueado de volta e a IE da loja (Onda D, Q504 a Q507, 15/12): o que ficou para depois
+
+Triados em 15/12/2026. Plano `2026-12-15-emporio-onda-d-credito-do-franqueado.md`,
+branch `emporio-onda-d-franqueado`. Juiz Sonnet 8/10; revisão final com uma
+onda única de correção, re-revisada sem achado novo importante.
+
+- **Uma venda da Q490, não duas:** o ensaio em produção mostrou que a venda 4
+  é anterior à Onda C (paga com o crédito) e só a 5 fica com
+  `franchisee_credit_charged = false`. A medição anterior estava 3 horas
+  deslocada: o driver `pg` lê `timestamp without time zone` como hora local
+  nesta máquina. Script de leitura de produção que compara horário tem de usar
+  `created_at::text`.
+- **Brinde na última linha do impresso:** `fecharLinhasNoTotal` põe o centavo
+  de sobra na última linha; se ela for brinde (R$ 0,00) e a sobra negativa, a
+  linha sai com -0,01. Sem caso real com os preços de hoje; o total impresso
+  continua certo.
+- **Lacunas de teste:** devolução paga por boleto numa venda cobrada; o acordo
+  misto na ordem inversa (a venda da Q490 devolvida antes); a varredura de
+  arredondamento da `m237` lê o valor pela frase da recusa (frágil se a frase
+  mudar).
+- **Orçamento salvo na janela da Q490 e faturado depois:** a venda nasce
+  cobrando o crédito, e o papel do orçamento impresso antes mostrava o total
+  sem ele. Nenhum caso em produção.
+- **Saldo de repasse no Resultado:** "Créditos de franqueado (repasse)" desconta
+  o pago, que inclui o pagamento do crédito da venda da Q490 (que não está no
+  recebido): pode ficar R$ 10 abaixo do real.
+- **Cenário do `emporio-vendedor`:** agora arquiva no banco de dev os vendedores
+  ativos que não são dele; roteiro que precise deles os recria.
+- **Não visto por olho humano:** o campo "Inscrição estadual" no cadastro da
+  loja no celular, o cabeçalho "CNPJ · IE" com IE longa no cupom de 80 mm.
+
 ### 5.67 Empório, correções do juiz final da frente de 14/12 (Q502, Q503, 15/12): o que ficou para depois
 
 Triados em 15/12/2026. Plano `2026-12-15-emporio-correcoes-do-juiz-final.md`,
