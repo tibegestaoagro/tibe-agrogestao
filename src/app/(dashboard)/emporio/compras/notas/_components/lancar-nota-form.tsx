@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -667,7 +668,11 @@ export function LancarNotaForm({
           {({ id, ...aria }) =>
             // Sem caixa aberto, a dica do componente repetiria a recusa: fica só a recusa (o alvo do foco continua no DOM).
             abertos.length === 0 && err.erros.cash_register_id ? (
-              <span id={id} tabIndex={-1} {...aria} />
+              <span id={id} tabIndex={-1} {...aria} className="text-sm">
+                <Link href="/emporio/caixa?aba=gavetas" className="font-medium text-texto-marca hover:underline">
+                  Abrir o caixa
+                </Link>
+              </span>
             ) : (
             <CaixaDaOperacao
               id={id}
