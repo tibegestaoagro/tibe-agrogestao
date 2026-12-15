@@ -48,6 +48,9 @@
 # sessao: e7 e7-dono@teste.local
 # cenario: scripts/_cenario-emporio-custo-empresa.ts --nomes-do-manual
 # sessao: ce ce-dono@teste.local
+# cenario: scripts/_cenario-emporio-notas-b3.ts --nomes-do-manual
+# sessao: nb3dono nb3-dono@teste.local
+# sessao: nb3vend nb3-vend@teste.local
 import base64
 import datetime
 import json
@@ -396,12 +399,14 @@ def fechar_painel():
 # ---------------------------------------------------------------------------
 
 def preparar():
-    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 + FIGURAS_DA_4C3 + FIGURAS_DA_6A + FIGURAS_DA_7C + FIGURAS_DA_7D for f in FILTRO):
-        # So as figuras da 4c-1b, da 4c-2, da 4c-3, da 6a e da 7c: a conta propria delas nao precisa do preparo da demonstracao. Dispensa os convites do PWA.
-        passo("0. Preparo: so os convites do PWA (figuras da 4c-1b, da 4c-2, da 4c-3, da 6a e da 7c)")
-        entrar("ce" if all(f in FIGURAS_DA_7D for f in FILTRO) else "e7" if all(f in FIGURAS_DA_7C for f in FILTRO) else "fe" if all(f in FIGURAS_DA_6A for f in FILTRO) else "jm" if all(f in FIGURAS_DA_4C3 for f in FILTRO) else "ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
+    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 + FIGURAS_DA_4C3 + FIGURAS_DA_6A + FIGURAS_DA_7C + FIGURAS_DA_7D + FIGURAS_DA_B3 for f in FILTRO):
+        # So as figuras da 4c-1b, da 4c-2, da 4c-3, da 6a, da 7c e da B3: a conta propria delas nao precisa do preparo da demonstracao. Dispensa os convites do PWA.
+        passo("0. Preparo: so os convites do PWA (figuras da 4c-1b, da 4c-2, da 4c-3, da 6a, da 7c e da B3)")
+        entrar("nb3dono" if all(f in FIGURAS_DA_B3 for f in FILTRO) else "ce" if all(f in FIGURAS_DA_7D for f in FILTRO) else "e7" if all(f in FIGURAS_DA_7C for f in FILTRO) else "fe" if all(f in FIGURAS_DA_6A for f in FILTRO) else "jm" if all(f in FIGURAS_DA_4C3 for f in FILTRO) else "ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
         ir("/emporio")
         js("localStorage.setItem('tibe.pwa.convite-dispensado', '1'); localStorage.setItem('tibe.push.convite-dispensado', '1')")
+        if all(f in FIGURAS_DA_B3 for f in FILTRO):
+            preparar_b3()
         return
     passo("0. Preparo: uma compra pendente e um minimo de estoque")
     entrar("gestor")
@@ -1890,6 +1895,78 @@ figura("custo-medio-empresa", "ce", "/emporio/configuracoes", [
     (3, "document.querySelector('main [data-custo-medio] [data-custo-da-empresa] [data-col=custo-empresa]')", "o custo da empresa"),
     (4, "Array.from(document.querySelectorAll('main [data-custo-medio] button')).find(b => b.innerText.trim() === 'Ligar custo por empresa')", "o botao de trocar"),
 ], rolar="document.querySelector('main [data-custo-medio] h3')", hd=900, hc=1500)
+
+FIGURAS_DA_B3 = ["notas-recebidas", "nota-lancar", "compra-bipar"]
+
+# A conta da B3 (cenario _cenario-emporio-notas-b3.ts --nomes-do-manual): cinco notas INVENTADAS (certificado de teste,
+# nenhuma nota real). A 7001 e a pendente de dois itens (a ração e um comedouro bonificado, R$ 1.234,56); a 7002 e uma nota
+# lancada com a compra pendente na Loja Centro, onde o Vendedor bipa a chave.
+CHAVE_DA_7002 = ""
+
+
+def id_da_nota_b3(numero):
+    return js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.includes(" + repr(str(numero)) + ")); const a = tr && tr.querySelector('a'); return a ? a.getAttribute('href').split('/').pop() : ''; })()") or ""
+
+
+def preparar_b3():
+    global CHAVE_DA_7002
+    entrar("nb3dono")
+    ir("/emporio/compras/notas")
+    nid = id_da_nota_b3(7002)
+    confere("B3: a nota 7002 esta na lista", bool(nid), nid)
+    r = api("GET", "/api/v1/emporio/received-invoices/" + nid)
+    CHAVE_DA_7002 = ((r or {}).get("body") or {}).get("data", {}).get("access_key", "")
+    confere("B3: a chave da 7002 veio da rota", len(CHAVE_DA_7002) == 44, CHAVE_DA_7002)
+
+
+def pagina_da_7001():
+    ir("/emporio/compras/notas")
+    nid = id_da_nota_b3(7001)
+    return "/emporio/compras/notas/" + nid
+
+
+def estado_nota_lancar():
+    clicar("Lançar")
+    esperar(lambda: painel_aberto() and js("!!document.querySelector('[role=dialog] [aria-label=\"Destino do item 1\"]')"), 40)
+    time.sleep(0.8)
+    escolher("Loja", "Loja Centro")
+    escolher_aria("Destino do item 1", "Mercadoria")
+    escolher_aria("Produto do item 1", "Ração Postura 25 kg")
+    escolher_aria("Destino do item 2", "Bonificação")
+    escolher_aria("Produto do item 2", "Ração Postura 25 kg")
+    time.sleep(0.8)
+    confere("nota-lancar: o quadro de totais apareceu", tem_na_tela("Compra:") or js("document.querySelector('[role=dialog]').innerText.includes('A pagar:')"))
+
+
+figura("notas-recebidas", "nb3dono", "/emporio/compras/notas", [
+    (1, "M.B('Bipar')", "o botao Bipar"),
+    (2, "M.B('Importar XML')", "o botao Importar XML"),
+    (3, "M.TH('Situação')", "a coluna Situação"),
+], hd=700, hc=900)
+
+figura("nota-lancar", "nb3dono", pagina_da_7001, [
+    (1, "document.querySelector('[role=dialog] [aria-label=\"Destino do item 1\"]')", "o destino de um item"),
+    (2, "M.B('Criar produto')", "o botao Criar produto de um item"),
+    (3, "Array.from(document.querySelectorAll('[role=dialog] div.rounded-lg')).find(d => d.innerText.includes('A pagar:') && d.innerText.includes('Compra:'))", "o quadro de totais"),
+    (4, "M.L('Pagamento')", "o campo Pagamento"),
+], estado=estado_nota_lancar, hd=1300, hc=2000)
+
+
+def estado_compra_bipar():
+    clicar("Bipar nota")
+    esperar(lambda: painel_aberto() and js("!!document.querySelector('[role=dialog] input')"), 40)
+    time.sleep(0.8)
+    preencher("Chave de acesso", " ".join(CHAVE_DA_7002[i:i + 4] for i in range(0, 44, 4)))
+    enviar_painel()
+    confere("compra-bipar: a compra apareceu com Receber agora", bool(esperar(lambda: js("!!(document.querySelector('[role=dialog]') && Array.from(document.querySelectorAll('[role=dialog] button')).find(b => b.innerText.trim() === 'Receber agora'))"), 40)))
+    time.sleep(0.5)
+
+
+figura("compra-bipar", "nb3vend", "/emporio/compras", [
+    (1, "M.L('Chave de acesso')", "o campo Chave de acesso"),
+    (2, "Array.from(document.querySelectorAll('[role=dialog] p')).find(p => p.innerText.startsWith('Nota nº')).parentElement", "o quadro da compra achada"),
+    (3, "Array.from(document.querySelectorAll('[role=dialog] button')).find(b => b.innerText.trim() === 'Receber agora')", "o botao Receber agora"),
+], estado=estado_compra_bipar, hd=700, hc=1000)
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).
