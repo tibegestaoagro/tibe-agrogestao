@@ -665,6 +665,14 @@ export const GROUPS: Group[] = [
 { "data": { "id": "cl...", "status": "pendente", "received_at": null, "items": [], "entries": [] }, "meta": {} }`,
       },
       {
+        method: "GET",
+        path: "/api/v1/emporio/purchases/by-invoice-key/:chave",
+        auth: "Sessão · emporio:read · perfil emporio · quem recebe compra na loja (o Caixa e o Financeiro não)",
+        description: "Acha a compra que a nota gerou, pela chave de acesso (normalizada como nas Notas recebidas). Devolve `nota` (`id`, `numero`, `serie`, `emitida_em`) e `compra` (a mesma de `GET /purchases/:id`), pendente, recebida ou cancelada. Só lê: quem recebe é `POST /purchases/:id/receive`. Todas as recusas levam o campo `chave`: 422 `CHAVE_INVALIDA`; 404 `NOTA_NAO_ENCONTRADA` (inclusive nota de outro tenant); 409 `NOTA_PENDENTE`, `NOTA_DESCARTADA` e `NOTA_SEM_COMPRA` (sem valor, itens nem fornecedor); 404 `NOTA_DE_OUTRA_LOJA` (a compra é de loja fora do vínculo do usuário).",
+        response: `200
+{ "data": { "nota": { "id": "cl...", "numero": 1234, "serie": 1, "emitida_em": "2026-11-10T13:30:00.000Z" }, "compra": { "id": "cl...", "status": "pendente", "received_at": null, "items": [], "entries": [] } }, "meta": {} }`,
+      },
+      {
         method: "POST",
         path: "/api/v1/emporio/purchases/:id/receive",
         auth: "Sessão · emporio:write · OWNER, ADMIN e OPERADOR",
@@ -2085,6 +2093,14 @@ export const GROUPS: Group[] = [
         description: "Uma nota recebida por inteiro: totais, itens (`quantity` e `unit_price` como número), duplicatas, quem importou e, se descartada, quem, quando e o motivo. Nunca devolve o XML. O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois: na dúvida, consulte a chave no portal da NF-e. Cada item traz `in_total` (false: o valor não compõe o total da nota) e, na pendente, `suggestion` (destino e ligação sugeridos pelo vínculo do fornecedor, pelo código de barras ou pelo CFOP); na lançada, `chosen` (o que ficou gravado). A lançada traz `launched_as` (compra, despesa ou compra_e_despesa) e `launch` (loja, quem lançou, a compra, as contas e `can_reopen`). Nota inexistente ou de outro tenant: 404.",
         response: `200
 { "data": { "id": "cl...", "number": 1234, "status": "pendente", "access_key": "35261111223344000155550010000012341123456786", "protocol": "135260000000001", "authorized_at": "2026-11-10T13:31:00.000Z", "items": [], "installments": [], "discarded_by": null, "discarded_at": null }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/received-invoices/by-key/:chave",
+        auth: "Sessão · emporio:read · Dono, Gerente geral e Financeiro",
+        description: "Acha a nota pela chave de acesso de 44 caracteres, bipada ou digitada (com espaços, pontos ou minúscula: o Tibé normaliza). Devolve só `id` e `status`, em qualquer situação; a tela abre a nota pelo `id`. Só lê: não grava nada nem entra no Histórico. Chave que não passa no dígito: 422 `CHAVE_INVALIDA` (campo `chave`). Chave que ninguém importou, ou de outro tenant: 404 `NOTA_NAO_ENCONTRADA`.",
+        response: `200
+{ "data": { "id": "cl...", "status": "pendente" }, "meta": {} }`,
       },
       {
         method: "POST",

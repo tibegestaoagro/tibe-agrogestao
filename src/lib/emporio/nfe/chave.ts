@@ -50,6 +50,23 @@ export function partesDaChave(chave: string): PartesDaChave {
   };
 }
 
+/**
+ * O que o leitor ou a digitação entrega vira a chave colada: sem espaço nem ponto e em maiúscula (o CNPJ
+ * alfanumérico pode vir em minúscula). Não confere nada: quem busca confere com `chaveValida`.
+ */
+export function normalizarChave(entrada: string): string {
+  return typeof entrada === "string" ? entrada.replace(/[\s.]/g, "").toUpperCase() : "";
+}
+
+/** O trecho da URL que chega à rota pode vir ainda codificado (`%20`): decodifica sem quebrar em `%` solto. */
+export function chaveDaUrl(parametro: string): string {
+  try {
+    return decodeURIComponent(parametro);
+  } catch {
+    return parametro;
+  }
+}
+
 /** Grupos de 4 separados por espaço, como a nota impressa mostra. */
 export function formatarChave(chave: string): string {
   return chave.replace(/(.{4})(?=.)/g, "$1 ");

@@ -218,6 +218,7 @@
     "test:m232": "tsx scripts/m232-emporio-nota-calculo-e-sugestoes.test.ts",
     "test:m233": "tsx scripts/m233-emporio-nota-lancar.test.ts",
     "test:m234": "tsx scripts/m234-emporio-nota-produto.test.ts",
+    "test:m235": "tsx scripts/m235-emporio-nota-bipar.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

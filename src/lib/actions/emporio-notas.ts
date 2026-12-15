@@ -4,7 +4,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { Prisma } from "@/generated/prisma/client";
 import { planejarApresentacao, planejarProdutoEmporio, type Ator, type PlanoDeApresentacao } from "@/lib/actions/emporio-catalogo";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir } from "@/lib/emporio/papel";
+import { exigir, recusarCaixa } from "@/lib/emporio/papel";
 import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
 import { diaIsoEmBrasilia, ehDataCalendario, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
 import { registrarNoHistorico } from "@/lib/emporio/historico";
@@ -12,14 +12,14 @@ import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { formatarDocumento } from "@/lib/contatos/cadastro";
 import { lerNfe } from "@/lib/emporio/nfe/ler-nfe";
-import { formatarChave } from "@/lib/emporio/nfe/chave";
+import { chaveValida, formatarChave, normalizarChave } from "@/lib/emporio/nfe/chave";
 import { registrarFalha } from "@/lib/rate-limit";
 import { destinoPeloCfop, type Destino } from "@/lib/emporio/nfe/destino";
 import { calcularLancamento, dividirParcelas } from "@/lib/emporio/nfe/lancamento";
-import { AbortarCompra, gravarCompraNaTx, planejarCompra, type CompraInput, type PlanoDeCompra } from "@/lib/actions/emporio-compras";
+import { AbortarCompra, gravarCompraNaTx, lerCompraAction, planejarCompra, type CompraInput, type CompraView, type PlanoDeCompra } from "@/lib/actions/emporio-compras";
 import { RecusaDespesa, gravarContaAvulsaNaTx, validarContaAvulsa, type CriarContaAvulsaInput } from "@/lib/actions/emporio-despesas";
 import { avisarAprovadores, type PedidoDePagamentoView } from "@/lib/emporio/pedido-pagamento";
-import { lojaVisivel } from "@/lib/actions/emporio-catalogo";
+import { lojaVisivel, lojasDoAtor } from "@/lib/actions/emporio-catalogo";
 import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
 import { reaisBr } from "@/lib/numero-br";
 
@@ -651,6 +651,69 @@ export async function lerNotaAction(db: TenantPrismaClient, ator: Ator, id: stri
   if (neg) return neg;
   const nota = await acharCompleta(db, id);
   return nota ? ok(await viewDe(db, nota)) : NAO_ACHADA();
+}
+
+// ---------------------------------------------------------------------------
+// Bipar a chave (Onda B3, §5.5): só leitura. Nada aqui grava, nem no Histórico: quem grava é o receber.
+// ---------------------------------------------------------------------------
+
+const CHAVE_RUIM = () => fail("CHAVE_INVALIDA", "Este código não é uma chave de NF-e.", 422, "chave");
+
+/** Acha a nota pela chave, em qualquer situação. Para quem cuida das notas recebidas. */
+export async function buscarNotaPelaChaveAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  chave: string,
+): Promise<ActionResult<{ id: string; status: SituacaoDaNota }>> {
+  const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
+  if (neg) return neg;
+  const accessKey = normalizarChave(chave);
+  if (!chaveValida(accessKey)) return CHAVE_RUIM();
+  const nota = await db.emporioReceivedInvoice.findFirst({ where: { access_key: accessKey }, select: { id: true, status: true } });
+  if (!nota) return fail("NOTA_NAO_ENCONTRADA", "Nenhuma nota com esta chave foi importada. Use Importar XML.", 404, "chave");
+  return ok({ id: nota.id, status: nota.status });
+}
+
+/**
+ * Acha a compra que a nota gerou, para quem recebe na loja. A nota que ainda não gerou compra recusa sem
+ * devolver valor, itens nem fornecedor: o corpo da recusa só tem a frase.
+ */
+export async function buscarCompraPelaChaveAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  chave: string,
+): Promise<ActionResult<{ nota: { id: string; numero: number; serie: number; emitida_em: string }; compra: CompraView }>> {
+  const foraDoCaixa = await recusarCaixa(db, ator, "receber compra");
+  if (foraDoCaixa) return foraDoCaixa;
+  const neg = await exigir(db, ator, "vendedor_da_loja", "receber compra");
+  if (neg) return neg;
+  const accessKey = normalizarChave(chave);
+  if (!chaveValida(accessKey)) return CHAVE_RUIM();
+
+  const nota = await db.emporioReceivedInvoice.findFirst({
+    where: { access_key: accessKey },
+    select: { id: true, number: true, series: true, issued_at: true, status: true, purchase_id: true },
+  });
+  if (!nota) return fail("NOTA_NAO_ENCONTRADA", "Nenhuma nota com esta chave chegou ao escritório.", 404, "chave");
+  if (nota.status === "pendente") return fail("NOTA_PENDENTE", "Esta nota ainda não foi lançada pelo escritório.", 409, "chave");
+  if (nota.status === "descartada") {
+    return fail("NOTA_DESCARTADA", "Esta nota foi descartada pelo escritório: ela não gera compra.", 409, "chave");
+  }
+  if (!nota.purchase_id) {
+    return fail("NOTA_SEM_COMPRA", "Esta nota foi lançada sem compra de mercadoria: não há o que receber.", 409, "chave");
+  }
+
+  const compra = await db.emporioPurchase.findFirst({ where: { id: nota.purchase_id }, select: { establishment_id: true } });
+  const visiveis = await lojasDoAtor(db, ator);
+  if (!compra || (visiveis && !visiveis.has(compra.establishment_id))) {
+    return fail("NOTA_DE_OUTRA_LOJA", "A compra desta nota é de outra loja.", 404, "chave");
+  }
+  const lida = await lerCompraAction(db, ator, nota.purchase_id);
+  if (!lida.ok) return lida;
+  return ok({
+    nota: { id: nota.id, numero: nota.number, serie: nota.series, emitida_em: isoOrNull(nota.issued_at) as string },
+    compra: lida.data,
+  });
 }
 
 const SO_PENDENTE = () => fail("NFE_SITUACAO", "Só uma nota pendente pode ser descartada.", 422);
