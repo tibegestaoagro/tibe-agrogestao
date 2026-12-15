@@ -250,9 +250,15 @@ async function main() {
     check("e nada foi gravado", (await P.emporioReceivedInvoice.findFirst({ where: { id: n10.id } })).status === "pendente" && (await P.emporioPurchase.count({ where: { operation_key: { startsWith: `nota-${n10.id}-` } } })) === 0 && (await P.emporioReceivedInvoiceEntry.count({ where: { invoice_id: n10.id } })) === 0);
     const r12 = await lancar(n6, { ...ok6, cost_center_id: "folha-que-nao-existe" });
     check("folha que não existe: campo cost_center_id", r12.ok === false && r12.field === "cost_center_id" && r12.code === "VALIDATION_ERROR", j(r12));
-    const raiz = await P.emporioCostCenter.findFirst({ where: { tenant_id: t.id, parent_id: null, type: "despesa" } });
-    const r13 = raiz ? await lancar(n6, { ...ok6, cost_center_id: raiz.id }) : null;
-    if (r13) check("centro com subcentros (não é folha): campo cost_center_id", r13.ok === false && r13.field === "cost_center_id", j(r13));
+    // O pai nasce aqui, com um filho: o teste não depende do plano de contas que o tenant ganhou.
+    const pai = await P.emporioCostCenter.create({ data: { tenant_id: t.id, code: 9001, name: "Pai M233", sort_order: 0, type: "despesa" } });
+    await P.emporioCostCenter.create({ data: { tenant_id: t.id, code: 9002, name: "Filho M233", sort_order: 0, type: "despesa", parent_id: pai.id } });
+    const r13 = await lancar(n6, { ...ok6, cost_center_id: pai.id });
+    check("centro com subcentros (não é folha): campo cost_center_id", r13.ok === false && r13.field === "cost_center_id" && r13.code === "NOT_A_LEAF", j(r13));
+    const nZero = await importar([{ codigo: "C-MZ", cfop: "1102", valor: 10000 }, { codigo: "C-DZ", cfop: "1653", valor: 0 }]);
+    const rZero = await lancar(nZero, { items: its([1, "mercadoria", pA], [2, "despesa"]), cost_center_id: "folha-que-nao-existe", payment: prazo(["2027-07-10", 100]) });
+    check("despesa que dá zero com folha que não existe: campo cost_center_id (a folha vale sem conta)", rZero.ok === false && rZero.field === "cost_center_id" && rZero.code === "VALIDATION_ERROR", j(rZero));
+    check("e a nota segue pendente", (await P.emporioReceivedInvoice.findFirst({ where: { id: nZero.id } })).status === "pendente");
     await P.emporioSupplier.update({ where: { id: n6.supplier.id }, data: { kind: "propriedade" } });
     const r14 = await lancar(n6, ok6);
     await P.emporioSupplier.update({ where: { id: n6.supplier.id }, data: { kind: "externo" } });

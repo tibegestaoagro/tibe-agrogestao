@@ -182,6 +182,7 @@ export const ACOES_DO_HISTORICO = {
   "nota.importar_assinatura_nao_oficial": "Importou uma nota recebida aceitando a assinatura não oficial",
   "nota.descartar": "Descartou uma nota recebida",
   "nota.lancar": "Lançou uma nota recebida",
+  "nota.criar_produto": "Criou um produto pela nota recebida",
   "nota.voltar_pendente": "Voltou uma nota recebida para pendente",
   "nota.recusada_certificado": "Recusou uma nota pelo certificado de quem a emitiu",
   "franqueado.cadastrar": "Cadastrou um franqueado",

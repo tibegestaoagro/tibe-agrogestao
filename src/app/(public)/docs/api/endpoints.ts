@@ -2113,6 +2113,15 @@ export const GROUPS: Group[] = [
 { "data": { "id": "cl...", "status": "lancada", "launched_as": "compra", "items": [{ "item_number": 1, "in_total": true, "suggestion": null, "chosen": { "destination": "mercadoria", "product": { "id": "cl...", "name": "Etiqueta" }, "presentation": null, "cost_center": null } }], "launch": { "establishment": { "id": "cl...", "name": "Loja Centro" }, "launched_at": "2026-12-14T12:00:00.000Z", "launched_by": { "id": "cl...", "name": "Dono" }, "purchase": { "id": "cl...", "total": 1500.5, "received_at": "2026-12-14T12:00:00.000Z", "canceled_at": null }, "entries": [{ "id": "cl...", "description": "Compra de mercadorias", "amount": 1500.5, "due_date": "2027-01-14T00:00:00.000Z", "status": "pending" }], "can_reopen": false } }, "meta": {} }`,
       },
       {
+        method: "POST",
+        path: "/api/v1/emporio/received-invoices/:id/products",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Cria o produto (e, se vier `presentation`, a embalagem) de dentro de uma nota `pendente`, numa transação só: se a embalagem for recusada, o produto não fica criado. Quem lança a nota cria, sem a chave `cadastrar_produto`; fora da nota, `POST /api/v1/emporio/products` segue exigindo a chave. As regras são as do cadastro de produto e de embalagem; a recusa da embalagem vem com o campo prefixado (`presentation.name`, `presentation.base_qty`, `presentation.barcode`). Nota que não está pendente: 422 `NFE_SITUACAO`. Nota de outro tenant: 404. Entra no Histórico como `produto.criar`, `apresentacao.criar` e `nota.criar_produto` (ligada à nota).",
+        request: `{ "name": "Ração Premium 15 kg", "category_id": "cl...", "base_unit": "unidade", "content_qty": null, "content_unit": null, "presentation": { "name": "Caixa com 4", "base_qty": 4, "barcode": "7891234567895" } }`,
+        response: `201
+{ "data": { "product": { "id": "cl...", "name": "Ração Premium 15 kg", "base_unit": "unidade" }, "presentation": { "id": "cl...", "name": "Caixa com 4", "base_qty": 4 } }, "meta": {} }`,
+      },
+      {
         method: "GET",
         path: "/api/v1/emporio/bank-accounts/:id/statement-lines",
         auth: "Sessão · emporio:read · Dono, Gerente geral e Financeiro",

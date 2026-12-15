@@ -1033,6 +1033,17 @@ export type CriarProdutoEmporioInput = {
   reference_cost?: number | null;
 };
 
+/**
+ * O produto validado e pronto para gravar: `gravar` roda dentro da transação de quem chama e devolve o id do
+ * produto do Empório; `recusaDeUnico` diz qual recusa vale quando a gravação bate numa chave única.
+ */
+export type PlanoDeProduto = {
+  nome: string;
+  baseUnit: string;
+  gravar: (tx: TenantTransactionClient) => Promise<string>;
+  recusaDeUnico: (db: TenantPrismaClient) => Promise<ActionResult<never>>;
+};
+
 export async function criarProdutoEmporioAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -1040,6 +1051,24 @@ export async function criarProdutoEmporioAction(
 ): Promise<ActionResult<EmporioProductDetail>> {
   const neg = await exigir(db, ator, "chave:cadastrar_produto", "cadastrar produto");
   if (neg) return neg;
+  const plano = await planejarProdutoEmporio(db, ator, input);
+  if (!plano.ok) return plano;
+  let novoId: string;
+  try {
+    novoId = await db.$transaction((tx) => plano.data.gravar(tx as unknown as TenantTransactionClient));
+  } catch (err) {
+    if (ehErroUnico(err)) return plano.data.recusaDeUnico(db);
+    throw err;
+  }
+  return lerProdutoEmporioAction(db, ator, novoId);
+}
+
+/** O núcleo da criação do produto, sem permissão: as validações de sempre e a gravação, por quem já checou o acesso. */
+export async function planejarProdutoEmporio(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: CriarProdutoEmporioInput,
+): Promise<ActionResult<PlanoDeProduto>> {
   if (!isBaseUnit(input.base_unit)) {
     return fail(
       "VALIDATION_ERROR",
@@ -1076,7 +1105,7 @@ export async function criarProdutoEmporioAction(
   };
 
   /** Saca e fardo nascem com a fechada que vale 1, na mesma transação. */
-  const fechadaAutomatica = async (tx: Pick<TenantPrismaClient, "productPresentation">, emporioProductId: string) => {
+  const fechadaAutomatica = async (tx: Pick<TenantTransactionClient, "productPresentation">, emporioProductId: string) => {
     if ((baseUnit !== "saca" && baseUnit !== "fardo") || conteudoQty == null || conteudoUnit == null) return;
     await tx.productPresentation.create({
       data: scoped({
@@ -1090,8 +1119,6 @@ export async function criarProdutoEmporioAction(
     });
   };
 
-  let novoId: string;
-
   if (input.product_id) {
     const produto = await db.product.findFirst({ where: { id: input.product_id }, include: { emporio: true } });
     if (!produto) return NAO_ACHADO("Produto");
@@ -1101,8 +1128,10 @@ export async function criarProdutoEmporioAction(
     if (produto.archived_at) {
       return fail("VALIDATION_ERROR", "Esse produto está arquivado.", 422, "product_id");
     }
-    try {
-      novoId = await db.$transaction(async (tx) => {
+    return ok({
+      nome: produto.name,
+      baseUnit,
+      gravar: async (tx) => {
         if (input.brand !== undefined) {
           await tx.product.update({ where: { id: produto.id }, data: { brand: aparar(input.brand) } });
         }
@@ -1123,14 +1152,12 @@ export async function criarProdutoEmporioAction(
           summary: `Colocou o produto ${produto.name} no Empório`,
         });
         return ep.id;
-      });
-    } catch (err) {
-      if (ehErroUnico(err)) {
-        if (codigo && (await codigoRepetido(db, codigo, null))) return recusaCodigo(codigo);
+      },
+      recusaDeUnico: async (conn) => {
+        if (codigo && (await codigoRepetido(conn, codigo, null))) return recusaCodigo(codigo);
         return fail("ALREADY_IN_EMPORIO", "Esse produto já está no Empório.", 409);
-      }
-      throw err;
-    }
+      },
+    });
   } else {
     const nome = String(input.name ?? "").trim();
     if (!nome) return fail("VALIDATION_ERROR", "Informe o nome do produto.", 422, "name");
@@ -1141,8 +1168,10 @@ export async function criarProdutoEmporioAction(
     const igual = await db.product.findFirst({ where: { name: { equals: nome, mode: "insensitive" } } });
     if (igual) return fail("DUPLICATE_NAME", mensagemProdutoRepetido(igual.name), 409, "name");
 
-    try {
-      novoId = await db.$transaction(async (tx) => {
+    return ok({
+      nome,
+      baseUnit,
+      gravar: async (tx) => {
         const produto = await tx.product.create({
           data: scoped({
             name: nome,
@@ -1168,17 +1197,13 @@ export async function criarProdutoEmporioAction(
           summary: `Cadastrou o produto ${nome}`,
         });
         return ep.id;
-      });
-    } catch (err) {
-      if (ehErroUnico(err)) {
-        if (codigo && (await codigoRepetido(db, codigo, null))) return recusaCodigo(codigo);
+      },
+      recusaDeUnico: async (conn) => {
+        if (codigo && (await codigoRepetido(conn, codigo, null))) return recusaCodigo(codigo);
         return fail("DUPLICATE_NAME", mensagemProdutoRepetido(nome), 409, "name");
-      }
-      throw err;
-    }
+      },
+    });
   }
-
-  return lerProdutoEmporioAction(db, ator, novoId);
 }
 
 function mensagemProdutoRepetido(nome: string): string {
@@ -1538,7 +1563,44 @@ export async function criarApresentacaoAction(
   if (neg) return neg;
   const p = await db.emporioProduct.findFirst({ where: { id: emporio_product_id } });
   if (!p) return NAO_ACHADO("Produto");
+  const nomeProduto = (await db.product.findFirst({ where: { id: p.product_id }, select: { name: true } }))?.name;
 
+  const plano = await planejarApresentacao(ator, p, nomeProduto ?? null, input);
+  if (!plano.ok) return plano;
+  const igual = await db.productPresentation.findFirst({
+    where: { emporio_product_id, name: { equals: plano.data.nome, mode: "insensitive" } },
+  });
+  if (igual) return fail("DUPLICATE_NAME", `Esse produto já tem a apresentação "${igual.name}".`, 409, "name");
+
+  try {
+    const r = await runSerializableTenantTransaction(db, (tx) => plano.data.gravar(tx, emporio_product_id));
+    if (r.conflito !== undefined) return recusaCodigoEmUso(r.conflito);
+    return ok(viewApresentacao(r.criada, p.content_qty));
+  } catch (err) {
+    if (ehErroUnico(err)) return fail("DUPLICATE_NAME", `Esse produto já tem a apresentação "${plano.data.nome}".`, 409, "name");
+    throw err;
+  }
+}
+
+export type PlanoDeApresentacao = {
+  nome: string;
+  /** `criada` ou, quando o código de barras já é de outra apresentação ativa, `conflito` (quem o tem). */
+  gravar: (
+    tx: TenantTransactionClient,
+    emporioProductId: string,
+  ) => Promise<{ conflito: string; criada?: undefined } | { criada: ProdutoRow["presentations"][number]; conflito?: undefined }>;
+};
+
+/**
+ * O núcleo da criação da apresentação, sem permissão: valida contra o produto dado (que pode ainda não existir
+ * no banco, por isso recebe os dados dele) e devolve a gravação para rodar na transação de quem chama.
+ */
+export async function planejarApresentacao(
+  ator: Ator,
+  p: { base_unit: string; content_qty: unknown; content_unit: string | null; archived_at: Date | null },
+  nomeProduto: string | null,
+  input: ApresentacaoInput,
+): Promise<ActionResult<PlanoDeApresentacao>> {
   const nome = String(input.name ?? "").trim();
   if (!nome) return fail("VALIDATION_ERROR", "Informe o nome da apresentação.", 422, "name");
   const rmarca = recusaMarca(input.purchase_only, "purchase_only");
@@ -1549,14 +1611,9 @@ export async function criarApresentacaoAction(
   if (!cb.ok) return cb.resposta;
   const codigo = cb.codigo ?? null;
 
-  const igual = await db.productPresentation.findFirst({
-    where: { emporio_product_id, name: { equals: nome, mode: "insensitive" } },
-  });
-  if (igual) return fail("DUPLICATE_NAME", `Esse produto já tem a apresentação "${igual.name}".`, 409, "name");
-
-  try {
-    const nomeProduto = (await db.product.findFirst({ where: { id: p.product_id }, select: { name: true } }))?.name;
-    const r = await runSerializableTenantTransaction(db, async (tx) => {
+  return ok({
+    nome,
+    gravar: async (tx, emporio_product_id) => {
       if (codigo && !p.archived_at) {
         const dono = await donoDoCodigo(tx, codigo);
         if (dono) return { conflito: dono };
@@ -1581,13 +1638,8 @@ export async function criarApresentacaoAction(
         changes: codigo ? diferencas({ barcode: null }, { barcode: codigo }, ROTULOS_APRESENTACAO) : undefined,
       });
       return { criada };
-    });
-    if (r.conflito !== undefined) return recusaCodigoEmUso(r.conflito);
-    return ok(viewApresentacao(r.criada, p.content_qty));
-  } catch (err) {
-    if (ehErroUnico(err)) return fail("DUPLICATE_NAME", `Esse produto já tem a apresentação "${nome}".`, 409, "name");
-    throw err;
-  }
+    },
+  });
 }
 
 export async function editarApresentacaoAction(

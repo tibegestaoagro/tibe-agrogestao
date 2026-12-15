@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { Prisma } from "@/generated/prisma/client";
-import type { Ator } from "@/lib/actions/emporio-catalogo";
+import { planejarApresentacao, planejarProdutoEmporio, type Ator, type PlanoDeApresentacao } from "@/lib/actions/emporio-catalogo";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir } from "@/lib/emporio/papel";
 import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
@@ -1015,6 +1015,115 @@ export async function lancarNotaAction(
   }
   const nova = await acharCompleta(db, nota.id);
   return nova ? ok(await viewDe(db, nova)) : NAO_ACHADA();
+}
+
+// ---------------------------------------------------------------------------
+// Criar o produto de dentro da nota (Q501): quem lança a nota não precisa da chave `cadastrar_produto`.
+// ---------------------------------------------------------------------------
+
+export type ProdutoPelaNotaInput = {
+  name?: string;
+  category_id?: string;
+  base_unit?: string;
+  content_qty?: number | null;
+  content_unit?: string | null;
+  presentation?: { name?: string; base_qty?: number; barcode?: string | null } | null;
+};
+
+export type ProdutoPelaNotaView = {
+  product: { id: string; name: string; base_unit: string };
+  presentation: { id: string; name: string; base_qty: number } | null;
+};
+
+/** A recusa da embalagem leva o campo com o prefixo `presentation.`, para a tela pôr no campo certo. */
+function daEmbalagem<T>(r: ActionResult<T>): ActionResult<never> | null {
+  if (r.ok) return null;
+  return { ...r, field: r.field ? `presentation.${r.field}` : "presentation" } as ActionResult<never>;
+}
+
+export async function criarProdutoPelaNotaAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  notaId: string,
+  input: ProdutoPelaNotaInput,
+): Promise<ActionResult<ProdutoPelaNotaView>> {
+  const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
+  if (neg) return neg;
+
+  const nota = await db.emporioReceivedInvoice.findFirst({
+    where: { id: typeof notaId === "string" ? notaId : "" },
+    select: { id: true, status: true, number: true, access_key: true, supplier: { select: { name: true } } },
+  });
+  if (!nota) return NAO_ACHADA();
+  if (nota.status !== "pendente") return fail("NFE_SITUACAO", "Só uma nota pendente pode ser lançada.", 422);
+
+  const plano = await planejarProdutoEmporio(db, ator, {
+    name: input?.name,
+    category_id: input?.category_id,
+    base_unit: input?.base_unit,
+    content_qty: input?.content_qty,
+    content_unit: input?.content_unit,
+  });
+  if (!plano.ok) return plano;
+
+  // O produto nasce sem conteúdo próprio de embalagem: a embalagem é validada contra o que ele vai ser.
+  const pedida = input?.presentation ?? null;
+  let planoEmb: PlanoDeApresentacao | null = null;
+  if (pedida) {
+    const conteudoQty = input.content_qty ?? null;
+    const r = await planejarApresentacao(
+      ator,
+      {
+        base_unit: plano.data.baseUnit,
+        content_qty: conteudoQty,
+        content_unit: conteudoQty == null ? null : (input.content_unit ?? null),
+        archived_at: null,
+      },
+      plano.data.nome,
+      { name: pedida.name, base_qty: pedida.base_qty, barcode: pedida.barcode },
+    );
+    const recusa = daEmbalagem(r);
+    if (recusa) return recusa;
+    planoEmb = (r as { ok: true; data: PlanoDeApresentacao }).data;
+  }
+
+  try {
+    return await runSerializableTenantTransaction(db, async (tx) => {
+      // Só cria quem ainda está pendente: a nota lançada ou descartada no meio do caminho desfaz tudo.
+      const ainda = await tx.emporioReceivedInvoice.findFirst({ where: { id: nota.id, status: "pendente" }, select: { id: true } });
+      if (!ainda) throw new RecusaDaNota(fail("NFE_SITUACAO", "Só uma nota pendente pode ser lançada.", 422));
+      const produtoId = await plano.data.gravar(tx);
+      let embalagem: ProdutoPelaNotaView["presentation"] = null;
+      if (planoEmb) {
+        const g = await planoEmb.gravar(tx, produtoId);
+        if (g.conflito !== undefined) {
+          throw new RecusaDaNota(fail("BARCODE_IN_USE", `Este código já está em ${g.conflito}.`, 409, "presentation.barcode"));
+        }
+        embalagem = { id: g.criada.id, name: g.criada.name, base_qty: n(g.criada.base_qty) };
+      }
+      // Quem cria sem a chave `cadastrar_produto` fica rastreável pela nota (Q501).
+      await registrarNoHistorico(tx, ator, {
+        action: "nota.criar_produto",
+        target_type: "nota",
+        target_id: nota.id,
+        summary: `Criou o produto ${plano.data.nome}${embalagem ? ` (e a embalagem ${embalagem.name})` : ""} pela NF ${nota.number} de ${nota.supplier.name} (chave ${formatarChave(nota.access_key)})`,
+      });
+      return ok({ product: { id: produtoId, name: plano.data.nome, base_unit: plano.data.baseUnit }, presentation: embalagem });
+    });
+  } catch (err) {
+    if (err instanceof RecusaDaNota) return err.recusa;
+    if (ehUnico(err)) {
+      // Quem bateu na chave única: o produto (nome ou código) ou a embalagem (nome igual a "Saca 10 kg" automática).
+      const doProduto = await plano.data.recusaDeUnico(db);
+      if (!doProduto.ok && doProduto.field === "name" && planoEmb) {
+        const jaTem = await db.emporioProduct.findFirst({ where: { product: { name: { equals: plano.data.nome, mode: "insensitive" } } }, select: { id: true } });
+        if (!jaTem) return fail("DUPLICATE_NAME", `Esse produto já tem a apresentação "${planoEmb.nome}".`, 409, "presentation.name");
+      }
+      return doProduto;
+    }
+    if (isSerializableConflict(err)) return fail("NFE_CONFLITO", "Outra operação estava em andamento nesta nota. Tente de novo.", 409);
+    throw err;
+  }
 }
 
 /** O hash do arquivo fica fora do `include` da view (que nunca leva o XML nem o hash). */
