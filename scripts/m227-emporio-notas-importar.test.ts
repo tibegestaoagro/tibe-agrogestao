@@ -202,7 +202,7 @@ async function main() {
     check("fornecedor novo: externo, pj, com o CNPJ, a IE e o endereço da nota", forn.length === 1 && forn[0].kind === "externo" && forn[0].person_kind === "pj" && forn[0].state_registration === "123456789" && forn[0].address_street === "Rua Inventada" && forn[0].address_state === "SP", j(forn));
     check("a nota aponta para esse fornecedor", n1?.supplier?.id === forn[0]?.id && n1.emitter_document === EMIT);
     const hist = (await P.emporioAuditLog.findMany({ where: { tenant_id: t.id, target_id: n1?.id } })) as Dado[];
-    check("histórico nota.importar com a chave e o arquivo curto", hist.some((h) => h.action === "nota.importar" && h.summary.includes(`NF 1001 de Fornecedor Ficticio Ltda`) && h.summary.replace(/ /g, "").includes(n1.access_key) && /arquivo [0-9a-f]{12}\)/.test(h.summary)), j(hist.map((h) => h.summary)));
+    check("histórico nota.importar com a chave e o SHA-256 inteiro", hist.some((h) => h.action === "nota.importar" && h.summary.includes(`NF 1001 de Fornecedor Ficticio Ltda`) && h.summary.replace(/ /g, "").includes(n1.access_key) && /arquivo [0-9a-f]{64}\)/.test(h.summary)), j(hist.map((h) => h.summary)));
     check("histórico fornecedor.cadastrar pela nota", (await P.emporioAuditLog.count({ where: { tenant_id: t.id, action: "fornecedor.cadastrar", summary: "Cadastrou o fornecedor Fornecedor Ficticio Ltda pela nota 1001" } })) === 1);
     const depois = await contar();
     check("nenhuma compra, movimento de estoque nem lançamento nova", j(antes) === j(depois), j({ antes, depois }));
@@ -269,13 +269,13 @@ async function main() {
     const histAntes = await P.emporioAuditLog.count({ where: { tenant_id: t.id } });
     const rCert = await importar(tk.dono, nota(1007, {}, pki.foraDoPacote));
     check("certificado de autoridade fora do pacote: 422 NFE_ASSINATURA_NAO_OFICIAL em file, com emissor e pode_aceitar", erroDe(rCert, 422, "NFE_ASSINATURA_NAO_OFICIAL", "file") && rCert.corpo.error.details?.pode_aceitar === true && String(rCert.corpo.error.details?.emissor).includes("EMPRESA DE TESTE fora"), j(rCert.corpo));
-    check("a recusa pela cadeia não grava nada no histórico (o aceite é que grava)", (await P.emporioAuditLog.count({ where: { tenant_id: t.id } })) === histAntes);
+    check("a recusa pela cadeia grava uma única linha nota.recusada_certificado no histórico", (await P.emporioAuditLog.count({ where: { tenant_id: t.id } })) === histAntes + 1 && (await P.emporioAuditLog.count({ where: { tenant_id: t.id, action: "nota.recusada_certificado" } })) >= 1);
     const boa = nota(1008);
     const adulterada = boa.replace("<vProd>100.00</vProd>", "<vProd>1.00</vProd>");
     const histMeio = await P.emporioAuditLog.count({ where: { tenant_id: t.id } });
     const rAss = await importar(tk.dono, adulterada);
     check("nota alterada: 422 NFE_ASSINATURA", adulterada !== boa && erroDe(rAss, 422, "NFE_ASSINATURA", "file"), j(rAss.corpo));
-    check("a assinatura recusada não grava nada no histórico", (await P.emporioAuditLog.count({ where: { tenant_id: t.id } })) === histMeio && histMeio === histAntes);
+    check("a assinatura recusada não grava nada no histórico", (await P.emporioAuditLog.count({ where: { tenant_id: t.id } })) === histMeio && histMeio === histAntes + 1);
     check("nenhuma das duas virou nota", (await P.emporioReceivedInvoice.count({ where: { tenant_id: t.id, number: { in: [1007, 1008] } } })) === 0);
 
     // ------------------------------------------------------------------ 8

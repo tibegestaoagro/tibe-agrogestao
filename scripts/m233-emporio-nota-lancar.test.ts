@@ -436,6 +436,50 @@ async function main() {
     check("com tudo cancelado, volta", v3c.ok === true && v3c.data.status === "pendente", j(v3c));
     const v0 = (await notas.voltarNotaParaPendenteAction(db, ator, n6.id)) as Dado;
     check("nota pendente não volta (NFE_SITUACAO)", v0.ok === false && v0.code === "NFE_SITUACAO");
+
+    // 15 ------------------------------------------------------------------------------------------------------
+    console.log("\nFech. despesa à vista com a data da compra em período fechado: a recusa vai para purchased_at");
+    const M = await import("@/lib/emporio/mes");
+    const atual = M.mesAtualEmBrasilia();
+    const mesPassado = M.textoDoMes(M.somarMeses(atual, -1));
+    const ultimoDia = new Date(Date.UTC(atual.ano, atual.mes - 1, 0)).getUTCDate();
+    const nFech = await importar([{ codigo: "C-D15", cfop: "1653", valor: 5000 }]);
+    await P.emporioPeriodClose.create({ data: { tenant_id: t.id, company_id: empresa.id, month: mesPassado, kind: "financeiro", closed_at: new Date(), snapshot: {} } });
+    const lFech = await lancar(nFech, {
+      purchased_at: dia(`${mesPassado}-${String(ultimoDia).padStart(2, "0")}`),
+      items: its([1, "despesa"]),
+      cost_center_id: centro,
+      payment: { kind: "a_vista" as const, paid_from: { bank_account_id: conta.id } },
+      confirmar_saldo_negativo: true,
+    });
+    check("PERIODO_FECHADO embaixo de Data da compra (purchased_at)", lFech.ok === false && lFech.code === "PERIODO_FECHADO" && lFech.field === "purchased_at", j(lFech));
+    check("e a nota segue pendente, sem conta", (await gravado(nFech)).pendente && (await gravado(nFech)).ligacoes === 0);
+
+    // 16 ------------------------------------------------------------------------------------------------------
+    console.log("\nArq. nota de fornecedor arquivado: a recusa diz o que fazer, antes de qualquer outra");
+    const nArq = await importar([{ codigo: "C-M16", cfop: "1102", valor: 6000 }]);
+    const ativo16 = ((await notas.lerNotaAction(db, ator, nArq.id)) as Dado).data?.supplier?.archived;
+    await P.emporioSupplier.update({ where: { id: nArq.supplier.id }, data: { archived_at: new Date() } });
+    const contagem16 = async () => ({
+      compras: await P.emporioPurchase.count({ where: { tenant_id: t.id } }),
+      contas: await P.financialEntry.count({ where: { tenant_id: t.id } }),
+      estoque: await P.stockMovement.count({ where: { tenant_id: t.id } }),
+      ligacoes: await P.emporioReceivedInvoiceEntry.count({ where: { tenant_id: t.id } }),
+    });
+    const antes16 = await contagem16();
+    const lArq = await lancar(nArq, { items: its([1, "mercadoria", pA]), payment: prazo([hojeEmBrasilia(), 60]) });
+    check(
+      "422 FORNECEDOR_ARQUIVADO, sem field, com a frase exata",
+      lArq.ok === false && lArq.code === "FORNECEDOR_ARQUIVADO" && lArq.status === 422 && lArq.field === undefined &&
+        lArq.message === "O fornecedor Fornecedor Ficticio M233 Ltda está arquivado: desarquive em Fornecedores para lançar esta nota.",
+      j(lArq),
+    );
+    const lSemLoja = (await notas.lancarNotaAction(db, ator, nArq.id, { items: [] } as Dado)) as Dado;
+    check("vem antes das outras conferências (sem loja, a recusa é a do fornecedor)", lSemLoja.ok === false && lSemLoja.code === "FORNECEDOR_ARQUIVADO", j(lSemLoja));
+    check("nenhuma compra, conta, movimento de estoque nem vínculo nasceu", j(await contagem16()) === j(antes16), j({ antes16, depois: await contagem16() }));
+    const vArq = (await notas.lerNotaAction(db, ator, nArq.id)) as Dado;
+    check("a view da nota traz supplier.archived true", vArq.ok === true && vArq.data.supplier.archived === true, j(vArq.data?.supplier));
+    check("e antes de arquivar a view dizia archived false", ativo16 === false, j(ativo16));
   } finally {
     try {
       const { resetLoginRateLimit } = await import("@/lib/rate-limit");

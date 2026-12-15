@@ -225,13 +225,15 @@ export function conferirCertificado(
   if (cadeias.length === 0) {
     // Quem assinou é o TITULAR do certificado (o CN do subject; sem CN, o subject inteiro em uma linha), não a AC.
     const emissor = cortar(/^CN=(.+)$/m.exec(folha.subject)?.[1].trim() || folha.subject.split("\n").join(", "));
+    // A autoridade é quem emitiu o certificado da folha (o CN do issuer; sem CN, o issuer inteiro em uma linha).
+    const autoridade = cortar(/^CN=(.+)$/m.exec(folha.issuer)?.[1].trim() || folha.issuer.split("\n").join(", "));
     if (aceitarNaoOficial) return ok({ emissor, oficial: false });
     return fail(
       "NFE_ASSINATURA_NAO_OFICIAL",
       `Este XML não traz a assinatura original do fornecedor: foi assinado por ${emissor}, que não é da ICP-Brasil. Peça o XML ao fornecedor.`,
       422,
       "file",
-      { emissor, pode_aceitar: true },
+      { emissor, autoridade, pode_aceitar: true },
     );
   }
 

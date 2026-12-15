@@ -50,6 +50,13 @@ async function main() {
       if (!r.ok) assert.equal(r.field, field);
     }
     assert.equal(await a.db.financialEntry.count(), 0, "recusas não criam obrigação");
+    const arquivado = await a.db.emporioSupplier.create({ data: scoped({ name: "Fornecedor arquivado", kind: "externo", archived_at: new Date() }) });
+    const comArquivado = await criar({ emporio_supplier_id: arquivado.id, emporio_other_name: undefined });
+    assert.ok(!comArquivado.ok && comArquivado.code === "VALIDATION_ERROR" && comArquivado.status === 422 && comArquivado.field === "emporio_supplier_id");
+    assert.equal(!comArquivado.ok && comArquivado.message, "Esse fornecedor está arquivado: desarquive em Fornecedores.");
+    const inexistente = await criar({ emporio_supplier_id: "id-que-nao-existe", emporio_other_name: undefined });
+    assert.ok(!inexistente.ok && inexistente.status === 404 && inexistente.field === "emporio_supplier_id", "fornecedor inexistente segue 404");
+    assert.equal(await a.db.financialEntry.count(), 0, "as recusas do fornecedor não criam obrigação");
     const foraDaLoja = await actions.criarContaAvulsaAction(a.db, atorGestor, { emporio_other_name: "Fornecedor de teste", cost_center_id: centroA, establishment_id: loja2.id, description: "Fora", amount: 10, due_date: new Date(), status: "pending" });
     assert.ok(!foraDaLoja.ok && foraDaLoja.field === "establishment_id");
     const outraGaveta = await criar({ status: "paid", paid_at: new Date(), from: { establishment_id: loja2.id } });

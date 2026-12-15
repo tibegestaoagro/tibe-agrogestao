@@ -4117,8 +4117,12 @@ export async function validarContaAvulsa(
   if (input.emporio_other_name != null && (!otherName || otherName.length > 200 || supplierId)) {
     return fail("VALIDATION_ERROR", "Informe o nome de Outros, sem escolher fornecedor.", 422, "emporio_other_name");
   }
-  if (supplierId && !(await db.emporioSupplier.findFirst({ where: { id: supplierId, archived_at: null }, select: { id: true } }))) {
-    return NAO_ACHADO("Fornecedor", "emporio_supplier_id");
+  if (supplierId) {
+    const fornecedor = await db.emporioSupplier.findFirst({ where: { id: supplierId }, select: { archived_at: true } });
+    if (!fornecedor) return NAO_ACHADO("Fornecedor", "emporio_supplier_id");
+    if (fornecedor.archived_at) {
+      return fail("VALIDATION_ERROR", "Esse fornecedor está arquivado: desarquive em Fornecedores.", 422, "emporio_supplier_id");
+    }
   }
   const centroId = idOuNulo(input.cost_center_id);
   if (!centroId) return fail("VALIDATION_ERROR", "Escolha o centro de custo.", 422, "cost_center_id");

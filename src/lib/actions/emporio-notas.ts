@@ -37,7 +37,7 @@ export type NotaResumoView = {
   number: number;
   series: number;
   issued_at: string;
-  supplier: { id: string; name: string };
+  supplier: { id: string; name: string; archived: boolean };
   emitter_document: string;
   company: { id: string; name: string };
   total_invoice: number;
@@ -138,13 +138,12 @@ class RecusaDaNota extends Error {
 }
 
 const ehUnico = (e: unknown) => (e as { code?: unknown })?.code === "P2002";
-const curto = (sha256: string) => sha256.slice(0, 12);
 const reais = (centavos: number) => (centavos / 100).toFixed(2);
 const diaBr = (iso: string) => iso.split("-").reverse().join("/");
 const ROTULO_DA_SITUACAO: Record<string, string> = { pendente: "Pendente", lancada: "Lançada", descartada: "Descartada" };
 
 const DENTRO_DA_NOTA = {
-  supplier: { select: { id: true, name: true } },
+  supplier: { select: { id: true, name: true, archived_at: true } },
   company: { select: { id: true, name: true } },
   imported_by: { select: { id: true, name: true } },
   discarded_by: { select: { id: true, name: true } },
@@ -166,7 +165,7 @@ type NotaDaLista = Prisma.EmporioReceivedInvoiceGetPayload<{
     id: true; number: true; series: true; issued_at: true; emitter_document: true; total_invoice: true;
     status: true; discard_reason: true; created_at: true; signature_official: true; signature_issuer: true;
     signature_accepted_by: { select: { id: true; name: true } };
-    supplier: { select: { id: true; name: true } }; company: { select: { id: true; name: true } };
+    supplier: { select: { id: true; name: true; archived_at: true } }; company: { select: { id: true; name: true } };
     items: { select: { destination: true } };
   };
 }>;
@@ -175,7 +174,7 @@ const SELECT_DA_LISTA = {
   id: true, number: true, series: true, issued_at: true, emitter_document: true, total_invoice: true,
   status: true, discard_reason: true, created_at: true, signature_official: true, signature_issuer: true,
   signature_accepted_by: { select: { id: true, name: true } },
-  supplier: { select: { id: true, name: true } },
+  supplier: { select: { id: true, name: true, archived_at: true } },
   company: { select: { id: true, name: true } },
   items: { select: { destination: true } },
 } as const;
@@ -224,7 +223,7 @@ function viewResumo(x: NotaDaLista): NotaResumoView {
     number: x.number,
     series: x.series,
     issued_at: isoOrNull(x.issued_at) as string,
-    supplier: x.supplier,
+    supplier: { id: x.supplier.id, name: x.supplier.name, archived: x.supplier.archived_at !== null },
     emitter_document: x.emitter_document,
     company: x.company,
     total_invoice: n(x.total_invoice),
@@ -444,14 +443,13 @@ export async function importarNotaAction(
   const sha256 = createHash("sha256").update(conteudo, "utf8").digest("hex");
 
   if (!lido.ok) {
-    if (lido.code === "NFE_CERTIFICADO") {
-      const emissor = typeof lido.details?.emissor === "string" ? lido.details.emissor : "desconhecido";
+    if (lido.code === "NFE_CERTIFICADO" || lido.code === "NFE_ASSINATURA_NAO_OFICIAL") {
+      const frase =
+        lido.code === "NFE_ASSINATURA_NAO_OFICIAL"
+          ? `Recusou uma NF assinada fora da ICP-Brasil (titular ${String(lido.details?.emissor ?? "desconhecido")}, autoridade ${String(lido.details?.autoridade ?? "desconhecida")}, arquivo ${sha256})`
+          : `Recusou uma NF pelo certificado de quem a emitiu (certificado ilegível, arquivo ${sha256})`;
       await db.$transaction(async (tx) => {
-        await registrarNoHistorico(tx, ator, {
-          action: "nota.recusada_certificado",
-          target_type: "nota",
-          summary: `Recusou uma NF pelo certificado de quem a emitiu (emissor ${emissor}, arquivo ${curto(sha256)})`,
-        });
+        await registrarNoHistorico(tx, ator, { action: "nota.recusada_certificado", target_type: "nota", summary: frase });
       });
     }
     return lido;
@@ -572,8 +570,8 @@ export async function importarNotaAction(
         target_type: "nota",
         target_id: nota.id,
         summary: nfe.assinatura_oficial
-          ? `Importou a NF ${nfe.numero} de ${fornecedor.name} (chave ${formatarChave(nfe.chave)}, arquivo ${curto(sha256)})`
-          : `Importou a NF ${nfe.numero} de ${fornecedor.name} aceitando a assinatura não oficial de ${nfe.certificado_emissor} (chave ${formatarChave(nfe.chave)}, arquivo ${curto(sha256)})`,
+          ? `Importou a NF ${nfe.numero} de ${fornecedor.name} (chave ${formatarChave(nfe.chave)}, arquivo ${sha256})`
+          : `Importou a NF ${nfe.numero} de ${fornecedor.name} aceitando a assinatura não oficial de ${nfe.certificado_emissor} (chave ${formatarChave(nfe.chave)}, arquivo ${sha256})`,
       });
       return nota.id;
     });
@@ -752,7 +750,7 @@ export async function descartarNotaAction(
       action: "nota.descartar",
       target_type: "nota",
       target_id: nota.id,
-      summary: `Descartou a NF ${nota.number} de ${nota.supplier.name} (chave ${formatarChave(nota.access_key)}, arquivo ${curto(hash)}): ${motivo}`,
+      summary: `Descartou a NF ${nota.number} de ${nota.supplier.name} (chave ${formatarChave(nota.access_key)}, arquivo ${hash}): ${motivo}`,
     });
     return true;
   });
@@ -800,7 +798,7 @@ export async function voltarNotaParaPendenteAction(db: TenantPrismaClient, ator:
       action: "nota.voltar_pendente",
       target_type: "nota",
       target_id: nota.id,
-      summary: `Voltou a NF ${nota.number} de ${nota.supplier.name} para pendente${daLancada ? " (estava lançada)" : ""} (chave ${formatarChave(nota.access_key)}, arquivo ${curto(hash)})`,
+      summary: `Voltou a NF ${nota.number} de ${nota.supplier.name} para pendente${daLancada ? " (estava lançada)" : ""} (chave ${formatarChave(nota.access_key)}, arquivo ${hash})`,
     });
     return "ok" as const;
   });
@@ -841,7 +839,11 @@ const RECUSA_ITENS = (msg: string) => fail("VALIDATION_ERROR", msg, 422, "items"
 
 /** A origem do dinheiro vem da rota como `paid_from`; a conta avulsa a chama de `from`. */
 function recusaDoCampo(r: ActionResult<never>): ActionResult<never> {
-  return !r.ok && r.field === "from" ? { ...r, field: "paid_from" } : r;
+  if (r.ok) return r;
+  // O `paid_at` da despesa paga é a própria data da compra.
+  if (r.field === "from") return { ...r, field: "paid_from" };
+  if (r.field === "paid_at") return { ...r, field: "purchased_at" };
+  return r;
 }
 
 export async function lancarNotaAction(
@@ -856,6 +858,15 @@ export async function lancarNotaAction(
   const nota = await acharCompleta(db, id);
   if (!nota) return NAO_ACHADA();
   if (nota.status !== "pendente") return fail("NFE_SITUACAO", "Só uma nota pendente pode ser lançada.", 422);
+
+  const fornecedor = await db.emporioSupplier.findFirst({ where: { id: nota.supplier_id }, select: { kind: true, name: true, archived_at: true } });
+  if (fornecedor?.archived_at) {
+    return fail(
+      "FORNECEDOR_ARQUIVADO",
+      `O fornecedor ${fornecedor.name} está arquivado: desarquive em Fornecedores para lançar esta nota.`,
+      422,
+    );
+  }
 
   // A loja: ativa, visível e da empresa da nota.
   const lojaId = idOuNulo(input?.establishment_id);
@@ -888,7 +899,6 @@ export async function lancarNotaAction(
     const recusaDoCentro = await exigirFolhaAtiva(db as unknown as Parameters<typeof exigirFolhaAtiva>[0], centroDaDespesa as string, "despesa");
     if (recusaDoCentro) return recusaDoCentro;
   }
-  const fornecedor = await db.emporioSupplier.findFirst({ where: { id: nota.supplier_id }, select: { kind: true } });
   if (fornecedor?.kind === "propriedade") return RECUSA_ITENS("Esta nota é de uma propriedade do Dono: lance pela tela de Compras.");
 
   const idsDeProduto = [...new Set([...escolhidos.values()].map((i) => idOuNulo(i.emporio_product_id)).filter((v): v is string => !!v))];
@@ -1076,7 +1086,7 @@ export async function lancarNotaAction(
         establishment_id: loja.id,
         target_type: "nota",
         target_id: nota.id,
-        summary: `Lançou a NF ${nota.number} de ${nota.supplier.name} como ${rotulo} na ${loja.name} (chave ${formatarChave(nota.access_key)}, arquivo ${curto(hash)})`,
+        summary: `Lançou a NF ${nota.number} de ${nota.supplier.name} como ${rotulo} na ${loja.name} (chave ${formatarChave(nota.access_key)}, arquivo ${hash})`,
       });
       return aAvisar;
     });

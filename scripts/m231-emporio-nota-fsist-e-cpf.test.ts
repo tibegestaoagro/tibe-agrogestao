@@ -1,4 +1,5 @@
 import "./_env-local";
+import { createHash } from "node:crypto";
 import { exigirBancoLocal } from "./_banco-local";
 
 exigirBancoLocal();
@@ -157,6 +158,10 @@ async function main() {
     check("aceite que não é booleano (a palavra true): 422 de validação, nada gravado", rStr.status === 422 && rStr.corpo.error?.code === "VALIDATION_ERROR" && (await notas()) === 0, j(rStr.corpo));
     const rFalso = await importar(tk.dono, fsist, false);
     check("aceite false: a mesma recusa", erroDe(rFalso, 422, "NFE_ASSINATURA_NAO_OFICIAL"), j(rFalso.corpo));
+    const shaFsist = createHash("sha256").update(fsist, "utf8").digest("hex");
+    const recusadas = (await P.emporioAuditLog.findMany({ where: { tenant_id: t.id, action: "nota.recusada_certificado" } })) as Dado[];
+    check("as duas recusas sem aceite foram ao Histórico, com titular, autoridade e o SHA-256 inteiro", recusadas.length === 2 && recusadas.every((h) => h.summary.includes("EMPRESA DE TESTE fora") && h.summary.includes("AC Fora do Pacote") && h.summary.includes(`arquivo ${shaFsist})`)), j(recusadas.map((h) => h.summary)));
+    check("details.autoridade da recusa não vem vazio", typeof r1.corpo.error?.details?.autoridade === "string" && r1.corpo.error.details.autoridade.includes("AC Fora do Pacote"), j(r1.corpo));
 
     // ------------------------------------------------------------------ 2
     console.log("\n2. o aceite grava a marca, quem aceitou e o Histórico");
@@ -167,6 +172,7 @@ async function main() {
     check("no banco: signature_official false, signature_issuer e signature_accepted_by_id", gravada?.signature_official === false && String(gravada.signature_issuer).includes("EMPRESA DE TESTE fora") && gravada.signature_accepted_by_id === fin.id);
     const hist = (await P.emporioAuditLog.findMany({ where: { tenant_id: t.id, target_id: n2?.id } })) as Dado[];
     check("Histórico com ação própria, o emissor e a chave", hist.length === 1 && hist[0].action === "nota.importar_assinatura_nao_oficial" && hist[0].user_id === fin.id && hist[0].summary.includes("EMPRESA DE TESTE fora") && hist[0].summary.replace(/ /g, "").includes(n2.access_key), j(hist.map((h) => [h.action, h.summary])));
+    check("com o aceite, nenhuma linha nova nota.recusada_certificado", (await P.emporioAuditLog.count({ where: { tenant_id: t.id, action: "nota.recusada_certificado" } })) === 2);
     const { rotuloDaAcao } = await import("@/lib/emporio/historico");
     check("o rótulo do Histórico é próprio", rotuloDaAcao("nota.importar_assinatura_nao_oficial") === "Importou uma nota recebida aceitando a assinatura não oficial", rotuloDaAcao("nota.importar_assinatura_nao_oficial"));
 
