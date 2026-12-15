@@ -475,7 +475,7 @@ export function ParteDeNotasRecebidas() {
       <Tarefa
         paraQueServe="Trazer para o Tibé a nota fiscal (NF-e) que o fornecedor mandou, sem digitar nada. Quem importa e lança é o Dono, o Gerente geral ou o Financeiro."
         passos={[
-          <>Abra <strong>Meu Empório</strong>, <strong>Estoque</strong>, <strong>Compras</strong> e clique em <strong>Notas recebidas</strong>.</>,
+          <>Abra <strong>Meu Empório</strong> e, no grupo <strong>Estoque</strong>, clique em <strong>Notas recebidas</strong>. Também dá para chegar por <strong>Compras</strong>, no botão <strong>Notas recebidas</strong>.</>,
           <>Clique em <strong>Importar XML</strong>, escolha o arquivo no campo <strong>Arquivo XML da nota</strong> (um .xml de até 1 MB) e clique em <strong>Importar</strong>.</>,
           "A nota abre na tela dela, como pendente. Nada foi criado ainda: nem compra, nem estoque, nem conta a pagar.",
           "Confira o fornecedor, a empresa, os itens e os totais. O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e.",
@@ -509,10 +509,11 @@ export function ParteDeNotasRecebidas() {
           <>Na lista de <strong>Notas recebidas</strong>, clique no número da nota e, em cima, em <strong>Lançar</strong>.</>,
           <>Escolha a <strong>Loja</strong> que recebeu a nota (quem tem uma loja só não vê o campo) e confira a <strong>Data da compra</strong>. Ela começa na data de emissão da nota.</>,
           <>Em cada item, escolha o destino: <strong>Mercadoria</strong> (entra no estoque com o custo da nota), <strong>Despesa</strong> (vai só para a conta a pagar) ou <strong>Bonificação</strong> (entra no estoque com custo zero). Uma nota pode misturar os três.</>,
-          "Nos itens de mercadoria e de bonificação, escolha o produto e, se tiver, a embalagem. O Tibé lembra o que você ligou: na próxima nota do mesmo fornecedor, o item vem ligado como da última vez, e a linha diz “Ligado como na última nota deste fornecedor”.",
-          <>Se o produto ainda não existe, clique em <strong>Criar produto</strong>, dentro do item. Preencha o nome, a categoria e a unidade-base e clique em <strong>Criar e ligar ao item</strong>: quem lança a nota cria o produto pela nota, sem pedir ao Gestor. O código de barras da nota vem junto.</>,
+          "Nos itens de mercadoria e de bonificação, escolha o produto e, se tiver, a embalagem. O Tibé já sugere o que sabe, e a linha diz de onde veio a sugestão: “Ligado como na última nota deste fornecedor” (o item vem ligado como da última vez), “Achado pelo código de barras” (o código da nota é o de um produto seu) ou “Destino sugerido pelo CFOP da nota” (só o destino, que você confere).",
+          "Confira cada sugestão antes de seguir: o Tibé sugere, quem lança decide.",
+          <>Se o produto ainda não existe, clique em <strong>Criar produto</strong>, dentro do item. Preencha o nome, a categoria e a unidade-base e clique em <strong>Criar e ligar ao item</strong>: quem lança a nota cria o produto pela nota, sem pedir ao Gestor. Se a unidade-base for saca ou fardo, preencha também o <strong>Conteúdo</strong>, que é obrigatório. O código de barras da nota só passa para o campo <strong>Código de barras</strong> da embalagem se você marcar <strong>Criar também a embalagem em que o fornecedor vende</strong> e o código tiver 8 ou 13 números.</>,
           <>Se algum item é despesa, escolha o <strong>Centro de custo da despesa</strong>. É um só para todos os itens de despesa da nota.</>,
-          <>Marque <strong>A mercadoria já chegou?</strong> se ela já está na loja. Se não, o estoque só entra quando alguém receber a compra.</>,
+          <>Se a nota tem item de mercadoria ou bonificação, aparece a caixa <strong>A mercadoria já chegou?</strong>, que já vem marcada. Desmarque se a mercadoria ainda não chegou: o estoque só entra quando alguém receber a compra.</>,
           <>Confira o quadro com <strong>Compra</strong>, <strong>Despesa</strong>, <strong>Bonificação</strong> e <strong>A pagar</strong>. Em <strong>Pagamento</strong>, escolha <strong>À vista</strong> (diga de onde saiu o dinheiro: a gaveta da loja ou uma conta) ou <strong>Parcelas</strong>. As parcelas vêm das duplicatas da nota, e a soma precisa fechar o total a pagar.</>,
           <>Clique em <strong>Lançar nota</strong>. A compra e as contas nascem juntas, ou nada nasce.</>,
         ]}
@@ -539,7 +540,7 @@ export function ParteDeNotasRecebidas() {
           },
           {
             quando: "“Nenhuma loja da empresa ... está ao seu alcance”",
-            fazer: "Você não enxerga nenhuma loja da empresa dona da nota. Peça ao Dono para lançar, ou para ligar você à loja.",
+            fazer: "Você não enxerga nenhuma loja da empresa dona da nota, e por isso o botão Lançar nem aparece na nota: no lugar dele, a tela mostra essa frase. Peça ao Dono para lançar, ou para ligar você à loja.",
           },
         ]}
       >
@@ -572,7 +573,7 @@ export function ParteDeNotasRecebidas() {
         paraQueServe="Achar a nota pelo código de barras do DANFE (a nota impressa), sem procurar na lista."
         passos={[
           <>Em <strong>Notas recebidas</strong>, clique em <strong>Bipar</strong>. O cursor já fica no campo <strong>Chave de acesso</strong>.</>,
-          "Bipe o código de barras do DANFE com o leitor. Ele digita a chave de acesso (44 números) e dá Enter sozinho, do mesmo jeito que no Vender. A câmera do celular ainda não bipa: no celular, digite a chave.",
+          "Bipe o código de barras do DANFE com o leitor. Ele digita a chave de acesso (44 caracteres) e dá Enter sozinho, do mesmo jeito que no Vender. A câmera do celular ainda não bipa: no celular, digite a chave.",
           <>Sem leitor, digite a chave. Pode ser com espaços, em grupos de quatro, como vem impressa na nota. Clique em <strong>Abrir a nota</strong>.</>,
           "A nota abre na própria tela. O bipar só procura: ele não grava nada.",
         ]}
@@ -624,8 +625,12 @@ export function ParteDeNotasRecebidas() {
             fazer: "A compra foi lançada para uma loja que você não vê. Confira se a mercadoria é da sua loja e fale com o escritório.",
           },
           {
-            quando: "O leitor bipou duas vezes e o Receber agora foi clicado de novo",
-            fazer: "O Tibé não recebe duas vezes. O painel mostra a frase de que a compra já foi recebida, e o estoque entra uma vez só.",
+            quando: "O leitor bipou a mesma nota de novo, depois de receber",
+            fazer: "O Tibé não recebe duas vezes. Depois de receber, o painel fecha e limpa. Se você bipar a mesma nota outra vez, ele mostra “Recebida em” e o dia, sem botão, e o estoque entra uma vez só.",
+          },
+          {
+            quando: "“Essa compra já foi recebida.”",
+            fazer: "Duas pessoas clicaram em Receber agora ao mesmo tempo, e a outra chegou primeiro. A frase fica no rodapé e o painel refaz a busca sozinho: o bloco passa a mostrar “Recebida em” e o dia, sem botão. O estoque entrou uma vez só.",
           },
         ]}
       >

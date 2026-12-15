@@ -14,6 +14,13 @@ import { BIPAR_CHAVE_VAZIA, BIPAR_DICA_DA_CHAVE } from "../compras/notas/_compon
 
 const ORDEM = ["chave"] as const;
 
+/** Os mesmos rótulos da lista de Compras. */
+const SITUACAO: Record<"pendente" | "recebida" | "cancelada", string> = {
+  pendente: "Pendente",
+  recebida: "Recebida",
+  cancelada: "Cancelada",
+};
+
 type Achada = {
   nota: { id: string; numero: string | number; serie: string | number; emitida_em: string };
   compra: {
@@ -70,10 +77,22 @@ export function BiparCompraForm() {
     if (!achada) return;
     err.setGlobal(null);
     setRecebendo(true);
+    const minha = busca.current;
+    const chaveDaBusca = chave.trim();
     const res = await apiPost(`/api/v1/emporio/purchases/${achada.compra.id}/receive`, {});
     setRecebendo(false);
+    // Fechar o painel (ou digitar outra chave) durante o receber invalida esta resposta: a recusa dela
+    // não pode aparecer num painel já fechado, nem na próxima abertura.
+    if (minha !== busca.current) {
+      if (res.ok) router.refresh();
+      return;
+    }
     if (!res.ok) {
       err.setGlobal(res.message);
+      // Quem recusou pode ter sido outra pessoa que recebeu antes: refaz a busca para o bloco mostrar a situação de agora.
+      const nova = await apiGet<Achada>(`/api/v1/emporio/purchases/by-invoice-key/${encodeURIComponent(chaveDaBusca)}`);
+      if (minha !== busca.current) return;
+      if (nova.ok) setAchada(nova.data);
       return;
     }
     aviso.sucesso("Compra recebida: o estoque foi atualizado.");
@@ -126,7 +145,7 @@ export function BiparCompraForm() {
         )}
       </Field>
       {achada && compra && (
-        <div className="space-y-2 rounded-lg bg-superficie-afundada px-4 py-3 text-sm">
+        <div className="space-y-2 rounded-lg border border-borda bg-superficie-afundada px-4 py-3 text-sm">
           <p className="font-medium text-texto">{compra.supplier_name ?? "Fornecedor não informado"}</p>
           <p className="text-texto-secundario">
             Nota nº {achada.nota.numero} série {achada.nota.serie}
@@ -134,7 +153,7 @@ export function BiparCompraForm() {
           <p className="text-texto-secundario">{compra.establishment_name}</p>
           {compra.status === "pendente" && (
             <>
-              <p className="text-texto-secundario">Situação: pendente</p>
+              <p className="text-texto-secundario">Situação: {SITUACAO[compra.status]}</p>
               <Button type="button" size="sm" onClick={receber} disabled={recebendo}>
                 {recebendo ? "Recebendo..." : "Receber agora"}
               </Button>
