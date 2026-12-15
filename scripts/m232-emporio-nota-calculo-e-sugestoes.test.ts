@@ -51,7 +51,7 @@ function partePura() {
   check("vProd + frete + seguro + outras + IPI + ST - desconto", v === 10000 + 550 + 125 + 200 + 310 + 415 - 1000, String(v));
 
   console.log("\n3. nota mista com bonificação e ajuste de -R$ 0,07");
-  const z = { freight: 0, insurance: 0, other: 0, ipi: 0, icms_st: 0, discount: 0 };
+  const z = { freight: 0, insurance: 0, other: 0, ipi: 0, icms_st: 0, discount: 0, in_total: true };
   const itens = [
     { item_number: 1, amount: 100, ...z, freight: 4 },
     { item_number: 2, amount: 20, ...z },
@@ -69,6 +69,23 @@ function partePura() {
   const m = calcularLancamento({ total_invoice: 100, items: [{ item_number: 1, amount: 60, ...z }, { item_number: 2, amount: 40, ...z }] }, new Map([[1, "mercadoria" as const], [2, "despesa" as const]]));
   check("mercadoria e despesa separadas, sem ajuste", m.compra_cent === 6000 && m.despesa_cent === 4000 && m.ajuste_cent === 0);
 
+  check("sem ajuste sem destino e sem valor negativo na nota mista", c.ajuste_sem_destino_cent === 0 && c.algum_valor_negativo === false);
+
+  console.log("\n3b. bonificação fora do total, nota só de bonificação, valor negativo");
+  const fora = calcularLancamento(
+    { total_invoice: 100, items: [{ item_number: 1, amount: 100, ...z }, { item_number: 2, amount: 20, ...z, in_total: false }] },
+    new Map([[1, "mercadoria" as const], [2, "bonificacao" as const]]),
+  );
+  check("bonificação fora do vNF não abate o custo da mercadoria", fora.ajuste_cent === 0 && fora.itens[0].valor_cent === 10000 && fora.compra_cent === 10000 && fora.a_pagar_cent === 10000, j(fora));
+  check("e continua valendo para o estoque", fora.bonificacao_cent === 2000);
+  const so = calcularLancamento({ total_invoice: 20.05, items: [{ item_number: 1, amount: 20, ...z }] }, new Map([[1, "bonificacao" as const]]));
+  check("nota só de bonificação com ajuste: ele sai sem destino e nada a pagar", so.ajuste_cent === 5 && so.ajuste_sem_destino_cent === 5 && so.a_pagar_cent === 0 && so.compra_cent + so.despesa_cent === so.a_pagar_cent, j(so));
+  const neg = calcularLancamento(
+    { total_invoice: 0.5, items: [{ item_number: 1, amount: 0.1, ...z }, { item_number: 2, amount: 5, ...z }] },
+    new Map([[1, "mercadoria" as const], [2, "bonificacao" as const]]),
+  );
+  check("ajuste que deixa a mercadoria negativa liga algum_valor_negativo", neg.algum_valor_negativo === true && neg.itens[0].valor_cent === 10 - 460, j(neg));
+
   console.log("\n4. parcelas");
   const p = dividirParcelas([33333, 33333, 33334], 60000);
   check("333,33 + 333,33 + 333,34 com compra de 600,00: cada lado fecha", !!p && p.compra.reduce((a, x) => a + x, 0) === 60000 && p.despesa.reduce((a, x) => a + x, 0) === 40000, j(p));
@@ -76,8 +93,8 @@ function partePura() {
   check("parcelas de R$ 0,01 que dariam parte negativa recusam", dividirParcelas([1, 1, 1, 1, 1], 3) === null);
   check("compra maior que o total recusa", dividirParcelas([100, 100], 300) === null);
   check("sem parcela recusa", dividirParcelas([], 0) === null);
-  const so = dividirParcelas([5000, 5000], 0);
-  check("sem compra, tudo é despesa", !!so && so.compra.every((x) => x === 0) && so.despesa[0] === 5000);
+  const semCompra = dividirParcelas([5000, 5000], 0);
+  check("sem compra, tudo é despesa", !!semCompra && semCompra.compra.every((x) => x === 0) && semCompra.despesa[0] === 5000);
 }
 
 async function main() {
@@ -134,6 +151,11 @@ async function main() {
     const pDup2 = await mkProduto("Repetido dois M232");
     await mkEmb(pDup1, "Frasco A", { barcode: EAN_REPETIDO });
     await mkEmb(pDup2, "Frasco B", { barcode: EAN_REPETIDO });
+    const pProdArq = await mkProduto("Produto arquivado M232");
+    const eDoProdArq = await mkEmb(pProdArq, "Unidade");
+    await P.emporioProduct.update({ where: { id: pProdArq }, data: { archived_at: new Date() } });
+    const centro = await P.emporioCostCenter.findFirst({ where: { tenant_id: t.id }, orderBy: { code: "asc" } });
+    if (!centro) throw new Error("sem centro de custo no cenário");
 
     const xml = montarNfeXml({
       emitente: { cnpj: EMIT, nome: "Fornecedor Ficticio M232 Ltda", ie: "123456789" },
@@ -146,6 +168,9 @@ async function main() {
         { codigo: "V4", cfop: "1102", ean: EAN_REPETIDO, valor: 1000 },
         { codigo: "V5", cfop: "1653", valor: 1000 },
         { codigo: "V6", cfop: "5102", valor: 1000 },
+        { codigo: "V7", cfop: "1102", valor: 1000 },
+        { codigo: "V8", cfop: "5102", valor: 1000 },
+        { codigo: "V9", cfop: "2910", valor: 2000, indTot: "0" },
       ],
       assinar: assinarCom(pki.emitente),
     }).xml;
@@ -158,6 +183,10 @@ async function main() {
     await P.emporioSupplierItemLink.create({ data: { tenant_id: t.id, supplier_id: fornecedorId, supplier_code: "V1", destination: "mercadoria", emporio_product_id: pAtivo, presentation_id: eAtiva.id } });
     // V2 tem vínculo para uma embalagem arquivada.
     await P.emporioSupplierItemLink.create({ data: { tenant_id: t.id, supplier_id: fornecedorId, supplier_code: "V2", destination: "bonificacao", emporio_product_id: pArq, presentation_id: eArq.id } });
+    // V7: vínculo para PRODUTO arquivado (a embalagem em si está ativa).
+    await P.emporioSupplierItemLink.create({ data: { tenant_id: t.id, supplier_id: fornecedorId, supplier_code: "V7", destination: "mercadoria", emporio_product_id: pProdArq, presentation_id: eDoProdArq.id } });
+    // V8: vínculo de despesa, com o centro de custo.
+    await P.emporioSupplierItemLink.create({ data: { tenant_id: t.id, supplier_id: fornecedorId, supplier_code: "V8", destination: "despesa", cost_center_id: centro.id } });
 
     const lida = (await notas.lerNotaAction(db, ator, notaId)) as Dado;
     check("ler a nota funciona", lida.ok === true, j(lida).slice(0, 200));
@@ -168,6 +197,20 @@ async function main() {
     check("V4: código de barras em duas embalagens, sem ligação e com o aviso", s(4)?.presentation_id === null && s(4).emporio_product_id === null && s(4).warning === "Mais de uma embalagem tem este código de barras. Escolha o produto.", j(s(4)));
     check("V5: sem nada, só o CFOP (despesa)", s(5)?.source === "cfop" && s(5).destination === "despesa" && s(5).presentation_id === null && s(5).warning === null, j(s(5)));
     check("V6: CFOP que não sugere nada", s(6)?.source === null && s(6).destination === null, j(s(6)));
+    check("V7: vínculo de produto arquivado: sem ligação e com o aviso", s(7)?.emporio_product_id === null && s(7).presentation_id === null && s(7).warning === "O produto ligado antes foi arquivado." && s(7).source === "cfop", j(s(7)));
+    check("V8: vínculo de despesa sugere despesa e o centro de custo", s(8)?.source === "vinculo" && s(8).destination === "despesa" && s(8).cost_center_id === centro.id && s(8).emporio_product_id === null, j(s(8)));
+    const itemDe = (n: number) => lida.data.items.find((i: Dado) => i.item_number === n);
+    check("indTot 0 grava in_total false; os outros true", itemDe(9).in_total === false && itemDe(1).in_total === true, j([itemDe(9)?.in_total, itemDe(1)?.in_total]));
+    check("o total da nota deixa o item fora do vNF", lida.data.total_invoice === 80, String(lida.data.total_invoice));
+    const semTag = montarNfeXml({
+      emitente: { cnpj: EMIT, nome: "Fornecedor Ficticio M232 Ltda", ie: "123456789" },
+      destinatario: { cnpj: DEST },
+      numero: 3202,
+      itens: [{ valor: 1000, indTot: "2" }],
+      assinar: assinarCom(pki.emitente),
+    }).xml;
+    const ruim = (await notas.importarNotaAction(db, ator, { file_name: "r.xml", content: semTag })) as Dado;
+    check("indTot que não é 0 nem 1 recusa com NFE_VALOR", ruim.ok === false && ruim.code === "NFE_VALOR" && String(ruim.message).includes("indTot, item 1"), j(ruim));
     check("a pendente não traz escolha gravada", lida.data.items.every((i: Dado) => i.chosen === null));
 
     // código de barras de embalagem arquivada não conta

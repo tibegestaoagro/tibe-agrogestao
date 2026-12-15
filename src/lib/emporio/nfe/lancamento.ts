@@ -13,7 +13,8 @@ export type ValoresDoItem = {
   icms_st: number;
   discount: number;
 };
-export type ItemDaNota = ValoresDoItem & { item_number: number };
+/** `in_total` (`prod/indTot`): false quando o valor do item não compõe o vNF. */
+export type ItemDaNota = ValoresDoItem & { item_number: number; in_total: boolean };
 
 const cent = (reais: number) => Math.round(reais * 100);
 
@@ -29,14 +30,19 @@ export type LancamentoCalculado = {
   despesa_cent: number;
   bonificacao_cent: number;
   a_pagar_cent: number;
-  /** vNF menos a soma do valor de todos os itens: imposto que o Tibé não lê */
+  /** vNF menos a soma do valor dos itens que compõem o total (`in_total`): imposto que o Tibé não lê */
   ajuste_cent: number;
+  /** o ajuste quando não há item não bonificado para carregá-lo; 0 no resto. A Task 4 recusa lançar com ele */
+  ajuste_sem_destino_cent: number;
+  /** algum item não bonificado ficou com valor negativo depois do rateio: a Task 4 recusa */
+  algum_valor_negativo: boolean;
 };
 
 /**
- * A diferença entre o total da nota e a soma dos itens é rateada entre os itens que não são bonificação,
- * pelo valor de cada um, com os centavos que sobram no último. Assim `a_pagar_cent` = vNF - bonificação.
- * Se todos os itens são bonificação, a diferença não tem onde cair e fica fora do a pagar.
+ * A diferença entre o total da nota e a soma dos itens que compõem o total é rateada entre os itens que não
+ * são bonificação, pelo valor de cada um, com os centavos que sobram no último. Bonificação fora do vNF
+ * (`in_total` false) não entra na soma, então não vira ajuste. `a_pagar_cent` = compra + despesa.
+ * Se todos os itens são bonificação, o ajuste não tem onde cair: sai em `ajuste_sem_destino_cent`.
  */
 export function calcularLancamento(
   nota: { total_invoice: number; items: ItemDaNota[] },
@@ -45,9 +51,9 @@ export function calcularLancamento(
   const base = nota.items.map((i) => {
     const destino = destinos.get(i.item_number);
     if (!destino) throw new Error(`Item ${i.item_number} sem destino`);
-    return { item_number: i.item_number, destino, valor_cent: valorDoItemCent(i), frete_cent: cent(i.freight) };
+    return { item_number: i.item_number, destino, valor_cent: valorDoItemCent(i), frete_cent: cent(i.freight), in_total: i.in_total };
   });
-  const somaTodos = base.reduce((a, i) => a + i.valor_cent, 0);
+  const somaTodos = base.filter((i) => i.in_total).reduce((a, i) => a + i.valor_cent, 0);
   const ajuste = cent(nota.total_invoice) - somaTodos;
 
   const pagos = base.filter((i) => i.destino !== "bonificacao");
@@ -66,12 +72,14 @@ export function calcularLancamento(
   const compra = soma("mercadoria");
   const despesa = soma("despesa");
   return {
-    itens: base,
+    itens: base.map(({ item_number, destino, valor_cent, frete_cent }) => ({ item_number, destino, valor_cent, frete_cent })),
     compra_cent: compra,
     despesa_cent: despesa,
     bonificacao_cent: soma("bonificacao"),
     a_pagar_cent: compra + despesa,
     ajuste_cent: ajuste,
+    ajuste_sem_destino_cent: pagos.length === 0 ? ajuste : 0,
+    algum_valor_negativo: pagos.some((i) => i.valor_cent < 0),
   };
 }
 

@@ -93,6 +93,8 @@ export type NotaView = NotaResumoView & {
     other: number;
     ipi: number;
     icms_st: number;
+    /** false: o valor do item não compõe o total da nota (`indTot` 0) */
+    in_total: boolean;
     /** só na nota pendente: de onde vem a sugestão de destino e de ligação do item */
     suggestion: SugestaoDoItem | null;
     /** só na nota lançada: o que ficou gravado no item; nulo se o item não tem destino */
@@ -206,6 +208,7 @@ function viewCompleta(
       other: n(i.other),
       ipi: n(i.ipi),
       icms_st: n(i.icms_st),
+      in_total: i.in_total,
       suggestion: extras.sugestoes.get(i.item_number) ?? null,
       chosen: extras.escolhas.get(i.item_number) ?? null,
     })),
@@ -280,6 +283,12 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
   return mapa;
 }
 
+/** Nome não achado vira nulo, nunca texto vazio. */
+function comNome(id: string | null, nomes: Map<string, string>): { id: string; name: string } | null {
+  const name = id ? nomes.get(id) : undefined;
+  return id && name ? { id, name } : null;
+}
+
 /** O que está gravado nos itens da nota lançada, com os nomes. */
 async function escolhasDosItens(db: TenantPrismaClient, nota: NotaCompleta): Promise<Map<number, EscolhaDoItem>> {
   const comDestino = nota.items.filter((i) => i.destination);
@@ -298,9 +307,9 @@ async function escolhasDosItens(db: TenantPrismaClient, nota: NotaCompleta): Pro
   for (const i of comDestino) {
     mapa.set(i.item_number, {
       destination: i.destination as Destino,
-      product: i.emporio_product_id ? { id: i.emporio_product_id, name: nomeProduto.get(i.emporio_product_id) ?? "" } : null,
-      presentation: i.presentation_id ? { id: i.presentation_id, name: nomeEmbalagem.get(i.presentation_id) ?? "" } : null,
-      cost_center: i.cost_center_id ? { id: i.cost_center_id, name: nomeCentro.get(i.cost_center_id) ?? "" } : null,
+      product: comNome(i.emporio_product_id, nomeProduto),
+      presentation: comNome(i.presentation_id, nomeEmbalagem),
+      cost_center: comNome(i.cost_center_id, nomeCentro),
     });
   }
   return mapa;
@@ -467,6 +476,7 @@ export async function importarNotaAction(
             other: reais(i.outras),
             ipi: reais(i.ipi),
             icms_st: reais(i.icms_st),
+            in_total: i.em_total,
           }),
         ),
       });

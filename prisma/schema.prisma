@@ -1245,6 +1245,8 @@ model EmporioReceivedInvoiceItem {
   other              Decimal                        @default(0) @db.Decimal(14, 2)
   ipi                Decimal                        @default(0) @db.Decimal(14, 2)
   icms_st            Decimal                        @default(0) @db.Decimal(14, 2)
+  /// `prod/indTot`: false quando o valor do item não compõe o total da nota (bonificação fora do vNF).
+  in_total           Boolean                        @default(true)
   /// B2: o destino escolhido no lançamento, e a ligação do item.
   destination        EmporioInvoiceItemDestination?
   emporio_product_id String?

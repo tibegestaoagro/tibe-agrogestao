@@ -53,6 +53,8 @@ export type ItemDeTeste = {
   outras?: number;
   ipi?: number;
   icms_st?: number;
+  /** `indTot`: "0" tira o item do total da nota (o total do helper também o deixa de fora); padrão "1" */
+  indTot?: string;
 };
 
 export type OpcoesNfe = {
@@ -101,7 +103,7 @@ export function montarNfeXml(op: OpcoesNfe): { xml: string; chave: string } {
   const cDV = digitoDaChave(base43);
   const chave = `${base43}${cDV}`;
 
-  const soma = (k: keyof ItemDeTeste) => op.itens.reduce((a, i) => a + ((i[k] as number | undefined) ?? 0), 0);
+  const soma = (k: keyof ItemDeTeste) => op.itens.filter((i) => i.indTot !== "0").reduce((a, i) => a + ((i[k] as number | undefined) ?? 0), 0);
   const produtos = soma("valor");
   const frete = soma("frete");
   const seguro = soma("seguro");
@@ -120,7 +122,7 @@ export function montarNfeXml(op: OpcoesNfe): { xml: string; chave: string } {
         `<cProd>${it.codigo ?? `P${idx + 1}`}</cProd><cEAN>${ean}</cEAN><xProd>${it.descricao ?? `Produto de teste ${idx + 1}`}</xProd>` +
         `<NCM>${it.ncm ?? "31010000"}</NCM><CFOP>${it.cfop ?? "5102"}</CFOP><uCom>${it.unidade ?? "UN"}</uCom>` +
         `<qCom>${it.quantidade ?? "1.0000"}</qCom><vUnCom>${it.valor_unitario ?? din(it.valor)}</vUnCom><vProd>${din(it.valor)}</vProd>` +
-        `${optc("vFrete", it.frete)}${optc("vSeg", it.seguro)}${optc("vDesc", it.desconto)}${optc("vOutro", it.outras)}` +
+        `${optc("vFrete", it.frete)}${optc("vSeg", it.seguro)}${optc("vDesc", it.desconto)}${optc("vOutro", it.outras)}${opt("indTot", it.indTot)}` +
         `</prod><imposto>` +
         `<ICMS><ICMS10><orig>0</orig><CST>10</CST>${optc("vICMSST", it.icms_st)}</ICMS10></ICMS>` +
         (it.ipi !== undefined ? `<IPI><cEnq>999</cEnq><IPITrib><CST>50</CST>${optc("vIPI", it.ipi)}</IPITrib></IPI>` : "") +

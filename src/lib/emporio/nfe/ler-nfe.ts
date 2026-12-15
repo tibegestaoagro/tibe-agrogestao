@@ -31,6 +31,8 @@ export type ItemLido = {
   outras: number;
   ipi: number;
   icms_st: number;
+  /** `prod/indTot`: false quando o valor do item não compõe o total da nota (bonificação fora do vNF) */
+  em_total: boolean;
 };
 
 export type NfeLida = {
@@ -336,6 +338,9 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
     if (!REGEX_QTD.test(quantidade)) throw new ValorInvalido("qCom", n);
     const valor_unitario = exigir(prod, "vUnCom", n);
     if (!REGEX_UNIT.test(valor_unitario)) throw new ValorInvalido("vUnCom", n);
+    const indTot = texto(prod, "indTot");
+    if (indTot !== null && indTot !== "0" && indTot !== "1") throw new ValorInvalido("indTot", n);
+    const emTotal = indTot !== "0";
     const ean = texto(prod, "cEAN");
     const icms = filho(det, "imposto", "ICMS");
     const icmsFilho = icms ? Array.from(icms.childNodes).find((c) => c.nodeType === 1) : undefined;
@@ -356,6 +361,7 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
       outras: dinheiro(prod, "vOutro", false, n),
       ipi: dinheiro(filho(det, "imposto", "IPI", "IPITrib"), "vIPI", false, n),
       icms_st: dinheiro((icmsFilho as Element | undefined) ?? null, "vICMSST", false, n),
+      em_total: emTotal,
     };
   });
   if (itens.length === 0) throw new ValorInvalido("det");
