@@ -9,6 +9,7 @@
 #   3. nota 5002: o item do mesmo codigo ja vem ligado (vinculo), recusa das parcelas que nao fecham no campo (tela e rota)
 #   4. nota 5003 a vista: gaveta sem turno recusa em "Caixa de onde saiu o dinheiro"; conta sem saldo pede a confirmacao
 #      e, confirmada, lanca como despesa e o saldo da conta fica negativo
+#   6. nota 5004 (CFOP 5949 com codigo de barras de produto do catalogo) e nota 5005 (fornecedor arquivado)
 #   5. voltar a nota 1: a rota recusa com a compra viva; com a compra e as contas canceladas, o botao aparece, a nota
 #      volta a Pendente e o vinculo continua valendo
 #
@@ -199,6 +200,8 @@ ir("/emporio/compras/notas")
 ID1 = id_da_nota(5001)
 ID2 = id_da_nota(5002)
 ID3 = id_da_nota(5003)
+ID4 = id_da_nota(5004)
+ID5 = id_da_nota(5005)
 confere("as tres notas estao na lista, Pendentes", bool(ID1 and ID2 and ID3) and all("Pendente" in linha_da_lista(n) for n in (5001, 5002, 5003)), [ID1, ID2, ID3])
 
 # --- 1 ---------------------------------------------------------------------------------
@@ -208,9 +211,10 @@ confere("a nota pendente oferece o botao Lancar", bool(js("Array.from(document.q
 confere("o painel Lancar abre", abrir_lancar(), "")
 confere("o titulo do painel e Lancar a NF 5001", "Lançar a NF 5001" in painel(), painel()[:120])
 confere("com duas lojas, o campo Loja aparece", bool(js("Array.from(document.querySelectorAll('[role=dialog] label')).some(l => l.innerText.replace('*','').trim() === 'Loja')")), "")
-confere("o destino do item 1 vem Mercadoria (CFOP 1102)", gatilho_texto("Destino do item 1") == "Mercadoria", gatilho_texto("Destino do item 1"))
-confere("o destino do item 2 vem Despesa (CFOP 1653)", gatilho_texto("Destino do item 2") == "Despesa", gatilho_texto("Destino do item 2"))
-confere("o destino do item 3 vem Bonificacao (CFOP 1910)", gatilho_texto("Destino do item 3") == "Bonificação", gatilho_texto("Destino do item 3"))
+confere("a tabela de itens mostra os CFOP de saida 5.102, 5.656 e 5.910 (os da nota real)", all(c in pagina() for c in ("5102", "5656", "5910")) or all(c in js("document.body.innerText") for c in ("5102", "5656", "5910")), "")
+confere("o destino do item 1 vem Mercadoria (CFOP 5102)", gatilho_texto("Destino do item 1") == "Mercadoria", gatilho_texto("Destino do item 1"))
+confere("o destino do item 2 vem Despesa (CFOP 5656)", gatilho_texto("Destino do item 2") == "Despesa", gatilho_texto("Destino do item 2"))
+confere("o destino do item 3 vem Bonificacao (CFOP 5910)", gatilho_texto("Destino do item 3") == "Bonificação", gatilho_texto("Destino do item 3"))
 confere("a origem da sugestao e dita (pelo CFOP)", painel().count("Destino sugerido pelo CFOP da nota.") == 3, painel().count("Destino sugerido pelo CFOP da nota."))
 confere("o Financeiro ve Criar produto (quem lanca a nota cria o produto pela nota)", "Criar produto" in painel(), "")
 confere("com destino em todos, os totais aparecem (nada de 'Escolha o destino')", "Escolha o destino de todos os itens" not in painel() and "A pagar:" in painel(), painel()[-500:])
@@ -423,6 +427,34 @@ confere("a nota volta a Pendente", bool(esperar(lambda: "Voltar para pendente" n
 confere("e oferece Lancar de novo", bool(js("Array.from(document.querySelectorAll('main button')).some(b => b.innerText.trim() === 'Lançar')")), "")
 confere("o painel reabre com o vinculo valendo (produto e embalagem do item 1)", abrir_lancar() and gatilho_texto("Produto do item 1") == "Parafuso NB2" and gatilho_texto("Embalagem do item 1") == "Caixa com 600", [gatilho_texto("Produto do item 1"), gatilho_texto("Embalagem do item 1")])
 fechar_painel()
+
+# --- 7 ---------------------------------------------------------------------------------
+passo("7. Nota 5004: codigo de barras com CFOP 5949 (sem destino): a linha 'Achado pelo codigo de barras' so aparece com o destino escolhido")
+ir("/emporio/compras/notas/" + ID4)
+confere("o painel Lancar abre na 5004", abrir_lancar(), "")
+confere("sem destino pelo CFOP (5949), o item 1 pede o destino", gatilho_texto("Destino do item 1") != "Mercadoria" and "Achado pelo código de barras." not in painel(), [gatilho_texto("Destino do item 1"), painel()[:600]])
+confere("escolhe Mercadoria para o item 1", escolher_na_lista("Destino do item 1", "Mercadoria") is True, "")
+confere("o produto do item 1 ja e o Selo NB2 (achado pelo codigo)", bool(esperar(lambda: gatilho_texto("Produto do item 1") == "Selo NB2", 20)), gatilho_texto("Produto do item 1"))
+confere("a linha diz 'Achado pelo codigo de barras.'", "Achado pelo código de barras." in painel(), painel()[:900])
+confere("trocar o produto tira a linha (o produto ja nao e o do codigo)", escolher_na_lista("Produto do item 1", "Parafuso NB2") is True and "Achado pelo código de barras." not in painel(), painel()[:900])
+fechar_painel()
+
+# --- 8 ---------------------------------------------------------------------------------
+passo("8. Nota 5005 de fornecedor arquivado: aviso com link para a ficha; lancar recusa com a frase no rodape")
+ir("/emporio/compras/notas/" + ID5)
+AVISO_ARQ = "O fornecedor Fornecedor Arquivado NB2 Ltda está arquivado: desarquive em Fornecedores para lançar esta nota."
+confere("o aviso do fornecedor arquivado aparece na pagina", AVISO_ARQ in pagina(), pagina()[:500])
+confere("o aviso traz o link para a ficha do fornecedor", bool(js("Array.from(document.querySelectorAll('main a')).some(a => /^\\/emporio\\/fornecedores\\/[^/]+$/.test(a.getAttribute('href') || '') && a.innerText.includes('ficha'))")), "")
+confere("o botao Lancar continua (a trava e a recusa do servidor)", bool(js("Array.from(document.querySelectorAll('main button')).some(b => b.innerText.trim() === 'Lançar')")), "")
+confere("o painel Lancar abre na 5005", abrir_lancar(), "")
+escolher("Loja", "NB2 Loja Norte")
+escolher_folha("Frete de entrega NB2")
+enviar_painel()
+confere("lancar recusa com a frase do fornecedor arquivado no rodape do painel", bool(esperar(lambda: AVISO_ARQ in painel(), 40)), painel()[-400:])
+confere("a 5005 segue Pendente", (nota_pela_api(ID5) or {}).get("status") == "pendente", "")
+fechar_painel()
+ir("/emporio/compras/notas/" + ID1)
+confere("uma nota de fornecedor ativo nao mostra o aviso de arquivado", "está arquivado: desarquive" not in pagina(), "")
 
 # O cenario instala o pacote de teste na raiz do repo e cria conta nova: limpar o que ele deixou.
 passo("Fim. Limpa o cenario (libera os emails e remove o pacote de teste)")

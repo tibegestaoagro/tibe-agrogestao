@@ -481,7 +481,11 @@ export function LancarNotaForm({
                   )}
 
                   {s?.warning && <p className="text-xs text-atencao-tinta">{s.warning}</p>}
-                  {s?.source && !s.warning && l.destino === s.destination && (
+                  {s?.source && !s.warning && (
+                    s.source === "ean"
+                      ? (l.destino === "mercadoria" || l.destino === "bonificacao") && l.produto === s.emporio_product_id
+                      : l.destino === s.destination
+                  ) && (
                     <p className="text-xs text-texto-secundario">{ORIGEM_DA_SUGESTAO[s.source]}</p>
                   )}
                   {!i.in_total && (

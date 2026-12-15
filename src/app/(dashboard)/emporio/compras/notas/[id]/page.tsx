@@ -145,6 +145,14 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
           {n.signature_accepted_by ? ` Quem aceitou a nota assim foi ${n.signature_accepted_by.name}.` : ""}
         </p>
       )}
+      {n.status === "pendente" && n.supplier.archived && (
+        <p className="rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">
+          O fornecedor {n.supplier.name} está arquivado: desarquive em Fornecedores para lançar esta nota.{" "}
+          <Link href={`/emporio/fornecedores/${n.supplier.id}`} className="font-medium underline">
+            Abrir a ficha do fornecedor
+          </Link>
+        </p>
+      )}
       {n.status === "pendente" && painel && painel.lojas.length === 0 && (
         <p className="rounded-lg bg-superficie-afundada px-4 py-3 text-sm text-texto-secundario">
           Nenhuma loja da empresa {n.company.name} está ao seu alcance, então não dá para lançar esta nota daqui.

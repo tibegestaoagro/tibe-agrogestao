@@ -13,9 +13,11 @@ import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDeTeste, instal
  * (nb2-fin@teste.local, quem lanca) e um Dono (nb2-dono@teste.local, quem cancela a compra), dois produtos
  * (um com a embalagem "Caixa com 600"), uma conta bancaria com R$ 50,00, uma folha de despesa e TRES notas
  * pendentes do mesmo fornecedor, importadas pela propria action (XML inventados, assinados por certificado de teste):
- *   5001: mercadoria em caixa (CFOP 1102), combustivel (1653), bonificado (1910), 2 duplicatas
+ *   5001: mercadoria em caixa (CFOP 5102), combustivel (5656), bonificado (5910), 2 duplicatas (CFOP de saida: e o que a nota real traz)
  *   5002: a mesma mercadoria (mesmo codigo do fornecedor) e outro combustivel, 1 duplicata
  *   5003: so combustivel de R$ 80,00, sem duplicata (para o a vista)
+ *   5004: um item de CFOP 5949 com o codigo de barras do "Selo NB2" (sem destino pelo CFOP, produto pelo codigo)
+ *   5005: nota pendente de um fornecedor que o cenario arquiva depois de importar
  *
  * Tenant nao se apaga (varias tabelas apontam com Restrict): os emails da rodada anterior sao trocados.
  * `--limpar` so libera os emails e remove o pacote de teste. So banco local: `exigirBancoLocal()` barra o resto.
@@ -24,6 +26,8 @@ exigirBancoLocal();
 
 const DIA = 86_400_000;
 const stamp = Date.now().toString(36);
+/** EAN-13 inventado com o digito verificador certo (a nota 5004 traz este codigo). */
+const EAN_DO_SELO = "7891000100103";
 const EMAIL_FIN = "nb2-fin@teste.local";
 const EMAIL_DONO = "nb2-dono@teste.local";
 
@@ -98,6 +102,9 @@ async function main() {
   };
   const parafuso = await produto("Parafuso NB2");
   await produto("Brinde NB2");
+  const selo = await produto("Selo NB2");
+  const embSelo = await C.criarApresentacaoAction(db, ator, selo, { name: "Selo com codigo", base_qty: 1, is_sealed_package: false, barcode: EAN_DO_SELO });
+  if (!embSelo.ok) throw new Error(`embalagem do selo: ${JSON.stringify(embSelo)}`);
   const emb = await C.criarApresentacaoAction(db, ator, parafuso, { name: "Caixa com 600", base_qty: 600, is_sealed_package: false });
   if (!emb.ok) throw new Error(`embalagem: ${JSON.stringify(emb)}`);
 
@@ -105,14 +112,14 @@ async function main() {
   desinstalarPkiDeTeste();
   const pki = criarPkiDeTeste(EMIT, OUTRA);
   instalarPkiDeTeste(pki);
-  const importar = async (numero: number, itens: ItemDeTeste[], duplicatas?: { numero: string; vencimento: string; valor: number }[]) => {
+  const importar = async (numero: number, itens: ItemDeTeste[], duplicatas?: { numero: string; vencimento: string; valor: number }[], doOutro = false) => {
     const xml = montarNfeXml({
-      emitente: { cnpj: EMIT, nome: "Fornecedor Ficticio NB2 Ltda", ie: "123456789" },
+      emitente: doOutro ? { cnpj: OUTRA, nome: "Fornecedor Arquivado NB2 Ltda", ie: "987654321" } : { cnpj: EMIT, nome: "Fornecedor Ficticio NB2 Ltda", ie: "123456789" },
       destinatario: { cnpj: DEST },
       numero,
       itens,
       ...(duplicatas ? { duplicatas } : {}),
-      assinar: assinarCom(pki.emitente),
+      assinar: assinarCom(doOutro ? pki.outraEmpresa : pki.emitente),
     }).xml;
     const r = await N.importarNotaAction(db, ator, { file_name: `nb2-${numero}.xml`, content: xml });
     if (!r.ok) throw new Error(`importar ${numero}: ${JSON.stringify(r)}`);
@@ -121,9 +128,9 @@ async function main() {
   const n1 = await importar(
     5001,
     [
-      { codigo: "RC-600", cfop: "1102", descricao: "Parafuso em caixa NB2", unidade: "CX", quantidade: "2.0000", valor_unitario: "50.0000", valor: 10000 },
-      { codigo: "CB-1", cfop: "1653", descricao: "Diesel NB2", unidade: "L", quantidade: "10.0000", valor_unitario: "4.0000", valor: 4000 },
-      { codigo: "BR-1", cfop: "1910", descricao: "Brinde da campanha NB2", quantidade: "1.0000", valor_unitario: "10.0000", valor: 1000 },
+      { codigo: "RC-600", cfop: "5102", descricao: "Parafuso em caixa NB2", unidade: "CX", quantidade: "2.0000", valor_unitario: "50.0000", valor: 10000 },
+      { codigo: "CB-1", cfop: "5656", descricao: "Diesel NB2", unidade: "L", quantidade: "10.0000", valor_unitario: "4.0000", valor: 4000 },
+      { codigo: "BR-1", cfop: "5910", descricao: "Brinde da campanha NB2", quantidade: "1.0000", valor_unitario: "10.0000", valor: 1000 },
     ],
     [
       { numero: "001", vencimento: "2027-01-10", valor: 7500 },
@@ -140,8 +147,15 @@ async function main() {
   );
   const n3 = await importar(5003, [{ codigo: "CB-3", cfop: "1653", descricao: "Combustivel avulso NB2", valor: 8000 }]);
 
+  // 5004: um item de CFOP 5949 (sem destino pelo CFOP) cujo codigo de barras e o do "Selo NB2" do catalogo.
+  const n4 = await importar(5004, [{ codigo: "SL-1", cfop: "5949", descricao: "Selo avulso NB2", ean: EAN_DO_SELO, valor: 3000 }]);
+  // 5005: nota pendente de um fornecedor que o cenario arquiva depois de importar.
+  const n5 = await importar(5005, [{ codigo: "AR-1", cfop: "5656", descricao: "Item do arquivado NB2", valor: 2000 }], [{ numero: "001", vencimento: "2027-04-10", valor: 2000 }], true);
+  const dono5 = await prisma.emporioReceivedInvoice.findFirstOrThrow({ where: { id: n5.id }, select: { supplier_id: true } });
+  await prisma.emporioSupplier.update({ where: { id: dono5.supplier_id }, data: { archived_at: new Date() } });
+
   console.log("Conta:", t.id, "Empresa:", empresa.id, "Lojas:", lojaNorte.id, lojaSul.id);
-  console.log("Notas:", `5001=${n1.id}`, `5002=${n2.id}`, `5003=${n3.id}`);
+  console.log("Notas:", `5001=${n1.id}`, `5002=${n2.id}`, `5003=${n3.id}`, `5004=${n4.id}`, `5005=${n5.id}`);
   await prisma.$disconnect();
   // O limite de login abre uma conexao com o Redis que mantem o processo vivo: o runner espera o fim.
   process.exit(0);
