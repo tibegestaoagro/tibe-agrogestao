@@ -17,6 +17,7 @@ const criarSchema = z.object({
   address: z.string().trim().max(200).nullish(),
   city: z.string().trim().max(120).nullish(),
   document: z.string().trim().max(40).nullish(),
+  state_registration: z.string().trim().max(30, "A inscrição estadual aceita até 30 caracteres.").nullish(),
   phone: z.string().trim().max(40).nullish(),
   whatsapp: z.string().trim().max(40).nullish(),
   state: z.string().trim().max(40).nullish(),

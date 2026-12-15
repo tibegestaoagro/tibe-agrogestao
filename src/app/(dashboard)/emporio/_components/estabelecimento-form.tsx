@@ -27,6 +27,7 @@ export type LojaParaForm = {
   address: string | null;
   city: string | null;
   document: string | null;
+  state_registration?: string | null;
   phone: string | null;
   whatsapp: string | null;
   state: string | null;
@@ -48,6 +49,7 @@ const ORDEM = [
   "name",
   "company_id",
   "document",
+  "state_registration",
   "address",
   "city",
   "state",
@@ -97,6 +99,7 @@ export function EstabelecimentoForm({
   const [address, setAddress] = useState(loja?.address ?? "");
   const [city, setCity] = useState(loja?.city ?? "");
   const [document, setDocument] = useState(mascararDocumento(loja?.document ?? "", "pj"));
+  const [stateRegistration, setStateRegistration] = useState(loja?.state_registration ?? "");
   const [phone, setPhone] = useState(loja?.phone ?? "");
   const [whatsapp, setWhatsapp] = useState(loja?.whatsapp ?? "");
   const [uf, setUf] = useState(loja?.state ?? "");
@@ -126,6 +129,7 @@ export function EstabelecimentoForm({
     setAddress(loja?.address ?? "");
     setCity(loja?.city ?? "");
     setDocument(mascararDocumento(loja?.document ?? "", "pj"));
+    setStateRegistration(loja?.state_registration ?? "");
     setPhone(loja?.phone ?? "");
     setWhatsapp(loja?.whatsapp ?? "");
     setUf(loja?.state ?? "");
@@ -170,6 +174,7 @@ export function EstabelecimentoForm({
       address: address.trim() || null,
       city: city.trim() || null,
       document: document.trim() || null,
+      state_registration: stateRegistration.trim() || null,
       phone: phone.trim() || null,
       whatsapp: whatsapp.trim() || null,
       state: uf || null,
@@ -278,6 +283,27 @@ export function EstabelecimentoForm({
             onChange={(e) => {
               setDocument(mascararDocumento(e.target.value, "pj"));
               err.limparCampo("document");
+            }}
+          />
+        )}
+      </Field>
+
+      <Field
+        label="Inscrição estadual"
+        hint="Opcional. Sai no cabeçalho do papel, ao lado do CNPJ."
+        id={err.idDe("state_registration")}
+        error={err.erros.state_registration}
+      >
+        {({ id, ...aria }) => (
+          <Input
+            id={id}
+            {...aria}
+            autoComplete="off"
+            maxLength={30}
+            value={stateRegistration}
+            onChange={(e) => {
+              setStateRegistration(e.target.value);
+              err.limparCampo("state_registration");
             }}
           />
         )}

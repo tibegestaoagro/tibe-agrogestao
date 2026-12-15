@@ -30,6 +30,8 @@ export type ImpressoVenda = {
   loja: {
     nome: string;
     documento: string | null;
+    /** Inscrição estadual da loja (Q506), como foi digitada; nulo quando vazia. */
+    inscricao_estadual: string | null;
     endereco: string | null;
     telefone: string | null;
     whatsapp: string | null;
@@ -172,6 +174,7 @@ async function lerLojaEClienteDoPapel(
     loja: {
       nome: l.name,
       documento: vazioParaNull(formatarDocumento(l.document)),
+      inscricao_estadual: vazioParaNull(l.state_registration),
       endereco: linha([l.address, l.city, l.state, vazioParaNull(formatarCep(l.zip))]),
       telefone: vazioParaNull(l.phone),
       whatsapp: vazioParaNull(l.whatsapp),

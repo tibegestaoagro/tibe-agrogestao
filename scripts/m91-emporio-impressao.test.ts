@@ -522,6 +522,40 @@ async function secao3() {
     const vDentro = await I.lerImpressoDaVendaAction(db, vend, vSo.data.id);
     check("Vendedor da própria loja lê: ok", vDentro.ok, j(vDentro));
 
+    // Onda D (Q506): inscrição estadual da LOJA, no cadastro e no cabeçalho do papel.
+    check("loja sem inscrição: nulo no dado do papel", r.ok && r.data.loja.inscricao_estadual === null, j(r.ok ? r.data.loja : r));
+    const ieLonga = await Cat.editarEstabelecimentoAction(db, donoA, loja.data.id, { state_registration: "1".repeat(31) });
+    check("inscrição com 31 caracteres: 422 no campo state_registration", !ieLonga.ok && ieLonga.status === 422 && ieLonga.field === "state_registration", j(ieLonga));
+    const ieEd = await Cat.editarEstabelecimentoAction(db, donoA, loja.data.id, { state_registration: "  123.456.789  " });
+    check("inscrição editada: aparada na view", ieEd.ok && ieEd.data.state_registration === "123.456.789", j(ieEd));
+    const ieLog = await db.emporioAuditLog.findFirst({ where: { action: "estabelecimento.editar", target_id: loja.data.id }, orderBy: { created_at: "desc" } });
+    check("inscrição editada: vai ao Histórico com antes e depois", j(ieLog?.changes ?? null).includes("123.456.789") && j(ieLog?.changes ?? null).includes("Inscrição estadual"), j(ieLog?.changes ?? null));
+    const rIe = await I.lerImpressoDaVendaAction(db, donoA, vPj.data.id);
+    check("papel traz loja.inscricao_estadual", rIe.ok && rIe.data.loja.inscricao_estadual === "123.456.789", j(rIe.ok ? rIe.data.loja : rIe));
+    if (rIe.ok) {
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const React = await import("react");
+      const { PapelA4 } = await import("@/components/emporio/impresso/papel-a4");
+      const { PapelCupom } = await import("@/components/emporio/impresso/papel-cupom");
+      const a4 = renderToStaticMarkup(React.createElement(PapelA4, { d: rIe.data }));
+      const cupom = renderToStaticMarkup(React.createElement(PapelCupom, { d: rIe.data }));
+      check('A4: "CNPJ 12.ABC.345/01DE-35 · IE 123.456.789"', a4.includes("CNPJ 12.ABC.345/01DE-35 · IE 123.456.789"), a4.slice(0, 300));
+      check('cupom: "CNPJ 12.ABC.345/01DE-35 · IE 123.456.789"', cupom.includes("CNPJ 12.ABC.345/01DE-35 · IE 123.456.789"), cupom.slice(0, 300));
+    }
+    const ieVazia = await Cat.editarEstabelecimentoAction(db, donoA, loja.data.id, { state_registration: "   " });
+    check("inscrição vazia vira nulo", ieVazia.ok && ieVazia.data.state_registration === null, j(ieVazia));
+    const rSemIe = await I.lerImpressoDaVendaAction(db, donoA, vPj.data.id);
+    if (rSemIe.ok) {
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const React = await import("react");
+      const { PapelA4 } = await import("@/components/emporio/impresso/papel-a4");
+      const { PapelCupom } = await import("@/components/emporio/impresso/papel-cupom");
+      const a4 = renderToStaticMarkup(React.createElement(PapelA4, { d: rSemIe.data }));
+      const cupom = renderToStaticMarkup(React.createElement(PapelCupom, { d: rSemIe.data }));
+      const cabecalho = (h: string) => h.slice(0, h.indexOf("CNPJ 12.ABC.345/01DE-35") + 60);
+      check("sem inscrição: nada de IE no cabeçalho do A4 nem do cupom", rSemIe.data.loja.inscricao_estadual === null && !/IE\s/.test(cabecalho(a4)) && !/IE\s/.test(cabecalho(cupom)) && a4.includes("CNPJ 12.ABC.345/01DE-35"), cabecalho(a4));
+    }
+
     // Desconto: o papel mostra as linhas pelo preco sugerido, para a conta fechar.
     const vDesc = await V.venderAction(db, donoA, {
       operation_key: `m91s3-${stamp}-desc`,

@@ -30,7 +30,12 @@ export function PapelCupom({ d }: { d: ImpressoVenda }) {
       <style>{estilo(d.largura_bobina)}</style>
       <TamanhoDaBobina largura={d.largura_bobina} />
       <div className="c g">{d.loja.nome.toUpperCase()}</div>
-      {d.loja.documento && <div className="c">CNPJ {d.loja.documento}</div>}
+      {d.loja.documento && (
+        <div className="c">
+          CNPJ {d.loja.documento}
+          {d.loja.inscricao_estadual ? ` · IE ${d.loja.inscricao_estadual}` : ""}
+        </div>
+      )}
       {d.loja.endereco && <div className="c">{d.loja.endereco}</div>}
       {d.loja.telefone && <div className="c">{d.loja.telefone}</div>}
       {d.loja.whatsapp && <div className="c">WhatsApp {d.loja.whatsapp}</div>}

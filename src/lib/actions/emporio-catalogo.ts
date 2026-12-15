@@ -104,6 +104,8 @@ export type EstablishmentView = {
   address: string | null;
   city: string | null;
   document: string | null;
+  /** Inscrição estadual da loja (Q506): sai no cabeçalho do papel ao lado do CNPJ. */
+  state_registration: string | null;
   phone: string | null;
   whatsapp: string | null;
   state: string | null;
@@ -127,6 +129,7 @@ type EstablishmentRow = {
   address: string | null;
   city: string | null;
   document: string | null;
+  state_registration: string | null;
   phone: string | null;
   whatsapp: string | null;
   state: string | null;
@@ -150,6 +153,7 @@ function viewEstabelecimento(e: EstablishmentRow): EstablishmentView {
     address: e.address,
     city: e.city,
     document: e.document,
+    state_registration: e.state_registration,
     phone: e.phone,
     whatsapp: e.whatsapp,
     state: e.state,
@@ -204,6 +208,8 @@ export type EstablishmentInput = {
   address?: string | null;
   city?: string | null;
   document?: string | null;
+  /** Até 30 caracteres, aparado; vazio vira nulo. */
+  state_registration?: string | null;
   phone?: string | null;
   whatsapp?: string | null;
   state?: string | null;
@@ -224,7 +230,15 @@ async function validarLoja(
   db: TenantPrismaClient,
   input: EstablishmentInput,
   selfId: string | null,
-): Promise<ActionResult<{ name?: string; document?: string | null; state?: string | null; zip?: string | null }>> {
+): Promise<
+  ActionResult<{
+    name?: string;
+    document?: string | null;
+    state_registration?: string | null;
+    state?: string | null;
+    zip?: string | null;
+  }>
+> {
   let nome: string | undefined;
   if (input.name !== undefined) {
     nome = String(input.name ?? "").trim();
@@ -265,6 +279,14 @@ async function validarLoja(
       if (!cnpjValido(document)) return fail("VALIDATION_ERROR", "CNPJ inválido. Confira os 14 caracteres.", 422, "document");
     }
   }
+  let state_registration: string | null | undefined;
+  if (input.state_registration !== undefined) {
+    const bruto = String(input.state_registration ?? "").trim();
+    if (bruto.length > 30) {
+      return fail("VALIDATION_ERROR", "A inscrição estadual aceita até 30 caracteres.", 422, "state_registration");
+    }
+    state_registration = bruto || null;
+  }
   let state: string | null | undefined;
   if (input.state !== undefined) {
     const bruto = String(input.state ?? "").trim().toUpperCase();
@@ -289,7 +311,7 @@ async function validarLoja(
       return fail("VALIDATION_ERROR", "Use até 40 caracteres.", 422, campo);
     }
   }
-  return ok({ name: nome, document, state, zip });
+  return ok({ name: nome, document, state_registration, state, zip });
 }
 
 const ROTULOS_LOJA: Record<string, string> = {
@@ -297,6 +319,7 @@ const ROTULOS_LOJA: Record<string, string> = {
   address: "Endereço",
   city: "Cidade",
   document: "CNPJ",
+  state_registration: "Inscrição estadual",
   phone: "Telefone",
   whatsapp: "WhatsApp",
   state: "UF",
@@ -315,6 +338,7 @@ function pegarLoja(e: {
   address: string | null;
   city: string | null;
   document: string | null;
+  state_registration: string | null;
   phone: string | null;
   whatsapp: string | null;
   state: string | null;
@@ -332,6 +356,7 @@ function pegarLoja(e: {
     address: e.address,
     city: e.city,
     document: e.document,
+    state_registration: e.state_registration,
     phone: e.phone,
     whatsapp: e.whatsapp,
     state: e.state,
@@ -368,6 +393,7 @@ export async function criarEstabelecimentoAction(
           address: input.address?.trim() || null,
           city: input.city?.trim() || null,
           document: v.data.document ?? null,
+          state_registration: v.data.state_registration ?? null,
           phone: input.phone?.trim() || null,
           whatsapp: input.whatsapp?.trim() || null,
           state: v.data.state ?? null,
@@ -448,6 +474,7 @@ export async function editarEstabelecimentoAction(
           ...(input.address !== undefined ? { address: input.address?.trim() || null } : {}),
           ...(input.city !== undefined ? { city: input.city?.trim() || null } : {}),
           ...(v.data.document !== undefined ? { document: v.data.document } : {}),
+          ...(v.data.state_registration !== undefined ? { state_registration: v.data.state_registration } : {}),
           ...(input.phone !== undefined ? { phone: input.phone?.trim() || null } : {}),
           ...(input.whatsapp !== undefined ? { whatsapp: input.whatsapp?.trim() || null } : {}),
           ...(v.data.state !== undefined ? { state: v.data.state } : {}),
