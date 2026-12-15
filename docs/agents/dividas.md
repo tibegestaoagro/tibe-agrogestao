@@ -418,6 +418,26 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.65 Empório, lançar a nota recebida (Onda B2 de 14/12, Q501): o que ficou para depois
+
+Triados em 14/12/2026. Plano `2026-12-14-emporio-onda-b2-lancar-notas.md`,
+branch `emporio-notas-onda-b2`. Juiz Sonnet 8/10 sem achado importante; onda
+única de correção revisada limpa.
+
+- **Suítes que dependem da hora:** `m164` (`valid_from` pelo dia UTC) e
+  `m207` (lista de transferências de `hoje` a `hoje`) falham entre 21h e 24h
+  de Brasília, quando o UTC já virou o dia. Defeito das suítes, não do app.
+- **Data padrão da compra:** a nota começa com a data de emissão (spec e
+  plano); o juiz sugeriu a de hoje. Fica como está até a Agromax pedir.
+- **Servidor:** voltar a nota para pendente não é serializável; a descrição
+  da conta é fixa ("Compra de mercadorias"); `avisarAprovadores` sem teste;
+  a categoria é criada fora da transação (herdado da compra); item não
+  bonificado com `indTot` 0 não fecha com o total da nota (raro).
+- **Testes:** o confere do link "Abrir o caixa" no roteiro não foi visto
+  reprovando.
+- **Não visto por olho humano:** o painel de lançar no celular, o link
+  "Abrir o caixa" dentro do campo, a criação do produto pela nota.
+
 ### 5.64 Empório, B1 revisada: XML do FSist aceito e nota por CPF (Q499, Q500, 14/12): o que ficou para depois
 
 Triados em 14/12/2026. Plano `2026-12-14-emporio-onda-b1-fsist-e-cpf.md`,
