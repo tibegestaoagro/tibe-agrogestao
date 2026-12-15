@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { Prisma } from "@/generated/prisma/client";
@@ -15,6 +15,12 @@ import { lerNfe } from "@/lib/emporio/nfe/ler-nfe";
 import { formatarChave } from "@/lib/emporio/nfe/chave";
 import { registrarFalha } from "@/lib/rate-limit";
 import { destinoPeloCfop, type Destino } from "@/lib/emporio/nfe/destino";
+import { calcularLancamento, dividirParcelas } from "@/lib/emporio/nfe/lancamento";
+import { AbortarCompra, gravarCompraNaTx, planejarCompra, type CompraInput, type PlanoDeCompra } from "@/lib/actions/emporio-compras";
+import { RecusaDespesa, gravarContaAvulsaNaTx, validarContaAvulsa, type CriarContaAvulsaInput } from "@/lib/actions/emporio-despesas";
+import { avisarAprovadores, type PedidoDePagamentoView } from "@/lib/emporio/pedido-pagamento";
+import { lojaVisivel } from "@/lib/actions/emporio-catalogo";
+import { reaisBr } from "@/lib/numero-br";
 
 /**
  * Meu Empório, Onda B1: as notas recebidas pelo XML da NF-e. Importar guarda a nota como veio (itens, duplicatas
@@ -41,6 +47,18 @@ export type NotaResumoView = {
   signature_official: boolean;
   signature_issuer: string | null;
   signature_accepted_by: { id: string; name: string } | null;
+  /** só na lançada: o que a nota gerou (bonificação conta como compra) */
+  launched_as: "compra" | "despesa" | "compra_e_despesa" | null;
+};
+
+export type LancamentoDaNotaView = {
+  establishment: { id: string; name: string };
+  launched_at: string;
+  launched_by: { id: string; name: string };
+  purchase: { id: string; total: number; received_at: string | null; canceled_at: string | null } | null;
+  entries: { id: string; description: string; amount: number; due_date: string | null; status: string }[];
+  /** true: nada do que a nota gerou está ativo, e ela pode voltar para pendente */
+  can_reopen: boolean;
 };
 
 export type SugestaoDoItem = {
@@ -105,6 +123,7 @@ export type NotaView = NotaResumoView & {
   discarded_by: { id: string; name: string } | null;
   discarded_at: string | null;
   file_name: string;
+  launch: LancamentoDaNotaView | null;
 };
 
 const NAO_ACHADA = () => fail("NOT_FOUND", "Nota não encontrada.", 404);
@@ -130,6 +149,13 @@ const DENTRO_DA_NOTA = {
   signature_accepted_by: { select: { id: true, name: true } },
   items: { orderBy: { item_number: "asc" as const } },
   installments: { orderBy: { due_date: "asc" as const } },
+  establishment: { select: { id: true, name: true } },
+  launched_by: { select: { id: true, name: true } },
+  purchase: { select: { id: true, received_at: true, canceled_at: true, freight: true, items: { select: { item_total: true } } } },
+  entries: {
+    orderBy: { created_at: "asc" as const },
+    include: { financial_entry: { select: { id: true, amount: true, due_date: true, status: true, emporio_manual_description: true } } },
+  },
 } satisfies Prisma.EmporioReceivedInvoiceInclude;
 
 type NotaCompleta = Prisma.EmporioReceivedInvoiceGetPayload<{ include: typeof DENTRO_DA_NOTA; omit: { xml: true } }>;
@@ -139,6 +165,7 @@ type NotaDaLista = Prisma.EmporioReceivedInvoiceGetPayload<{
     status: true; discard_reason: true; created_at: true; signature_official: true; signature_issuer: true;
     signature_accepted_by: { select: { id: true; name: true } };
     supplier: { select: { id: true; name: true } }; company: { select: { id: true; name: true } };
+    items: { select: { destination: true } };
   };
 }>;
 
@@ -148,9 +175,46 @@ const SELECT_DA_LISTA = {
   signature_accepted_by: { select: { id: true, name: true } },
   supplier: { select: { id: true, name: true } },
   company: { select: { id: true, name: true } },
+  items: { select: { destination: true } },
 } as const;
 
 const n = (v: unknown) => decToNum(v) ?? 0;
+
+function lancadaComo(x: NotaDaLista): NotaResumoView["launched_as"] {
+  if (x.status !== "lancada") return null;
+  const compra = x.items.some((i) => i.destination === "mercadoria" || i.destination === "bonificacao");
+  const despesa = x.items.some((i) => i.destination === "despesa");
+  return compra && despesa ? "compra_e_despesa" : compra ? "compra" : despesa ? "despesa" : null;
+}
+
+function viewDoLancamento(x: NotaCompleta): LancamentoDaNotaView | null {
+  if (x.status !== "lancada" || !x.establishment || !x.launched_at || !x.launched_by) return null;
+  const compra = x.purchase
+    ? {
+        id: x.purchase.id,
+        total: (x.purchase.items.reduce((s, i) => s + Math.round(n(i.item_total) * 100), 0) + Math.round(n(x.purchase.freight) * 100)) / 100,
+        received_at: isoOrNull(x.purchase.received_at),
+        canceled_at: isoOrNull(x.purchase.canceled_at),
+      }
+    : null;
+  const entries = x.entries
+    .map((e) => ({
+      id: e.financial_entry.id,
+      description: e.financial_entry.emporio_manual_description ?? "Compra de mercadorias",
+      amount: n(e.financial_entry.amount),
+      due_date: isoOrNull(e.financial_entry.due_date),
+      status: e.financial_entry.status as string,
+    }))
+    .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
+  return {
+    establishment: x.establishment,
+    launched_at: isoOrNull(x.launched_at) as string,
+    launched_by: x.launched_by,
+    purchase: compra,
+    entries,
+    can_reopen: (!compra || compra.canceled_at !== null) && entries.every((e) => e.status === "cancelled"),
+  };
+}
 
 function viewResumo(x: NotaDaLista): NotaResumoView {
   return {
@@ -168,6 +232,7 @@ function viewResumo(x: NotaDaLista): NotaResumoView {
     signature_official: x.signature_official,
     signature_issuer: x.signature_issuer,
     signature_accepted_by: x.signature_accepted_by,
+    launched_as: lancadaComo(x),
   };
 }
 
@@ -217,6 +282,7 @@ function viewCompleta(
     discarded_by: x.discarded_by,
     discarded_at: isoOrNull(x.discarded_at),
     file_name: x.file_name,
+    launch: viewDoLancamento(x),
   };
 }
 
@@ -574,7 +640,9 @@ export async function lerNotaAction(db: TenantPrismaClient, ator: Ator, id: stri
 }
 
 const SO_PENDENTE = () => fail("NFE_SITUACAO", "Só uma nota pendente pode ser descartada.", 422);
-const SO_DESCARTADA = () => fail("NFE_SITUACAO", "Só uma nota descartada pode voltar para pendente.", 422);
+const SO_DESCARTADA = () => fail("NFE_SITUACAO", "Só uma nota descartada ou lançada pode voltar para pendente.", 422);
+const GEROU_ATIVO = () =>
+  fail("NFE_GEROU_ATIVO", "Para voltar esta nota, cancele antes a compra e arquive as contas que ela gerou.", 422);
 
 export async function descartarNotaAction(
   db: TenantPrismaClient,
@@ -623,25 +691,320 @@ export async function voltarNotaParaPendenteAction(db: TenantPrismaClient, ator:
 
   const nota = await acharCompleta(db, id);
   if (!nota) return NAO_ACHADA();
-  // Nesta onda só a descartada volta; a lançada volta quando a nota gerar compra ou despesa (B2).
-  if (nota.status !== "descartada") return SO_DESCARTADA();
+  if (nota.status === "pendente") return SO_DESCARTADA();
+  const daLancada = nota.status === "lancada";
 
   const hash = await sha(db, nota.id);
   const resultado = await db.$transaction(async (tx) => {
+    if (daLancada) {
+      // Só volta quando nada do que a nota gerou está ativo: a compra cancelada (ou sem compra) e toda conta cancelada.
+      const gerou = await tx.emporioReceivedInvoice.findFirst({
+        where: { id: nota.id },
+        select: { purchase: { select: { canceled_at: true } }, entries: { select: { financial_entry: { select: { status: true } } } } },
+      });
+      const ativo = !!gerou && ((!!gerou.purchase && !gerou.purchase.canceled_at) || gerou.entries.some((e) => e.financial_entry.status !== "cancelled"));
+      if (ativo) return "ativo" as const;
+    }
     const r = await tx.emporioReceivedInvoice.updateMany({
-      where: { id: nota.id, status: "descartada" },
-      data: { status: "pendente", discard_reason: null, discarded_at: null, discarded_by_id: null },
+      where: { id: nota.id, status: daLancada ? "lancada" : "descartada" },
+      data: daLancada
+        ? { status: "pendente", establishment_id: null, purchase_id: null, launched_at: null, launched_by_id: null }
+        : { status: "pendente", discard_reason: null, discarded_at: null, discarded_by_id: null },
     });
-    if (r.count === 0) return false;
+    if (r.count === 0) return "mudou" as const;
+    if (daLancada) {
+      await tx.emporioReceivedInvoiceEntry.deleteMany({ where: { invoice_id: nota.id } });
+      await tx.emporioReceivedInvoiceItem.updateMany({
+        where: { invoice_id: nota.id },
+        data: { destination: null, emporio_product_id: null, presentation_id: null, cost_center_id: null },
+      });
+    }
     await registrarNoHistorico(tx, ator, {
       action: "nota.voltar_pendente",
       target_type: "nota",
       target_id: nota.id,
-      summary: `Voltou a NF ${nota.number} de ${nota.supplier.name} para pendente (chave ${formatarChave(nota.access_key)}, arquivo ${curto(hash)})`,
+      summary: `Voltou a NF ${nota.number} de ${nota.supplier.name} para pendente${daLancada ? " (estava lançada)" : ""} (chave ${formatarChave(nota.access_key)}, arquivo ${curto(hash)})`,
     });
-    return true;
+    return "ok" as const;
   });
-  if (!resultado) return SO_DESCARTADA();
+  if (resultado === "ativo") return GEROU_ATIVO();
+  if (resultado === "mudou") return SO_DESCARTADA();
+  const nova = await acharCompleta(db, nota.id);
+  return nova ? ok(await viewDe(db, nova)) : NAO_ACHADA();
+}
+
+// ---------------------------------------------------------------------------
+// Lançar a nota (Onda B2, §5.4): a compra, as contas da despesa e o vínculo de cada item, numa transação só.
+// ---------------------------------------------------------------------------
+
+const DESTINOS: readonly string[] = ["mercadoria", "despesa", "bonificacao"];
+
+export type LancarNotaInput = {
+  establishment_id: string;
+  purchased_at: Date;
+  received: boolean;
+  items: {
+    item_number: number;
+    destination: Destino;
+    emporio_product_id?: string | null;
+    presentation_id?: string | null;
+  }[];
+  cost_center_id?: string | null;
+  payment?:
+    | { kind: "a_vista"; paid_from: { establishment_id?: string | null; bank_account_id?: string | null; cash_register_id?: string | null } }
+    | { kind: "parcelas"; installments: { due_date: Date; amount: number }[] };
+  confirmar_saldo_negativo?: boolean;
+};
+
+const idOuNulo = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+const dataOk = (d: unknown): d is Date => d instanceof Date && !Number.isNaN(d.getTime());
+const centavos = (v: number) => Math.round(v * 100);
+const brl = (cent: number) => reaisBr(cent / 100);
+const RECUSA_ITENS = (msg: string) => fail("VALIDATION_ERROR", msg, 422, "items");
+
+/** A origem do dinheiro vem da rota como `paid_from`; a conta avulsa a chama de `from`. */
+function recusaDoCampo(r: ActionResult<never>): ActionResult<never> {
+  return !r.ok && r.field === "from" ? { ...r, field: "paid_from" } : r;
+}
+
+export async function lancarNotaAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  id: string,
+  input: LancarNotaInput,
+): Promise<ActionResult<NotaView>> {
+  const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
+  if (neg) return neg;
+
+  const nota = await acharCompleta(db, id);
+  if (!nota) return NAO_ACHADA();
+  if (nota.status !== "pendente") return fail("NFE_SITUACAO", "Só uma nota pendente pode ser lançada.", 422);
+
+  // A loja: ativa, visível e da empresa da nota.
+  const lojaId = idOuNulo(input?.establishment_id);
+  if (!lojaId) return fail("VALIDATION_ERROR", "Escolha a loja.", 422, "establishment_id");
+  const loja = await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true, name: true, company_id: true, archived_at: true } });
+  if (!loja || !(await lojaVisivel(db, ator, loja.id))) return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
+  if (loja.archived_at) return fail("VALIDATION_ERROR", "Essa loja está arquivada.", 422, "establishment_id");
+  if (loja.company_id !== nota.company_id) return fail("VALIDATION_ERROR", "Esta loja não é da empresa da nota.", 422, "establishment_id");
+  if (!dataOk(input.purchased_at)) return fail("VALIDATION_ERROR", "Informe a data da compra.", 422, "purchased_at");
+  if (typeof input.received !== "boolean") return fail("VALIDATION_ERROR", "Informe se a mercadoria já chegou.", 422, "received");
+
+  // Itens: todo item da nota aparece uma vez, com destino.
+  if (!Array.isArray(input.items)) return RECUSA_ITENS("Confira o destino de cada item da nota.");
+  const escolhidos = new Map<number, LancarNotaInput["items"][number]>();
+  for (const it of input.items) {
+    const num = it?.item_number;
+    if (!Number.isInteger(num) || !nota.items.some((x) => x.item_number === num) || escolhidos.has(num)) {
+      return RECUSA_ITENS("Confira os itens: algum não é desta nota ou aparece mais de uma vez.");
+    }
+    if (typeof it.destination !== "string" || !DESTINOS.includes(it.destination)) return RECUSA_ITENS(`Escolha o destino do item ${num}.`);
+    escolhidos.set(num, it);
+  }
+  if (escolhidos.size !== nota.items.length) return RECUSA_ITENS("Todo item da nota precisa de um destino.");
+
+  const centroDaDespesa = idOuNulo(input.cost_center_id);
+  const temDespesa = [...escolhidos.values()].some((i) => i.destination === "despesa");
+  if (temDespesa && !centroDaDespesa) return fail("VALIDATION_ERROR", "Escolha o centro de custo da despesa.", 422, "cost_center_id");
+
+  const idsDeProduto = [...new Set([...escolhidos.values()].map((i) => idOuNulo(i.emporio_product_id)).filter((v): v is string => !!v))];
+  const produtos = idsDeProduto.length
+    ? await db.emporioProduct.findMany({ where: { id: { in: idsDeProduto } }, select: { id: true, base_unit: true, presentations: { select: { id: true, base_qty: true } } } })
+    : [];
+  const produtoPorId = new Map(produtos.map((p) => [p.id, p]));
+  for (const item of nota.items) {
+    const e = escolhidos.get(item.item_number)!;
+    if (e.destination === "despesa") continue;
+    const produtoId = idOuNulo(e.emporio_product_id);
+    if (!produtoId) return RECUSA_ITENS(`Ligue o item ${item.item_number} (${item.description}) a um produto.`);
+    const p = produtoPorId.get(produtoId);
+    if (!p) return fail("NOT_FOUND", "Produto não encontrado.", 404, "items");
+    const emb = idOuNulo(e.presentation_id) ? p.presentations.find((x) => x.id === idOuNulo(e.presentation_id)) : undefined;
+    const base = Math.round(n(item.quantity) * (emb ? n(emb.base_qty) : 1) * 1000) / 1000;
+    if (p.base_unit === "unidade" && !Number.isInteger(base)) {
+      return RECUSA_ITENS(
+        `O item ${item.item_number} dá ${base.toLocaleString("pt-BR")} na unidade-base, e o produto só aceita quantidade inteira. Escolha outra embalagem.`,
+      );
+    }
+  }
+
+  // O cálculo (§5.4).
+  const destinos = new Map<number, Destino>([...escolhidos].map(([num, it]) => [num, it.destination]));
+  const calc = calcularLancamento(
+    {
+      total_invoice: n(nota.total_invoice),
+      items: nota.items.map((i) => ({
+        item_number: i.item_number, amount: n(i.amount), freight: n(i.freight), insurance: n(i.insurance), other: n(i.other),
+        ipi: n(i.ipi), icms_st: n(i.icms_st), discount: n(i.discount), in_total: i.in_total,
+      })),
+    },
+    destinos,
+  );
+  if (calc.ajuste_sem_destino_cent !== 0) {
+    return RECUSA_ITENS(`A nota tem ${brl(calc.ajuste_sem_destino_cent)} a pagar e todos os itens estão como bonificação. Marque um item como mercadoria ou despesa.`);
+  }
+  if (calc.algum_valor_negativo) {
+    const ruim = calc.itens.find((i) => i.destino !== "bonificacao" && i.valor_cent < 0);
+    return RECUSA_ITENS(`Os valores desta nota não fecham com o total: o item ${ruim?.item_number} ficaria com valor negativo. Confira a nota com o fornecedor.`);
+  }
+
+  // O pagamento: à vista é uma parcela paga na data da compra; a prazo, as parcelas da nota.
+  const aPagar = calc.a_pagar_cent;
+  type Parcela = { due_date: Date; cent: number; paid: boolean };
+  let parcelas: Parcela[] = [];
+  const pg = input.payment;
+  if (aPagar === 0) {
+    if (pg != null) return fail("VALIDATION_ERROR", "Esta nota não tem nada a pagar: tire o pagamento.", 422, "payment");
+  } else {
+    if (!pg || (pg.kind !== "a_vista" && pg.kind !== "parcelas")) {
+      return fail("VALIDATION_ERROR", "Escolha como a nota será paga: à vista ou em parcelas.", 422, "payment");
+    }
+    if (pg.kind === "a_vista") {
+      parcelas = [{ due_date: input.purchased_at, cent: aPagar, paid: true }];
+    } else {
+      const lista = pg.installments;
+      if (!Array.isArray(lista) || lista.length === 0) return fail("VALIDATION_ERROR", "Informe as parcelas.", 422, "installments");
+      for (const p of lista) {
+        if (typeof p?.amount !== "number" || !Number.isFinite(p.amount) || centavos(p.amount) <= 0 || !dataOk(p.due_date)) {
+          return fail("VALIDATION_ERROR", "Cada parcela precisa de valor maior que zero e vencimento.", 422, "installments");
+        }
+      }
+      const soma = lista.reduce((s, p) => s + centavos(p.amount), 0);
+      if (soma !== aPagar) {
+        return fail("VALIDATION_ERROR", `As parcelas somam ${brl(soma)} e a nota tem ${brl(aPagar)} a pagar.`, 422, "installments");
+      }
+      parcelas = lista.map((p) => ({ due_date: p.due_date, cent: centavos(p.amount), paid: false }));
+    }
+  }
+  const divisao = parcelas.length > 0 ? dividirParcelas(parcelas.map((p) => p.cent), calc.compra_cent) : { compra: [], despesa: [] };
+  if (!divisao) {
+    return fail("VALIDATION_ERROR", "As parcelas são pequenas demais para dividir entre a compra e a despesa. Ajuste os valores das parcelas.", 422, "installments");
+  }
+  const paidFrom = pg?.kind === "a_vista" ? pg.paid_from : undefined;
+
+  // A compra (mercadoria e bonificação), planejada fora da transação.
+  const itensDaCompra = nota.items
+    .map((i) => ({ i, e: escolhidos.get(i.item_number)!, c: calc.itens.find((x) => x.item_number === i.item_number)! }))
+    .filter((x) => x.e.destination !== "despesa");
+  let plano: PlanoDeCompra | null = null;
+  if (itensDaCompra.length > 0) {
+    const lancamentos = divisao.compra
+      .map((c, idx) => ({ amount: c / 100, due_date: parcelas[idx].due_date, paid: parcelas[idx].paid }))
+      .filter((l) => l.amount > 0);
+    const planejada = await planejarCompra(
+      db,
+      ator,
+      {
+        operation_key: `nota-${nota.id}-${randomUUID()}`,
+        establishment_id: loja.id,
+        supplier_id: nota.supplier_id,
+        purchased_at: input.purchased_at,
+        received: input.received,
+        items: itensDaCompra.map(({ i, e, c }) => ({
+          emporio_product_id: idOuNulo(e.emporio_product_id) as string,
+          presentation_id: idOuNulo(e.presentation_id),
+          quantity: n(i.quantity),
+          item_total: e.destination === "bonificacao" ? 0 : (c.valor_cent - c.frete_cent) / 100,
+        })),
+        payment: paidFrom ? ({ paid_from: paidFrom } as unknown as CompraInput["payment"]) : undefined,
+        notes: `NF ${nota.number}`,
+        confirmar_saldo_negativo: input.confirmar_saldo_negativo,
+      },
+      { partes_do_frete: itensDaCompra.map(({ e, c }) => (e.destination === "bonificacao" ? 0 : c.frete_cent / 100)), lancamentos },
+    );
+    if (!planejada.ok) return recusaDoCampo(planejada);
+    plano = planejada.data;
+  }
+
+  // As contas da despesa: uma por parcela que tem parte de despesa.
+  const contas: { input: CriarContaAvulsaInput; validada: Extract<Awaited<ReturnType<typeof validarContaAvulsa>>, { ok: true }>["data"] }[] = [];
+  for (let idx = 0; idx < parcelas.length; idx++) {
+    if (divisao.despesa[idx] <= 0) continue;
+    const p = parcelas[idx];
+    const entrada: CriarContaAvulsaInput = {
+      establishment_id: loja.id,
+      description: parcelas.length === 1 ? `NF ${nota.number}` : `NF ${nota.number}, parcela ${idx + 1} de ${parcelas.length}`,
+      amount: divisao.despesa[idx] / 100,
+      due_date: p.due_date,
+      status: p.paid ? "paid" : "pending",
+      emporio_supplier_id: nota.supplier_id,
+      cost_center_id: centroDaDespesa as string,
+      ...(p.paid
+        ? { paid_at: input.purchased_at, from: { establishment_id: paidFrom?.establishment_id, bank_account_id: paidFrom?.bank_account_id }, cash_register_id: paidFrom?.cash_register_id }
+        : {}),
+      confirmar_saldo_negativo: input.confirmar_saldo_negativo,
+    };
+    const v = await validarContaAvulsa(db, ator, entrada);
+    if (!v.ok) return recusaDoCampo(v);
+    contas.push({ input: entrada, validada: v.data });
+  }
+
+  const hash = await sha(db, nota.id);
+  const rotulo = plano && contas.length > 0 ? "compra e despesa" : plano ? "compra" : "despesa";
+  try {
+    const pedidos = await runSerializableTenantTransaction(db, async (tx) => {
+      // Só sai de pendente quem ainda está pendente: dois lançamentos ao mesmo tempo, um só passa.
+      const r = await tx.emporioReceivedInvoice.updateMany({
+        where: { id: nota.id, status: "pendente" },
+        data: { status: "lancada", establishment_id: loja.id, launched_at: new Date(), launched_by_id: ator.id },
+      });
+      if (r.count === 0) throw new RecusaDaNota(fail("NFE_SITUACAO", "Só uma nota pendente pode ser lançada.", 422));
+
+      const ids: string[] = [];
+      if (plano) {
+        const compraId = await gravarCompraNaTx(tx, ator, plano);
+        await tx.emporioReceivedInvoice.update({ where: { id: nota.id }, data: { purchase_id: compraId } });
+        const deCompra = await tx.financialEntry.findMany({ where: { related_module: "emporio", related_id: compraId }, select: { id: true } });
+        ids.push(...deCompra.map((e) => e.id));
+      }
+      const aAvisar: PedidoDePagamentoView[] = [];
+      for (const c of contas) {
+        const feita = await gravarContaAvulsaNaTx(tx, ator, c.input, c.validada);
+        ids.push(feita.entry.entry_id);
+        if (feita.payment?.waiting_approval) aAvisar.push(feita.payment.request);
+      }
+      if (ids.length > 0) {
+        await tx.emporioReceivedInvoiceEntry.createMany({ data: ids.map((financial_entry_id) => scoped({ invoice_id: nota.id, financial_entry_id })) });
+      }
+
+      for (const item of nota.items) {
+        const e = escolhidos.get(item.item_number)!;
+        const despesa = e.destination === "despesa";
+        const dados = {
+          destination: e.destination,
+          emporio_product_id: despesa ? null : idOuNulo(e.emporio_product_id),
+          presentation_id: despesa ? null : idOuNulo(e.presentation_id),
+          cost_center_id: despesa ? centroDaDespesa : null,
+        };
+        await tx.emporioReceivedInvoiceItem.updateMany({ where: { invoice_id: nota.id, item_number: item.item_number }, data: dados });
+        // O vínculo do fornecedor guarda a última escolha do código dele.
+        const vinculo = await tx.emporioSupplierItemLink.findFirst({ where: { supplier_id: nota.supplier_id, supplier_code: item.supplier_code }, select: { id: true } });
+        if (vinculo) {
+          await tx.emporioSupplierItemLink.update({ where: { id: vinculo.id }, data: { ...dados, updated_by_user_id: ator.id } });
+        } else {
+          await tx.emporioSupplierItemLink.create({
+            data: scoped({ supplier_id: nota.supplier_id, supplier_code: item.supplier_code, ...dados, updated_by_user_id: ator.id }),
+          });
+        }
+      }
+
+      await registrarNoHistorico(tx, ator, {
+        action: "nota.lancar",
+        establishment_id: loja.id,
+        target_type: "nota",
+        target_id: nota.id,
+        summary: `Lançou a NF ${nota.number} de ${nota.supplier.name} como ${rotulo} na ${loja.name} (chave ${formatarChave(nota.access_key)}, arquivo ${curto(hash)})`,
+      });
+      return aAvisar;
+    });
+    for (const pedido of pedidos) await avisarAprovadores(db, pedido);
+  } catch (err) {
+    if (err instanceof RecusaDaNota) return err.recusa;
+    if (err instanceof AbortarCompra) return recusaDoCampo(err.recusa);
+    if (err instanceof RecusaDespesa) return recusaDoCampo(err.recusa);
+    if (isSerializableConflict(err)) return fail("NFE_CONFLITO", "Outra operação estava em andamento nesta nota. Tente de novo.", 409);
+    throw err;
+  }
   const nova = await acharCompleta(db, nota.id);
   return nova ? ok(await viewDe(db, nova)) : NAO_ACHADA();
 }

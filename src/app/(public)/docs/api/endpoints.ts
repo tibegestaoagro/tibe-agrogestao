@@ -2082,7 +2082,7 @@ export const GROUPS: Group[] = [
         method: "GET",
         path: "/api/v1/emporio/received-invoices/:id",
         auth: "Sessão · emporio:read · Dono, Gerente geral e Financeiro",
-        description: "Uma nota recebida por inteiro: totais, itens (`quantity` e `unit_price` como número), duplicatas, quem importou e, se descartada, quem, quando e o motivo. Nunca devolve o XML. O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois: na dúvida, consulte a chave no portal da NF-e. Enquanto pendente, lançar a nota como compra ou despesa chega na próxima etapa: por enquanto, lance pela tela de Compras ou de A pagar. Nota inexistente ou de outro tenant: 404.",
+        description: "Uma nota recebida por inteiro: totais, itens (`quantity` e `unit_price` como número), duplicatas, quem importou e, se descartada, quem, quando e o motivo. Nunca devolve o XML. O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois: na dúvida, consulte a chave no portal da NF-e. Cada item traz `in_total` (false: o valor não compõe o total da nota) e, na pendente, `suggestion` (destino e ligação sugeridos pelo vínculo do fornecedor, pelo código de barras ou pelo CFOP); na lançada, `chosen` (o que ficou gravado). A lançada traz `launched_as` (compra, despesa ou compra_e_despesa) e `launch` (loja, quem lançou, a compra, as contas e `can_reopen`). Nota inexistente ou de outro tenant: 404.",
         response: `200
 { "data": { "id": "cl...", "number": 1234, "status": "pendente", "access_key": "35261111223344000155550010000012341123456786", "protocol": "135260000000001", "authorized_at": "2026-11-10T13:31:00.000Z", "items": [], "installments": [], "discarded_by": null, "discarded_at": null }, "meta": {} }`,
       },
@@ -2099,9 +2099,18 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/received-invoices/:id/reopen",
         auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
-        description: "Volta uma nota `descartada` para `pendente`, limpando o motivo, quem descartou e quando. Sem corpo. Nesta onda só a descartada volta: outra situação, 422 `NFE_SITUACAO`. Entra no Histórico como `nota.voltar_pendente`. Nota de outro tenant: 404.",
+        description: "Volta uma nota `descartada` para `pendente` (limpa o motivo, quem descartou e quando) ou uma nota `lancada` (só quando a compra que ela gerou está cancelada e toda conta dela está cancelada: senão 422 `NFE_GEROU_ATIVO`; volta limpando a loja, a compra, as contas e o destino de cada item, e o vínculo do fornecedor fica). Sem corpo. Nota pendente: 422 `NFE_SITUACAO`. Entra no Histórico como `nota.voltar_pendente`. Nota de outro tenant: 404.",
         response: `200
-{ "data": { "id": "cl...", "status": "pendente", "discard_reason": null, "discarded_by": null, "discarded_at": null }, "meta": {} }`,
+{ "data": { "id": "cl...", "status": "pendente", "discard_reason": null, "discarded_by": null, "discarded_at": null, "launched_as": null, "launch": null }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/received-invoices/:id/launch",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
+        description: "Lança uma nota `pendente`: numa transação só nascem a compra (itens de mercadoria e de bonificação, com estoque e custo; o frete de cada item é o do XML), as contas a pagar da despesa (uma por parcela, \"NF <número>\") e o vínculo de cada item do fornecedor, e a nota passa a `lancada`. Corpo (datas AAAA-MM-DD): `establishment_id` (loja ativa da empresa da nota), `purchased_at`, `received`, `items` (todo item da nota uma vez: `item_number`, `destination` mercadoria, despesa ou bonificacao, `emporio_product_id` e `presentation_id` para mercadoria e bonificação), `cost_center_id` (folha da despesa), `payment` (obrigatório quando há algo a pagar, proibido quando não há: `{ kind: \"a_vista\", paid_from }` ou `{ kind: \"parcelas\", installments: [{ due_date, amount }] }`) e `confirmar_saldo_negativo`. Recusas 422: nota que não está pendente (`NFE_SITUACAO`), loja de outra empresa (`establishment_id`), item sem produto, quantidade que não fecha na unidade ou valores que não fecham (`items`), despesa sem folha (`cost_center_id`), parcelas que não somam o total a pagar (`installments`). Conta sem saldo: 409 `SALDO_NEGATIVO_CONFIRMAR`. Dois lançamentos ao mesmo tempo: um só passa. Entra no Histórico como `nota.lancar`. Nota de outro tenant: 404.",
+        request: `{ "establishment_id": "cl...", "purchased_at": "2026-12-14", "received": true, "items": [{ "item_number": 1, "destination": "mercadoria", "emporio_product_id": "cl...", "presentation_id": null }], "payment": { "kind": "parcelas", "installments": [{ "due_date": "2027-01-14", "amount": 1500.5 }] } }`,
+        response: `200
+{ "data": { "id": "cl...", "status": "lancada", "launched_as": "compra", "items": [{ "item_number": 1, "in_total": true, "suggestion": null, "chosen": { "destination": "mercadoria", "product": { "id": "cl...", "name": "Etiqueta" }, "presentation": null, "cost_center": null } }], "launch": { "establishment": { "id": "cl...", "name": "Loja Centro" }, "launched_at": "2026-12-14T12:00:00.000Z", "launched_by": { "id": "cl...", "name": "Dono" }, "purchase": { "id": "cl...", "total": 1500.5, "received_at": "2026-12-14T12:00:00.000Z", "canceled_at": null }, "entries": [{ "id": "cl...", "description": "Compra de mercadorias", "amount": 1500.5, "due_date": "2027-01-14T00:00:00.000Z", "status": "pending" }], "can_reopen": false } }, "meta": {} }`,
       },
       {
         method: "GET",
