@@ -41,7 +41,21 @@ quebrado.
 - Se a janela incomodar de verdade, a saída é worktree por agente, que o
   protocolo já reserva como último recurso pelo custo que tem.
 
+## Acréscimo de 2026-12-15: o `git stash` do vizinho mexe no plantio
+
+Na Onda B3 do Empório, o agente do Manual rodou `git stash` e `git stash pop`
+para comparar uma suíte, enquanto o agente do roteiro tinha um `&& false`
+plantado em `bipar-compra-form.tsx`. O stash levou o plantio junto e o
+devolveu; desta vez voltou igual, mas a prova do vizinho podia ter rodado sem
+a quebra no meio, e dado verde falso.
+
+- **Subagente não roda `git stash`, `git checkout -- <arquivo>` nem `git
+  reset` na árvore compartilhada durante uma onda paralela.** Para comparar
+  antes e depois, use `git show HEAD:<arquivo>` ou uma cópia no scratchpad.
+- Ao despachar uma onda paralela, diga isso no pedido de cada agente.
+
 ## Relacionado
 
 - [[trava-so-vale-depois-de-voce-a-ver-falhar]]
 - [[contrato-incompleto-diverge-entre-agentes-paralelos]]
+- [[git-checkout-descarta-o-trabalho-do-agente]]

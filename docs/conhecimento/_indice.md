@@ -117,6 +117,8 @@ grep -rl "^tipo: armadilha" docs/conhecimento/
 | [o cenário com data relativa muda de mês conforme o dia em que roda](o-cenario-com-data-relativa-muda-de-mes-conforme-o-dia-em-que-roda.md) | armadilha | "há 25 dias" falha do dia 26 em diante, e a suíte do Início aprovava o dia em UTC; data pelo calendário e venda entre 0h e 3h |
 | [a guarda que supõe o que a leitura ignora abre quando a leitura muda](a-guarda-que-supoe-o-que-a-leitura-ignora-abre-quando-a-leitura-muda.md) | licao | a 6b guardava só despesa, a 7a passou a ler receita; só o juiz da frente inteira viu; guarda e leitura com um predicado só, auditoria por "toca" |
 | [o retrato calculado depois do fechamento precisa de marca e prazo](o-retrato-calculado-depois-do-fechamento-precisa-de-marca-e-prazo.md) | decisao | grava pendente, completa depois; abandonado após 2 min é reaberto por quem fecha; repetição espera 3 s porque o 409 puro quebrou o clique duplo |
+| [o roteiro que clica no botão não prova o Enter do leitor](o-roteiro-que-clica-no-botao-nao-prova-o-enter-do-leitor.md) | licao | envie pelo Enter via `Input.dispatchKeyEvent`; confere de foco parte de `blur()`, porque o `autoFocus` já satisfaz a conferência |
+| [a conferência 19 lê a action pelo prefixo do nome](a-conferencia-19-le-a-acao-pelo-prefixo-do-nome.md) | decisao | leitura com verbo novo reprova como escrita; renomeie para um prefixo de `PREFIXOS_DE_LEITURA`, não afrouxe a lista |
 
 ⚠️ **`[[wikilink]]` para nota que não existe reprova o `npm run check`**
 (conferência 13). É o que impede esta pasta de virar um cemitério de links
