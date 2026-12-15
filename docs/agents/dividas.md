@@ -418,6 +418,29 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.66 Empório, bipar a nota e o Manual das notas (Onda B3 de 15/12): o que ficou para depois
+
+Triados em 15/12/2026. Plano `2026-12-15-emporio-onda-b3-bipar-e-manual.md`,
+branch `emporio-notas-onda-b3`. Juiz Sonnet 9/10 sem achado importante; onda
+única de correção revisada limpa.
+
+- **Existência dentro da conta:** quem recebe compra descobre, pelo bipar, se
+  uma chave é de nota pendente, descartada, só de despesa ou de outra loja
+  (chamadas C1 a C4, aprovadas). Nada de valor, item ou fornecedor vaza.
+- **Data do recebimento:** `received_at` guarda dois formatos (o instante
+  real quando o recebimento é hoje; a meia-noite UTC da data escolhida na
+  compra lançada já recebida). A tela do bipar lê os dois por
+  `diaDoRecebimento`; o certo seria o servidor gravar um formato só.
+- **Testes:** os dois confere de foco das Notas recebidas vêm do kit
+  (`FormSheet`) e não foram vistos reprovando; Enter duplo do leitor dispara
+  duas buscas (só leitura, inofensivo); esperas fixas curtas no roteiro.
+- **Figuras:** a tela diz "40 sc" (sufixo do kit), não "40 sacas"; no
+  celular, a bolinha 1 da figura `notas-recebidas` encosta no rótulo
+  Situação do filtro.
+- **Não visto por olho humano:** o leitor de código de barras físico, o
+  Bipar nota no celular de verdade, a borda do bloco do resultado, o aviso
+  do receber com o painel fechado.
+
 ### 5.65 Empório, lançar a nota recebida (Onda B2 de 14/12, Q501): o que ficou para depois
 
 Triados em 14/12/2026. Plano `2026-12-14-emporio-onda-b2-lancar-notas.md`,
