@@ -84,7 +84,10 @@ export function BiparCompraForm() {
     // Fechar o painel (ou digitar outra chave) durante o receber invalida esta resposta: a recusa dela
     // não pode aparecer num painel já fechado, nem na próxima abertura.
     if (minha !== busca.current) {
-      if (res.ok) router.refresh();
+      if (res.ok) {
+        aviso.sucesso("Compra recebida: o estoque foi atualizado.");
+        router.refresh();
+      }
       return;
     }
     if (!res.ok) {
