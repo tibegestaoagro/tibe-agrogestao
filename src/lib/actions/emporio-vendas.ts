@@ -305,7 +305,7 @@ export type VendaView = {
   franchisee_name: string | null;
   franchisee_credit: number;
   /**
-   * Q504/Q505: `true` (regra de hoje) o cliente paga o crédito junto; `false` (vendas da Q490, 14/12 à noite) o crédito
+   * Q504/Q505: `true` (regra de hoje) o cliente paga o crédito junto; `false` (a venda da Q490, de 15/12/2026) o crédito
    * foi custo da loja e o cliente pagou só os itens.
    */
   franchisee_credit_charged: boolean;

@@ -313,6 +313,17 @@ for href, nome in ((href_a4, "A4"), (href_cupom, "cupom")):
     confere("orçamento " + nome + ": o total é 110,00", "110,00" in papel, papel[:700])
     confere("orçamento " + nome + ": o cabeçalho traz a IE da loja", bool(re.search(r"CNPJ [^\n]*· IE " + re.escape(IE_DA_LOJA), papel)), papel[:400])
 
+passo("4c. Impresso de uma loja SEM inscrição estadual: o cabeçalho não traz IE (Q506, confere negativo)")
+matriz_id = [l for l in api("GET", "/api/v1/emporio/establishments")["body"]["data"] if l.get("name") == "Fq Matriz"][0]["id"]
+venda_matriz = api("GET", "/api/v1/emporio/sales?establishment_id=" + matriz_id)["body"]["data"]
+confere("a Matriz tem a venda do cenário", len(venda_matriz) == 1, len(venda_matriz))
+for formato, nome in (("a4", "A4"), ("cupom", "cupom")):
+    ir("/emporio/imprimir/venda/" + venda_matriz[0]["id"] + "?formato=" + formato)
+    papel = texto_da_pagina()
+    print("   Matriz " + nome + ": " + papel.replace("\n", " | ").replace("\t", " ")[:400])
+    confere(nome + " da Matriz: abre o papel e traz o CNPJ", "sem valor fiscal" in papel.lower() and "CNPJ 11.444.777/0001-61" in papel, papel[:400])
+    confere(nome + " da Matriz: o cabeçalho NÃO traz IE", not re.search(r"\bIE\b", papel), papel[:400])
+
 passo("5b. Orçamento faturado trocando para Nenhum: grava SEM crédito")
 abrir_balcao(modo_orcamento=True)
 montar_carrinho()

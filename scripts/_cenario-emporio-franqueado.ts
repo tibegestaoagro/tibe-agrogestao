@@ -13,6 +13,7 @@ import { setTenantFeatureAction } from "@/lib/actions/platform-features";
  * Na conta do seed, com o prefixo "Fq ":
  *   - "Fq Loja", com o Caixa 1 ABERTO (saldo inicial de R$ 100,00, turno aberto pelo Dono), o CNPJ
  *     11.222.333/0001-81 e a inscricao estadual 123456789 (Q506: saem no cabecalho do impresso);
+ *   - "Fq Matriz": com CNPJ e SEM inscricao estadual, com uma venda de R$ 60,00 em dinheiro (confere negativo da IE);
  *   - "Fq Racao" (R$ 60,00 o quilo) e "Fq Sal" (R$ 40,00 o quilo), 500 kg de cada: com um quilo
  *     de cada e credito de R$ 10,00 o papel do cliente sai 66,00 e 44,00;
  *   - NENHUM franqueado: o roteiro cadastra pela tela.
@@ -100,6 +101,10 @@ async function main() {
   const empresa = await prisma.emporioCompany.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { created_at: "asc" }, select: { id: true } });
   const loja = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja`, max_discount_pct: 10, company_id: empresa?.id ?? null, document: "11.222.333/0001-81", state_registration: "123456789" } as never), "loja") as { id: string };
 
+  // Q506, o confere negativo: uma segunda loja COM CNPJ e SEM inscricao estadual, com uma venda de R$ 60,00 em dinheiro
+  // (Consumidor final), para o roteiro provar que o cabecalho do papel nao traz "IE" quando ela nao esta preenchida.
+  const matriz = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Matriz`, company_id: empresa?.id ?? null, document: "11.444.777/0001-61" } as never), "loja sem IE") as { id: string };
+
   // Q378: um Caixa da loja (sessao sem senha) para o roteiro provar que o Caixa escolhe o franqueado e digita o credito.
   const caixaDados = { active: true, role: "OPERADOR" as const, tenant_id, emporio_role: "caixa" as const, emporio_only: false, emporio_keys: [] as string[] };
   const caixaUser = await prisma.user.upsert({
@@ -121,6 +126,28 @@ async function main() {
   }
   const racao = await produto("Ração", 60, 500);
   const sal = await produto("Sal", 40, 500);
+
+  // A venda da loja sem inscricao: 1 kg de Racao a R$ 60,00 (preco e estoque proprios da Matriz), no turno aberto dela.
+  (globalThis as unknown as { AsyncLocalStorage: unknown }).AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
+  const vendas = await import("@/lib/actions/emporio-vendas");
+  const { carregarCatalogoDeVenda } = await import("@/app/(dashboard)/emporio/_components/catalogo-venda");
+  const apRacao = await prisma.productPresentation.findFirstOrThrow({ where: { tenant_id, emporio_product_id: racao } });
+  exigir(await cat.definirPrecoAction(db, dono, { establishment_id: matriz.id, presentation_id: apRacao.id, price: 60 }), "preco da Matriz");
+  exigir(await est.implantarEstoqueAction(db, dono, { establishment_id: matriz.id, emporio_product_id: racao, sealed: [], loose_qty: 50, unit_cost: 5 } as never), "estoque da Matriz");
+  await abrirTurnoDeTeste(db, dono, matriz.id);
+  const registroMatriz = await prisma.cashRegister.findFirstOrThrow({ where: { tenant_id, establishment_id: matriz.id, number: 1 } });
+  const consumidor = (await carregarCatalogoDeVenda(db, [])).consumidorFinal.id;
+  exigir(
+    await vendas.venderAction(db, dono, {
+      operation_key: `fq-matriz-${Date.now()}`,
+      establishment_id: matriz.id,
+      cash_register_id: registroMatriz.id,
+      customer_id: consumidor,
+      items: [{ emporio_product_id: racao, presentation_id: apRacao.id, quantity: 1 }],
+      payments: [{ kind: "dinheiro", amount: 60 }],
+    } as never),
+    "venda da Matriz",
+  );
 
   // O troco do Caixa 1 e o turno aberto: sem turno aberto nao ha venda nem pagamento pela gaveta.
   const registro = await prisma.cashRegister.findFirst({ where: { tenant_id, establishment_id: loja.id, number: 1 } });

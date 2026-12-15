@@ -185,7 +185,7 @@ const vendedor = async (w: Mundo, corpo: Dado) => {
   return idDe(r);
 };
 /**
- * Uma venda da regra da Q490 (14/12 à noite): o cliente pagou só os itens (mais o frete) e o crédito do franqueado
+ * Uma venda da regra da Q490 (a de 15/12/2026): o cliente pagou só os itens (mais o frete) e o crédito do franqueado
  * foi custo da loja. A action de hoje não a cria mais, então ela nasce sem franqueado e o banco recebe o franqueado,
  * o crédito e a coluna `franchisee_credit_charged = false`, como a migração deixou as vendas daquele dia.
  */

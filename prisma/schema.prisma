@@ -1592,7 +1592,7 @@ model EmporioSale {
   franchisee_id                  String?
   /// Q301 e Q302: crédito do franqueado nesta venda, fora de `net_amount`. Na regra da Q504 o cliente o paga além dos itens (repasse, fora do Resultado); nas vendas com `franchisee_credit_charged = false` (Q490) é despesa de comissão.
   franchisee_credit              Decimal                     @default(0) @db.Decimal(14, 2)
-  /// Q504/Q505: falso só nas vendas feitas na regra da Q490 (14/12 e 15/12); o cliente pagou só os itens.
+  /// Q504/Q505: falso só na venda feita na regra da Q490 (15/12/2026); o cliente pagou só os itens.
   franchisee_credit_charged      Boolean                     @default(true)
   /// Onda C (Q491 a Q493): o vendedor do cadastro (`EmporioSeller`), opcional; nunca junto de franqueado.
   seller_id                      String?

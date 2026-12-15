@@ -152,7 +152,7 @@ export function RelatoriosBlocos({ r }: { r: RelatorioDeVendas }) {
 
       <Bloco titulo="Vendas de franqueados">
         <p className="text-sm text-texto-secundario">
-          Venda de franqueado não leva vendedor. O crédito é cobrado do cliente e repassado ao franqueado: fica fora do faturamento e do Resultado (nas duas vendas antigas, em que a loja o pagou, ele é despesa de comissão).
+          Venda de franqueado não leva vendedor. O crédito é cobrado do cliente e repassado ao franqueado: fica fora do faturamento e do Resultado (na venda feita em 15/12/2026, em que a loja o pagava, ele é despesa de comissão).
         </p>
         {r.por_franqueado.length === 0 ? (
           <EmptyState compacto titulo="Nenhuma venda de franqueado no período">

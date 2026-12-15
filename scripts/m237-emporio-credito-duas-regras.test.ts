@@ -7,8 +7,8 @@ exigirBancoLocal();
  * M237: Onda D (Módulo 39, Meu Empório), o crédito do franqueado volta a ser cobrado do cliente (Q504) e as vendas
  * da Q490 (coluna `franchisee_credit_charged = false`) seguem como foram (Q505). Roda: `npm run test:m237`
  *
- * Venda de hoje e venda da Q490 lado a lado (a segunda gravada direto no banco, como a migração deixou as de
- * 14/12 à noite), nos quatro lugares em que a regra aparece:
+ * Venda de hoje e venda da Q490 lado a lado (a segunda gravada direto no banco, como a migração deixou a de
+ * 15/12/2026), nos quatro lugares em que a regra aparece:
  * 1: o total, os pagamentos e a receita. 2: o impresso (rateio nos itens x papel de sempre).
  * 3: a devolução, parcial e total. 4: a troca. 5: o orçamento com crédito, no total, no papel e faturado.
  * 6: a venda editada mantém a regra que tinha.
@@ -107,6 +107,9 @@ const R = {
   ret: () => import("@/app/api/v1/emporio/sales/[id]/return/route"),
   replace: () => import("@/app/api/v1/emporio/sales/[id]/replace/route"),
   exchange: () => import("@/app/api/v1/emporio/sales/[id]/exchange/route"),
+  cancel: () => import("@/app/api/v1/emporio/sales/[id]/cancel/route"),
+  agreements: () => import("@/app/api/v1/emporio/customers/[id]/agreements/route"),
+  receive: () => import("@/app/api/v1/emporio/receivables/receive/route"),
   quotes: () => import("@/app/api/v1/emporio/quotes/route"),
   quote: () => import("@/app/api/v1/emporio/quotes/[id]/route"),
 };
@@ -153,9 +156,9 @@ const lerVenda = (w: Mundo, id: string) => chamar(w.tok, R.sale, "GET", `emporio
 const papel = (w: Mundo, id: string) => chamar(w.tok, R.receipt, "GET", `emporio/sales/${id}/receipt`, undefined, id);
 
 /**
- * Uma venda da regra da Q490 (14/12 à noite): o cliente pagou só os itens (mais o frete) e o crédito foi custo da
+ * Uma venda da regra da Q490 (a de 15/12/2026): o cliente pagou só os itens (mais o frete) e o crédito foi custo da
  * loja. A action de hoje não a cria mais: ela nasce sem franqueado e o banco recebe o franqueado, o crédito e a
- * coluna em `false`, como a migração deixou as vendas daquele dia.
+ * coluna em `false`, como a migração deixou a venda daquele dia.
  */
 async function venderPelaQ490(w: Mundo, cli: Dado, items: Dado[], pago: number, franchisee_id: string, credito: number, extra: Dado = {}) {
   const r = await vender(w, cli, items, [dinheiro(pago)], extra);
@@ -224,6 +227,53 @@ async function main() {
       const comFrete = await vender(A, cli, itensDe(A, ["a", 6], ["b", 2]), [dinheiro(115)], { franchisee_id: F, franchisee_credit: 10, freight_amount: 5 });
       const rf = ((await papel(A, idDe(comFrete))).corpo?.data ?? {}) as Dado;
       check("com frete 5,00: total do papel 115,00 e itens 66,00 e 44,00", cent(rf.total) === 11500 && (rf.itens ?? []).length === 2 && cent(rf.itens[0].total) === 6600, `${rf.total} ${j(rf.itens)}`);
+
+      // O total do papel é sempre o que o cliente paga, e as linhas fecham com ele (granel quebrado, desconto no total,
+      // crédito e frete juntos): 1,333 kg a 10,00 e 1,5 kg a 20,00 = 43,33; desconto 3,00; crédito 10,00; frete 5,00.
+      const quebrada = await vender(A, cli, itensDe(A, ["a", 1.333], ["b", 1.5]), [dinheiro(55.33)], { franchisee_id: F, franchisee_credit: 10, freight_amount: 5, order_discount_amount: 3 });
+      check("(fixture) a venda de granel quebrado com desconto, crédito e frete passa", quebrada.status === 201, `${quebrada.status} ${j(quebrada.corpo)}`);
+      const vq = (await lerVenda(A, idDe(quebrada))).corpo?.data ?? {};
+      const rq = ((await papel(A, idDe(quebrada))).corpo?.data ?? {}) as Dado;
+      const somaLinhas = ((rq.itens ?? []) as Dado[]).reduce((s: number, i: Dado) => s + cent(i.total), 0);
+      const somaPago = ((rq.pagamentos ?? []) as Dado[]).reduce((s: number, p: Dado) => s + cent(p.valor), 0);
+      check("granel quebrado: o total do papel é o total da venda e a soma dos pagamentos", cent(rq.total) === cent(vq.total_amount) && cent(rq.total) === somaPago, `${rq.total} ${vq.total_amount} ${somaPago}`);
+      check("granel quebrado: soma das linhas menos desconto mais frete é o total do papel", somaLinhas - cent(vq.discount_amount) + cent(rq.frete) === cent(rq.total), `${somaLinhas} ${vq.discount_amount} ${rq.frete} ${rq.total}`);
+      check("granel quebrado: o subtotal do papel é a soma das linhas", cent(rq.subtotal) === somaLinhas, `${rq.subtotal} ${somaLinhas}`);
+      // Varre combinações de quantidade quebrada e desconto: o papel nunca se afasta do total pago.
+      let divergentes = 0;
+      const amostra: string[] = [];
+      const combos = [[0.333, 0.777, 0.01], [2.449, 1.001, 0.07], [0.005, 3.333, 0.5], [7.777, 0.123, 1.11], [1.666, 1.666, 0.33], [0.015, 0.025, 0], [3.141, 2.718, 2.99]] as [number, number, number][];
+      // a segunda volta põe o desconto de 3% na primeira linha (preço praticado abaixo do sugerido)
+      for (const [volta, qa, qb, desc] of [0, 1].flatMap((vo) => combos.map((c) => [vo, ...c] as [number, number, number, number]))) {
+        const itensV = itensDe(A, ["a", qa], ["b", qb]).map((it, k) => (volta === 1 && k === 0 ? { ...it, discount_pct: 3 } : it));
+        const prov = await vender(A, cli, itensV, [dinheiro(1)], { franchisee_id: F, franchisee_credit: 10, freight_amount: 5, order_discount_amount: desc });
+        // a recusa por pagamento curto devolve o total esperado na mensagem: usa-se a venda criada com o valor certo
+        const valoresDaRecusa = String(prov.corpo?.error?.message ?? "").match(/\d+,\d{2}/g) ?? [];
+        const alvo = Number((valoresDaRecusa[valoresDaRecusa.length - 1] ?? "0").replace(",", "."));
+        const v2 = await vender(A, cli, itensV, [dinheiro(alvo)], { franchisee_id: F, franchisee_credit: 10, freight_amount: 5, order_discount_amount: desc });
+        if (v2.status !== 201) { amostra.push(`recusa ${qa}/${qb}/${desc}: ${j(prov.corpo?.error)}`); continue; }
+        const vv = (await lerVenda(A, idDe(v2))).corpo?.data ?? {};
+        const pp = ((await papel(A, idDe(v2))).corpo?.data ?? {}) as Dado;
+        const sl = ((pp.itens ?? []) as Dado[]).reduce((s: number, i: Dado) => s + cent(i.total), 0);
+        if (cent(pp.total) !== cent(vv.total_amount) || sl - cent(vv.discount_amount) + cent(pp.frete) !== cent(pp.total)) { divergentes += 1; amostra.push(`${qa}/${qb}/${desc}: papel ${pp.total} venda ${vv.total_amount} linhas ${sl}`); }
+      }
+      check("varredura de granel quebrado: nenhuma venda em que o papel se afaste do total pago ou as linhas não fechem", divergentes === 0 && amostra.length === 0, amostra.join(" | "));
+      // A varredura acima não achou divergência com os preços de hoje; este caso a força: o `net_amount` gravado tem 1
+      // centavo a mais do que as linhas (o que um arredondamento do granel faria). O papel segue o que o cliente paga.
+      const umCentavo = await vender(A, cli, itensDe(A, ["a", 6], ["b", 2]), [dinheiro(110)], { franchisee_id: F, franchisee_credit: 10 });
+      await A.db.emporioSale.update({ where: { id: idDe(umCentavo) }, data: { net_amount: 100.01 } });
+      const rc = ((await papel(A, idDe(umCentavo))).corpo?.data ?? {}) as Dado;
+      const linhasC = ((rc.itens ?? []) as Dado[]).reduce((s: number, i: Dado) => s + cent(i.total), 0);
+      check("1 centavo de sobra no total gravado: o papel mostra 110,01 e a última linha leva o centavo", cent(rc.total) === 11001 && linhasC - cent(rc.desconto) + cent(rc.frete) === 11001 && cent(rc.itens[1].total) === 4401, `${rc.total} ${linhasC} ${j(rc.itens)}`);
+      const oq = await orcar(A, cli, itensDe(A, ["a", 1.333], ["b", 1.5]), { franchisee_id: F, franchisee_credit: 10, freight_amount: 5, order_discount_amount: 3 });
+      const Imp = await import("@/lib/actions/emporio-impressao");
+      const ipq = await Imp.lerImpressoDoOrcamentoAction(A.db, A.owner, idDe(oq));
+      const linhasOq = ipq.ok ? ipq.data.itens.reduce((s, i) => s + cent(i.total), 0) : 0;
+      check(
+        "granel quebrado, orçamento: o total do papel é o total_amount do orçamento e as linhas fecham com ele",
+        oq.status === 201 && ipq.ok && cent(ipq.data.total) === cent(oq.corpo?.data?.total_amount) && linhasOq - cent(ipq.data.desconto + ipq.data.desconto_no_total) + cent(ipq.data.frete) === cent(ipq.data.total),
+        `${oq.status} ${j(ipq.ok ? { t: ipq.data.total, l: linhasOq, d: ipq.data.desconto, dt: ipq.data.desconto_no_total } : ipq)} ${oq.corpo?.data?.total_amount}`,
+      );
     });
 
     // -------------------------------------------------------------------- 3
@@ -296,6 +346,52 @@ async function main() {
       const antiga = await venderPelaQ490(A, cli, itensDe(A, ["a", 10]), 100, F, 10);
       const ea = await chamar(A.tok, R.replace, "POST", `emporio/sales/${idDe(antiga)}/replace`, corpo(100), idDe(antiga));
       check("Q490: editar paga 100,00 e a nova segue charged false", ea.status === 201 && ea.corpo?.data?.franchisee_credit_charged === false && n(ea.corpo?.data?.total_amount) === 100, `${ea.status} ${j(ea.corpo)}`);
+    });
+
+    // -------------------------------------------------------------------- 7
+    await rodar("acordo misto, cancelamento e abatimento", async () => {
+      console.log("\n7. Acordo com uma venda cobrada e uma da Q490; cancelar e abater fiado numa venda cobrada");
+      const Cx = await import("@/lib/actions/emporio-caixa");
+      const venc = new Date(Date.now() + 10 * DIA);
+      const fiado = (valor: number) => ({ kind: "fiado", amount: valor, due_date: new Date(`${venc.toISOString().slice(0, 10)}T12:00:00Z`) });
+      const cf = (await P.emporioCustomer.create({
+        data: { tenant_id: A.tenantId, name: "M237 Cliente fiado", person_kind: "pf", document: "52998224725", phone: "11999991111", fiado_limit: 5000 } as Dado,
+      })) as Dado;
+      const entradaDe = async (vendaId: string) => (await P.financialEntry.findFirst({ where: { related_module: "emporio", entry_type: "income", related_id: vendaId } })) as Dado;
+
+      // (a) a venda cobrada (itens 100, crédito 10, total 110) e a da Q490 (itens 100, crédito 10 só despesa) no mesmo acordo.
+      const vA = await vender(A, cf, itensDe(A, ["a", 10]), [fiado(110)], { franchisee_id: F, franchisee_credit: 10 });
+      // Só a migração gera `charged = false`: a action de hoje nunca o cria. Grava-se a venda e muda-se a coluna.
+      const vB = await vender(A, cf, itensDe(A, ["a", 10]), [fiado(100)]);
+      await A.db.emporioSale.update({ where: { id: idDe(vB) }, data: { franchisee_id: F, franchisee_credit: 10, franchisee_credit_charged: false } });
+      check("(fixture) venda A cobrada de 110,00 e venda B da Q490 de 100,00 em fiado", vA.status === 201 && vB.status === 201 && (await receitaDe(idDe(vA))) === 110 && (await receitaDe(idDe(vB))) === 100, `${vA.status} ${vB.status}`);
+      const eA = await entradaDe(idDe(vA));
+      const eB = await entradaDe(idDe(vB));
+      const dia = (d: number) => new Date(Date.now() + d * DIA).toISOString().slice(0, 10);
+      const ac = await chamar(A.tok, R.agreements, "POST", `emporio/customers/${cf.id}/agreements`, { entry_ids: [eA.id, eB.id], installments: [{ due_date: dia(15), amount: 210 }] }, cf.id);
+      check("(fixture) acordo de 210,00 em 1 parcela: 201", ac.status === 201, `${ac.status} ${j(ac.corpo)}`);
+      const conta = await Cx.criarContaAction(A.db, A.owner, { name: `M237 Conta ${stamp}`, bank: "Banco M237" });
+      if (!conta.ok) throw new Error(`conta: ${j(conta)}`);
+      const rec = await chamar(A.tok, R.receive, "POST", "emporio/receivables/receive", { operation_key: chave("rec"), customer_id: cf.id, establishment_id: A.L1, amount: 210, kind: "pix", bank_account_id: conta.data.id });
+      check("(fixture) o cliente paga os 210,00 do acordo: 201", rec.status === 201, `${rec.status} ${j(rec.corpo)}`);
+      const itemDe = async (id: string) => (await A.db.emporioSaleItem.findFirst({ where: { sale_id: id } })) as Dado;
+      const dA = await devolver(idDe(vA), (await itemDe(idDe(vA))).id, 10, "acA");
+      check("acordo misto: devolver tudo da venda A cobrada leva 110,00", dA.status === 201 && (await caixaDe(idDe(dA))) === 11000, `${dA.status} ${j(dA.corpo)}`);
+      const dB = await devolver(idDe(vB), (await itemDe(idDe(vB))).id, 10, "acB");
+      check("acordo misto: devolver tudo da venda B da Q490 leva 100,00 e não 110,00", dB.status === 201 && (await caixaDe(idDe(dB))) === 10000, `${dB.status} ${j(dB.corpo)}`);
+
+      // (b) cancelar uma venda cobrada a fiado zera a receita de 110 (itens mais crédito).
+      const vC = await vender(A, cf, itensDe(A, ["a", 10]), [fiado(110)], { franchisee_id: F, franchisee_credit: 10 });
+      check("(fixture) venda cobrada a fiado: receita de 110,00", vC.status === 201 && (await receitaDe(idDe(vC))) === 110, `${vC.status} ${j(vC.corpo)}`);
+      const cn = await chamar(A.tok, R.cancel, "POST", `emporio/sales/${idDe(vC)}/cancel`, { reason: "M237 teste" }, idDe(vC));
+      const eC = await entradaDe(idDe(vC));
+      check("cancelar a venda cobrada a fiado: a receita de 110,00 fica cancelled", cn.status === 200 && eC?.status === "cancelled", `${cn.status} ${j(cn.corpo)} ${eC?.status} ${eC?.amount}`);
+
+      // (c) devolução com abater_fiado numa venda cobrada abate itens mais a parte do crédito.
+      const vD = await vender(A, cf, itensDe(A, ["a", 10]), [fiado(110)], { franchisee_id: F, franchisee_credit: 10 });
+      const ab = await chamar(A.tok, R.ret, "POST", `emporio/sales/${idDe(vD)}/return`, { operation_key: chave("ab"), refund_kind: "abater_fiado", items: [{ sale_item_id: (await itemDe(idDe(vD))).id, quantity: 5 }] }, idDe(vD));
+      const eD = await entradaDe(idDe(vD));
+      check("abater fiado de 5 kg (50,00 de itens mais 5,00 de crédito): a conta de 110,00 fica em 55,00", ab.status === 201 && n(eD?.amount) === 55, `${ab.status} ${j(ab.corpo)} ${eD?.amount}`);
     });
   } finally {
     for (const id of tenantIds.reverse()) {

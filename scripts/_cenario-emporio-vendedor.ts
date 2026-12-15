@@ -16,6 +16,8 @@ import { setTenantFeatureAction } from "@/lib/actions/platform-features";
  *   - o produto "Vend Ração" (100 kg em cada loja, R$ 20,00 o quilo) e o
  *     produto "Vend Parado" (com preco nas duas lojas, SEM venda nem estoque);
  *   - o troco inicial de R$ 100,00 em cada loja; NENHUM turno fica aberto;
+ *   - os dois vendedores cadastrados ("Vend Vendedor Lojas 1 e 2" e "Vend Vendedor Loja 2"); os vendedores ativos da
+ *     conta que nao sao do cenario sao ARQUIVADOS (a lista do balcao so da tecla aos nove primeiros);
  *   - vend-caixa@teste.local: Caixa das DUAS lojas (o roteiro troca de loja no
  *     balcao do Caixa, e isso so e possivel com duas lojas);
  *   - vend-gestor1@teste.local: Gestor da Loja 1;
@@ -144,8 +146,13 @@ async function main() {
     ],
   });
 
+  // A lista de vendedores do balcao e a da conta, por nome, e so os nove primeiros ganham tecla. A conta de dev acumula
+  // vendedores de outros cenarios ("Ana U3", "cm-Joana" e afins) que ordenam antes de "Vend ": o cenario arquiva (banco
+  // local, nada se apaga) todo vendedor ativo que nao e dele, para os dois dele ficarem entre os nove primeiros.
+  await prisma.emporioSeller.updateMany({ where: { tenant_id, archived_at: null, NOT: { name: { startsWith: PREFIXO } } }, data: { archived_at: new Date() } });
+
   // Onda C (Q491): o vendedor e um cadastro da conta, valido em todas as lojas; o ligado a um usuario comeca a venda dele.
-  const vend = await import("@/lib/actions/emporio-vendedores");
+  const vend =await import("@/lib/actions/emporio-vendedores");
   exigir(await vend.cadastrarVendedorAction(db, dono, { name: "Vend Vendedor Lojas 1 e 2", commission_pct: 2, user_id: vendedor1.id }), "vendedor 1");
   exigir(await vend.cadastrarVendedorAction(db, dono, { name: "Vend Vendedor Loja 2", commission_pct: null, user_id: vendedor2.id }), "vendedor 2");
 

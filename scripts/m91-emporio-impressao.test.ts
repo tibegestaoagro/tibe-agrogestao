@@ -556,6 +556,26 @@ async function secao3() {
       check("sem inscrição: nada de IE no cabeçalho do A4 nem do cupom", rSemIe.data.loja.inscricao_estadual === null && !/IE\s/.test(cabecalho(a4)) && !/IE\s/.test(cabecalho(cupom)) && a4.includes("CNPJ 12.ABC.345/01DE-35"), cabecalho(a4));
     }
 
+    // Loja com IE e SEM CNPJ: o cabeçalho traz "IE x" sozinha, sem "CNPJ" e sem separador solto.
+    const ieSemCnpj = await Cat.editarEstabelecimentoAction(db, donoA, lojaSo.data.id, { state_registration: "987.654.321" });
+    check("(fixture) a loja sem CNPJ recebe a inscrição", ieSemCnpj.ok && ieSemCnpj.data.state_registration === "987.654.321" && !ieSemCnpj.data.document, j(ieSemCnpj));
+    const rIeSo = await I.lerImpressoDaVendaAction(db, donoA, vSo.data.id);
+    if (rIeSo.ok) {
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const React = await import("react");
+      const { PapelA4 } = await import("@/components/emporio/impresso/papel-a4");
+      const { PapelCupom } = await import("@/components/emporio/impresso/papel-cupom");
+      const a4 = renderToStaticMarkup(React.createElement(PapelA4, { d: rIeSo.data }));
+      const cupom = renderToStaticMarkup(React.createElement(PapelCupom, { d: rIeSo.data }));
+      check("loja com IE e sem CNPJ: o A4 imprime só 'IE 987.654.321'", rIeSo.data.loja.documento === null && a4.includes(">IE 987.654.321<") && !a4.includes("CNPJ"), a4.slice(0, 400));
+      check("loja com IE e sem CNPJ: o cupom imprime só 'IE 987.654.321'", cupom.includes(">IE 987.654.321<") && !cupom.includes("CNPJ"), cupom.slice(0, 400));
+    }
+    // Criar a loja já com a inscrição (e outra sem).
+    const criadaComIe = await Cat.criarEstabelecimentoAction(db, donoA, { name: `M91s3 Loja Com IE ${stamp}`, state_registration: " 555.444 " });
+    check("criar a loja já com inscrição: guarda aparada", criadaComIe.ok && criadaComIe.data.state_registration === "555.444", j(criadaComIe));
+    const criadaSemIe = await Cat.criarEstabelecimentoAction(db, donoA, { name: `M91s3 Loja Sem IE ${stamp}` });
+    check("criar a loja sem inscrição: nula", criadaSemIe.ok && criadaSemIe.data.state_registration === null, j(criadaSemIe));
+
     // Desconto: o papel mostra as linhas pelo preco sugerido, para a conta fechar.
     const vDesc = await V.venderAction(db, donoA, {
       operation_key: `m91s3-${stamp}-desc`,

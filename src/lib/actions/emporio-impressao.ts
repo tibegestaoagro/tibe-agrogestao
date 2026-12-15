@@ -236,6 +236,28 @@ function comCreditoRateado(
   };
 }
 
+/**
+ * O total do papel é o que o cliente paga, e as linhas têm de fechar com ele: soma das linhas menos desconto mais frete.
+ * Se o arredondamento do granel deixar centavo de sobra ou de falta, ele vai para a última linha (como no rateio).
+ */
+function fecharLinhasNoTotal(
+  itens: ImpressoVenda["itens"],
+  quantidades: number[],
+  subtotal: number,
+  totalCent: number,
+  descontoCent: number,
+  freteCent: number,
+): { itens: ImpressoVenda["itens"]; subtotal: number } {
+  const dif = totalCent - (emCentavos(subtotal) - descontoCent + freteCent);
+  if (dif === 0 || itens.length === 0) return { itens, subtotal };
+  const k = itens.length - 1;
+  const novo = emCentavos(itens[k].total) + dif;
+  return {
+    itens: itens.map((i, idx) => (idx === k ? { ...i, total: novo / 100, preco: precoUnitarioDoRateio(novo, quantidades[k]) } : i)),
+    subtotal: (emCentavos(subtotal) + dif) / 100,
+  };
+}
+
 export async function lerImpressoDaVendaAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -267,12 +289,14 @@ export async function lerImpressoDaVendaAction(
       peso_kg: i.weight_kg,
     })),
   );
-  const { itens, subtotal } = comCreditoRateado(cru.itens, v.items.map((i) => i.quantity), cru.subtotal, creditoCent);
-  // O papel fecha: itens rateados menos desconto mais frete. Sem crédito cobrado vale o total gravado.
-  const total =
+  const quantidades = v.items.map((i) => i.quantity);
+  const rateado = comCreditoRateado(cru.itens, quantidades, cru.subtotal, creditoCent);
+  // O total do papel é sempre o que o cliente paga (o gravado); com o crédito cobrado, as linhas fecham com ele.
+  const total = v.total_amount;
+  const { itens, subtotal } =
     creditoCent > 0
-      ? (emCentavos(subtotal) - emCentavos(v.discount_amount) + emCentavos(v.freight_amount)) / 100
-      : v.total_amount;
+      ? fecharLinhasNoTotal(rateado.itens, quantidades, rateado.subtotal, emCentavos(total), emCentavos(v.discount_amount), emCentavos(v.freight_amount))
+      : rateado;
   const pesos = pesoTotal(itens.map((i) => i.peso_kg));
   const pago = v.payments.reduce((t, p) => t + p.amount, 0);
   // So e nao nulo se a soma dos pagamentos passar do total; hoje o dinheiro e gravado sem o valor entregue, entao fica null.
@@ -442,10 +466,15 @@ export async function lerImpressoDoOrcamentoAction(
       peso_kg: i.peso_kg,
     })),
   );
-  const { itens, subtotal } = comCreditoRateado(cru.itens, q.items.map((i) => i.quantity), cru.subtotal, creditoCent);
-  // Q326: o frete do orçamento sai em linha própria e soma ao total, como na venda.
-  const itensMenosDesconto = creditoCent > 0 ? emCentavos(subtotal) - emCentavos(q.discount_amount) : emCentavos(q.net_amount);
-  const total = (itensMenosDesconto + emCentavos(q.freight_amount)) / 100;
+  const quantidades = q.items.map((i) => i.quantity);
+  const rateado = comCreditoRateado(cru.itens, quantidades, cru.subtotal, creditoCent);
+  // Q326: o frete do orçamento sai em linha própria e soma ao total, como na venda. O total é o `total_amount` do
+  // orçamento (líquido mais frete mais crédito) e, com crédito, as linhas fecham com ele.
+  const total = q.total_amount;
+  const { itens, subtotal } =
+    creditoCent > 0
+      ? fecharLinhasNoTotal(rateado.itens, quantidades, rateado.subtotal, emCentavos(total), emCentavos(q.discount_amount), emCentavos(q.freight_amount))
+      : rateado;
   const pesos = pesoTotal(itens.map((i) => i.peso_kg));
   const [ano, mes, dia] = q.valid_until.split("-");
 

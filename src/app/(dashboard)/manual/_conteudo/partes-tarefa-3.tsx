@@ -708,8 +708,8 @@ export function ParteDeFranqueados() {
             O pagamento ao franqueado não vira despesa da loja. No{" "}
             <Link className="underline" href={`${B}/estatisticas#resultado`}>Resultado</Link> e nos relatórios de{" "}
             <Link className="underline" href={`${B}/estatisticas#vendas`}>Vendas</Link>, o crédito aparece como repasse, separado, com o
-            que entrou nas vendas e o que foi pago. As duas vendas de 14 e 15/12/2026, em que a loja pagou o crédito, são a exceção: o
-            crédito delas é despesa de comissão no Resultado.
+            que entrou nas vendas e o que foi pago. A venda feita em 15/12/2026, quando a loja pagava o crédito, ficou como foi: nela o
+            crédito é despesa de comissão no Resultado.
           </p>
         </Chamada>
       </Tarefa>

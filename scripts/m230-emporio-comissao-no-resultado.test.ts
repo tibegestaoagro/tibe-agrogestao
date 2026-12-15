@@ -182,12 +182,10 @@ async function main() {
     // 3 linhas de R$ 60,00: 180,00 a 2,5% = 4,50.
     const vA = await vender(A, CA, itensDe(A, ["b", 3], ["b", 3], ["b", 3]), [dinheiro(180)], { seller_id: S1 });
     // Franqueado: 5 kg a R$ 10 = 50,00, crédito de 10,00 (custo da loja, o cliente paga só 50,00).
-    // A action é a da Q504 (cobra o crédito) ou a da Q490, conforme a Onda D esteja no meio: tenta os itens mais o crédito e,
-    // se recusar, só os itens. A coluna é gravada à mão logo abaixo, então o que o cliente pagou não muda a conta do Resultado.
-    const venderComCredito = async (kg: number, itensCent: number, credito: number, extra: Dado) => {
-      const r = await vender(A, CA, itensDe(A, ["a", kg]), [dinheiro(itensCent + credito)], { ...extra, franchisee_credit: credito });
-      return r.status === 201 ? r : vender(A, CA, itensDe(A, ["a", kg]), [dinheiro(itensCent)], { ...extra, franchisee_credit: credito });
-    };
+    // A action é a da Q504: o cliente paga os itens mais o crédito. A coluna é gravada à mão logo abaixo, então o que o
+    // cliente pagou não muda a conta do Resultado.
+    const venderComCredito = (kg: number, itensCent: number, credito: number, extra: Dado) =>
+      vender(A, CA, itensDe(A, ["a", kg]), [dinheiro(itensCent + credito)], { ...extra, franchisee_credit: credito });
     const vB = await venderComCredito(5, 50, 10, { franchisee_id: F1 });
     // Sem vendedor: 50,00.
     const vC = await vender(A, CA, itensDe(A, ["a", 5]), [dinheiro(50)], { seller_id: null });
@@ -195,7 +193,7 @@ async function main() {
     // A coluna não vem da API: em produção é a migração que a marca. Aqui a gravamos direto, como a migração fez.
     if (vB.status === 201) await A.db.emporioSale.update({ where: { id: idDe(vB) }, data: { franchisee_credit_charged: false } });
     // Venda da regra antiga (coluna em true): o cliente paga os itens mais o crédito e o crédito é só repasse, fora
-    // do Resultado e da DRE. Tenta cobrar o crédito (regra antiga); se a action ainda estiver na Q490, paga só os itens.
+    // do Resultado e da DRE. Tenta cobrar o crédito (regra antiga).
     const F2 = ((await A.db.emporioFranchisee.create({ data: scoped({ name: "M230 Franqueado Antigo", phone: "11977776666" }) })) as Dado).id as string;
     const vD = await venderComCredito(4, 40, 4, { franchisee_id: F2 });
     if (vD.status === 201) await A.db.emporioSale.update({ where: { id: idDe(vD) }, data: { franchisee_credit_charged: true } });
@@ -209,7 +207,7 @@ async function main() {
     const devD = await chamar(A.tok, R.ret, "POST", `emporio/sales/${idDe(vD)}/return`, { operation_key: chave("devD"), refund_kind: "dinheiro", cash_register_id: A.reg, items: [{ sale_item_id: itD[0].id, quantity: 1 }] }, idDe(vD));
     if (devD.status !== 201) throw new Error(`devolução D: ${devD.status} ${j(devD.corpo)}`);
     // Devolve 1 kg da venda da Q490 (coluna em false, crédito 10,00 em 5 kg: 2,00 voltam): a devolução herda a regra
-    // da venda e TIRA 2,00 da despesa de comissão do franqueado (10,00 viram 8,00). É o caso das vendas 4 e 5 em produção.
+    // da venda e TIRA 2,00 da despesa de comissão do franqueado (10,00 viram 8,00). É o caso da venda de 15/12/2026 em produção.
     const itB = (vB.corpo.data.items ?? []) as Dado[];
     const devB = await chamar(A.tok, R.ret, "POST", `emporio/sales/${idDe(vB)}/return`, { operation_key: chave("devB"), refund_kind: "dinheiro", cash_register_id: A.reg, items: [{ sale_item_id: itB[0].id, quantity: 1 }] }, idDe(vB));
     if (devB.status !== 201) throw new Error(`devolução B: ${devB.status} ${j(devB.corpo)}`);

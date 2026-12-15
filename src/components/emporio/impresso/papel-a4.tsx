@@ -55,11 +55,8 @@ export function PapelA4({ d }: { d: ImpressoVenda }) {
           {d.tem_logo && <LogoDoPapel versao={d.logo_updated_at} />}
           <div className="loja">
             <b>{d.loja.nome}</b>
-            {d.loja.documento && (
-              <div>
-                CNPJ {d.loja.documento}
-                {d.loja.inscricao_estadual ? ` · IE ${d.loja.inscricao_estadual}` : ""}
-              </div>
+            {(d.loja.documento || d.loja.inscricao_estadual) && (
+              <div>{[d.loja.documento ? `CNPJ ${d.loja.documento}` : null, d.loja.inscricao_estadual ? `IE ${d.loja.inscricao_estadual}` : null].filter(Boolean).join(" · ")}</div>
             )}
             {d.loja.endereco && <div>{d.loja.endereco}</div>}
             {contato && <div>{contato}</div>}
