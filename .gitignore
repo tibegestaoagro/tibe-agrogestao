@@ -82,6 +82,13 @@ next-env.d.ts
 /docs/**/*.mp4
 # POP de entrada de nota e planilha de CFOP da Agromax (14/12/2026)
 /docs/financeiro-emporio-14122026/
+# Áudios da Agromax de 15/12/2026 (franqueado) e qualquer áudio solto em docs/
+/docs/financeiro-emporio-15122026/
+/docs/**/*.ogg
+/docs/**/*.opus
+/docs/**/*.m4a
+/docs/**/*.mp3
+/docs/**/*.wav
 # Notas fiscais, planilhas e extratos do cliente que caiam soltos em docs/
 /docs/**/*.xml
 /docs/**/*.pdf
