@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -14,23 +14,33 @@ import { lerNumeroBr } from "@/lib/numero-br";
 import { CONTEUDO_UNIDADES_POR_BASE, UNIDADE_BASE_ROTULO } from "../../../_components/formato";
 
 /**
- * Criar o produto sem sair do lançamento da nota: chama as rotas de hoje de produto e de embalagem.
- * `apresentacao_nome` é só o nome do campo da embalagem aqui: a API a chama de `name`, igual ao do produto.
+ * Criar o produto sem sair do lançamento da nota (Q501): a rota da própria nota cria o produto e a embalagem numa
+ * transação só. Os campos da embalagem têm o nome que a API devolve na recusa (`presentation.*`).
  */
 
-const ORDEM = ["name", "category_id", "base_unit", "content_qty", "apresentacao_nome", "base_qty", "barcode"] as const;
+const ORDEM = [
+  "name",
+  "category_id",
+  "base_unit",
+  "content_qty",
+  "presentation.name",
+  "presentation.base_qty",
+  "presentation.barcode",
+] as const;
 type Campo = (typeof ORDEM)[number];
 
 const UNIDADES = ["quilograma", "litro", "metro", "unidade", "saca", "fardo"];
 const COM_CONTEUDO = ["saca", "fardo"];
 
 export function ProdutoRapidoForm({
+  notaId,
   itemNumero,
   descricao,
   codigoDeBarras,
   categorias,
   aoCriar,
 }: {
+  notaId: string;
   itemNumero: number;
   descricao: string;
   /** O `cEAN` da nota: vira o código de barras da embalagem quando tem 8 ou 13 números. */
@@ -50,9 +60,8 @@ export function ProdutoRapidoForm({
   const [comEmbalagem, setComEmbalagem] = useState(false);
   const [embNome, setEmbNome] = useState("");
   const [embQtd, setEmbQtd] = useState("");
-  const [embCodigo, setEmbCodigo] = useState(codigoDeBarras && /^(\d{8}|\d{13})$/.test(codigoDeBarras) ? codigoDeBarras : "");
-  // Se o produto nasceu e a embalagem foi recusada, o reenvio não cria o produto de novo.
-  const produtoCriado = useRef<string | null>(null);
+  const codigoInicial = codigoDeBarras && /^(\d{8}|\d{13})$/.test(codigoDeBarras) ? codigoDeBarras : "";
+  const [embCodigo, setEmbCodigo] = useState(codigoInicial);
 
   const exigeConteudo = COM_CONTEUDO.includes(base);
   const podeEmbalagem = base !== "" && !exigeConteudo;
@@ -66,7 +75,7 @@ export function ProdutoRapidoForm({
     setComEmbalagem(false);
     setEmbNome("");
     setEmbQtd("");
-    produtoCriado.current = null;
+    setEmbCodigo(codigoInicial);
     err.limparTudo();
   }
 
@@ -82,8 +91,8 @@ export function ProdutoRapidoForm({
     const usaEmbalagem = podeEmbalagem && comEmbalagem;
     const qtdEmb = usaEmbalagem ? lerNumeroBr(embQtd) : null;
     if (usaEmbalagem) {
-      if (!embNome.trim()) novos.apresentacao_nome = "Informe o nome da embalagem.";
-      if (qtdEmb === null || qtdEmb <= 0) novos.base_qty = "Informe quantas unidades-base cabem na embalagem.";
+      if (!embNome.trim()) novos["presentation.name"] = "Informe o nome da embalagem.";
+      if (qtdEmb === null || qtdEmb <= 0) novos["presentation.base_qty"] = "Informe quantas unidades-base cabem na embalagem.";
     }
     if (Object.keys(novos).length > 0) {
       err.setGlobal(null);
@@ -93,39 +102,27 @@ export function ProdutoRapidoForm({
 
     err.limparTudo();
     setLoading(true);
-    if (!produtoCriado.current) {
-      const res = await apiPost<{ id: string }>("/api/v1/emporio/products", {
-        name: nome.trim(),
-        category_id: categoria,
-        base_unit: base,
-        ...(exigeConteudo ? { content_qty: q as number, content_unit: conteudoUnidade } : {}),
-      });
-      if (!res.ok) {
-        setLoading(false);
-        err.doServidor(res);
-        return;
-      }
-      produtoCriado.current = res.data.id;
-    }
-    let apresentacaoId: string | null = null;
-    if (usaEmbalagem) {
-      const res = await apiPost<{ id: string }>(`/api/v1/emporio/products/${produtoCriado.current}/presentations`, {
-        name: embNome.trim(),
-        base_qty: qtdEmb as number,
-        ...(embCodigo.trim() ? { barcode: embCodigo.trim() } : {}),
-      });
-      if (!res.ok) {
-        setLoading(false);
-        err.doServidor({ ...res, field: res.field === "name" ? "apresentacao_nome" : res.field });
-        return;
-      }
-      apresentacaoId = res.data.id;
-    }
+    // Uma chamada só: o servidor cria o produto e a embalagem na mesma transação, ou nada nasce.
+    const res = await apiPost<{
+      product: { id: string };
+      presentation: { id: string } | null;
+    }>(`/api/v1/emporio/received-invoices/${notaId}/products`, {
+      name: nome.trim(),
+      category_id: categoria,
+      base_unit: base,
+      ...(exigeConteudo ? { content_qty: q as number, content_unit: conteudoUnidade } : {}),
+      presentation: usaEmbalagem
+        ? { name: embNome.trim(), base_qty: qtdEmb as number, ...(embCodigo.trim() ? { barcode: embCodigo.trim() } : {}) }
+        : null,
+    });
     setLoading(false);
-    const produtoId = produtoCriado.current as string;
+    if (!res.ok) {
+      err.doServidor(res);
+      return;
+    }
     reiniciar();
     setOpen(false);
-    aoCriar(produtoId, apresentacaoId);
+    aoCriar(res.data.product.id, res.data.presentation?.id ?? null);
     router.refresh();
   }
 
@@ -258,7 +255,7 @@ export function ProdutoRapidoForm({
 
       {podeEmbalagem && comEmbalagem && (
         <>
-          <Field label="Nome da embalagem" required id={err.idDe("apresentacao_nome")} error={err.erros.apresentacao_nome}>
+          <Field label="Nome da embalagem" required id={err.idDe("presentation.name")} error={err.erros["presentation.name"]}>
             {({ id, ...aria }) => (
               <Input
                 id={id}
@@ -267,7 +264,7 @@ export function ProdutoRapidoForm({
                 placeholder="Ex: Caixa com 12"
                 onChange={(e) => {
                   setEmbNome(e.target.value);
-                  err.limparCampo("apresentacao_nome");
+                  err.limparCampo("presentation.name");
                 }}
               />
             )}
@@ -275,8 +272,8 @@ export function ProdutoRapidoForm({
           <Field
             label="Quantidade na unidade-base"
             required
-            id={err.idDe("base_qty")}
-            error={err.erros.base_qty}
+            id={err.idDe("presentation.base_qty")}
+            error={err.erros["presentation.base_qty"]}
             hint="Quantas unidades-base vêm em uma embalagem."
           >
             {({ id, ...aria }) => (
@@ -287,12 +284,12 @@ export function ProdutoRapidoForm({
                 value={embQtd}
                 onValueChange={(v) => {
                   setEmbQtd(v);
-                  err.limparCampo("base_qty");
+                  err.limparCampo("presentation.base_qty");
                 }}
               />
             )}
           </Field>
-          <Field label="Código de barras" id={err.idDe("barcode")} error={err.erros.barcode} hint="Opcional. Vem da nota quando ela traz.">
+          <Field label="Código de barras" id={err.idDe("presentation.barcode")} error={err.erros["presentation.barcode"]} hint="Opcional. Vem da nota quando ela traz.">
             {({ id, ...aria }) => (
               <Input
                 id={id}
@@ -301,7 +298,7 @@ export function ProdutoRapidoForm({
                 value={embCodigo}
                 onChange={(e) => {
                   setEmbCodigo(e.target.value);
-                  err.limparCampo("barcode");
+                  err.limparCampo("presentation.barcode");
                 }}
               />
             )}

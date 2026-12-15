@@ -102,6 +102,59 @@ def texto_do_campo_folha():
     return (js("(() => { const raiz = document.querySelector('[role=dialog]'); const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === 'Centro de custo da despesa'); const b = l && document.getElementById(l.htmlFor); return b ? b.innerText : 'SEM CAMPO'; })()") or "").replace(NBSP, " ")
 
 
+def n_dialogs():
+    return js("document.querySelectorAll('[role=dialog]').length") or 0
+
+
+# O painel de dentro (Criar produto) e o ultimo dialog: os helpers da biblioteca olham o primeiro.
+_ULTIMO = "(() => { const ds = document.querySelectorAll('[role=dialog]'); return ds[ds.length - 1]; })()"
+_CAMPO_INTERNO = "(() => { const d = " + _ULTIMO + "; const l = Array.from(d.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === %s); return l && document.getElementById(l.htmlFor); })()"
+
+
+def criar_produto_do_item3():
+    js("(() => { const b = Array.from(document.querySelectorAll('button')).filter(x => x.innerText.trim() === 'Criar produto'); if (b.length) b[b.length - 1].click(); })()")
+    esperar(lambda: n_dialogs() >= 2, 40)
+    time.sleep(1.0)
+    return n_dialogs() >= 2
+
+
+def preencher_interno(rotulo, valor):
+    return js("(() => { const el = " + (_CAMPO_INTERNO % repr(rotulo)) + "; if (!el) return 'SEM CAMPO'; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + repr(valor) + "); el.dispatchEvent(new Event('input', { bubbles: true })); return el.value; })()")
+
+
+def valor_interno(rotulo):
+    return js("(() => { const el = " + (_CAMPO_INTERNO % repr(rotulo)) + "; return el ? el.value : 'SEM CAMPO'; })()")
+
+
+def erro_interno(rotulo):
+    return (js("(() => { const el = " + (_CAMPO_INTERNO % repr(rotulo)) + "; if (!el || el.getAttribute('aria-invalid') !== 'true') return ''; return (el.getAttribute('aria-describedby') || '').split(' ').map(i => (document.getElementById(i) || {}).innerText || '').join(' ').trim() || 'invalido sem texto'; })()") or "").replace(NBSP, " ")
+
+
+def escolher_interno(rotulo, opcao):
+    aberto = _abrir_select(_CAMPO_INTERNO % repr(rotulo))
+    if aberto != "ABERTO":
+        return aberto
+    xy = _centro("Array.from(document.querySelectorAll('[role=option]')).find(o => o.innerText.trim() === " + repr(opcao) + ")")
+    if not xy:
+        return "SEM OPCAO"
+    click_at_xy(xy[0], xy[1])
+    time.sleep(0.8)
+    return True
+
+
+def produtos_com_nome(trecho):
+    """Quantos produtos do catalogo trazem `trecho` no nome (pela API, com a sessao do navegador)."""
+    r = api("GET", "/api/v1/emporio/products?q=" + trecho.replace(" ", "%20"))
+    dados = ((r or {}).get("body") or {}).get("data")
+    if isinstance(dados, dict):
+        dados = dados.get("items") or dados.get("products") or []
+    return len(dados or [])
+
+
+def enviar_interno():
+    js("(() => { const d = " + _ULTIMO + "; const b = d && d.querySelector('button[type=submit]'); if (b) b.click(); })()")
+
+
 def abrir_lancar():
     clicar("Lançar")
     esperar(lambda: painel_aberto() and tem_no_painel("Itens da nota"), 40)
@@ -159,7 +212,7 @@ confere("o destino do item 1 vem Mercadoria (CFOP 1102)", gatilho_texto("Destino
 confere("o destino do item 2 vem Despesa (CFOP 1653)", gatilho_texto("Destino do item 2") == "Despesa", gatilho_texto("Destino do item 2"))
 confere("o destino do item 3 vem Bonificacao (CFOP 1910)", gatilho_texto("Destino do item 3") == "Bonificação", gatilho_texto("Destino do item 3"))
 confere("a origem da sugestao e dita (pelo CFOP)", painel().count("Destino sugerido pelo CFOP da nota.") == 3, painel().count("Destino sugerido pelo CFOP da nota."))
-confere("o Financeiro nao ve Criar produto (nao cadastra produto)", "Criar produto" not in painel(), "")
+confere("o Financeiro ve Criar produto (quem lanca a nota cria o produto pela nota)", "Criar produto" in painel(), "")
 confere("com destino em todos, os totais aparecem (nada de 'Escolha o destino')", "Escolha o destino de todos os itens" not in painel() and "A pagar:" in painel(), painel()[-500:])
 
 enviar_painel()
@@ -178,7 +231,31 @@ confere("liga o item 1 ao Parafuso NB2", escolher_na_lista("Produto do item 1", 
 confere("o item 1 mostra a embalagem Em un (unidade-base) e a quantidade 2", "Entra no estoque: 2 un" in painel(), painel()[:900])
 confere("escolhe a embalagem Caixa com 600", escolher_na_lista("Embalagem do item 1", "Caixa com 600") is True, "")
 confere("2 caixas de 600 entram como 1.200 un", "Entra no estoque: 1.200 un" in painel(), painel()[:900])
-confere("liga o item 3 (bonificacao) ao Brinde NB2", escolher_na_lista("Produto do item 3", "Brinde NB2") is True, "")
+
+# O Financeiro cria o produto do item 3 (bonificacao) pela propria nota, com a embalagem, numa chamada so (Q501).
+confere("o painel de Criar produto abre para o item 3", criar_produto_do_item3(), "")
+enviar_interno()
+esperar(lambda: erro_interno("Categoria"), 20)
+confere("sem categoria: a recusa fica embaixo de Categoria", erro_interno("Categoria") == "Escolha a categoria.", erro_interno("Categoria"))
+confere("sem unidade-base: a recusa fica embaixo de Unidade-base", erro_interno("Unidade-base").startswith("Escolha a unidade-base"), erro_interno("Unidade-base"))
+confere("o nome vem da descricao do item", valor_interno("Nome") == "Brinde da campanha NB2", valor_interno("Nome"))
+preencher_interno("Nome", "Brinde Novo NB2")
+confere("escolhe a categoria Sementes", escolher_interno("Categoria", "Sementes") is True, "")
+confere("escolhe a unidade-base Unidade", escolher_interno("Unidade-base", "Unidade") is True, "")
+js("(() => { const ds = document.querySelectorAll('[role=dialog]'); const d = ds[ds.length - 1]; const c = Array.from(d.querySelectorAll('label')).find(l => l.innerText.includes('Criar também a embalagem')); if (c) c.querySelector('input').click(); })()")
+confere("marca criar a embalagem e os campos dela aparecem", bool(esperar(lambda: erro_interno("Nome da embalagem") == "" and valor_interno("Nome da embalagem") != "SEM CAMPO", 10)), "")
+preencher_interno("Nome da embalagem", "Caixa com 10")
+preencher_interno("Quantidade na unidade-base", "10")
+preencher_interno("Código de barras", "123")
+enviar_interno()
+confere("codigo de barras invalido: a recusa do servidor cai embaixo do campo da embalagem", bool(esperar(lambda: erro_interno("Código de barras") != "", 40)), erro_interno("Código de barras") + " || " + painel()[-300:])
+confere("o painel do produto segue aberto e nada nasceu (transacao unica)", n_dialogs() >= 2 and produtos_com_nome("Brinde Novo") == 0, produtos_com_nome("Brinde Novo"))
+preencher_interno("Código de barras", "")
+enviar_interno()
+confere("criado: o painel interno fecha", bool(esperar(lambda: n_dialogs() == 1, 60)), "")
+confere("o produto novo ja esta no item 3", bool(esperar(lambda: gatilho_texto("Produto do item 3") == "Brinde Novo NB2", 40)), gatilho_texto("Produto do item 3"))
+confere("e a embalagem Caixa com 10 tambem", bool(esperar(lambda: gatilho_texto("Embalagem do item 3") == "Caixa com 10", 40)), gatilho_texto("Embalagem do item 3"))
+confere("depois do refresh, o aviso de produto fora da lista nao aparece", bool(esperar(lambda: "O produto ligado não está na lista" not in painel(), 20)), "")
 confere("a bonificacao entra com custo zero", "com custo zero" in painel(), painel()[:1200])
 confere("escolhe a folha Frete de entrega NB2", escolher_folha("Frete de entrega NB2") is True, texto_do_campo_folha())
 confere("o botao da folha mostra a escolhida", "Frete de entrega NB2" in texto_do_campo_folha(), texto_do_campo_folha())
@@ -215,7 +292,7 @@ confere("a descricao da despesa traz a parcela", any(c[0] == "NF 5001, parcela 2
 linhas_itens = js("(() => { const t = Array.from(document.querySelectorAll('main table')).find(x => x.innerText.toLowerCase().includes('cfop')); return Array.from(t.querySelectorAll('tbody tr')).map(r => r.innerText.replace(/\\u00a0/g, ' ')); })()") or []
 confere("o item 1 mostra Mercadoria, o produto e a embalagem", len(linhas_itens) == 3 and "Mercadoria" in linhas_itens[0] and "Parafuso NB2, Caixa com 600" in linhas_itens[0], linhas_itens[:1])
 confere("o item 2 mostra Despesa e a folha", "Despesa" in linhas_itens[1] and "Frete de entrega NB2" in linhas_itens[1], linhas_itens[1:2])
-confere("o item 3 mostra Bonificacao e o Brinde", "Bonificação" in linhas_itens[2] and "Brinde NB2" in linhas_itens[2], linhas_itens[2:3])
+confere("o item 3 mostra Bonificacao e o Brinde", "Bonificação" in linhas_itens[2] and "Brinde Novo NB2, Caixa com 10" in linhas_itens[2], linhas_itens[2:3])
 confere("com a compra viva, nao ha botao Voltar para pendente", not js("Array.from(document.querySelectorAll('main button')).some(b => b.innerText.trim() === 'Voltar para pendente')"), "")
 confere("a frase diz para cancelar a compra e arquivar as contas", "Para voltar esta nota, cancele antes a compra e arquive as contas que ela gerou." in pagina(), "")
 confere("o botao Lancar sumiu da nota lancada", not js("Array.from(document.querySelectorAll('main button')).some(b => b.innerText.trim() === 'Lançar')"), "")
@@ -295,6 +372,7 @@ texto_caixa = erro_do_campo("Caixa de onde saiu o dinheiro")
 print("   recusa da gaveta sem turno (campo do caixa): " + repr(texto_caixa))
 print("   fim do painel: " + painel()[-420:].replace("\n", " | "))
 confere("gaveta sem turno aberto: a recusa fica embaixo de 'Caixa de onde saiu o dinheiro'", texto_caixa != "", painel()[-400:])
+confere("a dica do caixa nao repete a recusa (so uma frase 'Nenhum caixa aberto')", painel().count("Nenhum caixa aberto") == 1 and "Abrir o caixa" not in painel(), painel()[-400:])
 confere("a nota segue Pendente", (nota_pela_api(ID3) or {}).get("status") == "pendente", "")
 confere("escolhe a conta NB2 Conta (R$ 50,00)", escolher("De onde saiu o dinheiro", SALDO_CONTA) is True, painel()[-300:])
 confere("trocar a origem limpa a recusa do caixa", esperar(lambda: not tem_no_painel("Caixa de onde saiu o dinheiro"), 10), painel()[-300:])

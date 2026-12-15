@@ -13,6 +13,7 @@ import { useAviso } from "@/components/ui/toast";
 import { SeletorDeCentro } from "@/components/emporio/seletor-de-centro";
 import { apiGet, apiPost } from "@/lib/client-api";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
+import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
 import type { CaixaView } from "@/lib/actions/emporio-caixa";
 import type { NotaView } from "@/lib/actions/emporio-notas";
 import type { Destino } from "@/lib/emporio/nfe/destino";
@@ -95,7 +96,7 @@ export function LancarNotaForm({
   lojas: { id: string; name: string }[];
   produtos: ProdutoParaNota[];
   categorias: { id: string; name: string }[];
-  /** Só Dono, Gerente geral, Gestor e Vendedor com a chave cadastram produto: o Financeiro, não. */
+  /** Quem pode lançar a nota cria o produto pela nota (Q501), Financeiro inclusive. */
   podeCriarProduto: boolean;
   usuarioId: string;
 }) {
@@ -110,7 +111,8 @@ export function LancarNotaForm({
     return contador.current;
   };
 
-  const dataDaNota = nota.issued_at.slice(0, 10);
+  // O dia da emissão em Brasília: uma nota emitida depois das 21h cai no dia seguinte em UTC.
+  const dataDaNota = diaIsoEmBrasilia(new Date(nota.issued_at));
   const centroSugerido = nota.items.find((i) => i.suggestion?.cost_center_id)?.suggestion?.cost_center_id ?? "";
   const [loja, setLoja] = useState(lojas.length === 1 ? lojas[0].id : "");
   const [data, setData] = useState(dataDaNota);
@@ -458,8 +460,13 @@ export function LancarNotaForm({
                         </p>
                       )}
 
+                      {l.produto && !produto && (
+                        <p className="text-xs text-atencao-tinta">O produto ligado não está na lista. Escolha de novo.</p>
+                      )}
+
                       {podeCriarProduto && (
                         <ProdutoRapidoForm
+                          notaId={nota.id}
                           itemNumero={i.item_number}
                           descricao={i.description}
                           codigoDeBarras={i.ean}
@@ -657,7 +664,11 @@ export function LancarNotaForm({
           id={err.idDe("cash_register_id")}
           error={err.erros.cash_register_id}
         >
-          {({ id, ...aria }) => (
+          {({ id, ...aria }) =>
+            // Sem caixa aberto, a dica do componente repetiria a recusa: fica só a recusa (o alvo do foco continua no DOM).
+            abertos.length === 0 && err.erros.cash_register_id ? (
+              <span id={id} tabIndex={-1} {...aria} />
+            ) : (
             <CaixaDaOperacao
               id={id}
               aria={aria}
@@ -668,7 +679,8 @@ export function LancarNotaForm({
                 err.limparCampo("cash_register_id");
               }}
             />
-          )}
+            )
+          }
         </Field>
       )}
     </FormSheet>

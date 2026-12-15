@@ -92,7 +92,8 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
         }))
         .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
       categorias,
-      podeCriarProduto: pode(papel, "chave:cadastrar_produto"),
+      // Quem pode lançar a nota cria o produto pela nota (Q501): a rota própria confere a permissão de notas.
+      podeCriarProduto: pode(papel, "notas"),
     };
   }
   const totais: [string, number][] = [
