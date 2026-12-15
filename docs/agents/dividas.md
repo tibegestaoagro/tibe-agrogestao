@@ -418,6 +418,30 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.67 Empório, correções do juiz final da frente de 14/12 (Q502, Q503, 15/12): o que ficou para depois
+
+Triados em 15/12/2026. Plano `2026-12-15-emporio-correcoes-do-juiz-final.md`,
+branch `emporio-frente-14-12-juiz-final`. Juiz Sonnet 8/10; revisão final
+com uma onda única de correção, re-revisada limpa.
+
+- **Editar conta avulsa com fornecedor arquivado:** criar agora recusa com
+  422 claro em `emporio_supplier_id`; editar (o validador da edição em
+  `emporio-despesas.ts`) ainda responde 404 "não encontrado" em
+  `supplier_id`. Consertar quando a edição for mexida.
+- **Material de uso (C1):** o fornecedor emite como venda comum (5.102), e a
+  sugestão diz Mercadoria. Quem lança troca uma vez e o vínculo aprende.
+- **Suítes de NF-e em paralelo:** `instalarPkiDeTeste` grava o pacote de
+  certificados de teste num arquivo único do repositório; duas suítes de
+  nota rodando ao mesmo tempo apagam o pacote uma da outra e a importação
+  falha (o juiz viu a `m233` cair 2 de 8 vezes com o `test:all` ao lado).
+  Sozinhas e no `test:all` em série, passam.
+- **Cenário do Manual (`_cenario-emporio-notas-b3.ts`):** ainda usa CFOP de
+  entrada (1102, 1910); a figura sai igual, mas a nota não é como a real.
+- **`NFE_CERTIFICADO`:** o certificado ilegível vai ao Histórico sem emissor
+  (não há emissor para ler), só com o SHA-256.
+- **Não visto por olho humano:** o aviso do fornecedor arquivado e a linha
+  "Achado pelo código de barras" no celular e no tema escuro.
+
 ### 5.66 Empório, bipar a nota e o Manual das notas (Onda B3 de 15/12): o que ficou para depois
 
 Triados em 15/12/2026. Plano `2026-12-15-emporio-onda-b3-bipar-e-manual.md`,
