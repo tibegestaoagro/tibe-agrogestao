@@ -11,7 +11,8 @@ import { setTenantFeatureAction } from "@/lib/actions/platform-features";
  * para o roteiro `scripts/navegador/emporio-franqueado.py`. Nao e suite.
  *
  * Na conta do seed, com o prefixo "Fq ":
- *   - "Fq Loja", com o Caixa 1 ABERTO (saldo inicial de R$ 100,00, turno aberto pelo Dono);
+ *   - "Fq Loja", com o Caixa 1 ABERTO (saldo inicial de R$ 100,00, turno aberto pelo Dono), o CNPJ
+ *     11.222.333/0001-81 e a inscricao estadual 123456789 (Q506: saem no cabecalho do impresso);
  *   - "Fq Racao" (R$ 60,00 o quilo) e "Fq Sal" (R$ 40,00 o quilo), 500 kg de cada: com um quilo
  *     de cada e credito de R$ 10,00 o papel do cliente sai 66,00 e 44,00;
  *   - NENHUM franqueado: o roteiro cadastra pela tela.
@@ -97,7 +98,7 @@ async function main() {
 
   // Com mais de uma empresa na conta de dev, a loja precisa dizer de qual: usa a mais antiga.
   const empresa = await prisma.emporioCompany.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { created_at: "asc" }, select: { id: true } });
-  const loja = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja`, max_discount_pct: 10, company_id: empresa?.id ?? null } as never), "loja") as { id: string };
+  const loja = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja`, max_discount_pct: 10, company_id: empresa?.id ?? null, document: "11.222.333/0001-81", state_registration: "123456789" } as never), "loja") as { id: string };
 
   // Q378: um Caixa da loja (sessao sem senha) para o roteiro provar que o Caixa escolhe o franqueado e digita o credito.
   const caixaDados = { active: true, role: "OPERADOR" as const, tenant_id, emporio_role: "caixa" as const, emporio_only: false, emporio_keys: [] as string[] };

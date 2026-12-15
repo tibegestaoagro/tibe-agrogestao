@@ -112,7 +112,7 @@ export function ResultadoMes({ r, hrefDoEquilibrio }: { r: ResultadoDaLojaView; 
                   <Item rotulo="Taxas de cartão" valor={reaisBr(r.card_fees)} />
                   <Item rotulo="Comissões dos vendedores" valor={reaisBr(r.commissions.sellers)} />
                   {r.commissions.franchisees !== 0 && (
-                    <Item rotulo="Comissões dos franqueados (crédito das vendas da Q490)" valor={reaisBr(r.commissions.franchisees)} />
+                    <Item rotulo="Comissões dos franqueados (crédito de vendas antigas, pago pela loja)" valor={reaisBr(r.commissions.franchisees)} />
                   )}
                 </>
               )

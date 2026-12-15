@@ -1,11 +1,11 @@
-# Validacao viva da Onda C do Meu Emporio (vendedor com comissao, credito do franqueado fora do total,
-# inscricao estadual no impresso): Q490 a Q494.
+# Validacao viva da Onda C do Meu Emporio (vendedor com comissao, inscricao estadual no impresso):
+# Q490 a Q494. O credito do franqueado voltou a ser cobrado do cliente na Onda D (Q504).
 #
 #   1. Vendedores: cadastro pela tela (cm-Joana, 2,5%), recusa de comissao acima de 100 embaixo do campo
 #   2. Vender: R$ 200,00 com a Joana, a venda mostra a comissao de R$ 5,00
 #   3. Extrato da Joana: comissao 5,00; pagar 5,00 pela gaveta (saldo 0,00); cancelar o pagamento (saldo 5,00)
 #   4. Vender: escolher franqueado limpa o vendedor (e o inverso); credito 100,00 com itens 85,00 mostra
-#      total 85,00 e fecha com 85,00 (o cliente nao paga o credito)
+#      total a pagar 185,00 e fecha com 185,00 (o credito soma ao total do cliente)
 #   5. Orcamento de cliente com inscricao estadual: o papel mostra "IE"
 #   6. O Caixa fecha venda sem vendedor
 #
@@ -223,8 +223,8 @@ pagina = texto_do_main()
 confere("o extrato mostra Pagamento cancelado", "Pagamento cancelado" in pagina, pagina[:900])
 confere("a API: saldo 5", saldo_do_vendedor() == 5, saldo_do_vendedor())
 
-# --- 4. Franqueado: limpa o vendedor, total sem o credito -----------------------------------
-passo("4. Vender: franqueado limpa o vendedor (e o inverso), total sem o crédito")
+# --- 4. Franqueado: limpa o vendedor, credito somado ao total -----------------------------------
+passo("4. Vender: franqueado limpa o vendedor (e o inverso), crédito somado ao total")
 abrir_balcao()
 adicionar(SAL, "cm-Sal", "1", 1)
 confere("escolhe Consumidor final", escolher_cliente("Consumidor final") is True)
@@ -243,17 +243,16 @@ confere("digita o crédito 100", preencher("Crédito do franqueado (R$)", "100")
 time.sleep(0.5)
 principal = re.sub(r"\s+", " ", texto_do_main())
 print("   rodapé: " + principal[-500:])
-confere("o total é R$ 85,00 (o crédito não entra)", "Total da venda R$ 85,00" in principal, principal[-500:])
-confere("o total NÃO é R$ 185,00", "R$ 185,00" not in principal, principal[-500:])
-confere("a tela diz que o crédito de R$ 100,00 é pago pela loja", "Crédito do franqueado R$ 100,00 (pago pela loja, não cobrado do cliente)" in principal, principal[-500:])
-pagar_dinheiro("85")
-principal = texto_do_main()
-confere("com R$ 85,00 pagos, mostra Pagamento fechado.", "Pagamento fechado." in principal and "Falta" not in principal.split("Pagamento")[-1], principal[-500:])
+confere("o total a pagar é R$ 185,00 (o crédito soma, Q504)", "Total a pagar R$ 185,00" in principal, principal[-500:])
+confere("a tela mostra o crédito de R$ 100,00 fora do faturamento", "Crédito do franqueado R$ 100,00 (fora do faturamento)" in principal, principal[-500:])
+pagar_dinheiro("185")
+principal = re.sub(r"\s+", " ", texto_do_main())
+confere("com R$ 185,00 pagos, mostra Pagamento fechado.", "Pagamento fechado." in principal and "Falta R$" not in principal, principal[-500:])
 resumo = fechar_venda()
 confere("o resumo mostra a venda de R$ 85,00 e o crédito de R$ 100,00", "Venda registrada: R$ 85,00" in resumo and "crédito do franqueado R$ 100,00" in resumo, resumo[:300])
 VENDA2 = id_da_venda()
 v2 = api("GET", "/api/v1/emporio/sales/" + VENDA2)["body"]["data"] if VENDA2 else {}
-confere("a API: net 85, total 85, crédito 100, sem vendedor", v2.get("net_amount") == 85 and v2.get("total_amount") == 85 and v2.get("franchisee_credit") == 100 and not v2.get("seller_id"), [v2.get("net_amount"), v2.get("total_amount"), v2.get("franchisee_credit"), v2.get("seller_id")])
+confere("a API: net 85, total 185, crédito 100, cobrado do cliente, sem vendedor", v2.get("net_amount") == 85 and v2.get("total_amount") == 185 and v2.get("franchisee_credit") == 100 and v2.get("franchisee_credit_charged") is True and not v2.get("seller_id"), [v2.get("net_amount"), v2.get("total_amount"), v2.get("franchisee_credit"), v2.get("franchisee_credit_charged"), v2.get("seller_id")])
 confere("o saldo da Joana continua 5 (a venda de franqueado não rende comissão)", saldo_do_vendedor() == 5, saldo_do_vendedor())
 
 # --- 5. Inscricao estadual no impresso -------------------------------------------------------

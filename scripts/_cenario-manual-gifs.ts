@@ -199,7 +199,7 @@ async function main() {
   await conta({ name: "PIX Site", bank: "Banco Exemplo", document: "45.723.174/0001-10", beneficiary: "Vale Verde Comércio Digital Ltda", pix_all_establishments: true });
   exigir(await caixaActions.definirContaPixAction(db, dono, centro.id, { bank_account_id: contaCentro.id }), "padrao da Loja Centro");
 
-  // O franqueado com um credito ja lancado: uma venda em dinheiro de R$ 30,00 e R$ 12,00 de credito que a loja paga (fora do total).
+  // O franqueado com um credito ja lancado: uma venda em dinheiro de R$ 30,00 mais R$ 12,00 de credito, que o cliente paga junto.
   const ademir = exigir(await franq.cadastrarFranqueadoAction(db, dono, { name: "Ademir Santos", phone: "(38) 99111-2233" } as never), "franqueado") as { id: string };
   const consumidor = await clientes.garantirConsumidorFinal(db);
   exigir(
@@ -208,7 +208,7 @@ async function main() {
       establishment_id: centro.id,
       customer_id: consumidor.id,
       items: [{ emporio_product_id: C, presentation_id: cQuilo, quantity: 5, unit_price: 6 }],
-      payments: [{ kind: "dinheiro", amount: 30 }],
+      payments: [{ kind: "dinheiro", amount: 42 }],
       franchisee_id: ademir.id,
       franchisee_credit: 12,
     } as never),

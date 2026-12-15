@@ -39,7 +39,7 @@ export type VendasPorOrigem = {
   count: number;
   net: number;
   freight: number;
-  /** Q490: crédito de franqueado das vendas (não é cobrado do cliente), fora do líquido. */
+  /** Crédito de franqueado das vendas, fora do líquido (o cliente o paga junto, salvo nas vendas da Q490). */
   franchisee_credit: number;
   /** Participação no líquido do relatório (ou da loja), em % com 2 casas; 0 quando o total é zero. */
   share_pct: number;

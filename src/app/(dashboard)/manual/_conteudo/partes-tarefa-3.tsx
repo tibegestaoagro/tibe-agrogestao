@@ -302,7 +302,7 @@ export function ParteDeOrcamento() {
           <>Abra <strong>Vender</strong> e toque em <strong>Orçamento</strong>, no alto da tela.</>,
           <>Busque os produtos e ajuste a quantidade, como numa venda. O preço vem do cadastro da loja e não se digita; produto sem preço na loja não entra. O desconto é o mesmo da venda: <strong>Desconto (%)</strong> em cada linha e <strong>Desconto no total (R$)</strong> para o orçamento inteiro, até o limite da loja. Acima dele, <strong>Pedir autorização do gestor</strong>: o gestor digita o PIN, e a autorização vale 15 minutos, naquela loja, até aquele percentual. Um item cadastrado com preço R$ 0,00 sai como <strong>Brinde</strong>.</>,
           <>O campo <strong>Cliente</strong> já começa em <strong>Consumidor final</strong>, que vale para o orçamento. Para outro cliente, clique em <strong>Trocar</strong> e busque pelo nome, pelo CPF ou CNPJ, ou por um pedaço do telefone. Para o orçamento bastam o nome e o telefone do cliente, de pessoa física ou jurídica: o CPF, o CNPJ e o endereço só são cobrados ao fechar a venda. Para um cliente novo, clique em <strong>Não achou? Cadastrar novo</strong>, na janela.</>,
-          <>Se o orçamento é de um franqueado, escolha o <strong>Franqueado (opcional)</strong> e digite o <strong>Crédito do franqueado (R$)</strong>. O crédito não aparece no papel nem soma ao total: o cliente vê só os itens e o frete. A venda, ao faturar, nasce com os dois. Orçamento de franqueado não leva vendedor.</>,
+          <>Se o orçamento é de um franqueado, escolha o <strong>Franqueado (opcional)</strong> e digite o <strong>Crédito do franqueado (R$)</strong>. O papel do orçamento já sai com o crédito repartido nos itens, e a venda, ao faturar, nasce com os dois. Orçamento de franqueado não leva vendedor.</>,
           <>Se vai ter entrega cobrada, digite o <strong>Frete cobrado do cliente (opcional)</strong>. O papel do orçamento mostra o frete numa linha própria e o total com ele, e a venda, ao faturar, já nasce com o frete. O frete não entra no faturamento da loja.</>,
           <>Se quiser, escreva uma <strong>Observação</strong>.</>,
           <>Confira o <strong>Vendedor (opcional)</strong>. Se o seu usuário está ligado a um vendedor, ele já vem escolhido. Se você é Caixa, escolha quem atendeu, ou deixe Sem vendedor.</>,
@@ -632,8 +632,8 @@ export function ParteDeFranqueados() {
   return (
     <div className="space-y-2">
       <p>
-        O franqueado é quem leva clientes à loja e recebe um crédito por isso. O crédito é digitado na venda e guardado
-        numa conta do franqueado, até a loja pagar. O cliente não paga o crédito: ele é custo da loja.
+        O franqueado é quem leva clientes à loja e recebe um crédito por isso. O crédito é digitado na venda, cobrado a
+        mais do cliente e guardado numa conta do franqueado, até a loja pagar.
       </p>
 
       <Subtitulo>Cadastrar o franqueado</Subtitulo>
@@ -662,17 +662,17 @@ export function ParteDeFranqueados() {
 
       <Subtitulo>Lançar o crédito na venda</Subtitulo>
       <Tarefa
-        paraQueServe="Registrar quanto o franqueado ganha numa venda, sem cobrar nada a mais do cliente."
+        paraQueServe="Registrar quanto o franqueado ganha numa venda, sem sujar o faturamento da loja."
         passos={[
           <>No balcão, monte a venda e escolha o <strong>Franqueado (opcional)</strong>. Só um por venda, e sem vendedor: escolher o franqueado tira o vendedor.</>,
-          <>Digite o <strong>Crédito do franqueado (R$)</strong>. Ele não soma ao total: o cliente paga os itens, mais o frete, se houver. A tela diz que o crédito é pago pela loja.</>,
-          <>Feche a venda. O crédito entra no saldo do franqueado e vira despesa de comissão da loja, na data da venda: aparece no Resultado, em Comissões.</>,
+          <>Digite o <strong>Crédito do franqueado (R$)</strong>. Ele soma ao total: o cliente paga os itens, mais o frete, se houver, mais o crédito.</>,
+          <>Feche a venda. O crédito fica fora do faturamento, do custo e da margem, e entra no saldo do franqueado.</>,
           <>O <strong>Orçamento</strong> também aceita franqueado e crédito. Ao faturar, a venda já nasce com os dois.</>,
         ]}
         problemas={[
           {
             quando: "O cliente leu o papel e não achou o crédito",
-            fazer: "É de propósito. O cliente não paga o crédito, então o impresso mostra os preços dos itens, o frete e o total de sempre. O crédito aparece só nas telas internas, nos relatórios e no Resultado.",
+            fazer: "É de propósito. O impresso para o cliente não mostra o crédito: ele vem repartido nos preços dos itens, para o papel somar o que o cliente paga. Por exemplo, produtos de 60 e 40, com crédito de 10, saem a 66 e 44. O crédito aparece só nas telas internas e nos relatórios.",
           },
           {
             quando: "Cancelei ou editei a venda, e o saldo do franqueado mudou",
@@ -705,10 +705,11 @@ export function ParteDeFranqueados() {
         <Animacao id="franqueado-pagar" />
         <Chamada tipo="saiba">
           <p>
-            O pagamento ao franqueado não vira despesa de novo: a despesa é o crédito, contado uma vez, na data da venda. No{" "}
-            <Link className="underline" href={`${B}/estatisticas#resultado`}>Resultado</Link> ele aparece em Comissões, e o pagamento só
-            quita o extrato, saindo do caixa. Nos relatórios de{" "}
-            <Link className="underline" href={`${B}/estatisticas#vendas`}>Vendas</Link>, o bloco Vendas de franqueados mostra o crédito de cada um.
+            O pagamento ao franqueado não vira despesa da loja. No{" "}
+            <Link className="underline" href={`${B}/estatisticas#resultado`}>Resultado</Link> e nos relatórios de{" "}
+            <Link className="underline" href={`${B}/estatisticas#vendas`}>Vendas</Link>, o crédito aparece como repasse, separado, com o
+            que entrou nas vendas e o que foi pago. As duas vendas de 14 e 15/12/2026, em que a loja pagou o crédito, são a exceção: o
+            crédito delas é despesa de comissão no Resultado.
           </p>
         </Chamada>
       </Tarefa>

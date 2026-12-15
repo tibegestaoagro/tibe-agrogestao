@@ -73,11 +73,11 @@ export const ANIMACOES: Animacao[] = [
     pagina: "/emporio/vender",
     papel: "dono",
     legenda: "O crédito do franqueado na venda",
-    alt: "Animação do balcão com um franqueado escolhido e o crédito do franqueado, que a loja paga e não soma ao total do cliente",
+    alt: "Animação do balcão com um franqueado escolhido e o crédito do franqueado somando ao total da venda",
     passos: [
       { numero: 1, texto: "Monte a venda e escolha o Franqueado." },
-      { numero: 2, texto: "Logo abaixo, digite o Crédito do franqueado: é o que a loja paga a ele, e não soma ao total que o cliente paga." },
-      { numero: 3, texto: "Feche a venda: a tela mostra o crédito separado do valor da venda, como pago pela loja. Ele entra no saldo do franqueado e vira despesa de comissão." },
+      { numero: 2, texto: "Logo abaixo, digite o Crédito do franqueado: ele soma ao total que o cliente paga." },
+      { numero: 3, texto: "Feche a venda: a tela mostra o crédito separado do valor da venda. Ele fica fora do faturamento e entra no saldo do franqueado." },
     ],
   },
   {

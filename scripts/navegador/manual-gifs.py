@@ -575,11 +575,11 @@ def balcao_credito_franqueado():
     time.sleep(0.8)
     if DUMP:
         dump_tela()
-    quadro(aid, 2, "M.L('Crédito do franqueado (R$)')", "o campo Crédito do franqueado", CFG_FRANQUEADOS, extras=["M.T('Total da venda').parentElement"])
+    quadro(aid, 2, "M.L('Crédito do franqueado (R$)')", "o campo Crédito do franqueado", CFG_FRANQUEADOS, extras=["M.T('Total a pagar').parentElement"])
     # passo 3: a venda registrada
     confere(aid + ": adiciona o pagamento em dinheiro", clicar("+ Dinheiro"))
     time.sleep(1)
-    confere(aid + ": o valor em dinheiro e 30", preencher_aria("Valor em Dinheiro (R$)", "30") != "SEM CAMPO")
+    confere(aid + ": o valor em dinheiro e 42", preencher_aria("Valor em Dinheiro (R$)", "42") != "SEM CAMPO")
     confere(aid + ": fecha a venda", enviar_botao("Fechar a venda"))
     confere(aid + ": a venda sai", bool(esperar(venda_fechada, 60)), texto_do_main()[:300])
     time.sleep(1)

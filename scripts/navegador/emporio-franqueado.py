@@ -2,11 +2,13 @@
 # `2026-11-11-emporio-franqueado-e-repasse-design.md` (no histórico do git)
 #
 #   1. Franqueados: item no menu, cadastro so com nome e telefone (recusa embaixo do campo), ficha
-#   2. Balcao: franqueado e credito; desde a Onda C (Q490) o credito NAO entra no total do cliente
-#      (total 100,00, pagamento fecha com 100,00), venda fechada, tela da venda com o credito em linha propria
+#   2. Balcao: franqueado e credito; desde a Onda D (Q504) o credito VOLTA a ser cobrado do cliente
+#      (total 110,00, pagamento fecha com 110,00), venda fechada, tela da venda com o credito em linha propria
 #   3. Recusa no campo certo: credito sem franqueado
-#   4. Impresso da venda (A4 e cupom) e do orcamento: sem a palavra "franqueado", itens a preco de verdade
-#      (60 e 40, sem rateio), total do papel = o que o cliente pagou (100,00)
+#   4. Impresso da venda (A4 e cupom) e do orcamento: sem a palavra "franqueado", sem linha de credito,
+#      itens rateados (60 e 40 com credito 10 saem 66,00 e 44,00, somando o total 110,00); a IE da loja
+#      no cabecalho ("CNPJ ... · IE ...") quando preenchida
+#   A coluna `franchisee_credit_charged` da venda e verificada pela API (true nas vendas novas).
 #   5. Orcamento com franqueado e credito: salva, fatura herdando; outro fatura trocando para Nenhum
 #   6. Ficha: saldo subiu, Pagar credito parcial pela gaveta, recusa acima do saldo embaixo de Valor
 #   7. Cancelar a venda com credito tira o credito do saldo
@@ -23,6 +25,7 @@ LOJA = "Fq Loja"
 RACAO = "Fq Ração"
 SAL = "Fq Sal"
 FRANQUEADO = "Fq Zeca"
+IE_DA_LOJA = "123456789"
 RECUSA_TELEFONE = "Informe o telefone do franqueado."
 RECUSA_FRANQUEADO = "Escolha o franqueado do crédito."
 
@@ -220,24 +223,29 @@ r_escolha = escolher("Franqueado (opcional)", FRANQUEADO)
 confere("escolhe o franqueado " + FRANQUEADO, r_escolha is True, r_escolha)
 confere("a recusa some ao escolher", esperar(lambda: erro_do_campo("Franqueado (opcional)") == "", 10))
 principal = re.sub(r"\s+", " ", texto_do_main())
-# Onda C (Q490): o credito do franqueado NAO entra no que o cliente paga. O total segue R$ 100,00.
-confere("o total da venda segue R$ 100,00 (o crédito do franqueado não entra)", "Total da venda R$ 100,00" in principal, principal[-700:])
-confere("o total NÃO passa a R$ 110,00", "R$ 110,00" not in principal, principal[-700:])
-confere("mostra o Crédito do franqueado R$ 10,00 (pago pela loja, não cobrado do cliente)", "Crédito do franqueado R$ 10,00 (pago pela loja, não cobrado do cliente)" in principal, principal[-700:])
-confere("com os R$ 100,00 já pagos, mostra Pagamento fechado. (sem Falta)", "Pagamento fechado." in principal and "Falta R$" not in principal, principal[-700:])
+# Onda D (Q504): o credito do franqueado volta a ser cobrado do cliente. O total a pagar passa a R$ 110,00.
+confere("o total a pagar passa a R$ 110,00", "Total a pagar R$ 110,00" in principal, principal[-700:])
+confere("mostra o Crédito do franqueado R$ 10,00 (fora do faturamento)", "Crédito do franqueado R$ 10,00" in principal and "(fora do faturamento)" in principal, principal[-700:])
+confere("com R$ 100,00 pagos, mostra Falta R$ 10,00.", "Falta R$ 10,00." in principal, principal[-700:])
+confere("o pagamento ainda não está fechado", "Pagamento fechado." not in principal)
+confere("o pagamento vira R$ 110,00", preencher_aria("Valor em Dinheiro (R$)", "110") != "SEM CAMPO")
+time.sleep(0.5)
+principal = re.sub(r"\s+", " ", texto_do_main())
+confere("mostra Pagamento fechado.", "Pagamento fechado." in principal and "Falta R$" not in principal, principal[-500:])
 resumo = fechar_venda()
-confere("o resumo mostra a venda de R$ 100,00 e o crédito do franqueado de R$ 10,00 à parte", "Venda registrada: R$ 100,00" in resumo and "crédito do franqueado R$ 10,00" in resumo and "R$ 110,00" not in resumo, resumo[:300])
+confere("o resumo mostra a venda de R$ 100,00 e o crédito do franqueado de R$ 10,00 cobrado do cliente", "Venda registrada: R$ 100,00" in resumo and "crédito do franqueado R$ 10,00 (cobrado do cliente, repassado ao franqueado)" in resumo, resumo[:300])
 VENDA1 = id_da_venda()
 confere("o resumo tem o link da venda", VENDA1 != "", VENDA1)
 ir("/emporio/vendas/" + VENDA1)
 pagina = texto_do_main()
 print("   venda: " + pagina.replace("\n", " | ")[:900])
-confere("a venda mostra Total: R$ 100,00 (o que o cliente pagou, sem o crédito)", "Total: R$ 100,00" in pagina, pagina[:900])
+confere("a venda mostra Itens: R$ 100,00 (o faturamento, sem o crédito)", "Itens: R$ 100,00" in pagina, pagina[:900])
 confere("a venda mostra Franqueado: " + FRANQUEADO, "Franqueado: " + FRANQUEADO in pagina, pagina[:900])
-confere("a venda mostra o crédito em linha própria, pago pela loja", "Crédito do franqueado: R$ 10,00 (pago pela loja, não cobrado do cliente)" in pagina, pagina[:900])
-confere("a venda NÃO mostra Total a pagar: R$ 110,00", "R$ 110,00" not in pagina, pagina[:900])
+confere("a venda mostra o crédito em linha própria, fora do faturamento", "Crédito do franqueado: R$ 10,00 (fora do faturamento)" in pagina, pagina[:900])
+confere("a venda mostra Total a pagar: R$ 110,00", "Total a pagar: R$ 110,00" in pagina, pagina[:900])
 vd = api("GET", "/api/v1/emporio/sales/" + VENDA1)["body"]["data"]
-confere("a API: net 100, crédito 10, total 100 (o total não soma o crédito)", vd.get("net_amount") == 100 and vd.get("franchisee_credit") == 10 and vd.get("total_amount") == 100, [vd.get("net_amount"), vd.get("franchisee_credit"), vd.get("total_amount")])
+confere("a API: net 100, crédito 10, total 110", vd.get("net_amount") == 100 and vd.get("franchisee_credit") == 10 and vd.get("total_amount") == 110, [vd.get("net_amount"), vd.get("franchisee_credit"), vd.get("total_amount")])
+confere("a API: a venda nova grava franchisee_credit_charged = true (a coluna da Q505)", vd.get("franchisee_credit_charged") is True, vd.get("franchisee_credit_charged"))
 
 # --- 4. Impresso da venda -------------------------------------------------------------------
 passo("4. Impresso da venda: A4 e cupom, sem franqueado, itens rateados")
@@ -248,12 +256,14 @@ for formato, nome in (("a4", "A4"), ("cupom", "cupom")):
     confere(nome + ": abre o papel da venda", caminho() == "/emporio/imprimir/venda/" + VENDA1 and "sem valor fiscal" in papel.lower(), caminho())
     confere(nome + ": a palavra franqueado NÃO aparece", "franqueado" not in papel.lower() and "zeca" not in papel.lower(), papel[:400])
     confere(nome + ": a palavra crédito NÃO aparece (a venda foi em dinheiro)", "crédito" not in papel.lower(), papel[:400])
-    # Onda C (Q490): sem rateio do crédito nos itens. Os itens saem pelo preço de verdade (60 e 40) e o total é o que o cliente pagou (100).
-    confere(nome + ": a ração sai a 60,00 (sem rateio)", "60,00" in papel, papel[:500])
-    confere(nome + ": o sal sai a 40,00 (sem rateio)", "40,00" in papel, papel[:500])
-    confere(nome + ": nenhum item sai a 66,00 nem a 44,00 (o rateio acabou)", "66,00" not in papel and "44,00" not in papel, papel[:500])
-    confere(nome + ": o total do papel é 100,00, o que o cliente pagou, e 110,00 não aparece", "100,00" in papel and "110,00" not in papel, papel[:700])
-    confere(nome + ": o valor em dinheiro é 100,00", bool(re.search(r"Dinheiro\s+R\$ 100,00", papel)), papel[:900])
+    # Onda D (Q504): o crédito é rateado nos itens (60 e 40 com crédito 10 saem 66 e 44), sem linha de crédito: os itens somam o total.
+    confere(nome + ": a ração sai a 66,00", "66,00" in papel, papel[:500])
+    confere(nome + ": o sal sai a 44,00", "44,00" in papel, papel[:500])
+    confere(nome + ": nenhum item sai a 60,00 nem a 40,00 (sem o crédito)", "60,00" not in papel and "40,00" not in papel, papel[:500])
+    confere(nome + ": o total do papel é 110,00, o que o cliente pagou", "110,00" in papel, papel[:700])
+    confere(nome + ": o valor em dinheiro é 110,00", bool(re.search(r"Dinheiro\s+R\$ 110,00", papel)), papel[:900])
+    confere(nome + ": os itens somam o total (66 + 44 = 110)", 66 + 44 == 110 and "66,00" in papel and "44,00" in papel, papel[:500])
+    confere(nome + ": o cabeçalho traz a IE da loja ('CNPJ ... · IE " + IE_DA_LOJA + "')", bool(re.search(r"CNPJ [^\n]*· IE " + re.escape(IE_DA_LOJA), papel)), papel[:400])
 
 # --- 5. Orcamento ---------------------------------------------------------------------------
 passo("5. Orçamento com franqueado e crédito: salva, imprime rateado, fatura herdando")
@@ -262,11 +272,11 @@ montar_carrinho()
 franqueado_e_credito("10")
 principal = texto_do_main()
 principal = re.sub(r"\s+", " ", principal)
-confere("o orçamento mostra Total do orçamento R$ 100,00 (sem o crédito) e nada de R$ 110,00", "Total do orçamento R$ 100,00" in principal and "R$ 110,00" not in principal, principal[-500:])
+confere("o orçamento mostra Total do orçamento R$ 110,00", "Total do orçamento" in principal and "R$ 110,00" in principal, principal[-500:])
 confere("clica em Salvar orçamento", enviar_botao("Salvar orçamento"))
 confere("o orçamento é salvo", esperar(lambda: tem("salvo, válido até"), 60), texto_principal(300))
 resumo = texto_do_main()
-confere("o resumo do orçamento mostra R$ 100,00 e o crédito do franqueado R$ 10,00 à parte (a tela interna discrimina)", "R$ 100,00" in resumo and "crédito do franqueado R$ 10,00" in resumo and "R$ 110,00" not in resumo, resumo[:400])
+confere("o resumo do orçamento mostra R$ 100,00 + crédito do franqueado R$ 10,00 (a tela interna discrimina)", "R$ 100,00 + crédito do franqueado R$ 10,00" in resumo, resumo[:400])
 href_a4 = href_do_link("Imprimir A4")
 href_cupom = href_do_link("Imprimir cupom")
 confere("o resumo tem os links de impressão", href_a4.startswith("/emporio/imprimir/orcamento/") and href_cupom.endswith("formato=cupom"), href_a4 + " " + href_cupom)
@@ -282,14 +292,13 @@ confere("o balcão está na venda do orçamento nº " + NUMERO_ORC, esperar(lamb
 confere("o campo Franqueado vem com " + FRANQUEADO, FRANQUEADO in texto_do_campo("Franqueado (opcional)"), texto_do_campo("Franqueado (opcional)"))
 confere("o crédito vem com 10,00", "10,00" in texto_do_campo("Crédito do franqueado (R$)"), texto_do_campo("Crédito do franqueado (R$)"))
 principal = texto_do_main()
-principal = re.sub(r"\s+", " ", principal)
-confere("o total da venda é R$ 100,00 (o crédito não entra)", "Total da venda R$ 100,00" in principal and "R$ 110,00" not in principal, principal[-500:])
-pagar_dinheiro("100")
+confere("o total a pagar é R$ 110,00", "Total a pagar" in principal and "R$ 110,00" in principal, principal[-500:])
+pagar_dinheiro("110")
 resumo = fechar_venda()
-confere("a venda herdou: R$ 100,00 e o crédito do franqueado R$ 10,00 à parte", "Venda registrada: R$ 100,00" in resumo and "crédito do franqueado R$ 10,00" in resumo, resumo[:300])
+confere("a venda herdou: R$ 100,00 e o crédito do franqueado R$ 10,00", "Venda registrada: R$ 100,00" in resumo and "crédito do franqueado R$ 10,00" in resumo, resumo[:300])
 VENDA2 = id_da_venda()
 v2 = api("GET", "/api/v1/emporio/sales/" + VENDA2)["body"]["data"] if VENDA2 else {}
-confere("a API da venda faturada: crédito 10 e o franqueado do orçamento", v2.get("franchisee_credit") == 10 and v2.get("franchisee_id") == oa.get("franchisee_id"), [v2.get("franchisee_credit"), v2.get("franchisee_id")])
+confere("a API da venda faturada: crédito 10, o franqueado do orçamento e a regra nova (cobrado do cliente, C2)", v2.get("franchisee_credit") == 10 and v2.get("franchisee_id") == oa.get("franchisee_id") and v2.get("franchisee_credit_charged") is True and v2.get("total_amount") == 110, [v2.get("franchisee_credit"), v2.get("franchisee_id"), v2.get("franchisee_credit_charged"), v2.get("total_amount")])
 
 passo("4b. Impresso do orçamento: A4 e cupom, sem franqueado, rateado")
 for href, nome in ((href_a4, "A4"), (href_cupom, "cupom")):
@@ -298,10 +307,11 @@ for href, nome in ((href_a4, "A4"), (href_cupom, "cupom")):
     print("   orçamento " + nome + ": " + papel.replace("\n", " | ").replace("\t", " ")[:700])
     confere("orçamento " + nome + ": abre o papel", caminho() == "/emporio/imprimir/orcamento/" + ORC_ID and "ORÇAMENTO" in papel, caminho())
     confere("orçamento " + nome + ": a palavra franqueado NÃO aparece", "franqueado" not in papel.lower() and "zeca" not in papel.lower(), papel[:400])
-    confere("orçamento " + nome + ": a ração sai a 60,00 (sem rateio)", "60,00" in papel, papel[:500])
-    confere("orçamento " + nome + ": o sal sai a 40,00 (sem rateio)", "40,00" in papel, papel[:500])
-    confere("orçamento " + nome + ": nenhum item a 66,00 nem 44,00", "66,00" not in papel and "44,00" not in papel, papel[:500])
-    confere("orçamento " + nome + ": o total é 100,00 e 110,00 não aparece", "100,00" in papel and "110,00" not in papel, papel[:700])
+    confere("orçamento " + nome + ": a ração sai a 66,00", "66,00" in papel, papel[:500])
+    confere("orçamento " + nome + ": o sal sai a 44,00", "44,00" in papel, papel[:500])
+    confere("orçamento " + nome + ": nenhum item a 60,00 nem 40,00", "60,00" not in papel and "40,00" not in papel, papel[:500])
+    confere("orçamento " + nome + ": o total é 110,00", "110,00" in papel, papel[:700])
+    confere("orçamento " + nome + ": o cabeçalho traz a IE da loja", bool(re.search(r"CNPJ [^\n]*· IE " + re.escape(IE_DA_LOJA), papel)), papel[:400])
 
 passo("5b. Orçamento faturado trocando para Nenhum: grava SEM crédito")
 abrir_balcao(modo_orcamento=True)
@@ -369,17 +379,17 @@ js("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
 time.sleep(0.5)
 pagina = texto_do_main()
 print("   resultado: " + pagina.replace("\n", " | ")[:1500])
-# Onda C: o credito do franqueado e despesa de comissao (Q490), contada na venda; o bloco "a pagar" so mostra o extrato.
-confere("o Resultado tem a despesa 'Comissões dos franqueados (crédito)' de R$ 20,00 dentro do Vendeu, Pagou", bool(re.search(r"Comissões dos franqueados \(crédito\)\s*\n?\s*R\$ 20,00", pagina)), pagina[:1500])
-confere("o Resultado tem o bloco Créditos de franqueado (a pagar)", "Créditos de franqueado (a pagar)" in pagina, pagina[:600])
-confere("o bloco mostra Crédito das vendas R$ 20,00", bool(re.search(r"Crédito das vendas\s*\n?\s*R\$ 20,00", pagina)), pagina[:1500])
+# Onda D (Q504): o credito do franqueado e repasse (fora do Resultado e da DRE) nas vendas da regra de hoje.
+confere("o Resultado NÃO tem despesa de comissão de franqueado (o crédito é repasse)", "Comissões dos franqueados" not in pagina, pagina[:1500])
+confere("o Resultado tem o bloco Créditos de franqueado (repasse)", "Créditos de franqueado (repasse)" in pagina, pagina[:600])
+confere("o bloco mostra Recebido nas vendas R$ 20,00", bool(re.search(r"Recebido nas vendas\s*\n?\s*R\$ 20,00", pagina)), pagina[:1500])
 confere("o bloco mostra Pago aos franqueados R$ 5,00", bool(re.search(r"Pago aos franqueados\s*\n?\s*R\$ 5,00", pagina)), pagina[:1500])
-confere("o bloco mostra o a pagar líquido R$ 15,00", bool(re.search(r"Créditos de franqueado \(a pagar\)[\s\S]{0,300}R\$ 15,00", pagina)), pagina[:1500])
-confere("as Vendas são R$ 300,00 (os itens; o crédito não soma, com ele seria R$ 320,00)", bool(re.search(r"Vendas[\s\S]{0,60}R\$ 300,00", pagina)) and "R$ 320,00" not in pagina, pagina[:600])
+confere("o bloco mostra o repasse líquido R$ 15,00", bool(re.search(r"Créditos de franqueado \(repasse\)[\s\S]{0,200}R\$ 15,00", pagina)), pagina[:1500])
+confere("as Vendas são R$ 300,00 (faturamento sem o crédito; com ele seria R$ 320,00)", bool(re.search(r"Vendas[\s\S]{0,60}R\$ 300,00", pagina)) and "R$ 320,00" not in pagina, pagina[:600])
 margem = re.search(r"= Margem[^\n]*\n?[^\n]*?R\$ ([\d.,]+)", pagina)
 resultado = re.search(r"= Resultado\s*\n?\s*R\$ ([\d.,-]+)", pagina)
-confere("a Margem é R$ 250,00 (300 menos o custo de 30 menos o crédito de 20, que agora é despesa)", bool(margem) and margem.group(1) == "250,00", margem.group(1) if margem else None)
-confere("o Resultado é igual à Margem (sem perdas nem despesas fixas)", bool(margem) and bool(resultado) and margem.group(1) == resultado.group(1), [margem.group(1) if margem else None, resultado.group(1) if resultado else None])
+confere("a Margem é R$ 270,00 (300 menos o custo de 30; o crédito não mexe)", bool(margem) and margem.group(1) == "270,00", margem.group(1) if margem else None)
+confere("o Resultado é igual à Margem (o crédito não mexe nele)", bool(margem) and bool(resultado) and margem.group(1) == resultado.group(1), [margem.group(1) if margem else None, resultado.group(1) if resultado else None])
 
 ir("/emporio/relatorios?loja=" + loja_id)
 pagina = texto_do_main()
@@ -408,7 +418,7 @@ confere("o extrato não lista mais o crédito da venda cancelada", pagina.count(
 ir("/emporio/resultado?loja=" + loja_id)
 js("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
 pagina = texto_do_main()
-confere("o Resultado passa a Crédito das vendas R$ 10,00 (a venda cancelada saiu)", bool(re.search(r"Crédito das vendas\s*\n?\s*R\$ 10,00", pagina)), pagina[:1500])
+confere("o Resultado passa a Recebido nas vendas R$ 10,00 (a venda cancelada saiu)", bool(re.search(r"Recebido nas vendas\s*\n?\s*R\$ 10,00", pagina)), pagina[:1500])
 
 # --- 10. Caixa escolhe o franqueado (Q378) ---------------------------------------------------------------
 def tem_rotulo(rotulo):
@@ -436,15 +446,15 @@ confere("o Caixa digita o crédito 10", preencher("Crédito do franqueado (R$)",
 time.sleep(0.5)
 principal = texto_do_main()
 principal = re.sub(r"\s+", " ", principal)
-confere("o total do Caixa segue R$ 100,00 com o crédito R$ 10,00 à parte", "Crédito do franqueado R$ 10,00" in principal and "Total da venda R$ 100,00" in principal and "R$ 110,00" not in principal, principal[-600:])
+confere("o total a pagar do Caixa passa a R$ 110,00 com o crédito R$ 10,00", "Crédito do franqueado R$ 10,00" in principal and "Total a pagar R$ 110,00" in principal, principal[-600:])
 confere("o Caixa NÃO precisa escolher vendedor (opcional) e a venda de franqueado não leva vendedor", "Venda de franqueado não leva vendedor" in principal and bool(js("(() => { const g = document.querySelector('[role=radiogroup][aria-label=\"Vendedor\"]'); return !!g && Array.from(g.querySelectorAll('[role=radio]')).filter(b => b.getAttribute('aria-checked') === 'true').map(b => b.innerText.trim()).join() === 'Sem vendedor'; })()")), principal[-600:])
-pagar_dinheiro("100")
+pagar_dinheiro("110")
 resumo = fechar_venda()
-confere("a venda do Caixa sai: R$ 100,00 e o crédito do franqueado R$ 10,00 à parte", "Venda registrada: R$ 100,00" in resumo and "crédito do franqueado R$ 10,00" in resumo, resumo[:300])
+confere("a venda do Caixa sai: R$ 100,00 e o crédito do franqueado R$ 10,00", "Venda registrada: R$ 100,00" in resumo and "crédito do franqueado R$ 10,00" in resumo, resumo[:300])
 VENDA4 = id_da_venda()
 confere("o resumo tem o link da venda", VENDA4 != "", VENDA4)
 
-passo("11. Devolver o item de R$ 60,00 da venda com crédito: o cliente recebe R$ 60,00 (Q490), e o crédito de R$ 6,00 sai do saldo do franqueado")
+passo("11. Q379: devolver o item de R$ 60,00 da venda com crédito: o cliente recebe R$ 66,00 (Q504)")
 entrar("owner")
 ir("/emporio/vendas/" + VENDA4)
 v4 = api("GET", "/api/v1/emporio/sales/" + VENDA4)["body"]["data"]
@@ -457,12 +467,12 @@ confere("o painel de devolução abriu", painel_aberto())
 confere("devolve 1 da ração (o item de R$ 60,00)", preencher_aria("Quantidade devolvida de " + RACAO, "1") != "SEM CAMPO")
 time.sleep(0.8)
 painel_txt = texto_do_painel()
-confere("Q490: a prévia mostra 'Valor a devolver R$ 60,00' (só o valor dos itens)", "Valor a devolver R$ 60,00" in painel_txt and "R$ 66,00" not in painel_txt, painel_txt[:700])
-confere("Q490: a prévia não fala em crédito do franqueado somado ao cliente", "mais R$ 6,00 do crédito do franqueado" not in painel_txt, painel_txt[:700])
+confere("Q379: a prévia mostra R$ 66,00 (o valor do papel)", "R$ 66,00" in painel_txt, painel_txt[:500])
+confere("Q379: a prévia explica: Itens R$ 60,00 mais R$ 6,00 do crédito do franqueado", "Itens R$ 60,00 mais R$ 6,00 do crédito do franqueado" in painel_txt, painel_txt[:500])
 enviar_painel()
 confere("o painel de devolução fecha", esperar(lambda: not painel_aberto(), 60), erro_do_campo("Como devolver o valor") or erro_do_campo("Valor a devolver"))
 linha_dev = esperar(lambda: linha_da_tabela_com("itens", "1 × " + RACAO), 40)
-confere("Q490: a tabela de devoluções mostra R$ 60,00 e a nota 'R$ 6,00 do crédito do franqueado voltou junto (sai do saldo dele, não do que o cliente recebe)'", bool(linha_dev) and "R$ 66,00" not in linha_dev and "R$ 60,00 R$ 6,00 do crédito do franqueado voltou junto (sai do saldo dele, não do que o cliente recebe)" in linha_dev, linha_dev)
+confere("Q379: a tabela de devoluções mostra R$ 66,00 com 'inclui R$ 6,00 do crédito do franqueado'", bool(linha_dev) and "R$ 66,00" in linha_dev and "inclui R$ 6,00 do crédito do franqueado" in linha_dev, linha_dev)
 confere("Q379: o saldo do franqueado caiu R$ 6,00 (o crédito na proporção)", abs((saldo_antes or 0) - (saldo_pela_api(FID) or 0) - 6) < 0.005, [saldo_antes, saldo_pela_api(FID)])
 ir("/emporio/franqueados/" + FID)
 linha_ext = esperar(lambda: linha_da_tabela_com("valor", "Devolução da venda nº " + NUMERO4), 40)
@@ -472,13 +482,13 @@ passo("11b. Resultado da loja depois da devolução: recebido sem abater, devolv
 ir("/emporio/resultado?loja=" + loja_id)
 js("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
 time.sleep(0.5)
-bloco = js("(() => { const t = (document.querySelector('main') || document.body).innerText.replace(/\\u00a0/g, ' '); const i = t.indexOf('Créditos de franqueado (a pagar)'); return i < 0 ? '' : t.slice(i, i + 700); })()") or ""
+bloco = js("(() => { const t = (document.querySelector('main') || document.body).innerText.replace(/\\u00a0/g, ' '); const i = t.indexOf('Créditos de franqueado (repasse)'); return i < 0 ? '' : t.slice(i, i + 700); })()") or ""
 print("   bloco: " + bloco.replace("\n", " | "))
 confere("Q379: o bloco de repasse existe", bloco != "", texto_do_main()[:600])
-confere("Q379: Crédito das vendas R$ 20,00 (as vendas, sem abater a devolução de R$ 6,00)", bool(re.search(r"Crédito das vendas\s*\n?\s*R\$ 20,00", bloco)), bloco)
+confere("Q379: Recebido nas vendas R$ 20,00 (as vendas, sem abater a devolução de R$ 6,00)", bool(re.search(r"Recebido nas vendas\s*\n?\s*R\$ 20,00", bloco)), bloco)
 confere("Q379: Devolvido nas devoluções R$ 6,00 em linha própria", bool(re.search(r"Devolvido nas devoluções\s*\n?\s*R\$ 6,00", bloco)), bloco)
 confere("Q379: Pago aos franqueados R$ 5,00", bool(re.search(r"Pago aos franqueados\s*\n?\s*R\$ 5,00", bloco)), bloco)
-confere("Q379: o líquido do bloco é R$ 9,00 (20 menos 6 menos 5)", bool(re.search(r"^Créditos de franqueado \(a pagar\)[\s\S]{0,300}?R\$ 9,00", bloco)), bloco)
+confere("Q379: o líquido do bloco é R$ 9,00 (20 menos 6 menos 5)", bool(re.search(r"^Créditos de franqueado \(repasse\)[\s\S]{0,200}?R\$ 9,00", bloco)), bloco)
 
 # --- 12. Ficha do cliente: o recebido inclui o credito do franqueado (Q386) ------------------------------
 def linha_do_credito_na_ficha():
@@ -498,9 +508,9 @@ def vender_para_cliente(nome, com_credito):
     confere("escolhe o cliente " + nome, escolher_cliente(nome) is True)
     if com_credito:
         franqueado_e_credito("10")
-    pagar_dinheiro("100")
+    pagar_dinheiro("110" if com_credito else "100")
     resumo = fechar_venda()
-    confere("a venda para " + nome + " sai (R$ 100,00, com o crédito à parte quando há)", "Venda registrada: R$ 100,00" in resumo and (("crédito do franqueado R$ 10,00" in resumo) == com_credito), resumo[:300])
+    confere("a venda para " + nome + " sai (R$ 100,00, com o crédito do franqueado quando há)", "Venda registrada: R$ 100,00" in resumo and (("crédito do franqueado R$ 10,00" in resumo) == com_credito), resumo[:300])
     return id_da_venda()
 
 
@@ -521,9 +531,8 @@ ir("/emporio/clientes/" + ID_COM)
 confere("Q386: a ficha do cliente com crédito abre", esperar(lambda: tem(CLIENTE_COM), 60), texto_principal(200))
 linha_fq = linha_do_credito_na_ficha()
 print("   ficha com crédito: " + str(linha_fq))
-# Onda C (Q490): o credito nao entra no recebido do cliente, entao a ficha nao tem mais a linha "O recebido inclui".
-confere("Q490: a ficha do cliente com crédito NÃO tem a linha 'O recebido inclui' (o crédito nunca foi recebido dele)", linha_fq is None and "O recebido inclui" not in texto_do_main(), linha_fq)
-confere("Q490: o recebido do cliente é só o que ele pagou: R$ 100,00, sem R$ 110,00", "R$ 100,00" in texto_do_main() and "R$ 110,00" not in texto_do_main(), texto_do_main()[:500])
+confere("Q386: a ficha mostra 'O recebido inclui R$ 10,00 de crédito do franqueado.' (antes da devolução)", bool(linha_fq) and linha_fq["texto"] == "O recebido inclui R$ 10,00 de crédito do franqueado.", linha_fq)
+confere("Q386: a linha vem logo abaixo dos cartões de resumo", bool(linha_fq) and linha_fq["logo_apos_os_cartoes"], linha_fq)
 
 # Devolve o item de R$ 60,00: o crédito devolvido (R$ 6,00) sai do líquido (10 menos 6 = 4).
 ir("/emporio/vendas/" + VENDA_COM)
@@ -535,13 +544,13 @@ time.sleep(0.8)
 enviar_painel()
 confere("Q386: o painel de devolução fecha", esperar(lambda: not painel_aberto(), 60), texto_do_painel()[:300])
 linha_dev = esperar(lambda: linha_da_tabela_com("itens", "1 × " + RACAO), 40)
-confere("Q490: a devolução de R$ 60,00 consta na venda, com a nota do crédito de R$ 6,00 que voltou", bool(linha_dev) and "R$ 6,00 do crédito do franqueado voltou junto" in linha_dev, linha_dev)
+confere("Q386: a devolução de R$ 66,00 consta na venda", bool(linha_dev) and "inclui R$ 6,00 do crédito do franqueado" in linha_dev, linha_dev)
 
 ir("/emporio/clientes/" + ID_COM)
 confere("Q386: a ficha reabre", esperar(lambda: tem(CLIENTE_COM), 60), texto_principal(200))
 linha_fq = linha_do_credito_na_ficha()
 print("   ficha depois da devolução: " + str(linha_fq))
-confere("Q490: depois da devolução a ficha continua sem a linha do crédito", linha_fq is None and "O recebido inclui" not in texto_do_main(), linha_fq)
+confere("Q386: depois da devolução a linha diz R$ 4,00 (crédito das vendas concluídas menos o devolvido)", bool(linha_fq) and linha_fq["texto"] == "O recebido inclui R$ 4,00 de crédito do franqueado.", linha_fq)
 
 ir("/emporio/clientes/" + ID_SEM)
 confere("Q386: a ficha do cliente sem crédito abre", esperar(lambda: tem(CLIENTE_SEM), 60), texto_principal(200))

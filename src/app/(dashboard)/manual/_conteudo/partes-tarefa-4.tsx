@@ -1033,7 +1033,7 @@ export function ParteDeEstatisticas() {
           "Depois descontam-se as despesas fixas e sobra o resultado.",
           <>O quadro <strong>Custo do cartão</strong> diz quantos por cento do que a loja vendeu no cartão no mês foi para a taxa da maquininha e para a antecipação. Abaixo dele estão o valor vendido no cartão, a taxa e a antecipação. Sem venda no cartão no mês, o quadro diz isso.</>,
           <>O <strong>Ponto de equilíbrio</strong> mostra quanto a loja precisa vender para cobrir as fixas, e quanto falta. O <strong>Acompanhamento do mês</strong> mostra o ritmo, dia a dia.</>,
-          <>Dentro do <strong>Vendeu, Pagou</strong> estão as <strong>Comissões</strong>: a dos vendedores e o crédito dos franqueados, contados uma vez, na data da venda, e já descontados da margem. Perto do fim ficam o <strong>Frete de entrega (repasse)</strong> e os <strong>Créditos de franqueado (a pagar)</strong>: este é só o extrato do que a loja ainda deve aos franqueados, e pagar não vira despesa de novo. A linha dos créditos só aparece quando houve crédito no mês.</>,
+          <>Dentro do <strong>Vendeu, Pagou</strong> estão as <strong>Comissões</strong>, que são as dos vendedores, já descontadas da margem. Perto do fim ficam as linhas de repasse: <strong>Frete de entrega (repasse)</strong> e <strong>Créditos de franqueado (repasse)</strong>. O dinheiro do crédito entra e sai do caixa, mas não é venda, custo nem lucro. Ele aparece separado, discriminado em recebido nas vendas e pago aos franqueados, fora do faturamento e da margem. A linha dos créditos só aparece quando houve crédito no mês. A exceção são as duas vendas de 14 e 15/12/2026, em que a loja pagou o crédito: ele delas entra em Comissões, como despesa.</>,
           <>Embaixo, <strong>Produtos do mês</strong> lista os que mais vendem e os que mais dão margem, e <strong>Vendas com margem negativa</strong> mostra onde o prejuízo está.</>,
         ]}
         problemas={[
@@ -1077,7 +1077,7 @@ export function ParteDeEstatisticas() {
       <Chamada tipo="dica">
         <p>
           Os blocos de vendas contam vendas, não lucro. Para saber se a loja deu lucro, olhe o Resultado. As comissões
-          entram no Resultado como despesa. Veja <Link className="underline" href={`${B}/franqueados`}>Franqueados</Link> e <Link className="underline" href={`${B}/vendedores`}>Vendedores</Link>.
+          dos vendedores entram no Resultado como despesa; o crédito do franqueado aparece como repasse, separado. Veja <Link className="underline" href={`${B}/franqueados`}>Franqueados</Link> e <Link className="underline" href={`${B}/vendedores`}>Vendedores</Link>.
         </p>
       </Chamada>
     </div>
