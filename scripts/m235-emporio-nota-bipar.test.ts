@@ -221,6 +221,24 @@ async function main() {
     const k3 = await achaCompra(dono, chaveMerc);
     check("Dono: acha a compra", k3.ok === true && k3.data.compra.id === compraId, j(k3).slice(0, 200));
 
+    // 5b: a ordem das checagens: o papel recusa ANTES de procurar, então a existência da nota não vaza
+    console.log("\n5b. o papel recusa antes da busca (403 com chave que ninguém importou e com chave inválida)");
+    const ordem: Array<[string, Dado, "nota" | "compra"]> = [
+      ["Notas: Vendedor", vendedor, "nota"],
+      ["Notas: Caixa", caixaU, "nota"],
+      ["Compras: Caixa", caixaU, "compra"],
+      ["Compras: Financeiro", financeiro, "compra"],
+    ];
+    for (const [rotulo, quem, qual] of ordem) {
+      const busca = qual === "nota" ? achaNota : achaCompra;
+      const rInexistente = await busca(quem, chaveDeNinguem);
+      check(`${rotulo}: chave válida que ninguém importou dá 403, não 404`, rInexistente.ok === false && rInexistente.status === 403 && rInexistente.code !== "NOTA_NAO_ENCONTRADA", j(rInexistente));
+      const rInvalida = await busca(quem, ruim);
+      check(`${rotulo}: chave inválida dá 403, não 422`, rInvalida.ok === false && rInvalida.status === 403 && rInvalida.code !== "CHAVE_INVALIDA", j(rInvalida));
+    }
+    const kPend = await achaCompra(financeiro, chavePend);
+    check("Compras: Financeiro sobre a nota pendente dá 403, não NOTA_PENDENTE", kPend.ok === false && kPend.status === 403 && kPend.code !== "NOTA_PENDENTE", j(kPend));
+
     // 6 -------------------------------------------------------------------------------------------------------
     console.log("\n6. compra de uma loja que quem bipou não vê");
     const o1 = await achaCompra(vendedorOutra, chaveMerc);
@@ -299,6 +317,34 @@ async function main() {
     check("rota de Compras: a pendente é 409 NOTA_PENDENTE, sem o total", r5.status === 409 && r5.corpo.error.code === "NOTA_PENDENTE" && r5.corpo.error.field === "chave" && totaisDaPendente.every((s) => !j(r5).includes(s)), j(r5));
     const r6 = await chamar(rotaCompra, "purchases/by-invoice-key", chaveDesp);
     check("rota de Compras: a de despesa é 409 NOTA_SEM_COMPRA", r6.status === 409 && r6.corpo.error.code === "NOTA_SEM_COMPRA", j(r6));
+    // o papel pela rota: respostaDaAction (403) e guardEmporio("read") com quem não pode
+    const tokenDe = async (nome: string, emporioRole: string) => {
+      const u = await prisma.user.create({
+        data: { tenant_id: t.id, name: `M235 ${nome}`, email: `m235-${nome}-${stamp}@teste.local`, password_hash: await bcrypt.hash("Senha-m235-teste", 4), role: "OPERADOR", emporio_role: emporioRole as Dado },
+      });
+      usuarios.push(u.id);
+      await resetLoginRateLimit("emporio-nfe", u.id);
+      const res = await rotaTok.POST(new Request("http://localhost/api/v1/auth/token", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: u.email, password: "Senha-m235-teste" }),
+      }));
+      return String(((await res.json()) as Dado)?.data?.access_token ?? "");
+    };
+    const chamarComo = async (token: string, handler: Dado, caminho: string, param: string) => {
+      const req = new Request(`http://localhost/api/v1/emporio/${caminho}/${encodeURIComponent(param)}`, { method: "GET" });
+      const res = await withBearer(token, (): Promise<Response> => handler.GET(req, { params: Promise.resolve({ chave: param }) }));
+      return { status: res.status, corpo: (await res.json()) as Dado };
+    };
+    const tokVend = await tokenDe("rotavend", "vendedor");
+    const tokFin = await tokenDe("rotafin", "financeiro");
+    check("tokens do Vendedor e do Financeiro emitidos", tokVend.length > 20 && tokFin.length > 20);
+    const rv = await chamarComo(tokVend, rotaNota, "received-invoices/by-key", chavePend);
+    check("rota das Notas: o Vendedor recebe 403 (chave existente)", rv.status === 403, j(rv));
+    const rv2 = await chamarComo(tokVend, rotaNota, "received-invoices/by-key", chaveDeNinguem);
+    check("rota das Notas: o Vendedor recebe 403 também com chave que ninguém importou", rv2.status === 403, j(rv2));
+    const rf = await chamarComo(tokFin, rotaCompra, "purchases/by-invoice-key", chaveMerc);
+    check("rota de Compras: o Financeiro recebe 403 (chave existente)", rf.status === 403, j(rf));
+    const rf2 = await chamarComo(tokFin, rotaCompra, "purchases/by-invoice-key", chaveDeNinguem);
+    check("rota de Compras: o Financeiro recebe 403 também com chave que ninguém importou", rf2.status === 403, j(rf2));
     const r7 = await withBearer("token-que-nao-existe", (): Promise<Response> => rotaNota.GET(new Request("http://localhost/x"), { params: Promise.resolve({ chave: chavePend }) }));
     check("sem sessão válida a rota recusa (401)", r7.status === 401, String(r7.status));
   } finally {
