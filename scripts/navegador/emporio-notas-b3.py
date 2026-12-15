@@ -110,10 +110,20 @@ def fechar_painel():
     esperar(lambda: not painel_aberto(), 10)
 
 
-def bipar(chave):
-    """Digita a chave no campo do painel aberto e envia (o leitor faz o mesmo: digita e manda Enter)."""
+def enviar_por_enter():
+    """O Enter de verdade no campo da chave (Input.dispatchKeyEvent, com o foco nele): e como o leitor envia."""
+    js("(() => { const d = document.querySelector('[role=dialog]'); const l = d && Array.from(d.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + repr(CAMPO) + "); const el = l && document.getElementById(l.htmlFor); if (el) el.focus(); })()")
+    cdp("Input.dispatchKeyEvent", type="keyDown", key="Enter", code="Enter", windowsVirtualKeyCode=13, nativeVirtualKeyCode=13, text="\r")
+    cdp("Input.dispatchKeyEvent", type="keyUp", key="Enter", code="Enter", windowsVirtualKeyCode=13, nativeVirtualKeyCode=13)
+
+
+def bipar(chave, enter=False):
+    """Digita a chave no campo do painel aberto e envia: pelo botao, ou com `enter=True` pelo Enter (o leitor digita e manda Enter)."""
     preencher(CAMPO, chave)
-    enviar_painel()
+    if enter:
+        enviar_por_enter()
+    else:
+        enviar_painel()
 
 
 def bipar_e_ler_recusa(chave):
@@ -161,8 +171,8 @@ confere("chave valida que ninguem importou: frase C3 das Notas", r == F_C3_NOTAS
 digitada = com_espacos(CH[7001])
 preencher(CAMPO, digitada)
 confere("o campo guarda a chave COM espacos (grupos de 4)", js("document.getElementById(Array.from(document.querySelectorAll('[role=dialog] label')).find(x => x.innerText.includes('Chave de acesso')).htmlFor).value") == digitada and " " in digitada, digitada)
-enviar_painel()
-confere("a chave com espacos chega certa ao servidor e cai na pagina da nota pendente", bool(esperar(lambda: (js("location.pathname") or "") == "/emporio/compras/notas/" + IDS[7001], 60)), js("location.pathname"))
+enviar_por_enter()  # o Enter do leitor, sem clicar no botao
+confere("a chave com espacos, enviada pelo ENTER, chega certa ao servidor e cai na pagina da nota pendente", bool(esperar(lambda: (js("location.pathname") or "") == "/emporio/compras/notas/" + IDS[7001], 60)), js("location.pathname"))
 confere("a pagina da nota e a 7001 (Pendente)", bool(esperar(lambda: "7001" in pagina() and "Pendente" in pagina(), 30)), pagina()[:200])
 confere("o painel fechou ao navegar", not painel_aberto(), "")
 
@@ -224,8 +234,8 @@ confere("chave que ninguem importou: frase C3 de Compras", r == F_C3_COMPRAS, r)
 
 # --- 5 ---------------------------------------------------------------------------------
 passo("5. A 7002 achada: a compra aparece com Receber agora (celular 390 px sem rolagem lateral)")
-bipar(com_espacos(CH[7002]))
-confere("a compra aparece com o fornecedor, a nota, a loja e Receber agora", bool(esperar(lambda: tem_botao("Receber agora"), 40)) and FORNECEDOR in painel() and "Nota nº 7002" in painel() and "NB3 Loja Norte" in painel() and "Situação: pendente" in painel(), painel()[:500])
+bipar(com_espacos(CH[7002]), enter=True)  # o Enter do leitor, sem clicar em Procurar
+confere("a compra achada pelo ENTER aparece com o fornecedor, a nota, a loja e Receber agora", bool(esperar(lambda: tem_botao("Receber agora"), 40)) and FORNECEDOR in painel() and "Nota nº 7002" in painel() and "NB3 Loja Norte" in painel() and "Situação: pendente" in painel(), painel()[:500])
 cdp("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=2, mobile=True)
 time.sleep(1.5)
 medida = js("(() => { const d = document.querySelector('[role=dialog]'); const b = d && d.getBoundingClientRect(); const bt = Array.from(document.querySelectorAll('button')).find(x => x.innerText.trim() === 'Receber agora'); const r = bt && bt.getBoundingClientRect(); return { largura: window.innerWidth, doc: document.documentElement.scrollWidth, painel: d ? d.scrollWidth : -1, painelBox: b ? [b.left, b.right] : null, botao: r ? [r.left, r.right] : null }; })()")
