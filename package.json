@@ -215,6 +215,7 @@
     "test:m229": "tsx scripts/m229-emporio-comissao-na-venda.test.ts",
     "test:m230": "tsx scripts/m230-emporio-comissao-no-resultado.test.ts",
     "test:m231": "tsx scripts/m231-emporio-nota-fsist-e-cpf.test.ts",
+    "test:m232": "tsx scripts/m232-emporio-nota-calculo-e-sugestoes.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

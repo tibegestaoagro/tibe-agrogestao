@@ -14,6 +14,7 @@ import { formatarDocumento } from "@/lib/contatos/cadastro";
 import { lerNfe } from "@/lib/emporio/nfe/ler-nfe";
 import { formatarChave } from "@/lib/emporio/nfe/chave";
 import { registrarFalha } from "@/lib/rate-limit";
+import { destinoPeloCfop, type Destino } from "@/lib/emporio/nfe/destino";
 
 /**
  * Meu Empório, Onda B1: as notas recebidas pelo XML da NF-e. Importar guarda a nota como veio (itens, duplicatas
@@ -41,6 +42,25 @@ export type NotaResumoView = {
   signature_issuer: string | null;
   signature_accepted_by: { id: string; name: string } | null;
 };
+
+export type SugestaoDoItem = {
+  destination: Destino | null;
+  emporio_product_id: string | null;
+  presentation_id: string | null;
+  cost_center_id: string | null;
+  source: "vinculo" | "ean" | "cfop" | null;
+  warning: string | null;
+};
+
+export type EscolhaDoItem = {
+  destination: Destino;
+  product: { id: string; name: string } | null;
+  presentation: { id: string; name: string } | null;
+  cost_center: { id: string; name: string } | null;
+};
+
+const AVISO_ARQUIVADO = "O produto ligado antes foi arquivado.";
+const AVISO_EAN_REPETIDO = "Mais de uma embalagem tem este código de barras. Escolha o produto.";
 
 export type NotaView = NotaResumoView & {
   access_key: string;
@@ -73,6 +93,10 @@ export type NotaView = NotaResumoView & {
     other: number;
     ipi: number;
     icms_st: number;
+    /** só na nota pendente: de onde vem a sugestão de destino e de ligação do item */
+    suggestion: SugestaoDoItem | null;
+    /** só na nota lançada: o que ficou gravado no item; nulo se o item não tem destino */
+    chosen: EscolhaDoItem | null;
   }[];
   installments: { number: string; due_date: string; amount: number }[];
   imported_by: { id: string; name: string };
@@ -146,7 +170,10 @@ function viewResumo(x: NotaDaLista): NotaResumoView {
 }
 
 /** Nunca leva o XML. */
-function viewCompleta(x: NotaCompleta): NotaView {
+function viewCompleta(
+  x: NotaCompleta,
+  extras: { sugestoes: Map<number, SugestaoDoItem>; escolhas: Map<number, EscolhaDoItem> },
+): NotaView {
   return {
     ...viewResumo(x),
     access_key: x.access_key,
@@ -179,6 +206,8 @@ function viewCompleta(x: NotaCompleta): NotaView {
       other: n(i.other),
       ipi: n(i.ipi),
       icms_st: n(i.icms_st),
+      suggestion: extras.sugestoes.get(i.item_number) ?? null,
+      chosen: extras.escolhas.get(i.item_number) ?? null,
     })),
     installments: x.installments.map((p) => ({ number: p.number, due_date: p.due_date.toISOString().slice(0, 10), amount: n(p.amount) })),
     imported_by: x.imported_by,
@@ -186,6 +215,102 @@ function viewCompleta(x: NotaCompleta): NotaView {
     discarded_at: isoOrNull(x.discarded_at),
     file_name: x.file_name,
   };
+}
+
+const CODIGO_DE_BARRAS = /^\d{8,14}$/;
+
+/** Sugestão de cada item da nota pendente: o vínculo do fornecedor, depois o código de barras, depois o CFOP (§5.4). */
+async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise<Map<number, SugestaoDoItem>> {
+  const links = await db.emporioSupplierItemLink.findMany({
+    where: { supplier_id: nota.supplier_id, supplier_code: { in: nota.items.map((i) => i.supplier_code) } },
+    include: {
+      emporio_product: { select: { archived_at: true } },
+      presentation: { select: { archived_at: true } },
+    },
+  });
+  const porCodigo = new Map(links.map((l) => [l.supplier_code, l]));
+
+  const eans = [...new Set(nota.items.map((i) => i.ean).filter((e): e is string => !!e && CODIGO_DE_BARRAS.test(e)))];
+  const embalagens = eans.length
+    ? await db.productPresentation.findMany({
+        where: { barcode: { in: eans }, archived_at: null, emporio_product: { archived_at: null } },
+        select: { id: true, barcode: true, emporio_product_id: true },
+      })
+    : [];
+  const porEan = new Map<string, typeof embalagens>();
+  for (const e of embalagens) porEan.set(e.barcode as string, [...(porEan.get(e.barcode as string) ?? []), e]);
+
+  const mapa = new Map<number, SugestaoDoItem>();
+  for (const item of nota.items) {
+    const s: SugestaoDoItem = {
+      destination: null, emporio_product_id: null, presentation_id: null, cost_center_id: null, source: null, warning: null,
+    };
+    const link = porCodigo.get(item.supplier_code);
+    if (link) {
+      const arquivado = !!link.emporio_product?.archived_at || !!link.presentation?.archived_at;
+      if (arquivado) s.warning = AVISO_ARQUIVADO;
+      else {
+        s.destination = link.destination;
+        s.emporio_product_id = link.emporio_product_id;
+        s.presentation_id = link.presentation_id;
+        s.cost_center_id = link.cost_center_id;
+        s.source = "vinculo";
+      }
+    }
+    if (!s.source && item.ean && CODIGO_DE_BARRAS.test(item.ean)) {
+      const achadas = porEan.get(item.ean) ?? [];
+      if (achadas.length === 1) {
+        s.emporio_product_id = achadas[0].emporio_product_id;
+        s.presentation_id = achadas[0].id;
+        s.warning = null;
+        s.source = "ean";
+      } else if (achadas.length > 1) {
+        s.warning = AVISO_EAN_REPETIDO;
+      }
+    }
+    if (s.source !== "vinculo") {
+      const pelaNota = destinoPeloCfop(item.cfop);
+      if (pelaNota) {
+        s.destination = pelaNota;
+        if (!s.source) s.source = "cfop";
+      }
+    }
+    mapa.set(item.item_number, s);
+  }
+  return mapa;
+}
+
+/** O que está gravado nos itens da nota lançada, com os nomes. */
+async function escolhasDosItens(db: TenantPrismaClient, nota: NotaCompleta): Promise<Map<number, EscolhaDoItem>> {
+  const comDestino = nota.items.filter((i) => i.destination);
+  const ids = (campo: "emporio_product_id" | "presentation_id" | "cost_center_id") => [
+    ...new Set(comDestino.map((i) => i[campo]).filter((v): v is string => !!v)),
+  ];
+  const [produtos, embalagens, centros] = await Promise.all([
+    db.emporioProduct.findMany({ where: { id: { in: ids("emporio_product_id") } }, select: { id: true, product: { select: { name: true } } } }),
+    db.productPresentation.findMany({ where: { id: { in: ids("presentation_id") } }, select: { id: true, name: true } }),
+    db.emporioCostCenter.findMany({ where: { id: { in: ids("cost_center_id") } }, select: { id: true, name: true } }),
+  ]);
+  const nomeProduto = new Map(produtos.map((p) => [p.id, p.product.name]));
+  const nomeEmbalagem = new Map(embalagens.map((p) => [p.id, p.name]));
+  const nomeCentro = new Map(centros.map((c) => [c.id, c.name]));
+  const mapa = new Map<number, EscolhaDoItem>();
+  for (const i of comDestino) {
+    mapa.set(i.item_number, {
+      destination: i.destination as Destino,
+      product: i.emporio_product_id ? { id: i.emporio_product_id, name: nomeProduto.get(i.emporio_product_id) ?? "" } : null,
+      presentation: i.presentation_id ? { id: i.presentation_id, name: nomeEmbalagem.get(i.presentation_id) ?? "" } : null,
+      cost_center: i.cost_center_id ? { id: i.cost_center_id, name: nomeCentro.get(i.cost_center_id) ?? "" } : null,
+    });
+  }
+  return mapa;
+}
+
+/** A view completa: sugestão na pendente, escolha gravada na lançada. */
+async function viewDe(db: TenantPrismaClient, nota: NotaCompleta): Promise<NotaView> {
+  const sugestoes = nota.status === "pendente" ? await sugerirItens(db, nota) : new Map<number, SugestaoDoItem>();
+  const escolhas = nota.status === "lancada" ? await escolhasDosItens(db, nota) : new Map<number, EscolhaDoItem>();
+  return viewCompleta(nota, { sugestoes, escolhas });
 }
 
 async function acharCompleta(db: TenantPrismaClient, id: string): Promise<NotaCompleta | null> {
@@ -374,7 +499,7 @@ export async function importarNotaAction(
       id = await gravar();
     }
     const criada = await acharCompleta(db, id);
-    return criada ? ok(viewCompleta(criada)) : NAO_ACHADA();
+    return criada ? ok(await viewDe(db, criada)) : NAO_ACHADA();
   } catch (err) {
     if (err instanceof RecusaDaNota) return err.recusa;
     if (isSerializableConflict(err) || ehUnico(err)) {
@@ -435,7 +560,7 @@ export async function lerNotaAction(db: TenantPrismaClient, ator: Ator, id: stri
   const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
   if (neg) return neg;
   const nota = await acharCompleta(db, id);
-  return nota ? ok(viewCompleta(nota)) : NAO_ACHADA();
+  return nota ? ok(await viewDe(db, nota)) : NAO_ACHADA();
 }
 
 const SO_PENDENTE = () => fail("NFE_SITUACAO", "Só uma nota pendente pode ser descartada.", 422);
@@ -478,7 +603,7 @@ export async function descartarNotaAction(
   });
   if (!resultado) return SO_PENDENTE();
   const nova = await acharCompleta(db, nota.id);
-  return nova ? ok(viewCompleta(nova)) : NAO_ACHADA();
+  return nova ? ok(await viewDe(db, nova)) : NAO_ACHADA();
 }
 
 export async function voltarNotaParaPendenteAction(db: TenantPrismaClient, ator: Ator, id: string): Promise<ActionResult<NotaView>> {
@@ -508,7 +633,7 @@ export async function voltarNotaParaPendenteAction(db: TenantPrismaClient, ator:
   });
   if (!resultado) return SO_DESCARTADA();
   const nova = await acharCompleta(db, nota.id);
-  return nova ? ok(viewCompleta(nova)) : NAO_ACHADA();
+  return nova ? ok(await viewDe(db, nova)) : NAO_ACHADA();
 }
 
 /** O hash do arquivo fica fora do `include` da view (que nunca leva o XML nem o hash). */
