@@ -169,6 +169,43 @@ export const FIGURAS: Figura[] = [
     ],
   },
   {
+    id: "notas-recebidas",
+    pagina: "/emporio/compras/notas",
+    papel: "dono",
+    legenda: "Notas recebidas: a lista, com Bipar e Importar XML",
+    alt: "Tela Notas recebidas com os botões Bipar e Importar XML, o filtro e a lista de notas com a situação de cada uma",
+    marcas: [
+      { numero: 1, alvo: "o botão Bipar", texto: "Abre o painel para bipar ou digitar a chave de acesso e cair direto na nota." },
+      { numero: 2, alvo: "o botão Importar XML", texto: "Traz o arquivo da nota. Ela entra como pendente e não cria compra nem conta a pagar." },
+      { numero: 3, alvo: "a coluna Situação", texto: "Pendente espera o escritório. Lançada diz o que gerou: compra, despesa ou as duas. Descartada guarda o motivo." },
+    ],
+  },
+  {
+    id: "nota-lancar",
+    pagina: "/emporio/compras/notas",
+    papel: "dono",
+    legenda: "Lançando uma nota pendente: o destino de cada item e o pagamento",
+    alt: "Painel Lançar a NF aberto, com a data da compra, os itens da nota com destino e produto, os totais e o pagamento",
+    marcas: [
+      { numero: 1, alvo: "o destino de um item (Mercadoria, Despesa ou Bonificação)", texto: "Cada item vai para um destino. A bonificação entra no estoque com custo zero." },
+      { numero: 2, alvo: "o botão Criar produto, dentro de um item", texto: "Cria o produto pela nota, sem sair do painel, e já liga ao item." },
+      { numero: 3, alvo: "o quadro com Compra, Despesa, Bonificação e A pagar", texto: "Os totais que a nota vai gerar. Só aparecem quando todos os itens têm destino." },
+      { numero: 4, alvo: "o campo Pagamento", texto: "À vista tira o dinheiro de uma gaveta ou conta na hora. Parcelas usam as duplicatas da nota." },
+    ],
+  },
+  {
+    id: "compra-bipar",
+    pagina: "/emporio/compras",
+    papel: "vendedor",
+    legenda: "Bipando a nota que chegou na loja, para receber a compra",
+    alt: "Painel Bipar a nota que chegou aberto, com o campo Chave de acesso e a compra achada com o botão Receber agora",
+    marcas: [
+      { numero: 1, alvo: "o campo Chave de acesso", texto: "Bipe o código de barras do DANFE ou digite a chave. Com espaços, como vem impressa, também vale." },
+      { numero: 2, alvo: "o quadro da compra achada", texto: "Mostra o fornecedor, o número da nota e a loja, para você conferir se é a nota certa." },
+      { numero: 3, alvo: "o botão Receber agora", texto: "Confirma que chegou tudo. O estoque entra na hora." },
+    ],
+  },
+  {
     id: "financeiro-hoje",
     pagina: "/emporio/financeiro",
     papel: "dono",

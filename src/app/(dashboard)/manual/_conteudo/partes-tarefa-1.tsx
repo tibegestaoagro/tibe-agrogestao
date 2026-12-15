@@ -419,7 +419,7 @@ export function ParteDeCompras() {
         "Diga como pagou: à vista, a prazo ou parcelado (com entrada, se tiver). Na compra de uma propriedade do dono, a forma de pagamento some: entra só o custo, sem conta a pagar.",
         <>Se pagou alguma parte na hora (à vista ou a entrada), diga <strong>De onde saiu o dinheiro</strong>: a <strong>Gaveta da loja</strong> (precisa de um caixa com turno aberto na loja; se houver mais de um aberto, escolha qual) ou uma <strong>conta bancária</strong>. O dinheiro sai de lá na hora, e o saldo cai. A parte a prazo vira conta a pagar, que o Financeiro paga depois, em Dinheiro &gt; <Link className="underline" href={`${B}/a-pagar#contas`}>A pagar</Link>.</>,
         "Marque se a mercadoria já chegou. Se não chegou, a conta a pagar nasce hoje e o estoque só entra quando você receber.",
-        <>Quando a mercadoria chegar, abra a compra e clique em <strong>Receber</strong>.</>,
+        <>Quando a mercadoria chegar, abra a compra e clique em <strong>Receber</strong>. Se a compra veio de uma nota importada, é mais rápido clicar em <strong>Bipar nota</strong> e bipar o código de barras da nota impressa: veja <Link className="underline" href={`${B}/notas-recebidas#bipar-na-loja`}>Notas recebidas (XML)</Link>.</>,
       ]}
       problemas={[
         {
@@ -435,8 +435,8 @@ export function ParteDeCompras() {
           fazer: "Cancele a compra, desde que nenhuma parcela tenha sido paga. O sistema desfaz a conta a pagar e, se o estoque já entrou, tira também. Nada é apagado: fica no Histórico.",
         },
         {
-          quando: "Você baixou o XML da nota num site e o Tibé recusou: “o XML não traz a assinatura original do fornecedor”",
-          fazer: "Sites que mostram a nota guardam um XML refeito, sem a assinatura do fornecedor. O melhor caminho é pedir o XML ao fornecedor. Se você confia no arquivo, o Dono, o Gerente geral ou o Financeiro podem clicar em Aceitar mesmo assim, em Compras, Notas recebidas, Importar XML. A nota fica marcada como assinatura não oficial, e o Histórico guarda quem aceitou.",
+          quando: "Você tem o XML da nota do fornecedor",
+          fazer: <>Não digite a compra: importe o XML e lance a nota. O passo a passo, inclusive o que fazer quando o Tibé recusa um XML baixado de site, está em <Link className="underline" href={`${B}/notas-recebidas`}>Notas recebidas (XML)</Link>.</>,
         },
         {
           quando: "O fornecedor é produtor rural e a nota é impressa ou nem existe nota",
@@ -465,6 +465,176 @@ export function ParteDeCompras() {
         </p>
       </Chamada>
     </Tarefa>
+  );
+}
+
+export function ParteDeNotasRecebidas() {
+  return (
+    <div className="space-y-2">
+      <Subtitulo id="importar-o-xml">Importar o XML</Subtitulo>
+      <Tarefa
+        paraQueServe="Trazer para o Tibé a nota fiscal (NF-e) que o fornecedor mandou, sem digitar nada. Quem importa e lança é o Dono, o Gerente geral ou o Financeiro."
+        passos={[
+          <>Abra <strong>Meu Empório</strong>, <strong>Estoque</strong>, <strong>Compras</strong> e clique em <strong>Notas recebidas</strong>.</>,
+          <>Clique em <strong>Importar XML</strong>, escolha o arquivo no campo <strong>Arquivo XML da nota</strong> (um .xml de até 1 MB) e clique em <strong>Importar</strong>.</>,
+          "A nota abre na tela dela, como pendente. Nada foi criado ainda: nem compra, nem estoque, nem conta a pagar.",
+          "Confira o fornecedor, a empresa, os itens e os totais. O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e.",
+        ]}
+        problemas={[
+          {
+            quando: "O Tibé recusou: “o XML não traz a assinatura original do fornecedor”",
+            fazer: "Sites que mostram a nota, como o FSist, guardam uma cópia refeita, sem a assinatura do fornecedor. O melhor caminho é pedir o XML ao fornecedor. Se você confia no arquivo, clique em Aceitar mesmo assim e confirme. A nota fica marcada como assinatura não oficial, e o Histórico guarda quem aceitou.",
+          },
+          {
+            quando: "“Esta nota já foi recebida”",
+            fazer: "A nota já está no Tibé. Clique em Abrir a nota, que aparece embaixo do campo, e siga dali.",
+          },
+          {
+            quando: "“Esta nota é para o CNPJ ...” ou “para a empresa ..., que está arquivada”",
+            fazer: "O XML é de outra empresa ou de uma empresa arquivada. Confira se o arquivo é mesmo desta conta e peça ao Dono para conferir o cadastro das empresas.",
+          },
+          {
+            quando: "O arquivo passa de 1 MB, ou não é .xml",
+            fazer: "Uma NF-e tem bem menos que 1 MB. Escolha o arquivo .xml que veio do fornecedor, e não o PDF do DANFE.",
+          },
+        ]}
+      >
+        <Figura id="notas-recebidas" />
+      </Tarefa>
+
+      <Subtitulo id="lancar-a-nota">Lançar a nota</Subtitulo>
+      <Tarefa
+        paraQueServe="Transformar a nota pendente em compra de mercadoria, em despesa, ou nas duas, com a conta a pagar nascendo junto."
+        passos={[
+          <>Na lista de <strong>Notas recebidas</strong>, clique no número da nota e, em cima, em <strong>Lançar</strong>.</>,
+          <>Escolha a <strong>Loja</strong> que recebeu a nota (quem tem uma loja só não vê o campo) e confira a <strong>Data da compra</strong>. Ela começa na data de emissão da nota.</>,
+          <>Em cada item, escolha o destino: <strong>Mercadoria</strong> (entra no estoque com o custo da nota), <strong>Despesa</strong> (vai só para a conta a pagar) ou <strong>Bonificação</strong> (entra no estoque com custo zero). Uma nota pode misturar os três.</>,
+          "Nos itens de mercadoria e de bonificação, escolha o produto e, se tiver, a embalagem. O Tibé lembra o que você ligou: na próxima nota do mesmo fornecedor, o item vem ligado como da última vez, e a linha diz “Ligado como na última nota deste fornecedor”.",
+          <>Se o produto ainda não existe, clique em <strong>Criar produto</strong>, dentro do item. Preencha o nome, a categoria e a unidade-base e clique em <strong>Criar e ligar ao item</strong>: quem lança a nota cria o produto pela nota, sem pedir ao Gestor. O código de barras da nota vem junto.</>,
+          <>Se algum item é despesa, escolha o <strong>Centro de custo da despesa</strong>. É um só para todos os itens de despesa da nota.</>,
+          <>Marque <strong>A mercadoria já chegou?</strong> se ela já está na loja. Se não, o estoque só entra quando alguém receber a compra.</>,
+          <>Confira o quadro com <strong>Compra</strong>, <strong>Despesa</strong>, <strong>Bonificação</strong> e <strong>A pagar</strong>. Em <strong>Pagamento</strong>, escolha <strong>À vista</strong> (diga de onde saiu o dinheiro: a gaveta da loja ou uma conta) ou <strong>Parcelas</strong>. As parcelas vêm das duplicatas da nota, e a soma precisa fechar o total a pagar.</>,
+          <>Clique em <strong>Lançar nota</strong>. A compra e as contas nascem juntas, ou nada nasce.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“Escolha o destino do item ...” ou “Ligue o item ... a um produto”",
+            fazer: "Falta o destino ou o produto de algum item. O painel mostra o número do item: ajuste e clique em Lançar nota de novo.",
+          },
+          {
+            quando: "“As parcelas somam ... e a nota tem ... a pagar”",
+            fazer: "A soma das parcelas não fecha. Ajuste os valores até a linha embaixo dizer “As parcelas fecham o total a pagar”.",
+          },
+          {
+            quando: "“Diga de onde saiu o dinheiro: a gaveta da loja ou uma conta”",
+            fazer: "A nota é à vista e falta dizer de onde o dinheiro saiu. Com a gaveta, precisa haver um caixa com turno aberto na loja.",
+          },
+          {
+            quando: "“Esta nota é de uma propriedade do Dono”",
+            fazer: "Compra de propriedade do dono não passa por nota. Lance pela tela de Compras.",
+          },
+          {
+            quando: "O painel avisa que o saldo da conta vai ficar negativo",
+            fazer: "Nada foi gravado. Se for isso mesmo, clique em Confirmar mesmo assim. Se não, troque a conta ou o valor.",
+          },
+          {
+            quando: "“Nenhuma loja da empresa ... está ao seu alcance”",
+            fazer: "Você não enxerga nenhuma loja da empresa dona da nota. Peça ao Dono para lançar, ou para ligar você à loja.",
+          },
+        ]}
+      >
+        <Figura id="nota-lancar" />
+      </Tarefa>
+
+      <Subtitulo id="descartar-a-nota">Descartar e voltar para pendente</Subtitulo>
+      <Tarefa
+        paraQueServe="Tirar do caminho uma nota que não gera nada aqui, e desfazer um lançamento ou um descarte feito por engano."
+        passos={[
+          <>Abra a nota pendente e clique em <strong>Descartar</strong>.</>,
+          <>Escreva o <strong>Motivo</strong> (por exemplo, “nota de uma compra que não fizemos”) e clique em <strong>Descartar nota</strong>. Nada é apagado: a nota fica guardada como descartada, com o motivo e o nome de quem descartou.</>,
+          <>Para desfazer, abra a nota descartada e clique em <strong>Voltar para pendente</strong>.</>,
+          "Uma nota já lançada só volta se a compra dela estiver cancelada e as contas que ela gerou estiverem arquivadas. Enquanto isso não acontece, o botão não aparece e a nota explica o que falta.",
+        ]}
+        problemas={[
+          {
+            quando: "“Diga por que a nota não gera nada aqui”",
+            fazer: "O motivo é obrigatório, de 3 a 500 caracteres.",
+          },
+          {
+            quando: "“Para voltar esta nota, cancele antes a compra e arquive as contas que ela gerou”",
+            fazer: "Cancele a compra em Compras e arquive as contas em A pagar. Depois volte à nota e clique em Voltar para pendente.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="bipar-no-escritorio">Bipar no escritório</Subtitulo>
+      <Tarefa
+        paraQueServe="Achar a nota pelo código de barras do DANFE (a nota impressa), sem procurar na lista."
+        passos={[
+          <>Em <strong>Notas recebidas</strong>, clique em <strong>Bipar</strong>. O cursor já fica no campo <strong>Chave de acesso</strong>.</>,
+          "Bipe o código de barras do DANFE com o leitor. Ele digita a chave de acesso (44 números) e dá Enter sozinho, do mesmo jeito que no Vender. A câmera do celular ainda não bipa: no celular, digite a chave.",
+          <>Sem leitor, digite a chave. Pode ser com espaços, em grupos de quatro, como vem impressa na nota. Clique em <strong>Abrir a nota</strong>.</>,
+          "A nota abre na própria tela. O bipar só procura: ele não grava nada.",
+        ]}
+        problemas={[
+          {
+            quando: "“Este código não é uma chave de NF-e.”",
+            fazer: "A chave tem 44 caracteres e o último confere com os outros. Pode ter faltado ou sobrado um número, ou o leitor pegou outro código de barras da folha. Bipe de novo o código grande do DANFE.",
+          },
+          {
+            quando: "“Nenhuma nota com esta chave foi importada. Use Importar XML.”",
+            fazer: "A chave está certa, mas ninguém trouxe o XML dessa nota. Importe o XML primeiro.",
+          },
+          {
+            quando: "“Bipe ou digite a chave de acesso.”",
+            fazer: "Você clicou em Abrir a nota com o campo vazio. Bipe ou digite a chave.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="bipar-na-loja">Bipar na loja e receber</Subtitulo>
+      <Tarefa
+        paraQueServe="Quando a mercadoria chega com a nota impressa, achar a compra dela e dar entrada no estoque, sem abrir a lista. É para quem recebe na loja: o Vendedor, o Gestor, o Gerente geral e o Dono. O Caixa e o Financeiro não recebem por aqui."
+        passos={[
+          <>Em <strong>Compras</strong>, clique em <strong>Bipar nota</strong>.</>,
+          "Bipe o código de barras do DANFE (ou digite a chave) e dê Enter, ou clique em Procurar. O leitor funciona como no Vender.",
+          "O painel mostra o fornecedor, o número e a série da nota e a loja. Confira se é a nota que está na sua mão.",
+          <>Se a compra está <strong>pendente</strong>, clique em <strong>Receber agora</strong>. O estoque entra na hora e o Histórico guarda quem recebeu.</>,
+          "Se a compra já foi recebida, o painel diz o dia. Se foi cancelada, diz que foi cancelada. Nos dois casos não há botão.",
+        ]}
+        problemas={[
+          {
+            quando: "“Esta nota ainda não foi lançada pelo escritório.”",
+            fazer: "O XML foi importado, mas ninguém lançou a nota, então ainda não existe compra para receber. Avise o escritório. O painel não mostra valor nem itens de propósito.",
+          },
+          {
+            quando: "“Nenhuma nota com esta chave chegou ao escritório.”",
+            fazer: "O escritório ainda não importou o XML dessa nota. Peça a ele para importar e lançar.",
+          },
+          {
+            quando: "“Esta nota foi lançada sem compra de mercadoria: não há o que receber.”",
+            fazer: "O escritório lançou a nota só como despesa. Não há mercadoria a receber por ela.",
+          },
+          {
+            quando: "“Esta nota foi descartada pelo escritório: ela não gera compra.”",
+            fazer: "O escritório decidiu que a nota não vale. Se a mercadoria chegou mesmo assim, fale com ele.",
+          },
+          {
+            quando: "“A compra desta nota é de outra loja.”",
+            fazer: "A compra foi lançada para uma loja que você não vê. Confira se a mercadoria é da sua loja e fale com o escritório.",
+          },
+          {
+            quando: "O leitor bipou duas vezes e o Receber agora foi clicado de novo",
+            fazer: "O Tibé não recebe duas vezes. O painel mostra a frase de que a compra já foi recebida, e o estoque entra uma vez só.",
+          },
+        ]}
+      >
+        <Figura id="compra-bipar" />
+        <Chamada tipo="dica">
+          <p>O leitor de código de barras não precisa de configuração: ele age como um teclado que digita a chave e aperta Enter. O mesmo que você já usa para bipar produto no Vender.</p>
+        </Chamada>
+      </Tarefa>
+    </div>
   );
 }
 

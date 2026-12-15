@@ -135,6 +135,7 @@ export function ParteGestor() {
         itens={[
           <>Confere o <Link className="underline" href={`${B}/estoque`}>estoque</Link> e manda repor o que está acabando.</>,
           <>Lança <Link className="underline" href={`${B}/compras`}>compras</Link> e envia <Link className="underline" href={`${B}/transferencias`}>transferências</Link> para outras lojas.</>,
+          <>Recebe a mercadoria bipando a nota: em Compras, <strong>Bipar nota</strong>. Veja <Link className="underline" href={`${B}/notas-recebidas#bipar-na-loja`}>Bipar na loja e receber</Link>.</>,
           <>Resolve a transferência que chegou a menos (ela fica aguardando você).</>,
           <>Cancela venda e acompanha o <Link className="underline" href={`${B}/caixa`}>caixa</Link>.</>,
           <>Autoriza desconto acima do limite da loja: o vendedor clica em <strong>Pedir autorização do gestor</strong>, escolhe você, e você digita o seu PIN. Cadastre o PIN em Configurações &gt; Minha senha (de 4 a 6 números, com a senha de entrada). A autorização vale 15 minutos, naquela loja, até aquele percentual; cinco PINs errados travam as suas tentativas por 15 minutos.</>,
@@ -220,7 +221,7 @@ export function ParteVendedor() {
           <>Faz orçamento para o cliente levar no papel, e fatura quando ele volta.</>,
           <><Link className="underline" href={`${B}/fiado`}>Recebe o fiado</Link> quando o cliente volta para pagar.</>,
           <>Abre o <Link className="underline" href={`${B}/caixa`}>caixa</Link> com o troco, faz sangria, confere quando quiser e encerra no fim do turno.</>,
-          <>Recebe a compra e a transferência que chegam na loja.</>,
+          <>Recebe a compra e a transferência que chegam na loja. Com a nota impressa na mão, clique em <strong>Bipar nota</strong>, em Compras, e bipe o código de barras: veja <Link className="underline" href={`${B}/notas-recebidas#bipar-na-loja`}>Bipar na loja e receber</Link>.</>,
           <>Olha o estoque, as vendas e o caixa da sua loja.</>,
         ]}
       />
