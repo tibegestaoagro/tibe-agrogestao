@@ -4,6 +4,9 @@ import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { lerNotaAction } from "@/lib/actions/emporio-notas";
+import { ensureProductCategories, listProductCategories } from "@/lib/actions/products";
+import { getBillingAccess } from "@/lib/billing-access";
+import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
 import { formatarChave } from "@/lib/emporio/nfe/chave";
 import { dataBr } from "@/lib/emporio/datas";
 import { formatarDocumento } from "@/lib/contatos/cadastro";
@@ -21,7 +24,8 @@ import {
 import { CabecalhoDaTela } from "../../../_components/cabecalho-da-tela";
 import { numeroBr } from "../../../_components/formato";
 import { DescartarNotaForm, VoltarNotaBotao } from "../_components/nota-acoes";
-import { AVISO_DA_PROXIMA_ETAPA, AVISO_DO_CANCELAMENTO, SITUACAO_DA_NOTA } from "../_components/notas-textos";
+import { LancarNotaForm } from "../_components/lancar-nota-form";
+import { AVISO_DO_CANCELAMENTO, DESTINO_ROTULO, SITUACAO_DA_CONTA, SITUACAO_DA_NOTA, rotuloDaSituacao } from "../_components/notas-textos";
 
 const DATA = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
 const DATA_E_HORA = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -49,6 +53,48 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
   }
   const n = res.data;
   const s = SITUACAO_DA_NOTA[n.status];
+
+  // O que o painel de lançar precisa: as lojas da empresa da nota ao alcance de quem olha, o catálogo e as categorias.
+  let painel: {
+    lojas: { id: string; name: string }[];
+    produtos: { id: string; name: string; base_unit: string; apresentacoes: { id: string; name: string; base_qty: number }[] }[];
+    categorias: { id: string; name: string }[];
+    podeCriarProduto: boolean;
+  } | null = null;
+  if (n.status === "pendente") {
+    // As categorias nascem na primeira visita, como na tela de Produtos: sem elas o "Criar produto" abriria vazio.
+    if ((await getBillingAccess(user.tenant_id)) === "full") {
+      await ensureProductCategories(db);
+    }
+    const [{ lojas: visiveis }, daEmpresa, produtos, categorias] = await Promise.all([
+      lerLojaDoTopo(db, user),
+      db.establishment.findMany({ where: { company_id: n.company.id, archived_at: null }, select: { id: true } }),
+      db.emporioProduct.findMany({
+        where: { archived_at: null },
+        select: {
+          id: true,
+          base_unit: true,
+          product: { select: { name: true } },
+          presentations: { where: { archived_at: null }, select: { id: true, name: true, base_qty: true }, orderBy: { name: "asc" } },
+        },
+      }),
+      listProductCategories(db),
+    ]);
+    const ids = new Set(daEmpresa.map((l) => l.id));
+    painel = {
+      lojas: visiveis.filter((l) => ids.has(l.id)),
+      produtos: produtos
+        .map((p) => ({
+          id: p.id,
+          name: p.product.name,
+          base_unit: p.base_unit,
+          apresentacoes: p.presentations.map((a) => ({ id: a.id, name: a.name, base_qty: Number(a.base_qty) })),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+      categorias,
+      podeCriarProduto: pode(papel, "chave:cadastrar_produto"),
+    };
+  }
   const totais: [string, number][] = [
     ["Produtos", n.totals.products],
     ["Frete", n.totals.freight],
@@ -70,9 +116,20 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
         ]}
         acoes={
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={s.variante}>{s.rotulo}</Badge>
+            <Badge variant={s.variante}>{rotuloDaSituacao(n.status, n.launched_as)}</Badge>
             {!n.signature_official && <Badge variant="amber">Assinatura não oficial</Badge>}
+            {n.status === "pendente" && painel && painel.lojas.length > 0 && (
+              <LancarNotaForm
+                nota={n}
+                lojas={painel.lojas}
+                produtos={painel.produtos}
+                categorias={painel.categorias}
+                podeCriarProduto={painel.podeCriarProduto}
+                usuarioId={user.id}
+              />
+            )}
             {n.status === "pendente" && <DescartarNotaForm notaId={n.id} />}
+            {n.status === "lancada" && n.launch?.can_reopen && <VoltarNotaBotao notaId={n.id} />}
             {n.status === "descartada" && <VoltarNotaBotao notaId={n.id} />}
           </div>
         }
@@ -87,8 +144,73 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
           {n.signature_accepted_by ? ` Quem aceitou a nota assim foi ${n.signature_accepted_by.name}.` : ""}
         </p>
       )}
-      {n.status === "pendente" && (
-        <p className="rounded-lg bg-superficie-afundada px-4 py-3 text-sm text-texto-secundario">{AVISO_DA_PROXIMA_ETAPA}</p>
+      {n.status === "pendente" && painel && painel.lojas.length === 0 && (
+        <p className="rounded-lg bg-superficie-afundada px-4 py-3 text-sm text-texto-secundario">
+          Nenhuma loja da empresa {n.company.name} está ao seu alcance, então não dá para lançar esta nota daqui.
+        </p>
+      )}
+      {n.status === "lancada" && n.launch && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold text-texto">O que a nota gerou</h2>
+          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-texto-secundario">Loja</dt>
+              <dd className="text-texto">{n.launch.establishment.name}</dd>
+            </div>
+            <div>
+              <dt className="text-texto-secundario">Lançada por</dt>
+              <dd className="text-texto">
+                {n.launch.launched_by.name} em {DATA_E_HORA.format(new Date(n.launch.launched_at))}
+              </dd>
+            </div>
+            {n.launch.purchase && (
+              <div>
+                <dt className="text-texto-secundario">Compra</dt>
+                <dd className="text-texto">
+                  <Link href="/emporio/compras" className="text-texto-marca hover:underline">
+                    {reaisBr(n.launch.purchase.total)}
+                  </Link>
+                  {n.launch.purchase.canceled_at
+                    ? ", cancelada"
+                    : n.launch.purchase.received_at
+                      ? ", mercadoria recebida"
+                      : ", mercadoria ainda não chegou"}
+                </dd>
+              </div>
+            )}
+          </dl>
+          {n.launch.entries.length > 0 && (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Conta a pagar</TableHead>
+                  <TableHead>Vencimento</TableHead>
+                  <TableHead>Valor</TableHead>
+                  <TableHead>Situação</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {n.launch.entries.map((e) => (
+                  <TableRow key={e.id}>
+                    <TableCell>
+                      <Link href="/emporio/financeiro/pagar" className="text-texto-marca hover:underline">
+                        {e.description}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{e.due_date ? dataBr(e.due_date) : ""}</TableCell>
+                    <TableCell>{reaisBr(e.amount)}</TableCell>
+                    <TableCell>{SITUACAO_DA_CONTA[e.status] ?? e.status}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          {!n.launch.can_reopen && (
+            <p className="text-sm text-texto-secundario">
+              Para voltar esta nota, cancele antes a compra e arquive as contas que ela gerou.
+            </p>
+          )}
+        </section>
       )}
       {n.status === "descartada" && (
         <p className="rounded-lg bg-superficie-afundada px-4 py-3 text-sm text-texto-secundario">
@@ -161,6 +283,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
               <TableHead>Quantidade</TableHead>
               <TableHead>Valor unitário</TableHead>
               <TableHead>Valor</TableHead>
+              {n.status === "lancada" && <TableHead>Destino</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -173,6 +296,18 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
                 <TableCell>{numeroBr(i.quantity)}</TableCell>
                 <TableCell>{UNITARIO.format(i.unit_price)}</TableCell>
                 <TableCell>{reaisBr(i.amount)}</TableCell>
+                {n.status === "lancada" && (
+                  <TableCell>
+                    {i.chosen ? DESTINO_ROTULO[i.chosen.destination] : ""}
+                    {i.chosen?.product && (
+                      <span className="block text-xs text-texto-secundario">
+                        {i.chosen.product.name}
+                        {i.chosen.presentation ? `, ${i.chosen.presentation.name}` : ""}
+                      </span>
+                    )}
+                    {i.chosen?.cost_center && <span className="block text-xs text-texto-secundario">{i.chosen.cost_center.name}</span>}
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>

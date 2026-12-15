@@ -23,7 +23,7 @@ import { lerPaginacaoDaUrl } from "../../_components/paginacao-opcoes";
 import { ImportarNotaForm } from "./_components/importar-nota-form";
 import { NotasFiltro } from "./_components/notas-filtro";
 import { enderecoDasNotas } from "./_components/notas-url";
-import { AVISO_DO_CANCELAMENTO, SITUACAO_DA_NOTA } from "./_components/notas-textos";
+import { AVISO_DO_CANCELAMENTO, SITUACAO_DA_NOTA, rotuloDaSituacao } from "./_components/notas-textos";
 
 const DATA = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
 const SITUACOES = ["pendente", "lancada", "descartada"];
@@ -76,7 +76,7 @@ export default async function NotasRecebidasPage({ searchParams }: { searchParam
       <CabecalhoDaTela
         titulo="Notas recebidas"
         caminho={[{ rotulo: "Compras", href: "/emporio/compras" }]}
-        ajuda="As notas fiscais (NF-e) dos fornecedores, trazidas pelo XML. A nota fica guardada como pendente e não cria compra nem conta a pagar."
+        ajuda="As notas fiscais (NF-e) dos fornecedores, trazidas pelo XML. A nota entra como pendente e não cria nada até ser lançada como compra ou despesa."
         acoes={<ImportarNotaForm />}
       >
         {AVISO_DO_CANCELAMENTO}
@@ -120,7 +120,7 @@ export default async function NotasRecebidasPage({ searchParams }: { searchParam
                   <TableCell>{n.company.name}</TableCell>
                   <TableCell>{reaisBr(n.total_invoice)}</TableCell>
                   <TableCell>
-                    <Badge variant={s.variante}>{s.rotulo}</Badge>
+                    <Badge variant={s.variante}>{rotuloDaSituacao(n.status, n.launched_as)}</Badge>
                     {!n.signature_official && (
                       <Badge variant="amber" className="mt-1 block w-fit">
                         Assinatura não oficial
