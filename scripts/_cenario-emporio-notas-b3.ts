@@ -86,9 +86,20 @@ async function main() {
   const centro = (await runSerializableTenantTransaction(db, (tx: Dado) => idDoCentroDeSistema(tx, "a_classificar"))) as string;
 
   const categoria = await prisma.productCategory.create({ data: { tenant_id: t.id, name: NOMES.categoria } });
-  const rp = await C.criarProdutoEmporioAction(db, ator, { name: NOMES.produto, category_id: categoria.id, base_unit: "unidade" });
+  // Com --nomes-do-manual a racao e vendida em saca de 25 kg (a tela diz "40 sacas") e o comedouro e outro produto.
+  const rp = await C.criarProdutoEmporioAction(
+    db,
+    ator,
+    MANUAL
+      ? { name: NOMES.produto, category_id: categoria.id, base_unit: "saca", content_qty: 25, content_unit: "quilograma" }
+      : { name: NOMES.produto, category_id: categoria.id, base_unit: "unidade" },
+  );
   if (!rp.ok) throw new Error(`produto: ${JSON.stringify(rp)}`);
   const produto = rp.data.id as string;
+  if (MANUAL) {
+    const rc = await C.criarProdutoEmporioAction(db, ator, { name: "Comedouro Plástico 5 kg", category_id: categoria.id, base_unit: "unidade" });
+    if (!rc.ok) throw new Error(`comedouro: ${JSON.stringify(rc)}`);
+  }
 
   desinstalarPkiDeTeste();
   const pki = criarPkiDeTeste(EMIT, OUTRA);
@@ -126,7 +137,7 @@ async function main() {
   const n3 = await importar(7003, [{ codigo: "P-3", cfop: "1653", descricao: "Combustivel NB3", valor: 3333 }]);
   await lancar(n3, [{ item_number: 1, destination: "despesa" }], { cost_center_id: centro, ...parcela(33.33) });
   const n4 = await importar(7004, [{ codigo: "P-4", cfop: "1102", descricao: "Item descartado NB3", valor: 4444 }]);
-  const dd = await N.descartarNotaAction(db, ator, n4.id, { reason: "teste" });
+  const dd = await N.descartarNotaAction(db, ator, n4.id, { reason: MANUAL ? "Transferência entre as nossas empresas" : "teste" });
   if (!dd.ok) throw new Error(`descartar: ${JSON.stringify(dd)}`);
   const n5 = await importar(7005, [{ codigo: "P-5", cfop: "1102", descricao: "Item da corrida NB3", valor: 5555 }]);
   await lancar(n5, [{ item_number: 1, destination: "mercadoria", emporio_product_id: produto }], parcela(55.55));

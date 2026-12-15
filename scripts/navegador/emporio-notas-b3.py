@@ -117,17 +117,25 @@ def enviar_por_enter():
     cdp("Input.dispatchKeyEvent", type="keyUp", key="Enter", code="Enter", windowsVirtualKeyCode=13, nativeVirtualKeyCode=13)
 
 
-def bipar(chave, enter=False):
+def tirar_o_foco():
+    """Tira o foco do campo (o `autoFocus` e o clique por JS o deixariam la antes e depois): quem o devolve ao campo e o codigo."""
+    js("document.activeElement && document.activeElement.blur()")
+    return not foco_no_campo(CAMPO)
+
+
+def bipar(chave, enter=False, sem_foco=False):
     """Digita a chave no campo do painel aberto e envia: pelo botao, ou com `enter=True` pelo Enter (o leitor digita e manda Enter)."""
     preencher(CAMPO, chave)
+    if sem_foco:
+        confere("(premissa) o foco foi tirado do campo antes de enviar", tirar_o_foco(), js("document.activeElement && document.activeElement.tagName"))
     if enter:
         enviar_por_enter()
     else:
         enviar_painel()
 
 
-def bipar_e_ler_recusa(chave):
-    bipar(chave)
+def bipar_e_ler_recusa(chave, sem_foco=False):
+    bipar(chave, sem_foco=sem_foco)
     return esperar(lambda: erro_do_campo(CAMPO), 40) or ""
 
 
@@ -153,13 +161,14 @@ confere("o painel Bipar a nota abre", abrir_painel("Bipar"), painel()[:200])
 confere("o campo ja nasce com o foco (o leitor digita direto)", foco_no_campo(CAMPO), js("document.activeElement && document.activeElement.tagName"))
 confere("a dica diz que pode digitar com espacos", "Pode digitar com espaços" in painel(), painel()[:300])
 
+confere("(premissa) vazio: o foco foi tirado do campo antes de enviar", tirar_o_foco(), js("document.activeElement && document.activeElement.tagName"))
 enviar_painel()
 confere("vazio: a recusa fica embaixo do campo", bool(esperar(lambda: erro_do_campo(CAMPO) == F_VAZIA, 20)), erro_do_campo(CAMPO))
-confere("vazio: o foco volta ao campo", esperar(lambda: foco_no_campo(CAMPO), 10), "")
+confere("vazio: o foco VOLTA ao campo (foi tirado antes de enviar)", esperar(lambda: foco_no_campo(CAMPO), 10), "")
 
-r = bipar_e_ler_recusa(trocar_digito(CH[7001]))
+r = bipar_e_ler_recusa(trocar_digito(CH[7001]), sem_foco=True)
 confere("digito trocado: a frase de chave invalida fica embaixo do campo", r == F_RUIM, r)
-confere("digito trocado: o foco esta no campo", esperar(lambda: foco_no_campo(CAMPO), 10), js("document.activeElement && document.activeElement.tagName"))
+confere("digito trocado: o foco VOLTA ao campo (foi tirado antes de enviar)", esperar(lambda: foco_no_campo(CAMPO), 10), js("document.activeElement && document.activeElement.tagName"))
 confere("digito trocado: a frase nao foi para o rodape (aparece uma vez so)", painel().count(F_RUIM) == 1, painel()[-300:])
 preencher(CAMPO, "x")
 confere("digitar limpa a recusa", esperar(lambda: erro_do_campo(CAMPO) == "", 10), erro_do_campo(CAMPO))
@@ -199,10 +208,10 @@ confere("a tela de Compras abre", titulo_da_tela() == "Compras", titulo_da_tela(
 confere("o Vendedor tem o botao Bipar nota", tem_botao("Bipar nota"), "")
 confere("o Vendedor nao ve o link Notas recebidas", not tem_link("Notas recebidas"), "")
 confere("o painel abre", abrir_painel("Bipar nota"), "")
-r = bipar_e_ler_recusa(com_espacos(CH[7002]))
+r = bipar_e_ler_recusa(com_espacos(CH[7002]), sem_foco=True)
 confere("C4: 'A compra desta nota e de outra loja.' embaixo do campo", r == F_C4, r)
 confere("C4: sem valor, itens nem fornecedor na tela", "77,77" not in tudo() and FORNECEDOR not in tudo() and "Parafuso NB3" not in painel(), painel()[:400])
-confere("C4: o foco esta no campo", esperar(lambda: foco_no_campo(CAMPO), 10), "")
+confere("C4: o foco VOLTA ao campo (foi tirado antes de enviar)", esperar(lambda: foco_no_campo(CAMPO), 10), "")
 r = api("GET", "/api/v1/emporio/purchases/by-invoice-key/" + CH[7002])
 corpo = ((r or {}).get("body") or {})
 confere("C4 na rota: 404 NOTA_DE_OUTRA_LOJA no campo chave, sem data", (r or {}).get("status") == 404 and corpo.get("error", {}).get("code") == "NOTA_DE_OUTRA_LOJA" and corpo.get("error", {}).get("field") == "chave" and not corpo.get("data"), r)
@@ -235,7 +244,7 @@ confere("chave que ninguem importou: frase C3 de Compras", r == F_C3_COMPRAS, r)
 # --- 5 ---------------------------------------------------------------------------------
 passo("5. A 7002 achada: a compra aparece com Receber agora (celular 390 px sem rolagem lateral)")
 bipar(com_espacos(CH[7002]), enter=True)  # o Enter do leitor, sem clicar em Procurar
-confere("a compra achada pelo ENTER aparece com o fornecedor, a nota, a loja e Receber agora", bool(esperar(lambda: tem_botao("Receber agora"), 40)) and FORNECEDOR in painel() and "Nota nº 7002" in painel() and "NB3 Loja Norte" in painel() and "Situação: pendente" in painel(), painel()[:500])
+confere("a compra achada pelo ENTER aparece com o fornecedor, a nota, a loja e Receber agora", bool(esperar(lambda: tem_botao("Receber agora"), 40)) and FORNECEDOR in painel() and "Nota nº 7002" in painel() and "NB3 Loja Norte" in painel() and "Situação: Pendente" in painel(), painel()[:500])
 cdp("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=2, mobile=True)
 time.sleep(1.5)
 medida = js("(() => { const d = document.querySelector('[role=dialog]'); const b = d && d.getBoundingClientRect(); const bt = Array.from(document.querySelectorAll('button')).find(x => x.innerText.trim() === 'Receber agora'); const r = bt && bt.getBoundingClientRect(); return { largura: window.innerWidth, doc: document.documentElement.scrollWidth, painel: d ? d.scrollWidth : -1, painelBox: b ? [b.left, b.right] : null, botao: r ? [r.left, r.right] : null }; })()")
@@ -277,6 +286,7 @@ r1 = api("POST", "/api/v1/emporio/purchases/" + str(compra_id) + "/receive", {})
 confere("o outro terminal recebe a compra (200)", (r1 or {}).get("status") == 200, r1)
 clicar("Receber agora")
 confere("o clique atrasado mostra a frase de ja recebida no painel", bool(esperar(lambda: "já foi recebida" in painel(), 40)), painel()[-300:])
+confere("depois da recusa o bloco mostra a situacao ATUAL: Recebida em, sem o botao Receber agora (a busca foi refeita)", bool(esperar(lambda: "Recebida em" in painel() and not tem_botao("Receber agora"), 40)), painel()[:400])
 confere("o painel segue aberto e a tela nao quebrou", painel_aberto() and "Application error" not in tudo() and not eh_404(), painel()[-200:])
 r2 = api("POST", "/api/v1/emporio/purchases/" + str(compra_id) + "/receive", {})
 confere("a rota diz 409 ALREADY_RECEIVED", (r2 or {}).get("status") == 409 and ((r2 or {}).get("body") or {}).get("error", {}).get("code") == "ALREADY_RECEIVED", r2)

@@ -275,7 +275,8 @@ def desenhar(marcas):
           [bx + bw - d, by + bh + 1],
         ];
         let melhor = null, pior = Infinity;
-        for (const [px, py] of candidatos) {
+        const fixo = Number.isInteger(m.canto) ? [candidatos[m.canto]] : candidatos;
+        for (const [px, py] of fixo) {
           // Nunca abaixo do fim da janela: o numero sairia cortado na captura
           // (o 3 de 'caixa-sangria' no celular, embaixo do botao do painel).
           const cxx = Math.max(3, Math.min(innerWidth - d - 3, px)), cyy = Math.max(3, Math.min(innerHeight - d - 3, py));
@@ -621,9 +622,11 @@ def orcamento_com_aviso(rodovia):
 F = {}
 
 
-def figura(id, papel, pagina, marcas, estado=None, rolar=None, hd=800, hc=900, limite=None, antes=None, depois=None, lc=390):
-    """lc: a largura do celular. 390 em quase todas; a folha A4 pede mais."""
-    F[id] = dict(id=id, papel=papel, pagina=pagina, marcas=marcas, estado=estado, rolar=rolar, hd=hd, hc=hc, limite=limite, antes=antes, depois=depois, lc=lc)
+def figura(id, papel, pagina, marcas, estado=None, rolar=None, hd=800, hc=900, limite=None, antes=None, depois=None, lc=390, cantos=None):
+    """lc: a largura do celular. 390 em quase todas; a folha A4 pede mais.
+    cantos: {(modo, numero): indice} fixa o canto da bolinha (0 a 6, a ordem de `candidatos` em `desenhar`) quando a escolha
+    automatica cai em cima de um rotulo. Sem entrada, vale a escolha automatica."""
+    F[id] = dict(id=id, papel=papel, pagina=pagina, marcas=marcas, estado=estado, rolar=rolar, hd=hd, hc=hc, limite=limite, antes=antes, depois=depois, lc=lc, cantos=cantos or {})
 
 
 SELETOR_DA_LOJA = "Array.from(document.querySelectorAll('button[aria-haspopup=menu]')).find(b => /^Loja:/.test(b.innerText.trim()))"
@@ -1933,7 +1936,7 @@ def estado_nota_lancar():
     escolher_aria("Destino do item 1", "Mercadoria")
     escolher_aria("Produto do item 1", "Ração Postura 25 kg")
     escolher_aria("Destino do item 2", "Bonificação")
-    escolher_aria("Produto do item 2", "Ração Postura 25 kg")
+    escolher_aria("Produto do item 2", "Comedouro Plástico 5 kg")
     time.sleep(0.8)
     confere("nota-lancar: o quadro de totais apareceu", tem_na_tela("Compra:") or js("document.querySelector('[role=dialog]').innerText.includes('A pagar:')"))
 
@@ -1942,7 +1945,7 @@ figura("notas-recebidas", "nb3dono", "/emporio/compras/notas", [
     (1, "M.B('Bipar')", "o botao Bipar"),
     (2, "M.B('Importar XML')", "o botao Importar XML"),
     (3, "M.TH('Situação')", "a coluna Situação"),
-], hd=700, hc=900)
+], hd=700, hc=900, cantos={("celular", 1): 6, ("celular", 3): 1})
 
 figura("nota-lancar", "nb3dono", pagina_da_7001, [
     (1, "document.querySelector('[role=dialog] [aria-label=\"Destino do item 1\"]')", "o destino de um item"),
@@ -1966,7 +1969,7 @@ figura("compra-bipar", "nb3vend", "/emporio/compras", [
     (1, "M.L('Chave de acesso')", "o campo Chave de acesso"),
     (2, "Array.from(document.querySelectorAll('[role=dialog] p')).find(p => p.innerText.startsWith('Nota nº')).parentElement", "o quadro da compra achada"),
     (3, "Array.from(document.querySelectorAll('[role=dialog] button')).find(b => b.innerText.trim() === 'Receber agora')", "o botao Receber agora"),
-], estado=estado_compra_bipar, hd=700, hc=1000)
+], estado=estado_compra_bipar, hd=700, hc=1000, cantos={("computador", 3): 4})
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).
@@ -2551,6 +2554,8 @@ def executar_modo(fig, modo, largura, altura, escala, sufixo):
             confere(fig["id"] + " (" + modo + "), marca " + str(numero) + " (" + alvo + ") dentro da tela", False, str(r))
             tudo_certo = False
         r["numero"] = numero
+        if (modo, numero) in fig["cantos"]:
+            r["canto"] = fig["cantos"][(modo, numero)]
         marcas.append(r)
     if not marcas:
         return
