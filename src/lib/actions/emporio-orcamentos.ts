@@ -140,7 +140,7 @@ export type OrcamentoView = {
   franchisee_credit: number;
   /** Q326: o frete cobrado do cliente, como na venda (fora do `net_amount`). */
   freight_amount: number;
-  /** `net_amount + freight_amount`: o que o cliente paga pelo orçado. */
+  /** `net_amount + freight_amount + franchisee_credit` (Q504): o que o cliente paga pelo orçado. */
   total_amount: number;
   discount_amount: number;
   /** Q329: a parte de `discount_amount` dada no total do orçamento (rateada nas linhas). */
