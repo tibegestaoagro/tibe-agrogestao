@@ -869,6 +869,8 @@ model Establishment {
   pix_bank_account_id  String?
   /// Entrega 1 (impressão): cabeçalho do papel. CNPJ sem máscara, CEP sem traço.
   document             String?
+  /// Q506: inscrição estadual da loja, no cabeçalho do impresso.
+  state_registration   String?
   phone                String?
   whatsapp             String?
   state                String?
@@ -1588,8 +1590,10 @@ model EmporioSale {
   freight_amount                 Decimal                     @default(0) @db.Decimal(14, 2)
   /// Q300: o franqueado que traz a venda (opcional). O crédito dele vira dívida interna do Empório.
   franchisee_id                  String?
-  /// Q301 e Q302: crédito do franqueado nesta venda, fora de `net_amount` e do que o cliente paga (Q490); é despesa de comissão no Resultado e na DRE.
+  /// Q301 e Q302: crédito do franqueado nesta venda, fora de `net_amount`. Na regra da Q504 o cliente o paga além dos itens (repasse, fora do Resultado); nas vendas com `franchisee_credit_charged = false` (Q490) é despesa de comissão.
   franchisee_credit              Decimal                     @default(0) @db.Decimal(14, 2)
+  /// Q504/Q505: falso só nas vendas feitas na regra da Q490 (14/12 e 15/12); o cliente pagou só os itens.
+  franchisee_credit_charged      Boolean                     @default(true)
   /// Onda C (Q491 a Q493): o vendedor do cadastro (`EmporioSeller`), opcional; nunca junto de franqueado.
   seller_id                      String?
   /// Q493: o percentual do vendedor no momento da venda (mudar o cadastro depois não mexe aqui).
