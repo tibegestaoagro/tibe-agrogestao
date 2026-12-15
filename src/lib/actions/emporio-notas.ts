@@ -20,6 +20,7 @@ import { AbortarCompra, gravarCompraNaTx, planejarCompra, type CompraInput, type
 import { RecusaDespesa, gravarContaAvulsaNaTx, validarContaAvulsa, type CriarContaAvulsaInput } from "@/lib/actions/emporio-despesas";
 import { avisarAprovadores, type PedidoDePagamentoView } from "@/lib/emporio/pedido-pagamento";
 import { lojaVisivel } from "@/lib/actions/emporio-catalogo";
+import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
 import { reaisBr } from "@/lib/numero-br";
 
 /**
@@ -806,6 +807,13 @@ export async function lancarNotaAction(
   const centroDaDespesa = idOuNulo(input.cost_center_id);
   const temDespesa = [...escolhidos.values()].some((i) => i.destination === "despesa");
   if (temDespesa && !centroDaDespesa) return fail("VALIDATION_ERROR", "Escolha o centro de custo da despesa.", 422, "cost_center_id");
+  // A folha vale mesmo quando a parte da despesa dá zero e nenhuma conta chega a validá-la.
+  if (temDespesa) {
+    const recusaDoCentro = await exigirFolhaAtiva(db as unknown as Parameters<typeof exigirFolhaAtiva>[0], centroDaDespesa as string, "despesa");
+    if (recusaDoCentro) return recusaDoCentro;
+  }
+  const fornecedor = await db.emporioSupplier.findFirst({ where: { id: nota.supplier_id }, select: { kind: true } });
+  if (fornecedor?.kind === "propriedade") return RECUSA_ITENS("Esta nota é de uma propriedade do Dono: lance pela tela de Compras.");
 
   const idsDeProduto = [...new Set([...escolhidos.values()].map((i) => idOuNulo(i.emporio_product_id)).filter((v): v is string => !!v))];
   const produtos = idsDeProduto.length

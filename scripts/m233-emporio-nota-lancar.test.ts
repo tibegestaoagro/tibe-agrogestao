@@ -246,7 +246,17 @@ async function main() {
     check("valor negativo: campo items, com o número do item", r10.ok === false && r10.field === "items" && r10.message.startsWith("Os valores desta nota não fecham com o total: o item 1 ficaria com valor negativo."), j(r10));
     const n10 = await importar([{ codigo: "C-M10", cfop: "1102", valor: 10000 }]);
     const r11 = await lancar(n10, { items: its([1, "mercadoria", pA]), payment: { kind: "a_vista", paid_from: { establishment_id: loja.id } } });
-    check("à vista da gaveta sem turno aberto é recusado", r11.ok === false, j(r11));
+    check("à vista da gaveta sem turno aberto: CASH_CLOSED, a regra de hoje (campo cash_register_id)", r11.ok === false && r11.code === "CASH_CLOSED" && r11.field === "cash_register_id", j(r11));
+    check("e nada foi gravado", (await P.emporioReceivedInvoice.findFirst({ where: { id: n10.id } })).status === "pendente" && (await P.emporioPurchase.count({ where: { operation_key: { startsWith: `nota-${n10.id}-` } } })) === 0 && (await P.emporioReceivedInvoiceEntry.count({ where: { invoice_id: n10.id } })) === 0);
+    const r12 = await lancar(n6, { ...ok6, cost_center_id: "folha-que-nao-existe" });
+    check("folha que não existe: campo cost_center_id", r12.ok === false && r12.field === "cost_center_id" && r12.code === "VALIDATION_ERROR", j(r12));
+    const raiz = await P.emporioCostCenter.findFirst({ where: { tenant_id: t.id, parent_id: null, type: "despesa" } });
+    const r13 = raiz ? await lancar(n6, { ...ok6, cost_center_id: raiz.id }) : null;
+    if (r13) check("centro com subcentros (não é folha): campo cost_center_id", r13.ok === false && r13.field === "cost_center_id", j(r13));
+    await P.emporioSupplier.update({ where: { id: n6.supplier.id }, data: { kind: "propriedade" } });
+    const r14 = await lancar(n6, ok6);
+    await P.emporioSupplier.update({ where: { id: n6.supplier.id }, data: { kind: "externo" } });
+    check("fornecedor que é propriedade do Dono: campo items", r14.ok === false && r14.field === "items" && r14.message === "Esta nota é de uma propriedade do Dono: lance pela tela de Compras.", j(r14));
 
     // 7 -------------------------------------------------------------------------------------------------------
     console.log("\n7. dois lançamentos ao mesmo tempo");
@@ -282,6 +292,99 @@ async function main() {
     const l13 = await lancar(n13, { ...base13, confirmar_saldo_negativo: true });
     check("com a confirmação grava as duas contas pagas", l13.ok === true && l13.data.launch.entries.length === 2 && l13.data.launch.entries.every((e: Dado) => e.status === "paid"), j(l13));
     check("duas saídas na mesma conta (60,00 e 40,00)", (await P.cashMovement.count({ where: { bank_account_id: conta.id } })) === antes + 2);
+
+    // 11 ------------------------------------------------------------------------------------------------------
+    console.log("\n11. saldo da conta e da gaveta (a compra e a despesa saem da mesma origem)");
+    const conta60 = await prisma.bankAccount.create({ data: { tenant_id: t.id, company_id: empresa.id, name: "Conta 60 M233", bank: "Banco M233" } });
+    await prisma.cashMovement.create({
+      data: { tenant_id: t.id, bank_account_id: conta60.id, direction: "entrada", amount: 60, origin: "implantacao", occurred_at: new Date(Date.now() - DIA), created_by_user_id: ator.id },
+    });
+    const gravado = async (nota: Dado) => ({
+      pendente: (await P.emporioReceivedInvoice.findFirst({ where: { id: nota.id } })).status === "pendente",
+      compras: await P.emporioPurchase.count({ where: { operation_key: { startsWith: `nota-${nota.id}-` } } }),
+      ligacoes: await P.emporioReceivedInvoiceEntry.count({ where: { invoice_id: nota.id } }),
+    });
+    const lancamentosDoTenant = () => P.financialEntry.count({ where: { tenant_id: t.id } });
+    const n14 = await importar([{ codigo: "C-M14", cfop: "1102", valor: 6000 }, { codigo: "C-D14", cfop: "1653", valor: 4000 }]);
+    const base14 = { items: its([1, "mercadoria", pA], [2, "despesa"]), cost_center_id: centro, payment: { kind: "a_vista" as const, paid_from: { bank_account_id: conta60.id } } };
+    const mov60 = () => P.cashMovement.count({ where: { bank_account_id: conta60.id } });
+    const lancAntes = await lancamentosDoTenant();
+    const l14a = await lancar(n14, base14);
+    const g14 = await gravado(n14);
+    check("saldo 60 cobre a compra (60) mas não as duas partes (100): SALDO_NEGATIVO_CONFIRMAR em paid_from", l14a.ok === false && l14a.code === "SALDO_NEGATIVO_CONFIRMAR" && l14a.field === "paid_from", j(l14a));
+    check("nota pendente, nenhuma compra, nenhuma conta, nenhum movimento novo", g14.pendente && g14.compras === 0 && g14.ligacoes === 0 && (await lancamentosDoTenant()) === lancAntes && (await mov60()) === 1, j(g14));
+    const l14 = await lancar(n14, { ...base14, confirmar_saldo_negativo: true });
+    check("o reenvio com a confirmação grava as duas saídas", l14.ok === true && (await mov60()) === 3 && l14.data.launch.entries.every((e: Dado) => e.status === "paid"), j(l14.ok === true ? l14.data.launch.entries : l14));
+
+    const caixa = await prisma.cashRegister.create({ data: { tenant_id: t.id, establishment_id: loja.id, number: 1 } });
+    const n15 = await importar([{ codigo: "C-M15", cfop: "1102", valor: 6000 }, { codigo: "C-D15", cfop: "1653", valor: 4000 }]);
+    const base15 = { items: its([1, "mercadoria", pA], [2, "despesa"]), cost_center_id: centro, payment: { kind: "a_vista" as const, paid_from: { establishment_id: loja.id } } };
+    await prisma.cashSession.create({
+      data: {
+        tenant_id: t.id, establishment_id: loja.id, cash_register_id: caixa.id, open_register_id: caixa.id, operation_key: `m233-turno-${stamp}`,
+        opened_by_user_id: ator.id, opened_at: new Date(), opening_expected: 0, opening_counted: 0,
+      },
+    });
+    const sessao = await P.cashSession.findFirst({ where: { cash_register_id: caixa.id } });
+    await prisma.cashMovement.create({
+      data: {
+        tenant_id: t.id, establishment_id: loja.id, cash_register_id: caixa.id, cash_session_id: sessao.id, direction: "entrada", amount: 130,
+        origin: "implantacao", occurred_at: new Date(Date.now() - 1000), created_by_user_id: ator.id,
+      },
+    });
+    const saldoGaveta = async () => {
+      const ms = await P.cashMovement.findMany({ where: { cash_register_id: caixa.id } });
+      return Math.round(ms.reduce((s: number, m: Dado) => s + (m.direction === "entrada" ? 1 : -1) * Number(m.amount), 0) * 100) / 100;
+    };
+    const lancAntesG = await lancamentosDoTenant();
+    const l15a = await lancar(n15, { ...base15, items: its([1, "mercadoria", pA], [2, "despesa"]), payment: { kind: "a_vista", paid_from: { establishment_id: loja.id } } });
+    check("gaveta com turno aberto e saldo 130: grava a compra (60) e a despesa (40) saindo da gaveta", l15a.ok === true && l15a.data.launch.entries.length === 2 && l15a.data.launch.entries.every((e: Dado) => e.status === "paid"), j(l15a));
+    const saidas = await P.cashMovement.findMany({ where: { cash_register_id: caixa.id, direction: "saida" } });
+    check("as duas saídas estão no caixa e no turno", saidas.length === 2 && saidas.every((m: Dado) => m.cash_session_id === sessao.id && m.establishment_id === loja.id) && soma(saidas.map((m: Dado) => Number(m.amount))) === 100, j(saidas.map((m: Dado) => [m.amount, m.origin])));
+    check("o saldo da gaveta caiu para 30,00", (await saldoGaveta()) === 30, String(await saldoGaveta()));
+    check("e foram 2 contas novas", (await lancamentosDoTenant()) === lancAntesG + 2);
+
+    const n16 = await importar([{ codigo: "C-M16", cfop: "1102", valor: 4000 }]);
+    const l16 = await lancar(n16, { items: its([1, "mercadoria", pA]), payment: { kind: "a_vista", paid_from: { establishment_id: loja.id } } });
+    const g16 = await gravado(n16);
+    check("gaveta com 30,00 e compra de 40,00: INSUFFICIENT_CASH em paid_from", l16.ok === false && l16.code === "INSUFFICIENT_CASH" && l16.field === "paid_from", j(l16));
+    check("e nada foi gravado", g16.pendente && g16.compras === 0 && g16.ligacoes === 0 && (await saldoGaveta()) === 30);
+    const n17 = await importar([{ codigo: "C-M17", cfop: "1102", valor: 2000 }, { codigo: "C-D17", cfop: "1653", valor: 2000 }]);
+    const l17 = await lancar(n17, { items: its([1, "mercadoria", pA], [2, "despesa"]), cost_center_id: centro, payment: { kind: "a_vista", paid_from: { establishment_id: loja.id } } });
+    const g17 = await gravado(n17);
+    check("gaveta com 30,00 cobre a compra (20) mas não a despesa (20): recusa e a compra é desfeita", l17.ok === false && g17.pendente && g17.compras === 0 && g17.ligacoes === 0 && (await saldoGaveta()) === 30, j(l17));
+
+    // 12 ------------------------------------------------------------------------------------------------------
+    console.log("\n12. o handler da rota");
+    const bcrypt = (await import("bcryptjs")).default;
+    const rotaTok = await import("@/app/api/v1/auth/token/route");
+    const { withBearer } = await import("./_escopo-de-requisicao");
+    const rotaDono = await prisma.user.create({
+      data: { tenant_id: t.id, name: "M233 rota", email: `m233-rota-${stamp}@teste.local`, password_hash: await bcrypt.hash("Senha-m233-teste", 4), role: "OWNER" },
+    });
+    usuarios.push(rotaDono.id);
+    const tok = String(((await (await rotaTok.POST(new Request("http://localhost/api/v1/auth/token", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: rotaDono.email, password: "Senha-m233-teste" }),
+    }))).json()) as Dado)?.data?.access_token ?? "");
+    const rota = await import("@/app/api/v1/emporio/received-invoices/[id]/launch/route");
+    const n18 = await importar([{ codigo: "C-M18", cfop: "1102", valor: 1000 }]);
+    const chamar = async (corpo: unknown) => {
+      const req = new Request(`http://localhost/api/v1/emporio/received-invoices/${n18.id}/launch`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo),
+      });
+      const res = await withBearer(tok, (): Promise<Response> => rota.POST(req, { params: Promise.resolve({ id: n18.id }) }));
+      return { status: res.status, corpo: (await res.json()) as Dado };
+    };
+    const corpoBom = { establishment_id: loja.id, purchased_at: "2026-12-14", received: true, items: [{ item_number: 1, destination: "mercadoria", emporio_product_id: pA }], payment: { kind: "parcelas", installments: [{ due_date: "2027-01-10", amount: 10 }] } };
+    const z1 = await chamar({ ...corpoBom, purchased_at: "14/12/2026" });
+    check("data em formato errado: 422, em português, campo purchased_at", z1.status === 422 && z1.corpo.error.field === "purchased_at" && z1.corpo.error.message === "Informe uma data válida.", j(z1));
+    const z2 = await chamar({ ...corpoBom, payment: { kind: "cartao" } });
+    check("payment.kind inválido: 422, em português, campo payment.kind", z2.status === 422 && z2.corpo.error.field === "payment.kind" && /à vista ou em parcelas/.test(z2.corpo.error.message), j(z2));
+    const z3 = await chamar({ ...corpoBom, items: [{ item_number: 1, destination: "outro" }] });
+    check("destino inválido: 422 com a frase em português", z3.status === 422 && z3.corpo.error.message === "Escolha o destino do item.", j(z3));
+    check("nenhuma recusa lançou a nota", (await gravado(n18)).pendente);
+    const z4 = await chamar(corpoBom);
+    check("o corpo certo lança (200)", z4.status === 200 && z4.corpo.data.status === "lancada" && z4.corpo.data.launched_as === "compra", j(z4).slice(0, 300));
 
     // 10 ------------------------------------------------------------------------------------------------------
     console.log("\n10. voltar a nota lançada");
