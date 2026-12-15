@@ -34,7 +34,7 @@ Branch: `emporio-onda-d-franqueado`, a partir da `main` `06d8f360`.
 
 ## Chamadas minhas (o usuário pode corrigir ao revisar o plano)
 
-- **C1. A coluna.** `EmporioSale.franchisee_credit_charged Boolean @default(true)`. A migração marca `false` nas vendas com `franchisee_credit > 0` criadas desde o deploy da Onda C (`created_at >= '2026-12-14 21:00:00+00'`). Em produção, o ensaio tem de dar exatamente as vendas 4 e 5, e nas duas a soma dos pagamentos tem de dar `net + frete`. A devolução herda a regra da venda.
+- **C1. A coluna.** `EmporioSale.franchisee_credit_charged Boolean @default(true)`. A migração marca `false` nas vendas com `franchisee_credit > 0` criadas desde o deploy da Onda C (`created_at >= '2026-12-14 21:00:00+00'`). Em produção, o ensaio tem de dar exatamente as vendas 4 e 5, e nas duas a soma dos pagamentos tem de dar `net + frete`. (Corrigido pelo ensaio de 15/12: só a venda 5 fica `false`; a 4 é anterior à Onda C e foi paga com o crédito. Ver a correção na Q505 da spec.) A devolução herda a regra da venda.
 - **C2. O orçamento.** Sem coluna. Os 58 orçamentos abertos voltam a mostrar e cobrar o total com o crédito, e a venda que nasce deles é da regra antiga.
 - **C3. O Resultado e a DRE.** O crédito das vendas da regra antiga volta a ser só informativo (repasse), como antes da Onda C. O das duas vendas da Q490 continua como despesa de comissão. O campo `commissions.franchisees` fica, somando só essas.
 - **C4. O pagamento ao franqueado na DRE** volta para `outras`, como antes da Onda C. Os R$ 20 das duas vendas da Q490 ficam como despesa de competência sem a saída correspondente em "pagas".

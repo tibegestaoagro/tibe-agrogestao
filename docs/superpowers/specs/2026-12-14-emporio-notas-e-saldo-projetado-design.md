@@ -691,6 +691,15 @@ Q490 ficam como foram feitas: em produção, duas (números 4 e 5, R$ 10 de
 crédito cada, conferido só lendo em 15/12). A regra antiga vale para as
 vendas novas; nada é regravado em produção.
 
+*Correção de 15/12, pelo ensaio da migração em produção:* é **uma** venda,
+não duas. A venda 4 foi criada em 14/12 às 18:48 UTC, antes da migração da
+Onda C (21:06 UTC), e o cliente pagou R$ 95 (itens mais o crédito): ela foi
+feita na regra antiga e fica cobrada. Só a venda 5 (15/12, paga R$ 85) fica
+na regra da Q490. A leitura de antes estava 3 horas deslocada: o driver `pg`
+desta máquina lê `timestamp without time zone` como hora local. A decisão
+não muda (cada venda fica como foi feita), e a migração, com corte em
+2026-12-14 21:00 UTC, já faz isso.
+
 **Q506 (decisão do usuário em 15/12).** A Laiza pediu a inscrição estadual
 no impresso. A do cliente já sai desde 14/12; o pedido é a **da empresa**,
 no cabeçalho, ao lado do CNPJ, quando existir. O cadastro da empresa ganha
