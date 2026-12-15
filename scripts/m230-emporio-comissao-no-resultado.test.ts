@@ -182,14 +182,32 @@ async function main() {
     // 3 linhas de R$ 60,00: 180,00 a 2,5% = 4,50.
     const vA = await vender(A, CA, itensDe(A, ["b", 3], ["b", 3], ["b", 3]), [dinheiro(180)], { seller_id: S1 });
     // Franqueado: 5 kg a R$ 10 = 50,00, crédito de 10,00 (custo da loja, o cliente paga só 50,00).
-    const vB = await vender(A, CA, itensDe(A, ["a", 5]), [dinheiro(50)], { franchisee_id: F1, franchisee_credit: 10 });
+    // A action é a da Q504 (cobra o crédito) ou a da Q490, conforme a Onda D esteja no meio: tenta os itens mais o crédito e,
+    // se recusar, só os itens. A coluna é gravada à mão logo abaixo, então o que o cliente pagou não muda a conta do Resultado.
+    const venderComCredito = async (kg: number, itensCent: number, credito: number, extra: Dado) => {
+      const r = await vender(A, CA, itensDe(A, ["a", kg]), [dinheiro(itensCent + credito)], { ...extra, franchisee_credit: credito });
+      return r.status === 201 ? r : vender(A, CA, itensDe(A, ["a", kg]), [dinheiro(itensCent)], { ...extra, franchisee_credit: credito });
+    };
+    const vB = await venderComCredito(5, 50, 10, { franchisee_id: F1 });
     // Sem vendedor: 50,00.
     const vC = await vender(A, CA, itensDe(A, ["a", 5]), [dinheiro(50)], { seller_id: null });
-    console.log(`(fixture) vendas: ${vA.status} ${vB.status} ${vC.status}`);
-    if (vA.status !== 201 || vB.status !== 201 || vC.status !== 201) throw new Error(j([vA.corpo, vB.corpo, vC.corpo]).slice(0, 600));
+    // Onda D (Q504): a venda de franqueado da regra da Q490 (crédito despesa de comissão) leva a coluna em false.
+    // A coluna não vem da API: em produção é a migração que a marca. Aqui a gravamos direto, como a migração fez.
+    if (vB.status === 201) await A.db.emporioSale.update({ where: { id: idDe(vB) }, data: { franchisee_credit_charged: false } });
+    // Venda da regra antiga (coluna em true): o cliente paga os itens mais o crédito e o crédito é só repasse, fora
+    // do Resultado e da DRE. Tenta cobrar o crédito (regra antiga); se a action ainda estiver na Q490, paga só os itens.
+    const F2 = ((await A.db.emporioFranchisee.create({ data: scoped({ name: "M230 Franqueado Antigo", phone: "11977776666" }) })) as Dado).id as string;
+    const vD = await venderComCredito(4, 40, 4, { franchisee_id: F2 });
+    if (vD.status === 201) await A.db.emporioSale.update({ where: { id: idDe(vD) }, data: { franchisee_credit_charged: true } });
+    console.log(`(fixture) vendas: ${vA.status} ${vB.status} ${vC.status} ${vD.status}`);
+    if (vA.status !== 201 || vB.status !== 201 || vC.status !== 201 || vD.status !== 201) throw new Error(j([vA.corpo, vB.corpo, vC.corpo, vD.corpo]).slice(0, 600));
     const itA = (vA.corpo.data.items ?? []) as Dado[];
     const dev = await chamar(A.tok, R.ret, "POST", `emporio/sales/${idDe(vA)}/return`, { operation_key: chave("dev"), refund_kind: "dinheiro", cash_register_id: A.reg, items: [{ sale_item_id: itA[0].id, quantity: 3 }] }, idDe(vA));
     if (dev.status !== 201) throw new Error(`devolução: ${dev.status} ${j(dev.corpo)}`);
+    // Devolve 1 kg da venda antiga (crédito 4,00 em 4 kg: 1,00 volta): herda a regra da venda, fica fora da despesa.
+    const itD = (vD.corpo.data.items ?? []) as Dado[];
+    const devD = await chamar(A.tok, R.ret, "POST", `emporio/sales/${idDe(vD)}/return`, { operation_key: chave("devD"), refund_kind: "dinheiro", cash_register_id: A.reg, items: [{ sale_item_id: itD[0].id, quantity: 1 }] }, idDe(vD));
+    if (devD.status !== 201) throw new Error(`devolução D: ${devD.status} ${j(devD.corpo)}`);
 
     // -------------------------------------------------------------------- 1
     await rodar("resultado", async () => {
@@ -203,7 +221,9 @@ async function main() {
       const semComissao = v.sales - v.cost;
       check("margin é vendas menos custo menos 13,00 (diminui 13,00 em relação ao mês sem as comissões)", Math.round((semComissao - v.margin) * 100) === 1300, `${v.sales} ${v.cost} ${v.margin}`);
       check("result também diminui 13,00 (sem outra linha no mês)", Math.round((semComissao - v.result) * 100) === 1300, `${semComissao} ${v.result}`);
-      check("franchisee_credit continua só com o extrato (paid 0 por enquanto)", v.franchisee_credit.paid === 0 && v.franchisee_credit.received === 10, j(v.franchisee_credit));
+      // Onda D (Q504): a venda antiga (coluna em true) tem 4,00 de crédito e 1,00 devolvido: é só repasse, informativo.
+      check("franchisee_credit é o informativo das vendas da regra antiga (recebido 4, devolvido 1, pago 0)", v.franchisee_credit.paid === 0 && v.franchisee_credit.received === 4 && v.franchisee_credit.returned === 1, j(v.franchisee_credit));
+      check("a venda antiga não entra na despesa: commissions.franchisees segue 10,00 (e não 13,00 nem 12,00)", v.commissions.franchisees === 10, j(v.commissions));
       const todas = await Res.resultadoDaLojaAction(A.db, A.owner, { establishment_id: "all", month: mesTxt });
       check("a visão somada traz commissions e a linha da loja também", todas.ok && todas.data.commissions.sellers === 3 && todas.data.stores?.[0]?.commissions.franchisees === 10, j(todas.ok ? todas.data.commissions : todas));
     });
@@ -230,17 +250,17 @@ async function main() {
       if (!d.ok) throw new Error(j(d));
       const pagas = d.data.lines.find((l) => l.key === "despesas_variaveis_pagas");
       const outras = d.data.lines.find((l) => l.key === "outras_saidas");
-      check("despesas variáveis pagas: 13,00", pagas?.amount === 13, String(pagas?.amount));
-      check("outras saídas: 0,00 (o pagamento não cai mais ali)", outras?.amount === 0, String(outras?.amount));
+      check("despesas variáveis pagas: 3,00 (só a comissão do vendedor, Q504)", pagas?.amount === 3, String(pagas?.amount));
+      check("outras saídas: 10,00 (o pagamento ao franqueado volta para ali, C4)", outras?.amount === 10, String(outras?.amount));
       check("nenhuma origem não mapeada", !d.data.gaps.some((g) => g.key === "origem_nao_mapeada"), j(d.data.gaps));
       const r = await Res.resultadoDaLojaAction(A.db, A.owner, { establishment_id: A.L1, month: mesTxt });
       check("pagar não conta a despesa de novo no Resultado (continua 13,00)", r.ok && r.data.variable_expenses === 13, r.ok ? String(r.data.variable_expenses) : j(r));
 
-      // A entrada do cancelamento abate a mesma linha: pagar 3,00 e cancelar no mesmo mês deixa só os 10,00 do franqueado.
+      // A entrada do cancelamento abate a mesma linha: pagar 3,00 e cancelar no mesmo mês deixa só os 10,00 do franqueado, em outras saídas.
       const { linhaDeCaixaDaOrigem } = await import("@/lib/emporio/dre");
-      check("a entrada de pagamento_comissao e de pagamento_franqueado cai em despesas_variaveis_pagas",
+      check("a entrada de pagamento_comissao cai em despesas_variaveis_pagas e a de pagamento_franqueado em outras",
         linhaDeCaixaDaOrigem("pagamento_comissao", "entrada", null).linha === "despesas_variaveis_pagas" &&
-          linhaDeCaixaDaOrigem("pagamento_franqueado", "entrada", null).linha === "despesas_variaveis_pagas");
+          linhaDeCaixaDaOrigem("pagamento_franqueado", "entrada", null).linha === "outras_entradas" && linhaDeCaixaDaOrigem("pagamento_franqueado", "saida", null).linha === "outras_saidas");
       const pagamentoId = String(pv.ok ? pv.data.payment.id : "");
       const canc = await Pagar.cancelarPagamentoDoVendedorAction(A.db, A.owner, S1, pagamentoId, { reason: "teste" });
       check("cancelar o pagamento de 3,00 ao vendedor", canc.ok, j(canc).slice(0, 300));
@@ -249,7 +269,7 @@ async function main() {
       const pagasDepois = depois.data.lines.find((l) => l.key === "despesas_variaveis_pagas");
       const entradasDepois = depois.data.lines.find((l) => l.key === "outras_entradas");
       const entradasAntes = d.data.lines.find((l) => l.key === "outras_entradas");
-      check("despesas variáveis pagas caem para 10,00 (o estorno abate a linha)", pagasDepois?.amount === 10, String(pagasDepois?.amount));
+      check("despesas variáveis pagas caem para 0,00 (o estorno abate a linha)", pagasDepois?.amount === 0, String(pagasDepois?.amount));
       check("o estorno não vira outras entradas", entradasDepois?.amount === entradasAntes?.amount, `${entradasAntes?.amount} -> ${entradasDepois?.amount}`);
       // Volta ao estado de antes para as seções seguintes.
       const repago = await Pagar.pagarVendedorAction(A.db, A.owner, S1, { operation_key: chave("pv2"), amount: 3, paid_from: paidFrom });
@@ -307,7 +327,7 @@ async function main() {
       check("a venda de franqueado não entra em por_vendedor (só 2 linhas)", r.data.por_vendedor.length === 2, j(r.data.por_vendedor));
       const f = r.data.por_franqueado.find((x) => x.franchisee_id === F1);
       check("por_franqueado: crédito 10,00, 1 venda de 50,00", f?.credit === 10 && f.sales_count === 1 && f.total === 50 && f.name === "M230 Franqueado", j(r.data.por_franqueado));
-      check("por_loja continua somando tudo (50 + 50 + 120 = 220)", r.data.por_loja.find((l) => l.establishment_id === A.L1)?.total === 220, j(r.data.por_loja.map((l) => l.total)));
+      check("por_loja continua somando tudo (50 + 50 + 120 + 30 da venda antiga já sem a devolução = 250)", r.data.por_loja.find((l) => l.establishment_id === A.L1)?.total === 250, j(r.data.por_loja.map((l) => l.total)));
       const { csvDosVendedores } = await import("@/lib/emporio/csv-estatisticas");
       const csv = csvDosVendedores(r.data).split("\r\n");
       check("o CSV tem a coluna Comissão", csv[0].replace(/^﻿/, "") === "Vendedor;Vendas;Total;Ticket médio;Comissão" && csv.some((l) => l.endsWith(";3,00")), csv.join(" | "));

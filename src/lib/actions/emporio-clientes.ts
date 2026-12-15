@@ -6,7 +6,8 @@ import { formatarNumero } from "@/lib/emporio/numeracao";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
 import { ehDataCalendario, inicioDoDiaEmSaoPaulo } from "@/lib/dia-calendario";
-import { listarFiadoAction } from "@/lib/actions/emporio-caixa";
+import { entradasAbertas, listarFiadoAction } from "@/lib/actions/emporio-caixa";
+import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
 import type { RecebimentoView } from "@/lib/actions/emporio-financeiro";
 import { lerTermo, ondeBuscaCliente, paginaValida, type ResultadoDaBusca } from "@/lib/emporio/busca-de-cadastro";
 import { clienteEscolhidoDe, type ClienteDaBusca } from "@/lib/emporio/cliente-escolhido";
@@ -299,6 +300,8 @@ export type ClienteFichaView = ClienteView & {
     em_aberto: number;
     vencido: number;
     recebido: number;
+    /** Q386: quanto do `recebido` é crédito do franqueado (vendas não canceladas da regra do crédito cobrado, líquido das devoluções). Zero sem crédito. */
+    credito_franqueado: number;
   };
   vendas: {
     id: string;
@@ -499,7 +502,7 @@ async function leituraFinanceiraDoCliente(
   db: TenantPrismaClient,
   ator: Ator,
   customerId: string,
-): Promise<{ emAbertoCent: number; vencidoCent: number; recebidoCent: number; itens: RecebimentoView[] }> {
+): Promise<{ emAbertoCent: number; vencidoCent: number; recebidoCent: number; itens: RecebimentoView[]; vendasEmAberto: Set<string> }> {
   const visiveis = await lojasDoAtor(db, ator);
   const daLoja = visiveis ? { establishment_id: { in: [...visiveis] } } : {};
   const hoje = hojeEmBrasilia();
@@ -549,7 +552,7 @@ async function leituraFinanceiraDoCliente(
     }),
     db.emporioSaleReturn.findMany({
       where: { refund_kind: "dinheiro", sale: { customer_id: customerId, ...vendaViva, ...daLoja } },
-      include: { sale: { select: { number: true, establishment_id: true, establishment: nome } } },
+      include: { sale: { select: { number: true, establishment_id: true, establishment: nome, franchisee_credit_charged: true } } },
     }),
     // Entrega 2a: o estorno de um recebimento de fiado devolve o dinheiro (saída) e abate do Recebido.
     db.cashMovement.findMany({
@@ -683,9 +686,10 @@ async function leituraFinanceiraDoCliente(
       sale_number: d.sale.number,
       establishment_id: d.sale.establishment_id,
       establishment_name: d.sale.establishment.name,
-      // O cliente recebe só o valor dos itens (Q490): é isso que sai do Recebido.
-      amount: -centavos(Number(d.amount)) / 100,
-      entry_amount: -centavos(Number(d.amount)) / 100,
+      // Venda da regra do crédito cobrado (Q504): o cliente recebe o item mais a parte do crédito do franqueado (Q379).
+      // Venda da Q490 (crédito pago pela loja): só o valor dos itens. A devolução herda a regra da venda.
+      amount: -(centavos(Number(d.amount)) + (d.sale.franchisee_credit_charged ? centavos(Number(d.franchisee_credit)) : 0)) / 100,
+      entry_amount: -(centavos(Number(d.amount)) + (d.sale.franchisee_credit_charged ? centavos(Number(d.franchisee_credit)) : 0)) / 100,
       scheduled: false,
     })),
   ];
@@ -711,7 +715,15 @@ async function leituraFinanceiraDoCliente(
     centavos(doFiado?.overdue_amount ?? 0) +
     carteira.filter((c) => c.good_for !== null && diaIso(c.good_for) < hojeIso).reduce((s, c) => s + centavos(Number(c.amount)), 0) +
     abertos.filter((b) => diaIso(b.due_on) < hojeIso).reduce((s, b) => s + centavos(Number(b.amount)), 0);
-  return { emAbertoCent, vencidoCent, recebidoCent, itens };
+  // As vendas com algo na mesma noção de "em aberto" acima: fiado com saldo, cheque em carteira, boleto
+  // aberto e recebimento agendado (Q375/Q385). Serve à Q386: o crédito do franqueado só entra no Recebido
+  // quando nada da venda está em aberto.
+  const vendasEmAberto = new Set<string>();
+  for (const e of doFiado?.entries ?? []) if (e.sale_id && e.open > 0) vendasEmAberto.add(e.sale_id);
+  for (const c of carteira) if (c.sale_id) vendasEmAberto.add(c.sale_id);
+  for (const b of abertos) vendasEmAberto.add(b.sale_id);
+  for (const i of itens) if (i.scheduled && i.sale_id) vendasEmAberto.add(i.sale_id);
+  return { emAbertoCent, vencidoCent, recebidoCent, itens, vendasEmAberto };
 }
 
 /**
@@ -819,6 +831,38 @@ export async function lerFicha(
 
   const hojeMs = hojeEmBrasilia().getTime();
   const financeiro = await leituraFinanceiraDoCliente(db, ator, id);
+  // Q386: o crédito do franqueado que está dentro do Recebido: o das vendas concluídas da regra do crédito cobrado (Q504) sem nada em aberto
+  // (fiado, boleto, cheque ou agendado), menos o que foi devolvido dessas mesmas vendas.
+  const comCredito = await db.emporioSale.findMany({ where: { ...concluidas, franchisee_credit: { gt: 0 }, franchisee_credit_charged: true }, select: { id: true, franchisee_credit: true } });
+  const semAbertoDireto = comCredito.filter((v) => !financeiro.vendasEmAberto.has(v.id));
+  // Fiado reunido num acordo: a conta da venda fica cancelada com `agreement_id`, e a dívida mora nas
+  // parcelas. A venda segue em aberto enquanto o acordo tiver parcela não quitada (o mesmo `entradasAbertas`
+  // do Em aberto da ficha).
+  const origens = semAbertoDireto.length
+    ? await db.financialEntry.findMany({
+        where: {
+          related_module: "emporio",
+          entry_type: "income",
+          category: CATEGORIA_VENDAS,
+          agreement_id: { not: null },
+          related_id: { in: semAbertoDireto.map((v) => v.id) },
+        },
+        select: { related_id: true, agreement_id: true },
+      })
+    : [];
+  const parcelasAbertas = origens.length
+    ? await entradasAbertas(db, { agreement_id: { in: [...new Set(origens.map((o) => o.agreement_id as string))] } })
+    : [];
+  const acordosAbertos = new Set(parcelasAbertas.map((p) => p.agreement_id));
+  const vendasNoAcordoAberto = new Set(origens.filter((o) => acordosAbertos.has(o.agreement_id)).map((o) => o.related_id));
+  const quitadas = semAbertoDireto.filter((v) => !vendasNoAcordoAberto.has(v.id));
+  const devolucoesDelas = quitadas.length
+    ? await db.emporioSaleReturn.aggregate({ where: { sale_id: { in: quitadas.map((v) => v.id) } }, _sum: { franchisee_credit: true } })
+    : null;
+  const creditoCent = Math.max(
+    0,
+    quitadas.reduce((s, v) => s + centavos(Number(v.franchisee_credit)), 0) - centavos(Number(devolucoesDelas?._sum.franchisee_credit ?? 0)),
+  );
   return ok({
     ...serializarCliente(c),
     resumo: {
@@ -828,6 +872,7 @@ export async function lerFicha(
       em_aberto: financeiro.emAbertoCent / 100,
       vencido: financeiro.vencidoCent / 100,
       recebido: financeiro.recebidoCent / 100,
+      credito_franqueado: creditoCent / 100,
     },
     vendas: linhas,
     orcamentos: orcamentos.map((q) => ({

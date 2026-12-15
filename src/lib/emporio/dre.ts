@@ -264,10 +264,12 @@ export function linhaDeCaixaDaOrigem(
     case "boleto_pago":
       return { linha: "recebimentos_prazo", naoMapeada: false };
     case "conferencia":
-      return { linha: outras, naoMapeada: false };
-    // Onda C: o pagamento de comissão e o de crédito do franqueado quitam uma despesa variável (competência).
-    // A entrada (estorno, cancelamento do pagamento) abate a mesma linha: pagar 100 e cancelar dá zero.
     case "pagamento_franqueado":
+      return { linha: outras, naoMapeada: false };
+    // Onda C: o pagamento de comissão quita uma despesa variável (competência). A entrada (estorno, cancelamento
+    // do pagamento) abate a mesma linha: pagar 100 e cancelar dá zero.
+    // O pagamento ao franqueado NÃO entra aqui (Q504, C4): o crédito das vendas da regra antiga é repasse, e o saldo
+    // mistura vendas das duas regras, então a saída fica em "outras", como antes da Onda C.
     case "pagamento_comissao":
       return { linha: "despesas_variaveis_pagas", naoMapeada: false };
     case "implantacao":

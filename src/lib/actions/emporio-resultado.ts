@@ -116,7 +116,7 @@ export type ResultadoDaLojaView = {
   cost: number;
   /** "Vendeu, Pagou" do mês: as regras mais as taxas de cartão. */
   variable_expenses: number;
-  /** Onda C (Q490): comissão do vendedor e crédito do franqueado do mês, já dentro de `variable_expenses`, `margin` e `result`. */
+  /** Onda C (Q490): comissão do vendedor e crédito do franqueado do mês, já dentro de `variable_expenses`, `margin` e `result`. O do franqueado soma só as vendas com `franchisee_credit_charged = false` (Q504). */
   commissions: { sellers: number; franchisees: number };
   variable_expenses_by_rule: { name: string; amount: number }[];
   card_fees: number;
@@ -130,9 +130,10 @@ export type ResultadoDaLojaView = {
   /** Frete cobrado do cliente (repasse): fora da margem, a diferença entra no resultado. */
   freight: { received: number; paid: number; difference: number };
   /**
-   * Q490: crédito de franqueado das vendas do mês (não cobrado do cliente), o devolvido e o pago aos
-   * franqueados no mês (pagamentos não cancelados da loja). `received` líquido de `returned` é despesa de
-   * comissão (entra em `commissions.franchisees` e na margem); `paid` é só informativo, não é despesa.
+   * Q504: crédito de franqueado das vendas do mês da regra do crédito cobrado (`franchisee_credit_charged = true`),
+   * o devolvido dessas vendas e o pago aos franqueados no mês (pagamentos não cancelados da loja). É só repasse,
+   * informativo: fora da margem, do `result` e da DRE. As vendas da Q490 (coluna em `false`) não entram aqui: o
+   * crédito delas é despesa de comissão, em `commissions.franchisees`.
    */
   franchisee_credit: { received: number; returned: number; paid: number };
   /** Antecipação de recebíveis (despesa financeira): subtraída de `result`, fora da margem e de `variable_expenses`. */
@@ -177,6 +178,7 @@ async function margemDaJanela(db: TenantPrismaClient, lojaId: string, j: Janela)
       net_amount: true,
       freight_amount: true,
       franchisee_credit: true,
+      franchisee_credit_charged: true,
       seller_commission: true,
       items: { select: { unit_cost: true, base_qty: true, cost_estimated: true, cost_provisional: true } },
     },
@@ -186,6 +188,8 @@ async function margemDaJanela(db: TenantPrismaClient, lojaId: string, j: Janela)
     select: {
       amount: true,
       franchisee_credit: true,
+      // A devolução herda a regra do crédito da venda dela (Q504).
+      sale: { select: { franchisee_credit_charged: true } },
       seller_commission: true,
       returned_at: true,
       items: { select: { base_qty: true, sale_item: { select: { unit_cost: true } } } },
@@ -228,12 +232,19 @@ async function margemDaJanela(db: TenantPrismaClient, lojaId: string, j: Janela)
         });
   const freteRecebidoCent = vendas.reduce((s, v) => s + centavos(decToNum(v.freight_amount) ?? 0), 0);
   const fretePagoCent = fretes.reduce((s, f) => s + centavos(decToNum(f.amount) ?? 0), 0);
-  // Q490: o crédito do franqueado não é cobrado do cliente; é despesa de comissão na data da venda (entra em
-  // `comissaoFranqueadoCent` e subtrai de `margemCent`). O pago no período é só informação: quita o extrato.
+  // Q504: nas vendas da regra do crédito cobrado (`franchisee_credit_charged = true`) o crédito é repasse: o cliente o
+  // paga e a loja o repassa, então fica fora do Resultado e da DRE e só aparece aqui, como informação. O pago no
+  // período também é só informação: quita o extrato.
   // Q379: o crédito devolvido com as devoluções do período é uma linha própria (`returned`, positivo), pela data
   // da devolução (como o faturamento); nunca um "recebido" negativo. O líquido é recebido - devolvido - pago.
-  const creditoRecebidoCent = vendas.reduce((s, v) => s + centavos(decToNum(v.franchisee_credit) ?? 0), 0);
-  const creditoDevolvidoCent = devolucoes.reduce((s, d) => s + centavos(decToNum(d.franchisee_credit) ?? 0), 0);
+  // Q490: as vendas com a coluna em `false` (as feitas enquanto o crédito era custo da loja) são a exceção: o crédito
+  // delas é despesa de comissão na data da venda (`comissaoFranqueadoCent`, que subtrai de `margemCent`).
+  const creditoRecebidoCent = vendas
+    .filter((v) => v.franchisee_credit_charged)
+    .reduce((s, v) => s + centavos(decToNum(v.franchisee_credit) ?? 0), 0);
+  const creditoDevolvidoCent = devolucoes
+    .filter((d) => d.sale.franchisee_credit_charged)
+    .reduce((s, d) => s + centavos(decToNum(d.franchisee_credit) ?? 0), 0);
   const pagamentosDeCredito = await db.emporioFranchiseePayment.findMany({
     where: { establishment_id: lojaId, canceled_at: null, paid_at: { gte: j.de, lt: j.ate } },
     select: { amount: true },
@@ -268,12 +279,14 @@ async function margemDaJanela(db: TenantPrismaClient, lojaId: string, j: Janela)
   const taxasCent = taxas.reduce((s, t) => s + centavos(decToNum(t.amount) ?? 0), 0);
   const vendeuPagouCent = regrasCent + taxasCent;
 
-  // Onda C (Q490): a comissão do vendedor e o crédito do franqueado são despesa na data da venda; a devolução
-  // tira a parte devolvida, na data da devolução. O pagamento depois só quita o extrato.
+  // Onda C (Q490): a comissão do vendedor é despesa na data da venda; a devolução tira a parte devolvida, na data da
+  // devolução. O pagamento depois só quita o extrato. O crédito do franqueado só é despesa nas vendas da Q490 (acima).
   const comissaoVendedorCent =
     vendas.reduce((s, v) => s + centavos(decToNum(v.seller_commission) ?? 0), 0) -
     devolucoes.reduce((s, d) => s + centavos(decToNum(d.seller_commission) ?? 0), 0);
-  const comissaoFranqueadoCent = creditoRecebidoCent - creditoDevolvidoCent;
+  const comissaoFranqueadoCent =
+    vendas.filter((v) => !v.franchisee_credit_charged).reduce((s, v) => s + centavos(decToNum(v.franchisee_credit) ?? 0), 0) -
+    devolucoes.filter((d) => !d.sale.franchisee_credit_charged).reduce((s, d) => s + centavos(decToNum(d.franchisee_credit) ?? 0), 0);
 
   return {
     vendas,
@@ -310,7 +323,7 @@ export type ApuracaoDaLoja = {
   vendeuPagouCent: number;
   /** Onda C: comissão do vendedor do mês (vendas menos devoluções). Opcional: retrato antigo vale 0. `margemCent` já a subtrai. */
   comissaoVendedorCent?: number;
-  /** Onda C: crédito do franqueado do mês, como despesa de comissão. Opcional: retrato antigo vale 0. */
+  /** Onda C: crédito do franqueado do mês nas vendas da Q490, como despesa de comissão. Opcional: retrato antigo vale 0. */
   comissaoFranqueadoCent?: number;
   margemCent: number;
   freteRecebidoCent: number;
