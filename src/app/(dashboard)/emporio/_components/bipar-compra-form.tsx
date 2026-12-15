@@ -1,0 +1,146 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Field } from "@/components/ui/field";
+import { FormSheet } from "@/components/ui/form-sheet";
+import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
+import { useAviso } from "@/components/ui/toast";
+import { apiGet, apiPost } from "@/lib/client-api";
+import { BIPAR_CHAVE_VAZIA, BIPAR_DICA_DA_CHAVE } from "../compras/notas/_components/notas-textos";
+
+const ORDEM = ["chave"] as const;
+
+type Achada = {
+  nota: { id: string; numero: string | number; serie: string | number; emitida_em: string };
+  compra: {
+    id: string;
+    establishment_name: string;
+    supplier_name: string | null;
+    status: "pendente" | "recebida" | "cancelada";
+    received_at: string | null;
+  };
+};
+
+const DATA = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" });
+
+/** Bipar a chave do DANFE na loja: achar a compra da nota e, se estiver pendente, receber. */
+export function BiparCompraForm() {
+  const router = useRouter();
+  const aviso = useAviso();
+  const err = useErrosDeFormulario(ORDEM, "bipar-compra");
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [recebendo, setRecebendo] = useState(false);
+  const [chave, setChave] = useState("");
+  const [achada, setAchada] = useState<Achada | null>(null);
+
+  function limpar() {
+    err.limparTudo();
+    setChave("");
+    setAchada(null);
+  }
+
+  async function procurar() {
+    setAchada(null);
+    if (!chave.trim()) {
+      err.setGlobal(null);
+      err.reprovar({ chave: BIPAR_CHAVE_VAZIA });
+      return;
+    }
+    err.limparTudo();
+    setLoading(true);
+    const res = await apiGet<Achada>(`/api/v1/emporio/purchases/by-invoice-key/${encodeURIComponent(chave.trim())}`);
+    setLoading(false);
+    if (!res.ok) {
+      err.doServidor(res);
+      return;
+    }
+    setAchada(res.data);
+  }
+
+  async function receber() {
+    if (!achada) return;
+    err.setGlobal(null);
+    setRecebendo(true);
+    const res = await apiPost(`/api/v1/emporio/purchases/${achada.compra.id}/receive`, {});
+    setRecebendo(false);
+    if (!res.ok) {
+      err.setGlobal(res.message);
+      return;
+    }
+    aviso.sucesso("Compra recebida: o estoque foi atualizado.");
+    setOpen(false);
+    limpar();
+    router.refresh();
+  }
+
+  const compra = achada?.compra;
+
+  return (
+    <FormSheet
+      trigger={
+        <Button size="sm" variant="outline">
+          Bipar nota
+        </Button>
+      }
+      title="Bipar a nota que chegou"
+      description="Bipe o código de barras do DANFE, ou digite a chave de acesso, para achar a compra e receber."
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) limpar();
+      }}
+      onSubmit={procurar}
+      submitLabel="Procurar"
+      submitPendingLabel="Procurando..."
+      pending={loading}
+      error={err.global}
+      focarCampoId={err.focarCampoId}
+      tentativa={err.tentativa}
+    >
+      <Field label="Chave de acesso" required id={err.idDe("chave")} error={err.erros.chave} hint={BIPAR_DICA_DA_CHAVE}>
+        {({ id, ...aria }) => (
+          <Input
+            id={id}
+            {...aria}
+            value={chave}
+            autoFocus
+            autoComplete="off"
+            inputMode="text"
+            onChange={(e) => {
+              setChave(e.target.value);
+              setAchada(null);
+              err.limparCampo("chave");
+            }}
+          />
+        )}
+      </Field>
+      {achada && compra && (
+        <div className="space-y-2 rounded-lg bg-superficie-afundada px-4 py-3 text-sm">
+          <p className="font-medium text-texto">{compra.supplier_name ?? "Fornecedor não informado"}</p>
+          <p className="text-texto-secundario">
+            Nota nº {achada.nota.numero} série {achada.nota.serie}
+          </p>
+          <p className="text-texto-secundario">{compra.establishment_name}</p>
+          {compra.status === "pendente" && (
+            <>
+              <p className="text-texto-secundario">Situação: pendente</p>
+              <Button type="button" size="sm" onClick={receber} disabled={recebendo}>
+                {recebendo ? "Recebendo..." : "Receber agora"}
+              </Button>
+            </>
+          )}
+          {compra.status === "recebida" && (
+            <p className="text-texto-secundario">
+              Recebida em {compra.received_at ? DATA.format(new Date(compra.received_at)) : "data não registrada"}.
+            </p>
+          )}
+          {compra.status === "cancelada" && <p className="text-texto-secundario">Esta compra foi cancelada.</p>}
+        </div>
+      )}
+    </FormSheet>
+  );
+}

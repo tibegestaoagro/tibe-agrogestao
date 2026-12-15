@@ -18,6 +18,7 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { CabecalhoDaTela } from "../_components/cabecalho-da-tela";
+import { BiparCompraForm } from "../_components/bipar-compra-form";
 import { CompraForm } from "../_components/compra-form";
 import { ReceberCompraBotao, CancelarCompraForm } from "../_components/compra-acoes";
 import { ComprasFiltro } from "../_components/compras-filtro";
@@ -121,6 +122,7 @@ export default async function ComprasPage({
                 <Link href="/emporio/compras/notas">Notas recebidas</Link>
               </Button>
             )}
+            {podeEscrever && <BiparCompraForm />}
             {lojasDoLancamento.length > 0 && (
               <CompraForm key={loja} lojas={lojasDoLancamento} produtos={produtosForm} lojaInicial={loja} abrirAoEntrar={params.nova === "1"} />
             )}

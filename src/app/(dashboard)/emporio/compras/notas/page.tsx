@@ -20,6 +20,7 @@ import {
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
 import { Paginacao } from "../../_components/paginacao";
 import { lerPaginacaoDaUrl } from "../../_components/paginacao-opcoes";
+import { BiparNotaForm } from "./_components/bipar-nota-form";
 import { ImportarNotaForm } from "./_components/importar-nota-form";
 import { NotasFiltro } from "./_components/notas-filtro";
 import { enderecoDasNotas } from "./_components/notas-url";
@@ -77,7 +78,12 @@ export default async function NotasRecebidasPage({ searchParams }: { searchParam
         titulo="Notas recebidas"
         caminho={[{ rotulo: "Compras", href: "/emporio/compras" }]}
         ajuda="As notas fiscais (NF-e) dos fornecedores, trazidas pelo XML. A nota entra como pendente e não cria nada até ser lançada como compra ou despesa."
-        acoes={<ImportarNotaForm />}
+        acoes={
+          <div className="flex flex-wrap items-center gap-2">
+            <BiparNotaForm />
+            <ImportarNotaForm />
+          </div>
+        }
       >
         {AVISO_DO_CANCELAMENTO}
       </CabecalhoDaTela>
