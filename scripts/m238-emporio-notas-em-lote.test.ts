@@ -12,6 +12,7 @@ import {
   type LinhaDoLote,
   type SituacaoDoArquivo,
 } from "../src/app/(dashboard)/emporio/compras/notas/_components/lote";
+import { PARTES_DO_EMPORIO, partesQueBatem } from "../src/app/(dashboard)/manual/_conteudo/indice";
 
 let falhas = 0;
 function check(nome: string, cond: boolean, detalhe?: string) {
@@ -94,6 +95,12 @@ async function main() {
   check("para depois do índice 0 e devolve 1", b.chamadas.join(",") === "0" && b.devolvido === 1, `${b.chamadas.join(",")} / ${b.devolvido}`);
   const c = await rodar(3, () => false, 1);
   check("exceção no 1 não impede o 2", c.chamadas.join(",") === "0,1,2" && c.devolvido === 3, `${c.chamadas.join(",")} / ${c.devolvido}`);
+
+  console.log("busca do Manual");
+  for (const termo of ["lote", "vários XML"]) {
+    const s = partesQueBatem(termo, PARTES_DO_EMPORIO).map((p) => p.slug);
+    check(`"${termo}" traz notas-recebidas`, s.includes("notas-recebidas"), s.join(","));
+  }
 
   console.log(falhas === 0 ? "\n✅ M238 verde" : `\n❌ M238: ${falhas} falha(s)`);
   process.exit(falhas === 0 ? 0 : 1);

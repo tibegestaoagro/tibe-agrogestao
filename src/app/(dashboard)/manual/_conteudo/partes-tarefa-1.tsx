@@ -476,14 +476,18 @@ export function ParteDeNotasRecebidas() {
         paraQueServe="Trazer para o Tibé a nota fiscal (NF-e) que o fornecedor mandou, sem digitar nada. Quem importa e lança é o Dono, o Gerente geral ou o Financeiro."
         passos={[
           <>Abra <strong>Meu Empório</strong> e, no grupo <strong>Estoque</strong>, clique em <strong>Notas recebidas</strong>. Também dá para chegar por <strong>Compras</strong>, no botão <strong>Notas recebidas</strong>.</>,
-          <>Clique em <strong>Importar XML</strong>, escolha o arquivo no campo <strong>Arquivo XML da nota</strong> (um .xml de até 1 MB) e clique em <strong>Importar</strong>.</>,
-          "A nota abre na tela dela, como pendente. Nada foi criado ainda: nem compra, nem estoque, nem conta a pagar.",
+          <>Clique em <strong>Importar XML</strong>, escolha o arquivo no campo <strong>Arquivo XML da nota</strong> (um .xml de até 1 MB) e clique em <strong>Importar</strong>. Dá para escolher vários arquivos de uma vez (até 100): com vários, o painel mostra o andamento e uma lista com o que aconteceu com cada um, sem abrir nota nenhuma. Lançar continua sendo nota por nota.</>,
+          "Com um arquivo só, a nota abre na tela dela, como pendente. Nada foi criado ainda: nem compra, nem estoque, nem conta a pagar.",
           "Confira o fornecedor, a empresa, os itens e os totais. O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e.",
         ]}
         problemas={[
           {
             quando: "O Tibé recusou: “o XML não traz a assinatura original do fornecedor”",
-            fazer: "Sites que mostram a nota, como o FSist, guardam uma cópia refeita, sem a assinatura do fornecedor. O melhor caminho é pedir o XML ao fornecedor. Se você confia no arquivo, clique em Aceitar mesmo assim e confirme. A nota fica marcada como assinatura não oficial, e o Histórico guarda quem aceitou.",
+            fazer: "Sites que mostram a nota, como o FSist, guardam uma cópia refeita, sem a assinatura do fornecedor. O melhor caminho é pedir o XML ao fornecedor. Se você confia no arquivo, clique em Aceitar mesmo assim e confirme. A nota fica marcada como assinatura não oficial, e o Histórico guarda quem aceitou. Com vários arquivos, o botão Aceitar as N não oficiais aceita todos de uma vez, depois de você confirmar a lista; cada nota fica marcada e o Histórico guarda quem aceitou.",
+          },
+          {
+            quando: "Parei a importação no meio, ou fechei a página",
+            fazer: "As notas que já entraram ficam em Notas recebidas. Escolha de novo os arquivos que faltaram (os que já entraram voltam como “Já estava no Tibé”).",
           },
           {
             quando: "“Esta nota já foi recebida”",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -11,26 +11,81 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
+import {
+  MAXIMO_EM_BYTES,
+  aceitaveis,
+  enviarEmSequencia,
+  linhaDaResposta,
+  recusaDoLote,
+  recusaLocal,
+  resumoDoLote,
+  type LinhaDoLote,
+  type SituacaoDoArquivo,
+} from "./lote";
 
 const ORDEM = ["file"] as const;
 
-/** O tamanho que o servidor aceita (1 MB). Conferir aqui evita ler e mandar o que ele vai recusar. */
-const MAXIMO_EM_BYTES = 1024 * 1024;
+const ETIQUETAS: Record<SituacaoDoArquivo, { texto: string; classe: string }> = {
+  importada: { texto: "Importada", classe: "bg-sucesso-suave text-sucesso-tinta" },
+  repetida: { texto: "Já estava no Tibé", classe: "bg-info-suave text-info-tinta" },
+  nao_oficial: { texto: "Assinatura não oficial", classe: "bg-atencao-suave text-atencao-tinta" },
+  recusada: { texto: "Recusada", classe: "bg-perigo-suave text-perigo-tinta" },
+  nao_enviada: { texto: "Não enviada", classe: "bg-superficie-afundada text-texto-secundario" },
+  esperando: { texto: "Esperando", classe: "bg-superficie-afundada text-texto-secundario" },
+};
 
-/** Importar o XML de uma NF-e recebida: escolher o arquivo, enviar o texto e ir para a nota. */
+const FALHA_INESPERADA = "Não foi possível enviar este arquivo.";
+const FALHA_DE_LEITURA = "Não foi possível ler este arquivo como XML.";
+
+type Fase = "ocioso" | "enviando" | "aceitando";
+
+/** Importar o XML de uma NF-e recebida: um arquivo abre a nota; vários entram em lote, com a lista do que aconteceu. */
 export function ImportarNotaForm() {
   const router = useRouter();
   const aviso = useAviso();
   const err = useErrosDeFormulario(ORDEM, "importar-nota");
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [arquivo, setArquivo] = useState<File | null>(null);
+  const [arquivos, setArquivos] = useState<File[]>([]);
   const [repetidaId, setRepetidaId] = useState<string | null>(null);
 
   /** O servidor recusou por assinatura não oficial e disse que quem importa pode aceitar mesmo assim. */
   const [podeAceitar, setPodeAceitar] = useState(false);
 
+  // Modo lote
+  const [fase, setFase] = useState<Fase>("ocioso");
+  const [linhas, setLinhas] = useState<LinhaDoLote[]>([]);
+  const [andamento, setAndamento] = useState("");
+  const [chaveDoCampo, setChaveDoCampo] = useState(0);
+  const linhasRef = useRef<LinhaDoLote[]>([]);
+  const arquivosDoLoteRef = useRef<File[]>([]);
+  const pararRef = useRef(false);
+
+  const ocupado = fase !== "ocioso";
+
+  useEffect(() => {
+    if (!ocupado) return;
+    const avisar = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", avisar);
+    return () => window.removeEventListener("beforeunload", avisar);
+  }, [ocupado]);
+
+  function trocarLinhas(novas: LinhaDoLote[]) {
+    linhasRef.current = novas;
+    setLinhas(novas);
+  }
+
+  function trocarLinha(i: number, linha: LinhaDoLote) {
+    const copia = [...linhasRef.current];
+    copia[i] = linha;
+    trocarLinhas(copia);
+  }
+
   async function enviar(aceitar: boolean) {
+    const arquivo = arquivos[0] ?? null;
     setRepetidaId(null);
     if (!arquivo) {
       err.setGlobal(null);
@@ -55,7 +110,7 @@ export function ImportarNotaForm() {
     } catch {
       setLoading(false);
       err.setGlobal(null);
-      err.reprovar({ file: "Não foi possível ler este arquivo como XML." });
+      err.reprovar({ file: FALHA_DE_LEITURA });
       return;
     }
     const res = await apiPost<{ id: string }>("/api/v1/emporio/received-invoices", {
@@ -75,12 +130,98 @@ export function ImportarNotaForm() {
     setPodeAceitar(false);
     aviso.sucesso("Nota importada.");
     setOpen(false);
-    setArquivo(null);
+    setArquivos([]);
     router.push(`/emporio/compras/notas/${res.data.id}`);
     router.refresh();
   }
 
-  const submit = () => enviar(false);
+  /** Lê o arquivo e o manda ao servidor; qualquer falha vira a linha recusada daquele arquivo, nunca uma exceção. */
+  async function enviarArquivo(i: number, aceitar: boolean) {
+    const arquivo = arquivosDoLoteRef.current[i];
+    try {
+      let conteudo: string;
+      try {
+        conteudo = await arquivo.text();
+      } catch {
+        trocarLinha(i, { nome: arquivo.name, situacao: "recusada", mensagem: FALHA_DE_LEITURA });
+        return;
+      }
+      const res = await apiPost<{ id: string }>("/api/v1/emporio/received-invoices", {
+        file_name: arquivo.name,
+        content: conteudo,
+        ...(aceitar ? { aceitar_assinatura_nao_oficial: true } : {}),
+      });
+      trocarLinha(i, linhaDaResposta(arquivo.name, res));
+    } catch {
+      trocarLinha(i, { nome: arquivo.name, situacao: "recusada", mensagem: FALHA_INESPERADA });
+    }
+  }
+
+  function terminarLote() {
+    setFase("ocioso");
+    setAndamento("");
+    router.refresh();
+  }
+
+  async function enviarLote() {
+    const recusa = recusaDoLote(arquivos.length);
+    if (recusa) {
+      err.setGlobal(null);
+      err.reprovar({ file: recusa });
+      return;
+    }
+    err.limparTudo();
+    setRepetidaId(null);
+    setPodeAceitar(false);
+    const lista = arquivos;
+    arquivosDoLoteRef.current = lista;
+    trocarLinhas(
+      lista.map((a): LinhaDoLote => {
+        const motivo = recusaLocal(a);
+        return motivo ? { nome: a.name, situacao: "recusada", mensagem: motivo } : { nome: a.name, situacao: "esperando" };
+      }),
+    );
+    const indices = linhasRef.current.flatMap((l, i) => (l.situacao === "esperando" ? [i] : []));
+    pararRef.current = false;
+    setFase("enviando");
+    setAndamento(`Importando 1 de ${indices.length}`);
+    // O campo volta a vazio: o resultado fica na lista, e escolher de novo começa outro lote.
+    setArquivos([]);
+    setChaveDoCampo((c) => c + 1);
+    await enviarEmSequencia(
+      indices.length,
+      async (k) => {
+        setAndamento(`Importando ${k + 1} de ${indices.length}`);
+        await enviarArquivo(indices[k], false);
+      },
+      () => pararRef.current,
+    );
+    trocarLinhas(linhasRef.current.map((l) => (l.situacao === "esperando" ? { ...l, situacao: "nao_enviada" } : l)));
+    terminarLote();
+  }
+
+  async function aceitarAsNaoOficiais() {
+    const indices = aceitaveis(linhasRef.current);
+    if (indices.length === 0) return;
+    pararRef.current = false;
+    setFase("aceitando");
+    setAndamento(`Aceitando 1 de ${indices.length}`);
+    await enviarEmSequencia(
+      indices.length,
+      async (k) => {
+        setAndamento(`Aceitando ${k + 1} de ${indices.length}`);
+        await enviarArquivo(indices[k], true);
+      },
+      () => pararRef.current,
+    );
+    terminarLote();
+  }
+
+  const submit = () => (arquivos.length >= 2 ? enviarLote() : enviar(false));
+
+  const quaisAceitar = aceitaveis(linhas);
+  const nomesParaAceitar = quaisAceitar.map((i) => linhas[i].nome);
+  const rotuloAceitar = `Aceitar as ${quaisAceitar.length} não oficiais`;
 
   return (
     <FormSheet
@@ -89,18 +230,22 @@ export function ImportarNotaForm() {
       description="O XML da NF-e como veio do fornecedor. O Tibé guarda a nota como pendente e não cria compra, estoque nem conta a pagar."
       open={open}
       onOpenChange={(o) => {
+        if (!o && ocupado) return;
         setOpen(o);
         if (!o) {
           err.limparTudo();
-          setArquivo(null);
+          setArquivos([]);
+          setChaveDoCampo((c) => c + 1);
           setRepetidaId(null);
           setPodeAceitar(false);
+          trocarLinhas([]);
+          setAndamento("");
         }
       }}
       onSubmit={submit}
       submitLabel="Importar"
       submitPendingLabel="Importando..."
-      pending={loading}
+      pending={loading || ocupado}
       error={err.global}
       focarCampoId={err.focarCampoId}
       tentativa={err.tentativa}
@@ -110,16 +255,19 @@ export function ImportarNotaForm() {
         required
         id={err.idDe("file")}
         error={err.erros.file}
-        hint="Arquivo .xml de até 1 MB, com a autorização da Receita (o XML da NF-e autorizada)."
+        hint="Um ou vários arquivos .xml (até 100 por vez), de até 1 MB cada, com a autorização da Receita."
       >
         {({ id, ...aria }) => (
           <Input
+            key={chaveDoCampo}
             id={id}
             {...aria}
             type="file"
+            multiple
             accept=".xml,text/xml,application/xml"
+            disabled={ocupado}
             onChange={(e) => {
-              setArquivo(e.target.files?.[0] ?? null);
+              setArquivos(Array.from(e.target.files ?? []));
               setRepetidaId(null);
               setPodeAceitar(false);
               err.limparCampo("file");
@@ -150,6 +298,75 @@ export function ImportarNotaForm() {
             Abrir a nota
           </Link>
         </p>
+      )}
+      {(ocupado || linhas.length > 0) && (
+        <div className="space-y-3">
+          <p aria-live="polite" className="text-sm font-medium text-texto">
+            {ocupado ? andamento : ""}
+          </p>
+          {fase === "enviando" && (
+            <p className="text-sm text-texto-secundario">
+              Não feche este painel até terminar. As notas já enviadas ficam no Tibé.
+            </p>
+          )}
+          {ocupado && (
+            <Button type="button" variant="outline" size="sm" onClick={() => (pararRef.current = true)}>
+              Parar
+            </Button>
+          )}
+          {!ocupado && linhas.length > 0 && <p className="text-sm text-texto-secundario">{resumoDoLote(linhas)}</p>}
+          {!ocupado && quaisAceitar.length > 0 && (
+            <div className="space-y-2 rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">
+              <p>
+                Se você confia nestes arquivos, pode aceitar todos de uma vez. Cada nota fica marcada como assinatura
+                não oficial.
+              </p>
+              <ConfirmDialog
+                gatilho={
+                  <Button type="button" variant="outline" size="sm">
+                    {rotuloAceitar}
+                  </Button>
+                }
+                titulo="Aceitar as notas com assinatura não oficial?"
+                descricao={`Arquivos: ${nomesParaAceitar.join(", ")}. Cada nota fica marcada como “assinatura não oficial” na lista e no detalhe, e o Histórico guarda que foi você quem aceitou. O Tibé continua conferindo a chave, os valores e o destinatário.`}
+                rotuloConfirmar={rotuloAceitar}
+                destrutivo={false}
+                aoConfirmar={() => {
+                  // Sem esperar: o diálogo fecha na hora e o botão Parar do painel fica ao alcance.
+                  void aceitarAsNaoOficiais();
+                }}
+              />
+            </div>
+          )}
+          <ul data-lote="resultado" className="space-y-2">
+            {linhas.map((linha, i) => {
+              const etiqueta = ETIQUETAS[linha.situacao];
+              return (
+                <li
+                  key={`${i}-${linha.nome}`}
+                  data-situacao={linha.situacao}
+                  className="space-y-1 rounded-lg border border-borda px-3 py-2 text-sm"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="break-all font-medium text-texto">{linha.nome}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${etiqueta.classe}`}>{etiqueta.texto}</span>
+                  </div>
+                  {linha.mensagem && linha.situacao !== "repetida" && (
+                    <p className="text-texto-secundario">{linha.mensagem}</p>
+                  )}
+                  {(linha.situacao === "importada" || linha.situacao === "repetida") && linha.notaId && (
+                    <Link
+                      href={`/emporio/compras/notas/${linha.notaId}`}
+                      className="font-medium text-texto-marca hover:underline"
+                    >
+                      Abrir a nota
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </FormSheet>
   );
