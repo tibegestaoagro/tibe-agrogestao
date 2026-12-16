@@ -13,9 +13,11 @@ import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
 import {
   MAXIMO_EM_BYTES,
+  FALHA_DE_REDE,
   aceitaveis,
   enviarEmSequencia,
   linhaDaResposta,
+  motivoDaInterrupcao,
   recusaDoLote,
   recusaLocal,
   resumoDoLote,
@@ -60,6 +62,10 @@ export function ImportarNotaForm() {
   const linhasRef = useRef<LinhaDoLote[]>([]);
   const arquivosDoLoteRef = useRef<File[]>([]);
   const pararRef = useRef(false);
+  const codigosRef = useRef<string[]>([]);
+  const interrupcaoRef = useRef<string | null>(null);
+  /** O anúncio de fim de envio, só para leitor de tela. */
+  const [fim, setFim] = useState("");
 
   const ocupado = fase !== "ocioso";
 
@@ -86,14 +92,16 @@ export function ImportarNotaForm() {
 
   async function enviar(aceitar: boolean) {
     const arquivo = arquivos[0] ?? null;
-    setRepetidaId(null);
-    trocarLinhas([]);
-    setAndamento("");
     if (!arquivo) {
+      // Sem arquivo não há envio novo: a lista do lote anterior fica.
       err.setGlobal(null);
       err.reprovar({ file: "Escolha o arquivo XML da nota." });
       return;
     }
+    setRepetidaId(null);
+    trocarLinhas([]);
+    setAndamento("");
+    setFim("");
     if (!arquivo.name.toLowerCase().endsWith(".xml")) {
       err.setGlobal(null);
       err.reprovar({ file: "Envie um arquivo .xml." });
@@ -137,8 +145,11 @@ export function ImportarNotaForm() {
     router.refresh();
   }
 
-  /** Lê o arquivo e o manda ao servidor; qualquer falha vira a linha recusada daquele arquivo, nunca uma exceção. */
-  async function enviarArquivo(i: number, aceitar: boolean) {
+  /**
+   * Lê o arquivo e o manda ao servidor; qualquer falha vira a linha recusada daquele arquivo, nunca uma exceção.
+   * Devolve o código do envio ("OK", o `code` da recusa ou FALHA_DE_REDE) para decidir se o lote segue.
+   */
+  async function enviarArquivo(i: number, aceitar: boolean): Promise<string> {
     const arquivo = arquivosDoLoteRef.current[i];
     try {
       let conteudo: string;
@@ -146,7 +157,7 @@ export function ImportarNotaForm() {
         conteudo = await arquivo.text();
       } catch {
         trocarLinha(i, { nome: arquivo.name, situacao: "recusada", mensagem: FALHA_DE_LEITURA });
-        return;
+        return "FALHA_DE_LEITURA";
       }
       const res = await apiPost<{ id: string }>("/api/v1/emporio/received-invoices", {
         file_name: arquivo.name,
@@ -154,14 +165,28 @@ export function ImportarNotaForm() {
         ...(aceitar ? { aceitar_assinatura_nao_oficial: true } : {}),
       });
       trocarLinha(i, linhaDaResposta(arquivo.name, res));
+      return res.ok ? "OK" : res.code;
     } catch {
       trocarLinha(i, { nome: arquivo.name, situacao: "recusada", mensagem: FALHA_INESPERADA });
+      return FALHA_DE_REDE;
     }
   }
 
-  function terminarLote() {
+  /** Registra o código do envio e, se a sessão caiu ou a rede sumiu, para o lote como o botão Parar. */
+  function registrarEnvio(codigo: string) {
+    codigosRef.current.push(codigo);
+    const motivo = motivoDaInterrupcao(codigosRef.current);
+    if (motivo) {
+      interrupcaoRef.current = motivo;
+      pararRef.current = true;
+    }
+  }
+
+  function terminarLote(anuncio: string) {
     setFase("ocioso");
     setAndamento("");
+    setFim(`${anuncio}: ${resumoDoLote(linhasRef.current)}`);
+    if (interrupcaoRef.current) err.setGlobal(interrupcaoRef.current);
     router.refresh();
   }
 
@@ -190,35 +215,42 @@ export function ImportarNotaForm() {
     // Tudo recusado na tela: não há o que enviar, só a lista.
     if (indices.length === 0) return;
     pararRef.current = false;
+    codigosRef.current = [];
+    interrupcaoRef.current = null;
+    setFim("");
     setFase("enviando");
     setAndamento(`Importando 1 de ${indices.length}`);
     await enviarEmSequencia(
       indices.length,
       async (k) => {
         setAndamento(`Importando ${k + 1} de ${indices.length}`);
-        await enviarArquivo(indices[k], false);
+        registrarEnvio(await enviarArquivo(indices[k], false));
       },
       () => pararRef.current,
     );
     trocarLinhas(linhasRef.current.map((l) => (l.situacao === "esperando" ? { ...l, situacao: "nao_enviada" } : l)));
-    terminarLote();
+    terminarLote("Importação terminada");
   }
 
   async function aceitarAsNaoOficiais() {
     const indices = aceitaveis(linhasRef.current);
     if (indices.length === 0) return;
     pararRef.current = false;
+    codigosRef.current = [];
+    interrupcaoRef.current = null;
+    err.setGlobal(null);
+    setFim("");
     setFase("aceitando");
     setAndamento(`Aceitando 1 de ${indices.length}`);
     await enviarEmSequencia(
       indices.length,
       async (k) => {
         setAndamento(`Aceitando ${k + 1} de ${indices.length}`);
-        await enviarArquivo(indices[k], true);
+        registrarEnvio(await enviarArquivo(indices[k], true));
       },
       () => pararRef.current,
     );
-    terminarLote();
+    terminarLote("Aceite terminado");
   }
 
   const submit = () => (arquivos.length >= 2 ? enviarLote() : enviar(false));
@@ -244,6 +276,7 @@ export function ImportarNotaForm() {
           setPodeAceitar(false);
           trocarLinhas([]);
           setAndamento("");
+          setFim("");
         }
       }}
       onSubmit={submit}
@@ -274,6 +307,7 @@ export function ImportarNotaForm() {
               setArquivos(Array.from(e.target.files ?? []));
               trocarLinhas([]);
               setAndamento("");
+              setFim("");
               setRepetidaId(null);
               setPodeAceitar(false);
               err.limparCampo("file");
@@ -305,8 +339,8 @@ export function ImportarNotaForm() {
           </Link>
         </p>
       )}
-      <p aria-live="polite" className="text-sm font-medium text-texto empty:sr-only">
-        {ocupado ? andamento : ""}
+      <p aria-live="polite" className={ocupado ? "text-sm font-medium text-texto empty:sr-only" : "sr-only"}>
+        {ocupado ? andamento : fim}
       </p>
       {(ocupado || linhas.length > 0) && (
         <div className="space-y-3">

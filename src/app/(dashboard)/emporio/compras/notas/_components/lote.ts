@@ -65,6 +65,20 @@ export function resumoDoLote(linhas: LinhaDoLote[]): string {
   return partes.join(", ");
 }
 
+/** O código que a linha recebe quando o envio lança (rede caída), para `motivoDaInterrupcao`. */
+export const FALHA_DE_REDE = "FALHA_DE_REDE";
+
+/** Por que parar o lote, dados os códigos dos envios feitos até agora, na ordem; null para seguir. */
+export function motivoDaInterrupcao(codigos: string[]): string | null {
+  if (codigos[codigos.length - 1] === "UNAUTHORIZED") {
+    return "Sua sessão expirou. Entre de novo e envie os arquivos que ficaram como Não enviada.";
+  }
+  if (codigos.length >= 3 && codigos.slice(-3).every((c) => c === FALHA_DE_REDE)) {
+    return "Sem conexão com o Tibé. Confira a internet e envie de novo os arquivos que ficaram como Não enviada.";
+  }
+  return null;
+}
+
 export async function enviarEmSequencia(
   total: number,
   enviarUm: (i: number) => Promise<void>,

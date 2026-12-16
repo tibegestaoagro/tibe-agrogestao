@@ -4,8 +4,10 @@
  */
 import {
   aceitaveis,
+  FALHA_DE_REDE,
   enviarEmSequencia,
   linhaDaResposta,
+  motivoDaInterrupcao,
   recusaDoLote,
   recusaLocal,
   resumoDoLote,
@@ -68,6 +70,18 @@ async function main() {
   check("singular e sem esperando", r2 === "1 importada, 1 não enviada", r2);
   const r3 = resumoDoLote([l("repetida"), ...varias("nao_enviada", 2)]);
   check("1 já estava / 2 não enviadas", r3 === "1 já estava no Tibé, 2 não enviadas", r3);
+
+  console.log("motivoDaInterrupcao");
+  const SESSAO = "Sua sessão expirou. Entre de novo e envie os arquivos que ficaram como Não enviada.";
+  const REDE = "Sem conexão com o Tibé. Confira a internet e envie de novo os arquivos que ficaram como Não enviada.";
+  check("sessão expirada no último envio para", motivoDaInterrupcao(["OK", "UNAUTHORIZED"]) === SESSAO);
+  check("três falhas de rede seguidas param", motivoDaInterrupcao([FALHA_DE_REDE, FALHA_DE_REDE, FALHA_DE_REDE]) === REDE);
+  check("duas falhas de rede seguidas seguem", motivoDaInterrupcao([FALHA_DE_REDE, FALHA_DE_REDE]) === null);
+  check(
+    "falha de rede intercalada com sucesso segue",
+    motivoDaInterrupcao([FALHA_DE_REDE, "OK", FALHA_DE_REDE, FALHA_DE_REDE]) === null,
+  );
+  check("nenhum envio ainda segue", motivoDaInterrupcao([]) === null);
 
   console.log("enviarEmSequencia");
   async function rodar(total: number, deveParar: (chamadas: number[]) => boolean, lancaEm?: number) {

@@ -195,6 +195,12 @@ confere("9 POST saíram, nao 10 (o PDF nao foi enviado)", len(P) == 9 and "danfe
 confere("os POST sairam na ordem escolhida (um por vez)", P == [n for n in ORDEM_LOTE if n != "danfe.pdf"], P)
 confere("o painel nao navegou: segue na lista e aberto", caminho().startswith("/emporio/compras/notas") and id_da_nota() == "" and painel_aberto(), caminho())
 confere("o campo do arquivo voltou a vazio", js("document.querySelector('[role=dialog] input[type=file]').files.length") == 0, "")
+confere("o fim do lote e anunciado so para leitor de tela", "Importação terminada: " + resumo() in (js("(() => { const p = document.querySelector('[role=dialog] p[aria-live=polite]'); return p ? p.textContent : ''; })()") or ""), andamento())
+# Um clique por reflexo em Importar, sem arquivo escolhido, nao apaga o resultado.
+enviar_painel()
+esperar(lambda: erro_do_campo("Arquivo XML da nota"), 20)
+confere("Importar sem arquivo recusa embaixo do campo", erro_do_campo("Arquivo XML da nota") == "Escolha o arquivo XML da nota.", erro_do_campo("Arquivo XML da nota"))
+confere("a lista do lote continua la, com as 10 linhas", len(linhas()) == 10 and resumo() != "", list(linhas().keys()))
 # O painel continua aberto (a lista de resultado so existe com ele): a tabela de tras ja recebeu o refresh.
 for numero in ("6001", "6002", "6003", "6000"):
     confere("a lista atras do painel tem a NF " + numero, linha_da_lista(numero) != "", linhas_da_lista())
@@ -266,6 +272,23 @@ confere("depois do Parar nenhum envio novo sai (a segunda e a terceira nao vao a
 confere("sem envio, o aviso e o Parar sumiram", (not ocupado()) and "Não feche este painel" not in texto_do_painel(), texto_do_painel()[:300])
 fechar_painel()
 confere("agora o painel fecha", not painel_aberto(), "")
+
+# --- 6 ---------------------------------------------------------------------------------
+passo("6. Sessao expirada no meio do lote: o servidor responde 401 a partir do segundo envio")
+ir("/emporio/compras/notas")
+js("(() => { if (!window.__f0) { window.__f0 = window.fetch; } window.__posts = []; window.fetch = (u, o) => { if (String(u).includes('received-invoices') && o && o.method === 'POST') { try { window.__posts.push(JSON.parse(o.body).file_name); } catch (e) { window.__posts.push('?'); } if (window.__posts.length >= 2) { return Promise.resolve(new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Não autenticado' } }), { status: 401, headers: { 'Content-Type': 'application/json' } })); } } return window.__f0(u, o); }; })()")
+abrir_painel_importar()
+confere("escolhe nota-1, nota-2 e nota-3", escolher_arquivos("lote", ["nota-1.xml", "nota-2.xml", "nota-3.xml"]) is True, "")
+enviar_painel()
+confere("o lote termina com o resumo", bool(esperar(lambda: (not ocupado()) and resumo() != "", 90)), texto_do_painel()[:400])
+L = linhas()
+confere("so 2 POST saíram (o terceiro arquivo nao foi enviado)", posts() == ["nota-1.xml", "nota-2.xml"], posts())
+confere("a segunda linha esta recusada com a mensagem do servidor", L.get("nota-2.xml", {}).get("sit") == "recusada" and "Não autenticado" in L["nota-2.xml"]["texto"], L.get("nota-2.xml"))
+confere("a terceira linha esta como Nao enviada", L.get("nota-3.xml", {}).get("sit") == "nao_enviada" and "Não enviada" in L["nota-3.xml"]["texto"], L.get("nota-3.xml"))
+confere("o rodape do painel diz que a sessao expirou", "Sua sessão expirou" in texto_do_painel(), texto_do_painel()[:500])
+confere("o painel continua aberto", painel_aberto(), "")
+fechar_painel()
+confere("depois do lote o painel fecha", not painel_aberto(), "")
 
 # O cenario instala o pacote de teste na raiz do repo e cria conta nova: limpar o que ele deixou.
 passo("Fim. Limpa o cenario (libera o email e remove o pacote de teste)")
