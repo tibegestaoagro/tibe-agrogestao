@@ -1,0 +1,269 @@
+# Validacao viva do envio de VARIOS XMLs de uma vez em Notas recebidas, pelas telas, com os XML INVENTADOS que o
+# cenario escreve em <tmp>/tibe-nlote/ (assinados por certificados de teste; nenhuma nota real):
+#
+#   1. um arquivo so: vai para o detalhe da nota, como sempre (guarda o id)
+#   2. 101 arquivos: a recusa fica embaixo do campo, com o foco nele, e nenhum POST sai
+#   3. lote de 10 em ordem fixa: importadas, repetida (copia), arquivo que ja estava no Tibe, outro CNPJ, duas nao
+#      oficiais, uma nao oficial alterada e um PDF; resumo, ids, contagem de POST (9, nao 10), painel parado na lista
+#   4. aceite das duas nao oficiais: botao com o numero, confirmacao com os nomes, selo na lista, faixa no detalhe
+#   5. parar no meio: fetch atrasado, Escape nao fecha, aviso de nao fechar, Parar deixa o resto como nao enviada
+#
+# cenario: scripts/_cenario-emporio-notas-lote.ts
+# sessao: fin nl-fin@teste.local
+import json
+import os
+import re
+import tempfile
+
+NBSP = chr(160)
+PASTA = os.path.join(tempfile.gettempdir(), "tibe-nlote")
+FRASE_ASSINATURA = "A assinatura da nota não confere: o arquivo foi alterado depois de emitido."
+TITULO_ACEITE = "Aceitar as notas com assinatura não oficial?"
+
+_confere_da_lib = confere
+
+
+def confere(nome, condicao, detalhe=""):
+    _confere_da_lib(nome, condicao, (str(detalhe)[:700].replace("\n", " | ")) if detalhe != "" else "")
+
+
+def pagina():
+    return (js("(document.querySelector('main') || document.body || { innerText: '' }).innerText") or "").replace(NBSP, " ")
+
+
+def tem(texto):
+    return texto.lower() in pagina().lower()
+
+
+def caminho():
+    return js("location.pathname + location.search") or ""
+
+
+def id_da_nota():
+    m = re.search(r"/emporio/compras/notas/([a-z0-9]{10,})", js("location.pathname") or "")
+    return m.group(1) if m else ""
+
+
+def foco_no_campo(rotulo):
+    return bool(js("(() => { const raiz = document.querySelector('[role=dialog]') || document; const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + repr(rotulo) + "); return !!l && document.activeElement === document.getElementById(l.htmlFor); })()"))
+
+
+def escolher_arquivos(subpasta, nomes):
+    """Poe a lista de arquivos no input do painel, na ordem dada (como o seletor do sistema faria)."""
+    caminhos = [os.path.join(PASTA, subpasta, n) for n in nomes]
+    faltando = [c for c in caminhos if not os.path.exists(c)]
+    if faltando:
+        return "ARQUIVO NAO EXISTE: " + faltando[0]
+    raiz = cdp("DOM.getDocument", depth=0)["root"]["nodeId"]
+    no = cdp("DOM.querySelector", nodeId=raiz, selector="[role=dialog] input[type=file]")["nodeId"]
+    if not no:
+        return "SEM INPUT"
+    cdp("DOM.setFileInputFiles", files=caminhos, nodeId=no)
+    time.sleep(0.8)
+    return True
+
+
+def abrir_painel_importar():
+    if not painel_aberto():
+        clicar("Importar XML")
+        esperar(painel_aberto, 20)
+    return painel_aberto()
+
+
+def fechar_painel():
+    js("(() => { const b = Array.from(document.querySelectorAll('[role=dialog] button')).find(x => /fechar|close/i.test((x.getAttribute('aria-label') || '') + x.innerText)); if (b) b.click(); })()")
+    esperar(lambda: not painel_aberto(), 10)
+
+
+def instalar_contador(atraso=0):
+    """Envolve o fetch: guarda o file_name de cada POST de nota e, se pedido, atrasa a ida."""
+    js("(() => { if (!window.__f0) { window.__f0 = window.fetch; } window.__posts = []; window.__atraso = " + str(atraso) + "; window.fetch = (u, o) => { if (String(u).includes('received-invoices') && o && o.method === 'POST') { try { window.__posts.push(JSON.parse(o.body).file_name); } catch (e) { window.__posts.push('?'); } const a = window.__atraso; return a ? new Promise(r => setTimeout(r, a)).then(() => window.__f0(u, o)) : window.__f0(u, o); } return window.__f0(u, o); }; })()")
+
+
+def posts():
+    return js("window.__posts || []") or []
+
+
+def linhas():
+    bruto = js("JSON.stringify(Array.from(document.querySelectorAll('[role=dialog] ul[data-lote=resultado] > li')).map(li => { const a = li.querySelector('a'); return { nome: li.querySelector('span').innerText.trim(), sit: li.getAttribute('data-situacao'), texto: li.innerText.replace(/\\u00a0/g, ' '), href: a ? a.getAttribute('href') : '' }; }))")
+    return {l["nome"]: l for l in json.loads(bruto or "[]")}
+
+
+def resumo():
+    return (js("(() => { const d = document.querySelector('[role=dialog]'); if (!d) return ''; const p = Array.from(d.querySelectorAll('p')).map(x => x.innerText.trim()).find(t => /^[0-9]+ /.test(t)); return p || ''; })()") or "").replace(NBSP, " ")
+
+
+def ocupado():
+    return bool(js("Array.from(document.querySelectorAll('[role=dialog] button')).some(b => b.innerText.trim() === 'Parar')"))
+
+
+def andamento():
+    return (js("(() => { const p = document.querySelector('[role=dialog] p[aria-live=polite]'); return p ? p.innerText.trim() : ''; })()") or "")
+
+
+def texto_do_painel():
+    return (js("(() => { const d = document.querySelector('[role=dialog]'); return d ? d.innerText : ''; })()") or "").replace(NBSP, " ")
+
+
+def confirmacao():
+    return (js("(() => { const d = Array.from(document.querySelectorAll('[role=dialog]')).find(x => x.innerText.includes(" + repr(TITULO_ACEITE) + ")); return d ? d.innerText : ''; })()") or "").replace(NBSP, " ")
+
+
+def botao_do_painel(rotulo):
+    """Botao do painel do import (o dialogo que NAO e a confirmacao do aceite)."""
+    return bool(js("Array.from(document.querySelectorAll('[role=dialog]')).filter(d => !d.innerText.includes(" + repr(TITULO_ACEITE) + ")).some(d => Array.from(d.querySelectorAll('button')).some(b => b.innerText.trim() === " + repr(rotulo) + "))"))
+
+
+def clicar_no_painel(rotulo):
+    return bool(js("(() => { for (const d of Array.from(document.querySelectorAll('[role=dialog]')).filter(x => !x.innerText.includes(" + repr(TITULO_ACEITE) + "))) { const b = Array.from(d.querySelectorAll('button')).find(x => x.innerText.trim() === " + repr(rotulo) + "); if (b) { b.click(); return true; } } return false; })()"))
+
+
+def clicar_na_confirmacao(rotulo):
+    return bool(js("(() => { const d = Array.from(document.querySelectorAll('[role=dialog]')).find(x => x.innerText.includes(" + repr(TITULO_ACEITE) + ")); if (!d) return false; const b = Array.from(d.querySelectorAll('button')).find(x => x.innerText.trim() === " + repr(rotulo) + "); if (!b) return false; b.click(); return true; })()"))
+
+
+def escape_rapido():
+    cdp("Input.dispatchKeyEvent", type="rawKeyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
+    cdp("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape", windowsVirtualKeyCode=27)
+
+
+def linhas_da_lista():
+    return (js("Array.from(document.querySelectorAll('main tbody tr')).map(r => r.innerText.replace(/\\u00a0/g, ' ').replace(/\\n/g, ' | '))") or [])
+
+
+def linha_da_lista(numero):
+    for l in linhas_da_lista():
+        if numero in l:
+            return l
+    return ""
+
+
+# --- 0 ---------------------------------------------------------------------------------
+passo("0. Entrar como Financeiro")
+entrar("fin")
+
+# --- 1 ---------------------------------------------------------------------------------
+passo("1. Um arquivo so: vai para o detalhe da nota, como sempre")
+ir("/emporio/compras/notas")
+instalar_contador()
+confere("o painel Importar XML abre", abrir_painel_importar(), "")
+confere("o campo aceita varios arquivos (multiple)", bool(js("document.querySelector('[role=dialog] input[type=file]').multiple")), "")
+confere("o campo continua com o rotulo Arquivo XML da nota", "Arquivo XML da nota" in texto_do_painel(), texto_do_painel()[:200])
+confere("escolhe nota-sozinha.xml", escolher_arquivos("lote", ["nota-sozinha.xml"]) is True, "")
+enviar_painel()
+confere("vai para o detalhe da nota", bool(esperar(lambda: id_da_nota(), 120)), caminho())
+ID_SOZINHA = id_da_nota()
+confere("o detalhe e a NF 6000", bool(esperar(lambda: "6000" in pagina() and "Pendente" in pagina(), 60)), pagina()[:200])
+confere("um arquivo so: um POST", posts() == ["nota-sozinha.xml"], posts())
+
+# --- 2 ---------------------------------------------------------------------------------
+passo("2. 101 arquivos: a recusa fica embaixo do campo, sem enviar nada")
+ir("/emporio/compras/notas")
+instalar_contador()
+abrir_painel_importar()
+nomes_muitos = ["x-%03d.xml" % i for i in range(1, 102)]
+confere("escolhe os 101 arquivos", escolher_arquivos("muitos", nomes_muitos) is True, "")
+enviar_painel()
+esperar(lambda: erro_do_campo("Arquivo XML da nota"), 20)
+erro = erro_do_campo("Arquivo XML da nota")
+confere("a recusa embaixo do campo diz o limite e quantos foram", erro == "Escolha até 100 arquivos por vez. Você escolheu 101.", erro)
+confere("o foco foi para o campo do arquivo", bool(esperar(lambda: foco_no_campo("Arquivo XML da nota"), 10)), js("document.activeElement && (document.activeElement.id + '|' + document.activeElement.tagName)"))
+confere("nenhum POST saiu", posts() == [], posts())
+confere("nenhuma lista de resultado foi desenhada", linhas() == {}, "")
+
+# --- 3 ---------------------------------------------------------------------------------
+passo("3. O lote de 10, em ordem: importadas, repetidas, outro CNPJ, nao oficiais, alterada e PDF")
+ORDEM_LOTE = ["nota-1.xml", "nota-2.xml", "nota-3.xml", "nota-1-copia.xml", "nota-sozinha.xml", "nota-outro-cnpj.xml", "nao-oficial-1.xml", "nao-oficial-2.xml", "nao-oficial-alterada.xml", "danfe.pdf"]
+instalar_contador()
+confere("escolhe os 10 arquivos nesta ordem", escolher_arquivos("lote", ORDEM_LOTE) is True, "")
+confere("trocar a escolha apagou a recusa antiga", erro_do_campo("Arquivo XML da nota") == "", erro_do_campo("Arquivo XML da nota"))
+enviar_painel()
+confere("o lote termina com o resumo na tela", bool(esperar(lambda: (not ocupado()) and resumo() != "", 240)), texto_do_painel()[:400])
+L = linhas()
+confere("o resumo e 3 importadas, 2 ja estavam no Tibe, 2 com assinatura nao oficial, 3 recusadas", resumo() == "3 importadas, 2 já estavam no Tibé, 2 com assinatura não oficial, 3 recusadas", resumo())
+confere("a lista tem uma linha por arquivo, na ordem escolhida", list(L.keys()) == ORDEM_LOTE, list(L.keys()))
+confere("nota-1, nota-2 e nota-3 importadas, cada uma com o link", all(L.get(n, {}).get("sit") == "importada" and L[n]["href"].startswith("/emporio/compras/notas/") for n in ["nota-1.xml", "nota-2.xml", "nota-3.xml"]), [(n, L.get(n, {}).get("sit"), L.get(n, {}).get("href")) for n in ORDEM_LOTE[:3]])
+confere("nota-1-copia e repetida e aponta para o mesmo id da nota-1", L.get("nota-1-copia.xml", {}).get("sit") == "repetida" and L["nota-1-copia.xml"]["href"] == L["nota-1.xml"]["href"] != "", [L.get("nota-1-copia.xml"), L.get("nota-1.xml", {}).get("href")])
+confere("nota-sozinha e repetida e aponta para a nota do passo 1", L.get("nota-sozinha.xml", {}).get("sit") == "repetida" and L["nota-sozinha.xml"]["href"] == "/emporio/compras/notas/" + ID_SOZINHA, [L.get("nota-sozinha.xml"), ID_SOZINHA])
+confere("a repetida mostra a etiqueta Ja estava no Tibe e o link Abrir a nota", "Já estava no Tibé" in L["nota-1-copia.xml"]["texto"] and "Abrir a nota" in L["nota-1-copia.xml"]["texto"], L["nota-1-copia.xml"]["texto"])
+confere("nota-outro-cnpj esta recusada, citando o CNPJ", L.get("nota-outro-cnpj.xml", {}).get("sit") == "recusada" and "não é de nenhuma empresa desta conta" in L["nota-outro-cnpj.xml"]["texto"], L.get("nota-outro-cnpj.xml"))
+confere("as duas nao oficiais esperam o aceite", L.get("nao-oficial-1.xml", {}).get("sit") == "nao_oficial" and L.get("nao-oficial-2.xml", {}).get("sit") == "nao_oficial", [L.get("nao-oficial-1.xml", {}).get("sit"), L.get("nao-oficial-2.xml", {}).get("sit")])
+confere("nao-oficial-alterada esta recusada com a frase da assinatura alterada", L.get("nao-oficial-alterada.xml", {}).get("sit") == "recusada" and FRASE_ASSINATURA in L["nao-oficial-alterada.xml"]["texto"], L.get("nao-oficial-alterada.xml"))
+confere("danfe.pdf diz Nao e um arquivo .xml.", L.get("danfe.pdf", {}).get("sit") == "recusada" and "Não é um arquivo .xml." in L["danfe.pdf"]["texto"], L.get("danfe.pdf"))
+P = posts()
+confere("9 POST saíram, nao 10 (o PDF nao foi enviado)", len(P) == 9 and "danfe.pdf" not in P, P)
+confere("os POST sairam na ordem escolhida (um por vez)", P == [n for n in ORDEM_LOTE if n != "danfe.pdf"], P)
+confere("o painel nao navegou: segue na lista e aberto", caminho().startswith("/emporio/compras/notas") and id_da_nota() == "" and painel_aberto(), caminho())
+confere("o campo do arquivo voltou a vazio", js("document.querySelector('[role=dialog] input[type=file]').files.length") == 0, "")
+# O painel continua aberto (a lista de resultado so existe com ele): a tabela de tras ja recebeu o refresh.
+for numero in ("6001", "6002", "6003", "6000"):
+    confere("a lista atras do painel tem a NF " + numero, linha_da_lista(numero) != "", linhas_da_lista())
+confere("a lista nao tem a NF 6004 (outro CNPJ)", linha_da_lista("6004") == "", linhas_da_lista())
+confere("a lista nao tem as nao oficiais ainda (6101, 6102)", linha_da_lista("6101") == "" and linha_da_lista("6102") == "", linhas_da_lista())
+
+# --- 4 ---------------------------------------------------------------------------------
+passo("4. Aceitar as 2 nao oficiais: botao com o numero, confirmacao com os nomes, selo e faixa")
+confere("o botao diz Aceitar as 2 nao oficiais", botao_do_painel("Aceitar as 2 não oficiais"), texto_do_painel()[:500])
+posts_antes = len(posts())
+confere("clicar no botao abre a confirmacao", bool(clicar_no_painel("Aceitar as 2 não oficiais")) and bool(esperar(lambda: confirmacao() != "", 10)), "")
+c = confirmacao()
+confere("a confirmacao lista nao-oficial-1.xml e nao-oficial-2.xml", "nao-oficial-1.xml" in c and "nao-oficial-2.xml" in c, c)
+confere("a confirmacao NAO lista nao-oficial-alterada.xml", "nao-oficial-alterada.xml" not in c, c)
+confere("confirma", bool(clicar_na_confirmacao("Aceitar as 2 não oficiais")), "")
+confere("a confirmacao fecha e o aceite termina", bool(esperar(lambda: confirmacao() == "" and (not ocupado()) and linhas().get("nao-oficial-1.xml", {}).get("sit") == "importada" and linhas().get("nao-oficial-2.xml", {}).get("sit") == "importada", 120)), [(n, v["sit"]) for n, v in linhas().items()])
+L = linhas()
+confere("as duas nao oficiais viraram importada, cada uma com o link", all(L.get(n, {}).get("sit") == "importada" and L[n]["href"].startswith("/emporio/compras/notas/") for n in ["nao-oficial-1.xml", "nao-oficial-2.xml"]), [(n, L.get(n, {}).get("sit"), L.get(n, {}).get("href")) for n in ("nao-oficial-1.xml", "nao-oficial-2.xml")])
+confere("foram 2 POST novos, so dessas duas, em ordem", posts()[posts_antes:] == ["nao-oficial-1.xml", "nao-oficial-2.xml"], posts()[posts_antes:])
+confere("o botao do aceite sumiu", not botao_do_painel("Aceitar as 2 não oficiais") and "Aceitar as" not in texto_do_painel(), texto_do_painel()[:400])
+confere("a alterada segue recusada", L.get("nao-oficial-alterada.xml", {}).get("sit") == "recusada", L.get("nao-oficial-alterada.xml"))
+HREF_NO1 = L["nao-oficial-1.xml"]["href"]
+fechar_painel()
+confere("o painel fechou", not painel_aberto(), "")
+ir("/emporio/compras/notas")
+for numero in ("6101", "6102"):
+    confere("a lista mostra o selo Assinatura nao oficial na NF " + numero, "Assinatura não oficial" in linha_da_lista(numero), linha_da_lista(numero))
+confere("a NF 6001 (oficial) nao tem o selo", linha_da_lista("6001") != "" and "Assinatura não oficial" not in linha_da_lista("6001"), linha_da_lista("6001"))
+ir(HREF_NO1)
+esperar(lambda: tem("Duplicatas") or tem("Pendente"), 60)
+t = pagina()
+confere("o detalhe da nao oficial mostra a faixa e NL Financeiro como quem aceitou", "sem a assinatura original" in t and "NL Financeiro" in t, t[:600])
+
+# --- 5 ---------------------------------------------------------------------------------
+passo("5. Parar no meio: Escape nao fecha, aviso de nao fechar, o resto fica como nao enviada")
+ir("/emporio/compras/notas")
+instalar_contador(1500)
+abrir_painel_importar()
+confere("escolhe nota-1, nota-2 e nota-3", escolher_arquivos("lote", ["nota-1.xml", "nota-2.xml", "nota-3.xml"]) is True, "")
+enviar_painel()
+vimos = esperar_rapido = None
+fim_em = time.time() + 20
+while time.time() < fim_em:
+    if andamento() == "Importando 1 de 3":
+        vimos = True
+        break
+    time.sleep(0.15)
+confere("a tela mostra Importando 1 de 3", bool(vimos), andamento())
+escape_rapido()
+time.sleep(0.3)
+confere("Escape nao fecha o painel durante o envio", painel_aberto(), "")
+confere("o aviso Nao feche este painel ate terminar aparece", "Não feche este painel até terminar" in texto_do_painel(), texto_do_painel()[:400])
+confere("o botao Parar esta na tela", ocupado(), "")
+clicar_no_painel("Parar")
+confere("o lote termina, com o resumo", bool(esperar(lambda: (not ocupado()) and resumo() != "", 90)), texto_do_painel()[:400])
+L = linhas()
+tratadas = [n for n in ("nota-1.xml", "nota-2.xml", "nota-3.xml") if L.get(n, {}).get("sit") not in (None, "nao_enviada", "esperando")]
+nao_enviadas = [n for n in ("nota-1.xml", "nota-2.xml", "nota-3.xml") if L.get(n, {}).get("sit") == "nao_enviada"]
+confere("terminou com 1 ou 2 linhas tratadas (repetidas) e o resto Nao enviada", len(tratadas) in (1, 2) and len(nao_enviadas) == 3 - len(tratadas), [(n, v["sit"]) for n, v in L.items()])
+confere("as tratadas voltam como repetida (ja estavam no Tibe)", all(L[n]["sit"] == "repetida" for n in tratadas), [(n, L[n]["sit"]) for n in tratadas])
+confere("as nao enviadas mostram a etiqueta Nao enviada", all("Não enviada" in L[n]["texto"] for n in nao_enviadas), [L[n]["texto"] for n in nao_enviadas])
+confere("o resumo cita nao enviada", "não enviada" in resumo().lower(), resumo())
+confere("so as tratadas foram ao servidor", len(posts()) == len(tratadas), posts())
+confere("sem envio, o aviso e o Parar sumiram", (not ocupado()) and "Não feche este painel" not in texto_do_painel(), texto_do_painel()[:300])
+fechar_painel()
+confere("agora o painel fecha", not painel_aberto(), "")
+
+# O cenario instala o pacote de teste na raiz do repo e cria conta nova: limpar o que ele deixou.
+passo("Fim. Limpa o cenario (libera o email e remove o pacote de teste)")
+import subprocess
+limpeza = subprocess.run("npx tsx scripts/_cenario-emporio-notas-lote.ts --limpar", shell=True, capture_output=True, text=True, timeout=180)
+confere("o cenario do lote foi limpo", limpeza.returncode == 0, (limpeza.stdout or "")[-200:] + (limpeza.stderr or "")[-300:])
