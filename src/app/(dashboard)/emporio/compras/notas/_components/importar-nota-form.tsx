@@ -87,6 +87,8 @@ export function ImportarNotaForm() {
   async function enviar(aceitar: boolean) {
     const arquivo = arquivos[0] ?? null;
     setRepetidaId(null);
+    trocarLinhas([]);
+    setAndamento("");
     if (!arquivo) {
       err.setGlobal(null);
       err.reprovar({ file: "Escolha o arquivo XML da nota." });
@@ -182,12 +184,14 @@ export function ImportarNotaForm() {
       }),
     );
     const indices = linhasRef.current.flatMap((l, i) => (l.situacao === "esperando" ? [i] : []));
-    pararRef.current = false;
-    setFase("enviando");
-    setAndamento(`Importando 1 de ${indices.length}`);
     // O campo volta a vazio: o resultado fica na lista, e escolher de novo começa outro lote.
     setArquivos([]);
     setChaveDoCampo((c) => c + 1);
+    // Tudo recusado na tela: não há o que enviar, só a lista.
+    if (indices.length === 0) return;
+    pararRef.current = false;
+    setFase("enviando");
+    setAndamento(`Importando 1 de ${indices.length}`);
     await enviarEmSequencia(
       indices.length,
       async (k) => {
@@ -268,6 +272,8 @@ export function ImportarNotaForm() {
             disabled={ocupado}
             onChange={(e) => {
               setArquivos(Array.from(e.target.files ?? []));
+              trocarLinhas([]);
+              setAndamento("");
               setRepetidaId(null);
               setPodeAceitar(false);
               err.limparCampo("file");
@@ -299,11 +305,11 @@ export function ImportarNotaForm() {
           </Link>
         </p>
       )}
+      <p aria-live="polite" className="text-sm font-medium text-texto empty:sr-only">
+        {ocupado ? andamento : ""}
+      </p>
       {(ocupado || linhas.length > 0) && (
         <div className="space-y-3">
-          <p aria-live="polite" className="text-sm font-medium text-texto">
-            {ocupado ? andamento : ""}
-          </p>
           {fase === "enviando" && (
             <p className="text-sm text-texto-secundario">
               Não feche este painel até terminar. As notas já enviadas ficam no Tibé.
