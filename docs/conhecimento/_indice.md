@@ -120,6 +120,8 @@ grep -rl "^tipo: armadilha" docs/conhecimento/
 | [o retrato calculado depois do fechamento precisa de marca e prazo](o-retrato-calculado-depois-do-fechamento-precisa-de-marca-e-prazo.md) | decisao | grava pendente, completa depois; abandonado após 2 min é reaberto por quem fecha; repetição espera 3 s porque o 409 puro quebrou o clique duplo |
 | [o roteiro que clica no botão não prova o Enter do leitor](o-roteiro-que-clica-no-botao-nao-prova-o-enter-do-leitor.md) | licao | envie pelo Enter via `Input.dispatchKeyEvent`; confere de foco parte de `blur()`, porque o `autoFocus` já satisfaz a conferência |
 | [a conferência 19 lê a action pelo prefixo do nome](a-conferencia-19-le-a-acao-pelo-prefixo-do-nome.md) | decisao | leitura com verbo novo reprova como escrita; renomeie para um prefixo de `PREFIXOS_DE_LEITURA`, não afrouxe a lista |
+| [o lote feito na tela herda o limite de tentativas da rota](o-lote-feito-na-tela-herda-o-limite-de-tentativas-da-rota.md) | licao | o `registrarFalha` 30/10 min da importação conta até o sucesso; suíte e roteiro com 10 arquivos passaram, só o juiz viu; roteiro encurta só o `setTimeout` exato da fila |
+| [aria-live com empty:hidden sai da árvore de acessibilidade](aria-live-com-empty-hidden-sai-da-arvore-de-acessibilidade.md) | armadilha | região viva vazia se esconde com `sr-only`, nunca `hidden`; nenhuma conferência vê, só o leitor de tela |
 
 ⚠️ **`[[wikilink]]` para nota que não existe reprova o `npm run check`**
 (conferência 13). É o que impede esta pasta de virar um cemitério de links
