@@ -1,0 +1,84 @@
+/** Lógica pura do envio de vários XMLs de uma vez (sem React, sem servidor). */
+
+export const MAXIMO_EM_BYTES = 1024 * 1024;
+export const MAXIMO_DE_ARQUIVOS = 100;
+
+export type SituacaoDoArquivo = "esperando" | "importada" | "repetida" | "nao_oficial" | "recusada" | "nao_enviada";
+export type LinhaDoLote = {
+  nome: string;
+  situacao: SituacaoDoArquivo;
+  mensagem?: string;
+  notaId?: string;
+  podeAceitar?: boolean;
+};
+/** O mesmo formato que `apiPost` devolve (src/lib/client-api.ts). */
+export type RespostaDaImportacao =
+  | { ok: true; data: { id: string } }
+  | { ok: false; code: string; message: string; field?: string; details?: Record<string, unknown> };
+
+export function recusaLocal(arquivo: { name: string; size: number }): string | null {
+  if (!arquivo.name.toLowerCase().endsWith(".xml")) return "Não é um arquivo .xml.";
+  if (arquivo.size > MAXIMO_EM_BYTES) return "O arquivo passa de 1 MB. Uma NF-e tem bem menos que isso.";
+  return null;
+}
+
+export function recusaDoLote(quantidade: number): string | null {
+  if (quantidade === 0) return "Escolha o arquivo XML da nota.";
+  if (quantidade > MAXIMO_DE_ARQUIVOS) return `Escolha até ${MAXIMO_DE_ARQUIVOS} arquivos por vez. Você escolheu ${quantidade}.`;
+  return null;
+}
+
+export function linhaDaResposta(nome: string, res: RespostaDaImportacao): LinhaDoLote {
+  if (res.ok) return { nome, situacao: "importada", notaId: res.data.id };
+  if (res.code === "NFE_REPETIDA") {
+    const id = res.details?.id;
+    return { nome, situacao: "repetida", mensagem: res.message, notaId: typeof id === "string" ? id : undefined };
+  }
+  if (res.code === "NFE_ASSINATURA_NAO_OFICIAL") {
+    return { nome, situacao: "nao_oficial", mensagem: res.message, podeAceitar: res.details?.pode_aceitar === true };
+  }
+  return { nome, situacao: "recusada", mensagem: res.message };
+}
+
+export function aceitaveis(linhas: LinhaDoLote[]): number[] {
+  const indices: number[] = [];
+  linhas.forEach((linha, i) => {
+    if (linha.situacao === "nao_oficial" && linha.podeAceitar) indices.push(i);
+  });
+  return indices;
+}
+
+const ROTULOS: { situacao: SituacaoDoArquivo; um: string; varios: string }[] = [
+  { situacao: "importada", um: "importada", varios: "importadas" },
+  { situacao: "repetida", um: "já estava no Tibé", varios: "já estavam no Tibé" },
+  { situacao: "nao_oficial", um: "com assinatura não oficial", varios: "com assinatura não oficial" },
+  { situacao: "recusada", um: "recusada", varios: "recusadas" },
+  { situacao: "nao_enviada", um: "não enviada", varios: "não enviadas" },
+];
+
+export function resumoDoLote(linhas: LinhaDoLote[]): string {
+  const partes: string[] = [];
+  for (const { situacao, um, varios } of ROTULOS) {
+    const n = linhas.filter((l) => l.situacao === situacao).length;
+    if (n > 0) partes.push(`${n} ${n === 1 ? um : varios}`);
+  }
+  return partes.join(", ");
+}
+
+export async function enviarEmSequencia(
+  total: number,
+  enviarUm: (i: number) => Promise<void>,
+  deveParar: () => boolean,
+): Promise<number> {
+  let chamados = 0;
+  for (let i = 0; i < total; i++) {
+    if (i > 0 && deveParar()) break;
+    chamados += 1;
+    try {
+      await enviarUm(i);
+    } catch {
+      // um arquivo que falha não interrompe os seguintes
+    }
+  }
+  return chamados;
+}

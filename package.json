@@ -221,6 +221,7 @@
     "test:m235": "tsx scripts/m235-emporio-nota-bipar.test.ts",
     "test:m236": "tsx scripts/m236-emporio-busca-do-manual-notas.test.ts",
     "test:m237": "tsx scripts/m237-emporio-credito-duas-regras.test.ts",
+    "test:m238": "tsx scripts/m238-emporio-notas-em-lote.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",
