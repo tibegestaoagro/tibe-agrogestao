@@ -7,6 +7,8 @@
 #      oficiais, uma nao oficial alterada e um PDF; resumo, ids, contagem de POST (9, nao 10), painel parado na lista
 #   4. aceite das duas nao oficiais: botao com o numero, confirmacao com os nomes, selo na lista, faixa no detalhe
 #   5. parar no meio: fetch atrasado, Escape nao fecha, aviso de nao fechar, Parar deixa o resto como nao enviada
+#   6. sessao expirada no meio: o lote para e diz por que
+#   7. limite de 30 em 10 minutos: 429 no 2o e no 3o POST, a fila espera (60 s encurtados para 300 ms) e segue
 #
 # cenario: scripts/_cenario-emporio-notas-lote.ts
 # sessao: fin nl-fin@teste.local
@@ -287,6 +289,26 @@ confere("a segunda linha esta recusada com a mensagem do servidor", L.get("nota-
 confere("a terceira linha esta como Nao enviada", L.get("nota-3.xml", {}).get("sit") == "nao_enviada" and "Não enviada" in L["nota-3.xml"]["texto"], L.get("nota-3.xml"))
 confere("o rodape do painel diz que a sessao expirou", "Sua sessão expirou" in texto_do_painel(), texto_do_painel()[:500])
 confere("o painel continua aberto", painel_aberto(), "")
+fechar_painel()
+confere("depois do lote o painel fecha", not painel_aberto(), "")
+
+# --- 7 ---------------------------------------------------------------------------------
+passo("7. Limite de 30 envios em 10 minutos: o 2o e o 3o POST voltam 429, o lote espera na fila e segue sozinho")
+ir("/emporio/compras/notas")
+js("(() => { if (!window.__f0) { window.__f0 = window.fetch; } window.__posts = []; window.__vistos = []; if (!window.__st0) { window.__st0 = window.setTimeout; } window.setTimeout = (f, ms, ...r) => window.__st0(f, ms === 60000 ? 300 : ms, ...r); window.__sonda = window.setInterval(() => { const p = document.querySelector('[role=dialog] p[aria-live=polite]'); if (p && p.innerText.trim()) window.__vistos.push(p.innerText.trim()); const lis = Array.from(document.querySelectorAll('[role=dialog] ul[data-lote=resultado] > li')); window.__vistos.push('SIT:' + lis.map(li => li.getAttribute('data-situacao')).join(',')); }, 40); window.fetch = (u, o) => { if (String(u).includes('received-invoices') && o && o.method === 'POST') { try { window.__posts.push(JSON.parse(o.body).file_name); } catch (e) { window.__posts.push('?'); } if (window.__posts.length === 2 || window.__posts.length === 3) { return Promise.resolve(new Response(JSON.stringify({ error: { code: 'RATE_LIMITED', message: 'Muitos envios em pouco tempo. Espere alguns minutos e tente de novo.' } }), { status: 429, headers: { 'Content-Type': 'application/json' } })); } } return window.__f0(u, o); }; })()")
+abrir_painel_importar()
+confere("escolhe nota-1, nota-2 e nota-3", escolher_arquivos("lote", ["nota-1.xml", "nota-2.xml", "nota-3.xml"]) is True, "")
+enviar_painel()
+confere("o lote termina com o resumo", bool(esperar(lambda: (not ocupado()) and resumo() != "", 90)), texto_do_painel()[:400])
+vistos = js("window.__vistos || []") or []
+js("clearInterval(window.__sonda); window.setTimeout = window.__st0; window.fetch = window.__f0;")
+L = linhas()
+confere("a tela mostrou A fila continua as", any("A fila continua às" in v for v in vistos), vistos[:12])
+confere("a tela mostrou o limite de 30 envios a cada 10 minutos", any("Limite de 30 envios a cada 10 minutos" in v for v in vistos), vistos[:12])
+confere("nenhuma linha ficou recusada em momento algum", not any("recusada" in v for v in vistos if v.startswith("SIT:")), [v for v in vistos if v.startswith("SIT:")][-3:])
+confere("as tres linhas estao tratadas (repetida)", all(L.get(n, {}).get("sit") == "repetida" for n in ("nota-1.xml", "nota-2.xml", "nota-3.xml")), [(n, v["sit"]) for n, v in L.items()])
+confere("houve 5 POST (3 arquivos + 2 recusas do limite)", posts() == ["nota-1.xml", "nota-2.xml", "nota-2.xml", "nota-2.xml", "nota-3.xml"], posts())
+confere("o resumo nao cita recusada", "recusada" not in resumo().lower(), resumo())
 fechar_painel()
 confere("depois do lote o painel fecha", not painel_aberto(), "")
 

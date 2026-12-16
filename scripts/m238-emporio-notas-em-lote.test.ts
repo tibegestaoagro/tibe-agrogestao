@@ -5,6 +5,9 @@
 import {
   aceitaveis,
   FALHA_DE_REDE,
+  ESPERA_DA_FILA_MS,
+  LIMITE_ATINGIDO,
+  enviarComFila,
   enviarEmSequencia,
   linhaDaResposta,
   motivoDaInterrupcao,
@@ -12,6 +15,7 @@ import {
   recusaLocal,
   resumoDoLote,
   type LinhaDoLote,
+  type RespostaDaImportacao,
   type SituacaoDoArquivo,
 } from "../src/app/(dashboard)/emporio/compras/notas/_components/lote";
 import { PARTES_DO_EMPORIO, partesQueBatem } from "../src/app/(dashboard)/manual/_conteudo/indice";
@@ -109,6 +113,72 @@ async function main() {
   check("para depois do índice 0 e devolve 1", b.chamadas.join(",") === "0" && b.devolvido === 1, `${b.chamadas.join(",")} / ${b.devolvido}`);
   const c = await rodar(3, () => false, 1);
   check("exceção no 1 não impede o 2", c.chamadas.join(",") === "0,1,2" && c.devolvido === 3, `${c.chamadas.join(",")} / ${c.devolvido}`);
+
+  console.log("enviarComFila");
+  const LIMITE: RespostaDaImportacao = { ok: false, code: LIMITE_ATINGIDO, message: "Muitos envios em pouco tempo." };
+  const OK: RespostaDaImportacao = { ok: true, data: { id: "n1" } };
+  check("a constante e a espera", LIMITE_ATINGIDO === "RATE_LIMITED" && ESPERA_DA_FILA_MS === 60_000);
+  {
+    const respostas = [LIMITE, LIMITE, OK];
+    let envios = 0;
+    const esperas: number[] = [];
+    const dormidas: number[] = [];
+    const res = await enviarComFila(
+      async () => respostas[envios++],
+      (ate) => esperas.push(ate.getTime()),
+      () => false,
+      async (ms) => {
+        dormidas.push(ms);
+      },
+      () => 1_000,
+    );
+    check("duas recusas e depois ok devolve o ok", res !== null && res.ok === true);
+    check("enviou 3 vezes", envios === 3, String(envios));
+    check("avisou 2 esperas com agora + 60 s", esperas.length === 2 && esperas.every((t) => t === 1_000 + 60_000), esperas.join(","));
+    check("cada espera é um dormir(60000)", dormidas.length === 2 && dormidas.every((ms) => ms === 60_000), dormidas.join(","));
+  }
+  {
+    let envios = 0;
+    let parar = false;
+    const res = await enviarComFila(
+      async () => {
+        envios += 1;
+        return LIMITE;
+      },
+      () => {},
+      () => parar,
+      async () => {
+        parar = true;
+      },
+      () => 0,
+    );
+    check("parar durante a espera devolve null", res === null);
+    check("sem nova chamada depois do parar", envios === 1, String(envios));
+  }
+  {
+    let envios = 0;
+    let esperou = false;
+    const repetida: RespostaDaImportacao = { ok: false, code: "NFE_REPETIDA", message: "Já importada." };
+    const res = await enviarComFila(
+      async () => {
+        envios += 1;
+        return repetida;
+      },
+      () => {
+        esperou = true;
+      },
+      () => false,
+      async () => {
+        esperou = true;
+      },
+      () => 0,
+    );
+    check("NFE_REPETIDA volta na hora, sem espera", res === repetida && envios === 1 && !esperou);
+  }
+  check(
+    "RATE_LIMITED não interrompe o lote",
+    motivoDaInterrupcao([LIMITE_ATINGIDO, LIMITE_ATINGIDO, LIMITE_ATINGIDO]) === null,
+  );
 
   console.log("busca do Manual");
   for (const termo of ["lote", "vários XML"]) {

@@ -476,7 +476,7 @@ export function ParteDeNotasRecebidas() {
         paraQueServe="Trazer para o Tibé a nota fiscal (NF-e) que o fornecedor mandou, sem digitar nada. Quem importa e lança é o Dono, o Gerente geral ou o Financeiro."
         passos={[
           <>Abra <strong>Meu Empório</strong> e, no grupo <strong>Estoque</strong>, clique em <strong>Notas recebidas</strong>. Também dá para chegar por <strong>Compras</strong>, no botão <strong>Notas recebidas</strong>.</>,
-          <>Clique em <strong>Importar XML</strong>, escolha o arquivo no campo <strong>Arquivo XML da nota</strong> (um .xml de até 1 MB) e clique em <strong>Importar</strong>. Dá para escolher vários arquivos de uma vez (até 100): com vários, o painel mostra o andamento e uma lista com o que aconteceu com cada um, sem abrir nota nenhuma. Lançar continua sendo nota por nota.</>,
+          <>Clique em <strong>Importar XML</strong>, escolha o arquivo no campo <strong>Arquivo XML da nota</strong> (um .xml de até 1 MB) e clique em <strong>Importar</strong>. Dá para escolher vários arquivos de uma vez (até 100): com vários, o painel mostra o andamento e uma lista com o que aconteceu com cada um, sem abrir nota nenhuma. Lançar continua sendo nota por nota. O Tibé importa até 30 notas por pessoa a cada 10 minutos: num lote maior, o painel mostra a hora em que continua e segue sozinho, desde que fique aberto.</>,
           "Com um arquivo só, a nota abre na tela dela, como pendente. Nada foi criado ainda: nem compra, nem estoque, nem conta a pagar.",
           "Confira o fornecedor, a empresa, os itens e os totais. O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e.",
         ]}
@@ -487,7 +487,7 @@ export function ParteDeNotasRecebidas() {
           },
           {
             quando: "Parei a importação no meio, ou fechei a página",
-            fazer: "As notas que já entraram ficam em Notas recebidas. Escolha de novo os arquivos que faltaram (os que já entraram voltam como “Já estava no Tibé”).",
+            fazer: "As notas que já entraram ficam em Notas recebidas. Escolha só os arquivos que ficaram como Não enviada: reenviar os que já entraram gasta o limite de 30 notas a cada 10 minutos.",
           },
           {
             quando: "“Esta nota já foi recebida”",

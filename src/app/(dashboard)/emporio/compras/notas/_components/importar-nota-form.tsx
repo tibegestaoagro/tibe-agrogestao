@@ -15,6 +15,7 @@ import {
   MAXIMO_EM_BYTES,
   FALHA_DE_REDE,
   aceitaveis,
+  enviarComFila,
   enviarEmSequencia,
   linhaDaResposta,
   motivoDaInterrupcao,
@@ -64,6 +65,25 @@ export function ImportarNotaForm() {
   const pararRef = useRef(false);
   const codigosRef = useRef<string[]>([]);
   const interrupcaoRef = useRef<string | null>(null);
+  /** Termina na hora a espera da fila em andamento, para o Parar não esperar o minuto. */
+  const acordarRef = useRef<(() => void) | null>(null);
+
+  function dormirDaFila(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      const fim = () => {
+        window.clearTimeout(timer);
+        acordarRef.current = null;
+        resolve();
+      };
+      const timer = window.setTimeout(fim, ms);
+      acordarRef.current = fim;
+    });
+  }
+
+  function parar() {
+    pararRef.current = true;
+    acordarRef.current?.();
+  }
   /** O anúncio de fim de envio, só para leitor de tela. */
   const [fim, setFim] = useState("");
 
@@ -149,7 +169,7 @@ export function ImportarNotaForm() {
    * Lê o arquivo e o manda ao servidor; qualquer falha vira a linha recusada daquele arquivo, nunca uma exceção.
    * Devolve o código do envio ("OK", o `code` da recusa ou FALHA_DE_REDE) para decidir se o lote segue.
    */
-  async function enviarArquivo(i: number, aceitar: boolean): Promise<string> {
+  async function enviarArquivo(i: number, aceitar: boolean, textoDoAndamento: string): Promise<string> {
     const arquivo = arquivosDoLoteRef.current[i];
     try {
       let conteudo: string;
@@ -159,11 +179,26 @@ export function ImportarNotaForm() {
         trocarLinha(i, { nome: arquivo.name, situacao: "recusada", mensagem: FALHA_DE_LEITURA });
         return "FALHA_DE_LEITURA";
       }
-      const res = await apiPost<{ id: string }>("/api/v1/emporio/received-invoices", {
-        file_name: arquivo.name,
-        content: conteudo,
-        ...(aceitar ? { aceitar_assinatura_nao_oficial: true } : {}),
-      });
+      const res = await enviarComFila(
+        () =>
+          apiPost<{ id: string }>("/api/v1/emporio/received-invoices", {
+            file_name: arquivo.name,
+            content: conteudo,
+            ...(aceitar ? { aceitar_assinatura_nao_oficial: true } : {}),
+          }),
+        (ate) => {
+          const hora = ate.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+          setAndamento(`Limite de 30 envios a cada 10 minutos. A fila continua às ${hora}.`);
+        },
+        () => pararRef.current,
+        async (ms) => {
+          await dormirDaFila(ms);
+          if (!pararRef.current) setAndamento(textoDoAndamento);
+        },
+        () => Date.now(),
+      );
+      // Parado na espera: a linha segue como estava e vira Não enviada no fim do lote.
+      if (res === null) return "PARADO";
       trocarLinha(i, linhaDaResposta(arquivo.name, res));
       return res.ok ? "OK" : res.code;
     } catch {
@@ -223,8 +258,9 @@ export function ImportarNotaForm() {
     await enviarEmSequencia(
       indices.length,
       async (k) => {
-        setAndamento(`Importando ${k + 1} de ${indices.length}`);
-        registrarEnvio(await enviarArquivo(indices[k], false));
+        const texto = `Importando ${k + 1} de ${indices.length}`;
+        setAndamento(texto);
+        registrarEnvio(await enviarArquivo(indices[k], false, texto));
       },
       () => pararRef.current,
     );
@@ -245,8 +281,9 @@ export function ImportarNotaForm() {
     await enviarEmSequencia(
       indices.length,
       async (k) => {
-        setAndamento(`Aceitando ${k + 1} de ${indices.length}`);
-        registrarEnvio(await enviarArquivo(indices[k], true));
+        const texto = `Aceitando ${k + 1} de ${indices.length}`;
+        setAndamento(texto);
+        registrarEnvio(await enviarArquivo(indices[k], true, texto));
       },
       () => pararRef.current,
     );
@@ -350,7 +387,7 @@ export function ImportarNotaForm() {
             </p>
           )}
           {ocupado && (
-            <Button type="button" variant="outline" size="sm" onClick={() => (pararRef.current = true)}>
+            <Button type="button" variant="outline" size="sm" onClick={parar}>
               Parar
             </Button>
           )}

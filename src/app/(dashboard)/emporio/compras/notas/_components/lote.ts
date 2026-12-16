@@ -79,6 +79,32 @@ export function motivoDaInterrupcao(codigos: string[]): string | null {
   return null;
 }
 
+/** O código que o servidor devolve na 31ª importação da pessoa em 10 minutos. Não para o lote: entra na fila. */
+export const LIMITE_ATINGIDO = "RATE_LIMITED";
+/** Entre uma tentativa e outra enquanto o limite não libera. */
+export const ESPERA_DA_FILA_MS = 60_000;
+
+/**
+ * Envia um arquivo; se o servidor responder RATE_LIMITED, chama aoEsperar(ateQuando) e tenta de novo depois de
+ * ESPERA_DA_FILA_MS, quantas vezes precisar. Devolve a primeira resposta que não for RATE_LIMITED, ou null se
+ * deveParar() estiver verdadeiro depois de uma espera. Cada espera é UMA chamada dormir(ESPERA_DA_FILA_MS).
+ */
+export async function enviarComFila(
+  enviar: () => Promise<RespostaDaImportacao>,
+  aoEsperar: (ateQuando: Date) => void,
+  deveParar: () => boolean,
+  dormir: (ms: number) => Promise<void>,
+  agora: () => number,
+): Promise<RespostaDaImportacao | null> {
+  for (;;) {
+    const res = await enviar();
+    if (res.ok || res.code !== LIMITE_ATINGIDO) return res;
+    aoEsperar(new Date(agora() + ESPERA_DA_FILA_MS));
+    await dormir(ESPERA_DA_FILA_MS);
+    if (deveParar()) return null;
+  }
+}
+
 export async function enviarEmSequencia(
   total: number,
   enviarUm: (i: number) => Promise<void>,
