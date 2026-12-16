@@ -34,6 +34,16 @@ oficial (XML baixado de site, como o FSist) são aceitas com **um** botão,
 continua marcada como não oficial, e o Histórico guarda o aceite de cada uma,
 com quem aceitou, como hoje (Q499).
 
+**Q510 (decisão do usuário em 16/12, depois do juiz).** O servidor aceita 30
+importações por pessoa a cada 10 minutos (`registrarFalha("emporio-nfe", ...)`,
+janela fixa que nasce no primeiro envio; todo envio conta, até o que dá certo).
+O limite fica. O que passar dele espera numa fila **no painel aberto**: ao
+receber `RATE_LIMITED`, o painel aguarda e tenta de novo sozinho até o limite
+liberar, mostrando quando tenta; o painel precisa ficar aberto (avisa antes de
+fechar) e o Parar vale durante a espera. A fila no servidor, em segundo plano,
+foi descartada por ora (exigiria guardar os arquivos, worker e tela de
+acompanhamento).
+
 ## Abordagens consideradas
 
 | abordagem | troca | escolha |

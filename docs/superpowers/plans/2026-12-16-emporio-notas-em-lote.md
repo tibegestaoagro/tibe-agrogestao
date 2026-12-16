@@ -202,3 +202,44 @@ Expected: saída 0, nenhum `confere` reprovado.
 git add scripts/_cenario-emporio-notas-lote.ts scripts/navegador/emporio-notas-lote.py
 git commit -m "Empório: roteiro do envio de vários XMLs, com repetida, outro CNPJ, não oficiais e parada no meio"
 ```
+
+---
+
+### Task 4: A fila do limite de 30 envios em 10 minutos (Q510, depois do juiz)
+
+O servidor recusa com `RATE_LIMITED` (429) a 31ª importação da pessoa numa janela fixa de 10 minutos que nasce no primeiro envio; recusas não estendem a janela. O servidor não muda.
+
+**Files:**
+- Modify: `src/app/(dashboard)/emporio/compras/notas/_components/lote.ts`, `importar-nota-form.tsx` (mesma pasta)
+- Modify: `scripts/m238-emporio-notas-em-lote.test.ts`, `scripts/navegador/emporio-notas-lote.py`
+- Modify: `src/app/(dashboard)/manual/_conteudo/partes-tarefa-1.tsx` (`ParteDeNotasRecebidas`)
+
+**Interfaces (Produces):**
+
+```ts
+export const LIMITE_ATINGIDO = "RATE_LIMITED";
+/** Entre uma tentativa e outra enquanto o limite não libera. */
+export const ESPERA_DA_FILA_MS = 60_000;
+/**
+ * Envia um arquivo; se o servidor responder RATE_LIMITED, chama aoEsperar(ateQuando) e tenta de novo
+ * depois de ESPERA_DA_FILA_MS, quantas vezes precisar. Devolve a primeira resposta que não for
+ * RATE_LIMITED, ou null se deveParar() estiver verdadeiro depois de uma espera. Cada espera é UMA chamada
+ * dormir(ESPERA_DA_FILA_MS); o painel faz o seu dormir terminar na hora quando a pessoa clica em Parar
+ * (setTimeout mais uma função de acordar num ref), para o Parar não esperar o minuto.
+ */
+export function enviarComFila(
+  enviar: () => Promise<RespostaDaImportacao>,
+  aoEsperar: (ateQuando: Date) => void,
+  deveParar: () => boolean,
+  dormir: (ms: number) => Promise<void>,
+  agora: () => number,
+): Promise<RespostaDaImportacao | null>;
+```
+
+- [ ] **Step 1: Casos na `m238`** (com `dormir` e `agora` falsos, sem esperar de verdade): duas respostas `RATE_LIMITED` e depois `ok` → devolve o `ok`, `enviar` chamado 3 vezes, `aoEsperar` chamado 2 vezes com `agora() + 60_000`; `deveParar` virando `true` durante a primeira espera (o `dormir` falso o liga) → devolve `null` sem nova chamada a `enviar`; cada espera é uma chamada `dormir(60_000)`; resposta `NFE_REPETIDA` → devolvida na hora, sem espera. Rode e veja falhar.
+- [ ] **Step 2: Implementar `enviarComFila`** em `lote.ts`.
+- [ ] **Step 3: O painel usa `enviarComFila`** no envio do lote e no aceite. Durante a espera: a região de andamento visível diz `` `Limite de 30 envios a cada 10 minutos. A fila continua às ${HH:MM}.` `` (hora local, `toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })`), o arquivo da vez e os seguintes ficam `esperando`, o aviso "Não feche este painel..." e o Parar seguem na tela, e o Parar interrompe a espera na hora (o resto vira `nao_enviada`). `RATE_LIMITED` nunca vira linha `recusada` no lote. O caminho de um arquivo só não muda.
+- [ ] **Step 4: Manual.** Na `ParteDeNotasRecebidas`: o Tibé importa até 30 notas por pessoa a cada 10 minutos; num lote maior, o painel mostra quando continua e segue sozinho, desde que fique aberto. Corrija o problema "Parei a importação no meio": escolha só os arquivos que ficaram como Não enviada (reenviar os que já entraram gasta o limite).
+- [ ] **Step 5: Roteiro, passo 7.** Com o `fetch` envolvido devolvendo `429` `{"error":{"code":"RATE_LIMITED","message":"Muitos envios em pouco tempo. Espere alguns minutos e tente de novo."}}` no 2º e no 3º POST de um lote de 3 (`nota-1`, `nota-2`, `nota-3`), e o `window.setTimeout` envolvido pelo roteiro para encurtar esperas de 60000 ms para 300 ms: confere o texto "A fila continua às", que a segunda linha nunca fica `recusada`, que no fim as três estão tratadas (`repetida`) e que houve 5 POST. Prove nos dois sentidos: tratar `RATE_LIMITED` como resposta final (sem fila) reprova o passo 7 e a `m238`; desfaça.
+- [ ] **Step 6: Verificar.** `npm run test:m238`, `npx tsc --noEmit`, `npm run lint`, `npm run check`, `npm run navegador -- emporio-notas-lote`, `npm run navegador -- emporio-notas-b1`.
+- [ ] **Step 7: Commit** (sessão principal).
