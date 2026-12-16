@@ -70,6 +70,10 @@ export function ImportarNotaForm() {
 
   function dormirDaFila(ms: number): Promise<void> {
     return new Promise((resolve) => {
+      if (pararRef.current) {
+        resolve();
+        return;
+      }
       const fim = () => {
         window.clearTimeout(timer);
         acordarRef.current = null;
@@ -88,6 +92,15 @@ export function ImportarNotaForm() {
   const [fim, setFim] = useState("");
 
   const ocupado = fase !== "ocioso";
+
+  // Painel desmontado no meio da espera: o laço não segue postando.
+  useEffect(
+    () => () => {
+      pararRef.current = true;
+      acordarRef.current?.();
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!ocupado) return;

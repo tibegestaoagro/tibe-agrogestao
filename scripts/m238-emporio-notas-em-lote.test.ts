@@ -158,6 +158,25 @@ async function main() {
   {
     let envios = 0;
     let esperou = false;
+    const res = await enviarComFila(
+      async () => {
+        envios += 1;
+        return LIMITE;
+      },
+      () => {
+        esperou = true;
+      },
+      () => true,
+      async () => {
+        esperou = true;
+      },
+      () => 0,
+    );
+    check("Parar já ligado quando vem o limite: null, sem aoEsperar nem dormir", res === null && envios === 1 && !esperou);
+  }
+  {
+    let envios = 0;
+    let esperou = false;
     const repetida: RespostaDaImportacao = { ok: false, code: "NFE_REPETIDA", message: "Já importada." };
     const res = await enviarComFila(
       async () => {

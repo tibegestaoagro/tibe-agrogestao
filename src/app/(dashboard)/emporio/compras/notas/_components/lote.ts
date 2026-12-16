@@ -99,6 +99,8 @@ export async function enviarComFila(
   for (;;) {
     const res = await enviar();
     if (res.ok || res.code !== LIMITE_ATINGIDO) return res;
+    // O Parar chegou com o envio no ar: não há o que esperar.
+    if (deveParar()) return null;
     aoEsperar(new Date(agora() + ESPERA_DA_FILA_MS));
     await dormir(ESPERA_DA_FILA_MS);
     if (deveParar()) return null;
