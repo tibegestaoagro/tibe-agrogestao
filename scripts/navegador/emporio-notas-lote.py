@@ -235,7 +235,7 @@ instalar_contador(1500)
 abrir_painel_importar()
 confere("escolhe nota-1, nota-2 e nota-3", escolher_arquivos("lote", ["nota-1.xml", "nota-2.xml", "nota-3.xml"]) is True, "")
 enviar_painel()
-vimos = esperar_rapido = None
+vimos = None
 fim_em = time.time() + 20
 while time.time() < fim_em:
     if andamento() == "Importando 1 de 3":
@@ -243,12 +243,15 @@ while time.time() < fim_em:
         break
     time.sleep(0.15)
 confere("a tela mostra Importando 1 de 3", bool(vimos), andamento())
+js("(() => { const b = Array.from(document.querySelectorAll('[role=dialog] button')).find(x => x.innerText.trim() === 'Parar'); if (b) b.focus(); })()")
+confere("o foco esta dentro do painel antes do Escape", bool(js("(() => { const a = document.activeElement; return !!a && !!a.closest('[role=dialog]'); })()")), js("document.activeElement && document.activeElement.tagName"))
 escape_rapido()
 time.sleep(0.3)
 confere("Escape nao fecha o painel durante o envio", painel_aberto(), "")
 confere("o aviso Nao feche este painel ate terminar aparece", "Não feche este painel até terminar" in texto_do_painel(), texto_do_painel()[:400])
 confere("o botao Parar esta na tela", ocupado(), "")
-clicar_no_painel("Parar")
+clicou_parar = clicar_no_painel("Parar")
+confere("o clique em Parar achou o botao", clicou_parar, "")
 confere("o lote termina, com o resumo", bool(esperar(lambda: (not ocupado()) and resumo() != "", 90)), texto_do_painel()[:400])
 L = linhas()
 tratadas = [n for n in ("nota-1.xml", "nota-2.xml", "nota-3.xml") if L.get(n, {}).get("sit") not in (None, "nao_enviada", "esperando")]
@@ -258,6 +261,8 @@ confere("as tratadas voltam como repetida (ja estavam no Tibe)", all(L[n]["sit"]
 confere("as nao enviadas mostram a etiqueta Nao enviada", all("Não enviada" in L[n]["texto"] for n in nao_enviadas), [L[n]["texto"] for n in nao_enviadas])
 confere("o resumo cita nao enviada", "não enviada" in resumo().lower(), resumo())
 confere("so as tratadas foram ao servidor", len(posts()) == len(tratadas), posts())
+time.sleep(3.5)
+confere("depois do Parar nenhum envio novo sai (a segunda e a terceira nao vao ao servidor)", posts() == tratadas and len(nao_enviadas) >= 1, posts())
 confere("sem envio, o aviso e o Parar sumiram", (not ocupado()) and "Não feche este painel" not in texto_do_painel(), texto_do_painel()[:300])
 fechar_painel()
 confere("agora o painel fecha", not painel_aberto(), "")
