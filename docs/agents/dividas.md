@@ -418,6 +418,32 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.69 Empório, vários XMLs de uma vez em Notas recebidas (Q508 a Q510, 16/12): o que ficou para depois
+
+Triados em 16/12/2026. Plano `2026-12-16-emporio-notas-em-lote.md`, branch
+`emporio-notas-em-lote`, só tela. Juiz Sonnet 6/10 na primeira rodada (o
+limite do servidor de 30 importações por pessoa em 10 minutos não casava com
+o lote; virou a Q510 e a Task 4) e 8/10 na segunda, sem achado médio ou alto.
+
+- **429 sem o código do Tibé:** a fila só espera por `RATE_LIMITED`; um 429 de
+  borda externa (proxy, CDN) sem corpo JSON chega como `ERROR` e cada arquivo
+  seguinte vira recusado. A rota do Tibé sempre manda `RATE_LIMITED`.
+- **Parar no meio do aceite em lote** não deixa frase na tela: as linhas não
+  enviadas voltam a "Assinatura não oficial" e o botão volta, o que permite
+  repetir; o fim é anunciado só ao leitor de tela.
+- **Lote longo:** com a fila, 100 arquivos levam de 20 a 30 minutos com o
+  painel aberto (as tentativas barradas também contam, mas a janela fixa não
+  renova). Se pesar, a fila no servidor em segundo plano (descartada na Q510).
+- **Sem anúncio ao leitor de tela** quando todos os arquivos são recusados na
+  própria tela (a lista aparece na hora); 401 no envio de um arquivo só segue
+  com a recusa do servidor no rodapé, como antes da frente.
+- **Não provado contra o mundo:** a 31ª importação real contra o Redis (o
+  roteiro simula o 429 e encurta a espera); o cleanup do painel desmontado
+  durante a espera; o fechamento real de aba com `beforeunload`.
+- Não visto por olho humano: o painel com 40 arquivos reais no celular; a
+  etiqueta "Esperando" (cinza claro sobre branco, fraca mas legível nas fotos
+  de 16/12).
+
 ### 5.68 Empório, o crédito do franqueado de volta e a IE da loja (Onda D, Q504 a Q507, 15/12): o que ficou para depois
 
 Triados em 15/12/2026. Plano `2026-12-15-emporio-onda-d-credito-do-franqueado.md`,
