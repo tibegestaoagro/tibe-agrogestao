@@ -430,6 +430,17 @@ export function CampoDoPagamento({
                 </Button>
               ))}
             </div>
+            {/* Sem loja a tela nem busca as formas: avisa, em vez de mostrar só os botões fixos (16/12, Agromax). */}
+            {!v.loja && (
+              <p className="rounded-md bg-atencao-suave px-3 py-2 text-xs text-atencao-tinta">
+                Escolha a loja para ver as formas de cartão.
+              </p>
+            )}
+            {v.loja && v.formasComErro && (
+              <p className="rounded-md bg-atencao-suave px-3 py-2 text-xs text-atencao-tinta">
+                Não foi possível carregar as formas de cartão desta loja. Recarregue a página para tentar de novo.
+              </p>
+            )}
             {v.formasCarregadas && v.formas.length === 0 && (
               <p className="rounded-md bg-atencao-suave px-3 py-2 text-xs text-atencao-tinta">
                 Cadastre as formas de pagamento em Configurações.

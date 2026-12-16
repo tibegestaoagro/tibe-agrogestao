@@ -121,10 +121,32 @@ confere("sem o botão 'Nova taxa'", not clicar("Nova taxa"))
 confere("o aviso das taxas em Configurações não aparece mais no Caixa (a Onda 6 o tirou)", not tem("As taxas de cartão agora ficam em Configurações"))
 confere("e nenhum link do Caixa leva a #cartoes", js("Array.from(document.querySelectorAll('main a')).some(a => (a.getAttribute('href') || '').includes('/emporio/configuracoes#cartoes'))") is False)
 
+passo("1b. Balcão sem loja escolhida: o aviso no lugar das formas de cartão (16/12, Agromax)")
+# O owner do seed tem várias lojas, então o Vender abre com a Loja em branco e a tela não busca as formas.
+ir("/emporio/vender")
+esperar(lambda: tem("Pagamento"), 30)
+botoes_sem_loja = js("Array.from(document.querySelectorAll('main button')).map(b => b.innerText.trim()).filter(t => t.startsWith('+ '))") or []
+confere("sem loja: só os botões fixos", botoes_sem_loja == ["+ Dinheiro", "+ PIX", "+ Cheque", "+ Boleto", "+ Fiado"], botoes_sem_loja)
+confere("sem loja: o aviso de escolher a loja", tem("Escolha a loja para ver as formas de cartão."), texto_principal(900))
+confere("escolhe a Crt Loja", escolher("Loja", "Crt Loja") is True)
+confere("com a loja: as formas de cartão aparecem", esperar(lambda: tem("+ Crt Elo") and tem("+ Crt Visa"), 20), texto_principal(900))
+confere("com a loja: o aviso some", not tem("Escolha a loja para ver as formas de cartão."))
+# A falha da busca, forçada na página: antes desta correção os botões sumiam sem aviso nenhum.
+ir("/emporio/vender")
+esperar(lambda: tem("Pagamento"), 30)
+js("window.__fetchOriginal = window.fetch; window.fetch = (u, o) => String(u).includes('/payment-methods') ? Promise.resolve(new Response(JSON.stringify({ error: { code: 'INTERNAL', message: 'x' } }), { status: 500, headers: { 'Content-Type': 'application/json' } })) : window.__fetchOriginal(u, o)")
+confere("escolhe a Crt Loja com a busca das formas falhando", escolher("Loja", "Crt Loja") is True)
+confere("a falha aparece na tela", esperar(lambda: tem("Não foi possível carregar as formas de cartão desta loja."), 20), texto_principal(900))
+confere("e não o aviso de cadastrar formas", not tem("Cadastre as formas de pagamento em Configurações."))
+js("window.fetch = window.__fetchOriginal")
+
 passo("2. Balcão: as formas da loja, sem bandeira nem adquirente, e só as parcelas que têm taxa")
 abrir_balcao_com_racao(5)
 botoes = js("Array.from(document.querySelectorAll('main button')).map(b => b.innerText.trim()).filter(t => t.startsWith('+ '))") or []
-confere("os botões: Dinheiro, PIX, Crt Elo, Crt Visa, Cheque, Boleto, Fiado (sem Débito, Crédito nem Parcelado)", botoes == ["+ Dinheiro", "+ PIX", "+ Crt Elo", "+ Crt Visa", "+ Cheque", "+ Boleto", "+ Fiado"], botoes)
+# A conta de dev tem formas de outros cenários que valem em todas as lojas: a ordem confere as fixas e as do cenário.
+fixos_e_do_cenario = [b for b in botoes if b in ("+ Dinheiro", "+ PIX", "+ Cheque", "+ Boleto", "+ Fiado") or b.startswith("+ Crt ")]
+confere("os botões: Dinheiro, PIX, Crt Elo, Crt Visa, Cheque, Boleto, Fiado", fixos_e_do_cenario == ["+ Dinheiro", "+ PIX", "+ Crt Elo", "+ Crt Visa", "+ Cheque", "+ Boleto", "+ Fiado"], botoes)
+confere("sem os botões antigos de Débito, Crédito nem Parcelado", not any(b in ("+ Débito", "+ Crédito", "+ Parcelado") for b in botoes), botoes)
 clicar("+ Crt Elo")
 time.sleep(1)
 confere("sem seletor de adquirente nem bandeiras na tela", not tem("Adquirente") and not tem("Visa/Master") and not tem("Escolha a bandeira"), texto_principal(900))

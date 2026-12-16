@@ -637,14 +637,20 @@ export function useVenda({
   const aPagarCent = Math.max(0, totalCent + freteCent + (creditoCobrado ? creditoCent : 0) - abatimentoCent);
 
   // As formas de pagamento da loja escolhida, em ordem alfabética: recarregam ao trocar de loja.
-  const [listaDeFormas, setListaDeFormas] = useState<{ lojaId: string; lista: FormaDaLoja[] } | null>(null);
+  // A recusa ou a falha da busca fica guardada: sem ela, os botões das formas sumiam sem aviso (16/12, Agromax).
+  const [listaDeFormas, setListaDeFormas] = useState<{ lojaId: string; lista: FormaDaLoja[]; erro: boolean } | null>(null);
   useEffect(() => {
     if (!loja) return;
     let vivo = true;
     void apiGet<FormaDaLoja[]>(`/api/v1/emporio/establishments/${encodeURIComponent(loja)}/payment-methods`).then((res) => {
-      if (vivo && res.ok) {
-        setListaDeFormas({ lojaId: loja, lista: [...res.data].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")) });
+      if (!vivo) return;
+      if (res.ok) {
+        setListaDeFormas({ lojaId: loja, lista: [...res.data].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")), erro: false });
+      } else {
+        setListaDeFormas({ lojaId: loja, lista: [], erro: true });
       }
+    }, () => {
+      if (vivo) setListaDeFormas({ lojaId: loja, lista: [], erro: true });
     });
     return () => {
       vivo = false;
@@ -687,8 +693,10 @@ export function useVenda({
     return lista;
   }
 
-  const formaListada = listaDeFormas && listaDeFormas.lojaId === loja ? listaDeFormas.lista : null;
+  const daLoja = listaDeFormas && listaDeFormas.lojaId === loja ? listaDeFormas : null;
+  const formaListada = daLoja && !daLoja.erro ? daLoja.lista : null;
   const formasCarregadas = formaListada !== null;
+  const formasComErro = daLoja?.erro ?? false;
   const formas = formaListada ?? [];
 
   const somaPagamentos = pagamentos.reduce((s, p) => {
@@ -1020,6 +1028,7 @@ export function useVenda({
     adicionarPagamento,
     formas,
     formasCarregadas,
+    formasComErro,
     formaDe,
     parcelasDe,
     opcoesDeParcelas,
