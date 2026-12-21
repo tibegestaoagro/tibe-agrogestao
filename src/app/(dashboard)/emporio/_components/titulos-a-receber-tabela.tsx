@@ -74,18 +74,30 @@ export function TitulosTabela<L extends { entry_id: string }, C extends string =
     </TableRow>
   );
   // O título ocupa as colunas até a do valor; o valor cai na sua coluna; o que sobra à direita fica vazio.
+  // O `colSpan` conta colunas da grade, e no celular as de `hidden md:table-cell` saem dela: por isso há
+  // duas contas, a do celular (só as que aparecem) e a do computador (todas), cada uma na sua célula.
   const indiceDoValor = Math.max(0, colunas.findIndex((c) => c.chave === colunaDoSubtotal));
-  const antes = (selecionados !== null ? 1 : 0) + indiceDoValor;
+  const marcar = selecionados !== null ? 1 : 0;
+  const noCelular = (cs: ColunaDaTabela<L, C>[]) => cs.filter((c) => !/(^|\s)hidden(\s|$)/.test(c.className ?? "")).length;
+  const antes = marcar + indiceDoValor;
   const depois = colunas.length - indiceDoValor - 1;
+  const antesNoCelular = marcar + noCelular(colunas.slice(0, indiceDoValor));
+  const depoisNoCelular = noCelular(colunas.slice(indiceDoValor + 1));
   const linhaDeTotal = (chave: string, titulo: ReactNode, valor: ReactNode, afundada: boolean) => (
     <TableRow key={chave} className={afundada ? "bg-superficie-afundada hover:bg-superficie-afundada" : undefined}>
+      {antesNoCelular > 0 && (
+        <TableCell colSpan={antesNoCelular} className="font-semibold text-texto md:hidden">
+          {titulo}
+        </TableCell>
+      )}
       {antes > 0 && (
-        <TableCell colSpan={antes} className="font-semibold text-texto">
+        <TableCell colSpan={antes} className="hidden font-semibold text-texto md:table-cell">
           {titulo}
         </TableCell>
       )}
       <TableCell className="whitespace-nowrap text-right font-semibold text-texto">{valor}</TableCell>
-      {depois > 0 && <TableCell colSpan={depois} />}
+      {depoisNoCelular > 0 && <TableCell colSpan={depoisNoCelular} className="md:hidden" />}
+      {depois > 0 && <TableCell colSpan={depois} className="hidden md:table-cell" />}
     </TableRow>
   );
   return (
