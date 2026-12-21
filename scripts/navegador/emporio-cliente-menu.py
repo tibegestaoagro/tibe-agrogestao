@@ -23,9 +23,11 @@ ITENS_DO_DONO = [
     "/emporio/clientes",
     "/emporio/fiado",
     "/emporio/franqueados",
+    "/emporio/vendedores",  # entrou em 14/12 (064bc987, telas do vendedor); a lista estava velha
     "/emporio/produtos",
     "/emporio/estoque",
     "/emporio/compras",
+    "/emporio/compras/notas",  # entrou em 14/12 (9b359d92, Notas recebidas, B1); a lista estava velha
     "/emporio/transferencias",
     "/emporio/fornecedores",
     "/emporio/financeiro",
