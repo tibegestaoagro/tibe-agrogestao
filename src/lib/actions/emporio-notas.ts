@@ -461,7 +461,36 @@ export async function importarNotaAction(
     select: { id: true, name: true, archived_at: true },
   });
   if (!empresa) {
-    return RECUSA_FILE("NFE_OUTRO_CNPJ", `Esta nota é para o CNPJ ${formatarDocumento(nfe.destinatario_cnpj)}, que não é de nenhuma empresa desta conta.`);
+    // Q517: a recusa lista as empresas da conta (não arquivadas) para a pessoa ver qual CNPJ está errado.
+    const empresas = (
+      await db.emporioCompany.findMany({
+        where: { archived_at: null },
+        select: { name: true, document: true },
+        orderBy: { name: "asc" },
+      })
+    ).map((e) => {
+      const documento = (e.document ?? "").replace(/\D/g, "");
+      return { nome: e.name, documento: documento.length === 14 ? documento : null };
+    });
+    const abertura = `Esta nota é para o CNPJ ${formatarDocumento(nfe.destinatario_cnpj)}, que não é de nenhuma empresa desta conta.`;
+    if (empresas.length === 0) {
+      return fail(
+        "NFE_OUTRO_CNPJ",
+        `${abertura} A conta ainda não tem empresa cadastrada: cadastre em Configurações > Empresas.`,
+        422,
+        "file",
+        { empresas },
+      );
+    }
+    const itens = empresas.map((e) => `${e.nome} (${e.documento ? formatarDocumento(e.documento) : "sem CNPJ"})`);
+    const lista = itens.length > 8 ? `${itens.slice(0, 8).join(", ")} e mais ${itens.length - 8}` : itens.join(", ");
+    return fail(
+      "NFE_OUTRO_CNPJ",
+      `${abertura} Empresas da conta: ${lista}. Se o CNPJ de alguma estiver errado, corrija em Configurações > Empresas.`,
+      422,
+      "file",
+      { empresas },
+    );
   }
   if (empresa.archived_at) {
     return RECUSA_FILE("NFE_EMPRESA_ARQUIVADA", `Esta nota é para a empresa ${empresa.name}, que está arquivada.`);
