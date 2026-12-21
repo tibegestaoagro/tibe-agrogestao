@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { EmporioCostCenterSystemKey, EntryType } from "@/generated/prisma/enums";
 import { scoped } from "@/lib/prisma";
+import { NOS_DE_SISTEMA_DO_EMPORIO } from "./nos-de-sistema";
 
 type Tx = Prisma.TransactionClient;
 
@@ -8,23 +9,32 @@ export type ChaveDeSistema = EmporioCostCenterSystemKey;
 
 type Tipo = "despesa" | "receita";
 
-/** Mesmos nomes, ordem e tipos do preenchimento da migração `20261130120000_emporio_empresa_e_centros`. */
-const NOS_DE_SISTEMA: { chave: ChaveDeSistema; nome: string; tipo: Tipo }[] = [
-  { chave: "mercadorias", nome: "Mercadorias para revenda", tipo: "despesa" },
-  { chave: "frete", nome: "Frete de entrega", tipo: "despesa" },
-  { chave: "taxas_cartao", nome: "Taxas de cartão", tipo: "despesa" },
-  { chave: "antecipacao", nome: "Antecipação de recebíveis", tipo: "despesa" },
-  { chave: "diferenca_caixa_falta", nome: "Diferença de caixa (falta)", tipo: "despesa" },
-  { chave: "devolucoes", nome: "Devoluções de vendas", tipo: "despesa" },
-  { chave: "tarifas_bancarias", nome: "Tarifas bancárias", tipo: "despesa" },
-  { chave: "a_classificar", nome: "A classificar", tipo: "despesa" },
-  { chave: "vendas", nome: "Vendas", tipo: "receita" },
-  { chave: "acordo", nome: "Acordo de fiado", tipo: "receita" },
-  { chave: "diferenca_caixa_sobra", nome: "Diferença de caixa (sobra)", tipo: "receita" },
-  { chave: "receitas_a_classificar", nome: "Receitas a classificar", tipo: "receita" },
-  { chave: "entre_empresas_receber", nome: "Entre empresas (a receber)", tipo: "receita" },
-  { chave: "entre_empresas_pagar", nome: "Entre empresas (a pagar)", tipo: "despesa" },
+/**
+ * Mesma ordem do preenchimento da migração `20261130120000_emporio_empresa_e_centros` (a `sort_order` da conta
+ * nova depende dela). Nome e tipo vêm de `NOS_DE_SISTEMA_DO_EMPORIO`, o único lugar dos nomes de fábrica.
+ */
+const ORDEM_DOS_NOS: ChaveDeSistema[] = [
+  "mercadorias",
+  "frete",
+  "taxas_cartao",
+  "antecipacao",
+  "diferenca_caixa_falta",
+  "devolucoes",
+  "tarifas_bancarias",
+  "a_classificar",
+  "vendas",
+  "acordo",
+  "diferenca_caixa_sobra",
+  "receitas_a_classificar",
+  "entre_empresas_receber",
+  "entre_empresas_pagar",
 ];
+
+const NOS_DE_SISTEMA: { chave: ChaveDeSistema; nome: string; tipo: Tipo }[] = ORDEM_DOS_NOS.map((chave) => ({
+  chave,
+  nome: NOS_DE_SISTEMA_DO_EMPORIO[chave].nome_original,
+  tipo: NOS_DE_SISTEMA_DO_EMPORIO[chave].tipo,
+}));
 
 const RAIZES: { nome: string; tipo: Tipo }[] = [
   { nome: "Despesas", tipo: "despesa" },
