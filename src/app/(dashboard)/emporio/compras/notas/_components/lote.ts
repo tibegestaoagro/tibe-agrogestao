@@ -10,7 +10,10 @@ export type LinhaDoLote = {
   mensagem?: string;
   notaId?: string;
   podeAceitar?: boolean;
+  /** Só na recusa de CNPJ: as empresas da conta, para o painel mostrar a lista uma vez (não uma por linha). */
+  empresas?: EmpresaDaConta[];
 };
+export type EmpresaDaConta = { nome: string; documento: string | null };
 /** O mesmo formato que `apiPost` devolve (src/lib/client-api.ts). */
 export type RespostaDaImportacao =
   | { ok: true; data: { id: string } }
@@ -37,7 +40,48 @@ export function linhaDaResposta(nome: string, res: RespostaDaImportacao): LinhaD
   if (res.code === "NFE_ASSINATURA_NAO_OFICIAL") {
     return { nome, situacao: "nao_oficial", mensagem: res.message, podeAceitar: res.details?.pode_aceitar === true };
   }
+  if (res.code === "NFE_OUTRO_CNPJ") {
+    const empresas = empresasDosDetalhes(res.details?.empresas);
+    return { nome, situacao: "recusada", mensagem: mensagemCurtaDoCnpj(res.message), ...(empresas.length > 0 ? { empresas } : {}) };
+  }
   return { nome, situacao: "recusada", mensagem: res.message };
+}
+
+/** Lista de `details.empresas` do servidor; formato fora do contrato é ignorado, nunca lança. */
+function empresasDosDetalhes(valor: unknown): EmpresaDaConta[] {
+  if (!Array.isArray(valor)) return [];
+  const lista: EmpresaDaConta[] = [];
+  for (const item of valor) {
+    if (!item || typeof item !== "object") continue;
+    const { nome, documento } = item as { nome?: unknown; documento?: unknown };
+    if (typeof nome !== "string") continue;
+    lista.push({ nome, documento: typeof documento === "string" ? documento : null });
+  }
+  return lista;
+}
+
+/**
+ * A linha do lote leva só a primeira frase da recusa de CNPJ ("Nota para o CNPJ ..., que não é de nenhuma empresa
+ * desta conta."): a lista de empresas aparece uma vez no painel. O CNPJ vem da mensagem do servidor, não é montado aqui.
+ */
+function mensagemCurtaDoCnpj(mensagem: string): string {
+  const achado = /CNPJ ([^,]+), que não é de nenhuma empresa desta conta\./.exec(mensagem);
+  return achado ? `Nota para o CNPJ ${achado[1]}, que não é de nenhuma empresa desta conta.` : mensagem;
+}
+
+/** A união das empresas das linhas recusadas por CNPJ, sem repetir (documento + nome), na ordem em que aparecem. */
+export function empresasDoLote(linhas: LinhaDoLote[]): EmpresaDaConta[] {
+  const vistas = new Set<string>();
+  const uniao: EmpresaDaConta[] = [];
+  for (const linha of linhas) {
+    for (const empresa of linha.empresas ?? []) {
+      const chave = `${empresa.documento ?? ""}|${empresa.nome}`;
+      if (vistas.has(chave)) continue;
+      vistas.add(chave);
+      uniao.push(empresa);
+    }
+  }
+  return uniao;
 }
 
 export function aceitaveis(linhas: LinhaDoLote[]): number[] {

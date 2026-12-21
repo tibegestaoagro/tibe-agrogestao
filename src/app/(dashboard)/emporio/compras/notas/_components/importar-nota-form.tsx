@@ -11,10 +11,12 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
+import { formatarDocumento } from "@/lib/contatos/cadastro";
 import {
   MAXIMO_EM_BYTES,
   FALHA_DE_REDE,
   aceitaveis,
+  empresasDoLote,
   enviarComFila,
   enviarEmSequencia,
   linhaDaResposta,
@@ -27,6 +29,9 @@ import {
 } from "./lote";
 
 const ORDEM = ["file"] as const;
+
+/** A seção Empresas fica nesta página (âncora `id="empresas"` em empresas-secao.tsx). */
+const CAMINHO_DAS_EMPRESAS = "/emporio/configuracoes#empresas";
 
 const ETIQUETAS: Record<SituacaoDoArquivo, { texto: string; classe: string }> = {
   importada: { texto: "Importada", classe: "bg-sucesso-suave text-sucesso-tinta" },
@@ -54,6 +59,8 @@ export function ImportarNotaForm() {
 
   /** O servidor recusou por assinatura não oficial e disse que quem importa pode aceitar mesmo assim. */
   const [podeAceitar, setPodeAceitar] = useState(false);
+  /** O servidor recusou o arquivo único por CNPJ de fora da conta: a mensagem já traz a lista, o link leva às empresas. */
+  const [outroCnpj, setOutroCnpj] = useState(false);
 
   // Modo lote
   const [fase, setFase] = useState<Fase>("ocioso");
@@ -168,9 +175,11 @@ export function ImportarNotaForm() {
       if (res.code === "NFE_REPETIDA" && typeof res.details?.id === "string") setRepetidaId(res.details.id);
       // O bloco do aceite fica montado até a resposta: some só quando a nova recusa não oferece o aceite.
       setPodeAceitar(res.code === "NFE_ASSINATURA_NAO_OFICIAL" && res.details?.pode_aceitar === true);
+      setOutroCnpj(res.code === "NFE_OUTRO_CNPJ");
       return;
     }
     setPodeAceitar(false);
+    setOutroCnpj(false);
     aviso.sucesso("Nota importada.");
     setOpen(false);
     setArquivos([]);
@@ -248,6 +257,7 @@ export function ImportarNotaForm() {
     err.limparTudo();
     setRepetidaId(null);
     setPodeAceitar(false);
+    setOutroCnpj(false);
     const lista = arquivos;
     arquivosDoLoteRef.current = lista;
     trocarLinhas(
@@ -307,6 +317,7 @@ export function ImportarNotaForm() {
 
   const quaisAceitar = aceitaveis(linhas);
   const nomesParaAceitar = quaisAceitar.map((i) => linhas[i].nome);
+  const empresasDaConta = empresasDoLote(linhas);
   const rotuloAceitar = `Aceitar as ${quaisAceitar.length} não oficiais`;
 
   return (
@@ -324,6 +335,7 @@ export function ImportarNotaForm() {
           setChaveDoCampo((c) => c + 1);
           setRepetidaId(null);
           setPodeAceitar(false);
+          setOutroCnpj(false);
           trocarLinhas([]);
           setAndamento("");
           setFim("");
@@ -360,6 +372,7 @@ export function ImportarNotaForm() {
               setFim("");
               setRepetidaId(null);
               setPodeAceitar(false);
+              setOutroCnpj(false);
               err.limparCampo("file");
             }}
           />
@@ -381,6 +394,13 @@ export function ImportarNotaForm() {
             aoConfirmar={() => enviar(true)}
           />
         </div>
+      )}
+      {outroCnpj && (
+        <p className="text-sm">
+          <Link href={CAMINHO_DAS_EMPRESAS} className="font-medium text-texto-marca hover:underline">
+            Abrir as empresas
+          </Link>
+        </p>
       )}
       {repetidaId && (
         <p className="text-sm">
@@ -426,6 +446,23 @@ export function ImportarNotaForm() {
                   void aceitarAsNaoOficiais();
                 }}
               />
+            </div>
+          )}
+          {empresasDaConta.length > 0 && (
+            <div
+              data-lote="empresas-da-conta"
+              className="space-y-2 rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta"
+            >
+              <p>
+                Estas são as empresas desta conta:{" "}
+                {empresasDaConta
+                  .map((e) => `${e.nome} (${e.documento ? formatarDocumento(e.documento) : "sem CNPJ"})`)
+                  .join(", ")}
+                . Se o CNPJ de alguma estiver errado, corrija em Configurações &gt; Empresas.
+              </p>
+              <Link href={CAMINHO_DAS_EMPRESAS} className="font-medium underline">
+                Abrir as empresas
+              </Link>
             </div>
           )}
           <ul data-lote="resultado" className="space-y-2">

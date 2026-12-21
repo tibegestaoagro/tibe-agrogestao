@@ -33,7 +33,7 @@ type Achada = {
 };
 
 /** Bipar a chave do DANFE na loja: achar a compra da nota e, se estiver pendente, receber. */
-export function BiparCompraForm() {
+export function BiparCompraForm({ podeCuidarDasNotas }: { podeCuidarDasNotas: boolean }) {
   const router = useRouter();
   const aviso = useAviso();
   const err = useErrosDeFormulario(ORDEM, "bipar-compra");
@@ -42,6 +42,8 @@ export function BiparCompraForm() {
   const [recebendo, setRecebendo] = useState(false);
   const [chave, setChave] = useState("");
   const [achada, setAchada] = useState<Achada | null>(null);
+  /** A busca terminou sem nota com esta chave: o parágrafo do caminho aparece até digitar, fechar ou buscar de novo. */
+  const [semNota, setSemNota] = useState(false);
   /** Só a última busca, com o painel aberto, aplica o resultado: fechar ou digitar invalida a que está no ar. */
   const busca = useRef(0);
 
@@ -51,10 +53,12 @@ export function BiparCompraForm() {
     err.limparTudo();
     setChave("");
     setAchada(null);
+    setSemNota(false);
   }
 
   async function procurar() {
     setAchada(null);
+    setSemNota(false);
     if (!chave.trim()) {
       err.setGlobal(null);
       err.reprovar({ chave: BIPAR_CHAVE_VAZIA });
@@ -68,6 +72,7 @@ export function BiparCompraForm() {
     setLoading(false);
     if (!res.ok) {
       err.doServidor(res);
+      setSemNota(res.code === "NOTA_NAO_ENCONTRADA");
       return;
     }
     setAchada(res.data);
@@ -142,11 +147,19 @@ export function BiparCompraForm() {
               busca.current++;
               setLoading(false);
               setAchada(null);
+              setSemNota(false);
               err.limparCampo("chave");
             }}
           />
         )}
       </Field>
+      {semNota && (
+        <p className="text-sm text-texto-secundario">
+          {podeCuidarDasNotas
+            ? "Se a nota ainda não chegou ao Tibé, importe o XML em Compras > Notas recebidas, ou lance a compra à mão em Nova compra."
+            : "Peça ao escritório para importar o XML desta nota em Notas recebidas."}
+        </p>
+      )}
       {achada && compra && (
         <div className="space-y-2 rounded-lg border border-borda bg-superficie-afundada px-4 py-3 text-sm">
           <p className="font-medium text-texto">{compra.supplier_name ?? "Fornecedor não informado"}</p>

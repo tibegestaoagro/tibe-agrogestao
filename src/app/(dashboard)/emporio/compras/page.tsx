@@ -122,7 +122,7 @@ export default async function ComprasPage({
                 <Link href="/emporio/compras/notas">Notas recebidas</Link>
               </Button>
             )}
-            {podeEscrever && <BiparCompraForm />}
+            {podeEscrever && <BiparCompraForm podeCuidarDasNotas={pode(papel, "notas")} />}
             {lojasDoLancamento.length > 0 && (
               <CompraForm key={loja} lojas={lojasDoLancamento} produtos={produtosForm} lojaInicial={loja} abrirAoEntrar={params.nova === "1"} />
             )}
