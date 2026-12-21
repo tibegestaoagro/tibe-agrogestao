@@ -2,9 +2,36 @@ import Link from "next/link";
 import { Chamada } from "../_components/chamada";
 import { Figura } from "../_components/figura";
 import { Subtitulo, Tarefa } from "../_components/tarefa";
+import { NOS_DE_SISTEMA_DO_EMPORIO } from "@/lib/emporio/nos-de-sistema";
 import { BASE_DO_EMPORIO } from "./indice";
 
 const B = BASE_DO_EMPORIO;
+
+/** A lista de fábrica sai do mapa da tela, para o Manual e a tela dizerem a mesma coisa. */
+function ListaDosNosDeSistema() {
+  const grupos = [
+    { titulo: "Nas despesas", tipo: "despesa" as const },
+    { titulo: "Nas receitas", tipo: "receita" as const },
+  ];
+  return (
+    <>
+      {grupos.map((g) => (
+        <span key={g.tipo} className="mt-2 block">
+          <strong>{g.titulo}</strong>
+          <ul className="list-disc space-y-1 pl-5">
+            {Object.values(NOS_DE_SISTEMA_DO_EMPORIO)
+              .filter((n) => n.tipo === g.tipo)
+              .map((n) => (
+                <li key={n.nome_original}>
+                  <strong>{n.nome_original}</strong>: o sistema lança aqui {n.finalidade}.
+                </li>
+              ))}
+          </ul>
+        </span>
+      ))}
+    </>
+  );
+}
 
 /** Centros de custo: a árvore onde cada despesa e cada receita é classificada. */
 export function ParteDeCentrosDeCusto() {
@@ -33,7 +60,10 @@ export function ParteDeCentrosDeCusto() {
         passos={[
           <>Abra <strong>Dinheiro</strong> e <strong>Centros de custo</strong>. Clique em <strong>Expandir tudo</strong> para abrir os níveis, ou na setinha de um centro para abrir só ele. <strong>Recolher tudo</strong> fecha de novo.</>,
           <>Use a busca para achar pelo nome ou pelo número do código. O filtro de situação mostra os <strong>ativos</strong>, os <strong>inativos</strong> ou todos.</>,
-          <>Os centros com a marca <strong>Do sistema</strong> já vêm prontos e o Empório usa por conta própria: <strong>Mercadorias para revenda</strong>, <strong>Frete de entrega</strong>, <strong>Taxas de cartão</strong>, <strong>Antecipação de recebíveis</strong>, <strong>Diferença de caixa (falta)</strong>, <strong>Devoluções de vendas</strong>, <strong>Tarifas bancárias</strong> e <strong>A classificar</strong>, nas despesas; <strong>Vendas</strong>, <strong>Acordo de fiado</strong>, <strong>Diferença de caixa (sobra)</strong> e <strong>Receitas a classificar</strong>, nas receitas. Eles não se inativam e não ganham subcentros, mas podem ser postos dentro de um grupo seu, com <strong>Mover</strong> (o frete, por exemplo, pode morar dentro de um grupo Logística). As duas raízes não se movem.</>,
+          <>Os centros com a marca <strong>Do sistema</strong> já vêm prontos, e o Empório lança neles por conta própria. Embaixo de cada um a tela diz <strong>O sistema lança aqui</strong> e o que ele lança. A lista de fábrica está logo abaixo. Eles não se inativam e não ganham subcentros, mas podem ser postos dentro de um grupo seu, com <strong>Mover</strong> (o frete, por exemplo, pode morar dentro de um grupo Logística). As duas raízes não se movem.
+            <ListaDosNosDeSistema />
+          </>,
+          <>Dá para <strong>mudar o nome</strong> de um centro do sistema. Isso não muda o que o sistema lança nele: o sistema acha o centro pelo que ele é, não pelo nome. Se o nome mudou, a tela mostra <strong>Nome original</strong> embaixo dele. Para desfazer, clique no centro, em <strong>Editar</strong> e em <strong>Voltar ao nome original</strong>, e depois em <strong>Salvar</strong>.</>,
           <>Clique no nome de um centro para escolhê-lo. Embaixo dele aparecem os botões do que dá para fazer ali.</>,
         ]}
         problemas={[
@@ -54,26 +84,43 @@ export function ParteDeCentrosDeCusto() {
       <Tarefa
         paraQueServe="Abrir uma gaveta nova para uma despesa que ainda não tem lugar, ou arrumar o nome de uma que já existe."
         passos={[
-          <>Clique no centro onde o novo vai ficar (por exemplo, <strong>Despesas</strong>) e em <strong>Novo subcentro</strong>.</>,
-          <>Digite o <strong>Nome</strong> (por exemplo, Energia elétrica) e, se quiser, a <strong>Descrição</strong>. O campo <strong>Fica dentro de</strong> só mostra onde ele vai entrar.</>,
-          <>Clique em <strong>Criar subcentro</strong>. Ele entra no fim da lista do centro, com o código que o sistema escolheu.</>,
+          <>Há dois caminhos. O primeiro: no alto da tela, clique em <strong>Novo centro</strong>, escolha o <strong>Tipo</strong> (Despesa ou Receita) e <strong>Onde fica</strong>. O segundo: clique no centro onde o novo vai ficar (por exemplo, <strong>Despesas</strong>) e em <strong>Novo subcentro</strong>.</>,
+          <>Digite o <strong>Nome</strong> (por exemplo, Energia elétrica) e, se quiser, a <strong>Descrição</strong>. No segundo caminho, o campo <strong>Fica dentro de</strong> só mostra onde ele vai entrar.</>,
+          <>Clique em <strong>Criar centro</strong> (ou <strong>Criar subcentro</strong>). Ele entra no fim da lista, com o código que o sistema escolheu.</>,
           <>Para mudar o nome ou a descrição, clique no subcentro e em <strong>Editar</strong>. No campo <strong>Código</strong>, digite o código da sua planilha (até 20 caracteres, sem repetir o de outro centro). Deixar em branco tira o código.</>,
           <>Para parar de usar um subcentro, clique em <strong>Inativar</strong> e confirme. Ele e os subcentros dele deixam de receber lançamentos novos, e o histórico continua aparecendo. <strong>Reativar</strong> traz só aquele de volta.</>,
         ]}
         problemas={[
           {
             quando: "Não aparece Novo subcentro num centro",
-            fazer: "Ou o centro é do sistema, ou já tem lançamentos dentro. Crie o subcentro em outro lugar, ou mova os lançamentos antes.",
+            fazer: "Ou o centro é do sistema (ao clicar nele, a tela explica o motivo), ou já tem lançamentos dentro. Use Novo centro, no alto da tela: ele cria em qualquer lugar que aceite filho. Ou mova os lançamentos antes.",
           },
           {
             quando: "“Este centro é do sistema e não recebe subcentros.”",
-            fazer: "Os centros com a marca Do sistema não ganham subcentros. Crie o novo dentro de Despesas ou de Receitas, ou de um centro seu.",
+            fazer: "Os centros com a marca Do sistema não ganham subcentros. Use Novo centro, no alto da tela, para criar o novo dentro de Despesas, de Receitas ou de um centro seu. Para agrupar, crie o grupo e mova o centro do sistema para dentro dele.",
           },
         ]}
       >
         <Figura id="centros-acoes" />
         <Figura id="centros-novo-subcentro" />
       </Tarefa>
+
+      <Subtitulo id="agrupar-sistema">Organizar os centros do sistema em grupos</Subtitulo>
+      <Tarefa
+        paraQueServe="Pôr os centros do sistema dentro de grupos seus (por exemplo, Logística ou Despesas financeiras), sem mudar o que o sistema lança neles."
+        passos={[
+          <>No alto da tela, clique em <strong>Novo centro</strong> e crie o grupo (por exemplo, Despesas financeiras). Deixe <strong>Onde fica</strong> em <strong>Despesas</strong>.</>,
+          <>Clique no centro do sistema que você quer guardar nele e em <strong>Mover</strong>.</>,
+          <>Em <strong>Novo lugar</strong>, escolha o grupo e confirme.</>,
+          <>Pronto: os lançamentos continuam no centro, e o sistema continua lançando nele. Só a posição mudou.</>,
+        ]}
+        problemas={[
+          {
+            quando: "O grupo novo não aparece em Novo lugar",
+            fazer: "Só entram na lista os grupos que não são do sistema e ainda não têm lançamentos. Crie o grupo vazio com Novo centro.",
+          },
+        ]}
+      />
 
       <Subtitulo id="importar-planilha">Importar a planilha de centros</Subtitulo>
       <Tarefa
