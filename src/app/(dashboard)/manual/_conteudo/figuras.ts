@@ -405,7 +405,7 @@ export const FIGURAS: Figura[] = [
     alt: "Tela Vender com Venda e Orçamento no alto, a loja, a busca de produto, os itens da venda e o total",
     marcas: [
       { numero: 1, alvo: "o campo Buscar por nome, marca ou código", texto: "Digite o nome, a marca ou o código e toque no produto para adicionar." },
-      { numero: 2, alvo: "um item da venda, com a quantidade, o preço do cadastro e o total do item", texto: "Mude a quantidade de cada item aqui. O preço vem do cadastro da loja e não se digita." },
+      { numero: 2, alvo: "um item da venda, com a quantidade, o preço do cadastro e o total do item", texto: "Mude a quantidade de cada item aqui. O preço vem da tabela da loja e só pode subir (acréscimo)." },
       { numero: 3, alvo: "o campo Desconto (%) do item", texto: "Digite o desconto do item. Até o limite da loja você mesmo dá. Acima dele, aparece Pedir autorização do gestor, e o gestor digita o PIN." },
       { numero: 4, alvo: "o Total da venda, no rodapé", texto: "O que o cliente vai pagar." },
     ],
@@ -768,7 +768,7 @@ export const FIGURAS: Figura[] = [
       { numero: 1, alvo: "o botão Orçamento, no alto da tela", texto: "Troca a venda pelo orçamento. Não pede pagamento nem caixa." },
       { numero: 2, alvo: "o campo Cliente", texto: "Basta o nome e o telefone do cliente. Ou o Consumidor final." },
       { numero: 3, alvo: "o campo Observação", texto: "Opcional. Fica guardada no orçamento, para quem o abrir depois." },
-      { numero: 4, alvo: "o campo Desconto (%) de um item", texto: "Cada item tem o seu. O preço vem do cadastro. O desconto segue o limite da loja, e acima dele o gestor autoriza com o PIN." },
+      { numero: 4, alvo: "o campo Desconto (%) de um item", texto: "Cada item tem o seu. Para vender por menos, use o desconto, não o preço. O desconto segue o limite da loja, e acima dele o gestor autoriza com o PIN." },
       { numero: 5, alvo: "o campo Desconto no total (R$, opcional)", texto: "Um desconto só sobre a soma dos itens. Fica à vista, logo depois dos itens." },
       { numero: 6, alvo: "o Total do orçamento", texto: "O que o cliente vai pagar, com o desconto e o frete." },
       { numero: 7, alvo: "os botões Faturar e Salvar orçamento", texto: "Faturar leva os itens para a venda sem salvar. Salvar orçamento guarda com número e validade." },

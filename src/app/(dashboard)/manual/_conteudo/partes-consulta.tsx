@@ -181,7 +181,7 @@ const PERGUNTAS: { pergunta: string; resposta: React.ReactNode }[] = [
   },
   {
     pergunta: "Por que diz “Cadastre o preço ... nesta loja antes de vender”?",
-    resposta: "O vendedor não digita o preço: ele vem do cadastro da loja. Esse produto não tem preço nesta loja, então não vende. O Gestor ou o Dono cadastra em Preço por loja, no produto.",
+    resposta: "O preço de cada item já vem preenchido com o da tabela da loja, e o vendedor só pode subi-lo (acréscimo). Para vender por menos, usa o desconto. Esse produto não tem preço nesta loja, então não vende. O Gestor ou o Dono cadastra em Preço por loja, no produto.",
   },
   {
     pergunta: "Por que a venda só de brinde não passa?",

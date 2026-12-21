@@ -380,13 +380,13 @@ export function ParteDePreco() {
           Linha sem preço: clique em <strong>Aplicar sugerido</strong> para gravar o sugerido como preço. Para digitar
           o seu, clique em <strong>Editar</strong> na linha.
         </>,
-        "O preço da linha é o que o balcão cobra: o vendedor não digita o preço na venda. Ele só dá desconto, dentro do limite da loja.",
+        "O preço da linha é o da tabela da loja. Na venda, o vendedor pode subir o preço de um item (acréscimo); para vender por menos, só com desconto, dentro do limite da loja.",
         "Quando o custo muda, o Sugerido muda junto e o Preço fica como está. A tela não avisa: confira a coluna Sugerido e, se quiser, troque o preço em Editar, linha por linha.",
       ]}
       problemas={[
         {
           quando: "A apresentação aparece sem preço numa loja",
-          fazer: "Ela fica sem preço até alguém definir, e o vendedor não digita o preço no balcão. Enquanto não houver preço na loja, o produto não vende: o balcão diz “Cadastre o preço ... nesta loja antes de vender.” Defina o preço aqui, em Editar na linha, ou clique em Aplicar sugerido.",
+          fazer: "Ela fica sem preço até alguém definir, e o balcão não tem preço para vender. Enquanto não houver preço na loja, o produto não vende: o balcão diz “Cadastre o preço ... nesta loja antes de vender.” Defina o preço aqui, em Editar na linha, ou clique em Aplicar sugerido.",
         },
         {
           quando: "Quero dar um brinde, um item que sai de graça junto com uma venda",

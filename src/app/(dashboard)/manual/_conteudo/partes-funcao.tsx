@@ -46,7 +46,7 @@ export function ParteDono() {
           <>Abrir <Link className="underline" href={`${B}/estatisticas#vendas`}>Estatísticas, aba Vendas</Link>, para ver as vendas por vendedor, por produto e por loja, e os produtos parados. O relatório mostra quanto cada um vendeu e a comissão dele, pelo percentual do cadastro de Vendedores.</>,
           <>Acompanhar os <Link className="underline" href={`${B}/orcamento`}>Orçamentos</Link> que ainda não viraram venda e ligar para quem não voltou.</>,
           <>Montar e ajustar a <Link className="underline" href={`${B}/equipe`}>Equipe</Link>: quem é Gerente geral, Gestor, Vendedor ou Caixa.</>,
-          <>Decidir o preço da loja, o limite de desconto e as despesas fixas, ou deixar isso com o Gestor de cada loja. O vendedor não digita preço: ele vende pelo preço do cadastro. Você também tem o seu PIN de autorização (Configurações &gt; Minha senha) e apaga o PIN de alguém na Equipe, em <strong>Apagar PIN</strong>.</>,
+          <>Decidir o preço da loja, o limite de desconto e as despesas fixas, ou deixar isso com o Gestor de cada loja. O vendedor vende pelo preço da tabela da loja e pode subir o preço de um item (acréscimo), sem PIN; para vender por menos, ele usa o desconto, que tem limite. Você também tem o seu PIN de autorização (Configurações &gt; Minha senha) e apaga o PIN de alguém na Equipe, em <strong>Apagar PIN</strong>.</>,
           <>Cuidar dos <Link className="underline" href={`${B}/franqueados`}>Franqueados</Link>: cadastrar, ver o saldo e pagar o crédito que cada um acumulou.</>,
           <>Cuidar dos <Link className="underline" href={`${B}/vendedores`}>Vendedores</Link>: cadastrar quem vende, definir o percentual de comissão, ver o extrato e pagar a comissão que cada um acumulou.</>,
           <>Conferir o <Link className="underline" href={`${B}/historico`}>Histórico</Link> quando precisar saber quem fez o quê.</>,
@@ -256,7 +256,7 @@ export function ParteVendedor() {
       <Passos
         itens={[
           <>Em <strong>Vender</strong>, toque em <strong>Orçamento</strong>, no alto da tela.</>,
-          "Monte os itens como numa venda: produto e quantidade. O preço vem do cadastro e você não o digita. O desconto vai em Desconto (%) na linha ou em Desconto no total (R$), que fica logo depois dos itens, no mesmo limite da loja; acima dele, use Pedir autorização do gestor.",
+          "Monte os itens como numa venda: produto e quantidade. O preço do item vem da tabela da loja e você pode subi-lo no campo do preço (acréscimo); para vender por menos, use o desconto. Num mesmo item vale um ou outro. O desconto vai em Desconto (%) na linha ou em Desconto no total (R$), que fica logo depois dos itens, no mesmo limite da loja; acima dele, use Pedir autorização do gestor.",
           "O cliente já começa como Consumidor final, para quem não quer se identificar. Para outro, clique em Trocar e busque pelo nome, pelo CPF ou CNPJ ou pelo pedaço do telefone. Para o orçamento bastam o nome e o telefone do cliente; o que falta para a venda aparece num aviso depois de salvar.",
           <>Clique em <strong>Salvar orçamento</strong>. Ele ganha um número e a data <strong>Válido até</strong>.</>,
           <>Imprima com <strong>Imprimir A4</strong> ou <strong>Imprimir cupom</strong> e entregue ao cliente.</>,

@@ -15,8 +15,8 @@ export function ParteDeVender() {
       passos={[
         <>Abra <strong>Vender</strong>. A tela já abre em <strong>Venda</strong>. Se você trabalha em mais de uma loja, confira a <strong>Loja</strong>.</>,
         "Busque o produto pelo nome, pela marca ou pelo código e toque nele. Repita para cada item.",
-        "Ajuste a quantidade. O preço vem do cadastro da loja e você não o digita: a linha mostra o preço e o total do item. Produto sem preço na loja não vende.",
-        <>Se precisar dar desconto, preencha <strong>Desconto (%)</strong> na linha do item, ou <strong>Desconto no total (R$, opcional)</strong> para a venda inteira. O desconto no total fica logo depois dos itens, sempre à vista. A tela mostra o total já com o desconto. Até o limite de desconto da loja você mesmo dá.</>,
+        <>Ajuste a quantidade. O preço do item aparece num campo, já com o preço da tabela da loja, e a linha mostra o total do item. Para cobrar mais caro, mude o preço no campo: ele só aceita subir (é o acréscimo), e a linha passa a dizer “Tabela R$ X, vendido por R$ Y”. Qualquer vendedor pode subir o preço, sem PIN. Para vender por menos, não baixe o preço: use o <strong>Desconto (%)</strong>. Produto sem preço na loja não vende.</>,
+        <>Se precisar dar desconto, preencha <strong>Desconto (%)</strong> na linha do item (num mesmo item vale um ou outro: com o preço acima da tabela o Desconto (%) fica desligado, e com desconto o preço volta para a tabela), ou <strong>Desconto no total (R$, opcional)</strong> para a venda inteira. O desconto no total fica logo depois dos itens, sempre à vista. A tela mostra o total já com o desconto. Até o limite de desconto da loja você mesmo dá.</>,
         <>Se o desconto passar do limite da loja, a tela avisa e aparece <strong>Pedir autorização do gestor</strong>. Escolha o gestor, e ele digita o PIN dele. A autorização vale 15 minutos, naquela loja, até aquele percentual de desconto. Se você é o gestor da loja, não precisa de PIN.</>,
         <>Para dar um brinde, adicione o item cadastrado com preço R$ 0,00 (por exemplo, BONUS). Ele aparece como <strong>Brinde</strong>, sem preço, e acompanha a venda dos outros itens.</>,
         <>O campo <strong>Cliente</strong> já começa em <strong>Consumidor final</strong>, para quem não quer se identificar. Para vender a um cliente de verdade, clique em <strong>Trocar</strong> e busque pelo nome, pelo CPF ou CNPJ, ou por um pedaço do telefone. Para cadastrar na hora, clique em <strong>Não achou? Cadastrar novo</strong>, na janela: na pessoa física, nome e telefone; na jurídica, também o CNPJ e o endereço principal.</>,
@@ -77,7 +77,7 @@ export function ParteDeVender() {
         },
         {
           quando: "“Cadastre o preço de ... nesta loja antes de vender.”",
-          fazer: "O produto não tem preço nesta loja, e o balcão não deixa digitar. Chame o Gestor ou o Dono para cadastrar em Preço por loja, no produto.",
+          fazer: "O produto não tem preço nesta loja, então não há campo de preço para mexer. Chame o Gestor ou o Dono para cadastrar em Preço por loja, no produto.",
         },
         {
           quando: "A venda só com brinde é recusada: um brinde acompanha uma venda",
