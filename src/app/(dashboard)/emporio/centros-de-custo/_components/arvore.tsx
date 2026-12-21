@@ -13,7 +13,9 @@ import type { CentroView } from "@/lib/actions/emporio-centros-de-custo";
 import { rotuloDoCentro } from "@/lib/emporio/centros";
 import { ArvoreFiltros, type Situacao } from "./arvore-filtros";
 import { AtivarCentroBotao, EditarCentroForm, MoverCentroForm, NovoSubcentroForm } from "./centro-form";
+import { dadosDoNoDeSistema, foiRenomeado, motivoSemSubcentroDoSistema } from "@/lib/emporio/nos-de-sistema";
 import { ClassificacaoForm } from "./classificacao-form";
+import { NovoCentroForm } from "./novo-centro-form";
 
 /** A ordem local: para cada pai alterado, os ids dos filhos ATIVOS na ordem nova. */
 type Estado = Record<string, string[]>;
@@ -250,7 +252,10 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
                   .join(" > ")}
               />
             )}
-            {c.entries_count > 0 && c.is_leaf && (
+            {c.system_key !== null && (
+              <span className="text-xs text-texto-secundario">{motivoSemSubcentroDoSistema(c)}</span>
+            )}
+            {c.system_key === null && c.entries_count > 0 && c.is_leaf && (
               <span className="text-xs text-texto-secundario">
                 Tem lançamentos: mova-os antes de criar subcentros dentro dele.
               </span>
@@ -277,6 +282,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
         </Button>
         {podeEscrever && (
           <>
+            <NovoCentroForm centros={centros} />
             <Button type="button" variant="outline" size="sm" onClick={desfazer} disabled={salvando || hist.passado.length === 0}>
               Desfazer
             </Button>
@@ -360,6 +366,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
           {linhas.map(({ c, depth, aberto, temFilhos }) => {
             const ordenavel = ordenarLiberado && c.parent_id !== null && c.active;
             const escolhido = selecionado === c.id;
+            const dadosDoNo = dadosDoNoDeSistema(c.system_key);
             return (
               <li
                 key={c.id}
@@ -451,6 +458,12 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
                       </span>
                     )}
                   </div>
+                  {dadosDoNo && (
+                    <p className="px-1 pb-1 text-xs text-texto-secundario">
+                      {foiRenomeado(c) && `Nome original: ${dadosDoNo.nome_original}. `}
+                      {`O sistema lança aqui: ${dadosDoNo.finalidade}.`}
+                    </p>
+                  )}
                   {escolhido && acoesDe(c)}
                 </div>
               </li>
