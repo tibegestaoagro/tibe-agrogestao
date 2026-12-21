@@ -196,6 +196,7 @@ async function main() {
     check("201, pendente, com 3 itens e 2 duplicatas", r1.status === 201 && n1?.status === "pendente" && n1.items?.length === 3 && n1.installments?.length === 2, j(r1.corpo).slice(0, 300));
     check("valores em reais: total 131,... e item 2 com 3 x 8,5", n1?.total_invoice === 130.5 && n1.items[1].quantity === 3 && n1.items[1].unit_price === 8.5 && n1.items[1].amount === 25.5, j(n1?.items?.[1]));
     check("duplicatas com o dia e o valor", n1?.installments[0].due_date === "2026-12-10" && n1.installments[0].amount === 65.25, j(n1?.installments));
+    check("a view carrega origin xml_assinado (nota por XML assinado)", n1?.origin === "xml_assinado", String(n1?.origin));
     check("a view nunca leva o XML nem o hash", !("xml" in (n1 ?? {})) && !JSON.stringify(r1.corpo).includes("<nfeProc"));
     check("quem importou e a empresa", n1?.imported_by?.id === dono.id && n1.company?.id === empresa.id && n1.discarded_by === null, j(n1?.imported_by));
     const forn = (await P.emporioSupplier.findMany({ where: { tenant_id: t.id, document: EMIT } })) as Dado[];

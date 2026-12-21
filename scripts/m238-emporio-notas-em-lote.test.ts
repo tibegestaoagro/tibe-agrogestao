@@ -4,6 +4,7 @@
  */
 import {
   aceitaveis,
+  aceitaveisSemAssinatura,
   FALHA_DE_REDE,
   ESPERA_DA_FILA_MS,
   empresasDoLote,
@@ -84,6 +85,34 @@ async function main() {
     check("só a sem assinatura: nada aceitável", so([sa]) === "[]", so([sa]));
     // prova do lado ausente: tirar a linha nao_oficial muda o resultado, tirar a recusada não
     check("sem a linha nao_oficial, o resultado muda", so([base[0], sa]) === "[]", so([base[0], sa]));
+  }
+
+  console.log("NFE_SEM_ASSINATURA (F2b): com pode_aceitar vira nao_conferida");
+  const nc = linhaDaResposta("nc.xml", { ok: false, code: "NFE_SEM_ASSINATURA", message: FRASE_SEM_ASSINATURA, details: { pode_aceitar: true } });
+  check("situacao nao_conferida com podeAceitar", nc.situacao === "nao_conferida" && nc.podeAceitar === true, JSON.stringify(nc));
+  check("leva a mensagem do servidor", nc.mensagem === FRASE_SEM_ASSINATURA, JSON.stringify(nc));
+  for (const [rotulo, details] of [
+    ["pode_aceitar false", { pode_aceitar: false }],
+    ["pode_aceitar string", { pode_aceitar: "true" }],
+    ["pode_aceitar 1", { pode_aceitar: 1 }],
+    ["details vazio", {}],
+    ["details nulo", null],
+  ] as Array<[string, unknown]>) {
+    const r = linhaDaResposta("nc2.xml", { ok: false, code: "NFE_SEM_ASSINATURA", message: "m", details: details as never });
+    check(`sem aceite verdadeiro (${rotulo}): continua recusada, sem podeAceitar`, r.situacao === "recusada" && !r.podeAceitar, JSON.stringify(r));
+  }
+  {
+    const outra = linhaDaResposta("o.xml", { ok: false, code: "NFE_ASSINATURA", message: "m", details: { pode_aceitar: true } });
+    check("pode_aceitar em outro código não vira nao_conferida", outra.situacao === "recusada", JSON.stringify(outra));
+    const lc = (xs: LinhaDoLote[]) => JSON.stringify(aceitaveisSemAssinatura(xs));
+    const lo = (xs: LinhaDoLote[]) => JSON.stringify(aceitaveis(xs));
+    const no = linhaDaResposta("no.xml", { ok: false, code: "NFE_ASSINATURA_NAO_OFICIAL", message: "m", details: { pode_aceitar: true } });
+    const misto: LinhaDoLote[] = [{ nome: "ok.xml", situacao: "importada" }, no, nc, sa, nc];
+    check("aceitaveisSemAssinatura devolve só as nao_conferida (índices 2 e 4)", lc(misto) === "[2,4]", lc(misto));
+    check("aceitaveis não inclui as nao_conferida (só o índice 1)", lo(misto) === "[1]", lo(misto));
+    check("nao_conferida sem podeAceitar não é aceitável", lc([{ nome: "x.xml", situacao: "nao_conferida" }]) === "[]");
+    check("a nao_oficial não entra em aceitaveisSemAssinatura", lc([no]) === "[]", lc([no]));
+    check("lista vazia: nada", lc([]) === "[]" && lo([]) === "[]");
   }
 
   console.log("NFE_OUTRO_CNPJ (F2a): lista de empresas do details");
@@ -209,6 +238,13 @@ async function main() {
   check("singular e sem esperando", r2 === "1 importada, 1 não enviada", r2);
   const r3 = resumoDoLote([l("repetida"), ...varias("nao_enviada", 2)]);
   check("1 já estava / 2 não enviadas", r3 === "1 já estava no Tibé, 2 não enviadas", r3);
+
+  const r4 = resumoDoLote([...varias("nao_oficial", 1), ...varias("nao_conferida", 1)]);
+  check("uma não oficial e uma não conferida, nessa ordem", r4 === "1 com assinatura não oficial, 1 não conferida", r4);
+  const r5 = resumoDoLote([...varias("importada", 1), ...varias("nao_oficial", 2), ...varias("nao_conferida", 3), ...varias("recusada", 1)]);
+  check("plural da não conferida entre a não oficial e a recusada", r5 === "1 importada, 2 com assinatura não oficial, 3 não conferidas, 1 recusada", r5);
+  const r6 = resumoDoLote([...varias("nao_conferida", 2)]);
+  check("só não conferidas", r6 === "2 não conferidas", r6);
 
   console.log("motivoDaInterrupcao");
   const SESSAO = "Sua sessão expirou. Entre de novo e envie os arquivos que ficaram como Não enviada.";

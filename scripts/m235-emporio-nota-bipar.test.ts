@@ -185,6 +185,7 @@ async function main() {
     check("Financeiro: a descartada também acha", n2.ok === true && n2.data.id === nDesc.id && n2.data.status === "descartada", j(n2));
     const n3 = await achaNota(dono, chaveMerc);
     check("Dono: a lançada acha, com status lancada", n3.ok === true && n3.data.id === nMerc.id && n3.data.status === "lancada", j(n3));
+    check("as notas importadas por XML assinado carregam origin xml_assinado", nPend.origin === "xml_assinado" && nMerc.origin === "xml_assinado" && nDesc.origin === "xml_assinado", j([nPend.origin, nMerc.origin, nDesc.origin]));
     check("a resposta é só id e status", j(Object.keys(n1.data).sort()) === j(["id", "status"]));
     for (const [rotulo, quem] of [["Vendedor", vendedor], ["Caixa", caixaU]] as const) {
       const r = await achaNota(quem, chavePend);
