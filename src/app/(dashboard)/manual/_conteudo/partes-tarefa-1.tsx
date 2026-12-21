@@ -436,7 +436,7 @@ export function ParteDeCompras() {
         },
         {
           quando: "Você tem o XML da nota do fornecedor",
-          fazer: <>Não digite a compra: importe o XML e lance a nota. O passo a passo, inclusive o que fazer quando o Tibé recusa um XML baixado de site, está em <Link className="underline" href={`${B}/notas-recebidas`}>Notas recebidas (XML)</Link>.</>,
+          fazer: <>Não digite a compra: importe o XML e lance a nota. Sem o XML, dá para <Link className="underline" href={`${B}/notas-recebidas#lancar-nota-impressa`}>lançar a nota impressa</Link>. O passo a passo, inclusive o que fazer quando o Tibé recusa um XML baixado de site, está em <Link className="underline" href={`${B}/notas-recebidas#xml-sem-assinatura`}>XML sem a assinatura do fornecedor</Link> e em <Link className="underline" href={`${B}/notas-recebidas`}>Notas recebidas (XML)</Link>.</>,
         },
         {
           quando: "O fornecedor é produtor rural e a nota é impressa ou nem existe nota",
@@ -486,6 +486,10 @@ export function ParteDeNotasRecebidas() {
             fazer: "Sites que mostram a nota, como o FSist, guardam uma cópia refeita, sem a assinatura do fornecedor. O melhor caminho é pedir o XML ao fornecedor. Se você confia no arquivo, clique em Aceitar mesmo assim e confirme. A nota fica marcada como assinatura não oficial, e o Histórico guarda quem aceitou. Com vários arquivos, o botão Aceitar as N não oficiais aceita todos de uma vez, depois de você confirmar a lista; cada nota fica marcada e o Histórico guarda quem aceitou.",
           },
           {
+            quando: "O Tibé recusou: “falta a assinatura da nota” (XML remontado por site de consulta)",
+            fazer: <>Peça ao fornecedor o XML que ele enviou. Se você confia no arquivo, clique em <strong>Aceitar sem a assinatura</strong> e confirme: a nota entra como <strong>Não conferida</strong>. Veja <Link className="underline" href={`${B}/notas-recebidas#xml-sem-assinatura`}>XML sem a assinatura do fornecedor</Link>.</>,
+          },
+          {
             quando: "Parei a importação no meio, ou fechei a página",
             fazer: "As notas que já entraram ficam em Notas recebidas. Escolha só os arquivos que ficaram como Não enviada: reenviar os que já entraram gasta o limite de 30 notas a cada 10 minutos.",
           },
@@ -495,7 +499,7 @@ export function ParteDeNotasRecebidas() {
           },
           {
             quando: "“Esta nota é para o CNPJ ...” ou “para a empresa ..., que está arquivada”",
-            fazer: "O XML é de outra empresa ou de uma empresa arquivada. Confira se o arquivo é mesmo desta conta e peça ao Dono para conferir o cadastro das empresas.",
+            fazer: <>O XML é de outra empresa ou de uma empresa arquivada. Veja <Link className="underline" href={`${B}/notas-recebidas#recusa-de-cnpj`}>Quando a recusa é de CNPJ</Link>.</>,
           },
           {
             quando: "O arquivo passa de 1 MB, ou não é .xml",
@@ -505,6 +509,102 @@ export function ParteDeNotasRecebidas() {
       >
         <Figura id="notas-recebidas" />
       </Tarefa>
+
+      <Subtitulo id="xml-sem-assinatura">XML sem a assinatura do fornecedor (nota não conferida)</Subtitulo>
+      <Tarefa
+        paraQueServe="Aceitar o XML que um site de consulta remontou e que, por isso, não traz a assinatura do fornecedor. Quem aceita é quem importa e lança as notas. Um exemplo comum é a nota avulsa de produtor emitida pela Fazenda, que costuma circular nesse formato."
+        passos={[
+          <>Em <strong>Notas recebidas</strong>, clique em <strong>Importar XML</strong> e escolha o arquivo.</>,
+          "O Tibé confere a chave, o protocolo da Receita, os valores e o destinatário. Quando só falta a assinatura, ele avisa que o XML foi remontado por um site de consulta e não consegue provar que o arquivo não foi alterado.",
+          <>Se você confia no arquivo, clique em <strong>Aceitar sem a assinatura</strong> e confirme. Com vários arquivos, o botão é <strong>Aceitar as N não conferidas</strong> (N é a quantidade) e aceita todos de uma vez, depois de você ver a lista. Este aceite é separado do aceite das notas com assinatura não oficial: um não libera o outro.</>,
+          <>A nota entra como pendente, com o selo <strong>Não conferida</strong> na lista e um aviso na ficha. O Histórico guarda quem aceitou. Depois, o caminho é o de qualquer nota: <strong>Lançar</strong>.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Não aparece o botão de aceitar",
+            fazer: "O arquivo foi recusado por outro motivo (por exemplo, falta o protocolo da Receita ou o CNPJ não é de uma empresa da conta). Leia a frase da recusa: ela diz o que falta.",
+          },
+          {
+            quando: "Quero ter certeza de que a nota é verdadeira",
+            fazer: "Peça ao fornecedor o XML original, ou consulte a chave no portal da NF-e e compare os valores. Uma nota não conferida lança como qualquer outra, mas a confiança é sua.",
+          },
+          {
+            quando: "A nota tem o selo Assinatura não oficial, e não Não conferida",
+            fazer: "É outro caso: o XML traz uma assinatura, mas que não é a do fornecedor. Quem aceitou também fica no Histórico.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="lancar-nota-impressa">Lançar a nota impressa</Subtitulo>
+      <Tarefa
+        paraQueServe="Guardar uma nota que só existe no papel, digitando os dados do DANFE (a nota impressa). Serve quando o fornecedor não mandou o XML e ele não aparece em lugar nenhum. Quem digita é quem importa e lança as notas."
+        passos={[
+          <>Em <strong>Notas recebidas</strong>, clique em <strong>Lançar nota impressa</strong>.</>,
+          <>No campo <strong>Chave de acesso</strong>, bipe o código de barras ou digite a chave (44 números). O painel mostra o que a chave diz: o CNPJ de quem emitiu, o número, a série, a UF e o mês.</>,
+          <>Se a série for de 890 a 899, é uma nota avulsa. A chave dela traz o CNPJ da Fazenda, e não o de quem vendeu, então o painel pede <strong>CNPJ ou CPF de quem vendeu</strong>. Digite o que está impresso na nota.</>,
+          <>Escolha a <strong>Empresa que recebeu</strong>. O fornecedor é achado pelo CNPJ; se ele ainda não existe, digite o <strong>Nome do fornecedor</strong> e ele nasce junto.</>,
+          <>Preencha a <strong>Data de emissão</strong> (o mês e o ano batem com os da chave) e, se quiser, a <strong>Natureza da operação</strong>.</>,
+          <>Em <strong>Itens</strong>, digite cada item como está impresso, com o CFOP. Depois preencha, se houver, <strong>Frete (R$)</strong>, <strong>Desconto (R$)</strong> e <strong>Outras despesas (R$)</strong>.</>,
+          <>Digite o <strong>Total impresso na nota (para conferir)</strong>: o Tibé compara com a soma que ele fez e recusa se não bater. Se a nota for a prazo, preencha as <strong>Parcelas (duplicatas)</strong>.</>,
+          <>Se quiser, preencha o bloco <strong>Transporte e anotação</strong> (veja a seção abaixo). Nenhum campo dele é obrigatório. Clique em <strong>Guardar a nota</strong>.</>,
+          <>A nota entra como pendente, com o selo <strong>Digitada</strong>, e ainda não criou compra, estoque nem conta a pagar. Depois é <strong>Lançar</strong>, como qualquer nota.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“Esta nota já foi recebida” embaixo do campo da chave",
+            fazer: "A nota já está no Tibé, importada ou digitada. Não digite de novo: clique em Abrir a nota. Se já existe o XML, use o XML, que traz tudo certinho.",
+          },
+          {
+            quando: "O total não bate",
+            fazer: "Confira item por item contra o papel, e o frete, o desconto e as outras despesas. Quem digita pode ter trocado um número.",
+          },
+          {
+            quando: "A empresa que recebeu não aparece na lista",
+            fazer: "Só aparecem as empresas com CNPJ cadastrado, porque a nota é da empresa pelo CNPJ. Cadastre o CNPJ dela em Configurações > Empresas e abra o painel de novo.",
+          },
+        ]}
+      >
+        <Chamada tipo="dica">
+          <p>A nota digitada vale o que o papel vale: o Tibé não a conferiu com a Receita. Por isso a ficha mostra o aviso para conferir os valores com o DANFE antes de lançar.</p>
+        </Chamada>
+      </Tarefa>
+
+      <Subtitulo id="transportadora-e-anotacao">Transportadora e anotação</Subtitulo>
+      <Tarefa
+        paraQueServe="Guardar na nota quem transportou a mercadoria e uma anotação sua, para achar depois. Nada disso é obrigatório."
+        passos={[
+          <>Na nota impressa, o bloco <strong>Transporte e anotação</strong> tem <strong>Transportadora</strong>, <strong>CNPJ ou CPF da transportadora</strong>, <strong>Frete por conta de</strong> e <strong>Anotação</strong>. Preencha só o que quiser.</>,
+          <>Na nota importada por XML, a transportadora e o frete vêm do arquivo, e a ficha mostra <strong>Transportadora</strong> e <strong>Frete</strong> quando existem. O texto de informações complementares impresso na nota aparece no bloco <strong>Informações da nota</strong>, só para leitura.</>,
+          <>A <strong>Anotação</strong> é sua, não vem do XML e não sai impressa. Para escrever ou mudar, abra a nota e, no bloco <strong>Anotação</strong>, clique em <strong>Editar anotação</strong>, escreva (até 2000 caracteres) e clique em <strong>Guardar a anotação</strong>. Em branco, apaga. Vale em qualquer situação da nota, inclusive depois de lançada ou descartada, para quem cuida das notas.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Não vejo o botão Editar anotação",
+            fazer: "Só quem cuida das notas (o Dono, o Gerente geral e o Financeiro) abre as notas recebidas e edita a anotação.",
+          },
+          {
+            quando: "A nota importada não mostra transportadora",
+            fazer: "O XML não trazia. A transportadora só aparece quando o arquivo a informa.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="recusa-de-cnpj">Quando a recusa é de CNPJ</Subtitulo>
+      <Tarefa
+        paraQueServe="Entender por que o Tibé recusa uma nota por CNPJ e o que fazer quando o CNPJ certo está na conta."
+        passos={[
+          "A recusa diz o CNPJ da nota e lista as empresas da conta, cada uma com o seu CNPJ (ou “sem CNPJ”, quando falta cadastrar).",
+          "Compare o CNPJ da nota com a lista. Se a nota é mesmo de outra empresa, ela não pertence a esta conta.",
+          <>Se a nota é de uma empresa sua e o CNPJ dela está errado ou vazio, corrija em <strong>Configurações</strong> &gt; <strong>Empresas</strong> e importe ou digite a nota de novo. O painel também tem os links <strong>Abrir as empresas</strong> e <strong>Abrir as lojas</strong>.</>,
+          "Se a conta ainda não tem empresa cadastrada, a recusa diz isso: cadastre a empresa em Configurações, Empresas.",
+        ]}
+        problemas={[
+          {
+            quando: "“...está arquivada”",
+            fazer: "A empresa dona do CNPJ foi arquivada e não recebe notas. Peça ao Dono para desarquivá-la, ou confirme que a nota não é dela.",
+          },
+        ]}
+      />
 
       <Subtitulo id="lancar-a-nota">Lançar a nota</Subtitulo>
       <Tarefa
@@ -618,7 +718,7 @@ export function ParteDeNotasRecebidas() {
           },
           {
             quando: "“Nenhuma nota com esta chave chegou ao escritório.”",
-            fazer: "O escritório ainda não importou o XML dessa nota. Peça a ele para importar e lançar.",
+            fazer: <>O escritório ainda não trouxe essa nota. Quem cuida das notas vê, no painel, o botão <strong>Lançar esta nota à mão</strong>, que leva à digitação da nota impressa (veja <Link className="underline" href={`${B}/notas-recebidas#lancar-nota-impressa`}>Lançar a nota impressa</Link>). Quem não cuida das notas lê a quem pedir, e o escritório importa o XML ou digita a nota.</>,
           },
           {
             quando: "“Esta nota foi lançada sem compra de mercadoria: não há o que receber.”",

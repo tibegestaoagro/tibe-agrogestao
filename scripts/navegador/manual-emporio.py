@@ -1945,7 +1945,7 @@ figura("notas-recebidas", "nb3dono", "/emporio/compras/notas", [
     (1, "M.B('Bipar')", "o botao Bipar"),
     (2, "M.B('Importar XML')", "o botao Importar XML"),
     (3, "M.TH('Situação')", "a coluna Situação"),
-], hd=700, hc=900, cantos={("celular", 1): 6, ("celular", 3): 1})
+], hd=700, hc=900, cantos={("celular", 3): 1})
 
 figura("nota-lancar", "nb3dono", pagina_da_7001, [
     (1, "document.querySelector('[role=dialog] [aria-label=\"Destino do item 1\"]')", "o destino de um item"),

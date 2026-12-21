@@ -63,7 +63,7 @@ async function main() {
       const r = ler(boa);
       check("aceita", r.ok, r.ok ? undefined : `${r.code}: ${r.message}`);
       if (r.ok) {
-        check("certificado_emissor é o da intermediária de teste", r.data.certificado_emissor.includes("AC Intermediaria de Teste Tibe"), r.data.certificado_emissor);
+        check("certificado_emissor é o da intermediária de teste", r.data.certificado_emissor!.includes("AC Intermediaria de Teste Tibe"), r.data.certificado_emissor ?? "");
         check("o valor lido é o da nota", r.data.totais.nota === 10000 && r.data.emitente.documento === EMIT && r.data.assinatura_oficial === true);
       }
     }
@@ -192,7 +192,7 @@ async function main() {
       check("sem o aceite: NFE_ASSINATURA_NAO_OFICIAL com emissor e pode_aceitar", !sem.ok && sem.code === "NFE_ASSINATURA_NAO_OFICIAL" && sem.details?.pode_aceitar === true && String(sem.details?.emissor).includes("EMPRESA DE TESTE fora"), codigo(sem));
       check("a mensagem cita quem assinou", !sem.ok && sem.message.includes("EMPRESA DE TESTE fora"));
       const com = lerNfe({ file_name: "nota.xml", content: fsist }, aceita);
-      check("com o aceite: lê, assinatura_oficial false e emissor", com.ok && com.data.assinatura_oficial === false && com.data.certificado_emissor.includes("EMPRESA DE TESTE fora"), codigo(com));
+      check("com o aceite: lê, assinatura_oficial false e emissor", com.ok && com.data.assinatura_oficial === false && com.data.certificado_emissor!.includes("EMPRESA DE TESTE fora"), codigo(com));
       const adulterada = fsist.replace("<vProd>100.00</vProd>", "<vProd>1.00</vProd>");
       const rAdu = lerNfe({ file_name: "nota.xml", content: adulterada }, aceita);
       check("valor trocado depois de assinado, mesmo com o aceite: NFE_ASSINATURA", adulterada !== fsist && codigo(rAdu) === "NFE_ASSINATURA", codigo(rAdu));

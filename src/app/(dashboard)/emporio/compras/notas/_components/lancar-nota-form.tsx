@@ -115,7 +115,10 @@ export function LancarNotaForm({
   // O dia da emissão em Brasília: uma nota emitida depois das 21h cai no dia seguinte em UTC.
   const dataDaNota = diaIsoEmBrasilia(new Date(nota.issued_at));
   const centroSugerido = nota.items.find((i) => i.suggestion?.cost_center_id)?.suggestion?.cost_center_id ?? "";
-  const [loja, setLoja] = useState(lojas.length === 1 ? lojas[0].id : "");
+  // Q518: a nota reconhecida pelo CNPJ da loja já chega com ela escolhida (se a pessoa ainda a enxerga); dá para trocar.
+  const [loja, setLoja] = useState(
+    lojas.length === 1 ? lojas[0].id : lojas.find((l) => l.id === nota.suggested_establishment_id)?.id ?? "",
+  );
   const [data, setData] = useState(dataDaNota);
   const [recebida, setRecebida] = useState(true);
   const [linhas, setLinhas] = useState<Record<number, Linha>>(() => linhasIniciais(nota.items));

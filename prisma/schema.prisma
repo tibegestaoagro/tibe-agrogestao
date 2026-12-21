@@ -1161,6 +1161,22 @@ enum EmporioReceivedInvoiceStatus {
   descartada
 }
 
+enum EmporioReceivedInvoiceOrigin {
+  xml_assinado
+  xml_sem_assinatura
+  digitada
+}
+
+/// Q519: modalidade do frete (modFrete da NF-e).
+enum EmporioFreightPayer {
+  emitente
+  destinatario
+  terceiros
+  proprio_emitente
+  proprio_destinatario
+  sem_frete
+}
+
 /// Onda B1 (spec 2026-12-14 §5.1): a NF-e recebida, importada pelo XML. O XML
 /// inteiro fica guardado (Q489). Nesta onda nada nasce dela além da própria nota.
 model EmporioReceivedInvoice {
@@ -1174,8 +1190,9 @@ model EmporioReceivedInvoice {
   series                   Int
   issued_at                DateTime
   authorized_at            DateTime?
-  protocol                 String
-  emitter_document         String
+  /// Nulo só na nota digitada: o XML sem assinatura também traz o protocolo (o leitor o exige).
+  protocol                 String?
+  emitter_document        String
   emitter_name             String
   recipient_document       String
   total_products           Decimal                      @db.Decimal(14, 2)
@@ -1196,10 +1213,25 @@ model EmporioReceivedInvoice {
   /// Quem assinou o XML (o titular do certificado, CN do subject), quando a assinatura não é oficial.
   signature_issuer         String?
   signature_accepted_by_id String?
-  file_name                String
-  sha256                   String
-  /// O XML como veio do fornecedor (Q489).
-  xml                      String
+  /// Nulo nas notas digitadas (F2b).
+  file_name                String?
+  sha256                   String?
+  /// O XML como veio do fornecedor (Q489). Nulo nas notas digitadas.
+  xml                      String?
+  /// F2b: de onde a nota veio (XML assinado, XML sem assinatura ou digitada).
+  origin                   EmporioReceivedInvoiceOrigin @default(xml_assinado)
+  /// F2b: natureza da operação (natOp), quando informada.
+  operation_nature         String?
+  /// Q519: transportadora (transp/transporta/xNome no XML), opcional.
+  carrier_name             String?
+  /// Q519: CNPJ ou CPF da transportadora, opcional.
+  carrier_document         String?
+  /// Q519: quem paga o frete (modFrete), opcional.
+  freight_payer            EmporioFreightPayer?
+  /// Q519: informações da nota (infAdFisco e infCpl do XML, nessa ordem), opcional; nula na digitada.
+  additional_info          String?
+  /// Q519: anotação da própria empresa, opcional.
+  notes                    String?
   /// B2: a loja que recebeu, a compra gerada, e quem lançou e quando.
   establishment_id         String?
   purchase_id              String?                      @unique

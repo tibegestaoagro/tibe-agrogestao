@@ -25,7 +25,20 @@ import { CabecalhoDaTela } from "../../../_components/cabecalho-da-tela";
 import { numeroBr } from "../../../_components/formato";
 import { DescartarNotaForm, VoltarNotaBotao } from "../_components/nota-acoes";
 import { LancarNotaForm } from "../_components/lancar-nota-form";
-import { AVISO_DO_CANCELAMENTO, DESTINO_ROTULO, SITUACAO_DA_CONTA, SITUACAO_DA_NOTA, rotuloDaSituacao } from "../_components/notas-textos";
+import { AnotacaoDaNotaForm } from "../_components/anotacao-da-nota-form";
+import {
+  AVISO_DA_NOTA_DIGITADA,
+  AVISO_DA_NOTA_NAO_CONFERIDA,
+  avisoDoCancelamentoDa,
+  DESTINO_ROTULO,
+  ROTULO_DO_FRETE,
+  SELO_ASSINATURA_NAO_OFICIAL,
+  SELO_DIGITADA,
+  SELO_NAO_CONFERIDA,
+  SITUACAO_DA_CONTA,
+  SITUACAO_DA_NOTA,
+  rotuloDaSituacao,
+} from "../_components/notas-textos";
 
 const DATA = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
 const DATA_E_HORA = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -118,7 +131,9 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
         acoes={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={s.variante}>{rotuloDaSituacao(n.status, n.launched_as)}</Badge>
-            {!n.signature_official && <Badge variant="amber">Assinatura não oficial</Badge>}
+            {n.origin === "xml_sem_assinatura" && <Badge variant="amber">{SELO_NAO_CONFERIDA}</Badge>}
+            {n.origin === "digitada" && <Badge variant="amber">{SELO_DIGITADA}</Badge>}
+            {n.origin === "xml_assinado" && !n.signature_official && <Badge variant="amber">{SELO_ASSINATURA_NAO_OFICIAL}</Badge>}
             {n.status === "pendente" && painel && painel.lojas.length > 0 && (
               <LancarNotaForm
                 nota={n}
@@ -135,15 +150,24 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
           </div>
         }
       >
-        {AVISO_DO_CANCELAMENTO}
+        {avisoDoCancelamentoDa(n.origin)}
       </CabecalhoDaTela>
 
-      {!n.signature_official && (
+      {n.origin === "xml_assinado" && !n.signature_official && (
         <p className="rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">
           Esta nota entrou sem a assinatura original do fornecedor
           {n.signature_issuer ? `: quem assinou o XML foi ${n.signature_issuer}` : ""}.
           {n.signature_accepted_by ? ` Quem aceitou a nota assim foi ${n.signature_accepted_by.name}.` : ""}
         </p>
+      )}
+      {n.origin === "xml_sem_assinatura" && (
+        <p className="rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">
+          {AVISO_DA_NOTA_NAO_CONFERIDA}
+          {n.signature_accepted_by ? ` Quem aceitou a nota assim foi ${n.signature_accepted_by.name}.` : ""}
+        </p>
+      )}
+      {n.origin === "digitada" && (
+        <p className="rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">{AVISO_DA_NOTA_DIGITADA}</p>
       )}
       {n.status === "pendente" && n.supplier.archived && (
         <p className="rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">
@@ -246,27 +270,70 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
           <dt className="text-texto-secundario">Emissão</dt>
           <dd className="text-texto">{DATA.format(new Date(n.issued_at))}</dd>
         </div>
-        <div>
-          <dt className="text-texto-secundario">Autorização</dt>
-          <dd className="text-texto">
-            {n.authorized_at ? `${DATA_E_HORA.format(new Date(n.authorized_at))}, protocolo ${n.protocol}` : `Protocolo ${n.protocol}`}
-          </dd>
-        </div>
+        {n.operation_nature && (
+          <div>
+            <dt className="text-texto-secundario">Natureza da operação</dt>
+            <dd className="text-texto">{n.operation_nature}</dd>
+          </div>
+        )}
+        {n.protocol && (
+          <div>
+            <dt className="text-texto-secundario">Autorização</dt>
+            <dd className="text-texto">
+              {n.authorized_at ? `${DATA_E_HORA.format(new Date(n.authorized_at))}, protocolo ${n.protocol}` : `Protocolo ${n.protocol}`}
+            </dd>
+          </div>
+        )}
+        {(n.carrier_name || n.carrier_document) && (
+          <div>
+            <dt className="text-texto-secundario">Transportadora</dt>
+            <dd className="text-texto">
+              {[n.carrier_name, n.carrier_document ? formatarDocumento(n.carrier_document) : null].filter(Boolean).join(", ")}
+            </dd>
+          </div>
+        )}
+        {n.freight_payer && (
+          <div>
+            <dt className="text-texto-secundario">Frete</dt>
+            <dd className="text-texto">{ROTULO_DO_FRETE[n.freight_payer]}</dd>
+          </div>
+        )}
         <div className="sm:col-span-2">
           <dt className="text-texto-secundario">Chave de acesso</dt>
           <dd className="break-all font-mono text-texto">{formatarChave(n.access_key)}</dd>
         </div>
         <div>
-          <dt className="text-texto-secundario">Importada por</dt>
+          <dt className="text-texto-secundario">{n.origin === "digitada" ? "Digitada por" : "Importada por"}</dt>
           <dd className="text-texto">
             {n.imported_by.name} em {DATA_E_HORA.format(new Date(n.created_at))}
           </dd>
         </div>
-        <div>
-          <dt className="text-texto-secundario">Arquivo</dt>
-          <dd className="break-all text-texto">{n.file_name}</dd>
-        </div>
+        {n.file_name && (
+          <div>
+            <dt className="text-texto-secundario">Arquivo</dt>
+            <dd className="break-all text-texto">{n.file_name}</dd>
+          </div>
+        )}
       </dl>
+
+      {n.additional_info && (
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold text-texto">Informações da nota</h2>
+          <p className="whitespace-pre-line text-sm text-texto">{n.additional_info}</p>
+        </section>
+      )}
+
+      <section className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-texto">Anotação</h2>
+          <AnotacaoDaNotaForm notaId={n.id} anotacao={n.notes} />
+        </div>
+        {n.notes ? (
+          <p className="whitespace-pre-line text-sm text-texto">{n.notes}</p>
+        ) : (
+          <p className="text-sm text-texto-secundario">Sem anotação.</p>
+        )}
+      </section>
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-texto">Totais</h2>

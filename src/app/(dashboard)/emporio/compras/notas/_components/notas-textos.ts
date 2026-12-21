@@ -2,6 +2,20 @@
 export const AVISO_DO_CANCELAMENTO =
   "O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e.";
 
+/**
+ * O mesmo aviso na ficha de UMA nota, dito do jeito que vale para a origem dela: a nota sem assinatura só teve a
+ * autorização conferida, e a digitada nem isso (o texto geral diria uma conferência que não aconteceu).
+ */
+export function avisoDoCancelamentoDa(origin: "xml_assinado" | "xml_sem_assinatura" | "digitada"): string {
+  if (origin === "xml_sem_assinatura") {
+    return "O Tibé confere a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e.";
+  }
+  if (origin === "digitada") {
+    return "O Tibé não conferiu esta nota com a Receita e não sabe se ela foi cancelada. Na dúvida, consulte a chave no portal da NF-e.";
+  }
+  return AVISO_DO_CANCELAMENTO;
+}
+
 /** Os textos dos painéis de bipar a chave, nas Notas recebidas e em Compras. */
 export const BIPAR_CHAVE_VAZIA = "Bipe ou digite a chave de acesso.";
 export const BIPAR_DICA_DA_CHAVE = "São 44 caracteres. Pode digitar com espaços, como vêm impressos na nota.";
@@ -34,4 +48,43 @@ export const SITUACAO_DA_CONTA: Record<string, string> = {
   pending: "A pagar",
   paid: "Paga",
   cancelled: "Cancelada",
+};
+
+/** Os selos da origem da nota (a lista e a ficha). A "Assinatura não oficial" segue só para o XML assinado. */
+export const SELO_NAO_CONFERIDA = "Não conferida";
+export const SELO_DIGITADA = "Digitada";
+export const SELO_ASSINATURA_NAO_OFICIAL = "Assinatura não oficial";
+
+/** O aviso da ficha para as origens novas. O nome de quem aceitou entra no fim, montado pela ficha. */
+export const AVISO_DA_NOTA_NAO_CONFERIDA =
+  "Esta nota entrou sem a assinatura do fornecedor: o XML foi remontado por um site de consulta. O Tibé conferiu a chave e o protocolo da Receita, mas não consegue provar que o arquivo não foi alterado.";
+export const AVISO_DA_NOTA_DIGITADA =
+  "Esta nota foi digitada a partir da nota impressa. O Tibé não a conferiu com o XML da Receita: confira os valores com o DANFE antes de lançar.";
+
+/** O aceite do XML sem assinatura, no painel de importar (um arquivo e lote). */
+export const DICA_DO_ARQUIVO_XML =
+  "Um ou vários arquivos .xml (até 100 por vez), de até 1 MB cada, com a autorização da Receita. XML remontado por site de consulta entra como nota não conferida.";
+export const ACEITE_SEM_ASSINATURA_AVISO =
+  "Este XML foi remontado por um site de consulta e não traz a assinatura do fornecedor. O Tibé confere a chave e o protocolo da Receita, mas não consegue provar que o arquivo não foi alterado. Se você confia nele, pode aceitar mesmo assim.";
+export const ACEITE_SEM_ASSINATURA_ROTULO = "Aceitar sem a assinatura";
+export const ACEITE_SEM_ASSINATURA_TITULO = "Aceitar nota sem a assinatura do fornecedor?";
+export const ACEITE_SEM_ASSINATURA_DESCRICAO =
+  "A nota fica marcada como “Não conferida” na lista e na ficha, e o Histórico guarda que foi você quem aceitou. O Tibé continua conferindo a chave, o protocolo, os valores e o destinatário.";
+export const ACEITE_DO_LOTE_SEM_ASSINATURA_AVISO =
+  "Estes arquivos foram remontados por um site de consulta e não trazem a assinatura do fornecedor. Se você confia neles, pode aceitar todos de uma vez. Cada nota fica marcada como não conferida.";
+export const ACEITE_DO_LOTE_SEM_ASSINATURA_TITULO = "Aceitar as notas sem a assinatura do fornecedor?";
+export const ACEITE_DO_LOTE_SEM_ASSINATURA_DESCRICAO =
+  "Cada nota fica marcada como “Não conferida” na lista e na ficha, e o Histórico guarda que foi você quem aceitou. O Tibé continua conferindo a chave, o protocolo, os valores e o destinatário.";
+
+/** Quem paga o frete (Q519), na ordem do `modFrete` do XML. */
+export const ROTULO_DO_FRETE: Record<
+  "emitente" | "destinatario" | "terceiros" | "proprio_emitente" | "proprio_destinatario" | "sem_frete",
+  string
+> = {
+  emitente: "Por conta do emitente (CIF)",
+  destinatario: "Por conta do destinatário (FOB)",
+  terceiros: "Por conta de terceiros",
+  proprio_emitente: "Transporte próprio do emitente",
+  proprio_destinatario: "Transporte próprio do destinatário",
+  sem_frete: "Sem frete",
 };

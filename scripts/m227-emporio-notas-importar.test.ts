@@ -196,6 +196,7 @@ async function main() {
     check("201, pendente, com 3 itens e 2 duplicatas", r1.status === 201 && n1?.status === "pendente" && n1.items?.length === 3 && n1.installments?.length === 2, j(r1.corpo).slice(0, 300));
     check("valores em reais: total 131,... e item 2 com 3 x 8,5", n1?.total_invoice === 130.5 && n1.items[1].quantity === 3 && n1.items[1].unit_price === 8.5 && n1.items[1].amount === 25.5, j(n1?.items?.[1]));
     check("duplicatas com o dia e o valor", n1?.installments[0].due_date === "2026-12-10" && n1.installments[0].amount === 65.25, j(n1?.installments));
+    check("a view carrega origin xml_assinado (nota por XML assinado)", n1?.origin === "xml_assinado", String(n1?.origin));
     check("a view nunca leva o XML nem o hash", !("xml" in (n1 ?? {})) && !JSON.stringify(r1.corpo).includes("<nfeProc"));
     check("quem importou e a empresa", n1?.imported_by?.id === dono.id && n1.company?.id === empresa.id && n1.discarded_by === null, j(n1?.imported_by));
     const forn = (await P.emporioSupplier.findMany({ where: { tenant_id: t.id, document: EMIT } })) as Dado[];
@@ -248,10 +249,198 @@ async function main() {
     // ------------------------------------------------------------------ 5
     console.log("\n5. CNPJ de destino");
     const rOutro = await importar(tk.dono, nota(1005, { destinatario: { cnpj: cnpjDeTeste("33221100") } }));
-    check("CNPJ que não é de empresa da conta: 422 NFE_OUTRO_CNPJ com o CNPJ formatado", erroDe(rOutro, 422, "NFE_OUTRO_CNPJ", "file") && rOutro.corpo.error.message === `Esta nota é para o CNPJ ${formatarDocumento(cnpjDeTeste("33221100"))}, que não é de nenhuma empresa desta conta.`, j(rOutro.corpo));
+    const fmt = (d: string) => formatarDocumento(d);
+    const CNPJ_ERRADO = cnpjDeTeste("33221100");
+    const FIM_COM_EMPRESAS = "Se o CNPJ de alguma estiver errado, corrija em Configurações > Empresas.";
+    check(
+      "CNPJ que não é de empresa da conta: 422 NFE_OUTRO_CNPJ com o CNPJ formatado e a lista das empresas da conta (só as não arquivadas)",
+      erroDe(rOutro, 422, "NFE_OUTRO_CNPJ", "file") &&
+        rOutro.corpo.error.message === `Esta nota é para o CNPJ ${fmt(CNPJ_ERRADO)}, que não é de nenhuma empresa desta conta. Empresas da conta: ${empresa.name} (${fmt(DEST)}). ${FIM_COM_EMPRESAS}`,
+      j(rOutro.corpo),
+    );
+    check(
+      "details.empresas: nome e CNPJ sem máscara da empresa do cenário; a arquivada fica fora",
+      j(rOutro.corpo.error?.details?.empresas) === j([{ nome: empresa.name, documento: DEST }]) && !j(rOutro.corpo).includes(empresaArq.name),
+      j(rOutro.corpo.error?.details),
+    );
+    // Conta com empresa sem CNPJ, e outra com CNPJ, fora de ordem de criação: a lista sai em ordem alfabética
+    const tD = await mkTenant("D");
+    const empD2 = await prisma.emporioCompany.create({ data: { tenant_id: tD.id, name: "Zeta M227 sem CNPJ", document: null } });
+    const empD1 = await prisma.emporioCompany.create({ data: { tenant_id: tD.id, name: "Alfa M227", document: OUTRO_DEST } });
+    await prisma.emporioCompany.create({ data: { tenant_id: tD.id, name: "Beta M227 arquivada", document: cnpjDeTeste("44332211"), archived_at: new Date() } });
+    await runSerializableTenantTransaction(prismaForTenant(tD.id) as Dado, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+    const donoD = await mkUser(tD.id, "donod");
+    const rEmpSemCnpj = await importar(await token(donoD.email), nota(1010, { destinatario: { cnpj: CNPJ_ERRADO } }));
+    check(
+      "empresa sem CNPJ cadastrado entra na lista como '(sem CNPJ)', em ordem alfabética de nome",
+      erroDe(rEmpSemCnpj, 422, "NFE_OUTRO_CNPJ", "file") &&
+        rEmpSemCnpj.corpo.error.message === `Esta nota é para o CNPJ ${fmt(CNPJ_ERRADO)}, que não é de nenhuma empresa desta conta. Empresas da conta: ${empD1.name} (${fmt(OUTRO_DEST)}), ${empD2.name} (sem CNPJ). ${FIM_COM_EMPRESAS}`,
+      j(rEmpSemCnpj.corpo),
+    );
+    check(
+      "details.empresas: documento null para a sem CNPJ, 14 caracteres para a outra",
+      j(rEmpSemCnpj.corpo.error?.details?.empresas) === j([{ nome: empD1.name, documento: OUTRO_DEST }, { nome: empD2.name, documento: null }]) && OUTRO_DEST.length === 14,
+      j(rEmpSemCnpj.corpo.error?.details),
+    );
+    // Empresa com CNPJ alfanumérico da Receita: a lista mostra o CNPJ, e não "(sem CNPJ)"
+    const tN = await mkTenant("N");
+    const empN = await prisma.emporioCompany.create({ data: { tenant_id: tN.id, name: "Alfanum M227", document: "12ABC34501DE35" } });
+    await runSerializableTenantTransaction(prismaForTenant(tN.id) as Dado, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+    const rAlfa = await importar(await token((await mkUser(tN.id, "donon")).email), nota(1011, { destinatario: { cnpj: CNPJ_ERRADO } }));
+    check(
+      "empresa com CNPJ alfanumérico entra na lista com o CNPJ formatado, e não como '(sem CNPJ)'",
+      erroDe(rAlfa, 422, "NFE_OUTRO_CNPJ", "file") && rAlfa.corpo.error.message.includes(`${empN.name} (12.ABC.345/01DE-35)`) && j(rAlfa.corpo.error?.details?.empresas) === j([{ nome: empN.name, documento: "12ABC34501DE35" }]),
+      j(rAlfa.corpo),
+    );
+    // Conta sem empresa nenhuma
+    // (sem garantirEstruturaDoEmporio: ele cria uma empresa-padrão quando a conta não tem nenhuma)
+    const tE = await mkTenant("E");
+    const donoE = await mkUser(tE.id, "donoe");
+    const rSemEmpresa = await importar(await token(donoE.email), nota(1011, { destinatario: { cnpj: CNPJ_ERRADO } }));
+    check(
+      "conta sem empresa: a mensagem manda cadastrar em Configurações > Empresas, e a lista é vazia",
+      erroDe(rSemEmpresa, 422, "NFE_OUTRO_CNPJ", "file") &&
+        rSemEmpresa.corpo.error.message === `Esta nota é para o CNPJ ${fmt(CNPJ_ERRADO)}, que não é de nenhuma empresa desta conta. A conta ainda não tem empresa cadastrada: cadastre em Configurações > Empresas.` &&
+        j(rSemEmpresa.corpo.error?.details?.empresas) === "[]",
+      j(rSemEmpresa.corpo),
+    );
+    // Conta com 10 empresas: o texto cita 8, o details leva as 10
+    const tF = await mkTenant("F");
+    for (let i = 1; i <= 10; i++) await prisma.emporioCompany.create({ data: { tenant_id: tF.id, name: `Emp ${String(i).padStart(2, "0")} M227`, document: cnpjDeTeste(`1000${String(i).padStart(4, "0")}`) } });
+    await runSerializableTenantTransaction(prismaForTenant(tF.id) as Dado, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+    const donoF = await mkUser(tF.id, "donof");
+    const rMuitas = await importar(await token(donoF.email), nota(1012, { destinatario: { cnpj: CNPJ_ERRADO } }));
+    const msgMuitas: string = rMuitas.corpo.error?.message ?? "";
+    check(
+      "10 empresas: o texto cita as 8 primeiras e 'e mais 2'; o details leva as 10 em ordem",
+      erroDe(rMuitas, 422, "NFE_OUTRO_CNPJ", "file") &&
+        msgMuitas.includes("Emp 01 M227") && msgMuitas.includes("Emp 08 M227") && !msgMuitas.includes("Emp 09 M227") && !msgMuitas.includes("Emp 10 M227") && msgMuitas.includes(" e mais 2") &&
+        Array.isArray(rMuitas.corpo.error?.details?.empresas) && rMuitas.corpo.error.details.empresas.length === 10 && rMuitas.corpo.error.details.empresas[9].nome === "Emp 10 M227",
+      j(rMuitas.corpo).slice(0, 500),
+    );
+    // Isolamento: a lista nunca traz empresa de outra conta
+    check("a lista da conta A não traz empresa das contas D, E e F", !j(rOutro.corpo).includes("M227 sem CNPJ") && !j(rOutro.corpo).includes("Alfa M227") && !j(rOutro.corpo).includes("Emp 01"));
     const rEmpArq = await importar(tk.dono, nota(1006, { destinatario: { cnpj: OUTRO_DEST } }));
     check("empresa arquivada: 422 NFE_EMPRESA_ARQUIVADA com o nome", erroDe(rEmpArq, 422, "NFE_EMPRESA_ARQUIVADA", "file") && rEmpArq.corpo.error.message === `Esta nota é para a empresa ${empresaArq.name}, que está arquivada.`, j(rEmpArq.corpo));
     check("nenhuma das duas gravou nota", (await P.emporioReceivedInvoice.count({ where: { tenant_id: t.id, number: { in: [1005, 1006] } } })) === 0);
+
+    // ------------------------------------------------------------------ 5b (Q518)
+    console.log("\n5b. o CNPJ da nota é o de uma LOJA da conta");
+    const tG = await mkTenant("G");
+    const C_LOJA1 = cnpjDeTeste("20000001");
+    const C_LOJA2 = cnpjDeTeste("20000002");
+    const C_LOJA_ARQ = cnpjDeTeste("20000003");
+    const C_LOJA_VARIAS = cnpjDeTeste("20000004");
+    const C_EMPRESA_G1 = cnpjDeTeste("20000005");
+    const C_LOJA_H = cnpjDeTeste("20000006");
+    const C_LOJA_EMPRESA_ARQ = cnpjDeTeste("20000007");
+    const empG1 = await prisma.emporioCompany.create({ data: { tenant_id: tG.id, name: "Empresa G1 M227", document: C_EMPRESA_G1 } });
+    const empG2 = await prisma.emporioCompany.create({ data: { tenant_id: tG.id, name: "Empresa G2 M227", document: cnpjDeTeste("20000008") } });
+    const empG3 = await prisma.emporioCompany.create({ data: { tenant_id: tG.id, name: "Empresa G3 arquivada M227", document: cnpjDeTeste("20000009"), archived_at: new Date() } });
+    const mkLoja = (tenantId: string, companyId: string, name: string, document: string | null, archived = false) =>
+      prisma.establishment.create({ data: { tenant_id: tenantId, company_id: companyId, name, document, ...(archived ? { archived_at: new Date() } : {}) } });
+    const lojaUm = await mkLoja(tG.id, empG1.id, "Loja Um M227", C_LOJA1);
+    const lojaDois = await mkLoja(tG.id, empG1.id, "Loja Dois M227", C_LOJA2);
+    const lojaDoisB = await mkLoja(tG.id, empG1.id, "Loja Dois B M227", C_LOJA2);
+    await mkLoja(tG.id, empG1.id, "Loja Arquivada M227", C_LOJA_ARQ, true);
+    const lojaV1 = await mkLoja(tG.id, empG1.id, "Loja V1 M227", C_LOJA_VARIAS);
+    const lojaV2 = await mkLoja(tG.id, empG2.id, "Loja V2 M227", C_LOJA_VARIAS);
+    // Uma loja com o CNPJ de uma EMPRESA da conta: a empresa vem primeiro
+    await mkLoja(tG.id, empG2.id, "Loja com CNPJ da G1 M227", C_EMPRESA_G1);
+    await mkLoja(tG.id, empG3.id, "Loja da empresa arquivada M227", C_LOJA_EMPRESA_ARQ);
+    // Outra conta com uma loja de CNPJ próprio: nunca vale para a conta G
+    const tH = await mkTenant("H");
+    const empH = await prisma.emporioCompany.create({ data: { tenant_id: tH.id, name: "Empresa H M227", document: cnpjDeTeste("20000010") } });
+    await mkLoja(tH.id, empH.id, "Loja da outra conta M227", C_LOJA_H);
+    await runSerializableTenantTransaction(prismaForTenant(tG.id) as Dado, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+    const donoG = await mkUser(tG.id, "donog");
+    const tkG = await token(donoG.email);
+
+    const rLoja = await importar(tkG, nota(1020, { destinatario: { cnpj: C_LOJA1 } }));
+    check("CNPJ de uma loja: 201, pendente, na empresa da loja", rLoja.status === 201 && rLoja.corpo.data?.status === "pendente" && rLoja.corpo.data.company?.id === empG1.id, j(rLoja.corpo).slice(0, 300));
+    check("a view já traz a loja sugerida para o Lançar", rLoja.corpo.data?.suggested_establishment_id === lojaUm.id, j(rLoja.corpo.data?.suggested_establishment_id));
+    const lidaLoja = await chamar(tkG, R.um, "GET", `emporio/received-invoices/${rLoja.corpo.data?.id}`, undefined, { id: String(rLoja.corpo.data?.id) });
+    check("ler a nota devolve a mesma loja sugerida, e a nota não é lançada", lidaLoja.corpo.data?.suggested_establishment_id === lojaUm.id && lidaLoja.corpo.data.launch === null && lidaLoja.corpo.data.status === "pendente");
+    const cruaLoja = await P.emporioReceivedInvoice.findFirst({ where: { id: rLoja.corpo.data?.id } });
+    check("no banco: loja guardada, sem compra, sem quem lançou, sem data de lançamento", cruaLoja.establishment_id === lojaUm.id && cruaLoja.purchase_id === null && cruaLoja.launched_by_id === null && cruaLoja.launched_at === null);
+    check("a nota da empresa pelo CNPJ da empresa continua sem loja sugerida", n1.suggested_establishment_id === null);
+
+    const rDuas = await importar(tkG, nota(1021, { destinatario: { cnpj: C_LOJA2 } }));
+    check("duas lojas ativas da mesma empresa: entra na empresa, sem loja escolhida", rDuas.status === 201 && rDuas.corpo.data?.company?.id === empG1.id && rDuas.corpo.data.suggested_establishment_id === null && lojaDois.id !== lojaDoisB.id, j(rDuas.corpo).slice(0, 300));
+
+    const rArqLoja = await importar(tkG, nota(1022, { destinatario: { cnpj: C_LOJA_ARQ } }));
+    check("loja arquivada não conta: 422 NFE_OUTRO_CNPJ", erroDe(rArqLoja, 422, "NFE_OUTRO_CNPJ", "file"), j(rArqLoja.corpo));
+
+    const rVarias = await importar(tkG, nota(1023, { destinatario: { cnpj: C_LOJA_VARIAS } }));
+    check(
+      "lojas de empresas diferentes com o mesmo CNPJ: 422 NFE_CNPJ_EM_VARIAS_EMPRESAS em file, dizendo quais lojas",
+      erroDe(rVarias, 422, "NFE_CNPJ_EM_VARIAS_EMPRESAS", "file") &&
+        rVarias.corpo.error.message ===
+          `Esta nota é para o CNPJ ${fmt(C_LOJA_VARIAS)}, que está em lojas de empresas diferentes: ${lojaV1.name} (${empG1.name}), ${lojaV2.name} (${empG2.name}). Deixe esse CNPJ em uma só empresa, corrigindo em Lojas, e envie de novo.` &&
+        j(rVarias.corpo.error.details?.lojas) === j([{ nome: lojaV1.name, empresa: empG1.name }, { nome: lojaV2.name, empresa: empG2.name }]),
+      j(rVarias.corpo),
+    );
+
+    const rEmpresaPrimeiro = await importar(tkG, nota(1024, { destinatario: { cnpj: C_EMPRESA_G1 } }));
+    check("o CNPJ da empresa vence o de uma loja: entra na G1, sem loja sugerida", rEmpresaPrimeiro.status === 201 && rEmpresaPrimeiro.corpo.data.company.id === empG1.id && rEmpresaPrimeiro.corpo.data.suggested_establishment_id === null, j(rEmpresaPrimeiro.corpo).slice(0, 300));
+
+    // A empresa com o mesmo CNPJ de uma loja DELA (a matriz, depois de a conta corrigir o CNPJ da empresa): a nota
+    // entra na empresa e a loja continua sugerida. Conta própria, para não mudar as listas da conta G acima.
+    const tM = await mkTenant("M");
+    const C_EMPRESA_M1 = cnpjDeTeste("20000011");
+    const C_EMPRESA_M2 = cnpjDeTeste("20000012");
+    const empM1 = await prisma.emporioCompany.create({ data: { tenant_id: tM.id, name: "Empresa M1 M227", document: C_EMPRESA_M1 } });
+    const lojaMatrizM1 = await mkLoja(tM.id, empM1.id, "Loja Matriz M1 M227", C_EMPRESA_M1);
+    await mkLoja(tM.id, empM1.id, "Loja Filial M1 M227", cnpjDeTeste("20000013"));
+    await mkLoja(tM.id, empM1.id, "Loja Matriz M1 arquivada M227", C_EMPRESA_M1, true);
+    const empM2 = await prisma.emporioCompany.create({ data: { tenant_id: tM.id, name: "Empresa M2 M227", document: C_EMPRESA_M2 } });
+    await mkLoja(tM.id, empM2.id, "Loja M2 A M227", C_EMPRESA_M2);
+    await mkLoja(tM.id, empM2.id, "Loja M2 B M227", C_EMPRESA_M2);
+    await runSerializableTenantTransaction(prismaForTenant(tM.id) as Dado, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+    const tkM = await token((await mkUser(tM.id, "donom")).email);
+    const rMatriz = await importar(tkM, nota(1025, { destinatario: { cnpj: C_EMPRESA_M1 } }));
+    check("empresa e uma loja ativa DELA com o mesmo CNPJ: entra na empresa, com essa loja sugerida (a arquivada não conta)", rMatriz.status === 201 && rMatriz.corpo.data?.company?.id === empM1.id && rMatriz.corpo.data.suggested_establishment_id === lojaMatrizM1.id, j(rMatriz.corpo).slice(0, 300));
+    const rM2 = await importar(tkM, nota(1026, { destinatario: { cnpj: C_EMPRESA_M2 } }));
+    check("empresa e DUAS lojas ativas dela com o mesmo CNPJ: entra na empresa, sem loja escolhida", rM2.status === 201 && rM2.corpo.data?.company?.id === empM2.id && rM2.corpo.data.suggested_establishment_id === null, j(rM2.corpo).slice(0, 300));
+
+    const rEmpArqLoja = await importar(tkG, nota(1025, { destinatario: { cnpj: C_LOJA_EMPRESA_ARQ } }));
+    check("loja de empresa arquivada: vale a recusa NFE_EMPRESA_ARQUIVADA", erroDe(rEmpArqLoja, 422, "NFE_EMPRESA_ARQUIVADA", "file") && rEmpArqLoja.corpo.error.message === `Esta nota é para a empresa ${empG3.name}, que está arquivada.`, j(rEmpArqLoja.corpo));
+
+    const rOutraConta = await importar(tkG, nota(1026, { destinatario: { cnpj: C_LOJA_H } }));
+    check("loja de OUTRA conta com o CNPJ da nota: não entra (422 NFE_OUTRO_CNPJ) e a recusa não cita a loja de lá", erroDe(rOutraConta, 422, "NFE_OUTRO_CNPJ", "file") && !j(rOutraConta.corpo).includes("Loja da outra conta M227") && !j(rOutraConta.corpo).includes("Empresa H M227"), j(rOutraConta.corpo));
+    check("e nenhuma dessas recusas gravou nota", (await P.emporioReceivedInvoice.count({ where: { tenant_id: tG.id, number: { in: [1022, 1023, 1025, 1026] } } })) === 0);
+
+    const lojasDaRecusa = rOutraConta.corpo.error?.details?.lojas as { nome: string; documento: string }[] | undefined;
+    check(
+      "details.lojas: só lojas ativas com CNPJ, em ordem de nome, com o CNPJ sem máscara (a arquivada, a sem CNPJ e as de outra conta ficam fora)",
+      Array.isArray(lojasDaRecusa) &&
+        j(lojasDaRecusa.map((l) => l.nome).sort()) === j(["Loja Dois B M227", "Loja Dois M227", "Loja Um M227", "Loja V1 M227", "Loja V2 M227", "Loja da empresa arquivada M227", "Loja com CNPJ da G1 M227"].sort()) &&
+        lojasDaRecusa.findIndex((l) => l.nome === "Loja Dois B M227") < lojasDaRecusa.findIndex((l) => l.nome === "Loja Dois M227") &&
+        lojasDaRecusa.every((l) => /^[0-9A-Z]{14}$/.test(l.documento)),
+      j(lojasDaRecusa),
+    );
+    const msgLojas: string = rOutraConta.corpo.error?.message ?? "";
+    check(
+      "a mensagem cita as empresas e depois as lojas com CNPJ, e manda corrigir em Empresas ou em Lojas",
+      msgLojas.includes(" Empresas da conta: ") && msgLojas.includes(" Lojas com CNPJ: ") && msgLojas.includes(`Loja Dois B M227 (${fmt(C_LOJA2)})`) && msgLojas.endsWith("Se algum estiver errado, corrija em Configurações > Empresas ou em Lojas."),
+      msgLojas,
+    );
+
+    // Conta com 10 lojas com CNPJ: o texto cita 8, o details leva as 10
+    const tI = await mkTenant("I");
+    const empI = await prisma.emporioCompany.create({ data: { tenant_id: tI.id, name: "Empresa I M227", document: cnpjDeTeste("20000011") } });
+    for (let i = 1; i <= 10; i++) await mkLoja(tI.id, empI.id, `Loja ${String(i).padStart(2, "0")} M227`, cnpjDeTeste(`2100${String(i).padStart(4, "0")}`));
+    await runSerializableTenantTransaction(prismaForTenant(tI.id) as Dado, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+    const donoI = await mkUser(tI.id, "donoi");
+    const rMuitasLojas = await importar(await token(donoI.email), nota(1027, { destinatario: { cnpj: CNPJ_ERRADO } }));
+    const msgMuitasLojas: string = rMuitasLojas.corpo.error?.message ?? "";
+    check(
+      "10 lojas: o texto cita as 8 primeiras e 'e mais 2'; o details leva as 10",
+      erroDe(rMuitasLojas, 422, "NFE_OUTRO_CNPJ", "file") &&
+        msgMuitasLojas.includes("Loja 01 M227") && msgMuitasLojas.includes("Loja 08 M227") && !msgMuitasLojas.includes("Loja 09 M227") && msgMuitasLojas.includes(" e mais 2") &&
+        rMuitasLojas.corpo.error.details.lojas.length === 10,
+      msgMuitasLojas,
+    );
 
     // ------------------------------------------------------------------ 6
     console.log("\n6. a mesma nota de novo");

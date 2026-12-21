@@ -38,8 +38,8 @@ A tela não diz em lugar nenhum o que o sistema lança em cada nó.
 
 **N-1. Nenhuma nota foi importada em produção, em nenhuma conta.** Na Da Mata
 há uma empresa só, com o CNPJ de exemplo 11.222.333/0001-81, e as 8 lojas
-estão nela. As notas reais vêm para 14.847.482/0001-24 (Da Mata Sementes e
-Veículos, Mirabela) e 05.671.783/0001-59 (Sementes Agro Max, Montes Claros).
+estão nela. As notas reais vêm para o CNPJ da loja (Da Mata Sementes e
+Veículos, Mirabela) e o CNPJ da loja (Sementes Agro Max, Montes Claros).
 Mesmo um XML original seria recusado com `NFE_OUTRO_CNPJ`. A correção do
 cadastro é da Agromax, em Configurações > Empresas.
 
@@ -84,7 +84,9 @@ contábil".
 | Q514 | **Máquinas usadas: só avaliação técnica e spec nesta rodada, sem código.** A implementação espera as frentes urgentes e a aprovação da Agromax e da contabilidade. Decisão do usuário em 21/12/2026. |
 | Q515 | **A nota impressa entra em Notas recebidas, digitada** (respostas da Agromax nos áudios 3 e 4 e no vídeo 1 de 17/12, que fecham a Q507). Bipa ou digita a chave; a chave preenche CNPJ do emitente, número, série, modelo e mês. Campos: empresa, fornecedor, emissão, natureza da operação, itens com CFOP, quantidade, unidade e valor, frete, desconto, outras despesas, parcelas. Depois segue o mesmo "Lançar" das notas pelo XML (B2), sem duplicar regra. A chave é única na conta, como hoje. |
 | Q516 | **O bipar em Compras sem nota oferece "Lançar esta nota à mão"**, com a chave preenchida, para quem pode lançar nota. Quem não pode lê a quem pedir. |
+| Q518 | **A nota é reconhecida também pelo CNPJ da loja.** Conferido em produção em 21/12: as lojas da Da Mata têm os CNPJs reais (os nomes e os CNPJs estão no material fora do git, em `docs/ajustes-21122026/`), e a única empresa tem o CNPJ de exemplo. Quando o destinatário da nota bate com o CNPJ de uma loja ativa, a nota entra na empresa dessa loja e chega ao "Lançar" com a loja já escolhida. O CNPJ da empresa continua valendo. A recusa `NFE_OUTRO_CNPJ` lista também os CNPJs das lojas. Pedido do usuário em 21/12/2026 (a Laiza esperava isso no áudio 2). Entra na F2a, sem migração se a loja puder ser guardada na nota pendente com a coluna que já existe. |
 | Q517 | **A recusa `NFE_OUTRO_CNPJ` lista as empresas da conta com o CNPJ de cada uma** e diz onde corrigir (Configurações > Empresas), para o CNPJ de exemplo ficar evidente. |
+| Q519 | **Transportadora e observação na nota, todas opcionais** (resposta da Laiza à pergunta 3, decidida pelo usuário em 21/12/2026). Transportadora: nome, CNPJ ou CPF, e quem paga o frete (as seis modalidades do `modFrete`). Observação: anotação livre da Agromax, que dá para editar na ficha a qualquer momento, em toda nota (importada ou digitada, em qualquer situação). As "Informações complementares" impressas na nota (`infAdFisco` e `infCpl`) aparecem à parte, só para leitura, e só na nota importada. Na nota importada por XML, a transportadora e as informações complementares vêm do arquivo. **Nenhum desses campos é obrigatório**, em nenhuma origem. Entra na F2b, na mesma migração. |
 
 ## 3. Frentes
 

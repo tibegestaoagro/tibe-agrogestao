@@ -11,10 +11,14 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
+import { formatarDocumento } from "@/lib/contatos/cadastro";
 import {
   MAXIMO_EM_BYTES,
   FALHA_DE_REDE,
   aceitaveis,
+  aceitaveisSemAssinatura,
+  empresasDoLote,
+  lojasDoLote,
   enviarComFila,
   enviarEmSequencia,
   linhaDaResposta,
@@ -25,13 +29,40 @@ import {
   type LinhaDoLote,
   type SituacaoDoArquivo,
 } from "./lote";
+import {
+  ACEITE_DO_LOTE_SEM_ASSINATURA_AVISO,
+  ACEITE_DO_LOTE_SEM_ASSINATURA_DESCRICAO,
+  ACEITE_DO_LOTE_SEM_ASSINATURA_TITULO,
+  ACEITE_SEM_ASSINATURA_AVISO,
+  ACEITE_SEM_ASSINATURA_DESCRICAO,
+  ACEITE_SEM_ASSINATURA_ROTULO,
+  ACEITE_SEM_ASSINATURA_TITULO,
+  DICA_DO_ARQUIVO_XML,
+  SELO_NAO_CONFERIDA,
+} from "./notas-textos";
+
+/** Qual aceite o envio leva: o das assinaturas não oficiais, o do XML sem assinatura, ou nenhum. Um não libera o outro. */
+type ModoDeAceite = "nao_oficial" | "sem_assinatura" | null;
+
+/** O campo do corpo de cada aceite: só `true` de verdade vale no servidor. */
+function camposDoAceite(modo: ModoDeAceite): Record<string, true> {
+  if (modo === "nao_oficial") return { aceitar_assinatura_nao_oficial: true };
+  if (modo === "sem_assinatura") return { aceitar_sem_assinatura: true };
+  return {};
+}
 
 const ORDEM = ["file"] as const;
+
+/** A seção Empresas fica nesta página (âncora `id="empresas"` em empresas-secao.tsx). */
+const CAMINHO_DAS_EMPRESAS = "/emporio/configuracoes#empresas";
+/** A tela de Lojas (cada loja pode ter o próprio CNPJ, e a nota vale por ele também). */
+const CAMINHO_DAS_LOJAS = "/emporio/estabelecimentos";
 
 const ETIQUETAS: Record<SituacaoDoArquivo, { texto: string; classe: string }> = {
   importada: { texto: "Importada", classe: "bg-sucesso-suave text-sucesso-tinta" },
   repetida: { texto: "Já estava no Tibé", classe: "bg-info-suave text-info-tinta" },
   nao_oficial: { texto: "Assinatura não oficial", classe: "bg-atencao-suave text-atencao-tinta" },
+  nao_conferida: { texto: SELO_NAO_CONFERIDA, classe: "bg-atencao-suave text-atencao-tinta" },
   recusada: { texto: "Recusada", classe: "bg-perigo-suave text-perigo-tinta" },
   nao_enviada: { texto: "Não enviada", classe: "bg-superficie-afundada text-texto-secundario" },
   esperando: { texto: "Esperando", classe: "bg-superficie-afundada text-texto-secundario" },
@@ -54,6 +85,10 @@ export function ImportarNotaForm() {
 
   /** O servidor recusou por assinatura não oficial e disse que quem importa pode aceitar mesmo assim. */
   const [podeAceitar, setPodeAceitar] = useState(false);
+  /** O servidor recusou por falta de assinatura (XML remontado por site) e disse que quem importa pode aceitar. */
+  const [podeAceitarSemAssinatura, setPodeAceitarSemAssinatura] = useState(false);
+  /** O servidor recusou o arquivo único por CNPJ de fora da conta: a mensagem já traz a lista, o link leva às empresas. */
+  const [outroCnpj, setOutroCnpj] = useState(false);
 
   // Modo lote
   const [fase, setFase] = useState<Fase>("ocioso");
@@ -123,7 +158,7 @@ export function ImportarNotaForm() {
     trocarLinhas(copia);
   }
 
-  async function enviar(aceitar: boolean) {
+  async function enviar(modo: ModoDeAceite) {
     const arquivo = arquivos[0] ?? null;
     if (!arquivo) {
       // Sem arquivo não há envio novo: a lista do lote anterior fica.
@@ -159,7 +194,7 @@ export function ImportarNotaForm() {
     const res = await apiPost<{ id: string }>("/api/v1/emporio/received-invoices", {
       file_name: arquivo.name,
       content: conteudo,
-      ...(aceitar ? { aceitar_assinatura_nao_oficial: true } : {}),
+      ...camposDoAceite(modo),
     });
     setLoading(false);
     if (!res.ok) {
@@ -168,9 +203,13 @@ export function ImportarNotaForm() {
       if (res.code === "NFE_REPETIDA" && typeof res.details?.id === "string") setRepetidaId(res.details.id);
       // O bloco do aceite fica montado até a resposta: some só quando a nova recusa não oferece o aceite.
       setPodeAceitar(res.code === "NFE_ASSINATURA_NAO_OFICIAL" && res.details?.pode_aceitar === true);
+      setPodeAceitarSemAssinatura(res.code === "NFE_SEM_ASSINATURA" && res.details?.pode_aceitar === true);
+      setOutroCnpj(res.code === "NFE_OUTRO_CNPJ");
       return;
     }
     setPodeAceitar(false);
+    setPodeAceitarSemAssinatura(false);
+    setOutroCnpj(false);
     aviso.sucesso("Nota importada.");
     setOpen(false);
     setArquivos([]);
@@ -182,7 +221,7 @@ export function ImportarNotaForm() {
    * Lê o arquivo e o manda ao servidor; qualquer falha vira a linha recusada daquele arquivo, nunca uma exceção.
    * Devolve o código do envio ("OK", o `code` da recusa ou FALHA_DE_REDE) para decidir se o lote segue.
    */
-  async function enviarArquivo(i: number, aceitar: boolean, textoDoAndamento: string): Promise<string> {
+  async function enviarArquivo(i: number, modo: ModoDeAceite, textoDoAndamento: string): Promise<string> {
     const arquivo = arquivosDoLoteRef.current[i];
     try {
       let conteudo: string;
@@ -197,7 +236,7 @@ export function ImportarNotaForm() {
           apiPost<{ id: string }>("/api/v1/emporio/received-invoices", {
             file_name: arquivo.name,
             content: conteudo,
-            ...(aceitar ? { aceitar_assinatura_nao_oficial: true } : {}),
+            ...camposDoAceite(modo),
           }),
         (ate) => {
           const hora = ate.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -248,6 +287,8 @@ export function ImportarNotaForm() {
     err.limparTudo();
     setRepetidaId(null);
     setPodeAceitar(false);
+    setPodeAceitarSemAssinatura(false);
+    setOutroCnpj(false);
     const lista = arquivos;
     arquivosDoLoteRef.current = lista;
     trocarLinhas(
@@ -273,7 +314,7 @@ export function ImportarNotaForm() {
       async (k) => {
         const texto = `Importando ${k + 1} de ${indices.length}`;
         setAndamento(texto);
-        registrarEnvio(await enviarArquivo(indices[k], false, texto));
+        registrarEnvio(await enviarArquivo(indices[k], null, texto));
       },
       () => pararRef.current,
     );
@@ -281,8 +322,7 @@ export function ImportarNotaForm() {
     terminarLote("Importação terminada");
   }
 
-  async function aceitarAsNaoOficiais() {
-    const indices = aceitaveis(linhasRef.current);
+  async function aceitarEmLote(indices: number[], modo: Exclude<ModoDeAceite, null>) {
     if (indices.length === 0) return;
     pararRef.current = false;
     codigosRef.current = [];
@@ -296,17 +336,27 @@ export function ImportarNotaForm() {
       async (k) => {
         const texto = `Aceitando ${k + 1} de ${indices.length}`;
         setAndamento(texto);
-        registrarEnvio(await enviarArquivo(indices[k], true, texto));
+        registrarEnvio(await enviarArquivo(indices[k], modo, texto));
       },
       () => pararRef.current,
     );
     terminarLote("Aceite terminado");
   }
 
-  const submit = () => (arquivos.length >= 2 ? enviarLote() : enviar(false));
+  /** O aceite das assinaturas não oficiais: só as linhas "Assinatura não oficial". */
+  const aceitarAsNaoOficiais = () => aceitarEmLote(aceitaveis(linhasRef.current), "nao_oficial");
+  /** O aceite do XML sem assinatura: só as linhas "Não conferida". Um aceite não libera o outro. */
+  const aceitarSemAssinatura = () => aceitarEmLote(aceitaveisSemAssinatura(linhasRef.current), "sem_assinatura");
+
+  const submit = () => (arquivos.length >= 2 ? enviarLote() : enviar(null));
 
   const quaisAceitar = aceitaveis(linhas);
   const nomesParaAceitar = quaisAceitar.map((i) => linhas[i].nome);
+  const quaisSemAssinatura = aceitaveisSemAssinatura(linhas);
+  const nomesSemAssinatura = quaisSemAssinatura.map((i) => linhas[i].nome);
+  const rotuloAceitarSemAssinatura = `Aceitar as ${quaisSemAssinatura.length} não conferidas`;
+  const empresasDaConta = empresasDoLote(linhas);
+  const lojasDaConta = lojasDoLote(linhas);
   const rotuloAceitar = `Aceitar as ${quaisAceitar.length} não oficiais`;
 
   return (
@@ -324,6 +374,8 @@ export function ImportarNotaForm() {
           setChaveDoCampo((c) => c + 1);
           setRepetidaId(null);
           setPodeAceitar(false);
+          setPodeAceitarSemAssinatura(false);
+          setOutroCnpj(false);
           trocarLinhas([]);
           setAndamento("");
           setFim("");
@@ -342,7 +394,7 @@ export function ImportarNotaForm() {
         required
         id={err.idDe("file")}
         error={err.erros.file}
-        hint="Um ou vários arquivos .xml (até 100 por vez), de até 1 MB cada, com a autorização da Receita."
+        hint={DICA_DO_ARQUIVO_XML}
       >
         {({ id, ...aria }) => (
           <Input
@@ -360,6 +412,8 @@ export function ImportarNotaForm() {
               setFim("");
               setRepetidaId(null);
               setPodeAceitar(false);
+              setPodeAceitarSemAssinatura(false);
+              setOutroCnpj(false);
               err.limparCampo("file");
             }}
           />
@@ -378,9 +432,36 @@ export function ImportarNotaForm() {
             descricao="A nota fica marcada como “assinatura não oficial” na lista e no detalhe, e o Histórico guarda que foi você quem aceitou. O Tibé continua conferindo a chave, os valores e o destinatário."
             rotuloConfirmar="Aceitar mesmo assim"
             destrutivo={false}
-            aoConfirmar={() => enviar(true)}
+            aoConfirmar={() => enviar("nao_oficial")}
           />
         </div>
+      )}
+      {podeAceitarSemAssinatura && (
+        <div className="space-y-2 rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">
+          <p>{ACEITE_SEM_ASSINATURA_AVISO}</p>
+          <ConfirmDialog
+            gatilho={
+              <Button type="button" variant="outline" size="sm">
+                {ACEITE_SEM_ASSINATURA_ROTULO}
+              </Button>
+            }
+            titulo={ACEITE_SEM_ASSINATURA_TITULO}
+            descricao={ACEITE_SEM_ASSINATURA_DESCRICAO}
+            rotuloConfirmar={ACEITE_SEM_ASSINATURA_ROTULO}
+            destrutivo={false}
+            aoConfirmar={() => enviar("sem_assinatura")}
+          />
+        </div>
+      )}
+      {outroCnpj && (
+        <p className="flex flex-wrap gap-x-4 text-sm">
+          <Link href={CAMINHO_DAS_EMPRESAS} className="font-medium text-texto-marca hover:underline">
+            Abrir as empresas
+          </Link>
+          <Link href={CAMINHO_DAS_LOJAS} className="font-medium text-texto-marca hover:underline">
+            Abrir as lojas
+          </Link>
+        </p>
       )}
       {repetidaId && (
         <p className="text-sm">
@@ -426,6 +507,56 @@ export function ImportarNotaForm() {
                   void aceitarAsNaoOficiais();
                 }}
               />
+            </div>
+          )}
+          {!ocupado && quaisSemAssinatura.length > 0 && (
+            <div className="space-y-2 rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">
+              <p>{ACEITE_DO_LOTE_SEM_ASSINATURA_AVISO}</p>
+              <ConfirmDialog
+                gatilho={
+                  <Button type="button" variant="outline" size="sm">
+                    {rotuloAceitarSemAssinatura}
+                  </Button>
+                }
+                titulo={ACEITE_DO_LOTE_SEM_ASSINATURA_TITULO}
+                descricao={`Arquivos: ${nomesSemAssinatura.join(", ")}. ${ACEITE_DO_LOTE_SEM_ASSINATURA_DESCRICAO}`}
+                rotuloConfirmar={rotuloAceitarSemAssinatura}
+                destrutivo={false}
+                aoConfirmar={() => {
+                  // Sem esperar: o diálogo fecha na hora e o botão Parar do painel fica ao alcance.
+                  void aceitarSemAssinatura();
+                }}
+              />
+            </div>
+          )}
+          {(empresasDaConta.length > 0 || lojasDaConta.length > 0) && (
+            <div
+              data-lote="empresas-da-conta"
+              className="space-y-2 rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta"
+            >
+              <p>
+                Estas são as empresas desta conta:{" "}
+                {empresasDaConta
+                  .map((e) => `${e.nome} (${e.documento ? formatarDocumento(e.documento) : "sem CNPJ"})`)
+                  .join(", ")}
+                .
+                {lojasDaConta.length > 0 && (
+                  <>
+                    {" "}
+                    Lojas com CNPJ:{" "}
+                    {lojasDaConta.map((l) => `${l.nome} (${l.documento ? formatarDocumento(l.documento) : "sem CNPJ"})`).join(", ")}.
+                  </>
+                )}{" "}
+                Se algum CNPJ estiver errado, corrija em Configurações &gt; Empresas ou em Lojas.
+              </p>
+              <p className="flex flex-wrap gap-x-4">
+                <Link href={CAMINHO_DAS_EMPRESAS} className="font-medium underline">
+                  Abrir as empresas
+                </Link>
+                <Link href={CAMINHO_DAS_LOJAS} className="font-medium underline">
+                  Abrir as lojas
+                </Link>
+              </p>
             </div>
           )}
           <ul data-lote="resultado" className="space-y-2">

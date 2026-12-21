@@ -172,8 +172,8 @@ export const FIGURAS: Figura[] = [
     id: "notas-recebidas",
     pagina: "/emporio/compras/notas",
     papel: "dono",
-    legenda: "Notas recebidas: a lista, com Bipar e Importar XML",
-    alt: "Tela Notas recebidas com os botões Bipar e Importar XML, o filtro e a lista de notas com a situação de cada uma",
+    legenda: "Notas recebidas: a lista, com Bipar, Importar XML e Lançar nota impressa",
+    alt: "Tela Notas recebidas com os botões Bipar, Importar XML e Lançar nota impressa, o filtro e a lista de notas com a situação de cada uma",
     marcas: [
       { numero: 1, alvo: "o botão Bipar", texto: "Abre o painel para bipar ou digitar a chave de acesso e cair direto na nota." },
       { numero: 2, alvo: "o botão Importar XML", texto: "Traz o arquivo da nota. Ela entra como pendente e não cria compra nem conta a pagar." },

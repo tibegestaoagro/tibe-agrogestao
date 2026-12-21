@@ -83,6 +83,15 @@ export type OpcoesNfe = {
   /** sobrescritas para provar recusas */
   digVal?: string;
   chNFeProtocolo?: string;
+  /** `ide/natOp` (natureza da operação); ausente = o elemento não existe */
+  natOp?: string;
+  /** Q519: `transp` (modo de frete e transportadora); ausente = o bloco `transp` não existe. Valores são texto cru, para provar o que o leitor tolera. */
+  transportadora?: { modFrete?: string; nome?: string; cnpj?: string; cpf?: string };
+  /** Q519: `infAdic/infAdFisco` e `infAdic/infCpl`; ambos ausentes = sem `infAdic` (na remontada, o `infAdic` fixo de sempre). */
+  infAdFisco?: string;
+  infCpl?: string;
+  /** nota avulsa: `<avulsa><CNPJ>` (o órgão). Para a chave levar esse CNPJ, passe também `documentoNaChave` (e `serie` 890 a 899). Ausente = o grupo não existe em `montarNfeXml`. */
+  avulsaCnpj?: string;
 };
 
 const NS = "http://www.portalfiscal.inf.br/nfe";
@@ -137,20 +146,31 @@ export function montarNfeXml(op: OpcoesNfe): { xml: string; chave: string } {
         .join("")}</cobr>`
     : "";
 
+  const tr = op.transportadora;
+  const transp = tr
+    ? `<transp>${opt("modFrete", tr.modFrete)}` +
+      (tr.nome !== undefined || tr.cnpj !== undefined || tr.cpf !== undefined
+        ? `<transporta>${opt("CNPJ", tr.cnpj)}${opt("CPF", tr.cpf)}${opt("xNome", tr.nome)}</transporta>`
+        : "") +
+      `</transp>`
+    : "";
+  const infAdic = op.infAdFisco !== undefined || op.infCpl !== undefined ? `<infAdic>${opt("infAdFisco", op.infAdFisco)}${opt("infCpl", op.infCpl)}</infAdic>` : "";
+
   const emitDoc = op.emitente.cpf ? `<CPF>${op.emitente.cpf}</CPF>` : `<CNPJ>${cnpjEmit}</CNPJ>`;
 
   const infNFe =
     `<infNFe Id="NFe${chave}" versao="4.00">` +
-    `<ide><cUF>35</cUF><cNF>${cNF}</cNF><mod>${mod}</mod><serie>${serie}</serie><nNF>${numero}</nNF><dhEmi>${dhEmi}</dhEmi>` +
+    `<ide><cUF>35</cUF><cNF>${cNF}</cNF>${opt("natOp", op.natOp)}<mod>${mod}</mod><serie>${serie}</serie><nNF>${numero}</nNF><dhEmi>${dhEmi}</dhEmi>` +
     `<tpEmis>${tpEmis}</tpEmis><cDV>${cDV}</cDV><tpAmb>${op.tpAmb ?? "1"}</tpAmb></ide>` +
     `<emit>${emitDoc}<xNome>${op.emitente.nome}</xNome>` +
     `<enderEmit>${opt("xLgr", e.logradouro)}${opt("nro", e.numero)}${opt("xCpl", e.complemento)}${opt("xBairro", e.bairro)}${opt("xMun", e.cidade)}${opt("UF", e.uf)}${opt("CEP", e.cep)}</enderEmit>` +
     `${opt("IE", op.emitente.ie)}</emit>` +
     `<dest><CNPJ>${op.destinatario.cnpj}</CNPJ><xNome>Destinatario de teste</xNome></dest>` +
+    `${op.avulsaCnpj ? `<avulsa><CNPJ>${op.avulsaCnpj}</CNPJ><xOrgao>Orgao Ficticio</xOrgao></avulsa>` : ""}` +
     `${dets}` +
     `<total><ICMSTot><vProd>${din(produtos)}</vProd><vFrete>${din(frete)}</vFrete><vSeg>${din(seguro)}</vSeg><vDesc>${din(desconto)}</vDesc>` +
     `<vOutro>${din(outras)}</vOutro><vIPI>${din(ipi)}</vIPI><vST>${din(st)}</vST><vNF>${din(nota)}</vNF></ICMSTot></total>` +
-    `${cobr}</infNFe>`;
+    `${transp}${cobr}${infAdic}</infNFe>`;
 
   const signature =
     `<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><Reference URI="#NFe${chave}">` +
@@ -164,6 +184,35 @@ export function montarNfeXml(op: OpcoesNfe): { xml: string; chave: string } {
   const xml =
     `<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="${NS}" versao="4.00"><NFe>${infNFe}${signature}</NFe>${prot}</nfeProc>`;
   return { xml: op.assinar ? op.assinar(xml) : xml, chave };
+}
+
+/**
+ * XML INVENTADO com a forma do arquivo remontado por site de consulta (sem `Signature`):
+ * `protNFe` ANTES de `NFe`; `infNFe` sem os atributos `Id` e `versao` (viram elementos filhos);
+ * `avulsa` e `infAdic` antes dos `det`; `det` sem o atributo `nItem` (vira elemento);
+ * `emit` com `CRT`; `protNFe` sem `digVal`. Parte de `montarNfeXml`, então a chave, os itens e os
+ * totais seguem as mesmas opções (`assinar` é ignorado: não há o que assinar).
+ */
+export function montarNfeRemontadaXml(op: OpcoesNfe): { xml: string; chave: string } {
+  const { xml: base, chave } = montarNfeXml({ ...op, assinar: undefined });
+  const inf = /<infNFe Id="NFe\d{44}" versao="4.00">([\s\S]*)<\/infNFe>/.exec(base)![1];
+  const dets = /<det [\s\S]*<\/det>/.exec(inf)![0].replace(/<det nItem="(\d+)">/g, "<det><nItem>$1</nItem>");
+  // `infAdic` do corpo (opções novas) sai do fim e vai para antes dos det, como o remontado traz; sem as opções, o fixo de sempre.
+  const infAdicDoCorpo = /<infAdic>[\s\S]*?<\/infAdic>/.exec(inf)?.[0];
+  const infAdicRemontado = infAdicDoCorpo ?? "<infAdic><infCpl>Informacao inventada</infCpl></infAdic>";
+  // com `avulsaCnpj`, o grupo do corpo (com o CNPJ do órgão) é o que vale; sem ele, o fixo de sempre
+  const avulsaDoCorpo = /<avulsa>[\s\S]*?<\/avulsa>/.exec(inf)?.[0];
+  const avulsaRemontada = avulsaDoCorpo ?? "<avulsa><xOrgao>Orgao Ficticio</xOrgao></avulsa>";
+  const semDets = inf
+    .replace(/<infAdic>[\s\S]*?<\/infAdic>/, "")
+    .replace(/<avulsa>[\s\S]*?<\/avulsa>/, "")
+    .replace(/<det [\s\S]*<\/det>/, "")
+    .replace("</dest>", `</dest>${avulsaRemontada}${infAdicRemontado}${dets}`);
+  const comCrt = semDets.replace("</emit>", "<CRT>4</CRT></emit>");
+  const infNFe = `<infNFe><Id>NFe${chave}</Id><versao>4.00</versao>${comCrt}</infNFe>`;
+  const protNFe = /<protNFe[\s\S]*<\/protNFe>/.exec(base)![0].replace(/<digVal>[^<]*<\/digVal>/, "");
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="${NS}" versao="4.00">${protNFe}<NFe>${infNFe}</NFe></nfeProc>`;
+  return { xml, chave };
 }
 
 // ---------------------------------------------------------------------------
