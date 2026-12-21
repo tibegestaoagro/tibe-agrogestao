@@ -84,6 +84,8 @@ next-env.d.ts
 /docs/financeiro-emporio-14122026/
 # Áudios da Agromax de 15/12/2026 (franqueado) e qualquer áudio solto em docs/
 /docs/financeiro-emporio-15122026/
+# Ajustes pedidos pela Agromax em 21/12/2026 (áudios, prints, notas, proposta de máquinas usadas)
+/docs/ajustes-21122026/
 /docs/**/*.ogg
 /docs/**/*.opus
 /docs/**/*.m4a
