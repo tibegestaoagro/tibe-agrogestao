@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { chaveValida, normalizarChave } from "@/lib/emporio/nfe/chave";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
@@ -154,11 +156,18 @@ export function BiparCompraForm({ podeCuidarDasNotas }: { podeCuidarDasNotas: bo
         )}
       </Field>
       {semNota && (
-        <p className="text-sm text-texto-secundario">
-          {podeCuidarDasNotas
-            ? "Se a nota ainda não chegou ao Tibé, importe o XML em Compras > Notas recebidas, ou lance a compra à mão em Nova compra."
-            : "Peça ao escritório para importar o XML desta nota em Notas recebidas."}
-        </p>
+        <div className="space-y-2">
+          <p className="text-sm text-texto-secundario">
+            {podeCuidarDasNotas
+              ? "Esta nota ainda não chegou ao Tibé. Você pode importar o XML em Notas recebidas ou lançar a nota à mão a partir da nota impressa."
+              : "Peça ao escritório (Financeiro, Gerente geral ou Dono) para lançar esta nota à mão ou importar o XML dela."}
+          </p>
+          {podeCuidarDasNotas && chaveValida(normalizarChave(chave)) && (
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/emporio/compras/notas?digitar=${normalizarChave(chave)}`}>Lançar esta nota à mão</Link>
+            </Button>
+          )}
+        </div>
       )}
       {achada && compra && (
         <div className="space-y-2 rounded-lg border border-borda bg-superficie-afundada px-4 py-3 text-sm">
