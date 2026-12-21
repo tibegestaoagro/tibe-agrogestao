@@ -288,6 +288,17 @@ async function main() {
     const proprio = await imp(B.token, [L(2, "04.01.01", "", "Fretes de venda")], true);
     check("quando o dono do código é o próprio nó de sistema, continua 'existe'", proprio.corpo.data?.rows?.[0]?.acao === "existe", j(proprio.corpo.data?.rows));
     await prisma.emporioCostCenter.update({ where: { id: fSist.id }, data: { code_label: null } });
+    // O aviso do nó de sistema: só quando o nome muda de fato, e o nó renomeado antes da trava não é "do sistema".
+    const mesmaCaixa = await imp(B.token, [L(2, "04.01.01", "", "frete DE entrega")], true);
+    check("descrição igual ao nome com outra caixa: reposiciona sem aviso", mesmaCaixa.corpo.data?.rows?.[0]?.acao === "mover_sistema" && mesmaCaixa.corpo.data.rows[0].avisos.length === 0, j(mesmaCaixa.corpo.data?.rows));
+    await prisma.emporioCostCenter.update({ where: { id: fSist.id }, data: { name: "Custos de produção" } });
+    const renomeado = await imp(B.token, [L(2, "04.01.01", "", "Fretes de venda")], true);
+    check(
+      "nó renomeado antes da trava: o aviso diz o nome que ele já tem, sem chamá-lo de nome do sistema",
+      renomeado.corpo.data?.rows?.[0]?.acao === "mover_sistema" && renomeado.corpo.data.rows[0].avisos.includes("Fica com o nome que já tem: Custos de produção."),
+      j(renomeado.corpo.data?.rows),
+    );
+    await prisma.emporioCostCenter.update({ where: { id: fSist.id }, data: { name: "Frete de entrega" } });
 
     // B2: célula numérica ou de data em Código e Código pai recusa a linha (o zero à esquerda se perderia).
     const lidoNum = P0.lerLinhasDasAbas([{ sheet: "Plano", data: [["Código", "Código pai", "Descrição"], [1, "", "Pessoal"], ["01.01", 10.1, "Salários"], [new Date("2026-01-02T00:00:00Z"), null, "Data"]] }]);

@@ -16,6 +16,7 @@ import {
 } from "@/lib/emporio/centros-planilha";
 import { diaValido, efeitosDaVigencia, exigirPaiQueAceita, lerTodos, type Linha } from "@/lib/actions/emporio-centros-de-custo";
 import { guardaDoPeriodo } from "@/lib/emporio/fechamento";
+import { dadosDoNoDeSistema } from "@/lib/emporio/nos-de-sistema";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 
 export type { LinhaDaPlanilha } from "@/lib/emporio/centros-planilha";
@@ -153,7 +154,11 @@ export async function importarCentrosAction(
           else {
             item.acao = "mover_sistema";
             item.sistemaId = no.id;
-            if (no.name !== descricao) item.avisos.push(`Fica com o nome do sistema: ${no.name}.`);
+            // O nó renomeado antes da trava fica com o nome que tem: a frase não o chama de "nome do sistema".
+            if (normalizarTexto(no.name) !== normalizarTexto(descricao)) {
+              const original = dadosDoNoDeSistema(no.system_key)?.nome_original;
+              item.avisos.push(no.name === original ? `Fica com o nome do sistema: ${no.name}.` : `Fica com o nome que já tem: ${no.name}.`);
+            }
           }
         }
       });

@@ -351,7 +351,7 @@ confere("escolhe 'Despesas' em Novo lugar", escolher("Novo lugar", "Despesas") i
 enviar_painel()
 esperar(lambda: not painel_aberto(), 40)
 time.sleep(1.5)
-final =no_de_sistema("a_classificar") or {}
+final = no_de_sistema("a_classificar") or {}
 print("   no no fim:", final.get("name"), final.get("parent_id"), "raiz", raiz_d.get("id"))
 confere("pela API, o no esta com o nome original e na raiz Despesas", final.get("name") == "A classificar" and final.get("parent_id") == raiz_d.get("id"), final)
 
