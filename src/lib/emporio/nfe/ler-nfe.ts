@@ -109,9 +109,22 @@ const ilegivel = () => fail("NFE_ILEGIVEL", "Não foi possível ler este arquivo
 const semProtocolo = () =>
   fail("NFE_SEM_PROTOCOLO", "Este arquivo não é o XML de uma NF-e autorizada: falta o protocolo da Receita.", 422, "file");
 
-export type Estrutura = { doc: Document; infNFe: Element; signature: Element; protNFe: Element };
+const semAssinatura = () =>
+  fail(
+    "NFE_SEM_ASSINATURA",
+    "Este arquivo não é o XML original do fornecedor: falta a assinatura da nota, o que acontece quando o XML é remontado por um site de consulta. Peça ao fornecedor o arquivo XML que ele enviou.",
+    422,
+    "file",
+  );
 
-export function lerEstrutura(xml: string): ActionResult<Estrutura> {
+export type Estrutura = { doc: Document; infNFe: Element; signature: Element; protNFe: Element };
+export type EstruturaBase = { doc: Document; infNFe: Element; protNFe: Element; signatures: Element[] };
+
+/**
+ * Forma e raiz (e o protNFe) sem exigir a assinatura. `signatures` leva só as filhas diretas de NFe
+ * (a Sefaz também assina o protNFe, e essa fica de fora). Quem decide o que fazer com 0 ou 2 é o chamador.
+ */
+export function lerEstruturaBase(xml: string): ActionResult<EstruturaBase> {
   let doc: Document;
   let erro = false;
   try {
@@ -145,15 +158,23 @@ export function lerEstrutura(xml: string): ActionResult<Estrutura> {
 
   const [nfe] = nfes;
   // Só a assinatura filha direta de NFe conta: a Sefaz também assina o protNFe, e essa fica de fora.
-  const sigs = Array.from(doc.getElementsByTagNameNS(NS_DSIG, "Signature")).filter((s) => s.parentNode === nfe);
-  if (sigs.length !== 1) return semProtocolo();
+  const signatures = Array.from(doc.getElementsByTagNameNS(NS_DSIG, "Signature")).filter((s) => s.parentNode === nfe);
   const [infNFe] = infs;
-  const [signature] = sigs;
   const [protNFe] = prots;
   if (nfe.parentNode !== raiz || protNFe.parentNode !== raiz) return semProtocolo();
-  if (infNFe.parentNode !== nfe || signature.parentNode !== nfe) return semProtocolo();
+  if (infNFe.parentNode !== nfe) return semProtocolo();
 
-  return ok({ doc, infNFe, signature, protNFe });
+  return ok({ doc, infNFe, protNFe, signatures });
+}
+
+export function lerEstrutura(xml: string): ActionResult<Estrutura> {
+  const base = lerEstruturaBase(xml);
+  if (!base.ok) return base;
+  const { doc, infNFe, protNFe, signatures } = base.data;
+  // Sem assinatura: só quando o resto está em ordem (protocolo incluído). Mais de uma segue sendo forma inválida.
+  if (signatures.length === 0) return semAssinatura();
+  if (signatures.length > 1) return semProtocolo();
+  return ok({ doc, infNFe, signature: signatures[0], protNFe });
 }
 
 // ---------------------------------------------------------------------------
