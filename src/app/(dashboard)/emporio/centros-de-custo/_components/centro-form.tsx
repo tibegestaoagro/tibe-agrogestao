@@ -12,6 +12,7 @@ import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPatch, apiPost, apiPut } from "@/lib/client-api";
 import type { CentroView } from "@/lib/actions/emporio-centros-de-custo";
+import { dadosDoNoDeSistema, foiRenomeado } from "@/lib/emporio/nos-de-sistema";
 import { ConfirmarDescarte } from "./confirmar-descarte";
 
 /** Os nomes dos campos são os da API. A ordem é a visual, de cima para baixo. */
@@ -151,6 +152,8 @@ export function EditarCentroForm({ centro }: { centro: CentroView }) {
   const [name, setName] = useState(centro.name);
   const [description, setDescription] = useState(centro.description ?? "");
   const [codeLabel, setCodeLabel] = useState(centro.code_label ?? "");
+  const noDeSistema = dadosDoNoDeSistema(centro.system_key);
+  const renomeado = foiRenomeado(centro);
   const sujo = name !== centro.name || description !== (centro.description ?? "") || codeLabel !== (centro.code_label ?? "");
 
   function reiniciar() {
@@ -212,6 +215,12 @@ export function EditarCentroForm({ centro }: { centro: CentroView }) {
         focarCampoId={err.focarCampoId}
         tentativa={err.tentativa}
       >
+        {noDeSistema && (
+          <p className="rounded-md bg-primaria-suave px-3 py-2 text-sm text-primaria-tinta">
+            Este centro é do sistema: ele recebe {noDeSistema.finalidade}. Trocar o nome não muda o que o sistema lança
+            aqui. Para organizar em grupos, crie o grupo e mova este centro para dentro dele.
+          </p>
+        )}
         <Field label="Código" id={err.idDe("code_label")} error={err.erros.code_label}>
           {({ id, ...aria }) => (
             <Input
@@ -240,6 +249,21 @@ export function EditarCentroForm({ centro }: { centro: CentroView }) {
             />
           )}
         </Field>
+        {noDeSistema && renomeado && (
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setName(noDeSistema.nome_original);
+                err.limparCampo("name");
+              }}
+            >
+              Voltar ao nome original ({noDeSistema.nome_original})
+            </Button>
+          </div>
+        )}
         <Field label="Descrição" id={err.idDe("description")} error={err.erros.description}>
           {({ id, ...aria }) => (
             <Input

@@ -31,7 +31,7 @@ export default async function CentrosDeCustoPage() {
         ajuda="Onde cada despesa e cada receita é classificada. Só os subcentros (as folhas da árvore) recebem lançamentos."
       >
         {podeEscrever
-          ? "Escolha um centro para criar subcentros, editar, mover, inativar ou classificar."
+          ? "Escolha um centro para criar subcentros, editar, mover, inativar ou classificar, ou use Novo centro para criar em qualquer lugar."
           : "Só leitura: quem cuida do dinheiro muda a árvore."}
       </CabecalhoDaTela>
 
