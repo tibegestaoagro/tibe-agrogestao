@@ -52,7 +52,9 @@ export function linhaDaResposta(nome: string, res: RespostaDaImportacao): LinhaD
     return {
       nome,
       situacao: "recusada",
-      mensagem: mensagemCurtaDoCnpj(res.message),
+      // Sem empresa nem loja para listar, o aviso acima da lista não aparece: a linha fica com a frase inteira, que
+      // diz para cadastrar a empresa.
+      mensagem: empresas.length > 0 || lojas.length > 0 ? mensagemCurtaDoCnpj(res.message) : res.message,
       ...(empresas.length > 0 ? { empresas } : {}),
       ...(lojas.length > 0 ? { lojas } : {}),
     };

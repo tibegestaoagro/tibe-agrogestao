@@ -95,10 +95,10 @@ console.log("\n2. ufDaChave (tabela do IBGE)");
 }
 
 // ---------------------------------------------------------------------------------------------
-console.log("\n3. ratear (centavos inteiros, resto no último, soma exata)");
+console.log("\n3. ratear (centavos inteiros, sobra para a maior fração, soma exata)");
 {
   const a = ratear(100, [1, 1, 1]);
-  check("100 em 3 pesos iguais: soma 100, inteiros, o resto no último", soma(a) === 100 && a.every(Number.isInteger) && a[0] === 33 && a[1] === 33 && a[2] === 34, j(a));
+  check("100 em 3 pesos iguais: soma 100, inteiros, no empate a sobra vai ao último", soma(a) === 100 && a.every(Number.isInteger) && a[0] === 33 && a[1] === 33 && a[2] === 34, j(a));
   const b = ratear(1000, [100, 200, 700]);
   check("proporcional exato: 100, 200, 700", j(b) === j([100, 200, 700]), j(b));
   const c = ratear(700, [1000, 2000, 3000]);
@@ -112,7 +112,11 @@ console.log("\n3. ratear (centavos inteiros, resto no último, soma exata)");
   const g = ratear(1, [1, 1, 1]);
   check("1 centavo em 3: soma 1, ninguém negativo", soma(g) === 1 && g.every((x) => x >= 0), j(g));
   const h = ratear(1000, [0, 500, 0]);
-  check("peso zero no meio recebe zero (o resto vai ao último, que é zero também, mas a soma fecha)", soma(h) === 1000 && h[1] >= 999, j(h));
+  check("peso zero recebe zero: tudo no item de peso", j(h) === j([0, 1000, 0]), j(h));
+  const z = ratear(2, [1000, 1000, 1000, 0]);
+  check("desconto de 2 centavos com um item de R$ 0,00 no fim: o item zero não recebe centavo (não fica negativo)", soma(z) === 2 && z[3] === 0 && z.every((x, i) => x <= [1000, 1000, 1000, 0][i]), j(z));
+  const y = ratear(3, [1000, 1, 0]);
+  check("a sobra vai à maior fração, não ao último por posição: [3, 0, 0]", j(y) === j([3, 0, 0]), j(y));
   const k = ratear(99999, [333, 333, 334, 1, 7]);
   check("cinco pesos quebrados: soma exata e inteiros", soma(k) === 99999 && k.every(Number.isInteger) && k.every((x) => x >= 0), j(k));
 }
@@ -289,6 +293,8 @@ console.log("\n9. nota avulsa (séries 890 a 899): a chave traz o CNPJ do órgã
   const mascara = `${VENDEDOR.slice(0, 2)}.${VENDEDOR.slice(2, 5)}.${VENDEDOR.slice(5, 8)}/${VENDEDOR.slice(8, 12)}-${VENDEDOR.slice(12)}`;
   const comMascara = av({ emitter_document: mascara });
   check("avulsa com CNPJ com máscara: o emitente sai só com dígitos", comMascara.ok && comMascara.data.emitente.documento === VENDEDOR, j(comMascara.data?.emitente));
+  const alfa = av({ emitter_document: "12.abc.345/01de-35" });
+  check("avulsa com CNPJ alfanumérico da Receita (com máscara e minúsculas): ok, emitente em maiúsculas", alfa.ok && alfa.data.emitente.documento === "12ABC34501DE35" && alfa.data.emitente.tipo === "cnpj", j(alfa.ok ? alfa.data.emitente : alfa));
   const cpfOk = av({ emitter_document: CPF });
   check("avulsa com CPF válido (produtor): ok, emitente CPF igual ao informado", cpfOk.ok && cpfOk.data.emitente.documento === CPF && cpfOk.data.emitente.tipo === "cpf", j(cpfOk.data?.emitente));
   const comum = montar({ emitter_document: VENDEDOR });

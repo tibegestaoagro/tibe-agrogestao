@@ -189,22 +189,35 @@ export function lerChaveDigitada(entrada: string): ActionResult<ChaveDigitada> {
 }
 
 /**
- * Divide `totalCent` na proporção dos pesos, em centavos inteiros, com o resto no último. A soma é exata.
- * Pesos todos zero rateiam por igual (o resto também vai para o último). Lista vazia devolve lista vazia.
+ * Divide `totalCent` na proporção dos pesos, em centavos inteiros, e a soma é exata. Os centavos que sobram do
+ * arredondamento vão, um a um, aos itens com a maior fração (no empate, o de trás primeiro). Assim um item de peso
+ * zero nunca recebe centavo, e nenhuma parte passa do arredondamento para cima da sua parte exata: com o desconto
+ * de R$ 0,02 sobre itens de R$ 10,00, R$ 10,00, R$ 10,00 e R$ 0,00, o último não fica negativo.
+ * Pesos todos zero rateiam por igual (o resto vai para o último). Lista vazia devolve lista vazia.
  */
 export function ratear(totalCent: number, pesosCent: number[]): number[] {
   const n = pesosCent.length;
   if (n === 0) return [];
   const total = BigInt(Math.round(totalCent));
-  const somaPesos = pesosCent.reduce((a, p) => a + BigInt(Math.round(p)), BigInt(0));
-  const partes: bigint[] = [];
-  let usado = BigInt(0);
-  for (let i = 0; i < n - 1; i++) {
-    const parte = somaPesos === BigInt(0) ? total / BigInt(n) : (total * BigInt(Math.round(pesosCent[i]))) / somaPesos;
-    partes.push(parte);
-    usado += parte;
+  const pesos = pesosCent.map((p) => BigInt(Math.round(p)));
+  const somaPesos = pesos.reduce((a, p) => a + p, BigInt(0));
+  if (somaPesos === BigInt(0)) {
+    const partes = Array.from({ length: n }, () => total / BigInt(n));
+    partes[n - 1] = total - (total / BigInt(n)) * BigInt(n - 1);
+    return partes.map(Number);
   }
-  partes.push(total - usado);
+  const partes = pesos.map((p) => (total * p) / somaPesos);
+  const fracoes = pesos.map((p) => (total * p) % somaPesos);
+  let sobra = total - partes.reduce((a, p) => a + p, BigInt(0));
+  const ordem = Array.from({ length: n }, (_, i) => i).sort((a, b) =>
+    fracoes[a] === fracoes[b] ? b - a : fracoes[b] > fracoes[a] ? 1 : -1,
+  );
+  const passo = sobra < BigInt(0) ? BigInt(-1) : BigInt(1);
+  for (let k = 0; sobra !== BigInt(0) && k < n; k++) {
+    partes[ordem[k]] += passo;
+    sobra -= passo;
+  }
+  partes[n - 1] += sobra;
   return partes.map(Number);
 }
 
@@ -451,7 +464,7 @@ export function montarNotaDigitada(entrada: NotaDigitadaEntrada, hojeIso: string
   // Nota avulsa: a chave traz o CNPJ da Fazenda; quem vendeu é informado à parte.
   let emitente = chave.data.emitente;
   if (chave.data.avulsa) {
-    const doc = typeof entrada.emitter_document === "string" ? entrada.emitter_document.replace(/\D/g, "") : "";
+    const doc = typeof entrada.emitter_document === "string" ? normalizarCnpj(entrada.emitter_document) : "";
     if (doc.length === 14 && cnpjValido(doc)) emitente = { documento: doc, tipo: "cnpj" };
     else if (doc.length === 11 && cpfValido(doc)) emitente = { documento: doc, tipo: "cpf" };
     else {

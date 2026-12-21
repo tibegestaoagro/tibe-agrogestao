@@ -1190,7 +1190,7 @@ model EmporioReceivedInvoice {
   series                   Int
   issued_at                DateTime
   authorized_at            DateTime?
-  /// Nulo nas notas sem protocolo de autorização (digitadas ou sem assinatura).
+  /// Nulo só na nota digitada: o XML sem assinatura também traz o protocolo (o leitor o exige).
   protocol                 String?
   emitter_document        String
   emitter_name             String
@@ -1228,7 +1228,7 @@ model EmporioReceivedInvoice {
   carrier_document         String?
   /// Q519: quem paga o frete (modFrete), opcional.
   freight_payer            EmporioFreightPayer?
-  /// Q519: informações complementares (infCpl no XML), opcional.
+  /// Q519: informações da nota (infAdFisco e infCpl do XML, nessa ordem), opcional; nula na digitada.
   additional_info          String?
   /// Q519: anotação da própria empresa, opcional.
   notes                    String?

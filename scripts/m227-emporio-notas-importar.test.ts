@@ -282,6 +282,16 @@ async function main() {
       j(rEmpSemCnpj.corpo.error?.details?.empresas) === j([{ nome: empD1.name, documento: OUTRO_DEST }, { nome: empD2.name, documento: null }]) && OUTRO_DEST.length === 14,
       j(rEmpSemCnpj.corpo.error?.details),
     );
+    // Empresa com CNPJ alfanumérico da Receita: a lista mostra o CNPJ, e não "(sem CNPJ)"
+    const tN = await mkTenant("N");
+    const empN = await prisma.emporioCompany.create({ data: { tenant_id: tN.id, name: "Alfanum M227", document: "12ABC34501DE35" } });
+    await runSerializableTenantTransaction(prismaForTenant(tN.id) as Dado, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+    const rAlfa = await importar(await token((await mkUser(tN.id, "donon")).email), nota(1011, { destinatario: { cnpj: CNPJ_ERRADO } }));
+    check(
+      "empresa com CNPJ alfanumérico entra na lista com o CNPJ formatado, e não como '(sem CNPJ)'",
+      erroDe(rAlfa, 422, "NFE_OUTRO_CNPJ", "file") && rAlfa.corpo.error.message.includes(`${empN.name} (12.ABC.345/01DE-35)`) && j(rAlfa.corpo.error?.details?.empresas) === j([{ nome: empN.name, documento: "12ABC34501DE35" }]),
+      j(rAlfa.corpo),
+    );
     // Conta sem empresa nenhuma
     // (sem garantirEstruturaDoEmporio: ele cria uma empresa-padrão quando a conta não tem nenhuma)
     const tE = await mkTenant("E");
@@ -373,6 +383,25 @@ async function main() {
 
     const rEmpresaPrimeiro = await importar(tkG, nota(1024, { destinatario: { cnpj: C_EMPRESA_G1 } }));
     check("o CNPJ da empresa vence o de uma loja: entra na G1, sem loja sugerida", rEmpresaPrimeiro.status === 201 && rEmpresaPrimeiro.corpo.data.company.id === empG1.id && rEmpresaPrimeiro.corpo.data.suggested_establishment_id === null, j(rEmpresaPrimeiro.corpo).slice(0, 300));
+
+    // A empresa com o mesmo CNPJ de uma loja DELA (a matriz, depois de a conta corrigir o CNPJ da empresa): a nota
+    // entra na empresa e a loja continua sugerida. Conta própria, para não mudar as listas da conta G acima.
+    const tM = await mkTenant("M");
+    const C_EMPRESA_M1 = cnpjDeTeste("20000011");
+    const C_EMPRESA_M2 = cnpjDeTeste("20000012");
+    const empM1 = await prisma.emporioCompany.create({ data: { tenant_id: tM.id, name: "Empresa M1 M227", document: C_EMPRESA_M1 } });
+    const lojaMatrizM1 = await mkLoja(tM.id, empM1.id, "Loja Matriz M1 M227", C_EMPRESA_M1);
+    await mkLoja(tM.id, empM1.id, "Loja Filial M1 M227", cnpjDeTeste("20000013"));
+    await mkLoja(tM.id, empM1.id, "Loja Matriz M1 arquivada M227", C_EMPRESA_M1, true);
+    const empM2 = await prisma.emporioCompany.create({ data: { tenant_id: tM.id, name: "Empresa M2 M227", document: C_EMPRESA_M2 } });
+    await mkLoja(tM.id, empM2.id, "Loja M2 A M227", C_EMPRESA_M2);
+    await mkLoja(tM.id, empM2.id, "Loja M2 B M227", C_EMPRESA_M2);
+    await runSerializableTenantTransaction(prismaForTenant(tM.id) as Dado, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+    const tkM = await token((await mkUser(tM.id, "donom")).email);
+    const rMatriz = await importar(tkM, nota(1025, { destinatario: { cnpj: C_EMPRESA_M1 } }));
+    check("empresa e uma loja ativa DELA com o mesmo CNPJ: entra na empresa, com essa loja sugerida (a arquivada não conta)", rMatriz.status === 201 && rMatriz.corpo.data?.company?.id === empM1.id && rMatriz.corpo.data.suggested_establishment_id === lojaMatrizM1.id, j(rMatriz.corpo).slice(0, 300));
+    const rM2 = await importar(tkM, nota(1026, { destinatario: { cnpj: C_EMPRESA_M2 } }));
+    check("empresa e DUAS lojas ativas dela com o mesmo CNPJ: entra na empresa, sem loja escolhida", rM2.status === 201 && rM2.corpo.data?.company?.id === empM2.id && rM2.corpo.data.suggested_establishment_id === null, j(rM2.corpo).slice(0, 300));
 
     const rEmpArqLoja = await importar(tkG, nota(1025, { destinatario: { cnpj: C_LOJA_EMPRESA_ARQ } }));
     check("loja de empresa arquivada: vale a recusa NFE_EMPRESA_ARQUIVADA", erroDe(rEmpArqLoja, 422, "NFE_EMPRESA_ARQUIVADA", "file") && rEmpArqLoja.corpo.error.message === `Esta nota é para a empresa ${empG3.name}, que está arquivada.`, j(rEmpArqLoja.corpo));

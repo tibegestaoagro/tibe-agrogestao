@@ -10,7 +10,7 @@ import { diaIsoEmBrasilia, ehDataCalendario, periodoDeDatasEmSaoPaulo } from "@/
 import { registrarNoHistorico, type AcaoDoHistorico } from "@/lib/emporio/historico";
 import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
-import { formatarDocumento } from "@/lib/contatos/cadastro";
+import { formatarDocumento, normalizarCnpj } from "@/lib/contatos/cadastro";
 import { lerNfe, type FretePorConta, type NfeLida } from "@/lib/emporio/nfe/ler-nfe";
 import { chaveValida, formatarChave, normalizarChave } from "@/lib/emporio/nfe/chave";
 import { registrarFalha } from "@/lib/rate-limit";
@@ -664,6 +664,16 @@ export async function importarNotaAction(
   });
   // Q518: o CNPJ da nota pode ser o de uma LOJA da conta. A empresa vem primeiro; sem ela, a loja ativa com esse CNPJ.
   let lojaDaNota: string | null = null;
+  if (empresa && !empresa.archived_at) {
+    // A empresa e uma loja dela com o mesmo CNPJ (a matriz, depois de corrigir o CNPJ da empresa): a loja continua
+    // sugerida. Loja de OUTRA empresa com esse CNPJ não conta, porque a nota é da empresa.
+    const lojasDaEmpresa = await db.establishment.findMany({
+      where: { document: nfe.destinatario_cnpj, archived_at: null, company_id: empresa.id },
+      select: { id: true },
+      take: 2,
+    });
+    if (lojasDaEmpresa.length === 1) lojaDaNota = lojasDaEmpresa[0].id;
+  }
   if (!empresa) {
     const lojasDoCnpj = await db.establishment.findMany({
       where: { document: nfe.destinatario_cnpj, archived_at: null },
@@ -699,7 +709,8 @@ export async function importarNotaAction(
         orderBy: { name: "asc" },
       })
     ).map((e) => {
-      const documento = (e.document ?? "").replace(/\D/g, "");
+      // normalizarCnpj, e não só os dígitos: o CNPJ alfanumérico da Receita tem letras.
+      const documento = normalizarCnpj(e.document ?? "");
       return { nome: e.name, documento: documento.length === 14 ? documento : null };
     });
     // Q518: e as lojas ativas com CNPJ, porque a nota também vale pelo CNPJ da loja.
@@ -710,7 +721,7 @@ export async function importarNotaAction(
         orderBy: { name: "asc" },
       })
     )
-      .map((l) => ({ nome: l.name, documento: (l.document ?? "").replace(/\D/g, "") }))
+      .map((l) => ({ nome: l.name, documento: normalizarCnpj(l.document ?? "") }))
       .filter((l) => l.documento.length > 0);
     const abertura = `Esta nota é para o CNPJ ${formatarDocumento(nfe.destinatario_cnpj)}, que não é de nenhuma empresa desta conta.`;
     if (empresas.length === 0) {

@@ -559,8 +559,8 @@ export function ParteDeNotasRecebidas() {
             fazer: "Confira item por item contra o papel, e o frete, o desconto e as outras despesas. Quem digita pode ter trocado um número.",
           },
           {
-            quando: "O painel recusa o CNPJ da nota",
-            fazer: <>O CNPJ da nota não é de nenhuma empresa da conta. Veja <Link className="underline" href={`${B}/notas-recebidas#recusa-de-cnpj`}>Quando a recusa é de CNPJ</Link>.</>,
+            quando: "A empresa que recebeu não aparece na lista",
+            fazer: "Só aparecem as empresas com CNPJ cadastrado, porque a nota é da empresa pelo CNPJ. Cadastre o CNPJ dela em Configurações > Empresas e abra o painel de novo.",
           },
         ]}
       >
@@ -580,7 +580,7 @@ export function ParteDeNotasRecebidas() {
         problemas={[
           {
             quando: "Não vejo o botão Editar anotação",
-            fazer: "Só quem cuida das notas (o Dono, o Gerente geral e o Financeiro) edita a anotação. Os outros leem.",
+            fazer: "Só quem cuida das notas (o Dono, o Gerente geral e o Financeiro) abre as notas recebidas e edita a anotação.",
           },
           {
             quando: "A nota importada não mostra transportadora",

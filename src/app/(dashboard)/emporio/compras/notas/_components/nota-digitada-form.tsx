@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAviso } from "@/components/ui/toast";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiGet, apiPost } from "@/lib/client-api";
-import { cnpjValido, cpfValido, formatarDocumento } from "@/lib/contatos/cadastro";
+import { cnpjValido, cpfValido, formatarDocumento, normalizarCnpj } from "@/lib/contatos/cadastro";
 import { lerChaveDigitada, ufDaChave } from "@/lib/emporio/nfe/digitada";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { ROTULO_DO_FRETE } from "./notas-textos";
@@ -71,7 +71,13 @@ const CLASSE_TEXTAREA =
   "focus-visible:outline-none focus-visible:border-primaria-tinta focus-visible:ring-2 focus-visible:ring-primaria-tinta/40";
 
 const centavos = (v: number) => Math.round(v * 100);
-const soDigitos = (s: string) => s.replace(/\D/g, "");
+// Só as empresas com CNPJ chegam aqui (a nota é da empresa pelo CNPJ). Sem nenhuma, a lista fica vazia, e a frase diz
+// o caminho, em vez de só pedir para escolher.
+const SEM_EMPRESA_COM_CNPJ =
+  "Nenhuma empresa desta conta tem CNPJ cadastrado. Cadastre o CNPJ em Configurações > Empresas para lançar notas.";
+
+// Sem pontuação, mas com as letras: o CNPJ alfanumérico da Receita é válido (o CPF continua só com dígitos).
+const documentoLimpo = normalizarCnpj;
 
 /** Vazio ou ilegível: 0, para o total ao vivo não quebrar enquanto se digita. */
 function valorOuZero(bruto: string): number {
@@ -148,7 +154,7 @@ export function NotaDigitadaForm({
   const documentoDoFornecedor = useMemo(() => {
     if (!dadosDaChave) return null;
     if (!dadosDaChave.avulsa) return dadosDaChave.emitente.documento;
-    const d = soDigitos(emitente);
+    const d = documentoLimpo(emitente);
     return cnpjValido(d) || cpfValido(d) ? d : null;
   }, [dadosDaChave, emitente]);
 
@@ -224,12 +230,12 @@ export function NotaDigitadaForm({
     // Campo que some da tela não é cobrado: o CNPJ de quem vendeu só existe na nota avulsa, e o nome só sem fornecedor achado.
     let docEmitente: string | null = null;
     if (avulsa) {
-      docEmitente = soDigitos(emitente);
+      docEmitente = documentoLimpo(emitente);
       if (!(cnpjValido(docEmitente) || cpfValido(docEmitente))) {
         novos.emitter_document = "Informe o CNPJ ou CPF de quem vendeu, como está no quadro do emitente.";
       }
     }
-    if (!empresa) novos.company_id = "Escolha a empresa que recebeu a nota.";
+    if (!empresa) novos.company_id = empresas.length === 0 ? SEM_EMPRESA_COM_CNPJ : "Escolha a empresa que recebeu a nota.";
     if (!achado && !fornecedor.trim()) novos.supplier_name = "Informe o nome do fornecedor.";
     if (!emissao) novos.issued_on = "Informe a data de emissão da nota.";
 
@@ -421,7 +427,13 @@ export function NotaDigitadaForm({
         </Field>
       )}
 
-      <Field label="Empresa que recebeu" required id={err.idDe("company_id")} error={err.erros.company_id}>
+      <Field
+        label="Empresa que recebeu"
+        required
+        id={err.idDe("company_id")}
+        error={err.erros.company_id}
+        hint={empresas.length === 0 ? SEM_EMPRESA_COM_CNPJ : undefined}
+      >
         {({ id, ...aria }) => (
           <Select
             value={empresa}

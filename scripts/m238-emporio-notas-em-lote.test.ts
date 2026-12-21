@@ -204,6 +204,9 @@ async function main() {
   );
   const semLojas = linhaDaResposta("j.xml", { ok: false, code: "NFE_OUTRO_CNPJ", message: "m", details: { empresas: EMP } });
   check("resposta antiga, sem details.lojas: recusada, sem lojas e sem exceção", semLojas.situacao === "recusada" && semLojas.lojas === undefined, JSON.stringify(semLojas));
+  const MSG_SEM_EMPRESA = "Esta nota é para o CNPJ 99.888.777/0001-61, que não é de nenhuma empresa desta conta. A conta ainda não tem empresa cadastrada: cadastre em Configurações > Empresas.";
+  const semEmpresa = linhaDaResposta("s.xml", { ok: false, code: "NFE_OUTRO_CNPJ", message: MSG_SEM_EMPRESA, field: "file", details: { empresas: [], lojas: [] } });
+  check("conta sem empresa nem loja: a linha guarda a frase inteira, com o caminho para cadastrar (o aviso acima não aparece)", semEmpresa.situacao === "recusada" && semEmpresa.mensagem === MSG_SEM_EMPRESA, JSON.stringify(semEmpresa));
   for (const [rotulo, details] of [
     ["lojas não é lista", { lojas: "x" }],
     ["lista de números", { lojas: [1, 2] }],
