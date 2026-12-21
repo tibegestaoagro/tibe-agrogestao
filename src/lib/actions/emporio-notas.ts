@@ -525,10 +525,14 @@ export type DadosDaNotaParaGravar = {
   /** valores em centavos, como o leitor devolve */
   items: NfeLida["itens"];
   installments: NfeLida["duplicatas"];
-  history: { action: AcaoDoHistorico; summary: string };
+  /**
+   * O registro no Histórico. `null` quando quem chama registra ele mesmo, na mesma transação: a conferência 19
+   * do `npm run check` exige o `registrarNoHistorico` no arquivo da action (a nota digitada, em outro arquivo).
+   */
+  history: { action: AcaoDoHistorico; summary: string } | null;
 };
 
-/** Cria a nota pendente com os itens, as parcelas e o registro no Histórico. Devolve o id. */
+/** Cria a nota pendente com os itens, as parcelas e, se pedido, o registro no Histórico. Devolve o id. */
 export async function gravarNotaNaTx(tx: Prisma.TransactionClient, ator: Ator, dados: DadosDaNotaParaGravar): Promise<string> {
   const t = dados.totals;
   const nota = await tx.emporioReceivedInvoice.create({
@@ -602,12 +606,14 @@ export async function gravarNotaNaTx(tx: Prisma.TransactionClient, ator: Ator, d
       ),
     });
   }
-  await registrarNoHistorico(tx, ator, {
-    action: dados.history.action,
-    target_type: "nota",
-    target_id: nota.id,
-    summary: dados.history.summary,
-  });
+  if (dados.history) {
+    await registrarNoHistorico(tx, ator, {
+      action: dados.history.action,
+      target_type: "nota",
+      target_id: nota.id,
+      summary: dados.history.summary,
+    });
+  }
   return nota.id;
 }
 

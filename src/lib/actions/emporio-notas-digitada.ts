@@ -13,6 +13,7 @@ import {
   type NotaView,
 } from "@/lib/actions/emporio-notas";
 import { exigir } from "@/lib/emporio/papel";
+import { registrarNoHistorico } from "@/lib/emporio/historico";
 import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
 import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
@@ -118,7 +119,7 @@ export async function digitarNotaAction(db: TenantPrismaClient, ator: Ator, inpu
       }));
       const produtos = nota.items.reduce((a, i) => a + i.amount_cent, 0);
 
-      return gravarNotaNaTx(tx, ator, {
+      const id = await gravarNotaNaTx(tx, ator, {
         company_id: empresa.id,
         establishment_id: null,
         supplier_id: fornecedor.id,
@@ -156,11 +157,15 @@ export async function digitarNotaAction(db: TenantPrismaClient, ator: Ator, inpu
         notes: nota.notes,
         items: itens,
         installments: nota.installments.map((p) => ({ numero: p.number, vencimento: p.due_date, valor: p.amount_cent })),
-        history: {
-          action: "nota.digitar",
-          summary: `Digitou a NF ${nota.chave.numero} de ${fornecedor.name} (chave ${formatarChave(nota.chave.chave)}, a partir da nota impressa)`,
-        },
+        history: null,
       });
+      await registrarNoHistorico(tx, ator, {
+        action: "nota.digitar",
+        target_type: "nota",
+        target_id: id,
+        summary: `Digitou a NF ${nota.chave.numero} de ${fornecedor.name} (chave ${formatarChave(nota.chave.chave)}, a partir da nota impressa)`,
+      });
+      return id;
     });
 
   try {
