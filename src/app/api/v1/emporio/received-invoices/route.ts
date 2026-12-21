@@ -6,7 +6,7 @@ import { guardEmporio, paginaDaQuery, respostaDaAction, respostaPaginada } from 
 
 /**
  * GET  /api/v1/emporio/received-invoices  ?status=pendente|lancada|descartada &company_id= &supplier_id= &issued_from= &issued_to= (AAAA-MM-DD) &page= &per_page= &order=
- * POST /api/v1/emporio/received-invoices  { file_name, content, aceitar_assinatura_nao_oficial? }  importa o XML de uma NF-e recebida (texto no corpo).
+ * POST /api/v1/emporio/received-invoices  { file_name, content, aceitar_assinatura_nao_oficial?, aceitar_sem_assinatura? }  importa o XML de uma NF-e recebida (texto no corpo).
  * Quem pode: Dono, Gerente geral e Financeiro (a permissão das notas).
  */
 
@@ -17,6 +17,7 @@ const schema = z.object({
   file_name: z.string({ error: "Informe o nome do arquivo." }),
   content: z.string({ error: "Envie o conteúdo do arquivo XML." }),
   aceitar_assinatura_nao_oficial: z.boolean({ error: "Use verdadeiro ou falso." }).optional(),
+  aceitar_sem_assinatura: z.boolean({ error: "Use verdadeiro ou falso." }).optional(),
 });
 
 /** O corpo como texto, ou null se passar do teto (a leitura para na hora). */
