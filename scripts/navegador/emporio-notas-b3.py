@@ -28,6 +28,7 @@ F_C3_NOTAS = "Nenhuma nota com esta chave foi importada. Use Importar XML."
 F_C3_COMPRAS = "Nenhuma nota com esta chave chegou ao escritório."
 F_C4 = "A compra desta nota é de outra loja."
 F_VAZIA = "Bipe ou digite a chave de acesso."
+P_VENDEDOR = "Peça ao escritório (Financeiro, Gerente geral ou Dono) para lançar esta nota à mão ou importar o XML dela."
 CAMPO = "Chave de acesso"
 FORNECEDOR = "Fornecedor Ficticio NB3 Ltda"
 
@@ -240,6 +241,8 @@ r = bipar_e_ler_recusa(trocar_digito(CH[7002]))
 confere("digito trocado: a frase de chave invalida", r == F_RUIM, r)
 r = bipar_e_ler_recusa(chave_valida_que_ninguem_importou(CH[7002]))
 confere("chave que ninguem importou: frase C3 de Compras", r == F_C3_COMPRAS, r)
+confere("sem nota, o Vendedor da loja le a orientacao (Financeiro, Gerente geral ou Dono) e NAO ve o botao Lancar esta nota a mao", P_VENDEDOR in painel() and not tem_link("Lançar esta nota à mão") and not tem_botao("Lançar esta nota à mão"), painel()[:600])
+confere("e a frase velha (importe o XML em Notas recebidas, Nova compra) nao aparece para ele", "Nova compra" not in painel() and "Notas recebidas" not in painel(), painel()[:600])
 
 # --- 5 ---------------------------------------------------------------------------------
 passo("5. A 7002 achada: a compra aparece com Receber agora (celular 390 px sem rolagem lateral)")

@@ -191,6 +191,7 @@ confere("a alterada recusa com a frase da assinatura, embaixo do campo", erro ==
 erro = enviar_arquivo("nota-outro-cnpj.xml")
 confere("a recusa antiga some e a de outro CNPJ aparece", erro.startswith("Esta nota é para o CNPJ 77.665.544/0001-05, que não é de nenhuma empresa desta conta."), erro)
 confere("nao ha rodape global com a recusa repetida", painel().count("não é de nenhuma empresa desta conta") == 1, painel()[:400])
+confere("a recusa de outro CNPJ traz a lista das empresas da conta e para onde corrigir", "Empresas da conta: NB1 Empresa (55.667.788/0001-86)." in erro and erro.endswith("corrija em Configurações > Empresas."), erro)
 js("(() => { const d = document.querySelector('[role=dialog]'); const b = Array.from(d.querySelectorAll('button')).find(x => /fechar|close/i.test((x.getAttribute('aria-label') || '') + x.innerText)); if (b) b.click(); })()")
 cdp("Input.dispatchKeyEvent", type="keyDown", key="Escape")
 cdp("Input.dispatchKeyEvent", type="keyUp", key="Escape")
