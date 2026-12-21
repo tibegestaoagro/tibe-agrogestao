@@ -7,7 +7,8 @@
 #     A2. planilha boa (aba "Leia-me" na frente, titulo acima do cabecalho, colunas Situacao e Observacao): a previa diz
 #         8 a criar, 1 a reposicionar, 0 recusadas; importa
 #     A3. a arvore: os centros nascem no lugar certo, com o codigo na frente; o no de sistema do frete foi REPOSICIONADO
-#         (o mesmo no, agora dentro de "Logistica CT", com o nome e o codigo da planilha); IRPJ tem a natureza nova
+#         (o mesmo no, agora dentro de "Logistica CT", com o codigo da planilha e o NOME DE FABRICA: desde 21/12/2026 o
+#         nome de no de sistema nao se troca, e a previa avisa); IRPJ tem a natureza nova
 #     A4. o codigo se edita (e um codigo repetido recusa embaixo do campo)
 #     A5. reimportar a mesma planilha nao cria nada
 #
@@ -194,6 +195,7 @@ p = painel()
 confere("a previa: 8 a criar", "8 a criar" in p, p[:250])
 confere("0 ja existem, 1 a reposicionar, 0 recusadas", "0 já existem" in p and "1 a reposicionar" in p and "0 recusadas" in p, p[:250])
 confere("a linha do no de sistema aparece como 'Reposicionar'", "04.01.01" in p and "Reposicionar" in p, p[:600])
+confere("e a previa avisa que ele fica com o nome dele", "Fica com o nome do sistema: Frete de entrega." in p, p[:900])
 confere("o botao diz quantos entram (9) e esta ligado", texto_do_submit() == "Importar 9 centros" and not submit_desligado(), texto_do_submit())
 fechou = enviar_e_esperar_fechar()
 confere("a importacao gravou (o painel fechou)", fechou, (erro_global() or painel())[:240])
@@ -202,12 +204,12 @@ confere("a importacao gravou (o painel fechou)", fechou, (erro_global() or paine
 passo("A3. A arvore: lugar, codigo, no de sistema reposicionado, natureza nova")
 abrir_arvore()
 nomes = nomes_da_arvore()
-print("   ", [n for n in nomes if "CT" in n or "carretos" in n])
+print("   ", [n for n in nomes if "CT" in n or "Frete" in n])
 confere("a arvore mostra o codigo na frente: '01.01 Salários CT'", any(n.endswith("01.01 Salários CT") or "01.01" in n and n.endswith("Salários CT") for n in nomes), [n for n in nomes if "Salários" in n])
-confere("'04.01.01 Fretes e carretos CT' esta na arvore", any("04.01.01" in n and n.endswith("Fretes e carretos CT") for n in nomes), [n for n in nomes if "carretos" in n])
+confere("'04.01.01 Frete de entrega' esta na arvore, e 'Fretes e carretos CT' nao", any("04.01.01" in n and n.endswith("Frete de entrega") for n in nomes) and not any("carretos" in n for n in nomes), [n for n in nomes if "Frete" in n or "carretos" in n])
 logistica = centro("Logística CT")
 frete = centro(system_key="frete")
-confere("o no do frete e o MESMO no de sistema (system_key), agora com o nome e o codigo da planilha", bool(frete) and frete.get("name") == "Fretes e carretos CT" and frete.get("code_label") == "04.01.01", frete)
+confere("o no do frete e o MESMO no de sistema (system_key), com o codigo da planilha e o nome de fabrica", bool(frete) and frete.get("name") == "Frete de entrega" and frete.get("code_label") == "04.01.01", frete)
 confere("e ele mora DENTRO de 'Logística CT'", bool(frete) and bool(logistica) and frete.get("parent_id") == logistica.get("id"), (frete or {}).get("parent_id"))
 pessoal = centro("Pessoal CT")
 sal = centro("Salários CT")

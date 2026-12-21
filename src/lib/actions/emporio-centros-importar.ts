@@ -153,7 +153,7 @@ export async function importarCentrosAction(
           else {
             item.acao = "mover_sistema";
             item.sistemaId = no.id;
-            if (no.name !== descricao) item.avisos.push(`O centro do sistema ${no.name} recebe o código ${codigo} e o lugar, mas fica com o nome dele: o nome de um centro do sistema não se troca.`);
+            if (no.name !== descricao) item.avisos.push(`Fica com o nome do sistema: ${no.name}.`);
           }
         }
       });

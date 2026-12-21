@@ -132,7 +132,7 @@ async function main() {
     const linhaFrete = (previa.corpo.data.rows as Dado[]).find((r: Dado) => r.codigo === "04.01.01");
     check(
       "a prévia avisa que o nó de sistema fica com o nome dele",
-      linhaFrete?.acao === "mover_sistema" && linhaFrete.avisos.some((a: string) => a === "O centro do sistema Frete de entrega recebe o código 04.01.01 e o lugar, mas fica com o nome dele: o nome de um centro do sistema não se troca."),
+      linhaFrete?.acao === "mover_sistema" && linhaFrete.avisos.some((a: string) => a === "Fica com o nome do sistema: Frete de entrega."),
       j(linhaFrete),
     );
     const gruposNaRaiz = todos.filter((c: Dado) => c.parent_id === raizD.id && c.code_label && /^\d\d$/.test(c.code_label));
