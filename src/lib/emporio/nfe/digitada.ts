@@ -28,10 +28,13 @@ export type ChaveDigitada = {
   chave: string;
   uf_codigo: string;
   aamm: string;
+  /** Na nota avulsa, é o CNPJ do órgão que emitiu (a Fazenda), não o de quem vendeu. */
   emitente: { documento: string; tipo: "cnpj" | "cpf" };
   modelo: string;
   serie: number;
   numero: number;
+  /** Séries 890 a 899: nota avulsa, emitida pelo fisco. Quem vendeu vem em `emitter_document`. */
+  avulsa: boolean;
 };
 
 export type ItemDigitado = {
@@ -66,6 +69,8 @@ export type NotaDigitadaEntrada = {
   carrier_document?: string | null;
   freight_payer?: string | null;
   notes?: string | null;
+  /** Só na nota avulsa (séries 890 a 899), e lá obrigatório: o CNPJ ou CPF de quem vendeu. */
+  emitter_document?: string | null;
 };
 
 export type ItemDigitadoPronto = {
@@ -93,6 +98,8 @@ export type ParcelaDigitadaPronta = {
 
 export type NotaDigitadaPronta = {
   chave: ChaveDigitada;
+  /** Quem vendeu: o da chave, ou, na nota avulsa, o informado em `emitter_document`. É o fornecedor. */
+  emitente: { documento: string; tipo: "cnpj" | "cpf" };
   issued_on: string;
   operation_nature: string | null;
   items: ItemDigitadoPronto[];
@@ -177,6 +184,7 @@ export function lerChaveDigitada(entrada: string): ActionResult<ChaveDigitada> {
     modelo: p.modelo,
     serie: Number(p.serie),
     numero: Number(p.numero),
+    avulsa: Number(p.serie) >= 890 && Number(p.serie) <= 899,
   });
 }
 
@@ -437,11 +445,28 @@ export function montarNotaDigitada(entrada: NotaDigitadaEntrada, hojeIso: string
 
   const transp = transportadora(entrada);
   if (!transp.ok) return transp;
-  const notas = textoOpcional(entrada.notes, "notes", 2000, "A observação");
+  const notas = textoOpcional(entrada.notes, "notes", 2000, "A anotação");
   if (!notas.ok) return notas;
+
+  // Nota avulsa: a chave traz o CNPJ da Fazenda; quem vendeu é informado à parte.
+  let emitente = chave.data.emitente;
+  if (chave.data.avulsa) {
+    const doc = typeof entrada.emitter_document === "string" ? entrada.emitter_document.replace(/\D/g, "") : "";
+    if (doc.length === 14 && cnpjValido(doc)) emitente = { documento: doc, tipo: "cnpj" };
+    else if (doc.length === 11 && cpfValido(doc)) emitente = { documento: doc, tipo: "cpf" };
+    else {
+      return fail(
+        "VALIDATION_ERROR",
+        "Esta é uma nota avulsa (série 890 a 899): a chave traz o CNPJ da Fazenda, não o de quem vendeu. Informe o CNPJ ou CPF de quem vendeu, como está no quadro do emitente da nota.",
+        422,
+        "emitter_document",
+      );
+    }
+  }
 
   return ok({
     chave: chave.data,
+    emitente,
     issued_on: issued,
     operation_nature: natureza.data,
     items: itensProntos,
