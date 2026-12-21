@@ -976,7 +976,7 @@ export const FIGURAS: Figura[] = [
       { numero: 3, alvo: "a caixa de marcar de um título", texto: "Marque só o título que o cliente pagou. A venda mais antiga do mesmo cliente não é tocada." },
       { numero: 4, alvo: "o cabeçalho Vencimento", texto: "Clique para ordenar (e de novo para inverter). Abre pelo vencimento mais antigo." },
       { numero: 5, alvo: "a coluna Em aberto", texto: "O que ainda falta receber de cada título. Um recebimento em parte deixa o título parcial." },
-      { numero: 6, alvo: "o rodapé com o Total em aberto e o Marcado", texto: "O total da lista e o total do que está marcado." },
+      { numero: 6, alvo: "o rodapé com o Total geral e o Marcado", texto: "O total da lista e o total do que está marcado. Com Loja: Todas, a tabela vem em blocos por loja, cada um com o subtotal." },
     ],
   },
   {

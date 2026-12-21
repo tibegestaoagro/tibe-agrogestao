@@ -1625,7 +1625,7 @@ figura("receber-por-titulo", "ct", "/emporio/financeiro/receber", [
     (3, "document.querySelector('main tbody tr input[type=checkbox]:checked')", "a caixa de marcar de um titulo"),
     (4, "M.TH('Vencimento')", "o cabecalho Vencimento"),
     (5, "M.TH('Em aberto')", "a coluna Em aberto"),
-    (6, "M.C('Total em aberto').parentElement", "o rodape com o total em aberto e o marcado"),
+    (6, "(M.C('Total geral:') || M.C('Total em aberto')).parentElement", "o rodape com o total geral e o marcado"),
 ], estado=estado_receber_por_titulo, hd=1400, hc=1900)
 
 figura("receber-titulos-marcados", "ct", "/emporio/financeiro/receber", [
