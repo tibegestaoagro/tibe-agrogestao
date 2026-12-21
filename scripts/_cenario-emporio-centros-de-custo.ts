@@ -3,6 +3,7 @@ import { prisma, prismaForTenant } from "@/lib/prisma";
 import { exigirBancoLocal } from "./_banco-local";
 import { centroDeDespesaDeTeste } from "./_emporio-centro";
 import { setTenantFeatureAction } from "@/lib/actions/platform-features";
+import { dadosDoNoDeSistema } from "@/lib/emporio/nos-de-sistema";
 
 /**
  * Monta, no banco LOCAL, o cenario dos centros de custo do Meu Emporio (Documento Mestre, Entrega 1)
@@ -61,7 +62,25 @@ async function main() {
   const centros = await import("@/lib/actions/emporio-centros-de-custo");
   const desp = await import("@/lib/actions/emporio-despesas");
 
+  // --- Devolve os nos de sistema a raiz e ao nome de fabrica ------------------------------------------
+  // O roteiro emporio-centros-f1 renomeia e move nos de sistema para dentro de grupos "CC ". Se ele for
+  // interrompido, a limpeza abaixo apagaria o grupo com o no dentro e abortaria. Por isso, antes dela, todo no
+  // com system_key volta ao nome original do mapa e a raiz do seu tipo (so se estiver fora do lugar).
+  const raizes = await prisma.emporioCostCenter.findMany({ where: { tenant_id, parent_id: null, system_key: null }, select: { id: true, type: true } });
+  const nosDeSistema = await prisma.emporioCostCenter.findMany({ where: { tenant_id, system_key: { not: null } }, select: { id: true, name: true, parent_id: true, system_key: true, type: true } });
+  for (const no of nosDeSistema) {
+    const dados = dadosDoNoDeSistema(no.system_key);
+    const raizDoTipo = raizes.find((r) => r.type === no.type);
+    if (!dados || !raizDoTipo) continue;
+    const data: { name?: string; parent_id?: string } = {};
+    if (no.name !== dados.nome_original) data.name = dados.nome_original;
+    if (no.parent_id !== raizDoTipo.id) data.parent_id = raizDoTipo.id;
+    if (Object.keys(data).length > 0) await prisma.emporioCostCenter.update({ where: { id: no.id }, data });
+  }
+
   // --- Limpeza da rodada anterior -----------------------------------------------------------------
+  // A despesa fixa "CC Fixa" (padrao do centro "CC Padrao") aponta para o centro com Restrict: sai antes.
+  await prisma.fixedExpenseTemplate.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
   const antigos = await prisma.emporioCostCenter.findMany({ where: { tenant_id, name: { startsWith: PREFIXO } }, select: { id: true } });
   const idsAntigos = antigos.map((c) => c.id);
   const lancamentos = await prisma.financialEntry.findMany({
@@ -98,6 +117,11 @@ async function main() {
   await criar("Filho B", grupo);
   await criar("Filho C", grupo);
   await criar("Neto", filhoA);
+  // Folha que e o padrao de uma despesa fixa ativa: o "Novo centro" dentro dela volta HAS_DEFAULTS no campo.
+  const padrao = await criar("Padrao", raiz.id);
+  await prisma.fixedExpenseTemplate.create({
+    data: { tenant_id, name: `${PREFIXO}Fixa`, category: "Aluguel", amount: 100, due_day: 5, split_kind: "percentual", starts_on: new Date("2026-01-01"), cost_center_id: padrao },
+  });
 
   const loja = await prisma.establishment.findFirstOrThrow({ where: { tenant_id, name: "Loja Centro" }, select: { id: true } });
   exigir(
