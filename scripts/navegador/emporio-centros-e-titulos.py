@@ -107,8 +107,11 @@ def preencher_aria(aria, valor):
 
 
 def linhas_da_tabela():
-    """O texto (numa linha) de cada <tr> do corpo da tabela da pagina."""
-    return js("Array.from(document.querySelectorAll('main tbody tr')).map(x => x.innerText.replace(/\\u00a0/g, ' ').replace(/\\n/g, ' | '))") or []
+    """O texto (numa linha) de cada <tr> do corpo da tabela da pagina, sem as linhas de bloco.
+    Desde a Q525 (21/12), com Loja: Todas a tabela tem o cabecalho de cada loja ("CT Loja · 4 títulos")
+    e o Total geral: nenhum dos dois tem data, e as linhas de titulo tem."""
+    todas = js("Array.from(document.querySelectorAll('main tbody tr')).map(x => x.innerText.replace(/\\u00a0/g, ' ').replace(/\\n/g, ' | '))") or []
+    return [l for l in todas if re.search(r"\d{2}/\d{2}/\d{4}", l) or not (l.startswith("Total geral") or re.search(r" · \d+ (títulos?|contas?|pagamentos?)\b", l))]
 
 
 def linhas_com(*trechos):
@@ -155,7 +158,7 @@ def centro(nome=None, system_key=None):
 
 
 def hoje_br_abertos():
-    return js("(() => { const m = document.querySelector('main').innerText.replace(/\\u00a0/g, ' ').match(/Total em aberto: R\\$ ([0-9.,]+) em (\\d+)/); return m ? [m[1], m[2]] : null; })()")
+    return js("(() => { const m = document.querySelector('main').innerText.replace(/\\u00a0/g, ' ').match(/Total (?:em aberto|geral): R\\$ ([0-9.,]+) em (\\d+)/); return m ? [m[1], m[2]] : null; })()")
 
 
 # --- planilhas fictícias, geradas no python do sistema, numa pasta temporaria ------------------------------------------

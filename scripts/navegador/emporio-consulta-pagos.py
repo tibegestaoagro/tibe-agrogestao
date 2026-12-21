@@ -42,7 +42,10 @@ def painel():
 
 
 def linhas_da_tabela():
-    return js("Array.from(document.querySelectorAll('main tbody tr')).map(r => r.innerText.replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim())") or []
+    """As linhas de pagamento, sem as de bloco: desde a Q525 (21/12), com Loja: Todas a tabela tem o
+    cabecalho de cada loja ("CP Loja A · 3 pagamentos") e o Total geral, e nenhum dos dois tem data."""
+    todas = js("Array.from(document.querySelectorAll('main tbody tr')).map(r => r.innerText.replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim())") or []
+    return [l for l in todas if re.search(r"\d{2}/\d{2}/\d{4}", l) or not (l.startswith("Total geral") or re.search(r" · \d+ (pagamentos?|contas?|títulos?)\b", l))]
 
 
 def linhas_com(trecho):
