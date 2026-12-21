@@ -6,6 +6,7 @@ import {
   aceitaveis,
   FALHA_DE_REDE,
   ESPERA_DA_FILA_MS,
+  empresasDoLote,
   LIMITE_ATINGIDO,
   enviarComFila,
   enviarEmSequencia,
@@ -61,8 +62,104 @@ async function main() {
     check(`${code} é recusada`, r.situacao === "recusada" && r.mensagem === `msg ${code}`, JSON.stringify(r));
   }
 
+  console.log("NFE_SEM_ASSINATURA (F2a): recusada com a mensagem do servidor, nunca aceitável");
+  const FRASE_SEM_ASSINATURA = "Este arquivo não é o XML original do fornecedor: falta a assinatura da nota.";
+  const sa = linhaDaResposta("f.xml", { ok: false, code: "NFE_SEM_ASSINATURA", message: FRASE_SEM_ASSINATURA, field: "file" });
+  check(
+    "recusada, com a mensagem do servidor",
+    sa.situacao === "recusada" && sa.mensagem === FRASE_SEM_ASSINATURA,
+    JSON.stringify(sa),
+  );
+  check("sem podeAceitar", !sa.podeAceitar, JSON.stringify(sa));
+  {
+    const so = (xs: LinhaDoLote[]) => JSON.stringify(aceitaveis(xs));
+    const base: LinhaDoLote[] = [
+      { nome: "ok.xml", situacao: "importada" },
+      linhaDaResposta("no.xml", { ok: false, code: "NFE_ASSINATURA_NAO_OFICIAL", message: "m", details: { pode_aceitar: true } }),
+    ];
+    const comSem = [...base, sa];
+    check("a não oficial é aceitável (controle)", so(base) === "[1]", so(base));
+    check("a linha sem assinatura não entra em aceitaveis", so(comSem) === "[1]", so(comSem));
+    check("só a sem assinatura: nada aceitável", so([sa]) === "[]", so([sa]));
+    // prova do lado ausente: tirar a linha nao_oficial muda o resultado, tirar a recusada não
+    check("sem a linha nao_oficial, o resultado muda", so([base[0], sa]) === "[]", so([base[0], sa]));
+  }
+
+  console.log("NFE_OUTRO_CNPJ (F2a): lista de empresas do details");
+  const EMP = [
+    { nome: "Da Mata Sementes", documento: "11222333000181" },
+    { nome: "Outra Empresa", documento: null },
+  ];
+  const oc = linhaDaResposta("g.xml", {
+    ok: false,
+    code: "NFE_OUTRO_CNPJ",
+    message: "Esta nota é para o CNPJ 99.888.777/0001-61, que não é de nenhuma empresa desta conta. Empresas da conta: ...",
+    field: "file",
+    details: { empresas: EMP },
+  });
+  check("recusada", oc.situacao === "recusada", JSON.stringify(oc));
+  check("sem podeAceitar", !oc.podeAceitar, JSON.stringify(oc));
+  check("empresas preenchida com as duas", JSON.stringify(oc.empresas) === JSON.stringify(EMP), JSON.stringify(oc.empresas));
+  check("tem mensagem (não vazia)", typeof oc.mensagem === "string" && oc.mensagem.length > 0, String(oc.mensagem));
+  check(
+    "a mensagem do lote não repete a lista de empresas",
+    !String(oc.mensagem).includes("Da Mata Sementes") && !String(oc.mensagem).includes("Outra Empresa"),
+    String(oc.mensagem),
+  );
+  const malformados: Array<[string, unknown]> = [
+    ["lista de números", { empresas: [1, 2, 3] }],
+    ["empresas ausente", { outra: 1 }],
+    ["empresas não é lista", { empresas: "x" }],
+    ["objetos sem nome", { empresas: [{ documento: "1" }] }],
+    ["details nulo", null],
+  ];
+  for (const [rotulo, details] of malformados) {
+    let r: LinhaDoLote | null = null;
+    let erro = "";
+    try {
+      r = linhaDaResposta("h.xml", {
+        ok: false,
+        code: "NFE_OUTRO_CNPJ",
+        message: "Esta nota é para o CNPJ 99.888.777/0001-61, que não é de nenhuma empresa desta conta.",
+        details: details as never,
+      });
+    } catch (e) {
+      erro = String(e);
+    }
+    check(
+      `details malformado (${rotulo}): recusada, sem empresas, sem exceção`,
+      r !== null && r.situacao === "recusada" && (r.empresas === undefined || r.empresas.length === 0),
+      erro || JSON.stringify(r),
+    );
+  }
+
+  console.log("empresasDoLote");
+  const comEmpresas = (empresas: { nome: string; documento: string | null }[]): LinhaDoLote => ({
+    nome: "x.xml",
+    situacao: "recusada",
+    empresas,
+  });
+  check("lista vazia devolve []", JSON.stringify(empresasDoLote([])) === "[]");
+  check("linhas sem empresas devolvem []", JSON.stringify(empresasDoLote([{ nome: "x.xml", situacao: "importada" }])) === "[]");
+  const dois = empresasDoLote([comEmpresas(EMP), comEmpresas(EMP)]);
+  check("duas linhas com as mesmas empresas: uma só vez cada", JSON.stringify(dois) === JSON.stringify(EMP), JSON.stringify(dois));
+  const mistas = empresasDoLote([
+    comEmpresas([EMP[1]]),
+    { nome: "y.xml", situacao: "importada" },
+    comEmpresas([EMP[0], EMP[1], { nome: "Terceira", documento: "55666777000100" }]),
+  ]);
+  check(
+    "união na ordem em que aparecem, sem repetir",
+    JSON.stringify(mistas.map((e) => e.nome)) === JSON.stringify(["Outra Empresa", "Da Mata Sementes", "Terceira"]),
+    JSON.stringify(mistas),
+  );
+  const homonimas = empresasDoLote([
+    comEmpresas([{ nome: "Filial", documento: "11222333000181" }, { nome: "Filial", documento: null }]),
+  ]);
+  check("mesmo nome com documentos diferentes não se funde", homonimas.length === 2, JSON.stringify(homonimas));
+
   console.log("aceitaveis");
-  const l = (situacao: SituacaoDoArquivo, podeAceitar?: boolean): LinhaDoLote => ({ nome: "x.xml", situacao, podeAceitar });
+  const l =(situacao: SituacaoDoArquivo, podeAceitar?: boolean): LinhaDoLote => ({ nome: "x.xml", situacao, podeAceitar });
   const lista = [l("importada"), l("nao_oficial", true), l("recusada"), l("nao_oficial", false), l("nao_oficial", true)];
   check("índices 1 e 4", JSON.stringify(aceitaveis(lista)) === "[1,4]", JSON.stringify(aceitaveis(lista)));
 
