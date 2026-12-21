@@ -2,6 +2,20 @@
 export const AVISO_DO_CANCELAMENTO =
   "O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e.";
 
+/**
+ * O mesmo aviso na ficha de UMA nota, dito do jeito que vale para a origem dela: a nota sem assinatura só teve a
+ * autorização conferida, e a digitada nem isso (o texto geral diria uma conferência que não aconteceu).
+ */
+export function avisoDoCancelamentoDa(origin: "xml_assinado" | "xml_sem_assinatura" | "digitada"): string {
+  if (origin === "xml_sem_assinatura") {
+    return "O Tibé confere a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e.";
+  }
+  if (origin === "digitada") {
+    return "O Tibé não conferiu esta nota com a Receita e não sabe se ela foi cancelada. Na dúvida, consulte a chave no portal da NF-e.";
+  }
+  return AVISO_DO_CANCELAMENTO;
+}
+
 /** Os textos dos painéis de bipar a chave, nas Notas recebidas e em Compras. */
 export const BIPAR_CHAVE_VAZIA = "Bipe ou digite a chave de acesso.";
 export const BIPAR_DICA_DA_CHAVE = "São 44 caracteres. Pode digitar com espaços, como vêm impressos na nota.";

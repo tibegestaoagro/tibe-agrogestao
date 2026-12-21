@@ -29,7 +29,7 @@ import { AnotacaoDaNotaForm } from "../_components/anotacao-da-nota-form";
 import {
   AVISO_DA_NOTA_DIGITADA,
   AVISO_DA_NOTA_NAO_CONFERIDA,
-  AVISO_DO_CANCELAMENTO,
+  avisoDoCancelamentoDa,
   DESTINO_ROTULO,
   ROTULO_DO_FRETE,
   SELO_ASSINATURA_NAO_OFICIAL,
@@ -150,7 +150,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
           </div>
         }
       >
-        {AVISO_DO_CANCELAMENTO}
+        {avisoDoCancelamentoDa(n.origin)}
       </CabecalhoDaTela>
 
       {n.origin === "xml_assinado" && !n.signature_official && (
