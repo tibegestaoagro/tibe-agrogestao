@@ -44,7 +44,8 @@ const DIG = cnpjDeTeste("30000001");
 const DIG_EXISTENTE = cnpjDeTeste("30000002");
 const DIG_SEM_NOME = cnpjDeTeste("30000003");
 const DIG_DE_B = cnpjDeTeste("30000004");
-const EMIT_LANCAR = cnpjDeTeste("30000005");
+// O XML do Lançar é assinado com o certificado de teste do EMIT (a PKI só tem EMIT e OUTRA).
+const EMIT_LANCAR = EMIT;
 const ORGAO_AVULSA = cnpjDeTeste("77001122");
 const VENDEDOR_AVULSA = cnpjDeTeste("77001144");
 const CNPJ_TRANSP = cnpjDeTeste("44332211");
@@ -270,7 +271,8 @@ async function main() {
     const nA = rA.corpo.data;
     check("assinada: 201 com origin xml_assinado e o natOp em operation_nature", rA.status === 201 && nA?.origin === "xml_assinado" && nA.operation_nature === "Venda de producao inventada", j(rA.corpo).slice(0, 300));
     const LA = await linha(nA.id);
-    check("no banco: origin xml_assinado, assinatura oficial, ninguém aceitou, com o emissor do certificado", LA.origin === "xml_assinado" && LA.signature_official === true && LA.signature_accepted_by_id === null && typeof LA.signature_issuer === "string", j([LA.origin, LA.signature_official, LA.signature_accepted_by_id]));
+    // O emissor só é guardado quando a assinatura NÃO é oficial (regra anterior à F2b, mantida).
+    check("no banco: origin xml_assinado, assinatura oficial, ninguém aceitou, sem emissor guardado", LA.origin === "xml_assinado" && LA.signature_official === true && LA.signature_accepted_by_id === null && LA.signature_issuer === null, j([LA.origin, LA.signature_official, LA.signature_accepted_by_id, LA.signature_issuer]));
     check("protocol, file_name, sha256 e xml preenchidos", !!LA.protocol && !!LA.file_name && /^[0-9a-f]{64}$/.test(LA.sha256 ?? "") && LA.xml === xmlA.xml);
     const hA = await historico(nA.id);
     check("Histórico segue nota.importar (não a do sem assinatura)", hA.some((h) => h.action === "nota.importar") && !hA.some((h) => h.action === "nota.importar_sem_assinatura"));
@@ -593,7 +595,8 @@ async function main() {
     check("apaga com só espaços", a5.status === 200 && a5.corpo.data.notes === null && (await linha(idP)).notes === null);
     const hP = await historico(idP);
     const anot = hP.filter((h) => h.action === "nota.anotar");
-    check("Histórico nota.anotar a cada mudança (6)", anot.length === 6, String(anot.length));
+    // Sete mudanças: a1, a2, a3 (apaga), "Voltou", a4 (apaga), "Voltou de novo", a5 (apaga).
+    check("Histórico nota.anotar a cada mudança (7)", anot.length === 7, String(anot.length));
     check("resumo \"Anotou na NF 5500 de Fornecedor Anotar M242\" e, ao apagar, \"Apagou a anotação da NF 5500 de ...\"", anot.some((h) => h.summary === "Anotou na NF 5500 de Fornecedor Anotar M242") && anot.some((h) => h.summary === "Apagou a anotação da NF 5500 de Fornecedor Anotar M242"), j(anot.map((h) => h.summary)));
     const n2000 = await anotar(tk.dono, idP, { notes: "n".repeat(2000) });
     check("2000 caracteres passam", n2000.status === 200 && (await linha(idP)).notes?.length === 2000, String(n2000.status));
