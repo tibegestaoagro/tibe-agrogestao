@@ -94,7 +94,10 @@ export function FinanceiroReceber({
   modo = "titulo",
   hrefsDoModo = { titulo: "/emporio/financeiro/receber", cliente: "/emporio/financeiro/receber?modo=cliente" },
   empresa = "",
+  hrefDeImpressao,
 }: {
+  /** Q526: o endereço da folha A4 da vista por título, montado pela página (que conhece os filtros). */
+  hrefDeImpressao?: string;
   /** A empresa do filtro da tela (vazia: todas); os endereços de volta a levam adiante. */
   empresa?: string;
   /** C73: a vista da aba Fiado. Por título é a padrão; `?modo=cliente` traz a vista por cliente. */
@@ -184,6 +187,8 @@ export function FinanceiroReceber({
           soPix={soPix}
           podeMudarData={pode(papel, "dinheiro")}
           podeDarDesconto={pode(papel, "gestor_da_loja") || pode(papel, "dinheiro")}
+          porLoja={loja === ""}
+          hrefDeImpressao={hrefDeImpressao}
         />
       )}
 

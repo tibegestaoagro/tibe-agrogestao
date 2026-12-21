@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { agruparPorLoja } from "@/lib/emporio/contas-por-loja";
 import { NomeDoFornecedor } from "./amarras";
 import { EstornarDiretoForm } from "./estornar-direto-form";
 import { enderecoComPeriodo } from "./periodo-filtro";
@@ -32,7 +33,10 @@ export function PagosLista({
   totalFiltrado,
   comBusca = true,
   titulo = "Pago no período",
+  porLoja = false,
 }: {
+  /** Q525: com "Loja: Todas", as baixas vêm em blocos por loja, com a soma do pago, e o total geral no fim. */
+  porLoja?: boolean;
   itens: PagamentoView[];
   periodo: string;
   /** A rota da tela: o formulário de busca é GET para ela. */
@@ -51,6 +55,12 @@ export function PagosLista({
   comBusca?: boolean;
   titulo?: string;
 }) {
+  // A baixa só traz o nome da loja, e é ele que serve de chave do bloco.
+  const agrupado = agruparPorLoja(itens, (p) => ({ id: null, nome: p.establishment_name }), (p) => p.amount);
+  const secoes: { bloco: (typeof agrupado.blocos)[number] | null; itens: PagamentoView[] }[] = porLoja
+    ? agrupado.blocos.map((b) => ({ bloco: b, itens: b.itens }))
+    : [{ bloco: null, itens }];
+  const colunas = 7 + (podeEstornarDireto && diretos.length > 0 ? 1 : 0);
   const ehDireto = new Set(diretos);
   const hoje = hojeEmBrasilia();
   const porEncontroCent = itens
@@ -107,7 +117,19 @@ export function PagosLista({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {itens.map((p) => (
+            {secoes.flatMap((sec) => [
+              ...(sec.bloco
+                ? [
+                    <TableRow key={`loja-${sec.bloco.chave}`} className="bg-superficie-afundada hover:bg-superficie-afundada">
+                      <TableCell colSpan={6} className="font-semibold text-texto">
+                        {sec.bloco.nome} · {sec.bloco.itens.length} {sec.bloco.itens.length === 1 ? "pagamento" : "pagamentos"}
+                      </TableCell>
+                      <TableCell className="font-semibold text-texto">{reaisBr(sec.bloco.subtotal)}</TableCell>
+                      {colunas > 7 && <TableCell />}
+                    </TableRow>,
+                  ]
+                : []),
+              ...sec.itens.map((p) => (
               <TableRow key={p.id}>
                 <TableCell>
                   {dataBr(p.paid_on)}
@@ -172,7 +194,17 @@ export function PagosLista({
                   </TableCell>
                 )}
               </TableRow>
-            ))}
+              )),
+            ])}
+            {porLoja && (
+              <TableRow>
+                <TableCell colSpan={6} className="font-semibold text-texto">
+                  Total geral · {itens.length} {itens.length === 1 ? "pagamento" : "pagamentos"}
+                </TableCell>
+                <TableCell className="font-semibold text-texto">{reaisBr(agrupado.total)}</TableCell>
+                {colunas > 7 && <TableCell />}
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       )}

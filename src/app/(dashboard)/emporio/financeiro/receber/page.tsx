@@ -211,6 +211,11 @@ export default async function FinanceiroReceberPage({
     cartoes: recortado ? totalDaAbaCartoes(recortado.cartoes) : null,
     vencidos: cobrancaRes.ok ? soma(cobrancaRes.data.customers.map((c) => c.overdue_total)) : null,
   };
+  // Q526: a folha A4 da vista por título relê com a mesma loja, empresa e recorte da tela.
+  const paramsDaFolha = new URLSearchParams({ loja });
+  if (empresa) paramsDaFolha.set("empresa", empresa);
+  if (verRecorte) paramsDaFolha.set("ver", verRecorte);
+  const hrefDeImpressao = `/emporio/imprimir/relatorio/contas-a-receber?${paramsDaFolha.toString()}`;
   const abaParam = aba === "fiado" ? undefined : aba;
   const hrefDaAba = (valor: string) => {
     const q = new URLSearchParams();
@@ -347,6 +352,7 @@ export default async function FinanceiroReceberPage({
           soACompletar={soACompletar}
           loja={loja}
           empresa={empresa}
+          hrefDeImpressao={hrefDeImpressao}
           hoje={hoje}
           padraoId={padraoId}
           previsoes={previsoes}

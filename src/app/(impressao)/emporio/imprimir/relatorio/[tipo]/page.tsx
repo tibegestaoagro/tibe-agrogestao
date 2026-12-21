@@ -34,6 +34,21 @@ import { periodoDasEstatisticas } from "@/lib/emporio/estatisticas";
 import { hojeEmBrasilia as hojeEmBrasiliaData } from "@/lib/emporio/cartao";
 import { lerMes, mesAtualEmBrasilia, primeiroDia, textoDoMes } from "@/lib/emporio/mes";
 
+import { listarContasAPagarAction, resumoDoAPagarAction } from "@/lib/actions/emporio-despesas";
+import { listarContasAReceberAction } from "@/lib/actions/emporio-financeiro";
+import { listarArvoreAction } from "@/lib/actions/emporio-centros-de-custo";
+import { lerEmpresaDaUrl, lojasDaEmpresaDaUrl } from "@/app/(dashboard)/emporio/_components/empresa-da-url";
+import { noRecorte, verDoPagar, verDoReceber } from "@/app/(dashboard)/emporio/_components/recorte";
+import { periodoDaUrl } from "@/lib/emporio/periodo";
+import { montarLinhasDeTitulos, ordenarTitulos } from "@/lib/emporio/titulos-a-receber";
+import {
+  LIMITE_PADRAO_DE_CONTAS_A_PAGAR,
+  linhasDasContasAPagar,
+  linhasDasContasPagas,
+  linhasDosTitulosAReceber,
+  montarListaImpressa,
+} from "@/lib/emporio/contas-por-loja";
+
 export const metadata = { title: "Imprimir relatório" };
 
 const dmy = (iso: string) => iso.split("-").reverse().join("/");
@@ -55,7 +70,7 @@ export default async function ImprimirRelatorioPage({
   searchParams,
 }: {
   params: Promise<{ tipo: string }>;
-  searchParams: Promise<{ loja?: string; de?: string; ate?: string; dias?: string; agrupar?: string; medida?: string; mes?: string; lugares?: string; empresa?: string }>;
+  searchParams: Promise<{ loja?: string; de?: string; ate?: string; dias?: string; agrupar?: string; medida?: string; mes?: string; lugares?: string; empresa?: string; aba?: string; centro?: string; ver?: string; quem?: string }>;
 }) {
   const user = await requireFeaturePage("emporio");
   const { tipo } = await params;
@@ -125,7 +140,88 @@ export default async function ImprimirRelatorioPage({
   const empresaEscolhida = empresasRes && empresasRes.ok ? empresasRes.data.find((e) => e.id === q.empresa) : undefined;
   const recorteTexto = empresaEscolhida ? empresaEscolhida.name : "Todas as empresas";
 
-  if (tipo === "a-receber") {
+  // Q526: a lista de contas da tela do A pagar ou do A receber. A loja e a empresa valem como na tela (a loja de
+  // outra empresa não vale), e quem decide o que a pessoa vê é a mesma action da página.
+  let lojaDaFolha: string | null = null;
+
+  if (tipo === "contas-a-pagar" || tipo === "contas-a-receber") {
+    const { empresas, empresa } = await lerEmpresaDaUrl(db, user, q.empresa);
+    const lojasDaEmpresa = await lojasDaEmpresaDaUrl(db, empresa);
+    const lojaId = estab && !(lojasDaEmpresa && !lojasDaEmpresa.has(estab)) ? estab : undefined;
+    lojaDaFolha = lojaId ? (lojaEscolhida?.name ?? "Todas as lojas") : "Todas as lojas";
+    const partes: string[] = [];
+    if (tipo === "contas-a-pagar") {
+      const ehPagas = q.aba === "pagas" || q.ver === "pago";
+      if (ehPagas) {
+        const p = periodoDaUrl({ de: q.de, ate: q.ate }, hojeEmBrasiliaData());
+        const res = await resumoDoAPagarAction(db, user, {
+          establishment_id: lojaId,
+          lojas: lojasDaEmpresa,
+          de: p.de,
+          ate: p.ate,
+          quem: (q.quem ?? "").trim() || undefined,
+        });
+        if (!res.ok) notFound();
+        partes.push(`Pagas de ${dmy(p.de)} a ${dmy(p.ate)}`);
+        if ((q.quem ?? "").trim()) partes.push(`Quem recebeu: ${(q.quem ?? "").trim()}`);
+        dados = {
+          tipo,
+          r: montarListaImpressa(linhasDasContasPagas(res.data.paid_items), {
+            agrupar: !lojaId,
+            rotuloDaData: "Pago em",
+            rotuloDoValor: "Pago",
+          }),
+        };
+      } else {
+        const ver = verDoPagar(q.ver);
+        const res = await listarContasAPagarAction(db, user, {
+          status: "pending",
+          establishment_id: lojaId,
+          lojas: lojasDaEmpresa,
+          cost_center_id: q.centro || undefined,
+        });
+        if (!res.ok) notFound();
+        const contas = ver && ver !== "pago" ? res.data.filter((c) => noRecorte(ver, hoje, c.due_date)) : res.data;
+        partes.push(`Em aberto em ${dmy(hoje)}`);
+        if (ver && ver !== "pago") partes.push({ vencida: "Só as vencidas", hoje: "Só as que vencem hoje", a_vencer: "Só as a vencer" }[ver]);
+        if (q.centro) {
+          const arvore = await listarArvoreAction(db, user, { incluir_inativos: true });
+          const centro = arvore.ok ? arvore.data.find((c) => c.id === q.centro) : undefined;
+          if (centro) partes.push(`Subcentro: ${centro.code_label ?? centro.code} ${centro.name}`);
+        }
+        dados = {
+          tipo,
+          r: montarListaImpressa(linhasDasContasAPagar(contas, hoje), {
+            agrupar: !lojaId,
+            rotuloDaData: "Vencimento",
+            rotuloDoValor: "Saldo",
+            // O padrão da action é 200 contas: com 200 devolvidas, a tela e a folha podem estar cortadas.
+            cortada: res.data.length >= LIMITE_PADRAO_DE_CONTAS_A_PAGAR,
+          }),
+        };
+      }
+    } else {
+      const res = await listarContasAReceberAction(db, user, { establishment_id: lojaId, lojas: lojasDaEmpresa });
+      if (!res.ok) notFound();
+      const ver = verDoReceber(q.ver);
+      const verRecorte = ver === "recebido" ? null : ver;
+      const titulos = ordenarTitulos(montarLinhasDeTitulos(res.data.fiado, res.data.manual_titles, hoje, verRecorte), "vencimento", "asc");
+      const nomes = new Map(lojas.map((l) => [l.id, l.name]));
+      partes.push(`Em aberto em ${dmy(hoje)}`);
+      if (verRecorte) partes.push({ vencido: "Só os vencidos", hoje: "Só os que vencem hoje", a_vencer: "Só os a vencer" }[verRecorte]);
+      dados = {
+        tipo,
+        r: montarListaImpressa(linhasDosTitulosAReceber(titulos, (id) => nomes.get(id) ?? null), {
+          agrupar: !lojaId,
+          rotuloDaData: "Vencimento",
+          rotuloDoValor: "Saldo",
+        }),
+      };
+    }
+    const empresaEscolhida = empresas.find((e) => e.id === empresa);
+    if (empresaEscolhida) partes.push(`Empresa: ${empresaEscolhida.name}`);
+    periodo = partes.join(" · ");
+  } else if (tipo === "a-receber") {
     const res = await lerAReceberPorIdadeAction(db, user, { establishment_id: estab });
     if (res.ok) dados = { tipo, r: res.data };
     else notFound();
@@ -196,7 +292,10 @@ export default async function ImprimirRelatorioPage({
       </div>
       <RelatorioFinanceiroA4
         d={dados}
-        loja={tipo === "extrato" || tipo === "disponibilidades" || tipo === "fluxo" ? recorteTexto : lojaEscolhida ? lojaEscolhida.name : "Todas as lojas"}
+        loja={
+          lojaDaFolha ??
+          (tipo === "extrato" || tipo === "disponibilidades" || tipo === "fluxo" ? recorteTexto : lojaEscolhida ? lojaEscolhida.name : "Todas as lojas")
+        }
         periodo={periodo}
         emitidoEm={hoje}
       />

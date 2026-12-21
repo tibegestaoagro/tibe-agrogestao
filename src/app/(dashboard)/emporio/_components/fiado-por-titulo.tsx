@@ -15,7 +15,9 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { agruparPorLoja } from "@/lib/emporio/contas-por-loja";
 import { NomeDoCliente } from "./amarras";
+import { BotaoImprimirLista } from "./botao-imprimir-lista";
 import { ReceberTitulosForm } from "./receber-titulos-form";
 import { TitulosTabela, type ColunaDaTabela, type OrdemDaTabela } from "./titulos-a-receber-tabela";
 import type { CaixaDaLoja } from "./caixas-da-loja";
@@ -35,7 +37,13 @@ export function FiadoPorTitulo({
   soPix,
   podeMudarData,
   podeDarDesconto,
+  porLoja = false,
+  hrefDeImpressao,
 }: {
+  /** Q525: com "Loja: Todas", as linhas vêm em blocos por loja, com subtotal, e o total geral no fim. */
+  porLoja?: boolean;
+  /** Q526: o endereço da folha A4 com os mesmos filtros da tela. */
+  hrefDeImpressao?: string;
   linhas: LinhaDoTitulo[];
   /** O recorte dos cartões, só para a frase do vazio. */
   ver: "vencido" | "hoje" | "a_vencer" | null;
@@ -61,6 +69,11 @@ export function FiadoPorTitulo({
     [linhas, busca, ordem, nomeDaLoja],
   );
   const selecionados = visiveis.filter((l) => marcados.has(l.entry_id));
+  const agrupado = agruparPorLoja(
+    visiveis,
+    (l) => ({ id: l.establishment_id, nome: l.establishment_id ? (nomeDaLoja.get(l.establishment_id) ?? null) : null }),
+    (l) => l.aberto,
+  );
   const totalAberto = somaEmReais(visiveis.map((l) => l.aberto));
   const totalMarcado = somaEmReais(selecionados.map((l) => l.aberto));
 
@@ -157,6 +170,8 @@ export function FiadoPorTitulo({
         <p className="text-sm text-texto-secundario">
           Marque os títulos e receba de uma vez. Para prever data, cancelar conta ou dividir o mesmo recebimento em mais de um meio, use a vista Por cliente.
         </p>
+        <div className="flex flex-wrap items-center gap-2">
+        {hrefDeImpressao && <BotaoImprimirLista href={hrefDeImpressao} />}
         <ReceberTitulosForm
           titulos={selecionados.map((l) => ({
             entry_id: l.entry_id,
@@ -175,6 +190,7 @@ export function FiadoPorTitulo({
           podeDarDesconto={podeDarDesconto}
           aoReceber={() => setMarcados(new Set())}
         />
+        </div>
       </div>
 
       {visiveis.length === 0 ? (
@@ -182,6 +198,18 @@ export function FiadoPorTitulo({
       ) : (
         <TitulosTabela
           linhas={visiveis}
+          blocos={
+            porLoja
+              ? agrupado.blocos.map((b) => ({
+                  chave: b.chave,
+                  titulo: `${b.nome} · ${b.itens.length} ${b.itens.length === 1 ? "título" : "títulos"}`,
+                  subtotal: reaisBr(b.subtotal),
+                  linhas: b.itens,
+                }))
+              : undefined
+          }
+          totalGeral={reaisBr(agrupado.total)}
+          colunaDoSubtotal="aberto"
           colunas={colunas}
           ordem={ordem}
           aoOrdenar={(coluna) =>
@@ -201,7 +229,7 @@ export function FiadoPorTitulo({
           rodape={
             <p className="flex flex-wrap justify-between gap-x-6 gap-y-1 text-sm text-texto">
               <span>
-                {ver ? "Total neste recorte" : "Total em aberto"}: <strong>{reaisBr(totalAberto)}</strong> em {visiveis.length}{" "}
+                {porLoja ? "Total geral" : ver ? "Total neste recorte" : "Total em aberto"}: <strong>{reaisBr(totalAberto)}</strong> em {visiveis.length}{" "}
                 {visiveis.length === 1 ? "título" : "títulos"}.
               </span>
               <span>

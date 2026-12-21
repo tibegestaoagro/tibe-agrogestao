@@ -9,6 +9,7 @@ import type { FluxoProjetadoView, FluxoDeCaixaView } from "@/lib/actions/emporio
 import type { ExtratoConsolidadoView } from "@/lib/actions/emporio-financeiro";
 
 import { reaisBr } from "@/lib/numero-br";
+import type { LinhaImpressa, ListaImpressa } from "@/lib/emporio/contas-por-loja";
 
 /**
  * Relatórios do dinheiro em folha A4. Preto sobre branco, sem tokens do tema
@@ -50,9 +51,13 @@ export type DadosDoRelatorio =
   | { tipo: "projecao"; r: FluxoProjetadoView }
   | { tipo: "fluxo"; r: FluxoDeCaixaView }
   | { tipo: "extrato"; r: ExtratoConsolidadoView }
-  | { tipo: "disponibilidades"; r: DisponibilidadesView };
+  | { tipo: "disponibilidades"; r: DisponibilidadesView }
+  | { tipo: "contas-a-pagar"; r: ListaImpressa }
+  | { tipo: "contas-a-receber"; r: ListaImpressa };
 
 export const TITULO_DO_RELATORIO = {
+  "contas-a-pagar": "Contas a pagar",
+  "contas-a-receber": "Contas a receber",
   "a-receber": "A receber por idade",
   "a-pagar": "A pagar por vencimento",
   posicao: "Posição de caixa por lugar",
@@ -103,7 +108,69 @@ function SemVencimento({ r }: { r: SemVencimentoView }) {
   );
 }
 
+/** Q526: a lista da tela em folha, agrupada por loja com subtotal e o total geral no fim. */
+function ListaDeContas({ r, vazio }: { r: ListaImpressa; vazio: string }) {
+  if (r.quantidade === 0) return <p className="vazio">{vazio}</p>;
+  const comSubcentro = r.blocos.some((b) => b.itens.some((l) => l.subcentro));
+  const colunas = 4 + (comSubcentro ? 1 : 0);
+  const linha = (l: LinhaImpressa) => (
+    <tr key={l.chave}>
+      <td>
+        {l.conta}
+        {l.detalhe && <div className="vazio">{l.detalhe}</div>}
+      </td>
+      <td>{l.data ? dmy(l.data) : "-"}</td>
+      {comSubcentro && <td>{l.subcentro ?? "-"}</td>}
+      <td>{l.situacao}</td>
+      <td className="num">{reaisBr(l.valor)}</td>
+    </tr>
+  );
+  return (
+    <>
+      {r.cortada && (
+        <p className="neg">
+          Atenção: a lista foi cortada no limite de {r.quantidade} contas e pode haver mais. Filtre por loja ou por recorte para ver o resto.
+        </p>
+      )}
+      <table>
+        <thead>
+          <tr>
+            <th>Conta</th>
+            <th>{r.rotuloDaData}</th>
+            {comSubcentro && <th>Subcentro</th>}
+            <th>Situação</th>
+            <th className="num">{r.rotuloDoValor}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {r.blocos.flatMap((b) => [
+            ...(r.agrupada
+              ? [
+                  <tr key={`loja-${b.chave}`} className="forte">
+                    <td colSpan={colunas - 1}>
+                      {b.nome} ({b.itens.length} {b.itens.length === 1 ? "conta" : "contas"})
+                    </td>
+                    <td className="num">{reaisBr(b.subtotal)}</td>
+                  </tr>,
+                ]
+              : []),
+            ...b.itens.map(linha),
+          ])}
+          <tr className="forte">
+            <td colSpan={colunas - 1}>
+              Total geral ({r.quantidade} {r.quantidade === 1 ? "conta" : "contas"})
+            </td>
+            <td className="num">{reaisBr(r.total)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </>
+  );
+}
+
 function Corpo({ d }: { d: DadosDoRelatorio }) {
+  if (d.tipo === "contas-a-pagar") return <ListaDeContas r={d.r} vazio="Nenhuma conta neste recorte." />;
+  if (d.tipo === "contas-a-receber") return <ListaDeContas r={d.r} vazio="Nenhum título neste recorte." />;
   if (d.tipo === "a-receber") {
     const { r } = d;
     if (r.customers.length === 0) return <p className="vazio">Ninguém deve: não há fiado nem parcela em aberto.</p>;

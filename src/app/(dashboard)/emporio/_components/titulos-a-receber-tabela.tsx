@@ -30,6 +30,9 @@ export function TitulosTabela<L extends { entry_id: string }, C extends string =
   aoMarcarTodos,
   rotuloDaLinha,
   rodape,
+  blocos,
+  totalGeral,
+  colunaDoSubtotal,
 }: {
   linhas: L[];
   colunas: ColunaDaTabela<L, C>[];
@@ -41,8 +44,50 @@ export function TitulosTabela<L extends { entry_id: string }, C extends string =
   /** O nome acessível da caixa de marcar de cada linha ("Marcar venda nº 12 de Ana"). */
   rotuloDaLinha: (linha: L) => string;
   rodape?: ReactNode;
+  /**
+   * Q525: as mesmas `linhas`, em blocos, cada um com um cabeçalho (o `titulo` e o `subtotal`, já formatado). Quando vem,
+   * o corpo desenha os blocos e o total geral no fim, e `colunaDoSubtotal` diz em que coluna cai o valor.
+   */
+  blocos?: { chave: string; titulo: ReactNode; subtotal: ReactNode; linhas: L[] }[];
+  totalGeral?: ReactNode;
+  colunaDoSubtotal?: C;
 }) {
   const todos = selecionados !== null && linhas.length > 0 && linhas.every((l) => selecionados.has(l.entry_id));
+  const desenhar = (l: L) => (
+    <TableRow key={l.entry_id}>
+      {selecionados !== null && (
+        <TableCell>
+          <input
+            type="checkbox"
+            aria-label={rotuloDaLinha(l)}
+            checked={selecionados.has(l.entry_id)}
+            onChange={(e) => aoMarcar?.(l.entry_id, e.target.checked)}
+            className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
+          />
+        </TableCell>
+      )}
+      {colunas.map((c) => (
+        <TableCell key={c.chave} className={c.className}>
+          {c.render(l)}
+        </TableCell>
+      ))}
+    </TableRow>
+  );
+  // O título ocupa as colunas até a do valor; o valor cai na sua coluna; o que sobra à direita fica vazio.
+  const indiceDoValor = Math.max(0, colunas.findIndex((c) => c.chave === colunaDoSubtotal));
+  const antes = (selecionados !== null ? 1 : 0) + indiceDoValor;
+  const depois = colunas.length - indiceDoValor - 1;
+  const linhaDeTotal = (chave: string, titulo: ReactNode, valor: ReactNode, afundada: boolean) => (
+    <TableRow key={chave} className={afundada ? "bg-superficie-afundada hover:bg-superficie-afundada" : undefined}>
+      {antes > 0 && (
+        <TableCell colSpan={antes} className="font-semibold text-texto">
+          {titulo}
+        </TableCell>
+      )}
+      <TableCell className="whitespace-nowrap text-right font-semibold text-texto">{valor}</TableCell>
+      {depois > 0 && <TableCell colSpan={depois} />}
+    </TableRow>
+  );
   return (
     <div className="space-y-2">
       <Table>
@@ -88,26 +133,12 @@ export function TitulosTabela<L extends { entry_id: string }, C extends string =
           </TableRow>
         </TableHeader>
         <TableBody>
-          {linhas.map((l) => (
-            <TableRow key={l.entry_id}>
-              {selecionados !== null && (
-                <TableCell>
-                  <input
-                    type="checkbox"
-                    aria-label={rotuloDaLinha(l)}
-                    checked={selecionados.has(l.entry_id)}
-                    onChange={(e) => aoMarcar?.(l.entry_id, e.target.checked)}
-                    className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
-                  />
-                </TableCell>
-              )}
-              {colunas.map((c) => (
-                <TableCell key={c.chave} className={c.className}>
-                  {c.render(l)}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
+          {blocos
+            ? [
+                ...blocos.flatMap((b) => [linhaDeTotal(`loja-${b.chave}`, b.titulo, b.subtotal, true), ...b.linhas.map(desenhar)]),
+                linhaDeTotal("total-geral", "Total geral", totalGeral, false),
+              ]
+            : linhas.map(desenhar)}
         </TableBody>
       </Table>
       {rodape}

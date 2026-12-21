@@ -33,6 +33,7 @@ import { ContasAPagar } from "../../_components/contas-a-pagar";
 import { ContasArquivadas } from "../../_components/contas-arquivadas";
 import { ContaAvulsaForm } from "../../_components/conta-avulsa-form";
 import { paraCaixasDaLoja } from "../../_components/caixas-da-loja";
+import { BotaoImprimirLista } from "../../_components/botao-imprimir-lista";
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
 import { AbasDaTela } from "../../_components/abas-da-tela";
 import { DespesasFixasSecao } from "../../_components/despesas-fixas-secao";
@@ -244,6 +245,20 @@ export default async function FinanceiroPagarPage({
     ...caixa.accounts.map((a) => ({ valor: `conta:${a.bank_account_id}`, rotulo: `Conta: ${a.name} (${reaisBr(a.balance)})` })),
   ];
 
+  // Q526: a folha A4 relê com a mesma loja, empresa, centro, recorte e período da tela.
+  const paramsDaFolha = new URLSearchParams({ loja });
+  if (empresa) paramsDaFolha.set("empresa", empresa);
+  if (aba === "pagas") {
+    paramsDaFolha.set("aba", "pagas");
+    paramsDaFolha.set("de", periodo.de);
+    paramsDaFolha.set("ate", periodo.ate);
+    if (quem) paramsDaFolha.set("quem", quem);
+  } else {
+    if (centroDaUrl) paramsDaFolha.set("centro", centroDaUrl);
+    if (ver) paramsDaFolha.set("ver", ver);
+  }
+  const botaoImprimir = <BotaoImprimirLista href={`/emporio/imprimir/relatorio/contas-a-pagar?${paramsDaFolha.toString()}`} />;
+
   // Os pagamentos que vieram de lançamento direto (a view traz `direct`): selo e Estornar próprios.
   const pagosDiretos =
     ver === "pago" && resumoRes.ok
@@ -304,6 +319,7 @@ export default async function FinanceiroPagarPage({
                 Arquivadas
               </Link>
             )}
+            {botaoImprimir}
             <ContaAvulsaForm key={loja} lojaInicial={loja} lojas={lojas} origens={origens} caixas={caixasDaLoja} usuarioId={user.id} hoje={hojeIso} />
           </div>
         </div>
@@ -330,7 +346,10 @@ export default async function FinanceiroPagarPage({
         )
       ) : ver === "pago" ? (
         resumoRes.ok ? (
+          <div className="space-y-3">
+            <div className="flex justify-end">{botaoImprimir}</div>
           <PagosLista
+            porLoja={loja === ""}
             itens={resumoRes.data.paid_items}
             periodo={`De ${dataBr(periodo.de)} a ${dataBr(periodo.ate)}.`}
             diretos={pagosDiretos}
@@ -340,6 +359,7 @@ export default async function FinanceiroPagarPage({
             quem={quem}
             totalFiltrado={resumoRes.data.paid_filtered_total}
           />
+          </div>
         ) : (
           <EmptyState titulo="Não foi possível ler os pagamentos">{resumoRes.message}</EmptyState>
         )
@@ -354,6 +374,7 @@ export default async function FinanceiroPagarPage({
       ) : (
         <ContasAPagar
           contas={contas}
+          porLoja={loja === ""}
           origens={origens}
           hoje={hojeIso}
           caixas={caixasDaLoja}

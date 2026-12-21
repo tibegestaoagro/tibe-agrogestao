@@ -14,6 +14,7 @@ import {
 import { reaisBr } from "@/lib/numero-br";
 import type { ContaAPagarView } from "@/lib/actions/emporio-despesas";
 import { agruparContas } from "@/lib/emporio/dinheiro-telas";
+import { agruparPorLoja } from "@/lib/emporio/contas-por-loja";
 import { NomeDoFornecedor } from "./amarras";
 import { CorrigirContaForm } from "./corrigir-conta-form";
 import type { CaixaDaLoja } from "./caixas-da-loja";
@@ -49,7 +50,10 @@ export function ContasAPagar({
   podePrever = false,
   podeTransportadora = false,
   cheques = [],
+  porLoja = false,
 }: {
+  /** Q525: com "Loja: Todas" a lista vem em blocos por loja, cada um com o subtotal, e o total geral no fim. */
+  porLoja?: boolean;
   /** Informar a transportadora do frete é da ação `conta` (Dono e Gerente geral): o servidor confere de novo. */
   podeTransportadora?: boolean;
   /** Os cheques completos da carteira, para o repasse ao fornecedor. */
@@ -71,6 +75,12 @@ export function ContasAPagar({
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
   const linhas = agruparContas(contas);
+  // O grupo do Vendeu, Pagou se forma dentro de cada loja (a chave dele já inclui a loja).
+  const blocos = agruparPorLoja(contas, (c) => ({ id: c.establishment_id, nome: c.establishment_name }), (c) => c.open_amount);
+
+  const secoes: { bloco: (typeof blocos.blocos)[number] | null; linhas: typeof linhas }[] = porLoja
+    ? blocos.blocos.map((b) => ({ bloco: b, linhas: agruparContas(b.itens) }))
+    : [{ bloco: null, linhas }];
 
   // Conta que saiu da lista (foi paga, depois do refresh) deixa de contar.
   const selecionadas = contas.filter((c) => marcadas.has(c.entry_id));
@@ -219,7 +229,19 @@ export function ContasAPagar({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {linhas.flatMap((l) => {
+          {secoes.flatMap((sec) => [
+            ...(sec.bloco
+              ? [
+                  <TableRow key={`loja-${sec.bloco.chave}`} className="bg-superficie-afundada hover:bg-superficie-afundada">
+                    <TableCell colSpan={4} className="font-semibold text-texto">
+                      {sec.bloco.nome} · {sec.bloco.itens.length} {sec.bloco.itens.length === 1 ? "conta" : "contas"}
+                    </TableCell>
+                    <TableCell className="font-semibold text-texto">{reaisBr(sec.bloco.subtotal)}</TableCell>
+                    <TableCell />
+                  </TableRow>,
+                ]
+              : []),
+            ...sec.linhas.flatMap((l) => {
             if (l.tipo === "conta") return [linhaDaConta(l.conta, false)];
             const aberto = abertos.has(l.chave);
             const vencida = l.due_date !== null && l.due_date.slice(0, 10) < hoje;
@@ -255,7 +277,17 @@ export function ContasAPagar({
               </TableRow>
             );
             return aberto ? [cabeca, ...l.contas.map((c) => linhaDaConta(c, true))] : [cabeca];
-          })}
+            }),
+          ])}
+          {porLoja && (
+            <TableRow>
+              <TableCell colSpan={4} className="font-semibold text-texto">
+                Total geral · {contas.length} {contas.length === 1 ? "conta" : "contas"}
+              </TableCell>
+              <TableCell className="font-semibold text-texto">{reaisBr(blocos.total)}</TableCell>
+              <TableCell />
+            </TableRow>
+          )}
         </TableBody>
       </Table>
     </div>
