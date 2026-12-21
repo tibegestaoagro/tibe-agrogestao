@@ -126,6 +126,8 @@ export type NotaView = NotaResumoView & {
   discarded_at: string | null;
   file_name: string;
   launch: LancamentoDaNotaView | null;
+  /** só na pendente: a loja cujo CNPJ é o do destinatário (Q518); o Lançar já vem com ela escolhida */
+  suggested_establishment_id: string | null;
 };
 
 const NAO_ACHADA = () => fail("NOT_FOUND", "Nota não encontrada.", 404);
@@ -284,6 +286,7 @@ function viewCompleta(
     discarded_at: isoOrNull(x.discarded_at),
     file_name: x.file_name,
     launch: viewDoLancamento(x),
+    suggested_establishment_id: x.status === "pendente" ? x.establishment_id : null,
   };
 }
 
@@ -456,10 +459,38 @@ export async function importarNotaAction(
   }
   const nfe = lido.data;
 
-  const empresa = await db.emporioCompany.findFirst({
+  let empresa = await db.emporioCompany.findFirst({
     where: { document: nfe.destinatario_cnpj },
     select: { id: true, name: true, archived_at: true },
   });
+  // Q518: o CNPJ da nota pode ser o de uma LOJA da conta. A empresa vem primeiro; sem ela, a loja ativa com esse CNPJ.
+  let lojaDaNota: string | null = null;
+  if (!empresa) {
+    const lojasDoCnpj = await db.establishment.findMany({
+      where: { document: nfe.destinatario_cnpj, archived_at: null },
+      select: { id: true, name: true, company_id: true, company: { select: { name: true } } },
+      orderBy: { name: "asc" },
+    });
+    if (lojasDoCnpj.length > 0) {
+      if (new Set(lojasDoCnpj.map((l) => l.company_id)).size > 1) {
+        const quais = lojasDoCnpj.map((l) => `${l.name} (${l.company.name})`);
+        const lista = quais.length > 8 ? `${quais.slice(0, 8).join(", ")} e mais ${quais.length - 8}` : quais.join(", ");
+        return fail(
+          "NFE_CNPJ_EM_VARIAS_EMPRESAS",
+          `Esta nota é para o CNPJ ${formatarDocumento(nfe.destinatario_cnpj)}, que está em lojas de empresas diferentes: ${lista}. Deixe esse CNPJ em uma só empresa, corrigindo em Lojas, e envie de novo.`,
+          422,
+          "file",
+          { lojas: lojasDoCnpj.map((l) => ({ nome: l.name, empresa: l.company.name })) },
+        );
+      }
+      empresa = await db.emporioCompany.findFirst({
+        where: { id: lojasDoCnpj[0].company_id },
+        select: { id: true, name: true, archived_at: true },
+      });
+      // Uma loja só: a nota já chega com ela escolhida. Mais de uma da mesma empresa: a pessoa escolhe no Lançar.
+      if (empresa && lojasDoCnpj.length === 1) lojaDaNota = lojasDoCnpj[0].id;
+    }
+  }
   if (!empresa) {
     // Q517: a recusa lista as empresas da conta (não arquivadas) para a pessoa ver qual CNPJ está errado.
     const empresas = (
@@ -472,6 +503,16 @@ export async function importarNotaAction(
       const documento = (e.document ?? "").replace(/\D/g, "");
       return { nome: e.name, documento: documento.length === 14 ? documento : null };
     });
+    // Q518: e as lojas ativas com CNPJ, porque a nota também vale pelo CNPJ da loja.
+    const lojas = (
+      await db.establishment.findMany({
+        where: { archived_at: null, document: { not: null } },
+        select: { name: true, document: true },
+        orderBy: { name: "asc" },
+      })
+    )
+      .map((l) => ({ nome: l.name, documento: (l.document ?? "").replace(/\D/g, "") }))
+      .filter((l) => l.documento.length > 0);
     const abertura = `Esta nota é para o CNPJ ${formatarDocumento(nfe.destinatario_cnpj)}, que não é de nenhuma empresa desta conta.`;
     if (empresas.length === 0) {
       return fail(
@@ -479,17 +520,27 @@ export async function importarNotaAction(
         `${abertura} A conta ainda não tem empresa cadastrada: cadastre em Configurações > Empresas.`,
         422,
         "file",
-        { empresas },
+        { empresas, lojas },
       );
     }
-    const itens = empresas.map((e) => `${e.nome} (${e.documento ? formatarDocumento(e.documento) : "sem CNPJ"})`);
-    const lista = itens.length > 8 ? `${itens.slice(0, 8).join(", ")} e mais ${itens.length - 8}` : itens.join(", ");
+    const resumir = (itens: string[]) => (itens.length > 8 ? `${itens.slice(0, 8).join(", ")} e mais ${itens.length - 8}` : itens.join(", "));
+    const listaEmpresas = resumir(empresas.map((e) => `${e.nome} (${e.documento ? formatarDocumento(e.documento) : "sem CNPJ"})`));
+    if (lojas.length === 0) {
+      return fail(
+        "NFE_OUTRO_CNPJ",
+        `${abertura} Empresas da conta: ${listaEmpresas}. Se o CNPJ de alguma estiver errado, corrija em Configurações > Empresas.`,
+        422,
+        "file",
+        { empresas, lojas },
+      );
+    }
+    const listaLojas = resumir(lojas.map((l) => `${l.nome} (${formatarDocumento(l.documento)})`));
     return fail(
       "NFE_OUTRO_CNPJ",
-      `${abertura} Empresas da conta: ${lista}. Se o CNPJ de alguma estiver errado, corrija em Configurações > Empresas.`,
+      `${abertura} Empresas da conta: ${listaEmpresas}. Lojas com CNPJ: ${listaLojas}. Se algum estiver errado, corrija em Configurações > Empresas ou em Lojas.`,
       422,
       "file",
-      { empresas },
+      { empresas, lojas },
     );
   }
   if (empresa.archived_at) {
@@ -534,6 +585,8 @@ export async function importarNotaAction(
       const nota = await tx.emporioReceivedInvoice.create({
         data: scoped({
           company_id: empresa.id,
+          // Q518: a loja que o CNPJ da nota apontou. Só sugestão: a nota segue pendente e nada muda até o Lançar.
+          establishment_id: lojaDaNota,
           supplier_id: fornecedor.id,
           access_key: nfe.chave,
           number: nfe.numero,

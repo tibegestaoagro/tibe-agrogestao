@@ -17,6 +17,7 @@ import {
   FALHA_DE_REDE,
   aceitaveis,
   empresasDoLote,
+  lojasDoLote,
   enviarComFila,
   enviarEmSequencia,
   linhaDaResposta,
@@ -32,6 +33,8 @@ const ORDEM = ["file"] as const;
 
 /** A seção Empresas fica nesta página (âncora `id="empresas"` em empresas-secao.tsx). */
 const CAMINHO_DAS_EMPRESAS = "/emporio/configuracoes#empresas";
+/** A tela de Lojas (cada loja pode ter o próprio CNPJ, e a nota vale por ele também). */
+const CAMINHO_DAS_LOJAS = "/emporio/estabelecimentos";
 
 const ETIQUETAS: Record<SituacaoDoArquivo, { texto: string; classe: string }> = {
   importada: { texto: "Importada", classe: "bg-sucesso-suave text-sucesso-tinta" },
@@ -318,6 +321,7 @@ export function ImportarNotaForm() {
   const quaisAceitar = aceitaveis(linhas);
   const nomesParaAceitar = quaisAceitar.map((i) => linhas[i].nome);
   const empresasDaConta = empresasDoLote(linhas);
+  const lojasDaConta = lojasDoLote(linhas);
   const rotuloAceitar = `Aceitar as ${quaisAceitar.length} não oficiais`;
 
   return (
@@ -396,9 +400,12 @@ export function ImportarNotaForm() {
         </div>
       )}
       {outroCnpj && (
-        <p className="text-sm">
+        <p className="flex flex-wrap gap-x-4 text-sm">
           <Link href={CAMINHO_DAS_EMPRESAS} className="font-medium text-texto-marca hover:underline">
             Abrir as empresas
+          </Link>
+          <Link href={CAMINHO_DAS_LOJAS} className="font-medium text-texto-marca hover:underline">
+            Abrir as lojas
           </Link>
         </p>
       )}
@@ -448,7 +455,7 @@ export function ImportarNotaForm() {
               />
             </div>
           )}
-          {empresasDaConta.length > 0 && (
+          {(empresasDaConta.length > 0 || lojasDaConta.length > 0) && (
             <div
               data-lote="empresas-da-conta"
               className="space-y-2 rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta"
@@ -458,11 +465,24 @@ export function ImportarNotaForm() {
                 {empresasDaConta
                   .map((e) => `${e.nome} (${e.documento ? formatarDocumento(e.documento) : "sem CNPJ"})`)
                   .join(", ")}
-                . Se o CNPJ de alguma estiver errado, corrija em Configurações &gt; Empresas.
+                .
+                {lojasDaConta.length > 0 && (
+                  <>
+                    {" "}
+                    Lojas com CNPJ:{" "}
+                    {lojasDaConta.map((l) => `${l.nome} (${l.documento ? formatarDocumento(l.documento) : "sem CNPJ"})`).join(", ")}.
+                  </>
+                )}{" "}
+                Se algum CNPJ estiver errado, corrija em Configurações &gt; Empresas ou em Lojas.
               </p>
-              <Link href={CAMINHO_DAS_EMPRESAS} className="font-medium underline">
-                Abrir as empresas
-              </Link>
+              <p className="flex flex-wrap gap-x-4">
+                <Link href={CAMINHO_DAS_EMPRESAS} className="font-medium underline">
+                  Abrir as empresas
+                </Link>
+                <Link href={CAMINHO_DAS_LOJAS} className="font-medium underline">
+                  Abrir as lojas
+                </Link>
+              </p>
             </div>
           )}
           <ul data-lote="resultado" className="space-y-2">

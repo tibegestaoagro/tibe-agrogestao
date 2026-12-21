@@ -7,6 +7,7 @@ import {
   FALHA_DE_REDE,
   ESPERA_DA_FILA_MS,
   empresasDoLote,
+  lojasDoLote,
   LIMITE_ATINGIDO,
   enviarComFila,
   enviarEmSequencia,
@@ -157,6 +158,43 @@ async function main() {
     comEmpresas([{ nome: "Filial", documento: "11222333000181" }, { nome: "Filial", documento: null }]),
   ]);
   check("mesmo nome com documentos diferentes não se funde", homonimas.length === 2, JSON.stringify(homonimas));
+
+  console.log("NFE_OUTRO_CNPJ (Q518): lojas com CNPJ no details");
+  const LOJAS = [
+    { nome: "Loja Centro", documento: "20000001000143" },
+    { nome: "Loja Norte", documento: "20000002000198" },
+  ];
+  const MSG_COM_LOJAS =
+    "Esta nota é para o CNPJ 99.888.777/0001-61, que não é de nenhuma empresa desta conta. Empresas da conta: Da Mata Sementes (11.222.333/0001-81). Lojas com CNPJ: Loja Centro (20.000.001/0001-43), Loja Norte (20.000.002/0001-98). Se algum estiver errado, corrija em Configurações > Empresas ou em Lojas.";
+  const ocl = linhaDaResposta("i.xml", { ok: false, code: "NFE_OUTRO_CNPJ", message: MSG_COM_LOJAS, field: "file", details: { empresas: EMP, lojas: LOJAS } });
+  check("lojas preenchida com as duas", JSON.stringify(ocl.lojas) === JSON.stringify(LOJAS), JSON.stringify(ocl.lojas));
+  check(
+    "a linha curta ainda extrai o CNPJ da mensagem nova, sem repetir empresas nem lojas",
+    ocl.mensagem === "Nota para o CNPJ 99.888.777/0001-61, que não é de nenhuma empresa desta conta.",
+    String(ocl.mensagem),
+  );
+  const semLojas = linhaDaResposta("j.xml", { ok: false, code: "NFE_OUTRO_CNPJ", message: "m", details: { empresas: EMP } });
+  check("resposta antiga, sem details.lojas: recusada, sem lojas e sem exceção", semLojas.situacao === "recusada" && semLojas.lojas === undefined, JSON.stringify(semLojas));
+  for (const [rotulo, details] of [
+    ["lojas não é lista", { lojas: "x" }],
+    ["lista de números", { lojas: [1, 2] }],
+    ["objetos sem nome", { lojas: [{ documento: "1" }] }],
+    ["details nulo", null],
+  ] as Array<[string, unknown]>) {
+    let r: LinhaDoLote | null = null;
+    let erro = "";
+    try {
+      r = linhaDaResposta("k.xml", { ok: false, code: "NFE_OUTRO_CNPJ", message: "m", details: details as never });
+    } catch (e) {
+      erro = String(e);
+    }
+    check(`details.lojas malformado (${rotulo}): recusada, sem lojas, sem exceção`, r !== null && r.situacao === "recusada" && (r.lojas === undefined || r.lojas.length === 0), erro || JSON.stringify(r));
+  }
+  const umaLinha = (lojas: { nome: string; documento: string | null }[]): LinhaDoLote => ({ nome: "x.xml", situacao: "recusada", lojas });
+  check("lojasDoLote vazio devolve []", JSON.stringify(lojasDoLote([])) === "[]" && JSON.stringify(lojasDoLote([{ nome: "x.xml", situacao: "importada" }])) === "[]");
+  const duasLojas = lojasDoLote([umaLinha(LOJAS), umaLinha(LOJAS)]);
+  check("duas linhas com as mesmas lojas: uma só vez cada", JSON.stringify(duasLojas) === JSON.stringify(LOJAS), JSON.stringify(duasLojas));
+  check("lojasDoLote não mistura com as empresas", JSON.stringify(lojasDoLote([comEmpresas(EMP)])) === "[]" && JSON.stringify(empresasDoLote([umaLinha(LOJAS)])) === "[]");
 
   console.log("aceitaveis");
   const l =(situacao: SituacaoDoArquivo, podeAceitar?: boolean): LinhaDoLote => ({ nome: "x.xml", situacao, podeAceitar });

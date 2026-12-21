@@ -12,6 +12,8 @@ export type LinhaDoLote = {
   podeAceitar?: boolean;
   /** Só na recusa de CNPJ: as empresas da conta, para o painel mostrar a lista uma vez (não uma por linha). */
   empresas?: EmpresaDaConta[];
+  /** O mesmo para as lojas ativas com CNPJ (Q518): a nota também vale pelo CNPJ da loja. */
+  lojas?: EmpresaDaConta[];
 };
 export type EmpresaDaConta = { nome: string; documento: string | null };
 /** O mesmo formato que `apiPost` devolve (src/lib/client-api.ts). */
@@ -42,12 +44,19 @@ export function linhaDaResposta(nome: string, res: RespostaDaImportacao): LinhaD
   }
   if (res.code === "NFE_OUTRO_CNPJ") {
     const empresas = empresasDosDetalhes(res.details?.empresas);
-    return { nome, situacao: "recusada", mensagem: mensagemCurtaDoCnpj(res.message), ...(empresas.length > 0 ? { empresas } : {}) };
+    const lojas = empresasDosDetalhes(res.details?.lojas);
+    return {
+      nome,
+      situacao: "recusada",
+      mensagem: mensagemCurtaDoCnpj(res.message),
+      ...(empresas.length > 0 ? { empresas } : {}),
+      ...(lojas.length > 0 ? { lojas } : {}),
+    };
   }
   return { nome, situacao: "recusada", mensagem: res.message };
 }
 
-/** Lista de `details.empresas` do servidor; formato fora do contrato é ignorado, nunca lança. */
+/** Lista de `details.empresas` e de `details.lojas` do servidor (mesmo formato: nome e documento); formato fora do contrato é ignorado, nunca lança. */
 function empresasDosDetalhes(valor: unknown): EmpresaDaConta[] {
   if (!Array.isArray(valor)) return [];
   const lista: EmpresaDaConta[] = [];
@@ -71,10 +80,19 @@ function mensagemCurtaDoCnpj(mensagem: string): string {
 
 /** A união das empresas das linhas recusadas por CNPJ, sem repetir (documento + nome), na ordem em que aparecem. */
 export function empresasDoLote(linhas: LinhaDoLote[]): EmpresaDaConta[] {
+  return uniaoDoLote(linhas, "empresas");
+}
+
+/** O mesmo para as lojas com CNPJ (Q518). */
+export function lojasDoLote(linhas: LinhaDoLote[]): EmpresaDaConta[] {
+  return uniaoDoLote(linhas, "lojas");
+}
+
+function uniaoDoLote(linhas: LinhaDoLote[], campo: "empresas" | "lojas"): EmpresaDaConta[] {
   const vistas = new Set<string>();
   const uniao: EmpresaDaConta[] = [];
   for (const linha of linhas) {
-    for (const empresa of linha.empresas ?? []) {
+    for (const empresa of linha[campo] ?? []) {
       const chave = `${empresa.documento ?? ""}|${empresa.nome}`;
       if (vistas.has(chave)) continue;
       vistas.add(chave);
