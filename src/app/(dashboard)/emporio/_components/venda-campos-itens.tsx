@@ -195,6 +195,21 @@ export function CamposDosItens({
                 {l.linha.daOriginal ? (
                   // A linha da venda editada mantém o preço da original: o desconto novo entra por um item novo.
                   <p className="self-center text-sm text-texto-secundario">Preço da venda original</p>
+                ) : l.editaPreco ? (
+                  // Q520/Q521: o preço sobe, o desconto desce, e só um dos dois vale por item.
+                  <MoneyInput
+                    kind="dinheiro"
+                    hideEcho
+                    aria-label={`Preço do item ${n + 1} (R$)`}
+                    placeholder="Preço (R$)"
+                    disabled={l.pct > 0}
+                    aria-invalid={l.precoAbaixo || l.precoIlegivel || undefined}
+                    value={l.precoCampo}
+                    onValueChange={(valor) => {
+                      v.atualizarItem(l.linha.key, { preco: valor });
+                      limpar("items");
+                    }}
+                  />
                 ) : (
                   <MoneyInput
                     kind="quantidade"
@@ -210,7 +225,39 @@ export function CamposDosItens({
                     }}
                   />
                 )}
+                {l.editaPreco && !l.linha.daOriginal && (
+                  <MoneyInput
+                    kind="quantidade"
+                    unit="%"
+                    hideEcho
+                    aria-label={`Desconto do item ${n + 1} (%)`}
+                    placeholder="Desconto (%)"
+                    disabled={l.acrescimo}
+                    value={l.linha.desconto}
+                    onValueChange={(valor) => {
+                      v.atualizarItem(l.linha.key, { desconto: valor });
+                      limpar("items");
+                      limpar("discount_authorization");
+                    }}
+                  />
+                )}
               </div>
+              {l.editaPreco && l.acrescimo && (
+                <p className="text-xs text-texto-secundario">Com o preço acima da tabela, este item não tem desconto.</p>
+              )}
+              {l.editaPreco && l.pct > 0 && (
+                <p className="text-xs text-texto-secundario">Com desconto, o preço fica na tabela.</p>
+              )}
+              {l.editaPreco && l.precoAbaixo && (
+                <p role="alert" className="text-sm text-perigo-tinta">
+                  Para vender por menos, use o Desconto (%).
+                </p>
+              )}
+              {l.editaPreco && l.precoIlegivel && (
+                <p role="alert" className="text-sm text-perigo-tinta">
+                  Informe o preço em reais, maior que zero.
+                </p>
+              )}
 
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
                 <span className="text-texto-secundario">
@@ -220,7 +267,8 @@ export function CamposDosItens({
                       ? "Brinde"
                       : l.doOrcamento !== null && !l.linha.daOriginal
                         ? `Preço do orçamento ${reaisBr(l.doOrcamento)}`
-                        : `Preço ${reaisBr((l.preco ?? 0))}`}
+                        : `${l.acrescimo ? "Tabela" : "Preço"} ${reaisBr((l.preco ?? 0))}`}
+                  {l.acrescimo && l.unitCent !== null ? `, vendido por ${reaisBr(l.unitCent / 100)}` : ""}
                   {l.pct > 0 && l.unitCent !== null && l.unitCent > 0 ? `, com ${pctBr(l.pct)} de desconto: ${reaisBr(l.unitCent / 100)}` : ""}
                 </span>
                 <strong className="text-texto">{l.totalCent === 0 && l.valida ? "Brinde" : reaisBr(l.totalCent / 100)}</strong>

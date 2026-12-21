@@ -40,8 +40,13 @@ export type LinhaItem = {
   produtoId: string;
   apresentacaoId: string;
   qtd: string;
-  /** Desconto da linha em %, como texto do campo (vazio vale zero). O preço não se digita: vem do cadastro (Q327). */
+  /** Desconto da linha em %, como texto do campo (vazio vale zero). */
   desconto: string;
+  /**
+   * O preço digitado (Q520): nulo enquanto ninguém mexeu, e então vale o preço que vale (Q327). Só se edita para
+   * cima; abaixo, a tela recusa e manda usar o desconto. Um ou outro com o desconto (Q521).
+   */
+  preco: string | null;
   /**
    * Linha que vem da venda editada: mantém o preço e a referência da original, e o servidor a aceita igual
    * mesmo que o cadastro tenha mudado. Trocar a apresentação a faz virar linha nova.
@@ -197,8 +202,8 @@ export type CorpoDaVenda = {
   establishment_id: string;
   customer_id: string | null;
   /**
-   * O preço não vai: vem do cadastro (Q327). Só a linha da venda editada leva `unit_price` (o original),
-   * e só a linha com desconto leva `discount_pct`; nunca os dois no mesmo item.
+   * O preço vem do cadastro (Q327). Só levam `unit_price` a linha da venda editada (o original) e a linha com
+   * acréscimo (Q520, acima do que vale); só a linha com desconto leva `discount_pct`; nunca os dois no mesmo item.
    */
   items: {
     emporio_product_id: string;
@@ -276,6 +281,7 @@ function linhasDaCarga(carga: CargaDoOrcamento, chave: (n: number) => number): L
     apresentacaoId: i.apresentacaoId,
     qtd: i.qtd,
     desconto: "",
+    preco: null,
     daOriginal: null,
   }));
 }
@@ -318,6 +324,7 @@ export function inicialDaVenda(
         apresentacaoId: i.presentation_id,
         qtd: String(i.quantity).replace(".", ","),
         desconto: "",
+        preco: null,
         daOriginal: { preco: i.unit_price, referencia: i.suggested_price ?? i.unit_price },
       })),
       pagamentos: venda.payments.map((p) => ({
@@ -478,6 +485,8 @@ export function useVenda({
   function setLoja(nova: string) {
     setLojaEstado(nova);
     setOrc(null);
+    // O preço digitado era sobre o preço da loja antiga: volta ao que vale na nova.
+    setItens((lista) => lista.map((i) => (i.preco === null ? i : { ...i, preco: null })));
     setAutorizacao(null);
     // A conta do PIX é da loja: trocar de loja volta à padrão da nova. A que veio da venda em edição
     // (tem nome) fica: o servidor mantém a loja da venda e aceita essa conta (Q315).
@@ -525,7 +534,7 @@ export function useVenda({
       }
       return [
         ...lista,
-        { key: proximo(), produtoId: p.id, apresentacaoId: ap.id, qtd: "1", desconto: "", daOriginal: null },
+        { key: proximo(), produtoId: p.id, apresentacaoId: ap.id, qtd: "1", desconto: "", preco: null, daOriginal: null },
       ];
     });
     return true;
@@ -537,7 +546,11 @@ export function useVenda({
         if (i.key !== key) return i;
         const novo = { ...i, ...parte };
         // Outra apresentação é outra linha: o preço da original não vale mais (o do cadastro entra no lugar).
-        if (parte.apresentacaoId && parte.apresentacaoId !== i.apresentacaoId) novo.daOriginal = null;
+        if (parte.apresentacaoId && parte.apresentacaoId !== i.apresentacaoId) {
+          novo.daOriginal = null;
+          // O preço digitado era da apresentação antiga.
+          novo.preco = null;
+        }
         return novo;
       }),
     );
@@ -557,12 +570,27 @@ export function useVenda({
     const pctValido = pctLido !== null && pctLido >= 0 && pctLido <= 100;
     const pct = pctValido ? pctLido : 0;
     const original = i.daOriginal;
-    // O preço vem do cadastro (Q327), nunca digitado; a linha da venda editada mantém o da original.
+    // O preço que vale vem do cadastro (Q327); a linha da venda editada mantém o da original.
     const piso = original ? original.preco : precoQueVale(i.apresentacaoId);
     const sug = original ? original.referencia : (sugerido(i.apresentacaoId, loja) ?? piso);
-    const unitCent = piso === null ? null : original || pct <= 0 ? cent(piso) : precoComDesconto(cent(piso), pct);
     const semPreco = piso === null;
-    const valida = q !== null && q > 0 && unitCent !== null && pctValido;
+    // Q520: o preço digitado só vale para cima. Brinde (piso zero), linha sem preço e linha da venda editada não o têm.
+    const editaPreco = !original && piso !== null && cent(piso) > 0;
+    const precoLido = editaPreco && i.preco !== null ? lerNumeroBr(i.preco) : null;
+    const precoDigitado = editaPreco && i.preco !== null;
+    const precoIlegivel = precoDigitado && (precoLido === null || precoLido <= 0);
+    const precoAbaixo = precoDigitado && precoLido !== null && precoLido > 0 && cent(precoLido) < cent(piso as number);
+    const acrescimo = precoDigitado && precoLido !== null && cent(precoLido) > cent(piso as number);
+    // Q521: um ou outro. O desconto só vale sem acréscimo (a tela trava o campo que sobra).
+    const unitCent =
+      piso === null
+        ? null
+        : acrescimo
+          ? cent(precoLido as number)
+          : original || pct <= 0
+            ? cent(piso)
+            : precoComDesconto(cent(piso), pct);
+    const valida = q !== null && q > 0 && unitCent !== null && pctValido && !precoIlegivel && !precoAbaixo;
     const total = valida ? totalDoItemCent(q, unitCent / 100) : 0;
     const refCent = sug === null ? null : cent(sug);
     // Desconto (Q85): só o que fica abaixo da referência.
@@ -578,6 +606,14 @@ export function useVenda({
       q,
       pct,
       pctValido,
+      /** Q520: a linha tem campo de preço (não é brinde, nem sem preço, nem a da venda editada). */
+      editaPreco,
+      /** O texto do campo de preço: o digitado, ou o preço que vale enquanto ninguém mexeu. */
+      precoCampo: i.preco ?? (piso === null ? "" : centavosParaCampo(cent(piso))),
+      precoIlegivel,
+      precoAbaixo,
+      /** Preço digitado acima do que vale: o desconto da linha fica desligado. */
+      acrescimo,
       /** O preço unitário com o desconto da linha, em centavos; nulo sem preço. */
       unitCent,
       /** O preço de cadastro da linha (antes do desconto da linha), em R$; nulo sem preço. */
@@ -807,8 +843,15 @@ export function useVenda({
       emporio_product_id: l.linha.produtoId,
       presentation_id: l.linha.apresentacaoId,
       quantity: l.q ?? 0,
-      // O preço é do cadastro: só a linha da venda editada leva o original, e só a linha com desconto leva o %.
-      ...(l.linha.daOriginal ? { unit_price: l.linha.daOriginal.preco } : l.pct > 0 ? { discount_pct: l.pct } : {}),
+      // O preço é do cadastro: leva `unit_price` a linha da venda editada (o original) e a com acréscimo (Q520),
+      // e só a linha com desconto leva o %. Nunca os dois no mesmo item (Q521).
+      ...(l.linha.daOriginal
+        ? { unit_price: l.linha.daOriginal.preco }
+        : l.acrescimo && l.unitCent !== null
+          ? { unit_price: l.unitCent / 100 }
+          : l.pct > 0
+            ? { discount_pct: l.pct }
+            : {}),
     }));
   }
 
@@ -836,8 +879,14 @@ export function useVenda({
       // recusa é a da loja, e o preço ainda não se sabe.
       const semPreco = loja !== "" ? linhas.find((l) => l.semPreco) : undefined;
       const pctRuim = linhas.find((l) => !l.pctValido);
+      const precoRuim = linhas.find((l) => l.precoIlegivel);
+      const precoBaixo = linhas.find((l) => l.precoAbaixo);
       if (semPreco) {
         novos.items = `Cadastre o preço de ${semPreco.produto?.name ?? "um produto"} (${semPreco.apresentacao?.name ?? "apresentação"}) nesta loja antes de vender.`;
+      } else if (precoRuim) {
+        novos.items = `Informe o preço de "${precoRuim.produto?.name ?? "um item"}" em reais, maior que zero.`;
+      } else if (precoBaixo) {
+        novos.items = `"${precoBaixo.produto?.name ?? "Um item"}": o preço não pode ficar abaixo de ${reaisBr(precoBaixo.preco ?? 0)}. Para vender por menos, use o Desconto (%).`;
       } else if (pctRuim) {
         novos.items = `O desconto de "${pctRuim.produto?.name ?? "um item"}" deve ficar entre 0% e 100%.`;
       } else if (linhas.some((l) => l.q === null || l.q <= 0)) {
