@@ -1,7 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { EmporioCostCenterSystemKey, EntryType } from "@/generated/prisma/enums";
 import { scoped } from "@/lib/prisma";
-import { NOS_DE_SISTEMA_DO_EMPORIO } from "./nos-de-sistema";
+import { NOMES_DAS_RAIZES, NOS_DE_SISTEMA_DO_EMPORIO } from "./nos-de-sistema";
 
 type Tx = Prisma.TransactionClient;
 
@@ -37,8 +37,8 @@ const NOS_DE_SISTEMA: { chave: ChaveDeSistema; nome: string; tipo: Tipo }[] = OR
 }));
 
 const RAIZES: { nome: string; tipo: Tipo }[] = [
-  { nome: "Despesas", tipo: "despesa" },
-  { nome: "Receitas", tipo: "receita" },
+  { nome: NOMES_DAS_RAIZES.despesa, tipo: "despesa" },
+  { nome: NOMES_DAS_RAIZES.receita, tipo: "receita" },
 ];
 
 const CHAVE_DO_CONTADOR = "centro_de_custo";

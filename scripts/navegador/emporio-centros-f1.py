@@ -4,13 +4,15 @@
 # o aviso e o "Voltar ao nome original" do painel de editar, e o CICLO DA LAIZA inteiro: criar um grupo, mover um no
 # de sistema com lancamento para dentro dele e ver o lancamento seguir no no.
 #
-# O roteiro NUNCA renomeia no de sistema para nome com o prefixo "CC " (o cenario apagaria o no): o renome de teste e
-# "Despesas financeiras F1". O cenario devolve qualquer no de sistema a raiz e ao nome de fabrica antes de limpar, e o
-# roteiro termina com o no de volta (passo 9).
+# Desde 21/12/2026 o nome de no de sistema nao se troca (SYSTEM_NAME_LOCKED). O no renomeado e o estado ANTIGO,
+# de antes da trava, e nasce no cenario direto no banco (--no-renomeado: "Despesas financeiras F1" em a_classificar).
+# O roteiro confere a recusa da API, o campo Nome travado, o "Voltar ao nome original", e depois o ciclo da Laiza
+# com o no ja com o nome de fabrica. O cenario devolve qualquer no de sistema a raiz e ao nome de fabrica antes de
+# limpar, e o roteiro termina com o no de volta (passo 9).
 #
 # Com FOTOS_F1=<pasta> no ambiente, o roteiro tambem salva fotos (computador e largura de celular).
 #
-# cenario: scripts/_cenario-emporio-centros-de-custo.ts
+# cenario: scripts/_cenario-emporio-centros-de-custo.ts --no-renomeado
 # sessao: dono owner@example.com
 import base64
 import os
@@ -105,6 +107,10 @@ def listar_onde_fica():
     opcoes = opcoes_abertas()
     fechar_com_escape()
     return opcoes
+
+
+def campo_travado(rotulo):
+    return js("(() => { const raiz = document.querySelector('[role=dialog]') || document; const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + repr(rotulo) + "); const el = l && document.getElementById(l.htmlFor); return el ? el.disabled : null; })()")
 
 
 def valor_do_campo(rotulo):
@@ -210,10 +216,14 @@ passo("4. No de sistema renomeado mostra a finalidade e o nome original; no que 
 no = no_de_sistema("a_classificar")
 confere("achou o no a_classificar pela API", bool(no), no)
 id_no = no["id"]
-nome_de_fabrica = no["name"]
-confere("o no esta com o nome de fabrica 'A classificar' (o cenario o devolveu)", nome_de_fabrica == "A classificar", nome_de_fabrica)
-r = renomear_pela_api(id_no, NOME_TESTE)
-confere("o PATCH renomeou o no", r["status"] == 200, r)
+confere("o no chega renomeado, o estado de antes da trava (o cenario o renomeou no banco)", no["name"] == NOME_TESTE, no["name"])
+r = renomear_pela_api(id_no, "Outro nome F1")
+erro_api = ((r.get("body") or {}).get("error") or {})
+confere("o PATCH com outro nome e recusado: 409 SYSTEM_NAME_LOCKED no campo name", r["status"] == 409 and erro_api.get("code") == "SYSTEM_NAME_LOCKED" and erro_api.get("field") == "name", r)
+confere("a frase da recusa diz para qual nome ele pode voltar", "só pode voltar a A classificar" in (erro_api.get("message") or ""), erro_api)
+confere("e o nome ficou", (no_de_sistema("a_classificar") or {}).get("name") == NOME_TESTE)
+raiz_r = api("PATCH", "/api/v1/emporio/cost-centers/" + str(raiz_d["id"]), {"name": "Saidas F1"})
+confere("renomear a raiz Despesas pela API: 409 SYSTEM_NAME_LOCKED", raiz_r["status"] == 409 and (((raiz_r.get("body") or {}).get("error") or {}).get("code") == "SYSTEM_NAME_LOCKED"), raiz_r)
 abrir_arvore()
 linha = texto_da_linha(id_no)
 print("   linha do no renomeado:", linha)
@@ -242,7 +252,9 @@ confere("selecionado o no renomeado, abre 'Editar'", selecionar_id(id_no) is Tru
 esperar(painel_aberto, 20)
 time.sleep(1)
 painel = texto_do_painel()
-confere("o painel mostra 'Trocar o nome não muda o que o sistema lança aqui'", "Trocar o nome não muda o que o sistema lança aqui" in painel, painel[:300])
+confere("o painel mostra 'Por isso o nome dele não se troca'", "Por isso o nome dele não se troca" in painel, painel[:300])
+confere("o campo Nome esta travado", campo_travado("Nome") is True, campo_travado("Nome"))
+confere("o campo Codigo segue editavel", campo_travado("Código") is False, campo_travado("Código"))
 confere("o painel mostra o botao 'Voltar ao nome original (A classificar)'", "Voltar ao nome original (A classificar)" in painel, painel[:300])
 foto_nos_dois_tamanhos("editar-no-renomeado")
 confere("clica em 'Voltar ao nome original'", clicar_comecando_com("Voltar ao nome original"))
@@ -267,12 +279,13 @@ esperar(painel_aberto, 20)
 time.sleep(1)
 painel = texto_do_painel()
 confere("o centro comum nao tem aviso nem botao de voltar", "Este centro é do sistema" not in painel and "Voltar ao nome original" not in painel, painel[:300])
+confere("e o Nome do centro comum segue editavel", campo_travado("Nome") is False, campo_travado("Nome"))
 fechar_com_escape()
 
 # --- 7. O ciclo da Laiza ----------------------------------------------------------------------------------
-passo("7. Ciclo da Laiza: renomear, mover o no de sistema com lancamento para dentro do grupo, ver o lancamento seguir")
-r = renomear_pela_api(id_no, NOME_TESTE)
-confere("renomeia o no outra vez pela API", r["status"] == 200, r)
+passo("7. Ciclo da Laiza: sem renomear, mover o no de sistema com lancamento para dentro do grupo, ver o lancamento seguir")
+NOME_FABRICA = "A classificar"
+confere("o no segue com o nome de fabrica", (no_de_sistema("a_classificar") or {}).get("name") == NOME_FABRICA)
 n_antes = (no_de_sistema("a_classificar") or {}).get("entries_count")
 print("   lancamentos no no antes de mover (N):", n_antes)
 confere("o no tem lancamento (o cenario poe 'CC Despesa Solta' nele)", isinstance(n_antes, int) and n_antes >= 1, n_antes)
@@ -292,7 +305,7 @@ print("   pela API: parent_id", no_depois.get("parent_id"), "grupo", grupo.get("
 confere("pela API, o no tem parent_id do grupo e segue com system_key a_classificar", no_depois.get("parent_id") == grupo.get("id") and no_depois.get("system_key") == "a_classificar", no_depois)
 confere("pela API, o no segue com os mesmos N lancamentos", no_depois.get("entries_count") == n_antes, [no_depois.get("entries_count"), n_antes])
 abrir_arvore()
-esperar(lambda: existe_linha(NOME_TESTE), 40)
+esperar(lambda: existe_linha(NOME_FABRICA), 40)
 linha = texto_da_linha(id_no)
 print("   linha do no dentro do grupo:", linha)
 rotulo_n = str(n_antes) + (" lançamento" if n_antes == 1 else " lançamentos")
@@ -308,7 +321,7 @@ ir("/emporio/financeiro/pagar")
 esperar(lambda: js("Array.from(document.querySelectorAll('main tbody tr')).some(r => r.innerText.includes('CC Despesa Solta'))"), 40)
 tr = js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.includes('CC Despesa Solta')); return tr ? tr.innerText.replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim() : null; })()") or ""
 print("   conta em Pagar:", tr)
-confere("em Pagar, a conta mostra o subcentro com o nome do no (o sistema seguiu lancando no no)", NOME_TESTE in tr, tr)
+confere("em Pagar, a conta mostra o subcentro com o nome do no (o sistema seguiu lancando no no)", NOME_FABRICA in tr, tr)
 
 # --- 8. Recusa do servidor embaixo de Onde fica -------------------------------------------------------------
 passo("8. Recusa do servidor: Onde fica = centro que e o padrao de uma despesa fixa volta embaixo do campo Onde fica")
@@ -328,7 +341,7 @@ r = api("POST", "/api/v1/emporio/cost-centers", {"name": "CC F1 Recusa 2", "pare
 confere("POST direto com parent_id de no de sistema: 409 SYSTEM_NODE no campo parent_id", r["status"] == 409 and ((r.get("body") or {}).get("error") or {}).get("code") == "SYSTEM_NODE" and ((r.get("body") or {}).get("error") or {}).get("field") == "parent_id", r)
 
 # --- 9. Fechar limpo ----------------------------------------------------------------------------------------
-passo("9. Fechar limpo: o no volta para Despesas pelo Mover e ao nome original")
+passo("9. Fechar limpo: o no volta para Despesas pelo Mover, com o nome original")
 abrir_arvore()
 confere("seleciona o no (dentro do grupo)", selecionar_id(id_no) is True)
 confere("abre 'Mover'", clicar("Mover"))
@@ -337,15 +350,8 @@ time.sleep(1)
 confere("escolhe 'Despesas' em Novo lugar", escolher("Novo lugar", "Despesas") is True)
 enviar_painel()
 esperar(lambda: not painel_aberto(), 40)
-abrir_arvore()
-confere("seleciona o no de novo e abre 'Editar'", selecionar_id(id_no) is True and clicar("Editar"))
-esperar(painel_aberto, 20)
-time.sleep(1)
-confere("clica em 'Voltar ao nome original'", clicar_comecando_com("Voltar ao nome original"))
-enviar_painel()
-esperar(lambda: not painel_aberto(), 40)
 time.sleep(1.5)
-final = no_de_sistema("a_classificar") or {}
+final =no_de_sistema("a_classificar") or {}
 print("   no no fim:", final.get("name"), final.get("parent_id"), "raiz", raiz_d.get("id"))
 confere("pela API, o no esta com o nome original e na raiz Despesas", final.get("name") == "A classificar" and final.get("parent_id") == raiz_d.get("id"), final)
 

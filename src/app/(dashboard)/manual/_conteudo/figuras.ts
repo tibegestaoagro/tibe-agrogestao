@@ -960,7 +960,7 @@ export const FIGURAS: Figura[] = [
       { numero: 1, alvo: "o campo Arquivo da planilha", texto: "Escolha o arquivo .xlsx. Ele é lido no seu computador e nada é gravado antes da confirmação." },
       { numero: 2, alvo: "o campo Vale a partir de", texto: "Desde quando a classificação das linhas vale. Já vem o primeiro dia do mês." },
       { numero: 3, alvo: "os totais da prévia", texto: "Quantos centros serão criados, quantos já existem, quantos do sistema serão reposicionados e quantas linhas foram recusadas." },
-      { numero: 4, alvo: "a marca Reposicionar", texto: "O centro do sistema (aqui, o frete) sai da raiz e vai para o lugar que a planilha manda, com o nome e o código dela." },
+      { numero: 4, alvo: "a marca Reposicionar", texto: "O centro do sistema (aqui, o frete) sai da raiz e vai para o lugar que a planilha manda, com o código dela. O nome continua o do sistema, e o aviso da linha diz isso." },
       { numero: 5, alvo: "o botão Importar centros", texto: "Só liga quando nenhuma linha foi recusada. A importação é tudo ou nada." },
     ],
   },

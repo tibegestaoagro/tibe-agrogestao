@@ -2,6 +2,7 @@ import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
 import { empresaDeTeste } from "./_emporio-empresa-de-teste";
 import { CENTROS_AGROMAX } from "./_dados/centros-agromax";
+import { NOS_DE_SISTEMA_DO_EMPORIO } from "../src/lib/emporio/nos-de-sistema";
 
 exigirBancoLocal();
 
@@ -120,12 +121,20 @@ async function main() {
     for (const l of linhas) {
       const c = porRotulo.get(l.codigo) as Dado;
       const esperado = l.codigo_pai ? (porRotulo.get(l.codigo_pai) as Dado)?.id : raizD.id;
-      if (!c || c.parent_id !== esperado || c.name !== l.descricao) {
+      // O nó de sistema fica com o nome de fábrica (o nome dele não se troca, 21/12/2026).
+      const nomeEsperado = c?.system_key ? NOS_DE_SISTEMA_DO_EMPORIO[c.system_key as keyof typeof NOS_DE_SISTEMA_DO_EMPORIO].nome_original : l.descricao;
+      if (!c || c.parent_id !== esperado || c.name !== nomeEsperado) {
         paisOk = false;
         console.log(`     pai/nome errado em ${l.codigo}`);
       }
     }
-    check("cada centro ficou com o pai da coluna Código pai (ou na raiz Despesas) e o nome da planilha", paisOk);
+    check("cada centro ficou com o pai da coluna Código pai (ou na raiz Despesas) e o nome da planilha (o do sistema, com o de fábrica)", paisOk);
+    const linhaFrete = (previa.corpo.data.rows as Dado[]).find((r: Dado) => r.codigo === "04.01.01");
+    check(
+      "a prévia avisa que o nó de sistema fica com o nome dele",
+      linhaFrete?.acao === "mover_sistema" && linhaFrete.avisos.some((a: string) => a === "O centro do sistema Frete de entrega recebe o código 04.01.01 e o lugar, mas fica com o nome dele: o nome de um centro do sistema não se troca."),
+      j(linhaFrete),
+    );
     const gruposNaRaiz = todos.filter((c: Dado) => c.parent_id === raizD.id && c.code_label && /^\d\d$/.test(c.code_label));
     check("a árvore tem 12 grupos dentro de Despesas", gruposNaRaiz.length === 12, String(gruposNaRaiz.length));
     const filhosDe0101 = todos.filter((c: Dado) => c.parent_id === (porRotulo.get("01.01") as Dado).id).sort((a: Dado, b: Dado) => a.sort_order - b.sort_order).map((c: Dado) => c.code_label);
@@ -152,14 +161,15 @@ async function main() {
     const lancDepois = await prisma.financialEntry.findUniqueOrThrow({ where: { id: lancFrete.id } });
     const cFrete = (await classDe(freteAntes.id))[0];
     check(
-      "no_de_sistema_recebe_codigo_nome_e_classificacao_e_mantem_os_lancamentos",
-      freteDepois.code_label === "04.01.01" && freteDepois.name === "Fretes de venda" && freteDepois.system_key === "frete" && freteDepois.parent_id === (porRotulo.get("04.01") as Dado).id &&
+      "no_de_sistema_recebe_codigo_e_classificacao_mantem_o_nome_e_os_lancamentos",
+      freteDepois.code_label === "04.01.01" && freteDepois.name === "Frete de entrega" && freteDepois.system_key === "frete" && freteDepois.parent_id === (porRotulo.get("04.01") as Dado).id &&
         lancDepois.emporio_cost_center_id === freteAntes.id && cFrete?.behavior === "variavel" && cFrete?.nature === "operacional",
       j(freteDepois),
     );
     const sistemas = await prisma.emporioCostCenter.findMany({ where: { tenant_id: A.tenantId, system_key: { in: ["frete", "taxas_cartao", "tarifas_bancarias", "antecipacao"] } } });
     check("os quatro nós de sistema foram reposicionados com o código da planilha", sistemas.length === 4 && sistemas.every((s: Dado) => ["04.01.01", "09.01.04", "09.01.01", "09.02.05"].includes(s.code_label) && s.parent_id !== raizD.id));
-    check("nenhum centro novo repete o nó de sistema: 187 + 4 = 191, e a árvore não tem outro 'Frete de entrega'", (await prisma.emporioCostCenter.count({ where: { tenant_id: A.tenantId, name: "Frete de entrega" } })) === 0);
+    const comNomeDeFrete = await prisma.emporioCostCenter.findMany({ where: { tenant_id: A.tenantId, name: { in: ["Frete de entrega", "Fretes de venda"] } } });
+    check("nenhum centro novo repete o nó de sistema: 187 + 4 = 191, e o único frete é o do sistema", comNomeDeFrete.length === 1 && comNomeDeFrete[0].system_key === "frete", j(comNomeDeFrete.map((c: Dado) => c.name)));
 
     console.log("\nSeção 4: Histórico, vale a partir de, reimportação");
     const hist = await prisma.emporioAuditLog.findMany({ where: { tenant_id: A.tenantId, action: "centro_de_custo.importar" } });

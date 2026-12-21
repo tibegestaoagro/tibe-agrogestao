@@ -137,6 +137,15 @@ async function main() {
     "conta solta",
   );
 
+  // --no-renomeado: o estado da Da Mata antes da trava de 21/12/2026, quando o nome de no de sistema ainda se
+  // trocava. A API recusa esse renome hoje, entao ele so nasce direto no banco (roteiro emporio-centros-f1).
+  if (process.argv.includes("--no-renomeado")) {
+    const noAClassificar = nosDeSistema.find((n) => n.system_key === "a_classificar");
+    if (!noAClassificar) throw new Error("A conta do seed nao tem o no a_classificar.");
+    await prisma.emporioCostCenter.update({ where: { id: noAClassificar.id }, data: { name: "Despesas financeiras F1" } });
+    console.log("No a_classificar renomeado direto no banco: Despesas financeiras F1");
+  }
+
   console.log("Conta do seed:", tenant_id);
   console.log("Despesas > CC Grupo > [CC Filho A (CC Neto), CC Filho B, CC Filho C] | conta CC Despesa Solta (77,00) em A classificar");
   await prisma.$disconnect();

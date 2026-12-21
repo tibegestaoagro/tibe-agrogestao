@@ -153,6 +153,7 @@ export async function importarCentrosAction(
           else {
             item.acao = "mover_sistema";
             item.sistemaId = no.id;
+            if (no.name !== descricao) item.avisos.push(`O centro do sistema ${no.name} recebe o código ${codigo} e o lugar, mas fica com o nome dele: o nome de um centro do sistema não se troca.`);
           }
         }
       });
@@ -285,9 +286,11 @@ export async function importarCentrosAction(
         let id: string;
         if (item.acao === "mover_sistema") {
           id = item.sistemaId as string;
+          // O nome do nó de sistema não se troca (`nomeTravado`): a planilha dá o código e o lugar, e a
+          // Descrição dela fica de fora. Gravá-la aqui seria a mesma troca que a tela de Editar recusa.
           await tx.emporioCostCenter.update({
             where: { id },
-            data: { code_label: item.codigo, name: item.descricao, parent_id: paiId, sort_order },
+            data: { code_label: item.codigo, parent_id: paiId, sort_order },
           });
         } else {
           const code = await proximoNumero(tx, "centro_de_custo");

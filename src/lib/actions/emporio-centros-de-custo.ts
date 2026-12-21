@@ -11,6 +11,7 @@ import { empresaDoTitulo, guardaDoPeriodo, mesDe, semEfeitoNoPeriodo, type Efeit
 import { recusaDeTituloEntreEmpresas } from "@/lib/emporio/entre-empresas";
 import { proximoNumero } from "@/lib/emporio/numeracao";
 import { rotuloComNumero } from "@/lib/emporio/centros";
+import { nomeTravado } from "@/lib/emporio/nos-de-sistema";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 
 /**
@@ -320,6 +321,18 @@ export async function editarCentroAction(
     await garantirEstruturaDoEmporio(tx);
     const atual = (await lerTodos(tx)).get(id);
     if (!atual) return NAO_ACHADO();
+    // O nome do nó de sistema e das raízes não se troca: só volta ao de fábrica. Mandar o nome atual
+    // de novo (a tela manda o formulário inteiro) não é troca, para o código e a descrição seguirem editáveis.
+    const travado = nomeTravado(atual);
+    if (travado !== null && data.name !== undefined && data.name !== atual.name && data.name !== travado) {
+      const volta = atual.name !== travado ? `: ele só pode voltar a ${travado}` : "";
+      return fail(
+        "SYSTEM_NAME_LOCKED",
+        `O nome de ${atual.name} é do sistema e não se troca${volta}. Para organizar em grupos, crie o grupo e mova este centro para dentro dele.`,
+        409,
+        "name",
+      );
+    }
     if (data.code_label) {
       const outro = await tx.emporioCostCenter.findFirst({ where: { code_label: data.code_label, id: { not: id } }, select: { id: true } });
       if (outro) return fail("CODE_TAKEN", `Já existe um centro de custo com o código ${data.code_label}.`, 409, "code_label");

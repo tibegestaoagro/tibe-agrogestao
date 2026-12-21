@@ -12,7 +12,7 @@ import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPatch, apiPost, apiPut } from "@/lib/client-api";
 import type { CentroView } from "@/lib/actions/emporio-centros-de-custo";
-import { dadosDoNoDeSistema } from "@/lib/emporio/nos-de-sistema";
+import { dadosDoNoDeSistema, nomeTravado } from "@/lib/emporio/nos-de-sistema";
 import { ConfirmarDescarte } from "./confirmar-descarte";
 
 /** Os nomes dos campos são os da API. A ordem é a visual, de cima para baixo. */
@@ -141,7 +141,11 @@ export function NovoSubcentroForm({ pai, caminhoDoPai }: { pai: CentroView; cami
 const ORDEM_EDITAR = ["code_label", "name", "description"] as const;
 type CampoEditar = (typeof ORDEM_EDITAR)[number];
 
-/** Editar nome e descrição. O código aparece e não se edita (INV-CC-02). */
+/**
+ * Editar código, nome e descrição. O número aparece e não se edita (INV-CC-02). O nome das raízes e
+ * dos nós de sistema não se troca (`nomeTravado`): o campo fica travado, e só resta o botão de voltar
+ * ao nome de fábrica quando o nó foi renomeado antes da trava.
+ */
 export function EditarCentroForm({ centro }: { centro: CentroView }) {
   const router = useRouter();
   const aviso = useAviso();
@@ -153,6 +157,7 @@ export function EditarCentroForm({ centro }: { centro: CentroView }) {
   const [description, setDescription] = useState(centro.description ?? "");
   const [codeLabel, setCodeLabel] = useState(centro.code_label ?? "");
   const noDeSistema = dadosDoNoDeSistema(centro.system_key);
+  const travado = nomeTravado(centro);
   const sujo = name !== centro.name || description !== (centro.description ?? "") || codeLabel !== (centro.code_label ?? "");
 
   function reiniciar() {
@@ -216,8 +221,13 @@ export function EditarCentroForm({ centro }: { centro: CentroView }) {
       >
         {noDeSistema && (
           <p className="rounded-md bg-primaria-suave px-3 py-2 text-sm text-primaria-tinta">
-            Este centro é do sistema: ele recebe {noDeSistema.finalidade}. Trocar o nome não muda o que o sistema lança
-            aqui. Para organizar em grupos, crie o grupo e mova este centro para dentro dele.
+            Este centro é do sistema: ele recebe {noDeSistema.finalidade}. Por isso o nome dele não se troca. Para
+            organizar em grupos, crie o grupo e mova este centro para dentro dele. O código e a descrição podem mudar.
+          </p>
+        )}
+        {travado && !noDeSistema && (
+          <p className="rounded-md bg-primaria-suave px-3 py-2 text-sm text-primaria-tinta">
+            {travado} é a raiz da árvore, e o nome dela não se troca. O código e a descrição podem mudar.
           </p>
         )}
         <Field label="Código" id={err.idDe("code_label")} error={err.erros.code_label}>
@@ -241,6 +251,7 @@ export function EditarCentroForm({ centro }: { centro: CentroView }) {
               {...aria}
               maxLength={120}
               value={name}
+              disabled={travado !== null}
               onChange={(e) => {
                 setName(e.target.value);
                 err.limparCampo("name");

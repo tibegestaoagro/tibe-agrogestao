@@ -53,6 +53,20 @@ export function dadosDoNoDeSistema(chave: string | null): DadosDoNoDeSistema | n
   return NOS_DE_SISTEMA_DO_EMPORIO[chave as EmporioCostCenterSystemKey];
 }
 
+/** O nome de fábrica das duas raízes, o mesmo de `garantirEstruturaDoEmporio`. */
+export const NOMES_DAS_RAIZES = { despesa: "Despesas", receita: "Receitas" } as const;
+
+/**
+ * O nome que não se troca (21/12/2026, a pedido do usuário): o de fábrica, nas duas raízes e nos 14
+ * nós com `system_key`. null num centro comum, cujo nome é livre. Os relatórios e a DRE mostram o
+ * nome, e o sistema lança pela chave: um nó renomeado como grupo ("Despesas financeiras") seguia
+ * recebendo outra coisa ("A classificar"). Para organizar, cria-se o grupo e move-se o nó.
+ */
+export function nomeTravado(c: { parent_id: string | null; system_key: string | null; type: "despesa" | "receita" }): string | null {
+  if (c.system_key !== null) return dadosDoNoDeSistema(c.system_key)?.nome_original ?? null;
+  return c.parent_id === null ? NOMES_DAS_RAIZES[c.type] : null;
+}
+
 /** O nó tem `system_key`, e o nome atual difere do original (comparação exata depois de `trim`). */
 export function foiRenomeado(c: { system_key: string | null; name: string }): boolean {
   const dados = dadosDoNoDeSistema(c.system_key);

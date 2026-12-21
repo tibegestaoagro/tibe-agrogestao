@@ -63,7 +63,7 @@ export function ParteDeCentrosDeCusto() {
           <>Os centros com a marca <strong>Do sistema</strong> já vêm prontos, e o Empório lança neles por conta própria. Embaixo de cada um a tela diz <strong>O sistema lança aqui</strong> e o que ele lança. A lista de fábrica está logo abaixo. Eles não se inativam e não ganham subcentros, mas podem ser postos dentro de um grupo seu, com <strong>Mover</strong> (o frete, por exemplo, pode morar dentro de um grupo Logística). As duas raízes não se movem.
             <ListaDosNosDeSistema />
           </>,
-          <>Dá para <strong>mudar o nome</strong> de um centro do sistema. Isso não muda o que o sistema lança nele: o sistema acha o centro pelo que ele é, não pelo nome. Se o nome mudou, a tela mostra <strong>Nome original</strong> embaixo dele. Para desfazer, clique no centro, em <strong>Editar</strong> e em <strong>Voltar ao nome original</strong>, e depois em <strong>Salvar</strong>.</>,
+          <>O <strong>nome</strong> de um centro do sistema e das duas raízes <strong>não se troca</strong>: o sistema lança nele sempre a mesma coisa, e um nome de grupo ali faria o relatório mostrar uma coisa com o nome de outra. Para organizar, crie o grupo com <strong>Novo centro</strong> e mova o centro do sistema para dentro dele. O <strong>código</strong> e a <strong>descrição</strong> podem mudar, pelo <strong>Editar</strong>. Se um centro do sistema foi renomeado antes, a tela mostra <strong>Nome original</strong> embaixo dele: clique nele, em <strong>Editar</strong>, em <strong>Voltar ao nome original</strong> e em <strong>Salvar</strong>.</>,
           <>Clique no nome de um centro para escolhê-lo. Embaixo dele aparecem os botões do que dá para fazer ali.</>,
         ]}
         problemas={[
@@ -155,7 +155,7 @@ export function ParteDeCentrosDeCusto() {
         <Chamada tipo="saiba">
           <p>
             Os centros do sistema (frete, taxas de cartão, tarifas bancárias e antecipação) nunca são criados de novo: quando a
-            planilha traz o código de um deles, a importação o <strong>reposiciona</strong>, com o nome e o código da planilha.
+            planilha traz o código de um deles, a importação o <strong>reposiciona</strong>, com o código da planilha. O nome continua o do sistema, porque o nome de um centro do sistema não se troca.
             Os lançamentos que já estavam ligados a ele continuam ligados. Natureza em branco ou <strong>A validar</strong>{" "}
             fica em branco. A natureza <strong>Tributária sobre resultado</strong> (IRPJ, CSLL) existe para os impostos sobre o
             lucro.

@@ -188,8 +188,33 @@ async function main() {
     check("agora o filho reativa: 200", (await ativar(idAluguel, true)).status === 200 && (await noBanco(idAluguel)).active);
     check("inativar nó de sistema: 409 SYSTEM_NODE", erroDe(await ativar(l0[11].id, false), 409, "active", "SYSTEM_NODE"));
     check("inativar raiz: 409 SYSTEM_NODE", erroDe(await ativar(raizD.id, false), 409, "active", "SYSTEM_NODE"));
-    const ren = await chamar(O, R.um, "PATCH", "emporio/cost-centers/x", { name: "Vendas da loja" }, l0[11].id);
-    check("renomear nó de sistema passa (a chave e o código ficam)", ren.status === 200 && ren.corpo.data.name === "Vendas da loja" && ren.corpo.data.system_key === "vendas" && ren.corpo.data.code === 11, `${ren.status} ${j(ren.corpo)}`);
+    // O nome do nó de sistema e das raízes não se troca (21/12/2026): a Da Mata tinha renomeado os nós como grupos.
+    const editarSis = (corpo: Dado, id = l0[11].id) => chamar(O, R.um, "PATCH", "emporio/cost-centers/x", corpo, id);
+    const ren = await editarSis({ name: "Vendas da loja" });
+    check(
+      "renomear nó de sistema: 409 SYSTEM_NAME_LOCKED no campo name, e o nome fica",
+      erroDe(ren, 409, "name", "SYSTEM_NAME_LOCKED") && (await noBanco(l0[11].id)).name === "Vendas",
+      `${ren.status} ${j(ren.corpo)}`,
+    );
+    check("renomear a raiz: 409 SYSTEM_NAME_LOCKED", erroDe(await editarSis({ name: "Saídas" }, raizD.id), 409, "name", "SYSTEM_NAME_LOCKED") && (await noBanco(raizD.id)).name === "Despesas");
+    const soCodigo = await editarSis({ name: "Vendas", code_label: "2.1.1", description: "Vendas do balcão" });
+    check(
+      "no nó de sistema, código e descrição seguem editáveis (o formulário manda o nome atual junto)",
+      soCodigo.status === 200 && soCodigo.corpo.data.name === "Vendas" && soCodigo.corpo.data.code_label === "2.1.1" && soCodigo.corpo.data.description === "Vendas do balcão",
+      `${soCodigo.status} ${j(soCodigo.corpo)}`,
+    );
+    // O nó renomeado antes da trava (o estado da Da Mata em 17/12): o nome atual passa, outro não, o original sim.
+    await prisma.emporioCostCenter.update({ where: { id: l0[11].id }, data: { name: "Receitas operacionais" } });
+    const mesmoNome = await editarSis({ name: "Receitas operacionais", description: null });
+    check("nó já renomeado: mandar o nome atual de volta passa (só a descrição muda)", mesmoNome.status === 200 && mesmoNome.corpo.data.description === null, `${mesmoNome.status} ${j(mesmoNome.corpo)}`);
+    const outroNome = await editarSis({ name: "Outra coisa" });
+    check(
+      "nó já renomeado: outro nome é recusado, e a frase diz para qual nome ele pode voltar",
+      erroDe(outroNome, 409, "name", "SYSTEM_NAME_LOCKED") && /só pode voltar a Vendas\./.test(outroNome.corpo.error?.message ?? ""),
+      j(outroNome.corpo),
+    );
+    const voltaAoOriginal = await editarSis({ name: "Vendas" });
+    check("nó já renomeado: voltar ao nome original passa", voltaAoOriginal.status === 200 && voltaAoOriginal.corpo.data.name === "Vendas" && voltaAoOriginal.corpo.data.system_key === "vendas" && voltaAoOriginal.corpo.data.code === 11, `${voltaAoOriginal.status} ${j(voltaAoOriginal.corpo)}`);
     check("`active` que não é booleano: 422 no campo active", erroDe(await chamar(O, R.ativo, "PUT", "emporio/cost-centers/x/active", { active: "sim" }, idAluguel), 422, "active"));
 
     console.log("\nSeção 6: classificar");
