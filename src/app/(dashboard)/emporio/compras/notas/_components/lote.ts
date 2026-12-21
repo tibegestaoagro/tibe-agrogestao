@@ -3,7 +3,7 @@
 export const MAXIMO_EM_BYTES = 1024 * 1024;
 export const MAXIMO_DE_ARQUIVOS = 100;
 
-export type SituacaoDoArquivo = "esperando" | "importada" | "repetida" | "nao_oficial" | "recusada" | "nao_enviada";
+export type SituacaoDoArquivo = "esperando" | "importada" | "repetida" | "nao_oficial" | "nao_conferida" | "recusada" | "nao_enviada";
 export type LinhaDoLote = {
   nome: string;
   situacao: SituacaoDoArquivo;
@@ -41,6 +41,10 @@ export function linhaDaResposta(nome: string, res: RespostaDaImportacao): LinhaD
   }
   if (res.code === "NFE_ASSINATURA_NAO_OFICIAL") {
     return { nome, situacao: "nao_oficial", mensagem: res.message, podeAceitar: res.details?.pode_aceitar === true };
+  }
+  // Sem `pode_aceitar` (a F2a) a recusa fica como está: só o servidor diz se o aceite existe.
+  if (res.code === "NFE_SEM_ASSINATURA" && res.details?.pode_aceitar === true) {
+    return { nome, situacao: "nao_conferida", mensagem: res.message, podeAceitar: true };
   }
   if (res.code === "NFE_OUTRO_CNPJ") {
     const empresas = empresasDosDetalhes(res.details?.empresas);
@@ -110,10 +114,20 @@ export function aceitaveis(linhas: LinhaDoLote[]): number[] {
   return indices;
 }
 
-const ROTULOS: { situacao: SituacaoDoArquivo; um: string; varios: string }[] = [
+/** Os arquivos remontados por site de consulta que o servidor deixa aceitar sem a assinatura (aceite separado do das não oficiais). */
+export function aceitaveisSemAssinatura(linhas: LinhaDoLote[]): number[] {
+  const indices: number[] = [];
+  linhas.forEach((linha, i) => {
+    if (linha.situacao === "nao_conferida" && linha.podeAceitar) indices.push(i);
+  });
+  return indices;
+}
+
+const ROTULOS:{ situacao: SituacaoDoArquivo; um: string; varios: string }[] = [
   { situacao: "importada", um: "importada", varios: "importadas" },
   { situacao: "repetida", um: "já estava no Tibé", varios: "já estavam no Tibé" },
   { situacao: "nao_oficial", um: "com assinatura não oficial", varios: "com assinatura não oficial" },
+  { situacao: "nao_conferida", um: "não conferida", varios: "não conferidas" },
   { situacao: "recusada", um: "recusada", varios: "recusadas" },
   { situacao: "nao_enviada", um: "não enviada", varios: "não enviadas" },
 ];
