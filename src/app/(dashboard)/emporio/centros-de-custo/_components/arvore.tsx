@@ -49,6 +49,16 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
   const [anuncio, setAnuncio] = useState("");
   const [trocaDeGrupo, setTrocaDeGrupo] = useState(false);
 
+  // A barra só gruda no topo de `sm` para cima: no celular ela tem três fileiras de botões e cobriria o nó selecionado.
+  const [telaLarga, setTelaLarga] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia("(min-width: 640px)");
+    const ler = () => setTelaLarga(m.matches);
+    ler();
+    m.addEventListener("change", ler);
+    return () => m.removeEventListener("change", ler);
+  }, []);
+
   // A expansão e o filtro valem na sessão e no F5 (sessionStorage), nunca entre sessões.
   useEffect(() => {
     try {
@@ -273,7 +283,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
   return (
     <div className="space-y-3">
       <span id="topo-da-arvore" />
-      <ArvoreFiltros termo={termo} onTermo={setTermo} situacao={situacao} onSituacao={setSituacao} fixa={longa}>
+      <ArvoreFiltros termo={termo} onTermo={setTermo} situacao={situacao} onSituacao={setSituacao} fixa={longa && telaLarga}>
         <Button type="button" variant="outline" size="sm" onClick={() => setExpandidos(new Set(centros.filter((c) => c.children_count > 0).map((c) => c.id)))}>
           Expandir tudo
         </Button>

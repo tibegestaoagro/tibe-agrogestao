@@ -90,7 +90,7 @@ export function lugaresParaCentroNovo(centros: CentroDaLista[], tipo: "despesa" 
     return partes.join(" > ");
   };
   const doTipo = centros.filter((c) => c.type === tipo);
-  const raizes = doTipo.filter((c) => c.parent_id === null && c.system_key === null);
+  const raizes = doTipo.filter((c) => c.parent_id === null && c.active && c.system_key === null);
   const demais = doTipo.filter((c) => c.parent_id !== null && c.active && c.system_key === null && c.entries_count === 0);
   return [...raizes, ...demais].map((c) => ({ id: c.id, caminho: caminhoDe(c) }));
 }
@@ -99,5 +99,5 @@ export function lugaresParaCentroNovo(centros: CentroDaLista[], tipo: "despesa" 
 export function motivoSemSubcentroDoSistema(c: { system_key: string | null; name: string }): string | null {
   const dados = dadosDoNoDeSistema(c.system_key);
   if (!dados) return null;
-  return `Este centro é do sistema (o sistema lança aqui: ${dados.finalidade}) e não recebe subcentros. Para criar um centro novo, use Novo centro, no topo da tela. Para agrupar, crie o grupo e mova este centro para dentro dele.`;
+  return "Este centro é do sistema e não recebe subcentros. Para criar um centro novo, use Novo centro, no topo da tela. Para agrupar, crie o grupo e mova este centro para dentro dele.";
 }

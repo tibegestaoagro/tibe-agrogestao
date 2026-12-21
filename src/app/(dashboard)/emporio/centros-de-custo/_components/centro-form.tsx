@@ -12,7 +12,7 @@ import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPatch, apiPost, apiPut } from "@/lib/client-api";
 import type { CentroView } from "@/lib/actions/emporio-centros-de-custo";
-import { dadosDoNoDeSistema, foiRenomeado } from "@/lib/emporio/nos-de-sistema";
+import { dadosDoNoDeSistema } from "@/lib/emporio/nos-de-sistema";
 import { ConfirmarDescarte } from "./confirmar-descarte";
 
 /** Os nomes dos campos são os da API. A ordem é a visual, de cima para baixo. */
@@ -153,7 +153,6 @@ export function EditarCentroForm({ centro }: { centro: CentroView }) {
   const [description, setDescription] = useState(centro.description ?? "");
   const [codeLabel, setCodeLabel] = useState(centro.code_label ?? "");
   const noDeSistema = dadosDoNoDeSistema(centro.system_key);
-  const renomeado = foiRenomeado(centro);
   const sujo = name !== centro.name || description !== (centro.description ?? "") || codeLabel !== (centro.code_label ?? "");
 
   function reiniciar() {
@@ -249,7 +248,7 @@ export function EditarCentroForm({ centro }: { centro: CentroView }) {
             />
           )}
         </Field>
-        {noDeSistema && renomeado && (
+        {noDeSistema && name.trim() !== noDeSistema.nome_original && (
           <div>
             <Button
               type="button"
