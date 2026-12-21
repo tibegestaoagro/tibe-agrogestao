@@ -2124,7 +2124,7 @@ figura("centros-acoes", "dono", "/emporio/centros-de-custo", [
     (3, "M.B('Novo subcentro')", "o botao Novo subcentro"),
     (4, "[M.B('Editar'), M.B('Mover'), M.B('Classificação')]", "os botoes Editar, Mover e Classificação"),
     (5, "M.B('Inativar')", "o botao Inativar"),
-], estado=estado_centro_escolhido, hd=620, hc=980)
+], estado=estado_centro_escolhido, hd=700, hc=1080)
 
 figura("centros-novo-subcentro", "dono", "/emporio/centros-de-custo", [
     (1, "M.L('Nome')", "o campo Nome"),
