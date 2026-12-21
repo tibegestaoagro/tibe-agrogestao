@@ -75,14 +75,14 @@ const FINALIDADES: Record<string, string> = {
   frete: "o frete cobrado do cliente, que é repassado à transportadora",
   taxas_cartao: "as taxas que o cartão cobra nas vendas",
   antecipacao: "o custo das antecipações de recebíveis do cartão",
-  diferenca_caixa_falta: "a falta apurada no fechamento do caixa",
+  diferenca_caixa_falta: "a falta de dinheiro achada ao contar o caixa (na abertura, na conferência ou no encerramento do turno) ou ao confirmar uma entrega à gerência",
   devolucoes: "as devoluções de vendas",
   tarifas_bancarias: "a tarifa bancária cobrada nas transferências entre contas",
   a_classificar: "a despesa lançada sem centro de custo, até alguém reclassificar",
   vendas: "o valor das vendas",
   acordo: "as parcelas dos acordos de fiado",
-  diferenca_caixa_sobra: "a sobra apurada no fechamento do caixa",
-  receitas_a_classificar: "a receita que o sistema não soube classificar, até alguém classificar",
+  diferenca_caixa_sobra: "a sobra de dinheiro achada ao contar o caixa (na abertura, na conferência ou no encerramento do turno) ou ao confirmar uma entrega à gerência",
+  receitas_a_classificar: "a receita que chegou sem centro de custo na implantação do sistema, até alguém classificar",
   entre_empresas_receber: "o que uma empresa do grupo tem a receber de outra",
   entre_empresas_pagar: "o que uma empresa do grupo tem a pagar a outra",
 };
@@ -166,7 +166,7 @@ check(
 console.log("\n6. motivoSemSubcentroDoSistema");
 const motivo = motivoSemSubcentroDoSistema({ system_key: "taxas_cartao", name: "x" });
 const fin = NOS_DE_SISTEMA_DO_EMPORIO.taxas_cartao.finalidade;
-// O texto não é fixado. Fica vermelho até a tarefa que tira dele a finalidade repetida (a tela já a mostra ao lado).
+// O texto não é fixado: só que existe e que não repete a finalidade (a árvore já a mostra na linha do nó).
 check("existe para nó de sistema e não é vazio", typeof motivo === "string" && motivo.trim().length > 0, String(motivo));
 check("não repete a finalidade do nó", !!motivo && !motivo.includes(fin), String(motivo));
 check("sem system_key dá null", motivoSemSubcentroDoSistema({ system_key: null, name: "x" }) === null);

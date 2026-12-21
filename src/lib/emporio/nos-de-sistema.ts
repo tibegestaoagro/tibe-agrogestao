@@ -19,7 +19,7 @@ export const NOS_DE_SISTEMA_DO_EMPORIO: Record<EmporioCostCenterSystemKey, Dados
   frete: { nome_original: "Frete de entrega", tipo: "despesa", finalidade: "o frete cobrado do cliente, que é repassado à transportadora" },
   taxas_cartao: { nome_original: "Taxas de cartão", tipo: "despesa", finalidade: "as taxas que o cartão cobra nas vendas" },
   antecipacao: { nome_original: "Antecipação de recebíveis", tipo: "despesa", finalidade: "o custo das antecipações de recebíveis do cartão" },
-  diferenca_caixa_falta: { nome_original: "Diferença de caixa (falta)", tipo: "despesa", finalidade: "a falta apurada no fechamento do caixa" },
+  diferenca_caixa_falta: { nome_original: "Diferença de caixa (falta)", tipo: "despesa", finalidade: "a falta de dinheiro achada ao contar o caixa (na abertura, na conferência ou no encerramento do turno) ou ao confirmar uma entrega à gerência" },
   devolucoes: { nome_original: "Devoluções de vendas", tipo: "despesa", finalidade: "as devoluções de vendas" },
   tarifas_bancarias: { nome_original: "Tarifas bancárias", tipo: "despesa", finalidade: "a tarifa bancária cobrada nas transferências entre contas" },
   a_classificar: {
@@ -29,11 +29,11 @@ export const NOS_DE_SISTEMA_DO_EMPORIO: Record<EmporioCostCenterSystemKey, Dados
   },
   vendas: { nome_original: "Vendas", tipo: "receita", finalidade: "o valor das vendas" },
   acordo: { nome_original: "Acordo de fiado", tipo: "receita", finalidade: "as parcelas dos acordos de fiado" },
-  diferenca_caixa_sobra: { nome_original: "Diferença de caixa (sobra)", tipo: "receita", finalidade: "a sobra apurada no fechamento do caixa" },
+  diferenca_caixa_sobra: { nome_original: "Diferença de caixa (sobra)", tipo: "receita", finalidade: "a sobra de dinheiro achada ao contar o caixa (na abertura, na conferência ou no encerramento do turno) ou ao confirmar uma entrega à gerência" },
   receitas_a_classificar: {
     nome_original: "Receitas a classificar",
     tipo: "receita",
-    finalidade: "a receita que o sistema não soube classificar, até alguém classificar",
+    finalidade: "a receita que chegou sem centro de custo na implantação do sistema, até alguém classificar",
   },
   entre_empresas_receber: {
     nome_original: "Entre empresas (a receber)",
