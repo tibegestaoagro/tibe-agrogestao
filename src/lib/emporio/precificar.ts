@@ -5,7 +5,6 @@ import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { precoComDesconto, ratearDescontoNosItens, pctDoDesconto } from "@/lib/emporio/desconto";
 import { conferirAutorizacao, marcaDoPin } from "@/lib/emporio/autorizacao-desconto";
 import { podeAutorizarNaLoja } from "@/lib/emporio/autorizadores";
-import { dinheiro } from "@/lib/emporio/historico";
 import { INCLUDE_PRODUTO, lacradoEfetivo, type Ator, type ProdutoRow } from "@/lib/actions/emporio-catalogo";
 
 /**
@@ -18,7 +17,7 @@ export type VendaItemInput = {
   emporio_product_id: string;
   presentation_id: string;
   quantity: number;
-  /** Só vale igual ou abaixo do preço da linha (desconto à moda antiga); acima, 422. Não vem junto de `discount_pct`. */
+  /** Abaixo do preço da linha vale como desconto (com limite e autorização); acima, como acréscimo, sem desconto (Q520). Não vem junto de `discount_pct`. */
   unit_price?: number | null;
   /** Desconto da linha, em % (0 a 100), sobre o preço da linha. */
   discount_pct?: number | null;
@@ -65,9 +64,18 @@ const numero = (v: unknown): v is number => typeof v === "number" && Number.isFi
  * o balcão cobra e o piso que o orçamento garante. Dentro da validade: o menor
  * entre o orçado (o `unit_price` do orçamento) e o de hoje (o orçado, se hoje não
  * houver preço). Vencido: o de hoje, como numa venda comum (nulo sem preço).
+ * Exceção (Q524): item com acréscimo, cujo orçado ficou acima do `sugerido` gravado
+ * no orçamento, vale pelo orçado dentro da validade, mesmo que o cadastro de hoje
+ * seja menor.
  */
-export function precoQueVale(orcadoCent: number, hojeCent: number | null, vencido: boolean): number | null {
+export function precoQueVale(
+  orcadoCent: number,
+  hojeCent: number | null,
+  vencido: boolean,
+  sugeridoNoOrcamentoCent: number | null = null,
+): number | null {
   if (vencido) return hojeCent;
+  if (sugeridoNoOrcamentoCent !== null && orcadoCent > sugeridoNoOrcamentoCent) return orcadoCent;
   return hojeCent === null ? orcadoCent : Math.min(orcadoCent, hojeCent);
 }
 
@@ -186,7 +194,9 @@ export async function resolverVendedor(
  * validade), o `vale` dele. Sem preço, 422 (Q328; nulo é "sem preço", nunca R$ 0,
  * e R$ 0,00 cadastrado é o brinde, Q334). O desconto entra por `discount_pct` na
  * linha, por `unit_price` abaixo do preço da linha, e por `order_discount_amount`
- * no total (rateado nas linhas, Q329). O % somado é medido contra a referência
+ * no total (rateado nas linhas, Q329). `unit_price` acima do preço da linha é
+ * acréscimo (Q520): a linha fica com ele, a referência segue o piso e o desconto
+ * dela é zero (não compensa o de outra linha, Q523). O % somado é medido contra a referência
  * (`suggested`) e, acima do `max_discount_pct` da loja, passa: a venda original
  * da edição (se o desconto não cresceu), o gestor da loja (fica como quem
  * autorizou), o orçamento faturado que já tinha autorização (se nada ficou abaixo
@@ -286,15 +296,8 @@ export async function precificarItens(
         if (!numero(it.unit_price) || arred2(it.unit_price) < 0 || (arred2(it.unit_price) === 0 && centavos(piso) !== 0)) {
           return fail("VALIDATION_ERROR", `O preço de "${nome}" deve ser maior que zero.`, 422, "items");
         }
+        // Acima do piso é acréscimo (Q520): vale como preço da linha, sem desconto (a referência segue o piso).
         unit_price = arred2(it.unit_price);
-        if (centavos(unit_price) > centavos(piso)) {
-          return fail(
-            "VALIDATION_ERROR",
-            `O preço vem do cadastro: ${nome} (${ap.name}) custa ${dinheiro(piso)} nesta loja. Para vender por menos, dê desconto.`,
-            422,
-            "items",
-          );
-        }
       } else if (temPct && (it.discount_pct as number) > 0) {
         unit_price = precoComDesconto(centavos(piso), it.discount_pct as number) / 100;
       } else {

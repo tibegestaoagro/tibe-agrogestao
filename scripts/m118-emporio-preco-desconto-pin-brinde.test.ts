@@ -284,9 +284,9 @@ async function main() {
     await rodar("preço do cadastro", async () => {
       console.log("1. O preço vem do cadastro (Q327, Q328)");
       const acima = await vender(A, A.tok.vend, [{ q: "quilo", qty: 1, unit_price: 11 }], 11);
-      check("venda com preço acima do cadastro (11 contra 10): 422 items 'O preço vem do cadastro'", erro(acima, 422, "items") && msg(acima).includes("O preço vem do cadastro"), `${acima.status} ${sobra(acima)}`);
+      check("venda com preço acima do cadastro (11 contra 10) vira acréscimo (Q520): 201, grava 11 com referência 10", acima.status === 201 && acima.corpo?.data?.items?.[0]?.unit_price === 11 && acima.corpo?.data?.items?.[0]?.suggested_price === 10, `${acima.status} ${sobra(acima)}`);
       const acimaOwner = await vender(A, A.tok.owner, [{ q: "quilo", qty: 1, unit_price: 11 }], 11);
-      check("nem o dono digita preço acima do cadastro", erro(acimaOwner, 422, "items") && msg(acimaOwner).includes("O preço vem do cadastro"), `${acimaOwner.status} ${sobra(acimaOwner)}`);
+      check("o dono também sobe o preço", acimaOwner.status === 201, `${acimaOwner.status} ${sobra(acimaOwner)}`);
       const igual = await vender(A, A.tok.vend, [{ q: "quilo", qty: 1, unit_price: 10 }], 10);
       check("preço igual ao cadastrado passa (201)", igual.status === 201, `${igual.status} ${sobra(igual)}`);
       check("e grava 10 na linha", igual.corpo?.data?.items?.[0]?.unit_price === 10, j(igual.corpo?.data?.items?.[0]));
@@ -297,7 +297,7 @@ async function main() {
       check("preço digitado não salva a apresentação sem preço (dono): continua 422 'Cadastre o preço'", erro(semPrecoDigitado, 422, "items") && msg(semPrecoDigitado).includes("Cadastre o preço"), `${semPrecoDigitado.status} ${sobra(semPrecoDigitado)}`);
 
       const oAcima = await orcar(A, A.tok.vend, [{ q: "quilo", qty: 1, unit_price: 11 }]);
-      check("orçamento com preço acima: 422 items 'O preço vem do cadastro'", erro(oAcima, 422, "items") && msg(oAcima).includes("O preço vem do cadastro"), `${oAcima.status} ${sobra(oAcima)}`);
+      check("orçamento com preço acima vira acréscimo: 201", oAcima.status === 201, `${oAcima.status} ${sobra(oAcima)}`);
       const oSem = await orcar(A, A.tok.vend, [{ q: "saco", qty: 1 }]);
       check("orçamento sem preço na loja: 422 items 'Cadastre o preço'", erro(oSem, 422, "items") && msg(oSem).includes("Cadastre o preço"), `${oSem.status} ${sobra(oSem)}`);
       const oIgual = await orcar(A, A.tok.vend, [{ q: "quilo", qty: 1, unit_price: 10 }]);
@@ -313,7 +313,7 @@ async function main() {
           venda: { customer_id: A.cli.id, items: itens(A, ls), payments: [] },
         }, String(base.corpo?.data?.id));
       const tAcima = await trocar([{ q: "quilo", qty: 1, unit_price: 11 }]);
-      check("troca com preço acima: 422 'O preço vem do cadastro'", tAcima.status === 422 && msg(tAcima).includes("O preço vem do cadastro"), `${tAcima.status} ${sobra(tAcima)}`);
+      check("troca com preço acima não é mais recusada pelo preço", !msg(tAcima).includes("O preço vem do cadastro"), `${tAcima.status} ${sobra(tAcima)}`);
       const tSem = await trocar([{ q: "saco", qty: 1 }]);
       check("troca sem preço na loja: 422 'Cadastre o preço'", tSem.status === 422 && msg(tSem).includes("Cadastre o preço"), `${tSem.status} ${sobra(tSem)}`);
       const tIgual = await trocar([{ q: "quilo", qty: 1, unit_price: 10 }]);
@@ -582,11 +582,11 @@ async function main() {
       try {
         await baixar(8);
         const corpo = (ls: Linha[], pagar: number) => ({ operation_key: chave("ed"), customer_id: A.cli.id, items: itens(A, ls), payments: din(pagar) });
-        const nova = await chamar(A.tok.owner, R.replace, "POST", `emporio/sales/${s.corpo?.data?.id}/replace`, corpo([{ q: "quilo", qty: 5, unit_price: 10 }, { q: "sal", qty: 1, unit_price: 9 }], 59), String(s.corpo?.data?.id));
-        check("controle: linha NOVA com preço acima do cadastro (sal a 9, cadastro 7) segue recusada: 422 'O preço vem do cadastro'", erro(nova, 422, "items") && msg(nova).includes("O preço vem do cadastro"), `${nova.status} ${sobra(nova)}`);
         const mesma = await chamar(A.tok.owner, R.replace, "POST", `emporio/sales/${s.corpo?.data?.id}/replace`, corpo([{ q: "quilo", qty: 6, unit_price: 10 }], 60), String(s.corpo?.data?.id));
         check("a linha com o mesmo preço da venda original (10, cadastro agora 8) passa na edição, com outra quantidade", ok(mesma), `${mesma.status} ${sobra(mesma)}`);
         check("e a nova venda guarda o preço 10 e o total 60", perto(mesma.corpo?.data?.items?.[0]?.unit_price, 10) && perto(mesma.corpo?.data?.net_amount, 60), j(mesma.corpo?.data?.items?.[0]));
+        const nova = await chamar(A.tok.owner, R.replace, "POST", `emporio/sales/${mesma.corpo?.data?.id}/replace`, corpo([{ q: "quilo", qty: 6, unit_price: 10 }, { q: "sal", qty: 1, unit_price: 9 }], 69), String(mesma.corpo?.data?.id));
+        check("controle: linha NOVA com preço acima do cadastro (sal a 9, cadastro 7) é acréscimo e passa na edição (Q520)", ok(nova), `${nova.status} ${sobra(nova)}`);
       } finally {
         await baixar(10);
       }

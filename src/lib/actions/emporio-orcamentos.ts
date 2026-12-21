@@ -237,7 +237,7 @@ async function montarOrcamentos(db: TenantPrismaClient, linhas: OrcamentoRow[]):
       const hojePreco = precoHoje.get(`${q.establishment_id}|${i.presentation_id}`) ?? null;
       const hojeCent = hojePreco === null ? null : centavos(hojePreco);
       const sugerido = decToNum(i.suggested_price);
-      const vale = precoQueVale(centavos(orcado), hojeCent, vencido);
+      const vale = precoQueVale(centavos(orcado), hojeCent, vencido, sugerido === null ? null : centavos(sugerido));
       const precoQueValeHoje = vale === null ? null : vale / 100;
       const referencia = precoDeReferencia(centavos(orcado), sugerido === null ? null : centavos(sugerido), hojeCent, vencido);
       const saldo = saldoDe(q.establishment_id, i.emporio_product.product_id);

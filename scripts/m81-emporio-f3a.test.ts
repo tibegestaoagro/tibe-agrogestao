@@ -432,9 +432,9 @@ async function comBanco() {
     check("ADMIN com 20%: passa e se grava como autorizador", rDa.ok && (await db.emporioSale.findUnique({ where: { id: await saleId(rDa) } }))?.discount_authorized_by_user_id === admin.id, j(rDa));
     const nV7 = await nVendas();
     const rAcimaP = await vender(op, [item(Fa, "Quilo", 1, 36)], [dinheiro(36)]);
-    check("preço ACIMA do cadastrado: 422 items, 'O preço vem do cadastro' (Q327)", recusa(rAcimaP, "VALIDATION_ERROR", 422, "items") && !rAcimaP.ok && String(rAcimaP.message).startsWith("O preço vem do cadastro"), j(rAcimaP));
-    check("a recusa do preço acima não gravou venda", (await nVendas()) === nV7);
-    check("preço acima num item, mesmo com outro abaixo (sal a 14, farinha a 60): 422 VALIDATION_ERROR (o acima é recusado antes do limite)", recusa(await vender(op, [item(Sal, "Quilo", 1, 14), item(Fa, "Quilo", 1, 60)], [dinheiro(74)]), "VALIDATION_ERROR", 422, "items"));
+    check("preço ACIMA do cadastrado vira acréscimo (Q520): a venda sai, sem desconto", rAcimaP.ok && (await nVendas()) === nV7 + 1, j(rAcimaP));
+    const rAcSal = await vender(op, [item(Sal, "Quilo", 1, 14), item(Fa, "Quilo", 1, 60)], [dinheiro(74)]);
+    check("acréscimo não compensa desconto (Q523): sal a 14 (30%) com farinha a 60 acima: 403 DISCOUNT_ABOVE_LIMIT", recusa(rAcSal, "DISCOUNT_ABOVE_LIMIT", 403, "items"), j(rAcSal));
     check("só abaixo, além do limite (sal a 14 = 30% de desconto, farinha a 30): 403 DISCOUNT_ABOVE_LIMIT", recusa(await vender(op, [item(Sal, "Quilo", 1, 14), item(Fa, "Quilo", 1)], [dinheiro(44)]), "DISCOUNT_ABOVE_LIMIT", 403, "items"));
     check("o preço cadastrado não mudou depois das vendas", perto(n((await db.presentationPrice.findFirst({ where: { establishment_id: L1.id, presentation_id: Sal.p["Quilo"] } }))?.price), 20));
     const rNoPreco = await vender(op, [item(Fa, "Quilo", 1)], [dinheiro(30)]);

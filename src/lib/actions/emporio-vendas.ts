@@ -1084,7 +1084,7 @@ async function orcamentoAFaturar(
     const sugerida = decToNum(i.suggested_price);
     const hoje = precoHoje.get(i.presentation_id) ?? null;
     // Dentro da validade nenhuma das duas é nula: sem preço hoje, valem as do orçamento.
-    const vale = precoQueVale(orcadoCent, hoje, false) as number;
+    const vale = precoQueVale(orcadoCent, hoje, false, sugerida === null ? null : centavos(sugerida)) as number;
     const referencia = precoDeReferencia(orcadoCent, sugerida === null ? null : centavos(sugerida), hoje, false) as number;
     const ja = linhas.get(i.presentation_id);
     linhas.set(
