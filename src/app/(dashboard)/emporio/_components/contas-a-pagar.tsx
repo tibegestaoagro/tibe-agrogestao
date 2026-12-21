@@ -14,7 +14,7 @@ import {
 import { reaisBr } from "@/lib/numero-br";
 import type { ContaAPagarView } from "@/lib/actions/emporio-despesas";
 import { agruparContas } from "@/lib/emporio/dinheiro-telas";
-import { agruparPorLoja } from "@/lib/emporio/contas-por-loja";
+import { agruparPorLoja, LIMITE_PADRAO_DE_CONTAS_A_PAGAR } from "@/lib/emporio/contas-por-loja";
 import { NomeDoFornecedor } from "./amarras";
 import { CorrigirContaForm } from "./corrigir-conta-form";
 import type { CaixaDaLoja } from "./caixas-da-loja";
@@ -51,9 +51,12 @@ export function ContasAPagar({
   podeTransportadora = false,
   cheques = [],
   porLoja = false,
+  cortada = false,
 }: {
   /** Q525: com "Loja: Todas" a lista vem em blocos por loja, cada um com o subtotal, e o total geral no fim. */
   porLoja?: boolean;
+  /** A action devolveu o limite padrão de contas: pode haver mais, e o total geral não é o devido. */
+  cortada?: boolean;
   /** Informar a transportadora do frete é da ação `conta` (Dono e Gerente geral): o servidor confere de novo. */
   podeTransportadora?: boolean;
   /** Os cheques completos da carteira, para o repasse ao fornecedor. */
@@ -290,6 +293,11 @@ export function ContasAPagar({
           )}
         </TableBody>
       </Table>
+      {cortada && (
+        <p role="status" className="mt-3 text-sm text-atencao-tinta" data-lista-cortada>
+          Atenção: a lista foi cortada no limite de {LIMITE_PADRAO_DE_CONTAS_A_PAGAR} contas e pode haver mais, então o total não é o devido. Filtre por loja ou por subcentro para ver o resto.
+        </p>
+      )}
     </div>
   );
 }

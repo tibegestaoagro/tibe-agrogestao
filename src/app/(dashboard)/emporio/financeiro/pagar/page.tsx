@@ -17,6 +17,7 @@ import {
   resumoDoAPagarAction,
 } from "@/lib/actions/emporio-despesas";
 import { reaisBr } from "@/lib/numero-br";
+import { LIMITE_PADRAO_DE_CONTAS_A_PAGAR } from "@/lib/emporio/contas-por-loja";
 import { NA_CARTEIRA } from "@/lib/emporio/cheque";
 import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { hojeEmBrasilia as hojeDeBrasilia } from "@/lib/emporio/cartao";
@@ -375,6 +376,7 @@ export default async function FinanceiroPagarPage({
         <ContasAPagar
           contas={contas}
           porLoja={loja === ""}
+          cortada={todasAsContas.length >= LIMITE_PADRAO_DE_CONTAS_A_PAGAR}
           origens={origens}
           hoje={hojeIso}
           caixas={caixasDaLoja}

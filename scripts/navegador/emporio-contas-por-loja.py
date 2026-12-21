@@ -157,6 +157,8 @@ confere("bloco Beta: 2 contas e subtotal R$ 250,00", "2 contas" in hb and "R$ 25
 tg = next((l for l in L if l.startswith("Total geral")), "")
 confere("Total geral: 4 contas, R$ 450,00 (200 + 250)", "4 contas" in tg and "R$ 450,00" in tg, tg)
 confere("o Total geral e a ultima linha", bool(L) and L[-1].startswith("Total geral"), L[-1:] if L else L)
+# O aviso de lista cortada so aparece quando a action devolve o limite padrao (200): aqui sao poucas contas.
+confere("a lista curta nao avisa corte", not js("!!document.querySelector('[data-lista-cortada]')"))
 i_alfa = next((i for i, l in enumerate(L) if l.startswith("CL Alfa ·")), -1)
 i_beta = next((i for i, l in enumerate(L) if l.startswith("CL Beta ·")), -1)
 dentro_alfa = L[i_alfa + 1:i_beta] if i_alfa >= 0 and i_beta > i_alfa else []
