@@ -116,11 +116,13 @@ console.log("3. lerEstrutura");
   const inf = xml.match(/<infNFe[\s\S]*<\/infNFe>/)![0];
   check("dois infNFe dá NFE_SEM_PROTOCOLO", codigo(lerEstrutura(xml.replace("</NFe>", `${inf}</NFe>`))) === "NFE_SEM_PROTOCOLO");
   check("sem protNFe dá NFE_SEM_PROTOCOLO", codigo(lerEstrutura(xml.replace(/<protNFe[\s\S]*<\/protNFe>/, ""))) === "NFE_SEM_PROTOCOLO");
-  check("sem Signature dá NFE_SEM_PROTOCOLO", codigo(lerEstrutura(xml.replace(/<Signature[\s\S]*<\/Signature>/, ""))) === "NFE_SEM_PROTOCOLO");
+  const semSig = lerEstrutura(xml.replace(/<Signature[\s\S]*<\/Signature>/, ""));
+  check("sem Signature (com protNFe) dá NFE_SEM_ASSINATURA, 422, campo file", !semSig.ok && semSig.code === "NFE_SEM_ASSINATURA" && semSig.status === 422 && semSig.field === "file", codigo(semSig));
+  check("sem Signature e sem protNFe dá NFE_SEM_PROTOCOLO (a falta de protocolo vence)", codigo(lerEstrutura(xml.replace(/<Signature[\s\S]*<\/Signature>/, "").replace(/<protNFe[\s\S]*<\/protNFe>/, ""))) === "NFE_SEM_PROTOCOLO");
   check("nota íntegra é lida", lerEstrutura(xml).ok);
   const sig = xml.match(/<Signature[\s\S]*<\/Signature>/)![0];
   check("Signature também dentro de protNFe passa", lerEstrutura(xml.replace("</protNFe>", `${sig}</protNFe>`)).ok);
-  check("dois Signature filhos de NFe dá NFE_SEM_PROTOCOLO", codigo(lerEstrutura(xml.replace("</NFe>", `${sig}</NFe>`))) === "NFE_SEM_PROTOCOLO");
+  check("dois Signature filhos de NFe continua NFE_SEM_PROTOCOLO", codigo(lerEstrutura(xml.replace("</NFe>", `${sig}</NFe>`))) === "NFE_SEM_PROTOCOLO");
 }
 
 // 4. leitura completa

@@ -83,6 +83,8 @@ export type OpcoesNfe = {
   /** sobrescritas para provar recusas */
   digVal?: string;
   chNFeProtocolo?: string;
+  /** `ide/natOp` (natureza da operação); ausente = o elemento não existe */
+  natOp?: string;
 };
 
 const NS = "http://www.portalfiscal.inf.br/nfe";
@@ -141,7 +143,7 @@ export function montarNfeXml(op: OpcoesNfe): { xml: string; chave: string } {
 
   const infNFe =
     `<infNFe Id="NFe${chave}" versao="4.00">` +
-    `<ide><cUF>35</cUF><cNF>${cNF}</cNF><mod>${mod}</mod><serie>${serie}</serie><nNF>${numero}</nNF><dhEmi>${dhEmi}</dhEmi>` +
+    `<ide><cUF>35</cUF><cNF>${cNF}</cNF>${opt("natOp", op.natOp)}<mod>${mod}</mod><serie>${serie}</serie><nNF>${numero}</nNF><dhEmi>${dhEmi}</dhEmi>` +
     `<tpEmis>${tpEmis}</tpEmis><cDV>${cDV}</cDV><tpAmb>${op.tpAmb ?? "1"}</tpAmb></ide>` +
     `<emit>${emitDoc}<xNome>${op.emitente.nome}</xNome>` +
     `<enderEmit>${opt("xLgr", e.logradouro)}${opt("nro", e.numero)}${opt("xCpl", e.complemento)}${opt("xBairro", e.bairro)}${opt("xMun", e.cidade)}${opt("UF", e.uf)}${opt("CEP", e.cep)}</enderEmit>` +
@@ -164,6 +166,25 @@ export function montarNfeXml(op: OpcoesNfe): { xml: string; chave: string } {
   const xml =
     `<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="${NS}" versao="4.00"><NFe>${infNFe}${signature}</NFe>${prot}</nfeProc>`;
   return { xml: op.assinar ? op.assinar(xml) : xml, chave };
+}
+
+/**
+ * XML INVENTADO com a forma do arquivo remontado por site de consulta (sem `Signature`):
+ * `protNFe` ANTES de `NFe`; `infNFe` sem os atributos `Id` e `versao` (viram elementos filhos);
+ * `avulsa` e `infAdic` antes dos `det`; `det` sem o atributo `nItem` (vira elemento);
+ * `emit` com `CRT`; `protNFe` sem `digVal`. Parte de `montarNfeXml`, então a chave, os itens e os
+ * totais seguem as mesmas opções (`assinar` é ignorado: não há o que assinar).
+ */
+export function montarNfeRemontadaXml(op: OpcoesNfe): { xml: string; chave: string } {
+  const { xml: base, chave } = montarNfeXml({ ...op, assinar: undefined });
+  const inf = /<infNFe Id="NFe\d{44}" versao="4.00">([\s\S]*)<\/infNFe>/.exec(base)![1];
+  const dets = /<det [\s\S]*<\/det>/.exec(inf)![0].replace(/<det nItem="(\d+)">/g, "<det><nItem>$1</nItem>");
+  const semDets = inf.replace(/<det [\s\S]*<\/det>/, "").replace("</dest>", `</dest><avulsa><xOrgao>Orgao Ficticio</xOrgao></avulsa><infAdic><infCpl>Informacao inventada</infCpl></infAdic>${dets}`);
+  const comCrt = semDets.replace("</emit>", "<CRT>4</CRT></emit>");
+  const infNFe = `<infNFe><Id>NFe${chave}</Id><versao>4.00</versao>${comCrt}</infNFe>`;
+  const protNFe = /<protNFe[\s\S]*<\/protNFe>/.exec(base)![0].replace(/<digVal>[^<]*<\/digVal>/, "");
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="${NS}" versao="4.00">${protNFe}<NFe>${infNFe}</NFe></nfeProc>`;
+  return { xml, chave };
 }
 
 // ---------------------------------------------------------------------------

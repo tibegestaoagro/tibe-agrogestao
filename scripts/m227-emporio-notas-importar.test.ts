@@ -248,7 +248,67 @@ async function main() {
     // ------------------------------------------------------------------ 5
     console.log("\n5. CNPJ de destino");
     const rOutro = await importar(tk.dono, nota(1005, { destinatario: { cnpj: cnpjDeTeste("33221100") } }));
-    check("CNPJ que não é de empresa da conta: 422 NFE_OUTRO_CNPJ com o CNPJ formatado", erroDe(rOutro, 422, "NFE_OUTRO_CNPJ", "file") && rOutro.corpo.error.message === `Esta nota é para o CNPJ ${formatarDocumento(cnpjDeTeste("33221100"))}, que não é de nenhuma empresa desta conta.`, j(rOutro.corpo));
+    const fmt = (d: string) => formatarDocumento(d);
+    const CNPJ_ERRADO = cnpjDeTeste("33221100");
+    const FIM_COM_EMPRESAS = "Se o CNPJ de alguma estiver errado, corrija em Configurações > Empresas.";
+    check(
+      "CNPJ que não é de empresa da conta: 422 NFE_OUTRO_CNPJ com o CNPJ formatado e a lista das empresas da conta (só as não arquivadas)",
+      erroDe(rOutro, 422, "NFE_OUTRO_CNPJ", "file") &&
+        rOutro.corpo.error.message === `Esta nota é para o CNPJ ${fmt(CNPJ_ERRADO)}, que não é de nenhuma empresa desta conta. Empresas da conta: ${empresa.name} (${fmt(DEST)}). ${FIM_COM_EMPRESAS}`,
+      j(rOutro.corpo),
+    );
+    check(
+      "details.empresas: nome e CNPJ sem máscara da empresa do cenário; a arquivada fica fora",
+      j(rOutro.corpo.error?.details?.empresas) === j([{ nome: empresa.name, documento: DEST }]) && !j(rOutro.corpo).includes(empresaArq.name),
+      j(rOutro.corpo.error?.details),
+    );
+    // Conta com empresa sem CNPJ, e outra com CNPJ, fora de ordem de criação: a lista sai em ordem alfabética
+    const tD = await mkTenant("D");
+    const empD2 = await prisma.emporioCompany.create({ data: { tenant_id: tD.id, name: "Zeta M227 sem CNPJ", document: null } });
+    const empD1 = await prisma.emporioCompany.create({ data: { tenant_id: tD.id, name: "Alfa M227", document: OUTRO_DEST } });
+    await prisma.emporioCompany.create({ data: { tenant_id: tD.id, name: "Beta M227 arquivada", document: cnpjDeTeste("44332211"), archived_at: new Date() } });
+    await runSerializableTenantTransaction(prismaForTenant(tD.id) as Dado, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+    const donoD = await mkUser(tD.id, "donod");
+    const rEmpSemCnpj = await importar(await token(donoD.email), nota(1010, { destinatario: { cnpj: CNPJ_ERRADO } }));
+    check(
+      "empresa sem CNPJ cadastrado entra na lista como '(sem CNPJ)', em ordem alfabética de nome",
+      erroDe(rEmpSemCnpj, 422, "NFE_OUTRO_CNPJ", "file") &&
+        rEmpSemCnpj.corpo.error.message === `Esta nota é para o CNPJ ${fmt(CNPJ_ERRADO)}, que não é de nenhuma empresa desta conta. Empresas da conta: ${empD1.name} (${fmt(OUTRO_DEST)}), ${empD2.name} (sem CNPJ). ${FIM_COM_EMPRESAS}`,
+      j(rEmpSemCnpj.corpo),
+    );
+    check(
+      "details.empresas: documento null para a sem CNPJ, 14 caracteres para a outra",
+      j(rEmpSemCnpj.corpo.error?.details?.empresas) === j([{ nome: empD1.name, documento: OUTRO_DEST }, { nome: empD2.name, documento: null }]) && OUTRO_DEST.length === 14,
+      j(rEmpSemCnpj.corpo.error?.details),
+    );
+    // Conta sem empresa nenhuma
+    // (sem garantirEstruturaDoEmporio: ele cria uma empresa-padrão quando a conta não tem nenhuma)
+    const tE = await mkTenant("E");
+    const donoE = await mkUser(tE.id, "donoe");
+    const rSemEmpresa = await importar(await token(donoE.email), nota(1011, { destinatario: { cnpj: CNPJ_ERRADO } }));
+    check(
+      "conta sem empresa: a mensagem manda cadastrar em Configurações > Empresas, e a lista é vazia",
+      erroDe(rSemEmpresa, 422, "NFE_OUTRO_CNPJ", "file") &&
+        rSemEmpresa.corpo.error.message === `Esta nota é para o CNPJ ${fmt(CNPJ_ERRADO)}, que não é de nenhuma empresa desta conta. A conta ainda não tem empresa cadastrada: cadastre em Configurações > Empresas.` &&
+        j(rSemEmpresa.corpo.error?.details?.empresas) === "[]",
+      j(rSemEmpresa.corpo),
+    );
+    // Conta com 10 empresas: o texto cita 8, o details leva as 10
+    const tF = await mkTenant("F");
+    for (let i = 1; i <= 10; i++) await prisma.emporioCompany.create({ data: { tenant_id: tF.id, name: `Emp ${String(i).padStart(2, "0")} M227`, document: cnpjDeTeste(`1000${String(i).padStart(4, "0")}`) } });
+    await runSerializableTenantTransaction(prismaForTenant(tF.id) as Dado, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+    const donoF = await mkUser(tF.id, "donof");
+    const rMuitas = await importar(await token(donoF.email), nota(1012, { destinatario: { cnpj: CNPJ_ERRADO } }));
+    const msgMuitas: string = rMuitas.corpo.error?.message ?? "";
+    check(
+      "10 empresas: o texto cita as 8 primeiras e 'e mais 2'; o details leva as 10 em ordem",
+      erroDe(rMuitas, 422, "NFE_OUTRO_CNPJ", "file") &&
+        msgMuitas.includes("Emp 01 M227") && msgMuitas.includes("Emp 08 M227") && !msgMuitas.includes("Emp 09 M227") && !msgMuitas.includes("Emp 10 M227") && msgMuitas.includes(" e mais 2") &&
+        Array.isArray(rMuitas.corpo.error?.details?.empresas) && rMuitas.corpo.error.details.empresas.length === 10 && rMuitas.corpo.error.details.empresas[9].nome === "Emp 10 M227",
+      j(rMuitas.corpo).slice(0, 500),
+    );
+    // Isolamento: a lista nunca traz empresa de outra conta
+    check("a lista da conta A não traz empresa das contas D, E e F", !j(rOutro.corpo).includes("M227 sem CNPJ") && !j(rOutro.corpo).includes("Alfa M227") && !j(rOutro.corpo).includes("Emp 01"));
     const rEmpArq = await importar(tk.dono, nota(1006, { destinatario: { cnpj: OUTRO_DEST } }));
     check("empresa arquivada: 422 NFE_EMPRESA_ARQUIVADA com o nome", erroDe(rEmpArq, 422, "NFE_EMPRESA_ARQUIVADA", "file") && rEmpArq.corpo.error.message === `Esta nota é para a empresa ${empresaArq.name}, que está arquivada.`, j(rEmpArq.corpo));
     check("nenhuma das duas gravou nota", (await P.emporioReceivedInvoice.count({ where: { tenant_id: t.id, number: { in: [1005, 1006] } } })) === 0);
