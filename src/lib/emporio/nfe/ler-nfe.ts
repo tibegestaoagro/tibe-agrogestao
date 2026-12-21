@@ -35,7 +35,27 @@ export type ItemLido = {
   em_total: boolean;
 };
 
+/** Quem paga o frete (`transp/modFrete`). Declarado aqui porque o leitor é puro: espelha o enum do banco. */
+export type FretePorConta =
+  | "emitente"
+  | "destinatario"
+  | "terceiros"
+  | "proprio_emitente"
+  | "proprio_destinatario"
+  | "sem_frete";
+
+export type TransportadoraLida = {
+  nome: string | null;
+  documento: string | null;
+  frete: FretePorConta | null;
+};
+
 export type NfeLida = {
+  /** `ide/natOp`, até 60 caracteres */
+  natureza_operacao: string | null;
+  transportadora: TransportadoraLida;
+  /** `infAdic/infAdFisco` e `infAdic/infCpl`, nessa ordem, unidos por quebra de linha, até 5000 */
+  informacoes_complementares: string | null;
   chave: string;
   numero: number;
   serie: number;
@@ -115,6 +135,7 @@ const semAssinatura = () =>
     "Este arquivo não é o XML original do fornecedor: falta a assinatura da nota, o que acontece quando o XML é remontado por um site de consulta. Peça ao fornecedor o arquivo XML que ele enviou.",
     422,
     "file",
+    { pode_aceitar: true },
   );
 
 export type Estrutura = { doc: Document; infNFe: Element; signature: Element; protNFe: Element };
@@ -256,11 +277,51 @@ function dataHora(s: string, tag: string): Date {
 
 const ou = (t: string | null, max: number): string | null => (t === null ? null : t.slice(0, max));
 
+const FRETE_POR_CODIGO: Record<string, FretePorConta> = {
+  "0": "emitente",
+  "1": "destinatario",
+  "2": "terceiros",
+  "3": "proprio_emitente",
+  "4": "proprio_destinatario",
+  "9": "sem_frete",
+};
+
+/** Transportadora e informações complementares (Q519): nada aqui recusa a nota, o que não serve vira null. */
+function lerTransporte(infNFe: Element): { transportadora: TransportadoraLida; informacoes_complementares: string | null } {
+  const transp = filho(infNFe, "transp");
+  const transporta = filho(transp, "transporta");
+  const codigo = texto(transp, "modFrete");
+  const cnpjT = texto(transporta, "CNPJ");
+  const cpfT = texto(transporta, "CPF");
+  let documento: string | null = null;
+  if (cnpjT !== null && cpfT === null) {
+    const d = normalizarCnpj(cnpjT);
+    documento = cnpjValido(d) ? d : null;
+  } else if (cpfT !== null && cnpjT === null) {
+    const d = cpfT.replace(/\D/g, "");
+    documento = cpfValido(d) ? d : null;
+  }
+  const infAdic = filho(infNFe, "infAdic");
+  const partes = [texto(infAdic, "infAdFisco"), texto(infAdic, "infCpl")].filter((t): t is string => t !== null);
+  return {
+    transportadora: {
+      nome: ou(texto(transporta, "xNome"), 60),
+      documento,
+      frete: codigo === null ? null : (FRETE_POR_CODIGO[codigo] ?? null),
+    },
+    informacoes_complementares: partes.length === 0 ? null : partes.join("\n").slice(0, 5000),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Extração
 // ---------------------------------------------------------------------------
 
-export function extrairNfe(infNFe: Element, protNFe: Element, digestDaAssinatura: string): ActionResult<NfeLida> {
+/**
+ * `digestDaAssinatura` nulo é o modo sem assinatura: `Id` e `nItem` podem vir como elemento e o `digVal`
+ * não é comparado. Todo o resto (chave, protocolo, status, ambiente, modelo) segue exigido.
+ */
+export function extrairNfe(infNFe: Element, protNFe: Element, digestDaAssinatura: string | null): ActionResult<NfeLida> {
   const valorRuim = (e: ValorInvalido) =>
     fail(
       "NFE_VALOR",
@@ -276,7 +337,8 @@ export function extrairNfe(infNFe: Element, protNFe: Element, digestDaAssinatura
   }
 }
 
-function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string): ActionResult<NfeLida> {
+function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string | null): ActionResult<NfeLida> {
+  const semAssinar = digestDaAssinatura === null;
   const ide = filho(infNFe, "ide");
   const emit = filho(infNFe, "emit");
   const infProt = filho(protNFe, "infProt");
@@ -299,7 +361,8 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
     return fail("NFE_NAO_AUTORIZADA", "Esta nota não tem a autorização da Receita.", 422, "file");
   }
 
-  const id = infNFe.getAttribute("Id") ?? "";
+  const idAtributo = infNFe.getAttribute("Id") ?? "";
+  const id = idAtributo !== "" || !semAssinar ? idAtributo : (texto(infNFe, "Id") ?? "");
   const erroChave = () => fail("NFE_CHAVE", "A chave de acesso da nota não confere com os dados dela.", 422, "file");
   // Sem o prefixo "NFe" o Id nem é uma chave: é problema da chave, não do protocolo.
   if (!id.startsWith("NFe")) return erroChave();
@@ -307,9 +370,8 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
 
   const outraProtocolo = () => fail("NFE_PROTOCOLO_OUTRA", "O protocolo da Receita neste arquivo não é desta nota.", 422, "file");
   const digVal = texto(infProt, "digVal");
-  if (texto(infProt, "chNFe") !== chave || digVal === null || digVal !== digestDaAssinatura.trim()) {
-    return outraProtocolo();
-  }
+  if (texto(infProt, "chNFe") !== chave) return outraProtocolo();
+  if (!semAssinar && (digVal === null || digVal !== digestDaAssinatura.trim())) return outraProtocolo();
 
   if (!chaveValida(chave)) return erroChave();
 
@@ -323,10 +385,20 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
   const p = partesDaChave(chave);
   // Emitente CPF: a chave leva o CPF nas posições do CNPJ, completado com zeros à esquerda.
   const documento = cnpjBruto !== null ? normalizarCnpj(cnpjBruto) : (cpfBruto as string).replace(/\D/g, "");
+  // Nota avulsa (séries 890 a 899, emitida pelo fisco, com o grupo <avulsa>): a chave leva o
+  // CNPJ do órgão que emitiu (avulsa/CNPJ), e não o do emitente. Vale nos dois modos.
+  const serieNum = Number(serieTxt);
+  const avulsaCnpj = texto(filho(infNFe, "avulsa"), "CNPJ");
+  const documentoDaChave =
+    serieNum >= 890 && serieNum <= 899 && avulsaCnpj !== null
+      ? normalizarCnpj(avulsaCnpj)
+      : cnpjBruto !== null
+        ? documento
+        : documento.padStart(14, "0");
   const confere =
     p.cUF === exigir(ide, "cUF") &&
     p.aamm === `${dhEmiTxt.slice(2, 4)}${dhEmiTxt.slice(5, 7)}` &&
-    p.cnpj === (cnpjBruto !== null ? documento : documento.padStart(14, "0")) &&
+    p.cnpj === documentoDaChave &&
     p.modelo === mod &&
     Number(p.serie) === Number(serieTxt) &&
     Number(p.numero) === Number(nNF) &&
@@ -350,7 +422,8 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
 
   // Itens
   const itens: ItemLido[] = filhos(infNFe, "det").map((det) => {
-    const numTxt = det.getAttribute("nItem") ?? "";
+    const numAtributo = det.getAttribute("nItem") ?? "";
+    const numTxt = numAtributo !== "" || !semAssinar ? numAtributo : (texto(det, "nItem") ?? "");
     if (!/^\d{1,3}$/.test(numTxt) || Number(numTxt) < 1) throw new ValorInvalido("nItem");
     const n = Number(numTxt);
     const prod = filho(det, "prod");
@@ -413,13 +486,15 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
   });
 
   return ok({
+    natureza_operacao: ou(texto(ide, "natOp"), 60),
+    ...lerTransporte(infNFe),
     chave,
     numero: Number(nNF),
     serie: Number(serieTxt),
     emitida_em,
     autorizada_em,
     protocolo,
-    digest: digVal,
+    digest: digVal ?? "",
     emitente: {
       documento,
       tipo: cnpjBruto !== null ? "cnpj" : "cpf",
@@ -447,19 +522,35 @@ function extrair(infNFe: Element, protNFe: Element, digestDaAssinatura: string):
 // ---------------------------------------------------------------------------
 
 export type NfeAssinada = NfeLida & {
-  certificado_emissor: string;
-  /** false quando a cadeia não fecha na ICP-Brasil e o aceite foi dado */
+  /** nulo quando a nota veio sem assinatura */
+  certificado_emissor: string | null;
+  /** false quando a cadeia não fecha na ICP-Brasil e o aceite foi dado, e sempre false sem assinatura */
   assinatura_oficial: boolean;
+  origem: "xml_assinado" | "xml_sem_assinatura";
 };
+
+/** Caminho do XML remontado (sem `Signature`): só com o aceite explícito, e o protocolo continua exigido. */
+function lerSemAssinatura(xml: string): ActionResult<NfeAssinada> {
+  const base = lerEstruturaBase(xml);
+  if (!base.ok) return base;
+  const { infNFe, protNFe, signatures } = base.data;
+  if (signatures.length > 0) return semProtocolo();
+  const nota = extrairNfe(infNFe, protNFe, null);
+  if (!nota.ok) return nota;
+  return ok({ ...nota.data, certificado_emissor: null, assinatura_oficial: false, origem: "xml_sem_assinatura" });
+}
 
 export function lerNfe(
   input: { file_name: string; content: string },
-  opcoes: { aceitarAssinaturaNaoOficial?: boolean } = {},
+  opcoes: { aceitarAssinaturaNaoOficial?: boolean; aceitarSemAssinatura?: boolean } = {},
 ): ActionResult<NfeAssinada> {
   const forma = conferirForma(input);
   if (!forma.ok) return forma;
   const est = lerEstrutura(forma.data);
-  if (!est.ok) return est;
+  if (!est.ok) {
+    if (est.code === "NFE_SEM_ASSINATURA" && opcoes.aceitarSemAssinatura === true) return lerSemAssinatura(forma.data);
+    return est;
+  }
   const { infNFe, signature, protNFe } = est.data;
 
   const ass = conferirAssinatura(forma.data, signature, infNFe.getAttribute("Id") ?? "");
@@ -487,5 +578,10 @@ export function lerNfe(
     opcoes.aceitarAssinaturaNaoOficial === true,
   );
   if (!cert.ok) return cert;
-  return ok({ ...nota.data, certificado_emissor: cert.data.emissor, assinatura_oficial: cert.data.oficial });
+  return ok({
+    ...nota.data,
+    certificado_emissor: cert.data.emissor,
+    assinatura_oficial: cert.data.oficial,
+    origem: "xml_assinado",
+  });
 }
