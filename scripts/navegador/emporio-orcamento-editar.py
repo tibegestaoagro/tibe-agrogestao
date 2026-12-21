@@ -174,7 +174,8 @@ confere("o aviso diz que validade e preços serão renovados", "a validade e os 
 confere("o botão é Salvar alterações", esperar(lambda: "Salvar alterações" in texto_do_main(), 10), texto_principal(300))
 preco = preco_do_item(1)
 confere("o item abre com o preço de hoje (R$ 18,00, em texto), não o orçado (R$ 15,00)", bool(re.search(r"Preço( do orçamento)? R\$\s*18,00", preco)) and "15,00" not in preco, preco)
-confere("o preço do item não é campo editável", not js("!!document.querySelector('input[aria-label^=\"Preço do item\"]')"))
+# Q520 (21/12/2026): o preço sobe por um campo próprio (acréscimo); ele nasce com o preço de hoje, nunca com o orçado.
+confere("o campo de preço do item nasce com o preço de hoje (18,00), não com o orçado (15,00)", "18,00" in (js("(() => { const el = document.querySelector('input[aria-label=\"Preço do item 1 (R$)\"]'); return el ? el.value : 'SEM CAMPO'; })()") or ""))
 confere("a quantidade do item é 1", valor_aria("Quantidade do item 1").startswith("1"), valor_aria("Quantidade do item 1"))
 confere("muda a quantidade para 3", preencher_aria("Quantidade do item 1", "3") != "SEM CAMPO")
 confere("clica em Salvar alterações", enviar_botao("Salvar alterações"))

@@ -2,7 +2,7 @@
 # `2026-11-16-emporio-preco-travado-desconto-pin-e-brinde-design.md` (no histórico do git)
 #
 # Tudo como VENDEDOR da "Dp Loja" (limite de desconto de 10%), no balcao:
-#   1. A linha do item nao tem campo de preco (o preco e texto) e tem "Desconto (%)"
+#   1. A linha do item mostra o preco do cadastro (texto e, desde o acrescimo Q520, um campo que so sobe) e tem "Desconto (%)"
 #   2. "Dp Sem Preco" nao entra: aviso de sem preco
 #   3. 20 x Dp Aruana + 1 x Dp Tranca BONUS: a linha do BONUS mostra "Brinde"; a venda sai sem PIN;
 #      a tela da venda mostra "Brinde"
@@ -119,7 +119,8 @@ adicionar("Dp Aru", ARUANA, 1, "1")
 linha = linha_do_item(1)
 print("   linha 1: " + linha.replace("\n", " | "))
 confere("o preco aparece como texto: Preco R$ 230,00", bool(re.search(r"Preço R\$\s*230,00", linha)), linha)
-confere("nao existe campo de preco do item (aria-label Preco do item)", not js("!!document.querySelector('input[aria-label^=\"Preço do item\"]')"))
+# Q520 (21/12/2026): o preco deixou de ser so texto, sobe por um campo proprio (o acrescimo); abaixo da tabela so o Desconto.
+confere("o campo de preco do item existe e nasce com o preco do cadastro, 230,00", "230,00" in (js("(() => { const el = document.querySelector('input[aria-label=\"Preço do item 1 (R$)\"]'); return el ? el.value : 'SEM CAMPO'; })()") or ""))
 confere("o item tem o campo Desconto (%) (aria-label e placeholder)", existe_aria("Desconto do item 1 (%)") and bool(js("!!document.querySelector('input[placeholder=\"Desconto (%)\"]')")))
 
 # --- 2. Sem preco -------------------------------------------------------------------------------------------

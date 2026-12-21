@@ -27,7 +27,8 @@ NBSP = chr(160)
 LOJA = "Dl Loja 1"
 CONTA = "Dl Banco"
 FIADO_CAIXA = "/emporio/fiado"
-RECEBER = "/emporio/financeiro/receber"
+# A vista padrao do Fiado passou a ser Por titulo (C73); o lote e os cartoes por cliente moram em `?modo=cliente`.
+RECEBER = "/emporio/financeiro/receber?modo=cliente"
 PAGAR = "/emporio/financeiro/pagar"
 CAIXA = "/emporio/caixa"
 

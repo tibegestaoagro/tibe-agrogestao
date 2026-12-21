@@ -116,6 +116,8 @@ async function limpar(tenant_id: string) {
   await prisma.emporioSaleItem.deleteMany({ where: { tenant_id, sale_id: { in: vendas } } });
   await prisma.emporioSale.deleteMany({ where: { tenant_id, id: { in: vendas } } });
   await prisma.emporioQuote.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
+  await prisma.emporioSellerPayment.deleteMany({ where: { tenant_id, seller: { name: { startsWith: PREFIXO } } } });
+  await prisma.emporioSeller.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
   await prisma.emporioPurchaseItem.deleteMany({ where: { purchase_id: { in: compras } } });
   await prisma.emporioPurchase.deleteMany({ where: { tenant_id, id: { in: compras } } });
   await prisma.emporioCustomer.deleteMany({ where: { tenant_id, id: { in: clientes } } });
@@ -170,6 +172,9 @@ async function main() {
   const caixa = await usuario(tenant_id, EMAILS.caixa, "Aco Caixa", { emporio_role: "caixa", emporio_only: false });
   const financeiro = await usuario(tenant_id, EMAILS.financeiro, "Aco Financeiro", papelFinanceiro());
   const gerente = await usuario(tenant_id, EMAILS.gerente, "Aco Gerente", { emporio_role: "gerente_geral", emporio_only: false });
+
+  // Desde a Onda C (14/12) o campo Vendedor lista o cadastro de Vendedores, nao os usuarios.
+  await prisma.emporioSeller.create({ data: { tenant_id, name: "Aco Gestor", user_id: gestor.id } });
 
   await prisma.tenant.update({ where: { id: tenant_id }, data: { plan: "grupo" } });
   await prisma.user.updateMany({ where: { tenant_id, id: { notIn: [owner.id, gestor.id, caixa.id, financeiro.id, gerente.id] } }, data: { active: false } });
