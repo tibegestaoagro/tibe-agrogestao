@@ -252,7 +252,7 @@ Regras do servidor que o plano fixa:
 **Depende-de:** A6
 **Spec:** os cinco itens do Review Focus da F2a
 
-- [ ] Despache sobre o range de commits da F2a, sem o relato dos implementadores, com a rubrica: (1) `NFE_SEM_ASSINATURA` vs `NFE_SEM_PROTOCOLO` nos quatro casos; (2) lote e painel; (3) `details.empresas` sem arquivadas e sem vazar dado de outra conta (a consulta usa o client escopado); (4) a frase de Compras intacta; (5) nenhuma regra de negócio na rota nem na tela; (6) nenhum XML real nem CNPJ real no diff (grep dos CNPJs 14.847.482/0001-24, 05.671.783/0001-59 e dos nomes das notas reais).
+- [ ] Despache sobre o range de commits da F2a, sem o relato dos implementadores, com a rubrica: (1) `NFE_SEM_ASSINATURA` vs `NFE_SEM_PROTOCOLO` nos quatro casos; (2) lote e painel; (3) `details.empresas` sem arquivadas e sem vazar dado de outra conta (a consulta usa o client escopado); (4) a frase de Compras intacta; (5) nenhuma regra de negócio na rota nem na tela; (6) nenhum XML real nem CNPJ real no diff (grep dos CNPJs das lojas e dos nomes das notas reais, que estão no material fora do git, em `docs/ajustes-21122026/`).
 - [ ] Achado crítico ou alto volta como tarefa corretiva antes de pedir o merge.
 
 > **Mudança de 21/12/2026:** o usuário decidiu fazer a F2b na mesma branch, sem esperar a F2a ir à produção; as duas sobem juntas. Por isso a **A6 entra na B13** (os passos da A6 sobre os roteiros `b1`, `b3` e `lote` e a orientação do Bipar viram itens da B13) e a **A7 entra na B14** (a rubrica da A7 vira parte da do juiz, sobre o range inteiro da branch). Nenhuma das duas roda sozinha.
