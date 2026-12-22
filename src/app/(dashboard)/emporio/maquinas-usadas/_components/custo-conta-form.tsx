@@ -2,13 +2,6 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -19,7 +12,7 @@ import { apiPost } from "@/lib/client-api";
 import { lerNumeroBr } from "@/lib/numero-br";
 import type { FornecedorEscolhido } from "@/lib/actions/emporio-fornecedores";
 import { EscolherFornecedor } from "../../_components/escolher-fornecedor";
-import { CUSTO_ROTULO } from "./rotulos";
+import { SelectTipoDeCusto } from "./select-tipo-de-custo";
 
 /** Peça comprada direto ou serviço de fora: cria a conta a pagar e soma no custo da máquina. */
 
@@ -106,26 +99,15 @@ export function CustoContaForm({ maquinaId, hoje }: { maquinaId: string; hoje: s
     >
       <Field label="O que é" required id={err.idDe("kind")} error={err.erros.kind}>
         {({ id, ...aria }) => (
-          <Select
-            value={tipo}
-            onValueChange={(v) => {
+          <SelectTipoDeCusto
+            id={id}
+            {...aria}
+            valor={tipo}
+            onEscolher={(v) => {
               setTipo(v);
               err.limparCampo("kind");
             }}
-          >
-            <SelectTrigger id={id} {...aria}>
-              <SelectValue placeholder="Escolha" />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(CUSTO_ROTULO)
-                .filter(([k]) => k !== "peca_estoque")
-                .map(([k, rotulo]) => (
-                  <SelectItem key={k} value={k}>
-                    {rotulo}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
+          />
         )}
       </Field>
 

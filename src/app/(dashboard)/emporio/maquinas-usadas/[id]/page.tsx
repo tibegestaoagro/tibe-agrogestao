@@ -6,6 +6,7 @@ import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { lerMaquinaAction, type CustoView, type MaquinaView } from "@/lib/actions/emporio-maquinas-usadas";
 import { saldoDaLojaAction } from "@/lib/actions/emporio-estoque";
+import { chaveLojaProduto, lerCustosDasLojas } from "@/lib/emporio/custos-da-loja";
 import { INCLUDE_PRODUTO, lacradoEfetivo } from "@/lib/actions/emporio-catalogo";
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
 import { hojeEmBrasilia } from "@/lib/emporio/datas";
@@ -48,6 +49,8 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
   const origens = await lerOrigens(db, m);
   const pecas = podeEscrever ? await lerPecas(db, user, m.establishment_id) : [];
   const vePagar = veAPagina(papel, "/emporio/financeiro/pagar");
+  const faltaReceber = m.entry_state === "compra_pendente";
+  const COMPRA_A_RECEBER = "Compra lançada, falta receber";
 
   const ativos = m.costs.filter((c) => !c.canceled_at);
   const desfeitos = m.costs.filter((c) => c.canceled_at);
@@ -125,7 +128,7 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
           <Margem
             rotulo="Margem no preço de hoje"
             valor={margemPrevista}
-            vazio={m.price === null ? "Falta o preço" : "Falta a entrada"}
+            vazio={m.price === null ? "Falta o preço" : faltaReceber ? COMPRA_A_RECEBER : "Falta a entrada"}
           />
         </dl>
       )}
@@ -180,7 +183,7 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
         )}
 
         <dl className="space-y-1 rounded-lg border border-borda bg-superficie p-4 text-sm">
-          <Linha rotulo="Entrada" valor={m.cost_acquisition === null ? "Falta lançar" : reaisBr(m.cost_acquisition)} />
+          <Linha rotulo="Entrada" valor={m.cost_acquisition !== null ? reaisBr(m.cost_acquisition) : faltaReceber ? COMPRA_A_RECEBER : "Falta lançar"} />
           <Linha rotulo="Reforma" valor={reaisBr(m.cost_repair)} />
           <div className="flex items-baseline justify-between gap-3 border-t border-borda pt-2 text-base">
             <dt className="font-semibold text-texto">Custo total</dt>
@@ -255,24 +258,40 @@ async function lerOrigens(db: Db, m: MaquinaView) {
   };
 }
 
-/** As peças que podem ir para a máquina, com o que há delas na loja. */
+/** As peças que podem ir para a máquina, com o saldo e o custo que o lançamento confere. */
 async function lerPecas(db: Db, user: Parameters<typeof saldoDaLojaAction>[1], lojaId: string): Promise<PecaDoEstoque[]> {
   const [produtos, saldo] = await Promise.all([
     db.emporioProduct.findMany({ where: { ...NAO_E_MAQUINA, archived_at: null }, include: INCLUDE_PRODUTO }),
     saldoDaLojaAction(db, user, lojaId),
   ]);
+  // O custo médio cru, o mesmo de `lancarPeca`: o da linha de estoque some com saldo zerado.
+  const custos = await lerCustosDasLojas(
+    db as unknown as Parameters<typeof lerCustosDasLojas>[0],
+    [lojaId],
+    produtos.map((p) => p.product_id),
+  );
   const porProduto = new Map((saldo.ok ? saldo.data : []).map((l) => [l.emporio_product_id, l]));
   return produtos
-    .map((p) => ({
-      id: p.id,
-      name: p.product.name,
-      base_unit: p.base_unit,
-      fechadas: lacradoEfetivo(p)
-        ? p.presentations.filter((a) => !a.archived_at && a.is_sealed_package).map((a) => ({ id: a.id, name: a.name }))
-        : [],
-      saldo: porProduto.get(p.id)?.total_qty ?? 0,
-      custo: porProduto.get(p.id)?.suggested_cost ?? null,
-    }))
+    .map((p) => {
+      const linha = porProduto.get(p.id);
+      return {
+        id: p.id,
+        name: p.product.name,
+        base_unit: p.base_unit,
+        fechadas: lacradoEfetivo(p)
+          ? p.presentations
+              .filter((a) => !a.archived_at && a.is_sealed_package)
+              .map((a) => {
+                // O saldo fechado é por tamanho: apresentações de mesmo tamanho dividem a mesma linha.
+                const lacrado = linha?.sealed.find((x) => x.presentation_ids.includes(a.id));
+                return { id: a.id, name: a.name, embalagens: saldo.ok ? (lacrado?.packages ?? 0) : null };
+              })
+          : [],
+        // Nulo é "não carregou", que não é a mesma coisa que não ter.
+        saldo: saldo.ok ? (linha?.loose_qty ?? 0) : null,
+        custo: custos.get(chaveLojaProduto(lojaId, p.product_id))?.custo_medio ?? null,
+      };
+    })
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 }
 

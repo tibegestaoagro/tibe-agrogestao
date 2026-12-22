@@ -25,9 +25,10 @@ export type PecaDoEstoque = {
   id: string;
   name: string;
   base_unit: string;
-  /** Apresentações fechadas: só quando o produto separa lacrado de avulso. */
-  fechadas: { id: string; name: string }[];
-  saldo: number;
+  /** Apresentações fechadas: só quando o produto separa lacrado de avulso. Saldo nulo: não carregou. */
+  fechadas: { id: string; name: string; embalagens: number | null }[];
+  /** O saldo avulso (tudo, quando o produto não separa). Nulo: não carregou. */
+  saldo: number | null;
   custo: number | null;
 };
 
@@ -59,6 +60,15 @@ export function CustoPecaForm({
   const peca = pecas.find((p) => p.id === produto);
   const sufixo = peca ? (UNIDADE_BASE_SUFIXO[peca.base_unit] ?? peca.base_unit) : "";
   const lacrada = saida !== AVULSA;
+  // O saldo que o servidor confere: o do estado escolhido, não o total do produto.
+  const fechada = peca?.fechadas.find((f) => f.id === saida);
+  const disponivel = fechada ? fechada.embalagens : (peca?.saldo ?? null);
+  const quanto =
+    disponivel === null
+      ? null
+      : fechada
+        ? `${numeroBr(disponivel)} ${disponivel === 1 ? "embalagem fechada" : "embalagens fechadas"}`
+        : `${numeroBr(disponivel)} ${sufixo}${peca && peca.fechadas.length > 0 ? " avulso" : ""}`;
 
   function reiniciar() {
     setProduto("");
@@ -152,8 +162,8 @@ export function CustoPecaForm({
 
       {peca && (
         <p className="rounded-lg border border-borda bg-superficie px-3 py-2 text-sm text-texto-secundario">
-          Nesta loja há {numeroBr(peca.saldo)} {sufixo}
-          {peca.custo === null ? ", sem custo informado." : `, a ${reaisBr(peca.custo)} por ${sufixo}.`}
+          {quanto === null ? "O saldo desta peça não carregou. Recarregue a página." : `Nesta loja há ${quanto}.`}{" "}
+          {peca.custo === null ? "Sem custo informado." : `Custo: ${reaisBr(peca.custo)} por ${sufixo}.`}
         </p>
       )}
 
