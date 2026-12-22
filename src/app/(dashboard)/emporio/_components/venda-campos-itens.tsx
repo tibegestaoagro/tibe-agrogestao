@@ -20,6 +20,7 @@ import {
   apresentacaoDoCodigo,
   normalizar,
   produtoCasaBusca,
+  produtosParaAdicionar,
   type ApresentacaoVenda,
   type CampoDaVenda,
   type EstadoDaVenda,
@@ -51,10 +52,11 @@ export function CamposDosItens({
   // O produto que não entrou no carrinho por falta de preço na loja (Q328).
   const [semPrecoDe, setSemPrecoDe] = useState<string | null>(null);
   const termo = normalizar(busca);
+  const oferecidos = produtosParaAdicionar(produtos);
   const resultados =
     termo === ""
       ? []
-      : produtos.filter((p) => p.apresentacoes.length > 0 && produtoCasaBusca(p, termo)).slice(0, MAX_RESULTADOS);
+      : oferecidos.filter((p) => p.apresentacoes.length > 0 && produtoCasaBusca(p, termo)).slice(0, MAX_RESULTADOS);
 
   // Só dígitos (8 a 14) que não casam com apresentação nenhuma: o aviso do leitor, no lugar do "nome".
   const buscaEhCodigo = codigoParaBusca(busca) !== null;
@@ -83,7 +85,7 @@ export function CamposDosItens({
         // O leitor digita o código e manda Enter: o código exato entra na apresentação lida,
         // antes de qualquer resultado da busca por texto (que escolheria a padrão).
         const codigo = codigoParaBusca(busca);
-        const lido = codigo ? apresentacaoDoCodigo(produtos, codigo) : null;
+        const lido = codigo ? apresentacaoDoCodigo(oferecidos, codigo) : null;
         if (lido) {
           escolher(lido.produto, lido.apresentacao);
           return;

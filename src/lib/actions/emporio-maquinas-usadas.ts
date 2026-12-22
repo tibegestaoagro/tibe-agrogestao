@@ -309,6 +309,13 @@ type Dados = {
 const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const recusaCampo = (field: string, message: string) => fail("VALIDATION_ERROR", message, 422, field);
 
+// O teto é o que cabe na coluna, já contado o arredondamento do banco: passar dele estoura como P2020.
+/** `Decimal(12,2)`, em centavos: preço, valor e frete da compra. O custo da entrada fica no mesmo limite. */
+const MAXIMO_EM_CENTAVOS = 999_999_999_999;
+/** `Decimal(12,1)`, em décimos de hora. */
+const MAXIMO_DO_HORIMETRO = 999_999_999_999;
+const naoCabe = (v: unknown) => typeof v === "number" && centavos(v) > MAXIMO_EM_CENTAVOS;
+
 function validarDados(d: { [k in keyof Dados]?: unknown }): ActionResult<Dados> {
   if (typeof d.machine_type !== "string" || !Object.hasOwn(TIPOS, d.machine_type)) {
     return recusaCampo("machine_type", "Escolha o tipo da máquina.");
@@ -325,6 +332,9 @@ function validarDados(d: { [k in keyof Dados]?: unknown }): ActionResult<Dados> 
   const horas = d.hour_meter ?? null;
   if (horas !== null && (typeof horas !== "number" || !Number.isFinite(horas) || horas < 0)) {
     return recusaCampo("hour_meter", "O horímetro não pode ser negativo.");
+  }
+  if (horas !== null && Math.round(horas * 10) > MAXIMO_DO_HORIMETRO) {
+    return recusaCampo("hour_meter", "O horímetro é grande demais. Confira se não é o número de série.");
   }
   const stage = (d.stage ?? "em_reforma") as EmporioMachineStage;
   if (!STAGES.includes(stage)) return recusaCampo("stage", "Escolha a situação: em reforma ou disponível.");
@@ -346,6 +356,7 @@ const nomeDaMaquina = (d: Dados, code: string) =>
 function validarPreco(price: unknown): ActionResult<number | null> {
   if (price === null) return ok(null);
   if (typeof price !== "number" || !Number.isFinite(price) || price < 0) return recusaCampo("price", "O preço não pode ser negativo.");
+  if (naoCabe(price)) return recusaCampo("price", "O preço é grande demais. Confira os zeros.");
   return ok(centavos(price) / 100);
 }
 
@@ -359,6 +370,7 @@ function validarEntrada(cost: unknown, date: unknown): ActionResult<{ cost: numb
   if (typeof cost !== "number" || !Number.isFinite(cost) || !(centavos(cost) > 0)) {
     return recusaCampo("entry_cost", "Informe quanto a máquina custou.");
   }
+  if (naoCabe(cost)) return recusaCampo("entry_cost", "O custo é grande demais. Confira os zeros.");
   const d = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00.000Z`) : null;
   if (!d || Number.isNaN(d.getTime()) || dia(d) !== date) return recusaCampo("entry_date", "Informe a data da compra.");
   if (date > hojeEmBrasilia()) return recusaCampo("entry_date", "A data da compra não pode ser futura.");
@@ -457,6 +469,12 @@ export async function criarMaquinaAction(
   if (modo === "purchase") {
     if (!compra) return recusaCampo("purchase", "Informe os dados da compra.");
     if (!compra.supplier_id) return recusaCampo("supplier_id", "Escolha o fornecedor da máquina.");
+    if (naoCabe(compra.item_total)) return recusaCampo("item_total", "O valor da máquina é grande demais. Confira os zeros.");
+    if (naoCabe(compra.freight)) return recusaCampo("freight", "O frete é grande demais. Confira os zeros.");
+    // O custo unitário da entrada é o valor mais o frete: a soma também precisa caber.
+    if (naoCabe((compra.item_total || 0) + (compra.freight || 0))) {
+      return recusaCampo("freight", "O valor da máquina mais o frete é grande demais. Confira os zeros.");
+    }
   }
 
   try {

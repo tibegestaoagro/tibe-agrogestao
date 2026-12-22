@@ -179,6 +179,10 @@ async function lancarPeca(tx: TenantTransactionClient, ator: Ator, l: Lancamento
   });
   if (!saida.ok) return abortar(saida);
   const { estado, apresentacao, base } = saida.data;
+  // `Decimal(14,3)`, em milésimos: na loja que permite estoque negativo o saldo não segura o número.
+  if (Math.round(base * 1000) > 99_999_999_999_999) {
+    abortar(recusaCampo("quantity", "A quantidade é grande demais. Confira o número."));
+  }
 
   const mudou = await recusaSeUnidadeMudou(comoTx(tx), [{ id: p.id, nome: p.product.name, base_unit: p.base_unit }]);
   if (mudou) abortar(mudou);

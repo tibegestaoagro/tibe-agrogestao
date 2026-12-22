@@ -1713,14 +1713,15 @@ async function planejarBaixa(tx: Tx, p: Preparada): Promise<{ movs: MovimentoPla
   for (const it of p.itens) {
     const m = maquinas.get(it.produto.id);
     if (!m) continue;
-    const recusar = (code: string, message: string, status = 409) => new AbortarVenda(fail(code, message, status, "items"));
+    // O código vai no fim: numa venda com mais de um item, a recusa precisa dizer qual máquina.
+    const recusar = (code: string, message: string, status = 409) => new AbortarVenda(fail(code, `${message} (${m.code}).`, status, "items"));
     if (it.quantity !== 1 || p.itens.filter((o) => o.produto.id === it.produto.id).length > 1) {
-      throw recusar("MACHINE_QUANTITY", "Máquina se vende e se compra uma por vez: a quantidade é 1.", 422);
+      throw recusar("MACHINE_QUANTITY", "Máquina se vende e se compra uma por vez: a quantidade é 1", 422);
     }
-    if (m.establishment_id !== lojaId) throw recusar("MACHINE_OTHER_STORE", `Esta máquina fica na loja ${m.establishment_name}.`);
-    if (m.venda_id) throw recusar("MACHINE_SOLD", "Esta máquina já foi vendida.");
-    if (!m.tem_entrada) throw recusar("MACHINE_NO_ENTRY", "Lance a entrada da máquina antes de vender.");
-    if (m.stage !== "disponivel") throw recusar("MACHINE_NOT_AVAILABLE", "Marque a máquina como Disponível antes de vender.");
+    if (m.establishment_id !== lojaId) throw recusar("MACHINE_OTHER_STORE", `Esta máquina fica na loja ${m.establishment_name}`);
+    if (m.venda_id) throw recusar("MACHINE_SOLD", "Esta máquina já foi vendida");
+    if (!m.tem_entrada) throw recusar("MACHINE_NO_ENTRY", "Lance a entrada da máquina antes de vender");
+    if (m.stage !== "disponivel") throw recusar("MACHINE_NOT_AVAILABLE", "Marque a máquina como Disponível antes de vender");
   }
   const porProduto = new Map<string, Movs>();
   for (const pid of new Set(p.itens.map((i) => i.produto.product_id))) {

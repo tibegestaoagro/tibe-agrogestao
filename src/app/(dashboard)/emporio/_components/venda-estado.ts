@@ -31,7 +31,12 @@ export type ProdutoVenda = {
   internal_code: string | null;
   base_unit: string;
   apresentacoes: ApresentacaoVenda[];
+  /** Máquina usada com venda viva: a linha que já a tem mostra o nome, mas ela não se adiciona de novo. */
+  vendida: boolean;
 };
+
+/** O que a busca e o leitor de código oferecem. */
+export const produtosParaAdicionar = (produtos: ProdutoVenda[]) => produtos.filter((p) => !p.vendida);
 /** apresentação -> loja -> preço sugerido. */
 export type PrecosVenda = Record<string, Record<string, number>>;
 

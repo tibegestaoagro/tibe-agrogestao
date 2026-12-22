@@ -53,6 +53,8 @@ async function main() {
   const Direto = (await import("@/lib/actions/emporio-lancamento-direto")) as Dado;
   const Dre = (await import("@/lib/actions/emporio-dre")) as Dado;
   const Cx = (await import("@/lib/actions/emporio-caixa")) as Dado;
+  const Catalogo = (await import("@/app/(dashboard)/emporio/_components/catalogo-venda")) as Dado;
+  const Estado = (await import("@/app/(dashboard)/emporio/_components/venda-estado")) as Dado;
   const { idDoCentroDeSistema } = await import("@/lib/emporio/estrutura");
   const { runSerializableTenantTransaction } = await import("@/lib/financial");
   const { hojeEmBrasilia } = await import("@/lib/emporio/datas");
@@ -181,6 +183,7 @@ async function main() {
       const antes = await contagem();
       const cedo = await vender([item(m)], { quote_id: q.data?.id });
       check("faturar em reforma: MACHINE_NOT_AVAILABLE", recusa(cedo, "MACHINE_NOT_AVAILABLE", "items", 409), cedo);
+      check("a recusa diz qual máquina", cedo.message === `Marque a máquina como Disponível antes de vender (${m.code}).`, cedo.message);
       await nadaGravado("em reforma", antes);
       const ed = await M.editarMaquinaAction(A.db, owner, m.id, { stage: "disponivel" });
       check("marca Disponível", ed.ok, ed);
@@ -217,6 +220,7 @@ async function main() {
       const antes = await contagem();
       const outra = await vender([item(m)], { establishment_id: A.L2 });
       check("vender de novo: MACHINE_SOLD", recusa(outra, "MACHINE_SOLD", undefined, 409), outra);
+      check("vendida diz qual máquina", outra.message === `Esta máquina já foi vendida (${m.code}).`, outra.message);
       await nadaGravado("vendida de novo", antes);
 
       const s = (await novaMaquina(A, { establishment_id: A.L2, entry_mode: "awaiting_invoice", entry_date: undefined, entry_cost: undefined, price: 60000, stage: "disponivel" })) as Dado;
@@ -224,6 +228,7 @@ async function main() {
       const antes2 = await contagem();
       const v = await vender([item(sem)], { establishment_id: A.L2 });
       check("sem entrada: MACHINE_NO_ENTRY", recusa(v, "MACHINE_NO_ENTRY", "items", 409), v);
+      check("sem entrada diz qual máquina", v.message === `Lance a entrada da máquina antes de vender (${s.data.code}).`, v.message);
       await nadaGravado("sem entrada", antes2);
     });
 
@@ -235,6 +240,7 @@ async function main() {
       let antes = await contagem();
       const outra = await vender([item(m)], { establishment_id: A.L2 });
       check("outra loja: MACHINE_OTHER_STORE", recusa(outra, "MACHINE_OTHER_STORE", "items", 409), outra);
+      check("outra loja diz qual máquina", outra.message === `Esta máquina fica na loja MAQ E Loja 1 (${m.code}).`, outra.message);
       await nadaGravado("outra loja", antes);
       antes = await contagem();
       const duas = await vender([item(m), item(m)]);
@@ -242,6 +248,7 @@ async function main() {
       await nadaGravado("duas linhas", antes);
       const qtd = await vender([item(m, { quantity: 2 })]);
       check("quantidade 2: MACHINE_QUANTITY", recusa(qtd, "MACHINE_QUANTITY", "items", 422), qtd);
+      check("quantidade diz qual máquina", qtd.message === `Máquina se vende e se compra uma por vez: a quantidade é 1 (${m.code}).`, qtd.message);
     });
 
     await rodar("7. Acréscimo e desconto", async () => {
@@ -520,6 +527,57 @@ async function main() {
         const barrado = !s.ok && ["MACHINE_SOLD", "CONFLITO"].includes(s.code) && gravado === 52050;
         console.log(`  rodada ${n}: ${n % 2 ? "custo" : "venda"} saiu primeiro; o custo ${s.ok ? "entrou" : `foi recusado (${s.code})`}, a venda gravou ${gravado}`);
         check(`rodada ${n}: o custo entrou ou foi recusado, sem linha fora do gravado`, v.ok && (entrou || barrado) && lida.cost_total === gravado, { s, gravado, ficha: lida.cost_total, v: v.ok ? "ok" : v });
+      }
+      // A venda primeiro, de propósito: o ramo da recusa não pode depender de quem chega antes.
+      const m = await base();
+      const v = await vender([item(m)]);
+      const s = await servico(m.id, 100);
+      check("venda na frente: o custo é recusado com MACHINE_SOLD", v.ok && recusa(s, "MACHINE_SOLD", undefined, 409), { s, v });
+      check("venda na frente: a ficha segue no custo gravado", (await ler(m.id)).cost_total === 52050 && v.data?.items[0].unit_cost === 52050);
+    });
+
+    await rodar("16. A vendida fica no catálogo, marcada, e a busca não a oferece", async () => {
+      const m = await base();
+      const catalogo = async (manter?: Set<string>) => (await Catalogo.carregarCatalogoDeVenda(A.db, [A.L1], { manter })).produtos as Dado[];
+      const marca = async (id: string, manter?: Set<string>) => (await catalogo(manter)).find((p) => p.id === id)?.vendida;
+      check("antes da venda, sem marca", (await marca(m.emporio_product_id)) === false);
+      const r = await vender([item(m), comum()]);
+      check("vende com um item comum junto", r.ok, r);
+      check("vendida continua no catálogo, marcada", (await marca(m.emporio_product_id)) === true);
+      check("o produto comum vendido não é marcado", (await marca(A.produto.e)) === false);
+      check("na edição que a contém, sem marca", (await marca(m.emporio_product_id, new Set([m.presentation_id]))) === false);
+      check("manter outra embalagem não tira a marca", (await marca(m.emporio_product_id, new Set([A.produto.p]))) === true);
+      const oferecidos = (Estado.produtosParaAdicionar(await catalogo()) as Dado[]).map((p) => p.id);
+      check("a busca não oferece a marcada", !oferecidos.includes(m.emporio_product_id));
+      check("a busca segue oferecendo o produto comum", oferecidos.includes(A.produto.e));
+      const c = await cancelar(r.data.id);
+      check("cancelada a venda, sem marca", c.ok && (await marca(m.emporio_product_id)) === false, c);
+    });
+
+    await rodar("17. Duas vendas da mesma máquina ao mesmo tempo", async () => {
+      // A loja 2 permite estoque negativo: lá só a trava da máquina segura a segunda venda.
+      for (const [n, establishment_id] of [A.L1, A.L2, A.L1, A.L2, A.L2, A.L2].entries()) {
+        const m = await base({ establishment_id });
+        const venda = () => {
+          const pedido = corpo([item(m)], { establishment_id });
+          const tentar = () => V.venderAction(A.db, owner, pedido);
+          return tentar().catch((e: unknown) => {
+            if (!isSerializableConflict(e)) throw e;
+            return tentar();
+          });
+        };
+        const rs = (await Promise.all([venda(), venda()])) as Dado[];
+        const certas = rs.filter((r) => r.ok);
+        const barradas = rs.filter((r) => !r.ok && ["MACHINE_SOLD", "CONFLITO"].includes(r.code));
+        const baixas = await P.stockMovement.count({
+          where: { tenant_id: A.tenantId, movement_type: "venda", canceled_at: null, product: { emporio: { id: m.emporio_product_id } } },
+        });
+        const vivasDaMaquina = await P.emporioSaleItem.count({
+          where: { emporio_product_id: m.emporio_product_id, sale: { status: "concluida", canceled_at: null } },
+        });
+        const nome = `rodada ${n + 1}, loja ${establishment_id === A.L1 ? 1 : 2}`;
+        check(`${nome}: uma vende, a outra é recusada`, certas.length === 1 && barradas.length === 1, rs.map((r) => (r.ok ? "ok" : [r.code, r.message])));
+        check(`${nome}: uma baixa e uma venda viva`, baixas === 1 && vivasDaMaquina === 1, { baixas, vivas: vivasDaMaquina });
       }
     });
   } finally {

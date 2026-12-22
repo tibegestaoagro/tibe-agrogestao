@@ -2,7 +2,10 @@ import { withApi } from "@/lib/route";
 import { arquivarMaquinaAction } from "@/lib/actions/emporio-maquinas-usadas";
 import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 
-/** POST /api/v1/emporio/used-machines/:id/archive  só cadastro feito por engano (sem entrada, sem custo, não vendida). */
+/**
+ * POST /api/v1/emporio/used-machines/:id/archive  só cadastro feito por engano: sem compra, sem custo ativo e não
+ * vendida. A entrada "já era nossa" é cancelada junto.
+ */
 
 type Props = { params: Promise<{ id: string }> };
 

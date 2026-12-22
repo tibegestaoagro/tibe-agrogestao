@@ -195,11 +195,11 @@ export function ParteDeMaquinasUsadas() {
         ]}
         problemas={[
           {
-            quando: "“Lance a entrada da máquina antes de vender.”",
+            quando: "“Lance a entrada da máquina antes de vender”",
             fazer: "A nota ainda não foi lançada, ou a compra não foi recebida. Lance a nota ou receba a compra.",
           },
           {
-            quando: "“Marque a máquina como Disponível antes de vender.”",
+            quando: "“Marque a máquina como Disponível antes de vender”",
             fazer: "Abra a ficha e clique em Marcar como disponível.",
           },
           {

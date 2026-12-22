@@ -19,7 +19,7 @@ export async function carregarCatalogoDeVenda(
   // Conta nova ainda não tem o cliente fixo: garante antes de oferecê-lo.
   const consumidorFinal = await garantirConsumidorFinal(db);
   const manter = [...(opts.manter ?? [])];
-  const [linhas, tabela] = await Promise.all([
+  const [linhas, tabela, maquinasVendidas] = await Promise.all([
     db.emporioProduct.findMany({
       where: {
         archived_at: null,
@@ -45,7 +45,13 @@ export async function carregarCatalogoDeVenda(
       where: { establishment_id: { in: lojaIds }, price: { not: null } },
       select: { presentation_id: true, establishment_id: true, price: true },
     }),
+    // Máquina usada é peça única: com venda viva ela vai marcada, e a busca não a oferece.
+    db.emporioUsedMachine.findMany({
+      where: { emporio_product: { sale_items: { some: { sale: { status: "concluida", canceled_at: null } } } } },
+      select: { emporio_product_id: true },
+    }),
   ]);
+  const vendidas = new Set(maquinasVendidas.map((m) => m.emporio_product_id));
 
   const produtos = linhas
     .map((p) => ({
@@ -55,6 +61,8 @@ export async function carregarCatalogoDeVenda(
       manufacturer: p.manufacturer,
       internal_code: p.internal_code,
       base_unit: p.base_unit,
+      // Na edição que a contém (`manter`) ela volta a ser um item comum.
+      vendida: vendidas.has(p.id) && !p.presentations.some((a) => opts.manter?.has(a.id)),
       apresentacoes: p.presentations.map((a) => ({
         id: a.id,
         name: a.name,

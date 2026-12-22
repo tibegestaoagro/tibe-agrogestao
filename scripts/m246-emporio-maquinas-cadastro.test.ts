@@ -286,6 +286,40 @@ async function main() {
       check("filtro por loja", l2.ok && l2.data.machines.every((m: Dado) => m.establishment_id === A.L2), l2);
     });
 
+    await rodar("12b. Valor que não cabe na coluna", async () => {
+      /** O estouro da coluna sai como exceção: vira resultado, para cada caso aparecer sozinho. */
+      const tentar = async (p: () => Promise<Dado>) => p().catch((e: unknown) => ({ ok: false, code: `EXCECAO ${(e as { code?: string }).code ?? ""}` }));
+      const cabe = (nome: string, r: Dado, field: string) =>
+        check(nome, recusa(r, "VALIDATION_ERROR", field, 422) && /grande demais/.test(r.message), r);
+      const antes = await conta();
+      const comCompra = (extra: Dado) => ({ entry_mode: "purchase", purchase: compra(A, extra) });
+      const casos: [string, Dado, string][] = [
+        ["horímetro com número de série", { hour_meter: 1e11 }, "hour_meter"],
+        ["horímetro que só estoura ao arredondar", { hour_meter: 99_999_999_999.95 }, "hour_meter"],
+        ["preço", { price: 1e10 }, "price"],
+        ["preço que só estoura ao arredondar", { price: 9_999_999_999.995 }, "price"],
+        ["custo da já era nossa", { entry_cost: 1e10 }, "entry_cost"],
+        ["valor da compra", comCompra({ item_total: 1e10 }), "item_total"],
+        ["frete da compra", comCompra({ freight: 1e10 }), "freight"],
+        ["valor mais frete", comCompra({ item_total: 9_000_000_000, freight: 2_000_000_000 }), "freight"],
+      ];
+      for (const [nome, extra, field] of casos) cabe(`cadastro: ${nome}`, await tentar(() => novaMaquina(A, extra)), field);
+      check("nada gravado nas recusas", JSON.stringify(antes) === JSON.stringify(await conta()), { antes, depois: await conta() });
+
+      const borda = (await tentar(() =>
+        novaMaquina(A, { hour_meter: 99_999_999_999.9, price: 9_999_999_999.99, entry_cost: 9_999_999_999.99 }),
+      )) as Dado;
+      check("o maior que cabe é aceito", borda.ok && borda.data.hour_meter === 99_999_999_999.9 && borda.data.price === 9_999_999_999.99 && borda.data.cost_total === 9_999_999_999.99, borda);
+      for (const [nome, extra, field] of [
+        ["horímetro", { hour_meter: 1e11 }, "hour_meter"],
+        ["preço", { price: 1e10 }, "price"],
+        ["custo", { entry_cost: 1e10 }, "entry_cost"],
+      ] as [string, Dado, string][]) {
+        cabe(`edição: ${nome}`, await tentar(() => M.editarMaquinaAction(A.db, A.owner, borda.data?.id ?? "-", extra)), field);
+      }
+      await M.arquivarMaquinaAction(A.db, A.owner, borda.data?.id ?? "-");
+    });
+
     const Est = (await import("@/lib/actions/emporio-estoque")) as Dado;
     const V = (await import("@/lib/actions/emporio-vendas")) as Dado;
     const { dinheiro } = await import("@/lib/emporio/historico");

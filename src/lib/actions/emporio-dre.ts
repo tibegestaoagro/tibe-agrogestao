@@ -45,8 +45,9 @@ const MAXIMO_DA_ORIGEM = 500;
 /**
  * As chaves de sistema que NÃO viram linha de lançamento, porque já entram por outro caminho ou não são resultado:
  * `mercadorias` (o custo vem do CMV), `vendas` e `acordo` (a receita já é a venda), `devolucoes` (já é a devolução),
- * `entre_empresas_*` (fora do resultado) e `diferenca_caixa_*` (a conferência entra pelas perdas do quadro e a
- * diferença de sangria e malote pelo fato `diferencaEntregaCent`).
+ * `entre_empresas_*` (fora do resultado), `diferenca_caixa_*` (a conferência entra pelas perdas do quadro e a
+ * diferença de sangria e malote pelo fato `diferencaEntregaCent`) e `estoque_maquinas_usadas` (o custo da máquina
+ * vem do CMV quando ela é vendida).
  */
 const CHAVES_FORA_DAS_LINHAS = new Set(CHAVES_FORA_DAS_LINHAS_DA_DRE);
 

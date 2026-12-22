@@ -18,7 +18,8 @@
 #   9. DRE: CMV igual aos custos das fichas e nenhum servico, pintura ou pneu como despesa
 #  10. Venda comum continua com Devolver e Trocar (o controle do passo 2)
 #
-# Nao coberto aqui: o envio de anexo (precisa do armazenamento), a compra cancelada e a devolucao pela API (suites).
+# Nao coberto aqui: o envio de anexo (precisa do armazenamento), a compra cancelada e a devolucao pela API (suites), e a
+# troca com fiado e Encontro de contas (o Encontro tem roteiro proprio, emporio-encontro-de-contas).
 #
 # cenario: scripts/_cenario-emporio-maquinas-usadas.ts
 # sessao: dono mq-dono@teste.local
@@ -335,7 +336,7 @@ passo("2. Em reforma o Vender recusa; Disponivel, vende e a ficha mostra a marge
 vendas_antes = numero_de_vendas()
 vender(CODIGO_A, NOME_A, str(A_PRECO), vendedor=True)
 recusa = esperar(lambda: erro_do_campo("Produtos"), 30) or ""
-confere("a recusa fica embaixo de Produtos: marque como Disponivel", "Marque a máquina como Disponível antes de vender." in recusa, recusa or texto()[-500:])
+confere("a recusa fica embaixo de Produtos: marque como Disponivel", "Marque a máquina como Disponível antes de vender" in recusa, recusa or texto()[-500:])
 confere("nenhuma venda gravada", not tem("Venda registrada") and numero_de_vendas() == vendas_antes, numero_de_vendas())
 foto("vender-em-reforma")
 abrir_maquina(A)
@@ -355,6 +356,16 @@ botoes = js("Array.from(document.querySelectorAll('main button, main a')).map(b 
 confere("venda com maquina: sem Devolver nem Trocar", bool(VENDA_A) and tem(NOME_A) and "Devolver" not in botoes and "Trocar" not in botoes, botoes)
 confere("venda com maquina: a frase no lugar", tem("Venda com máquina usada não tem devolução nem troca. Para tirar outro item, edite a venda."), texto()[-500:])
 foto("venda-com-maquina")
+
+passo("2b. Vendida, a busca do Vender nao a oferece mais")
+abrir_balcao()
+confere("escolhe a loja MQ Loja", escolher("Loja", "MQ Loja") is True)
+achou = esperar(lambda: preencher_aria("Buscar produto", CODIGO_A) != "SEM CAMPO" and esperar(lambda: tem("Nenhum produto com esse nome"), 6), 40)
+confere("o codigo da maquina vendida nao oferece nada", bool(achou) and not tem(NOME_A), texto()[:500])
+foto("vendida-fora-da-busca")
+controle = "Array.from(document.querySelectorAll('button')).some(x => x.innerText.includes('MQ Filtro') && x.innerText.includes('Adicionar'))"
+achou = esperar(lambda: preencher_aria("Buscar produto", "MQ Filtro") != "SEM CAMPO" and esperar(lambda: js(controle), 6), 40)
+confere("controle: a busca segue achando o MQ Filtro", bool(achou), texto()[:500])
 
 # --- 3 ---------------------------------------------------------------------------------------------------------
 passo("3. Maquina B ja era nossa, com data num mes fechado")
@@ -436,13 +447,27 @@ confere("B: os lancamentos desfeitos dizem 3", tem("Lançamentos desfeitos (3)")
 
 # --- 5 ---------------------------------------------------------------------------------------------------------
 passo("5. Orcamento da B, custo depois do orcamento e Faturar")
-abrir_balcao(orcamento=True)
-confere("escolhe a loja MQ Loja", escolher("Loja", "MQ Loja") is True)
-adicionar(CODIGO_B, NOME_B)
-confere("Consumidor final", escolher_cliente("Consumidor final") is True)
-js("(() => { const b = Array.from(document.querySelectorAll('button[type=submit]')).find(x => x.innerText.includes('Salvar orçamento')); if (b) b.click(); })()")
-confere("o orcamento e salvo", bool(esperar(lambda: tem("salvo, válido até"), 90)), texto()[:500])
-orc = (dados(api("GET", "/api/v1/emporio/quotes")) or [{}])[0].get("id")
+
+
+def orcar_a_b():
+    abrir_balcao(orcamento=True)
+    confere("escolhe a loja MQ Loja", escolher("Loja", "MQ Loja") is True)
+    adicionar(CODIGO_B, NOME_B)
+    confere("Consumidor final", escolher_cliente("Consumidor final") is True)
+    js("(() => { const b = Array.from(document.querySelectorAll('button[type=submit]')).find(x => x.innerText.includes('Salvar orçamento')); if (b) b.click(); })()")
+    confere("o orcamento e salvo", bool(esperar(lambda: tem("salvo, válido até"), 90)), texto()[:500])
+
+
+def orcamentos():
+    return [q.get("id") for q in (dados(api("GET", "/api/v1/emporio/quotes")) or [])]
+
+
+orcar_a_b()
+orc = (orcamentos() or [None])[0]
+# O segundo orcamento da mesma maquina: fica aberto depois que o primeiro vira venda (passo 5b).
+orcar_a_b()
+orc2 = next((q for q in orcamentos() if q != orc), None)
+confere("sao dois orcamentos da B", bool(orc) and bool(orc2), [orc, orc2])
 forn = dados(api("GET", "/api/v1/emporio/suppliers?q=MQ%20Fornecedor"))
 if isinstance(forn, dict):
     forn = forn.get("itens") or forn.get("items") or forn.get("suppliers")
@@ -457,6 +482,16 @@ abrir_maquina(B)
 confere("B vendida: o custo e o da hora de faturar (" + reais(B_CUSTO) + ")", numero("Custo da máquina") == reais(B_CUSTO), numero("Custo da máquina"))
 confere("B vendida: margem " + reais(B_PRECO - B_CUSTO), numero("Margem") == reais(B_PRECO - B_CUSTO), numero("Margem"))
 foto("ficha-B-vendida")
+
+passo("5b. O segundo orcamento da B, ja vendida: a linha tem o nome e fechar e recusado")
+vendas_antes = numero_de_vendas()
+ir("/emporio/vender?orcamento=" + str(orc2))
+confere("o balcao abre com o nome da maquina na linha", bool(esperar(lambda: tem(NOME_B) and tem("Total da venda"), 60)), texto()[:500])
+pagar_e_fechar(str(B_PRECO))
+recusa = esperar(lambda: erro_do_campo("Produtos"), 30) or ""
+confere("a recusa fica embaixo de Produtos, com o codigo", "Esta máquina já foi vendida (" + CODIGO_B + ")." in recusa, recusa or texto()[-500:])
+confere("nenhuma venda gravada", not tem("Venda registrada") and numero_de_vendas() == vendas_antes, numero_de_vendas())
+foto("orcamento-de-maquina-vendida")
 
 # --- 6 ---------------------------------------------------------------------------------------------------------
 passo("6. Maquina F comprada parcelada e ainda nao chegada")
@@ -480,7 +515,7 @@ confere("F: marca como disponivel", bool(esperar(lambda: clicar("Marcar como dis
 vendas_antes = numero_de_vendas()
 vender(CODIGO_F, "Plantadeira Jumil 2090 2015 (" + CODIGO_F + ")", "20000")
 recusa = esperar(lambda: erro_do_campo("Produtos"), 30) or ""
-confere("F: vender recusa, falta a entrada", "Lance a entrada da máquina antes de vender." in recusa, recusa or texto()[-500:])
+confere("F: vender recusa, falta a entrada", "Lance a entrada da máquina antes de vender" in recusa, recusa or texto()[-500:])
 confere("F: nenhuma venda gravada", numero_de_vendas() == vendas_antes)
 
 # --- 7 ---------------------------------------------------------------------------------------------------------
@@ -569,7 +604,7 @@ confere("a DRE abre", abrir_dre(), texto()[:300])
 confere("valor bruto " + reais(A_PRECO + B_PRECO), valor_dre("valor_bruto") == reais(A_PRECO + B_PRECO), valor_dre("valor_bruto"))
 confere("CMV igual aos custos das fichas (" + reais(A_CUSTO + B_CUSTO) + ")", valor_dre("cmv") == reais(A_CUSTO + B_CUSTO), valor_dre("cmv"))
 depois = despesas_da_dre()
-confere("nenhuma linha de despesa com valor: servico, pintura e pneu nao viraram despesa", all(v in (reais(0), "-") for v in depois.values()), depois)
+confere("nenhuma linha de despesa com valor: servico, pintura e pneu nao viraram despesa", set(depois) == set(antes) and all(v in (reais(0), "-") for v in depois.values()), depois)
 foto("dre")
 
 # --- 10 --------------------------------------------------------------------------------------------------------

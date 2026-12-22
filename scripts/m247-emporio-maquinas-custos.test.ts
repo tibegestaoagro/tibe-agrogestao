@@ -192,6 +192,18 @@ async function main() {
       check("vendedor sem a chave: 403", recusa(vend, "FORBIDDEN", undefined, 403), vend);
     });
 
+    await rodar("2b. Valor que não cabe na coluna", async () => {
+      // A loja 2 permite estoque negativo: lá o saldo não segura a quantidade.
+      const m = await maquina(A, { establishment_id: A.L2 });
+      const tentar = async (p: () => Promise<Dado>) => p().catch((e: unknown) => ({ ok: false, code: `EXCECAO ${(e as { code?: string }).code ?? ""}` }));
+      const qtd = (await tentar(() => peca(m.id, { quantity: 1e11 }))) as Dado;
+      check("quantidade da peça", recusa(qtd, "VALIDATION_ERROR", "quantity", 422) && /grande demais/.test(qtd.message), qtd);
+      // A conta nova já é guardada pela conta avulsa (validarContaAvulsa).
+      const valor = (await tentar(() => servico(m.id, { amount: 1e10 }))) as Dado;
+      check("valor da conta", recusa(valor, "VALIDATION_ERROR", "amount", 422), valor);
+      check("nenhuma linha", (await linhas(m.id)).length === 0);
+    });
+
     await rodar("3. Serviço com conta nova e a DRE", async () => {
       const m = await maquina();
       await peca(m.id);
