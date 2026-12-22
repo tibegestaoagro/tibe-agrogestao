@@ -11,6 +11,7 @@ import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransac
 import { empresaDaLoja, empresaDoTitulo, guardaDoPeriodo, semEfeitoNoPeriodo, type EfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { NOTA_ARQUIVADA, NOTA_VOLTOU_DO_ARQUIVO, NAO_ARQUIVADA, juntarNota, motivoDoArquivamento } from "@/lib/emporio/arquivo-de-conta";
 import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
+import { recusaDeContaEmMaquinaVendida } from "@/lib/emporio/maquina";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { criarEntradaAReceber, lerDevedor } from "@/lib/actions/emporio-receber";
@@ -2958,6 +2959,8 @@ export async function corrigirDespesaAction(
       if (await contaEmAprovacao(tx, [conta.id])) {
         throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "amount"));
       }
+      const daMaquina = await recusaDeContaEmMaquinaVendida(tx, conta.id, "amount");
+      if (daMaquina) throw new RecusaDespesa(daMaquina);
       // C107: o valor novo cai no resultado do mês do vencimento (o valor não muda de mês, só de tamanho).
       await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [conta.id], "amount"));
       // Relê dentro da transação: um pagamento que entrou agora fecha a correção.
@@ -4082,7 +4085,7 @@ export type CriarContaAvulsaInput = {
 export type ContaAvulsaCriadaView = { entry: ContaAPagarView; payment: PagamentoDeContasView | null };
 
 /** Lançamento direto (C18): a conta nasce `emporio_direct` e a baixa leva a chave da operação. */
-export type OpcoesDaContaAvulsa = { emporio_direct?: boolean; operation_key?: string | null };
+export type OpcoesDaContaAvulsa = { emporio_direct?: boolean; operation_key?: string | null; daFichaDaMaquina?: boolean };
 
 type ContaAvulsaValidada = {
   loja: { id: string; name: string };
@@ -4100,6 +4103,8 @@ export async function validarContaAvulsa(
   db: TenantPrismaClient,
   ator: Ator,
   input: CriarContaAvulsaInput,
+  // Fora do `input` de propósito: o corpo que vem de fora não pode marcar que veio da ficha.
+  opts: Pick<OpcoesDaContaAvulsa, "daFichaDaMaquina"> = {},
 ): Promise<ActionResult<ContaAvulsaValidada>> {
   if (!idOuNulo(input?.establishment_id)) return fail("VALIDATION_ERROR", "Escolha a loja.", 422, "establishment_id");
   const loja = await acharLojaParaEscrita(db, ator, input.establishment_id);
@@ -4126,7 +4131,7 @@ export async function validarContaAvulsa(
   }
   const centroId = idOuNulo(input.cost_center_id);
   if (!centroId) return fail("VALIDATION_ERROR", "Escolha o centro de custo.", 422, "cost_center_id");
-  const recusaDoCentro = await exigirFolhaAtiva(db as unknown as Tx, centroId, "despesa");
+  const recusaDoCentro = await exigirFolhaAtiva(db as unknown as Tx, centroId, "despesa", opts);
   if (recusaDoCentro) return recusaDoCentro;
   if (input.status === "paid") {
     if (!dataValida(input.paid_at)) return fail("VALIDATION_ERROR", "Informe uma data de pagamento válida.", 422, "paid_at");
@@ -4154,7 +4159,7 @@ export async function gravarContaAvulsaNaTx(
   v: ContaAvulsaValidada,
   opts: OpcoesDaContaAvulsa = {},
 ): Promise<ContaAvulsaCriadaView> {
-  const recusaNaTx = await exigirFolhaAtiva(tx, v.centroId, "despesa");
+  const recusaNaTx = await exigirFolhaAtiva(tx, v.centroId, "despesa", opts);
   if (recusaNaTx) throw new RecusaDespesa(recusaNaTx);
   // C107: a despesa nasce no mês do vencimento (o Resultado conta despesa por ele). Se já nasce paga, a baixa tem a
   // guarda própria em `executarPagamentoDeContas`.
@@ -4313,6 +4318,8 @@ export async function desarquivarContaAction(
     await runSerializableTenantTransaction(db, async (tx) => {
       const atual = await tx.financialEntry.findFirst({ where: { id: e.id }, select: { notes: true, emporio_archived_at: true } });
       if (!atual?.emporio_archived_at) throw new RecusaDespesa(NAO_ARQUIVADA());
+      const daMaquina = await recusaDeContaEmMaquinaVendida(tx, e.id, "entry_id");
+      if (daMaquina) throw new RecusaDespesa(daMaquina);
       // C107: voltar põe a despesa de novo no resultado do mês do vencimento.
       await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [e.id], "entry_id"));
       await tx.financialEntry.update({
@@ -4359,6 +4366,8 @@ export async function cancelarContaAction(
         throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "entry_id"));
       }
       const e = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true, notes: true } });
+      const daMaquina = await recusaDeContaEmMaquinaVendida(tx, conta.id, "entry_id");
+      if (daMaquina) throw new RecusaDespesa(daMaquina);
       // C107: cancelar tira a despesa do resultado do mês do vencimento.
       await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [conta.id], "entry_id"));
       const noEncontro = await encontroVivoDosTitulos(tx, [conta.id]);

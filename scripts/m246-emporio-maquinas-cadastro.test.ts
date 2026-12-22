@@ -54,6 +54,7 @@ async function main() {
   const M = (await import("@/lib/actions/emporio-maquinas-usadas")) as Dado;
   const Comp = await import("@/lib/actions/emporio-compras");
   const { createLinkedEntry } = await import("@/lib/financial");
+  const { recusaDeEntrada } = await import("@/lib/emporio/maquina");
   const ids: string[] = [];
   try {
     const A = await montarMundo("A");
@@ -182,6 +183,12 @@ async function main() {
       const linha = { emporio_product_id: d.emporio_product_id, quantity: 1, item_total: 1000 };
       const r6 = await comprar(d.emporio_product_id, { items: [linha, linha] });
       check("a mesma máquina em duas linhas", recusa(r6, "MACHINE_ALREADY_ENTERED"), r6);
+      const e = await aguardando();
+      const antes = await conta();
+      const par = { operation_key: chaveDeTeste("cpar") };
+      const [x, y] = (await Promise.all([comprar(e.emporio_product_id, par), comprar(e.emporio_product_id, par)])) as Dado[];
+      check("duas compras de mesma chave juntas: as duas ok, uma repetida", x.ok && y.ok && x.data.id === y.data.id && [x.data.replayed, y.data.replayed].filter(Boolean).length === 1, [x, y]);
+      check("uma compra só", (await conta()).compras === antes.compras + 1);
     });
 
     await rodar("7. Cancelar a compra", async () => {
@@ -243,6 +250,10 @@ async function main() {
       const compraDela = ((await novaMaquina(A, { entry_mode: "purchase", purchase: compra(A) })) as Dado).data;
       const x = await M.editarMaquinaAction(A.db, A.owner, compraDela.id, { entry_cost: 1 });
       check("custo de compra não se corrige pela ficha", !x.ok && x.field === "entry_cost", x);
+      const igual = await M.editarMaquinaAction(A.db, A.owner, compraDela.id, { entry_cost: compraDela.entry.cost, entry_date: compraDela.entry_date, model: "280" });
+      check("devolver o custo e a data lidos não é recusado", igual.ok && igual.data.model === "280" && igual.data.cost_total === 50800, igual);
+      const y = await M.editarMaquinaAction(A.db, A.owner, compraDela.id, { entry_cost: compraDela.entry.cost, entry_date: "2026-01-02" });
+      check("data diferente segue recusada", !y.ok && y.field === "entry_date", y);
     });
 
     await rodar("11. Papéis", async () => {
@@ -297,6 +308,8 @@ async function main() {
       check("arquiva o produto junto", !!ep?.archived_at, ep);
       const lista = await M.listarMaquinasAction(A.db, A.owner, {});
       check("some da lista", lista.data.machines.every((m: Dado) => m.id !== sem.id));
+      const entrada = await A.db.$transaction((tx: Dado) => recusaDeEntrada(tx, A.L1, [{ emporio_product_id: sem.emporio_product_id, quantity: 1 }]));
+      check("arquivada não recebe entrada", !!entrada && entrada.code === "MACHINE_ARCHIVED" && entrada.message === "Essa máquina está arquivada.", entrada);
     });
 
     await rodar("14. Isolamento", async () => {

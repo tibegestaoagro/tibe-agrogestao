@@ -7,7 +7,7 @@ import { AbortarCompra, gravarCompraNaTx, planejarCompra, type CompraInput } fro
 import { exigir, recusarCaixa } from "@/lib/emporio/papel";
 import { dinheiro, diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
-import { hojeEmBrasilia } from "@/lib/emporio/datas";
+import { diaDoInstante, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { formatarNumero, proximoNumero } from "@/lib/emporio/numeracao";
 import { valorDaLinha } from "@/lib/emporio/custo-da-maquina";
 import { carregarFichas, linhaDeCusto, resumirFicha, type FichaCompleta } from "@/lib/emporio/maquina";
@@ -121,9 +121,6 @@ export type EditarMaquinaInput = Partial<
 
 const centavos = (v: number) => Math.round(v * 100);
 const dia = (d: Date) => d.toISOString().slice(0, 10);
-const diaEmBrasilia = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
-/** Meia-noite UTC exata é dia de calendário; outro instante vale pelo dia de Brasília. */
-const diaDoInstante = (d: Date) => (d.toISOString().endsWith("T00:00:00.000Z") ? dia(d) : diaEmBrasilia(d));
 
 async function precosDasFichas(db: TenantPrismaClient, fichas: FichaCompleta[]): Promise<Map<string, number | null>> {
   const precos = await db.presentationPrice.findMany({
@@ -140,17 +137,17 @@ async function precosDasFichas(db: TenantPrismaClient, fichas: FichaCompleta[]):
   );
 }
 
+function dataDaEntrada(f: FichaCompleta): string | null {
+  const movimento = f.emporio_product.product.movements[0];
+  if (!movimento) return null;
+  return movimento.movement_type === "implantacao" && f.entry_date ? dia(f.entry_date) : diaDoInstante(movimento.occurred_at);
+}
+
 function linhaView(f: FichaCompleta, price: number | null): MaquinaLinhaView {
   const r = resumirFicha(f);
   const movimento = f.emporio_product.product.movements[0] ?? null;
   const venda = f.emporio_product.sale_items[0]?.sale ?? null;
-  const entryDate = !movimento
-    ? null
-    : movimento.movement_type === "implantacao"
-      ? f.entry_date
-        ? dia(f.entry_date)
-        : diaDoInstante(movimento.occurred_at)
-      : diaDoInstante(movimento.occurred_at);
+  const entryDate = dataDaEntrada(f);
   const ate = venda ? diaDoInstante(venda.sold_at) : hojeEmBrasilia();
   const pendente = f.emporio_product.purchase_items.some((i) => !i.purchase.received_at);
   return {
@@ -241,6 +238,8 @@ function detalheView(f: FichaCompleta, price: number | null): MaquinaView {
 }
 
 const NAO_ACHADA = () => fail("NOT_FOUND", "Máquina não encontrada.", 404);
+/** Conflito de serialização que sobrou depois das repetições: quem chamou tenta de novo. */
+export const CONFLITO = () => fail("CONFLITO", "Outra operação estava em andamento. Tente de novo.", 409);
 const LOJA_NAO_ACHADA = () => fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
 
 async function viewDaMaquina(db: TenantPrismaClient, ator: Ator, id: string): Promise<MaquinaView | null> {
@@ -549,20 +548,20 @@ export async function criarMaquinaAction(
       // No cadastro da máquina o item é o único, e o campo dele se chama item_total.
       return !r.ok && r.field === "items" ? { ...r, field: "item_total" } : r;
     }
-    if (isSerializableConflict(err)) return fail("CONFLITO", "Outra operação estava em andamento. Tente de novo.", 409);
+    if (isSerializableConflict(err)) return CONFLITO();
     throw err;
   }
 }
 
 /** Aborta a transação da ficha com uma recusa de negócio. */
-class RecusaDaMaquina extends Error {
+export class RecusaDaMaquina extends Error {
   constructor(public recusa: ActionResult<never>) {
     super("máquina: recusa");
   }
 }
 
 /** Lê a ficha dentro da transação de escrita: fora do alcance é 404, vendida não muda. */
-async function fichaParaEscrita(tx: TenantTransactionClient, id: string, visiveis: Set<string> | null): Promise<FichaCompleta> {
+export async function fichaParaEscrita(tx: TenantTransactionClient, id: string, visiveis: Set<string> | null): Promise<FichaCompleta> {
   const [f] = await carregarFichas(tx, { id });
   if (!f || (visiveis && !visiveis.has(f.establishment_id))) throw new RecusaDaMaquina(NAO_ACHADA());
   if (f.emporio_product.sale_items.length > 0) {
@@ -620,42 +619,48 @@ export async function editarMaquinaAction(
       if (input.entry_cost != null || input.entry_date != null) {
         const movimento = f.emporio_product.product.movements[0];
         if (movimento?.movement_type !== "implantacao") {
-          throw new RecusaDaMaquina(
-            recusaCampo(
-              input.entry_cost != null ? "entry_cost" : "entry_date",
-              "Só a entrada de máquina que já era nossa se corrige pela ficha. Na compra, corrija pela compra.",
-            ),
-          );
-        }
-        const custoAtual = decToNum(movimento.unit_cost) ?? 0;
-        const dataAtual = f.entry_date ? dia(f.entry_date) : null;
-        const v = validarEntrada(input.entry_cost ?? custoAtual, input.entry_date ?? dataAtual);
-        if (!v.ok) throw new RecusaDaMaquina(v);
-        if (v.data.date !== dataAtual) novaData = new Date(`${v.data.date}T00:00:00.000Z`);
-        if (centavos(v.data.cost) !== centavos(custoAtual)) {
-          novoCusto = v.data.cost;
-          await tx.stockMovement.update({
-            where: { id: movimento.id },
-            data: { canceled_at: new Date(), canceled_reason: "Correção da entrada da máquina" },
-          });
-          await tx.stockMovement.create({
-            data: entradaPropria(f.emporio_product.product_id, f.establishment_id, v.data.cost, ator.id),
-          });
-        }
-        if (novoCusto !== undefined || novaData) {
-          await registrarNoHistorico(tx, ator, {
-            action: "maquina.entrada.corrigir",
-            establishment_id: f.establishment_id,
-            target_type: "maquina",
-            target_id: f.id,
-            summary: `Corrigiu a entrada da máquina ${f.code}`,
-            changes: diferencas(
-              { custo: custoAtual, data: dataAtual },
-              { custo: v.data.cost, data: v.data.date },
-              { custo: "Custo da entrada", data: "Data da compra" },
-              { custo: (x) => dinheiro(x as number) },
-            ),
-          });
+          // A tela devolve o que leu: só valor diferente é tentativa de corrigir.
+          const lido = resumirFicha(f).custo.aquisicao;
+          const mudouCusto = input.entry_cost != null && (lido === null || centavos(input.entry_cost) !== centavos(lido));
+          if (mudouCusto || (input.entry_date != null && input.entry_date !== dataDaEntrada(f))) {
+            throw new RecusaDaMaquina(
+              recusaCampo(
+                mudouCusto ? "entry_cost" : "entry_date",
+                "Só a entrada de máquina que já era nossa se corrige pela ficha. Na compra, corrija pela compra.",
+              ),
+            );
+          }
+        } else {
+          const custoAtual = decToNum(movimento.unit_cost) ?? 0;
+          const dataAtual = f.entry_date ? dia(f.entry_date) : null;
+          const v = validarEntrada(input.entry_cost ?? custoAtual, input.entry_date ?? dataAtual);
+          if (!v.ok) throw new RecusaDaMaquina(v);
+          if (v.data.date !== dataAtual) novaData = new Date(`${v.data.date}T00:00:00.000Z`);
+          if (centavos(v.data.cost) !== centavos(custoAtual)) {
+            novoCusto = v.data.cost;
+            await tx.stockMovement.update({
+              where: { id: movimento.id },
+              data: { canceled_at: new Date(), canceled_reason: "Correção da entrada da máquina" },
+            });
+            await tx.stockMovement.create({
+              data: entradaPropria(f.emporio_product.product_id, f.establishment_id, v.data.cost, ator.id),
+            });
+          }
+          if (novoCusto !== undefined || novaData) {
+            await registrarNoHistorico(tx, ator, {
+              action: "maquina.entrada.corrigir",
+              establishment_id: f.establishment_id,
+              target_type: "maquina",
+              target_id: f.id,
+              summary: `Corrigiu a entrada da máquina ${f.code}`,
+              changes: diferencas(
+                { custo: custoAtual, data: dataAtual },
+                { custo: v.data.cost, data: v.data.date },
+                { custo: "Custo da entrada", data: "Data da compra" },
+                { custo: (x) => dinheiro(x as number) },
+              ),
+            });
+          }
         }
       }
 
@@ -715,6 +720,7 @@ export async function editarMaquinaAction(
     });
   } catch (err) {
     if (err instanceof RecusaDaMaquina) return err.recusa;
+    if (isSerializableConflict(err)) return CONFLITO();
     throw err;
   }
   return lerMaquinaAction(db, ator, id);
@@ -755,6 +761,7 @@ export async function arquivarMaquinaAction(db: TenantPrismaClient, ator: Ator, 
     });
   } catch (err) {
     if (err instanceof RecusaDaMaquina) return err.recusa;
+    if (isSerializableConflict(err)) return CONFLITO();
     throw err;
   }
   return lerMaquinaAction(db, ator, id);

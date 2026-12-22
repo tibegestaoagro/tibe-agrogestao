@@ -8,7 +8,11 @@ export function hojeEmBrasilia(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 }
 
-const diaEmBrasilia = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
+/** O dia de um instante em Brasília, como "AAAA-MM-DD". */
+export const diaEmBrasilia = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
+
+/** Meia-noite UTC exata é dia de calendário; outro instante vale pelo dia de Brasília. */
+export const diaDoInstante = (d: Date) => (d.toISOString().endsWith("T00:00:00.000Z") ? d.toISOString().slice(0, 10) : diaEmBrasilia(d));
 
 /**
  * O instante em que uma entrada de estoque com data escolhida pelo usuário

@@ -6,7 +6,7 @@ import { dinheiro, itens as frasItens, registrarNoHistorico } from "@/lib/empori
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, exigirUma, recusarCaixa } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
-import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
+import { createLinkedEntry, isSerializableConflict, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { lacradoEfetivo, lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { saldoDoCaixa, saldosParaConferir } from "@/lib/actions/emporio-caixa";
 import { camposDeCusto, chaveLojaProduto, lerCustosDasLojas } from "@/lib/emporio/custos-da-loja";
@@ -997,6 +997,7 @@ export async function cancelarCompraAction(
     });
   } catch (err) {
     if (err instanceof AbortarCompra) return err.recusa;
+    if (isSerializableConflict(err)) return fail("CONFLITO", "Outra operação estava em andamento. Tente de novo.", 409);
     throw err;
   }
   return lerCompraAction(db, ator, id);

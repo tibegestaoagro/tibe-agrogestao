@@ -11,6 +11,7 @@ import { empresaDoTitulo, guardaDoPeriodo, mesDe, semEfeitoNoPeriodo, type Efeit
 import { recusaDeTituloEntreEmpresas } from "@/lib/emporio/entre-empresas";
 import { proximoNumero } from "@/lib/emporio/numeracao";
 import { rotuloComNumero } from "@/lib/emporio/centros";
+import { maquinaDaConta } from "@/lib/emporio/maquina";
 import { nomeTravado } from "@/lib/emporio/nos-de-sistema";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 
@@ -682,6 +683,11 @@ export async function reclassificarLancamentoAction(
       select: { id: true, entry_type: true, category: true, establishment_id: true, due_date: true, emporio_manual_description: true, emporio_cost_center: { select: { code: true, code_label: true, name: true } } },
     });
     if (!lanc) return NAO_E_LANCAMENTO();
+    // Fora do centro das máquinas, a conta da ficha seria despesa E custo da máquina.
+    const naMaquina = await maquinaDaConta(tx, lanc.id);
+    if (naMaquina) {
+      return fail("ENTRY_IN_MACHINE", `Esta conta está ligada à máquina ${naMaquina.code}. Desfaça na ficha antes de mudar o centro.`, 409, "cost_center_id");
+    }
     // C107: reclassificar muda o resultado do mês da competência do lançamento (`due_date`, a data que o Resultado usa).
     const empresa = await empresaDoTitulo(tx, lanc.id);
     if (empresa && lanc.due_date) {
@@ -836,9 +842,11 @@ export async function sobrescreverClassificacaoAction(
 /**
  * INV-CC-01, para quem lança (a Tarefa 5 consome): o centro existe, está ativo, não tem filhos e é do
  * tipo certo. Devolve a recusa pronta (campo `cost_center_id`) ou `null`.
+ * Q538: o centro das máquinas usadas só recebe lançamento pela ficha (`daFichaDaMaquina`): escolhido à mão,
+ * o custo sairia da DRE e nunca chegaria ao CMV.
  */
-export async function exigirFolhaAtiva(tx: Tx, id: string, tipo: Tipo): Promise<ActionFail | null> {
-  const c = await tx.emporioCostCenter.findFirst({ where: { id }, select: { id: true, name: true, type: true, active: true } });
+export async function exigirFolhaAtiva(tx: Tx, id: string, tipo: Tipo, opts: { daFichaDaMaquina?: boolean } = {}): Promise<ActionFail | null> {
+  const c = await tx.emporioCostCenter.findFirst({ where: { id }, select: { id: true, name: true, type: true, active: true, system_key: true } });
   if (!c) return fail("VALIDATION_ERROR", "Escolha um centro de custo que exista.", 422, "cost_center_id") as ActionFail;
   if (!c.active) {
     return fail("COST_CENTER_INACTIVE", `O centro de custo ${c.name} está inativo. Escolha outro.`, 409, "cost_center_id") as ActionFail;
@@ -847,6 +855,14 @@ export async function exigirFolhaAtiva(tx: Tx, id: string, tipo: Tipo): Promise<
     return fail(
       "TYPE_MISMATCH",
       `${c.name} é um centro de ${c.type}: este lançamento pede um centro de ${tipo}.`,
+      409,
+      "cost_center_id",
+    ) as ActionFail;
+  }
+  if (c.system_key === "estoque_maquinas_usadas" && !opts.daFichaDaMaquina) {
+    return fail(
+      "COST_CENTER_RESERVED",
+      "Estoque de máquinas usadas só recebe lançamento pela ficha da máquina. Escolha outro centro.",
       409,
       "cost_center_id",
     ) as ActionFail;

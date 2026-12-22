@@ -23,6 +23,7 @@ export type MaquinaLida = {
   stage: EmporioMachineStage;
   tem_entrada: boolean;
   venda_id: string | null;
+  arquivada: boolean;
   custo: { aquisicao: number | null; reforma: number; total: number };
 };
 
@@ -78,6 +79,7 @@ export function resumirFicha(f: FichaCompleta): MaquinaLida {
     stage: f.stage,
     tem_entrada: entrada !== null,
     venda_id: f.emporio_product.sale_items[0]?.sale_id ?? null,
+    arquivada: f.archived_at !== null,
     custo: custoDaMaquina(
       entrada ? { quantity: decToNum(entrada.quantity) ?? 0, unit_cost: decToNum(entrada.unit_cost) } : null,
       f.costs.map(linhaDeCusto),
@@ -93,7 +95,7 @@ export async function lerMaquinas(tx: Tx, emporioProductIds: string[]): Promise<
 }
 
 /**
- * A trava da entrada única: quantidade 1, na loja da máquina e sem outra entrada
+ * A trava da entrada única: ficha ativa, quantidade 1, na loja da máquina e sem outra entrada
  * viva (compra, mesmo ainda não recebida, ou estoque "já era nosso"). Chame
  * dentro de uma transação serializável, antes de gravar a entrada.
  */
@@ -107,6 +109,7 @@ export async function recusaDeEntrada(
   for (const item of itens) {
     const m = maquinas.get(item.emporio_product_id);
     if (!m) continue;
+    if (m.arquivada) return fail("MACHINE_ARCHIVED", "Essa máquina está arquivada.", 409, "items") as ActionFail;
     if (item.quantity !== 1) {
       return fail("MACHINE_QUANTITY", "Máquina se vende e se compra uma por vez: a quantidade é 1.", 422, "items") as ActionFail;
     }
@@ -130,6 +133,30 @@ export async function recusaDeEntrada(
     vistas.add(m.id);
   }
   return null;
+}
+
+/** A ficha em que a conta está lançada (linha não desfeita), e se a máquina já foi vendida. */
+export async function maquinaDaConta(tx: Tx, entryId: string): Promise<{ code: string; vendida: boolean } | null> {
+  const linha = await tx.emporioUsedMachineCost.findFirst({
+    where: { financial_entry_id: entryId, canceled_at: null },
+    select: {
+      machine: {
+        select: {
+          code: true,
+          emporio_product: { select: { sale_items: { where: { sale: { status: "concluida", canceled_at: null } }, select: { id: true }, take: 1 } } },
+        },
+      },
+    },
+  });
+  return linha ? { code: linha.machine.code, vendida: linha.machine.emporio_product.sale_items.length > 0 } : null;
+}
+
+/** Vendida a máquina, o custo dela está fechado: a conta que o compõe não muda (Q536). */
+export async function recusaDeContaEmMaquinaVendida(tx: Tx, entryId: string, field: string): Promise<ActionFail | null> {
+  const m = await maquinaDaConta(tx, entryId);
+  return m?.vendida
+    ? (fail("ENTRY_IN_SOLD_MACHINE", `Esta conta faz parte do custo da máquina ${m.code}, já vendida: não dá para mudar.`, 409, field) as ActionFail)
+    : null;
 }
 
 /** Para as operações que não valem para máquina: devolve a recusa se algum dos produtos é uma. */
