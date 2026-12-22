@@ -231,6 +231,7 @@
     "test:m245": "tsx scripts/m245-emporio-custo-da-maquina.test.ts",
     "test:m246": "tsx scripts/m246-emporio-maquinas-cadastro.test.ts",
     "test:m247": "tsx scripts/m247-emporio-maquinas-custos.test.ts",
+    "test:m248": "tsx scripts/m248-emporio-maquinas-venda.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

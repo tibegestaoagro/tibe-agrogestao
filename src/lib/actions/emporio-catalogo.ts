@@ -1,4 +1,6 @@
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
+import { delegates } from "@/lib/prisma-delegates";
+import { recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { alcanceDeLeitura, exigir, lojasDoPapel, papelDoEmporio, pode, recusaDe, recusarCaixa } from "@/lib/emporio/papel";
@@ -1289,6 +1291,8 @@ export async function editarProdutoEmporioAction(
   }
   const atual = await db.emporioProduct.findFirst({ where: { id } });
   if (!atual) return NAO_ACHADO("Produto");
+  const ehMaquina = await recusaSeMaquina(delegates(db), [atual.id], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
 
   if (input.content_qty !== undefined || input.content_unit !== undefined) {
     return fail(
@@ -1419,6 +1423,8 @@ export async function arquivarProdutoEmporioAction(
   }
   const atual = await db.emporioProduct.findFirst({ where: { id }, include: { product: { select: { name: true } } } });
   if (!atual) return NAO_ACHADO("Produto");
+  const ehMaquina = await recusaSeMaquina(delegates(db), [atual.id], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
   const conflito = await runSerializableTenantTransaction(db, async (tx) => {
     // Desarquivar solta de volta os códigos das apresentações ativas dele: se algum foi para
     // outra apresentação enquanto o produto estava arquivado, recusa sem mudar nada.
@@ -1590,6 +1596,8 @@ export async function criarApresentacaoAction(
   if (neg) return neg;
   const p = await db.emporioProduct.findFirst({ where: { id: emporio_product_id } });
   if (!p) return NAO_ACHADO("Produto");
+  const ehMaquina = await recusaSeMaquina(delegates(db), [p.id], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
   const nomeProduto = (await db.product.findFirst({ where: { id: p.product_id }, select: { name: true } }))?.name;
 
   const plano = await planejarApresentacao(ator, p, nomeProduto ?? null, input);
@@ -1679,6 +1687,8 @@ export async function editarApresentacaoAction(
   if (neg) return neg;
   const atual = await db.productPresentation.findFirst({ where: { id }, include: { emporio_product: true } });
   if (!atual) return NAO_ACHADO("Apresentação");
+  const ehMaquina = await recusaSeMaquina(delegates(db), [atual.emporio_product_id], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
 
   let nome: string | undefined;
   if (input.name !== undefined) {
@@ -1762,6 +1772,8 @@ export async function arquivarApresentacaoAction(
   }
   const atual = await db.productPresentation.findFirst({ where: { id }, include: { emporio_product: true } });
   if (!atual) return NAO_ACHADO("Apresentação");
+  const ehMaquina = await recusaSeMaquina(delegates(db), [atual.emporio_product_id], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
   const r = await runSerializableTenantTransaction(db, async (tx) => {
     if (!archived && atual.archived_at && atual.barcode && !atual.emporio_product.archived_at) {
       const dono = await donoDoCodigo(tx, atual.barcode, { apresentacaoIgnorada: id });

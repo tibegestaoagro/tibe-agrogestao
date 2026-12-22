@@ -18,6 +18,7 @@ import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/finan
 import { descreverQuantidade } from "@/lib/stock/units";
 import { custoMedio } from "@/lib/emporio/custo-medio";
 import { custoVigente, lerEscopoDoCusto } from "@/lib/emporio/custos-da-loja";
+import { lerMaquinas } from "@/lib/emporio/maquina";
 import { formatarNumero, proximoNumero } from "@/lib/emporio/numeracao";
 import { cancelarVendeuPagou, gravarVendeuPagou } from "@/lib/emporio/vendeu-pagou";
 import { resolverTurno, type TurnoResolvido } from "@/lib/emporio/turno";
@@ -1707,6 +1708,19 @@ async function planejarBaixa(tx: Tx, p: Preparada): Promise<{ movs: MovimentoPla
     p.itens.map((i) => ({ id: i.produto.id, nome: i.produto.product.name, base_unit: i.produto.base_unit })),
   );
   if (mudou) throw new AbortarVenda(mudou);
+  const maquinas = await lerMaquinas(tx, p.itens.map((i) => i.produto.id));
+  for (const it of p.itens) {
+    const m = maquinas.get(it.produto.id);
+    if (!m) continue;
+    const recusar = (code: string, message: string, status = 409) => new AbortarVenda(fail(code, message, status, "items"));
+    if (it.quantity !== 1 || p.itens.filter((o) => o.produto.id === it.produto.id).length > 1) {
+      throw recusar("MACHINE_QUANTITY", "Máquina se vende e se compra uma por vez: a quantidade é 1.", 422);
+    }
+    if (m.establishment_id !== lojaId) throw recusar("MACHINE_OTHER_STORE", `Esta máquina fica na loja ${m.establishment_name}.`);
+    if (m.venda_id) throw recusar("MACHINE_SOLD", "Esta máquina já foi vendida.");
+    if (!m.tem_entrada) throw recusar("MACHINE_NO_ENTRY", "Lance a entrada da máquina antes de vender.");
+    if (m.stage !== "disponivel") throw recusar("MACHINE_NOT_AVAILABLE", "Marque a máquina como Disponível antes de vender.");
+  }
   const porProduto = new Map<string, Movs>();
   for (const pid of new Set(p.itens.map((i) => i.produto.product_id))) {
     porProduto.set(pid, await lerMovimentos(tx, [lojaId], [pid]));
@@ -1725,7 +1739,9 @@ async function planejarBaixa(tx: Tx, p: Preparada): Promise<{ movs: MovimentoPla
     const resumo = custoMedio(movs);
     // O saldo (e a recusa de estoque) é da loja; o custo congelado segue a chave da conta (C143).
     const vigente = escopoDoCusto === "empresa" ? await custoVigente(tx, lojaId, pid) : resumo;
-    const custo = vigente.custo_medio === null ? null : arred4(vigente.custo_medio);
+    // A máquina é uma peça só: o custo é o da ficha dela, nunca a média do estoque.
+    const maquina = maquinas.get(produto.id);
+    const custo = maquina ? maquina.custo.total : vigente.custo_medio === null ? null : arred4(vigente.custo_medio);
     const separa = lacradoEfetivo(produto);
     const tamanhos = tamanhosDe(produto);
 
@@ -1807,8 +1823,8 @@ async function planejarBaixa(tx: Tx, p: Preparada): Promise<{ movs: MovimentoPla
     const depois = custoMedio(movs).saldo;
     custos.push({
       unit_cost: custo,
-      cost_estimated: vigente.estimado || custo === null,
-      cost_provisional: depois < 0,
+      cost_estimated: !maquina && (vigente.estimado || custo === null),
+      cost_provisional: !maquina && depois < 0,
     });
   }
   return { movs: planejadas, custos };
@@ -2980,7 +2996,7 @@ const INCLUDE_VENDA_DEVOLUCAO = {
     orderBy: { id: "asc" },
     include: {
       return_items: { select: { quantity: true } },
-      emporio_product: { include: INCLUDE_PRODUTO },
+      emporio_product: { include: { ...INCLUDE_PRODUTO, used_machine: { select: { id: true } } } },
       presentation: { select: { is_sealed_package: true } },
     },
   },
@@ -3049,6 +3065,9 @@ function validarItensDevolvidos(
     if (!item) return fail("VALIDATION_ERROR", "Um dos itens não pertence a essa venda.", 422, "items");
     if (vistos.has(item.id)) return fail("VALIDATION_ERROR", "O mesmo item aparece mais de uma vez.", 422, "items");
     vistos.add(item.id);
+    if (item.emporio_product.used_machine) {
+      return fail("MACHINE_NO_RETURN", "Máquina usada não tem devolução nem troca. Cancele a venda.", 409, "items");
+    }
     const nome = item.emporio_product.product.name;
     if (!numero(raw.quantity) || arred3(raw.quantity) <= 0) {
       return fail("VALIDATION_ERROR", `A quantidade devolvida de "${nome}" deve ser maior que zero.`, 422, "items");

@@ -1,5 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
+import { delegates } from "@/lib/prisma-delegates";
+import { recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
@@ -150,6 +152,8 @@ export async function definirComposicaoAction(
       return fail("VALIDATION_ERROR", "A quantidade de cada componente deve ser maior que zero.", 422, "items");
     }
   }
+  const ehMaquina = await recusaSeMaquina(delegates(db), [produto.id, ...ids], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
 
   const componentes = await db.emporioProduct.findMany({
     where: { id: { in: [...ids] } },
@@ -486,6 +490,8 @@ export async function produzirAction(
     include: INCLUDE_PRODUTO,
   });
   if (!produto) return NAO_ACHADO("Produto", "emporio_product_id");
+  const resultadoEhMaquina = await recusaSeMaquina(delegates(db), [produto.id], recusaUseAFicha);
+  if (resultadoEhMaquina) return resultadoEhMaquina;
   if (produto.archived_at) {
     return fail("VALIDATION_ERROR", "Esse produto está arquivado.", 422, "emporio_product_id");
   }
@@ -512,6 +518,8 @@ export async function produzirAction(
       "emporio_product_id",
     );
   }
+  const ehMaquina = await recusaSeMaquina(delegates(db), [produto.id, ...comp.items.map((i) => i.component_emporio_product_id)], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
 
   // Lacrado: o que entra fechado; o resto é avulso.
   const lacrado = validarSealed(produto, input.sealed, 1);

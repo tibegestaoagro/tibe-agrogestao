@@ -2,6 +2,7 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { delegates } from "@/lib/prisma-delegates";
+import { lerMaquinas } from "@/lib/emporio/maquina";
 import { exigir, exigirUma } from "@/lib/emporio/papel";
 import { runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { custoMedio } from "@/lib/emporio/custo-medio";
@@ -603,6 +604,13 @@ async function prepararCorpo(
 
   if (!Array.isArray(input.items) || input.items.length === 0) {
     return fail("VALIDATION_ERROR", "Inclua ao menos um item no orçamento.", 422, "items");
+  }
+
+  // Máquina é uma por vez, mesmo antes de ter entrada ou ficar disponível (isso só a venda cobra).
+  const idsDosItens = input.items.map((i) => i?.emporio_product_id).filter((x): x is string => typeof x === "string" && x !== "");
+  const maquinas = await lerMaquinas(delegates(db), idsDosItens);
+  if (input.items.some((i) => maquinas.has(String(i?.emporio_product_id)) && (i.quantity !== 1 || idsDosItens.filter((x) => x === i.emporio_product_id).length > 1))) {
+    return fail("MACHINE_QUANTITY", "Máquina se vende e se compra uma por vez: a quantidade é 1.", 422, "items");
   }
 
   // Q384: a mesma apresentação em duas linhas é recusada; a pessoa junta numa só.

@@ -2,6 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { delegates } from "@/lib/prisma-delegates";
 import { runSerializableTenantTransaction } from "@/lib/financial";
+import { recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { exigir } from "@/lib/emporio/papel";
@@ -91,6 +92,8 @@ async function acharElegivel(c: Tx, id: unknown): Promise<ActionResult<Elegivel>
   if (typeof id !== "string" || !id) return fail("NOT_FOUND", "Produto não encontrado.", 404);
   const p = await c.emporioProduct.findFirst({ where: { id }, include: { product: { select: { name: true } } } });
   if (!p) return fail("NOT_FOUND", "Produto não encontrado.", 404);
+  const ehMaquina = await recusaSeMaquina(c, [p.id], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
   if (p.base_unit !== "saca" && p.base_unit !== "fardo") {
     return fail(
       "VALIDATION_ERROR",

@@ -2,6 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { delegates } from "@/lib/prisma-delegates";
 import { runSerializableTenantTransaction } from "@/lib/financial";
+import { recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { exigir, recusarCaixa } from "@/lib/emporio/papel";
@@ -817,6 +818,8 @@ export async function implantarEstoqueAction(
   const produto = await acharProduto(db, input?.emporio_product_id);
   if (!produto.ok) return produto;
   const p = produto.data;
+  const ehMaquina = await recusaSeMaquina(delegates(db), [p.id], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
   const telaVelha = conferirUnidadeDaTela(p, input.base_unit);
   if (telaVelha) return telaVelha;
 
@@ -940,6 +943,8 @@ export async function registrarContagemAction(
   const produto = await acharProduto(db, input?.emporio_product_id);
   if (!produto.ok) return produto;
   const p = produto.data;
+  const ehMaquina = await recusaSeMaquina(delegates(db), [p.id], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
   const telaVelha = conferirUnidadeDaTela(p, input.base_unit);
   if (telaVelha) return telaVelha;
 
@@ -1037,6 +1042,8 @@ export async function registrarPerdaAction(
   const produto = await acharProduto(db, input?.emporio_product_id);
   if (!produto.ok) return produto;
   const p = produto.data;
+  const ehMaquina = await recusaSeMaquina(delegates(db), [p.id], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
   const telaVelha = conferirUnidadeDaTela(p, input.base_unit);
   if (telaVelha) return telaVelha;
 
@@ -1118,6 +1125,8 @@ export async function definirLimitesAction(
   const produto = await acharProduto(db, input?.emporio_product_id);
   if (!produto.ok) return produto;
   const p = produto.data;
+  const ehMaquina = await recusaSeMaquina(delegates(db), [p.id], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
 
   const min = input.min_qty ?? null;
   const max = input.max_qty ?? null;
@@ -1191,6 +1200,8 @@ export async function encaminharParaListaAction(
   const produto = await acharProduto(db, input?.emporio_product_id);
   if (!produto.ok) return produto;
   const p = produto.data;
+  const ehMaquina = await recusaSeMaquina(delegates(db), [p.id], recusaUseAFicha);
+  if (ehMaquina) return ehMaquina;
 
   if (!numero(input.quantity) || input.quantity <= 0) {
     return fail("VALIDATION_ERROR", "A quantidade deve ser maior que zero.", 422, "quantity");

@@ -1,5 +1,7 @@
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { scoped } from "@/lib/prisma";
+import { delegates } from "@/lib/prisma-delegates";
+import { recusaDeContaEmMaquinaVendida } from "@/lib/emporio/maquina";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { exigir, papelDoEmporio, pode } from "@/lib/emporio/papel";
@@ -431,6 +433,8 @@ export async function estornarLancamentoDiretoNaTx(
   if (!e || e.status === "cancelled") {
     throw new RecusaDespesa(fail("PAYMENT_ALREADY_REVERSED", "Esse lançamento já foi estornado.", 409, "entry_id"));
   }
+  const daMaquina = await recusaDeContaEmMaquinaVendida(delegates(tx), alvo.id, "entry_id");
+  if (daMaquina) throw new RecusaDespesa(daMaquina);
   // C107, C147: o estorno do dinheiro grava hoje (guarda dentro de `estornarBaixaNaTransacao`). Já cancelar o
   // lançamento direto, entrada ou saída, tira o valor do resultado do mês em que ele vence: se esse mês tem o
   // resultado fechado, recusa antes de gravar.

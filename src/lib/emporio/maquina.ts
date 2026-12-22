@@ -159,6 +159,9 @@ export async function recusaDeContaEmMaquinaVendida(tx: Tx, entryId: string, fie
     : null;
 }
 
+export const recusaUseAFicha = () =>
+  fail("USE_MACHINE_PAGE", "Este produto é uma máquina usada: mexa nele pela ficha, em Máquinas usadas.", 409) as ActionFail;
+
 /** Para as operações que não valem para máquina: devolve a recusa se algum dos produtos é uma. */
 export async function recusaSeMaquina(
   tx: Tx,
