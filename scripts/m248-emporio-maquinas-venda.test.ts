@@ -337,20 +337,50 @@ async function main() {
       const r = await vender([item(m), comum()]);
       const daMaquina = r.data.items.find((i: Dado) => i.emporio_product_id === m.emporio_product_id);
       const doProduto = r.data.items.find((i: Dado) => i.emporio_product_id === A.produto.e);
-      const devolver = (sale_item_id: string) =>
-        V.devolverAction(A.db, owner, r.data.id, { operation_key: chaveDeTeste("dev"), refund_kind: "abater_fiado", items: [{ sale_item_id, quantity: 1 }] });
       const antes = await contagem();
-      const d = await devolver(daMaquina.id);
-      check("devolver a máquina: MACHINE_NO_RETURN", recusa(d, "MACHINE_NO_RETURN", "items", 409), d);
-      const t = await V.trocarAction(A.db, owner, r.data.id, {
-        operation_key: chaveDeTeste("tr"),
-        items_devolvidos: [{ sale_item_id: daMaquina.id, quantity: 1 }],
-        venda: { customer_id: A.clienteId, items: [comum()], payments: [] },
-      });
-      check("trocar a máquina: MACHINE_NO_RETURN", recusa(t, "MACHINE_NO_RETURN", "items_devolvidos", 409), t);
+      for (const [nome, sale_item_id] of [["a máquina", daMaquina.id], ["o item comum", doProduto.id]]) {
+        const d = await V.devolverAction(A.db, owner, r.data.id, { operation_key: chaveDeTeste("dev"), refund_kind: "abater_fiado", items: [{ sale_item_id, quantity: 1 }] });
+        check(`devolver ${nome}: MACHINE_NO_RETURN`, recusa(d, "MACHINE_NO_RETURN", "items", 409), d);
+        const t = await V.trocarAction(A.db, owner, r.data.id, {
+          operation_key: chaveDeTeste("tr"),
+          items_devolvidos: [{ sale_item_id, quantity: 1 }],
+          venda: { customer_id: A.clienteId, items: [comum()], payments: [] },
+        });
+        check(`trocar ${nome}: MACHINE_NO_RETURN`, recusa(t, "MACHINE_NO_RETURN", "items_devolvidos", 409), t);
+      }
       await nadaGravado("devolver e trocar", antes);
-      const outro = await devolver(doProduto.id);
-      check("o item comum da mesma venda devolve", outro.ok, outro);
+
+      // A máquina como item novo de uma troca: ficaria sem cancelamento, edição nem devolução.
+      const livre = await base();
+      const soComum = await vender([comum()], { payments: [{ kind: "dinheiro", amount: 40 }] });
+      const antes2 = await contagem();
+      const entra = await V.trocarAction(A.db, owner, soComum.data.id, {
+        operation_key: chaveDeTeste("tr"),
+        items_devolvidos: [{ sale_item_id: soComum.data.items[0].id, quantity: 1 }],
+        venda: { customer_id: A.clienteId, items: [item(livre)], payments: [{ kind: "fiado", amount: 59960 }] },
+      });
+      check("máquina como item novo da troca: MACHINE_NO_RETURN", recusa(entra, "MACHINE_NO_RETURN", "items", 409), entra);
+      await nadaGravado("máquina na troca", antes2);
+
+      // A saída para o item comum da venda com máquina é editar a venda.
+      const saldo = async () => (await Est.saldoDoProdutoAction(A.db, owner, A.produto.e)).data.consolidated.total_qty as number;
+      const n = await base();
+      const antesDaVenda = await saldo();
+      const junta = await vender([item(n), comum()]);
+      check("o item comum saiu do estoque", (await saldo()) === antesDaVenda - 1, { antesDaVenda, depois: await saldo() });
+      const ed = await V.editarVendaAction(A.db, owner, junta.data.id, {
+        operation_key: chaveDeTeste("ed"),
+        items: [item(n)],
+        payments: [{ kind: "fiado", amount: 60000 }],
+      });
+      check("editar tirando o item comum", ed.ok && ed.data.items.length === 1, ed);
+      check("o estoque do item comum volta", (await saldo()) === antesDaVenda, { antesDaVenda, depois: await saldo() });
+      const vendida = await ler(n.id);
+      check("a máquina segue vendida com o mesmo custo", vendida.stage === "vendida" && vendida.sale?.cost === 52050, vendida.sale);
+      const canc = await cancelar(ed.data.id);
+      check("depois cancela", canc.ok, canc);
+      const aberta = await ler(n.id);
+      check("e a ficha reabre", aberta.stage === "disponivel" && aberta.sale === null, aberta);
     });
 
     await rodar("11. Transferência, estoque, limites e lista", async () => {
@@ -488,6 +518,7 @@ async function main() {
         const gravado = v.ok ? v.data.items[0].unit_cost : null;
         const entrou = s.ok && gravado === 52150;
         const barrado = !s.ok && ["MACHINE_SOLD", "CONFLITO"].includes(s.code) && gravado === 52050;
+        console.log(`  rodada ${n}: ${n % 2 ? "custo" : "venda"} saiu primeiro; o custo ${s.ok ? "entrou" : `foi recusado (${s.code})`}, a venda gravou ${gravado}`);
         check(`rodada ${n}: o custo entrou ou foi recusado, sem linha fora do gravado`, v.ok && (entrou || barrado) && lida.cost_total === gravado, { s, gravado, ficha: lida.cost_total, v: v.ok ? "ok" : v });
       }
     });

@@ -18,7 +18,8 @@ import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/finan
 import { descreverQuantidade } from "@/lib/stock/units";
 import { custoMedio } from "@/lib/emporio/custo-medio";
 import { custoVigente, lerEscopoDoCusto } from "@/lib/emporio/custos-da-loja";
-import { lerMaquinas } from "@/lib/emporio/maquina";
+import { lerMaquinas, recusaSeMaquina, type ActionFail } from "@/lib/emporio/maquina";
+import { delegates } from "@/lib/prisma-delegates";
 import { formatarNumero, proximoNumero } from "@/lib/emporio/numeracao";
 import { cancelarVendeuPagou, gravarVendeuPagou } from "@/lib/emporio/vendeu-pagou";
 import { resolverTurno, type TurnoResolvido } from "@/lib/emporio/turno";
@@ -3056,6 +3057,15 @@ function validarItensDevolvidos(
   if (!Array.isArray(entrada) || entrada.length === 0) {
     return fail("VALIDATION_ERROR", "Escolha ao menos um item para devolver.", 422, "items");
   }
+  // A venda inteira: com um item devolvido ela não se cancela nem se edita, e a máquina ficaria presa.
+  if (venda.items.some((i) => i.emporio_product.used_machine)) {
+    return fail(
+      "MACHINE_NO_RETURN",
+      "Venda com máquina usada não tem devolução nem troca. Edite a venda para tirar outro item, ou cancele a venda.",
+      409,
+      "items",
+    );
+  }
   const vistos = new Set<string>();
   const linhas: LinhaDevolucao[] = [];
   const partesDoCredito = parteDoCreditoPorItem(venda);
@@ -3065,9 +3075,6 @@ function validarItensDevolvidos(
     if (!item) return fail("VALIDATION_ERROR", "Um dos itens não pertence a essa venda.", 422, "items");
     if (vistos.has(item.id)) return fail("VALIDATION_ERROR", "O mesmo item aparece mais de uma vez.", 422, "items");
     vistos.add(item.id);
-    if (item.emporio_product.used_machine) {
-      return fail("MACHINE_NO_RETURN", "Máquina usada não tem devolução nem troca. Cancele a venda.", 409, "items");
-    }
     const nome = item.emporio_product.product.name;
     if (!numero(raw.quantity) || arred3(raw.quantity) <= 0) {
       return fail("VALIDATION_ERROR", `A quantidade devolvida de "${nome}" deve ser maior que zero.`, 422, "items");
@@ -3601,6 +3608,20 @@ export async function trocarAction(
   if (origem.status === "cancelada") return fail("SALE_CANCELED", "Essa venda foi cancelada.", 409);
   const itens = paraDevolvidos(validarItensDevolvidos(origem, input.items_devolvidos));
   if (!itens.ok) return itens;
+  // Máquina na venda nova ficaria presa: venda de troca não se cancela nem se edita, e máquina não se devolve.
+  const itensNovos: unknown = input.venda?.items;
+  const maquinaNaTroca = await recusaSeMaquina(
+    delegates(db),
+    (Array.isArray(itensNovos) ? itensNovos : []).map((i) => i?.emporio_product_id).filter((x): x is string => typeof x === "string"),
+    () =>
+      fail(
+        "MACHINE_NO_RETURN",
+        "Máquina usada não entra em troca. Devolva o item e faça uma venda nova para a máquina.",
+        409,
+        "items",
+      ) as ActionFail,
+  );
+  if (maquinaNaTroca) return maquinaNaTroca;
   const motivo = typeof input.reason === "string" && input.reason.trim() ? input.reason.trim() : null;
 
   const novaVenda: VenderInput = {
