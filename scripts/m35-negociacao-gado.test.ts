@@ -513,14 +513,14 @@ async function main() {
       itens: [{ category_id: "bezerro_0_7", quantity: 2 }],
       amount: 4000,
       pago: false,
-      due_date: new Date("2026-12-20T12:00:00"),
+      due_date: new Date("2099-12-20T12:00:00"),
       occurred_at: new Date("2026-08-13T12:00:00"),
     });
     if (comVencimento.ok) {
       const d = await getNegotiation(db, comVencimento.data.id);
       const principal = d?.lancamentos.find((l) => l.negotiation_role === "principal");
       check(
-        principal?.due_date?.toISOString().slice(0, 10) === "2026-12-20",
+        principal?.due_date?.toISOString().slice(0, 10) === "2099-12-20",
         `a conta vence na data combinada, não no dia da compra (obtida: ${principal?.due_date?.toISOString().slice(0, 10)})`,
       );
       check(
