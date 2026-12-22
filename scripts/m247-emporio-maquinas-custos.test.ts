@@ -674,6 +674,103 @@ async function main() {
       check("B não usa produto de A", nf(parte), parte);
       check("nada mudou em A", (await ler(m.id)).cost_repair === 1200);
     });
+
+    await rodar("21. Rotas dos custos", async () => {
+      const { withBearer } = await import("./_escopo-de-requisicao");
+      const bcrypt = (await import("bcryptjs")).default;
+      const rotaTok = await import("@/app/api/v1/auth/token/route");
+      const senha = "SenhaDeTeste1!";
+      const token = async (userId: string) => {
+        const u = await P.user.update({ where: { id: userId }, data: { password_hash: await bcrypt.hash(senha, 4) } });
+        const res = await rotaTok.POST(
+          new Request("http://localhost/api/v1/auth/token", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email: u.email, password: senha }),
+          }),
+        );
+        return String(((await res.json()) as Dado)?.data?.access_token ?? "");
+      };
+      const tokA = await token(owner.id);
+      const tokB = await token(B.owner.id);
+
+      const R = {
+        custos: () => import("@/app/api/v1/emporio/used-machines/[id]/costs/route"),
+        custo: () => import("@/app/api/v1/emporio/used-machines/[id]/costs/[costId]/route"),
+        ligaveis: () => import("@/app/api/v1/emporio/used-machines/[id]/linkable-entries/route"),
+      };
+      const chamar = async (tok: string | null, rota: () => Promise<Dado>, metodo: "GET" | "POST" | "DELETE", caminho: string, params: Dado, corpo?: unknown) => {
+        const mod = await rota();
+        const req = new Request(`http://localhost/api/v1/emporio/used-machines/${caminho}`, {
+          method: metodo,
+          headers: { "content-type": "application/json" },
+          ...(corpo === undefined ? {} : { body: JSON.stringify(corpo) }),
+        });
+        const res: Response = await withBearer(tok, (): Promise<Response> => mod[metodo](req, { params: Promise.resolve(params) }));
+        return { status: res.status, corpo: (await res.json().catch(() => ({}))) as Dado };
+      };
+      const erro = (r: Dado, status: number, field?: string, code?: string) =>
+        r.status === status && (field === undefined || r.corpo?.error?.field === field) && (code === undefined || r.corpo?.error?.code === code);
+
+      const m = await maquina();
+      const lancar = (corpo: Dado, tok: string | null = tokA) => chamar(tok, R.custos, "POST", `${m.id}/costs`, { id: m.id }, corpo);
+      const hoje = hojeEmBrasilia();
+
+      const corpoPeca = { operation_key: chaveDeTeste("rp"), kind: "peca_estoque", product_id: A.produto.e, presentation_id: null, quantity: 1, base_unit: "unidade", occurred_at: "2026-02-03" };
+      const p = await lancar(corpoPeca);
+      const linhaPeca = p.corpo?.data?.costs.find((c: Dado) => c.origin === "estoque");
+      check("peça: 201, com a data de calendário informada", p.status === 201 && linhaPeca?.amount === 25 && linhaPeca.occurred_at === "2026-02-03", p);
+      const velha = await lancar({ ...corpoPeca, operation_key: chaveDeTeste("rp"), base_unit: "quilograma" });
+      check("unidade velha: 409 UNIT_CHANGED", erro(velha, 409, undefined, "UNIT_CHANGED"), velha);
+      const apres = await lancar({ ...corpoPeca, operation_key: chaveDeTeste("rp"), presentation_id: A.produto.p });
+      check("presentation_id chega à action", erro(apres, 422, "presentation_id"), apres);
+
+      const corpoConta = { operation_key: chaveDeTeste("rc"), kind: "servico", description: "Solda pela rota", supplier_id: A.fornecedorId, amount: 300, due_date: hoje };
+      const c = await lancar(corpoConta);
+      const linhaConta = c.corpo?.data?.costs.find((x: Dado) => x.origin === "conta");
+      const e = await conta(linhaConta?.financial_entry_id ?? "-");
+      check("conta: 201, fornecedor, valor e vencimento", c.status === 201 && linhaConta?.amount === 300 && e?.emporio_supplier_id === A.fornecedorId && e.due_date.toISOString().slice(0, 10) === hoje, { c, e });
+      const rep = await lancar(corpoConta);
+      check("a chave repetida não grava de novo", rep.status === 201 && rep.corpo.data.costs.length === c.corpo.data.costs.length, rep);
+
+      const txt = await lancar({ ...corpoConta, operation_key: chaveDeTeste("rc"), amount: "muito" });
+      check("amount em texto: 422 em amount", erro(txt, 422, "amount", "VALIDATION_ERROR") && /valor/i.test(txt.corpo.error.message), txt);
+      const qtd = await lancar({ ...corpoPeca, operation_key: chaveDeTeste("rp"), quantity: "2" });
+      check("quantity em texto: 422 em quantity", erro(qtd, 422, "quantity"), qtd);
+      const data = await lancar({ ...corpoConta, operation_key: chaveDeTeste("rc"), due_date: "amanhã" });
+      check("due_date inválida: 422 em due_date", erro(data, 422, "due_date"), data);
+      const tipo = await lancar({ ...corpoConta, operation_key: chaveDeTeste("rc"), kind: undefined });
+      check("sem kind: 422 em kind", erro(tipo, 422, "kind"), tipo);
+      const marca = await lancar({ ...corpoConta, operation_key: chaveDeTeste("rc"), daFichaDaMaquina: false, cost_center_id: centroComum });
+      const ultima = marca.corpo?.data?.costs.filter((x: Dado) => x.origin === "conta").at(-1);
+      check("centro e marca interna no corpo são ignorados", marca.status === 201 && (await conta(ultima?.financial_entry_id ?? "-"))?.emporio_cost_center_id === centroMaquinas, marca);
+
+      const solta = await avulsa({ description: "Conta para ligar pela rota" });
+      const lista = await chamar(tokA, R.ligaveis, "GET", `${m.id}/linkable-entries?q=pela%20rota`, { id: m.id });
+      check("GET linkable-entries usa o q", lista.status === 200 && lista.corpo.data.length === 1 && lista.corpo.data[0].id === solta, lista);
+      const ligada = await lancar({ kind: "peca_comprada", financial_entry_id: solta, description: "Ligada pela rota" });
+      const linhaLigada = ligada.corpo?.data?.costs.find((x: Dado) => x.origin === "conta_ligada");
+      check("com financial_entry_id liga, sem chave: 201", ligada.status === 201 && linhaLigada?.financial_entry_id === solta && linhaLigada.description === "Ligada pela rota", ligada);
+      const duas = await lancar({ kind: "peca_comprada", financial_entry_id: solta });
+      check("o segundo toque: COST_ALREADY_LINKED", erro(duas, 409, "financial_entry_id", "COST_ALREADY_LINKED"), duas);
+      const vazia = await lancar({ kind: "peca_comprada", financial_entry_id: "" });
+      check("financial_entry_id vazio é ligar sem conta", erro(vazia, 422, "financial_entry_id"), vazia);
+
+      check("sem sessão: 401", (await lancar(corpoPeca, null)).status === 401);
+      const deB = await lancar({ ...corpoPeca, operation_key: chaveDeTeste("rb") }, tokB);
+      check("B não lança pela rota: 404", deB.status === 404, deB);
+      const ligaB = await lancar({ kind: "servico", financial_entry_id: solta }, tokB);
+      check("B não liga pela rota: 404", ligaB.status === 404, ligaB);
+      const listaB = await chamar(tokB, R.ligaveis, "GET", `${m.id}/linkable-entries`, { id: m.id });
+      check("B não lista pela rota: 404", listaB.status === 404, listaB);
+      const params = { id: m.id, costId: linhaPeca?.id };
+      const delB = await chamar(tokB, R.custo, "DELETE", `${m.id}/costs/${params.costId}`, params);
+      check("B não desfaz pela rota: 404", delB.status === 404, delB);
+      const del = await chamar(tokA, R.custo, "DELETE", `${m.id}/costs/${params.costId}`, params);
+      check("DELETE desfaz", del.status === 200 && !!del.corpo.data.costs.find((x: Dado) => x.id === params.costId)?.canceled_at, del);
+      const denovo = await chamar(tokA, R.custo, "DELETE", `${m.id}/costs/${params.costId}`, params);
+      check("desfazer de novo: 409 COST_CANCELED", erro(denovo, 409, undefined, "COST_CANCELED"), denovo);
+    });
   } finally {
     desinstalarPkiDeTeste();
     limparPkiDeTeste(pki);

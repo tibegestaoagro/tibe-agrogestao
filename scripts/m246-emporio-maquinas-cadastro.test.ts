@@ -49,6 +49,8 @@ const compra = (w: MundoDeMaquina, extra: Dado = {}) => ({
 });
 
 async function main() {
+  // As rotas são chamadas direto, sem servidor: o Next pede o AsyncLocalStorage global.
+  (globalThis as unknown as { AsyncLocalStorage: unknown }).AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
   const { prisma, scoped } = await import("@/lib/prisma");
   const P = prisma as Dado;
   const M = (await import("@/lib/actions/emporio-maquinas-usadas")) as Dado;
@@ -324,6 +326,136 @@ async function main() {
       check("a lista de B vem vazia", lista.ok && lista.data.machines.length === 0, lista);
       const na = (await novaMaquina(B, { establishment_id: A.L1 })) as Dado;
       check("B não cadastra na loja de A", recusa(na, "NOT_FOUND", "establishment_id"), na);
+    });
+
+    await rodar("15. Rotas", async () => {
+      const { withBearer } = await import("./_escopo-de-requisicao");
+      const bcrypt = (await import("bcryptjs")).default;
+      const rotaTok = await import("@/app/api/v1/auth/token/route");
+      const senha = "SenhaDeTeste1!";
+      const token = async (userId: string) => {
+        const u = await P.user.update({ where: { id: userId }, data: { password_hash: await bcrypt.hash(senha, 4) } });
+        const res = await rotaTok.POST(
+          new Request("http://localhost/api/v1/auth/token", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email: u.email, password: senha }),
+          }),
+        );
+        return String(((await res.json()) as Dado)?.data?.access_token ?? "");
+      };
+      const tokA = await token(A.owner.id);
+      const tokB = await token(B.owner.id);
+
+      const R = {
+        lista: () => import("@/app/api/v1/emporio/used-machines/route"),
+        uma: () => import("@/app/api/v1/emporio/used-machines/[id]/route"),
+        arquivar: () => import("@/app/api/v1/emporio/used-machines/[id]/archive/route"),
+      };
+      const chamar = async (tok: string | null, rota: () => Promise<Dado>, metodo: "GET" | "POST" | "PATCH", caminho: string, corpo?: unknown, id?: string) => {
+        const m = await rota();
+        const req = new Request(`http://localhost/api/v1/emporio/used-machines${caminho}`, {
+          method: metodo,
+          headers: { "content-type": "application/json" },
+          ...(corpo === undefined ? {} : { body: JSON.stringify(corpo) }),
+        });
+        const res: Response = await withBearer(tok, (): Promise<Response> => m[metodo](req, id === undefined ? undefined : { params: Promise.resolve({ id }) }));
+        return { status: res.status, corpo: (await res.json().catch(() => ({}))) as Dado };
+      };
+      const erro = (r: Dado, status: number, field?: string, code?: string) =>
+        r.status === status && (field === undefined || r.corpo?.error?.field === field) && (code === undefined || r.corpo?.error?.code === code);
+
+      const corpo = {
+        operation_key: chaveDeTeste("rota"),
+        establishment_id: A.L1,
+        machine_type: "trator",
+        brand: "MF",
+        model: "275",
+        year: 2012,
+        serial: "ABC123",
+        hour_meter: 1500.5,
+        stage: "disponivel",
+        notes: "pela rota",
+        price: 60000,
+        entry_mode: "purchase",
+        purchase: {
+          supplier_id: A.fornecedorId,
+          purchased_at: HOJE.toISOString(),
+          received: true,
+          freight: 800,
+          item_total: 50000,
+          payment: { kind: "a_prazo", due_date: VENCE.toISOString() },
+        },
+        tenant_id: B.tenantId,
+      };
+      const um = await chamar(tokA, R.lista, "POST", "", corpo);
+      const d = um.corpo?.data;
+      check("criar dá 201", um.status === 201 && !!d?.id && d.cost_total === 50800, um);
+      check(
+        "todos os campos atravessam",
+        d?.serial === "ABC123" && d.hour_meter === 1500.5 && d.stage === "disponivel" && d.notes === "pela rota" && d.price === 60000 && d.year === 2012,
+        d,
+      );
+      check("sem replayed na resposta", !!d && !("replayed" in d), d);
+      const dois = await chamar(tokA, R.lista, "POST", "", corpo);
+      check("a repetida dá 200 com a mesma", dois.status === 200 && dois.corpo?.data?.id === d?.id, dois);
+      check("o tenant_id do corpo é ignorado", (await P.emporioUsedMachine.findUnique({ where: { id: d?.id ?? "-" } }))?.tenant_id === A.tenantId);
+
+      const propria = await chamar(tokA, R.lista, "POST", "", {
+        operation_key: chaveDeTeste("rota"), establishment_id: A.L1, machine_type: "trator", brand: "MF", model: "265", entry_mode: "owned", entry_date: "2026-01-15", entry_cost: 30000, purchase: null,
+      });
+      check("já era nossa, com a data informada", propria.status === 201 && propria.corpo?.data?.entry_date === "2026-01-15" && propria.corpo.data.cost_total === 30000, propria);
+
+      const ano = await chamar(tokA, R.lista, "POST", "", { ...corpo, operation_key: chaveDeTeste("rota"), year: "abc" });
+      check("year \"abc\": 422 em year", erro(ano, 422, "year", "VALIDATION_ERROR"), ano);
+      check("mensagem em português", /ano/i.test(ano.corpo?.error?.message ?? ""), ano.corpo?.error);
+      const semValor = await chamar(tokA, R.lista, "POST", "", {
+        ...corpo,
+        operation_key: chaveDeTeste("rota"),
+        purchase: { ...corpo.purchase, item_total: undefined },
+      });
+      check("compra sem valor: field item_total", erro(semValor, 422, "item_total", "VALIDATION_ERROR") && /valor/i.test(semValor.corpo.error.message), semValor);
+      const semData = await chamar(tokA, R.lista, "POST", "", {
+        ...corpo,
+        operation_key: chaveDeTeste("rota"),
+        purchase: { ...corpo.purchase, purchased_at: "ontem" },
+      });
+      check("data da compra inválida: field purchased_at", erro(semData, 422, "purchased_at"), semData);
+      const semCompra = await chamar(tokA, R.lista, "POST", "", { ...corpo, operation_key: chaveDeTeste("rota"), purchase: null });
+      check("compra agora sem os dados: field purchase", erro(semCompra, 422, "purchase"), semCompra);
+
+      check("sem sessão: 401 na lista", (await chamar(null, R.lista, "GET", "")).status === 401);
+      check("sem sessão: 401 no cadastro", (await chamar(null, R.lista, "POST", "", corpo)).status === 401);
+
+      const lista = await chamar(tokA, R.lista, "GET", `?establishment_id=${A.L1}&stage=disponivel`);
+      check(
+        "GET lista com os filtros e o resumo",
+        lista.status === 200 && lista.corpo.data.machines.every((m: Dado) => m.stage === "disponivel" && m.establishment_id === A.L1) && lista.corpo.data.summary.count > 0,
+        lista,
+      );
+      const situacao = await chamar(tokA, R.lista, "GET", "?stage=xyz");
+      check("situação inválida: 422 em stage", erro(situacao, 422, "stage"), situacao);
+      const ler = await chamar(tokA, R.uma, "GET", `/${d.id}`, undefined, d.id);
+      check("GET de uma", ler.status === 200 && ler.corpo.data.id === d.id, ler);
+      const ed = await chamar(tokA, R.uma, "PATCH", `/${d.id}`, { model: "290", year: null, price: 61000, establishment_id: A.L2, entry_mode: "owned" }, d.id);
+      check(
+        "PATCH parcial, sem trocar loja nem entrada",
+        ed.status === 200 && ed.corpo.data.model === "290" && ed.corpo.data.year === null && ed.corpo.data.price === 61000 && ed.corpo.data.establishment_id === A.L1 && ed.corpo.data.serial === "ABC123" && ed.corpo.data.entry.mode === "purchase",
+        ed,
+      );
+      const edRuim = await chamar(tokA, R.uma, "PATCH", `/${d.id}`, { hour_meter: "muito" }, d.id);
+      check("PATCH com tipo errado: 422 em hour_meter", erro(edRuim, 422, "hour_meter"), edRuim);
+      const arqCom = await chamar(tokA, R.arquivar, "POST", `/${d.id}/archive`, undefined, d.id);
+      check("arquivar com entrada: 409 MACHINE_HAS_ENTRY", erro(arqCom, 409, undefined, "MACHINE_HAS_ENTRY"), arqCom);
+      const sem = await chamar(tokA, R.lista, "POST", "", {
+        operation_key: chaveDeTeste("rota"), establishment_id: A.L1, machine_type: "trator", brand: "MF", model: "50X", entry_mode: "awaiting_invoice",
+      });
+      const arq = await chamar(tokA, R.arquivar, "POST", `/${sem.corpo?.data?.id}/archive`, undefined, sem.corpo?.data?.id);
+      check("arquivar cadastro sem entrada: 200", arq.status === 200 && !!arq.corpo.data.archived_at, arq);
+
+      check("B não lê pela rota: 404", (await chamar(tokB, R.uma, "GET", `/${d.id}`, undefined, d.id)).status === 404);
+      check("B não edita pela rota: 404", (await chamar(tokB, R.uma, "PATCH", `/${d.id}`, { brand: "X" }, d.id)).status === 404);
+      check("B não arquiva pela rota: 404", (await chamar(tokB, R.arquivar, "POST", `/${d.id}/archive`, undefined, d.id)).status === 404);
     });
   } finally {
     for (const id of ids.reverse()) await limparMundo(id);
