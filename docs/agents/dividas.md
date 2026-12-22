@@ -418,6 +418,21 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - Não visto por olho humano: a tela Fechamentos e a coluna nova da Equipe no
   celular, e a cor das pendências no painel.
 
+### 5.70 Empório, máquinas usadas etapa 1 (Q527 a Q538): o que ficou para depois
+
+- **Compra paga no próprio lançamento não se cancela** (anterior à frente, vale para qualquer compra).
+  O dinheiro que sai ao lançar (à vista ou entrada) nasce com a origem `pagamento_compra`, que não está em
+  `ORIGENS_ESTORNAVEIS` (`emporio-estornos.ts`), e `cancelarCompraAction` recusa com `PURCHASE_HAS_PAYMENT`.
+  Só a conta paga depois, pelo A pagar, tem estorno. Na máquina comprada à vista por engano, a ficha também não
+  se arquiva: o Manual manda falar com o suporte. Consertar é aceitar essa origem no estorno, com o período e o
+  turno do caixa conferidos.
+- **Arquivo órfão no Blob:** o envio que nunca é confirmado e o apagar que falha deixam o arquivo guardado sem
+  linha no banco. Ninguém o vê (o Blob é privado), mas ocupa espaço. Falta uma limpeza periódica.
+- **A miniatura baixa a foto inteira** (até 10 MB) a cada visita à ficha, sem cache. Pesa no celular e no tráfego
+  do plano da Vercel. Consertar é guardar uma versão reduzida no envio.
+- **O envio real de anexo ainda não foi provado**: falta o Blob de teste. Conferir antes de ligar em produção:
+  enviar, abrir, apagar, e foto da câmera num aparelho.
+
 ### 5.69 Empório, vários XMLs de uma vez em Notas recebidas (Q508 a Q510, 16/12): o que ficou para depois
 
 Triados em 16/12/2026. Plano `2026-12-16-emporio-notas-em-lote.md`, branch
