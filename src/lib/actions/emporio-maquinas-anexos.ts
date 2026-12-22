@@ -9,6 +9,7 @@ import { CONFLITO, lerMaquinaAction, type MaquinaView } from "@/lib/actions/empo
 import { acesso } from "@/lib/actions/emporio-maquinas-custos";
 import { registrarNoHistorico } from "@/lib/emporio/historico";
 import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
+import { limparNomeDoAnexo, recusaDoArquivo, recusaDoNome, TAMANHO_MAXIMO_DO_ANEXO } from "@/lib/emporio/anexos-regras";
 
 /**
  * Meu Empório, máquinas usadas: fotos e documentos da ficha, num Blob Store PRIVADO da Vercel.
@@ -77,8 +78,6 @@ export const armazemDoBlob: ArmazemDeAnexos = {
 
 export const anexosLigados = (): boolean => chaveDoBlob() !== undefined;
 
-const TIPOS_ACEITOS = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-const TAMANHO_MAXIMO = 10 * 1024 * 1024;
 const PRAZO_DO_ENVIO_MS = 15 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -100,21 +99,15 @@ async function prefixoDaMaquina(db: TenantPrismaClient, machineId: string): Prom
   return `emporio/${m.tenant_id}/${machineId}/`;
 }
 
-/** O nome que aparece na ficha e no download: sem caractere de controle, de formatação (o U+202E inverte a exibição) nem meio caractere solto. */
 function lerNome(v: unknown): ActionResult<string> {
-  const nome = typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}\p{Surrogate}]/gu, "").trim() : "";
-  if (!nome) return recusaCampo("file_name", "Informe o nome do arquivo.");
-  return nome.length > 200 ? recusaCampo("file_name", "O nome do arquivo tem no máximo 200 caracteres.") : ok(nome);
+  const nome = limparNomeDoAnexo(v);
+  const r = recusaDoNome(nome);
+  return r ? recusaCampo(r.field, r.message) : ok(nome);
 }
 
 function recusaDeArquivo(mime: unknown, tamanho: unknown) {
-  if (typeof mime !== "string" || !TIPOS_ACEITOS.includes(mime)) {
-    return recusaCampo("mime_type", "Envie uma foto (JPEG, PNG ou WEBP) ou um PDF.");
-  }
-  if (typeof tamanho !== "number" || !Number.isInteger(tamanho) || tamanho <= 0) {
-    return recusaCampo("size_bytes", "O arquivo está vazio.");
-  }
-  return tamanho > TAMANHO_MAXIMO ? recusaCampo("size_bytes", "O arquivo passa de 10 MB.") : null;
+  const r = recusaDoArquivo(mime, tamanho);
+  return r ? recusaCampo(r.field, r.message) : null;
 }
 
 const anexoView = (a: { id: string; file_name: string; mime_type: string; size_bytes: number; created_at: Date }): AnexoView => ({
@@ -149,7 +142,7 @@ export async function autorizarEnvioAction(
       token: chaveDoBlob(),
       pathname,
       allowedContentTypes: [input.mime_type],
-      maximumSizeInBytes: TAMANHO_MAXIMO,
+      maximumSizeInBytes: TAMANHO_MAXIMO_DO_ANEXO,
       validUntil: Date.now() + PRAZO_DO_ENVIO_MS,
       addRandomSuffix: false,
       allowOverwrite: false,

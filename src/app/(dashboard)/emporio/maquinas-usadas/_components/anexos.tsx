@@ -8,17 +8,15 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useAviso } from "@/components/ui/toast";
 import { apiDelete, apiPost } from "@/lib/client-api";
+import { LIMITES_DO_ANEXO, TIPOS_DE_ANEXO, limparNomeDoAnexo, recusaDoArquivo, recusaDoNome } from "@/lib/emporio/anexos-regras";
+// Só o tipo: o módulo da action (com o SDK do servidor) não vai para o navegador.
+import type { AnexoView } from "@/lib/actions/emporio-maquinas-anexos";
 
 /**
  * Fotos e documentos da ficha. O arquivo vai do navegador direto para o armazenamento,
  * em três passos (pedir a licença, enviar, confirmar), um arquivo por vez.
  */
 
-export type Anexo = { id: string; file_name: string; mime_type: string; size_bytes: number; created_at: string };
-
-// Os mesmos limites e as mesmas frases do servidor, para recusar antes de gastar a internet.
-const TIPOS = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-const TAMANHO_MAXIMO = 10 * 1024 * 1024;
 const PRAZO_DO_ENVIO_MS = 2 * 60 * 1000;
 const SEM_CONEXAO = "Sem conexão. Confira a internet e tente de novo.";
 /** Recusas que repetir a confirmação não resolve. */
@@ -37,14 +35,6 @@ const DATA = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
 function tamanho(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
-}
-
-function recusaAntesDeEnviar(arquivo: File): string | null {
-  if (!TIPOS.includes(arquivo.type)) return "Envie uma foto (JPEG, PNG ou WEBP) ou um PDF.";
-  if (arquivo.size === 0) return "O arquivo está vazio.";
-  if (arquivo.size > TAMANHO_MAXIMO) return "O arquivo passa de 10 MB.";
-  if (arquivo.name.length > 200) return "O nome do arquivo tem no máximo 200 caracteres.";
-  return null;
 }
 
 /**
@@ -78,7 +68,7 @@ export function Anexos({
   arquivada,
 }: {
   maquinaId: string;
-  anexos: Anexo[];
+  anexos: AnexoView[];
   /** O armazenamento está configurado (resolvido no servidor). */
   ligados: boolean;
   /** Tem a chave Lançar compra na loja da máquina. */
@@ -109,8 +99,9 @@ export function Anexos({
 
   async function enviarUm(chave: string, arquivo: File): Promise<Falha | null> {
     const nome = arquivo.name;
-    const recusa = recusaAntesDeEnviar(arquivo);
-    if (recusa) return { chave, nome, mensagem: recusa };
+    // A mesma conferência do servidor, antes de gastar a internet.
+    const recusa = recusaDoNome(limparNomeDoAnexo(nome)) ?? recusaDoArquivo(arquivo.type, arquivo.size);
+    if (recusa) return { chave, nome, mensagem: recusa.message };
 
     let licenca: { client_token: string; pathname: string };
     try {
@@ -150,6 +141,9 @@ export function Anexos({
     }
     setAndamento(null);
     if (enviados > 0) aviso.sucesso(enviados === 1 ? "Arquivo enviado." : `${enviados} arquivos enviados.`);
+    // Quem já saiu da tela não vê a lista de recusas: o aviso acompanha.
+    const perdidos = arquivos.length - enviados;
+    if (perdidos > 0) aviso.erro(perdidos === 1 ? "1 arquivo não foi enviado." : `${perdidos} arquivos não foram enviados.`);
   }
 
   async function tentarDeNovo(falha: Falha) {
@@ -163,11 +157,13 @@ export function Anexos({
     router.refresh();
   }
 
-  async function apagar(anexo: Anexo) {
+  async function apagar(anexo: AnexoView) {
     try {
       const res = await apiDelete(`${base}/${anexo.id}`);
       if (!res.ok) {
         aviso.erro(res.message);
+        // Já não existe (apagado em outro aparelho): a lista se atualiza e o item sai.
+        if (res.code === "NOT_FOUND") router.refresh();
         return;
       }
     } catch {
@@ -180,7 +176,7 @@ export function Anexos({
 
   const fotos = anexos.filter((a) => a.mime_type.startsWith("image/"));
   const documentos = anexos.filter((a) => !a.mime_type.startsWith("image/"));
-  const botaoApagar = (a: Anexo) =>
+  const botaoApagar = (a: AnexoView) =>
     podeApagar && (
       <ConfirmDialog
         gatilho={
@@ -210,7 +206,7 @@ export function Anexos({
             ref={seletor}
             type="file"
             multiple
-            accept={TIPOS.join(",")}
+            accept={TIPOS_DE_ANEXO.join(",")}
             className="hidden"
             aria-label="Escolher fotos ou documentos"
             onChange={(e) => {
@@ -223,7 +219,7 @@ export function Anexos({
           <Button variant="outline" size="sm" className="w-full sm:w-auto" disabled={ocupado} onClick={() => seletor.current?.click()}>
             Enviar fotos ou PDF
           </Button>
-          <p className="text-xs text-texto-secundario">Fotos (JPEG, PNG ou WEBP) ou PDF, até 10 MB cada.</p>
+          <p className="text-xs text-texto-secundario">{LIMITES_DO_ANEXO}</p>
         </div>
       )}
 
