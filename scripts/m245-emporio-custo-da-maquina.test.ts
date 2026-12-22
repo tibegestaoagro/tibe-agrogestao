@@ -32,7 +32,20 @@ check("linha desfeita não soma", valorDaLinha({ ...conta(10), canceled_at: dia 
 check("conta cancelada não soma", valorDaLinha(conta(10, "cancelled")) === null);
 check("movimentação cancelada não soma", valorDaLinha(peca(1, 10, dia)) === null);
 
+check("meio centavo sobe na linha", valorDaLinha(peca(0.5, 2.01)) === 1.01, String(valorDaLinha(peca(0.5, 2.01))));
+const semOrigem = (() => {
+  try {
+    return `devolveu ${valorDaLinha(linha({}))}`;
+  } catch (e) {
+    return (e as Error).message;
+  }
+})();
+check("linha sem origem lança erro", semOrigem.includes("sem origem"), semOrigem);
+check("linha sem origem, mas desfeita, só não soma", valorDaLinha(linha({ canceled_at: dia })) === null);
+
 console.log("\n2. o acumulado");
+const meio = custoDaMaquina({ quantity: 1, unit_cost: 1.005 }, []);
+check("meio centavo sobe na aquisição", meio.aquisicao === 1.01, String(meio.aquisicao));
 const c = custoDaMaquina({ quantity: 1, unit_cost: 50800 }, [conta(1200, "paid"), conta(300.1), peca(3, 33.3333)]);
 check("compra com frete", c.aquisicao === 50800);
 check("reforma: 1200 + 300,10 + 100,00", c.reforma === 1600.1, String(c.reforma));
