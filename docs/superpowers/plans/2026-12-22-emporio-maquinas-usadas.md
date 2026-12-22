@@ -83,7 +83,7 @@ Cinco casos que a spec implica e que mais podem morder quem usa. O teste de cada
 | `MACHINE_OTHER_STORE` | 409, `items` na venda, `establishment_id` na compra | "Esta máquina fica na loja {nome}." |
 | `MACHINE_QUANTITY` | 422, `items` | "Máquina se vende e se compra uma por vez: a quantidade é 1." |
 | `MACHINE_ALREADY_ENTERED` | 409, `items` | "Esta máquina já tem uma entrada lançada. Para lançar outra, cancele a primeira." |
-| `MACHINE_NO_RETURN` | 409, `items` | "Máquina usada não tem devolução nem troca. Cancele a venda." |
+| `MACHINE_NO_RETURN` | 409, `items` | "Venda com máquina usada não tem devolução nem troca. Edite a venda para tirar outro item, ou cancele a venda." |
 | `MACHINE_NO_TRANSFER` | 409, `items` | "Máquina usada não se transfere entre lojas." |
 | `USE_MACHINE_PAGE` | 409 | "Este produto é uma máquina usada: mexa nele pela ficha, em Máquinas usadas." |
 | `COST_CENTER_RESERVED` | 409, `cost_center_id` | "Estoque de máquinas usadas só recebe lançamento pela ficha da máquina. Escolha outro centro." |
@@ -304,7 +304,7 @@ Regras:
 Regras:
 - `planejarBaixa` lê as máquinas dos itens uma vez, dentro da transação. Para máquina, nesta ordem: repetida na venda ou quantidade diferente de 1, `MACHINE_OTHER_STORE`, `MACHINE_SOLD`, `MACHINE_NO_ENTRY`, `MACHINE_NOT_AVAILABLE`. Depois `custo = maquina.custo.total`, `cost_estimated: false`, `cost_provisional: false`. O resto do laço não muda. A edição já cancela a venda antiga antes de planejar, então a leitura na transação não a vê como vendida.
 - `prepararCorpo` do orçamento recusa só `MACHINE_QUANTITY`, com a mesma máquina em duas linhas incluída.
-- `validarItensDevolvidos` recusa item que é máquina; os outros itens da mesma venda seguem devolvíveis. Cobre devolver e trocar.
+- `validarItensDevolvidos` recusa a venda inteira quando algum item é máquina (spec 5.5); o item comum sai editando a venda. `trocarAction` recusa máquina entre os itens novos.
 - `enviarTransferenciaAction` recusa. Implantação, contagem, perda, limites, lista de compra, produção (como resultado e como componente), edição e arquivamento de produto, apresentações e conversão de unidade recusam com `USE_MACHINE_PAGE`. `definirPrecoAction` segue aceitando.
 
 - [ ] **1. Suíte `m248` que falha.** Máquina base: compra 50.000, frete 800, serviço 1.200, peça 50, total 52.050, preço 60.000, `disponivel`.
@@ -319,7 +319,7 @@ Regras:
   - cancelar a compra da máquina vendida: recusa;
   - editar a venda (outro cliente): mesmo custo, uma só movimentação `venda` viva; editar tirando a máquina: a ficha reabre;
   - cancelar a venda: volta a "disponivel", aceita custo novo de 100, e a venda seguinte grava 52.150;
-  - devolver e trocar a máquina: `MACHINE_NO_RETURN`; o item comum da mesma venda devolve;
+  - devolver e trocar a máquina: `MACHINE_NO_RETURN`, também para o item comum da mesma venda; editar tirando o item comum devolve o estoque dele;
   - transferência, contagem, perda, limite, produção e edição do produto: recusas;
   - lançar custo e vender em `Promise.all`: ou o custo entrou no `unit_cost`, ou foi recusado; nunca linha ativa fora do custo gravado.
 - [ ] **2.** Reprova. **3.** Implemente. **4.** Passa, junto com todas as suítes do Empório de venda, orçamento, estoque, transferência e produção. **5. Sentido contrário:** desligue o desvio do custo em `planejarBaixa` e confirme que o caso de 52.050 reprova; religue. **6. Commit:** `Máquinas usadas: a venda grava o custo da ficha`.
