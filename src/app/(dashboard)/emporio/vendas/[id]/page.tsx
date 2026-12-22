@@ -65,7 +65,14 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
 
   const ativa = venda.status === "concluida";
   const devolviveis = venda.items.filter((i) => i.returnable_qty > 0);
-  const podeDevolver = podeEscrever && ativa && devolviveis.length > 0;
+  // Máquina usada não entra em devolução nem troca: a venda com uma é recusada inteira pelo servidor,
+  // e a troca das outras vendas não a oferece como item novo.
+  const maquinas = new Set(
+    (await db.emporioUsedMachine.findMany({ select: { emporio_product_id: true } })).map((m) => m.emporio_product_id),
+  );
+  const temMaquina = venda.items.some((i) => maquinas.has(i.emporio_product_id));
+  const haveriaDevolucao = podeEscrever && ativa && devolviveis.length > 0;
+  const podeDevolver = haveriaDevolucao && !temMaquina;
   const podeCancelar = ehAdmin && ativa && venda.returns.length === 0 && !venda.exchange_return_id;
   // D5: quem fatura muda o pedido para entrega, menos na venda cancelada e na trocada (muda-se na venda da troca).
   const trocada = venda.returns.some((r) => r.exchange_sale_id);
@@ -178,7 +185,7 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
                   lojaId={venda.establishment_id}
                   lojaNome={venda.establishment_name}
                   itensDevolviveis={itensDevolviveis}
-                  produtos={catalogo.produtos}
+                  produtos={catalogo.produtos.filter((p) => !maquinas.has(p.id))}
                   precos={catalogo.precos}
                   consumidorFinal={catalogo.consumidorFinal}
                   clienteInicial={clienteDaTroca}
@@ -244,6 +251,12 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
           {venda.items.some((i) => i.cost_provisional) && <Badge variant="amber">Custo provisório</Badge>}
         </div>
       </CabecalhoDaTela>
+
+      {haveriaDevolucao && temMaquina && (
+        <p className="rounded-lg bg-superficie-afundada px-4 py-3 text-sm text-texto-secundario">
+          Venda com máquina usada não tem devolução nem troca. Para tirar outro item, edite a venda.
+        </p>
+      )}
 
       {venda.replaced_by && (
         <p className="rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">

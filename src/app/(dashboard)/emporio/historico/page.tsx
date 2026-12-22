@@ -35,6 +35,7 @@ const AREAS: Record<string, string> = {
   compra: "Compras",
   estoque: "Estoque",
   transferencia: "Transferências",
+  maquina: "Máquinas usadas",
   producao: "Produção",
   venda: "Vendas",
   fiado: "Vendas",

@@ -12,6 +12,7 @@ export const TELAS_COM_LOJA_NO_TOPO: readonly string[] = [
   "/emporio/orcamentos",
   "/emporio/fiado",
   "/emporio/estoque",
+  "/emporio/maquinas-usadas",
   "/emporio/compras",
   "/emporio/transferencias",
   "/emporio/financeiro",
