@@ -13,10 +13,12 @@ import { hojeEmBrasilia } from "@/lib/emporio/datas";
 import { formatarNumero } from "@/lib/emporio/numeracao";
 import { reaisBr } from "@/lib/numero-br";
 import { decToNum } from "@/lib/serialize";
+import { anexosLigados } from "@/lib/actions/emporio-maquinas-anexos";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
 import { UNIDADE_BASE_SUFIXO, numeroBr } from "../../_components/formato";
+import { Anexos } from "../_components/anexos";
 import { MaquinaForm } from "../_components/maquina-form";
 import { CustoPecaForm, type PecaDoEstoque } from "../_components/custo-peca-form";
 import { CustoContaForm } from "../_components/custo-conta-form";
@@ -172,7 +174,7 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
                     <DesfazerCustoBotao
                       maquinaId={m.id}
                       custoId={c.id}
-                      descricao={c.amount === null ? c.description : `${c.description}, ${reaisBr(c.amount)}`}
+                      descricao={oQueSai(c)}
                       consequencia={consequenciaDeDesfazer(c, m.establishment_name)}
                     />
                   )}
@@ -204,6 +206,15 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
           </details>
         )}
       </section>
+
+      {/* Anexo não mexe no custo: continua valendo depois da venda. */}
+      <Anexos
+        maquinaId={m.id}
+        anexos={m.attachments}
+        ligados={anexosLigados()}
+        podeMexer={pode(papel, "chave:lancar_compra", m.establishment_id)}
+        arquivada={arquivada}
+      />
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-texto">Dados</h2>
@@ -295,10 +306,19 @@ async function lerPecas(db: Db, user: Parameters<typeof saldoDaLojaAction>[1], l
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 }
 
+/** Com parcelas juntas, o que sai é o total delas, e não o valor desta linha. */
+function oQueSai(c: CustoView): string {
+  if (c.undo_group) return `${c.description}: saem ${c.undo_group.count} parcelas, ${reaisBr(c.undo_group.total)}`;
+  return c.amount === null ? c.description : `${c.description}, ${reaisBr(c.amount)}`;
+}
+
 function consequenciaDeDesfazer(c: CustoView, loja: string): string {
   if (c.origin === "estoque") return `A peça volta para o estoque da ${loja} e sai do custo desta máquina.`;
   if (c.origin === "conta") return "A conta a pagar criada por este lançamento é cancelada junto e sai do custo desta máquina.";
-  return "A conta não é cancelada: ela só sai da máquina e volta ao centro de custo de antes. As parcelas da mesma nota saem juntas.";
+  if (c.undo_group) {
+    return `Saem juntas as ${c.undo_group.count} parcelas desta nota, ${reaisBr(c.undo_group.total)}. Nenhuma conta é cancelada: elas só saem da máquina e voltam ao centro de custo de antes.`;
+  }
+  return "A conta não é cancelada: ela só sai da máquina e volta ao centro de custo de antes.";
 }
 
 function Entrada({ m, origens }: { m: MaquinaView; origens: Origens }) {

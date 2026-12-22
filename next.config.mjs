@@ -36,7 +36,8 @@ function contentSecurityPolicy() {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob:",
-    "connect-src 'self'",
+    // vercel.com: o navegador envia os anexos do Empório (máquinas usadas) direto ao Vercel Blob.
+    "connect-src 'self' https://vercel.com",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "form-action 'self'",
