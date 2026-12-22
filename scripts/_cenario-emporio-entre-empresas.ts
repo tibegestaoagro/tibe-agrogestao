@@ -90,8 +90,9 @@ async function main() {
   // As raizes "Despesas" e "Receitas" ja tem filhos de sistema; a folha de controle nasce aqui, abaixo de cada raiz.
   const folha = async (type: "despesa" | "receita") => {
     const raiz = await prisma.emporioCostCenter.findFirstOrThrow({ where: { tenant_id: grupo.id, type, parent_id: null } });
+    const maior = await prisma.emporioCostCenter.aggregate({ where: { tenant_id: grupo.id }, _max: { code: true } });
     return prisma.emporioCostCenter.create({
-      data: { tenant_id: grupo.id, code: type === "despesa" ? 17 : 18, name: `EE Controle ${type}`, parent_id: raiz.id, sort_order: 99, type },
+      data: { tenant_id: grupo.id, code: (maior._max.code ?? 0) + 1, name: `EE Controle ${type}`, parent_id: raiz.id, sort_order: 99, type },
     });
   };
   const dbGrupo = prismaForTenant(grupo.id);

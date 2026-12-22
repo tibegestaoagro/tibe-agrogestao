@@ -67,7 +67,7 @@ async function main() {
 
   const raiz = await prisma.emporioCostCenter.findFirstOrThrow({ where: { tenant_id: t.id, type: "despesa", parent_id: null } });
   const centroDespesa = (
-    await prisma.emporioCostCenter.create({ data: { tenant_id: t.id, code: 17, name: "OA Folha despesa", parent_id: raiz.id, sort_order: 99, type: "despesa" } })
+    await prisma.emporioCostCenter.create({ data: { tenant_id: t.id, code: 9001, name: "OA Folha despesa", parent_id: raiz.id, sort_order: 99, type: "despesa" } })
   ).id;
   const { hojeEmBrasilia } = await import("@/lib/emporio/cartao");
   const hoje = hojeEmBrasilia();

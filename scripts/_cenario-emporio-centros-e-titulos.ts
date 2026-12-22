@@ -100,8 +100,9 @@ async function main() {
   await vender(3, 2, 20, "nova");
 
   const receita = await prisma.emporioCostCenter.findFirstOrThrow({ where: { tenant_id: t.id, type: "receita", parent_id: null } });
+  const maior = await prisma.emporioCostCenter.aggregate({ where: { tenant_id: t.id }, _max: { code: true } });
   const folha = await prisma.emporioCostCenter.create({
-    data: { tenant_id: t.id, code: 18, name: N.receita, parent_id: receita.id, sort_order: 99, type: "receita" },
+    data: { tenant_id: t.id, code: (maior._max.code ?? 0) + 1, name: N.receita, parent_id: receita.id, sort_order: 99, type: "receita" },
   });
   exigir(
     await criarContaAReceberAction(db, ator, {

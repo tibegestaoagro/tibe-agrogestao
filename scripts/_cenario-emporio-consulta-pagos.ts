@@ -73,7 +73,7 @@ async function main() {
   const folha = async (type: "despesa" | "receita") => {
     const raiz = await prisma.emporioCostCenter.findFirstOrThrow({ where: { tenant_id: t.id, type, parent_id: null } });
     return prisma.emporioCostCenter.create({
-      data: { tenant_id: t.id, code: type === "despesa" ? 17 : 18, name: `CP Folha ${type}`, parent_id: raiz.id, sort_order: 99, type },
+      data: { tenant_id: t.id, code: type === "despesa" ? 9001 : 9002, name: `CP Folha ${type}`, parent_id: raiz.id, sort_order: 99, type },
     });
   };
   const centroDespesa = (await folha("despesa")).id;
