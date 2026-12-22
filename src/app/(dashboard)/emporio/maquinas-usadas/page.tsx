@@ -83,7 +83,7 @@ export default async function MaquinasUsadasPage({
         </EmptyState>
       ) : (
         <>
-          <dl className="grid grid-cols-2 gap-3 sm:max-w-md">
+          <dl className="grid grid-cols-[2fr_3fr] gap-3 sm:max-w-md sm:grid-cols-2">
             <div className="rounded-lg border border-borda bg-superficie p-4">
               <dt className="text-sm text-texto-secundario">Máquinas em estoque</dt>
               <dd className="mt-1 text-2xl font-semibold tabular-nums text-texto">{resumo.count}</dd>
