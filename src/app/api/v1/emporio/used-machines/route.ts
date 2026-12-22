@@ -4,18 +4,12 @@ import { readJson } from "@/lib/api-guard";
 import { withApi } from "@/lib/route";
 import { PAYMENT_KINDS } from "@/lib/actions/emporio-compras";
 import { criarMaquinaAction, listarMaquinasAction } from "@/lib/actions/emporio-maquinas-usadas";
-import { guardEmporio, queryComoObjeto, respostaDaAction } from "@/lib/emporio/rota";
+import { diaOuInstante, guardEmporio, queryComoObjeto, respostaDaAction } from "@/lib/emporio/rota";
 
 /**
  * GET  /api/v1/emporio/used-machines  ?establishment_id= &stage=em_reforma|disponivel|vendida
  * POST /api/v1/emporio/used-machines  cadastra a máquina e a entrada dela (chave de operação): wrapper fino.
  */
-
-const data = (mensagem: string) =>
-  z
-    .string({ error: mensagem })
-    .refine((v) => !Number.isNaN(Date.parse(v)), mensagem)
-    .transform((v) => new Date(v));
 
 const criarSchema = z.object({
   operation_key: z.string({ error: "Falta a chave da operação." }),
@@ -40,7 +34,7 @@ const criarSchema = z.object({
 // A compra é lida à parte para o `field` sair como a action o chama (`item_total`, não `purchase.item_total`).
 const compraSchema = z.object({
   supplier_id: z.string({ error: "Escolha o fornecedor da máquina." }).nullish(),
-  purchased_at: data("Informe a data da compra."),
+  purchased_at: diaOuInstante("Informe a data da compra."),
   received: z.boolean({ error: "Informe se a máquina já chegou." }),
   freight: z.number({ error: "Informe o frete em números." }).nullish(),
   item_total: z.number({ error: "Informe o valor da máquina." }),
@@ -48,10 +42,10 @@ const compraSchema = z.object({
     .object(
       {
         kind: z.enum(PAYMENT_KINDS, { error: "Escolha como a compra foi paga." }),
-        due_date: data("Informe o vencimento.").nullish(),
+        due_date: diaOuInstante("Informe o vencimento.").nullish(),
         down_payment: z.number({ error: "Informe a entrada em números." }).nullish(),
         installments: z
-          .array(z.object({ amount: z.number({ error: "Informe o valor da parcela." }), due_date: data("Informe o vencimento da parcela.") }))
+          .array(z.object({ amount: z.number({ error: "Informe o valor da parcela." }), due_date: diaOuInstante("Informe o vencimento da parcela.") }))
           .nullish(),
         paid_from: z
           .object({

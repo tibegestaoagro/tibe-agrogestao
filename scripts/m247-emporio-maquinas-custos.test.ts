@@ -739,6 +739,15 @@ async function main() {
       check("quantity em texto: 422 em quantity", erro(qtd, 422, "quantity"), qtd);
       const data = await lancar({ ...corpoConta, operation_key: chaveDeTeste("rc"), due_date: "amanhã" });
       check("due_date inválida: 422 em due_date", erro(data, 422, "due_date"), data);
+      for (const ruim of ["2026-02-31", "05/12/2026"]) {
+        const venc = await lancar({ ...corpoConta, operation_key: chaveDeTeste("rc"), due_date: ruim });
+        check(`vencimento ${ruim}: 422 em due_date`, erro(venc, 422, "due_date"), venc);
+        const dia_ = await lancar({ ...corpoConta, operation_key: chaveDeTeste("rc"), occurred_at: ruim });
+        check(`dia do custo ${ruim}: 422 em occurred_at`, erro(dia_, 422, "occurred_at"), dia_);
+      }
+      const comHora = await lancar({ ...corpoConta, operation_key: chaveDeTeste("rc"), occurred_at: "2026-02-28T12:00:00-03:00", due_date: "2027-02-28T12:00:00.000Z" });
+      const nova = comHora.corpo?.data?.costs.find((x: Dado) => x.occurred_at === "2026-02-28");
+      check("ISO completo grava o dia certo", comHora.status === 201 && (await conta(nova?.financial_entry_id ?? "-"))?.due_date.toISOString().startsWith("2027-02-28"), comHora);
       const tipo = await lancar({ ...corpoConta, operation_key: chaveDeTeste("rc"), kind: undefined });
       check("sem kind: 422 em kind", erro(tipo, 422, "kind"), tipo);
       const marca = await lancar({ ...corpoConta, operation_key: chaveDeTeste("rc"), daFichaDaMaquina: false, cost_center_id: centroComum });

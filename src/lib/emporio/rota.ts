@@ -69,6 +69,15 @@ export const diaIso = (campo: string) =>
     }, "Informe uma data válida (AAAA-MM-DD).")
     .transform((v) => new Date(`${v}T00:00:00Z`));
 
+/**
+ * Um dia do corpo que também pode vir como instante ISO completo. Dia que não existe e formato que não
+ * comece por `AAAA-MM-DD` são recusados: o `Date.parse` sozinho rola 31/02 para março e lê 05/12 como maio.
+ */
+export const diaOuInstante = (mensagem: string) =>
+  z.union([diaComMensagem(mensagem), z.iso.datetime({ offset: true, local: true }).transform((v) => new Date(v))], {
+    error: mensagem,
+  });
+
 /** Um dia `AAAA-MM-DD` de query string, mantido como texto (o período do A receber e do A pagar). */
 export const diaEmTexto = z
   .string({ error: "Informe uma data válida (AAAA-MM-DD)." })

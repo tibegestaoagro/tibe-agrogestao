@@ -55,6 +55,7 @@ async function main() {
   const P = prisma as Dado;
   const M = (await import("@/lib/actions/emporio-maquinas-usadas")) as Dado;
   const Comp = await import("@/lib/actions/emporio-compras");
+  const Cx = await import("@/lib/actions/emporio-caixa");
   const { createLinkedEntry } = await import("@/lib/financial");
   const { recusaDeEntrada } = await import("@/lib/emporio/maquina");
   const ids: string[] = [];
@@ -423,6 +424,48 @@ async function main() {
       check("data da compra inválida: field purchased_at", erro(semData, 422, "purchased_at"), semData);
       const semCompra = await chamar(tokA, R.lista, "POST", "", { ...corpo, operation_key: chaveDeTeste("rota"), purchase: null });
       check("compra agora sem os dados: field purchase", erro(semCompra, 422, "purchase"), semCompra);
+
+      const comCompra = (purchase: Dado) =>
+        chamar(tokA, R.lista, "POST", "", { ...corpo, operation_key: chaveDeTeste("rota"), purchase: { ...corpo.purchase, ...purchase } });
+      for (const ruim of ["2026-02-31", "05/12/2026", "2026-02-31T12:00:00.000Z"]) {
+        const r = await comCompra({ purchased_at: ruim });
+        check(`data da compra ${ruim}: 422 em purchased_at`, erro(r, 422, "purchased_at"), r);
+        const v = await comCompra({ payment: { kind: "a_prazo", due_date: ruim } });
+        check(`vencimento ${ruim}: 422 em payment.due_date`, erro(v, 422, "payment.due_date"), v);
+        const p = await comCompra({ payment: { kind: "parcelada", installments: [{ amount: 50800, due_date: ruim }] } });
+        check(`parcela ${ruim}: 422 no vencimento dela`, erro(p, 422, "payment.installments.0.due_date"), p);
+      }
+
+      const banco = await Cx.criarContaAction(A.db, A.owner, {
+        name: "Banco M246",
+        company_id: (await P.establishment.findUnique({ where: { id: A.L1 } })).company_id,
+      });
+      if (!banco.ok) throw new Error(`banco: ${JSON.stringify(banco)}`);
+      const parcelada = await comCompra({
+        purchased_at: "2026-03-05",
+        confirmar_saldo_negativo: true,
+        payment: {
+          kind: "parcelada",
+          down_payment: 800,
+          installments: [
+            { amount: 25000, due_date: "2027-03-10" },
+            { amount: 25000, due_date: "2027-04-10T12:00:00-03:00" },
+          ],
+          paid_from: { bank_account_id: banco.data.id },
+        },
+      });
+      const compraId = parcelada.corpo?.data?.entry?.purchase_id ?? "-";
+      const gravada = await P.emporioPurchase.findUnique({ where: { id: compraId } });
+      const contas = await P.financialEntry.findMany({ where: { tenant_id: A.tenantId, related_id: compraId }, orderBy: { due_date: "asc" } });
+      const saida = await P.cashMovement.findMany({ where: { tenant_id: A.tenantId, bank_account_id: banco.data.id, origin: "pagamento_compra" } });
+      check("parcelada pela rota: 201, com a data informada", parcelada.status === 201 && gravada?.purchased_at.toISOString() === "2026-03-05T00:00:00.000Z", { parcelada, gravada });
+      check(
+        "installments chega à action: entrada e duas parcelas nos dias certos",
+        contas.length === 3 &&
+          contas.map((c: Dado) => `${c.due_date.toISOString().slice(0, 10)} ${Number(c.amount)}`).join("|") === "2026-03-05 800|2027-03-10 25000|2027-04-10 25000",
+        contas,
+      );
+      check("paid_from chega à action: a entrada sai da conta", saida.length === 1 && Number(saida[0].amount) === 800, saida);
 
       check("sem sessão: 401 na lista", (await chamar(null, R.lista, "GET", "")).status === 401);
       check("sem sessão: 401 no cadastro", (await chamar(null, R.lista, "POST", "", corpo)).status === 401);
