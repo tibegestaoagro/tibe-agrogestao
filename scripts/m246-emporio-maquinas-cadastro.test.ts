@@ -348,9 +348,17 @@ async function main() {
       const rcomp = await M.arquivarMaquinaAction(A.db, A.owner, comprada.id);
       check("com compra: recusa e diz o caminho", recusaDaCompra(rcomp), rcomp);
       const pend = await aguardando();
-      await comprar(pend.emporio_product_id, { received: false });
+      const compraPend = await comprar(pend.emporio_product_id, { received: false });
       const rp = await M.arquivarMaquinaAction(A.db, A.owner, pend.id);
       check("com compra pendente: recusa", recusaDaCompra(rp), rp);
+      const cancPend = await Comp.cancelarCompraAction(A.db, A.owner, compraPend.ok ? compraPend.data.id : "-", { reason: "engano" });
+      const rpc = await M.arquivarMaquinaAction(A.db, A.owner, pend.id);
+      check("a compra pendente cancelada em Compras: arquiva", cancPend.ok && rpc.ok && !!rpc.data.archived_at, [cancPend, rpc]);
+      const receb = await aguardando();
+      const compraReceb = await comprar(receb.emporio_product_id);
+      const cancReceb = await Comp.cancelarCompraAction(A.db, A.owner, compraReceb.ok ? compraReceb.data.id : "-", { reason: "engano" });
+      const rrc = await M.arquivarMaquinaAction(A.db, A.owner, receb.id);
+      check("a compra recebida cancelada em Compras: arquiva", cancReceb.ok && rrc.ok && !!rrc.data.archived_at, [cancReceb, rrc]);
 
       const reforma = ((await novaMaquina(A)) as Dado).data;
       const linhaViva = await custoAMao(reforma.id);

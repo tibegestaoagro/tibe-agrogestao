@@ -149,6 +149,10 @@ A Agromax deixou que escolhêssemos "por hora". Cada uma é reversível sem migr
 - **Custo de aquisição** = o custo da movimentação de entrada, lido dela, não copiado.
 - Cancelar a compra de uma máquina não vendida volta a ficha para "Aguardando a nota"; de uma
   vendida, é recusado (Q536).
+- **Cadastro por engano: Arquivar.** Só para máquina não vendida e sem custo de reforma ativo. Com
+  compra, mesmo pendente, é recusado até a compra ser cancelada em Compras. Na "Já era nossa", a
+  entrada informada é cancelada na mesma transação (mesmo em mês fechado: não mexe em dinheiro nem
+  em resultado), e o Histórico registra. A arquivada sai da lista, do saldo e do capital a custo.
 
 ### 5.4 Custos da reforma: duas origens, cada uma uma vez só
 
@@ -223,7 +227,8 @@ O cliente que compra uma máquina e dá outra como parte do pagamento:
    (cadastrado também como fornecedor, com o mesmo CPF ou CNPJ). Isso gera uma conta a pagar ao
    cliente.
 2. A venda da máquina da Agromax é feita normalmente (Vender ou orçamento), com a parte da troca em
-   fiado ou boleto, gerando a conta a receber do cliente.
+   fiado, gerando a conta a receber do cliente. Boleto não serve: a venda já grava o pagamento, e o
+   título não aparece no Encontro de contas.
 3. O **Encontro de contas** (`emporio-encontro.ts`, que já casa cliente e fornecedor pelo documento)
    abate uma da outra.
 
