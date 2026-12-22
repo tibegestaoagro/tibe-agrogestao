@@ -79,7 +79,10 @@ function nomeDaFuncao(no: ts.Node): string {
   return "(fora de função)";
 }
 
-/** O identificador tem de estar nos argumentos DA CHAMADA: import e comentário não contam. */
+/**
+ * O identificador tem de estar nos argumentos DA CHAMADA: import e comentário não contam.
+ * Limite: basta aparecer, mesmo dentro de um `NOT` ou de um só ramo de `OR`, onde não filtra a máquina.
+ */
 function usaOFiltro(no: ts.Node): boolean {
   if (ts.isIdentifier(no) && no.text === "NAO_E_MAQUINA") return true;
   return no.forEachChild((f) => (usaOFiltro(f) ? true : undefined)) ?? false;
@@ -195,6 +198,48 @@ async function parteComBanco() {
       const vendas = dado(await Rel.relatorioDeVendasAction(A.db, owner, periodo));
       check("relatório de vendas mostra a máquina vendida", temMaquina(vendas.por_produto), vendas.por_produto);
       check("parados do relatório de vendas sem a máquina", !temMaquina(vendas.parados), vendas.parados);
+    });
+
+    await rodar("O quadro de Estoque avisa a máquina vendida que ficou fora", async () => {
+      const Itens = (await import("@/lib/actions/emporio-itens")) as Dado;
+      const { reaisBr } = await import("@/lib/numero-br");
+      const quadro = async (extra: Dado = {}) => dado(await Res.lerEstoqueDoPeriodoAction(A.db, owner, { ...periodo, ...extra }));
+      const aviso = (q: Dado) => q.gaps.find((g: Dado) => g.key === "maquinas_usadas_fora");
+
+      const um = aviso(await quadro());
+      check(
+        "uma máquina vendida: aviso com a contagem e o CMV",
+        um?.count === 1 && um.message === `1 máquina usada vendida no período fica fora deste quadro: CMV de ${reaisBr(20000)}. Ela aparece em Itens vendidos e na DRE.`,
+        um,
+      );
+      check("sem máquina vendida na loja consultada, o aviso não existe", aviso(await quadro({ establishment_id: A.L2 })) === undefined);
+
+      const outra = dado(await novaMaquina(A, { price: 45000, entry_cost: 32050, stage: "disponivel" }));
+      const dela = await P.productPresentation.findFirst({ where: { emporio_product_id: outra.emporio_product_id } });
+      dado(
+        await V.venderAction(A.db, owner, {
+          operation_key: chaveDeTeste("vd"),
+          establishment_id: A.L1,
+          customer_id: A.clienteId,
+          items: [
+            { emporio_product_id: outra.emporio_product_id, presentation_id: dela.id, quantity: 1, unit_price: 45000 },
+            { emporio_product_id: A.produto.e, presentation_id: A.produto.p, quantity: 2, unit_price: 40 },
+          ],
+          payments: [{ kind: "fiado", amount: 45080 }],
+        }),
+      );
+      const q = await quadro();
+      const dois = aviso(q);
+      check(
+        "duas máquinas: plural e CMV somado",
+        dois?.count === 2 && dois.message === `2 máquinas usadas vendidas no período ficam fora deste quadro: CMV de ${reaisBr(52050)}. Elas aparecem em Itens vendidos e na DRE.`,
+        dois,
+      );
+      // Sobram 8 peças na loja 1 e 10 na loja 2, a R$ 25.
+      check("os totais do quadro só têm o produto comum", q.total.value === 450 && q.total.cmv === 50 && q.total.cmv_fora_do_valor === 0, q.total);
+      const itens = dado(await Itens.lerResultadoPorItemAction(A.db, owner, periodo));
+      const soma = q.total.cmv + q.total.cmv_fora_do_valor + 52050;
+      check("CMV do quadro mais o do aviso é o de Itens vendidos", itens.total.cmv === soma, { itens: itens.total.cmv, soma });
     });
 
     await rodar("Primeiros passos de uma loja que só tem máquina", async () => {

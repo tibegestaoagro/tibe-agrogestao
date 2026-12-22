@@ -21,6 +21,7 @@ import {
 } from "@/lib/emporio/estoque-a-custo";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
+import { reaisBr } from "@/lib/numero-br";
 import { montarLinhasDeEstoque } from "@/lib/actions/emporio-estoque";
 import { apurarLinhasDoPeriodo } from "@/lib/actions/emporio-itens";
 import type { RelatorioDeVendasInput } from "@/lib/actions/emporio-relatorios";
@@ -325,6 +326,21 @@ export async function lerEstoqueDoPeriodoAction(
   const estimados = calculadas.filter((c) => c.view.custo_estimado).length;
   if (estimados > 0) {
     gaps.push({ key: "estoque_custo_estimado", message: `${contagem(estimados, "linha", "linhas")} com custo estimado.`, count: estimados });
+  }
+  // A máquina vendida fica fora do quadro (peça única distorce giro e cobertura), mas o CMV dela não pode sumir sem aviso.
+  // Quem decide o que é máquina é a ficha: par sem saldo e sem cadastro por outro motivo não entra.
+  const fichas = await db.emporioUsedMachine.findMany({
+    where: { emporio_product_id: { in: [...new Set(apuradas.map((l) => l.emporio_product_id))] } },
+    select: { emporio_product_id: true },
+  });
+  const maquinas = new Set(fichas.map((f) => f.emporio_product_id));
+  if (maquinas.size > 0) {
+    const cmv = reaisBr(reais(apuradas.filter((l) => maquinas.has(l.emporio_product_id)).reduce((s, l) => s + l.cmvCent, 0)));
+    const [frase, sujeito] =
+      maquinas.size === 1
+        ? ["1 máquina usada vendida no período fica fora deste quadro", "Ela aparece"]
+        : [`${maquinas.size} máquinas usadas vendidas no período ficam fora deste quadro`, "Elas aparecem"];
+    gaps.push({ key: "maquinas_usadas_fora", message: `${frase}: CMV de ${cmv}. ${sujeito} em Itens vendidos e na DRE.`, count: maquinas.size });
   }
   gaps.push({ key: "saldo_de_hoje", message: "O estoque é o de hoje; vendas e CMV são do período." });
 
