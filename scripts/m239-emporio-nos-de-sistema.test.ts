@@ -1,7 +1,7 @@
 /**
  * M239: Módulo 39 (Empório), frente F1 de 21/12 (Q511): o mapa dos nós de sistema dos centros de custo
  * (nome original, tipo e finalidade) e os ajudantes puros da tela de centros.
- * Nasceu do contrato do plano e foi apertada depois da revisão: agora fixa o texto exato das 14 finalidades
+ * Nasceu do contrato do plano e foi apertada depois da revisão: agora fixa o texto exato das 15 finalidades
  * (conferidas contra o ponto de lançamento de cada nó), a ordem que `estrutura.ts` monta a partir do mapa e
  * os casos de ponta dos ajudantes. O texto do motivo do subcentro NÃO é fixado, só o que ele não repete.
  * Roda: `npm run test:m239` (sem banco)
@@ -15,7 +15,9 @@ import {
   foiRenomeado,
   lugaresParaCentroNovo,
   motivoSemSubcentroDoSistema,
+  nomeTravado,
 } from "../src/lib/emporio/nos-de-sistema";
+import { CHAVES_FORA_DAS_LINHAS } from "../src/lib/emporio/entra-na-dre";
 import { PARTES_DO_EMPORIO, partesQueBatem } from "../src/app/(dashboard)/manual/_conteudo/indice";
 
 let falhas = 0;
@@ -44,13 +46,14 @@ const ESPERADO: Record<string, { nome: string; tipo: "despesa" | "receita" }> = 
   receitas_a_classificar: { nome: "Receitas a classificar", tipo: "receita" },
   entre_empresas_receber: { nome: "Entre empresas (a receber)", tipo: "receita" },
   entre_empresas_pagar: { nome: "Entre empresas (a pagar)", tipo: "despesa" },
+  estoque_maquinas_usadas: { nome: "Estoque de máquinas usadas", tipo: "despesa" },
 };
 
 console.log("1. O mapa cobre o enum inteiro, com os nomes de fábrica literais");
 const valoresDoEnum = Object.values(EmporioCostCenterSystemKey) as string[];
 const chavesDoMapa = Object.keys(NOS_DE_SISTEMA_DO_EMPORIO);
-check("o enum tem 14 valores", valoresDoEnum.length === 14, String(valoresDoEnum.length));
-check("o mapa tem 14 chaves", chavesDoMapa.length === 14, String(chavesDoMapa.length));
+check("o enum tem 15 valores", valoresDoEnum.length === 15, String(valoresDoEnum.length));
+check("o mapa tem 15 chaves", chavesDoMapa.length === 15, String(chavesDoMapa.length));
 check(
   "todo valor do enum tem entrada",
   valoresDoEnum.every((v) => chavesDoMapa.includes(v)),
@@ -66,7 +69,7 @@ for (const [chave, { nome, tipo }] of Object.entries(ESPERADO)) {
   check(`${chave}: nome "${nome}" e tipo ${tipo}`, d?.nome_original === nome && d?.tipo === tipo, JSON.stringify(d));
 }
 const tipos = Object.values(NOS_DE_SISTEMA_DO_EMPORIO).map((d) => d.tipo);
-check("9 de despesa", tipos.filter((t) => t === "despesa").length === 9);
+check("10 de despesa", tipos.filter((t) => t === "despesa").length === 10);
 check("5 de receita", tipos.filter((t) => t === "receita").length === 5);
 
 console.log("\n2. As finalidades: o texto exato e a forma");
@@ -85,6 +88,7 @@ const FINALIDADES: Record<string, string> = {
   receitas_a_classificar: "a receita que chegou sem centro de custo na implantação do sistema, até alguém classificar",
   entre_empresas_receber: "o que uma empresa do grupo tem a receber de outra",
   entre_empresas_pagar: "o que uma empresa do grupo tem a pagar a outra",
+  estoque_maquinas_usadas: "o gasto de reforma das máquinas usadas, que só vira custo quando a máquina é vendida",
 };
 for (const [chave, texto] of Object.entries(FINALIDADES)) {
   const d = (NOS_DE_SISTEMA_DO_EMPORIO as Record<string, { finalidade: string }>)[chave];
@@ -101,6 +105,9 @@ check(
   "nenhum texto do mapa tem travessão (U+2014)",
   !JSON.stringify(NOS_DE_SISTEMA_DO_EMPORIO).includes("\u2014"),
 );
+
+check("fica fora das linhas da DRE", (CHAVES_FORA_DAS_LINHAS as string[]).includes("estoque_maquinas_usadas"));
+check("o nome é travado", nomeTravado({ system_key: "estoque_maquinas_usadas", parent_id: "x", type: "despesa" }) === "Estoque de máquinas usadas");
 
 console.log("\n3. dadosDoNoDeSistema");
 check("null dá null", dadosDoNoDeSistema(null) === null);
@@ -179,7 +186,7 @@ const blocoOrdem = /const ORDEM_DOS_NOS[^=]*=\s*\[([\s\S]*?)\];/.exec(fonteEstru
 const ordemMontada = blocoOrdem ? [...blocoOrdem[1].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]) : [];
 const ordemDeAntes = Object.keys(ESPERADO);
 check("ORDEM_DOS_NOS achada no fonte", ordemMontada.length > 0);
-check("a ordem montada é a de antes da F1 (a da migração)", ordemMontada.join(",") === ordemDeAntes.join(","), ordemMontada.join(","));
+check("a ordem montada é a de antes da F1, com o nó das máquinas no fim", ordemMontada.join(",") === ordemDeAntes.join(","), ordemMontada.join(","));
 check("o mapa tem as chaves na mesma ordem", chavesDoMapa.join(",") === ordemDeAntes.join(","), chavesDoMapa.join(","));
 check(
   "nome e tipo de cada nó vêm do mapa, não de literal em estrutura.ts",

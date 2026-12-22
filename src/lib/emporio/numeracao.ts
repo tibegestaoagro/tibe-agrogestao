@@ -3,8 +3,8 @@ import { scoped } from "@/lib/prisma";
 
 type Tx = Prisma.TransactionClient;
 
-/** "venda" e "orcamento" numeram o papel; "codigo_de_barras" é a sequência do código interno da apresentação (Q358); "centro_de_custo" é o código dos centros (Documento Mestre). */
-export type ChaveDoContador = "venda" | "orcamento" | "codigo_de_barras" | "centro_de_custo" | "encontro";
+/** "venda" e "orcamento" numeram o papel; "codigo_de_barras" é a sequência do código interno da apresentação (Q358); "centro_de_custo" é o código dos centros (Documento Mestre); "maquina" numera a máquina usada (`MAQ-nnnnnn`). */
+export type ChaveDoContador = "venda" | "orcamento" | "codigo_de_barras" | "centro_de_custo" | "encontro" | "maquina";
 
 /** Número exibido: 6 dígitos com zero à esquerda (`004581`); acima disso, por inteiro. */
 export function formatarNumero(n: number): string {

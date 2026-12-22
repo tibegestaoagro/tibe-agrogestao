@@ -24,6 +24,8 @@ export const CHAVES_FORA_DAS_LINHAS: EmporioCostCenterSystemKey[] = [
   "devolucoes",
   "diferenca_caixa_falta",
   "diferenca_caixa_sobra",
+  // O gasto da reforma vira CMV na venda da máquina: como despesa aqui, contaria duas vezes.
+  "estoque_maquinas_usadas",
 ];
 
 /**

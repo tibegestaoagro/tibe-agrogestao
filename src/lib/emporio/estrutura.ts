@@ -28,6 +28,7 @@ const ORDEM_DOS_NOS: ChaveDeSistema[] = [
   "receitas_a_classificar",
   "entre_empresas_receber",
   "entre_empresas_pagar",
+  "estoque_maquinas_usadas",
 ];
 
 const NOS_DE_SISTEMA: { chave: ChaveDeSistema; nome: string; tipo: Tipo }[] = ORDEM_DOS_NOS.map((chave) => ({
@@ -44,7 +45,7 @@ const RAIZES: { nome: string; tipo: Tipo }[] = [
 const CHAVE_DO_CONTADOR = "centro_de_custo";
 
 /**
- * Cria o que falta da estrutura do Empório da conta (empresa, as duas raízes, os 14 nós de
+ * Cria o que falta da estrutura do Empório da conta (empresa, as duas raízes, os 15 nós de
  * sistema e o contador de códigos), com o mesmo resultado do preenchimento da migração.
  * Idempotente. Chamar DENTRO de uma transação do client escopado.
  *

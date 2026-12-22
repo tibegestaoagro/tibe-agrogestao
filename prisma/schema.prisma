@@ -691,6 +691,9 @@ model Tenant {
   emporio_franchisee_payments           EmporioFranchiseePayment[]
   emporio_sellers                       EmporioSeller[]
   emporio_seller_payments               EmporioSellerPayment[]
+  emporio_used_machines                 EmporioUsedMachine[]
+  emporio_used_machine_costs            EmporioUsedMachineCost[]
+  emporio_used_machine_attachments      EmporioUsedMachineAttachment[]
   cash_transfers                        CashTransfer[]
   emporio_bank_limits                   EmporioBankLimit[]
   cash_counts                           CashCount[]
@@ -919,6 +922,7 @@ model Establishment {
   productions               ProductionEntry[]
   payment_method_links      EmporioPaymentMethodEstablishment[]
   received_invoices         EmporioReceivedInvoice[]
+  used_machines             EmporioUsedMachine[]
 
   @@unique([tenant_id, name])
   @@index([tenant_id])
@@ -1026,6 +1030,7 @@ model EmporioProduct {
   rules_as_packaging     VariableExpenseRule[]        @relation("RulePackaging")
   received_invoice_items EmporioReceivedInvoiceItem[]
   supplier_item_links    EmporioSupplierItemLink[]
+  used_machine           EmporioUsedMachine?
 
   @@unique([tenant_id, internal_code])
   @@index([tenant_id])
@@ -2546,6 +2551,123 @@ enum EmporioCostCenterSystemKey {
   receitas_a_classificar
   entre_empresas_receber
   entre_empresas_pagar
+  estoque_maquinas_usadas
+}
+
+/// Máquinas usadas, etapa 1: o tipo da máquina na ficha.
+enum EmporioMachineType {
+  trator
+  colheitadeira
+  plantadeira
+  pulverizador
+  implemento
+  outro
+}
+
+/// Escolhida pela pessoa. "Vendida" é derivada da venda, nunca gravada.
+enum EmporioMachineStage {
+  em_reforma
+  disponivel
+}
+
+/// O que o custo lançado na ficha é.
+enum EmporioMachineCostKind {
+  peca_estoque
+  peca_comprada
+  servico
+  pneu
+  pintura
+  outro
+}
+
+/// Máquina ou implemento usado: um `EmporioProduct` de unidade única com ficha
+/// (1 para 1). O custo acumulado NUNCA é gravado: é a soma da entrada no estoque
+/// com os `EmporioUsedMachineCost` ativos.
+model EmporioUsedMachine {
+  id                 String              @id @default(cuid())
+  tenant_id          String
+  emporio_product_id String              @unique
+  /// A loja da máquina, fixa: máquina usada não se transfere.
+  establishment_id   String
+  /// `MAQ-nnnnnn`, gravado também no `internal_code` do produto.
+  code               String
+  operation_key      String
+  machine_type       EmporioMachineType
+  brand              String
+  model              String
+  year               Int?
+  serial             String?
+  hour_meter         Decimal?            @db.Decimal(12, 1)
+  stage              EmporioMachineStage
+  entry_date         DateTime?           @db.Date
+  notes              String?
+  archived_at        DateTime?
+  created_by_user_id String?
+  updated_by_user_id String?
+  created_at         DateTime            @default(now())
+  updated_at         DateTime            @updatedAt
+
+  tenant          Tenant                         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  emporio_product EmporioProduct                 @relation(fields: [emporio_product_id], references: [id], onDelete: NoAction)
+  establishment   Establishment                  @relation(fields: [establishment_id], references: [id], onDelete: NoAction)
+  costs           EmporioUsedMachineCost[]
+  attachments     EmporioUsedMachineAttachment[]
+
+  @@unique([tenant_id, code])
+  @@unique([tenant_id, operation_key])
+}
+
+/// Um custo da reforma, com EXATAMENTE uma origem (saída de estoque ou conta a
+/// pagar; CHECK `EmporioUsedMachineCost_uma_origem` na migração). Não guarda
+/// valor: ele é lido da origem, então custo e conta nunca divergem.
+model EmporioUsedMachineCost {
+  id                      String                 @id @default(cuid())
+  tenant_id               String
+  machine_id              String
+  kind                    EmporioMachineCostKind
+  description             String
+  occurred_at             DateTime               @db.Date
+  operation_key           String?
+  stock_movement_id       String?                @unique
+  financial_entry_id      String?
+  /// Conta que já existia e foi ligada à ficha: ao desfazer, só se desliga.
+  linked                  Boolean                @default(false)
+  /// O centro da conta ligada antes de ir para o das máquinas.
+  previous_cost_center_id String?
+  canceled_at             DateTime?
+  canceled_by_user_id     String?
+  created_by_user_id      String?
+  created_at              DateTime               @default(now())
+
+  tenant          Tenant             @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  machine         EmporioUsedMachine @relation(fields: [machine_id], references: [id], onDelete: Cascade)
+  stock_movement  StockMovement?     @relation(fields: [stock_movement_id], references: [id], onDelete: NoAction)
+  financial_entry FinancialEntry?    @relation(fields: [financial_entry_id], references: [id], onDelete: NoAction)
+
+  @@unique([tenant_id, operation_key])
+  @@index([machine_id])
+  @@index([financial_entry_id])
+}
+
+/// Foto ou documento da máquina. O arquivo fica no Blob privado: aqui só o
+/// caminho, que nunca aparece na página.
+model EmporioUsedMachineAttachment {
+  id                  String    @id @default(cuid())
+  tenant_id           String
+  machine_id          String
+  file_name           String
+  mime_type           String
+  size_bytes          Int
+  pathname            String
+  uploaded_by_user_id String?
+  created_at          DateTime  @default(now())
+  deleted_at          DateTime?
+
+  tenant  Tenant             @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  machine EmporioUsedMachine @relation(fields: [machine_id], references: [id], onDelete: Cascade)
+
+  @@unique([tenant_id, pathname])
+  @@index([machine_id])
 }
 
 /// Módulo 39, F4a (Q97): regra do "Vendeu, Pagou" de uma loja. A venda copia
@@ -3258,6 +3380,7 @@ model StockMovement {
   sale                  EmporioSale?         @relation(fields: [sale_id], references: [id], onDelete: Restrict)
   sale_return           EmporioSaleReturn?   @relation(fields: [sale_return_id], references: [id], onDelete: Restrict)
   sale_variable_expense SaleVariableExpense? @relation(fields: [sale_variable_expense_id], references: [id], onDelete: Restrict)
+  used_machine_cost     EmporioUsedMachineCost?
 
   @@index([tenant_id])
   @@index([tenant_id, product_id, property_id])
@@ -3866,6 +3989,7 @@ model FinancialEntry {
   emporio_supplier       EmporioSupplier?             @relation(fields: [emporio_supplier_id], references: [id], onDelete: SetNull)
   establishment          Establishment?               @relation(fields: [establishment_id], references: [id], onDelete: SetNull)
   received_invoice_entry EmporioReceivedInvoiceEntry?
+  used_machine_costs     EmporioUsedMachineCost[]
 
   /// O livro-razão do rebanho aponta para cá (`HerdMovement.financial_entry_id`).
   herd_movements HerdMovement[]

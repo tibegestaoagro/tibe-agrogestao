@@ -10,7 +10,7 @@ export type DadosDoNoDeSistema = {
 };
 
 /**
- * Os 14 valores do enum, na mesma ordem de `NOS_DE_SISTEMA` em `estrutura.ts`. O `Record` faz o `tsc`
+ * Os 15 valores do enum, na mesma ordem de `NOS_DE_SISTEMA` em `estrutura.ts`. O `Record` faz o `tsc`
  * reprovar chave esquecida. Cada finalidade foi conferida no ponto de uso da chave (as actions
  * `emporio-*.ts` que chamam `idDoCentroDeSistema`).
  */
@@ -45,6 +45,11 @@ export const NOS_DE_SISTEMA_DO_EMPORIO: Record<EmporioCostCenterSystemKey, Dados
     tipo: "despesa",
     finalidade: "o que uma empresa do grupo tem a pagar a outra",
   },
+  estoque_maquinas_usadas: {
+    nome_original: "Estoque de máquinas usadas",
+    tipo: "despesa",
+    finalidade: "o gasto de reforma das máquinas usadas, que só vira custo quando a máquina é vendida",
+  },
 };
 
 /** null para chave nula ou desconhecida (a raiz, ou um valor que o enum ainda não tem). */
@@ -57,7 +62,7 @@ export function dadosDoNoDeSistema(chave: string | null): DadosDoNoDeSistema | n
 export const NOMES_DAS_RAIZES = { despesa: "Despesas", receita: "Receitas" } as const;
 
 /**
- * O nome que não se troca (21/12/2026, a pedido do usuário): o de fábrica, nas duas raízes e nos 14
+ * O nome que não se troca (21/12/2026, a pedido do usuário): o de fábrica, nas duas raízes e nos 15
  * nós com `system_key`. null num centro comum, cujo nome é livre. Os relatórios e a DRE mostram o
  * nome, e o sistema lança pela chave: um nó renomeado como grupo ("Despesas financeiras") seguia
  * recebendo outra coisa ("A classificar"). Para organizar, cria-se o grupo e move-se o nó.

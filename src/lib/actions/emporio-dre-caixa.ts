@@ -174,7 +174,7 @@ export async function lerFatosDeCaixa(db: TenantPrismaClient, ator: Ator, esc: E
         titulo = {
           aPrazo: sistema === "vendas" || sistema === "acordo" || entry.category === CATEGORIA_VENDAS || entry.category === CATEGORIA_ACORDO,
           tarifa: sistema === "tarifas_bancarias",
-          mercadorias: sistema === "mercadorias",
+          mercadorias: sistema === "mercadorias" || sistema === "estoque_maquinas_usadas",
           lancamento: {
             id: entry.id,
             data,

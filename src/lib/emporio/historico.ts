@@ -214,6 +214,16 @@ export const ACOES_DO_HISTORICO = {
   "fechamento.desfazer_falhou": "Um fechamento ficou sem retrato e precisa ser reaberto",
   "configuracoes.editar": "Editou as configurações do Empório",
   "configuracoes.logo": "Mexeu no logo do Empório",
+  "maquina.criar": "Cadastrou uma máquina usada",
+  "maquina.editar": "Editou uma máquina usada",
+  "maquina.situacao": "Mudou a situação de uma máquina usada",
+  "maquina.arquivar": "Arquivou uma máquina usada",
+  "maquina.entrada.corrigir": "Corrigiu a entrada de uma máquina usada",
+  "maquina.custo.lancar": "Lançou um custo numa máquina usada",
+  "maquina.custo.ligar": "Ligou uma conta a uma máquina usada",
+  "maquina.custo.desfazer": "Desfez um custo de máquina usada",
+  "maquina.anexo.enviar": "Anexou um arquivo a uma máquina usada",
+  "maquina.anexo.apagar": "Apagou um anexo de máquina usada",
 } as const;
 
 export type AcaoDoHistorico = keyof typeof ACOES_DO_HISTORICO;
@@ -317,6 +327,8 @@ export function linkDoAlvo(targetType: string, targetId: string | null): string 
       return targetId ? `/emporio/orcamentos/${targetId}` : null;
     case "produto":
       return targetId ? `/emporio/produtos/${targetId}` : null;
+    case "maquina":
+      return targetId ? `/emporio/maquinas-usadas/${targetId}` : null;
     case "compra":
       return "/emporio/compras";
     case "transferencia":
