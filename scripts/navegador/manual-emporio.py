@@ -27,6 +27,7 @@
 #
 # cenario: scripts/_cenario-manual-emporio.ts
 # sessao: dono owner@example.com
+# sessao: mm mm-dono@teste.local
 # cenario: scripts/_cenario-emporio-entre-empresas.ts --nomes-do-manual
 # sessao: grupoee ee-grupo@teste.local
 # sessao: gestor gestor.demo.emporio@example.com
@@ -400,10 +401,10 @@ def fechar_painel():
 # ---------------------------------------------------------------------------
 
 def preparar():
-    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 + FIGURAS_DA_4C3 + FIGURAS_DA_6A + FIGURAS_DA_7C + FIGURAS_DA_7D + FIGURAS_DA_B3 for f in FILTRO):
+    if FILTRO and all(f in FIGURAS_DA_4C1B + FIGURAS_DA_4C2 + FIGURAS_DA_4C3 + FIGURAS_DA_6A + FIGURAS_DA_7C + FIGURAS_DA_7D + FIGURAS_DA_B3 + FIGURAS_DA_MAQ for f in FILTRO):
         # So as figuras da 4c-1b, da 4c-2, da 4c-3, da 6a, da 7c e da B3: a conta propria delas nao precisa do preparo da demonstracao. Dispensa os convites do PWA.
         passo("0. Preparo: so os convites do PWA (figuras da 4c-1b, da 4c-2, da 4c-3, da 6a, da 7c e da B3)")
-        entrar("nb3dono" if all(f in FIGURAS_DA_B3 for f in FILTRO) else "ce" if all(f in FIGURAS_DA_7D for f in FILTRO) else "e7" if all(f in FIGURAS_DA_7C for f in FILTRO) else "fe" if all(f in FIGURAS_DA_6A for f in FILTRO) else "jm" if all(f in FIGURAS_DA_4C3 for f in FILTRO) else "ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
+        entrar("mm" if all(f in FIGURAS_DA_MAQ for f in FILTRO) else "nb3dono" if all(f in FIGURAS_DA_B3 for f in FILTRO) else "ce" if all(f in FIGURAS_DA_7D for f in FILTRO) else "e7" if all(f in FIGURAS_DA_7C for f in FILTRO) else "fe" if all(f in FIGURAS_DA_6A for f in FILTRO) else "jm" if all(f in FIGURAS_DA_4C3 for f in FILTRO) else "ec" if all(f in FIGURAS_DA_4C2 for f in FILTRO) else "ct")
         ir("/emporio")
         js("localStorage.setItem('tibe.pwa.convite-dispensado', '1'); localStorage.setItem('tibe.push.convite-dispensado', '1')")
         if all(f in FIGURAS_DA_B3 for f in FILTRO):
@@ -2434,6 +2435,49 @@ figura("lancamento-direto", "dono", "/emporio/financeiro", [
     (4, "M.L('De onde sai o dinheiro')", "o campo De onde sai o dinheiro"),
     (5, SUBMIT_DO_PAINEL, "o botao Lancar"),
 ], estado=estado_lancamento_direto, hd=1400, hc=1900)
+
+# Maquinas usadas: conta propria (mm-dono), montada por _cenario-manual-emporio.ts.
+FIGURAS_DA_MAQ = ["maquinas-lista", "maquina-ficha", "maquina-cadastrar"]
+
+
+def url_do_trator():
+    maquinas = api("GET", "/api/v1/emporio/used-machines")["body"]["data"]["machines"]
+    return "/emporio/maquinas-usadas/" + next(m["id"] for m in maquinas if "MF 275" in m["name"])
+
+
+figura("maquinas-lista", "mm", "/emporio/maquinas-usadas", [
+    (1, "M.B('Nova máquina')", "o botao Nova maquina"),
+    (2, "M.T('Máquinas em estoque').closest('dl')", "os totais"),
+    (3, "document.querySelector('main nav[aria-label=\"Filtrar por situação\"]')", "o filtro por situacao"),
+    (4, "M.LIN('MF 275') || M.todos('ul li a').find(e => e.innerText.includes('MF 275'))", "a lista de maquinas"),
+], hd=800, hc=1100)
+
+figura("maquina-ficha", "mm", url_do_trator, [
+    (1, "[M.B('Peça do estoque'), M.B('Custo com conta a pagar'), M.B('Ligar conta já lançada')]", "os tres botoes de custo"),
+    (2, "M.H('Custos da reforma').closest('section').querySelector('ul')", "a lista de custos"),
+    (3, "M.T('Custo total').closest('dl')", "o quadro do custo total"),
+], rolar="M.H('Custos da reforma')", hd=900, hc=1200)
+
+
+def estado_maquina_nova():
+    clicar("Nova máquina")
+    esperar(painel_aberto, 20)
+    time.sleep(1.5)
+    confere("maquina-cadastrar: tipo escolhido", escolher("Tipo", "Trator") is True)
+    preencher("Marca", "Massey")
+    preencher("Modelo", "MF 275")
+    time.sleep(0.5)
+
+
+def opcao_de_entrada(rotulo):
+    return "M.todos('[role=radiogroup] label').find(e => e.innerText.trim().startsWith('" + rotulo + "'))"
+
+
+figura("maquina-cadastrar", "mm", "/emporio/maquinas-usadas", [
+    (1, opcao_de_entrada("Comprei agora"), "a opcao Comprei agora"),
+    (2, opcao_de_entrada("Aguardando a nota"), "a opcao Aguardando a nota"),
+    (3, opcao_de_entrada("Já era nossa"), "a opcao Ja era nossa"),
+], estado=estado_maquina_nova, hd=1300, hc=1700)
 
 fim_das_figuras = None
 

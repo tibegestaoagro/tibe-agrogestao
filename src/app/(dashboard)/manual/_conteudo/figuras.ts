@@ -1349,6 +1349,44 @@ export const FIGURAS: Figura[] = [
       { numero: 5, alvo: "o botão Lançar", texto: "Lança na hora. Para desfazer, use Estornar na aba Pagas (A pagar) ou na aba Recebidas (A receber)." },
     ],
   },
+  // Máquinas usadas: a lista, a ficha e o cadastro.
+  {
+    id: "maquinas-lista",
+    pagina: "/emporio/maquinas-usadas",
+    papel: "dono",
+    legenda: "Máquinas usadas: o custo e o preço de cada uma",
+    alt: "Tela Máquinas usadas com o botão Nova máquina, os totais de máquinas em estoque e capital a custo, o filtro por situação e a lista de máquinas",
+    marcas: [
+      { numero: 1, alvo: "o botão Nova máquina", texto: "Abre o cadastro da máquina." },
+      { numero: 2, alvo: "os totais", texto: "Quantas máquinas estão em estoque e quanto dinheiro está parado nelas, a custo." },
+      { numero: 3, alvo: "o filtro por situação", texto: "Todas, Em reforma, Disponível ou Vendida." },
+      { numero: 4, alvo: "a lista de máquinas", texto: "Toque na máquina para abrir a ficha. Os selos avisam o que falta." },
+    ],
+  },
+  {
+    id: "maquina-ficha",
+    pagina: "/emporio/maquinas-usadas",
+    papel: "dono",
+    legenda: "A ficha da máquina: os custos da reforma e o custo total",
+    alt: "Ficha de uma máquina com os botões de lançar custo, a lista de custos da reforma e o quadro com a entrada, a reforma e o custo total",
+    marcas: [
+      { numero: 1, alvo: "os três botões de custo", texto: "Peça do estoque, custo com conta a pagar ou ligar uma conta já lançada." },
+      { numero: 2, alvo: "a lista de custos", texto: "Cada gasto com a origem dele. Desfazer tira o custo da máquina, antes da venda." },
+      { numero: 3, alvo: "o quadro do custo total", texto: "A entrada mais a reforma: é o custo que vai para o resultado na venda." },
+    ],
+  },
+  {
+    id: "maquina-cadastrar",
+    pagina: "/emporio/maquinas-usadas",
+    papel: "dono",
+    legenda: "Cadastrando a máquina: os três modos de entrada",
+    alt: "Painel Nova máquina com as três opções de como a máquina entrou: Comprei agora, Aguardando a nota e Já era nossa",
+    marcas: [
+      { numero: 1, alvo: "a opção Comprei agora", texto: "Lança a compra, o estoque e o pagamento junto com a ficha." },
+      { numero: 2, alvo: "a opção Aguardando a nota", texto: "A entrada vem depois, pelas Notas recebidas." },
+      { numero: 3, alvo: "a opção Já era nossa", texto: "Para a máquina que já estava no pátio: só informa quanto custou." },
+    ],
+  },
 ];
 
 const PORTA_DE_BUSCA = new Map(FIGURAS.map((f) => [f.id, f]));

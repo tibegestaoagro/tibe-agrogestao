@@ -234,6 +234,7 @@
     "test:m248": "tsx scripts/m248-emporio-maquinas-venda.test.ts",
     "test:m249": "tsx scripts/m249-emporio-maquinas-fora-das-listas.test.ts",
     "test:m250": "tsx scripts/m250-emporio-maquinas-anexos.test.ts",
+    "test:m251": "tsx scripts/m251-emporio-busca-do-manual-maquinas.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

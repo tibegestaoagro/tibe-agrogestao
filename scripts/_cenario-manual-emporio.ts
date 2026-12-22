@@ -81,7 +81,123 @@ async function main() {
   await prisma.user.updateMany({ where: { tenant_id, id: { in: mantidos } }, data: { active: true } });
 
   console.log("Conta do seed:", tenant_id, "| ativos: o Dono e a equipe da demonstracao");
+  await montarMaquinas();
   await prisma.$disconnect();
+}
+
+/**
+ * As figuras das maquinas usadas moram numa conta propria (mm-dono@teste.local):
+ * na do seed, a compra e a oficina da maquina entrariam nas telas do A pagar e
+ * mudariam as outras figuras. Tudo inventado. Idempotente: so monta de novo se
+ * a ultima maquina nao existir.
+ */
+async function montarMaquinas() {
+  const EMAIL = "mm-dono@teste.local";
+  const antigo = await prisma.user.findUnique({ where: { email: EMAIL } });
+  if (antigo) {
+    const completa = await prisma.emporioUsedMachine.findFirst({
+      where: { tenant_id: antigo.tenant_id, operation_key: `manual-maq-3-${antigo.tenant_id}` },
+    });
+    if (completa) return console.log("Conta das maquinas do manual: ja montada");
+    await prisma.user.update({ where: { id: antigo.id }, data: { email: `mm-old-${Date.now().toString(36)}@teste.local` } });
+  }
+
+  const { prismaForTenant } = await import("@/lib/prisma");
+  const { runSerializableTenantTransaction } = await import("@/lib/financial");
+  const { garantirEstruturaDoEmporio } = await import("@/lib/emporio/estrutura");
+  const { hojeEmBrasilia } = await import("@/lib/emporio/datas");
+  const Cat = await import("@/lib/actions/emporio-catalogo");
+  const Est = await import("@/lib/actions/emporio-estoque");
+  const Maq = await import("@/lib/actions/emporio-maquinas-usadas");
+  const Custos = await import("@/lib/actions/emporio-maquinas-custos");
+  function exigir<T>(r: { ok: true; data: T } | { ok: false; message: string }, oQue: string): T {
+    if (!r.ok) throw new Error(`${oQue}: ${r.message}`);
+    return r.data;
+  }
+
+  const stamp = Date.now().toString(36);
+  const t = await prisma.tenant.create({
+    data: { name: "Casa do Campo Modelo", document: `MM${stamp}`.slice(0, 14), plan: "grupo", status: "trial", trial_ends_at: new Date(Date.now() + 3650 * 86_400_000) },
+  });
+  await prisma.tenantProfile.create({ data: { tenant_id: t.id, profile_type: "emporio", active: true } });
+  await prisma.tenantFeature.create({ data: { tenant_id: t.id, feature_key: "emporio", enabled: true } });
+  const dono = await prisma.user.create({
+    data: { tenant_id: t.id, name: "Carlos Andrade", email: EMAIL, password_hash: "sem-senha-o-cookie-vem-do-script", role: "OWNER" },
+  });
+  const db = prismaForTenant(t.id);
+  const ator = { id: dono.id, role: "OWNER" as const };
+  await runSerializableTenantTransaction(db, (tx) => garantirEstruturaDoEmporio(tx as never));
+  const empresa = await prisma.emporioCompany.findFirstOrThrow({ where: { tenant_id: t.id }, orderBy: { created_at: "asc" } });
+  const loja = exigir(await Cat.criarEstabelecimentoAction(db, ator, { name: "Loja Centro", company_id: empresa.id }), "loja");
+  const fornecedor = await prisma.emporioSupplier.create({ data: { tenant_id: t.id, kind: "externo", name: "Sítio Boa Vista", person_kind: "pf" } });
+  const oficina = await prisma.emporioSupplier.create({ data: { tenant_id: t.id, kind: "externo", name: "Oficina do Vale", person_kind: "pj" } });
+  const categoria = await prisma.productCategory.create({ data: { tenant_id: t.id, name: "Peças" } });
+  const filtro = exigir(await Cat.criarProdutoEmporioAction(db, ator, { name: "Filtro de óleo", category_id: categoria.id, base_unit: "unidade" }), "peca");
+  exigir(await Cat.criarApresentacaoAction(db, ator, filtro.id, { name: "Unidade", base_qty: 1, is_sealed_package: false }), "apresentacao da peca");
+  exigir(await Est.implantarEstoqueAction(db, ator, { establishment_id: loja.id, emporio_product_id: filtro.id, sealed: [], loose_qty: 10, unit_cost: 80 }), "estoque da peca");
+
+  const hoje = hojeEmBrasilia();
+  const meioDia = (dias: number) => new Date(new Date(`${hoje}T12:00:00-03:00`).getTime() + dias * 86_400_000);
+  const trator = exigir(
+    await Maq.criarMaquinaAction(db, ator, {
+      operation_key: `manual-maq-1-${t.id}`,
+      establishment_id: loja.id,
+      machine_type: "trator",
+      brand: "Massey",
+      model: "MF 275",
+      year: 2010,
+      hour_meter: 4200,
+      price: 98000,
+      entry_mode: "purchase",
+      purchase: { supplier_id: fornecedor.id, purchased_at: meioDia(0), received: true, freight: 1500, item_total: 72000, payment: { kind: "a_prazo", due_date: meioDia(30) } },
+    }),
+    "trator",
+  );
+  exigir(await Custos.lancarCustoAction(db, ator, trator.id, { operation_key: `manual-custo-1-${t.id}`, kind: "peca_estoque", product_id: filtro.id, quantity: 2 }), "peca na maquina");
+  for (const [n, kind, description, amount] of [
+    [2, "servico", "Revisão do motor", 4800],
+    [3, "pintura", "Pintura geral", 2600],
+  ] as const) {
+    exigir(
+      await Custos.lancarCustoAction(db, ator, trator.id, {
+        operation_key: `manual-custo-${n}-${t.id}`,
+        kind,
+        description,
+        supplier_id: oficina.id,
+        amount,
+        due_date: meioDia(20),
+      }),
+      description,
+    );
+  }
+  exigir(
+    await Maq.criarMaquinaAction(db, ator, {
+      operation_key: `manual-maq-2-${t.id}`,
+      establishment_id: loja.id,
+      machine_type: "plantadeira",
+      brand: "Jan",
+      model: "Lancer 7",
+      year: 2014,
+      stage: "disponivel",
+      price: 38000,
+      entry_mode: "owned",
+      entry_date: meioDia(-90).toISOString().slice(0, 10),
+      entry_cost: 27500,
+    }),
+    "plantadeira",
+  );
+  exigir(
+    await Maq.criarMaquinaAction(db, ator, {
+      operation_key: `manual-maq-3-${t.id}`,
+      establishment_id: loja.id,
+      machine_type: "implemento",
+      brand: "Baldan",
+      model: "Grade 14 discos",
+      entry_mode: "awaiting_invoice",
+    }),
+    "grade",
+  );
+  console.log("Conta das maquinas do manual:", t.id);
 }
 
 main().catch((e) => {

@@ -196,7 +196,7 @@ const slugsDeConteudo = Object.keys(CONTEUDOS);
 
 // ---------------------------------------------------------------- 1
 console.log("1. As partes");
-check("são 34 partes em PARTES_DO_EMPORIO", PARTES_DO_EMPORIO.length === 34, `são ${PARTES_DO_EMPORIO.length}`);
+check("são 35 partes em PARTES_DO_EMPORIO", PARTES_DO_EMPORIO.length === 35, `são ${PARTES_DO_EMPORIO.length}`);
 check("nenhum slug repetido", new Set(slugsVivos).size === slugsVivos.length);
 const semConteudo = slugsVivos.filter((s) => typeof CONTEUDOS[s] !== "function");
 check("toda parte de PARTES_DO_EMPORIO tem conteúdo em CONTEUDOS", semConteudo.length === 0, semConteudo.join(", "));

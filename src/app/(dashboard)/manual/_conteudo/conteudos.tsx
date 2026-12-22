@@ -28,6 +28,7 @@ import {
 } from "./partes-tarefa-3";
 import { ParteDeAPagar, ParteDeDinheiro, ParteDeDre, ParteDeEquilibrio, ParteDeEstatisticas, ParteDeEstoqueACusto, ParteDeItens } from "./partes-tarefa-4";
 import { ParteDeCentrosDeCusto } from "./partes-tarefa-5";
+import { ParteDeMaquinasUsadas } from "./partes-tarefa-6";
 import { ParteDeGlossario, ParteDePerguntas } from "./partes-consulta";
 
 /** O texto de cada parte, pelo `slug` de `indice.ts`. */
@@ -47,6 +48,7 @@ export const CONTEUDOS: Record<string, () => ReactNode> = {
   franqueados: ParteDeFranqueados,
   vendedores: ParteDeVendedores,
   estoque: ParteDeEstoque,
+  "maquinas-usadas": ParteDeMaquinasUsadas,
   transferencias: ParteDeTransferencias,
   vender: ParteDeVender,
   clientes: ParteDeClientes,

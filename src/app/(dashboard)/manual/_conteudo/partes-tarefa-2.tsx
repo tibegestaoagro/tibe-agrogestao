@@ -137,6 +137,10 @@ export function ParteDeVender() {
             <Link className="underline" href={`${B}/configuracoes`}>Configurações</Link>.
           </p>
         </Chamada>
+        <p className="text-texto">
+          Máquina usada se vende como qualquer item, pelo código MAQ, com condições próprias: veja{" "}
+          <Link className="underline" href={`${B}/maquinas-usadas#vender`}>Máquinas usadas</Link>.
+        </p>
       </Tarefa>
     </div>
   );
@@ -179,6 +183,10 @@ export function ParteDeDevolver() {
         ]}
       >
         <Figura id="venda-detalhe" />
+        <p className="text-texto">
+          Venda com máquina usada não tem devolução nem troca: veja{" "}
+          <Link className="underline" href={`${B}/maquinas-usadas#depois-da-venda`}>Máquinas usadas</Link>.
+        </p>
       </Tarefa>
       <Chamada tipo="saiba">
         <p>

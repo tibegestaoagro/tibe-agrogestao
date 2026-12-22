@@ -318,6 +318,10 @@ export function ParteDeDinheiro() {
       >
         <Figura id="encontro-de-contas-titulos" />
         <Figura id="encontro-de-contas-resumo" />
+        <p className="text-texto">
+          O cliente deu uma máquina como parte do pagamento? Siga o passo a passo em{" "}
+          <Link className="underline" href={`${B}/maquinas-usadas#troca`}>Máquinas usadas</Link>.
+        </p>
         <Chamada tipo="saiba">
           <p>
             O encontro não é pagamento nem recebimento: não entra no caixa, no fluxo realizado nem na DRE. Ele só baixa o
@@ -1301,6 +1305,10 @@ export function ParteDeEstoqueACusto() {
         <p>
           O estoque é o de <strong>hoje</strong>, a custo médio. As vendas, o CMV e o lucro são do <strong>período</strong> do filtro do
           topo. Por isso, os índices dividem o resultado do período pelo valor do estoque de hoje.
+        </p>
+        <p>
+          As <Link className="underline" href={`${B}/maquinas-usadas#onde-aparece`}>máquinas usadas</Link> ficam fora deste
+          quadro: quando alguma foi vendida no período, ele avisa.
         </p>
       </Chamada>
 
