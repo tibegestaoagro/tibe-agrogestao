@@ -110,7 +110,7 @@ Cinco casos que a spec implica e que mais podem morder quem usa. O teste de cada
 
 ---
 
-### T1: Schema, migração, centro de sistema e chaves
+### Task T1: Schema, migração, centro de sistema e chaves
 
 **Agente:** `servidor-dados`
 **Arquivos:** `prisma/schema.prisma`, `prisma/migrations/20261222120000_emporio_maquinas_usadas/migration.sql`, `src/lib/prisma.ts`, `src/lib/emporio/nos-de-sistema.ts`, `src/lib/emporio/estrutura.ts`, `src/lib/emporio/entra-na-dre.ts`, `src/lib/actions/emporio-dre-caixa.ts`, `src/lib/emporio/numeracao.ts`, `src/lib/emporio/historico.ts`, `src/lib/actions/emporio-centros-de-custo.ts` (só o comentário dos 14), `scripts/m239-*.ts`
@@ -145,7 +145,7 @@ ALTER TABLE "EmporioUsedMachineCost" ADD CONSTRAINT "EmporioUsedMachineCost_uma_
 - [ ] **5. Prova da conta antiga.** Na `m138`, caso novo: apague o nó `estoque_maquinas_usadas` de uma conta já estruturada, chame `idDoCentroDeSistema(tx, "estoque_maquinas_usadas")` e confira que ele nasce sob a raiz de despesa, uma vez só em duas chamadas.
 - [ ] **6. Commit** (sessão principal): `Máquinas usadas: schema, migração e o centro de sistema fora da DRE`.
 
-### T2: Função pura do custo acumulado
+### Task T2: Função pura do custo acumulado
 
 **Agente:** `servidor-acao`
 **Arquivos:** `src/lib/emporio/custo-da-maquina.ts`, `scripts/m245-emporio-custo-da-maquina.test.ts`
@@ -186,7 +186,7 @@ check("sem entrada: aquisição nula, total é a reforma", custoDaMaquina(null, 
 
 - [ ] **2.** `npm run test:m245` reprova (módulo não existe). **3.** Implemente, somando em centavos. **4.** Passa. **5. Commit:** `Máquinas usadas: o custo acumulado é a soma das origens`.
 
-### T3: Cadastro, três entradas e a trava da segunda entrada
+### Task T3: Cadastro, três entradas e a trava da segunda entrada
 
 **Agente:** `servidor-acao`
 **Arquivos:** `src/lib/emporio/maquina.ts`, `src/lib/actions/emporio-maquinas-usadas.ts`, `src/lib/actions/emporio-compras.ts`, `scripts/_maquina-de-teste.ts`, `scripts/m246-emporio-maquinas-cadastro.test.ts`
@@ -242,7 +242,7 @@ Regras:
   - isolamento: a conta B recebe 404 ao ler e editar, e a lista dela vem vazia.
 - [ ] **3.** `<LOCAL> npm run test:m246` reprova. **4.** Implemente. **5.** Passa, junto com as suítes de compras e de notas (`grep -l "emporio-compras\|emporio-notas" scripts/m*.test.ts`). **6. Commit:** `Máquinas usadas: ficha, código MAQ e as três entradas, uma só por máquina`.
 
-### T4: Custos da reforma: lançar, ligar e desfazer
+### Task T4: Custos da reforma: lançar, ligar e desfazer
 
 **Agente:** `servidor-acao`
 **Arquivos:** `src/lib/actions/emporio-maquinas-custos.ts`, `src/lib/emporio/maquina.ts`, `src/lib/actions/emporio-despesas.ts`, `src/lib/actions/emporio-centros-de-custo.ts`, `scripts/m247-emporio-maquinas-custos.test.ts`
@@ -293,7 +293,7 @@ Regras:
   - isolamento: a conta B não lança, não liga e não desfaz.
 - [ ] **2.** Reprova. **3.** Implemente. **4.** Passa, junto com `m138`, `m164`, `m165`, `m239` e as suítes de despesas, DRE e fechamento. **5. Commit:** `Máquinas usadas: custo por peça, conta nova ou conta ligada, uma vez só`.
 
-### T5: Venda pelo custo individual e as recusas
+### Task T5: Venda pelo custo individual e as recusas
 
 **Agente:** `servidor-acao`
 **Arquivos:** `src/lib/actions/emporio-vendas.ts`, `src/lib/actions/emporio-orcamentos.ts`, `src/lib/actions/emporio-transferencias.ts`, `src/lib/actions/emporio-estoque.ts`, `src/lib/actions/emporio-catalogo.ts`, `src/lib/actions/emporio-producao.ts`, `src/lib/actions/emporio-conversao.ts`, `scripts/m248-emporio-maquinas-venda.test.ts`
@@ -324,7 +324,7 @@ Regras:
   - lançar custo e vender em `Promise.all`: ou o custo entrou no `unit_cost`, ou foi recusado; nunca linha ativa fora do custo gravado.
 - [ ] **2.** Reprova. **3.** Implemente. **4.** Passa, junto com todas as suítes do Empório de venda, orçamento, estoque, transferência e produção. **5. Sentido contrário:** desligue o desvio do custo em `planejarBaixa` e confirme que o caso de 52.050 reprova; religue. **6. Commit:** `Máquinas usadas: a venda grava o custo da ficha`.
 
-### T6: Fora do catálogo comum, com trava
+### Task T6: Fora do catálogo comum, com trava
 
 **Agente:** `servidor-acao`
 **Arquivos:** `src/lib/actions/emporio-catalogo.ts`, `src/lib/actions/emporio-estoque.ts`, `src/lib/actions/emporio-estoque-resultado.ts`, `src/lib/actions/emporio-primeiros-passos.ts`, `src/app/(dashboard)/emporio/compras/page.tsx`, `src/app/(dashboard)/emporio/compras/notas/[id]/page.tsx`, `src/app/(dashboard)/emporio/financeiro/pagar/page.tsx`, `src/app/(dashboard)/emporio/produtos/[id]/page.tsx`, `src/app/(dashboard)/emporio/transferencias/page.tsx`, `src/app/(dashboard)/emporio/produtos/etiquetas/_dados.ts`, `src/components/emporio/seletor-de-centro.tsx`, `scripts/m249-emporio-maquinas-fora-das-listas.test.ts`
@@ -343,7 +343,7 @@ O `SeletorDeCentro` e a lista de centros do A pagar deixam de oferecer `estoque_
 - [ ] **1. Suíte `m249` que falha**, em duas partes. Com banco: a máquina não vem nas actions escondidas da tabela, e vem em `carregarCatalogoDeVenda` (a busca por `MAQ-000001` acha). Estática: varre `src/` por `emporioProduct.findMany|count|groupBy` e exige, em cada chamada, `NAO_E_MAQUINA` ou uma linha na lista `MOSTRA_MAQUINA` da suíte, com arquivo, função e motivo. Leitor novo sem decisão reprova.
 - [ ] **2.** Reprova. **3.** Implemente. **4.** Passa. **5. Sentido contrário:** tire o filtro de `listarProdutosEmporioAction`; as duas partes reprovam; restaure. **6. Commit:** `Máquinas usadas: fora das listas de produto, dentro do Vender`.
 
-### T7: Rotas e `/docs/api`
+### Task T7: Rotas e `/docs/api`
 
 **Agente:** `servidor-acao`
 **Arquivos:** `src/app/api/v1/emporio/used-machines/route.ts`, `.../[id]/route.ts`, `.../[id]/archive/route.ts`, `.../[id]/costs/route.ts`, `.../[id]/costs/[costId]/route.ts`, `.../[id]/linkable-entries/route.ts`, `src/app/(public)/docs/api/endpoints.ts`, `scripts/m246-emporio-maquinas-cadastro.test.ts`, `scripts/m247-emporio-maquinas-custos.test.ts`
@@ -353,7 +353,7 @@ O `SeletorDeCentro` e a lista de centros do A pagar deixam de oferecer `estoque_
 
 - [ ] **1. Testes que falham**, uma seção "rotas" em cada suíte: criar pela rota dá 201 e a repetida 200; `year: "abc"` dá 422 com `field: "year"` e mensagem em português; compra sem valor dá `field: "item_total"`; sem sessão 401; conta B 404 em `GET`, `PATCH`, `POST /costs` e `DELETE`. **2.** Reprova. **3.** Implemente no molde de `purchases/route.ts`. **4.** Passam `m246`, `m247`, `test:docs-api` e `test:isolation`. **5. Commit:** `Máquinas usadas: rotas e documentação da API`.
 
-### T8: Lista e ficha
+### Task T8: Lista e ficha
 
 **Agente:** `tela-pagina`
 **Arquivos:** `src/app/(dashboard)/emporio/maquinas-usadas/page.tsx`, `.../maquinas-usadas/[id]/page.tsx`, `.../maquinas-usadas/_components/` (`maquinas-filtro.tsx`, `maquina-form.tsx`, `custo-peca-form.tsx`, `custo-conta-form.tsx`, `ligar-conta-form.tsx`, `desfazer-custo-botao.tsx`, `situacao-botao.tsx`), `src/lib/emporio/menu.ts`, `src/lib/emporio/paginas.ts`, `src/lib/emporio/loja-do-topo.ts`
@@ -367,7 +367,7 @@ O `SeletorDeCentro` e a lista de centros do A pagar deixam de oferecer `estoque_
 
 - [ ] **1.** Construa a lista e a ficha. **2.** `tsc`, `lint` e `check` limpos (conferências 8 a 12, 15 e 20 são as que pegam tela). **3.** Abra no `next dev` com `_sessao-local.ts`, em 1280 px e 390 px: cadastrar nos três modos, lançar peça e serviço, ligar conta, desfazer. Toda recusa aparece no campo dela; nada rola na horizontal. **4. Commit:** `Máquinas usadas: lista e ficha`.
 
-### T9: Anexos no Vercel Blob
+### Task T9: Anexos no Vercel Blob
 
 **Agente:** `servidor-acao` para action e rotas, depois `tela-pagina` para a tela
 **Arquivos:** `package-lock.json`, `src/lib/actions/emporio-maquinas-anexos.ts`, `src/app/api/v1/emporio/used-machines/[id]/attachments/**`, `src/app/(dashboard)/emporio/maquinas-usadas/_components/anexos.tsx`, `src/app/(dashboard)/emporio/maquinas-usadas/[id]/page.tsx`, `src/app/(public)/docs/api/endpoints.ts`, `scripts/m250-emporio-maquinas-anexos.test.ts`
@@ -381,7 +381,7 @@ Regras: caminho `emporio/{tenant}/{machine}/{aleatório}`, montado no servidor; 
 - [ ] **2. Suíte `m250` que falha**, com armazém falso: sem token, a ficha lê normal e o envio recusa 503 `ATTACHMENTS_OFF` "Os anexos estão desligados nesta conta: falta configurar o armazenamento."; tipo `text/html` e 11 MB recusados; caminho de outra máquina ou de outra conta recusado; confirmar duas vezes gera 1 anexo; a conta B recebe 404 ao ler e apagar; apagado some da ficha e o armazém recebe `apagar`; nenhuma resposta contém `blob.vercel-storage.com` nem `pathname`.
 - [ ] **3.** Reprova. **4.** Implemente action e rotas. **5.** Passa. **6.** Tela: enviar (com câmera no celular), miniatura, abrir, apagar com confirmação, e o aviso de desligado. **7.** Com o token de teste no `.env.local`, envie uma foto de 6 MB no navegador e abra. Sem o token, registre no handoff "envio real não provado" e siga: o Blob não trava a entrega. **8. Commit:** `Máquinas usadas: fotos e documentos na ficha`.
 
-### T10: Roteiro de navegador e Manual
+### Task T10: Roteiro de navegador e Manual
 
 **Agente:** `prova-viva` (roteiro e cenário), `tela-pagina` (Manual)
 **Arquivos:** `scripts/_cenario-emporio-maquinas-usadas.ts`, `scripts/navegador/emporio-maquinas-usadas.py`, `src/app/(dashboard)/manual/_conteudo/**`, figuras novas do Manual
@@ -392,7 +392,7 @@ Regras: caminho `emporio/{tenant}/{machine}/{aleatório}`, montado no servidor; 
 - [ ] **3. Manual:** página "Máquinas usadas" (os três modos, os três custos, vender, o que trava depois) e o passo a passo da troca pelo Encontro de contas (spec 5.6). Inclua: conta que cobre duas máquinas é lançada como duas contas; máquina que já está como produto comum se zera por contagem antes. Figuras com `FIGURAS=<id>`, uma por vez.
 - [ ] **4. Commit:** `Máquinas usadas: roteiro e Manual`.
 
-### T11: Fechamento da frente
+### Task T11: Fechamento da frente
 
 **Quem:** sessão principal, com `prova-juiz`
 **Depende-de:** T10
