@@ -257,7 +257,7 @@ Regras:
 export async function lancarCustoAction(db, ator, machineId: string, input: LancarCustoInput): Promise<ActionResult<MaquinaView>>;
 export async function ligarContaAction(db, ator, machineId: string, input: { kind: Exclude<EmporioMachineCostKind, "peca_estoque">; description?: string | null; occurred_at?: Date; financial_entry_id: string }): Promise<ActionResult<MaquinaView>>;
 export async function desfazerCustoAction(db, ator, machineId: string, costId: string): Promise<ActionResult<MaquinaView>>;
-export async function contasParaLigarAction(db, ator, machineId: string, q?: string): Promise<ActionResult<ContaParaLigarView[]>>;
+export async function listarContasParaLigarAction(db, ator, machineId: string, q?: string): Promise<ActionResult<ContaParaLigarView[]>>;
 export type ContaParaLigarView = { id: string; description: string; supplier_name: string | null; amount: number; due_date: string | null; status: string; installments_count: number; installments_total: number };
 // maquina.ts
 export async function recusaDeContaEmMaquinaVendida(tx: Tx, entryId: string, field: string): Promise<ActionFail | null>;

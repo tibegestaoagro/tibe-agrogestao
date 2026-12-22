@@ -745,7 +745,8 @@ export async function arquivarMaquinaAction(db: TenantPrismaClient, ator: Ator, 
           fail("MACHINE_HAS_ENTRY", "Esta máquina tem entrada lançada: só se arquiva cadastro sem entrada e sem custo.", 409),
         );
       }
-      if (f.costs.some((l) => valorDaLinha(linhaDeCusto(l)) !== null)) {
+      // Toda linha não desfeita trava, mesmo sem valor: a conta arquivada pode voltar, e voltaria numa ficha arquivada.
+      if (f.costs.some((l) => !l.canceled_at)) {
         throw new RecusaDaMaquina(fail("MACHINE_HAS_COST", "Esta máquina tem custo lançado. Desfaça os custos antes de arquivar.", 409));
       }
       const agora = new Date();

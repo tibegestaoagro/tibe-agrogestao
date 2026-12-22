@@ -55,6 +55,8 @@ async function main() {
   const Notas = (await import("@/lib/actions/emporio-notas")) as Dado;
   const Comp = await import("@/lib/actions/emporio-compras");
   const Cx = await import("@/lib/actions/emporio-caixa");
+  const Rec = (await import("@/lib/actions/emporio-receber")) as Dado;
+  const Enc = (await import("@/lib/actions/emporio-encontro")) as Dado;
   const Est = (await import("@/lib/actions/emporio-estoque")) as Dado;
   const Dre = await import("@/lib/actions/emporio-dre");
   const { createLinkedEntry, runSerializableTenantTransaction } = await import("@/lib/financial");
@@ -300,16 +302,16 @@ async function main() {
       const id = await paga();
       const comConta = await dre("competencia");
       check("a conta avulsa entra na DRE", JSON.stringify(base) !== JSON.stringify(comConta));
-      const lista = await C.contasParaLigarAction(A.db, owner, m.id, "comprada fora");
+      const lista = await C.listarContasParaLigarAction(A.db, owner, m.id, "comprada fora");
       const item = lista.data?.find((x: Dado) => x.id === id);
       check(
         "aparece para ligar",
         lista.ok && item?.amount === 400 && item.status === "paid" && item.supplier_name === "MAQ Fornecedor C" && item.installments_count === 1 && item.installments_total === 400,
         lista,
       );
-      const porValor = await C.contasParaLigarAction(A.db, owner, m.id, "400,00");
+      const porValor = await C.listarContasParaLigarAction(A.db, owner, m.id, "400,00");
       check("busca pelo valor", porValor.ok && porValor.data.some((x: Dado) => x.id === id), porValor);
-      const porNome = await C.contasParaLigarAction(A.db, owner, m.id, "Fornecedor C");
+      const porNome = await C.listarContasParaLigarAction(A.db, owner, m.id, "Fornecedor C");
       check("busca pelo fornecedor", porNome.ok && porNome.data.some((x: Dado) => x.id === id), porNome);
 
       const r = await ligar(m.id, id);
@@ -321,7 +323,7 @@ async function main() {
       const linha = (await linhas(m.id))[0];
       check("linked e centro anterior guardado", linha?.linked === true && linha.previous_cost_center_id === centroComum, linha);
       check("sai da DRE do mês", JSON.stringify(await dre("competencia")) === JSON.stringify(base));
-      const some = await C.contasParaLigarAction(A.db, owner, m.id);
+      const some = await C.listarContasParaLigarAction(A.db, owner, m.id);
       check("some da lista de ligáveis", some.ok && !some.data.some((x: Dado) => x.id === id), some);
 
       const d = await desfazer(m.id, c.id);
@@ -370,7 +372,7 @@ async function main() {
       const parcelas = links.map((l: Dado) => l.financial_entry_id as string);
       check("3 parcelas", parcelas.length === 3, { entradas, parcelas });
       const m = await maquina();
-      const lista = await C.contasParaLigarAction(A.db, owner, m.id, "NF 7001");
+      const lista = await C.listarContasParaLigarAction(A.db, owner, m.id, "NF 7001");
       check("a lista diz quantas vão juntas e o total", lista.ok && lista.data.length === 3 && lista.data.every((x: Dado) => x.installments_count === 3 && x.installments_total === 300), lista);
       const r = await ligar(m.id, parcelas[1]);
       check("ligar 1 liga as 3", r.ok && r.data.costs.length === 3 && r.data.cost_repair === 300, r);
@@ -427,7 +429,7 @@ async function main() {
       const comoPeca = await ligar(m.id, await avulsa(), { kind: "peca_estoque" });
       check("ligar não é peça do estoque", recusa(comoPeca, "VALIDATION_ERROR", "kind"), comoPeca);
       check("nenhuma linha", (await linhas(m.id)).length === 0);
-      const lista = await C.contasParaLigarAction(A.db, owner, m.id);
+      const lista = await C.listarContasParaLigarAction(A.db, owner, m.id);
       const na = [daCompra.id, ocorrencia.financial_entry_id, deVenda.id, cancelada];
       check("a lista não as oferece", lista.ok && !lista.data.some((x: Dado) => na.includes(x.id)), lista);
     });
@@ -528,7 +530,128 @@ async function main() {
       check("desfazer é recusado", recusa(df, "MACHINE_SOLD", undefined, 409), df);
     });
 
-    await rodar("15. Isolamento", async () => {
+    /** Nota de despesa em 3 parcelas, lançada no centro comum; devolve os ids por vencimento. */
+    const notaDeTresParcelas = async (numero: number) => {
+      const xml = montarNfeXml({
+        emitente: { cnpj: EMIT, nome: "Fornecedor Ficticio M247 Ltda", ie: "123456789" },
+        destinatario: { cnpj: DEST },
+        numero,
+        itens: [{ codigo: "C-D1", cfop: "1653", valor: 30000 }],
+        assinar: assinarCom(pki.emitente),
+      }).xml;
+      const imp = await Notas.importarNotaAction(A.db, owner, { file_name: `n${numero}.xml`, content: xml });
+      if (!imp.ok) throw new Error(`importar: ${JSON.stringify(imp)}`);
+      const lancada = await Notas.lancarNotaAction(A.db, owner, imp.data.id, {
+        establishment_id: A.L1,
+        purchased_at: HOJE,
+        received: true,
+        items: [{ item_number: 1, destination: "despesa" }],
+        cost_center_id: centroComum,
+        payment: { kind: "parcelas", installments: [30, 60, 90].map((n) => ({ due_date: new Date(HOJE.getTime() + n * DIA), amount: 100 })) },
+      });
+      if (!lancada.ok) throw new Error(`lançar: ${JSON.stringify(lancada)}`);
+      const links = await P.emporioReceivedInvoiceEntry.findMany({ where: { invoice_id: imp.data.id }, orderBy: { financial_entry: { due_date: "asc" } } });
+      return links.map((l: Dado) => l.financial_entry_id as string);
+    };
+    const fechar = (month: string, kind: string) =>
+      P.emporioPeriodClose.create({ data: { tenant_id: A.tenantId, company_id: loja.company_id, month, kind, closed_at: new Date(), snapshot: {} } });
+
+    await rodar("15. Desfazer um grupo confere o mês de cada linha", async () => {
+      const [a, b, c] = await notaDeTresParcelas(7002);
+      await Desp.cancelarContaAction(A.db, owner, { entry_id: a, reason: "antes de ligar" });
+      const m = await maquina();
+      const r1 = await ligar(m.id, b, { occurred_at: dia("2025-06-10") });
+      check("liga B e C com data num mês que depois fecha", r1.ok && r1.data.costs.length === 2, r1);
+      await Desp.desarquivarContaAction(A.db, owner, a);
+      const r2 = await ligar(m.id, a);
+      check("A volta do arquivo e é ligada hoje", r2.ok && r2.data.costs.length === 3, r2);
+      await fechar("2025-06", "economico");
+      const linhaDeA = r2.data.costs.find((x: Dado) => x.financial_entry_id === a);
+      const antes = await linhas(m.id);
+      const d = await desfazer(m.id, linhaDeA.id);
+      check("desfazer A é recusado pelo mês de B e C", recusa(d, "PERIODO_FECHADO", "occurred_at", 409), d);
+      const depois = await linhas(m.id);
+      check("nenhuma linha muda", JSON.stringify(antes) === JSON.stringify(depois) && depois.every((l: Dado) => !l.canceled_at), depois);
+      const centros = await P.financialEntry.findMany({ where: { id: { in: [a, b, c] } }, select: { emporio_cost_center_id: true } });
+      check("nenhuma conta muda de centro", centros.every((x: Dado) => x.emporio_cost_center_id === centroMaquinas), centros);
+    });
+
+    await rodar("16. O Histórico diz quantas parcelas saíram", async () => {
+      const [a] = await notaDeTresParcelas(7003);
+      const m = await maquina();
+      const r = await ligar(m.id, a);
+      await desfazer(m.id, r.data.costs[0].id);
+      const h = await P.emporioAuditLog.findFirst({ where: { tenant_id: A.tenantId, action: "maquina.custo.desfazer", target_id: m.id } });
+      check("resumo com 3 parcelas e o total", !!h && h.summary.includes("3 parcelas") && h.summary.includes("300,00"), h?.summary);
+    });
+
+    await rodar("17. Arquivar com linha cuja conta está arquivada", async () => {
+      const semEntrada = () => maquina(A, { entry_mode: "awaiting_invoice", entry_date: undefined, entry_cost: undefined });
+      for (const origem of ["conta da ficha", "conta ligada"]) {
+        const m = await semEntrada();
+        const r = origem === "conta da ficha" ? await servico(m.id) : await ligar(m.id, await avulsa());
+        const c = r.data.costs[0];
+        await Desp.cancelarContaAction(A.db, owner, { entry_id: c.financial_entry_id, reason: "teste" });
+        const arq = await M.arquivarMaquinaAction(A.db, owner, m.id);
+        check(`${origem}: arquivar a máquina é recusado`, recusa(arq, "MACHINE_HAS_COST", undefined, 409), arq);
+        const d = await desfazer(m.id, c.id);
+        check(`${origem}: desfazer a linha de conta arquivada funciona`, d.ok && d.data.costs[0].canceled_at !== null, d);
+        const arq2 = await M.arquivarMaquinaAction(A.db, owner, m.id);
+        check(`${origem}: depois arquiva`, arq2.ok && !!arq2.data.archived_at, arq2);
+      }
+    });
+
+    await rodar("18. Desfazer conta em aprovação ou em encontro de contas", async () => {
+      const fin = await prisma.user.create({
+        data: { tenant_id: A.tenantId, name: "M247 fin", email: `m247-fin-${chaveDeTeste("u")}@teste.local`, password_hash: "x", role: "OPERADOR", emporio_role: "financeiro" },
+      });
+      await P.emporioSettings.upsert({
+        where: { tenant_id: A.tenantId },
+        create: { tenant_id: A.tenantId, fiado_due_days: 30, fiado_block_after_days: 365, payment_approval_limit: 50 },
+        update: { payment_approval_limit: 50 },
+      });
+      const m = await maquina();
+      const r = await servico(m.id);
+      const c = r.data.costs[0];
+      const pedido = await Desp.pagarDespesasAction(A.db, { id: fin.id, role: "OPERADOR" }, {
+        entry_ids: [c.financial_entry_id], paid_at: new Date(), from: { bank_account_id: bancoId }, confirmar_saldo_negativo: true,
+      });
+      check("o pagamento vira pedido de aprovação", pedido.ok && pedido.data.waiting_approval === true, pedido);
+      const d = await desfazer(m.id, c.id);
+      check("conta em aprovação", recusa(d, "CONTA_EM_APROVACAO", "financial_entry_id", 409), d);
+      await P.emporioSettings.update({ where: { tenant_id: A.tenantId }, data: { payment_approval_limit: null } });
+
+      const cliente = await P.emporioCustomer.create({ data: { tenant_id: A.tenantId, name: "M247 Ana", phone: "11988887777", document: "123.456.789-09" } });
+      const forn = await P.emporioSupplier.create({ data: { tenant_id: A.tenantId, kind: "externo", name: "M247 Ana ME", document: "12345678909" } });
+      const receita = await centro("receitas_a_classificar");
+      const rec = await Rec.criarContaAReceberAction(A.db, owner, {
+        establishment_id: A.L1, cost_center_id: receita, description: "A receber da Ana", amount: 100, issued_on: HOJE,
+        parcelas: [{ amount: 100, due_date: HOJE }], customer_id: cliente.id,
+      });
+      if (!rec.ok) throw new Error(`receber: ${JSON.stringify(rec)}`);
+      const r2 = await servico(m.id, { supplier_id: forn.id });
+      const c2 = r2.data.costs.find((x: Dado) => x.financial_entry_id !== c.financial_entry_id);
+      const enc = await Enc.compensarClienteFornecedorAction(A.db, owner, {
+        operation_key: chaveDeTeste("enc"), company_id: loja.company_id, customer_id: cliente.id, supplier_id: forn.id,
+        receivables: [{ entry_id: rec.data.entries[0].id, amount: 100 }], payables: [{ entry_id: c2.financial_entry_id, amount: 100 }],
+      });
+      check("faz o encontro de contas", enc.ok, enc);
+      const d2 = await desfazer(m.id, c2.id);
+      check("conta em encontro vivo", recusa(d2, "TEM_ENCONTRO", "financial_entry_id", 409), d2);
+      check("as linhas seguem ativas", (await linhas(m.id)).every((l: Dado) => !l.canceled_at));
+    });
+
+    await rodar("19. A unidade da tela na peça", async () => {
+      const m = await maquina();
+      const antes = await saldo();
+      const velha = await peca(m.id, { quantity: 1, base_unit: "quilograma" });
+      check("unidade diferente: UNIT_CHANGED", recusa(velha, "UNIT_CHANGED", undefined, 409), velha);
+      check("nada sai do estoque", (await saldo()) === antes && (await linhas(m.id)).length === 0);
+      const certa = await peca(m.id, { quantity: 1, base_unit: "unidade" });
+      check("a unidade certa passa", certa.ok, certa);
+    });
+
+    await rodar("20. Isolamento", async () => {
       const m = await maquina();
       const r = await servico(m.id);
       const c = r.data.costs[0];
@@ -540,7 +663,7 @@ async function main() {
       check("B não liga", nf(l), l);
       const d = await desfazer(m.id, c.id, B.owner, B);
       check("B não desfaz", nf(d), d);
-      const lista = await C.contasParaLigarAction(B.db, B.owner, m.id);
+      const lista = await C.listarContasParaLigarAction(B.db, B.owner, m.id);
       check("B não lista", nf(lista), lista);
       const mb = await maquina(B);
       const outroCusto = await desfazer(mb.id, c.id, B.owner, B);

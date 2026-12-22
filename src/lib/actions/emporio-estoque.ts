@@ -592,6 +592,74 @@ function recusaFracao(baseUnit: string, n: number): string | null {
   return null;
 }
 
+export type SaidaSeparada = {
+  estado: EstadoEmbalagem | null;
+  apresentacao: ProdutoRow["presentations"][number] | null;
+  /** Na unidade-base do produto. */
+  base: number;
+};
+
+/**
+ * De onde sai uma quantidade: lacrado (`quantity` em embalagens) ou avulso, com a regra da fração. Vale para a perda e
+ * para a peça usada na máquina; só as duas frases que falam do que aconteceu mudam de uma para a outra.
+ */
+export function separarSaida(
+  p: Pick<ProdutoRow, "base_unit" | "track_sealed" | "presentations">,
+  input: { package_state?: unknown; presentation_id?: string | null; quantity?: number },
+  textos: { fechadaPerdida: string; avulsaComApresentacao: string },
+): ActionResult<SaidaSeparada> {
+  const quantity = input.quantity;
+  if (!numero(quantity) || quantity <= 0) {
+    return fail("VALIDATION_ERROR", "A quantidade deve ser maior que zero.", 422, "quantity");
+  }
+
+  const tracked = lacradoEfetivo(p);
+  const estadoPedido = input.package_state ?? null;
+  if (estadoPedido !== null && estadoPedido !== "lacrado" && estadoPedido !== "avulso") {
+    return fail("VALIDATION_ERROR", "O estado deve ser lacrado ou avulso.", 422, "package_state");
+  }
+
+  let estado: EstadoEmbalagem | null;
+  let apresentacao: ProdutoRow["presentations"][number] | null = null;
+  let base: number;
+
+  if (!tracked) {
+    if (estadoPedido === "lacrado") {
+      return fail("VALIDATION_ERROR", "Esse produto não separa lacrado de avulso.", 422, "package_state");
+    }
+    if (input.presentation_id) {
+      return fail("VALIDATION_ERROR", "Esse produto não separa lacrado de avulso.", 422, "presentation_id");
+    }
+    estado = null;
+    base = quantity;
+  } else if (estadoPedido === "lacrado" || (estadoPedido === null && input.presentation_id)) {
+    estado = "lacrado";
+    apresentacao = p.presentations.find((x) => x.id === input.presentation_id) ?? null;
+    if (!apresentacao || apresentacao.archived_at || !apresentacao.is_sealed_package) {
+      return fail("VALIDATION_ERROR", textos.fechadaPerdida, 422, "presentation_id");
+    }
+    if (!Number.isInteger(quantity)) {
+      return fail("VALIDATION_ERROR", "Embalagem lacrada se conta em número inteiro.", 422, "quantity");
+    }
+    base = arred3(quantity * (decToNum(apresentacao.base_qty) ?? 0));
+  } else {
+    estado = "avulso";
+    if (input.presentation_id) {
+      return fail("VALIDATION_ERROR", textos.avulsaComApresentacao, 422, "presentation_id");
+    }
+    base = quantity;
+  }
+  if (estado !== "lacrado") {
+    const fr = recusaFracao(p.base_unit, quantity);
+    if (fr) return fail("VALIDATION_ERROR", fr, 422, "quantity");
+  }
+  base = arred3(base);
+  if (base <= 0) {
+    return fail("VALIDATION_ERROR", "A quantidade deve ser maior que zero.", 422, "quantity");
+  }
+  return ok({ estado, apresentacao, base });
+}
+
 // ---------------------------------------------------------------------------
 // Unidade que mudou no meio do caminho (conversão de saca para quilo, Q320)
 // ---------------------------------------------------------------------------
@@ -975,54 +1043,12 @@ export async function registrarPerdaAction(
   if (!ehMotivo(input.reason)) {
     return fail("VALIDATION_ERROR", "Escolha o motivo: vencido, avaria, furto, consumo próprio ou outro.", 422, "reason");
   }
-  if (!numero(input.quantity) || input.quantity <= 0) {
-    return fail("VALIDATION_ERROR", "A quantidade deve ser maior que zero.", 422, "quantity");
-  }
-
-  const tracked = lacradoEfetivo(p);
-  const estadoPedido = input.package_state ?? null;
-  if (estadoPedido !== null && estadoPedido !== "lacrado" && estadoPedido !== "avulso") {
-    return fail("VALIDATION_ERROR", "O estado deve ser lacrado ou avulso.", 422, "package_state");
-  }
-
-  let estado: EstadoEmbalagem | null;
-  let apresentacao: ProdutoRow["presentations"][number] | null = null;
-  let base: number;
-
-  if (!tracked) {
-    if (estadoPedido === "lacrado") {
-      return fail("VALIDATION_ERROR", "Esse produto não separa lacrado de avulso.", 422, "package_state");
-    }
-    if (input.presentation_id) {
-      return fail("VALIDATION_ERROR", "Esse produto não separa lacrado de avulso.", 422, "presentation_id");
-    }
-    estado = null;
-    base = input.quantity;
-  } else if (estadoPedido === "lacrado" || (estadoPedido === null && input.presentation_id)) {
-    estado = "lacrado";
-    apresentacao = p.presentations.find((x) => x.id === input.presentation_id) ?? null;
-    if (!apresentacao || apresentacao.archived_at || !apresentacao.is_sealed_package) {
-      return fail("VALIDATION_ERROR", "Escolha a apresentação fechada que se perdeu.", 422, "presentation_id");
-    }
-    if (!Number.isInteger(input.quantity)) {
-      return fail("VALIDATION_ERROR", "Embalagem lacrada se conta em número inteiro.", 422, "quantity");
-    }
-    base = arred3(input.quantity * (decToNum(apresentacao.base_qty) ?? 0));
-  } else {
-    estado = "avulso";
-    if (input.presentation_id) {
-      return fail("VALIDATION_ERROR", "Perda avulsa não leva apresentação.", 422, "presentation_id");
-    }
-    base = input.quantity;
-  }
-  if (estado !== "lacrado") {
-    const fr = recusaFracao(p.base_unit, input.quantity);
-    if (fr) return fail("VALIDATION_ERROR", fr, 422, "quantity");
-  }
-  base = arred3(base);
-  if (base <= 0) {
-    return fail("VALIDATION_ERROR", "A quantidade deve ser maior que zero.", 422, "quantity");
-  }
+  const saida = separarSaida(p, input, {
+    fechadaPerdida: "Escolha a apresentação fechada que se perdeu.",
+    avulsaComApresentacao: "Perda avulsa não leva apresentação.",
+  });
+  if (!saida.ok) return saida;
+  const { estado, apresentacao, base } = saida.data;
 
   // Q323: a perda de lacrado confere o saldo do TAMANHO da apresentação.
   const tamanhos = tamanhosDe(p);

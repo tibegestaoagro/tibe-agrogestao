@@ -2,8 +2,17 @@ import type { EmporioMachineCostKind, Prisma } from "@/generated/prisma/client";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { fail, ok, type ActionResult } from "@/lib/actions/types";
 import { isSerializableConflict, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
-import { INCLUDE_PRODUTO, lacradoEfetivo, lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
-import { acharLojaParaEscrita, chaveDoEstado, lerMovimentos, saldosPorEstado, tamanhosDe } from "@/lib/actions/emporio-estoque";
+import { INCLUDE_PRODUTO, lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
+import {
+  acharLojaParaEscrita,
+  chaveDoEstado,
+  conferirUnidadeDaTela,
+  lerMovimentos,
+  recusaSeUnidadeMudou,
+  saldosPorEstado,
+  separarSaida,
+  tamanhosDe,
+} from "@/lib/actions/emporio-estoque";
 import {
   RecusaDespesa,
   gravarContaAvulsaNaTx,
@@ -46,6 +55,8 @@ export type LancarCustoInput = {
   product_id?: string | null;
   presentation_id?: string | null;
   quantity?: number;
+  /** A unidade em que a tela montou a quantidade; se o produto já mudou, 409 UNIT_CHANGED. */
+  base_unit?: string;
   /** Conta nova. */
   supplier_id?: string | null;
   amount?: number;
@@ -73,7 +84,6 @@ export type ContaParaLigarView = {
 
 const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const centavos = (v: number) => Math.round(Number((v * 100).toPrecision(12)));
-const arred3 = (v: number) => Math.round(v * 1000) / 1000;
 const arred4 = (v: number) => Math.round(v * 10000) / 10000;
 const recusaCampo = (field: string, message: string) => fail("VALIDATION_ERROR", message, 422, field);
 const abortar = (r: ActionResult<never>): never => {
@@ -153,34 +163,17 @@ async function lancarPeca(tx: TenantTransactionClient, ator: Ator, l: Lancamento
   );
   if (ehMaquina) abortar(ehMaquina);
 
-  const quantity = input.quantity;
-  if (typeof quantity !== "number" || !Number.isFinite(quantity) || quantity <= 0) {
-    abortar(recusaCampo("quantity", "A quantidade deve ser maior que zero."));
-  }
-  const q = quantity as number;
-  const presentationId = texto(input.presentation_id) || null;
-  let estado: "lacrado" | "avulso" | null = null;
-  let apresentacao: (typeof p.presentations)[number] | null = null;
-  let base = q;
-  if (!lacradoEfetivo(p)) {
-    if (presentationId) abortar(recusaCampo("presentation_id", "Esse produto não separa lacrado de avulso."));
-  } else if (presentationId) {
-    estado = "lacrado";
-    apresentacao = p.presentations.find((x) => x.id === presentationId) ?? null;
-    if (!apresentacao || apresentacao.archived_at || !apresentacao.is_sealed_package) {
-      abortar(recusaCampo("presentation_id", "Escolha a apresentação fechada que foi usada."));
-    }
-    if (!Number.isInteger(q)) abortar(recusaCampo("quantity", "Embalagem lacrada se conta em número inteiro."));
-    base = q * (decToNum(apresentacao!.base_qty) ?? 0);
-  } else {
-    estado = "avulso";
-  }
-  if (estado !== "lacrado" && p.base_unit === "unidade" && !Number.isInteger(q)) {
-    abortar(recusaCampo("quantity", "Produto vendido por unidade só aceita quantidade inteira."));
-  }
-  base = arred3(base);
-  if (base <= 0) abortar(recusaCampo("quantity", "A quantidade deve ser maior que zero."));
+  const telaVelha = conferirUnidadeDaTela(p, input.base_unit);
+  if (telaVelha) abortar(telaVelha);
+  const saida = separarSaida(p, { presentation_id: texto(input.presentation_id) || null, quantity: input.quantity }, {
+    fechadaPerdida: "Escolha a apresentação fechada que foi usada.",
+    avulsaComApresentacao: "Peça avulsa não leva apresentação.",
+  });
+  if (!saida.ok) return abortar(saida);
+  const { estado, apresentacao, base } = saida.data;
 
+  const mudou = await recusaSeUnidadeMudou(comoTx(tx), [{ id: p.id, nome: p.product.name, base_unit: p.base_unit }]);
+  if (mudou) abortar(mudou);
   const tamanhos = tamanhosDe(p);
   const movs = await lerMovimentos(comoTx(tx), [loja.data.id], [p.product_id]);
   const saldo = saldosPorEstado(movs, tamanhos).get(chaveDoEstado(apresentacao?.id ?? null, tamanhos)) ?? 0;
@@ -477,7 +470,7 @@ async function cancelarContaDaFicha(tx: TenantTransactionClient, ator: Ator, fic
  * A conta ligada só se desliga e volta ao centro anterior, com as parcelas da mesma nota que vieram dele. Devolve as
  * linhas desfeitas.
  */
-async function desligarContas(tx: TenantTransactionClient, ator: Ator, ficha: FichaCompleta, linha: LinhaDaFicha): Promise<string[]> {
+async function desligarContas(tx: TenantTransactionClient, ator: Ator, ficha: FichaCompleta, linha: LinhaDaFicha): Promise<LinhaDaFicha[]> {
   const ligadas = ficha.costs.filter((c) => c.linked && !c.canceled_at);
   const notas = await tx.emporioReceivedInvoiceEntry.findMany({
     where: { financial_entry_id: { in: ligadas.map((c) => c.financial_entry_id!) } },
@@ -489,6 +482,10 @@ async function desligarContas(tx: TenantTransactionClient, ator: Ator, ficha: Fi
     ? ligadas.filter((c) => notaDe.get(c.financial_entry_id!) === nota && c.previous_cost_center_id === linha.previous_cost_center_id)
     : [linha];
 
+  // Linhas ligadas em momentos diferentes têm datas diferentes: nenhuma pode estar em mês fechado.
+  for (const dia of new Set(grupo.map((c) => c.occurred_at.getTime()))) {
+    await guardarDiaDoCusto(tx, ficha.establishment_id, new Date(dia));
+  }
   await guardarTrocaDeCentro(
     tx,
     ficha.establishment_id,
@@ -501,7 +498,7 @@ async function desligarContas(tx: TenantTransactionClient, ator: Ator, ficha: Fi
   for (const c of grupo) {
     await tx.financialEntry.update({ where: { id: c.financial_entry_id! }, data: { emporio_cost_center_id: destino, updated_by_user_id: ator.id } });
   }
-  return grupo.map((c) => c.id);
+  return grupo;
 }
 
 export async function desfazerCustoAction(
@@ -524,7 +521,7 @@ export async function desfazerCustoAction(
         if (linha.canceled_at) abortar(fail("COST_CANCELED", "Esse lançamento já foi desfeito.", 409));
         await guardarDiaDoCusto(tx, ficha.establishment_id, linha.occurred_at);
 
-        let desfeitas = [linha.id];
+        let desfeitas = [linha];
         if (linha.stock_movement_id) {
           await tx.stockMovement.updateMany({
             where: { id: linha.stock_movement_id, canceled_at: null },
@@ -536,7 +533,7 @@ export async function desfazerCustoAction(
           await cancelarContaDaFicha(tx, ator, ficha, linha);
         }
         await tx.emporioUsedMachineCost.updateMany({
-          where: { id: { in: desfeitas } },
+          where: { id: { in: desfeitas.map((c) => c.id) } },
           data: { canceled_at: new Date(), canceled_by_user_id: ator.id },
         });
         await registrarNoHistorico(tx, ator, {
@@ -544,7 +541,12 @@ export async function desfazerCustoAction(
           establishment_id: ficha.establishment_id,
           target_type: "maquina",
           target_id: ficha.id,
-          summary: `Desfez o custo "${linha.description}" da máquina ${ficha.code}`,
+          summary:
+            desfeitas.length === 1
+              ? `Desfez o custo "${linha.description}" da máquina ${ficha.code}`
+              : `Desligou da máquina ${ficha.code} ${desfeitas.length} parcelas (${dinheiro(
+                  desfeitas.reduce((s, c) => s + centavos(decToNum(c.financial_entry!.amount) ?? 0), 0) / 100,
+                )})`,
         });
       },
       3,
@@ -569,7 +571,7 @@ function valorDaBusca(q: string): number | null {
   return Number.isFinite(n) && n < 1e10 ? n : null;
 }
 
-export async function contasParaLigarAction(
+export async function listarContasParaLigarAction(
   db: TenantPrismaClient,
   ator: Ator,
   machineId: string,
