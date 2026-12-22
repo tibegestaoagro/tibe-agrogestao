@@ -228,6 +228,7 @@
     "test:m242": "tsx scripts/m242-emporio-nota-digitada-e-origem.test.ts",
     "test:m243": "tsx scripts/m243-emporio-acrescimo.test.ts",
     "test:m244": "tsx scripts/m244-emporio-contas-por-loja.test.ts",
+    "test:m245": "tsx scripts/m245-emporio-custo-da-maquina.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",
