@@ -57,6 +57,31 @@ export async function carregarFichas(tx: Tx, where: Prisma.EmporioUsedMachineWhe
 
 export type LinhaDaFicha = FichaCompleta["costs"][number];
 
+/**
+ * Quem sai junto no desfazer de uma linha: conta ligada leva as outras ligadas e ativas da mesma nota recebida que
+ * vieram do mesmo centro; qualquer outra linha sai sozinha. É a regra da leitura (`undo_group`) e do desfazer.
+ */
+export async function gruposDoDesfazer(tx: Tx, costs: LinhaDaFicha[]): Promise<(linha: LinhaDaFicha) => LinhaDaFicha[]> {
+  const ligadas = costs.filter((c) => c.linked && !c.canceled_at);
+  if (ligadas.length === 0) return (linha) => [linha];
+  const notas = await tx.emporioReceivedInvoiceEntry.findMany({
+    where: { financial_entry_id: { in: ligadas.map((c) => c.financial_entry_id!) } },
+    select: { financial_entry_id: true, invoice_id: true },
+  });
+  const notaDe = new Map(notas.map((n) => [n.financial_entry_id, n.invoice_id]));
+  return (linha) => {
+    const nota = linha.linked && !linha.canceled_at ? notaDe.get(linha.financial_entry_id!) : undefined;
+    return nota
+      ? ligadas.filter((c) => notaDe.get(c.financial_entry_id!) === nota && c.previous_cost_center_id === linha.previous_cost_center_id)
+      : [linha];
+  };
+}
+
+/** A soma, em reais, das contas das linhas (somada em centavos). */
+export function somaDasContas(linhas: LinhaDaFicha[]): number {
+  return linhas.reduce((s, l) => s + Math.round((decToNum(l.financial_entry!.amount) ?? 0) * 100), 0) / 100;
+}
+
 /** A linha de custo no formato da função pura (Decimal convertido). */
 export function linhaDeCusto(l: LinhaDaFicha) {
   const m = l.stock_movement;

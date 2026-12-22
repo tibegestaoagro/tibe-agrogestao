@@ -31,7 +31,15 @@ import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { encontroVivoDosTitulos, recusaTemEncontro } from "@/lib/emporio/encontro-trava";
 import { temBaixaViva } from "@/lib/emporio/baixas";
 import { juntarNota } from "@/lib/emporio/arquivo-de-conta";
-import { maquinaDaConta, recusaSeMaquina, type ActionFail, type FichaCompleta, type LinhaDaFicha } from "@/lib/emporio/maquina";
+import {
+  gruposDoDesfazer,
+  maquinaDaConta,
+  recusaSeMaquina,
+  somaDasContas,
+  type ActionFail,
+  type FichaCompleta,
+  type LinhaDaFicha,
+} from "@/lib/emporio/maquina";
 import { descreverQuantidade } from "@/lib/stock/units";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 
@@ -91,8 +99,8 @@ const abortar = (r: ActionResult<never>): never => {
 };
 const comoTx = (tx: TenantTransactionClient) => tx as unknown as Tx;
 
-/** Os mesmos papéis que lançam compra, na loja da máquina; devolve a ficha visível. */
-async function acesso(db: TenantPrismaClient, ator: Ator, machineId: string, acao: string): Promise<ActionResult<MaquinaView>> {
+/** Os mesmos papéis que lançam compra, na loja da máquina; devolve a ficha visível. Serve aos custos e aos anexos. */
+export async function acesso(db: TenantPrismaClient, ator: Ator, machineId: string, acao: string): Promise<ActionResult<MaquinaView>> {
   const neg = await exigir(db, ator, "chave:lancar_compra", acao);
   if (neg) return neg;
   const atual = await lerMaquinaAction(db, ator, machineId);
@@ -471,16 +479,7 @@ async function cancelarContaDaFicha(tx: TenantTransactionClient, ator: Ator, fic
  * linhas desfeitas.
  */
 async function desligarContas(tx: TenantTransactionClient, ator: Ator, ficha: FichaCompleta, linha: LinhaDaFicha): Promise<LinhaDaFicha[]> {
-  const ligadas = ficha.costs.filter((c) => c.linked && !c.canceled_at);
-  const notas = await tx.emporioReceivedInvoiceEntry.findMany({
-    where: { financial_entry_id: { in: ligadas.map((c) => c.financial_entry_id!) } },
-    select: { financial_entry_id: true, invoice_id: true },
-  });
-  const notaDe = new Map(notas.map((n) => [n.financial_entry_id, n.invoice_id]));
-  const nota = notaDe.get(linha.financial_entry_id!);
-  const grupo = nota
-    ? ligadas.filter((c) => notaDe.get(c.financial_entry_id!) === nota && c.previous_cost_center_id === linha.previous_cost_center_id)
-    : [linha];
+  const grupo = (await gruposDoDesfazer(comoTx(tx), ficha.costs))(linha);
 
   // Linhas ligadas em momentos diferentes têm datas diferentes: nenhuma pode estar em mês fechado.
   for (const dia of new Set(grupo.map((c) => c.occurred_at.getTime()))) {
@@ -544,9 +543,7 @@ export async function desfazerCustoAction(
           summary:
             desfeitas.length === 1
               ? `Desfez o custo "${linha.description}" da máquina ${ficha.code}`
-              : `Desligou da máquina ${ficha.code} ${desfeitas.length} parcelas (${dinheiro(
-                  desfeitas.reduce((s, c) => s + centavos(decToNum(c.financial_entry!.amount) ?? 0), 0) / 100,
-                )})`,
+              : `Desligou da máquina ${ficha.code} ${desfeitas.length} parcelas (${dinheiro(somaDasContas(desfeitas))})`,
         });
       },
       3,

@@ -531,7 +531,7 @@ async function main() {
     });
 
     /** Nota de despesa em 3 parcelas, lançada no centro comum; devolve os ids por vencimento. */
-    const notaDeTresParcelas = async (numero: number) => {
+    const notaDeTresParcelas = async (numero: number, valores = [100, 100, 100]) => {
       const xml = montarNfeXml({
         emitente: { cnpj: EMIT, nome: "Fornecedor Ficticio M247 Ltda", ie: "123456789" },
         destinatario: { cnpj: DEST },
@@ -547,7 +547,7 @@ async function main() {
         received: true,
         items: [{ item_number: 1, destination: "despesa" }],
         cost_center_id: centroComum,
-        payment: { kind: "parcelas", installments: [30, 60, 90].map((n) => ({ due_date: new Date(HOJE.getTime() + n * DIA), amount: 100 })) },
+        payment: { kind: "parcelas", installments: valores.map((amount, i) => ({ due_date: new Date(HOJE.getTime() + 30 * (i + 1) * DIA), amount })) },
       });
       if (!lancada.ok) throw new Error(`lançar: ${JSON.stringify(lancada)}`);
       const links = await P.emporioReceivedInvoiceEntry.findMany({ where: { invoice_id: imp.data.id }, orderBy: { financial_entry: { due_date: "asc" } } });
@@ -583,6 +583,49 @@ async function main() {
       await desfazer(m.id, r.data.costs[0].id);
       const h = await P.emporioAuditLog.findFirst({ where: { tenant_id: A.tenantId, action: "maquina.custo.desfazer", target_id: m.id } });
       check("resumo com 3 parcelas e o total", !!h && h.summary.includes("3 parcelas") && h.summary.includes("300,00"), h?.summary);
+    });
+
+    await rodar("16b. undo_group: o que sai junto no desfazer", async () => {
+      const linhaDe = (ficha: Dado, entryId: string) => ficha.costs.find((x: Dado) => x.financial_entry_id === entryId);
+      const grupoDe = (ficha: Dado, entryId: string) => linhaDe(ficha, entryId)?.undo_group;
+
+      const tres = await notaDeTresParcelas(7004, [50, 100, 150]);
+      const m = await maquina();
+      await peca(m.id);
+      await servico(m.id);
+      const solta = await avulsa({ description: "Conta única" });
+      await ligar(m.id, solta);
+      const r = await ligar(m.id, tres[0]);
+      check(
+        "três parcelas: count 3 e o total 300 em CADA uma",
+        r.ok && tres.every((id: string) => JSON.stringify(grupoDe(r.data, id)) === '{"count":3,"total":300}'),
+        r.ok ? r.data.costs.map((c: Dado) => c.undo_group) : r,
+      );
+      const outras = r.data.costs.filter((c: Dado) => !tres.includes(c.financial_entry_id));
+      check("peça, conta da ficha e conta única ligada: nulo", outras.length === 3 && outras.every((c: Dado) => c.undo_group === null), outras);
+      const d = await desfazer(m.id, linhaDe(r.data, tres[1]).id);
+      const saiu = d.data.costs.filter((c: Dado) => c.canceled_at);
+      check("o desfazer tira exatamente o grupo", d.ok && saiu.map((c: Dado) => c.financial_entry_id).sort().join() === [...tres].sort().join(), saiu);
+      check("linha desfeita: nulo", saiu.every((c: Dado) => c.undo_group === null), saiu);
+
+      // Mesma nota, centros anteriores diferentes: a primeira parcela vem de outro centro.
+      const [a, b, c] = await notaDeTresParcelas(7005, [50, 100, 150]);
+      await P.financialEntry.update({ where: { id: a }, data: { emporio_cost_center_id: await centro("frete") } });
+      const m2 = await maquina();
+      await ligar(m2.id, b);
+      const r2 = await ligar(m2.id, a);
+      check("três linhas da mesma nota na ficha", r2.ok && r2.data.costs.length === 3, r2);
+      check(
+        "B e C formam um grupo (2, 250); A, de outro centro, fica sozinha",
+        JSON.stringify([grupoDe(r2.data, a), grupoDe(r2.data, b), grupoDe(r2.data, c)]) === '[null,{"count":2,"total":250},{"count":2,"total":250}]',
+        r2.data.costs.map((x: Dado) => x.undo_group),
+      );
+      const d2 = await desfazer(m2.id, linhaDe(r2.data, c).id);
+      check(
+        "desfazer C tira B e C, e A fica",
+        d2.ok && !linhaDe(d2.data, a).canceled_at && !!linhaDe(d2.data, b).canceled_at && !!linhaDe(d2.data, c).canceled_at && d2.data.cost_repair === 50,
+        d2,
+      );
     });
 
     await rodar("17. Arquivar com linha cuja conta está arquivada", async () => {

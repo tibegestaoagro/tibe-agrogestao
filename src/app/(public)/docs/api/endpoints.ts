@@ -2946,9 +2946,9 @@ export const GROUPS: Group[] = [
         method: "GET",
         path: "/api/v1/emporio/used-machines/:id",
         auth: "Sessão · emporio:read · perfil emporio · recurso `emporio` liberado · Caixa: 403",
-        description: "A ficha: os campos da lista mais `emporio_product_id`, `presentation_id`, `brand`, `model`, `year`, `serial`, `hour_meter`, `notes`, `archived_at`, `entry`, `costs` (com `origin` `estoque`, `conta` ou `conta_ligada`, `amount`, `entry_status`, `canceled_at` e `can_undo`), `cost_acquisition`, `cost_repair`, `sale` (número, preço, custo e margem) e `attachments`.",
+        description: "A ficha: os campos da lista mais `emporio_product_id`, `presentation_id`, `brand`, `model`, `year`, `serial`, `hour_meter`, `notes`, `archived_at`, `entry`, `costs` (com `origin` `estoque`, `conta` ou `conta_ligada`, `amount`, `entry_status`, `canceled_at`, `can_undo` e `undo_group`: `{ count, total }` quando desfazer a linha leva junto as outras parcelas ligadas da mesma nota e do mesmo centro anterior, contando ela; `null` nos demais casos), `cost_acquisition`, `cost_repair`, `sale` (número, preço, custo e margem) e `attachments`.",
         response: `200
-{ "data": { "id": "cl...", "code": "MAQ-000001", "brand": "MF", "model": "275", "cost_total": 52000, "costs": [{ "id": "cl...", "kind": "servico", "description": "Retífica do motor", "occurred_at": "2026-12-22", "amount": 1200, "origin": "conta", "stock_movement_id": null, "financial_entry_id": "cl...", "entry_status": "pending", "canceled_at": null, "can_undo": true }], "sale": null }, "meta": {} }`,
+{ "data": { "id": "cl...", "code": "MAQ-000001", "brand": "MF", "model": "275", "cost_total": 52000, "costs": [{ "id": "cl...", "kind": "servico", "description": "Retífica do motor", "occurred_at": "2026-12-22", "amount": 1200, "origin": "conta", "stock_movement_id": null, "financial_entry_id": "cl...", "entry_status": "pending", "canceled_at": null, "can_undo": true, "undo_group": null }], "sale": null }, "meta": {} }`,
       },
       {
         method: "PATCH",
