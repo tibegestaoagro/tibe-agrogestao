@@ -42,7 +42,7 @@ export function ParteDeMaquinasUsadas() {
           <>Em <strong>Situação</strong>, escolha <strong>Em reforma</strong> ou <strong>Disponível</strong>. Só a máquina Disponível pode ser vendida.</>,
           <>O <strong>Preço de venda (R$)</strong> é o mesmo que aparece no Vender. Pode ficar para depois.</>,
           <>Em <strong>Como a máquina entrou</strong>, escolha <strong>Comprei agora</strong>, <strong>Aguardando a nota</strong> ou <strong>Já era nossa</strong> (veja abaixo).</>,
-          <>Clique em <strong>Cadastrar máquina</strong>. A ficha abre, e a máquina ganha um código, como <strong>MAQ-000012</strong>, que vai no nome dela: Trator MF 275 2010 (MAQ-000012).</>,
+          <>Clique em <strong>Cadastrar máquina</strong>. A ficha abre, e a máquina ganha um código, como <strong>MAQ-000012</strong>, que vai no nome dela: Trator Massey MF 275 2010 (MAQ-000012).</>,
         ]}
       >
         <Figura id="maquina-cadastrar" />
@@ -70,7 +70,7 @@ export function ParteDeMaquinasUsadas() {
         paraQueServe="Aguardando a nota: cadastrar a máquina agora e deixar a entrada para quando a nota for lançada."
         passos={[
           <>Cadastre a máquina escolhendo <strong>Aguardando a nota</strong>. A ficha mostra <strong>Aguardando a nota</strong>.</>,
-          <>Quando a nota chegar, abra <Link className="underline" href={`${B}/notas-recebidas`}>Notas recebidas</Link> e lance a nota na mesma loja da máquina.</>,
+          <>Quando a nota chegar, abra <Link className="underline" href={`${B}/notas-recebidas`}>Notas recebidas</Link> e lance a nota na mesma loja da máquina. Quem lança é o Dono, o Gerente geral ou o Financeiro.</>,
           <>No item da máquina, escolha o destino <strong>Mercadoria</strong> e, em <strong>Produto</strong>, o nome da máquina com o código MAQ.</>,
           <>Clique em <strong>Lançar nota</strong>. A ficha passa a mostrar a compra como entrada.</>,
         ]}
@@ -161,8 +161,8 @@ export function ParteDeMaquinasUsadas() {
         ]}
         problemas={[
           {
-            quando: "“Esta conta já foi paga.”",
-            fazer: <>Estorne o pagamento no <Link className="underline" href={`${B}/a-pagar#estornar`}>A pagar</Link> e depois desfaça na ficha.</>,
+            quando: "A linha não tem o botão Desfazer e diz “Para desfazer, estorne o pagamento no A pagar.”",
+            fazer: <>A conta já foi paga. Estorne o pagamento no <Link className="underline" href={`${B}/a-pagar#estornar`}>A pagar</Link>: o botão volta na ficha.</>,
           },
         ]}
       />
@@ -203,8 +203,8 @@ export function ParteDeMaquinasUsadas() {
             fazer: "Abra a ficha e clique em Marcar como disponível.",
           },
           {
-            quando: "“Esta máquina fica na loja ...”",
-            fazer: "Venda pela loja da máquina. Ela não se transfere para outra loja.",
+            quando: "O Vender diz que a máquina está “sem preço nesta loja” ou que ela “fica na loja ...”",
+            fazer: "Confira a loja escolhida no Vender: a máquina só é vendida pela loja dela e não se transfere. Se a loja é a certa, falta o preço na ficha.",
           },
         ]}
       />
@@ -274,12 +274,12 @@ export function ParteDeMaquinasUsadas() {
           informe zero.
         </li>
         <li>
-          <strong>Cadastrei por engano.</strong> Na ficha, clique em <strong>Arquivar</strong>. O botão só aparece enquanto a
-          máquina não foi vendida e não tem custo de reforma: desfaça os custos antes. Se foi{" "}
-          <strong>Comprei agora</strong> ou nota, cancele também a compra em{" "}
-          <Link className="underline" href={`${B}/compras`}>Compras</Link>. Na máquina cadastrada como{" "}
-          <strong>Já era nossa</strong>, a entrada informada é cancelada junto. Se só o custo ou a data está errado, não
-          arquive: corrija em <strong>Editar</strong>.
+          <strong>Cadastrei por engano.</strong> Primeiro desfaça os custos da reforma. Se a máquina entrou por{" "}
+          <strong>Comprei agora</strong> ou por nota, peça ao gestor da loja para cancelar a compra em{" "}
+          <Link className="underline" href={`${B}/compras`}>Compras</Link> (compra paga: estorne o pagamento antes). Só então o
+          botão <strong>Arquivar</strong> aparece na ficha. Na máquina que <strong>Já era nossa</strong>, basta arquivar: a
+          entrada informada é cancelada junto. Se só o custo ou a data dela está errado, não arquive: corrija em{" "}
+          <strong>Editar</strong>.
         </li>
         <li>
           <strong>Não aparecem os botões de custo na ficha.</strong> A máquina foi vendida ou arquivada, ou você não tem a
