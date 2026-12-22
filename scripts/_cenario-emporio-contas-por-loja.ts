@@ -62,9 +62,9 @@ async function main() {
       data: { tenant_id: t.id, code, name, parent_id: raiz.id, sort_order: 99, type },
     });
   };
-  const centroDespesa = (await folha("despesa", 17, "CL Folha despesa")).id;
-  const centroOutro = (await folha("despesa", 19, "CL Outro")).id;
-  const centroReceita = (await folha("receita", 18, "CL Folha receita")).id;
+  const centroDespesa = (await folha("despesa", 9001, "CL Folha despesa")).id;
+  const centroOutro = (await folha("despesa", 9003, "CL Outro")).id;
+  const centroReceita = (await folha("receita", 9002, "CL Folha receita")).id;
 
   const Dp = (await import("@/lib/actions/emporio-despesas")) as Dado;
   const Rc = (await import("@/lib/actions/emporio-receber")) as Dado;

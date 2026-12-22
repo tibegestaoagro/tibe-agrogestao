@@ -803,10 +803,10 @@ async function main() {
       console.log("\n9.1. Trabalhador com previsão: a data muda, e continua UMA linha pendente");
       const c1 = await falar("agendar_pagamento_trabalhador", {
         nome: "João Vaqueiro M70",
-        data: "10/12/2026",
+        data: "10/12/2099",
       });
       check("pede confirmação", c1.requires_confirmation === true, c1.reply_text);
-      check("mostra a data pedida", c1.reply_text.includes("10/12/2026"), c1.reply_text);
+      check("mostra a data pedida", c1.reply_text.includes("10/12/2099"), c1.reply_text);
       const c1sim = await falar("agendar_pagamento_trabalhador", {}, { confirmed: true });
       check("gravou", c1sim.action_taken === "agendar_pagamento_trabalhador:ok", c1sim.action_taken);
       const previsoesJoao1 = await db.financialEntry.count({
@@ -818,8 +818,8 @@ async function main() {
       });
       check("é a MESMA linha, só com a data nova", previsaoAtualizada.id === previsaoInicial.id);
       check(
-        "com o vencimento de 10/12/2026",
-        previsaoAtualizada.due_date?.toISOString().startsWith("2026-12-10") ?? false,
+        "com o vencimento de 10/12/2099",
+        previsaoAtualizada.due_date?.toISOString().startsWith("2099-12-10") ?? false,
         String(previsaoAtualizada.due_date),
       );
       check("e o valor PRESERVADO (não dito)", Number(previsaoAtualizada.amount) === 2000);
@@ -842,7 +842,7 @@ async function main() {
       );
       const c2 = await falar("agendar_pagamento_trabalhador", {
         nome: "Zé Tratorista M70",
-        data: "12/12/2026",
+        data: "12/12/2099",
       });
       check(
         "pede confirmação, com o valor do cadastro (não dito)",
@@ -856,7 +856,7 @@ async function main() {
       });
       check(
         "nasceu com o vencimento dito",
-        previsaoZe.due_date?.toISOString().startsWith("2026-12-12") ?? false,
+        previsaoZe.due_date?.toISOString().startsWith("2099-12-12") ?? false,
         String(previsaoZe.due_date),
       );
       check("e o valor do cadastro (não dito)", Number(previsaoZe.amount) === 1500);
@@ -864,7 +864,7 @@ async function main() {
       console.log("\n9.3. Valor dito muda o valor; valor não dito preserva o previsto");
       const c3 = await falar("agendar_pagamento_trabalhador", {
         nome: "João Vaqueiro M70",
-        data: "15/12/2026",
+        data: "15/12/2099",
         valor: 2200,
       });
       check("pede confirmação com o valor dito", c3.reply_text.includes("2.200"), c3.reply_text);
@@ -876,7 +876,7 @@ async function main() {
 
       const c3b = await falar("agendar_pagamento_trabalhador", {
         nome: "João Vaqueiro M70",
-        data: "20/12/2026",
+        data: "20/12/2099",
       });
       check("sem valor dito, oferece o previsto (2.200)", c3b.reply_text.includes("2.200"), c3b.reply_text);
       await falar("agendar_pagamento_trabalhador", {}, { confirmed: true });
@@ -929,7 +929,7 @@ async function main() {
       const zeDepois = await db.financialEntry.findUniqueOrThrow({ where: { id: previsaoZe.id } });
       check(
         "e não mexeu na previsão do Zé",
-        zeDepois.due_date?.toISOString().startsWith("2026-12-12") ?? false,
+        zeDepois.due_date?.toISOString().startsWith("2099-12-12") ?? false,
         String(zeDepois.due_date),
       );
     }
