@@ -1397,6 +1397,8 @@ const PREFIXOS_DE_LEITURA = [
   "curva",
   // 5.27: só responde se o ator pode ver o lucro.
   "podeVer",
+  // Anexos da máquina usada: só assina a licença de envio, sem gravar; quem grava (e registra) é confirmarAnexoAction.
+  "autorizarEnvio",
   // Onda 6 da UX: só confere se a loja do topo está ao alcance; a rota grava um cookie, nada vai ao banco.
   "escolherLojaDoTopo",
 ];

@@ -2992,6 +2992,40 @@ export const GROUPS: Group[] = [
         response: `200
 { "data": [{ "id": "cl...", "description": "Pneu traseiro", "supplier_name": "Borracharia Silva", "amount": 400, "due_date": "2027-01-10T12:00:00.000Z", "status": "pending", "installments_count": 1, "installments_total": 400 }], "meta": {} }`,
       },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/used-machines/:id/attachments/token",
+        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja ou Vendedor com a chave Lançar compra",
+        description: "Primeiro passo do envio de uma foto ou documento: devolve um token para o navegador mandar UM arquivo direto ao armazenamento privado (`put` de `@vercel/blob/client`, com `access: \"private\"` e `contentType` igual ao `mime_type`), válido por 15 minutos e só para o caminho, o tipo e até 10 MB. `mime_type`: `image/jpeg`, `image/png`, `image/webp` ou `application/pdf`. Recusas 422 em `file_name`, `mime_type` ou `size_bytes`. Vale depois da venda; máquina arquivada: 409 `MACHINE_ARCHIVED`. Sem armazenamento configurado: 503 `ATTACHMENTS_OFF`; armazenamento fora do ar: 502 `ATTACHMENTS_UNAVAILABLE`. É a única resposta que traz `pathname`.",
+        request: `{ "file_name": "laudo.pdf", "mime_type": "application/pdf", "size_bytes": 482133 }`,
+        response: `200
+{ "data": { "client_token": "...", "pathname": "..." }, "meta": {} }`,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/emporio/used-machines/:id/attachments",
+        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja ou Vendedor com a chave Lançar compra",
+        description: "Confirma o envio: confere tipo e tamanho no armazenamento e grava o anexo. Repetir devolve o mesmo anexo. Caminho que não é desta máquina: 422 em `pathname`. Arquivo que não chegou: 404 `ATTACHMENT_NOT_SENT` em `pathname`. Tipo ou tamanho proibido no armazenamento: o arquivo é apagado e a resposta é 422 em `mime_type` ou `size_bytes`. Anexo já apagado: 409 `ATTACHMENT_DELETED`. Máquina arquivada: 409 `MACHINE_ARCHIVED`. Também 503 `ATTACHMENTS_OFF`, 502 `ATTACHMENTS_UNAVAILABLE` e 409 `CONFLITO`.",
+        request: `{ "pathname": "...", "file_name": "laudo.pdf" }`,
+        response: `201
+{ "data": { "id": "cl...", "file_name": "laudo.pdf", "mime_type": "application/pdf", "size_bytes": 482133, "created_at": "2026-12-22T12:00:00.000Z" }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/used-machines/:id/attachments/:attachmentId",
+        auth: "Sessão · emporio:read · perfil emporio · recurso `emporio` liberado · Caixa: 403",
+        description: "O arquivo em si, com o tipo gravado, `Content-Disposition: inline` com o nome, `Cache-Control: private, no-store` e `X-Content-Type-Options: nosniff`. Anexo apagado ou de outra máquina: 404 `NOT_FOUND`; arquivo que sumiu do armazenamento: 404 `ATTACHMENT_FILE_MISSING`. Também 503 `ATTACHMENTS_OFF` e 502 `ATTACHMENTS_UNAVAILABLE`.",
+        response: `200
+(os bytes do arquivo)`,
+      },
+      {
+        method: "DELETE",
+        path: "/api/v1/emporio/used-machines/:id/attachments/:attachmentId",
+        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja ou Vendedor com a chave Lançar compra",
+        description: "Tira o anexo da ficha e apaga o arquivo do armazenamento. Vale depois da venda. Já apagado: 404. Também 503 `ATTACHMENTS_OFF` e 409 `CONFLITO`.",
+        response: `200
+{ "data": { "id": "cl..." }, "meta": {} }`,
+      },
     ],
   },
   {
