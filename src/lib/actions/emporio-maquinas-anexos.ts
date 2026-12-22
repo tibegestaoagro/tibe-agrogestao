@@ -6,7 +6,7 @@ import { fail, ok, type ActionResult } from "@/lib/actions/types";
 import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { CONFLITO, lerMaquinaAction, type MaquinaView } from "@/lib/actions/emporio-maquinas-usadas";
-import { exigir } from "@/lib/emporio/papel";
+import { acesso } from "@/lib/actions/emporio-maquinas-custos";
 import { registrarNoHistorico } from "@/lib/emporio/historico";
 import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 
@@ -28,10 +28,38 @@ export type ArmazemDeAnexos = {
 
 const chaveDoBlob = () => process.env.BLOB_READ_WRITE_TOKEN?.trim() || undefined;
 
+/** Quanto cada chamada ao Blob pode levar. Objeto, para a suíte encurtar sem esperar. */
+export const prazoDoBlob = { ms: 8000 };
+
+class PrazoDoBlobEstourado extends Error {}
+
+/**
+ * O pacote repete `head` e `del` até 10 vezes, com espera crescente, e não olha o sinal enquanto espera: só
+ * abortar não solta a resposta. Por isso a corrida com o relógio (ela sai no prazo) E o aborto (as tentativas
+ * param). A promessa que perde a corrida fica tratada pelo próprio `Promise.race`.
+ * O relógio é limpo assim que a chamada responde: o stream do `ler` já entregue nunca é cortado.
+ */
+export async function comPrazo<T>(chamada: (sinal: AbortSignal) => Promise<T>, ms = prazoDoBlob.ms): Promise<T> {
+  const controle = new AbortController();
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const estouro = new Promise<never>((_, rejeitar) => {
+    relogio = setTimeout(() => {
+      // Rejeita antes de abortar: quem responde é o prazo, não o erro de aborto do pacote.
+      rejeitar(new PrazoDoBlobEstourado());
+      controle.abort();
+    }, ms);
+  });
+  try {
+    return await Promise.race([chamada(controle.signal), estouro]);
+  } finally {
+    clearTimeout(relogio);
+  }
+}
+
 export const armazemDoBlob: ArmazemDeAnexos = {
   async conferir(pathname) {
     try {
-      const h = await head(pathname, { token: chaveDoBlob() });
+      const h = await comPrazo((abortSignal) => head(pathname, { token: chaveDoBlob(), abortSignal }));
       return { mime_type: h.contentType, size_bytes: h.size };
     } catch (err) {
       if (err instanceof BlobNotFoundError) return null;
@@ -39,11 +67,11 @@ export const armazemDoBlob: ArmazemDeAnexos = {
     }
   },
   async ler(pathname) {
-    const r = await get(pathname, { access: "private", useCache: false, token: chaveDoBlob() });
+    const r = await comPrazo((abortSignal) => get(pathname, { access: "private", useCache: false, token: chaveDoBlob(), abortSignal }));
     return r?.statusCode === 200 ? r.stream : null;
   },
   async apagar(pathname) {
-    await del(pathname, { token: chaveDoBlob() });
+    await comPrazo((abortSignal) => del(pathname, { token: chaveDoBlob(), abortSignal }));
   },
 };
 
@@ -66,25 +94,15 @@ const recusaCampo = (field: string, message: string) => fail("VALIDATION_ERROR",
 const anotarFalha = (onde: string, err: unknown) =>
   console.error(`anexos de máquina: falha ao ${onde} (${err instanceof Error ? err.constructor.name : typeof err})`);
 
-/** Os mesmos papéis que lançam compra, na loja da máquina (como nos custos da ficha). */
-async function acessoDeEscrita(db: TenantPrismaClient, ator: Ator, machineId: string, acao: string): Promise<ActionResult<MaquinaView>> {
-  const neg = await exigir(db, ator, "chave:lancar_compra", acao);
-  if (neg) return neg;
-  const atual = await lerMaquinaAction(db, ator, machineId);
-  if (!atual.ok) return atual;
-  const negLoja = await exigir(db, ator, "chave:lancar_compra", acao, atual.data.establishment_id);
-  return negLoja ?? atual;
-}
-
 /** `emporio/{tenant}/{machine}/`, com o tenant lido da própria ficha. */
 async function prefixoDaMaquina(db: TenantPrismaClient, machineId: string): Promise<string> {
   const m = await db.emporioUsedMachine.findFirstOrThrow({ where: { id: machineId }, select: { tenant_id: true } });
   return `emporio/${m.tenant_id}/${machineId}/`;
 }
 
-/** O nome que aparece na ficha e no download: sem caractere de controle nem meio caractere solto. */
+/** O nome que aparece na ficha e no download: sem caractere de controle, de formatação (o U+202E inverte a exibição) nem meio caractere solto. */
 function lerNome(v: unknown): ActionResult<string> {
-  const nome = typeof v === "string" ? v.replace(/[\p{Cc}\p{Surrogate}]/gu, "").trim() : "";
+  const nome = typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}\p{Surrogate}]/gu, "").trim() : "";
   if (!nome) return recusaCampo("file_name", "Informe o nome do arquivo.");
   return nome.length > 200 ? recusaCampo("file_name", "O nome do arquivo tem no máximo 200 caracteres.") : ok(nome);
 }
@@ -116,7 +134,7 @@ export async function autorizarEnvioAction(
   machineId: string,
   input: PedidoDeEnvio,
 ): Promise<ActionResult<{ client_token: string; pathname: string }>> {
-  const atual = await acessoDeEscrita(db, ator, machineId, "anexar arquivo à máquina");
+  const atual = await acesso(db, ator, machineId, "anexar arquivo à máquina");
   if (!atual.ok) return atual;
   if (!anexosLigados()) return DESLIGADOS();
   if (atual.data.archived_at) return ARQUIVADA();
@@ -151,7 +169,7 @@ export async function confirmarAnexoAction(
   armazem: ArmazemDeAnexos = armazemDoBlob,
 ): Promise<ActionResult<AnexoView>> {
   semEfeitoNoPeriodo("anexo de arquivo não move dinheiro nem resultado");
-  const atual = await acessoDeEscrita(db, ator, machineId, "anexar arquivo à máquina");
+  const atual = await acesso(db, ator, machineId, "anexar arquivo à máquina");
   if (!atual.ok) return atual;
   if (!anexosLigados()) return DESLIGADOS();
   const nome = lerNome(input?.file_name);
@@ -253,7 +271,7 @@ export async function apagarAnexoAction(
   armazem: ArmazemDeAnexos = armazemDoBlob,
 ): Promise<ActionResult<{ id: string }>> {
   semEfeitoNoPeriodo("anexo de arquivo não move dinheiro nem resultado");
-  const atual = await acessoDeEscrita(db, ator, machineId, "apagar anexo da máquina");
+  const atual = await acesso(db, ator, machineId, "apagar anexo da máquina");
   if (!atual.ok) return atual;
   if (!anexosLigados()) return DESLIGADOS();
 

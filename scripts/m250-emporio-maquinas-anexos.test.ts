@@ -78,6 +78,8 @@ async function main() {
   const X = (await import("@/lib/actions/emporio-maquinas-anexos")) as Dado;
   const V = (await import("@/lib/actions/emporio-vendas")) as Dado;
   const { getPayloadFromClientToken } = await import("@vercel/blob/client");
+  // O adaptador de verdade, guardado antes da troca: a seção 10 o exercita com a rede desligada.
+  const real = { ...X.armazemDoBlob };
   // As rotas usam o armazém padrão: troca os métodos dele, para nada sair da máquina.
   Object.assign(X.armazemDoBlob, falso);
 
@@ -167,6 +169,14 @@ async function main() {
       enviar(par.data.pathname);
       const [p1, p2] = await Promise.all([confirmar(m.id, par.data.pathname), confirmar(m.id, par.data.pathname)]);
       check("duas confirmações ao mesmo tempo: o mesmo anexo", p1.ok && p2.ok && p1.data.id === p2.data.id && (await linhas(m.id)).length === 2, [p1, p2]);
+    });
+
+    await rodar("2b. Caractere invisível no nome", async () => {
+      const m = await maquina();
+      const t = await pedir(m.id);
+      enviar(t.data.pathname);
+      const r = await confirmar(m.id, t.data.pathname, { file_name: `nota${String.fromCodePoint(0x202e)}gpj.exe${String.fromCodePoint(0x200b)}` });
+      check("sem U+202E nem U+200B", r.ok && r.data.file_name === "notagpj.exe", r);
     });
 
     await rodar("3. O caminho tem de ser desta conta e desta máquina", async () => {
@@ -420,6 +430,69 @@ async function main() {
         check("rota sem a chave: 503 ATTACHMENTS_OFF", erro(off, 503, undefined, "ATTACHMENTS_OFF") && off.corpo.error.message === FRASE_DESLIGADOS, off.corpo);
       } finally {
         process.env.BLOB_READ_WRITE_TOKEN = CHAVE_FALSA;
+      }
+    });
+    const dorme = (ms: number) => new Promise<"pendurado">((ok) => setTimeout(() => ok("pendurado"), ms));
+    /** O erro (ou o valor) da chamada, ou "pendurado" se ela não sair no tempo do teste. */
+    const saida = (p: Promise<unknown>) => Promise.race([p.then((v) => ({ valor: v }), (e: unknown) => ({ erro: (e as Error).constructor.name })), dorme(1500)]);
+
+    await rodar("10. O prazo de cada chamada", async () => {
+      check("o prazo de produção é de 8 segundos", X.prazoDoBlob.ms === 8000, X.prazoDoBlob);
+      let sinal: AbortSignal | undefined;
+      const nunca = await saida(X.comPrazo((s: AbortSignal) => ((sinal = s), new Promise(() => {})), 40));
+      check("chamada que nunca termina sai no prazo", JSON.stringify(nunca) === '{"erro":"PrazoDoBlobEstourado"}', nunca);
+      check("e o sinal é abortado", sinal?.aborted === true);
+
+      const antes = await saida(X.comPrazo(async (s: AbortSignal) => ((sinal = s), "pronto"), 40));
+      await dorme(120);
+      check("a que termina antes devolve, e o sinal não é abortado depois", JSON.stringify(antes) === '{"valor":"pronto"}' && sinal?.aborted === false, [antes, sinal?.aborted]);
+
+      let soltas = 0;
+      const conta = () => void (soltas += 1);
+      process.on("unhandledRejection", conta);
+      const tarde = await saida(X.comPrazo(() => new Promise((_, rejeitar) => setTimeout(() => rejeitar(new Error("tarde")), 90)), 30));
+      await dorme(200);
+      process.off("unhandledRejection", conta);
+      check("a que rejeita depois do prazo não vira rejeição sem dono", JSON.stringify(tarde) === '{"erro":"PrazoDoBlobEstourado"}' && soltas === 0, [tarde, soltas]);
+    });
+
+    await rodar("11. O adaptador do Blob, com a rede desligada", async () => {
+      const { MockAgent, getGlobalDispatcher, setGlobalDispatcher } = await import("undici");
+      const antigo = getGlobalDispatcher();
+      const rede = new MockAgent();
+      rede.disableNetConnect();
+      setGlobalDispatcher(rede);
+      const api = rede.get("https://vercel.com");
+      const loja = rede.get("https://lojadeteste.private.blob.vercel-storage.com");
+      const daApi = (method: string) => ({ method, path: (p: string) => p.startsWith("/api/blob") });
+      const json = { headers: { "content-type": "application/json" } };
+      const falha = (code: string) => ({ error: { code, message: code } });
+      try {
+        api.intercept(daApi("GET")).reply(404, falha("not_found"), json);
+        const nada = await saida(real.conferir("emporio/a/b/c"));
+        check("BlobNotFoundError vira null", JSON.stringify(nada) === '{"valor":null}', nada);
+        api.intercept(daApi("GET")).reply(200, { contentType: "image/png", size: 1234, uploadedAt: new Date().toISOString() }, json);
+        const achado = await saida(real.conferir("emporio/a/b/c"));
+        check("o que o Blob diz sai como mime_type e size_bytes", JSON.stringify(achado) === '{"valor":{"mime_type":"image/png","size_bytes":1234}}', achado);
+        loja.intercept({ path: (p: string) => p.startsWith("/emporio/") }).reply(200, "abc");
+        const lido = await real.ler("emporio/a/b/c");
+        await dorme(50);
+        check("ler devolve o stream inteiro", !!lido && (await new Response(lido).text()) === "abc");
+
+        X.prazoDoBlob.ms = 150;
+        api.intercept(daApi("GET")).reply(200, {}, json).delay(4000);
+        loja.intercept({ path: (p: string) => p.startsWith("/emporio/") }).reply(200, "abc").delay(4000);
+        api.intercept(daApi("POST")).reply(503, falha("service_unavailable"), json).persist();
+        const prazo = '{"erro":"PrazoDoBlobEstourado"}';
+        const c = await saida(real.conferir("emporio/a/b/c"));
+        check("conferir respeita o prazo", JSON.stringify(c) === prazo, c);
+        const l = await saida(real.ler("emporio/a/b/c"));
+        check("ler respeita o prazo", JSON.stringify(l) === prazo, l);
+        const a = await saida(real.apagar("emporio/a/b/c"));
+        check("apagar respeita o prazo mesmo na espera entre as tentativas", JSON.stringify(a) === prazo, a);
+      } finally {
+        X.prazoDoBlob.ms = 8000;
+        setGlobalDispatcher(antigo);
       }
     });
   } finally {
