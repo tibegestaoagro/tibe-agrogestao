@@ -340,7 +340,7 @@ export async function lerEstoqueDoPeriodoAction(
       maquinas.size === 1
         ? ["1 máquina usada vendida no período fica fora deste quadro", "Ela aparece"]
         : [`${maquinas.size} máquinas usadas vendidas no período ficam fora deste quadro`, "Elas aparecem"];
-    gaps.push({ key: "maquinas_usadas_fora", message: `${frase}: CMV de ${cmv}. ${sujeito} em Itens vendidos e na DRE.`, count: maquinas.size });
+    gaps.push({ key: "maquinas_usadas_fora", message: `${frase}: CMV de ${cmv}. ${sujeito} na aba Itens e na DRE.`, count: maquinas.size });
   }
   gaps.push({ key: "saldo_de_hoje", message: "O estoque é o de hoje; vendas e CMV são do período." });
 

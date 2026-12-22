@@ -731,9 +731,14 @@ export async function editarMaquinaAction(
   return lerMaquinaAction(db, ator, id);
 }
 
-/** Só para cadastro feito por engano: sem entrada, sem custo ativo e não vendida. */
+/**
+ * Só para cadastro feito por engano: sem compra, sem custo ativo e não vendida.
+ * A entrada "já era nossa" (implantação) é cancelada junto.
+ */
 export async function arquivarMaquinaAction(db: TenantPrismaClient, ator: Ator, id: string): Promise<ActionResult<MaquinaView>> {
-  semEfeitoNoPeriodo("arquiva uma ficha sem entrada e sem custo: nada de dinheiro nem de estoque");
+  semEfeitoNoPeriodo(
+    "cancela no máximo a entrada 'já era nossa', que é só estoque e se aceita em mês fechado: nada de dinheiro nem de resultado",
+  );
   const neg = await exigir(db, ator, "chave:lancar_compra", "arquivar máquina usada");
   if (neg) return neg;
   const atual = await viewDaMaquina(db, ator, id);
@@ -745,9 +750,10 @@ export async function arquivarMaquinaAction(db: TenantPrismaClient, ator: Ator, 
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
       const f = await fichaParaEscrita(tx, id, visiveis);
-      if (f.emporio_product.product.movements.length > 0 || f.emporio_product.purchase_items.length > 0) {
+      const entradas = f.emporio_product.product.movements;
+      if (f.emporio_product.purchase_items.length > 0 || entradas.some((m) => m.movement_type !== "implantacao")) {
         throw new RecusaDaMaquina(
-          fail("MACHINE_HAS_ENTRY", "Esta máquina tem entrada lançada: só se arquiva cadastro sem entrada e sem custo.", 409),
+          fail("MACHINE_HAS_ENTRY", "Esta máquina tem compra lançada. Para arquivar, cancele a compra em Compras antes.", 409),
         );
       }
       // Toda linha não desfeita trava, mesmo sem valor: a conta arquivada pode voltar, e voltaria numa ficha arquivada.
@@ -755,6 +761,14 @@ export async function arquivarMaquinaAction(db: TenantPrismaClient, ator: Ator, 
         throw new RecusaDaMaquina(fail("MACHINE_HAS_COST", "Esta máquina tem custo lançado. Desfaça os custos antes de arquivar.", 409));
       }
       const agora = new Date();
+      // Sem cancelar a implantação, a máquina arquivada seguiria no saldo da loja.
+      const custoDaEntrada = entradas.length > 0 ? resumirFicha(f).custo.aquisicao : null;
+      if (entradas.length > 0) {
+        await tx.stockMovement.updateMany({
+          where: { id: { in: entradas.map((m) => m.id) }, canceled_at: null },
+          data: { canceled_at: agora, canceled_reason: `Máquina ${f.code} arquivada` },
+        });
+      }
       await tx.emporioUsedMachine.update({ where: { id: f.id }, data: { archived_at: agora, updated_by_user_id: ator.id } });
       await tx.emporioProduct.update({ where: { id: f.emporio_product_id }, data: { archived_at: agora, updated_by_user_id: ator.id } });
       await registrarNoHistorico(tx, ator, {
@@ -762,7 +776,9 @@ export async function arquivarMaquinaAction(db: TenantPrismaClient, ator: Ator, 
         establishment_id: f.establishment_id,
         target_type: "maquina",
         target_id: f.id,
-        summary: `Arquivou a máquina ${f.emporio_product.product.name}`,
+        summary: `Arquivou a máquina ${f.emporio_product.product.name}${
+          custoDaEntrada === null ? "" : ` e cancelou a entrada dela, de ${dinheiro(custoDaEntrada)}`
+        }`,
       });
     });
   } catch (err) {

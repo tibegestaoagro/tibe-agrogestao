@@ -286,27 +286,105 @@ async function main() {
       check("filtro por loja", l2.ok && l2.data.machines.every((m: Dado) => m.establishment_id === A.L2), l2);
     });
 
+    const Est = (await import("@/lib/actions/emporio-estoque")) as Dado;
+    const V = (await import("@/lib/actions/emporio-vendas")) as Dado;
+    const { dinheiro } = await import("@/lib/emporio/historico");
+    const { abrirTurnoDeTeste } = await import("./_emporio-turno");
+    const saldoNaLoja = async (emporioProductId: string) => {
+      const loja = await P.establishment.findUnique({ where: { id: A.L1 } });
+      const linhas = (await A.db.$transaction((tx: Dado) => Est.montarLinhasDeEstoque(tx, [loja], { emporio_product_id: emporioProductId }))) as Dado[];
+      return linhas.reduce((s, l) => s + l.loose_qty, 0);
+    };
+    const patio = async () => ((await M.listarMaquinasAction(A.db, A.owner, {})) as Dado).data;
+    const custoAMao = async (machineId: string) => {
+      // A linha de custo nasce à mão: lançar custo é de outra action.
+      const lanc = await createLinkedEntry(A.db, {
+        entry_type: "expense", category: "Oficina", amount: 10, related_module: "emporio", related_id: machineId, occurred_at: HOJE, status: "pending",
+      });
+      return A.db.emporioUsedMachineCost.create({
+        data: scoped({ machine_id: machineId, kind: "servico", description: "Solda", occurred_at: HOJE, financial_entry_id: lanc.id }),
+      });
+    };
+    const desfazerAMao = (id: string) => A.db.emporioUsedMachineCost.update({ where: { id }, data: { canceled_at: new Date() } });
+    /** A "já era nossa" arquivada: sem entrada viva, sem saldo e fora do pátio. */
+    const conferirArquivada = async (rotulo: string, m: Dado, antes: Dado, r: Dado) => {
+      check(`${rotulo}: arquiva`, r.ok && !!r.data.archived_at, r);
+      const movs = await movimentos(m.emporio_product_id);
+      const entradas = movs.filter((x: Dado) => x.movement_type === "implantacao");
+      check(
+        `${rotulo}: a implantação é cancelada com o motivo`,
+        entradas.length === 1 && !!entradas[0].canceled_at && entradas[0].canceled_reason === `Máquina ${m.code} arquivada`,
+        entradas,
+      );
+      const saldo = await saldoNaLoja(m.emporio_product_id);
+      check(`${rotulo}: saldo da loja zero`, saldo === 0, saldo);
+      const lida = (await M.lerMaquinaAction(A.db, A.owner, m.id)) as Dado;
+      check(
+        `${rotulo}: a ficha lê sem entrada, sem custo e sem dias em estoque`,
+        lida.ok && lida.data.entry === null && lida.data.cost_acquisition === null && lida.data.cost_total === 0 && lida.data.days_in_stock === null && lida.data.entry_date === null,
+        lida,
+      );
+      const depois = await patio();
+      check(
+        `${rotulo}: sai da lista, da contagem e do capital a custo`,
+        depois.machines.every((x: Dado) => x.id !== m.id) &&
+          depois.summary.count === antes.count - 1 &&
+          Math.round((antes.capital - depois.summary.capital) * 100) === 3_000_000,
+        { antes, depois: depois.summary },
+      );
+    };
+    const historico = (id: string) => P.emporioAuditLog.findFirst({ where: { tenant_id: A.tenantId, target_id: id, action: "maquina.arquivar" } });
+
     await rodar("13. Arquivar", async () => {
       const com = ((await novaMaquina(A)) as Dado).data;
-      const r = await M.arquivarMaquinaAction(A.db, A.owner, com.id);
-      check("com entrada: recusa", !r.ok && r.status === 409, r);
+      const antes = (await patio()).summary;
+      check("antes: saldo 1", (await saldoNaLoja(com.emporio_product_id)) === 1);
+      await conferirArquivada("já era nossa", com, antes, (await M.arquivarMaquinaAction(A.db, A.owner, com.id)) as Dado);
+      const h = await historico(com.id);
+      check("o Histórico conta a entrada cancelada", h?.summary === `Arquivou a máquina ${com.name} e cancelou a entrada dela, de ${dinheiro(30000)}`, h?.summary);
+
+      const recusaDaCompra = (x: Dado) => recusa(x, "MACHINE_HAS_ENTRY", undefined, 409) && /cancele a compra em Compras/i.test(x.message);
+      const comprada = ((await novaMaquina(A, { entry_mode: "purchase", purchase: compra(A) })) as Dado).data;
+      const rcomp = await M.arquivarMaquinaAction(A.db, A.owner, comprada.id);
+      check("com compra: recusa e diz o caminho", recusaDaCompra(rcomp), rcomp);
       const pend = await aguardando();
       await comprar(pend.emporio_product_id, { received: false });
       const rp = await M.arquivarMaquinaAction(A.db, A.owner, pend.id);
-      check("com compra pendente: recusa", !rp.ok && rp.status === 409, rp);
+      check("com compra pendente: recusa", recusaDaCompra(rp), rp);
+
+      const reforma = ((await novaMaquina(A)) as Dado).data;
+      const linhaViva = await custoAMao(reforma.id);
+      const rc = await M.arquivarMaquinaAction(A.db, A.owner, reforma.id);
+      check("com custo ativo: recusa", recusa(rc, "MACHINE_HAS_COST", undefined, 409), rc);
+      check("e a entrada continua viva", (await movimentos(reforma.emporio_product_id)).every((x: Dado) => !x.canceled_at) && (await saldoNaLoja(reforma.emporio_product_id)) === 1);
+      await desfazerAMao(linhaViva.id);
+      const antesDaReforma = (await patio()).summary;
+      await conferirArquivada("com o custo desfeito", reforma, antesDaReforma, (await M.arquivarMaquinaAction(A.db, A.owner, reforma.id)) as Dado);
+
+      await abrirTurnoDeTeste(A.db, A.owner, A.L1);
+      const vendida = ((await novaMaquina(A, { price: 60000, stage: "disponivel" })) as Dado).data;
+      const ap = await P.productPresentation.findFirst({ where: { emporio_product_id: vendida.emporio_product_id } });
+      const venda = (await V.venderAction(A.db, A.owner, {
+        operation_key: chaveDeTeste("vd"),
+        establishment_id: A.L1,
+        customer_id: A.clienteId,
+        items: [{ emporio_product_id: vendida.emporio_product_id, presentation_id: ap.id, quantity: 1, unit_price: 60000 }],
+        payments: [{ kind: "fiado", amount: 60000 }],
+      })) as Dado;
+      check("vende a já era nossa", venda.ok, venda);
+      const rv = await M.arquivarMaquinaAction(A.db, A.owner, vendida.id);
+      check("vendida: recusa", recusa(rv, "MACHINE_SOLD", undefined, 409), rv);
+      const canc = await V.cancelarVendaAction(A.db, A.owner, venda.data?.id ?? "-", { reason: "teste" });
+      check("cancela a venda", canc.ok, canc);
+      const antesDaVenda = (await patio()).summary;
+      await conferirArquivada("com a venda cancelada", vendida, antesDaVenda, (await M.arquivarMaquinaAction(A.db, A.owner, vendida.id)) as Dado);
+
       const sem = await aguardando();
-      // A linha de custo nasce à mão: lançar custo é de outra action.
-      const linha = await createLinkedEntry(A.db, {
-        entry_type: "expense", category: "Oficina", amount: 10, related_module: "emporio", related_id: sem.id, occurred_at: HOJE, status: "pending",
-      });
-      const custo = await A.db.emporioUsedMachineCost.create({
-        data: scoped({ machine_id: sem.id, kind: "servico", description: "Solda", occurred_at: HOJE, financial_entry_id: linha.id }),
-      });
-      const rc = await M.arquivarMaquinaAction(A.db, A.owner, sem.id);
-      check("com custo ativo: recusa", !rc.ok && rc.status === 409, rc);
-      await A.db.emporioUsedMachineCost.update({ where: { id: custo.id }, data: { canceled_at: new Date() } });
+      const linha = await custoAMao(sem.id);
+      await desfazerAMao(linha.id);
       const ok = await M.arquivarMaquinaAction(A.db, A.owner, sem.id);
       check("sem entrada nem custo: arquiva", ok.ok && !!ok.data.archived_at, ok);
+      check("e o Histórico não fala em entrada", (await historico(sem.id))?.summary === `Arquivou a máquina ${sem.name}`);
       const ep = await P.emporioProduct.findUnique({ where: { id: sem.emporio_product_id } });
       check("arquiva o produto junto", !!ep?.archived_at, ep);
       const lista = await M.listarMaquinasAction(A.db, A.owner, {});
@@ -489,7 +567,10 @@ async function main() {
       const edRuim = await chamar(tokA, R.uma, "PATCH", `/${d.id}`, { hour_meter: "muito" }, d.id);
       check("PATCH com tipo errado: 422 em hour_meter", erro(edRuim, 422, "hour_meter"), edRuim);
       const arqCom = await chamar(tokA, R.arquivar, "POST", `/${d.id}/archive`, undefined, d.id);
-      check("arquivar com entrada: 409 MACHINE_HAS_ENTRY", erro(arqCom, 409, undefined, "MACHINE_HAS_ENTRY"), arqCom);
+      check("arquivar com compra: 409 MACHINE_HAS_ENTRY", erro(arqCom, 409, undefined, "MACHINE_HAS_ENTRY"), arqCom);
+      const pid = propria.corpo?.data?.id;
+      const arqPropria = await chamar(tokA, R.arquivar, "POST", `/${pid}/archive`, undefined, pid);
+      check("arquivar a já era nossa: 200, sem entrada", arqPropria.status === 200 && !!arqPropria.corpo?.data?.archived_at && arqPropria.corpo.data.entry === null, arqPropria);
       const sem = await chamar(tokA, R.lista, "POST", "", {
         operation_key: chaveDeTeste("rota"), establishment_id: A.L1, machine_type: "trator", brand: "MF", model: "50X", entry_mode: "awaiting_invoice",
       });

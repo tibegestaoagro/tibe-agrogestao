@@ -209,7 +209,7 @@ async function parteComBanco() {
       const um = aviso(await quadro());
       check(
         "uma máquina vendida: aviso com a contagem e o CMV",
-        um?.count === 1 && um.message === `1 máquina usada vendida no período fica fora deste quadro: CMV de ${reaisBr(20000)}. Ela aparece em Itens vendidos e na DRE.`,
+        um?.count === 1 && um.message === `1 máquina usada vendida no período fica fora deste quadro: CMV de ${reaisBr(20000)}. Ela aparece na aba Itens e na DRE.`,
         um,
       );
       check("sem máquina vendida na loja consultada, o aviso não existe", aviso(await quadro({ establishment_id: A.L2 })) === undefined);
@@ -232,7 +232,7 @@ async function parteComBanco() {
       const dois = aviso(q);
       check(
         "duas máquinas: plural e CMV somado",
-        dois?.count === 2 && dois.message === `2 máquinas usadas vendidas no período ficam fora deste quadro: CMV de ${reaisBr(52050)}. Elas aparecem em Itens vendidos e na DRE.`,
+        dois?.count === 2 && dois.message === `2 máquinas usadas vendidas no período ficam fora deste quadro: CMV de ${reaisBr(52050)}. Elas aparecem na aba Itens e na DRE.`,
         dois,
       );
       // Sobram 8 peças na loja 1 e 10 na loja 2, a R$ 25.

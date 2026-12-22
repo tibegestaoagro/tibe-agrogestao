@@ -2963,7 +2963,7 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/used-machines/:id/archive",
         auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja ou Vendedor com a chave Lançar compra",
-        description: "Arquiva um cadastro feito por engano (e o produto dele), sem corpo. Com entrada, mesmo compra ainda não recebida: 409 `MACHINE_HAS_ENTRY`. Com custo não desfeito: 409 `MACHINE_HAS_COST`. Vendida: 409 `MACHINE_SOLD`. Já arquivada: 409 `MACHINE_ARCHIVED`. Conflito: 409 `CONFLITO`.",
+        description: "Arquiva um cadastro feito por engano (e o produto dele), sem corpo. A máquina que já era nossa pode ser arquivada com a entrada informada: a movimentação `implantacao` é cancelada na mesma transação (mesmo com a data da compra em mês fechado) e sai do saldo da loja; vale também depois de a venda dela ser cancelada. A ficha arquivada volta com `entry`, `entry_date`, `cost_acquisition` e `days_in_stock` nulos. Com compra, mesmo ainda não recebida: 409 `MACHINE_HAS_ENTRY` (cancele a compra em Compras antes). Com custo não desfeito: 409 `MACHINE_HAS_COST`. Vendida: 409 `MACHINE_SOLD`. Já arquivada: 409 `MACHINE_ARCHIVED`. Conflito: 409 `CONFLITO`.",
         response: `200
 { "data": { "id": "cl...", "archived_at": "2026-12-22T12:00:00.000Z" }, "meta": {} }`,
       },

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useAviso } from "@/components/ui/toast";
 import { apiPatch, apiPost } from "@/lib/client-api";
+import { reaisBr } from "@/lib/numero-br";
 
 /** Mudar a situação (em reforma ou disponível) e arquivar o cadastro feito por engano. */
 
@@ -34,7 +35,16 @@ export function SituacaoBotao({ maquinaId, situacao }: { maquinaId: string; situ
   );
 }
 
-export function ArquivarMaquinaBotao({ maquinaId, nome }: { maquinaId: string; nome: string }) {
+export function ArquivarMaquinaBotao({
+  maquinaId,
+  nome,
+  entradaInformada,
+}: {
+  maquinaId: string;
+  nome: string;
+  /** O custo da entrada "já era nossa", que o arquivamento cancela; null quando não há entrada. */
+  entradaInformada: number | null;
+}) {
   const router = useRouter();
   const aviso = useAviso();
 
@@ -57,7 +67,9 @@ export function ArquivarMaquinaBotao({ maquinaId, nome }: { maquinaId: string; n
         </Button>
       }
       titulo="Arquivar máquina"
-      descricao={`${nome} sai da lista e do Vender. Use só quando o cadastro foi feito por engano.`}
+      descricao={`${nome} sai da lista e do Vender. ${
+        entradaInformada === null ? "" : `A entrada informada, de ${reaisBr(entradaInformada)}, também é cancelada. `
+      }Use só quando o cadastro foi feito por engano.`}
       rotuloConfirmar="Arquivar máquina"
       aoConfirmar={arquivar}
     />

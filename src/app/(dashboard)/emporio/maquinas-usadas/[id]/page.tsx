@@ -45,7 +45,10 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
   // Vendida ou arquivada, ou sem a chave Lançar compra na loja da máquina: a ficha é só leitura.
   const podeEscrever = !vendida && !arquivada && pode(papel, "chave:lancar_compra", m.establishment_id);
   const podePreco = pode(papel, "gestor_da_loja", m.establishment_id);
-  const podeArquivar = podeEscrever && m.entry === null && m.costs.every((c) => c.canceled_at);
+  // Compra trava (cancele em Compras antes); a entrada "já era nossa" é cancelada junto.
+  const podeArquivar = podeEscrever && m.entry?.mode !== "purchase" && m.costs.every((c) => c.canceled_at);
+  // Arquivada sem entrada: não há nada "aguardando" nem "faltando".
+  const semEntradaArquivada = arquivada && m.entry === null;
   const hoje = hojeEmBrasilia();
 
   const origens = await lerOrigens(db, m);
@@ -86,7 +89,9 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
                   entrada: m.entry?.mode === "owned" ? { data: m.entry_date ?? "", custo: m.entry.cost } : null,
                 }}
               />
-              {podeArquivar && <ArquivarMaquinaBotao maquinaId={m.id} nome={m.name} />}
+              {podeArquivar && (
+                <ArquivarMaquinaBotao maquinaId={m.id} nome={m.name} entradaInformada={m.entry?.cost ?? null} />
+              )}
             </div>
           )
         }
@@ -94,7 +99,7 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
         <p>{m.establishment_name}</p>
         <div className="mt-2 flex flex-wrap gap-1">
           <Badge variant={SITUACAO[m.stage].variante}>{SITUACAO[m.stage].rotulo}</Badge>
-          {ENTRADA_PENDENTE[m.entry_state] && <Badge variant="blue">{ENTRADA_PENDENTE[m.entry_state]}</Badge>}
+          {!semEntradaArquivada && ENTRADA_PENDENTE[m.entry_state] && <Badge variant="blue">{ENTRADA_PENDENTE[m.entry_state]}</Badge>}
           {m.cost_above_price && !vendida && <Badge variant="red">Custo acima do preço</Badge>}
           {arquivada && <Badge variant="gray">Arquivada</Badge>}
         </div>
@@ -118,7 +123,7 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
       ) : (
         <dl className="grid gap-3 sm:grid-cols-3">
           <Numero rotulo="Custo somado" valor={reaisBr(m.cost_total)}>
-            {m.cost_acquisition === null ? "Ainda sem o custo da entrada." : null}
+            {m.cost_acquisition === null && !semEntradaArquivada ? "Ainda sem o custo da entrada." : null}
           </Numero>
           <Numero rotulo="Preço de venda" valor={m.price === null ? "Sem preço" : reaisBr(m.price)}>
             {m.price === null && podeEscrever
@@ -130,7 +135,7 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
           <Margem
             rotulo="Margem no preço de hoje"
             valor={margemPrevista}
-            vazio={m.price === null ? "Falta o preço" : faltaReceber ? COMPRA_A_RECEBER : "Falta a entrada"}
+            vazio={semEntradaArquivada ? "-" : m.price === null ? "Falta o preço" : faltaReceber ? COMPRA_A_RECEBER : "Falta a entrada"}
           />
         </dl>
       )}
@@ -185,7 +190,10 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
         )}
 
         <dl className="space-y-1 rounded-lg border border-borda bg-superficie p-4 text-sm">
-          <Linha rotulo="Entrada" valor={m.cost_acquisition !== null ? reaisBr(m.cost_acquisition) : faltaReceber ? COMPRA_A_RECEBER : "Falta lançar"} />
+          <Linha
+            rotulo="Entrada"
+            valor={m.cost_acquisition !== null ? reaisBr(m.cost_acquisition) : semEntradaArquivada ? "-" : faltaReceber ? COMPRA_A_RECEBER : "Falta lançar"}
+          />
           <Linha rotulo="Reforma" valor={reaisBr(m.cost_repair)} />
           <div className="flex items-baseline justify-between gap-3 border-t border-borda pt-2 text-base">
             <dt className="font-semibold text-texto">Custo total</dt>
@@ -322,6 +330,9 @@ function consequenciaDeDesfazer(c: CustoView, loja: string): string {
 }
 
 function Entrada({ m, origens }: { m: MaquinaView; origens: Origens }) {
+  if (m.archived_at !== null && m.entry === null) {
+    return <p className="text-texto">Cadastro arquivado, sem entrada lançada.</p>;
+  }
   if (m.entry?.mode === "owned") {
     return (
       <p className="text-texto">
