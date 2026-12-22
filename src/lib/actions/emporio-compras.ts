@@ -15,6 +15,7 @@ import { empresaDaLoja, guardaDoPeriodo, semEfeitoNoPeriodo } from "@/lib/empori
 import { momentoDaEntrada } from "@/lib/emporio/datas";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { ehInstanteFuturo, recusaDeSaldoNegativo, temBaixaViva } from "@/lib/emporio/baixas";
+import { lerMaquinas, recusaDeEntrada } from "@/lib/emporio/maquina";
 
 /**
  * Meu Empório, F2a: compras (Módulo 39, Q38, Q39, Q61 a Q63, Q70).
@@ -413,13 +414,14 @@ export async function criarCompraAction(
     const v = await viewDaCompra(db, id);
     return v ? ok({ ...v, replayed: false }) : NAO_ACHADO("Compra");
   } catch (err) {
-    if (err instanceof AbortarCompra) return err.recusa;
-    if (ehErroUnico(err)) {
+    // A repetição que perdeu a corrida pode parar numa recusa (a máquina já tem a entrada que a outra gravou).
+    if (ehErroUnico(err) || err instanceof AbortarCompra) {
       // Duas requisições com a mesma chave ao mesmo tempo: a perdedora devolve a gravada.
       const igual = await db.emporioPurchase.findFirst({ where: { operation_key: chave }, select: { id: true } });
       const v = igual ? await viewDaCompra(db, igual.id) : null;
       if (v) return ok({ ...v, replayed: true });
     }
+    if (err instanceof AbortarCompra) return err.recusa;
     throw err;
   }
 }
@@ -673,6 +675,13 @@ export async function gravarCompraNaTx(
   {
     {
       const tx = txSerial as unknown as TxLike;
+      // Máquina usada tem uma entrada só, uma unidade, na loja dela.
+      const maquina = await recusaDeEntrada(
+        txSerial,
+        loja.id,
+        itens.map((i) => ({ emporio_product_id: i.emporio_product_id, quantity: i.base_quantity })),
+      );
+      if (maquina) throw new AbortarCompra(maquina);
       // C107: a parte paga na hora (à vista ou entrada) sai em `purchased_at`; mês fechado da empresa da loja recusa.
       // Compra a prazo só cria título: não move dinheiro.
       if (lancamentos.some((l) => l.paid)) {
@@ -933,7 +942,13 @@ export async function cancelarCompraAction(
   if (!motivo) return fail("VALIDATION_ERROR", "Diga o motivo do cancelamento.", 422, "reason");
 
   try {
-    await db.$transaction(async (tx) => {
+    // Serializável: cancelar a compra de uma máquina não passa junto com a venda dela.
+    await runSerializableTenantTransaction(db, async (tx) => {
+      const itens = await tx.emporioPurchaseItem.findMany({ where: { purchase_id: id }, select: { emporio_product_id: true } });
+      const maquinas = await lerMaquinas(tx, itens.map((i) => i.emporio_product_id));
+      if ([...maquinas.values()].some((m) => m.venda_id)) {
+        throw new AbortarCompra(fail("MACHINE_SOLD", "Esta máquina já foi vendida.", 409));
+      }
       const lancs = await tx.financialEntry.findMany({
         where: { related_module: "emporio", related_id: id, status: { not: "cancelled" } },
         select: { id: true, status: true },

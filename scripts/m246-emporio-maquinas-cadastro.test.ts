@@ -1,0 +1,327 @@
+import "./_env-local";
+import { exigirBancoLocal } from "./_banco-local";
+
+exigirBancoLocal();
+
+/**
+ * M246: máquinas usadas do Empório, cadastro, as três entradas e a entrada única.
+ * Roda: `npm run test:m246`.
+ */
+
+import { chaveDeTeste, limparMundo, montarMundo, novaMaquina, type MundoDeMaquina } from "./_maquina-de-teste";
+
+let falhas = 0;
+function check(nome: string, cond: boolean, detalhe?: unknown) {
+  if (cond) console.log(`  ✅ ${nome}`);
+  else {
+    falhas += 1;
+    console.log(`  ❌ ${nome}${detalhe === undefined ? "" : ` -> ${JSON.stringify(detalhe).slice(0, 260)}`}`);
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Dado = any;
+
+async function rodar(nome: string, fn: () => Promise<void>) {
+  console.log(`\n${nome}`);
+  try {
+    await fn();
+  } catch (e) {
+    check(`a seção "${nome}" quebrou`, false, e instanceof Error ? (e.stack ?? e.message).split("\n").slice(0, 4).join(" | ") : String(e));
+  }
+}
+
+const recusa = (r: Dado, code: string, field?: string, status?: number) =>
+  !r.ok && r.code === code && (field === undefined || r.field === field) && (status === undefined || r.status === status);
+
+const HOJE = new Date();
+const VENCE = new Date(Date.now() + 30 * 86_400_000);
+
+/** A compra "agora" de 50.000 a prazo, com 800 de frete. */
+const compra = (w: MundoDeMaquina, extra: Dado = {}) => ({
+  supplier_id: w.fornecedorId,
+  purchased_at: HOJE,
+  received: true,
+  freight: 800,
+  item_total: 50000,
+  payment: { kind: "a_prazo", due_date: VENCE },
+  ...extra,
+});
+
+async function main() {
+  const { prisma, scoped } = await import("@/lib/prisma");
+  const P = prisma as Dado;
+  const M = (await import("@/lib/actions/emporio-maquinas-usadas")) as Dado;
+  const Comp = await import("@/lib/actions/emporio-compras");
+  const { createLinkedEntry } = await import("@/lib/financial");
+  const ids: string[] = [];
+  try {
+    const A = await montarMundo("A");
+    ids.push(A.tenantId);
+    const B = await montarMundo("B");
+    ids.push(B.tenantId);
+
+    const conta = async () => ({
+      produtos: await P.emporioProduct.count({ where: { tenant_id: A.tenantId } }),
+      fichas: await P.emporioUsedMachine.count({ where: { tenant_id: A.tenantId } }),
+      compras: await P.emporioPurchase.count({ where: { tenant_id: A.tenantId } }),
+      lancamentos: await P.financialEntry.count({ where: { tenant_id: A.tenantId } }),
+    });
+    const movimentos = async (emporioProductId: string) => {
+      const ep = await P.emporioProduct.findUnique({ where: { id: emporioProductId } });
+      return P.stockMovement.findMany({ where: { tenant_id: A.tenantId, product_id: ep.product_id }, orderBy: { created_at: "asc" } });
+    };
+    const comprar = (produtoId: string, extra: Dado = {}) =>
+      Comp.criarCompraAction(A.db, A.owner, {
+        operation_key: chaveDeTeste("c"),
+        establishment_id: A.L1,
+        supplier_id: A.fornecedorId,
+        purchased_at: HOJE,
+        received: true,
+        items: [{ emporio_product_id: produtoId, quantity: 1, item_total: 1000 }],
+        payment: { kind: "a_prazo", due_date: VENCE },
+        ...extra,
+      });
+    const aguardando = async (extra: Dado = {}) => {
+      const r = (await novaMaquina(A, { entry_mode: "awaiting_invoice", entry_date: undefined, entry_cost: undefined, ...extra })) as Dado;
+      if (!r.ok) throw new Error(`aguardando: ${JSON.stringify(r)}`);
+      return r.data as Dado;
+    };
+
+    await rodar("1. Compra agora", async () => {
+      const r = (await novaMaquina(A, { entry_mode: "purchase", purchase: compra(A), price: 70000 })) as Dado;
+      const d = r.data;
+      check("cadastra com a compra", r.ok, r);
+      check("código MAQ-000001", d?.code === "MAQ-000001", d?.code);
+      check("nome montado da ficha", d?.name === "Trator MF 275 2010 (MAQ-000001)", d?.name);
+      check("custo de aquisição 50.800", d?.cost_acquisition === 50800 && d?.cost_total === 50800, d);
+      check("entrada recebida, de hoje, 0 dias", d?.entry_state === "recebida" && d?.days_in_stock === 0, d);
+      check("entrada ligada à compra", d?.entry?.mode === "purchase" && !!d?.entry?.purchase_id && d?.entry?.cost === 50800, d?.entry);
+      check("nasce em reforma, com preço, sem aviso de custo", d?.stage === "em_reforma" && d?.price === 70000 && d?.cost_above_price === false, d);
+      const lancs = await P.financialEntry.findMany({ where: { tenant_id: A.tenantId, related_id: d?.entry?.purchase_id ?? "-" }, include: { emporio_cost_center: true } });
+      check("uma conta a pagar no centro mercadorias", lancs.length === 1 && lancs[0].status === "pending" && lancs[0].emporio_cost_center?.system_key === "mercadorias", lancs);
+      const ep = await P.emporioProduct.findUnique({ where: { id: d?.emporio_product_id ?? "-" }, include: { presentations: true, product: { include: { category: true } } } });
+      check(
+        "produto por unidade, criado no Empório, com o código e a categoria",
+        ep?.base_unit === "unidade" && ep.created_in_emporio && ep.internal_code === "MAQ-000001" && ep.product.category.name === "Máquinas usadas",
+        ep,
+      );
+      check("uma apresentação Unidade", ep?.presentations.length === 1 && ep.presentations[0].name === "Unidade" && Number(ep.presentations[0].base_qty) === 1);
+      const segunda = (await novaMaquina(A, { entry_mode: "purchase", purchase: compra(A), price: 1000, year: null })) as Dado;
+      check("a segunda é MAQ-000002", segunda.data?.code === "MAQ-000002", segunda);
+      check("sem ano o nome não o traz", segunda.data?.name === "Trator MF 275 (MAQ-000002)", segunda.data?.name);
+      check("custo acima do preço avisa", segunda.data?.cost_above_price === true, segunda.data);
+    });
+
+    await rodar("2. Aguardando a nota", async () => {
+      const d = await aguardando();
+      check("sem entrada", d.entry_state === "aguardando_nota" && d.cost_total === 0 && d.entry === null && d.days_in_stock === null && d.entry_date === null, d);
+      const c = await comprar(d.emporio_product_id);
+      check("a compra pelo caminho comum é aceita", c.ok, c);
+      const depois = await M.lerMaquinaAction(A.db, A.owner, d.id);
+      check("passa a recebida", depois.data?.entry_state === "recebida" && depois.data.cost_total === 1000, depois);
+    });
+
+    await rodar("3. Já era nossa", async () => {
+      const antes = await conta();
+      const r = (await novaMaquina(A)) as Dado;
+      check("cadastra", r.ok, r);
+      const movs = await movimentos(r.data.emporio_product_id);
+      check("uma movimentação implantacao de 30.000", movs.length === 1 && movs[0].movement_type === "implantacao" && Number(movs[0].unit_cost) === 30000, movs);
+      check("nenhum lançamento financeiro", (await conta()).lancamentos === antes.lancamentos);
+      check("entrada própria, com a data informada", r.data.entry?.mode === "owned" && r.data.entry.cost === 30000 && r.data.entry_date === "2026-01-15" && r.data.days_in_stock > 0, r.data);
+    });
+
+    await rodar("4. Data em mês fechado (já era nossa)", async () => {
+      const loja = await P.establishment.findUnique({ where: { id: A.L1 } });
+      for (const kind of ["financeiro", "economico"]) {
+        await P.emporioPeriodClose.create({ data: { tenant_id: A.tenantId, company_id: loja.company_id, month: "2025-03", kind, closed_at: new Date(), snapshot: {} } });
+      }
+      const r = (await novaMaquina(A, { entry_date: "2025-03-10" })) as Dado;
+      check("aceita a entrada", r.ok, r);
+      check("entry_date volta igual", r.data?.entry_date === "2025-03-10", r.data?.entry_date);
+    });
+
+    await rodar("5. Chave repetida", async () => {
+      const antes = await conta();
+      const corpo = { operation_key: chaveDeTeste("rep"), entry_mode: "purchase", purchase: compra(A) };
+      const um = (await novaMaquina(A, corpo)) as Dado;
+      const dois = (await novaMaquina(A, corpo)) as Dado;
+      check("em sequência: a repetida devolve a mesma", um.ok && dois.ok && um.data.id === dois.data.id && !um.data.replayed && dois.data.replayed, dois);
+      const meio = await conta();
+      check("uma máquina, uma compra, uma conta", meio.fichas === antes.fichas + 1 && meio.compras === antes.compras + 1 && meio.lancamentos === antes.lancamentos + 1, { antes, meio });
+      const par = { operation_key: chaveDeTeste("par"), entry_mode: "purchase", purchase: compra(A) };
+      const [x, y] = (await Promise.all([novaMaquina(A, par), novaMaquina(A, par)])) as Dado[];
+      check("em paralelo: as duas respondem com a mesma máquina", x.ok && y.ok && x.data.id === y.data.id && [x.data.replayed, y.data.replayed].filter(Boolean).length === 1, [x, y]);
+      const fim = await conta();
+      check("uma máquina, uma compra, uma conta (paralelo)", fim.fichas === meio.fichas + 1 && fim.compras === meio.compras + 1 && fim.lancamentos === meio.lancamentos + 1 && fim.produtos === meio.produtos + 1, { meio, fim });
+    });
+
+    await rodar("6. Uma entrada só", async () => {
+      const a = await aguardando();
+      await comprar(a.emporio_product_id);
+      const r1 = await comprar(a.emporio_product_id);
+      check("compra e compra", recusa(r1, "MACHINE_ALREADY_ENTERED", "items", 409), r1);
+      const b = (await novaMaquina(A)) as Dado;
+      const r2 = await comprar(b.data.emporio_product_id);
+      check("já era nossa e compra", recusa(r2, "MACHINE_ALREADY_ENTERED"), r2);
+      const c = await aguardando();
+      const pend = await comprar(c.emporio_product_id, { received: false });
+      const lida = await M.lerMaquinaAction(A.db, A.owner, c.id);
+      check("compra sem receber aparece como pendente", pend.ok && lida.data?.entry_state === "compra_pendente" && lida.data.cost_total === 0, lida);
+      const r3 = await comprar(c.emporio_product_id);
+      check("compra pendente e compra", recusa(r3, "MACHINE_ALREADY_ENTERED"), r3);
+      const rec = await Comp.receberCompraAction(A.db, A.owner, pend.ok ? pend.data.id : "-");
+      const recebida = await M.lerMaquinaAction(A.db, A.owner, c.id);
+      check("receber a pendente vira recebida", rec.ok && recebida.data?.entry_state === "recebida", rec);
+      const d = await aguardando();
+      const r4 = await comprar(d.emporio_product_id, { items: [{ emporio_product_id: d.emporio_product_id, quantity: 2, item_total: 1000 }] });
+      check("quantidade 2", recusa(r4, "MACHINE_QUANTITY", "items", 422), r4);
+      const r5 = await comprar(d.emporio_product_id, { establishment_id: A.L2 });
+      check("outra loja", recusa(r5, "MACHINE_OTHER_STORE", "establishment_id", 409), r5);
+      const linha = { emporio_product_id: d.emporio_product_id, quantity: 1, item_total: 1000 };
+      const r6 = await comprar(d.emporio_product_id, { items: [linha, linha] });
+      check("a mesma máquina em duas linhas", recusa(r6, "MACHINE_ALREADY_ENTERED"), r6);
+    });
+
+    await rodar("7. Cancelar a compra", async () => {
+      const a = await aguardando();
+      const c = await comprar(a.emporio_product_id);
+      const canc = await Comp.cancelarCompraAction(A.db, A.owner, c.ok ? c.data.id : "-", { reason: "engano" });
+      check("cancela", canc.ok, canc);
+      const lida = await M.lerMaquinaAction(A.db, A.owner, a.id);
+      check("volta a aguardando a nota", lida.data?.entry_state === "aguardando_nota" && lida.data.cost_total === 0, lida);
+      const nova = await comprar(a.emporio_product_id);
+      check("uma compra nova é aceita", nova.ok, nova);
+    });
+
+    await rodar("8. Compra recusada não deixa ficha órfã", async () => {
+      const antes = await conta();
+      const semF = (await novaMaquina(A, { entry_mode: "purchase", purchase: compra(A, { supplier_id: null }) })) as Dado;
+      check("sem fornecedor", recusa(semF, "VALIDATION_ERROR", "supplier_id"), semF);
+      const pag = (await novaMaquina(A, { entry_mode: "purchase", purchase: compra(A, { payment: { kind: "fiado" } }) })) as Dado;
+      check("pagamento inválido", recusa(pag, "VALIDATION_ERROR", "payment"), pag);
+      // Recusa que só sai na gravação (depois do produto e da ficha): gaveta sem turno aberto.
+      const caixa = (await novaMaquina(A, { entry_mode: "purchase", purchase: compra(A, { payment: { kind: "a_vista", paid_from: { establishment_id: A.L1 } } }) })) as Dado;
+      check("gaveta sem turno aberto", !caixa.ok, caixa);
+      const valor = (await novaMaquina(A, { entry_mode: "purchase", purchase: compra(A, { item_total: -1 }) })) as Dado;
+      check("a recusa dos itens sai em item_total", recusa(valor, "VALIDATION_ERROR", "item_total"), valor);
+      const depois = await conta();
+      check("nenhum produto, ficha, compra ou lançamento", JSON.stringify(antes) === JSON.stringify(depois), { antes, depois });
+      const proxima = (await novaMaquina(A)) as Dado;
+      check("e nenhum número MAQ queimado", proxima.data?.code === `MAQ-${String(antes.fichas + 1).padStart(6, "0")}`, { code: proxima.data?.code, fichas: antes.fichas });
+    });
+
+    await rodar("9. Validações", async () => {
+      const casos: [string, Dado, string][] = [
+        ["sem loja", { establishment_id: "" }, "establishment_id"],
+        ["tipo inválido", { machine_type: "carro" }, "machine_type"],
+        ["sem marca", { brand: " " }, "brand"],
+        ["sem modelo", { model: "" }, "model"],
+        ["ano 1899", { year: 1899 }, "year"],
+        ["ano futuro demais", { year: new Date().getFullYear() + 2 }, "year"],
+        ["sem forma de entrada", { entry_mode: undefined }, "entry_mode"],
+        ["custo zero", { entry_cost: 0 }, "entry_cost"],
+        ["data futura", { entry_date: "2099-01-01" }, "entry_date"],
+        ["data que não existe", { entry_date: "2026-02-30" }, "entry_date"],
+      ];
+      for (const [nome, extra, field] of casos) {
+        const r = (await novaMaquina(A, extra)) as Dado;
+        check(nome, !r.ok && r.field === field, r);
+      }
+    });
+
+    await rodar("10. Editar", async () => {
+      const m = ((await novaMaquina(A, { price: 40000 })) as Dado).data;
+      const c = await M.editarMaquinaAction(A.db, A.owner, m.id, { entry_cost: 31000 });
+      check("corrige o custo para 31.000", c.ok && c.data.cost_total === 31000 && c.data.entry?.cost === 31000, c);
+      const movs = await movimentos(m.emporio_product_id);
+      check("uma só movimentação viva", movs.length === 2 && movs.filter((x: Dado) => !x.canceled_at).length === 1, movs);
+      const e = await M.editarMaquinaAction(A.db, A.owner, m.id, { model: "290", year: null, stage: "disponivel", price: 45000 });
+      check("refaz o nome", e.data?.name === `Trator MF 290 (${m.code})`, e);
+      check("muda situação e preço sem mexer no custo", e.data?.stage === "disponivel" && e.data.price === 45000 && e.data.cost_total === 31000, e);
+      const compraDela = ((await novaMaquina(A, { entry_mode: "purchase", purchase: compra(A) })) as Dado).data;
+      const x = await M.editarMaquinaAction(A.db, A.owner, compraDela.id, { entry_cost: 1 });
+      check("custo de compra não se corrige pela ficha", !x.ok && x.field === "entry_cost", x);
+    });
+
+    await rodar("11. Papéis", async () => {
+      const semChave = (await novaMaquina(A, {}, A.vendSemChave)) as Dado;
+      check("vendedor sem a chave: 403", recusa(semChave, "FORBIDDEN", undefined, 403), semChave);
+      const comPreco = (await novaMaquina(A, { price: 1000 }, A.vendComChave)) as Dado;
+      check("vendedor com a chave e preço: recusa em price", !comPreco.ok && comPreco.field === "price" && comPreco.status === 403, comPreco);
+      const semPreco = (await novaMaquina(A, {}, A.vendComChave)) as Dado;
+      check("vendedor com a chave cadastra sem preço", semPreco.ok, semPreco);
+      const edita = await M.editarMaquinaAction(A.db, A.vendComChave, semPreco.data.id, { price: 10 });
+      check("nem na edição ele põe preço", !edita.ok && edita.field === "price", edita);
+      const outra = (await novaMaquina(A, { establishment_id: A.L2 }, A.vendComChave)) as Dado;
+      check("loja fora do alcance: 404", recusa(outra, "NOT_FOUND", "establishment_id", 404), outra);
+      const gestor = (await novaMaquina(A, { price: 1000 }, A.gestor)) as Dado;
+      check("gestor cadastra com preço", gestor.ok && gestor.data.price === 1000, gestor);
+    });
+
+    await rodar("12. Lista e resumo", async () => {
+      const tudo = await M.listarMaquinasAction(A.db, A.owner, {});
+      const soma = (tudo.data?.machines ?? []).reduce((s: number, m: Dado) => s + m.cost_total, 0);
+      check("resumo conta e soma as não vendidas", tudo.ok && tudo.data.summary.count === tudo.data.machines.length && Math.abs(tudo.data.summary.capital - soma) < 0.005, tudo.data?.summary);
+      const disp = await M.listarMaquinasAction(A.db, A.owner, { stage: "disponivel" });
+      check("filtro por situação", disp.ok && disp.data.machines.length > 0 && disp.data.machines.every((m: Dado) => m.stage === "disponivel") && disp.data.summary.count === tudo.data.summary.count, disp);
+      const vend = await M.listarMaquinasAction(A.db, A.owner, { stage: "vendida" });
+      check("nenhuma vendida", vend.ok && vend.data.machines.length === 0, vend);
+      const l2 = await M.listarMaquinasAction(A.db, A.owner, { establishment_id: A.L2 });
+      check("filtro por loja", l2.ok && l2.data.machines.every((m: Dado) => m.establishment_id === A.L2), l2);
+    });
+
+    await rodar("13. Arquivar", async () => {
+      const com = ((await novaMaquina(A)) as Dado).data;
+      const r = await M.arquivarMaquinaAction(A.db, A.owner, com.id);
+      check("com entrada: recusa", !r.ok && r.status === 409, r);
+      const pend = await aguardando();
+      await comprar(pend.emporio_product_id, { received: false });
+      const rp = await M.arquivarMaquinaAction(A.db, A.owner, pend.id);
+      check("com compra pendente: recusa", !rp.ok && rp.status === 409, rp);
+      const sem = await aguardando();
+      // A linha de custo nasce à mão: lançar custo é de outra action.
+      const linha = await createLinkedEntry(A.db, {
+        entry_type: "expense", category: "Oficina", amount: 10, related_module: "emporio", related_id: sem.id, occurred_at: HOJE, status: "pending",
+      });
+      const custo = await A.db.emporioUsedMachineCost.create({
+        data: scoped({ machine_id: sem.id, kind: "servico", description: "Solda", occurred_at: HOJE, financial_entry_id: linha.id }),
+      });
+      const rc = await M.arquivarMaquinaAction(A.db, A.owner, sem.id);
+      check("com custo ativo: recusa", !rc.ok && rc.status === 409, rc);
+      await A.db.emporioUsedMachineCost.update({ where: { id: custo.id }, data: { canceled_at: new Date() } });
+      const ok = await M.arquivarMaquinaAction(A.db, A.owner, sem.id);
+      check("sem entrada nem custo: arquiva", ok.ok && !!ok.data.archived_at, ok);
+      const ep = await P.emporioProduct.findUnique({ where: { id: sem.emporio_product_id } });
+      check("arquiva o produto junto", !!ep?.archived_at, ep);
+      const lista = await M.listarMaquinasAction(A.db, A.owner, {});
+      check("some da lista", lista.data.machines.every((m: Dado) => m.id !== sem.id));
+    });
+
+    await rodar("14. Isolamento", async () => {
+      const m = ((await novaMaquina(A)) as Dado).data;
+      const ler = await M.lerMaquinaAction(B.db, B.owner, m.id);
+      check("B não lê", recusa(ler, "NOT_FOUND", undefined, 404), ler);
+      const ed = await M.editarMaquinaAction(B.db, B.owner, m.id, { brand: "X" });
+      check("B não edita", recusa(ed, "NOT_FOUND", undefined, 404), ed);
+      const arq = await M.arquivarMaquinaAction(B.db, B.owner, m.id);
+      check("B não arquiva", recusa(arq, "NOT_FOUND", undefined, 404), arq);
+      const lista = await M.listarMaquinasAction(B.db, B.owner, {});
+      check("a lista de B vem vazia", lista.ok && lista.data.machines.length === 0, lista);
+      const na = (await novaMaquina(B, { establishment_id: A.L1 })) as Dado;
+      check("B não cadastra na loja de A", recusa(na, "NOT_FOUND", "establishment_id"), na);
+    });
+  } finally {
+    for (const id of ids.reverse()) await limparMundo(id);
+    await prisma.$disconnect();
+  }
+
+  console.log(falhas === 0 ? "\n✅ M246: cadastro e entradas das máquinas usadas passou." : `\n❌ M246: ${falhas} afirmação(ões) falharam.`);
+  process.exit(falhas === 0 ? 0 : 1);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
