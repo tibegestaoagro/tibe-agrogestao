@@ -11,7 +11,7 @@ import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransac
 import { empresaDaLoja, empresaDoTitulo, guardaDoPeriodo, semEfeitoNoPeriodo, type EfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { NOTA_ARQUIVADA, NOTA_VOLTOU_DO_ARQUIVO, NAO_ARQUIVADA, juntarNota, motivoDoArquivamento } from "@/lib/emporio/arquivo-de-conta";
 import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
-import { recusaDeContaEmMaquinaVendida } from "@/lib/emporio/maquina";
+import { recusaDeContaEmMaquinaVendida, recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { criarEntradaAReceber, lerDevedor } from "@/lib/actions/emporio-receber";
@@ -295,6 +295,11 @@ async function validarRegra(db: TenantPrismaClient, raw: Record<string, unknown>
     if (!e || e.archived_at) {
       return fail("VALIDATION_ERROR", "Escolha um produto de embalagem ativo.", 422, "packaging_emporio_product_id");
     }
+    const maquina = await recusaSeMaquina(db as unknown as Prisma.TransactionClient, [embalagemId], () => ({
+      ...recusaUseAFicha(),
+      field: "packaging_emporio_product_id",
+    }));
+    if (maquina) return maquina;
   } else if (embalagemId) {
     return fail("VALIDATION_ERROR", "Só a regra de embalagem escolhe produto de embalagem.", 422, "packaging_emporio_product_id");
   }

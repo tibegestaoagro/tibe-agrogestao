@@ -1,3 +1,4 @@
+import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
@@ -77,7 +78,7 @@ export default async function TransferenciasPage({
       : Promise.resolve([]),
     podeEnviar
       ? db.emporioProduct.findMany({
-          where: { archived_at: null },
+          where: { ...NAO_E_MAQUINA, archived_at: null },
           select: {
             id: true,
             base_unit: true,

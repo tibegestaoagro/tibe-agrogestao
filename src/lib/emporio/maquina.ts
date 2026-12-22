@@ -34,7 +34,8 @@ const INCLUDE_FICHA = {
       product: {
         include: {
           movements: {
-            where: { movement_type: { in: ["compra", "implantacao"] }, canceled_at: null },
+            // Só de loja: uma compra da fazenda no mesmo Product não é a entrada da máquina.
+            where: { movement_type: { in: ["compra", "implantacao"] }, canceled_at: null, establishment_id: { not: null } },
             orderBy: { created_at: "asc" },
           },
         },

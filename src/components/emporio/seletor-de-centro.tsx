@@ -16,7 +16,7 @@ export type AriaDoCampo = {
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-type Opcao = { id: string; code: number; code_label: string | null; name: string; caminho: string; pais: string };
+type Opcao = { id: string; code: number; code_label: string | null; name: string; caminho: string; pais: string; soPelaFicha: boolean };
 
 /** As folhas ativas do tipo, cada uma com o caminho "Despesas > Pessoal > Salários". */
 function opcoesDaArvore(centros: CentroView[], tipo: "despesa" | "receita"): Opcao[] {
@@ -42,6 +42,7 @@ function opcoesDaArvore(centros: CentroView[], tipo: "despesa" | "receita"): Opc
         name: c.name,
         caminho: nomes.join(" > "),
         pais: nomes.slice(0, -1).join(" > "),
+        soPelaFicha: c.system_key === "estoque_maquinas_usadas",
       };
     });
 }
@@ -101,8 +102,10 @@ export function SeletorDeCentro({
   const escolhida = opcoes.find((o) => o.id === value) ?? null;
   const visiveis = useMemo(() => {
     const t = semAcento(termo.trim());
-    if (!t) return opcoes;
-    return opcoes.filter((o) => semAcento(`${o.code} ${o.code_label ?? ""} ${o.name} ${o.caminho}`).includes(t));
+    // O estoque de máquinas só recebe lançamento pela ficha: não se oferece, mas o que já está nele mostra o nome.
+    const oferecidas = opcoes.filter((o) => !o.soPelaFicha);
+    if (!t) return oferecidas;
+    return oferecidas.filter((o) => semAcento(`${o.code} ${o.code_label ?? ""} ${o.name} ${o.caminho}`).includes(t));
   }, [opcoes, termo]);
 
   function escolher(novo: string) {
@@ -221,7 +224,7 @@ export function SeletorDeCentro({
             ))}
             {visiveis.length === 0 && (
               <li role="presentation" className="px-3 py-2 text-sm text-texto-secundario">
-                {opcoes.length === 0
+                {opcoes.every((o) => o.soPelaFicha)
                   ? "Nenhum subcentro aceita lançamento deste tipo. Crie um em Centros de custo."
                   : "Nenhum subcentro com esse código ou nome."}
               </li>

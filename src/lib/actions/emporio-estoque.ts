@@ -2,7 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { delegates } from "@/lib/prisma-delegates";
 import { runSerializableTenantTransaction } from "@/lib/financial";
-import { recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
+import { NAO_E_MAQUINA, recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { exigir, recusarCaixa } from "@/lib/emporio/papel";
@@ -252,8 +252,8 @@ export function tamanhosFechados(p: Pick<ProdutoRow, "presentations">): TamanhoF
 }
 
 /**
- * Monta as linhas de saldo de cada loja para os produtos pedidos (todos, se não
- * houver filtro). Produto arquivado só aparece com saldo diferente de zero, ou
+ * Monta as linhas de saldo de cada loja para os produtos pedidos (todos menos as
+ * máquinas usadas, se não houver filtro). Produto arquivado só aparece com saldo diferente de zero, ou
  * quando foi pedido pelo id.
  */
 export async function montarLinhasDeEstoque(
@@ -262,7 +262,7 @@ export async function montarLinhasDeEstoque(
   opts: { emporio_product_id?: string } = {},
 ): Promise<StockLine[]> {
   const produtos: ProdutoRow[] = await c.emporioProduct.findMany({
-    where: opts.emporio_product_id ? { id: opts.emporio_product_id } : {},
+    where: opts.emporio_product_id ? { id: opts.emporio_product_id } : NAO_E_MAQUINA,
     include: INCLUDE_PRODUTO,
   });
   if (produtos.length === 0 || lojas.length === 0) return [];

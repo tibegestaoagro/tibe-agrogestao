@@ -6,6 +6,7 @@ import { normalizarTermo } from "@/lib/actions/whatsapp-handlers/shared";
 import { createProduct } from "@/lib/actions/products";
 import { createProductNegotiation } from "@/lib/actions/product-negotiations";
 import { criarCompraAction } from "@/lib/actions/emporio-compras";
+import { recusaUseAFicha } from "@/lib/emporio/maquina";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import type { ShoppingItemStatus, ShoppingPriority, ShoppingPurpose } from "@/generated/prisma/enums";
 
@@ -228,6 +229,16 @@ function descrever(item: { description: string; quantity: unknown; unit: string 
   return `${descreverQuantidade(quantidade, item.unit)} de ${item.description}`;
 }
 
+/** A máquina usada entra e sai só pela ficha dela: a lista não a anota nem a compra. */
+async function recusaProdutoDeMaquina(db: TenantPrismaClient, productId: string | null | undefined) {
+  if (!productId) return null;
+  const maquina = await db.emporioUsedMachine.findFirst({
+    where: { emporio_product: { product_id: productId } },
+    select: { id: true },
+  });
+  return maquina ? { ...recusaUseAFicha(), field: "product_id" } : null;
+}
+
 /**
  * Anota um item (§4).
  *
@@ -255,6 +266,9 @@ export async function criarItemAction(
   if (vinculoRuim) {
     return fail(vinculoRuim.code, vinculoRuim.message, 404, vinculoRuim.field);
   }
+
+  const maquina = await recusaProdutoDeMaquina(db, input.product_id);
+  if (maquina) return maquina;
 
   if (input.establishment_id) {
     if (input.property_id) {
@@ -372,6 +386,9 @@ export async function atualizarItemAction(
   if (vinculoRuim) {
     return fail(vinculoRuim.code, vinculoRuim.message, 404, vinculoRuim.field);
   }
+
+  const maquina = await recusaProdutoDeMaquina(db, input.product_id);
+  if (maquina) return maquina;
 
   const atualizado = await db.shoppingItem.update({
     where: { id },
@@ -523,6 +540,10 @@ export async function registrarCompraDoItemAction(
   if (!(input.amount > 0)) {
     return fail("VALIDATION_ERROR", "Informe quanto você pagou", 422, "amount");
   }
+
+  // Vale para os dois caminhos, fazenda e loja. O item pode já trazer o produto.
+  const maquina = await recusaProdutoDeMaquina(db, input.product_id ?? item.product_id);
+  if (maquina) return maquina;
 
   const establishment_id = input.establishment_id ?? item.establishment_id;
   if (establishment_id) {

@@ -15,7 +15,7 @@ import { empresaDaLoja, guardaDoPeriodo, semEfeitoNoPeriodo } from "@/lib/empori
 import { momentoDaEntrada } from "@/lib/emporio/datas";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { ehInstanteFuturo, recusaDeSaldoNegativo, temBaixaViva } from "@/lib/emporio/baixas";
-import { lerMaquinas, recusaDeEntrada } from "@/lib/emporio/maquina";
+import { lerMaquinas, NAO_E_MAQUINA, recusaDeEntrada } from "@/lib/emporio/maquina";
 
 /**
  * Meu Empório, F2a: compras (Módulo 39, Q38, Q39, Q61 a Q63, Q70).
@@ -271,7 +271,7 @@ export async function lerSaldosParaCompraAction(
     select: { id: true },
   });
   const produtos = await db.emporioProduct.findMany({
-    where: { archived_at: null },
+    where: { ...NAO_E_MAQUINA, archived_at: null },
     select: { id: true, product_id: true },
   });
   const custos = await lerCustosDasLojas(

@@ -1,3 +1,4 @@
+import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
@@ -138,6 +139,7 @@ export default async function FinanceiroPagarPage({
     const [regrasRes, produtosDb] = await Promise.all([
       listarRegrasVariaveisAction(db, user, { establishment_id: loja || undefined }),
       db.emporioProduct.findMany({
+        where: NAO_E_MAQUINA,
         select: {
           id: true,
           archived_at: true,
@@ -212,8 +214,10 @@ export default async function FinanceiroPagarPage({
   // O filtro lista os subcentros de despesa (folhas), com o caminho; um id que não existe mais some do filtro.
   const arvore = arvoreRes.ok ? arvoreRes.data : [];
   const nomeDoCentro = new Map(arvore.map((c) => [c.id, c]));
+  // O estoque de máquinas só recebe lançamento pela ficha: só aparece no filtro se já for o filtro da URL.
   const centrosDoFiltro = arvore
     .filter((c) => c.type === "despesa" && c.is_leaf && c.parent_id !== null)
+    .filter((c) => c.system_key !== "estoque_maquinas_usadas" || c.id === centroDaUrl)
     .map((c) => {
       const nomes: string[] = [];
       for (let a: typeof c | undefined = c, i = 0; a && i < 20; i += 1) {

@@ -1,3 +1,4 @@
+import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { decToNum } from "@/lib/serialize";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
@@ -44,7 +45,7 @@ export async function itensDeEtiqueta(
     where: {
       archived_at: null,
       purchase_only: false,
-      emporio_product: { archived_at: null, is_supply: false },
+      emporio_product: { ...NAO_E_MAQUINA, archived_at: null, is_supply: false },
       ...(ids ? { id: { in: ids } } : {}),
     },
     select: {

@@ -1,6 +1,6 @@
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { delegates } from "@/lib/prisma-delegates";
-import { recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
+import { NAO_E_MAQUINA, recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { alcanceDeLeitura, exigir, lojasDoPapel, papelDoEmporio, pode, recusaDe, recusarCaixa } from "@/lib/emporio/papel";
@@ -769,6 +769,7 @@ export async function listarProdutosEmporioAction(
   }
   const linhas = await db.emporioProduct.findMany({
     where: {
+      ...NAO_E_MAQUINA,
       ...(opts.incluir_arquivados ? {} : { archived_at: null }),
       ...(opts.species ? { species: { has: opts.species } } : {}),
     },

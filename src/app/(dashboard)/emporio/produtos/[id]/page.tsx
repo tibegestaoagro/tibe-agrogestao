@@ -1,3 +1,4 @@
+import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
@@ -68,6 +69,9 @@ export default async function ProdutoEmporioPage({
   const podeEscrever = pode(papel, "chave:cadastrar_produto");
   const ehConta = pode(papel, "conta");
   const ehGestor = pode(papel, "gestor_da_loja");
+  // A máquina usada não tem página de produto: tudo dela é na ficha.
+  const ficha = await db.emporioUsedMachine.findFirst({ where: { emporio_product_id: id }, select: { id: true } });
+  if (ficha) redirect(`/emporio/maquinas-usadas/${ficha.id}`);
   const res = await lerProdutoEmporioAction(db, user, id);
   if (!res.ok) notFound();
   const p = res.data;
@@ -129,7 +133,7 @@ export default async function ProdutoEmporioPage({
   const candidatos = ehConta
     ? (
         await db.emporioProduct.findMany({
-          where: { archived_at: null, id: { not: id } },
+          where: { ...NAO_E_MAQUINA, archived_at: null, id: { not: id } },
           select: { id: true, base_unit: true, product: { select: { name: true } } },
         })
       )

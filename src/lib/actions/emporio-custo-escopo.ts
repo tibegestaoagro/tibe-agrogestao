@@ -1,3 +1,4 @@
+import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { delegates } from "@/lib/prisma-delegates";
@@ -48,7 +49,7 @@ export async function lerEscopoDoCustoAction(db: TenantPrismaClient, ator: Ator)
       : [];
     const produtos = comMovimento.length
       ? await tx.emporioProduct.findMany({
-          where: { product_id: { in: comMovimento.map((m) => m.product_id) } },
+          where: { ...NAO_E_MAQUINA, product_id: { in: comMovimento.map((m) => m.product_id) } },
           select: { id: true, product_id: true, base_unit: true, product: { select: { name: true } } },
         })
       : [];

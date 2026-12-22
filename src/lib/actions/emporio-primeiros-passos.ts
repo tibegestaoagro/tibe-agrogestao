@@ -4,6 +4,7 @@ import { exigir, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { lojasSemGestor } from "@/lib/actions/emporio-equipe";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
+import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
 import { contarFormasLigadasDaLoja } from "@/lib/actions/emporio-formas-pagamento";
 
 /**
@@ -73,9 +74,17 @@ export async function primeirosPassosAction(
   const establishments: PrimeirosPassosLojaView[] = [];
   for (const loja of lojas) {
     const [precos, implantacoes, saldo, cartaoVendido, regras, fixas, limites] = await Promise.all([
-      db.presentationPrice.count({ where: { establishment_id: loja.id, price: { not: null } } }),
+      db.presentationPrice.count({
+        where: { establishment_id: loja.id, price: { not: null }, presentation: { emporio_product: NAO_E_MAQUINA } },
+      }),
       db.stockMovement.findMany({
-        where: { establishment_id: loja.id, movement_type: "implantacao", canceled_at: null },
+        where: {
+          establishment_id: loja.id,
+          movement_type: "implantacao",
+          canceled_at: null,
+          // A máquina "que já era nossa" também entra por implantação, e não é o estoque inicial da loja.
+          NOT: { product: { emporio: { is: { used_machine: { isNot: null } } } } },
+        },
         select: { product_id: true, unit_cost: true },
       }),
       db.cashMovement.count({ where: { establishment_id: loja.id, origin: "implantacao" } }),

@@ -1292,6 +1292,11 @@ export async function lancarNotaAction(
         await tx.emporioReceivedInvoiceEntry.createMany({ data: ids.map((financial_entry_id) => scoped({ invoice_id: nota.id, financial_entry_id })) });
       }
 
+      const maquinas = new Set(
+        (await tx.emporioUsedMachine.findMany({ where: { emporio_product_id: { in: idsDeProduto } }, select: { emporio_product_id: true } })).map(
+          (m) => m.emporio_product_id,
+        ),
+      );
       for (const item of nota.items) {
         const e = escolhidos.get(item.item_number)!;
         const despesa = e.destination === "despesa";
@@ -1302,6 +1307,8 @@ export async function lancarNotaAction(
           cost_center_id: despesa ? centroDaDespesa : null,
         };
         await tx.emporioReceivedInvoiceItem.updateMany({ where: { invoice_id: nota.id, item_number: item.item_number }, data: dados });
+        // Cada máquina usada é peça única: aprendida, a nota seguinte sugeriria uma que já entrou.
+        if (dados.emporio_product_id && maquinas.has(dados.emporio_product_id)) continue;
         // O vínculo do fornecedor guarda a última escolha do código dele.
         const vinculo = await tx.emporioSupplierItemLink.findFirst({ where: { supplier_id: nota.supplier_id, supplier_code: item.supplier_code }, select: { id: true } });
         if (vinculo) {

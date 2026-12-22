@@ -1,3 +1,4 @@
+import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
@@ -79,23 +80,37 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
     if ((await getBillingAccess(user.tenant_id)) === "full") {
       await ensureProductCategories(db);
     }
-    const [{ lojas: visiveis }, daEmpresa, produtos, categorias] = await Promise.all([
+    const [{ lojas: visiveis }, daEmpresa, categorias] = await Promise.all([
       lerLojaDoTopo(db, user),
       db.establishment.findMany({ where: { company_id: n.company.id, archived_at: null }, select: { id: true } }),
-      db.emporioProduct.findMany({
-        where: { archived_at: null },
-        select: {
-          id: true,
-          base_unit: true,
-          product: { select: { name: true } },
-          presentations: { where: { archived_at: null }, select: { id: true, name: true, base_qty: true }, orderBy: { name: "asc" } },
-        },
-      }),
       listProductCategories(db),
     ]);
     const ids = new Set(daEmpresa.map((l) => l.id));
+    const lojas = visiveis.filter((l) => ids.has(l.id));
+    // Máquina usada só entra aqui para receber a entrada dela: sem entrada viva e da loja da nota.
+    const lojaDaNota = lojas.filter((l) => l.id === n.suggested_establishment_id);
+    const lojasDaMaquina = (lojaDaNota.length > 0 ? lojaDaNota : lojas).map((l) => l.id);
+    const produtos = await db.emporioProduct.findMany({
+      where: {
+        archived_at: null,
+        OR: [
+          NAO_E_MAQUINA,
+          {
+            used_machine: { is: { establishment_id: { in: lojasDaMaquina } } },
+            product: { movements: { none: { movement_type: { in: ["compra", "implantacao"] }, canceled_at: null, establishment_id: { not: null } } } },
+            purchase_items: { none: { purchase: { canceled_at: null } } },
+          },
+        ],
+      },
+      select: {
+        id: true,
+        base_unit: true,
+        product: { select: { name: true } },
+        presentations: { where: { archived_at: null }, select: { id: true, name: true, base_qty: true }, orderBy: { name: "asc" } },
+      },
+    });
     painel = {
-      lojas: visiveis.filter((l) => ids.has(l.id)),
+      lojas,
       produtos: produtos
         .map((p) => ({
           id: p.id,
