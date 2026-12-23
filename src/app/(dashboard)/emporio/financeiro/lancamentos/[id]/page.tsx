@@ -100,14 +100,14 @@ export default async function LancamentoPage({
   const valorDoLancamento = decToNum(e.amount) ?? 0;
   const pago = pagoLiquido(baixas);
   const situacao = situacaoDoTitulo(valorDoLancamento, pago);
-  // Só a baixa que mexeu em caixa (pagamento de despesa ou recebimento de fiado) se estorna por aqui.
+  // Só a baixa que mexeu em caixa (pagamento de despesa ou de compra, recebimento de fiado) se estorna por aqui.
   const comDinheiro = new Set(
     baixas.length
       ? (
           await db.cashMovement.findMany({
             where: {
               financial_payment_id: { in: baixas.map((b) => b.id) },
-              origin: { in: ["pagamento_despesa", "recebimento_fiado"] },
+              origin: { in: ["pagamento_despesa", "pagamento_compra", "recebimento_fiado"] },
             },
             select: { financial_payment_id: true },
           })

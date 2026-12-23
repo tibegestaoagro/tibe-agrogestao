@@ -9,6 +9,7 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
+import { DinheiroQueVolta, useVoltas } from "./dinheiro-que-volta";
 
 /** Receber a compra pendente: sem formulário, a recusa vai para o aviso. */
 export function ReceberCompraBotao({ compraId }: { compraId: string }) {
@@ -36,8 +37,8 @@ export function ReceberCompraBotao({ compraId }: { compraId: string }) {
 const ORDEM = ["reason"] as const;
 
 /**
- * Cancelar a compra (OWNER e ADMIN, o servidor confere). Pagamento já feito
- * (409 `PURCHASE_HAS_PAYMENT`) não pertence a campo: vai para o aviso.
+ * Cancelar a compra. O que foi pago no próprio lançamento volta junto (Q555); o pago depois, pelo A pagar, recusa com
+ * 409 `PURCHASE_HAS_PAYMENT`, que não pertence a campo: vai para o aviso.
  */
 export function CancelarCompraForm({ compraId }: { compraId: string }) {
   const router = useRouter();
@@ -46,6 +47,7 @@ export function CancelarCompraForm({ compraId }: { compraId: string }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const voltas = useVoltas(`/api/v1/emporio/purchases/${compraId}/undo-preview`);
 
   async function submit() {
     if (!motivo.trim()) {
@@ -56,7 +58,10 @@ export function CancelarCompraForm({ compraId }: { compraId: string }) {
 
     err.limparTudo();
     setLoading(true);
-    const res = await apiPost(`/api/v1/emporio/purchases/${compraId}/cancel`, { reason: motivo.trim() });
+    const res = await apiPost(`/api/v1/emporio/purchases/${compraId}/cancel`, {
+      reason: motivo.trim(),
+      refund_total: voltas.previa?.refund_total,
+    });
     setLoading(false);
     if (!res.ok) {
       if (res.code === "PURCHASE_HAS_PAYMENT") {
@@ -65,9 +70,10 @@ export function CancelarCompraForm({ compraId }: { compraId: string }) {
         return;
       }
       err.doServidor(res);
+      if (res.code === "REFUND_CHANGED") void voltas.carregar();
       return;
     }
-    aviso.sucesso("Compra cancelada.");
+    aviso.sucesso(voltas.previa?.refund_total ? "Compra cancelada e dinheiro devolvido." : "Compra cancelada.");
     setOpen(false);
     setMotivo("");
     router.refresh();
@@ -85,15 +91,19 @@ export function CancelarCompraForm({ compraId }: { compraId: string }) {
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (!o) err.limparTudo();
+        if (o) void voltas.carregar();
+        else err.limparTudo();
       }}
       onSubmit={submit}
       submitLabel="Cancelar compra"
-      pending={loading}
+      submitPendingLabel={loading ? "Cancelando..." : "Cancelar compra"}
+      // Só confirma com a prévia na tela: o total dela vai junto (Q557).
+      pending={loading || !voltas.previa}
       error={err.global}
       focarCampoId={err.focarCampoId}
       tentativa={err.tentativa}
     >
+      <DinheiroQueVolta {...voltas} />
       <Field label="Motivo" required id={err.idDe("reason")} error={err.erros.reason}>
         {({ id, ...aria }) => (
           <Input

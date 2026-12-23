@@ -9,6 +9,7 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPost } from "@/lib/client-api";
+import { DinheiroQueVolta, useVoltas } from "../../../_components/dinheiro-que-volta";
 
 const ORDEM = ["reason"] as const;
 
@@ -23,6 +24,7 @@ export function CorrigirLancamentoForm({ notaId }: { notaId: string }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const voltas = useVoltas(`/api/v1/emporio/received-invoices/${notaId}/undo-preview`);
 
   async function submit() {
     if (!motivo.trim()) {
@@ -32,13 +34,21 @@ export function CorrigirLancamentoForm({ notaId }: { notaId: string }) {
     }
     err.limparTudo();
     setLoading(true);
-    const res = await apiPost(`/api/v1/emporio/received-invoices/${notaId}/undo-launch`, { reason: motivo.trim() });
+    const res = await apiPost(`/api/v1/emporio/received-invoices/${notaId}/undo-launch`, {
+      reason: motivo.trim(),
+      refund_total: voltas.previa?.refund_total,
+    });
     setLoading(false);
     if (!res.ok) {
       err.doServidor(res);
+      if (res.code === "REFUND_CHANGED") void voltas.carregar();
       return;
     }
-    aviso.sucesso("Lançamento desfeito. A nota está pendente: confira e lance de novo.");
+    aviso.sucesso(
+      voltas.previa?.refund_total
+        ? "Lançamento desfeito e dinheiro devolvido. A nota está pendente: confira e lance de novo."
+        : "Lançamento desfeito. A nota está pendente: confira e lance de novo.",
+    );
     setOpen(false);
     setMotivo("");
     router.refresh();
@@ -56,16 +66,19 @@ export function CorrigirLancamentoForm({ notaId }: { notaId: string }) {
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (!o) err.limparTudo();
+        if (o) void voltas.carregar();
+        else err.limparTudo();
       }}
       onSubmit={submit}
       submitLabel="Desfazer e corrigir"
-      submitPendingLabel="Desfazendo..."
-      pending={loading}
+      submitPendingLabel={loading ? "Desfazendo..." : "Desfazer e corrigir"}
+      // Só confirma com a prévia na tela: o total dela vai junto (Q557).
+      pending={loading || !voltas.previa}
       error={err.global}
       focarCampoId={err.focarCampoId}
       tentativa={err.tentativa}
     >
+      <DinheiroQueVolta {...voltas} />
       <Field label="Motivo" required id={err.idDe("reason")} error={err.erros.reason}>
         {({ id, ...aria }) => (
           <Input
