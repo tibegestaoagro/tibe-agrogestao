@@ -4,6 +4,7 @@ import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { hojeEmBrasilia, dataBr } from "@/lib/emporio/datas";
+import { emOrdem } from "@/lib/emporio/periodo";
 import { listarContasAction } from "@/lib/actions/emporio-caixa";
 import {
   listarImportacoesAction,
@@ -75,8 +76,8 @@ export default async function ConciliacaoPage({
   }
 
   // Sem período, vale tudo: o servidor aceita `de` e `ate` ausentes.
-  const de = ehData(q.de) ? q.de : "";
-  const ate = ehData(q.ate) ? q.ate : "";
+  const { de, ate } =
+    ehData(q.de) && ehData(q.ate) ? emOrdem(q.de, q.ate) : { de: ehData(q.de) ? q.de : "", ate: ehData(q.ate) ? q.ate : "" };
   const hoje = hojeEmBrasilia();
   const situacao: "aberta" | "casada" | "ignorada" = q.situacao === "casada" || q.situacao === "ignorada" ? q.situacao : "aberta";
   const [sugestoes, importacoes, saldos] = await Promise.all([

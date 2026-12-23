@@ -1,6 +1,7 @@
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { listarEstabelecimentosAction, type Ator } from "@/lib/actions/emporio-catalogo";
 import { lerResumoHojeAction } from "@/lib/actions/emporio-financeiro";
+import { emOrdem } from "@/lib/emporio/periodo";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PosicoesTabela } from "./financeiro-extrato";
 import { JuntarLugaresForm } from "./financeiro-extrato-consolidado";
@@ -15,6 +16,7 @@ export const ehData = (s: string | undefined): s is string =>
 
 /** O período da URL (`de` e `ate`, os últimos 30 dias até hoje quando faltam): o mesmo para o extrato e para a lista de transferências. */
 export function periodoDaUrl(q: { de?: string; ate?: string }, hoje: string): { de: string; ate: string } {
+  if (ehData(q.de) && ehData(q.ate)) return emOrdem(q.de, q.ate);
   const ate = ehData(q.ate) ? q.ate : hoje;
   const de = ehData(q.de) ? q.de : new Date(Date.parse(`${ate}T00:00:00Z`) - 29 * DIA_MS).toISOString().slice(0, 10);
   return { de, ate };

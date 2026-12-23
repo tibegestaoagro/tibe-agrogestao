@@ -5,6 +5,7 @@ import { resumoDoAPagarAction } from "@/lib/actions/emporio-despesas";
 import { ehDataCalendario, somarDiasCalendario } from "@/lib/dia-calendario";
 import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { emOrdem } from "@/lib/emporio/periodo";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PagosLista } from "../../_components/pagos-lista";
 import { PeriodoFiltro, enderecoComPeriodo } from "../../_components/periodo-filtro";
@@ -13,7 +14,7 @@ const DIAS_PADRAO = 90;
 
 /** O período da ficha: `de` e `ate` válidos da URL, senão os últimos 90 dias (só esta seção abre assim). */
 export function periodoDaFicha(de: string | undefined, ate: string | undefined, hoje: string): { de: string; ate: string } {
-  if (ehDataCalendario(de) && ehDataCalendario(ate) && de <= ate) return { de, ate };
+  if (ehDataCalendario(de) && ehDataCalendario(ate)) return emOrdem(de, ate);
   return { de: somarDiasCalendario(hoje, -DIAS_PADRAO), ate: hoje };
 }
 

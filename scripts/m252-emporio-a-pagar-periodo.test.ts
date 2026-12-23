@@ -103,8 +103,10 @@ async function main() {
 
     console.log("1. o período da URL");
     check("sem de e ate: sem período (Todas)", L.periodoDasContas({}) === null);
-    check("só um dos dois, inválido ou invertido: sem período",
-      L.periodoDasContas({ de: mes.de }) === null && L.periodoDasContas({ de: "2026-02-30", ate: mes.ate }) === null && L.periodoDasContas({ de: mes.ate, ate: mes.de }) === null);
+    check("só um dos dois ou inválido: sem período",
+      L.periodoDasContas({ de: mes.de }) === null && L.periodoDasContas({ de: "2026-02-30", ate: mes.ate }) === null);
+    const invertido = L.periodoDasContas({ de: mes.ate, ate: mes.de });
+    check("invertido: as duas em ordem (Q568)", invertido?.de === mes.de && invertido.ate === mes.ate, j(invertido));
     const periodo = L.periodoDasContas({ de: mes.de, ate: mes.ate });
     check("os dois válidos: o período", periodo?.de === mes.de && periodo.ate === mes.ate, j(periodo));
 

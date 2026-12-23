@@ -3,6 +3,7 @@ import type { LinhaDoTitulo } from "@/lib/emporio/titulos-a-receber";
 import { rotuloComNumero } from "@/lib/emporio/centros";
 import { dataCalendario, ehDataCalendario } from "@/lib/dia-calendario";
 import { normalizar } from "@/lib/emporio/dinheiro-telas";
+import { emOrdem } from "@/lib/emporio/periodo";
 
 /**
  * Q525 e Q526: as contas do A pagar e do A receber em blocos por loja, com subtotal, e as linhas da folha impressa.
@@ -20,7 +21,7 @@ export const LIMITE_PADRAO_DE_CONTAS_A_PAGAR = 200;
  */
 export function periodoDasContas(sp: { de?: string; ate?: string }): { de: string; ate: string } | null {
   const { de, ate } = sp;
-  return ehDataCalendario(de) && ehDataCalendario(ate) && de <= ate ? { de, ate } : null;
+  return ehDataCalendario(de) && ehDataCalendario(ate) ? emOrdem(de, ate) : null;
 }
 
 /** O `de` e o `ate` de `listarContasAPagarAction` para o período: os dois dias inteiros, inclusivos (`due_date` é lido em UTC). */

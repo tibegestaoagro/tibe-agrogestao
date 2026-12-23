@@ -29,10 +29,18 @@ function esteMes(hoje: Date): Periodo {
   return { de: iso(new Date(Date.UTC(ano, mes, 1))), ate: iso(new Date(Date.UTC(ano, mes + 1, 0))) };
 }
 
-/** `de` e `ate` da URL; ausente, inválido ou `de > ate` vira Este mês. */
+/** Os dois dias do menor para o maior (Q568): datas invertidas valem o período que a pessoa quis. */
+export function emOrdem(de: string, ate: string): Periodo {
+  return de <= ate ? { de, ate } : { de: ate, ate: de };
+}
+
+/**
+ * `de` e `ate` da URL; um só, ausente ou inválido vira Este mês. Invertidas são postas em ordem (Q568):
+ * um endereço salvo assim mostra o período que a pessoa quis, em vez de outro sem avisar.
+ */
 export function periodoDaUrl(sp: { de?: string; ate?: string }, hoje: Date): Periodo {
   const { de, ate } = sp ?? {};
-  if (ehDataCalendario(de) && ehDataCalendario(ate) && de <= ate) return { de, ate };
+  if (ehDataCalendario(de) && ehDataCalendario(ate)) return emOrdem(de, ate);
   return esteMes(hoje);
 }
 

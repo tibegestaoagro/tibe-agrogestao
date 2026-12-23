@@ -4,7 +4,9 @@ import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
 import { listarVendasAction, lerResumoDasVendasAction } from "@/lib/actions/emporio-vendas";
-import { ehDataCalendario, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
+import { periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
+import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { periodoDaUrl } from "@/lib/emporio/periodo";
 import { ORIGENS_DA_VENDA, ROTULO_DA_ORIGEM, type OrigemDaVenda } from "@/lib/emporio/frete";
 import { formatarNumero } from "@/lib/emporio/numeracao";
 import { reaisBr } from "@/lib/numero-br";
@@ -54,11 +56,8 @@ export default async function VendasPage({
   const filtroOrigem = (ORIGENS_DA_VENDA as readonly string[]).includes(origin) ? (origin as OrigemDaVenda) : undefined;
   const filtroSituacao: "concluida" | "cancelada" | undefined = situacao === "concluida" || situacao === "cancelada" ? situacao : undefined;
 
-  // Sem os dois dias válidos e em ordem, não há período: a lista traz as vendas de qualquer data.
-  const periodo =
-    ehDataCalendario(params.de) && ehDataCalendario(params.ate) && params.de <= params.ate
-      ? { de: params.de, ate: params.ate }
-      : null;
+  // Sem `de` nem `ate`, não há período: a lista traz as vendas de qualquer data.
+  const periodo = params.de || params.ate ? periodoDaUrl({ de: params.de, ate: params.ate }, hojeEmBrasilia()) : null;
   const instantes = periodoDeDatasEmSaoPaulo(periodo?.de, periodo?.ate);
 
   const db = await getTenantDb();

@@ -7,6 +7,7 @@ import { getTenantDb } from "@/lib/tenant-context";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
 import { listarHistoricoAction, type HistoricoLinha } from "@/lib/actions/emporio-historico";
 import { ACOES_DO_HISTORICO } from "@/lib/emporio/historico";
+import { emOrdem } from "@/lib/emporio/periodo";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -83,7 +84,8 @@ function valorEmTexto(v: unknown): string {
  */
 export default async function HistoricoPage({ searchParams }: { searchParams: Promise<Params> }) {
   const user = await requireFeaturePage("emporio");
-  const p = await searchParams;
+  const url = await searchParams;
+  const p: Params = url.de && url.ate ? { ...url, ...emOrdem(url.de, url.ate) } : url;
   const db = await getTenantDb();
   if (!veAPagina(await papelDoEmporio(db, user), "/emporio/historico")) redirect("/emporio");
 

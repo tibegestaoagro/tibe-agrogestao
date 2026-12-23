@@ -26,6 +26,7 @@ export function enderecoComPeriodo(caminho: string, extras: Record<string, strin
  * Grava `de` e `ate` na URL e preserva o resto (`extras`: loja, ver, lugar...). É só link e um
  * formulário GET, então a página server relê sem JavaScript. `de` e `ate` vazios são "sem período":
  * `rotuloVazio` oferece a volta a esse estado (quando a tela tem um padrão ou aceita tudo).
+ * No "Escolher" as duas datas são obrigatórias (Q568): para ficar sem período existe o chip.
  */
 export function PeriodoFiltro({
   caminho,
@@ -84,11 +85,11 @@ export function PeriodoFiltro({
           {Object.entries(extras).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
           <div className="space-y-1">
             <Label htmlFor={idDe}>De</Label>
-            <Input id={idDe} type="date" name="de" defaultValue={de} required={!rotuloVazio} />
+            <Input id={idDe} type="date" name="de" defaultValue={de} required />
           </div>
           <div className="space-y-1">
             <Label htmlFor={idAte}>Até</Label>
-            <Input id={idAte} type="date" name="ate" defaultValue={ate} required={!rotuloVazio} />
+            <Input id={idAte} type="date" name="ate" defaultValue={ate} required />
           </div>
           <Button type="submit" variant="outline">
             Aplicar
