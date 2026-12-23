@@ -265,7 +265,18 @@ async function main() {
       payment: { kind: "a_vista", paid_from: { bank_account_id: conta.id } },
       confirmar_saldo_negativo: true,
     });
-    await recusaSemMudar("à vista (tem pagamento)", nVista, { code: "ENTRY_HAS_PAYMENTS", status: 409, contem: "Estorne o pagamento" });
+    await recusaSemMudar("à vista (tem pagamento)", nVista, { code: "PURCHASE_PAID_ON_LAUNCH", status: 409, contem: "não pode ser estornado" });
+    const nPaga = await soDespesa();
+    const contaPaga = nPaga.launch.entries[0].id;
+    const pg = (await despesas.pagarDespesasAction(db, ator, { entry_ids: [contaPaga], from: { bank_account_id: conta.id }, confirmar_saldo_negativo: true } as Dado)) as Dado;
+    if (!pg.ok) throw new Error(`pagar: ${j(pg)}`);
+    await recusaSemMudar("despesa paga depois", nPaga, { code: "ENTRY_HAS_PAYMENTS", status: 409, contem: "Estorne o pagamento" });
+    // Q550: a lista das pagas só oferece "Estornar" onde o lançamento estorna.
+    const pagas = (await despesas.resumoDoAPagarAction(db, ator, { de: "2020-01-01", ate: "2030-12-31" })) as Dado;
+    const linhaDe = (id: string) => pagas.data.paid_items.find((i: Dado) => i.entry_id === id);
+    check("a despesa paga se estorna", linhaDe(contaPaga)?.reversible === true, j(linhaDe(contaPaga)));
+    const daCompraPaga = pagas.data.paid_items.filter((i: Dado) => i.origin === "compra");
+    check("a compra paga no ato não", daCompraPaga.length > 0 && daCompraPaga.every((i: Dado) => i.reversible === false), j(daCompraPaga));
 
     const nAprov = await soDespesa();
     const pedido = await prisma.emporioPaymentRequest.create({

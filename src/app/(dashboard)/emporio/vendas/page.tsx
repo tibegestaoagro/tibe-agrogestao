@@ -62,7 +62,8 @@ export default async function VendasPage({
   const instantes = periodoDeDatasEmSaoPaulo(periodo?.de, periodo?.ate);
 
   const db = await getTenantDb();
-  const podeVender = pode(await papelDoEmporio(db, user), "vendedor_da_loja");
+  const papel = await papelDoEmporio(db, user);
+  const podeVender = pode(papel, "vendedor_da_loja");
   const padraoId = await idDoClientePadrao(db);
   const { loja } = await lerLojaDoTopo(db, user, params.loja);
   const filtro = { establishment_id: loja || undefined, status: filtroSituacao, origin: filtroOrigem, de: instantes.since, ate: instantes.until };
@@ -125,6 +126,8 @@ export default async function VendasPage({
         porPagina={porPagina}
         ordem={ordem}
       />
+
+      {papel.papel === "caixa" && <p className="text-sm text-texto-secundario">O Caixa vê só as vendas de hoje.</p>}
 
       {resumo && (
         <p className="text-sm text-texto-secundario">

@@ -2751,6 +2751,9 @@ export type PagamentoView = {
   direct: boolean;
   /** 4c-2 (aditivo): o número do encontro de contas da baixa (ou do estorno dela); fica fora do total pago. */
   offset_number?: number | null;
+  /** Q550: o lançamento desta baixa oferece o estorno (saiu dinheiro por pagar conta, ou é direto, e segue viva). A compra
+   * paga no ato move `pagamento_compra`, que ainda não se estorna. */
+  reversible: boolean;
 };
 
 /**
@@ -2853,6 +2856,7 @@ export async function resumoDoAPagarAction(
     if (p.reverses_payment) return temEncargosOuDesconto(p.reverses_payment) ? -dinheiroDaBaixa(p.reverses_payment) : (decToNum(p.amount) ?? 0);
     return dinheiroDaBaixa(p);
   };
+  const comSaidaEstornavel = new Set(saidas.filter((m) => m.origin === "pagamento_despesa").map((m) => m.financial_payment_id));
   const paid_items: PagamentoView[] = pagamentos.map((p) => {
     const v = viewDaEntrada.get(p.entry.id) as ContaAPagarView;
     return {
@@ -2878,6 +2882,11 @@ export async function resumoDoAPagarAction(
       entry_amount: v.amount,
       payee_name: nomeDoDestinatario(p.entry),
       direct: p.entry.emporio_direct === true,
+      reversible:
+        p.reverses_payment_id === null &&
+        p.reversed_at === null &&
+        numeroDoEncontro(p) === null &&
+        (p.entry.emporio_direct === true || comSaidaEstornavel.has(p.id)),
     };
   });
   const termo = normalizar(typeof opts?.quem === "string" ? opts.quem : "");

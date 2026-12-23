@@ -77,6 +77,20 @@ async function conferirImpedimentos(tx: TenantTransactionClient, contas: ContaGe
       recusar(fail("CONTA_EM_APROVACAO", `A conta ${nomeDaConta(c)} impede a correção. ${EM_APROVACAO} Aprove ou recuse o pedido antes.`, 409));
     }
     if (c.status === "paid" || (await temBaixaViva(tx, c.id))) {
+      // A compra paga no ato não tem estorno (`pagamento_compra`, dívida 5.70): mandar estornar seria um beco sem saída.
+      const noAto = await tx.cashMovement.findFirst({
+        where: { origin: "pagamento_compra", financial_payment: { entry_id: c.id } },
+        select: { id: true },
+      });
+      if (noAto) {
+        recusar(
+          fail(
+            "PURCHASE_PAID_ON_LAUNCH",
+            `A conta ${nomeDaConta(c)} foi paga no próprio lançamento da compra, e esse pagamento ainda não pode ser estornado no Tibé: não dá para corrigir este lançamento por aqui. Fale com o suporte.`,
+            409,
+          ),
+        );
+      }
       recusar(fail("ENTRY_HAS_PAYMENTS", `A conta ${nomeDaConta(c)} já tem pagamento. Estorne o pagamento antes de corrigir o lançamento.`, 409));
     }
     const maquina = await maquinaDaConta(tx, c.id);

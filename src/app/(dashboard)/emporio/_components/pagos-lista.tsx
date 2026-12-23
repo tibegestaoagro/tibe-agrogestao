@@ -72,16 +72,8 @@ export function PagosLista({
   const hoje = hojeEmBrasilia();
   const enderecoDoLancamento = (id: string) =>
     `/emporio/financeiro/lancamentos/${id}?voltar=${encodeURIComponent("/emporio/financeiro/pagar")}`;
-  // Só onde o lançamento de fato oferece o estorno: baixa viva que saiu da gaveta ou da conta (encontro de contas,
-  // cheque repassado e baixa sem dinheiro não se estornam ali). O direto que já tem o botão em Ações não repete.
-  const rotuloDoEstorno = (p: PagamentoView): string | null => {
-    if (!podeEstornar || p.is_reversal || p.reversed || p.offset_number != null) return null;
-    if (podeEstornarDireto && ehDireto.has(p.entry_id)) return null;
-    if (p.direct) return "Estornar";
-    if (p.source_label === "Cheque repassado" || p.source_label === "Sem saída de caixa registrada") return null;
-    // A compra paga no ato não se estorna pela baixa, e a linha não a distingue da compra paga depois.
-    return p.origin === "compra" ? "Ver e estornar" : "Estornar";
-  };
+  // Só onde o lançamento de fato oferece o estorno, e é o servidor quem diz. O direto que já tem o botão em Ações não repete.
+  const mostraEstornar = (p: PagamentoView) => podeEstornar && p.reversible && !(podeEstornarDireto && ehDireto.has(p.entry_id));
   const porEncontroCent = itens
     .filter((p) => p.offset_number != null)
     .reduce((s, p) => s + Math.round(p.amount * 100), 0);
@@ -150,7 +142,7 @@ export function PagosLista({
                   ]
                 : []),
               ...sec.itens.map((p) => {
-              const estornar = rotuloDoEstorno(p);
+              const estornar = mostraEstornar(p);
               return (
               <TableRow key={p.id}>
                 <TableCell>
@@ -193,10 +185,10 @@ export function PagosLista({
                     <span className="block">
                       <Link
                         href={enderecoDoLancamento(p.entry_id)}
-                        aria-label={`${estornar} o pagamento de ${p.name}`}
+                        aria-label={`Estornar o pagamento de ${p.name}`}
                         className="inline-flex min-h-11 items-center text-sm font-normal text-texto-marca underline sm:min-h-7"
                       >
-                        {estornar}
+                        Estornar
                       </Link>
                     </span>
                   )}
