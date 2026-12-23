@@ -333,6 +333,14 @@ async function main() {
     check("mesma chave duas vezes grava uma vez: a segunda devolve replayed true e não grava histórico novo",
       rT2.status === 200 && rT2.corpo?.data?.replayed === true && (await historicos()) === 1, j(rT2));
     const outraTransp = await fornecedor("Outra transportadora", "90000000077");
+    const parada = await fornecedor("Transportadora parada", "90000000078");
+    await prisma.emporioSupplier.update({ where: { id: parada.id }, data: { archived_at: new Date() } });
+    const rParada = await chamar(tok, R.transportadora, "POST", "emporio/payables/x/carrier", { operation_key: `${k1}-parada`, supplier_id: parada.id }, freteEntry.id);
+    check(
+      "transportadora arquivada: 422 em supplier_id, com a frase",
+      rParada.status === 422 && rParada.corpo?.error?.field === "supplier_id" && rParada.corpo?.error?.message === "Esse fornecedor está arquivado: desarquive em Fornecedores.",
+      j(rParada),
+    );
     const kMuda = chave("transp-muda");
     const rMuda = await transp(kMuda, outraTransp.id);
     check("outra chave com outro fornecedor grava (replayed false) e o frete passa a ser da outra transportadora",

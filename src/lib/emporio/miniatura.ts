@@ -29,7 +29,9 @@ export async function reduzirFoto(original: Buffer): Promise<Uint8Array<ArrayBuf
       .webp({ quality: 75 })
       .toBuffer();
     return new Uint8Array(reduzida);
-  } catch {
+  } catch (err) {
+    // Sem o registro, a biblioteca que não carregasse na Vercel passaria despercebida: a tela segue igual, só mais pesada.
+    console.error(`miniatura: falha ao reduzir (${err instanceof Error ? err.message.slice(0, 200) : typeof err})`);
     return null;
   }
 }

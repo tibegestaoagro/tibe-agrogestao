@@ -117,6 +117,8 @@ async function main() {
     check("vencimento 2026-02-31: 422 em due_date", recusa(vPrazo, "due_date"), j(vPrazo));
     const vParc = await comprar({ payment: { kind: "parcelada", installments: [{ amount: 10, due_date: "2026-02-31" }] } });
     check("parcela 2026-02-31: 422 em installments", recusa(vParc, "installments"), j(vParc));
+    const forma = await comprar({ payment: { kind: "x" } });
+    check("forma de pagamento desconhecida: 422 em payment", recusa(forma, "payment"), j(forma));
     check("as recusas não gravaram compra", (await compras()) === 0, String(await compras()));
 
     console.log("\n2) o dia gravado");

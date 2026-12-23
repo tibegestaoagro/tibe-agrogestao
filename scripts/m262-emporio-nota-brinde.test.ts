@@ -268,6 +268,22 @@ async function main() {
       j(seguinte.items.map((i: Dado) => i.suggestion)),
     );
 
+    // O brinde de verdade, dentro do total e com CFOP que não diz o destino: continua lembrado como Bonificação.
+    const amostra = await importar([{ codigo: "PAGA", valor: 10000 }, { codigo: "AMOSTRA", valor: 3000, ...FORA_DA_TABELA }]);
+    const lancado3 = await lancar(amostra, [compra(1, "mercadoria", pPago), compra(2, "bonificacao", pBrinde)], { payment: vista });
+    check("amostra dentro do total: lança", lancado3.ok === true, j(lancado3));
+    // O código já lembrado não muda por causa de um brinde fora do total em outra nota.
+    const soltos = await importar([{ codigo: "PAGA", valor: 10000 }, { codigo: "REPETE", valor: 3000, indTot: "0", ...FORA_DA_TABELA }]);
+    const lancado4 = await lancar(soltos, [compra(1, "mercadoria", pPago), compra(2, "bonificacao", pBrinde)], { payment: vista });
+    check("brinde de código já lembrado: lança", lancado4.ok === true, j(lancado4));
+    const depois = await importar([{ codigo: "AMOSTRA", valor: 3000, ...FORA_DA_TABELA }, { codigo: "REPETE", valor: 10000, ...FORA_DA_TABELA }]);
+    check("a amostra dentro do total volta como Bonificação", depois.items[0].suggestion.destination === "bonificacao", j(depois.items[0].suggestion));
+    check(
+      "o código lembrado continua com o destino e o produto do item pago",
+      depois.items[1].suggestion.destination === "materia_prima" && depois.items[1].suggestion.emporio_product_id === pPago,
+      j(depois.items[1].suggestion),
+    );
+
     const n7c = await importar([{ codigo: "SEM1", cfop: "1102", valor: 10000 }, { codigo: "SEM2", cfop: "1102", valor: 3000, indTot: "0" }]);
     check(
       "CFOP: dentro do total mercadoria, fora bonificação",

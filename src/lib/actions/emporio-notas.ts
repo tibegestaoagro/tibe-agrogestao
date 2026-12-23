@@ -394,8 +394,8 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
       else {
         s.destination = link.destination;
         // Brinde é desta nota, e não do código: lembrado de outra, o item pago entraria a custo zero e sem conta a pagar.
-        if (!item.destination && entraNaCompra(link.destination)) {
-          if (peloCfop?.destino === "bonificacao") s.destination = "bonificacao";
+        if (!item.destination && peloCfop && entraNaCompra(link.destination)) {
+          if (peloCfop.destino === "bonificacao") s.destination = "bonificacao";
           else if (link.destination === "bonificacao") s.destination = vinculo?.emporio_product?.is_supply ? "materia_prima" : "mercadoria";
         }
         if (link.destination === "despesa") {
@@ -1117,7 +1117,7 @@ export async function lancarNotaAction(
 
   const idsDeProduto = [...new Set([...escolhidos.values()].map((i) => idOuNulo(i.emporio_product_id)).filter((v): v is string => !!v))];
   const produtos = idsDeProduto.length
-    ? await db.emporioProduct.findMany({ where: { id: { in: idsDeProduto } }, select: { id: true, base_unit: true, presentations: { select: { id: true, base_qty: true } } } })
+    ? await db.emporioProduct.findMany({ where: { id: { in: idsDeProduto } }, select: { id: true, base_unit: true, is_supply: true, presentations: { select: { id: true, base_qty: true } } } })
     : [];
   const produtoPorId = new Map(produtos.map((p) => [p.id, p]));
   for (const item of nota.items) {
@@ -1302,6 +1302,11 @@ export async function lancarNotaAction(
         if (dados.emporio_product_id && maquinas.has(dados.emporio_product_id)) continue;
         // O vínculo do fornecedor guarda a última escolha do código dele.
         const vinculo = await tx.emporioSupplierItemLink.findFirst({ where: { supplier_id: nota.supplier_id, supplier_code: item.supplier_code }, select: { id: true } });
+        // O brinde fora do total não ensina Bonificação ao código: na nota seguinte o item pago viria a custo zero e sem conta.
+        // Fora do total ele volta a ser sugerido como Bonificação de qualquer jeito.
+        const brinde = !item.in_total && e.destination === "bonificacao";
+        if (brinde && vinculo) continue;
+        if (brinde) dados.destination = produtoPorId.get(dados.emporio_product_id ?? "")?.is_supply ? "materia_prima" : "mercadoria";
         if (vinculo) {
           await tx.emporioSupplierItemLink.update({ where: { id: vinculo.id }, data: { ...dados, updated_by_user_id: ator.id } });
         } else {
