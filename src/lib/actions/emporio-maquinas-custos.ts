@@ -167,7 +167,7 @@ async function lancarPeca(tx: TenantTransactionClient, ator: Ator, l: Lancamento
   const ehMaquina = await recusaSeMaquina(
     comoTx(tx),
     [p.id],
-    () => fail("USE_MACHINE_PAGE", "Este produto é uma máquina usada: mexa nele pela ficha, em Máquinas usadas.", 409, "product_id") as ActionFail,
+    () => fail("USE_MACHINE_PAGE", "Este produto é uma máquina usada: mexa nele pela ficha, em Gestão de Máquinas.", 409, "product_id") as ActionFail,
   );
   if (ehMaquina) abortar(ehMaquina);
 

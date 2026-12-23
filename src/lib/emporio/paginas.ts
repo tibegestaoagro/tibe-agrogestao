@@ -21,7 +21,7 @@ export const PAGINAS_DO_EMPORIO: readonly {
   { href: "/emporio/financeiro", rotulo: "Financeiro", exige: "dinheiro" },
   { href: "/emporio/produtos", rotulo: "Produtos", exige: "fora_do_caixa" },
   { href: "/emporio/estoque", rotulo: "Estoque", exige: "fora_do_caixa" },
-  { href: "/emporio/maquinas-usadas", rotulo: "Máquinas usadas", exige: "fora_do_caixa" },
+  { href: "/emporio/maquinas-usadas", rotulo: "Gestão de Máquinas", exige: "fora_do_caixa" },
   { href: "/emporio/compras", rotulo: "Compras", exige: "fora_do_caixa" },
   { href: "/emporio/compras/notas", rotulo: "Notas recebidas", exige: "notas" },
   { href: "/emporio/fornecedores", rotulo: "Fornecedores", exige: "fora_do_caixa" },

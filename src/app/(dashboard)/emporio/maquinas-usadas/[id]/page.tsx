@@ -67,7 +67,7 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
     <div className="space-y-8">
       <CabecalhoDaTela
         titulo={m.name}
-        caminho={[{ rotulo: "Máquinas usadas", href: "/emporio/maquinas-usadas" }]}
+        caminho={[{ rotulo: "Gestão de Máquinas", href: "/emporio/maquinas-usadas" }]}
         acoes={
           podeEscrever && (
             <div className="flex flex-wrap gap-2">

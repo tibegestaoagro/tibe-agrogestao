@@ -1349,13 +1349,13 @@ export const FIGURAS: Figura[] = [
       { numero: 5, alvo: "o botão Lançar", texto: "Lança na hora. Para desfazer, use Estornar na aba Pagas (A pagar) ou na aba Recebidas (A receber)." },
     ],
   },
-  // Máquinas usadas: a lista, a ficha e o cadastro.
+  // Gestão de Máquinas: a lista, a ficha e o cadastro.
   {
     id: "maquinas-lista",
     pagina: "/emporio/maquinas-usadas",
     papel: "dono",
-    legenda: "Máquinas usadas: o custo e o preço de cada uma",
-    alt: "Tela Máquinas usadas com o botão Nova máquina, os totais de máquinas em estoque e capital a custo, o filtro por situação e a lista de máquinas",
+    legenda: "Gestão de Máquinas: o custo e o preço de cada uma",
+    alt: "Tela Gestão de Máquinas com o botão Nova máquina, os totais de máquinas em estoque e capital a custo, o filtro por situação e a lista de máquinas",
     marcas: [
       { numero: 1, alvo: "o botão Nova máquina", texto: "Abre o cadastro da máquina." },
       { numero: 2, alvo: "os totais", texto: "Quantas máquinas estão em estoque e quanto dinheiro está parado nelas, a custo." },

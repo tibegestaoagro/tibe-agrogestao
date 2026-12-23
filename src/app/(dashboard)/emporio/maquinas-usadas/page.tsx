@@ -26,7 +26,7 @@ import { MaquinaForm } from "./_components/maquina-form";
 import { MaquinasFiltro } from "./_components/maquinas-filtro";
 import { ENTRADA_PENDENTE, SITUACAO } from "./_components/rotulos";
 
-/** Máquinas usadas: cada uma com o custo somado e o preço da loja dela. */
+/** Gestão de Máquinas: cada uma com o custo somado e o preço da loja dela. */
 export default async function MaquinasUsadasPage({
   searchParams,
 }: {
@@ -68,7 +68,7 @@ export default async function MaquinasUsadasPage({
   return (
     <div className="space-y-6">
       <CabecalhoDaTela
-        titulo="Máquinas usadas"
+        titulo="Gestão de Máquinas"
         ajuda="Cada máquina tem uma ficha com o custo somado: a compra, o frete e a reforma. Na venda, é esse o custo que entra no Resultado."
         acoes={!semNenhuma && nova}
       />
@@ -78,7 +78,7 @@ export default async function MaquinasUsadasPage({
           {res.message}
         </p>
       ) : semNenhuma ? (
-        <EmptyState titulo="Nenhuma máquina usada cadastrada" acao={nova || undefined}>
+        <EmptyState titulo="Nenhuma máquina cadastrada" acao={nova || undefined}>
           Cadastre a máquina ou o implemento para juntar o custo dela e saber quanto sobrou na venda.
         </EmptyState>
       ) : (

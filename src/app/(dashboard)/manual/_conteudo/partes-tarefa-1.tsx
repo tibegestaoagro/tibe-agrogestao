@@ -224,7 +224,7 @@ export function ParteDeProdutos() {
         <Figura id="produto-novo" />
         <p className="text-texto">
           Máquina ou implemento usado não se cadastra aqui: tem ficha própria, em{" "}
-          <Link className="underline" href={`${B}/maquinas-usadas`}>Máquinas usadas</Link>.
+          <Link className="underline" href={`${B}/maquinas-usadas`}>Gestão de Máquinas</Link>.
         </p>
         <Chamada tipo="saiba">
           <p>
@@ -455,7 +455,7 @@ export function ParteDeCompras() {
       <Figura id="compra-nova" />
       <Figura id="compra-receber" />
       <p className="text-texto">
-        Máquina usada se compra pela ficha dela, em <Link className="underline" href={`${B}/maquinas-usadas#cadastrar`}>Máquinas usadas</Link>.
+        Máquina usada se compra pela ficha dela, em <Link className="underline" href={`${B}/maquinas-usadas#cadastrar`}>Gestão de Máquinas</Link>.
       </p>
       <Chamada tipo="dica">
         <p>O custo de cada compra alimenta o custo médio. É ele que faz o resultado da loja ser verdadeiro.</p>
@@ -664,7 +664,7 @@ export function ParteDeNotasRecebidas() {
         <Figura id="nota-lancar" />
         <p className="text-texto">
           Nota de uma máquina usada: cadastre a ficha antes, como <strong>Aguardando a nota</strong>, e escolha a máquina no
-          item. Veja <Link className="underline" href={`${B}/maquinas-usadas#cadastrar`}>Máquinas usadas</Link>.
+          item. Veja <Link className="underline" href={`${B}/maquinas-usadas#cadastrar`}>Gestão de Máquinas</Link>.
         </p>
       </Tarefa>
 
@@ -842,7 +842,7 @@ export function ParteDeEstoque() {
         <Figura id="estoque-por-loja" />
         <Animacao id="estoque-atacado-mesma-saca" />
         <p className="text-texto">
-          As máquinas usadas não entram nesta tela: veja <Link className="underline" href={`${B}/maquinas-usadas`}>Máquinas usadas</Link>.
+          As máquinas usadas não entram nesta tela: veja <Link className="underline" href={`${B}/maquinas-usadas`}>Gestão de Máquinas</Link>.
         </p>
       </Tarefa>
 

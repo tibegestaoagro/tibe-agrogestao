@@ -72,7 +72,7 @@ check(
 );
 check(
   "grupo Estoque",
-  j(rotulosDe(grupo(dono, "Estoque"))) === j(["Produtos", "Estoque", "Máquinas usadas", "Compras", "Notas recebidas", "Transferências", "Fornecedores"]),
+  j(rotulosDe(grupo(dono, "Estoque"))) === j(["Produtos", "Estoque", "Gestão de Máquinas", "Compras", "Notas recebidas", "Transferências", "Fornecedores"]),
   j(rotulosDe(grupo(dono, "Estoque"))),
 );
 check(

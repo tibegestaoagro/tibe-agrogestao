@@ -2931,7 +2931,7 @@ export const GROUPS: Group[] = [
     ],
   },
   {
-    title: "Meu Empório: máquinas usadas",
+    title: "Meu Empório: Gestão de Máquinas",
     note: "A máquina usada é um produto de unidade única com ficha (código MAQ-000001). O custo nunca é gravado: é a soma da entrada com as linhas de custo ativas. Ler exige qualquer função do Empório menos o Caixa; escrever exige Dono, Gerente geral, Gestor da loja ou Vendedor com a chave Lançar compra, na loja da máquina. Máquina fora do alcance ou de outra conta: 404. Máquina se vende e se compra uma por vez, pelos mesmos endpoints de venda e compra.",
     endpoints: [
       {

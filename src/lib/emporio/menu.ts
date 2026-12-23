@@ -26,7 +26,7 @@ const ESTRUTURA: readonly EntradaDoMenu[] = [
     itens: [
       { href: "/emporio/produtos", rotulo: "Produtos" },
       { href: "/emporio/estoque", rotulo: "Estoque" },
-      { href: "/emporio/maquinas-usadas", rotulo: "Máquinas usadas" },
+      { href: "/emporio/maquinas-usadas", rotulo: "Gestão de Máquinas" },
       { href: "/emporio/compras", rotulo: "Compras" },
       { href: "/emporio/compras/notas", rotulo: "Notas recebidas" },
       { href: "/emporio/transferencias", rotulo: "Transferências" },

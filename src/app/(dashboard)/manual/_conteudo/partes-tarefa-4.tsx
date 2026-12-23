@@ -320,7 +320,7 @@ export function ParteDeDinheiro() {
         <Figura id="encontro-de-contas-resumo" />
         <p className="text-texto">
           O cliente deu uma máquina como parte do pagamento? Siga o passo a passo em{" "}
-          <Link className="underline" href={`${B}/maquinas-usadas#troca`}>Máquinas usadas</Link>.
+          <Link className="underline" href={`${B}/maquinas-usadas#troca`}>Gestão de Máquinas</Link>.
         </p>
         <Chamada tipo="saiba">
           <p>

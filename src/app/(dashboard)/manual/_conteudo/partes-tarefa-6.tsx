@@ -6,14 +6,14 @@ import { BASE_DO_EMPORIO } from "./indice";
 
 const B = BASE_DO_EMPORIO;
 
-/** Máquinas usadas: a ficha de cada máquina, o custo somado, a venda e a troca. */
+/** Gestão de Máquinas: a ficha de cada máquina, o custo somado, a venda e a troca. */
 export function ParteDeMaquinasUsadas() {
   return (
     <div className="space-y-2">
       <p>
         Cada máquina ou implemento usado tem a sua <strong>ficha</strong>, que soma o custo dela: a compra, o frete e a
         reforma. Na venda, é esse o custo que entra no resultado, e a ficha mostra quanto sobrou. A tela fica em{" "}
-        <strong>Meu Empório</strong>, <strong>Estoque</strong>, <strong>Máquinas usadas</strong>. O Caixa não a abre.
+        <strong>Meu Empório</strong>, <strong>Estoque</strong>, <strong>Gestão de Máquinas</strong>. O Caixa não a abre.
         Cadastrar, lançar custo e mexer nos anexos é de quem tem a permissão <strong>Lançar compra</strong> na loja da
         máquina. O preço de venda é do gestor da loja.
       </p>
@@ -22,7 +22,7 @@ export function ParteDeMaquinasUsadas() {
       <Tarefa
         paraQueServe="Ver as máquinas que estão no pátio, quanto dinheiro está parado nelas e abrir a ficha de uma."
         passos={[
-          <>Abra <strong>Máquinas usadas</strong>. A lista segue a <strong>Loja</strong> do topo. No alto, <strong>Máquinas em estoque</strong> e <strong>Capital a custo</strong> somam só as que ainda não foram vendidas.</>,
+          <>Abra <strong>Gestão de Máquinas</strong>. A lista segue a <strong>Loja</strong> do topo. No alto, <strong>Máquinas em estoque</strong> e <strong>Capital a custo</strong> somam só as que ainda não foram vendidas.</>,
           <>Use <strong>Todas</strong>, <strong>Em reforma</strong>, <strong>Disponível</strong> ou <strong>Vendida</strong> para filtrar.</>,
           <>Cada máquina mostra o custo, o preço de venda e os dias em estoque. Os avisos <strong>Aguardando a nota</strong>, <strong>Compra a receber</strong> e <strong>Custo acima do preço</strong> aparecem quando for o caso.</>,
           <>Toque na máquina para abrir a ficha, com a <strong>Entrada</strong>, os <strong>Custos da reforma</strong>, as fotos e os <strong>Dados</strong>. Antes da venda, a ficha mostra o <strong>Custo somado</strong>, o <strong>Preço de venda</strong> e a <strong>Margem no preço de hoje</strong>.</>,
@@ -37,7 +37,7 @@ export function ParteDeMaquinasUsadas() {
       <Tarefa
         paraQueServe="Abrir a ficha da máquina e registrar como ela entrou, para o custo começar certo."
         passos={[
-          <>Em <strong>Máquinas usadas</strong>, clique em <strong>Nova máquina</strong>.</>,
+          <>Em <strong>Gestão de Máquinas</strong>, clique em <strong>Nova máquina</strong>.</>,
           <>Escolha a <strong>Loja</strong> (a máquina fica nela até ser vendida), o <strong>Tipo</strong>, a <strong>Marca</strong> e o <strong>Modelo</strong>. Se quiser, preencha <strong>Ano</strong>, <strong>Horímetro</strong> e <strong>Série ou chassi</strong>.</>,
           <>Em <strong>Situação</strong>, escolha <strong>Em reforma</strong> ou <strong>Disponível</strong>. Só a máquina Disponível pode ser vendida.</>,
           <>O <strong>Preço de venda (R$)</strong> é o mesmo que aparece no Vender. Pode ficar para depois.</>,
@@ -242,7 +242,7 @@ export function ParteDeMaquinasUsadas() {
         paraQueServe="O cliente compra uma máquina sua e dá a dele como parte do pagamento. A dele entra como compra, a sua sai como venda, e o Encontro de contas abate uma da outra."
         passos={[
           <>Cadastre o cliente em <Link className="underline" href={`${B}/clientes`}>Clientes</Link> e também em <Link className="underline" href={`${B}/fornecedores`}>Fornecedores</Link>, com <strong>o mesmo CPF ou CNPJ</strong> nos dois.</>,
-          <>Em <strong>Máquinas usadas</strong>, clique em <strong>Nova máquina</strong> para a máquina do cliente. Escolha <strong>Comprei agora</strong>, o cliente como fornecedor, o valor combinado na troca e, em <strong>Forma de pagamento</strong>, <strong>A prazo</strong>. Nenhum dinheiro sai: fica uma conta a pagar ao cliente.</>,
+          <>Em <strong>Gestão de Máquinas</strong>, clique em <strong>Nova máquina</strong> para a máquina do cliente. Escolha <strong>Comprei agora</strong>, o cliente como fornecedor, o valor combinado na troca e, em <strong>Forma de pagamento</strong>, <strong>A prazo</strong>. Nenhum dinheiro sai: fica uma conta a pagar ao cliente.</>,
           <>Venda a sua máquina para o cliente, no <strong>Vender</strong> ou faturando um orçamento. No pagamento, lance o valor da troca em <strong>Fiado</strong> e o restante do jeito que ele for pagar. Não use Boleto para a parte da troca: o boleto não entra no Encontro de contas.</>,
           <>Abra <strong>Dinheiro</strong> e <Link className="underline" href={`${B}/dinheiro#encontro-de-contas`}>Encontro de contas</Link>. Na linha do cliente, clique em <strong>Fazer o encontro</strong>. Quem faz é o Dono ou o Financeiro.</>,
           <>Marque a venda da sua máquina e a compra da máquina dele, confira o <strong>Valor do encontro</strong>, clique em <strong>Conferir e confirmar o encontro</strong> e em <strong>Confirmar</strong>.</>,

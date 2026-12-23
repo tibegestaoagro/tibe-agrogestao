@@ -1,5 +1,5 @@
 /**
- * Máquinas usadas: a leitura da ficha e as recusas que as outras actions do
+ * Gestão de Máquinas: a leitura da ficha e as recusas que as outras actions do
  * Empório usam (compras, vendas, transferências, devoluções).
  */
 import type { EmporioMachineStage, Prisma } from "@/generated/prisma/client";
@@ -186,7 +186,7 @@ export async function recusaDeContaEmMaquinaVendida(tx: Tx, entryId: string, fie
 }
 
 export const recusaUseAFicha = () =>
-  fail("USE_MACHINE_PAGE", "Este produto é uma máquina usada: mexa nele pela ficha, em Máquinas usadas.", 409) as ActionFail;
+  fail("USE_MACHINE_PAGE", "Este produto é uma máquina usada: mexa nele pela ficha, em Gestão de Máquinas.", 409) as ActionFail;
 
 /** Para as operações que não valem para máquina: devolve a recusa se algum dos produtos é uma. */
 export async function recusaSeMaquina(
