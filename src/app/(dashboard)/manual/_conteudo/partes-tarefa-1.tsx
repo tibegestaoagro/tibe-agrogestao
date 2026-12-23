@@ -447,6 +447,10 @@ export function ParteDeCompras() {
           fazer: "Não há XML para importar. Lance a compra à mão, em Compras, Lançar compra, como nos passos acima.",
         },
         {
+          quando: "Lancei a compra errada",
+          fazer: <>Na lista de Compras, clique em <strong>Cancelar</strong> e escreva o motivo. A conta a pagar é cancelada e a entrada no estoque é desfeita. Se a compra foi paga na hora (à vista ou com entrada), o painel mostra o <strong>Dinheiro que volta</strong> e para onde. O que foi pago depois, pelo A pagar, precisa ser <Link className="underline" href={`${B}/a-pagar#estornar`}>estornado</Link> antes. Se só o pagamento está errado, não cancele: estorne, e a conta volta para o A pagar. Compra antiga, de antes de o Tibé perguntar de onde saiu o dinheiro, não se cancela se foi paga na hora.</>,
+        },
+        {
           quando: "Chegou só parte da mercadoria",
           fazer: "O recebimento é do pedido inteiro. Receba quando chegar tudo, ou cancele e lance de novo só com o que veio.",
         },
@@ -674,6 +678,7 @@ export function ParteDeNotasRecebidas() {
         passos={[
           <>Abra a nota lançada e clique em <strong>Corrigir lançamento</strong>.</>,
           <>Escreva o <strong>Motivo</strong> e clique em <strong>Desfazer e corrigir</strong>. O Tibé cancela, de uma vez, as contas, a compra e o estoque que a nota gerou. O Histórico guarda o motivo e quem corrigiu.</>,
+          <>Se a nota foi paga no próprio lançamento, à vista, o painel mostra antes o <strong>Dinheiro que volta</strong>: quanto, para qual conta ou gaveta e em que data. Para a conta bancária, volta na data em que saiu (ou hoje, se aquele mês já foi fechado). Para a gaveta, volta hoje, e precisa haver um caixa aberto na loja.</>,
           <>A nota volta para pendente, com o destino e o produto de cada item já preenchidos. Mude o que estava errado e clique em <strong>Lançar</strong> de novo.</>,
         ]}
         problemas={[
@@ -682,8 +687,12 @@ export function ParteDeNotasRecebidas() {
             fazer: "Abra a conta em A pagar, na aba Pagas, clique em Estornar e volte à nota.",
           },
           {
-            quando: "“A conta ... foi paga no próprio lançamento da compra...”",
-            fazer: "A compra lançada À vista ainda não pode ser desfeita pelo Tibé. Fale com o suporte. Por isso, confira bem antes de lançar à vista.",
+            quando: "“Este pagamento já foi conferido com o banco. Desfaça a conferência antes.”",
+            fazer: "No extrato da conta, clique em Desfazer a conferência na linha daquela saída. Se o par foi feito na conciliação, use Desfazer na aba Casadas. Depois volte à nota.",
+          },
+          {
+            quando: "“Este lançamento já foi pago: ... Confira e confirme de novo.”",
+            fazer: "O valor que volta mudou enquanto o painel estava aberto, porque alguém estornou uma parte. O painel já mostra o valor novo, e o motivo continua escrito: confira e confirme.",
           },
           {
             quando: "“A conta ... é de um mês fechado.”",

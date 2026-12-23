@@ -277,8 +277,8 @@ export function ParteDeMaquinasUsadas() {
           <strong>Cadastrei por engano.</strong> Primeiro desfaça os custos da reforma. Se a máquina entrou por{" "}
           <strong>Comprei agora</strong> ou por nota, peça ao gestor da loja para cancelar a compra em{" "}
           <Link className="underline" href={`${B}/compras`}>Compras</Link>. Só então o botão <strong>Arquivar</strong> aparece na ficha. Se a conta da compra já foi paga no A pagar,
-          estorne esse pagamento antes. Se o dinheiro saiu na hora de lançar a compra (à vista ou entrada), ela não se
-          cancela: fale com o suporte. Na máquina que <strong>Já era nossa</strong>, basta arquivar: a
+          estorne esse pagamento antes. Se o dinheiro saiu na hora de lançar a compra (à vista ou entrada), ele volta
+          junto com o cancelamento. Na máquina que <strong>Já era nossa</strong>, basta arquivar: a
           entrada informada é cancelada junto. Se só o custo ou a data dela está errado, não arquive: corrija em{" "}
           <strong>Editar</strong>.
         </li>

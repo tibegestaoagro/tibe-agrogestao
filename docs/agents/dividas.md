@@ -420,12 +420,10 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 
 ### 5.70 Empório, máquinas usadas etapa 1 (Q527 a Q538): o que ficou para depois
 
-- **Compra paga no próprio lançamento não se cancela** (anterior à frente, vale para qualquer compra).
-  O dinheiro que sai ao lançar (à vista ou entrada) nasce com a origem `pagamento_compra`, que não está em
-  `ORIGENS_ESTORNAVEIS` (`emporio-estornos.ts`), e `cancelarCompraAction` recusa com `PURCHASE_HAS_PAYMENT`.
-  Só a conta paga depois, pelo A pagar, tem estorno. Na máquina comprada à vista por engano, a ficha também não
-  se arquiva: o Manual manda falar com o suporte. Consertar é aceitar essa origem no estorno, com o período e o
-  turno do caixa conferidos.
+- **Compra paga no próprio lançamento não se cancela: RESOLVIDA** (Q554 a Q562, 23/12). Ficou só a compra antiga sem
+  saída de caixa registrada (Q561): continua recusada, com `PURCHASE_PAYMENT_UNTRACKED`.
+- **Relatório do turno:** não tem linha para a compra paga da gaveta nem para o estorno, embora o valor esperado os
+  conte. Quem confere o turno vê a diferença sem a explicação. Anterior à Q554.
 - **Arquivo órfão no Blob:** o envio que nunca é confirmado e o apagar que falha deixam o arquivo guardado sem
   linha no banco. Ninguém o vê (o Blob é privado), mas ocupa espaço. Falta uma limpeza periódica.
 - **A miniatura baixa a foto inteira** (até 10 MB) a cada visita à ficha, sem cache. Pesa no celular e no tráfego
@@ -440,7 +438,6 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Item lançado como Despesa antes de 23/12** aparece como "Outra despesa" na ficha da nota: não há como saber qual das
   duas a pessoa escolheria. Valor e conta não mudam.
 - **O aviso de frete já lançado** só acha a conta cuja venda teve a transportadora informada.
-- **Compra paga no lançamento** não se corrige nem se cancela (é a mesma da 5.70).
 - **Ficha do fornecedor:** o total soma todas as lojas, e "Ver no A pagar" respeita a loja do topo.
 - **Período "Escolher"** com uma data só, ou invertida, mostra tudo sem avisar.
 

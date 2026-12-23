@@ -77,7 +77,7 @@ Recusas novas, todas 409: `REFUND_CHANGED` ("O dinheiro que volta agora é R$ X.
 Conciliação antes."), `PURCHASE_PAYMENT_UNTRACKED` ("Esta compra foi paga antes de o Tibé registrar de onde saiu o
 dinheiro: ela não se cancela por aqui."). `PURCHASE_HAS_PAYMENT` fica para o pagamento feito depois.
 
-- [ ] **1. Suíte `m261`, seções da compra, vista falhar.** Casos e o que conferir:
+- [x] **1. Suíte `m261`, seções da compra, vista falhar.** Casos e o que conferir:
   - conta: compra de 100,00 à vista; prévia `refund_total` 100 com a conta e o dia; cancelar com `refund_total: 100` dá
     ok; saldo da conta igual ao de antes da compra; estoque zero; conta `cancelled`; 2 baixas e 2 movimentos no banco;
   - gaveta: volta no turno aberto, com data de hoje; sem turno aberto recusa `CASH_CLOSED` e nada muda;
@@ -90,13 +90,13 @@ dinheiro: ela não se cancela por aqui."). `PURCHASE_HAS_PAYMENT` fica para o pa
   - máquina usada comprada à vista: não vendida cancela; vendida recusa `MACHINE_SOLD`, e o dinheiro não volta;
   - Gestor da loja cancela; Vendedor 403; outra conta 404 na prévia e no cancelar;
   - dois cancelamentos em paralelo: um passa, o outro recusa, e existe um estorno só.
-- [ ] **2. Implementar** o módulo, o estorno e as actions. `pagamento_compra` entra em `ORIGENS_ESTORNAVEIS` e em
+- [x] **2. Implementar** o módulo, o estorno e as actions. `pagamento_compra` entra em `ORIGENS_ESTORNAVEIS` e em
   `comSaidaEstornavel`. A ordem na transação: ler contas, `baixasDoLancamento`, `recusaDoDesfazer`, estornar,
   `cancelarCompraNaTx` (sem mudança nas conferências dele).
-- [ ] **3. Rotas:** `GET .../undo-preview` (permissão de cancelar a compra) e `refund_total` opcional no cancelar.
+- [x] **3. Rotas:** `GET .../undo-preview` (permissão de cancelar a compra) e `refund_total` opcional no cancelar.
   Documentar as duas em `endpoints.ts`.
-- [ ] **4. `m79`:** a compra à vista sem total passa a recusar `REFUND_CHANGED`; com o total, cancela e o saldo volta.
-- [ ] **5. Verdes:** `m261`, `m79`, `m141`, `m252`, `m253`, `docs-api`, `tsc`, `lint`, `check`. Commit.
+- [x] **4. `m79`:** a compra à vista sem total passa a recusar `REFUND_CHANGED`; com o total, cancela e o saldo volta.
+- [x] **5. Verdes:** `m261`, `m79`, `m141`, `m252`, `m253`, `docs-api`, `tsc`, `lint`, `check`. Commit.
 
 ### T2: servidor da nota
 
@@ -107,14 +107,14 @@ dinheiro: ela não se cancela por aqui."). `PURCHASE_HAS_PAYMENT` fica para o pa
 **Interfaces:** consome as de T1. Nasce `lerPreviaDaCorrecaoAction(db, ator, id): Promise<ActionResult<PreviaDoDesfazer>>`;
 `desfazerLancamentoDaNotaAction` recebe `{ reason?: string; refund_total?: number }`.
 
-- [ ] **1. Casos novos em `m261`, vistos falhar:** nota de mercadoria à vista corrige e volta para pendente com as
+- [x] **1. Casos novos em `m261`, vistos falhar:** nota de mercadoria à vista corrige e volta para pendente com as
   escolhas; só despesa à vista corrige num passo; mista à vista: uma linha no aviso com a soma, e saldo igual ao de
   antes; relançar em seguida com outro centro funciona e o saldo desconta uma vez só; despesa paga depois segue
   `ENTRY_HAS_PAYMENTS`; mês com o resultado fechado segue `PERIODO_FECHADO`, e o dinheiro não volta.
-- [ ] **2. Implementar:** `conferirImpedimentos` deixa passar a conta cujo único pagamento vivo está em
+- [x] **2. Implementar:** `conferirImpedimentos` deixa passar a conta cujo único pagamento vivo está em
   `baixasDoLancamento`; o ramo `PURCHASE_PAID_ON_LAUNCH` sai. Estornar antes de cancelar a compra e as contas.
-- [ ] **3. `m257`:** o caso "à vista" passa a esperar `REFUND_CHANGED` sem o total, e a linha das Pagas, `reversible`.
-- [ ] **4. Verdes, em série:** `m261`, `m257`, `m258`, `m260`, `docs-api`. Commit.
+- [x] **3. `m257`:** o caso "à vista" passa a esperar `REFUND_CHANGED` sem o total, e a linha das Pagas, `reversible`.
+- [x] **4. Verdes, em série:** `m261`, `m257`, `m258`, `m260`, `docs-api`. Commit.
 
 ### T3: telas
 
@@ -125,10 +125,10 @@ dinheiro: ela não se cancela por aqui."). `PURCHASE_HAS_PAYMENT` fica para o pa
 **Interfaces:** `useVoltas(url: string, aberto: boolean)` devolve `{ previa, carregando, erro, recarregar }`;
 `<DinheiroQueVolta previa carregando />` mostra o bloco do desenho, ou nada quando não há volta.
 
-- [ ] **1.** O painel busca a prévia ao abrir; o botão fica travado enquanto carrega ou se a prévia falhou, com a
+- [x] **1.** O painel busca a prévia ao abrir; o botão fica travado enquanto carrega ou se a prévia falhou, com a
   frase do erro e "Tentar de novo". Envia `refund_total`. Em `REFUND_CHANGED`, recarrega a prévia e mantém o motivo.
-- [ ] **2.** Descrições: sem prometer o que não acontece quando não há volta. O aviso de sucesso diz que o dinheiro voltou.
-- [ ] **3.** `tsc`, `lint`, `check`. Commit.
+- [x] **2.** Descrições: sem prometer o que não acontece quando não há volta. O aviso de sucesso diz que o dinheiro voltou.
+- [x] **3.** `tsc`, `lint`, `check`. Commit.
 
 ### T4: navegador, Manual e dívidas
 
@@ -136,13 +136,13 @@ dinheiro: ela não se cancela por aqui."). `PURCHASE_HAS_PAYMENT` fica para o pa
 `scripts/navegador/emporio-f2a.py`, `manual/_conteudo/partes-tarefa-1.tsx` e a seção de cancelar compra,
 `docs/agents/dividas.md`.
 
-- [ ] **1. Roteiro:** lança uma nota à vista, abre Corrigir lançamento, confere o bloco (valor, conta, data), corrige,
+- [x] **1. Roteiro:** lança uma nota à vista, abre Corrigir lançamento, confere o bloco (valor, conta, data), corrige,
   relança com outro destino, confere o saldo da conta; cancela uma compra à vista pela tela; o Estornar na aba Pagas;
   computador e celular (390 px, sem rolagem lateral). Visto falhar com a mudança desfeita.
-- [ ] **2. Manual:** sai "Fale com o suporte"; entra o que volta, para onde e quando. Entram os novos impedimentos.
-- [ ] **3. Dívidas:** fechar o item da 5.70 e o da 5.71; abrir o do relatório do turno (sem linha para compra paga
+- [x] **2. Manual:** sai "Fale com o suporte"; entra o que volta, para onde e quando. Entram os novos impedimentos.
+- [x] **3. Dívidas:** fechar o item da 5.70 e o da 5.71; abrir o do relatório do turno (sem linha para compra paga
   da gaveta nem para estorno).
-- [ ] **4.** `textos-defasados`; roteiros vizinhos em série: `emporio-f2a`, `emporio-notas-destinos`,
+- [x] **4.** `textos-defasados`; roteiros vizinhos em série: `emporio-f2a`, `emporio-notas-destinos`,
   `emporio-notas-b2`, `emporio-fornecedor-ficha`, `emporio-contas-por-loja`, `emporio-maquinas-usadas`. Commit.
 
 ### T5: fechamento
