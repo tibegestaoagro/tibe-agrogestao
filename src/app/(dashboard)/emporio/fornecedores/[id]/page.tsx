@@ -5,42 +5,19 @@ import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { lerFornecedorAction } from "@/lib/actions/emporio-fornecedores";
-import { listarComprasAction } from "@/lib/actions/emporio-compras";
 import { listarRegrasDeEncargoAction } from "@/lib/actions/emporio-encargos";
 import { ExcecaoDeEncargoForm } from "../../_components/excecao-de-encargo-form";
 import { formatarCep, formatarDocumento } from "@/lib/contatos/cadastro";
 import { formatarTelefone } from "@/lib/emporio/telefone";
-import { reaisBr } from "@/lib/numero-br";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from "@/components/ui/table";
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
 import { FornecedorForm } from "../../_components/fornecedor-form";
 import { FornecedorArquivarBotao } from "../_components/fornecedor-arquivar-botao";
 import { ContasPagasDoFornecedor } from "../_components/contas-pagas-do-fornecedor";
-import { UNIDADE_BASE_SUFIXO, numeroBr } from "../../_components/formato";
-
-const DATA = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
-
-const FORMA: Record<string, string> = {
-  a_vista: "À vista",
-  a_prazo: "A prazo",
-  parcelada: "Parcelada",
-};
-
-const SITUACAO: Record<string, { rotulo: string; variante: "amber" | "green" | "gray" }> = {
-  pendente: { rotulo: "Pendente", variante: "amber" },
-  recebida: { rotulo: "Recebida", variante: "green" },
-  cancelada: { rotulo: "Cancelada", variante: "gray" },
-};
+import { APagarDoFornecedor } from "../_components/a-pagar-do-fornecedor";
+import { ComprasENotasDoFornecedor } from "../_components/compras-e-notas-do-fornecedor";
 
 export default async function FornecedorFichaPage({
   params,
@@ -72,10 +49,8 @@ export default async function FornecedorFichaPage({
   const podeArquivar = pode(papel, "gestor_da_loja");
   // O Caixa não vê compras: a ficha mostra o cadastro e deixa o histórico de fora.
   const veCompras = papel.papel !== "caixa";
-  // As contas pagas são do A pagar: só aparecem para o papel que vê essa página.
+  // O que está a pagar e o que foi pago são do A pagar: só aparecem para o papel que vê essa página.
   const veAPagar = veAPagina(papel, "/emporio/financeiro/pagar");
-  const comprasRes = veCompras ? await listarComprasAction(db, user, { supplier_id: id, limit: 20 }) : null;
-  const compras = comprasRes?.ok ? comprasRes.data.linhas : [];
 
   // Juros e multa: a exceção deste fornecedor. Só o dono e o financeiro veem (a leitura das regras também é só deles).
   const regrasRes = pode(papel, "encargos") ? await listarRegrasDeEncargoAction(db, user) : null;
@@ -157,57 +132,11 @@ export default async function FornecedorFichaPage({
 
       {regrasRes?.ok && <ExcecaoDeEncargoForm alvo={{ supplier_id: f.id }} regra={excecaoDeEncargo} quem={`o fornecedor ${f.name}`} />}
 
+      {veAPagar && <APagarDoFornecedor db={db} user={user} fornecedorId={f.id} />}
+
       {veAPagar && <ContasPagasDoFornecedor db={db} user={user} fornecedorId={f.id} nome={f.name} de={de} ate={ate} />}
 
-      {veCompras && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold text-texto">Últimas compras</h2>
-          {compras.length === 0 ? (
-            <EmptyState titulo="Nenhuma compra ainda">As compras deste fornecedor aparecem aqui.</EmptyState>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Data</TableHead>
-                  <TableHead>Loja</TableHead>
-                  <TableHead>Itens</TableHead>
-                  <TableHead>Total</TableHead>
-                  <TableHead>Pagamento</TableHead>
-                  <TableHead>Situação</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {compras.map((c) => {
-                  const s = SITUACAO[c.status];
-                  return (
-                    <TableRow key={c.id}>
-                      <TableCell>{DATA.format(new Date(c.purchased_at))}</TableCell>
-                      <TableCell className="font-medium text-texto">{c.establishment_name}</TableCell>
-                      <TableCell className="max-w-xs text-sm">
-                        {c.items
-                          .map((i) => {
-                            const sufixo = UNIDADE_BASE_SUFIXO[i.base_unit] ?? i.base_unit;
-                            return i.presentation_name
-                              ? `${numeroBr(i.quantity)} × ${i.presentation_name} de ${i.product_name}`
-                              : `${numeroBr(i.quantity)} ${sufixo} de ${i.product_name}`;
-                          })
-                          .join("; ")}
-                      </TableCell>
-                      <TableCell>{reaisBr(c.total)}</TableCell>
-                      <TableCell>
-                        {c.payment_kind ? (FORMA[c.payment_kind] ?? c.payment_kind) : "Só custo (propriedade)"}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={s.variante}>{s.rotulo}</Badge>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </section>
-      )}
+      {veCompras && <ComprasENotasDoFornecedor db={db} user={user} fornecedorId={f.id} />}
     </div>
   );
 }
