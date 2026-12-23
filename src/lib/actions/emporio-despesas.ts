@@ -4352,6 +4352,53 @@ export async function desarquivarContaAction(
   return atualizada ? ok((await viewsDasContas(db, [atualizada]))[0]) : NAO_ACHADO("Conta", "entry_id");
 }
 
+/**
+ * O arquivamento dentro da transação de quem chama (que deve ser serializável): aprovação, máquina vendida, período,
+ * encontro e pagamento; depois a conta e o histórico. Não confere papel nem visibilidade (`conta` vem de
+ * `acharContaDoEmporio`), e não engole recusa: ela sai como `RecusaDespesa`.
+ */
+export async function cancelarContaNaTx(
+  tx: Tx,
+  ator: Ator,
+  conta: NonNullable<Awaited<ReturnType<typeof acharContaDoEmporio>>>,
+  motivo: string,
+): Promise<void> {
+  if (await contaEmAprovacao(tx, [conta.id])) {
+    throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "entry_id"));
+  }
+  const e = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true, notes: true } });
+  const daMaquina = await recusaDeContaEmMaquinaVendida(tx, conta.id, "entry_id");
+  if (daMaquina) throw new RecusaDespesa(daMaquina);
+  // C107: cancelar tira a despesa do resultado do mês do vencimento.
+  await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [conta.id], "entry_id"));
+  const noEncontro = await encontroVivoDosTitulos(tx, [conta.id]);
+  if (noEncontro) throw new RecusaDespesa(recusaTemEncontro(noEncontro.number, "entry_id"));
+  // C9: a conta estornada por inteiro cancela como a sem pagamento.
+  const pagamentos = (await temBaixaViva(tx, conta.id)) ? 1 : 0;
+  if (pagamentos > 0 || e?.status === "paid") {
+    throw new RecusaDespesa(fail("ENTRY_HAS_PAYMENTS", "Esta conta já tem pagamento registrado.", 422));
+  }
+  if (e?.status === "cancelled") {
+    throw new RecusaDespesa(fail("ENTRY_CANCELED", "Essa conta já foi cancelada.", 409));
+  }
+  await tx.financialEntry.update({
+    where: { id: conta.id },
+    data: {
+      status: "cancelled",
+      emporio_archived_at: new Date(),
+      notes: juntarNota(e?.notes ?? null, `${NOTA_ARQUIVADA}${motivo}`),
+      updated_by_user_id: ator.id,
+    },
+  });
+  await registrarNoHistorico(tx, ator, {
+    action: "despesa.cancelar",
+    establishment_id: conta.establishment_id,
+    target_type: "despesa",
+    target_id: conta.id,
+    summary: `Arquivou ${viewDaConta(conta).name || "uma conta"}: ${motivo}`,
+  });
+}
+
 export async function cancelarContaAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -4366,42 +4413,7 @@ export async function cancelarContaAction(
   if (!motivo) return fail("VALIDATION_ERROR", "Diga o motivo do cancelamento.", 422, "reason");
 
   try {
-    await runSerializableTenantTransaction(db, async (tx) => {
-      if (await contaEmAprovacao(tx, [conta.id])) {
-        throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "entry_id"));
-      }
-      const e = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true, notes: true } });
-      const daMaquina = await recusaDeContaEmMaquinaVendida(tx, conta.id, "entry_id");
-      if (daMaquina) throw new RecusaDespesa(daMaquina);
-      // C107: cancelar tira a despesa do resultado do mês do vencimento.
-      await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [conta.id], "entry_id"));
-      const noEncontro = await encontroVivoDosTitulos(tx, [conta.id]);
-      if (noEncontro) throw new RecusaDespesa(recusaTemEncontro(noEncontro.number, "entry_id"));
-      // C9: a conta estornada por inteiro cancela como a sem pagamento.
-      const pagamentos = (await temBaixaViva(tx, conta.id)) ? 1 : 0;
-      if (pagamentos > 0 || e?.status === "paid") {
-        throw new RecusaDespesa(fail("ENTRY_HAS_PAYMENTS", "Esta conta já tem pagamento registrado.", 422));
-      }
-      if (e?.status === "cancelled") {
-        throw new RecusaDespesa(fail("ENTRY_CANCELED", "Essa conta já foi cancelada.", 409));
-      }
-      await tx.financialEntry.update({
-        where: { id: conta.id },
-        data: {
-          status: "cancelled",
-          emporio_archived_at: new Date(),
-          notes: juntarNota(e?.notes ?? null, `${NOTA_ARQUIVADA}${motivo}`),
-          updated_by_user_id: ator.id,
-        },
-      });
-      await registrarNoHistorico(tx, ator, {
-        action: "despesa.cancelar",
-        establishment_id: conta.establishment_id,
-        target_type: "despesa",
-        target_id: conta.id,
-        summary: `Arquivou ${viewDaConta(conta).name || "uma conta"}: ${motivo}`,
-      });
-    });
+    await runSerializableTenantTransaction(db, (tx) => cancelarContaNaTx(tx, ator, conta, motivo));
   } catch (err) {
     if (err instanceof RecusaDespesa) return err.recusa;
     throw err;

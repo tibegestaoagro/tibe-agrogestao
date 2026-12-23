@@ -926,6 +926,70 @@ export async function receberCompraAction(
   return lerCompraAction(db, ator, id);
 }
 
+/**
+ * O cancelamento dentro da transação de quem chama (que deve ser serializável): máquina vendida, encontro,
+ * aprovação e pagamento; depois a compra, as contas, o estoque e o histórico. Não confere papel nem loja, e não
+ * engole recusa: ela sai como `AbortarCompra`.
+ */
+export async function cancelarCompraNaTx(
+  tx: TenantTransactionClient,
+  ator: Ator,
+  compra: { id: string; establishment_id: string },
+  motivo: string,
+): Promise<void> {
+  const id = compra.id;
+  const itens = await tx.emporioPurchaseItem.findMany({ where: { purchase_id: id }, select: { emporio_product_id: true } });
+  const maquinas = await lerMaquinas(tx, itens.map((i) => i.emporio_product_id));
+  if ([...maquinas.values()].some((m) => m.venda_id)) {
+    throw new AbortarCompra(fail("MACHINE_SOLD", "Esta máquina já foi vendida.", 409));
+  }
+  const lancs = await tx.financialEntry.findMany({
+    where: { related_module: "emporio", related_id: id, status: { not: "cancelled" } },
+    select: { id: true, status: true },
+  });
+  const noEncontro = await encontroVivoDosTitulos(tx, lancs.map((l) => l.id));
+  if (noEncontro) throw new AbortarCompra(recusaTemEncontro(noEncontro.number, "purchase_id"));
+  if (await contaEmAprovacao(tx, lancs.map((l) => l.id))) {
+    throw new AbortarCompra(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "purchase_id"));
+  }
+  const comPagamento = lancs.some((l) => l.status === "paid");
+  // C9: só conta a baixa viva (pago líquido maior que zero); a conta estornada por inteiro cancela.
+  let pagos = false;
+  for (const l of lancs) {
+    if (await temBaixaViva(tx as unknown as Parameters<typeof temBaixaViva>[0], l.id)) pagos = true;
+  }
+  if (comPagamento || pagos) {
+    throw new AbortarCompra(
+      fail("PURCHASE_HAS_PAYMENT", "Essa compra tem pagamento registrado. Desfaça os pagamentos antes de cancelar.", 409),
+    );
+  }
+  const agora = new Date();
+  const r = await tx.emporioPurchase.updateMany({
+    where: { id, canceled_at: null },
+    data: { canceled_at: agora, canceled_reason: motivo },
+  });
+  if (r.count === 0) {
+    throw new AbortarCompra(fail("ALREADY_CANCELED", "Essa compra já foi cancelada.", 409));
+  }
+  if (lancs.length > 0) {
+    await tx.financialEntry.updateMany({
+      where: { id: { in: lancs.map((l) => l.id) } },
+      data: { status: "cancelled" },
+    });
+  }
+  await tx.stockMovement.updateMany({
+    where: { purchase_id: id, canceled_at: null },
+    data: { canceled_at: agora, canceled_reason: motivo },
+  });
+  await registrarNoHistorico(tx, ator, {
+    action: "compra.cancelar",
+    establishment_id: compra.establishment_id,
+    target_type: "compra",
+    target_id: id,
+    summary: `Cancelou uma compra: ${motivo}`,
+  });
+}
+
 export async function cancelarCompraAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -943,58 +1007,7 @@ export async function cancelarCompraAction(
 
   try {
     // Serializável: cancelar a compra de uma máquina não passa junto com a venda dela.
-    await runSerializableTenantTransaction(db, async (tx) => {
-      const itens = await tx.emporioPurchaseItem.findMany({ where: { purchase_id: id }, select: { emporio_product_id: true } });
-      const maquinas = await lerMaquinas(tx, itens.map((i) => i.emporio_product_id));
-      if ([...maquinas.values()].some((m) => m.venda_id)) {
-        throw new AbortarCompra(fail("MACHINE_SOLD", "Esta máquina já foi vendida.", 409));
-      }
-      const lancs = await tx.financialEntry.findMany({
-        where: { related_module: "emporio", related_id: id, status: { not: "cancelled" } },
-        select: { id: true, status: true },
-      });
-      const noEncontro = await encontroVivoDosTitulos(tx, lancs.map((l) => l.id));
-      if (noEncontro) throw new AbortarCompra(recusaTemEncontro(noEncontro.number, "purchase_id"));
-      if (await contaEmAprovacao(tx, lancs.map((l) => l.id))) {
-        throw new AbortarCompra(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "purchase_id"));
-      }
-      const comPagamento = lancs.some((l) => l.status === "paid");
-      // C9: só conta a baixa viva (pago líquido maior que zero); a conta estornada por inteiro cancela.
-      let pagos = false;
-      for (const l of lancs) {
-        if (await temBaixaViva(tx as unknown as Parameters<typeof temBaixaViva>[0], l.id)) pagos = true;
-      }
-      if (comPagamento || pagos) {
-        throw new AbortarCompra(
-          fail("PURCHASE_HAS_PAYMENT", "Essa compra tem pagamento registrado. Desfaça os pagamentos antes de cancelar.", 409),
-        );
-      }
-      const agora = new Date();
-      const r = await tx.emporioPurchase.updateMany({
-        where: { id, canceled_at: null },
-        data: { canceled_at: agora, canceled_reason: motivo },
-      });
-      if (r.count === 0) {
-        throw new AbortarCompra(fail("ALREADY_CANCELED", "Essa compra já foi cancelada.", 409));
-      }
-      if (lancs.length > 0) {
-        await tx.financialEntry.updateMany({
-          where: { id: { in: lancs.map((l) => l.id) } },
-          data: { status: "cancelled" },
-        });
-      }
-      await tx.stockMovement.updateMany({
-        where: { purchase_id: id, canceled_at: null },
-        data: { canceled_at: agora, canceled_reason: motivo },
-      });
-      await registrarNoHistorico(tx, ator, {
-        action: "compra.cancelar",
-        establishment_id: compra.establishment_id,
-        target_type: "compra",
-        target_id: id,
-        summary: `Cancelou uma compra: ${motivo}`,
-      });
-    });
+    await runSerializableTenantTransaction(db, (tx) => cancelarCompraNaTx(tx, ator, compra, motivo));
   } catch (err) {
     if (err instanceof AbortarCompra) return err.recusa;
     if (isSerializableConflict(err)) return fail("CONFLITO", "Outra operação estava em andamento. Tente de novo.", 409);
