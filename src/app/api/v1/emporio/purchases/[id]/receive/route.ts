@@ -2,16 +2,13 @@ import { z } from "zod";
 import { apiError, apiErroDeZod } from "@/lib/api";
 import { withApi } from "@/lib/route";
 import { receberCompraAction } from "@/lib/actions/emporio-compras";
-import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
+import { aoMeioDia } from "@/lib/emporio/datas";
+import { diaOuInstante, guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 
 /** POST /api/v1/emporio/purchases/:id/receive  { received_at? } (recebimento só total, Q63) */
 
 const schema = z.object({
-  received_at: z
-    .string({ error: "Informe uma data válida." })
-    .refine((v) => !Number.isNaN(Date.parse(v)), "Informe uma data válida.")
-    .transform((v) => new Date(v))
-    .nullish(),
+  received_at: diaOuInstante("Informe uma data de recebimento válida.").transform(aoMeioDia).nullish(),
 });
 
 type Props = { params: Promise<{ id: string }> };

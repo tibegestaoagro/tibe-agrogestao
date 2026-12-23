@@ -578,7 +578,7 @@ async function main() {
       const gravada = await P.emporioPurchase.findUnique({ where: { id: compraId } });
       const contas = await P.financialEntry.findMany({ where: { tenant_id: A.tenantId, related_id: compraId }, orderBy: { due_date: "asc" } });
       const saida = await P.cashMovement.findMany({ where: { tenant_id: A.tenantId, bank_account_id: banco.data.id, origin: "pagamento_compra" } });
-      check("parcelada pela rota: 201, com a data informada", parcelada.status === 201 && gravada?.purchased_at.toISOString() === "2026-03-05T00:00:00.000Z", { parcelada, gravada });
+      check("parcelada pela rota: 201, com a data informada", parcelada.status === 201 && gravada?.purchased_at.toISOString() === "2026-03-05T15:00:00.000Z", { parcelada, gravada });
       check(
         "installments chega à action: entrada e duas parcelas nos dias certos",
         contas.length === 3 &&

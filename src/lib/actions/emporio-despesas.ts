@@ -850,6 +850,7 @@ export async function listarDespesasFixasAction(
 
 /** C160: a recusa da conta a pagar nova sem destinatário (conta avulsa, lançamento direto de saída, despesa fixa). */
 export const DESTINATARIO_OBRIGATORIO = "Escolha para quem é a conta: um fornecedor ou o nome de quem recebe.";
+const FORNECEDOR_ARQUIVADO = "Esse fornecedor está arquivado: desarquive em Fornecedores.";
 
 type FixaDados = {
   name: string;
@@ -901,8 +902,10 @@ async function lerDestinatarioDaFixa(
   if (outro && outro.length > 200) {
     return fail("VALIDATION_ERROR", "O nome de quem recebe deve ter até 200 caracteres.", 422, "other_name");
   }
-  if (sup && !(await db.emporioSupplier.findFirst({ where: { id: sup, archived_at: null }, select: { id: true } }))) {
-    return NAO_ACHADO("Fornecedor", "supplier_id");
+  if (sup) {
+    const fornecedor = await db.emporioSupplier.findFirst({ where: { id: sup }, select: { archived_at: true } });
+    if (!fornecedor) return NAO_ACHADO("Fornecedor", "supplier_id");
+    if (fornecedor.archived_at) return fail("VALIDATION_ERROR", FORNECEDOR_ARQUIVADO, 422, "supplier_id");
   }
   return ok({ supplier_id: sup, other_name: sup ? null : outro });
 }
@@ -4140,7 +4143,7 @@ export async function validarContaAvulsa(
     const fornecedor = await db.emporioSupplier.findFirst({ where: { id: supplierId }, select: { archived_at: true } });
     if (!fornecedor) return NAO_ACHADO("Fornecedor", "emporio_supplier_id");
     if (fornecedor.archived_at) {
-      return fail("VALIDATION_ERROR", "Esse fornecedor está arquivado: desarquive em Fornecedores.", 422, "emporio_supplier_id");
+      return fail("VALIDATION_ERROR", FORNECEDOR_ARQUIVADO, 422, "emporio_supplier_id");
     }
   }
   const centroId = idOuNulo(input.cost_center_id);
@@ -4598,8 +4601,9 @@ export async function mudarDestinatarioAction(
   if (otherName.length > 200) return fail("VALIDATION_ERROR", "O nome de quem recebe aceita até 200 caracteres.", 422, "other_name");
   let nomeNovo = otherName;
   if (supplierId) {
-    const f = await db.emporioSupplier.findFirst({ where: { id: supplierId, archived_at: null }, select: { name: true } });
+    const f = await db.emporioSupplier.findFirst({ where: { id: supplierId }, select: { name: true, archived_at: true } });
     if (!f) return NAO_ACHADO("Fornecedor", "supplier_id");
+    if (f.archived_at) return fail("VALIDATION_ERROR", FORNECEDOR_ARQUIVADO, 422, "supplier_id");
     nomeNovo = f.name;
   }
   await runSerializableTenantTransaction(db, async (tx) => {

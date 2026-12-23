@@ -4,6 +4,7 @@ import { readJson } from "@/lib/api-guard";
 import { withApi } from "@/lib/route";
 import { PAYMENT_KINDS } from "@/lib/actions/emporio-compras";
 import { criarMaquinaAction, listarMaquinasAction } from "@/lib/actions/emporio-maquinas-usadas";
+import { aoMeioDia } from "@/lib/emporio/datas";
 import { diaOuInstante, guardEmporio, queryComoObjeto, respostaDaAction } from "@/lib/emporio/rota";
 
 /**
@@ -34,7 +35,7 @@ const criarSchema = z.object({
 // A compra é lida à parte para o `field` sair como a action o chama (`item_total`, não `purchase.item_total`).
 const compraSchema = z.object({
   supplier_id: z.string({ error: "Escolha o fornecedor da máquina." }).nullish(),
-  purchased_at: diaOuInstante("Informe a data da compra."),
+  purchased_at: diaOuInstante("Informe a data da compra.").transform(aoMeioDia),
   received: z.boolean({ error: "Informe se a máquina já chegou." }),
   freight: z.number({ error: "Informe o frete em números." }).nullish(),
   item_total: z.number({ error: "Informe o valor da máquina." }),

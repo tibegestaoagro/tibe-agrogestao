@@ -247,6 +247,7 @@
     "test:m262": "tsx scripts/m262-emporio-nota-brinde.test.ts",
     "test:m263": "tsx scripts/m263-emporio-vendas-simultaneas.test.ts",
     "test:m264": "tsx scripts/m264-emporio-relatorio-turno-fecha.test.ts",
+    "test:m265": "tsx scripts/m265-emporio-compra-data.test.ts",
     "test:m266": "tsx scripts/m266-emporio-periodo-da-url.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
