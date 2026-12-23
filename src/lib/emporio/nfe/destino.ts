@@ -1,48 +1,106 @@
 /**
- * Meu Empório, Onda B2: para onde a nota manda cada item. A tabela de CFOP fica aqui, fácil de estender (§5.4).
- * Vale para a entrada (primeiro número 1, no estado, ou 2, de fora) e, desde a Q502, para a saída (5, no
- * estado, ou 6, de fora): o XML que o fornecedor emite traz o CFOP DELE, de saída, e é esse que chega aqui.
- * O resto não tem sugestão.
+ * Meu Empório: para onde a nota manda cada item (§5.4 da Onda B2; Q542 a Q544 de 23/12/2026). Função pura, sem banco:
+ * o servidor e a tela usam as mesmas tabelas.
  */
 
-export type Destino = "mercadoria" | "despesa" | "bonificacao";
+/** O destino gravado. `materia_prima` entra no estoque e no custo como a mercadoria. */
+export type Destino = "mercadoria" | "materia_prima" | "despesa" | "bonificacao";
 
-/** Os três últimos números do CFOP de entrada, sem o 1 ou 2 da frente. */
-export const CFOP_PARA_DESTINO: Record<string, Destino> = {
-  "101": "mercadoria",
-  "102": "mercadoria",
-  "403": "mercadoria",
-  "401": "mercadoria",
-  "118": "mercadoria",
-  "120": "mercadoria",
-  "122": "mercadoria",
-  "653": "despesa",
-  "407": "despesa",
-  "556": "despesa",
-  "252": "despesa",
-  "253": "despesa",
-  "303": "despesa",
-  "910": "bonificacao",
+/**
+ * A classe do item de Uso e consumo. Na tela, "Uso e consumo" é `despesa` com classe, e "Outra despesa" é `despesa` sem
+ * classe (o banco grava `nao_se_aplica`, para não confundir com o vínculo de antes desta entrega, que é nulo).
+ */
+export type ClasseDeConsumo = "tributado" | "st";
+
+/** Os dois nomes combinados com a contabilidade: classificações, e não produtos com saldo. */
+export const NOME_DO_CONSUMO: Record<ClasseDeConsumo, string> = {
+  tributado: "PRODUTO USO E CONSUMO (TRIBUTADO)",
+  st: "PRODUTO USO E CONSUMO ST",
 };
 
-/** Os três últimos números do CFOP de saída, sem o 5 ou 6 da frente. Tabela própria: não reaproveita a de entrada. */
-export const CFOP_DE_SAIDA_PARA_DESTINO: Record<string, Destino> = {
-  "101": "mercadoria",
-  "102": "mercadoria",
-  "401": "mercadoria",
-  "403": "mercadoria",
-  "405": "mercadoria",
-  "910": "bonificacao",
-  "653": "despesa",
-  "656": "despesa",
-  "667": "despesa",
+/** O item vira linha da compra (tem produto, embalagem e estoque). */
+export function entraNaCompra(d: Destino | null | undefined): boolean {
+  return d === "mercadoria" || d === "materia_prima" || d === "bonificacao";
+}
+
+/** O item é mercadoria paga: soma no custo e na conta da compra. A bonificação entra com custo zero. */
+export function ehMercadoriaPaga(d: Destino | null | undefined): boolean {
+  return d === "mercadoria" || d === "materia_prima";
+}
+
+export type SugestaoPeloCfop = {
+  destino: Destino;
+  classe: ClasseDeConsumo | null;
+  /** É Uso e consumo, mas a pessoa precisa dizer se é Tributado ou ST. */
+  pede_classe: boolean;
 };
 
-export function destinoPeloCfop(cfop: string): Destino | null {
-  const numeros = String(cfop ?? "").replace(/\D/g, "");
-  if (numeros.length !== 4) return null;
-  const fim = numeros.slice(1);
-  if (numeros[0] === "1" || numeros[0] === "2") return CFOP_PARA_DESTINO[fim] ?? null;
-  if (numeros[0] === "5" || numeros[0] === "6") return CFOP_DE_SAIDA_PARA_DESTINO[fim] ?? null;
+const s = (destino: Destino, classe: ClasseDeConsumo | null = null, pede_classe = false): SugestaoPeloCfop => ({ destino, classe, pede_classe });
+const TRIBUTADO = s("despesa", "tributado");
+const ST = s("despesa", "st");
+const OUTRA = s("despesa");
+
+/** Os três últimos números do CFOP de entrada (1 no estado, 2 de fora): a nota já escriturada por quem compra. */
+const ENTRADA: Record<string, SugestaoPeloCfop> = {
+  "101": s("mercadoria"),
+  "102": s("mercadoria"),
+  "118": s("mercadoria"),
+  "120": s("mercadoria"),
+  "122": s("mercadoria"),
+  "401": s("mercadoria"),
+  "403": s("mercadoria"),
+  "407": ST,
+  "556": TRIBUTADO,
+  "252": OUTRA,
+  "253": OUTRA,
+  "303": OUTRA,
+  "653": OUTRA,
+  "910": s("bonificacao"),
+};
+
+/**
+ * Os três últimos números do CFOP de saída (5 no estado, 6 de fora), que é o que vem no XML do fornecedor. Q543: a venda
+ * comum vem como Uso e consumo, porque é o que a operação mais recebe. 35x é o serviço de transporte (o CT-e).
+ */
+const SAIDA: Record<string, SugestaoPeloCfop> = {
+  "101": TRIBUTADO,
+  "102": TRIBUTADO,
+  "401": ST,
+  "403": ST,
+  "405": ST,
+  "351": OUTRA,
+  "352": OUTRA,
+  "353": OUTRA,
+  "354": OUTRA,
+  "355": OUTRA,
+  "356": OUTRA,
+  "357": OUTRA,
+  "359": OUTRA,
+  "360": OUTRA,
+  "653": OUTRA,
+  "656": OUTRA,
+  "667": OUTRA,
+  "910": s("bonificacao"),
+};
+
+const soNumeros = (cfop: string) => String(cfop ?? "").replace(/\D/g, "");
+
+export function sugestaoPeloCfop(cfop: string): SugestaoPeloCfop | null {
+  const n = soNumeros(cfop);
+  if (n.length !== 4) return null;
+  // 6.405 não existe na tabela da contabilidade: é Uso e consumo, e a classe é da pessoa.
+  if (n === "6405") return s("despesa", null, true);
+  const fim = n.slice(1);
+  if (n[0] === "1" || n[0] === "2") return ENTRADA[fim] ?? null;
+  if (n[0] === "5" || n[0] === "6") return SAIDA[fim] ?? null;
   return null;
+}
+
+/** Q544: o CFOP de entrada que a contabilidade usa no Uso e consumo. Só mostrado, nunca gravado. */
+export function cfopDeEntradaSugerido(cfop: string, classe: ClasseDeConsumo | null): string | null {
+  const n = soNumeros(cfop);
+  if (!classe || n.length !== 4) return null;
+  const frente = n[0] === "5" || n[0] === "1" ? "1" : n[0] === "6" || n[0] === "2" ? "2" : null;
+  if (!frente) return null;
+  return `${frente}.${classe === "st" ? "407" : "556"}`;
 }

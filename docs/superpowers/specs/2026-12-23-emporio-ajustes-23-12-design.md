@@ -1,6 +1,6 @@
 # Empório: ajustes de 23/12 (A pagar, fornecedor, notas recebidas e CT-e)
 
-Data: 2026-12-23. Estado: desenho para aprovação do usuário (a Onda 1 são defeitos confirmados e já está em construção).
+Data: 2026-12-23. Estado: aprovado pelo usuário em 23/12.
 Base: áudios, vídeos, prints, a reunião de 23/12 e o documento RF-NFE-001 da Agromax. O material fica
 fora do git (`docs/ajustes-23122026/`), porque o repositório é público.
 
@@ -103,10 +103,12 @@ entra pelo mesmo Importar; e o A pagar e o fornecedor mostram o que a pessoa fil
 ## 5. Banco
 
 Uma migração só aditiva: o valor `materia_prima` em `EmporioInvoiceItemDestination`, o enum
-`EmporioConsumptionClass` (`tributado`, `st`), a coluna nula `consumption_class` em
+`EmporioConsumptionClass` (`tributado`, `st`, `nao_se_aplica`), a coluna nula `consumption_class` em
 `EmporioReceivedInvoiceItem` e em `EmporioSupplierItemLink`. O CT-e se reconhece pelo modelo dentro da
 chave de acesso (posições 21 e 22), sem coluna. `Uso e consumo` e `Outra despesa` gravam o destino
-`despesa` que já existe: o primeiro sempre com `consumption_class`, o segundo com ela nula.
+`despesa` que já existe: o primeiro com `tributado` ou `st`, o segundo com `nao_se_aplica`. Nulo fica só para o
+que foi gravado antes desta entrega. Sem o terceiro valor, a "Outra despesa" escolhida pela pessoa se confundiria com o
+vínculo antigo e voltaria como Uso e consumo na nota seguinte.
 
 ## 6. Ondas
 

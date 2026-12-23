@@ -1197,7 +1197,7 @@ model EmporioReceivedInvoice {
   authorized_at            DateTime?
   /// Nulo só na nota digitada: o XML sem assinatura também traz o protocolo (o leitor o exige).
   protocol                 String?
-  emitter_document        String
+  emitter_document         String
   emitter_name             String
   recipient_document       String
   total_products           Decimal                      @db.Decimal(14, 2)
@@ -1288,6 +1288,8 @@ model EmporioReceivedInvoiceItem {
   in_total           Boolean                        @default(true)
   /// B2: o destino escolhido no lançamento, e a ligação do item.
   destination        EmporioInvoiceItemDestination?
+  /// Q542: só no item de despesa.
+  consumption_class  EmporioConsumptionClass?
   emporio_product_id String?
   presentation_id    String?
   cost_center_id     String?
@@ -1306,6 +1308,16 @@ enum EmporioInvoiceItemDestination {
   mercadoria
   despesa
   bonificacao
+  /// Q542: entra no estoque e no custo como a mercadoria; o produto criado pela nota nasce insumo.
+  materia_prima
+}
+
+/// Q542, Q543: a classificação do item de despesa. `nao_se_aplica` é a "Outra despesa" que a pessoa escolheu;
+/// nulo é o que foi gravado antes desta entrega (o vínculo antigo ganha a classe pelo CFOP).
+enum EmporioConsumptionClass {
+  tributado
+  st
+  nao_se_aplica
 }
 
 /// B2: a conta a pagar que a nota gerou (uma por parcela).
@@ -1331,6 +1343,8 @@ model EmporioSupplierItemLink {
   supplier_id        String
   supplier_code      String
   destination        EmporioInvoiceItemDestination
+  /// Q543: só no vínculo de despesa; nulo no vínculo anterior a esta entrega.
+  consumption_class  EmporioConsumptionClass?
   emporio_product_id String?
   presentation_id    String?
   cost_center_id     String?
@@ -3364,22 +3378,22 @@ model StockMovement {
   canceled_reason String?
   created_at      DateTime  @default(now())
 
-  tenant                Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  product               Product              @relation(fields: [product_id], references: [id], onDelete: Restrict)
-  property              Property?            @relation(fields: [property_id], references: [id], onDelete: Cascade)
-  establishment         Establishment?       @relation(fields: [establishment_id], references: [id], onDelete: Restrict)
-  pasture               Pasture?             @relation(fields: [pasture_id], references: [id], onDelete: SetNull)
-  negotiation           Negotiation?         @relation(fields: [negotiation_id], references: [id], onDelete: SetNull)
-  recorded_by           User?                @relation("StockRecordedBy", fields: [recorded_by_user_id], references: [id], onDelete: SetNull)
-  stay                  HerdStay?            @relation(fields: [stay_id], references: [id], onDelete: SetNull)
-  service_job           ServiceJob?          @relation(fields: [service_job_id], references: [id], onDelete: SetNull)
-  presentation          ProductPresentation? @relation(fields: [presentation_id], references: [id], onDelete: Restrict)
-  purchase              EmporioPurchase?     @relation(fields: [purchase_id], references: [id], onDelete: Restrict)
-  transfer              StockTransfer?       @relation(fields: [transfer_id], references: [id], onDelete: Restrict)
-  production            ProductionEntry?     @relation(fields: [production_id], references: [id], onDelete: Restrict)
-  sale                  EmporioSale?         @relation(fields: [sale_id], references: [id], onDelete: Restrict)
-  sale_return           EmporioSaleReturn?   @relation(fields: [sale_return_id], references: [id], onDelete: Restrict)
-  sale_variable_expense SaleVariableExpense? @relation(fields: [sale_variable_expense_id], references: [id], onDelete: Restrict)
+  tenant                Tenant                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  product               Product                 @relation(fields: [product_id], references: [id], onDelete: Restrict)
+  property              Property?               @relation(fields: [property_id], references: [id], onDelete: Cascade)
+  establishment         Establishment?          @relation(fields: [establishment_id], references: [id], onDelete: Restrict)
+  pasture               Pasture?                @relation(fields: [pasture_id], references: [id], onDelete: SetNull)
+  negotiation           Negotiation?            @relation(fields: [negotiation_id], references: [id], onDelete: SetNull)
+  recorded_by           User?                   @relation("StockRecordedBy", fields: [recorded_by_user_id], references: [id], onDelete: SetNull)
+  stay                  HerdStay?               @relation(fields: [stay_id], references: [id], onDelete: SetNull)
+  service_job           ServiceJob?             @relation(fields: [service_job_id], references: [id], onDelete: SetNull)
+  presentation          ProductPresentation?    @relation(fields: [presentation_id], references: [id], onDelete: Restrict)
+  purchase              EmporioPurchase?        @relation(fields: [purchase_id], references: [id], onDelete: Restrict)
+  transfer              StockTransfer?          @relation(fields: [transfer_id], references: [id], onDelete: Restrict)
+  production            ProductionEntry?        @relation(fields: [production_id], references: [id], onDelete: Restrict)
+  sale                  EmporioSale?            @relation(fields: [sale_id], references: [id], onDelete: Restrict)
+  sale_return           EmporioSaleReturn?      @relation(fields: [sale_return_id], references: [id], onDelete: Restrict)
+  sale_variable_expense SaleVariableExpense?    @relation(fields: [sale_variable_expense_id], references: [id], onDelete: Restrict)
   used_machine_cost     EmporioUsedMachineCost?
 
   @@index([tenant_id])
