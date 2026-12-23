@@ -138,6 +138,15 @@ confere("o bloco diz a gaveta da loja", "R$ 333,00 para a gaveta da AV Loja, em 
 preencher("Motivo", "lançada errada")
 confere("cancelou a compra da gaveta", confirmar() and compra(333).get("status") == "cancelada", painel())
 
+turnos = (api("GET", "/api/v1/emporio/cash/sessions?status=open").get("body") or {}).get("data") or []
+confere("o turno da loja esta aberto", len(turnos) == 1, turnos)
+for formato in ("a4", "cupom"):
+    ir("/emporio/imprimir/turno/" + (turnos[0]["id"] if turnos else "") + "?formato=" + formato)
+    folha = " ".join(limpo(js("document.body.innerText")).split())
+    confere(formato + ": o relatorio do turno mostra a compra e o estorno, com o sentido (Q566)", "Compras R$ 333,00" in folha and "Estornos (entrou) R$ 333,00" in folha, folha[:900])
+foto("relatorio-do-turno")
+ir("/emporio/compras")
+
 # --- 3 ---------------------------------------------------------------------------------
 passo("3. O total mudou com o painel aberto")
 confere("o painel da compra de R$ 444,00 abre", abrir_cancelar("444,00") and pronto(), painel())

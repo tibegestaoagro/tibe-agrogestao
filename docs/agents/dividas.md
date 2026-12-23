@@ -422,26 +422,31 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 
 - **Compra paga no próprio lançamento não se cancela: RESOLVIDA** (Q554 a Q562, 23/12). Ficou só a compra antiga sem
   saída de caixa registrada (Q561): continua recusada, com `PURCHASE_PAYMENT_UNTRACKED`.
-- **`POST /api/v1/emporio/purchases` com só o dia** (`2026-12-23`) grava o pagamento à vista na véspera. A tela manda o
-  meio-dia e não é afetada; a nota recebida já converte (`aoMeioDia`).
-- **Relatório do turno:** não tem linha para a compra paga da gaveta nem para o estorno, embora o valor esperado os
-  conte. Quem confere o turno vê a diferença sem a explicação. Anterior à Q554.
 - **Arquivo órfão no Blob:** o envio que nunca é confirmado e o apagar que falha deixam o arquivo guardado sem
   linha no banco. Ninguém o vê (o Blob é privado), mas ocupa espaço. Falta uma limpeza periódica.
-- **A miniatura baixa a foto inteira** (até 10 MB) a cada visita à ficha, sem cache. Pesa no celular e no tráfego
-  do plano da Vercel. Consertar é guardar uma versão reduzida no envio.
-- **O envio real de anexo ainda não foi provado**: falta o Blob de teste. Conferir antes de ligar em produção:
-  enviar, abrir, apagar, e foto da câmera num aparelho.
+- **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
+  em produção com login.
+
+### 5.72 Empório, limpeza dos grupos 1 a 3 (Q563 a Q570): o que ficou para depois
+
+- **Nota só de brindes com frete cobrado** não lança, e a frase da recusa aponta uma saída que não resolve. Nenhum caso
+  real até hoje.
+- **Compra pela API com o instante exato de 21h de Brasília** (meia-noite UTC) é lida como só o dia. A tela manda
+  meio-dia.
+- **Importador de centros de custo:** prazo de 60 s por transação e 8 tentativas; no pior caso a espera é longa.
+- **Conflito de gravação em SQL cru** que sobra das 8 tentativas vira 500, sem a frase de "tente de novo".
+- **Histórico:** texto que não é data na URL ainda não é recusado.
+- **Miniatura:** o Blob que demora mais de 8 s responde 502; a ficha mostra o ícone no lugar da foto.
+- **Período em ordem:** a regra tem suíte (`m266`); a ligação em cada tela só foi provada no navegador em Vendas.
+- **Certificado de teste:** cada suíte usa o próprio arquivo, mas o cenário `emporio-a-vista` ainda apaga o arquivo
+  fixo que outro cenário tenha deixado.
 
 ### 5.71 Empório, ajustes de 23/12 (Q539 a Q553): o que ficou para depois
 
-- **"Aplicar a todos" pega também o brinde fora do total** (`indTot` 0): marcado como pago, o A pagar passa do total da
-  nota. Com duplicatas a tela recusa; à vista, não. O cálculo já era assim antes do botão.
 - **Item lançado como Despesa antes de 23/12** aparece como "Outra despesa" na ficha da nota: não há como saber qual das
   duas a pessoa escolheria. Valor e conta não mudam.
 - **O aviso de frete já lançado** só acha a conta cuja venda teve a transportadora informada.
 - **Ficha do fornecedor:** o total soma todas as lojas, e "Ver no A pagar" respeita a loja do topo.
-- **Período "Escolher"** com uma data só, ou invertida, mostra tudo sem avisar.
 
 ### 5.69 Empório, vários XMLs de uma vez em Notas recebidas (Q508 a Q510, 16/12): o que ficou para depois
 
@@ -506,17 +511,8 @@ Triados em 15/12/2026. Plano `2026-12-15-emporio-correcoes-do-juiz-final.md`,
 branch `emporio-frente-14-12-juiz-final`. Juiz Sonnet 8/10; revisão final
 com uma onda única de correção, re-revisada limpa.
 
-- **Editar conta avulsa com fornecedor arquivado:** criar agora recusa com
-  422 claro em `emporio_supplier_id`; editar (o validador da edição em
-  `emporio-despesas.ts`) ainda responde 404 "não encontrado" em
-  `supplier_id`. Consertar quando a edição for mexida.
 - **Material de uso (C1):** o fornecedor emite como venda comum (5.102), e a
   sugestão diz Mercadoria. Quem lança troca uma vez e o vínculo aprende.
-- **Suítes de NF-e em paralelo:** `instalarPkiDeTeste` grava o pacote de
-  certificados de teste num arquivo único do repositório; duas suítes de
-  nota rodando ao mesmo tempo apagam o pacote uma da outra e a importação
-  falha (o juiz viu a `m233` cair 2 de 8 vezes com o `test:all` ao lado).
-  Sozinhas e no `test:all` em série, passam.
 - **Cenário do Manual (`_cenario-emporio-notas-b3.ts`):** ainda usa CFOP de
   entrada (1102, 1910); a figura sai igual, mas a nota não é como a real.
 - **`NFE_CERTIFICADO`:** o certificado ilegível vai ao Histórico sem emissor
@@ -553,15 +549,11 @@ Triados em 14/12/2026. Plano `2026-12-14-emporio-onda-b2-lancar-notas.md`,
 branch `emporio-notas-onda-b2`. Juiz Sonnet 8/10 sem achado importante; onda
 única de correção revisada limpa.
 
-- **Suítes que dependem da hora:** `m164` (`valid_from` pelo dia UTC) e
-  `m207` (lista de transferências de `hoje` a `hoje`) falham entre 21h e 24h
-  de Brasília, quando o UTC já virou o dia. Defeito das suítes, não do app.
 - **Data padrão da compra:** a nota começa com a data de emissão (spec e
   plano); o juiz sugeriu a de hoje. Fica como está até a Agromax pedir.
 - **Servidor:** voltar a nota para pendente não é serializável; a descrição
   da conta é fixa ("Compra de mercadorias"); `avisarAprovadores` sem teste;
-  a categoria é criada fora da transação (herdado da compra); item não
-  bonificado com `indTot` 0 não fecha com o total da nota (raro).
+  a categoria é criada fora da transação (herdado da compra).
 - **Testes:** o confere do link "Abrir o caixa" no roteiro não foi visto
   reprovando.
 - **Não visto por olho humano:** o painel de lançar no celular, o link
@@ -632,9 +624,7 @@ corrigida para 33).
   teste; `amount` com mais de 2 casas é arredondado em silêncio (igual ao
   franqueado); o saldo da lista é lido fora de transação (só exibição).
   Cancelar pagamento de franqueado continua não existindo (§11.4).
-- **Venda:** ao faturar orçamento COM vendedor, o `seller_id` do corpo é
-  ignorado; com orçamento SEM vendedor, o do corpo vale, mas o texto de
-  `/docs/api` diz que é sempre ignorado. A ficha e a lista não mostram quem
+- **Venda:** a ficha e a lista não mostram quem
   lançou quando não há vendedor.
 - **Resultado:** a margem por produto e a lista de venda com margem negativa
   não descontam a comissão, então não fecham com a margem do mês.
@@ -700,11 +690,6 @@ Triados em 14/12/2026. Plano
 branch `emporio-notas-e-saldo-projetado`, `16cd0137..11bae051`. Juiz Sonnet
 8/10, onda única de correção revisada limpa, `test:all` 224/227.
 
-- **Suíte com data vencida:** a `m70` (recebimento pelo WhatsApp) digita
-  "10/12/2026" como data futura (linha 806) e, desde 11/12, recebe "Essa data
-  já passou". A branch não mexe nela. Trocar as datas fixas por datas
-  relativas a hoje.
-- **`m155`:** falha igual antes da onda (dívida 5.52).
 - **Código:** o bloco do `Field` de insumo se repete em dois formulários
   (`produto-novo-form.tsx` e `dados-comerciais-form.tsx`); a consulta do
   `manter` roda com `in` vazio quando não há o que manter.
@@ -718,18 +703,10 @@ branch `emporio-notas-e-saldo-projetado`, `16cd0137..11bae051`. Juiz Sonnet
 ### 5.59 Empório, ajustes do financeiro: o juiz final da frente
 
 Triados em 09/12/2026. Juiz Opus 5.5 sobre `c4154836^..89d97330` (as seis
-ondas), nota 7/10. Os dois primeiros foram conferidos no código pela sessão.
+ondas), nota 7/10.
 
-- **Importante, saldo negativo com pagamento agendado:** `saldosDasContas`
-  (`emporio-caixa.ts`) só soma movimento com `occurred_at` antes do fim de
-  hoje, e `emporio-despesas.ts` usa esse saldo na recusa da Q402. Com R$ 1.000
-  na conta, agendar R$ 800 e depois R$ 700 passa sem pedir confirmação, e o
-  "Com agendados" fica em R$ -500. Nenhum teste cobre dois agendamentos.
-- **Importante, adquirente que não arquiva:** `exigirSemTaxaVigente`
-  (`emporio-cartoes.ts`) recusa com "Encerre as taxas desta adquirente antes
-  de arquivar.", mas a tabela virou "Taxas antigas (só consulta)" sem botão, e
-  `taxa-cartao-form.tsx` não é importado por ninguém. A conversão da Onda 5a
-  não toca em `CardFeeRate`, então a STONE da Central segue com taxa vigente.
+- Os dois Importantes (saldo negativo com pagamento agendado; adquirente que não arquivava) estão resolvidos no código:
+  a recusa usa o saldo com os agendados e a trava por taxa vigente saiu.
 - **Menores:**
   - despesas fixas antigas, sem destinatário, seguem gerando contas "Sem destinatário" todo mês (Q454), e a lista não sinaliza o modelo sem ele;
   - a ajuda do subcentro (A9) não chegou a `lancamento-direto-form.tsx` nem a `conta-a-receber-form.tsx` (rótulos diferentes de "Subcentro");
@@ -925,8 +902,6 @@ migração), juiz Sonnet 8/10, `4fee55d2..ca786d5b`.
   receber órfã ("Tp Mensalidade") de rodada anterior.
 - **Não visto por olho humano:** o rótulo e o total com encontro de contas, a
   troca de empresa com busca ativa, as telas no celular.
-- **`test:all` 204/205 em 08/12:** só a `m155`, com as mesmas 3 falhas de data
-  da 5.52. A `m164` voltou a passar.
 
 ### 5.52 Empório, ajustes do financeiro Onda 1: o que ficou para depois
 
@@ -957,10 +932,6 @@ Triados em 07/12/2026. Plano
   lugar.
 - **Não visto por olho humano:** transferência na vista Por cliente, CSV e
   folha A4 com a contraparte, as telas no celular.
-- **`test:all` 199/201 em 07/12:** `m155` (fluxo de caixa, dia 2027-02-15 com
-  saída de 100 a mais) e `m164` (classificação da natureza nova volta nula)
-  falham IGUAL no código de antes da onda (`b43e52a8`, rodado num worktree):
-  dependem da data, não da onda. Em 04/12 passavam.
 
 ### 5.51 Empório, Documento Mestre entrega 7e (correções do juiz final): o que ficou para depois
 
@@ -1085,9 +1056,6 @@ Q436 a Q438).
 - **Roteiro `emporio-curva-abc` não roda:** o cenário
   `_cenario-emporio-curva-abc.ts` falha com "Loja 1: Escolha a empresa"
   (anterior à 7b, desde a empresa obrigatória da 1b).
-- **`m164` reprova depois das 21h de Brasília:** o teste grava a vigência da
-  classificação com a data UTC (`toISOString`), já do dia seguinte, e a view lê
-  o dia de Brasília. Defeito do teste, anterior à 7b.
 - Sem teste: na `m187`, a safra de outra conta, o mês fechado e o regime de
   caixa na comparação, e a comparação com base de vários meses pela action;
   na tela, "Outra empresa ou loja" com dado real e os papéis Gestor e

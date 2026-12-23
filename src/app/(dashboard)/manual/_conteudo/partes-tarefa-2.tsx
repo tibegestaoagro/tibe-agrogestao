@@ -534,7 +534,7 @@ export function ParteDeCaixa() {
           <>Se o contado não bate com o esperado, escreva o motivo em <strong>Motivo da diferença</strong>.</>,
           <>Digite em <strong>Malote (R$)</strong> o que vai para o gerente. Em branco, nada vai. A tela mostra o <strong>Troco que fica no caixa</strong> para o próximo turno.</>,
           <>Clique em <strong>Encerrar o turno</strong>.</>,
-          <>Imprima o fechamento em <strong>Relatório A4</strong> ou <strong>Relatório na bobina</strong> e leve junto com o malote. Depois clique em <strong>Concluir</strong>.</>,
+          <>Imprima o fechamento em <strong>Relatório A4</strong> ou <strong>Relatório na bobina</strong> e leve junto com o malote. O papel mostra tudo o que mexeu na gaveta, inclusive <strong>Compras</strong> pagas dela e <strong>Estornos</strong>, com (entrou) ou (saiu). Depois clique em <strong>Concluir</strong>.</>,
         ]}
         problemas={[
           {

@@ -132,7 +132,11 @@ confere("a tela avisa os dois envios", bool(esperar(lambda: "2 arquivos enviados
 url_grande = confere_conteudo(GRANDE, "image/png")
 url_pdf = confere_conteudo(PDF, "application/pdf")
 confere("o PDF aparece na lista de documentos", bool(esperar(lambda: js("Array.from(document.querySelectorAll('main a')).some(a => a.innerText.trim() === " + repr(PDF["nome"]) + ")"), 60)))
-confere("a miniatura da foto grande tambem carrega", bool(esperar(lambda: miniatura(GRANDE) == 1500, 40)), miniatura(GRANDE))
+confere("a lista mostra a foto grande reduzida, com 320 px (Q569)", bool(esperar(lambda: miniatura(GRANDE) == 320, 40)), miniatura(GRANDE))
+r = baixar(url_grande + "?size=thumb")
+confere("a miniatura e WebP e fica no cache so do navegador", r.get("status") == 200 and r.get("tipo") == "image/webp" and r.get("cache") == "private, max-age=86400", r)
+r = baixar(url_pdf + "?size=thumb")
+confere("PDF pedido como miniatura vem inteiro", r.get("tipo") == "application/pdf" and r.get("sha") == PDF["sha"] and r.get("cache") == "private, no-store", r)
 foto("ficha-com-anexos")
 
 passo("4. Tipo errado")

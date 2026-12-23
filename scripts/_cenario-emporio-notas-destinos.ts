@@ -102,6 +102,11 @@ async function main() {
     { codigo: "MP-2", cfop: "5101", descricao: "Embalagem vazia ND", valor: 2000 },
   ]);
 
+  const n3 = await importar(7003, [
+    { codigo: "BR-1", cfop: "5949", descricao: "Item pago ND", valor: 10000 },
+    { codigo: "BR-2", cfop: "5949", descricao: "Brinde fora do total ND", valor: 3000, indTot: "0" },
+  ]);
+
   const cte = montarCteXml({
     emitente: { cnpj: TRANSP, nome: "Transportadora Ficticia ND Ltda" },
     destinatario: { cnpj: DEST, nome: "ND Empresa" },
@@ -116,7 +121,7 @@ async function main() {
     path.join(PASTA, "chaves.json"),
     JSON.stringify({ nfe: xmlDaNota(7999, [{ codigo: "X", valor: 100 }]).chave, cte: cte.chave }),
   );
-  console.log("Conta:", t.id, "Notas:", `7001=${n1}`, `7002=${n2}`, "Arquivos em:", PASTA);
+  console.log("Conta:", t.id, "Notas:", `7001=${n1}`, `7002=${n2}`, `7003=${n3}`, "Arquivos em:", PASTA);
   process.exit(0);
 }
 

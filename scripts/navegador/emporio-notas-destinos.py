@@ -8,6 +8,7 @@
 #   5. Materia-prima: busca de produto sem acento, criar insumo pela nota, estoque entra
 #   6. CT-e pelo mesmo Importar: titulo, tomador, Outra despesa, conta "CT-e 456", marca na lista e na ficha do fornecedor
 #   7. celular (390 px): a pagina e o painel nao rolam de lado
+#   8. brinde fora do total (Q563, Q564): Aplicar a todos o deixa em Bonificacao, a recusa cai no item e ele nao e pago
 #
 # cenario: scripts/_cenario-emporio-notas-destinos.ts
 # sessao: dono nd-dono@teste.local
@@ -75,15 +76,20 @@ def abrir_item(numero):
 
 def destino(numero, opcao):
     gatilho = "document.querySelector('[role=dialog] button[aria-label=\\'Destino do item " + str(numero) + "\\']')"
-    aberto = _abrir_select(gatilho)
-    if aberto != "ABERTO":
-        return aberto
-    xy = _centro("Array.from(document.querySelectorAll('[role=option]')).find(o => o.innerText.trim() === " + repr(opcao) + ")")
-    if not xy:
-        return "SEM OPCAO"
-    click_at_xy(xy[0], xy[1])
-    time.sleep(0.8)
-    return True
+    # A lista ainda se mexe ao abrir, e o clique medido antes cai fora: so vale com o campo mostrando a opcao.
+    for _ in range(3):
+        aberto = _abrir_select(gatilho)
+        if aberto != "ABERTO":
+            return aberto
+        time.sleep(0.4)
+        xy = _centro("Array.from(document.querySelectorAll('[role=option]')).find(o => o.innerText.trim() === " + repr(opcao) + ")")
+        if not xy:
+            return "SEM OPCAO"
+        click_at_xy(xy[0], xy[1])
+        time.sleep(0.8)
+        if destino_atual(numero) == opcao:
+            return True
+    return destino_atual(numero)
 
 
 def destino_atual(numero):
@@ -318,6 +324,37 @@ sobra_do_painel = js("(() => { const d = " + _ULTIMO + "; return Math.max(0, ...
 confere("o painel de lancar nao rola de lado", (sobra_do_painel or 0) <= 1, sobra_do_painel)
 foto("celular-lancar")
 cdp("Emulation.clearDeviceMetricsOverride")
+
+# --- 8 ---------------------------------------------------------------------------------
+passo("8. Brinde fora do total da nota")
+largura(1280)
+ir("/emporio/compras/notas")
+ID3 = id_da_nota(7003)
+ir("/emporio/compras/notas/" + ID3)
+confere("o painel Lancar abre", abrir("Lançar", "Itens da nota"), "")
+abrir_item(1)
+abrir_item(2)
+confere("o item 2 avisa que nao e pago", "não compõe o total da nota e não é pago" in (js(item(2) + ".innerText") or ""), js(item(2) + ".innerText"))
+confere("item 1 como Materia-prima", destino(1, "Matéria-prima") is True, destino_atual(1))
+confere("aplica a todos", aplicar_a_todos(1), "")
+time.sleep(0.8)
+abrir_item(2)
+confere("o brinde foi para Bonificacao", destino_atual(2) == "Bonificação", destino_atual(2))
+confere("item 1 como Uso e consumo", destino(1, "Uso e consumo") is True and marcar_classe(1, "tributado"), destino_atual(1))
+confere("aplica a todos de novo", aplicar_a_todos(1), "")
+time.sleep(0.8)
+abrir_item(2)
+confere("com Uso e consumo o brinde acompanha", destino_atual(2) == "Uso e consumo", destino_atual(2))
+confere("o a pagar e so o do item pago", "A pagar: R$ 100,00" in painel(), painel()[-700:])
+foto("brinde-fora-do-total")
+confere("escolhe o centro", escolher_centro("Centro certo ND") is True, "")
+escolher("Pagamento", "Parcelas")
+time.sleep(0.6)
+enviar_painel()
+esperar(lambda: not painel_aberto(), 60)
+n = nota(ID3)
+contas = (n.get("launch") or {}).get("entries") or []
+confere("lancou uma conta so, de R$ 100,00", n.get("status") == "lancada" and len(contas) == 1 and contas[0]["amount"] == 100, [n.get("status"), contas, painel()[-300:]])
 
 passo("Fim. Limpa o cenario")
 limpeza = subprocess.run("npx tsx scripts/_cenario-emporio-notas-destinos.ts --limpar", shell=True, capture_output=True, text=True, timeout=180)
