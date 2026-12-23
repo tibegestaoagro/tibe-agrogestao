@@ -1,6 +1,6 @@
 # Empório: corrigir e cancelar o que foi pago à vista
 
-Data: 2026-12-23. Estado: caminho B escolhido pelo usuário; **falta aprovar este desenho**.
+Data: 2026-12-23. Estado: aprovado pelo usuário em 23/12 (caminho B).
 Fecha o primeiro item da dívida 5.70 e o quarto da 5.71.
 
 ## 1. Intenção
