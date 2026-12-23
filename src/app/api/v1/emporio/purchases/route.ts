@@ -77,7 +77,7 @@ async function POSTHandler(request: Request) {
   if (!parsed.success) {
     // A tela e a action chamam o vencimento de `due_date` e `installments`, sem o caminho do corpo.
     const r = recusaDeZod(parsed.error);
-    const campo = r.field?.replace(/^payment\./, "").replace(/^installments\..*/, "installments");
+    const campo = r.field?.replace(/^payment[.]kind$/, "payment").replace(/^payment\./, "").replace(/^installments\..*/, "installments");
     return apiError(r.code, r.message, r.status, campo);
   }
 

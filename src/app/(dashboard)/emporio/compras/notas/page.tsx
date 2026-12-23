@@ -5,6 +5,7 @@ import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { listarNotasAction } from "@/lib/actions/emporio-notas";
 import { ehDataCalendario } from "@/lib/dia-calendario";
+import { emOrdem } from "@/lib/emporio/periodo";
 import { formatarDocumento } from "@/lib/contatos/cadastro";
 import { reaisBr } from "@/lib/numero-br";
 import { chaveValida, normalizarChave } from "@/lib/emporio/nfe/chave";
@@ -61,8 +62,9 @@ export default async function NotasRecebidasPage({ searchParams }: { searchParam
   const status = params.status && SITUACOES.includes(params.status) ? params.status : "";
   const empresa = params.empresa ?? "";
   const fornecedor = params.fornecedor ?? "";
-  const de = params.de && ehDataCalendario(params.de) ? params.de : "";
-  const ate = params.ate && ehDataCalendario(params.ate) ? params.ate : "";
+  const deDaUrl = params.de && ehDataCalendario(params.de) ? params.de : "";
+  const ateDaUrl = params.ate && ehDataCalendario(params.ate) ? params.ate : "";
+  const { de, ate } = deDaUrl && ateDaUrl ? emOrdem(deDaUrl, ateDaUrl) : { de: deDaUrl, ate: ateDaUrl };
   const atual = { status, empresa, fornecedor, de, ate, porPagina, ordem };
 
   // O atalho (`?digitar=<chave>`) abre o painel da nota impressa já com a chave, se ela for de verdade.

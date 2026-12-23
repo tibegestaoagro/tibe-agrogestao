@@ -4516,8 +4516,9 @@ export async function definirTransportadoraDoFreteAction(
   const novo = idOuNulo(input?.supplier_id);
   let nomeNovo: string | null = null;
   if (novo) {
-    const f = await db.emporioSupplier.findFirst({ where: { id: novo }, select: { id: true, name: true } });
+    const f = await db.emporioSupplier.findFirst({ where: { id: novo }, select: { name: true, archived_at: true } });
     if (!f) return NAO_ACHADO("Fornecedor", "supplier_id");
+    if (f.archived_at) return fail("VALIDATION_ERROR", FORNECEDOR_ARQUIVADO, 422, "supplier_id");
     nomeNovo = f.name;
   }
   try {

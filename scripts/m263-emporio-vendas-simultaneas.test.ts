@@ -143,7 +143,7 @@ async function main() {
     const levou = Date.now() - inicio;
     check("sempre em conflito: chamada 8 vezes", chamadas === 8, String(chamadas));
     check("sempre em conflito: devolve o conflito", devolvido === conflito, String(devolvido));
-    // No sorteio máximo: 50 + 100 + 200 + 400 + 800 = 1550 ms.
+    // No sorteio máximo: 50 + 100 + 200 + 400 + 800 + 800 + 800 = 3150 ms.
     check("espera entre as tentativas (no máximo sorteado, perto de 3,2 s)", levou >= 3100 && levou < 6000, `${levou} ms`);
 
     console.log("\n3. As formas em que o conflito do banco chega");

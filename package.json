@@ -323,6 +323,7 @@
     "read-excel-file": "^9.3.20",
     "recharts": "^3.9.1",
     "resend": "^6.18.1",
+    "sharp": "0.35.5",
     "tailwind-merge": "^3.6.0",
     "tailwindcss-animate": "^1.0.7",
     "web-push": "^3.6.7",
