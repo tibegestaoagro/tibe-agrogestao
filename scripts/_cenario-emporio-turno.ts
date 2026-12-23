@@ -80,6 +80,7 @@ async function limpar(tenant_id: string) {
   await prisma.fixedExpenseSplit.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.fixedExpenseOccurrence.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.establishment.deleteMany({ where: { tenant_id, id: { in: lojas } } });
+  await prisma.emporioSeller.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
 
   // O Caixa e cadastrado pela Equipe a cada rodada: o email antigo sai do caminho.
   const antigo = await prisma.user.findUnique({ where: { email: EMAILS.caixa } });
@@ -112,6 +113,8 @@ async function main() {
   const gestor1 = await usuario(tenant_id, EMAILS.gestor1, "Turno Gestor Loja 1", "OPERADOR", "gestor");
   const vendedor1 = await usuario(tenant_id, EMAILS.vendedor1, "Turno Vendedor Lojas 1 e 2", "OPERADOR", "vendedor");
   const vendedor2 = await usuario(tenant_id, EMAILS.vendedor2, "Turno Vendedor Loja 2", "OPERADOR", "vendedor");
+  // O campo Vendedor do balcao lista o cadastro de Vendedores, nao os usuarios.
+  await prisma.emporioSeller.create({ data: { tenant_id, name: "Turno Vendedor Lojas 1 e 2", user_id: vendedor1.id } });
 
   // Assentos: o dono e os tres de cima; sobra um para o Caixa, cadastrado pela Equipe.
   await prisma.tenant.update({ where: { id: tenant_id }, data: { plan: "grupo" } });

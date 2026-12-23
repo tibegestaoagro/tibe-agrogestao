@@ -165,18 +165,26 @@ async function main() {
   const dinheiro = (valor: number) => [{ kind: "dinheiro", amount: valor }];
   const noMes = meioDia(dia1DoMes);
   const noMesAnterior = meioDia(dia1DoMesAnterior);
-  const trocarVendedor = (id: string, user_id: string) => prisma.emporioSale.update({ where: { id }, data: { seller_user_id: user_id } });
+  // O relatorio agrupa pelo cadastro de Vendedores: sem ele, tudo vira "Sem vendedor".
+  const cadastrarVendedor = (user_id: string, name: string) =>
+    prisma.emporioSeller.upsert({ where: { tenant_id_user_id: { tenant_id, user_id } }, update: { name, archived_at: null }, create: { tenant_id, user_id, name } });
+  const vendedorZeca = await cadastrarVendedor(gestor.id, "Zeca Gestor U5");
+  const vendedorDono = await cadastrarVendedor(owner.id, "Owner Da Mata");
+  const trocarVendedor = (id: string, vendedor: { id: string; user_id: string | null }) =>
+    prisma.emporioSale.update({ where: { id }, data: { seller_user_id: vendedor.user_id, seller_id: vendedor.id } });
 
   // O mes anterior (o trecho do dia 1 ao dia 30 vale 300,00).
   await vender("v0", lojaA, racao, 30, consumidor, dinheiro(300), noMesAnterior);
 
   // O mes corrente, na Loja A.
   const v1 = await vender("v1", lojaA, racao, 20, consumidor, dinheiro(200), noMes);
-  await vender("v2", lojaA, racao, 10, consumidor, dinheiro(100), noMes);
+  const v2 = await vender("v2", lojaA, racao, 10, consumidor, dinheiro(100), noMes);
   const v3 = await vender("v3", lojaA, racao, 5, consumidor, dinheiro(50), noMes);
   const v4 = await vender("v4", lojaA, adubo, 3, consumidor, dinheiro(30), noMes);
-  await trocarVendedor(v1, gestor.id);
-  await trocarVendedor(v4, gestor.id);
+  await trocarVendedor(v1, vendedorZeca);
+  await trocarVendedor(v4, vendedorZeca);
+  await trocarVendedor(v2, vendedorDono);
+  await trocarVendedor(v3, vendedorDono);
 
   // A devolucao inteira da V3, no mesmo dia (o relatorio conta a devolucao pela data dela).
   const item3 = await prisma.emporioSaleItem.findFirstOrThrow({ where: { sale_id: v3 } });
