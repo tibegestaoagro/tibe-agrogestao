@@ -8,17 +8,22 @@ import { Field } from "@/components/ui/field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiGet } from "@/lib/client-api";
-import { BIPAR_CHAVE_VAZIA, BIPAR_DICA_DA_CHAVE } from "./notas-textos";
+import { normalizarChave, partesDaChave } from "@/lib/emporio/nfe/chave";
+import { ImportarNotaForm } from "./importar-nota-form";
+import { NotaDigitadaForm } from "./nota-digitada-form";
+import { BIPAR_CHAVE_VAZIA, BIPAR_DICA_DA_CHAVE, BIPAR_SEM_ITENS } from "./notas-textos";
 
 const ORDEM = ["chave"] as const;
 
 /** Bipar a chave do DANFE e abrir a nota. O leitor digita a chave e manda Enter, que envia o formulário. */
-export function BiparNotaForm() {
+export function BiparNotaForm({ empresas }: { empresas: { id: string; name: string; document: string | null }[] }) {
   const router = useRouter();
   const err = useErrosDeFormulario(ORDEM, "bipar-nota");
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [chave, setChave] = useState("");
+  /** Q551: a chave que o Tibé não tem. */
+  const [semNota, setSemNota] = useState("");
   /** Só a última busca, com o painel aberto, navega: fechar ou digitar invalida a que está no ar. */
   const busca = useRef(0);
 
@@ -29,6 +34,7 @@ export function BiparNotaForm() {
       return;
     }
     err.limparTudo();
+    setSemNota("");
     const minha = ++busca.current;
     setLoading(true);
     const res = await apiGet<{ id: string; status: string }>(
@@ -37,6 +43,7 @@ export function BiparNotaForm() {
     if (minha !== busca.current) return;
     setLoading(false);
     if (!res.ok) {
+      if (res.code === "NOTA_NAO_ENCONTRADA") setSemNota(normalizarChave(chave));
       err.doServidor(res);
       return;
     }
@@ -62,6 +69,7 @@ export function BiparNotaForm() {
           setLoading(false);
           err.limparTudo();
           setChave("");
+          setSemNota("");
         }
       }}
       onSubmit={submit}
@@ -85,11 +93,25 @@ export function BiparNotaForm() {
               setChave(e.target.value);
               busca.current++;
               setLoading(false);
+              setSemNota("");
               err.limparCampo("chave");
             }}
           />
         )}
       </Field>
+
+      {semNota && (
+        <div className="space-y-2">
+          <p className="text-sm text-texto-secundario">{BIPAR_SEM_ITENS}</p>
+          <div className="flex flex-wrap gap-2">
+            <ImportarNotaForm />
+            {/* O CT-e só entra pelo XML: a nota digitada é sempre NF-e. */}
+            {partesDaChave(semNota).modelo !== "57" && (
+              <NotaDigitadaForm key={semNota} empresas={empresas} chaveInicial={semNota} abreSozinho={false} rotulo="Digitar esta nota" />
+            )}
+          </div>
+        </div>
+      )}
     </FormSheet>
   );
 }

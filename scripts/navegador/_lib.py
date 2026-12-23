@@ -229,6 +229,37 @@ def erro_do_campo(rotulo):
     return js("(() => { const raiz = document.querySelector('[role=dialog]') || document; const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + repr(rotulo) + "); const el = l && document.getElementById(l.htmlFor); if (!el || el.getAttribute('aria-invalid') !== 'true') return ''; return (el.getAttribute('aria-describedby') || '').split(' ').map(i => (document.getElementById(i) || {}).innerText || '').join(' ').trim() || 'invalido sem texto'; })()") or ""
 
 
+def _botao_do_produto(item):
+    """O campo de busca "Produto" do item, no painel de lancar a nota."""
+    return "document.querySelector('[role=dialog] button[data-produto-do-item=\\'" + str(item) + "\\']')"
+
+
+def produto_do_item(item):
+    """O nome do produto que o item mostra ("Escolha o produto" sem escolha)."""
+    return (js("(() => { const b = " + _botao_do_produto(item) + "; return b ? b.querySelector('span').innerText : 'SEM CAMPO'; })()") or "").strip()
+
+
+def opcoes_de_produto(item):
+    """Abre a busca do item, le os nomes oferecidos e fecha."""
+    if not js("(() => { const b = " + _botao_do_produto(item) + "; if (!b) return false; if (b.getAttribute('aria-expanded') !== 'true') b.click(); return true; })()"):
+        return []
+    time.sleep(0.8)
+    nomes = js("Array.from(document.querySelectorAll('[role=dialog] [aria-label=Produtos] [role=option]')).map(o => o.innerText.trim())") or []
+    js("(() => { const b = " + _botao_do_produto(item) + "; if (b) b.click(); })()")
+    time.sleep(0.5)
+    return nomes
+
+
+def escolher_produto(item, nome):
+    """Abre a busca do item e toca no produto de nome exato `nome`."""
+    if not js("(() => { const b = " + _botao_do_produto(item) + "; if (!b) return false; if (b.getAttribute('aria-expanded') !== 'true') b.click(); return true; })()"):
+        return "SEM CAMPO"
+    time.sleep(0.8)
+    ok = js("(() => { const o = Array.from(document.querySelectorAll('[role=dialog] [aria-label=Produtos] [role=option]')).find(x => x.innerText.trim() === " + repr(nome) + "); if (!o) return false; o.click(); return true; })()")
+    time.sleep(0.8)
+    return True if ok else "SEM OPCAO"
+
+
 def enviar_painel():
     """Clica no botao de enviar do painel aberto."""
     js("(() => { const d = document.querySelector('[role=dialog]'); const b = d && d.querySelector('button[type=submit]'); if (b) b.click(); })()")

@@ -38,6 +38,7 @@ export function ProdutoRapidoForm({
   descricao,
   codigoDeBarras,
   categorias,
+  insumo,
   aoCriar,
 }: {
   notaId: string;
@@ -46,6 +47,8 @@ export function ProdutoRapidoForm({
   /** O `cEAN` da nota: vira o código de barras da embalagem quando tem 8 ou 13 números. */
   codigoDeBarras: string | null;
   categorias: { id: string; name: string }[];
+  /** Criado a partir de Matéria-prima: nasce como Insumo (`is_supply`), fora do Vender. */
+  insumo: boolean;
   aoCriar: (produtoId: string, apresentacaoId: string | null) => void;
 }) {
   const router = useRouter();
@@ -110,6 +113,7 @@ export function ProdutoRapidoForm({
       name: nome.trim(),
       category_id: categoria,
       base_unit: base,
+      is_supply: insumo,
       ...(exigeConteudo ? { content_qty: q as number, content_unit: conteudoUnidade } : {}),
       presentation: usaEmbalagem
         ? { name: embNome.trim(), base_qty: qtdEmb as number, ...(embCodigo.trim() ? { barcode: embCodigo.trim() } : {}) }
@@ -129,12 +133,14 @@ export function ProdutoRapidoForm({
   return (
     <FormSheet
       trigger={
-        <Button type="button" variant="outline" size="sm">
+        <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-0">
           Criar produto
         </Button>
       }
       title="Criar produto"
-      description={`Para o item ${itemNumero} da nota. O produto fica ligado a ele e vale também para as próximas notas deste fornecedor.`}
+      description={`Para o item ${itemNumero} da nota. O produto fica ligado a ele e vale também para as próximas notas deste fornecedor.${
+        insumo ? " Nasce como insumo e não aparece no Vender." : ""
+      }`}
       open={open}
       onOpenChange={(o) => {
         setOpen(o);

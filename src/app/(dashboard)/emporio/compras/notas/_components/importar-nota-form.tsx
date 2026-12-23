@@ -363,7 +363,7 @@ export function ImportarNotaForm() {
     <FormSheet
       trigger={<Button size="sm">Importar XML</Button>}
       title="Importar XML da nota"
-      description="O XML da NF-e como veio do fornecedor. O Tibé guarda a nota como pendente e não cria compra, estoque nem conta a pagar."
+      description="O XML da NF-e, como veio do fornecedor, ou do CT-e, como veio da transportadora. O Tibé guarda a nota como pendente e não cria compra, estoque nem conta a pagar."
       open={open}
       onOpenChange={(o) => {
         if (!o && ocupado) return;

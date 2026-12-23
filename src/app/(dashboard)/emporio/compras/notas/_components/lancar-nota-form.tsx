@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
@@ -17,14 +17,26 @@ import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
 import type { CaixaView } from "@/lib/actions/emporio-caixa";
 import type { NotaView } from "@/lib/actions/emporio-notas";
-import type { Destino } from "@/lib/emporio/nfe/destino";
+import { NOME_DO_CONSUMO, cfopDeEntradaSugerido, type ClasseDeConsumo, type Destino } from "@/lib/emporio/nfe/destino";
 import { calcularLancamento } from "@/lib/emporio/nfe/lancamento";
 import { CaixaDaOperacao } from "../../../_components/caixa-da-operacao";
 import { abertosDaLoja, caixaInicial, paraCaixasDaLoja, type CaixaDaLoja } from "../../../_components/caixas-da-loja";
 import { AvisoDeSaldoNegativo, lerSaldoNegativo, type SaldoNegativo } from "../../../_components/saldo-negativo";
 import { UNIDADE_BASE_SUFIXO, numeroBr } from "../../../_components/formato";
-import { DESTINO_ROTULO } from "./notas-textos";
+import {
+  ESCOLHAS,
+  ROTULO_DA_ESCOLHA,
+  aplicarATodos,
+  destinoDaEscolha,
+  escolhaDoDestino,
+  itemDaRecusa,
+  resumoDosItens,
+  usaProduto,
+  type Escolha,
+  type LinhaDoItem,
+} from "./nota-lancamento";
 import { ProdutoRapidoForm } from "./produto-rapido-form";
+import { SeletorDeProduto } from "./seletor-de-produto";
 
 /**
  * Lançar a nota pendente (Onda B2, §5.4): a loja, o destino de cada item, a ligação ao produto ou à folha,
@@ -50,14 +62,18 @@ const ORDEM = [
   "paid_from",
   "cash_register_id",
 ] as const;
-type Campo = (typeof ORDEM)[number];
+/** Os controles de cada item: a recusa aparece embaixo do controle do item certo. */
+type CampoDoItem = `item-${number}-${"destino" | "classe" | "produto"}`;
+type Campo = (typeof ORDEM)[number] | CampoDoItem;
 
-type Linha = { destino: Destino | ""; produto: string; apresentacao: string };
 type ParcelaLinha = { key: number; valor: string; vencimento: string };
 type Forma = "a_vista" | "parcelas";
 
 const BASE = "__base__";
-const DESTINOS: Destino[] = ["mercadoria", "despesa", "bonificacao"];
+/** Com mais itens que isto, o item já resolvido vem recolhido numa linha. */
+const ITENS_SEM_RECOLHER = 4;
+const CLASSES: ClasseDeConsumo[] = ["tributado", "st"];
+const ALVO = "min-h-11 sm:min-h-0";
 const ORIGEM_DA_SUGESTAO: Record<string, string> = {
   vinculo: "Ligado como na última nota deste fornecedor.",
   ean: "Achado pelo código de barras.",
@@ -72,17 +88,25 @@ function somarDias(iso: string, dias: number): string {
   return new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10);
 }
 
-function linhasIniciais(itens: NotaView["items"]): Record<number, Linha> {
-  const mapa: Record<number, Linha> = {};
+function linhasIniciais(itens: NotaView["items"]): Record<number, LinhaDoItem> {
+  const mapa: Record<number, LinhaDoItem> = {};
   for (const i of itens) {
     const s = i.suggestion;
     mapa[i.item_number] = {
-      destino: s?.destination ?? "",
+      escolha: escolhaDoDestino(s?.destination, s?.consumption_class, s?.asks_consumption_class),
+      classe: s?.consumption_class ?? "",
       produto: s?.emporio_product_id ?? "",
       apresentacao: s?.presentation_id ?? BASE,
     };
   }
   return mapa;
+}
+
+/** Falta escolher algo neste item: ele vem aberto. */
+function incompleto(l: LinhaDoItem, produtos: ProdutoParaNota[]): boolean {
+  if (!l.escolha) return true;
+  if (l.escolha === "uso_consumo") return !l.classe;
+  return usaProduto(l.escolha) && !produtos.some((p) => p.id === l.produto);
 }
 
 export function LancarNotaForm({
@@ -103,7 +127,20 @@ export function LancarNotaForm({
 }) {
   const router = useRouter();
   const aviso = useAviso();
-  const err = useErrosDeFormulario(ORDEM, "lancar-nota");
+  // A ordem da tela: os controles dos itens ficam entre a lista e o centro de custo.
+  const ordem = useMemo<Campo[]>(
+    () => [
+      ...ORDEM.slice(0, 3),
+      ...nota.items.flatMap((i): CampoDoItem[] => [
+        `item-${i.item_number}-destino`,
+        `item-${i.item_number}-classe`,
+        `item-${i.item_number}-produto`,
+      ]),
+      ...ORDEM.slice(3),
+    ],
+    [nota.items],
+  );
+  const err = useErrosDeFormulario<Campo>(ordem, "lancar-nota");
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const contador = useRef(1000);
@@ -121,7 +158,16 @@ export function LancarNotaForm({
   );
   const [data, setData] = useState(dataDaNota);
   const [recebida, setRecebida] = useState(true);
-  const [linhas, setLinhas] = useState<Record<number, Linha>>(() => linhasIniciais(nota.items));
+  const [linhas, setLinhas] = useState<Record<number, LinhaDoItem>>(() => linhasIniciais(nota.items));
+  const recolhe = nota.items.length > ITENS_SEM_RECOLHER;
+  // Decidido ao montar: o item não se fecha sozinho enquanto a pessoa o preenche.
+  const [itensAbertos, setItensAbertos] = useState<Set<number>>(() => {
+    const iniciais = linhasIniciais(nota.items);
+    return new Set(
+      nota.items.filter((i) => i.suggestion?.warning || incompleto(iniciais[i.item_number], produtos)).map((i) => i.item_number),
+    );
+  });
+  const abrirItens = (numeros: number[]) => setItensAbertos((atuais) => new Set([...atuais, ...numeros]));
   const [centro, setCentro] = useState(centroSugerido);
   const [forma, setForma] = useState<Forma>(nota.installments.length > 0 ? "parcelas" : "a_vista");
   // Nulo: as parcelas ainda são as da nota (ou uma de 30 dias, que acompanha o total a pagar).
@@ -149,16 +195,28 @@ export function LancarNotaForm({
     };
   }, [open]);
 
-  const todosComDestino = nota.items.every((i) => linhas[i.item_number]?.destino);
+  const todosComDestino = nota.items.every((i) => linhas[i.item_number]?.escolha);
   const calc = todosComDestino
     ? calcularLancamento(
         { total_invoice: nota.total_invoice, items: nota.items },
-        new Map(nota.items.map((i) => [i.item_number, linhas[i.item_number].destino as Destino])),
+        new Map<number, Destino>(
+          nota.items.map((i) => {
+            const l = linhas[i.item_number];
+            return [i.item_number, destinoDaEscolha(l.escolha as Escolha, l.classe).destination];
+          }),
+        ),
       )
     : null;
   const aPagar = calc?.a_pagar_cent ?? 0;
-  const temDespesa = nota.items.some((i) => linhas[i.item_number]?.destino === "despesa");
-  const temCompra = nota.items.some((i) => ["mercadoria", "bonificacao"].includes(linhas[i.item_number]?.destino));
+  const temDespesa = nota.items.some((i) => ["uso_consumo", "outra_despesa"].includes(linhas[i.item_number]?.escolha));
+  const temCompra = nota.items.some((i) => usaProduto(linhas[i.item_number]?.escolha ?? ""));
+  const resumo = resumoDosItens(
+    nota.items.map((i) => ({
+      escolha: linhas[i.item_number].escolha,
+      valorCent: calc?.itens.find((c) => c.item_number === i.item_number)?.valor_cent,
+    })),
+    (c) => reaisBr(c / 100),
+  );
 
   const parcelasPadrao: ParcelaLinha[] =
     nota.installments.length > 0
@@ -176,10 +234,28 @@ export function LancarNotaForm({
   const caixaEscolhido = abertos.some((c) => c.id === caixa) ? caixa : caixaInicial(abertos, usuarioId);
   const mostrarCaixa = lugar === "gaveta" && (abertos.length !== 1 || !!err.erros.cash_register_id);
 
-  function mudarLinha(numero: number, parte: Partial<Linha>) {
+  function limparItem(numero: number) {
+    err.limparCampo(`item-${numero}-destino`);
+    err.limparCampo(`item-${numero}-classe`);
+    err.limparCampo(`item-${numero}-produto`);
+  }
+
+  function mudarLinha(numero: number, parte: Partial<LinhaDoItem>) {
     setLinhas((l) => ({ ...l, [numero]: { ...l[numero], ...parte } }));
+    abrirItens([numero]);
+    limparItem(numero);
     err.limparCampo("items");
     err.limparCampo("installments");
+  }
+
+  function repetirEmTodos(numero: number) {
+    const novas = aplicarATodos(linhas, numero);
+    setLinhas(novas);
+    setItensAbertos(new Set([numero, ...nota.items.filter((i) => incompleto(novas[i.item_number], produtos)).map((i) => i.item_number)]));
+    nota.items.forEach((i) => limparItem(i.item_number));
+    err.limparCampo("items");
+    err.limparCampo("installments");
+    aviso.sucesso(`Destino aplicado aos ${nota.items.length} itens.`);
   }
 
   function mudarParcela(key: number, parte: Partial<ParcelaLinha>) {
@@ -202,21 +278,30 @@ export function LancarNotaForm({
     if (!loja) novos.establishment_id = "Escolha a loja que recebeu a nota.";
     if (!data) novos.purchased_at = "Informe a data da compra.";
 
+    const comRecusa: number[] = [];
     for (const i of nota.items) {
       const l = linhas[i.item_number];
-      if (!l.destino) {
-        novos.items = `Escolha o destino do item ${i.item_number} (${i.description}).`;
-        break;
+      let campo: CampoDoItem | null = null;
+      let mensagem = "";
+      if (!l.escolha) {
+        campo = `item-${i.item_number}-destino`;
+        mensagem = `Escolha o destino do item ${i.item_number} (${i.description}).`;
+      } else if (l.escolha === "uso_consumo" && !l.classe) {
+        campo = `item-${i.item_number}-classe`;
+        mensagem = `Diga se o item ${i.item_number} é Tributado ou ST.`;
+      } else if (usaProduto(l.escolha)) {
+        const q = quantidadeNaBase(i.item_number);
+        if (!l.produto) {
+          campo = `item-${i.item_number}-produto`;
+          mensagem = `Ligue o item ${i.item_number} (${i.description}) a um produto.`;
+        } else if (q && q.produto.base_unit === "unidade" && !Number.isInteger(q.qtd)) {
+          campo = `item-${i.item_number}-produto`;
+          mensagem = `O item ${i.item_number} dá ${numeroBr(q.qtd)} na unidade-base, e o produto só aceita quantidade inteira. Escolha outra embalagem.`;
+        }
       }
-      if (l.destino === "despesa") continue;
-      if (!l.produto) {
-        novos.items = `Ligue o item ${i.item_number} (${i.description}) a um produto.`;
-        break;
-      }
-      const q = quantidadeNaBase(i.item_number);
-      if (q && q.produto.base_unit === "unidade" && !Number.isInteger(q.qtd)) {
-        novos.items = `O item ${i.item_number} dá ${numeroBr(q.qtd)} na unidade-base, e o produto só aceita quantidade inteira. Escolha outra embalagem.`;
-        break;
+      if (campo) {
+        novos[campo] = mensagem;
+        comRecusa.push(i.item_number);
       }
     }
     // Campo que some da tela não é cobrado: o centro só existe com despesa.
@@ -229,7 +314,7 @@ export function LancarNotaForm({
       });
       if (parcelas.length === 0) novos.installments = "Informe as parcelas.";
       else if (incompleta) novos.installments = "Cada parcela precisa de valor maior que zero e vencimento.";
-      else if (!novos.items && falta !== 0) {
+      else if (comRecusa.length === 0 && falta !== 0) {
         novos.installments = `As parcelas somam ${reaisBr(somaParcelas / 100)} e a nota tem ${reaisBr(aPagar / 100)} a pagar.`;
       }
     }
@@ -239,6 +324,7 @@ export function LancarNotaForm({
     }
 
     if (Object.keys(novos).length > 0) {
+      abrirItens(comRecusa);
       err.setGlobal(null);
       err.reprovar(novos);
       return;
@@ -252,12 +338,12 @@ export function LancarNotaForm({
       received: recebida,
       items: nota.items.map((i) => {
         const l = linhas[i.item_number];
-        const semProduto = l.destino === "despesa";
+        const comProduto = usaProduto(l.escolha);
         return {
           item_number: i.item_number,
-          destination: l.destino,
-          emporio_product_id: semProduto ? null : l.produto,
-          presentation_id: semProduto || l.apresentacao === BASE ? null : l.apresentacao,
+          ...destinoDaEscolha(l.escolha as Escolha, l.classe),
+          emporio_product_id: comProduto ? l.produto : null,
+          presentation_id: !comProduto || l.apresentacao === BASE ? null : l.apresentacao,
         };
       }),
       cost_center_id: temDespesa ? centro : null,
@@ -295,6 +381,16 @@ export function LancarNotaForm({
         return;
       }
       setSaldoNegativo(null);
+      // A recusa que fala de um item abre o item e cai embaixo do controle dele.
+      const numero = itemDaRecusa(res.field, res.message, nota.items.map((i) => i.item_number));
+      if (numero !== null) {
+        const l = linhas[numero];
+        const controle = usaProduto(l.escolha) ? "produto" : l.escolha === "uso_consumo" ? "classe" : "destino";
+        abrirItens([numero]);
+        err.setGlobal(null);
+        err.reprovar({ [`item-${numero}-${controle}`]: res.message } as Partial<Record<Campo, string>>);
+        return;
+      }
       // A recusa do Zod chega com o caminho inteiro ("payment.kind"): o campo da tela é o primeiro trecho.
       err.doServidor({ ...res, field: res.field?.split(".")[0] });
       return;
@@ -308,7 +404,7 @@ export function LancarNotaForm({
   return (
     <FormSheet
       trigger={<Button size="sm">Lançar</Button>}
-      title={`Lançar a NF ${nota.number}`}
+      title={nota.document_kind === "cte" ? `Lançar o CT-e ${nota.number}` : `Lançar a NF ${nota.number}`}
       description="Confira o destino de cada item e o pagamento. A compra e as contas nascem juntas, ou nada nasce."
       open={open}
       onOpenChange={(o) => {
@@ -391,108 +487,194 @@ export function LancarNotaForm({
             {nota.items.map((i) => {
               const l = linhas[i.item_number];
               const s = i.suggestion;
+              const aberto = !recolhe || itensAbertos.has(i.item_number);
               const produto = produtos.find((p) => p.id === l.produto);
               const sufixo = produto ? (UNIDADE_BASE_SUFIXO[produto.base_unit] ?? produto.base_unit) : "";
               const q = quantidadeNaBase(i.item_number);
+              const comProduto = usaProduto(l.escolha);
+              const cfopDeEntrada = l.escolha === "uso_consumo" && l.classe ? cfopDeEntradaSugerido(i.cfop, l.classe) : null;
+              const campoDestino = `item-${i.item_number}-destino` as const;
+              const campoClasse = `item-${i.item_number}-classe` as const;
+              const campoProduto = `item-${i.item_number}-produto` as const;
+              const daSugestao =
+                s?.source === "ean"
+                  ? comProduto && l.produto === s.emporio_product_id
+                  : !!s?.source &&
+                    l.escolha === escolhaDoDestino(s.destination, s.consumption_class, s.asks_consumption_class) &&
+                    (!s.consumption_class || l.classe === s.consumption_class);
+              const titulo = (
+                <span className="block min-w-0 break-words text-sm font-medium text-texto">
+                  {i.item_number}. {i.description}
+                </span>
+              );
+              const fiscal = `NCM ${i.ncm ?? "-"} · CFOP ${i.cfop}`;
               return (
-                <div key={i.item_number} className="space-y-2 rounded-lg border border-borda p-3">
-                  <div>
-                    <p className="text-sm font-medium text-texto">
-                      {i.item_number}. {i.description}
-                    </p>
-                    <p className="text-xs text-texto-secundario">
-                      Código {i.supplier_code}
-                      {i.ean ? `, barras ${i.ean}` : ""} · {numeroBr(i.quantity)} {i.unit} · {reaisBr(i.amount)}
-                    </p>
-                  </div>
+                <div key={i.item_number} data-item={i.item_number} className="space-y-2 rounded-lg border border-borda p-3">
+                  {recolhe ? (
+                    <button
+                      type="button"
+                      aria-expanded={aberto}
+                      onClick={() =>
+                        setItensAbertos((atuais) => {
+                          const novos = new Set(atuais);
+                          if (!novos.delete(i.item_number)) novos.add(i.item_number);
+                          return novos;
+                        })
+                      }
+                      className="flex min-h-11 w-full items-start justify-between gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria-tinta"
+                    >
+                      <span className="min-w-0">
+                        {titulo}
+                        {!aberto && (
+                          <span className="block text-xs text-texto-secundario">
+                            {l.escolha ? ROTULO_DA_ESCOLHA[l.escolha] : "Sem destino"} · {reaisBr(i.amount)}
+                            <span className="block">{fiscal}</span>
+                          </span>
+                        )}
+                        {!aberto && incompleto(l, produtos) && <span className="block text-xs text-atencao-tinta">Falta escolher.</span>}
+                      </span>
+                      <span aria-hidden="true" className="shrink-0 text-texto-secundario">
+                        {aberto ? "▴" : "▾"}
+                      </span>
+                    </button>
+                  ) : (
+                    <p>{titulo}</p>
+                  )}
 
-                  <Select value={l.destino} onValueChange={(v) => mudarLinha(i.item_number, { destino: v as Destino })}>
-                    <SelectTrigger aria-label={`Destino do item ${i.item_number}`}>
-                      <SelectValue placeholder="Destino" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {DESTINOS.map((d) => (
-                        <SelectItem key={d} value={d}>
-                          {DESTINO_ROTULO[d]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-
-                  {l.destino === "despesa" && <p className="text-xs text-texto-secundario">Entra na conta a pagar, no centro de custo escolhido abaixo.</p>}
-
-                  {(l.destino === "mercadoria" || l.destino === "bonificacao") && (
+                  {aberto && (
                     <>
-                      <Select
-                        value={l.produto}
-                        // O produto recém-criado entra no item antes de a lista da página trazê-lo (o `router.refresh()` leva
-                        // um instante). Sem a opção, o select nativo escondido do Radix devolve "" e esvaziaria o item.
-                        onValueChange={(v) => v &&mudarLinha(i.item_number, { produto: v, apresentacao: BASE })}
-                      >
-                        <SelectTrigger aria-label={`Produto do item ${i.item_number}`}>
-                          <SelectValue placeholder="Produto" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {produtos.map((p) => (
-                            <SelectItem key={p.id} value={p.id}>
-                              {p.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <p className="text-xs text-texto-secundario">
+                        Código {i.supplier_code}
+                        {i.ean ? `, barras ${i.ean}` : ""} · {numeroBr(i.quantity)} {i.unit} · {reaisBr(i.amount)}
+                        <span className="block">{fiscal}</span>
+                      </p>
 
-                      {produto && produto.apresentacoes.length > 0 && (
-                        <Select value={l.apresentacao} onValueChange={(v) => mudarLinha(i.item_number, { apresentacao: v })}>
-                          <SelectTrigger aria-label={`Embalagem do item ${i.item_number}`}>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value={BASE}>Em {sufixo} (unidade-base)</SelectItem>
-                            {produto.apresentacoes.map((a) => (
-                              <SelectItem key={a.id} value={a.id}>
-                                {a.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                      <Field label="Destino" required id={err.idDe(campoDestino)} error={err.erros[campoDestino]}>
+                        {({ id, ...aria }) => (
+                          <Select
+                            value={l.escolha}
+                            onValueChange={(v) =>
+                              v && mudarLinha(i.item_number, { escolha: v as Escolha, classe: l.classe || (s?.consumption_class ?? "") })
+                            }
+                          >
+                            <SelectTrigger id={id} {...aria} aria-label={`Destino do item ${i.item_number}`} className={ALVO}>
+                              <SelectValue placeholder="Destino" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {ESCOLHAS.map((d) => (
+                                <SelectItem key={d} value={d}>
+                                  {ROTULO_DA_ESCOLHA[d]}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      </Field>
+
+                      {l.escolha === "uso_consumo" && (
+                        <Field label="Produto" required id={err.idDe(campoClasse)} error={err.erros[campoClasse]}>
+                          {({ id, ...aria }) => (
+                            <div id={id} tabIndex={-1} role="radiogroup" aria-label={`Classificação do item ${i.item_number}`} {...aria}>
+                              {CLASSES.map((c) => (
+                                <label key={c} className="flex min-h-11 items-center gap-2 text-sm text-texto sm:min-h-8">
+                                  <input
+                                    type="radio"
+                                    name={campoClasse}
+                                    value={c}
+                                    checked={l.classe === c}
+                                    onChange={() => mudarLinha(i.item_number, { classe: c })}
+                                    className="size-4 shrink-0"
+                                  />
+                                  {NOME_DO_CONSUMO[c]}
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                        </Field>
                       )}
 
-                      {q && (
+                      {l.escolha === "uso_consumo" && (
                         <p className="text-xs text-texto-secundario">
-                          Entra no estoque: {numeroBr(q.qtd)} {sufixo}
-                          {l.destino === "bonificacao" ? ", com custo zero" : ""}.
+                          {cfopDeEntrada ? `CFOP de entrada sugerido: ${cfopDeEntrada}. ` : ""}
+                          Vira conta a pagar no centro de custo escolhido abaixo, sem entrar no estoque.
                         </p>
                       )}
-
-                      {l.produto && !produto && (
-                        <p className="text-xs text-atencao-tinta">O produto ligado não está na lista. Escolha de novo.</p>
+                      {l.escolha === "outra_despesa" && (
+                        <p className="text-xs text-texto-secundario">Entra na conta a pagar, no centro de custo escolhido abaixo.</p>
                       )}
 
-                      {podeCriarProduto && (
-                        <ProdutoRapidoForm
-                          notaId={nota.id}
-                          itemNumero={i.item_number}
-                          descricao={i.description}
-                          codigoDeBarras={i.ean}
-                          categorias={categorias}
-                          aoCriar={(produtoId, apresentacaoId) =>
-                            mudarLinha(i.item_number, { produto: produtoId, apresentacao: apresentacaoId ?? BASE })
-                          }
-                        />
+                      {comProduto && (
+                        <>
+                          <Field label="Produto" required id={err.idDe(campoProduto)} error={err.erros[campoProduto]}>
+                            {({ id, ...aria }) => (
+                              <SeletorDeProduto
+                                item={i.item_number}
+                                produtos={produtos}
+                                value={l.produto}
+                                id={id}
+                                ariaProps={aria}
+                                onChange={(v) => mudarLinha(i.item_number, { produto: v, apresentacao: BASE })}
+                              />
+                            )}
+                          </Field>
+
+                          {produto && produto.apresentacoes.length > 0 && (
+                            <Select value={l.apresentacao} onValueChange={(v) => mudarLinha(i.item_number, { apresentacao: v })}>
+                              <SelectTrigger aria-label={`Embalagem do item ${i.item_number}`} className={ALVO}>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value={BASE}>Em {sufixo} (unidade-base)</SelectItem>
+                                {produto.apresentacoes.map((a) => (
+                                  <SelectItem key={a.id} value={a.id}>
+                                    {a.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          )}
+
+                          {q && (
+                            <p className="text-xs text-texto-secundario">
+                              Entra no estoque: {numeroBr(q.qtd)} {sufixo}
+                              {l.escolha === "bonificacao" ? ", com custo zero" : ""}.
+                            </p>
+                          )}
+
+                          {l.produto && !produto && (
+                            <p className="text-xs text-atencao-tinta">O produto ligado não está na lista. Escolha de novo.</p>
+                          )}
+
+                          {podeCriarProduto && (
+                            <ProdutoRapidoForm
+                              notaId={nota.id}
+                              itemNumero={i.item_number}
+                              descricao={i.description}
+                              codigoDeBarras={i.ean}
+                              categorias={categorias}
+                              insumo={l.escolha === "materia_prima"}
+                              aoCriar={(produtoId, apresentacaoId) =>
+                                mudarLinha(i.item_number, { produto: produtoId, apresentacao: apresentacaoId ?? BASE })
+                              }
+                            />
+                          )}
+                        </>
+                      )}
+
+                      {s?.warning && <p className="text-xs text-atencao-tinta">{s.warning}</p>}
+                      {s?.source && !s.warning && daSugestao && (
+                        <p className="text-xs text-texto-secundario">{ORIGEM_DA_SUGESTAO[s.source]}</p>
+                      )}
+                      {!i.in_total && (
+                        <p className="text-xs text-texto-secundario">O valor deste item não compõe o total da nota.</p>
+                      )}
+
+                      {nota.items.length > 1 && l.escolha && (
+                        <Button type="button" variant="ghost" size="sm" className={ALVO} onClick={() => repetirEmTodos(i.item_number)}>
+                          Aplicar a todos os itens
+                        </Button>
                       )}
                     </>
-                  )}
-
-                  {s?.warning && <p className="text-xs text-atencao-tinta">{s.warning}</p>}
-                  {s?.source && !s.warning && (
-                    s.source === "ean"
-                      ? (l.destino === "mercadoria" || l.destino === "bonificacao") && l.produto === s.emporio_product_id
-                      : l.destino === s.destination
-                  ) && (
-                    <p className="text-xs text-texto-secundario">{ORIGEM_DA_SUGESTAO[s.source]}</p>
-                  )}
-                  {!i.in_total && (
-                    <p className="text-xs text-texto-secundario">O valor deste item não compõe o total da nota.</p>
                   )}
                 </div>
               );
@@ -507,7 +689,7 @@ export function LancarNotaForm({
           required
           id={err.idDe("cost_center_id")}
           error={err.erros.cost_center_id}
-          hint="Uma folha para todos os itens de despesa da nota."
+          hint="Uma folha para todos os itens de uso e consumo e de outra despesa."
         >
           {({ id, ...aria }) => (
             <SeletorDeCentro
@@ -695,6 +877,10 @@ export function LancarNotaForm({
           }
         </Field>
       )}
+
+      <p className="rounded-lg border border-borda bg-superficie px-3 py-2 text-sm font-medium text-texto" data-resumo>
+        {resumo}
+      </p>
     </FormSheet>
   );
 }

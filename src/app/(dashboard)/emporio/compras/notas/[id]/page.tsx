@@ -5,6 +5,7 @@ import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { lerNotaAction } from "@/lib/actions/emporio-notas";
+import { lerFreteJaLancadoAction } from "@/lib/actions/emporio-notas-cte";
 import { ensureProductCategories, listProductCategories } from "@/lib/actions/products";
 import { getBillingAccess } from "@/lib/billing-access";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
@@ -12,6 +13,7 @@ import { formatarChave } from "@/lib/emporio/nfe/chave";
 import { dataBr } from "@/lib/emporio/datas";
 import { formatarDocumento } from "@/lib/contatos/cadastro";
 import { reaisBr } from "@/lib/numero-br";
+import { NOME_DO_CONSUMO } from "@/lib/emporio/nfe/destino";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
@@ -27,11 +29,12 @@ import { numeroBr } from "../../../_components/formato";
 import { DescartarNotaForm, VoltarNotaBotao } from "../_components/nota-acoes";
 import { LancarNotaForm } from "../_components/lancar-nota-form";
 import { AnotacaoDaNotaForm } from "../_components/anotacao-da-nota-form";
+import { CorrigirLancamentoForm } from "../_components/corrigir-lancamento-form";
+import { ROTULO_DA_ESCOLHA, escolhaDoDestino } from "../_components/nota-lancamento";
 import {
   AVISO_DA_NOTA_DIGITADA,
   AVISO_DA_NOTA_NAO_CONFERIDA,
   avisoDoCancelamentoDa,
-  DESTINO_ROTULO,
   ROTULO_DO_FRETE,
   SELO_ASSINATURA_NAO_OFICIAL,
   SELO_DIGITADA,
@@ -124,6 +127,18 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
       podeCriarProduto: pode(papel, "notas"),
     };
   }
+  // Q548: corrigir pede as mesmas permissões de fazer cada passo à mão. Sem nada vivo, é o "Voltar para pendente".
+  const lancamento = n.status === "lancada" ? n.launch : null;
+  const compraViva = lancamento?.purchase && !lancamento.purchase.canceled_at;
+  const contaViva = lancamento?.entries.some((e) => e.status !== "cancelled");
+  const podeCorrigir =
+    !!lancamento &&
+    !lancamento.can_reopen &&
+    (!compraViva || pode(papel, "gestor_da_loja", lancamento.establishment.id)) &&
+    (!contaViva || pode(papel, "dinheiro"));
+  const cte = n.document_kind === "cte";
+  const freteLancado = cte && n.status === "pendente" ? await lerFreteJaLancadoAction(db, user, n.id) : null;
+  const fretes = freteLancado?.ok ? freteLancado.data : [];
   const totais: [string, number][] = [
     ["Produtos", n.totals.products],
     ["Frete", n.totals.freight],
@@ -138,7 +153,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
   return (
     <div className="space-y-6">
       <CabecalhoDaTela
-        titulo={`NF ${n.number}, série ${n.series}`}
+        titulo={`${cte ? "CT-e" : "NF"} ${n.number}, série ${n.series}`}
         caminho={[
           { rotulo: "Compras", href: "/emporio/compras" },
           { rotulo: "Notas recebidas", href: "/emporio/compras/notas" },
@@ -162,10 +177,11 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
             {n.status === "pendente" && <DescartarNotaForm notaId={n.id} />}
             {n.status === "lancada" && n.launch?.can_reopen && <VoltarNotaBotao notaId={n.id} />}
             {n.status === "descartada" && <VoltarNotaBotao notaId={n.id} />}
+            {podeCorrigir && <CorrigirLancamentoForm notaId={n.id} />}
           </div>
         }
       >
-        {avisoDoCancelamentoDa(n.origin)}
+        {avisoDoCancelamentoDa(n.origin, n.document_kind)}
       </CabecalhoDaTela>
 
       {n.origin === "xml_assinado" && !n.signature_official && (
@@ -183,6 +199,22 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
       )}
       {n.origin === "digitada" && (
         <p className="rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">{AVISO_DA_NOTA_DIGITADA}</p>
+      )}
+      {fretes.length > 0 && (
+        <div className="space-y-2 rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">
+          <p>
+            Uma venda já lançou frete desta transportadora. Se for este mesmo frete, não lance o CT-e: a conta ficaria em
+            dobro.
+          </p>
+          <ul className="list-disc space-y-1 pl-5">
+            {fretes.map((f) => (
+              <li key={f.entry_id}>
+                {f.sale_number ? `Venda ${f.sale_number}` : f.description}: {reaisBr(f.amount)}
+                {f.due_date ? `, vencimento ${dataBr(f.due_date)}` : ", sem vencimento"}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {n.status === "pendente" && n.supplier.archived && (
         <p className="rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">
@@ -369,6 +401,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
             <TableRow>
               <TableHead>Código</TableHead>
               <TableHead>Descrição</TableHead>
+              <TableHead>NCM</TableHead>
               <TableHead>CFOP</TableHead>
               <TableHead>Unidade</TableHead>
               <TableHead>Quantidade</TableHead>
@@ -382,6 +415,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
               <TableRow key={i.item_number}>
                 <TableCell>{i.supplier_code}</TableCell>
                 <TableCell className="max-w-xs">{i.description}</TableCell>
+                <TableCell>{i.ncm ?? "-"}</TableCell>
                 <TableCell>{i.cfop}</TableCell>
                 <TableCell>{i.unit}</TableCell>
                 <TableCell>{numeroBr(i.quantity)}</TableCell>
@@ -389,7 +423,12 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
                 <TableCell>{reaisBr(i.amount)}</TableCell>
                 {n.status === "lancada" && (
                   <TableCell>
-                    {i.chosen ? DESTINO_ROTULO[i.chosen.destination] : ""}
+                    {i.chosen
+                      ? ROTULO_DA_ESCOLHA[escolhaDoDestino(i.chosen.destination, i.chosen.consumption_class) || "outra_despesa"]
+                      : ""}
+                    {i.chosen?.consumption_class && (
+                      <span className="block text-xs text-texto-secundario">{NOME_DO_CONSUMO[i.chosen.consumption_class]}</span>
+                    )}
                     {i.chosen?.product && (
                       <span className="block text-xs text-texto-secundario">
                         {i.chosen.product.name}

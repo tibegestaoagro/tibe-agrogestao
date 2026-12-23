@@ -1935,9 +1935,9 @@ def estado_nota_lancar():
     time.sleep(0.8)
     escolher("Loja", "Loja Centro")
     escolher_aria("Destino do item 1", "Mercadoria")
-    escolher_aria("Produto do item 1", "Ração Postura 25 kg")
+    escolher_produto(1, "Ração Postura 25 kg")
     escolher_aria("Destino do item 2", "Bonificação")
-    escolher_aria("Produto do item 2", "Comedouro Plástico 5 kg")
+    escolher_produto(2, "Comedouro Plástico 5 kg")
     time.sleep(0.8)
     confere("nota-lancar: o quadro de totais apareceu", tem_na_tela("Compra:") or js("document.querySelector('[role=dialog]').innerText.includes('A pagar:')"))
 

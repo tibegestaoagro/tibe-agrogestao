@@ -6,7 +6,15 @@ export const AVISO_DO_CANCELAMENTO =
  * O mesmo aviso na ficha de UMA nota, dito do jeito que vale para a origem dela: a nota sem assinatura só teve a
  * autorização conferida, e a digitada nem isso (o texto geral diria uma conferência que não aconteceu).
  */
-export function avisoDoCancelamentoDa(origin: "xml_assinado" | "xml_sem_assinatura" | "digitada"): string {
+export function avisoDoCancelamentoDa(
+  origin: "xml_assinado" | "xml_sem_assinatura" | "digitada",
+  documento: "nfe" | "cte" = "nfe",
+): string {
+  const texto = textoDoCancelamento(origin);
+  return documento === "cte" ? texto.replace("portal da NF-e", "portal do CT-e") : texto;
+}
+
+function textoDoCancelamento(origin: "xml_assinado" | "xml_sem_assinatura" | "digitada"): string {
   if (origin === "xml_sem_assinatura") {
     return "O Tibé confere a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e.";
   }
@@ -15,6 +23,9 @@ export function avisoDoCancelamentoDa(origin: "xml_assinado" | "xml_sem_assinatu
   }
   return AVISO_DO_CANCELAMENTO;
 }
+
+/** Q551: a chave bipada não está no Tibé. */
+export const BIPAR_SEM_ITENS = "O código de barras traz só o número da nota, e não os itens.";
 
 /** Os textos dos painéis de bipar a chave, nas Notas recebidas e em Compras. */
 export const BIPAR_CHAVE_VAZIA = "Bipe ou digite a chave de acesso.";
@@ -37,12 +48,6 @@ export function rotuloDaSituacao(status: string, lancadaComo: string | null): st
   if (status === "lancada" && lancadaComo && LANCADA_COMO[lancadaComo]) return LANCADA_COMO[lancadaComo];
   return SITUACAO_DA_NOTA[status]?.rotulo ?? status;
 }
-
-export const DESTINO_ROTULO: Record<string, string> = {
-  mercadoria: "Mercadoria",
-  despesa: "Despesa",
-  bonificacao: "Bonificação",
-};
 
 export const SITUACAO_DA_CONTA: Record<string, string> = {
   pending: "A pagar",

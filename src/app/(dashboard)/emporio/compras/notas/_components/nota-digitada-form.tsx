@@ -97,15 +97,21 @@ function Rotulo({ texto, className, children }: { texto: string; className?: str
 export function NotaDigitadaForm({
   empresas,
   chaveInicial = "",
+  abreSozinho = true,
+  rotulo = "Lançar nota impressa",
 }: {
   empresas: Empresa[];
   /** O `?digitar=<chave>` da URL, já conferida pela página: o painel abre sozinho com ela. */
   chaveInicial?: string;
+  /** false no Bipar (Q551): a chave já vem preenchida, mas quem abre é o botão. */
+  abreSozinho?: boolean;
+  /** O texto do botão que abre o painel. */
+  rotulo?: string;
 }) {
   const router = useRouter();
   const aviso = useAviso();
   const err = useErrosDeFormulario(ORDEM, "nota-digitada");
-  const [open, setOpen] = useState(chaveInicial !== "");
+  const [open, setOpen] = useState(abreSozinho && chaveInicial !== "");
   const [loading, setLoading] = useState(false);
   const contador = useRef(1);
   const proximo = () => {
@@ -337,7 +343,7 @@ export function NotaDigitadaForm({
     <FormSheet
       trigger={
         <Button size="sm" variant="outline">
-          Lançar nota impressa
+          {rotulo}
         </Button>
       }
       title="Lançar nota impressa"

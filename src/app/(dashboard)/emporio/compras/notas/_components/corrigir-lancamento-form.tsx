@@ -1,0 +1,85 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Field } from "@/components/ui/field";
+import { FormSheet } from "@/components/ui/form-sheet";
+import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
+import { useAviso } from "@/components/ui/toast";
+import { apiPost } from "@/lib/client-api";
+
+const ORDEM = ["reason"] as const;
+
+/**
+ * Q548: desfaz o que o lançamento gerou e devolve a nota para pendente. O impedimento (conta paga, mês fechado...) vem do
+ * servidor, que não muda nada quando recusa, e aparece no rodapé do painel.
+ */
+export function CorrigirLancamentoForm({ notaId }: { notaId: string }) {
+  const router = useRouter();
+  const aviso = useAviso();
+  const err = useErrosDeFormulario(ORDEM, "corrigir-lancamento");
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [motivo, setMotivo] = useState("");
+
+  async function submit() {
+    if (!motivo.trim()) {
+      err.setGlobal(null);
+      err.reprovar({ reason: "Diga o motivo da correção." });
+      return;
+    }
+    err.limparTudo();
+    setLoading(true);
+    const res = await apiPost(`/api/v1/emporio/received-invoices/${notaId}/undo-launch`, { reason: motivo.trim() });
+    setLoading(false);
+    if (!res.ok) {
+      err.doServidor(res);
+      return;
+    }
+    aviso.sucesso("Lançamento desfeito. A nota está pendente: confira e lance de novo.");
+    setOpen(false);
+    setMotivo("");
+    router.refresh();
+  }
+
+  return (
+    <FormSheet
+      trigger={
+        <Button variant="outline" size="sm">
+          Corrigir lançamento
+        </Button>
+      }
+      title="Corrigir lançamento"
+      description="O Tibé desfaz as contas, a compra e o estoque que esta nota gerou, e a nota volta para pendente com as suas escolhas já preenchidas."
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) err.limparTudo();
+      }}
+      onSubmit={submit}
+      submitLabel="Desfazer e corrigir"
+      submitPendingLabel="Desfazendo..."
+      pending={loading}
+      error={err.global}
+      focarCampoId={err.focarCampoId}
+      tentativa={err.tentativa}
+    >
+      <Field label="Motivo" required id={err.idDe("reason")} error={err.erros.reason}>
+        {({ id, ...aria }) => (
+          <Input
+            id={id}
+            {...aria}
+            value={motivo}
+            onChange={(e) => {
+              setMotivo(e.target.value);
+              err.limparCampo("reason");
+            }}
+            placeholder="Ex: centro de custo errado"
+          />
+        )}
+      </Field>
+    </FormSheet>
+  );
+}

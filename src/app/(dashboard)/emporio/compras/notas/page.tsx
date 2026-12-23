@@ -96,10 +96,10 @@ export default async function NotasRecebidasPage({ searchParams }: { searchParam
       <CabecalhoDaTela
         titulo="Notas recebidas"
         caminho={[{ rotulo: "Compras", href: "/emporio/compras" }]}
-        ajuda="As notas fiscais (NF-e) dos fornecedores, trazidas pelo XML ou digitadas a partir da nota impressa. A nota entra como pendente e não cria nada até ser lançada como compra ou despesa."
+        ajuda="As notas fiscais (NF-e) dos fornecedores e os conhecimentos de frete (CT-e) das transportadoras, trazidos pelo XML. A NF-e também pode ser digitada a partir da nota impressa. A nota entra como pendente e não cria nada até ser lançada como compra ou despesa."
         acoes={
           <div className="flex flex-wrap items-center gap-2">
-            <BiparNotaForm />
+            <BiparNotaForm empresas={empresasComCnpj} />
             <ImportarNotaForm />
             <NotaDigitadaForm empresas={empresasComCnpj} chaveInicial={chaveParaDigitar} />
           </div>
@@ -137,6 +137,7 @@ export default async function NotasRecebidasPage({ searchParams }: { searchParam
                     <Link href={`/emporio/compras/notas/${n.id}`} className="font-medium text-texto-marca hover:underline">
                       {n.number}/{n.series}
                     </Link>
+                    {n.document_kind === "cte" && <span className="block text-xs text-texto-secundario">CT-e</span>}
                   </TableCell>
                   <TableCell>{DATA.format(new Date(n.issued_at))}</TableCell>
                   <TableCell>

@@ -586,16 +586,18 @@ nota = esperar(lambda: js("(() => { const tr = Array.from(document.querySelector
 confere("a nota pendente 8002 esta na lista", bool(nota), texto()[:500])
 ir(nota or "/emporio/compras/notas")
 confere("o painel Lancar abre", abrir_painel("Lançar"))
-opcoes = []
-if _abrir_select("Array.from(document.querySelectorAll('button[role=combobox]')).find(b => b.getAttribute('aria-label') === 'Produto do item 1')") == "ABERTO":
-    opcoes = js("Array.from(document.querySelectorAll('[role=option]')).map(o => o.innerText.trim())") or []
+# CFOP 5102 vem como Uso e consumo: o campo Produto so aparece com outro destino.
+if _abrir_select("Array.from(document.querySelectorAll('button[role=combobox]')).find(b => b.getAttribute('aria-label') === 'Destino do item 1')") == "ABERTO":
+    xy = _centro("Array.from(document.querySelectorAll('[role=option]')).find(o => o.innerText.trim() === 'Mercadoria para revenda')")
+    if xy:
+        click_at_xy(xy[0], xy[1])
+        time.sleep(0.8)
+opcoes = opcoes_de_produto(1)
 print("   opcoes do item: " + str(opcoes))
 foto("nota-produtos-do-item")
 de_maquina = [o for o in opcoes if "MAQ-" in o]
 confere("o produto comum esta no painel", "MQ Filtro" in opcoes, opcoes)
 confere("so a maquina sem entrada e da loja da nota aparece (a C)", len(de_maquina) == 1 and CODIGO_C in de_maquina[0], de_maquina)
-press_key("Escape")
-time.sleep(0.8)
 fechar_painel()
 
 # --- 9 ---------------------------------------------------------------------------------------------------------
