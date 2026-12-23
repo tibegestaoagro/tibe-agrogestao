@@ -41,10 +41,10 @@ export type LancamentoCalculado = {
 };
 
 /**
- * A diferença entre o total da nota e a soma dos itens que compõem o total é rateada entre os itens que não
- * são bonificação, pelo valor de cada um, com os centavos que sobram no último. Bonificação fora do vNF
- * (`in_total` false) não entra na soma, então não vira ajuste. `a_pagar_cent` = compra + despesa.
- * Se todos os itens são bonificação, o ajuste não tem onde cair: sai em `ajuste_sem_destino_cent`.
+ * A diferença entre o total da nota e a soma dos itens que compõem o total é rateada entre os itens do total que
+ * não são bonificação, pelo valor de cada um, com os centavos que sobram no último. O item fora do vNF
+ * (`in_total` false) não entra na soma nem no a pagar. `a_pagar_cent` = compra + despesa.
+ * Sem item pago no total, o ajuste não tem onde cair: sai em `ajuste_sem_destino_cent`.
  */
 export function calcularLancamento(
   nota: { total_invoice: number; items: ItemDaNota[] },
@@ -58,7 +58,10 @@ export function calcularLancamento(
   const somaTodos = base.filter((i) => i.in_total).reduce((a, i) => a + i.valor_cent, 0);
   const ajuste = cent(nota.total_invoice) - somaTodos;
 
-  const pagos = base.filter((i) => i.destino !== "bonificacao");
+  // O item fora do total (o brinde) nunca é pago (Q563): vale zero fora da bonificação e não recebe ajuste.
+  for (const i of base) if (!i.in_total && i.destino !== "bonificacao") i.valor_cent = 0;
+
+  const pagos = base.filter((i) => i.in_total && i.destino !== "bonificacao");
   if (ajuste !== 0 && pagos.length > 0) {
     const somaPagos = pagos.reduce((a, i) => a + i.valor_cent, 0);
     let dado = 0;

@@ -250,7 +250,7 @@ export function LancarNotaForm({
   }
 
   function repetirEmTodos(numero: number) {
-    const novas = aplicarATodos(linhas, numero);
+    const novas = aplicarATodos(linhas, numero, new Set(nota.items.filter((i) => !i.in_total).map((i) => i.item_number)));
     setLinhas(novas);
     setItensAbertos(new Set([numero, ...nota.items.filter((i) => incompleto(novas[i.item_number], produtos)).map((i) => i.item_number)]));
     nota.items.forEach((i) => limparItem(i.item_number));
@@ -386,7 +386,9 @@ export function LancarNotaForm({
       const numero = itemDaRecusa(res.field, res.message, nota.items.map((i) => i.item_number));
       if (numero !== null) {
         const l = linhas[numero];
-        const controle = usaProduto(l.escolha) ? "produto" : l.escolha === "uso_consumo" ? "classe" : "destino";
+        const controle = res.field?.endsWith(".destination")
+          ? "destino"
+          : usaProduto(l.escolha) ? "produto" : l.escolha === "uso_consumo" ? "classe" : "destino";
         abrirItens([numero]);
         err.setGlobal(null);
         err.reprovar({ [`item-${numero}-${controle}`]: res.message } as Partial<Record<Campo, string>>);
@@ -667,7 +669,9 @@ export function LancarNotaForm({
                         <p className="text-xs text-texto-secundario">{ORIGEM_DA_SUGESTAO[s.source]}</p>
                       )}
                       {!i.in_total && (
-                        <p className="text-xs text-texto-secundario">O valor deste item não compõe o total da nota.</p>
+                        <p className="text-xs text-texto-secundario">
+                          O valor deste item não compõe o total da nota e não é pago. Para ele entrar no estoque, escolha Bonificação.
+                        </p>
                       )}
 
                       {nota.items.length > 1 && l.escolha && (
@@ -724,7 +728,7 @@ export function LancarNotaForm({
           {calc.ajuste_cent !== 0 && (
             <p className="text-texto-secundario">
               A nota difere da soma dos itens em {reaisBr(calc.ajuste_cent / 100)} (imposto que o Tibé não lê). A
-              diferença é dividida entre os itens que não são bonificação.
+              diferença é dividida entre os itens do total que não são bonificação.
             </p>
           )}
         </div>

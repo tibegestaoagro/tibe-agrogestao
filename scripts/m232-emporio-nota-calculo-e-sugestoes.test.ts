@@ -215,7 +215,7 @@ async function main() {
     check("V4: código de barras em duas embalagens, sem ligação e com o aviso", s(4)?.presentation_id === null && s(4).emporio_product_id === null && s(4).warning === "Mais de uma embalagem tem este código de barras. Escolha o produto.", j(s(4)));
     check("V5: sem nada, só o CFOP (despesa)", s(5)?.source === "cfop" && s(5).destination === "despesa" && s(5).presentation_id === null && s(5).warning === null, j(s(5)));
     check("V6: CFOP de saída 5.102 sugere Uso e consumo Tributado, fonte cfop", s(6)?.source === "cfop" && s(6).destination === "despesa" && s(6).consumption_class === "tributado", j(s(6)));
-    check("V10: código de barras conhecido com CFOP 5.949: fonte ean, mercadoria, produto preenchido", s(10)?.source === "ean" && s(10).destination === "mercadoria" && s(10).emporio_product_id === pEan && s(10).presentation_id === eEan.id, j(s(10)));
+    check("V10: código de barras conhecido, item fora do total (Q563): fonte ean, Bonificação, produto preenchido", s(10)?.source === "ean" && s(10).destination === "bonificacao" && s(10).emporio_product_id === pEan && s(10).presentation_id === eEan.id, j(s(10)));
     check("V7: vínculo de produto arquivado: sem ligação e com o aviso", s(7)?.emporio_product_id === null && s(7).presentation_id === null && s(7).warning === "O produto ligado antes foi arquivado." && s(7).source === "cfop", j(s(7)));
     check("V8: vínculo de despesa sugere despesa e o centro de custo", s(8)?.source === "vinculo" && s(8).destination === "despesa" && s(8).cost_center_id === centro.id && s(8).emporio_product_id === null, j(s(8)));
     // O centro do vínculo que ficou inativo, ou que ganhou subcentro, não vem pré-selecionado.

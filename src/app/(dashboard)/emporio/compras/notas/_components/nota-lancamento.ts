@@ -55,10 +55,25 @@ export function usaProduto(escolha: Escolha | ""): boolean {
 
 export type LinhaDoItem = { escolha: Escolha | ""; classe: ClasseDeConsumo | ""; produto: string; apresentacao: string };
 
-/** Q545: repete destino e classe do item `origem` em todos. O produto e a embalagem de cada um ficam. */
-export function aplicarATodos(linhas: Record<number, LinhaDoItem>, origem: number): Record<number, LinhaDoItem> {
+/**
+ * Q545: repete destino e classe do item `origem` em todos. O produto e a embalagem de cada um ficam.
+ * Q564: com mercadoria ou matéria-prima, o item fora do total da nota vai para Bonificação.
+ */
+export function aplicarATodos(
+  linhas: Record<number, LinhaDoItem>,
+  origem: number,
+  foraDoTotal: ReadonlySet<number> = new Set(),
+): Record<number, LinhaDoItem> {
   const { escolha, classe } = linhas[origem];
-  return Object.fromEntries(Object.entries(linhas).map(([numero, l]) => [numero, { ...l, escolha, classe }]));
+  const paga = escolha === "mercadoria" || escolha === "materia_prima";
+  return Object.fromEntries(
+    Object.entries(linhas).map(([numero, l]) => [
+      numero,
+      paga && foraDoTotal.has(Number(numero))
+        ? { ...l, escolha: "bonificacao" as const, classe: "" as const }
+        : { ...l, escolha, classe },
+    ]),
+  );
 }
 
 /**

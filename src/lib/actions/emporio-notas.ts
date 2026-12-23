@@ -437,6 +437,8 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
     }
     // Q549: o CT-e é frete, qualquer que seja o CFOP (6.932 e outros não estão na tabela).
     if (!s.source && ehCte(nota.access_key)) s.destination = "despesa";
+    // Q563: o lançamento recusa o item fora do total como mercadoria paga, venha a sugestão de onde vier.
+    if (!item.in_total && ehMercadoriaPaga(s.destination)) s.destination = "bonificacao";
     mapa.set(item.item_number, s);
   }
   return mapa;
@@ -1084,12 +1086,16 @@ export async function lancarNotaAction(
   // Itens: todo item da nota aparece uma vez, com destino.
   if (!Array.isArray(input.items)) return RECUSA_ITENS("Confira o destino de cada item da nota.");
   const escolhidos = new Map<number, LancarNotaInput["items"][number]>();
-  for (const it of input.items) {
+  for (const [indice, it] of input.items.entries()) {
     const num = it?.item_number;
     if (!Number.isInteger(num) || !nota.items.some((x) => x.item_number === num) || escolhidos.has(num)) {
       return RECUSA_ITENS("Confira os itens: algum não é desta nota ou aparece mais de uma vez.");
     }
     if (typeof it.destination !== "string" || !DESTINOS.includes(it.destination)) return RECUSA_ITENS(`Escolha o destino do item ${num}.`);
+    // Q563: o brinde não é pago, então no estoque ele só entra como bonificação (custo zero).
+    if (ehMercadoriaPaga(it.destination) && nota.items.find((x) => x.item_number === num)?.in_total === false) {
+      return fail("VALIDATION_ERROR", `O item ${num} não entra no total da nota. Escolha Bonificação.`, 422, `items.${indice}.destination`);
+    }
     const classe = it.consumption_class ?? null;
     if (classe !== null && !CLASSES.includes(classe)) return RECUSA_ITENS(`Escolha Tributado ou ST no item ${num}.`);
     if (classe !== null && it.destination !== "despesa") {
@@ -1145,6 +1151,10 @@ export async function lancarNotaAction(
     destinos,
   );
   if (calc.ajuste_sem_destino_cent !== 0) {
+    // Item fora do total como despesa não carrega valor (Q563): a frase de "tudo bonificação" seria falsa.
+    if ([...destinos.values()].some((d) => d !== "bonificacao")) {
+      return RECUSA_ITENS(`A nota tem ${brl(calc.ajuste_sem_destino_cent)} a pagar e nenhum item do total está com destino pago. Escolha outro destino para um item do total, ou confira a nota com o fornecedor.`);
+    }
     return RECUSA_ITENS(`A nota tem ${brl(calc.ajuste_sem_destino_cent)} a pagar e todos os itens estão como bonificação. Escolha outro destino para pelo menos um item.`);
   }
   if (calc.algum_valor_negativo) {
