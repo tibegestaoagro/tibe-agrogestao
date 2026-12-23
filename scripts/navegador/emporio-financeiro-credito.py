@@ -130,10 +130,10 @@ def escolher_vendedor(nome):
     """Abre o Select do Vendedor, espera as opcoes aparecerem e toca na que cita `nome`.
     Onda 3 da UX (5.7): o Vendedor do Caixa e um grupo de botoes (role=radiogroup): toca-se o botao do `nome`."""
     if js("!!document.querySelector('[role=radiogroup][aria-label=Vendedor]')"):
-        if escolher("Vendedor", nome) is not True:
+        if escolher("Vendedor (opcional)", nome) is not True:
             return False
         return bool(js("Array.from(document.querySelectorAll('[role=radiogroup][aria-label=Vendedor] [role=radio]')).some(b => b.getAttribute('aria-checked') === 'true' && b.innerText.includes(" + repr(nome) + "))"))
-    gatilho = "(() => { const l = Array.from(document.querySelectorAll('main label')).find(x => x.innerText.replace('*','').trim() === 'Vendedor'); return l && document.getElementById(l.htmlFor); })()"
+    gatilho = "(() => { const l = Array.from(document.querySelectorAll('main label')).find(x => x.innerText.replace('*','').trim() === 'Vendedor (opcional)'); return l && document.getElementById(l.htmlFor); })()"
     opcao = "Array.from(document.querySelectorAll('[role=option]')).find(o => o.innerText.includes(" + repr(nome) + "))"
     for _ in range(4):
         # O toque por coordenada cai na barra do total, que flutua sobre o campo: abre pelo clique do elemento.
@@ -146,9 +146,9 @@ def escolher_vendedor(nome):
             cdp("Input.dispatchKeyEvent", type="keyDown", key="Enter", code="Enter", windowsVirtualKeyCode=13)
             cdp("Input.dispatchKeyEvent", type="keyUp", key="Enter", code="Enter", windowsVirtualKeyCode=13)
             time.sleep(1.5)
-            if nome in texto_do_campo("Vendedor"):
+            if nome in texto_do_campo("Vendedor (opcional)"):
                 return True
-            print("   vendedor: o Enter nao escolheu, tentando de novo", texto_do_campo("Vendedor"))
+            print("   vendedor: o Enter nao escolheu, tentando de novo", texto_do_campo("Vendedor (opcional)"))
         esc()
     return False
 
@@ -169,7 +169,7 @@ def montar_venda(cliente, quantidade, fiado):
     confere("escolhe " + cliente, escolher_cliente(cliente) is True)
     # O Caixa escolhe quem atendeu em toda venda.
     time.sleep(2)
-    confere("escolhe o vendedor", escolher_vendedor("Cred Gestor"), texto_do_campo("Vendedor"))
+    confere("escolhe o vendedor", escolher_vendedor("Cred Gestor"), texto_do_campo("Vendedor (opcional)"))
     confere("adiciona o fiado", clicar("+ Fiado"))
     time.sleep(1)
     confere("o valor do fiado e " + fiado, preencher_aria("Valor em Fiado (R$)", fiado) != "SEM CAMPO")

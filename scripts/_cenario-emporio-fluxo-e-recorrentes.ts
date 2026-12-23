@@ -2,6 +2,7 @@ import "./_env-local";
 import { limparTaxasDeCenario } from "./_cartao-cenario";
 import { prisma, prismaForTenant } from "@/lib/prisma";
 import { exigirBancoLocal } from "./_banco-local";
+import { arquivarEmpresasDeCenario } from "./_cenario-emporio-empresas";
 import { soltarDespesaFixa } from "./_cenario-despesa-fixa";
 import { centroDeDespesaDeTeste } from "./_emporio-centro";
 import { setTenantFeatureAction } from "@/lib/actions/platform-features";
@@ -90,6 +91,7 @@ async function main() {
   const tenant_id = owner.tenant_id;
 
   await limpar(tenant_id);
+  await arquivarEmpresasDeCenario(prisma, tenant_id);
   if (process.argv.includes("--limpar")) {
     console.log("Limpo o prefixo", JSON.stringify(PREFIXO), "na conta", tenant_id);
     await prisma.$disconnect();

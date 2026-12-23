@@ -2,6 +2,7 @@ import "./_env-local";
 import { limparTaxasDeCenario } from "./_cartao-cenario";
 import { prisma, prismaForTenant } from "@/lib/prisma";
 import { exigirBancoLocal } from "./_banco-local";
+import { arquivarEmpresasDeCenario } from "./_cenario-emporio-empresas";
 import { soltarDespesaFixa } from "./_cenario-despesa-fixa";
 import { abrirTurnoDeTeste } from "./_emporio-turno";
 import { papelFinanceiro } from "./_emporio-papel";
@@ -82,6 +83,8 @@ async function limpar(tenant_id: string) {
   await prisma.emporioSaleItem.deleteMany({ where: { tenant_id, sale_id: { in: vendas } } });
   await prisma.emporioSale.deleteMany({ where: { tenant_id, id: { in: vendas } } });
   await prisma.emporioQuote.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
+  await prisma.emporioSellerPayment.deleteMany({ where: { tenant_id, seller: { name: { startsWith: PREFIXO } } } });
+  await prisma.emporioSeller.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
   await prisma.emporioCustomer.deleteMany({ where: { tenant_id, id: { in: clientes } } });
   await prisma.cashHandover.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.cashSession.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
@@ -114,6 +117,7 @@ async function main() {
   const tenant_id = owner.tenant_id;
 
   await limpar(tenant_id);
+  await arquivarEmpresasDeCenario(prisma, tenant_id);
   if (process.argv.includes("--limpar")) {
     // So apaga: o manual fotografa a Cobranca sem os clientes de teste na lista.
     console.log("Limpo o prefixo", JSON.stringify(PREFIXO), "na conta", tenant_id);
@@ -124,6 +128,9 @@ async function main() {
   const gestor = await usuario(tenant_id, EMAILS.gestor, "Cred Gestor", { emporio_role: "gestor", emporio_only: false });
   const caixa = await usuario(tenant_id, EMAILS.caixa, "Cred Caixa", { emporio_role: "caixa", emporio_only: false });
   const financeiro = await usuario(tenant_id, EMAILS.financeiro, "Cred Financeiro", papelFinanceiro());
+
+  // O campo Vendedor lista o cadastro de Vendedores, nao os usuarios (Onda C do mestre, dezembro de 2026).
+  await prisma.emporioSeller.create({ data: { tenant_id, name: "Cred Gestor", user_id: gestor.id } });
 
   await prisma.tenant.update({ where: { id: tenant_id }, data: { plan: "grupo" } });
   await prisma.user.updateMany({ where: { tenant_id, id: { notIn: [owner.id, gestor.id, caixa.id, financeiro.id] } }, data: { active: false } });

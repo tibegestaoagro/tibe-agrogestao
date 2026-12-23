@@ -133,7 +133,7 @@ entrar("dono")
 ir(DRE)
 confere("a DRE carregou", esperar_a_dre(), texto_do_main()[:300])
 abas = js("Array.from(document.querySelectorAll('nav[aria-label=\"Abas das Estatísticas\"] a')).map(a => a.innerText.trim())") or []
-confere("a aba DRE esta ao lado da aba Resultado", "DRE" in abas and abas.index("DRE") == abas.index("Resultado") + 1, abas)
+confere("a aba DRE vem depois de Resultado, Itens e Estoque", "Resultado" in abas and abas[abas.index("Resultado"):abas.index("Resultado") + 4] == ["Resultado", "Itens", "Estoque", "DRE"], abas)
 confere("o titulo diz competencia e consolidada", "DRE de competência consolidada" in texto_do_main(), texto_do_main()[:300])
 confere("a nota da DRE esta na tela", NOTA_DA_DRE in texto_do_main(), texto_do_main()[:400])
 confere("valor bruto R$ 1.500,00", valor("valor_bruto") == "R$ 1.500,00", valor("valor_bruto"))

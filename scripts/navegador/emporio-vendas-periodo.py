@@ -82,9 +82,10 @@ clicou = js("(() => { const x = Array.from(document.querySelectorAll('main a, ma
 esperar(lambda: "de=" not in busca(), 40)
 confere("Todas tira o periodo e mantem a situacao", clicou and "de=" not in busca() and "situacao=cancelada" in busca(), busca())
 
-passo("5. Periodo invertido")
+passo("5. Periodo invertido: as duas datas valem em ordem (Q568)")
 ir("/emporio/vendas?loja=" + VENDAS + "&de=" + hoje.isoformat() + "&ate=" + de)
-confere("vale como sem periodo", "de 45" in mostrando() and "no período, somando" not in corpo(), mostrando())
+confere("mostra o mesmo periodo, em ordem", "45 vendas concluídas no período, somando R$ 450,00" in corpo(), texto_principal(700))
+confere("os campos vem na ordem certa", js("Array.from(document.querySelectorAll('main input[type=date]')).map(x => x.value + (x.required ? '*' : '')).join()") == de + "*," + hoje.isoformat() + "*", js("Array.from(document.querySelectorAll('main input[type=date]')).map(x => x.value).join()"))
 
 passo("6. Celular")
 tela(390, 844, True)

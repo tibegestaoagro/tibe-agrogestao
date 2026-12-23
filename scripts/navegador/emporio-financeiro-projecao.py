@@ -29,6 +29,7 @@
 # sessao: gestor pro-gestor@teste.local
 
 import datetime
+import subprocess
 
 LOJA1 = "Pro Loja 1"
 LOJA2 = "Pro Loja 2"
@@ -335,5 +336,10 @@ ir("/emporio/financeiro/relatorios")
 esperar(lambda: tem("Posição de caixa por lugar"), 60)
 sem_rolagem("Os Relatorios")
 cdp("Emulation.clearDeviceMetricsOverride")
+
+# Com a "Pro Empresa" ativa a conta do owner fica com duas empresas, e os outros cenarios recusam a loja nova.
+passo("Fim. Limpa o cenario: a conta do owner volta a ter uma empresa so")
+limpeza = subprocess.run("npx tsx scripts/_cenario-emporio-financeiro-projecao.ts --limpar", shell=True, capture_output=True, text=True, timeout=180)
+confere("o cenario da projecao foi limpo (sem a Pro Empresa ativa)", limpeza.returncode == 0, (limpeza.stdout or "")[-200:] + (limpeza.stderr or "")[-300:])
 
 fim()

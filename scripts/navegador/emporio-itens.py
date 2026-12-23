@@ -1,7 +1,7 @@
 # Validacao viva da Entrega 7b do Meu Emporio (a aba Itens das Estatisticas, o resultado por item; C134 de
 # .superpowers/sdd/2026-12-03-emporio-mestre-entrega-7b-itens-abc-comparacoes) pela tela:
 #
-#   1. Dono abre Estatisticas > Itens: a aba esta entre Resultado e DRE; a tabela traz os tres produtos do cenario com
+#   1. Dono abre Estatisticas > Itens: a aba vem depois de Resultado (e antes de Estoque e DRE); a tabela traz os tres produtos do cenario com
 #      os numeros esperados e a linha de total; a deducao diz "nao informado" (nunca R$ 0,00), a receita liquida leva a
 #      marca "sem a deducao", e as lacunas estao no topo
 #   2. "Agrupar por Categoria" soma os produtos da mesma categoria (IT Graos = IT Racao + IT Milho)
@@ -77,7 +77,7 @@ entrar("dono")
 ir(ITENS)
 confere("a tabela carregou", esperar_a_tabela(), texto_do_main()[:300])
 abas = js("Array.from(document.querySelectorAll('nav[aria-label=\"Abas das Estatísticas\"] a')).map(a => a.innerText.trim())") or []
-confere("a aba Itens esta entre Resultado e DRE", "Itens" in abas and abas.index("Itens") == abas.index("Resultado") + 1 and abas.index("DRE") == abas.index("Itens") + 1, abas)
+confere("as abas vao Resultado, Itens, Estoque, DRE", "Itens" in abas and abas[abas.index("Resultado"):abas.index("Resultado") + 4] == ["Resultado", "Itens", "Estoque", "DRE"], abas)
 confere("o titulo diz Resultado por produto", "Resultado por produto" in texto_do_main(), texto_do_main()[:300])
 l = linhas()
 confere("tem os tres produtos e o total", set(l.keys()) == {"IT Racao", "IT Milho", "IT Sal", "Total"}, list(l.keys()))

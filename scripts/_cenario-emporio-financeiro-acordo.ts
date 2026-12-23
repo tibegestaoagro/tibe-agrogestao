@@ -2,6 +2,7 @@ import "./_env-local";
 import { limparTaxasDeCenario } from "./_cartao-cenario";
 import { prisma, prismaForTenant } from "@/lib/prisma";
 import { exigirBancoLocal } from "./_banco-local";
+import { arquivarEmpresasDeCenario } from "./_cenario-emporio-empresas";
 import { soltarDespesaFixa } from "./_cenario-despesa-fixa";
 import { abrirTurnoDeTeste } from "./_emporio-turno";
 import { papelFinanceiro } from "./_emporio-papel";
@@ -154,6 +155,7 @@ async function main() {
   const tenant_id = owner.tenant_id;
 
   await limpar(tenant_id);
+  await arquivarEmpresasDeCenario(prisma, tenant_id);
   // A aba Esperando lista os pedidos do mais antigo ao mais novo, 20 por página: os pendentes de outros
   // cenários (dezenas) empurrariam os daqui para fora da página 1. Os alheios ficam recusados (não apagados).
   await prisma.emporioPaymentRequest.updateMany({

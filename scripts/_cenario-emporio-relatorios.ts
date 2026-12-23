@@ -1,6 +1,7 @@
 import "./_env-local";
 import { prisma, prismaForTenant } from "@/lib/prisma";
 import { exigirBancoLocal } from "./_banco-local";
+import { arquivarEmpresasDeCenario } from "./_cenario-emporio-empresas";
 import { soltarDespesaFixa } from "./_cenario-despesa-fixa";
 import { setTenantFeatureAction } from "@/lib/actions/platform-features";
 import { abrirTurnoDeTeste } from "./_emporio-turno";
@@ -108,6 +109,7 @@ async function main() {
   if (!ligado.ok) throw new Error(ligado.message);
 
   const limpos = await limpar(tenant_id);
+  await arquivarEmpresasDeCenario(prisma, tenant_id);
 
   const cat = await import("@/lib/actions/emporio-catalogo");
   const est = await import("@/lib/actions/emporio-estoque");

@@ -1,6 +1,7 @@
 import "./_env-local";
 import { prisma, prismaForTenant } from "@/lib/prisma";
 import { exigirBancoLocal } from "./_banco-local";
+import { arquivarEmpresasDeCenario } from "./_cenario-emporio-empresas";
 import { soltarDespesaFixa } from "./_cenario-despesa-fixa";
 import { abrirTurnoDeTeste } from "./_emporio-turno";
 import { setTenantFeatureAction } from "@/lib/actions/platform-features";
@@ -74,6 +75,8 @@ async function limpar(tenant_id: string) {
   await prisma.emporioSale.deleteMany({ where: { tenant_id, id: { in: vendas } } });
   // O orcamento so sai depois das vendas: a venda guarda `quote_id` com Restrict.
   await prisma.emporioQuote.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
+  await prisma.emporioSellerPayment.deleteMany({ where: { tenant_id, seller: { name: { startsWith: PREFIXO } } } });
+  await prisma.emporioSeller.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
   await prisma.emporioCustomer.deleteMany({ where: { tenant_id, id: { in: clientes } } });
   await prisma.cashHandover.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.cashSession.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
@@ -116,9 +119,13 @@ async function main() {
   const tenant_id = owner.tenant_id;
 
   await limpar(tenant_id);
+  await arquivarEmpresasDeCenario(prisma, tenant_id);
 
   const gestor = await usuario(tenant_id, EMAILS.gestor, "Rom Gestor", "gestor");
   const vendedor = await usuario(tenant_id, EMAILS.vendedor, "Rom Vendedor", "vendedor");
+
+  // O campo Vendedor lista o cadastro de Vendedores, nao os usuarios (Onda C do mestre, dezembro de 2026).
+  await prisma.emporioSeller.create({ data: { tenant_id, name: "Rom Vendedor", user_id: vendedor.id } });
 
   await prisma.tenant.update({ where: { id: tenant_id }, data: { plan: "grupo" } });
   await prisma.user.updateMany({ where: { tenant_id, id: { notIn: [owner.id, gestor.id, vendedor.id] } }, data: { active: false } });

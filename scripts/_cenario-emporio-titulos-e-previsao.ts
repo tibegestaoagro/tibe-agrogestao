@@ -2,6 +2,7 @@ import "./_env-local";
 import { limparTaxasDeCenario } from "./_cartao-cenario";
 import { prisma, prismaForTenant } from "@/lib/prisma";
 import { exigirBancoLocal } from "./_banco-local";
+import { arquivarEmpresasDeCenario } from "./_cenario-emporio-empresas";
 import { soltarDespesaFixa } from "./_cenario-despesa-fixa";
 import { centroDeDespesaDeTeste } from "./_emporio-centro";
 import { abrirTurnoDeTeste } from "./_emporio-turno";
@@ -47,9 +48,11 @@ async function limpar(tenant_id: string) {
   const vendas = (await prisma.emporioSale.findMany({ where: { tenant_id, establishment_id: { in: lojas } }, select: { id: true } })).map((v) => v.id);
   const clientes = (await prisma.emporioCustomer.findMany({ where: { tenant_id, name: { startsWith: PREFIXO } }, select: { id: true } })).map((c) => c.id);
   const usuarios = (await prisma.user.findMany({ where: { tenant_id, email: { in: Object.values(EMAILS) } }, select: { id: true } })).map((u) => u.id);
+  // A descricao com o prefixo alcanca as contas de rodadas antigas que ficaram sem loja e sem cliente
+  // (a lista de avulsas mostrava a "Tp Mensalidade" repetida por causa delas).
   const lancamentos = (
     await prisma.financialEntry.findMany({
-      where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { related_id: { in: vendas } }, { emporio_customer_id: { in: clientes } }] },
+      where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { related_id: { in: vendas } }, { emporio_customer_id: { in: clientes } }, { emporio_manual_description: { startsWith: PREFIXO } }] },
       select: { id: true },
     })
   ).map((l) => l.id);
@@ -112,6 +115,7 @@ async function main() {
   const tenant_id = owner.tenant_id;
 
   await limpar(tenant_id);
+  await arquivarEmpresasDeCenario(prisma, tenant_id);
   if (process.argv.includes("--limpar")) {
     console.log("Limpo o prefixo", JSON.stringify(PREFIXO), "na conta", tenant_id);
     await prisma.$disconnect();

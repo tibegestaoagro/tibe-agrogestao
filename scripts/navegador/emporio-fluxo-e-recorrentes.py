@@ -18,6 +18,7 @@
 # sessao: dono owner@example.com
 import datetime
 import re
+import subprocess
 
 NBSP = chr(160)
 ALFA = "Fx Alfa"
@@ -416,6 +417,10 @@ confere("o fluxo projetado de M+3 (dia 25) ja usa o valor novo da Condominio", a
 # --- 5 ---------------------------------------------------------------------------------
 passo("5. Review Focus 5: o recorrente a receber com devedor 'outro' aparece no A receber e no fluxo, e nunca como venda")
 vencimento = HOJE + datetime.timedelta(days=5)
+# A base do saldo e lida aqui, e nao no passo 1: a "Fx Condominio" (dia 25), criada no meio do roteiro, cai entre
+# hoje e hoje+5 conforme o dia do mes e mudaria o saldo por conta propria.
+base_dias = {d["date"]: d for d in fluxo("dia", de=HOJE, ate=HOJE + datetime.timedelta(days=10), empresa=ALFA_ID).get("days", [])}
+saldo_antes = base_dias.get(iso(vencimento), {}).get("closing_balance")
 vendas_antes = lista_da_api("/api/v1/emporio/sales?establishment_id=" + LOJA_ID)
 ir("/emporio/financeiro/pagar?aba=fixas")
 esperar(lambda: "Fx Internet" in linha_da_despesa("Fx Internet"), 90)
@@ -456,7 +461,7 @@ confere("o A receber lista a conta do recorrente com o devedor 'Fx Barraca do Ze
 f_rec = fluxo("dia", de=HOJE, ate=HOJE + datetime.timedelta(days=10), empresa=ALFA_ID)
 dias_rec = {d["date"]: d for d in f_rec.get("days", [])}
 confere("o fluxo projetado mostra os R$ 900,00 a receber em hoje+5 (antes era zero)", dias_rec.get(iso(vencimento), {}).get("inflow") == 900, dias_rec.get(iso(vencimento)))
-confere("o saldo de hoje+5 subiu R$ 900,00 sobre o de antes do recorrente", round(dias_rec.get(iso(vencimento), {}).get("closing_balance", 0) - por_data[iso(vencimento)]["closing_balance"], 2) == 900, [dias_rec.get(iso(vencimento), {}).get("closing_balance"), por_data[iso(vencimento)]["closing_balance"]])
+confere("o saldo de hoje+5 subiu R$ 900,00 sobre o de antes do recorrente", saldo_antes is not None and round(dias_rec.get(iso(vencimento), {}).get("closing_balance", 0) - saldo_antes, 2) == 900, [dias_rec.get(iso(vencimento), {}).get("closing_balance"), saldo_antes])
 vendas_depois = lista_da_api("/api/v1/emporio/sales?establishment_id=" + LOJA_ID)
 confere("nenhuma venda nasceu na Fx Alfa Loja (a lista de vendas nao mudou)", len(vendas_depois) == len(vendas_antes) == 0, [len(vendas_antes), len(vendas_depois)])
 ir("/emporio/vendas")
@@ -501,5 +506,10 @@ abre = abrir_painel_com(lambda: botao_da_linha("Fx Internet", "Mudanças de valo
 confere("no celular o painel das mudancas abre com o historico", abre and "A partir de " + mm_aaaa(M0) in painel_texto(), painel_texto()[:200])
 sem_rolagem("O painel das mudancas")
 cdp("Emulation.clearDeviceMetricsOverride")
+
+# Com "Fx Alfa" e "Fx Beta" ativas a conta do owner fica com tres empresas, e os outros cenarios recusam a loja nova.
+passo("Fim. Limpa o cenario: a conta do owner volta a ter uma empresa so")
+limpeza = subprocess.run("npx tsx scripts/_cenario-emporio-fluxo-e-recorrentes.ts --limpar", shell=True, capture_output=True, text=True, timeout=180)
+confere("o cenario do fluxo foi limpo (sem as empresas Fx ativas)", limpeza.returncode == 0, (limpeza.stdout or "")[-200:] + (limpeza.stderr or "")[-300:])
 
 fim()
