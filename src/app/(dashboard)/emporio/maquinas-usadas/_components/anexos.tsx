@@ -314,7 +314,7 @@ function Miniatura({ url, nome }: { url: string; nome: string }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img
           ref={imagem}
-          src={url}
+          src={`${url}?size=thumb`}
           alt={nome}
           loading="lazy"
           className="h-full w-full object-cover"

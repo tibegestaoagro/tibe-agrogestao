@@ -249,6 +249,7 @@
     "test:m264": "tsx scripts/m264-emporio-relatorio-turno-fecha.test.ts",
     "test:m265": "tsx scripts/m265-emporio-compra-data.test.ts",
     "test:m266": "tsx scripts/m266-emporio-periodo-da-url.test.ts",
+    "test:m267": "tsx scripts/m267-emporio-maquina-miniatura.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

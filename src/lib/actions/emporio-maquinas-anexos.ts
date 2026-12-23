@@ -10,6 +10,7 @@ import { acesso } from "@/lib/actions/emporio-maquinas-custos";
 import { registrarNoHistorico } from "@/lib/emporio/historico";
 import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { limparNomeDoAnexo, recusaDoArquivo, recusaDoNome, TAMANHO_MAXIMO_DO_ANEXO } from "@/lib/emporio/anexos-regras";
+import { reduzirFoto } from "@/lib/emporio/miniatura";
 
 /**
  * Meu Empório, máquinas usadas: fotos e documentos da ficha, num Blob Store PRIVADO da Vercel.
@@ -231,7 +232,13 @@ export async function confirmarAnexoAction(
   }
 }
 
-export type ArquivoDoAnexo = { file_name: string; mime_type: string; stream: ReadableStream<Uint8Array> };
+export type ArquivoDoAnexo = {
+  file_name: string;
+  mime_type: string;
+  stream: ReadableStream<Uint8Array>;
+  /** Saiu reduzido. Sem isto, é o arquivo inteiro, mesmo que a miniatura tenha sido pedida. */
+  miniatura?: true;
+};
 
 export async function lerAnexoAction(
   db: TenantPrismaClient,
@@ -239,6 +246,7 @@ export async function lerAnexoAction(
   machineId: string,
   attachmentId: string,
   armazem: ArmazemDeAnexos = armazemDoBlob,
+  opcoes: { miniatura?: boolean } = {},
 ): Promise<ActionResult<ArquivoDoAnexo>> {
   // A mesma permissão de ler a ficha.
   const atual = await lerMaquinaAction(db, ator, machineId);
@@ -249,7 +257,16 @@ export async function lerAnexoAction(
   try {
     const stream = await armazem.ler(a.pathname);
     if (!stream) return fail("ATTACHMENT_FILE_MISSING", "O arquivo deste anexo não está mais no armazenamento.", 404);
-    return ok({ file_name: a.file_name, mime_type: a.mime_type, stream });
+    const inteiro = { file_name: a.file_name, mime_type: a.mime_type };
+    if (!opcoes.miniatura || !a.mime_type.startsWith("image/")) return ok({ ...inteiro, stream });
+    // Os bytes ficam guardados: se a redução falhar, o original sai deles (o stream já foi gasto). Aqui o
+    // prazo vale para o download inteiro, e o sinal cancela o stream.
+    const bytes = Buffer.from(
+      await comPrazo((signal) => new Response(stream.pipeThrough(new TransformStream<Uint8Array, Uint8Array>(), { signal })).arrayBuffer()),
+    );
+    const reduzida = await reduzirFoto(bytes);
+    if (!reduzida) return ok({ ...inteiro, stream: new Blob([bytes]).stream() });
+    return ok({ file_name: `${a.file_name}.webp`, mime_type: "image/webp", stream: new Blob([reduzida]).stream(), miniatura: true });
   } catch (err) {
     anotarFalha("ler o arquivo", err);
     return INDISPONIVEL();
