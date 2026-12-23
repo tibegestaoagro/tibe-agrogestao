@@ -18,7 +18,7 @@
 #   9. DRE: CMV igual aos custos das fichas e nenhum servico, pintura ou pneu como despesa
 #  10. Venda comum continua com Devolver e Trocar (o controle do passo 2)
 #
-# Nao coberto aqui: o envio de anexo (precisa do armazenamento), a compra cancelada e a devolucao pela API (suites), e a
+# Nao coberto aqui: o envio de anexo (emporio-maquinas-anexos), a compra cancelada e a devolucao pela API (suites), e a
 # troca com fiado e Encontro de contas (o Encontro tem roteiro proprio, emporio-encontro-de-contas).
 #
 # cenario: scripts/_cenario-emporio-maquinas-usadas.ts
