@@ -1,8 +1,10 @@
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
-import { acharCompleta, documentoDaNota, viewDe, type NotaView } from "@/lib/actions/emporio-notas";
+import { acharCompleta, documentoDaNota, ehUnico, viewDe, type NotaView } from "@/lib/actions/emporio-notas";
 import { AbortarCompra, cancelarCompraNaTx } from "@/lib/actions/emporio-compras";
+import { estornarBaixasDoLancamentoNaTx } from "@/lib/actions/emporio-estornos";
+import { baixasDoLancamento, previaDasVoltas, recusaDoDesfazer, type PreviaDoDesfazer } from "@/lib/emporio/desfazer-pagamento";
 import { acharContaDoEmporio, cancelarContaNaTx, RecusaDespesa } from "@/lib/actions/emporio-despesas";
 import { exigir } from "@/lib/emporio/papel";
 import { guardaDoPeriodo } from "@/lib/emporio/fechamento";
@@ -18,7 +20,7 @@ import { reaisBr } from "@/lib/numero-br";
 
 /**
  * Meu Empório, Q548: "Corrigir lançamento". Desfaz numa transação só o que o Lançar gerou (a compra com as contas
- * e o estoque dela, e as contas da despesa) e devolve a nota para pendente. Os passos são os mesmos das ações à mão
+ * e o estoque dela, as contas da despesa e, desde a Q555, o pagamento feito no ato) e devolve a nota para pendente. Os passos são os mesmos das ações à mão
  * (`cancelarCompraNaTx` e `cancelarContaNaTx`), com as mesmas permissões e conferências. O vínculo do fornecedor
  * fica: é ele que traz as escolhas de volta.
  */
@@ -65,7 +67,10 @@ function nomeDaConta(c: ContaGerada): string {
   return `"${c.emporio_manual_description ?? "Compra de mercadorias"}" de ${reaisBr(decToNum(c.amount) ?? 0)}${vence}`;
 }
 
-/** Os impedimentos, todos antes de qualquer escrita, dizendo qual conta e o que fazer. */
+/**
+ * Os impedimentos, dizendo qual conta e o que fazer. Roda depois do estorno do que foi pago no ato: o pagamento que
+ * ainda está vivo aqui foi feito depois, pelo A pagar.
+ */
 async function conferirImpedimentos(tx: TenantTransactionClient, contas: ContaGerada[], compraId: string | null): Promise<void> {
   for (const c of contas) {
     const noEncontro = await encontroVivoDosTitulos(tx, [c.id]);
@@ -77,20 +82,6 @@ async function conferirImpedimentos(tx: TenantTransactionClient, contas: ContaGe
       recusar(fail("CONTA_EM_APROVACAO", `A conta ${nomeDaConta(c)} impede a correção. ${EM_APROVACAO} Aprove ou recuse o pedido antes.`, 409));
     }
     if (c.status === "paid" || (await temBaixaViva(tx, c.id))) {
-      // A compra paga no ato não tem estorno (`pagamento_compra`, dívida 5.70): mandar estornar seria um beco sem saída.
-      const noAto = await tx.cashMovement.findFirst({
-        where: { origin: "pagamento_compra", financial_payment: { entry_id: c.id } },
-        select: { id: true },
-      });
-      if (noAto) {
-        recusar(
-          fail(
-            "PURCHASE_PAID_ON_LAUNCH",
-            `A conta ${nomeDaConta(c)} foi paga no próprio lançamento da compra, e esse pagamento ainda não pode ser estornado no Tibé: não dá para corrigir este lançamento por aqui. Fale com o suporte.`,
-            409,
-          ),
-        );
-      }
       recusar(fail("ENTRY_HAS_PAYMENTS", `A conta ${nomeDaConta(c)} já tem pagamento. Estorne o pagamento antes de corrigir o lançamento.`, 409));
     }
     const maquina = await maquinaDaConta(tx, c.id);
@@ -117,11 +108,27 @@ async function conferirImpedimentos(tx: TenantTransactionClient, contas: ContaGe
   }
 }
 
+/** As contas vivas que a nota gerou. */
+const contasVivas = (g: NonNullable<Awaited<ReturnType<typeof lerGerado>>>) =>
+  g.entries.map((e) => e.financial_entry).filter((c) => c.status !== "cancelled");
+
+/** Q557: o dinheiro que volta se o lançamento for corrigido agora. */
+export async function lerPreviaDaCorrecaoAction(db: TenantPrismaClient, ator: Ator, id: string): Promise<ActionResult<PreviaDoDesfazer>> {
+  const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
+  if (neg) return neg;
+  const leitor = db as unknown as TenantTransactionClient;
+  const gerado = await lerGerado(leitor, id);
+  if (!gerado) return fail("NOT_FOUND", "Nota não encontrada.", 404);
+  if (gerado.status !== "lancada") return NAO_LANCADA();
+  return ok(previaDasVoltas(await baixasDoLancamento(leitor, contasVivas(gerado).map((c) => c.id))));
+}
+
+/** `refund_total` é o total que a tela mostrou (Q557): o pagamento feito no próprio lançamento volta junto. */
 export async function desfazerLancamentoDaNotaAction(
   db: TenantPrismaClient,
   ator: Ator,
   id: string,
-  input: { reason?: string },
+  input: { reason?: string; refund_total?: number },
 ): Promise<ActionResult<NotaView>> {
   const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
   if (neg) return neg;
@@ -168,7 +175,15 @@ export async function desfazerLancamentoDaNotaAction(
       const agora = await lerGerado(tx, nota.id);
       if (!agora || agora.status !== "lancada") return recusar(NAO_LANCADA());
       const compra = agora.purchase && !agora.purchase.canceled_at ? agora.purchase : null;
-      const vivas = agora.entries.map((e) => e.financial_entry).filter((c) => c.status !== "cancelled");
+      const ids = contasVivas(agora).map((c) => c.id);
+      const baixas = await baixasDoLancamento(tx, ids);
+      const recusa = await recusaDoDesfazer(tx, ids, baixas, input.refund_total);
+      if (recusa) return recusar(recusa);
+      const estorno = await estornarBaixasDoLancamentoNaTx(tx as unknown as Parameters<typeof estornarBaixasDoLancamentoNaTx>[0], ator, baixas, motivo);
+      if (!estorno.ok) return recusar(estorno);
+      // Relidas: a conta estornada voltou a pendente.
+      const depois = baixas.length > 0 ? await lerGerado(tx, nota.id) : agora;
+      const vivas = depois ? contasVivas(depois) : [];
       await conferirImpedimentos(tx, vivas, compra?.id ?? null);
 
       if (compra) await cancelarCompraNaTx(tx, ator, compra, motivo);
@@ -198,7 +213,8 @@ export async function desfazerLancamentoDaNotaAction(
   } catch (err) {
     if (err instanceof RecusaDoDesfazer) return err.recusa;
     if (err instanceof AbortarCompra || err instanceof RecusaDespesa) return err.recusa;
-    if (isSerializableConflict(err)) return CONFLITO();
+    // Único: a outra correção gravou o mesmo estorno primeiro.
+    if (isSerializableConflict(err) || ehUnico(err)) return CONFLITO();
     throw err;
   }
   const nova = await acharCompleta(db, nota.id);

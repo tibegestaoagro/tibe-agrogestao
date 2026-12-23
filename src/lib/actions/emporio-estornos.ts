@@ -11,6 +11,7 @@ import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { formatarNumero } from "@/lib/emporio/numeracao";
 import { dinheiroDaBaixa, ehInstanteFuturo, recusaDeSaldoNegativo, situacaoDoTitulo, temEncargosOuDesconto, type Situacao } from "@/lib/emporio/baixas";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
+import type { BaixaDoLancamento } from "@/lib/emporio/desfazer-pagamento";
 import { lerDataDaBaixaDoAtor, saldoDoCaixa, saldosParaConferir } from "@/lib/actions/emporio-caixa";
 
 /**
@@ -22,8 +23,8 @@ import { lerDataDaBaixaDoAtor, saldoDoCaixa, saldosParaConferir } from "@/lib/ac
  * baixas, então o saldo, a situação e o extrato saem certos sem campo gravado (invariante 2).
  *
  * Teto (C8, C10): a soma dos estornos de uma baixa não passa do valor dela; a original ganha `reversed_at` só
- * quando o estorno a zera. Só se estorna baixa positiva de lançamento do Empório, vinda de pagar conta ou de
- * receber fiado (as duas origens que tomam o dinheiro de um lugar). A conta que volta a ficar aberta volta a
+ * quando o estorno a zera. Só se estorna baixa positiva de lançamento do Empório, vinda de pagar conta, de compra paga
+ * no ato (Q554) ou de receber fiado (as origens que tomam o dinheiro de um lugar). A conta que volta a ficar aberta volta a
  * `pending`.
  *
  * Idempotência: o estorno grava uma `EmporioSettlement` própria (do mesmo tipo da baixa) com
@@ -49,7 +50,7 @@ class RecusaEstorno extends Error {
   }
 }
 
-const ORIGENS_ESTORNAVEIS = ["pagamento_despesa", "recebimento_fiado", "lancamento_direto"] as const;
+const ORIGENS_ESTORNAVEIS = ["pagamento_despesa", "pagamento_compra", "recebimento_fiado", "lancamento_direto"] as const;
 
 export type EstornoInput = {
   /** Sem ele, estorna o que falta da baixa. Só na baixa avulsa (a liquidação estorna tudo). */
@@ -523,6 +524,34 @@ export async function estornarBaixaNaTransacao(
       doLancamentoDireto: true,
     });
     return ok({ settlement_id: id });
+  } catch (err) {
+    if (err instanceof RecusaEstorno) return err.recusa;
+    throw err;
+  }
+}
+
+/**
+ * Q555: estorna o que foi pago no próprio lançamento, por dentro da transação de quem cancela a compra ou corrige a
+ * nota. Mesma regra do estorno público; o papel é o do botão de quem chama, e a data é a que a prévia mostrou (Q558).
+ */
+export async function estornarBaixasDoLancamentoNaTx(
+  tx: Tx,
+  ator: Ator,
+  baixas: BaixaDoLancamento[],
+  motivo: string,
+): Promise<ActionResult<null>> {
+  try {
+    for (const b of baixas) {
+      await executarEstornos(tx, ator, [{ paymentId: b.payment_id, amountCent: null }], {
+        motivo,
+        chave: `desfazer:${b.payment_id}`,
+        dia: b.dia,
+        instante: b.instante,
+        campoDoValor: "refund_total",
+        daLiquidacao: null,
+      });
+    }
+    return ok(null);
   } catch (err) {
     if (err instanceof RecusaEstorno) return err.recusa;
     throw err;

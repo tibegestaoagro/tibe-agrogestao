@@ -685,10 +685,18 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/purchases/:id/cancel",
         auth: "Sessão · emporio:write · só OWNER e ADMIN (403 `FORBIDDEN`)",
-        description: "Cancela a compra com `reason`: cancela as contas a pagar pendentes e marca como canceladas as movimentações de estoque. Nada é apagado. Algum lançamento pago (inclusive entrada ou compra à vista): 409 `PURCHASE_HAS_PAYMENT`. Já cancelada: 409 `ALREADY_CANCELED`. Compra de máquina usada já vendida: 409 `MACHINE_SOLD`.",
-        request: `{ "reason": "Fornecedor não entregou" }`,
+        description: "Cancela a compra com `reason`: cancela as contas a pagar e marca como canceladas as movimentações de estoque. Nada é apagado. O que foi pago no próprio lançamento (à vista ou entrada) é estornado junto, e o dinheiro volta para onde saiu: `refund_total` é o total lido em `undo-preview`; ausente ou diferente, 409 `REFUND_CHANGED` com o atual em `details.refund_total`. Pagamento feito depois, pelo A pagar: 409 `PURCHASE_HAS_PAYMENT`. Saída já conferida com o banco: 409 `PAYMENT_RECONCILED`. Compra antiga sem saída de caixa registrada: 409 `PURCHASE_PAYMENT_UNTRACKED`. Paga da gaveta sem caixa aberto na loja: 409 `CASH_CLOSED`. Já cancelada: 409 `ALREADY_CANCELED`. Compra de máquina usada já vendida: 409 `MACHINE_SOLD`.",
+        request: `{ "reason": "Fornecedor não entregou", "refund_total": 100 }`,
         response: `200
 { "data": { "id": "cl...", "status": "cancelada", "canceled_reason": "Fornecedor não entregou" }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/purchases/:id/undo-preview",
+        auth: "Sessão · emporio:read · quem pode cancelar a compra (403 `FORBIDDEN`)",
+        description: "O dinheiro que volta se a compra for cancelada agora: só o que foi pago no próprio lançamento, uma linha por lugar e dia. Da conta bancária, a volta entra no dia do pagamento (hoje, se o financeiro daquele mês está fechado); da gaveta, hoje. Sem nada a voltar: lista vazia e total 0. Compra de outro tenant ou de outra loja: 404.",
+        response: `200
+{ "data": { "refunds": [{ "place": { "kind": "conta", "id": "cl...", "name": "Conta principal" }, "amount": 100, "occurred_on": "2026-12-20" }], "refund_total": 100 }, "meta": {} }`,
       },
       {
         method: "GET",
@@ -2149,10 +2157,18 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/received-invoices/:id/undo-launch",
         auth: "Sessão · emporio:write · Dono e Gerente geral; Financeiro quando não há compra a cancelar",
-        description: "Corrige o lançamento: numa transação só cancela o que a nota `lancada` gerou (a compra com as contas, o estoque e o frete, e as contas da despesa, que vão para o arquivo com o motivo) e devolve a nota para `pendente`. O que já foi cancelado à mão fica como está, e o vínculo do fornecedor fica. Corpo: `reason` (obrigatório). Recusa sem mudar nada: nota que não está lançada (422 `NFE_SITUACAO`), pagamento (409 `ENTRY_HAS_PAYMENTS`; compra paga no ato, que não se estorna: 409 `PURCHASE_PAID_ON_LAUNCH`), encontro de contas (409 `TEM_ENCONTRO`), conta em aprovação (409 `CONTA_EM_APROVACAO`), mês fechado (409 `PERIODO_FECHADO`), conta ligada a máquina usada (409 `ENTRY_IN_MACHINE` ou `ENTRY_IN_SOLD_MACHINE`), máquina da compra vendida (409 `MACHINE_SOLD`). Estoque que fica negativo não recusa, como no cancelar compra. Entra no Histórico da nota como `nota.voltar_pendente`. Nota de outro tenant: 404.",
-        request: `{ "reason": "Centro de custo errado" }`,
+        description: "Corrige o lançamento: numa transação só cancela o que a nota `lancada` gerou (a compra com as contas, o estoque e o frete, e as contas da despesa, que vão para o arquivo com o motivo) e devolve a nota para `pendente`. O que já foi cancelado à mão fica como está, e o vínculo do fornecedor fica. Corpo: `reason` (obrigatório) e `refund_total`, o total lido em `undo-preview`: o que foi pago no próprio lançamento é estornado junto. Recusa sem mudar nada: nota que não está lançada (422 `NFE_SITUACAO`), total ausente ou diferente (409 `REFUND_CHANGED`, com o atual em `details.refund_total`), saída já conferida com o banco (409 `PAYMENT_RECONCILED`), pagamento feito depois, pelo A pagar (409 `ENTRY_HAS_PAYMENTS`), gaveta sem caixa aberto (409 `CASH_CLOSED`), encontro de contas (409 `TEM_ENCONTRO`), conta em aprovação (409 `CONTA_EM_APROVACAO`), mês fechado (409 `PERIODO_FECHADO`), conta ligada a máquina usada (409 `ENTRY_IN_MACHINE` ou `ENTRY_IN_SOLD_MACHINE`), máquina da compra vendida (409 `MACHINE_SOLD`). Estoque que fica negativo não recusa, como no cancelar compra. Entra no Histórico da nota como `nota.voltar_pendente`. Nota de outro tenant: 404.",
+        request: `{ "reason": "Centro de custo errado", "refund_total": 100 }`,
         response: `200
 { "data": { "id": "cl...", "status": "pendente", "launched_as": null, "launch": null }, "meta": {} }`,
+      },
+      {
+        method: "GET",
+        path: "/api/v1/emporio/received-invoices/:id/undo-preview",
+        auth: "Sessão · emporio:read · Dono, Gerente geral e Financeiro",
+        description: "O dinheiro que volta se o lançamento da nota for corrigido agora, no mesmo formato de `purchases/:id/undo-preview`. Nota que não está lançada: 422 `NFE_SITUACAO`. Nota de outro tenant: 404.",
+        response: `200
+{ "data": { "refunds": [], "refund_total": 0 }, "meta": {} }`,
       },
       {
         method: "POST",

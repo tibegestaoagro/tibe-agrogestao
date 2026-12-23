@@ -338,8 +338,10 @@ async function comBanco() {
     check("a compra guarda canceled_at e o motivo", !!pX?.canceled_at && pX?.canceled_reason === "lançada errada", j([pX?.canceled_at, pX?.canceled_reason]));
     const Y = await mkProduto("Cancela paga", "quilograma");
     const rY = await comprar(op, { items: [{ emporio_product_id: Y.id, quantity: 4, item_total: 40 }], payment: { kind: "a_vista" } });
-    check("compra à vista (paga): cancelar é 409 PURCHASE_HAS_PAYMENT", recusa(await pp("cancelarCompraAction", admin, compraId(rY), { reason: "x" }), "PURCHASE_HAS_PAYMENT", 409));
+    check("compra à vista (paga): cancelar sem confirmar o total que volta é 409 REFUND_CHANGED (Q557)", recusa(await pp("cancelarCompraAction", admin, compraId(rY), { reason: "x" }), "REFUND_CHANGED", 409));
     check("e o saldo segue 4, o lançamento segue pago", (await total(L1.id, Y)) === 4 && (await entradasDe(compraId(rY)))[0].status === "paid");
+    const rYc = await pp("cancelarCompraAction", admin, compraId(rY), { reason: "x", refund_total: 40 });
+    check("com o total, cancela: saldo 0 e a conta cancelada (Q555)", rYc.ok && (await total(L1.id, Y)) === 0 && (await entradasDe(compraId(rY)))[0].status === "cancelled", j(rYc));
     const Z = await mkProduto("Cancela antes de chegar", "quilograma");
     const rZ = await comprar(op, { received: false, items: [{ emporio_product_id: Z.id, quantity: 4, item_total: 40 }], payment: { kind: "a_prazo", due_date: venc } });
     check("cancelar a que não chegou: ok, sem mexer no saldo", (await pp("cancelarCompraAction", admin, compraId(rZ), { reason: "desistiu" })).ok && (await total(L1.id, Z)) === 0);

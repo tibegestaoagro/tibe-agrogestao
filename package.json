@@ -243,6 +243,7 @@
     "test:m258": "tsx scripts/m258-emporio-nota-uso-e-consumo.test.ts",
     "test:m259": "tsx scripts/m259-emporio-nota-painel.test.ts",
     "test:m260": "tsx scripts/m260-emporio-cte-importar.test.ts",
+    "test:m261": "tsx scripts/m261-emporio-desfazer-a-vista.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

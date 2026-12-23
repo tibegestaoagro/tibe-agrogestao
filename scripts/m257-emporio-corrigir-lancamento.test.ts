@@ -279,9 +279,12 @@ async function main() {
       payment: { kind: "a_vista", paid_from: { bank_account_id: conta.id } },
       confirmar_saldo_negativo: true,
     });
-    await recusaSemMudar("à vista (tem pagamento)", nVista, { code: "PURCHASE_PAID_ON_LAUNCH", status: 409, contem: "não pode ser estornado" });
+    // Q557: o pagamento do ato volta junto, mas só com o total que a tela mostrou (a m261 prova o caminho inteiro).
+    await recusaSemMudar("à vista, sem confirmar o total que volta", nVista, { code: "REFUND_CHANGED", status: 409, contem: "R$" });
     const nPaga = await soDespesa();
     const contaPaga = nPaga.launch.entries[0].id;
+    // Q556: até um minuto depois da conta, a baixa é do próprio lançamento.
+    await prisma.financialEntry.update({ where: { id: contaPaga }, data: { created_at: new Date(Date.now() - 120_000) } });
     const pg = (await despesas.pagarDespesasAction(db, ator, { entry_ids: [contaPaga], from: { bank_account_id: conta.id }, confirmar_saldo_negativo: true } as Dado)) as Dado;
     if (!pg.ok) throw new Error(`pagar: ${j(pg)}`);
     await recusaSemMudar("despesa paga depois", nPaga, { code: "ENTRY_HAS_PAYMENTS", status: 409, contem: "Estorne o pagamento" });
@@ -290,7 +293,7 @@ async function main() {
     const linhaDe = (id: string) => pagas.data.paid_items.find((i: Dado) => i.entry_id === id);
     check("a despesa paga se estorna", linhaDe(contaPaga)?.reversible === true, j(linhaDe(contaPaga)));
     const daCompraPaga = pagas.data.paid_items.filter((i: Dado) => i.origin === "compra");
-    check("a compra paga no ato não", daCompraPaga.length > 0 && daCompraPaga.every((i: Dado) => i.reversible === false), j(daCompraPaga));
+    check("a compra paga no ato também (Q554)", daCompraPaga.length > 0 && daCompraPaga.every((i: Dado) => i.reversible === true), j(daCompraPaga));
 
     const nAprov = await soDespesa();
     const pedido = await prisma.emporioPaymentRequest.create({

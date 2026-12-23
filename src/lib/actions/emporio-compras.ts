@@ -16,6 +16,8 @@ import { momentoDaEntrada } from "@/lib/emporio/datas";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { ehInstanteFuturo, recusaDeSaldoNegativo, temBaixaViva } from "@/lib/emporio/baixas";
 import { lerMaquinas, NAO_E_MAQUINA, recusaDeEntrada } from "@/lib/emporio/maquina";
+import { baixasDoLancamento, previaDasVoltas, recusaDoDesfazer, type PreviaDoDesfazer } from "@/lib/emporio/desfazer-pagamento";
+import { estornarBaixasDoLancamentoNaTx } from "@/lib/actions/emporio-estornos";
 
 /**
  * Meu Empório, F2a: compras (Módulo 39, Q38, Q39, Q61 a Q63, Q70).
@@ -990,15 +992,39 @@ export async function cancelarCompraNaTx(
   });
 }
 
+/** As contas vivas da compra: as que o cancelamento desfaz. */
+async function contasVivasDaCompra(tx: TenantTransactionClient, id: string): Promise<string[]> {
+  const contas = await tx.financialEntry.findMany({
+    where: { related_module: "emporio", related_id: id, status: { not: "cancelled" } },
+    select: { id: true },
+  });
+  return contas.map((c) => c.id);
+}
+
+/** Q557: o dinheiro que volta se a compra for cancelada agora. */
+export async function lerPreviaDoCancelamentoAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  id: string,
+): Promise<ActionResult<PreviaDoDesfazer>> {
+  const neg = await exigir(db, ator, "gestor_da_loja", "cancelar uma compra");
+  if (neg) return neg;
+  const compra = await compraVisivel(db, ator, id);
+  if (!compra) return NAO_ACHADO("Compra");
+  const leitor = db as unknown as TenantTransactionClient;
+  return ok(previaDasVoltas(await baixasDoLancamento(leitor, await contasVivasDaCompra(leitor, compra.id))));
+}
+
+/** `refund_total` é o total que a tela mostrou (Q557): o pagamento feito no próprio lançamento volta junto. */
 export async function cancelarCompraAction(
   db: TenantPrismaClient,
   ator: Ator,
   id: string,
-  input: { reason: string },
+  input: { reason: string; refund_total?: number },
 ): Promise<ActionResult<CompraView>> {
   const neg = await exigir(db, ator, "gestor_da_loja", "cancelar uma compra");
   if (neg) return neg;
-  semEfeitoNoPeriodo("só cancela compra sem pagamento (com pagamento recusa): nenhum dinheiro se move, e o Resultado não lê a compra (o custo é o congelado na venda), então o econômico não muda");
+  semEfeitoNoPeriodo("o dinheiro que volta passa pela guarda dentro do estorno, e o Resultado não lê a compra (o custo é o congelado na venda), então o econômico não muda");
   const compra = await compraVisivel(db, ator, id);
   if (!compra) return NAO_ACHADO("Compra");
   if (compra.canceled_at) return fail("ALREADY_CANCELED", "Essa compra já foi cancelada.", 409);
@@ -1007,10 +1033,22 @@ export async function cancelarCompraAction(
 
   try {
     // Serializável: cancelar a compra de uma máquina não passa junto com a venda dela.
-    await runSerializableTenantTransaction(db, (tx) => cancelarCompraNaTx(tx, ator, compra, motivo));
+    await runSerializableTenantTransaction(db, async (tx) => {
+      // Quem cancelou no meio do caminho já devolveu o dinheiro: a resposta certa é "já cancelada", não o total mudado.
+      const agora = await tx.emporioPurchase.findFirst({ where: { id: compra.id }, select: { canceled_at: true } });
+      if (agora?.canceled_at) throw new AbortarCompra(fail("ALREADY_CANCELED", "Essa compra já foi cancelada.", 409));
+      const contas = await contasVivasDaCompra(tx, compra.id);
+      const baixas = await baixasDoLancamento(tx, contas);
+      const recusa = await recusaDoDesfazer(tx, contas, baixas, input.refund_total);
+      if (recusa) throw new AbortarCompra(recusa);
+      const estorno = await estornarBaixasDoLancamentoNaTx(tx as unknown as Parameters<typeof estornarBaixasDoLancamentoNaTx>[0], ator, baixas, motivo);
+      if (!estorno.ok) throw new AbortarCompra(estorno);
+      await cancelarCompraNaTx(tx, ator, compra, motivo);
+    });
   } catch (err) {
     if (err instanceof AbortarCompra) return err.recusa;
-    if (isSerializableConflict(err)) return fail("CONFLITO", "Outra operação estava em andamento. Tente de novo.", 409);
+    // P2002: o outro cancelamento gravou o mesmo estorno primeiro.
+    if (isSerializableConflict(err) || (err as { code?: unknown })?.code === "P2002") return fail("CONFLITO", "Outra operação estava em andamento. Tente de novo.", 409);
     throw err;
   }
   return lerCompraAction(db, ator, id);
