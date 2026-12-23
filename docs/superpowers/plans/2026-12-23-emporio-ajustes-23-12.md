@@ -18,8 +18,13 @@ Neon pedem um ok novo na conversa, cada um.
 | T11 | busca por fornecedor no A pagar | commit `52547b19`; `m252` e navegador verdes |
 | T9 | Estornar visível | commit `4f2a5d4b`; navegador verde |
 | T4, T5 | leitor do CT-e; servidor do Corrigir lançamento | commit `835c3860`; `m256` e `m257` verdes; sem tela ainda |
-| T3 | banco e servidor do lançamento | desenho aprovado em 23/12; **a migração no banco local ainda não foi aplicada** |
-| T6, T7, T8 | telas das notas e CT-e no Importar | esperam a T3 |
+| T3 | servidor do lançamento | base em `21ec8e47` (migração `20261223120000_emporio_uso_e_consumo`, só no banco local); agente em construção, suíte `m258` |
+| T6 | painel de lançar, bipar e ficha da nota | agente em construção, suíte `m259` |
+| T7 | CT-e no Importar | servidor em construção, suíte `m260`; faltam os textos do painel de importar, a lista e o aviso de frete já lançado |
+| T8 | botão Corrigir lançamento | `corrigir-lancamento-form.tsx` escrito; a T6 o põe na ficha |
+
+**Primeiro grupo pronto para publicar até o commit `9de678ca`** (juiz sonnet 8/10, achados médios corrigidos, CI verde, sem
+mudança de banco). Os commits seguintes são da segunda parte: eles têm migração e não podem subir antes dela.
 
 Navegador, em 23/12: roteiros `emporio-contas-por-loja`, `emporio-fornecedor-ficha` e `emporio-vendas-periodo` com
 0 falhas. Se toda página entrar em laço de recarga, é o cache do `next dev`: `npm run dev:parar` e religar.
