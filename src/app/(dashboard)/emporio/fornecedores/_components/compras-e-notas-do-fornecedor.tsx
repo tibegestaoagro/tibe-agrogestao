@@ -61,10 +61,10 @@ export async function ComprasENotasDoFornecedor({
                       "-"
                     ) : l.abre_a_nota ? (
                       <Link href={`/emporio/compras/notas/${l.nota.id}`} className="font-medium text-texto-marca hover:underline">
-                        NF {l.nota.number}
+                        {l.nota.nome}
                       </Link>
                     ) : (
-                      `NF ${l.nota.number}`
+                      l.nota.nome
                     )}
                   </TableCell>
                   <TableCell className="font-medium text-texto">{l.establishment_name ?? "-"}</TableCell>

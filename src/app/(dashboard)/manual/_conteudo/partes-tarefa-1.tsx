@@ -619,13 +619,15 @@ export function ParteDeNotasRecebidas() {
         passos={[
           <>Na lista de <strong>Notas recebidas</strong>, clique no número da nota e, em cima, em <strong>Lançar</strong>.</>,
           <>Escolha a <strong>Loja</strong> que recebeu a nota (quem tem uma loja só não vê o campo) e confira a <strong>Data da compra</strong>. Ela começa na data de emissão da nota.</>,
-          <>Em cada item, escolha o destino: <strong>Mercadoria</strong> (entra no estoque com o custo da nota), <strong>Despesa</strong> (vai só para a conta a pagar) ou <strong>Bonificação</strong> (entra no estoque com custo zero). Uma nota pode misturar os três.</>,
-          "Nos itens de mercadoria e de bonificação, escolha o produto e, se tiver, a embalagem. O Tibé já sugere o que sabe, e a linha diz de onde veio a sugestão: “Ligado como na última nota deste fornecedor” (o item vem ligado como da última vez), “Achado pelo código de barras” (o código da nota é o de um produto seu) ou “Destino sugerido pelo CFOP da nota” (só o destino, que você confere).",
+          <>Em cada item, escolha o destino: <strong>Uso e consumo</strong> (o que a loja gasta: vira conta a pagar e não entra no estoque), <strong>Matéria-prima</strong> (entra no estoque com o custo da nota), <strong>Mercadoria para revenda</strong> (entra no estoque com o custo da nota), <strong>Bonificação</strong> (entra no estoque com custo zero) ou <strong>Outra despesa</strong> (vai só para a conta a pagar). Uma nota pode misturar os destinos.</>,
+          <>No <strong>Uso e consumo</strong>, não se escolhe produto do cadastro: no campo <strong>Produto</strong>, marque se o item é <strong>PRODUTO USO E CONSUMO (TRIBUTADO)</strong> ou <strong>PRODUTO USO E CONSUMO ST</strong>. O CFOP de entrada sugerido aparece embaixo, só para consulta.</>,
+          <>Se vários itens têm o mesmo destino, escolha em um deles e clique em <strong>Aplicar a todos os itens</strong>. O produto de cada item não muda. Em nota com mais de 4 itens, o item já resolvido vem recolhido: clique nele para abrir.</>,
+          "Nos itens de matéria-prima, de revenda e de bonificação, escolha o produto (dá para pesquisar pelo nome) e, se tiver, a embalagem. O Tibé já sugere o que sabe, e a linha diz de onde veio a sugestão: “Ligado como na última nota deste fornecedor” (o item vem ligado como da última vez), “Achado pelo código de barras” (o código da nota é o de um produto seu) ou “Destino sugerido pelo CFOP da nota” (só o destino, que você confere).",
           "Confira cada sugestão antes de seguir: o Tibé sugere, quem lança decide.",
-          <>Se o produto ainda não existe, clique em <strong>Criar produto</strong>, dentro do item. Preencha o nome, a categoria e a unidade-base e clique em <strong>Criar e ligar ao item</strong>: quem lança a nota cria o produto pela nota, sem pedir ao Gestor. Se a unidade-base for saca ou fardo, preencha também o <strong>Conteúdo</strong>, que é obrigatório. O código de barras da nota só passa para o campo <strong>Código de barras</strong> da embalagem se a unidade-base não for saca nem fardo (nesses dois a opção de criar a embalagem nem aparece), você marcar <strong>Criar também a embalagem em que o fornecedor vende</strong> e o código tiver 8 ou 13 números.</>,
-          <>Se algum item é despesa, escolha o <strong>Centro de custo da despesa</strong>. É um só para todos os itens de despesa da nota.</>,
-          <>Se a nota tem item de mercadoria ou bonificação, aparece a caixa <strong>A mercadoria já chegou?</strong>, que já vem marcada. Desmarque se a mercadoria ainda não chegou: o estoque só entra quando alguém receber a compra.</>,
-          <>Confira o quadro com <strong>Compra</strong>, <strong>Despesa</strong>, <strong>Bonificação</strong> e <strong>A pagar</strong>. Em <strong>Pagamento</strong>, escolha <strong>À vista</strong> (diga de onde saiu o dinheiro: a gaveta da loja ou uma conta) ou <strong>Parcelas</strong>. As parcelas vêm das duplicatas da nota, e a soma precisa fechar o total a pagar.</>,
+          <>Se o produto ainda não existe, clique em <strong>Criar produto</strong>, dentro do item. Preencha o nome, a categoria e a unidade-base e clique em <strong>Criar e ligar ao item</strong>: quem lança a nota cria o produto pela nota, sem pedir ao Gestor. Criado num item de matéria-prima, o produto nasce como insumo e não aparece no Vender. Se a unidade-base for saca ou fardo, preencha também o <strong>Conteúdo</strong>, que é obrigatório. O código de barras da nota só passa para o campo <strong>Código de barras</strong> da embalagem se a unidade-base não for saca nem fardo (nesses dois a opção de criar a embalagem nem aparece), você marcar <strong>Criar também a embalagem em que o fornecedor vende</strong> e o código tiver 8 ou 13 números.</>,
+          <>Se algum item é despesa, escolha o <strong>Centro de custo da despesa</strong>. É um só para todos os itens de uso e consumo e de outra despesa da nota.</>,
+          <>Se a nota tem item de matéria-prima, de revenda ou de bonificação, aparece a caixa <strong>A mercadoria já chegou?</strong>, que já vem marcada. Desmarque se a mercadoria ainda não chegou: o estoque só entra quando alguém receber a compra.</>,
+          <>Confira o quadro com <strong>Compra</strong>, <strong>Despesa</strong>, <strong>Bonificação</strong> e <strong>A pagar</strong>, e o resumo em cima do botão, que diz quantos itens vão para cada destino e quanto somam. Em <strong>Pagamento</strong>, escolha <strong>À vista</strong> (diga de onde saiu o dinheiro: a gaveta da loja ou uma conta) ou <strong>Parcelas</strong>. As parcelas vêm das duplicatas da nota, e a soma precisa fechar o total a pagar.</>,
           <>Clique em <strong>Lançar nota</strong>. A compra e as contas nascem juntas, ou nada nasce.</>,
         ]}
         problemas={[
@@ -666,6 +668,54 @@ export function ParteDeNotasRecebidas() {
         </p>
       </Tarefa>
 
+      <Subtitulo id="corrigir-lancamento">Corrigir um lançamento errado</Subtitulo>
+      <Tarefa
+        paraQueServe="Consertar uma nota lançada com o destino, o centro de custo, a loja ou as parcelas erradas, sem desfazer cada coisa à mão."
+        passos={[
+          <>Abra a nota lançada e clique em <strong>Corrigir lançamento</strong>.</>,
+          <>Escreva o <strong>Motivo</strong> e clique em <strong>Desfazer e corrigir</strong>. O Tibé cancela, de uma vez, as contas, a compra e o estoque que a nota gerou. O Histórico guarda o motivo e quem corrigiu.</>,
+          <>A nota volta para pendente, com o destino e o produto de cada item já preenchidos. Mude o que estava errado e clique em <strong>Lançar</strong> de novo.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“A conta ... já tem pagamento. Estorne o pagamento antes de corrigir o lançamento.”",
+            fazer: "Abra a conta em A pagar, na aba Pagas, clique em Estornar e volte à nota.",
+          },
+          {
+            quando: "“A conta ... foi paga no próprio lançamento da compra...”",
+            fazer: "A compra lançada À vista ainda não pode ser desfeita pelo Tibé. Fale com o suporte. Por isso, confira bem antes de lançar à vista.",
+          },
+          {
+            quando: "“A conta ... é de um mês fechado.”",
+            fazer: "O mês do lançamento já foi fechado. Fale com quem fechou o mês antes de corrigir.",
+          },
+          {
+            quando: "Não vejo o botão Corrigir lançamento",
+            fazer: "Ele só aparece na nota lançada, para quem pode cancelar a compra e as contas dela. Se tudo já foi cancelado à mão, o botão que aparece é Voltar para pendente.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="importar-cte">Importar o CT-e (o frete da transportadora)</Subtitulo>
+      <Tarefa
+        paraQueServe="Trazer o conhecimento de frete (CT-e) que a transportadora mandou e lançar o frete como conta a pagar."
+        passos={[
+          <>Em <strong>Notas recebidas</strong>, clique em <strong>Importar XML</strong> e escolha o arquivo .xml do CT-e. É o mesmo botão da NF-e: o Tibé reconhece o documento sozinho.</>,
+          "O CT-e entra como pendente. O fornecedor é a transportadora, e a empresa é a de quem paga o frete (o tomador). Ele tem um item só, com o valor do frete.",
+          <>Confira o trajeto e as notas transportadas no bloco <strong>Informações da nota</strong>. Clique em <strong>Lançar</strong>, escolha o destino e o centro de custo. O CT-e não traz vencimento: informe a data em <strong>Parcelas</strong>. No próximo CT-e da mesma transportadora, o Tibé já sugere o destino e o centro.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“Quem paga este frete é ..., que não é de nenhuma empresa desta conta”",
+            fazer: "O frete é por conta de outra empresa, e a conta não é sua. Se o CNPJ é seu, cadastre-o na empresa ou na loja e importe de novo.",
+          },
+          {
+            quando: "A ficha avisa que uma venda já lançou frete desta transportadora",
+            fazer: "Compare o valor e a data. Se for o mesmo frete, descarte o CT-e, para não pagar duas vezes. O aviso só aparece quando a transportadora foi informada na venda.",
+          },
+        ]}
+      />
+
       <Subtitulo id="descartar-a-nota">Descartar e voltar para pendente</Subtitulo>
       <Tarefa
         paraQueServe="Tirar do caminho uma nota que não gera nada aqui, e desfazer um lançamento ou um descarte feito por engano."
@@ -682,7 +732,7 @@ export function ParteDeNotasRecebidas() {
           },
           {
             quando: "“Para voltar esta nota, cancele antes a compra e arquive as contas que ela gerou”",
-            fazer: "Cancele a compra em Compras e arquive as contas em A pagar. Depois volte à nota e clique em Voltar para pendente.",
+            fazer: "Use o botão Corrigir lançamento, que faz tudo de uma vez.",
           },
         ]}
       />
@@ -703,7 +753,7 @@ export function ParteDeNotasRecebidas() {
           },
           {
             quando: "“Nenhuma nota com esta chave foi importada. Use Importar XML.”",
-            fazer: "A chave está certa, mas ninguém trouxe o XML dessa nota. Importe o XML primeiro.",
+            fazer: <>A chave está certa, mas ninguém trouxe essa nota. O código de barras traz só o número dela, e não os itens. No próprio painel, clique em <strong>Importar XML</strong> ou em <strong>Digitar esta nota</strong>, que já abre com a chave preenchida. O CT-e só entra pelo XML.</>,
           },
           {
             quando: "“Bipe ou digite a chave de acesso.”",

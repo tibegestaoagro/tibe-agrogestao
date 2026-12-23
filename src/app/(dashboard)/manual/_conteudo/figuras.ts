@@ -187,7 +187,7 @@ export const FIGURAS: Figura[] = [
     legenda: "Lançando uma nota pendente: o destino de cada item e o pagamento",
     alt: "Painel Lançar a NF aberto, com a data da compra, os itens da nota com destino e produto, os totais e o pagamento",
     marcas: [
-      { numero: 1, alvo: "o destino de um item (Mercadoria, Despesa ou Bonificação)", texto: "Cada item vai para um destino. A bonificação entra no estoque com custo zero." },
+      { numero: 1, alvo: "o destino de um item", texto: "Uso e consumo, matéria-prima, mercadoria para revenda, bonificação ou outra despesa. Cada item vai para um." },
       { numero: 2, alvo: "o botão Criar produto, dentro de um item", texto: "Cria o produto pela nota, sem sair do painel, e já liga ao item." },
       { numero: 3, alvo: "o quadro com Compra, Despesa, Bonificação e A pagar", texto: "Os totais que a nota vai gerar. Só aparecem quando todos os itens têm destino." },
       { numero: 4, alvo: "o campo Pagamento", texto: "À vista tira o dinheiro de uma gaveta ou conta na hora. Parcelas usam as duplicatas da nota." },

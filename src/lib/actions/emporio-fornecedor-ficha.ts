@@ -6,6 +6,7 @@ import { diaDoInstante } from "@/lib/emporio/datas";
 import { decToNum } from "@/lib/serialize";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { listarComprasAction } from "@/lib/actions/emporio-compras";
+import { documentoDaNota } from "@/lib/actions/emporio-notas";
 import { listarContasAPagarAction, TETO_DE_CONTAS_A_PAGAR } from "@/lib/actions/emporio-despesas";
 
 /**
@@ -44,10 +45,10 @@ export async function lerAPagarDoFornecedorAction(
   const idsDeCompra = dele.flatMap((c) => (c.purchase_id ? [c.purchase_id] : []));
   const numeroDaNota = await numerosDasNotas(db, idsDeCompra);
   const contas = dele.map((c): ContaEmAbertoDoFornecedor => {
-    const numero = c.purchase_id ? numeroDaNota.get(c.purchase_id)?.number : undefined;
+    const nota = c.purchase_id ? numeroDaNota.get(c.purchase_id) : undefined;
     return {
       entry_id: c.entry_id,
-      conta: c.origin === "compra" ? (numero ? `Compra, NF ${numero}` : "Compra") : c.name,
+      conta: c.origin === "compra" ? (nota ? `Compra, ${nota.nome}` : "Compra") : c.name,
       due_date: c.due_date,
       establishment_name: c.establishment_name,
       open_amount: c.open_amount,
@@ -56,11 +57,14 @@ export async function lerAPagarDoFornecedorAction(
   return ok({ contas, total: contas.reduce((s, c) => s + Math.round(c.open_amount * 100), 0) / 100 });
 }
 
+/** `nome`: "NF 10" ou "CT-e 10". */
+type NotaDaLinha = { id: string; number: number; nome: string };
+
 export type LinhaDoHistoricoDoFornecedor = {
   id: string;
   /** AAAA-MM-DD: o dia da compra; na nota sem compra, o da emissão. */
   date: string;
-  nota: { id: string; number: number } | null;
+  nota: NotaDaLinha | null;
   /** Se quem olha pode abrir a nota recebida. */
   abre_a_nota: boolean;
   establishment_name: string | null;
@@ -72,13 +76,13 @@ export type LinhaDoHistoricoDoFornecedor = {
 };
 
 /** As notas que geraram as compras, pelo id da compra. */
-async function numerosDasNotas(db: TenantPrismaClient, compraIds: string[]): Promise<Map<string, { id: string; number: number }>> {
+async function numerosDasNotas(db: TenantPrismaClient, compraIds: string[]): Promise<Map<string, NotaDaLinha>> {
   if (compraIds.length === 0) return new Map();
   const notas = await db.emporioReceivedInvoice.findMany({
     where: { purchase_id: { in: compraIds } },
-    select: { id: true, number: true, purchase_id: true },
+    select: { id: true, number: true, purchase_id: true, access_key: true },
   });
-  return new Map(notas.map((n) => [n.purchase_id as string, { id: n.id, number: n.number }]));
+  return new Map(notas.map((n) => [n.purchase_id as string, { id: n.id, number: n.number, nome: documentoDaNota(n).nome }]));
 }
 
 const cortar = (nomes: string[], quantos: number) => ({
@@ -123,6 +127,7 @@ export async function listarComprasENotasDoFornecedorAction(
         select: {
           id: true,
           number: true,
+          access_key: true,
           issued_at: true,
           status: true,
           total_invoice: true,
@@ -150,7 +155,7 @@ export async function listarComprasENotasDoFornecedorAction(
     ...notas.map((n): LinhaDoHistoricoDoFornecedor => ({
       id: n.id,
       date: diaDoInstante(n.issued_at),
-      nota: { id: n.id, number: n.number },
+      nota: { id: n.id, number: n.number, nome: documentoDaNota(n).nome },
       abre_a_nota: abreNota,
       establishment_name: n.establishment?.name ?? null,
       ...cortar(n.items.map((i) => i.description), n._count.items),
