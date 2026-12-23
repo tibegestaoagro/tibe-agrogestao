@@ -8,6 +8,8 @@ Execução: skill `orquestrar-ondas`, agentes em `sonnet`; o subagente não comm
 e ter o retorno da Agromax no dia seguinte. O prazo não é autorização: merge, push na `main` e migração no
 Neon pedem um ok novo na conversa, cada um.
 
+**CONCLUÍDO: em produção desde 23/12 (`ff4fac46`), com a migração aplicada no Neon antes do push.**
+
 ## Estado (atualize aqui a cada tarefa)
 
 | tarefa | o que é | estado em 23/12 |
