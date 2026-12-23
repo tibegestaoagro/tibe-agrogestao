@@ -16,9 +16,10 @@ import {
   listarDespesasFixasAction,
   listarRegrasVariaveisAction,
   resumoDoAPagarAction,
+  lerQuantidadeDeContasAPagar,
 } from "@/lib/actions/emporio-despesas";
 import { reaisBr } from "@/lib/numero-br";
-import { LIMITE_PADRAO_DE_CONTAS_A_PAGAR } from "@/lib/emporio/contas-por-loja";
+import { LIMITE_PADRAO_DE_CONTAS_A_PAGAR, periodoDasContas, vencimentoDoPeriodo } from "@/lib/emporio/contas-por-loja";
 import { NA_CARTEIRA } from "@/lib/emporio/cheque";
 import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { hojeEmBrasilia as hojeDeBrasilia } from "@/lib/emporio/cartao";
@@ -200,17 +201,22 @@ export default async function FinanceiroPagarPage({
     const qs = q.toString();
     return qs ? `${CAMINHO}?${qs}` : CAMINHO;
   };
-  const [contasRes, caixaRes, resumoRes, arvoreRes] = await Promise.all([
+  // Período e recorte (`ver`) não se combinam: os cartões são a posição inteira, então com `ver` o período da URL não
+  // vale para a lista (ele segue na URL só para o "Pago no período"). Escolher um período tira o `ver`.
+  const periodoDaLista = aba === "contas" && !ver && !arquivadas ? periodoDasContas({ de: deDaUrl, ate: ateDaUrl }) : null;
+  const filtroDaLista = { establishment_id: loja || undefined, lojas: lojasDaEmpresa, cost_center_id: centroDaUrl || undefined };
+  const [contasRes, caixaRes, resumoRes, arvoreRes, semVencimentoRes] = await Promise.all([
     listarContasAPagarAction(db, user, {
       status: arquivadas ? "archived" : "pending",
-      establishment_id: loja || undefined,
-      lojas: lojasDaEmpresa,
-      cost_center_id: centroDaUrl || undefined,
+      ...filtroDaLista,
+      ...vencimentoDoPeriodo(periodoDaLista),
     }),
     lerCaixaAction(db, user),
     resumoDoAPagarAction(db, user, { establishment_id: loja || undefined, lojas: lojasDaEmpresa, de: periodo.de, ate: periodo.ate, quem: ver === "pago" ? quem : undefined }),
     listarArvoreAction(db, user, { incluir_inativos: true }),
+    periodoDaLista ? lerQuantidadeDeContasAPagar(db, user, { status: "pending", ...filtroDaLista, sem_vencimento: true }) : null,
   ]);
+  const semVencimento = semVencimentoRes?.ok ? semVencimentoRes.data : 0;
   // O filtro lista os subcentros de despesa (folhas), com o caminho; um id que não existe mais some do filtro.
   const arvore = arvoreRes.ok ? arvoreRes.data : [];
   const nomeDoCentro = new Map(arvore.map((c) => [c.id, c]));
@@ -261,8 +267,13 @@ export default async function FinanceiroPagarPage({
   } else {
     if (centroDaUrl) paramsDaFolha.set("centro", centroDaUrl);
     if (ver) paramsDaFolha.set("ver", ver);
+    if (periodoDaLista) {
+      paramsDaFolha.set("de", periodoDaLista.de);
+      paramsDaFolha.set("ate", periodoDaLista.ate);
+    }
   }
-  const botaoImprimir = <BotaoImprimirLista href={`/emporio/imprimir/relatorio/contas-a-pagar?${paramsDaFolha.toString()}`} />;
+  const hrefDaFolha = `/emporio/imprimir/relatorio/contas-a-pagar?${paramsDaFolha.toString()}`;
+  const botaoImprimir = <BotaoImprimirLista href={hrefDaFolha} />;
 
   // Os pagamentos que vieram de lançamento direto (a view traz `direct`): selo e Estornar próprios.
   const pagosDiretos =
@@ -279,7 +290,8 @@ export default async function FinanceiroPagarPage({
         <ResumoFaixa
           ativo={ver}
           caminho={CAMINHO}
-          params={{ de: periodo.de, ate: periodo.ate, empresa: empresa || undefined }}
+          // Só o período que está na URL: o padrão (Este mês) gravado no link filtraria a lista no "Ver tudo".
+          params={{ ...periodoDasContas({ de: deDaUrl, ate: ateDaUrl }), empresa: empresa || undefined }}
           cartoes={[
             { chave: "vencida", rotulo: "Vencida", ...resumoRes.data.summary.overdue, alerta: true },
             { chave: "hoje", rotulo: "Vence hoje", ...resumoRes.data.summary.due_today },
@@ -312,8 +324,21 @@ export default async function FinanceiroPagarPage({
           ]}
         />
       )}
-      {!arquivadas && <PeriodoFiltro caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ aba: aba === "pagas" ? "pagas" : undefined, ver: aba === "pagas" ? undefined : ver ?? undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined, quem: ver === "pago" ? quem || undefined : undefined }} />}
+      {!arquivadas && (
+        <PeriodoFiltro
+          caminho={CAMINHO}
+          de={aba === "pagas" ? periodo.de : (periodoDaLista?.de ?? "")}
+          ate={aba === "pagas" ? periodo.ate : (periodoDaLista?.ate ?? "")}
+          rotuloVazio={aba === "pagas" ? undefined : "Todas"}
+          extras={{ aba: aba === "pagas" ? "pagas" : undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined, quem: ver === "pago" ? quem || undefined : undefined }}
+        />
+      )}
       {centrosDoFiltro.length > 0 && <CentroFiltro centros={centrosDoFiltro} centro={centroDaUrl} />}
+      {semVencimento > 0 && (
+        <p className="text-sm text-texto-secundario">
+          {semVencimento === 1 ? "1 conta sem vencimento ficou" : `${semVencimento} contas sem vencimento ficaram`} fora deste período.
+        </p>
+      )}
 
       {!arquivadas && aba !== "pagas" && (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -371,14 +396,17 @@ export default async function FinanceiroPagarPage({
       ) : !contasRes.ok ? (
         <EmptyState titulo="Não foi possível ler as contas">{contasRes.message}</EmptyState>
       ) : contas.length === 0 ? (
-        <EmptyState titulo={ver ? "Nenhuma conta neste recorte" : "Nenhuma conta a pagar"}>
-          {ver
-            ? "Nenhuma conta pendente tem esse vencimento. Use Ver tudo para voltar."
-            : "As contas avulsas, das despesas fixas, do Vendeu, Pagou, dos fretes e das compras aparecem aqui até serem pagas."}
+        <EmptyState titulo={periodoDaLista ? "Nenhuma conta vence neste período" : ver ? "Nenhuma conta neste recorte" : "Nenhuma conta a pagar"}>
+          {periodoDaLista
+            ? `Nenhuma conta pendente vence de ${dataBr(periodoDaLista.de)} a ${dataBr(periodoDaLista.ate)}. Use Todas para voltar a ver todas.`
+            : ver
+              ? "Nenhuma conta pendente tem esse vencimento. Use Ver tudo para voltar."
+              : "As contas avulsas, das despesas fixas, do Vendeu, Pagou, dos fretes e das compras aparecem aqui até serem pagas."}
         </EmptyState>
       ) : (
         <ContasAPagar
           contas={contas}
+          folha={hrefDaFolha}
           porLoja={loja === ""}
           cortada={todasAsContas.length >= LIMITE_PADRAO_DE_CONTAS_A_PAGAR}
           origens={origens}

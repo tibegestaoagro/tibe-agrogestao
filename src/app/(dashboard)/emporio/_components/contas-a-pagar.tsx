@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Printer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableHeader,
@@ -40,6 +42,7 @@ const dataBr = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 /** Contas a pagar do Empório, com seleção para pagar várias de uma vez. */
 export function ContasAPagar({
   contas,
+  folha,
   origens,
   hoje,
   caixas,
@@ -70,6 +73,8 @@ export function ContasAPagar({
   /** Falso para quem não passa em `gestor_da_loja` (o Financeiro): o dinheiro da gaveta é da loja. */
   podeGaveta?: boolean;
   contas: ContaDaLista[];
+  /** O endereço da folha A4 com os filtros da tela (já tem `?`): as marcadas vão nele como `ids`. */
+  folha: string;
   origens: OrigemDoDinheiro[];
   hoje: string;
   caixas: CaixaDaLoja[];
@@ -89,11 +94,13 @@ export function ContasAPagar({
   const selecionadas = contas.filter((c) => marcadas.has(c.entry_id));
   const todasMarcadas = contas.length > 0 && selecionadas.length === contas.length;
 
-  function alternar(id: string, marcar: boolean) {
+  function alternar(ids: string[], marcar: boolean) {
     setMarcadas((a) => {
       const n = new Set(a);
-      if (marcar) n.add(id);
-      else n.delete(id);
+      for (const id of ids) {
+        if (marcar) n.add(id);
+        else n.delete(id);
+      }
       return n;
     });
   }
@@ -116,7 +123,7 @@ export function ContasAPagar({
             type="checkbox"
             aria-label={`Marcar ${c.name}`}
             checked={marcadas.has(c.entry_id)}
-            onChange={(e) => alternar(c.entry_id, e.target.checked)}
+            onChange={(e) => alternar([c.entry_id], e.target.checked)}
             className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
           />
         </TableCell>
@@ -194,6 +201,34 @@ export function ContasAPagar({
     );
   }
 
+  /** O cabeçalho do bloco: o quadradinho marca a loja inteira, inclusive as contas do Vendeu, Pagou recolhido. */
+  function linhaDaLoja(bloco: (typeof blocos.blocos)[number]) {
+    const ids = bloco.itens.map((c) => c.entry_id);
+    const quantas = ids.filter((id) => marcadas.has(id)).length;
+    const todas = quantas === ids.length;
+    return (
+      <TableRow key={`loja-${bloco.chave}`} className="bg-superficie-afundada hover:bg-superficie-afundada">
+        <TableCell>
+          <input
+            type="checkbox"
+            aria-label={`Marcar todas as contas de ${bloco.nome}`}
+            checked={todas}
+            ref={(el) => {
+              if (el) el.indeterminate = !todas && quantas > 0;
+            }}
+            onChange={(e) => alternar(ids, e.target.checked)}
+            className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
+          />
+        </TableCell>
+        <TableCell colSpan={3} className="font-semibold text-texto">
+          {bloco.nome} · {ids.length} {ids.length === 1 ? "conta" : "contas"}
+        </TableCell>
+        <TableCell className="font-semibold text-texto">{reaisBr(bloco.subtotal)}</TableCell>
+        <TableCell />
+      </TableRow>
+    );
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -206,16 +241,26 @@ export function ContasAPagar({
           />
           Marcar todas
         </label>
-        <PagarContasForm
-          contas={selecionadas}
-          origens={origens}
-          hoje={hoje}
-          caixas={caixas}
-          usuarioId={usuarioId}
-          podeGaveta={podeGaveta}
-          cheques={cheques}
-          aoPagar={() => setMarcadas(new Set())}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {selecionadas.length > 0 && (
+            <Button asChild variant="outline">
+              <a href={`${folha}&ids=${selecionadas.map((c) => c.entry_id).join(",")}`} target="_blank" rel="noopener noreferrer">
+                <Printer className="mr-2 h-4 w-4" aria-hidden="true" />
+                Imprimir marcadas ({selecionadas.length})
+              </a>
+            </Button>
+          )}
+          <PagarContasForm
+            contas={selecionadas}
+            origens={origens}
+            hoje={hoje}
+            caixas={caixas}
+            usuarioId={usuarioId}
+            podeGaveta={podeGaveta}
+            cheques={cheques}
+            aoPagar={() => setMarcadas(new Set())}
+          />
+        </div>
       </div>
 
       <Table>
@@ -233,17 +278,7 @@ export function ContasAPagar({
         </TableHeader>
         <TableBody>
           {secoes.flatMap((sec) => [
-            ...(sec.bloco
-              ? [
-                  <TableRow key={`loja-${sec.bloco.chave}`} className="bg-superficie-afundada hover:bg-superficie-afundada">
-                    <TableCell colSpan={4} className="font-semibold text-texto">
-                      {sec.bloco.nome} · {sec.bloco.itens.length} {sec.bloco.itens.length === 1 ? "conta" : "contas"}
-                    </TableCell>
-                    <TableCell className="font-semibold text-texto">{reaisBr(sec.bloco.subtotal)}</TableCell>
-                    <TableCell />
-                  </TableRow>,
-                ]
-              : []),
+            ...(sec.bloco ? [linhaDaLoja(sec.bloco)] : []),
             ...sec.linhas.flatMap((l) => {
             if (l.tipo === "conta") return [linhaDaConta(l.conta, false)];
             const aberto = abertos.has(l.chave);

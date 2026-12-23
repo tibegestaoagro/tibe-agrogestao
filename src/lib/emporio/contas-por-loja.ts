@@ -1,6 +1,7 @@
 import type { ContaAPagarView, PagamentoView } from "@/lib/actions/emporio-despesas";
 import type { LinhaDoTitulo } from "@/lib/emporio/titulos-a-receber";
 import { rotuloComNumero } from "@/lib/emporio/centros";
+import { dataCalendario, ehDataCalendario } from "@/lib/dia-calendario";
 
 /**
  * Q525 e Q526: as contas do A pagar e do A receber em blocos por loja, com subtotal, e as linhas da folha impressa.
@@ -11,6 +12,30 @@ export const SEM_LOJA = "Sem loja";
 
 /** O limite que `listarContasAPagarAction` aplica quando a tela não pede outro: a lista cortada nele pode ter mais contas. */
 export const LIMITE_PADRAO_DE_CONTAS_A_PAGAR = 200;
+
+/**
+ * O período da aba Contas do A pagar. Ao contrário de `periodoDaUrl`, não há padrão: sem `de` e `ate` válidos não há
+ * período, e a lista traz todas as pendentes (abrir em Este mês esconderia as vencidas dos meses anteriores).
+ */
+export function periodoDasContas(sp: { de?: string; ate?: string }): { de: string; ate: string } | null {
+  const { de, ate } = sp;
+  return ehDataCalendario(de) && ehDataCalendario(ate) && de <= ate ? { de, ate } : null;
+}
+
+/** O `de` e o `ate` de `listarContasAPagarAction` para o período: os dois dias inteiros, inclusivos (`due_date` é lido em UTC). */
+export function vencimentoDoPeriodo(p: { de: string; ate: string } | null): { de?: Date; ate?: Date } {
+  return p ? { de: dataCalendario(p.de), ate: new Date(`${p.ate}T23:59:59.999Z`) } : {};
+}
+
+/**
+ * O `?ids=` da folha ("Imprimir marcadas"). Só recorta o que a action já devolveu: id de outro tenant ou inexistente não
+ * traz nada. Sem o parâmetro, todas; com ele, mesmo vazio ou sem nenhum que bata, só o que bater.
+ */
+export function soAsMarcadas<T extends { entry_id: string }>(contas: T[], ids: string | string[] | undefined): T[] {
+  if (ids === undefined) return contas;
+  const marcadas = new Set([ids].flat().join(",").split(","));
+  return contas.filter((c) => marcadas.has(c.entry_id));
+}
 
 export type BlocoDeLoja<T> = {
   /** O id da loja, ou o nome quando só ele se conhece, ou "" na conta sem loja. */

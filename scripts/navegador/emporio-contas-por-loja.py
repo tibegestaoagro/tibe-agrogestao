@@ -358,7 +358,7 @@ cdp("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFact
 def alinhamento(valor_do_dado, titulo_do_bloco):
     """Compara a borda esquerda da celula do valor na linha do dado, na do subtotal do bloco e na do Total geral.
     Devolve (esq_dado, esq_subtotal, esq_total) ou None."""
-    return js("(() => { const trs = Array.from(document.querySelectorAll('main tbody tr')); const esq = (tr, v) => { const c = Array.from(tr.children).reverse().find(x => x.innerText.replace(/\\u00a0/g, ' ').includes(v)); return c ? Math.round(c.getBoundingClientRect().left) : null; }; const d = trs.find(r => r.querySelector('input[type=checkbox]') && r.innerText.replace(/\\u00a0/g, ' ').includes(" + repr(valor_do_dado) + ")); const b = trs.find(r => r.innerText.startsWith(" + repr(titulo_do_bloco) + ")); const t = trs.find(r => r.innerText.startsWith('Total geral')); if (!d || !b || !t) return [!!d, !!b, !!t]; return [esq(d, " + repr(valor_do_dado) + "), esq(b, 'R$'), esq(t, 'R$')]; })()")
+    return js("(() => { const trs = Array.from(document.querySelectorAll('main tbody tr')); const esq = (tr, v) => { const c = Array.from(tr.children).reverse().find(x => x.innerText.replace(/\\u00a0/g, ' ').includes(v)); return c ? Math.round(c.getBoundingClientRect().left) : null; }; const d = trs.find(r => r.querySelector('input[type=checkbox]') && r.innerText.replace(/\\u00a0/g, ' ').includes(" + repr(valor_do_dado) + ")); const b = trs.find(r => r.innerText.trim().startsWith(" + repr(titulo_do_bloco) + ")); const t = trs.find(r => r.innerText.startsWith('Total geral')); if (!d || !b || !t) return [!!d, !!b, !!t]; return [esq(d, " + repr(valor_do_dado) + "), esq(b, 'R$'), esq(t, 'R$')]; })()")
 
 
 entrar("dono")
