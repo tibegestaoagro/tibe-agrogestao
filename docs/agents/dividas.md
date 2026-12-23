@@ -431,6 +431,10 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 
 - **Nota só de brindes com frete cobrado** não lança, e a frase da recusa aponta uma saída que não resolve. Nenhum caso
   real até hoje.
+- **Brinde em uso e consumo junto de mercadoria:** a tela pede o centro de custo da despesa, embora ela valha zero. O valor e
+  a etiqueta da nota estão certos.
+- **Suíte `m4` no banco do desktop** passa do tempo: a rotina diária percorre as 1.258 contas de teste acumuladas. Num
+  banco local vazio (migrado e com o seed), `m4`, `m19` e `m24` passam.
 - **Compra pela API com o instante exato de 21h de Brasília** (meia-noite UTC) é lida como só o dia. A tela manda
   meio-dia.
 - **Importador de centros de custo:** prazo de 60 s por transação e 8 tentativas; no pior caso a espera é longa.

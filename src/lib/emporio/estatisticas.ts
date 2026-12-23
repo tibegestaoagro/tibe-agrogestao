@@ -1,5 +1,5 @@
 import { ehDataCalendario, somarDiasCalendario } from "@/lib/dia-calendario";
-import { atalhosDePeriodo } from "@/lib/emporio/periodo";
+import { atalhosDePeriodo, emOrdem } from "@/lib/emporio/periodo";
 import { variacaoDoMes } from "@/lib/emporio/inicio";
 import { lerMes, textoDoMes, ultimoDia } from "@/lib/emporio/mes";
 
@@ -28,8 +28,8 @@ export type PeriodoDasEstatisticas = { de: string; ate: string; invalido: boolea
 
 /**
  * O período da tela: `de` e `ate` da URL. Sem nenhum dos dois, Este mês. Com algum que não vale
- * (data que não existe, `de` depois de `ate`, mais de 366 dias, um só dos dois), volta a Este mês
- * com `invalido: true`, para a tela avisar em vez de o relatório recusar com 422.
+ * (data que não existe, mais de 366 dias, um só dos dois), volta a Este mês com `invalido: true`, para
+ * a tela avisar em vez de o relatório recusar com 422. Invertidas são postas em ordem (Q568).
  */
 export function periodoDasEstatisticas(sp: { de?: string; ate?: string }, hoje: Date): PeriodoDasEstatisticas {
   const { de, ate } = sp ?? {};
@@ -37,9 +37,10 @@ export function periodoDasEstatisticas(sp: { de?: string; ate?: string }, hoje: 
   const mes = hoje.getUTCMonth();
   const esteMes = { de: iso(new Date(Date.UTC(ano, mes, 1))), ate: iso(new Date(Date.UTC(ano, mes + 1, 0))) };
   if (!de && !ate) return { ...esteMes, invalido: false };
-  if (ehDataCalendario(de) && ehDataCalendario(ate) && de <= ate) {
-    const dias = (Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / DIA_MS + 1;
-    if (dias <= MAX_DIAS) return { de, ate, invalido: false };
+  if (ehDataCalendario(de) && ehDataCalendario(ate)) {
+    const p = emOrdem(de, ate);
+    const dias = (Date.parse(`${p.ate}T00:00:00Z`) - Date.parse(`${p.de}T00:00:00Z`)) / DIA_MS + 1;
+    if (dias <= MAX_DIAS) return { ...p, invalido: false };
   }
   return { ...esteMes, invalido: true };
 }
@@ -134,13 +135,14 @@ export function periodoDaDre(
 ): { de: string; ate: string; invalido: boolean } {
   const esteMes = iso(hoje).slice(0, 7);
   const dosDias =
-    sp.de && sp.ate && ehDataCalendario(sp.de) && ehDataCalendario(sp.ate) && sp.de <= sp.ate
+    sp.de && sp.ate && ehDataCalendario(sp.de) && ehDataCalendario(sp.ate)
       ? { de: sp.de.slice(0, 7), ate: sp.ate.slice(0, 7) }
       : null;
   const naUrl = Boolean(sp.mesDe || sp.mesAte);
-  const pedido = naUrl ? { de: sp.mesDe ?? "", ate: sp.mesAte ?? "" } : dosDias;
-  if (!pedido) return { de: esteMes, ate: esteMes, invalido: false };
-  if (MES_TEXTO.test(pedido.de) && MES_TEXTO.test(pedido.ate) && pedido.de <= pedido.ate) {
+  const veio = naUrl ? { de: sp.mesDe ?? "", ate: sp.mesAte ?? "" } : dosDias;
+  if (!veio) return { de: esteMes, ate: esteMes, invalido: false };
+  const pedido = emOrdem(veio.de, veio.ate);
+  if (MES_TEXTO.test(pedido.de) && MES_TEXTO.test(pedido.ate)) {
     const meses = (Number(pedido.ate.slice(0, 4)) - Number(pedido.de.slice(0, 4))) * 12 + Number(pedido.ate.slice(5)) - Number(pedido.de.slice(5)) + 1;
     if (meses <= MESES_MAXIMOS_DA_DRE) return { ...pedido, invalido: false };
   }

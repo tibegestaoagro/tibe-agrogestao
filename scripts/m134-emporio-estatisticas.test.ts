@@ -95,7 +95,12 @@ async function secao1() {
   const longo = f("periodoDasEstatisticas")({ de: "2026-01-01", ate: "2027-02-05" }, hoje);
   check("mais de 366 dias: Este mês e inválido", longo.invalido === true && longo.de === mesAtual.de && longo.ate === mesAtual.ate, j(longo));
   const invertido = f("periodoDasEstatisticas")({ de: "2026-11-10", ate: "2026-11-01" }, hoje);
-  check("de depois de ate: Este mês e inválido", invertido.invalido === true && invertido.de === mesAtual.de, j(invertido));
+  check("de depois de ate: vale em ordem (Q568)", j(invertido) === j({ de: "2026-11-01", ate: "2026-11-10", invalido: false }), j(invertido));
+  const longoInvertido = f("periodoDasEstatisticas")({ de: "2027-02-05", ate: "2026-01-01" }, hoje);
+  check("invertido com mais de 366 dias: Este mês e inválido", longoInvertido.invalido === true && longoInvertido.de === mesAtual.de, j(longoInvertido));
+  const dre = f("periodoDaDre");
+  check("DRE: os dias invertidos valem em ordem (Q568)", j(dre({ de: "2026-11-10", ate: "2026-09-01" }, hoje)) === j({ de: "2026-09", ate: "2026-11", invalido: false }), j(dre({ de: "2026-11-10", ate: "2026-09-01" }, hoje)));
+  check("DRE: os meses invertidos valem em ordem (Q568)", j(dre({ mesDe: "2026-11", mesAte: "2026-09" }, hoje)) === j({ de: "2026-09", ate: "2026-11", invalido: false }), j(dre({ mesDe: "2026-11", mesAte: "2026-09" }, hoje)));
   const vazio = f("periodoDasEstatisticas")({}, hoje);
   check("sem parâmetros: Este mês, sem aviso", vazio.invalido === false && vazio.de === mesAtual.de && vazio.ate === mesAtual.ate, j(vazio));
   const bom = f("periodoDasEstatisticas")({ de: "2026-11-05", ate: "2026-11-12" }, hoje);

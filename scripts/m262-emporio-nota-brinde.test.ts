@@ -209,6 +209,10 @@ async function main() {
     check("o pago custa R$ 100,00 e o brinde, zero", j([total(pPago), total(pBrinde)]) === j([[100], [0]]), j(daCompra));
     check("os dois itens entraram no estoque", entrou.length === 2 && entrou.every((m: Dado) => Number(m.quantity) === 1), j(entrou));
 
+    const mista = await importar([PAGO, BRINDE]);
+    const lm = await lancar(mista, [compra(1, "mercadoria", pPago), uso(2)], { cost_center_id: centro, payment: vista });
+    check("mercadoria com brinde em uso e consumo: a nota é só compra", lm.ok === true && lm.data.launched_as === "compra", j(lm));
+
     console.log("\n6. nota só com brindes, à vista");
     const soBrindes: ItemDeTeste[] = [{ ...PAGO, indTot: "0" }, BRINDE];
     for (const [nome, itens, over] of [
@@ -222,7 +226,7 @@ async function main() {
       check(`${nome}: nada gravado`, antes === (await retrato()));
       const d0 = j(await dinheiro());
       const r = await lancar(nota, itens, over);
-      check(`${nome}: sem pagamento, lança`, r.ok === true && r.data.status === "lancada", j(r));
+      check(`${nome}: sem pagamento, lança`, r.ok === true && r.data.status === "lancada" && r.data.launched_as === (nome === "bonificação" ? "compra" : "despesa"), j(r));
       check(`${nome}: nenhuma conta, pagamento ou movimento novo`, d0 === j(await dinheiro()), j([d0, await dinheiro()]));
     }
 

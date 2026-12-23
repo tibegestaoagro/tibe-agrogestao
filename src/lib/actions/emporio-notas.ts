@@ -187,7 +187,7 @@ type NotaDaLista = Prisma.EmporioReceivedInvoiceGetPayload<{
     status: true; discard_reason: true; created_at: true; signature_official: true; signature_issuer: true;
     signature_accepted_by: { select: { id: true; name: true } };
     supplier: { select: { id: true; name: true; archived_at: true } }; company: { select: { id: true; name: true } };
-    items: { select: { destination: true } };
+    items: { select: { destination: true; in_total: true } };
   };
 }>;
 
@@ -197,7 +197,7 @@ const SELECT_DA_LISTA = {
   signature_accepted_by: { select: { id: true, name: true } },
   supplier: { select: { id: true, name: true, archived_at: true } },
   company: { select: { id: true, name: true } },
-  items: { select: { destination: true } },
+  items: { select: { destination: true, in_total: true } },
 } as const;
 
 const n = (v: unknown) => decToNum(v) ?? 0;
@@ -215,8 +215,10 @@ export function documentoDaNota(nota: { access_key: string; number: number }) {
 function lancadaComo(x: NotaDaLista): NotaResumoView["launched_as"] {
   if (x.status !== "lancada") return null;
   const compra = x.items.some((i) => entraNaCompra(i.destination));
-  const despesa = x.items.some((i) => i.destination === "despesa");
-  return compra && despesa ? "compra_e_despesa" : compra ? "compra" : despesa ? "despesa" : null;
+  const despesas = x.items.filter((i) => i.destination === "despesa");
+  // O brinde fora do total não gera despesa: junto de uma compra, ele não muda o nome do lançamento (Q563).
+  if (compra) return despesas.some((i) => i.in_total) ? "compra_e_despesa" : "compra";
+  return despesas.length > 0 ? "despesa" : null;
 }
 
 function viewDoLancamento(x: NotaCompleta): LancamentoDaNotaView | null {
