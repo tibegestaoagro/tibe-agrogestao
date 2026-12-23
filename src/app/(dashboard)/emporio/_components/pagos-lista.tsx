@@ -27,6 +27,7 @@ export function PagosLista({
   periodo,
   diretos = [],
   podeEstornarDireto = false,
+  podeEstornar = podeEstornarDireto,
   caminho,
   preservar = {},
   quem = "",
@@ -51,6 +52,8 @@ export function PagosLista({
   diretos?: string[];
   /** Só quem tem o papel dinheiro estorna lançamento direto. */
   podeEstornarDireto?: boolean;
+  /** Q550: quem tem o papel dinheiro vê o link para estornar cada conta paga; o estorno acontece no lançamento. */
+  podeEstornar?: boolean;
   /** `false` esconde a busca por quem recebeu (a ficha do fornecedor já fixa o fornecedor) e mostra o total sempre. */
   comBusca?: boolean;
   titulo?: string;
@@ -63,6 +66,18 @@ export function PagosLista({
   const colunas = 7 + (podeEstornarDireto && diretos.length > 0 ? 1 : 0);
   const ehDireto = new Set(diretos);
   const hoje = hojeEmBrasilia();
+  const enderecoDoLancamento = (id: string) =>
+    `/emporio/financeiro/lancamentos/${id}?voltar=${encodeURIComponent("/emporio/financeiro/pagar")}`;
+  // Só onde o lançamento de fato oferece o estorno: baixa viva que saiu da gaveta ou da conta (encontro de contas,
+  // cheque repassado e baixa sem dinheiro não se estornam ali). O direto que já tem o botão em Ações não repete.
+  const rotuloDoEstorno = (p: PagamentoView): string | null => {
+    if (!podeEstornar || p.is_reversal || p.reversed || p.offset_number != null) return null;
+    if (podeEstornarDireto && ehDireto.has(p.entry_id)) return null;
+    if (p.direct) return "Estornar";
+    if (p.source_label === "Cheque repassado" || p.source_label === "Sem saída de caixa registrada") return null;
+    // A compra paga no ato não se estorna pela baixa, e a linha não a distingue da compra paga depois.
+    return p.origin === "compra" ? "Ver e estornar" : "Estornar";
+  };
   const porEncontroCent = itens
     .filter((p) => p.offset_number != null)
     .reduce((s, p) => s + Math.round(p.amount * 100), 0);
@@ -129,7 +144,9 @@ export function PagosLista({
                     </TableRow>,
                   ]
                 : []),
-              ...sec.itens.map((p) => (
+              ...sec.itens.map((p) => {
+              const estornar = rotuloDoEstorno(p);
+              return (
               <TableRow key={p.id}>
                 <TableCell>
                   {dataBr(p.paid_on)}
@@ -140,10 +157,7 @@ export function PagosLista({
                   )}
                 </TableCell>
                 <TableCell className="font-medium text-texto">
-                  <Link
-                    href={`/emporio/financeiro/lancamentos/${p.entry_id}?voltar=${encodeURIComponent("/emporio/financeiro/pagar")}`}
-                    className="text-texto-marca hover:underline"
-                  >
+                  <Link href={enderecoDoLancamento(p.entry_id)} className="text-texto-marca hover:underline">
                     {p.name}
                   </Link>
                   {ehDireto.has(p.entry_id) && (
@@ -168,6 +182,15 @@ export function PagosLista({
                   )}
                   {p.is_reversal && p.reason && (
                     <span className="block text-xs font-normal text-texto-secundario">Motivo: {p.reason}</span>
+                  )}
+                  {estornar && (
+                    <Link
+                      href={enderecoDoLancamento(p.entry_id)}
+                      aria-label={`${estornar} o pagamento de ${p.name}`}
+                      className="flex min-h-11 w-fit items-center text-sm font-normal text-texto-marca underline sm:min-h-9"
+                    >
+                      {estornar}
+                    </Link>
                   )}
                 </TableCell>
                 <TableCell>
@@ -194,7 +217,8 @@ export function PagosLista({
                   </TableCell>
                 )}
               </TableRow>
-              )),
+              );
+              }),
             ])}
             {porLoja && (
               <TableRow>

@@ -4,6 +4,7 @@ import type { TenantPrismaClient } from "@/lib/prisma";
 import { resumoDoAPagarAction } from "@/lib/actions/emporio-despesas";
 import { ehDataCalendario, somarDiasCalendario } from "@/lib/dia-calendario";
 import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
+import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PagosLista } from "../../_components/pagos-lista";
 import { PeriodoFiltro, enderecoComPeriodo } from "../../_components/periodo-filtro";
@@ -39,6 +40,7 @@ export async function ContasPagasDoFornecedor({
   const caminho = `/emporio/fornecedores/${fornecedorId}`;
   const periodo = periodoDaFicha(de, ate, hojeEmBrasilia());
   const res = await resumoDoAPagarAction(db, user, { de: periodo.de, ate: periodo.ate, supplier_id: fornecedorId });
+  const podeEstornar = pode(await papelDoEmporio(db, user), "dinheiro");
   const verNoAPagar = enderecoComPeriodo(
     "/emporio/financeiro/pagar",
     { ver: "pago", quem: nome },
@@ -56,6 +58,7 @@ export async function ContasPagasDoFornecedor({
           periodo={`De ${dataBr(periodo.de)} a ${dataBr(periodo.ate)}.`}
           caminho={caminho}
           comBusca={false}
+          podeEstornar={podeEstornar}
           totalFiltrado={res.data.paid_filtered_total}
         />
       ) : (
