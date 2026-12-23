@@ -18,10 +18,15 @@ Neon pedem um ok novo na conversa, cada um.
 | T11 | busca por fornecedor no A pagar | commit `52547b19`; `m252` e navegador verdes |
 | T9 | Estornar visível | commit `4f2a5d4b`; navegador verde |
 | T4, T5 | leitor do CT-e; servidor do Corrigir lançamento | commit `835c3860`; `m256` e `m257` verdes; sem tela ainda |
-| T3 | servidor do lançamento | base em `21ec8e47` (migração `20261223120000_emporio_uso_e_consumo`, só no banco local); agente em construção, suíte `m258` |
-| T6 | painel de lançar, bipar e ficha da nota | agente em construção, suíte `m259` |
-| T7 | CT-e no Importar | servidor em construção, suíte `m260`; faltam os textos do painel de importar, a lista e o aviso de frete já lançado |
-| T8 | botão Corrigir lançamento | `corrigir-lancamento-form.tsx` escrito; a T6 o põe na ficha |
+| T3 | servidor do lançamento | commits `21ec8e47` (migração `20261223120000_emporio_uso_e_consumo`) e `97720bfa`; `m258` verde |
+| T6, T8 | painel de lançar, bipar, ficha da nota e Corrigir lançamento | commit `2d4f17d5`; `m259` verde |
+| T7 | CT-e no Importar, lista, aviso de frete já lançado | commits `97720bfa` e `2d4f17d5`; `m260` verde |
+| Manual | destinos, corrigir, CT-e, bipar | commit `dfd2d33d` |
+| juiz | sonnet sobre `9de678ca..dfd2d33d`: 8/10, pode publicar | achados 1 a 3 corrigidos em `3641f8dd` e na figura `nota-lancar`; 4 e 5 na dívida 5.71 |
+
+**Segunda parte:** roteiro novo `emporio-notas-destinos` (o caso da Laiza de ponta a ponta) e `emporio-notas-b2` com 0
+falhas no código final. Ensaio da migração em script no scratchpad (`m23/ensaio-migracao-notas.mjs`), provado nos dois
+sentidos em banco local; no Neon, só com autorização. Ordem: ensaio, migração, merge, push.
 
 **Primeiro grupo pronto para publicar até o commit `9de678ca`** (juiz sonnet 8/10, achados médios corrigidos, CI verde, sem
 mudança de banco). Os commits seguintes são da segunda parte: eles têm migração e não podem subir antes dela.

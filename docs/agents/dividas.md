@@ -433,6 +433,17 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **O envio real de anexo ainda não foi provado**: falta o Blob de teste. Conferir antes de ligar em produção:
   enviar, abrir, apagar, e foto da câmera num aparelho.
 
+### 5.71 Empório, ajustes de 23/12 (Q539 a Q553): o que ficou para depois
+
+- **"Aplicar a todos" pega também o brinde fora do total** (`indTot` 0): marcado como pago, o A pagar passa do total da
+  nota. Com duplicatas a tela recusa; à vista, não. O cálculo já era assim antes do botão.
+- **Item lançado como Despesa antes de 23/12** aparece como "Outra despesa" na ficha da nota: não há como saber qual das
+  duas a pessoa escolheria. Valor e conta não mudam.
+- **O aviso de frete já lançado** só acha a conta cuja venda teve a transportadora informada.
+- **Compra paga no lançamento** não se corrige nem se cancela (é a mesma da 5.70).
+- **Ficha do fornecedor:** o total soma todas as lojas, e "Ver no A pagar" respeita a loja do topo.
+- **Período "Escolher"** com uma data só, ou invertida, mostra tudo sem avisar.
+
 ### 5.69 Empório, vários XMLs de uma vez em Notas recebidas (Q508 a Q510, 16/12): o que ficou para depois
 
 Triados em 16/12/2026. Plano `2026-12-16-emporio-notas-em-lote.md`, branch
