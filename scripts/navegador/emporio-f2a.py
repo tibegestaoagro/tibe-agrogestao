@@ -24,17 +24,17 @@ def preencher_aria(aria, valor):
 
 # O bloco "Estoque por loja" lista TODAS as lojas da conta (a do roteiro da F1
 # tambem), e o primeiro botao do bloco e o da primeira loja. O cartao da F2a
-# Loja e o menor ancestral que contem o nome dela e nao o de outra loja.
-CARTAO_DA_LOJA = "(() => { const h = Array.from(document.querySelectorAll('h2, h3')).find(x => x.innerText.toLowerCase().includes('estoque por loja')); const s = h && (h.closest('section') || h.parentElement); if (!s) return null; const outras = (t) => /F1 Loja/.test(t); const cand = Array.from(s.querySelectorAll('*')).filter(el => el.innerText && el.innerText.includes('F2a Loja') && !outras(el.innerText) && el.querySelector('button')); return cand.length ? cand[cand.length - 1].closest('li, article, tr, div') : null; })()"
+# Loja e o menor ancestral que contem o nome dela e nao o de outra loja (a F1 Loja e o Depósito Central do cenário de demonstração).
+CARTAO_DA_LOJA = "(() => { const h = Array.from(document.querySelectorAll('h2, h3')).find(x => x.innerText.toLowerCase().includes('estoque por loja')); const s = h && (h.closest('section') || h.parentElement); if (!s) return null; const outras = (t) => /F1 Loja|Depósito Central/.test(t); const cand = Array.from(s.querySelectorAll('*')).filter(el => el.innerText && el.innerText.includes('F2a Loja') && !outras(el.innerText) && el.querySelector('button')); return cand.length ? cand[cand.length - 1].closest('li, article, tr, div') : null; })()"
 
 
 def bloco_estoque():
     """Texto do cartao da F2a Loja no bloco Estoque por loja da tela do produto."""
-    return (js("(() => { let c = " + CARTAO_DA_LOJA + "; while (c && c.parentElement && !/F1 Loja/.test(c.parentElement.innerText) && c.parentElement.innerText.includes('F2a Loja') && !/estoque por loja/i.test(c.parentElement.innerText)) c = c.parentElement; return c ? c.innerText.replace(/\\s+/g, ' ') : ''; })()") or "")
+    return (js("(() => { let c = " + CARTAO_DA_LOJA + "; while (c && c.parentElement && !/F1 Loja|Depósito Central/.test(c.parentElement.innerText) && c.parentElement.innerText.includes('F2a Loja') && !/estoque por loja/i.test(c.parentElement.innerText)) c = c.parentElement; return c ? c.innerText.replace(/\\s+/g, ' ') : ''; })()") or "")
 
 
 def clicar_no_bloco(rotulo):
-    return bool(js("(() => { let c = " + CARTAO_DA_LOJA + "; while (c && c.parentElement && !/F1 Loja/.test(c.parentElement.innerText) && c.parentElement.innerText.includes('F2a Loja') && !/estoque por loja/i.test(c.parentElement.innerText)) c = c.parentElement; const b = c && Array.from(c.querySelectorAll('button')).find(x => x.innerText.trim() === " + repr(rotulo) + "); if (!b) return false; b.click(); return true; })()"))
+    return bool(js("(() => { let c = " + CARTAO_DA_LOJA + "; while (c && c.parentElement && !/F1 Loja|Depósito Central/.test(c.parentElement.innerText) && c.parentElement.innerText.includes('F2a Loja') && !/estoque por loja/i.test(c.parentElement.innerText)) c = c.parentElement; const b = c && Array.from(c.querySelectorAll('button')).find(x => x.innerText.trim() === " + repr(rotulo) + "); if (!b) return false; b.click(); return true; })()"))
 
 
 passo("0. Achar a loja e o produto do cenário")

@@ -687,7 +687,7 @@ export function ParteDeNotasRecebidas() {
             fazer: "Abra a conta em A pagar, na aba Pagas, clique em Estornar e volte à nota.",
           },
           {
-            quando: "“Este pagamento já foi conferido com o banco. Desfaça a conferência antes.”",
+            quando: "“O pagamento de ... já foi conferido com o banco. Desfaça a conferência antes.”",
             fazer: "No extrato da conta, clique em Desfazer a conferência na linha daquela saída. Se o par foi feito na conciliação, use Desfazer na aba Casadas. Depois volte à nota.",
           },
           {

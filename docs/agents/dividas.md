@@ -422,6 +422,8 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 
 - **Compra paga no próprio lançamento não se cancela: RESOLVIDA** (Q554 a Q562, 23/12). Ficou só a compra antiga sem
   saída de caixa registrada (Q561): continua recusada, com `PURCHASE_PAYMENT_UNTRACKED`.
+- **`POST /api/v1/emporio/purchases` com só o dia** (`2026-12-23`) grava o pagamento à vista na véspera. A tela manda o
+  meio-dia e não é afetada; a nota recebida já converte (`aoMeioDia`).
 - **Relatório do turno:** não tem linha para a compra paga da gaveta nem para o estorno, embora o valor esperado os
   conte. Quem confere o turno vê a diferença sem a explicação. Anterior à Q554.
 - **Arquivo órfão no Blob:** o envio que nunca é confirmado e o apagar que falha deixam o arquivo guardado sem

@@ -93,7 +93,6 @@ async function main() {
     const ator = await mkUser(t.id, "dono", undefined, "OWNER");
     const atorB = await mkUser(B.t.id, "donob", undefined, "OWNER");
     const financeiro = await mkUser(t.id, "fin", "financeiro");
-    const gerente = await mkUser(t.id, "ger", "gerente_geral");
     const gestor = await mkUser(t.id, "gestor", "gestor");
     const vendedor = await mkUser(t.id, "vend", "vendedor");
     await prisma.userEstablishment.create({ data: { tenant_id: t.id, user_id: gestor.id, establishment_id: loja.id } });
@@ -111,7 +110,6 @@ async function main() {
       return r.data.id as string;
     };
     const pA = await mkProduto("Produto A M261");
-    const pB = await mkProduto("Produto B M261");
 
     let seq = 7000;
     const importar = async (itens: ItemDeTeste[]) => {
@@ -149,9 +147,11 @@ async function main() {
       return movs.map((m: Dado) => `${m.movement_type}:${Number(m.quantity)}`).sort().join(",");
     };
     const daConta = { bank_account_id: conta.id };
+    // A tela de Compras manda o meio-dia do dia escolhido.
+    const compradaHoje = new Date(hoje.getTime() + 15 * 3_600_000);
     const comprar = async (over: Dado = {}) => {
       const r = (await compras.criarCompraAction(db, ator, {
-        operation_key: `m261-${stamp}-${++seq}`, establishment_id: loja.id, purchased_at: hoje, received: true,
+        operation_key: `m261-${stamp}-${++seq}`, establishment_id: loja.id, purchased_at: compradaHoje, received: true,
         items: [{ emporio_product_id: pA, quantity: 10, item_total: 100 }],
         payment: { kind: "a_vista", paid_from: daConta }, confirmar_saldo_negativo: true, ...over,
       } as Dado)) as Dado;
@@ -190,7 +190,7 @@ async function main() {
     check(
       "a prévia diz quanto, para onde e quando",
       p1.ok === true && p1.data.refund_total === 100 && p1.data.refunds.length === 1 && p1.data.refunds[0].amount === 100 &&
-        p1.data.refunds[0].place.kind === "conta" && p1.data.refunds[0].place.name === "Conta M261" && /^\d{4}-\d{2}-\d{2}$/.test(p1.data.refunds[0].occurred_on),
+        p1.data.refunds[0].place.kind === "conta" && p1.data.refunds[0].place.name === "Conta M261" && p1.data.refunds[0].occurred_on === hojeIso && /^\d{4}-\d{2}-\d{2}$/.test(p1.data.refunds[0].occurred_on),
       j(p1),
     );
     const r1 = await cancelar(c1.id, 100);
@@ -235,6 +235,12 @@ async function main() {
     await recusaSemMudar("sem caixa aberto", () => cancelar(c3.id, 100), "CASH_CLOSED");
     await prisma.cashSession.update({ where: { id: turno.id }, data: { open_register_id: caixa1.id } });
     const r3 = await cancelar(c3.id, 100);
+    const amanha = new Date(compradaHoje.getTime() + 86_400_000);
+    const c3f = await comprar({ purchased_at: amanha, payment: { kind: "a_vista", paid_from: { establishment_id: loja.id } } });
+    const p3f = await previa(c3f.id);
+    check("data futura: a volta cai no dia da saída, e não antes dela", p3f.data?.refunds?.[0]?.occurred_on === isoDe(amanha), j(p3f));
+    const r3f = await cancelar(c3f.id, 100);
+    check("data futura: cancela", r3f.ok === true, j(r3f));
     check("com o caixa aberto, cancela e o dinheiro volta para a gaveta", r3.ok === true && (await saldoDaGaveta()) === gaveta, j([r3.ok, await saldoDaGaveta(), gaveta]));
     const volta3 = await P.cashMovement.findFirst({ where: { tenant_id: t.id, origin: "estorno_baixa", cash_register_id: caixa1.id }, orderBy: { created_at: "desc" } });
     check("a volta cai no turno aberto", volta3?.cash_session_id === turno.id, j(volta3));

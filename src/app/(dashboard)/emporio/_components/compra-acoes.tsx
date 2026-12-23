@@ -87,7 +87,7 @@ export function CancelarCompraForm({ compraId }: { compraId: string }) {
         </Button>
       }
       title="Cancelar compra"
-      description="As contas a pagar pendentes são canceladas e a entrada no estoque é desfeita. Nada é apagado."
+      description="As contas a pagar da compra são canceladas e a entrada no estoque é desfeita. Nada é apagado."
       open={open}
       onOpenChange={(o) => {
         setOpen(o);

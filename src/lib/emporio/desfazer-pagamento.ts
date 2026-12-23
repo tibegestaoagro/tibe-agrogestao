@@ -2,7 +2,7 @@ import { fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { reaisBr } from "@/lib/numero-br";
 import { inicioDoDiaEmSaoPaulo } from "@/lib/dia-calendario";
-import { diaEmBrasilia } from "@/lib/emporio/datas";
+import { dataBr, diaEmBrasilia } from "@/lib/emporio/datas";
 import { empresaDoTitulo, guardaDoPeriodo } from "@/lib/emporio/fechamento";
 import type { TenantTransactionClient } from "@/lib/financial";
 
@@ -29,6 +29,7 @@ export type BaixaDoLancamento = {
   instante: Date;
   place: VoltaDoDinheiro["place"];
   conciliada: boolean;
+  pago_em: Date;
 };
 
 const centavos = (v: unknown) => Math.round(Number(((decToNum(v as never) ?? 0) * 100).toPrecision(12)));
@@ -76,6 +77,8 @@ export async function baixasDoLancamento(tx: TenantTransactionClient, entryIds: 
       const aberto = !companyId || (await guardaDoPeriodo(tx, [{ companyId, data: p.paid_at, tipo: "financeiro", field: "occurred_on" }])).ok;
       if (aberto) instante = p.paid_at;
     }
+    // Compra lançada com data futura: a volta não pode cair antes da saída.
+    if (diaEmBrasilia(p.paid_at) > diaEmBrasilia(instante)) instante = p.paid_at;
     baixas.push({
       payment_id: p.id,
       entry_id: p.entry_id,
@@ -85,6 +88,7 @@ export async function baixasDoLancamento(tx: TenantTransactionClient, entryIds: 
       place: m.bank_account
         ? { kind: "conta", id: m.bank_account.id, name: m.bank_account.name }
         : { kind: "gaveta", id: m.establishment?.id ?? "", name: m.establishment?.name ?? "" },
+      pago_em: p.paid_at,
       conciliada: m.reconciled_at !== null || m.statement_line !== null,
     });
   }
@@ -127,8 +131,14 @@ export async function recusaDoDesfazer(
       409,
     );
   }
-  if (baixas.some((b) => b.conciliada)) {
-    return fail("PAYMENT_RECONCILED", "Este pagamento já foi conferido com o banco. Desfaça a conferência antes.", 409);
+  const conferida = baixas.find((b) => b.conciliada);
+  if (conferida) {
+    const saiu = dataBr(diaEmBrasilia(conferida.pago_em));
+    return fail(
+      "PAYMENT_RECONCILED",
+      `O pagamento de ${reaisBr(conferida.cent / 100)} da conta ${conferida.place.name}, em ${saiu}, já foi conferido com o banco. Desfaça a conferência antes.`,
+      409,
+    );
   }
   const total = previaDasVoltas(baixas).refund_total;
   if (centavos(refundTotal ?? 0) !== centavos(total)) {
