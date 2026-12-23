@@ -23,12 +23,14 @@ function lerPem(texto: string): X509Certificate[] {
 /**
  * O pacote real vem da constante gerada por `npm run icp:atualizar` (sem leitura de disco,
  * para ir junto no bundle) e fica em cache; o arquivo de teste (só fora de produção) é
- * relido a cada chamada, porque o roteiro o troca com o servidor de pé.
+ * relido a cada chamada, porque o roteiro o troca com o servidor de pé. `TIBE_ICP_TESTE`
+ * troca o caminho, para cada suíte ter o próprio certificado.
  */
 export function carregarPacoteIcp(): X509Certificate[] {
   if (!pacoteEmCache) pacoteEmCache = lerPem(PACOTE_ICP_BRASIL);
+  // Guarda de segurança: fica ANTES de ler a variável ou o arquivo de teste.
   if (process.env.NODE_ENV === "production") return pacoteEmCache;
-  const teste = path.join(process.cwd(), ARQUIVO_TESTE);
+  const teste = process.env.TIBE_ICP_TESTE || path.join(process.cwd(), ARQUIVO_TESTE);
   return existsSync(teste) ? [...pacoteEmCache, ...lerPem(readFileSync(teste, "utf8"))] : pacoteEmCache;
 }
 

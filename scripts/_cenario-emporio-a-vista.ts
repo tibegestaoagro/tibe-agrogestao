@@ -6,7 +6,7 @@ import { prisma, prismaForTenant } from "@/lib/prisma";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { exigirBancoLocal } from "./_banco-local";
 import { abrirTurnoDeTeste } from "./_emporio-turno";
-import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDeTeste, instalarPkiDeTeste, montarNfeXml } from "./_nfe-de-teste";
+import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDoServidor, instalarPkiDoServidor, montarNfeXml } from "./_nfe-de-teste";
 
 /**
  * Monta, no banco LOCAL, o cenario do que foi pago a vista (Q554 a Q562) para o roteiro
@@ -39,7 +39,7 @@ async function main() {
   const antigo = await prisma.user.findUnique({ where: { email: EMAIL_DONO } });
   if (antigo) await prisma.user.update({ where: { id: antigo.id }, data: { email: `av-old-${stamp}@teste.local` } });
   if (process.argv.includes("--limpar")) {
-    desinstalarPkiDeTeste();
+    desinstalarPkiDoServidor();
     console.log("Email av liberado e pacote de teste removido.");
     process.exit(0);
   }
@@ -84,9 +84,9 @@ async function main() {
   const categoria = await prisma.productCategory.create({ data: { tenant_id: t.id, name: "Categoria AV" } });
   const produto = exigirOk("produto", await C.criarProdutoEmporioAction(db, ator, { name: "Produto AV", category_id: categoria.id, base_unit: "unidade" }));
 
-  desinstalarPkiDeTeste();
+  desinstalarPkiDoServidor();
   const pki = criarPkiDeTeste(EMIT, OUTRA);
-  instalarPkiDeTeste(pki);
+  instalarPkiDoServidor(pki);
   const xml = montarNfeXml({
     emitente: { cnpj: EMIT, nome: "Fornecedor Ficticio AV Ltda", ie: "123456789" },
     destinatario: { cnpj: DEST },
@@ -98,7 +98,7 @@ async function main() {
     assinar: assinarCom(pki.emitente),
   }).xml;
   const nota = exigirOk("importar", await N.importarNotaAction(db, ator, { file_name: "av-8001.xml", content: xml }));
-  desinstalarPkiDeTeste();
+  desinstalarPkiDoServidor();
 
   const hoje = new Date(`${hojeEmBrasilia()}T00:00:00.000Z`);
   const aVista = { kind: "a_vista", paid_from: { bank_account_id: conta.id } };

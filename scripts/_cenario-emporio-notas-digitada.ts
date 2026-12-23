@@ -11,8 +11,8 @@ import {
   assinarCom,
   cnpjDeTeste,
   criarPkiDeTeste,
-  desinstalarPkiDeTeste,
-  instalarPkiDeTeste,
+  desinstalarPkiDoServidor,
+  instalarPkiDoServidor,
   montarNfeRemontadaXml,
   montarNfeXml,
 } from "./_nfe-de-teste";
@@ -64,7 +64,7 @@ async function main() {
   (globalThis as unknown as { AsyncLocalStorage: unknown }).AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
   await liberarEmails();
   if (process.argv.includes("--limpar")) {
-    desinstalarPkiDeTeste();
+    desinstalarPkiDoServidor();
     console.log("Emails nd liberados e pacote de teste removido (a conta antiga fica no banco de dev).");
     await prisma.$disconnect();
     process.exit(0);
@@ -108,9 +108,9 @@ async function main() {
   const rp = await C.criarProdutoEmporioAction(db, ator, { name: "Parafuso ND", category_id: categoria.id, base_unit: "unidade" });
   if (!rp.ok) throw new Error(`produto: ${JSON.stringify(rp)}`);
 
-  desinstalarPkiDeTeste();
+  desinstalarPkiDoServidor();
   const pki = criarPkiDeTeste(EMIT, OUTRA);
-  instalarPkiDeTeste(pki);
+  instalarPkiDoServidor(pki);
 
   rmSync(PASTA, { recursive: true, force: true });
   mkdirSync(path.join(PASTA, "unica"), { recursive: true });

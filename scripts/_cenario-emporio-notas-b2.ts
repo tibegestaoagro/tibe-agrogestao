@@ -3,7 +3,7 @@ import { prisma, prismaForTenant } from "@/lib/prisma";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { exigirBancoLocal } from "./_banco-local";
 import { vincularTodas } from "./_emporio-papel";
-import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDeTeste, instalarPkiDeTeste, montarNfeXml, type ItemDeTeste } from "./_nfe-de-teste";
+import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDoServidor, instalarPkiDoServidor, montarNfeXml, type ItemDeTeste } from "./_nfe-de-teste";
 
 /**
  * Monta, no banco LOCAL, o cenario da Onda B2 do Emporio (lancar a nota recebida) para o roteiro
@@ -44,7 +44,7 @@ async function main() {
   (globalThis as unknown as { AsyncLocalStorage: unknown }).AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
   await liberarEmails();
   if (process.argv.includes("--limpar")) {
-    desinstalarPkiDeTeste();
+    desinstalarPkiDoServidor();
     console.log("Emails nb2 liberados e pacote de teste removido (a conta antiga fica no banco de dev).");
     await prisma.$disconnect();
     process.exit(0);
@@ -109,9 +109,9 @@ async function main() {
   if (!emb.ok) throw new Error(`embalagem: ${JSON.stringify(emb)}`);
 
   // As tres notas, importadas pela action (como o Financeiro faria pelo painel).
-  desinstalarPkiDeTeste();
+  desinstalarPkiDoServidor();
   const pki = criarPkiDeTeste(EMIT, OUTRA);
-  instalarPkiDeTeste(pki);
+  instalarPkiDoServidor(pki);
   const importar = async (numero: number, itens: ItemDeTeste[], duplicatas?: { numero: string; vencimento: string; valor: number }[], doOutro = false) => {
     const xml = montarNfeXml({
       emitente: doOutro ? { cnpj: OUTRA, nome: "Fornecedor Arquivado NB2 Ltda", ie: "987654321" } : { cnpj: EMIT, nome: "Fornecedor Ficticio NB2 Ltda", ie: "123456789" },

@@ -5,14 +5,13 @@
  * 1 pareceCte; 2 leitura feliz por papel do tomador; 3 recusas; 4 assinatura, protocolo e
  * certificado; 5 forma do arquivo.
  */
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import { lerCte, pareceCte } from "../src/lib/emporio/nfe/ler-cte";
 import { assinarCte, montarCteXml, partesPadrao, type OpcoesCte } from "./_cte-de-teste";
 import {
   cnpjDeTeste,
   cpfDeTeste,
   criarPkiDeTeste,
+  desinstalarPkiDeTeste,
   instalarPkiDeTeste,
   limparPkiDeTeste,
   montarNfeXml,
@@ -50,12 +49,9 @@ function recusa(nome: string, content: string, code: string, trecho?: string) {
 
 async function main() {
   console.log("🌱 M256: Módulo 39 (Empório), Q549: o leitor do CT-e\n");
-  const arquivoIcp = path.join(process.cwd(), ".tibe-icp-teste.pem");
-  // O arquivo é dividido com as outras suítes da NF-e: o que já estava nele volta no fim.
-  const antes = existsSync(arquivoIcp) ? readFileSync(arquivoIcp, "utf8") : null;
   const pki = criarPkiDeTeste(EMIT, OUTRO);
   try {
-    instalarPkiDeTeste(pki, antes ?? "");
+    instalarPkiDeTeste(pki);
     const base = (over: Partial<OpcoesCte> = {}, folha: Folha = pki.emitente): OpcoesCte => ({
       emitente: { cnpj: EMIT, nome: "Transportadora Inventada Ltda" },
       assinar: assinarCte(folha),
@@ -166,8 +162,7 @@ async function main() {
       recusa("XML quebrado", "<cteProc><CTe></cteProc>", "CTE_ILEGIVEL");
     }
   } finally {
-    if (antes === null) rmSync(arquivoIcp, { force: true });
-    else writeFileSync(arquivoIcp, antes);
+    desinstalarPkiDeTeste();
     limparPkiDeTeste(pki);
   }
 

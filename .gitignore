@@ -103,4 +103,4 @@ next-env.d.ts
 /.cache/manual-gifs/
 
 # Raiz e intermediária de TESTE da NF-e (testes e roteiro escrevem, so fora de producao): nunca versionar
-/.tibe-icp-teste.pem
+/.tibe-icp-teste*.pem

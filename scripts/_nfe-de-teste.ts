@@ -5,7 +5,7 @@
  * de forma válida com `DigestValue` fixo, só para as travas do leitor.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { SignedXml } from "xml-crypto";
@@ -443,14 +443,32 @@ export function limparPkiDeTeste(pki: Pki): void {
   rmSync(pki.dir, { recursive: true, force: true });
 }
 
-/** Escreve raiz e intermediária pela mesma porta que o código usa (`.tibe-icp-teste.pem` na raiz do repo). */
+function pacotePem(pki: Pki, antesDaIntermediaria = ""): string {
+  return `${pki.raizPem}\n${antesDaIntermediaria}\n${pki.intermediariaPem}\n`;
+}
+
+/**
+ * Para as suítes: arquivo próprio do processo, apontado por `TIBE_ICP_TESTE`, para duas suítes
+ * ao mesmo tempo não trocarem o certificado uma da outra nem apagarem o de um cenário.
+ */
 export function instalarPkiDeTeste(pki: Pki, antesDaIntermediaria = ""): void {
-  writeFileSync(path.join(process.cwd(), ARQUIVO_PKI_NO_REPO), `${pki.raizPem}\n${antesDaIntermediaria}\n${pki.intermediariaPem}\n`);
+  const alvo = path.join(process.cwd(), `.tibe-icp-teste-${process.pid}.pem`);
+  writeFileSync(alvo, pacotePem(pki, antesDaIntermediaria));
+  process.env.TIBE_ICP_TESTE = alvo;
 }
 
 export function desinstalarPkiDeTeste(): void {
-  const alvo = path.join(process.cwd(), ARQUIVO_PKI_NO_REPO);
-  if (existsSync(alvo)) rmSync(alvo);
+  rmSync(path.join(process.cwd(), `.tibe-icp-teste-${process.pid}.pem`), { force: true });
+  delete process.env.TIBE_ICP_TESTE;
+}
+
+/** Para os cenários de navegador: o arquivo fixo que o `next dev`, outro processo, lê. */
+export function instalarPkiDoServidor(pki: Pki): void {
+  writeFileSync(path.join(process.cwd(), ARQUIVO_PKI_NO_REPO), pacotePem(pki));
+}
+
+export function desinstalarPkiDoServidor(): void {
+  rmSync(path.join(process.cwd(), ARQUIVO_PKI_NO_REPO), { force: true });
 }
 
 /** Assina o `infNFe` como a NF-e manda (rsa-sha1, sha1, c14n 2001) e acerta o `digVal` do protocolo de teste. */

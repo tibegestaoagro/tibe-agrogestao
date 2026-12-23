@@ -6,7 +6,7 @@ import { prisma, prismaForTenant } from "@/lib/prisma";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { exigirBancoLocal } from "./_banco-local";
 import { assinarCte, montarCteXml } from "./_cte-de-teste";
-import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDeTeste, instalarPkiDeTeste, montarNfeXml, type ItemDeTeste } from "./_nfe-de-teste";
+import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDoServidor, instalarPkiDoServidor, montarNfeXml, type ItemDeTeste } from "./_nfe-de-teste";
 
 /**
  * Monta, no banco LOCAL, o cenario dos ajustes de 23/12 nas notas (Q542 a Q551) para o roteiro
@@ -33,7 +33,7 @@ async function main() {
   const antigo = await prisma.user.findUnique({ where: { email: EMAIL_DONO } });
   if (antigo) await prisma.user.update({ where: { id: antigo.id }, data: { email: `nd-old-${stamp}@teste.local` } });
   if (process.argv.includes("--limpar")) {
-    desinstalarPkiDeTeste();
+    desinstalarPkiDoServidor();
     console.log("Email nd liberado e pacote de teste removido.");
     process.exit(0);
   }
@@ -77,9 +77,9 @@ async function main() {
     if (!r.ok) throw new Error(`produto ${name}: ${JSON.stringify(r)}`);
   }
 
-  desinstalarPkiDeTeste();
+  desinstalarPkiDoServidor();
   const pki = criarPkiDeTeste(EMIT, TRANSP);
-  instalarPkiDeTeste(pki);
+  instalarPkiDoServidor(pki);
   const xmlDaNota = (numero: number, itens: ItemDeTeste[]) =>
     montarNfeXml({
       emitente: { cnpj: EMIT, nome: "Fornecedor Ficticio ND Ltda", ie: "123456789" },

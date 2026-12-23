@@ -4,10 +4,12 @@
  *
  * 1 nota assinada pela folha do emitente; 2 valor trocado depois de assinar; 3 autoridade fora
  * do pacote; 4 folha vencida; 5 folha de outra empresa; 6 Reference e KeyInfo; 7 signature
- * wrapping; 8 sem o arquivo de teste e em produção; 9 o pacote real; 10 CNPJ no certificado;
+ * wrapping; 8 sem o certificado de teste e em produção; 8b o caminho do certificado de teste (Q570); 9 o pacote real; 10 CNPJ no certificado;
  * 11 cadeia fora da ICP-Brasil e o aceite; 12 emitente CPF (e-CPF e Secretaria da Fazenda).
  */
 import { X509Certificate } from "node:crypto";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { DOMParser } from "@xmldom/xmldom";
 import { conferirAssinatura } from "../src/lib/emporio/nfe/assinatura";
 import { carregarPacoteIcp, certificadoDaSefaz, conferirCertificado, cnpjDoCertificado, cpfDoCertificado } from "../src/lib/emporio/nfe/certificado";
@@ -141,21 +143,71 @@ async function main() {
       check("a nota sem ataque confere na mesma função", est.ok && conferirAssinatura(boa, est.data.signature, id).ok);
     }
 
-    console.log("\n8. sem o arquivo de teste e em produção");
+    console.log("\n8. sem o certificado de teste e em produção");
     {
       desinstalarPkiDeTeste();
       const r = ler(boa);
-      check("sem .tibe-icp-teste.pem: NFE_ASSINATURA_NAO_OFICIAL", codigo(r) === "NFE_ASSINATURA_NAO_OFICIAL", codigo(r));
+      check("sem o certificado de teste: NFE_ASSINATURA_NAO_OFICIAL", codigo(r) === "NFE_ASSINATURA_NAO_OFICIAL", codigo(r));
       instalarPkiDeTeste(pki);
-      check("com o arquivo de volta: aceita", ler(boa).ok);
+      check("com o certificado de volta: aceita", ler(boa).ok);
       const env = process.env as Record<string, string | undefined>;
       const antes = env.NODE_ENV;
       env.NODE_ENV = "production";
       try {
-        check("NODE_ENV=production ignora o arquivo: NFE_ASSINATURA_NAO_OFICIAL", codigo(ler(boa)) === "NFE_ASSINATURA_NAO_OFICIAL");
+        check("NODE_ENV=production ignora o certificado instalado: NFE_ASSINATURA_NAO_OFICIAL", codigo(ler(boa)) === "NFE_ASSINATURA_NAO_OFICIAL");
       } finally {
         if (antes === undefined) delete env.NODE_ENV;
         else env.NODE_ENV = antes;
+      }
+    }
+
+    console.log("\n8b. o caminho do certificado de teste (variável e arquivo fixo)");
+    {
+      const env = process.env as Record<string, string | undefined>;
+      const fixo = path.join(process.cwd(), ".tibe-icp-teste.pem");
+      // O arquivo fixo pode ser o de um cenário em uso no `next dev`: volta como estava.
+      const fixoAntes = existsSync(fixo) ? readFileSync(fixo) : null;
+      const pem = `${pki.raizPem}\n${pki.intermediariaPem}\n`;
+      const outroCaminho = path.join(pki.dir, "pacote-pela-variavel.pem");
+      const varAntes = env.TIBE_ICP_TESTE;
+      const nodeAntes = env.NODE_ENV;
+      const emProducao = (): string => {
+        env.NODE_ENV = "production";
+        try {
+          return codigo(ler(boa));
+        } finally {
+          if (nodeAntes === undefined) delete env.NODE_ENV;
+          else env.NODE_ENV = nodeAntes;
+        }
+      };
+      try {
+        rmSync(fixo, { force: true });
+        writeFileSync(outroCaminho, pem);
+        env.TIBE_ICP_TESTE = outroCaminho;
+        check("fora de produção, o certificado da variável é aceito", ler(boa).ok);
+        const pelaVariavel = emProducao();
+        check("NODE_ENV=production com a variável definida: NFE_ASSINATURA_NAO_OFICIAL", pelaVariavel === "NFE_ASSINATURA_NAO_OFICIAL", pelaVariavel);
+
+        delete env.TIBE_ICP_TESTE;
+        writeFileSync(fixo, pem);
+        check("sem a variável, o arquivo fixo é lido", ler(boa).ok);
+        const peloFixo = emProducao();
+        check("NODE_ENV=production com o arquivo fixo: NFE_ASSINATURA_NAO_OFICIAL", peloFixo === "NFE_ASSINATURA_NAO_OFICIAL", peloFixo);
+
+        writeFileSync(fixo, "arquivo de um cenario\n");
+        instalarPkiDeTeste(pki);
+        const proprio = env.TIBE_ICP_TESTE ?? "";
+        check("a suíte instala um arquivo só dela (com o pid)", path.basename(proprio) === `.tibe-icp-teste-${process.pid}.pem` && existsSync(proprio), proprio);
+        check("com o arquivo próprio, a nota é aceita", ler(boa).ok);
+        desinstalarPkiDeTeste();
+        check("desinstalar apaga o próprio e limpa a variável", proprio !== "" && !existsSync(proprio) && env.TIBE_ICP_TESTE === undefined);
+        check("o arquivo fixo fica como estava", existsSync(fixo) && readFileSync(fixo, "utf8") === "arquivo de um cenario\n");
+      } finally {
+        if (varAntes === undefined) delete env.TIBE_ICP_TESTE;
+        else env.TIBE_ICP_TESTE = varAntes;
+        if (fixoAntes === null) rmSync(fixo, { force: true });
+        else writeFileSync(fixo, fixoAntes);
+        instalarPkiDeTeste(pki);
       }
     }
 
