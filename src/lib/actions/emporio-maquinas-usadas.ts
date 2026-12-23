@@ -556,7 +556,7 @@ export async function criarMaquinaAction(
         });
         return { id: ficha.id, replayed: false };
       },
-      3,
+      undefined,
       { timeout: 15_000 },
     );
     return resposta(feita.id, feita.replayed);

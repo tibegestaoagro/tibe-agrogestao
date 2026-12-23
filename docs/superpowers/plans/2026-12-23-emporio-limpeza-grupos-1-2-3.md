@@ -24,7 +24,7 @@ conferências no uso real.
 |---|---|
 | Q563 | Item da nota fora do total (`in_total` false, o brinde) nunca entra no a pagar. Como despesa ou uso e consumo, vale zero. Como mercadoria ou matéria-prima, o servidor recusa e manda escolher Bonificação. |
 | Q564 | "Aplicar a todos os itens" com mercadoria ou matéria-prima põe o item fora do total em Bonificação. Com despesa ou uso e consumo, copia a escolha. |
-| Q565 | O conflito de gravação espera um tempo curto e sorteado antes de tentar de novo, em até 6 tentativas, para toda action. |
+| Q565 | O conflito de gravação espera um tempo curto e sorteado antes de tentar de novo, em até 8 tentativas, para toda action. (Eram 6 no plano: com a máquina carregada, 1 de 30 vendas ainda falhou.) |
 | Q566 | O relatório do turno ganha Compras, Estornos e Outros. As linhas do papel somam o esperado. |
 | Q567 | Data inexistente em Compras é recusada com o campo. A data só com o dia grava ao meio-dia de Brasília. |
 | Q568 | No período "Escolher", as duas datas são obrigatórias, e invertidas são postas em ordem. |
@@ -46,7 +46,7 @@ conferências no uso real.
 ## Pontos de revisão (cada um tem teste na tarefa citada)
 
 1. Nota só com brindes, à vista: não nasce conta nem pagamento de R$ 0,00 (T1).
-2. Erro de regra dentro da transação (estoque insuficiente): não é repetido 6 vezes (T2).
+2. Erro de regra dentro da transação (estoque insuficiente): não é repetido (T2).
 3. Turno com compra paga da gaveta e estornada no mesmo turno: as duas linhas aparecem e a soma fecha (T3).
 4. Página salva nos favoritos com datas invertidas: mostra o período certo, e não "tudo" (T5).
 5. Foto que o servidor não consegue reduzir, ou PDF: a ficha continua abrindo e o arquivo inteiro continua igual (T6).
@@ -93,12 +93,12 @@ assinatura; o item fora do total entra com valor zero em `a_pagar_cent`, compra 
 
 **Medido em 23/12 no banco local:** 5 vendas ao mesmo tempo, 12 de 30 falharam com P2034 na linha de `EmporioCounter`.
 
-**Contrato:** `runSerializableTenantTransaction` mantém a assinatura; `maxAttempts` passa de 3 para 6. Antes da
+**Contrato:** `runSerializableTenantTransaction` mantém a assinatura; `maxAttempts` passa de 3 para 8. Antes da
 tentativa seguinte, espera sorteada entre 0 e `min(50 * 2^(tentativa-1), 800)` ms. Só `isSerializableConflict` repete.
 
 - [ ] Suíte, vista falhar: 6 rodadas de 5 vendas simultâneas na mesma loja. As 30 gravam, com 30 números diferentes e o
   estoque baixado 30 vezes. Uma operação que lança outro erro é chamada uma vez só. Uma que sempre conflita é chamada
-  6 vezes e devolve o conflito.
+  8 vezes e devolve o conflito.
 - [ ] Implementar. Rodar a suíte 3 vezes seguidas: verde nas 3.
 - [ ] Regressão: `m79`, `m141` e `test:isolation`.
 

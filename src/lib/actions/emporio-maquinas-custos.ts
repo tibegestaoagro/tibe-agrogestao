@@ -315,7 +315,7 @@ export async function lancarCustoAction(
         if (input.kind === "peca_estoque") await lancarPeca(tx, ator, l);
         else await lancarConta(tx, ator, l);
       },
-      3,
+      undefined,
       { timeout: 15_000 },
     );
   } catch (err) {
@@ -436,7 +436,7 @@ export async function ligarContaAction(
           summary: `Ligou à máquina ${ficha.code} ${contas.length === 1 ? "uma conta" : `${contas.length} parcelas`} (${dinheiro(total)})`,
         });
       },
-      3,
+      undefined,
       { timeout: 15_000 },
     );
   } catch (err) {
@@ -550,7 +550,7 @@ export async function desfazerCustoAction(
               : `Desligou da máquina ${ficha.code} ${desfeitas.length} parcelas (${dinheiro(somaDasContas(desfeitas))})`,
         });
       },
-      3,
+      undefined,
       { timeout: 15_000 },
     );
   } catch (err) {

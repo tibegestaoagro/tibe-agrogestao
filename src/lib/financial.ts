@@ -42,18 +42,21 @@ export function isSerializableConflict(error: unknown): boolean {
   const candidate = error as {
     code?: string;
     cause?: { originalCode?: string; kind?: string };
+    meta?: { driverAdapterError?: { cause?: { originalCode?: string; kind?: string } } };
   };
+  // Em SQL cru (`$executeRaw`) o conflito não vira P2034: chega como P2010, com a causa dentro de `meta`.
+  const cause = candidate.cause ?? candidate.meta?.driverAdapterError?.cause;
   return (
     candidate.code === "P2034" ||
-    candidate.cause?.originalCode === "40001" ||
-    candidate.cause?.kind === "TransactionWriteConflict"
+    cause?.originalCode === "40001" ||
+    cause?.kind === "TransactionWriteConflict"
   );
 }
 
 export async function runSerializableTenantTransaction<T>(
   db: TenantPrismaClient,
   operation: (tx: TenantTransactionClient) => Promise<T>,
-  maxAttempts = 3,
+  maxAttempts = 8,
   opcoes: { timeout?: number } = {},
 ): Promise<T> {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -65,6 +68,8 @@ export async function runSerializableTenantTransaction<T>(
     } catch (error) {
       const retryable = isSerializableConflict(error);
       if (!retryable || attempt === maxAttempts) throw error;
+      // Espera sorteada: quem repete na hora volta a colidir com os mesmos (Q565).
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * Math.min(50 * 2 ** (attempt - 1), 800)));
     }
   }
   throw new Error("Transação serializável excedeu o limite de tentativas");
