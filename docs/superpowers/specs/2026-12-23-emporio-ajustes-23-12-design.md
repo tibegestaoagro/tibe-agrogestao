@@ -29,6 +29,9 @@ entra pelo mesmo Importar; e o A pagar e o fornecedor mostram o que a pessoa fil
 | R9 | nota lançada errada não se corrige | só volta para pendente depois de cancelar cada conta e a compra à mão, em outras telas | falta |
 | R10 | CT-e não entra nem pelo XML | o leitor só aceita NF-e modelo 55 | pedido |
 | R11 | a opção de estornar sumiu de dentro do fornecedor | o estorno abre clicando no nome da conta paga; aquele fornecedor não tem conta paga, e nada na lista diz onde estornar | falta |
+| R12 | "bipar não está funcionando" | bipar só acha a nota já importada; a chave não traz os itens, e o Tibé não baixa a nota da Receita | falta |
+| R13 | Vendas não filtra por data | não existe | falta |
+| R14 | não acha as contas em aberto de um fornecedor no A pagar | a busca só existe na aba Pagas | falta |
 
 ## 3. Decisões
 
@@ -81,6 +84,13 @@ entra pelo mesmo Importar; e o A pagar e o fornecedor mostram o que a pessoa fil
 
 - **Q550 (R11).** Cada conta paga ganha a ação visível "Estornar", na ficha do fornecedor e na aba Pagas, que
   leva ao lançamento, onde o estorno já existe com as conferências dele. Conta já estornada não a mostra.
+- **Q551 (R12).** Quando a chave bipada não está no Tibé, o painel oferece ali mesmo Importar XML e Digitar
+  esta nota, com a chave já preenchida. Buscar a nota direto na Receita pede o certificado digital da
+  empresa e fica para uma conversa própria.
+- **Q552 (R13).** Vendas ganha o mesmo filtro de período do A pagar. Abre em Todas; com período, mostra a
+  quantidade e a soma das concluídas.
+- **Q553 (R14).** A aba Contas ganha a busca "Fornecedor ou pessoa" que a aba Pagas já tem, somada aos
+  outros filtros e levada para a folha. A ficha do fornecedor abre o A pagar já com ela.
 
 ## 4. Fora desta entrega
 
@@ -102,8 +112,8 @@ chave de acesso (posições 21 e 22), sem coluna. `Uso e consumo` e `Outra despe
 
 | onda | tarefas em paralelo |
 |---|---|
-| 1 | T1 A pagar (R1 a R3) · T2 ficha do fornecedor (R4) |
+| 1 | T1 A pagar (R1 a R3) · T2 ficha do fornecedor (R4) · T10 período em Vendas (R13) · T11 busca no A pagar (R14) |
 | 2 | T3 banco e servidor do lançamento (Q542 a Q544) · T4 leitor do CT-e, função pura (Q549) · T9 Estornar visível (Q550) |
-| 3 | T5 Corrigir lançamento, servidor (Q548) · T6 painel de lançar e ficha da nota (Q542 a Q547) |
+| 3 | T5 Corrigir lançamento, servidor (Q548) · T6 painel de lançar, bipar e ficha da nota (Q542 a Q547, Q551) |
 | 4 | T7 CT-e no Importar e na lista · T8 botão Corrigir lançamento |
 | 5 | navegador, Manual, juiz independente |
