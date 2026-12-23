@@ -671,7 +671,7 @@ export function LancarNotaForm({
                       )}
 
                       {nota.items.length > 1 && l.escolha && (
-                        <Button type="button" variant="ghost" size="sm" className={ALVO} onClick={() => repetirEmTodos(i.item_number)}>
+                        <Button type="button" variant="outline" size="sm" className={ALVO} onClick={() => repetirEmTodos(i.item_number)}>
                           Aplicar a todos os itens
                         </Button>
                       )}
