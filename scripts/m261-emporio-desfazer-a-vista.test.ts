@@ -361,6 +361,8 @@ async function main() {
     const nM = await lancar(nMi, { items: its([1, "mercadoria", pA]), payment: vista, confirmar_saldo_negativo: true });
     const pM = await previaDaNota(nM);
     check("mercadoria: a prévia", pM.ok === true && pM.data.refund_total === 100 && pM.data.refunds.length === 1, j(pM));
+    // A tela manda só o dia: ele não pode escorregar para a véspera em Brasília.
+    check("o dinheiro sai e volta no dia escolhido, e não na véspera", pM.data?.refunds?.[0]?.occurred_on === hojeIso, j(pM));
     await recusaSemMudar("mercadoria, sem o total", () => corrigir(nM), "REFUND_CHANGED");
     const rM = await corrigir(nM, 100);
     check("mercadoria: volta para pendente com a escolha", rM.ok === true && rM.data.status === "pendente" && rM.data.items[0].suggestion?.destination === "mercadoria", j(rM));

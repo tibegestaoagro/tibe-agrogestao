@@ -4,6 +4,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { Prisma } from "@/generated/prisma/client";
 import { planejarApresentacao, planejarProdutoEmporio, type Ator, type PlanoDeApresentacao } from "@/lib/actions/emporio-catalogo";
 import { decToNum, isoOrNull } from "@/lib/serialize";
+import { aoMeioDia } from "@/lib/emporio/datas";
 import { exigir, recusarCaixa } from "@/lib/emporio/papel";
 import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
 import { diaIsoEmBrasilia, ehDataCalendario, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
@@ -1077,6 +1078,7 @@ export async function lancarNotaAction(
   if (loja.archived_at) return fail("VALIDATION_ERROR", "Essa loja está arquivada.", 422, "establishment_id");
   if (loja.company_id !== nota.company_id) return fail("VALIDATION_ERROR", "Esta loja não é da empresa da nota.", 422, "establishment_id");
   if (!dataOk(input.purchased_at)) return fail("VALIDATION_ERROR", "Informe a data da compra.", 422, "purchased_at");
+  input = { ...input, purchased_at: aoMeioDia(input.purchased_at) };
   if (typeof input.received !== "boolean") return fail("VALIDATION_ERROR", "Informe se a mercadoria já chegou.", 422, "received");
 
   // Itens: todo item da nota aparece uma vez, com destino.

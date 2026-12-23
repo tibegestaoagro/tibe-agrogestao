@@ -11,6 +11,12 @@ export function hojeEmBrasilia(): string {
 /** O dia de um instante em Brasília, como "AAAA-MM-DD". */
 export const diaEmBrasilia = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
 
+/**
+ * O dia escolhido na tela (meia-noite UTC) como o meio-dia dele em Brasília. A meia-noite UTC ainda é a véspera aqui: o
+ * pagamento à vista aparecia um dia antes no extrato, e o do dia 1º caía no mês anterior.
+ */
+export const aoMeioDia = (d: Date) => (d.toISOString().endsWith("T00:00:00.000Z") ? new Date(d.getTime() + 15 * 3_600_000) : d);
+
 /** Meia-noite UTC exata é dia de calendário; outro instante vale pelo dia de Brasília. */
 export const diaDoInstante = (d: Date) => (d.toISOString().endsWith("T00:00:00.000Z") ? d.toISOString().slice(0, 10) : diaEmBrasilia(d));
 
