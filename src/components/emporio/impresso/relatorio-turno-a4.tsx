@@ -1,5 +1,6 @@
 import type { RelatorioTurno } from "@/lib/actions/emporio-relatorio-turno";
 import { reaisBr } from "@/lib/numero-br";
+import { comSentido } from "./com-sentido";
 
 /**
  * Fechamento de caixa em folha A4. Preto sobre branco, sem tokens do tema (o
@@ -137,8 +138,8 @@ export function RelatorioTurnoA4({ d }: { d: RelatorioTurno }) {
         <Par r="Cancelamentos" v={reaisBr(d.cancelamentos_dinheiro)} />
         <Par r="Despesas" v={reaisBr(d.despesas_dinheiro)} />
         <Par r="Compras" v={reaisBr(d.compras_dinheiro)} />
-        <Par r="Estornos" v={reaisBr(d.estornos_dinheiro)} />
-        {d.outros_dinheiro !== 0 && <Par r="Outros" v={reaisBr(d.outros_dinheiro)} />}
+        <Par r={comSentido("Estornos", d.estornos_dinheiro)} v={reaisBr(Math.abs(d.estornos_dinheiro))} />
+        {d.outros_dinheiro !== 0 && <Par r={comSentido("Outros", d.outros_dinheiro)} v={reaisBr(Math.abs(d.outros_dinheiro))} />}
       </section>
 
       {fechado && d.esperado !== null && d.contado !== null && (

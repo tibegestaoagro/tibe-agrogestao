@@ -1,5 +1,6 @@
 import type { RelatorioTurno } from "@/lib/actions/emporio-relatorio-turno";
 import { reaisBr } from "@/lib/numero-br";
+import { comSentido } from "./com-sentido";
 import { TamanhoDaBobina } from "./tamanho-da-bobina";
 
 /** Fechamento de caixa na bobina (80 ou 58 mm). Relatório interno: preto sobre branco. */
@@ -93,8 +94,8 @@ export function RelatorioTurnoCupom({ d }: { d: RelatorioTurno }) {
       <Linha r="Cancelamentos" v={reaisBr(d.cancelamentos_dinheiro)} />
       <Linha r="Despesas" v={reaisBr(d.despesas_dinheiro)} />
       <Linha r="Compras" v={reaisBr(d.compras_dinheiro)} />
-      <Linha r="Estornos" v={reaisBr(d.estornos_dinheiro)} />
-      {d.outros_dinheiro !== 0 && <Linha r="Outros" v={reaisBr(d.outros_dinheiro)} />}
+      <Linha r={comSentido("Estornos", d.estornos_dinheiro)} v={reaisBr(Math.abs(d.estornos_dinheiro))} />
+      {d.outros_dinheiro !== 0 && <Linha r={comSentido("Outros", d.outros_dinheiro)} v={reaisBr(Math.abs(d.outros_dinheiro))} />}
       {fechado && d.esperado !== null && d.contado !== null && (
         <>
           <hr />

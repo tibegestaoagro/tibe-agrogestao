@@ -163,10 +163,18 @@ async function main() {
     (globalThis as Dado).React = React;
     for (const [nome, Papel] of [["A4", RelatorioTurnoA4], ["bobina", RelatorioTurnoCupom]] as const) {
       const html = renderToStaticMarkup(React.createElement(Papel as Dado, { d }));
-      const [desp, comp, est, outr] = ["Despesas", "Compras", "Estornos", "Outros</span>"].map((r) => html.indexOf(r));
+      const [desp, comp, est, outr] = ["Despesas", "Compras", "Estornos", "Outros ("].map((r) => html.indexOf(r));
       check(`${nome}: Compras e Estornos depois de Despesas, e Outros`, desp >= 0 && comp > desp && est > comp && outr > est, j([desp, comp, est, outr]));
+      const texto = html.replace(/<[^>]*>/g, "").replace(/\u00a0/g, " ");
+      check(
+        `${nome}: cada linha imprime o próprio valor, e Estornos e Outros dizem o sentido`,
+        ["DespesasR$ 10,00", "ComprasR$ 50,00", "Estornos (entrou)R$ 30,00", "Outros (saiu)R$ 5,00"].every((x) => texto.includes(x)),
+        texto.slice(texto.indexOf("Despesas"), texto.indexOf("Despesas") + 140),
+      );
+      const saiu = renderToStaticMarkup(React.createElement(Papel as Dado, { d: { ...d, estornos_dinheiro: -30 } })).replace(/<[^>]*>/g, "").replace(/\u00a0/g, " ");
+      check(`${nome}: estorno que tira dinheiro diz que saiu`, saiu.includes("Estornos (saiu)R$ 30,00"));
       const semOutros = renderToStaticMarkup(React.createElement(Papel as Dado, { d: { ...d, outros_dinheiro: 0 } }));
-      check(`${nome}: Outros some quando é zero`, !semOutros.includes("Outros</span>"));
+      check(`${nome}: Outros some quando é zero`, !semOutros.includes("Outros ("));
     }
 
     console.log("\n3. cada origem de movimento cai numa linha ou em Outros");
