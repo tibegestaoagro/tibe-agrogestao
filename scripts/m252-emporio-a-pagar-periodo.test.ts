@@ -42,6 +42,8 @@ async function main() {
   const { runSerializableTenantTransaction } = await import("@/lib/financial");
   const E = await import("@/lib/emporio/estrutura");
   const D = await import("@/lib/actions/emporio-despesas");
+  const Cat = await import("@/lib/actions/emporio-catalogo");
+  const Cp = await import("@/lib/actions/emporio-compras");
   const L = await import("@/lib/emporio/contas-por-loja");
   const { hojeEmBrasilia } = await import("@/lib/emporio/cartao");
   const { atalhosDePeriodo } = await import("@/lib/emporio/periodo");
@@ -63,14 +65,14 @@ async function main() {
     });
     const ator = { id: owner.id as string, role: "OWNER" as const };
     const despesa = await centroDeDespesaDeTeste(db);
-    const conta = async (nome: string, venc: Date) => {
+    const conta = async (nome: string, venc: Date, destinatario: { emporio_supplier_id?: string; emporio_other_name?: string } = { emporio_other_name: "Avulso" }) => {
       const r = await D.criarContaAvulsaAction(db, ator, {
-        cost_center_id: despesa, establishment_id: loja.id, description: nome, amount: 10, due_date: venc, status: "pending", emporio_other_name: "Avulso",
+        cost_center_id: despesa, establishment_id: loja.id, description: nome, amount: 10, due_date: venc, status: "pending", ...destinatario,
       });
       if (!r.ok) throw new Error(`conta: ${j(r)}`);
       return r.data.entry.entry_id as string;
     };
-    return { db, ator, loja, conta };
+    return { tenantId: t.id, db, ator, loja, conta };
   };
 
   try {
@@ -136,6 +138,47 @@ async function main() {
     check("id desconhecido é ignorado no meio dos bons", L.soAsMarcadas(todas, `${deB},${primeiro},x`).length === 1);
     check("o parâmetro repetido na URL vale igual", L.soAsMarcadas(todas, [primeiro, antiga]).length === 2);
 
+    console.log("\n6. a busca Fornecedor ou pessoa");
+    const C = await montar("c");
+    const forn = await prisma.emporioSupplier.create({ data: { tenant_id: C.tenantId, kind: "externo", name: "Agrícola São João", person_kind: "pj" } });
+    const noMesC = await C.conta("Do fornecedor no mes", dia(mes.de), { emporio_supplier_id: forn.id });
+    const antigaC = await C.conta("Do fornecedor antiga", dia(mes.de, -40), { emporio_supplier_id: forn.id });
+    const outra = await C.conta("De outra pessoa", dia(mes.de), { emporio_other_name: "Zé Carlos" });
+    const categoria = await prisma.productCategory.create({ data: { tenant_id: C.tenantId, name: "Categoria M252" } });
+    const produto = await Cat.criarProdutoEmporioAction(C.db, C.ator, { name: "Produto M252", category_id: categoria.id, base_unit: "unidade" });
+    if (!produto.ok) throw new Error(`produto: ${j(produto)}`);
+    const comprada = await Cp.criarCompraAction(C.db, C.ator, {
+      operation_key: `m252-${stamp}`, establishment_id: C.loja.id, supplier_id: forn.id, purchased_at: dia(mes.de), received: true,
+      items: [{ emporio_product_id: produto.data.id, quantity: 1, item_total: 30 }],
+      payment: { kind: "a_prazo", due_date: dia(mes.de) },
+    });
+    if (!comprada.ok) throw new Error(`compra: ${j(comprada)}`);
+    const listaC = async (opcoes: Record<string, unknown>) => {
+      const r = await D.listarContasAPagarAction(C.db, C.ator, { status: "pending", ...opcoes });
+      if (!r.ok) throw new Error(`lista C: ${j(r)}`);
+      return r.data;
+    };
+    const todasC = await listaC({});
+    const compra = todasC.find((c: Dado) => c.origin === "compra")?.entry_id as string;
+    check("a conta de compra está na lista", !!compra, j(todasC));
+    const porNome = ids(L.doFornecedorOuPessoa(todasC, "  agricola SAO jo "));
+    check("sem acento nem caixa, 'contém'", porNome.includes(noMesC) && porNome.includes(antigaC) && !porNome.includes(outra), j(porNome));
+    check("a conta de compra casa pelo nome do fornecedor", porNome.includes(compra), j(porNome));
+    check("o nome livre de Outros também", ids(L.doFornecedorOuPessoa(todasC, "ze carlos")).join() === outra);
+    check("sem termo, todas; sem resultado, nenhuma", L.doFornecedorOuPessoa(todasC, "  ").length === todasC.length && L.doFornecedorOuPessoa(todasC, "ninguem").length === 0);
+    const somada = ids(L.doFornecedorOuPessoa(await listaC(L.vencimentoDoPeriodo(periodo)), "são joão"));
+    check("soma com o período: a antiga fica fora", somada.includes(noMesC) && somada.includes(compra) && !somada.includes(antigaC) && !somada.includes(outra), j(somada));
+
+    console.log("\n7. sem corte antes da busca");
+    const modelo = await prisma.financialEntry.findUniqueOrThrow({ where: { id: outra } });
+    const { id: _id, created_at: _c, updated_at: _u, ...copia } = modelo;
+    await prisma.financialEntry.createMany({
+      data: Array.from({ length: L.LIMITE_PADRAO_DE_CONTAS_A_PAGAR }, () => ({ ...copia, due_date: dia(mes.de, -100) })),
+    });
+    const depois = await C.conta("A ultima a vencer", dia(mes.ate, 60), { emporio_supplier_id: forn.id });
+    check("no limite padrão ela nem é lida", !ids(await listaC({})).includes(depois));
+    check("no teto, a busca acha", ids(L.doFornecedorOuPessoa(await listaC({ limit: D.TETO_DE_CONTAS_A_PAGAR }), "sao joao")).includes(depois));
+
     // As funções acima só valem se a tela e a folha as chamarem (o defeito era a página não passar o período).
     console.log("\n6. a tela e a folha usam as mesmas funções");
     const fonte = (p: string) => readFileSync(new URL(`../src/app/${p}`, import.meta.url), "utf8");
@@ -143,8 +186,12 @@ async function main() {
     const folha = fonte("(impressao)/emporio/imprimir/relatorio/[tipo]/page.tsx");
     const componente = fonte("(dashboard)/emporio/_components/contas-a-pagar.tsx");
     check("a tela filtra a lista pelo período", tela.includes("...vencimentoDoPeriodo(periodoDaLista)"));
-    check("a folha filtra pelo período e pelas marcadas", folha.includes("...vencimentoDoPeriodo(periodoDaLista)") && folha.includes("soAsMarcadas(daTela, q.ids)"));
+    check("a folha filtra pelo período, pela busca e pelas marcadas", folha.includes("...vencimentoDoPeriodo(periodoDaLista)") && folha.includes("soAsMarcadas(doFornecedorOuPessoa(daTela, quem), q.ids)"));
     check("a lista manda as marcadas para a folha", componente.includes("&ids="));
+    check("a tela busca na aba Contas", tela.includes("doFornecedorOuPessoa(doRecorte, quem)") && tela.includes('id="busca-quem-a-pagar"'));
+    check("com busca, tela e folha leem até o teto", [tela, folha].every((s) => /quem[^\n]*\? TETO_DE_CONTAS_A_PAGAR|buscando \? TETO_DE_CONTAS_A_PAGAR/.test(s) && s.includes("limit: limite")));
+    check("a folha recebe quem da tela", tela.includes('if (quem) paramsDaFolha.set("quem", quem);\n    if (periodoDaLista)'.replace("\n", tela.includes("\r\n") ? "\r\n" : "\n")));
+    check("a ficha do fornecedor abre o A pagar com a busca", fonte("(dashboard)/emporio/fornecedores/_components/a-pagar-do-fornecedor.tsx").includes("new URLSearchParams({ quem: nome })"));
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));

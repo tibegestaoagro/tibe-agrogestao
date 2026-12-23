@@ -13,10 +13,13 @@ export async function APagarDoFornecedor({
   db,
   user,
   fornecedorId,
+  nome,
 }: {
   db: TenantPrismaClient;
   user: Ator;
   fornecedorId: string;
+  /** Vai no "Ver no A pagar" como a busca "Fornecedor ou pessoa". */
+  nome: string;
 }) {
   const res = await lerAPagarDoFornecedorAction(db, user, fornecedorId);
   const hoje = hojeEmBrasilia();
@@ -64,7 +67,7 @@ export async function APagarDoFornecedor({
           </TableBody>
         </Table>
       )}
-      <Link href="/emporio/financeiro/pagar" className="inline-flex min-h-11 items-center text-sm text-texto-marca hover:underline sm:min-h-9">
+      <Link href={`/emporio/financeiro/pagar?${new URLSearchParams({ quem: nome }).toString()}`} className="inline-flex min-h-11 items-center text-sm text-texto-marca hover:underline sm:min-h-9">
         Ver no A pagar
       </Link>
     </section>

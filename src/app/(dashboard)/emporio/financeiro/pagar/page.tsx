@@ -16,10 +16,10 @@ import {
   listarDespesasFixasAction,
   listarRegrasVariaveisAction,
   resumoDoAPagarAction,
-  lerQuantidadeDeContasAPagar,
+  TETO_DE_CONTAS_A_PAGAR,
 } from "@/lib/actions/emporio-despesas";
 import { reaisBr } from "@/lib/numero-br";
-import { LIMITE_PADRAO_DE_CONTAS_A_PAGAR, periodoDasContas, vencimentoDoPeriodo } from "@/lib/emporio/contas-por-loja";
+import { LIMITE_PADRAO_DE_CONTAS_A_PAGAR, doFornecedorOuPessoa, periodoDasContas, vencimentoDoPeriodo } from "@/lib/emporio/contas-por-loja";
 import { NA_CARTEIRA } from "@/lib/emporio/cheque";
 import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { hojeEmBrasilia as hojeDeBrasilia } from "@/lib/emporio/cartao";
@@ -29,7 +29,10 @@ import { mesAtualEmBrasilia, textoDoMes } from "@/lib/emporio/mes";
 import { normalizar } from "@/lib/emporio/vendeu-pagou";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PagosLista } from "../../_components/pagos-lista";
-import { PeriodoFiltro } from "../../_components/periodo-filtro";
+import { PeriodoFiltro, enderecoComPeriodo } from "../../_components/periodo-filtro";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { noRecorte, verDoPagar } from "../../_components/recorte";
 import { ResumoFaixa } from "../../_components/resumo-faixa";
 import { ContasAPagar } from "../../_components/contas-a-pagar";
@@ -77,7 +80,7 @@ export default async function FinanceiroPagarPage({
   const loja = lojaDeOutraEmpresa ? "" : lojaDoTopo;
   const filtroDeEmpresa = empresas.length > 1 && (
     <div className="space-y-2">
-      <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ aba: abaDaUrl, de: deDaUrl, ate: ateDaUrl, ver: verDaUrl, quem: ver === "pago" ? quem || undefined : undefined }} />
+      <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ aba: abaDaUrl, de: deDaUrl, ate: ateDaUrl, ver: verDaUrl, quem: quem || undefined }} />
       {lojaDeOutraEmpresa && (
         <p className="text-sm text-texto-secundario">
           A loja escolhida no topo é de outra empresa, então esta tela mostra a empresa inteira. Troque a loja no topo para filtrar de novo.
@@ -93,6 +96,8 @@ export default async function FinanceiroPagarPage({
     // Como no A receber: trocar de aba mantém o período escolhido.
     if (deDaUrl) q.set("de", deDaUrl);
     if (ateDaUrl) q.set("ate", ateDaUrl);
+    // A busca "Fornecedor ou pessoa" vale em Contas e em Pagas.
+    if (quem) q.set("quem", quem);
     const qs = q.toString();
     return qs ? `${CAMINHO}?${qs}` : CAMINHO;
   };
@@ -198,6 +203,7 @@ export default async function FinanceiroPagarPage({
     if (valor) q.set("ver", "arquivadas");
     if (empresa) q.set("empresa", empresa);
     if (centroDaUrl) q.set("centro", centroDaUrl);
+    if (quem) q.set("quem", quem);
     const qs = q.toString();
     return qs ? `${CAMINHO}?${qs}` : CAMINHO;
   };
@@ -205,18 +211,22 @@ export default async function FinanceiroPagarPage({
   // vale para a lista (ele segue na URL só para o "Pago no período"). Escolher um período tira o `ver`.
   const periodoDaLista = aba === "contas" && !ver && !arquivadas ? periodoDasContas({ de: deDaUrl, ate: ateDaUrl }) : null;
   const filtroDaLista = { establishment_id: loja || undefined, lojas: lojasDaEmpresa, cost_center_id: centroDaUrl || undefined };
+  // Com busca, a leitura vai ao teto: cortar antes de filtrar esconderia a conta procurada.
+  const buscando = aba === "contas" && !arquivadas && quem !== "";
+  const limite = buscando ? TETO_DE_CONTAS_A_PAGAR : LIMITE_PADRAO_DE_CONTAS_A_PAGAR;
   const [contasRes, caixaRes, resumoRes, arvoreRes, semVencimentoRes] = await Promise.all([
     listarContasAPagarAction(db, user, {
       status: arquivadas ? "archived" : "pending",
       ...filtroDaLista,
       ...vencimentoDoPeriodo(periodoDaLista),
+      limit: limite,
     }),
     lerCaixaAction(db, user),
     resumoDoAPagarAction(db, user, { establishment_id: loja || undefined, lojas: lojasDaEmpresa, de: periodo.de, ate: periodo.ate, quem: ver === "pago" ? quem : undefined }),
     listarArvoreAction(db, user, { incluir_inativos: true }),
-    periodoDaLista ? lerQuantidadeDeContasAPagar(db, user, { status: "pending", ...filtroDaLista, sem_vencimento: true }) : null,
+    periodoDaLista ? listarContasAPagarAction(db, user, { status: "pending", ...filtroDaLista, sem_vencimento: true, limit: TETO_DE_CONTAS_A_PAGAR }) : null,
   ]);
-  const semVencimento = semVencimentoRes?.ok ? semVencimentoRes.data : 0;
+  const semVencimento = semVencimentoRes?.ok ? doFornecedorOuPessoa(semVencimentoRes.data, quem).length : 0;
   // O filtro lista os subcentros de despesa (folhas), com o caminho; um id que não existe mais some do filtro.
   const arvore = arvoreRes.ok ? arvoreRes.data : [];
   const nomeDoCentro = new Map(arvore.map((c) => [c.id, c]));
@@ -234,7 +244,10 @@ export default async function FinanceiroPagarPage({
     });
   const hojeIso = hojeEmBrasilia();
   const todasAsContas = contasRes.ok ? contasRes.data : [];
-  const contas = ver && ver !== "pago" ? todasAsContas.filter((c) => noRecorte(ver, hojeIso, c.due_date)) : todasAsContas;
+  const doRecorte = ver && ver !== "pago" ? todasAsContas.filter((c) => noRecorte(ver, hojeIso, c.due_date)) : todasAsContas;
+  const contas = buscando ? doFornecedorOuPessoa(doRecorte, quem) : doRecorte;
+  // O que a busca não pode perder (nem os outros filtros perdê-la).
+  const filtrosDaBusca = { loja: lojaDaUrl || undefined, empresa: empresa || undefined, centro: centroDaUrl || undefined, de: deDaUrl, ate: ateDaUrl, ver: ver ?? undefined };
   const caixa = caixaRes.ok ? caixaRes.data : { drawers: [], accounts: [], checks: [] };
   // Para pagar com cheque: os da carteira (recebido ou reapresentado) já completos. Quem decide "completo" é o servidor (`incomplete`).
   const chequesParaRepasse = caixa.checks
@@ -267,6 +280,7 @@ export default async function FinanceiroPagarPage({
   } else {
     if (centroDaUrl) paramsDaFolha.set("centro", centroDaUrl);
     if (ver) paramsDaFolha.set("ver", ver);
+    if (quem) paramsDaFolha.set("quem", quem);
     if (periodoDaLista) {
       paramsDaFolha.set("de", periodoDaLista.de);
       paramsDaFolha.set("ate", periodoDaLista.ate);
@@ -291,7 +305,7 @@ export default async function FinanceiroPagarPage({
           ativo={ver}
           caminho={CAMINHO}
           // Só o período que está na URL: o padrão (Este mês) gravado no link filtraria a lista no "Ver tudo".
-          params={{ ...periodoDasContas({ de: deDaUrl, ate: ateDaUrl }), empresa: empresa || undefined }}
+          params={{ ...periodoDasContas({ de: deDaUrl, ate: ateDaUrl }), loja: lojaDaUrl || undefined, empresa: empresa || undefined, quem: quem || undefined }}
           cartoes={[
             { chave: "vencida", rotulo: "Vencida", ...resumoRes.data.summary.overdue, alerta: true },
             { chave: "hoje", rotulo: "Vence hoje", ...resumoRes.data.summary.due_today },
@@ -330,10 +344,31 @@ export default async function FinanceiroPagarPage({
           de={aba === "pagas" ? periodo.de : (periodoDaLista?.de ?? "")}
           ate={aba === "pagas" ? periodo.ate : (periodoDaLista?.ate ?? "")}
           rotuloVazio={aba === "pagas" ? undefined : "Todas"}
-          extras={{ aba: aba === "pagas" ? "pagas" : undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined, quem: ver === "pago" ? quem || undefined : undefined }}
+          extras={{ aba: aba === "pagas" ? "pagas" : undefined, loja: lojaDaUrl || undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined, quem: quem || undefined }}
         />
       )}
       {centrosDoFiltro.length > 0 && <CentroFiltro centros={centrosDoFiltro} centro={centroDaUrl} />}
+      {!arquivadas && aba === "contas" && (
+        <form method="get" action={CAMINHO} className="grid gap-3 sm:max-w-xl sm:grid-cols-[1fr_auto_auto] sm:items-end">
+          {Object.entries(filtrosDaBusca).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
+          <div className="space-y-1">
+            <Label htmlFor="busca-quem-a-pagar">Fornecedor ou pessoa</Label>
+            {/* A `key` esvazia o campo no Limpar, que navega sem recarregar. */}
+            <Input key={quem} id="busca-quem-a-pagar" type="search" name="quem" defaultValue={quem} placeholder="Nome de quem vai receber" />
+          </div>
+          <Button type="submit" variant="outline">
+            Buscar
+          </Button>
+          {quem && (
+            <Link
+              href={enderecoComPeriodo(CAMINHO, filtrosDaBusca, "", "")}
+              className="inline-flex min-h-11 items-center text-sm text-texto-marca hover:underline sm:min-h-9"
+            >
+              Limpar
+            </Link>
+          )}
+        </form>
+      )}
       {semVencimento > 0 && (
         <p className="text-sm text-texto-secundario">
           {semVencimento === 1 ? "1 conta sem vencimento ficou" : `${semVencimento} contas sem vencimento ficaram`} fora deste período.
@@ -395,6 +430,10 @@ export default async function FinanceiroPagarPage({
         )
       ) : !contasRes.ok ? (
         <EmptyState titulo="Não foi possível ler as contas">{contasRes.message}</EmptyState>
+      ) : contas.length === 0 && buscando ? (
+        <EmptyState titulo="Nada em aberto para essa busca">
+          Nenhuma conta {periodoDaLista || ver ? "deste filtro " : ""}tem fornecedor ou pessoa com esse nome. Confira a grafia ou use Limpar para voltar.
+        </EmptyState>
       ) : contas.length === 0 ? (
         <EmptyState titulo={periodoDaLista ? "Nenhuma conta vence neste período" : ver ? "Nenhuma conta neste recorte" : "Nenhuma conta a pagar"}>
           {periodoDaLista
@@ -404,11 +443,18 @@ export default async function FinanceiroPagarPage({
               : "As contas avulsas, das despesas fixas, do Vendeu, Pagou, dos fretes e das compras aparecem aqui até serem pagas."}
         </EmptyState>
       ) : (
+        <>
+        {buscando && (
+          <p className="text-sm font-medium text-texto">
+            Total em aberto no filtro: {reaisBr(contas.reduce((s, c) => s + Math.round(c.open_amount * 100), 0) / 100)}
+          </p>
+        )}
         <ContasAPagar
           contas={contas}
           folha={hrefDaFolha}
           porLoja={loja === ""}
-          cortada={todasAsContas.length >= LIMITE_PADRAO_DE_CONTAS_A_PAGAR}
+          cortada={todasAsContas.length >= limite}
+          limite={limite}
           origens={origens}
           hoje={hojeIso}
           caixas={caixasDaLoja}
@@ -420,6 +466,7 @@ export default async function FinanceiroPagarPage({
           podeTransportadora={pode(papel, "conta")}
           podePrever={pode(papel, "gestor_da_loja") || pode(papel, "dinheiro")}
         />
+        </>
       )}
     </div>
   );

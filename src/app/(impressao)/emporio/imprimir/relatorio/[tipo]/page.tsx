@@ -34,7 +34,7 @@ import { periodoDasEstatisticas } from "@/lib/emporio/estatisticas";
 import { hojeEmBrasilia as hojeEmBrasiliaData } from "@/lib/emporio/cartao";
 import { lerMes, mesAtualEmBrasilia, primeiroDia, textoDoMes } from "@/lib/emporio/mes";
 
-import { listarContasAPagarAction, resumoDoAPagarAction } from "@/lib/actions/emporio-despesas";
+import { listarContasAPagarAction, resumoDoAPagarAction, TETO_DE_CONTAS_A_PAGAR } from "@/lib/actions/emporio-despesas";
 import { listarContasAReceberAction } from "@/lib/actions/emporio-financeiro";
 import { listarArvoreAction } from "@/lib/actions/emporio-centros-de-custo";
 import { lerEmpresaDaUrl, lojasDaEmpresaDaUrl } from "@/app/(dashboard)/emporio/_components/empresa-da-url";
@@ -50,6 +50,7 @@ import {
   periodoDasContas,
   soAsMarcadas,
   vencimentoDoPeriodo,
+  doFornecedorOuPessoa,
 } from "@/lib/emporio/contas-por-loja";
 
 export const metadata = { title: "Imprimir relatório" };
@@ -179,7 +180,10 @@ export default async function ImprimirRelatorioPage({
         const ver = verDoPagar(q.ver);
         // Como na tela: com recorte (`ver`), o período não vale.
         const periodoDaLista = ver ? null : periodoDasContas(q);
+        const quem = (q.quem ?? "").trim();
+        const limite = quem ? TETO_DE_CONTAS_A_PAGAR : LIMITE_PADRAO_DE_CONTAS_A_PAGAR;
         const res = await listarContasAPagarAction(db, user, {
+          limit: limite,
           status: "pending",
           establishment_id: lojaId,
           lojas: lojasDaEmpresa,
@@ -188,9 +192,10 @@ export default async function ImprimirRelatorioPage({
         });
         if (!res.ok) notFound();
         const daTela = ver && ver !== "pago" ? res.data.filter((c) => noRecorte(ver, hoje, c.due_date)) : res.data;
-        const contas = soAsMarcadas(daTela, q.ids);
+        const contas = soAsMarcadas(doFornecedorOuPessoa(daTela, quem), q.ids);
         partes.push(`Em aberto em ${dmy(hoje)}`);
         if (periodoDaLista) partes.push(`Vencimento de ${dmy(periodoDaLista.de)} a ${dmy(periodoDaLista.ate)}`);
+        if (quem) partes.push(`Fornecedor ou pessoa: ${quem}`);
         if (q.ids !== undefined) partes.push(contas.length === 1 ? "Só a 1 conta marcada" : `Só as ${contas.length} contas marcadas`);
         if (ver && ver !== "pago") partes.push({ vencida: "Só as vencidas", hoje: "Só as que vencem hoje", a_vencer: "Só as a vencer" }[ver]);
         if (q.centro) {
@@ -204,9 +209,9 @@ export default async function ImprimirRelatorioPage({
             agrupar: !lojaId,
             rotuloDaData: "Vencimento",
             rotuloDoValor: "Saldo",
-            // O padrão da action é 200 contas: com 200 devolvidas, a tela e a folha podem estar cortadas.
+            // Com o limite devolvido (200, ou o teto na busca), a tela e a folha podem estar cortadas.
             // Na folha só das marcadas nada foi cortado: saiu o que a pessoa escolheu na tela.
-            cortada: q.ids === undefined && res.data.length >= LIMITE_PADRAO_DE_CONTAS_A_PAGAR,
+            cortada: q.ids === undefined && res.data.length >= limite,
           }),
         };
       }

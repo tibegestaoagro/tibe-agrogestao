@@ -296,6 +296,86 @@ papel = folha(href_imprimir())
 print("   folha A receber (Hoje): " + papel.replace("\n", " | ").replace("\t", " ")[:600])
 confere("A receber Hoje: a folha so tem o titulo que vence hoje (Alfa 2, R$ 60,00)", bool(re.search(r"Total geral \(1 conta\)\s*R\$ 60,00", papel.replace("\t", " "))) and "CL Beta" not in papel, papel[:700])
 
+# --- 5b. Periodo, marcadas e busca (antes do passo 6, que paga uma conta) ----------------------------------------
+passo("5b. Periodo (chips Hoje e Todas), o quadradinho da loja, Imprimir marcadas e a busca Fornecedor ou pessoa")
+
+QUATRO = ("CL Cimento", "CL Racao", "CL Frete", "CL Aluguel")
+
+
+def chip(rotulo):
+    return bool(js("(() => { const a = Array.from(document.querySelectorAll('main [role=group][aria-label=Período] a')).find(x => x.innerText.trim() === " + repr(rotulo) + "); if (!a) return false; a.click(); return true; })()"))
+
+
+def contas_na_tela():
+    atuais = linhas()
+    return [nome for nome in QUATRO if com(nome, atuais)]
+
+
+def href_marcadas(quantas):
+    return js("(() => { const a = Array.from(document.querySelectorAll('main a')).find(x => x.innerText.trim() === 'Imprimir marcadas (" + str(quantas) + ")'); return a ? a.getAttribute('href') : ''; })()") or ""
+
+
+def caixa(aria):
+    """[marcado, indeterminado] do checkbox com esse aria-label."""
+    return js("(() => { const i = document.querySelector('main input[aria-label=' + JSON.stringify(" + repr(aria) + ") + ']'); return i ? [i.checked, i.indeterminate] : null; })()")
+
+
+def clicar_caixa(aria):
+    return js("(() => { const i = document.querySelector('main input[aria-label=' + JSON.stringify(" + repr(aria) + ") + ']'); if (!i) return false; i.click(); return true; })()")
+
+
+def buscar_quem(texto):
+    return js("(() => { const i = document.getElementById('busca-quem-a-pagar'); if (!i) return false; i.value = " + repr(texto) + "; i.form.requestSubmit(); return true; })()")
+
+
+ir_t(PAGAR)
+esperar(lambda: tem("CL Cimento"), 30)
+confere("clica no chip Hoje", chip("Hoje"))
+confere("Hoje: so Racao e Aluguel", bool(esperar(lambda: contas_na_tela() == ["CL Racao", "CL Aluguel"], 30)), linhas())
+H = href_imprimir()
+confere("Hoje: o Imprimir leva de e ate", "de=" in H and "ate=" in H, H)
+confere("clica no chip Todas", chip("Todas"))
+confere("Todas: as quatro voltam", bool(esperar(lambda: contas_na_tela() == list(QUATRO), 30)), linhas())
+confere("Todas: o Imprimir sem de nem ate", "de=" not in href_imprimir() and "ate=" not in href_imprimir(), href_imprimir())
+
+ALFA_TODA = "Marcar todas as contas de CL Alfa"
+
+
+def marca_a_loja():
+    if not (caixa(ALFA_TODA) or [False])[0]:
+        clicar_caixa(ALFA_TODA)
+    return href_marcadas(2)
+
+
+HM = esperar(marca_a_loja, 30) and href_marcadas(2)
+confere("o quadradinho da Alfa marca as duas dela e nenhuma da Beta", caixa("Marcar CL Cimento") == [True, False] and caixa("Marcar CL Racao") == [True, False] and caixa("Marcar CL Frete") == [False, False], [caixa("Marcar CL Cimento"), caixa("Marcar CL Racao"), caixa("Marcar CL Frete")])
+confere("o botao diz Imprimir marcadas (2) e leva ids", bool(HM) and "ids=" in HM, HM)
+if HM:
+    papel = folha(HM)
+    print("   folha das marcadas: " + papel.replace("\n", " | ").replace("\t", " ")[:600])
+    confere("a folha das marcadas tem so Cimento e Racao e diz quantas", "CL Cimento" in papel and "CL Racao" in papel and "CL Frete" not in papel and "CL Aluguel" not in papel and "Só as 2 contas marcadas" in papel, papel[:700])
+
+ir_t(PAGAR)
+esperar(lambda: tem("CL Cimento"), 30)
+esperar(marca_a_loja, 30)
+clicar_caixa("Marcar CL Cimento")
+confere("desmarcando uma, o da loja fica indeterminado", bool(esperar(lambda: caixa(ALFA_TODA) == [False, True], 10)), caixa(ALFA_TODA))
+confere("e o botao passa a Imprimir marcadas (1)", bool(href_marcadas(1)))
+
+ir_t(PAGAR)
+esperar(lambda: tem("CL Cimento"), 30)
+confere("busca por cl fornecedor", buscar_quem("cl fornecedor"))
+confere("a busca vai para a URL e mantem as quatro", bool(esperar(lambda: "quem=" in (js("location.search") or "") and contas_na_tela() == list(QUATRO), 30)), linhas())
+confere("mostra o total em aberto no filtro (R$ 450,00)", tem("Total em aberto no filtro: R$ 450,00"), texto_do_main()[:600])
+confere("o Imprimir leva quem", "quem=" in href_imprimir(), href_imprimir())
+papel = folha(href_imprimir())
+confere("a folha diz Fornecedor ou pessoa: cl fornecedor", "Fornecedor ou pessoa: cl fornecedor" in papel, papel[:500])
+ir_t(PAGAR)
+esperar(lambda: tem("CL Cimento"), 30)
+confere("busca sem resultado", buscar_quem("zzz ninguem"))
+confere("mostra o vazio da busca", bool(esperar(lambda: tem("Nada em aberto para essa busca"), 30)), texto_principal(400))
+confere("Limpar volta as quatro", bool(js("(() => { const a = Array.from(document.querySelectorAll('main a')).find(x => x.innerText.trim() === 'Limpar'); if (!a) return false; a.click(); return true; })()")) and bool(esperar(lambda: contas_na_tela() == list(QUATRO), 30)), linhas())
+
 # --- 6. Pagar e receber com blocos -------------------------------------------------------------------------------
 passo("6. Marcar uma conta de um bloco e pagar; marcar um titulo e receber")
 ir_t(PAGAR)

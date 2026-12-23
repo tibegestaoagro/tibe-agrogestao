@@ -2,6 +2,7 @@ import type { ContaAPagarView, PagamentoView } from "@/lib/actions/emporio-despe
 import type { LinhaDoTitulo } from "@/lib/emporio/titulos-a-receber";
 import { rotuloComNumero } from "@/lib/emporio/centros";
 import { dataCalendario, ehDataCalendario } from "@/lib/dia-calendario";
+import { normalizar } from "@/lib/emporio/dinheiro-telas";
 
 /**
  * Q525 e Q526: as contas do A pagar e do A receber em blocos por loja, com subtotal, e as linhas da folha impressa.
@@ -25,6 +26,15 @@ export function periodoDasContas(sp: { de?: string; ate?: string }): { de: strin
 /** O `de` e o `ate` de `listarContasAPagarAction` para o período: os dois dias inteiros, inclusivos (`due_date` é lido em UTC). */
 export function vencimentoDoPeriodo(p: { de: string; ate: string } | null): { de?: Date; ate?: Date } {
   return p ? { de: dataCalendario(p.de), ate: new Date(`${p.ate}T23:59:59.999Z`) } : {};
+}
+
+/**
+ * A busca "Fornecedor ou pessoa" da aba Contas, no critério da aba Pagas ("contém", sem acento nem caixa, no nome de
+ * quem recebe): o `supplier_name` da conta é o mesmo nome que a baixa dela mostra. Sem termo, todas.
+ */
+export function doFornecedorOuPessoa<T extends { supplier_name: string | null }>(contas: T[], quem: string): T[] {
+  const termo = normalizar(quem);
+  return termo === "" ? contas : contas.filter((c) => normalizar(c.supplier_name ?? "").includes(termo));
 }
 
 /**
