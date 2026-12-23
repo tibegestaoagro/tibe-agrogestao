@@ -254,7 +254,9 @@ async function main() {
     check("a repetição não grava de novo", (await transfs(A)) === t2antes);
     const outraChave = await Tu.transferirEntreGavetasAction(A.db, A.owner, T5, { operation_key: chave1, to_session_id: T2, amount: 50 });
     check("a chave de outro turno: 409 OPERATION_KEY_REUSED", rec(outraChave, "OPERATION_KEY_REUSED", 409), j(outraChave));
-    const hoje = new Date();
+    // A lista recebe dia de calendário: o de Brasília, porque das 21h à meia-noite o dia UTC já é o seguinte.
+    const diaDeBrasilia = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
+    const hoje = new Date(`${diaDeBrasilia}T00:00:00.000Z`);
     const lt = await Cx.listarTransferenciasAction(A.db, A.owner, { de: hoje, ate: hoje });
     const linha = lt.ok ? lt.data.find((x: Dado) => x.id === r1.data.id) : null;
     check(

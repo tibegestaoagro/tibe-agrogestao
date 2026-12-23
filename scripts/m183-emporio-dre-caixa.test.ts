@@ -232,7 +232,8 @@ async function main() {
     const tituloFiado = (await P.financialEntry.findFirstOrThrow({ where: { tenant_id: t.id, related_id: vFiado.id, entry_type: "income" } })) as Dado;
     const rec = await Cx.receberFiadoAction(db, dono, {
       operation_key: chave("rec"), establishment_id: A1.loja, customer_id: cliente.id, kind: "pix", bank_account_id: A1.conta, amount: Number(tituloFiado.amount),
-      entry_id: tituloFiado.id, received_on: `${m1}-20`,
+      // O último dia de m1: está sempre dentro da janela de 31 dias da baixa (um dia fixo sai dela no fim do mês).
+      entry_id: tituloFiado.id, received_on: ultimo(m1),
     } as Dado);
     if (!rec.ok) throw new Error(`recebimento do fiado: ${j(rec)}`);
 

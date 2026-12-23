@@ -290,13 +290,26 @@ async function main() {
     const rota = (qs: string, tok = A.tok) => chamar(tok, `emporio/finance/cash-flow?${qs}`, R.fluxo);
     const DE = -5;
     const ATE = 70;
+    // A fixa é estimada em TODO mês até o fim do período (C42): conforme o dia de hoje, o dia 15 de mais de um mês cabe.
+    const fixasNoPeriodo: number[] = [];
+    for (let k = 0; ; k += 1) {
+      const [a, m] = mesSeguinte.split("-").map(Number);
+      const dia15 = new Date(Date.UTC(a, m - 1 + k, 15)).toISOString().slice(0, 10);
+      const off = Math.round((Date.parse(`${dia15}T00:00:00Z`) - Date.parse(`${hojeStr}T00:00:00Z`)) / DIA);
+      if (off > ATE) break;
+      fixasNoPeriodo.push(off);
+    }
+    const mapaFixas: Record<number, [number, number]> = Object.fromEntries(fixasNoPeriodo.map((o) => [o, [0, 100] as [number, number]]));
     const base = await fluxo({ de: em(DE), ate: em(ATE), agrupar: "dia" });
     const v = (base.ok ? base.data : {}) as Dado;
     const diasV = (v.days ?? []) as Dia[];
     const noDia = (off: number) => diasV.find((d) => d.date === em(off));
     const consolidado = soma(
-      { [-3]: [100, 20], [-2]: [0, 40], [-1]: [70, 0], 0: [37, 0] },
-      { 0: [10, 0], 2: [0, 25], 3: [200, 0], 4: [0, 150], 6: [45, 0], 7: [35, 0], 8: [18, 0], 9: [80, 0], 12: [0, 40], [offsetFixa]: [0, 100] },
+      soma(
+        { [-3]: [100, 20], [-2]: [0, 40], [-1]: [70, 0], 0: [37, 0] },
+        { 0: [10, 0], 2: [0, 25], 3: [200, 0], 4: [0, 150], 6: [45, 0], 7: [35, 0], 8: [18, 0], 9: [80, 0], 12: [0, 40] },
+      ),
+      mapaFixas,
     );
 
     // ------------------------------------------------------------------ seção 2
@@ -333,13 +346,13 @@ async function main() {
     // cheque_cartao_e_recorrente_entram_no_dia_certo
     check("cheque_cartao_e_recorrente_entram_no_dia_certo: cheque no good_for (6), cartão no effective_on (7), boleto no vencimento (8)", noDia(6)?.inflow === 45 && noDia(7)?.inflow === 35 && noDia(8)?.inflow === 18, j([noDia(6), noDia(7), noDia(8)]));
     check("o cheque com good_for vencido entra hoje; a baixa agendada sai no dia da data (2)", noDia(0)?.inflow === 47 && noDia(2)?.outflow === 25, j([noDia(0), noDia(2)]));
-    check(`a despesa fixa sem conta gerada entra como estimativa no vencimento (${diaFixa}): saída de 100`, noDia(offsetFixa)?.outflow === 100, j(noDia(offsetFixa)));
+    check(`a despesa fixa sem conta gerada entra como estimativa no vencimento (${diaFixa}): saída de 100`, fixasNoPeriodo[0] === offsetFixa && fixasNoPeriodo.every((o) => noDia(o)?.outflow === 100), j(fixasNoPeriodo.map((o) => noDia(o))));
 
     // vencidos_e_sem_vencimento_fora_dos_dias
     check("vencidos_e_sem_vencimento_fora_dos_dias: overdue (60 a receber, 90 a pagar, 2 títulos) e sem vencimento (33), fora dos dias",
       v.overdue?.receivables === 60 && v.overdue?.payables === 90 && v.overdue?.count === 2 && v.without_due?.count === 1 && v.without_due?.total === 33, j([v.overdue, v.without_due]));
     const totSai = diasV.filter((d) => d.date >= hojeStr).reduce((s, d) => s + cent(d.outflow), 0) / 100;
-    check("e nenhum dia soma os vencidos nem os sem vencimento: as saídas projetadas são só 25 + 150 + 40 + 100", totSai === 315, String(totSai));
+    check("e nenhum dia soma os vencidos nem os sem vencimento: as saídas projetadas são só 25 + 150 + 40 e 100 por mês de fixa", totSai === 215 + 100 * fixasNoPeriodo.length, String(totSai));
     check("as notas avisam da estimativa e dos atrasados", Array.isArray(v.notes) && v.notes.length >= 2, j(v.notes));
 
     // dia_sem_movimento_carrega_o_saldo
@@ -372,8 +385,11 @@ async function main() {
 
     // filtro_de_empresa
     const emp1Mapa = soma(
-      { [-3]: [100, 20], [-2]: [0, 100], 0: [37, 0] },
-      { 0: [10, 0], 2: [0, 25], 3: [200, 0], 4: [0, 150], 6: [45, 0], 7: [35, 0], 12: [0, 40], [offsetFixa]: [0, 100] },
+      soma(
+        { [-3]: [100, 20], [-2]: [0, 100], 0: [37, 0] },
+        { 0: [10, 0], 2: [0, 25], 3: [200, 0], 4: [0, 150], 6: [45, 0], 7: [35, 0], 12: [0, 40] },
+      ),
+      mapaFixas,
     );
     const f1 = await fluxo({ de: em(DE), ate: em(ATE), agrupar: "dia", company_id: A.empresa1 });
     const v1 = (f1.ok ? f1.data : {}) as Dado;

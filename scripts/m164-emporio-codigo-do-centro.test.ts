@@ -109,7 +109,8 @@ async function main() {
 
     console.log("\nSeção 2: natureza tributária sobre resultado (C63)");
     const folhaImposto = (await criar("IRPJ", g1.id)).corpo.data;
-    const hoje = new Date().toISOString().slice(0, 10);
+    // O dia de Brasília: das 21h à meia-noite o dia UTC já é o seguinte, e a classificação ainda não valeria.
+    const hoje = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const cls = await chamar(O, R.classif, "PUT", "emporio/cost-centers/x/classification", { valid_from: hoje, nature: "tributaria_resultado" }, folhaImposto.id);
     check("a classificação aceita a natureza nova e a view devolve", cls.status === 200 && cls.corpo.data.classification?.nature === "tributaria_resultado", j(cls.corpo));
     const ruim = await chamar(O, R.classif, "PUT", "emporio/cost-centers/x/classification", { valid_from: hoje, nature: "outra" }, folhaImposto.id);
