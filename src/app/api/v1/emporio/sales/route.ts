@@ -5,6 +5,7 @@ import { readJson } from "@/lib/api-guard";
 import { withApi } from "@/lib/route";
 import { listarVendasAction, venderAction } from "@/lib/actions/emporio-vendas";
 import { guardEmporio, paginaDaQuery, respostaPaginada } from "@/lib/emporio/rota";
+import { periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
 import { chaveDeOperacao, corpoDaVendaSchema, dataIso } from "@/lib/emporio/venda-schema";
 
 /**
@@ -23,14 +24,31 @@ const schema = corpoDaVendaSchema.extend({
   establishment_id: z.string({ error: "Escolha a loja." }).min(1, "Escolha a loja."),
 });
 
+// Só o dia (AAAA-MM-DD) vale o dia inteiro em Brasília, nas duas pontas; instante completo passa como veio.
+const soDia = /^\d{4}-\d{2}-\d{2}$/;
+const periodoSchema = z
+  .object({ de: z.string().optional(), ate: z.string().optional() })
+  .transform(({ de, ate }, ctx) => {
+    const ler = (campo: "de" | "ate", texto: string | undefined) => {
+      if (texto === undefined) return undefined;
+      const data = dataIso.safeParse(texto);
+      if (!data.success) {
+        ctx.addIssue({ code: "custom", path: [campo], message: "Informe uma data válida." });
+        return undefined;
+      }
+      if (!soDia.test(texto)) return data.data;
+      return campo === "de" ? periodoDeDatasEmSaoPaulo(texto, null).since : periodoDeDatasEmSaoPaulo(null, texto).until;
+    };
+    return { de: ler("de", de), ate: ler("ate", ate) };
+  });
+
 async function GETHandler(request: Request) {
   const g = await guardEmporio("read");
   if ("error" in g) return g.error;
   const sp = new URL(request.url).searchParams;
   const status = sp.get("status");
-  const de = sp.get("de") ? dataIso.safeParse(sp.get("de")) : null;
-  const ate = sp.get("ate") ? dataIso.safeParse(sp.get("ate")) : null;
-  if ((de && !de.success) || (ate && !ate.success)) return apiErroDeZod((de && !de.success ? de : (ate as { error: z.ZodError })).error);
+  const datas = periodoSchema.safeParse({ de: sp.get("de") || undefined, ate: sp.get("ate") || undefined });
+  if (!datas.success) return apiErroDeZod(datas.error);
   const pagina = paginaDaQuery(sp, "vendas");
   if (!pagina.success) return apiErroDeZod(pagina.error);
   const limit = Number(sp.get("limit"));
@@ -42,8 +60,7 @@ async function GETHandler(request: Request) {
       status: status === "concluida" || status === "cancelada" ? status : undefined,
       // Valor inválido segue para a action, que recusa com o campo `origin`.
       origin: (sp.get("origin") ?? undefined) as OrigemDaVenda | undefined,
-      de: de?.success ? de.data : undefined,
-      ate: ate?.success ? ate.data : undefined,
+      ...datas.data,
       limit: Number.isFinite(limit) && limit > 0 ? limit : undefined,
     }),
   );

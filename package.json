@@ -237,6 +237,7 @@
     "test:m251": "tsx scripts/m251-emporio-busca-do-manual-maquinas.test.ts",
     "test:m252": "tsx scripts/m252-emporio-a-pagar-periodo.test.ts",
     "test:m253": "tsx scripts/m253-emporio-ficha-do-fornecedor.test.ts",
+    "test:m254": "tsx scripts/m254-emporio-vendas-por-periodo.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

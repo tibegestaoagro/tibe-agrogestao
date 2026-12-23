@@ -3,7 +3,8 @@ import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
-import { listarVendasAction } from "@/lib/actions/emporio-vendas";
+import { listarVendasAction, lerResumoDasVendasAction } from "@/lib/actions/emporio-vendas";
+import { ehDataCalendario, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
 import { ORIGENS_DA_VENDA, ROTULO_DA_ORIGEM, type OrigemDaVenda } from "@/lib/emporio/frete";
 import { formatarNumero } from "@/lib/emporio/numeracao";
 import { reaisBr } from "@/lib/numero-br";
@@ -23,6 +24,7 @@ import { CabecalhoDaTela } from "../_components/cabecalho-da-tela";
 import { idDoClientePadrao } from "../_components/cliente-padrao";
 import { Paginacao } from "../_components/paginacao";
 import { lerPaginacaoDaUrl } from "../_components/paginacao-opcoes";
+import { PeriodoFiltro } from "../_components/periodo-filtro";
 import { VendasFiltro } from "../_components/vendas-filtro";
 
 const DATA_HORA = new Intl.DateTimeFormat("pt-BR", {
@@ -38,6 +40,8 @@ export default async function VendasPage({
     loja?: string;
     situacao?: string;
     origin?: string;
+    de?: string;
+    ate?: string;
     pagina?: string;
     por_pagina?: string;
     ordem?: string;
@@ -48,17 +52,34 @@ export default async function VendasPage({
   const { situacao = "", origin = "" } = params;
   const { pagina, porPagina, ordem } = lerPaginacaoDaUrl(params);
   const filtroOrigem = (ORIGENS_DA_VENDA as readonly string[]).includes(origin) ? (origin as OrigemDaVenda) : undefined;
-  const filtroSituacao = situacao === "concluida" || situacao === "cancelada" ? situacao : undefined;
+  const filtroSituacao: "concluida" | "cancelada" | undefined = situacao === "concluida" || situacao === "cancelada" ? situacao : undefined;
+
+  // Sem os dois dias válidos e em ordem, não há período: a lista traz as vendas de qualquer data.
+  const periodo =
+    ehDataCalendario(params.de) && ehDataCalendario(params.ate) && params.de <= params.ate
+      ? { de: params.de, ate: params.ate }
+      : null;
+  const instantes = periodoDeDatasEmSaoPaulo(periodo?.de, periodo?.ate);
 
   const db = await getTenantDb();
   const podeVender = pode(await papelDoEmporio(db, user), "vendedor_da_loja");
   const padraoId = await idDoClientePadrao(db);
   const { loja } = await lerLojaDoTopo(db, user, params.loja);
-  const vendasRes = await listarVendasAction(db, user, { establishment_id: loja || undefined, status: filtroSituacao, origin: filtroOrigem, page: pagina, per_page: porPagina, order: ordem });
+  const filtro = { establishment_id: loja || undefined, status: filtroSituacao, origin: filtroOrigem, de: instantes.since, ate: instantes.until };
+  const [vendasRes, resumoRes] = await Promise.all([
+    listarVendasAction(db, user, { ...filtro, page: pagina, per_page: porPagina, order: ordem }),
+    periodo && filtroSituacao !== "cancelada" ? lerResumoDasVendasAction(db, user, filtro) : null,
+  ]);
+  const resumo = resumoRes?.ok ? resumoRes.data : null;
   const vendas = vendasRes.ok ? vendasRes.data.linhas : [];
 
   function hrefDe(n: number): string {
     const p = new URLSearchParams();
+    if (params.loja) p.set("loja", params.loja);
+    if (periodo) {
+      p.set("de", periodo.de);
+      p.set("ate", periodo.ate);
+    }
     if (filtroSituacao) p.set("situacao", filtroSituacao);
     if (filtroOrigem) p.set("origin", filtroOrigem);
     if (porPagina !== 20) p.set("por_pagina", String(porPagina));
@@ -82,13 +103,46 @@ export default async function VendasPage({
         }
       />
 
-      <VendasFiltro situacao={filtroSituacao ?? ""} origem={filtroOrigem ?? ""} porPagina={porPagina} ordem={ordem} />
+      <PeriodoFiltro
+        caminho="/emporio/vendas"
+        de={periodo?.de ?? ""}
+        ate={periodo?.ate ?? ""}
+        rotuloVazio="Todas"
+        extras={{
+          loja: params.loja,
+          situacao: filtroSituacao,
+          origin: filtroOrigem,
+          por_pagina: porPagina !== 20 ? String(porPagina) : undefined,
+          ordem: ordem !== "desc" ? ordem : undefined,
+        }}
+      />
+      <VendasFiltro
+        loja={params.loja ?? ""}
+        de={periodo?.de ?? ""}
+        ate={periodo?.ate ?? ""}
+        situacao={filtroSituacao ?? ""}
+        origem={filtroOrigem ?? ""}
+        porPagina={porPagina}
+        ordem={ordem}
+      />
+
+      {resumo && (
+        <p className="text-sm text-texto-secundario">
+          {resumo.quantidade === 1 ? "1 venda concluída" : `${resumo.quantidade} vendas concluídas`} no período, somando{" "}
+          <span className="font-semibold text-texto">{reaisBr(resumo.total)}</span>
+          {resumo.total_cobrado !== resumo.total && ` (${reaisBr(resumo.total_cobrado)} com frete e crédito do franqueado)`}.
+        </p>
+      )}
 
       {!vendasRes.ok ? (
         <p className="rounded-lg bg-superficie-afundada px-4 py-3 text-sm text-texto-secundario">{vendasRes.message}</p>
       ) : vendas.length === 0 ? (
-        <EmptyState titulo="Nenhuma venda encontrada">
-          {filtroSituacao || filtroOrigem || loja ? "Mude o filtro para ver outras." : "As vendas feitas no balcão aparecem aqui."}
+        <EmptyState titulo={periodo ? "Nenhuma venda no período" : "Nenhuma venda encontrada"}>
+          {periodo
+            ? "Toque em Todas, no período, para voltar a ver as vendas de qualquer data."
+            : filtroSituacao || filtroOrigem || loja
+              ? "Mude o filtro para ver outras."
+              : "As vendas feitas no balcão aparecem aqui."}
         </EmptyState>
       ) : (
         <Table>

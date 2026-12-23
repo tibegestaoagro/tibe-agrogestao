@@ -19,26 +19,36 @@ const SITUACOES: { valor: string; rotulo: string }[] = [
   { valor: "cancelada", rotulo: "Cancelada" },
 ];
 
-type Estado = { situacao: string; origem: string; porPagina: number; ordem: string };
+type Estado = { loja: string; de: string; ate: string; situacao: string; origem: string; porPagina: number; ordem: string };
 
 /** Filtro da lista de vendas: vive na URL, e a página server relê. Mudar qualquer coisa volta à página 1. */
 export function VendasFiltro({
+  loja,
+  de,
+  ate,
   situacao,
   origem,
   porPagina,
   ordem,
 }: {
+  /** A loja só quando veio na URL; o período, só quando vale. */
+  loja: string;
+  de: string;
+  ate: string;
   situacao: string;
   origem: string;
   porPagina: number;
   ordem: string;
 }) {
   const router = useRouter();
-  const atual: Estado = { situacao, origem, porPagina, ordem };
+  const atual: Estado = { loja, de, ate, situacao, origem, porPagina, ordem };
 
   function ir(mudanca: Partial<Estado>) {
     const e = { ...atual, ...mudanca };
     const q = new URLSearchParams();
+    if (e.loja) q.set("loja", e.loja);
+    if (e.de) q.set("de", e.de);
+    if (e.ate) q.set("ate", e.ate);
     if (e.situacao) q.set("situacao", e.situacao);
     if (e.origem) q.set("origin", e.origem);
     if (e.porPagina !== 20) q.set("por_pagina", String(e.porPagina));

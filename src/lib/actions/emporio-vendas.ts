@@ -612,30 +612,31 @@ export async function lerVendaAction(db: TenantPrismaClient, ator: Ator, id: str
   return ok(v);
 }
 
-export async function listarVendasAction(
+type FiltroDeVendas = {
+  establishment_id?: string;
+  customer_id?: string;
+  status?: "concluida" | "cancelada";
+  origin?: OrigemDaVenda;
+  /** Instantes, os dois inclusivos, sobre `sold_at`: quem tem dia de calendário converte no fuso de Brasília. */
+  de?: Date;
+  ate?: Date;
+};
+
+/** O `where` da lista de vendas e do resumo dela: o mesmo alcance e os mesmos filtros nos dois. */
+async function filtroDasVendas(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: {
-    establishment_id?: string;
-    customer_id?: string;
-    status?: "concluida" | "cancelada";
-    origin?: OrigemDaVenda;
-    de?: Date;
-    ate?: Date;
-    limit?: number;
-    page?: number;
-    per_page?: number;
-    order?: "asc" | "desc";
-  } = {},
-): Promise<ActionResult<{ linhas: VendaView[]; total: number; page: number; per_page: number }>> {
-  const pg = lerPagina(opts, "vendas");
-  if (!pg.ok) return pg;
+  opts: FiltroDeVendas,
+): Promise<ActionResult<Record<string, unknown>>> {
   const visiveis = await lojasDoAtor(db, ator);
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
   if (opts.origin != null && !(ORIGENS_DA_VENDA as readonly unknown[]).includes(opts.origin)) {
     return fail("VALIDATION_ERROR", "Escolha a origem: balcão ou e-commerce.", 422, "origin");
+  }
+  if (dataValida(opts.de) && dataValida(opts.ate) && opts.de > opts.ate) {
+    return fail("VALIDATION_ERROR", "A data final não pode ser antes da inicial.", 422, "ate");
   }
   const periodo: Record<string, Date> = {};
   if (dataValida(opts.de)) periodo.gte = opts.de;
@@ -656,10 +657,48 @@ export async function listarVendasAction(
     ...(opts.origin ? { origin: opts.origin } : {}),
     ...(Object.keys(periodo).length > 0 ? { sold_at: periodo } : {}),
   };
+  return ok(where);
+}
+
+export async function listarVendasAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  opts: FiltroDeVendas & { limit?: number; page?: number; per_page?: number; order?: "asc" | "desc" } = {},
+): Promise<ActionResult<{ linhas: VendaView[]; total: number; page: number; per_page: number }>> {
+  const pg = lerPagina(opts, "vendas");
+  if (!pg.ok) return pg;
+  const filtro = await filtroDasVendas(db, ator, opts);
+  if (!filtro.ok) return filtro;
+  const where = filtro.data;
   const total = await db.emporioSale.count({ where });
   const { page, skip, take } = recortar(total, pg.data);
   const linhas = await montarVendas(db, await buscarVendas(db, where, take, { skip, order: pg.data.order }));
   return ok({ linhas, total, page, per_page: pg.data.porPagina });
+}
+
+/**
+ * Quantas vendas concluídas há no filtro, e quanto somam: `total` é o dos itens (a coluna Total da lista) e
+ * `total_cobrado` junta o frete e o crédito do franqueado cobrado, como o `total_amount` de cada venda.
+ * Cancelada não entra, nem quando o filtro pede só as canceladas.
+ */
+export async function lerResumoDasVendasAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+  opts: FiltroDeVendas = {},
+): Promise<ActionResult<{ quantidade: number; total: number; total_cobrado: number }>> {
+  const filtro = await filtroDasVendas(db, ator, opts);
+  if (!filtro.ok) return filtro;
+  const concluidas = [filtro.data, { status: "concluida" as const }];
+  const [soma, credito] = await Promise.all([
+    db.emporioSale.aggregate({ where: { AND: concluidas }, _count: { _all: true }, _sum: { net_amount: true, freight_amount: true } }),
+    db.emporioSale.aggregate({ where: { AND: [...concluidas, { franchisee_credit_charged: true }] }, _sum: { franchisee_credit: true } }),
+  ]);
+  const total = arred2(decToNum(soma._sum.net_amount) ?? 0);
+  return ok({
+    quantidade: soma._count._all,
+    total,
+    total_cobrado: arred2(total + (decToNum(soma._sum.freight_amount) ?? 0) + (decToNum(credito._sum.franchisee_credit) ?? 0)),
+  });
 }
 
 /**
