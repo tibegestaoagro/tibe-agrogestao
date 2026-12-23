@@ -50,6 +50,7 @@ const MOSTRA_MAQUINA: { arquivo: string; funcao: string; chamadas: number; motiv
   { arquivo: "lib/actions/emporio-itens.ts", funcao: "lerResultadoPorItemAction", chamadas: 2, motivo: "itens vendidos: a busca por nome e o nome dos grupos mostram a máquina" },
   { arquivo: "lib/actions/emporio-notas.ts", funcao: "escolhasDosItens", chamadas: 1, motivo: "nome por id do que já foi lançado" },
   { arquivo: "lib/actions/emporio-notas.ts", funcao: "lancarNotaAction", chamadas: 1, motivo: "lê os ids escolhidos para os itens da nota" },
+  { arquivo: "lib/actions/emporio-notas.ts", funcao: "sugerirItens", chamadas: 1, motivo: "confere por id se o produto já escolhido no item foi arquivado" },
   { arquivo: "lib/actions/emporio-producao.ts", funcao: "definirComposicaoAction", chamadas: 1, motivo: "lê os ids enviados; a máquina já é recusada antes" },
   { arquivo: "lib/actions/emporio-producao.ts", funcao: "criarComposicaoDaReceitaAction", chamadas: 1, motivo: "lê os ids da composição; a máquina não entra em composição" },
   { arquivo: "lib/actions/emporio-relatorios.ts", funcao: "relatorioDeVendasAction", chamadas: 1, motivo: "vendas por produto: a máquina vendida aparece" },
