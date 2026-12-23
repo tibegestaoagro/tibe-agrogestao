@@ -2,11 +2,14 @@ import { z } from "zod";
 import { apiError, apiErroDeZod } from "@/lib/api";
 import { withApi } from "@/lib/route";
 import { importarNotaAction, listarNotasAction } from "@/lib/actions/emporio-notas";
+import { importarCteAction } from "@/lib/actions/emporio-notas-cte";
+import { pareceCte } from "@/lib/emporio/nfe/ler-cte";
 import { guardEmporio, paginaDaQuery, respostaDaAction, respostaPaginada } from "@/lib/emporio/rota";
 
 /**
  * GET  /api/v1/emporio/received-invoices  ?status=pendente|lancada|descartada &company_id= &supplier_id= &issued_from= &issued_to= (AAAA-MM-DD) &page= &per_page= &order=
- * POST /api/v1/emporio/received-invoices  { file_name, content, aceitar_assinatura_nao_oficial?, aceitar_sem_assinatura? }  importa o XML de uma NF-e recebida (texto no corpo).
+ * POST /api/v1/emporio/received-invoices  { file_name, content, aceitar_assinatura_nao_oficial?, aceitar_sem_assinatura? }  importa o XML de uma NF-e ou de um CT-e recebido (texto no corpo).
+ * A raiz do XML decide o leitor (Q549). No CT-e o `aceitar_sem_assinatura` não vale.
  * Quem pode: Dono, Gerente geral e Financeiro (a permissão das notas).
  */
 
@@ -77,7 +80,8 @@ async function POSTHandler(request: Request) {
   const parsed = schema.safeParse(json);
   if (!parsed.success) return apiErroDeZod(parsed.error);
 
-  return respostaDaAction(await importarNotaAction(g.db, g.user, parsed.data), 201);
+  const importar = pareceCte(parsed.data.content) ? importarCteAction : importarNotaAction;
+  return respostaDaAction(await importar(g.db, g.user, parsed.data), 201);
 }
 
 export const GET = withApi(GETHandler);

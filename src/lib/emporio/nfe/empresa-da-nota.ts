@@ -5,15 +5,23 @@ import { formatarDocumento, normalizarCnpj } from "@/lib/contatos/cadastro";
 /**
  * De quem é o documento recebido (Q517, Q518): a empresa da conta com aquele CNPJ e, sem ela, a loja ativa com ele. A loja
  * só vem quando não há dúvida, e é sugestão. Usado pela NF-e (o destinatário) e pelo CT-e (o tomador do frete).
+ * `frase` muda só a abertura das recusas ("Esta nota é para" ou "Quem paga este frete é"): os códigos são os mesmos.
+ * Tomador pessoa física (`tipo` "cpf") nunca é da conta.
  */
 export async function empresaDaNota(
   db: TenantPrismaClient,
   cnpj: string,
+  opcoes: { frase?: string; tipo?: "cnpj" | "cpf" } = {},
 ): Promise<ActionResult<{ empresa: { id: string; name: string }; lojaDaNota: string | null }>> {
-  let empresa = await db.emporioCompany.findFirst({
-    where: { document: cnpj },
-    select: { id: true, name: true, archived_at: true },
-  });
+  const frase = opcoes.frase ?? "Esta nota é para";
+  const pessoaFisica = opcoes.tipo === "cpf";
+  const paraODocumento = `${frase} o ${pessoaFisica ? "CPF" : "CNPJ"} ${formatarDocumento(cnpj)}`;
+  let empresa = pessoaFisica
+    ? null
+    : await db.emporioCompany.findFirst({
+        where: { document: cnpj },
+        select: { id: true, name: true, archived_at: true },
+      });
   // Q518: o CNPJ da nota pode ser o de uma LOJA da conta. A empresa vem primeiro; sem ela, a loja ativa com esse CNPJ.
   let lojaDaNota: string | null = null;
   if (empresa && !empresa.archived_at) {
@@ -26,7 +34,7 @@ export async function empresaDaNota(
     });
     if (lojasDaEmpresa.length === 1) lojaDaNota = lojasDaEmpresa[0].id;
   }
-  if (!empresa) {
+  if (!empresa && !pessoaFisica) {
     const lojasDoCnpj = await db.establishment.findMany({
       where: { document: cnpj, archived_at: null },
       select: { id: true, name: true, company_id: true, company: { select: { name: true } } },
@@ -38,7 +46,7 @@ export async function empresaDaNota(
         const lista = quais.length > 8 ? `${quais.slice(0, 8).join(", ")} e mais ${quais.length - 8}` : quais.join(", ");
         return fail(
           "NFE_CNPJ_EM_VARIAS_EMPRESAS",
-          `Esta nota é para o CNPJ ${formatarDocumento(cnpj)}, que está em lojas de empresas diferentes: ${lista}. Deixe esse CNPJ em uma só empresa, corrigindo em Lojas, e envie de novo.`,
+          `${paraODocumento}, que está em lojas de empresas diferentes: ${lista}. Deixe esse CNPJ em uma só empresa, corrigindo em Lojas, e envie de novo.`,
           422,
           "file",
           { lojas: lojasDoCnpj.map((l) => ({ nome: l.name, empresa: l.company.name })) },
@@ -75,7 +83,7 @@ export async function empresaDaNota(
     )
       .map((l) => ({ nome: l.name, documento: normalizarCnpj(l.document ?? "") }))
       .filter((l) => l.documento.length > 0);
-    const abertura = `Esta nota é para o CNPJ ${formatarDocumento(cnpj)}, que não é de nenhuma empresa desta conta.`;
+    const abertura = `${paraODocumento}, que não é de nenhuma empresa desta conta.`;
     if (empresas.length === 0) {
       return fail(
         "NFE_OUTRO_CNPJ",
@@ -106,7 +114,7 @@ export async function empresaDaNota(
     );
   }
   if (empresa.archived_at) {
-    return fail("NFE_EMPRESA_ARQUIVADA", `Esta nota é para a empresa ${empresa.name}, que está arquivada.`, 422, "file");
+    return fail("NFE_EMPRESA_ARQUIVADA", `${frase} a empresa ${empresa.name}, que está arquivada.`, 422, "file");
   }
   return ok({ empresa, lojaDaNota });
 }

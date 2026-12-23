@@ -7,14 +7,15 @@ import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 import { dataIso } from "@/lib/emporio/venda-schema";
 
 /**
- * POST /api/v1/emporio/received-invoices/:id/launch  lança a nota pendente: a compra (mercadoria e bonificação),
+ * POST /api/v1/emporio/received-invoices/:id/launch  lança a nota pendente: a compra (mercadoria, matéria-prima e bonificação),
  * as contas da despesa e o vínculo de cada item, numa transação só. Datas AAAA-MM-DD.
  * Quem pode: Dono, Gerente geral e Financeiro.
  */
 
 const itemSchema = z.object({
   item_number: z.number({ error: "Informe o número do item." }).int("Informe o número do item."),
-  destination: z.enum(["mercadoria", "despesa", "bonificacao"], { error: "Escolha o destino do item." }),
+  destination: z.enum(["mercadoria", "materia_prima", "despesa", "bonificacao"], { error: "Escolha o destino do item." }),
+  consumption_class: z.enum(["tributado", "st"], { error: "Escolha Tributado ou ST." }).nullish(),
   emporio_product_id: z.string().nullish(),
   presentation_id: z.string().nullish(),
 });

@@ -17,6 +17,7 @@ const schema = z.object({
   base_unit: z.string({ error: "Escolha a unidade-base." }).min(1, "Escolha a unidade-base."),
   content_qty: z.number({ error: "Informe o conteúdo como número." }).nullish(),
   content_unit: z.string({ error: "Escolha a unidade do conteúdo." }).nullish(),
+  is_supply: z.boolean({ error: "Informe se o produto é insumo." }).optional(),
   presentation: z
     .object({
       name: z.string({ error: "Informe o nome da embalagem." }).min(1, "Informe o nome da embalagem."),

@@ -1,7 +1,7 @@
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
-import { acharCompleta, viewDe, type NotaView } from "@/lib/actions/emporio-notas";
+import { acharCompleta, documentoDaNota, viewDe, type NotaView } from "@/lib/actions/emporio-notas";
 import { AbortarCompra, cancelarCompraNaTx } from "@/lib/actions/emporio-compras";
 import { acharContaDoEmporio, cancelarContaNaTx, RecusaDespesa } from "@/lib/actions/emporio-despesas";
 import { exigir } from "@/lib/emporio/papel";
@@ -159,6 +159,7 @@ export async function desfazerLancamentoDaNotaAction(
       if (conta) contas.set(c.id, conta);
     }
   }
+  const doc = documentoDaNota(nota);
   const hash = (await db.emporioReceivedInvoice.findFirst({ where: { id: nota.id }, select: { sha256: true } }))?.sha256;
 
   try {
@@ -189,6 +190,7 @@ export async function desfazerLancamentoDaNotaAction(
         where: { invoice_id: nota.id },
         data: {
           destination: null,
+          consumption_class: null,
           emporio_product_id: null,
           presentation_id: null,
           cost_center_id: null,
@@ -199,7 +201,7 @@ export async function desfazerLancamentoDaNotaAction(
         establishment_id: nota.establishment?.id,
         target_type: "nota",
         target_id: nota.id,
-        summary: `Corrigiu o lançamento da NF ${nota.number} de ${nota.supplier.name}: desfez o que ela gerou e voltou para pendente (chave ${formatarChave(nota.access_key)}${hash ? `, arquivo ${hash}` : ""}). Motivo: ${motivo}`,
+        summary: `Corrigiu o lançamento ${doc.do} ${doc.nome} de ${nota.supplier.name}: desfez o que ${doc.ele} gerou e voltou para pendente (chave ${formatarChave(nota.access_key)}${hash ? `, arquivo ${hash}` : ""}). Motivo: ${motivo}`,
       });
     });
   } catch (err) {

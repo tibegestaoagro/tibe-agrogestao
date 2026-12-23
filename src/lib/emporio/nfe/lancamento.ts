@@ -1,7 +1,7 @@
 /**
  * Meu Empório, Onda B2: o cálculo puro do lançamento da nota (§5.4), em centavos inteiros. Sem banco.
  */
-import type { Destino } from "@/lib/emporio/nfe/destino";
+import { ehMercadoriaPaga, type Destino } from "@/lib/emporio/nfe/destino";
 
 /** Os valores vêm em reais, como a view da nota os entrega. */
 export type ValoresDoItem = {
@@ -71,9 +71,9 @@ export function calcularLancamento(
   }
 
   // A compra desconta o frete do valor do item (valor - frete): menor que zero ali também é nota que não fecha.
-  const ruim = pagos.find((i) => i.valor_cent < 0 || (i.destino === "mercadoria" && i.valor_cent - i.frete_cent < 0));
+  const ruim = pagos.find((i) => i.valor_cent < 0 || (ehMercadoriaPaga(i.destino) && i.valor_cent - i.frete_cent < 0));
   const soma = (d: Destino) => base.filter((i) => i.destino === d).reduce((a, i) => a + i.valor_cent, 0);
-  const compra = soma("mercadoria");
+  const compra = base.filter((i) => ehMercadoriaPaga(i.destino)).reduce((a, i) => a + i.valor_cent, 0);
   const despesa = soma("despesa");
   return {
     itens: base.map(({ item_number, destino, valor_cent, frete_cent }) => ({ item_number, destino, valor_cent, frete_cent })),
