@@ -92,6 +92,9 @@ export function RelatorioTurnoCupom({ d }: { d: RelatorioTurno }) {
       <Linha r="Devoluções" v={reaisBr(d.devolucoes_dinheiro)} />
       <Linha r="Cancelamentos" v={reaisBr(d.cancelamentos_dinheiro)} />
       <Linha r="Despesas" v={reaisBr(d.despesas_dinheiro)} />
+      <Linha r="Compras" v={reaisBr(d.compras_dinheiro)} />
+      <Linha r="Estornos" v={reaisBr(d.estornos_dinheiro)} />
+      {d.outros_dinheiro !== 0 && <Linha r="Outros" v={reaisBr(d.outros_dinheiro)} />}
       {fechado && d.esperado !== null && d.contado !== null && (
         <>
           <hr />

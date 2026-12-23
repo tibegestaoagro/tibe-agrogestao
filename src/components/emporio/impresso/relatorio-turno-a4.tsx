@@ -136,6 +136,9 @@ export function RelatorioTurnoA4({ d }: { d: RelatorioTurno }) {
         <Par r="Devoluções" v={reaisBr(d.devolucoes_dinheiro)} />
         <Par r="Cancelamentos" v={reaisBr(d.cancelamentos_dinheiro)} />
         <Par r="Despesas" v={reaisBr(d.despesas_dinheiro)} />
+        <Par r="Compras" v={reaisBr(d.compras_dinheiro)} />
+        <Par r="Estornos" v={reaisBr(d.estornos_dinheiro)} />
+        {d.outros_dinheiro !== 0 && <Par r="Outros" v={reaisBr(d.outros_dinheiro)} />}
       </section>
 
       {fechado && d.esperado !== null && d.contado !== null && (

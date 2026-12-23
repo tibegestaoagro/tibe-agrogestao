@@ -1,3 +1,4 @@
+import type { CashMovementOrigin } from "@/generated/prisma/enums";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
@@ -43,6 +44,12 @@ export type RelatorioTurno = {
   devolucoes_dinheiro: number;
   cancelamentos_dinheiro: number;
   despesas_dinheiro: number;
+  /** Q566 (aditivo): compras pagas da gaveta. */
+  compras_dinheiro: number;
+  /** Q566 (aditivo): estornos de baixa na gaveta, entrada menos saída (pode ser negativo). */
+  estornos_dinheiro: number;
+  /** Q566 (aditivo): entrada menos saída de tudo que mexeu na gaveta e não tem linha própria no papel. */
+  outros_dinheiro: number;
   esperado: number | null;
   contado: number | null;
   diferenca: number | null;
@@ -52,6 +59,26 @@ export type RelatorioTurno = {
   malote_confirmado: boolean | null;
   troco_que_ficou: number | null;
   largura_bobina: 80 | 58;
+};
+
+/**
+ * Q566: o sentido em que cada origem já tem linha no papel; o resto vai para Outros. É uma lista, e nunca a
+ * diferença para o esperado, que esconderia um movimento esquecido. Venda, sangria, reforço (troco inicial),
+ * malote (destino) e conferência (ajustes) saem de outros registros. A transferência é decidida passagem a passagem.
+ */
+const COM_LINHA: Partial<Record<CashMovementOrigin, "entrada" | "saida" | "ambas">> = {
+  venda: "entrada",
+  recebimento_fiado: "entrada",
+  lancamento_direto: "entrada",
+  devolucao: "saida",
+  cancelamento_venda: "saida",
+  pagamento_despesa: "saida",
+  pagamento_compra: "saida",
+  estorno_baixa: "ambas",
+  sangria: "saida",
+  reforco: "entrada",
+  malote: "saida",
+  conferencia: "ambas",
 };
 
 const centavos = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
@@ -110,13 +137,16 @@ export async function lerRelatorioDoTurnoAction(
 
   const movs = await db.cashMovement.groupBy({
     by: ["origin", "direction", "cash_register_id"],
-    where: { cash_session_id: t.id, origin: { in: ["recebimento_fiado", "lancamento_direto", "devolucao", "cancelamento_venda", "pagamento_despesa"] } },
+    where: { cash_session_id: t.id },
     _sum: { amount: true },
   });
   const soma = (origin: string, direction: "entrada" | "saida", gaveta: boolean) =>
     movs
       .filter((m) => m.origin === origin && m.direction === direction && (m.cash_register_id !== null) === gaveta)
       .reduce((s, m) => s + centavos(decToNum(m._sum.amount) ?? 0), 0);
+  let outrosCent = movs
+    .filter((m) => m.cash_register_id !== null && m.origin !== "transferencia" && COM_LINHA[m.origin] !== "ambas" && COM_LINHA[m.origin] !== m.direction)
+    .reduce((s, m) => s + (m.direction === "entrada" ? 1 : -1) * centavos(decToNum(m._sum.amount) ?? 0), 0);
 
   // Só as contagens livres: a de abertura já entrou no troco inicial e a de
   // encerramento é gravada depois do esperado ser calculado.
@@ -144,7 +174,7 @@ export async function lerRelatorioDoTurnoAction(
 
   // C181: o dinheiro que passou de uma gaveta para outra neste turno, com a outra gaveta (a conta do encerramento fecha).
   const passagens = await db.cashMovement.findMany({
-    where: { cash_session_id: t.id, origin: "transferencia", cash_register_id: { not: null }, cash_transfer_id: { not: null } },
+    where: { cash_session_id: t.id, origin: "transferencia", cash_register_id: { not: null } },
     select: { direction: true, amount: true, occurred_at: true, cash_transfer_id: true },
     orderBy: { occurred_at: "asc" },
   });
@@ -152,8 +182,8 @@ export async function lerRelatorioDoTurnoAction(
   const gavetas_recebidas: { em: string; valor: number; gaveta: string }[] = [];
   if (passagens.length > 0) {
     const transferencias = await db.cashTransfer.findMany({
-      // Só passagem entre gavetas (as duas pontas são gaveta): a antiga, gaveta para gerência, fica de fora.
-      where: { id: { in: passagens.map((p) => p.cash_transfer_id as string) }, from_cash_register_id: { not: null }, to_cash_register_id: { not: null } },
+      // Só passagem entre gavetas (as duas pontas são gaveta) tem linha: a antiga, gaveta para gerência, vai para Outros.
+      where: { id: { in: passagens.flatMap((p) => (p.cash_transfer_id ? [p.cash_transfer_id] : [])) }, from_cash_register_id: { not: null }, to_cash_register_id: { not: null } },
       select: { id: true, from_cash_register_id: true, from_establishment_id: true, to_cash_register_id: true, to_establishment_id: true },
     });
     const caixaIds = [...new Set(transferencias.flatMap((x) => [x.from_cash_register_id, x.to_cash_register_id]).filter((x): x is string => !!x))];
@@ -163,7 +193,10 @@ export async function lerRelatorioDoTurnoAction(
     const nomeDaGaveta = (caixaId: string | null, lojaId: string | null) => `Caixa ${caixas.get(caixaId ?? "") ?? "?"} da ${lojas.get(lojaId ?? "") ?? "loja"}`;
     for (const p of passagens) {
       const x = transferencias.find((y) => y.id === p.cash_transfer_id);
-      if (!x) continue;
+      if (!x) {
+        outrosCent += (p.direction === "entrada" ? 1 : -1) * centavos(decToNum(p.amount) ?? 0);
+        continue;
+      }
       const enviada = p.direction === "saida";
       const linha = {
         em: p.occurred_at.toISOString(),
@@ -213,6 +246,9 @@ export async function lerRelatorioDoTurnoAction(
     devolucoes_dinheiro: soma("devolucao", "saida", true) / 100,
     cancelamentos_dinheiro: soma("cancelamento_venda", "saida", true) / 100,
     despesas_dinheiro: soma("pagamento_despesa", "saida", true) / 100,
+    compras_dinheiro: soma("pagamento_compra", "saida", true) / 100,
+    estornos_dinheiro: (soma("estorno_baixa", "entrada", true) - soma("estorno_baixa", "saida", true)) / 100,
+    outros_dinheiro: outrosCent / 100,
     esperado: t.closing_expected,
     contado,
     diferenca: contagem ? (decToNum(contagem.difference as never) ?? 0) : null,
