@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import type { PagamentoView } from "@/lib/actions/emporio-despesas";
 import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
@@ -28,6 +29,7 @@ export function PagosLista({
   diretos = [],
   podeEstornarDireto = false,
   podeEstornar = podeEstornarDireto,
+  filtro,
   caminho,
   preservar = {},
   quem = "",
@@ -54,6 +56,8 @@ export function PagosLista({
   podeEstornarDireto?: boolean;
   /** Q550: quem tem o papel dinheiro vê o link para estornar cada conta paga; o estorno acontece no lançamento. */
   podeEstornar?: boolean;
+  /** O filtro de período, abaixo do título, quando a tela tem outras seções (a ficha do fornecedor). */
+  filtro?: ReactNode;
   /** `false` esconde a busca por quem recebeu (a ficha do fornecedor já fixa o fornecedor) e mostra o total sempre. */
   comBusca?: boolean;
   titulo?: string;
@@ -84,6 +88,7 @@ export function PagosLista({
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold text-texto">{titulo}</h2>
+      {filtro}
       <p className="text-sm text-texto-secundario">{periodo}</p>
       {comBusca && (
         <form method="get" action={caminho} className="grid gap-3 sm:max-w-xl sm:grid-cols-[1fr_auto_auto] sm:items-end">
@@ -184,13 +189,16 @@ export function PagosLista({
                     <span className="block text-xs font-normal text-texto-secundario">Motivo: {p.reason}</span>
                   )}
                   {estornar && (
-                    <Link
-                      href={enderecoDoLancamento(p.entry_id)}
-                      aria-label={`${estornar} o pagamento de ${p.name}`}
-                      className="flex min-h-11 w-fit items-center text-sm font-normal text-texto-marca underline sm:min-h-9"
-                    >
-                      {estornar}
-                    </Link>
+                    // O bloco é do span: no computador a célula deixa todo link em linha, colado no nome.
+                    <span className="block">
+                      <Link
+                        href={enderecoDoLancamento(p.entry_id)}
+                        aria-label={`${estornar} o pagamento de ${p.name}`}
+                        className="inline-flex min-h-11 items-center text-sm font-normal text-texto-marca underline sm:min-h-7"
+                      >
+                        {estornar}
+                      </Link>
+                    </span>
                   )}
                 </TableCell>
                 <TableCell>

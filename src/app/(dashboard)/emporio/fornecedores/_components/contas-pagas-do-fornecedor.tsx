@@ -48,9 +48,10 @@ export async function ContasPagasDoFornecedor({
     periodo.ate,
   );
 
+  const filtro = <PeriodoFiltro caminho={caminho} de={periodo.de} ate={periodo.ate} idBase="ficha-contas-pagas" />;
+
   return (
     <section className="space-y-3" aria-label="Contas pagas">
-      <PeriodoFiltro caminho={caminho} de={periodo.de} ate={periodo.ate} idBase="ficha-contas-pagas" />
       {res.ok ? (
         <PagosLista
           titulo="Contas pagas"
@@ -59,10 +60,14 @@ export async function ContasPagasDoFornecedor({
           caminho={caminho}
           comBusca={false}
           podeEstornar={podeEstornar}
+          filtro={filtro}
           totalFiltrado={res.data.paid_filtered_total}
         />
       ) : (
-        <EmptyState titulo="Não foi possível ler as contas pagas">{res.message}</EmptyState>
+        <>
+          {filtro}
+          <EmptyState titulo="Não foi possível ler as contas pagas">{res.message}</EmptyState>
+        </>
       )}
       <Link href={verNoAPagar} className="inline-flex min-h-11 items-center text-sm text-texto-marca hover:underline sm:min-h-9">
         Ver no A pagar

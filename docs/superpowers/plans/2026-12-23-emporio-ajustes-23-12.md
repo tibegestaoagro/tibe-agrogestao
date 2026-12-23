@@ -12,14 +12,17 @@ Neon pedem um ok novo na conversa, cada um.
 
 | tarefa | o que é | estado em 23/12 |
 |---|---|---|
-| T1 | A pagar: período, imprimir marcadas, loja inteira | commit `2fd6fba4`, suíte `m252`; falta o navegador |
-| T2 | ficha do fornecedor | commit `aa702ff6`, suíte `m253`; falta o navegador |
-| T10 | Vendas por período | agente em construção, na árvore sem commit; suíte `m254` |
-| T11 | busca por fornecedor no A pagar | agente em construção, na árvore sem commit; estende a `m252` |
-| T3 a T9 | segunda parte | **não começar sem o ok do usuário ao desenho** (perguntado, sem resposta) |
+| T1 | A pagar: período, imprimir marcadas, loja inteira | commit `2fd6fba4`; `m252` e navegador verdes |
+| T2 | ficha do fornecedor | commit `aa702ff6`; `m253` e navegador verdes |
+| T10 | Vendas por período | commit `a3f45041`; `m254` e navegador verdes |
+| T11 | busca por fornecedor no A pagar | commit `52547b19`; `m252` e navegador verdes |
+| T9 | Estornar visível | commit `4f2a5d4b`; navegador verde |
+| T4, T5 | leitor do CT-e; servidor do Corrigir lançamento | commit `835c3860`; `m256` e `m257` verdes; sem tela ainda |
+| T3 | banco e servidor do lançamento | desenho aprovado em 23/12; **a migração no banco local ainda não foi aplicada** |
+| T6, T7, T8 | telas das notas e CT-e no Importar | esperam a T3 |
 
-Conferido sobre T1 e T2 juntas: `tsc`, `lint`, `check`, `m252`, `m253`, `m244`, `test:isolation` e
-`textos-defasados` verdes. Nada da Onda 1 foi aberto no navegador ainda.
+Navegador, em 23/12: roteiros `emporio-contas-por-loja`, `emporio-fornecedor-ficha` e `emporio-vendas-periodo` com
+0 falhas. Se toda página entrar em laço de recarga, é o cache do `next dev`: `npm run dev:parar` e religar.
 
 ## Fechar a Onda 1 (não mexe no banco)
 
