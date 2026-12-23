@@ -204,6 +204,9 @@ async function main() {
     console.log("\n5. o brinde como Bonificação");
     await pagouCem("bonificação", () => lancar(n4, [compra(1, "mercadoria", pPago), compra(2, "bonificacao", pBrinde)], { payment: vista }), true);
     const entrou = await P.stockMovement.findMany({ where: { tenant_id: t.id, canceled_at: null }, select: { quantity: true } });
+    const daCompra = await P.emporioPurchaseItem.findMany({ where: { tenant_id: t.id, purchase: { canceled_at: null } }, select: { emporio_product_id: true, item_total: true } });
+    const total = (p: string) => daCompra.filter((i: Dado) => i.emporio_product_id === p).map((i: Dado) => Number(i.item_total));
+    check("o pago custa R$ 100,00 e o brinde, zero", j([total(pPago), total(pBrinde)]) === j([[100], [0]]), j(daCompra));
     check("os dois itens entraram no estoque", entrou.length === 2 && entrou.every((m: Dado) => Number(m.quantity) === 1), j(entrou));
 
     console.log("\n6. nota só com brindes, à vista");
@@ -250,6 +253,21 @@ async function main() {
       j(sug(4)),
     );
     check("uso e consumo fora do total continua sugerido", sug(5).destination === "despesa" && sug(5).consumption_class === "tributado", j(sug(5)));
+    // O mesmo código no item pago e no brinde: o vínculo fica com o pago, mesmo com um CFOP que não diz o destino.
+    const FORA_DA_TABELA = { cfop: "5949" };
+    const repetido = await importar([{ codigo: "REPETE", valor: 10000, ...FORA_DA_TABELA }, { codigo: "REPETE", valor: 3000, indTot: "0", ...FORA_DA_TABELA }]);
+    const lancado = await lancar(repetido, [compra(1, "materia_prima", pPago), compra(2, "bonificacao", pPago)], { payment: vista });
+    check("código repetido, pago e brinde: lança", lancado.ok === true, j(lancado));
+    const soBrinde = await importar([{ codigo: "PAGA", valor: 10000 }, { codigo: "SOBRINDE", valor: 3000, indTot: "0", ...FORA_DA_TABELA }]);
+    const lancado2 = await lancar(soBrinde, [compra(1, "mercadoria", pPago), compra(2, "bonificacao", pBrinde)], { payment: vista });
+    check("código só do brinde: lança", lancado2.ok === true, j(lancado2));
+    const seguinte = await importar([{ codigo: "REPETE", valor: 10000, ...FORA_DA_TABELA }, { codigo: "SOBRINDE", valor: 3000, ...FORA_DA_TABELA }]);
+    check(
+      "na nota seguinte o item pago não vem como Bonificação",
+      seguinte.items[0].suggestion.destination === "materia_prima" && seguinte.items[1].suggestion.destination === "mercadoria",
+      j(seguinte.items.map((i: Dado) => i.suggestion)),
+    );
+
     const n7c = await importar([{ codigo: "SEM1", cfop: "1102", valor: 10000 }, { codigo: "SEM2", cfop: "1102", valor: 3000, indTot: "0" }]);
     check(
       "CFOP: dentro do total mercadoria, fora bonificação",

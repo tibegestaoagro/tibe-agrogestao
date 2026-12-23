@@ -394,8 +394,8 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
       else {
         s.destination = link.destination;
         // Brinde é desta nota, e não do código: lembrado de outra, o item pago entraria a custo zero e sem conta a pagar.
-        if (!item.destination && peloCfop && entraNaCompra(link.destination)) {
-          if (peloCfop.destino === "bonificacao") s.destination = "bonificacao";
+        if (!item.destination && entraNaCompra(link.destination)) {
+          if (peloCfop?.destino === "bonificacao") s.destination = "bonificacao";
           else if (link.destination === "bonificacao") s.destination = vinculo?.emporio_product?.is_supply ? "materia_prima" : "mercadoria";
         }
         if (link.destination === "despesa") {
@@ -1285,7 +1285,8 @@ export async function lancarNotaAction(
           (m) => m.emporio_product_id,
         ),
       );
-      for (const item of nota.items) {
+      // O brinde vai antes: com o mesmo código no item pago, o vínculo do fornecedor fica com a escolha do pago.
+      for (const item of [...nota.items].sort((a, b) => Number(a.in_total) - Number(b.in_total))) {
         const e = escolhidos.get(item.item_number)!;
         const despesa = e.destination === "despesa";
         const dados = {
