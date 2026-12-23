@@ -148,4 +148,4 @@ dinheiro: ela não se cancela por aqui."). `PURCHASE_HAS_PAYMENT` fica para o pa
 ### T5: fechamento
 
 - [x] Juiz independente (`prova-juiz`, sonnet) com o desenho e o range; corrigir o que ele achar.
-- [ ] Push da branch, CI verde, handoff. Pedir ao usuário a autorização de merge e push na `main`.
+- [x] Push da branch, CI verde, handoff. Pedir ao usuário a autorização de merge e push na `main`.
