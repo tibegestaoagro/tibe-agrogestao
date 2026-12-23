@@ -186,16 +186,7 @@ export async function desfazerLancamentoDaNotaAction(
       });
       if (r.count === 0) return recusar(NAO_LANCADA());
       await tx.emporioReceivedInvoiceEntry.deleteMany({ where: { invoice_id: nota.id } });
-      await tx.emporioReceivedInvoiceItem.updateMany({
-        where: { invoice_id: nota.id },
-        data: {
-          destination: null,
-          consumption_class: null,
-          emporio_product_id: null,
-          presentation_id: null,
-          cost_center_id: null,
-        },
-      });
+      // Os itens guardam as escolhas de propósito: é delas que o painel de lançar parte (`sugerirItens`).
       await registrarNoHistorico(tx, ator, {
         action: "nota.voltar_pendente",
         establishment_id: nota.establishment?.id,

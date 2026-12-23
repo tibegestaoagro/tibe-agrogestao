@@ -438,11 +438,10 @@ confere("o painel reabre com o vinculo valendo (produto e embalagem do item 1)",
 fechar_painel()
 
 # --- 7 ---------------------------------------------------------------------------------
-passo("7. Nota 5004: codigo de barras com CFOP 5949 (sem destino): a linha 'Achado pelo codigo de barras' so aparece com o destino escolhido")
+passo("7. Nota 5004: codigo de barras com CFOP 5949: o produto achado ja traz o destino")
 ir("/emporio/compras/notas/" + ID4)
 confere("o painel Lancar abre na 5004", abrir_lancar(), "")
-confere("sem destino pelo CFOP (5949), o item 1 pede o destino", gatilho_texto("Destino do item 1") != "Mercadoria para revenda" and "Achado pelo código de barras." not in painel(), [gatilho_texto("Destino do item 1"), painel()[:600]])
-confere("escolhe Mercadoria para revenda no item 1", escolher_na_lista("Destino do item 1", "Mercadoria para revenda") is True, "")
+confere("o item 1 ja vem como Mercadoria para revenda", gatilho_texto("Destino do item 1") == "Mercadoria para revenda", [gatilho_texto("Destino do item 1"), painel()[:600]])
 confere("o produto do item 1 ja e o Selo NB2 (achado pelo codigo)", bool(esperar(lambda: produto_do_item(1) == "Selo NB2", 20)), produto_do_item(1))
 confere("a linha diz 'Achado pelo codigo de barras.'", "Achado pelo código de barras." in painel(), painel()[:900])
 confere("trocar o produto tira a linha (o produto ja nao e o do codigo)", escolher_produto(1, "Parafuso NB2") is True and "Achado pelo código de barras." not in painel(), painel()[:900])

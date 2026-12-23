@@ -175,12 +175,13 @@ async function main() {
       );
       check(`${nome}: nada mudou`, antes === (await retrato(nota.id)));
     };
+    // Os itens guardam a escolha (é o que volta preenchido); todo o resto do lançamento sai.
     const pendenteELimpa = async (nota: Dado) => {
       const n = await P.emporioReceivedInvoice.findFirst({ where: { id: nota.id }, include: { items: true, entries: true } });
       return (
         n.status === "pendente" && n.purchase_id === null && n.establishment_id === null && n.launched_at === null && n.launched_by_id === null &&
         n.entries.length === 0 &&
-        n.items.every((i: Dado) => i.destination === null && i.emporio_product_id === null && i.cost_center_id === null)
+        n.items.every((i: Dado) => i.destination !== null)
       );
     };
     const contasDe = async (ids: string[]) => P.financialEntry.findMany({ where: { id: { in: ids } } });
@@ -195,7 +196,7 @@ async function main() {
     check("a nota ficou pendente e limpa", await pendenteELimpa(n1));
     const c1 = await contasDe(ids1);
     check("as três contas canceladas e arquivadas com o motivo", c1.length === 3 && c1.every((c: Dado) => c.status === "cancelled" && !!c.emporio_archived_at && c.notes?.includes("centro errado")), j(c1.map((c: Dado) => [c.status, c.notes])));
-    check("o vínculo ficou: a sugestão volta preenchida", r1.data?.items?.[0]?.suggestion?.source === "vinculo" && r1.data.items[0].suggestion.cost_center_id === centro, j(r1.data?.items?.[0]?.suggestion));
+    check("a sugestão volta preenchida com a escolha do item", r1.data?.items?.[0]?.suggestion?.source === "correcao" && r1.data.items[0].suggestion.cost_center_id === centro, j(r1.data?.items?.[0]?.suggestion));
     const h1 = await P.emporioAuditLog.findFirst({ where: { action: "nota.voltar_pendente", target_id: n1.id } });
     check("o Histórico da nota guarda o motivo", !!h1 && h1.summary.includes("Motivo: centro errado"), h1?.summary);
     check("e os passos registram os deles", (await P.emporioAuditLog.count({ where: { tenant_id: t.id, action: "despesa.cancelar", target_id: { in: ids1 } } })) === 3);
@@ -211,6 +212,19 @@ async function main() {
     const compra2 = await P.emporioPurchase.findFirst({ where: { id: n2.launch.purchase.id } });
     check("a compra (com o frete) foi cancelada com o motivo", !!compra2.canceled_at && compra2.canceled_reason === "lançada errada" && Number(compra2.freight) === 5);
     check("a conta da compra foi cancelada", (await contasDe(n2.launch.entries.map((e: Dado) => e.id))).every((c: Dado) => c.status === "cancelled"));
+
+    // 2b ------------------------------------------------------------------------------------------------------
+    console.log("\n2b. o mesmo código pago e de brinde na mesma nota: corrigir devolve cada item como estava");
+    const nb = await lancar(
+      await importar([{ codigo: "C-DUPLO", cfop: "5101", valor: 10000 }, { codigo: "C-DUPLO", cfop: "5910", valor: 1000 }]),
+      { items: its([1, "mercadoria", pA], [2, "bonificacao", pA]), payment: prazo(["2027-03-10", 100]) },
+    );
+    const rb = await desfazer(nb);
+    const destinosDe = (d: Dado) => (d?.items ?? []).map((i: Dado) => i.suggestion?.destination);
+    check("volta mercadoria e bonificação, e não duas bonificações", j(destinosDe(rb.data)) === j(["mercadoria", "bonificacao"]), j(destinosDe(rb.data)));
+    check("com o produto de cada um", rb.data?.items?.every((i: Dado) => i.suggestion?.emporio_product_id === pA), j(rb.data?.items?.map((i: Dado) => i.suggestion)));
+    const seguinte = await importar([{ codigo: "C-DUPLO", cfop: "5101", valor: 5000 }, { codigo: "C-DUPLO", cfop: "5910", valor: 500 }]);
+    check("a nota seguinte também: o item pago não herda o brinde", j(destinosDe(seguinte)) === j(["mercadoria", "bonificacao"]), j(destinosDe(seguinte)));
 
     // 3 -------------------------------------------------------------------------------------------------------
     console.log("\n3. nota mista: desfaz e lança de novo");

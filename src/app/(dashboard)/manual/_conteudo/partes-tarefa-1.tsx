@@ -732,7 +732,7 @@ export function ParteDeNotasRecebidas() {
           },
           {
             quando: "“Para voltar esta nota, cancele antes a compra e arquive as contas que ela gerou”",
-            fazer: "Use o botão Corrigir lançamento, que faz tudo de uma vez.",
+            fazer: "A frase aparece para quem não pode cancelar a compra ou as contas. Peça ao Dono ou ao Gerente geral, que têm o botão Corrigir lançamento.",
           },
         ]}
       />

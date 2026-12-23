@@ -285,7 +285,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
               </TableBody>
             </Table>
           )}
-          {!n.launch.can_reopen && (
+          {!n.launch.can_reopen && !podeCorrigir && (
             <p className="text-sm text-texto-secundario">
               Para voltar esta nota, cancele antes a compra e arquive as contas que ela gerou.
             </p>

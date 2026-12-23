@@ -75,7 +75,8 @@ export type SugestaoDoItem = {
   emporio_product_id: string | null;
   presentation_id: string | null;
   cost_center_id: string | null;
-  source: "vinculo" | "ean" | "cfop" | null;
+  /** `correcao`: a escolha que o próprio item tinha antes do Corrigir lançamento */
+  source: "correcao" | "vinculo" | "ean" | "cfop" | null;
   warning: string | null;
 };
 
@@ -327,19 +328,35 @@ function viewCompleta(
 
 const CODIGO_DE_BARRAS = /^\d{8,14}$/;
 
-/** Sugestão de cada item da nota pendente: o vínculo do fornecedor, depois o código de barras, depois o CFOP (§5.4, Q543). */
+/**
+ * Sugestão de cada item da nota pendente: a escolha que ele tinha antes de corrigir (Q548), o vínculo do fornecedor, o
+ * código de barras e o CFOP (§5.4, Q543), nesta ordem.
+ */
 async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise<Map<number, SugestaoDoItem>> {
   const links = await db.emporioSupplierItemLink.findMany({
     where: { supplier_id: nota.supplier_id, supplier_code: { in: nota.items.map((i) => i.supplier_code) } },
     include: {
-      emporio_product: { select: { archived_at: true } },
+      emporio_product: { select: { archived_at: true, is_supply: true } },
       presentation: { select: { archived_at: true } },
     },
   });
   const porCodigo = new Map(links.map((l) => [l.supplier_code, l]));
 
+  // O item da nota corrigida ainda guarda a escolha dele: o vínculo é por código, e dois itens podem dividir um código.
+  const corrigidos = nota.items.filter((i) => i.destination);
+  const idsDosCorrigidos = (campo: "emporio_product_id" | "presentation_id") =>
+    corrigidos.map((i) => i[campo]).filter((v): v is string => !!v);
+  const arquivados = new Set(
+    corrigidos.length === 0
+      ? []
+      : [
+          ...(await db.emporioProduct.findMany({ where: { id: { in: idsDosCorrigidos("emporio_product_id") }, archived_at: { not: null } }, select: { id: true } })),
+          ...(await db.productPresentation.findMany({ where: { id: { in: idsDosCorrigidos("presentation_id") }, archived_at: { not: null } }, select: { id: true } })),
+        ].map((x) => x.id),
+  );
+
   // Centro do vínculo que não serve mais para despesa (inativo, de outro tipo ou com subcentros) não vem pré-selecionado.
-  const idsDeCentro = [...new Set(links.map((l) => l.cost_center_id).filter((v): v is string => !!v))];
+  const idsDeCentro = [...new Set([...links, ...corrigidos].map((l) => l.cost_center_id).filter((v): v is string => !!v))];
   const centrosBons = new Set<string>();
   if (idsDeCentro.length) {
     const centros = await db.emporioCostCenter.findMany({
@@ -366,12 +383,20 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
       emporio_product_id: null, presentation_id: null, cost_center_id: null, source: null, warning: null,
     };
     const peloCfop = sugestaoPeloCfop(item.cfop);
-    const link = porCodigo.get(item.supplier_code);
+    const vinculo = porCodigo.get(item.supplier_code);
+    const link = item.destination ? item : vinculo;
     if (link) {
-      const arquivado = !!link.emporio_product?.archived_at || !!link.presentation?.archived_at;
+      const arquivado = item.destination
+        ? arquivados.has(item.emporio_product_id ?? "") || arquivados.has(item.presentation_id ?? "")
+        : !!vinculo?.emporio_product?.archived_at || !!vinculo?.presentation?.archived_at;
       if (arquivado) s.warning = AVISO_ARQUIVADO;
       else {
         s.destination = link.destination;
+        // Brinde é desta nota, e não do código: lembrado de outra, o item pago entraria a custo zero e sem conta a pagar.
+        if (!item.destination && peloCfop && entraNaCompra(link.destination)) {
+          if (peloCfop.destino === "bonificacao") s.destination = "bonificacao";
+          else if (link.destination === "bonificacao") s.destination = vinculo?.emporio_product?.is_supply ? "materia_prima" : "mercadoria";
+        }
         if (link.destination === "despesa") {
           if (link.consumption_class === null) {
             // Vínculo de antes da classificação: ela vem do CFOP, se ele disser despesa.
@@ -387,7 +412,7 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
         s.presentation_id = link.presentation_id;
         if (link.cost_center_id && centrosBons.has(link.cost_center_id)) s.cost_center_id = link.cost_center_id;
         else if (link.cost_center_id) s.warning = AVISO_CENTRO_INVALIDO;
-        s.source = "vinculo";
+        s.source = item.destination ? "correcao" : "vinculo";
       }
     }
     if (!s.source && item.ean && CODIGO_DE_BARRAS.test(item.ean)) {

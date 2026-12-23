@@ -383,7 +383,7 @@ async function main() {
     const d = (await desfazerLancamentoDaNotaAction(db, ator, mista.id, { reason: "teste" })) as Dado;
     check("desfez", d.ok === true && d.data.status === "pendente", j(d));
     const limpos = await P.emporioReceivedInvoiceItem.findMany({ where: { invoice_id: mista.id } });
-    check("os itens perdem destino e classe", limpos.every((i: Dado) => i.destination === null && i.consumption_class === null), j(limpos.map((i: Dado) => i.consumption_class)));
+    check("os itens guardam o destino, para voltar preenchidos (Q548)", limpos.every((i: Dado) => i.destination !== null), j(limpos.map((i: Dado) => i.consumption_class)));
     const trazidas = (d.data?.items ?? []).map((i: Dado) => `${i.suggestion?.destination}:${i.suggestion?.consumption_class}:${i.suggestion?.asks_consumption_class}`).join(" ");
     // X5 e X6 têm o mesmo produto: o vínculo é por código do fornecedor, então cada um volta com o seu destino.
     check(

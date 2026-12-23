@@ -75,6 +75,7 @@ const ITENS_SEM_RECOLHER = 4;
 const CLASSES: ClasseDeConsumo[] = ["tributado", "st"];
 const ALVO = "min-h-11 sm:min-h-0";
 const ORIGEM_DA_SUGESTAO: Record<string, string> = {
+  correcao: "Como estava antes da correção.",
   vinculo: "Ligado como na última nota deste fornecedor.",
   ean: "Achado pelo código de barras.",
   cfop: "Destino sugerido pelo CFOP da nota.",
