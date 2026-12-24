@@ -524,7 +524,7 @@ async function main() {
     // ------------------------------------------------------------------ 11
     console.log("\n11. Content-Length");
     const rGrande = await chamar(tk.dono, R.lista, "POST", "emporio/received-invoices", { file_name: "x.xml", content: "x" }, undefined, { "content-length": "2000001" });
-    check("2.000.001 bytes: 422 FILE_TOO_LARGE em file, sem ler o corpo", erroDe(rGrande, 422, "FILE_TOO_LARGE", "file") && rGrande.corpo.error.message === "O arquivo passa de 1 MB. Uma NF-e tem bem menos que isso.", j(rGrande.corpo));
+    check("2.000.001 bytes: 422 FILE_TOO_LARGE em file, sem ler o corpo", erroDe(rGrande, 422, "FILE_TOO_LARGE", "file") && rGrande.corpo.error.message === "O arquivo passa de 1 MB. Uma nota tem bem menos que isso.", j(rGrande.corpo));
     // Corpo em fluxo, sem content-length: o teto vale contado enquanto lê.
     {
       const { withBearer } = await import("./_escopo-de-requisicao");

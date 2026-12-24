@@ -34,7 +34,7 @@ const DEST = cnpjDeTeste("55667770");
 const PRESTADOR = cnpjDeTeste("22334470");
 const FRASE_CTE = "No CT-e o destino é sempre Prestação de serviço de transporte.";
 const FRASE_NFSE = "Na NFS-e o destino é sempre Prestação de serviço.";
-const FRASE_BIPAR = "Esta é a chave de uma nota de serviço (NFS-e). Importe o XML dela em Importar nota.";
+const FRASE_BIPAR = "Esta é a chave de uma nota de serviço (NFS-e). Importe o XML dela em Importar XML.";
 const tenantIds: string[] = [];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

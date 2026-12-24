@@ -206,10 +206,12 @@ ele que o vínculo do fornecedor lembra o centro de custo na próxima), descriç
 `total_discount` = `vServ - vLiq` (descontos e retenções juntos);
 `total_invoice` = `vLiq`; o item leva `valor` = `vServ` e `desconto` =
 `vServ - vLiq`. `vLiq` maior que `vServ`, ou menor ou igual a zero, recusa.
-Quando houver retenção, o `additional_info` diz: "Retenções de imposto: R$ X. O
-Tibé lança o valor líquido a pagar ao prestador. A guia do imposto retido se
-lança à parte, em A pagar." Motivo: o que a empresa deve ao prestador é o
-líquido; o imposto retido é outra conta, com outro credor.
+Quando os dois valores diferem, o `additional_info` diz: "Descontos e retenções:
+R$ X. O Tibé lança o valor líquido a pagar ao prestador. Se houver imposto
+retido, a guia dele se lança à parte, em A pagar." Motivo: o que a empresa deve
+ao prestador é o líquido; o imposto retido é outra conta, com outro credor. (A
+frase original dizia "Retenções de imposto: R$ X" e foi corrigida na execução:
+a diferença pode ser só desconto.)
 
 **Q580. A rota escolhe o leitor pela raiz.** `pareceNfse(xml)` (raiz `NFSe` no
 namespace da NFS-e) manda para `importarNfseAction`, antes do teste do CT-e. O
@@ -218,7 +220,7 @@ repetida são os mesmos da NF-e e do CT-e.
 
 **Q581. Bipar e Nota digitada dizem o que fazer com uma chave de 50.** Em vez
 de "chave inválida", a mensagem é: "Esta é a chave de uma nota de serviço
-(NFS-e). Importe o XML dela em Importar nota." Nenhum dos dois passa a aceitar
+(NFS-e). Importe o XML dela em Importar XML." Nenhum dos dois passa a aceitar
 NFS-e.
 
 ### 4.5 Telas

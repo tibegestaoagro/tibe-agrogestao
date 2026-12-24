@@ -473,7 +473,7 @@ frase de `FILE_TOO_LARGE` para não falar só em NF-e.
     começa com "Quem tomou este serviço é";
   - com retenção (`servico: "1000.00"`, `liquido: "938.50"`):
     `totals.invoice` 938,50, `totals.discount` 61,50, e `additional_info`
-    contém "Retenções de imposto";
+    contém "Descontos e retenções";
   - **Foco 6:** descrição de 2.000 caracteres com quebra de linha: o item tem
     `description` sem quebra e com até 120; `additional_info` com até 5.000;
   - assinatura não oficial: sem o aceite recusa e registra

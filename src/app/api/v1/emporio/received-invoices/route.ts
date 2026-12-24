@@ -3,17 +3,19 @@ import { apiError, apiErroDeZod } from "@/lib/api";
 import { withApi } from "@/lib/route";
 import { importarNotaAction, listarNotasAction } from "@/lib/actions/emporio-notas";
 import { importarCteAction } from "@/lib/actions/emporio-notas-cte";
+import { importarNfseAction } from "@/lib/actions/emporio-notas-nfse";
 import { pareceCte } from "@/lib/emporio/nfe/ler-cte";
+import { pareceNfse } from "@/lib/emporio/nfe/ler-nfse";
 import { guardEmporio, paginaDaQuery, respostaDaAction, respostaPaginada } from "@/lib/emporio/rota";
 
 /**
  * GET  /api/v1/emporio/received-invoices  ?status=pendente|lancada|descartada &company_id= &supplier_id= &issued_from= &issued_to= (AAAA-MM-DD) &page= &per_page= &order=
- * POST /api/v1/emporio/received-invoices  { file_name, content, aceitar_assinatura_nao_oficial?, aceitar_sem_assinatura? }  importa o XML de uma NF-e ou de um CT-e recebido (texto no corpo).
- * A raiz do XML decide o leitor (Q549). No CT-e o `aceitar_sem_assinatura` não vale.
+ * POST /api/v1/emporio/received-invoices  { file_name, content, aceitar_assinatura_nao_oficial?, aceitar_sem_assinatura? }  importa o XML de uma NF-e, de um CT-e ou de uma NFS-e recebida (texto no corpo).
+ * A raiz do XML decide o leitor (Q549, Q580). No CT-e e na NFS-e o `aceitar_sem_assinatura` não vale.
  * Quem pode: Dono, Gerente geral e Financeiro (a permissão das notas).
  */
 
-/** O XML de uma NF-e tem bem menos de 1 MB; acima de 2 MB nem se lê o corpo. */
+/** O XML de uma nota tem bem menos de 1 MB; acima de 2 MB nem se lê o corpo. */
 const LIMITE_DO_CORPO = 2_000_000;
 
 const schema = z.object({
@@ -64,7 +66,7 @@ async function POSTHandler(request: Request) {
   const g = await guardEmporio("write");
   if ("error" in g) return g.error;
 
-  const grande = () => apiError("FILE_TOO_LARGE", "O arquivo passa de 1 MB. Uma NF-e tem bem menos que isso.", 422, "file");
+  const grande = () => apiError("FILE_TOO_LARGE", "O arquivo passa de 1 MB. Uma nota tem bem menos que isso.", 422, "file");
   const tamanho = Number(request.headers.get("content-length"));
   if (Number.isFinite(tamanho) && tamanho > LIMITE_DO_CORPO) return grande();
 
@@ -80,7 +82,8 @@ async function POSTHandler(request: Request) {
   const parsed = schema.safeParse(json);
   if (!parsed.success) return apiErroDeZod(parsed.error);
 
-  const importar = pareceCte(parsed.data.content) ? importarCteAction : importarNotaAction;
+  const { content } = parsed.data;
+  const importar = pareceNfse(content) ? importarNfseAction : pareceCte(content) ? importarCteAction : importarNotaAction;
   return respostaDaAction(await importar(g.db, g.user, parsed.data), 201);
 }
 

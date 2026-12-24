@@ -151,7 +151,7 @@ export function ufDaChave(codigo: string): string | null {
 }
 
 /** Q581: o Bipar e a Nota digitada não aceitam NFS-e, mas dizem por onde ela entra. */
-export const FRASE_CHAVE_DE_NFSE = "Esta é a chave de uma nota de serviço (NFS-e). Importe o XML dela em Importar nota.";
+export const FRASE_CHAVE_DE_NFSE = "Esta é a chave de uma nota de serviço (NFS-e). Importe o XML dela em Importar XML.";
 
 /** Lê e confere a chave colada ou digitada: dígito, modelo 55, emitente CNPJ ou CPF (produtor rural). */
 export function lerChaveDigitada(entrada: string): ActionResult<ChaveDigitada> {
