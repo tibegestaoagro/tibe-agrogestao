@@ -11,7 +11,9 @@ import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiGet, apiPost } from "@/lib/client-api";
 import { reaisBr } from "@/lib/numero-br";
-import type { RetratoDoFechamento } from "@/lib/actions/emporio-fechamentos";
+import type { LugarDoRetrato, RetratoDoFechamento } from "@/lib/actions/emporio-fechamentos";
+
+const ROTULO_DO_LUGAR: Record<LugarDoRetrato["kind"], string> = { conta: "Conta", gaveta: "Gaveta", gerencia: "Com a gerência" };
 
 // Ordem visual. `month` é o nome do campo na API: MES_NAO_TERMINOU e JA_FECHADO caem embaixo dele.
 const ORDEM = ["month"] as const;
@@ -123,13 +125,13 @@ export function FecharMesForm({
           <section className="space-y-2" aria-label="Resumo do mês">
             <h3 className="text-sm font-semibold text-texto">Resumo do mês</h3>
             {previa.summary.places.length === 0 ? (
-              <p className="text-sm text-texto-secundario">Nenhuma conta ou gaveta teve movimento nem saldo neste mês.</p>
+              <p className="text-sm text-texto-secundario">Nenhuma conta, gaveta ou gerência teve movimento nem saldo neste mês.</p>
             ) : (
               <ul className="space-y-2">
                 {previa.summary.places.map((l) => (
                   <li key={`${l.kind}-${l.id}`} className="rounded-md border border-borda px-3 py-2 text-sm">
                     <p className="font-medium text-texto">
-                      {l.kind === "conta" ? "Conta" : "Gaveta"}: {l.name}
+                      {ROTULO_DO_LUGAR[l.kind]}: {l.name}
                     </p>
                     <dl className="mt-1 grid grid-cols-2 gap-x-3 text-texto-secundario">
                       <dt>Saldo no início</dt>

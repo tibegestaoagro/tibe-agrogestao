@@ -25,7 +25,7 @@ const centavos = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
 const ABERTOS = ["recebido", "depositado", "reapresentado"] as const;
 
 export type LugarDoRetrato = {
-  kind: "conta" | "gaveta";
+  kind: "conta" | "gaveta" | "gerencia";
   id: string;
   name: string;
   opening_balance: number;
@@ -84,7 +84,7 @@ function lerMesDeFechar(month: unknown): ActionResult<MesCivil> {
   return ok(m);
 }
 
-/** C110: o resumo por conta e gaveta da empresa, e as pendências, calculados pelas leituras do extrato da 4a. */
+/** C110 e Q587: o resumo por conta, gaveta e gerência da empresa, nessa ordem, e as pendências, calculados pelas leituras do extrato da 4a. */
 async function montarRetrato(
   db: TenantPrismaClient,
   ator: Ator,
@@ -139,12 +139,15 @@ async function montarRetrato(
       });
     }
   }
-  for (const loja of lojas) {
-    const r = await lerExtratoAction(db, ator, { lugar: { kind: "gaveta", id: loja.id }, de, ate, company_id: empresa.id });
-    if (!r.ok) return r;
-    if (r.data.opening_balance === 0 && r.data.closing_balance === 0 && r.data.lines.length === 0) continue;
-    const { entrada, saida } = somar(r.data.lines);
-    places.push({ kind: "gaveta", id: loja.id, name: loja.name, opening_balance: r.data.opening_balance, inflow: entrada, outflow: saida, closing_balance: r.data.closing_balance });
+  // Todas as gavetas antes de todas as gerências (Q587).
+  for (const kind of ["gaveta", "gerencia"] as const) {
+    for (const loja of lojas) {
+      const r = await lerExtratoAction(db, ator, { lugar: { kind, id: loja.id }, de, ate, company_id: empresa.id });
+      if (!r.ok) return r;
+      if (r.data.opening_balance === 0 && r.data.closing_balance === 0 && r.data.lines.length === 0) continue;
+      const { entrada, saida } = somar(r.data.lines);
+      places.push({ kind, id: loja.id, name: loja.name, opening_balance: r.data.opening_balance, inflow: entrada, outflow: saida, closing_balance: r.data.closing_balance });
+    }
   }
 
   const [cheques, cartoes] = await Promise.all([
