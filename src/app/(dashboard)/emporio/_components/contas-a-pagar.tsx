@@ -53,6 +53,7 @@ export function ContasAPagar({
   podePrever = false,
   podeTransportadora = false,
   cheques = [],
+  gerencias = [],
   porLoja = false,
   cortada = false,
   limite = LIMITE_PADRAO_DE_CONTAS_A_PAGAR,
@@ -66,6 +67,8 @@ export function ContasAPagar({
   podeTransportadora?: boolean;
   /** Os cheques completos da carteira, para o repasse ao fornecedor. */
   cheques?: ChequeParaRepasse[];
+  /** O dinheiro com a gerência das lojas de que a pessoa é gestora, como origem do pagar (Q586). */
+  gerencias?: { lojaId: string; nome: string; saldo: number }[];
   /** Prever a liquidação é do Gestor da loja, do Financeiro, do Gerente geral e do Dono: o servidor confere de novo. */
   podePrever?: boolean;
   /** Reclassificar exige `dinheiro` no servidor: a página decide e passa. */
@@ -260,6 +263,7 @@ export function ContasAPagar({
             usuarioId={usuarioId}
             podeGaveta={podeGaveta}
             cheques={cheques}
+            gerencias={gerencias}
             aoPagar={() => setMarcadas(new Set())}
           />
         </div>

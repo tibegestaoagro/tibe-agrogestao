@@ -269,6 +269,11 @@ export default async function FinanceiroPagarPage({
     ...caixa.accounts.map((a) => ({ valor: `conta:${a.bank_account_id}`, rotulo: `Conta: ${a.name} (${reaisBr(a.balance)})` })),
   ];
 
+  // Q586: o saldo da gerência só vem (não nulo) nas lojas de que a pessoa é gestora, e a loja arquivada nem vem.
+  const gerencias = caixa.drawers.flatMap((d) =>
+    d.manager_balance === null ? [] : [{ lojaId: d.establishment_id, nome: d.name, saldo: d.manager_balance }],
+  );
+
   // Q526: a folha A4 relê com a mesma loja, empresa, centro, recorte e período da tela.
   const paramsDaFolha = new URLSearchParams({ loja });
   if (empresa) paramsDaFolha.set("empresa", empresa);
@@ -461,6 +466,7 @@ export default async function FinanceiroPagarPage({
           usuarioId={user.id}
           podeGaveta={podeGaveta}
           cheques={chequesParaRepasse}
+          gerencias={gerencias}
           podeAdiarECancelar={pode(papel, "dinheiro")}
           podeReclassificar={pode(papel, "dinheiro")}
           podeTransportadora={pode(papel, "conta")}

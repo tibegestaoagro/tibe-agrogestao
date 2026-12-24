@@ -75,10 +75,19 @@ const Dinheiro = ({ v }: { v: number }) => <span className="whitespace-nowrap">{
 
 export type OrigemDoDinheiro = { valor: string; rotulo: string };
 
+/** O valor do Select ("loja:ID", "gerencia:ID" ou "conta:ID") no formato do `from` da API. */
+function lugarDaOrigem(valor: string) {
+  const [tipo, id] = valor.split(":");
+  if (tipo === "loja") return { establishment_id: id };
+  if (tipo === "gerencia") return { manager_establishment_id: id };
+  return { bank_account_id: id };
+}
+
 /**
- * Paga várias contas de uma vez, saindo da gaveta de uma loja ou de uma conta
- * bancária (Q98). Pagar aqui tira do caixa do Empório, inclusive a conta de
- * compra (lacuna 2.26); o Financeiro só enxerga as contas bancárias.
+ * Paga várias contas de uma vez, saindo da gaveta de uma loja, do dinheiro com a
+ * gerência dela ou de uma conta bancária (Q98, Q586). Pagar aqui tira do caixa do
+ * Empório, inclusive a conta de compra (lacuna 2.26); o Financeiro só enxerga as
+ * contas bancárias.
  */
 export function PagarContasForm({
   contas,
@@ -89,7 +98,10 @@ export function PagarContasForm({
   usuarioId,
   podeGaveta = true,
   cheques = [],
+  gerencias = [],
 }: {
+  /** As lojas de que a pessoa é gestora, com o saldo que está com a gerência. Só o pagar usa. */
+  gerencias?: { lojaId: string; nome: string; saldo: number }[];
   /** Os cheques completos da carteira, para pagar uma conta com eles (repasse). Vazio: o bloco avisa e nada mais. */
   cheques?: ChequeParaRepasse[];
   /** Falso para o Financeiro: ele paga pela conta bancária, a gaveta é da loja. */
@@ -142,6 +154,12 @@ export function PagarContasForm({
   const abertos = abertosDaLoja(caixas, lojaDaGaveta);
   const caixaEscolhido = abertos.some((c) => c.id === caixa) ? caixa : caixaInicial(abertos, usuarioId);
   const mostrarCaixa = lojaDaGaveta !== "" && (abertos.length !== 1 || !!err.erros.cash_register_id);
+  // Gaveta, depois gerência, depois conta. A gerência fica fora de `origens`, que outros formulários também usam.
+  const opcoesDeOrigem = [
+    ...(podeGaveta ? origens.filter((o) => o.valor.startsWith("loja:")) : []),
+    ...gerencias.map((g) => ({ valor: `gerencia:${g.lojaId}`, rotulo: `Com a gerência: ${g.nome} (${reaisBr(g.saldo)})` })),
+    ...origens.filter((o) => !o.valor.startsWith("loja:")),
+  ];
 
   // Juros e multa automáticos (C103): a prévia de cada conta na data do pagamento. Sem regra, ou na carência, é tudo nulo.
   const previas = usePreviaDeEncargos(
@@ -263,9 +281,21 @@ export function PagarContasForm({
     if (chequePassaDaConta && contaDoCheque) {
       novos.check_ids = `Os cheques somam ${reaisBr(chequeCent / 100)} e a conta tem ${reaisBr(contaDoCheque.open_amount)} em aberto: o repasse não dá troco.`;
     }
-    if (!origem && !soCheque) novos.from = podeGaveta ? "Diga de onde sai o dinheiro: uma gaveta ou uma conta." : "Escolha a conta de onde sai o dinheiro.";
+    if (!origem && !soCheque) novos.from = podeGaveta ? "Diga de onde sai o dinheiro." : "Escolha a conta de onde sai o dinheiro.";
     if (origem && !soCheque && lojaDaGaveta && abertos.length > 1 && !caixaEscolhido) novos.cash_register_id = "Escolha o caixa de onde sai o dinheiro.";
     if (!data) novos.paid_at = "Informe a data do pagamento.";
+    // Q586: a gerência não fica negativa. A tela recusa antes de enviar, com a frase do servidor.
+    if (!soCheque && !novos.valores && !novos.origens) {
+      const saidas = [{ origem, cent: totalCent - extrasCent }, ...extras.map((x) => ({ origem: x.origem, cent: lerCent(x.valor) }))];
+      for (const s of saidas) {
+        const g = gerencias.find((x) => s.origem === `gerencia:${x.lojaId}`);
+        if (g && s.cent > cent(g.saldo)) {
+          novos[extras.length === 0 ? "from" : "origens"] =
+            `Saldo insuficiente com a gerência da ${g.nome}: há ${reaisBr(g.saldo)} e as contas somam ${reaisBr(s.cent / 100)}.`;
+          break;
+        }
+      }
+    }
     if (Object.keys(novos).length > 0) {
       err.setGlobal(null);
       err.reprovar(novos);
@@ -274,7 +304,7 @@ export function PagarContasForm({
 
     err.limparTudo();
     setLoading(true);
-    const [tipo, id] = origem.split(":");
+    const [tipo] = origem.split(":");
     const res = await apiPost<{ waiting_approval?: boolean }>("/api/v1/emporio/payables/pay", {
       entry_ids: contas.map((c) => c.entry_id),
       // Só cheque: sem `valores` o servidor paga o que os cheques cobrem, sem dinheiro e sem `from`.
@@ -318,22 +348,23 @@ export function PagarContasForm({
       ...(soCheque
         ? {}
         : extras.length === 0
-        ? { from: tipo === "loja" ? { establishment_id: id } : { bank_account_id: id } }
+        ? { from: lugarDaOrigem(origem) }
         : {
             origens: [
-              { from: tipo === "loja" ? { establishment_id: id } : { bank_account_id: id }, amount: (totalCent - extrasCent) / 100 },
+              { from: lugarDaOrigem(origem), amount: (totalCent - extrasCent) / 100 },
               ...extras.map((x) => {
                 const [t, i] = x.origem.split(":");
                 const caixaDela = t === "loja" ? caixaInicial(abertosDaLoja(caixas, i), usuarioId) : "";
                 return {
-                  from: t === "loja" ? { establishment_id: i } : { bank_account_id: i },
+                  from: lugarDaOrigem(x.origem),
                   amount: lerCent(x.valor) / 100,
                   ...(caixaDela ? { cash_register_id: caixaDela } : {}),
                 };
               }),
             ],
           }),
-      cash_register_id: !soCheque && tipo === "loja" && caixaEscolhido ? caixaEscolhido : null,
+      // Com a gerência não há caixa: a chave nem vai.
+      ...(tipo === "gerencia" ? {} : { cash_register_id: !soCheque && tipo === "loja" && caixaEscolhido ? caixaEscolhido : null }),
     });
     setLoading(false);
     if (!res.ok) {
@@ -367,7 +398,7 @@ export function PagarContasForm({
     <FormSheet
       trigger={<Button disabled={contas.length === 0}>Pagar selecionadas ({contas.length})</Button>}
       title="Pagar contas"
-      description="O dinheiro sai da gaveta ou da conta que você escolher, e o pagamento entra no caixa do Empório."
+      description="O dinheiro sai do lugar que você escolher, e o pagamento entra no caixa do Empório."
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
@@ -659,10 +690,10 @@ export function PagarContasForm({
             }}
           >
             <SelectTrigger id={id} {...aria}>
-              <SelectValue placeholder="Escolha a gaveta ou a conta" />
+              <SelectValue placeholder="Escolha de onde sai" />
             </SelectTrigger>
             <SelectContent>
-              {origens.filter((o) => podeGaveta || !o.valor.startsWith("loja:")).map((o) => (
+              {opcoesDeOrigem.map((o) => (
                 <SelectItem key={o.valor} value={o.valor}>
                   {o.rotulo}
                 </SelectItem>
@@ -710,10 +741,10 @@ export function PagarContasForm({
                   }}
                 >
                   <SelectTrigger aria-label={`Origem da saída ${i + 2}`}>
-                    <SelectValue placeholder="Escolha a gaveta ou a conta" />
+                    <SelectValue placeholder="Escolha de onde sai" />
                   </SelectTrigger>
                   <SelectContent>
-                    {origens.filter((o) => podeGaveta || !o.valor.startsWith("loja:")).map((o) => (
+                    {opcoesDeOrigem.map((o) => (
                       <SelectItem key={o.valor} value={o.valor}>
                         {o.rotulo}
                       </SelectItem>
