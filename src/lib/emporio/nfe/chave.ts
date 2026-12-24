@@ -1,6 +1,7 @@
 /**
- * Chave de acesso da NF-e (44 caracteres). Puro, sem banco.
+ * Chave de acesso da NF-e e do CT-e (44 caracteres) e da NFS-e (50). Puro, sem banco.
  *
+ * O que segue descreve a de 44.
  * Posições: cUF (2), AAMM (4), CNPJ (14, alfanumérico desde a IN RFB 2.229/2024),
  * modelo (2), série (3), número (9), tpEmis (1), cNF (8), cDV (1).
  * O dígito verificador é módulo 11, pesos 2 a 9 da direita para a esquerda, e cada
@@ -47,6 +48,49 @@ export function partesDaChave(chave: string): PartesDaChave {
     tpEmis: chave.slice(34, 35),
     cNF: chave.slice(35, 43),
     cDV: chave.slice(43, 44),
+  };
+}
+
+export type TipoDoDocumento = "nfe" | "cte" | "nfse";
+
+/**
+ * 50 caracteres é NFS-e; 44 com modelo 57 é CT-e; o resto é NF-e. Nunca lança.
+ * O tamanho vem primeiro: na chave de 50 as posições 21 e 22 caem dentro da inscrição do prestador (Q571).
+ */
+export function tipoDoDocumento(chave: string): TipoDoDocumento {
+  if (chave.length === 50) return "nfse";
+  if (chave.length === 44 && partesDaChave(chave).modelo === "57") return "cte";
+  return "nfe";
+}
+
+/** A chave da NFS-e: formato próprio e o mesmo dígito verificador, sobre os 49 primeiros (Q572). */
+export function chaveNfseValida(chave: string): boolean {
+  if (typeof chave !== "string" || !/^\d{9}[0-9A-Z]{14}\d{27}$/.test(chave)) return false;
+  return digitoDaChave(chave.slice(0, 49)) === Number(chave[49]);
+}
+
+export type PartesDaChaveNfse = {
+  municipio: string;
+  ambGer: string;
+  tipoInscricao: string;
+  inscricao: string;
+  /** O nNFSe com zeros à esquerda. */
+  numero: string;
+  aamm: string;
+  codigo: string;
+  dv: string;
+};
+
+export function partesDaChaveNfse(chave: string): PartesDaChaveNfse {
+  return {
+    municipio: chave.slice(0, 7),
+    ambGer: chave.slice(7, 8),
+    tipoInscricao: chave.slice(8, 9),
+    inscricao: chave.slice(9, 23),
+    numero: chave.slice(23, 36),
+    aamm: chave.slice(36, 40),
+    codigo: chave.slice(40, 49),
+    dv: chave.slice(49, 50),
   };
 }
 
