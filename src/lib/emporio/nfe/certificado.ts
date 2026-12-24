@@ -204,18 +204,13 @@ function valeNaData(cadeia: X509Certificate[], t: number): boolean {
 
 export type ConferenciaDoCertificado = { emissor: string; oficial: boolean };
 
-/**
- * `documentoEmitente` é o CNPJ (14) ou o CPF (11) do emitente. Com `aceitarNaoOficial`, a cadeia que não
- * fecha na ICP-Brasil passa (caem só cadeia, validade e documento do certificado); a cadeia que fecha segue
- * todas as travas, com ou sem o aceite.
- */
-export function conferirCertificado(
+/** A parte comum à NF-e, ao CT-e e à NFS-e: cadeia no pacote e validade na data. O titular é de quem chama. */
+function conferirCadeia(
   certPem: string,
-  emitidaEm: Date,
-  documentoEmitente: string,
+  naData: Date,
   pacote: X509Certificate[],
-  aceitarNaoOficial = false,
-): ActionResult<ConferenciaDoCertificado> {
+  aceitarNaoOficial: boolean,
+): ActionResult<ConferenciaDoCertificado & { folha: X509Certificate }> {
   let folha: X509Certificate;
   try {
     folha = new X509Certificate(certPem);
@@ -229,7 +224,7 @@ export function conferirCertificado(
     const emissor = cortar(/^CN=(.+)$/m.exec(folha.subject)?.[1].trim() || folha.subject.split("\n").join(", "));
     // A autoridade é quem emitiu o certificado da folha (o CN do issuer; sem CN, o issuer inteiro em uma linha).
     const autoridade = cortar(/^CN=(.+)$/m.exec(folha.issuer)?.[1].trim() || folha.issuer.split("\n").join(", "));
-    if (aceitarNaoOficial) return ok({ emissor, oficial: false });
+    if (aceitarNaoOficial) return ok({ emissor, oficial: false, folha });
     return fail(
       "NFE_ASSINATURA_NAO_OFICIAL",
       `Este XML não traz a assinatura original do fornecedor: foi assinado por ${emissor}, que não é da ICP-Brasil. Peça o XML ao fornecedor.`,
@@ -240,9 +235,29 @@ export function conferirCertificado(
   }
 
   // Com mais de uma cadeia, basta uma valer na data da emissão: a outra é a intermediária antiga, já renovada.
-  if (!cadeias.some((c) => valeNaData(c, emitidaEm.getTime()))) {
+  if (!cadeias.some((c) => valeNaData(c, naData.getTime()))) {
     return fail("NFE_CERTIFICADO_VENCIDO", "O certificado que assinou esta nota não valia na data da emissão.", 422, "file");
   }
+
+  return ok({ emissor: folha.issuer, oficial: true, folha });
+}
+
+/**
+ * `documentoEmitente` é o CNPJ (14) ou o CPF (11) do emitente. Com `aceitarNaoOficial`, a cadeia que não
+ * fecha na ICP-Brasil passa (caem só cadeia, validade e documento do certificado); a cadeia que fecha segue
+ * todas as travas, com ou sem o aceite.
+ */
+export function conferirCertificado(
+  certPem: string,
+  emitidaEm: Date,
+  documentoEmitente: string,
+  pacote: X509Certificate[],
+  aceitarNaoOficial = false,
+): ActionResult<ConferenciaDoCertificado> {
+  const cadeia = conferirCadeia(certPem, emitidaEm, pacote, aceitarNaoOficial);
+  if (!cadeia.ok) return cadeia;
+  const { folha, emissor, oficial } = cadeia.data;
+  if (!oficial) return ok({ emissor, oficial });
 
   const outro = () => fail("NFE_CERTIFICADO_OUTRO", "Esta nota foi assinada com o certificado de outra empresa, não do emitente.", 422, "file");
   if (documentoEmitente.length === 11) {
@@ -253,5 +268,34 @@ export function conferirCertificado(
     if (!cnpjCert || cnpjCert.slice(0, 8) !== documentoEmitente.slice(0, 8).toUpperCase()) return outro();
   }
 
-  return ok({ emissor: folha.issuer, oficial: true });
+  return ok({ emissor, oficial });
+}
+
+/**
+ * O CN do titular termina em `.NFSE.GOV.BR`, sem diferenciar maiúscula (Q574). Vale só um nome de host inteiro,
+ * num CN único: assim nem outro campo do titular nem um RDN composto (`CN=X + OU=Y.NFSE.GOV.BR`, que o Node
+ * escreve numa linha só) passa por ele.
+ */
+export function certificadoDoSistemaNacionalDaNfse(cert: X509Certificate): boolean {
+  const cns = cert.subject.split("\n").filter((linha) => linha.startsWith("CN="));
+  return cns.length === 1 && /^CN=(?:[A-Z0-9_-]+\.)+NFSE\.GOV\.BR$/i.test(cns[0]);
+}
+
+/**
+ * Quem assina a NFS-e é o sistema nacional, não o prestador: no lugar do documento do emitente, confere o
+ * titular. `processadaEm` é o `dhProc`. O aceite só vale para a cadeia que não fecha no pacote.
+ */
+export function conferirCertificadoDaNfse(
+  certPem: string,
+  processadaEm: Date,
+  pacote: X509Certificate[],
+  aceitarNaoOficial = false,
+): ActionResult<ConferenciaDoCertificado> {
+  const cadeia = conferirCadeia(certPem, processadaEm, pacote, aceitarNaoOficial);
+  if (!cadeia.ok) return cadeia;
+  const { folha, emissor, oficial } = cadeia.data;
+  if (oficial && !certificadoDoSistemaNacionalDaNfse(folha)) {
+    return fail("NFE_CERTIFICADO_OUTRO", "Esta nota de serviço não foi assinada pelo sistema nacional da NFS-e.", 422, "file");
+  }
+  return ok({ emissor, oficial });
 }

@@ -246,6 +246,10 @@ export type Pki = {
   fazendaSoNoOrgao: Folha;
   /** e-CPF válido do `cpfOutro` com "SEFAZ" no CN (sem CNPJ: não é pessoa jurídica) */
   cpfComSefazNoCn: Folha;
+  /** folha do pacote com o titular do sistema nacional da NFS-e (`cnpj` vazio) */
+  nfse: Folha;
+  /** o mesmo titular de `nfse`, emitida por uma autoridade que não está no pacote */
+  nfseFora: Folha;
   /** fora do pacote, titular sem CN (só O=) */
   semCn: Folha;
   /** fora do pacote, sem CN e com o subject de mais de 120 caracteres em uma linha */
@@ -256,6 +260,7 @@ export type Pki = {
   emissorIntermediaria: string;
 };
 
+export const CN_DA_NFSE = "APP00000.PRODUCAO.NFSE.GOV.BR";
 const ARQUIVO_PKI_NO_REPO = ".tibe-icp-teste.pem";
 
 function openssl(args: string[], cwd?: string): void {
@@ -405,6 +410,12 @@ export function criarPkiDeTeste(
   const cpfSefazNoCn = emitir(inter, "cpfsefaz", `PRODUTOR SEFAZ TESTE:${cpfOutro}`, ["basicConstraints=CA:FALSE", "keyUsage=digitalSignature,nonRepudiation", `subjectAltName=otherName:2.16.76.1.3.1;PRINTABLESTRING:01011980${cpfOutro}`], "20250101000000Z", "20350101000000Z");
   const cpfComSefazNoCn: Folha = { certPem: cpfSefazNoCn.certPem, keyPem: cpfSefazNoCn.keyPem, cnpj: cpfOutro };
   const extSimples = ["basicConstraints=CA:FALSE", "keyUsage=digitalSignature,nonRepudiation"];
+  const folhaDaNfse = (ca: Autoridade, nome: string): Folha => {
+    const e = emitir(ca, nome, CN_DA_NFSE, extSimples, "20250101000000Z", "20350101000000Z");
+    return { certPem: e.certPem, keyPem: e.keyPem, cnpj: "" };
+  };
+  const nfse = folhaDaNfse(inter, "nfse");
+  const nfseFora = folhaDaNfse(externa, "nfsefora");
   const semCnEmitida = emitir(externa, "semcn", "", extSimples, "20250101000000Z", "20350101000000Z", undefined, ["O=Titular Sem CN de Teste"]);
   const semCn: Folha = { certPem: semCnEmitida.certPem, keyPem: semCnEmitida.keyPem, cnpj: "" };
   // O CN do X.520 passa de 64 caracteres só com campo extra: sem CN, o nome longo vem do subject inteiro.
@@ -418,7 +429,15 @@ export function criarPkiDeTeste(
     .toString()
     .replace(/^subject=\s*/, "")
     .trim();
-  return { dir, raizPem: readFileSync(raiz.certPath, "utf8"), intermediariaPem: interPem, emitente, vencida, outraEmpresa, foraDoPacote, otherNameVence, otherNameIlegivel, cpfEmitente: cpfEmitenteFolha, cpfOutro: cpfOutroFolha, sefaz, fazendaSoNoOrgao, cpfComSefazNoCn, semCn, cnLongo, cnLongoTexto, emissorIntermediaria };
+  return { dir, raizPem: readFileSync(raiz.certPath, "utf8"), intermediariaPem: interPem, emitente, vencida, outraEmpresa, foraDoPacote, otherNameVence, otherNameIlegivel, cpfEmitente: cpfEmitenteFolha, cpfOutro: cpfOutroFolha, sefaz, fazendaSoNoOrgao, cpfComSefazNoCn, nfse, nfseFora, semCn, cnLongo, cnLongoTexto, emissorIntermediaria };
+}
+
+/** Uma folha a mais da intermediária (dentro do pacote), com o titular e a validade que o teste quiser. */
+export function folhaDoPacote(pki: Pki, nome: string, cn: string, dnExtra: string[] = [], inicio = "20250101000000Z", fim = "20350101000000Z"): Folha {
+  const dir = path.join(pki.dir, "inter");
+  const inter: Autoridade = { dir, certPath: path.join(dir, "ca.pem"), keyPath: path.join(dir, "ca.key") };
+  const e = emitir(inter, nome, cn, ["basicConstraints=CA:FALSE", "keyUsage=digitalSignature,nonRepudiation"], inicio, fim, undefined, dnExtra);
+  return { certPem: e.certPem, keyPem: e.keyPem, cnpj: "" };
 }
 
 /**

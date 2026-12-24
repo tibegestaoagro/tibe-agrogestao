@@ -3,14 +3,18 @@ import { fail, ok, type ActionResult } from "@/lib/actions/types";
 import { NS_DSIG } from "./ler-nfe";
 
 /**
- * A assinatura XMLDSig do `infNFe`. O certificado vem do próprio arquivo (é assim na
- * NF-e) e é entregue ao `SignedXml` como `publicCert`: quem o confere é o certificado.ts.
+ * A assinatura XMLDSig do `infNFe`, do `infCte` e do `infNFSe`. O certificado vem do próprio
+ * arquivo (é assim nos três) e é entregue ao `SignedXml` como `publicCert`: quem o confere é o certificado.ts.
  * Os dados da nota saem do trecho que a biblioteca devolve como assinado, nunca do
  * documento de fora.
  */
 
 const ALG_ENVELOPED = "http://www.w3.org/2000/09/xmldsig#enveloped-signature";
-const ALG_C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
+export const C14N_10 = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
+export const C14N_EXC = "http://www.w3.org/2001/10/xml-exc-c14n#";
+export const C14N_EXC_COMENTARIOS = "http://www.w3.org/2001/10/xml-exc-c14n#WithComments";
+/** O que a NF-e e o CT-e aceitam. Só a NFS-e passa um conjunto maior (Q573). */
+const SO_C14N_10: ReadonlySet<string> = new Set([C14N_10]);
 const ALG_ASSINATURA = new Set([
   "http://www.w3.org/2000/09/xmldsig#rsa-sha1",
   "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
@@ -30,26 +34,27 @@ function filhosDs(el: Element, nome: string): Element[] {
 export function conferirAssinatura(
   xml: string,
   signature: Element,
-  idDoInfNFe: string,
+  idDoElementoAssinado: string,
+  canonicalizacoes: ReadonlySet<string> = SO_C14N_10,
 ): ActionResult<{ digest: string; certPem: string; assinado: string }> {
   const signedInfo = filhosDs(signature, "SignedInfo");
   if (signedInfo.length !== 1) return recusa();
   const [si] = signedInfo;
 
   const canon = filhosDs(si, "CanonicalizationMethod");
-  if (canon.length !== 1 || canon[0].getAttribute("Algorithm") !== ALG_C14N) return recusa();
+  if (canon.length !== 1 || !canonicalizacoes.has(canon[0].getAttribute("Algorithm") ?? "")) return recusa();
   const metodo = filhosDs(si, "SignatureMethod");
   if (metodo.length !== 1 || !ALG_ASSINATURA.has(metodo[0].getAttribute("Algorithm") ?? "")) return recusa();
 
   const refs = filhosDs(si, "Reference");
   if (refs.length !== 1) return recusa();
   const [ref] = refs;
-  if (!idDoInfNFe || ref.getAttribute("URI") !== `#${idDoInfNFe}`) return recusa();
+  if (!idDoElementoAssinado || ref.getAttribute("URI") !== `#${idDoElementoAssinado}`) return recusa();
 
   const transforms = filhosDs(ref, "Transforms");
   if (transforms.length !== 1) return recusa();
   const algs = filhosDs(transforms[0], "Transform").map((t) => t.getAttribute("Algorithm") ?? "");
-  if (algs.length !== 2 || !algs.includes(ALG_ENVELOPED) || !algs.includes(ALG_C14N)) return recusa();
+  if (algs.length !== 2 || !algs.includes(ALG_ENVELOPED) || !algs.some((a) => canonicalizacoes.has(a))) return recusa();
 
   const dm = filhosDs(ref, "DigestMethod");
   if (dm.length !== 1 || !ALG_DIGEST.has(dm[0].getAttribute("Algorithm") ?? "")) return recusa();
