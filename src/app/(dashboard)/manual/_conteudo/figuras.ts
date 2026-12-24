@@ -238,7 +238,7 @@ export const FIGURAS: Figura[] = [
     alt: "Tela Aprovações, do grupo Dinheiro do menu, com o filtro Esperando e Decididos, um pedido de pagamento com as contas, quem pediu e os botões Aprovar e Recusar",
     marcas: [
       { numero: 1, alvo: "o filtro Esperando e Decididos", texto: "Esperando mostra o que precisa de decisão. Decididos guarda o que foi aprovado ou recusado, com quem decidiu e o motivo." },
-      { numero: 2, alvo: "o valor do pedido, com quem pediu e de onde sai o dinheiro", texto: "O pedido traz as contas, o total e a conta ou gaveta de onde o dinheiro sai." },
+      { numero: 2, alvo: "o valor do pedido, com quem pediu e de onde sai o dinheiro", texto: "O pedido traz as contas, o total e de onde o dinheiro sai: a conta, a gaveta ou a gerência." },
       { numero: 3, alvo: "o botão Aprovar", texto: "Paga na hora, com o saldo conferido de novo. Só o Dono e o Gerente geral decidem." },
       { numero: 4, alvo: "o botão Recusar", texto: "Pede o motivo. Quem pediu vê a recusa e a conta continua em A pagar." },
     ],

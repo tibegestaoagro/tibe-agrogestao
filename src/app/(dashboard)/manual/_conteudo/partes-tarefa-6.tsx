@@ -13,7 +13,7 @@ export function ParteDeMaquinasUsadas() {
       <p>
         Cada máquina ou implemento usado tem a sua <strong>ficha</strong>, que soma o custo dela: a compra, o frete e a
         reforma. Na venda, é esse o custo que entra no resultado, e a ficha mostra quanto sobrou. A tela fica em{" "}
-        <strong>Meu Empório</strong>, <strong>Estoque</strong>, <strong>Gestão de Máquinas</strong>. O Caixa não a abre.
+        <strong>Meu Empório</strong>, em <strong>Gestão de Máquinas</strong>, no menu principal, logo depois do grupo Estoque. O Caixa não a abre.
         Cadastrar, lançar custo e mexer nos anexos é de quem tem a permissão <strong>Lançar compra</strong> na loja da
         máquina. O preço de venda é do gestor da loja.
       </p>

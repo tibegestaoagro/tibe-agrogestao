@@ -270,7 +270,7 @@ export function ParteDeDinheiro() {
         problemas={[
           {
             quando: "“Aprovar” falha com saldo insuficiente",
-            fazer: "A falha fica escrita no pedido, que continua esperando. Ponha dinheiro na conta ou na gaveta e aprove de novo, ou recuse.",
+            fazer: "A falha fica escrita no pedido, que continua esperando. Ponha dinheiro no lugar de onde o pagamento sai (conta, gaveta ou gerência) e aprove de novo, ou recuse.",
           },
           {
             quando: "O Financeiro não vê os botões Aprovar e Recusar",
@@ -628,11 +628,12 @@ export function ParteDeAPagar() {
           <>O desconto nunca passa do que falta da conta, e o <strong>Motivo do desconto</strong> é obrigatório quando ele quita a conta sem sair dinheiro. O desconto entra no Resultado da loja como <strong>Descontos recebidos</strong>, e os encargos como <strong>Juros e multas pagos</strong>.</>,
           <>Para pagar uma conta com <strong>cheque de cliente</strong> (repasse ao fornecedor), marque <strong>uma só conta</strong> e escolha, em <strong>Pagar com cheques da carteira</strong>, os cheques completos que você vai entregar: a lista mostra valor, número, emitente e bom para. O cheque entregue não passa por caixa nem por conta, e <strong>não pode passar do que falta</strong> da conta (não há troco): se passar, a tela avisa e recusa. Cheque que cobre a conta inteira paga sem escolher de onde sai o dinheiro. Cheque e dinheiro podem se somar: o <strong>Valor a pagar por conta</strong> vira o dinheiro que sai além dos cheques. Com duas ou mais contas marcadas, o cheque não vale.</>,
           <>Se o fornecedor devolver o cheque, clique em <strong>Repassado voltou</strong> no cheque, em <Link className="underline" href={`${B}/caixa#cartao-e-cheques`}>Caixa, aba A receber, Cheques</Link> (filtro <strong>Repassados</strong>): a conta volta a ficar em aberto e o cliente volta a dever, sem dinheiro no meio.</>,
-          <>Em <strong>De onde sai o dinheiro</strong>, escolha a conta bancária. O Gestor da loja escolhe também a gaveta; o Financeiro não, porque a gaveta é da loja.</>,
-          <>Se o dinheiro sai de mais de um lugar, clique em <strong>Acrescentar outra saída</strong>, escolha a gaveta ou a conta e digite o valor. A primeira origem fica com o que sobrar do total.</>,
+          <>Em <strong>De onde sai o dinheiro</strong>, escolha a conta bancária. O Gestor da loja escolhe também a gaveta ou o dinheiro que está <strong>Com a gerência</strong> da loja dele (a lista mostra quanto há). O Financeiro não, porque esse dinheiro é da loja.</>,
+          <>Pagando <strong>Com a gerência</strong>, não precisa de caixa aberto. Só dá para pagar o que a gerência tem: ela nunca fica negativa. Essa opção existe no A pagar; compra à vista continua saindo da gaveta ou da conta.</>,
+          <>Se o dinheiro sai de mais de um lugar, clique em <strong>Acrescentar outra saída</strong>, escolha a gaveta, a gerência ou a conta e digite o valor. A primeira origem fica com o que sobrar do total.</>,
           <>Confira a <strong>Data do pagamento</strong> e clique no botão com o total. O saldo da conta cai e a saída entra no extrato como <strong>Conta paga</strong>.</>,
           <>A data do pagamento pode ser até 31 dias à frente, mas só quando o dinheiro sai de conta bancária. A conta já fica paga, e o valor sai do saldo no dia marcado. Na aba <strong>Pagas</strong>, o pagamento aparece com o selo <strong>Agendado</strong> até a data chegar. Pagamento que vai para aprovação não aceita data futura. A conta avulsa que você já lança como paga segue a mesma regra.</>,
-          <>Se a conta bancária não tem saldo para o pagamento, o painel avisa antes de pagar: “Saldo atual R$ X. Depois deste pagamento: R$ Y.” Confira o valor e a conta. O Tibé também avisa quando o <strong>saldo com agendados</strong> da conta ficaria negativo depois do pagamento, mesmo que a data seja futura: o aviso diz “O saldo com agendados vai ficar negativo.” Se quiser pagar mesmo assim, clique em <strong>Confirmar mesmo assim</strong>: a conta fica negativa, e o extrato mostra isso. A gaveta da loja é diferente: ela não aceita pagar mais do que tem de dinheiro.</>,
+          <>Se a conta bancária não tem saldo para o pagamento, o painel avisa antes de pagar: “Saldo atual R$ X. Depois deste pagamento: R$ Y.” Confira o valor e a conta. O Tibé também avisa quando o <strong>saldo com agendados</strong> da conta ficaria negativo depois do pagamento, mesmo que a data seja futura: o aviso diz “O saldo com agendados vai ficar negativo.” Se quiser pagar mesmo assim, clique em <strong>Confirmar mesmo assim</strong>: a conta fica negativa, e o extrato mostra isso. A gaveta e a gerência são diferentes: elas não aceitam pagar mais do que têm de dinheiro.</>,
           <>Para dar mais prazo, clique em <strong>Adiar</strong> na conta e escolha a nova data. Para tirar a conta da lista (lançada por engano, por exemplo), clique em <strong>Arquivar</strong> e diga o motivo; a compra em si continua valendo. A conta arquivada vai para <strong>Arquivadas</strong>, o link acima da lista, e <strong>Voltar para a lista</strong> a traz de volta. Se a compra for cancelada, a conta dela sai do A pagar e não aparece nas Arquivadas. Adiar e arquivar são de quem cuida do dinheiro.</>,
           <>Para uma conta que não veio de compra (a conta avulsa), clique em <strong>Adicionar conta</strong>. Escolha a <strong>Loja</strong>, digite a <strong>Descrição</strong>, o <strong>Valor</strong> e o <strong>Vencimento</strong> e escolha o <strong>Subcentro</strong>: ele é obrigatório, porque é ele que diz onde a despesa cai no resultado.</>,
           <>Na lista, a coluna <strong>Subcentro</strong> mostra onde cada conta foi classificada, e o botão <strong>Reclassificar</strong> troca o subcentro. Veja <Link className="underline" href={`${B}/centros-de-custo#reclassificar`}>Centros de custo</Link>.</>,
@@ -656,6 +657,10 @@ export function ParteDeAPagar() {
           {
             quando: "“O valor passa do que falta” ao pagar uma conta",
             fazer: "O valor a pagar de uma conta não pode ser maior do que o que ainda está em aberto. Digite um valor menor ou igual ao que a linha mostra em Falta.",
+          },
+          {
+            quando: "“Saldo insuficiente com a gerência da loja”",
+            fazer: "A conta passa do que está com a gerência. Pague só uma parte, complete com Acrescentar outra saída ou confirme antes a sangria ou o malote que está aguardando o gerente.",
           },
           {
             quando: "O pagamento “ficou esperando aprovação”",
@@ -684,7 +689,7 @@ export function ParteDeAPagar() {
           <>Na lista <strong>Contas a pagar</strong>, clique no subcentro da conta para abrir o detalhe dela. Se o pagamento já saiu da lista, na aba <strong>Pagas</strong> clique no nome da conta: abre o mesmo detalhe. Em <strong>Baixas</strong>, cada pagamento tem o botão <strong>Estornar</strong>. Só o Dono, o Gerente geral e o Financeiro veem esse botão.</>,
           <>No painel, <strong>Valor a estornar</strong> já vem com o que ainda pode voltar daquele pagamento. Para estornar só uma parte, digite um valor menor.</>,
           <>Escreva o <strong>Motivo</strong>: ele é obrigatório e fica à vista. Quem pode escolher a data do pagamento também escolhe a <strong>Data do estorno</strong>; os outros estornam hoje.</>,
-          <>Clique em <strong>Estornar</strong>. O dinheiro volta, na data do estorno, para o lugar de onde saiu. O pagamento original continua na lista, marcado como estornado, e ao lado dele entra uma linha <strong>Estorno</strong> com o motivo. A conta volta a ficar em aberto ou parcial, pelo que foi estornado.</>,
+          <>Clique em <strong>Estornar</strong>. O dinheiro volta, na data do estorno, para o lugar de onde saiu. O pagamento original continua na lista, marcado como estornado, e ao lado dele entra uma linha <strong>Estorno</strong> com o motivo. O que saiu <strong>Com a gerência</strong> volta para a gerência, sem precisar de caixa aberto. A conta volta a ficar em aberto ou parcial, pelo que foi estornado.</>,
           <>Se uma só operação pagou várias contas de uma vez, o detalhe de cada conta mostra também <strong>Estornar liquidação</strong>: ele estorna, de uma vez, todos os pagamentos daquela operação.</>,
           <>Na aba <strong>Pagas</strong>, a lista mostra o pagamento original com a marca <strong>Estornada</strong> e a linha <strong>Estorno</strong>, com o motivo. No extrato da conta, o estorno aparece como <strong>Estorno de baixa</strong>.</>,
         ]}

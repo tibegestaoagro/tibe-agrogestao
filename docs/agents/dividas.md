@@ -427,6 +427,25 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.73 Empório, ajustes de 24/12, Entrega 1 (Q571 a Q586): o que ficou para depois
+
+- **NFS-e gerada pelo sistema da prefeitura** (`ambGer` 1) é recusada com `NFSE_PREFEITURA`. Para fechar: uma amostra
+  real, que mostre quem assina o arquivo.
+- **NFS-e em situação diferente de 100** (substituição, decisão judicial) é recusada com `NFSE_SITUACAO`. Para fechar:
+  conferir a tabela oficial de `cStat` e uma amostra.
+- **Número da NFS-e acima de 2.147.483.647** é recusado com `NFSE_NUMERO`, porque a coluna é inteira de 32 bits. Para
+  fechar: migração da coluna.
+- **Imposto retido da NFS-e não é lançado:** a conta a pagar nasce pelo valor líquido, e a retenção fica só nas
+  informações da nota. Para fechar: decidir com a Agromax se ela quer a guia do imposto como outra conta.
+- **A gerência só paga pelo A pagar.** Compra, nota lançada à vista, custo de máquina e lote continuam só com gaveta e
+  conta, por decisão do usuário (24/12). Para fechar: pedido da Agromax.
+- **NFS-e só entra pelo XML.** O Bipar reconhece a chave de 50 e recusa com `CHAVE_DE_NFSE`; a Nota digitada também.
+  Para fechar: decidir o que ler do QR Code, que traz só a chave.
+- **Fechamento do mês:** o resumo por lugar (`emporio-fechamentos.ts`) lista conta e gaveta, não o dinheiro com a
+  gerência. Já era assim, mas pesa mais agora que a gerência paga contas. Para fechar: um terceiro lugar no resumo.
+- **Leitura da NFS-e provada com uma única nota real.** Prestador pessoa física e nota com retenção só foram provados com
+  XML fabricado.
+
 ### 5.72 Empório, limpeza dos grupos 1 a 3 (Q563 a Q570): o que ficou para depois
 
 - **Nota só de brindes com frete cobrado** não lança, e a frase da recusa aponta uma saída que não resolve. Nenhum caso

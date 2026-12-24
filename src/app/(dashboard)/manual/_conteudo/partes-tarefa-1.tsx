@@ -55,6 +55,7 @@ export function ParteDePrimeirosPassos() {
         <><strong>Início</strong> e <strong>Vender</strong>, no alto.</>,
         <><strong>Vendas</strong>: Vendas, Orçamentos, Clientes, Fiado, Franqueados e Vendedores.</>,
         <><strong>Estoque</strong>: Produtos, Estoque, Compras, Transferências e Fornecedores.</>,
+        <><strong>Gestão de Máquinas</strong>, solta no menu, logo depois de Estoque.</>,
         <><strong>Dinheiro</strong>: Hoje, Caixa, A receber, A pagar e Aprovações.</>,
         <><strong>Estatísticas</strong>, solta no menu.</>,
         <><strong>Ajustes</strong>: Lojas, Equipe, Histórico e Configurações.</>,
@@ -484,12 +485,12 @@ export function ParteDeNotasRecebidas() {
     <div className="space-y-2">
       <Subtitulo id="importar-o-xml">Importar o XML</Subtitulo>
       <Tarefa
-        paraQueServe="Trazer para o Tibé a nota fiscal (NF-e) que o fornecedor mandou, sem digitar nada. Quem importa e lança é o Dono, o Gerente geral ou o Financeiro."
+        paraQueServe="Trazer para o Tibé a nota fiscal (NF-e) que o fornecedor mandou, sem digitar nada. O mesmo botão traz o CT-e (o frete) e a NFS-e (a nota de serviço). Quem importa e lança é o Dono, o Gerente geral ou o Financeiro."
         passos={[
           <>Abra <strong>Meu Empório</strong> e, no grupo <strong>Estoque</strong>, clique em <strong>Notas recebidas</strong>. Também dá para chegar por <strong>Compras</strong>, no botão <strong>Notas recebidas</strong>.</>,
           <>Clique em <strong>Importar XML</strong>, escolha o arquivo no campo <strong>Arquivo XML da nota</strong> (um .xml de até 1 MB) e clique em <strong>Importar</strong>. Dá para escolher vários arquivos de uma vez (até 100): com vários, o painel mostra o andamento e uma lista com o que aconteceu com cada um, sem abrir nota nenhuma. Lançar continua sendo nota por nota. O Tibé importa até 30 notas por pessoa a cada 10 minutos: num lote maior, o painel mostra a hora em que continua e segue sozinho, desde que fique aberto.</>,
           "Com um arquivo só, a nota abre na tela dela, como pendente. Nada foi criado ainda: nem compra, nem estoque, nem conta a pagar.",
-          "Confira o fornecedor, a empresa, os itens e os totais. O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e.",
+          "Confira o fornecedor, a empresa, os itens e os totais. O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e (na nota de serviço, no portal nacional da NFS-e).",
         ]}
         problemas={[
           {
@@ -514,7 +515,7 @@ export function ParteDeNotasRecebidas() {
           },
           {
             quando: "O arquivo passa de 1 MB, ou não é .xml",
-            fazer: "Uma NF-e tem bem menos que 1 MB. Escolha o arquivo .xml que veio do fornecedor, e não o PDF do DANFE.",
+            fazer: "Uma nota fiscal tem bem menos que 1 MB. Escolha o arquivo .xml que veio de quem emitiu, e não o PDF.",
           },
         ]}
       >
@@ -551,7 +552,7 @@ export function ParteDeNotasRecebidas() {
         paraQueServe="Guardar uma nota que só existe no papel, digitando os dados do DANFE (a nota impressa). Serve quando o fornecedor não mandou o XML e ele não aparece em lugar nenhum. Quem digita é quem importa e lança as notas."
         passos={[
           <>Em <strong>Notas recebidas</strong>, clique em <strong>Lançar nota impressa</strong>.</>,
-          <>No campo <strong>Chave de acesso</strong>, bipe o código de barras ou digite a chave (44 números). O painel mostra o que a chave diz: o CNPJ de quem emitiu, o número, a série, a UF e o mês.</>,
+          <>No campo <strong>Chave de acesso</strong>, bipe o código de barras ou digite a chave (44 números). Nota de serviço (NFS-e) não se digita: ela entra só pelo XML. O painel mostra o que a chave diz: o CNPJ de quem emitiu, o número, a série, a UF e o mês.</>,
           <>Se a série for de 890 a 899, é uma nota avulsa. A chave dela traz o CNPJ da Fazenda, e não o de quem vendeu, então o painel pede <strong>CNPJ ou CPF de quem vendeu</strong>. Digite o que está impresso na nota.</>,
           <>Escolha a <strong>Empresa que recebeu</strong>. O fornecedor é achado pelo CNPJ; se ele ainda não existe, digite o <strong>Nome do fornecedor</strong> e ele nasce junto.</>,
           <>Preencha a <strong>Data de emissão</strong> (o mês e o ano batem com os da chave) e, se quiser, a <strong>Natureza da operação</strong>.</>,
@@ -564,6 +565,10 @@ export function ParteDeNotasRecebidas() {
           {
             quando: "“Esta nota já foi recebida” embaixo do campo da chave",
             fazer: "A nota já está no Tibé, importada ou digitada. Não digite de novo: clique em Abrir a nota. Se já existe o XML, use o XML, que traz tudo certinho.",
+          },
+          {
+            quando: "“Esta é a chave de uma nota de serviço (NFS-e).”",
+            fazer: <>A chave de 50 números é de nota de serviço, que não se digita. Peça o XML ao prestador e siga <Link className="underline" href={`${B}/notas-recebidas#importar-nfse`}>Importar a nota de serviço</Link>.</>,
           },
           {
             quando: "O total não bate",
@@ -623,13 +628,13 @@ export function ParteDeNotasRecebidas() {
         passos={[
           <>Na lista de <strong>Notas recebidas</strong>, clique no número da nota e, em cima, em <strong>Lançar</strong>.</>,
           <>Escolha a <strong>Loja</strong> que recebeu a nota (quem tem uma loja só não vê o campo) e confira a <strong>Data da compra</strong>. Ela começa na data de emissão da nota.</>,
-          <>Em cada item, escolha o destino: <strong>Uso e consumo</strong> (o que a loja gasta: vira conta a pagar e não entra no estoque), <strong>Matéria-prima</strong> (entra no estoque com o custo da nota), <strong>Mercadoria para revenda</strong> (entra no estoque com o custo da nota), <strong>Bonificação</strong> (entra no estoque com custo zero) ou <strong>Outra despesa</strong> (vai só para a conta a pagar). Uma nota pode misturar os destinos.</>,
+          <>Em cada item da NF-e, escolha o destino (no CT-e e na NFS-e ele já vem fixo): <strong>Uso e consumo</strong> (o que a loja gasta: vira conta a pagar e não entra no estoque), <strong>Matéria-prima</strong> (entra no estoque com o custo da nota), <strong>Mercadoria para revenda</strong> (entra no estoque com o custo da nota), <strong>Bonificação</strong> (entra no estoque com custo zero) ou <strong>Outra despesa</strong> (vai só para a conta a pagar). Uma nota pode misturar os destinos.</>,
           <>No <strong>Uso e consumo</strong>, não se escolhe produto do cadastro: no campo <strong>Produto</strong>, marque se o item é <strong>PRODUTO USO E CONSUMO (TRIBUTADO)</strong> ou <strong>PRODUTO USO E CONSUMO ST</strong>. O CFOP de entrada sugerido aparece embaixo, só para consulta.</>,
           <>Se vários itens têm o mesmo destino, escolha em um deles e clique em <strong>Aplicar a todos os itens</strong>. O produto de cada item não muda. O brinde que a nota não soma no total não é pago: com matéria-prima ou revenda, ele vai para <strong>Bonificação</strong>. Em nota com mais de 4 itens, o item já resolvido vem recolhido: clique nele para abrir.</>,
           "Nos itens de matéria-prima, de revenda e de bonificação, escolha o produto (dá para pesquisar pelo nome) e, se tiver, a embalagem. O Tibé já sugere o que sabe, e a linha diz de onde veio a sugestão: “Ligado como na última nota deste fornecedor” (o item vem ligado como da última vez), “Achado pelo código de barras” (o código da nota é o de um produto seu) ou “Destino sugerido pelo CFOP da nota” (só o destino, que você confere).",
           "Confira cada sugestão antes de seguir: o Tibé sugere, quem lança decide.",
           <>Se o produto ainda não existe, clique em <strong>Criar produto</strong>, dentro do item. Preencha o nome, a categoria e a unidade-base e clique em <strong>Criar e ligar ao item</strong>: quem lança a nota cria o produto pela nota, sem pedir ao Gestor. Criado num item de matéria-prima, o produto nasce como insumo e não aparece no Vender. Se a unidade-base for saca ou fardo, preencha também o <strong>Conteúdo</strong>, que é obrigatório. O código de barras da nota só passa para o campo <strong>Código de barras</strong> da embalagem se a unidade-base não for saca nem fardo (nesses dois a opção de criar a embalagem nem aparece), você marcar <strong>Criar também a embalagem em que o fornecedor vende</strong> e o código tiver 8 ou 13 números.</>,
-          <>Se algum item é despesa, escolha o <strong>Centro de custo da despesa</strong>. É um só para todos os itens de uso e consumo e de outra despesa da nota.</>,
+          <>Se algum item é despesa, escolha o <strong>Centro de custo da despesa</strong>. É um só para todos os itens de despesa da nota. No CT-e e na NFS-e, é nele que entra o frete ou o serviço.</>,
           <>Se a nota tem item de matéria-prima, de revenda ou de bonificação, aparece a caixa <strong>A mercadoria já chegou?</strong>, que já vem marcada. Desmarque se a mercadoria ainda não chegou: o estoque só entra quando alguém receber a compra.</>,
           <>Confira o quadro com <strong>Compra</strong>, <strong>Despesa</strong>, <strong>Bonificação</strong> e <strong>A pagar</strong>, e o resumo em cima do botão, que diz quantos itens vão para cada destino e quanto somam. Em <strong>Pagamento</strong>, escolha <strong>À vista</strong> (diga de onde saiu o dinheiro: a gaveta da loja ou uma conta) ou <strong>Parcelas</strong>. As parcelas vêm das duplicatas da nota, e a soma precisa fechar o total a pagar.</>,
           <>Clique em <strong>Lançar nota</strong>. A compra e as contas nascem juntas, ou nada nasce.</>,
@@ -711,7 +716,7 @@ export function ParteDeNotasRecebidas() {
         passos={[
           <>Em <strong>Notas recebidas</strong>, clique em <strong>Importar XML</strong> e escolha o arquivo .xml do CT-e. É o mesmo botão da NF-e: o Tibé reconhece o documento sozinho.</>,
           "O CT-e entra como pendente. O fornecedor é a transportadora, e a empresa é a de quem paga o frete (o tomador). Ele tem um item só, com o valor do frete.",
-          <>Confira o trajeto e as notas transportadas no bloco <strong>Informações da nota</strong>. Clique em <strong>Lançar</strong>, escolha o destino e o centro de custo. O CT-e não traz vencimento: informe a data em <strong>Parcelas</strong>. No próximo CT-e da mesma transportadora, o Tibé já sugere o destino e o centro.</>,
+          <>Confira o trajeto e as notas transportadas no bloco <strong>Informações da nota</strong>. Clique em <strong>Lançar</strong> e escolha o centro de custo. O destino não se escolhe: é sempre <strong>Prestação de serviço de transporte</strong>. O CT-e não traz vencimento: informe a data em <strong>Parcelas</strong>. No próximo CT-e da mesma transportadora, o Tibé já sugere o centro.</>,
         ]}
         problemas={[
           {
@@ -721,6 +726,37 @@ export function ParteDeNotasRecebidas() {
           {
             quando: "A ficha avisa que uma venda já lançou frete desta transportadora",
             fazer: "Compare o valor e a data. Se for o mesmo frete, descarte o CT-e, para não pagar duas vezes. O aviso só aparece quando a transportadora foi informada na venda.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="importar-nfse">Importar a nota de serviço (NFS-e)</Subtitulo>
+      <Tarefa
+        paraQueServe="Trazer a nota de um prestador de serviço (conserto, manutenção, sistema) e lançar o serviço como conta a pagar. Quem importa e lança é o Dono, o Gerente geral ou o Financeiro."
+        passos={[
+          <>Peça ao prestador o <strong>arquivo XML</strong> da nota. O PDF e o QR Code não servem.</>,
+          <>Em <strong>Notas recebidas</strong>, clique em <strong>Importar XML</strong> e escolha o arquivo. É o mesmo botão da NF-e: o Tibé reconhece o documento sozinho.</>,
+          <>A nota entra como pendente, com a marca <strong>NFS-e</strong>. O fornecedor é o prestador, e a empresa é a de quem contratou o serviço (o tomador). Ela tem um item só, o serviço, e a descrição inteira fica no bloco <strong>Informações da nota</strong>.</>,
+          <>Clique em <strong>Lançar</strong> e escolha o <strong>Centro de custo da despesa</strong>. O destino não se escolhe: é sempre <strong>Prestação de serviço</strong>.</>,
+          <>A nota de serviço não traz vencimento. Em <strong>Pagamento</strong>, escolha <strong>À vista</strong> ou informe a data em <strong>Parcelas</strong>.</>,
+          "O valor a pagar é o líquido da nota. Quando há imposto retido, o Tibé lança só o líquido ao prestador: a guia do imposto você lança à parte, em A pagar.",
+        ]}
+        problemas={[
+          {
+            quando: "“Este arquivo não é o XML original da nota de serviço: falta a assinatura do sistema nacional”",
+            fazer: "O arquivo foi remontado por um site de consulta. Peça ao prestador o XML da nota. Aqui não há como aceitar sem a assinatura.",
+          },
+          {
+            quando: "“Esta nota foi gerada pelo sistema da prefeitura.”",
+            fazer: "O Tibé ainda lê só a nota do sistema nacional. Lance o valor como conta avulsa, em A pagar.",
+          },
+          {
+            quando: "“Quem tomou este serviço é ..., que não é de nenhuma empresa desta conta”",
+            fazer: "A nota foi feita para outro CNPJ ou CPF. Se o CNPJ é seu, cadastre-o na empresa ou na loja e importe de novo. Se não é, peça ao prestador para corrigir a nota.",
+          },
+          {
+            quando: "“Esta nota de serviço é de teste (homologação) e não vale.”",
+            fazer: "Peça ao prestador a nota de verdade.",
           },
         ]}
       />
@@ -758,11 +794,15 @@ export function ParteDeNotasRecebidas() {
         problemas={[
           {
             quando: "“Este código não é uma chave de NF-e.”",
-            fazer: "A chave tem 44 caracteres e o último confere com os outros. Pode ter faltado ou sobrado um número, ou o leitor pegou outro código de barras da folha. Bipe de novo o código grande do DANFE.",
+            fazer: "A chave da NF-e tem 44 caracteres e o último confere com os outros. Pode ter faltado ou sobrado um número, ou o leitor pegou outro código de barras da folha. Bipe de novo o código grande do DANFE.",
           },
           {
             quando: "“Nenhuma nota com esta chave foi importada. Use Importar XML.”",
             fazer: <>A chave está certa, mas ninguém trouxe essa nota. O código de barras traz só o número dela, e não os itens. No próprio painel, clique em <strong>Importar XML</strong> ou em <strong>Digitar esta nota</strong>, que já abre com a chave preenchida. O CT-e só entra pelo XML.</>,
+          },
+          {
+            quando: "“Esta é a chave de uma nota de serviço (NFS-e).”",
+            fazer: <>A nota de serviço não se acha pelo bipar. Traga o XML por <strong>Importar XML</strong>; se ela já entrou, abra pela lista de Notas recebidas.</>,
           },
           {
             quando: "“Bipe ou digite a chave de acesso.”",
@@ -789,6 +829,10 @@ export function ParteDeNotasRecebidas() {
           {
             quando: "“Nenhuma nota com esta chave chegou ao escritório.”",
             fazer: <>O escritório ainda não trouxe essa nota. Quem cuida das notas vê, no painel, o botão <strong>Lançar esta nota à mão</strong>, que leva à digitação da nota impressa (veja <Link className="underline" href={`${B}/notas-recebidas#lancar-nota-impressa`}>Lançar a nota impressa</Link>). Quem não cuida das notas lê a quem pedir, e o escritório importa o XML ou digita a nota.</>,
+          },
+          {
+            quando: "“Esta é a chave de uma nota de serviço (NFS-e).”",
+            fazer: "Nota de serviço não tem mercadoria para receber. Se você está com o papel na mão, entregue ao escritório.",
           },
           {
             quando: "“Esta nota foi lançada sem compra de mercadoria: não há o que receber.”",
