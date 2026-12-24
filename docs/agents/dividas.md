@@ -446,6 +446,9 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Pagamento com data passada pela gerência:** o Tibé confere o saldo de hoje, não o do dia informado, então o extrato
   dela pode mostrar um dia negativo no passado. A gaveta já se comporta assim. Para fechar: conferir o saldo na data, nos
   dois lugares.
+- **Imagens do Manual com o menu antigo ao fundo:** as de produtos, compras, estoque, transferências e fornecedores não
+  mostram Gestão de Máquinas como entrada própria. O conteúdo delas está certo. Para fechar: refazer pelo
+  `manual-emporio` com `FIGURAS=`, em lotes.
 - **Leitura da NFS-e provada com uma única nota real.** Prestador pessoa física e nota com retenção só foram provados com
   XML fabricado.
 
