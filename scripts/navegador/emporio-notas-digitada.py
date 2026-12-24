@@ -442,7 +442,7 @@ passo("6. XML remontado (sem assinatura) com transp e infAdic: aceitar, Nao conf
 ir("/emporio/compras/notas")
 abrir_painel("Importar XML", "Arquivo XML da nota")
 confere("o painel de importar abre", painel_aberto(), "")
-confere("a dica fala do XML remontado por site de consulta", "XML remontado por site de consulta entra como nota não conferida" in painel(), painel()[:500])
+confere("a dica fala do XML remontado por site de consulta", "NF-e remontada por site de consulta entra como nota não conferida" in painel(), painel()[:500])
 confere("escolhe o arquivo remontado", escolher_arquivos("unica", ["remontada-transporte.xml"]) is True, "")
 enviar_painel()
 confere("sem a assinatura: o bloco do aceite aparece com o botao Aceitar sem a assinatura", bool(esperar(lambda: "Aceitar sem a assinatura" in painel() and "remontado por um site de consulta" in painel(), 60)), painel()[:700])

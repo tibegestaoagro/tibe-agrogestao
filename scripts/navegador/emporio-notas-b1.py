@@ -234,7 +234,9 @@ confere("o campo ficou com a data inteira, sem ser desfeito pela recarga", js("d
 confere("a nota emitida em 10/11/2026 segue na lista", "4321" in pagina(), pagina()[:200])
 digitar_data("#notas-ate", "09112026")
 confere("ate 09/11/2026: a URL leva ate=2026-11-09", "ate=2026-11-09" in caminho(), caminho())
-confere("ate 09/11/2026 a nota some (Nenhuma nota encontrada)", bool(esperar(lambda: "Nenhuma nota encontrada" in pagina(), 30)), pagina()[:200])
+# De 10/11 ate 09/11: o periodo invertido vale em ordem (Q568), entao a nota de 10/11 continua dentro dele.
+time.sleep(1.5)
+confere("de 10/11 ate 09/11, invertido, vale em ordem: a nota segue na lista", "4321" in pagina() and "Nenhuma nota encontrada" not in pagina(), pagina()[:200])
 confere("o campo ate manteve 2026-11-09", js("document.querySelector('#notas-ate').value") == "2026-11-09", js("document.querySelector('#notas-ate').value"))
 
 ir("/emporio/compras/notas")
