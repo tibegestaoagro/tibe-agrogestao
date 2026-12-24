@@ -87,6 +87,7 @@ next-env.d.ts
 # Ajustes pedidos pela Agromax em 21/12/2026 (áudios, prints, notas, proposta de máquinas usadas)
 /docs/ajustes-21122026/
 /docs/ajustes-23122026/
+/docs/ajustes-24122026/
 /docs/**/*.ogg
 /docs/**/*.opus
 /docs/**/*.m4a
