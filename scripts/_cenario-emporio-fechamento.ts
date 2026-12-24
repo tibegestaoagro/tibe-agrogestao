@@ -14,6 +14,7 @@ import { abrirTurnoDeTeste } from "./_emporio-turno";
  *   empresa "FE Empresa", loja "FE Loja" (turno aberto) e conta "FE Banco" (PIX padrao da loja)
  *   a FE Banco recebe R$ 1.000,00 de entrada no dia 10 do MES PASSADO, sem conferir: a previa do fechamento mostra o
  *   saldo e a pendencia "movimento sem conciliar"
+ *   a gerencia da FE Loja recebe R$ 300,00 no dia 12 do mes passado: a previa mostra "Com a gerência: FE Loja" (Q587)
  *   o cliente "FE Maria" com um fiado de R$ 200,00, vendido no dia 5 do mes passado e vencido no dia 5 deste mes
  *   o cliente "FE Joao" com um fiado de R$ 100,00, vendido no dia 6 do mes passado (a venda que o roteiro tenta
  *   cancelar com o resultado do mes passado fechado, Entrega 6b)
@@ -87,8 +88,12 @@ async function main() {
   await prisma.cashMovement.create({
     data: { tenant_id: t.id, bank_account_id: banco, direction: "entrada", amount: 1000, origin: "implantacao", occurred_at: new Date(`${diaDoMesPassado(10)}T15:00:00Z`) },
   });
+  // Q587: a gerencia da loja recebe R$ 300,00 no dia 12 do mes passado, para a previa mostrar o cartao dela.
+  await prisma.cashMovement.create({
+    data: { tenant_id: t.id, manager_establishment_id: loja, direction: "entrada", amount: 300, origin: "implantacao", occurred_at: new Date(`${diaDoMesPassado(12)}T15:00:00Z`) },
+  });
 
-  const categoria = await prisma.productCategory.create({ data: { tenant_id: t.id, name: "FE Categoria" } });
+  const categoria =await prisma.productCategory.create({ data: { tenant_id: t.id, name: "FE Categoria" } });
   const racao = (exigir(await cat.criarProdutoEmporioAction(db, ator, { name: N.produto, category_id: categoria.id, base_unit: "quilograma" } as never), "produto") as { id: string }).id;
   const quilo = (exigir(await cat.criarApresentacaoAction(db, ator, racao, { name: "Quilo", base_qty: 1, is_sealed_package: false } as never), "quilo") as { id: string }).id;
   exigir(await cat.definirPrecoAction(db, ator, { establishment_id: loja, presentation_id: quilo, price: 10 }), "preco");

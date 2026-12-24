@@ -5,6 +5,7 @@
 #   2. A pagar: a lista de origens tem "Com a gerência: PG Matriz", sem a Filial; sem origem, recusa no campo
 #   3. Paga R$ 200,00 pela gerencia: sem campo de caixa, vai para Pagas, saldo R$ 300,00
 #   4. R$ 600,00 recusa na tela (origem unica e outra saida) e no servidor (409)
+#      4b. com a Data do pagamento de ontem, R$ 200,00 recusa pelo saldo daquele dia (Q589, Q590), e a conta fica
 #   5. Foco 4: Adicionar conta (Gestor e Dono) e Lancamento direto (Dono) nao tem a opcao da gerencia
 #   6. O Financeiro nao ve a opcao; o Gestor nao estorna; o Dono estorna e o saldo volta a R$ 500,00
 #   7. Acima do teto: vira pedido "Com a gerência: PG Matriz", aprovado pelo Dono
@@ -13,6 +14,7 @@
 # sessao: dono pg-dono@teste.local
 # sessao: gestor pg-gestor@teste.local
 # sessao: fin pg-fin@teste.local
+import datetime
 import os
 import tempfile
 
@@ -218,6 +220,30 @@ confere("o servidor recusa com 409 INSUFFICIENT_CASH no campo from", resp["statu
 confere("a frase do servidor e a mesma", (erro.get("message") or "").replace("\u00a0", " ") == FRASE_600, erro.get("message"))
 saldos = saldo_gerencia_na_tela()
 confere("nada saiu: continua R$ 300,00", saldos == ["R$ 300,00"], saldos)
+
+# --- 4b ------------------------------------------------------------------------------------------------------
+# Q589 e Q590: o saldo do cenario nasce hoje. Com a data de ontem, R$ 200,00 cabem no total (R$ 300,00) e nao no dia.
+passo("4b. Data do pagamento ontem: R$ 200,00 recusa pelo saldo do dia, e a conta segue em aberto")
+ontem = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3))).date() - datetime.timedelta(days=1)
+FRASE_ONTEM = "Em " + ontem.strftime("%d/%m") + " havia R$ 0,00 com a gerência da PG Matriz, e as contas somam R$ 200,00."
+confere("abre o painel com a PG Adubo", abrir_pagar("PG Adubo"))
+js("(() => { const el = document.querySelector('[role=dialog] input[aria-label=\"Valor a pagar de PG Adubo\"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '200'); el.dispatchEvent(new Event('input', { bubbles: true })); })()")
+time.sleep(0.8)
+confere("escolhe a gerencia", escolher_que_comeca(_gatilho("De onde sai o dinheiro"), GERENCIA))
+confere("muda a Data do pagamento para ontem", preencher("Data do pagamento", ontem.isoformat()) not in ("SEM ROTULO", "SEM CAMPO"))
+time.sleep(0.8)
+confere("o botao diz Pagar R$ 200,00", "Pagar R$ 200,00" in painel_texto(), painel_texto()[-200:])
+enviar_painel()
+r = (esperar(lambda: erro_do_campo("De onde sai o dinheiro") or not painel_aberto(), 60) and erro_do_campo("De onde sai o dinheiro") or "").replace("\u00a0", " ")
+confere("recusa com o saldo de ontem embaixo de De onde sai o dinheiro", r == FRASE_ONTEM, r)
+confere("o painel continua aberto", painel_aberto())
+foto("08b-saldo-de-ontem")
+fechar_painel()
+ir(PAGAR)
+esperar(lambda: com("PG Adubo"), 30)
+confere("a PG Adubo segue em aberto, por R$ 600,00 e sem baixa parcial", bool(com("PG Adubo")) and "R$ 600,00" in com("PG Adubo")[0] and "Parcial" not in com("PG Adubo")[0], com("PG Adubo"))
+saldos = saldo_gerencia_na_tela()
+confere("nada saiu com a data de ontem: continua R$ 300,00", saldos == ["R$ 300,00"], saldos)
 
 # --- 5 -------------------------------------------------------------------------------------------------------
 passo("5. Foco 4: a gerencia nao aparece em Adicionar conta nem em Lancamento direto")

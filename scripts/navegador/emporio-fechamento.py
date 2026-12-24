@@ -19,8 +19,9 @@
 #  11. Reabrir o resultado pede o motivo; o aviso some e o financeiro segue fechado
 #  12. O Financeiro com "Fechar o resultado" desmarcado nao ve o botao
 #
-# Valores no cabecalho do cenario: FE Banco recebe R$ 1.000,00 no dia 10 do mes passado (sem conferir); FE Maria
-# tem um fiado de R$ 200,00. O "mes passado" vem do relogio.
+# Valores no cabecalho do cenario: FE Banco recebe R$ 1.000,00 no dia 10 do mes passado (sem conferir); a gerencia da
+# FE Loja recebe R$ 300,00 no dia 12 (a previa mostra o cartao dela, Q587); FE Maria tem um fiado de R$ 200,00.
+# O "mes passado" vem do relogio.
 #
 # cenario: scripts/_cenario-emporio-fechamento.ts
 # sessao: dono fe-dono@teste.local
@@ -47,7 +48,8 @@ primeiro_deste_mes = hoje.replace(day=1)
 ultimo_do_passado = primeiro_deste_mes - datetime.timedelta(days=1)
 MES = ultimo_do_passado.strftime("%Y-%m")
 MES_TEXTO = MESES[ultimo_do_passado.month - 1] + " de " + str(ultimo_do_passado.year)
-DIA_NO_MES_FECHADO = ultimo_do_passado.replace(day=20).isoformat()
+# O ultimo dia do mes passado: a data da baixa so vai 31 dias para tras, e um dia fixo (o 20) cai fora no fim do mes.
+DIA_NO_MES_FECHADO = ultimo_do_passado.isoformat()
 HOJE = hoje.isoformat()
 
 
@@ -138,7 +140,11 @@ confere("abre o painel Fechar o financeiro", clicar_na_linha_do_mes("Fechar o fi
 esperar(lambda: "Resumo do mês" in painel(), 90)
 confere("o painel traz o titulo com o mes", ("Fechar o financeiro de " + MES_TEXTO) in painel(), painel()[:200])
 confere("o resumo mostra a conta FE Banco com o saldo no fim R$ 1.000,00", "FE Banco" in painel() and "Saldo no fim R$ 1.000,00" in painel(), painel()[:500])
-confere("as pendencias mostram o movimento sem conciliar", "Pendências" in painel() and "sem conciliar" in painel(), painel()[:700])
+cartoes = [c.replace(NBSP, " ") for c in (js("Array.from(document.querySelectorAll('[role=dialog] section[aria-label=\"Resumo do mês\"] li')).map(li => li.innerText.replace(/\\s+/g, ' ').trim())") or [])]
+da_gerencia = [c for c in cartoes if c.startswith("Com a gerência: FE Loja")]
+confere("o resumo tem o cartao Com a gerência: FE Loja (Q587)", len(da_gerencia) == 1, cartoes)
+confere("nesse cartao, Saldo no fim R$ 300,00", len(da_gerencia) == 1 and "Saldo no fim R$ 300,00" in da_gerencia[0], da_gerencia or cartoes)
+confere("as pendencias mostram o movimento sem conciliar","Pendências" in painel() and "sem conciliar" in painel(), painel()[:700])
 confere("o painel avisa que a pendencia nao impede", "não impedem" in painel(), painel()[-200:])
 confere("o fechamento confirma e fecha o painel", enviar_e_esperar_fechar(), painel()[:300])
 espera_a_linha_do_mes("Fechado")

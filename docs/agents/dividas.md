@@ -435,7 +435,10 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Dentro de um mesmo dia o saldo corrido do extrato pode ficar negativo:** a conferência é pelo fim de cada dia, porque
   a tela manda só o dia. O fim do dia fica certo.
 - **Gaveta com dia já negativo no passado** (dado de antes desta entrega) recusa saída datada até aquele dia. A data de
-  hoje funciona.
+  hoje funciona. Em 24/12, em produção, nenhuma gaveta nem gerência estava assim (conferido só lendo).
+- **`piorSaldoDesde` lê uma linha por movimento desde a data informada**, e a data do pagamento não tem piso: um pagamento
+  datado de anos atrás numa gaveta movimentada fica lento. O resultado sai certo. Para fechar: agrupar por dia no banco.
+- **A frase diz o dia sem o ano** ("Em 20/12 havia..."), e um dia do ano passado se confunde com o deste ano.
 
 ### 5.73 Empório, ajustes de 24/12, Entrega 1 (Q571 a Q586): o que ficou para depois
 
