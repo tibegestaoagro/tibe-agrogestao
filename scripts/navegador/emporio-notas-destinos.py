@@ -171,6 +171,14 @@ abertos = [n for n in range(1, 12) if item_aberto(n)]
 confere("CFOP 6102 ja vem resolvido: os 11 itens vem recolhidos", abertos == [], abertos)
 confere("o item recolhido mostra destino, NCM e CFOP", "Uso e consumo" in (js(item(1) + ".innerText") or "") and "CFOP 6102" in (js(item(1) + ".innerText") or ""), js(item(1) + ".innerText"))
 abrir_item(3)
+CINCO = ["Uso e consumo", "Matéria-prima", "Mercadoria para revenda", "Bonificação", "Outra despesa"]
+_abrir_select("document.querySelector('[role=dialog] button[aria-label=\\'Destino do item 3\\']')")
+time.sleep(0.6)
+opcoes_nfe = js("Array.from(document.querySelectorAll('[role=option]')).map(o => o.innerText.trim())") or []
+confere("a NF-e continua com os cinco destinos", opcoes_nfe == CINCO, opcoes_nfe)
+foto("nfe-cinco-destinos")
+press_key("Escape")
+time.sleep(0.6)
 confere("troca o item 3 para ST", marcar_classe(3, "st"), "")
 confere("aplica a todos", aplicar_a_todos(3), "")
 time.sleep(0.8)
@@ -287,7 +295,22 @@ IDC = (js("location.pathname") or "").split("/")[-1]
 foto("cte-ficha")
 abrir("Lançar", "Itens da nota")
 confere("o titulo do painel fala em CT-e", "Lançar o CT-e 456" in painel(), painel()[:120])
-confere("o item vem como Outra despesa", destino_atual(1) == "Outra despesa", destino_atual(1))
+FRETE = "Prestação de serviço de transporte"
+
+
+def cte_tem_destino_fixo(momento):
+    """O destino do CT-e e texto: sem lista, classe, produto nem Aplicar a todos, e sem a linha de NCM e CFOP."""
+    abrir_item(1)
+    bloco = (js(item(1) + ".innerText") or "").replace(NBSP, " ")
+    confere(momento + ": o destino e o texto " + FRETE, FRETE in bloco, bloco)
+    controles = js("(() => { const b = " + item(1) + "; return { lista: !!b.querySelector('button[aria-label^=\\'Destino do item\\']'), combo: b.querySelectorAll('[role=combobox]').length, radios: b.querySelectorAll('input[type=radio]').length, produto: !!b.querySelector('[data-produto-do-item]') }; })()")
+    confere(momento + ": sem lista, classe nem produto", controles == {"lista": False, "combo": 0, "radios": 0, "produto": False}, controles)
+    confere(momento + ": sem Aplicar a todos, Outra despesa, NCM e CFOP", not any(t in bloco for t in ("Aplicar a todos", "Outra despesa", "NCM", "CFOP")), bloco)
+    confere(momento + ": o resumo fala em prestacao de servico de transporte", "1 item: 1 de prestação de serviço de transporte (R$ 350,75)" in painel(), painel()[-400:])
+
+
+cte_tem_destino_fixo("CT-e novo")
+foto("cte-lancar")
 escolher_centro("Centro certo ND")
 escolher("Pagamento", "Parcelas")
 time.sleep(0.6)
@@ -295,6 +318,35 @@ enviar_painel()
 esperar(lambda: not painel_aberto(), 60)
 contas = (nota(IDC).get("launch") or {}).get("entries") or []
 confere("a conta nasce como CT-e 456, de R$ 350,75", len(contas) == 1 and contas[0]["description"] == "CT-e 456" and contas[0]["amount"] == 350.75, contas)
+gravado = ((nota(IDC).get("items") or [{}])[0].get("chosen")) or {}
+confere("gravou despesa sem classe", gravado.get("destination") == "despesa" and not gravado.get("consumption_class"), gravado)
+confere("a pagina lancada mostra " + FRETE, bool(esperar(lambda: FRETE in pagina(), 30)), pagina()[:1500])
+confere("a pagina do CT-e continua com a coluna CFOP", "CFOP" in pagina().upper(), "")
+
+# Foco 5: um CT-e lancado antes desta entrega, como "Uso e consumo" Tributado.
+antes_disto = subprocess.run("npx tsx scripts/_cenario-emporio-notas-destinos.ts --legado " + IDC, shell=True, capture_output=True, text=True, timeout=180)
+confere("o cenario pos o CT-e como antes", antes_disto.returncode == 0, (antes_disto.stdout or "")[-200:] + (antes_disto.stderr or "")[-300:])
+gravado = ((nota(IDC).get("items") or [{}])[0].get("chosen")) or {}
+confere("no banco esta despesa tributado", gravado.get("consumption_class") == "tributado", gravado)
+ir("/emporio/compras/notas/" + IDC)
+confere("CT-e antigo: a pagina abre com o rotulo novo", bool(esperar(lambda: FRETE in pagina(), 30)) and "Uso e consumo" not in pagina() and "Tributado" not in pagina(), pagina()[:1500])
+foto("cte-antigo")
+confere("CT-e antigo: Corrigir lancamento abre", abrir("Corrigir lançamento", "Motivo"), "")
+preencher("Motivo", "lancado antes dos ajustes")
+enviar_painel()
+esperar(lambda: not painel_aberto(), 60)
+confere("CT-e antigo: voltou para pendente", nota(IDC).get("status") == "pendente", nota(IDC).get("status"))
+ir("/emporio/compras/notas/" + IDC)
+abrir("Lançar", "Itens da nota")
+cte_tem_destino_fixo("CT-e antigo corrigido")
+escolher_centro("Centro certo ND")
+escolher("Pagamento", "Parcelas")
+time.sleep(0.6)
+enviar_painel()
+confere("CT-e antigo: o Lancar passa (o painel fecha)", bool(esperar(lambda: not painel_aberto(), 60)), painel()[-400:])
+contas = (nota(IDC).get("launch") or {}).get("entries") or []
+gravado = ((nota(IDC).get("items") or [{}])[0].get("chosen")) or {}
+confere("CT-e antigo: lancado de novo, sem classe, uma conta de R$ 350,75", nota(IDC).get("status") == "lancada" and len(contas) == 1 and contas[0]["amount"] == 350.75 and not gravado.get("consumption_class"), [contas, gravado])
 fornecedor = (nota(IDC).get("supplier") or {}).get("id", "")
 ir("/emporio/compras/notas")
 linha = js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.includes('456/1')); return tr ? tr.innerText : ''; })()") or ""

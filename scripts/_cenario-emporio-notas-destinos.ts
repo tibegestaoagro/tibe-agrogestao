@@ -30,6 +30,16 @@ type Dado = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 async function main() {
   (globalThis as unknown as { AsyncLocalStorage: unknown }).AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
+  // Foco 5: poe o item de um CT-e ja lancado como ele ficava antes dos ajustes de 24/12 ("Uso e consumo", Tributado).
+  const legado = process.argv.indexOf("--legado");
+  if (legado > 0) {
+    const r = await prisma.emporioReceivedInvoiceItem.updateMany({
+      where: { invoice_id: process.argv[legado + 1] },
+      data: { destination: "despesa", consumption_class: "tributado" },
+    });
+    console.log("Itens postos como antes:", r.count);
+    process.exit(r.count > 0 ? 0 : 1);
+  }
   const antigo = await prisma.user.findUnique({ where: { email: EMAIL_DONO } });
   if (antigo) await prisma.user.update({ where: { id: antigo.id }, data: { email: `nd-old-${stamp}@teste.local` } });
   if (process.argv.includes("--limpar")) {

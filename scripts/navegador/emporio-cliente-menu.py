@@ -12,7 +12,9 @@
 # sessao: owner owner@example.com
 # sessao: vendedor1 f6b-vendedor1@teste.local
 
+import os
 import random
+import tempfile
 
 # A ordem do menu agrupado (ESTRUTURA em src/lib/emporio/menu.ts), com todos os subgrupos abertos.
 ITENS_DO_DONO = [
@@ -30,6 +32,7 @@ ITENS_DO_DONO = [
     "/emporio/compras/notas",  # entrou em 14/12 (9b359d92, Notas recebidas, B1); a lista estava velha
     "/emporio/transferencias",
     "/emporio/fornecedores",
+    "/emporio/maquinas-usadas",  # ajustes de 24/12: entrada própria, depois do grupo Estoque e antes de Dinheiro
     "/emporio/financeiro",
     "/emporio/caixa",
     "/emporio/financeiro/receber",
@@ -241,6 +244,14 @@ dono = [h for h in menu() if h.startswith("/emporio")]
 confere("o Dono vê os " + str(len(ITENS_DO_DONO)) + " itens do grupo, na ordem", dono == ITENS_DO_DONO, dono)
 confere("Meu Empório é um grupo (botão do menu)", bool(js("Array.from(document.querySelectorAll('nav button')).some(b => b.innerText.includes('Meu Empório'))")))
 confere("Histórico está dentro do grupo, não no topo", bool(js("(() => { const a = Array.from(document.querySelectorAll('nav a')).filter(x => x.getAttribute('href') === '/emporio/historico'); return a.length === 1 && !!a[0].closest('div.border-l'); })()")))
+
+maquinas = js("(() => { const a = Array.from(document.querySelectorAll('nav a')).filter(x => x.getAttribute('href') === '/emporio/maquinas-usadas'); return a.length === 1 ? [a[0].innerText.trim(), !a[0].closest('div.ml-3')] : ['QUANTOS', a.length]; })()")
+confere("Gestão de Máquinas é entrada própria, fora de qualquer subgrupo (Estoque incluído)", maquinas == ["Gestão de Máquinas", True], maquinas)
+ordem_do_topo = js("Array.from(document.querySelectorAll('nav a, nav button')).map(x => x.innerText.trim()).filter(t => ['Estoque', 'Gestão de Máquinas', 'Dinheiro'].includes(t))") or []
+confere("na ordem do menu: o grupo Estoque, depois Gestão de Máquinas, depois Dinheiro", [t for t in ordem_do_topo if t != "Estoque"] == ["Gestão de Máquinas", "Dinheiro"] and ordem_do_topo[0] == "Estoque", ordem_do_topo)
+PASTA_DAS_CAPTURAS = os.environ.get("TIBE_CAPTURAS") or tempfile.gettempdir()
+os.makedirs(PASTA_DAS_CAPTURAS, exist_ok=True)
+capture_screenshot(os.path.join(PASTA_DAS_CAPTURAS, "menu-dono.png"), max_dim=1900)
 
 entrar("vendedor1")
 ir("/emporio")
