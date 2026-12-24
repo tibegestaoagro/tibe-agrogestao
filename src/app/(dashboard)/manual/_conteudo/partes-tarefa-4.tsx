@@ -663,6 +663,10 @@ export function ParteDeAPagar() {
             fazer: "A conta passa do que está com a gerência. Pague só uma parte, complete com Acrescentar outra saída ou confirme antes a sangria ou o malote que está aguardando o gerente.",
           },
           {
+            quando: "“Em 20/12 havia R$ … na gaveta” ou “com a gerência”, ao usar uma data passada",
+            fazer: "Naquele dia o dinheiro ainda não estava lá, mesmo que hoje esteja. Confira a data: use o dia em que o dinheiro saiu de verdade, ou pague por outro lugar. Vale também para compra paga na hora, crédito do franqueado, comissão e estorno.",
+          },
+          {
             quando: "O pagamento “ficou esperando aprovação”",
             fazer: <>O valor passou do teto da conta. O Dono ou o Gerente geral decide em <Link className="underline" href={`${B}/dinheiro#aprovacoes`}>Aprovações</Link>.</>,
           },
