@@ -3,6 +3,7 @@
  * o "Aplicar a todos", o resumo antes de confirmar e de qual item fala uma recusa.
  * Prova: `npx tsx scripts/m259-emporio-nota-painel.test.ts`.
  */
+import type { TipoDoDocumento } from "@/lib/emporio/nfe/chave";
 import { entraNaCompra, type ClasseDeConsumo, type Destino } from "@/lib/emporio/nfe/destino";
 
 /** O destino como a tela o mostra: "Uso e consumo" e "Outra despesa" são os dois `despesa` do banco. */
@@ -26,6 +27,13 @@ const NO_RESUMO: Record<Escolha, string> = {
   bonificacao: "de bonificação",
   outra_despesa: "de outra despesa",
 };
+
+/** Q584: o destino como texto, para os documentos em que ele não é escolha. Nulo na NF-e. */
+export function destinoFixoDoDocumento(tipo: TipoDoDocumento): string | null {
+  if (tipo === "cte") return "Prestação de serviço de transporte";
+  if (tipo === "nfse") return "Prestação de serviço";
+  return null;
+}
 
 /** Do que o servidor mandou (sugestão ou o gravado) para a opção da tela; `""` sem destino. */
 export function escolhaDoDestino(
@@ -83,13 +91,15 @@ export function aplicarATodos(
 export function resumoDosItens(
   itens: { escolha: Escolha | ""; valorCent?: number }[],
   dinheiro: (cent: number) => string,
+  tipo: TipoDoDocumento = "nfe",
 ): string {
+  const fixo = destinoFixoDoDocumento(tipo);
   const partes = ESCOLHAS.flatMap((e) => {
     const doGrupo = itens.filter((i) => i.escolha === e);
     if (doGrupo.length === 0) return [];
     const temValor = doGrupo.every((i) => i.valorCent !== undefined);
     const valor = temValor ? ` (${dinheiro(doGrupo.reduce((s, i) => s + (i.valorCent as number), 0))})` : "";
-    return [`${doGrupo.length} ${NO_RESUMO[e]}${valor}`];
+    return [`${doGrupo.length} ${fixo ? `de ${fixo.toLowerCase()}` : NO_RESUMO[e]}${valor}`];
   });
   const semDestino = itens.filter((i) => i.escolha === "").length;
   if (semDestino > 0) partes.push(`${semDestino} sem destino`);

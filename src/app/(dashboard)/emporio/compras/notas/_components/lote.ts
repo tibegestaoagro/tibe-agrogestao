@@ -23,7 +23,7 @@ export type RespostaDaImportacao =
 
 export function recusaLocal(arquivo: { name: string; size: number }): string | null {
   if (!arquivo.name.toLowerCase().endsWith(".xml")) return "Não é um arquivo .xml.";
-  if (arquivo.size > MAXIMO_EM_BYTES) return "O arquivo passa de 1 MB. Uma NF-e tem bem menos que isso.";
+  if (arquivo.size > MAXIMO_EM_BYTES) return "O arquivo passa de 1 MB. Uma nota fiscal tem bem menos que isso.";
   return null;
 }
 

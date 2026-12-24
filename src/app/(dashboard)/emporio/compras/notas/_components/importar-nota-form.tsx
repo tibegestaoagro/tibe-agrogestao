@@ -177,7 +177,7 @@ export function ImportarNotaForm() {
     }
     if (arquivo.size > MAXIMO_EM_BYTES) {
       err.setGlobal(null);
-      err.reprovar({ file: "O arquivo passa de 1 MB. Uma NF-e tem bem menos que isso." });
+      err.reprovar({ file: "O arquivo passa de 1 MB. Uma nota fiscal tem bem menos que isso." });
       return;
     }
     err.limparTudo();
@@ -363,7 +363,7 @@ export function ImportarNotaForm() {
     <FormSheet
       trigger={<Button size="sm">Importar XML</Button>}
       title="Importar XML da nota"
-      description="O XML da NF-e, como veio do fornecedor, ou do CT-e, como veio da transportadora. O Tibé guarda a nota como pendente e não cria compra, estoque nem conta a pagar."
+      description="O XML da NF-e, como veio do fornecedor, do CT-e, como veio da transportadora, ou da NFS-e (nota de serviço), como veio do prestador. O Tibé guarda a nota como pendente e não cria compra, estoque nem conta a pagar."
       open={open}
       onOpenChange={(o) => {
         if (!o && ocupado) return;

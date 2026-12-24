@@ -30,7 +30,7 @@ import { DescartarNotaForm, VoltarNotaBotao } from "../_components/nota-acoes";
 import { LancarNotaForm } from "../_components/lancar-nota-form";
 import { AnotacaoDaNotaForm } from "../_components/anotacao-da-nota-form";
 import { CorrigirLancamentoForm } from "../_components/corrigir-lancamento-form";
-import { ROTULO_DA_ESCOLHA, escolhaDoDestino } from "../_components/nota-lancamento";
+import { ROTULO_DA_ESCOLHA, destinoFixoDoDocumento, escolhaDoDestino } from "../_components/nota-lancamento";
 import {
   AVISO_DA_NOTA_DIGITADA,
   AVISO_DA_NOTA_NAO_CONFERIDA,
@@ -137,6 +137,8 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
     (!compraViva || pode(papel, "gestor_da_loja", lancamento.establishment.id)) &&
     (!contaViva || pode(papel, "dinheiro"));
   const cte = n.document_kind === "cte";
+  const nfse = n.document_kind === "nfse";
+  const destinoFixo = destinoFixoDoDocumento(n.document_kind);
   const freteLancado = cte && n.status === "pendente" ? await lerFreteJaLancadoAction(db, user, n.id) : null;
   const fretes = freteLancado?.ok ? freteLancado.data : [];
   const totais: [string, number][] = [
@@ -153,7 +155,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
   return (
     <div className="space-y-6">
       <CabecalhoDaTela
-        titulo={`${cte ? "CT-e" : "NF"} ${n.number}, série ${n.series}`}
+        titulo={`${{ nfe: "NF", cte: "CT-e", nfse: "NFS-e" }[n.document_kind]} ${n.number}, série ${n.series}`}
         caminho={[
           { rotulo: "Compras", href: "/emporio/compras" },
           { rotulo: "Notas recebidas", href: "/emporio/compras/notas" },
@@ -402,7 +404,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
               <TableHead>Código</TableHead>
               <TableHead>Descrição</TableHead>
               <TableHead>NCM</TableHead>
-              <TableHead>CFOP</TableHead>
+              {!nfse && <TableHead>CFOP</TableHead>}
               <TableHead>Unidade</TableHead>
               <TableHead>Quantidade</TableHead>
               <TableHead>Valor unitário</TableHead>
@@ -416,7 +418,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
                 <TableCell>{i.supplier_code}</TableCell>
                 <TableCell className="max-w-xs">{i.description}</TableCell>
                 <TableCell>{i.ncm ?? "-"}</TableCell>
-                <TableCell>{i.cfop}</TableCell>
+                {!nfse && <TableCell>{i.cfop}</TableCell>}
                 <TableCell>{i.unit}</TableCell>
                 <TableCell>{numeroBr(i.quantity)}</TableCell>
                 <TableCell>{UNITARIO.format(i.unit_price)}</TableCell>
@@ -424,9 +426,10 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
                 {n.status === "lancada" && (
                   <TableCell>
                     {i.chosen
-                      ? ROTULO_DA_ESCOLHA[escolhaDoDestino(i.chosen.destination, i.chosen.consumption_class) || "outra_despesa"]
+                      ? (destinoFixo ??
+                        ROTULO_DA_ESCOLHA[escolhaDoDestino(i.chosen.destination, i.chosen.consumption_class) || "outra_despesa"])
                       : ""}
-                    {i.chosen?.consumption_class && (
+                    {!destinoFixo && i.chosen?.consumption_class && (
                       <span className="block text-xs text-texto-secundario">{NOME_DO_CONSUMO[i.chosen.consumption_class]}</span>
                     )}
                     {i.chosen?.product && (

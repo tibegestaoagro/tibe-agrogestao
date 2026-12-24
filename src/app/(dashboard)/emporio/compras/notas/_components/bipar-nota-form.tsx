@@ -8,7 +8,7 @@ import { Field } from "@/components/ui/field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiGet } from "@/lib/client-api";
-import { normalizarChave, partesDaChave } from "@/lib/emporio/nfe/chave";
+import { normalizarChave, tipoDoDocumento } from "@/lib/emporio/nfe/chave";
 import { ImportarNotaForm } from "./importar-nota-form";
 import { NotaDigitadaForm } from "./nota-digitada-form";
 import { BIPAR_CHAVE_VAZIA, BIPAR_DICA_DA_CHAVE, BIPAR_SEM_ITENS } from "./notas-textos";
@@ -105,8 +105,8 @@ export function BiparNotaForm({ empresas }: { empresas: { id: string; name: stri
           <p className="text-sm text-texto-secundario">{BIPAR_SEM_ITENS}</p>
           <div className="flex flex-wrap gap-2">
             <ImportarNotaForm />
-            {/* O CT-e só entra pelo XML: a nota digitada é sempre NF-e. */}
-            {partesDaChave(semNota).modelo !== "57" && (
+            {/* O CT-e e a NFS-e só entram pelo XML: a nota digitada é sempre NF-e. */}
+            {tipoDoDocumento(semNota) === "nfe" && (
               <NotaDigitadaForm key={semNota} empresas={empresas} chaveInicial={semNota} abreSozinho={false} rotulo="Digitar esta nota" />
             )}
           </div>

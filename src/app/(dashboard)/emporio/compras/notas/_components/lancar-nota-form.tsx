@@ -28,6 +28,7 @@ import {
   ROTULO_DA_ESCOLHA,
   aplicarATodos,
   destinoDaEscolha,
+  destinoFixoDoDocumento,
   escolhaDoDestino,
   itemDaRecusa,
   resumoDosItens,
@@ -89,10 +90,15 @@ function somarDias(iso: string, dias: number): string {
   return new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10);
 }
 
-function linhasIniciais(itens: NotaView["items"]): Record<number, LinhaDoItem> {
+function linhasIniciais(itens: NotaView["items"], fixo: boolean): Record<number, LinhaDoItem> {
   const mapa: Record<number, LinhaDoItem> = {};
   for (const i of itens) {
     const s = i.suggestion;
+    // Q582: no CT-e e na NFS-e o item é sempre `despesa` sem classe ("outra_despesa"), venha o que vier.
+    if (fixo) {
+      mapa[i.item_number] = { escolha: "outra_despesa", classe: "", produto: "", apresentacao: BASE };
+      continue;
+    }
     mapa[i.item_number] = {
       escolha: escolhaDoDestino(s?.destination, s?.consumption_class, s?.asks_consumption_class),
       classe: s?.consumption_class ?? "",
@@ -159,11 +165,12 @@ export function LancarNotaForm({
   );
   const [data, setData] = useState(dataDaNota);
   const [recebida, setRecebida] = useState(true);
-  const [linhas, setLinhas] = useState<Record<number, LinhaDoItem>>(() => linhasIniciais(nota.items));
+  const destinoFixo = destinoFixoDoDocumento(nota.document_kind);
+  const [linhas, setLinhas] = useState<Record<number, LinhaDoItem>>(() => linhasIniciais(nota.items, !!destinoFixo));
   const recolhe = nota.items.length > ITENS_SEM_RECOLHER;
   // Decidido ao montar: o item não se fecha sozinho enquanto a pessoa o preenche.
   const [itensAbertos, setItensAbertos] = useState<Set<number>>(() => {
-    const iniciais = linhasIniciais(nota.items);
+    const iniciais = linhasIniciais(nota.items, !!destinoFixo);
     return new Set(
       nota.items.filter((i) => i.suggestion?.warning || incompleto(iniciais[i.item_number], produtos)).map((i) => i.item_number),
     );
@@ -217,6 +224,7 @@ export function LancarNotaForm({
       valorCent: calc?.itens.find((c) => c.item_number === i.item_number)?.valor_cent,
     })),
     (c) => reaisBr(c / 100),
+    nota.document_kind,
   );
 
   const parcelasPadrao: ParcelaLinha[] =
@@ -407,7 +415,7 @@ export function LancarNotaForm({
   return (
     <FormSheet
       trigger={<Button size="sm">Lançar</Button>}
-      title={nota.document_kind === "cte" ? `Lançar o CT-e ${nota.number}` : `Lançar a NF ${nota.number}`}
+      title={{ nfe: "Lançar a NF", cte: "Lançar o CT-e", nfse: "Lançar a NFS-e" }[nota.document_kind] + ` ${nota.number}`}
       description="Confira o destino de cada item e o pagamento. A compra e as contas nascem juntas, ou nada nasce."
       open={open}
       onOpenChange={(o) => {
@@ -530,8 +538,8 @@ export function LancarNotaForm({
                         {titulo}
                         {!aberto && (
                           <span className="block text-xs text-texto-secundario">
-                            {l.escolha ? ROTULO_DA_ESCOLHA[l.escolha] : "Sem destino"} · {reaisBr(i.amount)}
-                            <span className="block">{fiscal}</span>
+                            {destinoFixo ?? (l.escolha ? ROTULO_DA_ESCOLHA[l.escolha] : "Sem destino")} · {reaisBr(i.amount)}
+                            {!destinoFixo && <span className="block">{fiscal}</span>}
                           </span>
                         )}
                         {!aberto && incompleto(l, produtos) && <span className="block text-xs text-atencao-tinta">Falta escolher.</span>}
@@ -549,11 +557,17 @@ export function LancarNotaForm({
                       <p className="text-xs text-texto-secundario">
                         Código {i.supplier_code}
                         {i.ean ? `, barras ${i.ean}` : ""} · {numeroBr(i.quantity)} {i.unit} · {reaisBr(i.amount)}
-                        <span className="block">{fiscal}</span>
+                        {!destinoFixo && <span className="block">{fiscal}</span>}
                       </p>
 
-                      <Field label="Destino" required id={err.idDe(campoDestino)} error={err.erros[campoDestino]}>
-                        {({ id, ...aria }) => (
+                      <Field label="Destino" required={!destinoFixo} id={err.idDe(campoDestino)} error={err.erros[campoDestino]}>
+                        {({ id, ...aria }) =>
+                          destinoFixo ? (
+                            // Focável: a recusa do servidor em `items.<n>.destination` cai aqui.
+                            <p id={id} tabIndex={-1} {...aria} className="text-sm text-texto">
+                              {destinoFixo}
+                            </p>
+                          ) : (
                           <Select
                             value={l.escolha}
                             onValueChange={(v) =>
@@ -571,7 +585,8 @@ export function LancarNotaForm({
                               ))}
                             </SelectContent>
                           </Select>
-                        )}
+                          )
+                        }
                       </Field>
 
                       {l.escolha === "uso_consumo" && (
@@ -665,7 +680,7 @@ export function LancarNotaForm({
                       )}
 
                       {s?.warning && <p className="text-xs text-atencao-tinta">{s.warning}</p>}
-                      {s?.source && !s.warning && daSugestao && (
+                      {!destinoFixo && s?.source && !s.warning && daSugestao && (
                         <p className="text-xs text-texto-secundario">{ORIGEM_DA_SUGESTAO[s.source]}</p>
                       )}
                       {!i.in_total && (
@@ -674,7 +689,7 @@ export function LancarNotaForm({
                         </p>
                       )}
 
-                      {nota.items.length > 1 && l.escolha && (
+                      {!destinoFixo && nota.items.length > 1 && l.escolha && (
                         <Button type="button" variant="outline" size="sm" className={ALVO} onClick={() => repetirEmTodos(i.item_number)}>
                           Aplicar a todos os itens
                         </Button>
@@ -694,7 +709,7 @@ export function LancarNotaForm({
           required
           id={err.idDe("cost_center_id")}
           error={err.erros.cost_center_id}
-          hint="Uma folha para todos os itens de uso e consumo e de outra despesa."
+          hint={destinoFixo ? "A conta a pagar entra neste centro de custo." : "Uma folha para todos os itens de uso e consumo e de outra despesa."}
         >
           {({ id, ...aria }) => (
             <SeletorDeCentro

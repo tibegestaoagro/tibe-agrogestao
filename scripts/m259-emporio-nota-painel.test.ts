@@ -6,6 +6,7 @@
 import {
   aplicarATodos,
   destinoDaEscolha,
+  destinoFixoDoDocumento,
   escolhaDoDestino,
   itemDaRecusa,
   resumoDosItens,
@@ -63,6 +64,22 @@ confere(
   "3 itens: 2 de uso e consumo (R$ 12.00), 1 de matéria-prima (R$ 20.00)",
 );
 confere("resumo sem total calculado", resumoDosItens([{ escolha: "bonificacao" }, { escolha: "" }], reais), "2 itens: 1 de bonificação, 1 sem destino");
+
+// Q582 e Q584: no CT-e e na NFS-e o destino é um texto, não uma escolha.
+confere("no CT-e o destino é fixo", destinoFixoDoDocumento("cte"), "Prestação de serviço de transporte");
+confere("na NFS-e o destino é fixo", destinoFixoDoDocumento("nfse"), "Prestação de serviço");
+confere("na NF-e o destino é escolha", destinoFixoDoDocumento("nfe"), null);
+confere(
+  "resumo da NFS-e usa o texto fixo",
+  resumoDosItens([{ escolha: "outra_despesa" }], reais, "nfse"),
+  "1 item: 1 de prestação de serviço",
+);
+confere(
+  "resumo do CT-e usa o texto fixo, com o valor",
+  resumoDosItens([{ escolha: "outra_despesa", valorCent: 48000 }], reais, "cte"),
+  "1 item: 1 de prestação de serviço de transporte (R$ 480.00)",
+);
+confere("resumo da NF-e continua igual", resumoDosItens([{ escolha: "outra_despesa" }], reais, "nfe"), "1 item: 1 de outra despesa");
 
 confere("recusa pelo caminho usa a posição no corpo", itemDaRecusa("items.1.consumption_class", "Escolha.", [4, 7]), 7);
 confere("recusa pela frase usa o número do item", itemDaRecusa("items", "Ligue o item 7 (Cola) a um produto.", [4, 7]), 7);

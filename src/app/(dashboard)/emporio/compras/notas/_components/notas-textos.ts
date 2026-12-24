@@ -8,10 +8,11 @@ export const AVISO_DO_CANCELAMENTO =
  */
 export function avisoDoCancelamentoDa(
   origin: "xml_assinado" | "xml_sem_assinatura" | "digitada",
-  documento: "nfe" | "cte" = "nfe",
+  documento: "nfe" | "cte" | "nfse" = "nfe",
 ): string {
   const texto = textoDoCancelamento(origin);
-  return documento === "cte" ? texto.replace("portal da NF-e", "portal do CT-e") : texto;
+  if (documento === "cte") return texto.replace("portal da NF-e", "portal do CT-e");
+  return documento === "nfse" ? texto.replace("portal da NF-e", "portal nacional da NFS-e") : texto;
 }
 
 function textoDoCancelamento(origin: "xml_assinado" | "xml_sem_assinatura" | "digitada"): string {
@@ -68,7 +69,7 @@ export const AVISO_DA_NOTA_DIGITADA =
 
 /** O aceite do XML sem assinatura, no painel de importar (um arquivo e lote). */
 export const DICA_DO_ARQUIVO_XML =
-  "Um ou vários arquivos .xml (até 100 por vez), de até 1 MB cada, com a autorização da Receita. XML remontado por site de consulta entra como nota não conferida.";
+  "Um ou vários arquivos .xml (até 100 por vez), de até 1 MB cada. Aceita NF-e, CT-e e NFS-e (nota de serviço). A NF-e e o CT-e precisam da autorização da Receita. NF-e remontada por site de consulta entra como nota não conferida.";
 export const ACEITE_SEM_ASSINATURA_AVISO =
   "Este XML foi remontado por um site de consulta e não traz a assinatura do fornecedor. O Tibé confere a chave e o protocolo da Receita, mas não consegue provar que o arquivo não foi alterado. Se você confia nele, pode aceitar mesmo assim.";
 export const ACEITE_SEM_ASSINATURA_ROTULO = "Aceitar sem a assinatura";

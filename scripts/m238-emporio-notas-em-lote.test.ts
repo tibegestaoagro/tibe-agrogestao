@@ -33,7 +33,7 @@ function check(nome: string, cond: boolean, detalhe?: string) {
 }
 
 const MB = 1024 * 1024;
-const FRASE_1MB = "O arquivo passa de 1 MB. Uma NF-e tem bem menos que isso.";
+const FRASE_1MB = "O arquivo passa de 1 MB. Uma nota fiscal tem bem menos que isso.";
 
 async function main() {
   console.log("📦 M238: Módulo 39 (Empório): envio de vários XMLs de uma vez\n");
