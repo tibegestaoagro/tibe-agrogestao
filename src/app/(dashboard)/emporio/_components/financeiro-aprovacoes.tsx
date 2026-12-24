@@ -51,8 +51,18 @@ export type ValorGuardado = {
   fine: number | null;
   other_charges: number | null;
 };
-/** Os valores guardados e quantas origens o pedido dividiu, por id do pedido. */
-export type GuardadoDoPedido = { valores: ValorGuardado[]; origens: number };
+/** Os valores guardados, por id do pedido. */
+export type GuardadoDoPedido = { valores: ValorGuardado[] };
+
+const SAI_DE = { gerencia: "Com a gerência", gaveta: "Sai de gaveta", conta: "Sai de conta" } as const;
+
+/** De onde o dinheiro sai, na frase da confirmação: o aprovador lê a gerência e cada parte de um pedido dividido. */
+function fraseDaConfirmacao(p: PedidoDePagamentoView): string {
+  const deOnde = (l: { kind: string; name: string }) => (l.kind === "gerencia" ? `do dinheiro com a gerência de ${l.name}` : `de ${l.name}`);
+  if (p.places.length === 0) return `O pagamento de ${valorDoPedido(p)} sai ${deOnde(p.from)} agora, com o saldo conferido na hora.`;
+  const partes = p.places.map((l) => `${reaisBr(l.amount)} ${deOnde(l)}`);
+  return `O pagamento de ${valorDoPedido(p)} sai agora, com o saldo conferido na hora: ${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}.`;
+}
 
 /** A linha embaixo da conta: o valor guardado, o desconto com o motivo e os encargos. Nada, se o pedido não guardou nada dela. */
 function DetalheDoValor({ v, aberto }: { v: ValorGuardado; aberto: number }) {
@@ -209,7 +219,7 @@ function AprovarBotao({ pedido }: { pedido: PedidoDePagamentoView }) {
     <ConfirmDialog
       gatilho={<Button size="sm">Aprovar</Button>}
       titulo="Aprovar e pagar?"
-      descricao={`O pagamento de ${valorDoPedido(pedido)} sai de ${pedido.from.name} agora, com o saldo conferido na hora.`}
+      descricao={fraseDaConfirmacao(pedido)}
       rotuloConfirmar="Aprovar e pagar"
       destrutivo={false}
       aoConfirmar={aprovar}
@@ -253,10 +263,17 @@ export function FinanceiroAprovacoes({
                 <p className="text-sm text-texto-secundario">
                   {p.requested_by.name} pediu em {DATA_HORA.format(new Date(p.created_at))}
                 </p>
-                <p className="text-sm text-texto-secundario">
-                  {p.from.kind === "gerencia" ? "Com a gerência" : p.from.kind === "gaveta" ? "Sai de gaveta" : "Sai de conta"}: {p.from.name}
-                  {guardado && guardado.origens > 1 ? `, dividido em ${guardado.origens} origens` : ""}
-                </p>
+                {p.places.length === 0 ? (
+                  <p className="text-sm text-texto-secundario">
+                    {SAI_DE[p.from.kind]}: {p.from.name}
+                  </p>
+                ) : (
+                  p.places.map((l) => (
+                    <p key={`${l.kind}:${l.id}`} className="text-sm text-texto-secundario">
+                      {SAI_DE[l.kind]}: {l.name}, {reaisBr(l.amount)}
+                    </p>
+                  ))
+                )}
               </div>
               <Badge variant={s.variante}>{s.rotulo}</Badge>
             </div>

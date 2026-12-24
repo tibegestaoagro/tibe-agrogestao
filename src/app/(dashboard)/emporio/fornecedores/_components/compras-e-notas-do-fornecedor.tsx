@@ -7,6 +7,7 @@ import {
 } from "@/lib/actions/emporio-fornecedor-ficha";
 import { dataBr } from "@/lib/emporio/datas";
 import { reaisBr } from "@/lib/numero-br";
+import { destinoFixoDoDocumento } from "../../compras/notas/_components/nota-lancamento";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -74,7 +75,9 @@ export async function ComprasENotasDoFornecedor({
                   </TableCell>
                   <TableCell>{reaisBr(l.total)}</TableCell>
                   <TableCell>
-                    <Badge variant={s.variante}>{s.rotulo}</Badge>
+                    <Badge variant={s.variante}>
+                      {(l.situacao === "despesa" && l.nota && destinoFixoDoDocumento(l.nota.tipo)) || s.rotulo}
+                    </Badge>
                   </TableCell>
                 </TableRow>
               );

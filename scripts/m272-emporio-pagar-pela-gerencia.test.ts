@@ -1,5 +1,5 @@
 import "./_env-local";
-import { viewDoPedidoDePagamento } from "@/lib/emporio/pedido-pagamento";
+import { viewDoPedidoDePagamento, viewsDosPedidos } from "@/lib/emporio/pedido-pagamento";
 import { exigirBancoLocal } from "./_banco-local";
 
 exigirBancoLocal();
@@ -340,6 +340,15 @@ async function main() {
     const ped7 = (await pedidoDe(c7)) as Dado;
     check("gerência e gaveta acima do teto: o pedido guarda as duas origens",
       pede7.ok && pede7.data.waiting_approval === true && ped7?.pay_input?.origens?.length === 2 && ped7.pay_input.origens[0].from.manager_establishment_id === lojaA && ped7.pay_input.origens[1].from.establishment_id === lojaA, j(ped7));
+    // O aprovador lê a gerência mesmo quando ela não é a primeira origem.
+    const lugares = async (origens: Dado[]) => {
+      const [v] = await viewsDosPedidos(db, [{ ...ped7, requested_by: { id: "x", name: "Quem pediu" }, pay_input: { ...ped7.pay_input, origens } }] as never);
+      return v.places.map((l) => `${l.kind}:${l.name}:${l.amount}`).join(" | ");
+    };
+    const [org1, org2] = ped7.pay_input.origens as Dado[];
+    check("o pedido dividido traz cada lugar com nome e valor", (await lugares([org1, org2])) === "gerencia:Loja A M272:150 | gaveta:Loja A M272:100", await lugares([org1, org2]));
+    check("e a gerência aparece também como segunda origem", (await lugares([org2, org1])) === "gaveta:Loja A M272:100 | gerencia:Loja A M272:150", await lugares([org2, org1]));
+    check("pedido de origem única: places vazio", (await lugares([org1])) === "", await lugares([org1]));
     const h7 = await prisma.emporioAuditLog.findFirst({ where: { tenant_id: t.id, action: "pagamento.pedir", target_id: String(ped7?.id) } });
     check("a frase do pedido nomeia os dois lugares", (h7?.summary ?? "").includes("com a gerência da Loja A M272") && (h7?.summary ?? "").includes("pela gaveta da Loja A M272"), j(h7?.summary));
     const aprova7 = (await Ap.aprovarPedidoDePagamentoAction(db, dono, String(ped7?.id))) as Dado;

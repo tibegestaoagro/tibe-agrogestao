@@ -281,6 +281,11 @@ async function main() {
     check("à vista: conta paga", aVista.ok && pagas.length === 1 && pagas[0].status === "paid" && Number(pagas[0].amount) === 480, j([aVista.ok ? "ok" : aVista, pagas]));
     check("um movimento de saída de 480 na conta bancária", movimentos.length === 1 && movimentos[0].direction === "saida" && Number(movimentos[0].amount) === 480 && movimentos[0].bank_account_id === banco.id, j(movimentos));
 
+    // Com retenção, o que se deve ao prestador é o líquido (Q579).
+    const lancRet = await lancar(ret?.id, { kind: "parcelas", installments: [{ due_date: new Date("2027-03-10T00:00:00Z"), amount: 938.5 }] });
+    const contasRet = await contasDaNota(ret?.id);
+    check("com retenção: a conta a pagar nasce com o líquido, 938,50", lancRet.ok && contasRet.length === 1 && Number(contasRet[0].amount) === 938.5, j([lancRet.ok ? "ok" : lancRet, contasRet]));
+
     const outra = await importar(montar().xml);
     const desc = (await notas.descartarNotaAction(db, ator, outra.data?.id, { reason: "teste de descarte" })) as Dado;
     check("descartar funciona", desc.ok && desc.data.status === "descartada", j(desc).slice(0, 400));

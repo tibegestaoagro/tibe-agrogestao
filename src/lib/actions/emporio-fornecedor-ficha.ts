@@ -7,6 +7,7 @@ import { decToNum } from "@/lib/serialize";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { listarComprasAction } from "@/lib/actions/emporio-compras";
 import { documentoDaNota } from "@/lib/actions/emporio-notas";
+import { tipoDoDocumento, type TipoDoDocumento } from "@/lib/emporio/nfe/chave";
 import { listarContasAPagarAction, TETO_DE_CONTAS_A_PAGAR } from "@/lib/actions/emporio-despesas";
 
 /**
@@ -57,8 +58,8 @@ export async function lerAPagarDoFornecedorAction(
   return ok({ contas, total: contas.reduce((s, c) => s + Math.round(c.open_amount * 100), 0) / 100 });
 }
 
-/** `nome`: "NF 10" ou "CT-e 10". */
-type NotaDaLinha = { id: string; number: number; nome: string };
+/** `nome`: "NF 10", "CT-e 10" ou "NFS-e 10". */
+type NotaDaLinha = { id: string; number: number; nome: string; tipo: TipoDoDocumento };
 
 export type LinhaDoHistoricoDoFornecedor = {
   id: string;
@@ -82,7 +83,7 @@ async function numerosDasNotas(db: TenantPrismaClient, compraIds: string[]): Pro
     where: { purchase_id: { in: compraIds } },
     select: { id: true, number: true, purchase_id: true, access_key: true },
   });
-  return new Map(notas.map((n) => [n.purchase_id as string, { id: n.id, number: n.number, nome: documentoDaNota(n).nome }]));
+  return new Map(notas.map((n) => [n.purchase_id as string, { id: n.id, number: n.number, nome: documentoDaNota(n).nome, tipo: tipoDoDocumento(n.access_key) }]));
 }
 
 const cortar = (nomes: string[], quantos: number) => ({
@@ -155,7 +156,7 @@ export async function listarComprasENotasDoFornecedorAction(
     ...notas.map((n): LinhaDoHistoricoDoFornecedor => ({
       id: n.id,
       date: diaDoInstante(n.issued_at),
-      nota: { id: n.id, number: n.number, nome: documentoDaNota(n).nome },
+      nota: { id: n.id, number: n.number, nome: documentoDaNota(n).nome, tipo: tipoDoDocumento(n.access_key) },
       abre_a_nota: abreNota,
       establishment_name: n.establishment?.name ?? null,
       ...cortar(n.items.map((i) => i.description), n._count.items),

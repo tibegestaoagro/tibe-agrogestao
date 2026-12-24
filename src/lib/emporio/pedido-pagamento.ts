@@ -72,6 +72,8 @@ export function lerPayInputDoPedido(bruto: unknown): PayInputDoPedidoView | null
   return valores.length > 0 || origens.length > 0 || check_ids.length > 0 ? { valores, origens, check_ids, check_total } : null;
 }
 
+export type LugarDoPedidoView = { kind: "gaveta" | "gerencia" | "conta"; id: string; name: string };
+
 export type PedidoDePagamentoView = {
   id: string;
   status: "pendente" | "aprovado" | "recusado";
@@ -79,7 +81,9 @@ export type PedidoDePagamentoView = {
   created_at: string;
   requested_by: { id: string; name: string };
   /** Q586: `gerencia` quando a primeira origem do pedido é o dinheiro que está com a gerência da loja. */
-  from: { kind: "gaveta" | "gerencia" | "conta"; id: string; name: string };
+  from: LugarDoPedidoView;
+  /** Cada lugar de onde o dinheiro sai, com o valor guardado, quando o pedido o divide em mais de um; senão vazio. */
+  places: (LugarDoPedidoView & { amount: number })[];
   /** `supplier_id` (frente A): o fornecedor cadastrado da conta, para o link; nulo sem fornecedor (ou com "outro nome"). */
   entries: { entry_id: string; description: string; supplier_id: string | null; supplier_or_category: string | null; due_date: string | null; amount: number }[];
   reason: string | null;
@@ -117,8 +121,11 @@ export async function contaEmAprovacao(tx: object, ids: string[]): Promise<boole
 export async function viewsDosPedidos(db: TenantPrismaClient, linhas: PedidoRow[]): Promise<PedidoDePagamentoView[]> {
   if (linhas.length === 0) return [];
   const entryIds = [...new Set(linhas.flatMap((l) => l.entry_ids))];
-  const lojaIds = [...new Set(linhas.map((l) => l.establishment_id).filter((x): x is string => !!x))];
-  const contaIds = [...new Set(linhas.map((l) => l.bank_account_id).filter((x): x is string => !!x))];
+  const guardados = new Map(linhas.map((l) => [l.id, lerPayInputDoPedido(l.pay_input)]));
+  const origens = [...guardados.values()].flatMap((g) => g?.origens ?? []);
+  const semRepetir = (ids: (string | null)[]) => [...new Set(ids.filter((x): x is string => !!x))];
+  const lojaIds = semRepetir([...linhas.map((l) => l.establishment_id), ...origens.flatMap((o) => [o.establishment_id, o.manager_establishment_id])]);
+  const contaIds = semRepetir([...linhas.map((l) => l.bank_account_id), ...origens.map((o) => o.bank_account_id)]);
   const decisorIds = [...new Set(linhas.map((l) => l.decided_by_user_id).filter((x): x is string => !!x))];
 
   const entradas = await db.financialEntry.findMany({
@@ -149,7 +156,7 @@ export async function viewsDosPedidos(db: TenantPrismaClient, linhas: PedidoRow[
   );
 
   return linhas.map((l) => {
-    const guardado = lerPayInputDoPedido(l.pay_input);
+    const guardado = guardados.get(l.id) ?? null;
     const daLoja = !!l.establishment_id;
     const lugarId = (daLoja ? l.establishment_id : l.bank_account_id) ?? "";
     // A coluna `establishment_id` guarda a loja nos dois casos: quem diz se é a gerência é o `pay_input`.
@@ -166,6 +173,19 @@ export async function viewsDosPedidos(db: TenantPrismaClient, linhas: PedidoRow[
         // Pedido sem origem: só cheque repassado, nenhum dinheiro sai de gaveta nem de conta.
         name: !lugarId ? "Só cheque repassado" : ((daLoja ? lojas.get(lugarId) : contas.get(lugarId)) ?? (daLoja ? "Loja" : "Conta")),
       },
+      places:
+        guardado && guardado.origens.length > 1
+          ? guardado.origens.map((o) => {
+              const loja = o.manager_establishment_id ?? o.establishment_id;
+              const id = loja ?? o.bank_account_id ?? "";
+              return {
+                kind: o.manager_establishment_id ? ("gerencia" as const) : loja ? ("gaveta" as const) : ("conta" as const),
+                id,
+                name: (loja ? lojas.get(id) : contas.get(id)) ?? (loja ? "Loja" : "Conta"),
+                amount: o.amount,
+              };
+            })
+          : [],
       entries: l.entry_ids.flatMap((id) => {
         const e = porId.get(id);
         if (!e) return [];

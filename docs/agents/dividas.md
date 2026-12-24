@@ -443,6 +443,9 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
   Para fechar: decidir o que ler do QR Code, que traz só a chave.
 - **Fechamento do mês:** o resumo por lugar (`emporio-fechamentos.ts`) lista conta e gaveta, não o dinheiro com a
   gerência. Já era assim, mas pesa mais agora que a gerência paga contas. Para fechar: um terceiro lugar no resumo.
+- **Pagamento com data passada pela gerência:** o Tibé confere o saldo de hoje, não o do dia informado, então o extrato
+  dela pode mostrar um dia negativo no passado. A gaveta já se comporta assim. Para fechar: conferir o saldo na data, nos
+  dois lugares.
 - **Leitura da NFS-e provada com uma única nota real.** Prestador pessoa física e nota com retenção só foram provados com
   XML fabricado.
 
