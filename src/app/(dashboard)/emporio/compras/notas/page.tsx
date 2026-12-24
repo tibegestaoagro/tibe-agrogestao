@@ -28,7 +28,7 @@ import { NotaDigitadaForm } from "./_components/nota-digitada-form";
 import { NotasFiltro } from "./_components/notas-filtro";
 import { enderecoDasNotas } from "./_components/notas-url";
 import {
-  AVISO_DO_CANCELAMENTO,
+  AVISO_DO_CANCELAMENTO_NA_LISTA,
   SELO_ASSINATURA_NAO_OFICIAL,
   SELO_DIGITADA,
   SELO_NAO_CONFERIDA,
@@ -107,7 +107,7 @@ export default async function NotasRecebidasPage({ searchParams }: { searchParam
           </div>
         }
       >
-        {AVISO_DO_CANCELAMENTO}
+        {AVISO_DO_CANCELAMENTO_NA_LISTA}
       </CabecalhoDaTela>
 
       <NotasFiltro atual={atual} empresas={empresas} fornecedores={fornecedores} />

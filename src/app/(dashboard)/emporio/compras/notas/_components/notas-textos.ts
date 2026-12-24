@@ -1,5 +1,9 @@
-/** O aviso fixo da lista e do detalhe: a assinatura e a autorização são conferidas, o cancelamento posterior não. */
-export const AVISO_DO_CANCELAMENTO =
+/** O aviso da lista, que mistura os três documentos. */
+export const AVISO_DO_CANCELAMENTO_NA_LISTA =
+  "O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e, do CT-e ou da NFS-e.";
+
+/** O aviso fixo do detalhe: a assinatura e a autorização são conferidas, o cancelamento posterior não. */
+const AVISO_DO_CANCELAMENTO =
   "O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e.";
 
 /**

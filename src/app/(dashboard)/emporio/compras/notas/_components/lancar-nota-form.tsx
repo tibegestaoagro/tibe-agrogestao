@@ -793,7 +793,7 @@ export function LancarNotaForm({
           {({ id, ...aria }) => (
             <div id={id} tabIndex={-1} {...aria} className="space-y-3">
               {parcelas.map((p, n) => (
-                <div key={p.key} className="grid grid-cols-[1fr_1fr_auto] items-start gap-2">
+                <div key={p.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[1fr_1fr_auto]">
                   <MoneyInput
                     aria-label={`Valor da parcela ${n + 1}`}
                     value={p.valor}
