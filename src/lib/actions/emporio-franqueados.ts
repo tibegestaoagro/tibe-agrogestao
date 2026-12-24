@@ -2,7 +2,7 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { EmporioFranchisee, Prisma } from "@/generated/prisma/client";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
-import { saldoDoCaixa, saldosParaConferir } from "@/lib/actions/emporio-caixa";
+import { haviaNoDia, piorSaldoDesde, saldosParaConferir } from "@/lib/actions/emporio-caixa";
 import { exigir } from "@/lib/emporio/papel";
 import { dinheiro, diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
@@ -456,13 +456,15 @@ export async function pagarFranqueadoAction(
         turno = r.turno;
       }
       if (turno) {
-        // A gaveta nunca fica negativa.
-        const saldoCaixa = await saldoDoCaixa(leitor, turno.cash_register_id);
-        if (saldoCaixa < valorC) {
+        // A gaveta nunca fica negativa, nem no fim de um dia passado (Q589).
+        const pior = await piorSaldoDesde(leitor, { cash_register_id: turno.cash_register_id }, quando);
+        if (pior.saldoCent < valorC) {
           throw new AbortarPagamento(
             fail(
               "INSUFFICIENT_CASH",
-              `Saldo insuficiente: há ${brl(saldoCaixa / 100)} e o pagamento é ${brl(valorC / 100)}.`,
+              pior.dia
+                ? `${haviaNoDia(pior.dia, pior.saldoCent)} na gaveta, e o pagamento é ${brl(valorC / 100)}.`
+                : `Saldo insuficiente: há ${brl(pior.saldoCent / 100)} e o pagamento é ${brl(valorC / 100)}.`,
               409,
               "paid_from",
             ),

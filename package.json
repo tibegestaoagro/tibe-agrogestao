@@ -255,6 +255,8 @@
     "test:m270": "tsx scripts/m270-emporio-nota-tipo-e-destino.test.ts",
     "test:m271": "tsx scripts/m271-emporio-nfse-importar.test.ts",
     "test:m272": "tsx scripts/m272-emporio-pagar-pela-gerencia.test.ts",
+    "test:m273": "tsx scripts/m273-emporio-fechamento-com-gerencia.test.ts",
+    "test:m274": "tsx scripts/m274-emporio-saldo-no-dia.test.ts",
     "test:isolation": "tsx scripts/tenant-isolation.test.ts",
     "test:docs-api": "tsx scripts/docs-api-completeness.test.ts",
     "test:nav": "tsx scripts/nav-build.test.ts",

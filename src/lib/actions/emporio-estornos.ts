@@ -12,7 +12,7 @@ import { formatarNumero } from "@/lib/emporio/numeracao";
 import { dinheiroDaBaixa, ehInstanteFuturo, recusaDeSaldoNegativo, situacaoDoTitulo, temEncargosOuDesconto, type Situacao } from "@/lib/emporio/baixas";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import type { BaixaDoLancamento } from "@/lib/emporio/desfazer-pagamento";
-import { lerDataDaBaixaDoAtor, saldoDoCaixa, saldosParaConferir } from "@/lib/actions/emporio-caixa";
+import { haviaNoDia, lerDataDaBaixaDoAtor, piorSaldoDesde, saldosParaConferir } from "@/lib/actions/emporio-caixa";
 
 /**
  * Meu Empório, Documento Mestre, Entrega 2a (Q400, Q401, C8, C10): o estorno de baixa.
@@ -320,10 +320,18 @@ async function executarEstornos(
     else if (p.movimento.bank_account_id) saidaDaConta.set(p.movimento.bank_account_id, (saidaDaConta.get(p.movimento.bank_account_id) ?? 0) + p.dinheiroCent);
   }
   for (const [caixaId, saiCent] of saidaDaGaveta) {
-    const saldo = await saldoDoCaixa(leitor, caixaId);
-    if (saldo < saiCent) {
+    // Q589: nem no fim de um dia passado, porque o estorno aceita data.
+    const pior = await piorSaldoDesde(leitor, { cash_register_id: caixaId }, ctx.instante);
+    if (pior.saldoCent < saiCent) {
       throw new RecusaEstorno(
-        fail("INSUFFICIENT_CASH", `Saldo insuficiente na gaveta: há ${brl(saldo / 100)} e o estorno tira ${brl(saiCent / 100)}.`, 409, ctx.campoDoValor),
+        fail(
+          "INSUFFICIENT_CASH",
+          pior.dia
+            ? `${haviaNoDia(pior.dia, pior.saldoCent)} na gaveta, e o estorno tira ${brl(saiCent / 100)}.`
+            : `Saldo insuficiente na gaveta: há ${brl(pior.saldoCent / 100)} e o estorno tira ${brl(saiCent / 100)}.`,
+          409,
+          ctx.campoDoValor,
+        ),
       );
     }
   }

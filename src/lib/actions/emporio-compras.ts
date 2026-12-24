@@ -8,7 +8,7 @@ import { exigir, exigirUma, recusarCaixa } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, isSerializableConflict, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { lacradoEfetivo, lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
-import { saldoDoCaixa, saldosParaConferir } from "@/lib/actions/emporio-caixa";
+import { haviaNoDia, piorSaldoDesde, saldosParaConferir } from "@/lib/actions/emporio-caixa";
 import { camposDeCusto, chaveLojaProduto, lerCustosDasLojas } from "@/lib/emporio/custos-da-loja";
 import { resolverTurno } from "@/lib/emporio/turno";
 import { empresaDaLoja, guardaDoPeriodo, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
@@ -703,13 +703,17 @@ export async function gravarCompraNaTx(
           turno = r.turno;
         }
         if (turno) {
-          // A gaveta nunca fica negativa.
-          const saldo = await saldoDoCaixa(leitor, turno.cash_register_id);
-          if (saldo < pagoC) {
+          // A gaveta nunca fica negativa, nem no fim de um dia passado (Q589). Cada parte paga sai na data dela (`due_date`):
+          // o total pago conferido desde a primeira data cobre todas.
+          const primeiraSaida = new Date(Math.min(...lancamentos.filter((l) => l.paid).map((l) => l.due_date.getTime())));
+          const pior = await piorSaldoDesde(leitor, { cash_register_id: turno.cash_register_id }, primeiraSaida);
+          if (pior.saldoCent < pagoC) {
             throw new AbortarCompra(
               fail(
                 "INSUFFICIENT_CASH",
-                `Saldo insuficiente: há ${brl(saldo / 100)} e a parte paga da compra é ${brl(pagoC / 100)}.`,
+                pior.dia
+                  ? `${haviaNoDia(pior.dia, pior.saldoCent)} na gaveta, e a parte paga da compra é ${brl(pagoC / 100)}.`
+                  : `Saldo insuficiente: há ${brl(pior.saldoCent / 100)} e a parte paga da compra é ${brl(pagoC / 100)}.`,
                 409,
                 "paid_from",
               ),

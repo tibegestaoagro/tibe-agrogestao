@@ -61,16 +61,21 @@ Para o fechamento só há um caminho: o extrato da gerência já existe
   passa de qualquer um deles, recusa. Com a data de hoje nada muda. Onde vale:
   pagar contas (gaveta e gerência), compra paga no lançamento (que cobre a nota
   à vista e a compra de máquina), crédito do franqueado, comissão do vendedor e
-  transferência saindo da gerência. Onde não vale, porque a data é sempre
-  agora: estornos e as operações do turno (reforço, sangria, retirada).
+  estorno de recebimento em dinheiro (`occurred_on`). Onde não vale, porque a
+  data é sempre agora: as operações do turno (reforço, sangria, retirada) e a
+  transferência saindo da gerência. (Acertado na execução: a versão aprovada
+  trocava os dois últimos. O estorno aceita data; a transferência da gerência
+  não, porque só a devolução entre empresas aceita, e ela é de conta para
+  conta.) **Fora, como dívida:** a diferença da troca devolvida em dinheiro, que
+  nem hoje confere o saldo da gaveta. Recusar ali muda o balcão, e é decisão do
+  usuário.
 - **Q590, a frase.** O código, o status e o campo da recusa não mudam
   (`INSUFFICIENT_CASH`, 409). Quando o pior ponto é um dia, a frase diz o dia:
   `Em 20/12 havia R$ 150,00 <onde>, e <o que foi pedido>.` Quando o pior ponto
-  é o saldo total, a frase de hoje fica igual. `<onde>` é "na gaveta", "com a
-  <nome que a frase de hoje já usa para a gerência>" ou "na origem" (na
-  transferência). `<o que foi pedido>` é a cauda que cada frase de hoje já tem:
-  "as contas somam R$ X", "a parte paga da compra é R$ X", "o pagamento é
-  R$ X", "a transferência pede R$ X".
+  é o saldo total, a frase de hoje fica igual. `<onde>` é "na gaveta" ou "com a
+  <nome que a frase de hoje já usa para a gerência>". `<o que foi pedido>` é a
+  cauda que cada frase de hoje já tem: "as contas somam R$ X", "a parte paga da
+  compra é R$ X", "o pagamento é R$ X", "o estorno tira R$ X".
 - **Q591, o Manual.** A parte dos Fechamentos ganha uma frase dizendo que o
   resumo traz o dinheiro com a gerência. As figuras de produtos, compras,
   estoque, transferências e fornecedores são refeitas; só entra no commit a

@@ -16,7 +16,7 @@ import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { criarEntradaAReceber, lerDevedor } from "@/lib/actions/emporio-receber";
 import { randomUUID } from "node:crypto";
-import { saldoDaGerencia, saldoDoCaixa, saldosParaConferir } from "@/lib/actions/emporio-caixa";
+import { haviaNoDia, piorSaldoDesde, saldosParaConferir } from "@/lib/actions/emporio-caixa";
 import { resolverTurno } from "@/lib/emporio/turno";
 import { exigirMesmaEmpresa, exigirMesmaEmpresaDeLojas } from "@/lib/actions/emporio-empresas";
 import { recusaDeTituloEntreEmpresas } from "@/lib/emporio/entre-empresas";
@@ -3526,13 +3526,15 @@ export async function executarPagamentoDeContas(
     turnos.push(turno);
     if (o.cent <= 0) continue;
     if (turno) {
-      // A gaveta nunca fica negativa.
-      const saldo = await saldoDoCaixa(leitor, turno.cash_register_id);
-      if (saldo < o.cent) {
+      // A gaveta nunca fica negativa, nem no fim de um dia passado (Q589).
+      const pior = await piorSaldoDesde(leitor, { cash_register_id: turno.cash_register_id }, pagoEm);
+      if (pior.saldoCent < o.cent) {
         throw new RecusaDespesa(
           fail(
             "INSUFFICIENT_CASH",
-            `Saldo insuficiente: há ${brl(saldo / 100)} e as contas somam ${brl(o.cent / 100)}.`,
+            pior.dia
+              ? `${haviaNoDia(pior.dia, pior.saldoCent)} na gaveta, e as contas somam ${brl(o.cent / 100)}.`
+              : `Saldo insuficiente: há ${brl(pior.saldoCent / 100)} e as contas somam ${brl(o.cent / 100)}.`,
             409,
             campo,
           ),
@@ -3540,12 +3542,15 @@ export async function executarPagamentoDeContas(
       }
     } else if (o.gerenciaId) {
       // Q586: a gerência também não, e `confirmar_saldo_negativo` não vale para ela.
-      const saldo = await saldoDaGerencia(leitor, o.gerenciaId);
-      if (saldo < o.cent) {
+      const pior = await piorSaldoDesde(leitor, { manager_establishment_id: o.gerenciaId }, pagoEm);
+      if (pior.saldoCent < o.cent) {
+        const lugar = await nomeDoLugar(tx, o);
         throw new RecusaDespesa(
           fail(
             "INSUFFICIENT_CASH",
-            `Saldo insuficiente com a ${await nomeDoLugar(tx, o)}: há ${brl(saldo / 100)} e as contas somam ${brl(o.cent / 100)}.`,
+            pior.dia
+              ? `${haviaNoDia(pior.dia, pior.saldoCent)} com a ${lugar}, e as contas somam ${brl(o.cent / 100)}.`
+              : `Saldo insuficiente com a ${lugar}: há ${brl(pior.saldoCent / 100)} e as contas somam ${brl(o.cent / 100)}.`,
             409,
             campo,
           ),

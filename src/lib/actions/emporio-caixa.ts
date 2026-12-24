@@ -42,6 +42,7 @@ import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
 import { CATEGORIA_RECEBER_AVULSA } from "@/lib/actions/emporio-receber";
 import { contaPixDisponivelParaLoja } from "@/lib/emporio/conta-pix";
 import { cnpjValido, normalizarCnpj } from "@/lib/contatos/cadastro";
+import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
 import { dataBr } from "@/lib/emporio/datas";
 import { chaveDaLiquidacaoDeReceber, chavesDaLiquidacao } from "@/lib/emporio/chave-da-liquidacao";
 import { estornarBaixaSemDinheiroNaTransacao } from "@/lib/actions/emporio-estornos";
@@ -1602,7 +1603,9 @@ export async function saldosParaConferir(db: TenantPrismaClient, agora: Date = n
 /** Entradas menos saídas, em centavos, dos movimentos que casam com o filtro. */
 async function saldoDosMovimentos(
   db: TenantPrismaClient,
-  where: { establishment_id: string } | { cash_register_id: string } | { manager_establishment_id: string },
+  where: ({ establishment_id: string } | { cash_register_id: string } | { manager_establishment_id: string }) & {
+    occurred_at?: { lt: Date };
+  },
 ): Promise<number> {
   const linhas = await db.cashMovement.groupBy({
     by: ["direction"],
@@ -1631,6 +1634,49 @@ export function saldoDoCaixa(db: TenantPrismaClient, cashRegisterId: string): Pr
 export function saldoDaGerencia(db: TenantPrismaClient, establishmentId: string): Promise<number> {
   return saldoDosMovimentos(db, { manager_establishment_id: establishmentId });
 }
+
+export type PiorSaldo = { saldoCent: number; dia: string | null };
+
+/**
+ * Q589: o pior saldo de fim de dia de um lugar, do dia de `desde` (Brasília) até hoje, comparado com o total. `dia` só
+ * vem quando um dia passado é pior que o total. De hoje em diante vale só o total: a data de hoje não muda nada.
+ */
+export async function piorSaldoDesde(
+  db: TenantPrismaClient,
+  where: { cash_register_id: string } | { manager_establishment_id: string },
+  desde: Date,
+): Promise<PiorSaldo> {
+  const hoje = diaIsoEmBrasilia(new Date());
+  const primeiroDia = diaIsoEmBrasilia(desde);
+  if (primeiroDia >= hoje) return { saldoCent: await saldoDosMovimentos(db, where), dia: null };
+
+  // São Paulo é UTC-3 fixo: o dia começa às 03:00 UTC.
+  const inicio = new Date(`${primeiroDia}T03:00:00.000Z`);
+  const anterior = await saldoDosMovimentos(db, { ...where, occurred_at: { lt: inicio } });
+  const linhas = await db.cashMovement.findMany({
+    where: { ...where, occurred_at: { gte: inicio } },
+    select: { direction: true, amount: true, occurred_at: true },
+    orderBy: { occurred_at: "asc" },
+  });
+  // O saldo só muda em dia com movimento: esses dias, mais o primeiro, bastam.
+  const porDia = new Map<string, number>([[primeiroDia, 0]]);
+  for (const l of linhas) {
+    const v = centavos(decToNum(l.amount) ?? 0);
+    const dia = diaIsoEmBrasilia(l.occurred_at);
+    porDia.set(dia, (porDia.get(dia) ?? 0) + (l.direction === "entrada" ? v : -v));
+  }
+  let saldo = anterior;
+  let pior: { saldoCent: number; dia: string } | null = null;
+  for (const [dia, delta] of porDia) {
+    saldo += delta;
+    if (dia <= hoje && (pior === null || saldo < pior.saldoCent)) pior = { saldoCent: saldo, dia };
+  }
+  // No fim do laço, `saldo` é o total (inclui o que tiver data depois de hoje).
+  return pior !== null && pior.saldoCent < saldo ? pior : { saldoCent: saldo, dia: null };
+}
+
+/** Q590: o começo da frase da recusa quando o pior ponto é um dia passado ("Em 20/12 havia R$ 150,00"). */
+export const haviaNoDia = (dia: string, saldoCent: number) => `Em ${dataBr(dia).slice(0, 5)} havia ${brl(saldoCent / 100)}`;
 
 async function viewsDasContas(db: TenantPrismaClient, where: Record<string, unknown>): Promise<ContaView[]> {
   const contas = await db.bankAccount.findMany({
