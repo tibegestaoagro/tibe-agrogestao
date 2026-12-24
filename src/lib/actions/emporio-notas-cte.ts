@@ -21,14 +21,14 @@ import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
 import { lerCte, type CteLido } from "@/lib/emporio/nfe/ler-cte";
 import { empresaDaNota } from "@/lib/emporio/nfe/empresa-da-nota";
-import { formatarChave, partesDaChave } from "@/lib/emporio/nfe/chave";
+import { formatarChave, tipoDoDocumento } from "@/lib/emporio/nfe/chave";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { registrarFalha } from "@/lib/rate-limit";
 
 /**
  * Meu Empório (Q549): o CT-e entra pelo mesmo Importar da NF-e e vira uma nota pendente igual às outras, com um item
  * só (o frete), que se lança pelo mesmo painel. A empresa é a do tomador (quem paga) e o fornecedor é a
- * transportadora. O tipo da nota não é gravado: é o modelo 57 da própria chave.
+ * transportadora. O tipo da nota não é gravado: sai da própria chave (`tipoDoDocumento`).
  */
 
 /** Fixo: é por este código que o vínculo da transportadora lembra o destino e o centro na próxima. */
@@ -209,7 +209,7 @@ export async function lerFreteJaLancadoAction(
         })
       : null;
   if (!nota) return fail("NOT_FOUND", "Nota não encontrada.", 404);
-  if (nota.status !== "pendente" || partesDaChave(nota.access_key).modelo !== "57") return ok([]);
+  if (nota.status !== "pendente" || tipoDoDocumento(nota.access_key) !== "cte") return ok([]);
 
   const visiveis = await lojasDoAtor(db, ator);
   const contas = await db.financialEntry.findMany({

@@ -12,7 +12,8 @@ import { registrarNoHistorico, type AcaoDoHistorico } from "@/lib/emporio/histor
 import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { lerNfe, type FretePorConta, type NfeLida } from "@/lib/emporio/nfe/ler-nfe";
-import { chaveValida, formatarChave, normalizarChave } from "@/lib/emporio/nfe/chave";
+import { chaveNfseValida, chaveValida, formatarChave, normalizarChave, tipoDoDocumento, type TipoDoDocumento } from "@/lib/emporio/nfe/chave";
+import { FRASE_CHAVE_DE_NFSE } from "@/lib/emporio/nfe/digitada";
 import { registrarFalha } from "@/lib/rate-limit";
 import { ehMercadoriaPaga, entraNaCompra, sugestaoPeloCfop, type ClasseDeConsumo, type Destino } from "@/lib/emporio/nfe/destino";
 import { empresaDaNota } from "@/lib/emporio/nfe/empresa-da-nota";
@@ -43,8 +44,8 @@ export type NotaResumoView = {
   supplier: { id: string; name: string; archived: boolean };
   emitter_document: string;
   company: { id: string; name: string };
-  /** pelo modelo dentro da chave de acesso: 57 é o CT-e */
-  document_kind: "nfe" | "cte";
+  /** pela chave de acesso (Q571): 50 caracteres é NFS-e; 44 com modelo 57 é CT-e */
+  document_kind: TipoDoDocumento;
   total_invoice: number;
   status: SituacaoDaNota;
   discard_reason: string | null;
@@ -202,14 +203,11 @@ const SELECT_DA_LISTA = {
 
 const n = (v: unknown) => decToNum(v) ?? 0;
 
-/** Posições 21 e 22 da chave: o modelo do documento (57 é o CT-e). */
-const ehCte = (chave: string) => chave.slice(20, 22) === "57";
-
 /** Como as frases chamam o documento, com o artigo no gênero certo: "a NF 10", "o CT-e 10". */
 export function documentoDaNota(nota: { access_key: string; number: number }) {
-  return ehCte(nota.access_key)
-    ? { nome: `CT-e ${nota.number}`, o: "o", do: "do", pelo: "pelo", no: "no", lancado: "lançado", ele: "ele" }
-    : { nome: `NF ${nota.number}`, o: "a", do: "da", pelo: "pela", no: "na", lancado: "lançada", ele: "ela" };
+  const tipo = tipoDoDocumento(nota.access_key);
+  if (tipo === "cte") return { nome: `CT-e ${nota.number}`, o: "o", do: "do", pelo: "pelo", no: "no", lancado: "lançado", ele: "ele" };
+  return { nome: `${tipo === "nfse" ? "NFS-e" : "NF"} ${nota.number}`, o: "a", do: "da", pelo: "pela", no: "na", lancado: "lançada", ele: "ela" };
 }
 
 function lancadaComo(x: NotaDaLista): NotaResumoView["launched_as"] {
@@ -260,7 +258,7 @@ function viewResumo(x: NotaDaLista): NotaResumoView {
     supplier: { id: x.supplier.id, name: x.supplier.name, archived: x.supplier.archived_at !== null },
     emitter_document: x.emitter_document,
     company: x.company,
-    document_kind: ehCte(x.access_key) ? "cte" : "nfe",
+    document_kind: tipoDoDocumento(x.access_key),
     total_invoice: n(x.total_invoice),
     status: x.status,
     discard_reason: x.discard_reason,
@@ -333,7 +331,7 @@ const CODIGO_DE_BARRAS = /^\d{8,14}$/;
 
 /**
  * Sugestão de cada item da nota pendente: a escolha que ele tinha antes de corrigir (Q548), o vínculo do fornecedor, o
- * código de barras e o CFOP (§5.4, Q543), nesta ordem.
+ * código de barras e o CFOP (§5.4, Q543), nesta ordem. No CT-e e na NFS-e o destino é fixo (Q583).
  */
 async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise<Map<number, SugestaoDoItem>> {
   const links = await db.emporioSupplierItemLink.findMany({
@@ -379,6 +377,9 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
   const porEan = new Map<string, typeof embalagens>();
   for (const e of embalagens) porEan.set(e.barcode as string, [...(porEan.get(e.barcode as string) ?? []), e]);
 
+  // Q583: no CT-e e na NFS-e o item é o serviço. O vínculo e a correção só servem para lembrar o centro de custo.
+  const destinoFixo = tipoDoDocumento(nota.access_key) !== "nfe";
+
   const mapa = new Map<number, SugestaoDoItem>();
   for (const item of nota.items) {
     const s: SugestaoDoItem = {
@@ -389,9 +390,12 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
     const vinculo = porCodigo.get(item.supplier_code);
     const link = item.destination ? item : vinculo;
     if (link) {
-      const arquivado = item.destination
-        ? arquivados.has(item.emporio_product_id ?? "") || arquivados.has(item.presentation_id ?? "")
-        : !!vinculo?.emporio_product?.archived_at || !!vinculo?.presentation?.archived_at;
+      // Com destino fixo o produto ligado não é usado, então arquivado não esconde o centro de custo.
+      const arquivado =
+        !destinoFixo &&
+        (item.destination
+          ? arquivados.has(item.emporio_product_id ?? "") || arquivados.has(item.presentation_id ?? "")
+          : !!vinculo?.emporio_product?.archived_at || !!vinculo?.presentation?.archived_at);
       if (arquivado) s.warning = AVISO_ARQUIVADO;
       else {
         s.destination = link.destination;
@@ -418,7 +422,7 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
         s.source = item.destination ? "correcao" : "vinculo";
       }
     }
-    if (!s.source && item.ean && CODIGO_DE_BARRAS.test(item.ean)) {
+    if (!destinoFixo && !s.source && item.ean && CODIGO_DE_BARRAS.test(item.ean)) {
       const achadas = porEan.get(item.ean) ?? [];
       if (achadas.length === 1) {
         s.emporio_product_id = achadas[0].emporio_product_id;
@@ -437,10 +441,16 @@ async function sugerirItens(db: TenantPrismaClient, nota: NotaCompleta): Promise
       s.asks_consumption_class = peloCfop.pede_classe;
       s.source = "cfop";
     }
-    // Q549: o CT-e é frete, qualquer que seja o CFOP (6.932 e outros não estão na tabela).
-    if (!s.source && ehCte(nota.access_key)) s.destination = "despesa";
     // Q563: o lançamento recusa o item fora do total como mercadoria paga, venha a sugestão de onde vier.
     if (!item.in_total && ehMercadoriaPaga(s.destination)) s.destination = "bonificacao";
+    // Q549 e Q583: frete e serviço são despesa sem classe, venha o que vier do CFOP ou do vínculo.
+    if (destinoFixo) {
+      s.destination = "despesa";
+      s.consumption_class = null;
+      s.asks_consumption_class = false;
+      s.emporio_product_id = null;
+      s.presentation_id = null;
+    }
     mapa.set(item.item_number, s);
   }
   return mapa;
@@ -857,6 +867,7 @@ export async function lerNotaAction(db: TenantPrismaClient, ator: Ator, id: stri
 // ---------------------------------------------------------------------------
 
 const CHAVE_RUIM = () => fail("CHAVE_INVALIDA", "Este código não é uma chave de NF-e.", 422, "chave");
+const CHAVE_DE_NFSE = () => fail("CHAVE_DE_NFSE", FRASE_CHAVE_DE_NFSE, 422, "chave");
 
 /** Acha a nota pela chave, em qualquer situação. Para quem cuida das notas recebidas. */
 export async function buscarNotaPelaChaveAction(
@@ -867,6 +878,7 @@ export async function buscarNotaPelaChaveAction(
   const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
   if (neg) return neg;
   const accessKey = normalizarChave(chave);
+  if (chaveNfseValida(accessKey)) return CHAVE_DE_NFSE();
   if (!chaveValida(accessKey)) return CHAVE_RUIM();
   const nota = await db.emporioReceivedInvoice.findFirst({ where: { access_key: accessKey }, select: { id: true, status: true } });
   if (!nota) return fail("NOTA_NAO_ENCONTRADA", "Nenhuma nota com esta chave foi importada. Use Importar XML.", 404, "chave");
@@ -887,6 +899,7 @@ export async function buscarCompraPelaChaveAction(
   const neg = await exigir(db, ator, "vendedor_da_loja", "receber compra");
   if (neg) return neg;
   const accessKey = normalizarChave(chave);
+  if (chaveNfseValida(accessKey)) return CHAVE_DE_NFSE();
   if (!chaveValida(accessKey)) return CHAVE_RUIM();
 
   const nota = await db.emporioReceivedInvoice.findFirst({
@@ -1042,6 +1055,10 @@ const dataOk = (d: unknown): d is Date => d instanceof Date && !Number.isNaN(d.g
 const centavos = (v: number) => Math.round(v * 100);
 const brl = (cent: number) => reaisBr(cent / 100);
 const RECUSA_ITENS = (msg: string) => fail("VALIDATION_ERROR", msg, 422, "items");
+const DESTINO_FIXO: Record<Exclude<TipoDoDocumento, "nfe">, string> = {
+  cte: "No CT-e o destino é sempre Prestação de serviço de transporte.",
+  nfse: "Na NFS-e o destino é sempre Prestação de serviço.",
+};
 
 /** A origem do dinheiro vem da rota como `paid_from`; a conta avulsa a chama de `from`. */
 function recusaDoCampo(r: ActionResult<never>): ActionResult<never> {
@@ -1087,6 +1104,7 @@ export async function lancarNotaAction(
 
   // Itens: todo item da nota aparece uma vez, com destino.
   if (!Array.isArray(input.items)) return RECUSA_ITENS("Confira o destino de cada item da nota.");
+  const tipo = tipoDoDocumento(nota.access_key);
   const escolhidos = new Map<number, LancarNotaInput["items"][number]>();
   for (const [indice, it] of input.items.entries()) {
     const num = it?.item_number;
@@ -1094,6 +1112,10 @@ export async function lancarNotaAction(
       return RECUSA_ITENS("Confira os itens: algum não é desta nota ou aparece mais de uma vez.");
     }
     if (typeof it.destination !== "string" || !DESTINOS.includes(it.destination)) return RECUSA_ITENS(`Escolha o destino do item ${num}.`);
+    // Q583: vale também para o Corrigir lançamento, que volta a nota para este mesmo Lançar.
+    if (tipo !== "nfe" && (it.destination !== "despesa" || (it.consumption_class ?? null) !== null)) {
+      return fail("VALIDATION_ERROR", DESTINO_FIXO[tipo], 422, `items.${indice}.destination`);
+    }
     // Q563: o brinde não é pago, então no estoque ele só entra como bonificação (custo zero).
     if (ehMercadoriaPaga(it.destination) && nota.items.find((x) => x.item_number === num)?.in_total === false) {
       return fail("VALIDATION_ERROR", `O item ${num} não entra no total da nota. Escolha Bonificação.`, 422, `items.${indice}.destination`);

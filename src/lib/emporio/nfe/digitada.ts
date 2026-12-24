@@ -5,7 +5,7 @@
  */
 import { fail, ok, type ActionResult } from "@/lib/actions/types";
 import { cnpjValido, cpfValido, normalizarCnpj } from "@/lib/contatos/cadastro";
-import { chaveValida, normalizarChave, partesDaChave } from "./chave";
+import { chaveNfseValida, chaveValida, normalizarChave, partesDaChave } from "./chave";
 
 export type FretePagoPor =
   | "emitente"
@@ -150,9 +150,13 @@ export function ufDaChave(codigo: string): string | null {
   return UF_POR_CODIGO[codigo] ?? null;
 }
 
+/** Q581: o Bipar e a Nota digitada não aceitam NFS-e, mas dizem por onde ela entra. */
+export const FRASE_CHAVE_DE_NFSE = "Esta é a chave de uma nota de serviço (NFS-e). Importe o XML dela em Importar nota.";
+
 /** Lê e confere a chave colada ou digitada: dígito, modelo 55, emitente CNPJ ou CPF (produtor rural). */
 export function lerChaveDigitada(entrada: string): ActionResult<ChaveDigitada> {
   const chave = normalizarChave(entrada);
+  if (chaveNfseValida(chave)) return fail("CHAVE_DE_NFSE", FRASE_CHAVE_DE_NFSE, 422, "access_key");
   if (!chaveValida(chave)) {
     return fail("CHAVE_INVALIDA", "Este código não é uma chave de NF-e.", 422, "access_key");
   }
