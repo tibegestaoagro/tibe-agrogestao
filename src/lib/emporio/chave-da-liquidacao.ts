@@ -16,21 +16,3 @@ export const chavesDaLiquidacao = (kind: "pagar" | "receber", chave: string): st
   kind === "pagar" ? chaveDaLiquidacaoDePagar(chave) : chaveDaLiquidacaoDeReceber(chave),
   chave,
 ];
-
-/** As origens do pagamento gravadas na liquidação (`notes`), para comparar a repetição quando a baixa não moveu caixa. */
-export function notaDasOrigens(origens: { lojaId: string | null; contaId: string | null }[]): string {
-  return `origens:${origens.map((o) => (o.lojaId ? `l=${o.lojaId}` : `c=${o.contaId}`)).join(",")}`;
-}
-
-/** Lê o que `notaDasOrigens` gravou; vazio se a nota não é dessa forma (liquidações de antes). */
-export function lerNotaDasOrigens(nota: string | null): { establishment_id: string | null; bank_account_id: string | null }[] {
-  if (!nota || !nota.startsWith("origens:")) return [];
-  return nota
-    .slice("origens:".length)
-    .split(",")
-    .flatMap((p) => {
-      const [tipo, id] = p.split("=");
-      if (!id) return [];
-      return [{ establishment_id: tipo === "l" ? id : null, bank_account_id: tipo === "c" ? id : null }];
-    });
-}

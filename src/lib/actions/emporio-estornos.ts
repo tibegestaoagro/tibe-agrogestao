@@ -266,7 +266,8 @@ async function executarEstornos(
     if (ctx.dia.getTime() < hojeEmBrasilia(original.paid_at).getTime()) {
       throw new RecusaEstorno(fail("VALIDATION_ERROR", "O estorno não pode ter data anterior à da baixa.", 422, "occurred_on"));
     }
-    // Da gaveta, o inverso cai no turno aberto agora na loja (o de origem pode já ter encerrado).
+    // Da gaveta, o inverso cai no turno aberto agora na loja (o de origem pode já ter encerrado). O dinheiro da gerência
+    // (`manager_establishment_id`, sem `establishment_id`) volta para ela sem turno (Q586).
     let turno: TurnoResolvido | null = null;
     if (movimento?.establishment_id) {
       turno = turnos.get(movimento.establishment_id) ?? null;
@@ -449,7 +450,7 @@ async function executarEstornos(
   if (ctx.daLiquidacao) {
     await registrarNoHistorico(tx, ator, {
       action: "baixa.estornar_liquidacao",
-      establishment_id: planos[0].movimento?.establishment_id ?? planos[0].original.entry.establishment_id,
+      establishment_id: planos[0].movimento?.establishment_id ?? planos[0].movimento?.manager_establishment_id ?? planos[0].original.entry.establishment_id,
       target_type: "liquidacao",
       target_id: ctx.daLiquidacao.id,
       summary: `Estornou a liquidação de ${planos.length} baixa(s), ${dinheiro(total / 100)}: ${ctx.motivo}`,
@@ -458,7 +459,7 @@ async function executarEstornos(
     const p = planos[0];
     await registrarNoHistorico(tx, ator, {
       action: "baixa.estornar",
-      establishment_id: p.movimento?.establishment_id ?? p.original.entry.establishment_id,
+      establishment_id: p.movimento?.establishment_id ?? p.movimento?.manager_establishment_id ?? p.original.entry.establishment_id,
       target_type: p.original.entry.entry_type === "expense" ? "despesa" : "fiado",
       target_id: p.original.entry_id,
       summary: `Estornou ${dinheiro(p.valorCent / 100)} de uma baixa de ${dinheiro((centavos(decToNum(p.original.amount) ?? 0)) / 100)}: ${ctx.motivo}`,

@@ -26,7 +26,7 @@ export type ValorDoPedidoView = {
 /** O que o pedido guardou por conta (2b-2, aditivo): os valores e as origens do dinheiro. Nulo quando não guardou nada (a aprovação paga o aberto). */
 export type PayInputDoPedidoView = {
   valores: ValorDoPedidoView[];
-  origens: { establishment_id: string | null; bank_account_id: string | null; amount: number }[];
+  origens: { establishment_id: string | null; manager_establishment_id: string | null; bank_account_id: string | null; amount: number }[];
   /** Entrega 3: os cheques da carteira que o pedido repassa (vazio sem cheque). */
   check_ids: string[];
   /** Quanto os cheques do pedido somam (0 sem cheque). O `total` do pedido segue sendo só o dinheiro. */
@@ -59,10 +59,11 @@ export function lerPayInputDoPedido(bruto: unknown): PayInputDoPedidoView | null
   });
   const origens = (Array.isArray(o.origens) ? o.origens : []).flatMap((x): PayInputDoPedidoView["origens"] => {
     if (!x || typeof x !== "object") return [];
-    const v = x as { from?: { establishment_id?: unknown; bank_account_id?: unknown }; amount?: unknown };
+    const v = x as { from?: { establishment_id?: unknown; manager_establishment_id?: unknown; bank_account_id?: unknown }; amount?: unknown };
     return [
       {
         establishment_id: typeof v.from?.establishment_id === "string" ? v.from.establishment_id : null,
+        manager_establishment_id: typeof v.from?.manager_establishment_id === "string" ? v.from.manager_establishment_id : null,
         bank_account_id: typeof v.from?.bank_account_id === "string" ? v.from.bank_account_id : null,
         amount: numOuNulo(v.amount) ?? 0,
       },
@@ -77,7 +78,8 @@ export type PedidoDePagamentoView = {
   total: number;
   created_at: string;
   requested_by: { id: string; name: string };
-  from: { kind: "gaveta" | "conta"; id: string; name: string };
+  /** Q586: `gerencia` quando a primeira origem do pedido é o dinheiro que está com a gerência da loja. */
+  from: { kind: "gaveta" | "gerencia" | "conta"; id: string; name: string };
   /** `supplier_id` (frente A): o fornecedor cadastrado da conta, para o link; nulo sem fornecedor (ou com "outro nome"). */
   entries: { entry_id: string; description: string; supplier_id: string | null; supplier_or_category: string | null; due_date: string | null; amount: number }[];
   reason: string | null;
@@ -147,8 +149,11 @@ export async function viewsDosPedidos(db: TenantPrismaClient, linhas: PedidoRow[
   );
 
   return linhas.map((l) => {
-    const daGaveta = !!l.establishment_id;
-    const lugarId = (daGaveta ? l.establishment_id : l.bank_account_id) ?? "";
+    const guardado = lerPayInputDoPedido(l.pay_input);
+    const daLoja = !!l.establishment_id;
+    const lugarId = (daLoja ? l.establishment_id : l.bank_account_id) ?? "";
+    // A coluna `establishment_id` guarda a loja nos dois casos: quem diz se é a gerência é o `pay_input`.
+    const daGerencia = daLoja && !!guardado?.origens[0]?.manager_establishment_id;
     return {
       id: l.id,
       status: l.status as PedidoDePagamentoView["status"],
@@ -156,10 +161,10 @@ export async function viewsDosPedidos(db: TenantPrismaClient, linhas: PedidoRow[
       created_at: l.created_at.toISOString(),
       requested_by: { id: l.requested_by.id, name: l.requested_by.name },
       from: {
-        kind: daGaveta ? "gaveta" : "conta",
+        kind: daGerencia ? "gerencia" : daLoja ? "gaveta" : "conta",
         id: lugarId,
         // Pedido sem origem: só cheque repassado, nenhum dinheiro sai de gaveta nem de conta.
-        name: !lugarId ? "Só cheque repassado" : ((daGaveta ? lojas.get(lugarId) : contas.get(lugarId)) ?? (daGaveta ? "Loja" : "Conta")),
+        name: !lugarId ? "Só cheque repassado" : ((daLoja ? lojas.get(lugarId) : contas.get(lugarId)) ?? (daLoja ? "Loja" : "Conta")),
       },
       entries: l.entry_ids.flatMap((id) => {
         const e = porId.get(id);
@@ -186,7 +191,7 @@ export async function viewsDosPedidos(db: TenantPrismaClient, linhas: PedidoRow[
       last_failure: l.last_failure,
       decided_by: l.decided_by_user_id ? { name: decisores.get(l.decided_by_user_id) ?? "Usuário" } : null,
       decided_at: isoOrNull(l.decided_at),
-      pay_input: lerPayInputDoPedido(l.pay_input),
+      pay_input: guardado,
     };
   });
 }

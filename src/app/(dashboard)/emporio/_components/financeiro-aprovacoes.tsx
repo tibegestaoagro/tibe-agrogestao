@@ -254,7 +254,7 @@ export function FinanceiroAprovacoes({
                   {p.requested_by.name} pediu em {DATA_HORA.format(new Date(p.created_at))}
                 </p>
                 <p className="text-sm text-texto-secundario">
-                  Sai de {p.from.kind === "gaveta" ? "gaveta" : "conta"}: {p.from.name}
+                  {p.from.kind === "gerencia" ? "Com a gerência" : p.from.kind === "gaveta" ? "Sai de gaveta" : "Sai de conta"}: {p.from.name}
                   {guardado && guardado.origens > 1 ? `, dividido em ${guardado.origens} origens` : ""}
                 </p>
               </div>

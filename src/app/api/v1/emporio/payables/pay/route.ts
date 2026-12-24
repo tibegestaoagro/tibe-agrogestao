@@ -6,7 +6,7 @@ import { pagarDespesasAction } from "@/lib/actions/emporio-despesas";
 import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 import { caixaDoTurno, dataIso } from "@/lib/emporio/venda-schema";
 
-/** POST /api/v1/emporio/payables/pay  paga várias contas de uma vez, saindo da gaveta de uma loja ou de uma conta: só OWNER e ADMIN. */
+/** POST /api/v1/emporio/payables/pay  paga várias contas de uma vez, saindo da gaveta de uma loja, do dinheiro que está com a gerência dela ou de uma conta (Q585). */
 
 const schema = z.object({
   entry_ids: z.array(z.string({ error: "Escolha as contas." }), { error: "Escolha as contas para pagar." }),
@@ -16,6 +16,7 @@ const schema = z.object({
     .object(
       {
         establishment_id: z.string().nullish(),
+        manager_establishment_id: z.string().nullish(),
         bank_account_id: z.string().nullish(),
       },
       { error: "Diga de onde sai o dinheiro." },
@@ -26,7 +27,7 @@ const schema = z.object({
     .array(
       z.object({
         from: z.object(
-          { establishment_id: z.string().nullish(), bank_account_id: z.string().nullish() },
+          { establishment_id: z.string().nullish(), manager_establishment_id: z.string().nullish(), bank_account_id: z.string().nullish() },
           { error: "Diga de onde sai o dinheiro desta origem." },
         ),
         amount: z.number({ error: "Informe o valor desta origem." }),

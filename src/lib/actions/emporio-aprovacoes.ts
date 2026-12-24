@@ -142,6 +142,11 @@ export async function aprovarPedidoDePagamentoAction(
         const msg = `O valor das contas mudou desde o pedido: ${dinheiro(abertoAgoraCent / 100)} agora, ${dinheiro(totalPedidoCent / 100)} no pedido. Recuse este pedido e quem pediu refaz.`;
         throw new RecusaDespesa(fail("PEDIDO_DESATUALIZADO", msg, 409, "request_id"));
       }
+      // Q586: a origem única pela gerência está só em `pay_input` (a coluna `establishment_id` guarda a loja dela, e sozinha
+      // leria como gaveta). Volta como `from`, que leva o total que as contas pedirem HOJE, como na gaveta única: o valor
+      // guardado recusaria (`TOTAL_MISMATCH`) se a regra de juros e multa somasse encargo depois do pedido.
+      const unica = guardado?.origens?.length === 1 ? guardado.origens[0].from : null;
+      const gerenciaUnica = unica?.manager_establishment_id ? { manager_establishment_id: unica.manager_establishment_id } : null;
       // `paid_at` fica de fora de propósito: a data do pagamento é a da aprovação.
       let pago: Awaited<ReturnType<typeof executarPagamentoDeContas>>;
       try {
@@ -150,10 +155,10 @@ export async function aprovarPedidoDePagamentoAction(
           ator,
           {
             entry_ids: p.entry_ids,
-            from: { establishment_id: p.establishment_id, bank_account_id: p.bank_account_id },
+            from: gerenciaUnica ?? { establishment_id: p.establishment_id, bank_account_id: p.bank_account_id },
             cash_register_id: p.cash_register_id,
             ...(guardado?.valores ? { valores: guardado.valores } : {}),
-            ...(guardado?.origens ? { origens: guardado.origens } : {}),
+            ...(guardado?.origens && !gerenciaUnica ? { origens: guardado.origens } : {}),
             ...(guardado?.check_ids ? { check_ids: guardado.check_ids } : {}),
             confirmar_saldo_negativo: opts?.confirmar_saldo_negativo === true,
           },

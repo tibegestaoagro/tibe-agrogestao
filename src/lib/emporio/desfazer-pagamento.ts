@@ -13,7 +13,7 @@ import type { TenantTransactionClient } from "@/lib/financial";
  */
 
 export type VoltaDoDinheiro = {
-  place: { kind: "conta" | "gaveta"; id: string; name: string };
+  place: { kind: "conta" | "gaveta" | "gerencia"; id: string; name: string };
   amount: number;
   /** AAAA-MM-DD: o dia em que a volta entra. */
   occurred_on: string;
@@ -51,6 +51,7 @@ export async function baixasDoLancamento(tx: TenantTransactionClient, entryIds: 
         where: { origin: { in: ["pagamento_compra", "pagamento_despesa"] }, reverses_movement_id: null },
         include: {
           establishment: { select: { id: true, name: true } },
+          manager_establishment: { select: { id: true, name: true } },
           bank_account: { select: { id: true, name: true } },
           statement_line: { select: { id: true } },
         },
@@ -87,7 +88,9 @@ export async function baixasDoLancamento(tx: TenantTransactionClient, entryIds: 
       dia: inicioDoDiaEmSaoPaulo(instante),
       place: m.bank_account
         ? { kind: "conta", id: m.bank_account.id, name: m.bank_account.name }
-        : { kind: "gaveta", id: m.establishment?.id ?? "", name: m.establishment?.name ?? "" },
+        : m.manager_establishment
+          ? { kind: "gerencia", id: m.manager_establishment.id, name: m.manager_establishment.name }
+          : { kind: "gaveta", id: m.establishment?.id ?? "", name: m.establishment?.name ?? "" },
       pago_em: p.paid_at,
       conciliada: m.reconciled_at !== null || m.statement_line !== null,
     });

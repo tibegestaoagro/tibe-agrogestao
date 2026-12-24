@@ -46,7 +46,7 @@ export function DinheiroQueVolta({ previa, erro, carregar }: ReturnType<typeof u
         {previa.refunds.map((r) => (
           <li key={`${r.place.kind}-${r.place.id}-${r.occurred_on}`} className="text-texto-secundario">
             <span className="font-medium text-texto">{reaisBr(r.amount)}</span>{" "}
-            {r.place.kind === "conta" ? `para a conta ${r.place.name}` : `para a gaveta da ${r.place.name}`}, em {dataBr(r.occurred_on)}
+            {r.place.kind === "conta" ? `para a conta ${r.place.name}` : `para a ${r.place.kind === "gerencia" ? "gerência" : "gaveta"} da ${r.place.name}`}, em {dataBr(r.occurred_on)}
           </li>
         ))}
       </ul>
