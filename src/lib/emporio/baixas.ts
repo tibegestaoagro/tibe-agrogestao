@@ -225,3 +225,12 @@ export async function temBaixaViva(tx: Tx, entryId: string): Promise<boolean> {
   const pagamentos = await tx.financialPayment.findMany({ where: { entry_id: entryId }, select: { amount: true } });
   return centavos(pagoLiquido(pagamentos)) > 0;
 }
+
+type ComNome = { name: string } | null;
+
+/** De onde o dinheiro de um movimento saiu (ou para onde voltou), como a aba Pagas e o detalhe da conta o dizem. */
+export function rotuloDoLugar(m: { establishment: ComNome; manager_establishment: ComNome; bank_account: ComNome }): string {
+  if (m.establishment) return `Gaveta da ${m.establishment.name}`;
+  if (m.manager_establishment) return `Com a gerência: ${m.manager_establishment.name}`;
+  return m.bank_account?.name ?? "Conta bancária";
+}

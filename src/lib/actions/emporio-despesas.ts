@@ -48,6 +48,7 @@ import {
   temEncargosOuDesconto,
   type AjusteDaBaixa,
   type Situacao,
+  rotuloDoLugar,
 } from "@/lib/emporio/baixas";
 import { conferirEncargosDaBaixa, type ConferenciaDeEncargos } from "@/lib/actions/emporio-encargos";
 import { diaIsoEmBrasilia, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
@@ -2843,20 +2844,7 @@ export async function resumoDoAPagarAction(
     ).map((c) => c.passed_payment_id),
   );
   const origemDoPagamento = new Map(
-    saidas.flatMap((m) =>
-      m.financial_payment_id
-        ? [
-            [
-              m.financial_payment_id,
-              m.establishment
-                ? `Gaveta da ${m.establishment.name}`
-                : m.manager_establishment
-                  ? `Com a gerência: ${m.manager_establishment.name}`
-                  : (m.bank_account?.name ?? "Conta bancária"),
-            ] as const,
-          ]
-        : [],
-    ),
+    saidas.flatMap((m) => (m.financial_payment_id ? [[m.financial_payment_id, rotuloDoLugar(m)] as const] : [])),
   );
   // Entrega 2b (auditoria, item 5): o "Pago" soma o DINHEIRO que saiu (o `CashMovement` da baixa, com sinal), não o
   // principal: numa baixa com desconto ou encargos os dois diferem. Sem movimento (dinheiro zero), vale o que a baixa moveu.

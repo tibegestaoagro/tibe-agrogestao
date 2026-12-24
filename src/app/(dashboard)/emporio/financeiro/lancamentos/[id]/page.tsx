@@ -6,7 +6,7 @@ import { veAPagina } from "@/lib/emporio/paginas";
 import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { decToNum } from "@/lib/serialize";
 import { reaisBr } from "@/lib/numero-br";
-import { dinheiroDaBaixa, encargosDaBaixa, pagoLiquido, situacaoDoTitulo, temEncargosOuDesconto } from "@/lib/emporio/baixas";
+import { dinheiroDaBaixa, encargosDaBaixa, pagoLiquido, rotuloDoLugar, situacaoDoTitulo, temEncargosOuDesconto } from "@/lib/emporio/baixas";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EstornarBaixaForm, EstornarLiquidacaoForm } from "../../../_components/estornar-baixa-form";
@@ -100,20 +100,21 @@ export default async function LancamentoPage({
   const valorDoLancamento = decToNum(e.amount) ?? 0;
   const pago = pagoLiquido(baixas);
   const situacao = situacaoDoTitulo(valorDoLancamento, pago);
+  const nomeDe = { select: { name: true } } as const;
+  const movimentos = baixas.length
+    ? await db.cashMovement.findMany({
+        where: { financial_payment_id: { in: baixas.map((b) => b.id) } },
+        select: { financial_payment_id: true, origin: true, establishment: nomeDe, manager_establishment: nomeDe, bank_account: nomeDe },
+      })
+    : [];
   // Só a baixa que mexeu em caixa (pagamento de despesa ou de compra, recebimento de fiado) se estorna por aqui.
   const comDinheiro = new Set(
-    baixas.length
-      ? (
-          await db.cashMovement.findMany({
-            where: {
-              financial_payment_id: { in: baixas.map((b) => b.id) },
-              origin: { in: ["pagamento_despesa", "pagamento_compra", "recebimento_fiado"] },
-            },
-            select: { financial_payment_id: true },
-          })
-        ).flatMap((m) => (m.financial_payment_id ? [m.financial_payment_id] : []))
-      : [],
+    movimentos
+      .filter((m) => ["pagamento_despesa", "pagamento_compra", "recebimento_fiado"].includes(m.origin))
+      .map((m) => m.financial_payment_id),
   );
+  // De onde o dinheiro saiu, ou para onde voltou (Q586.9): a mesma frase da aba Pagas.
+  const lugarDaBaixa = new Map(movimentos.map((m) => [m.financial_payment_id, rotuloDoLugar(m)]));
   const hoje = hojeEmBrasilia();
   // Juros e multa: a exceção deste título, só para dono e financeiro e só se o título aceita encargo (C95). A prévia diz
   // isso em `elegivel`, qualquer que seja a regra da empresa (a do título vale mesmo com ela desligada, C94). Título que já tem exceção gravada mostra a seção de qualquer jeito,
@@ -317,6 +318,9 @@ export default async function LancamentoPage({
                     </TableCell>
                     <TableCell className={ehEstorno ? "whitespace-nowrap text-perigo-tinta" : "whitespace-nowrap"}>
                       {comCheque(b) ? "Cheque" : reaisBr(dinheiroDaBaixa(b))}
+                      {lugarDaBaixa.has(b.id) && (
+                        <span className="block whitespace-normal text-xs text-texto-secundario">{lugarDaBaixa.get(b.id)}</span>
+                      )}
                     </TableCell>
                     {podeEscrever && (
                       <TableCell>

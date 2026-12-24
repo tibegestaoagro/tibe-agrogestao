@@ -36,7 +36,7 @@ import {
 // Ordem visual. `valores` é a lista de contas com o valor de cada uma, no topo (a recusa de conta
 // de fora do Empório, `entry_ids`, cai no rodapé: não é campo da tela); `from` e `paid_at` vêm da API.
 // O ajuste (`discount` e os outros) é de UMA conta: com ele, o valor dela é o DINHEIRO (o servidor tira o principal).
-// `origens` são as outras saídas quando o dinheiro vem de mais de uma gaveta ou conta.
+// `origens` são as outras saídas quando o dinheiro vem de mais de um lugar.
 const ORDEM = [
   "valores",
   "entry_id",
@@ -709,7 +709,7 @@ export function PagarContasForm({
         error={err.erros.origens}
         hint={
           extras.length === 0
-            ? "Se o dinheiro sai de mais de uma gaveta ou conta, acrescente as outras aqui."
+            ? "Se o dinheiro sai de mais de um lugar, acrescente os outros aqui."
             : `A primeira origem fica com o resto: ${reaisBr(Math.max(0, totalCent - extrasCent) / 100)}.`
         }
       >

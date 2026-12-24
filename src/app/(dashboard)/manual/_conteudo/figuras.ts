@@ -1294,7 +1294,7 @@ export const FIGURAS: Figura[] = [
     marcas: [
       { numero: 1, alvo: "o campo Multa", texto: "Juros, multa e outros acréscimos entram no que sai de dinheiro, mas não abatem a conta." },
       { numero: 2, alvo: "a linha Dinheiro", texto: "O dinheiro que sai e quanto abate da conta. Com desconto do fornecedor, sai menos do que a conta valia." },
-      { numero: 3, alvo: "o botão Acrescentar outra saída", texto: "Quando o dinheiro vem de mais de uma gaveta ou conta: a primeira origem fica com o resto." },
+      { numero: 3, alvo: "o botão Acrescentar outra saída", texto: "Quando o dinheiro vem de mais de um lugar: a primeira origem fica com o resto." },
     ],
   },
   {
