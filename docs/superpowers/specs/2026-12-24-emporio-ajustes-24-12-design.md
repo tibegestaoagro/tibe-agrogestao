@@ -320,9 +320,10 @@ da mesma loja são origens diferentes).
 
 1. **Quem pode:** quem é gestor **daquela** loja (`pode(papel,
    "gestor_da_loja", lojaId)`, a mesma regra que já mostra o saldo da gerência).
-   O Financeiro, que só tem `dinheiro`, não paga pela gerência: "O Financeiro
-   paga pela conta bancária; o dinheiro com a gerência é da loja." Loja que o
-   ator não vê: 404.
+   Quem não é gestor dela (o Financeiro, que só tem `dinheiro`, ou o gestor de
+   outra loja) recebe: "Só o gestor da loja paga com o dinheiro que está com a
+   gerência dela. O Financeiro paga pela conta bancária." Loja que o ator não
+   vê: 404.
 2. **Sem caixa e sem turno.** `cash_register_id` é ignorado para essa origem. O
    pagamento vale com o caixa fechado.
 3. **O saldo da gerência nunca fica negativo.** Conferido dentro da transação
@@ -334,8 +335,11 @@ da mesma loja são origens diferentes).
 5. **Data futura continua só de conta bancária** (a regra atual já cobre).
 6. **Aprovação:** acima do teto, vira pedido como na gaveta. O pedido guarda a
    loja da gerência em `establishment_id` (para o recorte por loja continuar
-   valendo) e a origem verdadeira em `pay_input`. Ao aprovar, vale o
-   `pay_input`, e o saldo é conferido na aprovação. A frase do pedido diz "com a
+   valendo) e a origem verdadeira em `pay_input`, **sempre**, mesmo com origem
+   única (hoje a origem única não grava `pay_input`, e a aprovação refaria o
+   pagamento pela gaveta). Ao aprovar, vale o `pay_input`, e o saldo é
+   conferido na aprovação. A chave de repetição (`operation_key`) compara os
+   três lugares. A frase do pedido diz "com a
    gerência da <loja>", nunca "pela gaveta".
 7. **O que grava:** `FinancialPayment` com `method: "dinheiro"`; `CashMovement`
    de saída com `manager_establishment_id`, sem `establishment_id`, sem caixa e
