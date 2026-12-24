@@ -454,9 +454,9 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
   conta, por decisão do usuário (24/12). Para fechar: pedido da Agromax.
 - **NFS-e só entra pelo XML.** O Bipar reconhece a chave de 50 e recusa com `CHAVE_DE_NFSE`; a Nota digitada também.
   Para fechar: decidir o que ler do QR Code, que traz só a chave.
-- **Imagens do Manual com o menu antigo ao fundo:** as de produtos, compras, estoque, transferências e fornecedores não
-  mostram Gestão de Máquinas como entrada própria. O conteúdo delas está certo. Para fechar: refazer pelo
-  `manual-emporio` com `FIGURAS=`, em lotes.
+- **Imagens do Manual:** as que mostravam o menu antigo foram refeitas em 24/12 (novo produto, nova compra, apresentações).
+  Sobra: no banco do desktop a lista de fornecedores e a de produtos trazem nomes de teste, e a figura
+  `fornecedores-lista` perde a marca 4. Para fechar: um cenário de demonstração limpo antes de refazer.
 - **Leitura da NFS-e provada com uma única nota real.** Prestador pessoa física e nota com retenção só foram provados com
   XML fabricado.
 
