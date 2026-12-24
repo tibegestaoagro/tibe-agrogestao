@@ -54,15 +54,15 @@ console.log("🧭 M130: Empório UX onda 1: menu agrupado\n");
 
 console.log("1. Dono: a ordem e o conteúdo");
 const dono = menuDoEmporio(CONTEXTOS.dono);
-const ordemEsperada = ["Início", "Vender", "Vendas", "Estoque", "Dinheiro", "Estatísticas", "Ajustes"];
-check("entradas na ordem Início, Vender e os cinco grupos", j(dono.map((e) => e.rotulo)) === j(ordemEsperada), j(dono.map((e) => e.rotulo)));
+const ordemEsperada = ["Início", "Vender", "Vendas", "Estoque", "Gestão de Máquinas", "Dinheiro", "Estatísticas", "Ajustes"];
+check("entradas na ordem combinada, com Gestão de Máquinas entre Estoque e Dinheiro", j(dono.map((e) => e.rotulo)) === j(ordemEsperada), j(dono.map((e) => e.rotulo)));
 const inicio = dono[0];
 check("Início é item com exact", inicio?.tipo === "item" && inicio.exact === true, j(inicio));
 const vender = dono[1];
 check("Vender é item com destaque", vender?.tipo === "item" && vender.destaque === true, j(vender));
 check(
-  "Vendas, Estoque, Dinheiro e Ajustes são grupos, e Estatísticas é item (onda 5)",
-  j(dono.slice(2).map((e) => e.tipo)) === j(["grupo", "grupo", "grupo", "item", "grupo"]),
+  "Vendas, Estoque, Dinheiro e Ajustes são grupos, e Gestão de Máquinas e Estatísticas são itens",
+  j(dono.slice(2).map((e) => e.tipo)) === j(["grupo", "grupo", "item", "grupo", "item", "grupo"]),
   j(dono.slice(2).map((e) => e.tipo)),
 );
 check(
@@ -72,8 +72,22 @@ check(
 );
 check(
   "grupo Estoque",
-  j(rotulosDe(grupo(dono, "Estoque"))) === j(["Produtos", "Estoque", "Gestão de Máquinas", "Compras", "Notas recebidas", "Transferências", "Fornecedores"]),
+  j(rotulosDe(grupo(dono, "Estoque"))) === j(["Produtos", "Estoque", "Compras", "Notas recebidas", "Transferências", "Fornecedores"]),
   j(rotulosDe(grupo(dono, "Estoque"))),
+);
+check(
+  "Gestão de Máquinas é item solto, para /emporio/maquinas-usadas",
+  itemSolto(dono, "Gestão de Máquinas")?.href === "/emporio/maquinas-usadas",
+  j(itemSolto(dono, "Gestão de Máquinas")),
+);
+check(
+  "Gestão de Máquinas é item de topo para quem abre a página, e some para quem não abre (Caixa)",
+  PAPEIS.every((p) => {
+    const m = menuDoEmporio(CONTEXTOS[p]);
+    const abre = veAPagina(CONTEXTOS[p], "/emporio/maquinas-usadas");
+    return (itemSolto(m, "Gestão de Máquinas") !== undefined) === abre && todosOsItens(m).some((i) => i.href === "/emporio/maquinas-usadas") === abre;
+  }) && !veAPagina(CONTEXTOS.caixa, "/emporio/maquinas-usadas"),
+  j(PAPEIS.map((p) => [p, hrefDe(menuDoEmporio(CONTEXTOS[p]), "Gestão de Máquinas") ?? null])),
 );
 check(
   "Notas recebidas só aparece para dono, gerente geral e financeiro: gestor, vendedor e caixa não a veem",
