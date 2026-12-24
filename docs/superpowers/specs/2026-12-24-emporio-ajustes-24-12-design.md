@@ -32,7 +32,7 @@ pelo Dilton à Laiza e não vira código agora.
 - **Entrega 1 (este desenho detalha):** pedidos 1 a 4. Não dependem de resposta
   da Agromax. **Não tem migração de banco.**
 - **Entrega 2 (a seção 8 só registra o que já está decidido):** pedidos 5 e 6.
-  Depende de respostas do Marc e da Laiza. Ganha desenho e plano próprios.
+  Depende de respostas do Max e da Laiza. Ganha desenho e plano próprios.
 
 **Fora da Entrega 1, de propósito:**
 
