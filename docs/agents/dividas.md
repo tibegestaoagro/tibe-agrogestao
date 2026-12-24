@@ -427,6 +427,16 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.74 Empório, fechamento com a gerência e saldo no dia (Q587 a Q591): o que ficou para depois
+
+- **Diferença da troca devolvida em dinheiro** (`emporio-vendas.ts`, em `venda.trocar`): sai da gaveta na data da venda
+  nova sem conferir o saldo, nem o de hoje. Já era assim. Para fechar: o usuário decide se o balcão recusa a troca quando
+  a gaveta não cobre a diferença.
+- **Dentro de um mesmo dia o saldo corrido do extrato pode ficar negativo:** a conferência é pelo fim de cada dia, porque
+  a tela manda só o dia. O fim do dia fica certo.
+- **Gaveta com dia já negativo no passado** (dado de antes desta entrega) recusa saída datada até aquele dia. A data de
+  hoje funciona.
+
 ### 5.73 Empório, ajustes de 24/12, Entrega 1 (Q571 a Q586): o que ficou para depois
 
 - **NFS-e gerada pelo sistema da prefeitura** (`ambGer` 1) é recusada com `NFSE_PREFEITURA`. Para fechar: uma amostra
@@ -441,11 +451,6 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
   conta, por decisão do usuário (24/12). Para fechar: pedido da Agromax.
 - **NFS-e só entra pelo XML.** O Bipar reconhece a chave de 50 e recusa com `CHAVE_DE_NFSE`; a Nota digitada também.
   Para fechar: decidir o que ler do QR Code, que traz só a chave.
-- **Fechamento do mês:** o resumo por lugar (`emporio-fechamentos.ts`) lista conta e gaveta, não o dinheiro com a
-  gerência. Já era assim, mas pesa mais agora que a gerência paga contas. Para fechar: um terceiro lugar no resumo.
-- **Pagamento com data passada pela gerência:** o Tibé confere o saldo de hoje, não o do dia informado, então o extrato
-  dela pode mostrar um dia negativo no passado. A gaveta já se comporta assim. Para fechar: conferir o saldo na data, nos
-  dois lugares.
 - **Imagens do Manual com o menu antigo ao fundo:** as de produtos, compras, estoque, transferências e fornecedores não
   mostram Gestão de Máquinas como entrada própria. O conteúdo delas está certo. Para fechar: refazer pelo
   `manual-emporio` com `FIGURAS=`, em lotes.

@@ -1068,7 +1068,7 @@ export const FIGURAS: Figura[] = [
     legenda: "A prévia do fechamento: o resumo do mês e as pendências, antes de confirmar",
     alt: "Painel Fechar o financeiro do mês com o resumo por conta, o saldo no início, as entradas, as saídas e o saldo no fim, as pendências e o botão Fechar o mês",
     marcas: [
-      { numero: 1, alvo: "o resumo do mês", texto: "Por conta e por gaveta da empresa: o saldo no início do mês, as entradas, as saídas e o saldo no fim." },
+      { numero: 1, alvo: "o resumo do mês", texto: "Por conta, por gaveta e com a gerência de cada loja da empresa: o saldo no início do mês, as entradas, as saídas e o saldo no fim." },
       { numero: 2, alvo: "as pendências", texto: "Movimentos sem conciliar, diferença de saldo informado, cheques não compensados e cartão a creditar. Avisam, mas não impedem fechar." },
       { numero: 3, alvo: "o botão Fechar o mês", texto: "Confirma e guarda o retrato do mês. Depois disso, a escrita com data nesse mês é recusada." },
     ],
