@@ -92,16 +92,10 @@ import {
 import { formaParaVenda, formaValeNaLoja } from "@/lib/actions/emporio-formas-pagamento";
 
 /**
- * Meu Empório, F3a: venda, cancelamento, devolução e troca (Módulo 39, Q82 a
- * Q86).
- *
- * A receita é UM lançamento por venda, criado por `createLinkedEntry`; o
- * dinheiro que entra é `FinancialPayment` mais `CashMovement`. O estoque
- * continua sendo a soma das movimentações (invariante 2): a venda grava
- * `venda`, a saca que abre sozinha grava `abertura_lacrado` mais
- * `abertura_avulso`, e a devolução grava `devolucao`. Cancelar só marca
- * `canceled_at` nas `venda`. A validação é em TypeScript puro, porque o agente
- * do WhatsApp chama estas funções sem passar pelo Zod da rota.
+ * Venda, cancelamento, devolução e troca do Empório (Q82 a Q86).
+ * A receita é UM lançamento por venda (`createLinkedEntry`); só dinheiro e PIX geram `CashMovement` na venda.
+ * Estoque: a venda grava `venda` (e `abertura_lacrado` + `abertura_avulso` quando abre a saca), a devolução grava
+ * `devolucao` (e `perda` se avariada); cancelar marca `canceled_at` nas `venda`, nunca nas aberturas.
  */
 
 export const CATEGORIA_VENDAS = "Vendas do Empório";
@@ -135,10 +129,7 @@ class AbortarVenda extends Error {
   }
 }
 
-/**
- * O turno em que cai o dinheiro da gaveta (entrega 2), dentro da transação: a
- * recusa de `resolverTurno` aborta a escrita inteira.
- */
+/** O turno do dinheiro da gaveta, dentro da transação: a recusa de `resolverTurno` aborta a escrita inteira. */
 async function turnoOuAborta(tx: Tx, ator: Ator, lojaId: string, pedido: string | null | undefined): Promise<TurnoResolvido> {
   const r = await resolverTurno(tx, ator, lojaId, pedido || undefined, "exige");
   if (!r.ok) throw new AbortarVenda(r);
@@ -149,10 +140,8 @@ async function turnoOuAborta(tx: Tx, ator: Ator, lojaId: string, pedido: string 
 const pedidoDeCaixa = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 /**
- * Q301, Q302, Q309: o franqueado e o crédito dele, comuns à venda e ao orçamento. O crédito é digitado
- * (nada é calculado) e, na venda de hoje (Q504), o cliente o paga junto; nas da Q490 foi custo da loja. Sem crédito não há o que controlar: o
- * franqueado grava nulo. Não grava nada. `FRANCHISEE_ARCHIVED` vale só para escolha nova: o franqueado
- * que já estava no documento (`jaNoDocumento`: a venda editada, o orçamento faturado ou editado) segue aceito.
+ * Franqueado e crédito digitado, para venda e orçamento (Q301, Q302, Q309); não grava. Sem crédito, o franqueado sai
+ * nulo. Arquivado só é recusado em escolha nova: o que está em `jaNoDocumento` segue aceito.
  */
 export async function resolverFranqueadoDoCredito(
   db: TenantPrismaClient,
@@ -180,9 +169,7 @@ export async function resolverFranqueadoDoCredito(
 /** A frase do Histórico: vazia sem crédito. */
 const fraseDoCredito = (credito: number): string => (credito > 0 ? `, crédito do franqueado ${dinheiro(credito)}` : "");
 
-// ---------------------------------------------------------------------------
 // Visões
-// ---------------------------------------------------------------------------
 
 export type VendaItemView = {
   id: string;
@@ -192,7 +179,7 @@ export type VendaItemView = {
   presentation_name: string;
   quantity: number;
   base_qty: number;
-  /** Q291: peso do item em quilos, calculado da quantidade-base; nulo sem conteúdo em quilograma. */
+  /** Em kg (Q291); nulo sem conteúdo em quilograma. */
   weight_kg: number | null;
   suggested_price: number | null;
   unit_price: number;
@@ -212,17 +199,17 @@ export type VendaPagamentoView = {
   bank_account_name: string | null;
   due_date: string | null;
   financial_payment_id: string | null;
-  /** F3b: parcelas do crédito parcelado e a taxa que valia na hora da venda. */
+  /** Parcelas do crédito parcelado e a taxa que valia na hora da venda. */
   installments: number | null;
   fee_pct: number | null;
   fee_amount: number | null;
-  /** Taxas de cartão (Q254): a adquirente, a bandeira, a taxa fixa e a linha da tabela usadas; nulos nas vendas antigas. */
+  /** Cartão (Q254): nulos fora dele e nas vendas antigas; pela forma de pagamento, `brand` e `fee_rate_id` são nulos. */
   acquirer_id: string | null;
   acquirer_name: string | null;
   brand: string | null;
   fee_fixed_amount: number | null;
   fee_rate_id: string | null;
-  /** Onda 5a: a forma de pagamento configurável da venda (nula nas antigas) e o nome dela. */
+  /** Forma de pagamento configurável; nula quando o pagamento não usou uma. */
   payment_method_id: string | null;
   payment_method_name: string | null;
   check: {
@@ -231,7 +218,7 @@ export type VendaPagamentoView = {
     holder_name: string;
     bank: string | null;
     good_for: string | null;
-    /** Entrega 3 (C22): o emitente completo, para a edição da venda reenviar sem perder dado. */
+    /** O emitente completo (C22), para a edição da venda reenviar sem perder dado. */
     agency: string | null;
     account: string | null;
     holder_document: string | null;
@@ -239,7 +226,7 @@ export type VendaPagamentoView = {
     status: string;
     incomplete: boolean;
   } | null;
-  /** Boleto (Q278): o vencimento é data de calendário (ISO à meia-noite UTC), como o `good_for` do cheque. */
+  /** Q278: `due_on` é dia de calendário (ISO à meia-noite UTC). */
   boleto: { id: string; number: string | null; due_on: string; status: string; paid_on: string | null } | null;
   /** Parcelas vivas do cartão (Q261), com o previsto e o efetivo (a antecipação muda o efetivo). */
   receivables: VendaParcelaCartaoView[];
@@ -284,7 +271,7 @@ export type VendaView = {
   operation_key: string;
   /** Número da venda por conta; no papel sai com `formatarNumero`. */
   number: number;
-  /** O cliente do Empório (`EmporioCustomer`); antes da Frente 1, `contact_id`. */
+  /** `EmporioCustomer`. */
   customer_id: string | null;
   customer_name: string | null;
   sold_at: string;
@@ -292,26 +279,23 @@ export type VendaView = {
   sold_by_name: string | null;
   /** O usuário do vendedor escolhido (nulo quando o vendedor não é de ninguém ou não há vendedor); `sold_by_user_id` é quem registrou. */
   seller_user_id: string | null;
-  /** Onda C: o cadastro do vendedor (nunca junto com o franqueado), o percentual e a comissão gravados na venda (Q493). */
+  /** `EmporioSeller`, nunca junto com o franqueado; percentual e comissão são os gravados na venda (Q493). */
   seller_id: string | null;
   seller_name: string | null;
   seller_commission_pct: number | null;
   seller_commission: number;
-  /** O turno de caixa em que a venda foi feita; nulo nas vendas anteriores aos turnos. */
+  /** Turno de caixa; nulo nas vendas anteriores aos turnos. */
   cash_session_id: string | null;
   net_amount: number;
   /** Frete cobrado do cliente: fora do faturamento (os itens), dentro do recibo e do que o cliente paga. */
   freight_amount: number;
-  /** Q504: o franqueado e o crédito dele, que o cliente paga junto (salvo as vendas da Q490, ver `franchisee_credit_charged`). Interno: nunca é linha do impresso. */
+  /** Interno: o crédito do franqueado nunca é linha do impresso. */
   franchisee_id: string | null;
   franchisee_name: string | null;
   franchisee_credit: number;
-  /**
-   * Q504/Q505: `true` (regra de hoje) o cliente paga o crédito junto; `false` (a venda da Q490, de 15/12/2026) o crédito
-   * foi custo da loja e o cliente pagou só os itens.
-   */
+  /** `true`: o cliente paga o crédito junto (Q504); `false`: foi custo da loja (vendas da Q490, Q505). */
   franchisee_credit_charged: boolean;
-  /** `net_amount + freight_amount` (+ `franchisee_credit` quando `franchisee_credit_charged`): o que o cliente paga. */
+  /** O que o cliente paga: itens + frete (+ crédito, se cobrado). */
   total_amount: number;
   origin: OrigemDaVenda;
   /** A venda que esta substituiu (Q249), e a que a substituiu. */
@@ -327,9 +311,9 @@ export type VendaView = {
   canceled_by_user_id: string | null;
   canceled_reason: string | null;
   exchange_return_id: string | null;
-  /** Entrega 4: o orçamento que a venda faturou (a cancelada continua dizendo). */
+  /** O orçamento faturado (a venda cancelada continua dizendo). */
   quote: { id: string; numero: string } | null;
-  /** Pedido para entrega: a escolha e a cópia do endereço (nulas na retirada). */
+  /** A escolha e a cópia do endereço; nulas na retirada. */
   for_delivery: boolean;
   delivery_address_kind: EscolhaDoEndereco | null;
   delivery_address: EnderecoDoPedido | null;
@@ -701,11 +685,7 @@ export async function lerResumoDasVendasAction(
   });
 }
 
-/**
- * Quem pode ser o vendedor numa loja (a lista do seletor do Caixa). Quem não tem
- * função no Empório leva a recusa de permissão; loja fora do alcance ou que não
- * existe é 404 no `establishment_id`, como em `listarVendasAction`.
- */
+/** A lista do seletor de vendedor do Caixa; loja inexistente ou fora do alcance é 404 no `establishment_id`. */
 export async function listarVendedoresDaLojaAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -720,9 +700,7 @@ export async function listarVendedoresDaLojaAction(
   return ok(await vendedoresDaLoja(db, id));
 }
 
-// ---------------------------------------------------------------------------
 // Venda: validação
-// ---------------------------------------------------------------------------
 
 export type { VendaItemInput };
 
@@ -733,12 +711,12 @@ export type VendaPagamentoInput = {
   due_date?: Date | null;
   /** Crédito parcelado: de 2 a 12. */
   installments?: number | null;
-  /** Cartão (Q254): a adquirente e a bandeira. Sem a adquirente, vale a única com taxa vigente na loja. */
+  /** Cartão (Q254): sem a adquirente, vale a única com taxa vigente na loja. */
   acquirer_id?: string | null;
   brand?: Bandeira | null;
-  /** Onda 5a (C189): `kind: "forma"` vende pela forma de pagamento configurável; `installments` ausente vale 1. */
+  /** Só com `kind: "forma"` (C189); `installments` ausente vale 1. */
   payment_method_id?: string | null;
-  /** Cheque: número, banco, "bom para" e o titular (Q284) são obrigatórios. */
+  /** Cheque: só o titular é obrigatório (Q284, Q354). */
   check?: {
     number?: string | null;
     bank?: string | null;
@@ -756,23 +734,22 @@ export type VendaPagamentoInput = {
 export type VenderInput = PedidoParaEntregaInput & {
   operation_key: string;
   establishment_id: string;
-  /** O cliente do Empório (`EmporioCustomer`); o Consumidor final para quem não se identifica. */
+  /** `EmporioCustomer`; o Consumidor final para quem não se identifica. */
   customer_id?: string | null;
   sold_at?: Date | null;
   items: VendaItemInput[];
   payments?: VendaPagamentoInput[] | null;
   notes?: string | null;
-  /** Entrega 2: o caixa do turno; sem ele vale a regra de `resolverTurno`. */
+  /** O caixa do turno; sem ele vale a regra de `resolverTurno`. */
   cash_register_id?: string | null;
   /**
-   * Onda C: o vendedor (cadastro `EmporioSeller`), opcional e nunca junto com o franqueado. Ausente, vale o vendedor
-   * ligado a quem lança (se houver, e se a venda não tem franqueado); `null` é "sem vendedor".
+   * `EmporioSeller`, nunca junto com o franqueado. Ausente, vale o de quem lança (se houver e sem franqueado);
+   * `null` é "sem vendedor".
    */
   seller_id?: string | null;
   /**
-   * Entrega 4: o orçamento que esta venda fatura. O vendedor passa a ser o do
-   * orçamento; dentro da validade, os itens dele têm a referência de
-   * `precoDeReferencia` e o preço de `precoQueVale` (ver `precificarItens`).
+   * O orçamento faturado: o vendedor dele vence o do corpo; dentro da validade os itens valem por
+   * `precoDeReferencia` e `precoQueVale`.
    */
   quote_id?: string | null;
   /** Frete cobrado do cliente (Q244): soma ao que ele paga, não ao faturamento. */
@@ -782,12 +759,9 @@ export type VenderInput = PedidoParaEntregaInput & {
    * orçamento dentro da validade herda o dele; `null` é zero. A troca não o aceita.
    */
   order_discount_amount?: number | null;
-  /** Q331, Q333: a autorização assinada do gestor, exigida só quando o desconto passa do limite da loja. */
+  /** Autorização assinada do gestor (Q331, Q333), só acima do limite de desconto da loja. */
   discount_authorization?: string | null;
-  /**
-   * Q301: o franqueado e o crédito dele, digitados; o cliente paga o crédito junto (Q504). Ausentes
-   * (`undefined`) ao faturar um orçamento herdam os dele; `null` é "sem franqueado".
-   */
+  /** Q301, Q504: os dois ausentes (`undefined`) ao faturar herdam os do orçamento; `null` é "sem franqueado". */
   franchisee_id?: string | null;
   franchisee_credit?: number | null;
   /** De onde veio o pedido (Q248); sem ela, balcão. */
@@ -1021,12 +995,10 @@ type OrcamentoAFaturar = {
   vendedor: string | null;
   /** Para `precificarItens`; nulo quando vencido (a venda segue a regra normal). */
   precificacao: OrcamentoNaPrecificacao | null;
-  /** O pedido para entrega gravado no orçamento: a venda herda quando o corpo não diz (D3). */
+  /** Pedido (D3), franqueado e crédito (Q309) e frete (Q326): a venda herda o que o corpo não traz. */
   pedido: PedidoParaEntregaColunas;
-  /** Q309: o franqueado e o crédito do orçamento; a venda herda quando o corpo não os traz. */
   franchisee_id: string | null;
   franchisee_credit: number;
-  /** Q326: o frete do orçamento; a venda herda quando o corpo não traz `freight_amount`. */
   freight_amount: number;
   /** Q382: o cliente do orçamento é o da venda; trocá-lo é recusado. */
   customer_id: string;
@@ -1034,9 +1006,8 @@ type OrcamentoAFaturar = {
 };
 
 /**
- * Entrega 4: o orçamento que a venda vai faturar, conferido fora da transação
- * (a corrida é barrada dentro dela, em `gravarVenda`). A validade é contra o dia
- * de hoje em Brasília (Q383), nunca contra o `sold_at` enviado.
+ * Confere o orçamento fora da transação (a corrida é barrada em `gravarVenda`). A validade é contra hoje em
+ * Brasília, nunca contra o `sold_at` enviado (Q383).
  */
 async function orcamentoAFaturar(
   db: TenantPrismaClient,
@@ -1102,7 +1073,6 @@ async function orcamentoAFaturar(
   };
   const cliente = { customer_id: q.customer_id, customer_name: q.customer.name };
   // Vencido: os itens do orçamento seguem a regra normal, sem referência nem autorização herdada.
-  // Q383: só o dia de hoje em Brasília decide; o `sold_at` enviado não prolonga a validade.
   if (hojeEmBrasilia(new Date()).getTime() > q.valid_until.getTime()) {
     return ok({ quote, vendedor: q.seller_id, precificacao: null, pedido, ...cliente, ...franquia });
   }
@@ -1189,9 +1159,8 @@ const CAMPOS_DO_CLIENTE_DA_VENDA = {
 } as const;
 
 /**
- * C189: o pagamento pela forma de pagamento configurável. A conta, o prazo, a regra de dia útil e a
- * antecipação automática vêm da forma e da maquininha dela; a taxa, da linha do número de parcelas.
- * Lê tudo de hoje: a venda guarda a taxa no pagamento e nada muda depois.
+ * Pagamento pela forma configurável (C189): conta, prazo e antecipação vêm da forma e da maquininha; a taxa, da
+ * linha do número de parcelas. A venda guarda a taxa no pagamento: mudar o cadastro depois não a altera.
  */
 async function prepararPagamentoPorForma(
   db: TenantPrismaClient,
@@ -1262,7 +1231,7 @@ async function prepararVenda(
   /** `vendedorHerdado`: a troca leva o vendedor da venda original, sem revalidá-lo (pode ter sido desativado depois). */
   opts: {
     valorTroca?: number;
-    /** Q504: o cliente paga o crédito do franqueado (padrão). A edição passa `false` quando a antiga era da regra da Q490. */
+    /** Padrão `true` (Q504); a edição passa o da antiga (Q505). */
     creditoCobrado?: boolean;
     /** O `EmporioSeller` que a troca ou a edição levam da venda original (vale mesmo arquivado). */
     vendedorHerdado?: string | null;
@@ -1309,7 +1278,7 @@ async function prepararVenda(
     return fail("VALIDATION_ERROR", "Escolha a origem: balcão ou e-commerce.", 422, "origin");
   }
 
-  // Entrega 4: o orçamento faturado (a troca nunca chega aqui com um).
+  // A troca nunca chega aqui com orçamento.
   let orcamento: OrcamentoAFaturar | null = null;
   if (input.quote_id != null && input.quote_id !== "") {
     const r = await orcamentoAFaturar(db, loja.data.id, input.quote_id, opts.substituindo ?? null);
@@ -1331,9 +1300,8 @@ async function prepararVenda(
   // Q326: ao faturar, o corpo sem `freight_amount` herda o frete do orçamento.
   if (orcamento && input.freight_amount === undefined) freteCent = centavos(orcamento.freight_amount);
 
-  // O vendedor (Onda C), validado aqui fora da transação como a loja e o cliente.
-  // Ao faturar, é o do orçamento, como a troca herda o da venda original; o franqueado vence o herdado (Q492).
-  // Orçamento salvo sem vendedor, faturado sem `seller_id` no corpo: sai sem vendedor (`null`), em vez de herdar o de quem fatura.
+  // O franqueado vence o vendedor herdado (Q492). Orçamento sem vendedor, faturado sem `seller_id`, sai sem vendedor,
+  // e não com o de quem fatura.
   const semVendedorDoOrcamento =
     input.seller_id === undefined && !opts.vendedorHerdado && orcamento !== null && !orcamento.vendedor;
   const vendedor = await resolverVendedor(
@@ -1344,16 +1312,15 @@ async function prepararVenda(
     franquia.data.franchisee_id !== null,
   );
   if (!vendedor.ok) return vendedor;
-  // Q493: a comissão é o percentual sobre os itens já com todos os descontos, sem o frete. Na venda editada que
-  // mantém o vendedor, o percentual gravado da original vale (mudar o cadastro depois não mexe na venda).
+  // Q493: comissão sobre os itens já com todos os descontos, sem o frete. A edição que mantém o vendedor mantém o
+  // percentual gravado.
   const pctDaVenda =
     vendedor.data.seller_id !== null && vendedor.data.seller_id === opts.vendedorHerdado && opts.pctHerdado !== undefined
       ? opts.pctHerdado
       : vendedor.data.pct;
 
-  // Toda venda tem cliente (design 2026-11-03-emporio-cliente-nome-menu): quem não quer se
-  // identificar entra como Consumidor final, que não toma fiado nem cheque.
-  // Q382: a venda do orçamento é do cliente dele. Sem `customer_id` assume o do orçamento; com outro, recusa.
+  // Toda venda tem cliente; o Consumidor final não usa fiado, cheque nem boleto.
+  // Q382: a venda do orçamento é do cliente dele.
   const clienteDoCorpo = input.customer_id == null || input.customer_id === "" ? null : String(input.customer_id);
   if (orcamento && clienteDoCorpo !== null && clienteDoCorpo !== orcamento.customer_id) {
     return fail(
@@ -1380,8 +1347,7 @@ async function prepararVenda(
   const customerId: string = cliente.id;
   const ehConsumidorFinal = cliente.system_key === CONSUMIDOR_FINAL.system_key;
 
-  // Pedido para entrega (D3): ao faturar, o corpo sem `for_delivery` herda do orçamento;
-  // no `principal` e no `cadastro_entrega`, o endereço sai do cliente DESTA venda, agora.
+  // D3: no `principal` e no `cadastro_entrega`, mesmo herdados do orçamento, o endereço sai do cliente agora.
   const entrada = input.for_delivery == null && orcamento ? entradaHerdadaDoOrcamento(orcamento.pedido) : input;
   const pedido = resolverPedidoParaEntrega(cliente, entrada);
   if (!pedido.ok) return pedido;
@@ -1652,7 +1618,6 @@ async function prepararVenda(
   }
 
   const valorTroca = opts.valorTroca ?? 0;
-  // Q504: a venda nova (e a editada, que herda a regra da antiga) cobra o crédito do franqueado do cliente.
   const creditoCobrado = opts.creditoCobrado ?? true;
   const totalCent = netCent + freteCent + (creditoCobrado ? creditoCent : 0);
   const trocaCent = Math.min(centavos(valorTroca), totalCent);
@@ -1677,8 +1642,6 @@ async function prepararVenda(
     );
   }
 
-  // Crédito do fiado: o atraso e o limite valem na conta inteira (todas as lojas). A liberação
-  // pontual do Gestor, válida nesta loja, dispensa as duas conferências e é consumida na gravação.
   let creditReleaseId: string | null = null;
   const fiadoPreparado = pagamentos.find((x) => x.kind === "fiado");
   if (fiadoPreparado && !ehConsumidorFinal) {
@@ -1717,9 +1680,7 @@ async function prepararVenda(
   });
 }
 
-// ---------------------------------------------------------------------------
 // Venda: gravação
-// ---------------------------------------------------------------------------
 
 type MovimentoPlanejado = {
   product_id: string;
@@ -1734,10 +1695,8 @@ type MovimentoPlanejado = {
 type CustoDoItem = { unit_cost: number | null; cost_estimated: boolean; cost_provisional: boolean };
 
 /**
- * Baixa do estoque de todos os itens, sem escrever: devolve as movimentações
- * planejadas (a saca aberta incluída) e o custo de cada item. Lê o estoque UMA
- * vez por produto e vai somando o que a própria venda já planejou, então duas
- * linhas do mesmo produto enxergam uma à outra.
+ * Planeja a baixa sem escrever: movimentações (aberturas incluídas) e custo de cada item. O que já foi planejado
+ * entra na conta, então duas linhas do mesmo produto enxergam uma à outra.
  */
 async function planejarBaixa(tx: Tx, p: Preparada): Promise<{ movs: MovimentoPlanejado[]; custos: CustoDoItem[] }> {
   const lojaId = p.loja.id;
@@ -1871,11 +1830,7 @@ async function planejarBaixa(tx: Tx, p: Preparada): Promise<{ movs: MovimentoPla
   return { movs: planejadas, custos };
 }
 
-/**
- * Grava a venda inteira dentro de uma transação já aberta, no `turno` resolvido
- * por quem chama (toda venda tem turno, qualquer que seja o pagamento). Devolve
- * o id da venda.
- */
+/** Grava a venda numa transação já aberta (toda venda tem turno, qualquer que seja o pagamento); devolve o id. */
 async function gravarVenda(
   tx: Tx,
   ator: Ator,
@@ -1883,10 +1838,8 @@ async function gravarVenda(
   turno: TurnoResolvido,
   extra: { exchange_return_id?: string | null; replaces_sale_id?: string | null; sobra_devolvida_em_dinheiro?: boolean } = {},
 ): Promise<string> {
-  // C107: a baixa e o movimento de dinheiro da venda caem em `sold_at` (a venda em fiado puro não move dinheiro).
-  // A troca devolve a sobra em dinheiro com `occurred_at` em `sold_at`: também é movimento de dinheiro.
-  // C118: o efeito econômico vale sempre, também em fiado puro, porque o Resultado põe a venda no mês do `sold_at`.
-  // Serve à venda, à edição (a nova nasce na data da antiga) e à troca.
+  // C107: o dinheiro cai em `sold_at` (fiado puro não move; a sobra de troca devolvida move).
+  // C118: o efeito econômico vale sempre, também em fiado puro: o Resultado põe a venda no mês do `sold_at`.
   const empresaDaVenda = await empresaDaLoja(tx, p.loja.id);
   const movimentaDinheiro = p.troca > 0 || extra.sobra_devolvida_em_dinheiro || p.pagamentos.some((x) => x.kind !== "fiado");
   const fechado = await guardaDoPeriodo(tx, [
@@ -1927,8 +1880,7 @@ async function gravarVenda(
     }),
   });
 
-  // Entrega 4: marca o orçamento faturado só se ninguém o faturou entre a
-  // conferência e aqui. Dois balcões ao mesmo tempo: o segundo aborta inteiro.
+  // Marca o orçamento só se ninguém o faturou desde a conferência: o segundo balcão aborta inteiro.
   if (p.quote) {
     const marcado = await tx.emporioQuote.updateMany({ where: { id: p.quote.id, sale_id: null, canceled_at: null }, data: { sale_id: venda.id } });
     if (marcado.count === 0) {
@@ -2023,7 +1975,7 @@ async function gravarVenda(
       continue;
     }
     if (ehCartao(pg.kind) && pg.cartao) {
-      // Cartão e cheque não mexem no caixa agora: a parcela É o a receber.
+      // Cartão não gera `CashMovement` agora: a parcela é o a receber.
       const fp = await tx.financialPayment.create({
         data: scoped({
           entry_id: lancamento.id,
@@ -2277,8 +2229,7 @@ async function gravarVenda(
     await tx.financialEntry.update({ where: { id: lancamento.id }, data: { status: "paid", paid_at: p.sold_at } });
   }
 
-  // F4a (Q97, Q98): o "Vendeu, Pagou" entra na mesma transação, depois dos
-  // itens e dos pagamentos. A troca conta como parte paga da venda nova.
+  // "Vendeu, Pagou" (Q97, Q98) na mesma transação, depois dos itens e pagamentos. A troca conta como parte paga.
   await gravarVendeuPagou(tx, ator, {
     sale_id: venda.id,
     establishment_id: p.loja.id,
@@ -2354,9 +2305,7 @@ export async function venderAction(
   }
 }
 
-// ---------------------------------------------------------------------------
 // Cancelamento total
-// ---------------------------------------------------------------------------
 
 type VendaParaCancelar = PedidoParaEntregaColunas & {
   id: string;
@@ -2440,8 +2389,8 @@ export async function cancelarVendaAction(
 ): Promise<ActionResult<VendaView>> {
   const conf = await conferirCancelamento(db, ator, id);
   if (!conf.ok) return conf;
-  // Os estornos de dinheiro gravam na data de hoje; os movimentos originais não são tocados (§6.7). O efeito
-  // econômico (`sold_at` da venda cancelada) passa pela guarda dentro de `cancelarNaTransacao` (C118).
+  // Os estornos gravam na data de hoje e os movimentos de dinheiro originais não são tocados (§6.7). O efeito
+  // econômico no mês do `sold_at` passa pela guarda em `cancelarNaTransacao` (C118).
   escritaComDataDeHoje();
   const venda = conf.data;
   const motivo = String(input?.reason ?? "").trim();
@@ -2467,13 +2416,12 @@ async function cancelarNaTransacao(
 ): Promise<void> {
   const id = venda.id;
   const agora = new Date();
-  // C118: cancelar tira a venda (e seu frete, taxa e despesa do Vendeu, Pagou) do Resultado do mês do `sold_at`, na
-  // empresa da loja; vale em fiado puro e é a primeira coisa da transação, antes de qualquer escrita.
+  // C118: cancelar mexe no Resultado do mês do `sold_at`, também em fiado puro. Antes de qualquer escrita.
   const fechado = await guardaDoPeriodo(tx, [
     { companyId: await empresaDaLoja(tx, venda.establishment_id), data: venda.sold_at, tipo: "economico", field: "sold_at" },
   ]);
   if (!fechado.ok) throw new AbortarVenda(fechado);
-  // 4c-2 (C86): o fiado ou o frete desta venda num encontro de contas vivo: o fornecedor ficaria pago por um título que sumiu.
+  // C86: título da venda num encontro de contas vivo: o fornecedor ficaria pago por um título que sumiu.
   const titulosDaVenda = await tx.financialEntry.findMany({ where: { related_module: "emporio", related_id: id }, select: { id: true } });
   const noEncontro = await encontroVivoDosTitulos(tx, titulosDaVenda.map((t) => t.id));
   if (noEncontro) throw new AbortarVenda(recusaTemEncontro(noEncontro.number, "sale_id"));
@@ -2497,7 +2445,7 @@ async function cancelarNaTransacao(
     data: { status: "cancelada", canceled_at: agora, canceled_by_user_id: ator.id, canceled_reason: motivo },
   });
   if (r.count === 0) throw new AbortarVenda(fail("SALE_CANCELED", "Essa venda já foi cancelada.", 409));
-  // Entrega 4: o orçamento que ela faturou volta a aberto (a venda guarda o `quote_id`).
+  // O orçamento faturado volta a aberto (a venda guarda o `quote_id`).
   await tx.emporioQuote.updateMany({ where: { sale_id: id }, data: { sale_id: null } });
   await registrarNoHistorico(tx, ator, {
     action: "venda.cancelar",
@@ -2513,8 +2461,7 @@ async function cancelarNaTransacao(
     data: { canceled_at: agora, canceled_reason: motivo },
   });
 
-  // Cheque (Q94): o que ainda está na carteira (recebido ou reapresentado) volta ao cliente; o que já
-  // saiu dela (banco ou fornecedor) não se desfaz por aqui.
+  // Q94: cheque ainda na carteira volta ao cliente; o que já saiu dela (banco ou fornecedor) recusa o cancelamento.
   const cheques = await tx.emporioCheck.findMany({ where: { sale_id: id }, select: { id: true, status: true } });
   if (cheques.some((c) => c.status === "depositado" || c.status === "compensado" || c.status === "repassado")) {
     throw new AbortarVenda(
@@ -2543,11 +2490,8 @@ async function cancelarNaTransacao(
     data: { status: "cancelado", updated_by_user_id: ator.id },
   });
 
-  // Cartão (Q94, Q261, Q368): a parcela que ainda não caiu de fato (data efetiva
-  // futura) some; a que já caiu sai da conta pelo valor que CAIU (`confirmed_net`,
-  // quando conferida) ou, sem conferência, pelo líquido efetivo (o antecipado
-  // entrou menor). A que caiu continua não cancelada, e o estorno a compensa no
-  // saldo; a conferência e o `ajuste_cartao` ficam no extrato como história.
+  // Cartão (Q94, Q261, Q368): parcela com data efetiva futura é cancelada. A que já caiu NÃO é cancelada: sai um
+  // estorno pelo que caiu (`confirmed_net` se conferida, senão `effective_net`), que a compensa no saldo.
   const hoje = hojeEmBrasilia(agora);
   const parcelas = await tx.cardReceivable.findMany({ where: { sale_id: id, canceled_at: null } });
   for (const parcela of parcelas) {
@@ -2557,8 +2501,7 @@ async function cancelarNaTransacao(
     }
     const previsto = decToNum(parcela.effective_net) ?? 0;
     const estornado = decToNum(parcela.confirmed_net) ?? previsto;
-    // Conferida em R$ 0,00 (ex.: estorno do banco): o ajuste já tirou tudo, e o
-    // CHECK amount > 0 recusaria a linha. O saldo fecha sem ela.
+    // Conferida em R$ 0,00: o ajuste já tirou tudo, e o CHECK `amount > 0` recusaria a linha.
     const semLinha = Math.round(estornado * 100) === 0;
     if (!semLinha) {
       await tx.cashMovement.create({
@@ -2588,10 +2531,8 @@ async function cancelarNaTransacao(
       });
     }
   }
-  // A taxa (MDR) só some se a adquirente devolve no cancelamento (como a Stone);
-  // pagamento sem adquirente cancela, como sempre. A despesa é uma só por venda:
-  // se alguma adquirente da venda não devolve, ela fica. A despesa de antecipação
-  // (`CATEGORIA_ANTECIPACAO`) nunca é tocada aqui: o custo de antecipar não volta.
+  // A taxa (MDR) é uma despesa só por venda: cancela se todas as adquirentes dela devolvem. A de antecipação
+  // (`CATEGORIA_ANTECIPACAO`) nunca é cancelada: o custo de antecipar não volta.
   const adquirentes = await tx.emporioSalePayment.findMany({
     where: { sale_id: id, acquirer_id: { not: null } },
     select: { acquirer: { select: { refunds_mdr_on_cancel: true } } },
@@ -2603,7 +2544,7 @@ async function cancelarNaTransacao(
       data: { status: "cancelled" },
     });
   }
-  // Frete (Q244): a conta a pagar sem pagamento some; a paga fica. Em aprovação, recusa antes de escrever.
+  // Frete (Q244): a conta sem baixa viva é cancelada; a paga fica. Em aprovação, recusa.
   const fretesPendentes = await tx.financialEntry.findMany({
     where: { related_module: "emporio", entry_type: "expense", category: CATEGORIA_FRETE, related_id: id, status: "pending" },
     select: { id: true },
@@ -2617,7 +2558,7 @@ async function cancelarNaTransacao(
     where: { id: { in: contasDoFrete.map((c) => c.id) } },
     data: { status: "cancelled" },
   });
-  // F4a (Q99): o "Vendeu, Pagou" não pago some com a venda; o pago fica.
+  // Q99: o "Vendeu, Pagou" não pago some com a venda; o pago fica.
   const vp = await cancelarVendeuPagou(tx, id, agora, motivo);
   if (!vp.ok) throw new AbortarVenda(vp);
 
@@ -2628,12 +2569,8 @@ async function cancelarNaTransacao(
   if (!lancamento) return;
   await tx.financialEntry.update({ where: { id: lancamento.id }, data: { status: "cancelled" } });
 
-  // Só o pagamento que pôs dinheiro na gaveta ou na conta tem saída a
-  // fazer: cartão e cheque não geraram movimento de entrada. A saída da
-  // gaveta cai no turno aberto agora na loja em que o dinheiro entrou, não
-  // no caixa de origem (aquele turno pode já ter encerrado). O fiado pode ter
-  // sido recebido em outra loja: o turno é resolvido por loja, e o caixa
-  // pedido só vale na loja dele.
+  // Só quem gerou entrada de caixa tem saída a fazer. A da gaveta cai no turno aberto agora na loja em que o dinheiro
+  // entrou (o fiado pode ter sido recebido em outra); o caixa pedido só vale na loja dele.
   const pagamentos = await tx.financialPayment.findMany({ where: { entry_id: lancamento.id }, select: { id: true } });
   const pedido = pedidoDeCaixa(cash_register_id);
   const lojaDoPedido = pedido
@@ -2653,8 +2590,7 @@ async function cancelarNaTransacao(
       where: { financial_payment_id: fp.id, direction: "entrada", origin: { in: ["venda", "recebimento_fiado"] } },
     });
     if (!entrada) continue;
-    // Task 3: só a parte VIVA do dinheiro volta. O estorno já devolveu a dele (movimento inverso ligado à entrada):
-    // baixa estornada por inteiro não devolve nada, e a estornada pela metade devolve só a metade que sobra.
+    // Só volta a parte viva: o que o estorno já devolveu (movimento inverso ligado à entrada) não volta de novo.
     const jaDevolvido = await tx.cashMovement.aggregate({
       where: { reverses_movement_id: entrada.id },
       _sum: { amount: true },
@@ -2681,20 +2617,15 @@ async function cancelarNaTransacao(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Editar a venda (Q249): cancela a antiga e registra a nova, numa transação só
-// ---------------------------------------------------------------------------
+// Editar a venda (Q249)
 
 const MOTIVO_PROVISORIO = "Substituída pela venda nº (em edição)";
 
 export type EditarVendaInput = Omit<VenderInput, "establishment_id"> & { reason?: string | null };
 
 /**
- * Não há edição no lugar: a venda antiga é cancelada (estoque, caixa, financeiro
- * e "Vendeu, Pagou" voltam como no cancelamento) e a nova nasce com
- * `replaces_sale_id`. Se qualquer passo recusa, nada muda: a antiga segue
- * concluída. A loja é a da venda antiga; data, vendedor e orçamento herdam dela
- * quando o corpo não os traz.
+ * Cancela a antiga e grava a nova (`replaces_sale_id`) numa transação só: se algo recusa, nada muda. A loja é a da
+ * antiga; data, vendedor e orçamento herdam dela quando o corpo não os traz.
  */
 export async function editarVendaAction(
   db: TenantPrismaClient,
@@ -2735,7 +2666,7 @@ export async function editarVendaAction(
           delivery_state: antiga.delivery_state,
         }
       : {};
-  // Escolhas 1 e 2: o que a original tinha de preço, desconto e autorização vale para a linha igual à dela.
+  // Preço, desconto e autorização da original valem para a linha igual à dela.
   const origem = await db.emporioSale.findFirst({
     where: { id },
     select: {
@@ -2773,15 +2704,14 @@ export async function editarVendaAction(
       seller_id: input.seller_id === undefined ? null : input.seller_id,
       // `undefined` herda o orçamento da antiga; `null` é "sem orçamento" (o cancelamento já o solta).
       quote_id: input.quote_id === undefined ? antiga.quote_id : input.quote_id,
-      // Q305: a nova carrega o franqueado e o crédito da antiga quando o corpo não os traz (a antiga, cancelada, deixa de contar).
+      // Q305: sem os dois no corpo, franqueado e crédito são os da antiga.
       ...(input.franchisee_id === undefined && input.franchisee_credit === undefined
         ? { franchisee_id: antiga.franchisee_id, franchisee_credit: decToNum(antiga.franchisee_credit) ?? 0 }
         : {}),
     },
     {
       substituindo: id,
-      // O mesmo vendedor da antiga (por omissão ou por escolha) vale mesmo arquivado e mantém o percentual gravado;
-      // outro vendedor usa o percentual de hoje dele.
+      // O vendedor da antiga (omitido ou repetido) vale mesmo arquivado, com o percentual gravado.
       vendedorHerdado:
         input.seller_id === undefined || input.seller_id === antiga.seller_id ? antiga.seller_id : null,
       pctHerdado: decToNum(antiga.seller_commission_pct),
@@ -2789,7 +2719,6 @@ export async function editarVendaAction(
       orderDiscountHerdadoCent: centavos(decToNum(origem?.order_discount_amount) ?? 0),
       manter: new Set((origem?.items ?? []).map((i) => i.presentation_id)),
       franqueadoAtual: antiga.franchisee_id,
-      // Q505: a venda editada mantém a regra do crédito que a antiga tinha.
       creditoCobrado: antiga.franchisee_credit_charged,
       contasPixAtuais: (
         await db.emporioSalePayment.findMany({
@@ -2800,7 +2729,7 @@ export async function editarVendaAction(
     },
   );
   if (!prep.ok) return prep;
-  // Q479: a venda antiga no crédito parcelado, refeita em crédito, precisa de uma forma que aceite o mesmo número de parcelas (ou das mesmas parcelas).
+  // Q479: parcelada refeita em crédito precisa das mesmas parcelas ou de uma forma que as aceite.
   const parceladasDaAntiga = (
     await db.emporioSalePayment.findMany({
       where: { sale_id: id, kind: "credito_parcelado" },
@@ -2901,9 +2830,7 @@ async function numeroDaVenda(tx: Tx, id: string): Promise<number> {
   return (await tx.emporioSale.findFirst({ where: { id }, select: { number: true } }))?.number ?? 0;
 }
 
-// ---------------------------------------------------------------------------
 // Pedido para entrega depois de fechada (D5)
-// ---------------------------------------------------------------------------
 
 const VENDA_CANCELADA_NAO_MUDA = () => fail("VALIDATION_ERROR", "Venda cancelada não muda o pedido para entrega.", 422);
 const VENDA_TROCADA_NAO_MUDA = () =>
@@ -2938,11 +2865,8 @@ const SEM_CLIENTE = {
 };
 
 /**
- * Quem fatura muda a marca e o endereço de uma venda fechada. Só as nove
- * colunas e uma linha no Histórico: estoque, caixa e financeiro não mudam. O
- * cliente da venda não muda aqui. A leitura é a de `lerVendaAction`, então quem
- * não enxerga a venda (outra loja, o Caixa numa venda que não é de hoje) recebe
- * 404 antes da permissão.
+ * Muda só as nove colunas de entrega (e o Histórico) numa venda fechada. Lê por `lerVendaAction`: quem não enxerga a
+ * venda recebe 404 antes da permissão.
  */
 export async function mudarPedidoParaEntregaAction(
   db: TenantPrismaClient,
@@ -3026,9 +2950,7 @@ export async function mudarPedidoParaEntregaAction(
   return v ? ok(v) : NAO_ACHADO("Venda");
 }
 
-// ---------------------------------------------------------------------------
 // Devolução parcial e troca
-// ---------------------------------------------------------------------------
 
 export type DevolucaoItemInput = { sale_item_id: string; quantity: number; loss_reason?: string | null };
 
@@ -3061,10 +2983,7 @@ type LinhaDevolucao = {
   loss_reason: (typeof MOTIVOS_DE_PERDA)[number] | null;
 };
 
-/**
- * Q493: a parte da comissão do vendedor que cabe em cada item, rateada pelo `total` do item (a base da comissão
- * é o valor dos itens já com todos os descontos).
- */
+/** Q493: a comissão rateada pelo `total` de cada item. */
 function parteDaComissaoPorItem(venda: VendaParaDevolver): Map<string, number> {
   const partes = rateioPorItemCent(
     centavos(decToNum(venda.seller_commission) ?? 0),
@@ -3073,11 +2992,7 @@ function parteDaComissaoPorItem(venda: VendaParaDevolver): Map<string, number> {
   return new Map(venda.items.map((i, k) => [i.id, partes[k]]));
 }
 
-/**
- * Q379: a parte do crédito do franqueado que cabe em cada item, pelos totais por item (quantidade x preço
- * praticado, mais a diferença até o sugerido). A parte diz quanto do crédito do franqueado volta com os itens (sai do saldo
- * dele e, na venda que cobrou o crédito, vai ao cliente).
- */
+/** Q379: o crédito do franqueado que cabe em cada item (rateio de `parteDoCreditoPorItemCent`). */
 function parteDoCreditoPorItem(venda: VendaParaDevolver): Map<string, number> {
   return parteDoCreditoPorItemCent(
     venda.items.map((i) => ({
@@ -3147,8 +3062,8 @@ function validarItensDevolvidos(
       }
       motivo = raw.loss_reason as LinhaDevolucao["loss_reason"];
     }
-    // Escolha 7: o reembolso é proporcional ao `total` do item (com desconto no total, quantidade x preço
-    // reembolsaria a mais). Na última fração o que sobra fecha a conta, para a soma nunca passar do total.
+    // Proporcional ao `total` do item (com desconto no total, quantidade x preço reembolsaria a mais). A última
+    // fração leva o resto, para a soma não passar do total.
     const totalDoItemCent = centavos(decToNum(item.total) ?? 0);
     const jaReembolsadoCent = item.return_items.reduce(
       (s, r) => s + Math.round((totalDoItemCent * (decToNum(r.quantity) ?? 0)) / vendido),
@@ -3156,8 +3071,6 @@ function validarItensDevolvidos(
     );
     const valorCent =
       quantity === sobra ? Math.max(0, totalDoItemCent - jaReembolsadoCent) : Math.round((totalDoItemCent * quantity) / vendido);
-    // Q379: devolvido até agora = round(parte x quantidade acumulada / vendida); esta devolução leva a diferença.
-    // Tudo devolvido fecha exato na parte do item, sem sobra nem falta de centavo.
     const parte = partesDoCredito.get(item.id) ?? 0;
     const creditoCent = creditoDaDevolucaoCent(parte, vendido, devolvido, quantity);
     const comissaoDaLinhaCent = creditoDaDevolucaoCent(partesDaComissao.get(item.id) ?? 0, vendido, devolvido, quantity);
@@ -3171,10 +3084,6 @@ function validarItensDevolvidos(
   });
 }
 
-/**
- * Q379: o histórico diz quanto do crédito do franqueado voltou junto. Na venda que cobrou o crédito (Q504) ele está no
- * valor devolvido ao cliente; na da Q490 sai só do saldo do franqueado.
- */
 const fraseDoCreditoDevolvido = (creditoCent: number, cobrado: boolean) =>
   creditoCent <= 0
     ? ""
@@ -3182,10 +3091,7 @@ const fraseDoCreditoDevolvido = (creditoCent: number, cobrado: boolean) =>
       ? `, com ${dinheiro(creditoCent / 100)} de crédito do franqueado`
       : `, e ${dinheiro(creditoCent / 100)} do crédito do franqueado voltou junto`;
 
-/**
- * Q504/Q505: o que o cliente recebe numa devolução: os itens e, só na venda em que ele pagou o crédito do franqueado
- * (`franchisee_credit_charged`), a parte do crédito que volta junto. Na venda da Q490 o crédito nunca foi cobrado dele.
- */
+/** Q504/Q505: o cliente recebe os itens mais, só se ele pagou o crédito do franqueado, a parte do crédito. */
 const reembolsoDaDevolucaoCent = (cobrado: boolean, totalCent: number, creditoCent: number) =>
   totalCent + (cobrado ? creditoCent : 0);
 
@@ -3211,10 +3117,8 @@ const reembolsadoCent = (
   );
 
 /**
- * Grava a devolução dentro de uma transação aberta: a linha da devolução, a
- * mercadoria que volta (e a perda, se avariada) e o dinheiro conforme o
- * `refund_kind`. Na troca (`refund_kind` troca) o valor vira despesa paga sem
- * movimento de caixa; quem chama decide o resto.
+ * Grava a devolução numa transação aberta: estoque (e perda, se avariada) e o dinheiro conforme `refund_kind`. Na
+ * troca o valor vira despesa paga sem movimento de caixa; a sobra em dinheiro é de quem chama.
  */
 async function gravarDevolucao(
   tx: Tx,
@@ -3226,9 +3130,9 @@ async function gravarDevolucao(
     refund_kind: "dinheiro" | "abater_fiado" | "troca";
     /** O valor dos itens devolvidos (`amount` da devolução). */
     totalCent: number;
-    /** Q379: a parte do crédito do franqueado que volta junto; sai do saldo dele e, na venda que cobrou o crédito, vai ao cliente. */
+    /** Q379: crédito do franqueado que volta junto (sai do saldo dele). */
     creditoCent: number;
-    /** Q493: a parte da comissão do vendedor que volta junto (sai do saldo dele). */
+    /** Q493: comissão que volta junto (sai do saldo do vendedor). */
     comissaoCent: number;
     reason: string | null;
     /** O turno de onde sai o dinheiro: obrigatório quando `refund_kind` é dinheiro. */
@@ -3236,8 +3140,7 @@ async function gravarDevolucao(
   },
 ): Promise<string> {
   const agora = new Date();
-  // O que o cliente recebe (Q504): os itens mais, na venda que cobrou o crédito, a parte dele. É este o valor de todo
-  // movimento de dinheiro, abatimento e despesa abaixo.
+  // Dinheiro, abatimento e despesa usam o reembolso, não `d.totalCent` (Q504).
   const reembolsoCent = reembolsoDaDevolucaoCent(venda.franchisee_credit_charged, d.totalCent, d.creditoCent);
   const total = reembolsoCent / 100;
   const devolucao = await tx.emporioSaleReturn.create({
@@ -3332,23 +3235,20 @@ async function gravarDevolucao(
     return devolucao.id;
   }
 
-  // Dinheiro e troca devolvem ao cliente o que ele PAGOU: numa venda em fiado
-  // ainda não paga, o valor sairia da gaveta sem nunca ter entrado. O teto é o
-  // recebido na venda menos o que já voltou por dinheiro ou troca.
+  // Dinheiro e troca só devolvem o que o cliente PAGOU (senão sairia da gaveta o que nunca entrou): o teto é o
+  // recebido menos o que já voltou por dinheiro ou troca.
   const receita = await tx.financialEntry.findFirst({
     where: { related_module: "emporio", entry_type: "income", related_id: venda.id },
     select: { id: true, amount: true, agreement_id: true },
   });
-  // Entrega 2b (auditoria, item 4): o teto é o DINHEIRO que entrou (principal + encargos - desconto), não o
-  // principal: numa baixa com desconto o cliente pagou menos do que abateu, e devolver o principal sairia do caixa a mais.
+  // O teto é o DINHEIRO que entrou (principal + encargos - desconto): com desconto na baixa, devolver o principal
+  // tiraria do caixa mais do que entrou.
   const camposDoDinheiro = { amount: true, interest_amount: true, fine_amount: true, other_charges_amount: true, discount_amount: true };
   const recebido = receita
     ? await tx.financialPayment.findMany({ where: { entry_id: receita.id }, select: camposDoDinheiro })
     : null;
-  // Venda em acordo: o acordo é uma dívida só, então o que o cliente pagou no acordo INTEIRO (nas origens
-  // de todas as vendas, antes do acordo, e nas parcelas) é devolvível em dinheiro por qualquer venda dele
-  // (senão, com o acordo quitado ou com outra venda paga em parte à vista, a devolução não teria saída).
-  // O teto continua sendo o valor da própria venda.
+  // O acordo é uma dívida só: o pago no acordo INTEIRO (origens e parcelas) é devolvível por qualquer venda dele,
+  // senão a devolução ficaria sem saída. O valor da própria venda ainda limita.
   const recebidoNoAcordo = receita?.agreement_id
     ? await tx.financialPayment.findMany({
         where: { entry: { agreement_id: receita.agreement_id } },
@@ -3359,8 +3259,7 @@ async function gravarDevolucao(
     where: { sale_id: venda.id, refund_kind: { in: ["dinheiro", "troca"] }, id: { not: devolucao.id } },
     select: SELECT_REEMBOLSADO,
   });
-  // O recebido das parcelas é do acordo inteiro, então o que já voltou em dinheiro ou troca também é contado no
-  // acordo inteiro (todas as vendas que entraram nele): senão duas vendas dividiriam o mesmo recebido em dobro.
+  // O já devolvido também conta no acordo inteiro: senão duas vendas usariam o mesmo recebido em dobro.
   let jaVoltouNoAcordoCent = 0;
   if (receita?.agreement_id) {
     const origensDoAcordo = await tx.financialEntry.findMany({
@@ -3374,12 +3273,9 @@ async function gravarDevolucao(
     });
     jaVoltouNoAcordoCent = reembolsadoCent(voltouNoAcordo);
   }
-  // Fora de acordo: o pago nesta venda. Em acordo: o pago em todas as origens e parcelas do acordo (a
-  // própria origem desta venda tem `agreement_id`, então já está na soma).
   const recebidoCent = receita?.agreement_id
     ? centavos(dinheiroLiquido(recebidoNoAcordo ?? []))
     : centavos(dinheiroLiquido(recebido ?? []));
-  // Venda em acordo: teto = min(valor da venda - já voltou desta venda, pago no acordo inteiro - já voltou em TODAS as vendas do acordo).
   const tetoCent = receita?.agreement_id
     ? Math.min(
         centavos(decToNum(receita.amount) ?? 0) - reembolsadoCent(jaVoltou),
@@ -3436,11 +3332,7 @@ async function gravarDevolucao(
   return devolucao.id;
 }
 
-/**
- * A venda entrou num acordo de fiado: o que o cliente devia dela agora está nas parcelas. O
- * abatimento sai da parcela em aberto mais antiga e passa para a seguinte se não couber.
- * Passou do aberto do acordo, recusa como o fiado comum: devolva em dinheiro.
- */
+/** Venda em acordo de fiado: abate das parcelas em aberto, da mais antiga; acima do aberto, recusa. */
 async function abaterNoAcordo(tx: Tx, agreementId: string, totalCent: number, total: number, agora: Date): Promise<void> {
   const parcelas = await tx.financialEntry.findMany({
     where: { agreement_id: agreementId, category: CATEGORIA_ACORDO, status: "pending" },
@@ -3479,7 +3371,7 @@ async function abaterNoAcordo(tx: Tx, agreementId: string, totalCent: number, to
     const novo = p.valor - parte;
     await tx.financialEntry.update({
       where: { id: p.id },
-      // Parcela zerada sem nada pago: cancelada (como o fiado comum), não "paga" de valor 0. Com pagamento, fica paga.
+      // Zerada sem nada pago é cancelada, não "paga" de valor 0.
       data:
         novo === 0
           ? { amount: 0, status: "cancelled" }
@@ -3503,7 +3395,7 @@ export type DevolverInput = {
   refund_kind: string;
   items: DevolucaoItemInput[];
   reason?: string | null;
-  /** Entrega 2: o caixa de onde sai a devolução em dinheiro. */
+  /** O caixa de onde sai a devolução em dinheiro. */
   cash_register_id?: string | null;
 };
 
@@ -3600,7 +3492,7 @@ export type TrocarInput = {
   operation_key: string;
   items_devolvidos: DevolucaoItemInput[];
   reason?: string | null;
-  /** Entrega 2: o caixa do turno da venda nova e da diferença devolvida em dinheiro. */
+  /** O caixa do turno da venda nova e da diferença devolvida em dinheiro. */
   cash_register_id?: string | null;
   venda: Omit<VenderInput, "operation_key" | "establishment_id"> & {
     operation_key?: string | null;
@@ -3610,10 +3502,7 @@ export type TrocarInput = {
 
 export type TrocaView = { devolucao: DevolucaoView; venda: VendaView; replayed: boolean };
 
-/**
- * Na troca, `items` é o campo da venda nova; a recusa dos itens devolvidos vai
- * para `items_devolvidos`, senão a tela teria que adivinhar o lado pelo texto.
- */
+/** Na troca `items` é da venda nova; a recusa dos devolvidos vai para `items_devolvidos`. */
 function paraDevolvidos<T>(r: ActionResult<T>): ActionResult<T> {
   return !r.ok && r.field === "items" ? { ...r, field: "items_devolvidos" } : r;
 }
@@ -3668,7 +3557,7 @@ export async function trocarAction(
     ...(input.venda as VenderInput),
     // O vendedor da troca é o da venda original (`vendedorHerdado`); sem ele, a troca fica sem vendedor. O do corpo não vale.
     seller_id: null,
-    // A venda nova da troca não fatura orçamento, e nasce retirada (D6): quem fatura a marca depois.
+    // Não fatura orçamento e nasce retirada (D6): a entrega se marca depois.
     quote_id: null,
     // A troca não tem desconto no total (Q329, escolha 3); a autorização do gestor do corpo vale.
     order_discount_amount: null,
