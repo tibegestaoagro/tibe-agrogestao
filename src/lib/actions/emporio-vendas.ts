@@ -748,7 +748,7 @@ export type VenderInput = PedidoParaEntregaInput & {
    */
   seller_id?: string | null;
   /**
-   * O orçamento faturado: o vendedor dele vence o do corpo; dentro da validade os itens valem por
+   * O orçamento faturado: o vendedor dele vence o do corpo (menos na edição); dentro da validade os itens valem por
    * `precoDeReferencia` e `precoQueVale`.
    */
   quote_id?: string | null;
@@ -1301,14 +1301,15 @@ async function prepararVenda(
   if (orcamento && input.freight_amount === undefined) freteCent = centavos(orcamento.freight_amount);
 
   // O franqueado vence o vendedor herdado (Q492). Orçamento sem vendedor, faturado sem `seller_id`, sai sem vendedor,
-  // e não com o de quem fatura.
+  // e não com o de quem fatura. Na edição (`substituindo`) o do orçamento não conta: vale o do corpo ou o da venda.
   const semVendedorDoOrcamento =
     input.seller_id === undefined && !opts.vendedorHerdado && orcamento !== null && !orcamento.vendedor;
+  const vendedorDoOrcamento = opts.substituindo ? null : (orcamento?.vendedor ?? null);
   const vendedor = await resolverVendedor(
     db,
     ator,
     semVendedorDoOrcamento ? null : input.seller_id,
-    opts.vendedorHerdado ?? orcamento?.vendedor ?? null,
+    opts.vendedorHerdado ?? vendedorDoOrcamento,
     franquia.data.franchisee_id !== null,
   );
   if (!vendedor.ok) return vendedor;

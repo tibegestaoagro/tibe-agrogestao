@@ -18,6 +18,7 @@ LOJA = "Orc Loja"
 RACAO = "Orc Ração"
 ESCASSO = "Orc Escasso"
 VENDEDOR = "Orc Vendedor"
+OUTRO = "Orc Outro"
 CAIXA = "Orc Caixa"
 CLIENTE = "Orc Cliente"
 VENCIDO = "Orc Vencido"
@@ -250,6 +251,16 @@ confere("Q382: a edição da venda do orçamento abre o balcão preenchido", boo
 quadro = esperar(lambda: escolhido("cliente"), 20) or ""
 confere("Q382: a edição mostra o cliente do orçamento só leitura", CLIENTE in quadro and "Cliente do orçamento" in quadro, quadro)
 confere("Q382: a edição não tem o botão Trocar cliente", not js("!!document.querySelector('main [aria-label=\"Trocar cliente\"]')") and "Trocar" not in quadro, quadro)
+# O vendedor escolhido na edicao vale, mesmo com a venda ligada ao orcamento (divida 5.75).
+confere("a edição começa no vendedor da venda, destravado", tag_do_campo("Vendedor (opcional)") != "P" and VENDEDOR in texto_do_campo("Vendedor (opcional)"), texto_do_campo("Vendedor (opcional)"))
+escolher("Vendedor (opcional)", OUTRO)
+confere("o campo mostra o outro vendedor", OUTRO in texto_do_campo("Vendedor (opcional)"), texto_do_campo("Vendedor (opcional)"))
+confere("salva a venda nova", enviar_botao("Salvar a venda nova"))
+confere("vai ao detalhe da venda nova", esperar(lambda: caminho().startswith("/emporio/vendas/") and caminho() != "/emporio/vendas/" + venda_id, 90), texto_principal(500))
+href_venda = caminho()
+nova = api("GET", "/api/v1/emporio/sales/" + href_venda.split("/")[-1])["body"]["data"]
+confere("a venda nova é do outro vendedor, com 10% sobre R$ 64,00 (R$ 6,40)", nova.get("seller_name") == OUTRO and nova.get("seller_commission") == 6.4, [nova.get("seller_name"), nova.get("seller_commission")])
+confere("a página mostra o vendedor novo e o orçamento de origem", esperar(lambda: "Vendedor: " + OUTRO in texto_da_pagina(), 30) and "Orçamento nº " + numero in texto_da_pagina(), texto_principal(500))
 ir("/emporio/orcamentos?situacao=todos")
 ir(href_venda)
 confere("abre o painel de cancelar", clicar("Cancelar venda") and esperar(painel_aberto, 15))

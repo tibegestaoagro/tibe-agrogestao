@@ -429,10 +429,6 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 
 ### 5.75 Empório: defeitos achados ao enxugar comentários (28/12), lidos no código e não reproduzidos
 
-- **Editar venda que veio de orçamento ignora a troca de vendedor** (`editarVendaAction` e `prepararVenda`, em
-  `emporio-vendas.ts`): com vendedor novo ou `null` no corpo, `vendedorHerdado` fica nulo e o vendedor do orçamento
-  vence, porque `resolverVendedor` olha o herdado antes do pedido. A comissão segue com quem estava. Para fechar: na
-  edição, o `seller_id` do corpo vence o do orçamento, com um caso na suíte.
 - **"A pagar" do Hoje soma no máximo 500 contas** (`lerResumoHojeAction`, em `emporio-financeiro.ts`): a contagem é do
   filtro inteiro, o total é o da lista. Só erra acima de 500 contas vencidas ou do dia. Para fechar: somar no banco.
 - **Cartão conferido hoje continua no "a receber de hoje"** (`lerResumoHojeAction` e `listarContasAReceberAction`): o

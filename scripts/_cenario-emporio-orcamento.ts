@@ -146,6 +146,7 @@ async function main() {
   // Onda C (Q491): o vendedor e um cadastro da conta; o ligado ao usuario comeca a venda e o orcamento dele.
   const vendCad = await import("@/lib/actions/emporio-vendedores");
   exigir(await vendCad.cadastrarVendedorAction(db, dono, { name: "Orc Vendedor", commission_pct: 3, user_id: vendedor.id }), "vendedor");
+  exigir(await vendCad.cadastrarVendedorAction(db, dono, { name: "Orc Outro", commission_pct: 10 }), "outro vendedor");
 
   const caixa = exigir(
     await equipe.cadastrarMembroAction(db, dono, {

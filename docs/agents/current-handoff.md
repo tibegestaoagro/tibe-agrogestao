@@ -28,21 +28,22 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
 Atualizado em 2026-12-28. Tudo o que foi pedido até 24/12 está em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Em curso: economia de tokens (branch `comentarios-enxutos`, sem migração, FORA da `main`)
+### Em curso: vendedor na edição da venda (branch `emporio-vendedor-na-edicao`, sem migração, FORA da `main`)
 
-- Pedido do usuário em 28/12: comentários escritos para o agente que edita depois. Regra nova em
-  `.claude/rules/convencoes-codigo.md`; `npm run so-comentarios` reprova se algum token de código mudou.
-- Enxutos os quatro arquivos que mais pesam (tamanho dos comentários × vezes que mudaram em 45 dias):
-  `emporio-despesas.ts`, `emporio-caixa.ts`, `emporio-vendas.ts` e `emporio-financeiro.ts`, um terço a menos de
-  comentário, com mais de 20 afirmações erradas corrigidas. Só comentário mudou (conferido contra a `main`). Suíte
-  inteira verde (276), `tsc`, `lint` e `check` limpos.
-- O resto do código segue por catraca: enxugar os comentários da função que se edita. Mutirão nos demais não compensa.
-- Este handoff caiu de 68 KB para 13 KB: o texto antigo foi inteiro para o histórico.
-- Cinco defeitos achados na leitura, só registrados: dívida 5.75. O do vendedor muda comissão.
-- **Faxina de branches (28/12):** 39 apagadas aqui e no GitHub (37 já na `main`; `emporio-mestre-4b` e
-  `emporio-respostas-agromax`, só com handoff antigo, autorizadas à parte); a lista com o último commit de cada
-  uma está em `.superpowers/branches-apagadas-2026-12-28.txt` (só no desktop).
-- **Próximo passo:** autorização do usuário para o merge e o push desta branch.
+- Editar a venda que veio de orçamento gravava o vendedor do orçamento, e não o escolhido, com a comissão dele. Agora vale
+  o do corpo ou o da venda (`prepararVenda`, em `emporio-vendas.ts`).
+- `m229` com a seção 15 e `emporio-orcamento` com a troca na tela, os dois vistos reprovando sem a correção;
+  `emporio-vendedor`, `emporio-comissao` e 11 suítes de venda verdes.
+- Produção lida só lendo em 28/12: 4 vendas editadas, nenhuma de orçamento. Nenhuma comissão a corrigir.
+- **Próximo passo:** autorização do usuário para o merge e o push. Depois, o usuário decide se o cartão conferido hoje
+  sai do "a receber de hoje" (5.75).
+
+### Economia de tokens (28/12): NA `main`, `572075c0..77750300`, CI e Vercel verdes
+
+- Regra dos comentários em `.claude/rules/convencoes-codigo.md`; `npm run so-comentarios` prova que só comentário mudou.
+  Enxutos `emporio-despesas.ts`, `emporio-caixa.ts`, `emporio-vendas.ts` e `emporio-financeiro.ts`. O resto segue por
+  catraca: enxugue os comentários da função que editar. Mutirão nos demais não compensa.
+- Branches antigas apagadas; a lista está em `.superpowers/branches-apagadas-2026-12-28.txt` (só no desktop).
 
 ### Entregas recentes, todas em produção
 
@@ -197,4 +198,3 @@ celular. Missões 3 e 4 congeladas no classificador.
 ## Últimas rodadas
 
 - 24/12: Entrega 1 dos ajustes (NFS-e, CT-e, gerência) e fechamento com a gerência em produção. 28/12: faxina de branches, comentários enxutos e handoff arquivado.
-- 21/12: ajustes da Agromax diagnosticados (áudios transcritos, produção lida só lendo), Q511 a Q517, planos da F1 e da F2, avaliação das máquinas usadas; F1 em execução no clone e F2 no worktree.

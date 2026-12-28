@@ -453,6 +453,35 @@ async function main() {
       const fat = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(100)], { quote_id: idDe(q) });
       check("faturado: 201, sem vendedor e comissão 0 (não herda o de quem fatura)", fat.status === 201 && fat.corpo?.data?.seller_id === null && n(fat.corpo?.data?.seller_commission) === 0, `${fat.status} ${j(fat.corpo?.data?.seller_id)} ${fat.corpo?.data?.seller_commission}`);
     });
+
+    // -------------------------------------------------------------------- 15
+    await rodar("editar venda de orçamento", async () => {
+      console.log("\n15. Editar a venda que veio de orçamento: o vendedor é o do corpo ou o da venda, nunca o do orçamento");
+      const SO = await vendedor(A, { name: "M229 Orçou", commission_pct: 4 });
+      const SN = await vendedor(A, { name: "M229 Vendeu", commission_pct: 10 });
+      const SA = await vendedor(A, { name: "M229 Saiu", commission_pct: 3 });
+      await chamar(A.tok, R.archive, "POST", `emporio/sellers/${SA}/archive`, {}, SA);
+      const q = await orcar(A, CA, itensDe(A, ["a", 10]), { seller_id: SO });
+      const v = await vender(A, CA, itensDe(A, ["a", 10]), [dinheiro(100)], { quote_id: idDe(q) });
+      check("a venda nasce com o vendedor do orçamento", v.corpo?.data?.seller_id === SO, `${v.status} ${j(v.corpo?.data?.seller_id)}`);
+      const editar = (id: string, extra: Dado) =>
+        chamar(A.tok, R.replace, "POST", `emporio/sales/${id}/replace`, { operation_key: chave("rep"), items: itensDe(A, ["a", 10]), payments: [dinheiro(100)], reason: "teste", ...extra }, id);
+      const viu = (r: Resp) => `${r.status} ${j([r.corpo?.data?.seller_id, r.corpo?.data?.seller_commission, r.corpo?.error])}`;
+
+      const arquivado = await editar(idDe(v), { seller_id: SA });
+      check("trocar por vendedor arquivado: 422 INVALID_SELLER", erro(arquivado, 422, "seller_id", "INVALID_SELLER"), viu(arquivado));
+      await P.emporioSeller.update({ where: { id: SO }, data: { commission_pct: 6 } });
+      const omitido = await editar(idDe(v), {});
+      check("sem seller_id: fica o da venda, com o percentual gravado (4%)", omitido.status === 201 && omitido.corpo?.data?.seller_id === SO && n(omitido.corpo?.data?.seller_commission) === 4, viu(omitido));
+      const troca = await editar(idDe(omitido), { seller_id: SN });
+      check("trocar o vendedor vale, com a comissão do novo (10,00)", troca.status === 201 && troca.corpo?.data?.seller_id === SN && n(troca.corpo?.data?.seller_commission) === 10, viu(troca));
+      check("a venda editada segue ligada ao orçamento", (await P.emporioQuote.findFirst({ where: { id: idDe(q) } }))?.sale_id === idDe(troca), "");
+      check("a comissão saiu do vendedor antigo e foi para o novo", (await saldoDe(SO)) === 0 && (await saldoDe(SN)) === 1000, j([await saldoDe(SO), await saldoDe(SN)]));
+      const sem = await editar(idDe(troca), { seller_id: null });
+      check("seller_id null tira o vendedor", sem.status === 201 && sem.corpo?.data?.seller_id === null && n(sem.corpo?.data?.seller_commission) === 0, viu(sem));
+      const semOmitido = await editar(idDe(sem), {});
+      check("venda sem vendedor, editada sem seller_id, continua sem", semOmitido.status === 201 && semOmitido.corpo?.data?.seller_id === null, viu(semOmitido));
+    });
   } finally {
     for (const id of tenantIds.reverse()) {
       await P.emporioSale.updateMany({ where: { tenant_id: id }, data: { exchange_return_id: null, quote_id: null } }).catch(() => undefined);
