@@ -26,12 +26,12 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-28. Tudo o que foi pedido até 24/12 está em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Em curso: cartão conferido hoje (branch `emporio-cartao-conferido-hoje`, sem migração, FORA da `main`)
+### Cartão conferido hoje: EM PRODUÇÃO desde 28/12 (`f1b777bd`, sem migração)
 
 - A parcela conferida sai de "Vence hoje" no A receber e na aba Hoje (`emporio-financeiro.ts`); segue no Recebido e na
   lista, para o Desfazer. O contrato em `/docs/api` já dizia assim. Vale também para "Recebido com taxa".
 - `m121` e o roteiro `emporio-conferir-cartao` vistos reprovando sem a correção; 11 suítes e 2 roteiros vizinhos verdes.
-- **Próximo passo:** autorização do usuário para o merge e o push. Depois, só as respostas da Agromax (mensagem de 18
+- **Próximo passo:** só as respostas da Agromax (mensagem de 18
   itens reentregue ao usuário em 28/12).
 
 ### Vendedor na edição da venda: EM PRODUÇÃO desde 28/12 (`2ea15a5e`, sem migração)
