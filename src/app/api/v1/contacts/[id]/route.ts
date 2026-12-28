@@ -58,7 +58,7 @@ async function GETHandler(_request: Request, props: Props) {
   const g = await guard("rebanho", "read", { profile: ["fazenda", "emporio"], lojaOk: true });
   if ("error" in g) return g.error;
 
-  const res = await getContactDetail(g.db, params.id);
+  const res = await getContactDetail(g.db, params.id, g.user);
   if (!res.ok) return apiError(res.code, res.message, res.status, res.field);
   return apiOk(res.data);
 }

@@ -307,6 +307,8 @@ export async function lerItensDoDiaCompleto(
   user: UsuarioDoDia,
   opts: { property_id?: string | null; agora?: Date } = {},
 ): Promise<ItemDoDia[]> {
+  // Q614: nem com o recurso Empório desligado o Fiscal recebe item (todos da fazenda podem trazer valor).
+  if ((await papelDoEmporio(db, user)).papel === "fiscal") return [];
   const ve = await veEmporio(user);
   // Q120: quem é só da loja não recebe nenhuma seção da fazenda, só o Empório.
   const soLoja = ve && (await papelDoEmporio(db, user)).soDaLoja;

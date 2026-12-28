@@ -1,7 +1,7 @@
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
-import { acharCompleta, documentoDaNota, ehUnico, viewDe, type NotaView } from "@/lib/actions/emporio-notas";
+import { acharCompleta, documentoDaNota, ehUnico, recusaDeDesfazerDoFiscal, viewDe, type NotaView } from "@/lib/actions/emporio-notas";
 import { AbortarCompra, algumaContaPaga, cancelarCompraNaTx } from "@/lib/actions/emporio-compras";
 import { estornarBaixasDoLancamentoNaTx } from "@/lib/actions/emporio-estornos";
 import { baixasDoLancamento, previaDasVoltas, recusaDoDesfazer, type PreviaDoDesfazer } from "@/lib/emporio/desfazer-pagamento";
@@ -120,7 +120,7 @@ async function recusaDoFiscalNaCorrecao(tx: TenantTransactionClient, ator: Ator,
     : [];
   const ids = [...contasVivas(g), ...daCompra].map((c) => c.id);
   if (g.launched_by_id === ator.id && !(await algumaContaPaga(tx, ids))) return null;
-  return fail("FORBIDDEN", "Você só desfaz o lançamento que fez e que ainda não tem pagamento.", 403);
+  return recusaDeDesfazerDoFiscal();
 }
 
 /** Q557: o dinheiro que volta se o lançamento for corrigido agora. */

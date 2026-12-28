@@ -2148,8 +2148,8 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/received-invoices/:id/reopen",
-        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
-        description: "Volta uma nota `descartada` para `pendente` (limpa o motivo, quem descartou e quando) ou uma nota `lancada` (só quando a compra que ela gerou está cancelada e toda conta dela está cancelada: senão 422 `NFE_GEROU_ATIVO`; volta limpando a loja, a compra, as contas e o destino de cada item, e o vínculo do fornecedor fica). Sem corpo. Nota pendente: 422 `NFE_SITUACAO`. Entra no Histórico como `nota.voltar_pendente`. Nota de outro tenant: 404.",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro; Fiscal na descartada e na lançada que ele lançou",
+        description: "Volta uma nota `descartada` para `pendente` (limpa o motivo, quem descartou e quando) ou uma nota `lancada` (só quando a compra que ela gerou está cancelada e toda conta dela está cancelada: senão 422 `NFE_GEROU_ATIVO`; volta limpando a loja, a compra, as contas e o destino de cada item, e o vínculo do fornecedor fica). Sem corpo. Fiscal em nota lançada por outra pessoa: 403 `FORBIDDEN`. Nota pendente: 422 `NFE_SITUACAO`. Entra no Histórico como `nota.voltar_pendente`. Nota de outro tenant: 404.",
         response: `200
 { "data": { "id": "cl...", "status": "pendente", "discard_reason": null, "discarded_by": null, "discarded_at": null, "launched_as": null, "launch": null }, "meta": {} }`,
       },
@@ -3110,7 +3110,7 @@ export const GROUPS: Group[] = [
       {
         method: "GET",
         path: "/api/v1/contacts/:id",
-        auth: "Sessão · rebanho:read · perfil fazenda ou emporio",
+        auth: "Sessão · rebanho:read · perfil fazenda ou emporio · o Fiscal recebe 403",
         description:
           "O contato (com todos os campos do cadastro PF/PJ e `incomplete`) mais o histórico dele: as negociações NÃO canceladas, da mais recente para a mais antiga (máx. 50). As canceladas ficam de fora porque o §17.10 mantém a linha no histórico da própria negociação, e aqui elas só inflariam a conta de quanto já se negociou com aquela pessoa.",
         response: `200
@@ -4044,7 +4044,7 @@ export const GROUPS: Group[] = [
         path: "/api/v1/meu-dia",
         auth: "Sessão · tarefas:read",
         description:
-          "As seções do Meu Dia (atenção, hoje, próximos dias e sem data), já na ordem de importância. Lê ao vivo tarefas, contas, vacinas, serviços agendados, estadias e estoque baixo. `?property_id=` filtra por fazenda; item sem fazenda aparece em todas. Quem vê o Meu Empório recebe também os itens dele (origens `emporio_pagar`, `emporio_fiado`, `emporio_turno` (turno de caixa aberto desde antes de hoje, para quem trabalha na loja: \"Caixa 2 da Loja Centro aberto desde 03/11\"), `emporio_entrega` (soma das sangrias e malotes aguardando o gerente, para o Gestor da loja para cima: \"R$ 130,00 aguardando o gerente na Loja Centro\") e, só para o dono e o gerente geral, `emporio_equipe`: loja sem Gestor, sem data, com link para `/emporio/equipe`; com a loja no título). Quem é só da loja recebe apenas os itens do Empório, nenhuma seção da fazenda; a conta do Empório nunca entra para quem não o vê.",
+          "As seções do Meu Dia (atenção, hoje, próximos dias e sem data), já na ordem de importância. Lê ao vivo tarefas, contas, vacinas, serviços agendados, estadias e estoque baixo. `?property_id=` filtra por fazenda; item sem fazenda aparece em todas. O Fiscal do Meu Empório recebe as listas vazias. Quem vê o Meu Empório recebe também os itens dele (origens `emporio_pagar`, `emporio_fiado`, `emporio_turno` (turno de caixa aberto desde antes de hoje, para quem trabalha na loja: \"Caixa 2 da Loja Centro aberto desde 03/11\"), `emporio_entrega` (soma das sangrias e malotes aguardando o gerente, para o Gestor da loja para cima: \"R$ 130,00 aguardando o gerente na Loja Centro\") e, só para o dono e o gerente geral, `emporio_equipe`: loja sem Gestor, sem data, com link para `/emporio/equipe`; com a loja no título). Quem é só da loja recebe apenas os itens do Empório, nenhuma seção da fazenda; a conta do Empório nunca entra para quem não o vê.",
         response: `200
 { "data": { "atencao": [...], "hoje": [{ "origem": "pagar", "titulo": "Pagar João", "valor": 2500, "dias": 0, "...": "..." }], "proximos": [...], "sem_data": [...] }, "meta": { "total": 12 } }`,
       },

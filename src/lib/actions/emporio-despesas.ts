@@ -2968,10 +2968,14 @@ export async function corrigirDespesaAction(
   entry_id: string,
   input: { amount: number },
 ): Promise<ActionResult<ContaAPagarView>> {
-  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
+  // Q609: o Fiscal corrige o valor só da avulsa que ele lançou.
+  const doFiscal = (await papelDoEmporio(db, ator)).papel === "fiscal";
+  const neg = doFiscal ? null : await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
   if (neg) return neg;
   const conta = await acharContaDoEmporio(db, ator, entry_id);
   if (!conta) return NAO_ACHADO("Conta", "entry_id");
+  const alheia = () => fail("FORBIDDEN", "Você só edita a conta que lançou e que ainda não tem pagamento.", 403, "amount");
+  if (doFiscal && !(await ehAContaDoFiscal(db as unknown as Tx, ator, conta))) return alheia();
   if (conta.emporio_direct) return LANCAMENTO_DIRETO();
   if (viewDaConta(conta).origin === "compra") {
     return fail("VALIDATION_ERROR", "O valor da conta de uma compra vem da compra: não dá para corrigir aqui.", 422, "amount");
@@ -2982,6 +2986,7 @@ export async function corrigirDespesaAction(
 
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
+      if (doFiscal && !(await ehAContaDoFiscal(tx, ator, conta))) throw new RecusaDespesa(alheia());
       const changes = await corrigirValorNaTx(tx, ator, conta, novo);
       const nomeConta = viewDaConta(conta).name || "uma despesa";
       await registrarNoHistorico(tx, ator, {

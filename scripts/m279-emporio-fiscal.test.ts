@@ -533,6 +533,107 @@ async function main() {
       check("vendedor segue vendo o fiado e os turnos", passou(await Cx.listarFiadoAction(db, vendedor)) && passou(await Turno.listarTurnosAction(db, vendedor)));
       check("vendedor segue vendo as configurações e a gaveta", passou(await Conf.lerConfiguracoesAction(db, vendedor)) && passou(await Cx.lerCaixaAction(db, vendedor)));
     });
+    await rodar("7. corrigir só o valor, pela action e pela rota", async () => {
+      const valorDe = async (id: string) => Number((await P.financialEntry.findUnique({ where: { id } })).amount);
+      const minha = (await conta(fiscal)).data.entry.entry_id as string;
+      const r = (await Desp.corrigirDespesaAction(db, fiscal, minha, { amount: 130 })) as Dado;
+      check("corrige o valor da própria", passou(r) && (await valorDe(minha)) === 130, r);
+      const doDono = (await conta(owner)).data.entry.entry_id as string;
+      const r2 = (await Desp.corrigirDespesaAction(db, fiscal, doDono, { amount: 1 })) as Dado;
+      check("valor da conta do Dono: 403", recusaExata(r2, SO_EDITA, "amount") && (await valorDe(doDono)) === 100, r2);
+      await pagarParte(minha);
+      const r3 = (await Desp.corrigirDespesaAction(db, fiscal, minha, { amount: 140 })) as Dado;
+      check("valor da própria com baixa: 403", recusaExata(r3, SO_EDITA, "amount") && (await valorDe(minha)) === 130, r3);
+
+      const bcrypt = (await import("bcryptjs")).default;
+      await P.user.update({ where: { id: fiscal.id }, data: { password_hash: await bcrypt.hash("Senha-m279-teste", 4) } });
+      const { email } = await P.user.findUnique({ where: { id: fiscal.id } });
+      const rotaTok = await import("@/app/api/v1/auth/token/route");
+      const { withBearer } = await import("./_escopo-de-requisicao");
+      const json = (metodo: string, corpo?: Dado) =>
+        new Request("http://localhost/x", { method: metodo, headers: { "content-type": "application/json" }, ...(corpo ? { body: JSON.stringify(corpo) } : {}) });
+      const tok = String(((await (await rotaTok.POST(json("POST", { email, password: "Senha-m279-teste" }))).json()) as Dado)?.data?.access_token ?? "");
+      const rota = await import("@/app/api/v1/emporio/payables/[id]/route");
+      const patch = async (id: string, corpo: Dado) => {
+        const res = await withBearer(tok, (): Promise<Response> => rota.PATCH(json("PATCH", corpo), { params: Promise.resolve({ id }) }));
+        return { status: res.status, corpo: (await res.json()) as Dado };
+      };
+      const outra = (await conta(fiscal)).data.entry.entry_id as string;
+      const q = await patch(outra, { amount: 150 });
+      check("rota: PATCH só com o valor da própria", q.status === 200 && (await valorDe(outra)) === 150, q);
+      const q2 = await patch(doDono, { amount: 1 });
+      check("rota: PATCH só com o valor da conta do Dono", q2.status === 403 && q2.corpo.error.field === "amount" && q2.corpo.error.message === SO_EDITA, q2);
+
+      const contato = await P.contact.create({ data: { tenant_id: A.tenantId, name: "Contato M279" } });
+      const rotaContato = await import("@/app/api/v1/contacts/[id]/route");
+      const g = await withBearer(tok, (): Promise<Response> => rotaContato.GET(json("GET"), { params: Promise.resolve({ id: contato.id }) }));
+      check("GET /contacts/:id: 403 ao Fiscal", g.status === 403, g.status);
+      const Contatos = await import("@/lib/actions/contacts");
+      check("o Vendedor segue vendo a ficha", passou(await Contatos.getContactDetail(db, contato.id, vendedor)));
+      check("o Caixa e o Dono também", passou(await Contatos.getContactDetail(db, contato.id, owner)));
+    });
+
+    await rodar("8. voltar a nota lançada por outra pessoa", async () => {
+      const deles = await importar(owner);
+      await lancar(owner, deles.data, parcelas());
+      const r = (await Notas.voltarNotaParaPendenteAction(db, fiscal, deles.data.id)) as Dado;
+      check("nota lançada pelo Dono: 403", recusaExata(r, SO_DESFAZ), r);
+      const minha = await importar(fiscal);
+      await Notas.descartarNotaAction(db, fiscal, minha.data.id, { reason: "duplicada" });
+      const v = (await Notas.voltarNotaParaPendenteAction(db, fiscal, minha.data.id)) as Dado;
+      check("a descartada continua livre", passou(v), v);
+    });
+
+    await rodar("9. o pagamento que entra entre a conferência e a gravação", async () => {
+      /** O `db` em que o Financeiro paga no instante em que a action abre a transação. */
+      const comPagamentoNoMeio = (entryId: string) => {
+        let pago = false;
+        return new Proxy(db, {
+          get(alvo, prop) {
+            if (prop !== "$transaction") return alvo[prop];
+            return async (...args: Dado[]) => {
+              if (!pago) {
+                pago = true;
+                await pagarParte(entryId);
+              }
+              return alvo.$transaction(...args);
+            };
+          },
+        });
+      };
+      const nova = async () => (await conta(fiscal)).data.entry.entry_id as string;
+
+      const c1 = await nova();
+      const r1 = (await Desp.cancelarContaAction(comPagamentoNoMeio(c1), fiscal, { entry_id: c1, reason: "x" })) as Dado;
+      check("arquivar: 403 na transação", recusaExata(r1, SO_ARQUIVA), r1);
+      const c2 = await nova();
+      const r2 = (await Desp.corrigirDespesaAction(comPagamentoNoMeio(c2), fiscal, c2, { amount: 140 })) as Dado;
+      check("corrigir valor: 403 na transação", recusaExata(r2, SO_EDITA, "amount"), r2);
+
+      const cp = await compra(fiscal, aPrazo());
+      const daCompra = (await P.financialEntry.findFirst({ where: { related_id: cp.data.id } })).id;
+      const r3 = (await Compras.cancelarCompraAction(comPagamentoNoMeio(daCompra), fiscal, cp.data.id, { reason: "x", refund_total: 0 })) as Dado;
+      check("cancelar compra: 403 na transação", recusaExata(r3, SO_CANCELA), r3);
+
+      const nota = await importar(fiscal);
+      const l = await lancar(fiscal, nota.data, parcelas(), "despesa");
+      const daNota = l.data.launch.entries[0].id as string;
+      const r4 = (await Desfazer.desfazerLancamentoDaNotaAction(comPagamentoNoMeio(daNota), fiscal, nota.data.id, { reason: "x", refund_total: 0 })) as Dado;
+      check("desfazer a nota: 403 na transação", recusaExata(r4, SO_DESFAZ), r4);
+    });
+
+    await rodar("10. o Meu Dia sem o recurso Empório", async () => {
+      await P.financialEntry.create({
+        data: { tenant_id: A.tenantId, entry_type: "expense", category: "Conta da fazenda", amount: 77, status: "pending", due_date: hoje },
+      });
+      await P.tenantFeature.updateMany({ where: { tenant_id: A.tenantId, feature_key: "emporio" }, data: { enabled: false } });
+      const userDe = (a: AtorDeTeste) => ({ id: a.id, role: a.role, tenant_id: A.tenantId });
+      const doFiscal = (await MeuDia.lerItensDoDiaCompleto(db, userDe(fiscal))) as Dado[];
+      check("o Fiscal não recebe item da fazenda", doFiscal.length === 0, doFiscal);
+      const doDono = (await MeuDia.lerItensDoDiaCompleto(db, userDe(owner))) as Dado[];
+      check("o Dono recebe", doDono.some((i) => i.valor === 77), doDono);
+    });
+
   } finally {
     desinstalarPkiDeTeste();
     for (const id of ids) {
