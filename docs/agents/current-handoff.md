@@ -26,30 +26,30 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-28. Tudo o que foi pedido até 24/12 está em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Cartão conferido hoje: EM PRODUÇÃO desde 28/12 (`f1b777bd`, sem migração)
+### Reunião de 28/12 com a Agromax: levantamento entregue, ESPERANDO o usuário aprovar a ordem
 
-- A parcela conferida sai de "Vence hoje" no A receber e na aba Hoje (`emporio-financeiro.ts`); segue no Recebido e na
-  lista, para o Desfazer. O contrato em `/docs/api` já dizia assim. Vale também para "Recebido com taxa".
-- `m121` e o roteiro `emporio-conferir-cartao` vistos reprovando sem a correção; 11 suítes e 2 roteiros vizinhos verdes.
-- **Próximo passo:** esperar as respostas da Agromax (mensagem de 18
-  itens enviada pelo usuário em 28/12) e as demandas novas da reunião de 28/12, em curso.
+A Agromax passa a usar de verdade em 04/01, e o sistema fica pronto até 30/12. Máquinas e a Entrega 2 ficam em espera
+(pedido da Laiza). Nada foi codificado. Material em `docs/ajustes-28122026/` (fora do git). Demandas, na ordem proposta:
 
-### Vendedor na edição da venda: EM PRODUÇÃO desde 28/12 (`2ea15a5e`, sem migração)
-
-- Editar a venda que veio de orçamento gravava o vendedor do orçamento; agora vale o do corpo ou o da venda. Produção
-  lida só lendo: 4 vendas editadas, nenhuma de orçamento, nenhuma comissão a corrigir.
+1. A pagar: os cartões do topo somam o que a lista mostra (hoje só "Pago no período" segue o filtro; é regra, não bug).
+2. A pagar: Editar a conta (descrição, destinatário, subcentro, vencimento), além do Corrigir valor.
+3. Função nova "Fiscal": lança nota recebida, compra e conta avulsa, edita o que lançou, consulta o resto; não paga.
+4. Notas: destino "Prestação de serviço" (CT-e, NFS-e, mão de obra), todo item amarrado a produto, Bonificação sai.
+5. Produto: em quais lojas ele existe; tipo (venda, matéria-prima, uso e consumo), que esconde preço e apresentação.
+6. Campos de escolha com busca (subcentro, fornecedor, produto). 7. Renomear o grupo "Estoque" do menu.
+8. Orçamentos reais viram histórico de venda, sem dinheiro nem estoque. 9. Limpeza da conta antes da virada (ficam
+   clientes, orçamentos e produtos): medir só lendo, ensaiar e executar com autorização, como em 19/11 e 03/12.
 
 ### Economia de tokens (28/12): NA `main`, `572075c0..77750300`, CI e Vercel verdes
 
 - Regra dos comentários em `.claude/rules/convencoes-codigo.md`; `npm run so-comentarios` prova que só comentário mudou.
-  Enxutos `emporio-despesas.ts`, `emporio-caixa.ts`, `emporio-vendas.ts` e `emporio-financeiro.ts`. O resto segue por
-  catraca: enxugue os comentários da função que editar. Mutirão nos demais não compensa.
-- Branches antigas apagadas; a lista está em `.superpowers/branches-apagadas-2026-12-28.txt` (só no desktop).
+  Quatro arquivos enxutos; o resto segue por catraca. Branches antigas apagadas (lista em `.superpowers/`, só no desktop).
 
 ### Entregas recentes, todas em produção
 
 | data | entrega | desenho (`docs/superpowers/specs/`) | dívida |
 |---|---|---|---|
+| 28/12 | Cartão conferido sai do "Vence hoje" (`f1b777bd`); vendedor na edição da venda (`2ea15a5e`) | | 5.75 |
 | 24/12 | Fechamento com a gerência e saldo no dia (Q587 a Q591) | `2026-12-24-emporio-fechamento-com-gerencia-design.md` | 5.74 |
 | 24/12 | NFS-e, CT-e com destino, pagar pela gerência (Q571 a Q586) | `2026-12-24-emporio-ajustes-24-12-design.md` | 5.73 |
 | 23/12 | Limpeza dos grupos 1, 2 e 3 (Q563 a Q570) | plano `2026-12-23-emporio-limpeza-grupos-1-2-3.md` | 5.72 |
