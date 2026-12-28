@@ -182,7 +182,9 @@ async function main() {
     check("sem filtro: paid_items traz as 7 linhas (6 baixas e 1 estorno) e o total do filtro é a soma da lista",
       semFiltro.paid_items.length === 7 && semFiltro.paid_filtered_total === total, `${semFiltro.paid_items.length} ${semFiltro.paid_filtered_total} ${total}`);
     const comFiltro = await resumo({ quem: "maria" });
-    check("o summary não muda com o filtro", j(comFiltro.summary) === j(semFiltro.summary));
+    check("com quem, summary.paid.total é a soma das baixas daquele nome", comFiltro.summary.paid.total === 800, j(comFiltro.summary.paid));
+    const comFornecedor = await resumo({ supplier_id: joao.id });
+    check("com supplier_id o summary não muda", j(comFornecedor.summary) === j(semFiltro.summary));
     check("summary.paid.count segue contando só as baixas do previsto (fora diretos e encontros)",
       semFiltro.summary.paid.count === semFiltro.paid_items.filter((i: Dado) => !i.direct && (i.offset_number ?? null) === null).length);
 

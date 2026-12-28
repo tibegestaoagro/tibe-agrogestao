@@ -8,6 +8,8 @@ import { filtroDeResumo, guardEmporio, queryComoObjeto, respostaDaAction } from 
  * A faixa do A pagar: `summary` (vencida, vence hoje, a vencer com `undated_count`, e pago no período com o
  * % do previsto) e `paid_items` (a lista do período). `de` e `ate` são AAAA-MM-DD; ausentes, valem Este mês.
  * No alcance do papel do Empório, como `GET /payables`.
+ * `quem`, `cost_center_id`, `due_from` e `due_to` seguem o filtro da lista (Q592 a Q595); `supplier_id` só filtra
+ * `paid_items`.
  */
 
 async function GETHandler(request: Request) {

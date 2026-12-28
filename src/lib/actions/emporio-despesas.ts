@@ -51,9 +51,10 @@ import {
   rotuloDoLugar,
 } from "@/lib/emporio/baixas";
 import { conferirEncargosDaBaixa, type ConferenciaDeEncargos } from "@/lib/actions/emporio-encargos";
-import { diaIsoEmBrasilia, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
+import { dataCalendario, diaIsoEmBrasilia, ehDataCalendario, inicioDoDiaEmSaoPaulo, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { normalizar } from "@/lib/emporio/dinheiro-telas";
+import { doFornecedorOuPessoa, vencimentoDoPeriodo } from "@/lib/emporio/contas-por-loja";
 import { conferirPeriodo, type Faixa, type Periodo } from "@/lib/emporio/periodo";
 import { CATEGORIAS_RESERVADAS } from "@/lib/emporio/vendeu-pagou";
 import { faturamentoLiquidoDoMes } from "@/lib/emporio/faturamento";
@@ -2678,10 +2679,15 @@ export async function resumoDoAPagarAction(
     de?: string;
     ate?: string;
     lojas?: Set<string> | null;
-    /** C163: filtra `paid_items` pelo nome de quem recebeu ("contém", sem acento nem caixa). `summary` não muda. */
+    /** Q592, Q595: nome de quem recebe ("contém", sem acento nem caixa), nos cartões, no pago e em `paid_items`. */
     quem?: string;
-    /** C163: filtra `paid_items` por este fornecedor, exato. */
+    /** C163: filtra só `paid_items`, por este fornecedor exato; `summary` não muda. */
     supplier_id?: string;
+    /** Q592, Q595: subcentro (folha), nos cartões, no pago e em `paid_items`. */
+    cost_center_id?: string;
+    /** Q594: período de vencimento dos cartões (AAAA-MM-DD, inclusivo); com ele, a conta sem vencimento sai. */
+    due_from?: string;
+    due_to?: string;
   } = {},
 ): Promise<ActionResult<{ summary: ResumoAPagar; paid_items: PagamentoView[]; paid_filtered_total: number; period: Periodo }>> {
   const hoje = hojeEmBrasilia();
@@ -2694,19 +2700,48 @@ export async function resumoDoAPagarAction(
   }
   if (!periodo.ok) return periodo;
   const { de, ate } = periodo.data;
+  const dueFrom = opts?.due_from || undefined;
+  const dueTo = opts?.due_to || undefined;
+  for (const [campo, v] of [["due_from", dueFrom], ["due_to", dueTo]] as const) {
+    if (v !== undefined && !ehDataCalendario(v)) return fail("VALIDATION_ERROR", "Informe uma data válida (AAAA-MM-DD).", 422, campo);
+  }
+  if (dueFrom && dueTo && dueFrom > dueTo) {
+    return fail("VALIDATION_ERROR", "O início do período não pode ser depois do fim.", 422, "due_from");
+  }
 
-  const pendentes = await listarContasAPagarAction(db, ator, { establishment_id: lojaId, lojas: opts?.lojas, status: "pending", limit: TETO_DE_CONTAS_A_PAGAR });
+  const quem = typeof opts?.quem === "string" ? opts.quem : "";
+  const centroId = idOuNulo(opts?.cost_center_id) ?? undefined;
+  const filtroDosCartoes = {
+    establishment_id: lojaId,
+    lojas: opts?.lojas,
+    cost_center_id: centroId,
+    status: "pending" as const,
+    limit: TETO_DE_CONTAS_A_PAGAR,
+  };
+  const pendentes = await listarContasAPagarAction(db, ator, filtroDosCartoes);
   if (!pendentes.ok) return pendentes;
+  // Mesmo recorte de vencimento da lista; o previsto do "Pago no período" segue `de` e `ate`, sem ele (Q595).
+  let dosCartoes = pendentes.data;
+  if (dueFrom || dueTo) {
+    const noVencimento = await listarContasAPagarAction(db, ator, {
+      ...filtroDosCartoes,
+      de: dueFrom ? dataCalendario(dueFrom) : undefined,
+      ate: dueTo ? vencimentoDoPeriodo({ de: dueTo, ate: dueTo }).ate : undefined,
+    });
+    if (!noVencimento.ok) return noVencimento;
+    dosCartoes = noVencimento.data;
+  }
 
   const hojeIso = diaIso(hoje);
   const faixa = (xs: ContaAPagarView[]): Faixa => ({
     total: xs.reduce((s, c) => s + centavos(c.open_amount), 0) / 100,
     count: xs.length,
   });
-  const comVencimento = pendentes.data.filter((c) => c.due_date !== null);
-  const semVencimento = pendentes.data.filter((c) => c.due_date === null);
-  const previstoCent = comVencimento
-    .filter((c) => (c.due_date as string) >= de && (c.due_date as string) <= ate)
+  const cartoes = doFornecedorOuPessoa(dosCartoes, quem);
+  const comVencimento = cartoes.filter((c) => c.due_date !== null);
+  const semVencimento = cartoes.filter((c) => c.due_date === null);
+  const previstoCent = doFornecedorOuPessoa(pendentes.data, quem)
+    .filter((c) => c.due_date !== null && c.due_date >= de && c.due_date <= ate)
     .reduce((s, c) => s + centavos(c.open_amount), 0);
 
   const { since, until } = periodoDeDatasEmSaoPaulo(de, ate);
@@ -2794,14 +2829,17 @@ export async function resumoDoAPagarAction(
         (p.entry.emporio_direct === true || comSaidaEstornavel.has(p.id)),
     };
   });
-  const termo = normalizar(typeof opts?.quem === "string" ? opts.quem : "");
+  const termo = normalizar(quem);
   const fornecedor = typeof opts?.supplier_id === "string" && opts.supplier_id ? opts.supplier_id : null;
-  const filtrados = paid_items.filter(
-    (i) => (termo === "" || normalizar(i.payee_name ?? "").includes(termo)) && (fornecedor === null || i.supplier_id === fornecedor),
+  const doFiltro = paid_items.filter(
+    (i) =>
+      (termo === "" || normalizar(i.payee_name ?? "").includes(termo)) &&
+      (centroId === undefined || viewDaEntrada.get(i.entry_id)?.cost_center?.id === centroId),
   );
+  const filtrados = fornecedor === null ? doFiltro : doFiltro.filter((i) => i.supplier_id === fornecedor);
   // Fora do total e da contagem: o lançamento direto (não era previsto) e o encontro (C88, não saiu dinheiro).
-  const pagosDoPrevisto = paid_items.filter((i) => !i.direct && (i.offset_number ?? null) === null);
-  const diretosDoPeriodo = paid_items.filter((i) => i.direct);
+  const pagosDoPrevisto = doFiltro.filter((i) => !i.direct && (i.offset_number ?? null) === null);
+  const diretosDoPeriodo = doFiltro.filter((i) => i.direct);
   const pagoCent = pagosDoPrevisto.reduce((s, i) => s + centavos(i.amount), 0);
   const diretoCent = diretosDoPeriodo.reduce((s, i) => s + centavos(i.amount), 0);
   const base = pagoCent + previstoCent;
