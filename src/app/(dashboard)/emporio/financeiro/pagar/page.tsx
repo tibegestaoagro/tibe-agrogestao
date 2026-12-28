@@ -258,6 +258,15 @@ export default async function FinanceiroPagarPage({
   const todasAsContas = contasRes.ok ? contasRes.data : [];
   const doRecorte = ver && ver !== "pago" ? todasAsContas.filter((c) => noRecorte(ver, hojeIso, c.due_date)) : todasAsContas;
   const contas = buscando ? doFornecedorOuPessoa(doRecorte, quem) : doRecorte;
+  // Q599: o Editar só da avulsa pura, e só para quem muda algum campo. O servidor confere de novo.
+  const financeiro = pode(papel, "dinheiro");
+  const edicao = Object.fromEntries(
+    contas.flatMap((c) => {
+      const daLoja = financeiro || pode(papel, "gestor_da_loja", c.establishment_id ?? undefined);
+      if (!c.pure_manual || !daLoja) return [];
+      return [[c.entry_id, { descricao: daLoja, valor: daLoja, vencimento: financeiro, subcentro: financeiro, destinatario: financeiro }]];
+    }),
+  );
   // O que a busca não pode perder (nem os outros filtros perdê-la).
   const filtrosDaBusca = { loja: lojaDaUrl || undefined, empresa: empresa || undefined, centro: centroDaUrl || undefined, de: deDaUrl, ate: ateDaUrl, ver: ver ?? undefined };
   const caixa = caixaRes.ok ? caixaRes.data : { drawers: [], accounts: [], checks: [] };
@@ -402,7 +411,7 @@ export default async function FinanceiroPagarPage({
               </Link>
             )}
             {botaoImprimir}
-            <ContaAvulsaForm key={loja} lojaInicial={loja} lojas={lojas} origens={origens} caixas={caixasDaLoja} usuarioId={user.id} hoje={hojeIso} />
+            <ContaAvulsaForm key={loja} lojaInicial={loja} lojas={lojas} origens={origens} caixas={caixasDaLoja} usuarioId={user.id} hoje={hojeIso} podeLancarCompra={pode(papel, "chave:lancar_compra") || pode(papel, "entrada_fiscal")} />
           </div>
         </div>
       )}
@@ -470,6 +479,7 @@ export default async function FinanceiroPagarPage({
         )}
         <ContasAPagar
           contas={contas}
+          edicao={edicao}
           folha={hrefDaFolha}
           porLoja={loja === ""}
           cortada={todasAsContas.length >= limite}

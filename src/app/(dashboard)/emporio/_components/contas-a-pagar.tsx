@@ -25,6 +25,7 @@ import { AdiarVencimentoForm, CancelarContaForm } from "./conta-acoes";
 import { InformarTransportadoraForm } from "./informar-transportadora-form";
 import { ReclassificarForm } from "./reclassificar-form";
 import { PreverForm } from "./prever-form";
+import { EditarContaForm, type PodeMudar } from "./editar-conta-form";
 import { rotuloComNumero } from "@/lib/emporio/centros";
 
 const ORIGEM_ROTULO: Record<ContaDaLista["origin"], string> = {
@@ -57,9 +58,12 @@ export function ContasAPagar({
   porLoja = false,
   cortada = false,
   limite = LIMITE_PADRAO_DE_CONTAS_A_PAGAR,
+  edicao = {},
 }: {
   /** Q525: com "Loja: Todas" a lista vem em blocos por loja, cada um com o subtotal, e o total geral no fim. */
   porLoja?: boolean;
+  /** Q599: por `entry_id` das avulsas puras, o que a pessoa muda; sem a chave, não há Editar. */
+  edicao?: Record<string, PodeMudar>;
   /** A action devolveu o `limite` de contas pedido: pode haver mais, e o total geral não é o devido. */
   cortada?: boolean;
   limite?: number;
@@ -179,6 +183,7 @@ export function ContasAPagar({
         </TableCell>
         <TableCell>
           <div className="flex flex-wrap gap-2">
+            {c.pure_manual && edicao[c.entry_id] && <EditarContaForm conta={c} podeMudar={edicao[c.entry_id]} />}
             {podeReclassificar && (
               <ReclassificarForm
                 entryId={c.entry_id}
