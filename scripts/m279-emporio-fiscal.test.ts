@@ -144,9 +144,11 @@ async function main() {
       }) as Promise<Dado>;
     const pagarParte = async (entryId: string) => {
       const r = (await Desp.pagarDespesasAction(db, financeiro, {
-        entry_ids: [entryId], paid_at: hoje, from: { bank_account_id: banco.data.id }, amount: 1, confirmar_saldo_negativo: true,
+        entry_ids: [entryId], paid_at: hoje, from: { bank_account_id: banco.data.id }, valores: [{ entry_id: entryId, amount: 1 }], confirmar_saldo_negativo: true,
       })) as Dado;
       if (!r.ok) throw new Error(`pagar: ${JSON.stringify(r)}`);
+      const depois = (await P.financialEntry.findUnique({ where: { id: entryId }, select: { status: true } })) as Dado;
+      if (depois.status !== "pending") throw new Error("pagarParte pagou a conta inteira");
     };
     const quantosPagamentos = () => P.financialPayment.count({ where: { tenant_id: A.tenantId } }) as Promise<number>;
     const quantas = (m: string) => P[m].count({ where: { tenant_id: A.tenantId } }) as Promise<number>;

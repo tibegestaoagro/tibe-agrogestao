@@ -157,7 +157,7 @@ n = nota(ID)
 contas = (n.get("launch") or {}).get("entries") or []
 confere("uma conta so, NFS-e 1234, de R$ 480,00", n.get("status") == "lancada" and len(contas) == 1 and contas[0]["description"] == "NFS-e 1234" and contas[0]["amount"] == 480, [n.get("status"), contas])
 gravado = ((n.get("items") or [{}])[0].get("chosen")) or {}
-confere("gravou despesa sem classe", gravado.get("destination") == "despesa" and not gravado.get("consumption_class"), gravado)
+confere("gravou despesa com a classe servico", gravado.get("destination") == "despesa" and gravado.get("consumption_class") == "servico", gravado)
 confere("a pagina mostra o lancamento com " + SERVICO, bool(esperar(lambda: "O que a nota gerou" in pagina() and SERVICO in pagina(), 30)), pagina()[:1500])
 foto("ficha-lancada")
 fornecedor = (n.get("supplier") or {}).get("id", "")

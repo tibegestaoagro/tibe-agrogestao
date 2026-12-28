@@ -171,7 +171,7 @@ abertos = [n for n in range(1, 12) if item_aberto(n)]
 confere("CFOP 6102 ja vem resolvido: os 11 itens vem recolhidos", abertos == [], abertos)
 confere("o item recolhido mostra destino, NCM e CFOP", "Uso e consumo" in (js(item(1) + ".innerText") or "") and "CFOP 6102" in (js(item(1) + ".innerText") or ""), js(item(1) + ".innerText"))
 abrir_item(3)
-CINCO = ["Uso e consumo", "Matéria-prima", "Mercadoria para revenda", "Bonificação", "Outra despesa"]
+CINCO = ["Uso e consumo", "Matéria-prima", "Mercadoria para revenda", "Prestação de serviço", "Outra despesa"]
 _abrir_select("document.querySelector('[role=dialog] button[aria-label=\\'Destino do item 3\\']')")
 time.sleep(0.6)
 opcoes_nfe = js("Array.from(document.querySelectorAll('[role=option]')).map(o => o.innerText.trim())") or []
@@ -319,7 +319,7 @@ esperar(lambda: not painel_aberto(), 60)
 contas = (nota(IDC).get("launch") or {}).get("entries") or []
 confere("a conta nasce como CT-e 456, de R$ 350,75", len(contas) == 1 and contas[0]["description"] == "CT-e 456" and contas[0]["amount"] == 350.75, contas)
 gravado = ((nota(IDC).get("items") or [{}])[0].get("chosen")) or {}
-confere("gravou despesa sem classe", gravado.get("destination") == "despesa" and not gravado.get("consumption_class"), gravado)
+confere("gravou despesa com a classe servico", gravado.get("destination") == "despesa" and gravado.get("consumption_class") == "servico", gravado)
 confere("a pagina lancada mostra " + FRETE, bool(esperar(lambda: FRETE in pagina(), 30)), pagina()[:1500])
 confere("a pagina do CT-e continua com a coluna CFOP", "CFOP" in pagina().upper(), "")
 
@@ -346,7 +346,7 @@ enviar_painel()
 confere("CT-e antigo: o Lancar passa (o painel fecha)", bool(esperar(lambda: not painel_aberto(), 60)), painel()[-400:])
 contas = (nota(IDC).get("launch") or {}).get("entries") or []
 gravado = ((nota(IDC).get("items") or [{}])[0].get("chosen")) or {}
-confere("CT-e antigo: lancado de novo, sem classe, uma conta de R$ 350,75", nota(IDC).get("status") == "lancada" and len(contas) == 1 and contas[0]["amount"] == 350.75 and not gravado.get("consumption_class"), [contas, gravado])
+confere("CT-e antigo: lancado de novo, com a classe servico, uma conta de R$ 350,75", nota(IDC).get("status") == "lancada" and len(contas) == 1 and contas[0]["amount"] == 350.75 and gravado.get("consumption_class") == "servico", [contas, gravado])
 fornecedor = (nota(IDC).get("supplier") or {}).get("id", "")
 ir("/emporio/compras/notas")
 linha = js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.includes('456/1')); return tr ? tr.innerText : ''; })()") or ""
