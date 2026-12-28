@@ -183,7 +183,7 @@ export default async function ImprimirRelatorioPage({
         const ver = verDoPagar(q.ver);
         const periodoDaLista = periodoDasContas(q);
         const quem = (q.quem ?? "").trim();
-        const limite = quem ? TETO_DE_CONTAS_A_PAGAR : LIMITE_PADRAO_DE_CONTAS_A_PAGAR;
+        const limite = quem || ver || q.ids !== undefined ? TETO_DE_CONTAS_A_PAGAR : LIMITE_PADRAO_DE_CONTAS_A_PAGAR;
         const res = await listarContasAPagarAction(db, user, {
           limit: limite,
           status: "pending",

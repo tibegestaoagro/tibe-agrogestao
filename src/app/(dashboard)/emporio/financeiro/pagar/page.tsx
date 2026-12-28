@@ -222,9 +222,10 @@ export default async function FinanceiroPagarPage({
   const periodoDosCartoes = arquivadas ? null : periodoDasContas({ de: deDaUrl, ate: ateDaUrl });
   const periodoDaLista = aba === "contas" ? periodoDosCartoes : null;
   const filtroDaLista = { establishment_id: loja || undefined, lojas: lojasDaEmpresa, cost_center_id: centroDaUrl || undefined };
-  // Com busca, a leitura vai ao teto: cortar antes de filtrar esconderia a conta procurada.
+  // Com busca ou recorte, a leitura vai ao teto: cortar antes de filtrar esconderia contas que o cartão somou.
   const buscando = aba === "contas" && !arquivadas && quem !== "";
-  const limite = buscando ? TETO_DE_CONTAS_A_PAGAR : LIMITE_PADRAO_DE_CONTAS_A_PAGAR;
+  const recortando = aba === "contas" && !!ver;
+  const limite = buscando || recortando ? TETO_DE_CONTAS_A_PAGAR : LIMITE_PADRAO_DE_CONTAS_A_PAGAR;
   const [contasRes, caixaRes, resumoRes, arvoreRes, semVencimentoRes] = await Promise.all([
     listarContasAPagarAction(db, user, {
       status: arquivadas ? "archived" : "pending",
@@ -264,7 +265,7 @@ export default async function FinanceiroPagarPage({
   const hojeIso = hojeEmBrasilia();
   const todasAsContas = contasRes.ok ? contasRes.data : [];
   const doRecorte = ver && ver !== "pago" ? todasAsContas.filter((c) => noRecorte(ver, hojeIso, c.due_date)) : todasAsContas;
-  const contas = buscando ? doFornecedorOuPessoa(doRecorte, quem) : doRecorte;
+  const contas = buscando ? doFornecedorOuPessoa(doRecorte, quem) : doRecorte.slice(0, LIMITE_PADRAO_DE_CONTAS_A_PAGAR);
   // Q599: o Editar só da avulsa pura, e só para quem muda algum campo. O servidor confere de novo.
   const financeiro = pode(papel, "dinheiro");
   const edicao = Object.fromEntries(
@@ -493,8 +494,8 @@ export default async function FinanceiroPagarPage({
           edicao={edicao}
           folha={hrefDaFolha}
           porLoja={loja === ""}
-          cortada={todasAsContas.length >= limite}
-          limite={limite}
+          cortada={todasAsContas.length >= limite || (!buscando && doRecorte.length > contas.length)}
+          limite={buscando ? limite : LIMITE_PADRAO_DE_CONTAS_A_PAGAR}
           origens={origens}
           hoje={hojeIso}
           caixas={caixasDaLoja}
