@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
-import { lerConfiguracoesAction } from "@/lib/actions/emporio-configuracoes";
+import { configuracoesDoDocumento } from "@/lib/actions/emporio-configuracoes";
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
 import { EtiquetasEscolha } from "./_components/etiquetas-escolha";
 import { barrasDosFormatos, itensDeEtiqueta, lojasDeEtiqueta } from "./_dados";
@@ -20,7 +20,7 @@ export default async function EtiquetasPage() {
 
   const [itens, config] = await Promise.all([
     itensDeEtiqueta(db, lojas.map((l) => l.id)),
-    lerConfiguracoesAction(db, user),
+    configuracoesDoDocumento(db, user),
   ]);
   const cfg = config.ok ? config.data : null;
   const folha = cfg?.label_a4;

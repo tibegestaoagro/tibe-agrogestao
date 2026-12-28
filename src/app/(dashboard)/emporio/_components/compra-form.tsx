@@ -64,7 +64,9 @@ export function CompraForm({
   produtos,
   abrirAoEntrar = false,
   lojaInicial = "",
+  podePagarNoAto = true,
 }: {
+  podePagarNoAto?: boolean;
   lojas: { id: string; name: string }[];
   produtos: ProdutoParaCompra[];
   /** A loja do topo: abre marcada se estiver entre as que podem lançar. */
@@ -116,7 +118,7 @@ export function CompraForm({
   const total = totalItens + totalFrete;
   // Compra de propriedade do dono: entra só o custo, sem forma de pagamento nem conta a pagar.
   const deProps = fornecedor?.kind === "propriedade";
-  const pg = usePagamentoDaCompra({ aberto: open, loja, total, semPagamento: deProps, err });
+  const pg = usePagamentoDaCompra({ aberto: open, loja, total, semPagamento: deProps, semPagarNoAto: !podePagarNoAto, err });
 
   function atualizarItem(key: number, parte: Partial<ItemLinha>) {
     setItens((lista) => lista.map((i) => (i.key === key ? { ...i, ...parte } : i)));

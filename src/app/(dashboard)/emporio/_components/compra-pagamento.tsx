@@ -73,8 +73,11 @@ export function usePagamentoDaCompra({
   loja,
   total,
   semPagamento,
+  semPagarNoAto = false,
   err,
 }: {
+  /** Q611: quem não paga no ato só lança a prazo ou parcelado, sem entrada e sem origem do dinheiro. */
+  semPagarNoAto?: boolean;
   /** O painel está aberto: é quando os saldos das contas e gavetas são lidos. */
   aberto: boolean;
   loja: string;
@@ -90,7 +93,8 @@ export function usePagamentoDaCompra({
     return contador.current;
   };
 
-  const [forma, setForma] = useState<Kind>("a_vista");
+  const formaInicial: Kind = semPagarNoAto ? "a_prazo" : "a_vista";
+  const [forma, setForma] = useState<Kind>(formaInicial);
   const [vencimento, setVencimento] = useState("");
   const [entrada, setEntrada] = useState("");
   const [parcelas, setParcelas] = useState<ParcelaLinha[]>([]);
@@ -106,7 +110,7 @@ export function usePagamentoDaCompra({
   } | null>(null);
 
   useEffect(() => {
-    if (!aberto) return;
+    if (!aberto || semPagarNoAto) return;
     let vivo = true;
     apiGet<CaixaView>("/api/v1/emporio/cash").then((res) => {
       if (!vivo || !res.ok) return;
@@ -118,12 +122,12 @@ export function usePagamentoDaCompra({
     return () => {
       vivo = false;
     };
-  }, [aberto]);
+  }, [aberto, semPagarNoAto]);
 
   function reiniciar() {
     setLugar("");
     setCaixa("");
-    setForma("a_vista");
+    setForma(formaInicial);
     setVencimento("");
     setEntrada("");
     setParcelas([]);
@@ -222,6 +226,7 @@ export function usePagamentoDaCompra({
   return {
     err,
     semPagamento,
+    semPagarNoAto,
     validar,
     corpo,
     reiniciar,
@@ -274,7 +279,7 @@ export function CamposDePagamento({ pg }: { pg: ReturnType<typeof usePagamentoDa
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(KIND_ROTULO) as Kind[]).map((k) => (
+                {(Object.keys(KIND_ROTULO) as Kind[]).filter((k) => !pg.semPagarNoAto || k !== "a_vista").map((k) => (
                   <SelectItem key={k} value={k}>
                     {KIND_ROTULO[k]}
                   </SelectItem>
@@ -304,7 +309,7 @@ export function CamposDePagamento({ pg }: { pg: ReturnType<typeof usePagamentoDa
 
       {!pg.semPagamento && forma === "parcelada" && (
         <>
-          <Field
+          {!pg.semPagarNoAto && <Field
             label="Entrada (R$)"
             id={err.idDe("down_payment")}
             error={err.erros.down_payment}
@@ -321,7 +326,7 @@ export function CamposDePagamento({ pg }: { pg: ReturnType<typeof usePagamentoDa
                 }}
               />
             )}
-          </Field>
+          </Field>}
 
           <Field label="Parcelas" required id={err.idDe("installments")} error={err.erros.installments}>
             {({ id, ...aria }) => (

@@ -162,7 +162,9 @@ export default async function LancamentoPage({
         caminho={
           voltar
             ? [{ rotulo: voltar.startsWith("/emporio/centros-de-custo") ? "Centro de custo" : "Voltar", href: voltar }]
-            : [{ rotulo: "Centros de custo", href: "/emporio/centros-de-custo" }]
+            : veAPagina(papel, "/emporio/centros-de-custo")
+              ? [{ rotulo: "Centros de custo", href: "/emporio/centros-de-custo" }]
+              : [{ rotulo: "A pagar", href: "/emporio/financeiro/pagar" }]
         }
         acoes={
           (podeEscrever || podeMudarDestinatario) && (

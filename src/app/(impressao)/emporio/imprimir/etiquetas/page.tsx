@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
-import { lerConfiguracoesAction } from "@/lib/actions/emporio-configuracoes";
+import { configuracoesDoDocumento } from "@/lib/actions/emporio-configuracoes";
 import { itensDeEtiqueta, lojasDeEtiqueta } from "@/app/(dashboard)/emporio/produtos/etiquetas/_dados";
 import {
   EtiquetasFolhaA4,
@@ -48,7 +48,7 @@ export default async function ImprimirEtiquetasPage({
     pedidos.push({ id, copias: Math.min(copias, COPIAS_MAXIMAS) });
   }
 
-  const config = await lerConfiguracoesAction(db, user);
+  const config = await configuracoesDoDocumento(db, user);
   if (!config.ok) notFound();
   const cfg = config.data;
   const emRolo = formato === "rolo";

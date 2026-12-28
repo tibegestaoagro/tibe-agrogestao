@@ -79,7 +79,7 @@ export default async function EmporioPage({ searchParams }: { searchParams: Prom
   // Nova compra: abrir a página de Compras não basta, a pessoa precisa poder lançar compra
   // (o Financeiro e o Vendedor sem a chave abrem a página mas não lançam).
   const atalhos = ATALHOS.filter(
-    (a) => veAPagina(papel, a.pagina) && (!("chave" in a) || pode(papel, a.chave)),
+    (a) => veAPagina(papel, a.pagina) && (!("chave" in a) || pode(papel, a.chave) || pode(papel, "entrada_fiscal")),
   ).map(({ href, rotulo }) => ({ href, rotulo }));
 
   const passos = pode(papel, "gestor_da_loja") ? await primeirosPassosAction(db, user) : null;

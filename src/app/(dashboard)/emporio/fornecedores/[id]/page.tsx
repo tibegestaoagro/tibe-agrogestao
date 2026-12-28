@@ -45,7 +45,7 @@ export default async function FornecedorFichaPage({
     );
   }
   const f = res.data;
-  const podeEditar = pode(papel, "chave:lancar_compra") && !f.archived;
+  const podeEditar = (pode(papel, "chave:lancar_compra") || pode(papel, "entrada_fiscal")) && !f.archived;
   const podeArquivar = pode(papel, "gestor_da_loja");
   // O Caixa não vê compras: a ficha mostra o cadastro e deixa o histórico de fora.
   const veCompras = papel.papel !== "caixa";

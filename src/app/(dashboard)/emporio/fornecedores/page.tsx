@@ -34,7 +34,7 @@ export default async function FornecedoresPage({
   const mostrarArquivados = arquivados === "1";
   const papel = await papelDoEmporio(db, user);
   if (!veAPagina(papel, "/emporio/fornecedores")) redirect("/emporio");
-  const podeCadastrar = pode(papel, "chave:lancar_compra");
+  const podeCadastrar = pode(papel, "chave:lancar_compra") || pode(papel, "entrada_fiscal");
   const res = await listarFornecedoresAction(db, user, {
     q: q || undefined,
     arquivados: mostrarArquivados,

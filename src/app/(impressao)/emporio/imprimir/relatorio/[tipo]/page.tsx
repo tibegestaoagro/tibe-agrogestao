@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
-import { papelDoEmporio } from "@/lib/emporio/papel";
+import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { hojeEmBrasilia } from "@/lib/emporio/datas";
 import { dataCalendario, ehDataCalendario, somarDiasCalendario } from "@/lib/dia-calendario";
@@ -84,7 +84,9 @@ export default async function ImprimirRelatorioPage({
 
   const db = await getTenantDb();
   const papel = await papelDoEmporio(db, user);
-  if (!veAPagina(papel, ehEstatistica ? "/emporio/estatisticas" : "/emporio/financeiro")) notFound();
+  // Q609: o Fiscal não abre o Financeiro, mas imprime a lista do A pagar.
+  const listaDoFiscal = tipo === "contas-a-pagar" && pode(papel, "entrada_fiscal");
+  if (!listaDoFiscal && !veAPagina(papel, ehEstatistica ? "/emporio/estatisticas" : "/emporio/financeiro")) notFound();
 
   const lojasRes = await listarEstabelecimentosAction(db, user);
   const lojas = lojasRes.ok ? lojasRes.data.map((l) => ({ id: l.id, name: l.name })) : [];

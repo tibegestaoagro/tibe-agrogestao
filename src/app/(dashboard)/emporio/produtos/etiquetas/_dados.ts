@@ -17,8 +17,8 @@ export type ItemDeEtiqueta = {
 };
 
 /**
- * As lojas em que a pessoa tem a chave `cadastrar_produto`: é o limite da tela
- * de etiquetas e da página de impressão (a mesma conta nos dois lugares).
+ * As lojas em que a pessoa tem a chave `cadastrar_produto` (ou dá entrada, o Fiscal):
+ * é o limite da tela de etiquetas e da página de impressão (a mesma conta nos dois).
  */
 export async function lojasDeEtiqueta(
   db: TenantPrismaClient,
@@ -28,7 +28,7 @@ export async function lojasDeEtiqueta(
   const res = await listarEstabelecimentosAction(db, user);
   if (!res.ok) return [];
   return res.data
-    .filter((l) => pode(papel, "chave:cadastrar_produto", l.id))
+    .filter((l) => pode(papel, "chave:cadastrar_produto", l.id) || pode(papel, "entrada_fiscal"))
     .map((l) => ({ id: l.id, name: l.name }));
 }
 

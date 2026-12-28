@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
@@ -55,6 +56,8 @@ export default async function VenderPage({
 
   const db = await getTenantDb();
   const papel = await papelDoEmporio(db, user);
+  // Só o Fiscal tem `entrada_fiscal`, e o balcão não é dele.
+  if (pode(papel, "entrada_fiscal")) redirect("/emporio");
   const podeVender = pode(papel, "vendedor_da_loja");
   const lojasRes = await listarEstabelecimentosAction(db, user);
   const lojas = lojasRes.ok ? lojasRes.data.map((l) => ({ id: l.id, name: l.name })) : [];

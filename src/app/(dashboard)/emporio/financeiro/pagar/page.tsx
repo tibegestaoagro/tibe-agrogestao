@@ -58,14 +58,17 @@ export default async function FinanceiroPagarPage({
   const { loja: lojaDaUrl = "", ver: verDaUrl, de: deDaUrl, ate: ateDaUrl, aba: abaDaUrl, centro: centroDaUrl = "", empresa: empresaDaUrl, quem: quemDaUrl } = await searchParams;
   const quem = (quemDaUrl ?? "").trim();
   const abaDaTela = abaDoPagar(abaDaUrl);
-  // `?ver=pago` (links salvos, outras telas) abre a aba Pagas; dentro dela, o recorte é sempre o do Pago.
-  const aba = abaDaTela === "contas" && verDaUrl === "pago" ? "pagas" : abaDaTela;
-  const ver = aba === "pagas" ? "pago" : verDoPagar(verDaUrl);
   // Sem `de` e `ate` válidos, o período é Este mês (o Pago abre nele).
   const periodo = periodoDaUrl({ de: deDaUrl, ate: ateDaUrl }, hojeDeBrasilia());
   const db = await getTenantDb();
   const papel = await papelDoEmporio(db, user);
   if (!veAPagina(papel, CAMINHO)) redirect("/emporio");
+  // Q609: quem só lança conta (o Fiscal) não paga, não vê o caixa nem as abas de regra.
+  const soLanca = !pode(papel, "dinheiro") && !pode(papel, "gestor_da_loja");
+  const abaPermitida = soLanca && (abaDaTela === "fixas" || abaDaTela === "vendeu_pagou") ? "contas" : abaDaTela;
+  // `?ver=pago` (links salvos, outras telas) abre a aba Pagas; dentro dela, o recorte é sempre o do Pago.
+  const aba = abaPermitida === "contas" && verDaUrl === "pago" ? "pagas" : abaPermitida;
+  const ver = aba === "pagas" ? "pago" : verDoPagar(verDaUrl);
   // O Financeiro paga só pela conta bancária: a gaveta é da loja.
   const podeGaveta = pode(papel, "gestor_da_loja");
   // Os critérios automáticos da despesa fixa são de quem vê todas as lojas (o servidor recusa os demais).
@@ -109,8 +112,12 @@ export default async function FinanceiroPagarPage({
       abas={[
         { valor: "contas", rotulo: "Contas", href: hrefDaAba("contas") },
         { valor: "pagas", rotulo: "Pagas", href: hrefDaAba("pagas") },
-        { valor: "fixas", rotulo: "Despesas fixas", href: hrefDaAba("fixas") },
-        { valor: "vendeu_pagou", rotulo: "Vendeu, Pagou", href: hrefDaAba("vendeu_pagou") },
+        ...(soLanca
+          ? []
+          : [
+              { valor: "fixas", rotulo: "Despesas fixas", href: hrefDaAba("fixas") },
+              { valor: "vendeu_pagou", rotulo: "Vendeu, Pagou", href: hrefDaAba("vendeu_pagou") },
+            ]),
       ]}
     />
   );
@@ -120,7 +127,7 @@ export default async function FinanceiroPagarPage({
       caminho={pode(papel, "dinheiro") ? [{ rotulo: "Dinheiro", href: "/emporio/financeiro" }] : undefined}
       ajuda="Contas avulsas, das despesas fixas, do Vendeu, Pagou, dos fretes e das compras."
     >
-      Pagar tira o dinheiro do caixa do Empório.
+      {soLanca ? "A conta que você lança nasce pendente: o pagamento é de quem cuida do dinheiro." : "Pagar tira o dinheiro do caixa do Empório."}
     </CabecalhoDaTela>
   );
 
@@ -225,7 +232,7 @@ export default async function FinanceiroPagarPage({
       ...vencimentoDoPeriodo(periodoDaLista),
       limit: limite,
     }),
-    lerCaixaAction(db, user),
+    soLanca ? null : lerCaixaAction(db, user),
     // Q592: os cartões passam pelos mesmos filtros da lista, menos o `ver`, que é o clique num deles.
     resumoDoAPagarAction(db, user, {
       ...filtroDaLista,
@@ -262,14 +269,18 @@ export default async function FinanceiroPagarPage({
   const financeiro = pode(papel, "dinheiro");
   const edicao = Object.fromEntries(
     contas.flatMap((c) => {
-      const daLoja = financeiro || pode(papel, "gestor_da_loja", c.establishment_id ?? undefined);
+      // Q609: o Fiscal edita a avulsa que ele lançou e que ainda não tem pagamento, nos cinco campos.
+      const daLoja = soLanca
+        ? c.created_by_user_id === user.id && c.status === "pending" && c.paid_amount === 0
+        : financeiro || pode(papel, "gestor_da_loja", c.establishment_id ?? undefined);
       if (!c.pure_manual || !daLoja) return [];
-      return [[c.entry_id, { descricao: daLoja, valor: daLoja, vencimento: financeiro, subcentro: financeiro, destinatario: financeiro }]];
+      const resto = financeiro || soLanca;
+      return [[c.entry_id, { descricao: daLoja, valor: daLoja, vencimento: resto, subcentro: resto, destinatario: resto }]];
     }),
   );
   // O que a busca não pode perder (nem os outros filtros perdê-la).
   const filtrosDaBusca = { loja: lojaDaUrl || undefined, empresa: empresa || undefined, centro: centroDaUrl || undefined, de: deDaUrl, ate: ateDaUrl, ver: ver ?? undefined };
-  const caixa = caixaRes.ok ? caixaRes.data : { drawers: [], accounts: [], checks: [] };
+  const caixa = caixaRes?.ok ? caixaRes.data : { drawers: [], accounts: [], checks: [] };
   // Para pagar com cheque: os da carteira (recebido ou reapresentado) já completos. Quem decide "completo" é o servidor (`incomplete`).
   const chequesParaRepasse = caixa.checks
     .filter((c) => NA_CARTEIRA.includes(c.status) && !c.incomplete)
@@ -411,7 +422,7 @@ export default async function FinanceiroPagarPage({
               </Link>
             )}
             {botaoImprimir}
-            <ContaAvulsaForm key={loja} lojaInicial={loja} lojas={lojas} origens={origens} caixas={caixasDaLoja} usuarioId={user.id} hoje={hojeIso} podeLancarCompra={pode(papel, "chave:lancar_compra") || pode(papel, "entrada_fiscal")} />
+            <ContaAvulsaForm key={loja} lojaInicial={loja} lojas={lojas} origens={origens} caixas={caixasDaLoja} usuarioId={user.id} hoje={hojeIso} podeLancarCompra={pode(papel, "chave:lancar_compra") || pode(papel, "entrada_fiscal")} podePagarNoAto={!soLanca} />
           </div>
         </div>
       )}
@@ -489,6 +500,10 @@ export default async function FinanceiroPagarPage({
           caixas={caixasDaLoja}
           usuarioId={user.id}
           podeGaveta={podeGaveta}
+          podePagar={!soLanca}
+          podeCorrigir={!soLanca}
+          // Arquivar do Fiscal: as mesmas contas em que ele edita.
+          arquivaveis={soLanca ? Object.keys(edicao) : []}
           cheques={chequesParaRepasse}
           gerencias={gerencias}
           podeAdiarECancelar={pode(papel, "dinheiro")}

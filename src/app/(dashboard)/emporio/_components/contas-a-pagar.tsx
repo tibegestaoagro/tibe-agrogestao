@@ -59,7 +59,16 @@ export function ContasAPagar({
   cortada = false,
   limite = LIMITE_PADRAO_DE_CONTAS_A_PAGAR,
   edicao = {},
+  podePagar = true,
+  podeCorrigir = true,
+  arquivaveis = [],
 }: {
+  /** Q609: falso para quem só lança conta; marcar continua valendo para imprimir. */
+  podePagar?: boolean;
+  /** Corrigir valor: `can_correct` diz da conta, isto diz da pessoa. */
+  podeCorrigir?: boolean;
+  /** Q609: `entry_id` das contas que a pessoa arquiva sem poder adiar e cancelar as outras. */
+  arquivaveis?: string[];
   /** Q525: com "Loja: Todas" a lista vem em blocos por loja, cada um com o subtotal, e o total geral no fim. */
   porLoja?: boolean;
   /** Q599: por `entry_id` das avulsas puras, o que a pessoa muda; sem a chave, não há Editar. */
@@ -192,7 +201,7 @@ export function ContasAPagar({
                 tipo="despesa"
               />
             )}
-            {c.can_correct && <CorrigirContaForm entryId={c.entry_id} nome={c.name} valor={c.open_amount} />}
+            {podeCorrigir && c.can_correct && <CorrigirContaForm entryId={c.entry_id} nome={c.name} valor={c.open_amount} />}
             {podePrever && (
               <PreverForm
                 id={c.entry_id}
@@ -205,7 +214,7 @@ export function ContasAPagar({
               <InformarTransportadoraForm entryId={c.entry_id} nome={c.name} atual={c.supplier_name} />
             )}
             {podeAdiarECancelar && <AdiarVencimentoForm entryId={c.entry_id} nome={c.name} vencimento={c.due_date} />}
-            {podeAdiarECancelar && c.paid_amount === 0 && <CancelarContaForm entryId={c.entry_id} nome={c.name} />}
+            {((podeAdiarECancelar && c.paid_amount === 0) || arquivaveis.includes(c.entry_id)) && <CancelarContaForm entryId={c.entry_id} nome={c.name} />}
           </div>
         </TableCell>
       </TableRow>
@@ -266,17 +275,19 @@ export function ContasAPagar({
               </a>
             </Button>
           )}
-          <PagarContasForm
-            contas={selecionadas}
-            origens={origens}
-            hoje={hoje}
-            caixas={caixas}
-            usuarioId={usuarioId}
-            podeGaveta={podeGaveta}
-            cheques={cheques}
-            gerencias={gerencias}
-            aoPagar={() => setMarcadas(new Set())}
-          />
+          {podePagar && (
+            <PagarContasForm
+              contas={selecionadas}
+              origens={origens}
+              hoje={hoje}
+              caixas={caixas}
+              usuarioId={usuarioId}
+              podeGaveta={podeGaveta}
+              cheques={cheques}
+              gerencias={gerencias}
+              aoPagar={() => setMarcadas(new Set())}
+            />
+          )}
         </div>
       </div>
 

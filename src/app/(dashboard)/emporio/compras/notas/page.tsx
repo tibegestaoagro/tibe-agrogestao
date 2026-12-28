@@ -4,6 +4,7 @@ import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { listarNotasAction } from "@/lib/actions/emporio-notas";
+import { veAPagina } from "@/lib/emporio/paginas";
 import { ehDataCalendario } from "@/lib/dia-calendario";
 import { emOrdem } from "@/lib/emporio/periodo";
 import { formatarDocumento } from "@/lib/contatos/cadastro";
@@ -102,7 +103,7 @@ export default async function NotasRecebidasPage({ searchParams }: { searchParam
         acoes={
           <div className="flex flex-wrap items-center gap-2">
             <BiparNotaForm empresas={empresasComCnpj} />
-            <ImportarNotaForm />
+            <ImportarNotaForm veConfiguracoes={veAPagina(papel, "/emporio/configuracoes")} />
             <NotaDigitadaForm empresas={empresasComCnpj} chaveInicial={chaveParaDigitar} />
           </div>
         }

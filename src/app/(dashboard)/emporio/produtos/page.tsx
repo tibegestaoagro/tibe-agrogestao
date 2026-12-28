@@ -59,7 +59,8 @@ export default async function ProdutosEmporioPage({
   // O Caixa não abre esta tela: só vende, recebe fiado e opera o caixa.
   if ((await papelDoEmporio(db, user)).papel === "caixa") redirect("/emporio");
   // F6b: cadastrar e editar produto é por chave (Vendedor com a chave, Gestor para cima).
-  const podeEscrever = pode(await papelDoEmporio(db, user), "chave:cadastrar_produto");
+  const papel = await papelDoEmporio(db, user);
+  const podeEscrever = pode(papel, "chave:cadastrar_produto") || pode(papel, "entrada_fiscal");
 
   // As categorias nascem na primeira visita de quem escreve, como no Estoque:
   // sem elas o painel de "Novo produto" abriria com a lista vazia.

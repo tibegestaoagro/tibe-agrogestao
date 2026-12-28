@@ -35,7 +35,7 @@ const ORDEM = [
   "cash_register_id",
 ] as const;
 type Campo = (typeof ORDEM)[number];
-export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaInicial = "", podeLancarCompra = false }: {
+export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaInicial = "", podeLancarCompra = false, podePagarNoAto = true }: {
   lojas: {
     id: string;
     name: string;
@@ -43,6 +43,8 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
   /** A loja do seletor do topo: abre escolhida quando está em `lojas`. */
   lojaInicial?: string;
   podeLancarCompra?: boolean;
+  /** Q608: falso esconde o Status, e a conta nasce pendente. */
+  podePagarNoAto?: boolean;
   origens: OrigemDoDinheiro[];
   caixas: CaixaDaLoja[];
   usuarioId: string;
@@ -305,7 +307,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
           err.limparCampo("due_date");
         }} />}
     </Field>
-    <Field
+    {podePagarNoAto && <Field
 
       label="Status"
 
@@ -333,7 +335,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
           <SelectItem value="paid">Paga</SelectItem>
         </SelectContent>
       </Select>}
-    </Field>
+    </Field>}
     <Field
       label="Destinatário"
       id="avulsa-destinatario">

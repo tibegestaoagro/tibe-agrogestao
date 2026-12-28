@@ -77,6 +77,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
     produtos: { id: string; name: string; base_unit: string; apresentacoes: { id: string; name: string; base_qty: number }[] }[];
     categorias: { id: string; name: string }[];
     podeCriarProduto: boolean;
+    podePagarNoAto: boolean;
   } | null = null;
   if (n.status === "pendente") {
     // As categorias nascem na primeira visita, como na tela de Produtos: sem elas o "Criar produto" abriria vazio.
@@ -125,17 +126,23 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
       categorias,
       // Quem pode lançar a nota cria o produto pela nota (Q501): a rota própria confere a permissão de notas.
       podeCriarProduto: pode(papel, "notas"),
+      // Q611: quem dá entrada lança só a prazo.
+      podePagarNoAto: !pode(papel, "entrada_fiscal"),
     };
   }
   // Q548: corrigir pede as mesmas permissões de fazer cada passo à mão. Sem nada vivo, é o "Voltar para pendente".
   const lancamento = n.status === "lancada" ? n.launch : null;
   const compraViva = lancamento?.purchase && !lancamento.purchase.canceled_at;
   const contaViva = lancamento?.entries.some((e) => e.status !== "cancelled");
+  // Q612: o Fiscal só corrige o que ele lançou e que não tem pagamento; os outros, como antes.
+  const daEntrada = pode(papel, "entrada_fiscal");
   const podeCorrigir =
     !!lancamento &&
     !lancamento.can_reopen &&
-    (!compraViva || pode(papel, "gestor_da_loja", lancamento.establishment.id)) &&
-    (!contaViva || pode(papel, "dinheiro"));
+    (daEntrada
+      ? lancamento.launched_by.id === user.id && lancamento.entries.every((e) => e.status !== "paid")
+      : (!compraViva || pode(papel, "gestor_da_loja", lancamento.establishment.id)) &&
+        (!contaViva || pode(papel, "dinheiro")));
   const cte = n.document_kind === "cte";
   const nfse = n.document_kind === "nfse";
   const destinoFixo = destinoFixoDoDocumento(n.document_kind);
@@ -173,6 +180,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
                 produtos={painel.produtos}
                 categorias={painel.categorias}
                 podeCriarProduto={painel.podeCriarProduto}
+                podePagarNoAto={painel.podePagarNoAto}
                 usuarioId={user.id}
               />
             )}
@@ -289,7 +297,9 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
           )}
           {!n.launch.can_reopen && !podeCorrigir && (
             <p className="text-sm text-texto-secundario">
-              Para voltar esta nota, cancele antes a compra e arquive as contas que ela gerou.
+              {daEntrada
+                ? "Você só desfaz o lançamento que fez e que ainda não tem pagamento."
+                : "Para voltar esta nota, cancele antes a compra e arquive as contas que ela gerou."}
             </p>
           )}
         </section>

@@ -74,7 +74,10 @@ const FALHA_DE_LEITURA = "Não foi possível ler este arquivo como XML.";
 type Fase = "ocioso" | "enviando" | "aceitando";
 
 /** Importar o XML de uma NF-e recebida: um arquivo abre a nota; vários entram em lote, com a lista do que aconteceu. */
-export function ImportarNotaForm() {
+export function ImportarNotaForm({ veConfiguracoes = true }: {
+  /** Falso esconde o atalho para as empresas, que moram nas Configurações. */
+  veConfiguracoes?: boolean;
+}) {
   const router = useRouter();
   const aviso = useAviso();
   const err = useErrosDeFormulario(ORDEM, "importar-nota");
@@ -455,9 +458,11 @@ export function ImportarNotaForm() {
       )}
       {outroCnpj && (
         <p className="flex flex-wrap gap-x-4 text-sm">
-          <Link href={CAMINHO_DAS_EMPRESAS} className="font-medium text-texto-marca hover:underline">
-            Abrir as empresas
-          </Link>
+          {veConfiguracoes && (
+            <Link href={CAMINHO_DAS_EMPRESAS} className="font-medium text-texto-marca hover:underline">
+              Abrir as empresas
+            </Link>
+          )}
           <Link href={CAMINHO_DAS_LOJAS} className="font-medium text-texto-marca hover:underline">
             Abrir as lojas
           </Link>
@@ -550,9 +555,11 @@ export function ImportarNotaForm() {
                 Se algum CNPJ estiver errado, corrija em Configurações &gt; Empresas ou em Lojas.
               </p>
               <p className="flex flex-wrap gap-x-4">
-                <Link href={CAMINHO_DAS_EMPRESAS} className="font-medium underline">
-                  Abrir as empresas
-                </Link>
+                {veConfiguracoes && (
+                  <Link href={CAMINHO_DAS_EMPRESAS} className="font-medium underline">
+                    Abrir as empresas
+                  </Link>
+                )}
                 <Link href={CAMINHO_DAS_LOJAS} className="font-medium underline">
                   Abrir as lojas
                 </Link>

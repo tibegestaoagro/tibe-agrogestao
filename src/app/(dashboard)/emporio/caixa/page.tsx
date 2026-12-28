@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { veAPagina } from "@/lib/emporio/paginas";
 import { listarContasAction, lerCaixaAction, listarBoletosAction, transferenciaEhEntreEmpresas } from "@/lib/actions/emporio-caixa";
 import { listarEntregasAction } from "@/lib/actions/emporio-turno";
 import { estadoDaParcela } from "@/lib/actions/emporio-conferencia-cartao";
@@ -98,6 +99,7 @@ export default async function CaixaPage({
   const db = await getTenantDb();
   // F6b: cada botão decide pelo papel do Empório, a mesma regra que o servidor aplica.
   const papel = await papelDoEmporio(db, user);
+  if (!veAPagina(papel, "/emporio/caixa")) redirect("/emporio");
   const ehConta = pode(papel, "conta");
   const ehGestor = pode(papel, "gestor_da_loja");
   const podeEscrever = pode(papel, "vendedor_da_loja");

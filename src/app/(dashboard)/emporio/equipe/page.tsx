@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/table";
 import { CabecalhoDaTela } from "../_components/cabecalho-da-tela";
 import { EquipeForm } from "./_components/equipe-form";
-import { FUNCAO_ROTULO } from "./_components/funcao";
+import { FUNCAO_DE_TODAS_AS_LOJAS, FUNCAO_ROTULO } from "./_components/funcao";
 import { EquipeTirarBotao } from "./_components/equipe-tirar-botao";
 import { EquipeApagarPinBotao } from "./_components/equipe-apagar-pin-botao";
 import { EquipeReativarBotao } from "./_components/equipe-reativar-botao";
@@ -57,7 +57,9 @@ export default async function EquipePage() {
         transferência. <strong className="font-medium text-texto">Vendedor</strong> vende no balcão e só faz o que
         você liberar nas chaves. <strong className="font-medium text-texto">Caixa</strong> recebe o pagamento, recebe
         fiado e opera o caixa nas lojas dele, sem chaves; não abre produtos, estoque, compras, transferências nem a lista
-        de orçamentos. O <strong className="font-medium text-texto">Dono</strong> é quem abriu a conta.
+        de orçamentos. <strong className="font-medium text-texto">Fiscal</strong> dá entrada nas notas e nas compras e
+        lança contas a pagar, sem pagar nem ver o caixa. O <strong className="font-medium text-texto">Dono</strong> é
+        quem abriu a conta.
       </p>
       <p className="text-sm text-texto-secundario">
         A equipe do Empório é separada dos usuários do Tibé: cabe até {EMPORIO_SEATS} pessoas ativas e não
@@ -108,7 +110,7 @@ export default async function EquipePage() {
                     )}
                   </TableCell>
                   <TableCell className="text-sm">
-                    {dono || funcao === "gerente_geral" || funcao === "financeiro"
+                    {dono || (funcao && FUNCAO_DE_TODAS_AS_LOJAS.includes(funcao))
                       ? "Todas"
                       : funcao
                         ? u.establishment_ids.map((i) => nomeDaLoja.get(i) ?? "Loja arquivada").join(", ") || "Nenhuma"
@@ -187,7 +189,7 @@ export default async function EquipePage() {
                       {funcao && <Badge variant="gray">{FUNCAO_ROTULO[funcao]}</Badge>}
                     </TableCell>
                     <TableCell className="text-sm">
-                      {funcao === "gerente_geral" || funcao === "financeiro"
+                      {funcao && FUNCAO_DE_TODAS_AS_LOJAS.includes(funcao)
                         ? "Todas"
                         : u.establishment_ids.map((i) => nomeDaLoja.get(i) ?? "Loja arquivada").join(", ") || "Nenhuma"}
                     </TableCell>

@@ -122,7 +122,10 @@ export function LancarNotaForm({
   categorias,
   podeCriarProduto,
   usuarioId,
+  podePagarNoAto = true,
 }: {
+  /** Q611: falso deixa só as parcelas, sem à vista e sem origem do dinheiro. */
+  podePagarNoAto?: boolean;
   nota: NotaView;
   lojas: { id: string; name: string }[];
   produtos: ProdutoParaNota[];
@@ -176,7 +179,7 @@ export function LancarNotaForm({
   });
   const abrirItens = (numeros: number[]) => setItensAbertos((atuais) => new Set([...atuais, ...numeros]));
   const [centro, setCentro] = useState(centroSugerido);
-  const [forma, setForma] = useState<Forma>(nota.installments.length > 0 ? "parcelas" : "a_vista");
+  const [forma, setForma] = useState<Forma>(!podePagarNoAto || nota.installments.length > 0 ? "parcelas" : "a_vista");
   // Nulo: as parcelas ainda são as da nota (ou uma de 30 dias, que acompanha o total a pagar).
   const [parcelasEditadas, setParcelasEditadas] = useState<ParcelaLinha[] | null>(null);
   const [lugar, setLugar] = useState("");
@@ -188,7 +191,7 @@ export function LancarNotaForm({
   } | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !podePagarNoAto) return;
     let vivo = true;
     apiGet<CaixaView>("/api/v1/emporio/cash").then((res) => {
       if (!vivo || !res.ok) return;
@@ -200,7 +203,7 @@ export function LancarNotaForm({
     return () => {
       vivo = false;
     };
-  }, [open]);
+  }, [open, podePagarNoAto]);
 
   // Q603: os itens em que há motivo para Bonificação.
   const comBonificacao = new Set(
@@ -483,7 +486,7 @@ export function LancarNotaForm({
         required
         id={err.idDe("purchased_at")}
         error={err.erros.purchased_at}
-        hint="Começa na data de emissão da nota. É a data do pagamento à vista e do estoque."
+        hint={podePagarNoAto ? "Começa na data de emissão da nota. É a data do pagamento à vista e do estoque." : "Começa na data de emissão da nota. É a data do estoque."}
       >
         {({ id, ...aria }) => (
           <Input
@@ -800,7 +803,7 @@ export function LancarNotaForm({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="a_vista">À vista</SelectItem>
+                {podePagarNoAto && <SelectItem value="a_vista">À vista</SelectItem>}
                 <SelectItem value="parcelas">Parcelas</SelectItem>
               </SelectContent>
             </Select>

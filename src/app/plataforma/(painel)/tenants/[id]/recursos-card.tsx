@@ -14,6 +14,7 @@ const FUNCAO_DO_EMPORIO: Record<string, string> = {
   vendedor: "Vendedor",
   caixa: "Caixa",
   financeiro: "Financeiro",
+  fiscal: "Fiscal",
 };
 
 /** Rótulo e efeito de cada recurso em teste. Hoje só o Empório (Módulo 39). */

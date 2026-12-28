@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { veAPagina } from "@/lib/emporio/paginas";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
 import { listarOrcamentosAction } from "@/lib/actions/emporio-orcamentos";
 import { reaisBr } from "@/lib/numero-br";
@@ -60,6 +61,7 @@ export default async function OrcamentosPage({
   const papel = await papelDoEmporio(db, user);
   if (!pode(papel, "fora_do_caixa")) redirect("/emporio");
   const podeVender = pode(papel, "vendedor_da_loja");
+  const veClientes = veAPagina(papel, "/emporio/clientes");
   const padraoId = await idDoClientePadrao(db);
 
   const { loja } = await lerLojaDoTopo(db, user, lojaDaUrl);
@@ -129,7 +131,7 @@ export default async function OrcamentosPage({
               <TableRow key={o.id}>
                 <TableCell className="font-medium text-texto">{o.numero}</TableCell>
                 <TableCell className="font-medium text-texto">
-                  <NomeDoCliente id={o.customer_id} nome={o.cliente} padraoId={padraoId} />
+                  <NomeDoCliente id={veClientes ? o.customer_id : null} nome={o.cliente} padraoId={padraoId} />
                   <span className="block text-xs font-normal text-texto-secundario">{o.loja}</span>
                 </TableCell>
                 <TableCell>{o.telefone ?? "-"}</TableCell>

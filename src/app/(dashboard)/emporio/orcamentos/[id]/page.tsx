@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { veAPagina } from "@/lib/emporio/paginas";
 import { lerOrcamentoAction } from "@/lib/actions/emporio-orcamentos";
 import { reaisBr } from "@/lib/numero-br";
 import { linhaDoEndereco } from "@/lib/emporio/pedido-para-entrega";
@@ -92,7 +93,7 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
       >
           <p className="mt-1 text-sm text-texto-secundario">
             {o.loja}, cliente{" "}
-            <NomeDoCliente id={o.customer.id} nome={o.customer.name} padraoId={padraoId} />
+            <NomeDoCliente id={veAPagina(papel, "/emporio/clientes") ? o.customer.id : null} nome={o.customer.name} padraoId={padraoId} />
             {o.customer.phone ? `, ${o.customer.phone}` : ""}
           </p>
           {o.seller_name && (

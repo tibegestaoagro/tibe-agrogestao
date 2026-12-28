@@ -66,7 +66,9 @@ export default async function ProdutoEmporioPage({
   // (valem para todas as lojas); composição e percentuais são da conta; preço, limites e
   // cancelar produção são do Gestor; estoque inicial, contagem, perda e produção são por chave.
   const papel = await papelDoEmporio(db, user);
-  const podeEscrever = pode(papel, "chave:cadastrar_produto");
+  // Q607: o Fiscal cadastra e edita; arquivar e converter unidade seguem só com a chave.
+  const podeChave = pode(papel, "chave:cadastrar_produto");
+  const podeEscrever = podeChave || pode(papel, "entrada_fiscal");
   const ehConta = pode(papel, "conta");
   const ehGestor = pode(papel, "gestor_da_loja");
   // A máquina usada não tem página de produto: tudo dela é na ficha.
@@ -115,7 +117,7 @@ export default async function ProdutoEmporioPage({
     fechadas: tamanhosFechados,
   };
   const podeConverter =
-    podeEscrever &&
+    podeChave &&
     !p.archived_at &&
     (p.base_unit === "saca" || p.base_unit === "fardo") &&
     conteudo !== null;
@@ -160,11 +162,13 @@ export default async function ProdutoEmporioPage({
               {podeConverter && conteudo && (
                 <ConverterUnidadeForm produtoId={p.id} baseUnit={p.base_unit} conteudoUnit={conteudo.unit} />
               )}
-              <ArquivarBotao
-                url={`/api/v1/emporio/products/${p.id}/archive`}
-                arquivado={!!p.archived_at}
-                rotulo="Arquivar produto"
-              />
+              {podeChave && (
+                <ArquivarBotao
+                  url={`/api/v1/emporio/products/${p.id}/archive`}
+                  arquivado={!!p.archived_at}
+                  rotulo="Arquivar produto"
+                />
+              )}
             </div>
           )
         }
@@ -279,10 +283,12 @@ export default async function ProdutoEmporioPage({
                           conteudo={conteudo}
                           apresentacao={a}
                         />
-                        <ArquivarBotao
-                          url={`/api/v1/emporio/presentations/${a.id}/archive`}
-                          arquivado={!!a.archived_at}
-                        />
+                        {podeChave && (
+                          <ArquivarBotao
+                            url={`/api/v1/emporio/presentations/${a.id}/archive`}
+                            arquivado={!!a.archived_at}
+                          />
+                        )}
                       </div>
                     </TableCell>
                   )}

@@ -56,8 +56,10 @@ export default async function ComprasPage({
   if ((await papelDoEmporio(db, user)).papel === "caixa") redirect("/emporio");
   // F6b: lançar é por chave, receber é do Vendedor da loja, cancelar é do Gestor da loja.
   const papel = await papelDoEmporio(db, user);
-  const podeEscrever = pode(papel, "vendedor_da_loja");
-  const podeLancar = pode(papel, "chave:lancar_compra");
+  // Q607: o Fiscal dá entrada (lança e recebe) sem as chaves do Vendedor.
+  const daEntrada = pode(papel, "entrada_fiscal");
+  const podeEscrever = pode(papel, "vendedor_da_loja") || daEntrada;
+  const podeLancar = pode(papel, "chave:lancar_compra") || daEntrada;
   const filtroSituacao =
     situacao === "pendente" || situacao === "recebida" || situacao === "cancelada" ? situacao : undefined;
 
@@ -79,8 +81,21 @@ export default async function ComprasPage({
         })
       : Promise.resolve([]),
   ]);
-  const lojasDoLancamento = lojas.filter((l) => pode(papel, "chave:lancar_compra", l.id));
+  const lojasDoLancamento = lojas.filter((l) => daEntrada || pode(papel, "chave:lancar_compra", l.id));
   const compras = comprasRes.ok ? comprasRes.data.linhas : [];
+  // Q612: o Fiscal só cancela a compra que ele lançou e que não tem pagamento.
+  const minhas = new Set(
+    daEntrada && compras.length > 0
+      ? (
+          await db.emporioPurchase.findMany({
+            where: { id: { in: compras.map((c) => c.id) }, created_by_user_id: user.id },
+            select: { id: true },
+          })
+        ).map((c) => c.id)
+      : [],
+  );
+  const podeCancelar = (c: (typeof compras)[number]) =>
+    pode(papel, "gestor_da_loja", c.establishment_id) || (minhas.has(c.id) && c.entries.every((e) => e.status !== "paid"));
 
   function hrefDe(n: number): string {
     const p = new URLSearchParams();
@@ -125,7 +140,7 @@ export default async function ComprasPage({
             )}
             {podeEscrever && <BiparCompraForm podeCuidarDasNotas={pode(papel, "notas")} />}
             {lojasDoLancamento.length > 0 && (
-              <CompraForm key={loja} lojas={lojasDoLancamento} produtos={produtosForm} lojaInicial={loja} abrirAoEntrar={params.nova === "1"} />
+              <CompraForm key={loja} lojas={lojasDoLancamento} produtos={produtosForm} lojaInicial={loja} abrirAoEntrar={params.nova === "1"} podePagarNoAto={!daEntrada} />
             )}
           </div>
         }
@@ -207,7 +222,7 @@ export default async function ComprasPage({
                     <TableCell>
                       <div className="flex flex-wrap gap-2">
                         {c.status === "pendente" && <ReceberCompraBotao compraId={c.id} />}
-                        {pode(papel, "gestor_da_loja", c.establishment_id) && c.status !== "cancelada" && <CancelarCompraForm compraId={c.id} />}
+                        {podeCancelar(c) && c.status !== "cancelada" && <CancelarCompraForm compraId={c.id} />}
                       </div>
                     </TableCell>
                   )}

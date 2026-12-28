@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { veAPagina } from "@/lib/emporio/paginas";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
 import { listarVendasAction, lerResumoDasVendasAction } from "@/lib/actions/emporio-vendas";
 import { periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
@@ -63,6 +64,7 @@ export default async function VendasPage({
   const db = await getTenantDb();
   const papel = await papelDoEmporio(db, user);
   const podeVender = pode(papel, "vendedor_da_loja");
+  const veClientes = veAPagina(papel, "/emporio/clientes");
   const padraoId = await idDoClientePadrao(db);
   const { loja } = await lerLojaDoTopo(db, user, params.loja);
   const filtro = { establishment_id: loja || undefined, status: filtroSituacao, origin: filtroOrigem, de: instantes.since, ate: instantes.until };
@@ -175,7 +177,7 @@ export default async function VendasPage({
                   <TableCell>{DATA_HORA.format(new Date(v.sold_at))}</TableCell>
                   <TableCell className="font-medium text-texto">{v.establishment_name}</TableCell>
                   <TableCell>
-                    <NomeDoCliente id={v.customer_id} nome={v.customer_name} padraoId={padraoId} />
+                    <NomeDoCliente id={veClientes ? v.customer_id : null} nome={v.customer_name} padraoId={padraoId} />
                   </TableCell>
                   <TableCell>{v.seller_name ?? "-"}</TableCell>
                   <TableCell>

@@ -1,8 +1,10 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { listarClientesAction } from "@/lib/actions/emporio-clientes";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { veAPagina } from "@/lib/emporio/paginas";
 import { formatarDocumento } from "@/lib/contatos/cadastro";
 import { formatarTelefone } from "@/lib/emporio/telefone";
 import { POUCOS_DIGITOS } from "@/lib/emporio/sequencia-da-busca";
@@ -30,6 +32,7 @@ export default async function ClientesPage({
   const { q = "", arquivados = "", pagina = "1" } = await searchParams;
   const db = await getTenantDb();
   const mostrarArquivados = arquivados === "1";
+  if (!veAPagina(await papelDoEmporio(db, user), "/emporio/clientes")) redirect("/emporio");
   const res = await listarClientesAction(db, user, {
     q: q || undefined,
     arquivados: mostrarArquivados,

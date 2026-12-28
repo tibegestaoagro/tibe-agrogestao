@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { veAPagina } from "@/lib/emporio/paginas";
 import { lerVendaAction } from "@/lib/actions/emporio-vendas";
 import { listarEstabelecimentosAction } from "@/lib/actions/emporio-catalogo";
 import { buscarClientesAction } from "@/lib/actions/emporio-clientes";
@@ -62,6 +63,7 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
   const padraoId = await idDoClientePadrao(db);
   const podeEscrever = pode(papel, "chave:devolver_trocar", venda.establishment_id);
   const ehAdmin = pode(papel, "gestor_da_loja", venda.establishment_id);
+  const veClientes = veAPagina(papel, "/emporio/clientes");
 
   const ativa = venda.status === "concluida";
   const devolviveis = venda.items.filter((i) => i.returnable_qty > 0);
@@ -220,7 +222,7 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
           {venda.establishment_name}
           {venda.customer_name && (
             <>
-              , cliente <NomeDoCliente id={venda.customer_id} nome={venda.customer_name} padraoId={padraoId} />
+              , cliente <NomeDoCliente id={veClientes ? venda.customer_id : null} nome={venda.customer_name} padraoId={padraoId} />
             </>
           )}
         </p>
@@ -509,9 +511,11 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
         {ativa && venda.open_amount > 0 && (
           <p className="text-sm text-texto">
             O cliente ainda deve <strong>{reaisBr(venda.open_amount)}</strong>.{" "}
-            <Link href="/emporio/fiado" className="font-medium text-texto-marca hover:underline">
-              Ir para o Fiado
-            </Link>
+            {veAPagina(papel, "/emporio/fiado") && (
+              <Link href="/emporio/fiado" className="font-medium text-texto-marca hover:underline">
+                Ir para o Fiado
+              </Link>
+            )}
           </p>
         )}
       </section>

@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { veAPagina } from "@/lib/emporio/paginas";
 import {
   lerClienteAction,
   listarRecebimentosDoClienteAction,
@@ -93,6 +94,7 @@ export default async function ClienteFichaPage({ params }: { params: Promise<{ i
   const user = await requireFeaturePage("emporio");
   const { id } = await params;
   const db = await getTenantDb();
+  if (!veAPagina(await papelDoEmporio(db, user), "/emporio/clientes")) redirect("/emporio");
   const res = await lerClienteAction(db, user, id);
   if (!res.ok) {
     if (res.status === 404) notFound();
