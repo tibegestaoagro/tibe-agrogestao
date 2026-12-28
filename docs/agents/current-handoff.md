@@ -31,8 +31,8 @@ suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-1
 - A parcela conferida sai de "Vence hoje" no A receber e na aba Hoje (`emporio-financeiro.ts`); segue no Recebido e na
   lista, para o Desfazer. O contrato em `/docs/api` já dizia assim. Vale também para "Recebido com taxa".
 - `m121` e o roteiro `emporio-conferir-cartao` vistos reprovando sem a correção; 11 suítes e 2 roteiros vizinhos verdes.
-- **Próximo passo:** só as respostas da Agromax (mensagem de 18
-  itens reentregue ao usuário em 28/12).
+- **Próximo passo:** esperar as respostas da Agromax (mensagem de 18
+  itens enviada pelo usuário em 28/12) e as demandas novas da reunião de 28/12, em curso.
 
 ### Vendedor na edição da venda: EM PRODUÇÃO desde 28/12 (`2ea15a5e`, sem migração)
 
@@ -63,7 +63,7 @@ e a miniatura (`?size=thumb` deve responder `image/webp`); câmera e HEIC em apa
 
 ### Esperando a Agromax
 
-Mensagem única entregue ao usuário em 28/12, com 18 itens:
+Mensagem única enviada pelo usuário à Laiza e ao Max em 28/12, com 18 itens:
 
 - **Max (1 a 5), avaliação de compra de máquina:** peças somam ou viram desconto; preço de venda esperado; mão de obra,
   pintura e frete; lista de peças com valor; o valor muda na hora. O nome é Max, não Marc.
