@@ -78,15 +78,9 @@ import {
 } from "@/lib/emporio/mes";
 
 /**
- * Meu Empório, F4a: regras do "Vendeu, Pagou", despesa fixa e contas a pagar
- * (Módulo 39, Q97 a Q100).
- *
- * Tudo aqui é de OWNER e ADMIN (o atendente não vê despesa nem resultado), e
- * quem tem vínculo a lojas só enxerga as dele. O dinheiro continua sendo o
- * `FinancialEntry` (a conta a pagar) mais o `FinancialPayment` mais o
- * `CashMovement` de saída; nada de saldo é gravado (invariante 2). A validação
- * é em TypeScript puro, porque o agente do WhatsApp chama estas funções sem
- * passar pelo Zod da rota.
+ * Empório: regras do "Vendeu, Pagou", despesa fixa e contas a pagar (Q97 a Q100).
+ * Cada action confere o papel, e quem tem vínculo a lojas só enxerga as dele. A conta é `FinancialEntry`, a baixa
+ * `FinancialPayment` e a saída `CashMovement`; saldo não se grava. A validação não depende do Zod da rota.
  */
 
 type Tx = Prisma.TransactionClient;
@@ -117,23 +111,17 @@ export class RecusaDespesa extends Error {
   }
 }
 
-/**
- * Entrega 6a (C107): a guarda do período fechado, DENTRO da transação da escrita, antes de gravar. Mês fechado
- * recusa com `PERIODO_FECHADO` e desfaz a transação inteira.
- */
+/** C107: roda DENTRO da transação da escrita; mês fechado recusa com `PERIODO_FECHADO` e desfaz tudo. */
 async function guardarPeriodo(tx: Tx, efeitos: EfeitoNoPeriodo[]): Promise<void> {
   const r = await guardaDoPeriodo(tx as unknown as TenantTransactionClient, efeitos);
   if (!r.ok) throw new RecusaDespesa(r);
 }
 
-/** A empresa de uma loja, para a guarda (a loja já foi validada pela action). */
 const empresaDaLojaNaTx = (tx: Tx, lojaId: string) => empresaDaLoja(tx as unknown as TenantTransactionClient, lojaId);
 
 /**
- * C107, C147, econômico: o `due_date` ATUAL dos títulos dados, despesa OU receita (a DRE conta as duas pelo
- * vencimento; o recorrente a receber também passa por aqui). Quem muda, cancela ou reclassifica um título mexe no mês
- * onde ele está hoje; a data nova, se houver, entra à parte. Aqui o título cancelado entra de propósito: refazer uma
- * ocorrência cancelada a traz de volta para o mês.
+ * C107, C147: o mês em que cada título (despesa ou receita) está HOJE, pelo `due_date`; a data nova entra à parte.
+ * O cancelado entra de propósito: refazê-lo o traz de volta para o mês.
  */
 async function efeitosEconomicosDosTitulos(tx: Tx, entryIds: string[], field: string): Promise<EfeitoNoPeriodo[]> {
   if (entryIds.length === 0) return [];
@@ -141,8 +129,7 @@ async function efeitosEconomicosDosTitulos(tx: Tx, entryIds: string[], field: st
     where: { id: { in: entryIds } },
     select: { due_date: true, related_module: true, related_id: true, emporio_company_id: true, establishment: { select: { company_id: true } } },
   });
-  // C118: o título ligado a uma venda (frete, taxa de cartão, despesa do Vendeu, Pagou: `related_id` é a venda) entra
-  // no Resultado pelo `sold_at` da venda, não pelo vencimento; mexer nele leva o mês da venda.
+  // C118: título ligado a uma venda (`related_id`) entra no Resultado pelo `sold_at` dela, não pelo vencimento.
   const idsDeVenda = linhas.flatMap((l) => (l.related_module === "emporio" && l.related_id ? [l.related_id] : []));
   const vendas = idsDeVenda.length
     ? new Map(
@@ -167,9 +154,7 @@ function transacaoLonga<T>(db: TenantPrismaClient, fn: (tx: Tx) => Promise<T>): 
   return db.$transaction(async (tx) => fn(tx as unknown as Tx), { timeout: 30_000, maxWait: 10_000 });
 }
 
-// ---------------------------------------------------------------------------
 // Regras do "Vendeu, Pagou" (Q97)
-// ---------------------------------------------------------------------------
 
 export const TIPOS_DE_REGRA = ["percentual", "fixo_por_venda", "por_unidade", "embalagem"] as const;
 export const FORMAS_DA_REGRA = ["dinheiro", "pix", "debito", "credito_vista", "credito_parcelado", "cheque", "fiado"] as const;
@@ -383,7 +368,7 @@ export type CriarRegraInput = {
   presentation_id?: string | null;
   presentation_name?: string | null;
   packaging_emporio_product_id?: string | null;
-  /** Documento Mestre, Entrega 1: a folha de despesa da regra; sem ela, "A classificar". */
+  /** Folha de despesa; sem ela, "A classificar". */
   cost_center_id?: string | null;
 };
 
@@ -533,9 +518,7 @@ export async function editarRegraVariavelAction(
   return v ? ok(v) : NAO_ACHADO("Regra");
 }
 
-// ---------------------------------------------------------------------------
 // Despesa fixa mensal (Q25, Q100)
-// ---------------------------------------------------------------------------
 
 export const MESES_GERADOS = 12;
 
@@ -556,8 +539,8 @@ export function valorVigente(base: number, mudancas: MudancaDeValor[], mes: MesC
 }
 
 /**
- * As partes de cada loja num mês (centavos) com o valor `vigente`. No critério `valor` as partes são reais fixos que
- * fecham o valor do modelo: com outro valor vigente elas escalam na mesma proporção (o centavo que sobra fica na primeira).
+ * Partes em centavos com o valor `vigente`. No critério `valor` os reais fixos escalam na proporção do vigente
+ * sobre o base (o centavo que sobra fica na primeira loja).
  */
 export function partesManuaisComValor(
   kind: "percentual" | "valor",
@@ -587,7 +570,7 @@ export type DespesaFixaView = {
   /** Só no `receber`: o cliente do Empório (ou nulo, quando o devedor é um nome livre). */
   customer_id: string | null;
   customer_name: string | null;
-  /** `receber`: o nome livre de "Outros" do devedor. `pagar` (C161): o nome livre de quem recebe, quando não é fornecedor. */
+  /** Nome livre de "Outros": o devedor no `receber`, quem recebe no `pagar` (C161). */
   other_name: string | null;
   /** Só no `pagar` (C161): o fornecedor que recebe a despesa (ou nulo, quando é um nome livre de Outros). */
   supplier_id: string | null;
@@ -611,7 +594,7 @@ export type DespesaFixaView = {
   generated_until: string | null;
   /** Quantos meses, do atual em diante, já têm conta gerada. */
   months_ahead: number;
-  /** A tela oferece "Renovar" quando faltam menos de 3 meses gerados e a despesa não foi encerrada. */
+  /** Menos de 3 meses gerados, não encerrada e não automática: a tela oferece "Renovar". */
   needs_renewal: boolean;
   created_at: string;
 };
@@ -624,17 +607,14 @@ const INCLUDE_FIXA = {
 
 type FixaRow = Prisma.FixedExpenseTemplateGetPayload<{ include: typeof INCLUDE_FIXA }>;
 
-// ---------------------------------------------------------------------------
-// Rateio automático (entrega 4 do financeiro): faturamento, área, funcionários
-// ---------------------------------------------------------------------------
+// Rateio automático: faturamento, área, funcionários
 
 /** Nota da conta futura que a troca para critério automático cancelou: o gatilho de leitura a refaz quando o mês chega. */
 export const NOTA_VIROU_AUTOMATICO = "Rateio passou a automático";
 
 /**
- * Nota da conta que o "Recalcular este mês" cancelou (Q277). Ao contrário de `NOTA_VIROU_AUTOMATICO`, o gatilho de
- * leitura NÃO a refaz: o mês recalculado continua "nascido" (a divisão está feita) e a conta nova da loja já
- * existe. Só a edição do modelo a trata como saída do rateio (`semNotaSaiuDoRateio`).
+ * Nota da conta que o "Recalcular este mês" cancelou (Q277). O gatilho de leitura NÃO a refaz; a edição do modelo a
+ * apaga quando a conta volta (`semNotaSaiuDoRateio`).
  */
 export const NOTA_RECALCULADO = "Mês recalculado pelo rateio";
 
@@ -681,12 +661,11 @@ export async function basesDasLojas(
   return { pesos, base_label, semBase: lojas.filter((_, i) => pesos[i] <= 0).map((l) => l.name) };
 }
 
-/** O valor de cada loja, em centavos, na ordem dos pesos. */
+/** Em centavos, na ordem dos pesos. */
 export function partesAutomaticas(totalCent: number, pesos: number[]): { partes: number[]; iguais: boolean } {
   return ratearPorPeso(totalCent, pesos);
 }
 
-/** Bases mais divisão do mês: a parte de cada loja (em centavos), o rótulo da base e os avisos. */
 async function ratearOMes(
   db: TenantPrismaClient,
   kind: CriterioAutomatico,
@@ -710,7 +689,6 @@ async function ratearOMes(
   };
 }
 
-/** Quem vê todas as lojas da conta (o rateio automático divide entre todas). */
 function veTodas(visiveis: Set<string> | null, lojas: { id: string }[]): boolean {
   return !visiveis || lojas.every((l) => visiveis.has(l.id));
 }
@@ -831,7 +809,6 @@ export async function listarDespesasFixasAction(
   }
   // O modelo automático divide entre todas as lojas: quem não vê todas não o enxerga.
   const vePartes = visiveis ? veTodas(visiveis, await lojasDoRateio(db)) : true;
-  // Com uma loja (a do topo, onda 6 da UX): os modelos que têm parte nela.
   const partes = opts.establishment_id
     ? { splits: { some: { establishment_id: opts.establishment_id } } }
     : visiveis
@@ -849,7 +826,7 @@ export async function listarDespesasFixasAction(
   return ok(await viewsDasFixas(db, ator, linhas));
 }
 
-/** C160: a recusa da conta a pagar nova sem destinatário (conta avulsa, lançamento direto de saída, despesa fixa). */
+/** C160: conta a pagar sem destinatário. */
 export const DESTINATARIO_OBRIGATORIO = "Escolha para quem é a conta: um fornecedor ou o nome de quem recebe.";
 const FORNECEDOR_ARQUIVADO = "Esse fornecedor está arquivado: desarquive em Fornecedores.";
 
@@ -859,9 +836,7 @@ type FixaDados = {
   amount: number;
   due_day: number;
   split_kind: SplitKind;
-  /** C40: quantos meses à frente a geração ao acessar cria (0 a 12). */
   advance_months: number;
-  /** C42: despesa a pagar ou recorrente a receber. */
   kind: "pagar" | "receber";
   /** `receber`: o devedor (`customer_id` ou `other_name`). `pagar`: quem recebe (`supplier_id` ou `other_name`). */
   customer_id: string | null;
@@ -869,11 +844,11 @@ type FixaDados = {
   other_name: string | null;
   /** No critério automático: todas as lojas não arquivadas, com `value` 0 (a parte nasce do rateio do mês). */
   splits: { establishment_id: string; value: number }[];
-  /** Só no critério automático: as lojas já carregadas, com a base que o rateio usa. */
+  /** Só no critério automático (vazio no manual). */
   lojas: LojaDoRateio[];
 };
 
-/** C40: ausente vale 0; o que vier tem de ser inteiro de 0 a 12. */
+/** C40: ausente vale 0. */
 function lerAntecedencia(v: unknown): ActionResult<number> {
   if (v === undefined || v === null) return ok(0);
   if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > MAX_ANTECEDENCIA) {
@@ -883,8 +858,8 @@ function lerAntecedencia(v: unknown): ActionResult<number> {
 }
 
 /**
- * C161: a despesa a pagar diz para quem é, um fornecedor OU um nome de Outros. Na edição, o modelo que já tem
- * destinatário o mantém; o modelo antigo, sem nenhum, recusa até quem edita preencher (C160).
+ * C161: fornecedor OU nome de Outros. Destinatário igual ao gravado passa sem conferir (mesmo arquivado depois);
+ * o modelo sem nenhum recusa até alguém preencher (C160).
  */
 async function lerDestinatarioDaFixa(
   db: TenantPrismaClient,
@@ -1048,14 +1023,14 @@ async function validarFixa(
   return ok({ name, category, amount, due_day: raw.due_day, split_kind: splitKind, advance_months: antecedencia.data, kind, customer_id, supplier_id, other_name, splits, lojas: [] });
 }
 
-/** C42: ausente vale `pagar`; o que vier tem de ser `pagar` ou `receber`. */
+/** C42: ausente vale `pagar`. */
 function lerTipo(v: unknown): ActionResult<"pagar" | "receber"> {
   if (v === undefined || v === null) return ok("pagar");
   if (v === "pagar" || v === "receber") return ok(v);
   return fail("VALIDATION_ERROR", "Escolha se a despesa é a pagar ou a receber.", 422, "kind");
 }
 
-/** O centro das ocorrências: o `receber` pede folha de receita (obrigatória); o `pagar`, de despesa (opcional). */
+/** `receber`: folha de receita obrigatória; `pagar`: folha de despesa opcional. */
 async function centroDoModelo(db: TenantPrismaClient | Tx, id: unknown, kind: "pagar" | "receber"): Promise<ActionResult<string | null>> {
   if (kind === "pagar") return centroDeDespesaEscolhido(db, id);
   const escolhido = idOuNulo(id);
@@ -1064,14 +1039,14 @@ async function centroDoModelo(db: TenantPrismaClient | Tx, id: unknown, kind: "p
   return recusa ?? ok(escolhido);
 }
 
-/** O valor de cada loja num mês, em centavos, nos critérios manuais; o automático nasce de `ratearOMes`. */
+/** Vazio no automático: as partes dele nascem de `ratearOMes`. */
 function partesManuais(d: FixaDados): Map<string, number> {
   return d.split_kind === "percentual" || d.split_kind === "valor"
     ? partesDoMes(d.split_kind, d.amount, d.splits)
     : new Map();
 }
 
-/** O valor de cada loja num mês, em centavos. No percentual, o centavo que sobra fica na primeira loja. */
+/** Em centavos. No percentual, o centavo que sobra fica na primeira loja. */
 export function partesDoMes(
   splitKind: "percentual" | "valor",
   amount: number,
@@ -1094,18 +1069,13 @@ export function partesDoMes(
   return partes;
 }
 
-/**
- * Marca nas `notes` da conta que a edição da despesa fixa cancelou porque a loja saiu do rateio.
- * Distingue esse cancelamento do feito à mão (`cancelarContaAction`), que nunca volta sozinho.
- */
+/** Nota da conta cancelada porque a loja saiu do rateio; a cancelada à mão nunca volta sozinha. */
 export const NOTA_SAIU_DO_RATEIO = "Saiu do rateio da despesa fixa";
 const SEPARADOR_NOTA = " | ";
 
 /**
- * A conta que `cancelarContaAction` arquivou (marca `emporio_archived_at`, que nunca volta sozinha). Os registros de
- * antes da marca têm só a nota `Cancelada: <motivo>` (sozinha ou depois de ` | `); essa leitura fica para eles, exceto
- * quando a conta já voltou do arquivo (nota `Voltou do arquivo.`): ela está viva, e um cancelamento novo, do rateio,
- * não é à mão.
+ * Arquivada por `cancelarContaAction` (`emporio_archived_at`). Há registros sem a marca, só com a nota
+ * `Cancelada: <motivo>`; essa nota não vale se a conta já voltou do arquivo.
  */
 function canceladaAMao(l: { notes: string | null; emporio_archived_at: Date | null }): boolean {
   if (l.emporio_archived_at) return true;
@@ -1114,7 +1084,7 @@ function canceladaAMao(l: { notes: string | null; emporio_archived_at: Date | nu
   return notas.startsWith("Cancelada: ") || notas.includes(`${SEPARADOR_NOTA}Cancelada: `);
 }
 
-/** Tira a marca da conta cancelada pelo rateio (`NOTA_SAIU_DO_RATEIO` ou `NOTA_VIROU_AUTOMATICO`) quando ela volta. */
+/** Tira a marca do rateio (saiu, virou automático ou recalculado) da conta que volta. */
 function semNotaSaiuDoRateio(notas: string | null): string | null {
   if (notas === null) return null;
   for (const marca of [NOTA_SAIU_DO_RATEIO, NOTA_VIROU_AUTOMATICO, NOTA_RECALCULADO]) {
@@ -1125,7 +1095,6 @@ function semNotaSaiuDoRateio(notas: string | null): string | null {
   return notas;
 }
 
-/** O que a conta de uma ocorrência precisa saber do modelo. */
 type ModeloDaOcorrencia = {
   id: string;
   name: string;
@@ -1138,14 +1107,10 @@ type ModeloDaOcorrencia = {
   other_name: string | null;
 };
 
-/**
- * A conta de UMA ocorrência (loja e mês). `pagar`: conta a pagar do Empório. `receber` (C42): conta a receber avulsa,
- * pelo mesmo núcleo da conta manual (`criarEntradaAReceber`), uma por loja e mês, sem venda.
- */
+/** A conta de UMA ocorrência (loja e mês): a pagar do Empório, ou a receber avulsa sem venda (C42). */
 async function contaDaOcorrencia(tx: Tx, t: ModeloDaOcorrencia, lojaId: string, mes: MesCivil, parteCent: number, campo = "due_day") {
   const vencimento = diaDoMes(mes, t.due_day);
-  // C107, C147: a ocorrência nasce no vencimento do mês, a despesa e a receita (a DRE conta as duas pelo vencimento);
-  // mês com o resultado fechado recusa.
+  // C107, C147: despesa e receita contam pelo vencimento; mês com o resultado fechado recusa.
   await guardarPeriodo(tx, [{ companyId: await empresaDaLojaNaTx(tx, lojaId), data: vencimento, tipo: "economico", field: campo }]);
   if (t.kind === "receber") {
     return criarEntradaAReceber(tx, {
@@ -1198,10 +1163,9 @@ async function criarOcorrencia(
   return true;
 }
 
-/** Quais lançamentos já têm pagamento: esses não se mexem mais. */
+/** C9: os com pago líquido maior que zero não se mexem; o estornado por inteiro volta a ser mexível. */
 async function comPagamento(tx: Tx, entryIds: string[]): Promise<Set<string>> {
   if (entryIds.length === 0) return new Set();
-  // C9: "com pagamento" é o pago líquido maior que zero; a conta estornada por inteiro volta a ser mexível.
   const baixas = await tx.financialPayment.findMany({
     where: { entry_id: { in: entryIds } },
     select: { entry_id: true, amount: true },
@@ -1221,7 +1185,6 @@ const ROTULOS_FIXA: Record<string, string> = {
   rateio: "Rateio entre lojas",
 };
 
-/** "Loja Centro: 60" por loja, para o antes e o depois do rateio. */
 async function rateioEmTexto(
   tx: Pick<Tx, "establishment">,
   splits: { establishment_id: string; value: number }[],
@@ -1244,11 +1207,11 @@ export type CriarDespesaFixaInput = {
   starts_on?: Date | null;
   /** Obrigatório nos critérios `percentual` e `valor`; no automático é ignorado. */
   splits?: { establishment_id: string; value: number }[];
-  /** Documento Mestre, Entrega 1: a folha de despesa das ocorrências; sem ela, "A classificar". */
+  /** Folha de despesa; sem ela, "A classificar". */
   cost_center_id?: string | null;
-  /** Entrega 4b, C40: meses à frente gerados ao acessar (0 a 12, padrão 0). Só o critério automático usa. */
+  /** C40: meses à frente gerados ao acessar (0 a 12, padrão 0). Só o critério automático usa. */
   advance_months?: number | null;
-  /** Entrega 4b, C42: `pagar` (padrão) ou `receber`. No `receber`, `cost_center_id` é uma folha de receita e o devedor é `customer_id` OU `other_name`. */
+  /** C42: `pagar` (padrão) ou `receber`. No `receber`, `cost_center_id` é folha de receita e o devedor é `customer_id` OU `other_name`. */
   kind?: "pagar" | "receber" | null;
   customer_id?: string | null;
   /** C161: no `pagar`, quem recebe é `supplier_id` OU `other_name` (obrigatório um dos dois). */
@@ -1278,8 +1241,7 @@ export async function criarDespesaFixaAction(
   }
 
   const d = dados.data;
-  // Automática: só nasce a ocorrência do mês corrente, e só se o modelo já começou. Os meses seguintes
-  // nascem quando alguém lê, com a base daquele momento (`garantirOcorrenciasDoMes`).
+  // Automática: só nasce o mês corrente, se o modelo já começou; os seguintes, na leitura (`garantirOcorrenciasDoMes`).
   const mesDaPrimeira = compararMeses(inicio, mesAtualEmBrasilia()) > 0 ? inicio : mesAtualEmBrasilia();
   const automatica = ehCriterioAutomatico(d.split_kind);
   const nascerAgora = !automatica || compararMeses(mesDaPrimeira, mesAtualEmBrasilia()) === 0;
@@ -1347,10 +1309,8 @@ export async function criarDespesaFixaAction(
 }
 
 /**
- * Edita o modelo e refaz as contas dos meses do atual em diante que não têm pagamento. O valor das contas que já
- * existem só é reescrito quando o PATCH muda `amount`, `split_kind` ou o rateio (`splits`); renomear ou mudar o
- * vencimento não aplica uma mudança de valor pendente (C41, confirmar uma a uma). Mudar `amount` muda o valor BASE:
- * os meses cobertos por uma mudança registrada ficam com o valor dela (o vigente), os demais com o novo base.
+ * Edita o modelo e refaz as contas sem pagamento do mês atual em diante. `amount` é o valor BASE: o mês coberto por
+ * uma mudança registrada fica com o valor dela (C41).
  */
 export type EditarDespesaFixaInput =Partial<Omit<CriarDespesaFixaInput, "starts_on">>;
 
@@ -1371,8 +1331,7 @@ export async function editarDespesaFixaAction(
   if (p.kind !== undefined && p.kind !== null && p.kind !== t.kind) {
     return fail("VALIDATION_ERROR", "O tipo (a pagar ou a receber) não muda depois de criado. Crie outro e encerre este.", 422, "kind");
   }
-  // O devedor: mandar um dos dois troca o devedor inteiro (o outro vira nulo); mandar os dois recusa na validação.
-  // No `pagar` o mesmo vale para o destinatário: mandar `supplier_id` ou `other_name` troca o destinatário inteiro.
+  // Mandar um dos campos do devedor (ou do destinatário, no `pagar`) troca o par inteiro: o outro vira nulo.
   const mexeuNoDevedor =
     t.kind === "receber"
       ? p.customer_id !== undefined || p.other_name !== undefined
@@ -1404,17 +1363,15 @@ export async function editarDespesaFixaAction(
   const d = dados.data;
   const automatico = ehCriterioAutomatico(d.split_kind);
   const atual = mesAtualEmBrasilia();
-  // O horizonte do automático: o mês seguinte e, com antecedência (C40), até `advance_months` adiante.
-  // Baixar a antecedência não apaga as ocorrências que já nasceram: o horizonte alcança também o último mês que
-  // o modelo (já automático) tem, para as edições seguintes continuarem a reconstruí-lo.
+  // Horizonte do automático: o mês seguinte, ou `advance_months` (C40), ou o último mês já gerado (baixar a
+  // antecedência não apaga, e as edições seguintes ainda precisam alcançá-lo).
   let proximo = somarMeses(atual, Math.max(1, d.advance_months));
   if (eraAutomatico && automatico) {
     const ultima = await db.fixedExpenseOccurrence.findFirst({ where: { template_id: id }, orderBy: { period: "desc" }, select: { period: true } });
     if (ultima && compararMeses(mesDaData(ultima.period), proximo) > 0) proximo = mesDaData(ultima.period);
   }
-  // C41: o PATCH só reescreve o valor das contas que já existem quando muda o valor base, o critério ou o rateio.
-  // Renomear, mudar o vencimento, a categoria ou o centro não aplica uma mudança de valor pendente: ela espera a
-  // confirmação uma a uma. As contas novas (e as que voltam ao rateio) nascem com o valor vigente do mês.
+  // C41: só valor base, critério ou rateio reescrevem o valor das contas existentes; renomear ou mudar vencimento,
+  // categoria ou centro não aplica a mudança de valor pendente (ela se confirma uma a uma).
   const rateioEmChave = (xs: { establishment_id: string; value: number }[]) =>
     xs.map((s) => `${s.establishment_id}|${centavos(s.value)}`).sort().join(",");
   const mudouValor =
@@ -1422,7 +1379,7 @@ export async function editarDespesaFixaAction(
     d.split_kind !== t.split_kind ||
     (!automatico && rateioEmChave(d.splits) !== rateioEmChave(t.splits.map((s) => ({ establishment_id: s.establishment_id, value: decToNum(s.value) ?? 0 }))));
   const mudancas = await db.fixedExpenseAmountChange.findMany({ where: { template_id: id }, select: { amount: true, effective_from: true } });
-  // Automático: a base de agora, só para as ocorrências que já existem (a do mês corrente e as seguintes até o horizonte).
+  // Automático: a base de agora, para o mês corrente e os meses futuros que já têm ocorrência.
   const partesDoMesAuto = new Map<string, Map<string, number>>();
   if (ehCriterioAutomatico(d.split_kind)) {
     const futuras = await db.fixedExpenseOccurrence.findMany({
@@ -1453,8 +1410,7 @@ export async function editarDespesaFixaAction(
     const centroDaFixa: string | null = mudouOCentro
       ? (escolhaDoCentro.data ?? (await idDoCentroDeSistema(tx, "a_classificar")))
       : t.cost_center_id;
-    // Conta com pedido de aprovação pendente não muda de valor, de vencimento nem de estado: a edição mexeria
-    // em toda ocorrência da janela (do mês atual em diante) que não tem pagamento.
+    // Uma conta da janela com aprovação pendente trava a edição inteira: ela mexeria no valor, vencimento ou estado.
     const daJanela = await tx.fixedExpenseOccurrence.findMany({
       where: { template_id: id, period: { gte: primeiroDia(compararMeses(mesDaData(t.starts_on), atual) > 0 ? mesDaData(t.starts_on) : atual) } },
       select: { financial_entry_id: true, establishment_id: true, period: true },
@@ -1462,8 +1418,7 @@ export async function editarDespesaFixaAction(
     if (await contaEmAprovacao(tx, daJanela.map((o) => o.financial_entry_id))) {
       throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "fixed_expense_id"));
     }
-    // C107: a janela só vai do mês atual em diante, mas a guarda recebe as duas pontas do que a edição mexe: o
-    // vencimento de hoje das contas (valor, categoria, cancelamento) e o vencimento novo, se o dia mudou.
+    // C107: a guarda recebe o vencimento de hoje das contas e, se o dia mudou, o novo.
     await guardarPeriodo(tx, [
       ...(await efeitosEconomicosDosTitulos(tx, daJanela.map((o) => o.financial_entry_id), "due_day")),
       ...(d.due_day !== t.due_day
@@ -1542,15 +1497,11 @@ export async function editarDespesaFixaAction(
     const pagas = await comPagamento(tx, ocorrencias.map((o) => o.financial_entry_id));
     const porChave = new Map(ocorrencias.map((o) => [`${o.establishment_id}|${textoDoMes(mesDaData(o.period))}`, o]));
     const nova = { id, name: d.name, kind: d.kind, category: d.category, due_day: d.due_day, cost_center_id: centroDaFixa, customer_id: d.customer_id, supplier_id: d.supplier_id, other_name: d.other_name };
-    // As três regras das contas futuras sem pagamento:
-    // 1. Conta arquivada à mão (`cancelarContaAction`: marca `emporio_archived_at` e nota "Arquivada: ...") fica cancelada.
-    // 2. Qualquer outra cancelada volta a `pending` quando a loja tem parte > 0, com o valor recalculado e o
-    //    vencimento do modelo. A marca `NOTA_SAIU_DO_RATEIO` documenta as canceladas pela saída da loja do rateio
-    //    a partir desta versão; as de antes não têm marca, e entre elas pode haver conta cancelada à mão pelo
-    //    /financeiro do Tibé (antes de `cancelEntryAction` recusar conta do Empório), com `notes` nulas. Essa volta
-    //    também, como já voltava antes: distinguir exigiria mexer em dado de produção, e re-cancelar é um clique.
-    // 3. Vencimento adiado (`adiarVencimentoContaAction`) não é desfeito: com o mesmo `due_day` do modelo, o `due_date`
-    //    fica como está; se o `due_day` mudou nesta edição, recalcula (a pessoa pediu outro dia).
+    // Contas futuras sem pagamento:
+    // 1. Arquivada à mão (`canceladaAMao`) fica cancelada.
+    // 2. Outra cancelada volta a `pending` se a loja tem parte > 0, mesmo sem a marca do rateio (há cancelamentos
+    //    sem nota, e voltar é deliberado).
+    // 3. Vencimento adiado (`adiarVencimentoContaAction`) só se recalcula se o `due_day` mudou nesta edição.
     const lancamentos = new Map(
       (
         await tx.financialEntry.findMany({
@@ -1569,15 +1520,10 @@ export async function editarDespesaFixaAction(
       };
     };
 
-    // De manual para automático, as contas futuras sem pagamento (do mês seguinte em diante) ficam canceladas com
-    // `NOTA_VIROU_AUTOMATICO` até o mês chegar, e o gatilho de leitura as refaz com a base daquele momento. Isso vale
-    // também para as que a saída da loja do rateio já cancelou (trocam a marca); as canceladas à mão seguem canceladas.
-    // Em modelo automático (o que acabou de virar e o que já era), o mês (o corrente ou um futuro) que já tem alguma
-    // ocorrência paga é um mês fechado em TODA edição: as irmãs não são canceladas nem recalculadas (ficam como
-    // estão) e o gatilho não refaz nem cria nada nele. Sem isso o laço abaixo redistribui o valor inteiro do modelo
-    // entre todas as lojas por cima da paga (1.250 para um modelo de 1.000, juiz da entrega 4, rodadas 2 e 3: a
-    // troca e, depois, qualquer edição, até renomear). No manual as partes são fixas por loja, e recalcular a irmã
-    // não paga é o comportamento de sempre.
+    // De manual para automático, as contas sem pagamento do mês seguinte em diante ficam canceladas com
+    // `NOTA_VIROU_AUTOMATICO` e o gatilho de leitura as refaz quando o mês chega.
+    // No automático, mês com alguma ocorrência paga é fechado em TODA edição: redistribuir o valor entre as irmãs,
+    // por cima da paga, faz o mês somar mais que o modelo. No manual as partes são fixas e a irmã não paga muda.
     const mesesFechados = new Set<string>();
     if (automatico) {
       for (const o of ocorrencias) {
@@ -1712,8 +1658,7 @@ export async function encerrarDespesaFixaAction(
   const atual = mesAtualEmBrasilia();
   try {
   await transacaoLonga(db, async (tx) => {
-    // Encerrar cancela as ocorrências futuras sem pagamento. Qualquer ocorrência do modelo num pedido pendente
-    // (a do mês atual inclusive) trava o encerramento: o pedido se decide antes, e a conta não muda de modelo no meio.
+    // Qualquer ocorrência do modelo em pedido pendente (mesmo passada ou do mês atual) trava o encerramento.
     const aCancelar = await tx.fixedExpenseOccurrence.findMany({
       where: { template_id: id },
       select: { financial_entry_id: true },
@@ -1812,12 +1757,9 @@ export async function renovarDespesaFixaAction(
 }
 
 /**
- * Recalcular o mês do rateio automático (Q277, dívida 2.53): divide de novo o valor do modelo entre as lojas de hoje,
- * com as bases de hoje, para a loja que nasceu ou ganhou base no meio do mês entrar sem esperar o seguinte. Só
- * modelo automático, mês corrente ou futuro, e mês NÃO fechado: nenhuma conta do modelo no mês com pagamento (a
- * lição `o-mes-que-ja-tem-conta-paga-nao-se-recalcula`). As contas não pagas ficam canceladas com
- * `NOTA_RECALCULADO` e nascem as novas; a ocorrência de cada loja (único modelo, loja e mês) passa a apontar para a
- * conta nova. A conta cancelada à mão fica como está.
+ * Q277: redivide o mês do rateio automático com as lojas e bases de hoje. Recusa mês passado ou com alguma conta
+ * paga (lição `o-mes-que-ja-tem-conta-paga-nao-se-recalcula`). Cancela as contas com `NOTA_RECALCULADO` e cria
+ * novas; a cancelada à mão fica como está.
  */
 export async function recalcularMesDaDespesaFixaAction(
   db: TenantPrismaClient,
@@ -1850,8 +1792,7 @@ export async function recalcularMesDaDespesaFixaAction(
   const modelo = { id: t.id, name: t.name, kind: t.kind, category: t.category, due_day: t.due_day, cost_center_id: t.cost_center_id, customer_id: t.customer_id, supplier_id: t.supplier_id, other_name: t.other_name };
 
   try {
-    // Serializável e com cancelamento condicional: um pagamento confirmado entre a checagem e o cancelamento não
-    // pode deixar conta paga cancelada (a lição `o-mes-que-ja-tem-conta-paga-nao-se-recalcula`).
+    // Serializável e cancelamento condicional: pagamento concorrente não pode deixar conta paga cancelada.
     await runSerializableTenantTransaction(db, async (txs) => {
       const tx = txs as unknown as Tx;
       const doMes = await tx.fixedExpenseOccurrence.findMany({
@@ -1871,7 +1812,7 @@ export async function recalcularMesDaDespesaFixaAction(
       if (await contaEmAprovacao(tx, ids)) {
         throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "month"));
       }
-      // C107: recalcular cancela as contas do mês e cria outras: o vencimento das atuais também passa pela guarda.
+      // C107: o vencimento das contas canceladas também passa pela guarda.
       await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, ids, "month"));
 
       const cancelar = async (lanc: { id: string; notes: string | null }) => {
@@ -1947,9 +1888,7 @@ export async function recalcularMesDaDespesaFixaAction(
   });
 }
 
-// ---------------------------------------------------------------------------
-// Mudança de valor com vigência (Entrega 4b, C41)
-// ---------------------------------------------------------------------------
+// Mudança de valor com vigência (C41)
 
 export type MudancaDeValorView = {
   id: string;
@@ -2012,7 +1951,7 @@ function lerVigencia(v: unknown): ActionResult<MesCivil> {
   return mes ? ok(mes) : fail("VALIDATION_ERROR", pedido, 422, "effective_from");
 }
 
-/** A parte de cada loja num mês (centavos) com o valor vigente nele: a base da conta que `ocorrência` deveria ter. */
+/** A parte de cada loja no mês (centavos) com o valor vigente nele. */
 async function partesVigentesDoMes(
   db: TenantPrismaClient,
   t: { split_kind: SplitKind; amount: unknown; splits: { establishment_id: string; value: unknown }[] },
@@ -2028,7 +1967,7 @@ async function partesVigentesDoMes(
   return partesManuaisComValor(t.split_kind, base, vigente, splits);
 }
 
-/** As ocorrências de `de` até `ateExclusivo` (ou sem fim), as não canceladas, com o valor atual, o vigente e a trava. */
+/** Só as não canceladas; `ateExclusivo` nulo = sem fim. */
 async function ocorrenciasDaVigencia(
   db: TenantPrismaClient,
   t: FixaRow,
@@ -2083,10 +2022,8 @@ const mudancasDoModelo = (db: TenantPrismaClient, id: string) =>
   db.fixedExpenseAmountChange.findMany({ where: { template_id: id }, orderBy: { effective_from: "asc" } });
 
 /**
- * C41: registra a mudança de valor da despesa fixa a partir de um mês. Não mexe em conta nenhuma: devolve as
- * ocorrências daquele mês em diante (até a próxima mudança), as abertas com o valor atual e o novo, as com baixa
- * travadas ("já tem pagamento"). A pessoa confirma uma a uma (`aplicarValorVigenteAction`). Os meses que ainda
- * não nasceram nascem com o valor vigente.
+ * C41: registra o valor novo a partir de um mês sem mexer em conta: devolve as ocorrências alcançadas, que a pessoa
+ * confirma uma a uma (`aplicarValorVigenteAction`). Mês ainda não gerado nasce com o vigente.
  */
 export async function mudarValorDaDespesaFixaAction(
   db: TenantPrismaClient,
@@ -2150,7 +2087,7 @@ export async function mudarValorDaDespesaFixaAction(
   return ok({ change: viewDaMudanca(nova), occurrences });
 }
 
-/** As mudanças de valor da despesa, da mais antiga à mais nova, cada uma com as ocorrências que ela alcança. */
+/** Da mais antiga à mais nova, cada uma com as ocorrências que alcança. */
 export async function listarMudancasDeValorAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -2184,10 +2121,8 @@ export type ValorAplicadoView = {
 };
 
 /**
- * C41: confirma UMA ocorrência: a conta aberta (sem baixa nenhuma) passa a ter a parte da loja no mês com o valor
- * vigente. O mesmo lançamento é atualizado no lugar (não se cancela e recria, como o recalcular do mês inteiro faz),
- * e a divisão usa o mesmo cálculo do recalcular (`ratearOMes`) e do renovar. Aceita `occurrence_id` ou
- * `financial_entry_id` (um dos dois). Conta com baixa: 409 `OCCURRENCE_HAS_PAYMENT`. Repetir é idempotente.
+ * C41: põe o valor vigente em UMA conta aberta e sem baixa, atualizando o mesmo lançamento. Aceita `occurrence_id`
+ * ou `financial_entry_id`. Idempotente.
  */
 export async function aplicarValorVigenteAction(
   db: TenantPrismaClient,
@@ -2276,11 +2211,8 @@ export async function aplicarValorVigenteAction(
 }
 
 /**
- * O gatilho de leitura do rateio automático: faz nascer, em `mes` (o atual por padrão), a ocorrência de cada
- * loja que ainda não a tem, com a base daquele momento, e refaz a conta que a troca de critério cancelou.
- * Barato quando não há o que fazer (leituras só); idempotente: o único `(modelo, loja, mês)` protege dois
- * leitores ao mesmo tempo, e o que perde a corrida (`P2002`) não faz nada. Nunca lança: a leitura segue.
- * Devolve quantas ocorrências nasceram.
+ * Gatilho de leitura do rateio automático: faz nascer as ocorrências de `mes` (e da antecedência) e refaz as que a
+ * troca de critério cancelou. Idempotente (único `(modelo, loja, mês)`) e nunca lança. Devolve quantas nasceram.
  */
 export async function garantirOcorrenciasDoMes(
   db: TenantPrismaClient,
@@ -2288,7 +2220,7 @@ export async function garantirOcorrenciasDoMes(
   mes: MesCivil = mesAtualEmBrasilia(),
 ): Promise<number> {
   let nasceram = await garantirUmMes(db, ator, mes, 0);
-  // C40: a antecedência. Só olha adiante o que algum modelo pede (o maior `advance_months` entre os automáticos).
+  // C40: antecedência.
   try {
     const maior = await db.fixedExpenseTemplate.findFirst({
       where: { ended_at: null, split_kind: { in: [...CRITERIOS_AUTOMATICOS] }, advance_months: { gt: 0 } },
@@ -2360,18 +2292,16 @@ async function garantirUmMes(db: TenantPrismaClient, ator: Ator, mes: MesCivil, 
       const refazer = doModelo.filter(
         (o) => o.financial_entry.status === "cancelled" && !o.financial_entry.agreement_id && (o.financial_entry.notes ?? "").includes(NOTA_VIROU_AUTOMATICO),
       );
-      // O mês nasceu quando alguma ocorrência dele existe e não é uma que a troca de critério cancelou. Nascido, a
-      // divisão está feita: loja nova, ou que ganhou área ou funcionários no meio do mês, entra no mês seguinte ou
-      // num editar (criar a parte dela agora faria a soma passar do valor da despesa).
+      // Mês nascido (há ocorrência fora as de `refazer`) não ganha loja nova: a soma passaria do valor da despesa.
+      // Ela entra no mês seguinte ou numa edição.
       const nascido = doModelo.length > refazer.length;
-      // Mês fechado: alguma ocorrência já paga. Refazer as irmãs canceladas somaria acima do valor do modelo.
+      // Mês com conta paga: refazer as irmãs canceladas somaria acima do valor do modelo.
       if (doModelo.some((o) => o.financial_entry.status === "paid")) continue;
       const faltam = nascido ? [] : lojas.filter((l) => !doModelo.some((o) => o.establishment_id === l.id));
       if (faltam.length === 0 && refazer.length === 0) continue;
 
       const { partes } = await ratearOMes(db, kind, centavos(valorVigente(decToNum(m.amount) ?? 0, m.amount_changes, mes)), lojas, mes);
-      // C119: o mês com o resultado fechado na empresa da loja não ganha ocorrência dela. Pula, não recusa: um mês
-      // fechado não derruba a geração das outras lojas nem a dos outros modelos.
+      // C119: loja de empresa com o mês fechado é pulada, sem recusar: não derruba as outras lojas e modelos.
       const aCriar = faltam.filter((l) => (partes.get(l.id) ?? 0) > 0 && !lojasFechadas.has(l.id));
       const aRefazer = refazer.filter((o) => (partes.get(o.establishment_id) ?? 0) > 0 && !lojasFechadas.has(o.establishment_id));
       if (aCriar.length === 0 && aRefazer.length === 0) continue;
@@ -2438,9 +2368,7 @@ async function garantirUmMes(db: TenantPrismaClient, ator: Ator, mes: MesCivil, 
   }
 }
 
-// ---------------------------------------------------------------------------
 // Contas a pagar do Empório (Q98, Q100)
-// ---------------------------------------------------------------------------
 
 export type ContaAPagarView = {
   entry_id: string;
@@ -2448,14 +2376,13 @@ export type ContaAPagarView = {
   /** Da compra: o nome do fornecedor, ou "Compra sem fornecedor". */
   name: string;
   category: string | null;
-  /** O subcentro do lançamento (Documento Mestre, Entrega 1). */
   cost_center: { id: string; code: number; code_label: string | null; name: string } | null;
   establishment_id: string | null;
   establishment_name: string | null;
   amount: number;
   paid_amount: number;
   open_amount: number;
-  /** Entrega 2a: aberta (nada pago), parcial ou liquidada, pelo pago líquido (`paid_amount` é o pago, `open_amount` o saldo). */
+  /** Pelo pago líquido. */
   situation: Situacao;
   due_date: string | null;
   /** C19: a previsão de liquidação (AAAA-MM-DD), quando houver; só o fluxo projetado a usa. */
@@ -2468,14 +2395,13 @@ export type ContaAPagarView = {
   sale_variable_expense_id: string | null;
   template_id: string | null;
   period: string | null;
-  /** A compra que gerou a conta (só `origin: "compra"`). */
   purchase_id: string | null;
+  /** Fornecedor ou nome de Outros; nulo em `vendeu_pagou`. */
   supplier_name: string | null;
-  /** Frente A: o fornecedor cadastrado (compra e avulsa), para o link; nulo sem fornecedor ou com "outro nome". */
+  /** Fornecedor cadastrado, para o link; nulo em `vendeu_pagou` ou com "outro nome". */
   supplier_id: string | null;
-  /** Corrigir só vale em conta pendente e sem pagamento, e não vale para a conta da compra. */
   can_correct: boolean;
-  /** Onda 3 (C170): quando a conta foi arquivada (nulo se não está) e o motivo, lido da última nota `Arquivada: `. */
+  /** C170: nulo se não está arquivada; o motivo vem da última nota `Arquivada: `. */
   archived_at: string | null;
   archive_reason: string | null;
 };
@@ -2491,10 +2417,7 @@ const INCLUDE_CONTA = {
 
 type ContaRow = Prisma.FinancialEntryGetPayload<{ include: typeof INCLUDE_CONTA }>;
 
-/**
- * C160, C161: o nome de quem recebe um lançamento a pagar, um dos dois: o fornecedor cadastrado ou o nome livre de
- * "Outros". Uma regra só para a conta (compra, frete, avulsa, despesa fixa) e para o lançamento direto de saída.
- */
+/** C160, C161: quem recebe, o fornecedor ou o nome de "Outros". */
 export function nomeDoDestinatario(e: {
   emporio_supplier?: { name: string } | null;
   emporio_other_name?: string | null;
@@ -2502,10 +2425,7 @@ export function nomeDoDestinatario(e: {
   return e.emporio_supplier?.name ?? e.emporio_other_name ?? null;
 }
 
-/**
- * A marca explícita da avulsa prevalece sobre a categoria. As demais origens
- * já foram conferidas por `filtroDoEmporio` ou `acharContaDoEmporio`.
- */
+/** Só para linha já conferida por `filtroDoEmporio` ou `acharContaDoEmporio`: o que sobra é tratado como compra. */
 function viewDaConta(e: ContaRow, saleNumber: number | null = null): ContaAPagarView {
   const sve = e.sale_variable_expense;
   const occ = e.fixed_occurrence;
@@ -2526,7 +2446,7 @@ function viewDaConta(e: ContaRow, saleNumber: number | null = null): ContaAPagar
           ? CATEGORIA_FRETE
           : (e.emporio_supplier?.name ?? "Compra sem fornecedor"),
     purchase_id: compra ? e.related_id : null,
-    // 4c-2 (C81): o frete ganha a transportadora, e é ela que o encontro de contas casa com o cliente.
+    // C81: no frete é a transportadora, que o encontro de contas casa com o cliente.
     supplier_name: compra || avulsa || frete || occ ? nomeDoDestinatario(e) : null,
     supplier_id: compra || avulsa || frete || occ ? e.emporio_supplier_id : null,
     category: e.category,
@@ -2551,7 +2471,6 @@ function viewDaConta(e: ContaRow, saleNumber: number | null = null): ContaAPagar
   };
 }
 
-/** Os números das vendas das contas de frete (`FinancialEntry` não tem relação com `EmporioSale`, só `related_id`). */
 async function numerosDasVendasDoFrete(db: TenantPrismaClient, linhas: ContaRow[]): Promise<Map<string, number>> {
   const ids = [
     ...new Set(
@@ -2572,19 +2491,14 @@ async function viewsDasContas(db: TenantPrismaClient, linhas: ContaRow[]): Promi
 
 const SO_DO_EMPORIO = [{ sale_variable_expense: { isNot: null } }, { fixed_occurrence: { isNot: null } }];
 
-/**
- * As contas do Empório: as duas formas de sempre mais a conta de compra não cancelada.
- * `FinancialEntry` não tem relação com `EmporioPurchase` (só `related_id`).
- */
 const SEM_AS_DUAS_FORMAS = { sale_variable_expense: { is: null }, fixed_occurrence: { is: null } };
 
-/** Cláusula de `where` com as contas do Empório; as de compra já vêm conferidas (ver `filtroDoEmporio`). */
+/** É um `OR`: quem precisar de outro `OR` no mesmo `where` usa `AND`. */
 type FiltroDoEmporio = { OR: Prisma.FinancialEntryWhereInput[] };
 
 /**
- * A conta de compra é a despesa do Empório sem as duas formas de sempre (por construção, vem de uma compra).
- * Os `related_id` dessas linhas, e só eles, são conferidos contra `EmporioPurchase` não cancelada (do tenant,
- * pelo client escopado): sem lista ilimitada de ids de compra.
+ * Contas do Empório: avulsa, Vendeu Pagou, despesa fixa, compra não cancelada e frete. Confere só os `related_id`
+ * das candidatas (não há relação no Prisma), para não carregar a lista inteira de compras.
  */
 async function filtroDoEmporio(
   db: TenantPrismaClient,
@@ -2598,7 +2512,7 @@ async function filtroDoEmporio(
   const vivas = ids.length
     ? await db.emporioPurchase.findMany({ where: { id: { in: ids }, canceled_at: null }, select: { id: true } })
     : [];
-  // A terceira forma: a conta do frete de uma venda (a paga de venda cancelada continua, as pendentes já saem pelo status).
+  // Frete: venda cancelada também vale (a conta paga continua; as pendentes já saem pelo status).
   const vendasVivas = ids.length
     ? await db.emporioSale.findMany({ where: { id: { in: ids } }, select: { id: true } })
     : [];
@@ -2614,12 +2528,12 @@ async function filtroDoEmporio(
   };
 }
 
-/** O maior `limit` que a lista aceita: as telas e a rota ficam nos padrões deles, a projeção e o relatório pedem o teto. */
+/** O maior `limit` aceito; sem `limit`, a lista traz 200. */
 export const TETO_DE_CONTAS_A_PAGAR = 5000;
 
 type FiltroDeContasAPagar = {
   establishment_id?: string;
-  /** O recorte de uma empresa (C29): só as contas das lojas deste conjunto, cruzado com o alcance do papel. */
+  /** C29: recorte de uma empresa, cruzado com o alcance do papel. */
   lojas?: Set<string> | null;
   /** `archived` (C170): a cancelada com a marca `emporio_archived_at`, da mais recente para a mais antiga. */
   status?: "pending" | "paid" | "cancelled" | "archived" | "all";
@@ -2629,17 +2543,13 @@ type FiltroDeContasAPagar = {
   sem_vencimento?: boolean;
   /** Só as contas deste centro de custo (folha). */
   cost_center_id?: string;
-  /**
-   * O fluxo projetado (C19): até este dia, pela DATA DO TÍTULO (`expected_on ?? due_date`). Com previsão, só vale ela
-   * (a de fora da janela sai, a de dentro entra mesmo com vencimento fora); sem previsão, o vencimento. Substitui `ate`.
-   */
+  /** C19 (fluxo projetado): até este dia por `expected_on ?? due_date`. Substitui `de`, `ate` e `sem_vencimento`. */
   ate_da_projecao?: Date;
   /** Só a lista "Pago no período": o lançamento direto saiu dinheiro de verdade e aparece ali, com o selo. */
   incluir_diretos?: boolean;
   limit?: number;
 };
 
-/** O `where` e o limite que a lista e a contagem de contas a pagar compartilham. */
 async function filtroDeContasAPagar(
   db: TenantPrismaClient,
   ator: Ator,
@@ -2725,14 +2635,14 @@ export type ResumoAPagar = {
   overdue: Faixa;
   due_today: Faixa;
   upcoming: Faixa & { undated_count: number };
-  /** `direct` (2b-2, aditivo): os lançamentos diretos do período; ficam fora de `total`, `count` e `expected_pct`, mas entram em `paid_items`. */
+  /** `direct`: lançamentos diretos; fora de `total`, `count` e `expected_pct`, mas dentro de `paid_items`. */
   paid: Faixa & { expected_pct: number | null; direct: Faixa };
 };
 
 /** Uma linha de "Pago no período" (A pagar). */
 export type PagamentoView = {
   id: string;
-  /** Entrega 2a (aditivo): é um estorno (valor negativo) e este é o motivo; `reversed` marca a baixa estornada por inteiro. */
+  /** Estorno (valor negativo), com o motivo em `reason`; `reversed` marca a baixa estornada por inteiro. */
   is_reversal: boolean;
   reason: string | null;
   reversed: boolean;
@@ -2751,20 +2661,15 @@ export type PagamentoView = {
   entry_amount: number;
   /** C163: quem recebeu (fornecedor ou o nome de Outros); nulo só quando a conta não tem destinatário. */
   payee_name: string | null;
-  /** 2b-2 (aditivo): o título é um lançamento direto (selo e Estornar próprio na tela). */
+  /** Lançamento direto. */
   direct: boolean;
-  /** 4c-2 (aditivo): o número do encontro de contas da baixa (ou do estorno dela); fica fora do total pago. */
+  /** Número do encontro de contas da baixa (ou do estorno dela); fica fora do total pago. */
   offset_number?: number | null;
-  /** Q550 e Q554: o lançamento desta baixa oferece o estorno (saiu dinheiro por pagar conta ou por compra paga no ato, ou é
-   * direto, e segue viva). */
+  /** Q550, Q554: baixa viva, fora de encontro, direta ou com saída de conta paga ou compra paga no ato. */
   reversible: boolean;
 };
 
-/**
- * A faixa de resumo do A pagar (Q345, Q346): vencida, vence hoje, a vencer (as sem vencimento
- * entram aqui, contadas à parte) e o pago no período, com o % do previsto. Mesma permissão e
- * mesmo alcance de lojas de `listarContasAPagarAction`. A conta cancelada fica fora.
- */
+/** Resumo do A pagar (Q345, Q346); as sem vencimento entram em "a vencer", e a cancelada fica fora. */
 export async function resumoDoAPagarAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -2814,7 +2719,7 @@ export async function resumoDoAPagarAction(
     },
     orderBy: [{ paid_at: "desc" }, { id: "desc" }],
   });
-  // 4c-2 (C88): o número do encontro da baixa; o estorno de baixa de encontro carrega o mesmo número, pela original.
+  // C88: o estorno de baixa de encontro leva o número da baixa original.
   const originaisDeEncontro = new Map(
     (
       await db.financialPayment.findMany({
@@ -2833,7 +2738,7 @@ export async function resumoDoAPagarAction(
         include: { establishment: { select: { name: true } }, manager_establishment: { select: { name: true } }, bank_account: { select: { name: true } } },
       })
     : [];
-  // Entrega 3: a baixa paga com cheque repassado não tem `CashMovement`; é a conta que ficou paga, e a lista diz como.
+  // A baixa com cheque repassado não tem `CashMovement`.
   const baixasDeCheque = new Set(
     (pagamentos.length
       ? await db.emporioCheck.findMany({
@@ -2846,8 +2751,8 @@ export async function resumoDoAPagarAction(
   const origemDoPagamento = new Map(
     saidas.flatMap((m) => (m.financial_payment_id ? [[m.financial_payment_id, rotuloDoLugar(m)] as const] : [])),
   );
-  // Entrega 2b (auditoria, item 5): o "Pago" soma o DINHEIRO que saiu (o `CashMovement` da baixa, com sinal), não o
-  // principal: numa baixa com desconto ou encargos os dois diferem. Sem movimento (dinheiro zero), vale o que a baixa moveu.
+  // "Pago" soma o DINHEIRO (`CashMovement` com sinal), não o principal: diferem com desconto ou encargos.
+  // Sem movimento, vale a própria baixa.
   const dinheiroDoPagamento = (p: (typeof pagamentos)[number]): number => {
     const movs = saidas.filter((m) => m.financial_payment_id === p.id);
     if (movs.length > 0) {
@@ -2894,8 +2799,7 @@ export async function resumoDoAPagarAction(
   const filtrados = paid_items.filter(
     (i) => (termo === "" || normalizar(i.payee_name ?? "").includes(termo)) && (fornecedor === null || i.supplier_id === fornecedor),
   );
-  // O lançamento direto aparece na lista, mas não é conta prevista: fica fora do total e do % do previsto, como na A receber.
-  // 4c-2 (C88): a baixa de encontro de contas aparece na lista mas não é dinheiro que saiu: fica fora do total e da contagem.
+  // Fora do total e da contagem: o lançamento direto (não era previsto) e o encontro (C88, não saiu dinheiro).
   const pagosDoPrevisto = paid_items.filter((i) => !i.direct && (i.offset_number ?? null) === null);
   const diretosDoPeriodo = paid_items.filter((i) => i.direct);
   const pagoCent = pagosDoPrevisto.reduce((s, i) => s + centavos(i.amount), 0);
@@ -3029,7 +2933,7 @@ export async function corrigirDespesaAction(
   return v ? ok(v) : NAO_ACHADO("Conta", "entry_id");
 }
 
-/** Q585: de onde sai o dinheiro. Exatamente UM dos três. A gerência só chega pela rota `payables/pay`. */
+/** Q585: exatamente UM dos três. A gerência só chega pela rota `payables/pay`. */
 export type OrigemDoPagamento = {
   /** A gaveta da loja. */
   establishment_id?: string | null;
@@ -3039,7 +2943,7 @@ export type OrigemDoPagamento = {
   bank_account_id?: string | null;
 };
 
-/** Entrega 2b: uma origem do dinheiro com o quanto sai dela (o dinheiro, em reais). */
+/** `amount`: o dinheiro que sai desta origem, em reais. */
 export type OrigemComValor = { from: OrigemDoPagamento; amount: number; cash_register_id?: string | null };
 
 export type PagarDespesasInput = {
@@ -3047,17 +2951,13 @@ export type PagarDespesasInput = {
   paid_at?: Date | null;
   /** Com `origens`, `from` é ignorado. */
   from?: OrigemDoPagamento;
-  /**
-   * Entrega 2b (RF-FIN-013): várias origens (gaveta, gerência e contas) para o mesmo pagamento. A soma tem de bater com o
-   * dinheiro das contas (`TOTAL_MISMATCH`, campo `origens`); o dinheiro das contas é repartido na ordem delas.
-   */
+  /** A soma tem de bater com o dinheiro das contas (`TOTAL_MISMATCH`), que é repartido na ordem das origens. */
   origens?: OrigemComValor[];
-  /** Entrega 2: o caixa do turno, quando sai da gaveta (`from.establishment_id`). */
+  /** O caixa do turno, quando sai da gaveta. */
   cash_register_id?: string | null;
   /**
-   * Entrega 2a: o valor de cada conta; sem ele, paga o aberto de cada uma. Maior que o aberto: `AMOUNT_EXCEEDS_OPEN`.
-   * Entrega 2b: `discount` (desconto obtido), `discount_reason`, `interest`, `fine` e `other_charges` por conta. Com
-   * eles, `amount` é o DINHEIRO que sai: o principal abatido é `amount + discount - encargos`. Sem eles, amount é o principal.
+   * Sem `valores`, paga o aberto de cada conta. `amount` é o DINHEIRO que sai: o principal abatido é
+   * `amount + discount - encargos`.
    */
   valores?: {
     entry_id: string;
@@ -3067,39 +2967,34 @@ export type PagarDespesasInput = {
     interest?: number | null;
     fine?: number | null;
     other_charges?: number | null;
-    /** Entrega 4c-3 (C98): o motivo de cobrar menos juros ou multa que o calculado (só da gestão). */
+    /** C98: motivo de cobrar menos juros ou multa que o calculado (só da gestão). */
     charges_waiver_reason?: string | null;
   }[];
-  /** Entrega 2a (Q402): reenviar com `true` depois de `SALDO_NEGATIVO_CONFIRMAR` deixa a conta bancária ficar negativa. */
+  /** Q402: `true` deixa a conta bancária ficar negativa. */
   confirmar_saldo_negativo?: boolean;
-  /** Entrega 2a: repetir a chave devolve a liquidação já gravada, sem pagar de novo. */
+  /** Repetir a chave devolve a liquidação gravada, sem pagar de novo. */
   operation_key?: string | null;
   /**
-   * Entrega 3 (RF-FIN-027, C26, R3): cheques da carteira repassados ao fornecedor, de UMA despesa só (lote com cheque
-   * recusa `CHECK_SINGLE_ENTRY`). Cada um vira uma baixa própria, sem `CashMovement`. Sem `valores`, o dinheiro é o
-   * aberto menos os cheques; com `valores`, o cheque se soma ao dinheiro dito, e os dois juntos não passam do aberto.
+   * C26, R3: cheques da carteira repassados, para UMA despesa só; cada um é uma baixa sem `CashMovement`. Sem
+   * `valores`, o dinheiro é o aberto menos os cheques; com `valores`, os dois juntos não passam do aberto.
    */
   check_ids?: string[];
 };
 
-/**
- * Entrega 3 (Q227): o pagamento ou foi feito (`waiting_approval: false`) ou virou um pedido de aprovação,
- * porque passou do teto de quem não é da conta.
- */
+/** Q227: acima do teto, quem não é da conta não paga: vira pedido de aprovação. */
 export type PagamentoDeContasView =
   | {
       waiting_approval: false;
       paid_at: string;
       /** O dinheiro que saiu (principal + encargos - desconto). */
       total: number;
-      /** C11: o mesmo pagamento aberto em principal abatido, encargos e desconto. */
+      /** C11: `total` = principal + encargos - desconto. */
       principal_total: number;
       charges_total: number;
       discount_total: number;
       from: { establishment_id: string | null; manager_establishment_id: string | null; bank_account_id: string | null };
-      /** Entrega 2b: de onde saiu cada parte do dinheiro (uma só no pagamento comum); na chave repetida vem dos movimentos gravados (vazia se a baixa não moveu caixa). */
+      /** Na chave repetida vem dos movimentos gravados (vazia se a baixa não moveu caixa). */
       origens?: { establishment_id: string | null; manager_establishment_id: string | null; bank_account_id: string | null; amount: number }[];
-      /** A liquidação que agrupa as baixas (Entrega 2a). */
       settlement_id: string | null;
       payments: PagoView[];
       /** Só na resposta de uma chave repetida. */
@@ -3107,7 +3002,7 @@ export type PagamentoDeContasView =
     }
   | { waiting_approval: true; request: PedidoDePagamentoView };
 
-/** Uma baixa feita: o valor, o que falta na conta depois dela e a situação (aberta, parcial ou liquidada). */
+/** Uma baixa feita; `balance` é o que falta na conta depois dela. */
 export type PagoView = {
   entry_id: string;
   /** O PRINCIPAL que abateu a conta. */
@@ -3121,7 +3016,7 @@ export type PagoView = {
   financial_payment_id: string;
   balance: number;
   situation: Situacao;
-  /** Baixa paga com cheque repassado: o cheque (o dinheiro dela é zero, o cheque não passa por conta nem gaveta). */
+  /** Baixa com cheque repassado: `cash_amount` é zero. */
   check_id?: string;
 };
 
@@ -3168,10 +3063,7 @@ function lerNotaDasOrigens(nota: string | null): Omit<OrigemGravada, "amount">[]
 
 const FRASE_DA_ORIGEM = "Diga de onde sai o dinheiro: a gaveta, a gerência OU uma conta.";
 
-/**
- * Lê de onde sai o dinheiro (TypeScript puro): `origens` (cada uma com o seu valor em dinheiro) ou, sem elas, o
- * `from` único (cujo valor o chamador completa com o total). Cada origem é a gaveta, a gerência OU uma conta (Q585), e nenhuma repete.
- */
+/** `origens` ou, sem elas, o `from` único, que volta com `cent: 0` (o chamador põe o total) e sem validar o lugar. */
 function lerOrigens(input: PagarDespesasInput): ActionResult<OrigemLida[]> {
   if (!Array.isArray(input.origens)) {
     return ok([
@@ -3213,11 +3105,7 @@ async function nomeDoLugar(tx: Tx, o: LugarDaOrigem): Promise<string> {
 
 const RECUSA_CHEQUE =(code: string, message: string, status: number) => new RecusaDespesa(fail(code, message, status, "check_ids"));
 
-/**
- * Entrega 3 (RF-FIN-027, C24, C26): lê e confere os cheques do repasse, só leitura (nada é gravado antes de qualquer
- * recusa). Cada cheque precisa existir (e ser de loja do ator), estar na carteira, estar completo e ser de loja da mesma
- * empresa da despesa. Só vale para o pagamento de UMA despesa (R3).
- */
+/** C24, C26: só leitura. Cheque de loja do ator, na carteira, completo, da empresa da despesa, e uma despesa só (R3). */
 async function lerChequesDoRepasse(leitor: TenantPrismaClient, ator: Ator, bruto: unknown, contas: ContaRow[]): Promise<ChequeDoRepasse[]> {
   if (bruto === undefined || bruto === null) return [];
   if (!Array.isArray(bruto) || bruto.some((i) => typeof i !== "string" || !i)) {
@@ -3254,7 +3142,7 @@ async function lerChequesDoRepasse(leitor: TenantPrismaClient, ator: Ator, bruto
   return lidos;
 }
 
-/** Acha, confere e soma o aberto das contas; recusa (RecusaDespesa) a que não é do ator, ou já foi paga ou cancelada. */
+/** Só leitura: confere as contas e calcula principal e dinheiro de cada baixa; recusa lançando `RecusaDespesa`. */
 async function carregarContasDoPagamento(
   leitor: TenantPrismaClient,
   ator: Ator,
@@ -3288,7 +3176,6 @@ async function carregarContasDoPagamento(
     return centavos(decToNum(c.amount) ?? 0) - pago;
   });
 
-  // Baixa parcial (Entrega 2a): sem `valores` paga o aberto de cada conta; com ele, o valor dito, até o aberto.
   const pedido = new Map<string, number>();
   const ajusteDe = new Map<string, AjusteDaBaixa>();
   const informadosDe = new Map<string, { juros: boolean; multa: boolean }>();
@@ -3314,8 +3201,7 @@ async function carregarContasDoPagamento(
       pedido.set(v.entry_id, centavos(v.amount));
     }
   }
-  // Q412: desconto obtido só da gestão (Gestor da loja, Financeiro, Gerente geral, Dono).
-  // Q427: a gestão que cobra menos juros ou multa que o calculado é a mesma do desconto.
+  // Q412, Q427: desconto e cobrar menos juros ou multa são só da gestão.
   let gestao = false;
   if (ajusteDe.size > 0 || automaticos) {
     const papelDoAtor = await papelDoEmporio(leitor, ator);
@@ -3327,10 +3213,9 @@ async function carregarContasDoPagamento(
   const pagarCent: number[] = [];
   const dinheiroCent: number[] = [];
   const ajustes: (AjusteDaBaixa | null)[] = [];
-  // C93 e C102: os campos calculados de cada baixa e a dispensa (aplicado menor que o calculado), vazios sem regra ativa.
+  // C93, C102: campos calculados e dispensa (aplicado menor que o calculado); vazios sem regra ativa.
   const camposDe: ConferenciaDeEncargos["camposCalculados"][] = [];
   const dispensas: ConferenciaDeEncargos["dispensa"][] = [];
-  /** Sem `automaticos` é o de sempre; com ele, a regra do título entra na conta (o conferente devolve o de sempre sem regra ativa). */
   const resolver = async (c: ContaRow, aberto: number, disponivel: number, ajuste: AjusteDaBaixa | null) => {
     if (!automaticos) {
       const r = resolverBaixa(aberto, disponivel, ajuste);
@@ -3347,7 +3232,6 @@ async function carregarContasDoPagamento(
       gestao,
     });
   };
-  // Entrega 3 (C26, R3): os cheques do repasse abatem a única conta sem passar por caixa nem por conta bancária.
   const cheques = await lerChequesDoRepasse(leitor, ator, checkIds, contas);
   const chequeCent = cheques.reduce((s, c) => s + c.cent, 0);
   for (let n = 0; n < contas.length; n++) {
@@ -3424,10 +3308,9 @@ async function carregarContasDoPagamento(
 }
 
 /**
- * Tudo o que acontece DENTRO da transação do pagamento: achar as contas, resolver o turno da gaveta, conferir o
- * saldo, gravar `FinancialPayment`, a conta paga, o `CashMovement` e o Histórico `despesa.pagar`. Os dois caminhos
- * (pagar direto e aprovar um pedido) chamam esta função; `pagoPor` é quem assina o pagamento e o Histórico.
- * Recusa lançando `RecusaDespesa` (nada foi gravado antes de qualquer recusa).
+ * O pagamento DENTRO da transação (direto e aprovação de pedido); `pagoPor` assina. Recusa lançando `RecusaDespesa`,
+ * às vezes depois de já ter gravado: o chamador precisa deixar a transação desfazer. Contas em aprovação e papel
+ * são conferidos pelo chamador.
  */
 export async function executarPagamentoDeContas(
   tx: Tx,
@@ -3471,9 +3354,7 @@ export async function executarPagamentoDeContas(
   // com zero de dinheiro não é validada: não passa por turno, empresa nem saldo).
   if (totalCent > 0 && !origens.some(temLugar)) throw new RecusaDespesa(ORIGEM_FALTANDO());
   const semDinheiroNaOrigem = (o: { cent: number }) => chequeCent > 0 && o.cent <= 0;
-  // O dinheiro não atravessa empresas: a conta (ou a gaveta, ou a gerência) que paga é da empresa da loja de cada despesa.
-  // Nada antes disso impede a combinação: `carregarContasDoPagamento` só confere o vínculo do ator, e a
-  // gaveta só é resolvida (turno, saldo) depois, sem olhar de que loja é a despesa.
+  // O dinheiro não atravessa empresas, e só este trecho impede: cada origem é da empresa da loja de cada despesa.
   for (const c of contas) {
     if (!c.establishment_id) continue;
     for (const o of origens) {
@@ -3488,15 +3369,13 @@ export async function executarPagamentoDeContas(
     }
   }
 
-  // C107: a baixa cai em `pagoEm` (a data de HOJE no pedido aprovado), na empresa de cada conta paga. Liquidar um
-  // título antigo no mês aberto passa: o efeito é a data da baixa, não o vencimento. Nada foi gravado até aqui.
+  // C107: o efeito é a data da baixa (`pagoEm`), não o vencimento: título antigo se liquida no mês aberto.
   const empresasDasContas = new Set<string>();
   for (const c of contas) {
     const empresa = await empresaDoTitulo(tx as unknown as TenantTransactionClient, c.id);
     if (empresa) empresasDasContas.add(empresa);
   }
-  // C118, econômico: a baixa com juros, multa, acréscimo ou desconto muda o Resultado do mês de `paid_at`, na empresa
-  // da loja da conta (o Resultado lê a loja do lançamento). Baixa só do principal não muda o quadro.
+  // C118: juros, multa, acréscimo ou desconto mudam também o Resultado do mês de `paid_at`; só principal, não.
   const empresasComEncargo = new Set<string>();
   for (let n = 0; n < contas.length; n++) {
     const a = ajustes[n];
@@ -3581,8 +3460,7 @@ export async function executarPagamentoDeContas(
     }),
   });
   const pagos: Pagos = [];
-  // Entrega 2b: o dinheiro de cada conta é repartido pelas origens na ordem delas; cada pedaço é uma baixa própria
-  // (com o movimento da sua origem), então estornar a liquidação desfaz cada um. Sem `origens` há um pedaço só.
+  // O dinheiro de cada conta é repartido pelas origens na ordem; cada pedaço é uma baixa com o seu movimento.
   const restoDaOrigem = origens.map((o) => o.cent);
   for (let n = 0; n < contas.length; n++) {
     const c = contas[n];
@@ -3661,8 +3539,7 @@ export async function executarPagamentoDeContas(
         situation: situacaoDoTitulo(centavos(decToNum(c.amount) ?? 0) / 100, (centavos(decToNum(c.amount) ?? 0) - faltaCent) / 100),
       });
     }
-    // Entrega 3: cada cheque repassado é uma baixa própria (1:1 com `passed_payment_id`), sem `CashMovement`: o dinheiro
-    // dele só anda na compensação, e quem o recebeu foi o fornecedor, não uma conta nossa.
+    // Cada cheque é uma baixa própria (1:1 com `passed_payment_id`), sem `CashMovement`.
     let chequesNaConta = 0;
     for (const ch of cheques) {
       const fp = await tx.financialPayment.create({
@@ -3716,7 +3593,7 @@ export async function executarPagamentoDeContas(
       });
     }
   }
-  // Uma linha por conta paga: a da compra aponta a compra, as demais apontam a conta de despesa.
+  // Histórico: uma linha por conta; a da compra aponta a compra.
   const nomesDasOrigens: string[] = [];
   for (const o of origens) {
     if (!temLugar(o)) continue; // sem origem (só cheque): não há lugar a nomear
@@ -3758,8 +3635,8 @@ export async function executarPagamentoDeContas(
 }
 
 /**
- * A data do pagamento (C154). O passado não tem limite; o futuro vai até `JANELA_DA_BAIXA_DIAS` à frente, pela frase
- * de `lerDataDaBaixa`. Quem decide se a origem aceita data futura é o chamador.
+ * C154: passado sem limite; futuro até `JANELA_DA_BAIXA_DIAS` (`lerDataDaBaixa`). O chamador decide se a origem
+ * aceita data futura.
  */
 function lerDataDoPagamento(paidAt: Date): ActionResult<{ futura: boolean }> {
   if (!dataValida(paidAt)) return fail("VALIDATION_ERROR", "Informe uma data de pagamento válida.", 422, "paid_at");
@@ -3802,8 +3679,7 @@ async function pagarDespesas(
 
   const comOrigens = Array.isArray(input.origens);
   const campoDaOrigem = comOrigens ? "origens" : "from";
-  // Com cheque, a origem pode faltar: se os cheques cobrirem tudo não há dinheiro a tirar de lugar nenhum (R3). Se sobrar
-  // dinheiro, o pagamento recusa (422 em `from`) depois de somar os cheques.
+  // R3: com cheque a origem pode faltar; se sobrar dinheiro, a recusa vem depois de somar os cheques.
   const comCheques = Array.isArray(input.check_ids) && input.check_ids.length > 0;
   const semNenhumaOrigem = !temLugar(lerLugar(input.from));
   if (!comOrigens && quantosLugares(lerLugar(input.from)) !== 1 && !(comCheques && semNenhumaOrigem)) return ORIGEM_FALTANDO();
@@ -3846,8 +3722,7 @@ async function pagarDespesas(
     pagoEm = input.paid_at;
   }
   if (dataFutura) {
-    // C154: a data futura só vale quando todo o dinheiro sai de conta bancária. Com várias origens, só conta a que leva valor
-    // (o valor por origem já veio em centavos); com `from` o valor ainda não foi repartido e a origem é a única.
+    // C154: data futura só se todo o dinheiro sai de conta bancária (com `from`, `cent` ainda é zero).
     const comValor = origensLidas.data.filter((o) => temLugar(o) && (!comOrigens || o.cent > 0));
     if (comValor.length === 0 || comValor.some((o) => !o.contaId)) {
       return fail("VALIDATION_ERROR", "Pagamento com data futura sai só de conta bancária.", 422, "paid_at");
@@ -3869,8 +3744,7 @@ async function pagarDespesas(
       const limite = settings?.payment_approval_limit;
       if (limite != null && !daConta) {
         const { totalCent, pagarCent, chequeCent } = await carregarContasDoPagamento(leitor, ator, ids, input.valores, input.check_ids);
-        // Q412: o teto compara o que se QUITA (principal), não só o dinheiro: um desconto grande não esconde a conta grande.
-        // O cheque repassado também quita (e já foi conferido acima: o pedido não guarda cheque que não vale).
+        // Q412: o teto compara também o que se QUITA (principal e cheques): desconto não esconde conta grande.
         const principalCent = pagarCent.reduce((s, v) => s + v, 0) + chequeCent;
         if (Math.max(totalCent, principalCent) > centavos(decToNum(limite) ?? 0)) {
           // O pedido não guarda `paid_at`: a aprovação pagaria hoje, e a data futura se perderia em silêncio.
@@ -3885,8 +3759,8 @@ async function pagarDespesas(
               fail("TOTAL_MISMATCH", "As origens não somam o dinheiro das contas. Confira os valores.", 422, "origens"),
             );
           }
-          // Da gaveta, o turno se resolve agora e o caixa resolvido vai no pedido: na aprovação ele não emperra em ESCOLHA_O_CAIXA.
-          // O saldo continua só conferido na aprovação.
+          // O caixa do turno se resolve agora e vai no pedido, senão a aprovação emperra em ESCOLHA_O_CAIXA.
+          // O saldo só se confere na aprovação.
           const origensDoPedido: OrigemComValor[] = [];
           for (const o of origensLidas.data) {
             let caixa: string | null = null;
@@ -3903,16 +3777,15 @@ async function pagarDespesas(
             });
           }
           const caixaDoPedido = origensDoPedido[0].cash_register_id ?? null;
-          // O que o pedido não guarda em colunas (valor por conta, desconto, encargos, várias origens) vai em `pay_input`:
-          // a aprovação refaz o pagamento com ele. Sem `valores` nem `origens`, fica nulo e a aprovação paga o aberto.
-          // Q586: a gerência vai SEMPRE em `pay_input`, mesmo sozinha. A coluna `establishment_id` guarda a loja dela só para
-          // o recorte por loja, e quem lesse só a coluna pagaria pela gaveta.
+          // O que não cabe em coluna vai em `pay_input`, e a aprovação refaz o pagamento com ele (nulo: paga o aberto).
+          // Q586: a gerência vai SEMPRE em `pay_input`: a coluna `establishment_id` é só o recorte por loja, e quem
+          // lesse só ela pagaria pela gaveta.
           const guardarOrigens = comOrigens || gerenciaId !== null;
           const payInput =
             input.valores !== undefined || guardarOrigens || comCheques
               ? {
                   check_ids: comCheques ? input.check_ids : null,
-                  // Aditivo: o `total` do pedido é só o dinheiro; o valor dos cheques fica aqui para a aprovação mostrar.
+                  // O `total` do pedido é só o dinheiro; este é o dos cheques, para a aprovação mostrar.
                   check_total: comCheques ? chequeCent / 100 : null,
                   valores: Array.isArray(input.valores)
                     ? input.valores.map((v) => ({
@@ -3959,7 +3832,7 @@ async function pagarDespesas(
         }
       }
 
-      // A conta avulsa que nasce paga (`txExistente`) já foi paga: a regra de juros e multa não a alcança.
+      // Conta que nasce paga (`txExistente`) não leva juros nem multa da regra.
       const r = await executarPagamentoDeContas(tx, ator, { ...input, entry_ids: ids, paid_at: pagoEm }, { pagoPor: ator, semEncargosAutomaticos: !!txExistente });
       return { pedidoId: null, pago: r };
     };
@@ -4066,9 +3939,8 @@ async function repeticaoDaChave(
 }
 
 /**
- * A liquidação de pagar já gravada com esta chave (prefixada, `pagar:`), no formato da resposta; nula se não existe.
- * `quitou`: as contas que aquela liquidação deixou pagas por inteiro (a soma das baixas até ela é o valor da conta).
- * `origensGravadas`: as origens dos movimentos, ou, sem movimento (desconto que quita), as da nota da liquidação.
+ * A liquidação já gravada com a chave; nula se não existe. `quitou`: contas que ela deixou pagas por inteiro.
+ * `origensGravadas`: dos movimentos ou, sem eles, da nota (com `amount` zero).
  */
 async function liquidacaoGravada(
   db: TenantPrismaClient,
@@ -4076,7 +3948,7 @@ async function liquidacaoGravada(
 ): Promise<{
   view: Extract<PagamentoDeContasView, { waiting_approval: false }>;
   quitou: Set<string>;
-  /** As contas cuja baixa carrega encargo de regra (C93): juros e multa que o pedido não precisa repetir. */
+  /** C93: baixa com encargo de regra, que o pedido não precisa repetir. */
   comRegra: Set<string>;
   origensGravadas: OrigemGravada[];
   chequesGravados: string[];
@@ -4097,7 +3969,6 @@ async function liquidacaoGravada(
   const baixas = l.payments.filter((p) => centavos(decToNum(p.amount) ?? 0) > 0).sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
   const movimentos = baixas.flatMap((p) => p.cash_movements);
   const mov = movimentos[0];
-  // As origens gravadas: os movimentos agrupados por gaveta, gerência ou conta, na ordem em que foram gravados.
   const porOrigem = new Map<string, OrigemGravada>();
   for (const m of movimentos) {
     const k = chaveDoLugar(lerLugar(m));
@@ -4145,7 +4016,6 @@ async function liquidacaoGravada(
   };
 }
 
-/** Os totais do pagamento (C11): o dinheiro que saiu e o mesmo valor aberto em principal, encargos e desconto. */
 function totaisDosPagos(pagos: PagoView[]) {
   const soma = (f: (p: PagoView) => number) => pagos.reduce((s, p) => s + centavos(f(p)), 0) / 100;
   return {
@@ -4156,9 +4026,7 @@ function totaisDosPagos(pagos: PagoView[]) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Conta avulsa, sem efeito no Resultado da Loja.
-// ---------------------------------------------------------------------------
+// Conta avulsa
 
 export type CriarContaAvulsaInput = {
   establishment_id: string;
@@ -4168,12 +4036,12 @@ export type CriarContaAvulsaInput = {
   status: "pending" | "paid";
   emporio_supplier_id?: string | null;
   emporio_other_name?: string | null;
-  /** Obrigatório: a folha de despesa da conta. */
+  /** Folha de despesa. */
   cost_center_id: string;
   paid_at?: Date | null;
   from?: OrigemDoPagamento;
   cash_register_id?: string | null;
-  /** Q402: conta já paga por conta bancária sem saldo; reenviar com `true` depois de `SALDO_NEGATIVO_CONFIRMAR`. */
+  /** Q402: reenviar com `true` depois de `SALDO_NEGATIVO_CONFIRMAR`. */
   confirmar_saldo_negativo?: boolean;
 };
 
@@ -4190,10 +4058,7 @@ type ContaAvulsaValidada = {
   centroId: string;
 };
 
-/**
- * As validações da conta avulsa, em TypeScript puro e sem permissão (quem chama já conferiu a dele). `db` pode ser o
- * client escopado ou o da transação do chamador (o lançamento direto roda tudo numa transação só).
- */
+/** Sem checar o papel (o chamador confere). `db` pode ser o client escopado ou o da transação do chamador. */
 export async function validarContaAvulsa(
   db: TenantPrismaClient,
   ator: Ator,
@@ -4240,13 +4105,12 @@ export async function validarContaAvulsa(
     if (input.from != null || input.cash_register_id != null) return fail("VALIDATION_ERROR", "A conta pendente não tem origem de pagamento.", 422, "from");
     if (input.paid_at != null) return fail("VALIDATION_ERROR", "A conta pendente não tem data de pagamento.", 422, "paid_at");
   }
-  // C160: a conta a pagar nova diz para quem é. Vem por último, para a recusa mais antiga continuar vindo primeiro; o
-  // lançamento direto de saída herda a regra (o campo dele é `supplier_id`).
+  // C160: fica por último, para as outras recusas virem antes. O lançamento direto de saída herda a regra.
   if (!supplierId && !otherName) return fail("VALIDATION_ERROR", DESTINATARIO_OBRIGATORIO, 422, "emporio_supplier_id");
   return ok({ loja: { id: loja.data.id, name: loja.data.name }, description, supplierId, otherName, centroId });
 }
 
-/** A gravação da conta avulsa (e do pagamento, quando nasce paga) dentro da transação do chamador. */
+/** Grava a conta (e o pagamento, se nasce paga) na transação do chamador; recusa lança `RecusaDespesa`. */
 export async function gravarContaAvulsaNaTx(
   tx: Tx,
   ator: Ator,
@@ -4256,8 +4120,7 @@ export async function gravarContaAvulsaNaTx(
 ): Promise<ContaAvulsaCriadaView> {
   const recusaNaTx = await exigirFolhaAtiva(tx, v.centroId, "despesa", opts);
   if (recusaNaTx) throw new RecusaDespesa(recusaNaTx);
-  // C107: a despesa nasce no mês do vencimento (o Resultado conta despesa por ele). Se já nasce paga, a baixa tem a
-  // guarda própria em `executarPagamentoDeContas`.
+  // C107: a despesa conta no mês do vencimento; a baixa tem guarda própria em `executarPagamentoDeContas`.
   await guardarPeriodo(tx, [{ companyId: await empresaDaLojaNaTx(tx, v.loja.id), data: input.due_date, tipo: "economico", field: "due_date" }]);
   const entry = await createLinkedEntry(tx, {
     entry_type: "expense", category: "Conta avulsa", amount: arred2(input.amount),
@@ -4307,9 +4170,7 @@ export async function criarContaAvulsaAction(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Adiar o vencimento e cancelar a conta (entrega 1 do financeiro)
-// ---------------------------------------------------------------------------
+// Adiar o vencimento e cancelar a conta
 
 export type AdiarVencimentoInput = { entry_id: string; due_date: Date };
 
@@ -4373,9 +4234,8 @@ export async function adiarVencimentoContaAction(
 export type CancelarContaInput = { entry_id: string; reason: string };
 
 /**
- * C169: traz de volta a conta arquivada (`emporio_archived_at` preenchido): volta a `pending`, sem a marca, com a nota
- * "Voltou do arquivo.". A cancelada pelo sistema (venda ou compra cancelada, "Recalcular este mês") não tem a marca e
- * recusa `ENTRY_NOT_ARCHIVED`. Mesma permissão e mesma guarda do período do arquivar.
+ * C169: a arquivada volta a `pending`, com a nota "Voltou do arquivo.". A cancelada pelo sistema não tem a marca
+ * `emporio_archived_at` e recusa.
  */
 export async function desarquivarContaAction(
   db: TenantPrismaClient,
@@ -4392,8 +4252,7 @@ export async function desarquivarContaAction(
   if (!e || (e.establishment_id && !(await lojaVisivel(db, ator, e.establishment_id)))) return NAO_ACHADO("Conta", "entry_id");
   if (e.emporio_direct) return LANCAMENTO_DIRETO();
   if (!e.emporio_archived_at) return NAO_ARQUIVADA();
-  // A compra ou a venda de origem: `acharContaDoEmporio` deixa a conta de uma compra ou venda cancelada de fora, e aqui
-  // a recusa precisa dizer por quê.
+  // Sem `acharContaDoEmporio`: ele deixa de fora a conta de compra cancelada, e a recusa precisa dizer por quê.
   if (!e.emporio_manual && !e.fixed_occurrence) {
     if (e.sale_variable_expense || e.category === CATEGORIA_FRETE) {
       const vendaId = e.sale_variable_expense?.sale_id ?? e.related_id;
@@ -4443,9 +4302,8 @@ export async function desarquivarContaAction(
 }
 
 /**
- * O arquivamento dentro da transação de quem chama (que deve ser serializável): aprovação, máquina vendida, período,
- * encontro e pagamento; depois a conta e o histórico. Não confere papel nem visibilidade (`conta` vem de
- * `acharContaDoEmporio`), e não engole recusa: ela sai como `RecusaDespesa`.
+ * Arquiva na transação do chamador, que deve ser serializável. Não confere papel nem visibilidade (`conta` vem de
+ * `acharContaDoEmporio`); recusa sai como `RecusaDespesa`.
  */
 export async function cancelarContaNaTx(
   tx: Tx,
@@ -4513,10 +4371,8 @@ export async function cancelarContaAction(
 }
 
 /**
- * 4c-2 (C80): os títulos a pagar de fornecedor que o encontro de contas aceita. Contas pendentes do Empório, com
- * fornecedor cadastrado, nas lojas dadas, de origem avulsa, compra ou frete, sem lançamento direto e fora de
- * aprovação. O título entre empresas não tem loja (CHECK `FinancialEntry_entre_empresas`), então o filtro de loja já o
- * deixa de fora: não há filtro de contraparte à parte. Não confere papel: quem chama já conferiu.
+ * C80: títulos a pagar que o encontro de contas aceita. Não confere papel. O título entre empresas não tem loja
+ * (CHECK `FinancialEntry_entre_empresas`), então o filtro de loja já o exclui.
  */
 export async function contasAPagarParaEncontro(
   db: TenantPrismaClient,
@@ -4570,10 +4426,9 @@ export async function contasAPagarParaEncontro(
 export type DefinirTransportadoraInput = { operation_key: string; supplier_id: string | null };
 
 /**
- * 4c-2 (C81): a conta de frete nasce sem fornecedor. Esta action grava a transportadora numa conta de frete pendente,
- * para o frete poder entrar no encontro de contas. A `operation_key` fica no registro `conta.transportadora` do
- * Histórico: a mesma chave com o mesmo fornecedor devolve `replayed` sem regravar, e com outro fornecedor (ou em outra
- * conta) recusa `CONFLICT`. Chave nova com o fornecedor que já está gravado também devolve `replayed`, sem histórico.
+ * C81: grava a transportadora na conta de frete pendente, para ela entrar no encontro de contas. A `operation_key`
+ * vive no Histórico: repetida com o mesmo pedido devolve `replayed`, com outro recusa `CONFLICT`. Fornecedor já
+ * gravado também é `replayed`, sem histórico.
  */
 export async function definirTransportadoraDoFreteAction(
   db: TenantPrismaClient,
@@ -4601,7 +4456,6 @@ export async function definirTransportadoraDoFreteAction(
   }
   try {
     const replayed = await runSerializableTenantTransaction(db, async (tx) => {
-      // A chave mora no Histórico (sem coluna nova): o registro anterior com a mesma chave decide o replay.
       const anterior = await tx.emporioAuditLog.findFirst({
         where: { action: "conta.transportadora", changes: { array_contains: [{ operation_key: chaveDaOperacao }] } },
         select: { target_id: true, changes: true },
@@ -4632,7 +4486,7 @@ export async function definirTransportadoraDoFreteAction(
         target_type: "despesa",
         target_id: conta.id,
         summary: nomeNovo ? `Definiu a transportadora do frete: ${nomeNovo}` : "Tirou a transportadora do frete",
-        // `operation_key` e `supplier_id` ficam na mesma linha da mudança: a tela só lê campo, antes e depois.
+        // O replay lê `operation_key` e `supplier_id` daqui; a tela só lê campo, antes e depois.
         changes: [
           { campo: "Transportadora", antes: conta.emporio_supplier?.name ?? null, depois: nomeNovo, operation_key: chaveDaOperacao, supplier_id: novo },
         ] as unknown as MudancaDoHistorico[],
@@ -4649,9 +4503,8 @@ export async function definirTransportadoraDoFreteAction(
 export type MudarDestinatarioInput = { supplier_id?: string | null; other_name?: string | null };
 
 /**
- * C162: troca para quem é uma conta a pagar que já existe, mesmo paga (conserta as antigas "Sem destinatário"). Vale
- * para a conta avulsa, a de despesa fixa e o lançamento direto de saída. A conta de compra e a de frete têm o
- * fornecedor vindo da própria compra (ou da transportadora), então recusam. Mesma permissão de "Informar transportadora".
+ * C162: troca para quem é a conta, mesmo paga. Só avulsa (inclui o lançamento direto) e despesa fixa: nas outras o
+ * destinatário vem da compra, da transportadora ou da regra.
  */
 export async function mudarDestinatarioAction(
   db: TenantPrismaClient,
