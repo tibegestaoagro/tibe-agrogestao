@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { pagoLiquido } from "@/lib/emporio/baixas";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
 import { listarComprasAction, lerSaldosParaCompraAction } from "@/lib/actions/emporio-compras";
 import { reaisBr } from "@/lib/numero-br";
@@ -94,8 +95,22 @@ export default async function ComprasPage({
         ).map((c) => c.id)
       : [],
   );
+  // Pagamento vivo como no servidor (`temBaixaViva`: soma líquida), numa leitura só para as compras dele.
+  const contasDasMinhas = compras.filter((c) => minhas.has(c.id)).flatMap((c) => c.entries.filter((e) => e.status !== "cancelled"));
+  const baixas =
+    contasDasMinhas.length > 0
+      ? await db.financialPayment.findMany({
+          where: { entry_id: { in: contasDasMinhas.map((e) => e.id) } },
+          select: { entry_id: true, amount: true },
+        })
+      : [];
+  const comPagamento = new Set(
+    contasDasMinhas
+      .filter((e) => e.status === "paid" || Math.round(pagoLiquido(baixas.filter((b) => b.entry_id === e.id)) * 100) > 0)
+      .map((e) => e.id),
+  );
   const podeCancelar = (c: (typeof compras)[number]) =>
-    pode(papel, "gestor_da_loja", c.establishment_id) || (minhas.has(c.id) && c.entries.every((e) => e.status !== "paid"));
+    pode(papel, "gestor_da_loja", c.establishment_id) || (minhas.has(c.id) && !c.entries.some((e) => comPagamento.has(e.id)));
 
   function hrefDe(n: number): string {
     const p = new URLSearchParams();

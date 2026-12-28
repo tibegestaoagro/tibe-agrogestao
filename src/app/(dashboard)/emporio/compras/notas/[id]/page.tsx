@@ -6,6 +6,7 @@ import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { lerNotaAction } from "@/lib/actions/emporio-notas";
 import { lerFreteJaLancadoAction } from "@/lib/actions/emporio-notas-cte";
+import { algumaContaPaga } from "@/lib/actions/emporio-compras";
 import { ensureProductCategories, listProductCategories } from "@/lib/actions/products";
 import { getBillingAccess } from "@/lib/billing-access";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
@@ -136,11 +137,21 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
   const contaViva = lancamento?.entries.some((e) => e.status !== "cancelled");
   // Q612: o Fiscal só corrige o que ele lançou e que não tem pagamento; os outros, como antes.
   const daEntrada = pode(papel, "entrada_fiscal");
+  const lancouOutro = daEntrada && !!lancamento && lancamento.launched_by.id !== user.id;
+  // Como no servidor: pagamento vivo (parcial também) nas contas da nota e da compra dela.
+  let temPagamento = false;
+  if (daEntrada && lancamento && !lancouOutro) {
+    const daCompra = lancamento.purchase
+      ? await db.financialEntry.findMany({ where: { related_module: "emporio", related_id: lancamento.purchase.id }, select: { id: true } })
+      : [];
+    const ids = [...lancamento.entries, ...daCompra].map((c) => c.id);
+    temPagamento = await algumaContaPaga(db as unknown as Parameters<typeof algumaContaPaga>[0], ids);
+  }
   const podeCorrigir =
     !!lancamento &&
     !lancamento.can_reopen &&
     (daEntrada
-      ? lancamento.launched_by.id === user.id && lancamento.entries.every((e) => e.status !== "paid")
+      ? !lancouOutro && !temPagamento
       : (!compraViva || pode(papel, "gestor_da_loja", lancamento.establishment.id)) &&
         (!contaViva || pode(papel, "dinheiro")));
   const cte = n.document_kind === "cte";
@@ -185,7 +196,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
               />
             )}
             {n.status === "pendente" && <DescartarNotaForm notaId={n.id} />}
-            {n.status === "lancada" && n.launch?.can_reopen && <VoltarNotaBotao notaId={n.id} />}
+            {n.status === "lancada" && n.launch?.can_reopen && !lancouOutro && <VoltarNotaBotao notaId={n.id} />}
             {n.status === "descartada" && <VoltarNotaBotao notaId={n.id} />}
             {podeCorrigir && <CorrigirLancamentoForm notaId={n.id} />}
           </div>
