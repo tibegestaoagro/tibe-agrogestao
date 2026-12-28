@@ -125,11 +125,48 @@ async function secao4() {
   check("cada entrada é libera ou recusa", Object.values(matriz).every((v) => v === "libera" || v === "recusa"));
 }
 
+/** `lojaOk` abre a rota ao só da loja, e o Fiscal é um deles: fora de `/emporio` cada método pede veredito. */
+async function secao4b() {
+  console.log("\n4b. As rotas da loja fora do Empório");
+  const base = join(process.cwd(), "src/app/api/v1");
+  const noDisco: string[] = [];
+  const semMetodo: string[] = [];
+  const andar = (dir: string, rel: string[]) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.isDirectory()) {
+        if (rel.length > 0 || e.name !== "emporio") andar(join(dir, e.name), [...rel, e.name]);
+        continue;
+      }
+      if (e.name !== "route.ts") continue;
+      const fonte = readFileSync(join(dir, e.name), "utf8");
+      const total = fonte.match(/lojaOk:\s*true/g)?.length ?? 0;
+      let achadas = 0;
+      for (const bloco of fonte.split(/^(?=(?:export\s+)?async function )/m)) {
+        const metodo = /^(?:export\s+)?async function (GET|POST|PUT|PATCH|DELETE)(?:Handler)?\b/.exec(bloco)?.[1];
+        const n = bloco.match(/lojaOk:\s*true/g)?.length ?? 0;
+        if (metodo && n > 0) {
+          noDisco.push(`${metodo} ${rel.join("/")}`);
+          achadas += n;
+        }
+      }
+      if (achadas !== total) semMetodo.push(rel.join("/"));
+    }
+  };
+  andar(base, []);
+  const matriz = ((await import("./_fiscal-matriz")) as Dado).ROTAS_DA_LOJA_FORA_DO_EMPORIO ?? {};
+  const falta = noDisco.filter((k) => !(k in matriz));
+  const sobra = Object.keys(matriz).filter((k) => !noDisco.includes(k));
+  check(`todo método com lojaOk tem veredito (${noDisco.length} no disco)`, falta.length === 0, `faltam: ${j(falta)}`);
+  check("a lista não tem método que não existe", sobra.length === 0, `sobram: ${j(sobra)}`);
+  check("todo lojaOk está dentro de um handler reconhecido", semMetodo.length === 0, j(semMetodo));
+}
+
 async function main() {
   secao1();
   secao2();
   secao3();
   await secao4();
+  await secao4b();
   await secoesComBanco();
   console.log(falhas === 0 ? "\n✅ M275: tudo certo" : `\n❌ M275: ${falhas} falha(s)`);
   process.exit(falhas === 0 ? 0 : 1);

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { apiOk, apiError, apiErroDeZod } from "@/lib/api";
 import { guard, readJson } from "@/lib/api-guard";
-import { listContacts, createContact, CONTACT_TYPES } from "@/lib/actions/contacts";
+import { listContactsParaAtor, createContact, CONTACT_TYPES } from "@/lib/actions/contacts";
 import { withApi } from "@/lib/route";
 
 /**
@@ -60,12 +60,13 @@ async function GETHandler(request: Request) {
   const busca = params.get("q")?.trim();
   const tipo = params.get("type");
 
-  const contatos = await listContacts(g.db, {
+  const res = await listContactsParaAtor(g.db, g.user, {
     busca,
     type: tipo && (TIPOS as readonly string[]).includes(tipo) ? (tipo as (typeof TIPOS)[number]) : null,
   });
+  if (!res.ok) return apiError(res.code, res.message, res.status, res.field);
 
-  return apiOk(contatos, { total: contatos.length });
+  return apiOk(res.data, { total: res.data.length });
 }
 
 async function POSTHandler(request: Request) {
@@ -81,7 +82,7 @@ async function POSTHandler(request: Request) {
   }
   const d = parsed.data;
 
-  const resultado = await createContact(g.db, d);
+  const resultado = await createContact(g.db, d, g.user);
   if (!resultado.ok) return apiError(resultado.code, resultado.message, resultado.status, resultado.field);
 
   return apiOk(resultado.data, {}, { status: 201 });

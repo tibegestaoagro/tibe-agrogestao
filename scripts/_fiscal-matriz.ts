@@ -1,4 +1,22 @@
 /**
+ * As rotas de `/api/v1` fora de `/emporio` abertas ao só da loja (`lojaOk: true`), por método.
+ * Escrita à mão: rota ou método novo entra aqui, senão `m275` reprova.
+ */
+export const ROTAS_DA_LOJA_FORA_DO_EMPORIO: Record<string, "libera" | "recusa"> = {
+  "GET cep/[cep]": "libera",
+  "GET contacts": "recusa",
+  "POST contacts": "recusa",
+  "GET contacts/[id]": "recusa",
+  "PATCH contacts/[id]": "recusa",
+  "PATCH contacts/[id]/archive": "recusa",
+  "GET meu-dia": "libera", // responde sem número de dinheiro
+  "GET notifications/public-key": "libera",
+  "GET notifications/subscribe": "libera",
+  "POST notifications/subscribe": "libera",
+  "DELETE notifications/subscribe": "libera",
+};
+
+/**
  * O que o Fiscal recebe em cada rota GET de `/api/v1/emporio` (Q614); a chave é o caminho da pasta.
  * Escrita à mão: rota nova entra aqui, senão `m275` reprova.
  */

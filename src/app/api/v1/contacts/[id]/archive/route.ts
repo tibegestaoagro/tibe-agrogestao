@@ -36,7 +36,7 @@ async function PATCHHandler(request: Request, props: { params: Promise<{ id: str
   const parsed = schema.safeParse(body.json);
   if (!parsed.success) return apiErroDeZod(parsed.error);
 
-  const res = await setContactArchived(g.db, id, parsed.data.archived);
+  const res = await setContactArchived(g.db, id, parsed.data.archived, g.user);
   if (!res.ok) return apiError(res.code, res.message, res.status, res.field);
 
   return apiOk(res.data);

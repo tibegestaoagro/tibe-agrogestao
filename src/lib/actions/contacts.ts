@@ -182,6 +182,23 @@ export function paraBanco(dados: CadastroDoContato): Record<string, unknown> {
   };
 }
 
+/**
+ * A lista, o cadastro, a edição e o arquivo são fechados ao Fiscal (Q607, Q614).
+ * Sem ator passam: páginas (fechadas pelo layout) e WhatsApp, onde quem é só da loja não entra.
+ */
+async function recusaDosContatos(db: TenantPrismaClient, ator?: AtorPapel) {
+  return ator ? recusarFiscal(db, ator, "os contatos") : null;
+}
+
+/** A lista pela API, que confere quem pede. */
+export async function listContactsParaAtor(
+  db: TenantPrismaClient,
+  ator: AtorPapel,
+  filtro: Parameters<typeof listContacts>[1] = {},
+): Promise<ActionResult<ContactView[]>> {
+  return (await recusaDosContatos(db, ator)) ?? ok(await listContacts(db, filtro));
+}
+
 export async function listContacts(
   db: TenantPrismaClient,
   filtro: { busca?: string | null; type?: ContactType | null } = {},
@@ -222,7 +239,10 @@ export type ContactDetailView = ContactView & {
 export async function createContact(
   db: TenantPrismaClient,
   input: ContactInput,
+  ator?: AtorPapel,
 ): Promise<ActionResult<ContactView>> {
+  const recusa = await recusaDosContatos(db, ator);
+  if (recusa) return recusa;
   if (!(input.name ?? "").trim()) return fail("VALIDATION_ERROR", "Informe o nome do contato.", 422, "name");
 
   const conf = conferirCadastro(input);
@@ -271,7 +291,10 @@ export async function updateContact(
   db: TenantPrismaClient,
   id: string,
   input: ContactInput,
+  ator?: AtorPapel,
 ): Promise<ActionResult<ContactView>> {
+  const recusa = await recusaDosContatos(db, ator);
+  if (recusa) return recusa;
   const nome = (input.name ?? "").trim();
   if (!nome) return fail("VALIDATION_ERROR", "Informe o nome do contato.", 422, "name");
 
@@ -328,7 +351,10 @@ export async function setContactArchived(
   db: TenantPrismaClient,
   id: string,
   arquivado: boolean,
+  ator?: AtorPapel,
 ): Promise<ActionResult<ContactView>> {
+  const recusa = await recusaDosContatos(db, ator);
+  if (recusa) return recusa;
   const atual = await db.contact.findUnique({ where: { id } });
   if (!atual) return fail("NOT_FOUND", "Contato não encontrado.", 404);
   if (atual.system_key) return fail("VALIDATION_ERROR", RECUSA_CONSUMIDOR_FINAL, 422);

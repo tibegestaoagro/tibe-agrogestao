@@ -571,6 +571,37 @@ async function main() {
       const Contatos = await import("@/lib/actions/contacts");
       check("o Vendedor segue vendo a ficha", passou(await Contatos.getContactDetail(db, contato.id, vendedor)));
       check("o Caixa e o Dono também", passou(await Contatos.getContactDetail(db, contato.id, owner)));
+
+      const rotaLista = await import("@/app/api/v1/contacts/route");
+      const rotaArquivo = await import("@/app/api/v1/contacts/[id]/archive/route");
+      const retrato = async () =>
+        JSON.stringify(await P.contact.findMany({ where: { tenant_id: A.tenantId }, orderBy: { id: "asc" } }));
+      const quatro = async (quem: string, id: string) => {
+        const chamar = async (fn: () => Promise<Response>) => {
+          const res = await withBearer(quem, fn);
+          return { status: res.status, corpo: (await res.json()) as Dado };
+        };
+        const p = { params: Promise.resolve({ id }) };
+        return [
+          ["GET /contacts", await chamar(() => rotaLista.GET(json("GET")))],
+          ["POST /contacts", await chamar(() => rotaLista.POST(json("POST", { name: "Novo M279" })))],
+          ["PATCH /contacts/:id", await chamar(() => rotaContato.PATCH(json("PATCH", { name: "Trocado M279" }), p))],
+          ["PATCH /contacts/:id/archive", await chamar(() => rotaArquivo.PATCH(json("PATCH", { archived: true }), p))],
+        ] as [string, Dado][];
+      };
+
+      const antes = await retrato();
+      for (const [nome, r] of await quatro(tok, contato.id)) {
+        check(`${nome}: 403 ao Fiscal`, r.status === 403 && r.corpo.error?.message === "O acesso fiscal não inclui os contatos.", r);
+      }
+      for (const [nome, r] of (await quatro(tok, "nao-existe")).slice(2)) check(`${nome}: 403 antes de buscar`, r.status === 403, r);
+      check("nenhum contato mudou", (await retrato()) === antes);
+
+      await P.user.update({ where: { id: vendedor.id }, data: { password_hash: await bcrypt.hash("Senha-m279-teste", 4) } });
+      const { email: emailVend } = await P.user.findUnique({ where: { id: vendedor.id } });
+      const tokVend = String(((await (await rotaTok.POST(json("POST", { email: emailVend, password: "Senha-m279-teste" }))).json()) as Dado)?.data?.access_token ?? "");
+      const doVendedor = await quatro(tokVend, contato.id);
+      for (const [i, [nome, r]] of doVendedor.entries()) check(`${nome}: o Vendedor como antes`, r.status === (i === 1 ? 201 : 200), r);
     });
 
     await rodar("8. voltar a nota lançada por outra pessoa", async () => {

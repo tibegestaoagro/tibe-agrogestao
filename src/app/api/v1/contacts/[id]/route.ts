@@ -83,7 +83,7 @@ async function PATCHHandler(request: Request, props: Props) {
     phone: phone ?? null,
     city: city ?? null,
     notes: notes ?? null,
-  });
+  }, g.user);
   if (!res.ok) return apiError(res.code, res.message, res.status, res.field);
   return apiOk(res.data);
 }
