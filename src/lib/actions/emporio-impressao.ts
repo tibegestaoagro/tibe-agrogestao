@@ -3,7 +3,7 @@ import { ok, type ActionResult } from "@/lib/actions/types";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { lerVendaAction } from "@/lib/actions/emporio-vendas";
 import { lerEstabelecimentoAction } from "@/lib/actions/emporio-catalogo";
-import { lerConfiguracoesAction, type EmporioSettingsView } from "@/lib/actions/emporio-configuracoes";
+import { configuracoesDoDocumento, type EmporioSettingsView } from "@/lib/actions/emporio-configuracoes";
 import { lerOrcamentoAction } from "@/lib/actions/emporio-orcamentos";
 import type { OrigemDaVenda } from "@/lib/emporio/frete";
 import { CONSUMIDOR_FINAL, formatarCep, formatarDocumento } from "@/lib/contatos/cadastro";
@@ -129,7 +129,7 @@ async function lerLojaEClienteDoPapel(
 > {
   const loja = await lerEstabelecimentoAction(db, ator, establishmentId);
   if (!loja.ok) return loja;
-  const cfg = await lerConfiguracoesAction(db, ator);
+  const cfg = await configuracoesDoDocumento(db, ator);
   if (!cfg.ok) return cfg;
   const l = loja.data;
 

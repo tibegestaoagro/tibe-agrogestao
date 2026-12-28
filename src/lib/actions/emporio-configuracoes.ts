@@ -1,7 +1,7 @@
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { isoOrNull } from "@/lib/serialize";
-import { exigir, papelDoEmporio, type AtorPapel } from "@/lib/emporio/papel";
+import { exigir, papelDoEmporio, type AtorPapel, recusarFiscal } from "@/lib/emporio/papel";
 import { dinheiro, diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { decToNum } from "@/lib/serialize";
 import { LIMITE_MAXIMO_DE_FIADO, MENSAGEM_DE_COBRANCA_PADRAO } from "@/lib/emporio/fiado";
@@ -182,7 +182,8 @@ const SELECAO = {
   label_roll_gap_x: true,
 } as const;
 
-export async function lerConfiguracoesAction(
+/** Sem a recusa do Fiscal (Q613): para a folha impressa que ele abre; a leitura pedida por ele é a Action. */
+export async function configuracoesDoDocumento(
   db: TenantPrismaClient,
   ator: Ator,
 ): Promise<ActionResult<EmporioSettingsView>> {
@@ -190,6 +191,15 @@ export async function lerConfiguracoesAction(
   if (!c.papel) return fail("FORBIDDEN", "Você não tem permissão para isso.", 403);
   const l = await db.emporioSettings.findFirst({ select: SELECAO });
   return ok(viewConfiguracoes(l));
+}
+
+export async function lerConfiguracoesAction(
+  db: TenantPrismaClient,
+  ator: Ator,
+): Promise<ActionResult<EmporioSettingsView>> {
+  const semFiscal = await recusarFiscal(db, ator, "as configurações");
+  if (semFiscal) return semFiscal;
+  return configuracoesDoDocumento(db, ator);
 }
 
 export async function salvarConfiguracoesAction(

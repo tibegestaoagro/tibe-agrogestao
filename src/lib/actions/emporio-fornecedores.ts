@@ -5,7 +5,7 @@ import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { lerTermo, ondeBuscaFornecedor, paginaValida, type ResultadoDaBusca } from "@/lib/emporio/busca-de-cadastro";
 import { conferirCadastro, type CadastroDoContato } from "@/lib/contatos/cadastro";
 import { recusaDocumentoRepetido } from "@/lib/emporio/cliente-cadastro";
-import { exigir } from "@/lib/emporio/papel";
+import { exigir, exigirUma } from "@/lib/emporio/papel";
 import { diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 
 /**
@@ -118,7 +118,7 @@ export async function cadastrarFornecedorAction(
   ator: Ator,
   input: FornecedorInput,
 ): Promise<ActionResult<FornecedorView>> {
-  const neg = await exigir(db, ator, "chave:lancar_compra", "cadastrar um fornecedor");
+  const neg = await exigirUma(db, ator, ["chave:lancar_compra", "entrada_fiscal"], "cadastrar um fornecedor");
   if (neg) return neg;
 
   if (input.kind === "propriedade") return cadastrarDePropriedade(db, ator, input);
@@ -213,7 +213,7 @@ export async function editarFornecedorAction(
   id: string,
   input: Partial<FornecedorInput>,
 ): Promise<ActionResult<FornecedorView>> {
-  const neg = await exigir(db, ator, "chave:lancar_compra", "editar um fornecedor");
+  const neg = await exigirUma(db, ator, ["chave:lancar_compra", "entrada_fiscal"], "editar um fornecedor");
   if (neg) return neg;
 
   const atual = await db.emporioSupplier.findFirst({ where: { id } });

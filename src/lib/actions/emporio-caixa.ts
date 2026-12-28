@@ -2,7 +2,7 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir, exigirUma, papelDoEmporio, pode, recusaDe } from "@/lib/emporio/papel";
+import { exigir, exigirUma, papelDoEmporio, pode, recusaDe, recusarFiscal } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { resolverTurno } from "@/lib/emporio/turno";
@@ -272,6 +272,8 @@ export async function listarFiadoAction(
   ator: Ator,
   opts: { establishment_id?: string; customer_id?: string; lojas?: Set<string> | null } = {},
 ): Promise<ActionResult<FiadoClienteView[]>> {
+  const semFiscal = await recusarFiscal(db, ator, "o fiado");
+  if (semFiscal) return semFiscal;
   const visiveis = await lojasDoAtor(db, ator);
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
@@ -2487,6 +2489,8 @@ export async function lerCaixaAction(
     company_id?: string;
   } = {},
 ): Promise<ActionResult<CaixaView>> {
+  const semFiscal = await recusarFiscal(db, ator, "o caixa");
+  if (semFiscal) return semFiscal;
   const modoPaginado = opts.mov_page !== undefined || opts.mov_per_page !== undefined;
   const pg = lerPagina(
     { page: opts.mov_page, per_page: opts.mov_per_page, order: opts.mov_order, limit: modoPaginado ? undefined : (opts.limit && opts.limit > 0 ? opts.limit : 100) },
@@ -2991,6 +2995,8 @@ export async function listarChequesAction(
   ator: Ator,
   opts: { establishment_id?: string; customer_id?: string; status?: string; lojas?: Set<string> | null } = {},
 ): Promise<ActionResult<ChequeView[]>> {
+  const semFiscal = await recusarFiscal(db, ator, "os cheques");
+  if (semFiscal) return semFiscal;
   const visiveis = cruzarLojas(await lojasDoAtor(db, ator), opts.lojas ?? null);
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
@@ -3644,6 +3650,8 @@ export async function listarBoletosAction(
   ator: Ator,
   opts: { establishment_id?: string; customer_id?: string; status?: string; company_id?: string; lojas?: Set<string> | null } = {},
 ): Promise<ActionResult<BoletoView[]>> {
+  const semFiscal = await recusarFiscal(db, ator, "os boletos");
+  if (semFiscal) return semFiscal;
   const rec = await recorteDaEmpresa(db, opts.company_id);
   if (!rec.ok) return rec;
   const visiveis = cruzarLojas(cruzarLojas(await lojasDoAtor(db, ator), rec.data ? rec.data.lojas : null), opts.lojas ?? null);
@@ -4803,6 +4811,8 @@ export async function listarConferenciasAction(
   ator: Ator,
   opts: { establishment_id?: string; limit?: number; page?: number; per_page?: number; order?: "asc" | "desc" } = {},
 ): Promise<ActionResult<{ linhas: ConferenciaView[]; total: number; page: number; per_page: number }>> {
+  const semFiscal = await recusarFiscal(db, ator, "as conferências do caixa");
+  if (semFiscal) return semFiscal;
   const pg = lerPagina(opts, "conferências");
   if (!pg.ok) return pg;
   const visiveis = await lojasDoAtor(db, ator);

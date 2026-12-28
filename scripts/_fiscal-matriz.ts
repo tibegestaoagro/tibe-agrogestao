@@ -112,7 +112,7 @@ export const ROTAS_GET_DO_FISCAL: Record<string, "libera" | "recusa"> = {
   "settings/cost-scope": "recusa",
   "settings/harvests": "recusa",
   "settings/holidays": "recusa",
-  "settings/logo": "recusa",
+  "settings/logo": "libera", // a imagem do cabeçalho dos papéis que ele imprime
   "settings/tax-regimes": "recusa",
   "stock": "libera",
   "stock/consolidated": "libera",

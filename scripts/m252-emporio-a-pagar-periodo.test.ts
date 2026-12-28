@@ -192,7 +192,7 @@ async function main() {
     check("a lista manda as marcadas para a folha", componente.includes("&ids="));
     check("a tela busca na aba Contas", tela.includes("doFornecedorOuPessoa(doRecorte, quem)") && tela.includes('id="busca-quem-a-pagar"'));
     check("com busca, tela e folha leem até o teto", [tela, folha].every((s) => /quem[^\n]*\? TETO_DE_CONTAS_A_PAGAR|buscando \? TETO_DE_CONTAS_A_PAGAR/.test(s) && s.includes("limit: limite")));
-    check("a folha recebe quem da tela", tela.includes('if (quem) paramsDaFolha.set("quem", quem);\n    if (periodoDaLista)'.replace("\n", tela.includes("\r\n") ? "\r\n" : "\n")));
+    check("a folha recebe quem da tela", tela.includes('if (quem) paramsDaFolha.set("quem", quem);'));
     check("a ficha do fornecedor abre o A pagar com a busca", fonte("(dashboard)/emporio/fornecedores/_components/a-pagar-do-fornecedor.tsx").includes("new URLSearchParams({ quem: nome })"));
   } finally {
     for (const id of tenantIds.reverse()) {

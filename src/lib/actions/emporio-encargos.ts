@@ -1,7 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { fail, ok, type ActionResult } from "@/lib/actions/types";
-import { exigir, papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { exigir, papelDoEmporio, pode, recusarFiscal } from "@/lib/emporio/papel";
 import { decToNum } from "@/lib/serialize";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { entradasAbertas } from "@/lib/actions/emporio-caixa";
@@ -457,6 +457,8 @@ export async function lerPreviaDeEncargosAction(
   ator: Ator,
   input: { entry_ids: string[]; date: string },
 ): Promise<ActionResult<{ charges: PreviaDeEncargo[] }>> {
+  const semFiscal = await recusarFiscal(db, ator, "os juros e a multa");
+  if (semFiscal) return semFiscal;
   if (!Array.isArray(input?.entry_ids) || input.entry_ids.some((x) => typeof x !== "string")) {
     return fail("VALIDATION_ERROR", "Informe os títulos.", 422, "entry_ids");
   }

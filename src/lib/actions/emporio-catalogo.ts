@@ -3,7 +3,7 @@ import { delegates } from "@/lib/prisma-delegates";
 import { NAO_E_MAQUINA, recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { alcanceDeLeitura, exigir, lojasDoPapel, papelDoEmporio, pode, recusaDe, recusarCaixa } from "@/lib/emporio/papel";
+import { alcanceDeLeitura, exigir, lojasDoPapel, papelDoEmporio, pode, recusaDe, recusarCaixa, exigirUma } from "@/lib/emporio/papel";
 import { precoSugerido, percentualEfetivo } from "@/lib/emporio/preco";
 import { camposDeCusto, lerCustosDasLojas, chaveLojaProduto, SEM_MOVIMENTO, type CamposDeCusto } from "@/lib/emporio/custos-da-loja";
 import { findUnit } from "@/lib/stock/units";
@@ -1079,7 +1079,7 @@ export async function criarProdutoEmporioAction(
   ator: Ator,
   input: CriarProdutoEmporioInput,
 ): Promise<ActionResult<EmporioProductDetail>> {
-  const neg = await exigir(db, ator, "chave:cadastrar_produto", "cadastrar produto");
+  const neg = await exigirUma(db, ator, ["chave:cadastrar_produto", "entrada_fiscal"], "cadastrar produto");
   if (neg) return neg;
   const plano = await planejarProdutoEmporio(db, ator, input);
   if (!plano.ok) return plano;
@@ -1284,7 +1284,7 @@ export async function editarProdutoEmporioAction(
   id: string,
   input: EditarProdutoEmporioInput,
 ): Promise<ActionResult<EmporioProductDetail>> {
-  const neg = await exigir(db, ator, "chave:cadastrar_produto", "editar produto");
+  const neg = await exigirUma(db, ator, ["chave:cadastrar_produto", "entrada_fiscal"], "editar produto");
   if (neg) return neg;
   if (input.expense_pct !== undefined || input.profit_pct !== undefined) {
     const negConta = await exigir(db, ator, "conta", "mudar os percentuais do produto");
@@ -1514,7 +1514,7 @@ export async function gerarCodigoDeBarrasAction(
   db: TenantPrismaClient,
   ator: Ator,
 ): Promise<ActionResult<{ barcode: string }>> {
-  const neg = await exigir(db, ator, "chave:cadastrar_produto", "gerar código de barras");
+  const neg = await exigirUma(db, ator, ["chave:cadastrar_produto", "entrada_fiscal"], "gerar código de barras");
   if (neg) return neg;
   const codigo = await runSerializableTenantTransaction(db, async (tx) => {
     for (let tentativa = 0; tentativa < 100; tentativa++) {
@@ -1593,7 +1593,7 @@ export async function criarApresentacaoAction(
   emporio_product_id: string,
   input: ApresentacaoInput,
 ): Promise<ActionResult<PresentationView>> {
-  const neg = await exigir(db, ator, "chave:cadastrar_produto", "cadastrar apresentação");
+  const neg = await exigirUma(db, ator, ["chave:cadastrar_produto", "entrada_fiscal"], "cadastrar apresentação");
   if (neg) return neg;
   const p = await db.emporioProduct.findFirst({ where: { id: emporio_product_id } });
   if (!p) return NAO_ACHADO("Produto");
@@ -1684,7 +1684,7 @@ export async function editarApresentacaoAction(
   id: string,
   input: ApresentacaoInput,
 ): Promise<ActionResult<PresentationView>> {
-  const neg = await exigir(db, ator, "chave:cadastrar_produto", "editar apresentação");
+  const neg = await exigirUma(db, ator, ["chave:cadastrar_produto", "entrada_fiscal"], "editar apresentação");
   if (neg) return neg;
   const atual = await db.productPresentation.findFirst({ where: { id }, include: { emporio_product: true } });
   if (!atual) return NAO_ACHADO("Apresentação");

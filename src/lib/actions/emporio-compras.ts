@@ -4,7 +4,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { dinheiro, itens as frasItens, registrarNoHistorico } from "@/lib/emporio/historico";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir, exigirUma, recusarCaixa } from "@/lib/emporio/papel";
+import { exigir, exigirUma, recusarCaixa, recusarPagamentoDoFiscal, papelDoEmporio } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, isSerializableConflict, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { lacradoEfetivo, lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
@@ -391,7 +391,7 @@ export async function criarCompraAction(
   ator: Ator,
   input: CompraInput,
 ): Promise<ActionResult<CompraView & { replayed: boolean }>> {
-  const neg = await exigir(db, ator, "chave:lancar_compra", "lançar compra");
+  const neg = await exigirUma(db, ator, ["chave:lancar_compra", "entrada_fiscal"], "lançar compra");
   if (neg) return neg;
 
   const chave = String(input?.operation_key ?? "").trim();
@@ -594,6 +594,8 @@ export async function planejarCompra(
   // A parte paga na hora (à vista ou entrada) sai da gaveta da loja OU de uma conta: dinheiro não aparece (Q215).
   let lugar: PlanoDeCompra["lugar"] = null;
   if (!semPagamento && lancamentos.some((l) => l.paid)) {
+    const semPagar = await recusarPagamentoDoFiscal(db, ator, "a_prazo", "payment");
+    if (semPagar) return semPagar;
     const pf = input.payment?.paid_from;
     const gavetaId = typeof pf?.establishment_id === "string" && pf.establishment_id.trim() ? pf.establishment_id.trim() : null;
     const contaId = typeof pf?.bank_account_id === "string" && pf.bank_account_id.trim() ? pf.bank_account_id.trim() : null;
@@ -873,7 +875,7 @@ export async function receberCompraAction(
 ): Promise<ActionResult<CompraView>> {
   const foraDoCaixa = await recusarCaixa(db, ator, "receber compra");
   if (foraDoCaixa) return foraDoCaixa;
-  const neg = await exigir(db, ator, "vendedor_da_loja", "receber compra");
+  const neg = await exigirUma(db, ator, ["vendedor_da_loja", "entrada_fiscal"], "receber compra");
   if (neg) return neg;
   semEfeitoNoPeriodo("receber a compra só entra a mercadoria no estoque: nenhum dinheiro se move");
   const compra = await compraVisivel(db, ator, id);
@@ -1005,17 +1007,35 @@ async function contasVivasDaCompra(tx: TenantTransactionClient, id: string): Pro
   return contas.map((c) => c.id);
 }
 
+/** Q612: alguma das contas tem pagamento vivo. */
+export async function algumaContaPaga(tx: TenantTransactionClient, ids: string[]): Promise<boolean> {
+  const contas = await tx.financialEntry.findMany({ where: { id: { in: ids }, status: { not: "cancelled" } }, select: { id: true, status: true } });
+  for (const c of contas) {
+    if (c.status === "paid" || (await temBaixaViva(tx as unknown as Parameters<typeof temBaixaViva>[0], c.id))) return true;
+  }
+  return false;
+}
+
+/** Q612: o Fiscal só cancela a compra que lançou, sem pagamento vivo. Nulo = pode. */
+async function recusaDoFiscalNoCancelamento(tx: TenantTransactionClient, ator: Ator, compra: { id: string; created_by_user_id: string | null }) {
+  if (compra.created_by_user_id === ator.id && !(await algumaContaPaga(tx, await contasVivasDaCompra(tx, compra.id)))) return null;
+  return fail("FORBIDDEN", "Você só cancela a compra que lançou e que ainda não tem pagamento.", 403);
+}
+
 /** Q557: o dinheiro que volta se a compra for cancelada agora. */
 export async function lerPreviaDoCancelamentoAction(
   db: TenantPrismaClient,
   ator: Ator,
   id: string,
 ): Promise<ActionResult<PreviaDoDesfazer>> {
-  const neg = await exigir(db, ator, "gestor_da_loja", "cancelar uma compra");
+  const doFiscal = (await papelDoEmporio(db, ator)).papel === "fiscal";
+  const neg = doFiscal ? null : await exigir(db, ator, "gestor_da_loja", "cancelar uma compra");
   if (neg) return neg;
   const compra = await compraVisivel(db, ator, id);
   if (!compra) return NAO_ACHADO("Compra");
   const leitor = db as unknown as TenantTransactionClient;
+  const alheia = doFiscal ? await recusaDoFiscalNoCancelamento(leitor, ator, compra) : null;
+  if (alheia) return alheia;
   return ok(previaDasVoltas(await baixasDoLancamento(leitor, await contasVivasDaCompra(leitor, compra.id))));
 }
 
@@ -1026,7 +1046,8 @@ export async function cancelarCompraAction(
   id: string,
   input: { reason: string; refund_total?: number },
 ): Promise<ActionResult<CompraView>> {
-  const neg = await exigir(db, ator, "gestor_da_loja", "cancelar uma compra");
+  const doFiscal = (await papelDoEmporio(db, ator)).papel === "fiscal";
+  const neg = doFiscal ? null : await exigir(db, ator, "gestor_da_loja", "cancelar uma compra");
   if (neg) return neg;
   semEfeitoNoPeriodo("o dinheiro que volta passa pela guarda dentro do estorno, e o Resultado não lê a compra (o custo é o congelado na venda), então o econômico não muda");
   const compra = await compraVisivel(db, ator, id);
@@ -1041,6 +1062,9 @@ export async function cancelarCompraAction(
       // Quem cancelou no meio do caminho já devolveu o dinheiro: a resposta certa é "já cancelada", não o total mudado.
       const agora = await tx.emporioPurchase.findFirst({ where: { id: compra.id }, select: { canceled_at: true } });
       if (agora?.canceled_at) throw new AbortarCompra(fail("ALREADY_CANCELED", "Essa compra já foi cancelada.", 409));
+      // Antes do estorno: o pagamento que o Financeiro fez não volta pela mão do Fiscal.
+      const alheia = doFiscal ? await recusaDoFiscalNoCancelamento(tx, ator, compra) : null;
+      if (alheia) throw new AbortarCompra(alheia);
       const contas = await contasVivasDaCompra(tx, compra.id);
       const baixas = await baixasDoLancamento(tx, contas);
       const recusa = await recusaDoDesfazer(tx, contas, baixas, input.refund_total);

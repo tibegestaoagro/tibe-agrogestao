@@ -2,7 +2,7 @@ import type { EmporioTaxRegimeKind } from "@/generated/prisma/client";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
-import { exigir, papelDoEmporio, type AtorPapel } from "@/lib/emporio/papel";
+import { exigir, papelDoEmporio, type AtorPapel, recusarFiscal } from "@/lib/emporio/papel";
 import { diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { primeiroDia, type MesCivil } from "@/lib/emporio/mes";
 
@@ -42,7 +42,8 @@ const recusa = (campo: string, mensagem: string) => fail("VALIDATION_ERROR", men
 
 async function exigirLeitura(db: TenantPrismaClient, ator: Ator) {
   const c = await papelDoEmporio(db, ator);
-  return c.papel ? null : fail("FORBIDDEN", "Você não tem permissão para isso.", 403);
+  if (!c.papel) return fail("FORBIDDEN", "Você não tem permissão para isso.", 403);
+  return recusarFiscal(db, ator, "as configurações");
 }
 
 const exigirEscrita = (db: TenantPrismaClient, ator: Ator, oQue: string) => exigir(db, ator, "acordo", oQue);

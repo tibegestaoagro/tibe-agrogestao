@@ -60,6 +60,8 @@ export async function itensDoEmporioNoDia(
   const ids = lojas.map((l) => l.id);
   const nomeDaLoja = new Map(lojas.map((l) => [l.id, l.name]));
   const papel = await papelDoEmporio(db, ator);
+  // Q614: todo item que sobraria para o Fiscal traz dinheiro.
+  if (papel.papel === "fiscal") return [];
   const ehAdmin = pode(papel, "gestor_da_loja");
   const itens: ItemDoDia[] = [];
 
@@ -258,7 +260,8 @@ export async function resumoDoEmporio(
   db: TenantPrismaClient,
   ator: Ator,
   opts: { agora?: Date } = {},
-): Promise<ResumoDoEmporio> {
+): Promise<ResumoDoEmporio | null> {
+  if ((await papelDoEmporio(db, ator)).papel === "fiscal") return null;
   const agora = opts.agora ?? new Date();
   const lojas = await lojasDoUsuario(db, ator);
   const ids = lojas.map((l) => l.id);

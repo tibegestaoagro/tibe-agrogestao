@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
-import { exigir, papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { exigir, papelDoEmporio, pode, recusarFiscal } from "@/lib/emporio/papel";
 import { registrarNoHistorico } from "@/lib/emporio/historico";
 import { autorizadoresDaLoja } from "@/lib/emporio/autorizadores";
 import { assinarAutorizacao, marcaDoPin } from "@/lib/emporio/autorizacao-desconto";
@@ -47,6 +47,8 @@ export async function listarAutorizadoresDaLojaAction(
   ator: Ator,
   establishment_id: string,
 ): Promise<ActionResult<AutorizadorView[]>> {
+  const semFiscal = await recusarFiscal(db, ator, "a autorização de desconto");
+  if (semFiscal) return semFiscal;
   const { loja, neg } = await lojaDoAtor(db, ator, establishment_id);
   if (neg || !loja) return neg ?? fail("NOT_FOUND", "Loja não encontrada.", 404);
   return ok(await autorizadoresDaLoja(db, loja.id));

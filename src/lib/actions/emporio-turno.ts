@@ -2,7 +2,7 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { exigir, exigirUma, papelDoEmporio, pode, recusarFiscal } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
 import { CATEGORIA_DIFERENCA_CAIXA } from "@/lib/emporio/cartao";
@@ -305,6 +305,8 @@ export async function listarCaixasAction(
   ator: Ator,
   establishmentId: string,
 ): Promise<ActionResult<CaixaRegistradoView[]>> {
+  const semFiscal = await recusarFiscal(db, ator, "os caixas da loja");
+  if (semFiscal) return semFiscal;
   const lojaId = texto(establishmentId);
   if (!lojaId) return fail("VALIDATION_ERROR", "Escolha a loja.", 422, "establishment_id");
   if (!(await lojaVisivel(db, ator, lojaId))) return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
@@ -1066,6 +1068,8 @@ export async function listarTurnosAction(
   ator: Ator,
   opts: { establishment_id?: string; status?: string } = {},
 ): Promise<ActionResult<TurnoView[]>> {
+  const semFiscal = await recusarFiscal(db, ator, "os turnos de caixa");
+  if (semFiscal) return semFiscal;
   if (opts.status !== undefined && opts.status !== "open" && opts.status !== "closed") {
     return fail("VALIDATION_ERROR", "Escolha a situação: open ou closed.", 422, "status");
   }
@@ -1084,6 +1088,8 @@ export async function listarTurnosAction(
 }
 
 export async function lerTurnoAction(db: TenantPrismaClient, ator: Ator, sessionId: string): Promise<ActionResult<TurnoView>> {
+  const semFiscal = await recusarFiscal(db, ator, "os turnos de caixa");
+  if (semFiscal) return semFiscal;
   const hoje = await soTurnosDeHoje(db, ator);
   const s = await db.cashSession.findFirst({
     where: { id: String(sessionId ?? ""), ...(hoje ?? {}) },

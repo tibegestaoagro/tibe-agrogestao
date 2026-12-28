@@ -4,7 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { exigir, exigirUma, papelDoEmporio, pode, recusarPagamentoDoFiscal } from "@/lib/emporio/papel";
 import { diferencas, dinheiro, registrarNoHistorico, type MudancaDoHistorico } from "@/lib/emporio/historico";
 import { idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
@@ -2574,7 +2574,7 @@ async function filtroDeContasAPagar(
   ator: Ator,
   opts: FiltroDeContasAPagar,
 ): Promise<ActionResult<{ where: Prisma.FinancialEntryWhereInput; limite: number }>> {
-  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro", "lancar_conta"], "mexer nas despesas da loja");
   if (neg) return neg;
   const visiveis = await lojasDoAtor(db, ator);
   if (opts.establishment_id && ((visiveis && !visiveis.has(opts.establishment_id)) || (opts.lojas && !opts.lojas.has(opts.establishment_id)))) {
@@ -4234,8 +4234,12 @@ export async function criarContaAvulsaAction(
   ator: Ator,
   input: CriarContaAvulsaInput,
 ): Promise<ActionResult<ContaAvulsaCriadaView>> {
-  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
+  const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro", "lancar_conta"], "mexer nas despesas da loja");
   if (neg) return neg;
+  if (input?.status === "paid") {
+    const semPagar = await recusarPagamentoDoFiscal(db, ator, "pendente", "status");
+    if (semPagar) return semPagar;
+  }
   const valida = await validarContaAvulsa(db, ator, input);
   if (!valida.ok) return valida;
   try {
@@ -4436,21 +4440,36 @@ export async function cancelarContaNaTx(
   });
 }
 
+/** Q609: avulsa pura, lançada por este ator e sem pagamento vivo. */
+export async function ehAContaDoFiscal(tx: Tx, ator: Ator, conta: ContaDoEmporio): Promise<boolean> {
+  if (!conta.emporio_manual || conta.emporio_direct || conta.created_by_user_id !== ator.id) return false;
+  const atual = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true } });
+  if (!atual || atual.status === "paid" || (await temBaixaViva(tx, conta.id))) return false;
+  return (await contasComOrigemPropria(tx, [conta.id])).size === 0;
+}
+
 export async function cancelarContaAction(
   db: TenantPrismaClient,
   ator: Ator,
   input: CancelarContaInput,
 ): Promise<ActionResult<ContaAPagarView>> {
-  const neg = await exigir(db, ator, "dinheiro", "mexer nas contas da loja");
+  // Q609: o Fiscal não mexe no dinheiro, mas arquiva a avulsa que ele lançou.
+  const doFiscal = (await papelDoEmporio(db, ator)).papel === "fiscal";
+  const neg = doFiscal ? null : await exigir(db, ator, "dinheiro", "mexer nas contas da loja");
   if (neg) return neg;
   const conta = await acharContaDoEmporio(db, ator, input?.entry_id);
   if (!conta) return NAO_ACHADO("Conta", "entry_id");
+  const alheia = () => fail("FORBIDDEN", "Você só arquiva a conta que lançou e que ainda não tem pagamento.", 403, "entry_id");
+  if (doFiscal && !(await ehAContaDoFiscal(db as unknown as Tx, ator, conta))) return alheia();
   if (conta.emporio_direct) return LANCAMENTO_DIRETO();
   const motivo = texto(input?.reason);
   if (!motivo) return fail("VALIDATION_ERROR", "Diga o motivo do cancelamento.", 422, "reason");
 
   try {
-    await runSerializableTenantTransaction(db, (tx) => cancelarContaNaTx(tx, ator, conta, motivo));
+    await runSerializableTenantTransaction(db, async (tx) => {
+      if (doFiscal && !(await ehAContaDoFiscal(tx, ator, conta))) throw new RecusaDespesa(alheia());
+      await cancelarContaNaTx(tx, ator, conta, motivo);
+    });
   } catch (err) {
     if (err instanceof RecusaDespesa) return err.recusa;
     throw err;

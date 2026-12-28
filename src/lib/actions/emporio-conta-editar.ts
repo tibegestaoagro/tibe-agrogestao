@@ -13,6 +13,7 @@ import {
   adiarVencimentoNaTx,
   contasComOrigemPropria,
   corrigirValorNaTx,
+  ehAContaDoFiscal,
   gravarDestinatarioNaTx,
   lerDescricao,
   lerDestinatarioDaConta,
@@ -114,7 +115,8 @@ export async function editarContaAvulsaAction(
   const pedido = input ?? {};
   const papel = await papelDoEmporio(db, ator);
   // Quem não muda campo nenhum é recusado antes de saber se a conta existe.
-  if (!pode(papel, "gestor_da_loja") && !pode(papel, "dinheiro")) {
+  const doFiscal = papel.papel === "fiscal";
+  if (!doFiscal && !pode(papel, "gestor_da_loja") && !pode(papel, "dinheiro")) {
     const soOutros = !texto(pedido.supplier_id) && !!texto(pedido.other_name);
     const campo = (Object.keys(QUEM_MUDA) as Campo[]).find((c) => pedido[c] !== undefined && !(soOutros && c === "supplier_id"));
     return recusaNoCampo("gestor_da_loja", QUEM_MUDA.description.oQue, campo ?? "description");
@@ -130,11 +132,16 @@ export async function editarContaAvulsaAction(
       // Relê na transação: o "antes" e a comparação valem sobre o que está gravado agora.
       const atual = await acharContaDoEmporio(t as unknown as TenantPrismaClient, ator, entryId);
       if (!atual) throw new RecusaDespesa(NAO_ACHADA());
+      // Q609: o Fiscal muda os cinco campos da própria conta, e nenhum das outras.
+      if (doFiscal && !(await ehAContaDoFiscal(t, ator, atual))) {
+        const campo = (Object.keys(QUEM_MUDA) as Campo[]).find((c) => pedido[c] !== undefined) ?? "description";
+        throw new RecusaDespesa(fail("FORBIDDEN", "Você só edita a conta que lançou e que ainda não tem pagamento.", 403, campo));
+      }
       const m = mudancasPedidas(atual, pedido);
       const campos = camposDe(m);
       if (campos.length === 0) return;
       for (const campo of campos) {
-        const neg = recusaDoCampo(papel, campo, atual.establishment_id ?? undefined);
+        const neg = doFiscal ? null : recusaDoCampo(papel, campo, atual.establishment_id ?? undefined);
         if (neg) throw new RecusaDespesa(neg);
       }
 

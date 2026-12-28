@@ -1,7 +1,7 @@
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
-import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { exigir, exigirUma, papelDoEmporio, pode, recusarFiscal } from "@/lib/emporio/papel";
 import { lojaVisivel, lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
@@ -206,6 +206,8 @@ export async function listarAdquirentesAction(
   ator: Ator,
   opts: { incluir_arquivadas?: boolean } = {},
 ): Promise<ActionResult<AdquirenteView[]>> {
+  const semFiscal = await recusarFiscal(db, ator, "as adquirentes do cartão");
+  if (semFiscal) return semFiscal;
   const c = await papelDoEmporio(db, ator);
   if (!c.papel) return ok([]);
   const rows = await db.cardAcquirer.findMany({
@@ -564,6 +566,8 @@ export async function listarTaxasAction(
   ator: Ator,
   opts: FiltroDeTaxas = {},
 ): Promise<ActionResult<TaxaView[]>> {
+  const semFiscal = await recusarFiscal(db, ator, "as taxas do cartão");
+  if (semFiscal) return semFiscal;
   const visiveis = await lojasDoAtor(db, ator);
   if (opts?.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");

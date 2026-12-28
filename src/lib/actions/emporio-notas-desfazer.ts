@@ -2,11 +2,11 @@ import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { acharCompleta, documentoDaNota, ehUnico, viewDe, type NotaView } from "@/lib/actions/emporio-notas";
-import { AbortarCompra, cancelarCompraNaTx } from "@/lib/actions/emporio-compras";
+import { AbortarCompra, algumaContaPaga, cancelarCompraNaTx } from "@/lib/actions/emporio-compras";
 import { estornarBaixasDoLancamentoNaTx } from "@/lib/actions/emporio-estornos";
 import { baixasDoLancamento, previaDasVoltas, recusaDoDesfazer, type PreviaDoDesfazer } from "@/lib/emporio/desfazer-pagamento";
 import { acharContaDoEmporio, cancelarContaNaTx, RecusaDespesa } from "@/lib/actions/emporio-despesas";
-import { exigir } from "@/lib/emporio/papel";
+import { exigir, papelDoEmporio } from "@/lib/emporio/papel";
 import { guardaDoPeriodo } from "@/lib/emporio/fechamento";
 import { temBaixaViva } from "@/lib/emporio/baixas";
 import { encontroVivoDosTitulos, recusaTemEncontro } from "@/lib/emporio/encontro-trava";
@@ -53,6 +53,7 @@ function lerGerado(db: TenantTransactionClient, id: string) {
     where: { id },
     select: {
       status: true,
+      launched_by_id: true,
       purchase: { select: { id: true, establishment_id: true, canceled_at: true } },
       entries: { select: { financial_entry: { select: CONTA_DA_NOTA } } },
     },
@@ -112,6 +113,16 @@ async function conferirImpedimentos(tx: TenantTransactionClient, contas: ContaGe
 const contasVivas = (g: NonNullable<Awaited<ReturnType<typeof lerGerado>>>) =>
   g.entries.map((e) => e.financial_entry).filter((c) => c.status !== "cancelled");
 
+/** Q612: o Fiscal só desfaz o que lançou, sem pagamento vivo nas contas da nota e da compra. Nulo = pode. */
+async function recusaDoFiscalNaCorrecao(tx: TenantTransactionClient, ator: Ator, g: NonNullable<Awaited<ReturnType<typeof lerGerado>>>) {
+  const daCompra = g.purchase
+    ? await tx.financialEntry.findMany({ where: { related_module: "emporio", related_id: g.purchase.id }, select: { id: true } })
+    : [];
+  const ids = [...contasVivas(g), ...daCompra].map((c) => c.id);
+  if (g.launched_by_id === ator.id && !(await algumaContaPaga(tx, ids))) return null;
+  return fail("FORBIDDEN", "Você só desfaz o lançamento que fez e que ainda não tem pagamento.", 403);
+}
+
 /** Q557: o dinheiro que volta se o lançamento for corrigido agora. */
 export async function lerPreviaDaCorrecaoAction(db: TenantPrismaClient, ator: Ator, id: string): Promise<ActionResult<PreviaDoDesfazer>> {
   const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
@@ -120,6 +131,10 @@ export async function lerPreviaDaCorrecaoAction(db: TenantPrismaClient, ator: At
   const gerado = await lerGerado(leitor, id);
   if (!gerado) return fail("NOT_FOUND", "Nota não encontrada.", 404);
   if (gerado.status !== "lancada") return NAO_LANCADA();
+  if ((await papelDoEmporio(db, ator)).papel === "fiscal") {
+    const alheia = await recusaDoFiscalNaCorrecao(leitor, ator, gerado);
+    if (alheia) return alheia;
+  }
   return ok(previaDasVoltas(await baixasDoLancamento(leitor, contasVivas(gerado).map((c) => c.id))));
 }
 
@@ -142,8 +157,14 @@ export async function desfazerLancamentoDaNotaAction(
   // A permissão de cada passo que ESTA nota ainda exige: o que já foi cancelado à mão não pede nada.
   const antes = await lerGerado(db as unknown as TenantTransactionClient, nota.id);
   if (!antes) return fail("NOT_FOUND", "Nota não encontrada.", 404);
+  // Para o Fiscal, esta conferência vale no lugar das duas exigências de cada passo.
+  const doFiscal = (await papelDoEmporio(db, ator)).papel === "fiscal";
+  if (doFiscal) {
+    const alheia = await recusaDoFiscalNaCorrecao(db as unknown as TenantTransactionClient, ator, antes);
+    if (alheia) return alheia;
+  }
   const compraViva = antes.purchase && !antes.purchase.canceled_at ? antes.purchase : null;
-  if (compraViva) {
+  if (compraViva && !doFiscal) {
     const semCompra = await exigir(db, ator, "gestor_da_loja", "cancelar uma compra");
     if (semCompra) return semCompra;
   }
@@ -159,7 +180,7 @@ export async function desfazerLancamentoDaNotaAction(
   }
   const avulsas = antes.entries.map((e) => e.financial_entry).filter((c) => !daCompra.has(c.id));
   if (avulsas.some((c) => c.status !== "cancelled")) {
-    const semDinheiro = await exigir(db, ator, "dinheiro", "mexer nas contas da loja");
+    const semDinheiro = doFiscal ? null : await exigir(db, ator, "dinheiro", "mexer nas contas da loja");
     if (semDinheiro) return semDinheiro;
     for (const c of avulsas) {
       const conta = await acharContaDoEmporio(db, ator, c.id);
@@ -174,6 +195,9 @@ export async function desfazerLancamentoDaNotaAction(
       // Tudo relido aqui dentro: o que foi lido fora pode ter mudado.
       const agora = await lerGerado(tx, nota.id);
       if (!agora || agora.status !== "lancada") return recusar(NAO_LANCADA());
+      // Antes do estorno: o pagamento que o Financeiro fez no meio do caminho não volta.
+      const alheia = doFiscal ? await recusaDoFiscalNaCorrecao(tx, ator, agora) : null;
+      if (alheia) return recusar(alheia);
       const compra = agora.purchase && !agora.purchase.canceled_at ? agora.purchase : null;
       const ids = contasVivas(agora).map((c) => c.id);
       const baixas = await baixasDoLancamento(tx, ids);
