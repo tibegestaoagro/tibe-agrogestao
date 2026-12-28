@@ -29,7 +29,7 @@ function ctx(papel: PapelEmporio, lojas: string[] | null): PapelContexto {
   return { papel, lojas: lojas ? new Set(lojas) : null, chaves: new Set(), soDaLoja: papel !== "dono" };
 }
 
-const PAPEIS: PapelEmporio[] = ["dono", "gerente_geral", "gestor", "vendedor", "caixa", "financeiro"];
+const PAPEIS: PapelEmporio[] = ["dono", "gerente_geral", "gestor", "vendedor", "caixa", "financeiro", "fiscal"];
 const CONTEXTOS: Record<PapelEmporio, PapelContexto> = {
   dono: ctx("dono", null),
   gerente_geral: ctx("gerente_geral", null),
@@ -55,15 +55,15 @@ console.log("🧭 M130: Empório UX onda 1: menu agrupado\n");
 
 console.log("1. Dono: a ordem e o conteúdo");
 const dono = menuDoEmporio(CONTEXTOS.dono);
-const ordemEsperada = ["Início", "Vender", "Vendas", "Estoque", "Gestão de Máquinas", "Dinheiro", "Estatísticas", "Ajustes"];
-check("entradas na ordem combinada, com Gestão de Máquinas entre Estoque e Dinheiro", j(dono.map((e) => e.rotulo)) === j(ordemEsperada), j(dono.map((e) => e.rotulo)));
+const ordemEsperada = ["Início", "Vender", "Vendas", "Estoque", "Compras", "Gestão de Máquinas", "Dinheiro", "Estatísticas", "Ajustes"];
+check("entradas na ordem combinada, com Gestão de Máquinas entre Compras e Dinheiro", j(dono.map((e) => e.rotulo)) === j(ordemEsperada), j(dono.map((e) => e.rotulo)));
 const inicio = dono[0];
 check("Início é item com exact", inicio?.tipo === "item" && inicio.exact === true, j(inicio));
 const vender = dono[1];
 check("Vender é item com destaque", vender?.tipo === "item" && vender.destaque === true, j(vender));
 check(
-  "Vendas, Estoque, Dinheiro e Ajustes são grupos, e Gestão de Máquinas e Estatísticas são itens",
-  j(dono.slice(2).map((e) => e.tipo)) === j(["grupo", "grupo", "item", "grupo", "item", "grupo"]),
+  "Vendas, Estoque, Compras, Dinheiro e Ajustes são grupos, e Gestão de Máquinas e Estatísticas são itens",
+  j(dono.slice(2).map((e) => e.tipo)) === j(["grupo", "grupo", "grupo", "item", "grupo", "item", "grupo"]),
   j(dono.slice(2).map((e) => e.tipo)),
 );
 check(
@@ -73,8 +73,13 @@ check(
 );
 check(
   "grupo Estoque",
-  j(rotulosDe(grupo(dono, "Estoque"))) === j(["Produtos", "Estoque", "Compras", "Notas recebidas", "Transferências", "Fornecedores"]),
+  j(rotulosDe(grupo(dono, "Estoque"))) === j(["Produtos", "Estoque", "Transferências"]),
   j(rotulosDe(grupo(dono, "Estoque"))),
+);
+check(
+  "grupo Compras",
+  j(rotulosDe(grupo(dono, "Compras"))) === j(["Compras", "Notas recebidas", "Fornecedores"]),
+  j(rotulosDe(grupo(dono, "Compras"))),
 );
 check(
   "Gestão de Máquinas é item solto, para /emporio/maquinas-usadas",
@@ -91,11 +96,11 @@ check(
   j(PAPEIS.map((p) => [p, hrefDe(menuDoEmporio(CONTEXTOS[p]), "Gestão de Máquinas") ?? null])),
 );
 check(
-  "Notas recebidas só aparece para dono, gerente geral e financeiro: gestor, vendedor e caixa não a veem",
+  "Notas recebidas só aparece para dono, gerente geral, financeiro e fiscal: gestor, vendedor e caixa não a veem",
   PAPEIS.every(
     (p) =>
       (hrefDe(menuDoEmporio(CONTEXTOS[p]), "Notas recebidas") === "/emporio/compras/notas") ===
-      (p === "dono" || p === "gerente_geral" || p === "financeiro"),
+      (p === "dono" || p === "gerente_geral" || p === "financeiro" || p === "fiscal"),
   ),
   j(PAPEIS.map((p) => [p, hrefDe(menuDoEmporio(CONTEXTOS[p]), "Notas recebidas") ?? null])),
 );
@@ -193,10 +198,31 @@ check("caixa sem Estatísticas", itemSolto(caixa, "Estatísticas") === undefined
 check("sem grupo Dinheiro nem Ajustes", grupo(vend, "Dinheiro") === undefined && grupo(vend, "Ajustes") === undefined);
 check("não é plano: tem Vendas e Estoque", grupo(vend, "Vendas") !== undefined && grupo(vend, "Estoque") !== undefined, j(vend.map((e) => e.rotulo)));
 
-console.log("\n6b. Centros de custo: Dono, Gerente geral, Financeiro e Gestor veem; Vendedor e Caixa não");
+check(
+  "vendedor: grupo Compras sem Notas recebidas",
+  j(rotulosDe(grupo(vend, "Compras"))) === j(["Compras", "Fornecedores"]),
+  j(rotulosDe(grupo(vend, "Compras"))),
+);
+
+console.log("\n6a. Fiscal: compra, nota e A pagar, sem balcão");
+const fiscal = menuDoEmporio(CONTEXTOS.fiscal);
+const rotulosFiscal = todosOsItens(fiscal).map((i) => i.rotulo);
+check(
+  "grupo Compras com os três itens",
+  j(rotulosDe(grupo(fiscal, "Compras"))) === j(["Compras", "Notas recebidas", "Fornecedores"]),
+  j(rotulosDe(grupo(fiscal, "Compras"))),
+);
+check("tem A pagar", rotulosFiscal.includes("A pagar"), j(rotulosFiscal));
+check(
+  "não tem Vender, Clientes, Fiado nem Caixa",
+  !rotulosFiscal.some((r) => ["Vender", "Clientes", "Fiado", "Caixa"].includes(r)),
+  j(rotulosFiscal),
+);
+
+console.log("\n6b. Centros de custo: Dono, Gerente geral, Financeiro e Gestor veem; Vendedor, Caixa e Fiscal não");
 for (const p of PAPEIS) {
   const tem = todosOsItens(menuDoEmporio(CONTEXTOS[p])).some((i) => i.href === "/emporio/centros-de-custo");
-  const deveTer = p !== "vendedor" && p !== "caixa";
+  const deveTer = p !== "vendedor" && p !== "caixa" && p !== "fiscal";
   check(`${p}: ${deveTer ? "vê" : "não vê"} Centros de custo`, tem === deveTer);
 }
 

@@ -1,7 +1,7 @@
 # Validacao viva da Onda B1 do Emporio (notas recebidas pelo XML da NF-e), pelas telas, com os XML INVENTADOS que o
 # cenario escreve em <tmp>/tibe-nb1/ (assinados por certificados de teste; nenhuma nota real):
 #
-#   1. Financeiro abre Notas recebidas pelo menu (Estoque), com o realce certo (so a folha da pagina acende)
+#   1. Financeiro abre Notas recebidas pelo menu (Compras), com o realce certo (so a folha da pagina acende)
 #   2. importa a nota boa e cai no detalhe: Pendente, itens, duplicatas, totais; foco e recusa embaixo do campo
 #   3. importa de novo: "Esta nota ja foi recebida" com o link "Abrir a nota"
 #   4. importa a alterada depois de assinada (NFE_ASSINATURA) e a de outro CNPJ (NFE_OUTRO_CNPJ), no mesmo painel

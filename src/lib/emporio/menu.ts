@@ -4,7 +4,7 @@ import type { PapelContexto } from "@/lib/emporio/papel";
 export type ItemDoMenu = { href: string; rotulo: string; exact?: boolean; destaque?: boolean };
 export type EntradaDoMenu = ({ tipo: "item" } & ItemDoMenu) | { tipo: "grupo"; rotulo: string; itens: ItemDoMenu[] };
 
-/** O menu lateral: quatro folhas no topo (Início, Vender, Gestão de Máquinas, Estatísticas) e quatro grupos, na ordem em que a pessoa trabalha. */
+/** O menu lateral: quatro folhas no topo (Início, Vender, Gestão de Máquinas, Estatísticas) e cinco grupos, na ordem em que a pessoa trabalha. */
 const ESTRUTURA: readonly EntradaDoMenu[] = [
   { tipo: "item", href: "/emporio", rotulo: "Início", exact: true },
   { tipo: "item", href: "/emporio/vender", rotulo: "Vender", destaque: true },
@@ -26,9 +26,15 @@ const ESTRUTURA: readonly EntradaDoMenu[] = [
     itens: [
       { href: "/emporio/produtos", rotulo: "Produtos" },
       { href: "/emporio/estoque", rotulo: "Estoque" },
+      { href: "/emporio/transferencias", rotulo: "Transferências" },
+    ],
+  },
+  {
+    tipo: "grupo",
+    rotulo: "Compras",
+    itens: [
       { href: "/emporio/compras", rotulo: "Compras" },
       { href: "/emporio/compras/notas", rotulo: "Notas recebidas" },
-      { href: "/emporio/transferencias", rotulo: "Transferências" },
       { href: "/emporio/fornecedores", rotulo: "Fornecedores" },
     ],
   },

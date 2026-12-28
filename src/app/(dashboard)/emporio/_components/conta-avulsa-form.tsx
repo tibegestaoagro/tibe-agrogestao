@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
@@ -34,13 +35,14 @@ const ORDEM = [
   "cash_register_id",
 ] as const;
 type Campo = (typeof ORDEM)[number];
-export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaInicial = "" }: {
+export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaInicial = "", podeLancarCompra = false }: {
   lojas: {
     id: string;
     name: string;
   }[];
   /** A loja do seletor do topo: abre escolhida quando está em `lojas`. */
   lojaInicial?: string;
+  podeLancarCompra?: boolean;
   origens: OrigemDoDinheiro[];
   caixas: CaixaDaLoja[];
   usuarioId: string;
@@ -212,6 +214,10 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
         </SelectContent>
       </Select>}
     </Field>
+    {podeLancarCompra && <p className="text-sm text-texto-secundario">
+      Comprou um produto que entra no estoque, mesmo sem nota? Lance em{" "}
+      <Link href="/emporio/compras" className="font-medium text-texto-marca underline">Compras</Link>: lá a compra gera o estoque e a conta a pagar.
+    </p>}
     <Field
 
       label="Descrição"

@@ -22,7 +22,7 @@ TELAS = [
     "/emporio/equipe", "/emporio/estabelecimentos", "/emporio/historico",
     "/emporio/configuracoes",
 ]
-SUBGRUPOS = ["Vendas", "Estoque", "Dinheiro", "Ajustes"]  # onda 5: Estatisticas virou um item so, sem subgrupo
+SUBGRUPOS = ["Vendas", "Estoque", "Compras", "Dinheiro", "Ajustes"]  # onda 5: Estatisticas virou um item so, sem subgrupo
 
 
 def caminho():
@@ -83,10 +83,10 @@ entrar("dono")
 ir("/emporio")
 js("localStorage.removeItem('tibe:menu:subgrupos')")
 
-passo("1. Dono: os quatro subgrupos, o item Estatísticas e o que fica aberto")
+passo("1. Dono: os cinco subgrupos, o item Estatísticas e o que fica aberto")
 ir("/emporio")
 botoes = botoes_do_menu()
-confere("o menu tem os subgrupos Vendas, Estoque, Dinheiro e Ajustes", all(s in botoes for s in SUBGRUPOS), botoes)
+confere("o menu tem os subgrupos Vendas, Estoque, Compras, Dinheiro e Ajustes", all(s in botoes for s in SUBGRUPOS), botoes)
 confere("Estatísticas é um item só do menu, não um subgrupo", "Estatísticas" in rotulos_dos_links() and "Estatísticas" not in botoes, [rotulos_dos_links(), botoes])
 confere("o menu tem Início e Vender soltos", "Início" in rotulos_dos_links() and "Vender" in rotulos_dos_links(), rotulos_dos_links())
 ir("/emporio/vendas")

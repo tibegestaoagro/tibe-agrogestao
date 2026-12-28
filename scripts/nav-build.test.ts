@@ -115,10 +115,10 @@ function main() {
   assert(
     JSON.stringify(descreve(gDono)) ===
       JSON.stringify([
-        "folha:Início", "folha:Vender", "sub:Vendas", "sub:Estoque", "folha:Gestão de Máquinas", "sub:Dinheiro",
+        "folha:Início", "folha:Vender", "sub:Vendas", "sub:Estoque", "sub:Compras", "folha:Gestão de Máquinas", "sub:Dinheiro",
         "folha:Estatísticas", "sub:Ajustes",
       ]),
-    "dono: o grupo Meu Empório tem as folhas Início, Vender, Gestão de Máquinas e Estatísticas e os subgrupos Vendas, Estoque, Dinheiro e Ajustes",
+    "dono: o grupo Meu Empório tem as folhas Início, Vender, Gestão de Máquinas e Estatísticas e os subgrupos Vendas, Estoque, Compras, Dinheiro e Ajustes",
   );
   const financeiro: PapelContexto = { papel: "financeiro", lojas: null, chaves: new Set(), soDaLoja: true };
   const hrefsFin = paginasVisiveis(financeiro).map((p) => p.href);
