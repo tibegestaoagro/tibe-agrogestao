@@ -155,6 +155,8 @@ export async function createLinkedEntry(
     emporio_company_id?: string | null;
     emporio_counterparty_company_id?: string | null;
     emporio_cash_transfer_id?: string | null;
+    /** Q610: quem lançou; nulo = sem autor. */
+    created_by_user_id?: string | null;
   },
 ) {
   const status = params.status ?? "paid";
@@ -191,6 +193,7 @@ export async function createLinkedEntry(
       emporio_company_id: params.emporio_company_id ?? null,
       emporio_counterparty_company_id: params.emporio_counterparty_company_id ?? null,
       emporio_cash_transfer_id: params.emporio_cash_transfer_id ?? null,
+      created_by_user_id: params.created_by_user_id ?? null,
     }),
   });
 

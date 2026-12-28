@@ -5,7 +5,7 @@ import { decToNum, isoOrNull } from "@/lib/serialize";
 import { dataCalendario, diaIsoEmBrasilia } from "@/lib/dia-calendario";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
-import { diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
+import { diferencas, registrarNoHistorico, type MudancaDoHistorico } from "@/lib/emporio/historico";
 import { garantirEstruturaDoEmporio } from "@/lib/emporio/estrutura";
 import { empresaDoTitulo, guardaDoPeriodo, mesDe, semEfeitoNoPeriodo, type EfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { recusaDeTituloEntreEmpresas } from "@/lib/emporio/entre-empresas";
@@ -678,53 +678,68 @@ export async function reclassificarLancamentoAction(
   const centroId = input.cost_center_id;
 
   return runSerializableTenantTransaction(db, async (tx): Promise<ActionResult<LancamentoReclassificadoView>> => {
-    const lanc = await tx.financialEntry.findFirst({
-      where: { id: entryId, related_module: "emporio" },
-      select: { id: true, entry_type: true, category: true, establishment_id: true, due_date: true, emporio_manual_description: true, emporio_cost_center: { select: { code: true, code_label: true, name: true } } },
-    });
-    if (!lanc) return NAO_E_LANCAMENTO();
-    // Fora do centro das máquinas, a conta da ficha seria despesa E custo da máquina.
-    const naMaquina = await maquinaDaConta(tx, lanc.id);
-    if (naMaquina) {
-      return fail("ENTRY_IN_MACHINE", `Esta conta está ligada à máquina ${naMaquina.code}. Desfaça na ficha antes de mudar o centro.`, 409, "cost_center_id");
-    }
-    // C107: reclassificar muda o resultado do mês da competência do lançamento (`due_date`, a data que o Resultado usa).
-    const empresa = await empresaDoTitulo(tx, lanc.id);
-    if (empresa && lanc.due_date) {
-      const fechado = await guardaDoPeriodo(tx, [{ companyId: empresa, data: lanc.due_date, tipo: "economico", field: "cost_center_id" }]);
-      if (!fechado.ok) return fechado;
-    }
-    // C150: a DRE de caixa classifica o PAGO pelo centro do lançamento, então reclassificar muda o mês de cada baixa
-    // (e de cada estorno, que é uma baixa de valor negativo) dele, mesmo quando o vencimento está num mês aberto.
-    if (empresa) {
-      const baixas = await tx.financialPayment.findMany({ where: { entry_id: lanc.id }, select: { paid_at: true } });
-      const meses = [...new Set(baixas.map((b) => mesDe(b.paid_at)))];
-      const fechadoNoPago = await guardaDoPeriodo(
-        tx,
-        meses.map((m) => ({ companyId: empresa, data: `${m}-01`, tipo: "financeiro" as const, field: "cost_center_id" })),
-      );
-      if (!fechadoNoPago.ok) return fechadoNoPago;
-    }
-    // C55: o título entre empresas fica no nó de sistema; sair dele o faria contar nos relatórios por centro.
-    const entreEmpresas = await recusaDeTituloEntreEmpresas(tx, [lanc.id], "entry_id");
-    if (entreEmpresas) return entreEmpresas;
-    const recusa = await exigirFolhaAtiva(tx, centroId, lanc.entry_type === "expense" ? "despesa" : "receita");
-    if (recusa) return recusa;
-    const novo = await tx.emporioCostCenter.findFirstOrThrow({ where: { id: centroId }, select: { id: true, code: true, code_label: true, name: true } });
-    const antes = lanc.emporio_cost_center ? rotuloComNumero(lanc.emporio_cost_center) : null;
-    if (antes !== rotuloComNumero(novo)) {
-      await tx.financialEntry.update({ where: { id: lanc.id }, data: { emporio_cost_center_id: novo.id, updated_by_user_id: ator.id } });
+    const r = await reclassificarNaTx(tx, ator, entryId, centroId);
+    if (!r.ok) return r;
+    const { lanc, novo, changes } = r.data;
+    if (changes.length > 0) {
       await registrarNoHistorico(tx, ator, {
         action: "lancamento.reclassificar",
         establishment_id: lanc.establishment_id,
         target_type: "lancamento",
         target_id: lanc.id,
         summary: `Mudou o centro de custo de ${lanc.emporio_manual_description ?? lanc.category ?? "um lançamento"} para ${rotuloComNumero(novo)}`,
-        changes: [{ campo: "Centro de custo", antes, depois: rotuloComNumero(novo) }],
+        changes,
       });
     }
     return ok({ id: lanc.id, cost_center: novo });
   });
+}
+
+/**
+ * Na transação serializável do chamador, que registra no Histórico (`changes` vazio: já estava nesse centro).
+ * Não grava nada antes de uma recusa.
+ */
+export async function reclassificarNaTx(tx: Tx, ator: Ator, entryId: string, centroId: string) {
+  const lanc = await tx.financialEntry.findFirst({
+    where: { id: entryId, related_module: "emporio" },
+    select: { id: true, entry_type: true, category: true, establishment_id: true, due_date: true, emporio_manual_description: true, emporio_cost_center: { select: { code: true, code_label: true, name: true } } },
+  });
+  if (!lanc) return NAO_E_LANCAMENTO();
+  // Fora do centro das máquinas, a conta da ficha seria despesa E custo da máquina.
+  const naMaquina = await maquinaDaConta(tx, lanc.id);
+  if (naMaquina) {
+    return fail("ENTRY_IN_MACHINE", `Esta conta está ligada à máquina ${naMaquina.code}. Desfaça na ficha antes de mudar o centro.`, 409, "cost_center_id");
+  }
+  // C107: reclassificar muda o resultado do mês da competência do lançamento (`due_date`, a data que o Resultado usa).
+  const empresa = await empresaDoTitulo(tx, lanc.id);
+  if (empresa && lanc.due_date) {
+    const fechado = await guardaDoPeriodo(tx, [{ companyId: empresa, data: lanc.due_date, tipo: "economico", field: "cost_center_id" }]);
+    if (!fechado.ok) return fechado;
+  }
+  // C150: a DRE de caixa classifica o PAGO pelo centro do lançamento, então reclassificar muda o mês de cada baixa
+  // (e de cada estorno, que é uma baixa de valor negativo) dele, mesmo quando o vencimento está num mês aberto.
+  if (empresa) {
+    const baixas = await tx.financialPayment.findMany({ where: { entry_id: lanc.id }, select: { paid_at: true } });
+    const meses = [...new Set(baixas.map((b) => mesDe(b.paid_at)))];
+    const fechadoNoPago = await guardaDoPeriodo(
+      tx,
+      meses.map((m) => ({ companyId: empresa, data: `${m}-01`, tipo: "financeiro" as const, field: "cost_center_id" })),
+    );
+    if (!fechadoNoPago.ok) return fechadoNoPago;
+  }
+  // C55: o título entre empresas fica no nó de sistema; sair dele o faria contar nos relatórios por centro.
+  const entreEmpresas = await recusaDeTituloEntreEmpresas(tx, [lanc.id], "entry_id");
+  if (entreEmpresas) return entreEmpresas;
+  const recusa = await exigirFolhaAtiva(tx, centroId, lanc.entry_type === "expense" ? "despesa" : "receita");
+  if (recusa) return recusa;
+  const novo = await tx.emporioCostCenter.findFirstOrThrow({ where: { id: centroId }, select: { id: true, code: true, code_label: true, name: true } });
+  const antes = lanc.emporio_cost_center ? rotuloComNumero(lanc.emporio_cost_center) : null;
+  const changes: MudancaDoHistorico[] = [];
+  if (antes !== rotuloComNumero(novo)) {
+    await tx.financialEntry.update({ where: { id: lanc.id }, data: { emporio_cost_center_id: novo.id, updated_by_user_id: ator.id } });
+    changes.push({ campo: "Centro de custo", antes, depois: rotuloComNumero(novo) });
+  }
+  return ok({ lanc, novo, changes });
 }
 
 export type ExcecaoView = {

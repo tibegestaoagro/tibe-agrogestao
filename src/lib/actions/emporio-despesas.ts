@@ -2405,6 +2405,10 @@ export type ContaAPagarView = {
   /** C170: nulo se não está arquivada; o motivo vem da última nota `Arquivada: `. */
   archived_at: string | null;
   archive_reason: string | null;
+  /** Q597: avulsa sem nota, sem máquina e sem lançamento direto; só ela se edita. */
+  pure_manual: boolean;
+  /** Nulo na conta sem autor gravado. */
+  created_by_user_id: string | null;
 };
 
 const INCLUDE_CONTA = {
@@ -2427,7 +2431,8 @@ export function nomeDoDestinatario(e: {
 }
 
 /** Só para linha já conferida por `filtroDoEmporio` ou `acharContaDoEmporio`: o que sobra é tratado como compra. */
-function viewDaConta(e: ContaRow, saleNumber: number | null = null): ContaAPagarView {
+/** `comOrigemPropria` vem de `contasComOrigemPropria`; sem ele, `pure_manual` sai falso. */
+function viewDaConta(e: ContaRow, saleNumber: number | null = null, comOrigemPropria: Set<string> | null = null): ContaAPagarView {
   const sve = e.sale_variable_expense;
   const occ = e.fixed_occurrence;
   const avulsa = e.emporio_manual;
@@ -2469,6 +2474,8 @@ function viewDaConta(e: ContaRow, saleNumber: number | null = null): ContaAPagar
     can_correct: !compra && e.status === "pending" && pagoCent === 0,
     archived_at: isoOrNull(e.emporio_archived_at),
     archive_reason: e.emporio_archived_at ? motivoDoArquivamento(e.notes) : null,
+    pure_manual: !!comOrigemPropria && avulsa && !e.emporio_direct && !comOrigemPropria.has(e.id),
+    created_by_user_id: e.created_by_user_id,
   };
 }
 
@@ -2485,9 +2492,20 @@ async function numerosDasVendasDoFrete(db: TenantPrismaClient, linhas: ContaRow[
   return new Map(vendas.map((v) => [v.id, v.number]));
 }
 
-async function viewsDasContas(db: TenantPrismaClient, linhas: ContaRow[]): Promise<ContaAPagarView[]> {
+/** Q597: das contas pedidas, as que nasceram de uma nota ou são custo de máquina (mesma leitura de `maquinaDaConta`). */
+export async function contasComOrigemPropria(leitor: TenantPrismaClient | Tx, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const tx = leitor as Tx;
+  // Em série: o leitor pode ser uma transação, que não aceita consulta paralela.
+  const deNota = await tx.emporioReceivedInvoiceEntry.findMany({ where: { financial_entry_id: { in: ids } }, select: { financial_entry_id: true } });
+  const deMaquina = await tx.emporioUsedMachineCost.findMany({ where: { financial_entry_id: { in: ids }, canceled_at: null }, select: { financial_entry_id: true } });
+  return new Set([...deNota, ...deMaquina].flatMap((l) => (l.financial_entry_id ? [l.financial_entry_id] : [])));
+}
+
+export async function viewsDasContas(db: TenantPrismaClient, linhas: ContaRow[]): Promise<ContaAPagarView[]> {
   const numeros = await numerosDasVendasDoFrete(db, linhas);
-  return linhas.map((e) => viewDaConta(e, e.related_id ? (numeros.get(e.related_id) ?? null) : null));
+  const comOrigem = await contasComOrigemPropria(db, linhas.filter((e) => e.emporio_manual).map((e) => e.id));
+  return linhas.map((e) => viewDaConta(e, e.related_id ? (numeros.get(e.related_id) ?? null) : null, comOrigem));
 }
 
 const SO_DO_EMPORIO = [{ sale_variable_expense: { isNot: null } }, { fixed_occurrence: { isNot: null } }];
@@ -2891,6 +2909,59 @@ export async function acharContaDoEmporio(
   return e;
 }
 
+export type ContaDoEmporio = NonNullable<Awaited<ReturnType<typeof acharContaDoEmporio>>>;
+
+export function recusaDoValor(valor: unknown) {
+  return !numero(valor) || centavos(valor) <= 0
+    ? fail("VALIDATION_ERROR", "O valor da conta deve ser maior que zero.", 422, "amount")
+    : null;
+}
+
+/** Na transação serializável do chamador, que registra no Histórico; recusa lança `RecusaDespesa`. */
+export async function corrigirValorNaTx(tx: Tx, ator: Ator, conta: ContaDoEmporio, novo: number): Promise<MudancaDoHistorico[]> {
+  if (await contaEmAprovacao(tx, [conta.id])) {
+    throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "amount"));
+  }
+  const daMaquina = await recusaDeContaEmMaquinaVendida(tx, conta.id, "amount");
+  if (daMaquina) throw new RecusaDespesa(daMaquina);
+  // C107: o valor novo cai no resultado do mês do vencimento (o valor não muda de mês, só de tamanho).
+  await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [conta.id], "amount"));
+  // Relê dentro da transação: um pagamento que entrou agora fecha a correção.
+  const e = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true } });
+  // C9: só a baixa viva trava (a conta estornada por inteiro se corrige como a sem pagamento).
+  const pagamentos = (await temBaixaViva(tx, conta.id)) ? 1 : 0;
+  if (pagamentos > 0 || e?.status === "paid") {
+    throw new RecusaDespesa(fail("ENTRY_PAID", "Essa conta já tem pagamento: não dá para corrigir o valor.", 409, "amount"));
+  }
+  if (e?.status === "cancelled") {
+    throw new RecusaDespesa(fail("ENTRY_CANCELED", "Essa conta foi cancelada.", 409, "amount"));
+  }
+  await tx.financialEntry.update({
+    where: { id: conta.id },
+    data: { amount: novo, updated_by_user_id: ator.id },
+  });
+  const sve = conta.sale_variable_expense;
+  if (sve) {
+    const snapshot = (sve.rule_snapshot ?? {}) as Record<string, unknown>;
+    await tx.saleVariableExpense.update({
+      where: { id: sve.id },
+      data: {
+        amount: novo,
+        rule_snapshot: {
+          ...snapshot,
+          original_amount: snapshot.original_amount ?? decToNum(sve.amount),
+        } as Prisma.InputJsonValue,
+      },
+    });
+  }
+  return diferencas(
+    { amount: decToNum(conta.amount) },
+    { amount: novo },
+    { amount: "Valor" },
+    { amount: (x) => (x == null ? null : dinheiro(x as number)) },
+  );
+}
+
 export async function corrigirDespesaAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -2905,48 +2976,13 @@ export async function corrigirDespesaAction(
   if (viewDaConta(conta).origin === "compra") {
     return fail("VALIDATION_ERROR", "O valor da conta de uma compra vem da compra: não dá para corrigir aqui.", 422, "amount");
   }
-  if (!numero(input?.amount) || centavos(input.amount) <= 0) {
-    return fail("VALIDATION_ERROR", "O valor da conta deve ser maior que zero.", 422, "amount");
-  }
+  const recusa = recusaDoValor(input?.amount);
+  if (recusa) return recusa;
   const novo = arred2(input.amount);
 
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
-      if (await contaEmAprovacao(tx, [conta.id])) {
-        throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "amount"));
-      }
-      const daMaquina = await recusaDeContaEmMaquinaVendida(tx, conta.id, "amount");
-      if (daMaquina) throw new RecusaDespesa(daMaquina);
-      // C107: o valor novo cai no resultado do mês do vencimento (o valor não muda de mês, só de tamanho).
-      await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [conta.id], "amount"));
-      // Relê dentro da transação: um pagamento que entrou agora fecha a correção.
-      const e = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true } });
-      // C9: só a baixa viva trava (a conta estornada por inteiro se corrige como a sem pagamento).
-      const pagamentos = (await temBaixaViva(tx, conta.id)) ? 1 : 0;
-      if (pagamentos > 0 || e?.status === "paid") {
-        throw new RecusaDespesa(fail("ENTRY_PAID", "Essa conta já tem pagamento: não dá para corrigir o valor.", 409, "amount"));
-      }
-      if (e?.status === "cancelled") {
-        throw new RecusaDespesa(fail("ENTRY_CANCELED", "Essa conta foi cancelada.", 409, "amount"));
-      }
-      await tx.financialEntry.update({
-        where: { id: conta.id },
-        data: { amount: novo, updated_by_user_id: ator.id },
-      });
-      const sve = conta.sale_variable_expense;
-      if (sve) {
-        const snapshot = (sve.rule_snapshot ?? {}) as Record<string, unknown>;
-        await tx.saleVariableExpense.update({
-          where: { id: sve.id },
-          data: {
-            amount: novo,
-            rule_snapshot: {
-              ...snapshot,
-              original_amount: snapshot.original_amount ?? decToNum(sve.amount),
-            } as Prisma.InputJsonValue,
-          },
-        });
-      }
+      const changes = await corrigirValorNaTx(tx, ator, conta, novo);
       const nomeConta = viewDaConta(conta).name || "uma despesa";
       await registrarNoHistorico(tx, ator, {
         action: "despesa.corrigir",
@@ -2954,12 +2990,7 @@ export async function corrigirDespesaAction(
         target_type: "despesa",
         target_id: conta.id,
         summary: `Corrigiu o valor de ${nomeConta} para ${dinheiro(novo)}`,
-        changes: diferencas(
-          { amount: decToNum(conta.amount) },
-          { amount: novo },
-          { amount: "Valor" },
-          { amount: (x) => (x == null ? null : dinheiro(x as number)) },
-        ),
+        changes,
       });
     });
   } catch (err) {
@@ -4096,6 +4127,12 @@ type ContaAvulsaValidada = {
   centroId: string;
 };
 
+export function lerDescricao(valor: unknown): ActionResult<string> {
+  const description = texto(valor);
+  if (!description || description.length > 200) return fail("VALIDATION_ERROR", "Informe uma descrição com até 200 caracteres.", 422, "description");
+  return ok(description);
+}
+
 /** Sem checar o papel (o chamador confere). `db` pode ser o client escopado ou o da transação do chamador. */
 export async function validarContaAvulsa(
   db: TenantPrismaClient,
@@ -4108,8 +4145,9 @@ export async function validarContaAvulsa(
   const loja = await acharLojaParaEscrita(db, ator, input.establishment_id);
   if (!loja.ok) return { ...loja, field: "establishment_id" };
   if (!(await lojaVisivel(db, ator, loja.data.id))) return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
-  const description = texto(input.description);
-  if (!description || description.length > 200) return fail("VALIDATION_ERROR", "Informe uma descrição com até 200 caracteres.", 422, "description");
+  const lida = lerDescricao(input.description);
+  if (!lida.ok) return lida;
+  const description = lida.data;
   if (!numero(input.amount) || arred2(input.amount) <= 0 || input.amount > 9999999999.99) {
     return fail("VALIDATION_ERROR", "Informe um valor positivo válido.", 422, "amount");
   }
@@ -4168,6 +4206,7 @@ export async function gravarContaAvulsaNaTx(
     emporio_supplier_id: v.supplierId, emporio_other_name: v.otherName || null,
     emporio_cost_center_id: v.centroId,
     emporio_direct: opts.emporio_direct === true,
+    created_by_user_id: ator.id,
   });
   await registrarNoHistorico(tx, ator, {
     action: "despesa.avulsa.criar", establishment_id: v.loja.id,
@@ -4186,7 +4225,8 @@ export async function gravarContaAvulsaNaTx(
   }
   const conta = await acharContaDoEmporio(tx as unknown as TenantPrismaClient, ator, entry.id);
   if (!conta) throw new Error("Conta avulsa criada não encontrada na transação.");
-  return { entry: viewDaConta(conta), payment };
+  const [view] = await viewsDasContas(tx as unknown as TenantPrismaClient, [conta]);
+  return { entry: view, payment };
 }
 
 export async function criarContaAvulsaAction(
@@ -4212,6 +4252,40 @@ export async function criarContaAvulsaAction(
 
 export type AdiarVencimentoInput = { entry_id: string; due_date: Date };
 
+export function recusaDoVencimento(valor: unknown) {
+  return dataValida(valor) ? null : fail("VALIDATION_ERROR", "Informe uma data de vencimento válida.", 422, "due_date");
+}
+
+/** Na transação serializável do chamador, que registra no Histórico; recusa lança `RecusaDespesa`. */
+export async function adiarVencimentoNaTx(tx: Tx, ator: Ator, conta: ContaDoEmporio, nova: Date): Promise<MudancaDoHistorico[]> {
+  if (await contaEmAprovacao(tx, [conta.id])) {
+    throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "due_date"));
+  }
+  // Relê dentro da transação: um pagamento ou cancelamento que entrou agora fecha o adiamento.
+  const e = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true, due_date: true } });
+  if (e?.status !== "pending") {
+    throw new RecusaDespesa(fail("NOT_PENDING", "Só é possível adiar o vencimento de uma conta pendente.", 422, "due_date"));
+  }
+  // C107: adiar tira a despesa do mês do vencimento antigo e a põe no do novo: as duas datas passam pela guarda.
+  const companyId = (await empresaDoTitulo(tx as unknown as TenantTransactionClient, conta.id)) as string | null;
+  const ligada = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { related_module: true, related_id: true } });
+  const daVenda =
+    ligada?.related_module === "emporio" && ligada.related_id
+      ? await tx.emporioSale.findFirst({ where: { id: ligada.related_id }, select: { id: true } })
+      : null;
+  if (daVenda) {
+    // C118: o título da venda (frete, taxa, Vendeu, Pagou) é do mês da venda; mudar o vencimento não o move.
+    await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [conta.id], "due_date"));
+  } else if (companyId) {
+    await guardarPeriodo(tx, [
+      ...(e.due_date ? [{ companyId, data: e.due_date, tipo: "economico" as const, field: "due_date" }] : []),
+      { companyId, data: nova, tipo: "economico" as const, field: "due_date" },
+    ]);
+  }
+  await tx.financialEntry.update({ where: { id: conta.id }, data: { due_date: nova, updated_by_user_id: ator.id } });
+  return [{ campo: "Vencimento", antes: e.due_date ? diaIso(e.due_date) : null, depois: diaIso(nova) }];
+}
+
 export async function adiarVencimentoContaAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -4222,43 +4296,20 @@ export async function adiarVencimentoContaAction(
   const conta = await acharContaDoEmporio(db, ator, input?.entry_id);
   if (!conta) return NAO_ACHADO("Conta", "entry_id");
   if (conta.emporio_direct) return LANCAMENTO_DIRETO();
-  if (!dataValida(input?.due_date)) return fail("VALIDATION_ERROR", "Informe uma data de vencimento válida.", 422, "due_date");
+  const recusa = recusaDoVencimento(input?.due_date);
+  if (recusa) return recusa;
   const nova = input.due_date;
 
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
-      if (await contaEmAprovacao(tx, [conta.id])) {
-        throw new RecusaDespesa(fail("CONTA_EM_APROVACAO", EM_APROVACAO, 409, "due_date"));
-      }
-      // Relê dentro da transação: um pagamento ou cancelamento que entrou agora fecha o adiamento.
-      const e = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { status: true, due_date: true } });
-      if (e?.status !== "pending") {
-        throw new RecusaDespesa(fail("NOT_PENDING", "Só é possível adiar o vencimento de uma conta pendente.", 422, "due_date"));
-      }
-      // C107: adiar tira a despesa do mês do vencimento antigo e a põe no do novo: as duas datas passam pela guarda.
-      const companyId = (await empresaDoTitulo(tx as unknown as TenantTransactionClient, conta.id)) as string | null;
-      const ligada = await tx.financialEntry.findFirst({ where: { id: conta.id }, select: { related_module: true, related_id: true } });
-      const daVenda =
-        ligada?.related_module === "emporio" && ligada.related_id
-          ? await tx.emporioSale.findFirst({ where: { id: ligada.related_id }, select: { id: true } })
-          : null;
-      if (daVenda) {
-        // C118: o título da venda (frete, taxa, Vendeu, Pagou) é do mês da venda; mudar o vencimento não o move.
-        await guardarPeriodo(tx, await efeitosEconomicosDosTitulos(tx, [conta.id], "due_date"));
-      } else if (companyId) {
-        await guardarPeriodo(tx, [
-          ...(e.due_date ? [{ companyId, data: e.due_date, tipo: "economico" as const, field: "due_date" }] : []),
-          { companyId, data: nova, tipo: "economico" as const, field: "due_date" },
-        ]);
-      }
-      await tx.financialEntry.update({ where: { id: conta.id }, data: { due_date: nova, updated_by_user_id: ator.id } });
+      const changes = await adiarVencimentoNaTx(tx, ator, conta, nova);
       await registrarNoHistorico(tx, ator, {
         action: "despesa.adiar",
         establishment_id: conta.establishment_id,
         target_type: "despesa",
         target_id: conta.id,
         summary: `Adiou o vencimento de ${viewDaConta(conta).name || "uma conta"} para ${diaIso(nova)}`,
-        changes: [{ campo: "Vencimento", antes: e.due_date ? diaIso(e.due_date) : null, depois: diaIso(nova) }],
+        changes,
       });
     });
   } catch (err) {
@@ -4540,6 +4591,36 @@ export async function definirTransportadoraDoFreteAction(
 
 export type MudarDestinatarioInput = { supplier_id?: string | null; other_name?: string | null };
 
+type DestinatarioLido = { supplierId: string | null; otherName: string; nomeNovo: string };
+
+/** Fornecedor OU nome de quem recebe, já conferido. `db` pode ser o da transação do chamador. */
+export async function lerDestinatarioDaConta(db: TenantPrismaClient, input: MudarDestinatarioInput): Promise<ActionResult<DestinatarioLido>> {
+  const supplierId = idOuNulo(input?.supplier_id);
+  const otherName = texto(input?.other_name);
+  if (supplierId && otherName) {
+    return fail("VALIDATION_ERROR", "Escolha só um: um fornecedor ou o nome de quem recebe.", 422, "supplier_id");
+  }
+  if (!supplierId && !otherName) return fail("VALIDATION_ERROR", DESTINATARIO_OBRIGATORIO, 422, "supplier_id");
+  if (otherName.length > 200) return fail("VALIDATION_ERROR", "O nome de quem recebe aceita até 200 caracteres.", 422, "other_name");
+  let nomeNovo = otherName;
+  if (supplierId) {
+    const f = await db.emporioSupplier.findFirst({ where: { id: supplierId }, select: { name: true, archived_at: true } });
+    if (!f) return NAO_ACHADO("Fornecedor", "supplier_id");
+    if (f.archived_at) return fail("VALIDATION_ERROR", FORNECEDOR_ARQUIVADO, 422, "supplier_id");
+    nomeNovo = f.name;
+  }
+  return ok({ supplierId, otherName, nomeNovo });
+}
+
+/** Na transação do chamador, que registra no Histórico. */
+export async function gravarDestinatarioNaTx(tx: Tx, ator: Ator, conta: ContaDoEmporio, d: DestinatarioLido): Promise<MudancaDoHistorico[]> {
+  await tx.financialEntry.update({
+    where: { id: conta.id },
+    data: { emporio_supplier_id: d.supplierId, emporio_other_name: d.supplierId ? null : d.otherName, updated_by_user_id: ator.id },
+  });
+  return [{ campo: "Destinatário", antes: nomeDoDestinatario(conta), depois: d.nomeNovo }];
+}
+
 /**
  * C162: troca para quem é a conta, mesmo paga. Só avulsa (inclui o lançamento direto) e despesa fixa: nas outras o
  * destinatário vem da compra, da transportadora ou da regra.
@@ -4562,32 +4643,17 @@ export async function mudarDestinatarioAction(
   if (origem === "vendeu_pagou") {
     return fail("VALIDATION_ERROR", "O destinatário desta conta vem da regra do Vendeu, Pagou.", 422, "supplier_id");
   }
-  const supplierId = idOuNulo(input?.supplier_id);
-  const otherName = texto(input?.other_name);
-  if (supplierId && otherName) {
-    return fail("VALIDATION_ERROR", "Escolha só um: um fornecedor ou o nome de quem recebe.", 422, "supplier_id");
-  }
-  if (!supplierId && !otherName) return fail("VALIDATION_ERROR", DESTINATARIO_OBRIGATORIO, 422, "supplier_id");
-  if (otherName.length > 200) return fail("VALIDATION_ERROR", "O nome de quem recebe aceita até 200 caracteres.", 422, "other_name");
-  let nomeNovo = otherName;
-  if (supplierId) {
-    const f = await db.emporioSupplier.findFirst({ where: { id: supplierId }, select: { name: true, archived_at: true } });
-    if (!f) return NAO_ACHADO("Fornecedor", "supplier_id");
-    if (f.archived_at) return fail("VALIDATION_ERROR", FORNECEDOR_ARQUIVADO, 422, "supplier_id");
-    nomeNovo = f.name;
-  }
+  const lido = await lerDestinatarioDaConta(db, input);
+  if (!lido.ok) return lido;
   await runSerializableTenantTransaction(db, async (tx) => {
-    await tx.financialEntry.update({
-      where: { id: conta.id },
-      data: { emporio_supplier_id: supplierId, emporio_other_name: supplierId ? null : otherName, updated_by_user_id: ator.id },
-    });
+    const changes = await gravarDestinatarioNaTx(tx, ator, conta, lido.data);
     await registrarNoHistorico(tx, ator, {
       action: "conta.destinatario",
       establishment_id: conta.establishment_id,
       target_type: "despesa",
       target_id: conta.id,
-      summary: `Mudou o destinatário de ${viewDaConta(conta).name || "uma conta"} para ${nomeNovo}`,
-      changes: [{ campo: "Destinatário", antes: nomeDoDestinatario(conta), depois: nomeNovo }],
+      summary: `Mudou o destinatário de ${viewDaConta(conta).name || "uma conta"} para ${lido.data.nomeNovo}`,
+      changes,
     });
   });
   const atualizada = await acharContaDoEmporio(db, ator, entryId);

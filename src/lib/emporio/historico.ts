@@ -135,6 +135,7 @@ export const ACOES_DO_HISTORICO = {
   "despesa.desarquivar": "Conta voltou do arquivo",
   "conta.transportadora": "Definiu a transportadora de um frete",
   "conta.destinatario": "Mudou o destinatário de uma conta",
+  "conta.editada": "Editou uma conta avulsa",
   "encontro.compensar": "Fez um encontro de contas",
   "encontro.estornar": "Estornou um encontro de contas",
   "encontro.compensar_entre_empresas": "Fez um encontro de contas entre empresas",

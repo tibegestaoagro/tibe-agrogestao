@@ -156,6 +156,8 @@ function conta(parte: Partial<ContaAPagarView> & { entry_id: string }): ContaAPa
     can_correct: false,
     archived_at: null,
     archive_reason: null,
+    pure_manual: false,
+    created_by_user_id: null,
     ...parte,
   };
 }

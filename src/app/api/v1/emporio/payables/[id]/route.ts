@@ -3,12 +3,23 @@ import { apiErroDeZod } from "@/lib/api";
 import { readJson } from "@/lib/api-guard";
 import { withApi } from "@/lib/route";
 import { corrigirDespesaAction } from "@/lib/actions/emporio-despesas";
+import { editarContaAvulsaAction } from "@/lib/actions/emporio-conta-editar";
 import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
+import { dataIso } from "@/lib/emporio/venda-schema";
 
-/** PATCH /api/v1/emporio/payables/:id  { amount }  corrige o valor real de uma conta ainda sem pagamento: só OWNER e ADMIN. */
+/**
+ * PATCH /api/v1/emporio/payables/:id
+ * Só `amount`: corrige o valor de uma conta sem pagamento (qualquer origem, menos compra).
+ * Com outro campo: edita a conta avulsa pura (Q597). Todos opcionais; a permissão é por campo, na action.
+ */
 
 const schema = z.object({
-  amount: z.number({ error: "Informe o valor da conta." }),
+  amount: z.number({ error: "Informe o valor da conta." }).optional(),
+  description: z.string({ error: "Informe a descrição." }).optional(),
+  supplier_id: z.string({ error: "Escolha o fornecedor." }).nullable().optional(),
+  other_name: z.string({ error: "Informe o nome de quem recebe." }).nullable().optional(),
+  cost_center_id: z.string({ error: "Escolha o centro de custo." }).optional(),
+  due_date: dataIso.optional(),
 });
 
 type Props = { params: Promise<{ id: string }> };
@@ -23,7 +34,12 @@ async function PATCHHandler(request: Request, props: Props) {
   const parsed = schema.safeParse(body.json);
   if (!parsed.success) return apiErroDeZod(parsed.error);
 
-  return respostaDaAction(await corrigirDespesaAction(g.db, g.user, id, parsed.data));
+  const { amount, ...outros } = parsed.data;
+  if (Object.values(outros).every((v) => v === undefined)) {
+    // Sem `amount`, a própria action recusa no campo.
+    return respostaDaAction(await corrigirDespesaAction(g.db, g.user, id, { amount: amount as number }));
+  }
+  return respostaDaAction(await editarContaAvulsaAction(g.db, g.user, id, parsed.data));
 }
 
 export const PATCH = withApi(PATCHHandler);
