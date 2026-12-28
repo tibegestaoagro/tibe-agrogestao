@@ -13,13 +13,20 @@ import { dataIso } from "@/lib/emporio/venda-schema";
  * Com outro campo: edita a conta avulsa pura (Q597). Todos opcionais; a permissão é por campo, na action.
  */
 
-const schema = z.object({
-  amount: z.number({ error: "Informe o valor da conta." }).optional(),
+const SEM_VALOR = "Informe o valor da conta.";
+
+const campos = z.object({
+  amount: z.number({ error: SEM_VALOR }).optional(),
   description: z.string({ error: "Informe a descrição." }).optional(),
   supplier_id: z.string({ error: "Escolha o fornecedor." }).nullable().optional(),
   other_name: z.string({ error: "Informe o nome de quem recebe." }).nullable().optional(),
   cost_center_id: z.string({ error: "Escolha o centro de custo." }).optional(),
   due_date: dataIso.optional(),
+});
+
+// Corpo sem campo nenhum é a correção de valor sem o valor.
+const schema = campos.superRefine((c, ctx) => {
+  if (Object.values(c).every((v) => v === undefined)) ctx.addIssue({ code: "custom", path: ["amount"], message: SEM_VALOR });
 });
 
 type Props = { params: Promise<{ id: string }> };
@@ -36,7 +43,6 @@ async function PATCHHandler(request: Request, props: Props) {
 
   const { amount, ...outros } = parsed.data;
   if (Object.values(outros).every((v) => v === undefined)) {
-    // Sem `amount`, a própria action recusa no campo.
     return respostaDaAction(await corrigirDespesaAction(g.db, g.user, id, { amount: amount as number }));
   }
   return respostaDaAction(await editarContaAvulsaAction(g.db, g.user, id, parsed.data));

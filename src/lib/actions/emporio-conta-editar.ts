@@ -5,6 +5,7 @@ import { decToNum } from "@/lib/serialize";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { papelDoEmporio, pode, recusaDe, type AcaoEmporio, type PapelContexto } from "@/lib/emporio/papel";
 import { registrarNoHistorico, type MudancaDoHistorico } from "@/lib/emporio/historico";
+import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { reclassificarNaTx } from "@/lib/actions/emporio-centros-de-custo";
 import {
@@ -64,6 +65,12 @@ function recusaNoCampo(acao: AcaoEmporio, oQue: string, campo: Campo) {
 
 const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
+/** O campo que leva a recusa do pedido inteiro. O `supplier_id` vazio que acompanha um nome de Outros não conta. */
+function primeiroCampoPedido(pedido: EditarContaAvulsaInput): Campo {
+  const soOutros = !texto(pedido.supplier_id) && !!texto(pedido.other_name);
+  return (Object.keys(QUEM_MUDA) as Campo[]).find((c) => pedido[c] !== undefined && !(soOutros && c === "supplier_id")) ?? "description";
+}
+
 type Mudancas = {
   description?: unknown;
   /** O par inteiro: trocar um lado limpa o outro. */
@@ -83,7 +90,8 @@ function mudancasPedidas(conta: ContaDoEmporio, input: EditarContaAvulsaInput): 
   if (supplier_id !== undefined || other_name !== undefined) {
     const sup = texto(supplier_id) || null;
     const outro = texto(other_name) || null;
-    if (sup !== conta.emporio_supplier_id || outro !== conta.emporio_other_name) {
+    // Lado ausente não conta: só o que veio e difere do gravado.
+    if ((supplier_id !== undefined && sup !== conta.emporio_supplier_id) || (other_name !== undefined && outro !== conta.emporio_other_name)) {
       m.destinatario = {
         supplier_id: sup,
         other_name: outro,
@@ -117,13 +125,14 @@ export async function editarContaAvulsaAction(
   // Quem não muda campo nenhum é recusado antes de saber se a conta existe.
   const doFiscal = papel.papel === "fiscal";
   if (!doFiscal && !pode(papel, "gestor_da_loja") && !pode(papel, "dinheiro")) {
-    const soOutros = !texto(pedido.supplier_id) && !!texto(pedido.other_name);
-    const campo = (Object.keys(QUEM_MUDA) as Campo[]).find((c) => pedido[c] !== undefined && !(soOutros && c === "supplier_id"));
-    return recusaNoCampo("gestor_da_loja", QUEM_MUDA.description.oQue, campo ?? "description");
+    return recusaNoCampo("gestor_da_loja", QUEM_MUDA.description.oQue, primeiroCampoPedido(pedido));
   }
   const conta = await acharContaDoEmporio(db, ator, entryId);
   if (!conta) return NAO_ACHADA();
   if (!conta.emporio_manual || conta.emporio_direct) return NAO_EDITAVEL();
+  semEfeitoNoPeriodo(
+    "descrição e destinatário não mudam valor, data nem classificação; valor, vencimento e subcentro passam pela guarda em corrigirValorNaTx, adiarVencimentoNaTx e reclassificarNaTx",
+  );
 
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
@@ -136,6 +145,9 @@ export async function editarContaAvulsaAction(
       if (doFiscal && !(await ehAContaDoFiscal(t, ator, atual))) {
         const campo = (Object.keys(QUEM_MUDA) as Campo[]).find((c) => pedido[c] !== undefined) ?? "description";
         throw new RecusaDespesa(fail("FORBIDDEN", "Você só edita a conta que lançou e que ainda não tem pagamento.", 403, campo));
+      }
+      if (atual.status === "cancelled") {
+        throw new RecusaDespesa(fail("ENTRY_CANCELED", "Essa conta foi cancelada.", 409, primeiroCampoPedido(pedido)));
       }
       const m = mudancasPedidas(atual, pedido);
       const campos = camposDe(m);

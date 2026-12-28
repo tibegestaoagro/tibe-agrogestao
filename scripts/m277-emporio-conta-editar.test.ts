@@ -322,7 +322,69 @@ async function main() {
       const r4 = await patch(id, { due_date: "2027-13-40" });
       check("data inválida na rota recusa no campo", r4.status >= 400 && r4.corpo.error?.field === "due_date", r4);
       const r5 = await patch(id, {});
-      check("corpo vazio recusa no valor, como antes", r5.status >= 400 && r5.corpo.error?.field === "amount", r5);
+      check(
+        "corpo vazio recusa no valor, como antes",
+        r5.status === 422 && r5.corpo.error?.code === "VALIDATION_ERROR" && r5.corpo.error?.field === "amount" && r5.corpo.error?.message === "Informe o valor da conta.",
+        r5,
+      );
+    });
+
+    await rodar("8. conta arquivada não se edita", async () => {
+      const id = (await criar()).entry_id;
+      const c = (await Desp.cancelarContaAction(A.db, owner, { entry_id: id, reason: "Duplicada" })) as Dado;
+      if (!c.ok) throw new Error(`cancelar: ${JSON.stringify(c)}`);
+      const antes = await foto(id);
+      for (const [nome, input, field] of [
+        ["descrição", { description: "Não grava" }, "description"],
+        ["destinatário", { supplier_id: null, other_name: "Alguém" }, "other_name"],
+        ["subcentro", { cost_center_id: centro2 }, "cost_center_id"],
+      ] as const) {
+        const r = await editar(id, input);
+        check(`arquivada recusa ${nome}`, recusa(r, "ENTRY_CANCELED", field, 409) && r.message === "Essa conta foi cancelada.", r);
+      }
+      check("nada gravado", (await foto(id)) === antes && (await hist(id)).length === 0, await linha(id));
+    });
+
+    await rodar("9. o lado nulo do destinatário que já é nulo não é mudança", async () => {
+      const comNome = (await criar({ emporio_supplier_id: null, emporio_other_name: "Fulano" })).entry_id;
+      const antesNome = await foto(comNome);
+      const r1 = await editar(comNome, { supplier_id: null });
+      check("supplier_id nulo numa conta de Outros: nada muda", r1.ok && (await foto(comNome)) === antesNome && (await hist(comNome)).length === 0, r1);
+      const comFornecedor = (await criar()).entry_id;
+      const antesForn = await foto(comFornecedor);
+      const r2 = await editar(comFornecedor, { other_name: null });
+      check("other_name nulo numa conta de fornecedor: nada muda", r2.ok && (await foto(comFornecedor)) === antesForn && (await hist(comFornecedor)).length === 0, r2);
+      const r3 = await editar(comFornecedor, { supplier_id: null });
+      check("tirar o único destinatário continua recusando", recusa(r3, "VALIDATION_ERROR", "supplier_id", 422), r3);
+    });
+
+    await rodar("10. mover o vencimento para um mês fechado", async () => {
+      const id = (await criar()).entry_id;
+      const fech = await P.emporioPeriodClose.create({
+        data: { tenant_id: A.tenantId, company_id: loja.company_id, month: FECHADO, kind: "economico", closed_at: new Date(), snapshot: {} },
+      });
+      const antes = await foto(id);
+      const r1 = await editar(id, { due_date: data(`${FECHADO}-10`) });
+      check("de mês aberto para fechado recusa no vencimento", recusa(r1, "PERIODO_FECHADO", "due_date"), r1);
+      check("nada muda", (await foto(id)) === antes, await linha(id));
+      const r2 = await editar(id, { due_date: data(`${FECHADO}-10`), cost_center_id: centro2, amount: 140 });
+      check("com subcentro e valor no mesmo pedido, recusa no vencimento", recusa(r2, "PERIODO_FECHADO", "due_date"), r2);
+      check("tudo desfeito", (await foto(id)) === antes && (await hist(id)).length === 0, await linha(id));
+      await P.emporioPeriodClose.delete({ where: { id: fech.id } });
+    });
+
+    await rodar("11. conta parcialmente paga", async () => {
+      const id = (await criar()).entry_id;
+      const pg = (await Desp.pagarDespesasAction(A.db, owner, {
+        entry_ids: [id], paid_at: new Date(), from: { bank_account_id: banco.data.id }, valores: [{ entry_id: id, amount: 40 }], confirmar_saldo_negativo: true,
+      })) as Dado;
+      if (!pg.ok) throw new Error(`parcial: ${JSON.stringify(pg)}`);
+      check("(preparo) segue pendente, com baixa", (await linha(id)).status === "pending" && (await P.financialPayment.count({ where: { entry_id: id } })) === 1);
+      const antes = await foto(id);
+      const valor = await editar(id, { description: "Não grava", amount: 130 });
+      check("valor recusa", recusa(valor, "ENTRY_PAID", "amount", 409) && (await foto(id)) === antes, valor);
+      const desc = await editar(id, { description: "Parcial renomeada" });
+      check("descrição passa", desc.ok && (await linha(id)).emporio_manual_description === "Parcial renomeada", desc);
     });
   } finally {
     for (const id of ids) await limparMundo(id);
