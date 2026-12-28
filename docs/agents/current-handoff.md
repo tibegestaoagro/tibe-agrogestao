@@ -28,15 +28,15 @@ Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
 Atualizado em 2026-12-28. Tudo o que foi pedido até 24/12 está em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Em curso: vendedor na edição da venda (branch `emporio-vendedor-na-edicao`, sem migração, FORA da `main`)
+### Vendedor na edição da venda: EM PRODUÇÃO desde 28/12 (`2ea15a5e`, sem migração, Vercel verde)
 
 - Editar a venda que veio de orçamento gravava o vendedor do orçamento, e não o escolhido, com a comissão dele. Agora vale
   o do corpo ou o da venda (`prepararVenda`, em `emporio-vendas.ts`).
 - `m229` com a seção 15 e `emporio-orcamento` com a troca na tela, os dois vistos reprovando sem a correção;
   `emporio-vendedor`, `emporio-comissao` e 11 suítes de venda verdes.
 - Produção lida só lendo em 28/12: 4 vendas editadas, nenhuma de orçamento. Nenhuma comissão a corrigir.
-- **Próximo passo:** autorização do usuário para o merge e o push. Depois, o usuário decide se o cartão conferido hoje
-  sai do "a receber de hoje" (5.75).
+- **Próximo passo:** o usuário envia a mensagem de 18 itens à Agromax e decide se o cartão conferido hoje sai do "a
+  receber de hoje" (5.75) e se a troca avisa quando a gaveta não cobre a diferença (5.74).
 
 ### Economia de tokens (28/12): NA `main`, `572075c0..77750300`, CI e Vercel verdes
 
