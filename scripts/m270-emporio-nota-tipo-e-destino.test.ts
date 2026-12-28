@@ -217,7 +217,7 @@ async function main() {
     check("o CT-e continua pendente", (await ler(cte1.id)).status === "pendente");
     const rSem = await lancar(cte1.id, [{ item_number: 1, destination: "despesa" }], 350.75);
     const itemCte = await P.emporioReceivedInvoiceItem.findFirst({ where: { invoice_id: cte1.id } });
-    check("CT-e com despesa sem classe: lança, e o item fica nao_se_aplica", rSem.ok === true && itemCte.consumption_class === "nao_se_aplica", j([rSem, itemCte.consumption_class]));
+    check("CT-e com despesa sem classe: lança, e o item fica servico (Q602)", rSem.ok === true && itemCte.consumption_class === "servico", j([rSem, itemCte.consumption_class]));
     for (const destino of ["mercadoria", "materia_prima", "bonificacao"]) {
       const r = await lancar(idNfse, [{ ...comProduto, destination: destino }], 100);
       check(`NFS-e como ${destino}: 422 com a frase da NFS-e`, recusaDoDestino(r, FRASE_NFSE), j(r));
@@ -230,7 +230,8 @@ async function main() {
     // A NF-e segue com os quatro destinos e as classes.
     const nfeXml = montarNfeXml({
       emitente: { cnpj: EMIT, nome: "Transportadora Inventada M270", ie: "123456789" }, destinatario: { cnpj: DEST }, numero: 9701,
-      itens: [1, 2, 3, 4, 5, 6].map((i) => ({ codigo: `N${i}`, cfop: "5102", valor: 1000 })), assinar: assinarCom(pki.emitente),
+      // O item 6 vai como bonificação, que pede CFOP x910 (Q603).
+      itens: [1, 2, 3, 4, 5, 6].map((i) => ({ codigo: `N${i}`, cfop: i === 6 ? "5910" : "5102", valor: 1000 })), assinar: assinarCom(pki.emitente),
     }).xml;
     const nfe = (await notas.importarNotaAction(db, ator, { file_name: "n.xml", content: nfeXml })) as Dado;
     if (!nfe.ok) throw new Error(`importar NF-e: ${j(nfe)}`);

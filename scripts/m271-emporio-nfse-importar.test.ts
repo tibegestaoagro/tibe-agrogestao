@@ -271,7 +271,7 @@ async function main() {
     check("a prazo: lançada como despesa", aPrazo.ok && aPrazo.data.launched_as === "despesa", j(aPrazo).slice(0, 500));
     check("uma conta a pagar de 480 no fornecedor", contas.length === 1 && Number(contas[0].amount) === 480 && contas[0].status === "pending" && contas[0].emporio_supplier_id === forn[0]?.id, j(contas));
     const item = await P.emporioReceivedInvoiceItem.findFirst({ where: { invoice_id: n1?.id } });
-    check("o item fica com consumption_class nao_se_aplica", item?.consumption_class === "nao_se_aplica", j(item));
+    check("o item fica com consumption_class servico (Q602)", item?.consumption_class === "servico", j(item));
     const volta = (await desfazerLancamentoDaNotaAction(db, ator, n1?.id, { reason: "teste" })) as Dado;
     check("desfazer volta a pendente", volta.ok && volta.data.status === "pendente", j(volta).slice(0, 400));
 

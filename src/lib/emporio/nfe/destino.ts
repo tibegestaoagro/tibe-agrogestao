@@ -10,13 +10,22 @@ export type Destino = "mercadoria" | "materia_prima" | "despesa" | "bonificacao"
  * A classe do item de Uso e consumo. Na tela, "Uso e consumo" é `despesa` com classe, e "Outra despesa" é `despesa` sem
  * classe (o banco grava `nao_se_aplica`, para não confundir com o vínculo de antes desta entrega, que é nulo).
  */
-export type ClasseDeConsumo = "tributado" | "st";
+export type ClasseDeConsumo = "tributado" | "st" | "servico";
 
-/** Os dois nomes combinados com a contabilidade: classificações, e não produtos com saldo. */
+/** As que a pessoa escolhe dentro de Uso e consumo; `servico` é o destino Prestação de serviço (Q601). */
+export const CLASSES_DE_USO_E_CONSUMO = ["tributado", "st"] as const;
+
+/** Classificações, e não produtos com saldo; os dois primeiros nomes são os combinados com a contabilidade. */
 export const NOME_DO_CONSUMO: Record<ClasseDeConsumo, string> = {
   tributado: "PRODUTO USO E CONSUMO (TRIBUTADO)",
   st: "PRODUTO USO E CONSUMO ST",
+  servico: "PRESTAÇÃO DE SERVIÇO",
 };
+
+/** Q603: Bonificação só com motivo (CFOP x910, fora do total, ou já sugerida ou gravada). */
+export function cabeBonificacao(i: { cfop: string; in_total: boolean; sugerido: Destino | null; gravado: Destino | null }): boolean {
+  return soNumeros(i.cfop).endsWith("910") || !i.in_total || i.sugerido === "bonificacao" || i.gravado === "bonificacao";
+}
 
 /** O item vira linha da compra (tem produto, embalagem e estoque). */
 export function entraNaCompra(d: Destino | null | undefined): boolean {
@@ -99,7 +108,7 @@ export function sugestaoPeloCfop(cfop: string): SugestaoPeloCfop | null {
 /** Q544: o CFOP de entrada que a contabilidade usa no Uso e consumo. Só mostrado, nunca gravado. */
 export function cfopDeEntradaSugerido(cfop: string, classe: ClasseDeConsumo | null): string | null {
   const n = soNumeros(cfop);
-  if (!classe || n.length !== 4) return null;
+  if (!classe || classe === "servico" || n.length !== 4) return null;
   const frente = n[0] === "5" || n[0] === "1" ? "1" : n[0] === "6" || n[0] === "2" ? "2" : null;
   if (!frente) return null;
   return `${frente}.${classe === "st" ? "407" : "556"}`;

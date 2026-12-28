@@ -7,15 +7,21 @@ import type { TipoDoDocumento } from "@/lib/emporio/nfe/chave";
 import { entraNaCompra, type ClasseDeConsumo, type Destino } from "@/lib/emporio/nfe/destino";
 
 /** O destino como a tela o mostra: "Uso e consumo" e "Outra despesa" são os dois `despesa` do banco. */
-export type Escolha = "uso_consumo" | "materia_prima" | "mercadoria" | "bonificacao" | "outra_despesa";
+export type Escolha = "uso_consumo" | "materia_prima" | "mercadoria" | "servico" | "outra_despesa" | "bonificacao";
 
-/** Na ordem da Q542. */
-export const ESCOLHAS: Escolha[] = ["uso_consumo", "materia_prima", "mercadoria", "bonificacao", "outra_despesa"];
+/** Na ordem da tela (Q601 a Q603); quem monta o seletor de um item usa `escolhasDoItem`. */
+export const ESCOLHAS: Escolha[] = ["uso_consumo", "materia_prima", "mercadoria", "servico", "outra_despesa", "bonificacao"];
+
+/** Q603: `cabeBonificacao` é o resultado da função de mesmo nome em `nfe/destino` para o item. */
+export function escolhasDoItem(cabeBonificacao: boolean): Escolha[] {
+  return ESCOLHAS.filter((e) => cabeBonificacao || e !== "bonificacao");
+}
 
 export const ROTULO_DA_ESCOLHA: Record<Escolha, string> = {
   uso_consumo: "Uso e consumo",
   materia_prima: "Matéria-prima",
   mercadoria: "Mercadoria para revenda",
+  servico: "Prestação de serviço",
   bonificacao: "Bonificação",
   outra_despesa: "Outra despesa",
 };
@@ -24,6 +30,7 @@ const NO_RESUMO: Record<Escolha, string> = {
   uso_consumo: "de uso e consumo",
   materia_prima: "de matéria-prima",
   mercadoria: "de mercadoria para revenda",
+  servico: "de prestação de serviço",
   bonificacao: "de bonificação",
   outra_despesa: "de outra despesa",
 };
@@ -43,15 +50,18 @@ export function escolhaDoDestino(
 ): Escolha | "" {
   if (!destino) return "";
   if (destino !== "despesa") return destino;
+  if (classe === "servico") return "servico";
   return classe || pedeClasse ? "uso_consumo" : "outra_despesa";
 }
 
-/** O que vai no corpo do lançamento. A classe só existe no Uso e consumo. */
+/** O que vai no corpo do lançamento. A classe só existe no Uso e consumo e na Prestação de serviço. */
 export function destinoDaEscolha(
   escolha: Escolha,
   classe: ClasseDeConsumo | "",
 ): { destination: Destino; consumption_class: ClasseDeConsumo | null } {
-  if (escolha === "uso_consumo") return { destination: "despesa", consumption_class: classe || null };
+  if (escolha === "servico") return { destination: "despesa", consumption_class: "servico" };
+  // A linha pode guardar `servico` de uma escolha anterior: no Uso e consumo ele não vale.
+  if (escolha === "uso_consumo") return { destination: "despesa", consumption_class: classe === "servico" ? null : classe || null };
   if (escolha === "outra_despesa") return { destination: "despesa", consumption_class: null };
   return { destination: escolha, consumption_class: null };
 }
@@ -66,21 +76,22 @@ export type LinhaDoItem = { escolha: Escolha | ""; classe: ClasseDeConsumo | "";
 /**
  * Q545: repete destino e classe do item `origem` em todos. O produto e a embalagem de cada um ficam.
  * Q564: com mercadoria ou matéria-prima, o item fora do total da nota vai para Bonificação.
+ * Q603: a Bonificação só vai para os itens de `comBonificacao`; os outros ficam como estavam.
  */
 export function aplicarATodos(
   linhas: Record<number, LinhaDoItem>,
   origem: number,
   foraDoTotal: ReadonlySet<number> = new Set(),
+  comBonificacao: ReadonlySet<number> = new Set(),
 ): Record<number, LinhaDoItem> {
   const { escolha, classe } = linhas[origem];
   const paga = escolha === "mercadoria" || escolha === "materia_prima";
   return Object.fromEntries(
-    Object.entries(linhas).map(([numero, l]) => [
-      numero,
-      paga && foraDoTotal.has(Number(numero))
-        ? { ...l, escolha: "bonificacao" as const, classe: "" as const }
-        : { ...l, escolha, classe },
-    ]),
+    Object.entries(linhas).map(([numero, l]) => {
+      if (paga && foraDoTotal.has(Number(numero))) return [numero, { ...l, escolha: "bonificacao" as const, classe: "" as const }];
+      if (escolha === "bonificacao" && !comBonificacao.has(Number(numero))) return [numero, l];
+      return [numero, { ...l, escolha, classe }];
+    }),
   );
 }
 

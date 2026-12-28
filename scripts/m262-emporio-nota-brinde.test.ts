@@ -272,8 +272,8 @@ async function main() {
       j(seguinte.items.map((i: Dado) => i.suggestion)),
     );
 
-    // O brinde de verdade, dentro do total e com CFOP que não diz o destino: continua lembrado como Bonificação.
-    const amostra = await importar([{ codigo: "PAGA", valor: 10000 }, { codigo: "AMOSTRA", valor: 3000, ...FORA_DA_TABELA }]);
+    // O brinde de verdade, dentro do total (CFOP 5910, Q603): na nota com CFOP que não diz o destino ele é lembrado.
+    const amostra = await importar([{ codigo: "PAGA", valor: 10000 }, { codigo: "AMOSTRA", valor: 3000, cfop: "5910" }]);
     const lancado3 = await lancar(amostra, [compra(1, "mercadoria", pPago), compra(2, "bonificacao", pBrinde)], { payment: vista });
     check("amostra dentro do total: lança", lancado3.ok === true, j(lancado3));
     // O código já lembrado não muda por causa de um brinde fora do total em outra nota.

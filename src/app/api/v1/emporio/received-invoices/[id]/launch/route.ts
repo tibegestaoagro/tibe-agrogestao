@@ -15,7 +15,7 @@ import { dataIso } from "@/lib/emporio/venda-schema";
 const itemSchema = z.object({
   item_number: z.number({ error: "Informe o número do item." }).int("Informe o número do item."),
   destination: z.enum(["mercadoria", "materia_prima", "despesa", "bonificacao"], { error: "Escolha o destino do item." }),
-  consumption_class: z.enum(["tributado", "st"], { error: "Escolha Tributado ou ST." }).nullish(),
+  consumption_class: z.enum(["tributado", "st", "servico"], { error: "Escolha Tributado, ST ou Prestação de serviço." }).nullish(),
   emporio_product_id: z.string().nullish(),
   presentation_id: z.string().nullish(),
 });

@@ -4,10 +4,12 @@
  *   npx tsx scripts/m259-emporio-nota-painel.test.ts
  */
 import {
+  ESCOLHAS,
   aplicarATodos,
   destinoDaEscolha,
   destinoFixoDoDocumento,
   escolhaDoDestino,
+  escolhasDoItem,
   itemDaRecusa,
   resumoDosItens,
   usaProduto,
@@ -50,7 +52,26 @@ confere("aplicar a todos repete destino e classe e guarda o produto de cada um",
   apresentacao: "caixa",
 });
 
+// Q601 e Q603: o destino Prestação de serviço e a Bonificação só com motivo.
+confere("a ordem dos destinos", ESCOLHAS, ["uso_consumo", "materia_prima", "mercadoria", "servico", "outra_despesa", "bonificacao"]);
+confere("com motivo, a lista inteira", escolhasDoItem(true), ESCOLHAS);
+confere("sem motivo, sem Bonificação", escolhasDoItem(false), ["uso_consumo", "materia_prima", "mercadoria", "servico", "outra_despesa"]);
+confere("despesa com classe servico é Prestação de serviço", escolhaDoDestino("despesa", "servico"), "servico");
+confere("Prestação de serviço grava despesa com a classe", destinoDaEscolha("servico", ""), { destination: "despesa", consumption_class: "servico" });
+confere("Uso e consumo não herda a classe de serviço", destinoDaEscolha("uso_consumo", "servico"), { destination: "despesa", consumption_class: null });
+confere("serviço não pede produto", usaProduto("servico"), false);
+
+const tres: Record<number, LinhaDoItem> = {
+  1: { escolha: "bonificacao", classe: "", produto: "p1", apresentacao: "base" },
+  2: { escolha: "uso_consumo", classe: "st", produto: "", apresentacao: "base" },
+  3: { escolha: "mercadoria", classe: "", produto: "p3", apresentacao: "base" },
+};
+const espalhada = aplicarATodos(tres, 1, new Set(), new Set([1, 3]));
+confere("bonificação só vai para quem tem motivo", [espalhada[1].escolha, espalhada[2].escolha, espalhada[3].escolha], ["bonificacao", "uso_consumo", "bonificacao"]);
+confere("quem não tem motivo fica como estava", espalhada[2], tres[2]);
+
 const reais = (c: number) => `R$ ${(c / 100).toFixed(2)}`;
+confere("resumo do serviço", resumoDosItens([{ escolha: "servico" }], reais), "1 item: 1 de prestação de serviço");
 confere(
   "resumo com os valores, na ordem dos destinos",
   resumoDosItens(

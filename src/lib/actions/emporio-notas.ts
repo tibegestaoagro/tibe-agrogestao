@@ -15,7 +15,7 @@ import { lerNfe, type FretePorConta, type NfeLida } from "@/lib/emporio/nfe/ler-
 import { chaveNfseValida, chaveValida, formatarChave, normalizarChave, tipoDoDocumento, type TipoDoDocumento } from "@/lib/emporio/nfe/chave";
 import { FRASE_CHAVE_DE_NFSE } from "@/lib/emporio/nfe/digitada";
 import { registrarFalha } from "@/lib/rate-limit";
-import { ehMercadoriaPaga, entraNaCompra, sugestaoPeloCfop, type ClasseDeConsumo, type Destino } from "@/lib/emporio/nfe/destino";
+import { cabeBonificacao, ehMercadoriaPaga, entraNaCompra, sugestaoPeloCfop, type ClasseDeConsumo, type Destino } from "@/lib/emporio/nfe/destino";
 import { empresaDaNota } from "@/lib/emporio/nfe/empresa-da-nota";
 import { calcularLancamento, dividirParcelas } from "@/lib/emporio/nfe/lancamento";
 import { AbortarCompra, gravarCompraNaTx, lerCompraAction, planejarCompra, type CompraInput, type CompraView, type PlanoDeCompra } from "@/lib/actions/emporio-compras";
@@ -1029,7 +1029,7 @@ export async function voltarNotaParaPendenteAction(db: TenantPrismaClient, ator:
 // ---------------------------------------------------------------------------
 
 const DESTINOS: readonly string[] = ["mercadoria", "materia_prima", "despesa", "bonificacao"];
-const CLASSES: readonly string[] = ["tributado", "st"];
+const CLASSES: readonly string[] = ["tributado", "st", "servico"];
 
 export type LancarNotaInput = {
   establishment_id: string;
@@ -1038,7 +1038,7 @@ export type LancarNotaInput = {
   items: {
     item_number: number;
     destination: Destino;
-    /** só na despesa: Tributado ou ST é Uso e consumo; ausente ou nulo é Outra despesa */
+    /** só na despesa: Tributado ou ST é Uso e consumo, `servico` é Prestação de serviço; ausente ou nulo é Outra despesa */
     consumption_class?: ClasseDeConsumo | null;
     emporio_product_id?: string | null;
     presentation_id?: string | null;
@@ -1106,6 +1106,7 @@ export async function lancarNotaAction(
   if (!Array.isArray(input.items)) return RECUSA_ITENS("Confira o destino de cada item da nota.");
   const tipo = tipoDoDocumento(nota.access_key);
   const escolhidos = new Map<number, LancarNotaInput["items"][number]>();
+  let sugestoes: Map<number, SugestaoDoItem> | null = null;
   for (const [indice, it] of input.items.entries()) {
     const num = it?.item_number;
     if (!Number.isInteger(num) || !nota.items.some((x) => x.item_number === num) || escolhidos.has(num)) {
@@ -1121,9 +1122,18 @@ export async function lancarNotaAction(
       return fail("VALIDATION_ERROR", `O item ${num} não entra no total da nota. Escolha Bonificação.`, 422, `items.${indice}.destination`);
     }
     const classe = it.consumption_class ?? null;
-    if (classe !== null && !CLASSES.includes(classe)) return RECUSA_ITENS(`Escolha Tributado ou ST no item ${num}.`);
+    if (classe !== null && !CLASSES.includes(classe)) return RECUSA_ITENS(`Escolha Tributado, ST ou Prestação de serviço no item ${num}.`);
     if (classe !== null && it.destination !== "despesa") {
-      return RECUSA_ITENS(`O item ${num} não é de uso e consumo: tire a classificação Tributado ou ST.`);
+      return RECUSA_ITENS(`O item ${num} não é despesa: tire a classificação Tributado, ST ou Prestação de serviço.`);
+    }
+    // Q603: o motivo vem só do que o servidor conhece da nota, nunca do corpo.
+    if (it.destination === "bonificacao") {
+      const item = nota.items.find((x) => x.item_number === num)!;
+      sugestoes ??= await sugerirItens(db, nota);
+      const sugerido = sugestoes.get(num)?.destination ?? null;
+      if (!cabeBonificacao({ cfop: item.cfop, in_total: item.in_total, sugerido, gravado: item.destination })) {
+        return fail("VALIDATION_ERROR", `O item ${num} não é bonificação: escolha outro destino.`, 422, `items.${indice}.destination`);
+      }
     }
     escolhidos.set(num, it);
   }
@@ -1316,7 +1326,8 @@ export async function lancarNotaAction(
         const dados = {
           destination: e.destination,
           // `nao_se_aplica` distingue a Outra despesa escolhida do vínculo de antes, que é nulo.
-          consumption_class: despesa ? (e.consumption_class ?? ("nao_se_aplica" as const)) : null,
+          // Q602: no CT-e e na NFS-e a classe é do servidor.
+          consumption_class: despesa ? (tipo !== "nfe" ? ("servico" as const) : (e.consumption_class ?? ("nao_se_aplica" as const))) : null,
           emporio_product_id: despesa ? null : idOuNulo(e.emporio_product_id),
           presentation_id: despesa ? null : idOuNulo(e.presentation_id),
           cost_center_id: despesa ? centroDaDespesa : null,
