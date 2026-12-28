@@ -58,6 +58,8 @@ export default async function LancamentoPage({
     include: { emporio_supplier: { select: { name: true } }, fixed_occurrence: { select: { id: true } } },
   });
   if (!e || !e.emporio_cost_center_id) notFound();
+  // Q613: a receita mostra o recebimento do cliente, que o Fiscal não vê.
+  if (e.entry_type !== "expense" && !pode(papel, "ve_caixa_e_fiado")) redirect("/emporio");
   // Quem só vê as próprias lojas não abre o lançamento de outra.
   if (papel.lojas && (!e.establishment_id || !papel.lojas.has(e.establishment_id))) notFound();
 
