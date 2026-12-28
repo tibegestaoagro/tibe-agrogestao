@@ -26,14 +26,14 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-28. Tudo o que foi pedido até 24/12 está em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Reunião de 28/12: desenho escrito (`specs/2026-12-28-emporio-ajustes-28-12-design.md`), ESPERANDO aprovação
+### Reunião de 28/12: desenho APROVADO e plano escrito, ESPERANDO o usuário aprovar o plano
 
-Branch `emporio-ajustes-28-12`. Entrega A (itens 1 a 4, 7 e o aviso de Compras, Q592 a Q614) vai a plano quando o
-usuário aprovar; B (5, 6, 8) depois; a limpeza (9) só após o usuário fechar com a Agromax o que fica. Padrão do usuário:
-Fable desenha, planeja e revisa; com o plano aprovado, **avisar para trocar para o Opus** antes de executar.
+Branch `emporio-ajustes-28-12`. Desenho `specs/2026-12-28-emporio-ajustes-28-12-design.md` (Q592 a Q614); plano da Entrega A
+em `plans/2026-12-28-emporio-ajustes-28-12-entrega-a.md` (12 tarefas, 7 ondas, suítes `m275` a `m279`, uma migração de enum).
+B (5, 6, 8) depois; a limpeza (9) só após o usuário fechar com a Agromax o que fica. **Antes de executar, o usuário troca
+a sessão para o Opus** (Fable desenha, planeja e revisa). A Agromax usa de verdade em 04/01; pronto até 30/12.
 
-A Agromax passa a usar de verdade em 04/01, e o sistema fica pronto até 30/12. Máquinas e a Entrega 2 ficam em espera
-(pedido da Laiza). Nada foi codificado. Material em `docs/ajustes-28122026/` (fora do git). Demandas:
+Máquinas e a Entrega 2 de 24/12 em espera (pedido da Laiza). Nada codificado. Material fora do git. Demandas:
 
 1. A pagar: cartões somam o filtro da lista. 2. A pagar: Editar a conta avulsa. 3. Função "Fiscal" (dá entrada, não paga).
 4. Notas: destino "Prestação de serviço"; Bonificação só com motivo. 5. Produto por loja e tipo de produto.
