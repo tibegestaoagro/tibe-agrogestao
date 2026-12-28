@@ -26,14 +26,14 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-28. Tudo o que foi pedido até 24/12 está em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Reunião de 28/12: plano da Entrega A APROVADO em 28/12, EM EXECUÇÃO com subagentes (sessão em Opus)
+### Reunião de 28/12: Entrega A PRONTA na branch, falta publicar (pede autorização)
 
-Branch `emporio-ajustes-28-12`. Desenho `specs/2026-12-28-emporio-ajustes-28-12-design.md` (Q592 a Q614); plano
-`plans/2026-12-28-emporio-ajustes-28-12-entrega-a.md` (12 tarefas, 7 ondas, suítes `m275` a `m279`, uma migração de enum).
-**Onde parou:** o ledger `.superpowers/sdd/2026-12-28-emporio-ajustes-28-12-entrega-a/progress.md` (só no desktop) e o
-`git log`. Ensaio e migração no Neon, merge e push na `main` ainda pedem autorização, cada um. A `main` local tem 3 commits
-de documento à frente da remota; sobem junto com a branch. B (5, 6, 8) depois; a limpeza (9) só após o usuário fechar
-com a Agromax o que fica. Máquinas e a Entrega 2 de 24/12 em espera. Uso de verdade em 04/01; pronto até 30/12. Demandas:
+Branch `emporio-ajustes-28-12`, enviada. Desenho `specs/2026-12-28-emporio-ajustes-28-12-design.md` (Q592 a Q614); plano
+`plans/2026-12-28-emporio-ajustes-28-12-entrega-a.md`. Provas: suíte inteira (281) verde em `c6c447b5`; juiz final
+APROVADO PARA MERGE, 8/10; `npm run fiscal:matriz` (126 rotas) e os roteiros `emporio-fiscal`, `emporio-fiscal-compras` e
+`emporio-a-pagar-cartoes`. Dívida 5.76. **Falta, nesta ordem, cada um com autorização:** ensaio e migração `20261228120000` no Neon (só dois valores de enum), merge e push. Depois de publicado, o usuário ou a Laiza cria o Igor
+como Fiscal na Equipe. B (5, 6, 8) depois; a limpeza (9) só após o usuário fechar com a Agromax o que fica.
+Prontas na A: 1, 2, 3, 4 e 7. Uso de verdade em 04/01; pronto até 30/12.
 
 1. A pagar: cartões somam o filtro da lista. 2. A pagar: Editar a conta avulsa. 3. Função "Fiscal" (dá entrada, não paga).
 4. Notas: destino "Prestação de serviço"; Bonificação só com motivo. 5. Produto por loja e tipo de produto.
