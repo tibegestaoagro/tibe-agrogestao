@@ -61,13 +61,9 @@ import {
 } from "@/lib/actions/emporio-empresas";
 
 /**
- * Meu Empório, F3a: fiado, contas bancárias e caixa (Módulo 39, Q82, Q83, Q86).
- *
- * O saldo de caixa nunca é gravado (invariante 2): é a soma dos
- * `CashMovement`, entradas menos saídas, por loja (a gaveta) ou por conta. O
- * fiado também não é campo: é o saldo em aberto do lançamento da venda
- * (valor menos a soma dos `FinancialPayment`). A validação é em TypeScript
- * puro, porque o agente do WhatsApp chama estas funções sem passar pelo Zod.
+ * Empório: fiado, contas, caixa, cheques, boletos e transferências (Q82, Q83, Q86).
+ * Saldo nunca é gravado (invariante 2): é a soma dos `CashMovement`; o fiado é o valor do lançamento menos os
+ * `FinancialPayment`. As actions validam a entrada sozinhas, sem depender do Zod da rota.
  */
 
 const NAO_ACHADO = (o: string, field?: string) => fail("NOT_FOUND", `${o} não encontrado.`, 404, field);
@@ -96,15 +92,14 @@ export type FiadoEntradaView = {
   open: number;
   due_date: string | null;
   overdue: boolean;
-  /** 2b-2 (aditivo, C19): a previsão de liquidação (AAAA-MM-DD) ou nulo. */
+  /** C19: a previsão de liquidação (AAAA-MM-DD). */
   expected_on: string | null;
-  /** 2b-2 (aditivo): a categoria do lançamento (venda, acordo ou conta a receber avulsa). */
   category: string | null;
-  /** 4c-1b (aditivo, C76): o número da venda de origem; nulo na parcela de acordo e na conta avulsa. */
+  /** C76: nulo na parcela de acordo e na conta avulsa. */
   sale_number: number | null;
-  /** 4c-1b (aditivo, C76): AAAA-MM-DD em Brasília: a data da venda na venda, a criação do lançamento na parcela e na conta avulsa. */
+  /** C76: AAAA-MM-DD em Brasília: data da venda; na parcela e na avulsa, a criação do lançamento. */
   issued_on: string;
-  /** 4c-1b (aditivo, C76): o rótulo da parcela de acordo ou a descrição da conta avulsa; nulo na venda. */
+  /** C76: rótulo da parcela ou descrição da avulsa; nulo na venda. */
   label: string | null;
 };
 
@@ -113,13 +108,12 @@ export type FiadoClienteView = {
   customer_name: string;
   phone: string | null;
   owed: number;
-  /** Onda 4 (extensão aditiva): CPF/CNPJ do contato, como gravado. */
   document: string | null;
-  /** Onda 4 (extensão aditiva): ISO do sold_at mais antigo entre as vendas com valor em aberto; null sem venda ligada. */
+  /** Só de vendas em aberto; nulo sem venda ligada. */
   oldest_sale_at: string | null;
   oldest_due_date: string | null;
   overdue_amount: number;
-  /** Frente A: o aberto de cada lançamento que vence hoje e o que vence depois (o recorte do cartão do A receber). */
+  /** O aberto que vence hoje e o que vence depois. */
   due_today_amount: number;
   upcoming_amount: number;
   entries: FiadoEntradaView[];
@@ -132,34 +126,32 @@ type EntradaAberta = {
   emporio_customer_id: string | null;
   amount: unknown;
   due_date: Date | null;
-  /** C19: a previsão de liquidação; o fluxo projetado usa `expected_on ?? effective_due_date`. */
+  /** C19: previsão de liquidação. */
   expected_on: Date | null;
   created_at: Date;
   sold_at: Date;
-  /** Vencimento do fiado lido pela regra (`vencimentoEfetivo`): o fiado antigo sem data própria vale a venda mais o prazo padrão. */
+  /** Fiado sem data própria vale a venda mais o prazo padrão (`vencimentoEfetivo`). */
   effective_due_date: Date;
   open_cent: number;
   paid_cent: number;
-  /** Só a parcela de acordo tem: o acordo a que pertence. A venda tem nulo. */
   agreement_id: string | null;
-  /** "Parcela 2/3 do acordo de 10/12/2026"; nulo na venda. */
   installment_label: string | null;
   category: string | null;
-  /** O número da venda de origem (só a venda tem). */
   sale_number: number | null;
-  /** A descrição da conta a receber avulsa; nulo nos demais. */
   manual_description: string | null;
 };
 
 /**
- * A venda de origem de um lançamento em aberto. Só o lançamento de VENDA aponta para uma venda: o da conta a receber
- * manual guarda a loja em `related_id` (C15, C16), e esse id nunca pode virar `sale_id` de movimento nem de parte.
+ * Só o lançamento de VENDA aponta para venda: a conta a receber manual guarda a LOJA em `related_id` (C15, C16), e
+ * esse id nunca pode virar `sale_id` de movimento nem de parte.
  */
 const vendaDoLancamento = (e: { category: string | null; agreement_id: string | null; related_id: string | null }) =>
   e.category === CATEGORIA_VENDAS && !e.agreement_id ? e.related_id : null;
 
-/** A parcela que nasce de cheque devolvido de venda já absorvida pelo acordo. */
-/** Sufixo das notas que marca a parcela extra do acordo (cheque devolvido); só este arquivo grava e lê. */
+/**
+ * Sufixo de `notes` que marca a parcela extra do acordo (cheque devolvido ou boleto mandado ao fiado, de origem já
+ * absorvida). Gravado só aqui; `emporio-acordos.ts` lê por `ehParcelaExtra`.
+ */
 const SUFIXO_PARCELA_EXTRA = "parcela extra";
 export const ehParcelaExtra = (notes: string | null | undefined) => !!notes && notes.endsWith(SUFIXO_PARCELA_EXTRA);
 
@@ -182,7 +174,7 @@ export async function entradasAbertas(
     },
   });
   if (entradas.length === 0) return [];
-  // A parcela do acordo: o número e a data do acordo vêm do acordo e das irmãs.
+  // O número da parcela sai da ordem entre as irmãs (extras por último).
   const acordoIds = [...new Set(entradas.flatMap((e) => (e.agreement_id ? [e.agreement_id] : [])))];
   const acordos = acordoIds.length
     ? await db.emporioCreditAgreement.findMany({ where: { id: { in: acordoIds } }, select: { id: true, created_at: true, installments: true } })
@@ -240,7 +232,7 @@ export async function entradasAbertas(
         expected_on: e.expected_on,
         created_at: e.created_at,
         sold_at: vendidoQuando,
-        // A parcela de acordo e a conta a receber avulsa têm vencimento próprio (não há venda nem fiado de origem).
+        // Parcela de acordo e conta avulsa têm vencimento próprio.
         effective_due_date: acordo || e.category === CATEGORIA_RECEBER_AVULSA
           ? (e.due_date ?? e.created_at)
           : vencimentoEfetivo(
@@ -361,19 +353,16 @@ export async function listarFiadoAction(
   );
 }
 
-/** A data da baixa lida e autorizada (Q370, Q371): o dia, o instante que se grava e o trecho do Histórico. */
+/** Data da baixa já autorizada (Q370, Q371). */
 type DataDaBaixa = { dia: Date; ehHoje: boolean; instante: (agora: Date) => Date; sufixo: string };
 
-/**
- * Lê a data antes de qualquer escrita. Hoje (ou ausente) qualquer um pode; outro dia só quem passa
- * pelo mesmo `pode` de "dinheiro" (Financeiro, Gerente geral e Dono).
- */
+/** Hoje (ou ausente) qualquer um pode; outro dia só "dinheiro" (Financeiro, Gerente geral e Dono). */
 export async function lerDataDaBaixaDoAtor(
   db: TenantPrismaClient,
   ator: Ator,
   valor: unknown,
   campo: string,
-  /** O boleto sempre deixou o Gestor da loja escolher a data: ele segue podendo, só na loja dele e só no passado. */
+  /** Só o boleto passa: o Gestor desta loja também escolhe dia passado. */
   lojaDoGestor?: string,
 ): Promise<ActionResult<DataDaBaixa>> {
   const hoje = hojeEmBrasilia();
@@ -383,7 +372,6 @@ export async function lerDataDaBaixaDoAtor(
   const papel = await papelDoEmporio(db, ator);
   if (!ehHoje && !pode(papel, "dinheiro")) {
     const futura = lida.dia.getTime() > hoje.getTime();
-    // O Gestor da loja só escolhe dia passado; o futuro (agendar) é do dinheiro.
     if (lojaDoGestor && futura && pode(papel, "gestor_da_loja", lojaDoGestor)) {
       return fail("FORBIDDEN", "Só o Financeiro, o Gerente geral e o Dono agendam uma data futura.", 403, campo);
     }
@@ -400,10 +388,8 @@ export async function lerDataDaBaixaDoAtor(
 }
 
 /**
- * Entrega 2b (RF-FIN-013): uma linha de recebimento com o seu meio. Cada linha é uma baixa própria (e um movimento
- * próprio), então estornar a liquidação desfaz cada uma. `amount` é o DINHEIRO da linha. Com `discount`, `interest`,
- * `fine` ou `other_charges`, a linha precisa de `entry_id` (o ajuste é de UMA conta). Entrega 3 (R1): a linha
- * `cheque` leva `check` (pode vir incompleto, Q413) e exige o cliente que entregou o cheque.
+ * Linha de recebimento (RF-FIN-013). `amount` é o DINHEIRO. Desconto e encargos exigem `entry_id` (o ajuste é de UMA
+ * conta). `cheque` leva `check` (pode vir incompleto, Q413) e exige o cliente que o entregou.
  */
 export type ChequeDaLinha = {
   number?: string | null;
@@ -455,19 +441,16 @@ export type ReceberFiadoInput = {
   establishment_id: string;
   /** Com `linhas`, é o total (opcional: se vier, tem de bater com a soma delas). */
   amount?: number;
-  /** Entrega 2b: vários meios e contas; o formato antigo (`kind` mais `amount`) segue valendo. */
+  /** Vários meios e contas; sem ele vale o formato antigo (`kind` mais `amount`). */
   linhas?: LinhaDeRecebimento[];
   kind?: string;
   entry_id?: string | null;
   bank_account_id?: string | null;
-  /** Entrega 2: o caixa do turno; o dinheiro exige turno, o PIX leva o turno quando houver. */
+  /** O caixa do turno: dinheiro exige turno, PIX leva o turno quando houver. */
   cash_register_id?: string | null;
   /** Q370: o dia em que o dinheiro caiu (AAAA-MM-DD ou Date); só o Financeiro, o Gerente geral e o Dono mudam. Dinheiro é sempre de hoje. */
   received_on?: string | Date | null;
-  /**
-   * Entrega 2b: juros, multa, acréscimos e desconto POR título (a fila é a de sempre, por vencimento). Com eles,
-   * `amount` é o DINHEIRO que o cliente entregou: o principal abatido é `amount + discount - encargos`.
-   */
+  /** Encargos e desconto por título. `amount` é o DINHEIRO: o principal abatido é `amount + discount - encargos`. */
   valores?: {
     entry_id: string;
     discount?: number | null;
@@ -536,7 +519,6 @@ export type ParteDoRecebimento = {
   discount: number;
   cash_amount: number;
   financial_payment_id: string;
-  /** Entrega 2b: o meio e o cliente da baixa (o lote tem vários). */
   method: string | null;
   customer_id: string | null;
 };
@@ -555,16 +537,15 @@ export type RecebimentoView = {
   cash_amount: number;
   received_at: string;
   parts: ParteDoRecebimento[];
-  /** Entrega 2a: a liquidação do recebimento (para estornar tudo de uma vez); nula nos recebimentos de antes. */
+  /** Liquidação (para estornar tudo de uma vez); nula em recebimento antigo. */
   settlement_id: string | null;
-  /** Entrega 3 (aditivo): os cheques que a liquidação recebeu (vazio sem linha de cheque). */
   check_ids: string[];
   replayed: boolean;
 };
 
 async function recebimentoGravado(db: TenantPrismaClient, ator: Ator, chave: string): Promise<ActionResult<RecebimentoView> | null> {
-  // Entrega 2b: uma baixa de dinheiro zero (desconto que quita) não tem `CashMovement`, então a liquidação
-  // (chave igual à do recebimento) é a fonte; os recebimentos de antes dela se acham pelo movimento.
+  // Baixa de dinheiro zero (desconto que quita) não tem `CashMovement`: a fonte é a liquidação. Recebimento antigo,
+  // sem liquidação, se acha pelo movimento.
   const liq = await db.emporioSettlement.findFirst({ where: { operation_key: { in: chavesDaLiquidacao("receber", chave) }, kind: "receber" }, select: { id: true, occurred_at: true } });
   const movs = await db.cashMovement.findMany({
     where: { operation_key: chave, origin: "recebimento_fiado" },
@@ -577,8 +558,7 @@ async function recebimentoGravado(db: TenantPrismaClient, ator: Ator, chave: str
     include: { entry: { select: { id: true, emporio_customer_id: true, establishment_id: true, related_id: true, agreement_id: true, category: true, emporio_direct: true } }, cash_movements: true },
     orderBy: { created_at: "asc" },
   });
-  // A liquidação do lançamento direto leva a mesma chave prefixada (`receber:`): não é um recebimento, e devolvê-la como
-  // tal mostraria a entrada direta como "recebimento". A chave já foi usada por outra operação.
+  // A liquidação do lançamento direto pode casar com a mesma chave (`receber:`) e não é um recebimento.
   if (baixas.some((b) => b.entry.emporio_direct)) {
     return fail("CONFLICT", "Essa chave de operação já foi usada em outro lançamento.", 409, "operation_key");
   }
@@ -653,7 +633,6 @@ export async function receberFiadoAction(
   const chave = String(input?.operation_key ?? "").trim();
   if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
 
-  // Entrega 2b: vários meios e contas. O formato antigo (sem `linhas`) segue pelo caminho de sempre.
   if (input?.linhas !== undefined && input.linhas !== null) {
     return receberPorLinhas(db, ator, {
       operation_key: chave,
@@ -666,8 +645,7 @@ export async function receberFiadoAction(
     });
   }
 
-  // §23.2: a chave não é única no banco (um recebimento pode tocar vários
-  // lançamentos), então a repetição se resolve por busca.
+  // A chave não é única no banco (um recebimento toca vários lançamentos): a repetição se resolve por busca.
   const gravado = await recebimentoGravado(db, ator, chave);
   if (gravado) {
     // Mesma chave com outra data não é repetição: o cliente achou que gravou um recebimento que não é este.
@@ -696,9 +674,8 @@ export async function receberFiadoAction(
   if (input.kind !== "dinheiro" && input.kind !== "pix") {
     return fail("VALIDATION_ERROR", "Escolha como o cliente pagou: dinheiro ou PIX.", 422, "kind");
   }
-  // Entrega 2b: juros, multa, acréscimos e desconto por título.
   const ajustes = new Map<string, AjusteDaBaixa>();
-  // C98: o que o pedido trouxe de juros e multa (ausente não é zero) e o motivo de cobrar menos, por título.
+  // C98: juros e multa que o pedido trouxe (ausente não é zero) e o motivo de cobrar menos, por título.
   const encargosPedidos = new Map<string, { juros: boolean; multa: boolean }>();
   const motivosDeDispensa = new Map<string, string | null>();
   if (input.valores !== undefined && input.valores !== null) {
@@ -791,14 +768,14 @@ export async function receberFiadoAction(
         }
       }
       const devido = abertas.reduce((s, e) => s + e.open_cent, 0);
-      // O plano de cada título (principal e dinheiro) sai ANTES de gravar qualquer coisa: a recusa não deixa rastro.
-      // C12: o desconto não passa do aberto, e o dinheiro de um título com ajuste é `principal + encargos - desconto`.
+      // O plano sai inteiro ANTES de gravar. C12: desconto não passa do aberto, e o dinheiro de um título com ajuste é
+      // `principal + encargos - desconto`.
       let sobra = valorCent;
       const plano: BaixaPlanejada<(typeof abertas)[number]>[] = [];
       for (const e of abertas) {
         const ajuste = ajustes.get(e.id) ?? null;
         if (sobra <= 0 && !ajuste) continue;
-        // C98 e C99: sem regra ativa o conferente devolve o que `resolverBaixa` devolvia; com regra, os encargos saem do dinheiro antes do principal.
+        // C98, C99: com regra de encargo ativa, os encargos saem do dinheiro antes do principal.
         const c = await conferirEncargosDaBaixa(tx, {
           entryId: e.id,
           dataBaixa: data.data.dia.toISOString().slice(0, 10),
@@ -846,7 +823,6 @@ export async function receberFiadoAction(
       ]);
       if (!fechado.ok) throw new RecusaCaixa(fechado);
       const feitas: RecebimentoView["parts"] = [];
-      // Entrega 2a: a liquidação agrupa as baixas deste recebimento; a chave da operação é a mesma dela.
       const liquidacao = await tx.emporioSettlement.create({
         data: scoped({ kind: "receber" as const, occurred_at: instante, operation_key: chaveDaLiquidacaoDeReceber(chave), created_by_user_id: ator.id }),
       });
@@ -926,10 +902,8 @@ export async function receberFiadoAction(
 }
 
 /**
- * A gravação de UMA baixa de recebimento, dentro da transação do chamador: a `FinancialPayment` (o principal e o
- * ajuste), o título quitado quando `quita`, e o `CashMovement` de entrada com o DINHEIRO (C11; sem `movimento`, a
- * baixa não move caixa, como o desconto que quita). Serve ao recebimento por linhas e à entrada do lançamento direto,
- * que passa a própria `origin`.
+ * Grava UMA baixa na transação do chamador. O movimento leva o DINHEIRO, não o principal (C11); `movimento` nulo não
+ * move caixa (desconto que quita, cheque). Serve também à entrada do lançamento direto.
  */
 export async function gravarBaixaDeRecebimentoNaTx(
   tx: TenantTransactionClient,
@@ -943,7 +917,7 @@ export async function gravarBaixaDeRecebimentoNaTx(
     instante: Date;
     method: "dinheiro" | "pix" | "transferencia" | "outro" | "cheque";
     settlementId: string;
-    /** Entrega 3 (R1): a baixa paga com cheque leva o cheque (e não move caixa: `movimento` nulo). */
+    /** Baixa paga com cheque: `movimento` tem de ser nulo. */
     emporioCheckId?: string | null;
     quita: boolean;
     origin: "recebimento_fiado" | "lancamento_direto";
@@ -1008,9 +982,8 @@ type ChequeLido = {
 };
 
 /**
- * Entrega 3 (C22, C23, Q413): os dados do cheque da linha. Tudo pode faltar (o cheque nasce "A completar"), mas o que
- * vem tem de ser válido. O emitente ausente grava nome vazio: nunca se copia o nome do cliente (C22). O campo da
- * recusa é `check`, o dos campos do cheque na tela.
+ * Tudo pode faltar (cheque "A completar", C23, Q413), mas o que vem é validado. Emitente ausente grava nome vazio:
+ * nunca copiar o nome do cliente (C22). A recusa vai no campo `check`.
  */
 function lerChequeDaLinha(c: ChequeDaLinha | null | undefined): ActionResult<ChequeLido> {
   const limpo = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -1040,11 +1013,9 @@ function lerChequeDaLinha(c: ChequeDaLinha | null | undefined): ActionResult<Che
 }
 
 /**
- * Entrega 2b (RF-FIN-013, RF-FIN-009, C14): recebe por LINHAS, cada uma com o seu meio (dinheiro ou PIX), a sua conta
- * e, no lote, o seu cliente. Tudo numa liquidação só e numa transação só: uma linha que falha não grava nada, e
- * estornar a liquidação desfaz todas. Cada linha vira baixas próprias (uma por título que ela abate), cada uma com
- * o seu `CashMovement`. Serve ao recebimento de um cliente com vários meios (`receberFiadoAction`) e ao lote de
- * clientes diferentes (`liquidarEmLoteAction`).
+ * Recebe por LINHAS (RF-FIN-013, RF-FIN-009, C14), cada uma com meio (dinheiro, PIX, transferência ou cheque), conta e
+ * cliente próprios. Uma transação e uma liquidação só: uma linha que falha não grava nada. Serve a
+ * `receberFiadoAction` e a `liquidarEmLoteAction`.
  */
 export async function receberPorLinhas(
   db: TenantPrismaClient,
@@ -1069,7 +1040,7 @@ export async function receberPorLinhas(
     checkKey: string | null;
     caixa: string | null;
     ajuste: AjusteDaBaixa | null;
-    /** C98: juros e multa que a linha trouxe (ausente não é zero) e o motivo de cobrar menos. */
+    /** C98: ausente não é zero. */
     informados: { juros: boolean; multa: boolean };
     motivoDispensa: string | null;
     cheque: ChequeLido | null;
@@ -1088,7 +1059,7 @@ export async function receberPorLinhas(
     }
     let cheque: ChequeLido | null = null;
     if (l.method === "cheque") {
-      // R1: o cheque precisa do cliente que o entregou (o devedor "outro" não tem cadastro para isso).
+      // O devedor "outro" não tem cadastro, e o cheque precisa de um cliente.
       if (!clienteId) return fail("VALIDATION_ERROR", "O cheque precisa do cliente que o entregou: escolha o cliente da linha.", 422, "linhas");
       const lido = lerChequeDaLinha(l.check);
       if (!lido.ok) return lido;
@@ -1116,7 +1087,7 @@ export async function receberPorLinhas(
       checkKey: l.method === "cheque" ? texto(l.check_key) : null,
       caixa: texto(l.cash_register_id) ?? texto(input.cash_register_id),
       ajuste: ajuste.data,
-      // O encargo pedido é de UMA conta: sem `entry_id` a linha distribui o dinheiro e os automáticos entram.
+      // Sem `entry_id` a linha distribui o dinheiro e só os encargos automáticos entram.
       informados: entryId ? encargosInformados(l as unknown as Record<string, unknown>) : { juros: false, multa: false },
       motivoDispensa: typeof l.charges_waiver_reason === "string" ? l.charges_waiver_reason : null,
       cheque,
@@ -1153,12 +1124,11 @@ export async function receberPorLinhas(
     );
   }
 
-  // A chave repetida: devolve o recebimento gravado se o conteúdo é o mesmo (o mesmo dinheiro); outro conteúdo é 409.
   const gravado = await recebimentoGravado(db, ator, chave);
   if (gravado) {
     if (gravado.ok) {
-      // O conteúdo inteiro tem de ser o mesmo: por cliente, meio e conta, o mesmo dinheiro; e cada conta pedida
-      // numa linha tem de ter baixa na liquidação. A ordem das linhas não conta.
+      // Chave repetida só devolve o gravado com o mesmo conteúdo (senão 409): o mesmo dinheiro por cliente, meio e
+      // conta, e baixa em cada título pedido. A ordem das linhas não conta.
       const movs = await db.cashMovement.findMany({
         where: { financial_payment_id: { in: gravado.data.parts.map((p) => p.financial_payment_id) } },
         select: { financial_payment_id: true, bank_account_id: true },
@@ -1183,7 +1153,6 @@ export async function receberPorLinhas(
         pedidasPorLinha.size === gravadasPorLinha.size && [...pedidasPorLinha].every(([k, cent]) => gravadasPorLinha.get(k) === cent);
       const entradasGravadas = new Set(gravado.data.parts.map((p) => p.entry_id));
       const mesmasContas = lidas.every((l) => !l.entryId || entradasGravadas.has(l.entryId));
-      // O valor por título: a linha que nomeia o título tem de ter recebido nele o mesmo dinheiro que ficou gravado.
       const pedidoPorTitulo = new Map<string, number>();
       for (const l of lidas) if (l.entryId) pedidoPorTitulo.set(l.entryId, (pedidoPorTitulo.get(l.entryId) ?? 0) + l.cent);
       const mesmoValorPorTitulo = [...pedidoPorTitulo].every(
@@ -1198,7 +1167,7 @@ export async function receberPorLinhas(
 
   const loja = await acharLojaParaEscrita(db, ator, input?.establishment_id);
   if (!loja.ok) return loja;
-  // Q412: desconto só da gestão (Gestor desta loja, Financeiro, Gerente geral, Dono).
+  // Q412: desconto só da gestão.
   const papelDoAtor = await papelDoEmporio(db, ator);
   const gestao = pode(papelDoAtor, "gestor_da_loja", loja.data.id) || pode(papelDoAtor, "dinheiro");
   const semPapel = recusaDeDescontoSemPapel(lidas.map((l) => l.ajuste), gestao);
@@ -1218,7 +1187,7 @@ export async function receberPorLinhas(
     clientes.set(id, { id: c.id, name: c.name });
   }
 
-  // O PIX de cada linha: a conta dela, ou a conta PIX da loja.
+  // PIX usa a conta da linha ou a conta PIX da loja.
   const lojaExtra = await db.establishment.findFirst({ where: { id: loja.data.id }, select: { pix_bank_account_id: true } });
   const contas: (string | null)[] = [];
   for (const l of lidas) {
@@ -1273,7 +1242,7 @@ export async function receberPorLinhas(
       for (let n = 0; n < lidas.length; n++) {
         const l = lidas[n];
         const contaId = contas[n];
-        // Sem cliente na linha, o título é o de um devedor "outro": só vale se ele realmente não tem cliente.
+        // Sem cliente na linha, o título é o de um devedor "outro" (a busca abaixo exige cliente nulo).
         const cliente = l.clienteId
           ? (clientes.get(l.clienteId) as { id: string; name: string })
           : {
@@ -1282,7 +1251,7 @@ export async function receberPorLinhas(
                 (await tx.financialEntry.findFirst({ where: { id: l.entryId as string }, select: { emporio_other_name: true } }))
                   ?.emporio_other_name ?? "devedor sem cadastro",
             };
-        // O dinheiro da linha vai para o que vence primeiro; a mesma pessoa pode ter várias linhas, e cada uma lê o aberto de agora.
+        // Relê dentro do laço: outra linha do mesmo cliente já pode ter abatido.
         const abertas = await entradasAbertas(leitor, {
           emporio_customer_id: l.clienteId ? cliente.id : null,
           ...filtroDeLojas(visiveis),
@@ -1300,8 +1269,7 @@ export async function receberPorLinhas(
         const plano: BaixaPlanejada<(typeof abertas)[number]>[] = [];
         let sobra = l.cent;
         const dataBaixa = data.data.dia.toISOString().slice(0, 10);
-        // C98 e C99: cada título passa pelo conferente com o dinheiro que sobrou para ele. Sem regra ativa o resultado é o de
-        // sempre; com regra, os encargos de cada título saem do dinheiro antes do principal. Com ajuste a linha é de uma conta só.
+        // C98, C99: com regra de encargo ativa, os encargos saem do dinheiro antes do principal.
         for (const e of abertas) {
           if (sobra <= 0 && !l.ajuste) break;
           const c = await conferirEncargosDaBaixa(tx, {
@@ -1352,8 +1320,8 @@ export async function receberPorLinhas(
           turnos.set(chaveDoTurno, turno);
         }
 
-        // R1: o cheque nasce antes das baixas (que o levam em `emporio_check_id`), sem baixa própria ligada nele.
-        // C152: com `check_key`, o cheque nasce na primeira linha do grupo (valor = soma do grupo) e as outras o reusam.
+        // O cheque nasce antes das baixas, que o levam em `emporio_check_id`; `financial_payment_id` dele fica nulo.
+        // C152: com `check_key`, nasce na primeira linha do grupo (valor = soma do grupo) e as outras o reusam.
         let chequeId: string | null = (l.checkKey ? chequesPorChave.get(l.checkKey) : null) ?? null;
         if (l.cheque && !chequeId) {
           const novo = await tx.emporioCheck.create({
@@ -1472,7 +1440,7 @@ export type ContaView = {
   archived_at: string | null;
   balance: number;
   pix_establishment_ids: string[];
-  /** Q310: só os 14 dígitos; nulo quando não informado. */
+  /** Q310: CNPJ normalizado, 14 caracteres (pode ter letras). */
   document: string | null;
   beneficiary: string | null;
   /** Q318: false = não recebe PIX (os dois campos abaixo não valem). */
@@ -1481,7 +1449,6 @@ export type ContaView = {
   pix_all_establishments: boolean;
   /** Lojas onde a conta vale para o PIX; vazio quando vale em todas. */
   pix_available_establishment_ids: string[];
-  /** Documento Mestre: a empresa da conta. */
   company_id: string | null;
 };
 
@@ -1489,7 +1456,6 @@ function validarCnpjDaConta(v: unknown): ActionResult<string | null> {
   if (v == null) return ok(null);
   if (typeof v !== "string") return fail("VALIDATION_ERROR", "Informe um CNPJ válido.", 422, "document");
   if (!v.trim()) return ok(null);
-  // O mesmo validador do fornecedor e do contato: aceita o CNPJ alfanumérico da Receita.
   const cnpj = normalizarCnpj(v);
   if (!cnpjValido(cnpj)) return fail("VALIDATION_ERROR", "O CNPJ não é válido: confira os 14 caracteres.", 422, "document");
   return ok(cnpj);
@@ -1506,7 +1472,7 @@ function validarFavorecido(v: unknown): ActionResult<string | null> {
 
 export { contaPixDisponivelParaLoja };
 
-/** As lojas escolhidas para o PIX: pelo menos uma, todas existentes no tenant (client escopado). */
+/** Pelo menos uma loja, todas existentes no tenant. */
 async function lojasDoPix(db: TenantPrismaClient, ids: unknown): Promise<ActionResult<{ id: string; name: string }[]>> {
   if (!Array.isArray(ids) || ids.length === 0 || ids.some((x) => typeof x !== "string" || !x)) {
     return fail("VALIDATION_ERROR", "Escolha pelo menos uma loja onde a conta vale para o PIX.", 422, "establishment_ids");
@@ -1533,14 +1499,13 @@ async function lojaPresaNaConta(db: TenantPrismaClient, contaId: string, ficam: 
 }
 
 /**
- * Saldo das contas, em centavos (Q90): os `CashMovement` mais as parcelas do
- * cartão não canceladas que já caíram (`effective_on` até hoje em Brasília, pelo `effective_net`).
- * Nada disso é gravado: a data decide, sem job.
+ * Saldo das contas, em centavos (Q90): `CashMovement` até hoje mais as parcelas de cartão não canceladas já caídas
+ * (`effective_on` até hoje em Brasília, pelo `effective_net`). A data decide, sem job.
  */
 export async function saldosDasContas(db: TenantPrismaClient, agora: Date = new Date()): Promise<Map<string, number>> {
   const linhas = await db.cashMovement.groupBy({
     by: ["bank_account_id", "direction"],
-    // Movimento com data de amanhã em diante é "Agendado": entra no saldo quando o dia chega, sem job.
+    // Data de amanhã em diante é "Agendado" e fica fora.
     where: { bank_account_id: { not: null }, occurred_at: { lt: fimDeHojeEmBrasilia(agora) } },
     _sum: { amount: true },
   });
@@ -1561,11 +1526,7 @@ export async function saldosDasContas(db: TenantPrismaClient, agora: Date = new 
   return mapa;
 }
 
-/**
- * O que ainda vai cair em cada conta, em centavos (C171): o complemento exato de `saldosDasContas`. Soma os movimentos
- * com data depois de hoje em Brasília (entrada positiva, saída negativa) e as parcelas de cartão não canceladas com
- * `effective_on` depois de hoje (pelo `effective_net`). Sem teto de data. Nada é gravado.
- */
+/** O que ainda vai cair em cada conta, em centavos (C171): complemento exato de `saldosDasContas`, sem teto de data. */
 export async function agendadosDasContas(db: TenantPrismaClient, agora: Date = new Date()): Promise<Map<string, number>> {
   const linhas = await db.cashMovement.groupBy({
     by: ["bank_account_id", "direction"],
@@ -1637,10 +1598,7 @@ export function saldoDaGerencia(db: TenantPrismaClient, establishmentId: string)
 
 export type PiorSaldo = { saldoCent: number; dia: string | null };
 
-/**
- * Q589: o pior saldo de fim de dia de um lugar, do dia de `desde` (Brasília) até hoje, comparado com o total. `dia` só
- * vem quando um dia passado é pior que o total. De hoje em diante vale só o total: a data de hoje não muda nada.
- */
+/** Q589: o menor entre o saldo total e os de fim de dia desde `desde` até hoje; `dia` só vem se um dia for pior que o total. */
 export async function piorSaldoDesde(
   db: TenantPrismaClient,
   where: { cash_register_id: string } | { manager_establishment_id: string },
@@ -1720,10 +1678,7 @@ export async function listarContasAction(
 
 export type ContaDoSeletorView = { id: string; name: string; bank: string | null };
 
-/**
- * C153: o seletor "Conta onde entrou" de quem recebe (o vendedor da loja inclusive): as contas ATIVAS da empresa da loja,
- * só com `id`, `name` e `bank`. CNPJ, favorecido, saldo e regras do PIX continuam sendo da listagem completa, da gestão.
- */
+/** C153: seletor de quem recebe, inclusive vendedor: só `id`, `name`, `bank`. Não exponha CNPJ, saldo nem PIX aqui. */
 export async function listarContasDaLojaAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -1903,8 +1858,7 @@ export async function editarContaAction(
     }
   }
   if (input?.receives_pix !== undefined) data.receives_pix = recebeDepois;
-  // Q311, Q313: a disponibilidade só muda quando o corpo a menciona (e a conta recebe PIX);
-  // trocar para "lojas marcadas" exige a lista. Ao sair do PIX, a lista é apagada e volta a "todas".
+  // Q311, Q313: a disponibilidade só muda quando o corpo a menciona. Ao sair do PIX, a lista é apagada e volta a "todas".
   const mexeNaDisponibilidade =
     saiDoPix || (recebeDepois && (input?.pix_all_establishments !== undefined || input?.establishment_ids !== undefined));
   const todasDepois = saiDoPix ? true : (input?.pix_all_establishments ?? atual.pix_all_establishments);
@@ -1966,8 +1920,7 @@ export async function editarContaAction(
           const troca = await empresaParaTroca(tx as unknown as TxEmpresa, input.company_id);
           if (!troca.ok) throw new RecusaDeEmpresa(troca);
           if (troca.data !== atual.company_id) {
-            // C107: os movimentos da conta passam a contar para a empresa nova: o saldo de cada mês deles muda nas
-            // duas empresas. Um efeito por mês de movimento, para a antiga e para a nova.
+            // C107: os movimentos passam para a empresa nova, mudando o saldo de cada mês deles nas duas.
             const movs = await tx.cashMovement.findMany({ where: { bank_account_id: id }, select: { occurred_at: true } });
             const meses = [...new Set(movs.map((m) => mesDe(m.occurred_at)))];
             const empresas = [atual.company_id, troca.data].filter((x): x is string => !!x);
@@ -2144,15 +2097,14 @@ export type MovimentoDeCaixaView = {
   check_id: string | null;
   boleto_id: string | null;
   card_receivable_id: string | null;
-  /** Entrega 2: o caixa e o turno (na gaveta), a gerência (o terceiro lugar) e a entrega. */
   cash_register_id: string | null;
   cash_session_id: string | null;
   manager_establishment_id: string | null;
   cash_handover_id: string | null;
   notes: string | null;
-  /** A data do movimento é depois de hoje em Brasília: agendado, ainda não entrou no saldo. */
+  /** Data depois de hoje em Brasília: ainda não entrou no saldo. */
   scheduled: boolean;
-  /** Frente A: o número da venda do movimento (só na leitura do caixa), para "Venda nº X". */
+  /** Só na leitura do caixa. */
   sale_number?: number | null;
 };
 
@@ -2180,7 +2132,7 @@ type MovimentoRow = {
   sale?: { number: number } | null;
 };
 
-/** `fimDeHoje` é calculado uma vez por leitura: uma leitura que atravessa a meia-noite não marca duas linhas do mesmo dia de jeitos diferentes. */
+/** Em lista, passe o mesmo `fimDeHoje` a todas as linhas (a leitura pode atravessar a meia-noite). */
 function viewDoMovimento(m: MovimentoRow, fimDeHoje: Date = fimDeHojeEmBrasilia()): MovimentoDeCaixaView {
   return {
     ...(m.sale !== undefined ? { sale_number: m.sale?.number ?? null } : {}),
@@ -2243,7 +2195,7 @@ export type ParcelaCartaoView = {
   /** Taxas de cartão (Q254): nulos nas parcelas de antes da entrega. */
   acquirer_name: string | null;
   brand: string | null;
-  /** Frente A: a venda e o cliente da parcela, para os links. `customer_*` é nulo na venda sem cliente. */
+  /** `customer_*` é nulo na venda sem cliente. */
   sale_number: number;
   customer_id: string | null;
   customer_name: string | null;
@@ -2252,7 +2204,6 @@ export type ParcelaCartaoView = {
 export type ChequeView = {
   id: string;
   sale_id: string;
-  /** Frente A: o número da venda, para o link "Venda nº X". */
   sale_number: number | null;
   sale_payment_id: string;
   customer_id: string;
@@ -2279,7 +2230,7 @@ export type ChequeView = {
   cleared_at: string | null;
   returned_at: string | null;
   return_reason: string | null;
-  /** RF-FIN-025: quando o cheque voltou à carteira depois da devolução temporária, e quantas vezes isso aconteceu. */
+  /** RF-FIN-025: última devolução temporária e quantas houve. */
   represented_at: string | null;
   represent_count: number;
   /** Repasse (C26): o fornecedor que recebeu o cheque (nulo se a despesa não tinha fornecedor) e quando. */
@@ -2288,7 +2239,7 @@ export type ChequeView = {
   passed_at: string | null;
 };
 
-/** Entrega 2: um caixa numerado (a gaveta física), com o saldo e o turno aberto nele. */
+/** Um caixa numerado (a gaveta física). */
 export type CaixaRegistradoView = {
   id: string;
   establishment_id: string;
@@ -2299,17 +2250,13 @@ export type CaixaRegistradoView = {
     id: string;
     aberto_por: { id: string; name: string };
     aberto_em: string;
-    /**
-     * Q325: o que as vendas concluídas do turno receberam, por forma (só as que têm valor), na
-     * ordem dinheiro, PIX, cartão, cheque, boleto, fiado. Não é o saldo da gaveta: o PIX vai para
-     * a conta, o cartão para a adquirente e o fiado fica a receber. A troca (crédito) fica fora.
-     */
+    /** Q325: vendas concluídas do turno por forma, sem a troca. Não é o saldo da gaveta. */
     vendas: { forma: string; valor: number }[];
     vendas_total: number;
   } | null;
 };
 
-/** Q325: rótulo e ordem das formas na linha "Vendas do turno"; os três cartões somam juntos. */
+/** Q325: os três cartões somam juntos. */
 const FORMA_NO_TURNO: Record<string, string> = {
   dinheiro: "Dinheiro",
   pix: "PIX",
@@ -2322,7 +2269,7 @@ const FORMA_NO_TURNO: Record<string, string> = {
 };
 const ORDEM_NO_TURNO = ["Dinheiro", "PIX", "Cartão", "Cheque", "Boleto", "Fiado"];
 
-/** Q325: as vendas concluídas de cada turno, somadas por forma, em centavos. */
+/** Por turno e forma, em centavos. */
 async function vendasDosTurnos(db: TenantPrismaClient, turnoIds: string[]): Promise<Map<string, Map<string, number>>> {
   const porTurno = new Map<string, Map<string, number>>();
   if (turnoIds.length === 0) return porTurno;
@@ -2340,7 +2287,6 @@ async function vendasDosTurnos(db: TenantPrismaClient, turnoIds: string[]): Prom
   return porTurno;
 }
 
-/** Os caixas das lojas, por loja e número, com o saldo (soma dos movimentos) e o turno aberto. */
 export async function viewsDosCaixas(db: TenantPrismaClient, lojaIds: string[]): Promise<CaixaRegistradoView[]> {
   if (lojaIds.length === 0) return [];
   const caixas = await db.cashRegister.findMany({
@@ -2410,19 +2356,18 @@ export type CaixaView = {
     /** A soma dos caixas da loja. */
     balance: number;
     last_count: ConferenciaView | null;
-    /** Entrega 2: os caixas numerados da loja. */
     registers: CaixaRegistradoView[];
-    /** Entrega 2: o saldo "Com a gerência" da loja; nulo para quem não é gestor dela. */
+    /** "Com a gerência"; nulo para quem não é gestor da loja. */
     manager_balance: number | null;
   }[];
   /** `balance` já inclui as parcelas do cartão que caíram; `to_receive` é o que ainda vai cair. */
   accounts: { bank_account_id: string; name: string; balance: number; to_receive: number }[];
-  /** Parcelas futuras do cartão (só OWNER e ADMIN, como as contas). */
+  /** Parcelas futuras do cartão; como `accounts`, só para gestor de loja e "dinheiro". */
   card_receivables: ParcelaCartaoView[];
-  /** Carteira: cheques recebidos e depositados, das lojas visíveis. */
+  /** Carteira: recebidos, reapresentados e depositados. */
   checks: ChequeView[];
   movements: MovimentoDeCaixaView[];
-  /** Quantos movimentos existem sob o mesmo filtro; `movements` traz só a página (ou o corte antigo de `limit`). */
+  /** Total sob o mesmo filtro; `movements` é só a página. */
   movimentos_total: number;
   movimentos_page: number;
   movimentos_per_page: number;
@@ -2534,12 +2479,11 @@ export async function lerCaixaAction(
     establishment_id?: string;
     bank_account_id?: string;
     limit?: number;
-    /** Só os movimentos paginam. Sem `mov_page` nem `mov_per_page`, vale o corte antigo de `limit` (100). */
+    /** Só os movimentos paginam. Sem `mov_page` nem `mov_per_page`, vale `limit` (padrão 100). */
     mov_page?: number;
     mov_per_page?: number;
-    /** Ordem dos movimentos por data: "desc" (padrão, o mais novo primeiro) ou "asc". */
     mov_order?: "asc" | "desc";
-    /** C29: com empresa, entram só as lojas e as contas dela (cruzadas com o alcance do papel). */
+    /** C29: só lojas e contas da empresa. */
     company_id?: string;
   } = {},
 ): Promise<ActionResult<CaixaView>> {
@@ -2582,7 +2526,6 @@ export async function lerCaixaAction(
     saldoLoja.set(id, (saldoLoja.get(id) ?? 0) + (l.direction === "entrada" ? v : -v));
   }
 
-  // A última conferência de cada gaveta.
   const conferencias = await db.cashCount.findMany({
     where: { establishment_id: { in: lojas.map((l) => l.id) } },
     include: { establishment: { select: { name: true } } },
@@ -2664,7 +2607,6 @@ export async function lerCaixaAction(
   });
 
   const lojaIds = opts.establishment_id ? [opts.establishment_id] : lojas.map((l) => l.id);
-  // A gerência de uma loja aparece para quem é gestor dela.
   const daGerencia = gerenciadas.filter((id) => lojaIds.includes(id));
   const gaveta = daGerencia.length > 0
     ? [{ establishment_id: { in: lojaIds } }, { manager_establishment_id: { in: daGerencia } }]
@@ -2708,12 +2650,7 @@ export async function lerCaixaAction(
 
 const texto = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 
-/**
- * Saldo inicial (implantação), uma vez por lugar: um caixa (`cash_register_id`),
- * a gerência de uma loja (`manager_establishment_id`) ou uma conta. O
- * `establishment_id` sozinho, de antes dos caixas numerados, vale como o Caixa 1
- * da loja.
- */
+/** Saldo inicial, uma vez por caixa, gerência ou conta. `establishment_id` sozinho vale como o Caixa 1 da loja. */
 export async function saldoInicialCaixaAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -2747,8 +2684,7 @@ export async function saldoInicialCaixaAction(
   let contaId: string | null = null;
   let numeroDoCaixa = 1;
   if (pedidoCaixa || pedidoLoja) {
-    // O saldo inicial do caixa é a implantação, do Gestor: quem opera o caixa
-    // põe troco pela abertura (reforço da gerência), nunca dinheiro do nada.
+    // Só o Gestor: quem opera o caixa põe troco pelo reforço da gerência, nunca dinheiro do nada.
     const neg = await exigir(db, ator, "gestor_da_loja", "informar o saldo inicial do caixa");
     if (neg) return neg;
     const caixa = pedidoCaixa
@@ -2858,11 +2794,8 @@ export async function saldoInicialCaixaAction(
 }
 
 // ---------------------------------------------------------------------------
-// Taxas de cartão, formato antigo (F3b, Q89)
-//
-// @deprecated Usada pelos cenários e suítes antigos; tela e rota usam
-// emporio-cartoes.ts. Aqui a regra antiga é a linha `qualquer` da faixa padrão
-// (2 a 12 parcelas no parcelado, 1 nas demais) da adquirente "Maquininha".
+// Taxas de cartão, formato antigo (Q89): só cenários e suítes; tela e rota usam emporio-cartoes.ts.
+// A regra antiga é a linha `qualquer` da faixa padrão da adquirente "Maquininha".
 // ---------------------------------------------------------------------------
 
 const FORMAS_DE_CARTAO = ["debito", "credito_vista", "credito_parcelado"] as const;
@@ -2883,7 +2816,7 @@ export type RegraCartaoView = {
   fee_pct: number;
   days: number;
   bank_account_id: string;
-  /** Contas são de OWNER e ADMIN: para os outros o nome vem vazio. */
+  /** Nulo para quem não é gestor de loja nem "dinheiro". */
   bank_account_name: string | null;
 };
 
@@ -2910,7 +2843,7 @@ const ehDaRegraAntiga = (t: TaxaView) => {
   );
 };
 
-/** @deprecated Usada pelos cenários e suítes antigos; tela e rota usam emporio-cartoes.ts. */
+/** @deprecated */
 export async function listarRegrasCartaoAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -2938,10 +2871,7 @@ export type DefinirRegraCartaoInput = {
   bank_account_id: string;
 };
 
-/**
- * @deprecated Usada pelos cenários e suítes antigos; tela e rota usam emporio-cartoes.ts.
- * Muda a regra no lugar; se alguma venda já copiou a linha, encerra ontem e cria a nova desde hoje (decisão 10).
- */
+/** @deprecated Muda no lugar; se alguma venda já copiou a linha, abre nova vigência desde hoje. */
 export async function definirRegraCartaoAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -3013,7 +2943,7 @@ export async function definirRegraCartaoAction(
   return ok(viewDaRegra(res.data, loja.data.name));
 }
 
-/** @deprecated Usada pelos cenários e suítes antigos; tela e rota usam emporio-cartoes.ts. Linha em uso é encerrada, não apagada. */
+/** @deprecated Linha em uso é encerrada, não apagada. */
 export async function removerRegraCartaoAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -3098,8 +3028,7 @@ export async function depositarChequeAction(
   id: string,
   input: { bank_account_id: string; deposited_on?: string | Date | null },
 ): Promise<ActionResult<ChequeView>> {
-  // O depósito não mexe na gaveta nem pede turno (só troca o status e escolhe a conta),
-  // então o Financeiro, que cuida das contas, também deposita.
+  // Depósito não mexe na gaveta nem pede turno: o Financeiro também deposita.
   const neg = await exigirUma(db, ator, ["chave:depositar_cheque", "dinheiro"], "depositar cheque");
   if (neg) return neg;
   const cheque = await acharCheque(db, ator, id);
@@ -3120,7 +3049,7 @@ export async function depositarChequeAction(
   if (!data.ok) return data;
   try {
     await db.$transaction(async (tx) => {
-      // C107: o depósito leva a data informada (`deposited_on`) e a conta escolhida; mês fechado da empresa da conta recusa.
+      // C107: mês fechado da empresa da conta recusa.
       const txGuarda = tx as unknown as TenantTransactionClient;
       const fechado = await guardaDoPeriodo(txGuarda, [{ companyId: await empresaDaConta(txGuarda, conta.id), data: data.data.instante(new Date()), tipo: "financeiro", field: "deposited_on" }]);
       if (!fechado.ok) throw new RecusaCaixa(fechado);
@@ -3149,10 +3078,7 @@ export async function depositarChequeAction(
 
 const NAO_APAGA = "Não dá para apagar: troque por outro valor.";
 
-/**
- * Completar ou corrigir (Q354, Q355, C22): em `recebido` e `reapresentado`. Pode deixar vazio o que
- * ainda falta; não apaga o que já tem (a observação é opcional e pode sair) nem esvazia o nome.
- */
+/** Completa ou corrige (Q354, Q355, C22). Não apaga o que já tem (só a observação pode sair). */
 export async function completarChequeAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -3324,7 +3250,7 @@ export async function compensarChequeAction(
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
       const agora = data.data.instante(new Date());
-      // C107: a compensação entra na conta na data informada (`cleared_on`); mês fechado da empresa da conta recusa.
+      // C107: mês fechado da empresa da conta recusa.
       const fechado = await guardaDoPeriodo(tx, [{ companyId: await empresaDaConta(tx, cheque.bank_account_id as string), data: agora, tipo: "financeiro", field: "cleared_on" }]);
       if (!fechado.ok) throw new RecusaCaixa(fechado);
       const r = await tx.emporioCheck.updateMany({
@@ -3361,10 +3287,8 @@ export async function compensarChequeAction(
 }
 
 /**
- * Devolução temporária (RF-FIN-025, RF-FIN-026): o banco devolveu o cheque `depositado`, mas ele pode ser reapresentado.
- * Vira `reapresentado` com a nova previsão (`good_for`), sai da conta do depósito e conta a reapresentação. A dívida do
- * cliente continua quitada e nenhum dinheiro se move (o depósito nunca creditou o banco); por isso não pede `operation_key`:
- * o segundo clique recusa por estado. Cheque já compensado creditou o banco e fica fora (a devolução dele é outra etapa).
+ * Devolução temporária (RF-FIN-025, RF-FIN-026): `depositado` vira `reapresentado`. A dívida segue quitada e nenhum
+ * dinheiro se move (o depósito não credita o banco); sem `operation_key`, o segundo clique recusa por estado.
  */
 export async function chequeDevolvidoTemporarioAction(
   db: TenantPrismaClient,
@@ -3427,7 +3351,7 @@ export async function chequeVoltouAction(
 ): Promise<ActionResult<ChequeView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "marcar o cheque como devolvido");
   if (neg) return neg;
-  escritaComDataDeHoje(); // o estorno da baixa do cheque grava na data de hoje; a baixa original não é tocada (§6.7)
+  escritaComDataDeHoje(); // o estorno grava na data de hoje; a baixa original não é tocada
   const cheque = await acharCheque(db, ator, id);
   if (!cheque) return NAO_ACHADO("Cheque");
   if (cheque.status !== "recebido" && cheque.status !== "reapresentado" && cheque.status !== "depositado") return FORA_DE_ORDEM(cheque.status);
@@ -3458,8 +3382,7 @@ export async function chequeVoltouAction(
         await desfazerBaixaDoChequeNaTx(tx, ator, cheque, cheque.financial_payment_id, motivo, `cheque-voltou:${id}`);
         return;
       }
-      // R1: cheque do fiado (sem a baixa da venda): todas as baixas positivas vivas que o levam, cada uma com a
-      // sua chave. Nenhuma viva (todas já estornadas) não deixa nada a desfazer.
+      // Cheque do fiado (sem `financial_payment_id`): todas as baixas vivas que o levam, cada uma com a sua chave.
       const baixas = await tx.financialPayment.findMany({
         where: { emporio_check_id: id, amount: { gt: 0 }, reversed_at: null },
         select: { id: true },
@@ -3477,11 +3400,9 @@ export async function chequeVoltouAction(
 }
 
 /**
- * C27 (RF-FIN-028): o fornecedor devolveu o cheque `repassado`. Uma ação só, numa transação: estorna, sem dinheiro, a
- * baixa da despesa (a conta do fornecedor volta a aberta), trata o cheque como devolução definitiva do cliente (estorna a
- * baixa dele, como `chequeVoltouAction`) e o leva a `devolvido`. `supplier_id`, `passed_at` e `passed_payment_id` ficam,
- * para a auditoria. As chaves dos estornos são derivadas do cheque e da baixa, e o segundo pedido recusa por estado
- * (409), então não há `operation_key` a conferir.
+ * C27 (RF-FIN-028): o fornecedor devolveu o cheque `repassado`. Numa transação, reabre a conta do fornecedor e a dívida
+ * do cliente. `supplier_id`, `passed_at` e `passed_payment_id` ficam (auditoria). Sem `operation_key`: o segundo pedido
+ * recusa por estado.
  */
 export async function chequeRepassadoVoltouAction(
   db: TenantPrismaClient,
@@ -3491,7 +3412,7 @@ export async function chequeRepassadoVoltouAction(
 ): Promise<ActionResult<ChequeView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "registrar a devolução do cheque repassado");
   if (neg) return neg;
-  escritaComDataDeHoje(); // os dois estornos gravam na data de hoje; as baixas originais não são tocadas (§6.7)
+  escritaComDataDeHoje(); // os estornos gravam na data de hoje; as baixas originais não são tocadas
   const cheque = await acharCheque(db, ator, id);
   if (!cheque) return NAO_ACHADO("Cheque");
   if (cheque.status !== "repassado") return FORA_DE_ORDEM(cheque.status);
@@ -3520,8 +3441,7 @@ export async function chequeRepassadoVoltouAction(
         target_id: id,
         summary: `O fornecedor devolveu o ${nomeDoCheque(cheque.number)} de ${dinheiro(decToNum(cheque.amount) ?? 0)}, repassado: ${motivo}`,
       });
-      // O lado do fornecedor: a baixa da despesa sai (a conta volta a aberta). Baixa já estornada não deixa o cheque
-      // meio devolvido: recusa e o `throw` desfaz tudo.
+      // Lado do fornecedor. Baixa já estornada recusa e desfaz tudo (nada de cheque meio devolvido).
       const estorno = await estornarBaixaSemDinheiroNaTransacao(
         tx,
         ator,
@@ -3536,7 +3456,7 @@ export async function chequeRepassadoVoltouAction(
             : estorno,
         );
       }
-      // O lado do cliente: a devolução definitiva, igual a `chequeVoltouAction`.
+      // Lado do cliente: igual a `chequeVoltouAction`.
       if (cheque.financial_payment_id) {
         await desfazerBaixaDoChequeNaTx(tx, ator, cheque, cheque.financial_payment_id, motivo, `repassado-voltou:${id}:${cheque.financial_payment_id}`);
         return;
@@ -3558,10 +3478,8 @@ export async function chequeRepassadoVoltouAction(
 }
 
 /**
- * O miolo "por baixa" do cheque que voltou: estorna a baixa sem dinheiro (a baixa NÃO se apaga) e, se o título
- * deixou de estar coberto, reabre; se a origem foi absorvida por acordo, o valor volta como parcela extra do acordo.
- * Serve ao cheque da venda (uma baixa) e ao do fiado (uma por título que ele quitou, R1). Recusa lançando
- * `RecusaCaixa`, o que desfaz a transação do chamador.
+ * Desfaz UMA baixa de cheque devolvido e reabre o título; se a origem foi absorvida por acordo, o valor volta como
+ * parcela extra. Recusa lançando `RecusaCaixa`, que desfaz a transação do chamador.
  */
 async function desfazerBaixaDoChequeNaTx(
   tx: TenantTransactionClient,
@@ -3572,15 +3490,12 @@ async function desfazerBaixaDoChequeNaTx(
   chave: string,
 ): Promise<void> {
   const id = cheque.id;
-  // Como `cancelarPagamentoAction`: o pagamento sai e, se o lançamento
-  // deixou de estar coberto, volta a pendente (e a dívida aparece no fiado).
   const pagamento = await tx.financialPayment.findFirst({
     where: { id: paymentId },
     select: { id: true, entry_id: true, amount: true },
   });
   if (!pagamento) return;
-  // Task 3: a baixa NÃO se apaga (apagar deixaria a negativa de um estorno anterior solta): estorna-se, e a
-  // original fica com `reversed_at`. Baixa já estornada recusa, e o `throw` desfaz o cheque marcado acima.
+  // A baixa NÃO se apaga (deixaria solta a negativa de um estorno anterior): estorna-se. Já estornada recusa.
   const estorno = await estornarBaixaSemDinheiroNaTransacao(tx, ator, pagamento.id, `Cheque devolvido: ${motivo}`, chave);
   if (!estorno.ok) {
     throw new RecusaCaixa(
@@ -3590,8 +3505,7 @@ async function desfazerBaixaDoChequeNaTx(
     );
   }
   const lancamento = await tx.financialEntry.findFirst({ where: { id: pagamento.entry_id } });
-  // A origem já foi absorvida por um acordo: ela não revive (o aberto dela seria recalculado
-  // errado). O valor do cheque volta como parcela extra do acordo, vencendo hoje.
+  // Origem absorvida por acordo não revive (o aberto seria recalculado errado): parcela extra vencendo hoje.
   if (lancamento && lancamento.status === "cancelled" && lancamento.agreement_id) {
     const valor = decToNum(pagamento.amount) ?? 0;
     const venda = lancamento.related_id
@@ -3645,7 +3559,7 @@ export type BoletoView = {
   due_on: string;
   amount: number;
   status: string;
-  /** Q280: `aberto` com o vencimento antes de hoje em Brasília (calculado, não gravado). */
+  /** Q280: `aberto` e vencido antes de hoje em Brasília (calculado). */
   overdue: boolean;
   bank_account_id: string | null;
   bank_account_name: string | null;
@@ -3724,7 +3638,7 @@ function viewDoBoleto(b: BoletoRow, hoje: Date): BoletoView {
   };
 }
 
-/** Os boletos das lojas do ator, do vencimento mais antigo ao mais novo. Os cancelados (venda cancelada) não aparecem. */
+/** Boletos cancelados (venda cancelada) não aparecem. */
 export async function listarBoletosAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -3740,7 +3654,7 @@ export async function listarBoletosAction(
     return fail("VALIDATION_ERROR", "Escolha uma situação de boleto válida: aberto, vencido, pago ou no fiado.", 422, "status");
   }
   const hoje = hojeEmBrasilia();
-  // "aberto" é todo boleto em aberto (os vencidos inclusive); "vencido" é só o que já passou do vencimento.
+  // "aberto" inclui os vencidos.
   const doStatus =
     opts.status === "vencido"
       ? { status: "aberto" as const, due_on: { lt: hoje } }
@@ -3791,7 +3705,6 @@ export async function pagarBoletoAction(
   }
   const digitado = input.paid_amount;
   if (digitado !== undefined && digitado !== null && (typeof digitado !== "number" || !Number.isFinite(digitado) || centavos(digitado) <= 0 || Math.round(digitado * 100) >= 1e14)) {
-    // O teto é em centavos crus: `centavos()` arredonda a 12 dígitos e leva 999999999999,99 a 1e14.
     return fail("VALIDATION_ERROR", "Informe o valor pago, maior que zero.", 422, "paid_amount");
   }
   // O teto é o que cabe em Decimal(14,2) depois de arredondar: o `centavos()` leva 999999999999,99 a 1e14.
@@ -3811,9 +3724,8 @@ export async function pagarBoletoAction(
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
       const agora = new Date();
-      // C107: o dinheiro entra na conta na data de `paid_on`; mês fechado da empresa da conta recusa.
-      // C118, econômico: o Resultado põe a diferença (juros ou desconto) no mês de `paid_on`, na empresa da loja do
-      // boleto. Pago pelo valor exato não muda o quadro, então só entra o efeito quando o valor difere.
+      // C107: financeiro na empresa da conta. C118: juros ou desconto entram no Resultado da empresa da loja do boleto,
+      // então o efeito econômico só existe quando o valor difere.
       const fechado = await guardaDoPeriodo(tx, [
         { companyId: await empresaDaConta(tx, conta.id), data: data.data.instante(agora), tipo: "financeiro", field: "paid_on" },
         ...(diferencaCent !== 0
@@ -3862,7 +3774,7 @@ export async function pagarBoletoAction(
   return boletoPorId(db, id);
 }
 
-/** Mandar para o fiado: `aberto` para `no_fiado`; o pagamento sai do lançamento e a dívida reabre (como o cheque devolvido). */
+/** `aberto` para `no_fiado`: estorna a baixa e a dívida reabre. */
 export async function boletoParaFiadoAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -3871,7 +3783,7 @@ export async function boletoParaFiadoAction(
 ): Promise<ActionResult<BoletoView>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mandar o boleto para o fiado");
   if (neg) return neg;
-  escritaComDataDeHoje(); // o estorno e a parcela extra do acordo gravam com a data de hoje (§6.7)
+  escritaComDataDeHoje(); // o estorno e a parcela extra do acordo gravam com a data de hoje
   const boleto = await acharBoleto(db, ator, id);
   if (!boleto) return NAO_ACHADO("Boleto");
   if (boleto.status !== "aberto") return BOLETO_FORA_DE_ORDEM(boleto.status);
@@ -3902,14 +3814,12 @@ export async function boletoParaFiadoAction(
       });
       if (!boleto.financial_payment_id) return;
 
-      // Como `cancelarPagamentoAction`: o pagamento sai e, se o lançamento
-      // deixou de estar coberto, volta a pendente (e a dívida aparece no fiado).
       const pagamento = await tx.financialPayment.findFirst({
         where: { id: boleto.financial_payment_id },
         select: { id: true, entry_id: true, amount: true },
       });
       if (!pagamento) return;
-      // Task 3: estorna em vez de apagar (ver `chequeVoltouAction`).
+      // Estorna em vez de apagar (ver `desfazerBaixaDoChequeNaTx`).
       const estorno = await estornarBaixaSemDinheiroNaTransacao(tx, ator, pagamento.id, `Boleto para o fiado: ${motivo}`, `boleto-fiado:${id}`);
       if (!estorno.ok) {
         throw new RecusaCaixa(
@@ -3919,8 +3829,7 @@ export async function boletoParaFiadoAction(
         );
       }
       const lancamento = await tx.financialEntry.findFirst({ where: { id: pagamento.entry_id } });
-      // A origem já foi absorvida por um acordo: ela não revive. O valor do boleto
-      // volta como parcela extra do acordo, vencendo hoje.
+      // Origem absorvida por acordo não revive: parcela extra vencendo hoje.
       if (lancamento && lancamento.status === "cancelled" && lancamento.agreement_id) {
         const valor = decToNum(pagamento.amount) ?? 0;
         const venda = lancamento.related_id
@@ -3967,11 +3876,7 @@ export async function boletoParaFiadoAction(
 // Transferência entre caixas (F3b, Q92)
 // ---------------------------------------------------------------------------
 
-/**
- * Uma ponta da transferência: uma conta (`bank_account_id`) OU a gerência de
- * uma loja (`manager_establishment_id`, entrega 2). `establishment_id` (a
- * gaveta) é recusado: a gaveta vai ao gerente pela sangria ou pelo malote.
- */
+/** Uma conta OU a gerência de uma loja. `establishment_id` (a gaveta) é recusado: ela sai pela sangria ou pelo malote. */
 export type PontaDeCaixa = {
   establishment_id?: string | null;
   bank_account_id?: string | null;
@@ -3982,25 +3887,25 @@ type PontaView = {
   establishment_id: string | null;
   bank_account_id: string | null;
   manager_establishment_id: string | null;
-  /** Onda 4 (C180): o caixa da gaveta, só nas transferências entre gavetas. */
+  /** C180: transferência entre gavetas. */
   cash_register_id: string | null;
 };
 
 export type TransferenciaView = {
   id: string;
   operation_key: string;
-  /** `establishment_id` só aparece nas transferências da gaveta de antes da entrega 2. */
+  /** `establishment_id` é ponta de gaveta: entre gavetas (C180, `emporio-turno.ts`) ou dado antigo. */
   from: PontaView;
   to: PontaView;
   amount: number;
   notes: string | null;
   created_at: string;
-  /** Entrega 4a (C32): a tarifa bancária cobrada junto (a despesa em `fee_entry_id`); `null` sem tarifa. */
+  /** C32: tarifa bancária, a despesa em `fee_entry_id`. */
   fee_amount: number | null;
   fee_entry_id: string | null;
-  /** Entrega 4a (C36): o número do comprovante, texto livre. */
+  /** C36 */
   receipt_ref: string | null;
-  /** Entrega 4a (C33): o estorno, quando houve. */
+  /** C33: estorno. */
   reversed_at: string | null;
   reversed_reason: string | null;
   reversed_by_user_id: string | null;
@@ -4084,10 +3989,7 @@ async function transferenciaGravada(
   return ok(viewDaTransferencia(t, true));
 }
 
-/**
- * Quem enxerga a loja de origem, ou (origem em conta) quem vê a conta no extrato (`dinheiro`), enxerga a transferência.
- * É a regra de VER, a mesma do extrato; a de estornar é `negarEstorno`.
- */
+/** Regra de VER: enxerga a loja de origem ou, se sai de conta, tem "dinheiro". A de estornar é `negarEstorno`. */
 async function transferenciaVisivel(
   db: TenantPrismaClient,
   ator: Ator,
@@ -4100,16 +4002,14 @@ async function transferenciaVisivel(
 
 export type PontaResolvida = { gerenciaId: string | null; contaId: string | null };
 
-/** O motivo de o Caixa não estornar a transferência entre empresas (a lista e a recusa dizem o mesmo). */
 export const MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA = "Esta transferência é entre empresas: estorne pelo botão Entre empresas, no alto do Caixa.";
 
-/** A frase da C52: a transferência do Caixa não atravessa empresas. */
+/** C52: a transferência do Caixa não atravessa empresas. */
 export const FRASE_ENTRE_EMPRESAS = "Entre empresas, use Transferir entre empresas, no Caixa.";
 
 /**
- * O núcleo da transferência de caixa, dentro da transação do chamador: confere o saldo, grava o `CashTransfer`, os dois
- * movimentos, o Histórico (a frase vem de `historico`) e a tarifa. A permissão, a validação de entrada e a regra de
- * empresa são de quem chama. A transferência de hoje e a entre empresas gravam pelo mesmo caminho.
+ * Núcleo da transferência (do Caixa e entre empresas), na transação do chamador. Permissão, validação de entrada e
+ * regra de empresa são de quem chama.
  */
 export async function gravarTransferenciaNaTx(
   tx: TenantTransactionClient,
@@ -4124,9 +4024,9 @@ export async function gravarTransferenciaNaTx(
     tarifaCent: number;
     feeEstablishmentId?: string | null;
     confirmarSaldoNegativo?: boolean;
-    /** O instante dos movimentos (a devolução entre empresas pode ser de um dia passado); sem ele, agora. */
+    /** Sem ele, agora (a devolução entre empresas pode ser de dia passado). */
     instante?: Date;
-    /** Nulo: quem chama grava o Histórico por conta própria, na mesma transação (a transferência entre empresas). */
+    /** Nulo: quem chama grava o Histórico na mesma transação. */
     historico: ((de: string, para: string) => { action: AcaoDoHistorico; summary: string; establishment_id?: string | null }) | null;
   },
 ) {
@@ -4187,8 +4087,7 @@ export async function gravarTransferenciaNaTx(
       );
     }
   } else {
-    // Q402: a conta bancária pode ficar negativa, com confirmação.
-    // C32: o que sai da conta é o valor mais a tarifa.
+    // Q402: a conta pode ficar negativa, com confirmação. C32: sai o valor mais a tarifa.
     const saldoConta = (await saldosParaConferir(leitor)).get(origem.data.contaId as string) ?? { hoje: 0, com_agendados: 0 };
     const negativo = recusaDeSaldoNegativo(
       saldoConta,
@@ -4211,7 +4110,7 @@ export async function gravarTransferenciaNaTx(
       notes: notas,
       receipt_ref: comprovante,
       created_by_user_id: ator.id,
-      // A lista do Caixa dá a data da transferência pelo `created_at`: a devolução de um dia passado leva o mesmo instante dos movimentos.
+      // A lista do Caixa data a transferência por `created_at`: tem de ser o instante dos movimentos.
       created_at: agora,
     }),
   });
@@ -4257,9 +4156,9 @@ export async function gravarTransferenciaNaTx(
     });
   }
   if (tarifaCent > 0 && lojaDaTarifa) {
-    // A tarifa é uma saída direta da conta de origem, no nó de tarifas; o saldo já foi conferido com ela somada.
+    // O saldo já foi conferido com a tarifa somada, daí `confirmar_saldo_negativo: true`.
     try {
-      // C160: toda conta a pagar nova diz para quem é. A tarifa é de quem cobra: o banco da conta de origem.
+      // C160: toda conta a pagar diz para quem é; a tarifa é do banco da conta de origem.
       const contaDaTarifa = origem.data.contaId
         ? await tx.bankAccount.findFirst({ where: { id: origem.data.contaId }, select: { bank: true } })
         : null;
@@ -4309,7 +4208,7 @@ export async function transferirCaixaAction(
     fee_amount?: number | null;
     /** R2: a loja da despesa da tarifa; sem ela, vale a única loja ativa da empresa da conta. */
     fee_establishment_id?: string | null;
-    /** C36: número do comprovante (texto livre, até 60 caracteres). */
+    /** C36 */
     receipt_ref?: string | null;
   },
 ): Promise<ActionResult<TransferenciaView>> {
@@ -4361,7 +4260,7 @@ export async function transferirCaixaAction(
     if (!conta) return NAO_ACHADO("Conta de origem", "from");
   }
   if (destino.data.gerenciaId) {
-    // O destino também precisa estar ao alcance do ator: gestor não manda dinheiro à gerência de loja que não enxerga.
+    // Ninguém manda dinheiro à gerência de loja fora do seu alcance.
     const negDestino = await exigir(db, ator, "vendedor_da_loja", "levar dinheiro para a gerência dessa loja", destino.data.gerenciaId);
     if (negDestino) return negDestino;
     const loja = await db.establishment.findFirst({ where: { id: destino.data.gerenciaId }, select: { archived_at: true } });
@@ -4374,7 +4273,7 @@ export async function transferirCaixaAction(
 
   try {
     const t = await runSerializableTenantTransaction(db, async (tx) => {
-      // O dinheiro não atravessa empresas: a conta e a loja da gerência (ou as duas contas) são da mesma.
+      // O dinheiro não atravessa empresas.
       const { gerenciaId: gOrigem, contaId: cOrigem } = origem.data;
       const { gerenciaId: gDestino, contaId: cDestino } = destino.data;
       const outraEmpresa =
@@ -4423,23 +4322,17 @@ export type TransferenciaDaListaView = Omit<TransferenciaView, "replayed"> & {
   created_by_user_id: string | null;
   created_by_name: string | null;
   reversed: boolean;
-  /** Quem vê a transferência nem sempre pode estorná-la: a tela só mostra "Estornar" com isto verdadeiro. */
+  /** Ver não implica poder estornar. */
   can_reverse: boolean;
-  /** Transferência entre empresas: o porquê de `can_reverse` ser falso (nulo nas demais). */
+  /** Só na transferência entre empresas. */
   reverse_blocked_reason: string | null;
-  /** Aditivo: o tipo da transferência entre empresas ("emprestimo" ou "devolucao"); nulo nas demais. */
   entre_empresas: "emprestimo" | "devolucao" | null;
 };
 
 const PERIODO_MAXIMO_DA_LISTA_DE_TRANSFERENCIAS = 92;
 const TETO_DA_LISTA_DE_TRANSFERENCIAS = 500;
 
-/**
- * As transferências do período (hoje em Brasília conta pelo dia da criação), da mais recente para a mais antiga, com a
- * tarifa, o comprovante e o estorno (data, motivo e quem). É o que a tela precisa para o botão "Estornar". Permissão: a
- * de ver o extrato (gestor da loja ou dinheiro), e cada linha só aparece para quem enxerga a origem dela (a loja da
- * gerência, ou as contas). `company_id` deixa só as transferências da empresa (o dinheiro não atravessa empresas).
- */
+/** Transferências do período (pelo dia de criação em Brasília); cada linha só para quem passa em `transferenciaVisivel`. */
 export async function listarTransferenciasAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -4487,7 +4380,6 @@ export async function listarTransferenciasAction(
   }
 
   const contaIds = [...new Set(visiveis.flatMap((l) => [l.from_bank_account_id, l.to_bank_account_id]).filter((x): x is string => !!x))];
-  // A loja da gerência e a da gaveta (C180) entram juntas: o nome da gaveta é "Caixa N da <loja>".
   const lojaIds = [
     ...new Set(
       visiveis
@@ -4518,7 +4410,6 @@ export async function listarTransferenciasAction(
   const entreEmpresas = new Map<string, string>();
   const tipoEntreEmpresas = new Map<string, "emprestimo" | "devolucao">();
   for (const l of visiveis) {
-    // A transferência entre empresas deixa títulos espelhados: o Caixa não a estorna (a action recusa).
     if (await transferenciaEhEntreEmpresas(db, l)) {
       const devolucao = await transferenciaEhDevolucao(db, l.id);
       tipoEntreEmpresas.set(l.id, devolucao ? "devolucao" : "emprestimo");
@@ -4547,10 +4438,7 @@ export async function listarTransferenciasAction(
   );
 }
 
-/**
- * A regra de ESTORNAR (diferente da de ver a transferência): as mesmas permissões de quem transferiu, porque o estorno
- * devolve à origem e tira do destino. Devolve a recusa, ou nulo quando pode. A lista a usa para `can_reverse`.
- */
+/** Regra de ESTORNAR: as permissões de quem transferiu. Nulo quando pode. */
 async function negarEstorno(
   db: TenantPrismaClient,
   ator: Ator,
@@ -4589,11 +4477,7 @@ export async function transferenciaEhEntreEmpresas(
 
 const TRANSFERENCIA_JA_ESTORNADA = () => fail("TRANSFER_ALREADY_REVERSED", "Essa transferência já foi estornada.", 409);
 
-/**
- * O núcleo do estorno de transferência, dentro da transação do chamador: confere o saldo do destino, grava os dois
- * movimentos inversos, estorna a tarifa, o Histórico (a frase vem de `historico`) e marca a transferência.
- * Permissão, visibilidade e idempotência são de quem chama.
- */
+/** Núcleo do estorno, na transação do chamador. Permissão, visibilidade e idempotência são de quem chama. */
 export async function gravarEstornoDeTransferenciaNaTx(
   tx: TenantTransactionClient,
   ator: Ator,
@@ -4602,7 +4486,7 @@ export async function gravarEstornoDeTransferenciaNaTx(
     motivo: string;
     chave: string;
     confirmarSaldoNegativo?: boolean;
-    /** Nulo: quem chama grava o Histórico por conta própria, na mesma transação (a transferência entre empresas). */
+    /** Nulo: quem chama grava o Histórico na mesma transação. */
     historico: ((t: { valorCent: number; comTarifa: boolean; lojaId: string | null }) => { action: AcaoDoHistorico; summary: string }) | null;
   },
 ) {
@@ -4617,7 +4501,7 @@ export async function gravarEstornoDeTransferenciaNaTx(
   const valorCent = centavos(decToNum(atual.amount) ?? 0);
   const agora = new Date();
 
-  // O destino perde o valor: confere o saldo dele antes de gravar qualquer coisa.
+  // O saldo do destino é conferido antes de gravar qualquer coisa.
   if (atual.to_manager_establishment_id) {
     const saldo = await saldoDaGerencia(leitor, atual.to_manager_establishment_id);
     if (saldo < valorCent) {
@@ -4694,10 +4578,8 @@ export async function gravarEstornoDeTransferenciaNaTx(
 }
 
 /**
- * C33: estorna a transferência inteira. Cria os dois movimentos inversos (a origem recebe de volta, o destino perde o
- * valor) na data de hoje, estorna a tarifa pelo núcleo do estorno do lançamento direto (o dinheiro dela volta à conta
- * de origem uma vez) e marca a transferência. O destino sem saldo recusa antes de gravar qualquer coisa: gerência com
- * `INSUFFICIENT_CASH`, conta com `SALDO_NEGATIVO_CONFIRMAR` (Q402). A repetição da mesma chave devolve o mesmo estorno.
+ * C33: estorna a transferência e a tarifa, na data de hoje. Destino sem saldo recusa: gerência com `INSUFFICIENT_CASH`,
+ * conta com `SALDO_NEGATIVO_CONFIRMAR` (Q402).
  */
 export async function estornarTransferenciaAction(
   db: TenantPrismaClient,
@@ -4707,7 +4589,7 @@ export async function estornarTransferenciaAction(
 ): Promise<ActionResult<TransferenciaView>> {
   const negBase = await exigir(db, ator, "vendedor_da_loja", "estornar uma transferência");
   if (negBase) return negBase;
-  escritaComDataDeHoje(); // o estorno grava na data de hoje; os movimentos originais não são tocados (§6.7)
+  escritaComDataDeHoje(); // o estorno grava na data de hoje; os movimentos originais não são tocados
   const motivo = typeof input?.reason === "string" ? input.reason.trim() : "";
   if (!motivo) return fail("REASON_REQUIRED", "Diga o motivo do estorno.", 422, "reason");
   if (motivo.length > 300) return fail("VALIDATION_ERROR", "O motivo deve ter até 300 caracteres.", 422, "reason");
@@ -4722,7 +4604,7 @@ export async function estornarTransferenciaAction(
   if (alvo.from_cash_register_id && alvo.to_cash_register_id) {
     return fail("VALIDATION_ERROR", "A transferência entre gavetas não tem estorno: transfira de volta.", 422);
   }
-  // A transferência entre empresas deixa títulos espelhados: só se estorna por `estornarTransferenciaEntreEmpresasAction`.
+  // Entre empresas deixa títulos espelhados: só se estorna por `estornarTransferenciaEntreEmpresasAction`.
   if (await transferenciaEhEntreEmpresas(db, alvo)) {
     return fail("EMPRESAS_DIFERENTES", (await transferenciaEhDevolucao(db, alvo.id)) ? MOTIVO_DEVOLUCAO_NAO_ESTORNA : MOTIVO_ENTRE_EMPRESAS_NAO_ESTORNA, 409, "id");
   }
@@ -4776,11 +4658,8 @@ export function fraseDaDiferenca(diffCent: number): string {
 }
 
 /**
- * A regra da diferença (Q93), única para a conferência livre, a abertura e o
- * encerramento do turno: grava a contagem e, com diferença, exige a
- * justificativa (recusa lançada como `RecusaCaixa`, que desfaz a transação),
- * ajusta o caixa (movimento `conferencia`) e lança "Diferença de caixa" (receita
- * se sobra, despesa se falta). Rode dentro da transação da escrita.
+ * A regra da diferença (Q93), única para conferência livre, abertura e encerramento: diferença exige justificativa
+ * (lança `RecusaCaixa`), ajusta o caixa e lança "Diferença de caixa". Rode dentro da transação da escrita.
  */
 export async function contarCaixa(
   tx: TenantTransactionClient,
@@ -4856,11 +4735,7 @@ export async function contarCaixa(
   return { id: contagem.id, diffCent };
 }
 
-/**
- * Conferência livre (Q35, Q93), agora dentro do turno: conta o caixa sem
- * encerrar. `cash_register_id` diz o caixa (a rota o exige); sem ele, vale a
- * regra de `resolverTurno` na loja de `establishment_id`.
- */
+/** Conferência livre (Q35, Q93): exige turno e não o encerra. Sem `cash_register_id`, `resolverTurno` escolhe o da loja. */
 export async function conferirGavetaAction(
   db: TenantPrismaClient,
   ator: Ator,
