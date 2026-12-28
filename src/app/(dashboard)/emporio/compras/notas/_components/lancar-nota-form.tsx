@@ -17,19 +17,19 @@ import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
 import type { CaixaView } from "@/lib/actions/emporio-caixa";
 import type { NotaView } from "@/lib/actions/emporio-notas";
-import { NOME_DO_CONSUMO, cfopDeEntradaSugerido, type ClasseDeConsumo, type Destino } from "@/lib/emporio/nfe/destino";
+import { CLASSES_DE_USO_E_CONSUMO, NOME_DO_CONSUMO, cabeBonificacao, cfopDeEntradaSugerido, type Destino } from "@/lib/emporio/nfe/destino";
 import { calcularLancamento } from "@/lib/emporio/nfe/lancamento";
 import { CaixaDaOperacao } from "../../../_components/caixa-da-operacao";
 import { abertosDaLoja, caixaInicial, paraCaixasDaLoja, type CaixaDaLoja } from "../../../_components/caixas-da-loja";
 import { AvisoDeSaldoNegativo, lerSaldoNegativo, type SaldoNegativo } from "../../../_components/saldo-negativo";
 import { UNIDADE_BASE_SUFIXO, numeroBr } from "../../../_components/formato";
 import {
-  ESCOLHAS,
   ROTULO_DA_ESCOLHA,
   aplicarATodos,
   destinoDaEscolha,
   destinoFixoDoDocumento,
   escolhaDoDestino,
+  escolhasDoItem,
   itemDaRecusa,
   resumoDosItens,
   usaProduto,
@@ -73,7 +73,6 @@ type Forma = "a_vista" | "parcelas";
 const BASE = "__base__";
 /** Com mais itens que isto, o item já resolvido vem recolhido numa linha. */
 const ITENS_SEM_RECOLHER = 4;
-const CLASSES: ClasseDeConsumo[] = ["tributado", "st"];
 const ALVO = "min-h-11 sm:min-h-0";
 const ORIGEM_DA_SUGESTAO: Record<string, string> = {
   correcao: "Como estava antes da correção.",
@@ -203,6 +202,20 @@ export function LancarNotaForm({
     };
   }, [open]);
 
+  // Q603: os itens em que há motivo para Bonificação.
+  const comBonificacao = new Set(
+    nota.items
+      .filter((i) =>
+        cabeBonificacao({
+          cfop: i.cfop,
+          in_total: i.in_total,
+          sugerido: i.suggestion?.destination ?? null,
+          gravado: i.chosen?.destination ?? null,
+        }),
+      )
+      .map((i) => i.item_number),
+  );
+
   const todosComDestino = nota.items.every((i) => linhas[i.item_number]?.escolha);
   const calc = todosComDestino
     ? calcularLancamento(
@@ -216,7 +229,7 @@ export function LancarNotaForm({
       )
     : null;
   const aPagar = calc?.a_pagar_cent ?? 0;
-  const temDespesa = nota.items.some((i) => ["uso_consumo", "outra_despesa"].includes(linhas[i.item_number]?.escolha));
+  const temDespesa = nota.items.some((i) => ["uso_consumo", "servico", "outra_despesa"].includes(linhas[i.item_number]?.escolha));
   const temCompra = nota.items.some((i) => usaProduto(linhas[i.item_number]?.escolha ?? ""));
   const resumo = resumoDosItens(
     nota.items.map((i) => ({
@@ -258,7 +271,8 @@ export function LancarNotaForm({
   }
 
   function repetirEmTodos(numero: number) {
-    const novas = aplicarATodos(linhas, numero, new Set(nota.items.filter((i) => !i.in_total).map((i) => i.item_number)));
+    const foraDoTotal = new Set(nota.items.filter((i) => !i.in_total).map((i) => i.item_number));
+    const novas = aplicarATodos(linhas, numero, foraDoTotal, comBonificacao);
     setLinhas(novas);
     setItensAbertos(new Set([numero, ...nota.items.filter((i) => incompleto(novas[i.item_number], produtos)).map((i) => i.item_number)]));
     nota.items.forEach((i) => limparItem(i.item_number));
@@ -512,7 +526,7 @@ export function LancarNotaForm({
                   ? comProduto && l.produto === s.emporio_product_id
                   : !!s?.source &&
                     l.escolha === escolhaDoDestino(s.destination, s.consumption_class, s.asks_consumption_class) &&
-                    (!s.consumption_class || l.classe === s.consumption_class);
+                    (!s.consumption_class || l.escolha === "servico" || l.classe === s.consumption_class);
               const titulo = (
                 <span className="block min-w-0 break-words text-sm font-medium text-texto">
                   {i.item_number}. {i.description}
@@ -570,15 +584,22 @@ export function LancarNotaForm({
                           ) : (
                           <Select
                             value={l.escolha}
-                            onValueChange={(v) =>
-                              v && mudarLinha(i.item_number, { escolha: v as Escolha, classe: l.classe || (s?.consumption_class ?? "") })
-                            }
+                            onValueChange={(v) => {
+                              if (!v) return;
+                              const classe = l.classe || (s?.consumption_class ?? "");
+                              // `servico` é do destino Prestação de serviço: fora dele a pessoa escolhe Tributado ou ST.
+                              mudarLinha(i.item_number, {
+                                escolha: v as Escolha,
+                                classe: v !== "servico" && classe === "servico" ? "" : classe,
+                              });
+                            }}
                           >
                             <SelectTrigger id={id} {...aria} aria-label={`Destino do item ${i.item_number}`} className={ALVO}>
                               <SelectValue placeholder="Destino" />
                             </SelectTrigger>
                             <SelectContent>
-                              {ESCOLHAS.map((d) => (
+                              {/* A escolha atual fica sempre na lista, para o seletor nunca aparecer vazio. */}
+                              {escolhasDoItem(comBonificacao.has(i.item_number) || l.escolha === "bonificacao").map((d) => (
                                 <SelectItem key={d} value={d}>
                                   {ROTULO_DA_ESCOLHA[d]}
                                 </SelectItem>
@@ -593,7 +614,7 @@ export function LancarNotaForm({
                         <Field label="Produto" required id={err.idDe(campoClasse)} error={err.erros[campoClasse]}>
                           {({ id, ...aria }) => (
                             <div id={id} tabIndex={-1} role="radiogroup" aria-label={`Classificação do item ${i.item_number}`} {...aria}>
-                              {CLASSES.map((c) => (
+                              {CLASSES_DE_USO_E_CONSUMO.map((c) => (
                                 <label key={c} className="flex min-h-11 items-center gap-2 text-sm text-texto sm:min-h-8">
                                   <input
                                     type="radio"
@@ -617,7 +638,7 @@ export function LancarNotaForm({
                           Vira conta a pagar no centro de custo escolhido abaixo, sem entrar no estoque.
                         </p>
                       )}
-                      {l.escolha === "outra_despesa" && (
+                      {(l.escolha === "servico" || l.escolha === "outra_despesa") && (
                         <p className="text-xs text-texto-secundario">Entra na conta a pagar, no centro de custo escolhido abaixo.</p>
                       )}
 
@@ -709,7 +730,7 @@ export function LancarNotaForm({
           required
           id={err.idDe("cost_center_id")}
           error={err.erros.cost_center_id}
-          hint={destinoFixo ? "A conta a pagar entra neste centro de custo." : "Uma folha para todos os itens de uso e consumo e de outra despesa."}
+          hint={destinoFixo ? "A conta a pagar entra neste centro de custo." : "Uma folha para todos os itens de uso e consumo, de prestação de serviço e de outra despesa."}
         >
           {({ id, ...aria }) => (
             <SeletorDeCentro
