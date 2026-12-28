@@ -23,7 +23,7 @@ export const ROTAS_GET_DO_FISCAL: Record<string, "libera" | "recusa"> = {
   "cash/sessions/[id]/report": "recusa",
   "cash/transfers": "recusa",
   "checks": "recusa",
-  "companies": "libera",
+  "companies": "recusa", // cadastro da empresa: ele não abre a tela, e a action pede `conta` ou `dinheiro`
   "cost-centers": "libera",
   "cost-centers/[id]/entries": "recusa", // lançamentos em dinheiro do centro: ele só lê a árvore (Q614)
   "customers": "recusa",
@@ -36,9 +36,9 @@ export const ROTAS_GET_DO_FISCAL: Record<string, "libera" | "recusa"> = {
   "establishments": "libera",
   "establishments/[id]": "libera",
   "establishments/[id]/authorizers": "recusa", // autorização de desconto é do balcão, que ele não opera
-  "establishments/[id]/payment-methods": "libera",
+  "establishments/[id]/payment-methods": "recusa", // taxas, adquirente e antecipação do cartão (Q613)
   "establishments/[id]/pix-accounts": "recusa", // contas bancárias do recebimento por PIX
-  "establishments/[id]/sellers": "libera",
+  "establishments/[id]/sellers": "recusa", // vendedores do balcão, que ele não opera
   "finance/availability": "recusa",
   "finance/cash-flow": "recusa",
   "finance/charge-rules": "recusa",
@@ -58,7 +58,7 @@ export const ROTAS_GET_DO_FISCAL: Record<string, "libera" | "recusa"> = {
   "finance/reports/receivables-aging": "recusa",
   "finance/statement": "recusa",
   "finance/today": "recusa",
-  "first-steps": "libera",
+  "first-steps": "recusa", // checklist do gestor da loja (saldo inicial, cartão)
   "fixed-expenses": "recusa",
   "fixed-expenses/[id]/amount-changes": "recusa",
   "franchisees": "libera",
@@ -67,7 +67,7 @@ export const ROTAS_GET_DO_FISCAL: Record<string, "libera" | "recusa"> = {
   "inicio": "libera",
   "payables": "libera",
   "payables/summary": "libera",
-  "payment-methods": "libera",
+  "payment-methods": "recusa", // taxas do cartão e conta bancária de cada forma (Q613)
   "production": "libera",
   "products": "libera",
   "products/[id]": "libera",
