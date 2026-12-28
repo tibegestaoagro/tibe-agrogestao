@@ -98,6 +98,7 @@ export function ContasAPagar({
   // Conta que saiu da lista (foi paga, depois do refresh) deixa de contar.
   const selecionadas = contas.filter((c) => marcadas.has(c.entry_id));
   const todasMarcadas = contas.length > 0 && selecionadas.length === contas.length;
+  const somaDasMarcadas = selecionadas.reduce((s, c) => s + Math.round(c.open_amount * 100), 0) / 100;
 
   function alternar(ids: string[], marcar: boolean) {
     setMarcadas((a) => {
@@ -247,6 +248,11 @@ export function ContasAPagar({
           Marcar todas
         </label>
         <div className="flex flex-wrap items-center gap-2">
+          {selecionadas.length > 0 && (
+            <span role="status" className="text-sm font-medium text-texto" data-soma-marcadas>
+              {selecionadas.length} {selecionadas.length === 1 ? "marcada" : "marcadas"}, {reaisBr(somaDasMarcadas)}
+            </span>
+          )}
           {selecionadas.length > 0 && (
             <Button asChild variant="outline">
               <a href={`${folha}&ids=${selecionadas.map((c) => c.entry_id).join(",")}`} target="_blank" rel="noopener noreferrer">

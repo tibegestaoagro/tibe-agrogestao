@@ -164,6 +164,7 @@ export default async function ImprimirRelatorioPage({
           de: p.de,
           ate: p.ate,
           quem: (q.quem ?? "").trim() || undefined,
+          cost_center_id: q.centro || undefined,
         });
         if (!res.ok) notFound();
         partes.push(`Pagas de ${dmy(p.de)} a ${dmy(p.ate)}`);
@@ -178,8 +179,7 @@ export default async function ImprimirRelatorioPage({
         };
       } else {
         const ver = verDoPagar(q.ver);
-        // Como na tela: com recorte (`ver`), o período não vale.
-        const periodoDaLista = ver ? null : periodoDasContas(q);
+        const periodoDaLista = periodoDasContas(q);
         const quem = (q.quem ?? "").trim();
         const limite = quem ? TETO_DE_CONTAS_A_PAGAR : LIMITE_PADRAO_DE_CONTAS_A_PAGAR;
         const res = await listarContasAPagarAction(db, user, {
@@ -198,11 +198,6 @@ export default async function ImprimirRelatorioPage({
         if (quem) partes.push(`Fornecedor ou pessoa: ${quem}`);
         if (q.ids !== undefined) partes.push(contas.length === 1 ? "Só a 1 conta marcada" : `Só as ${contas.length} contas marcadas`);
         if (ver && ver !== "pago") partes.push({ vencida: "Só as vencidas", hoje: "Só as que vencem hoje", a_vencer: "Só as a vencer" }[ver]);
-        if (q.centro) {
-          const arvore = await listarArvoreAction(db, user, { incluir_inativos: true });
-          const centro = arvore.ok ? arvore.data.find((c) => c.id === q.centro) : undefined;
-          if (centro) partes.push(`Subcentro: ${centro.code_label ?? centro.code} ${centro.name}`);
-        }
         dados = {
           tipo,
           r: montarListaImpressa(linhasDasContasAPagar(contas, hoje), {
@@ -214,6 +209,12 @@ export default async function ImprimirRelatorioPage({
             cortada: q.ids === undefined && res.data.length >= limite,
           }),
         };
+      }
+      // Q595: o subcentro recorta as pendentes e as pagas.
+      if (q.centro) {
+        const arvore = await listarArvoreAction(db, user, { incluir_inativos: true });
+        const centro = arvore.ok ? arvore.data.find((c) => c.id === q.centro) : undefined;
+        if (centro) partes.push(`Subcentro: ${centro.code_label ?? centro.code} ${centro.name}`);
       }
     } else {
       const res = await listarContasAReceberAction(db, user, { establishment_id: lojaId, lojas: lojasDaEmpresa });

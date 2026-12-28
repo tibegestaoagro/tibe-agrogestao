@@ -80,7 +80,7 @@ export default async function FinanceiroPagarPage({
   const loja = lojaDeOutraEmpresa ? "" : lojaDoTopo;
   const filtroDeEmpresa = empresas.length > 1 && (
     <div className="space-y-2">
-      <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ aba: abaDaUrl, de: deDaUrl, ate: ateDaUrl, ver: verDaUrl, quem: quem || undefined }} />
+      <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ aba: abaDaUrl, de: deDaUrl, ate: ateDaUrl, ver: verDaUrl, centro: centroDaUrl || undefined, quem: quem || undefined }} />
       {lojaDeOutraEmpresa && (
         <p className="text-sm text-texto-secundario">
           A loja escolhida no topo é de outra empresa, então esta tela mostra a empresa inteira. Troque a loja no topo para filtrar de novo.
@@ -96,6 +96,7 @@ export default async function FinanceiroPagarPage({
     // Como no A receber: trocar de aba mantém o período escolhido.
     if (deDaUrl) q.set("de", deDaUrl);
     if (ateDaUrl) q.set("ate", ateDaUrl);
+    if (centroDaUrl) q.set("centro", centroDaUrl);
     // A busca "Fornecedor ou pessoa" vale em Contas e em Pagas.
     if (quem) q.set("quem", quem);
     const qs = q.toString();
@@ -207,9 +208,9 @@ export default async function FinanceiroPagarPage({
     const qs = q.toString();
     return qs ? `${CAMINHO}?${qs}` : CAMINHO;
   };
-  // Período e recorte (`ver`) não se combinam: os cartões são a posição inteira, então com `ver` o período da URL não
-  // vale para a lista (ele segue na URL só para o "Pago no período"). Escolher um período tira o `ver`.
-  const periodoDaLista = aba === "contas" && !ver && !arquivadas ? periodoDasContas({ de: deDaUrl, ate: ateDaUrl }) : null;
+  // Q593: período de vencimento e recorte (`ver`) se combinam. Na aba Pagas a lista usa `de` e `ate` como data do pagamento, e os cartões, como vencimento.
+  const periodoDosCartoes = arquivadas ? null : periodoDasContas({ de: deDaUrl, ate: ateDaUrl });
+  const periodoDaLista = aba === "contas" ? periodoDosCartoes : null;
   const filtroDaLista = { establishment_id: loja || undefined, lojas: lojasDaEmpresa, cost_center_id: centroDaUrl || undefined };
   // Com busca, a leitura vai ao teto: cortar antes de filtrar esconderia a conta procurada.
   const buscando = aba === "contas" && !arquivadas && quem !== "";
@@ -222,7 +223,15 @@ export default async function FinanceiroPagarPage({
       limit: limite,
     }),
     lerCaixaAction(db, user),
-    resumoDoAPagarAction(db, user, { establishment_id: loja || undefined, lojas: lojasDaEmpresa, de: periodo.de, ate: periodo.ate, quem: ver === "pago" ? quem : undefined }),
+    // Q592: os cartões passam pelos mesmos filtros da lista, menos o `ver`, que é o clique num deles.
+    resumoDoAPagarAction(db, user, {
+      ...filtroDaLista,
+      de: periodo.de,
+      ate: periodo.ate,
+      due_from: periodoDosCartoes?.de,
+      due_to: periodoDosCartoes?.ate,
+      quem: quem || undefined,
+    }),
     listarArvoreAction(db, user, { incluir_inativos: true }),
     periodoDaLista ? listarContasAPagarAction(db, user, { status: "pending", ...filtroDaLista, sem_vencimento: true, limit: TETO_DE_CONTAS_A_PAGAR }) : null,
   ]);
@@ -277,15 +286,14 @@ export default async function FinanceiroPagarPage({
   // Q526: a folha A4 relê com a mesma loja, empresa, centro, recorte e período da tela.
   const paramsDaFolha = new URLSearchParams({ loja });
   if (empresa) paramsDaFolha.set("empresa", empresa);
+  if (centroDaUrl) paramsDaFolha.set("centro", centroDaUrl);
+  if (quem) paramsDaFolha.set("quem", quem);
   if (aba === "pagas") {
     paramsDaFolha.set("aba", "pagas");
     paramsDaFolha.set("de", periodo.de);
     paramsDaFolha.set("ate", periodo.ate);
-    if (quem) paramsDaFolha.set("quem", quem);
   } else {
-    if (centroDaUrl) paramsDaFolha.set("centro", centroDaUrl);
     if (ver) paramsDaFolha.set("ver", ver);
-    if (quem) paramsDaFolha.set("quem", quem);
     if (periodoDaLista) {
       paramsDaFolha.set("de", periodoDaLista.de);
       paramsDaFolha.set("ate", periodoDaLista.ate);
@@ -310,7 +318,7 @@ export default async function FinanceiroPagarPage({
           ativo={ver}
           caminho={CAMINHO}
           // Só o período que está na URL: o padrão (Este mês) gravado no link filtraria a lista no "Ver tudo".
-          params={{ ...periodoDasContas({ de: deDaUrl, ate: ateDaUrl }), loja: lojaDaUrl || undefined, empresa: empresa || undefined, quem: quem || undefined }}
+          params={{ ...periodoDasContas({ de: deDaUrl, ate: ateDaUrl }), loja: lojaDaUrl || undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined, quem: quem || undefined }}
           cartoes={[
             { chave: "vencida", rotulo: "Vencida", ...resumoRes.data.summary.overdue, alerta: true },
             { chave: "hoje", rotulo: "Vence hoje", ...resumoRes.data.summary.due_today },
@@ -319,8 +327,9 @@ export default async function FinanceiroPagarPage({
               rotulo: "A vencer",
               total: resumoRes.data.summary.upcoming.total,
               count: resumoRes.data.summary.upcoming.count,
+              // Q594: com período, a conta sem vencimento está fora, e a nota some.
               nota:
-                resumoRes.data.summary.upcoming.undated_count > 0
+                !periodoDosCartoes && resumoRes.data.summary.upcoming.undated_count > 0
                   ? `${resumoRes.data.summary.upcoming.undated_count} sem vencimento`
                   : undefined,
             },
@@ -349,7 +358,7 @@ export default async function FinanceiroPagarPage({
           de={aba === "pagas" ? periodo.de : (periodoDaLista?.de ?? "")}
           ate={aba === "pagas" ? periodo.ate : (periodoDaLista?.ate ?? "")}
           rotuloVazio={aba === "pagas" ? undefined : "Todas"}
-          extras={{ aba: aba === "pagas" ? "pagas" : undefined, loja: lojaDaUrl || undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined, quem: quem || undefined }}
+          extras={{ aba: aba === "pagas" ? "pagas" : undefined, ver: aba === "pagas" ? undefined : (ver ?? undefined), loja: lojaDaUrl || undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined, quem: quem || undefined }}
         />
       )}
       {centrosDoFiltro.length > 0 && <CentroFiltro centros={centrosDoFiltro} centro={centroDaUrl} />}
@@ -425,7 +434,7 @@ export default async function FinanceiroPagarPage({
             diretos={pagosDiretos}
             podeEstornarDireto={pode(papel, "dinheiro")}
             caminho={CAMINHO}
-            preservar={{ aba: "pagas", de: periodo.de, ate: periodo.ate, centro: centroDaUrl || undefined, empresa: empresa || undefined }}
+            preservar={{ aba: "pagas", de: periodo.de, ate: periodo.ate, loja: lojaDaUrl || undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined }}
             quem={quem}
             totalFiltrado={resumoRes.data.paid_filtered_total}
           />
@@ -440,9 +449,11 @@ export default async function FinanceiroPagarPage({
           Nenhuma conta {periodoDaLista || ver ? "deste filtro " : ""}tem fornecedor ou pessoa com esse nome. Confira a grafia ou use Limpar para voltar.
         </EmptyState>
       ) : contas.length === 0 ? (
-        <EmptyState titulo={periodoDaLista ? "Nenhuma conta vence neste período" : ver ? "Nenhuma conta neste recorte" : "Nenhuma conta a pagar"}>
+        <EmptyState titulo={ver ? "Nenhuma conta neste recorte" : periodoDaLista ? "Nenhuma conta vence neste período" : "Nenhuma conta a pagar"}>
           {periodoDaLista
-            ? `Nenhuma conta pendente vence de ${dataBr(periodoDaLista.de)} a ${dataBr(periodoDaLista.ate)}. Use Todas para voltar a ver todas.`
+            ? ver
+              ? `Nenhuma conta deste recorte vence de ${dataBr(periodoDaLista.de)} a ${dataBr(periodoDaLista.ate)}. Use Ver tudo ou Todas para voltar.`
+              : `Nenhuma conta pendente vence de ${dataBr(periodoDaLista.de)} a ${dataBr(periodoDaLista.ate)}. Use Todas para voltar a ver todas.`
             : ver
               ? "Nenhuma conta pendente tem esse vencimento. Use Ver tudo para voltar."
               : "As contas avulsas, das despesas fixas, do Vendeu, Pagou, dos fretes e das compras aparecem aqui até serem pagas."}
