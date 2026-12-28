@@ -278,7 +278,12 @@ export function LancarNotaForm({
     nota.items.forEach((i) => limparItem(i.item_number));
     err.limparCampo("items");
     err.limparCampo("installments");
-    aviso.sucesso(`Destino aplicado aos ${nota.items.length} itens.`);
+    const comEla = nota.items.filter((i) => novas[i.item_number]?.escolha === "bonificacao").length;
+    aviso.sucesso(
+      linhas[numero].escolha === "bonificacao" && comEla < nota.items.length
+        ? `Bonificação só vale nos itens com motivo: ${comEla} de ${nota.items.length} ficaram com ela.`
+        : `Destino aplicado aos ${nota.items.length} itens.`,
+    );
   }
 
   function mudarParcela(key: number, parte: Partial<ParcelaLinha>) {
