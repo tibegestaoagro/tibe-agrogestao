@@ -427,6 +427,21 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.75 Empório: defeitos achados ao enxugar comentários (28/12), lidos no código e não reproduzidos
+
+- **Editar venda que veio de orçamento ignora a troca de vendedor** (`editarVendaAction` e `prepararVenda`, em
+  `emporio-vendas.ts`): com vendedor novo ou `null` no corpo, `vendedorHerdado` fica nulo e o vendedor do orçamento
+  vence, porque `resolverVendedor` olha o herdado antes do pedido. A comissão segue com quem estava. Para fechar: na
+  edição, o `seller_id` do corpo vence o do orçamento, com um caso na suíte.
+- **"A pagar" do Hoje soma no máximo 500 contas** (`lerResumoHojeAction`, em `emporio-financeiro.ts`): a contagem é do
+  filtro inteiro, o total é o da lista. Só erra acima de 500 contas vencidas ou do dia. Para fechar: somar no banco.
+- **Cartão conferido hoje continua no "a receber de hoje"** (`lerResumoHojeAction` e `listarContasAReceberAction`): o
+  valor já está no saldo da conta. Para fechar: o usuário decide se é o retrato do dia ou contagem dupla.
+- **Despesa fixa automática com pagamento parcial** (`garantirUmMes`, em `emporio-despesas.ts`): só `status` "paid"
+  impede refazer a irmã cancelada; a edição usa `comPagamento`, que conta o parcial. O mês poderia somar mais que o
+  modelo. Falta saber se algum caminho chega a esse estado.
+- **Boleto com valor acima do teto** (`pagarBoletoAction`) responde "Informe o valor pago, maior que zero". Só a frase.
+
 ### 5.74 Empório, fechamento com a gerência e saldo no dia (Q587 a Q591): o que ficou para depois
 
 - **Diferença da troca devolvida em dinheiro** (`emporio-vendas.ts`, em `venda.trocar`): sai da gaveta na data da venda

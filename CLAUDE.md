@@ -521,6 +521,7 @@ contornada**. Confirmar deploy é verificação de navegador.
 ```
 npm run dev / build / lint
 npm run check             # conferência estática do repo, sem banco
+npm run so-comentarios    # prova que uma faxina mudou só comentário (aceita --base=main)
 npm run db:deploy         # aplica migrações (não-interativo)
 npm run db:seed
 npm run wa                # banco de provas do agente WhatsApp
