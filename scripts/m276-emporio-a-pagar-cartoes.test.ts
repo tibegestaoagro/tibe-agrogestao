@@ -156,10 +156,6 @@ async function main() {
     check("supplier_id não muda o summary", j(sup.summary) === j(sem.summary), j(sup.summary));
     check("supplier_id filtra paid_items: só a conta 5", sup.paid_items.length === 1 && sup.paid_items[0].entry_id === p5, j(sup.paid_items));
 
-    const lista = await Dp.listarContasAPagarAction(db, ator, { limit: 1 });
-    confere("a soma não depende do limite da lista", (await resumo()).summary, [900, 2, 200, 1, 400, 1]);
-    check("(preparo) a lista com limit 1 traz 1 conta", lista.ok && lista.data.length === 1, j(lista).slice(0, 200));
-
     const recusa = async (nome: string, opts: Dado, campo: string, msg?: string) => {
       const r = await Dp.resumoDoAPagarAction(db, ator, opts);
       check(nome, !r.ok && r.status === 422 && r.code === "VALIDATION_ERROR" && r.field === campo && (!msg || r.message === msg), j(r).slice(0, 300));
@@ -176,6 +172,27 @@ async function main() {
     check("a rota leva cost_center_id, due_from e due_to", rota.status === 200 && rota.corpo?.data?.summary?.overdue?.total === 800 && rota.corpo?.data?.summary?.paid?.total === 50, j(rota).slice(0, 300));
     const rInv = await get(`due_from=${iso(5)}&due_to=${iso(1)}`);
     check("a rota devolve 422 com o campo due_from", rInv.status === 422 && j(rInv.corpo).includes("due_from"), j(rInv).slice(0, 300));
+
+    // Spec §7: a soma não corta no limite padrão da lista. Fica no fim para não mexer nos valores acima.
+    const loja2 = await P.establishment.create({ data: { tenant_id: t.id, name: "Loja M276 Dois", company_id: empresa } });
+    const gama = await fornecedor("Fornecedor Gama");
+    const vencimentos = [...Array(150).fill(-1), ...Array(30).fill(0), ...Array(30).fill(5)] as number[];
+    await P.financialEntry.createMany({
+      data: vencimentos.map((v, i) => ({
+        tenant_id: t.id, establishment_id: loja2.id, related_module: "emporio", entry_type: "expense", emporio_manual: true,
+        status: "pending", category: "Conta avulsa", amount: 1, due_date: dia(v), notes: `Lote ${i}`,
+        emporio_supplier_id: gama.id, emporio_cost_center_id: s1, created_by_user_id: ator.id,
+      })),
+    });
+    const lista = await Dp.listarContasAPagarAction(db, ator, {});
+    const todas = await resumo({ quem: "gama" });
+    confere("quem=gama soma as 210 contas, além do limite da lista", todas.summary, [150, 150, 30, 30, 30, 30]);
+    const contadas = todas.summary.overdue.count + todas.summary.due_today.count + todas.summary.upcoming.count;
+    check("a lista no limite padrão traz menos contas do que o resumo conta", lista.ok && lista.data.length < contadas, `${lista.data?.length} < ${contadas}`);
+
+    confere("establishment_id da primeira loja: só as dela", (await resumo({ establishment_id: loja.id })).summary, [900, 2, 200, 1, 400, 1]);
+    confere("establishment_id da segunda loja: só as dela", (await resumo({ establishment_id: loja2.id })).summary, [150, 150, 30, 30, 30, 30]);
+    confere("sem establishment_id: as duas lojas", (await resumo()).summary, [1050, 152, 230, 31, 430, 31]);
   } finally {
     for (const id of tenantIds) {
       try {
