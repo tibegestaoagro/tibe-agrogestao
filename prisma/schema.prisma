@@ -63,6 +63,8 @@ enum EmporioRole {
   caixa
   /// Financeiro das lojas, entrega 1 (Q215): cuida do dinheiro de todas as lojas, não vende nem mexe em catálogo.
   financeiro
+  /// Q606: dá entrada em notas e compras e lança contas a pagar; não paga nem vê caixa.
+  fiscal
 }
 
 /// Módulo 39, F6b (Q131): como a diferença de uma transferência foi resolvida.
@@ -1318,6 +1320,8 @@ enum EmporioConsumptionClass {
   tributado
   st
   nao_se_aplica
+  /// Q601: prestação de serviço; a NF-e escolhe, o CT-e e a NFS-e gravam sozinhos.
+  servico
 }
 
 /// B2: a conta a pagar que a nota gerou (uma por parcela).
