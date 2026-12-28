@@ -29,7 +29,8 @@ import { emitirCookiePlataforma, emitirCookieTenant, type CookieEmitido } from "
  */
 exigirBancoLocal();
 
-const PORTA = 9333;
+// TIBE_CHROME_PORTA e TIBE_CHROME_PERFIL próprios, com outro banco e outro next dev, dão uma segunda pista em paralelo.
+const PORTA = Number(process.env.TIBE_CHROME_PORTA ?? 9333);
 const CDP = `http://127.0.0.1:${PORTA}`;
 // TIBE_BASE existe para quando a 3000 esta ocupada e o next dev sobe em outra
 // porta: o roteiro precisa seguir, e o next dev precisa do NEXTAUTH_URL da
@@ -205,7 +206,7 @@ async function main() {
     input: entrada,
     encoding: "utf8",
     // Sem o UTF-8 explicito, o acento dentro do js() chega trocado ("SÃ³").
-    env: { ...process.env, BU_NAME: "tibe", BU_CDP_URL: CDP, PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" },
+    env: { ...process.env, BU_NAME: PORTA === 9333 ? "tibe" : `tibe-${PORTA}`, BU_CDP_URL: CDP, PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" },
     maxBuffer: 32 * 1024 * 1024,
   });
   const saida = `${r.stdout ?? ""}${r.stderr ?? ""}`;
