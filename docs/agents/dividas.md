@@ -427,6 +427,20 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.76 Empório, ajustes de 28/12, Entrega A (Q592 a Q614): o que ficou para depois
+
+- **Vendedor e Caixa alcançam valores da fazenda pela API:** `GET /api/v1/contacts/:id` devolve a eles o valor das
+  negociações e dos serviços do contato, e as rotas vizinhas os deixam listar, editar e arquivar clientes fora do
+  Histórico do Empório. Já era assim; a entrega fechou só para o Fiscal. Para fechar: o usuário decide,
+  e a recusa passa a valer para quem é só do Empório.
+- **"Imprimir" do A pagar para o Gestor da loja** dá "não encontrado": a folha `relatorio/contas-a-pagar` exige
+  `dinheiro`, e o Gestor abre o A pagar. Já era assim. Para fechar: liberar a folha para ele, com as lojas dele.
+- **Nas Pagas com período, conta sem vencimento** sai do cartão "A vencer" sem aviso.
+- **Com período, o resumo lê as pendentes duas vezes.** O número sai certo; é custo de consulta.
+- **Correção de nota com produto arquivado** não oferece Bonificação na tela.
+- **Conta de nota desfeita e depois desarquivada** fica editável como avulsa: a nota já não aponta para ela.
+- **Manual:** as partes 1 e 6 (`partes-tarefa-1.tsx`, `partes-tarefa-6.tsx`) ainda citam Compras no grupo Estoque.
+
 ### 5.75 Empório: defeitos achados ao enxugar comentários (28/12), lidos no código e não reproduzidos
 
 - **"A pagar" do Hoje soma no máximo 500 contas** (`lerResumoHojeAction`, em `emporio-financeiro.ts`): a contagem é do
