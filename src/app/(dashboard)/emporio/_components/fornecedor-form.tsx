@@ -271,7 +271,7 @@ export function FornecedorForm({
   return (
     <FormSheet
       trigger={
-        trigger ?? (
+        trigger !== undefined ? trigger : (
           <Button type="button" variant="outline" size="sm">
             Novo fornecedor
           </Button>
