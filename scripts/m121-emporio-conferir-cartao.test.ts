@@ -874,6 +874,9 @@ async function secao9() {
     check("a leitura de base do A receber e do Hoje funcionou", false, j([ov0, h0?.cards_overdue]));
     return;
   }
+  const vh0 = r0.corpo?.data?.summary?.due_today;
+  const av0 = r0.corpo?.data?.summary?.upcoming;
+  const ch0 = h0.receivables_due?.cards;
   const hoje = await parcela(A, c, { net: 50, on: hojeStr });
   const velha1 = await parcela(A, c, { net: 70, on: emDias(-10) });
   const velha2 = await parcela(A, c, { net: 30, on: emDias(-12) });
@@ -902,6 +905,22 @@ async function secao9() {
   check("Hoje, Atrasadas cai junto: mais 1 parcela e mais 30,00", h2?.cards_overdue?.count - h0.cards_overdue.count === 1 && perto(h2?.cards_overdue?.total - h0.cards_overdue.total, 30), j(h2?.cards_overdue));
   const rf = await confDia(A.tok.fin, { conta: c.conta, aq: c.aq[0] }, emDias(-12), 30);
   check("conferir o dia da outra atrasada: 2xx e some das Atrasadas", ok2xx(rf) && (dados(await hojeFin(A.tok.owner))?.cards_overdue?.count ?? -1) === h0.cards_overdue.count, `${rf.status}`);
+
+  // A conferida hoje já é dinheiro recebido: não conta de novo no que falta receber.
+  const mais = (d: Dado, base: Dado, n: number, valor: number) => d?.count - base?.count === n && perto(d?.total - base?.total, valor);
+  check("antes de conferir, a de hoje está em Vence hoje e no Hoje: mais 1 e mais 50,00", mais(r2.corpo?.data?.summary?.due_today, vh0, 1, 50) && mais(h2?.receivables_due?.cards, ch0, 1, 50), j([vh0, r2.corpo?.data?.summary?.due_today, ch0, h2?.receivables_due?.cards]));
+  const rec2 = r2.corpo?.data?.summary?.received;
+  const rh = await conf(A, A.tok.fin, hoje.id, 45);
+  check("conferir a de hoje, caindo 45,00: 2xx", ok2xx(rh), `${rh.status}`);
+  const r3 = await aReceber(A.tok.owner);
+  const h3 = dados(await hojeFin(A.tok.owner));
+  check("conferida, ela sai de Vence hoje", mais(r3.corpo?.data?.summary?.due_today, vh0, 0, 0), j([vh0, r3.corpo?.data?.summary?.due_today]));
+  check("e sai do a receber de hoje da tela Hoje", mais(h3?.receivables_due?.cards, ch0, 0, 0), j([ch0, h3?.receivables_due?.cards]));
+  check("a futura segue em A vencer: mais 1 e mais 90,00", mais(r3.corpo?.data?.summary?.upcoming, av0, 1, 90), j([av0, r3.corpo?.data?.summary?.upcoming]));
+  check("ela continua no Recebido e na lista, para o Desfazer", r3.corpo?.data?.summary?.received?.count === rec2?.count && cartoesDe(r3).find((x) => x.id === hoje.id)?.status === "conferida", j([rec2, r3.corpo?.data?.summary?.received]));
+  const rd = await desf(A.tok.fin, hoje.id, "teste");
+  const r4 = await aReceber(A.tok.owner);
+  check("desfazer devolve a parcela a Vence hoje", ok2xx(rd) && mais(r4.corpo?.data?.summary?.due_today, vh0, 1, 50), j([rd.status, r4.corpo?.data?.summary?.due_today]));
 }
 
 // ---------------------------------------------------------------------------

@@ -462,6 +462,10 @@ confere("o extrato voltou a 4 linhas de ajuste (a entrada de 1,00 sumiu)", len([
 ir("/emporio/financeiro?loja=" + ID1)
 principal = texto_do_main()
 confere("o Hoje: 'A conferir: 2 parcelas' com R$ 145,00 e nenhuma linha de 'Atrasadas' (todas conferidas)", bool(re.search(r"A conferir: 2 parcelas\s*R\$ 145,00", principal)) and "Atrasadas:" not in principal, principal[:500])
+confere("o Hoje: em Vence hoje, Cartões só com a de R$ 90,00 (a de R$ 80,00, conferida, já é dinheiro recebido)", bool(re.search(r"Cartões \(1 parcela\)\s*R\$ 90,00", principal)), principal[:1200])
+ir(RECEBER)
+principal = texto_do_main()
+confere("o A receber: a faixa Vence hoje também só tem R$ 90,00", bool(re.search(r"Vence hoje\s*R\$ 90,00", principal)), principal[:500])
 ir("/emporio/resultado?loja=" + ID1 + "&mes=" + mes_atual)
 custo = secao("Custo do cartão") or ""
 confere("o Resultado voltou aos ajustes de antes (R$ " + ("%.2f" % no_mes).replace(".", ",") + ")", ("R$ " + ("%.2f" % no_mes).replace(".", ",")) in custo.replace("\n", " ") if no_mes > 0 else "Ajustes da conferência" not in custo, custo)

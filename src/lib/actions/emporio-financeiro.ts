@@ -464,8 +464,9 @@ export async function lerResumoHojeAction(
     where: { status: "aberto", due_on: { lte: hoje }, ...lojasDoFiltro },
     select: { amount: true },
   });
+  // A conferida já é dinheiro recebido (saldo da conta e Recebido no período).
   const cartoes = await db.cardReceivable.findMany({
-    where: { canceled_at: null, effective_on: hoje, ...lojasDoFiltro },
+    where: { canceled_at: null, reconciled_at: null, effective_on: hoje, ...lojasDoFiltro },
     select: { effective_net: true },
   });
   const fiado = await listarFiadoAction(db, ator, { establishment_id: lojaId, lojas: lojasDaEmpresa });
@@ -599,7 +600,7 @@ export async function listarContasAReceberAction(
   const lojas = lojaId ? { establishment_id: lojaId } : visiveis ? { establishment_id: { in: [...visiveis] } } : {};
   const parcelas = await db.cardReceivable.findMany({
     // A vencer, sem conferência, e as dos últimos 7 dias (conferidas ficam à vista para o Desfazer).
-    // Conferida de data passada não entra nas faixas; a de hoje ainda entra em `due_today`.
+    // A conferida não entra em faixa nenhuma, só no Recebido (`doCartao`, `estadoDaParcela`).
     where: {
       canceled_at: null,
       sale: { status: { not: "cancelada" } },
@@ -634,7 +635,7 @@ export async function listarContasAReceberAction(
     ...boletos.data.map(doBoleto).filter((x) => x.em !== null && f(x.em)),
   ];
   const doCartao = (f: (em: string) => boolean) =>
-    parcelas.filter((p) => f(dia(p.effective_on))).map((p) => ({ cent: centavos(decToNum(p.effective_net) ?? 0) }));
+    parcelas.filter((p) => p.reconciled_at === null && f(dia(p.effective_on))).map((p) => ({ cent: centavos(decToNum(p.effective_net) ?? 0) }));
 
   // Previsto ainda em aberto: o saldo aberto de cada lançamento (não o original) e o cartão que não caiu.
   const noPeriodo = (em: string) => em >= periodo.data.de && em <= periodo.data.ate;

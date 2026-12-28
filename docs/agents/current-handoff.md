@@ -19,24 +19,25 @@ outra. Leia depois do `CLAUDE.md`.
   usuário, a cada vez (trava em `.claude/hooks/guarda-bash.mjs`).
 
 ⚠️ Teto de 200 linhas. Este arquivo já chegou a 1.316 (arquivado em 02/09) e a
-904 (arquivado em 07/11). Se passar do teto, arquive antes de acrescentar.
-Histórico em `historico/2026-08.md` a `historico/2026-11.md` (o detalhe do
-Empório, das fases F0 a F5 até os três planos de 06/11, está no de 11).
+904 (07/11). Se passar do teto, arquive antes, em `historico/<ano-mês>.md`.
 
 ## Estado atual
 
 Atualizado em 2026-12-28. Tudo o que foi pedido até 24/12 está em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Vendedor na edição da venda: EM PRODUÇÃO desde 28/12 (`2ea15a5e`, sem migração, Vercel verde)
+### Em curso: cartão conferido hoje (branch `emporio-cartao-conferido-hoje`, sem migração, FORA da `main`)
 
-- Editar a venda que veio de orçamento gravava o vendedor do orçamento, e não o escolhido, com a comissão dele. Agora vale
-  o do corpo ou o da venda (`prepararVenda`, em `emporio-vendas.ts`).
-- `m229` com a seção 15 e `emporio-orcamento` com a troca na tela, os dois vistos reprovando sem a correção;
-  `emporio-vendedor`, `emporio-comissao` e 11 suítes de venda verdes.
-- Produção lida só lendo em 28/12: 4 vendas editadas, nenhuma de orçamento. Nenhuma comissão a corrigir.
-- **Próximo passo:** o usuário envia a mensagem de 18 itens à Agromax e decide se o cartão conferido hoje sai do "a
-  receber de hoje" (5.75) e se a troca avisa quando a gaveta não cobre a diferença (5.74).
+- A parcela conferida sai de "Vence hoje" no A receber e na aba Hoje (`emporio-financeiro.ts`); segue no Recebido e na
+  lista, para o Desfazer. O contrato em `/docs/api` já dizia assim. Vale também para "Recebido com taxa".
+- `m121` e o roteiro `emporio-conferir-cartao` vistos reprovando sem a correção; 11 suítes e 2 roteiros vizinhos verdes.
+- **Próximo passo:** autorização do usuário para o merge e o push. Depois, só as respostas da Agromax (mensagem de 18
+  itens reentregue ao usuário em 28/12).
+
+### Vendedor na edição da venda: EM PRODUÇÃO desde 28/12 (`2ea15a5e`, sem migração)
+
+- Editar a venda que veio de orçamento gravava o vendedor do orçamento; agora vale o do corpo ou o da venda. Produção
+  lida só lendo: 4 vendas editadas, nenhuma de orçamento, nenhuma comissão a corrigir.
 
 ### Economia de tokens (28/12): NA `main`, `572075c0..77750300`, CI e Vercel verdes
 
@@ -182,7 +183,6 @@ celular. Missões 3 e 4 congeladas no classificador.
 
 - Os containers `tibe-pg` e `tibe-redis` caem sozinhos. Se uma suíte travar sem
   mensagem, rode `docker ps` antes de culpar o código.
-- `test:all` repetido no dia reprova a `m19` (lock do Redis): `FLUSHALL` local.
 - `npx prisma migrate deploy` contra o Neon pode ser recusado pelo
   classificador mesmo com autorização. Tente uma vez; se bloquear, dê ao
   usuário o comando e confira com `migrate status` antes do push.

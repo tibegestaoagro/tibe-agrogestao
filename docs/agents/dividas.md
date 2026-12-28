@@ -431,8 +431,6 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 
 - **"A pagar" do Hoje soma no máximo 500 contas** (`lerResumoHojeAction`, em `emporio-financeiro.ts`): a contagem é do
   filtro inteiro, o total é o da lista. Só erra acima de 500 contas vencidas ou do dia. Para fechar: somar no banco.
-- **Cartão conferido hoje continua no "a receber de hoje"** (`lerResumoHojeAction` e `listarContasAReceberAction`): o
-  valor já está no saldo da conta. Para fechar: o usuário decide se é o retrato do dia ou contagem dupla.
 - **Despesa fixa automática com pagamento parcial** (`garantirUmMes`, em `emporio-despesas.ts`): só `status` "paid"
   impede refazer a irmã cancelada; a edição usa `comPagamento`, que conta o parcial. O mês poderia somar mais que o
   modelo. Falta saber se algum caminho chega a esse estado.
