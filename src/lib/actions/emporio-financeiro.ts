@@ -41,12 +41,7 @@ import {
 import { chequeIncompleto } from "@/lib/emporio/cheque";
 import { lerQuantidadeDeContasAPagar, listarContasAPagarAction, type ContaAPagarView } from "@/lib/actions/emporio-despesas";
 
-/**
- * Meu Empório, financeiro das lojas, entrega 1: a casa do Financeiro (Q215).
- *
- * Só lê. Nada daqui grava saldo (invariante 2): a posição de cada lugar é a
- * soma das movimentações, pelas mesmas funções que a tela de caixa já usa.
- */
+// Financeiro do Empório (Q215). Saldo nunca é gravado: cada posição é a soma das movimentações.
 
 const DIA_MS = 86_400_000;
 // São Paulo é UTC-3 fixo desde 2019 (o mesmo deslocamento de `dia-calendario.ts`).
@@ -66,7 +61,7 @@ export type PosicaoView = {
   name: string;
   establishment_id: string | null;
   balance: number;
-  /** C171: o saldo mais o que já está lançado com data futura e as parcelas do cartão que ainda vão cair. Só conta bancária; nulo na gaveta e na gerência. */
+  /** C171: saldo mais os lançamentos futuros e o cartão a cair; nulo na gaveta e na gerência. */
   balance_with_scheduled: number | null;
 };
 
@@ -81,14 +76,14 @@ export type HojeView = {
     cards: { count: number; total: number };
   };
   overdue_fiado: { customers: number; total: number };
-  /** Entrega 3: pedidos de pagamento esperando aprovação (quem lê o Hoje, Dono, Gerente geral e Financeiro, vê todos). */
+  /** Pedidos de pagamento pendentes; não são recortados pelas lojas do ator. */
   pending_approvals: { count: number; total: number };
-  /** Entrega 3: linhas de conta (movimentos e parcelas de cartão já devidas) sem carimbo nos últimos 30 dias. */
+  /** Linhas de conta (movimentos e cartão já devido) sem carimbo nos últimos 30 dias; `total` em valor absoluto. */
   unreconciled: { count: number; total: number };
-  /** Frente B: parcelas de cartão a conferir (já caíram, dentro do prazo) e atrasadas (passou 1 dia útil sem conferência). */
+  /** Cartão já caído sem conferência: dentro do prazo e fora dele (`estadoDaParcela`). */
   cards_to_confirm: { count: number; total: number };
   cards_overdue: { count: number; total: number };
-  /** Frente C: cheques "A completar" (recebidos, com número, banco ou bom para faltando), nas lojas visíveis ou na do filtro. */
+  /** Cheques "A completar" (`chequeIncompleto`). */
   checks_to_complete: { count: number; total: number };
 };
 
@@ -104,24 +99,23 @@ export type CartaoAReceberView = {
   gross_amount: number;
   net_amount: number;
   expected_on: string;
-  /** Quando e quanto cai de fato (Q261): difere do previsto se a parcela foi antecipada. */
+  /** Quando e quanto cai de fato (Q261): difere do previsto na antecipação. */
   effective_on: string;
   effective_net: number;
   fee_amount: number;
   anticipated: boolean;
   received: boolean;
-  /** Taxas de cartão (Q254): nulos nas parcelas de antes da entrega. */
+  /** Q254: nulos nas parcelas antigas. */
   acquirer_id: string | null;
   acquirer_name: string | null;
   brand: string | null;
-  /** Frente A: a venda e o cliente da parcela, para os links. `customer_*` é nulo na venda sem cliente. */
   sale_number: number;
   customer_id: string | null;
   customer_name: string | null;
-  /** Frente B: o estado da parcela, o que caiu de fato (nulo sem conferência) e a diferença com sinal (nula sem conferência; 0 se conferida sem diferença). */
   status: EstadoDaParcela;
-  /** Q377: conferida pela antecipação pontual viva. A conferência só some desfazendo a antecipação, então a tela troca o Desfazer por uma explicação. */
+  /** Q377: conferida por antecipação pontual viva; só se desfaz desfazendo a antecipação. */
   conferida_pela_antecipacao: boolean;
+  /** `confirmed_net` e `adjustment` (com sinal) são nulos sem conferência. */
   confirmed_net: number | null;
   adjustment: number | null;
 };
@@ -132,14 +126,14 @@ export type ResumoAReceber = {
   overdue: Faixa;
   due_today: Faixa;
   upcoming: Faixa;
-  /** `direct` (2b-2, aditivo): os lançamentos diretos do período; ficam fora de `total`, `count` e `expected_pct`, mas entram em `received_items`. */
+  /** `direct`: os lançamentos diretos, fora de `total`, `count` e `expected_pct`, mas dentro de `received_items`. */
   received: Faixa & { expected_pct: number | null; direct: Faixa };
 };
 
 /** Uma linha de "Recebido no período" (A receber) e dos recebimentos da ficha do cliente. */
 export type RecebimentoView = {
   id: string;
-  /** `devolucao` só existe na ficha do cliente: o dinheiro devolvido, com `amount` negativo. */
+  /** `devolucao` só na ficha do cliente, com `amount` negativo. */
   kind: "dinheiro" | "pix" | "cartao" | "fiado" | "cheque" | "boleto" | "devolucao" | "estorno";
   /** Dia de calendário (AAAA-MM-DD) em Brasília. */
   occurred_on: string;
@@ -150,20 +144,16 @@ export type RecebimentoView = {
   establishment_id: string | null;
   establishment_name: string | null;
   amount: number;
-  /** C163: o valor original do que foi recebido (título, cheque, boleto); onde não há conta distinta, é o próprio `amount`. */
+  /** C163: o valor original do título, cheque ou boleto; sem valor distinto, o próprio `amount`. */
   entry_amount: number;
-  /** Só no cheque: a situação dele. */
+  /** Só no cheque. */
   check_status?: string;
-  /** 2b-2 (aditivo): só no "Recebido no período": a linha é a entrada de um lançamento direto, e `entry_id` é o título dele (para estornar). */
+  /** Só no "Recebido no período": lançamento direto, com `entry_id` do título (para estornar). */
   direct?: boolean;
   entry_id?: string;
-  /** Só na ficha do cliente: a baixa tem data depois de hoje (agendada) e não soma no Recebido. */
+  /** Só na ficha: baixa com data futura, não soma no Recebido. */
   scheduled?: boolean;
-  /**
-   * Só na ficha do cliente, no recebimento de fiado (Entrega 2a, aditivo): a baixa, o quanto dela ainda pode
-   * ser estornado, a liquidação e quantas baixas ela reúne. O estorno vira uma linha própria (`kind: "estorno"`,
-   * valor negativo) com o motivo.
-   */
+  /** Daqui para baixo, só na ficha (fiado). `reversible` é o quanto ainda se estorna; o estorno é linha própria, negativa. */
   payment_id?: string;
   reversible?: number;
   settlement_id?: string | null;
@@ -175,15 +165,12 @@ export type RecebimentoView = {
 export type AReceberView = {
   fiado: FiadoClienteView[];
   checks: ChequeView[];
-  /** Q282: os boletos em aberto (os vencidos inclusive, com `overdue`). */
+  /** Q282: em aberto, vencidos inclusive. */
   boletos: BoletoView[];
   cards: CartaoAReceberView[];
 };
 
-/**
- * 2b-2 (C15, C16): um título aberto da conta a receber manual. Os de cliente também estão em `fiado`; os de
- * devedor "outro" (`customer_id` nulo, `other_name` preenchido) só aparecem aqui, nunca em lista de cliente.
- */
+/** C15, C16: título manual aberto. O de cliente também está em `fiado`; o de devedor "outro" (`customer_id` nulo) só aqui. */
 export type TituloAvulsoAReceberView = {
   entry_id: string;
   establishment_id: string | null;
@@ -192,14 +179,14 @@ export type TituloAvulsoAReceberView = {
   other_name: string | null;
   description: string | null;
   installment_no: number | null;
-  /** Quantas parcelas o grupo tem (as canceladas contam: é o número que o contrato disse). */
+  /** Parcelas do grupo, canceladas inclusive (é o número do contrato). */
   installments: number;
   group_id: string | null;
   document: string | null;
   due_date: string | null;
-  /** 2b-2 (aditivo, C19): a previsão de liquidação (AAAA-MM-DD) ou nulo. */
+  /** C19: previsão de liquidação (AAAA-MM-DD). */
   expected_on: string | null;
-  /** 4c-1b (aditivo): AAAA-MM-DD em Brasília em que o lançamento foi criado (a emissão da tabela por título). */
+  /** Dia da criação em Brasília (AAAA-MM-DD), a emissão. */
   issued_on: string;
   amount: number;
   open: number;
@@ -216,30 +203,29 @@ export type ExtratoLinhaView = {
   establishment_id: string | null;
   establishment_name: string | null;
   description: string;
-  /** A venda que gerou a linha (PIX, dinheiro, cartão): o cliente e o número; nulos sem venda. */
+  /** Os quatro campos da venda que gerou a linha; nulos sem venda. */
   customer_name?: string | null;
   sale_number?: number | null;
-  /** Frente A: ids para os links; nulos sem venda. */
   sale_id: string | null;
   customer_id: string | null;
-  /** Quem está do outro lado: o cliente da venda ou do fiado, ou o fornecedor da despesa paga; nulo sem ninguém (transferência, ajuste). Aditivo: `customer_name` segue como está. */
+  /** Cliente ou fornecedor do outro lado, mesmo sem venda (diferente de `customer_name`). */
   counterparty: string | null;
-  /** Só na linha de cartão (Q254); nulos nas demais e nas parcelas antigas. */
+  /** Q254: só na linha de cartão; nulos nas parcelas antigas. */
   acquirer_name?: string | null;
   brand?: string | null;
-  /** Entrega 3: o carimbo de conciliação (só linha de conta; gaveta e gerência vêm nulos). */
+  /** Carimbo de conciliação; só linha de conta. */
   reconciled_at: string | null;
   reconciled_by: string | null;
-  /** Entrega 5 (C49): de onde veio o carimbo. Carimbo sem origem gravada (o antigo) sai `manual`; sem carimbo, nulo. */
+  /** C49: carimbo sem origem gravada sai `manual`; sem carimbo, nulo. */
   reconciled_source: OrigemDoCarimbo | null;
-  /** Só na linha de cartão conferida: o valor que caiu (o `amount` segue o previsto, que é o que entra no saldo; a diferença é a linha `ajuste_cartao`). */
+  /** Cartão conferido: o que caiu. `amount` segue o previsto (é o que entra no saldo; a diferença é a linha `ajuste_cartao`). */
   confirmed_net?: number | null;
-  /** Q480: o saldo do lugar depois desta linha, a partir de `opening_balance`, sobre o extrato inteiro (antes de `apenas_sem_carimbo` e do filtro de origem). Preenchido em `lines`. */
+  /** Q480: saldo depois desta linha, sobre o extrato inteiro (antes dos filtros). Só em `lines`. */
   running_balance?: number;
 };
 
 export type OrigemDoCarimbo = "manual" | "ofx";
-/** O filtro do extrato por origem do carimbo: `sem` é a linha ainda sem carimbo. */
+/** `sem` é a linha sem carimbo. */
 export type FiltroDeOrigemDoCarimbo = OrigemDoCarimbo | "sem";
 
 function lerOrigemDoCarimbo(v: unknown): ActionResult<FiltroDeOrigemDoCarimbo | null> {
@@ -253,57 +239,50 @@ const passaNoFiltroDeOrigem = (l: { reconciled_at: string | null; reconciled_sou
 
 export type LugarDoExtrato = { kind: "conta" | "gaveta" | "gerencia"; id: string };
 
-/**
- * Q480: o que vem DEPOIS de hoje, numa lista só, com o saldo corrido a partir do fechamento. O `depois` é a linha de resumo
- * dos agendados que ficam depois do fim do período (`amount` líquido com sinal; `after` é o último dia do período).
- */
+/** Q480: depois de hoje, com saldo corrido desde o fechamento. `depois` resume o que passa do período (`after`), `amount` com sinal. */
 export type LinhaProjetadaView =
   | { kind: "movimento"; line: ExtratoLinhaView; running_balance: number }
   | { kind: "cartao"; date: string; count: number; amount: number; running_balance: number }
   | { kind: "depois"; after: string; count: number; amount: number; running_balance: number };
 
 export type ExtratoView = {
-  /** O lugar do extrato; para gaveta e gerência o `id` é o da loja e o `name`, o dela. */
+  /** Na gaveta e na gerência, `id` e `name` são os da loja. */
   place: { kind: "conta" | "gaveta" | "gerencia"; id: string; name: string };
-  /** Só para `place.kind === "conta"`; nulo nos outros lugares. */
   account: { id: string; name: string; bank: string | null } | null;
   opening_balance: number;
   lines: ExtratoLinhaView[];
-  /** Só conta: os movimentos com data depois de hoje (Agendado). Ficam fora de `lines` e do saldo corrido; entram sozinhos quando o dia chega. */
+  /** Só conta: movimentos com data futura, fora de `lines` e do saldo corrido. */
   scheduled: ExtratoLinhaView[];
-  /** C171, só conta (nulo nos outros lugares): o saldo de hoje mais TODOS os agendados, independente do período do extrato. */
+  /** C171, só conta: saldo de hoje mais TODOS os agendados, sem depender do período. */
   balance_with_scheduled: number | null;
-  /** C171, só conta (vazio nos outros lugares): as parcelas de cartão futuras dentro do período, uma linha por dia. `amount` soma o `effective_net`. */
+  /** C171, só conta: cartão futuro dentro do período, uma linha por dia (`effective_net`). */
   scheduled_card: { date: string; count: number; amount: number }[];
-  /** Q480, só conta e só com o período terminando hoje ou depois (senão vazio): os agendados em ordem, com o saldo corrido a partir de `closing_balance`. O último saldo é `balance_with_scheduled`. */
+  /** Q480: só conta e período terminando hoje ou depois. O último saldo é `balance_with_scheduled`. */
   projected: LinhaProjetadaView[];
   closing_balance: number;
-  /** Linhas de conta sem carimbo no período e a soma dos valores absolutos, antes do filtro `apenas_sem_carimbo`. */
+  /** Sem carimbo no período (soma em valor absoluto), antes dos filtros. */
   unreconciled_count: number;
   unreconciled_total: number;
 };
 
-/** Quem está do outro lado da linha: o cliente da venda ou do fiado, ou o fornecedor da despesa paga. */
 export type Contraparte = { kind: "cliente" | "fornecedor"; id: string; name: string };
 
 type LugarNomeado = ExtratoView["place"];
 
-/** O consolidado carrega a contraparte completa (tipo e id), não só o nome da linha de um lugar. */
 export type ExtratoConsolidadoLinhaBase = Omit<ExtratoLinhaView, "counterparty"> & {
   place: LugarNomeado;
   counterparty: Contraparte | null;
-  /** A linha de uma transferência cujas duas pontas estão entre os lugares do extrato: fora das entradas e saídas externas. */
+  /** Transferência com as duas pontas no extrato: fora das entradas e saídas externas. */
   internal: boolean;
 };
 
 export type ExtratoConsolidadoLinhaView = ExtratoConsolidadoLinhaBase & {
-  /** O saldo do conjunto depois desta linha (saldo inicial somado mais as linhas até aqui). */
+  /** Saldo do conjunto depois desta linha. */
   running_balance: number;
-  /** `running_balance` abaixo de zero. */
   negative_balance: boolean;
 };
 
-/** Q480: a projeção do consolidado; o movimento e o cartão dizem de que lugar vêm, e o `depois` soma todas as contas. */
+/** Q480: `depois` soma todas as contas. */
 export type LinhaProjetadaConsolidadaView =
   | { kind: "movimento"; line: ExtratoConsolidadoLinhaBase; running_balance: number }
   | { kind: "cartao"; place: LugarNomeado; date: string; count: number; amount: number; running_balance: number }
@@ -313,14 +292,14 @@ export type ExtratoConsolidadoView = {
   places: LugarNomeado[];
   opening_balance: number;
   closing_balance: number;
-  /** Q480: o fechamento do conjunto mais os agendados das contas (nulo quando o período termina antes de hoje ou não há conta). */
+  /** Q480: fechamento mais agendados; nulo se o período termina antes de hoje ou não há conta. */
   balance_with_scheduled: number | null;
-  /** Q480: os agendados das contas em ordem, com o saldo do conjunto corrido a partir de `closing_balance`; vazio quando o período termina antes de hoje. */
+  /** Q480: vazio nos mesmos casos; saldo corrido desde `closing_balance`. */
   projected: LinhaProjetadaConsolidadaView[];
-  /** Entradas e saídas externas não contam a transferência interna; `internal` a soma uma vez por transferência. */
+  /** `internal` soma a transferência interna uma vez só; as externas não a contam. */
   totals: { inflow_external: number; outflow_external: number; internal: number };
   lines: ExtratoConsolidadoLinhaView[];
-  /** Só dos lugares que são conta: os movimentos com data depois de hoje. Ficam fora de `lines` e do saldo corrido. */
+  /** Só das contas: data futura, fora de `lines` e do saldo corrido. */
   scheduled: ExtratoConsolidadoLinhaBase[];
 };
 
@@ -347,7 +326,7 @@ function contraparteDoMovimento(m: ComContraparte): Contraparte | null {
   return null;
 }
 
-/** A frase do movimento no extrato: as notas, ou o rótulo da origem. O estorno de cartão leva o rótulo na frente do motivo (Q368). */
+/** As notas ou o rótulo da origem; nos estornos (cartão e baixa) o rótulo vai na frente das notas (Q368). */
 export function descricaoDoMovimento(m: { origin: string; notes: string | null }): string {
   const notas = m.notes?.trim();
   if (m.origin === "estorno_cartao") return notas ? `${ROTULO_ORIGEM.estorno_cartao}: ${notas}` : ROTULO_ORIGEM.estorno_cartao;
@@ -378,11 +357,7 @@ export const ROTULO_ORIGEM: Record<string, string> = {
   ajuste_cartao: "Ajuste da conferência do cartão",
 };
 
-/**
- * As posições (gaveta e gerência de cada loja, e as contas bancárias): cada saldo é a soma das movimentações.
- * `visiveis` recorta as lojas do alcance (nulo ou ausente: todas); as contas só entram com `comContas`, e `contas`
- * (o recorte de uma empresa) limita quais.
- */
+/** `visiveis` e `contas` (recorte de empresa) nulos ou ausentes não limitam; `lojaId` vence `visiveis`. */
 export async function lerPosicoes(
   db: TenantPrismaClient,
   opts: { lojaId?: string; visiveis?: Set<string> | null; comContas: boolean; contas?: Set<string> | null; agora?: Date },
@@ -420,7 +395,7 @@ export async function lerPosicoes(
   return positions;
 }
 
-/** O que existe hoje em cada lugar, com o que vence hoje a pagar e a receber. */
+/** O que há hoje em cada lugar e o que há a pagar e a receber. */
 export async function lerResumoHojeAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -476,7 +451,6 @@ export async function lerResumoHojeAction(
     where: { status: { in: ["recebido", "reapresentado", "depositado"] }, good_for: { lte: hoje }, ...lojasDoFiltro },
     select: { amount: true },
   });
-  // Uma regra só para "A completar": a de `chequeIncompleto`, aplicada às linhas da carteira.
   const aCompletar = (
     await db.emporioCheck.findMany({
       where: {
@@ -497,7 +471,7 @@ export async function lerResumoHojeAction(
   const fiado = await listarFiadoAction(db, ator, { establishment_id: lojaId, lojas: lojasDaEmpresa });
   if (!fiado.ok) return fiado;
   const vencidos = fiado.data.filter((c) => c.overdue_amount > 0);
-  // Com filtro de loja: os pedidos pela gaveta daquela loja, mais os pela conta bancária (a conta não é de loja).
+  // Com filtro de loja: os pedidos da loja mais os sem loja de origem (conta bancária não é de loja).
   const pedidosPendentes = await db.emporioPaymentRequest.findMany({
     where: {
       status: "pendente",
@@ -505,8 +479,8 @@ export async function lerResumoHojeAction(
     },
     select: { total: true, establishment_id: true, bank_account_id: true, entry_ids: true },
   });
-  // Com empresa: o pedido entra pela origem (gaveta de loja dela, conta dela) ou, quando a origem é nula (só cheque, várias
-  // origens), pela loja de algum lançamento que ele paga.
+  // Com empresa: entra pela origem (loja ou conta dela) ou pela loja de um lançamento pago (há pedido sem origem:
+  // só cheque, várias origens).
   let pedidos = pedidosPendentes;
   if (recorte) {
     const lojasDoRecorte = new Set<string>(lojaId ? [lojaId] : (lojasDaEmpresa ?? recorte.lojas));
@@ -522,7 +496,7 @@ export async function lerResumoHojeAction(
         p.entry_ids.some((id) => idsDaEmpresa.has(id)),
     );
   }
-  // `unreconciled` (sem carimbo) não filtra por loja de propósito: conta bancária não é de loja.
+  // Sem carimbo não filtra por loja de propósito: conta bancária não é de loja.
   const desdeCarimbo = new Date(hoje.getTime() - 30 * DIA_MS);
   const [movsSem, cartoesSem] = await Promise.all([
     db.cashMovement.findMany({
@@ -536,7 +510,6 @@ export async function lerResumoHojeAction(
   ]);
   const semCarimbo = [...movsSem.map((m) => m.amount), ...cartoesSem.map((c) => c.effective_net)];
 
-  // Frente B: o cartão que já caiu e falta conferir, dentro do prazo (a conferir) e fora dele (atrasadas).
   const aberto = await db.cardReceivable.findMany({
     where: { canceled_at: null, reconciled_at: null, effective_on: { lte: hoje }, sale: { status: { not: "cancelada" } }, ...lojasDoFiltro },
     select: { effective_on: true, reconciled_at: true, effective_net: true },
@@ -578,7 +551,7 @@ export async function lerResumoHojeAction(
   });
 }
 
-/** O fiado por cliente, os cheques em carteira e as parcelas de cartão que ainda vão cair (ou caem hoje). */
+/** Tudo da tela A receber: o que está em aberto, o resumo por faixa e o recebido no período. */
 export async function listarContasAReceberAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -587,9 +560,8 @@ export async function listarContasAReceberAction(
     de?: string;
     ate?: string;
     lojas?: Set<string> | null;
-    /** C163: filtra `received_items` pelo nome do cliente ou de Outros ("contém", sem acento nem caixa). `summary` não muda. */
+    /** C163: `quem` (contém, sem acento nem caixa) e `customer_id` filtram só `received_items`, nunca `summary`. */
     quem?: string;
-    /** C163: filtra `received_items` por este cliente, exato. */
     customer_id?: string;
   } = {},
 ): Promise<
@@ -598,7 +570,7 @@ export async function listarContasAReceberAction(
       summary: ResumoAReceber;
       received_items: RecebimentoView[];
       received_filtered_total: number;
-      /** 4c-2 (C88, aditivo): as baixas de encontro de contas do período, que dizem o número do encontro e ficam fora de `received`. */
+      /** C88: baixas de encontro de contas, fora de `received`. */
       offset_items: BaixaDeEncontroView[];
       period: Periodo;
       manual_titles: TituloAvulsoAReceberView[];
@@ -622,13 +594,12 @@ export async function listarContasAReceberAction(
   const boletos = await listarBoletosAction(db, ator, { establishment_id: lojaId, status: "aberto", lojas: recorteDeLojas });
   if (!boletos.ok) return boletos;
 
-  // Toda soma respeita as lojas do ator (quem vê uma loja só soma a dele), cruzadas com o recorte da empresa.
+  // Toda soma respeita as lojas do ator, cruzadas com o recorte da empresa.
   const visiveis = cruzarLojas(await lojasDoAtor(db, ator), recorteDeLojas);
   const lojas = lojaId ? { establishment_id: lojaId } : visiveis ? { establishment_id: { in: [...visiveis] } } : {};
   const parcelas = await db.cardReceivable.findMany({
-    // Frente B: as que ainda vão cair, as passadas que seguem sem conferência e as conferidas dos últimos 7 dias,
-    // que ficam à vista para o Desfazer (venda cancelada fica fora). As conferidas não entram em soma nenhuma:
-    // a data delas é passada e o estado não é Atrasada.
+    // A vencer, sem conferência, e as dos últimos 7 dias (conferidas ficam à vista para o Desfazer).
+    // Conferida de data passada não entra nas faixas; a de hoje ainda entra em `due_today`.
     where: {
       canceled_at: null,
       sale: { status: { not: "cancelada" } },
@@ -646,7 +617,7 @@ export async function listarContasAReceberAction(
   const recebidos = await recebidosNoPeriodo(db, lojas, periodo.data, hoje);
   const hojeIso = dia(hoje);
   const manuais = await titulosAvulsosAbertos(db, lojas, hojeIso);
-  // O de cliente já está em `fiado` (e nas faixas dele); o de devedor "outro" soma por título nas faixas e no previsto.
+  // O de cliente já está em `fiado`; só o de devedor "outro" soma por título (senão conta em dobro).
   const doOutro = manuais.filter((m) => m.customer_id === null);
 
   const soma = (xs: { cent: number }[]): Faixa => ({ total: xs.reduce((s, x) => s + x.cent, 0) / 100, count: xs.length });
@@ -657,7 +628,7 @@ export async function listarContasAReceberAction(
   };
   const doCheque = (c: ChequeView) => ({ cent: centavos(c.amount), em: c.good_for });
   const doBoleto = (b: BoletoView) => ({ cent: centavos(b.amount), em: b.due_on as string | null });
-  // O cheque sem data (A completar, Q354) não tem vencimento: fica fora de todas as faixas.
+  // Q354: cheque sem data não tem vencimento e fica fora de todas as faixas.
   const recorte = (f: (em: string) => boolean) => [
     ...cheques.map(doCheque).filter((x) => x.em !== null && f(x.em)),
     ...boletos.data.map(doBoleto).filter((x) => x.em !== null && f(x.em)),
@@ -665,14 +636,14 @@ export async function listarContasAReceberAction(
   const doCartao = (f: (em: string) => boolean) =>
     parcelas.filter((p) => f(dia(p.effective_on))).map((p) => ({ cent: centavos(decToNum(p.effective_net) ?? 0) }));
 
-  // O previsto do período que segue em aberto: o aberto de cada lançamento (não o valor original) e o cartão que ainda não caiu.
+  // Previsto ainda em aberto: o saldo aberto de cada lançamento (não o original) e o cartão que não caiu.
   const noPeriodo = (em: string) => em >= periodo.data.de && em <= periodo.data.ate;
   const previstoCent =
     fiado.data.flatMap((c) => c.entries).filter((e) => e.due_date && noPeriodo(e.due_date.slice(0, 10))).reduce((s, e) => s + centavos(e.open), 0) +
     doOutro.filter((m) => m.due_date && noPeriodo(m.due_date.slice(0, 10))).reduce((s, m) => s + centavos(m.open), 0) +
     recorte(noPeriodo).reduce((s, x) => s + x.cent, 0) +
     doCartao((em) => em > hojeIso && noPeriodo(em)).reduce((s, x) => s + x.cent, 0);
-  // O lançamento direto aparece na lista, mas não é fiado nem recebimento previsto: fica fora do total e do % do previsto (Tarefa 8).
+  // Lançamento direto não era recebimento previsto: fora do total e do %.
   const recebidosDoPrevisto = recebidos.filter((r) => !r.direct);
   const recebidoCent = recebidosDoPrevisto.reduce((s, r) => s + centavos(r.amount), 0);
   const diretosDoPeriodo = recebidos.filter((r) => r.direct);
@@ -768,7 +739,7 @@ async function baixasDeEncontroNoPeriodo(
   });
 }
 
-/** Os títulos abertos da conta a receber manual (com cliente ou de devedor "outro"), com o aberto pela soma das baixas. */
+/** O `open` é o valor menos a soma das baixas. */
 async function titulosAvulsosAbertos(
   db: TenantPrismaClient,
   lojas: { establishment_id?: string | { in: string[] } },
@@ -821,9 +792,8 @@ async function titulosAvulsosAbertos(
 }
 
 /**
- * O que entrou no período e já foi A receber: fiado recebido, cheque compensado, boleto pago e
- * parcela de cartão caída (até hoje). O dinheiro e o PIX do ato da venda ficam fora. Venda
- * cancelada fica fora; os instantes se medem pelo dia de Brasília (o das 22h do último dia vale o mês).
+ * Fiado recebido, lançamento direto, cheque compensado, boleto pago e cartão caído, pelo dia de Brasília.
+ * Dinheiro e PIX do ato da venda ficam fora.
  */
 async function recebidosNoPeriodo(
   db: TenantPrismaClient,
@@ -857,8 +827,7 @@ async function recebidosNoPeriodo(
         },
       },
     }),
-    // 2b-2: a ENTRADA do lançamento direto (origem própria) aparece na lista com a marca `direct`; o estornado
-    // (título cancelado) sai, e o `kind: "fiado"` segue só com `recebimento_fiado`.
+    // Lançamento direto estornado (título cancelado) sai.
     db.cashMovement.findMany({
       where: {
         origin: "lancamento_direto",
@@ -910,7 +879,7 @@ async function recebidosNoPeriodo(
       const e = m.financial_payment?.entry;
       return {
         id: m.id,
-        // Gaveta é dinheiro; a conta bancária aparece como "pix" (a view não tem outro meio), e a marca `direct` a distingue.
+        // Conta bancária sai como "pix": a view não tem outro meio.
         kind: m.bank_account_id ? "pix" : "dinheiro",
         occurred_on: dia(inicioDoDiaEmSaoPaulo(m.occurred_at)),
         customer_id: e?.emporio_customer_id ?? null,
@@ -981,16 +950,16 @@ type MovimentoDoExtrato = {
   sale_id: string | null;
   establishment: { name: string } | null;
   sale: { number: number; customer_id: string | null; customer: { name: string } | null; establishment: { name: string } } | null;
-  /** Só o extrato de um lugar carrega a baixa (fornecedor ou cliente do lançamento pago). */
+  /** Sem ela, `counterparty` só sai da venda. */
   financial_payment?: ComContraparte["financial_payment"];
 };
 
-/** Um movimento como linha do extrato. `nomeDoLugar` é a loja da gerência quando o lugar é a gerência. */
+/** `nomeDoLugar` só vale como loja no movimento da gerência. */
 function linhaDeMovimento(
   m: MovimentoDoExtrato,
   nomeDoLugar: string,
   carimbo: { reconciled_at: string | null; reconciled_by: string | null; reconciled_source: OrigemDoCarimbo | null },
-  /** Nome da outra empresa quando o movimento é de uma transferência entre empresas (a linha deixa de dizer só "Transferência"). */
+  /** Nome da outra empresa, na transferência entre empresas. */
   entreEmpresasCom: string | null = null,
 ): ExtratoLinhaView {
   return {
@@ -1015,11 +984,7 @@ function linhaDeMovimento(
   };
 }
 
-/**
- * O extrato de uma conta no período: os movimentos mais as parcelas de cartão
- * (linhas iguais, como o banco mostra). `de` e `ate` são o dia de calendário,
- * como meia-noite UTC; o período é de `de` ao fim de `ate`, em São Paulo.
- */
+/** `de` e `ate` são dias de calendário (meia-noite UTC); o período vai de `de` ao fim de `ate` em São Paulo. */
 export async function lerExtratoDaContaAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -1047,9 +1012,8 @@ type LugarAchado = {
 };
 
 /**
- * O primeiro passo do extrato de um lugar: o tipo, a permissão da ação (403) e o id. A loja do extrato se confere
- * depois de achá-la, e loja que o ator não vê é 404, como em `lerCaixaAction`: assim o Vendedor da loja A e o
- * Financeiro recebem a mesma resposta para uma loja de outra conta de cliente.
+ * Tipo, permissão (403) e id. A loja se confere depois, em `acharLugarDoExtrato`, com 404 (como em `lerCaixaAction`):
+ * todo ator recebe a mesma resposta para loja de outra conta de cliente.
  */
 async function permitirLugarDoExtrato(db: TenantPrismaClient, ator: Ator, lugar: LugarDoExtrato | undefined): Promise<ActionResult<LugarPermitido>> {
   const kind = lugar?.kind;
@@ -1074,7 +1038,6 @@ async function permitirLugarDoExtrato(db: TenantPrismaClient, ator: Ator, lugar:
   return ok({ kind, lugarId, campoId, acoesDaLoja, oQue });
 }
 
-/** O período do extrato: `de` e `ate` são dias de calendário (meia-noite UTC), de até 92 dias. */
 function periodoDoExtrato(de: unknown, ate: unknown): ActionResult<{ deDia: Date; ateDia: Date }> {
   if (!dataValida(de)) return fail("VALIDATION_ERROR", "Informe uma data inicial válida.", 422, "de");
   if (!dataValida(ate)) return fail("VALIDATION_ERROR", "Informe uma data final válida.", 422, "ate");
@@ -1089,7 +1052,6 @@ function periodoDoExtrato(de: unknown, ate: unknown): ActionResult<{ deDia: Date
   return ok({ deDia, ateDia });
 }
 
-/** Acha a conta ou a loja do extrato, respeitando o recorte da empresa e o alcance do ator. */
 async function acharLugarDoExtrato(
   db: TenantPrismaClient,
   ator: Ator,
@@ -1109,18 +1071,12 @@ async function acharLugarDoExtrato(
   return ok({
     conta: null,
     lugar: { kind, id: loja.id, name: loja.name },
-    // O mesmo filtro de `saldoDaGaveta` e `saldoDaGerencia`, que alimentam o bloco 1 do Hoje.
+    // Mesmo filtro de `saldoDaGaveta` e `saldoDaGerencia`: o fechamento tem de bater com a posição do Hoje.
     ondeMovimentos: kind === "gaveta" ? { establishment_id: loja.id } : { manager_establishment_id: loja.id },
   });
 }
 
-/**
- * O extrato de um lugar do bloco 1 (conta, gaveta ou gerência de uma loja) no
- * período. Conta: movimentos mais parcelas de cartão. Gaveta e gerência: só
- * movimentos, pelo mesmo filtro e pela mesma soma da posição do Hoje, para o
- * fechamento bater com ela. Permissão: conta pede gestor ou dinheiro; gaveta,
- * vendedor da loja ou dinheiro; gerência, gestor da loja ou dinheiro.
- */
+/** Extrato de um lugar. Conta: movimentos mais parcelas de cartão; gaveta e gerência: só movimentos. */
 export async function lerExtratoAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -1143,17 +1099,11 @@ export async function lerExtratoAction(
 
 export const MAXIMO_DE_LUGARES_DO_EXTRATO = 10;
 
-/** Deixa o `field` da recusa no campo `places` (a permissão, que não é de campo, segue sem ele). */
+/** Põe a recusa no campo `places`; a de permissão (403) não é de campo. */
 const noCampoPlaces = <T>(r: Extract<ActionResult<T>, { ok: false }>): Extract<ActionResult<never>, { ok: false }> =>
   r.status === 403 ? r : { ...r, field: "places" };
 
-/**
- * C30: o extrato de vários lugares (até 10: conta, gaveta, gerência). O saldo inicial é a soma; as linhas vêm
- * mescladas por data e hora, cada uma com o lugar, a contraparte e um saldo corrido consolidado. A transferência
- * com as DUAS pontas entre os lugares escolhidos aparece nas duas, marcada `internal`, e fica fora das entradas e
- * saídas externas (soma uma vez em `totals.internal`). Com um lugar só, os números são os de `lerExtratoAction`.
- * O carimbo de conciliação só aparece: carimbar continua no extrato de um lugar.
- */
+/** C30: extrato de vários lugares, mesclado por data e hora. Com um lugar só, os números são os de `lerExtratoAction`. */
 export async function lerExtratoConsolidadoAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -1216,7 +1166,7 @@ export async function lerExtratoConsolidadoAction(
         },
       })
     : [];
-  // O estorno grava o par inverso no mesmo instante em que marca `reversed_at`: é assim que se reconhece a linha dele.
+  // `estornarTransferenciaAction` grava o par inverso no mesmo instante de `reversed_at`: é como se reconhece a linha dele.
   const instanteDoEstorno = new Map(transferencias.map((t) => [t.id, t.reversed_at ? t.reversed_at.getTime() : null]));
   const ponta = (conta: string | null, gerencia: string | null, gaveta: string | null) =>
     conta ? `conta:${conta}` : gerencia ? `gerencia:${gerencia}` : gaveta ? `gaveta:${gaveta}` : null;
@@ -1258,7 +1208,7 @@ export async function lerExtratoConsolidadoAction(
   let internasTotal = 0;
   const doCorpoHora = new Map(doCorpo.map((d) => [d.linha.id, d.hora]));
   const doCorpoTransf = new Map(doCorpo.map((d) => [d.linha.id, d.grupo]));
-  // O filtro por origem só esconde linha DEPOIS do saldo corrido e dos totais: o saldo de cada linha segue o do extrato inteiro.
+  // O filtro por origem vem DEPOIS do saldo corrido e dos totais, que são do extrato inteiro.
   const linhasDoCorpo: ExtratoConsolidadoLinhaView[] = doCorpo.map(({ linha }) => {
     const c = centavos(linha.amount);
     corrido += linha.direction === "entrada" ? c : -c;
@@ -1274,7 +1224,7 @@ export async function lerExtratoConsolidadoAction(
   });
   const lines = linhasDoCorpo.filter((l) => passaNoFiltroDeOrigem(l, origem.data));
 
-  // Q480: a projeção do conjunto: os agendados das contas, na ordem do extrato (o cartão, sem hora, depois dos movimentos do dia).
+  // Q480: projeção do conjunto, na ordem do extrato (o cartão, sem hora, depois dos movimentos do dia).
   const projected: LinhaProjetadaConsolidadaView[] = [];
   let comAgendados: number | null = null;
   if (per.data.ateDia.getTime() >= hojeEmBrasilia(agora).getTime() && achados.some((a) => a.conta)) {
@@ -1336,7 +1286,7 @@ export async function lerExtratoConsolidadoAction(
   });
 }
 
-/** O cálculo do extrato de UM lugar já achado; `meta` leva, por linha, a hora, a transferência e a contraparte (o consolidado as usa). */
+/** `meta` é por id de linha, para o consolidado. */
 async function calcularExtratoDoLugar(
   db: TenantPrismaClient,
   achado: LugarAchado,
@@ -1350,9 +1300,8 @@ async function calcularExtratoDoLugar(
   const desde = new Date(deDia.getTime() + MEIA_NOITE_SP_EM_UTC_MS);
   const ate = new Date(ateDia.getTime() + DIA_MS + MEIA_NOITE_SP_EM_UTC_MS);
 
-  // O saldo só conta movimento com data até hoje: o de data futura é "Agendado" e fica de fora das linhas.
+  // Movimento e cartão com data futura ficam fora das linhas e do fechamento: tem de bater com `saldosDasContas`.
   const fimDeHoje = fimDeHojeEmBrasilia(agora);
-  // A parcela de cartão futura também não entra no corpo nem no fechamento: bate com `saldosDasContas`.
   const hojeDia = hojeEmBrasilia(agora);
   const amanhaDia = new Date(hojeDia.getTime() + DIA_MS);
   const teto =(d: Date) => (d.getTime() < fimDeHoje.getTime() ? d : fimDeHoje);
@@ -1409,7 +1358,6 @@ async function calcularExtratoDoLugar(
     abertura += l.direction === "entrada" ? v : -v;
   }
 
-  // Quem carimbou, por nome (só conta tem carimbo; gaveta e gerência nunca o têm).
   const idsCarimbadores = [
     ...new Set(
       [...movs, ...agendados, ...parcelas].map((l) => l.reconciled_by_user_id).filter((u): u is string => typeof u === "string" && !!u),
@@ -1426,7 +1374,7 @@ async function calcularExtratoDoLugar(
     reconciled_source: r.reconciled_at ? (r.reconciled_source ?? ("manual" as const)) : null,
   });
 
-  // Transferência entre contas de empresas diferentes: o extrato diz isso e nomeia a outra empresa (conta sem empresa não conta).
+  // Transferência entre empresas diferentes nomeia a outra (conta sem empresa não conta).
   const outraEmpresaDaTransferencia = new Map<string, { deConta: string; deEmpresa: string; paraConta: string; paraEmpresa: string }>();
   const idsDeTransferenciaDoLugar = [
     ...new Set([...movs, ...agendados].flatMap((m) => (m.origin === "transferencia" && m.cash_transfer_id ? [m.cash_transfer_id] : []))),
@@ -1459,7 +1407,7 @@ async function calcularExtratoDoLugar(
   }
   const linhaDoMovimento = (m: (typeof movs)[number]): ExtratoLinhaView => {
     const t = m.origin === "transferencia" && m.cash_transfer_id ? outraEmpresaDaTransferencia.get(m.cash_transfer_id) : undefined;
-    // A outra empresa é a da ponta que NÃO é a conta deste movimento (vale também para o par do estorno, que inverte o sentido).
+    // Decide pela conta, não pelo sentido: o par do estorno inverte o sentido.
     const outra = t ? (m.bank_account_id === t.deConta ? t.paraEmpresa : t.deEmpresa) : null;
     return linhaDeMovimento(m, lugar.name, carimbo(m), outra);
   };
@@ -1488,7 +1436,7 @@ async function calcularExtratoDoLugar(
     })),
   ].sort((a, b) => a.occurred_on.localeCompare(b.occurred_on));
 
-  // Frente B: o ajuste da conferência fica logo abaixo da linha de cartão a que pertence (quando ela está no período).
+  // O ajuste da conferência fica logo abaixo da linha de cartão dele, se ela está no período.
   const parcelaDoAjuste = new Map(movs.filter((m) => m.origin === "ajuste_cartao" && m.card_receivable_id).map((m) => [m.id, m.card_receivable_id as string]));
   const idsDeCartao = new Set(todas.filter((l) => l.kind === "cartao").map((l) => l.id));
   const ajustesDe = new Map<string, ExtratoLinhaView[]>();
@@ -1504,11 +1452,10 @@ async function calcularExtratoDoLugar(
     if (l.kind === "cartao") todas.push(...(ajustesDe.get(l.id) ?? []));
   }
 
-  // Q480: o saldo de cada linha sai do extrato inteiro, antes dos filtros: cada número é o saldo real depois daquela linha.
+  // Q480: saldo corrido antes dos filtros, para ser o saldo real depois de cada linha.
   const corrida = comSaldoCorrido(abertura / 100, todas);
   const comSaldo = corrida.linhas;
 
-  // O total sem carimbo se calcula ANTES do filtro, para o aviso não mudar com ele.
   const semCarimbo = conta ? comSaldo.filter((l) => l.reconciled_at === null) : [];
   const linhas = comSaldo.filter((l) => (apenasSemCarimbo ? l.reconciled_at === null : true) && passaNoFiltroDeOrigem(l, origemDoCarimbo));
 
@@ -1516,7 +1463,7 @@ async function calcularExtratoDoLugar(
   for (const m of [...movs, ...agendados]) {
     meta.set(m.id, { hora: m.occurred_at.getTime(), cash_transfer_id: m.cash_transfer_id, counterparty: contraparteDoMovimento(m) });
   }
-  // A parcela de cartão não tem hora: no dia, vem depois dos movimentos (como no extrato de um lugar).
+  // Cartão não tem hora: no dia, vem depois dos movimentos.
   for (const p of parcelas) {
     meta.set(p.id, {
       hora: Number.MAX_SAFE_INTEGER,
@@ -1525,14 +1472,13 @@ async function calcularExtratoDoLugar(
     });
   }
 
-  // C171: só conta. O saldo com agendados não depende do período; as parcelas futuras do cartão aparecem só dentro dele.
   let saldoComAgendados: number | null = null;
   const cartaoAgendado: ExtratoView["scheduled_card"] = [];
   const projetado: LinhaProjetadaView[] = [];
   if (conta) {
     const saldoDeHoje = (await saldosDasContas(db, agora)).get(conta.id) ?? 0;
     saldoComAgendados = (saldoDeHoje + ((await agendadosDasContas(db, agora)).get(conta.id) ?? 0)) / 100;
-    // Sem teto no começo do período: a projeção precisa de toda parcela entre hoje e o fim para o último saldo bater com `balance_with_scheduled`.
+    // Sem piso em `deDia`: a projeção precisa de todo cartão entre hoje e o fim para bater com `balance_with_scheduled`.
     const porDia = await db.cardReceivable.groupBy({
       by: ["effective_on"],
       where: { bank_account_id: conta.id, canceled_at: null, effective_on: { gt: hojeDia, lte: ateDia } },
@@ -1543,9 +1489,8 @@ async function calcularExtratoDoLugar(
     const cartaoPorDia = porDia.map((g) => ({ date: dia(g.effective_on), count: g._count._all, amount: centavos(decToNum(g._sum.effective_net) ?? 0) }));
     for (const g of cartaoPorDia) if (g.date >= dia(deDia)) cartaoAgendado.push({ date: g.date, count: g.count, amount: g.amount / 100 });
 
-    // Q480: a projeção só existe quando o período chega até hoje; começa do fechamento e termina no `balance_with_scheduled`.
     if (ateDia.getTime() >= hojeDia.getTime()) {
-      // A mesma ordem da tela: por dia, o movimento antes do cartão; os movimentos já vêm por `occurred_at` (o sort é estável).
+      // Por dia, movimento antes do cartão; o sort estável preserva a ordem por `occurred_at`.
       const itens = [
         ...agendados.map((m) => {
           const linha = linhaDoMovimento(m);
@@ -1563,7 +1508,7 @@ async function calcularExtratoDoLugar(
           projetado.push({ kind: "cartao", date: it.g.date, count: it.g.count, amount: it.g.amount / 100, running_balance: corridoProj / 100 });
         }
       }
-      // O que fica depois do fim do período: uma linha de resumo, para o último saldo bater com o do topo.
+      // O que passa do período vira uma linha de resumo, para o último saldo bater com o do topo.
       const [movDepois, cartaoDepois] = await Promise.all([
         db.cashMovement.groupBy({ by: ["direction"], where: { ...ondeMovimentos, occurred_at: { gte: ate } }, _sum: { amount: true }, _count: { _all: true } }),
         db.cardReceivable.aggregate({
@@ -1613,7 +1558,6 @@ type LinhaDoCarimbo = {
 
 const diaBr = (d: Date) => `${dia(d).slice(8, 10)}/${dia(d).slice(5, 7)}`;
 
-/** Acha a linha de conta a carimbar; devolve a recusa quando não existe ou não é de conta. */
 async function acharLinhaDeConta(
   db: TenantPrismaClient,
   input: { kind: KindDaLinha; id: string },
@@ -1652,7 +1596,7 @@ async function acharLinhaDeConta(
   };
 }
 
-/** Marca a linha do extrato como conferida com o banco. Não mexe em valor nem em saldo. */
+/** Carimba a linha como conferida. No cartão com `received_amount` diferente do previsto, lança ajuste (muda o saldo). */
 export async function carimbarLinhaAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -1665,11 +1609,11 @@ export async function carimbarLinhaAction(
   const { linha } = a;
   if (linha.carimbada) return fail("JA_CARIMBADO", "Esta linha já foi conferida com o banco.", 409, "id");
   const id = input.id.trim();
-  // Q352: na linha de cartão, carimbar É conferir a parcela (o valor padrão é o previsto).
+  // Q352: carimbar cartão É conferir a parcela (valor padrão, o previsto).
   if (input.kind === "cartao") {
     const r = await conferirParcelaAction(db, ator, id, { received_amount: input.received_amount ?? linha.valor });
     if (!r.ok) return r.code === "JA_CONFERIDA" ? fail("JA_CARIMBADO", "Esta linha já foi conferida com o banco.", 409, "id") : r;
-    // A conferência da parcela não conhece a origem: aqui o carimbo é manual.
+    // `conferirParcelaAction` não grava a origem.
     await db.cardReceivable.updateMany({ where: { id, reconciled_at: { not: null }, reconciled_source: null }, data: { reconciled_source: "manual" } });
     return ok({ kind: "cartao", id, reconciled_at: r.data.reconciled_at, reconciled_by: r.data.reconciled_by ?? "" });
   }
@@ -1708,14 +1652,14 @@ export async function descarimbarLinhaAction(
   const { linha } = a;
   if (!linha.carimbada) return fail("SEM_CARIMBO", "Esta linha ainda não foi conferida com o banco.", 409, "id");
   const id = input.id.trim();
-  // Q352: na linha de cartão, tirar o carimbo É desfazer a conferência.
+  // Q352: descarimbar cartão É desfazer a conferência.
   if (input.kind === "cartao") {
     const r = await desfazerConferenciaAction(db, ator, id, { reason: "Conferência desfeita no extrato" });
     if (!r.ok) return r.code === "NAO_CONFERIDA" ? fail("SEM_CARIMBO", "Esta linha ainda não foi conferida com o banco.", 409, "id") : r;
     return ok({ kind: "cartao", id });
   }
-  // Entrega 5: o movimento casado com uma linha do extrato só solta pelo "desfazer" do par (senão a linha ficaria casada sem carimbo).
-  // A checagem fica na MESMA transação do update: numa corrida a recusa certa continua sendo CASADA_NO_EXTRATO.
+  // Movimento casado com linha do extrato só solta desfazendo o par (senão a linha fica casada sem carimbo).
+  // A checagem fica na MESMA transação do update, para a corrida também dar CASADA_NO_EXTRATO.
   const limpou = await db.$transaction(async (tx) => {
     const casada = await tx.emporioBankStatementLine.findFirst({ where: { cash_movement_id: id }, select: { id: true } });
     if (casada) return "casada" as const;
@@ -1747,7 +1691,6 @@ export async function descarimbarLinhaAction(
   return ok({ kind: input.kind, id });
 }
 
-/** O lote vale para linhas de movimento da conta (a parcela de cartão se confere pela conferência de cartão). */
 export const MAXIMO_DE_LINHAS_NO_LOTE = 200;
 
 class RecusaDoLote extends Error {
@@ -1777,7 +1720,7 @@ function lerIdsDoLote(input: { kind?: unknown; ids?: unknown } | undefined): Act
 
 const recusaDaLinha = (code: string, message: string, status: number, id: string) => new RecusaDoLote(fail(code, message, status, "ids", { id }));
 
-/** Lê as linhas do lote na transação e recusa o lote INTEIRO se alguma não existe ou não é de conta. */
+/** Recusa o lote INTEIRO se uma linha não existe ou não é de conta. */
 async function lerLinhasDoLote(tx: TenantPrismaClient, ids: string[]) {
   const linhas = await tx.cashMovement.findMany({ where: { id: { in: ids } } });
   const porId = new Map(linhas.map((m) => [m.id, m]));
@@ -1789,7 +1732,7 @@ async function lerLinhasDoLote(tx: TenantPrismaClient, ids: string[]) {
   return ids.map((id) => porId.get(id) as (typeof linhas)[number]);
 }
 
-/** C107: carimbar ou descarimbar muda o efeito financeiro no dia de CADA linha, na empresa da conta dela. */
+/** C107: a guarda do período vale no dia de CADA linha, na empresa da conta dela. */
 async function guardaDasLinhasDoLote(tx: Parameters<typeof guardaDoPeriodo>[0], linhas: { bank_account_id: string | null; occurred_at: Date }[]) {
   const empresas = new Map<string, string>();
   const efeitos = [];
@@ -1801,16 +1744,13 @@ async function guardaDasLinhasDoLote(tx: Parameters<typeof guardaDoPeriodo>[0], 
   return guardaDoPeriodo(tx, efeitos);
 }
 
-/** O alvo do Histórico: a conta, quando o lote é todo de uma conta só. */
+/** Alvo do Histórico; nulo se o lote mistura contas. */
 const contaDoLote = (linhas: { bank_account_id: string | null }[]) => {
   const contas = new Set(linhas.map((l) => l.bank_account_id));
   return contas.size === 1 ? ([...contas][0] ?? null) : null;
 };
 
-/**
- * Carimba uma lista de linhas de movimento (até 200) com a origem `manual`, numa transação: se uma linha não vale
- * (inexistente, de gaveta, já carimbada), o lote inteiro é recusado, com `details.id` dizendo qual. Só carimba.
- */
+/** Tudo ou nada: uma linha que não vale recusa o lote, com `details.id`. Só linhas de movimento. */
 export async function carimbarLinhasEmLoteAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -1849,10 +1789,7 @@ export async function carimbarLinhasEmLoteAction(
   return ok({ count: ids.length, ids, reconciled_at: agora.toISOString() });
 }
 
-/**
- * Tira o carimbo de uma lista de linhas de movimento (até 200), numa transação. Recusa o lote inteiro se alguma
- * não tem carimbo ou está casada com uma linha do extrato do banco (`CASADA_NO_EXTRATO`: o par se desfaz na conciliação).
- */
+/** Tudo ou nada; linha casada com o extrato do banco recusa (`CASADA_NO_EXTRATO`). */
 export async function descarimbarLinhasEmLoteAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -1896,9 +1833,8 @@ export async function descarimbarLinhasEmLoteAction(
 }
 
 /**
- * Q372: o PIX e a transferência da venda caem na conta no ato; o Financeiro corrige o dia da linha
- * quando o dinheiro caiu em outro. Só a linha de conta com origem `venda` e sem carimbo: fiado, boleto
- * e cheque escolhem a data na baixa, e despesa, compra e transferência guardam a data em outro registro.
+ * Q372: corrige o dia do PIX ou transferência da venda. Só linha de conta, origem `venda`, sem carimbo: fiado, boleto
+ * e cheque escolhem a data na baixa; despesa, compra e transferência a guardam em outro registro.
  */
 export async function corrigirDataDoMovimentoAction(
   db: TenantPrismaClient,
@@ -1932,7 +1868,7 @@ export async function corrigirDataDoMovimentoAction(
   const de = dia(inicioDoDiaEmSaoPaulo(m.occurred_at));
 
   const gravou = await db.$transaction(async (tx) => {
-    // C107: a correção muda o efeito de uma data para outra: a antiga e a nova entram na guarda.
+    // C107: a data antiga E a nova passam pela guarda.
     const empresa = await empresaDaConta(tx as unknown as TenantTransactionClient, m.bank_account_id as string);
     const fechado = await guardaDoPeriodo(tx as unknown as TenantTransactionClient, [
       { companyId: empresa, data: m.occurred_at, tipo: "financeiro", field: "occurred_on" },
