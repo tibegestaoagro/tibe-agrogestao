@@ -26,19 +26,19 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-28. Tudo o que foi pedido até 24/12 está em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Reunião de 28/12 com a Agromax: levantamento entregue, ESPERANDO o usuário aprovar a ordem
+### Reunião de 28/12: desenho escrito (`specs/2026-12-28-emporio-ajustes-28-12-design.md`), ESPERANDO aprovação
+
+Branch `emporio-ajustes-28-12`. Entrega A (itens 1 a 4, 7 e o aviso de Compras, Q592 a Q614) vai a plano quando o
+usuário aprovar; B (5, 6, 8) depois; a limpeza (9) só após o usuário fechar com a Agromax o que fica. Padrão do usuário:
+Fable desenha, planeja e revisa; com o plano aprovado, **avisar para trocar para o Opus** antes de executar.
 
 A Agromax passa a usar de verdade em 04/01, e o sistema fica pronto até 30/12. Máquinas e a Entrega 2 ficam em espera
-(pedido da Laiza). Nada foi codificado. Material em `docs/ajustes-28122026/` (fora do git). Demandas, na ordem proposta:
+(pedido da Laiza). Nada foi codificado. Material em `docs/ajustes-28122026/` (fora do git). Demandas:
 
-1. A pagar: os cartões do topo somam o que a lista mostra (hoje só "Pago no período" segue o filtro; é regra, não bug).
-2. A pagar: Editar a conta (descrição, destinatário, subcentro, vencimento), além do Corrigir valor.
-3. Função nova "Fiscal": lança nota recebida, compra e conta avulsa, edita o que lançou, consulta o resto; não paga.
-4. Notas: destino "Prestação de serviço" (CT-e, NFS-e, mão de obra), todo item amarrado a produto, Bonificação sai.
-5. Produto: em quais lojas ele existe; tipo (venda, matéria-prima, uso e consumo), que esconde preço e apresentação.
-6. Campos de escolha com busca (subcentro, fornecedor, produto). 7. Renomear o grupo "Estoque" do menu.
-8. Orçamentos reais viram histórico de venda, sem dinheiro nem estoque. 9. Limpeza da conta antes da virada (ficam
-   clientes, orçamentos e produtos): medir só lendo, ensaiar e executar com autorização, como em 19/11 e 03/12.
+1. A pagar: cartões somam o filtro da lista. 2. A pagar: Editar a conta avulsa. 3. Função "Fiscal" (dá entrada, não paga).
+4. Notas: destino "Prestação de serviço"; Bonificação só com motivo. 5. Produto por loja e tipo de produto.
+6. Campos de escolha com busca. 7. Grupo "Estoque" vira "Compras e estoque". 8. Orçamentos reais viram histórico de
+   venda, sem dinheiro nem estoque. 9. Limpeza da conta (ficam clientes, orçamentos e produtos), como em 19/11 e 03/12.
 
 ### Economia de tokens (28/12): NA `main`, `572075c0..77750300`, CI e Vercel verdes
 
