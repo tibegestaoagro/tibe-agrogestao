@@ -20,7 +20,7 @@ teste ou documento, porque o repositório é público.
 | 2 | "Eu edito o fornecedor, eu não consigo editar o contas" | A conta lançada errada só se conserta no valor |
 | 3 | Uma função "Fiscal": quem dá entrada nas notas não é do financeiro, não paga e não olha caixa | Hoje essa pessoa é Gerente geral, com acesso a tudo |
 | 4 | Nota de serviço e frete deveriam ter o destino "Prestação de serviço"; bonificação "isso não acontece" | O serviço numa NF-e só cabe em "Outra despesa" |
-| 5 | "Compras" e "Notas recebidas" dentro do grupo "Estoque" confundem quem é do fiscal | Nome do grupo do menu |
+| 5 | "Compras" e "Notas recebidas" dentro do grupo "Estoque" confundem quem é do fiscal | Compras no grupo errado do menu |
 | 6 | Comprar sem nota algo que precisa entrar no estoque, a partir do "Adicionar conta" | A função existe em Compras, e ninguém a achou |
 | 7 | O produto aparece em todas as lojas; deveria dizer em quais ele existe | Nove lojas na ficha de um produto que só uma vende |
 | 8 | Produto de venda, de matéria-prima e de uso e consumo deveriam ser tipos diferentes | Listas longas, e preço de venda em produto que não se vende |
@@ -225,9 +225,22 @@ nas telas de nota.
 
 ### 5.4 Menu e o aviso de Compras (pedidos 5 e 6)
 
-- **Q604.** O grupo "Estoque" do menu lateral (`src/lib/emporio/menu.ts`) passa
-  a se chamar **Compras e estoque**. Itens, ordem e endereços não mudam. O nome
-  é proposta desta sessão; se a Agromax preferir outro, é uma linha.
+- **Q604.** Decisão do usuário em 28/12: Compras **sai** do grupo "Estoque". O
+  menu lateral (`src/lib/emporio/menu.ts`) ganha um grupo novo, **Compras**,
+  logo depois de "Estoque", com três itens nesta ordem: Compras, Notas
+  recebidas e Fornecedores. O grupo "Estoque" fica com Produtos, Estoque e
+  Transferências, e mantém o nome. Nenhum endereço muda, e quem abre cada tela
+  continua sendo decidido por `paginas.ts`. O grupo com o mesmo nome de um item
+  já existe em "Vendas". O que acompanha:
+  - `PAGINAS_DO_EMPORIO` (`src/lib/emporio/paginas.ts`) é lida "na ordem do
+    menu" pelos cartões do Início: Fornecedores sobe para junto de Compras e
+    Notas recebidas;
+  - o menu do Caixa e o de quem abre poucas telas seguem a regra de hoje (grupo
+    de um item vira item; até cinco itens, menu plano), sem caso novo;
+  - `scripts/m130-emporio-menu-agrupado.test.ts` e os roteiros de navegador
+    que abrem o grupo "Estoque" para chegar a Compras, Notas recebidas ou
+    Fornecedores são atualizados (`npm run textos-defasados` não os acha,
+    porque o texto "Estoque" continua existindo).
 - **Q605.** O painel "Adicionar conta" ganha, para quem pode lançar compra, o
   aviso: "Comprou um produto que entra no estoque, mesmo sem nota? Lance em
   Compras: lá a compra gera o estoque e a conta a pagar.", com o link. A conta
@@ -407,7 +420,7 @@ Sem plano ainda. Registrado aqui para não se perder.
 Decisões desta sessão, não ditas pela Agromax, que o usuário deve conferir ao
 ler:
 
-1. O nome "Compras e estoque" (Q604).
+1. O grupo novo "Compras" leva também Notas recebidas e Fornecedores; o usuário pediu só que Compras saísse de "Estoque" (Q604).
 2. Bonificação só aparece quando há motivo (Q603).
 3. O Financeiro passa a poder mudar o destinatário de uma conta avulsa; o
    Gestor continua sem poder mudar destinatário, vencimento e subcentro (Q599).

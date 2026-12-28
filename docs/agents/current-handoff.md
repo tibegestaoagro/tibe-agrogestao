@@ -37,7 +37,7 @@ A Agromax passa a usar de verdade em 04/01, e o sistema fica pronto até 30/12. 
 
 1. A pagar: cartões somam o filtro da lista. 2. A pagar: Editar a conta avulsa. 3. Função "Fiscal" (dá entrada, não paga).
 4. Notas: destino "Prestação de serviço"; Bonificação só com motivo. 5. Produto por loja e tipo de produto.
-6. Campos de escolha com busca. 7. Grupo "Estoque" vira "Compras e estoque". 8. Orçamentos reais viram histórico de
+6. Campos de escolha com busca. 7. Menu: grupo novo "Compras". 8. Orçamentos reais viram histórico de
    venda, sem dinheiro nem estoque. 9. Limpeza da conta (ficam clientes, orçamentos e produtos), como em 19/11 e 03/12.
 
 ### Economia de tokens (28/12): NA `main`, `572075c0..77750300`, CI e Vercel verdes
