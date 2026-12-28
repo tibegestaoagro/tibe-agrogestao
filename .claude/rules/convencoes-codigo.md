@@ -19,14 +19,25 @@ paths:
   não existem.** Três linhas parecidas são melhores que uma abstração
   prematura. Se notar algo assim no código existente, é mais provável que exista
   um motivo (leia o comentário ou a spec) do que seja descuido.
-- **Comentários só quando o "porquê" não é óbvio**: uma decisão não trivial, o
-  contorno de um bug específico, um desvio deliberado da spec. Não comente o que
-  o código já diz por si.
+- **Comentário é escrito para o agente que vai editar o arquivo depois**, e
+  custa token em toda leitura. Só entra o que o código não mostra, em até três
+  linhas, no ponto onde se erraria sem ele:
 
-  E um comentário é uma **afirmação verificável**: se ele diz o que o código
-  faz, precisa estar certo hoje. Numa auditoria de 2026-08-16, uma dúzia de
-  comentários deste projeto afirmava o oposto do que o código fazia, e cada um
-  deles tinha sido verdade quando foi escrito.
+  | fica | sai |
+  |---|---|
+  | invariante ("a gaveta nunca fica negativa") | o que o nome, o tipo ou a linha de baixo já dizem |
+  | armadilha, e o que quebra se mudar | história: data, onda, entrega, juiz, "antes era assim" |
+  | contrato com outro arquivo, pelo NOME da função | número de linha, contagem, lista que envelhece |
+  | unidade e sentido do nulo ("em centavos; nulo = sem empresa") | a mesma explicação repetida: fica num lugar só |
+  | código da decisão (`Q589`, `C107`): `git grep` acha em `docs/` | o texto da decisão copiado da spec |
+
+  Diga a regra em uma frase e ponha o código da decisão. JSDoc de função
+  exportada tem uma linha, com o que a assinatura não diz. Ao editar uma função,
+  enxugue os comentários dela. Faxina só de comentário se prova com
+  `npm run so-comentarios`, que reprova se algum token de código mudou.
+
+  Comentário é **afirmação verificável**: precisa estar certo hoje, e errado
+  custa mais que nenhum. Na dúvida, confira o código e corrija ou apague.
 
 ## Testes
 

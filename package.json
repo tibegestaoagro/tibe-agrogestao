@@ -10,6 +10,7 @@
     "lint": "eslint . --max-warnings 0",
     "check": "tsx scripts/check-repo.ts",
     "textos-defasados": "tsx scripts/textos-defasados.ts",
+    "so-comentarios": "tsx scripts/so-comentarios.ts",
     "worker": "tsx scripts/worker-rotina.ts",
     "cenario:emporio-demo": "tsx scripts/cenario-demonstracao-emporio.ts",
     "postinstall": "prisma generate",
