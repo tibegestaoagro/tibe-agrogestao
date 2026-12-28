@@ -37,6 +37,7 @@ const CONTEXTOS: Record<PapelEmporio, PapelContexto> = {
   vendedor: ctx("vendedor", ["L"]),
   caixa: ctx("caixa", ["L"]),
   financeiro: ctx("financeiro", null),
+  fiscal: ctx("fiscal", null),
 };
 
 type Grupo = Extract<EntradaDoMenu, { tipo: "grupo" }>;

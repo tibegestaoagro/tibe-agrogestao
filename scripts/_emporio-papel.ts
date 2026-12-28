@@ -30,6 +30,11 @@ export function papelFinanceiro() {
   return { emporio_role: "financeiro" as const, emporio_only: true };
 }
 
+/** Fiscal: dá entrada em notas e compras em todas as lojas, sem vínculo com loja (Q606). */
+export function papelFiscal() {
+  return { emporio_role: "fiscal" as const, emporio_only: true };
+}
+
 type Vinculavel = {
   userEstablishment: { createMany: (a: { data: { tenant_id: string; user_id: string; establishment_id: string }[]; skipDuplicates?: boolean }) => Promise<unknown> };
 };

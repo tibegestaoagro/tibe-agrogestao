@@ -358,7 +358,7 @@ async function secao2() {
   check("função inválida: 422 emporio_role",
     erro(rInv, 422, "VALIDATION_ERROR", "emporio_role"), `${rInv.status} ${j(rInv.corpo)}`);
   check("função inválida: a frase lista o financeiro",
-    rInv.corpo?.error?.message === "Escolha a função: gerente geral, financeiro, gestor, vendedor ou caixa.", String(rInv.corpo?.error?.message));
+    rInv.corpo?.error?.message === "Escolha a função: gerente geral, financeiro, fiscal, gestor, vendedor ou caixa.", String(rInv.corpo?.error?.message));
 
   const rGestor = await chamar(A.tok.gestor, R.team, "POST", "emporio/team", { name: "M98 Fin do gestor", email: `m98-fg-${stamp}@teste.local`, emporio_role: "financeiro" });
   check("o Gestor não cadastra Financeiro: 403 (Equipe é `conta`)", rGestor.status === 403, `${rGestor.status}`);

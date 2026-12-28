@@ -9,7 +9,7 @@ import type { AppUserRole } from "@/types/next-auth";
  * request, nunca do JWT, para mudar na hora.
  */
 
-export type PapelEmporio = "dono" | "gerente_geral" | "gestor" | "vendedor" | "caixa" | "financeiro";
+export type PapelEmporio = "dono" | "gerente_geral" | "gestor" | "vendedor" | "caixa" | "financeiro" | "fiscal";
 
 /** Q129: as chaves de confiança do Vendedor, com o rótulo da tela. */
 export const EMPORIO_KEYS = [
@@ -27,10 +27,10 @@ export const EMPORIO_KEY_IDS: readonly string[] = EMPORIO_KEYS.map((k) => k.id);
 
 export type PapelContexto = {
   papel: PapelEmporio | null;
-  /** Lojas do ator; nulo para Dono, Gerente geral e Financeiro, que veem todas. */
+  /** Lojas do ator; nulo para Dono, Gerente geral, Financeiro e Fiscal, que veem todas. */
   lojas: Set<string> | null;
   chaves: Set<string>;
-  /** Q120 e Q190: todo membro da equipe do Empório (Gerente geral, Financeiro, Gestor, Vendedor, Caixa). */
+  /** Q120 e Q190: todo membro da equipe do Empório (todos menos o Dono). */
   soDaLoja: boolean;
   /** Q190: usuário desativado (ou inexistente). Fica bloqueado: sem papel E só da loja, nunca liberado. */
   inativo?: boolean;
@@ -73,6 +73,10 @@ const carregar = perRequestCache(async function carregarPapel(
   if (u.emporio_role === "financeiro") {
     return { papel: "financeiro", lojas: null, chaves: new Set(), soDaLoja: true };
   }
+  // Q606: o Fiscal vale em todas as lojas.
+  if (u.emporio_role === "fiscal") {
+    return { papel: "fiscal", lojas: null, chaves: new Set(), soDaLoja: true };
+  }
   const links = await db.userEstablishment.findMany({
     where: { user_id: userId },
     select: { establishment_id: true },
@@ -109,7 +113,24 @@ export type AcaoEmporio =
   | "encontro_de_contas"
   /** C100 (4c-3): mudar as regras de juros e multa. Só Dono e Financeiro. */
   | "encargos"
+  /** Q608: abrir o A pagar e lançar conta avulsa pendente. */
+  | "lancar_conta"
+  /** Q607: só o Fiscal. Compra, entrada no estoque, fornecedor, produto e apresentação; entra por `exigirUma`. */
+  | "entrada_fiscal"
+  /** Q607: só o Fiscal. Abrir orçamento e buscá-lo pelo número. */
+  | "consulta_fiscal"
+  /** Q613: ver Caixa e Fiado. Todo papel menos o Fiscal. */
+  | "ve_caixa_e_fiado"
   | `chave:${EmporioKey}`;
+
+/** Q607: a lista fechada do Fiscal; fora dela, `pode()` nega, chaves inclusive. */
+export const ACOES_DO_FISCAL: ReadonlySet<AcaoEmporio> = new Set<AcaoEmporio>([
+  "notas",
+  "fora_do_caixa",
+  "lancar_conta",
+  "entrada_fiscal",
+  "consulta_fiscal",
+]);
 
 const noAlcance = (c: PapelContexto, lojaId?: string) => !lojaId || !c.lojas || c.lojas.has(lojaId);
 
@@ -119,12 +140,16 @@ const noAlcance = (c: PapelContexto, lojaId?: string) => !lojaId || !c.lojas || 
  */
 export function pode(c: PapelContexto, acao: AcaoEmporio, lojaId?: string): boolean {
   if (!c.papel) return false;
+  if (c.papel === "fiscal") return ACOES_DO_FISCAL.has(acao);
+  if (acao === "ve_caixa_e_fiado") return true;
+  if (acao === "entrada_fiscal" || acao === "consulta_fiscal") return false;
   const conta = c.papel === "dono" || c.papel === "gerente_geral";
   if (acao === "conta") return conta;
   if (acao === "dinheiro" || acao === "notas") return conta || c.papel === "financeiro";
   // Q233: o acordo renegocia dívida do cliente; o gerente geral NÃO passa, de propósito.
   if (acao === "acordo" || acao === "entre_empresas" || acao === "encontro_de_contas" || acao === "encargos") return c.papel === "dono" || c.papel === "financeiro";
   if (acao === "fora_do_caixa") return c.papel !== "caixa";
+  if (acao === "lancar_conta") return conta || c.papel === "financeiro" || (c.papel === "gestor" && noAlcance(c, lojaId));
   if (c.papel === "financeiro") return false;
   if (conta) return true;
   if (acao === "gestor_da_loja") return c.papel === "gestor" && noAlcance(c, lojaId);
@@ -176,6 +201,10 @@ const FRASES: Record<string, string> = {
   entre_empresas: "Só o financeiro e o dono podem transferir entre empresas.",
   encontro_de_contas: "Só o financeiro e o dono podem fazer o encontro de contas.",
   encargos: "Só o financeiro e o dono podem mudar juros e multa.",
+  lancar_conta: "Seu acesso não permite lançar contas a pagar.",
+  entrada_fiscal: "Seu acesso não permite dar entrada em notas e compras.",
+  consulta_fiscal: "Seu acesso não permite consultar orçamentos.",
+  ve_caixa_e_fiado: "O acesso fiscal não inclui o caixa e o fiado.",
 };
 
 /** Frase de recusa por papel (403). `oQue` complementa: "cancelar uma venda". */
@@ -211,6 +240,28 @@ export function recusaDe(acao: AcaoEmporio, oQue?: string) {
 export async function recusarCaixa(db: TenantPrismaClient, ator: AtorPapel, oQue: string) {
   const c = await papelDoEmporio(db, ator);
   return c.papel === "caixa" ? fail("FORBIDDEN", `O acesso de caixa não inclui ${oQue}.`, 403) : null;
+}
+
+/** Recusa (403) só o Fiscal, nas leituras de dinheiro que não passam por `pode()` (Q613). */
+export async function recusarFiscal(db: TenantPrismaClient, ator: AtorPapel, oQue: string) {
+  const c = await papelDoEmporio(db, ator);
+  return c.papel === "fiscal" ? fail("FORBIDDEN", `O acesso fiscal não inclui ${oQue}.`, 403) : null;
+}
+
+const FRASE_DO_PAGAMENTO_FISCAL = {
+  a_prazo: "Quem dá entrada não paga. Lance a prazo: a conta vai para o A pagar.",
+  pendente: "Quem dá entrada não paga. Lance a conta como pendente.",
+} as const;
+
+/** Q608, Q611: chame antes de qualquer gravação que pague no ato. */
+export async function recusarPagamentoDoFiscal(
+  db: TenantPrismaClient,
+  ator: AtorPapel,
+  como: keyof typeof FRASE_DO_PAGAMENTO_FISCAL,
+  field: string,
+) {
+  const c = await papelDoEmporio(db, ator);
+  return c.papel === "fiscal" ? fail("FORBIDDEN", FRASE_DO_PAGAMENTO_FISCAL[como], 403, field) : null;
 }
 
 /**

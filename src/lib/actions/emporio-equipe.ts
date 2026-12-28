@@ -22,7 +22,10 @@ import type { AppUserRole } from "@/types/next-auth";
 type Ator = { id: string; role: AppUserRole };
 
 type FuncaoEmporio = Exclude<PapelEmporio, "dono">;
-const FUNCOES: readonly string[] = ["gerente_geral", "financeiro", "gestor", "vendedor", "caixa"];
+const FUNCOES: readonly string[] = ["gerente_geral", "financeiro", "fiscal", "gestor", "vendedor", "caixa"];
+
+/** Funções que valem em todas as lojas: sem vínculo e sempre `emporio_only`. */
+const deTodasAsLojas = (f: string) => f === "gerente_geral" || f === "financeiro" || f === "fiscal";
 
 /** Q118: o papel da conta acompanha a função (Gerente geral é ADMIN, o resto OPERADOR). */
 const roleDaFuncao = (f: FuncaoEmporio): AppUserRole => (f === "gerente_geral" ? "ADMIN" : "OPERADOR");
@@ -67,6 +70,7 @@ async function exigirConta(db: TenantPrismaClient, ator: Ator, oQue: string) {
 const NOME_DA_FUNCAO: Record<string, string> = {
   gerente_geral: "gerente geral",
   financeiro: "financeiro",
+  fiscal: "fiscal",
   gestor: "gestor",
   vendedor: "vendedor",
   caixa: "caixa",
@@ -111,7 +115,7 @@ async function validarEstado(
   e: { emporio_role: unknown; establishment_ids: unknown; emporio_keys: unknown },
 ) {
   if (!ehFuncao(e.emporio_role)) {
-    return fail("VALIDATION_ERROR", "Escolha a função: gerente geral, financeiro, gestor, vendedor ou caixa.", 422, "emporio_role");
+    return fail("VALIDATION_ERROR", "Escolha a função: gerente geral, financeiro, fiscal, gestor, vendedor ou caixa.", 422, "emporio_role");
   }
   const funcao = e.emporio_role;
 
@@ -126,7 +130,7 @@ async function validarEstado(
     return fail("VALIDATION_ERROR", "Só o vendedor recebe chaves. O caixa não tem chaves.", 422, "emporio_keys");
   }
 
-  if (funcao !== "gerente_geral" && funcao !== "financeiro") {
+  if (!deTodasAsLojas(funcao)) {
     const ids = e.establishment_ids;
     if (!Array.isArray(ids) || ids.length === 0 || ids.some((i) => typeof i !== "string")) {
       return fail("VALIDATION_ERROR", "Escolha pelo menos uma loja.", 422, "establishment_ids");
@@ -248,10 +252,10 @@ export async function cadastrarMembroAction(
   const convite = await inviteUserAction(db, tenantId, { name, email, phone: input.phone, role: "OPERADOR" }, "emporio");
   if (!convite.ok) return convite;
 
-  const ids = funcao === "gerente_geral" || funcao === "financeiro" ? [] : [...new Set(input.establishment_ids as string[])];
+  const ids = deTodasAsLojas(funcao) ? [] : [...new Set(input.establishment_ids as string[])];
   const gravado: FotoDoMembro & { emporio_role: FuncaoEmporio } = {
     emporio_role: funcao,
-    emporio_only: funcao === "gerente_geral" || funcao === "financeiro",
+    emporio_only: deTodasAsLojas(funcao),
     emporio_keys: funcao === "vendedor" ? (input.emporio_keys ?? []) : [],
     establishment_ids: ids,
   };
@@ -349,15 +353,15 @@ export async function alterarMembroAction(
     await db.userEstablishment.findMany({ where: { user_id: userId }, select: { establishment_id: true } })
   ).map((v) => v.establishment_id);
 
-  // Q133: virar Vendedor zera as chaves, virar Gerente geral ou Financeiro limpa as
+  // Q133: virar Vendedor zera as chaves, virar Gerente geral, Financeiro ou Fiscal limpa as
   // lojas e as chaves. O que vem no mesmo pedido vale. `emporio_only` do pedido é aceito e
-  // ignorado (Q190): Gerente geral e Financeiro gravam sempre verdadeiro, o resto falso, e
+  // ignorado (Q190): quem vale em todas as lojas grava sempre verdadeiro, o resto falso, e
   // o papel trata toda a equipe como só do Empório de qualquer jeito.
   const final = {
     emporio_role: nova,
-    establishment_ids: nova === "gerente_geral" || nova === "financeiro" ? [] : (input.establishment_ids ?? vinculosAtuais),
+    establishment_ids: deTodasAsLojas(nova) ? [] : (input.establishment_ids ?? vinculosAtuais),
     emporio_keys: input.emporio_keys ?? (mudou ? [] : alvo.emporio_keys),
-    emporio_only: nova === "gerente_geral" || nova === "financeiro",
+    emporio_only: deTodasAsLojas(nova),
   };
   // Quem não é Vendedor não guarda chave: a do pedido é recusada, a do estado antigo some.
   if (nova !== "vendedor" && input.emporio_keys === undefined) final.emporio_keys = [];
