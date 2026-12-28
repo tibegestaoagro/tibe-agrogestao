@@ -433,6 +433,10 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
   negociações e dos serviços do contato, e as rotas vizinhas os deixam listar, editar e arquivar clientes fora do
   Histórico do Empório. Já era assim; a entrega fechou só para o Fiscal. Para fechar: o usuário decide,
   e a recusa passa a valer para quem é só do Empório.
+- **O Fiscal lê "Fiado em aberto" em Vendas** (total da lista e "O cliente ainda deve" na ficha). A Q614 libera Vendas e a
+  Q613 fecha o fiado; a spec não diz qual vence. Decisão do usuário.
+- **Pelo id, o Fiscal abre a despesa de devolução de venda** (valor e gaveta, sem nome do cliente). Nenhum link leva lá.
+- **A trava 4b da `m275` não vê rota sem `guard()`** (só `getSessionUser`), fora de `/emporio`.
 - **"Imprimir" do A pagar para o Gestor da loja** dá "não encontrado": a folha `relatorio/contas-a-pagar` exige
   `dinheiro`, e o Gestor abre o A pagar. Já era assim. Para fechar: liberar a folha para ele, com as lojas dele.
 - **Nas Pagas com período, conta sem vencimento** sai do cartão "A vencer" sem aviso.

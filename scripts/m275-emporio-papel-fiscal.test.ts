@@ -131,6 +131,7 @@ async function secao4b() {
   const base = join(process.cwd(), "src/app/api/v1");
   const noDisco: string[] = [];
   const semMetodo: string[] = [];
+  const disfarcadas: string[] = [];
   const andar = (dir: string, rel: string[]) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       if (e.isDirectory()) {
@@ -140,6 +141,9 @@ async function secao4b() {
       if (e.name !== "route.ts") continue;
       const fonte = readFileSync(join(dir, e.name), "utf8");
       const total = fonte.match(/lojaOk:\s*true/g)?.length ?? 0;
+      // `lojaOk` vindo de variável e `guard("emporio")` fora da pasta abrem a rota sem passar pela lista.
+      const soCodigo = fonte.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+      if (/lojaOk(?!:\s*(true|false)\b)/.test(soCodigo) || /guard\(\s*["'`]emporio/.test(soCodigo)) disfarcadas.push(rel.join("/"));
       let achadas = 0;
       for (const bloco of fonte.split(/^(?=(?:export\s+)?async function )/m)) {
         const metodo = /^(?:export\s+)?async function (GET|POST|PUT|PATCH|DELETE)(?:Handler)?\b/.exec(bloco)?.[1];
@@ -159,6 +163,12 @@ async function secao4b() {
   check(`todo método com lojaOk tem veredito (${noDisco.length} no disco)`, falta.length === 0, `faltam: ${j(falta)}`);
   check("a lista não tem método que não existe", sobra.length === 0, `sobram: ${j(sobra)}`);
   check("todo lojaOk está dentro de um handler reconhecido", semMetodo.length === 0, j(semMetodo));
+  check("nenhuma rota abre à loja por variável ou por guard(\"emporio\")", disfarcadas.length === 0, j(disfarcadas));
+  const ficha = readFileSync(join(process.cwd(), "src/app/(dashboard)/emporio/financeiro/lancamentos/[id]/page.tsx"), "utf8");
+  check(
+    "a ficha do lançamento de receita volta ao Início para quem não vê o fiado (Q613)",
+    ficha.includes('if (e.entry_type !== "expense" && !pode(papel, "ve_caixa_e_fiado")) redirect("/emporio");'),
+  );
 }
 
 async function main() {
