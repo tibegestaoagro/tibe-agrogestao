@@ -202,6 +202,9 @@ export default async function FinanceiroPagarPage({
   const hrefDeArquivadas = (valor: boolean) => {
     const q = new URLSearchParams();
     if (valor) q.set("ver", "arquivadas");
+    if (lojaDaUrl) q.set("loja", lojaDaUrl);
+    if (deDaUrl) q.set("de", deDaUrl);
+    if (ateDaUrl) q.set("ate", ateDaUrl);
     if (empresa) q.set("empresa", empresa);
     if (centroDaUrl) q.set("centro", centroDaUrl);
     if (quem) q.set("quem", quem);
@@ -434,7 +437,7 @@ export default async function FinanceiroPagarPage({
             diretos={pagosDiretos}
             podeEstornarDireto={pode(papel, "dinheiro")}
             caminho={CAMINHO}
-            preservar={{ aba: "pagas", de: periodo.de, ate: periodo.ate, loja: lojaDaUrl || undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined }}
+            preservar={{ aba: "pagas", de: deDaUrl, ate: ateDaUrl, loja: lojaDaUrl || undefined, centro: centroDaUrl || undefined, empresa: empresa || undefined }}
             quem={quem}
             totalFiltrado={resumoRes.data.paid_filtered_total}
           />
