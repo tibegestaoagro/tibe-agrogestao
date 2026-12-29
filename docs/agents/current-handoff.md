@@ -69,7 +69,7 @@ Mensagem única enviada pelo usuário à Laiza e ao Max em 28/12, com 18 itens:
   segmentos, e a troca sem dinheiro na gaveta segue (5.74). As respostas estão no desenho de 29/12.
 - **Pedido novo de 29/12:** a equipe administrativa está como Gestor e vê o financeiro; ela quer o financeiro só com
   Gerente geral e Financeiro. O Gestor abre A pagar (paga pela gaveta), Estatísticas, Centros de custo, Caixa e Fiado
-  (`src/lib/emporio/paginas.ts`). Depois dos áudios de 29/12 virou a função Administrativo. Desenho `specs/2026-12-29-emporio-ajustes-29-12-design.md` (Q615 a Q637), branch `emporio-busca-e-fiado`, à espera de aprovação. Três planos: 1 = busca, Fiado (5.76), cheques recolhidos e aviso da troca; 2 = Administrativo; 3 = segmento.
+  (`src/lib/emporio/paginas.ts`). Depois dos áudios de 29/12 virou a função Administrativo. Desenho `specs/2026-12-29-emporio-ajustes-29-12-design.md` (Q615 a Q637), branch `emporio-busca-e-fiado`, aprovado em 29/12. Três planos: 1 = busca, Fiado (5.76), cheques recolhidos e aviso da troca; 2 = Administrativo; 3 = segmento. **Próximo passo: executar o plano 1** (`plans/2026-12-29-emporio-ajustes-29-12-plano-1.md`, 11 tarefas, 5 ondas, sem migração), em Opus, com subagentes; nada dele foi executado. Planos 2 e 3 ainda não escritos (Fable).
 - **Testes (10 a 13):** NFS-e, CT-e, Claudia pagar pela gerência, prévia do fechamento de novembro sem confirmar.
 - **Envios (14 a 18):** CNPJ da empresa, XML da Freios Turbo e da Tracbel 458084, IE da loja "MG" (AGROMAX TRATORES), XML
   de NFS-e de prefeitura, número novo do agente.
