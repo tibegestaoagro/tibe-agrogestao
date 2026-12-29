@@ -27,6 +27,12 @@ export type LojaRecusada = {
   base_unit: string;
 };
 
+/** Q643: nulo (todas) e a lista com todas as lojas são estados diferentes. */
+function mesmaLista(a: Set<string> | null, b: Set<string> | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.size === b.size && [...a].every((id) => b.has(id));
+}
+
 /**
  * `store_ids` nulo = todas as lojas. Cada produto é gravado por si (Q644): o que tem saldo numa loja que sai
  * fica como estava e vai em `refused`, um item por loja bloqueada.
@@ -91,18 +97,16 @@ export async function definirLojasDosProdutosAction(
   const linhas = await montarLinhasDeEstoque(delegates(db), ativas, ids.length === 1 ? { emporio_product_id: ids[0] } : {});
   const saldos = new Map(linhas.map((l) => [`${l.establishment_id}|${l.emporio_product_id}`, l]));
 
+  // Quem já está com a lista pedida não abre transação; a conferência de dentro dela é a que vale.
+  const atuais = await lerLojasDosProdutos(db, ids);
   const changed: string[] = [];
   const refused: LojaRecusada[] = [];
   for (const produto of produtos) {
+    if (mesmaLista(atuais.get(produto.id) ?? null, pedido)) continue;
     const nome = produto.product.name;
     const resultado = await runSerializableTenantTransaction(db, async (tx) => {
       const antes = (await lerLojasDosProdutos(tx, [produto.id])).get(produto.id) ?? null;
-      // Q643: "todas" e a lista com todas as lojas são estados diferentes.
-      const igual =
-        antes === null || pedido === null
-          ? antes === pedido
-          : antes.size === pedido.size && [...antes].every((id) => pedido.has(id));
-      if (igual) return { mudou: false, bloqueios: [] as LojaRecusada[] };
+      if (mesmaLista(antes, pedido)) return { mudou: false, bloqueios: [] as LojaRecusada[] };
 
       const bloqueios: LojaRecusada[] = [];
       for (const loja of ativas) {

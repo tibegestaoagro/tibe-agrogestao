@@ -738,8 +738,10 @@ export function lacradoEfetivo(p: {
 type LojasDaView = EmporioProductView["stores"];
 
 /** Só os produtos restritos, com as lojas ativas em ordem de nome; ausente do mapa = todas. */
-async function lerLojasDaView(db: TenantPrismaClient, emporioProductIds: string[]): Promise<Map<string, LojasDaView>> {
-  const restritos = await lerLojasDosProdutos(db, emporioProductIds);
+async function lerLojasDaView(
+  db: TenantPrismaClient,
+  restritos: Map<string, Set<string>>,
+): Promise<Map<string, LojasDaView>> {
   if (restritos.size === 0) return new Map();
   const ativas = await db.establishment.findMany({
     where: { archived_at: null },
@@ -835,7 +837,7 @@ export async function listarProdutosEmporioAction(
         ),
       )
     : linhas;
-  const lojasDe = await lerLojasDaView(db, achadas.map((p) => p.id));
+  const lojasDe = await lerLojasDaView(db, await lerLojasDosProdutos(db, achadas.map((p) => p.id)));
   const views = achadas.map((p) => viewProduto(p, lojasDe.get(p.id)));
   views.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   return ok(views);
@@ -940,7 +942,7 @@ export async function lerProdutoEmporioAction(
     }
   }
 
-  const lojasDe = await lerLojasDaView(db, [id]);
+  const lojasDe = await lerLojasDaView(db, restritos);
   return ok({
     ...viewProduto(p, lojasDe.get(id)),
     presentations: p.presentations.map((a) => viewApresentacao(a, p.content_qty)),
