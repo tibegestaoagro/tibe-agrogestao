@@ -26,20 +26,35 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12 e o plano 1 de 29/12 estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Ajustes de 29/12, plano 1 (busca, Fiado, cheques, troca): em produção (`55091238`)
+### Agora: plano 2 de 29/12 (função Administrativo), escrito e esperando a aprovação do usuário
 
-Sem migração. Desenho `specs/2026-12-29-emporio-ajustes-29-12-design.md` (Q615 a Q637),
-plano `plans/2026-12-29-emporio-ajustes-29-12-plano-1.md`, dívida 5.77. Ledger só no desktop, em `.superpowers/sdd/`.
+Branch `emporio-administrativo` (`48fc8ad3`, saída da `main` em `69a92bb9`). Plano
+`plans/2026-12-29-emporio-ajustes-29-12-plano-2.md`: 9 tarefas em 7 ondas, uma migração (valor novo no enum
+`EmporioRole`), matriz das 126 rotas de leitura (76 libera, 50 recusa) e as decisões D1 a D8 no topo. Desenho:
+`specs/2026-12-29-emporio-ajustes-29-12-design.md`, seção 9 (Q624 a Q631). Nada do plano foi executado.
 
-- **Entrou:** campo de escolha com busca (`EscolhaComBusca`) em todo o Empório, Fiado no celular, cheques recolhidos no
-  Pagar contas, aviso da troca sem dinheiro na gaveta (`cash_shortfall`), conferência 23. E duas contenções: a despesa
-  fixa avisa quando a conta já nasce vencida, e a passagem entre gavetas não abre lista vazia enquanto carrega.
-- **Provas:** suíte 283 de 283 e `test:m282`; juiz final aprovado com ressalvas (7/10, zero crítico), seis dos sete
-  achados corrigidos; os 98 roteiros `emporio-*` verdes (9 só na repetição, com a causa de cada um no ledger).
-- **Falta:** olho humano (celular real, tema escuro, produção) e o usuário decidir sobre os nomes de pessoas da cliente em
-  documento público (sétimo achado do juiz).
-- **Depois, nesta ordem:** plano 2, função Administrativo; plano 3, segmento do produto. Os dois têm migração e ainda não
-  foram escritos (Fable planeja, Opus executa).
+- **Próximo passo:** o usuário aprova o plano e troca para o Opus; só então executar, por subagentes.
+- **Depois:** plano 3, segmento do produto (seção 10 do desenho; tem migração; ainda não escrito).
+- **Plano 1 (busca, Fiado, cheques, troca): em produção (`55091238`)**, sem migração, dívida 5.77. Falta o olho
+  humano (celular real, tema escuro, produção) e o usuário decidir sobre os nomes de pessoas da cliente em documento
+  público (sétimo achado do juiz).
+
+### Material de 29/12 ainda sem desenho
+
+Áudios e reunião entregues pelo usuário em 29/12 (pasta de ajustes do dia, fora do git). Nada disto tem desenho.
+
+- **Avaliação de compra de máquina, respostas de 1 a 5:** as peças somam ao custo; por agora só o preço de custo (o
+  de venda fica para depois); pintura e mão de obra entram na conta; a lista de peças é aberta e cresce (pneus,
+  paralamas, capôs, radiador, volante, teto); o valor de cada peça não é fixo e vira histórico por marca, modelo e
+  ano. E existe produto que não se vende e mesmo assim soma estoque (peça de reforma). Pede desenho e plano próprios.
+- **Reunião de 29/12 (Caixa e Vender):** o grupo "Dinheiro" do menu vira "Financeiro"; a sangria deixa de esperar a
+  confirmação do gerente (talvez por loja: a Central do Milho vai precisar); "Passar para outra gaveta" vira um
+  destino da sangria; o Caixa abre na loja principal e "Todas" vira escolha; a conta bancária aparece só na loja da
+  empresa dela; cadastro de categorias de produto (criar, editar, tirar); editar o cliente de dentro do orçamento, sem
+  sair da venda. O usuário prometeu o "produto por loja" para 30/12 (está na Entrega B, parada). Um erro visto na
+  tela do usuário aos 11 minutos não aparece na gravação: não identificado.
+- **UX do Empório (frente futura, depois das ondas planejadas):** o Empório como sistema destacado do Tibé, com menos
+  rolagem e dados em guias, como pastas (referência: um print de abas sobre um cartão de lista).
 
 ### Reunião de 28/12: Entrega A em produção (`0c95f603`)
 
@@ -55,8 +70,6 @@ fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
 | 28/12 | Cartão conferido sai do "Vence hoje" (`f1b777bd`); vendedor na edição da venda (`2ea15a5e`) | | 5.75 |
 | 24/12 | Fechamento com a gerência e saldo no dia (Q587 a Q591) | `2026-12-24-emporio-fechamento-com-gerencia-design.md` | 5.74 |
 | 24/12 | NFS-e, CT-e com destino, pagar pela gerência (Q571 a Q586) | `2026-12-24-emporio-ajustes-24-12-design.md` | 5.73 |
-| 23/12 | Limpeza dos grupos 1, 2 e 3 (Q563 a Q570) | plano `2026-12-23-emporio-limpeza-grupos-1-2-3.md` | 5.72 |
-| 23/12 | Corrigir e cancelar o pago à vista (Q554 a Q562) | `2026-12-23-emporio-compra-a-vista-design.md` | 5.70 |
 
 **Não provado em produção (pede login):** importar e lançar a NFS-e real; pagar pela gerência; envio de foto de máquina
 e a miniatura (`?size=thumb` deve responder `image/webp`); câmera e HEIC em aparelho; o CT-e real da cliente.
@@ -65,11 +78,8 @@ e a miniatura (`?size=thumb` deve responder `image/webp`); câmera e HEIC em apa
 
 Mensagem única enviada pelo usuário à Laiza e ao Max em 28/12, com 18 itens:
 
-- **Max (1 a 5), avaliação de compra de máquina:** peças somam ou viram desconto; preço de venda esperado; mão de obra,
-  pintura e frete; lista de peças com valor; o valor muda na hora. O nome é Max, não Marc.
-- **6 a 9, respondidas em 29/12** (o Max, 1 a 5: perguntas reenviadas em 29/12, vai responder): segmentos Sementes, Fazenda, Central do Milho e
-  Tratores ("inicialmente"), um produto pode ter vários, relatório com quantidade e valor; a troca sem dinheiro na
-  gaveta segue. Dos áudios de 29/12 saiu a função Administrativo. Tudo no desenho de 29/12.
+- **1 a 9, respondidas em 29/12.** As da avaliação de compra de máquina estão em "Material de 29/12"; as dos
+  segmentos e da troca sem dinheiro na gaveta, no desenho de 29/12. O nome é Max, não Marc.
 - **Testes (10 a 13):** NFS-e, CT-e, Claudia pagar pela gerência, prévia do fechamento de novembro sem confirmar.
 - **Envios (14 a 18):** CNPJ da empresa, XML da Freios Turbo e da Tracbel 458084, IE da loja "MG" (AGROMAX TRATORES), XML
   de NFS-e de prefeitura, número novo do agente.
@@ -112,34 +122,22 @@ spec) são ignoradas pelo git de propósito: o repositório é público.
 
 ### Empório (Módulo 39): em produção, usado pela Agromax
 
-Spec do módulo: [../specs/module-39-meu-emporio.md](../specs/module-39-meu-emporio.md)
-(decisões até a Q213). Dívidas do módulo em [dividas.md](dividas.md), de 2.15 a
-2.27 e de 5.19 a 5.22. Manual em `/manual`, roteiro `manual-emporio`.
+Spec do módulo: [../specs/module-39-meu-emporio.md](../specs/module-39-meu-emporio.md) (decisões até a Q213). Dívidas
+em [dividas.md](dividas.md), de 2.15 a 2.27 e de 5.19 a 5.22. Manual em `/manual`, roteiro `manual-emporio`. Os planos
+de 06/11 (Q191 a Q213, `test:m95` a `m97`) estão em produção; detalhe em `historico/2026-11.md`. Pendências do usuário
+em [pendencias-do-usuario.md](pendencias-do-usuario.md), seção do Empório.
 
-Os planos de 06/11 (Q191 a Q213, `test:m95` a `m97`) estão em produção;
-detalhe em `historico/2026-11.md`. Pendências do usuário em
-[pendencias-do-usuario.md](pendencias-do-usuario.md), seção do Empório.
-
-Não ligue recurso nem escreva dado da Da Mata pelo agente: quem faz é o
-usuário, pela Plataforma e pelas telas.
+Não ligue recurso nem escreva dado da Da Mata pelo agente: quem faz é o usuário, pela Plataforma e pelas telas.
 
 ### Da Mata é a conta real da Agromax (desde 01/11)
 
-A Agromax usa a conta Da Mata Sementes só para o Empório, com as lojas AGROMAX e
-AGROMAX MOC. Em 06/11, autorizado pelo usuário,
-`scripts/limpar-demonstracao-conta.ts` apagou em produção 3.688 registros de
-demonstração; ficaram 1.556, conferidos antes e depois na mesma transação.
-Ficaram de propósito: o Dono, as categorias financeiras, o "Consumidor final" e
-o vínculo do WhatsApp do usuário.
+A Agromax usa a conta Da Mata Sementes só para o Empório, com as lojas AGROMAX e AGROMAX MOC. A limpeza da
+demonstração de 06/11 está em [historico/2026-12.md](historico/2026-12.md).
 
-⚠️ O cenário de demonstração (`scripts/cenario-demonstracao-emporio.ts`) não
-pode mais rodar na Da Mata.
+⚠️ O cenário de demonstração (`scripts/cenario-demonstracao-emporio.ts`) não pode mais rodar na Da Mata.
 
-Pendente do usuário:
-- email e nome da conta de testes nova (depois, rodar o cenário de
-  demonstração nela e mover o vínculo do WhatsApp);
-- trocar o email de acesso da Da Mata para o da Agromax;
-- os logins da equipe da Agromax.
+Pendente do usuário: email e nome da conta de testes nova (depois, rodar o cenário de demonstração nela e mover o
+vínculo do WhatsApp); trocar o email de acesso da Da Mata para o da Agromax; os logins da equipe da Agromax.
 
 ### 🔴 Segurança: o repositório é público
 
