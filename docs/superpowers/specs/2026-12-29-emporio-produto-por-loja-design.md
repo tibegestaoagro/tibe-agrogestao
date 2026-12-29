@@ -183,10 +183,10 @@ Campos em snake_case, como o resto da API. Extensões aditivas, a documentar em 
 | marca no estoque e na ficha | Fora das lojas do produto |
 | lojas marcadas todas arquivadas | As lojas marcadas estão arquivadas. Este produto não aparece em nenhuma loja. |
 | produto de lojas que a pessoa não acessa | Este produto não é das lojas que você acessa. |
-| ficha, embaixo de "Estoque por loja", produto restrito | Para lançar estoque em outra loja, inclua a loja em Lojas deste produto. |
+| ficha, embaixo de "Estoque por loja", produto restrito, só para quem pode mudar as lojas | Para lançar estoque em outra loja, inclua a loja em Lojas deste produto. |
 | Vender, leitor de código | {produto} não é vendido na loja {loja}. Para vender aqui, inclua a loja no cadastro do produto. |
 | Vender, busca por texto | 1 produto com esse nome é de outra loja. (plural: {n} produtos com esse nome são de outras lojas.) |
-| barra do lote | {n} marcados / Definir lojas |
+| barra do lote | {n} marcados / Definir lojas (o painel abre em Só estas, sem loja marcada: salvar sem escolher não tira a restrição de ninguém) |
 | coluna da lista | Lojas |
 
 `{quantidade}` usa o formato de quantidade com unidade que a tela Estoque já usa.
