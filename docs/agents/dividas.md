@@ -445,6 +445,11 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Conta de nota desfeita e depois desarquivada** fica editável como avulsa: a nota já não aponta para ela.
 - **Manual:** as partes 1 e 6 (`partes-tarefa-1.tsx`, `partes-tarefa-6.tsx`) ainda citam Compras no grupo Estoque.
 
+- **Fiado no celular: o botão Receber sai 36 px da tela a 390 px** (`fiado-por-cliente.tsx`, em `/emporio/fiado` e no A
+  receber por cliente). Vem da coluna de marcar do recebimento em lote (01/12), e já está em produção. O roteiro
+  `emporio-ux-onda4` fica vermelho nesses dois pontos até isso fechar. Para fechar: decidir o que some no celular
+  (a coluna de marcar ou a do vencimento).
+
 ### 5.75 Empório: defeitos achados ao enxugar comentários (28/12), lidos no código e não reproduzidos
 
 - **"A pagar" do Hoje soma no máximo 500 contas** (`lerResumoHojeAction`, em `emporio-financeiro.ts`): a contagem é do
