@@ -5,30 +5,11 @@ import { Check, TriangleAlert, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * O aviso que o produto não tinha.
- *
- * Até 2026-08-20 não existia nenhum feedback de sucesso em lugar nenhum: uma
- * ação dava certo e a tela apenas piscava. Pior, sete ações falhavam em
- * SILÊNCIO (concluir tarefa, arquivar pasto, trocar propriedade, preferências
- * de alerta, e os botões de pagar e cancelar do financeiro): o botão voltava
- * ao normal, a linha continuava igual, e o produtor não sabia se salvou. No
- * 4G ruim do curral, ele toca de novo.
- *
- * Decisões que valem explicação:
- *
- * - **`aria-live` de verdade**, e com prioridade diferente por tipo: sucesso é
- *   `polite` (não interrompe quem está lendo), erro é `assertive` (interrompe,
- *   porque exige ação). Antes disto o projeto tinha ZERO região `aria-live`.
- * - **Erro não some sozinho.** Sucesso desaparece em 4 segundos porque o
- *   resultado já está na tela; erro fica até alguém fechar, porque some antes
- *   de ser lido é o mesmo que não ter avisado.
- * - **Alvo de fechar com 44px**, como todo alvo de toque deste produto daqui
- *   para frente.
- * - **Respeita `prefers-reduced-motion`**: a entrada é a única animação, e
- *   quem pediu menos movimento não recebe nenhuma.
+ * Aviso de resultado de uma ação. Só o `sucesso` some sozinho: `erro` e
+ * `atencao` esperam ser lidos (Q623). Só o `erro` interrompe o leitor de tela.
  */
 
-type TipoDeAviso = "sucesso" | "erro";
+type TipoDeAviso = "sucesso" | "erro" | "atencao";
 
 type Aviso = {
   id: number;
@@ -39,11 +20,12 @@ type Aviso = {
 type ContextoDeAviso = {
   sucesso: (texto: string) => void;
   erro: (texto: string) => void;
+  /** Foi feito, mas pede conferência. */
+  atencao: (texto: string) => void;
 };
 
 const Contexto = createContext<ContextoDeAviso | null>(null);
 
-/** Sucesso some; erro espera ser lido. */
 const DURACAO_SUCESSO_MS = 4000;
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
@@ -65,14 +47,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     [fechar],
   );
 
-  // `useMemo`, e não um ref mutado no render: o React 19 proíbe tocar em ref
-  // durante o render, e com razão. `mostrar` é estável por `useCallback`, então
-  // o valor do contexto não muda a cada pintura e os consumidores não
-  // rerenderizam à toa.
   const valor = useMemo<ContextoDeAviso>(
     () => ({
       sucesso: (texto: string) => mostrar("sucesso", texto),
       erro: (texto: string) => mostrar("erro", texto),
+      atencao: (texto: string) => mostrar("atencao", texto),
     }),
     [mostrar],
   );
@@ -94,11 +73,10 @@ function AvisosNaTela({
 }) {
   return (
     <>
-      {/* Duas regiões, porque a prioridade de leitura é diferente. Ficam
-          sempre no DOM: região criada junto com o conteúdo não é anunciada
-          por parte dos leitores de tela. */}
+      {/* Ficam sempre no DOM: região criada junto com o conteúdo não é
+          anunciada por parte dos leitores de tela. */}
       <div aria-live="polite" aria-atomic="false" className="sr-only">
-        {avisos.filter((a) => a.tipo === "sucesso").map((a) => (
+        {avisos.filter((a) => a.tipo !== "erro").map((a) => (
           <p key={a.id}>{a.texto}</p>
         ))}
       </div>
@@ -108,10 +86,8 @@ function AvisosNaTela({
         ))}
       </div>
 
-      {/* No celular os avisos nascem embaixo, ao alcance do polegar e longe do
-          topo, onde o teclado virtual e a barra do navegador disputam espaço.
-          `pointer-events-none` no contêiner deixa o toque passar para a tela
-          onde não há aviso. */}
+      {/* Embaixo no celular: no topo, teclado e barra do navegador disputam
+          o espaço. `pointer-events-none` deixa o toque passar para a tela. */}
       <div
         className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 sm:inset-x-auto sm:right-0 sm:top-0 sm:bottom-auto sm:items-end"
         style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom))" }}
@@ -124,6 +100,31 @@ function AvisosNaTela({
   );
 }
 
+/** O fechar da `atencao` é `/80`: em `/60` o ícone fica abaixo de 3:1. */
+const ESTILO = {
+  sucesso: {
+    Icone: Check,
+    papel: "status",
+    caixa: "border-primaria/30 bg-superficie text-texto-marca",
+    selo: "bg-primaria/15 text-primaria-tinta",
+    fechar: "text-texto-marca/50 hover:text-texto-marca",
+  },
+  erro: {
+    Icone: TriangleAlert,
+    papel: "alert",
+    caixa: "border-perigo bg-superficie text-perigo-tinta",
+    selo: "bg-perigo-suave text-perigo-tinta",
+    fechar: "text-perigo-tinta/60 hover:text-perigo-tinta",
+  },
+  atencao: {
+    Icone: TriangleAlert,
+    papel: "status",
+    caixa: "border-atencao-tinta bg-superficie text-atencao-tinta",
+    selo: "bg-atencao-suave text-atencao-tinta",
+    fechar: "text-atencao-tinta/80 hover:text-atencao-tinta",
+  },
+} as const;
+
 function AvisoUnico({ aviso, aoFechar }: { aviso: Aviso; aoFechar: (id: number) => void }) {
   const [entrou, setEntrou] = useState(false);
   useEffect(() => {
@@ -131,30 +132,21 @@ function AvisoUnico({ aviso, aoFechar }: { aviso: Aviso; aoFechar: (id: number) 
     return () => cancelAnimationFrame(t);
   }, []);
 
-  const sucesso = aviso.tipo === "sucesso";
-  const Icone = sucesso ? Check : TriangleAlert;
+  const { Icone, papel, caixa, selo, fechar } = ESTILO[aviso.tipo];
 
   return (
     <div
-      role={sucesso ? "status" : "alert"}
+      role={papel}
       className={cn(
         "pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-lg border p-3 shadow-lg",
         "transition-all duration-200 ease-out motion-reduce:transition-none",
         entrou ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0",
-        // O erro tinha DOIS tons de vermelho (700 e 900) para hierarquia
-        // dentro do aviso, e o sistema tem um só (`perigo-tinta`). A
-        // hierarquia passa a vir da opacidade, como o lado do sucesso já faz.
-        sucesso
-          ? "border-primaria/30 bg-superficie text-texto-marca"
-          : "border-perigo bg-superficie text-perigo-tinta",
+        caixa,
       )}
     >
       <span
         aria-hidden="true"
-        className={cn(
-          "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
-          sucesso ? "bg-primaria/15 text-primaria-tinta" : "bg-perigo-suave text-perigo-tinta",
-        )}
+        className={cn("mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full", selo)}
       >
         <Icone className="h-4 w-4" />
       </span>
@@ -166,13 +158,10 @@ function AvisoUnico({ aviso, aoFechar }: { aviso: Aviso; aoFechar: (id: number) 
         onClick={() => aoFechar(aviso.id)}
         aria-label="Fechar aviso"
         className={cn(
-          // 44px de alvo, com o ícone menor dentro: o alvo é o que o dedo
-          // precisa acertar, não o desenho.
+          // Alvo de toque de 44px, com o ícone menor dentro.
           "-m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria",
-          sucesso
-            ? "text-texto-marca/50 hover:text-texto-marca"
-            : "text-perigo-tinta/60 hover:text-perigo-tinta",
+          fechar,
         )}
       >
         <X className="h-4 w-4" />
@@ -181,10 +170,7 @@ function AvisoUnico({ aviso, aoFechar }: { aviso: Aviso; aoFechar: (id: number) 
   );
 }
 
-/**
- * Como avisar o produtor. Lança se usado fora do provider, porque um aviso que
- * não aparece é o defeito que este componente existe para corrigir.
- */
+/** Lança fora do provider: aviso que não aparece não pode passar calado. */
 export function useAviso(): ContextoDeAviso {
   const ctx = useContext(Contexto);
   if (!ctx) {
