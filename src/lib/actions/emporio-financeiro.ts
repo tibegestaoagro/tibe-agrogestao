@@ -2,7 +2,7 @@ import { formatarNumero } from "@/lib/emporio/numeracao";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
-import { exigir, exigirUma, recusarFiscal } from "@/lib/emporio/papel";
+import { exigir, exigirUma, recusarListaFechada } from "@/lib/emporio/papel";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { comSaldoCorrido } from "@/lib/emporio/saldo-projetado";
 import { normalizar } from "@/lib/emporio/dinheiro-telas";
@@ -1084,8 +1084,8 @@ export async function lerExtratoAction(
   input: { lugar: LugarDoExtrato; de: Date; ate: Date; apenas_sem_carimbo?: boolean; origem_carimbo?: FiltroDeOrigemDoCarimbo; company_id?: string },
   agora: Date = new Date(),
 ): Promise<ActionResult<ExtratoView>> {
-  const semFiscal = await recusarFiscal(db, ator, "o extrato");
-  if (semFiscal) return semFiscal;
+  const semExtrato = await recusarListaFechada(db, ator, "o extrato");
+  if (semExtrato) return semExtrato;
   const p = await permitirLugarDoExtrato(db, ator, input?.lugar);
   if (!p.ok) return p;
   const origem = lerOrigemDoCarimbo(input?.origem_carimbo);
@@ -1113,8 +1113,8 @@ export async function lerExtratoConsolidadoAction(
   input: { lugares: LugarDoExtrato[]; de: Date; ate: Date; company_id?: string; origem_carimbo?: FiltroDeOrigemDoCarimbo },
   agora: Date = new Date(),
 ): Promise<ActionResult<ExtratoConsolidadoView>> {
-  const semFiscal = await recusarFiscal(db, ator, "o extrato");
-  if (semFiscal) return semFiscal;
+  const semExtrato = await recusarListaFechada(db, ator, "o extrato");
+  if (semExtrato) return semExtrato;
   const origem = lerOrigemDoCarimbo(input?.origem_carimbo);
   if (!origem.ok) return origem;
   const lista = Array.isArray(input?.lugares) ? input.lugares : [];

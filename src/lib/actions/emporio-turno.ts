@@ -2,7 +2,7 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir, exigirUma, papelDoEmporio, pode, recusarFiscal } from "@/lib/emporio/papel";
+import { exigir, exigirUma, papelDoEmporio, pode, recusarFiscal, soOProprioTurno } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
 import { CATEGORIA_DIFERENCA_CAIXA } from "@/lib/emporio/cartao";
@@ -12,6 +12,7 @@ import { empresaDaLoja, escritaComDataDeHoje, semEfeitoNoPeriodo } from "@/lib/e
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import { cruzarLojas, recorteDaEmpresa } from "@/lib/actions/emporio-empresas";
 import {
+  caixasDoAtor,
   COM_TARIFA,
   contarCaixa,
   fraseDaDiferenca,
@@ -76,6 +77,16 @@ async function lojaTemCaixa(db: TenantPrismaClient, lojaId: string): Promise<boo
     where: { establishment_id: lojaId, user: { active: true, emporio_role: "caixa" } },
   });
   return n > 0;
+}
+
+/** Sangria, passagem e encerramento de turno alheio: só o gestor da loja quando há Caixa, e nunca quem só opera o próprio (Q628). */
+async function soDeQuemAbriu(db: TenantPrismaClient, ator: Ator, lojaId: string): Promise<boolean> {
+  return soOProprioTurno(await papelDoEmporio(db, ator)) || lojaTemCaixa(db, lojaId);
+}
+
+/** Q628: o filtro das leituras de turno de quem só vê os que abriu. */
+async function osQueAbriu(db: TenantPrismaClient, ator: Ator): Promise<{ opened_by_user_id?: string }> {
+  return soOProprioTurno(await papelDoEmporio(db, ator)) ? { opened_by_user_id: ator.id } : {};
 }
 
 function contado(v: unknown): ActionResult<number> {
@@ -179,8 +190,8 @@ export type TurnoView = {
   closing_expected: number | null;
   closing_counted: number | null;
   malote_amount: number | null;
-  /** O saldo do caixa agora (soma dos movimentos dele). */
-  balance: number;
+  /** O saldo do caixa agora (soma dos movimentos dele); nulo = o ator não pode ver (Q628). */
+  balance: number | null;
   handovers: EntregaView[];
 };
 
@@ -188,9 +199,11 @@ export type TurnoGravadoView = TurnoView & { replayed: boolean };
 
 async function viewsDosTurnos(
   db: TenantPrismaClient,
+  ator: Ator,
   where: Record<string, unknown>,
   take = 100,
 ): Promise<TurnoView[]> {
+  const soProprio = soOProprioTurno(await papelDoEmporio(db, ator));
   const sessoes = await db.cashSession.findMany({
     where,
     include: {
@@ -237,13 +250,19 @@ async function viewsDosTurnos(
     closing_expected: decToNum(s.closing_expected),
     closing_counted: decToNum(s.closing_counted),
     malote_amount: decToNum(s.malote_amount),
-    balance: (saldo.get(s.cash_register_id) ?? 0) / 100,
+    // Q628: o saldo é do caixa, então só com o turno dele ainda aberto.
+    balance: soProprio && (s.closed_at || s.opened_by_user_id !== ator.id) ? null : (saldo.get(s.cash_register_id) ?? 0) / 100,
     handovers: s.handovers.map(viewDaEntrega),
   }));
 }
 
-async function turnoPorId(db: TenantPrismaClient, id: string, replayed: boolean): Promise<ActionResult<TurnoGravadoView>> {
-  const [t] = await viewsDosTurnos(db, { id }, 1);
+/** Q628: quem só opera o próprio turno e não abriu este. */
+async function turnoAlheio(db: TenantPrismaClient, ator: Ator, abertoPor: string): Promise<boolean> {
+  return abertoPor !== ator.id && soOProprioTurno(await papelDoEmporio(db, ator));
+}
+
+async function turnoPorId(db: TenantPrismaClient, ator: Ator, id: string, replayed: boolean): Promise<ActionResult<TurnoGravadoView>> {
+  const [t] = await viewsDosTurnos(db, ator, { id }, 1);
   return t ? ok({ ...t, replayed }) : NAO_ACHADO("Turno");
 }
 
@@ -258,11 +277,12 @@ async function turnoGravado(
   where: { operation_key: string } | { close_operation_key: string },
   dono: { id?: string; cash_register_id?: string | null },
 ): Promise<ActionResult<TurnoGravadoView> | null> {
-  const s = await db.cashSession.findFirst({ where, select: { id: true, establishment_id: true, cash_register_id: true } });
+  const s = await db.cashSession.findFirst({ where, select: { id: true, establishment_id: true, cash_register_id: true, opened_by_user_id: true } });
   if (!s) return null;
   if (!(await lojaVisivel(db, ator, s.establishment_id))) return NAO_ACHADO("Turno");
   if ((dono.id && s.id !== dono.id) || (dono.cash_register_id && s.cash_register_id !== dono.cash_register_id)) return CHAVE_USADA();
-  return turnoPorId(db, s.id, true);
+  if (await turnoAlheio(db, ator, s.opened_by_user_id)) return CHAVE_USADA();
+  return turnoPorId(db, ator, s.id, true);
 }
 
 async function entregaPorId(db: TenantPrismaClient, id: string, replayed: boolean): Promise<ActionResult<EntregaView & { replayed: boolean }>> {
@@ -278,14 +298,15 @@ async function entregaGravada(
 ): Promise<ActionResult<EntregaView & { replayed: boolean }> | null> {
   const h = await db.cashHandover.findFirst({
     where,
-    select: { id: true, establishment_id: true, cash_session_id: true, kind: true },
+    select: { id: true, establishment_id: true, cash_session_id: true, kind: true, cash_session: { select: { opened_by_user_id: true } } },
   });
   if (!h) return null;
   if (!(await lojaVisivel(db, ator, h.establishment_id))) return NAO_ACHADO("Entrega");
   if (
     (dono.id && h.id !== dono.id) ||
     (dono.cash_session_id && h.cash_session_id !== dono.cash_session_id) ||
-    (dono.kind && h.kind !== dono.kind)
+    (dono.kind && h.kind !== dono.kind) ||
+    (await turnoAlheio(db, ator, h.cash_session.opened_by_user_id))
   ) {
     return CHAVE_USADA();
   }
@@ -313,7 +334,7 @@ export async function listarCaixasAction(
   if (!(await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true } }))) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
-  return ok(await viewsDosCaixas(db, [lojaId]));
+  return ok(await caixasDoAtor(db, ator, [lojaId]));
 }
 
 /** Quem edita a loja (o Gestor dela para cima) cria o próximo caixa: `number` = o maior + 1. */
@@ -406,6 +427,7 @@ export async function abrirTurnoAction(
   }
   const reforcoCent = input.reinforcement == null ? 0 : centavos(input.reinforcement);
   const justificativa = texto(input.justification);
+  const soProprio = soOProprioTurno(await papelDoEmporio(db, ator));
 
   try {
     const id = await runSerializableTenantTransaction(db, async (tx) => {
@@ -414,9 +436,19 @@ export async function abrirTurnoAction(
         throw new RecusaCaixa(JA_ABERTO());
       }
       if (reforcoCent > 0 && (await saldoDaGerencia(leitor, loja.data.id)) < reforcoCent) {
-        throw new RecusaCaixa(SEM_DINHEIRO("reinforcement"));
+        throw new RecusaCaixa(
+          soProprio
+            ? fail("INSUFFICIENT_CASH", "A gerência não tem esse valor para o reforço.", 409, "reinforcement")
+            : SEM_DINHEIRO("reinforcement"),
+        );
       }
       const esperadoCent = (await saldoDoCaixa(leitor, caixa.id)) + reforcoCent;
+      // Q628: ele abre às cegas, então a recusa não pode dizer o esperado nem a diferença.
+      if (soProprio && contadoCent !== esperadoCent && !justificativa) {
+        throw new RecusaCaixa(
+          fail("VALIDATION_ERROR", "O troco contado não bate com o esperado. Explique a diferença.", 422, "justification"),
+        );
+      }
       const agora = opts.agora ?? new Date();
       const sessao = await tx.cashSession.create({
         data: scoped({
@@ -472,7 +504,7 @@ export async function abrirTurnoAction(
       });
       return sessao.id;
     });
-    return turnoPorId(db, id, false);
+    return turnoPorId(db, ator, id, false);
   } catch (err) {
     // A mesma chave em paralelo: a segunda espera, recebe o conflito (único ou
     // 40001 com nova tentativa) e precisa devolver a abertura da primeira.
@@ -519,7 +551,7 @@ export async function sangriaAction(
   if (
     sessao.opened_by_user_id !== ator.id &&
     !pode(await papelDoEmporio(db, ator), "gestor_da_loja", sessao.establishment_id) &&
-    (await lojaTemCaixa(db, sessao.establishment_id))
+    (await soDeQuemAbriu(db, ator, sessao.establishment_id))
   ) {
     return SO_QUEM_ABRIU_SANGRIA();
   }
@@ -640,7 +672,7 @@ export async function transferirEntreGavetasAction(
   if (
     sessao.opened_by_user_id !== ator.id &&
     !pode(await papelDoEmporio(db, ator), "gestor_da_loja", sessao.establishment_id) &&
-    (await lojaTemCaixa(db, sessao.establishment_id))
+    (await soDeQuemAbriu(db, ator, sessao.establishment_id))
   ) {
     return SO_QUEM_ABRIU_SANGRIA_GAVETA();
   }
@@ -805,7 +837,7 @@ export async function encerrarTurnoAction(
   if (
     sessao.opened_by_user_id !== ator.id &&
     !pode(papel, "gestor_da_loja", sessao.establishment_id) &&
-    (await lojaTemCaixa(db, sessao.establishment_id))
+    (await soDeQuemAbriu(db, ator, sessao.establishment_id))
   ) {
     return SO_QUEM_ABRIU();
   }
@@ -879,7 +911,7 @@ export async function encerrarTurnoAction(
           (maloteCent > 0 ? `, malote de ${dinheiro(maloteCent / 100)}` : ""),
       });
     });
-    return turnoPorId(db, sessao.id, false);
+    return turnoPorId(db, ator, sessao.id, false);
   } catch (err) {
     // A mesma chave em paralelo: a segunda encontra o turno já fechado pela
     // primeira e devolve o encerramento dela, não SESSION_CLOSED.
@@ -1079,10 +1111,11 @@ export async function listarTurnosAction(
   }
   const hoje = await soTurnosDeHoje(db, ator);
   return ok(
-    await viewsDosTurnos(db, {
+    await viewsDosTurnos(db, ator, {
       ...(opts.establishment_id ? { establishment_id: opts.establishment_id } : visiveis ? { establishment_id: { in: [...visiveis] } } : {}),
       ...(opts.status === "open" ? { open_register_id: { not: null } } : opts.status === "closed" ? { closed_at: { not: null } } : {}),
       ...(hoje ?? {}),
+      ...(await osQueAbriu(db, ator)),
     }),
   );
 }
@@ -1092,10 +1125,10 @@ export async function lerTurnoAction(db: TenantPrismaClient, ator: Ator, session
   if (semFiscal) return semFiscal;
   const hoje = await soTurnosDeHoje(db, ator);
   const s = await db.cashSession.findFirst({
-    where: { id: String(sessionId ?? ""), ...(hoje ?? {}) },
+    where: { id: String(sessionId ?? ""), ...(hoje ?? {}), ...(await osQueAbriu(db, ator)) },
     select: { id: true, establishment_id: true },
   });
   if (!s || !(await lojaVisivel(db, ator, s.establishment_id))) return NAO_ACHADO("Turno");
-  const [t] = await viewsDosTurnos(db, { id: s.id }, 1);
+  const [t] = await viewsDosTurnos(db, ator, { id: s.id }, 1);
   return t ? ok(t) : NAO_ACHADO("Turno");
 }

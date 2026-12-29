@@ -2,7 +2,7 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir, exigirUma, papelDoEmporio, pode, recusaDe, recusarFiscal } from "@/lib/emporio/papel";
+import { exigir, exigirUma, papelDoEmporio, pode, recusaDe, recusarFiscal, soOProprioTurno } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { resolverTurno } from "@/lib/emporio/turno";
@@ -2247,14 +2247,16 @@ export type CaixaRegistradoView = {
   establishment_id: string;
   number: number;
   nome: string;
-  saldo: number;
+  /** Nulo = o ator não pode ver (Q628, `caixasDoAtor`). */
+  saldo: number | null;
   turno_aberto: {
     id: string;
     aberto_por: { id: string; name: string };
     aberto_em: string;
     /** Q325: vendas concluídas do turno por forma, sem a troca. Não é o saldo da gaveta. */
     vendas: { forma: string; valor: number }[];
-    vendas_total: number;
+    /** Nulo = turno de outra pessoa para quem só vê o próprio (Q628). */
+    vendas_total: number | null;
   } | null;
 };
 
@@ -2351,12 +2353,23 @@ export async function viewsDosCaixas(db: TenantPrismaClient, lojaIds: string[]):
   });
 }
 
+/** Q628: os caixas como o ator vê; com `soOProprioTurno`, saldo e vendas só do turno que ele abriu. */
+export async function caixasDoAtor(db: TenantPrismaClient, ator: Ator, lojaIds: string[]): Promise<CaixaRegistradoView[]> {
+  const caixas = await viewsDosCaixas(db, lojaIds);
+  if (!soOProprioTurno(await papelDoEmporio(db, ator))) return caixas;
+  return caixas.map((c) => {
+    const t = c.turno_aberto;
+    if (t?.aberto_por.id === ator.id) return c;
+    return { ...c, saldo: null, turno_aberto: t ? { ...t, vendas: [], vendas_total: null } : null };
+  });
+}
+
 export type CaixaView = {
   drawers: {
     establishment_id: string;
     name: string;
-    /** A soma dos caixas da loja. */
-    balance: number;
+    /** A soma dos caixas da loja; nulo para quem só vê o próprio turno. */
+    balance: number | null;
     last_count: ConferenciaView | null;
     registers: CaixaRegistradoView[];
     /** "Com a gerência"; nulo para quem não é gestor da loja. */
@@ -2506,6 +2519,7 @@ export async function lerCaixaAction(
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
   const papel = await papelDoEmporio(db, ator);
+  const soProprio = soOProprioTurno(papel);
   const veContas = pode(papel, "gestor_da_loja") || pode(papel, "dinheiro");
   if (opts.bank_account_id && !veContas) return recusaDe("gestor_da_loja", "ver uma conta bancária");
   if (opts.bank_account_id && recorteEmpresa && !recorteEmpresa.contas.has(opts.bank_account_id)) {
@@ -2539,7 +2553,7 @@ export async function lerCaixaAction(
   for (const c of conferencias) {
     if (!ultimaConferencia.has(c.establishment_id)) ultimaConferencia.set(c.establishment_id, viewDaConferencia(c));
   }
-  const caixas = await viewsDosCaixas(db, lojas.map((l) => l.id));
+  const caixas = await caixasDoAtor(db, ator, lojas.map((l) => l.id));
   const gerenciadas = lojas.filter((l) => pode(papel, "gestor_da_loja", l.id)).map((l) => l.id);
   const saldoGerencia = new Map<string, number>();
   for (const id of gerenciadas) saldoGerencia.set(id, await saldoDaGerencia(db, id));
@@ -2615,14 +2629,23 @@ export async function lerCaixaAction(
   const gaveta = daGerencia.length > 0
     ? [{ establishment_id: { in: lojaIds } }, { manager_establishment_id: { in: daGerencia } }]
     : [{ establishment_id: { in: lojaIds } }];
-  const onde = opts.bank_account_id
-    ? { bank_account_id: opts.bank_account_id }
-    : {
-        OR:
-          veContas && !opts.establishment_id
-            ? [...gaveta, { bank_account_id: recorteEmpresa ? { in: [...recorteEmpresa.contas] } : { not: null } }]
-            : gaveta,
-      };
+  // Q628: os movimentos do turno aberto por ele; sem turno, a lista fica vazia.
+  const meusTurnos = soProprio
+    ? await db.cashSession.findMany({
+        where: { opened_by_user_id: ator.id, open_register_id: { not: null }, establishment_id: { in: lojaIds } },
+        select: { id: true },
+      })
+    : null;
+  const onde = meusTurnos
+    ? { cash_session_id: { in: meusTurnos.map((t) => t.id) } }
+    : opts.bank_account_id
+      ? { bank_account_id: opts.bank_account_id }
+      : {
+          OR:
+            veContas && !opts.establishment_id
+              ? [...gaveta, { bank_account_id: recorteEmpresa ? { in: [...recorteEmpresa.contas] } : { not: null } }]
+              : gaveta,
+        };
   const movimentosTotal = await db.cashMovement.count({ where: onde });
   const recorte = recortar(movimentosTotal, pg.data);
   const movs = await db.cashMovement.findMany({
@@ -2637,8 +2660,8 @@ export async function lerCaixaAction(
     drawers: lojas.map((l) => ({
       establishment_id: l.id,
       name: l.name,
-      balance: (saldoLoja.get(l.id) ?? 0) / 100,
-      last_count: ultimaConferencia.get(l.id) ?? null,
+      balance: soProprio ? null : (saldoLoja.get(l.id) ?? 0) / 100,
+      last_count: soProprio ? null : (ultimaConferencia.get(l.id) ?? null),
       registers: caixas.filter((c) => c.establishment_id === l.id),
       manager_balance: saldoGerencia.has(l.id) ? (saldoGerencia.get(l.id) as number) / 100 : null,
     })),
@@ -4770,13 +4793,22 @@ export async function conferirGavetaAction(
   }
   const contadoCent = centavos(input.counted);
   const justificativa = typeof input.justification === "string" && input.justification.trim() ? input.justification.trim() : null;
+  const soProprio = soOProprioTurno(await papelDoEmporio(db, ator));
+  const naoEMeu = () => new RecusaCaixa(fail("FORBIDDEN", "Você só confere a gaveta do caixa que abriu.", 403, "cash_register_id"));
 
   try {
     const id = await runSerializableTenantTransaction(db, async (tx) => {
+      // Antes de resolver o turno: caixa fechado também responde 403 (Q628).
+      if (soProprio && pedido && !(await tx.cashSession.findFirst({ where: { open_register_id: pedido, opened_by_user_id: ator.id }, select: { id: true } }))) {
+        throw naoEMeu();
+      }
       const turno = await resolverTurno(tx, ator, loja.data.id, pedido ?? undefined, "exige");
       if (!turno.ok) throw new RecusaCaixa(turno);
       if (!turno.turno) throw new Error("resolverTurno no modo exige devolveu turno nulo");
       const { id: sessaoId, cash_register_id: caixaId } = turno.turno;
+      if (soProprio && !(await tx.cashSession.findFirst({ where: { id: sessaoId, opened_by_user_id: ator.id }, select: { id: true } }))) {
+        throw naoEMeu();
+      }
       const esperadoCent = await saldoDoCaixa(tx as unknown as TenantPrismaClient, caixaId);
       const caixa = await tx.cashRegister.findFirst({ where: { id: caixaId }, select: { number: true } });
       const conferencia = await contarCaixa(tx, ator, {
@@ -4819,7 +4851,10 @@ export async function listarConferenciasAction(
   if (opts.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
-  const where = opts.establishment_id ? { establishment_id: opts.establishment_id } : filtroDeLojas(visiveis);
+  const where = {
+    ...(opts.establishment_id ? { establishment_id: opts.establishment_id } : filtroDeLojas(visiveis)),
+    ...(soOProprioTurno(await papelDoEmporio(db, ator)) ? { cash_session: { opened_by_user_id: ator.id } } : {}),
+  };
   const total = await db.cashCount.count({ where });
   const { page, skip, take } = recortar(total, pg.data);
   const o = pg.data.order;
