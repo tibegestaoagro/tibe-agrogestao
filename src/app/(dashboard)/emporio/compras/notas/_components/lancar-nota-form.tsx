@@ -12,6 +12,7 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { SeletorDeCentro } from "@/components/emporio/seletor-de-centro";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { apiGet, apiPost } from "@/lib/client-api";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
@@ -37,7 +38,6 @@ import {
   type LinhaDoItem,
 } from "./nota-lancamento";
 import { ProdutoRapidoForm } from "./produto-rapido-form";
-import { SeletorDeProduto } from "./seletor-de-produto";
 
 /**
  * Lançar a nota pendente (Onda B2, §5.4): a loja, o destino de cada item, a ligação ao produto ou à folha,
@@ -157,6 +157,8 @@ export function LancarNotaForm({
     contador.current += 1;
     return contador.current;
   };
+
+  const opcoesDeProduto = useMemo(() => produtos.map((p) => ({ id: p.id, rotulo: p.name })), [produtos]);
 
   // O dia da emissão em Brasília: uma nota emitida depois das 21h cai no dia seguinte em UTC.
   const dataDaNota = diaIsoEmBrasilia(new Date(nota.issued_at));
@@ -654,13 +656,23 @@ export function LancarNotaForm({
                         <>
                           <Field label="Produto" required id={err.idDe(campoProduto)} error={err.erros[campoProduto]}>
                             {({ id, ...aria }) => (
-                              <SeletorDeProduto
-                                item={i.item_number}
-                                produtos={produtos}
-                                value={l.produto}
+                              <EscolhaComBusca
                                 id={id}
                                 ariaProps={aria}
+                                opcoes={opcoesDeProduto}
+                                value={l.produto}
                                 onChange={(v) => mudarLinha(i.item_number, { produto: v, apresentacao: BASE })}
+                                textos={{
+                                  vazio: "Escolha o produto",
+                                  busca: "Pesquisar produto pelo nome",
+                                  dica: "Nome do produto",
+                                  lista: "Produtos",
+                                  semResultado: "Nenhum produto com esse nome.",
+                                }}
+                                botaoProps={{
+                                  "data-produto-do-item": i.item_number,
+                                  "aria-label": `Produto do item ${i.item_number}: ${produto?.name ?? "não escolhido"}`,
+                                }}
                               />
                             )}
                           </Field>
