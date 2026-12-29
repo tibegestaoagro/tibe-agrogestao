@@ -244,7 +244,8 @@ export default async function EstoquePage({
                 <h2 className="text-lg font-semibold text-texto">{lojaAtual.name}</h2>
                 {fatiaLinhas.total === 0 ? (
                   <EmptyState titulo="Sem estoque lançado nesta loja">
-                    Registre uma compra, ou lance o estoque inicial na tela do produto.
+                    Registre uma compra, ou lance o estoque inicial na tela do produto. Se a loja não aparecer na tela
+                    dele, inclua a loja em Lojas deste produto.
                   </EmptyState>
                 ) : (
                   <Table>

@@ -46,9 +46,11 @@ export async function gravarLojasDoProduto(
   const c = tx as ClientLojas;
   await c.emporioProductStore.deleteMany({ where: { emporio_product_id: emporioProductId } });
   if (storeIds === null) return;
+  // Duas gravações juntas: o conflito vira falha de serialização, que a transação repete, e não P2002.
   await c.emporioProductStore.createMany({
     data: [...new Set(storeIds)].map((establishment_id) =>
       scoped({ emporio_product_id: emporioProductId, establishment_id }),
     ),
+    skipDuplicates: true,
   });
 }

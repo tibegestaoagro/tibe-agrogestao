@@ -257,7 +257,7 @@ export function tamanhosFechados(p: Pick<ProdutoRow, "presentations">): TamanhoF
 /**
  * Monta as linhas de saldo de cada loja para os produtos pedidos (todos menos as
  * máquinas usadas, se não houver filtro). Produto arquivado só aparece com saldo diferente de zero, ou
- * quando foi pedido pelo id. Loja fora das lojas do produto só vem com saldo diferente de zero (Q640, Q641);
+ * quando foi pedido pelo id. Loja fora das lojas do produto só vem com total, avulso ou lacrado (Q640, Q641);
  * `todosOsPares` é para quem precisa da linha mesmo zerada (`saldoAtual` e o resultado do estoque).
  */
 export async function montarLinhasDeEstoque(
@@ -334,9 +334,6 @@ export async function montarLinhasDeEstoque(
         custosDaEmpresa?.get(chaveLojaProduto(loja.id, p.product_id)) ?? custoMedio(dosMovs);
       if (p.archived_at && custo.saldo === 0 && !opts.emporio_product_id) continue;
       const foraDasLojas = !valeNaLoja(restritos, p.id, loja.id);
-      // O saldo físico da loja decide, também no modo de custo por empresa.
-      if (foraDasLojas && custo.saldo === 0 && !opts.todosOsPares) continue;
-
       const porEstado = saldosPorEstado(dosMovs, tamanhosDe(p));
       const tamanhos = new Map(tamanhosFechados(p).map((t) => [t.chave, t]));
       let solto = 0;
@@ -373,6 +370,9 @@ export async function montarLinhasDeEstoque(
         });
       }
       lacrado.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+      // Q641: o saldo físico da loja decide, e lacrado e avulso que se anulam ainda são estoque.
+      const zerado = custo.saldo === 0 && arred3(solto) === 0 && lacrado.every((s) => s.base_qty === 0);
+      if (foraDasLojas && zerado && !opts.todosOsPares) continue;
 
       const limite = limitePorPar.get(k);
       const min = decToNum(limite?.min_qty);

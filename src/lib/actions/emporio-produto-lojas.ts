@@ -7,7 +7,8 @@ import {
   validarLojasPedidas,
   type Ator,
 } from "@/lib/actions/emporio-catalogo";
-import { montarLinhasDeEstoque } from "@/lib/actions/emporio-estoque";
+import { lerMovimentos } from "@/lib/actions/emporio-estoque";
+import { custoMedio } from "@/lib/emporio/custo-medio";
 import { gravarLojasDoProduto, lerLojasDosProdutos } from "@/lib/emporio/lojas-do-produto";
 import { recusaSeMaquina, type ActionFail } from "@/lib/emporio/maquina";
 import { exigirUma } from "@/lib/emporio/papel";
@@ -63,7 +64,7 @@ export async function definirLojasDosProdutosAction(
 
   const produtos = await db.emporioProduct.findMany({
     where: { id: { in: ids } },
-    select: { id: true, product: { select: { name: true } } },
+    select: { id: true, product_id: true, base_unit: true, product: { select: { name: true } } },
   });
   if (produtos.length !== ids.length) return fail("NOT_FOUND", "Produto não encontrado.", 404, "product_ids");
   const ehMaquina = await recusaSeMaquina(
@@ -84,7 +85,7 @@ export async function definirLojasDosProdutosAction(
     select: { id: true, name: true, allow_negative_stock: true, archived_at: true },
     orderBy: { name: "asc" },
   });
-  const ativas = lojas.filter((l) => !l.archived_at);
+  const ativas = lojas.filter((l) => !l.archived_at).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   const nomes = (marcadas: Set<string> | null): string =>
     marcadas === null
       ? "Todas as lojas"
@@ -92,10 +93,6 @@ export async function definirLojasDosProdutosAction(
           .filter((l) => marcadas.has(l.id))
           .map((l) => l.name)
           .join(", ");
-
-  // D5: o saldo de todos os pares é lido uma vez, antes de gravar.
-  const linhas = await montarLinhasDeEstoque(delegates(db), ativas, ids.length === 1 ? { emporio_product_id: ids[0] } : {});
-  const saldos = new Map(linhas.map((l) => [`${l.establishment_id}|${l.emporio_product_id}`, l]));
 
   // Quem já está com a lista pedida não abre transação; a conferência de dentro dela é a que vale.
   const atuais = await lerLojasDosProdutos(db, ids);
@@ -108,18 +105,22 @@ export async function definirLojasDosProdutosAction(
       const antes = (await lerLojasDosProdutos(tx, [produto.id])).get(produto.id) ?? null;
       if (mesmaLista(antes, pedido)) return { mudou: false, bloqueios: [] as LojaRecusada[] };
 
+      // Q642: o saldo das lojas que saem é lido aqui dentro, para ver o que entrou durante o lote.
+      const saem =
+        pedido === null ? [] : ativas.filter((l) => (antes === null || antes.has(l.id)) && !pedido.has(l.id));
+      const movs = await lerMovimentos(delegates(tx), saem.map((l) => l.id), [produto.product_id]);
       const bloqueios: LojaRecusada[] = [];
-      for (const loja of ativas) {
-        const sai = (antes === null || antes.has(loja.id)) && pedido !== null && !pedido.has(loja.id);
-        const linha = sai ? saldos.get(`${loja.id}|${produto.id}`) : undefined;
-        if (!linha || linha.total_qty === 0) continue;
+      for (const loja of saem) {
+        // O mesmo `total_qty` da linha de estoque: o saldo físico da loja, nos dois modos de custo.
+        const saldo = custoMedio(movs.filter((m) => m.establishment_id === loja.id)).saldo;
+        if (saldo === 0) continue;
         bloqueios.push({
           emporio_product_id: produto.id,
           product_name: nome,
           establishment_id: loja.id,
           establishment_name: loja.name,
-          balance: linha.total_qty,
-          base_unit: linha.base_unit,
+          balance: saldo,
+          base_unit: produto.base_unit,
         });
       }
       if (bloqueios.length > 0) return { mudou: false, bloqueios };

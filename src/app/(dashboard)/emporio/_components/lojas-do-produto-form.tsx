@@ -79,9 +79,14 @@ export function LojasDoProdutoForm({
         if (changed.length > 0) router.refresh();
         return;
       }
-      const r = refused[0];
+      // Uma frase por loja que bloqueia, uma por linha.
       err.reprovar({
-        store_ids: `A loja ${r.establishment_name} ainda tem ${quantidade(r)} de ${r.product_name}. Transfira ou ajuste o estoque antes de tirar a loja.`,
+        store_ids: refused
+          .map(
+            (r) =>
+              `A loja ${r.establishment_name} ainda tem ${quantidade(r)} de ${r.product_name}. Transfira ou ajuste o estoque antes de tirar a loja.`,
+          )
+          .join("\n"),
       });
       return;
     }
@@ -130,7 +135,13 @@ export function LojasDoProdutoForm({
           </ul>
         </div>
       )}
-      <Field label="Lojas deste produto" hint={DICA_LOJAS} id={err.idDe("store_ids")} error={err.erros.store_ids}>
+      <Field
+        label="Lojas deste produto"
+        hint={DICA_LOJAS}
+        id={err.idDe("store_ids")}
+        error={err.erros.store_ids}
+        className="[&>p]:whitespace-pre-line"
+      >
         {({ id, ...aria }) => (
           <LojasDoProdutoCampo
             id={id}
