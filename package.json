@@ -311,6 +311,7 @@
     "test:m284": "tsx scripts/m284-emporio-administrativo.test.ts",
     "test:m285": "tsx scripts/m285-emporio-administrativo-caixa.test.ts",
     "test:m286": "tsx scripts/m286-emporio-aviso-de-conta-lancada.test.ts",
+    "test:m287": "tsx scripts/m287-emporio-produto-por-loja.test.ts",
     "wa": "tsx scripts/whatsapp-e2e.ts",
     "fiscal:matriz": "tsx scripts/fiscal-matriz-http.ts",
     "administrativo:matriz": "tsx scripts/fiscal-matriz-http.ts --papel=administrativo",
