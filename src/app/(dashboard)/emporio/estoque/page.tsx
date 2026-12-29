@@ -273,6 +273,11 @@ export default async function EstoquePage({
                                   repor
                                 </Badge>
                               )}
+                              {l.outside_product_stores && (
+                                <Badge variant="amber" className="ml-2">
+                                  Fora das lojas do produto
+                                </Badge>
+                              )}
                             </TableCell>
                             <TableCell>
                               {numeroBr(l.total_qty)} {sufixo}

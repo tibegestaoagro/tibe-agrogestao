@@ -6,6 +6,8 @@ import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import {
   lerProdutoEmporioAction,
+  listarEstabelecimentosAction,
+  podeMudarLojasDoProduto,
   EMPORIO_SPECIES,
   EMPORIO_SPECIES_LABELS,
 } from "@/lib/actions/emporio-catalogo";
@@ -13,6 +15,7 @@ import { saldoDoProdutoAction } from "@/lib/actions/emporio-estoque";
 import { lerComposicaoAction, listarProducoesAction } from "@/lib/actions/emporio-producao";
 import { reaisBr } from "@/lib/numero-br";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   Table,
@@ -27,6 +30,7 @@ import { Paginacao, paginaDaUrl } from "../../_components/paginacao";
 import { ArquivarBotao } from "../../_components/arquivar-botao";
 import { NomeProdutoForm } from "../../_components/nome-produto-form";
 import { DadosComerciaisForm } from "../../_components/dados-comerciais-form";
+import { LojasDoProdutoForm } from "../../_components/lojas-do-produto-form";
 import { ApresentacaoForm } from "../../_components/apresentacao-form";
 import { PrecoForm, AplicarSugeridoBotao } from "../../_components/preco-form";
 import { ImplantarForm, ContagemForm, PerdaForm, LimitesForm } from "../../_components/estoque-forms";
@@ -84,6 +88,17 @@ export default async function ProdutoEmporioPage({
   const especiesLista = EMPORIO_SPECIES.map((e) => ({ id: e.id, label: e.label }));
   const ativas = p.presentations.filter((a) => !a.archived_at);
   const nomeApresentacao = new Map(p.presentations.map((a) => [a.id, a.name]));
+
+  // Q647: quem pode mudar enxerga todas as lojas, então a lista dele é a da conta.
+  const podeMudarLojas = await podeMudarLojasDoProduto(db, user);
+  const lojasRes = podeMudarLojas ? await listarEstabelecimentosAction(db, user) : null;
+  const lojasDaConta = lojasRes?.ok ? lojasRes.data.map((l) => ({ id: l.id, name: l.name })) : [];
+  // Q641: por que um produto restrito fica sem loja para mostrar (nulo: vale em todas).
+  const motivoSemLoja = p.all_stores
+    ? null
+    : p.stores.length === 0
+      ? "As lojas marcadas estão arquivadas. Este produto não aparece em nenhuma loja."
+      : "Este produto não é das lojas que você acessa.";
 
   // Estoque por loja: as actions somam as movimentações (o saldo não é gravado).
   const estoqueRes = await saldoDoProdutoAction(db, user, id);
@@ -200,6 +215,30 @@ export default async function ProdutoEmporioPage({
             rotulo="Espécie"
             valor={p.species.length === 0 ? "-" : p.species.map((e) => EMPORIO_SPECIES_LABELS[e] ?? e).join(", ")}
           />
+          <div>
+            <dt className="text-texto-secundario">Lojas deste produto</dt>
+            <dd className="flex flex-wrap items-center gap-2 font-medium text-texto">
+              <span>
+                {p.all_stores ? "Todas as lojas" : p.stores.map((l) => l.name).join(", ") || "Nenhuma"}
+              </span>
+              {podeMudarLojas && (lojasDaConta.length > 0 || !p.all_stores) && (
+                <LojasDoProdutoForm
+                  produtoIds={[p.id]}
+                  nomeDoProduto={p.name}
+                  inicial={p.all_stores ? null : p.stores.map((l) => l.id)}
+                  lojas={lojasDaConta}
+                  trigger={
+                    <Button variant="outline" size="sm" aria-label="Editar lojas deste produto">
+                      Editar
+                    </Button>
+                  }
+                />
+              )}
+            </dd>
+            {podeEscrever && !podeMudarLojas && (
+              <dd className="text-xs text-texto-secundario">Só quem enxerga todas as lojas muda as lojas de um produto.</dd>
+            )}
+          </div>
           {conteudo && (
             <Item rotulo="Conteúdo" valor={`${textoConteudo(conteudo.qty, conteudo.unit)} por ${(UNIDADE_BASE_ROTULO[p.base_unit] ?? p.base_unit).toLowerCase()}`} />
           )}
@@ -341,16 +380,20 @@ export default async function ProdutoEmporioPage({
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-texto">Estoque por loja</h2>
         {lojasEstoque.length === 0 ? (
-          <EmptyState
-            titulo="Nenhuma loja cadastrada"
-            acao={
-              <Link href="/emporio/estabelecimentos" className="text-sm font-medium text-texto-marca hover:underline">
-                Ir para Lojas
-              </Link>
-            }
-          >
-            Cadastre uma loja para controlar o estoque deste produto.
-          </EmptyState>
+          motivoSemLoja ? (
+            <EmptyState titulo={motivoSemLoja} />
+          ) : (
+            <EmptyState
+              titulo="Nenhuma loja cadastrada"
+              acao={
+                <Link href="/emporio/estabelecimentos" className="text-sm font-medium text-texto-marca hover:underline">
+                  Ir para Lojas
+                </Link>
+              }
+            >
+              Cadastre uma loja para controlar o estoque deste produto.
+            </EmptyState>
+          )
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
             {lojasEstoque.map((l) => {
@@ -371,6 +414,11 @@ export default async function ProdutoEmporioPage({
                       {l.needs_restock && (
                         <Badge variant="amber" className="ml-2">
                           repor
+                        </Badge>
+                      )}
+                      {l.outside_product_stores && (
+                        <Badge variant="amber" className="ml-2">
+                          Fora das lojas do produto
                         </Badge>
                       )}
                     </h3>
@@ -426,6 +474,11 @@ export default async function ProdutoEmporioPage({
               );
             })}
           </div>
+        )}
+        {!p.all_stores && lojasEstoque.length > 0 && (
+          <p className="text-sm text-texto-secundario">
+            Para lançar estoque em outra loja, inclua a loja em Lojas deste produto.
+          </p>
         )}
       </section>
 
@@ -488,20 +541,24 @@ export default async function ProdutoEmporioPage({
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-texto">Preço por loja</h2>
         {p.prices.length === 0 ? (
-          <EmptyState
-            titulo={ativas.length === 0 ? "Sem apresentação ativa" : "Nenhuma loja cadastrada"}
-            acao={
-              ativas.length === 0 ? undefined : (
-                <Link href="/emporio/estabelecimentos" className="text-sm font-medium text-texto-marca hover:underline">
-                  Ir para Lojas
-                </Link>
-              )
-            }
-          >
-            {ativas.length === 0
-              ? "Cadastre uma apresentação para poder formar preço."
-              : "Cadastre uma loja para formar o preço deste produto."}
-          </EmptyState>
+          ativas.length > 0 && motivoSemLoja ? (
+            <EmptyState titulo={motivoSemLoja} />
+          ) : (
+            <EmptyState
+              titulo={ativas.length === 0 ? "Sem apresentação ativa" : "Nenhuma loja cadastrada"}
+              acao={
+                ativas.length === 0 ? undefined : (
+                  <Link href="/emporio/estabelecimentos" className="text-sm font-medium text-texto-marca hover:underline">
+                    Ir para Lojas
+                  </Link>
+                )
+              }
+            >
+              {ativas.length === 0
+                ? "Cadastre uma apresentação para poder formar preço."
+                : "Cadastre uma loja para formar o preço deste produto."}
+            </EmptyState>
+          )
         ) : (
           <Table>
             <TableHeader>
