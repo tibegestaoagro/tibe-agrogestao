@@ -647,6 +647,7 @@ model Tenant {
   emporio_supplier_item_links           EmporioSupplierItemLink[]
   emporio_purchase_items                EmporioPurchaseItem[]
   stock_limits                          StockLimit[]
+  emporio_product_stores                EmporioProductStore[]
   stock_transfers                       StockTransfer[]
   stock_transfer_items                  StockTransferItem[]
   compositions                          Composition[]
@@ -920,6 +921,7 @@ model Establishment {
   prices                    PresentationPrice[]
   purchases                 EmporioPurchase[]
   stock_limits              StockLimit[]
+  product_stores            EmporioProductStore[]
   shopping_items            ShoppingItem[]
   transfers_out             StockTransfer[]                     @relation("TransferOrigin")
   transfers_in              StockTransfer[]                     @relation("TransferDestination")
@@ -1024,6 +1026,7 @@ model EmporioProduct {
   presentations          ProductPresentation[]
   purchase_items         EmporioPurchaseItem[]
   stock_limits           StockLimit[]
+  stores                 EmporioProductStore[]
   transfer_items         StockTransferItem[]
   composition            Composition?
   used_in                CompositionItem[]
@@ -1038,6 +1041,23 @@ model EmporioProduct {
 
   @@unique([tenant_id, internal_code])
   @@index([tenant_id])
+}
+
+/// Q638: sem linha, o produto vale em todas as lojas; com linhas, só nelas.
+model EmporioProductStore {
+  id                 String   @id @default(cuid())
+  tenant_id          String
+  emporio_product_id String
+  establishment_id   String
+  created_at         DateTime @default(now())
+
+  tenant          Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  emporio_product EmporioProduct @relation(fields: [emporio_product_id], references: [id], onDelete: Cascade)
+  establishment   Establishment  @relation(fields: [establishment_id], references: [id], onDelete: Cascade)
+
+  @@unique([emporio_product_id, establishment_id])
+  @@index([tenant_id])
+  @@index([establishment_id])
 }
 
 /// Módulo 39, §7: forma de venda ("Saca 10 kg", "Quilo"). `base_qty` é quanto
