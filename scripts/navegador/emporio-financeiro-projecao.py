@@ -28,6 +28,7 @@
 # sessao: financeiro pro-casa@teste.local
 # sessao: gestor pro-gestor@teste.local
 
+import calendar
 import datetime
 import subprocess
 
@@ -180,8 +181,10 @@ passo("2. O Financeiro cria a despesa por faturamento (3 para 1), troca para are
 entrar("financeiro")
 ir("/emporio/despesas")
 confere("a tela Despesas abre com Nova despesa fixa", esperar(lambda: tem("Nova despesa fixa"), 60), texto_principal(400))
+# Vence no mes corrente e nunca antes de hoje: daqui a 16 dias, ou no ultimo dia do mes. O dia 28 fixo nascia vencido
+# em 29, 30 e 31, e a conta ia (certo) para os atrasados.
 vencimento = HOJE + datetime.timedelta(days=16)
-dia_do_aluguel = vencimento.day if vencimento.month == HOJE.month else 28
+dia_do_aluguel = vencimento.day if vencimento.month == HOJE.month else calendar.monthrange(HOJE.year, HOJE.month)[1]
 abre = abrir_painel_com(lambda: clicar("Nova despesa fixa"))
 confere("o painel Nova despesa fixa abre", abre)
 confere("preenche o nome", preencher("Nome", ALUGUEL) not in ("SEM ROTULO", "SEM CAMPO"))
@@ -228,6 +231,9 @@ confere("ainda so o mes corrente gerado", (m or {}).get("generated_until") == me
 
 # --- 3 ---------------------------------------------------------------------------------
 passo("3. A Projecao na Pro Loja 1: o fiado, a conta, o cartao, e em 60 dias o cheque")
+dia_aluguel = datetime.date(HOJE.year, HOJE.month, dia_do_aluguel).isoformat()
+parte_aluguel = parte(modelo(ALUGUEL), LOJA1)
+aluguel_na_semana_2 = parte_aluguel if 7 <= dia_do_aluguel - HOJE.day <= 13 else 0
 fluxo30 = dados("/api/v1/emporio/finance/projection?establishment_id=" + loja1_id + "&days=30") or {}
 semanas = fluxo30.get("weeks") or []
 confere("a API devolve 5 semanas em 30 dias", len(semanas) == 5, len(semanas))
@@ -236,7 +242,7 @@ if len(semanas) == 5:
     # das semanas e do saldo. O roteiro conferia o fiado de R$ 80,00 na semana 1 e estava velho desde entao.
     confere("semana 1: o fiado vencido de R$ 80,00 nao entra na semana (vai para os atrasados)", semanas[0]["receivables"]["fiado"] == 0, semanas[0])
     confere("os atrasados da projecao: 1 conta, R$ 80,00 a receber e nada a pagar", (fluxo30.get("overdue") or {}).get("receivables") == 80 and (fluxo30.get("overdue") or {}).get("payables") == 0 and (fluxo30.get("overdue") or {}).get("count") == 1, fluxo30.get("overdue"))
-    confere("semana 2: a conta de R$ 200,00", abs(semanas[1]["payables"]["entries"] - 200) < 0.005, semanas[1])
+    confere("semana 2: a conta de R$ 200,00 (mais a parte do aluguel, se vence nela)", abs(semanas[1]["payables"]["entries"] - 200 - aluguel_na_semana_2) < 0.005, semanas[1])
     confere("semana 2: o cartao liquido de R$ 98,00", abs(semanas[1]["receivables"]["cards"] - 98) < 0.005, semanas[1])
     confere("semana 3: o fiado de R$ 60,00 que vence em 20 dias", abs(semanas[2]["receivables"]["fiado"] - 60) < 0.005, semanas[2])
     confere("em 30 dias nao entra cheque", all(s["receivables"]["checks"] == 0 for s in semanas), [s["receivables"]["checks"] for s in semanas])
@@ -271,11 +277,9 @@ d30 = {d["date"]: d for d in f30.get("days", [])}
 dia_conta = (HOJE + datetime.timedelta(days=8)).isoformat()
 dia_cartao = (HOJE + datetime.timedelta(days=10)).isoformat()
 dia_fiado = (HOJE + datetime.timedelta(days=20)).isoformat()
-dia_aluguel = datetime.date(HOJE.year, HOJE.month, dia_do_aluguel).isoformat()
-parte_aluguel = parte(modelo(ALUGUEL), LOJA1) if dia_aluguel >= HOJE.isoformat() else 0
 confere("a API do fluxo da Pro Empresa tem 30 dias", len(f30.get("days", [])) == 30, len(f30.get("days", [])))
 confere("o saldo inicial do fluxo e o de ontem: os R$ 320,00 dos Pix do mes anterior (os R$ 5.000,00 da Pro Banco entram hoje)", f30.get("opening_balance") == 320, f30.get("opening_balance"))
-# No fim do mes o aluguel do roteiro vence no dia 28: rodando nesse dia, a parte dele sai hoje.
+# No fim do mes o aluguel do roteiro vence no ultimo dia: rodando nele, a parte sai hoje.
 fecho_de_hoje = round(5320 - (parte_aluguel if dia_aluguel == HOJE.isoformat() else 0), 2)
 confere("hoje entram os R$ 5.000,00 da implantacao da conta e o saldo de hoje fecha em R$ 5.320,00 (menos o aluguel, se vence hoje)", d30.get(HOJE.isoformat(), {}).get("inflow") == 5000 and d30.get(HOJE.isoformat(), {}).get("closing_balance") == fecho_de_hoje, d30.get(HOJE.isoformat()))
 confere("a conta de R$ 200,00 sai em hoje+8 (mais a parte do aluguel, se vence nesse dia)", d30.get(dia_conta, {}).get("outflow") == round(200 + (parte_aluguel if dia_aluguel == dia_conta else 0), 2), d30.get(dia_conta))
