@@ -11,6 +11,8 @@ exigirBancoLocal();
  * 1: modelo e isolamento. 2: recusas. 3: tirar loja com saldo. 4: produto e lista.
  * 5: estoque. 6: venda e etiquetas. 7: quem altera e o histórico. 8: loja nova e arquivada.
  * 9: o resultado do estoque e os produtos sem vendas não mudam.
+ * 10: lotes simultâneos, estoque no meio do lote, lacrado que anula o avulso, escrita fora da lista,
+ *     limite que volta e produto criado pela nota.
  */
 
 import { isDeepStrictEqual } from "node:util";
@@ -691,6 +693,198 @@ async function main() {
       } finally {
         if (configAntes) await escopo(configAntes.cost_scope);
         else await P.emporioSettings.deleteMany({ where: { tenant_id: A.tenantId } });
+      }
+    });
+
+    // ============================================================ 10
+    const hojeSP = () => data(new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date()));
+    const linhaDoPar = async (loja: string, id: string) => {
+      const r = await estoqueDaLoja(loja);
+      if (r.status !== 200) throw new Error(`stock: ${JSON.stringify(r)}`);
+      return r.data.find((l: Dado) => l.emporio_product_id === id) as Dado | undefined;
+    };
+    const semLinhaDeLoja = async (id: string) => (await linhasDe(id)).length === 0;
+
+    await rodar("10a. dois lotes ao mesmo tempo sobre os mesmos produtos", async () => {
+      const ids: string[] = [];
+      for (let i = 1; i <= 30; i += 1) ids.push((await novoProduto(`Simultaneo ${String(i).padStart(2, "0")}`)).e);
+      // As duas listas têm a L1 em comum: é o par que as duas tentam gravar.
+      const um = conjunto([L1, L2]);
+      const outro = conjunto([L1, L3]);
+      await cookieDe(owner);
+      const RODADAS = 10;
+      const recusadas: string[] = [];
+      const misturadas: string[] = [];
+      for (let rodada = 1; rodada <= RODADAS; rodada += 1) {
+        await P.emporioProductStore.deleteMany({ where: { emporio_product_id: { in: ids } } });
+        const respostas = await Promise.all([definir(owner, ids, um), definir(owner, ids, outro)]);
+        for (const r of respostas) {
+          if (r.status !== 200 || r.data?.refused?.length !== 0) recusadas.push(`rodada ${rodada}: ${r.status} ${r.error?.message ?? ""}`);
+        }
+        const fim = await Promise.all(ids.map(linhasDe));
+        const ruins = fim.filter((l) => !igual(l, um) && !igual(l, outro));
+        if (ruins.length > 0) misturadas.push(`rodada ${rodada}: ${ruins.length} produtos, ex. ${ruins[0].length} linhas`);
+      }
+      check(`em ${RODADAS} rodadas, as duas respostas são 200 sem recusado`, recusadas.length === 0, recusadas);
+      check("em todas as rodadas cada produto termina com uma das duas listas, inteira", misturadas.length === 0, misturadas);
+    });
+
+    await rodar("10b. estoque que entra com o lote em andamento (Q642)", async () => {
+      const antes = await novoProduto("Corrida 1");
+      const entra = await novoProduto("Corrida 2");
+      const depois = await novoProduto("Corrida 3");
+      const Lote = (await import("@/lib/actions/emporio-produto-lojas")) as Dado;
+      let transacoes = 0;
+      let lancamento: Resposta | undefined;
+      // O lote grava em ordem de nome: antes da 2ª transação, a mercadoria entra no 2º produto.
+      const comEntrada = new Proxy(db as Dado, {
+        get(alvo, chave) {
+          if (chave !== "$transaction") return alvo[chave];
+          return async (...args: unknown[]) => {
+            transacoes += 1;
+            if (transacoes === 2) lancamento = await inicial(L2, entra.e, 3);
+            return alvo.$transaction(...args);
+          };
+        },
+      });
+      const r = await Lote.definirLojasDosProdutosAction(comEntrada, owner, { product_ids: [antes.e, entra.e, depois.e], store_ids: [L1] });
+      check("o estoque de 3 entrou na L2 no meio do lote", transacoes >= 2 && lancamento?.status === 201, [transacoes, lancamento]);
+      const x = r.ok ? r.data.refused[0] : undefined;
+      check(
+        "o produto que recebeu estoque sai em refused, com a L2 e o saldo 3",
+        r.ok && r.data.refused.length === 1 && x.emporio_product_id === entra.e && x.establishment_id === L2 && x.balance === 3,
+        r,
+      );
+      check("e continua com a loja (segue em todas)", await semLinhaDeLoja(entra.e), await linhasDe(entra.e));
+      check("os outros dois são gravados", r.ok && igual(conjunto(r.data.changed), conjunto([antes.e, depois.e])), r);
+      check("e ficam só na L1", igual(await linhasDe(antes.e), [L1]) && igual(await linhasDe(depois.e), [L1]));
+    });
+
+    await rodar("10c. lacrado e avulso que se anulam, fora das lojas (Q641)", async () => {
+      const comCaixa = async (nome: string) => {
+        const prod = await novoProduto(nome);
+        const ap = await Cat.criarApresentacaoAction(db, owner, prod.e, { name: "Caixa 25", base_qty: 25, is_sealed_package: true });
+        if (!ap.ok) throw new Error(`caixa de ${nome}: ${JSON.stringify(ap)}`);
+        const si = await chamar(owner, "stock/implantation", "POST", "stock/implantation", {
+          establishment_id: L2, emporio_product_id: prod.e, sealed: [{ presentation_id: ap.data.id, packages: 1 }], loose_qty: 0, unit_cost: 10,
+        });
+        if (si.status !== 201) throw new Error(`implantação de ${nome}: ${JSON.stringify(si)}`);
+        return { ...prod, caixa: ap.data.id as string };
+      };
+      const perder = async (corpo: Dado) => {
+        const r = await chamar(owner, "stock/loss", "POST", "stock/loss", { establishment_id: L2, reason: "avaria", ...corpo });
+        if (r.status !== 201) throw new Error(`perda: ${JSON.stringify(r)}`);
+      };
+      const X = await comCaixa("Anula");
+      await perder({ emporio_product_id: X.e, package_state: "avulso", quantity: 25 });
+      const Z = await comCaixa("Zerado de fato");
+      await perder({ emporio_product_id: Z.e, package_state: "lacrado", presentation_id: Z.caixa, quantity: 1 });
+      await restringir(X.e, [L1]);
+      await restringir(Z.e, [L1]);
+
+      const linha = await linhaDoPar(L2, X.e);
+      check("total zero com 1 caixa lacrada e avulso -25: a linha continua na L2", linha !== undefined, linha);
+      check(
+        "com total 0, avulso -25 e 1 caixa",
+        linha?.total_qty === 0 && linha.loose_qty === -25 && linha.sealed?.length === 1 && linha.sealed[0].packages === 1,
+        linha,
+      );
+      check("e marcada como fora das lojas do produto", linha?.outside_product_stores === true && linha.needs_restock === false, linha);
+      const naFicha = ((await estoqueDoProduto(X.e)).data?.stores ?? []).find((l: Dado) => l.establishment_id === L2);
+      check("a ficha do produto também a traz, marcada", naFicha?.outside_product_stores === true, naFicha);
+      check("controle: total, avulso e lacrado zerados somem da L2", (await linhaDoPar(L2, Z.e)) === undefined, await linhaDoPar(L2, Z.e));
+    });
+
+    await rodar("10d. loja fora da lista aceita compra, transferência e produção (Q640)", async () => {
+      const X = await novoProduto("Escrita fora");
+      const insumo = await novoProduto("Escrita fora insumo");
+      await restringir(X.e, [L1]);
+      await restringir(insumo.e, [L1]);
+      const marcado = async (nome: string, loja: string, saldo: number) => {
+        const l = await linhaDoPar(loja, X.e);
+        check(nome, l?.total_qty === saldo && l.outside_product_stores === true, l);
+      };
+
+      const compra = await chamar(owner, "purchases", "POST", "purchases", {
+        operation_key: chaveDeTeste("m287-cp"), establishment_id: L2, supplier_id: A.fornecedorId, purchased_at: hojeSP().toISOString(), received: true,
+        items: [{ emporio_product_id: X.e, presentation_id: X.p, quantity: 5, item_total: 50 }],
+        payment: { kind: "a_prazo", due_date: "2027-03-10" },
+      });
+      check("compra recebida na L2 é aceita", compra.status === 201, compra);
+      await marcado("e o saldo 5 aparece na L2, marcado", L2, 5);
+
+      const envio = await chamar(owner, "transfers", "POST", "transfers", {
+        operation_key: chaveDeTeste("m287-tr"), origin_establishment_id: L2, destination_establishment_id: L3,
+        items: [{ emporio_product_id: X.e, quantity: 2 }],
+      });
+      check("transferência da L2 para a L3 é enviada", envio.status === 201, envio);
+      const receb = await chamar(
+        owner, "transfers/[id]/receive", "POST", `transfers/${envio.data?.id}/receive`,
+        { items: (envio.data?.items ?? []).map((i: Dado) => ({ item_id: i.id, received_qty: Number(i.sent_qty) })) },
+        envio.data?.id,
+      );
+      check("e recebida na L3", receb.status === 200, receb);
+      await marcado("saldo 2 na L3, marcado", L3, 2);
+      await marcado("e sobram 3 na L2, marcado", L2, 3);
+
+      const comp = await chamar(
+        owner, "products/[id]/composition", "PUT", `products/${X.e}/composition`,
+        { reference_qty: 1, items: [{ component_emporio_product_id: insumo.e, quantity: 1 }] },
+        X.e,
+      );
+      check("composição definida", comp.status === 200, comp);
+      const si = await inicial(L3, insumo.e, 10);
+      check("insumo lançado na L3, fora da lista dele", si.status === 201, si);
+      const prod = await chamar(owner, "production", "POST", "production", {
+        operation_key: chaveDeTeste("m287-pr"), establishment_id: L3, emporio_product_id: X.e, produced_qty: 4,
+      });
+      check("produção na L3 é aceita", prod.status === 201, prod);
+      await marcado("a L3 passa a 6, marcado", L3, 6);
+      check("e a lista do produto continua só a L1", igual(await linhasDe(X.e), [L1]), await linhasDe(X.e));
+    });
+
+    await rodar("10e. o limite guardado volta com a loja (Q648)", async () => {
+      const X = await novoProduto("Limite volta");
+      const lim = await limite(L2, X.e, 10, 20);
+      check("mínimo 10 e máximo 20 na L2", lim.status === 200, lim);
+      const sai = await definir(owner, [X.e], [L1]);
+      check("tirar a L2 (saldo zero) é aceito", mudou(sai, [X.e]), sai);
+      check("a linha da L2 some", (await linhaDoPar(L2, X.e)) === undefined);
+      const volta = await definir(owner, [X.e], [L1, L2]);
+      check("a L2 volta para a lista", mudou(volta, [X.e]), volta);
+      const l = await linhaDoPar(L2, X.e);
+      check("o mínimo 10 e o máximo 20 voltam a valer", l?.min_qty === 10 && l.max_qty === 20, l);
+      check("e o par volta a pedir reposição de 20", l?.needs_restock === true && l.suggested_qty === 20, l);
+      const pede = ((await repor(L2)).data ?? []).some((r: Dado) => r.emporio_product_id === X.e);
+      check("e entra em Precisa repor da L2", pede === true);
+    });
+
+    await rodar("10f. produto criado pelo lançamento de nota nasce em todas", async () => {
+      const { cnpjDeTeste, montarNfeXml } = await import("./_nfe-de-teste");
+      const destinatario = cnpjDeTeste("55667788");
+      const empresa = await P.emporioCompany.create({ data: { tenant_id: A.tenantId, name: "Empresa M287", document: destinatario } });
+      const chave = montarNfeXml({
+        emitente: { cnpj: cnpjDeTeste("30000001"), nome: "Fornecedor M287" }, destinatario: { cnpj: destinatario }, numero: 287, itens: [{ valor: 10000 }],
+      }).chave;
+      const Digitada = (await import("@/lib/actions/emporio-notas-digitada")) as Dado;
+      const nota = await Digitada.digitarNotaAction(db, owner, {
+        access_key: chave, company_id: empresa.id, supplier_name: "Fornecedor M287", issued_on: "2026-11-10",
+        items: [{ description: "Item inventado", cfop: "5102", unit: "UN", quantity: 10, unit_price: 10, amount: 100 }],
+      });
+      if (!nota.ok) throw new Error(`nota: ${JSON.stringify(nota)}`);
+      const r = await chamar(
+        owner, "received-invoices/[id]/products", "POST", `received-invoices/${nota.data.id}/products`,
+        { name: "M287 Pela nota", category_id: categoria.id, base_unit: "unidade" },
+        nota.data.id,
+      );
+      check("o produto é criado pela nota", r.status === 201, r);
+      const id = r.data?.product?.id as string;
+      check("sem linha de loja na tabela", await semLinhaDeLoja(id), await linhasDe(id));
+      const d = await detalhe(owner, id);
+      check("detalhe: all_stores true e stores vazio", d.data?.all_stores === true && igual(d.data?.stores, []), d.data);
+      for (const [n, loja] of [["L1", L1], ["L2", L2], ["L3", L3]] as const) {
+        const l = await linhaDoPar(loja, id);
+        check(`aparece no estoque da ${n}, sem marca`, l?.outside_product_stores === false, l);
       }
     });
   } finally {
