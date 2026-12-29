@@ -304,6 +304,8 @@
     "test:m277": "tsx scripts/m277-emporio-conta-editar.test.ts",
     "test:m278": "tsx scripts/m278-emporio-nota-servico.test.ts",
     "test:m279": "tsx scripts/m279-emporio-fiscal.test.ts",
+    "test:m280": "tsx scripts/m280-escolha-com-busca.test.ts",
+    "test:m281": "tsx scripts/m281-emporio-troca-sem-saldo.test.ts",
     "wa": "tsx scripts/whatsapp-e2e.ts",
     "fiscal:matriz": "tsx scripts/fiscal-matriz-http.ts",
     "navegador": "tsx scripts/navegador.ts",

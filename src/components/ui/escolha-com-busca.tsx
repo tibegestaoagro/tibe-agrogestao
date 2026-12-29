@@ -71,7 +71,8 @@ export function EscolhaComBusca({
   }, [fechar]);
 
   function escolher(novo: string) {
-    onChange(novo);
+    // Como o `Select` do Radix: reescolher não chama `onChange`, que em algumas telas limpa outros campos.
+    if (novo !== (value ?? "")) onChange(novo);
     fecharEVoltar();
   }
 
@@ -85,21 +86,25 @@ export function EscolhaComBusca({
 
   useEffect(() => {
     if (!visivel) return;
-    // Clique fora não devolve o foco: ele fica no que a pessoa clicou.
-    function aoApertar(e: PointerEvent) {
-      if (!raiz.current?.contains(e.target as Node)) fechar();
+    // No `click`, não no `pointerdown`: o painel é em linha, e fechar antes sobe o que está embaixo e perde o clique.
+    // `composedPath` vale mesmo com o alvo já fora do DOM. O foco fica no que a pessoa clicou.
+    function aoClicar(e: MouseEvent) {
+      if (raiz.current && !e.composedPath().includes(raiz.current)) fechar();
     }
     // O Radix ouve o Escape no `document` em captura: só um passo antes, no `window`, o `Sheet` de trás fica aberto.
+    // Alvo que CONTÉM a raiz é o foco que caiu no contêiner de trás.
     function aoTeclar(e: KeyboardEvent) {
-      if (e.key !== "Escape" || !raiz.current?.contains(e.target as Node)) return;
+      if (e.key !== "Escape" || !raiz.current) return;
+      const alvo = e.target as Node;
+      if (!raiz.current.contains(alvo) && !alvo.contains(raiz.current)) return;
       e.preventDefault();
       e.stopPropagation();
       fecharEVoltar();
     }
-    document.addEventListener("pointerdown", aoApertar, true);
+    document.addEventListener("click", aoClicar, true);
     window.addEventListener("keydown", aoTeclar, true);
     return () => {
-      document.removeEventListener("pointerdown", aoApertar, true);
+      document.removeEventListener("click", aoClicar, true);
       window.removeEventListener("keydown", aoTeclar, true);
     };
   }, [visivel, fechar, fecharEVoltar]);
@@ -129,6 +134,9 @@ export function EscolhaComBusca({
         type="button"
         id={id}
         data-escolha-com-busca=""
+        // Como o gatilho do `Select` do Radix: o nome é o rótulo do `Field`, e o texto é o valor lido.
+        role="combobox"
+        aria-controls={visivel ? `${id}-lista` : undefined}
         aria-haspopup="listbox"
         aria-expanded={visivel}
         disabled={disabled}
