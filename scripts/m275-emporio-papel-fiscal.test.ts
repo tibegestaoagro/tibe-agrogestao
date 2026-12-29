@@ -30,7 +30,7 @@ console.log("🧾 M275: Empório: a função Fiscal\n");
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Dado = any;
 
-const FRASE_FUNCAO = "Escolha a função: gerente geral, financeiro, fiscal, gestor, vendedor ou caixa.";
+const FRASE_FUNCAO = "Escolha a função: gerente geral, financeiro, fiscal, administrativo, gestor, vendedor ou caixa.";
 
 function ctx(papel: string, lojas: string[] | null, chaves: string[] = []): PapelContexto {
   return { papel: papel as PapelEmporio, lojas: lojas ? new Set(lojas) : null, chaves: new Set(chaves), soDaLoja: papel !== "dono" };
@@ -274,14 +274,14 @@ async function secoesComBanco() {
 
     const rf = await Papel.recusarFiscal?.(db, ator, "os boletos");
     check("recusarFiscal: 403 com a frase", rf?.code === "FORBIDDEN" && rf.status === 403 && rf.message === "O acesso fiscal não inclui os boletos.", j(rf));
-    const ap = await Papel.recusarPagamentoDoFiscal?.(db, ator, "a_prazo", "paid_now");
-    check("recusarPagamentoDoFiscal a prazo",
+    const ap = await Papel.recusarPagamentoDeQuemLanca?.(db, ator, "a_prazo", "paid_now");
+    check("recusarPagamentoDeQuemLanca a prazo",
       ap?.code === "FORBIDDEN" && ap.status === 403 && ap.field === "paid_now" && ap.message === "Quem dá entrada não paga. Lance a prazo: a conta vai para o A pagar.", j(ap));
-    const pe = await Papel.recusarPagamentoDoFiscal?.(db, ator, "pendente", "status");
-    check("recusarPagamentoDoFiscal pendente",
+    const pe = await Papel.recusarPagamentoDeQuemLanca?.(db, ator, "pendente", "status");
+    check("recusarPagamentoDeQuemLanca pendente",
       pe?.code === "FORBIDDEN" && pe.status === 403 && pe.field === "status" && pe.message === "Quem dá entrada não paga. Lance a conta como pendente.", j(pe));
     check("o Dono não é recusado por nenhuma das duas",
-      !!Papel.recusarFiscal && (await Papel.recusarFiscal(db, dono, "x")) === null && (await Papel.recusarPagamentoDoFiscal(db, dono, "a_prazo", "x")) === null);
+      !!Papel.recusarFiscal && (await Papel.recusarFiscal(db, dono, "x")) === null && (await Papel.recusarPagamentoDeQuemLanca(db, dono, "a_prazo", "x")) === null);
     const lc = Papel.recusaDe("lancar_conta");
     check("frase de lancar_conta", lc.message === "Seu acesso não permite lançar contas a pagar.", j(lc));
     for (const a of ["entrada_fiscal", "consulta_fiscal", "ve_caixa_e_fiado"]) {

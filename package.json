@@ -307,6 +307,7 @@
     "test:m280": "tsx scripts/m280-escolha-com-busca.test.ts",
     "test:m281": "tsx scripts/m281-emporio-troca-sem-saldo.test.ts",
     "test:m282": "tsx scripts/m282-emporio-vencimento-ja-passado.test.ts",
+    "test:m283": "tsx scripts/m283-emporio-papel-administrativo.test.ts",
     "wa": "tsx scripts/whatsapp-e2e.ts",
     "fiscal:matriz": "tsx scripts/fiscal-matriz-http.ts",
     "navegador": "tsx scripts/navegador.ts",

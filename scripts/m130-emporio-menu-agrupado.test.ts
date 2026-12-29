@@ -29,7 +29,7 @@ function ctx(papel: PapelEmporio, lojas: string[] | null): PapelContexto {
   return { papel, lojas: lojas ? new Set(lojas) : null, chaves: new Set(), soDaLoja: papel !== "dono" };
 }
 
-const PAPEIS: PapelEmporio[] = ["dono", "gerente_geral", "gestor", "vendedor", "caixa", "financeiro", "fiscal"];
+const PAPEIS: PapelEmporio[] = ["dono", "gerente_geral", "gestor", "vendedor", "caixa", "financeiro", "fiscal", "administrativo"];
 const CONTEXTOS: Record<PapelEmporio, PapelContexto> = {
   dono: ctx("dono", null),
   gerente_geral: ctx("gerente_geral", null),
@@ -38,6 +38,7 @@ const CONTEXTOS: Record<PapelEmporio, PapelContexto> = {
   caixa: ctx("caixa", ["L"]),
   financeiro: ctx("financeiro", null),
   fiscal: ctx("fiscal", null),
+  administrativo: ctx("administrativo", null),
 };
 
 type Grupo = Extract<EntradaDoMenu, { tipo: "grupo" }>;
@@ -96,11 +97,11 @@ check(
   j(PAPEIS.map((p) => [p, hrefDe(menuDoEmporio(CONTEXTOS[p]), "Gestão de Máquinas") ?? null])),
 );
 check(
-  "Notas recebidas só aparece para dono, gerente geral, financeiro e fiscal: gestor, vendedor e caixa não a veem",
+  "Notas recebidas só aparece para dono, gerente geral, financeiro, fiscal e administrativo: gestor, vendedor e caixa não a veem",
   PAPEIS.every(
     (p) =>
       (hrefDe(menuDoEmporio(CONTEXTOS[p]), "Notas recebidas") === "/emporio/compras/notas") ===
-      (p === "dono" || p === "gerente_geral" || p === "financeiro" || p === "fiscal"),
+      (p === "dono" || p === "gerente_geral" || p === "financeiro" || p === "fiscal" || p === "administrativo"),
   ),
   j(PAPEIS.map((p) => [p, hrefDe(menuDoEmporio(CONTEXTOS[p]), "Notas recebidas") ?? null])),
 );
@@ -219,10 +220,10 @@ check(
   j(rotulosFiscal),
 );
 
-console.log("\n6b. Centros de custo: Dono, Gerente geral, Financeiro e Gestor veem; Vendedor, Caixa e Fiscal não");
+console.log("\n6b. Centros de custo: Dono, Gerente geral, Financeiro e Gestor veem; Vendedor, Caixa, Fiscal e Administrativo não");
 for (const p of PAPEIS) {
   const tem = todosOsItens(menuDoEmporio(CONTEXTOS[p])).some((i) => i.href === "/emporio/centros-de-custo");
-  const deveTer = p !== "vendedor" && p !== "caixa" && p !== "fiscal";
+  const deveTer = p !== "vendedor" && p !== "caixa" && p !== "fiscal" && p !== "administrativo";
   check(`${p}: ${deveTer ? "vê" : "não vê"} Centros de custo`, tem === deveTer);
 }
 

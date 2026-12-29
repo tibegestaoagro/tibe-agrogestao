@@ -5,7 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { planejarApresentacao, planejarProdutoEmporio, type Ator, type PlanoDeApresentacao } from "@/lib/actions/emporio-catalogo";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { aoMeioDia } from "@/lib/emporio/datas";
-import { exigir, papelDoEmporio, recusarCaixa, exigirUma, recusarPagamentoDoFiscal } from "@/lib/emporio/papel";
+import { exigir, papelDoEmporio, recusarCaixa, exigirUma, recusarPagamentoDeQuemLanca } from "@/lib/emporio/papel";
 import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
 import { diaIsoEmBrasilia, ehDataCalendario, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
 import { registrarNoHistorico, type AcaoDoHistorico } from "@/lib/emporio/historico";
@@ -1084,7 +1084,7 @@ export async function lancarNotaAction(
   const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
   if (neg) return neg;
   if (input?.payment?.kind === "a_vista") {
-    const semPagar = await recusarPagamentoDoFiscal(db, ator, "a_prazo", "payment");
+    const semPagar = await recusarPagamentoDeQuemLanca(db, ator, "a_prazo", "payment");
     if (semPagar) return semPagar;
   }
 

@@ -22,10 +22,13 @@ import type { AppUserRole } from "@/types/next-auth";
 type Ator = { id: string; role: AppUserRole };
 
 type FuncaoEmporio = Exclude<PapelEmporio, "dono">;
-const FUNCOES: readonly string[] = ["gerente_geral", "financeiro", "fiscal", "gestor", "vendedor", "caixa"];
+const FUNCOES: readonly string[] = ["gerente_geral", "financeiro", "fiscal", "administrativo", "gestor", "vendedor", "caixa"];
 
 /** Funções que valem em todas as lojas: sem vínculo e sempre `emporio_only`. */
-const deTodasAsLojas = (f: string) => f === "gerente_geral" || f === "financeiro" || f === "fiscal";
+const deTodasAsLojas = (f: string) => f === "gerente_geral" || f === "financeiro" || f === "fiscal" || f === "administrativo";
+
+/** Q626 */
+const recebeChaves = (f: string) => f === "vendedor" || f === "administrativo";
 
 /** Q118: o papel da conta acompanha a função (Gerente geral é ADMIN, o resto OPERADOR). */
 const roleDaFuncao = (f: FuncaoEmporio): AppUserRole => (f === "gerente_geral" ? "ADMIN" : "OPERADOR");
@@ -71,6 +74,7 @@ const NOME_DA_FUNCAO: Record<string, string> = {
   gerente_geral: "gerente geral",
   financeiro: "financeiro",
   fiscal: "fiscal",
+  administrativo: "administrativo",
   gestor: "gestor",
   vendedor: "vendedor",
   caixa: "caixa",
@@ -115,7 +119,7 @@ async function validarEstado(
   e: { emporio_role: unknown; establishment_ids: unknown; emporio_keys: unknown },
 ) {
   if (!ehFuncao(e.emporio_role)) {
-    return fail("VALIDATION_ERROR", "Escolha a função: gerente geral, financeiro, fiscal, gestor, vendedor ou caixa.", 422, "emporio_role");
+    return fail("VALIDATION_ERROR", "Escolha a função: gerente geral, financeiro, fiscal, administrativo, gestor, vendedor ou caixa.", 422, "emporio_role");
   }
   const funcao = e.emporio_role;
 
@@ -126,8 +130,8 @@ async function validarEstado(
   if (chaves.some((k) => typeof k !== "string" || !EMPORIO_KEY_IDS.includes(k))) {
     return fail("VALIDATION_ERROR", "Há uma chave que não existe.", 422, "emporio_keys");
   }
-  if (chaves.length > 0 && funcao !== "vendedor") {
-    return fail("VALIDATION_ERROR", "Só o vendedor recebe chaves. O caixa não tem chaves.", 422, "emporio_keys");
+  if (chaves.length > 0 && !recebeChaves(funcao)) {
+    return fail("VALIDATION_ERROR", "Só o vendedor e o administrativo recebem chaves. O caixa não tem chaves.", 422, "emporio_keys");
   }
 
   if (!deTodasAsLojas(funcao)) {
@@ -256,7 +260,7 @@ export async function cadastrarMembroAction(
   const gravado: FotoDoMembro & { emporio_role: FuncaoEmporio } = {
     emporio_role: funcao,
     emporio_only: deTodasAsLojas(funcao),
-    emporio_keys: funcao === "vendedor" ? (input.emporio_keys ?? []) : [],
+    emporio_keys: recebeChaves(funcao) ? (input.emporio_keys ?? []) : [],
     establishment_ids: ids,
   };
   try {
@@ -353,8 +357,8 @@ export async function alterarMembroAction(
     await db.userEstablishment.findMany({ where: { user_id: userId }, select: { establishment_id: true } })
   ).map((v) => v.establishment_id);
 
-  // Q133: virar Vendedor zera as chaves, virar Gerente geral, Financeiro ou Fiscal limpa as
-  // lojas e as chaves. O que vem no mesmo pedido vale. `emporio_only` do pedido é aceito e
+  // Q133: mudar de função zera as chaves, e virar função de todas as lojas limpa as lojas.
+  // O que vem no mesmo pedido vale. `emporio_only` do pedido é aceito e
   // ignorado (Q190): quem vale em todas as lojas grava sempre verdadeiro, o resto falso, e
   // o papel trata toda a equipe como só do Empório de qualquer jeito.
   const final = {
@@ -363,8 +367,8 @@ export async function alterarMembroAction(
     emporio_keys: input.emporio_keys ?? (mudou ? [] : alvo.emporio_keys),
     emporio_only: deTodasAsLojas(nova),
   };
-  // Quem não é Vendedor não guarda chave: a do pedido é recusada, a do estado antigo some.
-  if (nova !== "vendedor" && input.emporio_keys === undefined) final.emporio_keys = [];
+  // Quem não recebe chaves não as guarda: a do pedido é recusada, a do estado antigo some.
+  if (!recebeChaves(nova) && input.emporio_keys === undefined) final.emporio_keys = [];
 
   const recusa = await validarEstado(db, final);
   if (recusa) return recusa;

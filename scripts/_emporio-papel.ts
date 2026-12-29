@@ -35,6 +35,11 @@ export function papelFiscal() {
   return { emporio_role: "fiscal" as const, emporio_only: true };
 }
 
+/** Administrativo: balcão e entrada fiscal em todas as lojas, com as chaves marcadas (Q624, Q626). */
+export function papelAdministrativo(chaves: string[] = []) {
+  return { emporio_role: "administrativo" as const, emporio_only: true, emporio_keys: chaves };
+}
+
 type Vinculavel = {
   userEstablishment: { createMany: (a: { data: { tenant_id: string; user_id: string; establishment_id: string }[]; skipDuplicates?: boolean }) => Promise<unknown> };
 };

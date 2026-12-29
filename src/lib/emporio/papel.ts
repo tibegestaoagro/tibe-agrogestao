@@ -9,7 +9,7 @@ import type { AppUserRole } from "@/types/next-auth";
  * request, nunca do JWT, para mudar na hora.
  */
 
-export type PapelEmporio = "dono" | "gerente_geral" | "gestor" | "vendedor" | "caixa" | "financeiro" | "fiscal";
+export type PapelEmporio = "dono" | "gerente_geral" | "gestor" | "vendedor" | "caixa" | "financeiro" | "fiscal" | "administrativo";
 
 /** Q129: as chaves de confiança do Vendedor, com o rótulo da tela. */
 export const EMPORIO_KEYS = [
@@ -27,7 +27,7 @@ export const EMPORIO_KEY_IDS: readonly string[] = EMPORIO_KEYS.map((k) => k.id);
 
 export type PapelContexto = {
   papel: PapelEmporio | null;
-  /** Lojas do ator; nulo para Dono, Gerente geral, Financeiro e Fiscal, que veem todas. */
+  /** Lojas do ator; nulo para Dono, Gerente geral, Financeiro, Fiscal e Administrativo, que veem todas. */
   lojas: Set<string> | null;
   chaves: Set<string>;
   /** Q120 e Q190: todo membro da equipe do Empório (todos menos o Dono). */
@@ -77,6 +77,10 @@ const carregar = perRequestCache(async function carregarPapel(
   if (u.emporio_role === "fiscal") {
     return { papel: "fiscal", lojas: null, chaves: new Set(), soDaLoja: true };
   }
+  // Q624: o Administrativo vale em todas as lojas.
+  if (u.emporio_role === "administrativo") {
+    return { papel: "administrativo", lojas: null, chaves: new Set(u.emporio_keys), soDaLoja: true };
+  }
   const links = await db.userEstablishment.findMany({
     where: { user_id: userId },
     select: { establishment_id: true },
@@ -99,7 +103,7 @@ export type AcaoEmporio =
   | "vendedor_da_loja"
   /** Verdadeira para todo papel com Empório, menos o Caixa (que só vende, recebe fiado e opera o caixa). */
   | "fora_do_caixa"
-  /** Quem muda o pedido para entrega: Dono e Gerente geral sempre; Gestor, Caixa e Vendedor nas lojas deles. */
+  /** Quem muda o pedido para entrega: Dono e Gerente geral sempre; Gestor, Caixa e Vendedor nas lojas deles; o Administrativo em todas. */
   | "fatura_na_loja"
   /** Q215: mexer no dinheiro das lojas (pagar, receber, conciliar): Financeiro, Gerente geral e Dono. */
   | "dinheiro"
@@ -115,9 +119,9 @@ export type AcaoEmporio =
   | "encargos"
   /** Q608: abrir o A pagar e lançar conta avulsa pendente. */
   | "lancar_conta"
-  /** Q607: só o Fiscal. Compra, entrada no estoque, fornecedor, produto e apresentação; entra por `exigirUma`. */
+  /** Q607, Q625: só o Fiscal e o Administrativo. Compra, entrada no estoque, fornecedor, produto e apresentação; entra por `exigirUma`. */
   | "entrada_fiscal"
-  /** Q607: só o Fiscal. Abrir orçamento e buscá-lo pelo número. */
+  /** Q607, Q625: só o Fiscal e o Administrativo. Abrir orçamento e buscá-lo pelo número. */
   | "consulta_fiscal"
   /** Q613: ver Caixa e Fiado. Todo papel menos o Fiscal. */
   | "ve_caixa_e_fiado"
@@ -132,6 +136,20 @@ export const ACOES_DO_FISCAL: ReadonlySet<AcaoEmporio> = new Set<AcaoEmporio>([
   "consulta_fiscal",
 ]);
 
+/** Q625: a do Fiscal, mais balcão e leitura de Caixa e Fiado; fora dela, só as chaves marcadas. */
+export const ACOES_DO_ADMINISTRATIVO: ReadonlySet<AcaoEmporio> = new Set<AcaoEmporio>([
+  ...ACOES_DO_FISCAL,
+  "vendedor_da_loja",
+  "fatura_na_loja",
+  "ve_caixa_e_fiado",
+]);
+
+/** Q627: lança a conta e não paga, e só mexe no que lançou. */
+export const lancaSemPagar = (c: PapelContexto): boolean => c.papel === "fiscal" || c.papel === "administrativo";
+
+/** Q628: no Caixa, só vê e opera o próprio turno. */
+export const soOProprioTurno = (c: PapelContexto): boolean => c.papel === "administrativo";
+
 const noAlcance = (c: PapelContexto, lojaId?: string) => !lojaId || !c.lojas || c.lojas.has(lojaId);
 
 /**
@@ -141,6 +159,9 @@ const noAlcance = (c: PapelContexto, lojaId?: string) => !lojaId || !c.lojas || 
 export function pode(c: PapelContexto, acao: AcaoEmporio, lojaId?: string): boolean {
   if (!c.papel) return false;
   if (c.papel === "fiscal") return ACOES_DO_FISCAL.has(acao);
+  if (c.papel === "administrativo") {
+    return ACOES_DO_ADMINISTRATIVO.has(acao) || (acao.startsWith("chave:") && c.chaves.has(acao.slice("chave:".length)));
+  }
   if (acao === "ve_caixa_e_fiado") return true;
   if (acao === "entrada_fiscal" || acao === "consulta_fiscal") return false;
   const conta = c.papel === "dono" || c.papel === "gerente_geral";
@@ -248,20 +269,27 @@ export async function recusarFiscal(db: TenantPrismaClient, ator: AtorPapel, oQu
   return c.papel === "fiscal" ? fail("FORBIDDEN", `O acesso fiscal não inclui ${oQue}.`, 403) : null;
 }
 
-const FRASE_DO_PAGAMENTO_FISCAL = {
+/** Recusa (403) as listas fechadas, Fiscal e Administrativo, cada um com a sua frase. */
+export async function recusarListaFechada(db: TenantPrismaClient, ator: AtorPapel, oQue: string) {
+  const c = await papelDoEmporio(db, ator);
+  if (c.papel !== "fiscal" && c.papel !== "administrativo") return null;
+  return fail("FORBIDDEN", `O acesso ${c.papel} não inclui ${oQue}.`, 403);
+}
+
+const FRASE_DE_QUEM_NAO_PAGA = {
   a_prazo: "Quem dá entrada não paga. Lance a prazo: a conta vai para o A pagar.",
   pendente: "Quem dá entrada não paga. Lance a conta como pendente.",
 } as const;
 
-/** Q608, Q611: chame antes de qualquer gravação que pague no ato. */
-export async function recusarPagamentoDoFiscal(
+/** Q608, Q611, Q627: chame antes de qualquer gravação que pague no ato. */
+export async function recusarPagamentoDeQuemLanca(
   db: TenantPrismaClient,
   ator: AtorPapel,
-  como: keyof typeof FRASE_DO_PAGAMENTO_FISCAL,
+  como: keyof typeof FRASE_DE_QUEM_NAO_PAGA,
   field: string,
 ) {
   const c = await papelDoEmporio(db, ator);
-  return c.papel === "fiscal" ? fail("FORBIDDEN", FRASE_DO_PAGAMENTO_FISCAL[como], 403, field) : null;
+  return lancaSemPagar(c) ? fail("FORBIDDEN", FRASE_DE_QUEM_NAO_PAGA[como], 403, field) : null;
 }
 
 /**

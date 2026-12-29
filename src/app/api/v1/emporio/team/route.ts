@@ -7,8 +7,8 @@ import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 
 /** GET e POST /api/v1/emporio/team: wrapper fino, a regra vive na action (Q190: só a equipe, mais o Dono). */
 
-const FUNCAO = z.enum(["gerente_geral", "financeiro", "fiscal", "gestor", "vendedor", "caixa"], {
-  error: "Escolha a função: gerente geral, financeiro, fiscal, gestor, vendedor ou caixa.",
+const FUNCAO = z.enum(["gerente_geral", "financeiro", "fiscal", "administrativo", "gestor", "vendedor", "caixa"], {
+  error: "Escolha a função: gerente geral, financeiro, fiscal, administrativo, gestor, vendedor ou caixa.",
 });
 
 const cadastrarSchema = z.object({

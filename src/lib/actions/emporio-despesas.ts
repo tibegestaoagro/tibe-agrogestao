@@ -4,7 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir, exigirUma, papelDoEmporio, pode, recusarPagamentoDoFiscal } from "@/lib/emporio/papel";
+import { exigir, exigirUma, papelDoEmporio, pode, recusarPagamentoDeQuemLanca } from "@/lib/emporio/papel";
 import { diferencas, dinheiro, registrarNoHistorico, type MudancaDoHistorico } from "@/lib/emporio/historico";
 import { idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
@@ -4242,7 +4242,7 @@ export async function criarContaAvulsaAction(
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro", "lancar_conta"], "mexer nas despesas da loja");
   if (neg) return neg;
   if (input?.status === "paid") {
-    const semPagar = await recusarPagamentoDoFiscal(db, ator, "pendente", "status");
+    const semPagar = await recusarPagamentoDeQuemLanca(db, ator, "pendente", "status");
     if (semPagar) return semPagar;
   }
   const valida = await validarContaAvulsa(db, ator, input);

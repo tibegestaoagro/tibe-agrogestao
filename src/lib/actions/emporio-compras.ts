@@ -4,7 +4,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { dinheiro, itens as frasItens, registrarNoHistorico } from "@/lib/emporio/historico";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir, exigirUma, recusarCaixa, recusarPagamentoDoFiscal, papelDoEmporio } from "@/lib/emporio/papel";
+import { exigir, exigirUma, recusarCaixa, recusarPagamentoDeQuemLanca, papelDoEmporio } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, isSerializableConflict, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { lacradoEfetivo, lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
@@ -594,7 +594,7 @@ export async function planejarCompra(
   // A parte paga na hora (à vista ou entrada) sai da gaveta da loja OU de uma conta: dinheiro não aparece (Q215).
   let lugar: PlanoDeCompra["lugar"] = null;
   if (!semPagamento && lancamentos.some((l) => l.paid)) {
-    const semPagar = await recusarPagamentoDoFiscal(db, ator, "a_prazo", "payment");
+    const semPagar = await recusarPagamentoDeQuemLanca(db, ator, "a_prazo", "payment");
     if (semPagar) return semPagar;
     const pf = input.payment?.paid_from;
     const gavetaId = typeof pf?.establishment_id === "string" && pf.establishment_id.trim() ? pf.establishment_id.trim() : null;

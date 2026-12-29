@@ -12,8 +12,8 @@ import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
 
 const alterarSchema = z.object({
   emporio_role: z
-    .enum(["gerente_geral", "financeiro", "fiscal", "gestor", "vendedor", "caixa"], {
-      error: "Escolha a função: gerente geral, financeiro, fiscal, gestor, vendedor ou caixa.",
+    .enum(["gerente_geral", "financeiro", "fiscal", "administrativo", "gestor", "vendedor", "caixa"], {
+      error: "Escolha a função: gerente geral, financeiro, fiscal, administrativo, gestor, vendedor ou caixa.",
     })
     .optional(),
   establishment_ids: z.array(z.string(), { error: "Escolha pelo menos uma loja." }).optional(),
