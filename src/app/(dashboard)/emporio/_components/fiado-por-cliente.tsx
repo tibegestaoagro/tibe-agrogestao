@@ -187,10 +187,7 @@ export function FiadoPorCliente({
                 <TableHead>Cliente</TableHead>
                 <TableHead>Deve</TableHead>
                 <TableHead className="hidden md:table-cell">Venda mais antiga</TableHead>
-                <TableHead>
-                  <span className="md:hidden">Vence</span>
-                  <span className="hidden md:inline">Vencimento</span>
-                </TableHead>
+                <TableHead className="hidden md:table-cell">Vencimento</TableHead>
                 <TableHead className="hidden md:table-cell">Vendas</TableHead>
                 {podeReceber && <TableHead>Ações</TableHead>}
               </TableRow>
@@ -198,6 +195,15 @@ export function FiadoPorCliente({
             <TableBody>
               {fiado.map((c) => {
                 const d = vencimentoDaLinha(c);
+                const vence = d ? DATA_UTC.format(new Date(d.length === 10 ? `${d}T00:00:00Z` : d)) : null;
+                // Q621: abaixo de `md` o vencimento e as previsões aparecem na célula "Deve".
+                const previstos = c.entries
+                  .filter((e) => e.open > 0 && previsoes[e.entry_id])
+                  .map((e) => (
+                    <span key={e.entry_id} className="block text-xs text-texto-secundario">
+                      Previsto {DATA_UTC.format(new Date(`${previsoes[e.entry_id]}T00:00:00Z`))} ({reaisBr(e.open)})
+                    </span>
+                  ));
                 return (
                   <TableRow key={c.customer_id}>
                     {podeReceber && (
@@ -246,17 +252,15 @@ export function FiadoPorCliente({
                           A vencer {reaisBr(c.upcoming_amount)}
                         </Badge>
                       )}
+                      <div className="md:hidden">
+                        {vence && <span className="block text-xs text-texto-secundario">vence {vence}</span>}
+                        {previstos}
+                      </div>
                     </TableCell>
                     <TableCell className="hidden md:table-cell">{c.oldest_sale_at ? DATA_BR.format(new Date(c.oldest_sale_at)) : "-"}</TableCell>
-                    <TableCell>
-                      {d ? DATA_UTC.format(new Date(d.length === 10 ? `${d}T00:00:00Z` : d)) : "-"}
-                      {c.entries
-                        .filter((e) => e.open > 0 && previsoes[e.entry_id])
-                        .map((e) => (
-                          <span key={e.entry_id} className="block text-xs text-texto-secundario">
-                            Previsto {DATA_UTC.format(new Date(`${previsoes[e.entry_id]}T00:00:00Z`))} ({reaisBr(e.open)})
-                          </span>
-                        ))}
+                    <TableCell className="hidden md:table-cell">
+                      {vence ?? "-"}
+                      {previstos}
                     </TableCell>
                     <TableCell className="hidden text-sm md:table-cell">
                       <div className="flex flex-wrap gap-x-3">
