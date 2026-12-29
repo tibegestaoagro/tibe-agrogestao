@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Field } from "@/components/ui/field";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiPost } from "@/lib/client-api";
@@ -153,6 +154,7 @@ export function ProdutoNovoForm({
   const [custo, setCusto] = useState("");
   const [insumo, setInsumo] = useState(false);
 
+  const opcoesCategoria = categorias.map((c) => ({ id: c.id, rotulo: c.name }));
   const opcoesConteudo = CONTEUDO_UNIDADES_POR_BASE[base] ?? null;
   const conteudoObrigatorio = base === "saca" || base === "fardo";
   // Uma recusa num campo escondido abriria a seção sozinha: sem isso o foco iria para o vazio.
@@ -253,24 +255,23 @@ export function ProdutoNovoForm({
 
       <Field label="Categoria" required id={err.idDe("category_id")} error={err.erros.category_id}>
         {({ id, ...aria }) => (
-          <Select
+          <EscolhaComBusca
+            id={id}
+            ariaProps={aria}
+            opcoes={opcoesCategoria}
             value={categoria}
-            onValueChange={(v) => {
+            onChange={(v) => {
               setCategoria(v);
               err.limparCampo("category_id");
             }}
-          >
-            <SelectTrigger id={id} {...aria}>
-              <SelectValue placeholder="Selecione" />
-            </SelectTrigger>
-            <SelectContent>
-              {categorias.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            textos={{
+              vazio: "Selecione",
+              busca: "Pesquisar categoria",
+              dica: "Nome",
+              lista: "Categorias",
+              semResultado: "Nada com esse nome.",
+            }}
+          />
         )}
       </Field>
 
@@ -496,6 +497,7 @@ export function ProdutoDaFazendaForm({ candidatos }: { candidatos: CandidatoPara
   const [produto, setProduto] = useState("");
   const [base, setBase] = useState("");
   const [custo, setCusto] = useState("");
+  const opcoesProduto = candidatos.map((c) => ({ id: c.id, rotulo: c.name, detalhe: c.category_name }));
 
   function reiniciar() {
     setProduto("");
@@ -553,24 +555,23 @@ export function ProdutoDaFazendaForm({ candidatos }: { candidatos: CandidatoPara
     >
       <Field label="Produto" required id={err.idDe("product_id")} error={err.erros.product_id}>
         {({ id, ...aria }) => (
-          <Select
+          <EscolhaComBusca
+            id={id}
+            ariaProps={aria}
+            opcoes={opcoesProduto}
             value={produto}
-            onValueChange={(v) => {
+            onChange={(v) => {
               setProduto(v);
               err.limparCampo("product_id");
             }}
-          >
-            <SelectTrigger id={id} {...aria}>
-              <SelectValue placeholder={candidatos.length === 0 ? "Nenhum produto disponível" : "Selecione"} />
-            </SelectTrigger>
-            <SelectContent>
-              {candidatos.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name} ({c.category_name})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            textos={{
+              vazio: candidatos.length === 0 ? "Nenhum produto disponível" : "Selecione",
+              busca: "Pesquisar produto",
+              dica: "Nome",
+              lista: "Produtos",
+              semResultado: "Nada com esse nome.",
+            }}
+          />
         )}
       </Field>
 

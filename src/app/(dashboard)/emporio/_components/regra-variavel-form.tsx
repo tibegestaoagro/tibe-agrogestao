@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Field } from "@/components/ui/field";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { FormSheet } from "@/components/ui/form-sheet";
 import {
   Select,
@@ -38,6 +39,13 @@ const ORDEM = [
 type Campo = (typeof ORDEM)[number];
 
 const QUALQUER = "__qualquer__";
+const TEXTOS_PRODUTO = {
+  vazio: "Escolha o produto",
+  busca: "Pesquisar produto",
+  dica: "Nome",
+  lista: "Produtos",
+  semResultado: "Nada com esse nome.",
+};
 /** O valor do Select para um nome de apresentação (os ids de apresentação não começam assim). */
 const PREFIXO_NOME = "nome:";
 const FORMAS = ["dinheiro", "pix", "debito", "credito_vista", "credito_parcelado", "cheque", "fiado"] as const;
@@ -102,6 +110,7 @@ export function RegraVariavelForm({
   const [f, setF] = useState(inicial);
   const set = (parcial: Partial<ReturnType<typeof inicial>>) => setF((a) => ({ ...a, ...parcial }));
 
+  const opcoesProduto = produtos.map((p) => ({ id: p.id, rotulo: p.name }));
   const apresentacoes = produtos.find((p) => p.id === f.produto)?.presentations ?? [];
   const qualquerProduto = f.produto === QUALQUER;
   // O nome já salvo na regra continua escolhível mesmo que nenhum produto ativo o tenha mais.
@@ -305,24 +314,17 @@ export function RegraVariavelForm({
           error={err.erros.packaging_emporio_product_id}
         >
           {({ id, ...aria }) => (
-            <Select
+            <EscolhaComBusca
+              id={id}
+              ariaProps={aria}
+              opcoes={opcoesProduto}
               value={f.embalagem}
-              onValueChange={(v) => {
+              onChange={(v) => {
                 set({ embalagem: v });
                 err.limparCampo("packaging_emporio_product_id");
               }}
-            >
-              <SelectTrigger id={id} {...aria}>
-                <SelectValue placeholder="Escolha o produto" />
-              </SelectTrigger>
-              <SelectContent>
-                {produtos.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              textos={TEXTOS_PRODUTO}
+            />
           )}
         </Field>
       )}
@@ -355,27 +357,20 @@ export function RegraVariavelForm({
 
       <Field label="Produto vendido" id={err.idDe("emporio_product_id")} error={err.erros.emporio_product_id}>
         {({ id, ...aria }) => (
-          <Select
-            value={f.produto}
-            onValueChange={(v) => {
-              set({ produto: v, apresentacao: QUALQUER });
+          <EscolhaComBusca
+            id={id}
+            ariaProps={aria}
+            opcoes={opcoesProduto}
+            opcaoVazia={{ rotulo: "Qualquer produto" }}
+            value={qualquerProduto ? "" : f.produto}
+            onChange={(v) => {
+              set({ produto: v || QUALQUER, apresentacao: QUALQUER });
               err.limparCampo("emporio_product_id");
               err.limparCampo("presentation_id");
               err.limparCampo("presentation_name");
             }}
-          >
-            <SelectTrigger id={id} {...aria}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={QUALQUER}>Qualquer produto</SelectItem>
-              {produtos.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            textos={TEXTOS_PRODUTO}
+          />
         )}
       </Field>
 

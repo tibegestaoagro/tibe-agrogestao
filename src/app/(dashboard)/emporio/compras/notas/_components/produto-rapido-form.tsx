@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Field } from "@/components/ui/field";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiPost } from "@/lib/client-api";
@@ -66,6 +67,7 @@ export function ProdutoRapidoForm({
   const codigoInicial = codigoDeBarras && /^(\d{8}|\d{13})$/.test(codigoDeBarras) ? codigoDeBarras : "";
   const [embCodigo, setEmbCodigo] = useState(codigoInicial);
 
+  const opcoesCategoria = categorias.map((c) => ({ id: c.id, rotulo: c.name }));
   const exigeConteudo = COM_CONTEUDO.includes(base);
   const podeEmbalagem = base !== "" && !exigeConteudo;
 
@@ -170,24 +172,23 @@ export function ProdutoRapidoForm({
 
       <Field label="Categoria" required id={err.idDe("category_id")} error={err.erros.category_id}>
         {({ id, ...aria }) => (
-          <Select
+          <EscolhaComBusca
+            id={id}
+            ariaProps={aria}
+            opcoes={opcoesCategoria}
             value={categoria}
-            onValueChange={(v) => {
+            onChange={(v) => {
               setCategoria(v);
               err.limparCampo("category_id");
             }}
-          >
-            <SelectTrigger id={id} {...aria}>
-              <SelectValue placeholder="Escolha" />
-            </SelectTrigger>
-            <SelectContent>
-              {categorias.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            textos={{
+              vazio: "Escolha",
+              busca: "Pesquisar categoria",
+              dica: "Nome",
+              lista: "Categorias",
+              semResultado: "Nada com esse nome.",
+            }}
+          />
         )}
       </Field>
 
