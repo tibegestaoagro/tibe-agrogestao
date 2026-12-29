@@ -10,8 +10,10 @@ exigirBancoLocal();
  *
  * 1: modelo e isolamento. 2: recusas. 3: tirar loja com saldo. 4: produto e lista.
  * 5: estoque. 6: venda e etiquetas. 7: quem altera e o histórico. 8: loja nova e arquivada.
+ * 9: o resultado do estoque e os produtos sem vendas não mudam.
  */
 
+import { isDeepStrictEqual } from "node:util";
 import { chaveDeTeste, limparMundo, montarMundo, novaMaquina, type AtorDeTeste } from "./_maquina-de-teste";
 
 let falhas = 0;
@@ -603,6 +605,93 @@ async function main() {
       const reativa = await chamar(owner, "establishments/[id]/archive", "POST", `establishments/${L4}/archive`, { archived: false }, L4);
       check("reativa a loja", reativa.status === 200, reativa);
       check("reativar não devolve a loja ao produto", igual(lojasDaView((await detalhe(owner, orfao.e)).data), [L1]));
+    });
+
+    // ============================================================ 9
+    await rodar("9. o resultado do estoque não muda (spec, seção 9)", async () => {
+      const zerado = await novoProduto("Resultado zerado");
+      const parado = await novoProduto("Resultado sem vendas");
+      for (const [prod, qtd] of [[zerado, 2], [parado, 3]] as const) {
+        const preco = await Cat.definirPrecoAction(db, owner, { establishment_id: L3, presentation_id: prod.p, price: 25 });
+        if (!preco.ok) throw new Error(`preço: ${JSON.stringify(preco)}`);
+        const si = await inicial(L3, prod.e, qtd);
+        if (si.status !== 201) throw new Error(`estoque inicial: ${JSON.stringify(si)}`);
+      }
+      // Só a empresa com saldo dá custo à linha zerada: a L1, que fica, guarda estoque.
+      const naOutra = await inicial(L1, zerado.e, 5);
+      if (naOutra.status !== 201) throw new Error(`estoque inicial L1: ${JSON.stringify(naOutra)}`);
+      // Contagem sem entrada com custo: o que discrimina no modo por loja, onde o custo zerado é sempre nulo.
+      const estimado = await novoProduto("Resultado estimado");
+      const precoDoEstimado = await Cat.definirPrecoAction(db, owner, { establishment_id: L3, presentation_id: estimado.p, price: 25 });
+      if (!precoDoEstimado.ok) throw new Error(`preço: ${JSON.stringify(precoDoEstimado)}`);
+      const contagem = await contar(L3, estimado.e, 2);
+      if (contagem.status !== 201) throw new Error(`contagem: ${JSON.stringify(contagem)}`);
+      const { abrirTurnoDeTeste } = await import("./_emporio-turno");
+      await abrirTurnoDeTeste(db, owner, L3);
+      const vendaDoEstimado = await chamar(owner, "sales", "POST", "sales", {
+        operation_key: chaveDeTeste("m287-est"), establishment_id: L3, customer_id: A.clienteId,
+        items: [{ emporio_product_id: estimado.e, presentation_id: estimado.p, quantity: 2, unit_price: 25 }],
+        payments: [{ kind: "dinheiro", amount: 50 }],
+      });
+      if (vendaDoEstimado.status !== 201) throw new Error(`venda do estimado: ${JSON.stringify(vendaDoEstimado)}`);
+      const venda = await chamar(owner, "sales", "POST", "sales", {
+        operation_key: chaveDeTeste("m287-res"), establishment_id: L3, customer_id: A.clienteId,
+        items: [{ emporio_product_id: zerado.e, presentation_id: zerado.p, quantity: 2, unit_price: 25 }],
+        payments: [{ kind: "dinheiro", amount: 50 }],
+      });
+      if (venda.status !== 201) throw new Error(`venda: ${JSON.stringify(venda)}`);
+
+      const Res = (await import("@/lib/actions/emporio-estoque-resultado")) as Dado;
+      const hoje = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
+      const periodo = { from: hoje, to: hoje };
+      const lojas = [{ id: L1, name: N1 }, { id: L2, name: N2 }, { id: L3, name: N3 }];
+      const ler = async () => {
+        const r = await Res.lerEstoqueDoPeriodoAction(db, owner, periodo);
+        if (!r.ok) throw new Error(`resultado do estoque: ${JSON.stringify(r)}`);
+        return { resposta: r.data as Dado, semVendas: (await Res.produtosSemVendas(db, lojas, periodo, hoje)) as Dado[] };
+      };
+      const linhaNaL3 = (v: Dado, id: string) => v.linhas.find((l: Dado) => l.emporio_product_id === id && l.establishment_id === L3);
+
+      const configAntes = await P.emporioSettings.findUnique({ where: { tenant_id: A.tenantId } });
+      const escopo = (cost_scope: string) =>
+        P.emporioSettings.upsert({ where: { tenant_id: A.tenantId }, create: { tenant_id: A.tenantId, cost_scope }, update: { cost_scope } });
+      try {
+        for (const [modo, custo] of [["empresa", 10], ["loja", null]] as const) {
+          await escopo(modo);
+          await P.emporioProductStore.deleteMany({ where: { emporio_product_id: { in: [zerado.e, parado.e, estimado.e] } } });
+
+          const antes = await ler();
+          const za = linhaNaL3(antes.resposta, zerado.e);
+          check(`custo por ${modo}: antes, a linha zerada vem com saldo 0 e custo ${custo}`, za?.quantity === 0 && za?.sold_qty === 2 && za?.unit_cost === custo, za);
+          const ea = linhaNaL3(antes.resposta, estimado.e);
+          check(`custo por ${modo}: antes, a linha estimada vem com saldo 0 e custo_estimado`, ea?.quantity === 0 && ea?.custo_estimado === true, ea);
+          check(
+            `custo por ${modo}: antes, o produto parado está em sem_vendas na L3`,
+            antes.semVendas.some((i) => i.emporio_product_id === parado.e && i.establishment_id === L3),
+            antes.semVendas.length,
+          );
+
+          const r = await definir(owner, [zerado.e], [L1]);
+          check(`custo por ${modo}: tirar a L3 do produto zerado é aceito`, mudou(r, [zerado.e]), r);
+          await restringir(parado.e, [L1]);
+          await restringir(estimado.e, [L1]);
+
+          const depois = await ler();
+          const zd = linhaNaL3(depois.resposta, zerado.e);
+          check(`custo por ${modo}: o unit_cost da linha zerada continua ${custo}`, zd?.unit_cost === custo, zd);
+          const ed = linhaNaL3(depois.resposta, estimado.e);
+          check(`custo por ${modo}: a linha zerada continua marcada como custo estimado`, ed?.custo_estimado === true, ed);
+          check(`custo por ${modo}: a resposta inteira do resultado é igual antes e depois`, isDeepStrictEqual(depois.resposta, antes.resposta), [za, zd, ea, ed]);
+          check(
+            `custo por ${modo}: produtosSemVendas é igual antes e depois`,
+            isDeepStrictEqual(depois.semVendas, antes.semVendas),
+            [antes.semVendas.length, depois.semVendas.length],
+          );
+        }
+      } finally {
+        if (configAntes) await escopo(configAntes.cost_scope);
+        else await P.emporioSettings.deleteMany({ where: { tenant_id: A.tenantId } });
+      }
     });
   } finally {
     for (const id of tenants) await limparMundo(id);
