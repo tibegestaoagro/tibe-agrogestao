@@ -23,9 +23,10 @@ const SITUACOES: { valor: string; rotulo: string }[] = [
   { valor: "descartada", rotulo: "Descartada" },
 ];
 
+/** Enquanto se digita o ano, o campo já entrega 0002, 0020 e 0202: ano antes de 2000 é data pela metade. */
 function dataCompleta(s: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (!m) return false;
+  if (!m || Number(m[1]) < 2000) return false;
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
   return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
 }
