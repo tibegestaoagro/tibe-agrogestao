@@ -14,7 +14,7 @@ import { guardEmporio, incluirArquivados, respostaDaAction } from "@/lib/emporio
  * (usar produto da fazenda) ou `{ name, category_id, base_unit, brand? }`, mais
  * conteúdo (`content_qty`, `content_unit`) e dados (`manufacturer`,
  * `internal_code`, `species`). Tamanhos e listas ficam por conta da action.
- * O GET aceita `?q=` e `?species=`.
+ * `store_ids` marca as lojas do produto. O GET aceita `?q=`, `?species=` e `?establishment_id=`.
  */
 
 const schema = z.object({
@@ -32,6 +32,7 @@ const schema = z.object({
   content_qty: z.number({ error: "O conteúdo deve ser um número." }).nullish(),
   content_unit: z.string().nullish(),
   reference_cost: z.number().min(0, "O custo não pode ser negativo.").nullish(),
+  store_ids: z.array(z.string(), { error: "Marque pelo menos uma loja, ou escolha Todas as lojas." }).nullish(),
 });
 
 async function GETHandler(request: Request) {
@@ -43,6 +44,7 @@ async function GETHandler(request: Request) {
       incluir_arquivados: incluirArquivados(request),
       q: url.searchParams.get("q") ?? undefined,
       species: url.searchParams.get("species") ?? undefined,
+      establishment_id: url.searchParams.get("establishment_id") ?? undefined,
     }),
   );
 }

@@ -8,6 +8,7 @@ import { precoSugerido, percentualEfetivo } from "@/lib/emporio/preco";
 import { camposDeCusto, lerCustosDasLojas, chaveLojaProduto, SEM_MOVIMENTO, type CamposDeCusto } from "@/lib/emporio/custos-da-loja";
 import { findUnit } from "@/lib/stock/units";
 import { diferencas, dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
+import { gravarLojasDoProduto, lerLojasDosProdutos, valeNaLoja, valeNaLojaWhere } from "@/lib/emporio/lojas-do-produto";
 import { cnpjValido, normalizarCnpj, UFS } from "@/lib/contatos/cadastro";
 import { runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { proximoNumero } from "@/lib/emporio/numeracao";
@@ -678,6 +679,10 @@ export type EmporioProductView = {
   expense_pct: number | null;
   profit_pct: number | null;
   archived_at: string | null;
+  /** Q638: vale em todas as lojas; `stores` vem vazio nesse caso. */
+  all_stores: boolean;
+  /** Só lojas ativas; vazio com `all_stores` falso = todas as marcadas estão arquivadas. */
+  stores: { id: string; name: string }[];
 };
 
 export type EmporioProductDetail = EmporioProductView & {
@@ -730,7 +735,43 @@ export function lacradoEfetivo(p: {
   return ativas.some((x) => x.is_sealed_package) && ativas.some((x) => !x.is_sealed_package);
 }
 
-function viewProduto(p: ProdutoRow): EmporioProductView {
+type LojasDaView = EmporioProductView["stores"];
+
+/** Só os produtos restritos, com as lojas ativas em ordem de nome; ausente do mapa = todas. */
+async function lerLojasDaView(db: TenantPrismaClient, emporioProductIds: string[]): Promise<Map<string, LojasDaView>> {
+  const restritos = await lerLojasDosProdutos(db, emporioProductIds);
+  if (restritos.size === 0) return new Map();
+  const ativas = await db.establishment.findMany({
+    where: { archived_at: null },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
+  return new Map([...restritos].map(([id, marcadas]) => [id, ativas.filter((l) => marcadas.has(l.id))]));
+}
+
+/** Q647: quem edita o produto e enxerga todas as lojas ativas. */
+export async function podeMudarLojasDoProduto(db: TenantPrismaClient, ator: Ator): Promise<boolean> {
+  if (await exigirUma(db, ator, ["chave:cadastrar_produto", "entrada_fiscal"])) return false;
+  const visiveis = await lojasDoAtor(db, ator);
+  if (!visiveis) return true;
+  const ativas = await db.establishment.findMany({ where: { archived_at: null }, select: { id: true } });
+  return ativas.every((l) => visiveis.has(l.id));
+}
+
+export const RECUSA_QUEM_MUDA_AS_LOJAS = "Só quem enxerga todas as lojas muda as lojas de um produto.";
+
+/** A lista "Só estas": sem repetidos, com pelo menos uma loja, todas ativas e do tenant. */
+export async function validarLojasPedidas(db: TenantPrismaClient, storeIds: unknown): Promise<ActionResult<string[]>> {
+  if (!Array.isArray(storeIds) || storeIds.length === 0 || !storeIds.every((s) => typeof s === "string" && s)) {
+    return fail("VALIDATION_ERROR", "Marque pelo menos uma loja, ou escolha Todas as lojas.", 422, "store_ids");
+  }
+  const ids = [...new Set(storeIds as string[])];
+  const achadas = await db.establishment.findMany({ where: { id: { in: ids }, archived_at: null }, select: { id: true } });
+  if (achadas.length !== ids.length) return fail("NOT_FOUND", "Loja não encontrada.", 404, "store_ids");
+  return ok(ids);
+}
+
+function viewProduto(p: ProdutoRow, lojas: LojasDaView | undefined): EmporioProductView {
   return {
     id: p.id,
     product_id: p.product_id,
@@ -754,22 +795,32 @@ function viewProduto(p: ProdutoRow): EmporioProductView {
     expense_pct: decToNum(p.expense_pct),
     profit_pct: decToNum(p.profit_pct),
     archived_at: isoOrNull(p.archived_at),
+    all_stores: lojas === undefined,
+    stores: lojas ?? [],
   };
 }
 
 export async function listarProdutosEmporioAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { incluir_arquivados?: boolean; q?: string; species?: string } = {},
+  opts: { incluir_arquivados?: boolean; q?: string; species?: string; establishment_id?: string } = {},
 ): Promise<ActionResult<EmporioProductView[]>> {
   const foraDoCaixa = await recusarCaixa(db, ator, "ver os produtos");
   if (foraDoCaixa) return foraDoCaixa;
   if (opts.species != null && opts.species !== "" && !ehEspecie(opts.species)) {
     return fail("VALIDATION_ERROR", mensagemEspecie(), 422, "species");
   }
+  const lojaId = opts.establishment_id || null;
+  if (lojaId) {
+    const loja = (await lojaVisivel(db, ator, lojaId))
+      ? await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true } })
+      : null;
+    if (!loja) return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
+  }
   const linhas = await db.emporioProduct.findMany({
     where: {
       ...NAO_E_MAQUINA,
+      ...(lojaId ? valeNaLojaWhere(lojaId) : {}),
       ...(opts.incluir_arquivados ? {} : { archived_at: null }),
       ...(opts.species ? { species: { has: opts.species } } : {}),
     },
@@ -784,7 +835,8 @@ export async function listarProdutosEmporioAction(
         ),
       )
     : linhas;
-  const views = achadas.map(viewProduto);
+  const lojasDe = await lerLojasDaView(db, achadas.map((p) => p.id));
+  const views = achadas.map((p) => viewProduto(p, lojasDe.get(p.id)));
   views.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   return ok(views);
 }
@@ -832,13 +884,15 @@ export async function lerProdutoEmporioAction(
   if (!p) return NAO_ACHADO("Produto");
 
   const visiveis = await lojasDoAtor(db, ator);
-  const lojas = await db.establishment.findMany({
+  const doAtor = await db.establishment.findMany({
     where: {
       archived_at: null,
       ...(visiveis ? { id: { in: [...visiveis] } } : {}),
     },
     orderBy: { name: "asc" },
   });
+  const restritos = await lerLojasDosProdutos(db, [id]);
+  const lojas = doAtor.filter((l) => valeNaLoja(restritos, id, l.id));
   const ativas = p.presentations.filter((x) => !x.archived_at);
   const precos = ativas.length
     ? await db.presentationPrice.findMany({
@@ -886,8 +940,9 @@ export async function lerProdutoEmporioAction(
     }
   }
 
+  const lojasDe = await lerLojasDaView(db, [id]);
   return ok({
-    ...viewProduto(p),
+    ...viewProduto(p, lojasDe.get(id)),
     presentations: p.presentations.map((a) => viewApresentacao(a, p.content_qty)),
     prices,
   });
@@ -1061,6 +1116,8 @@ export type CriarProdutoEmporioInput = {
   content_qty?: number | null;
   content_unit?: string | null;
   reference_cost?: number | null;
+  /** Q643: ausente ou nulo = todas as lojas. */
+  store_ids?: string[] | null;
 };
 
 /**
@@ -1083,9 +1140,20 @@ export async function criarProdutoEmporioAction(
   if (neg) return neg;
   const plano = await planejarProdutoEmporio(db, ator, input);
   if (!plano.ok) return plano;
+  let lojas: string[] | null = null;
+  if (input.store_ids != null) {
+    if (!(await podeMudarLojasDoProduto(db, ator))) return fail("FORBIDDEN", RECUSA_QUEM_MUDA_AS_LOJAS, 403, "store_ids");
+    const pedidas = await validarLojasPedidas(db, input.store_ids);
+    if (!pedidas.ok) return pedidas;
+    lojas = pedidas.data;
+  }
   let novoId: string;
   try {
-    novoId = await db.$transaction((tx) => plano.data.gravar(tx as unknown as TenantTransactionClient));
+    novoId = await db.$transaction(async (tx) => {
+      const criado = await plano.data.gravar(tx as unknown as TenantTransactionClient);
+      if (lojas) await gravarLojasDoProduto(tx, criado, lojas);
+      return criado;
+    });
   } catch (err) {
     if (ehErroUnico(err)) return plano.data.recusaDeUnico(db);
     throw err;
