@@ -314,6 +314,8 @@ async function main() {
       check("editar a própria depois de paga em parte: 403", recusaExata(e2, SO_EDITA), e2);
       const a2 = (await Desp.cancelarContaAction(db, adm, { entry_id: minha, reason: "x" })) as Dado;
       check("arquivar a própria paga em parte: 403", recusaExata(a2, SO_ARQUIVA), a2);
+      const v2 = (await Desp.corrigirDespesaAction(db, adm, minha, { amount: 1 })) as Dado;
+      check("valor da própria paga em parte: 403", recusaExata(v2, SO_EDITA, "amount"), v2);
     });
 
     await rodar("4b. a conta que nasceu na ficha da máquina", async () => {
@@ -339,9 +341,21 @@ async function main() {
       check("desfazer a que ele lançou: passa e cancela", passou(propria) && (await estado(dele.conta)) === "cancelled", propria);
       const peloDono = (await Custos.desfazerCustoAction(db, owner, maq.data.id, doDono.id)) as Dado;
       check("o Dono desfaz qualquer uma", passou(peloDono) && (await estado(doDono.conta)) === "cancelled", peloDono);
+      const outra = await servico(owner);
+      const peloVendedor = (await Custos.desfazerCustoAction(db, vendedor, maq.data.id, outra.id)) as Dado;
+      check("o Vendedor com a chave desfaz a do Dono, como antes", passou(peloVendedor) && (await estado(outra.conta)) === "cancelled", peloVendedor);
+
+      const ligada = await idDaConta(owner);
+      const liga = (await Custos.ligarContaAction(db, owner, maq.data.id, { kind: "servico", financial_entry_id: ligada })) as Dado;
+      const linhaLigada = await P.emporioUsedMachineCost.findFirst({ where: { financial_entry_id: ligada, canceled_at: null } });
+      const desliga = (await Custos.desfazerCustoAction(db, admCom, maq.data.id, linhaLigada?.id ?? "-")) as Dado;
+      check("desliga a conta que o Dono ligou, e ela segue pendente", passou(liga) && passou(desliga) && (await estado(ligada)) === "pending", { liga, desliga });
     });
 
     await rodar("5. desfazer e cancelar o que não pode", async () => {
+      const compraDoDono = await compra(owner, aPrazo());
+      const previa = (await Compras.lerPreviaDoCancelamentoAction(db, adm, compraDoDono.data?.id ?? "-")) as Dado;
+      check("prévia de cancelar a compra do Dono: 403", recusaExata(previa, SO_CANCELA), previa);
       const corrigir = (id: string) => Desfazer.desfazerLancamentoDaNotaAction(db, adm, id, { reason: "errei", refund_total: 0 }) as Promise<Dado>;
       for (const destino of ["mercadoria", "despesa"] as const) {
         const deles = await importar(owner);
