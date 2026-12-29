@@ -2410,7 +2410,7 @@ export type ContaAPagarView = {
   pure_manual: boolean;
   /** Nulo na conta sem autor gravado. */
   created_by_user_id: string | null;
-  /** Q630: nulo na conta sem autor ou de autor que não existe mais. */
+  /** Q630: quem lançou a conta; na compra, quem lançou a compra. Nulo sem autor ou de autor que não existe mais. */
   created_by_name: string | null;
 };
 
@@ -2439,7 +2439,7 @@ function viewDaConta(
   e: ContaRow,
   saleNumber: number | null = null,
   comOrigemPropria: Set<string> | null = null,
-  nomesDosAutores: Map<string, string> | null = null,
+  autorDaLinha: string | null = null,
 ): ContaAPagarView {
   const sve = e.sale_variable_expense;
   const occ = e.fixed_occurrence;
@@ -2484,7 +2484,7 @@ function viewDaConta(
     archive_reason: e.emporio_archived_at ? motivoDoArquivamento(e.notes) : null,
     pure_manual: !!comOrigemPropria && avulsa && !e.emporio_direct && !comOrigemPropria.has(e.id),
     created_by_user_id: e.created_by_user_id,
-    created_by_name: e.created_by_user_id ? (nomesDosAutores?.get(e.created_by_user_id) ?? null) : null,
+    created_by_name: autorDaLinha,
   };
 }
 
@@ -2514,12 +2514,21 @@ export async function contasComOrigemPropria(leitor: TenantPrismaClient | Tx, id
 export async function viewsDasContas(db: TenantPrismaClient, linhas: ContaRow[]): Promise<ContaAPagarView[]> {
   const numeros = await numerosDasVendasDoFrete(db, linhas);
   const comOrigem = await contasComOrigemPropria(db, linhas.filter((e) => e.emporio_manual).map((e) => e.id));
-  const idsDosAutores = [...new Set(linhas.flatMap((e) => (e.created_by_user_id ? [e.created_by_user_id] : [])))];
+  // A conta da compra não grava autor: ele está na compra.
+  const semAutor = [...new Set(linhas.flatMap((e) => (!e.created_by_user_id && !e.emporio_manual && e.related_id ? [e.related_id] : [])))];
+  const compras = semAutor.length
+    ? await db.emporioPurchase.findMany({ where: { id: { in: semAutor } }, select: { id: true, created_by_user_id: true } })
+    : [];
+  const autorDaCompra = new Map(compras.map((c) => [c.id, c.created_by_user_id]));
+  const autorDe = (e: ContaRow) => e.created_by_user_id ?? (e.related_id ? (autorDaCompra.get(e.related_id) ?? null) : null);
+  const idsDosAutores = [...new Set(linhas.flatMap((e) => autorDe(e) ?? []))];
   const autores = idsDosAutores.length
     ? await db.user.findMany({ where: { id: { in: idsDosAutores } }, select: { id: true, name: true } })
     : [];
   const nomes = new Map(autores.map((u) => [u.id, u.name]));
-  return linhas.map((e) => viewDaConta(e, e.related_id ? (numeros.get(e.related_id) ?? null) : null, comOrigem, nomes));
+  return linhas.map((e) =>
+    viewDaConta(e, e.related_id ? (numeros.get(e.related_id) ?? null) : null, comOrigem, nomes.get(autorDe(e) ?? "") ?? null),
+  );
 }
 
 const SO_DO_EMPORIO = [{ sale_variable_expense: { isNot: null } }, { fixed_occurrence: { isNot: null } }];

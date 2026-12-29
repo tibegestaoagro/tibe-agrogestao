@@ -4,7 +4,7 @@ import { getTenantDb } from "@/lib/tenant-context";
 import { lerInicioAction } from "@/lib/actions/emporio-inicio";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
 import { primeirosPassosAction } from "@/lib/actions/emporio-primeiros-passos";
-import { papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { lancaSemPagar, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { caixaEntraEmVender } from "@/lib/emporio/menu";
 import { CabecalhoDaTela } from "./_components/cabecalho-da-tela";
@@ -28,12 +28,13 @@ const MESES = [
   "dezembro",
 ];
 
-/** Ordem do Início: Estatísticas, Produtos, Estoque, Nova compra, A receber. */
+/** Ordem do Início. "A pagar" só para quem lança sem pagar: os outros papéis chegam lá pelos avisos. */
 const ATALHOS = [
   { href: "/emporio/estatisticas", rotulo: "Estatísticas", pagina: "/emporio/estatisticas" },
   { href: "/emporio/produtos", rotulo: "Produtos", pagina: "/emporio/produtos" },
   { href: "/emporio/estoque", rotulo: "Estoque", pagina: "/emporio/estoque" },
   { href: "/emporio/compras?nova=1", rotulo: "Nova compra", pagina: "/emporio/compras", chave: "chave:lancar_compra" },
+  { href: "/emporio/financeiro/pagar", rotulo: "A pagar", pagina: "/emporio/financeiro/pagar", soQuemLanca: true },
   { href: "/emporio/financeiro/receber", rotulo: "A receber", pagina: "/emporio/financeiro" },
 ] as const;
 
@@ -79,7 +80,10 @@ export default async function EmporioPage({ searchParams }: { searchParams: Prom
   // Nova compra: abrir a página de Compras não basta, a pessoa precisa poder lançar compra
   // (o Financeiro e o Vendedor sem a chave abrem a página mas não lançam).
   const atalhos = ATALHOS.filter(
-    (a) => veAPagina(papel, a.pagina) && (!("chave" in a) || pode(papel, a.chave) || pode(papel, "entrada_fiscal")),
+    (a) =>
+      veAPagina(papel, a.pagina) &&
+      (!("chave" in a) || pode(papel, a.chave) || pode(papel, "entrada_fiscal")) &&
+      (!("soQuemLanca" in a) || lancaSemPagar(papel)),
   ).map(({ href, rotulo }) => ({ href, rotulo }));
 
   const passos = pode(papel, "gestor_da_loja") ? await primeirosPassosAction(db, user) : null;

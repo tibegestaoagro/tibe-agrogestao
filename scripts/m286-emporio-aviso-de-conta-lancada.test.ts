@@ -92,6 +92,12 @@ async function main() {
     const fiscal = await mkUser("fiscal", papelFiscal());
     const gerente = await mkUser("gerente", { emporio_role: "gerente_geral", emporio_only: true });
     const DOIS = [fin1.id, fin2.id].sort();
+    // Financeiro ativo de outra conta: todo `DOIS` abaixo prova que ele fica de fora.
+    const B = await montarMundo("AVO");
+    ids.push(B.tenantId);
+    await P.user.create({
+      data: { tenant_id: B.tenantId, name: "M286 vizinho", email: `m286-viz-${stamp}@teste.local`, password_hash: "x", role: "OPERADOR", ...papelFinanceiro() },
+    });
 
     const loja = await P.establishment.findUnique({ where: { id: A.L1 } });
     await P.emporioCompany.update({ where: { id: loja.company_id }, data: { document: DEST } });
@@ -310,6 +316,15 @@ async function main() {
       const nome = (id: string) => lista.data.find((c: Dado) => c.entry_id === id)?.created_by_name;
       check("nome de quem lançou", nome(doAdm.data.entry.entry_id) === "M286 adm", nome(doAdm.data.entry.entry_id));
       check("sem autor dá nulo", nome(semAutor.data.entry.entry_id) === null, nome(semAutor.data.entry.entry_id));
+
+      const daCompra = (id: string) => lista.data.filter((c: Dado) => c.purchase_id === id).map((c: Dado) => c.created_by_name) as (string | null)[];
+      const doPapel = await P.emporioPurchase.findMany({ where: { tenant_id: A.tenantId, created_by_user_id: adm.id, canceled_at: null }, select: { id: true } });
+      const daNota = await P.emporioReceivedInvoice.findMany({ where: { tenant_id: A.tenantId, status: "lancada", purchase_id: { not: null } }, select: { purchase_id: true } });
+      const nomes = (doPapel as Dado[]).flatMap((c) => daCompra(c.id));
+      check("compra: nome de quem lançou em todas as parcelas", nomes.length > 0 && nomes.every((n) => n === "M286 adm"), nomes);
+      const nomesDaNota = (daNota as Dado[]).flatMap((n) => daCompra(n.purchase_id));
+      check("nota de mercadoria: nome de quem lançou em todas as parcelas", nomesDaNota.length >= 5 && nomesDaNota.every((n) => n === "M286 adm"), nomesDaNota);
+      check("compra do Gestor leva o nome do Gestor", lista.data.some((c: Dado) => c.origin === "compra" && c.created_by_name === "MAQ gestor"));
     });
   } finally {
     desinstalarPkiDeTeste();
