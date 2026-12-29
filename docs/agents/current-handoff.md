@@ -23,22 +23,21 @@ outra. Leia depois do `CLAUDE.md`.
 
 ## Estado atual
 
-Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12 e o plano 1 de 29/12 estão em produção. O detalhe de cada entrega (commits, juiz,
+Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12 e os planos 1 e 2 de 29/12 estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: plano 2 de 29/12 (função Administrativo): pronto, esperando autorização
+### Agora: planos 1 e 2 de 29/12 em produção; o próximo é o plano 3
 
-Branch `emporio-administrativo`, saída da `main` em `69a92bb9`. **Nada em produção.** Desenho
-`specs/2026-12-29-emporio-ajustes-29-12-design.md`, seção 9 (Q624 a Q631); dívida 5.78; detalhe no histórico.
+`main` em `ffdb256b`, migração `20261229120000_emporio_administrativo` aplicada no Neon, deploy Production e CI verdes.
+Desenho `specs/2026-12-29-emporio-ajustes-29-12-design.md`; dívidas 5.77 e 5.78; detalhe no histórico.
 
-- **Provas no código final:** suíte 288 de 288; os 103 roteiros `emporio-*` verdes; matrizes do Administrativo e do
-  Fiscal sem divergência; juiz final com três Importantes corrigidos e delta rejulgado (pode publicar).
-- **Próximo passo, só com autorização na conversa:** ensaio com ROLLBACK e migração no Neon
-  (`20261229120000_emporio_administrativo`, um valor no enum `EmporioRole`), merge e push na `main`, nesta ordem.
-- **Depois de publicar:** o usuário ou a Laiza troca a função das pessoas na Equipe. Antes de um rollback, desfazer essa troca.
-- **Em seguida, no Fable:** plano 3, segmento do produto (seção 10 do desenho; tem migração; ainda não escrito).
-- **Plano 1 em produção (`55091238`)**, dívida 5.77. Falta olho humano (celular real, tema escuro) e o usuário decidir
-  sobre nomes de pessoas da cliente em documento público.
+- **Próximo passo, no Fable:** escrever o plano 3, segmento do produto (seção 10 do desenho; tem migração). Fica a decidir
+  se o "produto por loja", prometido pelo usuário para 30/12, entra nele. Aprovado o plano, avisar para trocar para o Opus.
+- **Do usuário ou da Laiza:** trocar a função das pessoas para Administrativo na Equipe (mensagem pronta entregue em 29/12).
+  Antes de um rollback, desfazer essa troca.
+- **Falta olho humano:** celular real, tema escuro, impressão e o aviso chegando no aparelho do Financeiro (só push: o
+  WhatsApp está sem número). E o usuário decidir sobre nomes de pessoas da cliente em documento público.
+- Branches já na `main`, a apagar com autorização: `emporio-administrativo`, `emporio-busca-e-fiado`, `emporio-ajustes-28-12`.
 
 ### Material de 29/12 ainda sem desenho
 
@@ -68,6 +67,7 @@ fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
 
 | data | entrega | desenho (`docs/superpowers/specs/`) | dívida |
 |---|---|---|---|
+| 29/12 | Função Administrativo (Q624 a Q631, `ffdb256b`); busca, Fiado, cheques e troca (Q615 a Q623, `55091238`) | `2026-12-29-emporio-ajustes-29-12-design.md` | 5.77, 5.78 |
 | 28/12 | Cartão conferido sai do "Vence hoje" (`f1b777bd`); vendedor na edição da venda (`2ea15a5e`) | | 5.75 |
 | 24/12 | Fechamento com a gerência e saldo no dia (Q587 a Q591) | `2026-12-24-emporio-fechamento-com-gerencia-design.md` | 5.74 |
 | 24/12 | NFS-e, CT-e com destino, pagar pela gerência (Q571 a Q586) | `2026-12-24-emporio-ajustes-24-12-design.md` | 5.73 |
