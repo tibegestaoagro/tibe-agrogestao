@@ -91,11 +91,11 @@ async function main() {
       const maior = await produto("maior", 130);
       const rv = await V.venderAction(db, dono, {
         operation_key: `m281-${rotulo}-venda-${stamp}`, establishment_id: loja.id, customer_id: cliente.id, cash_register_id: turno.cash_register_id,
-        items: [caro], payments: [{ kind: "pix", amount: 100, bank_account_id: conta }],
+        items: [{ ...caro, quantity: 2 }], payments: [{ kind: "pix", amount: 200, bank_account_id: conta }],
       });
       if (!rv.ok) throw new Error(`venda ${rotulo}: ${j(rv)}`);
-      const corpo = (novo: Dado, pagamentos: Dado[]) => ({
-        operation_key: `m281-${rotulo}-troca-${stamp}`,
+      const corpo = (novo: Dado, pagamentos: Dado[], vez = "") => ({
+        operation_key: `m281-${rotulo}-troca${vez}-${stamp}`,
         items_devolvidos: [{ sale_item_id: rv.data.items[0].id, quantity: 1 }],
         cash_register_id: turno.cash_register_id,
         venda: { customer_id: cliente.id, establishment_id: loja.id, items: [novo], payments: pagamentos },
@@ -129,6 +129,8 @@ async function main() {
     const c = await cenario("c", 0);
     const rc = await V.trocarAction(db, dono, c.vendaId, c.corpo(c.meio, []));
     check("a troca passa e cash_shortfall é 50", rc.ok && rc.data.cash_shortfall === 50, j(rc.ok ? rc.data.cash_shortfall : rc));
+    const rc2 = await V.trocarAction(db, dono, c.vendaId, c.corpo(c.meio, [], "2"));
+    check("com a gaveta já em -50, a segunda troca diz só a falta dela", rc2.ok && rc2.data.cash_shortfall === 50, j(rc2.ok ? rc2.data.cash_shortfall : rc2));
 
     console.log("5. venda nova maior que o devolvido");
     const d = await cenario("d", 0);
