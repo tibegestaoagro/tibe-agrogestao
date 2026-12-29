@@ -168,6 +168,18 @@ async function main() {
         lancou = true;
       }
       check("envio ou banco quebrado não derruba, e tenta o segundo", !lancou && tentativas === 2, { lancou, tentativas });
+
+      let iniciados = 0;
+      const travado = () => {
+        iniciados += 1;
+        return new Promise<void>(() => {});
+      };
+      const inicio = Date.now();
+      const voltou = await Promise.race([
+        avisar(db, adm, dados, travado, 300).then(() => true),
+        new Promise((r) => setTimeout(() => r(false), 3000)),
+      ]);
+      check("envio que nunca responde não prende o lançamento, e os dois são tentados", voltou === true && iniciados === 2, { voltou, iniciados, ms: Date.now() - inicio });
     });
 
     await rodar("2. pelas actions", async () => {
@@ -177,8 +189,8 @@ async function main() {
 
       chamadas.length = 0;
       const doFin = await conta(fin1);
-      const paga = await conta(owner, { status: "paid", paid_at: hoje, from: { bank_account_id: banco.data.id }, confirmar_saldo_negativo: true });
-      check("conta do Financeiro e conta paga não avisam", doFin.ok && paga.ok && chamadas.length === 0, { doFin, paga, chamadas });
+      const paga = await conta(gestor, { status: "paid", paid_at: hoje, from: { bank_account_id: banco.data.id }, confirmar_saldo_negativo: true });
+      check("conta do Financeiro e conta paga pelo Gestor não avisam", doFin.ok && paga.ok && chamadas.length === 0, { doFin, paga, chamadas });
 
       chamadas.length = 0;
       const chave = chaveDeTeste("m286");
@@ -199,16 +211,20 @@ async function main() {
       const aVista = await compra(gestor, { kind: "a_vista", paid_from: { bank_account_id: banco.data.id } });
       check("compra à vista não avisa", aVista.ok && chamadas.length === 0, { aVista, chamadas });
 
-      const xml = montarNfeXml({
-        emitente: { cnpj: EMIT, nome: "Fornecedor Ficticio M286 Ltda", ie: "123456789" },
-        destinatario: { cnpj: DEST },
-        numero: 8601,
-        itens: [{ codigo: "S8601", cfop: "5102", valor: 1000, quantidade: "2.0000" }],
-        assinar: assinarCom(pki.emitente),
-      }).xml;
-      await resetLoginRateLimit("emporio-nfe", adm.id);
-      const nota = (await Notas.importarNotaAction(db, adm, { file_name: "n8601.xml", content: xml })) as Dado;
-      if (!nota.ok) throw new Error(`importar: ${JSON.stringify(nota)}`);
+      const importar = async (numero: number, itens: number) => {
+        const xml = montarNfeXml({
+          emitente: { cnpj: EMIT, nome: "Fornecedor Ficticio M286 Ltda", ie: "123456789" },
+          destinatario: { cnpj: DEST },
+          numero,
+          itens: Array.from({ length: itens }, (_, i) => ({ codigo: `S${numero}${i}`, cfop: "5102", valor: 1000, quantidade: "2.0000" })),
+          assinar: assinarCom(pki.emitente),
+        }).xml;
+        await resetLoginRateLimit("emporio-nfe", adm.id);
+        const r = (await Notas.importarNotaAction(db, adm, { file_name: `n${numero}.xml`, content: xml })) as Dado;
+        if (!r.ok) throw new Error(`importar: ${JSON.stringify(r)}`);
+        return r;
+      };
+      const nota = await importar(8601, 1);
       const lancar = () =>
         Notas.lancarNotaAction(db, adm, nota.data.id, {
           establishment_id: A.L1, purchased_at: hoje, received: true,
@@ -232,6 +248,22 @@ async function main() {
       chamadas.length = 0;
       const de_novo = await lancar();
       check("lançar a mesma nota de novo não avisa", !de_novo.ok && chamadas.length === 0, { de_novo, chamadas });
+
+      const mista = await importar(8602, 2);
+      chamadas.length = 0;
+      const lm = (await Notas.lancarNotaAction(db, adm, mista.data.id, {
+        establishment_id: A.L1, purchased_at: hoje, received: true, cost_center_id: centro,
+        items: [
+          { item_number: 1, destination: "mercadoria", emporio_product_id: A.produto.e, presentation_id: A.produto.p },
+          { item_number: 2, destination: "despesa", consumption_class: null },
+        ],
+        payment: { kind: "parcelas", installments: [{ due_date: data("2027-03-10"), amount: 12 }, { due_date: data("2027-04-10"), amount: 8 }] },
+      })) as Dado;
+      check(
+        "nota com mercadoria e despesa: um aviso só, com a soma das duas",
+        lm.ok && chamadas.length === 2 && chamadas.every((c) => c.conteudo.pushBody.startsWith(`M286 adm lançou ${reais(20)} a pagar: `) && c.conteudo.pushBody.endsWith(" em 2 parcelas")),
+        { lm, chamadas },
+      );
     });
 
     await rodar("3. a ficha de máquina", async () => {
