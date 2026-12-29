@@ -89,14 +89,16 @@ export function EscolhaComBusca({
     // No `click`, não no `pointerdown`: o painel é em linha, e fechar antes sobe o que está embaixo e perde o clique.
     // `composedPath` vale mesmo com o alvo já fora do DOM. O foco fica no que a pessoa clicou.
     function aoClicar(e: MouseEvent) {
-      if (raiz.current && !e.composedPath().includes(raiz.current)) fechar();
+      if (!raiz.current || e.composedPath().includes(raiz.current)) return;
+      // O rótulo do campo clica no botão logo depois: fechar aqui faria a lista reabrir.
+      if ((e.target as Element).closest(`label[for="${id}"]`)) return;
+      fechar();
     }
     // O Radix ouve o Escape no `document` em captura: só um passo antes, no `window`, o `Sheet` de trás fica aberto.
-    // Alvo que CONTÉM a raiz é o foco que caiu no contêiner de trás.
+    // Vale para o foco em qualquer ponto do mesmo `Sheet`; o que abriu por cima dele está fora e fecha sozinho.
     function aoTeclar(e: KeyboardEvent) {
       if (e.key !== "Escape" || !raiz.current) return;
-      const alvo = e.target as Node;
-      if (!raiz.current.contains(alvo) && !alvo.contains(raiz.current)) return;
+      if (!(raiz.current.closest("[role=dialog]") ?? raiz.current).contains(e.target as Node)) return;
       e.preventDefault();
       e.stopPropagation();
       fecharEVoltar();
@@ -107,7 +109,7 @@ export function EscolhaComBusca({
       document.removeEventListener("click", aoClicar, true);
       window.removeEventListener("keydown", aoTeclar, true);
     };
-  }, [visivel, fechar, fecharEVoltar]);
+  }, [visivel, id, fechar, fecharEVoltar]);
 
   function aoTeclarNaBusca(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
