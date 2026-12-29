@@ -4,6 +4,7 @@
  */
 import type { EmporioMachineStage, Prisma } from "@/generated/prisma/client";
 import { fail, type ActionResult } from "@/lib/actions/types";
+import { pagoLiquido } from "@/lib/emporio/baixas";
 import { custoDaMaquina } from "@/lib/emporio/custo-da-maquina";
 import { decToNum } from "@/lib/serialize";
 
@@ -75,6 +76,19 @@ export async function gruposDoDesfazer(tx: Tx, costs: LinhaDaFicha[]): Promise<(
       ? ligadas.filter((c) => notaDe.get(c.financial_entry_id!) === nota && c.previous_cost_center_id === linha.previous_cost_center_id)
       : [linha];
   };
+}
+
+/** Q627: das contas pedidas, as que este usuário não lançou ou que já têm pagamento vivo. Só para quem `lancaSemPagar`. */
+export async function contasForaDoAlcance(tx: Tx, userId: string, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const contas = await tx.financialEntry.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, status: true, created_by_user_id: true, payments: { select: { amount: true } } },
+  });
+  const livres = new Set(
+    contas.filter((c) => c.created_by_user_id === userId && c.status !== "paid" && pagoLiquido(c.payments) <= 0).map((c) => c.id),
+  );
+  return new Set(ids.filter((id) => !livres.has(id)));
 }
 
 /** A soma, em reais, das contas das linhas (somada em centavos). */

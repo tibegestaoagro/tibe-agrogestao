@@ -46,6 +46,8 @@ const SO_EDITA = "Você só edita a conta que lançou e que ainda não tem pagam
 const SO_ARQUIVA = "Você só arquiva a conta que lançou e que ainda não tem pagamento.";
 const SO_DESFAZ = "Você só desfaz o lançamento que fez e que ainda não tem pagamento.";
 const SO_CANCELA = "Você só cancela a compra que lançou e que ainda não tem pagamento.";
+const SO_LIGA = "Você só liga a conta que lançou e que ainda não tem pagamento.";
+const SO_DESLIGA = "Você só desliga a conta que lançou e que ainda não tem pagamento.";
 
 const data = (iso: string) => new Date(`${iso}T12:00:00.000Z`);
 const EMIT = cnpjDeTeste("11223384");
@@ -64,6 +66,9 @@ async function main() {
     ].map(acao),
   );
   const [Contatos, Custos] = [(await import("@/lib/actions/contacts")) as Dado, await acao("maquinas-custos")];
+  const [Aprova, Centros, Direto, Estornos, Previsao] = await Promise.all(
+    ["aprovacoes", "centros-de-custo", "lancamento-direto", "estornos", "previsao"].map(acao),
+  );
   const { runSerializableTenantTransaction } = await import("@/lib/financial");
   const { idDoCentroDeSistema } = await import("@/lib/emporio/estrutura");
   const { resetLoginRateLimit } = await import("@/lib/rate-limit");
@@ -281,6 +286,15 @@ async function main() {
           ["saldo inicial de caixa", () => Cx.saldoInicialCaixaAction(db, ator, { establishment_id: A.L1, amount: 10 })],
           ["marcar boleto como pago", () => Cx.pagarBoletoAction(db, ator, x, { bank_account_id: banco.data.id })],
           ["definir preço", () => Cat.definirPrecoAction(db, ator, { establishment_id: A.L1, presentation_id: A.produto.p, price: 99 })],
+          ["estornar pagamento", () => Estornos.estornarBaixaAction(db, ator, x, { operation_key: chaveDeTeste("e"), reason: "x" })],
+          ["estornar liquidação", () => Estornos.estornarLiquidacaoAction(db, ator, x, { operation_key: chaveDeTeste("e"), reason: "x" })],
+          ["adiar vencimento", () => Desp.adiarVencimentoContaAction(db, ator, { entry_id: x, due_date: data("2027-05-10") })],
+          ["mudar o centro de um lançamento", () => Centros.reclassificarLancamentoAction(db, ator, x, { cost_center_id: centro })],
+          ["prever a liquidação", () => Previsao.preverLiquidacaoAction(db, ator, { entry_id: x, expected_on: null })],
+          ["lançamento direto", () => Direto.lancarDiretoAction(db, ator, {})],
+          ["estornar lançamento direto", () => Direto.estornarLancamentoDiretoAction(db, ator, {})],
+          ["aprovar pagamento", () => Aprova.aprovarPedidoDePagamentoAction(db, ator, x)],
+          ["recusar pagamento", () => Aprova.recusarPedidoDePagamentoAction(db, ator, x, { reason: "x" })],
         ];
         for (const [nome, fn] of escritas) {
           const r = await fn();
@@ -344,12 +358,64 @@ async function main() {
       const outra = await servico(owner);
       const peloVendedor = (await Custos.desfazerCustoAction(db, vendedor, maq.data.id, outra.id)) as Dado;
       check("o Vendedor com a chave desfaz a do Dono, como antes", passou(peloVendedor) && (await estado(outra.conta)) === "cancelled", peloVendedor);
+    });
 
-      const ligada = await idDaConta(owner);
-      const liga = (await Custos.ligarContaAction(db, owner, maq.data.id, { kind: "servico", financial_entry_id: ligada })) as Dado;
-      const linhaLigada = await P.emporioUsedMachineCost.findFirst({ where: { financial_entry_id: ligada, canceled_at: null } });
-      const desliga = (await Custos.desfazerCustoAction(db, admCom, maq.data.id, linhaLigada?.id ?? "-")) as Dado;
-      check("desliga a conta que o Dono ligou, e ela segue pendente", passou(liga) && passou(desliga) && (await estado(ligada)) === "pending", { liga, desliga });
+    await rodar("4c. ligar e desligar da máquina a conta que já existia", async () => {
+      const maq = (await novaMaquina(A, {}, owner)) as Dado;
+      const ligar = (ator: AtorDeTeste, id: string) =>
+        Custos.ligarContaAction(db, ator, maq.data.id, { kind: "servico", financial_entry_id: id }) as Promise<Dado>;
+      const desligar = async (ator: AtorDeTeste, id: string) => {
+        const linha = await P.emporioUsedMachineCost.findFirst({ where: { financial_entry_id: id, canceled_at: null } });
+        return (await Custos.desfazerCustoAction(db, ator, maq.data.id, linha?.id ?? "-")) as Dado;
+      };
+      const centroDe = async (id: string) => (await P.financialEntry.findUnique({ where: { id } })).emporio_cost_center_id as string;
+      const podeDesfazer = async (ator: AtorDeTeste, id: string) =>
+        ((await Maq.lerMaquinaAction(db, ator, maq.data.id)) as Dado).data?.costs.find((c: Dado) => c.financial_entry_id === id && !c.canceled_at)?.can_undo;
+
+      const doDono = await idDaConta(owner);
+      const minha = await idDaConta(admCom);
+      const pagaEmParte = await idDaConta(admCom);
+      await pagarParte(pagaEmParte);
+      const nota = await importar(admCom);
+      await lancar(admCom, nota.data, parcelas(), "despesa");
+      const daNota = (await P.emporioReceivedInvoiceEntry.findMany({ where: { invoice_id: nota.data.id } })).map((e: Dado) => e.financial_entry_id) as string[];
+      await pagarParte(daNota[0]);
+      check("cenário: nota em duas parcelas, uma com pagamento", daNota.length === 2, daNota);
+
+      const lista = (await Custos.listarContasParaLigarAction(db, admCom, maq.data.id)) as Dado;
+      const oferecidas = new Set<string>(lista.data?.map((c: Dado) => c.id));
+      check("a lista traz a dele sem pagamento", oferecidas.has(minha), lista);
+      check("a lista não traz a do Dono, a paga em parte nem as parcelas da nota já paga", ![doDono, pagaEmParte, ...daNota].some((id) => oferecidas.has(id)), [...oferecidas]);
+
+      for (const [nome, id] of [
+        ["a conta do Dono", doDono],
+        ["a própria paga em parte", pagaEmParte],
+        ["a parcela livre da nota com outra já paga", daNota[1]],
+      ] as const) {
+        const r = await ligar(admCom, id);
+        check(`ligar ${nome}: 403, e o centro não muda`, recusaExata(r, SO_LIGA, "financial_entry_id") && (await centroDe(id)) === centro, r);
+      }
+
+      const l = await ligar(admCom, minha);
+      const naMaquina = await centroDe(minha);
+      check("ligar a própria sem pagamento: passa e muda o centro", passou(l) && naMaquina !== centro, l);
+      check("a ficha oferece desligar", (await podeDesfazer(admCom, minha)) === true);
+      const d = await desligar(admCom, minha);
+      check("desliga a própria, e o centro volta", passou(d) && (await centroDe(minha)) === centro, d);
+      await ligar(admCom, minha);
+      await pagarParte(minha);
+      check("depois de paga em parte, a ficha não oferece desligar", (await podeDesfazer(admCom, minha)) === false);
+      const dPaga = await desligar(admCom, minha);
+      check("desligar a própria já paga em parte: 403, e o centro fica", recusaExata(dPaga, SO_DESLIGA) && (await centroDe(minha)) === naMaquina, dPaga);
+
+      check("o Dono liga a dele", passou(await ligar(owner, doDono)));
+      check("a ficha oferece desligar ao Dono e não ao Administrativo", (await podeDesfazer(owner, doDono)) === true && (await podeDesfazer(admCom, doDono)) === false);
+      const dDono = await desligar(admCom, doDono);
+      check("desligar a que o Dono lançou: 403, e o centro fica", recusaExata(dDono, SO_DESLIGA) && (await centroDe(doDono)) === naMaquina, dDono);
+      const dVend = await desligar(vendedor, doDono);
+      check("o Vendedor com a chave desliga a do Dono, como antes", passou(dVend) && (await centroDe(doDono)) === centro, dVend);
+      const lVend = await ligar(vendedor, doDono);
+      check("o Vendedor com a chave liga a do Dono, como antes", passou(lVend), lVend);
     });
 
     await rodar("5. desfazer e cancelar o que não pode", async () => {

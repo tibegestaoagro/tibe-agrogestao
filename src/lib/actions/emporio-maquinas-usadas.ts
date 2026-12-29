@@ -11,7 +11,15 @@ import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { diaDoInstante, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { formatarNumero, proximoNumero } from "@/lib/emporio/numeracao";
 import { valorDaLinha } from "@/lib/emporio/custo-da-maquina";
-import { carregarFichas, gruposDoDesfazer, linhaDeCusto, resumirFicha, somaDasContas, type FichaCompleta } from "@/lib/emporio/maquina";
+import {
+  carregarFichas,
+  contasForaDoAlcance,
+  gruposDoDesfazer,
+  linhaDeCusto,
+  resumirFicha,
+  somaDasContas,
+  type FichaCompleta,
+} from "@/lib/emporio/maquina";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 
 /**
@@ -170,12 +178,12 @@ function linhaView(f: FichaCompleta, price: number | null): MaquinaLinhaView {
   };
 }
 
-/** `soContasDe`: o usuário que só desfaz a conta que lançou (Q627); nulo = desfaz qualquer uma. */
+/** `fora`: as contas que quem lê não pode desfazer nem desligar (Q627), de `contasForaDoAlcance`. */
 function detalheView(
   f: FichaCompleta,
   price: number | null,
   saemJunto: Awaited<ReturnType<typeof gruposDoDesfazer>>,
-  soContasDe: string | null,
+  fora: Set<string>,
 ): MaquinaView {
   const custo = resumirFicha(f).custo;
   const movimento = f.emporio_product.product.movements[0] ?? null;
@@ -234,7 +242,8 @@ function detalheView(
         can_undo:
           !item &&
           !l.canceled_at &&
-          !(origin === "conta" && (l.financial_entry?.status === "paid" || (soContasDe !== null && l.created_by_user_id !== soContasDe))),
+          !(origin === "conta" && l.financial_entry?.status === "paid") &&
+          !grupo.some((g) => g.financial_entry_id !== null && fora.has(g.financial_entry_id)),
         undo_group: grupo.length > 1 ? { count: grupo.length, total: somaDasContas(grupo) } : null,
       };
     }),
@@ -261,8 +270,14 @@ async function viewDaMaquina(db: TenantPrismaClient, ator: Ator, id: string): Pr
   const visiveis = await lojasDoAtor(db, ator);
   if (!f || (visiveis && !visiveis.has(f.establishment_id))) return null;
   const saemJunto = await gruposDoDesfazer(db as unknown as Parameters<typeof gruposDoDesfazer>[0], f.costs);
-  const soContasDe = lancaSemPagar(await papelDoEmporio(db, ator)) ? ator.id : null;
-  return detalheView(f, (await precosDasFichas(db, [f])).get(f.id) ?? null, saemJunto, soContasDe);
+  const fora = lancaSemPagar(await papelDoEmporio(db, ator))
+    ? await contasForaDoAlcance(
+        db as unknown as Parameters<typeof contasForaDoAlcance>[0],
+        ator.id,
+        f.costs.flatMap((c) => (c.financial_entry_id ? [c.financial_entry_id] : [])),
+      )
+    : new Set<string>();
+  return detalheView(f, (await precosDasFichas(db, [f])).get(f.id) ?? null, saemJunto, fora);
 }
 
 export async function lerMaquinaAction(db: TenantPrismaClient, ator: Ator, id: string): Promise<ActionResult<MaquinaView>> {

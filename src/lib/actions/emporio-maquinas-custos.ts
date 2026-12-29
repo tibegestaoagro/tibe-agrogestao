@@ -34,6 +34,7 @@ import { encontroVivoDosTitulos, recusaTemEncontro } from "@/lib/emporio/encontr
 import { temBaixaViva } from "@/lib/emporio/baixas";
 import { juntarNota } from "@/lib/emporio/arquivo-de-conta";
 import {
+  contasForaDoAlcance,
   gruposDoDesfazer,
   maquinaDaConta,
   recusaSeMaquina,
@@ -375,6 +376,7 @@ export async function ligarContaAction(
   if (!description.ok) return description;
   const entryId = texto(input.financial_entry_id);
   if (!entryId) return recusaCampo("financial_entry_id", "Escolha a conta.");
+  const soOQueLancou = lancaSemPagar(await papelDoEmporio(db, ator));
   const visiveis = await lojasDoAtor(db, ator);
 
   try {
@@ -416,6 +418,10 @@ export async function ligarContaAction(
             emporio_cost_center_id: true,
           },
         });
+        // Q627: ligar troca o centro de custo, que tira a despesa do resultado do mês.
+        if (soOQueLancou && (await contasForaDoAlcance(comoTx(tx), ator.id, [alvo.id, ...contas.map((c) => c.id)])).size > 0) {
+          abortar(fail("FORBIDDEN", "Você só liga a conta que lançou e que ainda não tem pagamento.", 403, "financial_entry_id"));
+        }
         await guardarTrocaDeCentro(tx, ficha.establishment_id, contas);
         const centro = await idDoCentroDeSistema(comoTx(tx), "estoque_maquinas_usadas");
         for (const c of contas) {
@@ -488,8 +494,17 @@ async function cancelarContaDaFicha(tx: TenantTransactionClient, ator: Ator, fic
  * A conta ligada só se desliga e volta ao centro anterior, com as parcelas da mesma nota que vieram dele. Devolve as
  * linhas desfeitas.
  */
-async function desligarContas(tx: TenantTransactionClient, ator: Ator, ficha: FichaCompleta, linha: LinhaDaFicha): Promise<LinhaDaFicha[]> {
+async function desligarContas(
+  tx: TenantTransactionClient,
+  ator: Ator,
+  ficha: FichaCompleta,
+  linha: LinhaDaFicha,
+  soOQueLancou: boolean,
+): Promise<LinhaDaFicha[]> {
   const grupo = (await gruposDoDesfazer(comoTx(tx), ficha.costs))(linha);
+  if (soOQueLancou && (await contasForaDoAlcance(comoTx(tx), ator.id, grupo.map((c) => c.financial_entry_id!))).size > 0) {
+    abortar(fail("FORBIDDEN", "Você só desliga a conta que lançou e que ainda não tem pagamento.", 403));
+  }
 
   // Linhas ligadas em momentos diferentes têm datas diferentes: nenhuma pode estar em mês fechado.
   for (const dia of new Set(grupo.map((c) => c.occurred_at.getTime()))) {
@@ -538,7 +553,7 @@ export async function desfazerCustoAction(
             data: { canceled_at: new Date(), canceled_reason: `Desfeito na ficha da máquina ${ficha.code}` },
           });
         } else if (linha.linked) {
-          desfeitas = await desligarContas(tx, ator, ficha, linha);
+          desfeitas = await desligarContas(tx, ator, ficha, linha, soOQueLancou);
         } else {
           // Q627: desfazer aqui cancela a conta no A pagar.
           if (soOQueLancou && linha.created_by_user_id !== ator.id) abortar(recusaDeDesfazerDoFiscal());
@@ -590,6 +605,7 @@ export async function listarContasParaLigarAction(
   const atual = await acesso(db, ator, machineId, "ver as contas para ligar à máquina");
   if (!atual.ok) return atual;
   const onde = { ...ligaveis(atual.data.establishment_id), ...LIVRE };
+  const soOQueLancou = lancaSemPagar(await papelDoEmporio(db, ator));
   const termo = texto(q);
   const contem = { contains: termo, mode: "insensitive" as const };
   const valor = valorDaBusca(termo);
@@ -605,7 +621,7 @@ export async function listarContasParaLigarAction(
       }
     : {};
   const contas = await db.financialEntry.findMany({
-    where: { ...onde, ...busca },
+    where: { ...onde, ...busca, ...(soOQueLancou ? { created_by_user_id: ator.id } : {}) },
     orderBy: [{ due_date: { sort: "desc", nulls: "last" } }, { id: "desc" }],
     take: 50,
     include: { emporio_supplier: { select: { name: true } }, received_invoice_entry: { select: { invoice_id: true } } },
@@ -617,9 +633,18 @@ export async function listarContasParaLigarAction(
   const parcelas = idsDeNota.length
     ? await db.financialEntry.findMany({
         where: { ...onde, received_invoice_entry: { is: { invoice_id: { in: idsDeNota } } } },
-        select: { amount: true, emporio_cost_center_id: true, received_invoice_entry: { select: { invoice_id: true } } },
+        select: { id: true, amount: true, emporio_cost_center_id: true, received_invoice_entry: { select: { invoice_id: true } } },
       })
     : [];
+  const fora = soOQueLancou
+    ? await contasForaDoAlcance(db as unknown as Tx, ator.id, [...contas, ...parcelas].map((c) => c.id))
+    : new Set<string>();
+  // Uma parcela fora do alcance prende o grupo inteiro, como em `ligarContaAction`.
+  const gruposPresos = new Set(
+    parcelas.filter((p) => fora.has(p.id)).map((p) => chaveDoGrupo(p.received_invoice_entry!.invoice_id, p.emporio_cost_center_id)),
+  );
+  const presa = (c: (typeof contas)[number]) =>
+    fora.has(c.id) || (c.received_invoice_entry !== null && gruposPresos.has(chaveDoGrupo(c.received_invoice_entry.invoice_id, c.emporio_cost_center_id)));
   const grupos = new Map<string, { n: number; cent: number }>();
   for (const p of parcelas) {
     const k = chaveDoGrupo(p.received_invoice_entry!.invoice_id, p.emporio_cost_center_id);
@@ -628,7 +653,7 @@ export async function listarContasParaLigarAction(
   }
 
   return ok(
-    contas.map((c) => {
+    contas.filter((c) => !presa(c)).map((c) => {
       const amount = decToNum(c.amount) ?? 0;
       const g = c.received_invoice_entry
         ? grupos.get(chaveDoGrupo(c.received_invoice_entry.invoice_id, c.emporio_cost_center_id))
