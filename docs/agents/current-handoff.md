@@ -69,7 +69,7 @@ Mensagem única enviada pelo usuário à Laiza e ao Max em 28/12, com 18 itens:
   "pode ser vendido em mais de uma loja" e a 9 (troca sem saldo, 5.74) como "não entendi": voltam a ela com exemplo.
 - **Pedido novo de 29/12:** a equipe administrativa está como Gestor e vê o financeiro; ela quer o financeiro só com
   Gerente geral e Financeiro. O Gestor abre A pagar (paga pela gaveta), Estatísticas, Centros de custo, Caixa e Fiado
-  (`src/lib/emporio/paginas.ts`). Falta decidir o que sai dele; sem desenho.
+  (`src/lib/emporio/paginas.ts`). Desenho `specs/2026-12-29-emporio-busca-fiado-gestor-design.md` (Q615 a Q626) na branch `emporio-busca-e-fiado`, à espera de aprovação: plano 1 = escolha com busca e Fiado no celular (5.76); plano 2 = Gestor, após os pontos da seção 7.4.
 - **Testes (10 a 13):** NFS-e, CT-e, Claudia pagar pela gerência, prévia do fechamento de novembro sem confirmar.
 - **Envios (14 a 18):** CNPJ da empresa, XML da Freios Turbo e da Tracbel 458084, IE da loja "MG" (AGROMAX TRATORES), XML
   de NFS-e de prefeitura, número novo do agente.
