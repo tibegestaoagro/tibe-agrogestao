@@ -26,14 +26,12 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-28. Tudo o que foi pedido até 24/12 está em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Reunião de 28/12: Entrega A PRONTA na branch, falta publicar (pede autorização)
+### Reunião de 28/12: Entrega A EM PRODUÇÃO (`0c95f603`, 28/12), próximo passo é a Entrega B
 
-Branch `emporio-ajustes-28-12`, enviada. Desenho `specs/2026-12-28-emporio-ajustes-28-12-design.md` (Q592 a Q614); plano
-`plans/2026-12-28-emporio-ajustes-28-12-entrega-a.md`. Provas: suíte inteira (281) verde no código final (`edde42b8`);
-juiz final APROVADO PARA MERGE, 8/10 (até `b05cff77`; depois dele, só provas e duas telas pequenas); `npm run fiscal:matriz`
-(126 rotas); 100 dos 101 roteiros `emporio-*`. O vermelho é `emporio-ux-onda4`, defeito de 01/12 (5.76). **Falta, nesta ordem, cada um com autorização:** ensaio e migração `20261228120000` no Neon (só dois valores de enum), merge e push. Depois de publicado, o usuário ou a Laiza cria o Igor
-como Fiscal na Equipe. B (5, 6, 8) depois; a limpeza (9) só após o usuário fechar com a Agromax o que fica.
-Prontas na A: 1, 2, 3, 4 e 7. Uso de verdade em 04/01; pronto até 30/12.
+Desenho `specs/2026-12-28-emporio-ajustes-28-12-design.md` (Q592 a Q614); dívida 5.76; provas em
+[historico/2026-12.md](historico/2026-12.md). Migração `20261228120000` aplicada no Neon. No ar: 1, 2, 3, 4 e 7.
+**Falta:** o usuário ou a Laiza criar o Igor como Fiscal na Equipe; B (5, 6, 8) com desenho e plano em Fable; a limpeza
+(9) só após o usuário fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
 
 1. A pagar: cartões somam o filtro da lista. 2. A pagar: Editar a conta avulsa. 3. Função "Fiscal" (dá entrada, não paga).
 4. Notas: destino "Prestação de serviço"; Bonificação só com motivo. 5. Produto por loja e tipo de produto.
