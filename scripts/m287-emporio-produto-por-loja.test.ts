@@ -225,6 +225,7 @@ async function main() {
       await recusa("um produto bom e um inexistente", () => definir(owner, [X.e, "produto-que-nao-existe"], [L1]), 404, "product_ids");
       await recusa("lista de produtos vazia", () => definir(owner, [], [L1]), 422, "product_ids", SEM_PRODUTO);
       const muitos = Array.from({ length: 500 }, (_, i) => `inexistente-${i}`);
+      await recusa("exatamente 500 passa do limite e cai no produto não achado", () => definir(owner, muitos, [L1]), 404, "product_ids", "Produto não encontrado.");
       await recusa("501 produtos", () => definir(owner, [X.e, ...muitos], [L1]), 422, "product_ids", MUITOS_PRODUTOS);
 
       const maq = (await novaMaquina(A)) as Dado;
@@ -337,7 +338,9 @@ async function main() {
       check("sem filtro vêm os três", [todos.e, soL1.e, soL2.e].every((id) => semFiltro.includes(id)));
 
       const g1 = await lista(gestor1, L1);
+      const idsG1 = (g1.data ?? []).map((p: Dado) => p.id);
       check("Gestor da L1 filtra a própria loja", g1.status === 200, g1);
+      check("e vê o da L1 e o de todas, sem o da L2", idsG1.includes(soL1.e) && idsG1.includes(todos.e) && !idsG1.includes(soL2.e), idsG1.length);
       const g2 = await lista(gestor1, L2);
       check("Gestor da L1 pedindo a L2: 404 em establishment_id", g2.status === 404 && g2.error?.field === "establishment_id", g2);
       const inex = await lista(owner, "loja-que-nao-existe");
@@ -371,6 +374,30 @@ async function main() {
       await semProduto("POST com loja de outro tenant", owner, corpo("Loja alheia", { store_ids: [B.L1] }), 404);
       const gSem = await criar(gestor1, corpo("Gestor sem campo"));
       check("o Gestor da L1 cria sem o campo, em todas", gSem.status === 201 && gSem.data?.all_stores === true, gSem);
+
+      const daFazenda = await (db as Dado).product.create({ data: scoped({ name: `M287 Da fazenda ${stamp}`, category_id: categoria.id, unit: "unidade" }) });
+      const trazido = await criar(owner, { product_id: daFazenda.id, base_unit: "unidade", store_ids: [L1] });
+      check(
+        "produto trazido da fazenda com store_ids nasce restrito",
+        trazido.status === 201 && trazido.data?.product_id === daFazenda.id && trazido.data?.all_stores === false && igual(lojasDaView(trazido.data), [L1]),
+        trazido,
+      );
+      check("e a linha dele está no banco", trazido.data?.id !== undefined && igual(await linhasDe(trazido.data.id), [L1]));
+
+      const editado = await chamar(owner, "products/[id]", "PATCH", `products/${soL2.e}`, { manufacturer: "M287 Fabricante" }, soL2.e);
+      check(
+        "editar um restrito responde all_stores false e a L2",
+        editado.status === 200 && editado.data?.manufacturer === "M287 Fabricante" && editado.data?.all_stores === false && igual(lojasDaView(editado.data), [L2]),
+        editado,
+      );
+      check("e a lista de lojas não muda", igual(await linhasDe(soL2.e), [L2]), await linhasDe(soL2.e));
+      const arquivado = await chamar(owner, "products/[id]/archive", "POST", `products/${soL2.e}/archive`, { archived: true }, soL2.e);
+      check(
+        "arquivar um restrito responde all_stores false e a L2",
+        arquivado.status === 200 && arquivado.data?.archived_at != null && arquivado.data?.all_stores === false && igual(lojasDaView(arquivado.data), [L2]),
+        arquivado,
+      );
+      check("e a lista de lojas continua", igual(await linhasDe(soL2.e), [L2]), await linhasDe(soL2.e));
     });
 
     // ============================================================ 5
@@ -471,6 +498,35 @@ async function main() {
       check("e o de todas com lojas null", e12.find((i) => i.id === todos.p)?.lojas === null, e12.find((i) => i.id === todos.p));
       const porId = (await Etiquetas.itensDeEtiqueta(db, [L2], [soL1.p])) as Dado[];
       check("pedir pelo id na L2 (página de impressão) também não traz", porId.length === 0, porId);
+
+      // Item de produto que deixa de valer na loja: a lista só esconde (Q640).
+      const saiu = await novoProduto("Venda que saiu da loja");
+      const preco = await Cat.definirPrecoAction(db, owner, { establishment_id: L2, presentation_id: saiu.p, price: 25 });
+      if (!preco.ok) throw new Error(`preço: ${JSON.stringify(preco)}`);
+      const item2 = { emporio_product_id: saiu.e, presentation_id: saiu.p, quantity: 2, unit_price: 25 };
+      const orc = await chamar(owner, "quotes", "POST", "quotes", { operation_key: chaveDeTeste("m287-orc"), establishment_id: L2, customer_id: A.clienteId, items: [item2] });
+      check("orçamento salvo na L2", orc.status === 201, orc);
+      await restringir(saiu.e, [L1]);
+
+      const aberto = await chamar(owner, "quotes/[id]", "GET", `quotes/${orc.data.id}`, undefined, orc.data.id);
+      const it = aberto.data?.items?.[0];
+      check(
+        "o orçamento continua abrindo com o item, o nome e o preço",
+        aberto.status === 200 && aberto.data.items.length === 1 && it.emporio_product_id === saiu.e && it.produto === saiu.nome && it.preco_orcado === 25 && it.preco_hoje === 25,
+        aberto,
+      );
+
+      const { abrirTurnoDeTeste } = await import("./_emporio-turno");
+      await abrirTurnoDeTeste(db, owner, L2);
+      const vender = (extra: Dado = {}) =>
+        chamar(owner, "sales", "POST", "sales", {
+          operation_key: chaveDeTeste("m287-vd"), establishment_id: L2, customer_id: A.clienteId, items: [item2], payments: [{ kind: "dinheiro", amount: 50 }], ...extra,
+        });
+      const faturado = await vender({ quote_id: orc.data.id });
+      check("o orçamento vira venda na L2", faturado.status === 201, faturado);
+      const direta = await vender();
+      check("venda direta na L2 de produto restrito à L1 é aceita", direta.status === 201, direta);
+      check("e a lista do produto continua só a L1", igual(await linhasDe(saiu.e), [L1]), await linhasDe(saiu.e));
     });
 
     // ============================================================ 7
