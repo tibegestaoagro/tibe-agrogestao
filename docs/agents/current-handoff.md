@@ -65,11 +65,11 @@ Mensagem única enviada pelo usuário à Laiza e ao Max em 28/12, com 18 itens:
 - **Max (1 a 5), avaliação de compra de máquina:** peças somam ou viram desconto; preço de venda esperado; mão de obra,
   pintura e frete; lista de peças com valor; o valor muda na hora. O nome é Max, não Marc.
 - **Laiza respondeu 6 a 9 em 29/12; o Max (1 a 5) fica para depois.** Segmentos: Sementes, Fazenda, Central do Milho e
-  Tratores ("inicialmente"); o relatório por segmento mostra quantidade e valor. A 7 (um ou vários segmentos) veio como
-  "pode ser vendido em mais de uma loja" e a 9 (troca sem saldo, 5.74) como "não entendi": voltam a ela com exemplo.
+  Tratores ("inicialmente"); o relatório por segmento mostra quantidade e valor. Em 29/12 ela fechou as duas que faltavam: o produto pode ter vários
+  segmentos, e a troca sem dinheiro na gaveta segue (5.74). As respostas estão no desenho de 29/12.
 - **Pedido novo de 29/12:** a equipe administrativa está como Gestor e vê o financeiro; ela quer o financeiro só com
   Gerente geral e Financeiro. O Gestor abre A pagar (paga pela gaveta), Estatísticas, Centros de custo, Caixa e Fiado
-  (`src/lib/emporio/paginas.ts`). Desenho `specs/2026-12-29-emporio-busca-fiado-gestor-design.md` (Q615 a Q626) na branch `emporio-busca-e-fiado`, à espera de aprovação: plano 1 = escolha com busca e Fiado no celular (5.76); plano 2 = Gestor, após os pontos da seção 7.4.
+  (`src/lib/emporio/paginas.ts`). Depois dos áudios de 29/12 virou a função Administrativo. Desenho `specs/2026-12-29-emporio-ajustes-29-12-design.md` (Q615 a Q637), branch `emporio-busca-e-fiado`, à espera de aprovação. Três planos: 1 = busca, Fiado (5.76), cheques recolhidos e aviso da troca; 2 = Administrativo; 3 = segmento.
 - **Testes (10 a 13):** NFS-e, CT-e, Claudia pagar pela gerência, prévia do fechamento de novembro sem confirmar.
 - **Envios (14 a 18):** CNPJ da empresa, XML da Freios Turbo e da Tracbel 458084, IE da loja "MG" (AGROMAX TRATORES), XML
   de NFS-e de prefeitura, número novo do agente.
