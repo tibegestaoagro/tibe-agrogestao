@@ -8,7 +8,7 @@ exigirBancoLocal();
  * Roda: `npx tsx scripts/m285-emporio-administrativo-caixa.test.ts`
  *
  * 1: leituras sem turno. 2: escritas no turno alheio. 3: abertura às cegas. 4: com o turno dele. 5: extrato.
- * 6: repetição de chave e turno encerrado. 7: Vendedor e Gestor seguem como antes.
+ * 6: repetição de chave e turno encerrado. 7: Vendedor e Gestor seguem como antes. 8: a falta da troca.
  * A loja 1 não tem usuário Caixa de propósito: é onde "qualquer um da loja" encerra o turno dos outros.
  */
 
@@ -31,7 +31,7 @@ const tenantIds: string[] = [];
 let seq = 0;
 const k = (p: string) => `m285-${p}-${stamp}-${(seq += 1)}`;
 
-const SALDOS = ["1234.56", "1284.56", "765.43", "2468.13", "987.65", "4321.09", "333.33"];
+const SALDOS = ["1234.56", "1284.56", "765.43", "2468.13", "987.65", "4321.09", "333.33", "2383.32"];
 const vazou = (x: unknown, menos: string[] = []) => SALDOS.filter((v) => !menos.includes(v) && j(x).includes(v));
 const recusou = (r: Dado, status: number, message: string, field?: string) =>
   r?.ok === false && r.status === status && r.message === message && (field === undefined || r.field === field);
@@ -61,7 +61,7 @@ async function montar() {
   const dono = await mk("dono", "OWNER");
   const gestor = await mk("gestor", "OPERADOR", { emporio_role: "gestor", emporio_keys: [] });
   const vendedor = await mk("vend", "OPERADOR", { emporio_role: "vendedor", emporio_keys: [] });
-  const adm = await mk("adm", "OPERADOR", papelAdministrativo());
+  const adm = await mk("adm", "OPERADOR", papelAdministrativo(["devolver_trocar"]));
 
   const db = prismaForTenant(t.id) as Dado;
   const l1 = await Cat.criarEstabelecimentoAction(db, dono, { name: "M285 Loja 1" });
@@ -191,7 +191,17 @@ async function main() {
       j(errada),
     );
     check("a recusa não diz o esperado nem a diferença", !/333|328|R\$/.test(j(errada)), j(errada));
-    const reforco = await Turno.abrirTurnoAction(db, adm, { operation_key: k("abre"), cash_register_id: w.c3, counted: 5, reinforcement: 999999 });
+    // Sem justificativa, a resposta não pode depender do saldo da gerência, senão acha-se o saldo por busca binária.
+    const sondar = (reinforcement: number) =>
+      Turno.abrirTurnoAction(db, adm, { operation_key: k("abre"), cash_register_id: w.c3, counted: 0, reinforcement });
+    const pouco = await sondar(1);
+    const muito = await sondar(999999);
+    check(
+      "contagem errada sem justificativa: reforço de 1 e de 999.999 respondem igual",
+      pouco.ok === false && pouco.field === "justification" && j(pouco) === j(muito),
+      `${j(pouco)} | ${j(muito)}`,
+    );
+    const reforco = await Turno.abrirTurnoAction(db, adm, { operation_key: k("abre"), cash_register_id: w.c3, counted: 5, reinforcement: 999999, justification: "teste" });
     check(
       "reforço maior que a gerência: frase sem o saldo",
       recusou(reforco, 409, "A gerência não tem esse valor para o reforço.", "reinforcement") && vazou(reforco).length === 0,
@@ -289,6 +299,41 @@ async function main() {
     check("o Gestor vê as conferências de todos", cg.ok && cg.data.total >= 4, j(cg.data?.total));
     const gv = await Turno.sangriaAction(db, gestor, rv.data.id, { operation_key: k("sang-gestor"), amount: 1 });
     check("o Gestor faz sangria no turno do Vendedor", gv.ok === true, j(gv));
+
+    console.log("8. A falta de dinheiro na troca");
+    const gavetaVazia = async (ator: Dado) => {
+      const cx = await Turno.criarCaixaAction(db, dono, { establishment_id: w.L1 });
+      if (!cx.ok) throw new Error(`caixa vazio: ${j(cx)}`);
+      const tu = await Turno.abrirTurnoAction(db, ator, { operation_key: k("abre-vazio"), cash_register_id: cx.data.id, counted: 0 });
+      if (!tu.ok) throw new Error(`abrir vazio: ${j(tu)}`);
+      return cx.data.id as string;
+    };
+    const item = { emporio_product_id: w.prodId, presentation_id: w.presId };
+    const trocaDe40 = async (ator: Dado, caixaId: string) => {
+      const original = await Vendas.venderAction(db, dono, {
+        operation_key: k("venda-troca"),
+        establishment_id: w.L1,
+        cash_register_id: caixaId,
+        customer_id: w.cliId,
+        items: [{ ...item, quantity: 5 }],
+        payments: [{ kind: "pix", amount: 50, bank_account_id: w.contaId }],
+      });
+      if (!original.ok) throw new Error(`venda da troca: ${j(original)}`);
+      return Vendas.trocarAction(db, ator, original.data.id, {
+        operation_key: k("troca"),
+        items_devolvidos: [{ sale_item_id: original.data.items[0].id, quantity: 5 }],
+        cash_register_id: caixaId,
+        venda: { customer_id: w.cliId, establishment_id: w.L1, items: [{ ...item, quantity: 1 }], payments: [] },
+      });
+    };
+    const doVendedor = await gavetaVazia(vendedor);
+    const alheia = await trocaDe40(adm, doVendedor);
+    check("troca do Administrativo no caixa do Vendedor: a falta vem nula", alheia.ok && alheia.data.cash_shortfall === null, j(alheia.ok ? alheia.data.cash_shortfall : alheia));
+    const peloDono = await trocaDe40(dono, doVendedor);
+    check("o Dono, no mesmo caixa, recebe o número", peloDono.ok && peloDono.data.cash_shortfall === 40, j(peloDono.ok ? peloDono.data.cash_shortfall : peloDono));
+    const dele = await gavetaVazia(adm);
+    const propria = await trocaDe40(adm, dele);
+    check("no turno dele, o Administrativo recebe o número", propria.ok && propria.data.cash_shortfall === 40, j(propria.ok ? propria.data.cash_shortfall : propria));
   } finally {
     for (const id of tenantIds) {
       const P = prisma as Dado;

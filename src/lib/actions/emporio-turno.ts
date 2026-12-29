@@ -435,18 +435,19 @@ export async function abrirTurnoAction(
       if (await tx.cashSession.findFirst({ where: { open_register_id: caixa.id }, select: { id: true } })) {
         throw new RecusaCaixa(JA_ABERTO());
       }
+      const esperadoCent = (await saldoDoCaixa(leitor, caixa.id)) + reforcoCent;
+      // Q628: ele abre às cegas, então a recusa não diz o esperado. E vem antes de olhar a gerência, senão o par
+      // de recusas entrega o saldo dela por busca binária, sem gravar nada.
+      if (soProprio && contadoCent !== esperadoCent && !justificativa) {
+        throw new RecusaCaixa(
+          fail("VALIDATION_ERROR", "O troco contado não bate com o esperado. Explique a diferença.", 422, "justification"),
+        );
+      }
       if (reforcoCent > 0 && (await saldoDaGerencia(leitor, loja.data.id)) < reforcoCent) {
         throw new RecusaCaixa(
           soProprio
             ? fail("INSUFFICIENT_CASH", "A gerência não tem esse valor para o reforço.", 409, "reinforcement")
             : SEM_DINHEIRO("reinforcement"),
-        );
-      }
-      const esperadoCent = (await saldoDoCaixa(leitor, caixa.id)) + reforcoCent;
-      // Q628: ele abre às cegas, então a recusa não pode dizer o esperado nem a diferença.
-      if (soProprio && contadoCent !== esperadoCent && !justificativa) {
-        throw new RecusaCaixa(
-          fail("VALIDATION_ERROR", "O troco contado não bate com o esperado. Explique a diferença.", 422, "justification"),
         );
       }
       const agora = opts.agora ?? new Date();

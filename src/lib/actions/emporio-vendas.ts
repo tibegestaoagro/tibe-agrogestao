@@ -12,7 +12,7 @@ import { dinheiroLiquido, temBaixaViva } from "@/lib/emporio/baixas";
 import { CATEGORIA_FRETE, ORIGENS_DA_VENDA, type OrigemDaVenda } from "@/lib/emporio/frete";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir, papelDoEmporio } from "@/lib/emporio/papel";
+import { exigir, papelDoEmporio, soOProprioTurno } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
 import { descreverQuantidade } from "@/lib/stock/units";
@@ -3506,7 +3506,7 @@ export type TrocaView = {
   devolucao: DevolucaoView;
   venda: VendaView;
   replayed: boolean;
-  /** Q623: em reais, quanto da diferença devolvida a gaveta não cobria; nulo quando cobre ou na repetida. */
+  /** Q623: em reais, quanto da diferença devolvida a gaveta não cobria; nulo quando cobre, na repetida ou quando o ator não pode ver (Q628). */
   cash_shortfall: number | null;
 };
 
@@ -3561,6 +3561,7 @@ export async function trocarAction(
   );
   if (maquinaNaTroca) return maquinaNaTroca;
   const motivo = typeof input.reason === "string" && input.reason.trim() ? input.reason.trim() : null;
+  const soProprio = soOProprioTurno(await papelDoEmporio(db, ator));
 
   const novaVenda: VenderInput = {
     ...(input.venda as VenderInput),
@@ -3626,8 +3627,13 @@ export async function trocarAction(
             created_by_user_id: ator.id,
           }),
         });
-        const saldoCent = await saldoDoCaixa(tx as unknown as TenantPrismaClient, turno.cash_register_id);
-        faltaCent = Math.max(0, Math.min(sobraCent, -saldoCent));
+        // Q628: em turno alheio a falta revelaria o saldo da gaveta.
+        const veAGaveta =
+          !soProprio || !!(await tx.cashSession.findFirst({ where: { id: turno.id, opened_by_user_id: ator.id }, select: { id: true } }));
+        if (veAGaveta) {
+          const saldoCent = await saldoDoCaixa(tx as unknown as TenantPrismaClient, turno.cash_register_id);
+          faltaCent = Math.max(0, Math.min(sobraCent, -saldoCent));
+        }
       }
       return { devolucaoId, faltaCent };
     });
