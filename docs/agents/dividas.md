@@ -437,6 +437,8 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
   cerca de 5,0:1.
 - **Arrastar a seleção de um texto para fora da `EscolhaComBusca`** fecha a lista: o navegador manda o clique no alvo de fora.
 - **Nova compra sem produto:** o foco da recusa cai no quadro dos itens, e não no botão do produto (o campo recusado é `items`).
+- **Autorização do gestor (PIN):** se a leitura dos gestores falha, o campo fica em "Carregando..." para sempre, sem dizer o
+  erro (`autorizacao-gestor.tsx`). A passagem entre gavetas já trata a falha; copiar de lá.
 - **Manual:** as figuras (`manual-emporio`, `manual-gifs`) ainda mostram os campos sem busca e os cheques abertos.
 
 ### 5.76 Empório, ajustes de 28/12, Entrega A (Q592 a Q614): o que ficou para depois
