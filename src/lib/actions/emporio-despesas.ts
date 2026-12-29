@@ -27,6 +27,7 @@ import {
   viewDoPedidoDePagamento,
   type PedidoDePagamentoView,
 } from "@/lib/emporio/pedido-pagamento";
+import { avisarFinanceiroDeContaLancada } from "@/lib/emporio/aviso-de-conta-lancada";
 import { campoFaltante, NA_CARTEIRA, NOME_DO_STATUS, ROTULO_DO_CAMPO } from "@/lib/emporio/cheque";
 import { CATEGORIA_FRETE } from "@/lib/emporio/frete";
 import { fimDeHojeEmBrasilia, lerDataDaBaixa } from "@/lib/emporio/data-da-baixa";
@@ -2409,6 +2410,8 @@ export type ContaAPagarView = {
   pure_manual: boolean;
   /** Nulo na conta sem autor gravado. */
   created_by_user_id: string | null;
+  /** Q630: nulo na conta sem autor ou de autor que não existe mais. */
+  created_by_name: string | null;
 };
 
 const INCLUDE_CONTA = {
@@ -2432,7 +2435,12 @@ export function nomeDoDestinatario(e: {
 
 /** Só para linha já conferida por `filtroDoEmporio` ou `acharContaDoEmporio`: o que sobra é tratado como compra. */
 /** `comOrigemPropria` vem de `contasComOrigemPropria`; sem ele, `pure_manual` sai falso. */
-function viewDaConta(e: ContaRow, saleNumber: number | null = null, comOrigemPropria: Set<string> | null = null): ContaAPagarView {
+function viewDaConta(
+  e: ContaRow,
+  saleNumber: number | null = null,
+  comOrigemPropria: Set<string> | null = null,
+  nomesDosAutores: Map<string, string> | null = null,
+): ContaAPagarView {
   const sve = e.sale_variable_expense;
   const occ = e.fixed_occurrence;
   const avulsa = e.emporio_manual;
@@ -2476,6 +2484,7 @@ function viewDaConta(e: ContaRow, saleNumber: number | null = null, comOrigemPro
     archive_reason: e.emporio_archived_at ? motivoDoArquivamento(e.notes) : null,
     pure_manual: !!comOrigemPropria && avulsa && !e.emporio_direct && !comOrigemPropria.has(e.id),
     created_by_user_id: e.created_by_user_id,
+    created_by_name: e.created_by_user_id ? (nomesDosAutores?.get(e.created_by_user_id) ?? null) : null,
   };
 }
 
@@ -2505,7 +2514,12 @@ export async function contasComOrigemPropria(leitor: TenantPrismaClient | Tx, id
 export async function viewsDasContas(db: TenantPrismaClient, linhas: ContaRow[]): Promise<ContaAPagarView[]> {
   const numeros = await numerosDasVendasDoFrete(db, linhas);
   const comOrigem = await contasComOrigemPropria(db, linhas.filter((e) => e.emporio_manual).map((e) => e.id));
-  return linhas.map((e) => viewDaConta(e, e.related_id ? (numeros.get(e.related_id) ?? null) : null, comOrigem));
+  const idsDosAutores = [...new Set(linhas.flatMap((e) => (e.created_by_user_id ? [e.created_by_user_id] : [])))];
+  const autores = idsDosAutores.length
+    ? await db.user.findMany({ where: { id: { in: idsDosAutores } }, select: { id: true, name: true } })
+    : [];
+  const nomes = new Map(autores.map((u) => [u.id, u.name]));
+  return linhas.map((e) => viewDaConta(e, e.related_id ? (numeros.get(e.related_id) ?? null) : null, comOrigem, nomes));
 }
 
 const SO_DO_EMPORIO = [{ sale_variable_expense: { isNot: null } }, { fixed_occurrence: { isNot: null } }];
@@ -4250,6 +4264,9 @@ export async function criarContaAvulsaAction(
   try {
     const feita = await runSerializableTenantTransaction(db, (tx) => gravarContaAvulsaNaTx(tx, ator, input, valida.data));
     if (feita.payment?.waiting_approval) await avisarAprovadores(db, feita.payment.request);
+    if (input.status === "pending") {
+      await avisarFinanceiroDeContaLancada(db, ator, { descricao: feita.entry.name, total: feita.entry.amount, parcelas: 1 });
+    }
     return ok(feita);
   } catch (err) {
     if (err instanceof RecusaDespesa) return err.recusa;

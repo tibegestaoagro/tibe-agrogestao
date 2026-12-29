@@ -14,6 +14,7 @@ import { resolverTurno } from "@/lib/emporio/turno";
 import { empresaDaLoja, guardaDoPeriodo, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { momentoDaEntrada } from "@/lib/emporio/datas";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
+import { avisarFinanceiroDeContaLancada } from "@/lib/emporio/aviso-de-conta-lancada";
 import { ehInstanteFuturo, recusaDeSaldoNegativo, temBaixaViva } from "@/lib/emporio/baixas";
 import { lerMaquinas, NAO_E_MAQUINA, recusaDeEntrada } from "@/lib/emporio/maquina";
 import { baixasDoLancamento, previaDasVoltas, recusaDoDesfazer, type PreviaDoDesfazer } from "@/lib/emporio/desfazer-pagamento";
@@ -363,7 +364,7 @@ function ratearFrete(totaisEmCentavos: number[], freteEmCentavos: number): numbe
 
 export type PlanoDeCompra = {
   loja: { id: string; name: string };
-  fornecedor: { id: string; kind: "propriedade" | "externo" } | null;
+  fornecedor: { id: string; kind: "propriedade" | "externo"; name: string } | null;
   itens: ItemPlanejado[];
   lancamentos: Lancamento[];
   lugar: { gaveta: boolean; conta_id: string | null; conta_nome: string | null; caixa_pedido: string | undefined } | null;
@@ -385,6 +386,17 @@ export type OpcoesDoPlanoDeCompra = {
   /** Lançamentos já montados: substituem os que nasceriam de `input.payment`. */
   lancamentos?: { amount: number; due_date: Date; paid: boolean }[];
 };
+
+/** O que a compra deixa em A pagar, para o aviso ao Financeiro (Q630); nulo se tudo foi pago na hora. */
+export function contaAPagarDoPlano(plano: PlanoDeCompra): { descricao: string; total: number; parcelas: number } | null {
+  const abertos = plano.lancamentos.filter((l) => !l.paid);
+  if (abertos.length === 0) return null;
+  return {
+    descricao: plano.fornecedor?.name ?? "Compra sem fornecedor",
+    total: abertos.reduce((s, l) => s + centavos(l.amount), 0) / 100,
+    parcelas: abertos.length,
+  };
+}
 
 export async function criarCompraAction(
   db: TenantPrismaClient,
@@ -413,6 +425,8 @@ export async function criarCompraAction(
   try {
     // Serializável (com a repetição do helper): duas compras à vista da mesma gaveta ou conta não passam juntas pelo saldo.
     const id = await runSerializableTenantTransaction(db, (tx) => gravarCompraNaTx(tx, ator, plano.data));
+    const aPagar = contaAPagarDoPlano(plano.data);
+    if (aPagar) await avisarFinanceiroDeContaLancada(db, ator, aPagar);
     const v = await viewDaCompra(db, id);
     return v ? ok({ ...v, replayed: false }) : NAO_ACHADO("Compra");
   } catch (err) {
@@ -452,7 +466,7 @@ export async function planejarCompra(
     return fail("VALIDATION_ERROR", "Essa loja está arquivada.", 422, "establishment_id");
   }
 
-  let fornecedor: { id: string; kind: "propriedade" | "externo" } | null = null;
+  let fornecedor: { id: string; kind: "propriedade" | "externo"; name: string } | null = null;
   if (input.supplier_id) {
     const f = await db.emporioSupplier.findFirst({ where: { id: input.supplier_id } });
     if (!f) return NAO_ACHADO("Fornecedor", "supplier_id");

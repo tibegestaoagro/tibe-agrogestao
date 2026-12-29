@@ -3,7 +3,8 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { fail, ok, type ActionResult } from "@/lib/actions/types";
 import { isSerializableConflict, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
-import { AbortarCompra, gravarCompraNaTx, planejarCompra, type CompraInput } from "@/lib/actions/emporio-compras";
+import { AbortarCompra, contaAPagarDoPlano, gravarCompraNaTx, planejarCompra, type CompraInput } from "@/lib/actions/emporio-compras";
+import { avisarFinanceiroDeContaLancada } from "@/lib/emporio/aviso-de-conta-lancada";
 import { exigir, lancaSemPagar, papelDoEmporio, recusarCaixa } from "@/lib/emporio/papel";
 import { dinheiro, diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
@@ -487,10 +488,12 @@ export async function criarMaquinaAction(
     }
   }
 
+  let aPagar: ReturnType<typeof contaAPagarDoPlano> = null;
   try {
     const feita = await runSerializableTenantTransaction(
       db,
       async (tx) => {
+        aPagar = null; // A transação pode ser repetida.
         // Repetida depois de um conflito: a outra requisição já gravou.
         const ja = await tx.emporioUsedMachine.findFirst({ where: { operation_key: chave }, select: { id: true } });
         if (ja) return { id: ja.id, replayed: true };
@@ -555,6 +558,7 @@ export async function criarMaquinaAction(
           });
           if (!plano.ok) throw new AbortarCompra(plano);
           await gravarCompraNaTx(tx, ator, plano.data);
+          aPagar = contaAPagarDoPlano(plano.data);
         }
         await registrarNoHistorico(tx, ator, {
           action: "maquina.criar",
@@ -569,6 +573,7 @@ export async function criarMaquinaAction(
       undefined,
       { timeout: 15_000 },
     );
+    if (aPagar) await avisarFinanceiroDeContaLancada(db, ator, aPagar);
     return resposta(feita.id, feita.replayed);
   } catch (err) {
     const unico = (err as { code?: unknown })?.code === "P2002";

@@ -21,6 +21,7 @@ import { calcularLancamento, dividirParcelas } from "@/lib/emporio/nfe/lancament
 import { AbortarCompra, gravarCompraNaTx, lerCompraAction, planejarCompra, type CompraInput, type CompraView, type PlanoDeCompra } from "@/lib/actions/emporio-compras";
 import { RecusaDespesa, gravarContaAvulsaNaTx, validarContaAvulsa, type CriarContaAvulsaInput } from "@/lib/actions/emporio-despesas";
 import { avisarAprovadores, type PedidoDePagamentoView } from "@/lib/emporio/pedido-pagamento";
+import { avisarFinanceiroDeContaLancada } from "@/lib/emporio/aviso-de-conta-lancada";
 import { lojaVisivel, lojasDoAtor } from "@/lib/actions/emporio-catalogo";
 import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
 import { reaisBr } from "@/lib/numero-br";
@@ -1371,6 +1372,14 @@ export async function lancarNotaAction(
       return aAvisar;
     });
     for (const pedido of pedidos) await avisarAprovadores(db, pedido);
+    // Q630: um aviso só, com o total a prazo da nota (compra e despesa juntas).
+    if (parcelas.some((p) => !p.paid)) {
+      await avisarFinanceiroDeContaLancada(db, ator, {
+        descricao: `${doc.nome} de ${nota.supplier.name}`,
+        total: aPagar / 100,
+        parcelas: parcelas.length,
+      });
+    }
   } catch (err) {
     if (err instanceof RecusaDaNota) return err.recusa;
     if (err instanceof AbortarCompra) return recusaDoCampo(err.recusa);

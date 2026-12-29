@@ -27,6 +27,7 @@ import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { empresaDaLoja, guardaDoPeriodo, mesDe, type EfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { diaDoInstante, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { idDoCentroDeSistema } from "@/lib/emporio/estrutura";
+import { avisarFinanceiroDeContaLancada } from "@/lib/emporio/aviso-de-conta-lancada";
 import { custoVigente } from "@/lib/emporio/custos-da-loja";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { encontroVivoDosTitulos, recusaTemEncontro } from "@/lib/emporio/encontro-trava";
@@ -241,7 +242,7 @@ async function lancarPeca(tx: TenantTransactionClient, ator: Ator, l: Lancamento
 }
 
 /** A conta a pagar nova, no centro das máquinas, pelo mesmo caminho da conta avulsa. */
-async function lancarConta(tx: TenantTransactionClient, ator: Ator, l: Lancamento): Promise<void> {
+async function lancarConta(tx: TenantTransactionClient, ator: Ator, l: Lancamento) {
   const { ficha, input } = l;
   const supplierId = texto(input.supplier_id);
   if (!supplierId) abortar(recusaCampo("supplier_id", "Escolha o fornecedor."));
@@ -276,6 +277,7 @@ async function lancarConta(tx: TenantTransactionClient, ator: Ator, l: Lancament
     target_id: ficha.id,
     summary: `Lançou na máquina ${ficha.code}: ${v.data.description} (${dinheiro(feita.entry.amount)}), a pagar`,
   });
+  return { descricao: v.data.description, total: feita.entry.amount, parcelas: 1 };
 }
 
 export async function lancarCustoAction(
@@ -304,17 +306,19 @@ export async function lancarCustoAction(
   if (!description.ok) return description;
   const visiveis = await lojasDoAtor(db, ator);
 
+  let aPagar: Awaited<ReturnType<typeof lancarConta>> | null = null;
   try {
     await runSerializableTenantTransaction(
       db,
       async (tx) => {
+        aPagar = null; // A transação pode ser repetida.
         // Repetida depois de um conflito: a outra requisição já gravou.
         if (await tx.emporioUsedMachineCost.findFirst({ where: { operation_key: chave }, select: { id: true } })) return;
         const ficha = await fichaParaEscrita(tx, machineId, visiveis);
         await guardarDiaDoCusto(tx, ficha.establishment_id, dia.data);
         const l: Lancamento = { ficha, chave, dia: dia.data, description: description.data, input };
         if (input.kind === "peca_estoque") await lancarPeca(tx, ator, l);
-        else await lancarConta(tx, ator, l);
+        else aPagar = await lancarConta(tx, ator, l);
       },
       undefined,
       { timeout: 15_000 },
@@ -330,6 +334,7 @@ export async function lancarCustoAction(
     if (isSerializableConflict(err)) return CONFLITO();
     throw err;
   }
+  if (aPagar) await avisarFinanceiroDeContaLancada(db, ator, aPagar);
   // Relida depois da transação: a repetida de dentro pode ser de outra máquina.
   const feita = await gravada();
   return repetida(feita?.machine_id ?? machineId);
