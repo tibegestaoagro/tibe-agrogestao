@@ -23,21 +23,21 @@ outra. Leia depois do `CLAUDE.md`.
 
 ## Estado atual
 
-Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12 está em produção. O detalhe de cada entrega (commits, juiz,
+Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12 e o plano 1 de 29/12 estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Ajustes de 29/12, plano 1 (busca, Fiado, cheques, troca): PROVADO NA BRANCH, espera a autorização de publicar
+### Ajustes de 29/12, plano 1 (busca, Fiado, cheques, troca): em produção (`55091238`)
 
-Branch `emporio-busca-e-fiado`, sem migração. Desenho `specs/2026-12-29-emporio-ajustes-29-12-design.md` (Q615 a Q637),
-plano `plans/2026-12-29-emporio-ajustes-29-12-plano-1.md`, dívida 5.77. Ledger (só no desktop, fora do git):
-`.superpowers/sdd/2026-12-29-emporio-ajustes-29-12-plano-1/progress.md`.
+Sem migração. Desenho `specs/2026-12-29-emporio-ajustes-29-12-design.md` (Q615 a Q637),
+plano `plans/2026-12-29-emporio-ajustes-29-12-plano-1.md`, dívida 5.77. Ledger só no desktop, em `.superpowers/sdd/`.
 
 - **Entrou:** campo de escolha com busca (`EscolhaComBusca`) em todo o Empório, Fiado no celular, cheques recolhidos no
   Pagar contas, aviso da troca sem dinheiro na gaveta (`cash_shortfall`), conferência 23. E duas contenções: a despesa
   fixa avisa quando a conta já nasce vencida, e a passagem entre gavetas não abre lista vazia enquanto carrega.
 - **Provas:** suíte 283 de 283 e `test:m282`; juiz final aprovado com ressalvas (7/10, zero crítico), seis dos sete
   achados corrigidos; os 98 roteiros `emporio-*` verdes (9 só na repetição, com a causa de cada um no ledger).
-- **Falta:** autorização de merge e push. O sétimo achado (nomes de pessoas da cliente em documento público) é do usuário.
+- **Falta:** olho humano (celular real, tema escuro, produção) e o usuário decidir sobre os nomes de pessoas da cliente em
+  documento público (sétimo achado do juiz).
 - **Depois, nesta ordem:** plano 2, função Administrativo; plano 3, segmento do produto. Os dois têm migração e ainda não
   foram escritos (Fable planeja, Opus executa).
 
@@ -67,7 +67,7 @@ Mensagem única enviada pelo usuário à Laiza e ao Max em 28/12, com 18 itens:
 
 - **Max (1 a 5), avaliação de compra de máquina:** peças somam ou viram desconto; preço de venda esperado; mão de obra,
   pintura e frete; lista de peças com valor; o valor muda na hora. O nome é Max, não Marc.
-- **6 a 9, respondidas em 29/12** (o Max, 1 a 5, fica para depois): segmentos Sementes, Fazenda, Central do Milho e
+- **6 a 9, respondidas em 29/12** (o Max, 1 a 5: perguntas reenviadas em 29/12, vai responder): segmentos Sementes, Fazenda, Central do Milho e
   Tratores ("inicialmente"), um produto pode ter vários, relatório com quantidade e valor; a troca sem dinheiro na
   gaveta segue. Dos áudios de 29/12 saiu a função Administrativo. Tudo no desenho de 29/12.
 - **Testes (10 a 13):** NFS-e, CT-e, Claudia pagar pela gerência, prévia do fechamento de novembro sem confirmar.
