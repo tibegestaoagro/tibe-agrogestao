@@ -18,6 +18,7 @@ import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiPost } from "@/lib/client-api";
 import { AjudaDaTela } from "./ajuda-da-tela";
+import { DICA_LOJAS, LojasDoProdutoCampo, RECUSA_SEM_LOJA, type LojaDoProduto } from "./lojas-do-produto-campo";
 import {
   lerOpcional,
   rotuloCustoBase,
@@ -49,6 +50,7 @@ const ORDEM_NOVO = [
   "content_unit",
   "reference_cost",
   "is_supply",
+  "store_ids",
   "brand",
   "manufacturer",
   "internal_code",
@@ -133,9 +135,14 @@ function rotuloConteudo(base: string): string {
 export function ProdutoNovoForm({
   categorias,
   especiesLista,
+  lojas,
+  podeMudarLojas,
 }: {
   categorias: CategoriaParaForm[];
   especiesLista: EspecieParaForm[];
+  lojas: LojaDoProduto[];
+  /** Q647: sem isso o produto nasce em todas as lojas e o campo não aparece. */
+  podeMudarLojas: boolean;
 }) {
   const router = useRouter();
   const err = useErrosDeFormulario(ORDEM_NOVO, "produto-novo");
@@ -153,6 +160,8 @@ export function ProdutoNovoForm({
   const [maisDados, setMaisDados] = useState(false);
   const [custo, setCusto] = useState("");
   const [insumo, setInsumo] = useState(false);
+  const [lojasDoProduto, setLojasDoProduto] = useState<string[] | null>(null);
+  const mostrarLojas = podeMudarLojas && lojas.length > 0;
 
   const opcoesCategoria = categorias.map((c) => ({ id: c.id, rotulo: c.name }));
   const opcoesConteudo = CONTEUDO_UNIDADES_POR_BASE[base] ?? null;
@@ -174,6 +183,7 @@ export function ProdutoNovoForm({
     setMaisDados(false);
     setCusto("");
     setInsumo(false);
+    setLojasDoProduto(null);
     err.limparTudo();
   }
 
@@ -192,6 +202,7 @@ export function ProdutoNovoForm({
         novos.content_qty = `Informe quanto ${base === "saca" ? "pesa ou cabe na saca" : "pesa ou cabe no fardo"}.`;
       }
     }
+    if (mostrarLojas && lojasDoProduto?.length === 0) novos.store_ids = RECUSA_SEM_LOJA;
     if (Object.keys(novos).length > 0) {
       err.setGlobal(null);
       err.reprovar(novos);
@@ -211,6 +222,7 @@ export function ProdutoNovoForm({
       species: especies,
       reference_cost: c as number | null,
       is_supply: insumo,
+      ...(mostrarLojas ? { store_ids: lojasDoProduto } : {}),
     });
     setLoading(false);
     if (!res.ok) {
@@ -406,6 +418,23 @@ export function ProdutoNovoForm({
           </div>
         )}
       </Field>
+
+      {mostrarLojas && (
+        <Field label="Lojas deste produto" hint={DICA_LOJAS} id={err.idDe("store_ids")} error={err.erros.store_ids}>
+          {({ id, ...aria }) => (
+            <LojasDoProdutoCampo
+              id={id}
+              {...aria}
+              lojas={lojas}
+              value={lojasDoProduto}
+              onChange={(v) => {
+                setLojasDoProduto(v);
+                err.limparCampo("store_ids");
+              }}
+            />
+          )}
+        </Field>
+      )}
 
       <div className="space-y-3 rounded-lg border border-borda p-3">
         <button

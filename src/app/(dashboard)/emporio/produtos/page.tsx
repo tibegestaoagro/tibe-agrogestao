@@ -6,23 +6,17 @@ import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import {
   listarProdutosEmporioAction,
   listarCandidatosAction,
+  listarEstabelecimentosAction,
+  podeMudarLojasDoProduto,
   EMPORIO_SPECIES,
+  type EmporioProductView,
 } from "@/lib/actions/emporio-catalogo";
 import { ensureProductCategories, listProductCategories } from "@/lib/actions/products";
 import { getBillingAccess } from "@/lib/billing-access";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from "@/components/ui/table";
 import { ProdutoNovoForm, ProdutoDaFazendaForm } from "../_components/produto-novo-form";
 import { nomeComConteudo } from "../_components/formato";
 import { CabecalhoDaTela } from "../_components/cabecalho-da-tela";
@@ -30,12 +24,31 @@ import { BarraDeFiltros } from "../_components/barra-de-filtros";
 import { Paginacao } from "../_components/paginacao";
 import { PaginacaoDaUrl } from "../_components/paginacao-da-url";
 import { lerPaginacaoDaUrl } from "../_components/paginacao-opcoes";
+import { ProdutosTabela } from "./_components/produtos-tabela";
 import { fatiarPagina } from "@/lib/emporio/dinheiro-telas";
+
+const CLASSE_SELECT =
+  "flex min-h-11 w-full rounded-lg border border-borda-campo bg-superficie px-3 py-1 text-base shadow-sm sm:h-9 sm:min-h-0 sm:text-sm";
+
+/** A coluna "Lojas" (Q645, D4). */
+function textoDasLojas({ all_stores, stores }: EmporioProductView): string {
+  if (all_stores) return "Todas";
+  if (stores.length === 0) return "Nenhuma";
+  if (stores.length <= 2) return stores.map((l) => l.name).join(", ");
+  return `${stores.length} lojas`;
+}
 
 export default async function ProdutosEmporioPage({
   searchParams,
 }: {
-  searchParams: Promise<{ arquivados?: string; q?: string; species?: string; pagina?: string; por_pagina?: string }>;
+  searchParams: Promise<{
+    arquivados?: string;
+    q?: string;
+    species?: string;
+    loja?: string;
+    pagina?: string;
+    por_pagina?: string;
+  }>;
 }) {
   const user = await requireFeaturePage("emporio");
   const params = await searchParams;
@@ -44,16 +57,6 @@ export default async function ProdutosEmporioPage({
   const mostrarArquivados = arquivados === "1";
   const busca = q.trim();
   const filtrando = busca !== "" || species !== "";
-  // Mudar arquivados, busca ou espécie larga a `pagina`: a lista é outra.
-  const linkSemArquivados = (arq: boolean) => {
-    const params = new URLSearchParams();
-    if (busca) params.set("q", busca);
-    if (species) params.set("species", species);
-    if (arq) params.set("arquivados", "1");
-    if (porPagina !== 20) params.set("por_pagina", String(porPagina));
-    const texto = params.toString();
-    return texto ? `/emporio/produtos?${texto}` : "/emporio/produtos";
-  };
 
   const db = await getTenantDb();
   // O Caixa não abre esta tela: só vende, recebe fiado e opera o caixa.
@@ -68,11 +71,20 @@ export default async function ProdutosEmporioPage({
     await ensureProductCategories(db);
   }
 
+  const [lojasRes, podeMudarLojas] = await Promise.all([
+    listarEstabelecimentosAction(db, user),
+    podeMudarLojasDoProduto(db, user),
+  ]);
+  const lojas = lojasRes.ok ? lojasRes.data.map((l) => ({ id: l.id, name: l.name })) : [];
+  // Loja da URL fora do alcance vale como "Todas as lojas".
+  const loja = lojas.some((l) => l.id === params.loja) ? (params.loja as string) : "";
+
   const [res, candidatosRes, categorias, apresentacoes] = await Promise.all([
     listarProdutosEmporioAction(db, user, {
       incluir_arquivados: mostrarArquivados,
       ...(busca ? { q: busca } : {}),
       ...(species ? { species } : {}),
+      ...(loja ? { establishment_id: loja } : {}),
     }),
     podeEscrever ? listarCandidatosAction(db, user) : Promise.resolve(null),
     listProductCategories(db),
@@ -83,24 +95,38 @@ export default async function ProdutosEmporioPage({
   ]);
   const todos = res.ok ? res.data : [];
   const fatia = fatiarPagina(todos, pagina, porPagina);
-  const produtos = fatia.linhas;
-
-  function hrefDe(n: number): string {
-    const p = new URLSearchParams();
-    if (busca) p.set("q", busca);
-    if (species) p.set("species", species);
-    if (mostrarArquivados) p.set("arquivados", "1");
-    if (porPagina !== 20) p.set("por_pagina", String(porPagina));
-    if (n > 1) p.set("pagina", String(n));
-    const texto = p.toString();
-    return texto ? `/emporio/produtos?${texto}` : "/emporio/produtos";
-  }
   const candidatos = candidatosRes && candidatosRes.ok ? candidatosRes.data : [];
 
   const qtdApresentacoes = new Map<string, number>();
   for (const a of apresentacoes) {
     qtdApresentacoes.set(a.emporio_product_id, (qtdApresentacoes.get(a.emporio_product_id) ?? 0) + 1);
   }
+
+  // Mudar arquivados, busca, espécie ou loja larga a `pagina`: a lista é outra.
+  function endereco({ arquivo = mostrarArquivados, semBusca = false, n = 1 } = {}): string {
+    const p = new URLSearchParams();
+    if (busca && !semBusca) p.set("q", busca);
+    if (species && !semBusca) p.set("species", species);
+    if (loja) p.set("loja", loja);
+    if (arquivo) p.set("arquivados", "1");
+    if (porPagina !== 20) p.set("por_pagina", String(porPagina));
+    if (n > 1) p.set("pagina", String(n));
+    const texto = p.toString();
+    return texto ? `/emporio/produtos?${texto}` : "/emporio/produtos";
+  }
+
+  const semResultado = filtrando || loja !== "";
+  const vazio = (
+    <EmptyState titulo={semResultado ? "Nenhum produto encontrado" : "Nenhum produto no Empório"}>
+      {filtrando
+        ? "Nenhum produto bate com a busca. Tente outro nome, código ou espécie."
+        : loja
+          ? "Nenhum produto vale na loja escolhida."
+          : podeEscrever
+            ? "Cadastre um produto novo ou use um que já existe na fazenda."
+            : "Peça a um operador ou administrador para cadastrar os produtos."}
+    </EmptyState>
+  );
 
   return (
     <div className="space-y-6">
@@ -118,6 +144,8 @@ export default async function ProdutosEmporioPage({
               <ProdutoNovoForm
                 categorias={categorias}
                 especiesLista={EMPORIO_SPECIES.map((e) => ({ id: e.id, label: e.label }))}
+                lojas={lojas}
+                podeMudarLojas={podeMudarLojas}
               />
             </div>
           )
@@ -139,12 +167,7 @@ export default async function ProdutosEmporioPage({
             <>
               <div className="w-full space-y-1 sm:w-48">
                 <Label htmlFor="busca-species">Espécie</Label>
-                <select
-                  id="busca-species"
-                  name="species"
-                  defaultValue={species}
-                  className="flex min-h-11 w-full rounded-lg border border-borda-campo bg-superficie px-3 py-1 text-base shadow-sm sm:h-9 sm:min-h-0 sm:text-sm"
-                >
+                <select id="busca-species" name="species" defaultValue={species} className={CLASSE_SELECT}>
                   <option value="">Todas</option>
                   {EMPORIO_SPECIES.map((e) => (
                     <option key={e.id} value={e.id}>
@@ -153,6 +176,19 @@ export default async function ProdutosEmporioPage({
                   ))}
                 </select>
               </div>
+              {lojas.length > 0 && (
+                <div className="w-full space-y-1 sm:w-48">
+                  <Label htmlFor="busca-loja">Loja</Label>
+                  <select key={loja} id="busca-loja" name="loja" defaultValue={loja} className={CLASSE_SELECT}>
+                    <option value="">Todas as lojas</option>
+                    {lojas.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <Button type="submit" variant="outline">
                 Buscar
               </Button>
@@ -164,77 +200,40 @@ export default async function ProdutosEmporioPage({
 
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="ghost" size="sm">
-          <Link href={linkSemArquivados(!mostrarArquivados)}>
+          <Link href={endereco({ arquivo: !mostrarArquivados })}>
             {mostrarArquivados ? "Ocultar arquivados" : "Mostrar arquivados"}
           </Link>
         </Button>
         {filtrando && (
           <Button asChild variant="ghost" size="sm">
-            <Link
-              href={(() => {
-                const p = new URLSearchParams();
-                if (mostrarArquivados) p.set("arquivados", "1");
-                if (porPagina !== 20) p.set("por_pagina", String(porPagina));
-                const s = p.toString();
-                return s ? `/emporio/produtos?${s}` : "/emporio/produtos";
-              })()}
-            >
-              Limpar busca
-            </Link>
+            <Link href={endereco({ semBusca: true })}>Limpar busca</Link>
           </Button>
         )}
       </div>
 
-      {produtos.length === 0 ? (
-        <EmptyState titulo={filtrando ? "Nenhum produto encontrado" : "Nenhum produto no Empório"}>
-          {filtrando
-            ? "Nenhum produto bate com a busca. Tente outro nome, código ou espécie."
-            : podeEscrever
-              ? "Cadastre um produto novo ou use um que já existe na fazenda."
-              : "Peça a um operador ou administrador para cadastrar os produtos."}
-        </EmptyState>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Produto</TableHead>
-              <TableHead>Marca</TableHead>
-              <TableHead>Código</TableHead>
-              <TableHead>Categoria</TableHead>
-              <TableHead>Unidade-base</TableHead>
-              <TableHead>Apresentações</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {produtos.map((p) => (
-              <TableRow key={p.id}>
-                <TableCell className="font-medium text-texto">
-                  <Link href={`/emporio/produtos/${p.id}`} className="hover:underline">
-                    {p.name}
-                  </Link>
-                  {p.is_supply && (
-                    <Badge variant="gray" className="ml-2">
-                      Insumo
-                    </Badge>
-                  )}
-                  {p.archived_at && (
-                    <Badge variant="gray" className="ml-2">
-                      Arquivado
-                    </Badge>
-                  )}
-                </TableCell>
-                <TableCell>{p.brand ?? "-"}</TableCell>
-                <TableCell>{p.internal_code ?? "-"}</TableCell>
-                <TableCell>{p.category_name}</TableCell>
-                <TableCell>{nomeComConteudo(p.base_unit, p.content_qty, p.content_unit)}</TableCell>
-                <TableCell>{qtdApresentacoes.get(p.id) ?? 0}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
+      <ProdutosTabela
+        key={JSON.stringify([busca, species, loja, mostrarArquivados])}
+        linhas={fatia.linhas.map((p) => ({
+          id: p.id,
+          name: p.name,
+          is_supply: p.is_supply,
+          arquivado: p.archived_at != null,
+          brand: p.brand,
+          internal_code: p.internal_code,
+          category_name: p.category_name,
+          unidade: nomeComConteudo(p.base_unit, p.content_qty, p.content_unit),
+          apresentacoes: qtdApresentacoes.get(p.id) ?? 0,
+          lojas: textoDasLojas(p),
+        }))}
+        idsDoFiltro={todos.map((p) => p.id)}
+        lojas={lojas}
+        podeMarcar={podeMudarLojas && lojas.length > 0}
+        vazio={vazio}
+      />
 
-      {todos.length > 0 && <Paginacao page={fatia.pagina} perPage={porPagina} total={fatia.total} hrefDe={hrefDe} />}
+      {todos.length > 0 && (
+        <Paginacao page={fatia.pagina} perPage={porPagina} total={fatia.total} hrefDe={(n) => endereco({ n })} />
+      )}
     </div>
   );
 }
