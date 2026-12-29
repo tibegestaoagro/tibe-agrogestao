@@ -26,14 +26,14 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12 e o plano 1 de 29/12 estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: plano 2 de 29/12 (função Administrativo), escrito e esperando a aprovação do usuário
+### Agora: plano 2 de 29/12 (função Administrativo), aprovado em 29/12 e em execução
 
 Branch `emporio-administrativo` (`48fc8ad3`, saída da `main` em `69a92bb9`). Plano
 `plans/2026-12-29-emporio-ajustes-29-12-plano-2.md`: 9 tarefas em 7 ondas, uma migração (valor novo no enum
 `EmporioRole`), matriz das 126 rotas de leitura (76 libera, 50 recusa) e as decisões D1 a D8 no topo. Desenho:
-`specs/2026-12-29-emporio-ajustes-29-12-design.md`, seção 9 (Q624 a Q631). Nada do plano foi executado.
+`specs/2026-12-29-emporio-ajustes-29-12-design.md`, seção 9 (Q624 a Q631). Merge, `main` e migração no Neon: sem autorização.
 
-- **Próximo passo:** o usuário aprova o plano e troca para o Opus; só então executar, por subagentes.
+- **Próximo passo:** seguir o ledger `.superpowers/sdd/2026-12-29-emporio-ajustes-29-12-plano-2/progress.md` (só no desktop).
 - **Depois:** plano 3, segmento do produto (seção 10 do desenho; tem migração; ainda não escrito).
 - **Plano 1 (busca, Fiado, cheques, troca): em produção (`55091238`)**, sem migração, dívida 5.77. Falta o olho
   humano (celular real, tema escuro, produção) e o usuário decidir sobre os nomes de pessoas da cliente em documento
