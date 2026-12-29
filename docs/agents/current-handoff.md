@@ -64,10 +64,12 @@ Mensagem única enviada pelo usuário à Laiza e ao Max em 28/12, com 18 itens:
 
 - **Max (1 a 5), avaliação de compra de máquina:** peças somam ou viram desconto; preço de venda esperado; mão de obra,
   pintura e frete; lista de peças com valor; o valor muda na hora. O nome é Max, não Marc.
-- **Laiza (6 a 8), segmento do produto:** a lista; um ou vários por produto; o que o relatório mostra. As respostas 1 e
-  7 mudam o modelo de dados, e a **Entrega 2** (avaliação guardada que vira a máquina; segmento em cada produto) só
-  ganha desenho depois delas.
-- **Laiza (9), troca que devolve dinheiro sem saldo na gaveta:** avisar sem bloquear é a recomendação (5.74).
+- **Laiza respondeu 6 a 9 em 29/12; o Max (1 a 5) fica para depois.** Segmentos: Sementes, Fazenda, Central do Milho e
+  Tratores ("inicialmente"); o relatório por segmento mostra quantidade e valor. A 7 (um ou vários segmentos) veio como
+  "pode ser vendido em mais de uma loja" e a 9 (troca sem saldo, 5.74) como "não entendi": voltam a ela com exemplo.
+- **Pedido novo de 29/12:** a equipe administrativa está como Gestor e vê o financeiro; ela quer o financeiro só com
+  Gerente geral e Financeiro. O Gestor abre A pagar (paga pela gaveta), Estatísticas, Centros de custo, Caixa e Fiado
+  (`src/lib/emporio/paginas.ts`). Falta decidir o que sai dele; sem desenho.
 - **Testes (10 a 13):** NFS-e, CT-e, Claudia pagar pela gerência, prévia do fechamento de novembro sem confirmar.
 - **Envios (14 a 18):** CNPJ da empresa, XML da Freios Turbo e da Tracbel 458084, IE da loja "MG" (AGROMAX TRATORES), XML
   de NFS-e de prefeitura, número novo do agente.
