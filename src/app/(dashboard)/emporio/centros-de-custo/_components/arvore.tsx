@@ -271,7 +271,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
               </span>
             )}
             <EditarCentroForm centro={c} />
-            {c.parent_id !== null && c.active && destinos.length > 0 && <MoverCentroForm centro={c} destinos={destinos} />}
+            {c.parent_id !== null && c.active && destinos.length > 0 && <MoverCentroForm centro={c} lugares={destinos} />}
             {c.is_leaf && c.type === "despesa" && c.parent_id !== null && <ClassificacaoForm centro={c} hoje={hoje} />}
             {!doSistema && <AtivarCentroBotao centro={c} />}
           </>

@@ -119,14 +119,16 @@ export function SeletorDeCentro({
           busca: "Pesquisar subcentro por código ou nome",
           dica: "Código ou nome",
           lista: "Subcentros",
-          semResultado:
-            opcoes.length === 0
+          semResultado: erro
+            ? "Os subcentros não foram lidos. Use Tentar de novo."
+            : opcoes.length === 0
               ? "Nenhum subcentro aceita lançamento deste tipo. Crie um em Centros de custo."
               : "Nenhum subcentro com esse código ou nome.",
         }}
         opcaoVazia={opcional ? { rotulo: "Sem subcentro", detalhe: "O servidor usa o subcentro A classificar." } : undefined}
         rotuloDoBotao={rotuloDoBotao}
-        disabled={centros === null}
+        // Com erro de leitura ele fica ligado: a recusa do envio põe o foco aqui.
+        disabled={centros === null && !erro}
       />
 
       {erro && (

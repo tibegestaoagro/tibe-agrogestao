@@ -127,6 +127,14 @@ export function EscolhaComBusca({
     else if (visiveis.length === 1) escolher(visiveis[0].id);
   }
 
+  // Como o gatilho do `Select` do Radix: a seta abre a lista fechada. Aberta, leva à busca.
+  function aoTeclarNoBotao(e: React.KeyboardEvent<HTMLButtonElement>) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    if (visivel) campoDeBusca.current?.focus();
+    else setAberto(true);
+  }
+
   return (
     <div ref={raiz} className="space-y-2">
       <button
@@ -143,6 +151,7 @@ export function EscolhaComBusca({
         aria-expanded={visivel}
         disabled={disabled}
         onClick={() => (aberto ? fecharEVoltar() : setAberto(true))}
+        onKeyDown={aoTeclarNoBotao}
         className={cn(
           "flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-borda-campo bg-superficie px-3 py-1 text-left text-base shadow-sm sm:min-h-9 sm:text-sm",
           "focus-visible:outline-none focus-visible:border-primaria-tinta focus-visible:ring-2 focus-visible:ring-primaria-tinta/40",

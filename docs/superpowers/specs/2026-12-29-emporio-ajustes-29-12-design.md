@@ -170,6 +170,7 @@ Caminhos a partir de `src/app/(dashboard)/emporio/`.
 | Categoria, marca, fornecedor, vendedor e cliente, nos filtros da aba Itens das Estatísticas | `_components/itens-filtro.tsx` | "Todas as categorias" e as outras quatro, como hoje |
 | Vendedor, no Vender | `_components/balcao.tsx` | "Sem vendedor" |
 | Franqueado, no Vender | `_components/venda-campos.tsx` | "Nenhum" |
+| "Onde fica" e "Novo lugar", nos centros de custo (lista `lugares`; achado do juiz final) | `centros-de-custo/_components/novo-centro-form.tsx` e `centro-form.tsx` | não |
 
 Os dois que já buscam passam a usar o mesmo componente:
 
@@ -193,7 +194,7 @@ junto com o `Select`.
 
 Conferência nova no `npm run check` (hoje são 22): em `src/app/(dashboard)/emporio` e em
 `src/components/emporio`, reprova `<SelectItem` alimentado por lista de nome `produtos`, `fornecedores`,
-`categorias`, `centros`, `vendedores`, `franqueados`, `clientes`, `marcas`, `candidatos`, `pecas` ou
+`categorias`, `centros`, `vendedores`, `franqueados`, `clientes`, `marcas`, `candidatos`, `lugares`, `pecas` ou
 `componentes`. A linha de base nasce vazia, porque a entrega troca todos. A conferência é por nome de
 variável: pega o caso comum, e é barata. Ela não pega um `Select` genérico que receba a lista por
 propriedade, como o de `itens-filtro.tsx` era. O `CLAUDE.md` passa a dizer 23.

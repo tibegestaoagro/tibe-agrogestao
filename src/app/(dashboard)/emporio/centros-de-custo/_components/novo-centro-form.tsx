@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { Field } from "@/components/ui/field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
@@ -121,24 +122,23 @@ export function NovoCentroForm({ centros }: { centros: CentroView[] }) {
         </Field>
         <Field label="Onde fica" required id={err.idDe("parent_id")} error={err.erros.parent_id}>
           {({ id, ...aria }) => (
-            <Select
+            <EscolhaComBusca
+              id={id}
+              ariaProps={aria}
+              opcoes={lugares.map((l) => ({ id: l.id, rotulo: l.caminho }))}
               value={parentId}
-              onValueChange={(v) => {
+              onChange={(v) => {
                 setEscolhido(v);
                 err.limparCampo("parent_id");
               }}
-            >
-              <SelectTrigger id={id} {...aria}>
-                <SelectValue placeholder="Escolha onde o centro fica" />
-              </SelectTrigger>
-              <SelectContent>
-                {lugares.map((l) => (
-                  <SelectItem key={l.id} value={l.id}>
-                    {l.caminho}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              textos={{
+                vazio: "Escolha onde o centro fica",
+                busca: "Pesquisar onde o centro fica",
+                dica: "Código ou nome",
+                lista: "Lugares para o centro",
+                semResultado: "Nenhum lugar com esse código ou nome.",
+              }}
+            />
           )}
         </Field>
         <Field label="Nome" required id={err.idDe("name")} error={err.erros.name}>

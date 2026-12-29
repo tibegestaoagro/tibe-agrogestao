@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { Field } from "@/components/ui/field";
 import { FormSheet } from "@/components/ui/form-sheet";
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
 import { apiPatch, apiPost, apiPut } from "@/lib/client-api";
@@ -310,11 +310,11 @@ const ORDEM_MOVER = ["parent_id"] as const;
  */
 export function MoverCentroForm({
   centro,
-  destinos,
+  lugares,
 }: {
   centro: CentroView;
   /** Já filtrados pela árvore: id e caminho de cada destino possível. */
-  destinos: { id: string; caminho: string }[];
+  lugares: { id: string; caminho: string }[];
 }) {
   const router = useRouter();
   const aviso = useAviso();
@@ -322,8 +322,9 @@ export function MoverCentroForm({
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [pedindo, setPedindo] = useState(false);
-  const [pai, setPai] = useState(centro.parent_id ?? "");
-  const sujo = pai !== (centro.parent_id ?? "");
+  // Nasce vazio: o pai atual não está em `lugares`, e enviá-lo só mandaria o centro para o fim da própria lista.
+  const [pai, setPai] = useState("");
+  const sujo = pai !== "";
 
   async function submit() {
     if (!pai) {
@@ -361,7 +362,7 @@ export function MoverCentroForm({
             return;
           }
           setOpen(o);
-          if (o) setPai(centro.parent_id ?? "");
+          if (o) setPai("");
           else err.limparTudo();
         }}
         onSubmit={submit}
@@ -373,24 +374,23 @@ export function MoverCentroForm({
       >
         <Field label="Novo lugar" required id={err.idDe("parent_id")} error={err.erros.parent_id}>
           {({ id, ...aria }) => (
-            <Select
+            <EscolhaComBusca
+              id={id}
+              ariaProps={aria}
+              opcoes={lugares.map((l) => ({ id: l.id, rotulo: l.caminho }))}
               value={pai}
-              onValueChange={(v) => {
+              onChange={(v) => {
                 setPai(v);
                 err.limparCampo("parent_id");
               }}
-            >
-              <SelectTrigger id={id} {...aria}>
-                <SelectValue placeholder="Escolha o centro de destino" />
-              </SelectTrigger>
-              <SelectContent>
-                {destinos.map((d) => (
-                  <SelectItem key={d.id} value={d.id}>
-                    {d.caminho}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              textos={{
+                vazio: "Escolha o centro de destino",
+                busca: "Pesquisar o centro de destino",
+                dica: "Código ou nome",
+                lista: "Destinos",
+                semResultado: "Nenhum destino com esse código ou nome.",
+              }}
+            />
           )}
         </Field>
       </FormSheet>
@@ -400,7 +400,7 @@ export function MoverCentroForm({
         aoDescartar={() => {
           setPedindo(false);
           setOpen(false);
-          setPai(centro.parent_id ?? "");
+          setPai("");
           err.limparTudo();
         }}
       />

@@ -1802,7 +1802,7 @@ function conferirGuardaDoPeriodo() {
  * nem lista recebida por propriedade de um Select generico.
  */
 const LISTA_QUE_CRESCE =
-  /\b(?:produtos|fornecedores|categorias|centros|vendedores|franqueados|clientes|marcas|candidatos|pecas|componentes)\??\.map\(/;
+  /\b(?:produtos|fornecedores|categorias|centros|vendedores|franqueados|clientes|marcas|candidatos|pecas|componentes|lugares)\??\.map\(/;
 
 export function selectsDeListaQueCresce(fonte: string): number[] {
   const linhas = removerComentarios(fonte).split("\n");
