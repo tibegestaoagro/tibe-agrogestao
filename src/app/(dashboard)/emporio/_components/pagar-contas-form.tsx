@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { MoneyInput, lerValorDoCampo } from "@/components/ui/money-input";
 import { FormSheet } from "@/components/ui/form-sheet";
+import { TETO_DE_OPCOES, filtrarOpcoes } from "@/components/ui/filtrar-opcoes";
 import {
   Select,
   SelectTrigger,
@@ -47,10 +48,10 @@ const ORDEM = [
   "charges_waiver_reason",
   "other_charges",
   "amount",
-  "check_ids",
   "from",
   "origens",
   "cash_register_id",
+  "check_ids",
   "paid_at",
 ] as const;
 type Campo = (typeof ORDEM)[number];
@@ -142,6 +143,25 @@ export function PagarContasForm({
   // Os cheques escolhidos para pagar a conta. Só valem com UMA conta marcada (o servidor recusa o lote: CHECK_SINGLE_ENTRY).
   const [marcadosDeCheque, setMarcadosDeCheque] = useState<string[]>([]);
   const podeComCheque = contas.length === 1;
+  const [chequeAberto, setChequeAberto] = useState(false);
+  const [termoDoCheque, setTermoDoCheque] = useState("");
+  const campoDeCheque = useRef<HTMLDivElement>(null);
+  // Q622: a recusa em `check_ids` abre o bloco, para o erro nunca ficar escondido.
+  const blocoDeChequeAberto = podeComCheque && (chequeAberto || !!err.erros.check_ids);
+  const idDoBotaoDeCheque = err.idDe("check_ids");
+  // O Radix ouve o Escape no `document` em captura: só no `window`, um passo antes, o painel continua aberto.
+  useEffect(() => {
+    if (!blocoDeChequeAberto) return;
+    function aoTeclar(e: KeyboardEvent) {
+      if (e.key !== "Escape" || !campoDeCheque.current?.contains(e.target as Node)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setChequeAberto(false);
+      document.getElementById(idDoBotaoDeCheque)?.focus();
+    }
+    window.addEventListener("keydown", aoTeclar, true);
+    return () => window.removeEventListener("keydown", aoTeclar, true);
+  }, [blocoDeChequeAberto, idDoBotaoDeCheque]);
   // Deixou de ser UMA conta marcada: as marcas somem de verdade (senão voltariam sozinhas ao voltar a uma conta).
   if (!podeComCheque && marcadosDeCheque.length > 0) {
     setMarcadosDeCheque([]);
@@ -149,6 +169,23 @@ export function PagarContasForm({
   }
   const escolhidos = podeComCheque ? cheques.filter((c) => marcadosDeCheque.includes(c.id)) : [];
   const chequeCent = escolhidos.reduce((s, c) => s + cent(c.amount), 0);
+  const textoDoBotaoDeCheque =
+    escolhidos.length === 0
+      ? `Pagar com cheque da carteira (${cheques.length})`
+      : `${escolhidos.length === 1 ? "1 cheque marcado" : `${escolhidos.length} cheques marcados`}, ${reaisBr(chequeCent / 100)}`;
+  // O valor entra com e sem ponto de milhar: "1.250,00" e "1250,00" acham o mesmo cheque.
+  const achados = filtrarOpcoes(
+    cheques.map((c) => ({
+      id: c.id,
+      rotulo: c.holder_name,
+      busca: `${c.number ?? ""} ${c.bank ?? ""} ${reaisBr(c.amount)} ${reaisBr(c.amount).replace(/\./g, "")}`,
+    })),
+    termoDoCheque,
+    marcadosDeCheque,
+  );
+  const totalDeCheques = achados.total;
+  const idsVisiveis = new Set(achados.visiveis.map((o) => o.id));
+  const chequesVisiveis = cheques.filter((c) => idsVisiveis.has(c.id));
   // Só a saída da gaveta de uma loja mexe em caixa; conta bancária nunca vê o campo.
   const lojaDaGaveta = origem.startsWith("loja:") ? origem.slice(5) : "";
   const abertos = abertosDaLoja(caixas, lojaDaGaveta);
@@ -226,6 +263,8 @@ export function PagarContasForm({
   function alternarCheque(id: string, marcar: boolean) {
     const novos = marcar ? [...marcadosDeCheque, id] : marcadosDeCheque.filter((x) => x !== id);
     setMarcadosDeCheque(novos);
+    // Marcar limpa a recusa: sem isto, o bloco aberto só por ela fecharia no clique.
+    setChequeAberto(true);
     if (ajusteAtivo) mudouAjuste();
     else setDigitados({});
     setSaldoNegativo(null);
@@ -419,6 +458,8 @@ export function PagarContasForm({
           setMotivoEnc("");
           setExtras([]);
           setMarcadosDeCheque([]);
+          setChequeAberto(false);
+          setTermoDoCheque("");
         }
         if (!o) err.limparTudo();
       }}
@@ -635,50 +676,6 @@ export function PagarContasForm({
         </>
       )}
 
-      <Field
-        label="Pagar com cheques da carteira"
-        id={err.idDe("check_ids")}
-        error={err.erros.check_ids}
-        hint={
-          podeComCheque
-            ? "Cheque entregue ao fornecedor não passa por caixa nem por conta, e não pode passar do que falta. Pode somar com dinheiro."
-            : "O repasse de cheque vale para uma conta por vez: marque só uma conta para usar cheques."
-        }
-      >
-        {({ id, ...aria }) => (
-          <div id={id} tabIndex={-1} {...aria} className="space-y-2 text-sm focus-visible:outline-none">
-            {!podeComCheque ? null : cheques.length === 0 ? (
-              <p className="text-texto-secundario">
-                Nenhum cheque completo na carteira. Complete os dados em A receber, aba Cheques.
-              </p>
-            ) : (
-              cheques.map((c) => (
-                <label key={c.id} className="flex min-h-11 items-start gap-2 text-texto sm:min-h-0">
-                  <input
-                    type="checkbox"
-                    checked={marcadosDeCheque.includes(c.id)}
-                    onChange={(e) => alternarCheque(c.id, e.target.checked)}
-                    className="mt-1 h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
-                  />
-                  <span className="flex-1">
-                    {reaisBr(c.amount)}, cheque nº {c.number ?? "-"}
-                    <span className="block text-xs text-texto-secundario">
-                      {c.bank ?? "-"}, emitente {c.holder_name}, bom para {c.good_for ? dataBr(c.good_for) : "-"}
-                    </span>
-                  </span>
-                </label>
-              ))
-            )}
-            {chequePassaDaConta && contaDoCheque && (
-              <p className="text-perigo-tinta">
-                Os cheques somam {reaisBr(chequeCent / 100)} e faltam {reaisBr(contaDoCheque.open_amount)} na conta: tire um
-                cheque, o repasse não dá troco.
-              </p>
-            )}
-          </div>
-        )}
-      </Field>
-
       <Field label="De onde sai o dinheiro" required={!soCheque} id={err.idDe("from")} error={err.erros.from}>
         {({ id, ...aria }) => (
           <Select
@@ -795,6 +792,88 @@ export function PagarContasForm({
           )}
         </Field>
       )}
+
+      <Field
+        label="Pagar com cheques da carteira"
+        id={err.idDe("check_ids")}
+        error={err.erros.check_ids}
+        hint={
+          !podeComCheque
+            ? "O repasse de cheque vale para uma conta por vez: marque só uma conta para usar cheques."
+            : blocoDeChequeAberto
+              ? "Cheque entregue ao fornecedor não passa por caixa nem por conta, e não pode passar do que falta. Pode somar com dinheiro."
+              : undefined
+        }
+      >
+        {({ id, ...aria }) => (
+          <div ref={campoDeCheque} className="space-y-2 text-sm">
+            <Button
+              id={id}
+              {...aria}
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-11 sm:min-h-0"
+              // O rótulo do campo viraria o nome do botão e esconderia o resumo do leitor de tela.
+              aria-label={textoDoBotaoDeCheque}
+              aria-expanded={blocoDeChequeAberto}
+              disabled={!podeComCheque}
+              onClick={() => setChequeAberto(!blocoDeChequeAberto)}
+            >
+              {textoDoBotaoDeCheque}
+            </Button>
+            {!blocoDeChequeAberto ? null : cheques.length === 0 ? (
+              <p className="text-texto-secundario">
+                Nenhum cheque completo na carteira. Complete os dados em A receber, aba Cheques.
+              </p>
+            ) : (
+              <>
+                <Input
+                  type="search"
+                  aria-label="Pesquisar cheque"
+                  placeholder="Número, emitente, banco ou valor"
+                  autoComplete="off"
+                  value={termoDoCheque}
+                  onChange={(e) => setTermoDoCheque(e.target.value)}
+                  onKeyDown={(e) => {
+                    // Enter na busca nunca envia o pagamento.
+                    if (e.key === "Enter") e.preventDefault();
+                  }}
+                />
+                {chequesVisiveis.map((c) => (
+                  <label key={c.id} className="flex min-h-11 items-start gap-2 text-texto sm:min-h-0">
+                    <input
+                      type="checkbox"
+                      checked={marcadosDeCheque.includes(c.id)}
+                      onChange={(e) => alternarCheque(c.id, e.target.checked)}
+                      className="mt-1 h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
+                    />
+                    <span className="flex-1">
+                      {reaisBr(c.amount)}, cheque nº {c.number ?? "-"}
+                      <span className="block text-xs text-texto-secundario">
+                        {c.bank ?? "-"}, emitente {c.holder_name}, bom para {c.good_for ? dataBr(c.good_for) : "-"}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+                {totalDeCheques === 0 && <p className="text-texto-secundario">Nenhum cheque encontrado.</p>}
+                {totalDeCheques > TETO_DE_OPCOES && (
+                  <p className="text-xs text-texto-secundario">
+                    Mostrando {TETO_DE_OPCOES} de {totalDeCheques}. Digite para achar.
+                  </p>
+                )}
+              </>
+            )}
+            {/* Fora do bloco recolhível: o aviso não some com ele fechado. */}
+            {chequePassaDaConta && contaDoCheque && (
+              <p className="text-perigo-tinta">
+                Os cheques somam {reaisBr(chequeCent / 100)} e faltam {reaisBr(contaDoCheque.open_amount)} na conta: tire um
+                cheque, o repasse não dá troco.
+              </p>
+            )}
+          </div>
+        )}
+      </Field>
 
       <Field label="Data do pagamento" required id={err.idDe("paid_at")} error={err.erros.paid_at}>
         {({ id, ...aria }) => (
