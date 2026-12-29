@@ -1792,6 +1792,46 @@ function conferirGuardaDoPeriodo() {
   );
 }
 
+// ------------------------------- 23. lista que cresce usa a escolha com busca
+/**
+ * 23. No Emporio, lista que cresce com o cadastro nao alimenta `<SelectItem` (Q615): use `EscolhaComBusca`.
+ *
+ * A UNIDADE e a linha do `<SelectItem`: ele reprova se nela, ou nas seis acima, houver `.map(` colado num nome
+ * da lista (`opcoes.categorias.map(` conta, `opcoesDeProduto.map(` nao). Sem linha de base.
+ * Nao enxerga: cadeia (`produtos.filter(...).map(`), `(produtos ?? []).map(`, outro nome de variavel
+ * nem lista recebida por propriedade de um Select generico.
+ */
+const LISTA_QUE_CRESCE =
+  /\b(?:produtos|fornecedores|categorias|centros|vendedores|franqueados|clientes|marcas|candidatos|pecas|componentes)\??\.map\(/;
+
+export function selectsDeListaQueCresce(fonte: string): number[] {
+  const linhas = removerComentarios(fonte).split("\n");
+  return linhas.flatMap((linha, i) =>
+    linha.includes("<SelectItem") && LISTA_QUE_CRESCE.test(linhas.slice(Math.max(0, i - 6), i + 1).join("\n")) ? [i + 1] : [],
+  );
+}
+
+function conferirEscolhaComBusca() {
+  console.log("\n23. Lista que cresce usa a escolha com busca");
+
+  const ofensores: string[] = [];
+  let total = 0;
+  for (const rel of versionados()) {
+    if (!/^src\/(app\/\(dashboard\)\/emporio|components\/emporio)\/.*\.tsx$/.test(rel)) continue;
+    const full = join(RAIZ, rel);
+    if (!existsSync(full)) continue;
+    total += 1;
+    for (const linha of selectsDeListaQueCresce(readFileSync(full, "utf8"))) ofensores.push(`${rel}:${linha}`);
+  }
+
+  check("ha telas do Emporio para conferir", total > 0, "o padrao do caminho deixou de achar arquivos");
+  check(
+    "nenhuma lista que cresce alimenta um SelectItem no Emporio",
+    ofensores.length === 0,
+    ofensores.length > 0 ? `use EscolhaComBusca (@/components/ui/escolha-com-busca):\n       ${ofensores.join("\n       ")}` : undefined,
+  );
+}
+
 function main() {
   console.log("🔎 Conferencia estatica do repositorio (sem banco)");
   conferirCaminhos();
@@ -1817,6 +1857,7 @@ function main() {
   conferirCabecalhoDoEmporio();
   conferirLancamentoComCentro();
   conferirGuardaDoPeriodo();
+  conferirEscolhaComBusca();
 
   console.log("");
   if (falhas === 0) console.log("✅ Repositorio consistente: 0 falhas.");
