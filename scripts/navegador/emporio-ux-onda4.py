@@ -380,6 +380,16 @@ for tela_fiado in ("/emporio/fiado", "/emporio/financeiro/receber?modo=cliente")
     caixa = esperar(lambda: js(BOTAO_RECEBER), 30)
     confere("390 px: " + tela_fiado + ": o botão Receber cabe na tela sem rolar a tabela", bool(caixa) and caixa[0] >= 0 and caixa[1] <= caixa[2], caixa)
     confere("390 px: " + tela_fiado + ": a coluna 'Venda mais antiga' fica escondida", not tem("Venda mais antiga"), texto_principal(300))
+    # Q621: no celular o vencimento desce para a celula "Deve".
+    deve = js("(() => { const t = document.querySelector('main table'); if (!t) return []; const i = [...t.querySelectorAll('thead th')].findIndex(th => th.textContent.trim() === 'Deve'); return i < 0 ? [] : [...t.querySelectorAll('tbody tr')].map(tr => tr.cells[i].innerText); })()") or []
+    confere("390 px: " + tela_fiado + ": a celula 'Deve' mostra o vencimento", any(re.search(r"vence \d{2}/\d{2}/\d{4}", t) for t in deve), deve)
+
+# A 1280 px o vencimento volta a ter coluna propria.
+cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
+for tela_fiado in ("/emporio/fiado", "/emporio/financeiro/receber?modo=cliente"):
+    ir(tela_fiado)
+    coluna = "(() => { const th = [...document.querySelectorAll('main table thead th')].find(x => x.textContent.trim() === 'Vencimento'); return !!th && th.getBoundingClientRect().width > 0; })()"
+    confere("1280 px: " + tela_fiado + ": a coluna 'Vencimento' aparece", bool(esperar(lambda: js(coluna), 30)), texto_principal(300))
 
 # --- 5. Fotos (só com TIBE_FOTOS) ----------------------------------------------------------
 passo("5. Fotos (só com TIBE_FOTOS)")

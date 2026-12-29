@@ -133,7 +133,7 @@ def abrir_painel_com(acao):
 
 
 def escolher_vendedor(nome):
-    """Abre o Select do Vendedor, espera as opcoes aparecerem e escolhe a que cita `nome` pelo teclado.
+    """Abre o Select do Vendedor, espera as opcoes aparecerem e escolhe a que cita `nome` pelo clique do elemento.
     Onda 3 da UX (5.7): o Vendedor do Caixa e um grupo de botoes (role=radiogroup): toca-se o botao do `nome`."""
     if js("!!document.querySelector('[role=radiogroup][aria-label=Vendedor]')"):
         if escolher("Vendedor (opcional)", nome) is not True:
@@ -146,9 +146,7 @@ def escolher_vendedor(nome):
             return False
         if esperar(lambda: js("!!(" + opcao + ")"), 8):
             time.sleep(1.5)
-            js("(" + opcao + ").focus()")
-            cdp("Input.dispatchKeyEvent", type="keyDown", key="Enter", code="Enter", windowsVirtualKeyCode=13)
-            cdp("Input.dispatchKeyEvent", type="keyUp", key="Enter", code="Enter", windowsVirtualKeyCode=13)
+            js("(" + opcao + ").click()")
             time.sleep(1.5)
             if nome in texto_do_campo("Vendedor (opcional)"):
                 return True

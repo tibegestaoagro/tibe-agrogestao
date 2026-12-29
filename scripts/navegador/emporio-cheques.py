@@ -158,6 +158,34 @@ def escolher_por_aria(aria, opcao):
     return True
 
 
+# O bloco dos cheques do Pagar contas nasce recolhido (Q622): o botao e o controle do campo.
+_BOTAO_DOS_CHEQUES = "(() => { const l = Array.from(document.querySelectorAll('[role=dialog] label')).find(x => x.innerText.replace('*','').trim() === 'Pagar com cheques da carteira'); return l && document.getElementById(l.htmlFor); })()"
+
+
+def botao_dos_cheques():
+    """(aria-expanded, texto) do botao do bloco, ou ('SEM BOTAO', '')."""
+    r = js("(() => { const b = " + _BOTAO_DOS_CHEQUES + "; return b ? [b.getAttribute('aria-expanded'), b.innerText.trim()] : null; })()")
+    return (r[0], r[1].replace(NBSP, " ")) if r else ("SEM BOTAO", "")
+
+
+def clicar_no_bloco_dos_cheques():
+    js("(() => { const b = " + _BOTAO_DOS_CHEQUES + "; if (b) b.click(); })()")
+    time.sleep(0.8)
+
+
+def abrir_cheques():
+    if botao_dos_cheques()[0] == "false":
+        clicar_no_bloco_dos_cheques()
+    return botao_dos_cheques()[0] == "true"
+
+
+def buscar_cheque(termo):
+    """Digita na busca do bloco e devolve o texto das caixas oferecidas."""
+    js("(() => { const el = document.querySelector('[role=dialog] input[aria-label=\\'Pesquisar cheque\\']'); if (!el) return; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + repr(termo) + "); el.dispatchEvent(new Event('input', { bubbles: true })); })()")
+    time.sleep(0.8)
+    return js("Array.from(document.querySelectorAll('[role=dialog] input[type=checkbox]')).map(i => i.closest('label').innerText)") or []
+
+
 def escolher_conta_de_origem():
     gatilho = "(() => { const raiz = document.querySelector('[role=dialog]'); const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === 'De onde sai o dinheiro'); return l && document.getElementById(l.htmlFor); })()"
     if _abrir_select(gatilho) != "ABERTO":
@@ -437,10 +465,20 @@ confere("a conta Ck Forn A aparece em A pagar", linha_da_tabela("Ck Forn A") is 
 confere("marca Ck Forn A", marcar_na_lista("Ck Forn A", "Pagar selecionadas (1)"))
 confere("abre o painel Pagar contas", abrir_botao_do_main("Pagar selecionadas (1)"), painel()[:200])
 time.sleep(1)
+b = botao_dos_cheques()
+confere("o bloco dos cheques nasce fechado, com o botao 'Pagar com cheque da carteira (N)'", b[0] == "false" and b[1].startswith("Pagar com cheque da carteira (") and "cheque nº 1001" not in painel(), [b, painel()[:500]])
+confere("o bloco abre no botao", abrir_cheques(), botao_dos_cheques())
 p = painel()
 confere("o painel oferece 'Pagar com cheques da carteira' com o cheque nº 1001", "Pagar com cheques da carteira" in p and "cheque nº 1001" in p and "emitente Ck Ana" in p, p[:700])
+achados = buscar_cheque("1001")
+confere("a busca pelo numero 1001 acha o cheque", any("cheque nº 1001" in t for t in achados), achados)
+confere("um numero que nao existe nao acha nada", buscar_cheque("77777") == [] and "Nenhum cheque encontrado." in painel(), painel()[:700])
+buscar_cheque("1001")
 confere("marca o cheque nº 1001", marcar("cheque nº 1001") is True)
 time.sleep(1)
+clicar_no_bloco_dos_cheques()
+b = botao_dos_cheques()
+confere("fechado com o cheque marcado, o botao mostra o resumo", b == ("false", "1 cheque marcado, R$ 100,00"), b)
 p = painel()
 confere("o botao vira 'Pagar R$ 100,00' e 'De onde sai o dinheiro' deixa de ser obrigatorio", "Pagar R$ 100,00" in p and (valor_por_aria("Valor a pagar de Ck Forn A") in ("0,00", "0", "")), [p[-300:], valor_por_aria("Valor a pagar de Ck Forn A")])
 confere("o pagamento so com cheque fecha o painel sem escolher origem", enviar_e_esperar_fechar(), painel()[:400])
@@ -677,6 +715,7 @@ desmarcar_na_lista("Ck Pagar Misto")
 
 confere("so Ck Pagar Aviso marcada: abre o painel", abrir_botao_do_main("Pagar selecionadas (1)"), painel()[:200])
 time.sleep(1)
+confere("abre o bloco dos cheques", abrir_cheques(), botao_dos_cheques())
 p = painel()
 confere("a lista de cheques mostra os de R$ 120, 90 e 45 com valor, emitente e previsao", all(t in p for t in ["R$ 120,00, cheque nº 9001", "R$ 90,00, cheque nº 9002", "R$ 45,00, cheque nº 9003", "emitente Ck Eva", "bom para " + br(soma_dias(HOJE, 3))]), p[:900])
 confere("marca o cheque de R$ 120,00 (maior que a conta de R$ 90,00)", marcar("cheque nº 9001") is True)
@@ -707,6 +746,7 @@ esperar(lambda: linha_da_tabela("Ck Pagar Misto") is not None, 60)
 confere("marca Ck Pagar Misto (R$ 100,00)", marcar_na_lista("Ck Pagar Misto", "Pagar selecionadas (1)"))
 confere("abre o painel", abrir_botao_do_main("Pagar selecionadas (1)"), painel()[:200])
 time.sleep(1)
+confere("abre o bloco dos cheques", abrir_cheques(), botao_dos_cheques())
 confere("marca o cheque de R$ 45,00 (nº 9003)", marcar("cheque nº 9003") is True)
 time.sleep(1)
 confere("o dinheiro da conta vira R$ 55,00 (a conta menos o cheque)", valor_por_aria("Valor a pagar de Ck Pagar Misto") == "55,00", valor_por_aria("Valor a pagar de Ck Pagar Misto"))

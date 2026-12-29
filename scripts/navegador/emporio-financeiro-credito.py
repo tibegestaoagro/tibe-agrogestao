@@ -141,14 +141,12 @@ def escolher_vendedor(nome):
             return False
         if esperar(lambda: js("!!(" + opcao + ")"), 8):
             time.sleep(1.5)  # a lista anima ao abrir
-            # A barra do total flutua sobre a lista e come o toque por coordenada: escolhe pelo teclado.
-            js("(" + opcao + ").focus()")
-            cdp("Input.dispatchKeyEvent", type="keyDown", key="Enter", code="Enter", windowsVirtualKeyCode=13)
-            cdp("Input.dispatchKeyEvent", type="keyUp", key="Enter", code="Enter", windowsVirtualKeyCode=13)
+            # A barra do total flutua sobre a lista e come o toque por coordenada: clica no elemento.
+            js("(" + opcao + ").click()")
             time.sleep(1.5)
             if nome in texto_do_campo("Vendedor (opcional)"):
                 return True
-            print("   vendedor: o Enter nao escolheu, tentando de novo", texto_do_campo("Vendedor (opcional)"))
+            print("   vendedor: o clique nao escolheu, tentando de novo", texto_do_campo("Vendedor (opcional)"))
         esc()
     return False
 

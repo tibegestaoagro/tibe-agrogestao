@@ -97,7 +97,8 @@ def escolher_em(gatilho, opcao):
             return "SEM OPCAO"
         click_at_xy(xy[0], xy[1])
         time.sleep(0.8)
-        if js("(" + gatilho + ").innerText.trim()") == opcao:
+        # So a primeira linha: o gatilho da escolha com busca traz a seta numa segunda.
+        if js("(" + gatilho + ").innerText.trim()").split("\n")[0].strip() == opcao:
             return True
     return js("(" + gatilho + ").innerText.trim()")
 

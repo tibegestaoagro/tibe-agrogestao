@@ -169,7 +169,10 @@ confere("a conta nova nasce em aberto e com Editar e Arquivar", [t for t in (lin
 
 passo("2b. Editar so o valor da propria conta (C1)")
 confere("abre o Editar", abrir_painel(lambda: clicar_na_linha("FC Conta do Fiscal", "Editar"), "Editar a conta"), painel()[:200])
-desabilitados = js("Array.from(" + _PAINEL + ".querySelectorAll('input:disabled, button[role=combobox]:disabled')).length")
+_DESABILITADOS = "Array.from(" + _PAINEL + ".querySelectorAll('input:disabled, button[role=combobox]:disabled')).length"
+# O subcentro fica desligado enquanto a arvore carrega: espera antes de contar.
+esperar(lambda: js(_DESABILITADOS) == 0, 30)
+desabilitados = js(_DESABILITADOS)
 confere("os cinco campos vem habilitados", desabilitados == 0, desabilitados)
 preencher("Valor", "210,00")
 enviar_painel()
