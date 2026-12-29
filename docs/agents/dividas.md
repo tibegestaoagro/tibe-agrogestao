@@ -441,6 +441,9 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
   duas funções de `lancaSemPagar`. Só nome.
 - **`m283` compara tabelas, não chama action:** desfazer a regra de uma rota não a reprova. Quem prova é a matriz por
   HTTP (`npm run administrativo:matriz`), que pede o `next dev` e não roda no CI.
+- **Roteiro de navegador pode seguir com o usuário anterior:** `entrar()` (`scripts/navegador/_lib.py`) troca o cookie e não
+  confere quem ficou logado. Uma vez, sob carga, o `emporio-informacao-amarrada` leu a tela do Gestor com os números do
+  Dono; repetido duas vezes, passou. A causa provável é resposta atrasada regravando a sessão, não provada.
 - **`/docs/api` antigas** (`bank-accounts`, `boletos/:id/pay` e `to-fiado`) omitem o Financeiro na lista de quem pode.
 
 ### 5.77 Empório, ajustes de 29/12, plano 1 (Q615 a Q623): o que ficou para depois
