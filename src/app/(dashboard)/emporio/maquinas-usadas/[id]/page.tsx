@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
-import { papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { lancaSemPagar, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { lerMaquinaAction, type CustoView, type MaquinaView } from "@/lib/actions/emporio-maquinas-usadas";
 import { saldoDaLojaAction } from "@/lib/actions/emporio-estoque";
@@ -54,6 +54,8 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
   const origens = await lerOrigens(db, m);
   const pecas = podeEscrever ? await lerPecas(db, user, m.establishment_id) : [];
   const vePagar = veAPagina(papel, "/emporio/financeiro/pagar");
+  const estorna = pode(papel, "dinheiro");
+  const soADele = podeEscrever && lancaSemPagar(papel);
   const faltaReceber = m.entry_state === "compra_pendente";
   const COMPRA_A_RECEBER = "Compra lançada, falta receber";
 
@@ -169,7 +171,7 @@ export default async function MaquinaPage({ params }: { params: Promise<{ id: st
                   <p className="text-texto-secundario">
                     {CUSTO_ROTULO[c.kind] ?? c.kind}, {diaBr(c.occurred_at)}
                   </p>
-                  <Origem c={c} origens={origens} vePagar={vePagar} />
+                  <Origem c={c} origens={origens} vePagar={vePagar} estorna={estorna} soADele={soADele} />
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <p className="whitespace-nowrap font-semibold tabular-nums text-texto">
@@ -369,7 +371,16 @@ function Entrada({ m, origens }: { m: MaquinaView; origens: Origens }) {
   );
 }
 
-function Origem({ c, origens, vePagar }: { c: CustoView; origens: Origens; vePagar: boolean }) {
+type OrigemProps = {
+  c: CustoView;
+  origens: Origens;
+  vePagar: boolean;
+  estorna: boolean;
+  /** Quem lê só desfaz a conta que lançou e que não tem pagamento (Q627). */
+  soADele: boolean;
+};
+
+function Origem({ c, origens, vePagar, estorna, soADele }: OrigemProps) {
   if (c.origin === "estoque") {
     const s = c.stock_movement_id ? origens.saidas.get(c.stock_movement_id) : undefined;
     const ep = s?.product.emporio;
@@ -401,7 +412,12 @@ function Origem({ c, origens, vePagar }: { c: CustoView; origens: Origens; vePag
         </Link>
       )}
       {c.origin === "conta" && paga && !c.can_undo && (
-        <p className="text-texto-secundario">Para desfazer, estorne o pagamento no A pagar.</p>
+        <p className="text-texto-secundario">
+          {estorna ? "Para desfazer, estorne o pagamento no A pagar." : "Para desfazer, peça ao Financeiro o estorno do pagamento."}
+        </p>
+      )}
+      {soADele && !cancelada && !c.can_undo && !(c.origin === "conta" && paga) && (
+        <p className="text-texto-secundario">Só quem lançou a conta desfaz, e antes de qualquer pagamento.</p>
       )}
     </>
   );

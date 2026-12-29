@@ -621,7 +621,7 @@ export async function listarContasParaLigarAction(
       }
     : {};
   const contas = await db.financialEntry.findMany({
-    where: { ...onde, ...busca, ...(soOQueLancou ? { created_by_user_id: ator.id } : {}) },
+    where: { ...onde, ...busca, ...(soOQueLancou ? { created_by_user_id: ator.id, status: "pending" as const } : {}) },
     orderBy: [{ due_date: { sort: "desc", nulls: "last" } }, { id: "desc" }],
     take: 50,
     include: { emporio_supplier: { select: { name: true } }, received_invoice_entry: { select: { invoice_id: true } } },
