@@ -1,9 +1,16 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 
-const TODOS = "__todos__";
+const TEXTOS = {
+  // Só aparece com um `?centro=` que não está na lista: dizer "Todos" esconderia o filtro aplicado.
+  vazio: "Subcentro fora da lista",
+  busca: "Pesquisar subcentro",
+  dica: "Nome",
+  lista: "Subcentros",
+  semResultado: "Nada com esse nome.",
+};
 
 /**
  * O filtro de subcentro (`?centro=`) da lista A pagar. Vive na URL e a página
@@ -30,19 +37,15 @@ export function CentroFiltro({
 
   return (
     <div className="sm:max-w-sm">
-      <Select value={centro || TODOS} onValueChange={(v) => ir(v === TODOS ? "" : v)}>
-        <SelectTrigger aria-label="Filtrar por subcentro">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={TODOS}>Todos os subcentros</SelectItem>
-          {centros.map((c) => (
-            <SelectItem key={c.id} value={c.id}>
-              {c.rotulo}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <EscolhaComBusca
+        id="filtro-subcentro"
+        botaoProps={{ "aria-label": "Filtrar por subcentro" }}
+        opcoes={centros}
+        value={centro}
+        onChange={ir}
+        textos={TEXTOS}
+        opcaoVazia={{ rotulo: "Todos os subcentros" }}
+      />
     </div>
   );
 }

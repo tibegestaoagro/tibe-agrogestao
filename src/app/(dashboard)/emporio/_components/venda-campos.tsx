@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Field } from "@/components/ui/field";
 import {
@@ -30,8 +31,13 @@ import type {
 // A conta do PIX vive com o resto do pagamento: quem importava daqui continua importando.
 export { ContaPixSelect } from "./venda-campos-pagamento";
 
-/** O item "Nenhum" do franqueado: o Radix não aceita valor vazio num item. */
-const SEM_FRANQUEADO = "nenhum";
+const TEXTOS_DO_FRANQUEADO = {
+  vazio: "Nenhum",
+  busca: "Pesquisar franqueado",
+  dica: "Nome",
+  lista: "Franqueados",
+  semResultado: "Nada com esse nome.",
+};
 
 /**
  * O franqueado e o crédito dele (Q301), no balcão, na venda e no orçamento. Os ids são os nomes da API
@@ -55,34 +61,26 @@ export function FranquiaCampos({
   aoEscolherFranqueado?: () => void;
 }) {
   if (franqueados.length === 0 && v.franqueadoId === "") return null;
+  const opcoesDeFranqueado = franqueados.map((f) => ({ id: f.id, rotulo: f.name }));
   return (
     <>
       <Field label="Franqueado (opcional)" id={idDe("franchisee_id")} error={erros.franchisee_id}>
         {({ id, ...aria }) => (
-          <Select
-            value={v.franqueadoId === "" ? SEM_FRANQUEADO : v.franqueadoId}
-            onValueChange={(valor) => {
-              // O Radix dispara "" quando o valor some da lista: nunca é escolha de ninguém.
-              if (valor === "") return;
-              v.definirFranqueado(valor === SEM_FRANQUEADO ? "" : valor);
-              if (valor !== SEM_FRANQUEADO) aoEscolherFranqueado?.();
+          <EscolhaComBusca
+            id={id}
+            ariaProps={aria}
+            opcoes={opcoesDeFranqueado}
+            value={v.franqueadoId}
+            onChange={(valor) => {
+              v.definirFranqueado(valor);
+              if (valor !== "") aoEscolherFranqueado?.();
               limpar("franchisee_id");
               limpar("franchisee_credit");
               limpar("payments");
             }}
-          >
-            <SelectTrigger id={id} {...aria}>
-              <SelectValue placeholder="Nenhum" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={SEM_FRANQUEADO}>Nenhum</SelectItem>
-              {franqueados.map((f) => (
-                <SelectItem key={f.id} value={f.id}>
-                  {f.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            textos={TEXTOS_DO_FRANQUEADO}
+            opcaoVazia={{ rotulo: "Nenhum" }}
+          />
         )}
       </Field>
       <Field

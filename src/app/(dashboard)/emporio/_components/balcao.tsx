@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiGet, apiPatch, apiPost } from "@/lib/client-api";
 import { reaisBr } from "@/lib/numero-br";
@@ -115,8 +116,13 @@ const ORDEM = [
 const AVISO_SEM_CAIXA = "Nenhum caixa aberto nesta loja. Abra o caixa com o troco inicial para vender.";
 const AVISO_VARIOS = "Há mais de um caixa aberto. Escolha o caixa.";
 
-/** O item "Sem vendedor" do seletor: o Radix não aceita valor vazio num item. */
-const SEM_VENDEDOR = "sem-vendedor";
+const TEXTOS_DO_VENDEDOR = {
+  vazio: "Sem vendedor",
+  busca: "Pesquisar vendedor",
+  dica: "Nome",
+  lista: "Vendedores",
+  semResultado: "Nada com esse nome.",
+};
 
 const CHAVE_LOJA = "tibe:emporio:loja-do-balcao";
 
@@ -344,6 +350,7 @@ export function Balcao({
     escolhido: vendedorEscolhido,
     comFranqueado: v.franqueadoId !== "",
   });
+  const opcoesDeVendedor = vendedores.map((s) => ({ id: s.id, rotulo: s.name }));
   // Q492: vendedor e franqueado nunca juntos. Escolher um apaga o outro na tela.
   function escolherVendedor(escolhido: string) {
     setVendedorEscolhido(escolhido);
@@ -994,26 +1001,15 @@ export function Balcao({
                     aoEscolher={escolherVendedor}
                   />
                 ) : (
-                  <Select
-                    value={vendedor === "" ? SEM_VENDEDOR : vendedor}
-                    onValueChange={(valor) => {
-                      // O Radix dispara "" quando o valor some da lista: nunca é escolha de ninguém.
-                      if (valor === "") return;
-                      escolherVendedor(valor === SEM_VENDEDOR ? "" : valor);
-                    }}
-                  >
-                    <SelectTrigger id={id} {...aria}>
-                      <SelectValue placeholder="Sem vendedor" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={SEM_VENDEDOR}>Sem vendedor</SelectItem>
-                      {vendedores.map((u) => (
-                        <SelectItem key={u.id} value={u.id}>
-                          {u.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <EscolhaComBusca
+                    id={id}
+                    ariaProps={aria}
+                    opcoes={opcoesDeVendedor}
+                    value={vendedor}
+                    onChange={escolherVendedor}
+                    textos={TEXTOS_DO_VENDEDOR}
+                    opcaoVazia={{ rotulo: "Sem vendedor" }}
+                  />
                 )
               }
             </Field>

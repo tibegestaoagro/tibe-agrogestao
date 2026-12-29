@@ -1,6 +1,8 @@
 "use client";
 
+import { useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import {
   Select,
   SelectTrigger,
@@ -16,6 +18,15 @@ import { PaginacaoSeletores } from "../../../_components/paginacao-seletores";
 import { enderecoDasNotas, type EstadoDasNotas } from "./notas-url";
 
 const TODAS = "__todas__";
+
+const TEXTOS_DO_FORNECEDOR = {
+  // Só aparece com um fornecedor da URL que não está na lista: dizer "Todos" esconderia o filtro aplicado.
+  vazio: "Fornecedor fora da lista",
+  busca: "Pesquisar fornecedor",
+  dica: "Nome",
+  lista: "Fornecedores",
+  semResultado: "Nada com esse nome.",
+};
 
 const SITUACOES: { valor: string; rotulo: string }[] = [
   { valor: "pendente", rotulo: "Pendente" },
@@ -42,6 +53,7 @@ export function NotasFiltro({
   fornecedores: { id: string; name: string }[];
 }) {
   const router = useRouter();
+  const opcoesDeFornecedor = useMemo(() => fornecedores.map((f) => ({ id: f.id, rotulo: f.name })), [fornecedores]);
 
   function ir(mudanca: Partial<EstadoDasNotas>) {
     router.push(enderecoDasNotas({ ...atual, ...mudanca }));
@@ -57,7 +69,8 @@ export function NotasFiltro({
     <BarraDeFiltros
       filtros={
         <>
-          <div className="space-y-1">
+          {/* `self-start`: a barra alinha por baixo, e a lista aberta do fornecedor empurraria os vizinhos. */}
+          <div className="space-y-1 self-start">
             <Label>Situação</Label>
             <Select value={atual.status || TODAS} onValueChange={(v) => ir({ status: v === TODAS ? "" : v })}>
               <SelectTrigger aria-label="Filtrar por situação">
@@ -73,7 +86,7 @@ export function NotasFiltro({
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 self-start">
             <Label>Empresa</Label>
             <Select value={atual.empresa || TODAS} onValueChange={(v) => ir({ empresa: v === TODAS ? "" : v })}>
               <SelectTrigger aria-label="Filtrar por empresa">
@@ -89,27 +102,23 @@ export function NotasFiltro({
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1">
+          <div className="w-full min-w-0 space-y-1 self-start sm:w-52">
             <Label>Fornecedor</Label>
-            <Select value={atual.fornecedor || TODAS} onValueChange={(v) => ir({ fornecedor: v === TODAS ? "" : v })}>
-              <SelectTrigger aria-label="Filtrar por fornecedor">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={TODAS}>Todos</SelectItem>
-                {fornecedores.map((f) => (
-                  <SelectItem key={f.id} value={f.id}>
-                    {f.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <EscolhaComBusca
+              id="notas-fornecedor"
+              botaoProps={{ "aria-label": "Filtrar por fornecedor" }}
+              opcoes={opcoesDeFornecedor}
+              value={atual.fornecedor}
+              onChange={(v) => ir({ fornecedor: v })}
+              textos={TEXTOS_DO_FORNECEDOR}
+              opcaoVazia={{ rotulo: "Todos" }}
+            />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 self-start">
             <Label htmlFor="notas-de">Emissão de</Label>
             <Input id="notas-de" type="date" defaultValue={atual.de} onChange={(e) => irComData("de", e.target.value)} />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 self-start">
             <Label htmlFor="notas-ate">até</Label>
             <Input id="notas-ate" type="date" defaultValue={atual.ate} onChange={(e) => irComData("ate", e.target.value)} />
           </div>
