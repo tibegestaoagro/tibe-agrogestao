@@ -90,6 +90,7 @@ import {
   tamanhosFechados,
 } from "@/lib/actions/emporio-estoque";
 import { formaParaVenda, formaValeNaLoja } from "@/lib/actions/emporio-formas-pagamento";
+import { saldoDoCaixa } from "@/lib/actions/emporio-caixa";
 
 /**
  * Venda, cancelamento, devolução e troca do Empório (Q82 a Q86).
@@ -3501,7 +3502,13 @@ export type TrocarInput = {
   };
 };
 
-export type TrocaView = { devolucao: DevolucaoView; venda: VendaView; replayed: boolean };
+export type TrocaView = {
+  devolucao: DevolucaoView;
+  venda: VendaView;
+  replayed: boolean;
+  /** Q623: em reais, quanto da diferença devolvida a gaveta não cobria; nulo quando cobre ou na repetida. */
+  cash_shortfall: number | null;
+};
 
 /** Na troca `items` é da venda nova; a recusa dos devolvidos vai para `items_devolvidos`. */
 function paraDevolvidos<T>(r: ActionResult<T>): ActionResult<T> {
@@ -3522,11 +3529,12 @@ export async function trocarAction(
   const origem = await carregarVendaParaDevolver(db, sale_id);
   if (!origem || !(await lojaVisivel(db, ator, origem.establishment_id))) return NAO_ACHADO("Venda");
 
-  const resposta = async (devolucaoId: string, replayed: boolean): Promise<ActionResult<TrocaView>> => {
+  const resposta = async (devolucaoId: string, replayed: boolean, faltaCent = 0): Promise<ActionResult<TrocaView>> => {
     const dev = await devolucaoPorId(db, devolucaoId);
     const novaId = dev?.exchange_sale_id ?? null;
     const nova = novaId ? await vendaPorId(db, novaId) : null;
-    return dev && nova ? ok({ devolucao: dev, venda: nova, replayed }) : NAO_ACHADO("Troca");
+    const cash_shortfall = faltaCent > 0 ? faltaCent / 100 : null;
+    return dev && nova ? ok({ devolucao: dev, venda: nova, replayed, cash_shortfall }) : NAO_ACHADO("Troca");
   };
 
   const repetida = await db.emporioSaleReturn.findFirst({ where: { operation_key: chave }, select: { id: true, sale_id: true } });
@@ -3574,7 +3582,7 @@ export async function trocarAction(
   if (!prep.ok) return prep;
 
   try {
-    const id = await runSerializableTenantTransaction(db, async (tx) => {
+    const feita = await runSerializableTenantTransaction(db, async (tx) => {
       const atual = await tx.emporioSale.findFirst({ where: { id: origem.id }, include: INCLUDE_VENDA_DEVOLUCAO });
       if (!atual || atual.status === "cancelada") throw new AbortarVenda(fail("SALE_CANCELED", "Essa venda foi cancelada.", 409));
       const rev = paraDevolvidos(validarItensDevolvidos(atual, input.items_devolvidos));
@@ -3599,7 +3607,8 @@ export async function trocarAction(
         summary: `Trocou itens de uma venda da ${prep.data.loja.name}: devolveu ${dinheiro(reembolsoDaDevolucaoCent(atual.franchisee_credit_charged, rev.data.totalCent, rev.data.creditoCent) / 100)}${fraseDoCreditoDevolvido(rev.data.creditoCent, atual.franchisee_credit_charged)} e vendeu ${dinheiro(prep.data.net)}${fraseDoAutorizador(prep.data.autorizou_nome)}`,
       });
 
-      // Se o devolvido passa da venda nova, a diferença sai da gaveta.
+      // Se o devolvido passa da venda nova, a diferença sai da gaveta. A troca não recusa por saldo (Q623).
+      let faltaCent = 0;
       const sobraCent = reembolsoDaDevolucaoCent(atual.franchisee_credit_charged, rev.data.totalCent, rev.data.creditoCent) - centavos(prep.data.troca);
       if (sobraCent > 0) {
         await tx.cashMovement.create({
@@ -3617,10 +3626,12 @@ export async function trocarAction(
             created_by_user_id: ator.id,
           }),
         });
+        const saldoCent = await saldoDoCaixa(tx as unknown as TenantPrismaClient, turno.cash_register_id);
+        faltaCent = Math.max(0, Math.min(sobraCent, -saldoCent));
       }
-      return devolucaoId;
+      return { devolucaoId, faltaCent };
     });
-    return await resposta(id, false);
+    return await resposta(feita.devolucaoId, false, feita.faltaCent);
   } catch (err) {
     // A mesma chave em paralelo: a outra gravou enquanto esta corria. A recusa só vale se a chave segue sem troca.
     if (err instanceof AbortarVenda || ehErroUnico(err)) {
