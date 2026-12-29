@@ -101,8 +101,10 @@ export function ProdutosTabela({
           )}
           <BarraDeSelecao quantos={escolhidos.length} aoDesmarcar={limpar}>
             <LojasDoProdutoForm
+              lote
               produtoIds={escolhidos}
-              inicial={null}
+              // Lista vazia: salvar sem escolher não pode tirar a restrição de todos os marcados.
+              inicial={[]}
               lojas={lojas}
               aoSalvar={limpar}
               trigger={<Button size="sm">Definir lojas</Button>}

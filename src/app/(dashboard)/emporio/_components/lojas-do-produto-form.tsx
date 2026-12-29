@@ -19,7 +19,7 @@ const quantidade = (r: LojaRecusada) => `${numeroBr(r.balance)} ${UNIDADE_BASE_S
 
 const atualizados = (n: number) => (n === 1 ? "1 produto atualizado." : `${n} produtos atualizados.`);
 
-/** As lojas de um produto (ficha, um id) ou de vários de uma vez (lote). */
+/** As lojas de um produto (ficha) ou dos marcados na lista (`lote`). */
 export function LojasDoProdutoForm({
   produtoIds,
   nomeDoProduto,
@@ -27,6 +27,7 @@ export function LojasDoProdutoForm({
   lojas,
   trigger,
   aoSalvar,
+  lote = false,
 }: {
   produtoIds: string[];
   nomeDoProduto?: string;
@@ -35,6 +36,8 @@ export function LojasDoProdutoForm({
   trigger: ReactNode;
   /** Só quando nada foi recusado. */
   aoSalvar?: () => void;
+  /** A seleção da lista, mesmo de um só: os recusados saem listados no painel. */
+  lote?: boolean;
 }) {
   const router = useRouter();
   const aviso = useAviso();
@@ -45,7 +48,6 @@ export function LojasDoProdutoForm({
   const [ids, setIds] = useState(produtoIds);
   const [valor, setValor] = useState(inicial);
   const [parcial, setParcial] = useState<Resposta | null>(null);
-  const lote = (open ? ids : produtoIds).length > 1;
 
   async function submit() {
     if (valor !== null && valor.length === 0) {
@@ -65,7 +67,8 @@ export function LojasDoProdutoForm({
     if (!res.ok) {
       err.doServidor(res);
       // A gravação é por produto: uma falha no meio do lote pode ter gravado parte.
-      if (lote && !res.field) router.refresh();
+      // Sem rede não recarrega: o refresh que falha vira navegação completa e leva o painel junto.
+      if (lote && !res.field && res.code !== "REDE") router.refresh();
       return;
     }
 
