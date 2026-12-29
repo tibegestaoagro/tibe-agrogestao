@@ -427,6 +427,22 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.79 Empório, produto por loja (Q638 a Q648): o que ficou para depois
+
+- **Lacrado e avulso que se anulam:** com estoque negativo permitido, um par fora das lojas do produto com lacrado positivo
+  e avulso negativo somando zero fica escondido. A Q641 fala em saldo diferente de zero, e o total é zero.
+- **Marca "estimado" do consolidado:** some quando o par escondido, zerado, era o único com entrada sem custo. Quantidade e
+  custo médio não mudam.
+- **Etiquetas sem nenhum produto:** quando todos os produtos são de lojas que a pessoa não acessa, a lista chega vazia e a
+  tela ainda manda definir o preço. Para fechar: `itensDeEtiqueta` informar que houve produto filtrado.
+- **Leitor no Vender:** um trecho de 8 a 14 dígitos que casa só parte do código de um produto de outra loja mostra a frase
+  da busca por nome, e não a do leitor.
+- **Lote grande:** cada produto que muda faz 7 idas ao banco. No Docker, 100 produtos levam 1,15 s e 500 levam 5,38 s; em
+  produção a latência soma. A conta da cliente tem 86 produtos.
+- **Produto criado já restrito** não ganha linha própria no Histórico: só "Cadastrou o produto".
+- **O resumo do lote não conta** o produto que já estava com a lista pedida: 3 marcados podem dar "1 produto atualizado" e um
+  recusado, sem dizer nada do terceiro.
+
 ### 5.78 Empório, ajustes de 29/12, plano 2 (Administrativo, Q624 a Q631): o que ficou para depois
 
 - **O Administrativo ainda estima dois saldos por tentativa.** O da gerência: abrir o caixa com justificativa e um

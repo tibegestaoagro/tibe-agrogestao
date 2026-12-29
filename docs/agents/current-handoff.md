@@ -26,13 +26,15 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12 e os planos 1 e 2 de 29/12 estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: produto por loja com desenho e plano, esperando a aprovação do usuário
+### Agora: produto por loja com o código pronto na branch, em conferência final
 
-`main` em `4cb364f8`, com os planos 1 e 2 de 29/12 em produção (dívidas 5.77 e 5.78). Branch `emporio-produto-por-loja`, sem código:
-desenho `specs/2026-12-29-emporio-produto-por-loja-design.md` (Q638 a Q648) e plano `plans/2026-12-29-emporio-produto-por-loja.md`.
+`main` em `4cb364f8`, com os planos 1 e 2 de 29/12 em produção (dívidas 5.77 e 5.78). Branch `emporio-produto-por-loja`, aprovada
+e executada: desenho `specs/2026-12-29-emporio-produto-por-loja-design.md` (Q638 a Q648), plano
+`plans/2026-12-29-emporio-produto-por-loja.md`, dívida 5.79, andamento em `.superpowers/sdd/2026-12-29-emporio-produto-por-loja/progress.md`.
 
-- **Próximo passo:** o usuário aprova e troca para o Opus; aí executar o plano com subagentes. Tem migração (uma tabela nova,
-  sem dado). Prometido à cliente para 30/12. Publicar pede autorização: migração no Neon, merge e push na `main`.
+- **Provado:** suíte inteira 289/289; roteiro `emporio-produto-por-loja` com 106 conferências; três travas vistas falhar.
+- **Próximo passo:** terminar os roteiros `emporio-*` e o juiz final, empurrar a branch com o CI verde e pedir a autorização:
+  migração no Neon (uma tabela nova, sem dado), merge e push na `main`. Prometido à cliente para 30/12.
 - **Depois, no Fable:** plano do segmento do produto (seção 10 do desenho de 29/12); ele reaproveita a seleção em lote.
 - **Do usuário ou da Laiza:** trocar a função das pessoas para Administrativo na Equipe (mensagem pronta entregue em 29/12).
   Antes de um rollback, desfazer essa troca.
@@ -51,8 +53,7 @@ desenho `specs/2026-12-29-emporio-produto-por-loja-design.md` (Q638 a Q648) e pl
   confirmação do gerente (talvez por loja: a Central do Milho vai precisar); "Passar para outra gaveta" vira um
   destino da sangria; o Caixa abre na loja principal e "Todas" vira escolha; a conta bancária aparece só na loja da
   empresa dela; cadastro de categorias de produto (criar, editar, tirar); editar o cliente de dentro do orçamento, sem
-  sair da venda. O "produto por loja" ganhou desenho e plano próprios (ver Agora). Um erro visto na
-  tela do usuário aos 11 minutos não aparece na gravação: não identificado.
+  sair da venda. Um erro visto na tela do usuário aos 11 minutos não aparece na gravação: não identificado.
 - **UX do Empório (frente futura, depois das ondas planejadas):** o Empório como sistema destacado do Tibé, com menos
   rolagem e dados em guias, como pastas (referência: um print de abas sobre um cartão de lista).
 
