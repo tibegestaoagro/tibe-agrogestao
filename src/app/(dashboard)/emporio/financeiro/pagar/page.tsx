@@ -38,7 +38,7 @@ import { ResumoFaixa } from "../../_components/resumo-faixa";
 import { ContasAPagar } from "../../_components/contas-a-pagar";
 import { ContasArquivadas } from "../../_components/contas-arquivadas";
 import { ContaAvulsaForm } from "../../_components/conta-avulsa-form";
-import { paraCaixasDaLoja } from "../../_components/caixas-da-loja";
+import { paraCaixasDaLoja, rotuloDaGaveta } from "../../_components/caixas-da-loja";
 import { BotaoImprimirLista } from "../../_components/botao-imprimir-lista";
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
 import { AbasDaTela } from "../../_components/abas-da-tela";
@@ -297,7 +297,7 @@ export default async function FinanceiroPagarPage({
   const caixasDaLoja = podeGaveta ? paraCaixasDaLoja(caixa.drawers.flatMap((d) => d.registers)) : [];
   const origens = [
     ...(podeGaveta
-      ? caixa.drawers.map((d) => ({ valor: `loja:${d.establishment_id}`, rotulo: `Gaveta: ${d.name} (${reaisBr(d.balance)})` }))
+      ? caixa.drawers.map((d) => ({ valor: `loja:${d.establishment_id}`, rotulo: rotuloDaGaveta(d.name, d.balance) }))
       : []),
     ...caixa.accounts.map((a) => ({ valor: `conta:${a.bank_account_id}`, rotulo: `Conta: ${a.name} (${reaisBr(a.balance)})` })),
   ];

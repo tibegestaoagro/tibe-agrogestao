@@ -34,7 +34,8 @@ export function AbrirTurnoForm({
 }: {
   caixaId: string;
   caixaNome: string;
-  saldoCent: number;
+  /** Em centavos; nulo = abertura às cegas (Q628): sem esperado na tela, o servidor aponta a diferença. */
+  saldoCent: number | null;
   /** O botão que abre o painel; o da tela do Caixa por padrão. */
   trigger?: React.ReactNode;
   /** O balcão abre o caixa sem sair da venda: segue por aqui em vez de recarregar a página. */
@@ -54,15 +55,15 @@ export function AbrirTurnoForm({
 
   const r = reforco.trim() ? lerNumeroBr(reforco) : 0;
   const n = lerNumeroBr(contado);
-  const esperadoCent = saldoCent + (r !== null && r > 0 ? cent(r) : 0);
-  const diffCent = n === null || n < 0 ? null : cent(n) - esperadoCent;
+  const esperadoCent = saldoCent === null ? null : saldoCent + (r !== null && r > 0 ? cent(r) : 0);
+  const diffCent = esperadoCent === null || n === null || n < 0 ? null : cent(n) - esperadoCent;
 
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
     if (r === null || r < 0) novos.reinforcement = "Informe o reforço (zero ou mais) ou deixe em branco.";
     if (n === null || n < 0) novos.counted = "Informe quanto há no caixa (zero ou mais).";
-    else if (diffCent !== 0 && !motivo.trim()) {
-      novos.justification = `O caixa tem ${(diffCent ?? 0) > 0 ? "sobra" : "falta"} de ${reaisBr(Math.abs(diffCent ?? 0) / 100)}: diga o motivo.`;
+    else if (diffCent !== null && diffCent !== 0 && !motivo.trim()) {
+      novos.justification = `O caixa tem ${diffCent > 0 ? "sobra" : "falta"} de ${reaisBr(Math.abs(diffCent) / 100)}: diga o motivo.`;
     }
     if (Object.keys(novos).length > 0 || n === null || r === null) {
       err.setGlobal(null);
@@ -144,9 +145,11 @@ export function AbrirTurnoForm({
         )}
       </Field>
 
-      <p className="text-sm text-texto-secundario">
-        O sistema espera <strong className="text-texto">{reaisBr(esperadoCent / 100)}</strong> no caixa.
-      </p>
+      {esperadoCent !== null && (
+        <p className="text-sm text-texto-secundario">
+          O sistema espera <strong className="text-texto">{reaisBr(esperadoCent / 100)}</strong> no caixa.
+        </p>
+      )}
 
       <Field label="Troco contado (R$)" required id={err.idDe("counted")} error={err.erros.counted}>
         {({ id, ...aria }) => (
@@ -163,24 +166,30 @@ export function AbrirTurnoForm({
         )}
       </Field>
 
-      <p className="text-sm" aria-live="polite">
-        {diffCent === null ? (
-          <span className="text-texto-secundario">Digite o valor contado para ver a diferença.</span>
-        ) : diffCent === 0 ? (
-          <span className="text-sucesso-tinta">O troco bate com o esperado.</span>
-        ) : (
-          <span className={diffCent > 0 ? "text-atencao-tinta" : "text-perigo-tinta"}>
-            {diffCent > 0 ? "Sobra" : "Falta"} de {reaisBr(Math.abs(diffCent) / 100)}.
-          </span>
-        )}
-      </p>
+      {esperadoCent !== null && (
+        <p className="text-sm" aria-live="polite">
+          {diffCent === null ? (
+            <span className="text-texto-secundario">Digite o valor contado para ver a diferença.</span>
+          ) : diffCent === 0 ? (
+            <span className="text-sucesso-tinta">O troco bate com o esperado.</span>
+          ) : (
+            <span className={diffCent > 0 ? "text-atencao-tinta" : "text-perigo-tinta"}>
+              {diffCent > 0 ? "Sobra" : "Falta"} de {reaisBr(Math.abs(diffCent) / 100)}.
+            </span>
+          )}
+        </p>
+      )}
 
       <Field
         label="Motivo da diferença"
         required={diffCent !== null && diffCent !== 0}
         id={err.idDe("justification")}
         error={err.erros.justification}
-        hint="Obrigatório quando o contado não bate com o esperado."
+        hint={
+          esperadoCent === null
+            ? "Se o sistema apontar diferença, explique aqui."
+            : "Obrigatório quando o contado não bate com o esperado."
+        }
       >
         {({ id, ...aria }) => (
           <Input

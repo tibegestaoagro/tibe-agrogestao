@@ -5,7 +5,7 @@ import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { hojeEmBrasilia } from "@/lib/emporio/datas";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
-import { listarFiadoAction, viewsDosCaixas } from "@/lib/actions/emporio-caixa";
+import { caixasDoAtor, listarFiadoAction } from "@/lib/actions/emporio-caixa";
 import { paraCaixasDaLoja } from "../_components/caixas-da-loja";
 import { CabecalhoDaTela } from "../_components/cabecalho-da-tela";
 import { FiadoPorCliente } from "../_components/fiado-por-cliente";
@@ -25,7 +25,7 @@ export default async function FiadoPage({ searchParams }: { searchParams: Promis
   ]);
   const lojas = loja ? todasAsLojas.filter((l) => l.id === loja) : todasAsLojas;
   const clientes = fiadoRes.ok ? fiadoRes.data : [];
-  const caixas = paraCaixasDaLoja(await viewsDosCaixas(db, lojas.map((l) => l.id)));
+  const caixas = paraCaixasDaLoja(await caixasDoAtor(db, user, lojas.map((l) => l.id)));
 
   return (
     <div className="space-y-6">

@@ -20,7 +20,7 @@ import {
   TableHead,
   TableCell,
 } from "@/components/ui/table";
-import { paraCaixasDaLoja } from "../../_components/caixas-da-loja";
+import { paraCaixasDaLoja, rotuloDaGaveta } from "../../_components/caixas-da-loja";
 import { CabecalhoDaTela } from "../../_components/cabecalho-da-tela";
 import { VendedorForm } from "../_components/vendedor-form";
 import { VendedorArquivarBotao } from "../_components/vendedor-arquivar-botao";
@@ -63,7 +63,7 @@ export default async function VendedorFichaPage({ params }: { params: Promise<{ 
     caixas = podeGaveta ? paraCaixasDaLoja(caixa.drawers.flatMap((d) => d.registers)) : [];
     origens = [
       ...(podeGaveta
-        ? caixa.drawers.map((d) => ({ valor: `loja:${d.establishment_id}`, rotulo: `Gaveta: ${d.name} (${reaisBr(d.balance)})` }))
+        ? caixa.drawers.map((d) => ({ valor: `loja:${d.establishment_id}`, rotulo: rotuloDaGaveta(d.name, d.balance) }))
         : []),
       ...caixa.accounts.map((a) => ({ valor: `conta:${a.bank_account_id}`, rotulo: `Conta: ${a.name} (${reaisBr(a.balance)})` })),
     ];

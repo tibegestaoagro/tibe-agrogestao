@@ -7,7 +7,7 @@ import { veAPagina } from "@/lib/emporio/paginas";
 import { lerVendaAction } from "@/lib/actions/emporio-vendas";
 import { listarEstabelecimentosAction } from "@/lib/actions/emporio-catalogo";
 import { buscarClientesAction } from "@/lib/actions/emporio-clientes";
-import { viewsDosCaixas } from "@/lib/actions/emporio-caixa";
+import { caixasDoAtor } from "@/lib/actions/emporio-caixa";
 import { paraCaixasDaLoja } from "../../_components/caixas-da-loja";
 import { formatarNumero } from "@/lib/emporio/numeracao";
 import { ROTULO_DA_ORIGEM } from "@/lib/emporio/frete";
@@ -80,7 +80,7 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
   const trocada = venda.returns.some((r) => r.exchange_sale_id);
   const podeMudarPedido = pode(papel, "fatura_na_loja", venda.establishment_id) && ativa && !trocada;
   // Os caixas da loja da venda e o usuário (do servidor) para o campo "Caixa" dos painéis.
-  const caixas = paraCaixasDaLoja(await viewsDosCaixas(db, [venda.establishment_id]));
+  const caixas = paraCaixasDaLoja(await caixasDoAtor(db, user, [venda.establishment_id]));
   // Cancelar só mexe na gaveta se houve dinheiro, ou fiado já recebido (pode ter sido em dinheiro).
   const fiadoTotal = venda.payments.filter((p) => p.kind === "fiado").reduce((s, p) => s + Math.round(p.amount * 100), 0);
   const cancelaMexeNaGaveta =

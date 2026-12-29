@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
-import { papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { papelDoEmporio, pode, soOProprioTurno } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { listarContasAction, lerCaixaAction, listarBoletosAction, transferenciaEhEntreEmpresas } from "@/lib/actions/emporio-caixa";
 import { listarEntregasAction } from "@/lib/actions/emporio-turno";
@@ -185,7 +185,9 @@ export default async function CaixaPage({
 
   // A aba aberta: a da URL se o papel a vê; senão, Contas para quem cuida do dinheiro e Gavetas para os outros.
   const transfere = (podeEscrever && origens.length > 0) || ehGestor || ehDinheiro;
-  const visiveis = abasDoCaixa({ veContas, transfere });
+  // Q628: quem só opera o próprio turno fica sem Contas e Transferências.
+  const soProprio = soOProprioTurno(papel);
+  const visiveis = abasDoCaixa(soProprio ? { veContas: false, transfere: false } : { veContas, transfere });
   const aba = abaDoCaixa(q.aba, visiveis, ehDinheiro);
 
   // Só a aba que usa a leitura a faz.
@@ -314,8 +316,12 @@ export default async function CaixaPage({
                 <div key={d.establishment_id} className="space-y-3 rounded-lg border border-borda bg-superficie p-5 shadow-sm">
                   <div>
                     <h3 className="text-base font-semibold text-texto">{d.name}</h3>
-                    <p className="text-2xl font-semibold text-texto">{reaisBr(d.balance)}</p>
-                    <p className="text-xs text-texto-secundario">Dinheiro nas gavetas (só espécie)</p>
+                    {d.balance !== null && (
+                      <>
+                        <p className="text-2xl font-semibold text-texto">{reaisBr(d.balance)}</p>
+                        <p className="text-xs text-texto-secundario">Dinheiro nas gavetas (só espécie)</p>
+                      </>
+                    )}
                   </div>
 
                   <ul className="divide-y divide-borda rounded-md border border-borda">
@@ -327,14 +333,19 @@ export default async function CaixaPage({
                             <div>
                               <p className="font-medium text-texto">
                                 {r.nome}{" "}
-                                <span className="font-normal text-texto-secundario">(na gaveta: {reaisBr(r.saldo)})</span>
+                                {r.saldo !== null && (
+                                  <span className="font-normal text-texto-secundario">(na gaveta: {reaisBr(r.saldo)})</span>
+                                )}
                               </p>
                               <p className="text-sm text-texto-secundario">
                                 {turno
                                   ? `Aberto por ${turno.aberto_por.name} desde ${DATA_HORA.format(new Date(turno.aberto_em))}`
                                   : "Fechado"}
                               </p>
-                              {turno && (
+                              {soProprio && turno && r.saldo === null && (
+                                <p className="text-sm text-texto-secundario">Só quem abriu confere, sangra e encerra este caixa.</p>
+                              )}
+                              {turno && turno.vendas_total !== null && (
                                 <div className="mt-1 text-sm">
                                   <p className="text-texto">
                                     Vendas do turno: <strong>{reaisBr(turno.vendas_total)}</strong>
@@ -353,9 +364,13 @@ export default async function CaixaPage({
                           </div>
                           <div className="flex flex-wrap gap-2">
                             {trabalhaNaLoja && !turno && (
-                              <AbrirTurnoForm caixaId={r.id} caixaNome={r.nome} saldoCent={Math.round(r.saldo * 100)} />
+                              <AbrirTurnoForm
+                                caixaId={r.id}
+                                caixaNome={r.nome}
+                                saldoCent={r.saldo === null ? null : Math.round(r.saldo * 100)}
+                              />
                             )}
-                            {trabalhaNaLoja && turno && (
+                            {trabalhaNaLoja && turno && r.saldo !== null && (
                               <>
                                 <SangriaForm
                                   turnoId={turno.id}
@@ -760,7 +775,10 @@ export default async function CaixaPage({
       {aba === "movimentos" && (
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-texto">Movimentos</h2>
+          <div>
+            <h2 className="text-lg font-semibold text-texto">Movimentos</h2>
+            {soProprio && <p className="text-sm text-texto-secundario">Só os movimentos do seu turno.</p>}
+          </div>
           <PaginacaoDaUrl
             ordem={ordemMov}
             porPagina={porPaginaMov}

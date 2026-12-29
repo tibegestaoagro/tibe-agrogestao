@@ -851,7 +851,7 @@ export function Balcao({
                             key={alvoDaAbertura.id}
                             caixaId={alvoDaAbertura.id}
                             caixaNome={alvoDaAbertura.nome}
-                            saldoCent={Math.round(alvoDaAbertura.saldo * 100)}
+                            saldoCent={alvoDaAbertura.saldo === null ? null : Math.round(alvoDaAbertura.saldo * 100)}
                             trigger={
                               <Button type="button" variant="outline" size="sm">
                                 Abrir o caixa

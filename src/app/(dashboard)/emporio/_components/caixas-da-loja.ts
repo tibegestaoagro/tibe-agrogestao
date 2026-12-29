@@ -1,4 +1,5 @@
 import type { CaixaRegistradoView } from "@/lib/actions/emporio-caixa";
+import { reaisBr } from "@/lib/numero-br";
 
 /**
  * Os caixas de uma loja como a tela precisa deles: quem está com o turno
@@ -12,10 +13,15 @@ export type CaixaDaLoja = {
   /** Quem abriu o turno agora; `null` = caixa fechado. */
   aberto_por_id: string | null;
   aberto_por_nome: string | null;
-  saldo: number;
+  /** Nulo = o usuário não pode ver (Q628). */
+  saldo: number | null;
   /** Quando o turno aberto começou (ISO); `null` = caixa fechado. A faixa do balcão mostra a hora. */
   aberto_em: string | null;
 };
+
+/** A gaveta como origem de pagamento; saldo nulo (Q628) fica só o nome. */
+export const rotuloDaGaveta = (loja: string, saldo: number | null) =>
+  saldo === null ? `Gaveta: ${loja}` : `Gaveta: ${loja} (${reaisBr(saldo)})`;
 
 export function paraCaixasDaLoja(views: CaixaRegistradoView[]): CaixaDaLoja[] {
   return views.map((c) => ({

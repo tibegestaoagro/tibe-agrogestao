@@ -5,7 +5,7 @@ import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
-import { listarChequesAction, viewsDosCaixas } from "@/lib/actions/emporio-caixa";
+import { caixasDoAtor, listarChequesAction } from "@/lib/actions/emporio-caixa";
 import { listarAntecipacoesAction } from "@/lib/actions/emporio-antecipacao";
 import { listarContasAReceberAction } from "@/lib/actions/emporio-financeiro";
 import { listarContasAReceberArquivadasAction } from "@/lib/actions/emporio-receber";
@@ -178,7 +178,7 @@ export default async function FinanceiroReceberPage({
       ])
     : {};
   // Quem recebe dinheiro em espécie precisa dos caixas abertos; o Financeiro só recebe PIX.
-  const caixas = pode(papel, "vendedor_da_loja") ? paraCaixasDaLoja(await viewsDosCaixas(db, lojas.map((l) => l.id))) : [];
+  const caixas = pode(papel, "vendedor_da_loja") ? paraCaixasDaLoja(await caixasDoAtor(db, user, lojas.map((l) => l.id))) : [];
   const lojasDoRecebimento = loja
     ? lojas.filter((l) => l.id === loja)
     : lojasDaEmpresa

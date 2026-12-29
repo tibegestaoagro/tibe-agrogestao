@@ -13,7 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { CabecalhoDaTela } from "../_components/cabecalho-da-tela";
 import { FinanceiroHoje } from "../_components/financeiro-hoje";
 import { LancamentoDiretoForm } from "../_components/lancamento-direto-form";
-import { paraCaixasDaLoja } from "../_components/caixas-da-loja";
+import { paraCaixasDaLoja, rotuloDaGaveta } from "../_components/caixas-da-loja";
 import { EmpresaFiltro } from "../_components/empresa-filtro";
 import { lerEmpresaDaUrl } from "../_components/empresa-da-url";
 
@@ -48,7 +48,7 @@ export default async function FinanceiroPage({
   const caixaRes = podeLancarDireto ? await lerCaixaAction(db, user) : null;
   const caixa = caixaRes?.ok ? caixaRes.data : { drawers: [], accounts: [] };
   const origens = [
-    ...caixa.drawers.map((d) => ({ valor: `loja:${d.establishment_id}`, rotulo: `Gaveta: ${d.name} (${reaisBr(d.balance)})` })),
+    ...caixa.drawers.map((d) => ({ valor: `loja:${d.establishment_id}`, rotulo: rotuloDaGaveta(d.name, d.balance) })),
     ...caixa.accounts.map((a) => ({ valor: `conta:${a.bank_account_id}`, rotulo: `Conta: ${a.name} (${reaisBr(a.balance)})` })),
   ];
 
