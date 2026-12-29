@@ -16,6 +16,7 @@ import { CaixaDaOperacao } from "./caixa-da-operacao";
 import { abertosDaLoja, caixaInicial, type CaixaDaLoja } from "./caixas-da-loja";
 import { useVenda, type CampoDaVenda, type LimiteDaLoja, type PrecosVenda, type ProdutoVenda } from "./venda-estado";
 import type { ClienteEscolhido } from "@/lib/emporio/cliente-escolhido";
+import type { TrocaView } from "@/lib/actions/emporio-vendas";
 
 // Ordem visual, de cima para baixo. Na troca o servidor recusa os itens
 // devolvidos em `items_devolvidos` e os da venda nova em `items`.
@@ -113,7 +114,7 @@ export function TrocarForm({
     const assinatura = JSON.stringify([devolvidos.itens, m.assinatura, motivo.trim()]);
     if (chave.current?.assinatura !== assinatura) chave.current = { assinatura, key: crypto.randomUUID() };
     setLoading(true);
-    const res = await apiPost(`/api/v1/emporio/sales/${vendaId}/exchange`, {
+    const res = await apiPost<TrocaView>(`/api/v1/emporio/sales/${vendaId}/exchange`, {
       operation_key: chave.current.key,
       items_devolvidos: devolvidos.itens,
       reason: motivo.trim() || null,
@@ -131,7 +132,12 @@ export function TrocarForm({
       return;
     }
     chave.current = null;
-    aviso.sucesso("Troca registrada.");
+    // Q623: a troca já foi gravada; a falta na gaveta só pede conferência.
+    if ((res.data.cash_shortfall ?? 0) > 0) {
+      aviso.atencao("A gaveta não tem esse valor. A troca foi registrada: confira o caixa.");
+    } else {
+      aviso.sucesso("Troca registrada.");
+    }
     setOpen(false);
     setEscolha(VAZIA);
     setMotivo("");
