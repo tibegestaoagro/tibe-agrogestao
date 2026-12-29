@@ -143,11 +143,11 @@ export function PagarContasForm({
   // Os cheques escolhidos para pagar a conta. Só valem com UMA conta marcada (o servidor recusa o lote: CHECK_SINGLE_ENTRY).
   const [marcadosDeCheque, setMarcadosDeCheque] = useState<string[]>([]);
   const podeComCheque = contas.length === 1;
-  const [chequeAberto, setChequeAberto] = useState(false);
+  // Q622: nulo segue a recusa (ela abre o bloco, para o erro não ficar escondido); `false` é a pessoa que fechou depois dela.
+  const [chequeAberto, setChequeAberto] = useState<boolean | null>(null);
   const [termoDoCheque, setTermoDoCheque] = useState("");
   const campoDeCheque = useRef<HTMLDivElement>(null);
-  // Q622: a recusa em `check_ids` abre o bloco, para o erro nunca ficar escondido.
-  const blocoDeChequeAberto = podeComCheque && (chequeAberto || !!err.erros.check_ids);
+  const blocoDeChequeAberto = podeComCheque && (chequeAberto ?? !!err.erros.check_ids);
   const idDoBotaoDeCheque = err.idDe("check_ids");
   // O Radix ouve o Escape no `document` em captura: só no `window`, um passo antes, o painel continua aberto.
   useEffect(() => {
@@ -279,6 +279,7 @@ export function PagarContasForm({
     !!contaDoCheque && chequeCent > 0 && !chequePassaDaConta && totalCent === 0 && !ajusteAtivo;
 
   async function submit() {
+    setChequeAberto((a) => (a === false ? null : a));
     const novos: Partial<Record<Campo, string>> = {};
     if (contas.length === 0) novos.valores = "Escolha ao menos uma conta para pagar.";
     // Cheque que passa da conta: a recusa é do `check_ids`, e o valor em dinheiro não é o problema.
@@ -458,7 +459,7 @@ export function PagarContasForm({
           setMotivoEnc("");
           setExtras([]);
           setMarcadosDeCheque([]);
-          setChequeAberto(false);
+          setChequeAberto(null);
           setTermoDoCheque("");
         }
         if (!o) err.limparTudo();
