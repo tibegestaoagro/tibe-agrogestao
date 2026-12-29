@@ -454,7 +454,7 @@ export const GROUPS: Group[] = [
         method: "GET",
         path: "/api/v1/emporio/products",
         auth: "Sessão · emporio:read · perfil emporio · recurso `emporio` liberado",
-        description: "Lista os produtos do Empório (configuração comercial sobre o `Product`). Esconde os arquivados; `?incluir_arquivados=1` os inclui. `track_sealed` nulo é automático e `track_sealed_efetivo` traz o valor resolvido. `?q=` procura sem acento no nome, na marca, no fabricante e no código interno; `?species=` filtra por uma espécie (`cao`, `gato`, `bovino`, `equino`, `ovino_caprino`, `suino`, `aves`, `peixes`, `outros`; outra: 422 no campo `species`). `?establishment_id=` devolve só os produtos que valem nessa loja (Q640); loja fora do alcance de quem pede: 404 no campo `establishment_id`. Cada produto traz `all_stores` (booleano) e `stores` (`{ id, name }` das lojas ativas em que vale; vazio quando `all_stores` é verdadeiro).",
+        description: "Lista os produtos do Empório (configuração comercial sobre o `Product`). Esconde os arquivados; `?incluir_arquivados=1` os inclui. `track_sealed` nulo é automático e `track_sealed_efetivo` traz o valor resolvido. `?q=` procura sem acento no nome, na marca, no fabricante e no código interno; `?species=` filtra por uma espécie (`cao`, `gato`, `bovino`, `equino`, `ovino_caprino`, `suino`, `aves`, `peixes`, `outros`; outra: 422 no campo `species`). `?establishment_id=` devolve só os produtos que valem nessa loja (Q640); loja fora do alcance de quem pede: 404 no campo `establishment_id`. Cada produto traz `all_stores` (booleano) e `stores` (`{ id, name }` das lojas ativas em que vale; vazio quando `all_stores` é verdadeiro; com `all_stores` falso, vazio quer dizer que as lojas marcadas estão arquivadas).",
         response: `200
 { "data": [{ "id": "cl...", "product_id": "cl...", "name": "Sal grosso", "category_id": "cl...", "category_name": "Outros", "brand": null, "base_unit": "quilograma", "content_qty": null, "content_unit": null, "manufacturer": null, "internal_code": null, "species": [], "is_supply": false, "created_in_emporio": true, "reference_cost": 10, "track_sealed": null, "track_sealed_efetivo": false, "track_lot": false, "track_expiry": false, "expense_pct": null, "profit_pct": null, "archived_at": null, "all_stores": true, "stores": [] }], "meta": {} }`,
       },
@@ -583,7 +583,7 @@ export const GROUPS: Group[] = [
         method: "GET",
         path: "/api/v1/emporio/stock/consolidated",
         auth: "Sessão · emporio:read · perfil emporio · recurso `emporio` liberado",
-        description: "Um saldo por produto somando as lojas visíveis ao usuário, com o custo médio ponderado pelo saldo de cada loja. Loja que não é das lojas do produto (Q640) entra só se tiver saldo diferente de zero (`outside_product_stores`, Q641); sem saldo, não entra.",
+        description: "Um saldo por produto somando as lojas visíveis ao usuário, com o custo médio ponderado pelo saldo de cada loja. Loja que não é das lojas do produto (Q640) entra só se tiver saldo diferente de zero (Q641; o consolidado não marca o par); sem saldo, não entra.",
         response: `200
 { "data": [{ "emporio_product_id": "cl...", "product_name": "Ração Pet", "total_qty": 40, "average_cost": 19.1 }], "meta": {} }`,
       },
