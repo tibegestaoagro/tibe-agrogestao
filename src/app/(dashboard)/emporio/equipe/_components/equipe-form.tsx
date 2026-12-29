@@ -71,6 +71,12 @@ export function EquipeForm({
     err.limparTudo();
   }
 
+  /** Recomeça ao abrir: depois de salvar, `membro` só chega atualizado com o painel já fechado. */
+  function abrir() {
+    reiniciar();
+    setOpen(true);
+  }
+
   function fechar() {
     setOpen(false);
     reiniciar();
@@ -142,7 +148,7 @@ export function EquipeForm({
       title={membro ? "Editar função" : "Cadastrar pessoa"}
       description={membro ? membro.name : "A pessoa entra com o email e uma senha temporária."}
       open={open}
-      onOpenChange={(v) => (v ? setOpen(true) : fechar())}
+      onOpenChange={(v) => (v ? abrir() : fechar())}
       onSubmit={submit}
       submitLabel={tempPassword ? "Fechar" : membro ? "Salvar" : "Cadastrar"}
       submitPendingLabel="Salvando..."
