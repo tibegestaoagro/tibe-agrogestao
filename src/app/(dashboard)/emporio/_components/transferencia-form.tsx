@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Select,
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Field } from "@/components/ui/field";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiPost } from "@/lib/client-api";
@@ -44,6 +45,14 @@ type ItemLinha = { key: number; produto: string; modo: Modo; apresentacao: strin
 const ORDEM = ["origin_establishment_id", "destination_establishment_id", "items", "notes"] as const;
 type Campo = (typeof ORDEM)[number];
 
+const TEXTOS_DO_PRODUTO = {
+  vazio: "Produto",
+  busca: "Pesquisar produto",
+  dica: "Nome",
+  lista: "Produtos",
+  semResultado: "Nada com esse nome.",
+};
+
 export function TransferenciaForm({
   origens,
   destinos,
@@ -57,6 +66,7 @@ export function TransferenciaForm({
   lojaInicial?: string;
 }) {
   const router = useRouter();
+  const opcoesDeProduto = useMemo(() => produtos.map((p) => ({ id: p.id, rotulo: p.name })), [produtos]);
   const err = useErrosDeFormulario(ORDEM, "transf");
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -240,9 +250,12 @@ export function TransferenciaForm({
               const lacrado = separa && item.modo === "lacrado";
               return (
                 <div key={item.key} className="space-y-2 rounded-lg border border-borda p-3">
-                  <Select
+                  <EscolhaComBusca
+                    id={`transf-item-${item.key}-produto`}
+                    botaoProps={{ "aria-label": `Produto do item ${n + 1}` }}
+                    opcoes={opcoesDeProduto}
                     value={item.produto}
-                    onValueChange={(v) => {
+                    onChange={(v) => {
                       const novo = produtos.find((p) => p.id === v);
                       atualizarItem(item.key, {
                         produto: v,
@@ -251,18 +264,8 @@ export function TransferenciaForm({
                         qtd: "",
                       });
                     }}
-                  >
-                    <SelectTrigger aria-label={`Produto do item ${n + 1}`}>
-                      <SelectValue placeholder="Produto" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {produtos.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    textos={TEXTOS_DO_PRODUTO}
+                  />
 
                   {separa && (
                     <Select

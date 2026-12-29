@@ -1,14 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@/components/ui/select";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { Button } from "@/components/ui/button";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Field } from "@/components/ui/field";
@@ -37,6 +31,14 @@ type Linha = { key: number; componente: string; qtd: string };
 const ORDEM = ["reference_qty", "yield_pct", "items"] as const;
 type Campo = (typeof ORDEM)[number];
 
+const TEXTOS_DO_COMPONENTE = {
+  vazio: "Produto do Empório",
+  busca: "Pesquisar produto",
+  dica: "Nome",
+  lista: "Produtos",
+  semResultado: "Nada com esse nome.",
+};
+
 export function ComposicaoForm({
   produtoId,
   baseUnit,
@@ -49,6 +51,7 @@ export function ComposicaoForm({
   componentes: ComponenteOpcao[];
 }) {
   const router = useRouter();
+  const opcoesDeComponente = useMemo(() => componentes.map((c) => ({ id: c.id, rotulo: c.name })), [componentes]);
   const err = useErrosDeFormulario(ORDEM, "comp");
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -202,18 +205,14 @@ export function ComposicaoForm({
               const unid = comp ? (UNIDADE_BASE_SUFIXO[comp.base_unit] ?? comp.base_unit) : "";
               return (
                 <div key={l.key} className="space-y-2 rounded-lg border border-borda p-3">
-                  <Select value={l.componente} onValueChange={(v) => atualizar(l.key, { componente: v })}>
-                    <SelectTrigger aria-label={`Componente ${n + 1}`}>
-                      <SelectValue placeholder="Produto do Empório" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {componentes.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <EscolhaComBusca
+                    id={`comp-item-${l.key}-componente`}
+                    botaoProps={{ "aria-label": `Componente ${n + 1}` }}
+                    opcoes={opcoesDeComponente}
+                    value={l.componente}
+                    onChange={(v) => atualizar(l.key, { componente: v })}
+                    textos={TEXTOS_DO_COMPONENTE}
+                  />
                   <MoneyInput
                     kind="quantidade"
                     unit={unid}

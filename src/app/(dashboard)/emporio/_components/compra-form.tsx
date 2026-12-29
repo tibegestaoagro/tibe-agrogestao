@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Select,
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Field } from "@/components/ui/field";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiPost } from "@/lib/client-api";
@@ -59,6 +60,14 @@ type Campo = (typeof ORDEM)[number];
 
 const BASE = "__base__";
 
+const TEXTOS_DO_PRODUTO = {
+  vazio: "Produto",
+  busca: "Pesquisar produto",
+  dica: "Nome",
+  lista: "Produtos",
+  semResultado: "Nada com esse nome.",
+};
+
 export function CompraForm({
   lojas,
   produtos,
@@ -75,6 +84,7 @@ export function CompraForm({
   abrirAoEntrar?: boolean;
 }) {
   const router = useRouter();
+  const opcoesDeProduto = useMemo(() => produtos.map((p) => ({ id: p.id, rotulo: p.name })), [produtos]);
   const err = useErrosDeFormulario(ORDEM, "compra");
   const [open, setOpen] = useState(abrirAoEntrar);
   const [loading, setLoading] = useState(false);
@@ -284,21 +294,14 @@ export function CompraForm({
               const saldo = prod && loja ? (prod.saldos_por_loja[loja] ?? { stock_balance: 0, average_cost: null }) : null;
               return (
                 <div key={item.key} className="space-y-2 rounded-lg border border-borda p-3">
-                  <Select
+                  <EscolhaComBusca
+                    id={`compra-item-${item.key}-produto`}
+                    botaoProps={{ "aria-label": `Produto do item ${n + 1}` }}
+                    opcoes={opcoesDeProduto}
                     value={item.produto}
-                    onValueChange={(v) => atualizarItem(item.key, { produto: v, apresentacao: BASE })}
-                  >
-                    <SelectTrigger aria-label={`Produto do item ${n + 1}`}>
-                      <SelectValue placeholder="Produto" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {produtos.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    onChange={(v) => atualizarItem(item.key, { produto: v, apresentacao: BASE })}
+                    textos={TEXTOS_DO_PRODUTO}
+                  />
 
                   {prod && prod.apresentacoes.length > 0 && (
                     <Select

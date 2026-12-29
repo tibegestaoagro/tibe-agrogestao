@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Select,
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Field } from "@/components/ui/field";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiPost } from "@/lib/client-api";
@@ -47,6 +48,7 @@ export function CustoPecaForm({
   hoje: string;
 }) {
   const router = useRouter();
+  const opcoesDePeca = useMemo(() => pecas.map((p) => ({ id: p.id, rotulo: p.name })), [pecas]);
   const err = useErrosDeFormulario(ORDEM, "peca");
   const chave = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -136,27 +138,26 @@ export function CustoPecaForm({
     >
       <Field label="Peça" required id={err.idDe("product_id")} error={err.erros.product_id}>
         {({ id, ...aria }) => (
-          <Select
+          <EscolhaComBusca
+            id={id}
+            ariaProps={aria}
+            opcoes={opcoesDePeca}
             value={produto}
-            onValueChange={(v) => {
+            onChange={(v) => {
               setProduto(v);
               setSaida(AVULSA);
               err.limparCampo("product_id");
               err.limparCampo("presentation_id");
               err.limparCampo("quantity");
             }}
-          >
-            <SelectTrigger id={id} {...aria}>
-              <SelectValue placeholder="Escolha" />
-            </SelectTrigger>
-            <SelectContent>
-              {pecas.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            textos={{
+              vazio: "Escolha",
+              busca: "Pesquisar peça",
+              dica: "Nome",
+              lista: "Peças",
+              semResultado: "Nada com esse nome.",
+            }}
+          />
         )}
       </Field>
 
