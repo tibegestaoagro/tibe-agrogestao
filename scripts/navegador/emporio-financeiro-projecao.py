@@ -275,7 +275,9 @@ dia_aluguel = datetime.date(HOJE.year, HOJE.month, dia_do_aluguel).isoformat()
 parte_aluguel = parte(modelo(ALUGUEL), LOJA1) if dia_aluguel >= HOJE.isoformat() else 0
 confere("a API do fluxo da Pro Empresa tem 30 dias", len(f30.get("days", [])) == 30, len(f30.get("days", [])))
 confere("o saldo inicial do fluxo e o de ontem: os R$ 320,00 dos Pix do mes anterior (os R$ 5.000,00 da Pro Banco entram hoje)", f30.get("opening_balance") == 320, f30.get("opening_balance"))
-confere("hoje entram os R$ 5.000,00 da implantacao da conta e o saldo de hoje fecha em R$ 5.320,00 (a Pro Banco)", d30.get(HOJE.isoformat(), {}).get("inflow") == 5000 and d30.get(HOJE.isoformat(), {}).get("closing_balance") == 5320, d30.get(HOJE.isoformat()))
+# No fim do mes o aluguel do roteiro vence no dia 28: rodando nesse dia, a parte dele sai hoje.
+fecho_de_hoje = round(5320 - (parte_aluguel if dia_aluguel == HOJE.isoformat() else 0), 2)
+confere("hoje entram os R$ 5.000,00 da implantacao da conta e o saldo de hoje fecha em R$ 5.320,00 (menos o aluguel, se vence hoje)", d30.get(HOJE.isoformat(), {}).get("inflow") == 5000 and d30.get(HOJE.isoformat(), {}).get("closing_balance") == fecho_de_hoje, d30.get(HOJE.isoformat()))
 confere("a conta de R$ 200,00 sai em hoje+8 (mais a parte do aluguel, se vence nesse dia)", d30.get(dia_conta, {}).get("outflow") == round(200 + (parte_aluguel if dia_aluguel == dia_conta else 0), 2), d30.get(dia_conta))
 dias_do_cartao = [d["date"] for d in f30.get("days", []) if d["inflow"] == 98]
 confere("o cartao liquido de R$ 98,00 entra num so dia, na semana 2 (hoje+7 a hoje+13, ou o dia util seguinte: o cenario diz a data)", len(dias_do_cartao) == 1 and (HOJE + datetime.timedelta(days=7)).isoformat() <= dias_do_cartao[0] <= (HOJE + datetime.timedelta(days=16)).isoformat(), dias_do_cartao)

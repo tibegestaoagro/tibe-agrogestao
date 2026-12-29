@@ -73,7 +73,9 @@ loja = [l for l in api("GET", "/api/v1/emporio/establishments")["body"]["data"] 
 confere("cinco taxas na loja", len(taxas(loja["id"])) == 5, len(taxas(loja["id"])))
 # A primeira visita a uma rota compila no next dev e pode recarregar a pagina no meio do passo.
 for rota in ["/emporio/vender", "/emporio/configuracoes", "/emporio/vendas/x"]:
-    js("fetch(" + repr(rota) + ").then(r => r.status)")
+    # Sem segurar o js(): com o banco local cheio, Configuracoes passa do limite de 5 s dele.
+    js("(() => { window.__aqueceu = 0; fetch(" + repr(rota) + ").then(r => { window.__aqueceu = r.status; }); return true; })()")
+    esperar(lambda: js("window.__aqueceu"), 120)
 time.sleep(2)
 
 passo("1. Configurações: o aviso das escondidas e as vigentes na tela")

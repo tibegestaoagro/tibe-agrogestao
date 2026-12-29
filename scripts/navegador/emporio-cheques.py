@@ -97,6 +97,11 @@ def preencher_por_aria(rotulo, valor):
     return js("(() => { const el = document.querySelector('[role=dialog] [aria-label=' + JSON.stringify(" + repr(rotulo) + ") + ']'); if (!el) return 'SEM CAMPO'; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + repr(valor) + "); el.dispatchEvent(new Event('input', { bubbles: true })); return el.value; })()")
 
 
+def numero_do_cheque(valor):
+    """O primeiro campo do bloco leva o id do <Field> do cheque, sem o sufixo -number: acha pelo rotulo."""
+    return js("(() => { const l = Array.from(document.querySelectorAll('[role=dialog] label')).find(x => x.innerText.trim() === 'Número do cheque'); const el = l && document.getElementById(l.htmlFor); if (!el) return 'SEM CAMPO'; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + repr(valor) + "); el.dispatchEvent(new Event('input', { bubbles: true })); return el.value; })()")
+
+
 def campo_cheque(sufixo, valor, indice=0):
     """Campo do bloco de cheque do painel de receber (ids `fiado-<id>-cheque[-<linha>]-<sufixo>`), pelo sufixo."""
     return js("(() => { const els = Array.from(document.querySelectorAll('[role=dialog] input')).filter(x => x.id.includes('-cheque') && x.id.endsWith('-" + sufixo + "')); const el = els[" + str(indice) + "]; if (!el) return 'SEM CAMPO'; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + repr(valor) + "); el.dispatchEvent(new Event('input', { bubbles: true })); return el.value; })()")
@@ -292,7 +297,8 @@ def receber_fiado_com_cheque(cliente, valor_br, numero, banco="Sicoob", agencia=
     escolher("Como o cliente pagou", "Cheque (fica na carteira até compensar)")
     escolher("Loja que recebe", LOJA)
     time.sleep(0.8)
-    campo_cheque("number", numero)
+    if numero_do_cheque(numero) != numero:
+        return "SEM CAMPO DO NUMERO"
     campo_cheque("bank", banco)
     campo_cheque("agency", agencia)
     campo_cheque("account", conta)

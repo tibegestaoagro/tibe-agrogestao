@@ -293,9 +293,12 @@ time.sleep(1)
 FOLHA_ETIQ = js("(() => { const a = Array.from(document.querySelectorAll('main a')).find(x => x.getAttribute('href').startsWith('/emporio/imprimir/etiquetas')); return a ? a.getAttribute('href') : ''; })()") or ""
 confere("ha o link Imprimir etiquetas", bool(FOLHA_ETIQ), pagina()[-200:])
 if FOLHA_ETIQ:
+    # A folha chama window.print() sozinha, e o dialogo trava a pagina no Chrome com janela.
+    SEM_DIALOGO = cdp("Page.addScriptToEvaluateOnNewDocument", source="window.print = function () {};")
     ir(FOLHA_ETIQ)
     confere("a folha de etiquetas abre com o produto e o preco", not eh_404() and "MAQ Filtro FC" in pagina() and "40,00" in pagina(), pagina()[:300])
     foto("fiscal-folha-etiquetas")
+    cdp("Page.removeScriptToEvaluateOnNewDocument", identifier=SEM_DIALOGO["identifier"])
 ir("/emporio/fornecedores")
 confere("abre Novo fornecedor", abrir_painel(lambda: clicar("Novo fornecedor"), "Tipo de fornecedor"), controles())
 preencher("Nome", "FC Fornecedor novo do Fiscal")
