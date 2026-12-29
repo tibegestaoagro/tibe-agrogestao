@@ -50,7 +50,13 @@ export default async function MaquinasUsadasPage({
     .filter((l) => pode(papel, "chave:lancar_compra", l.id))
     .map((l) => ({ ...l, podePreco: pode(papel, "gestor_da_loja", l.id) }));
   const nova = lojasDeCadastro.length > 0 && (
-    <MaquinaForm key={loja} lojas={lojasDeCadastro} lojaInicial={loja} hoje={hojeEmBrasilia()} />
+    <MaquinaForm
+      key={loja}
+      lojas={lojasDeCadastro}
+      lojaInicial={loja}
+      hoje={hojeEmBrasilia()}
+      podePagarNoAto={!pode(papel, "entrada_fiscal")}
+    />
   );
 
   const resumo = res.ok ? res.data.summary : { count: 0, capital: 0 };

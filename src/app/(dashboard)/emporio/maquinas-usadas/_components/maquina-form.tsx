@@ -97,6 +97,7 @@ export function MaquinaForm({
   hoje,
   maquina,
   lojaDaFicha,
+  podePagarNoAto = true,
 }: {
   /** Na criação, as lojas em que a pessoa pode lançar compra. */
   lojas: LojaDaMaquina[];
@@ -105,6 +106,8 @@ export function MaquinaForm({
   /** Presente: o painel edita esta ficha (a loja não muda). */
   maquina?: MaquinaParaEditar;
   lojaDaFicha?: LojaDaMaquina;
+  /** Q611: falso para quem lança e não paga. */
+  podePagarNoAto?: boolean;
 }) {
   const router = useRouter();
   const editando = !!maquina;
@@ -154,7 +157,7 @@ export function MaquinaForm({
     (valorMaquina === null || valorMaquina < 0 ? 0 : centavos(valorMaquina)) +
     (valorFrete === null || valorFrete < 0 ? 0 : centavos(valorFrete));
   const deProps = fornecedor?.kind === "propriedade";
-  const pg = usePagamentoDaCompra({ aberto: open && compra, loja: v.loja, total, semPagamento: deProps, err });
+  const pg = usePagamentoDaCompra({ aberto: open && compra, loja: v.loja, total, semPagamento: deProps, semPagarNoAto: !podePagarNoAto, err });
 
   function reiniciar() {
     setV(vazio());

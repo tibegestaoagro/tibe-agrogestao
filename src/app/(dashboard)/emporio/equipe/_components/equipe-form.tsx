@@ -103,7 +103,7 @@ export function EquipeForm({
     const corpo = {
       emporio_role: funcao,
       establishment_ids: funcao && FUNCAO_DE_TODAS_AS_LOJAS.includes(funcao) ? [] : lojasSel,
-      emporio_keys: funcao === "vendedor" ? chavesSel : [],
+      emporio_keys: funcao === "vendedor" || funcao === "administrativo" ? chavesSel : [],
     };
 
     err.limparTudo();
@@ -262,7 +262,7 @@ export function EquipeForm({
             </Field>
           )}
 
-          {funcao === "vendedor" && (
+          {(funcao === "vendedor" || funcao === "administrativo") && (
             <Field
               label="Chaves"
               id={err.idDe("emporio_keys")}
@@ -289,7 +289,13 @@ export function EquipeForm({
               )}
             </Field>
           )}
-
+          {funcao === "administrativo" && (
+            <p className="text-xs text-texto-secundario">
+              {
+                'Compra, nota e cadastro de produto já fazem parte da função. As chaves "Lançar compra" e "Cadastrar e editar produto" liberam também o cadastro de máquinas e a conversão de unidade.'
+              }
+            </p>
+          )}
         </>
       )}
     </FormSheet>

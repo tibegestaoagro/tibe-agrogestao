@@ -56,9 +56,9 @@ export default async function VenderPage({
 
   const db = await getTenantDb();
   const papel = await papelDoEmporio(db, user);
-  // Só o Fiscal tem `entrada_fiscal`, e o balcão não é dele.
-  if (pode(papel, "entrada_fiscal")) redirect("/emporio");
   const podeVender = pode(papel, "vendedor_da_loja");
+  // Q624: quem só dá entrada (o Fiscal) não tem balcão; o Administrativo dá entrada e vende.
+  if (pode(papel, "entrada_fiscal") && !podeVender) redirect("/emporio");
   const lojasRes = await listarEstabelecimentosAction(db, user);
   const lojas = lojasRes.ok ? lojasRes.data.map((l) => ({ id: l.id, name: l.name })) : [];
   // O limite de desconto de cada loja e se quem vende é gestor dela: resolvido aqui (o client não importa permissões).

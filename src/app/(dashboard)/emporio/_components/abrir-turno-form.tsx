@@ -20,7 +20,7 @@ type Campo = (typeof ORDEM)[number];
 /**
  * Abrir o turno de um caixa: abrir é conferir o troco. O reforço (opcional)
  * sai da gerência da loja e entra no caixa antes de o esperado ser calculado,
- * então o esperado da tela é o saldo do caixa mais o reforço digitado. Havendo
+ * então o esperado da tela é o saldo mais o reforço (às cegas, Q628, não há esperado). Havendo
  * diferença, o motivo é obrigatório. A chave de operação muda só quando o
  * conteúdo muda: um toque repetido por falha de rede devolve o mesmo turno.
  */

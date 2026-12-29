@@ -157,6 +157,9 @@ export function ContasAPagar({
               </>
             )}
           </span>
+          {c.created_by_name && (
+            <span className="block text-xs font-normal text-texto-secundario">Lançada por {c.created_by_name}</span>
+          )}
         </TableCell>
         <TableCell>
           {c.due_date ? dataBr(c.due_date) : "-"}

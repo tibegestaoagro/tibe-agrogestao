@@ -58,7 +58,9 @@ export default async function EquipePage() {
         você liberar nas chaves. <strong className="font-medium text-texto">Caixa</strong> recebe o pagamento, recebe
         fiado e opera o caixa nas lojas dele, sem chaves; não abre produtos, estoque, compras, transferências nem a lista
         de orçamentos. <strong className="font-medium text-texto">Fiscal</strong> dá entrada nas notas e nas compras e
-        lança contas a pagar, sem pagar nem ver o caixa. O <strong className="font-medium text-texto">Dono</strong> é
+        lança contas a pagar, sem pagar nem ver o caixa.{" "}
+        <strong className="font-medium text-texto">Administrativo</strong> vende, dá entrada em notas e lança contas a
+        pagar em todas as lojas, sem pagar nem ver saldos. O <strong className="font-medium text-texto">Dono</strong> é
         quem abriu a conta.
       </p>
       <p className="text-sm text-texto-secundario">
@@ -117,7 +119,7 @@ export default async function EquipePage() {
                         : "Nenhuma"}
                   </TableCell>
                   <TableCell className="max-w-xs text-sm">
-                    {funcao === "vendedor"
+                    {funcao === "vendedor" || funcao === "administrativo"
                       ? u.emporio_keys.map((k) => ROTULO_DA_CHAVE.get(k) ?? k).join(", ") || "Nenhuma"
                       : "Não se aplica"}
                   </TableCell>
