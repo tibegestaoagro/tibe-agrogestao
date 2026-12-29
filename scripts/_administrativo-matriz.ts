@@ -36,7 +36,7 @@ export const ROTAS_GET_DO_ADMINISTRATIVO: Record<string, "libera" | "recusa"> = 
   "establishments": "libera",
   "establishments/[id]": "libera",
   "establishments/[id]/authorizers": "libera",
-  "establishments/[id]/payment-methods": "recusa", // taxas, adquirente e antecipação do cartão (Q613)
+  "establishments/[id]/payment-methods": "libera", // o balcão precisa delas para receber no cartão, como no Vendedor
   "establishments/[id]/pix-accounts": "libera",
   "establishments/[id]/sellers": "libera",
   "finance/availability": "recusa",
