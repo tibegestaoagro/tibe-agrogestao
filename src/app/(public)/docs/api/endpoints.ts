@@ -633,7 +633,7 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/stock/restock/to-list",
-        auth: "Sessão · emporio:write · OWNER, ADMIN e OPERADOR",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Gestor da loja",
         description: "Encaminha à Lista de Compra: cria o item com a loja e a quantidade. Já há item pendente desse produto na mesma loja: 409 `ITEM_JA_NA_LISTA`. Produto que é máquina usada: 409 `USE_MACHINE_PAGE` (mexa nele pela ficha).",
         request: `{ "establishment_id": "cl...", "emporio_product_id": "cl...", "quantity": 46 }`,
         response: `201
@@ -753,7 +753,7 @@ export const GROUPS: Group[] = [
         method: "PATCH",
         path: "/api/v1/emporio/team/:userId",
         auth: "Sessão · emporio:write · só o dono e o gerente geral",
-        description: "Altera função, lojas ou chaves (os ausentes ficam como estão, salvo a regra da troca): virar vendedor zera as chaves, virar gerente geral limpa as lojas e as chaves; o que vier no mesmo pedido vale. O papel da conta acompanha. `emporio_only` é aceito e ignorado (Q190): gerente geral grava `true`, as outras funções `false`, e toda a equipe é só do Empório. O dono como alvo: 403. O gerente geral não altera nenhum ADMIN da conta (outro gerente geral inclusive): 403. Usuário de outra conta ou inexistente: 404. Usuário do Tibé (sem função no Empório): 409 `NOT_EMPORIO_TEAM`, porque a Equipe não dá função a ele (Q190). Desativado: 409 `INACTIVE` (reative antes). As mesmas recusas 422 do cadastro. Virar Financeiro, Fiscal ou Administrativo também limpa as lojas e grava `emporio_only` `true`; as chaves são zeradas, salvo as que vierem no pedido para o Administrativo.",
+        description: "Altera função, lojas ou chaves (os ausentes ficam como estão, salvo a regra da troca): virar vendedor zera as chaves, virar gerente geral limpa as lojas e as chaves; o que vier no mesmo pedido vale. O papel da conta acompanha. `emporio_only` é aceito e ignorado (Q190): gerente geral, financeiro, fiscal e administrativo gravam `true`, as outras funções `false`, e toda a equipe é só do Empório. O dono como alvo: 403. O gerente geral não altera nenhum ADMIN da conta (outro gerente geral inclusive): 403. Usuário de outra conta ou inexistente: 404. Usuário do Tibé (sem função no Empório): 409 `NOT_EMPORIO_TEAM`, porque a Equipe não dá função a ele (Q190). Desativado: 409 `INACTIVE` (reative antes). As mesmas recusas 422 do cadastro. Virar Financeiro, Fiscal ou Administrativo também limpa as lojas e grava `emporio_only` `true`; as chaves são zeradas, salvo as que vierem no pedido para o Administrativo.",
         request: `{ "emporio_role": "gestor", "establishment_ids": ["cl..."] }`,
         response: `200
 { "data": { "id": "cl..." }, "meta": {} }`,
@@ -870,7 +870,7 @@ export const GROUPS: Group[] = [
       {
         method: "GET",
         path: "/api/v1/emporio/customers/:id/credit",
-        auth: "Sessão · emporio:read · quem vende na loja (Caixa e Administrativo incluídos, que precisa ver o bloqueio no balcão), Gestor, Financeiro, Gerente geral e Dono; quem não passa em dinheiro só vê as lojas dele em owed_by_store e releases · perfil emporio · recurso `emporio` liberado",
+        auth: "Sessão · emporio:read · quem vende na loja (Caixa e Administrativo incluídos, que precisam ver o bloqueio no balcão), Gestor, Financeiro, Gerente geral e Dono; quem não passa em dinheiro só vê as lojas dele em owed_by_store e releases · perfil emporio · recurso `emporio` liberado",
         description: "A ficha de crédito do fiado do cliente. `status`: `em_dia`, `no_limite` ou `bloqueado_por_atraso`. `fiado_limit`, `fiado_due_days` e `fiado_due_day` são o que está gravado no cliente (`null` = vale o padrão da conta). `limit` é o limite que vale e `limit_source` de onde veio (`cliente`, `conta` ou `nenhum`). `due_rule` é a regra do prazo (`kind` `dias` com `source` `cliente` ou `conta`, ou `dia_do_mes` do cliente) e `suggested_due_date` o vencimento que uma venda em fiado teria hoje (AAAA-MM-DD). `owed_total` é o fiado em aberto, `overdue_total` o vencido, `available` o que ainda cabe no limite (`null` sem limite) e `oldest_overdue` o vencimento mais antigo e os dias de atraso (`null` sem atraso); \"vencido\" é o dia de São Paulo. `block_after_days` é o da conta. `last_charged_at` é a última cobrança registrada. Os totais e o bloqueio somam todas as lojas; Vendedor e Gestor veem `owed_by_store` e `releases` só das lojas deles. `releases`: as liberações pontuais, a mais nova primeiro. Inexistente ou de outra conta: 404.",
         response: `200
 { "data": { "customer_id": "cl...", "customer_name": "Zé da Silva", "phone": "34 99876-1234", "phone_whatsapp": "5534998761234", "fiado_limit": 1500, "fiado_due_days": 45, "fiado_due_day": null, "status": "bloqueado_por_atraso", "limit": 1500, "limit_source": "cliente", "due_rule": { "kind": "dias", "value": 45, "source": "cliente" }, "suggested_due_date": "2026-12-23", "block_after_days": 15, "owed_total": 320, "overdue_total": 320, "available": 1180, "oldest_overdue": { "due_date": "2026-10-19", "days": 20 }, "owed_by_store": [{ "establishment_id": "cl...", "establishment_name": "Loja Centro", "owed": 320, "overdue": 320 }], "releases": [{ "id": "cl...", "establishment_id": "cl...", "establishment_name": "Loja Centro", "released_by_name": "Ana", "reason": "Pagou metade hoje", "valid_until": "2026-11-09T02:59:59.999Z", "consumed_sale_id": null, "consumed_at": null, "created_at": "2026-11-08T14:00:00.000Z" }], "last_charged_at": null }, "meta": {} }`,
@@ -990,7 +990,7 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/franchisees",
-        auth: "Sessão · emporio:write · dono, gerente geral, gestor e vendedor ou administrativo com a chave `lancar_compra` (os outros: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
+        auth: "Sessão · emporio:write · dono, gerente geral, gestor, e vendedor ou administrativo com a chave `lancar_compra` (os outros: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
         description: "Cadastra o franqueado (Q300), da conta inteira. Obrigatórios só `name` (422 `name`) e `phone` (422 `phone`); `document` e `notes` opcionais. `balance` é o crédito a pagar ao franqueado, sempre calculado: créditos das vendas não canceladas menos os pagamentos não cancelados (pode ficar negativo). Grava `franqueado.cadastrar` no Histórico.",
         request: `{ "name": "João da Franquia", "phone": "(38) 99999-0000" }`,
         response: `201
@@ -1015,7 +1015,7 @@ export const GROUPS: Group[] = [
       {
         method: "PATCH",
         path: "/api/v1/emporio/franchisees/:id",
-        auth: "Sessão · emporio:write · dono, gerente geral, gestor e vendedor ou administrativo com a chave `lancar_compra` (os outros: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
+        auth: "Sessão · emporio:write · dono, gerente geral, gestor, e vendedor ou administrativo com a chave `lancar_compra` (os outros: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
         description: "Edita os campos enviados (`null` limpa `document` e `notes`; `name` e `phone` não podem ficar vazios: 422 no campo). Grava `franqueado.editar` no Histórico.",
         request: `{ "phone": "(38) 98888-0000" }`,
         response: `200
@@ -1042,7 +1042,7 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/sellers",
-        auth: "Sessão · emporio:write · dono, gerente geral, gestor e vendedor ou administrativo com a chave `lancar_compra` (os outros: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
+        auth: "Sessão · emporio:write · dono, gerente geral, gestor, e vendedor ou administrativo com a chave `lancar_compra` (os outros: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
         description: "Cadastra o vendedor (Q491), da conta inteira. Só `name` é obrigatório (422 `name`); `phone`, `document`, `notes`, `commission_pct` e `user_id` são opcionais. `commission_pct` vai de 0 a 100, com no máximo 2 casas (fora disso: 422 `VALIDATION_ERROR` no campo `commission_pct`); sem ele a comissão é zero. `user_id` liga o vendedor a um usuário do sistema: usuário de outra conta, inexistente ou desativado dá 422 `INVALID_USER`, e usuário que já é o vendedor de outro cadastro dá 409 `SELLER_USER_TAKEN` (os dois no campo `user_id`). `balance` é a comissão a pagar, sempre calculada: comissão das vendas não canceladas, menos a das devoluções, menos os pagamentos não cancelados. Grava `vendedor.cadastrar` no Histórico.",
         request: `{ "name": "Maria", "commission_pct": 2.5, "user_id": "cl..." }`,
         response: `201
@@ -1067,7 +1067,7 @@ export const GROUPS: Group[] = [
       {
         method: "PATCH",
         path: "/api/v1/emporio/sellers/:id",
-        auth: "Sessão · emporio:write · dono, gerente geral, gestor e vendedor ou administrativo com a chave `lancar_compra` (os outros: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
+        auth: "Sessão · emporio:write · dono, gerente geral, gestor, e vendedor ou administrativo com a chave `lancar_compra` (os outros: 403 `FORBIDDEN`) · perfil emporio · recurso `emporio` liberado",
         description: "Edita os campos enviados (`null` limpa tudo o que é opcional, inclusive `commission_pct` e `user_id`; `name` não pode ficar vazio: 422 no campo). As mesmas recusas do cadastro valem para `commission_pct` e `user_id`. Mudar o percentual não mexe nas vendas antigas: a comissão já está gravada nelas. Grava `vendedor.editar` no Histórico.",
         request: `{ "commission_pct": 3 }`,
         response: `200
@@ -2011,7 +2011,7 @@ export const GROUPS: Group[] = [
       {
         method: "GET",
         path: "/api/v1/emporio/bank-accounts",
-        auth: "Sessão · emporio:read · só OWNER e ADMIN",
+        auth: "Sessão · emporio:read · Dono, Gerente geral, Financeiro e Gestor",
         description: "Contas bancárias do Empório com o saldo (soma dos movimentos) e as lojas que a usam como conta PIX (`pix_establishment_ids`). Desde 13/11/2026: `document` (CNPJ sem pontuação, aceita o alfanumérico, ou nulo), `beneficiary` (favorecido), `receives_pix` (false = a conta não recebe PIX e fica fora da lista do PIX), `pix_all_establishments` (true = vale para o PIX de todas as lojas) e `pix_available_establishment_ids` (as lojas onde vale; vazio quando vale em todas). `incluir_arquivados=1` traz as arquivadas.",
         response: `200
 { "data": [{ "id": "cl...", "name": "Conta PIX", "bank": "Sicredi", "balance": 320.5, "archived_at": null, "pix_establishment_ids": ["cl..."], "document": "12345678000195", "beneficiary": "Agromax Ltda", "receives_pix": true, "pix_all_establishments": false, "pix_available_establishment_ids": ["cl..."] }], "meta": {} }`,
@@ -2019,7 +2019,7 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/bank-accounts",
-        auth: "Sessão · emporio:write · só OWNER e ADMIN",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
         description: "Cadastra a conta. `name` obrigatório (422 `name`) e único na conta do cliente (409 `DUPLICATE_NAME`); `bank` opcional. `document`: CNPJ com ou sem máscara (aceita o alfanumérico), gravado sem pontuação; dígito verificador errado: 422 `document`; vazio grava nulo. `beneficiary`: até 120 letras (422 `beneficiary`). `receives_pix` (padrão true; com `false` as lojas não valem); `pix_all_establishments` (padrão true); com `false`, `establishment_ids` precisa de pelo menos uma loja existente (422 `establishment_ids`). A disponibilidade vale só para escolher conta de PIX na venda e no fiado. `company_id` (Documento Mestre, 30/11/2026): a empresa da conta, com as mesmas regras da loja (a única empresa ativa quando falta; 422 `COMPANY_REQUIRED` em `company_id` havendo mais de uma). A view traz `company_id`. O dinheiro não atravessa empresas: pagar despesa, transferir e receber fiado por PIX com conta de outra empresa da loja recusam com 409 `EMPRESAS_DIFERENTES`.",
         request: `{ "name": "Conta PIX", "bank": "Sicredi", "document": "12.345.678/0001-95", "beneficiary": "Agromax Ltda", "pix_all_establishments": false, "establishment_ids": ["cl..."] }`,
         response: `201
@@ -2028,7 +2028,7 @@ export const GROUPS: Group[] = [
       {
         method: "PATCH",
         path: "/api/v1/emporio/bank-accounts/:id",
-        auth: "Sessão · emporio:write · só OWNER e ADMIN",
+        auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
         description: "Edita nome, banco, `document`, `beneficiary` e a disponibilidade para o PIX (`pix_all_establishments`, `establishment_ids`, que substitui o conjunto), ou arquiva (`archived: true`) e desarquiva. Nome repetido: 409 `DUPLICATE_NAME`. Tirar da lista uma loja que usa a conta como conta PIX: 422 `establishment_ids`, citando a loja. `receives_pix: false` tira a conta do PIX (apaga a lista); se ela é a conta PIX de uma loja ativa: 422 `receives_pix`, citando a loja.",
         request: `{ "archived": true }`,
         response: `200
@@ -2373,7 +2373,7 @@ export const GROUPS: Group[] = [
         method: "GET",
         path: "/api/v1/emporio/cash",
         auth: "Sessão · emporio:read · gaveta de quem tem a loja no vínculo; contas só OWNER e ADMIN · o Administrativo sem contas nem saldos fora do próprio turno",
-        description: "Saldos e movimentos. `drawers` traz o saldo da gaveta de cada loja visível, `accounts` o de cada conta (vazio para quem não é OWNER ou ADMIN) e `movements` os lançamentos de caixa, do mais recente. Saldo da gaveta = entradas menos saídas; o da conta soma também as parcelas do cartão que já caíram (`effective_on` até hoje em Brasília, pelo `effective_net`). Nada é gravado. Cada gaveta traz `last_count` (a última conferência), `registers` (os caixas numerados: `id`, `number`, `nome`, `saldo`, `turno_aberto`; o `balance` da gaveta é a soma deles, só dinheiro em espécie; desde 16/11/2026 o `turno_aberto` traz `vendas` (`[{ forma, valor }]`, o que as vendas concluídas do turno receberam por forma: Dinheiro, PIX, Cartão, Cheque, Boleto, Fiado) e `vendas_total`) e `manager_balance` (o saldo \"Com a gerência\" da loja, só para o Gestor dela para cima; nulo para os outros). Os movimentos trazem `cash_register_id`, `cash_session_id`, `manager_establishment_id` e `cash_handover_id`, e os da gerência aparecem para o Gestor da loja. `accounts[].to_receive` e `card_receivables` (parcelas futuras do cartão, por data) só vêm para OWNER e ADMIN; `checks` é a carteira de cheques (recebido e depositado) das lojas visíveis. Filtros: `establishment_id`, `bank_account_id` (só OWNER e ADMIN), `company_id` (desde 01/12/2026: só as lojas e as contas da empresa, cruzadas com o alcance do papel; empresa inexistente ou de outro tenant: 404 em `company_id`; loja ou conta fora da empresa: 404), `limit`. Só os movimentos paginam (desde 18/11/2026): `mov_page` (padrão 1; além da última devolve a última) e `mov_per_page` (20, 40, 80 ou 100, padrão 20; outro valor: 422 em `mov_per_page`), `mov_order` (`desc`, o mais novo primeiro, é o padrão; `asc` inverte; outro valor: 422 em `mov_order`), e o `data` ganha `movimentos_total` (os movimentos do filtro, antes de paginar), `movimentos_page` (a efetiva) e `movimentos_per_page`. Sem `mov_page` nem `mov_per_page`, o `limit` antigo (padrão 100, máximo 500) continua valendo como corte dos movimentos. Saldos, contas, parcelas e cheques não mudam com a página. Cada movimento traz `scheduled`: verdadeiro quando `occurred_at` é depois de hoje em Brasília (baixa agendada, que ainda não entrou no saldo). Para o Administrativo: `balance`, `last_count` e `manager_balance` de `drawers` vêm `null`; em `registers`, fora do turno que ele abriu, `saldo` é `null`, `vendas` é `[]` e `vendas_total` é `null`; `accounts` e `card_receivables` vêm vazios (`bank_account_id`: 403) e `movements` traz só os dos turnos abertos por ele.",
+        description: "Saldos e movimentos. `drawers` traz o saldo da gaveta de cada loja visível, `accounts` o de cada conta (vazio para quem não é Dono, Gerente geral, Financeiro nem Gestor) e `movements` os lançamentos de caixa, do mais recente. Saldo da gaveta = entradas menos saídas; o da conta soma também as parcelas do cartão que já caíram (`effective_on` até hoje em Brasília, pelo `effective_net`). Nada é gravado. Cada gaveta traz `last_count` (a última conferência), `registers` (os caixas numerados: `id`, `number`, `nome`, `saldo`, `turno_aberto`; o `balance` da gaveta é a soma deles, só dinheiro em espécie; desde 16/11/2026 o `turno_aberto` traz `vendas` (`[{ forma, valor }]`, o que as vendas concluídas do turno receberam por forma: Dinheiro, PIX, Cartão, Cheque, Boleto, Fiado) e `vendas_total`) e `manager_balance` (o saldo \"Com a gerência\" da loja, só para o Gestor dela para cima; nulo para os outros). Os movimentos trazem `cash_register_id`, `cash_session_id`, `manager_establishment_id` e `cash_handover_id`, e os da gerência aparecem para o Gestor da loja. `accounts[].to_receive` e `card_receivables` (parcelas futuras do cartão, por data) só vêm para OWNER e ADMIN; `checks` é a carteira de cheques (recebido e depositado) das lojas visíveis. Filtros: `establishment_id`, `bank_account_id` (só OWNER e ADMIN), `company_id` (desde 01/12/2026: só as lojas e as contas da empresa, cruzadas com o alcance do papel; empresa inexistente ou de outro tenant: 404 em `company_id`; loja ou conta fora da empresa: 404), `limit`. Só os movimentos paginam (desde 18/11/2026): `mov_page` (padrão 1; além da última devolve a última) e `mov_per_page` (20, 40, 80 ou 100, padrão 20; outro valor: 422 em `mov_per_page`), `mov_order` (`desc`, o mais novo primeiro, é o padrão; `asc` inverte; outro valor: 422 em `mov_order`), e o `data` ganha `movimentos_total` (os movimentos do filtro, antes de paginar), `movimentos_page` (a efetiva) e `movimentos_per_page`. Sem `mov_page` nem `mov_per_page`, o `limit` antigo (padrão 100, máximo 500) continua valendo como corte dos movimentos. Saldos, contas, parcelas e cheques não mudam com a página. Cada movimento traz `scheduled`: verdadeiro quando `occurred_at` é depois de hoje em Brasília (baixa agendada, que ainda não entrou no saldo). Para o Administrativo: `balance`, `last_count` e `manager_balance` de `drawers` vêm `null`; em `registers`, fora do turno que ele abriu, `saldo` é `null`, `vendas` é `[]` e `vendas_total` é `null`; `accounts` e `card_receivables` vêm vazios (`bank_account_id`: 403) e `movements` traz só os do turno que ele abriu e que ainda está aberto (sem turno aberto, vem vazio).",
         response: `200
 { "data": { "drawers": [{ "establishment_id": "cl...", "name": "Loja Centro", "balance": 150 }], "accounts": [], "movements": [{ "direction": "entrada", "amount": 50, "origin": "venda" }], "movimentos_total": 48, "movimentos_page": 1, "movimentos_per_page": 20 }, "meta": {} }`,
       },
@@ -2604,7 +2604,7 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/boletos/:id/pay",
-        auth: "Sessão · emporio:write · só OWNER e ADMIN (ou gestor da loja)",
+        auth: "Sessão · emporio:write · Dono, Gerente geral, Financeiro e Gestor da loja",
         description: "Boleto pago: `aberto` para `pago`, e o valor entra na conta escolhida (movimento `boleto_pago`, na data `paid_on`, de hoje menos 31 a hoje mais 31 dias: fora, 422 `paid_on` com \"A data precisa estar entre DD/MM/AAAA e DD/MM/AAAA.\"; padrão hoje; data futura vira Agendado no extrato e só conta no saldo no dia). Mudam a data o Financeiro, o Gerente geral, o Dono e o Gestor da loja do boleto (os demais: 403 `paid_on`, \"Só o Financeiro, o Gerente geral e o Dono mudam a data.\"); o Gestor da loja escolhe só dia passado: data futura (agendar) é do Financeiro, do Gerente geral e do Dono, e para o Gestor é 403 `paid_on`, \"Só o Financeiro, o Gerente geral e o Dono agendam uma data futura.\". `bank_account_id` obrigatório e de conta ativa (422 `bank_account_id`). `paid_amount` (opcional, maior que zero: 422 `paid_amount`) é o valor que o banco recebeu: o movimento da conta e o `paid_amount` do boleto levam esse valor, o boleto guarda o original em `amount`, e `difference` (pago menos original) vira \"Juros recebidos\" (positivo) ou \"Desconto concedido\" (negativo) no Resultado da loja do boleto, no mês de `paid_on`; sem ele vale o valor do boleto. Fora da ordem: 409 `BOLETO_STATUS`.",
         request: `{ "bank_account_id": "cl...", "paid_on": "2026-12-10", "paid_amount": 100.1 }`,
         response: `200
@@ -2613,7 +2613,7 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/boletos/:id/to-fiado",
-        auth: "Sessão · emporio:write · só OWNER e ADMIN (ou gestor da loja)",
+        auth: "Sessão · emporio:write · Dono, Gerente geral, Financeiro e Gestor da loja",
         description: "Mandar para o fiado: `aberto` para `no_fiado`. `reason` obrigatório (422 `reason`). O pagamento do boleto sai do lançamento da venda, que volta a pendente, e o cliente volta a dever no fiado; com a venda já absorvida por acordo, o valor vira parcela extra do acordo, vencendo hoje. Fora da ordem: 409 `BOLETO_STATUS`.",
         request: `{ "reason": "Cliente não pagou" }`,
         response: `200
@@ -2961,7 +2961,7 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/used-machines",
-        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja ou Vendedor ou Administrativo com a chave Lançar compra",
+        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja, e Vendedor ou Administrativo com a chave Lançar compra",
         description: "Cadastra a máquina e a entrada dela numa transação só. `operation_key` é obrigatória: repetir a chave devolve a máquina gravada com 200, sem escrever nada (primeira vez: 201). `entry_mode`: `purchase` (compra agora, exige `purchase` com `supplier_id`; `payment` é o mesmo de `POST /api/v1/emporio/purchases`), `awaiting_invoice` (a entrada vem depois, por uma compra) ou `owned` (já era nossa: exige `entry_cost` e `entry_date`, não futura, e não gera dinheiro). `machine_type`: `trator`, `colheitadeira`, `plantadeira`, `pulverizador`, `implemento` ou `outro`. `year` entre 1900 e o ano que vem. `stage`: `em_reforma` (padrão) ou `disponivel`. `price` só de quem é Gestor da loja, Gerente geral ou Dono (403 em `price`). Recusas com `field` pelo nome do campo, os de `purchase` sem prefixo (`supplier_id`, `purchased_at`, `item_total`); a recusa que a compra daria em `items` sai em `item_total`. Sem `purchase` na compra agora: 422 `purchase`. As recusas do pagamento são as de `POST /purchases` (inclusive 409 `SALDO_NEGATIVO_CONFIRMAR`, com `confirmar_saldo_negativo` dentro de `purchase`). Conflito de gravação: 409 `CONFLITO`. Máquina comprada a prazo por quem não mexe no dinheiro avisa o Financeiro por push ou WhatsApp. Fiscal não cadastra; o Administrativo com a chave compra só a prazo (pagamento no ato: 403 em `payment`).",
         request: `{ "operation_key": "k-123", "establishment_id": "cl...", "machine_type": "trator", "brand": "MF", "model": "275", "year": 2010, "serial": null, "hour_meter": 1500, "stage": "em_reforma", "notes": null, "price": 70000, "entry_mode": "purchase", "purchase": { "supplier_id": "cl...", "purchased_at": "2026-12-22", "received": true, "freight": 800, "item_total": 50000, "payment": { "kind": "a_prazo", "due_date": "2027-01-22" } } }`,
         response: `201
@@ -2978,7 +2978,7 @@ export const GROUPS: Group[] = [
       {
         method: "PATCH",
         path: "/api/v1/emporio/used-machines/:id",
-        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja ou Vendedor ou Administrativo com a chave Lançar compra",
+        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja, e Vendedor ou Administrativo com a chave Lançar compra",
         description: "Edita só o que vier: `machine_type`, `brand`, `model`, `year`, `serial`, `hour_meter`, `stage`, `notes`, `price`, `entry_date` e `entry_cost`. Loja, forma de entrada e compra não se mudam por aqui (são ignoradas). `year`, `serial`, `hour_meter`, `notes` e `price` nulos apagam. `entry_date` e `entry_cost` só corrigem a entrada de máquina que já era nossa: numa máquina comprada, valor diferente do lido é 422 no campo. Mudar o `price` é do Gestor da loja para cima (403 em `price`). Vendida: 409 `MACHINE_SOLD`. Arquivada: 409 `MACHINE_ARCHIVED`. Conflito: 409 `CONFLITO`.",
         request: `{ "stage": "disponivel", "price": 68000, "hour_meter": 1520 }`,
         response: `200
@@ -2987,7 +2987,7 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/used-machines/:id/archive",
-        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja ou Vendedor ou Administrativo com a chave Lançar compra",
+        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja, e Vendedor ou Administrativo com a chave Lançar compra",
         description: "Arquiva um cadastro feito por engano (e o produto dele), sem corpo. A máquina que já era nossa pode ser arquivada com a entrada informada: a movimentação `implantacao` é cancelada na mesma transação (mesmo com a data da compra em mês fechado) e sai do saldo da loja; vale também depois de a venda dela ser cancelada. A ficha arquivada volta com `entry`, `entry_date`, `cost_acquisition` e `days_in_stock` nulos. Com compra, mesmo ainda não recebida: 409 `MACHINE_HAS_ENTRY` (cancele a compra em Compras antes). Com custo não desfeito: 409 `MACHINE_HAS_COST`. Vendida: 409 `MACHINE_SOLD`. Já arquivada: 409 `MACHINE_ARCHIVED`. Conflito: 409 `CONFLITO`.",
         response: `200
 { "data": { "id": "cl...", "archived_at": "2026-12-22T12:00:00.000Z" }, "meta": {} }`,
@@ -2995,7 +2995,7 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/used-machines/:id/costs",
-        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja ou Vendedor ou Administrativo com a chave Lançar compra",
+        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja, e Vendedor ou Administrativo com a chave Lançar compra",
         description: "Lança um custo de reforma; devolve a ficha com 201. `kind`: `peca_estoque`, `peca_comprada`, `servico`, `pneu`, `pintura` ou `outro`. `occurred_at` (padrão hoje, nunca futura; mês fechado: 409 `PERIODO_FECHADO`). Três formas. Peça do estoque (`kind` `peca_estoque`): `operation_key`, `product_id` (o id do produto do Empório), `presentation_id` (peça fechada), `quantity` e `base_unit` opcional (a unidade em que a tela montou a quantidade; se o produto mudou, 409 `UNIT_CHANGED`); sai do estoque pelo custo vigente (422 `PART_WITHOUT_COST` em `product_id`; 409 `INSUFFICIENT_STOCK` em `quantity`; produto que é máquina: 409 `USE_MACHINE_PAGE`). Conta nova: `operation_key`, `supplier_id`, `amount`, `due_date` e `description`; nasce conta a pagar no centro Estoque de máquinas usadas. Ligar conta já lançada: `financial_entry_id`, sem chave de operação (o segundo toque devolve 409 `COST_ALREADY_LINKED` em `financial_entry_id`); parcelas da mesma nota e centro vão juntas; conta que não é avulsa da loja ou está cancelada: 422 `ENTRY_NOT_LINKABLE`; `kind` `peca_estoque` não vale. A `operation_key` repetida devolve a ficha sem gravar; em outra máquina, 409 `CONFLITO` em `operation_key`. Vendida: 409 `MACHINE_SOLD`. Arquivada: 409 `MACHINE_ARCHIVED`. Custo que gera conta a pagar, lançado por quem não mexe no dinheiro, avisa o Financeiro por push ou WhatsApp.",
         request: `{ "operation_key": "k-456", "kind": "servico", "description": "Retífica do motor", "occurred_at": "2026-12-22", "supplier_id": "cl...", "amount": 1200, "due_date": "2027-01-10" }`,
         response: `201
@@ -3004,7 +3004,7 @@ export const GROUPS: Group[] = [
       {
         method: "DELETE",
         path: "/api/v1/emporio/used-machines/:id/costs/:costId",
-        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja ou Vendedor ou Administrativo com a chave Lançar compra",
+        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja, e Vendedor ou Administrativo com a chave Lançar compra",
         description: "Desfaz o lançamento (a linha fica, com `canceled_at`): a peça volta ao estoque, a conta criada pela ficha é cancelada e a conta ligada volta ao centro anterior, com as parcelas da mesma nota. Conta paga criada pela ficha: 409 `COST_PAID` (estorne no A pagar antes). Já desfeito: 409 `COST_CANCELED`. Conta em aprovação: 409 `CONTA_EM_APROVACAO`; em encontro de contas: 409 `TEM_ENCONTRO`. Mês fechado: 409 `PERIODO_FECHADO`. Vendida: 409 `MACHINE_SOLD`. Arquivada: 409 `MACHINE_ARCHIVED`. Conflito: 409 `CONFLITO`. Administrativo com conta criada na ficha que ele não lançou: 403 `FORBIDDEN` (a ficha já traz `can_undo` falso nela).",
         response: `200
 { "data": { "id": "cl...", "cost_repair": 0 }, "meta": {} }`,
@@ -3012,7 +3012,7 @@ export const GROUPS: Group[] = [
       {
         method: "GET",
         path: "/api/v1/emporio/used-machines/:id/linkable-entries",
-        auth: "Sessão · emporio:read · Dono, Gerente geral, Gestor da loja ou Vendedor ou Administrativo com a chave Lançar compra",
+        auth: "Sessão · emporio:read · Dono, Gerente geral, Gestor da loja, e Vendedor ou Administrativo com a chave Lançar compra",
         description: "As contas que dá para ligar à máquina (até 50): avulsas da loja dela, não canceladas e sem ficha; compra de mercadoria, despesa fixa e despesa de venda não entram. `q` busca na descrição, no nome de quem recebe, no documento e no valor (`1.200,50`). `installments_count` e `installments_total` dizem quantas parcelas da mesma nota e centro vão juntas.",
         response: `200
 { "data": [{ "id": "cl...", "description": "Pneu traseiro", "supplier_name": "Borracharia Silva", "amount": 400, "due_date": "2027-01-10T12:00:00.000Z", "status": "pending", "installments_count": 1, "installments_total": 400 }], "meta": {} }`,
@@ -3020,7 +3020,7 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/used-machines/:id/attachments/token",
-        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja ou Vendedor ou Administrativo com a chave Lançar compra",
+        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja, e Vendedor ou Administrativo com a chave Lançar compra",
         description: "Primeiro passo do envio de uma foto ou documento: devolve um token para o navegador mandar UM arquivo direto ao armazenamento privado (`put` de `@vercel/blob/client`, com `access: \"private\"` e `contentType` igual ao `mime_type`), válido por 15 minutos e só para o caminho, o tipo e até 10 MB. `mime_type`: `image/jpeg`, `image/png`, `image/webp` ou `application/pdf`. Recusas 422 em `file_name`, `mime_type` ou `size_bytes`. Vale depois da venda; máquina arquivada: 409 `MACHINE_ARCHIVED`. Sem armazenamento configurado: 503 `ATTACHMENTS_OFF`; armazenamento fora do ar: 502 `ATTACHMENTS_UNAVAILABLE`. É a única resposta que traz `pathname`.",
         request: `{ "file_name": "laudo.pdf", "mime_type": "application/pdf", "size_bytes": 482133 }`,
         response: `200
@@ -3029,7 +3029,7 @@ export const GROUPS: Group[] = [
       {
         method: "POST",
         path: "/api/v1/emporio/used-machines/:id/attachments",
-        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja ou Vendedor ou Administrativo com a chave Lançar compra",
+        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja, e Vendedor ou Administrativo com a chave Lançar compra",
         description: "Confirma o envio: confere tipo e tamanho no armazenamento e grava o anexo. Repetir devolve o mesmo anexo. Caminho que não é desta máquina: 422 em `pathname`. Arquivo que não chegou: 404 `ATTACHMENT_NOT_SENT` em `pathname`. Tipo ou tamanho proibido no armazenamento: o arquivo é apagado e a resposta é 422 em `mime_type` ou `size_bytes`. Anexo já apagado: 409 `ATTACHMENT_DELETED`. Máquina arquivada: 409 `MACHINE_ARCHIVED`. Também 503 `ATTACHMENTS_OFF`, 502 `ATTACHMENTS_UNAVAILABLE` e 409 `CONFLITO`.",
         request: `{ "pathname": "...", "file_name": "laudo.pdf" }`,
         response: `201
@@ -3046,7 +3046,7 @@ export const GROUPS: Group[] = [
       {
         method: "DELETE",
         path: "/api/v1/emporio/used-machines/:id/attachments/:attachmentId",
-        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja ou Vendedor ou Administrativo com a chave Lançar compra",
+        auth: "Sessão · emporio:write · Dono, Gerente geral, Gestor da loja, e Vendedor ou Administrativo com a chave Lançar compra",
         description: "Tira o anexo da ficha e apaga o arquivo do armazenamento. Vale depois da venda. Já apagado: 404. Também 503 `ATTACHMENTS_OFF` e 409 `CONFLITO`.",
         response: `200
 { "data": { "id": "cl..." }, "meta": {} }`,
