@@ -427,6 +427,22 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.78 Empório, ajustes de 29/12, plano 2 (Administrativo, Q624 a Q631): o que ficou para depois
+
+- **O Administrativo ainda estima dois saldos por tentativa.** O da gerência: abrir o caixa com justificativa e um
+  reforço alto; o 409 sai sem gravar, e o primeiro valor aceito diz o teto (e deixa um caixa aberto). O de gaveta
+  fechada: conferir de centavo em centavo. Para fechar: registrar no Histórico a tentativa recusada.
+- **Vende e recebe no caixa que outra pessoa abriu**, como o Vendedor, sem ver saldo. Travar pararia a loja de um caixa só.
+- **Contas sem aviso ao Financeiro:** despesa fixa do Gestor, frete da venda, Vendeu Pagou e conta paga que cai na
+  aprovação. A Q630 enumera avulsa, compra e nota. E o envio desiste em 4 segundos (`TETO_MS`), sem repetir.
+- **Voltar o código com alguém já Administrativo** (ou Fiscal) quebra a leitura dessa pessoa: o client antigo do Prisma
+  não conhece o valor do enum. Antes de um rollback, troque a função dela.
+- **Nomes `...DoFiscal`** (`ehAContaDoFiscal`, `recusaDeDesfazerDoFiscal`, `recusaDoFiscalNoCancelamento`) valem para as
+  duas funções de `lancaSemPagar`. Só nome.
+- **`m283` compara tabelas, não chama action:** desfazer a regra de uma rota não a reprova. Quem prova é a matriz por
+  HTTP (`npm run administrativo:matriz`), que pede o `next dev` e não roda no CI.
+- **`/docs/api` antigas** (`bank-accounts`, `boletos/:id/pay` e `to-fiado`) omitem o Financeiro na lista de quem pode.
+
 ### 5.77 Empório, ajustes de 29/12, plano 1 (Q615 a Q623): o que ficou para depois
 
 - **Repetir o envio da troca não avisa a falta na gaveta:** com a mesma `operation_key`, `trocarAction` devolve
