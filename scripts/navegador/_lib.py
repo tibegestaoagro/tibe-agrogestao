@@ -134,15 +134,87 @@ def _abrir_select(gatilho):
     return "NAO ABRIU"
 
 
+def _gatilho_do_campo(rotulo):
+    """Expressao do controle do campo: pelo <label>; sem rotulo, pela EscolhaComBusca de `aria-label` igual."""
+    return "(() => { const raiz = document.querySelector('[role=dialog]') || document; const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + repr(rotulo) + "); return (l && document.getElementById(l.htmlFor)) || Array.from(raiz.querySelectorAll('[data-escolha-com-busca]')).find(b => b.getAttribute('aria-label') === " + repr(rotulo) + "); })()"
+
+
+def _logo(condicao, segundos):
+    """Como `esperar`, olhando de 0,1 em 0,1 s: para o que a tela resolve na hora."""
+    fim_em = time.time() + segundos
+    while True:
+        valor = condicao()
+        if valor or time.time() > fim_em:
+            return valor
+        time.sleep(0.1)
+
+
+def _busca_aberta(gatilho):
+    return bool(js("(() => { const t = " + gatilho + "; return !!t && t.getAttribute('aria-expanded') === 'true'; })()"))
+
+
+def _abrir_busca(gatilho):
+    """Abre a EscolhaComBusca. So clica fechada (o segundo clique fecharia); antes da hidratacao o
+    clique se perde, por isso repete."""
+    fim_em = time.time() + 20
+    while time.time() < fim_em:
+        r = js("(() => { const t = " + gatilho + "; if (!t) return 'SEM CAMPO'; if (t.getAttribute('aria-expanded') === 'true') return 'ABERTO'; t.click(); return 'CLICOU'; })()")
+        if r != "CLICOU":
+            return r
+        if _logo(lambda: _busca_aberta(gatilho), 1.0):
+            return "ABERTO"
+    return "NAO ABRIU"
+
+
+def _digitar_na_busca(gatilho, termo):
+    js("(() => { const el = " + gatilho + ".parentElement.querySelector('input[type=search]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + repr(termo) + "); el.dispatchEvent(new Event('input', { bubbles: true })); })()")
+
+
+def _rotulos_da_busca(gatilho):
+    return js("(() => { const t = " + gatilho + "; return t ? Array.from(t.parentElement.querySelectorAll('[role=option] [data-rotulo]')).map(s => s.textContent.replace(/\\u00a0/g, ' ').trim()) : []; })()") or []
+
+
+def _escolher_na_busca(gatilho, opcao):
+    aberto = _abrir_busca(gatilho)
+    if aberto != "ABERTO":
+        return aberto
+    linha = "Array.from(" + gatilho + ".parentElement.querySelectorAll('[role=option]')).find(o => o.querySelector('[data-rotulo]').textContent.replace(/\\u00a0/g, ' ').trim() === " + repr(opcao) + ")"
+    # Fora das 50 linhas a opcao so existe depois de digitada.
+    if not js("!!(" + linha + ")"):
+        _digitar_na_busca(gatilho, opcao)
+        if not _logo(lambda: js("!!(" + linha + ")"), 3):
+            js("(" + gatilho + ").click()")
+            return "SEM OPCAO"
+    js("(" + linha + ").click()")
+    if not _logo(lambda: not _busca_aberta(gatilho), 5):
+        return "NAO FECHOU"
+    time.sleep(0.5)
+    return True
+
+
+def buscar_na_escolha(rotulo, termo):
+    """Abre a EscolhaComBusca do campo, digita `termo` e devolve os rotulos listados (a lista fica
+    aberta). Sem campo ou sem abrir, devolve o texto "SEM CAMPO" ou "NAO ABRIU"."""
+    gatilho = _gatilho_do_campo(rotulo)
+    aberto = _abrir_busca(gatilho)
+    if aberto != "ABERTO":
+        return aberto
+    _digitar_na_busca(gatilho, termo)
+    time.sleep(0.2)
+    return _rotulos_da_busca(gatilho)
+
+
 def escolher(rotulo, opcao):
-    """Escolhe `opcao` no Select (Radix) do campo `rotulo`. O Radix abre no
-    pointerdown de mouse de verdade, entao o clique e por coordenada; el.click()
+    """Escolhe `opcao` no campo `rotulo`: Select (Radix) ou EscolhaComBusca (`data-escolha-com-busca`).
+    O Radix abre no pointerdown de mouse de verdade, entao o clique e por coordenada; el.click()
     nao abre a lista.
 
     Quando o rotulo aponta para um `radiogroup` (o Vendedor do Caixa no Vender, desde a
     onda 3 da UX), nao ha lista: o clique e no botao `role=radio` cujo texto TERMINA com
     `opcao` (o texto e "<n> <nome>"). Devolve True, "SEM CAMPO" ou "SEM OPCAO"."""
-    gatilho = "(() => { const raiz = document.querySelector('[role=dialog]') || document; const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + repr(rotulo) + "); return l && document.getElementById(l.htmlFor); })()"
+    gatilho = _gatilho_do_campo(rotulo)
+    if js("(() => { const t = " + gatilho + "; return !!t && t.hasAttribute('data-escolha-com-busca'); })()"):
+        return _escolher_na_busca(gatilho, opcao)
     if js("(() => { const t = " + gatilho + "; return !!t && t.getAttribute('role') === 'radiogroup'; })()"):
         xy = _centro("Array.from(" + gatilho + ".querySelectorAll('[role=radio]')).find(b => b.innerText.trim().endsWith(" + repr(opcao) + "))")
         if not xy:
