@@ -54,14 +54,15 @@ export function EtiquetasEscolha({
   const [copias, setCopias] = useState<Record<string, string>>({});
   const [inicio, setInicio] = useState("1");
 
-  const comPreco = useMemo(() => itens.filter((i) => i.precos[lojaId] !== undefined), [itens, lojaId]);
+  const daLoja = useMemo(() => itens.filter((i) => i.lojas === null || i.lojas.includes(lojaId)), [itens, lojaId]);
+  const comPreco = useMemo(() => daLoja.filter((i) => i.precos[lojaId] !== undefined), [daLoja, lojaId]);
   const filtrados = useMemo(() => {
     const t = semAcento(busca.trim());
-    if (!t) return itens;
-    return itens.filter((i) => semAcento(`${i.produto} ${i.apresentacao}`).includes(t));
-  }, [itens, busca]);
+    if (!t) return daLoja;
+    return daLoja.filter((i) => semAcento(`${i.produto} ${i.apresentacao}`).includes(t));
+  }, [daLoja, busca]);
 
-  // Marcações de outra loja que perderam o preço deixam de valer.
+  // Marcações de outra loja que perderam o preço ou não valem nesta deixam de valer.
   const validos = comPreco.filter((i) => copias[i.id] !== undefined);
   const marcaveisFiltrados = filtrados.filter((i) => i.precos[lojaId] !== undefined);
   const todasMarcadas = marcaveisFiltrados.length > 0 && marcaveisFiltrados.every((i) => copias[i.id] !== undefined);

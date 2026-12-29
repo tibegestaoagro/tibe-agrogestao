@@ -1,3 +1,4 @@
+import { lerLojasDosProdutos } from "@/lib/emporio/lojas-do-produto";
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { decToNum } from "@/lib/serialize";
@@ -14,6 +15,8 @@ export type ItemDeEtiqueta = {
   barcode: string | null;
   /** Preço por loja (só as lojas da pessoa); ausente ou nulo = sem preço. */
   precos: Record<string, number>;
+  /** As lojas em que o produto vale; nulo = todas. */
+  lojas: string[] | null;
 };
 
 /**
@@ -52,9 +55,10 @@ export async function itensDeEtiqueta(
       id: true,
       name: true,
       barcode: true,
-      emporio_product: { select: { product: { select: { name: true } } } },
+      emporio_product: { select: { id: true, product: { select: { name: true } } } },
     },
   });
+  const restritos = await lerLojasDosProdutos(db, [...new Set(apresentacoes.map((a) => a.emporio_product.id))]);
   const tabela = await db.presentationPrice.findMany({
     where: {
       establishment_id: { in: lojaIds },
@@ -78,7 +82,10 @@ export async function itensDeEtiqueta(
       apresentacao: a.name,
       barcode: a.barcode,
       precos: precos.get(a.id) ?? {},
+      lojas: restritos.has(a.emporio_product.id) ? [...restritos.get(a.emporio_product.id)!] : null,
     }))
+    // Fora o produto que não vale em nenhuma das lojas pedidas (Q640).
+    .filter((i) => i.lojas === null || i.lojas.some((l) => lojaIds.includes(l)))
     .sort((a, b) => a.produto.localeCompare(b.produto, "pt-BR") || a.apresentacao.localeCompare(b.apresentacao, "pt-BR"));
 }
 

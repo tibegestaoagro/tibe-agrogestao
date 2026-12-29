@@ -425,7 +425,14 @@ export function VendaCampos({
 
       {depoisDaLoja}
 
-      <CamposDosItens v={v} produtos={produtos} erros={erros} idDe={idDe} limpar={limpar} />
+      <CamposDosItens
+        v={v}
+        produtos={produtos}
+        lojaNome={lojas.find((l) => l.id === v.loja)?.name ?? ""}
+        erros={erros}
+        idDe={idDe}
+        limpar={limpar}
+      />
 
       {descontoNoTotal && (
         <>

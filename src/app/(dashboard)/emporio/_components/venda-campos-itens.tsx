@@ -21,6 +21,7 @@ import {
   normalizar,
   produtoCasaBusca,
   produtosParaAdicionar,
+  valeNaLojaDaVenda,
   type ApresentacaoVenda,
   type CampoDaVenda,
   type EstadoDaVenda,
@@ -35,6 +36,7 @@ const MAX_RESULTADOS = 8;
 export function CamposDosItens({
   v,
   produtos,
+  lojaNome,
   erros,
   idDe,
   limpar,
@@ -42,6 +44,8 @@ export function CamposDosItens({
 }: {
   v: EstadoDaVenda;
   produtos: ProdutoVenda[];
+  /** O nome da loja escolhida (`v.loja`), para o aviso do leitor de código. */
+  lojaNome: string;
   erros: Partial<Record<CampoDaVenda, string>>;
   idDe: (campo: CampoDaVenda) => string;
   limpar: (campo: CampoDaVenda) => void;
@@ -53,13 +57,17 @@ export function CamposDosItens({
   const [semPrecoDe, setSemPrecoDe] = useState<string | null>(null);
   const termo = normalizar(busca);
   const oferecidos = produtosParaAdicionar(produtos);
-  const resultados =
-    termo === ""
-      ? []
-      : oferecidos.filter((p) => p.apresentacoes.length > 0 && produtoCasaBusca(p, termo)).slice(0, MAX_RESULTADOS);
+  const daLoja = oferecidos.filter((p) => valeNaLojaDaVenda(p, v.loja));
+  const casaBusca = (p: ProdutoVenda) => p.apresentacoes.length > 0 && produtoCasaBusca(p, termo);
+  const casados = termo === "" ? [] : oferecidos.filter(casaBusca);
+  const casadosDaLoja = casados.filter((p) => valeNaLojaDaVenda(p, v.loja));
+  const resultados = casadosDaLoja.slice(0, MAX_RESULTADOS);
+  const deOutraLoja = casados.length - casadosDaLoja.length;
 
-  // Só dígitos (8 a 14) que não casam com apresentação nenhuma: o aviso do leitor, no lugar do "nome".
-  const buscaEhCodigo = codigoParaBusca(busca) !== null;
+  // Só dígitos (8 a 14) é leitura de código: o código exato é procurado primeiro nos produtos da loja.
+  const codigo = codigoParaBusca(busca);
+  const lido = codigo ? apresentacaoDoCodigo(daLoja, codigo) : null;
+  const lidoDeOutraLoja = codigo && !lido ? apresentacaoDoCodigo(oferecidos, codigo) : null;
 
   function escolher(p: ProdutoVenda, apresentacao?: ApresentacaoVenda) {
     const entrou = v.adicionarProduto(p, apresentacao);
@@ -84,10 +92,13 @@ export function CamposDosItens({
         if (e.ctrlKey) return;
         // O leitor digita o código e manda Enter: o código exato entra na apresentação lida,
         // antes de qualquer resultado da busca por texto (que escolheria a padrão).
-        const codigo = codigoParaBusca(busca);
-        const lido = codigo ? apresentacaoDoCodigo(oferecidos, codigo) : null;
         if (lido) {
           escolher(lido.produto, lido.apresentacao);
+          return;
+        }
+        if (lidoDeOutraLoja) {
+          // Selecionado, a próxima leitura substitui o código em vez de emendar nele.
+          e.currentTarget.select();
           return;
         }
         if (resultados.length === 1) escolher(resultados[0]);
@@ -109,23 +120,33 @@ export function CamposDosItens({
 
           {termo !== "" && (
             <div className="space-y-1">
-              {resultados.length === 0 ? (
-                <p className="text-sm text-texto-secundario">
-                  {buscaEhCodigo ? `Nenhum produto com o código ${busca.trim()}.` : "Nenhum produto com esse nome."}
+              {resultados.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => escolher(p)}
+                  className="flex min-h-11 w-full items-center justify-between rounded-lg border border-borda bg-superficie-afundada px-3 py-2 text-left text-sm text-texto hover:border-borda-forte focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria-tinta"
+                >
+                  <span>{p.name}</span>
+                  <span className="text-xs text-texto-secundario">Adicionar</span>
+                </button>
+              ))}
+              {lidoDeOutraLoja ? (
+                <p role="status" className="rounded-md bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
+                  {lidoDeOutraLoja.produto.name} não é vendido na loja {lojaNome}. Para vender aqui, inclua a loja no
+                  cadastro do produto.
                 </p>
-              ) : (
-                resultados.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => escolher(p)}
-                    className="flex min-h-11 w-full items-center justify-between rounded-lg border border-borda bg-superficie-afundada px-3 py-2 text-left text-sm text-texto hover:border-borda-forte focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria-tinta"
-                  >
-                    <span>{p.name}</span>
-                    <span className="text-xs text-texto-secundario">Adicionar</span>
-                  </button>
-                ))
-              )}
+              ) : deOutraLoja > 0 ? (
+                <p className="text-sm text-texto-secundario">
+                  {deOutraLoja === 1
+                    ? "1 produto com esse nome é de outra loja."
+                    : `${deOutraLoja} produtos com esse nome são de outras lojas.`}
+                </p>
+              ) : resultados.length === 0 ? (
+                <p className="text-sm text-texto-secundario">
+                  {codigo ? `Nenhum produto com o código ${busca.trim()}.` : "Nenhum produto com esse nome."}
+                </p>
+              ) : null}
             </div>
           )}
 

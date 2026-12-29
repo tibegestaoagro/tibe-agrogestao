@@ -33,10 +33,15 @@ export type ProdutoVenda = {
   apresentacoes: ApresentacaoVenda[];
   /** Máquina usada com venda viva: a linha que já a tem mostra o nome, mas ela não se adiciona de novo. */
   vendida: boolean;
+  /** As lojas em que o produto vale; nulo = todas. */
+  lojas: string[] | null;
 };
 
 /** O que a busca e o leitor de código oferecem. */
 export const produtosParaAdicionar = (produtos: ProdutoVenda[]) => produtos.filter((p) => !p.vendida);
+/** Sem loja escolhida (`""`), todo produto vale (Q646). */
+export const valeNaLojaDaVenda = (p: ProdutoVenda, lojaId: string) =>
+  lojaId === "" || p.lojas === null || p.lojas.includes(lojaId);
 /** apresentação -> loja -> preço sugerido. */
 export type PrecosVenda = Record<string, Record<string, number>>;
 

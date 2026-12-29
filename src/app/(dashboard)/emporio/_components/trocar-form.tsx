@@ -189,7 +189,7 @@ export function TrocarForm({
       <VendaCampos
         v={v}
         produtos={produtos}
-        lojas={[]}
+        lojas={[{ id: lojaId, name: lojaNome }]}
         consumidorFinal={consumidorFinal}
         permitirCadastro={permitirCadastro}
         erros={err.erros}

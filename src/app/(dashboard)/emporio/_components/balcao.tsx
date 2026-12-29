@@ -917,6 +917,7 @@ export function Balcao({
           <CamposDosItens
             v={v}
             produtos={produtos}
+            lojaNome={lojaNome}
             erros={err.erros}
             idDe={err.idDe}
             limpar={err.limparCampo}
