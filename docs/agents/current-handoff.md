@@ -23,24 +23,30 @@ outra. Leia depois do `CLAUDE.md`.
 
 ## Estado atual
 
-Atualizado em 2026-12-28. Tudo o que foi pedido até 24/12 está em produção. O detalhe de cada entrega (commits, juiz,
+Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12 está em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Reunião de 28/12: Entrega A EM PRODUÇÃO (`0c95f603`, 28/12), próximo passo é a Entrega B
+### Ajustes de 29/12, plano 1 (busca, Fiado, cheques, troca): PRONTO NA BRANCH, falta terminar a prova e publicar
 
-Desenho `specs/2026-12-28-emporio-ajustes-28-12-design.md` (Q592 a Q614); dívida 5.76; provas em
-[historico/2026-12.md](historico/2026-12.md). Migração `20261228120000` aplicada no Neon. No ar: 1, 2, 3, 4 e 7.
-**Falta:** o usuário ou a Laiza criar o Igor como Fiscal na Equipe; B (5, 6, 8) com desenho e plano em Fable; a limpeza
-(9) só após o usuário fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
+Branch `emporio-busca-e-fiado`, sem migração. Desenho `specs/2026-12-29-emporio-ajustes-29-12-design.md` (Q615 a Q637),
+plano `plans/2026-12-29-emporio-ajustes-29-12-plano-1.md`, dívida 5.77. O andamento fino está no ledger
+`.superpowers/sdd/2026-12-29-emporio-ajustes-29-12-plano-1/progress.md` (só no desktop, fora do git).
 
-1. A pagar: cartões somam o filtro da lista. 2. A pagar: Editar a conta avulsa. 3. Função "Fiscal" (dá entrada, não paga).
-4. Notas: destino "Prestação de serviço"; Bonificação só com motivo. 5. Produto por loja e tipo de produto.
-6. Campos de escolha com busca. 7. Menu: grupo novo "Compras". 8. Orçamentos reais viram histórico de
-   venda, sem dinheiro nem estoque. 9. Limpeza da conta (ficam clientes, orçamentos e produtos), como em 19/11 e 03/12.
+- **Pronto:** campo de escolha com busca (`EscolhaComBusca`) em todo o Empório, Fiado no celular, cheques recolhidos no
+  Pagar contas, aviso da troca sem dinheiro na gaveta (`cash_shortfall`), conferência 23.
+- **Provas:** suíte inteira 283 de 283; juiz final aprovado com ressalvas (7/10, zero crítico), e seis dos sete achados
+  corrigidos em `a516af09` e `6ee5bd1e`. O sétimo (nomes de pessoas da cliente em documento público) é do usuário.
+- **Falta:** os 98 roteiros `emporio-*` no código final (vermelho repete sozinho antes de contar), CI verde, relatório e
+  a autorização de merge.
+- **Depois, nesta ordem:** plano 2, função Administrativo; plano 3, segmento do produto. Os dois têm migração e ainda não
+  foram escritos (Fable planeja, Opus executa).
 
-### Economia de tokens (28/12): NA `main`, `572075c0..77750300`, CI e Vercel verdes
+### Reunião de 28/12: Entrega A em produção (`0c95f603`)
 
-- Regra dos comentários em `.claude/rules/convencoes-codigo.md`, por catraca; `npm run so-comentarios` prova a faxina.
+Desenho `specs/2026-12-28-emporio-ajustes-28-12-design.md` (Q592 a Q614); dívida 5.76. **Falta:** o usuário ou a Laiza
+criar o Igor como Fiscal na Equipe. Entrega B: produto por loja e tipo de produto; orçamentos reais viram histórico de
+venda, sem dinheiro nem estoque. A limpeza da conta (ficam clientes, orçamentos e produtos) só depois de o usuário
+fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
 
 ### Entregas recentes, todas em produção
 
@@ -51,9 +57,6 @@ Desenho `specs/2026-12-28-emporio-ajustes-28-12-design.md` (Q592 a Q614); dívid
 | 24/12 | NFS-e, CT-e com destino, pagar pela gerência (Q571 a Q586) | `2026-12-24-emporio-ajustes-24-12-design.md` | 5.73 |
 | 23/12 | Limpeza dos grupos 1, 2 e 3 (Q563 a Q570) | plano `2026-12-23-emporio-limpeza-grupos-1-2-3.md` | 5.72 |
 | 23/12 | Corrigir e cancelar o pago à vista (Q554 a Q562) | `2026-12-23-emporio-compra-a-vista-design.md` | 5.70 |
-| 23/12 | Ajustes de 23/12: uso e consumo, destinos (Q539 a Q553) | `2026-12-23-emporio-ajustes-23-12-design.md` | 5.71 |
-| 23/12 | Gestão de Máquinas, etapa 1 (Q527 a Q538) | `2026-12-22-emporio-maquinas-usadas-design.md` | |
-| 21/12 | Centros de custo, notas digitadas, acréscimo e contas por loja (Q511 a Q526) | `2026-12-21-emporio-*` | |
 
 **Não provado em produção (pede login):** importar e lançar a NFS-e real; pagar pela gerência; envio de foto de máquina
 e a miniatura (`?size=thumb` deve responder `image/webp`); câmera e HEIC em aparelho; o CT-e real da cliente.
@@ -64,12 +67,9 @@ Mensagem única enviada pelo usuário à Laiza e ao Max em 28/12, com 18 itens:
 
 - **Max (1 a 5), avaliação de compra de máquina:** peças somam ou viram desconto; preço de venda esperado; mão de obra,
   pintura e frete; lista de peças com valor; o valor muda na hora. O nome é Max, não Marc.
-- **Laiza respondeu 6 a 9 em 29/12; o Max (1 a 5) fica para depois.** Segmentos: Sementes, Fazenda, Central do Milho e
-  Tratores ("inicialmente"); o relatório por segmento mostra quantidade e valor. Em 29/12 ela fechou as duas que faltavam: o produto pode ter vários
-  segmentos, e a troca sem dinheiro na gaveta segue (5.74). As respostas estão no desenho de 29/12.
-- **Pedido novo de 29/12:** a equipe administrativa está como Gestor e vê o financeiro; ela quer o financeiro só com
-  Gerente geral e Financeiro. O Gestor abre A pagar (paga pela gaveta), Estatísticas, Centros de custo, Caixa e Fiado
-  (`src/lib/emporio/paginas.ts`). Depois dos áudios de 29/12 virou a função Administrativo. Desenho `specs/2026-12-29-emporio-ajustes-29-12-design.md` (Q615 a Q637), branch `emporio-busca-e-fiado`, aprovado em 29/12. Três planos: 1 = busca, Fiado (5.76), cheques recolhidos e aviso da troca; 2 = Administrativo; 3 = segmento. **Próximo passo: executar o plano 1** (`plans/2026-12-29-emporio-ajustes-29-12-plano-1.md`, 11 tarefas, 5 ondas, sem migração), em Opus, com subagentes; nada dele foi executado. Planos 2 e 3 ainda não escritos (Fable).
+- **6 a 9, respondidas em 29/12** (o Max, 1 a 5, fica para depois): segmentos Sementes, Fazenda, Central do Milho e
+  Tratores ("inicialmente"), um produto pode ter vários, relatório com quantidade e valor; a troca sem dinheiro na
+  gaveta segue. Dos áudios de 29/12 saiu a função Administrativo. Tudo no desenho de 29/12.
 - **Testes (10 a 13):** NFS-e, CT-e, Claudia pagar pela gerência, prévia do fechamento de novembro sem confirmar.
 - **Envios (14 a 18):** CNPJ da empresa, XML da Freios Turbo e da Tracbel 458084, IE da loja "MG" (AGROMAX TRATORES), XML
   de NFS-e de prefeitura, número novo do agente.
