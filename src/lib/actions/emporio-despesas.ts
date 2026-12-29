@@ -4,7 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir, exigirUma, papelDoEmporio, pode, recusarPagamentoDeQuemLanca } from "@/lib/emporio/papel";
+import { exigir, exigirUma, papelDoEmporio, pode, recusarPagamentoDeQuemLanca, lancaSemPagar } from "@/lib/emporio/papel";
 import { diferencas, dinheiro, registrarNoHistorico, type MudancaDoHistorico } from "@/lib/emporio/historico";
 import { idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
@@ -2968,14 +2968,14 @@ export async function corrigirDespesaAction(
   entry_id: string,
   input: { amount: number },
 ): Promise<ActionResult<ContaAPagarView>> {
-  // Q609: o Fiscal corrige o valor só da avulsa que ele lançou.
-  const doFiscal = (await papelDoEmporio(db, ator)).papel === "fiscal";
-  const neg = doFiscal ? null : await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
+  // Q609, Q627: quem lança sem pagar corrige o valor só da avulsa que lançou.
+  const soOQueLancou = lancaSemPagar(await papelDoEmporio(db, ator));
+  const neg = soOQueLancou ? null : await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "mexer nas despesas da loja");
   if (neg) return neg;
   const conta = await acharContaDoEmporio(db, ator, entry_id);
   if (!conta) return NAO_ACHADO("Conta", "entry_id");
   const alheia = () => fail("FORBIDDEN", "Você só edita a conta que lançou e que ainda não tem pagamento.", 403, "amount");
-  if (doFiscal && !(await ehAContaDoFiscal(db as unknown as Tx, ator, conta))) return alheia();
+  if (soOQueLancou && !(await ehAContaDoFiscal(db as unknown as Tx, ator, conta))) return alheia();
   if (conta.emporio_direct) return LANCAMENTO_DIRETO();
   if (viewDaConta(conta).origin === "compra") {
     return fail("VALIDATION_ERROR", "O valor da conta de uma compra vem da compra: não dá para corrigir aqui.", 422, "amount");
@@ -2986,7 +2986,7 @@ export async function corrigirDespesaAction(
 
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
-      if (doFiscal && !(await ehAContaDoFiscal(tx, ator, conta))) throw new RecusaDespesa(alheia());
+      if (soOQueLancou && !(await ehAContaDoFiscal(tx, ator, conta))) throw new RecusaDespesa(alheia());
       const changes = await corrigirValorNaTx(tx, ator, conta, novo);
       const nomeConta = viewDaConta(conta).name || "uma despesa";
       await registrarNoHistorico(tx, ator, {
@@ -4458,21 +4458,21 @@ export async function cancelarContaAction(
   ator: Ator,
   input: CancelarContaInput,
 ): Promise<ActionResult<ContaAPagarView>> {
-  // Q609: o Fiscal não mexe no dinheiro, mas arquiva a avulsa que ele lançou.
-  const doFiscal = (await papelDoEmporio(db, ator)).papel === "fiscal";
-  const neg = doFiscal ? null : await exigir(db, ator, "dinheiro", "mexer nas contas da loja");
+  // Q609, Q627: quem lança sem pagar não mexe no dinheiro, mas arquiva a avulsa que lançou.
+  const soOQueLancou = lancaSemPagar(await papelDoEmporio(db, ator));
+  const neg = soOQueLancou ? null : await exigir(db, ator, "dinheiro", "mexer nas contas da loja");
   if (neg) return neg;
   const conta = await acharContaDoEmporio(db, ator, input?.entry_id);
   if (!conta) return NAO_ACHADO("Conta", "entry_id");
   const alheia = () => fail("FORBIDDEN", "Você só arquiva a conta que lançou e que ainda não tem pagamento.", 403, "entry_id");
-  if (doFiscal && !(await ehAContaDoFiscal(db as unknown as Tx, ator, conta))) return alheia();
+  if (soOQueLancou && !(await ehAContaDoFiscal(db as unknown as Tx, ator, conta))) return alheia();
   if (conta.emporio_direct) return LANCAMENTO_DIRETO();
   const motivo = texto(input?.reason);
   if (!motivo) return fail("VALIDATION_ERROR", "Diga o motivo do cancelamento.", 422, "reason");
 
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
-      if (doFiscal && !(await ehAContaDoFiscal(tx, ator, conta))) throw new RecusaDespesa(alheia());
+      if (soOQueLancou && !(await ehAContaDoFiscal(tx, ator, conta))) throw new RecusaDespesa(alheia());
       await cancelarContaNaTx(tx, ator, conta, motivo);
     });
   } catch (err) {

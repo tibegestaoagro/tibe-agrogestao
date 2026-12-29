@@ -20,8 +20,9 @@ import {
   type CriarContaAvulsaInput,
 } from "@/lib/actions/emporio-despesas";
 import { exigirFolhaAtiva } from "@/lib/actions/emporio-centros-de-custo";
+import { recusaDeDesfazerDoFiscal } from "@/lib/actions/emporio-notas";
 import { CONFLITO, RecusaDaMaquina, fichaParaEscrita, lerMaquinaAction, type MaquinaView } from "@/lib/actions/emporio-maquinas-usadas";
-import { exigir } from "@/lib/emporio/papel";
+import { exigir, lancaSemPagar, papelDoEmporio } from "@/lib/emporio/papel";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { empresaDaLoja, guardaDoPeriodo, mesDe, type EfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { diaDoInstante, hojeEmBrasilia } from "@/lib/emporio/datas";
@@ -512,6 +513,7 @@ export async function desfazerCustoAction(
 ): Promise<ActionResult<MaquinaView>> {
   const atual = await acesso(db, ator, machineId, "desfazer um custo de máquina");
   if (!atual.ok) return atual;
+  const soOQueLancou = lancaSemPagar(await papelDoEmporio(db, ator));
   const visiveis = await lojasDoAtor(db, ator);
 
   try {
@@ -533,6 +535,8 @@ export async function desfazerCustoAction(
         } else if (linha.linked) {
           desfeitas = await desligarContas(tx, ator, ficha, linha);
         } else {
+          // Q627: desfazer aqui cancela a conta no A pagar.
+          if (soOQueLancou && linha.created_by_user_id !== ator.id) abortar(recusaDeDesfazerDoFiscal());
           await cancelarContaDaFicha(tx, ator, ficha, linha);
         }
         await tx.emporioUsedMachineCost.updateMany({

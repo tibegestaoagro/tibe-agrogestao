@@ -308,6 +308,7 @@
     "test:m281": "tsx scripts/m281-emporio-troca-sem-saldo.test.ts",
     "test:m282": "tsx scripts/m282-emporio-vencimento-ja-passado.test.ts",
     "test:m283": "tsx scripts/m283-emporio-papel-administrativo.test.ts",
+    "test:m284": "tsx scripts/m284-emporio-administrativo.test.ts",
     "test:m285": "tsx scripts/m285-emporio-administrativo-caixa.test.ts",
     "wa": "tsx scripts/whatsapp-e2e.ts",
     "fiscal:matriz": "tsx scripts/fiscal-matriz-http.ts",

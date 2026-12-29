@@ -4,7 +4,7 @@ import { fail, ok, type ActionResult } from "@/lib/actions/types";
 import { isSerializableConflict, runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { AbortarCompra, gravarCompraNaTx, planejarCompra, type CompraInput } from "@/lib/actions/emporio-compras";
-import { exigir, recusarCaixa } from "@/lib/emporio/papel";
+import { exigir, lancaSemPagar, papelDoEmporio, recusarCaixa } from "@/lib/emporio/papel";
 import { dinheiro, diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { diaDoInstante, hojeEmBrasilia } from "@/lib/emporio/datas";
@@ -169,7 +169,13 @@ function linhaView(f: FichaCompleta, price: number | null): MaquinaLinhaView {
   };
 }
 
-function detalheView(f: FichaCompleta, price: number | null, saemJunto: Awaited<ReturnType<typeof gruposDoDesfazer>>): MaquinaView {
+/** `soContasDe`: o usuário que só desfaz a conta que lançou (Q627); nulo = desfaz qualquer uma. */
+function detalheView(
+  f: FichaCompleta,
+  price: number | null,
+  saemJunto: Awaited<ReturnType<typeof gruposDoDesfazer>>,
+  soContasDe: string | null,
+): MaquinaView {
   const custo = resumirFicha(f).custo;
   const movimento = f.emporio_product.product.movements[0] ?? null;
   const compra =
@@ -224,7 +230,10 @@ function detalheView(f: FichaCompleta, price: number | null, saemJunto: Awaited<
         entry_status: l.financial_entry?.status ?? null,
         canceled_at: isoOrNull(l.canceled_at),
         // Conta criada pela ficha e já paga precisa do estorno no A pagar antes.
-        can_undo: !item && !l.canceled_at && !(origin === "conta" && l.financial_entry?.status === "paid"),
+        can_undo:
+          !item &&
+          !l.canceled_at &&
+          !(origin === "conta" && (l.financial_entry?.status === "paid" || (soContasDe !== null && l.created_by_user_id !== soContasDe))),
         undo_group: grupo.length > 1 ? { count: grupo.length, total: somaDasContas(grupo) } : null,
       };
     }),
@@ -251,7 +260,8 @@ async function viewDaMaquina(db: TenantPrismaClient, ator: Ator, id: string): Pr
   const visiveis = await lojasDoAtor(db, ator);
   if (!f || (visiveis && !visiveis.has(f.establishment_id))) return null;
   const saemJunto = await gruposDoDesfazer(db as unknown as Parameters<typeof gruposDoDesfazer>[0], f.costs);
-  return detalheView(f, (await precosDasFichas(db, [f])).get(f.id) ?? null, saemJunto);
+  const soContasDe = lancaSemPagar(await papelDoEmporio(db, ator)) ? ator.id : null;
+  return detalheView(f, (await precosDasFichas(db, [f])).get(f.id) ?? null, saemJunto, soContasDe);
 }
 
 export async function lerMaquinaAction(db: TenantPrismaClient, ator: Ator, id: string): Promise<ActionResult<MaquinaView>> {

@@ -1,6 +1,6 @@
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { decToNum } from "@/lib/serialize";
-import { papelDoEmporio, pode } from "@/lib/emporio/papel";
+import { lancaSemPagar, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { diasAte, inicioDoDiaEmSaoPaulo } from "@/lib/dia-calendario";
 import { isFeatureVisibleForUser } from "@/lib/features";
 import { dinheiro } from "@/lib/emporio/historico";
@@ -60,8 +60,8 @@ export async function itensDoEmporioNoDia(
   const ids = lojas.map((l) => l.id);
   const nomeDaLoja = new Map(lojas.map((l) => [l.id, l.name]));
   const papel = await papelDoEmporio(db, ator);
-  // Q614: todo item que sobraria para o Fiscal traz dinheiro.
-  if (papel.papel === "fiscal") return [];
+  // Q614, Q627: todo item que sobraria para quem lança sem pagar é conta a pagar.
+  if (lancaSemPagar(papel)) return [];
   const ehAdmin = pode(papel, "gestor_da_loja");
   const itens: ItemDoDia[] = [];
 
@@ -307,8 +307,8 @@ export async function lerItensDoDiaCompleto(
   user: UsuarioDoDia,
   opts: { property_id?: string | null; agora?: Date } = {},
 ): Promise<ItemDoDia[]> {
-  // Q614: nem com o recurso Empório desligado o Fiscal recebe item (todos da fazenda podem trazer valor).
-  if ((await papelDoEmporio(db, user)).papel === "fiscal") return [];
+  // Q614, Q627: nem com o recurso Empório desligado eles recebem item (todos da fazenda podem trazer valor).
+  if (lancaSemPagar(await papelDoEmporio(db, user))) return [];
   const ve = await veEmporio(user);
   // Q120: quem é só da loja não recebe nenhuma seção da fazenda, só o Empório.
   const soLoja = ve && (await papelDoEmporio(db, user)).soDaLoja;

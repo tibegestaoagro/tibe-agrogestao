@@ -5,7 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { planejarApresentacao, planejarProdutoEmporio, type Ator, type PlanoDeApresentacao } from "@/lib/actions/emporio-catalogo";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { aoMeioDia } from "@/lib/emporio/datas";
-import { exigir, papelDoEmporio, recusarCaixa, exigirUma, recusarPagamentoDeQuemLanca } from "@/lib/emporio/papel";
+import { exigir, papelDoEmporio, recusarCaixa, exigirUma, recusarPagamentoDeQuemLanca, lancaSemPagar } from "@/lib/emporio/papel";
 import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
 import { diaIsoEmBrasilia, ehDataCalendario, periodoDeDatasEmSaoPaulo } from "@/lib/dia-calendario";
 import { registrarNoHistorico, type AcaoDoHistorico } from "@/lib/emporio/historico";
@@ -974,7 +974,7 @@ export async function descartarNotaAction(
   return nova ? ok(await viewDe(db, nova)) : NAO_ACHADA();
 }
 
-/** Q612: a recusa do Fiscal no lançamento que não é dele ou já foi pago. */
+/** Q612, Q627: a recusa de quem lança sem pagar, no lançamento que não é dele ou já foi pago. */
 export const recusaDeDesfazerDoFiscal = () =>
   fail("FORBIDDEN", "Você só desfaz o lançamento que fez e que ainda não tem pagamento.", 403);
 
@@ -987,8 +987,8 @@ export async function voltarNotaParaPendenteAction(db: TenantPrismaClient, ator:
   if (!nota) return NAO_ACHADA();
   if (nota.status === "pendente") return SO_DESCARTADA();
   const daLancada = nota.status === "lancada";
-  const doFiscal = daLancada && (await papelDoEmporio(db, ator)).papel === "fiscal";
-  if (doFiscal && nota.launched_by_id !== ator.id) return recusaDeDesfazerDoFiscal();
+  const soOQueLancou = daLancada && lancaSemPagar(await papelDoEmporio(db, ator));
+  if (soOQueLancou && nota.launched_by_id !== ator.id) return recusaDeDesfazerDoFiscal();
   const doc = documentoDaNota(nota);
 
   const hash = await sha(db, nota.id);
@@ -1003,7 +1003,7 @@ export async function voltarNotaParaPendenteAction(db: TenantPrismaClient, ator:
       if (ativo) return "ativo" as const;
     }
     const r = await tx.emporioReceivedInvoice.updateMany({
-      where: { id: nota.id, status: daLancada ? "lancada" : "descartada", ...(doFiscal ? { launched_by_id: ator.id } : {}) },
+      where: { id: nota.id, status: daLancada ? "lancada" : "descartada", ...(soOQueLancou ? { launched_by_id: ator.id } : {}) },
       data: daLancada
         ? { status: "pendente", establishment_id: null, purchase_id: null, launched_at: null, launched_by_id: null }
         : { status: "pendente", discard_reason: null, discarded_at: null, discarded_by_id: null },

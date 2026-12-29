@@ -3,7 +3,7 @@ import type { TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { runSerializableTenantTransaction } from "@/lib/financial";
-import { papelDoEmporio, pode, recusaDe, type AcaoEmporio, type PapelContexto } from "@/lib/emporio/papel";
+import { lancaSemPagar, papelDoEmporio, pode, recusaDe, type AcaoEmporio, type PapelContexto } from "@/lib/emporio/papel";
 import { registrarNoHistorico, type MudancaDoHistorico } from "@/lib/emporio/historico";
 import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
@@ -123,8 +123,8 @@ export async function editarContaAvulsaAction(
   const pedido = input ?? {};
   const papel = await papelDoEmporio(db, ator);
   // Quem não muda campo nenhum é recusado antes de saber se a conta existe.
-  const doFiscal = papel.papel === "fiscal";
-  if (!doFiscal && !pode(papel, "gestor_da_loja") && !pode(papel, "dinheiro")) {
+  const soOQueLancou = lancaSemPagar(papel);
+  if (!soOQueLancou && !pode(papel, "gestor_da_loja") && !pode(papel, "dinheiro")) {
     return recusaNoCampo("gestor_da_loja", QUEM_MUDA.description.oQue, primeiroCampoPedido(pedido));
   }
   const conta = await acharContaDoEmporio(db, ator, entryId);
@@ -141,8 +141,8 @@ export async function editarContaAvulsaAction(
       // Relê na transação: o "antes" e a comparação valem sobre o que está gravado agora.
       const atual = await acharContaDoEmporio(t as unknown as TenantPrismaClient, ator, entryId);
       if (!atual) throw new RecusaDespesa(NAO_ACHADA());
-      // Q609: o Fiscal muda os cinco campos da própria conta, e nenhum das outras.
-      if (doFiscal && !(await ehAContaDoFiscal(t, ator, atual))) {
+      // Q609, Q627: quem lança sem pagar muda os campos da própria conta, e nenhum das outras.
+      if (soOQueLancou && !(await ehAContaDoFiscal(t, ator, atual))) {
         const campo = (Object.keys(QUEM_MUDA) as Campo[]).find((c) => pedido[c] !== undefined) ?? "description";
         throw new RecusaDespesa(fail("FORBIDDEN", "Você só edita a conta que lançou e que ainda não tem pagamento.", 403, campo));
       }
@@ -153,7 +153,7 @@ export async function editarContaAvulsaAction(
       const campos = camposDe(m);
       if (campos.length === 0) return;
       for (const campo of campos) {
-        const neg = doFiscal ? null : recusaDoCampo(papel, campo, atual.establishment_id ?? undefined);
+        const neg = soOQueLancou ? null : recusaDoCampo(papel, campo, atual.establishment_id ?? undefined);
         if (neg) throw new RecusaDespesa(neg);
       }
 

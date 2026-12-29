@@ -1,6 +1,6 @@
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
-import { recusarFiscal, type AtorPapel } from "@/lib/emporio/papel";
+import { recusarListaFechada, type AtorPapel } from "@/lib/emporio/papel";
 import type { Contact, ContactType, Prisma } from "@/generated/prisma/client";
 import { delegates } from "@/lib/prisma-delegates";
 import { totalDoServico } from "@/lib/mao-de-obra/total-do-servico";
@@ -183,11 +183,11 @@ export function paraBanco(dados: CadastroDoContato): Record<string, unknown> {
 }
 
 /**
- * A lista, o cadastro, a edição e o arquivo são fechados ao Fiscal (Q607, Q614).
+ * A lista, o cadastro, a edição e o arquivo são fechados ao Fiscal e ao Administrativo (Q607, Q614, Q625).
  * Sem ator passam: páginas (fechadas pelo layout) e WhatsApp, onde quem é só da loja não entra.
  */
 async function recusaDosContatos(db: TenantPrismaClient, ator?: AtorPapel) {
-  return ator ? recusarFiscal(db, ator, "os contatos") : null;
+  return ator ? recusarListaFechada(db, ator, "os contatos") : null;
 }
 
 /** A lista pela API, que confere quem pede. */
@@ -381,11 +381,11 @@ export async function setContactArchived(
 export async function getContactDetail(
   db: TenantPrismaClient,
   id: string,
-  /** Quem pede pela API: a ficha traz valores, e o Fiscal não os vê (Q613). A página é fechada ao só da loja. */
+  /** Quem pede pela API: a ficha traz valores, e as listas fechadas não a abrem (Q613, Q625). A página é fechada ao só da loja. */
   ator?: AtorPapel,
 ): Promise<ActionResult<ContactDetailView>> {
-  const semFiscal = ator ? await recusarFiscal(db, ator, "a ficha do contato") : null;
-  if (semFiscal) return semFiscal;
+  const fechada = ator ? await recusarListaFechada(db, ator, "a ficha do contato") : null;
+  if (fechada) return fechada;
   const contato = await db.contact.findUnique({
     where: { id },
     include: {
