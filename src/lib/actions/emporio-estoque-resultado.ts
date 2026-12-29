@@ -108,7 +108,8 @@ export async function produtosSemVendas(
     where: { id: { in: lojaIds } },
     select: { id: true, name: true, allow_negative_stock: true, archived_at: true },
   });
-  const saldos = await montarLinhasDeEstoque(delegates(db), lojasDeEstoque);
+  // As lojas do produto não mudam o resultado: par zerado fora delas também vem.
+  const saldos = await montarLinhasDeEstoque(delegates(db), lojasDeEstoque, { todosOsPares: true });
   const saldoDe = new Map(saldos.map((s) => [`${s.emporio_product_id}@${s.establishment_id}`, s]));
 
   const candidatos = [...comPreco.entries()].filter(([k]) => !vendidos.has(k) && (saldoDe.get(k)?.total_qty ?? 0) > 0);
@@ -228,7 +229,8 @@ export async function lerEstoqueDoPeriodoAction(
   const nomeDaEmpresa = new Map(empresas.map((e) => [e.id, e.name]));
   const empresaDaLoja = new Map(lojasDeEstoque.map((l) => [l.id, l.company_id]));
 
-  const saldos = await montarLinhasDeEstoque(delegates(db), lojasDeEstoque);
+  // Idem: `unit_cost` e `custo_estimado` da linha zerada vêm daqui.
+  const saldos = await montarLinhasDeEstoque(delegates(db), lojasDeEstoque, { todosOsPares: true });
   const saldoDe = new Map(saldos.map((s) => [`${s.establishment_id}|${s.emporio_product_id}`, s]));
 
   // Do período: a apuração 7b, loja a loja e produto a produto.
