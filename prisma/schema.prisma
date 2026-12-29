@@ -65,6 +65,8 @@ enum EmporioRole {
   financeiro
   /// Q606: dá entrada em notas e compras e lança contas a pagar; não paga nem vê caixa.
   fiscal
+  /// Q624: vende, dá entrada e lança contas a pagar em todas as lojas; não paga nem vê saldos.
+  administrativo
 }
 
 /// Módulo 39, F6b (Q131): como a diferença de uma transferência foi resolvida.
