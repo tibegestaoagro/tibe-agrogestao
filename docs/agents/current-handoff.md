@@ -29,9 +29,9 @@ suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-1
 ### Reunião de 28/12: Entrega A PRONTA na branch, falta publicar (pede autorização)
 
 Branch `emporio-ajustes-28-12`, enviada. Desenho `specs/2026-12-28-emporio-ajustes-28-12-design.md` (Q592 a Q614); plano
-`plans/2026-12-28-emporio-ajustes-28-12-entrega-a.md`. Provas: suíte inteira (281) verde em `c6c447b5`; juiz final
-APROVADO PARA MERGE, 8/10; `npm run fiscal:matriz` (126 rotas) e os roteiros `emporio-fiscal`, `emporio-fiscal-compras` e
-`emporio-a-pagar-cartoes`. Dívida 5.76. **Falta, nesta ordem, cada um com autorização:** ensaio e migração `20261228120000` no Neon (só dois valores de enum), merge e push. Depois de publicado, o usuário ou a Laiza cria o Igor
+`plans/2026-12-28-emporio-ajustes-28-12-entrega-a.md`. Provas: suíte inteira (281) verde no código final (`edde42b8`);
+juiz final APROVADO PARA MERGE, 8/10 (até `b05cff77`; depois dele, só provas e duas telas pequenas); `npm run fiscal:matriz`
+(126 rotas); 100 dos 101 roteiros `emporio-*`. O vermelho é `emporio-ux-onda4`, defeito de 01/12 (5.76). **Falta, nesta ordem, cada um com autorização:** ensaio e migração `20261228120000` no Neon (só dois valores de enum), merge e push. Depois de publicado, o usuário ou a Laiza cria o Igor
 como Fiscal na Equipe. B (5, 6, 8) depois; a limpeza (9) só após o usuário fechar com a Agromax o que fica.
 Prontas na A: 1, 2, 3, 4 e 7. Uso de verdade em 04/01; pronto até 30/12.
 
@@ -42,8 +42,7 @@ Prontas na A: 1, 2, 3, 4 e 7. Uso de verdade em 04/01; pronto até 30/12.
 
 ### Economia de tokens (28/12): NA `main`, `572075c0..77750300`, CI e Vercel verdes
 
-- Regra dos comentários em `.claude/rules/convencoes-codigo.md`; `npm run so-comentarios` prova que só comentário mudou.
-  Quatro arquivos enxutos; o resto segue por catraca. Branches antigas apagadas (lista em `.superpowers/`, só no desktop).
+- Regra dos comentários em `.claude/rules/convencoes-codigo.md`, por catraca; `npm run so-comentarios` prova a faxina.
 
 ### Entregas recentes, todas em produção
 
@@ -103,7 +102,8 @@ vendedores; a nota só no papel pela chave (caminho B, Q507, §13 da spec de 14/
 - **Suíte inteira em 10 minutos:** quatro cópias do banco local (`pg_dump` e `pg_restore`) com `test:all -- --so=`, cada
   grupo com o próprio índice do Redis; `m4`, `m19` e `m24` num banco vazio. No mesmo banco, grupos paralelos dão
   conflito de gravação falso. Roteiro de navegador: um por vez.
-- **Cenário local que morre em "Escolha a empresa":** outra empresa ficou ativa no banco do seed; arquive-a.
+- **Sobra de cenário no banco local dá vermelho falso:** empresa ativa ("Escolha a empresa"), despesa fixa sem loja (500 na
+  projeção) e conta sem loja (tesouraria). Arquive, encerre e cancele, nessa ordem, antes do roteiro.
 - **Contas da Da Mata:** financeiro zerado em 19/11 e estoque em 03/12, autorizados. Conta PIX: só a `CAIXA DAMATTA -
   PIX - 1076-6`. Cancelar compra anterior a uma contagem faz a contagem tirar a mais (candidato a dívida).
 
