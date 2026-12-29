@@ -85,10 +85,6 @@ def existe_linha(nome):
     return bool(js("Array.from(document.querySelectorAll('[data-centro-nome]')).some(b => b.innerText.replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim().endsWith(" + repr(nome) + "))"))
 
 
-def opcoes_abertas():
-    return [norm(o) for o in (js("Array.from(document.querySelectorAll('[role=option]')).map(o => o.innerText.trim())") or [])]
-
-
 def fechar_com_escape():
     js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
     time.sleep(1)
@@ -101,12 +97,10 @@ def abrir_novo_centro():
     return ok
 
 
-def listar_onde_fica():
-    """Abre a lista de 'Onde fica' (pedindo uma opcao que nao existe), le as opcoes e fecha a lista."""
-    escolher("Onde fica", "__nenhuma_opcao_assim__")
-    opcoes = opcoes_abertas()
-    fechar_com_escape()
-    return opcoes
+def listar_onde_fica(termo):
+    """O que 'Onde fica' oferece para `termo`. Sem termo a lista para nas 50: a ausencia so se prova buscando."""
+    r = buscar_na_escolha("Onde fica", termo)
+    return [norm(o) for o in r] if isinstance(r, list) else r
 
 
 def campo_travado(rotulo):
@@ -191,12 +185,15 @@ confere("a arvore mostra o centro novo", esperar(lambda: existe_linha("CC F1 Gru
 # --- 3. Criar dentro de outro centro ----------------------------------------------------------------
 passo("3. Novo centro dentro de um grupo; a lista de Onde fica nao oferece no de sistema nem, em Receita, nada de Despesas")
 confere("abre 'Novo centro' de novo", abrir_novo_centro() and painel_aberto())
-oferta = listar_onde_fica()
-print("   Onde fica (Despesa):", oferta)
+oferta = listar_onde_fica("CC Grupo")
+print("   Onde fica (Despesa), 'CC Grupo':", oferta)
 confere("a lista oferece o grupo 'Despesas > CC Grupo'", "Despesas > CC Grupo" in oferta, oferta)
+oferta = listar_onde_fica("CC F1 Grupo")
 confere("a lista oferece o recem-criado 'Despesas > CC F1 Grupo'", "Despesas > CC F1 Grupo" in oferta, oferta)
-confere("a lista NAO oferece 'A classificar' (no de sistema)", not any(o.endswith("A classificar") for o in oferta), oferta)
-confere("a lista NAO oferece folha com lancamento nem receita", not any("Receitas" in o for o in oferta), oferta)
+oferta = listar_onde_fica("A classificar")
+confere("a lista NAO oferece 'A classificar' (no de sistema)", isinstance(oferta, list) and not any(o.endswith("A classificar") for o in oferta), oferta)
+oferta = listar_onde_fica("Receitas")
+confere("em Despesa, a lista NAO oferece nada de Receitas", isinstance(oferta, list) and not any("Receitas" in o for o in oferta), oferta)
 confere("escolhe 'Despesas > CC Grupo'", escolher("Onde fica", "Despesas > CC Grupo") is True)
 preencher("Nome", "CC F1 Dentro")
 enviar_painel()
@@ -205,9 +202,11 @@ dentro = centro_por_nome("CC F1 Dentro")
 grupo_cenario = centro_por_nome("CC Grupo")
 confere("a API ve o CC F1 Dentro, filho do CC Grupo", bool(dentro) and bool(grupo_cenario) and dentro.get("parent_id") == grupo_cenario.get("id"), dentro)
 confere("abre 'Novo centro' e troca o Tipo para Receita", abrir_novo_centro() and escolher("Tipo", "Receita") is True)
-oferta_r = listar_onde_fica()
+oferta_r = listar_onde_fica("Receitas")
 print("   Onde fica (Receita):", oferta_r)
-confere("em Receita, a lista tem 'Receitas' e nenhum 'Despesas'", "Receitas" in oferta_r and not any(o.startswith("Despesas") for o in oferta_r), oferta_r)
+confere("em Receita, a lista tem 'Receitas'", "Receitas" in oferta_r, oferta_r)
+oferta_r = listar_onde_fica("Despesas")
+confere("em Receita, a lista nao tem nenhum 'Despesas'", isinstance(oferta_r, list) and not any(o.startswith("Despesas") for o in oferta_r), oferta_r)
 fechar_com_escape()
 fechar_com_escape()
 
@@ -295,6 +294,9 @@ confere("o botao 'Mover' aparece no no de sistema", botao_na_linha(id_no, "Mover
 confere("abre 'Mover'", clicar("Mover"))
 esperar(painel_aberto, 20)
 time.sleep(1)
+enviar_painel()
+esperar(lambda: bool(erro_do_campo("Novo lugar")), 10)
+confere("sem escolher o destino, o envio e recusado embaixo de Novo lugar", painel_aberto() and "Escolha para onde mover" in erro_do_campo("Novo lugar"), erro_do_campo("Novo lugar"))
 confere("escolhe 'Despesas > CC F1 Grupo' em Novo lugar", escolher("Novo lugar", "Despesas > CC F1 Grupo") is True)
 enviar_painel()
 esperar(lambda: not painel_aberto(), 40)

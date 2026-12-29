@@ -46,6 +46,7 @@ async function main() {
   const C: Dado = await import("@/lib/actions/emporio-catalogo");
   const E: Dado = await import("@/lib/actions/emporio-estoque");
   const X: Dado = await import("@/lib/actions/emporio-caixa");
+  const T: Dado = await import("@/lib/actions/emporio-turno");
   const { abrirTurnoDeTeste } = await import("./_emporio-turno");
 
   console.log("🧾 M281: Módulo 39 (Meu Empório), troca sem dinheiro na gaveta (Q623)\n");
@@ -102,7 +103,7 @@ async function main() {
       });
       const saidas = async () =>
         (await db.cashMovement.findMany({ where: { cash_register_id: turno.cash_register_id, direction: "saida", origin: "devolucao" } })) as Dado[];
-      return { vendaId: rv.data.id as string, turno, meio, maior, corpo, saidas };
+      return { lojaId: loja.id as string, vendaId: rv.data.id as string, turno, meio, maior, corpo, saidas };
     };
 
     const semFalta = (r: Dado) => r.ok && r.data.cash_shortfall === null;
@@ -144,6 +145,15 @@ async function main() {
     const re = await V.trocarAction(outra.db, outra.dono, e.vendaId, e.corpo(e.meio, []));
     check("a venda do primeiro não é encontrada pela outra conta", !re.ok && re.code === "NOT_FOUND" && re.status === 404, j(re));
     check("e nada saiu do caixa", (await e.saidas()).length === 0);
+
+    console.log("7. loja com dois caixas: o da troca vazio, o outro com 200");
+    const f = await cenario("f", 0);
+    const segundo = await T.criarCaixaAction(db, dono, { establishment_id: f.lojaId });
+    if (!segundo.ok) throw new Error(`segundo caixa: ${j(segundo)}`);
+    const troco = await X.saldoInicialCaixaAction(db, dono, { cash_register_id: segundo.data.id, amount: 200 });
+    if (!troco.ok) throw new Error(`saldo do segundo caixa: ${j(troco)}`);
+    const rf = await V.trocarAction(db, dono, f.vendaId, f.corpo(f.meio, []));
+    check("a falta é a do caixa da troca, não a da loja", rf.ok && rf.data.cash_shortfall === 50, j(rf.ok ? rf.data.cash_shortfall : rf));
   } finally {
     for (const id of tenants) await limparTenant(id);
   }

@@ -9,6 +9,7 @@
 #      embaixo de Produtos, e nenhuma venda e gravada
 #   4. Orcamento com acrescimo, salvo; "Faturar agora": o campo nasce com o preco orcado e a venda sai por ele
 #   5. A troca (Gestor): o campo de preco aparece na venda nova, e a troca com acrescimo grava a venda nova pelo preco digitado
+#   5b. Troca que devolve dinheiro com a gaveta quase vazia (Q623): passa, e a tela avisa sem sumir sozinha
 #   6. Celular (390 px): a linha do item sem rolagem horizontal, com o campo de preco e o de desconto visiveis
 #
 # cenario: scripts/_cenario-emporio-acrescimo.ts
@@ -242,6 +243,25 @@ confere("a troca gravou uma venda nova de R$ 240,00", len(novas) == 1, len(novas
 if novas:
     it = itens_da_venda(novas[0]["id"])
     confere("a venda nova da troca tem unit_price 240 e suggested_price 230", len(it) == 1 and it[0].get("unit_price") == 240 and it[0].get("suggested_price") == 230, it)
+
+# --- 5b. Troca sem dinheiro na gaveta (Q623) ---------------------------------------------------------------------
+passo("5b. Troca que devolve dinheiro com a gaveta quase vazia: passa e avisa")
+gaveta = next((g for g in (api("GET", "/api/v1/emporio/cash") or {}).get("body", {}).get("data", {}).get("drawers", []) if any(r.get("turno_aberto") for r in g.get("registers", []))), {})
+aberto = next((r["turno_aberto"] for r in gaveta.get("registers", []) if r.get("turno_aberto")), {})
+retirada = api("POST", "/api/v1/emporio/cash/sessions/" + str(aberto.get("id")) + "/withdrawals", {"operation_key": "ac-esvazia-" + str(VENDA4), "amount": round((gaveta.get("balance") or 0) - 2, 2)})
+confere("a sangria deixa R$ 2,00 na gaveta", retirada.get("status") == 201, [gaveta, retirada])
+ir("/emporio/vendas/" + VENDA4)
+confere("clica em Trocar na venda de R$ 237,00", clicar("Trocar") and bool(esperar(painel_aberto, 15)))
+confere("devolve 1 kg da venda de R$ 237,00", preencher_aria("Quantidade devolvida de " + ARUANA, "1") != "SEM CAMPO")
+confere("leva 1 kg pela tabela, R$ 230,00: volta R$ 7,00", preencher_aria("Buscar produto", "Ac Aru") != "SEM CAMPO" and bool(esperar(lambda: clicar_resultado(ARUANA), 15)))
+confere("motivo da troca", preencher("Motivo da troca", "Prova viva da gaveta vazia") not in ("SEM ROTULO", "SEM CAMPO"))
+enviar_painel()
+AVISO_DA_GAVETA = "A gaveta não tem esse valor. A troca foi registrada: confira o caixa."
+visto = esperar(lambda: AVISO_DA_GAVETA in (js("document.body.innerText") or ""), 60)
+confere("a troca passa e a tela avisa que a gaveta nao tem o valor", bool(visto), (js("(document.querySelector('[role=dialog]') || { innerText: '(painel fechou)' }).innerText") or "")[:500])
+confere("o painel fecha", bool(esperar(lambda: not painel_aberto(), 20)))
+time.sleep(8)
+confere("o aviso nao some sozinho", AVISO_DA_GAVETA in (js("document.body.innerText") or ""))
 
 # --- 6. Celular ------------------------------------------------------------------------------------------------
 passo("6. Celular (390 px): a linha do item com os dois campos, sem rolagem horizontal")

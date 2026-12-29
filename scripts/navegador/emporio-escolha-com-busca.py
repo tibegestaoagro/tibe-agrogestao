@@ -149,6 +149,12 @@ def na_compra():
     passo("escolher() e a apresentação")
     r = escolher(ITEM, ZINCO)
     confere("escolher() acha a opção fora das 50, digitando", r is True and valor(BOTAO) == ZINCO, (r, valor(BOTAO)))
+    r = buscar_na_escolha(ITEM, "")
+    confere("sem termo, a escolhida entra nas 50 mesmo estando fora delas", len(r) == 50 and ZINCO in r, (len(r), r[-2:]))
+    escape()
+    seta_baixo()
+    confere("com o foco no botão, a seta abre a lista fechada e o foco vai para a busca", _busca_aberta(BOTAO) and bool(_logo(lambda: js("document.activeElement.type === 'search'"), 3)))
+    escape()
     r = escolher(ITEM, OLEO)
     confere("escolher() acha o produto pelo aria-label", r is True and valor(BOTAO) == OLEO, (r, valor(BOTAO)))
     _abrir_select("document.querySelector('[aria-label=\"Apresentação do item 1\"]')")
@@ -192,6 +198,37 @@ def no_filtro():
     confere("'Todos os subcentros' limpa o ?centro=", bool(_logo(lambda: "centro=" not in js("location.search"), 60)), js("location.search"))
 
 
+def leitura_que_falha():
+    passo("Subcentro com a leitura caida")
+    ir("/emporio/financeiro/receber?modo=cliente")
+    cdp("Network.enable")
+    cdp("Network.setBlockedURLs", urls=["*/api/v1/emporio/cost-centers*"])
+    campo = "Subcentro de receita"
+    gatilho = _gatilho_do_campo(campo)
+    abriu = _logo(lambda: clicar("Nova conta a receber") and _logo(lambda: js("!!" + gatilho), 2), 40)
+    confere("o painel Nova conta a receber abre", bool(abriu))
+    if not abriu:
+        cdp("Network.setBlockedURLs", urls=[])
+        return
+    caiu = _logo(lambda: valor(gatilho) == "Não foi possível ler os subcentros", 20)
+    confere("o botão diz que não leu e continua ligado", bool(caiu) and js(gatilho + ".disabled") is False, valor(gatilho))
+    # O painel ainda desliza: um clique antes disso cai fora e fecha tudo.
+    time.sleep(1)
+    confere("escolhe Outro em Quem vai pagar", escolher("Quem vai pagar", "Outro (nome livre)") is True)
+    preencher("Nome de quem deve", "Nome que não se grava")
+    preencher("Descrição", "Descrição que não se grava")
+    enviar_painel()
+    confere("sem subcentro, a recusa põe o foco nele mesmo com a leitura caída", bool(_logo(lambda: foco_em(gatilho), 5)), js("document.activeElement.id || document.activeElement.tagName"))
+    _abrir_busca(gatilho)
+    confere("a lista aberta diz que não leu, e não que falta subcentro", "não foram lidos" in texto_da_lista(gatilho), texto_da_lista(gatilho))
+    cdp("Network.setBlockedURLs", urls=[])
+    clicou = tocar(botao_por_texto("Tentar de novo"))
+    voltou = _logo(lambda: valor(gatilho) == "Escolha o subcentro", 20)
+    confere("Tentar de novo lê os subcentros e a lista não reabre sozinha", clicou and bool(voltou) and not _busca_aberta(gatilho), valor(gatilho))
+    r = buscar_na_escolha(campo, "")
+    confere("e a lista tem os subcentros", isinstance(r, list) and len(r) > 0, r)
+
+
 def lista_cabe(gatilho):
     """Borda direita da lista e da busca, contra os 390 px pedidos (e sem rolagem horizontal)."""
     return js("(() => { const t = " + gatilho + "; const u = t.parentElement.querySelector('[role=listbox]'); const i = t.parentElement.querySelector('input'); const d = Math.max(u.getBoundingClientRect().right, i.getBoundingClientRect().right); return [Math.round(d), document.documentElement.scrollWidth]; })()")
@@ -220,5 +257,6 @@ tela(1280, 900, False)
 na_compra()
 na_categoria()
 no_filtro()
+leitura_que_falha()
 no_celular()
 cdp("Emulation.clearDeviceMetricsOverride")

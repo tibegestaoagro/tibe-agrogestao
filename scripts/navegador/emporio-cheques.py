@@ -722,11 +722,14 @@ confere("marca o cheque de R$ 120,00 (maior que a conta de R$ 90,00)", marcar("c
 time.sleep(1)
 p = painel()
 confere("aparece o aviso 'Os cheques somam R$ 120,00 e faltam R$ 90,00 na conta'", "Os cheques somam R$ 120,00 e faltam R$ 90,00 na conta" in p, p[:900])
+clicar_no_bloco_dos_cheques()
+confere("a pessoa fecha o bloco com o cheque marcado", botao_dos_cheques()[0] == "false", botao_dos_cheques())
 enviar_painel()
 time.sleep(1.5)
 rec = esperar(lambda: erro_do_campo("Pagar com cheques da carteira"), 10) or ""
 confere("o envio recusa embaixo do campo dos cheques (sem troco) e o painel segue aberto", "troco" in rec and painel_aberto(), rec)
 ca = conta_a_pagar("Ck Pagar Aviso") or {}
+confere("a recusa abre de novo o bloco que estava fechado", botao_dos_cheques()[0] == "true", botao_dos_cheques())
 confere("a conta Ck Pagar Aviso segue aberta com R$ 90,00 e o cheque nº 9001 segue na carteira", ca.get("open_amount") == 90.0 and (cheque_api(120.0) or {}).get("status") == "recebido", [ca.get("open_amount"), (cheque_api(120.0) or {}).get("status")])
 marcar("cheque nº 9001", False)
 confere("marca o cheque de R$ 90,00, que cobre a conta inteira", marcar("cheque nº 9002") is True)
