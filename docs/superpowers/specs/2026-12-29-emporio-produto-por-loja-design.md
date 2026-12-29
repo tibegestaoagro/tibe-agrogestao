@@ -3,7 +3,7 @@
 - Data: 2026-12-29. Decisões novas: Q638 a Q648.
 - Origem: pedido 7 da reunião de 28/12 (desenho `2026-12-28-emporio-ajustes-28-12-design.md`, seção 8), cobrado
   de novo na reunião de 29/12. O usuário prometeu a entrega para 30/12.
-- Estado: abordagem e três decisões escolhidas pelo usuário em conversa. Falta aprovar este documento.
+- Estado: aprovado pelo usuário em 29/12 e executado (plano `../plans/2026-12-29-emporio-produto-por-loja.md`).
 - Plano seguinte: segmento do produto (`2026-12-29-emporio-ajustes-29-12-design.md`, seção 10), que reaproveita
   a seleção em lote desta entrega.
 
@@ -94,7 +94,8 @@ Escolhida pelo usuário: **A**. A B fica como possível evolução, depois de a 
 - **Q641, estoque nunca fica escondido.** Como a entrada continua livre, uma loja fora da lista pode ganhar
   saldo. O par loja e produto com saldo diferente de zero aparece sempre na ficha e na tela Estoque, com a
   marca "Fora das lojas do produto". Par fora da lista nunca pede reposição. A soma do consolidado não muda,
-  porque o par escondido tem saldo zero.
+  porque o par escondido tem saldo zero. "Zero" aqui é total, avulso e lacrados: um par com lacrado e avulso
+  que se anulam continua à vista, marcado (achado do juiz final).
 
   Consequência aceita: estoque inicial, contagem, perda, limites e produção são lançados pelos cartões de
   "Estoque por loja" da ficha, e loja fora da lista sem saldo não tem cartão. Para lançar nela, a pessoa
@@ -102,7 +103,8 @@ Escolhida pelo usuário: **A**. A B fica como possível evolução, depois de a 
   ficha não tem loja nenhuma para mostrar, as duas seções trocam o "Nenhuma loja cadastrada" de hoje pela
   frase do caso: lojas marcadas arquivadas, ou produto que não é das lojas de quem está olhando.
 - **Q642, tirar loja com saldo é recusado** (decisão do usuário). Se o produto tem saldo diferente de zero numa
-  loja, tirar essa loja da lista é recusado, com a quantidade e o que fazer. Mercadoria a caminho (compra não
+  loja, tirar essa loja da lista é recusado, com a quantidade e o que fazer. A recusa olha só o total: com
+  lacrado e avulso que se anulam, a loja sai e o par fica à vista pela Q641. Mercadoria a caminho (compra não
   recebida, transferência em trânsito) não impede: quando chegar, vale a Q641. Só loja ativa é conferida:
   loja arquivada com saldo já fica fora das telas hoje, e isso não muda.
 - **Q643, no cadastro.** O formulário de produto novo e a ficha ganham o campo "Lojas deste produto", com duas
