@@ -268,6 +268,9 @@ def preencher_aria(aria, valor):
 
 
 def escolher_por_aria(aria, opcao):
+    # Campo com busca: fora das 50 primeiras a opcao so existe depois de digitada.
+    if js("!!document.querySelector('[data-escolha-com-busca][aria-label=" + repr(aria).replace("'", '"') + "]')"):
+        return escolher(aria, opcao)
     xy = _centro("(document.querySelector('[role=dialog]') || document).querySelector('[aria-label=' + " + repr("'" + aria + "'") + " + ']')")
     if not xy:
         return "SEM CAMPO"

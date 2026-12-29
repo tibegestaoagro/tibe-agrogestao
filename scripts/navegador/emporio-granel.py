@@ -105,6 +105,9 @@ def abrir_select_aria(aria):
 
 
 def escolher_aria(aria, opcao):
+    # Campo com busca: fora das 50 primeiras a opcao so existe depois de digitada.
+    if js("!!document.querySelector('[data-escolha-com-busca][aria-label=" + repr(aria).replace("'", '"') + "]')"):
+        return escolher(aria, opcao)
     ops = abrir_select_aria(aria)
     if ops is None:
         return "SEM CAMPO"
