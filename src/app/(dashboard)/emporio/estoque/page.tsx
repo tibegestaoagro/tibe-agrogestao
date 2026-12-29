@@ -274,7 +274,7 @@ export default async function EstoquePage({
                                 </Badge>
                               )}
                               {l.outside_product_stores && (
-                                <Badge variant="amber" className="ml-2">
+                                <Badge variant="amber" className="ml-2 whitespace-nowrap">
                                   Fora das lojas do produto
                                 </Badge>
                               )}

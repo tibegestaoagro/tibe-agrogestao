@@ -417,7 +417,7 @@ export default async function ProdutoEmporioPage({
                         </Badge>
                       )}
                       {l.outside_product_stores && (
-                        <Badge variant="amber" className="ml-2">
+                        <Badge variant="amber" className="ml-2 whitespace-nowrap">
                           Fora das lojas do produto
                         </Badge>
                       )}
@@ -475,7 +475,7 @@ export default async function ProdutoEmporioPage({
             })}
           </div>
         )}
-        {!p.all_stores && lojasEstoque.length > 0 && (
+        {podeMudarLojas && !p.all_stores && lojasEstoque.length > 0 && (
           <p className="text-sm text-texto-secundario">
             Para lançar estoque em outra loja, inclua a loja em Lojas deste produto.
           </p>
