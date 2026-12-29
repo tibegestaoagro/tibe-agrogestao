@@ -1,14 +1,17 @@
 import "./_env-local";
 import { prisma } from "@/lib/prisma";
 import { exigirBancoLocal } from "./_banco-local";
+import { ROTAS_GET_DO_ADMINISTRATIVO } from "./_administrativo-matriz";
 import { ROTAS_GET_DO_FISCAL } from "./_fiscal-matriz";
 import { emitirCookieTenant } from "./_sessao-cookie";
 
 /**
- * A matriz do Fiscal por HTTP (Q613, Q614): cada GET de `/api/v1/emporio` com o cookie dele, uma chamada por vez.
- * `recusa` tem de responder 403; `libera`, qualquer coisa menos 401, 403 e 500. Sai com 1 se divergir.
+ * A matriz do Fiscal (Q613, Q614) ou do Administrativo (Q631) por HTTP: cada GET de `/api/v1/emporio` com o cookie da
+ * pessoa, uma chamada por vez. `recusa` tem de responder 403; `libera`, qualquer coisa menos 401, 403 e 500. Sai com 1
+ * se divergir.
  *
  *   TIBE_BASE=http://localhost:3005 npm run fiscal:matriz -- [email]
+ *   TIBE_BASE=http://localhost:3005 npm run administrativo:matriz -- [email]
  *
  * Rota `recusa` que exige filtro valida a consulta antes do papel e responde 422 sem ele: essas são repetidas com o
  * filtro de CONSULTA (ids que não existem), e a tabela mostra as duas respostas.
@@ -18,7 +21,11 @@ import { emitirCookieTenant } from "./_sessao-cookie";
 exigirBancoLocal();
 
 const BASE = process.env.TIBE_BASE ?? "http://localhost:3000";
-const EMAIL = process.argv[2] ?? "fc-fiscal@teste.local";
+const ADM = process.argv[2] === "--papel=administrativo";
+const PAPEL = ADM
+  ? { titulo: "Administrativo", matriz: ROTAS_GET_DO_ADMINISTRATIVO, email: "fc-adm@teste.local" }
+  : { titulo: "Fiscal", matriz: ROTAS_GET_DO_FISCAL, email: "fc-fiscal@teste.local" };
+const EMAIL = process.argv[ADM ? 3 : 2] ?? PAPEL.email;
 
 const PERIODO = "de=2027-01-01&ate=2027-01-31";
 const DIAS = "from=2027-01-01&to=2027-01-31";
@@ -56,8 +63,8 @@ async function main() {
   };
 
   let divergencias = 0;
-  const rotas = Object.entries(ROTAS_GET_DO_FISCAL);
-  console.log(`Matriz do Fiscal em ${BASE}, ${rotas.length} rotas, usuario ${EMAIL}\n`);
+  const rotas = Object.entries(PAPEL.matriz);
+  console.log(`Matriz do ${PAPEL.titulo} em ${BASE}, ${rotas.length} rotas, usuario ${EMAIL}\n`);
   for (const [rota, esperado] of rotas) {
     const caminho = `/api/v1/emporio${rota ? `/${rota}` : ""}`.replace(/\[[^\]]+\]/g, "nao-existe");
     let r = await buscar(caminho);

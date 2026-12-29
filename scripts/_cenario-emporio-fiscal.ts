@@ -5,12 +5,13 @@ import path from "node:path";
 import { exigirBancoLocal } from "./_banco-local";
 
 /**
- * Monta, no banco LOCAL, o cenario da funcao Fiscal (Q606 a Q614) para o roteiro `scripts/navegador/emporio-fiscal.py`
- * e para o `npm run fiscal:matriz`. Nao e suite.
+ * Monta, no banco LOCAL, o cenario das funcoes Fiscal (Q606 a Q614) e Administrativo (Q624 a Q631) para os roteiros
+ * `emporio-fiscal.py` e `emporio-administrativo.py` e para as duas matrizes. Nao e suite.
  *
- * Conta NOVA a cada rodada (emails fc-*@teste.local): Dono, Fiscal, Financeiro, Gestor e Vendedor; duas lojas; uma venda
- * e um orcamento; contas, compras e notas (todas inventadas) em cada situacao que o Fiscal ve. Os ids vao para
- * <tmp>/tibe-fc/dados.json. So banco local: `exigirBancoLocal()`.
+ * Conta NOVA a cada rodada (emails fc-*@teste.local): Dono, Fiscal, Financeiro, Gestor, Vendedor e Administrativo; duas
+ * lojas; uma venda e um orcamento; contas, compras e notas (todas inventadas). Os ids vao para <tmp>/tibe-fc/dados.json.
+ * Os saldos (`SALDOS`) nao se repetem em nenhum outro valor: o roteiro os procura na tela do Administrativo.
+ * So banco local: `exigirBancoLocal()`.
  */
 exigirBancoLocal();
 
@@ -23,7 +24,10 @@ const EMAILS = {
   fin: "fc-fin@teste.local",
   gestor: "fc-gestor@teste.local",
   vendedor: "fc-vendedor@teste.local",
+  adm: "fc-adm@teste.local",
+  admSemChaves: "fc-adm-sem-chaves@teste.local",
 };
+const SALDOS = { gavetaDoVendedor: 1234.56, gavetaLivre: 333.33, gavetaLoja2: 2468.13, gerencia: 987.65, conta: 4321.09 };
 const PASTA = path.join(tmpdir(), "tibe-fc");
 
 function exigir(r: Dado, oQue: string): Dado {
@@ -41,7 +45,8 @@ async function main() {
   }
 
   const { montarMundo, chaveDeTeste, novaMaquina } = await import("./_maquina-de-teste");
-  const { papelFiscal, papelFinanceiro, TODAS_AS_CHAVES, vincularTodas } = await import("./_emporio-papel");
+  const { papelAdministrativo, papelFiscal, papelFinanceiro, TODAS_AS_CHAVES, vincularTodas } = await import("./_emporio-papel");
+  const Turno: Dado = await import("@/lib/actions/emporio-turno");
   const { abrirTurnoDeTeste } = await import("./_emporio-turno");
   const { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDeTeste, instalarPkiDeTeste, montarNfeXml } = await import("./_nfe-de-teste");
   const { resetLoginRateLimit } = await import("@/lib/rate-limit");
@@ -219,12 +224,54 @@ async function main() {
   await lancar(fin, await importar(8007, 8700), 8700); // de outra pessoa, conta viva
   exigir(await Notas.descartarNotaAction(db, owner, await importar(8005, 8500), { reason: "cenario" }), "descartar");
 
+  // Administrativo (Q624 a Q628). Vem depois do que o `emporio-fiscal` usa, para nao mudar nada dele.
+  await novo(EMAILS.adm, "FC Administrativo", papelAdministrativo([...TODAS_AS_CHAVES]));
+  await novo(EMAILS.admSemChaves, "FC Adm Sem Chaves", papelAdministrativo([]));
+  const vendedor = { id: m.vendComChave.id, role: "OPERADOR" as const };
+  const caixa1 = await P.cashRegister.findFirstOrThrow({ where: { tenant_id: T, establishment_id: m.L1, number: 1 } });
+  const caixa2 = exigir(await Turno.criarCaixaAction(db, owner, { establishment_id: m.L1 }), "caixa 2");
+  const caixa3 = exigir(await Turno.criarCaixaAction(db, owner, { establishment_id: m.L1 }), "caixa 3");
+  const caixaL2 = await P.cashRegister.findFirstOrThrow({ where: { tenant_id: T, establishment_id: m.L2, number: 1 } });
+  const cofre = exigir(await Cx.criarContaAction(db, owner, { name: "FC Banco Cofre", company_id: loja.company_id }), "cofre");
+  for (const onde of [
+    { cash_register_id: caixa2.id, amount: SALDOS.gavetaDoVendedor },
+    { cash_register_id: caixa3.id, amount: SALDOS.gavetaLivre },
+    { cash_register_id: caixaL2.id, amount: SALDOS.gavetaLoja2 },
+    { manager_establishment_id: m.L1, amount: SALDOS.gerencia },
+    { bank_account_id: cofre.id, amount: SALDOS.conta },
+  ]) {
+    exigir(await Cx.saldoInicialCaixaAction(db, owner, onde), "saldo inicial");
+  }
+  // Uma forma de cartao nas lojas: o balcao do Administrativo le as formas da loja.
+  const Formas: Dado = await import("@/lib/actions/emporio-formas-pagamento");
+  const maquininha = await P.cardAcquirer.create({ data: { tenant_id: T, name: "FC Maquininha" } });
+  exigir(
+    await Formas.criarFormaAction(db, owner, {
+      name: "FC Cartao Credito", kind: "credito", acquirer_id: maquininha.id, bank_account_id: banco.id, days: 30,
+      installments_enabled: false, all_establishments: true, establishment_ids: [], enabled: true,
+      fees: [{ installments: 1, fee_pct: 3 }],
+    }),
+    "forma de cartao",
+  );
+
+  const turnoVendedor = await abrirTurnoDeTeste(db, vendedor, m.L1, undefined, { cash_register_id: caixa2.id });
+  exigir(
+    await Vendas.venderAction(db, vendedor, {
+      operation_key: chaveDeTeste("venda-vend"), establishment_id: m.L1, cash_register_id: caixa2.id, customer_id: m.clienteId,
+      items: [{ emporio_product_id: m.produto.e, presentation_id: m.produto.p, quantity: 1, unit_price: 40 }],
+      payments: [{ kind: "dinheiro", amount: 40 }],
+    }),
+    "venda do vendedor",
+  );
+
   mkdirSync(PASTA, { recursive: true });
   writeFileSync(
     path.join(PASTA, "dados.json"),
     JSON.stringify({
       tenant: T, receita: receita.id, despesa: despesa.id, loja: m.L1, produto: m.produto.e, fornecedor: m.fornecedorId, centros, notas,
       venda: venda.id, orcamento: orcamento.id, vendedor: vendedorExterno.id, franqueado: franqueado.id, maquina: maquina.id,
+      apresentacao: m.produto.p, loja2: m.L2, caixa1: caixa1.id, caixa2: caixa2.id, caixa3: caixa3.id, caixaL2: caixaL2.id,
+      turnoVendedor: turnoVendedor.id, saldos: SALDOS,
     }),
   );
   desinstalarPkiDeTeste();
