@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { exigirBancoLocal } from "./_banco-local";
 import { EMPORIO_KEYS, pode, type AcaoEmporio, type PapelContexto, type PapelEmporio } from "@/lib/emporio/papel";
 import { PAGINAS_DO_EMPORIO, veAPagina } from "@/lib/emporio/paginas";
+import { vendedoresDaLoja } from "@/lib/emporio/vendedores";
 
 exigirBancoLocal();
 
@@ -213,6 +214,16 @@ async function secoesComBanco() {
     const depois = await ler(vendId);
     check("vendedor vira administrativo: sem vínculo de loja",
       virou.ok && depois?.emporio_only === true && (await vinculos(vendId)) === 0, `${j(virou)} ${j(depois)}`);
+    check("vendedor vira administrativo sem reenviar: chaves zeradas", depois?.emporio_keys.length === 0, j(depois));
+    const outra = await db.establishment.findFirst({ where: { id: loja.id }, select: { id: true } });
+    const daLoja = await vendedoresDaLoja(db, outra?.id ?? "");
+    check("o administrativo está entre os vendedores de qualquer loja, sem vínculo", daLoja.some((v) => v.id === vendId), j(daLoja));
+    const volta = await Eq.alterarMembroAction(db, dono, vendId, { emporio_role: "vendedor", establishment_ids: [loja.id], emporio_keys: ["perda"] });
+    const reenvia = await Eq.alterarMembroAction(db, dono, vendId, { emporio_role: "administrativo", emporio_keys: ["perda", "contagem"] });
+    check("vendedor vira administrativo reenviando: chaves do pedido",
+      volta.ok && reenvia.ok && j([...((await ler(vendId))?.emporio_keys ?? [])].sort()) === j(["contagem", "perda"]), `${j(volta)} ${j(reenvia)}`);
+    const viraCaixa = await Eq.alterarMembroAction(db, dono, vendId, { emporio_role: "caixa", establishment_ids: [loja.id] });
+    check("administrativo vira caixa: chaves vazias", viraCaixa.ok && (await ler(vendId))?.emporio_keys.length === 0, j(viraCaixa));
     const hist = await prisma.emporioAuditLog.findMany({ where: { tenant_id: t.id, target_id: admId } });
     check("o Histórico chama a função de administrativo", hist.some((h) => h.summary.endsWith("como administrativo")), j(hist.map((h) => h.summary)));
 
