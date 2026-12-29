@@ -343,7 +343,7 @@ export const FIGURAS: Figura[] = [
     legenda: "O estoque de um produto em uma loja, com lacrado e avulso",
     alt: "Cartão da loja na tela do produto, com o saldo lacrado e avulso e os botões Contar estoque e Registrar perda",
     marcas: [
-      { numero: 1, alvo: "o cartão da Loja Centro, na seção Estoque por loja", texto: "Cada loja tem o seu saldo. Para ver outra loja, olhe o cartão dela." },
+      { numero: 1, alvo: "o cartão da Loja Centro, na seção Estoque por loja", texto: "Cada loja do produto tem o seu saldo. Para ver outra loja, olhe o cartão dela." },
       { numero: 2, alvo: "Lacrado e Avulso", texto: "Quantas embalagens fechadas e quanto solto você tem." },
       { numero: 3, alvo: "o botão Contar estoque", texto: "Corrige o saldo pelo que você contou na prateleira." },
       { numero: 4, alvo: "o botão Registrar perda", texto: "Registra o que venceu, estragou ou sumiu, com o motivo." },

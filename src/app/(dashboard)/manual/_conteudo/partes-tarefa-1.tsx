@@ -209,6 +209,7 @@ export function ParteDeProdutos() {
           "Use Metro para o que se vende por medida: o estoque e o custo ficam em metros.",
           "Se for saca ou fardo, informe o conteúdo: quantos quilos, litros ou unidades cabem em uma. Exemplo: saca de 30 kg. Quilo, litro e metro não têm conteúdo.",
           "Preencha marca, fabricante, código interno e espécie (cão, gato, bovino e outras). Isso ajuda a separar produtos parecidos e a achar no balcão.",
+          <>Em <strong>Lojas deste produto</strong>, deixe em <strong>Todas as lojas</strong> ou escolha <strong>Só estas</strong>. Para vários produtos de uma vez, na tela <strong>Produtos</strong>, marque os produtos e clique em <strong>Definir lojas</strong>.</>,
           "Salve e abra o produto para cadastrar as apresentações e o preço.",
         ]}
         problemas={[
@@ -889,6 +890,10 @@ export function ParteDeEstoque() {
           {
             quando: "“A mesma embalagem aparece duas vezes”",
             fazer: "Você mandou duas apresentações do mesmo tamanho na mesma operação (contagem, perda ou outra). Elas são a mesma saca: digite a quantidade uma vez só, no campo do tamanho.",
+          },
+          {
+            quando: "A loja não aparece na tela do produto",
+            fazer: "O produto não é dessa loja. Quem enxerga todas as lojas abre o produto, clica em Editar ao lado de Lojas deste produto e inclui a loja. Loja que ainda tem estoque continua aparecendo, com a marca Fora das lojas do produto.",
           },
         ]}
       >
