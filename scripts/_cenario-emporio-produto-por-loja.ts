@@ -36,6 +36,8 @@ async function main() {
   const Cat: Dado = await import("@/lib/actions/emporio-catalogo");
   const Est: Dado = await import("@/lib/actions/emporio-estoque");
   const Orc: Dado = await import("@/lib/actions/emporio-orcamentos");
+  const Vendas: Dado = await import("@/lib/actions/emporio-vendas");
+  const { abrirTurnoDeTeste } = await import("./_emporio-turno");
 
   const t = await P.tenant.create({
     data: { name: `PL Grupo ${stamp}`, document: `PL${stamp}`.slice(0, 14), plan: "grupo", status: "trial", trial_ends_at: new Date(Date.now() + 30 * 86_400_000) },
@@ -75,7 +77,9 @@ async function main() {
 
   // Restrito a Matriz, com preco nas DUAS lojas: na Filial so a lista de lojas o esconde.
   const soMatriz = await produto("PL Racao So Matriz", [M]);
-  await vendavel(soMatriz, [M, F], 40, EAN);
+  const soMatrizApres = await vendavel(soMatriz, [M, F], 40, EAN);
+  // Preco diferente na Filial: trocar a loja com o item no carrinho tem de mostrar o dela (Q646).
+  exigir(await Cat.definirPrecoAction(db, owner, { establishment_id: F, presentation_id: soMatrizApres, price: 43 }), "preco filial");
   const comSaldo = await produto("PL Com Saldo na Filial");
   exigir(
     await Est.implantarEstoqueAction(db, owner, { establishment_id: F, emporio_product_id: comSaldo, sealed: [], loose_qty: 7, unit_cost: 10 }),
@@ -95,6 +99,30 @@ async function main() {
     if (i <= 2) await vendavel(id, [M, F], 5);
   }
 
+  const saldoDuas = await produto("PL Saldo Duas");
+  for (const [establishment_id, loose_qty] of [[M, 2], [F, 3]] as const) {
+    exigir(
+      await Est.implantarEstoqueAction(db, owner, { establishment_id, emporio_product_id: saldoDuas, sealed: [], loose_qty, unit_cost: 10 }),
+      "saldo em duas lojas",
+    );
+  }
+  // Uma venda da Matriz, para a troca; o produto dela nao tem preco na Filial.
+  const troca = await produto("PL Troca Matriz", [M]);
+  const trocaApres = await vendavel(troca, [M], 30);
+  exigir(
+    await Est.implantarEstoqueAction(db, owner, { establishment_id: M, emporio_product_id: troca, sealed: [], loose_qty: 10, unit_cost: 10 }),
+    "saldo da troca",
+  );
+  await abrirTurnoDeTeste(db, owner, M);
+  const venda = exigir(
+    await Vendas.venderAction(db, owner, {
+      operation_key: `pl-venda-${stamp}`, establishment_id: M, customer_id: cliente.id,
+      items: [{ emporio_product_id: troca, presentation_id: trocaApres, quantity: 1, unit_price: 30 }],
+      payments: [{ kind: "dinheiro", amount: 30 }],
+    }),
+    "venda",
+  );
+
   const orcamento = exigir(
     await Orc.salvarOrcamentoAction(db, owner, {
       operation_key: `pl-orc-${stamp}`, establishment_id: F, customer_id: cliente.id,
@@ -108,7 +136,7 @@ async function main() {
     path.join(PASTA, "dados.json"),
     JSON.stringify({
       tenant: t.id, matriz: M, filial: F, deposito: D, ean: EAN, soMatriz, comSaldo, soFilial, todas, duas, tres, orcado, lote,
-      orcamento: orcamento.id,
+      orcamento: orcamento.id, saldoDuas, troca, venda: venda.id,
     }),
   );
   console.log("Conta:", t.id, "Arquivos em:", PASTA);

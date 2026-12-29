@@ -9,7 +9,12 @@
 #   6. etiquetas
 #   7. Gestor so da Matriz
 #   8. 390 px: lista com a barra e o painel "Definir lojas"
-#   9. etiquetas de uma loja em que nada vale
+#   9. tirar duas lojas com saldo: uma frase por linha
+#  10. troca numa venda da Matriz
+#  11. Vender: trocar de loja com itens no carrinho
+#  12. produto restrito a uma loja arquivada
+#  13. Precisa repor, Inicio e Meu Dia
+#  14. etiquetas e Estoque de uma loja em que nada vale
 #
 # cenario: scripts/_cenario-emporio-produto-por-loja.ts
 # sessao: dono pl-dono@teste.local
@@ -88,6 +93,8 @@ def _tirar(nome):
 
 def fotos(nome, alvo=None):
     """Foto no computador e a 390 px (sem rolagem horizontal da pagina). `alvo` e a expressao JS a centrar."""
+    # O convite de instalar o app cobre o rodape das fotos num perfil novo.
+    clicar("Agora não")
     rolar = "(() => { const e = " + str(alvo) + "; if (e) e.scrollIntoView({ block: 'center' }); })()"
     if alvo:
         js(rolar)
@@ -463,7 +470,131 @@ fechar()
 largura(1280)
 
 # --- 9 ---------------------------------------------------------------------------------
-passo("9. Etiquetas de uma loja em que nenhum produto vale")
+passo("9. Tirar duas lojas com saldo: uma frase por linha")
+largura(1280)
+ir("/emporio/produtos/" + D["saldoDuas"])
+confere("abre o painel do produto com saldo em duas lojas", abrir_lojas_da_ficha(), painel()[:200])
+escolher_radio("Só estas")
+esperar(lambda: marcar_loja("PL Deposito") is True, 20)
+enviar_painel()
+esperar(lambda: erro_do_campo("Lojas deste produto") != "", 120)
+erro = erro_do_campo("Lojas deste produto").replace(NBSP, " ")
+FRASES = [
+    "A loja PL Filial ainda tem 3 un de PL Saldo Duas. Transfira ou ajuste o estoque antes de tirar a loja.",
+    "A loja PL Matriz ainda tem 2 un de PL Saldo Duas. Transfira ou ajuste o estoque antes de tirar a loja.",
+]
+confere("as duas frases, na ordem das lojas", erro == "\n".join(FRASES), repr(erro))
+
+# Posicao na tela da primeira letra de cada frase: [esquerda, topo].
+INICIOS = "(() => { const p = Array.from(document.querySelectorAll('[role=dialog] p')).find(x => x.textContent.startsWith('A loja ')); if (!p) return null; const no = p.firstChild; const i = no.textContent.indexOf('A loja', 1); if (i < 0) return null; return [0, i].map(a => { const r = document.createRange(); r.setStart(no, a); r.setEnd(no, a + 1); const b = r.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top)]; }); })()"
+
+
+def frases_em_linhas_diferentes(onde):
+    m = js(INICIOS)
+    confere(onde + ": a segunda frase comeca em outra linha", bool(m) and m[1][1] > m[0][1] and abs(m[1][0] - m[0][0]) <= 1, m)
+
+
+frases_em_linhas_diferentes("a 1280 px")
+largura(390, 844)
+frases_em_linhas_diferentes("a 390 px")
+largura(1280)
+fotos("22-ficha-recusa-em-duas-lojas", _PAINEL + ".querySelector('[role=group]')")
+fechar()
+confere("a lista de lojas nao mudou", lojas_api(D["saldoDuas"]) is None, lojas_api(D["saldoDuas"]))
+
+# --- 10 --------------------------------------------------------------------------------
+passo("10. Troca numa venda da Matriz")
+
+
+def adicionar_da_busca(nome):
+    return js("(() => { const b = Array.from(document.querySelectorAll('button')).find(x => { const s = x.querySelector('span'); return s && s.innerText.trim() === " + repr(nome) + " && x.innerText.includes('Adicionar'); }); if (!b) return false; b.click(); return true; })()")
+
+
+ir("/emporio/vendas/" + D["venda"])
+confere("abre a Troca", abrir_painel(lambda: clicar("Trocar"), "Trocar mercadoria"), pagina()[:300])
+confere("a loja da troca e a Matriz", "Devolução na PL Matriz" in painel(), painel()[:300])
+busca_venda("PL Aviso So Filial")
+esperar(lambda: "é de outra loja" in painel(), 20)
+confere("produto da Filial: o aviso de outra loja", "1 produto com esse nome é de outra loja." in painel(), painel()[-900:])
+confere("e nao o oferece", adicionar_da_busca("PL Aviso So Filial") is False and not no_carrinho("PL Aviso So Filial"))
+busca_venda("PL Racao So Matriz")
+confere("o da Matriz e oferecido e entra", bool(esperar(lambda: adicionar_da_busca("PL Racao So Matriz"), 20)) and bool(esperar(lambda: no_carrinho("PL Racao So Matriz"), 20)), painel()[-900:])
+confere("com o preco da Matriz", "Preço R$ 40,00" in painel(), painel()[-900:])
+fechar()
+
+# --- 11 --------------------------------------------------------------------------------
+passo("11. Vender: trocar de loja com itens no carrinho (Q646)")
+
+
+def cartao_do_item(nome):
+    return t("(() => { const b = document.querySelector('button[aria-label=\\'Remover " + nome + "\\']'); return b ? b.parentElement.parentElement.innerText : ''; })()")
+
+
+def adicionar_pela_busca(nome):
+    busca_venda(nome)
+    ok = bool(esperar(lambda: adicionar_da_busca(nome), 20))
+    return ok and bool(esperar(lambda: no_carrinho(nome), 20))
+
+
+ir("/emporio/vender")
+r = escolher("Loja", "PL Matriz")
+confere("escolhe a Matriz", r is True, r)
+confere("poe o produto com preco nas duas lojas", adicionar_pela_busca("PL Racao So Matriz"), pagina()[:600])
+confere("poe o produto sem preco na Filial", adicionar_pela_busca("PL Troca Matriz"), pagina()[:600])
+confere("na Matriz: R$ 40,00 e R$ 30,00", "Preço R$ 40,00" in cartao_do_item("PL Racao So Matriz") and "Preço R$ 30,00" in cartao_do_item("PL Troca Matriz"), [cartao_do_item("PL Racao So Matriz"), cartao_do_item("PL Troca Matriz")])
+r = escolher("Loja", "PL Filial")
+confere("troca para a Filial", r is True, r)
+esperar(lambda: "Preço R$ 43,00" in cartao_do_item("PL Racao So Matriz"), 20)
+a, b = cartao_do_item("PL Racao So Matriz"), cartao_do_item("PL Troca Matriz")
+confere("os dois itens ficam no carrinho", bool(a) and bool(b), [a, b])
+confere("vale a regra de preco da loja nova: R$ 43,00", "Preço R$ 43,00" in a, a)
+confere("e o que nao tem preco na Filial diz 'Sem preço nesta loja'", "Sem preço nesta loja" in b, b)
+confere("sem aviso de outra loja nem recusa por causa dos itens", "não é vendido na loja" not in pagina() and "de outra loja" not in pagina(), pagina()[:900])
+travados = js("Array.from(document.querySelectorAll('input[aria-label^=\"Quantidade do item\"]')).map(i => i.disabled)")
+confere("os itens nao ficam travados", travados == [False, False], travados)
+fotos("23-vender-itens-depois-de-trocar-a-loja", "document.querySelector('button[aria-label=\\'Remover PL Racao So Matriz\\']')")
+confere("e da para remover", bool(js("(() => { const b = document.querySelector('button[aria-label=\\'Remover PL Troca Matriz\\']'); if (!b) return false; b.click(); return true; })()")) and bool(esperar(lambda: not no_carrinho("PL Troca Matriz"), 20)) and no_carrinho("PL Racao So Matriz"))
+
+# --- 12 --------------------------------------------------------------------------------
+passo("12. Produto restrito a uma loja arquivada")
+ARQUIVADAS = "As lojas marcadas estão arquivadas. Este produto não aparece em nenhuma loja."
+r = api("POST", "/api/v1/emporio/establishments", {"name": "PL Arquivada"})
+confere("cria a loja", r["status"] == 201, r)
+ARQ = r["body"]["data"]["id"]
+PRODUTO_ARQ = D["lote"][1]
+r = api("PUT", "/api/v1/emporio/products/stores", {"product_ids": [PRODUTO_ARQ], "store_ids": [ARQ]})
+confere("restringe o produto a ela", r["status"] == 200 and r["body"]["data"]["refused"] == [], r)
+r = api("POST", "/api/v1/emporio/establishments/" + ARQ + "/archive", {"archived": True})
+confere("arquiva a loja", r["status"] == 200, r)
+ir("/emporio/produtos/" + PRODUTO_ARQ)
+for titulo in ("Estoque por loja", "Preço por loja"):
+    linhas_da_secao = [x.strip() for x in secao(titulo).split("\n") if x.strip()]
+    confere("ficha, " + titulo + ": a frase das lojas arquivadas", linhas_da_secao == [titulo, ARQUIVADAS], linhas_da_secao)
+
+# --- 13 --------------------------------------------------------------------------------
+passo("13. Precisa repor, Inicio e Meu Dia: fora da lista nao conta")
+# Duas Lojas vale na Filial (controle: tem de contar); os outros dois sao so da Matriz.
+for produto, minimo in ((D["duas"], 5), (D["lote"][2], 5), (D["soMatriz"], 10)):
+    r = api("PUT", "/api/v1/emporio/stock/limits", {"establishment_id": F, "emporio_product_id": produto, "min_qty": minimo, "max_qty": None})
+    confere("minimo " + str(minimo) + " na Filial", r["status"] == 200, r)
+ir("/emporio/estoque?loja=" + F + "&por_pagina=100")
+nomes_repor = js("Array.from(document.querySelectorAll('main tbody tr td:first-child')).map(c => c.innerText.trim())")
+confere("Precisa repor da Filial: so o produto da lista", nomes_repor == ["PL Duas Lojas"], nomes_repor)
+
+
+def linhas_de_repor():
+    return [x.strip() for x in pagina().split("\n") if "repor" in x.lower() or "reposição" in x.lower()]
+
+
+ir("/emporio")
+esperar(lambda: any("para repor em" in x for x in linhas_de_repor()), 60)
+confere("Inicio: '1 produto para repor em PL Filial', e so essa linha", [x for x in linhas_de_repor() if "para repor em" in x] == ["1 produto para repor em PL Filial"], linhas_de_repor())
+ir("/meu-dia")
+esperar(lambda: any("reposição" in x for x in linhas_de_repor()), 60)
+confere("Meu Dia: '1 produto precisa de reposição'", [x for x in linhas_de_repor() if "reposição" in x] == ["1 produto precisa de reposição"], linhas_de_repor())
+
+# --- 14 --------------------------------------------------------------------------------
+passo("14. Etiquetas e Estoque de uma loja em que nenhum produto vale")
 r = api("GET", "/api/v1/emporio/products")
 ids = [p["id"] for p in r["body"]["data"]]
 r = api("PUT", "/api/v1/emporio/products/stores", {"product_ids": ids, "store_ids": [M, F]})
@@ -472,3 +603,9 @@ ir("/emporio/produtos/etiquetas")
 loja_da_etiqueta(DEP)
 confere("o vazio diz 'Nenhum produto vale nesta loja'", "Nenhum produto vale nesta loja" in pagina() and "Defina o preço" not in pagina(), pagina()[:600])
 fotos("21-etiquetas-nenhum-produto")
+
+VAZIO = "Registre uma compra, ou lance o estoque inicial na tela do produto. Se a loja não aparecer na tela dele, inclua a loja em Lojas deste produto."
+ir("/emporio/estoque?aba=tudo&loja=" + DEP)
+linhas_do_estoque = [x.strip() for x in secao("PL Deposito").split("\n") if x.strip()]
+confere("Estoque de uma loja sem nada: o vazio inteiro", linhas_do_estoque == ["PL Deposito", "Sem estoque lançado nesta loja", VAZIO], linhas_do_estoque)
+fotos("24-estoque-loja-sem-nada", alvo_texto("main h2", "PL Deposito"))
