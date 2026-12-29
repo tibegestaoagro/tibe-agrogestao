@@ -20,6 +20,8 @@ import { apiPatch, apiPost } from "@/lib/client-api";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { paraCampo, pctBr } from "./formato";
 import { ehCriterioAutomatico, type SplitKind } from "@/lib/emporio/rateio";
+import { dataBr } from "@/lib/emporio/datas";
+import { lerMes, vencimentosJaPassados } from "@/lib/emporio/mes";
 import { RATEIO_ROTULO } from "./venda-rotulos";
 import { SeletorDeCentro } from "@/components/emporio/seletor-de-centro";
 import type { ClienteEscolhido } from "@/lib/emporio/cliente-escolhido";
@@ -66,6 +68,8 @@ export type DespesaFixaParaEditar = {
   cost_center_id: string | null;
   amount: number;
   due_day: number;
+  /** "AAAA-MM-DD": o modelo que ainda não começou não tem conta neste mês. */
+  starts_on: string;
   split_kind: SplitKind;
   /** C42: não muda depois de criada; aqui só se lê. */
   kind: "pagar" | "receber";
@@ -154,6 +158,14 @@ export function DespesaFixaForm({
   const alvoCent = f.tipo === "percentual" ? 10000 : valor !== null ? cent(valor) : null;
   const faltaCent = alvoCent === null ? null : alvoCent - somaCent;
   const fmt = (c: number) => (f.tipo === "percentual" ? pctBr(c / 100) : reaisBr(c / 100));
+
+  // O critério automático só cria do mês corrente em diante. Ao editar, só o dia novo move a conta em aberto.
+  const dia = lerNumeroBr(f.dia);
+  const diaValido = dia !== null && Number.isInteger(dia) && dia >= 1 && dia <= 31 && dia !== despesa?.due_day;
+  const inicioDoModelo = despesa ? despesa.starts_on.slice(0, 7) : f.inicio;
+  const primeiroMes = lerMes((despesa || automatico) && inicioDoModelo < mesAtual ? mesAtual : inicioDoModelo);
+  const vencidas = diaValido && primeiroMes ? vencimentosJaPassados(primeiroMes, dia).map((d) => dataBr(d.toISOString())) : [];
+  const mesSeguinte = mesesDeInicio.find((m) => m.valor > mesAtual)?.rotulo;
 
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
@@ -527,52 +539,70 @@ export function DespesaFixaForm({
         )}
       </Field>
 
-      <Field
-        label="Dia do vencimento"
-        required
-        id={err.idDe("due_day")}
-        error={err.erros.due_day}
-        hint="De 1 a 31. Em mês mais curto, vence no último dia."
-      >
-        {({ id, ...aria }) => (
-          <MoneyInput
-            id={id}
-            {...aria}
-            kind="quantidade"
-            hideEcho
-            value={f.dia}
-            onValueChange={(v) => {
-              set({ dia: v });
-              err.limparCampo("due_day");
-            }}
-          />
-        )}
-      </Field>
+      <div>
+        <div className="space-y-4">
+          <Field
+            label="Dia do vencimento"
+            required
+            id={err.idDe("due_day")}
+            error={err.erros.due_day}
+            hint="De 1 a 31. Em mês mais curto, vence no último dia."
+          >
+            {({ id, ...aria }) => (
+              <MoneyInput
+                id={id}
+                {...aria}
+                kind="quantidade"
+                hideEcho
+                value={f.dia}
+                onValueChange={(v) => {
+                  set({ dia: v });
+                  err.limparCampo("due_day");
+                }}
+              />
+            )}
+          </Field>
 
-      {!despesa && (
-        <Field label="Começa em" required id={err.idDe("starts_on")} error={err.erros.starts_on}>
-          {({ id, ...aria }) => (
-            <Select
-              value={f.inicio}
-              onValueChange={(v) => {
-                set({ inicio: v });
-                err.limparCampo("starts_on");
-              }}
-            >
-              <SelectTrigger id={id} {...aria}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {mesesDeInicio.map((m) => (
-                  <SelectItem key={m.valor} value={m.valor}>
-                    {m.rotulo}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          {!despesa && (
+            <Field label="Começa em" required id={err.idDe("starts_on")} error={err.erros.starts_on}>
+              {({ id, ...aria }) => (
+                <Select
+                  value={f.inicio}
+                  onValueChange={(v) => {
+                    set({ inicio: v });
+                    err.limparCampo("starts_on");
+                  }}
+                >
+                  <SelectTrigger id={id} {...aria}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {mesesDeInicio.map((m) => (
+                      <SelectItem key={m.valor} value={m.valor}>
+                        {m.rotulo}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
           )}
-        </Field>
-      )}
+        </div>
+        {/* Sempre no DOM: a região que já nasce com o texto não é anunciada pelo leitor de tela. */}
+        <div role="status">
+          {vencidas.length > 0 && (
+            <p className="mt-4 rounded-md bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
+              {despesa
+                ? `O dia ${dia} já passou neste mês. Se nada deste mês foi pago ainda, a conta passa a constar como vencida em ${vencidas[0]}.`
+                : `${
+                    vencidas.length === 1
+                      ? `O vencimento de ${vencidas[0]} já passou: a despesa já nasce vencida nesse mês.`
+                      : `${vencidas.length} vencimentos já passaram, o primeiro em ${vencidas[0]}: a despesa já nasce vencida nesses meses.`
+                  }${mesSeguinte ? ` Se não é isso que você quer, mude "Começa em" para ${mesSeguinte}.` : ""}`}
+            </p>
+          )}
+        </div>
+      </div>
 
       <Field
         label="Dividir entre as lojas"

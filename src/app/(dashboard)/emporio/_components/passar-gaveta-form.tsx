@@ -124,6 +124,7 @@ export function PassarGavetaForm({
       }}
       onSubmit={submit}
       submitLabel="Passar o dinheiro"
+      submitPendingLabel={loading ? undefined : "Passar o dinheiro"}
       pending={loading || destinos === null || semDestino || falhaDeLeitura}
       error={err.global}
       focarCampoId={err.focarCampoId}
@@ -143,13 +144,14 @@ export function PassarGavetaForm({
         {({ id, ...aria }) => (
           <Select
             value={para}
+            disabled={destinos === null}
             onValueChange={(v) => {
               setPara(v);
               err.limparCampo("to_session_id");
             }}
           >
             <SelectTrigger id={id} {...aria}>
-              <SelectValue placeholder="Escolha a gaveta" />
+              <SelectValue placeholder={destinos === null && !falhaDeLeitura ? "Carregando..." : "Escolha a gaveta"} />
             </SelectTrigger>
             <SelectContent>
               {(destinos ?? []).map((d) => (

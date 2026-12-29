@@ -189,7 +189,26 @@ abre = abrir_painel_com(lambda: clicar("Nova despesa fixa"))
 confere("o painel Nova despesa fixa abre", abre)
 confere("preenche o nome", preencher("Nome", ALUGUEL) not in ("SEM ROTULO", "SEM CAMPO"))
 confere("preenche o valor", preencher("Valor por mês", "1000,00") not in ("SEM ROTULO", "SEM CAMPO"))
+
+
+def aviso_de_vencida():
+    return js("(() => { const p = Array.from(document.querySelectorAll('[role=dialog] [role=status]')).find(x => /vencida/.test(x.innerText)); return p ? p.innerText : ''; })()") or ""
+
+
+# Contencao: o cadastro pede so o dia, e a conta nascia vencida sem a tela dizer nada. No dia 1 nenhum dia passou ainda.
+if HOJE.day > 1:
+    MESES = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split()
+    seguinte = (HOJE.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
+    rotulo = lambda d: MESES[d.month - 1] + " de " + str(d.year)
+    confere("sem o dia, nenhum aviso de conta vencida", aviso_de_vencida() == "", aviso_de_vencida())
+    preencher("Dia do vencimento", "1")
+    confere("o dia ja passado avisa antes de gravar, com a data e a saida", bool(esperar(lambda: "O vencimento de " + HOJE.replace(day=1).strftime("%d/%m/%Y") + " já passou" in aviso_de_vencida() and "para " + rotulo(seguinte) in aviso_de_vencida(), 10)), aviso_de_vencida())
+    confere("escolhe comecar no mes seguinte", escolher("Começa em", rotulo(seguinte)) is True)
+    confere("comecando no mes seguinte, o aviso some", bool(esperar(lambda: aviso_de_vencida() == "", 10)), aviso_de_vencida())
+    confere("volta a comecar neste mes", escolher("Começa em", rotulo(HOJE)) is True)
+    confere("o aviso volta", bool(esperar(aviso_de_vencida, 10)))
 confere("preenche o dia do vencimento", preencher("Dia do vencimento", str(dia_do_aluguel)) not in ("SEM ROTULO", "SEM CAMPO"))
+confere("com o dia que ainda vence, nenhum aviso", aviso_de_vencida() == "", aviso_de_vencida())
 confere("escolhe Proporcional ao faturamento", escolher("Dividir entre as lojas", "Proporcional ao faturamento") is True)
 painel = js("(document.querySelector('[role=dialog]') || { innerText: '' }).innerText.replace(/\\u00a0/g, ' ')") or ""
 confere("o painel diz a base: faturamento do mes anterior", "Base: faturamento do mês anterior" in painel, painel[-500:])
@@ -214,6 +233,12 @@ abre = abrir_painel_com(lambda: botao_da_linha(ALUGUEL, "Editar"))
 confere("o painel Editar despesa fixa abre", abre)
 painel = js("(document.querySelector('[role=dialog]') || { innerText: '' }).innerText.replace(/\\u00a0/g, ' ')") or ""
 confere("o painel mostra a Parte do mes com a base", "Parte do mês" in painel and "Faturamento de" in painel, painel[-600:])
+if HOJE.day > 1:
+    confere("ao editar sem mexer no dia, nenhum aviso", aviso_de_vencida() == "", aviso_de_vencida())
+    preencher("Dia do vencimento", "1")
+    confere("ao editar, o dia ja passado avisa que a conta em aberto fica vencida", bool(esperar(lambda: "como vencida em " + HOJE.replace(day=1).strftime("%d/%m/%Y") in aviso_de_vencida(), 10)), aviso_de_vencida())
+    preencher("Dia do vencimento", str(dia_do_aluguel))
+    confere("com o dia de volta, o aviso some", bool(esperar(lambda: aviso_de_vencida() == "", 10)), aviso_de_vencida())
 confere("troca para Por area (m2)", escolher("Dividir entre as lojas", "Por área (m²)") is True)
 enviar_painel()
 confere("o painel fechou (critério trocado)", esperar(lambda: not painel_aberto(), 60), erro_do_campo("Dividir entre as lojas"))

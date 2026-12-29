@@ -54,6 +54,16 @@ export const ultimoDia = (m: MesCivil) => new Date(Date.UTC(m.ano, m.mes - 1, di
 /** O dia `dia` do mês, limitado ao último dia dele. */
 export const diaDoMes = (m: MesCivil, dia: number) => new Date(Date.UTC(m.ano, m.mes - 1, Math.min(dia, diasNoMes(m))));
 
+/**
+ * Os vencimentos do mês `inicio` até hoje que já passaram: as contas que um modelo mensal cria vencidas. Vence hoje não
+ * conta. O cadastro pede só o dia do mês, e sem este aviso a conta nascia em atraso sem ninguém ver.
+ */
+export function vencimentosJaPassados(inicio: MesCivil, dia: number, hoje: Date = hojeEmBrasilia()): Date[] {
+  const datas: Date[] = [];
+  for (let m = inicio; diaDoMes(m, dia) < hoje; m = somarMeses(m, 1)) datas.push(diaDoMes(m, dia));
+  return datas;
+}
+
 /** O mês de uma data de calendário (meia-noite UTC). */
 export const mesDaData = (d: Date): MesCivil => ({ ano: d.getUTCFullYear(), mes: d.getUTCMonth() + 1 });
 

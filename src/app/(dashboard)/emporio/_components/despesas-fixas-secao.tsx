@@ -124,6 +124,7 @@ export function DespesasFixasSecao({
                         cost_center_id: d.cost_center_id,
                         amount: d.amount,
                         due_day: d.due_day,
+                        starts_on: d.starts_on,
                         split_kind: d.split_kind,
                         kind: d.kind,
                         customer_name: d.customer_name,
