@@ -183,6 +183,34 @@ def no_carrinho(nome):
 
 BUSCA = "document.querySelector('input[aria-label=\"Buscar produto\"]')"
 
+
+def cartoes_de_estoque():
+    """{nome da loja: texto do cartao} em Estoque por loja. O nome e o primeiro no de texto do h3."""
+    return js("(() => { const h = Array.from(document.querySelectorAll('main h2')).find(x => x.innerText.trim() === 'Estoque por loja'); if (!h) return {}; return Object.fromEntries(Array.from(h.closest('section').querySelectorAll('h3')).map(n => [n.childNodes[0].textContent.trim(), n.parentElement.parentElement.innerText])); })()") or {}
+
+
+def confere_coluna_do_gestor():
+    # Q645: ate duas lojas, os nomes; a lista de lojas do produto nao depende de quem le.
+    v = coluna_lojas("PL Aviso So Filial")
+    confere("Gestor: a coluna do restrito a Filial diz exatamente 'PL Filial'", v == "PL Filial", v)
+
+
+def confere_marca_por_cartao():
+    c = cartoes_de_estoque()
+    confere("ficha: cartoes da Matriz e da Filial", sorted(c) == ["PL Filial", "PL Matriz"], list(c))
+    confere("ficha: o cartao da Filial tem a marca", FORA in c.get("PL Filial", ""), c.get("PL Filial"))
+    confere("ficha: o cartao da Matriz NAO tem a marca", "PL Matriz" in c and FORA not in c["PL Matriz"], c.get("PL Matriz"))
+
+
+def confere_sem_repor():
+    l = linha("PL Racao So Matriz")
+    confere("com minimo 10 e saldo 3, fora da lista nao pede 'repor'", bool(l) and l[1] == "3 un" and l[5] == "10" and "repor" not in l[0], l)
+
+
+def confere_gestor_sem_frase_de_lancar():
+    cartoes = cartoes_de_estoque()
+    confere("Gestor nao le a frase de lancar estoque em outra loja", bool(cartoes) and LANCAR not in pagina(), secao("Estoque por loja")[-200:])
+
 entrar("dono")
 largura(1280)
 
@@ -310,19 +338,29 @@ fechar()
 passo("4. Tela Estoque da Filial")
 ESTOQUE_F = "/emporio/estoque?aba=tudo&loja=" + F + "&por_pagina=100"
 ir(ESTOQUE_F)
-confere("a loja da tela e a Filial", "PL Com Saldo na Filial" in pagina(), pagina()[:300])
+titulos = js("Array.from(document.querySelectorAll('main h2')).map(h => h.innerText.trim())")
+confere("o titulo da secao e o da loja: PL Filial", titulos == ["PL Filial"], titulos)
 confere("o restrito a Matriz nao aparece", linha("PL Racao So Matriz") is None, linha("PL Racao So Matriz"))
 fotos("09-estoque-filial-antes")
 r = api("POST", "/api/v1/emporio/stock/implantation", {"establishment_id": F, "emporio_product_id": D["soMatriz"], "sealed": [], "loose_qty": 3, "unit_cost": 10})
 confere("estoque inicial na Filial pela API (a escrita nao muda)", r["status"] == 201, r)
+# Minimo maior que o saldo: sem a Q641 a linha pediria "repor".
+r = api("PUT", "/api/v1/emporio/stock/limits", {"establishment_id": F, "emporio_product_id": D["soMatriz"], "min_qty": 10, "max_qty": None})
+confere("minimo de 10 na Filial pela API", r["status"] == 200, r)
 ir(ESTOQUE_F)
 l = linha("PL Racao So Matriz")
-confere("com saldo, aparece marcado 'Fora das lojas do produto'", bool(l) and FORA in l[0] and "3 un" in l[1] and "repor" not in l[0], l)
+confere("com saldo, aparece marcado 'Fora das lojas do produto'", bool(l) and FORA in l[0] and l[1] == "3 un", l)
+confere_sem_repor()
 confere("quem e da lista nao leva a marca", FORA not in " ".join(linha("PL Com Saldo na Filial") or [FORA]), linha("PL Com Saldo na Filial"))
 fotos("10-estoque-filial-com-fora", alvo_texto("main tbody tr", "PL Racao So Matriz"))
+largura(390, 844)
+m = js("(() => { const s = Array.from(document.querySelectorAll('main tbody *')).find(x => x.children.length === 0 && x.textContent.trim() === " + repr(FORA) + "); if (!s) return null; const c = getComputedStyle(s); return [s.getBoundingClientRect().height, parseFloat(c.lineHeight), parseFloat(c.paddingTop) + parseFloat(c.paddingBottom), document.documentElement.scrollWidth, window.innerWidth]; })()")
+confere("a 390 px: a marca cabe numa linha so", bool(m) and m[0] <= m[1] + m[2] + 3, m)
+confere("a 390 px: a tela Estoque da Filial nao rola de lado", bool(m) and m[3] <= 390 and m[4] <= 390, m)
+largura(1280)
 ir("/emporio/produtos/" + D["soMatriz"])
-estoque = secao("Estoque por loja")
-confere("ficha: cartoes da Matriz e da Filial, com a marca", lojas_no_texto(estoque) == ["PL Matriz", "PL Filial"] and FORA in estoque, estoque)
+confere_marca_por_cartao()
+confere("o Dono le a frase de lancar estoque em outra loja", LANCAR in secao("Estoque por loja"), secao("Estoque por loja")[-200:])
 confere("ficha: Preco por loja so da Matriz", lojas_no_texto(secao("Preço por loja")) == ["PL Matriz"], secao("Preço por loja"))
 fotos("11-ficha-cartoes-fora-das-lojas", alvo_texto("main h3", FORA))
 
@@ -380,8 +418,7 @@ entrar("gestor")
 ir("/emporio/produtos?por_pagina=100")
 confere("a lista abre com o produto", "PL Racao So Matriz" in pagina(), pagina()[:300])
 confere("sem caixinha e sem barra", js("document.querySelectorAll('main input[type=checkbox]').length") == 0 and "Definir lojas" not in (js("document.querySelector('main').textContent") or ""), js("document.querySelectorAll('main input[type=checkbox]').length"))
-confere("o restrito a Filial mostra a loja na coluna", coluna_lojas("PL Aviso So Filial") is not None, linha("PL Aviso So Filial"))
-print("  coluna Lojas do restrito a Filial, para o Gestor: " + str(coluna_lojas("PL Aviso So Filial")))
+confere_coluna_do_gestor()
 fotos("16-gestor-lista")
 confere("abre Novo produto como Gestor", abrir_painel(lambda: clicar("Novo produto"), "Unidade-base"), painel()[:200])
 confere("o produto novo do Gestor nao tem o campo de lojas", "Lojas deste produto" not in painel(), painel())
@@ -390,8 +427,10 @@ ir("/emporio/produtos/" + D["soMatriz"])
 sem_editar = not js("!!document.querySelector('button[aria-label=\"Editar lojas deste produto\"]')")
 confere("ficha: a linha de lojas sem Editar", linha_das_lojas().startswith("Lojas deste produto | PL Matriz") and sem_editar, linha_das_lojas())
 confere("ficha: diz quem pode mudar", SO_QUEM_VE_TUDO in linha_das_lojas(), linha_das_lojas())
+confere_gestor_sem_frase_de_lancar()
 fotos("17-gestor-ficha", alvo_texto("main dt", "Lojas deste produto"))
 ir("/emporio/produtos/" + D["soFilial"])
+confere_gestor_sem_frase_de_lancar()
 confere("produto da Filial: a frase em Preco por loja", NAO_E_DAS_SUAS in secao("Preço por loja"), secao("Preço por loja"))
 # Q128: o Gestor le o ESTOQUE de qualquer loja, entao ali ha cartao (so leitura), e nao a frase.
 estoque = secao("Estoque por loja")
