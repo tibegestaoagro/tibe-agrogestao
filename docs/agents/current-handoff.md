@@ -26,18 +26,18 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12 e os planos 1 e 2 de 29/12 estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: planos 1 e 2 de 29/12 em produção; o próximo é o plano 3
+### Agora: produto por loja com desenho e plano, esperando a aprovação do usuário
 
-`main` em `ffdb256b`, migração `20261229120000_emporio_administrativo` aplicada no Neon, deploy Production e CI verdes.
-Desenho `specs/2026-12-29-emporio-ajustes-29-12-design.md`; dívidas 5.77 e 5.78; detalhe no histórico.
+`main` em `4cb364f8`, com os planos 1 e 2 de 29/12 em produção (dívidas 5.77 e 5.78). Branch `emporio-produto-por-loja`, sem código:
+desenho `specs/2026-12-29-emporio-produto-por-loja-design.md` (Q638 a Q648) e plano `plans/2026-12-29-emporio-produto-por-loja.md`.
 
-- **Próximo passo, no Fable:** escrever o plano 3, segmento do produto (seção 10 do desenho; tem migração). Fica a decidir
-  se o "produto por loja", prometido pelo usuário para 30/12, entra nele. Aprovado o plano, avisar para trocar para o Opus.
+- **Próximo passo:** o usuário aprova e troca para o Opus; aí executar o plano com subagentes. Tem migração (uma tabela nova,
+  sem dado). Prometido à cliente para 30/12. Publicar pede autorização: migração no Neon, merge e push na `main`.
+- **Depois, no Fable:** plano do segmento do produto (seção 10 do desenho de 29/12); ele reaproveita a seleção em lote.
 - **Do usuário ou da Laiza:** trocar a função das pessoas para Administrativo na Equipe (mensagem pronta entregue em 29/12).
   Antes de um rollback, desfazer essa troca.
 - **Falta olho humano:** celular real, tema escuro, impressão e o aviso chegando no aparelho do Financeiro (só push: o
   WhatsApp está sem número). E o usuário decidir sobre nomes de pessoas da cliente em documento público.
-- Branches já na `main`, a apagar com autorização: `emporio-administrativo`, `emporio-busca-e-fiado`, `emporio-ajustes-28-12`.
 
 ### Material de 29/12 ainda sem desenho
 
@@ -51,7 +51,7 @@ Desenho `specs/2026-12-29-emporio-ajustes-29-12-design.md`; dívidas 5.77 e 5.78
   confirmação do gerente (talvez por loja: a Central do Milho vai precisar); "Passar para outra gaveta" vira um
   destino da sangria; o Caixa abre na loja principal e "Todas" vira escolha; a conta bancária aparece só na loja da
   empresa dela; cadastro de categorias de produto (criar, editar, tirar); editar o cliente de dentro do orçamento, sem
-  sair da venda. O usuário prometeu o "produto por loja" para 30/12 (está na Entrega B, parada). Um erro visto na
+  sair da venda. O "produto por loja" ganhou desenho e plano próprios (ver Agora). Um erro visto na
   tela do usuário aos 11 minutos não aparece na gravação: não identificado.
 - **UX do Empório (frente futura, depois das ondas planejadas):** o Empório como sistema destacado do Tibé, com menos
   rolagem e dados em guias, como pastas (referência: um print de abas sobre um cartão de lista).
@@ -59,7 +59,7 @@ Desenho `specs/2026-12-29-emporio-ajustes-29-12-design.md`; dívidas 5.77 e 5.78
 ### Reunião de 28/12: Entrega A em produção (`0c95f603`)
 
 Desenho `specs/2026-12-28-emporio-ajustes-28-12-design.md` (Q592 a Q614); dívida 5.76. **Falta:** o usuário ou a Laiza
-criar o Igor como Fiscal na Equipe. Entrega B: produto por loja e tipo de produto; orçamentos reais viram histórico de
+criar o Igor como Fiscal na Equipe. Entrega B: tipo de produto (o produto por loja saiu dela, ver Agora); orçamentos reais viram histórico de
 venda, sem dinheiro nem estoque. A limpeza da conta (ficam clientes, orçamentos e produtos) só depois de o usuário
 fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
 
