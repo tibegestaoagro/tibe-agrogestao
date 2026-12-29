@@ -427,6 +427,18 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.77 Empório, ajustes de 29/12, plano 1 (Q615 a Q623): o que ficou para depois
+
+- **Repetir o envio da troca não avisa a falta na gaveta:** com a mesma `operation_key`, `trocarAction` devolve
+  `cash_shortfall` nulo, como a spec pede. Quem perdeu a primeira resposta por queda de rede não vê o aviso.
+- **A conferência 23 não vê** cadeia (`produtos.filter(...).map(`), `(produtos ?? []).map(`, outro nome de variável nem
+  lista passada por propriedade a um `Select` genérico. Lista nova com outro nome entra em `LISTA_QUE_CRESCE`.
+- **O par `atencao-tinta` sobre `superficie`** (o toast de atenção) está fora do `check-contraste.ts`. Conta feita à mão:
+  cerca de 5,0:1.
+- **Arrastar a seleção de um texto para fora da `EscolhaComBusca`** fecha a lista: o navegador manda o clique no alvo de fora.
+- **Nova compra sem produto:** o foco da recusa cai no quadro dos itens, e não no botão do produto (o campo recusado é `items`).
+- **Manual:** as figuras (`manual-emporio`, `manual-gifs`) ainda mostram os campos sem busca e os cheques abertos.
+
 ### 5.76 Empório, ajustes de 28/12, Entrega A (Q592 a Q614): o que ficou para depois
 
 - **Vendedor e Caixa alcançam valores da fazenda pela API:** `GET /api/v1/contacts/:id` devolve a eles o valor das
@@ -445,11 +457,6 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Conta de nota desfeita e depois desarquivada** fica editável como avulsa: a nota já não aponta para ela.
 - **Manual:** as partes 1 e 6 (`partes-tarefa-1.tsx`, `partes-tarefa-6.tsx`) ainda citam Compras no grupo Estoque.
 
-- **Fiado no celular: o botão Receber sai 36 px da tela a 390 px** (`fiado-por-cliente.tsx`, em `/emporio/fiado` e no A
-  receber por cliente). Vem da coluna de marcar do recebimento em lote (01/12), e já está em produção. O roteiro
-  `emporio-ux-onda4` fica vermelho nesses dois pontos até isso fechar. Para fechar: decidir o que some no celular
-  (a coluna de marcar ou a do vencimento).
-
 ### 5.75 Empório: defeitos achados ao enxugar comentários (28/12), lidos no código e não reproduzidos
 
 - **"A pagar" do Hoje soma no máximo 500 contas** (`lerResumoHojeAction`, em `emporio-financeiro.ts`): a contagem é do
@@ -461,9 +468,6 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 
 ### 5.74 Empório, fechamento com a gerência e saldo no dia (Q587 a Q591): o que ficou para depois
 
-- **Diferença da troca devolvida em dinheiro** (`emporio-vendas.ts`, em `venda.trocar`): sai da gaveta na data da venda
-  nova sem conferir o saldo, nem o de hoje. Já era assim. Para fechar: o usuário decide se o balcão recusa a troca quando
-  a gaveta não cobre a diferença.
 - **Dentro de um mesmo dia o saldo corrido do extrato pode ficar negativo:** a conferência é pelo fim de cada dia, porque
   a tela manda só o dia. O fim do dia fica certo.
 - **Gaveta com dia já negativo no passado** (dado de antes desta entrega) recusa saída datada até aquele dia. A data de
