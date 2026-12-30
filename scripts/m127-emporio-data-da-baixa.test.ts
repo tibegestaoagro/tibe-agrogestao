@@ -638,13 +638,20 @@ async function secao5() {
     for (const [rotulo, v] of [["zero", 0], ["negativo", -5]] as const) {
       const r = await pagar(b4, { paid_amount: v });
       check(`paid_amount ${rotulo}: 422 em paid_amount`, r.status === 422 && r.corpo?.error?.field === "paid_amount", `${r.status} ${j(r.corpo)}`);
+      check(`paid_amount ${rotulo}: "Informe o valor pago, maior que zero."`, r.corpo?.error?.message === "Informe o valor pago, maior que zero.", j(r.corpo));
     }
     const rTexto = await pagar(b4, { paid_amount: "100.1" });
     check("paid_amount em texto: 422 em paid_amount pela rota", rTexto.status === 422 && rTexto.corpo?.error?.field === "paid_amount", `${rTexto.status} ${j(rTexto.corpo)}`);
     const X: Dado = await import("@/lib/actions/emporio-caixa");
-    for (const [rotulo, v] of [["NaN", Number.NaN], ["Infinity", Number.POSITIVE_INFINITY], ["acima do limite da coluna", 1e12]] as const) {
+    const semValor = "Informe o valor pago, maior que zero.";
+    for (const [rotulo, v, frase] of [
+      ["NaN", Number.NaN, semValor],
+      ["Infinity", Number.POSITIVE_INFINITY, semValor],
+      ["acima do limite da coluna", 1e12, "O valor pago é maior que o sistema aceita."],
+    ] as const) {
       const r = await X.pagarBoletoAction(db, dono, b4, { bank_account_id: conta, paid_amount: v });
       check(`ação: paid_amount ${rotulo}: 422 em paid_amount`, !r.ok && r.status === 422 && r.field === "paid_amount", j(r));
+      check(`ação: paid_amount ${rotulo}: "${frase}"`, !r.ok && r.message === frase, j(r));
     }
     const aindaAberto =await cru.emporioBoleto.findFirst({ where: { id: b4 } });
     check("a recusa deixou o boleto aberto", aindaAberto.status === "aberto" && aindaAberto.paid_amount === null);

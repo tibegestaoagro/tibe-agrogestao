@@ -313,6 +313,7 @@
     "test:m286": "tsx scripts/m286-emporio-aviso-de-conta-lancada.test.ts",
     "test:m287": "tsx scripts/m287-emporio-produto-por-loja.test.ts",
     "test:m288": "tsx scripts/m288-emporio-segmento-do-produto.test.ts",
+    "test:m289": "tsx scripts/m289-emporio-compra-sem-nota.test.ts",
     "wa": "tsx scripts/whatsapp-e2e.ts",
     "fiscal:matriz": "tsx scripts/fiscal-matriz-http.ts",
     "administrativo:matriz": "tsx scripts/fiscal-matriz-http.ts --papel=administrativo",

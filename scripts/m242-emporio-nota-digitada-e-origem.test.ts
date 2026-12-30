@@ -16,7 +16,8 @@ exigirBancoLocal();
  * assinada; 3 a nota digitada; 4 as recusas da digitada; 5 chave única entre as três origens;
  * 6 seguir pelo Lançar (digitada x XML equivalente); 7 papéis; 8 isolamento entre contas;
  * 9 o corpo com tenant_id; 10 notas antigas; 11 Q519: transportadora e anotação nos XMLs e na digitada;
- * 12 Q519: a rota PATCH da anotação; 13 nota avulsa digitada (o fornecedor sai do emitter_document).
+ * 12 Q519: a rota PATCH da anotação; 13 nota avulsa digitada (o fornecedor sai do emitter_document);
+ * 14 Q656: o NCM do item pela rota manual.
  */
 
 import { assinarCom, cnpjDeTeste, cpfDeTeste, criarPkiDeTeste, desinstalarPkiDeTeste, instalarPkiDeTeste, limparPkiDeTeste, montarNfeRemontadaXml, montarNfeXml, type OpcoesNfe } from "./_nfe-de-teste";
@@ -658,6 +659,28 @@ async function main() {
     const comumIgnora = await digitar(tk.dono, corpoDigitado(8004, { emitter_document: VENDEDOR_AVULSA, supplier_name: "Quem Vende de Verdade M242" }));
     const LComum = comumIgnora.status === 201 ? await linha(comumIgnora.corpo.data.id) : null;
     check("fora da avulsa (série 1), emitter_document é ignorado: o fornecedor é o da chave", comumIgnora.status === 201 && LComum?.emitter_document === DIG, j([comumIgnora.status, LComum?.emitter_document]));
+
+    // ------------------------------------------------------------------ 14
+    console.log("\n14. Q656: o NCM do item pela rota manual");
+    await zerarLimites();
+    const comNcm = (numero: number, ncm?: string) =>
+      digitar(tk.dono, corpoDigitado(numero, { items: [{ ...itensDigitados()[0], ...(ncm === undefined ? {} : { ncm }) }] }));
+    for (const [rotulo, numero, ncm, guardado] of [
+      ["8 números", 8101, "10059010", "10059010"],
+      ["com os pontos, como vem impresso", 8102, "1005.90.10", "10059010"],
+      ["sem ncm", 8103, undefined, null],
+    ] as const) {
+      const r = await comNcm(numero, ncm);
+      const item = r.status === 201 ? ((await P.emporioReceivedInvoiceItem.findFirst({ where: { invoice_id: r.corpo.data.id } })) as Dado) : null;
+      check(`NCM ${rotulo}: 201 e o item guarda ${guardado}`, r.status === 201 && item?.ncm === guardado, j([r.status, item?.ncm, r.corpo?.error]));
+    }
+    const ncmCurto = await comNcm(8104, "1234567");
+    check(
+      "NCM de 7 números: 422 no campo items, \"o NCM tem 8 números.\"",
+      erroDe(ncmCurto, 422, undefined, "items") && String(ncmCurto.corpo.error.message).endsWith("o NCM tem 8 números."),
+      j(ncmCurto.corpo),
+    );
+    check("o NCM recusado não grava nota", (await P.emporioReceivedInvoice.count({ where: { tenant_id: t.id, number: 8104 } })) === 0);
   } finally {
     const { prisma } = await import("@/lib/prisma");
     try {
