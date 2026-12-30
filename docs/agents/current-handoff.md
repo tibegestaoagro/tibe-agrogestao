@@ -32,7 +32,7 @@ suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-1
 
 - **Pronto, NÃO publicado:** segmento do produto (Q632 a Q637, spec de 29/12, seção 10; dívida 5.80), branch
   `emporio-segmento-do-produto`. Juiz 8/10, "pode ir para a produção"; suíte 290/290 em `889020ac`; matrizes Fiscal e Administrativo com 0
-  divergências; roteiro `emporio-segmentos` com 188 conferências. A rodada final dos roteiros está no registro em `.superpowers/sdd/`.
+  divergências; os 104 roteiros e o `emporio-segmentos` (188 conferências) verdes, 5 deles depois de corrigidos (dívida 5.81).
 - **Para publicar, nesta ordem e com autorização na conversa:** ensaio da migração `20261230120000_emporio_segmento_do_produto` em
   produção com ROLLBACK, a migração no Neon (URL Direct), e só então merge e push na `main`. A migração só acrescenta.
 - **Num rollback do produto por loja:** o código antigo funciona com a tabela `EmporioProductStore`, e ela não deve ser apagada.
@@ -113,7 +113,7 @@ vendedores; a nota só no papel pela chave (caminho B, Q507, §13 da spec de 14/
 - **Suíte inteira em 10 minutos:** quatro cópias do banco local com `test:all -- --so=`, cada grupo com o próprio índice do
   Redis; `m4`, `m19` e `m24` num banco vazio. No mesmo banco, grupos ou roteiros paralelos dão falha falsa. Cópia sem `.env` pede as
   chaves de fachada do `ci.yml`, com `CONFIG_ENCRYPTION_KEY` de 32 bytes em base64 (a do CI não serve) e `ASAAS_WEBHOOK_TOKEN`.
-- **Roteiro não depende de sobra de outro cenário:** ele cria ou acha no próprio cenário tudo o que confere (dois caíram nisso em 30/12).
+- **Roteiro não depende de sobra de outro cenário** e abre a própria conta pela busca ou pela loja: A pagar para em 200 (5.81).
 - **Sobra de cenário no banco local dá vermelho falso:** empresa ativa ("Escolha a empresa"), despesa fixa sem loja (500 na
   projeção) e conta sem loja (tesouraria). Arquive, encerre e cancele, nessa ordem, antes do roteiro.
 - **Contas da Da Mata:** financeiro zerado em 19/11 e estoque em 03/12, autorizados. Conta PIX: só a `CAIXA DAMATTA -
