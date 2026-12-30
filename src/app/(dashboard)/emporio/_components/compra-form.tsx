@@ -25,10 +25,9 @@ import { EscolherFornecedor } from "./escolher-fornecedor";
 import { AvisoDeSaldoNegativo, lerSaldoNegativo, type SaldoNegativo } from "./saldo-negativo";
 
 /**
- * "Nova compra" (F2a, Q38, Q61 a Q63, Q70).
+ * "Compra sem nota" (Q38, Q61 a Q63, Q70, Q653).
  *
- * A `operation_key` nasce com o painel e só troca depois de uma compra gravada:
- * reenviar depois de uma falha de rede devolve a mesma compra em vez de duplicar.
+ * A `operation_key` só troca depois de uma compra gravada: reenviar após falha de rede não duplica.
  */
 
 export type ProdutoParaCompra = {
@@ -74,13 +73,16 @@ export function CompraForm({
   abrirAoEntrar = false,
   lojaInicial = "",
   podePagarNoAto = true,
+  podeCuidarDasNotas,
 }: {
   podePagarNoAto?: boolean;
+  /** Muda a linha de apoio: só quem tem `notas` vê "Lançar nota impressa" (Q654). */
+  podeCuidarDasNotas: boolean;
   lojas: { id: string; name: string }[];
   produtos: ProdutoParaCompra[];
   /** A loja do topo: abre marcada se estiver entre as que podem lançar. */
   lojaInicial?: string;
-  /** O atalho "Nova compra" do Início chega por `?nova=1` com o painel já aberto. */
+  /** O atalho "Compra sem nota" do Início chega por `?nova=1` com o painel já aberto. */
   abrirAoEntrar?: boolean;
 }) {
   const router = useRouter();
@@ -203,11 +205,19 @@ export function CompraForm({
     router.refresh();
   }
 
+  // Q658: a recusa de `items` leva o foco ao produto do primeiro item sem produto.
+  const semProduto = itens.find((i) => !i.produto);
+  const alvoDaRecusa = err.focarCampoId === err.idDe("items") && semProduto ? `compra-item-${semProduto.key}-produto` : err.focarCampoId;
+  // Congelado por tentativa: o alvo recalculado ao escolher o produto faria o `FormSheet` roubar o foco.
+  const [foco, setFoco] = useState({ tentativa: err.tentativa, alvo: alvoDaRecusa });
+  if (foco.tentativa !== err.tentativa) setFoco({ tentativa: err.tentativa, alvo: alvoDaRecusa });
+  const focoDoPainel = foco.alvo;
+
   return (
     <FormSheet
-      trigger={<Button>Nova compra</Button>}
-      title="Nova compra"
-      description="A mercadoria entra no estoque quando a compra é recebida."
+      trigger={<Button>Compra sem nota</Button>}
+      title="Compra sem nota"
+      description="Para a compra que não tem nota fiscal. A mercadoria entra no estoque quando a compra é recebida."
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
@@ -218,9 +228,14 @@ export function CompraForm({
       submitLabel={saldoNegativo ? "Confirmar mesmo assim" : "Registrar compra"}
       pending={loading}
       error={err.global}
-      focarCampoId={err.focarCampoId}
+      focarCampoId={focoDoPainel}
       tentativa={err.tentativa}
     >
+      <p data-apoio-da-nota="" className="text-sm text-texto-secundario">
+        {podeCuidarDasNotas
+          ? "Tem a nota fiscal? Feche este painel e use Bipar nota ou Lançar nota impressa: a nota entra com a chave, o CFOP e o NCM."
+          : "Tem a nota fiscal? Feche este painel e use Bipar nota. Se a nota ainda não chegou ao Tibé, peça ao escritório para lançá-la."}
+      </p>
       {saldoNegativo && <AvisoDeSaldoNegativo saldo={saldoNegativo} />}
       <Field label="Loja" required id={err.idDe("establishment_id")} error={err.erros.establishment_id}>
         {({ id, ...aria }) => (

@@ -19,8 +19,8 @@ import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { ROTULO_DO_FRETE } from "./notas-textos";
 
 /**
- * "Lançar nota impressa" (Notas recebidas, F2b): a nota lida do papel, digitada à mão. A chave é lida aqui só para
- * mostrar o que ela diz e para achar o fornecedor; quem confere de verdade é o servidor.
+ * "Lançar nota impressa" (Q655): a nota digitada do papel. A chave é lida aqui só para mostrar o que ela diz e achar
+ * o fornecedor; quem confere de verdade é o servidor.
  */
 
 // Ordem visual, de cima para baixo. O `emitter_document` só aparece na nota avulsa, logo depois da chave.
@@ -51,6 +51,7 @@ type ItemLinha = {
   comCodigo: boolean;
   description: string;
   cfop: string;
+  ncm: string;
   unit: string;
   qtd: string;
   unitario: string;
@@ -124,6 +125,7 @@ export function NotaDigitadaForm({
     comCodigo: false,
     description: "",
     cfop: "",
+    ncm: "",
     unit: "",
     qtd: "",
     unitario: "",
@@ -139,7 +141,7 @@ export function NotaDigitadaForm({
   const [emissao, setEmissao] = useState("");
   const [natureza, setNatureza] = useState("");
   const [itens, setItens] = useState<ItemLinha[]>([
-    { key: 1, code: "", comCodigo: false, description: "", cfop: "", unit: "", qtd: "", unitario: "", valor: "", valorEditado: false },
+    { key: 1, code: "", comCodigo: false, description: "", cfop: "", ncm: "", unit: "", qtd: "", unitario: "", valor: "", valorEditado: false },
   ]);
   const [frete, setFrete] = useState("");
   const [desconto, setDesconto] = useState("");
@@ -249,6 +251,7 @@ export function NotaDigitadaForm({
       code: string | null;
       description: string;
       cfop: string;
+      ncm: string | null;
       unit: string;
       quantity: number;
       unit_price: number;
@@ -259,8 +262,11 @@ export function NotaDigitadaForm({
       const u = lerNumeroBr(i.unitario);
       const v = lerNumeroBr(i.valor);
       const rotulo = `Item ${n + 1}: `;
+      // Q656: o NCM é opcional e vale com os pontos como vêm impressos.
+      const ncm = i.ncm.replace(/[\s.]/g, "");
       if (!i.description.trim()) novos.items = `${rotulo}informe a descrição.`;
       else if (!/^\d{4}$/.test(i.cfop.trim())) novos.items = `${rotulo}o CFOP tem 4 números.`;
+      else if (ncm && !/^\d{8}$/.test(ncm)) novos.items = `${rotulo}o NCM tem 8 números.`;
       else if (!i.unit.trim()) novos.items = `${rotulo}informe a unidade.`;
       else if (q === null || q <= 0) novos.items = `${rotulo}a quantidade precisa ser maior que zero.`;
       else if (u === null || u < 0) novos.items = `${rotulo}informe o valor unitário.`;
@@ -270,6 +276,7 @@ export function NotaDigitadaForm({
         code: i.code.trim() || null,
         description: i.description.trim(),
         cfop: i.cfop.trim(),
+        ncm: ncm || null,
         unit: i.unit.trim(),
         quantity: q as number,
         unit_price: u as number,
@@ -543,6 +550,15 @@ export function NotaDigitadaForm({
                       onChange={(e) => atualizarItem(item.key, { cfop: e.target.value })}
                     />
                   </Rotulo>
+                  <Rotulo texto="NCM" className="sm:col-span-2">
+                    <Input
+                      value={item.ncm}
+                      inputMode="numeric"
+                      maxLength={10}
+                      autoComplete="off"
+                      onChange={(e) => atualizarItem(item.key, { ncm: e.target.value })}
+                    />
+                  </Rotulo>
                   <Rotulo texto="Unidade" className="sm:col-span-2">
                     <Input
                       value={item.unit}
@@ -558,14 +574,14 @@ export function NotaDigitadaForm({
                       onValueChange={(v) => atualizarItem(item.key, { qtd: v })}
                     />
                   </Rotulo>
-                  <Rotulo texto="Valor unitário (R$)" className="sm:col-span-3">
+                  <Rotulo texto="Valor unitário (R$)" className="sm:col-span-2">
                     <MoneyInput
                       hideEcho
                       value={item.unitario}
                       onValueChange={(v) => atualizarItem(item.key, { unitario: v })}
                     />
                   </Rotulo>
-                  <Rotulo texto="Valor do item (R$)" className="col-span-2 sm:col-span-3">
+                  <Rotulo texto="Valor do item (R$)" className="sm:col-span-2">
                     <MoneyInput
                       value={item.valor}
                       onValueChange={(v) => atualizarItem(item.key, { valor: v, valorEditado: true })}

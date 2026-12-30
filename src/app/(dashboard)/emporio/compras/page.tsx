@@ -22,6 +22,7 @@ import {
 import { CabecalhoDaTela } from "../_components/cabecalho-da-tela";
 import { BiparCompraForm } from "../_components/bipar-compra-form";
 import { CompraForm } from "../_components/compra-form";
+import { NotaDigitadaForm } from "./notas/_components/nota-digitada-form";
 import { ReceberCompraBotao, CancelarCompraForm } from "../_components/compra-acoes";
 import { ComprasFiltro } from "../_components/compras-filtro";
 import { Paginacao } from "../_components/paginacao";
@@ -64,7 +65,7 @@ export default async function ComprasPage({
   const filtroSituacao =
     situacao === "pendente" || situacao === "recebida" || situacao === "cancelada" ? situacao : undefined;
 
-  const [comprasRes, produtos] = await Promise.all([
+  const [comprasRes, produtos, empresasComCnpj] = await Promise.all([
     listarComprasAction(db, user, { establishment_id: loja || undefined, status: filtroSituacao, page: pagina, per_page: porPagina, order: ordem }),
     podeLancar
       ? db.emporioProduct.findMany({
@@ -80,6 +81,10 @@ export default async function ComprasPage({
             },
           },
         })
+      : Promise.resolve([]),
+    // A nota digitada é de uma empresa pelo CNPJ: só as com CNPJ cadastrado servem.
+    pode(papel, "notas")
+      ? db.emporioCompany.findMany({ where: { archived_at: null, document: { not: null } }, select: { id: true, name: true, document: true }, orderBy: { name: "asc" } })
       : Promise.resolve([]),
   ]);
   const lojasDoLancamento = lojas.filter((l) => daEntrada || pode(papel, "chave:lancar_compra", l.id));
@@ -154,8 +159,17 @@ export default async function ComprasPage({
               </Button>
             )}
             {podeEscrever && <BiparCompraForm podeCuidarDasNotas={pode(papel, "notas")} />}
+            {pode(papel, "notas") && <NotaDigitadaForm empresas={empresasComCnpj} />}
             {lojasDoLancamento.length > 0 && (
-              <CompraForm key={loja} lojas={lojasDoLancamento} produtos={produtosForm} lojaInicial={loja} abrirAoEntrar={params.nova === "1"} podePagarNoAto={!daEntrada} />
+              <CompraForm
+                key={loja}
+                lojas={lojasDoLancamento}
+                produtos={produtosForm}
+                lojaInicial={loja}
+                abrirAoEntrar={params.nova === "1"}
+                podePagarNoAto={!daEntrada}
+                podeCuidarDasNotas={pode(papel, "notas")}
+              />
             )}
           </div>
         }

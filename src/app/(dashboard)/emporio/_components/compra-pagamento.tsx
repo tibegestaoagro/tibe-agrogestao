@@ -21,7 +21,7 @@ import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 
 /**
  * A parte de pagamento de uma compra: forma, vencimento ou parcelas e de onde
- * saiu o dinheiro. Usada pela "Nova compra" e pela compra de uma máquina usada,
+ * saiu o dinheiro. Usada pela "Compra sem nota" e pela compra de uma máquina usada,
  * que mandam o mesmo `payment` para o servidor.
  *
  * O estado mora no hook (o painel precisa dele na hora de enviar) e os campos

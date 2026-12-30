@@ -33,7 +33,7 @@ const ATALHOS = [
   { href: "/emporio/estatisticas", rotulo: "Estatísticas", pagina: "/emporio/estatisticas" },
   { href: "/emporio/produtos", rotulo: "Produtos", pagina: "/emporio/produtos" },
   { href: "/emporio/estoque", rotulo: "Estoque", pagina: "/emporio/estoque" },
-  { href: "/emporio/compras?nova=1", rotulo: "Nova compra", pagina: "/emporio/compras", chave: "chave:lancar_compra" },
+  { href: "/emporio/compras?nova=1", rotulo: "Compra sem nota", pagina: "/emporio/compras", chave: "chave:lancar_compra" },
   { href: "/emporio/financeiro/pagar", rotulo: "A pagar", pagina: "/emporio/financeiro/pagar", soQuemLanca: true },
   { href: "/emporio/financeiro/receber", rotulo: "A receber", pagina: "/emporio/financeiro" },
 ] as const;
@@ -77,7 +77,7 @@ export default async function EmporioPage({ searchParams }: { searchParams: Prom
   const primeiroNome = user.name?.trim().split(/\s+/)[0];
   const titulo = primeiroNome ? `${saudacao(hora)}, ${primeiroNome}` : saudacao(hora);
 
-  // Nova compra: abrir a página de Compras não basta, a pessoa precisa poder lançar compra
+  // Compra sem nota: abrir Compras não basta, a pessoa precisa poder lançar compra
   // (o Financeiro e o Vendedor sem a chave abrem a página mas não lançam).
   const atalhos = ATALHOS.filter(
     (a) =>
