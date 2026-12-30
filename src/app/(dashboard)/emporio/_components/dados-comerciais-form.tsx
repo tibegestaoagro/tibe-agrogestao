@@ -19,6 +19,7 @@ import { apiPatch } from "@/lib/client-api";
 import { lerOpcional, paraCampo, rotuloCustoBase } from "./formato";
 import { SeletorEspecies, TEXTO_INSUMO, type EspecieParaForm } from "./produto-novo-form";
 import { AjudaDaTela } from "./ajuda-da-tela";
+import { SegmentosDoProdutoCampo } from "./segmentos-do-produto-campo";
 
 export type ProdutoParaForm = {
   id: string;
@@ -35,6 +36,7 @@ export type ProdutoParaForm = {
   is_supply: boolean;
   expense_pct: number | null;
   profit_pct: number | null;
+  segments: { id: string; name: string; archived: boolean }[];
 };
 
 const ORDEM = [
@@ -42,6 +44,7 @@ const ORDEM = [
   "manufacturer",
   "internal_code",
   "species",
+  "segment_ids",
   "reference_cost",
   "track_sealed",
   "track_lot",
@@ -60,9 +63,12 @@ export function DadosComerciaisForm({
   produto,
   podeExcecao,
   especiesLista,
+  segmentos,
 }: {
   produto: ProdutoParaForm;
   especiesLista: EspecieParaForm[];
+  /** Só os ativos da conta; vazio = o campo não aparece (D5). */
+  segmentos: { id: string; name: string }[];
   /** OWNER e ADMIN: só eles mexem nas exceções de percentual (Q55). */
   podeExcecao: boolean;
 }) {
@@ -75,6 +81,10 @@ export function DadosComerciaisForm({
   const [fabricante, setFabricante] = useState(produto.manufacturer ?? "");
   const [codigo, setCodigo] = useState(produto.internal_code ?? "");
   const [especies, setEspecies] = useState<string[]>(produto.species);
+  // D10: o arquivado não vai no envio; o servidor mantém a ligação dele.
+  const segmentosDoProduto = produto.segments.filter((s) => !s.archived).map((s) => s.id);
+  const arquivados = produto.segments.filter((s) => s.archived);
+  const [marcados, setMarcados] = useState<string[]>(segmentosDoProduto);
   const [custo, setCusto] = useState(paraCampo(produto.reference_cost));
   const [lacrado, setLacrado] = useState<Tri>(paraTri(produto.track_sealed));
   const [lote, setLote] = useState(produto.track_lot);
@@ -88,6 +98,7 @@ export function DadosComerciaisForm({
     setFabricante(produto.manufacturer ?? "");
     setCodigo(produto.internal_code ?? "");
     setEspecies(produto.species);
+    setMarcados(segmentosDoProduto);
     setCusto(paraCampo(produto.reference_cost));
     setLacrado(paraTri(produto.track_sealed));
     setLote(produto.track_lot);
@@ -112,6 +123,11 @@ export function DadosComerciaisForm({
       return;
     }
 
+    // Id que deixou de ser ativo com o painel aberto sai do envio.
+    const escolhidos = marcados.filter((id) => segmentos.some((s) => s.id === id));
+    const mudouSegmento =
+      escolhidos.length !== segmentosDoProduto.length || escolhidos.some((id) => !segmentosDoProduto.includes(id));
+
     err.limparTudo();
     setLoading(true);
     const res = await apiPatch(`/api/v1/emporio/products/${produto.id}`, {
@@ -119,6 +135,7 @@ export function DadosComerciaisForm({
       manufacturer: fabricante.trim() || null,
       internal_code: codigo.trim() || null,
       species: especies,
+      ...(mudouSegmento ? { segment_ids: escolhidos } : {}),
       reference_cost: c as number | null,
       track_sealed: deTri(lacrado),
       track_lot: lote,
@@ -130,6 +147,8 @@ export function DadosComerciaisForm({
     setLoading(false);
     if (!res.ok) {
       err.doServidor(res);
+      // Segmento arquivado por outra pessoa: relê a lista para a caixinha velha sumir.
+      if (res.field === "segment_ids") router.refresh();
       return;
     }
     setOpen(false);
@@ -143,7 +162,9 @@ export function DadosComerciaisForm({
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (!o) reiniciar();
+        // Os segmentos mudam por fora deste painel (cadastro e lote): relê ao abrir.
+        if (o) setMarcados(segmentosDoProduto);
+        else reiniciar();
       }}
       onSubmit={submit}
       submitLabel="Salvar"
@@ -213,6 +234,40 @@ export function DadosComerciaisForm({
           />
         )}
       </Field>
+
+      {(segmentos.length > 0 || arquivados.length > 0) && (
+        <div className="space-y-1">
+          {segmentos.length > 0 ? (
+            <Field
+              label="Segmentos"
+              hint="Opcional. Serve para filtrar a lista de Produtos e o Estoque."
+              id={err.idDe("segment_ids")}
+              error={err.erros.segment_ids}
+            >
+              {({ id, ...aria }) => (
+                <SegmentosDoProdutoCampo
+                  id={id}
+                  ariaProps={aria}
+                  segmentos={segmentos}
+                  valor={marcados}
+                  disabled={loading}
+                  onChange={(v) => {
+                    setMarcados(v);
+                    err.limparCampo("segment_ids");
+                  }}
+                />
+              )}
+            </Field>
+          ) : (
+            <p className="text-sm font-medium text-texto">Segmentos</p>
+          )}
+          {arquivados.length > 0 && (
+            <p className="break-words text-xs text-texto-secundario">
+              Também em: {arquivados.map((s) => `${s.name} (arquivado)`).join(", ")}
+            </p>
+          )}
+        </div>
+      )}
 
       <Field
         label={`${rotuloCustoBase(produto.base_unit)} (R$)`}

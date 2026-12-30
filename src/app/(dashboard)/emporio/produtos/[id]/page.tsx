@@ -11,6 +11,7 @@ import {
   EMPORIO_SPECIES,
   EMPORIO_SPECIES_LABELS,
 } from "@/lib/actions/emporio-catalogo";
+import { listarSegmentosAction } from "@/lib/actions/emporio-segmentos";
 import { saldoDoProdutoAction } from "@/lib/actions/emporio-estoque";
 import { lerComposicaoAction, listarProducoesAction } from "@/lib/actions/emporio-producao";
 import { reaisBr } from "@/lib/numero-br";
@@ -88,6 +89,9 @@ export default async function ProdutoEmporioPage({
   const especiesLista = EMPORIO_SPECIES.map((e) => ({ id: e.id, label: e.label }));
   const ativas = p.presentations.filter((a) => !a.archived_at);
   const nomeApresentacao = new Map(p.presentations.map((a) => [a.id, a.name]));
+  // D5: conta sem segmento nenhum (nem arquivado) não vê o item na ficha.
+  const segmentosRes = await listarSegmentosAction(db, user, { incluir_arquivados: true });
+  const segmentosDaConta = segmentosRes.ok ? segmentosRes.data : [];
 
   // Q647: quem pode mudar enxerga todas as lojas, então a lista dele é a da conta.
   const podeMudarLojas = await podeMudarLojasDoProduto(db, user);
@@ -205,7 +209,14 @@ export default async function ProdutoEmporioPage({
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-texto">Dados comerciais</h2>
-          {podeEscrever && <DadosComerciaisForm produto={p} podeExcecao={ehConta} especiesLista={especiesLista} />}
+          {podeEscrever && (
+            <DadosComerciaisForm
+              produto={p}
+              podeExcecao={ehConta}
+              especiesLista={especiesLista}
+              segmentos={segmentosDaConta.filter((s) => !s.archived).map((s) => ({ id: s.id, name: s.name }))}
+            />
+          )}
         </div>
         <dl className="grid gap-3 rounded-lg border border-borda bg-superficie p-4 text-sm sm:grid-cols-2">
           <Item rotulo="Marca" valor={p.brand ?? "-"} />
@@ -215,6 +226,14 @@ export default async function ProdutoEmporioPage({
             rotulo="Espécie"
             valor={p.species.length === 0 ? "-" : p.species.map((e) => EMPORIO_SPECIES_LABELS[e] ?? e).join(", ")}
           />
+          {segmentosDaConta.length > 0 && (
+            <Item
+              rotulo="Segmentos"
+              valor={
+                p.segments.map((s) => (s.archived ? `${s.name} (arquivado)` : s.name)).join(", ") || "Sem segmento"
+              }
+            />
+          )}
           <div>
             <dt className="text-texto-secundario">Lojas deste produto</dt>
             <dd className="flex flex-wrap items-center gap-2 font-medium text-texto">

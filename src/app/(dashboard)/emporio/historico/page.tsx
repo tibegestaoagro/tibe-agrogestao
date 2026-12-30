@@ -31,6 +31,7 @@ const AREAS: Record<string, string> = {
   estabelecimento: "Lojas",
   vinculos: "Lojas",
   produto: "Produtos",
+  segmento: "Produtos",
   apresentacao: "Produtos",
   preco: "Produtos",
   compra: "Compras",
