@@ -26,20 +26,21 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12 e os planos 1 e 2 de 29/12 estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: produto por loja com o código pronto na branch, em conferência final
+### Agora: produto por loja pronto, esperando a autorização para publicar
 
-`main` em `4cb364f8`, com os planos 1 e 2 de 29/12 em produção (dívidas 5.77 e 5.78). Branch `emporio-produto-por-loja`, aprovada
-e executada: desenho `specs/2026-12-29-emporio-produto-por-loja-design.md` (Q638 a Q648), plano
-`plans/2026-12-29-emporio-produto-por-loja.md`, dívida 5.79, andamento em `.superpowers/sdd/2026-12-29-emporio-produto-por-loja/progress.md`.
+`main` em `4cb364f8`. Branch `emporio-produto-por-loja` empurrada: desenho `specs/2026-12-29-emporio-produto-por-loja-design.md`
+(Q638 a Q648), plano `plans/2026-12-29-emporio-produto-por-loja.md`, dívida 5.79.
 
-- **Provado:** suíte inteira 289/289; roteiro `emporio-produto-por-loja` com 106 conferências; três travas vistas falhar.
-- **Próximo passo:** terminar os roteiros `emporio-*` e o juiz final, empurrar a branch com o CI verde e pedir a autorização:
-  migração no Neon (uma tabela nova, sem dado), merge e push na `main`. Prometido à cliente para 30/12.
-- **Depois, no Fable:** plano do segmento do produto (seção 10 do desenho de 29/12); ele reaproveita a seleção em lote.
-- **Do usuário ou da Laiza:** trocar a função das pessoas para Administrativo na Equipe (mensagem pronta entregue em 29/12).
-  Antes de um rollback, desfazer essa troca.
-- **Falta olho humano:** celular real, tema escuro, impressão e o aviso chegando no aparelho do Financeiro (só push: o
-  WhatsApp está sem número). E o usuário decidir sobre nomes de pessoas da cliente em documento público.
+- **Provado:** suíte 289/289 no código final; `emporio-produto-por-loja` com 152 conferências; os 104 `emporio-*` verdes (23 no
+  código final, os outros antes dos ajustes do juiz); juiz final 8/10, com os 5 menores corrigidos.
+- **Publicar (pede autorização), nesta ordem:** ensaio da migração `20261230090000` com ROLLBACK, `db:deploy` com a URL Direct,
+  merge e push. A migração vem ANTES do código: sem a tabela, Produtos, Estoque, Vender e etiquetas quebram. Num rollback, o
+  código antigo funciona com a tabela, e ela não deve ser apagada. Prometido à cliente para 30/12.
+- **Depois, no Fable:** plano do segmento do produto (seção 10 do desenho de 29/12). Próxima decisão Q649, próxima suíte `m288`.
+- **Branch `roteiros-em-pistas`, só no desktop:** `npm run navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
+  defeito). Falta testar e publicar; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
+- **Do usuário ou da Laiza:** trocar a função das pessoas para Administrativo na Equipe (antes de um rollback, desfazer), e decidir
+  sobre nomes de pessoas da cliente em documento público. **Olho humano:** celular real, tema escuro, impressão e o push do Financeiro.
 
 ### Material de 29/12 ainda sem desenho
 
@@ -111,9 +112,8 @@ vendedores; a nota só no papel pela chave (caminho B, Q507, §13 da spec de 14/
   servidor limita a 30 importações por pessoa em 10 minutos. O nome dos nós de sistema dos centros de custo é travado.
 - **Blob:** `tibe-anexos` (produção) e `tibe-anexos-test`. No desktop o token de teste está no `.env.local` como
   `TESTE_READ_WRITE_TOKEN`: para testar anexos, suba o `next dev` com `BLOB_READ_WRITE_TOKEN` inline.
-- **Suíte inteira em 10 minutos:** quatro cópias do banco local (`pg_dump` e `pg_restore`) com `test:all -- --so=`, cada
-  grupo com o próprio índice do Redis; `m4`, `m19` e `m24` num banco vazio. No mesmo banco, grupos paralelos dão
-  conflito de gravação falso. Roteiro de navegador: um por vez.
+- **Suíte inteira em 10 minutos:** quatro cópias do banco local com `test:all -- --so=`, cada grupo com o próprio índice do
+  Redis; `m4`, `m19` e `m24` num banco vazio. No mesmo banco, grupos ou roteiros paralelos dão falha falsa.
 - **Sobra de cenário no banco local dá vermelho falso:** empresa ativa ("Escolha a empresa"), despesa fixa sem loja (500 na
   projeção) e conta sem loja (tesouraria). Arquive, encerre e cancele, nessa ordem, antes do roteiro.
 - **Contas da Da Mata:** financeiro zerado em 19/11 e estoque em 03/12, autorizados. Conta PIX: só a `CAIXA DAMATTA -
