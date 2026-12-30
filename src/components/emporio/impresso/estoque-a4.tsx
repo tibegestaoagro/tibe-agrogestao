@@ -74,7 +74,7 @@ export function EstoqueA4({
                     <td className="num">{l.average_cost === null ? "-" : `${reaisBr(l.average_cost)} por ${sufixo}`}</td>
                     <td className="num">
                       {l.stock_value === null ? "-" : reaisBr(l.stock_value)}
-                      {variasLojas && notaDoValor(l) && <div>{notaDoValor(l)}</div>}
+                      {variasLojas && notaDoValor(l) && <div style={{ whiteSpace: "normal" }}>{notaDoValor(l)}</div>}
                     </td>
                   </tr>
                 );

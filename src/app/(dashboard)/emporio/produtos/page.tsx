@@ -197,14 +197,14 @@ export default async function ProdutosEmporioPage({
           busca={
             <div className="space-y-1">
               <Label htmlFor="busca-q">Buscar</Label>
-              <Input id="busca-q" name="q" defaultValue={busca} placeholder="Nome, marca, fabricante ou código" />
+              <Input key={busca} id="busca-q" name="q" defaultValue={busca} placeholder="Nome, marca, fabricante ou código" />
             </div>
           }
           filtros={
             <>
               <div className="w-full space-y-1 sm:w-48">
                 <Label htmlFor="busca-species">Espécie</Label>
-                <select id="busca-species" name="species" defaultValue={species} className={CLASSE_SELECT}>
+                <select key={species} id="busca-species" name="species" defaultValue={species} className={CLASSE_SELECT}>
                   <option value="">Todas</option>
                   {EMPORIO_SPECIES.map((e) => (
                     <option key={e.id} value={e.id}>

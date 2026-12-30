@@ -374,9 +374,9 @@ export default async function EstoquePage({
 
 function CelulaDoValor({ valor, nota }: { valor: number | null; nota?: string | null }) {
   return (
-    <TableCell className="whitespace-nowrap">
-      {valor == null ? "-" : reaisBr(valor)}
-      {nota && <span className="block text-xs text-texto-secundario">{nota}</span>}
+    <TableCell>
+      <span className="whitespace-nowrap">{valor == null ? "-" : reaisBr(valor)}</span>
+      {nota && <span className="block min-w-40 text-xs text-texto-secundario">{nota}</span>}
     </TableCell>
   );
 }
