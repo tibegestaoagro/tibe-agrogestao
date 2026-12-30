@@ -211,6 +211,10 @@ confere("em /meu-dia o seletor aparece para o dono", seletor_de_propriedades(), 
 ir("/emporio/fornecedores")
 ficha_fornecedor = js("(() => { const a = document.querySelector('main a[href^=\"/emporio/fornecedores/\"]'); return a ? a.getAttribute('href') : null; })()")
 ir("/emporio/franqueados")
+# O cenario do manual nao cria franqueado: o roteiro cadastra um quando a conta nao tem nenhum.
+if not api("GET", "/api/v1/emporio/franchisees")["body"]["data"]:
+    api("POST", "/api/v1/emporio/franchisees", {"name": "Franqueado do roteiro", "phone": "38 99999-0000"})
+    ir("/emporio/franqueados")
 ficha_franqueado = js("(() => { const a = document.querySelector('main a[href^=\"/emporio/franqueados/\"]'); return a ? a.getAttribute('href') : null; })()")
 confere("o cenário tem uma ficha de fornecedor e uma de franqueado", bool(ficha_fornecedor) and bool(ficha_franqueado), [ficha_fornecedor, ficha_franqueado])
 for f in (ficha_fornecedor, ficha_franqueado):
