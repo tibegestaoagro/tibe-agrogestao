@@ -37,7 +37,7 @@ suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-1
   merge e push. A migração vem ANTES do código: sem a tabela, Produtos, Estoque, Vender e etiquetas quebram. Num rollback, o
   código antigo funciona com a tabela, e ela não deve ser apagada. Prometido à cliente para 30/12.
 - **Depois, no Fable:** plano do segmento do produto (seção 10 do desenho de 29/12). Próxima decisão Q649, próxima suíte `m288`.
-- **Branch `roteiros-em-pistas`, só no desktop:** `npm run navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
+- **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
   defeito). Falta testar e publicar; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
 - **Do usuário ou da Laiza:** trocar a função das pessoas para Administrativo na Equipe (antes de um rollback, desfazer), e decidir
   sobre nomes de pessoas da cliente em documento público. **Olho humano:** celular real, tema escuro, impressão e o push do Financeiro.
