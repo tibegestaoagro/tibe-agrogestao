@@ -19,6 +19,11 @@ export default async function SegmentosPage({ searchParams }: { searchParams: Pr
   if (!pode(await papelDoEmporio(db, user), "gestor_da_loja")) notFound();
 
   const res = await listarSegmentosAction(db, user, { incluir_arquivados: mostrarArquivados });
+  let soArquivados = false;
+  if (res.ok && res.data.length === 0 && !mostrarArquivados) {
+    const todos = await listarSegmentosAction(db, user, { incluir_arquivados: true });
+    soArquivados = todos.ok && todos.data.length > 0;
+  }
 
   return (
     <div className="space-y-6">
@@ -40,6 +45,8 @@ export default async function SegmentosPage({ searchParams }: { searchParams: Pr
 
       {!res.ok ? (
         <EmptyState titulo="Não foi possível ler os segmentos">{res.message}</EmptyState>
+      ) : soArquivados ? (
+        <EmptyState titulo="Nenhum segmento ativo.">Os arquivados aparecem em Mostrar arquivados.</EmptyState>
       ) : res.data.length === 0 ? (
         <EmptyState titulo="Nenhum segmento cadastrado ainda." />
       ) : (

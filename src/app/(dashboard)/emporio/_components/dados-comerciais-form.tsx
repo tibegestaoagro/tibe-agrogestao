@@ -235,9 +235,10 @@ export function DadosComerciaisForm({
         )}
       </Field>
 
-      {(segmentos.length > 0 || arquivados.length > 0) && (
+      {(segmentos.length > 0 || arquivados.length > 0 || err.erros.segment_ids) && (
         <div className="space-y-1">
-          {segmentos.length > 0 ? (
+          {/* Com recusa o campo fica, mesmo sem ativo: está em ORDEM e a frase não iria ao rodapé. */}
+          {segmentos.length > 0 || err.erros.segment_ids ? (
             <Field
               label="Segmentos"
               hint="Opcional. Serve para filtrar a lista de Produtos e o Estoque."
