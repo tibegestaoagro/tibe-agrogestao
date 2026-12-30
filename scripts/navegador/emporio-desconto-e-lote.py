@@ -30,6 +30,7 @@ FIADO_CAIXA = "/emporio/fiado"
 # A vista padrao do Fiado passou a ser Por titulo (C73); o lote e os cartoes por cliente moram em `?modo=cliente`.
 RECEBER = "/emporio/financeiro/receber?modo=cliente"
 PAGAR = "/emporio/financeiro/pagar"
+BUSCA = "?quem=Fornecedor%20de%20teste"
 CAIXA = "/emporio/caixa"
 
 _confere_da_lib = confere
@@ -216,7 +217,8 @@ confere("a Dl Banco tem R$ 340,00 (300 + 40 do PIX)", saldo1 == 340.0, saldo1)
 # --- 3. Financeiro paga com multa ------------------------------------------------------------------------
 passo("3. Financeiro paga Dl Multa (R$ 100,00) com multa de R$ 5,00")
 entrar("financeiro")
-ir(PAGAR)
+# Pela busca: sem filtro a lista para nas 200 primeiras por vencimento, e estas vencem em 15 dias.
+ir(PAGAR + BUSCA)
 esperar(lambda: linha_da_tabela("Dl Multa") is not None, 60)
 entry_id = id_do_lancamento("Dl Multa")
 confere("achou o lancamento de Dl Multa", bool(entry_id), entry_id)
@@ -323,7 +325,7 @@ cdp("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape", windows
 time.sleep(1)
 
 entrar("gestor")
-ir(PAGAR)
+ir(PAGAR + BUSCA)
 esperar(lambda: linha_da_tabela("Dl Gas") is not None, 60)
 confere("marca Dl Gas", marcar_na_lista("Dl Gas", "Pagar selecionadas (1)"), texto_principal(200))
 clicar("Pagar selecionadas (1)")
