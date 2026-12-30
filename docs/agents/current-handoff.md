@@ -26,13 +26,14 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-30. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: A pagar, o corte conta linhas (5.81): plano escrito, esperando a aprovação do usuário
+### Agora: A pagar, o corte conta linhas (5.81): pronto na branch, faltam os roteiros e a autorização
 
-`main` em `c36f1b37`. Branch `emporio-a-pagar-por-linha`: desenho `specs/2026-12-30-emporio-a-pagar-por-linha-design.md` (Q649 a Q651,
-aprovado) e plano `plans/2026-12-30-emporio-a-pagar-por-linha.md` (5 tarefas em série, sem migração). Nenhum código mudou ainda.
+`main` em `c36f1b37`. Branch `emporio-a-pagar-por-linha`: desenho `specs/2026-12-30-emporio-a-pagar-por-linha-design.md` (Q649 a Q652) e
+plano de mesmo nome em `plans/`, aprovado em 30/12. Sem migração. Suíte inteira verde; juiz aprovou com ressalva, e a ressalva virou a
+Q652 (acima de 500 marcadas, aviso em vez da folha), que o usuário ainda precisa confirmar.
 
-- **Próximo passo:** o usuário aprova o plano e troca para o Opus; então executar da T1, por subagentes. Depois: os ajustes da reunião
-  de 29/12 ou a avaliação de compra de máquina. Em produção ainda não há segmento nem lista de lojas: quem cadastra é a Laiza.
+- **Próximo passo:** terminar os 105 roteiros (branch local `tmp-linha-pistas`, que não sobe) e pedir merge e push. Depois: os
+  ajustes da reunião de 29/12 ou a avaliação de compra de máquina. Segmento e lista de lojas: quem cadastra é a Laiza.
 - **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
   defeito). Falta testar e publicar; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
@@ -112,7 +113,7 @@ vendedores; a nota só no papel pela chave (caminho B, Q507, §13 da spec de 14/
 - **Suíte inteira em 10 minutos:** quatro cópias do banco local com `test:all -- --so=`, cada grupo com o próprio índice do
   Redis; `m4`, `m19` e `m24` num banco vazio. No mesmo banco, grupos ou roteiros paralelos dão falha falsa. Cópia sem `.env` pede as
   chaves de fachada do `ci.yml`, com `CONFIG_ENCRYPTION_KEY` de 32 bytes em base64 (a do CI não serve) e `ASAAS_WEBHOOK_TOKEN`.
-- **Roteiro não depende de sobra de outro cenário** e abre a própria conta pela busca ou pela loja: A pagar para em 200 (5.81).
+- **Roteiro não depende de sobra de outro cenário** e abre a própria conta pela busca ou pela loja: A pagar para em 200 linhas (5.81).
 - **Sobra de cenário no banco local dá vermelho falso:** empresa ativa ("Escolha a empresa"), despesa fixa sem loja (500 na
   projeção) e conta sem loja (tesouraria). Arquive, encerre e cancele, nessa ordem, antes do roteiro.
 - **Contas da Da Mata:** financeiro zerado em 19/11 e estoque em 03/12, autorizados. Conta PIX: só a `CAIXA DAMATTA -
