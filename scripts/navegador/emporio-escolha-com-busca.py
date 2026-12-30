@@ -96,8 +96,8 @@ def na_compra():
     confere("a lista do produto abre", _abrir_busca(BOTAO) == "ABERTO")
     clicou = tocar(botao_por_texto("Registrar compra"))
     confere("com a lista aberta, o clique no botão de enviar vale: a recusa aparece", clicou and bool(_logo(lambda: RECUSA in recusa_dos_itens(), 5)), recusa_dos_itens())
-    # O campo recusado é o quadro dos Itens (id compra-items), não o botão do produto.
-    confere("salvar sem produto: o foco cai no quadro dos Itens, que tem o botão do produto", bool(_logo(lambda: js("(() => { const a = document.activeElement; return !!a && a.id === 'compra-items' && a.contains(" + BOTAO + "); })()"), 3)), js("document.activeElement.id || document.activeElement.tagName"))
+    # Q658: o campo recusado é `items`, e o foco vai ao botão do produto do primeiro item sem produto.
+    confere("salvar sem produto: o foco vai ao botão do produto do item (Q658)", bool(_logo(lambda: js("(() => { const a = document.activeElement; return !!a && a === " + BOTAO + "; })()"), 3)), js("document.activeElement.id || document.activeElement.tagName"))
 
     _abrir_busca(BOTAO)
     clicou = tocar(botao_por_texto("Adicionar item"))
