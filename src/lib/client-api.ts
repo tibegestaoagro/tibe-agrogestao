@@ -18,10 +18,14 @@ async function request<T>(
   });
   const json = await res.json().catch(() => null);
   if (!res.ok) {
+    // Q665: o 429 que vem sem o corpo do Tibé (borda, proxy) é o limite de envios.
+    const limiteSemCorpo = res.status === 429 && !json?.error?.code;
     return {
       ok: false,
-      code: json?.error?.code ?? "ERROR",
-      message: json?.error?.message ?? "Erro inesperado",
+      code: limiteSemCorpo ? "RATE_LIMITED" : (json?.error?.code ?? "ERROR"),
+      message: limiteSemCorpo
+        ? "Muitos envios em pouco tempo. Espere alguns minutos e tente de novo."
+        : (json?.error?.message ?? "Erro inesperado"),
       // Conferido em vez de repassado: resposta de erro pode vir de qualquer
       // borda (proxy, CDN, rota antiga), e um `field` que nao seja string
       // viraria chave de objeto estranha no painel.

@@ -61,7 +61,7 @@ const CAMINHO_DAS_LOJAS = "/emporio/estabelecimentos";
 const ETIQUETAS: Record<SituacaoDoArquivo, { texto: string; classe: string }> = {
   importada: { texto: "Importada", classe: "bg-sucesso-suave text-sucesso-tinta" },
   repetida: { texto: "Já estava no Tibé", classe: "bg-info-suave text-info-tinta" },
-  nao_oficial: { texto: "Assinatura não oficial", classe: "bg-atencao-suave text-atencao-tinta" },
+  nao_oficial: { texto: "Assinatura não oficial", classe: "bg-atencao-suave text-atencao-tinta ring-1 ring-inset ring-atencao-tinta" },
   nao_conferida: { texto: SELO_NAO_CONFERIDA, classe: "bg-atencao-suave text-atencao-tinta" },
   recusada: { texto: "Recusada", classe: "bg-perigo-suave text-perigo-tinta" },
   nao_enviada: { texto: "Não enviada", classe: "bg-superficie-afundada text-texto-secundario" },
@@ -128,6 +128,8 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
   }
   /** O anúncio de fim de envio, só para leitor de tela. */
   const [fim, setFim] = useState("");
+  /** C06: quantos arquivos ficaram por aceitar quando a pessoa parou o aceite; null se não parou. */
+  const [parado, setParado] = useState<number | null>(null);
 
   const ocupado = fase !== "ocioso";
 
@@ -173,6 +175,7 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
     trocarLinhas([]);
     setAndamento("");
     setFim("");
+    setParado(null);
     if (!arquivo.name.toLowerCase().endsWith(".xml")) {
       err.setGlobal(null);
       err.reprovar({ file: "Envie um arquivo .xml." });
@@ -202,7 +205,11 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
     setLoading(false);
     if (!res.ok) {
       // O servidor recusa o nome sem .xml em `file_name`; na tela o arquivo é um campo só.
-      err.doServidor({ ...res, field: res.field === "file_name" ? "file" : res.field });
+      err.doServidor({
+        ...res,
+        field: res.field === "file_name" ? "file" : res.field,
+        message: res.code === "UNAUTHORIZED" ? "Sua sessão expirou. Entre de novo e envie o arquivo." : res.message,
+      });
       if (res.code === "NFE_REPETIDA" && typeof res.details?.id === "string") setRepetidaId(res.details.id);
       // O bloco do aceite fica montado até a resposta: some só quando a nova recusa não oferece o aceite.
       setPodeAceitar(res.code === "NFE_ASSINATURA_NAO_OFICIAL" && res.details?.pode_aceitar === true);
@@ -304,8 +311,12 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
     // O campo volta a vazio: o resultado fica na lista, e escolher de novo começa outro lote.
     setArquivos([]);
     setChaveDoCampo((c) => c + 1);
-    // Tudo recusado na tela: não há o que enviar, só a lista.
-    if (indices.length === 0) return;
+    setParado(null);
+    // Tudo recusado na tela: não há o que enviar, só a lista e o anúncio do fim (C07).
+    if (indices.length === 0) {
+      setFim(`Importação terminada: ${resumoDoLote(linhasRef.current)}`);
+      return;
+    }
     pararRef.current = false;
     codigosRef.current = [];
     interrupcaoRef.current = null;
@@ -332,6 +343,7 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
     interrupcaoRef.current = null;
     err.setGlobal(null);
     setFim("");
+    setParado(null);
     setFase("aceitando");
     setAndamento(`Aceitando 1 de ${indices.length}`);
     await enviarEmSequencia(
@@ -343,6 +355,11 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
       },
       () => pararRef.current,
     );
+    // C06: a interrupção (sessão ou rede) já tem o aviso dela no rodapé.
+    if (pararRef.current && !interrupcaoRef.current) {
+      const restam = (modo === "nao_oficial" ? aceitaveis : aceitaveisSemAssinatura)(linhasRef.current).length;
+      if (restam > 0) setParado(restam);
+    }
     terminarLote("Aceite terminado");
   }
 
@@ -382,6 +399,7 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
           trocarLinhas([]);
           setAndamento("");
           setFim("");
+          setParado(null);
         }
       }}
       onSubmit={submit}
@@ -413,6 +431,7 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
               trocarLinhas([]);
               setAndamento("");
               setFim("");
+              setParado(null);
               setRepetidaId(null);
               setPodeAceitar(false);
               setPodeAceitarSemAssinatura(false);
@@ -491,6 +510,11 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
             </Button>
           )}
           {!ocupado && linhas.length > 0 && <p className="text-sm text-texto-secundario">{resumoDoLote(linhas)}</p>}
+          {!ocupado && parado !== null && (
+            <p className="text-sm font-medium text-texto">
+              {parado === 1 ? "Aceite parado. Falta 1 arquivo para aceitar." : `Aceite parado. Faltam ${parado} arquivos para aceitar.`}
+            </p>
+          )}
           {!ocupado && quaisAceitar.length > 0 && (
             <div className="space-y-2 rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">
               <p>

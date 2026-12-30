@@ -164,7 +164,7 @@ export default async function NotasRecebidasPage({ searchParams }: { searchParam
                       </Badge>
                     )}
                     {n.origin === "xml_assinado" && !n.signature_official && (
-                      <Badge variant="amber" className="mt-1 block w-fit">
+                      <Badge variant="amber" className="mt-1 block w-fit ring-1 ring-inset ring-atencao-tinta">
                         {SELO_ASSINATURA_NAO_OFICIAL}
                       </Badge>
                     )}

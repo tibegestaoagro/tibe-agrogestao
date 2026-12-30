@@ -183,7 +183,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
             <Badge variant={s.variante}>{rotuloDaSituacao(n.status, n.launched_as)}</Badge>
             {n.origin === "xml_sem_assinatura" && <Badge variant="amber">{SELO_NAO_CONFERIDA}</Badge>}
             {n.origin === "digitada" && <Badge variant="amber">{SELO_DIGITADA}</Badge>}
-            {n.origin === "xml_assinado" && !n.signature_official && <Badge variant="amber">{SELO_ASSINATURA_NAO_OFICIAL}</Badge>}
+            {n.origin === "xml_assinado" && !n.signature_official && <Badge variant="amber" className="ring-1 ring-inset ring-atencao-tinta">{SELO_ASSINATURA_NAO_OFICIAL}</Badge>}
             {n.status === "pendente" && painel && painel.lojas.length > 0 && (
               <LancarNotaForm
                 nota={n}
