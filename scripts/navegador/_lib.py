@@ -343,8 +343,11 @@ def escolher_produto(item, nome):
 
 
 def enviar_painel():
-    """Clica no botao de enviar do painel aberto."""
-    js("(() => { const d = document.querySelector('[role=dialog]'); const b = d && d.querySelector('button[type=submit]'); if (b) b.click(); })()")
+    """Clica no botao de enviar do painel aberto, depois de ele liberar: ha painel que so libera quando a previa chega
+    do servidor, e clique em botao travado some sem aviso."""
+    botao = "document.querySelector('[role=dialog] button[type=submit]')"
+    esperar(lambda: js("(() => { const b = " + botao + "; return !b || !b.disabled; })()"), 20)
+    js("(() => { const b = " + botao + "; if (b) b.click(); })()")
 
 
 def painel_aberto():
