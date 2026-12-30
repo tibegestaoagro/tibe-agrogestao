@@ -766,11 +766,12 @@ figura("produto-preco-por-loja", "gestor", lambda: "/emporio/produtos/" + id_do_
 ], rolar="M.H('Preço por loja')", limite=6, antes=custo_preenchido, hd=400, hc=500)
 
 def estado_compra_nova():
-    clicar("Nova compra")
+    clicar("Compra sem nota")
     time.sleep(1.5)
     escolher("Loja", "Loja Centro")
     confere("compra-nova: fornecedor da demonstracao escolhido", escolher_fornecedor("Nutrisul Rações e Suplementos", "Nutrisul") is True)
-    escolher_aria("Produto do item 1", "Milho em Grão")
+    # O produto e EscolhaComBusca: fora das 50 primeiras linhas a opcao so aparece digitando o nome.
+    confere("compra-nova: produto escolhido", _escolher_na_busca("document.querySelector('[role=dialog] [aria-label=\"Produto do item 1\"]')", "Milho em Grão") is True)
     time.sleep(0.8)
     preencher_aria("Quantidade do item 1", "20")
     preencher_aria("Valor total do item 1", "1.200,00")
