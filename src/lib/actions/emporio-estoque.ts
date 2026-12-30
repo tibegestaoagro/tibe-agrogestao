@@ -595,11 +595,12 @@ export async function saldoDoProdutoAction(
 export async function estoqueConsolidadoAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { segment_id?: string } = {},
+  opts: { segment_id?: string; so_lojas_do_ator?: boolean } = {},
 ): Promise<ActionResult<ConsolidatedLine[]>> {
   const foraDoCaixa = await recusarCaixa(db, ator, "ver o estoque");
   if (foraDoCaixa) return foraDoCaixa;
-  const lojas = await lojasVisiveis(db, ator, false, true);
+  // Com valor na tela soma só as lojas da pessoa, como Estatísticas: o Gestor vê estoque alheio (Q128), não resultado.
+  const lojas = await lojasVisiveis(db, ator, false, !opts.so_lojas_do_ator);
   const linhas = await montarLinhasDeEstoque(delegates(db), lojas, { segment_id: opts.segment_id });
   return ok(consolidar(linhas));
 }

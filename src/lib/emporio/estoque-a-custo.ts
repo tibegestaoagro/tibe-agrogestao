@@ -55,9 +55,18 @@ export function resumirValorEmEstoque(
 export function frasesDoQueFicaFora(r: ResumoDoValorEmEstoque): string[] {
   const linhas = (n: number) => `${n} ${n === 1 ? "linha" : "linhas"}`;
   const frases: string[] = [];
-  if (r.no_cost > 0) frases.push(`${linhas(r.no_cost)} com saldo e sem custo: o valor fica fora do total.`);
+  if (r.no_cost > 0) frases.push(`${linhas(r.no_cost)} com saldo e sem custo médio: o valor fica fora do total.`);
   if (r.negative > 0) frases.push(`${linhas(r.negative)} com saldo negativo: o valor fica fora do total.`);
   return frases;
+}
+
+/** A linha de "todas as lojas" diz qual parte ficou fora do valor dela; nulo quando nada ficou. */
+export function notaDoValor(l: { no_cost_stores: number; negative_stores: number }): string | null {
+  const lojas = (n: number) => `${n} ${n === 1 ? "loja" : "lojas"}`;
+  const partes: string[] = [];
+  if (l.negative_stores > 0) partes.push(`${lojas(l.negative_stores)} com saldo negativo`);
+  if (l.no_cost_stores > 0) partes.push(`${lojas(l.no_cost_stores)} sem custo médio`);
+  return partes.length > 0 ? `Fora do valor: ${partes.join(" e ")}` : null;
 }
 
 export type IndicesSobreEstoque = {

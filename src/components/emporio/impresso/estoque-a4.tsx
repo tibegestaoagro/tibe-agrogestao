@@ -1,5 +1,5 @@
 import type { ConsolidatedLine } from "@/lib/actions/emporio-estoque";
-import { frasesDoQueFicaFora, resumirValorEmEstoque } from "@/lib/emporio/estoque-a-custo";
+import { frasesDoQueFicaFora, notaDoValor, resumirValorEmEstoque } from "@/lib/emporio/estoque-a-custo";
 import { reaisBr } from "@/lib/numero-br";
 import { UNIDADE_BASE_SUFIXO, numeroBr } from "@/app/(dashboard)/emporio/_components/formato";
 import { ESTILO } from "./relatorio-financeiro-a4";
@@ -22,6 +22,7 @@ export function EstoqueA4({
   segmento,
   vazio,
   loja,
+  variasLojas,
   emitidoEm,
 }: {
   linhas: LinhaDaFolha[];
@@ -30,6 +31,8 @@ export function EstoqueA4({
   vazio: string;
   /** O nome da loja, ou "Todas as minhas lojas". */
   loja: string;
+  /** Folha de todas as lojas: a linha diz qual parte ficou fora do valor. */
+  variasLojas: boolean;
   /** Data de emissão, "AAAA-MM-DD". */
   emitidoEm: string;
 }) {
@@ -69,7 +72,10 @@ export function EstoqueA4({
                     <td>{l.product_name}</td>
                     <td className="num">{`${numeroBr(l.total_qty)} ${sufixo}`}</td>
                     <td className="num">{l.average_cost === null ? "-" : `${reaisBr(l.average_cost)} por ${sufixo}`}</td>
-                    <td className="num">{l.stock_value === null ? "-" : reaisBr(l.stock_value)}</td>
+                    <td className="num">
+                      {l.stock_value === null ? "-" : reaisBr(l.stock_value)}
+                      {variasLojas && notaDoValor(l) && <div>{notaDoValor(l)}</div>}
+                    </td>
                   </tr>
                 );
               })}

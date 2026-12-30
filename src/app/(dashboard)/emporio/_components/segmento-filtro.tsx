@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import type { SegmentoDoProduto } from "@/lib/emporio/segmentos-do-produto";
@@ -21,6 +22,7 @@ export function SegmentoFiltro({ segmentos, segmento }: { segmentos: SegmentoDoP
   const router = useRouter();
   const caminho = usePathname();
   const atual = useSearchParams();
+  const raiz = useRef<HTMLDivElement>(null);
   const arquivado = segmentos.find((s) => s.archived && s.id === segmento);
   const opcoes = [
     { id: "sem", rotulo: "Sem segmento" },
@@ -29,6 +31,15 @@ export function SegmentoFiltro({ segmentos, segmento }: { segmentos: SegmentoDoP
 
   function ir(novo: string) {
     const p = new URLSearchParams(atual.toString());
+    // Os outros filtros do formulário em volta valem como estão na tela, mesmo sem "Buscar".
+    const formulario = raiz.current?.closest("form");
+    if (formulario) {
+      for (const [nome, valor] of new FormData(formulario)) {
+        if (nome === "segmento" || typeof valor !== "string") continue;
+        if (valor.trim()) p.set(nome, valor.trim());
+        else p.delete(nome);
+      }
+    }
     if (novo) p.set("segmento", novo);
     else p.delete("segmento");
     p.delete("pagina");
@@ -37,7 +48,7 @@ export function SegmentoFiltro({ segmentos, segmento }: { segmentos: SegmentoDoP
   }
 
   return (
-    <div className="sm:max-w-sm">
+    <div ref={raiz} className="sm:max-w-sm">
       <EscolhaComBusca
         id="filtro-segmento"
         botaoProps={{ "aria-label": "Filtrar por segmento" }}

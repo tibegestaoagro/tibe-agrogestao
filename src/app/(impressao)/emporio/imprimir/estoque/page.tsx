@@ -39,7 +39,7 @@ export default async function ImprimirEstoquePage({
 
   const res = lojaAtual
     ? await saldoDaLojaAction(db, user, lojaAtual.id, opts)
-    : await estoqueConsolidadoAction(db, user, opts);
+    : await estoqueConsolidadoAction(db, user, { ...opts, so_lojas_do_ator: true });
   if (!res.ok) notFound();
 
   const escolhido = segmentos.find((s) => s.id === filtro);
@@ -61,6 +61,7 @@ export default async function ImprimirEstoquePage({
         segmento={linhaDoSegmento}
         vazio={filtro ? fraseDoVazioDoSegmento(filtro) : "Sem estoque lançado."}
         loja={lojaAtual ? lojaAtual.name : "Todas as minhas lojas"}
+        variasLojas={!lojaAtual}
         emitidoEm={hojeEmBrasilia()}
       />
     </main>

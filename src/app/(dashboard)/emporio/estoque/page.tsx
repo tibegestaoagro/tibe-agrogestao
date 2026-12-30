@@ -11,7 +11,7 @@ import {
 } from "@/lib/actions/emporio-estoque";
 import { listarSegmentosAction } from "@/lib/actions/emporio-segmentos";
 import { segmentoDaUrl, fraseDoVazioDoSegmento } from "@/lib/emporio/segmentos-do-produto";
-import { resumirValorEmEstoque, frasesDoQueFicaFora } from "@/lib/emporio/estoque-a-custo";
+import { resumirValorEmEstoque, frasesDoQueFicaFora, notaDoValor } from "@/lib/emporio/estoque-a-custo";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { delegates } from "@/lib/prisma-delegates";
 import { lerEscopoDoCusto } from "@/lib/emporio/custos-da-loja";
@@ -85,7 +85,9 @@ export default async function EstoquePage({
   // Cada aba carrega só o que mostra.
   const [saldoRes, consolidadoRes, reporRes] = await Promise.all([
     aba === "tudo" && lojaAtual ? saldoDaLojaAction(db, user, lojaAtual.id, opts) : Promise.resolve(null),
-    aba === "tudo" && consolidado ? estoqueConsolidadoAction(db, user, opts) : Promise.resolve(null),
+    aba === "tudo" && consolidado
+      ? estoqueConsolidadoAction(db, user, { ...opts, so_lojas_do_ator: mostraValor })
+      : Promise.resolve(null),
     aba === "repor" ? precisaReporAction(db, user, lojaAtual ? { establishment_id: lojaAtual.id } : {}) : Promise.resolve(null),
   ]);
   const fatiaLinhas = fatiarPagina(saldoRes?.ok ? saldoRes.data : [], pagina, porPagina);
@@ -236,7 +238,9 @@ export default async function EstoquePage({
 
           {aba === "tudo" && (consolidado ? (
             <section className="space-y-3">
-              <h2 className="text-lg font-semibold text-texto">Todas as lojas</h2>
+              <h2 className="text-lg font-semibold text-texto">
+                {mostraValor ? "Todas as minhas lojas" : "Todas as lojas"}
+              </h2>
               {fatiaConsolidadas.total === 0 ? (
                 filtro ? (
                   <EmptyState titulo={vazioDoFiltro} />
@@ -276,7 +280,7 @@ export default async function EstoquePage({
                             {c.average_cost == null ? "-" : `${reaisBr(c.average_cost)} por ${sufixo}`}
                             {c.estimated && <EstimadoSelo />}
                           </TableCell>
-                          {mostraValor && <CelulaDoValor valor={c.stock_value} />}
+                          {mostraValor && <CelulaDoValor valor={c.stock_value} nota={notaDoValor(c)} />}
                         </TableRow>
                       );
                     })}
@@ -368,8 +372,13 @@ export default async function EstoquePage({
   );
 }
 
-function CelulaDoValor({ valor }: { valor: number | null }) {
-  return <TableCell className="whitespace-nowrap">{valor == null ? "-" : reaisBr(valor)}</TableCell>;
+function CelulaDoValor({ valor, nota }: { valor: number | null; nota?: string | null }) {
+  return (
+    <TableCell className="whitespace-nowrap">
+      {valor == null ? "-" : reaisBr(valor)}
+      {nota && <span className="block text-xs text-texto-secundario">{nota}</span>}
+    </TableCell>
+  );
 }
 
 function PeDoValor({

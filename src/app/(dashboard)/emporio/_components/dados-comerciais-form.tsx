@@ -81,7 +81,7 @@ export function DadosComerciaisForm({
   const [fabricante, setFabricante] = useState(produto.manufacturer ?? "");
   const [codigo, setCodigo] = useState(produto.internal_code ?? "");
   const [especies, setEspecies] = useState<string[]>(produto.species);
-  // D10: o arquivado não vai no envio; o servidor mantém a ligação dele.
+  // O arquivado que o produto tem vai junto no envio (D10): outra pessoa pode reativá-lo com a ficha aberta.
   const segmentosDoProduto = produto.segments.filter((s) => !s.archived).map((s) => s.id);
   const arquivados = produto.segments.filter((s) => s.archived);
   const [marcados, setMarcados] = useState<string[]>(segmentosDoProduto);
@@ -135,7 +135,7 @@ export function DadosComerciaisForm({
       manufacturer: fabricante.trim() || null,
       internal_code: codigo.trim() || null,
       species: especies,
-      ...(mudouSegmento ? { segment_ids: escolhidos } : {}),
+      ...(mudouSegmento ? { segment_ids: [...escolhidos, ...arquivados.map((s) => s.id)] } : {}),
       reference_cost: c as number | null,
       track_sealed: deTri(lacrado),
       track_lot: lote,
