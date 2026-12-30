@@ -116,11 +116,11 @@ export type ConsolidatedLine = {
   /** Média dos custos médios das lojas, ponderada pelo saldo de cada uma. */
   average_cost: number | null;
   estimated: boolean;
-  /** D14: saldo vezes custo médio, em reais; nulo no saldo negativo e no sem custo. */
+  /** D14: soma das lojas com valor, em reais, e não `total_qty` vezes `average_cost`; nulo quando nenhuma loja com saldo tem valor. */
   stock_value: number | null;
-  /** Linhas de loja com saldo e sem custo, fora do valor. */
+  /** Quantas lojas têm saldo e não têm custo: ficam fora do valor. */
   no_cost_stores: number;
-  /** Linhas de loja com saldo negativo, fora do valor. */
+  /** Quantas lojas têm saldo negativo: ficam fora do valor. */
   negative_stores: number;
 };
 
