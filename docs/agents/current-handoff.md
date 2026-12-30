@@ -23,19 +23,17 @@ outra. Leia depois do `CLAUDE.md`.
 
 ## Estado atual
 
-Atualizado em 2026-12-30. Tudo o que foi pedido até 28/12, os planos 1 e 2 de 29/12 e o produto por loja estão em produção. O detalhe de cada entrega (commits, juiz,
+Atualizado em 2026-12-30. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: segmento do produto pronto na branch, esperando autorização para publicar
+### Agora: segmento do produto em produção; nenhuma entrega em execução
 
-`main` em `c40a3537` mais o handoff de 29/12. Nenhum produto tem lista de lojas ainda: quem separa é a Laiza, pela tela Produtos.
+`main` em `c3c05bd9` mais este handoff. O segmento foi publicado em 30/12 (detalhe no histórico). Em produção não há segmento cadastrado nem
+produto com lista de lojas: quem cadastra e separa é a Laiza, pela tela Produtos.
 
-- **Pronto, NÃO publicado:** segmento do produto (Q632 a Q637, spec de 29/12, seção 10; dívida 5.80), branch
-  `emporio-segmento-do-produto`. Juiz 8/10, "pode ir para a produção"; suíte 290/290 em `889020ac`; matrizes Fiscal e Administrativo com 0
-  divergências; os 104 roteiros e o `emporio-segmentos` (188 conferências) verdes, 5 deles depois de corrigidos (dívida 5.81).
-- **Para publicar, nesta ordem e com autorização na conversa:** ensaio da migração `20261230120000_emporio_segmento_do_produto` em
-  produção com ROLLBACK, a migração no Neon (URL Direct), e só então merge e push na `main`. A migração só acrescenta.
-- **Num rollback do produto por loja:** o código antigo funciona com a tabela `EmporioProductStore`, e ela não deve ser apagada.
+- **Próximo passo, a escolher com o usuário:** juntar as despesas por venda numa linha em A pagar (5.81, antes de o uso diário chegar às 200
+  contas), os ajustes da reunião de 29/12 ou a avaliação de compra de máquina. Cada um pede desenho e plano aprovados.
+- **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
   defeito). Falta testar e publicar; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
 - **Do usuário ou da Laiza:** trocar a função das pessoas para Administrativo na Equipe (antes de um rollback, desfazer), e decidir
@@ -68,6 +66,7 @@ fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
 
 | data | entrega | desenho (`docs/superpowers/specs/`) | dívida |
 |---|---|---|---|
+| 30/12 | Segmento do produto (Q632 a Q637, `c3c05bd9`) | `2026-12-29-emporio-ajustes-29-12-design.md`, seção 10 | 5.80 |
 | 29/12 | Produto por loja (Q638 a Q648, `c40a3537`) | `2026-12-29-emporio-produto-por-loja-design.md` | 5.79 |
 | 29/12 | Função Administrativo (Q624 a Q631, `ffdb256b`); busca, Fiado, cheques e troca (Q615 a Q623, `55091238`) | `2026-12-29-emporio-ajustes-29-12-design.md` | 5.77, 5.78 |
 | 28/12 | Cartão conferido sai do "Vence hoje" (`f1b777bd`); vendedor na edição da venda (`2ea15a5e`) | | 5.75 |
