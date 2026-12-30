@@ -10,6 +10,7 @@
 #   5. Desconto de 5% na linha: passa sem PIN
 #   6. Desconto de 15%: "Pedir autorizacao do gestor"; PIN errado recusa embaixo do PIN; PIN certo mostra
 #      "Desconto autorizado por Dp Gestor ate 15%"; a venda sai e a tela mostra quem autorizou
+#   6b. A leitura dos gestores responde 500: o painel diz o que houve, e "Tentar de novo" traz a lista (Q658)
 #   7. Desconto no total (R$ 10,00): passa e o papel A4 mostra "Desconto no total"
 #   8. O papel A4 da venda do item 3 mostra "Brinde"
 #
@@ -217,6 +218,24 @@ ir("/emporio/vendas/" + VENDA_PIN)
 pagina = texto_do_main()
 print("   venda: " + pagina.replace("\n", " | ")[:700])
 confere("a tela da venda mostra: Desconto autorizado por Dp Gestor", ("Desconto autorizado por " + GESTOR) in pagina, pagina[:700])
+
+# --- 6b. A leitura dos gestores falha e volta ---------------------------------------------------------------------------
+passo("6b. A leitura dos gestores falha e volta (Q658)")
+FALHA_DE_LEITURA = "Não foi possível ler os gestores desta loja."
+abrir_balcao()
+adicionar("Dp Aru", ARUANA, 1, "1")
+confere("digita 15 em Desconto (%)", preencher_aria("Desconto do item 1 (%)", "15") != "SEM CAMPO")
+confere("aparece o botao Pedir autorizacao do gestor", bool(esperar(lambda: tem("Pedir autorização do gestor"), 10)), texto_principal(600))
+# So os enderecos com /authorizers respondem 500, com o envelope de erro da API; o resto segue ao servidor.
+js("(() => { window.__fetch = window.fetch; window.__falsas = 0; window.fetch = (u, o) => { if (String(u).includes('/authorizers')) { window.__falsas += 1; return Promise.resolve(new Response(JSON.stringify({ error: { code: 'ERROR', message: 'falha de teste' } }), { status: 500, headers: { 'Content-Type': 'application/json' } })); } return window.__fetch(u, o); }; return true; })()")
+confere("abre o painel da autorizacao", clicar("Pedir autorização do gestor") and bool(esperar(painel_aberto, 10)), texto_principal(300))
+confere_quando("o painel diz Nao foi possivel ler os gestores desta loja", lambda: FALHA_DE_LEITURA in texto_do_painel(), 20, detalhe=lambda: texto_do_painel()[:400])
+confere("a leitura falsa foi mesmo chamada", (js("window.__falsas") or 0) >= 1, js("window.__falsas"))
+confere("o campo nao fica em Carregando", painel_aberto() and "Carregando" not in texto_do_painel(), texto_do_painel()[:400])
+js("(() => { window.fetch = window.__fetch; return true; })()")
+confere("clica em Tentar de novo", clicar("Tentar de novo"), texto_do_painel()[:400])
+COMBO = "((document.querySelector('[role=dialog] button[role=combobox]') || { innerText: '' }).innerText)"
+confere_quando("a lista de gestores chega sem fechar o painel", lambda: painel_aberto() and GESTOR in (js(COMBO) or "") and FALHA_DE_LEITURA not in texto_do_painel(), 30, detalhe=lambda: texto_do_painel()[:400])
 
 # --- 7. Desconto no total -----------------------------------------------------------------------------------------------
 passo("7. Desconto no total (R$ 10,00): passa e o papel mostra Desconto no total")
