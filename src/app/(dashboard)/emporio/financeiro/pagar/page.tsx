@@ -24,7 +24,7 @@ import { NA_CARTEIRA } from "@/lib/emporio/cheque";
 import { dataBr, hojeEmBrasilia } from "@/lib/emporio/datas";
 import { hojeEmBrasilia as hojeDeBrasilia } from "@/lib/emporio/cartao";
 import { periodoDaUrl } from "@/lib/emporio/periodo";
-import { abaDoPagar } from "@/lib/emporio/dinheiro-telas";
+import { abaDoPagar, contasDasPrimeirasLinhas } from "@/lib/emporio/dinheiro-telas";
 import { mesAtualEmBrasilia, textoDoMes } from "@/lib/emporio/mes";
 import { normalizar } from "@/lib/emporio/vendeu-pagou";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -222,10 +222,10 @@ export default async function FinanceiroPagarPage({
   const periodoDosCartoes = arquivadas ? null : periodoDasContas({ de: deDaUrl, ate: ateDaUrl });
   const periodoDaLista = aba === "contas" ? periodoDosCartoes : null;
   const filtroDaLista = { establishment_id: loja || undefined, lojas: lojasDaEmpresa, cost_center_id: centroDaUrl || undefined };
-  // Com busca ou recorte, a leitura vai ao teto: cortar antes de filtrar esconderia contas que o cartão somou.
+  // Q649: sem busca, o corte conta linhas, então as pendentes são lidas até o teto. Arquivadas e outras abas leem 200.
   const buscando = aba === "contas" && !arquivadas && quem !== "";
-  const recortando = aba === "contas" && !!ver;
-  const limite = buscando || recortando ? TETO_DE_CONTAS_A_PAGAR : LIMITE_PADRAO_DE_CONTAS_A_PAGAR;
+  const lendoPendentes = aba === "contas" && !arquivadas;
+  const limite = lendoPendentes ? TETO_DE_CONTAS_A_PAGAR : LIMITE_PADRAO_DE_CONTAS_A_PAGAR;
   const [contasRes, caixaRes, resumoRes, arvoreRes, semVencimentoRes] = await Promise.all([
     listarContasAPagarAction(db, user, {
       status: arquivadas ? "archived" : "pending",
@@ -265,7 +265,8 @@ export default async function FinanceiroPagarPage({
   const hojeIso = hojeEmBrasilia();
   const todasAsContas = contasRes.ok ? contasRes.data : [];
   const doRecorte = ver && ver !== "pago" ? todasAsContas.filter((c) => noRecorte(ver, hojeIso, c.due_date)) : todasAsContas;
-  const contas = buscando ? doFornecedorOuPessoa(doRecorte, quem) : doRecorte.slice(0, LIMITE_PADRAO_DE_CONTAS_A_PAGAR);
+  const corte = buscando ? null : contasDasPrimeirasLinhas(doRecorte, LIMITE_PADRAO_DE_CONTAS_A_PAGAR);
+  const contas = corte ? corte.contas : doFornecedorOuPessoa(doRecorte, quem);
   // Q599: o Editar só da avulsa pura, e só para quem muda algum campo. O servidor confere de novo.
   const financeiro = pode(papel, "dinheiro");
   const edicao = Object.fromEntries(
@@ -494,8 +495,9 @@ export default async function FinanceiroPagarPage({
           edicao={edicao}
           folha={hrefDaFolha}
           porLoja={loja === ""}
-          cortada={todasAsContas.length >= limite || (!buscando && doRecorte.length > contas.length)}
-          limite={buscando ? limite : LIMITE_PADRAO_DE_CONTAS_A_PAGAR}
+          cortada={todasAsContas.length >= limite || !!corte?.cortada}
+          limite={corte?.cortada ? LIMITE_PADRAO_DE_CONTAS_A_PAGAR : limite}
+          unidadeDoCorte={corte?.cortada ? "linhas" : "contas"}
           origens={origens}
           hoje={hojeIso}
           caixas={caixasDaLoja}

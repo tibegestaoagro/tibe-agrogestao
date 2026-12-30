@@ -58,6 +58,7 @@ export function ContasAPagar({
   porLoja = false,
   cortada = false,
   limite = LIMITE_PADRAO_DE_CONTAS_A_PAGAR,
+  unidadeDoCorte = "contas",
   edicao = {},
   podePagar = true,
   podeCorrigir = true,
@@ -73,9 +74,10 @@ export function ContasAPagar({
   porLoja?: boolean;
   /** Q599: por `entry_id` das avulsas puras, o que a pessoa muda; sem a chave, não há Editar. */
   edicao?: Record<string, PodeMudar>;
-  /** A action devolveu o `limite` de contas pedido: pode haver mais, e o total geral não é o devido. */
+  /** Corte por linha (Q649) ou no teto da leitura: pode haver mais, e o total geral não é o devido. */
   cortada?: boolean;
   limite?: number;
+  unidadeDoCorte?: "linhas" | "contas";
   /** Informar a transportadora do frete é da ação `conta` (Dono e Gerente geral): o servidor confere de novo. */
   podeTransportadora?: boolean;
   /** Os cheques completos da carteira, para o repasse ao fornecedor. */
@@ -361,7 +363,7 @@ export function ContasAPagar({
       </Table>
       {cortada && (
         <p role="status" className="mt-3 text-sm text-atencao-tinta" data-lista-cortada>
-          Atenção: a lista foi cortada no limite de {limite} contas e pode haver mais, então o total não é o devido. Filtre por loja ou por subcentro para ver o resto.
+          Atenção: a lista foi cortada no limite de {limite} {unidadeDoCorte} e pode haver mais, então o total não é o devido. Filtre por loja ou por subcentro para ver o resto.
         </p>
       )}
     </div>

@@ -40,6 +40,7 @@ import { listarArvoreAction } from "@/lib/actions/emporio-centros-de-custo";
 import { lerEmpresaDaUrl, lojasDaEmpresaDaUrl } from "@/app/(dashboard)/emporio/_components/empresa-da-url";
 import { noRecorte, verDoPagar, verDoReceber } from "@/app/(dashboard)/emporio/_components/recorte";
 import { periodoDaUrl } from "@/lib/emporio/periodo";
+import { contasDasPrimeirasLinhas } from "@/lib/emporio/dinheiro-telas";
 import { montarLinhasDeTitulos, ordenarTitulos } from "@/lib/emporio/titulos-a-receber";
 import {
   LIMITE_PADRAO_DE_CONTAS_A_PAGAR,
@@ -183,7 +184,7 @@ export default async function ImprimirRelatorioPage({
         const ver = verDoPagar(q.ver);
         const periodoDaLista = periodoDasContas(q);
         const quem = (q.quem ?? "").trim();
-        const limite = quem || ver || q.ids !== undefined ? TETO_DE_CONTAS_A_PAGAR : LIMITE_PADRAO_DE_CONTAS_A_PAGAR;
+        const limite = TETO_DE_CONTAS_A_PAGAR;
         const res = await listarContasAPagarAction(db, user, {
           limit: limite,
           status: "pending",
@@ -194,7 +195,9 @@ export default async function ImprimirRelatorioPage({
         });
         if (!res.ok) notFound();
         const daTela = ver && ver !== "pago" ? res.data.filter((c) => noRecorte(ver, hoje, c.due_date)) : res.data;
-        const contas = soAsMarcadas(doFornecedorOuPessoa(daTela, quem), q.ids);
+        // Q650: sem busca, sem cartão e sem marcadas, a folha sai com as contas das mesmas linhas da tela.
+        const corte = !quem && !ver && q.ids === undefined ? contasDasPrimeirasLinhas(daTela, LIMITE_PADRAO_DE_CONTAS_A_PAGAR) : null;
+        const contas = corte ? corte.contas : soAsMarcadas(doFornecedorOuPessoa(daTela, quem), q.ids);
         partes.push(`Em aberto em ${dmy(hoje)}`);
         if (periodoDaLista) partes.push(`Vencimento de ${dmy(periodoDaLista.de)} a ${dmy(periodoDaLista.ate)}`);
         if (quem) partes.push(`Fornecedor ou pessoa: ${quem}`);
@@ -206,9 +209,9 @@ export default async function ImprimirRelatorioPage({
             agrupar: !lojaId,
             rotuloDaData: "Vencimento",
             rotuloDoValor: "Saldo",
-            // Com o limite devolvido (200, ou o teto na busca), a tela e a folha podem estar cortadas.
+            // A folha avisa no teto da leitura ou no corte por linha.
             // Na folha só das marcadas nada foi cortado: saiu o que a pessoa escolheu na tela.
-            cortada: q.ids === undefined && res.data.length >= limite,
+            cortada: q.ids === undefined && (res.data.length >= limite || !!corte?.cortada),
           }),
         };
       }

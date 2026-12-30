@@ -173,3 +173,17 @@ export function agruparContas(contas: ContaAPagarView[]): LinhaDoPagar[] {
   }
   return saida;
 }
+
+/** As contas das primeiras `limite` linhas de `agruparContas`, na ordem recebida: o grupo entra inteiro (Q649). */
+export function contasDasPrimeirasLinhas(
+  contas: ContaAPagarView[],
+  limite: number,
+): { contas: ContaAPagarView[]; cortada: boolean } {
+  const linhas = agruparContas(contas);
+  const teto = Math.max(0, limite);
+  if (linhas.length <= teto) return { contas, cortada: false };
+  const ficam = new Set(
+    linhas.slice(0, teto).flatMap((l) => (l.tipo === "conta" ? [l.conta.entry_id] : l.contas.map((c) => c.entry_id))),
+  );
+  return { contas: contas.filter((c) => ficam.has(c.entry_id)), cortada: true };
+}
