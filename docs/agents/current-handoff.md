@@ -26,13 +26,13 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-30. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: A pagar por linha em produção; nenhuma entrega em execução
+### Agora: nota impressa em Compras, com o desenho escrito e esperando a aprovação do usuário
 
-`main` em `57a0c755` mais este handoff, publicada em 30/12 (detalhe no histórico).
+`main` em `24124316` (A pagar por linha em produção). Branch `emporio-nota-impressa-em-compras`: só o desenho, nenhum código.
 
-- **Próximo passo, a escolher com o usuário:** o pedido de 30/12, os ajustes da reunião de 29/12 ou a avaliação de compra de máquina.
-- **Pedido de 30/12 (CFOP na entrada manual):** ela abriu Compras > Nova compra, que não tem campo fiscal. "Lançar nota impressa", em
-  Notas recebidas, já pede chave, natureza e CFOP. Faltam o NCM nessa tela (o servidor aceita), o botão em Compras e outro nome.
+- **Desenho** `specs/2026-12-30-emporio-nota-manual-design.md` (Q653 a Q660). Aprovado, vem o plano (Fable) e a execução (Opus).
+- **O que entra:** "Nova compra" vira "Compra sem nota"; "Lançar nota impressa" na tela Compras; NCM por item. Junto, quatro dívidas:
+  o Gestor imprime o A pagar, quatro consertos de tela, o Manual em dia e o selo cinza com contorno no kit (vale no Tibé inteiro).
 - **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
   defeito). Falta testar e publicar; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
