@@ -427,6 +427,27 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.82 Empório, nota impressa em Compras e quatro dívidas (Q653 a Q660): o que ficou para depois
+
+- **A linha de apoio do painel "Compra sem nota" manda toda nota para "Lançar nota impressa"**, que exige a chave de 44
+  números. Quem tem talão sem chave ou NFS-e abre o painel e volta. O Manual já distingue os dois casos. O texto é o da
+  Q654: mudar pede decisão do usuário, e mexe na `m289`, no roteiro `emporio-compra-sem-nota` e na figura `compra-nova`.
+- **"Cadastre o CNPJ em Configurações > Empresas"** aparece no painel da nota impressa para o Fiscal e o Administrativo, que
+  não abrem essa tela (`nota-digitada-form.tsx`). Já era assim em Notas recebidas; agora aparece também em Compras.
+- **PIN do gestor:** sem nenhum gestor com PIN na loja, "Autorizar o desconto" fica ativo e a recusa "Escolha o gestor" cai
+  num campo que não está na tela. Depois de "Tentar de novo" o foco não vai a lugar definido. A releitura que falha ao
+  reabrir esconde a lista já guardada. No rótulo, `gestores === null && !falhaDeLeitura` é condição morta, e a `m289` exige o literal.
+- **`FormSheet`: na recusa, o `scrollIntoView` rola o painel inteiro uns 18 px e corta o título** (visto em 1300x900, na
+  compra sem produto). Vale para todo formulário do kit; o arquivo não mudou nesta entrega.
+- **Rótulo "Outras despesas (R$)"** quebra em duas linhas no painel da nota impressa, no computador, e desalinha o campo.
+- **Roteiros:** `ir()` de `_lib.py` espera 240 s num "não encontrado" sem `main` (páginas de impressão), e por isso o
+  `emporio-compra-sem-nota` tem um `ir_folha` próprio. No `manual-emporio`, `preparar_b3()` só roda quando o filtro `FIGURAS`
+  é só da B3 (pedir `compra-bipar` junto com outra figura dá 6 falhas), e `transferencia-nova` escolhe o produto sem
+  conferir: a figura pode sair sem produto e com ok.
+- **`m289`: o literal `"ncm:"` é frouxo.** Quem prova o envio do NCM é o roteiro `emporio-notas-digitada`.
+- **Olho humano:** a folha do Gestor em papel ou PDF, celular de verdade (390 px é emulação), foco só por teclado, e o selo
+  com contorno fora do Empório (as variantes `default` e `gray` do `Badge` mudaram no Tibé inteiro).
+
 ### 5.81 Empório, A pagar: a lista sem filtro para nas 200 primeiras linhas
 
 A parte urgente fechou em 30/12 (Q649 a Q651): o corte conta linhas, e as comissões de mesmo nome, loja e vencimento valem uma.
@@ -434,7 +455,6 @@ Continua aberto:
 
 - **Mais de 200 linhas diferentes** são cortadas, com o aviso embaixo da lista. A saída completa é paginar.
 - **Com um cartão escolhido**, a folha imprime o recorte inteiro e a tela mostra 200 linhas.
-- **A frase de corte da folha** cita o número de contas impressas, e não o limite de linhas.
 - **"Imprimir marcadas" leva os ids no endereço**, e por isso para em 500 marcadas, com aviso (Q652). A Vercel recusa endereço
   acima de 14 KB (documentação dela). Para tirar o limite: mandar as marcadas por outro caminho.
 - **Pagar centenas de contas de uma vez** faz umas 23 consultas por conta, numa transação de 30 s. Medido em 30/12 no banco local,
@@ -457,8 +477,6 @@ Continua aberto:
 - **`/docs/api`:** os três campos novos (`stock_value`, `no_cost_stores`, `negative_stores`) também saem em
   `products/:id/stock` e `stock/restock`, sem menção.
 - **`estoque-a4.tsx` importa `formato` da pasta de telas** (`UNIDADE_BASE_SUFIXO`, `numeroBr`). É o único de `src/components`.
-- **Selo cinza some fora de cartão:** `Badge variant="gray"` tem a cor do fundo da página. A página Segmentos ganhou contorno;
-  "Insumo" e "Arquivado" em Produtos usam o mesmo par, e são 50 usos no Empório. Para fechar: contorno no primitivo do kit.
 - **Por decisão, não por falta:** máquina usada fica fora do segmento (D3), e produto em dois segmentos entra no total de
   cada um, então somar as folhas passa do estoque real.
 
@@ -508,10 +526,8 @@ Continua aberto:
 - **O par `atencao-tinta` sobre `superficie`** (o toast de atenção) está fora do `check-contraste.ts`. Conta feita à mão:
   cerca de 5,0:1.
 - **Arrastar a seleção de um texto para fora da `EscolhaComBusca`** fecha a lista: o navegador manda o clique no alvo de fora.
-- **Nova compra sem produto:** o foco da recusa cai no quadro dos itens, e não no botão do produto (o campo recusado é `items`).
-- **Autorização do gestor (PIN):** se a leitura dos gestores falha, o campo fica em "Carregando..." para sempre, sem dizer o
-  erro (`autorizacao-gestor.tsx`). A passagem entre gavetas já trata a falha; copiar de lá.
-- **Manual:** as figuras (`manual-emporio`, `manual-gifs`) ainda mostram os campos sem busca e os cheques abertos.
+- **Manual:** as figuras (`manual-emporio`, `manual-gifs`) ainda mostram os campos sem busca e os cheques abertos. As três da
+  compra foram refeitas em 30/12.
 
 ### 5.76 Empório, ajustes de 28/12, Entrega A (Q592 a Q614): o que ficou para depois
 
@@ -523,13 +539,10 @@ Continua aberto:
   Q613 fecha o fiado; a spec não diz qual vence. Decisão do usuário.
 - **Pelo id, o Fiscal abre a despesa de devolução de venda** (valor e gaveta, sem nome do cliente). Nenhum link leva lá.
 - **A trava 4b da `m275` não vê rota sem `guard()`** (só `getSessionUser`), fora de `/emporio`.
-- **"Imprimir" do A pagar para o Gestor da loja** dá "não encontrado": a folha `relatorio/contas-a-pagar` exige
-  `dinheiro`, e o Gestor abre o A pagar. Já era assim. Para fechar: liberar a folha para ele, com as lojas dele.
 - **Nas Pagas com período, conta sem vencimento** sai do cartão "A vencer" sem aviso.
 - **Com período, o resumo lê as pendentes duas vezes.** O número sai certo; é custo de consulta.
 - **Correção de nota com produto arquivado** não oferece Bonificação na tela.
 - **Conta de nota desfeita e depois desarquivada** fica editável como avulsa: a nota já não aponta para ela.
-- **Manual:** as partes 1 e 6 (`partes-tarefa-1.tsx`, `partes-tarefa-6.tsx`) ainda citam Compras no grupo Estoque.
 
 ### 5.75 Empório: defeitos achados ao enxugar comentários (28/12), lidos no código e não reproduzidos
 
@@ -538,7 +551,6 @@ Continua aberto:
 - **Despesa fixa automática com pagamento parcial** (`garantirUmMes`, em `emporio-despesas.ts`): só `status` "paid"
   impede refazer a irmã cancelada; a edição usa `comPagamento`, que conta o parcial. O mês poderia somar mais que o
   modelo. Falta saber se algum caminho chega a esse estado.
-- **Boleto com valor acima do teto** (`pagarBoletoAction`) responde "Informe o valor pago, maior que zero". Só a frase.
 
 ### 5.74 Empório, fechamento com a gerência e saldo no dia (Q587 a Q591): o que ficou para depois
 
