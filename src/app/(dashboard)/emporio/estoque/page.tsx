@@ -10,14 +10,14 @@ import {
   precisaReporAction,
 } from "@/lib/actions/emporio-estoque";
 import { listarSegmentosAction } from "@/lib/actions/emporio-segmentos";
-import { segmentoDaUrl } from "@/lib/emporio/segmentos-do-produto";
-import { resumirValorEmEstoque } from "@/lib/emporio/estoque-a-custo";
+import { segmentoDaUrl, fraseDoVazioDoSegmento } from "@/lib/emporio/segmentos-do-produto";
+import { resumirValorEmEstoque, frasesDoQueFicaFora } from "@/lib/emporio/estoque-a-custo";
 import { veAPagina } from "@/lib/emporio/paginas";
-import { frasesDoQueFicaFora } from "@/components/emporio/impresso/estoque-a4";
 import { delegates } from "@/lib/prisma-delegates";
 import { lerEscopoDoCusto } from "@/lib/emporio/custos-da-loja";
 import { reaisBr } from "@/lib/numero-br";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   Table,
@@ -98,7 +98,7 @@ export default async function EstoquePage({
   const resumo = mostraValor
     ? resumirValorEmEstoque(lojaAtual ? (saldoRes?.ok ? saldoRes.data : []) : consolidadoRes?.ok ? consolidadoRes.data : [])
     : null;
-  const vazioDoFiltro = filtro === "sem" ? "Nenhum produto sem segmento." : "Nenhum produto com esse segmento.";
+  const vazioDoFiltro = filtro ? fraseDoVazioDoSegmento(filtro) : "";
 
   const daFolha = new URLSearchParams();
   if (lojaAtual) daFolha.set("loja", lojaAtual.id);
@@ -158,8 +158,14 @@ export default async function EstoquePage({
           />
 
           <BarraDeFiltros
-            filtros={
-              temSegmento ? <SegmentoFiltro segmentos={segmentos} segmento={filtro ?? ""} /> : undefined
+            // No slot `busca` a linha ocupa a largura toda: em `filtros`, sozinho, ele encolhe no celular.
+            busca={
+              temSegmento ? (
+                <div className="w-full space-y-1 sm:w-52 [&_button[role=combobox]]:w-full">
+                  <Label htmlFor="filtro-segmento">Segmento</Label>
+                  <SegmentoFiltro segmentos={segmentos} segmento={filtro ?? ""} />
+                </div>
+              ) : undefined
             }
             ajustes={<PaginacaoDaUrl porPagina={porPagina} chavePorPagina="por_pagina" chavePagina="pagina" />}
           />

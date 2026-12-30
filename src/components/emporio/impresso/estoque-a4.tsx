@@ -1,17 +1,8 @@
 import type { ConsolidatedLine } from "@/lib/actions/emporio-estoque";
-import { resumirValorEmEstoque, type ResumoDoValorEmEstoque } from "@/lib/emporio/estoque-a-custo";
+import { frasesDoQueFicaFora, resumirValorEmEstoque } from "@/lib/emporio/estoque-a-custo";
 import { reaisBr } from "@/lib/numero-br";
 import { UNIDADE_BASE_SUFIXO, numeroBr } from "@/app/(dashboard)/emporio/_components/formato";
 import { ESTILO } from "./relatorio-financeiro-a4";
-
-/** As frases do que fica fora do total, as mesmas na tela e na folha (D14). */
-export function frasesDoQueFicaFora(r: ResumoDoValorEmEstoque): string[] {
-  const linhas = (n: number) => `${n} ${n === 1 ? "linha" : "linhas"}`;
-  const frases: string[] = [];
-  if (r.no_cost > 0) frases.push(`${linhas(r.no_cost)} com saldo e sem custo: o valor fica fora do total.`);
-  if (r.negative > 0) frases.push(`${linhas(r.negative)} com saldo negativo: o valor fica fora do total.`);
-  return frases;
-}
 
 export type LinhaDaFolha = Pick<
   ConsolidatedLine,

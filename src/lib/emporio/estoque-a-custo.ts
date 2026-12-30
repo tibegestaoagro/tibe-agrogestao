@@ -51,6 +51,15 @@ export function resumirValorEmEstoque(
   return { value: comValor === 0 ? null : cent / 100, products: linhas.length, no_cost: semCusto, negative: negativos };
 }
 
+/** As frases do que fica fora do total, as mesmas na tela e na folha (D14). */
+export function frasesDoQueFicaFora(r: ResumoDoValorEmEstoque): string[] {
+  const linhas = (n: number) => `${n} ${n === 1 ? "linha" : "linhas"}`;
+  const frases: string[] = [];
+  if (r.no_cost > 0) frases.push(`${linhas(r.no_cost)} com saldo e sem custo: o valor fica fora do total.`);
+  if (r.negative > 0) frases.push(`${linhas(r.negative)} com saldo negativo: o valor fica fora do total.`);
+  return frases;
+}
+
 export type IndicesSobreEstoque = {
   cmv_sobre_estoque: number | null;
   lucro_bruto_sobre_estoque_pct: number | null;

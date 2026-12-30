@@ -5,7 +5,7 @@ import { papelDoEmporio } from "@/lib/emporio/papel";
 import { veAPagina } from "@/lib/emporio/paginas";
 import { hojeEmBrasilia } from "@/lib/emporio/datas";
 import { lerLojaDoTopo } from "@/lib/emporio/loja-do-topo-servidor";
-import { segmentoDaUrl } from "@/lib/emporio/segmentos-do-produto";
+import { segmentoDaUrl, fraseDoVazioDoSegmento } from "@/lib/emporio/segmentos-do-produto";
 import { saldoDaLojaAction, estoqueConsolidadoAction } from "@/lib/actions/emporio-estoque";
 import { listarSegmentosAction } from "@/lib/actions/emporio-segmentos";
 import { EstoqueA4 } from "@/components/emporio/impresso/estoque-a4";
@@ -27,10 +27,9 @@ export default async function ImprimirEstoquePage({
   const db = await getTenantDb();
   if (!veAPagina(await papelDoEmporio(db, user), "/emporio/estatisticas")) notFound();
 
-  // Sem `loja` na URL é "Todas": o cookie do topo não vale aqui.
-  const { lojas, loja } = await lerLojaDoTopo(db, user, q.loja);
-  const lojaAtual =
-    q.loja && loja ? (lojas.find((l) => l.id === loja) ?? null) : lojas.length === 1 ? lojas[0] : null;
+  // A loja vem só da URL: ausente ou inválida é "Todas", e o cookie do topo não vale aqui.
+  const { lojas } = await lerLojaDoTopo(db, user);
+  const lojaAtual = lojas.find((l) => l.id === q.loja) ?? (lojas.length === 1 ? lojas[0] : null);
 
   const segmentosRes = await listarSegmentosAction(db, user, { incluir_arquivados: true });
   if (!segmentosRes.ok) notFound();
@@ -60,13 +59,7 @@ export default async function ImprimirEstoquePage({
       <EstoqueA4
         linhas={res.data}
         segmento={linhaDoSegmento}
-        vazio={
-          !filtro
-            ? "Sem estoque lançado."
-            : filtro === "sem"
-              ? "Nenhum produto sem segmento."
-              : "Nenhum produto com esse segmento."
-        }
+        vazio={filtro ? fraseDoVazioDoSegmento(filtro) : "Sem estoque lançado."}
         loja={lojaAtual ? lojaAtual.name : "Todas as minhas lojas"}
         emitidoEm={hojeEmBrasilia()}
       />

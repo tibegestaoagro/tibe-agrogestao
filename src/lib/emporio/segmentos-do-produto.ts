@@ -21,6 +21,11 @@ export function segmentoDaUrl(segmento: string | undefined): string | undefined 
   return segmento === "sem" ? "none" : segmento;
 }
 
+/** O vazio do Estoque com o filtro ligado; `filtro` é o `?segmento=` da tela. */
+export function fraseDoVazioDoSegmento(filtro: string): string {
+  return filtro === "sem" ? "Nenhum produto sem segmento." : "Nenhum produto com esse segmento.";
+}
+
 /** Os nomes para o Histórico. */
 export function segmentosPorExtenso(lista: { name: string }[]): string {
   return lista.map((s) => s.name).join(", ") || "Sem segmento";
