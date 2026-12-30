@@ -23,16 +23,18 @@ outra. Leia depois do `CLAUDE.md`.
 
 ## Estado atual
 
-Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12, os planos 1 e 2 de 29/12 e o produto por loja estão em produção. O detalhe de cada entrega (commits, juiz,
+Atualizado em 2026-12-30. Tudo o que foi pedido até 28/12, os planos 1 e 2 de 29/12 e o produto por loja estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: produto por loja em produção; segmento do produto em execução
+### Agora: segmento do produto pronto na branch, esperando autorização para publicar
 
-`main` em `c40a3537` mais este handoff. O produto por loja foi publicado em 29/12 (detalhe no histórico). Nenhum produto tem lista
-ainda: quem separa é a Laiza, pela tela Produtos.
+`main` em `c40a3537` mais o handoff de 29/12. Nenhum produto tem lista de lojas ainda: quem separa é a Laiza, pela tela Produtos.
 
-- **Em execução:** `docs/superpowers/plans/2026-12-29-emporio-segmento-do-produto.md`, aprovado em 30/12 com D1 a D3, na branch
-  `emporio-segmento-do-produto`. Registro em `.superpowers/sdd/` (só no desktop); para retomar, leia-o e o `git log`. Suíte `m288`.
+- **Pronto, NÃO publicado:** segmento do produto (Q632 a Q637, spec de 29/12, seção 10; dívida 5.80), branch
+  `emporio-segmento-do-produto`. Juiz 8/10, "pode ir para a produção"; suíte 290/290 em `889020ac`; matrizes Fiscal e Administrativo com 0
+  divergências; roteiro `emporio-segmentos` com 188 conferências. A rodada final dos roteiros está no registro em `.superpowers/sdd/`.
+- **Para publicar, nesta ordem e com autorização na conversa:** ensaio da migração `20261230120000_emporio_segmento_do_produto` em
+  produção com ROLLBACK, a migração no Neon (URL Direct), e só então merge e push na `main`. A migração só acrescenta.
 - **Num rollback do produto por loja:** o código antigo funciona com a tabela `EmporioProductStore`, e ela não deve ser apagada.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
   defeito). Falta testar e publicar; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
@@ -69,8 +71,6 @@ fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
 | 29/12 | Produto por loja (Q638 a Q648, `c40a3537`) | `2026-12-29-emporio-produto-por-loja-design.md` | 5.79 |
 | 29/12 | Função Administrativo (Q624 a Q631, `ffdb256b`); busca, Fiado, cheques e troca (Q615 a Q623, `55091238`) | `2026-12-29-emporio-ajustes-29-12-design.md` | 5.77, 5.78 |
 | 28/12 | Cartão conferido sai do "Vence hoje" (`f1b777bd`); vendedor na edição da venda (`2ea15a5e`) | | 5.75 |
-| 24/12 | Fechamento com a gerência e saldo no dia (Q587 a Q591) | `2026-12-24-emporio-fechamento-com-gerencia-design.md` | 5.74 |
-| 24/12 | NFS-e, CT-e com destino, pagar pela gerência (Q571 a Q586) | `2026-12-24-emporio-ajustes-24-12-design.md` | 5.73 |
 
 **Não provado em produção (pede login):** importar e lançar a NFS-e real; pagar pela gerência; envio de foto de máquina
 e a miniatura (`?size=thumb` deve responder `image/webp`); câmera e HEIC em aparelho; o CT-e real da cliente.
@@ -111,7 +111,9 @@ vendedores; a nota só no papel pela chave (caminho B, Q507, §13 da spec de 14/
 - **Blob:** `tibe-anexos` (produção) e `tibe-anexos-test`. No desktop o token de teste está no `.env.local` como
   `TESTE_READ_WRITE_TOKEN`: para testar anexos, suba o `next dev` com `BLOB_READ_WRITE_TOKEN` inline.
 - **Suíte inteira em 10 minutos:** quatro cópias do banco local com `test:all -- --so=`, cada grupo com o próprio índice do
-  Redis; `m4`, `m19` e `m24` num banco vazio. No mesmo banco, grupos ou roteiros paralelos dão falha falsa.
+  Redis; `m4`, `m19` e `m24` num banco vazio. No mesmo banco, grupos ou roteiros paralelos dão falha falsa. Cópia sem `.env` pede as
+  chaves de fachada do `ci.yml`, com `CONFIG_ENCRYPTION_KEY` de 32 bytes em base64 (a do CI não serve) e `ASAAS_WEBHOOK_TOKEN`.
+- **Roteiro não depende de sobra de outro cenário:** ele cria ou acha no próprio cenário tudo o que confere (dois caíram nisso em 30/12).
 - **Sobra de cenário no banco local dá vermelho falso:** empresa ativa ("Escolha a empresa"), despesa fixa sem loja (500 na
   projeção) e conta sem loja (tesouraria). Arquive, encerre e cancele, nessa ordem, antes do roteiro.
 - **Contas da Da Mata:** financeiro zerado em 19/11 e estoque em 03/12, autorizados. Conta PIX: só a `CAIXA DAMATTA -
