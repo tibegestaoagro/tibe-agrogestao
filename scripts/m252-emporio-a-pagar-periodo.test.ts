@@ -206,7 +206,8 @@ async function main() {
       "a folha só corta por linha sem busca, sem cartão e sem marcadas",
       folha.includes("!quem && !ver && q.ids === undefined ? contasDasPrimeirasLinhas(daTela, LIMITE_PADRAO_DE_CONTAS_A_PAGAR)"),
     );
-    check("o aviso de corte recebe a unidade (Q651)", tela.includes("unidadeDoCorte=") && componente.includes("{limite} {unidadeDoCorte}"));
+    check("o aviso de corte diz linhas ou contas (Q651)", tela.includes('unidadeDoCorte={corte?.cortada ? "linhas" : "contas"}') && componente.includes("{limite} {unidadeDoCorte}"));
+    check("a folha avisa no teto e no corte por linha", folha.includes("cortada: q.ids === undefined && (res.data.length >= limite || !!corte?.cortada),"));
     check("a folha recebe quem da tela", tela.includes('if (quem) paramsDaFolha.set("quem", quem);'));
     check("a ficha do fornecedor abre o A pagar com a busca", fonte("(dashboard)/emporio/fornecedores/_components/a-pagar-do-fornecedor.tsx").includes("new URLSearchParams({ quem: nome })"));
   } finally {
