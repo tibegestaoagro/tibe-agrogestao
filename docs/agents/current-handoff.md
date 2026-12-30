@@ -26,13 +26,13 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-30. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: A pagar, o corte conta linhas (5.81): pronto na branch, faltam os roteiros e a autorização
+### Agora: A pagar, o corte conta linhas (5.81): pronto na branch, falta a autorização para publicar
 
 `main` em `c36f1b37`. Branch `emporio-a-pagar-por-linha`: desenho `specs/2026-12-30-emporio-a-pagar-por-linha-design.md` (Q649 a Q652) e
-plano de mesmo nome em `plans/`, aprovado em 30/12. Sem migração. Suíte inteira verde; juiz aprovou com ressalva, e a ressalva virou a
+plano de mesmo nome em `plans/`, aprovado em 30/12. Sem migração. Suíte e 105 roteiros verdes; juiz aprovou, e a ressalva dele virou a
 Q652 (acima de 500 marcadas, aviso em vez da folha), que o usuário ainda precisa confirmar.
 
-- **Próximo passo:** terminar os 105 roteiros (branch local `tmp-linha-pistas`, que não sobe) e pedir merge e push. Depois: os
+- **Próximo passo:** com a autorização do usuário, merge e push na `main`, e o registro no histórico. Depois: os
   ajustes da reunião de 29/12 ou a avaliação de compra de máquina. Segmento e lista de lojas: quem cadastra é a Laiza.
 - **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
