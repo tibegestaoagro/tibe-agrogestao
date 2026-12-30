@@ -648,6 +648,8 @@ model Tenant {
   emporio_purchase_items                EmporioPurchaseItem[]
   stock_limits                          StockLimit[]
   emporio_product_stores                EmporioProductStore[]
+  emporio_segments                      EmporioSegment[]
+  emporio_product_segments              EmporioProductSegment[]
   stock_transfers                       StockTransfer[]
   stock_transfer_items                  StockTransferItem[]
   compositions                          Composition[]
@@ -1027,6 +1029,7 @@ model EmporioProduct {
   purchase_items         EmporioPurchaseItem[]
   stock_limits           StockLimit[]
   stores                 EmporioProductStore[]
+  segments               EmporioProductSegment[]
   transfer_items         StockTransferItem[]
   composition            Composition?
   used_in                CompositionItem[]
@@ -1058,6 +1061,40 @@ model EmporioProductStore {
   @@unique([emporio_product_id, establishment_id])
   @@index([tenant_id])
   @@index([establishment_id])
+}
+
+/// Q632: segmento de produto, por conta; o nome não se repete nem com outra caixa ou acento.
+model EmporioSegment {
+  id          String    @id @default(cuid())
+  tenant_id   String
+  name        String
+  name_key    String
+  archived_at DateTime?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+
+  tenant   Tenant                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  products EmporioProductSegment[]
+
+  @@unique([tenant_id, name_key])
+  @@index([tenant_id])
+}
+
+/// Q633: o produto tem zero, um ou vários segmentos.
+model EmporioProductSegment {
+  id                 String   @id @default(cuid())
+  tenant_id          String
+  emporio_product_id String
+  segment_id         String
+  created_at         DateTime @default(now())
+
+  tenant          Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  emporio_product EmporioProduct @relation(fields: [emporio_product_id], references: [id], onDelete: Cascade)
+  segment         EmporioSegment @relation(fields: [segment_id], references: [id], onDelete: Cascade)
+
+  @@unique([emporio_product_id, segment_id])
+  @@index([tenant_id])
+  @@index([segment_id])
 }
 
 /// Módulo 39, §7: forma de venda ("Saca 10 kg", "Quilo"). `base_qty` é quanto
