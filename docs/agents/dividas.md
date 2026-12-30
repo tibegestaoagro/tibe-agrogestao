@@ -427,6 +427,25 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.80 Empório, segmento do produto (Q632 a Q637): o que ficou para depois
+
+- **Arquivar um segmento durante um lote não interrompe o lote:** os ativos são lidos uma vez, antes das transações. Os
+  produtos seguintes ganham o segmento já arquivado e saem de "Sem segmento". Para fechar: reler `archived_at` dentro da
+  transação de cada produto.
+- **A ficha manda a lista inteira de segmentos.** Quem abriu a ficha antes de um lote e muda um segmento nela tira o que o
+  lote acrescentou. O Histórico registra.
+- **Lote grande:** uma transação por produto, como o lote de lojas (5.79). No Docker, 500 produtos levaram 4,5 s com a máquina
+  ocupada; no Neon não foi medido.
+- **"Itens por página" em Produtos ignora filtro ainda sem "Buscar"** (`PaginacaoDaUrl`): a loja escolhida continua na tela e
+  não vale. O filtro de segmento tinha a mesma falha e foi consertado; o componente é usado em várias listas.
+- **A API devolve `stock_value` ao Gestor também para lojas que não são dele** (`stock/consolidated`), porque quantidade e
+  custo médio dessas lojas ele já lê (Q128). A tela e a folha somam só as dele.
+- **`/docs/api`:** os três campos novos (`stock_value`, `no_cost_stores`, `negative_stores`) também saem em
+  `products/:id/stock` e `stock/restock`, sem menção.
+- **`estoque-a4.tsx` importa `formato` da pasta de telas** (`UNIDADE_BASE_SUFIXO`, `numeroBr`). É o único de `src/components`.
+- **Por decisão, não por falta:** máquina usada fica fora do segmento (D3), e produto em dois segmentos entra no total de
+  cada um, então somar as folhas passa do estoque real.
+
 ### 5.79 Empório, produto por loja (Q638 a Q648): o que ficou para depois
 
 - **Lacrado e avulso que se anulam:** com estoque negativo permitido, a loja sai da lista quando o total é zero, mesmo com

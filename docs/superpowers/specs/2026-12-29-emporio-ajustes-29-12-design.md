@@ -401,6 +401,14 @@ Limite conhecido: o agente do WhatsApp está sem número desde 21/12, então hoj
 
 O segmento não é loja, não é categoria e não é centro de custo. Ele não esconde produto em tela nenhuma.
 
+Fechado no plano e na execução (o plano `plans/2026-12-29-emporio-segmento-do-produto.md` tem D1 a D18):
+
+- O valor, o pé e a folha "Estoque a custo" são de quem abre Estatísticas. Em "todas as lojas" somam só as lojas da
+  pessoa, como Estatísticas: o Gestor vê o estoque das outras lojas (Q128), não o valor somado delas.
+- Máquina usada fica fora do segmento.
+- Em todas as lojas, a linha com loja negativa ou sem custo médio diz qual parte ficou fora do valor.
+- Em Produtos, escolher o segmento aplica também a busca, a espécie e a loja que estão na tela, mesmo sem "Buscar".
+
 ### 10.3 Migração e prova
 
 - Duas tabelas novas com `tenant_id`, as duas em `TENANT_SCOPED_MODELS`; `npm run test:isolation` e
