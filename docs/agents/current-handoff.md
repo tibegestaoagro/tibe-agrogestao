@@ -26,13 +26,13 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-30. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: nota impressa em Compras, com o desenho escrito e esperando a aprovação do usuário
+### Agora: nota impressa em Compras, com o desenho aprovado e o plano escrito, esperando a aprovação do plano
 
-`main` em `24124316` (A pagar por linha em produção). Branch `emporio-nota-impressa-em-compras`: só o desenho, nenhum código.
+`main` em `24124316` (A pagar por linha em produção). Branch `emporio-nota-impressa-em-compras`: desenho e plano, nenhum código.
 
-- **Desenho** `specs/2026-12-30-emporio-nota-manual-design.md` (Q653 a Q660). Aprovado, vem o plano (Fable) e a execução (Opus).
-- **O que entra:** "Nova compra" vira "Compra sem nota"; "Lançar nota impressa" na tela Compras; NCM por item. Junto, quatro dívidas:
-  o Gestor imprime o A pagar, quatro consertos de tela, o Manual em dia e o selo cinza com contorno no kit (vale no Tibé inteiro).
+- **Desenho** `specs/2026-12-30-emporio-nota-manual-design.md` (Q653 a Q660), aprovado em 30/12. **Plano** `plans/2026-12-30-emporio-compra-sem-nota.md`:
+  11 tarefas em 7 ondas (T1 suítes; T2 a T6 juntas; T7 a T9 no navegador, em série; juiz; fecho). Execução em Opus, por subagentes.
+- **O que entra:** "Compra sem nota", "Lançar nota impressa" em Compras, NCM por item, e quatro dívidas (Gestor imprime o A pagar, consertos, Manual, selo cinza).
 - **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
   defeito). Falta testar e publicar; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
