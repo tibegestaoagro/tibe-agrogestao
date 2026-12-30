@@ -382,6 +382,14 @@ def confere(nome, condicao, detalhe=""):
         _falhas.append(nome)
 
 
+def confere_quando(nome, condicao, segundos=40, detalhe=None):
+    """Confere o que a tela AINDA vai mostrar: espera `condicao()` e so entao decide. Use depois de salvar, navegar
+    ou clicar, no lugar de `time.sleep(n)` seguido de `confere`. `detalhe` pode ser funcao: so e lida se falhar."""
+    ok = bool(esperar(condicao, segundos))
+    confere(nome, ok, "" if ok or detalhe is None else (detalhe() if callable(detalhe) else detalhe))
+    return ok
+
+
 def _pascoa(ano):
     """Domingo de Pascoa (algoritmo de Meeus, calendario gregoriano)."""
     import datetime as _dt
