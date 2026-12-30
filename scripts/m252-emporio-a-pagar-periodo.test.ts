@@ -45,6 +45,7 @@ async function main() {
   const Cat = await import("@/lib/actions/emporio-catalogo");
   const Cp = await import("@/lib/actions/emporio-compras");
   const L = await import("@/lib/emporio/contas-por-loja");
+  const { contasDasPrimeirasLinhas } = await import("@/lib/emporio/dinheiro-telas");
   const { hojeEmBrasilia } = await import("@/lib/emporio/cartao");
   const { atalhosDePeriodo } = await import("@/lib/emporio/periodo");
   const { centroDeDespesaDeTeste } = await import("./_emporio-centro");
@@ -180,6 +181,8 @@ async function main() {
     const depois = await C.conta("A ultima a vencer", dia(mes.ate, 60), { emporio_supplier_id: forn.id });
     check("no limite padrão ela nem é lida", !ids(await listaC({})).includes(depois));
     check("no teto, a busca acha", ids(L.doFornecedorOuPessoa(await listaC({ limit: D.TETO_DE_CONTAS_A_PAGAR }), "sao joao")).includes(depois));
+    const corte = contasDasPrimeirasLinhas(await listaC({ limit: D.TETO_DE_CONTAS_A_PAGAR }), L.LIMITE_PADRAO_DE_CONTAS_A_PAGAR);
+    check("mais de 200 linhas: o corte fica com 200 contas, avisa, e a última a vencer fica fora", corte.contas.length === 200 && corte.cortada && !ids(corte.contas).includes(depois));
 
     // As funções acima só valem se a tela e a folha as chamarem (o defeito era a página não passar o período).
     console.log("\n6. a tela e a folha usam as mesmas funções");
@@ -191,7 +194,19 @@ async function main() {
     check("a folha filtra pelo período, pela busca e pelas marcadas", folha.includes("...vencimentoDoPeriodo(periodoDaLista)") && folha.includes("soAsMarcadas(doFornecedorOuPessoa(daTela, quem), q.ids)"));
     check("a lista manda as marcadas para a folha", componente.includes("&ids="));
     check("a tela busca na aba Contas", tela.includes("doFornecedorOuPessoa(doRecorte, quem)") && tela.includes('id="busca-quem-a-pagar"'));
-    check("com busca ou recorte, tela e folha leem até o teto", tela.includes("buscando || recortando ? TETO_DE_CONTAS_A_PAGAR") && folha.includes("quem || ver || q.ids !== undefined ? TETO_DE_CONTAS_A_PAGAR") && [tela, folha].every((s) => s.includes("limit: limite")));
+    check(
+      "pendentes sem busca: tela e folha leem até o teto e cortam por linha (Q649, Q650)",
+      tela.includes('const lendoPendentes = aba === "contas" && !arquivadas;') &&
+        tela.includes("const limite = lendoPendentes ? TETO_DE_CONTAS_A_PAGAR : LIMITE_PADRAO_DE_CONTAS_A_PAGAR;") &&
+        folha.includes("const limite = TETO_DE_CONTAS_A_PAGAR;") &&
+        [tela, folha].every((s) => s.includes("limit: limite")),
+    );
+    check("com busca a tela não corta por linha", tela.includes("buscando ? null : contasDasPrimeirasLinhas(doRecorte, LIMITE_PADRAO_DE_CONTAS_A_PAGAR)"));
+    check(
+      "a folha só corta por linha sem busca, sem cartão e sem marcadas",
+      folha.includes("!quem && !ver && q.ids === undefined ? contasDasPrimeirasLinhas(daTela, LIMITE_PADRAO_DE_CONTAS_A_PAGAR)"),
+    );
+    check("o aviso de corte recebe a unidade (Q651)", tela.includes("unidadeDoCorte=") && componente.includes("{limite} {unidadeDoCorte}"));
     check("a folha recebe quem da tela", tela.includes('if (quem) paramsDaFolha.set("quem", quem);'));
     check("a ficha do fornecedor abre o A pagar com a busca", fonte("(dashboard)/emporio/fornecedores/_components/a-pagar-do-fornecedor.tsx").includes("new URLSearchParams({ quem: nome })"));
   } finally {

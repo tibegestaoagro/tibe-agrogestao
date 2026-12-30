@@ -7,6 +7,7 @@ import {
   clienteBateComABusca,
   enderecoDaTelaNova,
   agruparContas,
+  contasDasPrimeirasLinhas,
 } from "@/lib/emporio/dinheiro-telas";
 import { totalDaAbaCartoes } from "../src/app/(dashboard)/emporio/_components/recorte";
 import { menuDoEmporio, type EntradaDoMenu } from "@/lib/emporio/menu";
@@ -27,6 +28,8 @@ import type { ContaAPagarView } from "@/lib/actions/emporio-despesas";
  * Seção 4: endereços antigos viram os novos.
  * Seção 5: grupo de comissões.
  * Seção 6: menu e páginas.
+ * Seção 7: total da aba Cartões.
+ * Seção 8: corte por linha (Q649).
  */
 
 let falhas = 0;
@@ -271,6 +274,35 @@ check(
     { status: "a_conferir", effective_net: 0.2 },
   ]) === 30.3,
 );
+
+console.log("\n8. Corte por linha");
+const av = (id: string, parte: Partial<ContaAPagarView> = {}) => conta({ entry_id: id, origin: "avulsa", name: `Avulsa ${id}`, open_amount: 10, ...parte });
+const idsDe = (r: { contas: ContaAPagarView[] }) => r.contas.map((c) => c.entry_id);
+
+const cabe = contasDasPrimeirasLinhas([c1, fr, c2, c3], 2);
+check("2 linhas cabem em 2: as 4 contas, sem corte", j(idsDe(cabe)) === j(["c1", "fr", "c2", "c3"]) && cabe.cortada === false, j(cabe));
+const umaLinha = contasDasPrimeirasLinhas([c1, fr, c2, c3], 1);
+check("limite 1: o grupo entra inteiro e o frete fica fora", j(idsDe(umaLinha)) === j(["c1", "c2", "c3"]) && umaLinha.cortada === true, j(idsDe(umaLinha)));
+const entremeado = contasDasPrimeirasLinhas([c1, av("a1"), av("a2"), c2, c3], 2);
+check("grupo com contas depois do limite entra inteiro, na ordem da lista", j(idsDe(entremeado)) === j(["c1", "a1", "c2", "c3"]) && entremeado.cortada === true, j(idsDe(entremeado)));
+const grupoDepois = contasDasPrimeirasLinhas([av("a1"), av("a2"), c1, c2], 2);
+check("grupo que começa depois do limite fica fora inteiro", j(idsDe(grupoDepois)) === j(["a1", "a2"]) && grupoDepois.cortada === true, j(idsDe(grupoDepois)));
+const comissoes = Array.from({ length: 205 }, (_, i) => conta({ entry_id: `m${i}` }));
+const comAvulsa = contasDasPrimeirasLinhas([...comissoes, av("depois", { due_date: "2026-12-10" })], 200);
+check("205 comissões do mesmo grupo e 1 avulsa depois: as 206 contas, sem corte", comAvulsa.contas.length === 206 && idsDe(comAvulsa).includes("depois") && comAvulsa.cortada === false, String(comAvulsa.contas.length));
+const cortadas = contasDasPrimeirasLinhas(Array.from({ length: 201 }, (_, i) => av(`v${i}`)), 200);
+check("201 avulsas: as 200 primeiras, com corte", cortadas.contas.length === 200 && !idsDe(cortadas).includes("v200") && cortadas.cortada === true, String(cortadas.contas.length));
+const duasLojas = contasDasPrimeirasLinhas([c1, c2, conta({ entry_id: "d1", establishment_id: "L2" }), conta({ entry_id: "d2", establishment_id: "L2" })], 1);
+check("grupos de lojas diferentes são linhas diferentes", j(idsDe(duasLojas)) === j(["c1", "c2"]) && duasLojas.cortada === true, j(idsDe(duasLojas)));
+const sozinhaNoCorte = contasDasPrimeirasLinhas([c1, av("a1")], 1);
+check("comissão sozinha vale uma linha", j(idsDe(sozinhaNoCorte)) === j(["c1"]) && sozinhaNoCorte.cortada === true, j(idsDe(sozinhaNoCorte)));
+const listaVazia = contasDasPrimeirasLinhas([], 200);
+check("lista vazia: nada, sem corte", listaVazia.contas.length === 0 && listaVazia.cortada === false);
+const zero = contasDasPrimeirasLinhas([c1], 0);
+check("limite 0 com contas: nada, com corte", zero.contas.length === 0 && zero.cortada === true);
+const entrada = [c1, fr, c2, c3];
+contasDasPrimeirasLinhas(entrada, 1);
+check("não muda a lista recebida", j(entrada.map((c) => c.entry_id)) === j(["c1", "fr", "c2", "c3"]));
 
 if (falhas > 0) {
   console.log(`\n❌ ${falhas} afirmação(ões) falharam`);
