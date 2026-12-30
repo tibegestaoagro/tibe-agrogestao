@@ -138,9 +138,13 @@ export function CamposDosItens({
                 </p>
               ) : deOutraLoja > 0 ? (
                 <p className="text-sm text-texto-secundario">
-                  {deOutraLoja === 1
-                    ? "1 produto com esse nome é de outra loja."
-                    : `${deOutraLoja} produtos com esse nome são de outras lojas.`}
+                  {codigo
+                    ? deOutraLoja === 1
+                      ? "1 produto com esse código é de outra loja."
+                      : `${deOutraLoja} produtos com esse código são de outras lojas.`
+                    : deOutraLoja === 1
+                      ? "1 produto com esse nome é de outra loja."
+                      : `${deOutraLoja} produtos com esse nome são de outras lojas.`}
                 </p>
               ) : resultados.length === 0 ? (
                 <p className="text-sm text-texto-secundario">

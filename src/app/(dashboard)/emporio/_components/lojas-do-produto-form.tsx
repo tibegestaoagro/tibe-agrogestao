@@ -19,6 +19,12 @@ const quantidade = (r: LojaRecusada) => `${numeroBr(r.balance)} ${UNIDADE_BASE_S
 
 const atualizados = (n: number) => (n === 1 ? "1 produto atualizado." : `${n} produtos atualizados.`);
 
+const jaEstavam = (n: number) => (n === 1 ? "1 produto já estava assim." : `${n} produtos já estavam assim.`);
+
+/** C11: a action não devolve quem já estava como pedido; é o que sobra dos mandados. */
+const semMudanca = (mandados: number, { changed, refused }: Resposta) =>
+  mandados - changed.length - new Set(refused.map((r) => r.emporio_product_id)).size;
+
 /** As lojas de um produto (ficha) ou dos marcados na lista (`lote`). */
 export function LojasDoProdutoForm({
   produtoIds,
@@ -48,6 +54,8 @@ export function LojasDoProdutoForm({
   const [ids, setIds] = useState(produtoIds);
   const [valor, setValor] = useState(inicial);
   const [parcial, setParcial] = useState<Resposta | null>(null);
+
+  const iguaisNoParcial = parcial ? semMudanca(ids.length, parcial) : 0;
 
   async function submit() {
     if (valor !== null && valor.length === 0) {
@@ -95,7 +103,8 @@ export function LojasDoProdutoForm({
     aoSalvar?.();
     // D12: nada mudou, fecha calado.
     if (changed.length > 0) {
-      aviso.sucesso(atualizados(changed.length));
+      const iguais = lote ? semMudanca(ids.length, res.data) : 0;
+      aviso.sucesso(iguais > 0 ? `${atualizados(changed.length)} ${jaEstavam(iguais)}` : atualizados(changed.length));
       router.refresh();
     }
   }
@@ -125,6 +134,7 @@ export function LojasDoProdutoForm({
       {parcial && (
         <div role="alert" className="space-y-1 rounded-md bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
           {parcial.changed.length > 0 && <p>{atualizados(parcial.changed.length)}</p>}
+          {iguaisNoParcial > 0 && <p>{jaEstavam(iguaisNoParcial)}</p>}
           <p>Ficaram como estavam, porque ainda têm estoque na loja que saiu:</p>
           <ul className="list-disc pl-5">
             {parcial.refused.map((r) => (

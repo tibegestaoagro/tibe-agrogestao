@@ -142,7 +142,11 @@ export function EtiquetasEscolha({
         )}
       </div>
 
-      {daLoja.length === 0 && itens.length > 0 ? (
+      {itens.length === 0 ? (
+        <EmptyState titulo="Nenhum produto para etiquetar">
+          Não há produto à venda nas lojas que você acessa.
+        </EmptyState>
+      ) : daLoja.length === 0 ? (
         <EmptyState titulo="Nenhum produto vale nesta loja">
           Inclua a loja em Lojas deste produto, no cadastro do produto, para imprimir as etiquetas dela.
         </EmptyState>
