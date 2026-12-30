@@ -51,6 +51,8 @@ const JA_EXISTE_ARQUIVADO = "Já existe um segmento arquivado com esse nome. Rea
 const SEM_NOME = "Informe o nome do segmento.";
 const NOME_LONGO = "O nome do segmento tem até 40 caracteres.";
 const NADA_A_MUDAR = "Informe o que mudar.";
+const SEM_CHAVE_DE_EDITAR = "Você não tem a chave para editar produto. Peça ao gestor da loja ou ao dono.";
+const E_MAQUINA = "Este produto é uma máquina usada: mexa nele pela ficha, em Gestão de Máquinas.";
 const SEM_SEGMENTO_ACHADO = "Segmento não encontrado.";
 const SEM_PRODUTO = "Escolha pelo menos um produto.";
 const MUITOS_PRODUTOS = "Escolha até 500 produtos por vez.";
@@ -193,11 +195,11 @@ async function main() {
       const vazia = await segmentos(owner);
       check("a lista nasce vazia", vazia.status === 200 && igual(vazia.data, []), vazia);
 
-      const r = await criar(owner, "Sementes de teste");
+      const r = await criar(owner, "Peças 1");
       check("POST responde 201", r.status === 201, r);
       check(
         "a view traz id, name, archived false e product_count 0",
-        typeof r.data?.id === "string" && r.data.name === "Sementes de teste" && r.data.archived === false && r.data.product_count === 0,
+        typeof r.data?.id === "string" && r.data.name === "Peças 1" &&r.data.archived === false && r.data.product_count === 0,
         r.data,
       );
       const id = r.data.id as string;
@@ -208,7 +210,7 @@ async function main() {
       await recusa("PATCH do B com o id do A (renomear)", () => editar(B.owner, id, { name: "Outro nome" }), 404, null, SEM_SEGMENTO_ACHADO);
       await recusa("PATCH do B com o id do A (arquivar)", () => editar(B.owner, id, { archived: true }), 404, null, SEM_SEGMENTO_ACHADO);
       await recusa("PATCH de id que não existe", () => editar(owner, "segmento-que-nao-existe", { name: "X" }), 404, null, SEM_SEGMENTO_ACHADO);
-      const igualNoB = await criar(B.owner, "Sementes de teste");
+      const igualNoB = await criar(B.owner, "Peças 1");
       check("o B cria um segmento com o mesmo nome: 201", igualNoB.status === 201, igualNoB);
 
       // product_count: arquivado e máquina ficam de fora.
@@ -366,7 +368,7 @@ async function main() {
       await recusa("PATCH com outro campo e segmento inventado", () => patchProduto(owner, id, { manufacturer: "M288 Outro", segment_ids: ["segmento-inventado"] }), 404, "segment_ids");
       check("e o outro campo também não foi gravado", (await detalhe(owner, id)).data?.manufacturer === nomeAntes);
 
-      await recusa("Vendedor sem chave marcando", () => patchProduto(semChave, id, { segment_ids: [S2] }), 403, null);
+      await recusa("Vendedor sem chave marcando", () => patchProduto(semChave, id, { segment_ids: [S2] }), 403, null, SEM_CHAVE_DE_EDITAR);
       const v = await patchProduto(comChave, id, { segment_ids: [S2] });
       check("Vendedor com chave: 200", v.status === 200 && igual(await ligacoes(id), conjunto([S1, S2])), v);
     });
@@ -426,7 +428,7 @@ async function main() {
       if (!maq.ok) throw new Error(`máquina: ${JSON.stringify(maq)}`);
       const maquina = (await P.emporioUsedMachine.findFirst({ where: { tenant_id: A.tenantId }, orderBy: { created_at: "desc" } })).emporio_product_id as string;
       const [n1, n2] = [await novoProduto("Lote antes da máquina"), await novoProduto("Lote depois da máquina")];
-      await recusa("máquina no meio recusa o lote inteiro", () => lote(owner, [n1.e, maquina, n2.e], [S1]), 422, "product_ids");
+      await recusa("máquina no meio recusa o lote inteiro", () => lote(owner, [n1.e, maquina, n2.e], [S1]), 422, "product_ids", E_MAQUINA);
 
       await P.emporioProduct.update({ where: { id: n1.e }, data: { archived_at: new Date() } });
       const arq = await lote(owner, [n1.e], [S1]);
@@ -436,7 +438,7 @@ async function main() {
       const tira = await lote(owner, [n2.e], [], [S3]);
       check("tirar um segmento arquivado: 200", mudou(tira, [n2.e]) && (await ligacoes(n2.e)).length === 0, tira);
 
-      await recusa("Vendedor sem chave", () => lote(semChave, [p2.e], [S1]), 403, null);
+      await recusa("Vendedor sem chave", () => lote(semChave, [p2.e], [S1]), 403, null, SEM_CHAVE_DE_EDITAR);
       const g = await lote(gestor, [p2.e], [S1]);
       check("Gestor ligado só à L1: 200 (D9)", mudou(g, [p2.e]), g);
       const v = await lote(comChave, [p2.e], [], [S1]);
