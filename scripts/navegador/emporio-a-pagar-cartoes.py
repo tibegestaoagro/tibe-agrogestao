@@ -9,7 +9,8 @@
 #   6. Editar muda a descricao na linha; a folha impressa segue a tela
 #   7. menu (grupo Compras), aviso do Adicionar conta, 390 px
 #   8. mais de 200 vencidas: "A vencer" lista o que o cartao soma, e "Vencida" mostra 200 com o aviso de corte
-#   9. 205 comissoes do mesmo grupo valem uma linha: a avulsa que vence depois continua na lista e na folha
+#   9. 505 comissoes do mesmo grupo valem uma linha: a avulsa que vence depois continua na lista e na folha; acima
+#      de 500 marcadas a lista explica em vez de oferecer a folha (Q652), tambem a 390 px
 #
 # cenario: scripts/_cenario-emporio-a-pagar-cartoes.ts
 # sessao: dono ct-dono@teste.local
@@ -407,11 +408,33 @@ confere("a folha so das marcadas traz a " + NOME_DA_AVULSA, bool(so_uma) and lin
 ir(CAMINHO)
 TODAS = "Array.from(document.querySelectorAll('main label')).find(x => x.innerText.trim() === 'Marcar todas')"
 frase = str(TOTAL_DE_CONTAS) + " marcadas, " + total_geral
-esperar(lambda: js("(() => { const l = " + TODAS + "; if (!l) return false; const i = l.querySelector('input'); if (!i.checked) i.click(); return !!(" + MARCADAS + "); })()"), 20)
-esperar(lambda: frase in pagina(), 10)
-todas = href_de(MARCADAS)
-if todas:
-    ir(todas, 120)
+# Antes da hidratacao o clique se perde: repete enquanto a contagem nao aparecer.
+esperar(lambda: js("(() => { const l = " + TODAS + "; if (!l) return false; const i = l.querySelector('input'); if (!document.querySelector('[data-soma-marcadas]')) { if (i.checked) i.click(); i.click(); return false; } return true; })()"), 40)
+MAXIMO = 500  # Q652
+DEMAIS = "Só dá para imprimir até " + str(MAXIMO) + " marcadas. Para a lista toda, use Imprimir."
+AVISO = "document.querySelector('[data-marcadas-demais]')"
+confere_quando("marcadas acima de " + str(MAXIMO) + ", a lista explica e nao oferece a folha", lambda: frase in pagina() and (js("(" + AVISO + " || {}).innerText") or "").strip() == DEMAIS and not js("!!(" + MARCADAS + ")"), 20, lambda: [js("(" + AVISO + " || {}).innerText"), href_de(MARCADAS)[:80], pagina()[-200:]])
+
+largura(390, 844)
+# O convite de instalar o app, do perfil de testes, taparia a foto.
+js("(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.innerText.trim() === 'Agora não'); if (b) b.click(); })()")
+PAGAR = "Array.from(document.querySelectorAll('main button')).find(b => b.innerText.trim().startsWith('Pagar selecionadas'))"
+MEDIDA = "(() => { const a = " + AVISO + ", b = " + PAGAR + "; if (!a || !b) return null; b.scrollIntoView({ block: 'center' }); const p = a.getBoundingClientRect(), r = b.getBoundingClientRect(); const alvo = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { janela: window.innerWidth, pagina: document.documentElement.scrollWidth, aviso: [Math.round(p.left), Math.round(p.right), Math.round(p.height)], cortado: a.scrollWidth - a.clientWidth, pagar: [Math.round(r.left), Math.round(r.right)], tocavel: !!alvo && (alvo === b || b.contains(alvo)) }; })()"
+time.sleep(0.8)
+m = js(MEDIDA)
+confere("a 390 px o aviso e legivel, o Pagar cabe na tela e a pagina nao rola de lado", bool(m) and m["janela"] == 390 and m["pagina"] <= 390 and m["aviso"][0] >= 0 and m["aviso"][1] <= 390 and m["aviso"][2] > 0 and m["cortado"] <= 1 and m["pagar"][0] >= 0 and m["pagar"][1] <= 390 and m["tocavel"], m)
+foto("linhas-marcadas-390")
+largura(1280)
+
+esperar(lambda: js("(() => { const b = " + GRUPO_DA_LISTA + "; if (!b) return false; if (b.getAttribute('aria-expanded') === 'true') return true; b.click(); return false; })()"), 30)
+esperar(lambda: js(COMISSOES) == L["comissoes"], 40)
+a_tirar = TOTAL_DE_CONTAS - MAXIMO
+js("Array.from(document.querySelectorAll('main tbody input[aria-label=\\'Marcar CL Comissão\\']')).slice(0, " + str(a_tirar) + ").forEach(i => { if (i.checked) i.click() })")
+rotulo = "Imprimir marcadas (" + str(MAXIMO) + ")"
+confere_quando("com " + str(MAXIMO) + " marcadas o link volta", lambda: (js("(" + MARCADAS + " || {}).innerText") or "").strip() == rotulo and not js("!!" + AVISO), 30, lambda: [js("(" + MARCADAS + " || {}).innerText"), js("(document.querySelector('[data-soma-marcadas]') || {}).innerText")])
+das_500 = href_de(MARCADAS)
+if das_500:
+    ir(das_500, 120)
 texto = pagina()
-confere("marcar todas e imprimir marcadas abre a folha com as " + str(TOTAL_DE_CONTAS) + " contas", bool(todas) and linhas_da_folha(NOME_DA_AVULSA) == 1 and linhas_da_folha("CL Comissão") == L["comissoes"] and "Só as " + str(TOTAL_DE_CONTAS) + " contas marcadas" in texto, [len(todas), linhas_da_folha("CL Comissão"), texto[:300]])
-print("   URL da folha das marcadas: " + str(len(todas)) + " caracteres")
+confere("a folha das " + str(MAXIMO) + " marcadas abre", bool(das_500) and linhas_da_folha(NOME_DA_AVULSA) == 1 and linhas_da_folha("CL Comissão") == MAXIMO - 1 and "Só as " + str(MAXIMO) + " contas marcadas" in texto, [len(das_500), linhas_da_folha("CL Comissão"), texto[:300]])
+print("   URL da folha das marcadas: " + str(len(das_500)) + " caracteres")

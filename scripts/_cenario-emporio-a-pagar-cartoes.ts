@@ -12,7 +12,7 @@ import { exigirBancoLocal } from "./_banco-local";
  * vencidas, de hoje, futura e sem vencimento, e tres pagas. A lista do que foi criado vai para
  * <tmp>/tibe-ct/contas.json: o roteiro calcula dela os numeros esperados, sem ler os do app.
  * Uma segunda conta (ct-muitas@teste.local) tem mais contas vencidas que o limite da lista, sem atrapalhar a primeira.
- * Uma terceira (ct-linhas@teste.local) tem 205 comissoes do mesmo grupo e uma avulsa que vence depois (Q649).
+ * Uma terceira (ct-linhas@teste.local) tem 505 comissoes do mesmo grupo e uma avulsa que vence depois (Q649, Q652).
  */
 exigirBancoLocal();
 
@@ -134,7 +134,7 @@ async function main() {
   muitas.push({ nome: "CM Molde", valor: 10, grupo: "Vencida" });
 
   // Q649: uma venda gera a comissao de verdade; as copias repetem venda, regra e vencimento.
-  const linhas = { comissoes: 205, valor_da_comissao: 3, avulsa: "CL Fornecedor", valor_da_avulsa: 100 };
+  const linhas = { comissoes: 505, valor_da_comissao: 3, avulsa: "CL Fornecedor", valor_da_avulsa: 100 };
   const l = await montarMundo("CL");
   await P.tenant.update({ where: { id: l.tenantId }, data: { name: `CL Grupo ${stamp}`, trial_ends_at: new Date(Date.now() + 30 * DIA) } });
   await P.establishment.update({ where: { id: l.L1 }, data: { name: "CL Loja" } });
