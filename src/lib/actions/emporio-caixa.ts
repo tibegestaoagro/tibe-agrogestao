@@ -3735,7 +3735,7 @@ export async function pagarBoletoAction(
     return fail("VALIDATION_ERROR", "Escolha a conta bancária onde o boleto foi pago.", 422, "bank_account_id");
   }
   const digitado = input.paid_amount;
-  if (digitado !== undefined && digitado !== null && (typeof digitado !== "number" || !Number.isFinite(digitado) || centavos(digitado) <= 0 || Math.round(digitado * 100) >= 1e14)) {
+  if (digitado !== undefined && digitado !== null && (typeof digitado !== "number" || !Number.isFinite(digitado) || centavos(digitado) <= 0)) {
     return fail("VALIDATION_ERROR", "Informe o valor pago, maior que zero.", 422, "paid_amount");
   }
   // O teto é o que cabe em Decimal(14,2) depois de arredondar: o `centavos()` leva 999999999999,99 a 1e14.
