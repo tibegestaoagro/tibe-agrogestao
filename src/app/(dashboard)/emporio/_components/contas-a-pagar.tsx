@@ -16,7 +16,7 @@ import {
 import { reaisBr } from "@/lib/numero-br";
 import type { ContaAPagarView } from "@/lib/actions/emporio-despesas";
 import { agruparContas } from "@/lib/emporio/dinheiro-telas";
-import { agruparPorLoja, LIMITE_PADRAO_DE_CONTAS_A_PAGAR } from "@/lib/emporio/contas-por-loja";
+import { agruparPorLoja, LIMITE_DE_MARCADAS_NA_FOLHA, LIMITE_PADRAO_DE_CONTAS_A_PAGAR } from "@/lib/emporio/contas-por-loja";
 import { NomeDoFornecedor } from "./amarras";
 import { CorrigirContaForm } from "./corrigir-conta-form";
 import type { CaixaDaLoja } from "./caixas-da-loja";
@@ -272,14 +272,18 @@ export function ContasAPagar({
               {selecionadas.length} {selecionadas.length === 1 ? "marcada" : "marcadas"}, {reaisBr(somaDasMarcadas)}
             </span>
           )}
-          {selecionadas.length > 0 && (
+          {selecionadas.length > LIMITE_DE_MARCADAS_NA_FOLHA ? (
+            <span className="text-sm text-texto-secundario" data-marcadas-demais>
+              Só dá para imprimir até {LIMITE_DE_MARCADAS_NA_FOLHA} marcadas. Para a lista toda, use Imprimir.
+            </span>
+          ) : selecionadas.length > 0 ? (
             <Button asChild variant="outline">
               <a href={`${folha}&ids=${selecionadas.map((c) => c.entry_id).join(",")}`} target="_blank" rel="noopener noreferrer">
                 <Printer className="mr-2 h-4 w-4" aria-hidden="true" />
                 Imprimir marcadas ({selecionadas.length})
               </a>
             </Button>
-          )}
+          ) : null}
           {podePagar && (
             <PagarContasForm
               contas={selecionadas}

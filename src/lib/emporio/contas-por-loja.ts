@@ -48,6 +48,9 @@ export function soAsMarcadas<T extends { entry_id: string }>(contas: T[], ids: s
   return contas.filter((c) => marcadas.has(c.entry_id));
 }
 
+/** Teto de "Imprimir marcadas": os ids vão no endereço, e a Vercel recusa acima de 14 KB (Q652). */
+export const LIMITE_DE_MARCADAS_NA_FOLHA = 500;
+
 export type BlocoDeLoja<T> = {
   /** O id da loja, ou o nome quando só ele se conhece, ou "" na conta sem loja. */
   chave: string;
@@ -113,7 +116,7 @@ export type ListaImpressa = {
   blocos: BlocoDeLoja<LinhaImpressa>[];
   total: number;
   quantidade: number;
-  /** A action devolveu o teto de linhas: pode haver mais contas do que as da folha. */
+  /** Teto da leitura ou corte por linha (Q649): pode haver mais contas do que as da folha. */
   cortada: boolean;
 };
 

@@ -435,9 +435,11 @@ Continua aberto:
 - **Mais de 200 linhas diferentes** são cortadas, com o aviso embaixo da lista. A saída completa é paginar.
 - **Com um cartão escolhido**, a folha imprime o recorte inteiro e a tela mostra 200 linhas.
 - **A frase de corte da folha** cita o número de contas impressas, e não o limite de linhas.
-- **"Imprimir marcadas" leva os ids na URL.** Medido em 30/12 no `next dev`: abre com 580 contas marcadas e responde 431 com
-  590. Na Vercel não foi medido. "Marcar todas" chega lá numa loja com centenas de comissões em aberto (com a busca já chegava);
-  "Imprimir", sem marcar, abre. Para fechar: mandar as marcadas por outro caminho que não a URL, ou avisar acima de um número.
+- **"Imprimir marcadas" leva os ids no endereço**, e por isso para em 500 marcadas, com aviso (Q652). A Vercel recusa endereço
+  acima de 14 KB (documentação dela). Para tirar o limite: mandar as marcadas por outro caminho.
+- **Pagar centenas de contas de uma vez** faz umas 23 consultas por conta, numa transação de 30 s. Medido em 30/12 no banco local,
+  com a máquina ocupada: 156 contas em 7,6 s, o que projeta o estouro perto de 600. No estouro nada é gravado. Para fechar:
+  ler a empresa e gravar as baixas em lote.
 
 ### 5.80 Empório, segmento do produto (Q632 a Q637): o que ficou para depois
 

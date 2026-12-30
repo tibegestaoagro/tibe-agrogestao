@@ -47,6 +47,11 @@ abaixo do limite. O conserto não é urgente para o uso de 04/01; entra agora po
   teto da leitura continua "5000 contas", com o resto da frase igual. A frase da folha não muda: ela diz quantas contas
   imprimiu.
 
+- **Q652, imprimir só as marcadas (decidida na execução, a confirmar com o usuário).** Com o grupo inteiro na tela, "Marcar
+  todas" passa de 200 contas, e "Imprimir marcadas" leva os ids no endereço. A Vercel recusa endereço acima de 14 KB (erro 414),
+  perto de 540 contas. Por isso, acima de 500 marcadas (`LIMITE_DE_MARCADAS_NA_FOLHA`) o botão sai e no lugar dele aparece:
+  "Só dá para imprimir até 500 marcadas. Para a lista toda, use Imprimir." Pagar não muda.
+
 ## 5. Custo medido
 
 Banco local descartável, 5.070 contas em aberto na conta do seed, `listarContasAPagarAction` com `limit` 200, 1000 e

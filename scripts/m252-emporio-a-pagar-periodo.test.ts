@@ -193,6 +193,15 @@ async function main() {
     check("a tela filtra a lista pelo período", tela.includes("...vencimentoDoPeriodo(periodoDaLista)"));
     check("a folha filtra pelo período, pela busca e pelas marcadas", folha.includes("...vencimentoDoPeriodo(periodoDaLista)") && folha.includes("soAsMarcadas(doFornecedorOuPessoa(daTela, quem), q.ids)"));
     check("a lista manda as marcadas para a folha", componente.includes("&ids="));
+    // Q652: a Vercel recusa endereço acima de 14 KB. A conta usa a folha com todos os filtros e uma busca comprida.
+    const filtros = new URLSearchParams({ loja: "c".repeat(25), empresa: "c".repeat(25), centro: "c".repeat(25), quem: "Ação ".repeat(12), ver: "a_vencer", de: "2026-12-01", ate: "2026-12-31" });
+    const endereco = (n: number) => `https://tibe-agrogestao.vercel.app/emporio/imprimir/relatorio/contas-a-pagar?${filtros}&ids=${Array.from({ length: n }, () => "c".repeat(25)).join(",")}`.length;
+    check("o endereço com o máximo de marcadas cabe em 14 KB", endereco(L.LIMITE_DE_MARCADAS_NA_FOLHA) < 14_000 && L.LIMITE_DE_MARCADAS_NA_FOLHA >= 500, String(endereco(L.LIMITE_DE_MARCADAS_NA_FOLHA)));
+    check(
+      "acima do máximo, a lista explica em vez de abrir a folha",
+      componente.includes("selecionadas.length > LIMITE_DE_MARCADAS_NA_FOLHA") &&
+        componente.includes("Só dá para imprimir até {LIMITE_DE_MARCADAS_NA_FOLHA} marcadas. Para a lista toda, use Imprimir."),
+    );
     check("a tela busca na aba Contas", tela.includes("doFornecedorOuPessoa(doRecorte, quem)") && tela.includes('id="busca-quem-a-pagar"'));
     check(
       "pendentes sem busca: tela e folha leem até o teto e cortam por linha (Q649, Q650)",
