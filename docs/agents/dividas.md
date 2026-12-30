@@ -427,6 +427,14 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.81 Empório, A pagar: a lista sem filtro para nas 200 primeiras contas
+
+Medido em 30/12, não é desta entrega. A lista ordena por vencimento e corta em `LIMITE_PADRAO_DE_CONTAS_A_PAGAR`; os cartões
+do topo somam tudo. A regra de despesa variável cria uma conta por venda, com vencimento no fim do mês: na conta de
+demonstração são 187 em 30 dias, e uma conta de fornecedor a 15 dias fica fora da tela. A tela avisa embaixo da lista, e a
+busca, a loja e os recortes leem além do corte. Em produção eram 24 contas em aberto e uma regra ativa em 30/12. Para fechar,
+antes de o uso diário chegar lá: juntar numa linha as despesas por venda do mesmo mês e da mesma regra, ou paginar a lista.
+
 ### 5.80 Empório, segmento do produto (Q632 a Q637): o que ficou para depois
 
 - **Arquivar um segmento durante um lote não interrompe o lote:** os ativos são lidos uma vez, antes das transações. Os

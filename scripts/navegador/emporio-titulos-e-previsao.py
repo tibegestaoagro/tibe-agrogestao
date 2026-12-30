@@ -28,6 +28,15 @@ import re
 
 NBSP = chr(160)
 LOJA = "Tp Loja 1"
+
+
+def id_da_loja():
+    resp = api("GET", "/api/v1/emporio/establishments")
+    dados = (resp.get("body") or {}).get("data") if isinstance(resp, dict) else None
+    dados = dados.get("items") if isinstance(dados, dict) else dados
+    return next((x["id"] for x in (dados or []) if x.get("name") == LOJA), None)
+
+
 CONTA = "Tp Banco"
 RECEBER = "/emporio/financeiro/receber"
 PAGAR = "/emporio/financeiro/pagar"
@@ -363,8 +372,11 @@ preencher("Motivo", "Lancado errado")
 confere("o estorno fecha o painel", enviar_e_esperar_fechar(), painel()[:300])
 saldo3 = saldo_da_conta()
 confere("a Tp Banco volta a R$ 1.000,00", saldo3 == 1000.0, saldo3)
-ir(PAGAR)
-# A lista chega depois do título: a presença vem antes, senão a ausência passa com a lista vazia.
+# Pela loja: sem filtro a lista para nas 200 primeiras por vencimento, e a Tp Conta A vence em 15 dias.
+# A presença vem antes da ausência: a lista chega depois do título, e vazia ela aprovaria "nada sobrou".
+loja_id = id_da_loja()
+confere("achei o id da Tp Loja 1", loja_id is not None, loja_id)
+ir(PAGAR + "?loja=" + str(loja_id))
 confere_quando("os pedidos de pagamento seguem la (Tp Conta A, para o sinal de que a lista carregou)", lambda: "Tp Conta A" in texto_do_main(), 60, lambda: texto_principal(300))
 confere("nada sobrou em A pagar da saida estornada", len(linhas_com("Tp Compra de lenha")) == 0 and "Tp Compra de lenha" not in texto_do_main(), linhas_com("Tp Compra de lenha"))
 
@@ -392,11 +404,6 @@ confere("Recebido no periodo tem a entrada com o selo Lancamento direto, R$ 250,
 # --- 4. Previsao e a faixa dos atrasados --------------------------------------------------------------
 passo("4. O fiado vencido do Tp Devedor (R$ 80,00) sai da faixa Atrasados sem previsao quando ganha previsao")
 entrar("financeiro")
-resp = api("GET", "/api/v1/emporio/establishments")
-dados = (resp.get("body") or {}).get("data") if isinstance(resp, dict) else None
-dados = dados.get("items") if isinstance(dados, dict) else dados
-loja_id = next((x["id"] for x in (dados or []) if x.get("name") == LOJA), None)
-confere("achei o id da Tp Loja 1", loja_id is not None, resp)
 api("POST", "/api/v1/emporio/loja-do-topo", {"establishment_id": loja_id})
 # Entrega 4b: o endereco antigo redireciona para o Fluxo de caixa. O fluxo conta TODAS as lojas da conta (nao so a
 # Tp Loja 1), entao o banco de dev traz titulos atrasados de outros cenarios: o roteiro mede a DIFERENCA que a previsao

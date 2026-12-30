@@ -102,7 +102,8 @@ def escolher_conta_de_origem():
 
 
 def abrir_pagar_e_marcar(nome):
-    ir(PAGAR)
+    # Pela busca: sem filtro a lista para nas 200 primeiras por vencimento, e esta vence em 15 dias.
+    ir(PAGAR + "?quem=Fornecedor%20de%20teste")
     esperar(lambda: linha_da_tabela(nome) is not None, 60)
     return marcar_conta(nome)
 
