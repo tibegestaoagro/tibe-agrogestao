@@ -305,7 +305,7 @@ def carteira(situacao=""):
 
 def ficha_do_cliente(nome):
     """Abre a ficha do cliente (pela lista de clientes) e devolve o texto da pagina."""
-    ir("/emporio/clientes")
+    ir("/emporio/clientes?q=" + nome.replace(" ", "%20"))
     href = esperar(lambda: js("(() => { const a = Array.from(document.querySelectorAll('main a')).find(x => x.innerText.trim() === " + repr(nome) + "); return a ? a.getAttribute('href') : null; })()"), 40)
     if not href:
         return ""
@@ -631,7 +631,7 @@ confere("so o dinheiro entrou na gaveta: +R$ 40,00 (nao R$ 100,00)", g == GAVETA
 confere("o banco segue em R$ 300,00", saldo_da_conta() == BANCO0, saldo_da_conta())
 c = cheque_api(60.0) or {}
 confere("o cheque de R$ 60,00 esta 'recebido' e completo", c.get("status") == "recebido" and c.get("incomplete") is False, [c.get("status"), c.get("incomplete")])
-ir("/emporio/clientes")
+ir("/emporio/clientes?q=Ck%20Carla")
 href = esperar(lambda: js("(() => { const a = Array.from(document.querySelectorAll('main a')).find(x => x.innerText.trim() === 'Ck Carla'); return a ? a.getAttribute('href') : null; })()"), 40)
 confere("acha a ficha de Ck Carla", bool(href), href)
 ir(str(href))

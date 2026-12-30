@@ -287,7 +287,7 @@ confere("a Dl Banco subiu R$ 120,00 (235 + 120 = 355)", saldo3 == 355.0, saldo3)
 # --- 5. Estorna a liquidacao -----------------------------------------------------------------------------
 passo("5. Dono estorna a liquidacao inteira pela ficha de Dl Ana")
 entrar("dono")
-ir("/emporio/clientes")
+ir("/emporio/clientes?q=Dl%20Ana")
 href = esperar(lambda: js("(() => { const a = Array.from(document.querySelectorAll('main a')).find(x => x.innerText.trim() === 'Dl Ana'); return a ? a.getAttribute('href') : null; })()"), 40)
 confere("achou a ficha de Dl Ana", bool(href), href)
 ir(str(href))

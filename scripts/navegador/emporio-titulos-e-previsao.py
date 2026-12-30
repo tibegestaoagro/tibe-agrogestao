@@ -311,7 +311,7 @@ duplicada = [l for l in avulsas() if "Tp Mensalidade" in l or "Tp Cliente" in l]
 confere("a lista de avulsas NAO repete a conta do cliente", len(duplicada) == 0, duplicada)
 
 href = None
-ir("/emporio/clientes")
+ir("/emporio/clientes?q=Tp%20Cliente")
 href = esperar(lambda: js("(() => { const a = Array.from(document.querySelectorAll('main a')).find(x => x.innerText.trim() === 'Tp Cliente'); return a ? a.getAttribute('href') : null; })()"), 40)
 confere("achou a ficha de Tp Cliente", bool(href), href)
 ir(str(href))
