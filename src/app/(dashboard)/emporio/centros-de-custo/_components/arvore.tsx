@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,7 +33,17 @@ const semAcento = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "
  * A árvore de centros de custo. A ordem entre irmãos muda só na memória (arrastar
  * ou Alt + seta) até "Salvar ordem"; sair antes descarta (RN-CC-125).
  */
-export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[]; podeEscrever: boolean; hoje: string }) {
+export function Arvore({
+  centros,
+  podeEscrever,
+  hoje,
+  usuarioId,
+}: {
+  centros: CentroView[];
+  podeEscrever: boolean;
+  hoje: string;
+  usuarioId: string;
+}) {
   const router = useRouter();
   const aviso = useAviso();
   const [expandidos, setExpandidos] = useState<Set<string>>(new Set());
@@ -43,6 +53,9 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
   const [selecionado, setSelecionado] = useState<string | null>(null);
   const [hist, setHist] = useState<Historico>(VAZIO);
   const [salvando, setSalvando] = useState(false);
+  // C36: entre o sucesso de salvar a ordem e a chegada do dado novo a ordem local fica na tela e os controles travam.
+  const [atualizando, iniciar] = useTransition();
+  const ocupado = salvando || atualizando;
   const [avisoDaOrdem, setAvisoDaOrdem] = useState<string | null>(null);
   const [arrastando, setArrastando] = useState<string | null>(null);
   const [focar, setFocar] = useState<string | null>(null);
@@ -60,23 +73,30 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
   }, []);
 
   // A expansão e o filtro valem na sessão e no F5 (sessionStorage), nunca entre sessões.
+  // C34: a chave leva o usuário, para quem entra depois na mesma aba não herdar a pesquisa do outro.
+  const chaveExpandidos = `${CHAVE_EXPANDIDOS}:${usuarioId}`;
+  const chaveFiltro = `${CHAVE_FILTRO}:${usuarioId}`;
   useEffect(() => {
     try {
-      const e = JSON.parse(sessionStorage.getItem(CHAVE_EXPANDIDOS) ?? "[]");
+      const e = JSON.parse(sessionStorage.getItem(chaveExpandidos) ?? "[]");
       if (Array.isArray(e)) setExpandidos(new Set(e.filter((x): x is string => typeof x === "string")));
-      const f = JSON.parse(sessionStorage.getItem(CHAVE_FILTRO) ?? "null");
+      const f = JSON.parse(sessionStorage.getItem(chaveFiltro) ?? "null");
       if (f && typeof f.termo === "string") setTermo(f.termo);
       if (f && (f.situacao === "ativos" || f.situacao === "inativos" || f.situacao === "todos")) setSituacao(f.situacao);
     } catch {
       // Armazenamento ilegível: começa do padrão.
     }
     setLido(true);
-  }, []);
+  }, [chaveExpandidos, chaveFiltro]);
   useEffect(() => {
     if (!lido) return;
-    sessionStorage.setItem(CHAVE_EXPANDIDOS, JSON.stringify([...expandidos]));
-    sessionStorage.setItem(CHAVE_FILTRO, JSON.stringify({ termo, situacao }));
-  }, [lido, expandidos, termo, situacao]);
+    try {
+      sessionStorage.setItem(chaveExpandidos, JSON.stringify([...expandidos]));
+      sessionStorage.setItem(chaveFiltro, JSON.stringify({ termo, situacao }));
+    } catch {
+      // Armazenamento cheio ou bloqueado: a árvore segue, só não lembra.
+    }
+  }, [lido, expandidos, termo, situacao, chaveExpandidos, chaveFiltro]);
 
   // Dado novo do servidor (depois de salvar, de editar, de recarregar): a ordem local acaba.
   useEffect(() => {
@@ -139,7 +159,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
 
   const longa = linhas.length > LINHAS_DE_UMA_TELA;
   const sujo = Object.keys(hist.atual).length > 0;
-  const ordenarLiberado = podeEscrever && !salvando && !consulta;
+  const ordenarLiberado = podeEscrever && !ocupado && !consulta;
 
   function alternar(id: string) {
     setExpandidos((a) => {
@@ -184,18 +204,23 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
     setFocar(c.id);
   }
 
-  const desfazer = () =>
+  // C35: desfazer e refazer mudam o grupo pendente, então o aviso de troca de grupo deixa de valer.
+  const desfazer = () => {
+    setTrocaDeGrupo(false);
     setHist((h) =>
       h.passado.length === 0
         ? h
         : { passado: h.passado.slice(0, -1), atual: h.passado[h.passado.length - 1], futuro: [h.atual, ...h.futuro] },
     );
-  const refazer = () =>
+  };
+  const refazer = () => {
+    setTrocaDeGrupo(false);
     setHist((h) =>
       h.futuro.length === 0
         ? h
         : { passado: [...h.passado, h.atual], atual: h.futuro[0], futuro: h.futuro.slice(1) },
     );
+  };
 
   async function salvarOrdem() {
     setSalvando(true);
@@ -219,15 +244,16 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
       }
     }
     setSalvando(false);
-    setHist(VAZIO);
     if (motivo) {
       // O estado oficial volta para a tela: o que o servidor guardou é o que vale.
+      setHist(VAZIO);
       setAvisoDaOrdem(`A ordem não foi salva. ${motivo} A lista abaixo mostra a ordem oficial.`);
       router.refresh();
       return;
     }
     aviso.sucesso("Ordem salva.");
-    router.refresh();
+    // C36: quem zera a ordem local é o efeito de `centros`, quando o dado novo chega.
+    iniciar(() => router.refresh());
   }
 
   function destinosDe(c: CentroView): { id: string; caminho: string }[] {
@@ -293,14 +319,14 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
         {podeEscrever && (
           <>
             <NovoCentroForm centros={centros} />
-            <Button type="button" variant="outline" size="sm" onClick={desfazer} disabled={salvando || hist.passado.length === 0}>
+            <Button type="button" variant="outline" size="sm" onClick={desfazer} disabled={ocupado || hist.passado.length === 0}>
               Desfazer
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={refazer} disabled={salvando || hist.futuro.length === 0}>
+            <Button type="button" variant="outline" size="sm" onClick={refazer} disabled={ocupado || hist.futuro.length === 0}>
               Refazer
             </Button>
-            <Button type="button" size="sm" onClick={() => void salvarOrdem()} disabled={salvando || !sujo}>
-              {salvando ? "Salvando..." : "Salvar ordem"}
+            <Button type="button" size="sm" onClick={() => void salvarOrdem()} disabled={ocupado || !sujo}>
+              {ocupado ? "Salvando..." : "Salvar ordem"}
             </Button>
           </>
         )}
@@ -310,7 +336,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
         <p className="text-xs text-texto-secundario">
           {consulta
             ? "Limpe a pesquisa para mudar a ordem."
-            : sujo
+            : sujo && !atualizando
               ? "A ordem mudou e ainda não foi salva. Sair desta tela sem salvar descarta a mudança."
               : "Arraste um item, ou use Alt + seta acima ou abaixo no item focado, para mudar a ordem entre irmãos."}
         </p>
@@ -327,7 +353,7 @@ export function Arvore({ centros, podeEscrever, hoje }: { centros: CentroView[];
                 setTrocaDeGrupo(false);
                 void salvarOrdem();
               }}
-              disabled={salvando}
+              disabled={ocupado}
             >
               Salvar ordem
             </Button>

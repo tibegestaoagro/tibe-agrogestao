@@ -42,7 +42,7 @@ export default async function CentrosDeCustoPage() {
       )}
 
       {res.ok ? (
-        <Arvore centros={res.data} podeEscrever={podeEscrever} hoje={hojeEmBrasilia()} />
+        <Arvore centros={res.data} podeEscrever={podeEscrever} hoje={hojeEmBrasilia()} usuarioId={user.id} />
       ) : (
         <EmptyState titulo="Não foi possível ler os centros de custo">{res.message}</EmptyState>
       )}

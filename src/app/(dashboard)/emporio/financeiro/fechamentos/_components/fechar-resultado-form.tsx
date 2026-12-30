@@ -150,12 +150,12 @@ export function FecharResultadoForm({
               <ul className="list-disc space-y-1 pl-5 text-sm text-atencao-tinta">
                 {p.a_classificar.count > 0 && (
                   <li>
-                    {p.a_classificar.count} despesa(s) ainda sem subcentro (A classificar), somando {reaisBr(p.a_classificar.total)}.
+                    {p.a_classificar.count === 1 ? "1 despesa ainda sem subcentro (A classificar)" : `${p.a_classificar.count} despesas ainda sem subcentro (A classificar)`}, somando {reaisBr(p.a_classificar.total)}.
                   </li>
                 )}
-                {p.fixas_nao_pagas > 0 && <li>{p.fixas_nao_pagas} despesa(s) fixa(s) do mês ainda não paga(s).</li>}
-                {p.itens_estimados > 0 && <li>{p.itens_estimados} item(ns) vendido(s) com custo estimado.</li>}
-                {p.perdas_sem_custo > 0 && <li>{p.perdas_sem_custo} perda(s) sem custo registrado.</li>}
+                {p.fixas_nao_pagas > 0 && <li>{p.fixas_nao_pagas === 1 ? "1 despesa fixa do mês ainda não paga." : `${p.fixas_nao_pagas} despesas fixas do mês ainda não pagas.`}</li>}
+                {p.itens_estimados > 0 && <li>{p.itens_estimados === 1 ? "1 item vendido com custo estimado." : `${p.itens_estimados} itens vendidos com custo estimado.`}</li>}
+                {p.perdas_sem_custo > 0 && <li>{p.perdas_sem_custo === 1 ? "1 perda sem custo registrado." : `${p.perdas_sem_custo} perdas sem custo registrado.`}</li>}
               </ul>
             )}
             <p className="text-xs text-texto-discreto">As pendências avisam, mas não impedem o fechamento.</p>

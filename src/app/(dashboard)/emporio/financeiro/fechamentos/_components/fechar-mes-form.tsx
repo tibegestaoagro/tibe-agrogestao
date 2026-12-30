@@ -157,7 +157,7 @@ export function FecharMesForm({
               <ul className="list-disc space-y-1 pl-5 text-sm text-atencao-tinta">
                 {p.unreconciled.count > 0 && (
                   <li>
-                    {p.unreconciled.count} movimento(s) sem conciliar, somando {reaisBr(p.unreconciled.total)}.
+                    {p.unreconciled.count === 1 ? "1 movimento sem conciliar" : `${p.unreconciled.count} movimentos sem conciliar`}, somando {reaisBr(p.unreconciled.total)}.
                   </li>
                 )}
                 {p.balance_checks
@@ -169,12 +169,12 @@ export function FecharMesForm({
                   ))}
                 {p.checks_not_cleared.count > 0 && (
                   <li>
-                    {p.checks_not_cleared.count} cheque(s) recebido(s) e não compensado(s), somando {reaisBr(p.checks_not_cleared.total)}.
+                    {p.checks_not_cleared.count === 1 ? "1 cheque recebido e não compensado" : `${p.checks_not_cleared.count} cheques recebidos e não compensados`}, somando {reaisBr(p.checks_not_cleared.total)}.
                   </li>
                 )}
                 {p.cards_to_credit.count > 0 && (
                   <li>
-                    {p.cards_to_credit.count} parcela(s) de cartão a creditar neste mês, somando {reaisBr(p.cards_to_credit.total)}.
+                    {p.cards_to_credit.count === 1 ? "1 parcela de cartão a creditar neste mês" : `${p.cards_to_credit.count} parcelas de cartão a creditar neste mês`}, somando {reaisBr(p.cards_to_credit.total)}.
                   </li>
                 )}
               </ul>
