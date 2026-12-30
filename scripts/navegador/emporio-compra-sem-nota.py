@@ -78,17 +78,21 @@ def foto(nome, clip=None):
 
 def tela(largura, altura=900):
     cdp("Emulation.setDeviceMetricsOverride", width=largura, height=altura, deviceScaleFactor=1 if largura > 500 else 2, mobile=largura <= 500)
-    time.sleep(1.0)
+    # A largura do documento, e nao o innerWidth: no celular o innerWidth cresce junto com o que estoura.
+    esperar(lambda: largura - 20 <= js("document.documentElement.clientWidth") <= largura, 20)
 
 
 # --- a folha impressa ----------------------------------------------------------------------
 def ir_folha(caminho_da_folha):
     """Como `ir`, para as paginas de impressao: o 'nao encontrado' delas nao tem `main`, e o `ir` esperaria os 240 s."""
     js("window.__tibe_ir = 1; setTimeout(() => { location.href = " + json.dumps(BASE + caminho_da_folha) + " }, 50)")
-    time.sleep(1.5)
-    chegou = esperar(lambda: js("!window.__tibe_ir && document.readyState === 'complete' && (!!document.querySelector('main') || document.body.innerText.includes('could not be found'))"), 120)
-    time.sleep(1.0)
+    chegou = esperar(lambda: js("!window.__tibe_ir && document.readyState === 'complete' && (!!document.querySelector('main article.a4 h1') || document.body.innerText.includes('could not be found'))"), 120)
     return bool(chegou)
+
+
+def busca():
+    """A busca do endereco que esta na tela: sem ela, a folha anterior passaria pela nova."""
+    return js("location.search") or ""
 
 
 def folha_aberta():
@@ -118,6 +122,7 @@ def foto_do_selo(nome, texto):
     if not s:
         print("   sem selo '" + texto + "' para fotografar em " + nome)
         return
+    # So para a foto: o scrollIntoView de `selo` assenta antes de medir o recorte.
     time.sleep(0.5)
     s = selo(texto)
     foto(nome)
@@ -127,6 +132,7 @@ def foto_do_selo(nome, texto):
 def abrir_compra_sem_nota():
     clicar("Compra sem nota")
     esperar(lambda: painel_aberto() and titulo_do_painel() != "", 30)
+    # A animacao de entrada do painel: sem ela o clique e a foto pegam o painel no meio do caminho.
     time.sleep(0.8)
     return painel_aberto()
 
@@ -150,6 +156,7 @@ passo("2. Compra sem produto")
 enviar_painel()
 confere_quando("a recusa aparece embaixo de Itens", lambda: erro_do_campo("Itens") == "Cada item precisa de produto, quantidade maior que zero e valor.", detalhe=lambda: erro_do_campo("Itens"))
 confere_quando("o foco esta no botao Produto do item 1", lambda: rotulo_do_foco() == "Produto do item 1", 10, detalhe=foco)
+# So para a foto: o rolar ate o campo recusado e suave.
 time.sleep(1.0)
 foto("compra-sem-produto")
 GATILHO = "document.querySelector('[role=dialog] button[aria-label=\"Produto do item 1\"]')"
@@ -163,7 +170,7 @@ confere_quando("o item 1 mostra o produto escolhido", lambda: PRODUTO in limpo("
 # O efeito que roubaria o foco roda depois do desenho: olha com folga, e nao na primeira leitura boa.
 time.sleep(2.0)
 onde = js("(() => { const a = document.activeElement; const botao = " + GATILHO + "; const item = botao && botao.closest('div.rounded-lg.border'); const quadro = item && item.parentElement; return { no_item: !!(item && item.contains(a)), no_quadro: a === quadro, campo: a === botao }; })()")
-confere("depois de escolher o produto, o foco nao volta para o quadro Itens nem pula de campo", bool(onde) and onde["no_item"] and not onde["no_quadro"], [onde, foco()])
+confere("depois de escolher o produto, o foco nao volta para o quadro Itens nem pula de campo", bool(onde) and onde["no_item"] and not onde["no_quadro"] and onde["campo"], [onde, foco()])
 print("   foco depois de escolher o produto: " + str(foco()) + " " + str(onde))
 
 # --- 3 -----------------------------------------------------------------------------------------
@@ -171,25 +178,25 @@ passo("3. Gestor imprime o A pagar")
 ir("/emporio/financeiro/pagar")
 confere_quando("o A pagar tem o botao Imprimir", lambda: link_imprimir().startswith(FOLHA), detalhe=lambda: texto_principal(300))
 href = link_imprimir() or FOLHA
-ir_folha(href)
-confere("a folha abre", folha_aberta(), [href, texto_principal(200)])
+chegou = ir_folha(href)
+confere("a folha abre", chegou and folha_aberta(), [href, texto_principal(200)])
 confere("traz SN Conta da Loja 1", CONTA1 in texto_da_folha(), texto_da_folha()[:600])
 confere("nao traz SN Conta da Loja 2", folha_aberta() and CONTA2 not in texto_da_folha(), texto_da_folha()[:600])
 confere("o cabecalho diz Todas as minhas lojas", "Todas as minhas lojas" in cabecalho_da_folha(), cabecalho_da_folha())
 tela(900, 1100)
 foto("folha-do-gestor")
 tela(1300)
-ir_folha(FOLHA + "?loja=" + CEN["loja2"])
-confere("com ?loja=<loja 2>: continua sem a conta da loja 2", folha_aberta() and CONTA1 in texto_da_folha() and CONTA2 not in texto_da_folha(), texto_da_folha()[:600])
-ir_folha(FOLHA + "?ids=" + CEN["conta2"])
-confere("com ?ids=<conta 2>: continua sem a conta da loja 2", folha_aberta() and CONTA2 not in texto_da_folha() and "Nenhuma conta neste recorte." in texto_da_folha(), texto_da_folha()[:600])
-ir_folha(FOLHA + "?ids=" + CEN["conta1"])
-confere("controle do ?ids: a conta da loja 1 marcada sai sozinha", folha_aberta() and CONTA1 in texto_da_folha() and "Só a 1 conta marcada" in cabecalho_da_folha(), texto_da_folha()[:600])
+chegou = ir_folha(FOLHA + "?loja=" + CEN["loja2"])
+confere("com ?loja=<loja 2>: continua sem a conta da loja 2", chegou and CEN["loja2"] in busca() and folha_aberta() and CONTA1 in texto_da_folha() and CONTA2 not in texto_da_folha(), texto_da_folha()[:600])
+chegou = ir_folha(FOLHA + "?ids=" + CEN["conta2"])
+confere("com ?ids=<conta 2>: continua sem a conta da loja 2", chegou and CEN["conta2"] in busca() and folha_aberta() and CONTA2 not in texto_da_folha() and "Nenhuma conta neste recorte." in texto_da_folha(), texto_da_folha()[:600])
+chegou = ir_folha(FOLHA + "?ids=" + CEN["conta1"])
+confere("controle do ?ids: a conta da loja 1 marcada sai sozinha", chegou and CEN["conta1"] in busca() and folha_aberta() and CONTA1 in texto_da_folha() and "Só a 1 conta marcada" in cabecalho_da_folha(), texto_da_folha()[:600])
 
 # --- 4 -----------------------------------------------------------------------------------------
 passo("4. As outras folhas nao abriram para o Gestor")
-ir_folha("/emporio/imprimir/relatorio/contas-a-receber")
-confere("contas a receber: nao encontrado", eh_404(), texto_principal(200))
+chegou = ir_folha("/emporio/imprimir/relatorio/contas-a-receber")
+confere("contas a receber: nao encontrado", chegou and eh_404(), texto_principal(200))
 
 # --- 5 -----------------------------------------------------------------------------------------
 passo("5. Dono em Compras")
@@ -200,7 +207,7 @@ foto("compras-botoes-1300")
 tela(390, 844)
 ir("/emporio/compras")
 esperar(lambda: botoes_de_compras() == QUATRO, 30)
-medida = js("(() => { const nomes = " + json.dumps(QUATRO) + "; const els = Array.from(document.querySelectorAll('main a, main button')).filter(e => nomes.includes(e.innerText.trim())); return { largura: window.innerWidth, doc: document.documentElement.scrollWidth, botoes: els.map(e => { const b = e.getBoundingClientRect(); return [e.innerText.trim(), Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.height), e.scrollWidth <= e.clientWidth + 1]; }) }; })()")
+medida = js("(() => { const nomes = " + json.dumps(QUATRO) + "; const els = Array.from(document.querySelectorAll('main a, main button')).filter(e => nomes.includes(e.innerText.trim())); return { largura: 390, doc: document.documentElement.scrollWidth, botoes: els.map(e => { const b = e.getBoundingClientRect(); return [e.innerText.trim(), Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.height), e.scrollWidth <= e.clientWidth + 1]; }) }; })()")
 print("   botoes a 390 px: " + str(medida))
 confere("a 390 px os quatro botoes cabem na tela, sem cortar e sem rolar para o lado", medida["doc"] <= medida["largura"] and len(medida["botoes"]) == 4 and all(b[1] >= 0 and b[3] <= medida["largura"] and b[5] for b in medida["botoes"]), medida)
 foto("compras-botoes-390")
@@ -221,8 +228,8 @@ confere_quando("o atalho do Inicio abre o painel", lambda: js("location.pathname
 
 ir("/emporio/financeiro/pagar")
 confere_quando("o A pagar do Dono tem o botao Imprimir", lambda: link_imprimir().startswith(FOLHA), detalhe=lambda: texto_principal(300))
-ir_folha(link_imprimir() or FOLHA)
-confere("a folha do Dono diz Todas as lojas", folha_aberta() and "Todas as lojas" in cabecalho_da_folha(), cabecalho_da_folha())
+chegou = ir_folha(link_imprimir() or FOLHA)
+confere("a folha do Dono diz Todas as lojas", chegou and folha_aberta() and "Todas as lojas" in cabecalho_da_folha(), cabecalho_da_folha())
 confere("e traz as duas contas", CONTA1 in texto_da_folha() and CONTA2 in texto_da_folha(), texto_da_folha()[:800])
 
 # --- 6 -----------------------------------------------------------------------------------------
@@ -235,26 +242,27 @@ confere("e a mesma altura do selo Pendente", bool(cancelada) and bool(pendente) 
 foto_do_selo("selo-compras", "Cancelada")
 
 # --- 7 -----------------------------------------------------------------------------------------
-passo("7. Fotos do selo cinza")
-for caminho_da_tela, nome in (("/emporio/produtos?arquivados=1", "selo-produtos"), ("/emporio/produtos/segmentos?arquivados=1", "selo-segmentos"), ("/emporio/fornecedores?arquivados=1", "selo-fornecedores")):
-    ir(caminho_da_tela)
-    esperar(lambda: selo("Arquivado"), 30)
-    print("   " + nome + ": " + str(selo("Arquivado")))
-    foto_do_selo(nome, "Arquivado")
+if FOTOS:
+    passo("7. Fotos do selo cinza")
+    for caminho_da_tela, nome in (("/emporio/produtos?arquivados=1", "selo-produtos"), ("/emporio/produtos/segmentos?arquivados=1", "selo-segmentos"), ("/emporio/fornecedores?arquivados=1", "selo-fornecedores")):
+        ir(caminho_da_tela)
+        esperar(lambda: selo("Arquivado"), 30)
+        print("   " + nome + ": " + str(selo("Arquivado")))
+        foto_do_selo(nome, "Arquivado")
 
-entrar("demo")
-CINZAS = "Array.from(document.querySelectorAll('main span.rounded-full')).filter(s => s.classList.contains('bg-superficie-afundada') && s.classList.contains('text-texto-secundario') && s.getBoundingClientRect().width > 0)"
-fotografadas = 0
-for caminho_da_tela in ("/servicos", "/rebanho", "/maquinas", "/contatos", "/mao-de-obra", "/financeiro", "/lavoura", "/alertas", "/manual"):
-    if fotografadas >= 2:
-        break
-    ir(caminho_da_tela)
-    achados = js(CINZAS + ".map(s => s.innerText.trim())") or []
-    print("   conta de demonstracao, " + caminho_da_tela + ": " + str(len(achados)) + " selo(s) cinza " + str(achados[:5]))
-    if achados:
-        fotografadas += 1
-        foto_do_selo("selo-fora-" + caminho_da_tela.strip("/"), achados[0])
-print("   telas de fora do Emporio com selo cinza fotografadas: " + str(fotografadas))
+    entrar("demo")
+    CINZAS = "Array.from(document.querySelectorAll('main span.rounded-full')).filter(s => s.classList.contains('bg-superficie-afundada') && s.classList.contains('text-texto-secundario') && s.getBoundingClientRect().width > 0)"
+    fotografadas = 0
+    for caminho_da_tela in ("/servicos", "/rebanho", "/maquinas", "/contatos", "/mao-de-obra", "/financeiro", "/lavoura", "/alertas", "/manual"):
+        if fotografadas >= 2:
+            break
+        ir(caminho_da_tela)
+        achados = js(CINZAS + ".map(s => s.innerText.trim())") or []
+        print("   conta de demonstracao, " + caminho_da_tela + ": " + str(len(achados)) + " selo(s) cinza " + str(achados[:5]))
+        if achados:
+            fotografadas += 1
+            foto_do_selo("selo-fora-" + caminho_da_tela.strip("/"), achados[0])
+    print("   telas de fora do Emporio com selo cinza fotografadas: " + str(fotografadas))
 
 cdp("Emulation.clearDeviceMetricsOverride")
 fim()

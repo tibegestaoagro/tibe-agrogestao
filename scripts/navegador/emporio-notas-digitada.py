@@ -647,7 +647,7 @@ def faltando():
 
 esperar(lambda: not faltando(), 30)
 m = js("({ largura: window.innerWidth, doc: document.documentElement.scrollWidth })")
-confere("a 390 px o Dono ve os quatro botoes em Compras e a pagina nao rola para o lado", not faltando() and m["doc"] <= m["largura"], [m, faltando()])
+confere("a 390 px o Dono ve os quatro botoes em Compras e a pagina nao rola para o lado", not faltando() and m["doc"] <= 390, [m, faltando()])
 foto("celular-compras")
 abrir_painel("Lançar nota impressa", "Chave de acesso")
 js("(() => { const l = " + (_ROT % (repr("NCM"), 0)) + "; if (l) l.scrollIntoView({ block: 'center' }); })()")
