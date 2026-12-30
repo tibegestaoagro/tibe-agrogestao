@@ -438,6 +438,8 @@ export function Balcao({
     if (novo === modo) return;
     // O orçamento carregado é para faturar: num orçamento novo ele não vale.
     if (novo === "orcamento" && orcamento) tirarOrcamento();
+    // C12: o quadro "Orçamento salvo" não acompanha a troca de modo.
+    setOrcamentoSalvo(null);
     setModo(novo);
     err.limparTudo();
   }
@@ -633,7 +635,7 @@ export function Balcao({
     // Tira o `?orcamento=` do endereço, para recarregar a página não trazer de volta o
     // orçamento faturado. Sem `router.replace`: a página relida remontaria o balcão
     // (a `key` dele é o orçamento) e o resumo da venda sumiria.
-    if (orcamento && new URLSearchParams(window.location.search).has("orcamento")) {
+    if (new URLSearchParams(window.location.search).has("orcamento")) {
       window.history.replaceState(null, "", "/emporio/vender");
     }
     window.scrollTo({ top: 0, behavior: "smooth" });

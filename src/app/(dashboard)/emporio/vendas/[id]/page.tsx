@@ -234,6 +234,7 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
             </Link>
           </p>
         )}
+        {!venda.seller_name && venda.sold_by_name && <p>Registrada por {venda.sold_by_name}</p>}
         {venda.seller_name && (
           <p>
             Vendedor: <span className="font-medium text-texto">{venda.seller_name}</span>

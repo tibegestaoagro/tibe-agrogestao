@@ -10,6 +10,12 @@ import { BarraDeFiltros } from "../../_components/barra-de-filtros";
 export function VendedoresFiltro({ q, arquivados }: { q: string; arquivados: boolean }) {
   const router = useRouter();
   const [texto, setTexto] = useState(q);
+  // C14: ao voltar no navegador o `q` muda sem remontar, e a caixa acompanha.
+  const [anterior, setAnterior] = useState(q);
+  if (q !== anterior) {
+    setAnterior(q);
+    setTexto(q);
+  }
 
   function ir(novoTexto: string, novosArquivados: boolean) {
     const p = new URLSearchParams();
@@ -43,10 +49,10 @@ export function VendedoresFiltro({ q, arquivados }: { q: string; arquivados: boo
           </div>
         }
         filtros={
-          <label className="flex items-center gap-2 text-sm text-texto">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-texto">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
+              className="size-5 shrink-0 rounded border-borda-forte accent-primaria-tinta"
               checked={arquivados}
               onChange={(e) => ir(texto, e.target.checked)}
             />

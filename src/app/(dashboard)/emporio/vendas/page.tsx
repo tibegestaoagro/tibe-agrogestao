@@ -179,7 +179,12 @@ export default async function VendasPage({
                   <TableCell>
                     <NomeDoCliente id={veClientes ? v.customer_id : null} nome={v.customer_name} padraoId={padraoId} />
                   </TableCell>
-                  <TableCell>{v.seller_name ?? "-"}</TableCell>
+                  <TableCell>
+                    {v.seller_name ?? "-"}
+                    {!v.seller_name && v.sold_by_name && (
+                      <span className="block text-xs text-texto-secundario">Registrada por {v.sold_by_name}</span>
+                    )}
+                  </TableCell>
                   <TableCell>
                     {reaisBr(v.net_amount)}
                     {(v.freight_amount > 0 || (v.franchisee_credit_charged && v.franchisee_credit > 0)) && (

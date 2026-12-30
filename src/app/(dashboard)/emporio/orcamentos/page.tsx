@@ -101,7 +101,7 @@ export default async function OrcamentosPage({
         }
       />
 
-      <OrcamentosFiltro situacao={filtro} q={q} porPagina={porPagina} ordem={ordem} />
+      <OrcamentosFiltro key={q} situacao={filtro} q={q} porPagina={porPagina} ordem={ordem} />
 
       {!res.ok ? (
         <p className="rounded-lg bg-superficie-afundada px-4 py-3 text-sm text-texto-secundario">{res.message}</p>
