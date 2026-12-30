@@ -9,6 +9,10 @@
 #   5. parar no meio: fetch atrasado, Escape nao fecha, aviso de nao fechar, Parar deixa o resto como nao enviada
 #   6. sessao expirada no meio: o lote para e diz por que
 #   7. limite de 30 em 10 minutos: 429 no 2o e no 3o POST, a fila espera (60 s encurtados para 300 ms) e segue
+#   4b. parar no meio do aceite em lote: "Aceite parado." com o numero que falta (C06)
+#   8. dois arquivos que nao sao XML: o fim do lote e anunciado (C07)
+#   9. um arquivo so com 401: o rodape diz que a sessao expirou (C07)
+#  10. 429 sem o corpo do Tibe: a linha espera na fila, nao vira recusada, e Parar interrompe (Q665)
 #
 # cenario: scripts/_cenario-emporio-notas-lote.ts
 # sessao: fin nl-fin@teste.local
@@ -191,6 +195,8 @@ confere("a repetida mostra a etiqueta Ja estava no Tibe e o link Abrir a nota", 
 confere("nota-outro-cnpj esta recusada, citando o CNPJ", L.get("nota-outro-cnpj.xml", {}).get("sit") == "recusada" and "não é de nenhuma empresa desta conta" in L["nota-outro-cnpj.xml"]["texto"], L.get("nota-outro-cnpj.xml"))
 confere("o aviso das empresas da conta aparece UMA vez no painel, com a empresa e para onde corrigir", texto_do_painel().count("Estas são as empresas desta conta:") == 1 and "NL Empresa (" in texto_do_painel() and "Configurações > Empresas" in texto_do_painel(), texto_do_painel()[:600])
 confere("as duas nao oficiais esperam o aceite", L.get("nao-oficial-1.xml", {}).get("sit") == "nao_oficial" and L.get("nao-oficial-2.xml", {}).get("sit") == "nao_oficial", [L.get("nao-oficial-1.xml", {}).get("sit"), L.get("nao-oficial-2.xml", {}).get("sit")])
+sombra_da_linha = js("(() => { const li = Array.from(document.querySelectorAll('[role=dialog] ul[data-lote=resultado] > li')).find(x => x.querySelector('span').innerText.trim() === 'nao-oficial-1.xml'); const e = li && Array.from(li.querySelectorAll('span')).find(x => x.innerText.trim() === 'Assinatura não oficial'); return e ? getComputedStyle(e).boxShadow : 'SEM SELO'; })()")
+confere("C04: na linha do lote, o selo Assinatura nao oficial tem contorno de 1 px", "0px 0px 0px 1px inset" in (sombra_da_linha or ""), sombra_da_linha)
 confere("nao-oficial-alterada esta recusada com a frase da assinatura alterada", L.get("nao-oficial-alterada.xml", {}).get("sit") == "recusada" and FRASE_ASSINATURA in L["nao-oficial-alterada.xml"]["texto"], L.get("nao-oficial-alterada.xml"))
 confere("danfe.pdf diz Nao e um arquivo .xml.", L.get("danfe.pdf", {}).get("sit") == "recusada" and "Não é um arquivo .xml." in L["danfe.pdf"]["texto"], L.get("danfe.pdf"))
 P = posts()
@@ -236,6 +242,37 @@ ir(HREF_NO1)
 esperar(lambda: tem("Duplicatas") or tem("Pendente"), 60)
 t = pagina()
 confere("o detalhe da nao oficial mostra a faixa e NL Financeiro como quem aceitou", "sem a assinatura original" in t and "NL Financeiro" in t, t[:600])
+
+# --- 4b --------------------------------------------------------------------------------
+passo("4b. Parar no meio do aceite em lote: a tela diz quantos arquivos faltam (C06)")
+ir("/emporio/compras/notas")
+instalar_contador()
+abrir_painel_importar()
+confere("escolhe nao-oficial-3 e nao-oficial-4", escolher_arquivos("lote", ["nao-oficial-3.xml", "nao-oficial-4.xml"]) is True, "")
+enviar_painel()
+confere("as duas esperam o aceite", bool(esperar(lambda: (not ocupado()) and botao_do_painel("Aceitar as 2 não oficiais"), 90)), texto_do_painel()[:400])
+posts_antes = len(posts())
+js("window.__atraso = 1500")
+confere("clicar em Aceitar as 2 abre a confirmacao", bool(clicar_no_painel("Aceitar as 2 não oficiais")) and bool(esperar(lambda: confirmacao() != "", 10)), "")
+confere("confirma o aceite", bool(clicar_na_confirmacao("Aceitar as 2 não oficiais")), "")
+vimos = None
+fim_em = time.time() + 20
+while time.time() < fim_em:
+    if andamento() == "Aceitando 1 de 2":
+        vimos = True
+        break
+    time.sleep(0.15)
+confere("a tela mostra Aceitando 1 de 2", bool(vimos), andamento())
+confere("o clique em Parar achou o botao", clicar_no_painel("Parar"), "")
+confere("o aceite para com um so enviado", bool(esperar(lambda: (not ocupado()) and resumo() != "", 90)) and len(posts()) - posts_antes == 1, posts()[posts_antes:])
+avisou_parado = "Aceite parado. Falta 1 arquivo para aceitar." in texto_do_painel()
+confere("C06: a tela diz Aceite parado. Falta 1 arquivo para aceitar.", avisou_parado, texto_do_painel()[:600])
+js("window.__atraso = 0")
+confere("o botao passa a dizer Aceitar as 1", bool(clicar_no_painel("Aceitar as 1 não oficiais")) and bool(esperar(lambda: confirmacao() != "", 10)), texto_do_painel()[:400])
+confere("confirma o resto", bool(clicar_na_confirmacao("Aceitar as 1 não oficiais")), "")
+confere("o resto e aceito", bool(esperar(lambda: confirmacao() == "" and (not ocupado()) and linhas().get("nao-oficial-4.xml", {}).get("sit") == "importada", 90)), [(n, v["sit"]) for n, v in linhas().items()])
+confere("C06: o aviso Aceite parado, que estava na tela, some depois do novo aceite", avisou_parado and "Aceite parado" not in texto_do_painel(), texto_do_painel()[:600])
+fechar_painel()
 
 # --- 5 ---------------------------------------------------------------------------------
 passo("5. Parar no meio: Escape nao fecha, aviso de nao fechar, o resto fica como nao enviada")
@@ -312,6 +349,47 @@ confere("houve 5 POST (3 arquivos + 2 recusas do limite)", posts() == ["nota-1.x
 confere("o resumo nao cita recusada", "recusada" not in resumo().lower(), resumo())
 fechar_painel()
 confere("depois do lote o painel fecha", not painel_aberto(), "")
+
+# --- 8 ---------------------------------------------------------------------------------
+passo("8. Nenhum arquivo e XML: o lote todo e recusado na tela, e o fim e anunciado (C07)")
+ir("/emporio/compras/notas")
+instalar_contador()
+abrir_painel_importar()
+confere("escolhe danfe.pdf e danfe-2.pdf", escolher_arquivos("lote", ["danfe.pdf", "danfe-2.pdf"]) is True, "")
+enviar_painel()
+confere("as duas linhas saem recusadas", bool(esperar(lambda: len(linhas()) == 2 and all(v["sit"] == "recusada" for v in linhas().values()), 30)), [(n, v["sit"]) for n, v in linhas().items()])
+anuncio = js("(() => { const p = document.querySelector('[role=dialog] p[aria-live=polite]'); return p ? p.textContent : 'SEM PARAGRAFO'; })()")
+confere("C07: o paragrafo aria-live diz Importacao terminada: com o resumo", anuncio == "Importação terminada: 2 recusadas", repr(anuncio))
+confere("nenhum POST saiu", posts() == [], posts())
+fechar_painel()
+
+# --- 9 ---------------------------------------------------------------------------------
+passo("9. Um arquivo so com a sessao vencida (401): o rodape diz o que fazer (C07)")
+ir("/emporio/compras/notas")
+js("(() => { window.__f0 = window.fetch; window.__posts = []; window.fetch = (u, o) => { if (String(u).includes('received-invoices') && o && o.method === 'POST') { window.__posts.push('401'); return Promise.resolve(new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Não autenticado' } }), { status: 401, headers: { 'Content-Type': 'application/json' } })); } return window.__f0(u, o); }; })()")
+abrir_painel_importar()
+confere("escolhe nota-1.xml", escolher_arquivos("lote", ["nota-1.xml"]) is True, "")
+enviar_painel()
+confere("o envio foi ao fetch", bool(esperar(lambda: len(posts()) == 1, 30)), posts())
+confere_quando("C07: o rodape mostra Sua sessao expirou. Entre de novo e envie o arquivo.", lambda: "Sua sessão expirou. Entre de novo e envie o arquivo." in texto_do_painel(), 15, detalhe=lambda: texto_do_painel()[:600])
+js("window.fetch = window.__f0;")
+fechar_painel()
+
+# --- 10 --------------------------------------------------------------------------------
+passo("10. 429 sem o corpo do Tibe: a linha espera na fila e Parar interrompe (Q665)")
+ir("/emporio/compras/notas")
+js("(() => { window.__f0 = window.fetch; window.__posts = []; window.fetch = (u, o) => { if (String(u).includes('received-invoices') && o && o.method === 'POST') { window.__posts.push('429'); return Promise.resolve(new Response('', { status: 429 })); } return window.__f0(u, o); }; })()")
+abrir_painel_importar()
+confere("escolhe nota-1 e nota-2", escolher_arquivos("lote", ["nota-1.xml", "nota-2.xml"]) is True, "")
+enviar_painel()
+esperar(lambda: "A fila continua às" in andamento() or ((not ocupado()) and resumo() != ""), 30)
+confere("429 sem corpo: a tela mostra a fila esperando", "A fila continua às" in andamento() and ocupado(), andamento() + " / " + texto_do_painel()[:400])
+confere("429 sem corpo: as duas linhas seguem esperando, nenhuma recusada", [v["sit"] for v in linhas().values()] == ["esperando", "esperando"], [(n, v["sit"], v["texto"]) for n, v in linhas().items()])
+parou = clicar_no_painel("Parar")
+confere("429 sem corpo: Parar interrompe a espera", bool(parou) and bool(esperar(lambda: (not ocupado()) and resumo() == "2 não enviadas", 10)), resumo() + " / " + texto_do_painel()[:400])
+confere("429 sem corpo: um so POST saiu", len(posts()) == 1, posts())
+js("window.fetch = window.__f0;")
+fechar_painel()
 
 # O cenario instala o pacote de teste na raiz do repo e cria conta nova: limpar o que ele deixou.
 passo("Fim. Limpa o cenario (libera o email e remove o pacote de teste)")

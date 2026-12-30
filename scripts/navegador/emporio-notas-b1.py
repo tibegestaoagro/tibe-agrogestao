@@ -306,6 +306,19 @@ def selo_visivel():
     return js("(() => { const els = Array.from(document.querySelectorAll('main span, main div')).filter(e => e.children.length === 0 && e.innerText.trim() === 'Assinatura não oficial'); const e = els[0]; if (!e) return 'SEM SELO'; const cs = getComputedStyle(e); let p = e.parentElement, fundo = 'rgba(0, 0, 0, 0)'; while (p) { const f = getComputedStyle(p).backgroundColor; if (f !== 'rgba(0, 0, 0, 0)') { fundo = f; break; } p = p.parentElement; } return JSON.stringify({ bg: cs.backgroundColor, fundo: fundo, cor: cs.color, borda: cs.borderTopColor + ' ' + cs.borderTopWidth }); })()")
 
 
+def sombra_do_selo(escopo, texto):
+    """O box-shadow (o contorno `ring`) do selo de texto exato dentro do elemento `escopo`."""
+    return js("(() => { const r = " + escopo + "; const e = r && Array.from(r.querySelectorAll('span, div')).find(x => x.children.length === 0 && x.innerText.trim() === " + repr(texto) + "); return e ? getComputedStyle(e).boxShadow : 'SEM SELO'; })()")
+
+
+def linha_js(numero):
+    return "Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.includes(" + repr(numero) + "))"
+
+
+def tem_contorno(sombra):
+    return "0px 0px 0px 1px inset" in (sombra or "")
+
+
 passo("7. Assinatura nao oficial (XML do tipo FSist): aviso, aceite com confirmacao, selo, faixa; nota por CPF")
 entrar("fin")
 ir("/emporio/compras/notas")
@@ -343,6 +356,8 @@ confere("o aceite fechou tudo (nenhum dialogo aberto)", not painel_aberto(), pai
 t = pagina()
 confere("o detalhe tem o selo Assinatura nao oficial", "Assinatura não oficial" in t, t[:300])
 confere("a faixa diz que entrou sem a assinatura original, quem assinou e quem aceitou", "sem a assinatura original" in t and "EMPRESA DE TESTE" in t and "NB1 Financeiro" in t, t[:600])
+so = sombra_do_selo("document.querySelector('main')", "Assinatura não oficial")
+confere("C04: no detalhe, o selo Assinatura nao oficial tem contorno de 1 px", tem_contorno(so), so)
 sv = selo_visivel()
 try:
     o = __import__("json").loads(sv)
@@ -358,6 +373,10 @@ confere("a lista mostra o selo na linha da nota 4400", "Assinatura não oficial"
 linha_boa = js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.includes('4321')); return tr ? tr.innerText : ''; })()")
 confere("a nota oficial (4321) nao tem o selo", linha_boa != "" and "Assinatura não oficial" not in linha_boa, linha_boa)
 print("   selo na lista: " + str(selo_visivel()))
+so = sombra_do_selo(linha_js("4400"), "Assinatura não oficial")
+sp = sombra_do_selo(linha_js("4321"), "Pendente")
+confere("C04: na lista, o selo Assinatura nao oficial tem contorno de 1 px (box-shadow diferente de none)", tem_contorno(so), so)
+confere("C04: na lista, o selo Pendente segue sem contorno (box-shadow none)", sp == "none", sp)
 
 # Alterada depois de assinada: o aceite nao e oferecido.
 abrir_painel_importar()

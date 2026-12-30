@@ -16,7 +16,8 @@ import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDoServidor, ins
  * destinatario das notas boas, uma loja e um usuario Financeiro (nl-fin@teste.local, "NL Financeiro"). Instala a PKI de
  * teste em `.tibe-icp-teste.pem` na raiz do repo (no .gitignore). Escreve XML INVENTADOS em `<tmp>/tibe-nlote/`:
  *   lote/   nota-sozinha, nota-1, nota-2, nota-3, nota-1-copia (igual a nota-1), nota-outro-cnpj, nao-oficial-1,
- *           nao-oficial-2, nao-oficial-alterada (a 1 com o valor trocado depois de assinada) e danfe.pdf (texto qualquer)
+ *           nao-oficial-2, nao-oficial-3, nao-oficial-4, nao-oficial-alterada (a 1 com o valor trocado depois de
+ *           assinada), danfe.pdf e danfe-2.pdf (texto qualquer)
  *   muitos/ x-001.xml a x-101.xml, com `<a/>` (para a recusa de mais de 100 arquivos)
  *
  * Tenant nao se apaga (varias tabelas apontam com Restrict): o email da rodada anterior e trocado (`nl-old-...`).
@@ -96,6 +97,8 @@ async function main() {
   const outroCnpj = nota(6004, 5555, "Item outro CNPJ NL", true, OUTRO_DEST);
   const no1 = nota(6101, 7777, "Item nao oficial um NL", false);
   const no2 = nota(6102, 8888, "Item nao oficial dois NL", false);
+  const no3 = nota(6103, 9999, "Item nao oficial tres NL", false);
+  const no4 = nota(6104, 1212, "Item nao oficial quatro NL", false);
   const noAlterada = no1.replace("<vProd>77.77</vProd>", "<vProd>1.00</vProd>");
   if (noAlterada === no1) throw new Error("a nota nao oficial alterada ficou igual");
 
@@ -113,11 +116,14 @@ async function main() {
   writeFileSync(path.join(lote, "nao-oficial-1.xml"), no1);
   writeFileSync(path.join(lote, "nao-oficial-2.xml"), no2);
   writeFileSync(path.join(lote, "nao-oficial-alterada.xml"), noAlterada);
+  writeFileSync(path.join(lote, "nao-oficial-3.xml"), no3);
+  writeFileSync(path.join(lote, "nao-oficial-4.xml"), no4);
   writeFileSync(path.join(lote, "danfe.pdf"), "Isto nao e um XML, so um texto qualquer no lugar do DANFE.");
+  writeFileSync(path.join(lote, "danfe-2.pdf"), "Outro texto qualquer, para o lote em que nenhum arquivo e XML.");
   for (let i = 1; i <= 101; i++) writeFileSync(path.join(muitos, `x-${String(i).padStart(3, "0")}.xml`), "<a/>");
 
   console.log("Conta:", t.id, "Empresa:", empresa.id, "CNPJ destinatario:", DEST, "Outro CNPJ:", OUTRO_DEST);
-  console.log("XML em:", PASTA, "(lote/ com 10 arquivos, muitos/ com 101)");
+  console.log("XML em:", PASTA, "(lote/ com 13 arquivos, muitos/ com 101)");
   await prisma.$disconnect();
 }
 

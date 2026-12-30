@@ -275,6 +275,13 @@ passo("1. Lancar nota impressa: chave bipada e digitada, e as recusas embaixo do
 confere("o painel abre", abrir_painel("Lançar nota impressa", "Chave de acesso"), painel()[:200])
 confere("a tela mostra a dica de que pode digitar com espacos", "Pode ser com espaços" in painel(), painel()[:300])
 confere("a empresa unica ja vem escolhida", "ND Empresa" in painel(), painel()[:500])
+# C03: no computador, o rotulo "Outras despesas (R$)" fica numa linha so, da altura do "Frete (R$)".
+def altura_do_rotulo(rotulo):
+    return js("(() => { const l = Array.from(document.querySelectorAll('[role=dialog] label')).find(x => x.innerText.replace('*','').trim() === " + repr(rotulo) + "); return l ? Math.round(l.getBoundingClientRect().height) : -1; })()")
+
+
+h_frete, h_outras = altura_do_rotulo("Frete (R$)"), altura_do_rotulo("Outras despesas (R$)")
+confere("C03: o rotulo Outras despesas (R$) tem a mesma altura do rotulo Frete (R$), no computador", js("window.innerWidth") >= 640 and h_frete > 0 and h_frete == h_outras, "largura %s, Frete %s px, Outras despesas %s px" % (js("window.innerWidth"), h_frete, h_outras))
 confere("sem chave, nao ha o quadro 'O que a chave diz'", quadro_da_chave() == "", quadro_da_chave())
 
 preencher("Chave de acesso", K1)

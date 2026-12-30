@@ -11,6 +11,7 @@
 #   6. Desconto de 15%: "Pedir autorizacao do gestor"; PIN errado recusa embaixo do PIN; PIN certo mostra
 #      "Desconto autorizado por Dp Gestor ate 15%"; a venda sai e a tela mostra quem autorizou
 #   6b. A leitura dos gestores responde 500: o painel diz o que houve, e "Tentar de novo" traz a lista (Q658)
+#   6c. A leitura dos gestores devolve lista vazia: aviso de sem PIN e botao de enviar parado (C02)
 #   7. Desconto no total (R$ 10,00): passa e o papel A4 mostra "Desconto no total"
 #   8. O papel A4 da venda do item 3 mostra "Brinde"
 #
@@ -239,6 +240,19 @@ confere("clica em Tentar de novo", clicar("Tentar de novo"), texto_do_painel()[:
 COMBO = "((document.querySelector('[role=dialog] button[role=combobox]') || { innerText: '' }).innerText)"
 confere_quando("a lista de gestores chega sem fechar o painel", lambda: painel_aberto() and GESTOR in (js(COMBO) or "") and FALHA_DE_LEITURA not in texto_do_painel(), 30, detalhe=lambda: texto_do_painel()[:400])
 confere_quando("com a lista lida o botao volta a funcionar", lambda: js(BOTAO_PARADO) == "Autorizar o desconto | ativo", 10, detalhe=lambda: js(BOTAO_PARADO))
+
+# --- 6c. Loja sem gestor com PIN ----------------------------------------------------------------------------------------
+passo("6c. A leitura dos gestores devolve lista vazia: o aviso e o botao parado (C02)")
+abrir_balcao()
+adicionar("Dp Aru", ARUANA, 1, "1")
+confere("digita 15 em Desconto (%)", preencher_aria("Desconto do item 1 (%)", "15") != "SEM CAMPO")
+confere("aparece o botao Pedir autorizacao do gestor", bool(esperar(lambda: tem("Pedir autorização do gestor"), 10)), texto_principal(600))
+js("(() => { window.__fetch = window.fetch; window.__falsas = 0; window.fetch = (u, o) => { if (String(u).includes('/authorizers')) { window.__falsas += 1; return Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })); } return window.__fetch(u, o); }; return true; })()")
+confere("abre o painel da autorizacao", clicar("Pedir autorização do gestor") and bool(esperar(painel_aberto, 10)), texto_principal(300))
+confere_quando("o painel diz Nenhum gestor desta loja tem PIN cadastrado", lambda: "Nenhum gestor desta loja tem PIN cadastrado" in texto_do_painel(), 20, detalhe=lambda: texto_do_painel()[:400])
+confere("a lista vazia falsa foi mesmo chamada", (js("window.__falsas") or 0) >= 1, js("window.__falsas"))
+confere("C02: sem gestor, o botao Autorizar o desconto fica parado", js(BOTAO_PARADO) == "Autorizar o desconto | parado", js(BOTAO_PARADO))
+js("(() => { window.fetch = window.__fetch; return true; })()")
 
 # --- 7. Desconto no total -----------------------------------------------------------------------------------------------
 passo("7. Desconto no total (R$ 10,00): passa e o papel mostra Desconto no total")
