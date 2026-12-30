@@ -427,13 +427,17 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
-### 5.81 Empório, A pagar: a lista sem filtro para nas 200 primeiras contas
+### 5.81 Empório, A pagar: a lista sem filtro para nas 200 primeiras linhas
 
-Medido em 30/12, não é desta entrega. A lista ordena por vencimento e corta em `LIMITE_PADRAO_DE_CONTAS_A_PAGAR`; os cartões
-do topo somam tudo. A regra de despesa variável cria uma conta por venda, com vencimento no fim do mês: na conta de
-demonstração são 187 em 30 dias, e uma conta de fornecedor a 15 dias fica fora da tela. A tela avisa embaixo da lista, e a
-busca, a loja e os recortes leem além do corte. Em produção eram 24 contas em aberto e uma regra ativa em 30/12. Para fechar,
-antes de o uso diário chegar lá: juntar numa linha as despesas por venda do mesmo mês e da mesma regra, ou paginar a lista.
+A parte urgente fechou em 30/12 (Q649 a Q651): o corte conta linhas, e as comissões de mesmo nome, loja e vencimento valem uma.
+Continua aberto:
+
+- **Mais de 200 linhas diferentes** são cortadas, com o aviso embaixo da lista. A saída completa é paginar.
+- **Com um cartão escolhido**, a folha imprime o recorte inteiro e a tela mostra 200 linhas.
+- **A frase de corte da folha** cita o número de contas impressas, e não o limite de linhas.
+- **"Imprimir marcadas" leva os ids na URL.** Medido em 30/12 no `next dev`: abre com 580 contas marcadas e responde 431 com
+  590. Na Vercel não foi medido. "Marcar todas" chega lá numa loja com centenas de comissões em aberto (com a busca já chegava);
+  "Imprimir", sem marcar, abre. Para fechar: mandar as marcadas por outro caminho que não a URL, ou avisar acima de um número.
 
 ### 5.80 Empório, segmento do produto (Q632 a Q637): o que ficou para depois
 
