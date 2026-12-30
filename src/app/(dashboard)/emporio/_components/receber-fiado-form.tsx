@@ -79,6 +79,7 @@ const lerCent = (bruto: string) => {
 /** Uma conta bancária ativa da empresa da loja (`GET bank-accounts?establishment_id=`). */
 type ContaDaEmpresa = { id: string; name: string; bank: string | null };
 const nomeDaConta = (c: ContaDaEmpresa) => (c.bank ? `${c.name} (${c.bank})` : c.name);
+const SEM_CONTA_ATIVA = "Esta empresa não tem conta bancária ativa.";
 const Dinheiro = ({ v }: { v: number }) => <span className="whitespace-nowrap">{reaisBr(v)}</span>;
 
 /**
@@ -153,12 +154,16 @@ export function ReceberFiadoForm({
   // C153: a transferência vai para qualquer conta ativa da empresa da loja, e a conta é sempre dita (sem padrão).
   const [contaTransf, setContaTransf] = useState("");
   const [lidasBanco, setLidasBanco] = useState<{ lojaId: string; lista: ContaDaEmpresa[] } | null>(null);
+  // C26: por leitura, para o sucesso de uma não apagar a falha da outra.
+  const [falhaContas, setFalhaContas] = useState({ pix: false, banco: false });
   const precisaDeContasBanco = forma === "transferencia" || extras.some((x) => x.forma === "transferencia");
   useEffect(() => {
     if (!open || !precisaDeContasBanco || !loja) return;
     let vivo = true;
     void apiGet<ContaDaEmpresa[]>(`/api/v1/emporio/bank-accounts?establishment_id=${encodeURIComponent(loja)}`).then((res) => {
-      if (vivo && res.ok) setLidasBanco({ lojaId: loja, lista: res.data });
+      if (!vivo) return;
+      setFalhaContas((f) => ({ ...f, banco: !res.ok }));
+      if (res.ok) setLidasBanco({ lojaId: loja, lista: res.data });
     });
     return () => {
       vivo = false;
@@ -177,7 +182,9 @@ export function ReceberFiadoForm({
     if (!open || !precisaDeContas || !loja) return;
     let vivo = true;
     void apiGet<ContaPixDaLoja[]>(`/api/v1/emporio/establishments/${encodeURIComponent(loja)}/pix-accounts`).then((res) => {
-      if (vivo && res.ok) setLidas({ lojaId: loja, lista: res.data });
+      if (!vivo) return;
+      setFalhaContas((f) => ({ ...f, pix: !res.ok }));
+      if (res.ok) setLidas({ lojaId: loja, lista: res.data });
     });
     return () => {
       vivo = false;
@@ -277,8 +284,8 @@ export function ReceberFiadoForm({
       }
     }
     for (const x of extras) {
-      if (x.forma === "transferencia" && contasDaEmpresa && !(x.conta || contaDaTransferencia)) {
-        novos.linhas = "Escolha a conta onde o dinheiro entrou em cada linha.";
+      if (x.forma === "transferencia" && contasDaEmpresa && (contasDaEmpresa.length === 0 || !(x.conta || contaDaTransferencia))) {
+        novos.linhas = contasDaEmpresa.length === 0 ? SEM_CONTA_ATIVA : "Escolha a conta onde o dinheiro entrou em cada linha.";
         break;
       }
     }
@@ -287,7 +294,7 @@ export function ReceberFiadoForm({
     else if (forma === "pix" && contas && !contaDoPix) {
       novos.bank_account_id = contas.length === 0 ? "Nenhuma conta PIX liberada para esta loja." : "Escolha a conta do PIX.";
     } else if (forma === "transferencia" && contasDaEmpresa && !contaDaTransferencia) {
-      novos.bank_account_id = contasDaEmpresa.length === 0 ? "Esta empresa não tem conta bancária ativa." : "Escolha a conta onde o dinheiro entrou.";
+      novos.bank_account_id = contasDaEmpresa.length === 0 ? SEM_CONTA_ATIVA : "Escolha a conta onde o dinheiro entrou.";
     }
     if (Object.keys(novos).length > 0 || n === null) {
       err.setGlobal(null);
@@ -449,6 +456,7 @@ export function ReceberFiadoForm({
           setOutros("");
           setExtras([]);
           setContaTransf("");
+          setFalhaContas({ pix: false, banco: false });
           setChequePrincipal(chequeVazio());
         }
         if (!o) err.limparTudo();
@@ -706,6 +714,12 @@ export function ReceberFiadoForm({
         </Field>
       )}
 
+      {loja !== "" && ((precisaDeContas && falhaContas.pix) || (precisaDeContasBanco && falhaContas.banco)) && (
+        <p role="alert" className="text-sm text-perigo-tinta">
+          Não foi possível carregar as contas. Feche este painel e abra de novo.
+        </p>
+      )}
+
       <Field
         label="Outros meios"
         id={err.idDe("linhas")}
@@ -783,6 +797,9 @@ export function ReceberFiadoForm({
                       ))}
                     </SelectContent>
                   </Select>
+                )}
+                {x.forma === "transferencia" && contasDaEmpresa?.length === 0 && (
+                  <p className="text-sm text-texto-secundario">{SEM_CONTA_ATIVA}</p>
                 )}
                 {x.forma === "cheque" && (
                   <CamposDoCheque

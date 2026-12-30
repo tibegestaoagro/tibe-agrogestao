@@ -244,7 +244,8 @@ export default async function FinanceiroPagarPage({
       quem: quem || undefined,
     }),
     listarArvoreAction(db, user, { incluir_inativos: true }),
-    periodoDaLista ? listarContasAPagarAction(db, user, { status: "pending", ...filtroDaLista, sem_vencimento: true, limit: TETO_DE_CONTAS_A_PAGAR }) : null,
+    // C21: em Pagas os cartões também recortam por vencimento, então o aviso vale lá.
+    periodoDosCartoes ? listarContasAPagarAction(db, user, { status: "pending", ...filtroDaLista, sem_vencimento: true, limit: TETO_DE_CONTAS_A_PAGAR }) : null,
   ]);
   const semVencimento = semVencimentoRes?.ok ? doFornecedorOuPessoa(semVencimentoRes.data, quem).length : 0;
   // O filtro lista os subcentros de despesa (folhas), com o caminho; um id que não existe mais some do filtro.
@@ -410,7 +411,13 @@ export default async function FinanceiroPagarPage({
       )}
       {semVencimento > 0 && (
         <p className="text-sm text-texto-secundario">
-          {semVencimento === 1 ? "1 conta sem vencimento ficou" : `${semVencimento} contas sem vencimento ficaram`} fora deste período.
+          {aba === "pagas"
+            ? semVencimento === 1
+              ? `1 conta sem vencimento ficou fora do "A vencer" deste período.`
+              : `${semVencimento} contas sem vencimento ficaram fora do "A vencer" deste período.`
+            : semVencimento === 1
+              ? "1 conta sem vencimento ficou fora deste período."
+              : `${semVencimento} contas sem vencimento ficaram fora deste período.`}
         </p>
       )}
 

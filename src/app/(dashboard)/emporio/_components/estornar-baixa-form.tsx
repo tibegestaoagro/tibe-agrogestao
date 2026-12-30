@@ -156,6 +156,7 @@ export function EstornarBaixaForm({
             maxLength={MOTIVO_MAX}
             onChange={(e) => {
               setMotivo(e.target.value);
+              setSaldoNegativo(null);
               err.limparCampo("reason");
             }}
           />
@@ -173,6 +174,7 @@ export function EstornarBaixaForm({
               max={hoje}
               onChange={(e) => {
                 setData(e.target.value);
+                setSaldoNegativo(null);
                 err.limparCampo("occurred_on");
               }}
             />
@@ -296,6 +298,7 @@ export function EstornarLiquidacaoForm({
               max={hoje}
               onChange={(e) => {
                 setData(e.target.value);
+                setSaldoNegativo(null);
                 err.limparCampo("occurred_on");
               }}
             />

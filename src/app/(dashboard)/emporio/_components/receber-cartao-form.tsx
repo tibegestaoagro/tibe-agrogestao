@@ -119,6 +119,7 @@ export function ReceberCartaoForm({
             {...aria}
             type="date"
             value={dia}
+            max={hojeEmBrasilia()}
             onChange={(e) => {
               setDia(e.target.value);
               err.limparCampo("received_on");

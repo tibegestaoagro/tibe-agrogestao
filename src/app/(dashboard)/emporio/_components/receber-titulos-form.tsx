@@ -110,6 +110,8 @@ export function ReceberTitulosForm({
   const [cheque, setCheque] = useState<ChequeDigitado>(chequeVazio());
   const [contaTransf, setContaTransf] = useState("");
   const [lidasBanco, setLidasBanco] = useState<{ lojaId: string; lista: ContaDaEmpresa[] } | null>(null);
+  // C26: por leitura, para o sucesso de uma não apagar a falha da outra.
+  const [falhaContas, setFalhaContas] = useState({ pix: false, banco: false });
   const lojasMarcadas = lojasDosTitulos(titulos);
   const misturaLojas = lojasMarcadas.length > 1;
   const [loja, setLoja] = useState("");
@@ -122,7 +124,9 @@ export function ReceberTitulosForm({
     if (!open || forma !== "pix" || !loja) return;
     let vivo = true;
     void apiGet<ContaPixDaLoja[]>(`/api/v1/emporio/establishments/${encodeURIComponent(loja)}/pix-accounts`).then((res) => {
-      if (vivo && res.ok) setLidas({ lojaId: loja, lista: res.data });
+      if (!vivo) return;
+      setFalhaContas((f) => ({ ...f, pix: !res.ok }));
+      if (res.ok) setLidas({ lojaId: loja, lista: res.data });
     });
     return () => {
       vivo = false;
@@ -132,7 +136,9 @@ export function ReceberTitulosForm({
     if (!open || forma !== "transferencia" || !loja) return;
     let vivo = true;
     void apiGet<ContaDaEmpresa[]>(`/api/v1/emporio/bank-accounts?establishment_id=${encodeURIComponent(loja)}`).then((res) => {
-      if (vivo && res.ok) setLidasBanco({ lojaId: loja, lista: res.data });
+      if (!vivo) return;
+      setFalhaContas((f) => ({ ...f, banco: !res.ok }));
+      if (res.ok) setLidasBanco({ lojaId: loja, lista: res.data });
     });
     return () => {
       vivo = false;
@@ -358,6 +364,7 @@ export function ReceberTitulosForm({
             setCaiuEm("");
             setCheque(chequeVazio());
             setContaTransf("");
+            setFalhaContas({ pix: false, banco: false });
             setLoja(lojasMarcadas[0] ?? (lojas.length === 1 ? lojas[0].id : ""));
             setChave(crypto.randomUUID());
           }
@@ -598,6 +605,12 @@ export function ReceberTitulosForm({
               </Select>
             )}
           </Field>
+        )}
+
+        {loja !== "" && ((forma === "pix" && falhaContas.pix) || (forma === "transferencia" && falhaContas.banco)) && (
+          <p role="alert" className="text-sm text-perigo-tinta">
+            Não foi possível carregar as contas. Feche este painel e abra de novo.
+          </p>
         )}
 
         {mostrarData && (

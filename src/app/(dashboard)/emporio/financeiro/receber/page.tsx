@@ -263,6 +263,7 @@ export default async function FinanceiroReceberPage({
         caminho={[{ rotulo: "Dinheiro", href: "/emporio/financeiro" }]}
         ajuda="O que ainda vai entrar: fiado, contas a receber avulsas, cheques, boletos e parcelas de cartão."
       />
+      {abas}
 
       {podeGestao && (
         <div className="flex justify-end">
@@ -323,7 +324,6 @@ export default async function FinanceiroReceberPage({
         <EmptyState titulo="Não foi possível ler o que receber">{dadosRes.message}</EmptyState>
       ) : (
         <>
-          {abas}
           {aba === "recebidas" ? (
             <RecebidosLista
               itens={dadosRes.data.received_items}
