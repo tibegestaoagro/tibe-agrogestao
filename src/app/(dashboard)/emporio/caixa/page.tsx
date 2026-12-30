@@ -124,7 +124,7 @@ export default async function CaixaPage({
     // pela action (é do Gestor para cima): aqui só id e nome, para escolher o destino.
     db.bankAccount.findMany({
       where: { archived_at: null },
-      select: { id: true, name: true },
+      select: { id: true, name: true, company_id: true },
       orderBy: { name: "asc" },
     }),
     db.cashMovement.findMany({
@@ -167,7 +167,10 @@ export default async function CaixaPage({
     ...caixa.drawers
       .filter((d) => d.manager_balance !== null)
       .map((d) => ({ valor: `gerencia:${d.establishment_id}`, rotulo: `Com a gerência: ${d.name}` })),
-    ...contasDoBanco.map((c) => ({ valor: `conta:${c.id}`, rotulo: `Conta: ${c.name}` })),
+    // C30: o filtro da empresa vale só aqui; o depósito de cheque usa a mesma leitura e vê todas.
+    ...contasDoBanco
+      .filter((c) => !empresa || c.company_id === null || c.company_id === empresa)
+      .map((c) => ({ valor: `conta:${c.id}`, rotulo: `Conta: ${c.name}` })),
   ];
   const contas = contasRes && contasRes.ok ? contasRes.data : [];
   const contasAtivas = contas.filter((c) => !c.archived_at);
@@ -265,7 +268,7 @@ export default async function CaixaPage({
         <div className="space-y-1">
           <EmpresaFiltro empresas={empresasAtivas} empresa={empresa} caminho="/emporio/caixa" preservar={{ aba, de: q.de, ate: q.ate }} />
           <p className="text-xs text-texto-secundario">
-            A empresa recorta tudo o que é dinheiro nesta tela: saldos, extrato, disponibilidades, caixas das lojas, contas, cartões, cheques, boletos, entregas, movimentos e transferências. Só a lista de destinos do formulário de transferir mostra todas as contas.
+            A empresa recorta tudo o que é dinheiro nesta tela: saldos, extrato, disponibilidades, caixas das lojas, contas, cartões, cheques, boletos, entregas, movimentos, transferências e os destinos do formulário de transferir.
           </p>
         </div>
       )}

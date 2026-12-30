@@ -41,6 +41,9 @@ export function documentoDoEmitente(v: string): string | null {
   return null;
 }
 
+/** Q664: a mesma frase na recusa do servidor e no aviso do campo. */
+export const CPF_DO_EMITENTE_INVALIDO = "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para o emitente do cheque.";
+
 export type CamposDoEmitente = { agency: string | null; account: string | null; holder_document: string | null; notes: string | null };
 
 /**
@@ -66,7 +69,7 @@ export function lerCamposDoEmitente(dado: {
   if (bruto !== null) {
     holder_document = documentoDoEmitente(bruto);
     if (holder_document === null) {
-      return { ok: false, field: "holder_document", message: "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para o emitente do cheque." };
+      return { ok: false, field: "holder_document", message: CPF_DO_EMITENTE_INVALIDO };
     }
   }
   return { ok: true, agency, account, holder_document, notes };

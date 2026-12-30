@@ -17,6 +17,7 @@ import type { CreditoView } from "@/lib/actions/emporio-credito";
 import { custoAntecipacaoCent, dividirEmParcelas, taxaDoPagamentoCent } from "@/lib/emporio/cartao";
 import { somarDiasUteis } from "@/lib/emporio/dia-util";
 import { formatarDocumento } from "@/lib/contatos/cadastro";
+import { CPF_DO_EMITENTE_INVALIDO, documentoDoEmitente } from "@/lib/emporio/cheque";
 import { pctBr } from "./formato";
 import { mascararDocumentoDoEmitente } from "./cheque-campos";
 import { FORMA_ROTULO } from "./venda-rotulos";
@@ -49,6 +50,10 @@ function DadosDoCheque({
   const [aberto, setAberto] = useState(
     !!(p.chequeNumero || p.chequeBanco || p.chequeBomPara || p.chequeAgencia || p.chequeConta || p.chequeDocumento || p.chequeObs),
   );
+  // Q664: o aviso do CPF ou CNPJ aparece ao sair do campo e some ao digitar.
+  const [saiuDoDocumento, setSaiuDoDocumento] = useState(false);
+  const documentoInvalido =
+    saiuDoDocumento && p.chequeDocumento.trim() !== "" && documentoDoEmitente(p.chequeDocumento) === null;
   if (!aberto) {
     return (
       <div className="sm:col-span-2">
@@ -126,11 +131,19 @@ function DadosDoCheque({
           inputMode="numeric"
           autoComplete="off"
           value={p.chequeDocumento}
+          aria-invalid={documentoInvalido || undefined}
+          onBlur={() => setSaiuDoDocumento(true)}
           onChange={(e) => {
+            setSaiuDoDocumento(false);
             v.atualizarPagamento(p.key, { chequeDocumento: mascararDocumentoDoEmitente(e.target.value) });
             limpar();
           }}
         />
+        {documentoInvalido && (
+          <p role="alert" className="text-sm text-perigo-tinta">
+            {CPF_DO_EMITENTE_INVALIDO}
+          </p>
+        )}
       </div>
       <div className="space-y-1 sm:col-span-2">
         <label htmlFor={`cheque-obs-${p.key}`} className="text-xs text-texto-secundario">

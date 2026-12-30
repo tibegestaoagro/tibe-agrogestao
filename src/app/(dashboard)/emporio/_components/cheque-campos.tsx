@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { Input } from "@/components/ui/input";
+import { CPF_DO_EMITENTE_INVALIDO, documentoDoEmitente } from "@/lib/emporio/cheque";
 
 /** Os dados de um cheque como a pessoa digita: tudo texto, tudo opcional (Q413). Os nomes são os da API. */
 export type ChequeDigitado = {
@@ -74,6 +76,10 @@ export function CamposDoCheque({
   /** Os atributos de acessibilidade do `<Field>` (`aria-invalid`, `aria-describedby`): vão para o primeiro campo. */
   aria?: Record<string, unknown>;
 }) {
+  // Q664: o aviso do CPF ou CNPJ aparece ao sair do campo e some ao digitar.
+  const [saiuDoDocumento, setSaiuDoDocumento] = useState(false);
+  const documentoInvalido =
+    saiuDoDocumento && valor.holder_document.trim() !== "" && documentoDoEmitente(valor.holder_document) === null;
   const campo = (
     chave: keyof ChequeDigitado,
     rotulo: string,
@@ -81,6 +87,8 @@ export function CamposDoCheque({
   ) => {
     const primeiro = chave === "number";
     const idDoCampo = primeiro && id ? id : `${idBase}-${chave}`;
+    const ehDocumento = chave === "holder_document";
+    const invalido = ehDocumento && documentoInvalido;
     return (
     <div className={extra.larga ? "space-y-1 sm:col-span-2" : "space-y-1"}>
       <label htmlFor={idDoCampo} className="text-xs text-texto-secundario">
@@ -94,8 +102,18 @@ export function CamposDoCheque({
         autoComplete="off"
         maxLength={extra.maxLength}
         value={valor[chave]}
-        onChange={(e) => aoMudar(chave, extra.mascara ? extra.mascara(e.target.value) : e.target.value)}
+        {...(invalido ? { "aria-invalid": true } : {})}
+        onBlur={ehDocumento ? () => setSaiuDoDocumento(true) : undefined}
+        onChange={(e) => {
+          if (ehDocumento) setSaiuDoDocumento(false);
+          aoMudar(chave, extra.mascara ? extra.mascara(e.target.value) : e.target.value);
+        }}
       />
+      {invalido && (
+        <p role="alert" className="text-sm text-perigo-tinta">
+          {CPF_DO_EMITENTE_INVALIDO}
+        </p>
+      )}
     </div>
     );
   };

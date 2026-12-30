@@ -86,7 +86,7 @@ export async function ExtratoDaUrl({
   const lugaresDoExtrato = juntos.length > 0 ? juntos : lugarEscolhido ? [pedido] : [];
   const csvDoExtrato = `/api/v1/emporio/finance/statement${consulta({ places: lugaresDoExtrato.join(","), de, ate, company_id: companyId, format: "csv" })}`;
   const imprimirOExtrato = `/emporio/imprimir/relatorio/extrato${consulta({ lugares: lugaresDoExtrato.join(","), de, ate, empresa: companyId })}`;
-  const voltar = `/emporio/caixa${consulta({ empresa: companyId })}`;
+  const voltar = `/emporio/caixa${consulta({ empresa: companyId, loja, de: q.de, ate: q.ate })}`;
 
   const titulo = consolidado ? `Extrato de ${juntos.length} lugares` : lugarEscolhido ? `Extrato: ${lugarEscolhido.name}` : "Extrato";
   const cabecalho = (

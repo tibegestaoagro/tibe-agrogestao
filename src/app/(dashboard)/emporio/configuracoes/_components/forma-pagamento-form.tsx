@@ -75,6 +75,11 @@ export function FormaPagamentoForm({
     forma?.acquirer_id && !adquirentes.some((a) => a.id === forma.acquirer_id)
       ? [...adquirentes, { id: forma.acquirer_id, name: forma.acquirer_name ?? "Maquininha" }]
       : adquirentes;
+  // C23: a conta já ligada à forma pode estar arquivada, e sem a opção o seletor aparecia vazio.
+  const contasDaEscolha =
+    forma?.bank_account_id && !contas.some((c) => c.id === forma.bank_account_id)
+      ? [...contas, { id: forma.bank_account_id, name: `${forma.bank_account_name ?? "Conta"} (arquivada)` }]
+      : contas;
 
   function mudar(parcial: Partial<typeof v>, campo?: Campo) {
     setV((atual) => ({ ...atual, ...parcial }));
@@ -121,8 +126,9 @@ export function FormaPagamentoForm({
       }
       const pct = lerNumeroBr(linha.pct);
       const fixa = linha.fixa.trim() === "" ? 0 : lerNumeroBr(linha.fixa);
-      if (pct === null || pct < 0 || pct > 100) novos.fees = "A taxa vai de 0% a 100%.";
-      else if (fixa === null || fixa < 0) novos.fees = "A taxa fixa não pode ser negativa.";
+      // C24: a recusa diz a parcela, e vale a primeira linha errada, de cima para baixo.
+      if (pct === null || pct < 0 || pct > 100) novos.fees ??= `Em ${n}x, a taxa vai de 0% a 100%.`;
+      else if (fixa === null || fixa < 0) novos.fees ??= `Em ${n}x, a taxa fixa não pode ser negativa.`;
       else taxas.push({ installments: n, fee_pct: pct, fee_fixed: fixa });
     }
     if (!novos.fees && v.parcelado && !debito && !taxas.some((t) => t.installments > 1)) {
@@ -229,7 +235,7 @@ export function FormaPagamentoForm({
               <SelectValue placeholder="Escolha a conta" />
             </SelectTrigger>
             <SelectContent>
-              {contas.map((c) => (
+              {contasDaEscolha.map((c) => (
                 <SelectItem key={c.id} value={c.id}>
                   {c.name}
                 </SelectItem>
