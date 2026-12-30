@@ -438,8 +438,8 @@ Continua aberto:
 - **"Imprimir marcadas" leva os ids no endereço**, e por isso para em 500 marcadas, com aviso (Q652). A Vercel recusa endereço
   acima de 14 KB (documentação dela). Para tirar o limite: mandar as marcadas por outro caminho.
 - **Pagar centenas de contas de uma vez** faz umas 23 consultas por conta, numa transação de 30 s. Medido em 30/12 no banco local,
-  com a máquina ocupada: 156 contas em 7,6 s, o que projeta o estouro perto de 600. No estouro nada é gravado. Para fechar:
-  ler a empresa e gravar as baixas em lote.
+  com a máquina ocupada: 156 contas em 7,6 s, o que projeta o estouro perto de 600 ali. Em produção não foi medido, e a rede entre
+  a Vercel e o Neon pode trazer o estouro antes. Nele nada é gravado. Para fechar: ler a empresa e gravar as baixas em lote.
 
 ### 5.80 Empório, segmento do produto (Q632 a Q637): o que ficou para depois
 
