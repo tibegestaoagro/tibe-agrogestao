@@ -90,6 +90,8 @@ next-env.d.ts
 /docs/ajustes-24122026/
 /docs/ajustes-28122026/
 /docs/ajustes-29122026/
+# Toda pasta nova de material da cliente (o repositório é público)
+/docs/ajustes-*/
 /docs/**/*.ogg
 /docs/**/*.opus
 /docs/**/*.m4a
