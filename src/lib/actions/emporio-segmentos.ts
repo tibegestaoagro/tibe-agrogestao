@@ -3,15 +3,22 @@ import { delegates } from "@/lib/prisma-delegates";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { ehErroUnico, type Ator } from "@/lib/actions/emporio-catalogo";
 import { NAO_E_MAQUINA, recusaSeMaquina, recusaUseAFicha, type ActionFail } from "@/lib/emporio/maquina";
-import { exigir, exigirUma, recusarCaixa } from "@/lib/emporio/papel";
+import { exigir, exigirUma, recusarCaixa, type AcaoEmporio } from "@/lib/emporio/papel";
 import { registrarNoHistorico } from "@/lib/emporio/historico";
-import { lerSegmentosDosProdutos, prepararNome, type SegmentoDoProduto } from "@/lib/emporio/segmentos-do-produto";
+import {
+  lerSegmentosDosProdutos,
+  prepararNome,
+  segmentosPorExtenso,
+  type SegmentoDoProduto,
+} from "@/lib/emporio/segmentos-do-produto";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 
 /** Meu Empório, segmento do produto: o cadastro e a marcação de vários produtos (Q632 a Q636). */
 
 const MAXIMO_DE_PRODUTOS = 500;
 const MAXIMO_DO_NOME = 40;
+/** D9: a exigência de editar produto. */
+const EDITAR_PRODUTO: [AcaoEmporio, ...AcaoEmporio[]] = ["chave:cadastrar_produto", "entrada_fiscal"];
 
 export type SegmentView = { id: string; name: string; archived: boolean; product_count: number };
 
@@ -170,7 +177,7 @@ export async function editarSegmentoAction(
 
 /** D9: quem edita produto marca segmento, sem a condição de enxergar todas as lojas. */
 export async function podeMarcarSegmentos(db: TenantPrismaClient, ator: Ator): Promise<boolean> {
-  return !(await exigirUma(db, ator, ["chave:cadastrar_produto", "entrada_fiscal"]));
+  return !(await exigirUma(db, ator, EDITAR_PRODUTO));
 }
 
 /** Lista de ids sem repetidos; nulo quando o que veio não é uma lista de ids (o WhatsApp não passa pelo Zod). */
@@ -179,7 +186,6 @@ function listaDeIds(v: unknown): string[] | null {
 }
 
 const SEM_MARCACAO = "Marque o que acrescentar ou o que tirar.";
-const nomesDe = (lista: SegmentoDoProduto[]) => lista.map((s) => s.name).join(", ") || "Sem segmento";
 
 /** D11: o que o produto passa a ter; nulo quando o conjunto não muda. */
 function mudanca(antes: SegmentoDoProduto[], acrescentar: SegmentoDoProduto[], tirar: Set<string>) {
@@ -197,7 +203,7 @@ export async function definirSegmentosDosProdutosAction(
   ator: Ator,
   input: { product_ids: string[]; add_segment_ids: string[]; remove_segment_ids: string[] },
 ): Promise<ActionResult<{ changed: string[] }>> {
-  const neg = await exigirUma(db, ator, ["chave:cadastrar_produto", "entrada_fiscal"], "editar produto");
+  const neg = await exigirUma(db, ator, EDITAR_PRODUTO, "editar produto");
   if (neg) return neg;
 
   const ids = listaDeIds(input.product_ids);
@@ -266,7 +272,7 @@ export async function definirSegmentosDosProdutosAction(
         target_type: "produto",
         target_id: produto.id,
         summary: `Mudou os segmentos de ${produto.product.name}`,
-        changes: [{ campo: "Segmentos", antes: nomesDe(antes), depois: nomesDe(m.depois) }],
+        changes: [{ campo: "Segmentos", antes: segmentosPorExtenso(antes), depois: segmentosPorExtenso(m.depois) }],
       });
       return true;
     });

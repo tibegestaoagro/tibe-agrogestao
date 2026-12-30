@@ -12,6 +12,7 @@ import { gravarLojasDoProduto, lerLojasDosProdutos, valeNaLoja, valeNaLojaWhere 
 import {
   gravarSegmentosAtivosDoProduto,
   lerSegmentosDosProdutos,
+  segmentosPorExtenso,
   temSegmentoWhere,
   type SegmentoDoProduto,
 } from "@/lib/emporio/segmentos-do-produto";
@@ -1524,8 +1525,7 @@ export async function editarProdutoEmporioAction(
         if (ativos.length !== segmentos.length || !segmentos.every((s) => ativos.includes(s))) {
           await gravarSegmentosAtivosDoProduto(tx, id, segmentos);
           const agora = (await lerSegmentosDosProdutos(tx, [id])).get(id) ?? [];
-          const nomes = (lista: SegmentoDoProduto[]) => lista.map((s) => s.name).join(", ") || "Sem segmento";
-          mudancas.push({ campo: "Segmentos", antes: nomes(antes), depois: nomes(agora) });
+          mudancas.push({ campo: "Segmentos", antes: segmentosPorExtenso(antes), depois: segmentosPorExtenso(agora) });
         }
       }
       await registrarNoHistorico(tx, ator, {

@@ -21,7 +21,12 @@ export function segmentoDaUrl(segmento: string | undefined): string | undefined 
   return segmento === "sem" ? "none" : segmento;
 }
 
-/** Filtro de `EmporioProduct`: `"none"` é sem ligação nenhuma, nem com arquivado (D12). */
+/** Os nomes para o Histórico. */
+export function segmentosPorExtenso(lista: { name: string }[]): string {
+  return lista.map((s) => s.name).join(", ") || "Sem segmento";
+}
+
+/** Filtro de `EmporioProduct`:`"none"` é sem ligação nenhuma, nem com arquivado (D12). */
 export function temSegmentoWhere(filtro: string) {
   return (
     filtro === "none" ? { segments: { none: {} } } : { segments: { some: { segment_id: filtro } } }
@@ -60,7 +65,7 @@ export async function gravarSegmentosAtivosDoProduto(
     where: { emporio_product_id: emporioProductId, segment: { archived_at: null } },
   });
   if (segmentIds.length === 0) return;
-  // `skipDuplicates`: o arquivado que o produto já tem vem na lista e a linha dele continua lá.
+  // Duas gravações juntas do mesmo produto: sem `skipDuplicates`, a segunda estoura P2002.
   await c.emporioProductSegment.createMany({
     data: [...new Set(segmentIds)].map((segment_id) => scoped({ emporio_product_id: emporioProductId, segment_id })),
     skipDuplicates: true,
