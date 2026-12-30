@@ -226,7 +226,8 @@ confere("e e uma linha so", js("document.querySelectorAll('main tbody tr').lengt
 
 # --- 6. Reclassificar -------------------------------------------------------------------------------------
 passo("6. Reclassificar uma despesa de 'A classificar' para uma folha")
-ir("/emporio/financeiro/pagar")
+# Pela busca: sem filtro a lista para nas 200 primeiras por vencimento, e esta vence em 15 dias.
+ir("/emporio/financeiro/pagar?quem=Fornecedor%20de%20teste")
 esperar(lambda: linha_da_conta("CC Despesa Solta") is not None, 40)
 antes = linha_da_conta("CC Despesa Solta")
 print("   linha antes:", antes)

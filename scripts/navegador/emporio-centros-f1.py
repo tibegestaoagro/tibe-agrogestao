@@ -319,7 +319,8 @@ esperar(lambda: tem("Despesas > CC F1 Grupo"), 40)
 print("   detalhe do no:", texto_principal(300))
 linhas_do_no = js("document.querySelectorAll('main tbody tr').length")
 confere("em Ver lancamentos, o no abre com o caminho 'Despesas > CC F1 Grupo' e com lancamentos listados (a lista e paginada: no dev o no tem N de seed)", tem("Despesas > CC F1 Grupo") and linhas_do_no > 0, [linhas_do_no, texto_principal(200)])
-ir("/emporio/financeiro/pagar")
+# Pela busca: sem filtro a lista para nas 200 primeiras por vencimento, e esta vence em 15 dias.
+ir("/emporio/financeiro/pagar?quem=Fornecedor%20de%20teste")
 esperar(lambda: js("Array.from(document.querySelectorAll('main tbody tr')).some(r => r.innerText.includes('CC Despesa Solta'))"), 40)
 tr = js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.includes('CC Despesa Solta')); return tr ? tr.innerText.replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim() : null; })()") or ""
 print("   conta em Pagar:", tr)
