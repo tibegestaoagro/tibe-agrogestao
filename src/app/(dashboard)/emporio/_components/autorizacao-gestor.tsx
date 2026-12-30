@@ -138,7 +138,7 @@ export function PedidoDeAutorizacao({
       onSubmit={enviar}
       submitLabel="Autorizar o desconto"
       submitPendingLabel={enviando ? "Conferindo..." : "Autorizar o desconto"}
-      pending={enviando || gestores === null || falhaDeLeitura}
+      pending={enviando || !gestores?.length || falhaDeLeitura}
       error={err.global}
       focarCampoId={err.focarCampoId}
       tentativa={err.tentativa}

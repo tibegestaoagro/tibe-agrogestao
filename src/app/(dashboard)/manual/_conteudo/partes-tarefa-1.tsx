@@ -579,7 +579,7 @@ export function ParteDeNotasRecebidas() {
           },
           {
             quando: "A empresa que recebeu não aparece na lista",
-            fazer: "Só aparecem as empresas com CNPJ cadastrado, porque a nota é da empresa pelo CNPJ. Cadastre o CNPJ dela em Configurações > Empresas e abra o painel de novo.",
+            fazer: "Só aparecem as empresas com CNPJ cadastrado, porque a nota é da empresa pelo CNPJ. Peça ao dono ou ao gerente geral para cadastrar o CNPJ dela em Configurações > Empresas e abra o painel de novo.",
           },
         ]}
       >

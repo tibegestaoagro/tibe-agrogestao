@@ -75,7 +75,7 @@ const centavos = (v: number) => Math.round(v * 100);
 // Só as empresas com CNPJ chegam aqui (a nota é da empresa pelo CNPJ). Sem nenhuma, a lista fica vazia, e a frase diz
 // o caminho, em vez de só pedir para escolher.
 const SEM_EMPRESA_COM_CNPJ =
-  "Nenhuma empresa desta conta tem CNPJ cadastrado. Cadastre o CNPJ em Configurações > Empresas para lançar notas.";
+  "Nenhuma empresa desta conta tem CNPJ cadastrado. Para lançar notas, o dono ou o gerente geral precisa cadastrar o CNPJ em Configurações > Empresas.";
 
 // Sem pontuação, mas com as letras: o CNPJ alfanumérico da Receita é válido (o CPF continua só com dígitos).
 const documentoLimpo = normalizarCnpj;
@@ -636,7 +636,7 @@ export function NotaDigitadaForm({
         )}
       </Field>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Frete (R$)" id={err.idDe("freight")} error={err.erros.freight}>
           {({ id, ...aria }) => (
             <MoneyInput
