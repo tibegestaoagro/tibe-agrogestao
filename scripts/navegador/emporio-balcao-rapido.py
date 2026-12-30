@@ -510,7 +510,7 @@ confere("de volta a 40 x 25 o aviso some (nada foi gravado: so o painel)", AVISO
 confere("troca a tecla do Produto para Alt+1", escolher("Buscar produto", "Alt+1") is True)
 enviar_painel()
 confere("salvar fecha o painel", bool(esperar(lambda: not painel_aberto(), 60)))
-time.sleep(2)
+esperar(lambda: "Produto Alt+1" in texto_do_main(), 40)
 confere("a pagina mostra Produto Alt+1 nas configuracoes", "Produto Alt+1" in texto_do_main(), texto_do_main()[:600])
 
 passo("4b. Alt+1 no balcao: age sem escrever; o F2 deixou de agir")
