@@ -57,7 +57,7 @@ export function ParteDePrimeirosPassos() {
         <><strong>Estoque</strong>: Produtos, Estoque e Transferências.</>,
         <><strong>Compras</strong>: Compras, Notas recebidas e Fornecedores.</>,
         <><strong>Gestão de Máquinas</strong>, solta no menu, logo depois de Compras.</>,
-        <><strong>Dinheiro</strong>: Hoje, Caixa, A receber, A pagar e Aprovações.</>,
+        <><strong>Dinheiro</strong>: Hoje, Caixa, A receber, A pagar, Encontro de contas, Aprovações, Fechamentos e Centros de custo.</>,
         <><strong>Estatísticas</strong>, solta no menu.</>,
         <><strong>Ajustes</strong>: Lojas, Equipe, Histórico e Configurações.</>,
       ]}
@@ -420,7 +420,7 @@ export function ParteDeCompras() {
       paraQueServe="Lançar o que você comprou, guardar o custo e dar entrada no estoque quando a mercadoria chegar."
       passos={[
         <>Abra <strong>Meu Empório</strong> e, no grupo <strong>Compras</strong>, clique em <strong>Compras</strong>. Clique em <strong>Compra sem nota</strong>.</>,
-        <>Tem a nota fiscal na mão? Então não é aqui: use <strong>Bipar nota</strong> ou <strong>Lançar nota impressa</strong>, que guardam a chave, o CFOP e o NCM. Veja <Link className="underline" href={`${B}/notas-recebidas#lancar-nota-impressa`}>Lançar a nota impressa</Link>.</>,
+        <>Tem a nota fiscal na mão? Então não é aqui: use <strong>Bipar nota</strong> ou <strong>Lançar nota impressa</strong>, que guardam a chave, o CFOP e o NCM. Se você não vê <strong>Lançar nota impressa</strong>, peça ao escritório para lançar a nota. Veja <Link className="underline" href={`${B}/notas-recebidas#lancar-nota-impressa`}>Lançar a nota impressa</Link>.</>,
         <>Escolha a loja e, se quiser, clique em <strong>Escolher fornecedor</strong> e busque pelo nome, pelo CPF ou CNPJ, ou por um pedaço do telefone. Os fornecedores vêm de <Link className="underline" href={`${B}/fornecedores`}>Fornecedores</Link>.</>,
         "Adicione cada item: produto, quantidade e o valor total do item (não o valor de uma unidade).",
         "Informe o frete, se houver. Ele é dividido entre os itens pelo valor de cada um.",
@@ -448,7 +448,7 @@ export function ParteDeCompras() {
         },
         {
           quando: "O fornecedor é produtor rural e a nota é impressa ou nem existe nota",
-          fazer: <>Não há XML para importar. Com a nota impressa na mão (a nota avulsa do produtor, por exemplo), siga <Link className="underline" href={`${B}/notas-recebidas#lancar-nota-impressa`}>Lançar a nota impressa</Link>. Sem nota nenhuma, lance em <strong>Compras</strong>, <strong>Compra sem nota</strong>, como nos passos acima.</>,
+          fazer: <>Não há XML para importar. Se a nota impressa tem chave de acesso (44 números), como a nota avulsa do produtor, siga <Link className="underline" href={`${B}/notas-recebidas#lancar-nota-impressa`}>Lançar a nota impressa</Link>. Sem nota, ou com nota sem chave, lance em <strong>Compras</strong>, <strong>Compra sem nota</strong>, como nos passos acima.</>,
         },
         {
           quando: "Lancei a compra errada",
@@ -490,7 +490,7 @@ export function ParteDeNotasRecebidas() {
       <Tarefa
         paraQueServe="Trazer para o Tibé a nota fiscal (NF-e) que o fornecedor mandou, sem digitar nada. O mesmo botão traz o CT-e (o frete) e a NFS-e (a nota de serviço). Quem importa e lança é o Dono, o Gerente geral ou o Financeiro."
         passos={[
-          <>Abra <strong>Meu Empório</strong> e, no grupo <strong>Compras</strong>, clique em <strong>Notas recebidas</strong>. Também dá para chegar por <strong>Compras</strong>, no botão <strong>Notas recebidas</strong>.</>,
+          <>Abra <strong>Meu Empório</strong> e, no grupo <strong>Compras</strong>, clique em <strong>Notas recebidas</strong>. Também dá para chegar pela tela <strong>Compras</strong>, no botão <strong>Notas recebidas</strong>.</>,
           <>Clique em <strong>Importar XML</strong>, escolha o arquivo no campo <strong>Arquivo XML da nota</strong> (um .xml de até 1 MB) e clique em <strong>Importar</strong>. Dá para escolher vários arquivos de uma vez (até 100): com vários, o painel mostra o andamento e uma lista com o que aconteceu com cada um, sem abrir nota nenhuma. Lançar continua sendo nota por nota. O Tibé importa até 30 notas por pessoa a cada 10 minutos: num lote maior, o painel mostra a hora em que continua e segue sozinho, desde que fique aberto.</>,
           "Com um arquivo só, a nota abre na tela dela, como pendente. Nada foi criado ainda: nem compra, nem estoque, nem conta a pagar.",
           "Confira o fornecedor, a empresa, os itens e os totais. O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e (na nota de serviço, no portal nacional da NFS-e).",

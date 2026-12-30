@@ -594,7 +594,7 @@ export function ParteDeFornecedores() {
     <Tarefa
       paraQueServe="Guardar de quem as lojas compram, e as propriedades do dono que mandam mercadoria para a loja."
       passos={[
-        <>Abra <strong>Meu Empório</strong>, <strong>Estoque</strong> e <strong>Fornecedores</strong>. O Caixa não vê essa tela.</>,
+        <>Abra <strong>Meu Empório</strong> e, no grupo <strong>Compras</strong>, clique em <strong>Fornecedores</strong>. O Caixa não vê essa tela.</>,
         <>Clique em <strong>Novo fornecedor</strong>.</>,
         <>Para quem vende para a loja, escolha <strong>Fornecedor de fora</strong>. Só o nome é obrigatório; o CPF ou CNPJ, o telefone e o endereço são opcionais.</>,
         <>Para uma fazenda do dono que manda mercadoria (milho, feno, leite), escolha <strong>Propriedade do dono</strong> e a <strong>Propriedade</strong> na lista.</>,
