@@ -9,10 +9,12 @@
 #   6. Editar muda a descricao na linha; a folha impressa segue a tela
 #   7. menu (grupo Compras), aviso do Adicionar conta, 390 px
 #   8. mais de 200 vencidas: "A vencer" lista o que o cartao soma, e "Vencida" mostra 200 com o aviso de corte
+#   9. 205 comissoes do mesmo grupo valem uma linha: a avulsa que vence depois continua na lista e na folha
 #
 # cenario: scripts/_cenario-emporio-a-pagar-cartoes.ts
 # sessao: dono ct-dono@teste.local
 # sessao: muitas ct-muitas@teste.local
+# sessao: linhas ct-linhas@teste.local
 import base64
 import datetime
 import json
@@ -347,6 +349,69 @@ clicar_link(cartao("Vencida"), "Vencida com mais de 200")
 linhas = linhas_pendentes()
 aviso = (js("(document.querySelector('[data-lista-cortada]') || {}).innerText") or "")
 confere("Vencida mostra 200 linhas", len(linhas) == 200, len(linhas))
-confere("e avisa que a lista foi cortada em 200", "a lista foi cortada no limite de 200 contas" in aviso, aviso)
+confere("e avisa que a lista foi cortada em 200", "a lista foi cortada no limite de 200 linhas" in aviso, aviso)
 confere("o cartao continua somando todas", cartoes()["Vencida"][:2] == (reais(resumo(vencidas)[0]), len(vencidas)), cartoes()["Vencida"])
 foto("muitas-vencida")
+
+# --- 9 ---------------------------------------------------------------------------------
+passo("9. Mais de 200 comissoes do Vendeu, Pagou contam como uma linha (Q649, Q650)")
+entrar("linhas")
+L = D["linhas"]
+NOME_DA_AVULSA = L["avulsa"]
+TOTAL_DE_CONTAS = L["comissoes"] + 1
+total_das_comissoes = reais(L["comissoes"] * L["valor_da_comissao"])
+total_geral = reais(L["comissoes"] * L["valor_da_comissao"] + L["valor_da_avulsa"])
+GRUPO_DA_LISTA = "Array.from(document.querySelectorAll('main tbody button[aria-expanded]')).find(b => b.innerText.includes('CL Comissão'))"
+AVULSA = "document.querySelector('main tbody input[aria-label=\\'Marcar " + NOME_DA_AVULSA + "\\']')"
+COMISSOES = "document.querySelectorAll('main tbody input[aria-label=\\'Marcar CL Comissão\\']').length"
+MARCADAS = "Array.from(document.querySelectorAll('main a')).find(a => a.innerText.trim().startsWith('Imprimir marcadas'))"
+
+
+def href_de(expr):
+    return js("(() => { const a = " + expr + "; return a ? a.getAttribute('href') : ''; })()") or ""
+
+
+def linhas_da_folha(nome):
+    return js("Array.from(document.querySelectorAll('tbody tr')).filter(tr => tr.cells.length >= 4 && tr.cells[0].innerText.split('\\n')[0].trim() === " + repr(nome) + ").length")
+
+
+ir(CAMINHO)
+confere_quando("a conta " + NOME_DA_AVULSA + " aparece na lista sem filtro", lambda: js("!!" + AVULSA), 20)
+confere("sem aviso de lista cortada", not js("!!document.querySelector('[data-lista-cortada]')"), js("(document.querySelector('[data-lista-cortada]') || {}).innerText"))
+frase = "CL Comissão · " + str(L["comissoes"]) + " contas · " + total_das_comissoes
+confere_quando("o grupo mostra " + frase, lambda: frase in pagina(), 20, lambda: (js("(" + GRUPO_DA_LISTA + " || {}).innerText") or ""))
+js("(() => { const t = document.querySelector('main table'); if (t) t.scrollIntoView({ block: 'center' }); })()")
+time.sleep(0.8)
+foto("linhas-lista")
+# Antes da hidratacao o clique se perde: repete enquanto o grupo estiver fechado.
+esperar(lambda: js("(() => { const b = " + GRUPO_DA_LISTA + "; if (!b) return false; if (b.getAttribute('aria-expanded') === 'true') return true; b.click(); return false; })()"), 20)
+confere_quando("aberto, o grupo lista as " + str(L["comissoes"]) + " comissoes", lambda: js(COMISSOES) == L["comissoes"], 20, lambda: js(COMISSOES))
+frase = "Total geral · " + str(TOTAL_DE_CONTAS) + " contas"
+confere_quando("o total geral soma as " + str(TOTAL_DE_CONTAS) + " contas: " + total_geral, lambda: frase in pagina() and total_geral in pagina().split(frase)[1][:40], 20, lambda: pagina()[-300:])
+folha = href_de("Array.from(document.querySelectorAll('main a')).find(x => /^Imprimir( A4| lista)?$/.test(x.innerText.trim()))")
+ir(folha or "/emporio")
+texto = pagina()
+confere("a folha sem filtro traz a " + NOME_DA_AVULSA + " e nao avisa corte", bool(folha) and linhas_da_folha(NOME_DA_AVULSA) == 1 and linhas_da_folha("CL Comissão") == L["comissoes"] and "cortada" not in texto, [linhas_da_folha(NOME_DA_AVULSA), linhas_da_folha("CL Comissão"), texto[:300]])
+js("window.scrollTo(0, document.body.scrollHeight)")
+time.sleep(0.8)
+foto("linhas-folha")
+
+ir(CAMINHO)
+marcou = esperar(lambda: js("(() => { const i = " + AVULSA + "; if (!i) return false; if (!i.checked) i.click(); return !!(" + MARCADAS + "); })()"), 20)
+so_uma = href_de(MARCADAS) if marcou else ""
+if so_uma:
+    ir(so_uma)
+texto = pagina()
+confere("a folha so das marcadas traz a " + NOME_DA_AVULSA, bool(so_uma) and linhas_da_folha(NOME_DA_AVULSA) == 1 and linhas_da_folha("CL Comissão") == 0 and "Só a 1 conta marcada" in texto, [so_uma[-60:], texto[:300]])
+
+ir(CAMINHO)
+TODAS = "Array.from(document.querySelectorAll('main label')).find(x => x.innerText.trim() === 'Marcar todas')"
+frase = str(TOTAL_DE_CONTAS) + " marcadas, " + total_geral
+esperar(lambda: js("(() => { const l = " + TODAS + "; if (!l) return false; const i = l.querySelector('input'); if (!i.checked) i.click(); return !!(" + MARCADAS + "); })()"), 20)
+esperar(lambda: frase in pagina(), 10)
+todas = href_de(MARCADAS)
+if todas:
+    ir(todas, 120)
+texto = pagina()
+confere("marcar todas e imprimir marcadas abre a folha com as " + str(TOTAL_DE_CONTAS) + " contas", bool(todas) and linhas_da_folha(NOME_DA_AVULSA) == 1 and linhas_da_folha("CL Comissão") == L["comissoes"] and "Só as " + str(TOTAL_DE_CONTAS) + " contas marcadas" in texto, [len(todas), linhas_da_folha("CL Comissão"), texto[:300]])
+print("   URL da folha das marcadas: " + str(len(todas)) + " caracteres")

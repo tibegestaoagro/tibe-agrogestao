@@ -12,6 +12,7 @@ import { exigirBancoLocal } from "./_banco-local";
  * vencidas, de hoje, futura e sem vencimento, e tres pagas. A lista do que foi criado vai para
  * <tmp>/tibe-ct/contas.json: o roteiro calcula dela os numeros esperados, sem ler os do app.
  * Uma segunda conta (ct-muitas@teste.local) tem mais contas vencidas que o limite da lista, sem atrapalhar a primeira.
+ * Uma terceira (ct-linhas@teste.local) tem 205 comissoes do mesmo grupo e uma avulsa que vence depois (Q649).
  */
 exigirBancoLocal();
 
@@ -20,6 +21,7 @@ type Dado = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const stamp = Date.now().toString(36);
 const EMAIL = "ct-dono@teste.local";
 const EMAIL_MUITAS = "ct-muitas@teste.local";
+const EMAIL_LINHAS = "ct-linhas@teste.local";
 const PASTA = path.join(tmpdir(), "tibe-ct");
 const DIA = 86_400_000;
 
@@ -37,7 +39,13 @@ async function main() {
   const antigoMuitas = await P.user.findUnique({ where: { email: EMAIL_MUITAS } });
   if (antigoMuitas) await P.user.update({ where: { id: antigoMuitas.id }, data: { email: `ct-muitas-old-${stamp}@teste.local` } });
 
+  const antigoLinhas = await P.user.findUnique({ where: { email: EMAIL_LINHAS } });
+  if (antigoLinhas) await P.user.update({ where: { id: antigoLinhas.id }, data: { email: `ct-linhas-old-${stamp}@teste.local` } });
+
   const { montarMundo } = await import("./_maquina-de-teste");
+  const { abrirTurnoDeTeste } = await import("./_emporio-turno");
+  const Cat: Dado = await import("@/lib/actions/emporio-catalogo");
+  const Vendas: Dado = await import("@/lib/actions/emporio-vendas");
   const { hojeEmBrasilia } = await import("@/lib/emporio/cartao");
   const Cx: Dado = await import("@/lib/actions/emporio-caixa");
   const Desp: Dado = await import("@/lib/actions/emporio-despesas");
@@ -114,19 +122,59 @@ async function main() {
   );
   const { id: _id, created_at: _c, updated_at: _u, ...molde } = await P.financialEntry.findFirstOrThrow({ where: { tenant_id: n.tenantId, emporio_manual_description: "CM Molde" } });
   const muitas: Dado[] = [];
-  const linhas: Dado[] = [];
+  const emLote: Dado[] = [];
   for (const [grupo, quantas, valor, dias] of [["Vencida", 204, 10, -30], ["Futura", 3, 7, 25]] as const) {
     for (let i = 1; i <= quantas; i += 1) {
       const nome = `CM ${grupo} ${String(i).padStart(3, "0")}`;
       muitas.push({ nome, valor, grupo });
-      linhas.push({ ...molde, emporio_manual_description: nome, amount: valor, due_date: meio(mais(dias)) });
+      emLote.push({ ...molde, emporio_manual_description: nome, amount: valor, due_date: meio(mais(dias)) });
     }
   }
-  await P.financialEntry.createMany({ data: linhas });
+  await P.financialEntry.createMany({ data: emLote });
   muitas.push({ nome: "CM Molde", valor: 10, grupo: "Vencida" });
 
+  // Q649: uma venda gera a comissao de verdade; as copias repetem venda, regra e vencimento.
+  const linhas = { comissoes: 205, valor_da_comissao: 3, avulsa: "CL Fornecedor", valor_da_avulsa: 100 };
+  const l = await montarMundo("CL");
+  await P.tenant.update({ where: { id: l.tenantId }, data: { name: `CL Grupo ${stamp}`, trial_ends_at: new Date(Date.now() + 30 * DIA) } });
+  await P.establishment.update({ where: { id: l.L1 }, data: { name: "CL Loja" } });
+  await P.emporioSupplier.update({ where: { id: l.fornecedorId }, data: { name: linhas.avulsa } });
+  await P.user.update({ where: { id: l.owner.id }, data: { email: EMAIL_LINHAS, name: "CL Dono" } });
+  exigir(
+    await Desp.criarRegraVariavelAction(l.db, l.owner, { establishment_id: l.L1, name: "CL Comissão", kind: "fixo_por_venda", value: linhas.valor_da_comissao }),
+    "regra CL",
+  );
+  exigir(await Cat.definirPrecoAction(l.db, l.owner, { establishment_id: l.L1, presentation_id: l.produto.p, price: 25 }), "preco CL");
+  const turno = await abrirTurnoDeTeste(l.db, l.owner, l.L1);
+  exigir(
+    await Vendas.venderAction(l.db, l.owner, {
+      operation_key: `cenario-cl-${stamp}`, establishment_id: l.L1, cash_register_id: turno.cash_register_id, customer_id: l.clienteId,
+      items: [{ emporio_product_id: l.produto.e, presentation_id: l.produto.p, quantity: 1 }],
+      payments: [{ kind: "dinheiro", amount: 25 }],
+    }),
+    "venda CL",
+  );
+  const comissao = await P.saleVariableExpense.findFirstOrThrow({ where: { tenant_id: l.tenantId } });
+  const { id: _e, created_at: _ec, updated_at: _eu, ...conta } = await P.financialEntry.findFirstOrThrow({ where: { id: comissao.financial_entry_id } });
+  const { id: _d, created_at: _dc, financial_entry_id: _df, ...despesa } = comissao;
+  // 25 caracteres, o tamanho de um cuid: os ids vao na URL da folha das marcadas.
+  const ids = Array.from({ length: linhas.comissoes - 1 }, (_, i) => `c${stamp}cl${String(i).padStart(3, "0")}`.padEnd(25, "x"));
+  await P.financialEntry.createMany({ data: ids.map((id) => ({ ...conta, id })) });
+  await P.saleVariableExpense.createMany({ data: ids.map((id) => ({ ...despesa, financial_entry_id: id })) });
+  const raizL = await P.emporioCostCenter.findFirstOrThrow({ where: { tenant_id: l.tenantId, type: "despesa", parent_id: null } });
+  const centroL = await P.emporioCostCenter.create({ data: { tenant_id: l.tenantId, code: 9001, name: "CL Despesa", parent_id: raizL.id, sort_order: 98, type: "despesa" } });
+  exigir(
+    await Desp.criarContaAvulsaAction(l.db, l.owner, {
+      establishment_id: l.L1, description: linhas.avulsa, amount: linhas.valor_da_avulsa, due_date: meio(iso(new Date(conta.due_date.getTime() + 10 * DIA))),
+      status: "pending", cost_center_id: centroL.id, emporio_supplier_id: l.fornecedorId,
+    }),
+    "avulsa CL",
+  );
+  const emAberto = await P.financialEntry.count({ where: { tenant_id: l.tenantId, status: "pending" } });
+  if (emAberto !== linhas.comissoes + 1) throw new Error(`conta CL: esperava ${linhas.comissoes + 1} contas em aberto, achei ${emAberto}`);
+
   mkdirSync(PASTA, { recursive: true });
-  writeFileSync(path.join(PASTA, "contas.json"), JSON.stringify({ hoje: iso(hoje), contas, centros, muitas }));
+  writeFileSync(path.join(PASTA, "contas.json"), JSON.stringify({ hoje: iso(hoje), contas, centros, muitas, linhas }));
   console.log("Conta:", T, "Arquivos em:", PASTA);
   process.exit(0);
 }
