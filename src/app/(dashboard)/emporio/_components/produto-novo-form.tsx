@@ -449,7 +449,7 @@ export function ProdutoNovoForm({
         </Field>
       )}
 
-      {segmentos.length > 0 && (
+      {(segmentos.length > 0 || err.erros.segment_ids) && (
         <Field
           label="Segmentos"
           hint="Opcional. Serve para filtrar a lista de Produtos e o Estoque."

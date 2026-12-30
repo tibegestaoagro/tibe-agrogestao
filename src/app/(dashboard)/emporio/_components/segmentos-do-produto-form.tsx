@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Field } from "@/components/ui/field";
 import { FormSheet } from "@/components/ui/form-sheet";
@@ -24,14 +24,17 @@ const atualizados = (n: number) => (n === 1 ? "1 produto atualizado." : `${n} pr
 export function SegmentosDoProdutoForm({
   produtoIds,
   segmentos,
-  aberto,
-  aoFechar,
+  trigger,
+  aoSalvar,
+  aoMudarAberto,
 }: {
   produtoIds: string[];
   /** Só os ativos. */
   segmentos: { id: string; name: string }[];
-  aberto: boolean;
-  aoFechar: (salvou: boolean) => void;
+  trigger: ReactNode;
+  aoSalvar: () => void;
+  /** Quem usa não pode desmontar o painel aberto, mesmo sem segmento ativo. */
+  aoMudarAberto: (aberto: boolean) => void;
 }) {
   const router = useRouter();
   const aviso = useAviso();
@@ -40,14 +43,11 @@ export function SegmentosDoProdutoForm({
   const [escolhas, setEscolhas] = useState<Record<string, Escolha>>({});
   // Os ids ficam os de quando o painel abriu: o refresh de um lote pela metade encolhe a seleção por trás.
   const [ids, setIds] = useState(produtoIds);
-  const [estavaAberto, setEstavaAberto] = useState(aberto);
-  if (aberto !== estavaAberto) {
-    setEstavaAberto(aberto);
-    if (aberto) {
-      setIds(produtoIds);
-      setEscolhas({});
-      err.limparTudo();
-    }
+  const [open, setOpen] = useState(false);
+
+  function mudarAberto(o: boolean) {
+    setOpen(o);
+    aoMudarAberto(o);
   }
 
   // Segmento que deixou de ser ativo com o painel aberto sai do envio.
@@ -76,17 +76,23 @@ export function SegmentosDoProdutoForm({
     aviso.sucesso(
       res.data.changed.length > 0 ? atualizados(res.data.changed.length) : "Nada mudou: os produtos já estavam assim.",
     );
-    aoFechar(true);
+    mudarAberto(false);
+    aoSalvar();
     router.refresh();
   }
 
   return (
     <FormSheet
-      trigger={null}
+      trigger={trigger}
       title="Definir segmentos"
-      open={aberto}
+      open={open}
       onOpenChange={(o) => {
-        if (!o) aoFechar(false);
+        mudarAberto(o);
+        if (o) {
+          setIds(produtoIds);
+          setEscolhas({});
+          err.limparTudo();
+        }
       }}
       onSubmit={submit}
       submitLabel="Salvar"

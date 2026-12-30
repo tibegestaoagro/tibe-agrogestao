@@ -79,9 +79,10 @@ export function ProdutosTabela({
   colunaSegmentos: boolean;
   vazio: ReactNode;
 }) {
-  const podeMarcarSegmentos = segmentosParaMarcar.length > 0;
-  const podeMarcar = podeMudarLojas || podeMarcarSegmentos;
   const [definindoSegmentos, setDefinindoSegmentos] = useState(false);
+  // O painel aberto fica montado se o último ativo for arquivado por outra pessoa: a recusa está nele.
+  const podeMarcarSegmentos = segmentosParaMarcar.length > 0 || definindoSegmentos;
+  const podeMarcar = podeMudarLojas || podeMarcarSegmentos;
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   // Só vai o que ainda está no filtro.
   const escolhidos = idsDoFiltro.filter((id) => marcados.has(id));
@@ -123,20 +124,13 @@ export function ProdutosTabela({
               />
             )}
             {podeMarcarSegmentos && (
-              <>
-                <Button type="button" size="sm" onClick={() => setDefinindoSegmentos(true)}>
-                  Definir segmentos
-                </Button>
-                <SegmentosDoProdutoForm
-                  produtoIds={escolhidos}
-                  segmentos={segmentosParaMarcar}
-                  aberto={definindoSegmentos}
-                  aoFechar={(salvou) => {
-                    setDefinindoSegmentos(false);
-                    if (salvou) limpar();
-                  }}
-                />
-              </>
+              <SegmentosDoProdutoForm
+                produtoIds={escolhidos}
+                segmentos={segmentosParaMarcar}
+                aoSalvar={limpar}
+                aoMudarAberto={setDefinindoSegmentos}
+                trigger={<Button size="sm">Definir segmentos</Button>}
+              />
             )}
           </BarraDeSelecao>
         </>

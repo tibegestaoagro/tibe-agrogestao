@@ -143,9 +143,9 @@ export default async function ProdutosEmporioPage({
       {filtrando
         ? "Nenhum produto bate com a busca. Tente outro nome, código ou espécie."
         : segmento === "sem"
-          ? "Nenhum produto sem segmento."
+          ? `Nenhum produto sem segmento${loja ? " na loja escolhida" : ""}.`
           : segmento
-            ? "Nenhum produto com esse segmento."
+            ? `Nenhum produto com esse segmento${loja ? " na loja escolhida" : ""}.`
             : loja
               ? "Nenhum produto vale na loja escolhida."
               : podeEscrever
