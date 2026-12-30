@@ -11,6 +11,18 @@ andamento vive no [current-handoff.md](current-handoff.md).
 **Regra de manutenção:** ao fechar um item, apague-o daqui e registre no commit.
 Lista de dívida que só cresce vira lista que ninguém lê.
 
+**Limite aceito não mora aqui.** Corte de escopo e limite aceito por decisão
+(do usuário, da spec ou do juiz que aprovou) ficam em
+[limites-aceitos.md](limites-aceitos.md), com o mesmo número da entrada de
+origem. Limite registrado sem decisão explícita continua aqui.
+
+**Faxina de 30/12/2026:** 325 itens (consertos pequenos, testes, roteiros,
+Manual e limites) foram conferidos contra o código, só lendo. Saiu o que já
+estava resolvido e o que o próprio texto marcava como fechado; 43 limites
+aceitos foram para o arquivo ao lado. Os 222 itens restantes (consertos que
+pedem desenho, decisões do usuário, esperas da Agromax e olho humano) foram
+classificados só pelo texto: confira no código antes de trabalhar num deles.
+
 ⚠️ **A numeração tem buracos, e isso é de propósito.** O item apagado não é
 renumerado: o handoff, as specs de `docs/superpowers/` e o comentário da
 conferência 8 em `scripts/check-repo.ts` citam a dívida pelo número (`§2.5`,
@@ -88,63 +100,32 @@ redescobertos como defeito.
 
 | # | o que falta | decisão | o que custaria |
 |---|---|---|---|
-| 2.15 | estoque da fazenda e do Empório se cruzarem (milho da fazenda vendido na loja, sal da loja no gado), e compra e venda do Empório como Negociação | Q2, Q42 | transferência entre `Property` e `Establishment` levando custo, sem mexer no resultado do rebanho |
-| 2.16 | Empório pelo WhatsApp | Q10 | estudo próprio de quais intenções entram; as actions já nascem prontas para o agente |
-| 2.17 | Base Rural: sinônimos e nomes regionais editáveis ("saco" e "saca") | Q11 | tabela de sinônimos mantida pela Plataforma |
 | 2.18 | importar produtos e estoque inicial por planilha. **Planejada em 17/11/2026 como frente G1** (produtos e clientes), no [plano do GestãoClick](../superpowers/specs/2026-11-17-emporio-plano-gestaoclick.md); espera a planilha real exportada do GestãoClick, que o usuário ainda não conseguiu | Q45, Q341 | importação com conferência linha a linha antes de gravar |
-| 2.19 | contas bancárias no Financeiro da fazenda | Q47 | `FinancialPayment` apontando para a conta, nas telas e no WhatsApp |
-| 2.20 | cadastro público e cobrança da conta só de Empório | Q7, Q16 | opção "sou comerciante" no cadastro, plano e preço no Asaas |
 | 2.21 | nota fiscal (NFC-e, NF-e), receituário agronômico, lote e validade obrigatórios | Q9 | projeto à parte (certificado, SEFAZ por estado). **Precisa existir antes de liberar o Empório para quem vende defensivo ou medicamento** |
-| 2.22 | o agente do WhatsApp enxerga o produto criado no Empório ao procurar produto da fazenda ("usei ração para cachorro") | Q51, F1 | a Q51 só esconde nas telas da fazenda; resolver junto do agente do Empório (2.16) |
-| 2.23 | custo extra na produção da loja (mão de obra, embalagem) somado ao custo do produto feito aqui | Q78, F2b | mexe no "Vendeu, Pagou" e na margem (F3, F4); hoje o custo é só a soma dos componentes |
-| 2.24 | crédito na loja na devolução (o cliente sai com saldo para gastar depois) | Q86, F3a | precisa de um saldo do cliente, que não existe; hoje a devolução sai em dinheiro, abate do fiado ou vira troca |
-| 2.25 | a **taxa por número de parcelas saiu em 09/11/2026** (entrega 1 das taxas de cartão: faixa de parcelas por linha, bandeira e adquirente). Falta a antecipação do recebível do cartão e o cheque no recebimento de fiado | Q89, Q91, F3b, Q252 | antecipação como transferência com custo (entrega 3, dívida 2.57); o cheque do recebimento sem venda por trás |
-| 2.26 | "Vendeu, Pagou" informado (valor digitado na venda) e despesa fixa semanal e anual. O terceiro item (conta do Empório paga pelo Financeiro sem sair da gaveta ou da conta) **fechado em 07/11/2026** (entrega 1 do financeiro do Empório): o Tibé recusa a conta do Empório com `ENTRY_DO_EMPORIO` | Q97, Q100, F4a | campo opcional no balcão por regra informada; periodicidade no modelo |
-| 2.27 | **não vai existir: decisão Q222 de 07/11/2026, o Empório tem financeiro próprio.** O Financeiro do Tibé é só da fazenda e o `area` das rotas é aceito e ignorado | Q106, F4b, Q222 | nada: o filtro "Fazenda / Empório / Tudo" foi retirado |
-| 2.28 | conciliação por OFX do banco e por NSU com o arquivo da adquirente. O carimbo manual por linha do extrato da conta **saiu em 08/11/2026** (entrega 3 do financeiro); falta a automação | Q226 | importador de OFX e do arquivo da adquirente, com casamento por valor, data e NSU. **Destravada em 09/11/2026:** a adquirente da Agromax é a Stone; o extrato dela é a dívida 2.58 |
+| 2.28 | conciliação por OFX do banco e por NSU com o arquivo da adquirente. O carimbo manual por linha do extrato da conta **saiu em 08/11/2026** (entrega 3 do financeiro); a conciliação por OFX já existe (ver a 5.40); falta o casamento por NSU com o arquivo da adquirente | Q226 | importador de OFX e do arquivo da adquirente, com casamento por valor, data e NSU. **Destravada em 09/11/2026:** a adquirente da Agromax é a Stone; o extrato dela é a dívida 2.58 |
 | 2.29 | fiado descontado por expectativa de recebimento no fluxo projetado | Q228 | estimar a taxa de recebimento por cliente e aplicá-la nas projeções de 30, 60 e 90 dias |
 | 2.30 | DRE formal em três blocos, por loja e consolidada | Q235 | entra quando a nota fiscal entrar (2.21); o Resultado da Loja segue como DRE simplificada |
 | 2.31 | juros e multa no fiado: campo reservado, regra desligada | Q218 | ligar a regra e decidir taxa, carência e texto que não ameace (CDC) |
 | 2.32 | crediário com parcelas na venda e vencimento na safra: o prazo por cliente e o acordo deixam o lugar | Q214, Q223, Q230 | parcelas na venda, limite por safra e vencimento atrelado à colheita; só vale com cliente que use |
 | 2.33 | lembrete automático de cobrança pelo WhatsApp | Q225 | consentimento do cliente, texto padrão que não ameace e chip que não seja o do agente |
 | 2.34 | importação do XML da nota do fornecedor. **Planejada em 17/11/2026 como frente G2**; espera um XML real de nota de fornecedor da Agromax | Q229, Q341 | casar item da nota com produto e apresentação, conversão de unidade e custo; vai na frente de nota fiscal |
-| 2.37 | **fechada em 09/11/2026**: a checagem de atraso e de limite do fiado roda de novo dentro da transação serializável de `gravarVenda`, e a suíte m104 reproduz a corrida (duas vendas de 50 com limite 500 e dívida 450: só uma passa) | entrega 2 do financeiro, revisão da task 4 | nada: resolvida |
-| 2.38 | **fechada em 08/11/2026** (decisão do usuário): a liberação pontual é consumida pela PRIMEIRA venda em fiado do cliente naquela loja, mesmo uma que caberia sem ela; o usuário confirmou esse comportamento, e a alternativa (consumir só quando a venda precisaria da liberação) foi descartada | entrega 2 do financeiro, revisão da task 4, Q224 | nada: decidida |
 | 2.36 | "Pedir liberação" sem fila própria: o Caixa e o Vendedor que esbarram em `FIADO_BLOQUEADO` ou `LIMITE_EXCEDIDO` avisam o Gestor fora do sistema, e o Gestor libera na ficha do cliente, logado como ele | entrega 2 do financeiro, Q224 | se a Agromax pedir, a liberação vira um pedido com aviso ao Gestor (tela e WhatsApp do Tibé) |
-| 2.39 | **fechada em 10/11/2026**: `desfazerAcordoAction` e `POST /customers/:id/agreements/:aid/undo` desfazem o acordo SEM movimento (parcelas canceladas, origens de volta ao fiado aberto, motivo no Histórico); com parcela paga, abatida ou extra de cheque a recusa é 409 `ACORDO_COM_MOVIMENTO` | Q275, `test:m106`, roteiro `emporio-acordo-rateio` | nada: resolvida (estorno de acordo com movimento é outra conversa) |
 | 2.40 | **fechada em 10/11/2026**: o pedido de pagamento acima do teto avisa também por email todo Dono e Gerente geral ativo, além do WhatsApp (`sendEmail` com `EmailLog`) | Q276, `test:m106` | push segue sem decisão |
-| 2.41 | **fechada em 08/11/2026** (rodada 1 do juiz da entrega 3): o teto da devolução em dinheiro de venda em acordo desconta o que já voltou em dinheiro ou troca em TODAS as vendas do acordo; a segunda venda só devolve em dinheiro o que sobrou do recebido, e o resto vai por "abater no fiado" | entrega 3 do financeiro, revisão da task 3 | nada: resolvida |
 | 2.42 | a parcela do acordo herda a loja da origem mais antiga: acordo com origens de lojas diferentes põe todo o recebimento na loja da primeira | entrega 3 do financeiro, Q230, Q233 | parcela por loja de origem, ou rateio do recebimento |
-| 2.43 | **fechada em 09/11/2026**: os pedidos decididos são filtrados e paginados no banco (status `decididos` e cursor `before` por `decided_at`), com "Ver mais antigos" na tela e a rota documentada em `/docs/api` | entrega 3 do financeiro, task 6 | nada: resolvida |
 | 2.44 | decisão a confirmar: pedido de pagamento pela gaveta leva o caixa de quem pediu (resolvido no pedido), e o saldo só se confere na aprovação; se o turno já fechou até lá, a aprovação falha com caixa fechado e o pedido fica pendente com o motivo em `last_failure` | entrega 3 do financeiro, Q227 | decidir se o aprovador precisa de turno aberto ou se o pedido de gaveta expira com o turno |
-| 2.45 | **fechada em 09/11/2026**: a Projeção ganhou o gráfico de linha do saldo projetado por semana (Recharts, semana negativa em destaque), com a tabela como leitura (Q271) | entrega 4 do financeiro, Q228 | nada: resolvida |
-| 2.46 | **fechada em 09/11/2026**: os quatro relatórios do dinheiro saem em planilha (`format=csv`, `;`, vírgula decimal, BOM) e em folha A4 para imprimir ou salvar em PDF, com a loja e o período da tela (Q269, Q270) | entrega 4 do financeiro, Q235 | nada: resolvida |
 | 2.47 | por loja, a projeção e a posição por lugar deixam a conta bancária de fora (a conta é da rede), e a nota na tela avisa; só em Todas as lojas a conta entra | entrega 4 do financeiro, Q242 | decidir se a conta se reparte por loja (pela origem do movimento) ou se ganha uma visão própria |
 | 2.48 | rateio por faturamento em loja nova: sem mês anterior fechado o faturamento é zero e a loja recebe zero até o mês seguinte (com aviso na despesa) | entrega 4 do financeiro, Q236, Q240 | base alternativa para o primeiro mês (partes iguais, ou o mês corrente parcial) |
 | 2.49 | a ocorrência automática só nasce no acesso ao Empório (gatilho de leitura, sem job): quem não abre o Empório no mês não tem a conta do mês até abrir, e o Resultado daquele mês não a mostra antes disso | entrega 4 do financeiro, Q236 | rotina diária que gera as ocorrências do mês de todos os tenants, no `worker` |
-| 2.50 | **fechada em 09/11/2026**: a projeção e o a pagar por vencimento listam à parte as contas pendentes sem vencimento ("Sem vencimento", com quantidade e total), por consulta própria que o teto da lista não corta (Q273) | entrega 4 do financeiro, Q228, Q235 | nada: resolvida |
-| 2.51 | **fechada em 09/11/2026**: o teto subiu para 5.000 contas (`TETO_DE_CONTAS_A_PAGAR`) e a projeção e os relatórios avisam quando ele corta (a correção veio no commit `bf4c2cc`, depois do juiz da entrega 4, e a linha ficou aberta por esquecimento) | entrega 4 do financeiro, Q235, Q243 | nada: resolvida |
-| 2.52 | `FixedExpenseSplit` com `value` 0 nos modelos automáticos: fica por ser inócuo e por servir à limpeza da demonstração; `fixaVisivelParaEscrita` pode ler o split velho de loja arquivada para decidir quem edita | entrega 4 do financeiro, Q240, revisão da task 3 | parar de gravar o split no automático e ajustar a limpeza da demonstração e `fixaVisivelParaEscrita` |
-| 2.53 | **fechada em 10/11/2026**: "Recalcular este mês" na despesa fixa automática (`POST /fixed-expenses/:id/recalculate`), só em mês corrente ou futuro sem conta paga (409 `MES_FECHADO`) | Q277, `test:m106`, roteiro `emporio-acordo-rateio` | nada: resolvida |
-| 2.54 | **fechada em 09/11/2026**: o relatório de vendas traz o bloco "Por origem" (vendas, faturamento sem o frete, frete e % por origem, e a mesma quebra por loja) (Q268) | ajuste de 09/11/2026, Q248 | nada: resolvida |
 | 2.55 | o frete não entra ao editar venda em acordo ou com devolução: Editar recusa essas vendas, e o caminho é cancelar e relançar à mão | ajuste de 09/11/2026, Q249 | deixar Editar tratar a venda com devolução ou acordo, refazendo o frete junto |
-| 2.56 | **fechada em 09/11/2026**: cada parcela do recebível guarda a taxa, o previsto, a data e o líquido efetivos, e a adquirente escolhe entre "Próximo dia útil" (fim de semana e feriado nacional passam para o dia seguinte) e "Dias corridos" (Q259 a Q261) | entrega 1 das taxas de cartão, 09/11/2026 | nada: resolvida (feriado estadual e municipal: dívida 2.60) |
-| 2.57 | **fechada em 09/11/2026**: a antecipação pontual (marcar parcelas, "Antecipar", "Desfazer") e a automática por adquirente (Q262, Q263, Q265), com o custo como despesa "Antecipação de recebíveis" fora da margem | entrega 1 das taxas de cartão, 09/11/2026 | nada: resolvida |
 | 2.58 | o extrato da Stone não é importado: a conferência do que caiu contra o arquivo da adquirente continua manual. **A ponte saiu em 17/11/2026** (frente B, Q349 a Q353): a parcela fica A conferir, Atrasada ou Conferida, com o valor que caiu e o ajuste; o importador preencheria esse mesmo estado sozinho | entrega 1 das taxas de cartão, 09/11/2026 | importador do extrato da Stone, com casamento por valor, data e NSU (entrega 4) |
-| 2.59 | **fechada em 09/11/2026**: a sobreposição de taxa é checada em transação serializável; o PATCH da adquirente é uma transação só; o detalhe da venda mostra a taxa fixa à parte; a migração repõe o CHECK da faixa de parcelas; a recusa de `acquirer_id` cai no campo mesmo com uma adquirente só | revisão final da entrega 1 das taxas de cartão, 09/11/2026 | nada: resolvida |
 | 2.60 | o calendário de dia útil só conhece feriado nacional (fixos, Carnaval, Sexta-feira Santa e Corpus Christi): feriado estadual e municipal não adiam a data da parcela do cartão | entregas 2 e 3 do cartão, Q259, 09/11/2026 | tabela de feriados por loja (estado e município), lida por `ehDiaUtil` |
-| 2.61 | **fechada em 09/11/2026**: o Resultado mostra "Custo do cartão: X% das vendas no cartão", (taxa mais antecipação) sobre o vendido no cartão do mês (Q272) | entregas 2 e 3 do cartão, 09/11/2026 | nada: resolvida |
 | 2.62 | uma despesa de taxa por venda decide a devolução no cancelamento: com a venda em duas adquirentes (uma devolve a taxa, a outra não), a regra de devolução da taxa vale pela despesa única, não por pagamento | entregas 2 e 3 do cartão, Q264, 09/11/2026 | uma despesa de taxa por pagamento (ou por adquirente), para cada devolução seguir a regra da sua adquirente |
-| 2.63 | **limpeza feita em 09/11/2026**: um tipo só para a regra de dia útil e para a configuração da adquirente, o % efetivo ao mês numa função (`pctEfetivoMes`) usada pela action e pela tela, o cursor `before` dos pedidos decididos com desempate por `id`, a lista de antecipações com cursor e os totais só da loja filtrada, e a checagem de taxa vigente dentro da transação do arquivamento. **Fica aberto só**: o detalhe da venda mostra o líquido efetivo e a antecipação a qualquer papel que lê a venda (confirmar se o vendedor deve ver). (`arquivarAdquirenteAction`/`reativarAdquirenteAction` seguem sem chamador na tela, item da lista original que a rodada não tocou.) | entregas 2 e 3 do cartão, revisão de 09/11/2026 | o item do vendedor é decisão do usuário |
+| 2.63 | **limpeza feita em 09/11/2026**: um tipo só para a regra de dia útil e para a configuração da adquirente, o % efetivo ao mês numa função (`pctEfetivoMes`) usada pela action e pela tela, o cursor `before` dos pedidos decididos com desempate por `id`, a lista de antecipações com cursor e os totais só da loja filtrada, e a checagem de taxa vigente dentro da transação do arquivamento. **Fica aberto só**: o detalhe da venda mostra o líquido efetivo e a antecipação a qualquer papel que lê a venda (confirmar se o vendedor deve ver). | entregas 2 e 3 do cartão, revisão de 09/11/2026 | o item do vendedor é decisão do usuário |
 | 2.64 | **fechada em 10/11/2026** (branch `codex/dividas-264-265`): o CSV do a pagar traz o vencimento de cada conta, os totais das antecipações ficam nas lojas visíveis, o dia de Brasília está num helper só (`src/lib/dia-calendario.ts`) e a recusa do cursor aponta o campo que falta | relatórios e limpeza, revisão de 09/11/2026 | nada |
-| 2.65 | **fechada em 10/11/2026** (branch `codex/dividas-264-265`): a `test:m99` calcula "hoje" pelo dia de Brasília, como o código, e não reprova mais entre 21h e meia-noite | suíte do crédito do fiado, 09/11/2026 | nada |
-| 2.77 | PIX com QR na venda (frente E do plano do GestãoClick): ficou fora do ciclo de 17/11/2026 | Q341 | gerar a cobrança PIX com QR no balcão e baixar sozinho quando o banco confirmar; depende de integração com o banco da loja |
 | 2.76 | comissão por vendedor (frente F): fora até a Agromax definir a regra | Q341, Q344 | regra de comissão por vendedor, por produto ou por margem, no Resultado e no relatório de vendas |
 | 2.72 | a projeção do financeiro (`src/lib/actions/emporio-projecao.ts`) deu 500 com um modelo de despesa fixa sem rateio entre lojas; visto só depois de apagar lojas direto no banco local com as chaves desligadas, e provavelmente inalcançável pelas telas | manual do Empório, 17/11/2026 | confirmar se alguma tela deixa o modelo sem rateio; se deixar, a projeção pula o modelo em vez de quebrar |
 | 2.71 | a compra não propõe atualizar o preço de venda quando o custo novo muda o preço sugerido: quem lança a compra ajusta o preço à mão na formação de preço (o aviso de 10%, Q295, saiu em 11/11/2026 com a Q299) | dois custos, 10/11/2026 | na tela da compra, por item, "o sugerido passou de R$ X para R$ Y: atualizar?" |
-| 2.70 | **fechada em 10/11/2026** (a causa não era o grupo do menu: desde a Q190 a equipe da loja só abre o Empório e o cliente mora em `/emporio/clientes`; a conferência passou a exigir Clientes, Contatos fora e `/contatos` levando ao Empório; 106 checks, sabotada: 2 falhas): o roteiro `emporio-f6b` reprova em "o menu tem Meu Empório e Contatos": abre só o grupo Operação e o link /contatos fica em outro grupo do menu (a conferência não rodava desde a 2.68; não é efeito do boleto) | roteiros, 10/11/2026 | abrir o grupo onde fica Contatos antes de ler o menu, ou conferir pelo `src/lib/nav.ts` |
 | 2.69 | a tarifa do banco por boleto não é registrada no Tibé: quem quiser lança como despesa comum da loja (Q283) | boleto, 10/11/2026 | tarifa fixa por boleto na conta bancária, lançada como despesa na baixa, se a Agromax pedir |
-| 2.68 | **fechada em 10/11/2026** (o rateio de despesa fixa, `FixedExpenseSplit`, segurava a loja; f4a e f6b limpam e rodam duas vezes seguidas): cenários antigos de roteiro não limpam mais as lojas por chave estrangeira das tabelas novas (adquirente, taxa, despesa fixa): `_cenario-emporio-f6b.ts` (roteiro `emporio-impressao`) e `_cenario-emporio-f4a.ts` falham antes de abrir a tela (visto em 10/11/2026) | cenários de roteiro, 10/11/2026 | acrescentar a limpeza de `cardFeeRate`, `cardAcquirer` (`limparTaxasDeCenario` de `scripts/_cartao-cenario.ts`) e das despesas fixas, como nos cenários novos |
 | 2.67 | **fechada em 10/11/2026** (a `m107` ganhou a conta paga, o Gestor abaixo e o Dono acima do teto, o 403 do Vendedor e do Caixa; data de pagamento futura recusada na action; a avulsa sem descrição vira "Conta avulsa de <fornecedor ou Outros>" no pedido; o estado `caixa` do formulário não estava morto, é o caixa escolhido): miúdos da conta a pagar avulsa (revisão de 10/11/2026): a `m107` compara o Resultado só com a conta pendente (falta com a paga) e não prova o Gestor pagando abaixo do teto, o Dono acima do teto nem o 403 por papel sem permissão; `paid_at` no futuro só é barrado pela validação interna; estado `caixa` morto em `conta-avulsa-form.tsx`; o nome da conta avulsa sem descrição no aviso de pedido cai na regra genérica | conta avulsa, 10/11/2026 | completar a `m107` e limpar o formulário quando o arquivo for mexido |
 | 2.66 | miúdos de desfazer acordo e recalcular o mês: uma conta do mês cancelada à mão fica fora da soma do recálculo (o mês volta a somar o valor inteiro do modelo nas contas novas); o acordo desfeito aparece na ficha só com a data e o motivo, sem as parcelas e as origens que tinha | revisão de 10/11/2026, Q275, Q277 | decidir com o usuário se a conta cancelada à mão conta como parte paga do mês, e se o acordo desfeito mostra o detalhe |
 
@@ -166,11 +147,8 @@ na spec §11). Nova mensagem enviada pelo usuário à Laiza (Agromax) em 01/12,
 | # | pergunta | resposta (spec §11) | situação |
 |---|---|---|---|
 | 2.78 | CNPJs, lojas e contas | 4 CNPJs na Agromax, 3 na Central do Milho (A01) | **parcial**: falta a relação loja e conta por CNPJ (2.99) |
-| 2.79 | custo médio por loja ou CNPJ | por pessoa jurídica, MOC e BLOCO B juntas (A03) | respondida; Entrega 7, com migração |
-| 2.80 | transferência e compensação entre empresas | só dentro do grupo, com obrigação de devolver (A04 a A06) | respondida; Entrega 4 |
 | 2.81 | contas no fiado | conta compartilhada na mesma raiz (A07) | respondida |
 | 2.82 | juros e multa | estrutura confirmada, taxas com validação legal (A11) | **parcial**: mecanismo pronto e desligado desde a 4c-3 (03/12); falta a Agromax definir taxas, carência e ligar em Configurações |
-| 2.83 | quem fecha e reabre | Dono e Financeiro, quatro permissões (A15) | respondida; Entrega 6 |
 | 2.84 | regime e deduções | regimes por CNPJ; parâmetros do contador (A16, A17) | **parcial**: falta o contador |
 | 2.85 | calendário, feriados, safra | segunda a sexta, feriados e exceção por loja; safra livre (A18 a A20) | **parcial**: faltam as datas de safra |
 | 2.86 | curva ABC | 80/15/5 configurável, três critérios (A21) | respondida |
@@ -178,7 +156,6 @@ na spec §11). Nova mensagem enviada pelo usuário à Laiza (Agromax) em 01/12,
 | 2.88 | custo de entrada | definição de custo efetivo (A23) | **parcial**: faltam XML e contador |
 | 2.89 | classificação e depreciação | proposta na planilha; depreciação existe (A10) | **parcial**: aprovação da planilha (2.101) |
 | 2.90 | árvore inicial | 12 centros aprovados, folhas em proposta (A09, A10) | **parcial**: aprovação da planilha (2.101) |
-| 2.91 | dados do cheque | obrigatórios (A12) | respondida; Entrega 3 |
 | 2.92 | repasse e reapresentação | mantidos (A12) | respondida |
 | 2.93 | recorrente a receber | não há hoje; mantém sem cadastro (A13) | respondida |
 | 2.94 | OFX | Bradesco e Banco do Brasil (A14) | **parcial**: Bradesco real recebido e lido em 02/12; Banco do Brasil no cenário fictício (2.103) |
@@ -229,10 +206,6 @@ lista inteira no app. A E9 achou o mesmo em `RelatedModule` (4 de 8) e
 
 ## 5. Higiene menor
 
-- **A numeração de suíte descolou da de módulo** por volta do `m25` e não tem
-  volta (renumerar colide). Já está documentado no `CLAUDE.md` e o
-  `npm run check` reprova suíte órfã, então é convivência, não dívida.
-
 ### 5.16 Empório, entrega 3 (vendedor e relatórios): o que a revisão deixou para depois
 
 Registrado em 05/11/2026, na revisão final da branch `emporio-vendedor-relatorios`.
@@ -246,8 +219,6 @@ Nenhum bloqueia; cada um vale na próxima vez que o arquivo for tocado.
 - O papel pode sair "Caixa N (sem nome)" se quem registrou não tiver nome.
 - `papelDoEmporio` chamado duas vezes no balcão e na venda sem vendedor
   (memorizado por requisição, custo quase nulo); `vendedoresDaLoja` em laço.
-- Filtro de Relatórios: `Label` sem alvo quando a loja é fixa, aviso de "mês
-  atual" em recusa que não é de data, texto morto "Escolha uma loja.".
 - Roteiro `scripts/navegador/emporio-vendedor.py`: a contagem "2" da linha do
   vendedor nunca falha (o nome dele tem "2"), a Loja 2 não é conferida com
   zero, e "o Caixa não está na lista" passa com qualquer opção ausente.
@@ -291,7 +262,6 @@ Registrado em 06/11/2026, na revisão da branch `emporio-equipe-separada`.
 - O rollback do cadastro que falha depois do convite não tem teste.
 - O comentário de `emporio_only` em `schema.prisma` ficou velho (o Gerente
   geral agora é sempre só do Empório).
-- As figuras da Equipe no manual ainda mostram o texto antigo de assentos.
 
 ### 5.20 Empório, clientes e fornecedores (Frente 1, Q191 a Q198): o que ficou para depois
 
@@ -300,9 +270,6 @@ Nenhum bloqueia; cada um vale na próxima vez que o arquivo for tocado.
 - `Contact.system_key` ficou sem uso: o Consumidor final mora em
   `EmporioCustomer` desde a migração `20261106180000`. A coluna e o índice
   único `[tenant_id, system_key]` podem sair numa migração futura.
-- A busca de clientes por telefone e documento era do plano 2: **fechada**
-  (06/11, branch `emporio-escolha-do-cliente`, Q199 a Q204). A janela e a tela
-  Clientes buscam por nome, pedaço do documento e pedaço do telefone.
 - `test:m92` falha de vez em quando com `TransactionWriteConflict` em
   `cashHandover.create` (corrida entre duas transações seriais da própria
   suíte); rodar de novo passa.
@@ -314,8 +281,6 @@ Nenhum bloqueia; cada um vale na próxima vez que o arquivo for tocado.
   mesma chamada grava outra linha no Histórico.
 - Editar fornecedor de propriedade sem `notes` grava um update vazio e uma linha
   de Histórico.
-- A migração não tem `lock_timeout` nos `LOCK TABLE`: aplicar em horário de
-  pouco uso (já é a regra da janela do deploy, Q198).
 - Telas: a busca de Clientes e Fornecedores não se ressincroniza com `q` ao
   voltar no navegador; o filtro de Clientes usa checkbox cru. (A recusa antiga de
   `payment` na compra, que não sumia ao trocar para fornecedor de propriedade,
@@ -337,14 +302,10 @@ Nenhum bloqueia; cada um vale na próxima vez que o arquivo for tocado.
   escolha continuariam a ignorá-la.
 - A busca por dígitos da janela chama a rota a cada pausa de 300 ms, sem cache
   entre termos já digitados.
-- Roteiros antigos frágeis, anteriores ao plano 2 (nada do plano 2 os
-  tocou): `emporio-f1` morre com `IndexError` no passo 7 porque procura
-  `operador-emporio@teste.local` em `GET /api/v1/users`, que desde a Q190
-  (06/11, `emporio_role: null` na rota) não lista quem tem função no Empório;
-  `emporio-f2a` só passou depois de o cenário da F1 ter rodado na mesma conta
-  (os seletores dele leem o texto "F1 Loja" de outro cenário; sem ele a ordem
-  dos cartões muda). Conserto: o `f1` achar o operador pela equipe do Empório,
-  e o `f2a` não depender do cenário vizinho.
+- Roteiro antigo frágil: `emporio-f2a` só passou depois de o cenário da F1
+  ter rodado na mesma conta (os seletores dele leem o texto "F1 Loja" de
+  outro cenário; sem ele a ordem dos cartões muda). Conserto: o `f2a` não
+  depender do cenário vizinho.
 - Cada busca lê o papel do ator duas vezes (`exigir` e `lojasDoAtor`).
 - O aviso "Cadastro incompleto" ao carregar um orçamento no balcão, o foco da
   recusa nos campos Cliente e Fornecedor (`role="group"`) e o telefone mascarado
@@ -357,11 +318,7 @@ Registrado em 07/11/2026, na branch `emporio-entrega-e-romaneio` (plano 3 de 3).
 - **Acompanhar a entrega no sistema** (pedido do usuário, futuro): status,
   saiu, entregue, quem recebeu, frete e data agendada. Hoje a entrega fica com a
   logística da loja e o sistema só marca o pedido e imprime o romaneio.
-- O orçamento não muda a entrega depois de salvo (não há edição de orçamento):
-  quem corrige é o caixa ao faturar, ou qualquer função da loja (o Vendedor
-  inclusive, decisão de 07/11), na venda fechada.
-- A venda da troca nasce como retirada (Q211): quem atende na loja precisa marcá-la
-  para entrega depois, em "Mudar".
+
 - O romaneio não conta volumes (caixas, sacos): o que for preciso dizer vai na
   Observação da venda.
 - O "Mudar" lê o estado de antes fora da transação: com duas mudanças
@@ -420,8 +377,6 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 
 ### 5.70 Empório, máquinas usadas etapa 1 (Q527 a Q538): o que ficou para depois
 
-- **Compra paga no próprio lançamento não se cancela: RESOLVIDA** (Q554 a Q562, 23/12). Ficou só a compra antiga sem
-  saída de caixa registrada (Q561): continua recusada, com `PURCHASE_PAYMENT_UNTRACKED`.
 - **Arquivo órfão no Blob:** o envio que nunca é confirmado e o apagar que falha deixam o arquivo guardado sem
   linha no banco. Ninguém o vê (o Blob é privado), mas ocupa espaço. Falta uma limpeza periódica.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
@@ -472,13 +427,9 @@ Continua aberto:
   ocupada; no Neon não foi medido.
 - **"Itens por página" em Produtos ignora filtro ainda sem "Buscar"** (`PaginacaoDaUrl`): a loja escolhida continua na tela e
   não vale. O filtro de segmento tinha a mesma falha e foi consertado; o componente é usado em várias listas.
-- **A API devolve `stock_value` ao Gestor também para lojas que não são dele** (`stock/consolidated`), porque quantidade e
-  custo médio dessas lojas ele já lê (Q128). A tela e a folha somam só as dele.
 - **`/docs/api`:** os três campos novos (`stock_value`, `no_cost_stores`, `negative_stores`) também saem em
   `products/:id/stock` e `stock/restock`, sem menção.
 - **`estoque-a4.tsx` importa `formato` da pasta de telas** (`UNIDADE_BASE_SUFIXO`, `numeroBr`). É o único de `src/components`.
-- **Por decisão, não por falta:** máquina usada fica fora do segmento (D3), e produto em dois segmentos entra no total de
-  cada um, então somar as folhas passa do estoque real.
 
 ### 5.79 Empório, produto por loja (Q638 a Q648): o que ficou para depois
 
@@ -503,7 +454,6 @@ Continua aberto:
 - **O Administrativo ainda estima dois saldos por tentativa.** O da gerência: abrir o caixa com justificativa e um
   reforço alto; o 409 sai sem gravar, e o primeiro valor aceito diz o teto (e deixa um caixa aberto). O de gaveta
   fechada: conferir de centavo em centavo. Para fechar: registrar no Histórico a tentativa recusada.
-- **Vende e recebe no caixa que outra pessoa abriu**, como o Vendedor, sem ver saldo. Travar pararia a loja de um caixa só.
 - **Contas sem aviso ao Financeiro:** despesa fixa do Gestor, frete da venda, Vendeu Pagou e conta paga que cai na
   aprovação. A Q630 enumera avulsa, compra e nota. E o envio desiste em 4 segundos (`TETO_MS`), sem repetir.
 - **Voltar o código com alguém já Administrativo** (ou Fiscal) quebra a leitura dessa pessoa: o client antigo do Prisma
@@ -515,12 +465,9 @@ Continua aberto:
 - **Roteiro de navegador pode seguir com o usuário anterior:** `entrar()` (`scripts/navegador/_lib.py`) troca o cookie e não
   confere quem ficou logado. Uma vez, sob carga, o `emporio-informacao-amarrada` leu a tela do Gestor com os números do
   Dono; repetido duas vezes, passou. A causa provável é resposta atrasada regravando a sessão, não provada.
-- **`/docs/api` antigas** (`bank-accounts`, `boletos/:id/pay` e `to-fiado`) omitem o Financeiro na lista de quem pode.
 
 ### 5.77 Empório, ajustes de 29/12, plano 1 (Q615 a Q623): o que ficou para depois
 
-- **Repetir o envio da troca não avisa a falta na gaveta:** com a mesma `operation_key`, `trocarAction` devolve
-  `cash_shortfall` nulo, como a spec pede. Quem perdeu a primeira resposta por queda de rede não vê o aviso.
 - **A conferência 23 não vê** cadeia (`produtos.filter(...).map(`), `(produtos ?? []).map(`, outro nome de variável nem
   lista passada por propriedade a um `Select` genérico. Lista nova com outro nome entra em `LISTA_QUE_CRESCE`.
 - **O par `atencao-tinta` sobre `superficie`** (o toast de atenção) está fora do `check-contraste.ts`. Conta feita à mão:
@@ -620,9 +567,6 @@ o lote; virou a Q510 e a Task 4) e 8/10 na segunda, sem achado médio ou alto.
 - **Parar no meio do aceite em lote** não deixa frase na tela: as linhas não
   enviadas voltam a "Assinatura não oficial" e o botão volta, o que permite
   repetir; o fim é anunciado só ao leitor de tela.
-- **Lote longo:** com a fila, 100 arquivos levam de 20 a 30 minutos com o
-  painel aberto (as tentativas barradas também contam, mas a janela fixa não
-  renova). Se pesar, a fila no servidor em segundo plano (descartada na Q510).
 - **Sem anúncio ao leitor de tela** quando todos os arquivos são recusados na
   própria tela (a lista aparece na hora); 401 no envio de um arquivo só segue
   com a recusa do servidor no rodapé, como antes da frente.
@@ -685,9 +629,6 @@ Triados em 15/12/2026. Plano `2026-12-15-emporio-onda-b3-bipar-e-manual.md`,
 branch `emporio-notas-onda-b3`. Juiz Sonnet 9/10 sem achado importante; onda
 única de correção revisada limpa.
 
-- **Existência dentro da conta:** quem recebe compra descobre, pelo bipar, se
-  uma chave é de nota pendente, descartada, só de despesa ou de outra loja
-  (chamadas C1 a C4, aprovadas). Nada de valor, item ou fornecedor vaza.
 - **Data do recebimento:** `received_at` guarda dois formatos (o instante
   real quando o recebimento é hoje; a meia-noite UTC da data escolhida na
   compra lançada já recebida). A tela do bipar lê os dois por
@@ -696,8 +637,8 @@ branch `emporio-notas-onda-b3`. Juiz Sonnet 9/10 sem achado importante; onda
   (`FormSheet`) e não foram vistos reprovando; Enter duplo do leitor dispara
   duas buscas (só leitura, inofensivo); esperas fixas curtas no roteiro.
 - **Figuras:** a tela diz "40 sc" (sufixo do kit), não "40 sacas"; no
-  celular, a bolinha 1 da figura `notas-recebidas` encosta no rótulo
-  Situação do filtro.
+  celular, a bolinha 1 da figura `notas-recebidas` cobre a letra "B" do
+  botão Bipar (visto em 30/12 em `notas-recebidas-celular.png`).
 - **Não visto por olho humano:** o leitor de código de barras físico, o
   Bipar nota no celular de verdade, a borda do bloco do resultado, o aviso
   do receber com o painel fechado.
@@ -708,8 +649,6 @@ Triados em 14/12/2026. Plano `2026-12-14-emporio-onda-b2-lancar-notas.md`,
 branch `emporio-notas-onda-b2`. Juiz Sonnet 8/10 sem achado importante; onda
 única de correção revisada limpa.
 
-- **Data padrão da compra:** a nota começa com a data de emissão (spec e
-  plano); o juiz sugeriu a de hoje. Fica como está até a Agromax pedir.
 - **Servidor:** voltar a nota para pendente não é serializável; a descrição
   da conta é fixa ("Compra de mercadorias"); `avisarAprovadores` sem teste;
   a categoria é criada fora da transação (herdado da compra).
@@ -735,9 +674,7 @@ titular inteiro; corrigida), onda única de correção revisada limpa.
   "FAZENDA", ou "SEFAZ") e exige CNPJ no certificado; continua heurística de
   nome, e um e-CNPJ comum com "SECRETARIA DA FAZENDA" no CN passaria. Conferir
   com um certificado real de nota avulsa quando aparecer.
-- **Histórico:** a recusa da cadeia não grava Histórico (só o aceite grava); o
-  nome de quem assinou fica só no texto do resumo; `nota.recusada_certificado`
-  pela rota segue sem teste (a assinatura falha antes numa nota inteira).
+- **Histórico:** o nome de quem assinou fica só no texto do resumo.
 - **Tela:** se o reenvio com aceite for recusado de novo pelo mesmo motivo, o
   diálogo fecha sem dizer que o aceite foi tentado; o selo "Assinatura não
   oficial" usa o mesmo tom do "Pendente" e quase não se destaca do fundo.
@@ -787,8 +724,6 @@ corrigida para 33).
   lançou quando não há vendedor.
 - **Resultado:** a margem por produto e a lista de venda com margem negativa
   não descontam a comissão, então não fecham com a margem do mês.
-- **Aba Itens:** link salvo com `?vendedor=<id de usuário>` abre vazio, sem
-  aviso (o filtro passou a ser o vendedor do cadastro).
 - **Roteiros:** os confere novos de F8, teclas 0 a 9 e vendedor herdado do
   orçamento não foram provados plantando defeito; a conta de dev tem mais de 9
   vendedores; outros `_cenario-emporio-*` que criem loja sem `company_id` podem
@@ -818,10 +753,6 @@ conhecidas; `m130` corrigida na onda).
   recusa nota legítima.
 - **Pergunta aberta para a Agromax:** compram de produtor rural com NF-e
   emitida por CPF? A B1 recusa emitente CPF.
-- **Segurança, aceito por decisão:** a cadeia não confere keyUsage, pathLen
-  nem revogação (CRL); a tela avisa que o cancelamento não é conferido. A raiz
-  da ICP-Brasil não tem a validade conferida (âncora de confiança). A
-  validade usa `dhEmi` (data do emitente), como a spec §6.4 pede.
 - **Banco:** `imported_by` aponta para `User` com `Restrict`
   (`discarded_by` é `SetNull`); a exclusão do tenant com notas passou na `m227`, mas a ordem da
   cascata não é garantida. Trocar por `NoAction` numa migração futura, se
@@ -835,8 +766,7 @@ conhecidas; `m130` corrigida na onda).
   não manda BOM).
 - **Testes que faltam:** assinatura rsa-sha256 com digest sha256,
   intermediária que não é CA, cadeia com mais de 6 elos.
-- **Telas:** o filtro de fornecedor é um Select (fica longo com muitos
-  fornecedores); as ações de Compras ficam sempre num `div`.
+- **Telas:** as ações de Compras ficam sempre num `div`.
 - **Roteiro:** o fechamento do painel de descarte não é conferido;
   `.tibe-icp-teste.pem` fica na raiz se o roteiro cair no meio (é gitignored).
 - **Não visto por olho humano:** Notas recebidas (lista, detalhe, importar e
@@ -867,7 +797,6 @@ ondas), nota 7/10.
 - Os dois Importantes (saldo negativo com pagamento agendado; adquirente que não arquivava) estão resolvidos no código:
   a recusa usa o saldo com os agendados e a trava por taxa vigente saiu.
 - **Menores:**
-  - despesas fixas antigas, sem destinatário, seguem gerando contas "Sem destinatário" todo mês (Q454), e a lista não sinaliza o modelo sem ele;
   - a ajuda do subcentro (A9) não chegou a `lancamento-direto-form.tsx` nem a `conta-a-receber-form.tsx` (rótulos diferentes de "Subcentro");
   - editar uma venda antiga parcelada na Da Mata (crédito com parcelado desligado, Q451) grava parcela única sem a pessoa perceber;
   - o relatório do turno agrupa por `kind`: a forma "outro" aparece como "Crédito" e a parcelada como "Parcelado";
@@ -882,7 +811,6 @@ ondas), nota 7/10.
   O que sobrou:
   - despesas fixas antigas sem destinatário: fora da onda por decisão (nenhuma a pagar ativa em produção em 09/12);
   - no fiado, a recusa do cheque de uma linha extra aparece no bloco do cheque principal quando o principal também é cheque, e em "Outros meios" quando não é (o servidor não diz de qual cheque é);
-  - Q479 seguida ao pé da letra: numa forma que aceita as parcelas originais, a edição em 1x passa (a pessoa vê "Venda original: crédito em Nx."); a mensagem cita só o primeiro parcelado da original;
   - o caso 6 da `m217` usa a compra com data futura (a transferência interna não aceita data); franqueado, estorno e transferência entre contas só são cobertos pelas suítes antigas;
   - não visto por olho humano: os avisos e a linha "Venda original" no celular e no tema escuro, e o Manual.
 
@@ -897,10 +825,6 @@ Q477, C200 a C206, sem migração), juiz Sonnet 8,5/10, `86953591..26aee892`.
   - o rótulo "Gavetas (N aguardando)" avisa o Financeiro, que abre em Contas;
   - a marca 3 da figura `caixa-gaveta` diz "As abas do Caixa. Cada pessoa vê as abas do seu papel, e quem trabalha na loja abre em Gavetas.", e não lista as cinco (a persona vê três).
 - **Código:** o JSX das seções Gavetas, Cheques e Movimentos ficou sem reindentar dentro do `aba === ...`; o `financeiro-hoje.tsx` mantém um `enderecoDoCaixa` local com o mesmo nome do de `dinheiro-telas.ts`; `listarEstabelecimentosAction` e a leitura das transferências entre empresas rodam em toda aba.
-- **Roteiros que reprovam por causa fora da onda (telas não tocadas):**
-  - `emporio-cartoes` (1 falha): abrir Configurações cria as formas iniciais (Cielo, Stone, Mercado Pago, Mercado Livre) na conta do seed, e o cenário só apaga as "Crt ";
-  - `emporio-desconto-e-lote` (9) e `emporio-data-da-baixa` (4): esperam o fiado por cliente, e desde a C73 o A receber abre por título; falta provar a troca para `?modo=cliente`;
-  - `emporio-ux-onda4` (2): no fiado a 390 px o botão Receber passa da tela (x=426), provavelmente pela coluna "Marcar" do lote.
 - **Cenários que deixam resíduo no banco local:** `emporio-titulos-e-previsao` deixa um título "Tp Mensalidade" pendente que quebra a rodada seguinte; `emporio-tesouraria` deixa "Tes Alfa" e "Tes Beta" ativas (derruba outros cenários em "Escolha a empresa."); `_cenario-emporio-titulos-e-previsao` e `_cenario-emporio-financeiro-acordo` gravam alçada de R$ 500 no tenant do seed (o do estorno agora zera).
 - **Roteiros, conferências fracas:** na tesouraria, a espera por "Caixa" vale pelo cabeçalho; na paginação, `"pagina_mov=3" in caminho()` é verdadeiro por construção, e a independência das duas listas agora é provada por URL e pela outra aba.
 - **Figuras:** no celular de `caixa-cartao-cheques`, o botão "Devolução temporária" encosta na borda do contorno da marca 2.
@@ -924,7 +848,6 @@ migração), juiz Sonnet 9/10, `bdf2f5e3..01bf2dd6` mais a correção final.
 - **Tela e Manual:**
   - o campo "Data do recebimento" não tem `max`;
   - não há figura do Manual da lista de cartões.
-- **Ambiente:** no seed local, outro cenário deixa "Cielo" e "Mercado Pago" ligadas, e o roteiro `emporio-cartoes` reprova até desligá-las.
 - **Não visto por olho humano:** o painel do "Recebido com taxa" no celular e no tema escuro, e o texto novo do Manual.
 
 ### 5.56 Empório, ajustes do financeiro Onda 5a: o que ficou para depois
@@ -955,12 +878,10 @@ migração e o script de conversão das taxas), juiz Sonnet 8/10,
   - a conta arquivada da forma some do seletor;
   - a falha ao listar as formas vira "Nenhuma forma";
   - a recusa da tabela de taxas não diz qual linha errou;
-  - `taxa-cartao-form.tsx` ficou sem uso;
   - não há figura do Manual da seção de formas nem da de cartões.
 - **Roteiros:**
   - no roteiro novo, a "venda registra" é por disjunção, o Orçamento só confere que não quebrou, e a faixa do líquido antecipado é larga;
   - os passos de nova taxa, nova vigência e remover saíram da tela, e só a API os cobre;
-  - os roteiros dependem de uma segunda rodada na primeira compilação do `next dev`.
 - **Suíte da Onda 4:** a `m207` criava dois tenants com o rótulo "c" e quebrava
   na suíte inteira (corrigido nesta onda).
 - **Não visto por olho humano:**
@@ -1003,11 +924,6 @@ Triados em 08/12/2026. Plano
 `2026-12-08-emporio-ajustes-financeiro-onda-3.md` (C167 a C175, uma
 migração), juiz Sonnet 7/10, `a4f8a2d8..2ca47c74`.
 
-- **Do juiz:** a recusa "Este mês da despesa fixa já tem outra conta." (C169)
-  não foi feita, por decisão: `FixedExpenseOccurrence` é única por modelo,
-  loja e mês, e o "Recalcular este mês" pula a arquivada. A `m203` prova isso
-  (seção 4b, reprova sem a checagem). Se o Recalcular um dia passar a
-  substituir a arquivada, a recusa volta a ser necessária.
 - **Frete de venda cancelada:** a conta do frete arquivada à mão continua nas
   Arquivadas depois que a venda é cancelada, e o "Voltar para a lista" sempre
   recusa ("A venda desta conta foi cancelada: a conta não volta."). A conta de
@@ -1068,15 +984,6 @@ Triados em 07/12/2026. Plano
 `2026-12-07-emporio-ajustes-financeiro-onda-1.md` (C151 a C158), juiz Sonnet
 8/10 sem achado concreto, `b43e52a8..8e67fcdf`.
 
-- **Fora da onda, de propósito:** o recebimento em lote não tem "Transferência
-  ou depósito"; o filtro de empresa não vale em Despesas fixas nem em Vendeu,
-  Pagou.
-- **Defeito anterior à onda:** a 390 px, o botão Receber da vista Por cliente
-  sai da tela (`fiado-por-cliente.tsx`, borda em 426 px). O roteiro
-  `emporio-ux-onda4` passou a visitar `?modo=cliente` e reprova nisso.
-- **Armadilha de ambiente:** o roteiro `emporio-conciliacao` deixa a "Conc
-  Empresa" ativa na conta do seed; os roteiros seguintes morrem em "Escolha a
-  empresa" até ela ser arquivada.
 - **Extrato:** "Voltar ao Caixa" leva só a empresa (perde loja e período); os
   links que vêm de actions (`emporio-inicio`, `historico`, `financeiro-hoje`)
   ainda apontam para `/emporio/caixa?lugar=` e dependem do redirect; a página
@@ -1172,11 +1079,6 @@ Q439 a Q441).
 - **Desempenho:** `produtosSemVendas` lê toda a história de vendas concluídas
   e de compras dos candidatos para achar a mais recente; um `_max` agrupado
   resolve.
-- **Roteiro `emporio-ux-onda5` não roda:** o cenário
-  `_cenario-emporio-ux-onda5.ts` falha com "loja A: Escolha a empresa" (desde
-  a 1b). O cabeçalho do CSV de parados já está atualizado; quando o cenário
-  voltar, o "U5 Milheto" precisa de estoque implantado para seguir parado
-  (C139).
 - **Equilíbrio:** a linha `despesas_fixas` da DRE nula viraria fixas zero
   (hoje a DRE de competência sempre dá número); `complement=` vazio na rota
   vira 0; uma recusa da action (só por endereço digitado à mão) troca a aba
@@ -1212,9 +1114,6 @@ Q436 a Q438).
   caso). `emporio-relatorios.ts` e `emporio-itens.ts` se importam mutuamente,
   sem risco hoje (só chamadas dentro de funções); mover
   `carregarVendasDoPeriodo` para um módulo neutro.
-- **Roteiro `emporio-curva-abc` não roda:** o cenário
-  `_cenario-emporio-curva-abc.ts` falha com "Loja 1: Escolha a empresa"
-  (anterior à 7b, desde a empresa obrigatória da 1b).
 - Sem teste: na `m187`, a safra de outra conta, o mês fechado e o regime de
   caixa na comparação, e a comparação com base de vários meses pela action;
   na tela, "Outra empresa ou loja" com dado real e os papéis Gestor e
@@ -1379,9 +1278,6 @@ Q421 a Q424).
   recebimento** (C77). A pergunta à Agromax "cada uma recebe em qual
   empresa?" não tem onde ser respondida no sistema. Decidir com o usuário se
   entra numa entrega.
-- A vista por título do A receber não tem Prever, Cancelar conta nem receber
-  com vários meios: ficam na vista por cliente (`?modo=cliente`), e a tela
-  avisa.
 - Títulos de lojas diferentes não se recebem juntos (o recebimento tem uma loja
   por pedido); a tela desliga o botão. A mistura de lojas, a ordenação por
   clique e a busca de título não foram vistas no navegador (o cenário tem uma
@@ -1449,14 +1345,6 @@ C50, R1 e R2).
   inteiro (a tela avisa).
 - A sugestão de pares carrega todos os movimentos sem carimbo da conta a cada
   leitura: acompanhar em conta grande.
-- ~~Tirar o termo "carimbo" da tela~~: **feito em 02/12** (commit `cb57bc8b`,
-  branch `ambiente-e-proximas`): "Marcar como conferidas", "Desfazer a
-  conferência das marcadas", "Não conferidas", "Conferido à mão", "Conferido
-  pelo OFX"; âncora do manual `conferir-em-lote`. Nomes no código e na API
-  (`reconciled_*`, `carimbo=sem`, a mensagem de `origem_carimbo`) ficam. Os
-  roteiros `emporio-ux-onda1` e `emporio-conciliacao` (passo 8c) reprovam
-  qualquer "carimb" no texto. O `emporio-financeiro-acordo` não roda (cenário
-  sem empresa, dívida 5.36).
 
 ### 5.39 Empório, Documento Mestre entrega 4b (fluxo por dia e recorrentes): o que ficou para depois
 
@@ -1464,7 +1352,6 @@ Triados em 02/12/2026 (juiz Sonnet 7/10; o achado do acordo foi corrigido).
 Plano `2026-12-02-emporio-mestre-entrega-4b-fluxo-e-recorrentes.md` (C37 a
 C42, R1 a R5).
 
-- Safra no fluxo fica para a Entrega 7 (precisa da configuração de safra).
 - O fluxo usa o filtro de período da aba Dinheiro (até 366 dias); a action
   aceita 400.
 - O cartão projetado sem empresa segue a loja, e o realizado segue a conta:
@@ -1486,11 +1373,6 @@ Triados em 02/12/2026 (juiz Sonnet 8/10, os dois achados corrigidos). Plano
 A 4b (fluxo por dia, recorrentes) e a 4c (entre empresas, encontro de
 contas, juros; depende da 2.98) seguem no roteiro.
 
-- "PDF" do extrato é imprimir em PDF pelo navegador (C31); arquivo gerado
-  no servidor não existe.
-- Comprovante da transferência é só texto (C36): o Tibé não guarda arquivo.
-- Tarifa precisa de loja (o lançamento direto exige): com várias lojas na
-  empresa da conta, a tela pede a loja (R2).
 - No extrato consolidado, a linha de ajuste do cartão pode vir antes da
   parcela (só ordem); um par de transferência cortado pela borda do período
   não fecha a soma (raro). "Internas" é o líquido da janela: um estorno na
@@ -1512,10 +1394,6 @@ contas, juros; depende da 2.98) seguem no roteiro.
 Triados em 01/12/2026 (juiz Sonnet 8/10, achados 1, 2, 3 e 5 corrigidos).
 Plano `2026-12-01-emporio-mestre-entrega-3-cheques.md` (C22 a C27, R1 a R6).
 
-- Foto do cheque (A12) fica de fora: o Tibé não guarda arquivo.
-- Repasse a fornecedor só com uma despesa por pagamento (R3); lote com
-  cheque recusa `CHECK_SINGLE_ENTRY`. Rateio de cheque entre despesas não
-  existe.
 - O pedido de aprovação não reserva o cheque: se ele sair da carteira antes
   da aprovação, a aprovação recusa.
 - Devolução de venda: o teto do "recebido" conta a dívida paga com cheque
@@ -1552,13 +1430,10 @@ C21).
 - Conta a receber avulsa com cliente pode entrar num acordo de fiado: a
   parcela do acordo nasce no centro de sistema e perde subcentro, documento e
   grupo.
-- "Documentos" é só o número (C21): anexo de arquivo não existe.
 - Receber título de "outro" na tela aceita uma linha só (dinheiro ou PIX),
   sem desconto nem encargos por tela (o servidor aceita).
 - `POST /receivables` não tem `operation_key`: queda de rede no reenvio pode
   criar a conta duas vezes (o botão trava o clique duplo).
-- O Financeiro não lança direto pela gaveta (regra de sempre: o dinheiro da
-  gaveta é da loja); só pela conta bancária.
 - As origens do pagar ficam em `EmporioSettlement.notes` (formato interno);
   se um dia a observação da liquidação for mostrada, separar num campo.
 - A ficha do cliente ainda lê o banco direto e chama `listarFiadoAction` duas
@@ -1605,8 +1480,7 @@ aprovação compara o principal).
 - O roteiro `emporio-desconto-e-lote` falha na primeira rodada com o `next
   dev` frio (compilação lenta) e passa na segunda.
 - Q412: no pagar, `pode(papel, "gestor_da_loja")` não passa a loja do título
-  (hoje o pagar é só para Dono e Gerente geral, risco baixo; falta teste com
-  Gestor e título de outra loja); `podeDarDesconto` vale `true` por padrão
+  (hoje o pagar é só para Dono e Gerente geral, risco baixo); `podeDarDesconto` vale `true` por padrão
   nos formulários (só aparência, o servidor recusa); a repetição de chave
   devolve a baixa gravada antes de conferir o papel (sem gravar nada novo).
 
@@ -1706,18 +1580,6 @@ Registrado em 23/11/2026 (spec
 `2026-11-23-emporio-decisoes-pendentes.md` (no histórico do git)), em produção
 desde 23/11. As sobras abaixo saíram na branch `next-16-4-6-sobras-5-32`.
 
-- **Fechado em 23/11:** a migração
-  `20261123120000_emporio_devolucao_credito_franqueado` foi aplicada no Neon
-  antes do push do merge `576c0f13` (invariante 3).
-- **Fechado em 23/11 (Q386):** a ficha do cliente mostra, perto do Recebido, a
-  linha "O recebido inclui R$ X de crédito do franqueado." quando há crédito
-  (`resumo.credito_franqueado`, líquido das devoluções, campo aditivo); os
-  números existentes não mudam. Era a surpresa de comprado em valor de item e
-  recebido com o crédito (coerente com a Q303).
-- **Fechado em 23/11:** a checagem de linha repetida do orçamento (Q384) agora
-  roda antes da precificação; o teste da `m129` usa repetida mais quantidade zero.
-- **Fechado em 23/11:** a fixture do `m100` chama `datasDasParcelas`, a função do
-  sistema, em vez de reimplementar o vencimento do cartão.
 - Aberto (pequeno): a linha da Q386 conta o crédito só de venda sem nada em
   aberto, inclusive acordo com parcela aberta, mas o recebimento AGENDADO de uma
   parcela de acordo não marca a venda como em aberto (o item agendado do fiado
@@ -1748,19 +1610,6 @@ da migração Q353 que segura linhas fecha sem código (`test:all` roda uma suí
 por vez, e a `m121` não está no CI); D7 padrão de 20 linhas na API e lucro da
 curva ficam como estão.
 
-- **Fechado (Q375):** fiado, cheque compensado ou boleto pago com data futura
-  continua no "Em aberto" da ficha do cliente até o dia chegar, marcado
-  "Agendado"; a soma dos cartões fecha.
-- **Fechado (Q377):** a parcela conferida pela antecipação não mostra mais o
-  botão "Desfazer a conferência" (a action sempre recusava); a tela diz para
-  desfazer a antecipação.
-- **Fechado:** as suítes `m98` e `m100` não supõem mais que hoje é dia útil.
-- **Fechado:** o teto do valor pago do boleto não deixa mais o `centavos()`
-  estourar o `Decimal(14,2)`.
-- **Fechado:** o replay do fiado com outra data confere o papel antes do 409.
-- **Fechado:** `viewDoMovimento` não chama mais `fimDeHojeEmBrasilia()` a cada
-  linha (o dia de hoje vale uma vez por leitura).
-- **Fechado:** o 20 literal em `hrefDoCaixa` e nas Aprovações saiu.
 - A página da venda lê `cleared_at` direto de `emporioCheck` (escopado) e tem
   o próprio cálculo do dia em Brasília: duplicação, porque o `PagamentoView`
   não traz o campo.
@@ -1772,17 +1621,6 @@ curva ficam como estão.
   de roteiro; o passo "primeira de asc igual à última de desc" é pulado no dev
   (o caixa tem mais de 100 movimentos). Os passos do Vendedor no Relatórios e
   na curva foram provados com plantio só para esse papel.
-
-### 5.30 Empório, data da baixa (Q370 a Q373): o que ficou para depois
-
-Registrado em 19/11/2026, na branch `emporio-data-da-baixa` (plano
-`2026-11-19-emporio-data-da-baixa.md` (no histórico do git); juiz 7/10, os
-quatro importantes corrigidos numa leva). **Fechada em 20/11/2026** pela 5.31:
-abertura do extrato limitada a hoje, Agendados do período, marca de agendado
-nos Movimentos e na ficha do cliente, ordem entre depósito e compensação,
-replay do fiado com data nova, teto em centavos, `agora` injetado no extrato e
-no saldo, e o Gestor só com data passada no boleto (decisão do usuário em
-20/11). A lista de pagamentos das Despesas ficou sem marca (D5).
 
 ### 5.29 Empório, sobras das frentes B, C, D e H (Q368, Q369): o que ficou para depois
 
@@ -1811,8 +1649,6 @@ antecipação e estorno, e a corrida do cheque.
 - Cenário do cartão: a venda `number: 4043` fixa colide com o unique quando o
   contador da conta do seed chegar lá; o passo 12 do roteiro lê todo
   `main tbody tr`.
-- `m121`, linha ~530: um `check` com `every((p) => true)`, cláusula que não
-  afirma nada (o resto do mesmo `check` afirma).
 
 ### 5.28 Empório, paginação das listas e curva ABC (Q366, Q367): o que ficou para depois
 
@@ -1820,10 +1656,6 @@ Registrado em 18/11/2026, no merge da branch `emporio-paginacao-listas`, que fec
 dívidas 5.26 (listas que cortavam em silêncio) e 5.27 (percentuais da curva e
 seletor de lucro). Juiz sem bloqueante; os dois importantes (desempate por id e
 pendentes das Aprovações) corrigidos.
-- **Lucro da curva diferente do Resultado** é decisão do usuário (venda menos
-  custo), não defeito; a tela e o manual dizem isso.
-- **API:** quem chama as listas sem `page` nem `limit` recebe 20 linhas (antes,
-  até 200); o `meta.total` diz quantos há. Fica assim (D7 da 5.31).
 - Fechados em 20/11/2026 pela 5.31: ordem dos Movimentos do caixa, tamanho da
   página nas Aprovações, e no roteiro antecipações, conferências, 80 e 100 por
   página em Compras e Transferências e o Vendedor fora do Relatórios.
@@ -1838,7 +1670,6 @@ lista com esta frente.
   O roteiro simula o leitor pela busca e mede a página em mm; as barras foram
   conferidas contra um codificador EAN independente, e o usuário recebeu a
   imagem para ler com o celular.
-- **A corrida de dois cadastros** fica só na `m123` (não cabe em roteiro).
 - **A `m123` falhou uma vez dentro do `test:all`** (18/11, 125/126) e passou
   nas sete rodadas seguintes; suspeita: a seção da corrida sob carga. Desde
   20/11 o `test:all` guarda a saída de toda suíte que falha em
@@ -1855,15 +1686,6 @@ os achados importantes corrigidos). A 2.73 saiu da lista com esta frente.
 - **Turbopack em laço no `/emporio/vender`** (Next 16.4.3, nesta máquina): a
   página recarregava sem parar e não hidratava. O roteiro rodou com
   `npx next dev --webpack`. Não investigado.
-
-### 5.23 Empório, conferir o cartão (frente B, Q349 a Q353): o que ficou para depois
-
-Registrado em 17/11/2026, depois do merge `cc8a614` (juiz 8/10, achados
-corrigidos).
-**Fechada em 20/11/2026** pela 5.31: os roteiros do cartão contam os feriados
-móveis (`feriados_nacionais(ano)` em `scripts/navegador/_lib.py`, Páscoa pelo
-algoritmo de Meeus). O teste da migração Q353 que segura linhas fecha sem
-código (D6: o `test:all` roda uma suíte por vez, e a `m121` não está no CI).
 
 ### 5.18 Empório, manual e cenário de demonstração: o que a revisão deixou para depois
 
@@ -1886,8 +1708,6 @@ Nenhum bloqueia; cada um vale na próxima vez que o arquivo for tocado.
 - `manual-emporio.py`: o vencimento `"2026-11-15"` da compra pendente é fixo
   (depois dele a figura mostra a compra vencida, sem reprovar); a figura
   `relatorios-periodo` mostra 30 dias, e não o mês atual que a tela abre.
-- O roteiro desativa um usuário demo por um instante para a figura
-  `equipe-caixa` (só local, desfeito no `finally`).
 
 ### 5.15 O filtro de situação das Negociações lê o período inteiro
 
@@ -1950,25 +1770,13 @@ que este texto não via: o webhook DUPLICADO da Evolution (duas execuções com 
 mesmo id) passaria a ter as duas vencendo o flush e responderia duas vezes,
 onde hoje só a última responde. Fica parada até alguém ligar retry no fluxo.
 
-### 5.0d A lista de quem grava sem confirmar precisa de catraca
-
-`INTENCOES_QUE_GRAVAM_SEM_CONFIRMAR` (`whatsapp-handlers/shared.ts`) hoje tem
-uma intenção só, e duas pontas distantes dependem dela: o handler do estoque e
-a porta de mensagem ambígua do turno. A lista é lida pelas duas, então editar
-uma ponta mostra a outra; **mas nada obriga quem escrever um handler NOVO que
-grave sem confirmar a se declarar nela**, e esse esquecimento reabre o caminho
-de gravação indevida que a Fase 4 fechou.
-
-Fechado em 2026-09-16 pela catraca da seção 1c de `scripts/m68-agente-turno.test.ts`,
-no mesmo molde da seção 8 de `m67`: toda intenção de escrita ou está na lista,
-ou o arquivo do handler dela contém `"confirmacao"`. Fica aqui o registro do
-porquê, que a suíte não tem como contar.
-
 ---
 
 ## O que NÃO é dívida, e por quê
 
-Registrado para uma sessão futura não "consertar" o que é decisão:
+Registrado para uma sessão futura não "consertar" o que é decisão. Os limites
+aceitos de cada entrega do Empório estão em
+[limites-aceitos.md](limites-aceitos.md); aqui ficam os do produto inteiro:
 
 - **Saldo derivado, nunca gravado** (rebanho e estoque): é o invariante 2.
 - **Recusa cancela sempre no estoque**, mesmo quando a mensagem traz correção
