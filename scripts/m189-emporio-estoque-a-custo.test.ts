@@ -159,8 +159,8 @@ async function main() {
 
     const prods: Record<string, { id: string; pres: string }> = {};
     // `custo` nulo: estoque implantado sem custo (custo ausente). `saldo` 0: só preço, sem estoque.
-    const mkProd = async (k: string, x: { loja: string }, o: { preco: number | null; saldo: number; custo: number | null }) => {
-      const p = await Cat.criarProdutoEmporioAction(db, dono, { name: `M189 ${k} ${stamp}`, category_id: cat, base_unit: "quilograma" });
+    const mkProd = async (k: string, x: { loja: string }, o: { preco: number | null; saldo: number; custo: number | null; unidade?: string }) => {
+      const p = await Cat.criarProdutoEmporioAction(db, dono, { name: `M189 ${k} ${stamp}`, category_id: cat, base_unit: o.unidade ?? "quilograma" });
       if (!p.ok) throw new Error(`produto ${k}: ${j(p)}`);
       const pr = await Cat.criarApresentacaoAction(db, dono, p.data.id, { name: "Quilo", base_qty: 1, is_sealed_package: false });
       if (!pr.ok) throw new Error(`apresentação ${k}: ${j(pr)}`);
@@ -214,7 +214,8 @@ async function main() {
     // Sem vendas: PS1 vendeu há 60 dias e tem compra; PS2 nunca vendeu; PS3 sem saldo; PS4 sem preço.
     await mkProd("PS1", A, { preco: 5, saldo: 30, custo: 4 });
     await vender(A, turnoA, "PS1", 10, diaAtras(60));
-    await mkProd("PS2", A, { preco: 5, saldo: 5, custo: 4 });
+    // Unidade diferente das demais, para a conferência C43 não passar com um valor fixo.
+    await mkProd("PS2", A, { preco: 5, saldo: 5, custo: 4, unidade: "litro" });
     await mkProd("PS3", A, { preco: 5, saldo: 0, custo: null });
     await mkProd("PS4", A, { preco: null, saldo: 7, custo: 4 });
     const F1 = await P.emporioSupplier.create({ data: { tenant_id: t.id, kind: "externo", name: `M189 Fornecedor ${stamp}` } });
@@ -311,6 +312,12 @@ async function main() {
     check("parados é a mesma lista do sem_vendas, na mesma ordem", j(rel.data.parados) === j(tudo.sem_vendas) && rel.data.parados.length >= 3, `${rel.data.parados.length} x ${tudo.sem_vendas.length}`);
     const r1 = rel.data.parados.find((p: Dado) => p.emporio_product_id === prods.PS1.id);
     check("mantém os quatro campos antigos e ganha os novos", !!r1 && r1.name === `M189 PS1 ${stamp}` && r1.establishment_id === A.loja && typeof r1.establishment_name === "string" && r1.quantity === 20 && r1.days_without_sale === 60 && r1.capital === 80, j(r1));
+
+    const unidadeDe = (id: string) => (id === prods.PS2.id ? "litro" : "quilograma");
+    const comUnidade = (lista: Dado[]) => lista.length >= 3 && lista.every((i) => i.base_unit === unidadeDe(i.emporio_product_id));
+    const unidades = (lista: Dado[]) => j(lista.map((i) => [i.name, i.base_unit ?? null]));
+    check("C43: cada item de sem vendas traz a unidade-base do produto", comUnidade(tudo.sem_vendas), unidades(tudo.sem_vendas));
+    check("C43: e cada item dos parados do relatório também", comUnidade(rel.data.parados), unidades(rel.data.parados));
 
     // ------------------------------------------------------------------ escopo e permissão
     console.log("\nSeção 7: escopo e permissão");

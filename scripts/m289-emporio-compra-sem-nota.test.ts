@@ -221,6 +221,21 @@ secao("Seção 6 (T6): o Manual", () => {
   noFonte("app/(dashboard)/manual/_conteudo/figuras.ts", ["Painel Compra sem nota"], ["Nova compra"]);
 });
 
+secao("Seção 7 (C01): quem cadastra o CNPJ que falta", () => {
+  noFonte(
+    "app/(dashboard)/emporio/compras/notas/_components/nota-digitada-form.tsx",
+    [
+      "Nenhuma empresa desta conta tem CNPJ cadastrado. Para lançar notas, o dono ou o gerente geral precisa cadastrar o CNPJ em Configurações > Empresas.",
+    ],
+    ["Cadastre o CNPJ em Configurações > Empresas para lançar notas."],
+  );
+  noFonte(
+    "app/(dashboard)/manual/_conteudo/partes-tarefa-1.tsx",
+    ["Peça ao dono ou ao gerente geral para cadastrar o CNPJ dela em Configurações > Empresas"],
+    ["Cadastre o CNPJ dela em Configurações > Empresas"],
+  );
+});
+
 console.log("\nPlacar:");
 for (const linha of placar) console.log(`  ${linha}`);
 console.log(falhas === 0 ? "\nM289 (Módulo 39, compra sem nota): tudo passou" : `\nM289 (Módulo 39, compra sem nota): ${falhas} falha(s)`);

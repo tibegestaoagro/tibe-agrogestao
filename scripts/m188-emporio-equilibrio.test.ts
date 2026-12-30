@@ -290,6 +290,26 @@ async function main() {
     const vsc = await okEq({});
     check("lançamento sem classificação: aviso sem_classificacao com o valor, e fora das fixas", temAviso(vsc, "sem_classificacao") && vsc.fixed_expenses === 200 && /50/.test(vsc.avisos.find((a: Dado) => a.key === "sem_classificacao").message), j(vsc.avisos));
 
+    // C42: receita sem classificação fica fora da conta e precisa ser avisada.
+    check("C42: sem receita sem classificação, a chave receitas_sem_classificacao não existe", !temAviso(vsc, "receitas_sem_classificacao"), j(vsc.avisos));
+    const nR = (await prisma.emporioCostCenter.findFirstOrThrow({ where: { tenant_id: t.id, system_key: "receitas_a_classificar" } })).id as string;
+    await P.financialEntry.create({
+      data: {
+        tenant_id: t.id, entry_type: "income", amount: 70, related_module: "emporio", due_date: new Date(`${m1}-13T00:00:00.000Z`), status: "pending",
+        establishment_id: lojaA, emporio_cost_center_id: nR, emporio_manual_description: "Receita a classificar M188",
+      },
+    });
+    const dreR = (await dreDe("loja", lojaA, m1)) as Dado;
+    check("(fixture C42) a DRE do mês tem R$ 70 em receitas sem classificação", dreR.ok && valor(dreR.data, "receitas_sem_classificacao") === 70, j(dreR.ok ? valor(dreR.data, "receitas_sem_classificacao") : dreR));
+    const vrs = await okEq({});
+    const avisoR = vrs.avisos.find((a: Dado) => a.key === "receitas_sem_classificacao");
+    check(
+      "C42: com receita sem classificação, o aviso traz o valor e a frase",
+      avisoR?.message === `${(70).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} em receitas sem classificação ficaram fora da receita e da margem deste cálculo.`,
+      j(vrs.avisos),
+    );
+    check("C42: e o ponto de equilíbrio é o mesmo com e sem ela", vrs.break_even === vsc.break_even && vrs.net_revenue === vsc.net_revenue, j([vsc.break_even, vrs.break_even]));
+
     // Regime informado: os avisos de regime e dedução somem (empresa A).
     const reg = await Cfg.salvarRegimeAction(db, dono, { company_id: empA.id, valid_from: "2020-01-01", regime: "lucro_presumido", sales_deduction_pct: 5 });
     if (!reg.ok) throw new Error(`regime: ${j(reg)}`);

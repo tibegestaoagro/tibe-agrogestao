@@ -283,6 +283,19 @@ async function main() {
     check("Caixa não lê os lançamentos do centro por loja: 403", (await verCats(M.tok.caixa)).status === 403);
     check("entries_count na árvore segue o total (4), mesmo para o Gestor", ((await chamar(M.tok.gestor, R.lista, "GET", "emporio/cost-centers")).corpo.data as Dado[]).find((c) => c.id === idLojas)?.entries_count === 4);
 
+    // C37: a lista do subcentro traz a descrição digitada, além da categoria.
+    const centroDesc = await criar("Com descrição", raizD.id);
+    const idDesc = centroDesc.corpo.data.id as string;
+    const { criarContaAvulsaAction } = await import("@/lib/actions/emporio-despesas");
+    const avulsa = await criarContaAvulsaAction(prismaForTenant(M.tenantId), M.ownerAtor, {
+      cost_center_id: idDesc, establishment_id: M.lojaId, description: "Panfleto da feira", amount: 10, due_date: new Date(), status: "pending", emporio_other_name: "Fulano",
+    });
+    check("(fixture C37) a conta avulsa nasceu", avulsa.ok, j(avulsa));
+    const comDesc = (await chamar(O, R.lancs, "GET", "emporio/cost-centers/x/entries", undefined, idDesc)).corpo.data?.items as Dado[];
+    check("C37: a conta avulsa vem com description igual à descrição digitada", comDesc?.[0]?.description === "Panfleto da feira", j(comDesc));
+    const semDesc = (await chamar(O, R.lancs, "GET", "emporio/cost-centers/x/entries", undefined, idLojas)).corpo.data?.items as Dado[];
+    check("C37: lançamento sem descrição manual vem com description null", semDesc?.length === 4 && semDesc.every((e) => e.description === null), j(semDesc?.[0]));
+
     console.log("\nSeção 8: exigirFolhaAtiva (a regra INV-CC-01 para quem lança)");
     const { exigirFolhaAtiva } = await import("@/lib/actions/emporio-centros-de-custo");
     const dbA = prismaForTenant(M.tenantId);

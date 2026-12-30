@@ -137,6 +137,19 @@ async function main() {
     check("sem fechamento, frozen é [] na loja e em Todas as lojas", isDeepStrictEqual(vivoA.frozen, []) && isDeepStrictEqual(vivoTodas.frozen, []), j([vivoA.frozen, vivoTodas.frozen]));
     check("o quadro tem menos de 10 vendas e usa os últimos 30 dias", vivoA.sales_count < 10 && vivoA.break_even?.basis !== undefined, j(vivoA.break_even));
 
+    // C39: Gestor de parte das lojas (A e B; a A2, também da empresa A, ele não alcança).
+    const gestorRow = await prisma.user.create({
+      data: { tenant_id: t.id, name: "Gestor M179", email: `m179-gestor-${stamp}@teste.local`, password_hash: hash, role: "OPERADOR", emporio_role: "gestor", emporio_only: true },
+    });
+    for (const l of [lojaA, lojaB]) await prisma.userEstablishment.create({ data: { tenant_id: t.id, user_id: gestorRow.id, establishment_id: l.id } });
+    const gestor = { id: gestorRow.id as string, role: "OPERADOR" as const };
+    const frozenDoGestor = async () => {
+      const r = await Res.resultadoPorLojaAction(db, gestor, { month: mesPassado });
+      return r.ok ? (r.data as Dado).frozen : r;
+    };
+    const antesDoFecho = await frozenDoGestor();
+    check("C39: resultadoPorLojaAction do Gestor, antes do fechamento, traz frozen []", isDeepStrictEqual(antesDoFecho, []), j(antesDoFecho));
+
     // ------------------------------------------------------------------ seção 2
     console.log("\nSeção 2: fechar e ler logo depois dá o mesmo quadro");
     const vivoB = await ler(lojaB.id);
@@ -176,6 +189,12 @@ async function main() {
     check("frozen traz só as lojas de A, com close_id da empresa A", todas.frozen.length === 2 && todas.frozen.every((f: Dado) => f.close_id === feA.data.id && [lojaA.id, lojaA2.id].includes(f.establishment_id)) && !todas.frozen.some((f: Dado) => f.establishment_id === lojaB.id), j(todas.frozen));
     const bViva = await ler(lojaB.id);
     check("a Loja B sozinha segue viva, frozen vazio", bViva.margin === linhaB.margin && isDeepStrictEqual(bViva.frozen, []));
+    const depoisDoFecho = await frozenDoGestor();
+    check(
+      "C39: depois do fechamento, frozen do Gestor traz só a loja fechada que ele alcança",
+      isDeepStrictEqual(depoisDoFecho, [{ establishment_id: lojaA.id, close_id: feA.data.id, closed_at: feA.data.closed_at, closed_by: "Dona M179" }]),
+      j(depoisDoFecho),
+    );
     const porLoja = await Res.resultadoPorLojaAction(db, ator, { month: mesPassado, establishment_id: lojaA.id });
     check("resultadoPorLojaAction devolve para a Loja A o número do retrato", porLoja.ok && porLoja.data.lojas[0]?.margin === vivoA.margin && porLoja.data.lojas[0]?.result === vivoA.result, j(porLoja));
     const porLojaTodas = await Res.resultadoPorLojaAction(db, ator, { month: mesPassado });

@@ -22,6 +22,7 @@ import {
   type SituacaoDoArquivo,
 } from "../src/app/(dashboard)/emporio/compras/notas/_components/lote";
 import { PARTES_DO_EMPORIO, partesQueBatem } from "../src/app/(dashboard)/manual/_conteudo/indice";
+import { apiPost } from "../src/lib/client-api";
 
 let falhas = 0;
 function check(nome: string, cond: boolean, detalhe?: string) {
@@ -377,6 +378,37 @@ async function main() {
   for (const termo of ["lote", "vários XML"]) {
     const s = partesQueBatem(termo, PARTES_DO_EMPORIO).map((p) => p.slug);
     check(`"${termo}" traz notas-recebidas`, s.includes("notas-recebidas"), s.join(","));
+  }
+
+  console.log("429 sem corpo do Tibé (C05, Q665)");
+  {
+    const original = globalThis.fetch;
+    const responder = async (status: number, corpo: unknown) => {
+      globalThis.fetch = (async () => new Response(corpo === null ? null : JSON.stringify(corpo), { status })) as typeof fetch;
+      return apiPost("/api/v1/emporio/fiscal-notes/import", {});
+    };
+    try {
+      const sem = await responder(429, null);
+      check(
+        "C05: 429 sem corpo vira RATE_LIMITED com a frase do servidor",
+        sem.ok === false && sem.code === "RATE_LIMITED" && sem.message === "Muitos envios em pouco tempo. Espere alguns minutos e tente de novo.",
+        JSON.stringify(sem),
+      );
+      const com = await responder(429, { error: { code: "OUTRO", message: "Frase do servidor" } });
+      check(
+        "C05: 429 com corpo do Tibé não muda",
+        com.ok === false && com.code === "OUTRO" && com.message === "Frase do servidor",
+        JSON.stringify(com),
+      );
+      const erro = await responder(500, null);
+      check(
+        "C05: 500 sem corpo continua ERROR e Erro inesperado",
+        erro.ok === false && erro.code === "ERROR" && erro.message === "Erro inesperado",
+        JSON.stringify(erro),
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
   }
 
   console.log(falhas === 0 ? "\n✅ M238 verde" : `\n❌ M238: ${falhas} falha(s)`);

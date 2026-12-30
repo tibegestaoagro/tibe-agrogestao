@@ -517,6 +517,19 @@ async function secao3() {
     const rCan = await I.lerImpressoDaVendaAction(db, donoA, vCan.data.id);
     check("venda cancelada: cancelada true", rCan.ok && rCan.data.cancelada === true, j(rCan));
 
+    // C19: venda sem quem registrou (dado antigo) sai no papel só com o número do caixa.
+    const antesDoC19 = await db.emporioSale.findFirstOrThrow({
+      where: { id: vPj.data.id },
+      select: { sold_by_user_id: true, cash_session: { select: { cash_register: { select: { number: true } } } } },
+    });
+    const soCaixa = `Caixa ${antesDoC19.cash_session?.cash_register.number}`;
+    await db.emporioSale.update({ where: { id: vPj.data.id }, data: { sold_by_user_id: null } });
+    const papelSemNome = await I.lerImpressoDaVendaAction(db, donoA, vPj.data.id);
+    check("C19: sem nome de quem registrou, o papel da venda diz só Caixa N", papelSemNome.ok && papelSemNome.data.caixa === soCaixa, j([soCaixa, papelSemNome.ok ? papelSemNome.data.caixa : papelSemNome]));
+    const romaneioSemNome = await I.lerRomaneioDaVendaAction(db, donoA, vPj.data.id);
+    check("C19: e o romaneio também", romaneioSemNome.ok && romaneioSemNome.data.caixa === soCaixa, j([soCaixa, romaneioSemNome.ok ? romaneioSemNome.data.caixa : romaneioSemNome]));
+    await db.emporioSale.update({ where: { id: vPj.data.id }, data: { sold_by_user_id: antesDoC19.sold_by_user_id } });
+
     const vFora = await I.lerImpressoDaVendaAction(db, vend, vPj.data.id);
     check("Vendedor de outra loja: 404", !vFora.ok && vFora.status === 404, j(vFora));
     const vDentro = await I.lerImpressoDaVendaAction(db, vend, vSo.data.id);

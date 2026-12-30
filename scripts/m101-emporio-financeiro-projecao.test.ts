@@ -950,6 +950,8 @@ async function secao4Juiz() {
   const nota = ((await proj(F, F.tok.fin, "?days=90")).corpo?.data?.notes ?? []) as string[];
   check("notes diz que as fixas dos meses sem conta gerada são estimativa", nota.some((x) => x.includes("Despesas fixas dos meses sem conta gerada são estimativa")), j(nota));
 
+  check("C41: a nota de estimativa é exatamente a que cita também os recorrentes a receber", nota.includes("Despesas fixas dos meses sem conta gerada são estimativa (as automáticas, com a base de hoje). O mesmo vale para os valores recorrentes a receber, que entram como entrada."), j(nota));
+
   console.log("  (c) o limit 5000 da lista de contas a pagar");
   const quantas = await Dd.lerQuantidadeDeContasAPagar(F.db, F.owner, { status: "pending" });
   const padrao = await Dd.listarContasAPagarAction(F.db, F.owner, { status: "pending" });

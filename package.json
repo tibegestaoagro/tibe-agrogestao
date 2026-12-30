@@ -314,6 +314,7 @@
     "test:m287": "tsx scripts/m287-emporio-produto-por-loja.test.ts",
     "test:m288": "tsx scripts/m288-emporio-segmento-do-produto.test.ts",
     "test:m289": "tsx scripts/m289-emporio-compra-sem-nota.test.ts",
+    "test:m290": "tsx scripts/m290-emporio-dividas-onda-1.test.ts",
     "wa": "tsx scripts/whatsapp-e2e.ts",
     "fiscal:matriz": "tsx scripts/fiscal-matriz-http.ts",
     "administrativo:matriz": "tsx scripts/fiscal-matriz-http.ts --papel=administrativo",

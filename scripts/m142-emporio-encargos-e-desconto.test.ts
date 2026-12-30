@@ -368,6 +368,18 @@ async function main() {
     const fichaB = await Cli.lerFicha(db, ator, Rb.cliente.id, 10);
     check("o 'Recebido' do cliente com juros é o dinheiro (130)", fichaB.ok && Math.round(fichaB.data.resumo.recebido * 100) === 13000, fichaB.ok ? String(fichaB.data.resumo.recebido) : j(fichaB));
 
+    // C32: a ficha precisa saber quando a baixa só se estorna inteira (desconto ou encargos).
+    const soInteira = async (clienteId: string) => {
+      const r = await Cli.listarRecebimentosDoClienteAction(db, ator, clienteId);
+      return r.ok ? (r.data.items as Dado[]).map((i) => i.reversal_must_be_whole) : r;
+    };
+    const comDesconto = await soInteira(Ra.cliente.id);
+    check("C32: a baixa com desconto vem com reversal_must_be_whole true", j(comDesconto) === "[true]", j(comDesconto));
+    const comJuros = await soInteira(Rb.cliente.id);
+    check("C32: a baixa com encargos também vem com true", j(comJuros) === "[true]", j(comJuros));
+    const simples = await soInteira(Rc.cliente.id);
+    check("C32: a baixa simples vem com false", j(simples) === "[false]", j(simples));
+
     const eRb = await estornar(String(rb.corpo.data?.parts?.[0]?.financial_payment_id), { operation_key: chave("e"), reason: "Juros indevidos" });
     const aposEstorno = await resultadoDe(loja.id);
     check(

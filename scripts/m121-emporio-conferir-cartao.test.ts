@@ -432,7 +432,10 @@ async function secao3() {
   console.log("\n3. Conferir uma parcela: para menos, para mais, zero, centavos");
   const c = await cen(A, "uma", [A.lojas[0]]);
   const L = A.lojas[0];
-  const on = emDias(-3);
+  // C08: nos dias 1 a 3, "hoje menos 3" cai no mês passado e o Resultado lido é o do mês corrente.
+  const tresAtras = emDias(-3);
+  const on = tresAtras > `${mesAtual}-01` ? tresAtras : `${mesAtual}-01`;
+  check("C08: a parcela da seção 3 cai no mês lido", on.startsWith(mesAtual), on);
 
   console.log("  (a) caiu R$ 10,00 a menos (100,00 previstos, 90,00 caíram)");
   const p1 = await parcela(A, c, { net: 100, on });

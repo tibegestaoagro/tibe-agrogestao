@@ -48,6 +48,7 @@ async function main() {
   const Rc = await import("@/lib/actions/emporio-receber");
   const Dp = await import("@/lib/actions/emporio-despesas");
   const { CATEGORIA_FRETE } = await import("@/lib/emporio/frete");
+  const { juntarNota } = await import("@/lib/emporio/arquivo-de-conta");
   const bcrypt = (await import("bcryptjs")).default;
   const hash = await bcrypt.hash(SENHA, 4);
   const P = prisma as Dado;
@@ -170,6 +171,13 @@ async function main() {
     const ePend = await avulsa(lojaA, `${mesAtualTxt}-26`);
     const dvPend = await Dp.desarquivarContaAction(db, dono, ePend);
     check("desarquivar conta pendente comum: 422 ENTRY_NOT_ARCHIVED", dvPend.ok === false && dvPend.code === "ENTRY_NOT_ARCHIVED" && dvPend.status === 422, j(dvPend));
+
+    // C29: a barra vertical separa as notas, então a do texto novo vira "/".
+    const juntada = juntarNota("x", "a | b");
+    check("C29: juntarNota troca a barra vertical da nota nova por /", juntada === "x | a / b", j(juntada));
+    const eBarra = await avulsa(lojaA, `${mesAtualTxt}-23`);
+    const arBarra = await Dp.cancelarContaAction(db, dono, { entry_id: eBarra, reason: "a | b" });
+    check("C29: arquivar com o motivo a | b devolve archive_reason a / b", arBarra.ok && (arBarra.data as Dado).archive_reason === "a / b", j(arBarra.ok ? (arBarra.data as Dado).archive_reason : arBarra));
 
     // ------------------------------------------------------------------ 2. permissão e isolamento
     console.log("\n2. Permissão e isolamento");

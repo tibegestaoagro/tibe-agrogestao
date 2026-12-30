@@ -301,6 +301,11 @@ async function main() {
     const paga = (entry: string, conta: string) => chamar(H.tok.owner, R.pagar, "POST", "emporio/payables/pay", { entry_ids: [entry], from: { bank_account_id: conta } });
     const pagaB = await paga(desp1, cB1);
     check("pagar despesa da loja da empresa A com conta da B: 409 EMPRESAS_DIFERENTES", erroDe(pagaB, 409, undefined, "EMPRESAS_DIFERENTES"), `${pagaB.status} ${j(pagaB.corpo)}`);
+    check(
+      "C38: pagar com conta de outra empresa diz para escolher uma conta da empresa da loja (code, status e campo iguais)",
+      erroDe(pagaB, 409, "from", "EMPRESAS_DIFERENTES") && pagaB.corpo?.error?.message === "Esta conta é de outra empresa. Escolha uma conta da empresa desta loja.",
+      `${pagaB.status} ${j(pagaB.corpo)}`,
+    );
     check("a recusa não gravou pagamento", (await prisma.financialPayment.count({ where: { tenant_id: H.tenantId } })) === 0);
     const pagaA = await paga(desp1, cA1);
     check("pagar com conta da mesma empresa passa: 201", pagaA.status === 201, `${pagaA.status} ${j(pagaA.corpo)}`);
@@ -344,6 +349,12 @@ async function main() {
       "a recusa pela gaveta não gravou pagamento nem saída do caixa",
       (await prisma.financialPayment.count({ where: { tenant_id: H.tenantId, entry_id: dDeB } })) === 0 &&
         (await prisma.cashMovement.count({ where: { tenant_id: H.tenantId, origin: "pagamento_despesa", cash_register_id: caixaA.id } })) === 0,
+    );
+    check(
+      "C38: pagar com o dinheiro de loja de outra empresa diz qual dinheiro escolher (code, status e campo iguais)",
+      erroDe(gavB, 409, "from", "EMPRESAS_DIFERENTES") &&
+        gavB.corpo?.error?.message === "Esta loja é de outra empresa. Escolha o dinheiro de uma loja da mesma empresa da conta que está pagando ou recebendo.",
+      `${gavB.status} ${j(gavB.corpo)}`,
     );
     const gavA = await pagaGaveta(dDeA2);
     check("pagar despesa de loja da mesma empresa pela gaveta passa: 201", gavA.status === 201, `${gavA.status} ${j(gavA.corpo)}`);

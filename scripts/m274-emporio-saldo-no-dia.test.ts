@@ -46,7 +46,8 @@ const HOJE = diaIsoEmBrasilia(new Date());
 /** O dia de Brasília a `n` dias de hoje (negativo é passado). */
 const D = (n: number) => somarDiasCalendario(HOJE, n);
 const meioDia = (dia: string) => new Date(`${dia}T15:00:00.000Z`);
-const ddmm = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+// Q662 (C20): o ano aparece só quando o dia é de outro ano.
+const ddmm = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}${dia.slice(0, 4) === HOJE.slice(0, 4) ? "" : `/${dia.slice(0, 4)}`}`;
 
 async function chamar(tok: string, rota: () => Promise<Dado>, url: string, corpo: unknown, id?: string): Promise<Resp> {
   const { withBearer } = await import("./_escopo-de-requisicao");
@@ -202,6 +203,13 @@ async function main() {
       // A saída das 23h30 de Brasília de D-4 já é D-3 em UTC.
       const loja = await comGerencia([["entrada", 100, meioDia(D(-5))], ["saida", 80, new Date(`${D(-3)}T02:30:00.000Z`)], ["entrada", 200, meioDia(D(-2))]]);
       await igual("a saída das 23h30 de D-4 pesa no fim de D-4, dia de Brasília", loja, meioDia(D(-5)), 2000, D(-4));
+    });
+    await rodar("1 ano na frase", async () => {
+      const passado = Number(HOJE.slice(0, 4)) - 1;
+      const outro = semNbsp(Cx.haviaNoDia(`${passado}-12-30`, 15000));
+      check("C20: dia de outro ano leva o ano na frase", outro === `Em 30/12/${passado} havia R$ 150,00`, j(outro));
+      const deste = semNbsp(Cx.haviaNoDia(HOJE, 15000));
+      check("C20: dia do ano corrente sai sem o ano", deste === `Em ${HOJE.slice(8, 10)}/${HOJE.slice(5, 7)} havia R$ 150,00`, j(deste));
     });
     await rodar("1d", async () => {
       const loja = await mkLoja();
