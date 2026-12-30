@@ -23,20 +23,17 @@ outra. Leia depois do `CLAUDE.md`.
 
 ## Estado atual
 
-Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12 e os planos 1 e 2 de 29/12 estão em produção. O detalhe de cada entrega (commits, juiz,
+Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12, os planos 1 e 2 de 29/12 e o produto por loja estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: produto por loja pronto, esperando a autorização para publicar
+### Agora: produto por loja em produção; o próximo é o segmento do produto
 
-`main` em `4cb364f8`. Branch `emporio-produto-por-loja` empurrada: desenho `specs/2026-12-29-emporio-produto-por-loja-design.md`
-(Q638 a Q648), plano `plans/2026-12-29-emporio-produto-por-loja.md`, dívida 5.79.
+`main` em `c40a3537` mais este handoff. O produto por loja foi publicado em 29/12 (detalhe no histórico). Nenhum produto tem lista
+ainda: quem separa é a Laiza, pela tela Produtos.
 
-- **Provado:** suíte 289/289 no código final; `emporio-produto-por-loja` com 152 conferências; os 104 `emporio-*` verdes (23 no
-  código final, os outros antes dos ajustes do juiz); juiz final 8/10, com os 5 menores corrigidos.
-- **Publicar (pede autorização), nesta ordem:** ensaio da migração `20261230090000` com ROLLBACK, `db:deploy` com a URL Direct,
-  merge e push. A migração vem ANTES do código: sem a tabela, Produtos, Estoque, Vender e etiquetas quebram. Num rollback, o
-  código antigo funciona com a tabela, e ela não deve ser apagada. Prometido à cliente para 30/12.
-- **Depois, no Fable:** plano do segmento do produto (seção 10 do desenho de 29/12). Próxima decisão Q649, próxima suíte `m288`.
+- **Próximo passo, no Fable:** plano do segmento do produto (seção 10 do desenho de 29/12, Q632 a Q637), que reaproveita a barra de
+  seleção de Produtos. Próxima decisão Q649, próxima suíte `m288`.
+- **Num rollback do produto por loja:** o código antigo funciona com a tabela `EmporioProductStore`, e ela não deve ser apagada.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
   defeito). Falta testar e publicar; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
 - **Do usuário ou da Laiza:** trocar a função das pessoas para Administrativo na Equipe (antes de um rollback, desfazer), e decidir
@@ -69,6 +66,7 @@ fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
 
 | data | entrega | desenho (`docs/superpowers/specs/`) | dívida |
 |---|---|---|---|
+| 29/12 | Produto por loja (Q638 a Q648, `c40a3537`) | `2026-12-29-emporio-produto-por-loja-design.md` | 5.79 |
 | 29/12 | Função Administrativo (Q624 a Q631, `ffdb256b`); busca, Fiado, cheques e troca (Q615 a Q623, `55091238`) | `2026-12-29-emporio-ajustes-29-12-design.md` | 5.77, 5.78 |
 | 28/12 | Cartão conferido sai do "Vence hoje" (`f1b777bd`); vendedor na edição da venda (`2ea15a5e`) | | 5.75 |
 | 24/12 | Fechamento com a gerência e saldo no dia (Q587 a Q591) | `2026-12-24-emporio-fechamento-com-gerencia-design.md` | 5.74 |
