@@ -599,7 +599,6 @@ confere("NCM com 9 numeros e pontos (1005.90.101): a recusa aparece no quadro It
 preencher_rot("NCM", "1005.90.10")
 confere("o campo NCM guarda os pontos como foram digitados", valor_rot("NCM") == "1005.90.10", valor_rot("NCM"))
 js("(() => { const l = " + (_ROT % (repr("NCM"), 0)) + "; if (l) l.scrollIntoView({ block: 'center' }); })()")
-time.sleep(0.8)
 foto("compras-nota-impressa")
 enviar_painel()
 confere("NCM com pontos (1005.90.10): a nota e guardada", quadro_do_servidor(), [js("location.pathname"), erro_do_campo("Itens")])
@@ -613,7 +612,7 @@ def ncm_na_ficha():
 confere_quando("a ficha da nota mostra NCM 10059010", lambda: "NF 8011" in pagina() and ncm_na_ficha() == "10059010", detalhe=ncm_na_ficha)
 
 # --- 10 --------------------------------------------------------------------------------
-passo("10.No celular (390x844): o painel de lancar nota impressa e a ficha")
+passo("10. No celular (390x844): o painel de lancar nota impressa e a ficha")
 cdp("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=2, mobile=True)
 time.sleep(1.0)
 ir("/emporio/compras/notas")
@@ -641,7 +640,9 @@ QUATRO = ("Notas recebidas", "Bipar nota", "Lançar nota impressa", "Compra sem 
 
 
 def faltando():
-    return [b for b in QUATRO if not (tem_botao(b) or tem_link(b))]
+    # So conta o que esta desenhado: botao escondido no celular tem texto e nao tem caixa.
+    visiveis = js("Array.from(document.querySelectorAll('button, a')).filter(e => e.getClientRects().length).map(e => e.innerText.trim())") or []
+    return [b for b in QUATRO if not any(b in v for v in visiveis)]
 
 
 esperar(lambda: not faltando(), 30)
@@ -650,7 +651,6 @@ confere("a 390 px o Dono ve os quatro botoes em Compras e a pagina nao rola para
 foto("celular-compras")
 abrir_painel("Lançar nota impressa", "Chave de acesso")
 js("(() => { const l = " + (_ROT % (repr("NCM"), 0)) + "; if (l) l.scrollIntoView({ block: 'center' }); })()")
-time.sleep(0.8)
 foto("celular-painel-item")
 fechar_painel()
 cdp("Emulation.clearDeviceMetricsOverride")
