@@ -105,6 +105,7 @@ export const ROTAS_GET_DO_ADMINISTRATIVO: Record<string, "libera" | "recusa"> = 
   "sales/[id]": "libera",
   "sales/[id]/packing-list": "libera",
   "sales/[id]/receipt": "libera",
+  "segments": "libera",
   "sellers": "libera",
   "sellers/[id]": "libera",
   "settings": "libera",
