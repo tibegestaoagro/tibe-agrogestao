@@ -371,6 +371,29 @@ async function main() {
       await recusa("Vendedor sem chave marcando", () => patchProduto(semChave, id, { segment_ids: [S2] }), 403, null, SEM_CHAVE_DE_EDITAR);
       const v = await patchProduto(comChave, id, { segment_ids: [S2] });
       check("Vendedor com chave: 200", v.status === 200 && igual(await ligacoes(id), conjunto([S1, S2])), v);
+
+      // Formulário aberto com o segmento arquivado, reativado antes de salvar.
+      const G = await fixarSegmento("Grãos 4 volta");
+      const novo = await fixarSegmento("Peças 4 nova");
+      const criado = await post(owner, corpo("Reativado", { segment_ids: [G] }));
+      check("produto nasce com o Grãos", criado.status === 201, criado);
+      const rid = criado.data.id as string;
+      await arquivarDireto(G);
+      const mantem = await patchProduto(owner, rid, { segment_ids: [G] });
+      check("mandar o arquivado que o produto já tem é aceito e mantém a ligação", mantem.status === 200 && igual(await ligacoes(rid), [G]), mantem);
+      const comNovo = await patchProduto(owner, rid, { segment_ids: [novo, G] });
+      check("com o Grãos ainda arquivado, o ativo novo e o id dele: os dois ficam", comNovo.status === 200 && igual(await ligacoes(rid), conjunto([G, novo])), comNovo);
+      await patchProduto(owner, rid, { segment_ids: [] });
+      check("antes de reativar, o produto só tem o Grãos arquivado", igual(await ligacoes(rid), [G]));
+      const reativa = await editar(owner, G, { archived: false });
+      check("reativa o Grãos", reativa.status === 200, reativa);
+      const salva = await patchProduto(owner, rid, { segment_ids: [novo, G] });
+      check("reativado, salvar com o ativo novo e o id de Grãos: 200", salva.status === 200, salva);
+      check(
+        "e os dois ficam, ambos ativos",
+        igual(await ligacoes(rid), conjunto([G, novo])) && igual(salva.data?.segments?.map((s: Dado) => [s.id, s.archived]), [[G, false], [novo, false]]),
+        salva.data?.segments,
+      );
     });
 
     // ============================================================ 5
@@ -632,7 +655,65 @@ async function main() {
         await P.emporioSettings.update({ where: { tenant_id: A.tenantId }, data: { cost_scope: "loja" } });
       }
 
+      // Três lojas, o mesmo valor em cada: o Gestor de duas soma só as dele quando pede (`so_lojas_do_ator`).
+      const Lojas = (await import("@/lib/actions/emporio-estoque")) as Dado;
+      const terceira = await Cat.criarEstabelecimentoAction(db, owner, { name: "MAQ M288 Loja 3" });
+      if (!terceira.ok) throw new Error(`loja 3: ${JSON.stringify(terceira)}`);
+      const L3 = terceira.data.id as string;
+      await P.establishment.update({ where: { id: L3 }, data: { allow_negative_stock: true } });
+      const deDuas = await usuario("gestor-duas", { emporio_role: "gestor", emporio_keys: [] });
+      await vincularTodas(P, A.tenantId, [deDuas.id], [L1, L2]);
+      const deNenhuma = await usuario("gestor-nenhuma", { emporio_role: "gestor", emporio_keys: [] });
+      const S3 = await fixarSegmento("Peças 7 três lojas");
+      const p9 = await novoProduto("Sete P9 três lojas");
+      const p10 = await novoProduto("Sete P10 negativo fora");
+      await ligar(p9.e, S3);
+      await ligar(p10.e, S3);
+      for (const loja of [L1, L2, L3]) await inicial(loja, p9.e, 10, 2.5);
+      await perda(L3, p10.e, 2);
+
+      const somar = async (ator: AtorDeTeste, so?: boolean) => {
+        const res = await Lojas.estoqueConsolidadoAction(db, ator, { segment_id: S3, ...(so === undefined ? {} : { so_lojas_do_ator: so }) });
+        if (!res.ok) throw new Error(`consolidado: ${JSON.stringify(res)}`);
+        return res.data as Dado[];
+      };
+      const nove = (linhas: Dado[]) => linha(linhas, p9.e);
+      const semOpcao = await somar(deDuas);
+      check("Gestor de duas lojas sem a opção vê a empresa inteira: 75 (Q128)", nove(semOpcao)?.stock_value === 75 && linha(semOpcao, p10.e)?.negative_stores === 1, semOpcao);
+      const soDele = await somar(deDuas, true);
+      check("com so_lojas_do_ator, o valor é o das duas: 50", nove(soDele)?.stock_value === 50 && nove(soDele)?.total_qty === 20, soDele);
+      check("e a loja negativa que não é dele não é contada", (linha(soDele, p10.e)?.negative_stores ?? 0) === 0, linha(soDele, p10.e));
+      const doGestor = await Res.lerEstoqueDoPeriodoAction(db, deDuas, { from: hoje, to: hoje });
+      if (!doGestor.ok) throw new Error(`resultado do gestor: ${JSON.stringify(doGestor)}`);
+      const nasEstatisticas = (doGestor.data.linhas as Dado[]).filter((l) => l.emporio_product_id === p9.e).reduce((s, l) => s + (l.value ?? 0), 0);
+      check("e bate com o de Estatísticas para o mesmo Gestor e produto", nasEstatisticas === 50 && nove(soDele)?.stock_value === nasEstatisticas, [nove(soDele)?.stock_value, nasEstatisticas]);
+      const donoSem = await somar(owner);
+      const donoCom = await somar(owner, true);
+      check("para o Dono, com e sem a opção dão o mesmo (75)", nove(donoSem)?.stock_value === 75 && igual(donoSem, donoCom), [nove(donoSem), nove(donoCom)]);
+      const semLoja = await somar(deNenhuma, true);
+      check("Gestor sem loja nenhuma, com a opção: lista vazia", igual(semLoja, []), semLoja);
+
       const Custo = (await import("@/lib/emporio/estoque-a-custo")) as Dado;
+      const frases = (no_cost: number, negative: number) =>
+        [Custo.frasesDoQueFicaFora?.({ value: null, products: 3, no_cost, negative }) ?? "(sem a função)"].flat().join(" | ");
+      for (const [n, nome] of [[1, "1 linha"], [2, "2 linhas"]] as const) {
+        check(`frase sem custo médio, ${nome}`, frases(n, 0).includes(`${nome} com saldo e sem custo médio: o valor fica fora do total.`), frases(n, 0));
+        check(`frase saldo negativo, ${nome}`, frases(0, n).includes(`${nome} com saldo negativo: o valor fica fora do total.`), frases(0, n));
+      }
+      const nota = (no_cost_stores: number, negative_stores: number) =>
+        typeof Custo.notaDoValor === "function" ? Custo.notaDoValor({ no_cost_stores, negative_stores }) : "(sem a função)";
+      for (const [semCusto, negativas, esperado] of [
+        [0, 1, "Fora do valor: 1 loja com saldo negativo"],
+        [0, 2, "Fora do valor: 2 lojas com saldo negativo"],
+        [1, 0, "Fora do valor: 1 loja sem custo médio"],
+        [2, 0, "Fora do valor: 2 lojas sem custo médio"],
+        [2, 1, "Fora do valor: 1 loja com saldo negativo e 2 lojas sem custo médio"],
+        [1, 2, "Fora do valor: 2 lojas com saldo negativo e 1 loja sem custo médio"],
+        [0, 0, null],
+      ] as const) {
+        check(`notaDoValor(sem custo ${semCusto}, negativas ${negativas}) = ${esperado}`, nota(semCusto, negativas) === esperado, nota(semCusto, negativas));
+      }
+
       const resumir = Custo.resumirValorEmEstoque;
       check("resumirValorEmEstoque existe", typeof resumir === "function");
       if (typeof resumir !== "function") return;
