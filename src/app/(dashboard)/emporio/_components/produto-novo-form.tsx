@@ -19,6 +19,7 @@ import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { apiPost } from "@/lib/client-api";
 import { AjudaDaTela } from "./ajuda-da-tela";
 import { DICA_LOJAS, LojasDoProdutoCampo, RECUSA_SEM_LOJA, type LojaDoProduto } from "./lojas-do-produto-campo";
+import { SegmentosDoProdutoCampo } from "./segmentos-do-produto-campo";
 import {
   lerOpcional,
   rotuloCustoBase,
@@ -51,6 +52,7 @@ const ORDEM_NOVO = [
   "reference_cost",
   "is_supply",
   "store_ids",
+  "segment_ids",
   "brand",
   "manufacturer",
   "internal_code",
@@ -137,12 +139,15 @@ export function ProdutoNovoForm({
   especiesLista,
   lojas,
   podeMudarLojas,
+  segmentos,
 }: {
   categorias: CategoriaParaForm[];
   especiesLista: EspecieParaForm[];
   lojas: LojaDoProduto[];
   /** Q647: sem isso o produto nasce em todas as lojas e o campo não aparece. */
   podeMudarLojas: boolean;
+  /** Só os ativos; vazio = o campo não aparece (D5). */
+  segmentos: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const err = useErrosDeFormulario(ORDEM_NOVO, "produto-novo");
@@ -161,6 +166,7 @@ export function ProdutoNovoForm({
   const [custo, setCusto] = useState("");
   const [insumo, setInsumo] = useState(false);
   const [lojasDoProduto, setLojasDoProduto] = useState<string[] | null>(null);
+  const [marcados, setMarcados] = useState<string[]>([]);
   const mostrarLojas = podeMudarLojas && lojas.length > 0;
 
   const opcoesCategoria = categorias.map((c) => ({ id: c.id, rotulo: c.name }));
@@ -184,6 +190,7 @@ export function ProdutoNovoForm({
     setCusto("");
     setInsumo(false);
     setLojasDoProduto(null);
+    setMarcados([]);
     err.limparTudo();
   }
 
@@ -209,6 +216,9 @@ export function ProdutoNovoForm({
       return;
     }
 
+    // Id que deixou de ser ativo com o painel aberto sai do envio.
+    const escolhidos = marcados.filter((id) => segmentos.some((s) => s.id === id));
+
     err.limparTudo();
     setLoading(true);
     const res = await apiPost<{ id: string }>("/api/v1/emporio/products", {
@@ -223,10 +233,13 @@ export function ProdutoNovoForm({
       reference_cost: c as number | null,
       is_supply: insumo,
       ...(mostrarLojas ? { store_ids: lojasDoProduto } : {}),
+      ...(escolhidos.length > 0 ? { segment_ids: escolhidos } : {}),
     });
     setLoading(false);
     if (!res.ok) {
       err.doServidor(res);
+      // Segmento arquivado por outra pessoa: relê a lista para a caixinha velha sumir.
+      if (res.field === "segment_ids") router.refresh();
       return;
     }
     reiniciar();
@@ -430,6 +443,29 @@ export function ProdutoNovoForm({
               onChange={(v) => {
                 setLojasDoProduto(v);
                 err.limparCampo("store_ids");
+              }}
+            />
+          )}
+        </Field>
+      )}
+
+      {segmentos.length > 0 && (
+        <Field
+          label="Segmentos"
+          hint="Opcional. Serve para filtrar a lista de Produtos e o Estoque."
+          id={err.idDe("segment_ids")}
+          error={err.erros.segment_ids}
+        >
+          {({ id, ...aria }) => (
+            <SegmentosDoProdutoCampo
+              id={id}
+              ariaProps={aria}
+              segmentos={segmentos}
+              valor={marcados}
+              disabled={loading}
+              onChange={(v) => {
+                setMarcados(v);
+                err.limparCampo("segment_ids");
               }}
             />
           )}

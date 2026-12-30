@@ -11,6 +11,8 @@ import {
   EMPORIO_SPECIES,
   type EmporioProductView,
 } from "@/lib/actions/emporio-catalogo";
+import { listarSegmentosAction, podeMarcarSegmentos } from "@/lib/actions/emporio-segmentos";
+import { segmentoDaUrl } from "@/lib/emporio/segmentos-do-produto";
 import { ensureProductCategories, listProductCategories } from "@/lib/actions/products";
 import { getBillingAccess } from "@/lib/billing-access";
 import { Button } from "@/components/ui/button";
@@ -21,6 +23,7 @@ import { ProdutoNovoForm, ProdutoDaFazendaForm } from "../_components/produto-no
 import { nomeComConteudo } from "../_components/formato";
 import { CabecalhoDaTela } from "../_components/cabecalho-da-tela";
 import { BarraDeFiltros } from "../_components/barra-de-filtros";
+import { SegmentoFiltro } from "../_components/segmento-filtro";
 import { Paginacao } from "../_components/paginacao";
 import { PaginacaoDaUrl } from "../_components/paginacao-da-url";
 import { lerPaginacaoDaUrl } from "../_components/paginacao-opcoes";
@@ -38,6 +41,11 @@ function textoDasLojas({ all_stores, stores }: EmporioProductView): string {
   return `${stores.length} lojas`;
 }
 
+/** A coluna "Segmentos"; nulo = sem segmento. */
+function textoDosSegmentos({ segments }: EmporioProductView): string | null {
+  return segments.map((s) => (s.archived ? `${s.name} (arquivado)` : s.name)).join(", ") || null;
+}
+
 export default async function ProdutosEmporioPage({
   searchParams,
 }: {
@@ -46,6 +54,7 @@ export default async function ProdutosEmporioPage({
     q?: string;
     species?: string;
     loja?: string;
+    segmento?: string;
     pagina?: string;
     por_pagina?: string;
   }>;
@@ -71,10 +80,21 @@ export default async function ProdutosEmporioPage({
     await ensureProductCategories(db);
   }
 
-  const [lojasRes, podeMudarLojas] = await Promise.all([
+  const [lojasRes, podeMudarLojas, segmentosRes, marcaSegmentos] = await Promise.all([
     listarEstabelecimentosAction(db, user),
     podeMudarLojasDoProduto(db, user),
+    listarSegmentosAction(db, user, { incluir_arquivados: true }),
+    podeMarcarSegmentos(db, user),
   ]);
+  // D5: sem segmento nenhum na conta não há filtro nem coluna; para marcar, pelo menos um ativo.
+  const segmentos = segmentosRes.ok ? segmentosRes.data : [];
+  const temSegmento = segmentos.length > 0;
+  const paraMarcar = marcaSegmentos
+    ? segmentos.filter((s) => !s.archived).map((s) => ({ id: s.id, name: s.name }))
+    : [];
+  const segmento = temSegmento ? (params.segmento ?? "") : "";
+  const segmentId = segmentoDaUrl(segmento);
+  const gestor = pode(papel, "gestor_da_loja");
   const lojas = lojasRes.ok ? lojasRes.data.map((l) => ({ id: l.id, name: l.name })) : [];
   // Loja da URL fora do alcance vale como "Todas as lojas".
   const loja = lojas.some((l) => l.id === params.loja) ? (params.loja as string) : "";
@@ -85,6 +105,7 @@ export default async function ProdutosEmporioPage({
       ...(busca ? { q: busca } : {}),
       ...(species ? { species } : {}),
       ...(loja ? { establishment_id: loja } : {}),
+      ...(segmentId ? { segment_id: segmentId } : {}),
     }),
     podeEscrever ? listarCandidatosAction(db, user) : Promise.resolve(null),
     listProductCategories(db),
@@ -102,12 +123,13 @@ export default async function ProdutosEmporioPage({
     qtdApresentacoes.set(a.emporio_product_id, (qtdApresentacoes.get(a.emporio_product_id) ?? 0) + 1);
   }
 
-  // Mudar arquivados, busca, espécie ou loja larga a `pagina`: a lista é outra.
+  // Mudar arquivados, busca, espécie, loja ou segmento larga a `pagina`: a lista é outra.
   function endereco({ arquivo = mostrarArquivados, semBusca = false, n = 1 } = {}): string {
     const p = new URLSearchParams();
     if (busca && !semBusca) p.set("q", busca);
     if (species && !semBusca) p.set("species", species);
     if (loja) p.set("loja", loja);
+    if (segmento && !semBusca) p.set("segmento", segmento);
     if (arquivo) p.set("arquivados", "1");
     if (porPagina !== 20) p.set("por_pagina", String(porPagina));
     if (n > 1) p.set("pagina", String(n));
@@ -115,16 +137,20 @@ export default async function ProdutosEmporioPage({
     return texto ? `/emporio/produtos?${texto}` : "/emporio/produtos";
   }
 
-  const semResultado = filtrando || loja !== "";
+  const semResultado = filtrando || loja !== "" || segmento !== "";
   const vazio = (
     <EmptyState titulo={semResultado ? "Nenhum produto encontrado" : "Nenhum produto no Empório"}>
       {filtrando
         ? "Nenhum produto bate com a busca. Tente outro nome, código ou espécie."
-        : loja
-          ? "Nenhum produto vale na loja escolhida."
-          : podeEscrever
-            ? "Cadastre um produto novo ou use um que já existe na fazenda."
-            : "Peça a um operador ou administrador para cadastrar os produtos."}
+        : segmento === "sem"
+          ? "Nenhum produto sem segmento."
+          : segmento
+            ? "Nenhum produto com esse segmento."
+            : loja
+              ? "Nenhum produto vale na loja escolhida."
+              : podeEscrever
+                ? "Cadastre um produto novo ou use um que já existe na fazenda."
+                : "Peça a um operador ou administrador para cadastrar os produtos."}
     </EmptyState>
   );
 
@@ -133,20 +159,30 @@ export default async function ProdutosEmporioPage({
       <CabecalhoDaTela
         titulo="Produtos"
         acoes={
-          podeEscrever && (
+          (podeEscrever || gestor) && (
             <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline">
-                <Link href="/emporio/produtos/etiquetas">Etiquetas</Link>
-              </Button>
-              <ProdutoDaFazendaForm
-                candidatos={candidatos.map((c) => ({ id: c.id, name: c.name, category_name: c.category_name }))}
-              />
-              <ProdutoNovoForm
-                categorias={categorias}
-                especiesLista={EMPORIO_SPECIES.map((e) => ({ id: e.id, label: e.label }))}
-                lojas={lojas}
-                podeMudarLojas={podeMudarLojas}
-              />
+              {gestor && (
+                <Button asChild variant="outline">
+                  <Link href="/emporio/produtos/segmentos">Segmentos</Link>
+                </Button>
+              )}
+              {podeEscrever && (
+                <>
+                  <Button asChild variant="outline">
+                    <Link href="/emporio/produtos/etiquetas">Etiquetas</Link>
+                  </Button>
+                  <ProdutoDaFazendaForm
+                    candidatos={candidatos.map((c) => ({ id: c.id, name: c.name, category_name: c.category_name }))}
+                  />
+                  <ProdutoNovoForm
+                    categorias={categorias}
+                    especiesLista={EMPORIO_SPECIES.map((e) => ({ id: e.id, label: e.label }))}
+                    lojas={lojas}
+                    podeMudarLojas={podeMudarLojas}
+                    segmentos={paraMarcar}
+                  />
+                </>
+              )}
             </div>
           )
         }
@@ -156,6 +192,7 @@ export default async function ProdutosEmporioPage({
       <form method="get" action="/emporio/produtos">
         {mostrarArquivados && <input type="hidden" name="arquivados" value="1" />}
         {porPagina !== 20 && <input type="hidden" name="por_pagina" value={porPagina} />}
+        {segmento && <input type="hidden" name="segmento" value={segmento} />}
         <BarraDeFiltros
           busca={
             <div className="space-y-1">
@@ -189,6 +226,12 @@ export default async function ProdutosEmporioPage({
                   </select>
                 </div>
               )}
+              {temSegmento && (
+                <div className="w-full space-y-1 sm:w-52">
+                  <Label htmlFor="filtro-segmento">Segmento</Label>
+                  <SegmentoFiltro segmentos={segmentos} segmento={segmento} />
+                </div>
+              )}
               <Button type="submit" variant="outline">
                 Buscar
               </Button>
@@ -212,7 +255,7 @@ export default async function ProdutosEmporioPage({
       </div>
 
       <ProdutosTabela
-        key={JSON.stringify([busca, species, loja, mostrarArquivados])}
+        key={JSON.stringify([busca, species, loja, segmento, mostrarArquivados])}
         linhas={fatia.linhas.map((p) => ({
           id: p.id,
           name: p.name,
@@ -224,10 +267,13 @@ export default async function ProdutosEmporioPage({
           unidade: nomeComConteudo(p.base_unit, p.content_qty, p.content_unit),
           apresentacoes: qtdApresentacoes.get(p.id) ?? 0,
           lojas: textoDasLojas(p),
+          segmentos: textoDosSegmentos(p),
         }))}
         idsDoFiltro={todos.map((p) => p.id)}
         lojas={lojas}
-        podeMarcar={podeMudarLojas && lojas.length > 0}
+        podeMudarLojas={podeMudarLojas && lojas.length > 0}
+        segmentosParaMarcar={paraMarcar}
+        colunaSegmentos={temSegmento}
         vazio={vazio}
       />
 

@@ -8,6 +8,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { cn } from "@/lib/utils";
 import { LojasDoProdutoForm } from "../../_components/lojas-do-produto-form";
 import type { LojaDoProduto } from "../../_components/lojas-do-produto-campo";
+import { SegmentosDoProdutoForm } from "../../_components/segmentos-do-produto-form";
 
 export type LinhaDeProduto = {
   id: string;
@@ -20,6 +21,8 @@ export type LinhaDeProduto = {
   unidade: string;
   apresentacoes: number;
   lojas: string;
+  /** Nulo = sem segmento. */
+  segmentos: string | null;
 };
 
 const CAIXINHA = "h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria";
@@ -62,15 +65,23 @@ export function ProdutosTabela({
   linhas,
   idsDoFiltro,
   lojas,
-  podeMarcar,
+  podeMudarLojas,
+  segmentosParaMarcar,
+  colunaSegmentos,
   vazio,
 }: {
   linhas: LinhaDeProduto[];
   idsDoFiltro: string[];
   lojas: LojaDoProduto[];
-  podeMarcar: boolean;
+  podeMudarLojas: boolean;
+  /** Os ativos; vazio = quem vê a tela não marca segmento (D5). */
+  segmentosParaMarcar: { id: string; name: string }[];
+  colunaSegmentos: boolean;
   vazio: ReactNode;
 }) {
+  const podeMarcarSegmentos = segmentosParaMarcar.length > 0;
+  const podeMarcar = podeMudarLojas || podeMarcarSegmentos;
+  const [definindoSegmentos, setDefinindoSegmentos] = useState(false);
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   // Só vai o que ainda está no filtro.
   const escolhidos = idsDoFiltro.filter((id) => marcados.has(id));
@@ -100,15 +111,33 @@ export function ProdutosTabela({
             </Button>
           )}
           <BarraDeSelecao quantos={escolhidos.length} aoDesmarcar={limpar}>
-            <LojasDoProdutoForm
-              lote
-              produtoIds={escolhidos}
-              // Lista vazia: salvar sem escolher não pode tirar a restrição de todos os marcados.
-              inicial={[]}
-              lojas={lojas}
-              aoSalvar={limpar}
-              trigger={<Button size="sm">Definir lojas</Button>}
-            />
+            {podeMudarLojas && (
+              <LojasDoProdutoForm
+                lote
+                produtoIds={escolhidos}
+                // Lista vazia: salvar sem escolher não pode tirar a restrição de todos os marcados.
+                inicial={[]}
+                lojas={lojas}
+                aoSalvar={limpar}
+                trigger={<Button size="sm">Definir lojas</Button>}
+              />
+            )}
+            {podeMarcarSegmentos && (
+              <>
+                <Button type="button" size="sm" onClick={() => setDefinindoSegmentos(true)}>
+                  Definir segmentos
+                </Button>
+                <SegmentosDoProdutoForm
+                  produtoIds={escolhidos}
+                  segmentos={segmentosParaMarcar}
+                  aberto={definindoSegmentos}
+                  aoFechar={(salvou) => {
+                    setDefinindoSegmentos(false);
+                    if (salvou) limpar();
+                  }}
+                />
+              </>
+            )}
           </BarraDeSelecao>
         </>
       )}
@@ -147,6 +176,7 @@ export function ProdutosTabela({
               <TableHead>Unidade-base</TableHead>
               <TableHead>Apresentações</TableHead>
               <TableHead>Lojas</TableHead>
+              {colunaSegmentos && <TableHead>Segmentos</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -186,6 +216,9 @@ export function ProdutosTabela({
                 <TableCell>{p.unidade}</TableCell>
                 <TableCell>{p.apresentacoes}</TableCell>
                 <TableCell>{p.lojas}</TableCell>
+                {colunaSegmentos && (
+                  <TableCell>{p.segmentos ?? <span className="text-texto-discreto">Sem segmento</span>}</TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>
