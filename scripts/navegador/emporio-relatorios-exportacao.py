@@ -87,12 +87,7 @@ LOJA = loja["id"]
 vendas = api_estavel("GET", "/api/v1/emporio/sales?establishment_id=" + LOJA)["body"]["data"]
 confere("a Rel Loja tem 4 vendas", len(vendas) == 4, len(vendas))
 # A primeira visita a uma rota compila no next dev e pode recarregar a pagina no meio do passo.
-for rota in ["/emporio/estatisticas?aba=vendas", "/emporio/estatisticas?aba=dinheiro", "/emporio/estatisticas?aba=resultado", "/emporio/imprimir/relatorio/a-pagar"]:
-    # A compilação da tela das Estatísticas pode passar do tempo do harness: aqui só se aquece, sem conferir.
-    try:
-        js("fetch(" + repr(rota) + ").then(r => r.status)")
-    except Exception as e:
-        print("   aquecimento de " + rota + " passou do tempo (" + type(e).__name__ + "), seguindo")
+aquecer(["/emporio/estatisticas?aba=vendas", "/emporio/estatisticas?aba=dinheiro", "/emporio/estatisticas?aba=resultado", "/emporio/imprimir/relatorio/a-pagar"])
 for rota in [
     "/api/v1/emporio/reports/sales?from=" + HOJE.strftime("%Y-%m-01") + "&to=" + HOJE.isoformat(),
     "/api/v1/emporio/finance/reports/payables-by-due",

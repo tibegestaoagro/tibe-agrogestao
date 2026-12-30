@@ -116,8 +116,7 @@ ir("/emporio")
 loja = [l for l in api("GET", "/api/v1/emporio/establishments")["body"]["data"] if l["name"] == "Rec Loja"][0]
 saldo_antes = saldo_da_conta()
 confere("o saldo da conta Rec Banco começa em R$ 0,00", saldo_antes == 0, saldo_antes)
-for rota in ["/emporio/vender", "/emporio/financeiro/receber", "/emporio/resultado", "/emporio/vendas/x"]:
-    js("fetch(" + repr(rota) + ").then(r => r.status)")
+aquecer(["/emporio/vender", "/emporio/financeiro/receber", "/emporio/resultado", "/emporio/vendas/x"])
 for rota in ["/api/v1/emporio/card-anticipations", "/api/v1/emporio/result?establishment_id=" + loja["id"] + "&month=2026-01"]:
     api("GET", rota)
 time.sleep(2)

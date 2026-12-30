@@ -296,6 +296,16 @@ def esperar(condicao, segundos=40):
     return valor
 
 
+def aquecer(rotas, segundos=120):
+    """Compila as telas antes do passo que depende delas. O `js` com `fetch` desiste em poucos segundos, e a primeira
+    compilacao passa disso (matava o roteiro): aqui o pedido fica na pagina, e quem espera e o roteiro."""
+    for rota in rotas:
+        js("window.__aquecida = 0; fetch(" + repr(rota) + ").then(r => { window.__aquecida = r.status }, () => { window.__aquecida = -1 }); 0")
+        # A compilacao pode recarregar a pagina: ai a marca some, e a rota ja esta pronta.
+        if not esperar(lambda: js("window.__aquecida === undefined ? -2 : window.__aquecida"), segundos):
+            print("   aquecimento de " + rota + " passou de " + str(segundos) + " s, seguindo")
+
+
 def erro_do_campo(rotulo):
     """Texto da recusa ligada ao campo (aria-describedby), ou '' sem recusa."""
     return js("(() => { const raiz = document.querySelector('[role=dialog]') || document; const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + repr(rotulo) + "); const el = l && document.getElementById(l.htmlFor); if (!el || el.getAttribute('aria-invalid') !== 'true') return ''; return (el.getAttribute('aria-describedby') || '').split(' ').map(i => (document.getElementById(i) || {}).innerText || '').join(' ').trim() || 'invalido sem texto'; })()") or ""

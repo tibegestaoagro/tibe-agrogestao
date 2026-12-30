@@ -189,8 +189,7 @@ confere("as duas adquirentes do cenário", "Stone Ant" in adq and "Rede Ant" in 
 confere("a Stone Ant começa em dias corridos, sem automática", adq["Stone Ant"]["business_day_rule"] == "dias_corridos" and adq["Stone Ant"]["auto_anticipation_enabled"] is False, adq["Stone Ant"])
 confere("o saldo da conta Ant Banco começa em R$ 0,00", saldo_da_conta() == 0, saldo_da_conta())
 # A primeira visita a uma rota compila no next dev e pode recarregar a pagina no meio do passo.
-for rota in ["/emporio/vender", "/emporio/configuracoes", "/emporio/financeiro/receber", "/emporio/financeiro/caixa", "/emporio/resultado", "/emporio/vendas/x"]:
-    js("fetch(" + repr(rota) + ").then(r => r.status)")
+aquecer(["/emporio/vender", "/emporio/configuracoes", "/emporio/financeiro/receber", "/emporio/financeiro/caixa", "/emporio/resultado", "/emporio/vendas/x"])
 for rota in ["/api/v1/emporio/card-anticipations", "/api/v1/emporio/result?establishment_id=" + loja["id"] + "&month=" + HOJE.strftime("%Y-%m")]:
     api("GET", rota)
 time.sleep(2)

@@ -154,8 +154,7 @@ entrar("dono")
 ir("/emporio")
 loja = [l for l in api("GET", "/api/v1/emporio/establishments")["body"]["data"] if l["name"] == LOJA][0]
 # A primeira visita a uma rota compila no next dev e pode recarregar a pagina no meio do passo: compila antes.
-for rota in [CONFIG, "/emporio/vender", "/emporio/financeiro/receber", "/emporio/vendas/x"]:
-    js("fetch(" + repr(rota) + ").then(r => r.status)")
+aquecer([CONFIG, "/emporio/vender", "/emporio/financeiro/receber", "/emporio/vendas/x"])
 time.sleep(3)
 
 # --- 1. Configuracoes -----------------------------------------------------------------

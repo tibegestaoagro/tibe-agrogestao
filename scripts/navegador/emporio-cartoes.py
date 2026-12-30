@@ -109,8 +109,7 @@ loja = [l for l in api("GET", "/api/v1/emporio/establishments")["body"]["data"] 
 confere("quatro taxas da loja", len(taxas(loja["id"])) == 4, len(taxas(loja["id"])))
 # A primeira visita a uma rota compila no next dev e pode recarregar a pagina no meio do
 # passo (a venda sumia da tela). Compila as rotas do roteiro antes, por fetch.
-for rota in ["/emporio/vender", "/emporio/caixa", "/emporio/configuracoes", "/emporio/financeiro/receber", "/emporio/vendas/x", "/emporio/imprimir/venda/x"]:
-    js("fetch(" + repr(rota) + ").then(r => r.status)")
+aquecer(["/emporio/vender", "/emporio/caixa", "/emporio/configuracoes", "/emporio/financeiro/receber", "/emporio/vendas/x", "/emporio/imprimir/venda/x"])
 time.sleep(2)
 
 passo("1. O Caixa não tem mais o bloco de taxas")
