@@ -26,13 +26,13 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-29. Tudo o que foi pedido até 28/12, os planos 1 e 2 de 29/12 e o produto por loja estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: produto por loja em produção; o próximo é o segmento do produto
+### Agora: produto por loja em produção; plano do segmento esperando aprovação
 
 `main` em `c40a3537` mais este handoff. O produto por loja foi publicado em 29/12 (detalhe no histórico). Nenhum produto tem lista
 ainda: quem separa é a Laiza, pela tela Produtos.
 
-- **Próximo passo, no Fable:** plano do segmento do produto (seção 10 do desenho de 29/12, Q632 a Q637), que reaproveita a barra de
-  seleção de Produtos. Próxima decisão Q649, próxima suíte `m288`.
+- **Próximo passo:** o usuário aprovar `docs/superpowers/plans/2026-12-29-emporio-segmento-do-produto.md` (branch
+  `emporio-segmento-do-produto`; D1 a D3 pedem sim ou não). Aprovado, executa em Opus, por subagentes. Suíte `m288`, próxima decisão Q649.
 - **Num rollback do produto por loja:** o código antigo funciona com a tabela `EmporioProductStore`, e ela não deve ser apagada.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
   defeito). Falta testar e publicar; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
