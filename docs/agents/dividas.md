@@ -443,6 +443,8 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **`/docs/api`:** os três campos novos (`stock_value`, `no_cost_stores`, `negative_stores`) também saem em
   `products/:id/stock` e `stock/restock`, sem menção.
 - **`estoque-a4.tsx` importa `formato` da pasta de telas** (`UNIDADE_BASE_SUFIXO`, `numeroBr`). É o único de `src/components`.
+- **Selo cinza some fora de cartão:** `Badge variant="gray"` tem a cor do fundo da página. A página Segmentos ganhou contorno;
+  "Insumo" e "Arquivado" em Produtos usam o mesmo par, e são 50 usos no Empório. Para fechar: contorno no primitivo do kit.
 - **Por decisão, não por falta:** máquina usada fica fora do segmento (D3), e produto em dois segmentos entra no total de
   cada um, então somar as folhas passa do estoque real.
 
