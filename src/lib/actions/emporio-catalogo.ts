@@ -9,6 +9,12 @@ import { camposDeCusto, lerCustosDasLojas, chaveLojaProduto, SEM_MOVIMENTO, type
 import { findUnit } from "@/lib/stock/units";
 import { diferencas, dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { gravarLojasDoProduto, lerLojasDosProdutos, valeNaLoja, valeNaLojaWhere } from "@/lib/emporio/lojas-do-produto";
+import {
+  gravarSegmentosAtivosDoProduto,
+  lerSegmentosDosProdutos,
+  temSegmentoWhere,
+  type SegmentoDoProduto,
+} from "@/lib/emporio/segmentos-do-produto";
 import { cnpjValido, normalizarCnpj, UFS } from "@/lib/contatos/cadastro";
 import { runSerializableTenantTransaction, type TenantTransactionClient } from "@/lib/financial";
 import { proximoNumero } from "@/lib/emporio/numeracao";
@@ -57,7 +63,7 @@ export function semAcento(texto: string): string {
 
 const NAO_ACHADO = (o: string) => fail("NOT_FOUND", `${o} não encontrado.`, 404);
 
-function ehErroUnico(e: unknown): boolean {
+export function ehErroUnico(e: unknown): boolean {
   return (e as { code?: unknown })?.code === "P2002";
 }
 
@@ -683,6 +689,8 @@ export type EmporioProductView = {
   all_stores: boolean;
   /** Só lojas ativas; vazio com `all_stores` falso = todas as marcadas estão arquivadas. */
   stores: { id: string; name: string }[];
+  /** Q633: por nome, arquivados inclusive; vazio = sem segmento. */
+  segments: SegmentoDoProduto[];
 };
 
 export type EmporioProductDetail = EmporioProductView & {
@@ -773,7 +781,26 @@ export async function validarLojasPedidas(db: TenantPrismaClient, storeIds: unkn
   return ok(ids);
 }
 
-function viewProduto(p: ProdutoRow, lojas: LojasDaView | undefined): EmporioProductView {
+/** D10: a lista inteira dos segmentos ativos; arquivado só passa se o produto já o tem (`atuais`). */
+async function validarSegmentosDoProduto(
+  db: TenantPrismaClient,
+  segmentIds: unknown,
+  atuais: SegmentoDoProduto[],
+): Promise<ActionResult<string[]>> {
+  const recusa = () => fail("NOT_FOUND", "Segmento não encontrado.", 404, "segment_ids");
+  if (!Array.isArray(segmentIds) || !segmentIds.every((s) => typeof s === "string" && s)) return recusa();
+  const ids = [...new Set(segmentIds as string[])];
+  const achados = await db.emporioSegment.findMany({ where: { id: { in: ids } }, select: { id: true, archived_at: true } });
+  const tinha = new Set(atuais.map((s) => s.id));
+  if (achados.length !== ids.length || achados.some((s) => s.archived_at && !tinha.has(s.id))) return recusa();
+  return ok(achados.filter((s) => !s.archived_at).map((s) => s.id));
+}
+
+function viewProduto(
+  p: ProdutoRow,
+  lojas: LojasDaView | undefined,
+  segmentos: SegmentoDoProduto[] | undefined,
+): EmporioProductView {
   return {
     id: p.id,
     product_id: p.product_id,
@@ -799,13 +826,21 @@ function viewProduto(p: ProdutoRow, lojas: LojasDaView | undefined): EmporioProd
     archived_at: isoOrNull(p.archived_at),
     all_stores: lojas === undefined,
     stores: lojas ?? [],
+    segments: segmentos ?? [],
   };
 }
 
 export async function listarProdutosEmporioAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { incluir_arquivados?: boolean; q?: string; species?: string; establishment_id?: string } = {},
+  opts: {
+    incluir_arquivados?: boolean;
+    q?: string;
+    species?: string;
+    establishment_id?: string;
+    /** Id do segmento ou `"none"` (sem segmento). */
+    segment_id?: string;
+  } = {},
 ): Promise<ActionResult<EmporioProductView[]>> {
   const foraDoCaixa = await recusarCaixa(db, ator, "ver os produtos");
   if (foraDoCaixa) return foraDoCaixa;
@@ -825,6 +860,7 @@ export async function listarProdutosEmporioAction(
       ...(lojaId ? valeNaLojaWhere(lojaId) : {}),
       ...(opts.incluir_arquivados ? {} : { archived_at: null }),
       ...(opts.species ? { species: { has: opts.species } } : {}),
+      ...(opts.segment_id ? temSegmentoWhere(opts.segment_id) : {}),
     },
     include: INCLUDE_PRODUTO,
   });
@@ -838,7 +874,8 @@ export async function listarProdutosEmporioAction(
       )
     : linhas;
   const lojasDe = await lerLojasDaView(db, await lerLojasDosProdutos(db, achadas.map((p) => p.id)));
-  const views = achadas.map((p) => viewProduto(p, lojasDe.get(p.id)));
+  const segmentosDe = await lerSegmentosDosProdutos(db, achadas.map((p) => p.id));
+  const views = achadas.map((p) => viewProduto(p, lojasDe.get(p.id), segmentosDe.get(p.id)));
   views.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   return ok(views);
 }
@@ -944,7 +981,7 @@ export async function lerProdutoEmporioAction(
 
   const lojasDe = await lerLojasDaView(db, restritos);
   return ok({
-    ...viewProduto(p, lojasDe.get(id)),
+    ...viewProduto(p, lojasDe.get(id), (await lerSegmentosDosProdutos(db, [id])).get(id)),
     presentations: p.presentations.map((a) => viewApresentacao(a, p.content_qty)),
     prices,
   });
@@ -1120,6 +1157,8 @@ export type CriarProdutoEmporioInput = {
   reference_cost?: number | null;
   /** Q643: ausente ou nulo = todas as lojas. */
   store_ids?: string[] | null;
+  /** Q633: ausente = sem segmento. */
+  segment_ids?: string[];
 };
 
 /**
@@ -1149,11 +1188,18 @@ export async function criarProdutoEmporioAction(
     if (!pedidas.ok) return pedidas;
     lojas = pedidas.data;
   }
+  let segmentos: string[] = [];
+  if (input.segment_ids !== undefined) {
+    const pedidos = await validarSegmentosDoProduto(db, input.segment_ids, []);
+    if (!pedidos.ok) return pedidos;
+    segmentos = pedidos.data;
+  }
   let novoId: string;
   try {
     novoId = await db.$transaction(async (tx) => {
       const criado = await plano.data.gravar(tx as unknown as TenantTransactionClient);
       if (lojas) await gravarLojasDoProduto(tx, criado, lojas);
+      if (segmentos.length > 0) await gravarSegmentosAtivosDoProduto(tx, criado, segmentos);
       return criado;
     });
   } catch (err) {
@@ -1346,6 +1392,8 @@ export type EditarProdutoEmporioInput = {
   track_expiry?: boolean;
   expense_pct?: number | null;
   profit_pct?: number | null;
+  /** D10: a lista inteira dos segmentos ativos; ausente não mexe. */
+  segment_ids?: string[];
 };
 
 export async function editarProdutoEmporioAction(
@@ -1403,6 +1451,13 @@ export async function editarProdutoEmporioAction(
     }
   }
   const nomeDepois = nomeNovo ?? base?.name ?? "";
+  let segmentos: string[] | null = null;
+  if (input.segment_ids !== undefined) {
+    const atuais = (await lerSegmentosDosProdutos(db, [id])).get(id) ?? [];
+    const pedidos = await validarSegmentosDoProduto(db, input.segment_ids, atuais);
+    if (!pedidos.ok) return pedidos;
+    segmentos = pedidos.data;
+  }
   try {
     await db.$transaction(async (tx) => {
       if (input.brand !== undefined || (nomeNovo !== undefined && nomeNovo !== base?.name)) {
@@ -1463,6 +1518,16 @@ export async function editarProdutoEmporioAction(
         ROTULOS_PRODUTO,
         { reference_cost: (v) => (v == null ? null : dinheiro(v as number)), is_supply: (v) => (v ? "Sim" : "Não") },
       );
+      if (segmentos) {
+        const antes = (await lerSegmentosDosProdutos(tx, [id])).get(id) ?? [];
+        const ativos = antes.filter((s) => !s.archived).map((s) => s.id);
+        if (ativos.length !== segmentos.length || !segmentos.every((s) => ativos.includes(s))) {
+          await gravarSegmentosAtivosDoProduto(tx, id, segmentos);
+          const agora = (await lerSegmentosDosProdutos(tx, [id])).get(id) ?? [];
+          const nomes = (lista: SegmentoDoProduto[]) => lista.map((s) => s.name).join(", ") || "Sem segmento";
+          mudancas.push({ campo: "Segmentos", antes: nomes(antes), depois: nomes(agora) });
+        }
+      }
       await registrarNoHistorico(tx, ator, {
         action: "produto.editar",
         target_type: "produto",

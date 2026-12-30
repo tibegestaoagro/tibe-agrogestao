@@ -25,6 +25,7 @@ const editarSchema = z.object({
   track_expiry: z.boolean().optional(),
   expense_pct: pct.nullish(),
   profit_pct: pct.nullish(),
+  segment_ids: z.array(z.string(), { error: "Escolha os segmentos da lista." }).optional(),
 });
 
 type Props = { params: Promise<{ id: string }> };
