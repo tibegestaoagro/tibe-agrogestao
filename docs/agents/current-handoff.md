@@ -26,13 +26,13 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-30. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: segmento do produto em produção; nenhuma entrega em execução
+### Agora: A pagar, o corte conta linhas (5.81): plano escrito, esperando a aprovação do usuário
 
-`main` em `c3c05bd9` mais este handoff. O segmento foi publicado em 30/12 (detalhe no histórico). Em produção não há segmento cadastrado nem
-produto com lista de lojas: quem cadastra e separa é a Laiza, pela tela Produtos.
+`main` em `c36f1b37`. Branch `emporio-a-pagar-por-linha`: desenho `specs/2026-12-30-emporio-a-pagar-por-linha-design.md` (Q649 a Q651,
+aprovado) e plano `plans/2026-12-30-emporio-a-pagar-por-linha.md` (5 tarefas em série, sem migração). Nenhum código mudou ainda.
 
-- **Próximo passo, a escolher com o usuário:** juntar as despesas por venda numa linha em A pagar (5.81, antes de o uso diário chegar às 200
-  contas), os ajustes da reunião de 29/12 ou a avaliação de compra de máquina. Cada um pede desenho e plano aprovados.
+- **Próximo passo:** o usuário aprova o plano e troca para o Opus; então executar da T1, por subagentes. Depois: os ajustes da reunião
+  de 29/12 ou a avaliação de compra de máquina. Em produção ainda não há segmento nem lista de lojas: quem cadastra é a Laiza.
 - **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
   defeito). Falta testar e publicar; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
