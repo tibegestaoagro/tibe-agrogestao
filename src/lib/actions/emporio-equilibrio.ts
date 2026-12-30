@@ -79,6 +79,7 @@ export async function lerEquilibrioAction(db: TenantPrismaClient, ator: Ator, in
   const contribuicao = linha("contribuicao");
   const fixas = linha("despesas_fixas");
   const semClasse = linha("sem_classificacao");
+  const receitaSemClasse = linha("receitas_sem_classificacao");
 
   const calculo = calcularEquilibrio({
     receitaCent: receita?.amount === null || receita?.amount === undefined ? 0 : centavos(receita.amount),
@@ -129,6 +130,12 @@ export async function lerEquilibrioAction(db: TenantPrismaClient, ator: Ator, in
     avisos.push({
       key: "sem_classificacao",
       message: `${brl(Math.abs(semClasse.amount))} em despesas sem classificação ficaram fora das despesas fixas.`,
+    });
+  }
+  if (receitaSemClasse && receitaSemClasse.amount !== null && receitaSemClasse.amount !== 0) {
+    avisos.push({
+      key: "receitas_sem_classificacao",
+      message: `${brl(Math.abs(receitaSemClasse.amount))} em receitas sem classificação ficaram fora da receita e da margem deste cálculo.`,
     });
   }
   if (dias.situacao === "corrente") avisos.push({ key: "mes_em_curso", message: "A margem é a realizada até hoje." });

@@ -74,7 +74,7 @@ export type FluxoProjetadoView = {
 };
 
 const NOTA_CONTA = "A conta bancária é da rede inteira e só entra em Todas as lojas.";
-const NOTA_ESTIMATIVA = "Despesas fixas dos meses sem conta gerada são estimativa (as automáticas, com a base de hoje).";
+const NOTA_ESTIMATIVA = "Despesas fixas dos meses sem conta gerada são estimativa (as automáticas, com a base de hoje). O mesmo vale para os valores recorrentes a receber, que entram como entrada.";
 const NOTA_TETO_DE_CONTAS = "Mais de 5.000 contas pendentes: a soma considera as 5.000 primeiras.";
 const NOTA_ATRASADOS =
   "Atrasados sem previsão: títulos vencidos, ou com previsão vencida, ficam fora das semanas e do saldo projetado. Dê uma nova previsão a cada um para ele voltar ao fluxo.";

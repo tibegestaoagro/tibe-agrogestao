@@ -12,7 +12,9 @@ const SEPARADOR = " | ";
 
 /** Junta uma nota nova às notas da conta, como as demais notas do Empório. */
 export function juntarNota(notas: string | null, nova: string): string {
-  return notas ? `${notas}${SEPARADOR}${nova}` : nova;
+  // A barra vertical separa as notas, então a do texto novo vira "/" (C29).
+  const limpa = nova.replaceAll("|", "/");
+  return notas ? `${notas}${SEPARADOR}${limpa}` : limpa;
 }
 
 /** O motivo da última nota `Arquivada: ` ou `Cancelada: ` (a de antes da marca); nulo se não houver. */

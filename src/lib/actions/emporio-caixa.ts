@@ -1635,8 +1635,11 @@ export async function piorSaldoDesde(
   return pior !== null && pior.saldoCent < saldo ? pior : { saldoCent: saldo, dia: null };
 }
 
-/** Q590: o começo da frase da recusa quando o pior ponto é um dia passado ("Em 20/12 havia R$ 150,00"). */
-export const haviaNoDia = (dia: string, saldoCent: number) => `Em ${dataBr(dia).slice(0, 5)} havia ${brl(saldoCent / 100)}`;
+/** Q590: o começo da recusa quando o pior ponto é um dia passado; o ano só aparece se não for o atual (Q662). */
+export const haviaNoDia = (dia: string, saldoCent: number) => {
+  const esteAno = dia.slice(0, 4) === diaIsoEmBrasilia(new Date()).slice(0, 4);
+  return `Em ${esteAno ? dataBr(dia).slice(0, 5) : dataBr(dia)} havia ${brl(saldoCent / 100)}`;
+};
 
 async function viewsDasContas(db: TenantPrismaClient, where: Record<string, unknown>): Promise<ContaView[]> {
   const contas = await db.bankAccount.findMany({

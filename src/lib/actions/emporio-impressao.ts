@@ -66,7 +66,7 @@ export type ImpressoVenda = {
   vendedor: string | null;
   /** A observação digitada no balcão ou no orçamento; nula quando vazia. */
   observacoes: string | null;
-  /** `Caixa N (Nome de quem registrou)`; nulo quando a venda não tem turno. */
+  /** `Caixa N (Nome de quem registrou)`, ou só `Caixa N` sem nome (C19); nulo quando a venda não tem turno. */
   caixa: string | null;
   rodape: string | null;
   largura_bobina: 80 | 58;
@@ -276,7 +276,7 @@ export async function lerImpressoDaVendaAction(
         select: { cash_register: { select: { number: true } } },
       })
     : null;
-  const caixa = turno ? `Caixa ${turno.cash_register.number} (${v.sold_by_name ?? "sem nome"})` : null;
+  const caixa = turno ? `Caixa ${turno.cash_register.number}${v.sold_by_name ? ` (${v.sold_by_name})` : ""}` : null;
 
   // Q504: o crédito só entra nos itens da venda em que o cliente o paga; na da Q490 o papel é o de sempre.
   const creditoCent = v.franchisee_credit_charged ? emCentavos(v.franchisee_credit) : 0;
@@ -434,7 +434,7 @@ export async function lerRomaneioDaVendaAction(
     linhas: v.items.length,
     observacoes: v.notes,
     vendedor: v.seller_name,
-    caixa: turno ? `Caixa ${turno.cash_register.number} (${v.sold_by_name ?? "sem nome"})` : null,
+    caixa: turno ? `Caixa ${turno.cash_register.number}${v.sold_by_name ? ` (${v.sold_by_name})` : ""}` : null,
     largura_bobina: cfg.receipt_width,
   });
 }

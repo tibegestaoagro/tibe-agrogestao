@@ -10,8 +10,8 @@ import type { Ator } from "@/lib/actions/emporio-catalogo";
 
 /**
  * Meu Empório, Documento Mestre, Entrega 1: as empresas da conta. Uma conta (tenant) tem uma ou mais
- * empresas; cada loja e cada conta bancária pertencem a uma. O dinheiro nunca atravessa empresas
- * (`exigirMesmaEmpresa`): transferir entre empresas ainda não está disponível.
+ * empresas; cada loja e cada conta bancária pertencem a uma. Aqui o dinheiro não atravessa empresas
+ * (`exigirMesmaEmpresa`): entre elas, só por `transferirEntreEmpresasAction`.
  */
 
 type Tx = Prisma.TransactionClient;
@@ -288,7 +288,7 @@ export async function empresaParaTroca(tx: Tx, companyId: unknown): Promise<Acti
 const EMPRESAS_DIFERENTES = () =>
   fail(
     "EMPRESAS_DIFERENTES",
-    "Esta conta é de outra empresa. Transferir entre empresas ainda não está disponível.",
+    "Esta conta é de outra empresa. Escolha uma conta da empresa desta loja.",
     409,
     "bank_account_id",
   ) as ActionFail;
@@ -316,7 +316,7 @@ export async function exigirMesmaEmpresaDeLojas(tx: Tx, lojaA: string, lojaB: st
   return ea && eb && ea !== eb
     ? (fail(
         "EMPRESAS_DIFERENTES",
-        "Esta loja é de outra empresa. Transferir entre empresas ainda não está disponível.",
+        "Esta loja é de outra empresa. Escolha o dinheiro de uma loja da mesma empresa da conta que está pagando ou recebendo.",
         409,
         "bank_account_id",
       ) as ActionFail)
