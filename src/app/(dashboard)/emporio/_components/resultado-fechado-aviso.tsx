@@ -9,7 +9,7 @@ const diaMes = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo",
  * quadro congeladas (ou uma loja escolhida e congelada), diz de quando é o retrato e quem fechou. Em "Todas as lojas"
  * com só parte congelada, diz quantas. Sem nada congelado, não mostra nada.
  */
-export function ResultadoFechadoAviso({ r, mes }: { r: ResultadoDaLojaView; mes: string }) {
+export function ResultadoFechadoAviso({ r, mes }: { r: Pick<ResultadoDaLojaView, "frozen" | "stores">; mes: string }) {
   const congeladas = r.frozen ?? [];
   if (congeladas.length === 0) return null;
   const total = r.stores?.length ?? 1;

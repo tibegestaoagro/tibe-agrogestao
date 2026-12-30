@@ -79,9 +79,11 @@ export function LancamentosDoCentro({
                     href={`/emporio/financeiro/lancamentos/${l.id}?voltar=${voltar}`}
                     className="text-primaria-tinta hover:underline"
                   >
-                    {l.category ?? (l.entry_type === "expense" ? "Despesa" : "Receita")}
+                    {l.description ?? l.category ?? (l.entry_type === "expense" ? "Despesa" : "Receita")}
                   </Link>
                   <span className="block text-xs font-normal text-texto-secundario">
+                    {/* C37: com descrição no título, a categoria desce para cá. */}
+                    {l.description && l.category ? `${l.category}, ` : ""}
                     {l.entry_type === "expense" ? "Despesa" : "Receita"}
                     {l.establishment_id && lojas[l.establishment_id] ? `, ${lojas[l.establishment_id]}` : ""}
                   </span>

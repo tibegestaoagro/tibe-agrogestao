@@ -2,7 +2,7 @@ import type { SemVendasItem } from "@/lib/actions/emporio-estoque-resultado";
 import { reaisBr } from "@/lib/numero-br";
 import { diaDoInstante } from "@/lib/emporio/mes";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { numeroBr } from "./formato";
+import { UNIDADE_BASE_SUFIXO, numeroBr } from "./formato";
 
 const dataDoInstante = (iso: string | null): string => (iso ? diaDoInstante(new Date(iso)).split("-").reverse().join("/") : "");
 
@@ -36,7 +36,7 @@ export function TabelaDeParados({ itens, varias, rotulo }: { itens: SemVendasIte
             <TableCell className="font-medium">{p.name}</TableCell>
             {varias && <TableCell>{p.establishment_name}</TableCell>}
             <TableCell className="whitespace-nowrap text-right" data-col="estoque">
-              {numeroBr(p.quantity)}
+              {numeroBr(p.quantity)} {UNIDADE_BASE_SUFIXO[p.base_unit] ?? p.base_unit}
             </TableCell>
             <TableCell className="whitespace-nowrap text-right" data-col="ultima_venda">
               {p.last_sale_at ? dataDoInstante(p.last_sale_at) : <Ausente texto="Nunca vendeu" />}

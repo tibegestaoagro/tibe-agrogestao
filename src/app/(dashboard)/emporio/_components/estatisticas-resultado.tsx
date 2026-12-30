@@ -75,6 +75,8 @@ export async function EstatisticasResultado({
       <div className="space-y-6">
         {nota}
         {aviso}
+        {/* C39: quem alcança só parte das lojas também vê que o quadro vem do fechamento. */}
+        <ResultadoFechadoAviso r={{ frozen: res.data.frozen, stores: res.data.lojas }} mes={mes} />
         <section className="rounded-lg border border-borda bg-superficie p-5 shadow-sm">
           <h2 className="text-lg font-semibold text-texto">Resultado das suas lojas</h2>
           <dl className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">

@@ -1,5 +1,6 @@
 import type { CurvaAbc, RelatorioDeVendas } from "@/lib/actions/emporio-relatorios";
 import type { ResultadoPorLojaView } from "@/lib/actions/emporio-resultado";
+import { UNIDADE_BASE_SUFIXO, numeroBr } from "@/app/(dashboard)/emporio/_components/formato";
 import { reaisBr } from "@/lib/numero-br";
 import { diaDoInstante } from "@/lib/emporio/mes";
 import { AVISO_SEM_DEDUCAO, limitesPorExtenso } from "../curva-medida";
@@ -144,7 +145,9 @@ function Corpo({ d }: { d: DadosDaEstatistica }) {
               <tr key={`${p.emporio_product_id}:${p.establishment_id}`}>
                 <td>{p.name}</td>
                 <td>{p.establishment_name}</td>
-                <td className="num">{p.quantity.toLocaleString("pt-BR", { maximumFractionDigits: 3 })}</td>
+                <td className="num">
+                  {numeroBr(p.quantity)} {UNIDADE_BASE_SUFIXO[p.base_unit] ?? p.base_unit}
+                </td>
                 <td className="num">{dia(p.last_sale_at, "Nunca vendeu")}</td>
                 <td className="num">{p.days_without_sale === null ? "Nunca vendeu" : p.days_without_sale}</td>
                 <td className="num">{dia(p.last_purchase_at, "sem compra")}</td>

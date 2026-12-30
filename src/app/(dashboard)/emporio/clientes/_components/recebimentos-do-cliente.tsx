@@ -149,6 +149,7 @@ export function RecebimentosDoCliente({
                           paymentId={r.payment_id}
                           descricao={`Recebimento de ${reaisBr(r.amount)} em ${dataBr(r.occurred_on)}`}
                           restante={r.reversible as number}
+                          soInteira={r.reversal_must_be_whole}
                           hoje={hoje}
                           podeMudarData
                         />
