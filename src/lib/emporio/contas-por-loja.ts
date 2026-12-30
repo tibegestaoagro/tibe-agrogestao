@@ -118,11 +118,21 @@ export type ListaImpressa = {
   quantidade: number;
   /** Teto da leitura ou corte por linha (Q649): pode haver mais contas do que as da folha. */
   cortada: boolean;
+  /** Q658: o limite que cortou e o que ele conta. Só valem com `cortada`. */
+  limiteDoCorte: number;
+  unidadeDoCorte: "linhas" | "contas";
 };
 
 export function montarListaImpressa(
   linhas: LinhaImpressa[],
-  opcoes: { agrupar: boolean; rotuloDaData: string; rotuloDoValor: string; cortada?: boolean },
+  opcoes: {
+    agrupar: boolean;
+    rotuloDaData: string;
+    rotuloDoValor: string;
+    cortada?: boolean;
+    limiteDoCorte?: number;
+    unidadeDoCorte?: ListaImpressa["unidadeDoCorte"];
+  },
 ): ListaImpressa {
   const lojaDe = (l: LinhaImpressa) => ({ id: l.loja_id, nome: l.loja_nome });
   const g = opcoes.agrupar
@@ -139,6 +149,8 @@ export function montarListaImpressa(
     total: g.total,
     quantidade: linhas.length,
     cortada: opcoes.cortada ?? false,
+    limiteDoCorte: opcoes.limiteDoCorte ?? linhas.length,
+    unidadeDoCorte: opcoes.unidadeDoCorte ?? "contas",
   };
 }
 

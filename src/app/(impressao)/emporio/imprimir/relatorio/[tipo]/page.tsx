@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
-import { papelDoEmporio, pode } from "@/lib/emporio/papel";
-import { veAPagina } from "@/lib/emporio/paginas";
+import { papelDoEmporio } from "@/lib/emporio/papel";
+import { veAFolha } from "@/lib/emporio/paginas";
 import { hojeEmBrasilia } from "@/lib/emporio/datas";
 import { dataCalendario, ehDataCalendario, somarDiasCalendario } from "@/lib/dia-calendario";
 import { listarEstabelecimentosAction } from "@/lib/actions/emporio-catalogo";
@@ -85,9 +85,7 @@ export default async function ImprimirRelatorioPage({
 
   const db = await getTenantDb();
   const papel = await papelDoEmporio(db, user);
-  // Q609: o Fiscal não abre o Financeiro, mas imprime a lista do A pagar.
-  const listaDoFiscal = tipo === "contas-a-pagar" && pode(papel, "entrada_fiscal");
-  if (!listaDoFiscal && !veAPagina(papel, ehEstatistica ? "/emporio/estatisticas" : "/emporio/financeiro")) notFound();
+  if (!veAFolha(papel, tipo, ehEstatistica)) notFound();
 
   const lojasRes = await listarEstabelecimentosAction(db, user);
   const lojas = lojasRes.ok ? lojasRes.data.map((l) => ({ id: l.id, name: l.name })) : [];
@@ -155,7 +153,9 @@ export default async function ImprimirRelatorioPage({
     const { empresas, empresa } = await lerEmpresaDaUrl(db, user, q.empresa);
     const lojasDaEmpresa = await lojasDaEmpresaDaUrl(db, empresa);
     const lojaId = estab && !(lojasDaEmpresa && !lojasDaEmpresa.has(estab)) ? estab : undefined;
-    lojaDaFolha = lojaId ? (lojaEscolhida?.name ?? "Todas as lojas") : "Todas as lojas";
+    // Q657: quem não alcança todas as lojas lê só as dele.
+    const todasAsLojas = papel.lojas === null ? "Todas as lojas" : "Todas as minhas lojas";
+    lojaDaFolha = lojaId ? (lojaEscolhida?.name ?? todasAsLojas) : todasAsLojas;
     const partes: string[] = [];
     if (tipo === "contas-a-pagar") {
       const ehPagas = q.aba === "pagas" || q.ver === "pago";
@@ -212,6 +212,8 @@ export default async function ImprimirRelatorioPage({
             // A folha avisa no teto da leitura ou no corte por linha.
             // Na folha só das marcadas nada foi cortado: saiu o que a pessoa escolheu na tela.
             cortada: q.ids === undefined && (res.data.length >= limite || !!corte?.cortada),
+            limiteDoCorte: corte?.cortada ? LIMITE_PADRAO_DE_CONTAS_A_PAGAR : limite,
+            unidadeDoCorte: corte?.cortada ? "linhas" : "contas",
           }),
         };
       }

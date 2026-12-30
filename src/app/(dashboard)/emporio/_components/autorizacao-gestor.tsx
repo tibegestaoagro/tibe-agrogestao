@@ -50,21 +50,35 @@ export function PedidoDeAutorizacao({
 }) {
   const err = useErrosDeFormulario(ORDEM, "autorizacao-gestor");
   const [lista, setLista] = useState<{ lojaId: string; gestores: Autorizador[] } | null>(null);
+  const [falhaDeLeitura, setFalhaDeLeitura] = useState(false);
+  const [releitura, setReleitura] = useState(0);
+  const [vista, setVista] = useState({ aberto, lojaId });
   const [gestor, setGestor] = useState("");
   const [pin, setPin] = useState("");
   const [enviando, setEnviando] = useState(false);
 
-  // A lista de quem pode autorizar nesta loja é lida ao abrir o painel (e de novo se a loja mudou).
+  // Ajuste durante o render, e não em efeito: quem chama também abre o painel e troca a loja (Q658).
+  if (vista.aberto !== aberto || vista.lojaId !== lojaId) {
+    setVista({ aberto, lojaId });
+    setFalhaDeLeitura(false);
+  }
+
   useEffect(() => {
     if (!aberto || !lojaId) return;
     let vivo = true;
-    void apiGet<Autorizador[]>(`/api/v1/emporio/establishments/${encodeURIComponent(lojaId)}/authorizers`).then((res) => {
-      if (vivo && res.ok) setLista({ lojaId, gestores: res.data });
-    });
+    apiGet<Autorizador[]>(`/api/v1/emporio/establishments/${encodeURIComponent(lojaId)}/authorizers`)
+      .then((res) => {
+        if (!vivo) return;
+        if (res.ok) setLista({ lojaId, gestores: res.data });
+        else setFalhaDeLeitura(true);
+      })
+      .catch(() => {
+        if (vivo) setFalhaDeLeitura(true);
+      });
     return () => {
       vivo = false;
     };
-  }, [aberto, lojaId]);
+  }, [aberto, lojaId, releitura]);
 
   const gestores = lista && lista.lojaId === lojaId ? lista.gestores : null;
   // Um gestor só: já vem escolhido.
@@ -123,42 +137,59 @@ export function PedidoDeAutorizacao({
       }}
       onSubmit={enviar}
       submitLabel="Autorizar o desconto"
-      submitPendingLabel="Conferindo..."
-      pending={enviando}
+      submitPendingLabel={enviando ? "Conferindo..." : "Autorizar o desconto"}
+      pending={enviando || gestores === null || falhaDeLeitura}
       error={err.global}
       focarCampoId={err.focarCampoId}
       tentativa={err.tentativa}
     >
-      {gestores !== null && gestores.length === 0 ? (
+      {!falhaDeLeitura && gestores !== null && gestores.length === 0 ? (
         <p className="rounded-md bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
           Nenhum gestor desta loja tem PIN cadastrado. O gestor cadastra o PIN em Minha senha.
         </p>
       ) : (
         <>
-          <Field label="Gestor" required id={err.idDe("authorizer_user_id")} error={err.erros.authorizer_user_id}>
-            {({ id, ...aria }) => (
-              <Select
-                value={escolhido}
-                onValueChange={(valor) => {
-                  // O Radix dispara "" quando o valor some da lista: nunca é escolha de ninguém.
-                  if (valor === "") return;
-                  setGestor(valor);
-                  err.limparCampo("authorizer_user_id");
+          {falhaDeLeitura ? (
+            <div className="space-y-2">
+              <p role="alert" className="text-sm text-perigo-tinta">Não foi possível ler os gestores desta loja.</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setFalhaDeLeitura(false);
+                  setReleitura((n) => n + 1);
                 }}
               >
-                <SelectTrigger id={id} {...aria}>
-                  <SelectValue placeholder={gestores === null ? "Carregando..." : "Escolha o gestor"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {(gestores ?? []).map((g) => (
-                    <SelectItem key={g.id} value={g.id}>
-                      {g.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </Field>
+                Tentar de novo
+              </Button>
+            </div>
+          ) : (
+            <Field label="Gestor" required id={err.idDe("authorizer_user_id")} error={err.erros.authorizer_user_id}>
+              {({ id, ...aria }) => (
+                <Select
+                  value={escolhido}
+                  onValueChange={(valor) => {
+                    // O Radix dispara "" quando o valor some da lista: nunca é escolha de ninguém.
+                    if (valor === "") return;
+                    setGestor(valor);
+                    err.limparCampo("authorizer_user_id");
+                  }}
+                >
+                  <SelectTrigger id={id} {...aria}>
+                    <SelectValue placeholder={gestores === null && !falhaDeLeitura ? "Carregando..." : "Escolha o gestor"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(gestores ?? []).map((g) => (
+                      <SelectItem key={g.id} value={g.id}>
+                        {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
+          )}
           <Field label="PIN do gestor" required id={err.idDe("pin")} error={err.erros.pin}>
             {({ id, ...aria }) => (
               <Input

@@ -129,7 +129,7 @@ function ListaDeContas({ r, vazio }: { r: ListaImpressa; vazio: string }) {
     <>
       {r.cortada && (
         <p className="neg">
-          Atenção: a lista foi cortada no limite de {r.quantidade} contas e pode haver mais. Filtre por loja ou por recorte para ver o resto.
+          Atenção: a lista foi cortada no limite de {r.limiteDoCorte} {r.unidadeDoCorte} e pode haver mais, então o total não é o devido. Filtre por loja ou por subcentro para ver o resto.
         </p>
       )}
       <table>

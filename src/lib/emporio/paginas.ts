@@ -47,6 +47,12 @@ export function veAPagina(c: PapelContexto, href: string): boolean {
   return acoes.some((a) => pode(c, a));
 }
 
+/** Q657: cada folha impressa abre para quem abre a tela dela (`tipo` é o do endereço da folha). */
+export function veAFolha(c: PapelContexto, tipo: string, ehEstatistica: boolean): boolean {
+  if (tipo === "contas-a-pagar") return veAPagina(c, "/emporio/financeiro/pagar");
+  return veAPagina(c, ehEstatistica ? "/emporio/estatisticas" : "/emporio/financeiro");
+}
+
 export function paginasVisiveis(c: PapelContexto): { href: string; rotulo: string }[] {
   return PAGINAS_DO_EMPORIO.filter((p) => veAPagina(c, p.href)).map(({ href, rotulo }) => ({ href, rotulo }));
 }
