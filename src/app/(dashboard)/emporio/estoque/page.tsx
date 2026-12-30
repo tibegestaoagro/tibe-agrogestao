@@ -9,6 +9,11 @@ import {
   estoqueConsolidadoAction,
   precisaReporAction,
 } from "@/lib/actions/emporio-estoque";
+import { listarSegmentosAction } from "@/lib/actions/emporio-segmentos";
+import { segmentoDaUrl } from "@/lib/emporio/segmentos-do-produto";
+import { resumirValorEmEstoque } from "@/lib/emporio/estoque-a-custo";
+import { veAPagina } from "@/lib/emporio/paginas";
+import { frasesDoQueFicaFora } from "@/components/emporio/impresso/estoque-a4";
 import { delegates } from "@/lib/prisma-delegates";
 import { lerEscopoDoCusto } from "@/lib/emporio/custos-da-loja";
 import { reaisBr } from "@/lib/numero-br";
@@ -30,6 +35,8 @@ import { PaginacaoDaUrl } from "../_components/paginacao-da-url";
 import { lerPaginacaoDaUrl } from "../_components/paginacao-opcoes";
 import { abaDoEstoque, fatiarPagina } from "@/lib/emporio/dinheiro-telas";
 import { EncaminharBotao } from "../_components/encaminhar-botao";
+import { SegmentoFiltro } from "../_components/segmento-filtro";
+import { BotaoImprimirLista } from "../_components/botao-imprimir-lista";
 import { UNIDADE_BASE_SUFIXO, numeroBr, textoLacrado, ORIGEM_DO_CUSTO_AVISO } from "../_components/formato";
 
 /**
@@ -40,7 +47,7 @@ import { UNIDADE_BASE_SUFIXO, numeroBr, textoLacrado, ORIGEM_DO_CUSTO_AVISO } fr
 export default async function EstoquePage({
   searchParams,
 }: {
-  searchParams: Promise<{ loja?: string; aba?: string; pagina?: string; por_pagina?: string }>;
+  searchParams: Promise<{ loja?: string; aba?: string; segmento?: string; pagina?: string; por_pagina?: string }>;
 }) {
   const user = await requireFeaturePage("emporio");
   const params = await searchParams;
@@ -66,10 +73,19 @@ export default async function EstoquePage({
   // A chave do custo médio (C141): no modo empresa, a coluna de custo da loja é o custo da empresa (C145).
   const custoPorEmpresa = (await lerEscopoDoCusto(delegates(db))) === "empresa";
 
+  // O filtro de segmento é só da aba Tudo (D16); conta sem segmento não vê nada novo (D5).
+  const segmentosRes = aba === "tudo" ? await listarSegmentosAction(db, user, { incluir_arquivados: true }) : null;
+  const segmentos = segmentosRes?.ok ? segmentosRes.data : [];
+  const temSegmento = segmentos.length > 0;
+  const filtro = temSegmento ? params.segmento || undefined : undefined;
+  const opts = { segment_id: segmentoDaUrl(filtro) };
+  const veValor = veAPagina(papel, "/emporio/estatisticas");
+  const mostraValor = veValor && filtro !== undefined;
+
   // Cada aba carrega só o que mostra.
   const [saldoRes, consolidadoRes, reporRes] = await Promise.all([
-    aba === "tudo" && lojaAtual ? saldoDaLojaAction(db, user, lojaAtual.id) : Promise.resolve(null),
-    aba === "tudo" && consolidado ? estoqueConsolidadoAction(db, user) : Promise.resolve(null),
+    aba === "tudo" && lojaAtual ? saldoDaLojaAction(db, user, lojaAtual.id, opts) : Promise.resolve(null),
+    aba === "tudo" && consolidado ? estoqueConsolidadoAction(db, user, opts) : Promise.resolve(null),
     aba === "repor" ? precisaReporAction(db, user, lojaAtual ? { establishment_id: lojaAtual.id } : {}) : Promise.resolve(null),
   ]);
   const fatiaLinhas = fatiarPagina(saldoRes?.ok ? saldoRes.data : [], pagina, porPagina);
@@ -78,10 +94,22 @@ export default async function EstoquePage({
   const linhas = fatiaLinhas.linhas;
   const linhasConsolidadas = fatiaConsolidadas.linhas;
   const repor = fatiaRepor.linhas;
+  // D15: o pé soma o filtro inteiro, antes de fatiar a página.
+  const resumo = mostraValor
+    ? resumirValorEmEstoque(lojaAtual ? (saldoRes?.ok ? saldoRes.data : []) : consolidadoRes?.ok ? consolidadoRes.data : [])
+    : null;
+  const vazioDoFiltro = filtro === "sem" ? "Nenhum produto sem segmento." : "Nenhum produto com esse segmento.";
+
+  const daFolha = new URLSearchParams();
+  if (lojaAtual) daFolha.set("loja", lojaAtual.id);
+  if (filtro) daFolha.set("segmento", filtro);
+  const consultaDaFolha = daFolha.toString();
+  const hrefDaFolha = `/emporio/imprimir/estoque${consultaDaFolha ? `?${consultaDaFolha}` : ""}`;
 
   function hrefDe(n: number): string {
     const p = new URLSearchParams();
     if (aba !== "repor") p.set("aba", aba);
+    if (filtro) p.set("segmento", filtro);
     if (porPagina !== 20) p.set("por_pagina", String(porPagina));
     if (n > 1) p.set("pagina", String(n));
     const texto = p.toString();
@@ -90,7 +118,10 @@ export default async function EstoquePage({
   // Trocar de aba larga a `pagina`; o tamanho da página fica. A loja é a do topo (cookie).
   function hrefAba(novaAba: string): string {
     const p = new URLSearchParams();
-    if (novaAba !== "repor") p.set("aba", novaAba);
+    if (novaAba !== "repor") {
+      p.set("aba", novaAba);
+      if (filtro) p.set("segmento", filtro);
+    }
     if (porPagina !== 20) p.set("por_pagina", String(porPagina));
     const texto = p.toString();
     return texto ? `/emporio/estoque?${texto}` : "/emporio/estoque";
@@ -101,6 +132,7 @@ export default async function EstoquePage({
       <CabecalhoDaTela
         titulo="Estoque"
         ajuda="O saldo de cada loja, somado das entradas e saídas. Para dar entrada, registre uma compra."
+        acoes={temSegmento && veValor && lojas.length > 0 ? <BotaoImprimirLista href={hrefDaFolha} /> : undefined}
       />
 
       {lojas.length === 0 ? (
@@ -126,6 +158,9 @@ export default async function EstoquePage({
           />
 
           <BarraDeFiltros
+            filtros={
+              temSegmento ? <SegmentoFiltro segmentos={segmentos} segmento={filtro ?? ""} /> : undefined
+            }
             ajustes={<PaginacaoDaUrl porPagina={porPagina} chavePorPagina="por_pagina" chavePagina="pagina" />}
           />
 
@@ -197,9 +232,13 @@ export default async function EstoquePage({
             <section className="space-y-3">
               <h2 className="text-lg font-semibold text-texto">Todas as lojas</h2>
               {fatiaConsolidadas.total === 0 ? (
-                <EmptyState titulo="Sem estoque lançado">
-                  Registre uma compra ou lance o estoque inicial na tela do produto.
-                </EmptyState>
+                filtro ? (
+                  <EmptyState titulo={vazioDoFiltro} />
+                ) : (
+                  <EmptyState titulo="Sem estoque lançado">
+                    Registre uma compra ou lance o estoque inicial na tela do produto.
+                  </EmptyState>
+                )
               ) : (
                 <Table>
                   <TableHeader>
@@ -209,6 +248,7 @@ export default async function EstoquePage({
                       <TableHead>Lacrado</TableHead>
                       <TableHead>Avulso</TableHead>
                       <TableHead>Custo médio</TableHead>
+                      {mostraValor && <TableHead>Valor</TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -230,12 +270,14 @@ export default async function EstoquePage({
                             {c.average_cost == null ? "-" : `${reaisBr(c.average_cost)} por ${sufixo}`}
                             {c.estimated && <EstimadoSelo />}
                           </TableCell>
+                          {mostraValor && <CelulaDoValor valor={c.stock_value} />}
                         </TableRow>
                       );
                     })}
                   </TableBody>
                 </Table>
               )}
+              {resumo && fatiaConsolidadas.total > 0 && <PeDoValor resumo={resumo} semSegmento={filtro === "sem"} />}
               <Paginacao page={fatiaConsolidadas.pagina} perPage={porPagina} total={fatiaConsolidadas.total} hrefDe={hrefDe} />
             </section>
           ) : (
@@ -243,10 +285,14 @@ export default async function EstoquePage({
               <section className="space-y-3">
                 <h2 className="text-lg font-semibold text-texto">{lojaAtual.name}</h2>
                 {fatiaLinhas.total === 0 ? (
-                  <EmptyState titulo="Sem estoque lançado nesta loja">
-                    Registre uma compra, ou lance o estoque inicial na tela do produto. Se a loja não aparecer na tela
-                    dele, inclua a loja em Lojas deste produto.
-                  </EmptyState>
+                  filtro ? (
+                    <EmptyState titulo={vazioDoFiltro} />
+                  ) : (
+                    <EmptyState titulo="Sem estoque lançado nesta loja">
+                      Registre uma compra, ou lance o estoque inicial na tela do produto. Se a loja não aparecer na tela
+                      dele, inclua a loja em Lojas deste produto.
+                    </EmptyState>
+                  )
                 ) : (
                   <Table>
                     <TableHeader>
@@ -256,6 +302,7 @@ export default async function EstoquePage({
                         <TableHead>Lacrado</TableHead>
                         <TableHead>Avulso</TableHead>
                         <TableHead>{custoPorEmpresa ? "Custo médio da empresa" : "Custo"}</TableHead>
+                        {mostraValor && <TableHead>Valor</TableHead>}
                         <TableHead>Mínimo</TableHead>
                         <TableHead>Máximo</TableHead>
                       </TableRow>
@@ -295,6 +342,7 @@ export default async function EstoquePage({
                                 </span>
                               )}
                             </TableCell>
+                            {mostraValor && <CelulaDoValor valor={l.stock_value} />}
                             <TableCell>{l.min_qty == null ? "-" : numeroBr(l.min_qty)}</TableCell>
                             <TableCell>{l.max_qty == null ? "-" : numeroBr(l.max_qty)}</TableCell>
                           </TableRow>
@@ -303,12 +351,40 @@ export default async function EstoquePage({
                     </TableBody>
                   </Table>
                 )}
+                {resumo && fatiaLinhas.total > 0 && <PeDoValor resumo={resumo} semSegmento={filtro === "sem"} />}
                 <Paginacao page={fatiaLinhas.pagina} perPage={porPagina} total={fatiaLinhas.total} hrefDe={hrefDe} />
               </section>
             )
           ))}
         </>
       )}
+    </div>
+  );
+}
+
+function CelulaDoValor({ valor }: { valor: number | null }) {
+  return <TableCell className="whitespace-nowrap">{valor == null ? "-" : reaisBr(valor)}</TableCell>;
+}
+
+function PeDoValor({
+  resumo,
+  semSegmento,
+}: {
+  resumo: ReturnType<typeof resumirValorEmEstoque>;
+  semSegmento: boolean;
+}) {
+  const de = semSegmento ? "dos produtos sem segmento" : "do segmento";
+  const produtos = `${resumo.products} ${resumo.products === 1 ? "produto" : "produtos"}`;
+  return (
+    <div className="space-y-1 text-sm">
+      <p className="font-semibold text-texto">
+        Valor em estoque {de}, em {produtos}: {resumo.value === null ? "sem valor a somar" : reaisBr(resumo.value)}
+      </p>
+      {frasesDoQueFicaFora(resumo).map((f) => (
+        <p key={f} className="text-texto-secundario">
+          {f}
+        </p>
+      ))}
     </div>
   );
 }
