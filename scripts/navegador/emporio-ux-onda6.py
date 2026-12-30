@@ -382,8 +382,15 @@ confere("A pagar da Loja 1: 'U6 Conta Um' sim, 'U6 Conta Dois' nao", tem("U6 Con
 ir("/emporio/estoque")
 confere("Estoque da Loja 1 (uma loja escolhida): o Sal, sem coluna Loja", tem("U6 Sal") and "loja" not in cabecalhos_da_tabela(), cabecalhos_da_tabela())
 por_cookie(None)
-ir("/emporio/estoque")
-confere("Estoque em Todas (varias lojas): soma, com a coluna Loja e o Sal", "loja" in cabecalhos_da_tabela() and tem("U6 Sal") and tem("Loja Centro"), cabecalhos_da_tabela())
+# A segunda loja da lista sai daqui (Racao abaixo do minimo na Loja 2). Antes era a "Loja Centro",
+# que so tinha o que repor por sobra do roteiro do manual: num banco limpo reprovava sempre.
+id_racao = next(p["id"] for p in api("GET", "/api/v1/emporio/products?q=U6")["body"]["data"] if p["name"] == "U6 Ração")
+minimo_da_racao = {"establishment_id": l2, "emporio_product_id": id_racao, "min_qty": 20000, "max_qty": None}
+api("PUT", "/api/v1/emporio/stock/limits", minimo_da_racao)
+ir("/emporio/estoque?por_pagina=50")
+repor = [(l[0], l[1]) for l in linhas_da_tabela() if len(l) > 1]
+confere("Estoque em Todas (varias lojas): a coluna Loja, o Sal da Loja 1 e a Racao da Loja 2", "loja" in cabecalhos_da_tabela() and (LOJA_1, "U6 Sal") in repor and (LOJA_2, "U6 Ração") in repor, [cabecalhos_da_tabela(), repor[:12]])
+api("PUT", "/api/v1/emporio/stock/limits", {**minimo_da_racao, "min_qty": None})
 
 passo("6b. Nova compra, Conta avulsa e Nova transferencia abrem com a loja do topo")
 
