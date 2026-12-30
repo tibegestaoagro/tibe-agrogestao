@@ -14,10 +14,10 @@ import { cnpjDeTeste } from "./_nfe-de-teste";
  *
  * Cria uma conta (tenant) NOVA a cada rodada: o dono (sn-dono@teste.local), o Gestor so da loja 1
  * (sn-gestor@teste.local), as lojas "SN Loja 1" e "SN Loja 2", uma empresa com CNPJ inventado, uma conta avulsa
- * pendente em cada loja e, na loja 1, uma compra pendente e uma cancelada (os selos). Para as fotos do selo cinza:
- * um produto, um fornecedor e um segmento arquivados.
+ * pendente e uma paga hoje em cada loja e, na loja 1, uma compra pendente e uma cancelada (os selos). Para as fotos do
+ * selo cinza: um produto, um fornecedor e um segmento arquivados.
  *
- * Escreve `<tmp>/tibe-sn/cenario.json` com `{ loja1, loja2, conta1, conta2 }`. Tenant nao se apaga (varias tabelas
+ * Escreve `<tmp>/tibe-sn/cenario.json` com `{ loja1, loja2, conta1, conta2, paga1, paga2 }`. Tenant nao se apaga (varias tabelas
  * apontam com Restrict): os emails da rodada anterior sao trocados (`sn-old-...`).
  */
 exigirBancoLocal();
@@ -78,6 +78,20 @@ async function main() {
   const conta1 = await avulsa(m.L1, "SN Conta da Loja 1", 100);
   const conta2 = await avulsa(m.L2, "SN Conta da Loja 2", 250);
 
+  // Uma conta ja paga em cada loja, para a folha das pagas: nasce paga hoje, saindo de uma conta bancaria.
+  const banco = await prisma.bankAccount.create({ data: { tenant_id: m.tenantId, name: "SN Banco", company_id: empresa.id, receives_pix: false } });
+  await prisma.cashMovement.create({ data: { tenant_id: m.tenantId, bank_account_id: banco.id, direction: "entrada", amount: 10000, origin: "implantacao", occurred_at: new Date(Date.now() - 2 * DIA) } });
+  const paga = async (loja: string, descricao: string, valor: number) =>
+    exigirOk(
+      await Dp.criarContaAvulsaAction(db, owner, {
+        establishment_id: loja, description: descricao, amount: valor, due_date: hoje, status: "paid", paid_at: new Date(), from: { bank_account_id: banco.id },
+        cost_center_id: centro.id, emporio_other_name: "SN Quem recebe",
+      }),
+      descricao,
+    ).entry.entry_id as string;
+  const paga1 = await paga(m.L1, "SN Paga da Loja 1", 60);
+  const paga2 = await paga(m.L2, "SN Paga da Loja 2", 90);
+
   const compra = async (chave: string, valor: number) =>
     exigirOk(
       await Cp.criarCompraAction(db, owner, {
@@ -102,7 +116,7 @@ async function main() {
 
   const pasta = path.join(tmpdir(), "tibe-sn");
   mkdirSync(pasta, { recursive: true });
-  const dados = { loja1: m.L1, loja2: m.L2, conta1, conta2 };
+  const dados = { loja1: m.L1, loja2: m.L2, conta1, conta2, paga1, paga2 };
   writeFileSync(path.join(pasta, "cenario.json"), JSON.stringify(dados));
   console.log("Conta:", m.tenantId, JSON.stringify(dados));
   await prisma.$disconnect();

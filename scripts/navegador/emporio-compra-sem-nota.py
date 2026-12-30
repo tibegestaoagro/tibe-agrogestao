@@ -7,6 +7,7 @@
 #      de escolher o produto (Q658)
 #   3. Gestor imprime o A pagar: so as contas da loja dele, "Todas as minhas lojas", e o endereco nao abre a loja 2
 #      (Q657)
+#   3b. A folha das PAGAS do Gestor tambem so traz a loja dele, com o controle na sessao do Dono (Q657)
 #   4. As outras folhas continuam fechadas para o Gestor
 #   5. Dono: os quatro botoes na ordem, a linha de apoio, o painel Lancar nota impressa, o atalho do Inicio e a folha
 #      com as duas lojas (Q655)
@@ -26,6 +27,9 @@ FOTOS = os.environ.get("TIBE_FOTOS", "")
 CEN = json.load(open(os.path.join(tempfile.gettempdir(), "tibe-sn", "cenario.json"), encoding="utf-8"))
 CONTA1 = "SN Conta da Loja 1"
 CONTA2 = "SN Conta da Loja 2"
+PAGA1 = "SN Paga da Loja 1"
+PAGA2 = "SN Paga da Loja 2"
+PAGAS = "/emporio/financeiro/pagar?aba=pagas"
 PRODUTO = "MAQ Filtro SN"
 QUATRO = ["Notas recebidas", "Bipar nota", "Lançar nota impressa", "Compra sem nota"]
 DESCRICAO = "Para a compra que não tem nota fiscal. A mercadoria entra no estoque quando a compra é recebida."
@@ -193,6 +197,19 @@ confere("com ?ids=<conta 2>: continua sem a conta da loja 2", chegou and CEN["co
 chegou = ir_folha(FOLHA + "?ids=" + CEN["conta1"])
 confere("controle do ?ids: a conta da loja 1 marcada sai sozinha", chegou and CEN["conta1"] in busca() and folha_aberta() and CONTA1 in texto_da_folha() and "Só a 1 conta marcada" in cabecalho_da_folha(), texto_da_folha()[:600])
 
+# --- 3b ----------------------------------------------------------------------------------------
+passo("3b. Gestor imprime as pagas: so as da loja dele (Q657)")
+ir(PAGAS)
+confere_quando("o A pagar, na aba Pagas, tem o botao Imprimir", lambda: "aba=pagas" in link_imprimir(), detalhe=lambda: [link_imprimir(), texto_principal(300)])
+href = link_imprimir() or (FOLHA + "?loja=&aba=pagas")
+print("   folha das pagas que a tela usa: " + href)
+chegou = ir_folha(href)
+confere("a folha das pagas abre para o Gestor", chegou and "aba=pagas" in busca() and folha_aberta(), [href, texto_da_folha()[:600]])
+confere("traz SN Paga da Loja 1", PAGA1 in texto_da_folha(), texto_da_folha()[:600])
+confere("nao traz SN Paga da Loja 2", folha_aberta() and "aba=pagas" in busca() and PAGA2 not in texto_da_folha(), texto_da_folha()[:600])
+chegou = ir_folha(href.replace("loja=", "loja=" + CEN["loja2"], 1))
+confere("com ?loja=<loja2> continua sem a paga da loja 2", chegou and CEN["loja2"] in busca() and folha_aberta() and PAGA1 in texto_da_folha() and PAGA2 not in texto_da_folha(), [js("location.search"), texto_da_folha()[:600]])
+
 # --- 4 -----------------------------------------------------------------------------------------
 passo("4. As outras folhas nao abriram para o Gestor")
 chegou = ir_folha("/emporio/imprimir/relatorio/contas-a-receber")
@@ -231,6 +248,12 @@ confere_quando("o A pagar do Dono tem o botao Imprimir", lambda: link_imprimir()
 chegou = ir_folha(link_imprimir() or FOLHA)
 confere("a folha do Dono diz Todas as lojas", chegou and folha_aberta() and "Todas as lojas" in cabecalho_da_folha(), cabecalho_da_folha())
 confere("e traz as duas contas", CONTA1 in texto_da_folha() and CONTA2 in texto_da_folha(), texto_da_folha()[:800])
+
+# Controle do 3b: a paga da loja 2 e listavel, entao a ausencia dela na folha do Gestor e recorte.
+ir(PAGAS)
+confere_quando("o A pagar do Dono, na aba Pagas, tem o botao Imprimir", lambda: "aba=pagas" in link_imprimir(), detalhe=lambda: [link_imprimir(), texto_principal(300)])
+chegou = ir_folha(link_imprimir() or (FOLHA + "?loja=&aba=pagas"))
+confere("a folha das pagas do Dono traz SN Paga da Loja 2", chegou and "aba=pagas" in busca() and folha_aberta() and PAGA2 in texto_da_folha(), texto_da_folha()[:800])
 
 # --- 6 -----------------------------------------------------------------------------------------
 passo("6. O selo na lista de Compras")

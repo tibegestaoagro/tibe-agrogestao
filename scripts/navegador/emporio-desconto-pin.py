@@ -232,10 +232,13 @@ confere("abre o painel da autorizacao", clicar("Pedir autorização do gestor") 
 confere_quando("o painel diz Nao foi possivel ler os gestores desta loja", lambda: FALHA_DE_LEITURA in texto_do_painel(), 20, detalhe=lambda: texto_do_painel()[:400])
 confere("a leitura falsa foi mesmo chamada", (js("window.__falsas") or 0) >= 1, js("window.__falsas"))
 confere("o campo nao fica em Carregando", painel_aberto() and "Carregando" not in texto_do_painel(), texto_do_painel()[:400])
+BOTAO_PARADO = "(() => { const b = document.querySelector('[role=dialog] button[type=submit]'); return !b ? 'SEM BOTAO' : b.innerText.trim() + (b.disabled ? ' | parado' : ' | ativo'); })()"
+confere("com a leitura falhando o botao Autorizar o desconto fica parado", js(BOTAO_PARADO) == "Autorizar o desconto | parado", js(BOTAO_PARADO))
 js("(() => { window.fetch = window.__fetch; return true; })()")
 confere("clica em Tentar de novo", clicar("Tentar de novo"), texto_do_painel()[:400])
 COMBO = "((document.querySelector('[role=dialog] button[role=combobox]') || { innerText: '' }).innerText)"
 confere_quando("a lista de gestores chega sem fechar o painel", lambda: painel_aberto() and GESTOR in (js(COMBO) or "") and FALHA_DE_LEITURA not in texto_do_painel(), 30, detalhe=lambda: texto_do_painel()[:400])
+confere_quando("com a lista lida o botao volta a funcionar", lambda: js(BOTAO_PARADO) == "Autorizar o desconto | ativo", 10, detalhe=lambda: js(BOTAO_PARADO))
 
 # --- 7. Desconto no total -----------------------------------------------------------------------------------------------
 passo("7. Desconto no total (R$ 10,00): passa e o papel mostra Desconto no total")
