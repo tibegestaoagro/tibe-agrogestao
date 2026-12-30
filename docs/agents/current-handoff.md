@@ -26,12 +26,12 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-30. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: nota impressa em Compras, com o plano aprovado e em execução desde 30/12, 13h (o Fable rege, a pedido do usuário)
+### Agora: nota impressa em Compras: pronta na branch, faltam os roteiros do fecho e a autorização para publicar
 
-`main` em `24124316` (A pagar por linha em produção). Branch `emporio-nota-impressa-em-compras`: desenho e plano, nenhum código.
+`main` em `24124316` (A pagar por linha em produção). Branch `emporio-nota-impressa-em-compras`, sem migração: suíte inteira verde (291), juiz 9/10 sem achado importante; o que ficou está na dívida 5.82.
 
 - **Desenho** `specs/2026-12-30-emporio-nota-manual-design.md` (Q653 a Q660), aprovado em 30/12. **Plano** `plans/2026-12-30-emporio-compra-sem-nota.md`:
-  11 tarefas em 7 ondas (T1 suítes; T2 a T6 juntas; T7 a T9 no navegador, em série; juiz; fecho). Execução em Opus, por subagentes.
+  11 tarefas, executadas por subagentes com o Fable regendo. **Falta:** os 106 roteiros `emporio-*` (branch local `tmp-nota-pistas`, na pasta `tibe-ferramenta`; não sobe e se apaga no fim), o CI e a autorização.
 - **O que entra:** "Compra sem nota", "Lançar nota impressa" em Compras, NCM por item, e quatro dívidas (Gestor imprime o A pagar, consertos, Manual, selo cinza).
 - **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
