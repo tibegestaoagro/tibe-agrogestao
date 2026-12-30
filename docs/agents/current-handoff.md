@@ -26,9 +26,9 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-30. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: nada em execução; a nota impressa em Compras está em produção desde 30/12
+### Agora: finalizar as dívidas (pedido de 30/12); faxina feita, onda 1 em desenho
 
-`main` em `79212624`, em produção (deploy de Production da Vercel com sucesso para esse commit, 30/12, 18h08). Sem migração. Próximo: o material de 29/12, abaixo, que pede desenho e plano.
+`main` em `b9e595ac`, em produção desde 30/12 (nota impressa em Compras, `79212624`, sem migração). Branch `dividas-faxina`: faxina do [dividas.md](dividas.md), com os limites aceitos em [limites-aceitos.md](limites-aceitos.md). Triagem: 86 consertos pequenos abertos (os 40 que a loja vê são a onda 1, escolha do usuário; o resto é a onda 2, depois de 04/01), 134 que pedem desenho, 21 decisões do usuário, 41 da Agromax e 41 de olho humano. Próximo: desenho e plano da onda 1. Depois: o material de 29/12, abaixo.
 
 - **Decisão do usuário (5.82):** a linha de apoio do painel "Compra sem nota" manda toda nota para "Lançar nota impressa", que exige a chave de 44 números.
 - **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
