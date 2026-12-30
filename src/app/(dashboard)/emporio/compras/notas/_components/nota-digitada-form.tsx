@@ -554,7 +554,7 @@ export function NotaDigitadaForm({
                     <Input
                       value={item.ncm}
                       inputMode="numeric"
-                      maxLength={10}
+                      maxLength={20}
                       autoComplete="off"
                       onChange={(e) => atualizarItem(item.key, { ncm: e.target.value })}
                     />
