@@ -56,7 +56,7 @@ function Linha({ segmento }: { segmento: SegmentView }) {
       <TableCell className="font-medium text-texto">
         <div className="flex flex-wrap items-center gap-2">
           <span className="break-words">{segmento.name}</span>
-          {segmento.archived && <Badge variant="gray" className="border border-borda">Arquivado</Badge>}
+          {segmento.archived && <Badge variant="gray">Arquivado</Badge>}
         </div>
       </TableCell>
       <TableCell>

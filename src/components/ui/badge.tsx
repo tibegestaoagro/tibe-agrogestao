@@ -7,8 +7,8 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-superficie-afundada text-texto-marca",
-        gray: "bg-superficie-afundada text-texto-secundario",
+        default: "bg-superficie-afundada text-texto-marca ring-1 ring-inset ring-borda-forte",
+        gray: "bg-superficie-afundada text-texto-secundario ring-1 ring-inset ring-borda-forte",
         green: "bg-sucesso-suave text-sucesso-tinta",
         red: "bg-perigo-suave text-perigo-tinta",
         amber: "bg-atencao-suave text-atencao-tinta",
