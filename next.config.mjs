@@ -99,6 +99,10 @@ const nextConfig = {
   // Vale so em `next dev`.
   allowedDevOrigins: ["127.0.0.1", "192.168.1.6"],
 
+  // Reaberto do cache em disco, o `next dev` pode mandar a pagina recarregar sem parar ("turbopack-message/restart").
+  // As pistas de roteiros desligam o cache por aqui; no dia a dia, `npm run dev:parar` o apaga.
+  experimental: { turbopackFileSystemCacheForDev: process.env.TIBE_DEV_SEM_CACHE !== "1" },
+
   async headers() {
     const rules = [{ source: "/:path*", headers: securityHeaders }];
 
