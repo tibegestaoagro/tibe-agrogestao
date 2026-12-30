@@ -120,6 +120,7 @@ export function MudarPedidoParaEntregaForm({
           if (campo === "for_delivery") err.limparCampo("customer_id");
         }}
         aoMudarCadastro={() => err.limparCampo("customer_id")}
+        recusaDoCliente={err.erros.customer_id}
       />
     </FormSheet>
   );

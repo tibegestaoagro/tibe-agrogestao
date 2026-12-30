@@ -14,6 +14,7 @@ const ESTILO = `
 .a4 .topo { display: flex; justify-content: space-between; gap: 12px; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 12px }
 .a4 .marca { display: flex; gap: 10px; align-items: flex-start }
 .a4 .logo { max-width: 64px; max-height: 64px; object-fit: contain }
+.a4 .loja { min-width: 0; overflow-wrap: anywhere }
 .a4 .loja b { font-size: 14px }
 .a4 .doc { text-align: right }
 .a4 .doc h1 { font-size: 18px; margin: 0; letter-spacing: .5px }

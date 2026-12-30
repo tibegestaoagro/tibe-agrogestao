@@ -167,6 +167,7 @@ export function PedidoParaEntregaCampos({
   limpar,
   aoVerFalta,
   opcional = false,
+  recusaDoCliente,
 }: {
   valor: PedidoParaEntregaValor;
   aoMudar: (v: PedidoParaEntregaValor) => void;
@@ -184,6 +185,8 @@ export function PedidoParaEntregaCampos({
   aoVerFalta?: (f: Falta | null) => void;
   /** Q336: no orçamento a escolha do endereço e os campos do "outro" são opcionais (a venda os exige). */
   opcional?: boolean;
+  /** C17: recusa que a tela já mostra no campo do cliente; o quadro fica só com o botão (sem botão, some). */
+  recusaDoCliente?: string;
 }) {
   const ativo = valor.for_delivery && !!customerId;
   const [recarga, setRecarga] = useState(0);
@@ -289,9 +292,9 @@ export function PedidoParaEntregaCampos({
               </Button>
             </div>
           )}
-          {falta && !aoVerFalta && customerId && (
+          {falta && !aoVerFalta && customerId && !(recusaDoCliente && opcoes?.fixed) && (
             <div className="flex flex-wrap items-center gap-2 rounded-md bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
-              <span>{falta.message}</span>
+              {!recusaDoCliente && <span>{falta.message}</span>}
               {!opcoes?.fixed && (
                 <ClienteForm
                   key={customerId}
