@@ -11,6 +11,8 @@ import { descreverQuantidade, findUnit } from "@/lib/stock/units";
 import { custoMedio, deltaDaLoja, type MovimentoDeCusto, type OrigemCustoSugerido, type ResultadoCusto } from "@/lib/emporio/custo-medio";
 import { camposDeCusto, chaveLojaProduto, custoVigente, lerCustosDasLojas, lerEscopoDoCusto } from "@/lib/emporio/custos-da-loja";
 import { lerLojasDosProdutos, valeNaLoja } from "@/lib/emporio/lojas-do-produto";
+import { temSegmentoWhere } from "@/lib/emporio/segmentos-do-produto";
+import { resumirValorEmEstoque, situacaoDoEstoque, valorDoEstoqueCent } from "@/lib/emporio/estoque-a-custo";
 import {
   INCLUDE_PRODUTO,
   lacradoEfetivo,
@@ -96,6 +98,12 @@ export type StockLine = {
   suggested_qty: number | null;
   /** A loja não está nas lojas do produto, mas tem saldo (Q641). */
   outside_product_stores: boolean;
+  /** D14: saldo vezes custo médio, em reais; nulo no saldo negativo e no sem custo. */
+  stock_value: number | null;
+  /** Linhas de loja com saldo e sem custo, fora do valor. */
+  no_cost_stores: number;
+  /** Linhas de loja com saldo negativo, fora do valor. */
+  negative_stores: number;
 };
 
 export type ConsolidatedLine = {
@@ -108,6 +116,12 @@ export type ConsolidatedLine = {
   /** Média dos custos médios das lojas, ponderada pelo saldo de cada uma. */
   average_cost: number | null;
   estimated: boolean;
+  /** D14: saldo vezes custo médio, em reais; nulo no saldo negativo e no sem custo. */
+  stock_value: number | null;
+  /** Linhas de loja com saldo e sem custo, fora do valor. */
+  no_cost_stores: number;
+  /** Linhas de loja com saldo negativo, fora do valor. */
+  negative_stores: number;
 };
 
 export type ProductStockView = {
@@ -263,10 +277,12 @@ export function tamanhosFechados(p: Pick<ProdutoRow, "presentations">): TamanhoF
 export async function montarLinhasDeEstoque(
   c: Tx,
   lojas: Loja[],
-  opts: { emporio_product_id?: string; todosOsPares?: boolean } = {},
+  opts: { emporio_product_id?: string; todosOsPares?: boolean; segment_id?: string } = {},
 ): Promise<StockLine[]> {
   const produtos: ProdutoRow[] = await c.emporioProduct.findMany({
-    where: opts.emporio_product_id ? { id: opts.emporio_product_id } : NAO_E_MAQUINA,
+    where: opts.emporio_product_id
+      ? { id: opts.emporio_product_id }
+      : { ...NAO_E_MAQUINA, ...(opts.segment_id ? temSegmentoWhere(opts.segment_id) : {}) },
     include: INCLUDE_PRODUTO,
   });
   if (produtos.length === 0 || lojas.length === 0) return [];
@@ -380,6 +396,10 @@ export async function montarLinhasDeEstoque(
       const pendente = pendentePorPar.get(k) ?? 0;
       // Q297: com saldo zero ou negativo o médio sai nulo, e o custo do produto passa a ser a última compra.
       const novos = camposDeCusto(custo, decToNum(p.reference_cost));
+      const custoMedioDaLinha =
+        (custo.saldo_empresa ?? custo.saldo) > 0 && custo.custo_medio !== null ? arred4(custo.custo_medio) : null;
+      const situacao = situacaoDoEstoque(custo.saldo, custoMedioDaLinha);
+      const valorCent = valorDoEstoqueCent(custo.saldo, custoMedioDaLinha, situacao);
       linhas.push({
         stock_balance: custo.saldo,
         suggested_cost: novos.suggested_cost,
@@ -392,13 +412,16 @@ export async function montarLinhasDeEstoque(
         total_qty: custo.saldo,
         loose_qty: arred3(solto),
         sealed: lacrado,
-        average_cost: (custo.saldo_empresa ?? custo.saldo) > 0 && custo.custo_medio !== null ? arred4(custo.custo_medio) : null,
+        average_cost: custoMedioDaLinha,
         estimated: custo.estimado,
         min_qty: min,
         max_qty: max,
         needs_restock: !foraDasLojas && min !== null && custo.saldo <= min,
         suggested_qty: foraDasLojas || max === null ? null : Math.max(0, arred3(max - (custo.saldo + pendente))),
         outside_product_stores: foraDasLojas,
+        stock_value: valorCent === null ? null : valorCent / 100,
+        no_cost_stores: situacao === "custo_ausente" ? 1 : 0,
+        negative_stores: situacao === "negativo" ? 1 : 0,
       });
     }
   }
@@ -437,6 +460,8 @@ function consolidar(linhas: StockLine[]): ConsolidatedLine[] {
         soma += l.total_qty * l.average_cost;
       }
     }
+    // A17, D14: loja zerada não vira R$ 0,00 quando a que tem saldo está fora da conta.
+    const comSaldo = lista.filter((l) => l.total_qty !== 0);
     saida.push({
       emporio_product_id: lista[0].emporio_product_id,
       product_name: lista[0].product_name,
@@ -446,6 +471,9 @@ function consolidar(linhas: StockLine[]): ConsolidatedLine[] {
       sealed: [...sealed.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
       average_cost: peso > 0 ? arred4(soma / peso) : null,
       estimated: lista.some((l) => l.estimated),
+      stock_value: resumirValorEmEstoque(comSaldo.length > 0 ? comSaldo : lista).value,
+      no_cost_stores: lista.reduce((s, l) => s + l.no_cost_stores, 0),
+      negative_stores: lista.reduce((s, l) => s + l.negative_stores, 0),
     });
   }
   saida.sort((a, b) => a.product_name.localeCompare(b.product_name, "pt-BR"));
@@ -521,13 +549,14 @@ export async function saldoDaLojaAction(
   db: TenantPrismaClient,
   ator: Ator,
   establishment_id: string,
+  opts: { segment_id?: string } = {},
 ): Promise<ActionResult<StockLine[]>> {
   const foraDoCaixa = await recusarCaixa(db, ator, "ver o estoque");
   if (foraDoCaixa) return foraDoCaixa;
   // Q128: o Gestor lê o estoque de qualquer loja.
   const loja = await acharLoja(db, ator, establishment_id, true);
   if (!loja.ok) return loja;
-  return ok(await montarLinhasDeEstoque(delegates(db), [loja.data]));
+  return ok(await montarLinhasDeEstoque(delegates(db), [loja.data], { segment_id: opts.segment_id }));
 }
 
 export async function saldoDoProdutoAction(
@@ -556,6 +585,9 @@ export async function saldoDoProdutoAction(
       sealed: [],
       average_cost: null,
       estimated: false,
+      stock_value: null,
+      no_cost_stores: 0,
+      negative_stores: 0,
     },
   });
 }
@@ -563,11 +595,12 @@ export async function saldoDoProdutoAction(
 export async function estoqueConsolidadoAction(
   db: TenantPrismaClient,
   ator: Ator,
+  opts: { segment_id?: string } = {},
 ): Promise<ActionResult<ConsolidatedLine[]>> {
   const foraDoCaixa = await recusarCaixa(db, ator, "ver o estoque");
   if (foraDoCaixa) return foraDoCaixa;
   const lojas = await lojasVisiveis(db, ator, false, true);
-  const linhas = await montarLinhasDeEstoque(delegates(db), lojas);
+  const linhas = await montarLinhasDeEstoque(delegates(db), lojas, { segment_id: opts.segment_id });
   return ok(consolidar(linhas));
 }
 

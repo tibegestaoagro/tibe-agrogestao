@@ -25,6 +25,32 @@ export function valorDoEstoqueCent(quantity: number, unitCost: number | null, si
   return Math.round(Number((quantity * unitCost * 100).toPrecision(12)));
 }
 
+export type ResumoDoValorEmEstoque = {
+  /** Nulo quando nenhuma linha tem valor (A17). */
+  value: number | null;
+  products: number;
+  no_cost: number;
+  negative: number;
+};
+
+/** D15: soma em centavos as linhas recebidas (`products` é quantas são) e os contadores delas. */
+export function resumirValorEmEstoque(
+  linhas: { stock_value: number | null; no_cost_stores: number; negative_stores: number }[],
+): ResumoDoValorEmEstoque {
+  let cent = 0;
+  let comValor = 0;
+  let semCusto = 0;
+  let negativos = 0;
+  for (const l of linhas) {
+    semCusto += l.no_cost_stores;
+    negativos += l.negative_stores;
+    if (l.stock_value === null) continue;
+    comValor += 1;
+    cent += Math.round(l.stock_value * 100);
+  }
+  return { value: comValor === 0 ? null : cent / 100, products: linhas.length, no_cost: semCusto, negative: negativos };
+}
+
 export type IndicesSobreEstoque = {
   cmv_sobre_estoque: number | null;
   lucro_bruto_sobre_estoque_pct: number | null;
