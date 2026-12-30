@@ -26,7 +26,7 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-30. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: nota impressa em Compras, com o desenho aprovado e o plano escrito, esperando a aprovação do plano
+### Agora: nota impressa em Compras, com o plano aprovado e em execução desde 30/12, 13h (o Fable rege, a pedido do usuário)
 
 `main` em `24124316` (A pagar por linha em produção). Branch `emporio-nota-impressa-em-compras`: desenho e plano, nenhum código.
 
