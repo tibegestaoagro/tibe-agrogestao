@@ -364,10 +364,9 @@ confere("o estorno fecha o painel", enviar_e_esperar_fechar(), painel()[:300])
 saldo3 = saldo_da_conta()
 confere("a Tp Banco volta a R$ 1.000,00", saldo3 == 1000.0, saldo3)
 ir(PAGAR)
-esperar(lambda: "A pagar" in titulo_da_tela() or "pagar" in titulo_da_tela().lower(), 60)
-time.sleep(2)
+# A lista chega depois do título: a presença vem antes, senão a ausência passa com a lista vazia.
+confere_quando("os pedidos de pagamento seguem la (Tp Conta A, para o sinal de que a lista carregou)", lambda: "Tp Conta A" in texto_do_main(), 60, lambda: texto_principal(300))
 confere("nada sobrou em A pagar da saida estornada", len(linhas_com("Tp Compra de lenha")) == 0 and "Tp Compra de lenha" not in texto_do_main(), linhas_com("Tp Compra de lenha"))
-confere("os pedidos de pagamento seguem la (Tp Conta A, para o sinal de que a lista carregou)", "Tp Conta A" in texto_do_main(), texto_principal(300))
 
 passo("3c. Entrada direta de R$ 250,00 na gaveta da Tp Loja 1")
 entrar("dono")
