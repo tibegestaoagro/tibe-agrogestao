@@ -12,7 +12,7 @@ exigirBancoLocal();
  * 5: lote. 6: filtro em Produtos. 7: estoque com filtro e valor. 8: o que não muda.
  */
 
-import { limparMundo, montarMundo, novaMaquina, type AtorDeTeste } from "./_maquina-de-teste";
+import { chaveDeTeste, limparMundo, montarMundo, novaMaquina, type AtorDeTeste } from "./_maquina-de-teste";
 
 let falhas = 0;
 let falhasNaSecao = 0;
@@ -571,6 +571,66 @@ async function main() {
       await arquivarDireto(S1);
       const arq = await ler(`stock?establishment_id=${L1}&segment_id=${S1}`);
       check("segmento arquivado continua filtrando o estoque", igual(idsDe(arq), conjunto([p1.e, p2.e, p3.e, p4.e])), arq.length);
+
+      // D14: a mesma conta de Estatísticas. O par zerado só vira linha lá quando vendeu no período.
+      const p7 = await novoProduto("Sete P7 zerado");
+      await inicial(L1, p7.e, 2, 10);
+      const preco = await Cat.definirPrecoAction(db, owner, { establishment_id: L1, presentation_id: p7.p, price: 25 });
+      if (!preco.ok) throw new Error(`preço: ${JSON.stringify(preco)}`);
+      const { abrirTurnoDeTeste } = await import("./_emporio-turno");
+      await abrirTurnoDeTeste(db, owner, L1);
+      const venda = await chamar(owner, "sales", "POST", "sales", {
+        operation_key: chaveDeTeste("m288-vd"), establishment_id: L1, customer_id: A.clienteId,
+        items: [{ emporio_product_id: p7.e, presentation_id: p7.p, quantity: 2, unit_price: 25 }],
+        payments: [{ kind: "dinheiro", amount: 50 }],
+      });
+      if (venda.status !== 201) throw new Error(`venda: ${JSON.stringify(venda)}`);
+
+      const Res = (await import("@/lib/actions/emporio-estoque-resultado")) as Dado;
+      const hoje = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
+      async function paridade(modo: string, pares: [string, string, string][]) {
+        const res = await Res.lerEstoqueDoPeriodoAction(db, owner, { from: hoje, to: hoje });
+        if (!res.ok) throw new Error(`resultado do estoque: ${JSON.stringify(res)}`);
+        const porLoja = new Map([[L1, await ler(`stock?establishment_id=${L1}`)], [L2, await ler(`stock?establishment_id=${L2}`)]]);
+        for (const [rotulo, loja, produto] of pares) {
+          const deLa = res.data.linhas.find((l: Dado) => l.establishment_id === loja && l.emporio_product_id === produto);
+          const daqui = linha(porLoja.get(loja) as Dado[], produto);
+          check(
+            `custo por ${modo}, ${rotulo}: stock_value igual ao de Estatísticas`,
+            deLa !== undefined && daqui !== undefined && daqui.stock_value === deLa.value,
+            { estoque: daqui?.stock_value, estatisticas: deLa?.value, linha: deLa !== undefined },
+          );
+        }
+        return porLoja;
+      }
+      await paridade("loja", [
+        ["positivo", L1, p1.e],
+        ["negativo na L2", L2, p1.e],
+        ["negativo", L1, p2.e],
+        ["sem custo", L1, p3.e],
+        ["zerado", L1, p7.e],
+      ]);
+
+      // Custo por empresa: as duas lojas são da mesma, com custos 2 e 4, e a média 3 vale nas duas.
+      const empresas = await P.establishment.findMany({ where: { id: { in: [L1, L2] } }, select: { company_id: true } });
+      check("as duas lojas são da mesma empresa", empresas.length === 2 && empresas[0].company_id === empresas[1].company_id, empresas);
+      const p8 = await novoProduto("Sete P8 empresa");
+      await inicial(L1, p8.e, 10, 2);
+      await inicial(L2, p8.e, 10, 4);
+      await P.emporioSettings.upsert({ where: { tenant_id: A.tenantId }, create: { tenant_id: A.tenantId, cost_scope: "empresa" }, update: { cost_scope: "empresa" } });
+      try {
+        const porLoja = await paridade("empresa", [
+          ["L1", L1, p8.e],
+          ["L2", L2, p8.e],
+          ["zerado", L1, p7.e],
+          ["negativo", L1, p2.e],
+          ["sem custo", L1, p3.e],
+        ]);
+        const valores = [L1, L2].map((l) => linha(porLoja.get(l) as Dado[], p8.e)?.stock_value);
+        check("no modo empresa, 10 unidades valem 30 nas duas lojas (e não 20 e 40)", igual(valores, [30, 30]), valores);
+      } finally {
+        await P.emporioSettings.update({ where: { tenant_id: A.tenantId }, data: { cost_scope: "loja" } });
+      }
 
       const Custo = (await import("@/lib/emporio/estoque-a-custo")) as Dado;
       const resumir = Custo.resumirValorEmEstoque;

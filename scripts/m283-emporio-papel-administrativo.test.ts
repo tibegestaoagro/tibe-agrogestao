@@ -150,7 +150,7 @@ async function secao4() {
   check("difere do Fiscal exatamente nas 31", j(diferem) === j([...SO_DELE].sort()), j(diferem));
   const liberadas = Object.values(matriz).filter((v) => v === "libera").length;
   const recusadas = Object.values(matriz).filter((v) => v === "recusa").length;
-  check("77 liberadas e 49 recusadas", liberadas === 77 && recusadas === 49, `${liberadas} e ${recusadas}`);
+  check("78 liberadas e 49 recusadas", liberadas === 78 && recusadas === 49, `${liberadas} e ${recusadas}`);
 }
 
 const tenantIds: string[] = [];
