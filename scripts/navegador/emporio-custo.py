@@ -6,7 +6,7 @@
 #   loja: o campo "Base do preco sugerido" saiu do painel
 #   saldo zero (Q297): o custo e a ultima compra, com "sem estoque: ultima compra"
 #   estoque da loja: R$ 2,35 por kg, sem "Ultima compra"
-#   nova compra (Q296): "Nesta loja o sistema tem 100 kg" e "Sem estoque nesta loja"
+#   compra sem nota (Q296): "Nesta loja o sistema tem 100 kg" e "Sem estoque nesta loja"
 #   celular (360 px): a tela do produto nao rola na horizontal
 #
 # cenario: scripts/_cenario-emporio-custo.ts
@@ -114,9 +114,9 @@ pagina = js("(document.querySelector('main') || document.body).innerText.replace
 confere("o estoque mostra R$ 2,35 por kg", "R$ 2,35 por kg" in pagina, pagina[:800])
 confere("o estoque não mostra Última compra", "Última compra" not in pagina, pagina[:800])
 
-passo("5. Nova compra: saldo antes da compra (Q296)")
+passo("5. Compra sem nota: saldo antes da compra (Q296)")
 ir("/emporio/compras")
-confere("abre Nova compra", bool(esperar(lambda: clicar("Nova compra"), 30)))
+confere("abre Compra sem nota", bool(esperar(lambda: clicar("Compra sem nota"), 30)))
 time.sleep(1.5)
 confere("painel abriu", painel_aberto())
 confere("escolhe a Dc Loja", escolher("Loja", "Dc Loja") is True)

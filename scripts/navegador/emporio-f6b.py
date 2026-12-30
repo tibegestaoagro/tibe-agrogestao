@@ -124,7 +124,7 @@ confere("o menu do Vendedor não tem o Histórico", "/emporio/historico" not in 
 confere("/emporio/despesas leva ao início do Empório", ir("/emporio/despesas") == "/emporio")
 confere("/emporio/resultado leva ao início do Empório", ir("/emporio/resultado") == "/emporio")
 ir("/emporio/compras")
-confere("sem o botão de lançar compra (sem a chave)", not js("Array.from(document.querySelectorAll('button')).some(b => /nova compra|lançar compra|registrar compra/i.test(b.innerText))"))
+confere("sem o botão de lançar compra (sem a chave)", not js("Array.from(document.querySelectorAll('button')).some(b => /nova compra|compra sem nota|lançar compra|registrar compra/i.test(b.innerText))"))
 ir("/emporio")
 abrir_grupo("Operação")
 abrir_subgrupos()

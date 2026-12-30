@@ -305,7 +305,7 @@ confere("o quadro mostra o telefone dele", "(34) 99111-2222" in escolhido(), esc
 passo("9. O Gestor na Compra: o fornecedor por busca, sem Consumidor final")
 entrar("gestor")
 ir("/emporio/compras")
-confere("abre Nova compra", abrir_painel("Nova compra"))
+confere("abre Compra sem nota", abrir_painel("Compra sem nota"))
 confere("sem fornecedor, o quadro está vazio", no_painel("Nenhum fornecedor escolhido."), escolhido("fornecedor"))
 confere("escolhe o produto", escolher_por_aria("Produto do item 1", RACAO) is True)
 confere("a quantidade é 3", preencher_aria("Quantidade do item 1", "3") != "SEM CAMPO")

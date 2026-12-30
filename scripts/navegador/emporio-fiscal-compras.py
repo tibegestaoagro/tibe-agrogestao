@@ -1,10 +1,10 @@
 # Validacao viva da funcao Fiscal nas compras e nas notas (Q601, Q611, Q612):
 #
 #   1. Compras: Cancelar so na compra dele sem pagamento; Receber a pendente
-#   2. Nova compra sem A vista e sem Entrada, lancada pela tela
+#   2. Compra sem nota sem A vista e sem Entrada, lancada pela tela
 #   3. Corrigir lancamento e Voltar para pendente, conforme quem lancou e se ha pagamento (tambem na sessao do Dono)
 #   4. Prestacao de servico num item de NF-e, a troca para Uso e consumo sem classe, lancar em parcelas
-#   5. 390 px: Nova compra e Lancar nota
+#   5. 390 px: Compra sem nota e Lancar nota
 #
 # cenario: scripts/_cenario-emporio-fiscal.ts
 # sessao: fiscal fc-fiscal@teste.local
@@ -142,7 +142,7 @@ largura(1280)
 # --- 1 ---------------------------------------------------------------------------------
 passo("1. Compras do Fiscal")
 onde = ir("/emporio/compras")
-confere("Compras abre com Nova compra e Bipar", onde == "/emporio/compras" and "Nova compra" in botoes() and "Bipar nota" in botoes(), botoes())
+confere("Compras abre com Compra sem nota e Bipar", onde == "/emporio/compras" and "Compra sem nota" in botoes() and "Bipar nota" in botoes(), botoes())
 confere("a compra dele sem pagamento (R$ 51,00) tem Cancelar", linha("R$ 51,00") is not None and "Cancelar" in linha("R$ 51,00"), linha("R$ 51,00"))
 confere("a compra dele com pagamento parcial (R$ 52,00) NAO tem Cancelar", linha("R$ 52,00") is not None and "Cancelar" not in linha("R$ 52,00"), linha("R$ 52,00"))
 confere("a compra do Dono (R$ 53,00) tem Receber e NAO tem Cancelar", linha("R$ 53,00") is not None and "Receber" in linha("R$ 53,00") and "Cancelar" not in linha("R$ 53,00"), linha("R$ 53,00"))
@@ -151,8 +151,8 @@ js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).f
 confere("receber a compra pendente funciona", bool(esperar(lambda: linha("R$ 53,00") is not None and "Receber" not in linha("R$ 53,00"), 90)), linha("R$ 53,00"))
 
 # --- 2 ---------------------------------------------------------------------------------
-passo("2. Nova compra, so a prazo")
-confere("abre Nova compra", abrir_painel(lambda: clicar("Nova compra"), "Forma de pagamento"), painel()[:200])
+passo("2. Compra sem nota, so a prazo")
+confere("abre Compra sem nota", abrir_painel(lambda: clicar("Compra sem nota"), "Forma de pagamento"), painel()[:200])
 forma = campo_do_painel("Forma de pagamento")
 confere("vem marcada A prazo", js("(" + forma + ").innerText.trim()") == "A prazo", js("(" + forma + ").innerText.trim()"))
 lidas = opcoes(forma)
@@ -193,9 +193,9 @@ ir("/emporio/compras/notas/" + NOTAS["8003"])
 confere("Dono na 8003 (com pagamento): tem Corrigir", "Corrigir lançamento" in botoes(), botoes())
 ir("/emporio/compras")
 confere("Dono: a compra com pagamento parcial tem Cancelar", "Cancelar" in (linha("R$ 52,00") or []), linha("R$ 52,00"))
-abrir_painel(lambda: clicar("Nova compra"), "Forma de pagamento")
+abrir_painel(lambda: clicar("Compra sem nota"), "Forma de pagamento")
 lidas = opcoes(campo_do_painel("Forma de pagamento"))
-confere("Dono: a Nova compra tem À vista", lidas == ["À vista", "A prazo", "Parcelada"], lidas)
+confere("Dono: a Compra sem nota tem À vista", lidas == ["À vista", "A prazo", "Parcelada"], lidas)
 fechar()
 
 # --- 4 ---------------------------------------------------------------------------------
@@ -264,7 +264,7 @@ abrir_painel(lambda: clicar("Lançar"), "Itens da nota")
 painel_no_celular("dono-lancar-nota")
 fechar()
 ir("/emporio/compras")
-abrir_painel(lambda: clicar("Nova compra"), "Forma de pagamento")
+abrir_painel(lambda: clicar("Compra sem nota"), "Forma de pagamento")
 painel_no_celular("dono-nova-compra")
 fechar()
 largura(1280)
@@ -306,10 +306,10 @@ confere("8008: a frase do vinculo aparece ao voltar para servico", escolher_em(D
 fechar()
 
 # --- 5 (compra) ------------------------------------------------------------------------
-passo("5b. 390 px: Nova compra")
+passo("5b. 390 px: Compra sem nota")
 largura(390, 844)
 ir("/emporio/compras")
-abrir_painel(lambda: clicar("Nova compra"), "Forma de pagamento")
+abrir_painel(lambda: clicar("Compra sem nota"), "Forma de pagamento")
 painel_no_celular("fiscal-nova-compra")
 fechar()
 largura(1280)

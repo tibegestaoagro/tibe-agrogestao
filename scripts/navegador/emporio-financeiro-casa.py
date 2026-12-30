@@ -289,7 +289,7 @@ def esc():
     time.sleep(1)
 
 
-confere("abre Nova compra", esperar(lambda: clicar("Nova compra") and esperar(painel_aberto, 5), 60))
+confere("abre Compra sem nota", esperar(lambda: clicar("Compra sem nota") and esperar(painel_aberto, 5), 60))
 time.sleep(1.5)
 confere("escolhe o produto", escolher_por_aria("Produto do item 1", "Fin Ração") is True)
 confere("o valor total do item e 10", preencher_aria("Valor total do item 1", "10") != "SEM CAMPO")

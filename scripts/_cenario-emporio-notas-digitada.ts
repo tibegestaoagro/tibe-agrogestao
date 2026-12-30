@@ -121,6 +121,7 @@ async function main() {
     k2: chave("2612", F1, 1, 8002),
     k3: chave("2612", FAZENDA, 895, 8003),
     k9: chave("2612", F1, 1, 8009),
+    k11: chave("2612", F1, 1, 8011),
     f1: F1,
     f3: F3,
     fazenda: FAZENDA,

@@ -17,7 +17,8 @@
 #      e o aviso das empresas uma vez so
 #   9. Bipar em Compras com uma chave que ninguem importou: Dono e Gerente geral veem o paragrafo e o botao "Lancar
 #      esta nota a mao" (leva a lista com o painel e a chave); o Vendedor le a orientacao, sem botao
-#  10. fotos do painel e da ficha no celular (390x844)
+#  10. fotos do painel, da ficha e da tela Compras no celular (390x844)
+#  11. (roda antes do 10) pela tela Compras: Lancar nota impressa, a recusa do NCM e o NCM na ficha (Q655, Q656)
 #
 # cenario: scripts/_cenario-emporio-notas-digitada.ts
 # sessao: fin nd-fin@teste.local
@@ -567,8 +568,52 @@ entrar("fin")
 ir("/emporio/compras/notas?digitar=123abc")
 confere("?digitar com chave invalida nao abre o painel", not painel_aberto(), caminho())
 
+# --- 11 --------------------------------------------------------------------------------
+passo("11. Pela tela Compras: Lancar nota impressa, com NCM (Q655, Q656)")
+F_NCM = "Item 1: o NCM tem 8 números."
+
+
+def recusa_do_ncm(valor):
+    """Digita o NCM, espera a recusa anterior sumir (senao a velha passaria pela nova) e envia."""
+    preencher_rot("NCM", valor)
+    if not esperar(lambda: erro_do_campo("Itens") == "", 10):
+        return "A RECUSA ANTERIOR NAO SUMIU"
+    enviar_painel()
+    esperar(lambda: erro_do_campo("Itens") != "", 30)
+    return erro_do_campo("Itens")
+
+
+entrar("fin")
+ir("/emporio/compras")
+confere_quando("a tela Compras tem o botao Lancar nota impressa", lambda: tem_botao("Lançar nota impressa"), detalhe=lambda: texto_principal(200))
+foto("compras-cabecalho")
+confere("o painel abre com Chave de acesso", abrir_painel("Lançar nota impressa", "Chave de acesso") and tem_campo("Chave de acesso"), painel()[:200])
+preencher("Chave de acesso", CH["k11"])
+confere_quando("o fornecedor da chave ja e conhecido", lambda: ("Fornecedor: " + NOME_F1) in painel(), detalhe=lambda: painel()[:600])
+preencher("Data de emissão", "2026-12-13")
+preencher_item(descricao="Milho ND")
+r = recusa_do_ncm("1005901")
+confere("NCM com 7 numeros: a recusa aparece no quadro Itens", r == F_NCM, r)
+r = recusa_do_ncm("1005.90.101")
+confere("NCM com 9 numeros e pontos (1005.90.101): a recusa aparece no quadro Itens", r == F_NCM, r)
+preencher_rot("NCM", "1005.90.10")
+confere("o campo NCM guarda os pontos como foram digitados", valor_rot("NCM") == "1005.90.10", valor_rot("NCM"))
+js("(() => { const l = " + (_ROT % (repr("NCM"), 0)) + "; if (l) l.scrollIntoView({ block: 'center' }); })()")
+time.sleep(0.8)
+foto("compras-nota-impressa")
+enviar_painel()
+confere("NCM com pontos (1005.90.10): a nota e guardada", quadro_do_servidor(), [js("location.pathname"), erro_do_campo("Itens")])
+
+
+def ncm_na_ficha():
+    """A celula da coluna NCM na tabela Itens da ficha."""
+    return js("(() => { const t = Array.from(document.querySelectorAll('main table')).find(x => Array.from(x.querySelectorAll('thead th')).some(h => h.textContent.trim() === 'NCM')); if (!t) return 'SEM TABELA'; const n = Array.from(t.querySelectorAll('thead th')).findIndex(h => h.textContent.trim() === 'NCM'); const tr = t.querySelector('tbody tr'); return tr ? tr.children[n].textContent.trim() : 'SEM LINHA'; })()")
+
+
+confere_quando("a ficha da nota mostra NCM 10059010", lambda: "NF 8011" in pagina() and ncm_na_ficha() == "10059010", detalhe=ncm_na_ficha)
+
 # --- 10 --------------------------------------------------------------------------------
-passo("10. No celular (390x844): o painel de lancar nota impressa e a ficha")
+passo("10.No celular (390x844): o painel de lancar nota impressa e a ficha")
 cdp("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=2, mobile=True)
 time.sleep(1.0)
 ir("/emporio/compras/notas")
@@ -589,8 +634,30 @@ ir("/emporio/compras/notas/" + ID2)
 m = js("({ largura: window.innerWidth, doc: document.documentElement.scrollWidth })")
 confere("a 390 px a ficha da nota com transportadora nao rola para o lado", m["doc"] <= m["largura"], m)
 foto("celular-ficha")
+# O Financeiro so ve dois botoes em Compras: a fileira de quatro e a do Dono.
+entrar("dono")
+ir("/emporio/compras")
+QUATRO = ("Notas recebidas", "Bipar nota", "Lançar nota impressa", "Compra sem nota")
+
+
+def faltando():
+    return [b for b in QUATRO if not (tem_botao(b) or tem_link(b))]
+
+
+esperar(lambda: not faltando(), 30)
+m = js("({ largura: window.innerWidth, doc: document.documentElement.scrollWidth })")
+confere("a 390 px o Dono ve os quatro botoes em Compras e a pagina nao rola para o lado", not faltando() and m["doc"] <= m["largura"], [m, faltando()])
+foto("celular-compras")
+abrir_painel("Lançar nota impressa", "Chave de acesso")
+js("(() => { const l = " + (_ROT % (repr("NCM"), 0)) + "; if (l) l.scrollIntoView({ block: 'center' }); })()")
+time.sleep(0.8)
+foto("celular-painel-item")
+fechar_painel()
 cdp("Emulation.clearDeviceMetricsOverride")
 time.sleep(1.0)
+ir("/emporio/compras")
+esperar(lambda: not faltando(), 30)
+foto("compras-cabecalho-dono")
 
 # O cenario instala o pacote de teste na raiz do repo e cria conta nova: limpar o que ele deixou.
 passo("Fim. Limpa o cenario (libera os emails e remove o pacote de teste)")

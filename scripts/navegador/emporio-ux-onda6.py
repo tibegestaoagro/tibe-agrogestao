@@ -392,7 +392,7 @@ repor = [(l[0], l[1]) for l in linhas_da_tabela() if len(l) > 1]
 confere("Estoque em Todas (varias lojas): a coluna Loja, o Sal da Loja 1 e a Racao da Loja 2", "loja" in cabecalhos_da_tabela() and (LOJA_1, "U6 Sal") in repor and (LOJA_2, "U6 Ração") in repor, [cabecalhos_da_tabela(), repor[:12]])
 api("PUT", "/api/v1/emporio/stock/limits", {**minimo_da_racao, "min_qty": None})
 
-passo("6b. Nova compra, Conta avulsa e Nova transferencia abrem com a loja do topo")
+passo("6b. Compra sem nota, Conta avulsa e Nova transferencia abrem com a loja do topo")
 
 
 def campo_do_formulario(rotulo):
@@ -401,19 +401,19 @@ def campo_do_formulario(rotulo):
 
 por_cookie(l2)
 ir("/emporio/compras")
-confere("abre Nova compra", clicar("Nova compra"))
+confere("abre Compra sem nota", clicar("Compra sem nota"))
 esperar(painel_aberto, 20)
 time.sleep(1)
-confere("Nova compra, com a Loja 2 no topo, abre com 'Loja' = " + LOJA_2, campo_do_formulario("Loja") == LOJA_2, campo_do_formulario("Loja"))
+confere("Compra sem nota, com a Loja 2 no topo, abre com 'Loja' = " + LOJA_2, campo_do_formulario("Loja") == LOJA_2, campo_do_formulario("Loja"))
 foto("nova-compra-loja2-1280")
 js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
 time.sleep(1)
 por_cookie(None)
 ir("/emporio/compras")
-clicar("Nova compra")
+clicar("Compra sem nota")
 esperar(painel_aberto, 20)
 time.sleep(1)
-confere("com 'Todas' no topo, Nova compra abre sem loja marcada (como antes)", campo_do_formulario("Loja") != LOJA_2 and campo_do_formulario("Loja") != LOJA_1, campo_do_formulario("Loja"))
+confere("com 'Todas' no topo, Compra sem nota abre sem loja marcada (como antes)", campo_do_formulario("Loja") != LOJA_2 and campo_do_formulario("Loja") != LOJA_1, campo_do_formulario("Loja"))
 js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
 time.sleep(1)
 # Trocar a loja na propria tela, com o formulario ja montado: ele precisa abrir com a loja nova.
@@ -422,10 +422,10 @@ ir("/emporio/compras")
 confere("em Compras, troca o topo para " + LOJA_2, trocar_loja(LOJA_2) is True)
 esperar(lambda: botao_topo() == "Loja: " + LOJA_2, 30)
 time.sleep(2)
-clicar("Nova compra")
+clicar("Compra sem nota")
 esperar(painel_aberto, 20)
 time.sleep(1)
-confere("depois de trocar na propria tela, Nova compra abre com 'Loja' = " + LOJA_2, campo_do_formulario("Loja") == LOJA_2, campo_do_formulario("Loja"))
+confere("depois de trocar na propria tela, Compra sem nota abre com 'Loja' = " + LOJA_2, campo_do_formulario("Loja") == LOJA_2, campo_do_formulario("Loja"))
 js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
 time.sleep(1)
 

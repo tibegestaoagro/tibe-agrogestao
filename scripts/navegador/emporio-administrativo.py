@@ -361,11 +361,11 @@ for valor, quem, oque in (("57,00", "FC Administrativo", "a compra dele"), ("80,
 foto("adm-a-pagar-lancada-por")
 
 ir("/emporio/compras")
-confere("abre Nova compra", abrir_painel(lambda: clicar("Nova compra"), "Forma de pagamento"), painel()[:200])
+confere("abre Compra sem nota", abrir_painel(lambda: clicar("Compra sem nota"), "Forma de pagamento"), painel()[:200])
 formas = opcoes_do_select("Forma de pagamento")
-confere("a Nova compra nao oferece À vista", formas == ["A prazo", "Parcelada"], formas)
+confere("a Compra sem nota nao oferece À vista", formas == ["A prazo", "Parcelada"], formas)
 lojas = opcoes_do_select("Loja")
-confere("a Nova compra oferece as duas lojas", sorted(lojas) == ["FC Filial", "FC Matriz"], lojas)
+confere("a Compra sem nota oferece as duas lojas", sorted(lojas) == ["FC Filial", "FC Matriz"], lojas)
 fechar()
 
 

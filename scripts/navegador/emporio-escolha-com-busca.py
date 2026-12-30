@@ -1,5 +1,5 @@
 # Validacao viva da escolha com busca (Q615 a Q620, spec 2026-12-29 secoes 5 e 11): o componente
-# do kit na Nova compra, na categoria do Novo produto e no filtro de subcentro do A pagar.
+# do kit na Compra sem nota, na categoria do Novo produto e no filtro de subcentro do A pagar.
 # Nao grava nada: toda tentativa de salvar termina em recusa.
 #
 # cenario: scripts/_cenario-escolha-com-busca.ts
@@ -86,7 +86,7 @@ def abrir_compra():
 
 
 def na_compra():
-    passo("Nova compra: clique real com a lista aberta")
+    passo("Compra sem nota: clique real com a lista aberta")
     abrir_compra()
     tem_busca = js("(() => { const t = document.querySelector('[role=dialog] [aria-label=\"" + ITEM + "\"]'); return !!t && t.hasAttribute('data-escolha-com-busca'); })()")
     confere("o produto do item é uma escolha com busca", bool(tem_busca))
