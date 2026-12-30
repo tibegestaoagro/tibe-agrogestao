@@ -148,7 +148,7 @@ export const FIGURAS: Figura[] = [
     pagina: "/emporio/compras",
     papel: "gestor",
     legenda: "Lançando uma compra de mercadoria",
-    alt: "Painel Nova compra com fornecedor, itens, frete, forma de pagamento e de onde saiu o dinheiro",
+    alt: "Painel Compra sem nota com fornecedor, itens, frete, forma de pagamento e de onde saiu o dinheiro",
     marcas: [
       { numero: 1, alvo: "o campo Fornecedor", texto: "Opcional. Toque em Escolher fornecedor e busque pelo nome, pelo documento ou por um pedaço do telefone. Na propriedade do dono, a forma de pagamento some." },
       { numero: 2, alvo: "a lista de itens (produto, quantidade, valor total do item)", texto: "Digite o valor total de cada item, não o valor por unidade." },

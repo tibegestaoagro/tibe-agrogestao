@@ -54,8 +54,9 @@ export function ParteDePrimeirosPassos() {
       itens={[
         <><strong>Início</strong> e <strong>Vender</strong>, no alto.</>,
         <><strong>Vendas</strong>: Vendas, Orçamentos, Clientes, Fiado, Franqueados e Vendedores.</>,
-        <><strong>Estoque</strong>: Produtos, Estoque, Compras, Transferências e Fornecedores.</>,
-        <><strong>Gestão de Máquinas</strong>, solta no menu, logo depois de Estoque.</>,
+        <><strong>Estoque</strong>: Produtos, Estoque e Transferências.</>,
+        <><strong>Compras</strong>: Compras, Notas recebidas e Fornecedores.</>,
+        <><strong>Gestão de Máquinas</strong>, solta no menu, logo depois de Compras.</>,
         <><strong>Dinheiro</strong>: Hoje, Caixa, A receber, A pagar e Aprovações.</>,
         <><strong>Estatísticas</strong>, solta no menu.</>,
         <><strong>Ajustes</strong>: Lojas, Equipe, Histórico e Configurações.</>,
@@ -418,7 +419,8 @@ export function ParteDeCompras() {
     <Tarefa
       paraQueServe="Lançar o que você comprou, guardar o custo e dar entrada no estoque quando a mercadoria chegar."
       passos={[
-        <>Abra <strong>Meu Empório</strong>, <strong>Estoque</strong> e <strong>Compras</strong>. Clique em nova compra.</>,
+        <>Abra <strong>Meu Empório</strong> e, no grupo <strong>Compras</strong>, clique em <strong>Compras</strong>. Clique em <strong>Compra sem nota</strong>.</>,
+        <>Tem a nota fiscal na mão? Então não é aqui: use <strong>Bipar nota</strong> ou <strong>Lançar nota impressa</strong>, que guardam a chave, o CFOP e o NCM. Veja <Link className="underline" href={`${B}/notas-recebidas#lancar-nota-impressa`}>Lançar a nota impressa</Link>.</>,
         <>Escolha a loja e, se quiser, clique em <strong>Escolher fornecedor</strong> e busque pelo nome, pelo CPF ou CNPJ, ou por um pedaço do telefone. Os fornecedores vêm de <Link className="underline" href={`${B}/fornecedores`}>Fornecedores</Link>.</>,
         "Adicione cada item: produto, quantidade e o valor total do item (não o valor de uma unidade).",
         "Informe o frete, se houver. Ele é dividido entre os itens pelo valor de cada um.",
@@ -446,7 +448,7 @@ export function ParteDeCompras() {
         },
         {
           quando: "O fornecedor é produtor rural e a nota é impressa ou nem existe nota",
-          fazer: "Não há XML para importar. Lance a compra à mão, em Compras, Lançar compra, como nos passos acima.",
+          fazer: <>Não há XML para importar. Com a nota impressa na mão (a nota avulsa do produtor, por exemplo), siga <Link className="underline" href={`${B}/notas-recebidas#lancar-nota-impressa`}>Lançar a nota impressa</Link>. Sem nota nenhuma, lance em <strong>Compras</strong>, <strong>Compra sem nota</strong>, como nos passos acima.</>,
         },
         {
           quando: "Lancei a compra errada",
@@ -488,7 +490,7 @@ export function ParteDeNotasRecebidas() {
       <Tarefa
         paraQueServe="Trazer para o Tibé a nota fiscal (NF-e) que o fornecedor mandou, sem digitar nada. O mesmo botão traz o CT-e (o frete) e a NFS-e (a nota de serviço). Quem importa e lança é o Dono, o Gerente geral ou o Financeiro."
         passos={[
-          <>Abra <strong>Meu Empório</strong> e, no grupo <strong>Estoque</strong>, clique em <strong>Notas recebidas</strong>. Também dá para chegar por <strong>Compras</strong>, no botão <strong>Notas recebidas</strong>.</>,
+          <>Abra <strong>Meu Empório</strong> e, no grupo <strong>Compras</strong>, clique em <strong>Notas recebidas</strong>. Também dá para chegar por <strong>Compras</strong>, no botão <strong>Notas recebidas</strong>.</>,
           <>Clique em <strong>Importar XML</strong>, escolha o arquivo no campo <strong>Arquivo XML da nota</strong> (um .xml de até 1 MB) e clique em <strong>Importar</strong>. Dá para escolher vários arquivos de uma vez (até 100): com vários, o painel mostra o andamento e uma lista com o que aconteceu com cada um, sem abrir nota nenhuma. Lançar continua sendo nota por nota. O Tibé importa até 30 notas por pessoa a cada 10 minutos: num lote maior, o painel mostra a hora em que continua e segue sozinho, desde que fique aberto.</>,
           "Com um arquivo só, a nota abre na tela dela, como pendente. Nada foi criado ainda: nem compra, nem estoque, nem conta a pagar.",
           "Confira o fornecedor, a empresa, os itens e os totais. O Tibé confere a assinatura e a autorização da nota, mas não sabe se ela foi cancelada depois. Na dúvida, consulte a chave no portal da NF-e (na nota de serviço, no portal nacional da NFS-e).",
@@ -552,12 +554,12 @@ export function ParteDeNotasRecebidas() {
       <Tarefa
         paraQueServe="Guardar uma nota que só existe no papel, digitando os dados do DANFE (a nota impressa). Serve quando o fornecedor não mandou o XML e ele não aparece em lugar nenhum. Quem digita é quem importa e lança as notas."
         passos={[
-          <>Em <strong>Notas recebidas</strong>, clique em <strong>Lançar nota impressa</strong>.</>,
+          <>Em <strong>Compras</strong> ou em <strong>Notas recebidas</strong>, clique em <strong>Lançar nota impressa</strong>.</>,
           <>No campo <strong>Chave de acesso</strong>, bipe o código de barras ou digite a chave (44 números). Nota de serviço (NFS-e) não se digita: ela entra só pelo XML. O painel mostra o que a chave diz: o CNPJ de quem emitiu, o número, a série, a UF e o mês.</>,
           <>Se a série for de 890 a 899, é uma nota avulsa. A chave dela traz o CNPJ da Fazenda, e não o de quem vendeu, então o painel pede <strong>CNPJ ou CPF de quem vendeu</strong>. Digite o que está impresso na nota.</>,
           <>Escolha a <strong>Empresa que recebeu</strong>. O fornecedor é achado pelo CNPJ; se ele ainda não existe, digite o <strong>Nome do fornecedor</strong> e ele nasce junto.</>,
           <>Preencha a <strong>Data de emissão</strong> (o mês e o ano batem com os da chave) e, se quiser, a <strong>Natureza da operação</strong>.</>,
-          <>Em <strong>Itens</strong>, digite cada item como está impresso, com o CFOP. Depois preencha, se houver, <strong>Frete (R$)</strong>, <strong>Desconto (R$)</strong> e <strong>Outras despesas (R$)</strong>.</>,
+          <>Em <strong>Itens</strong>, digite cada item como está impresso, com o CFOP e, se quiser, o NCM. Depois preencha, se houver, <strong>Frete (R$)</strong>, <strong>Desconto (R$)</strong> e <strong>Outras despesas (R$)</strong>.</>,
           <>Digite o <strong>Total impresso na nota (para conferir)</strong>: o Tibé compara com a soma que ele fez e recusa se não bater. Se a nota for a prazo, preencha as <strong>Parcelas (duplicatas)</strong>.</>,
           <>Se quiser, preencha o bloco <strong>Transporte e anotação</strong> (veja a seção abaixo). Nenhum campo dele é obrigatório. Clique em <strong>Guardar a nota</strong>.</>,
           <>A nota entra como pendente, com o selo <strong>Digitada</strong>, e ainda não criou compra, estoque nem conta a pagar. Depois é <strong>Lançar</strong>, como qualquer nota.</>,
