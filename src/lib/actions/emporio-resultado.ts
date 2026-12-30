@@ -995,6 +995,8 @@ export async function montarQuadro(
 
 export type ResultadoPorLojaView = {
   month: string;
+  /** C39: as lojas do quadro lidas do retrato do fechamento; [] antes dele. */
+  frozen: ResultadoDaLojaView["frozen"];
   lojas: LojaDoResultadoView[];
   total: ReturnType<typeof somarResultados>;
 };
@@ -1046,10 +1048,12 @@ export async function resultadoPorLojaAction(
 
   let lojas: LojaDoResultadoView[];
   let month: string;
+  const frozen: ResultadoDaLojaView["frozen"] = [];
   if (!todas) {
     const r = await resultadoDaLojaAction(db, ator, { establishment_id: pedida, month: input?.month });
     if (!r.ok) return r;
     lojas = [linhaDaLoja(r.data)];
+    frozen.push(...r.data.frozen);
     month = r.data.month;
   } else {
     const visiveis = await lojasDoAtor(db, ator);
@@ -1062,6 +1066,7 @@ export async function resultadoPorLojaAction(
       });
       if (!r.ok) return r;
       lojas = r.data.stores ?? [];
+      frozen.push(...r.data.frozen);
       month = r.data.month;
     } else {
       const alcance = await db.establishment.findMany({
@@ -1075,6 +1080,7 @@ export async function resultadoPorLojaAction(
         const r = await resultadoDaLojaAction(db, ator, { establishment_id: l.id, month: input?.month });
         if (!r.ok) return r;
         lojas.push(linhaDaLoja(r.data));
+        frozen.push(...r.data.frozen);
         month = r.data.month;
       }
       if (alcance.length === 0) {
@@ -1084,7 +1090,7 @@ export async function resultadoPorLojaAction(
       }
     }
   }
-  return ok({ month, lojas, total: somarResultados(lojas) });
+  return ok({ month, lojas, total: somarResultados(lojas), frozen });
 }
 
 // ---------------------------------------------------------------------------

@@ -62,6 +62,8 @@ export type LancamentoDoCentroView = {
   id: string;
   entry_type: "income" | "expense";
   category: string | null;
+  /** C37: a descrição digitada no lançamento manual; nula nos demais. */
+  description: string | null;
   amount: number;
   status: string;
   due_date: string | null;
@@ -641,6 +643,7 @@ export async function lancamentosDoCentroAction(
       id: e.id,
       entry_type: e.entry_type,
       category: e.category,
+      description: e.emporio_manual_description,
       amount: decToNum(e.amount) ?? 0,
       status: e.status,
       due_date: isoOrNull(e.due_date),

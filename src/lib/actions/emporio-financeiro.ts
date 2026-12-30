@@ -156,6 +156,8 @@ export type RecebimentoView = {
   /** Daqui para baixo, só na ficha (fiado). `reversible` é o quanto ainda se estorna; o estorno é linha própria, negativa. */
   payment_id?: string;
   reversible?: number;
+  /** C32: a baixa teve desconto ou encargos, só se estorna inteira. A ficha sempre preenche. */
+  reversal_must_be_whole?: boolean;
   settlement_id?: string | null;
   settlement_count?: number;
   reversed?: boolean;

@@ -2,6 +2,7 @@ import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { EmporioCustomer, Prisma } from "@/generated/prisma/client";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
+import { temEncargosOuDesconto } from "@/lib/emporio/baixas";
 import { formatarNumero } from "@/lib/emporio/numeracao";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
@@ -544,6 +545,10 @@ async function leituraFinanceiraDoCliente(
             settlement_id: true,
             reversed_at: true,
             amount: true,
+            interest_amount: true,
+            fine_amount: true,
+            other_charges_amount: true,
+            discount_amount: true,
             reversals: { select: { amount: true } },
             entry: { select: { establishment_id: true, establishment: nome } },
           },
@@ -619,6 +624,7 @@ async function leituraFinanceiraDoCliente(
               m.financial_payment.reversals.reduce((s, r) => s + centavos(Number(r.amount)), 0)) /
             100
           : 0,
+        reversal_must_be_whole: m.financial_payment ? temEncargosOuDesconto(m.financial_payment) : false,
         settlement_id: m.financial_payment?.settlement_id ?? null,
         settlement_count: m.financial_payment?.settlement_id ? (baixasPorLiquidacao.get(m.financial_payment.settlement_id) ?? 1) : 1,
         reversed: m.financial_payment?.reversed_at != null,
@@ -758,7 +764,8 @@ export async function listarRecebimentosDoClienteAction(
   const restantes = antesDia
     ? itens.filter((i) => i.occurred_on < antesDia || (typeof antesId === "string" && i.occurred_on === antesDia && i.id < antesId))
     : itens;
-  const pagina = restantes.slice(0, limite ?? 20).map((i) => ({ ...i, customer_name: c.name }));
+  // C32: só o fiado tem baixa com encargos; as outras linhas saem com false.
+  const pagina = restantes.slice(0, limite ?? 20).map((i) => ({ reversal_must_be_whole: false, ...i, customer_name: c.name }));
   const ultimo = pagina[pagina.length - 1];
   return ok({
     items: pagina,

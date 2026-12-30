@@ -53,6 +53,8 @@ export type SemVendasItem = {
   establishment_id: string;
   establishment_name: string;
   quantity: number;
+  /** C43: a unidade-base do produto, a de `quantity`. */
+  base_unit: string;
   last_sale_at: string | null;
   days_without_sale: number | null;
   last_purchase_at: string | null;
@@ -82,13 +84,13 @@ export async function produtosSemVendas(
     },
     select: {
       establishment_id: true,
-      presentation: { select: { emporio_product: { select: { id: true, product: { select: { name: true } } } } } },
+      presentation: { select: { emporio_product: { select: { id: true, base_unit: true, product: { select: { name: true } } } } } },
     },
   });
-  const comPreco = new Map<string, { id: string; name: string; establishment_id: string }>();
+  const comPreco = new Map<string, { id: string; name: string; base_unit: string; establishment_id: string }>();
   for (const p of precos) {
     const prod = p.presentation.emporio_product;
-    comPreco.set(`${prod.id}@${p.establishment_id}`, { id: prod.id, name: prod.product.name, establishment_id: p.establishment_id });
+    comPreco.set(`${prod.id}@${p.establishment_id}`, { id: prod.id, name: prod.product.name, base_unit: prod.base_unit, establishment_id: p.establishment_id });
   }
   if (comPreco.size === 0) return [];
 
@@ -153,6 +155,7 @@ export async function produtosSemVendas(
         establishment_id: p.establishment_id,
         establishment_name: nomeDaLoja.get(p.establishment_id) ?? "",
         quantity,
+        base_unit: p.base_unit,
         last_sale_at: isoOrNull(ultima),
         days_without_sale: ultima ? diasEntre(diaDoInstante(ultima), fimDoPeriodo) : null,
         last_purchase_at: isoOrNull(ultimaCompra.get(k) ?? null),
