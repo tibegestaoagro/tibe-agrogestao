@@ -26,14 +26,13 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-30. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: A pagar, o corte conta linhas (5.81): pronto na branch, falta a autorização para publicar
+### Agora: A pagar por linha em produção; nenhuma entrega em execução
 
-`main` em `c36f1b37`. Branch `emporio-a-pagar-por-linha`: desenho `specs/2026-12-30-emporio-a-pagar-por-linha-design.md` (Q649 a Q652) e
-plano de mesmo nome em `plans/`, aprovado em 30/12. Sem migração. Suíte e 105 roteiros verdes; juiz aprovou, e a ressalva dele virou a
-Q652 (acima de 500 marcadas, aviso em vez da folha), que o usuário ainda precisa confirmar.
+`main` em `57a0c755` mais este handoff, publicada em 30/12 (detalhe no histórico).
 
-- **Próximo passo:** com a autorização do usuário, merge e push na `main`, e o registro no histórico. Depois: os
-  ajustes da reunião de 29/12 ou a avaliação de compra de máquina. Segmento e lista de lojas: quem cadastra é a Laiza.
+- **Próximo passo, a escolher com o usuário:** o pedido de 30/12, os ajustes da reunião de 29/12 ou a avaliação de compra de máquina.
+- **Pedido de 30/12 (CFOP na entrada manual):** ela abriu Compras > Nova compra, que não tem campo fiscal. "Lançar nota impressa", em
+  Notas recebidas, já pede chave, natureza e CFOP. Faltam o NCM nessa tela (o servidor aceita), o botão em Compras e outro nome.
 - **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
   defeito). Falta testar e publicar; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
@@ -67,6 +66,7 @@ fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
 
 | data | entrega | desenho (`docs/superpowers/specs/`) | dívida |
 |---|---|---|---|
+| 30/12 | A pagar: o corte conta linhas (Q649 a Q652, `57a0c755`) | `2026-12-30-emporio-a-pagar-por-linha-design.md` | 5.81 |
 | 30/12 | Segmento do produto (Q632 a Q637, `c3c05bd9`) | `2026-12-29-emporio-ajustes-29-12-design.md`, seção 10 | 5.80 |
 | 29/12 | Produto por loja (Q638 a Q648, `c40a3537`) | `2026-12-29-emporio-produto-por-loja-design.md` | 5.79 |
 | 29/12 | Função Administrativo (Q624 a Q631, `ffdb256b`); busca, Fiado, cheques e troca (Q615 a Q623, `55091238`) | `2026-12-29-emporio-ajustes-29-12-design.md` | 5.77, 5.78 |
