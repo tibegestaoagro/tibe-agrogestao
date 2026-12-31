@@ -130,7 +130,7 @@ redescobertos como defeito.
 | 2.71 | a compra não propõe atualizar o preço de venda quando o custo novo muda o preço sugerido: quem lança a compra ajusta o preço à mão na formação de preço (o aviso de 10%, Q295, saiu em 11/11/2026 com a Q299) | dois custos, 10/11/2026 | na tela da compra, por item, "o sugerido passou de R$ X para R$ Y: atualizar?" |
 | 2.69 | a tarifa do banco por boleto não é registrada no Tibé: quem quiser lança como despesa comum da loja (Q283) | boleto, 10/11/2026 | tarifa fixa por boleto na conta bancária, lançada como despesa na baixa, se a Agromax pedir |
 | 2.67 | **fechada em 10/11/2026** (a `m107` ganhou a conta paga, o Gestor abaixo e o Dono acima do teto, o 403 do Vendedor e do Caixa; data de pagamento futura recusada na action; a avulsa sem descrição vira "Conta avulsa de <fornecedor ou Outros>" no pedido; o estado `caixa` do formulário não estava morto, é o caixa escolhido): miúdos da conta a pagar avulsa (revisão de 10/11/2026): a `m107` compara o Resultado só com a conta pendente (falta com a paga) e não prova o Gestor pagando abaixo do teto, o Dono acima do teto nem o 403 por papel sem permissão; `paid_at` no futuro só é barrado pela validação interna; estado `caixa` morto em `conta-avulsa-form.tsx`; o nome da conta avulsa sem descrição no aviso de pedido cai na regra genérica | conta avulsa, 10/11/2026 | completar a `m107` e limpar o formulário quando o arquivo for mexido |
-| 2.66 | miúdos de desfazer acordo e recalcular o mês: uma conta do mês cancelada à mão fica fora da soma do recálculo (o mês volta a somar o valor inteiro do modelo nas contas novas); o acordo desfeito aparece na ficha só com a data e o motivo, sem as parcelas e as origens que tinha | revisão de 10/11/2026, Q275, Q277 | decidir com o usuário se a conta cancelada à mão conta como parte paga do mês, e se o acordo desfeito mostra o detalhe |
+| 2.66 | miúdos de desfazer acordo e recalcular o mês: uma conta do mês cancelada à mão fica fora da soma do recálculo (o mês volta a somar o valor inteiro do modelo nas contas novas); o acordo desfeito aparece na ficha só com a data e o motivo, sem as parcelas e as origens que tinha | revisão de 10/11/2026, Q275, Q277 | **decidido pelo usuário em 31/12/2026:** o recálculo respeita a conta cancelada à mão (não recria aquela parte do mês), e o acordo desfeito mostra as parcelas e as origens, marcadas como desfeitas; falta implementar |
 
 ### 2.78 a 2.103: Documento Mestre do Empório, o que espera a Agromax
 
@@ -349,8 +349,9 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
   produção não existe nenhum (conferido em 03/12); vale um `assert`.
   `efeitosEconomicosDosTitulos` e o adiar também pulam em silêncio.
 - **Importar OFX grava o saldo do arquivo em mês fechado** (o brief manda
-  passar), e o saldo informado à mão é recusado. Decidir se o do OFX também
-  recusa.
+  passar), e o saldo informado à mão é recusado. **Decidido pelo usuário em
+  31/12/2026:** os lançamentos entram, o saldo do mês fechado não é gravado e a
+  tela avisa. Falta implementar.
 - Corridas de milissegundos: o retrato é montado fora da transação
   serializável, e algumas guardas rodam em transação comum (carimbar,
   depositar cheque, corrigir data).
@@ -1190,7 +1191,8 @@ muda.
   motivo. Decidir com a Agromax se desconto total dispensa o encargo.
 - **Teto de aprovação do pagar compara só o principal** (Q412): quem paga
   direto, abaixo do teto, paga principal mais encargos, e o dinheiro pode
-  passar do teto sem pedido.
+  passar do teto sem pedido. **Decidido pelo usuário em 31/12/2026:** o teto
+  compara o total que sai (principal mais encargos, menos desconto). Falta implementar.
 - **Pedido aprovado dias depois paga mais que o total visto** (encargos na
   data da execução, C99): o Histórico e a resposta mostram o dinheiro real e a
   tela de Aprovações avisa. A alternativa (recusar com `PEDIDO_DESATUALIZADO`)
