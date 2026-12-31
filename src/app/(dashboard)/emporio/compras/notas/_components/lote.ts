@@ -3,7 +3,7 @@
 export const MAXIMO_EM_BYTES = 1024 * 1024;
 export const MAXIMO_DE_ARQUIVOS = 100;
 
-export type SituacaoDoArquivo = "esperando" | "importada" | "repetida" | "nao_oficial" | "nao_conferida" | "recusada" | "nao_enviada";
+export type SituacaoDoArquivo = "esperando" | "importada" | "trocada" | "repetida" | "nao_oficial" | "nao_conferida" | "recusada" | "nao_enviada";
 export type LinhaDoLote = {
   nome: string;
   situacao: SituacaoDoArquivo;
@@ -18,7 +18,7 @@ export type LinhaDoLote = {
 export type EmpresaDaConta = { nome: string; documento: string | null };
 /** O mesmo formato que `apiPost` devolve (src/lib/client-api.ts). */
 export type RespostaDaImportacao =
-  | { ok: true; data: { id: string } }
+  | { ok: true; data: { id: string; replaced_original?: true } }
   | { ok: false; code: string; message: string; field?: string; details?: Record<string, unknown> };
 
 export function recusaLocal(arquivo: { name: string; size: number }): string | null {
@@ -34,10 +34,15 @@ export function recusaDoLote(quantidade: number): string | null {
 }
 
 export function linhaDaResposta(nome: string, res: RespostaDaImportacao): LinhaDoLote {
-  if (res.ok) return { nome, situacao: "importada", notaId: res.data.id };
+  // Q688: a nota já existia como cópia e o XML original tomou o lugar dela.
+  if (res.ok) return { nome, situacao: res.data.replaced_original ? "trocada" : "importada", notaId: res.data.id };
   if (res.code === "NFE_REPETIDA") {
     const id = res.details?.id;
     return { nome, situacao: "repetida", mensagem: res.message, notaId: typeof id === "string" ? id : undefined };
+  }
+  if (res.code === "NFE_ORIGINAL_DIFERENTE") {
+    const id = res.details?.id;
+    return { nome, situacao: "recusada", mensagem: res.message, notaId: typeof id === "string" ? id : undefined };
   }
   if (res.code === "NFE_ASSINATURA_NAO_OFICIAL") {
     return { nome, situacao: "nao_oficial", mensagem: res.message, podeAceitar: res.details?.pode_aceitar === true };
@@ -127,6 +132,7 @@ export function aceitaveisSemAssinatura(linhas: LinhaDoLote[]): number[] {
 
 const ROTULOS:{ situacao: SituacaoDoArquivo; um: string; varios: string }[] = [
   { situacao: "importada", um: "importada", varios: "importadas" },
+  { situacao: "trocada", um: "trocada pela original", varios: "trocadas pela original" },
   { situacao: "repetida", um: "já estava no Tibé", varios: "já estavam no Tibé" },
   { situacao: "nao_oficial", um: "com assinatura não oficial", varios: "com assinatura não oficial" },
   { situacao: "nao_conferida", um: "não conferida", varios: "não conferidas" },

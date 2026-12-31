@@ -60,6 +60,7 @@ const CAMINHO_DAS_LOJAS = "/emporio/estabelecimentos";
 
 const ETIQUETAS: Record<SituacaoDoArquivo, { texto: string; classe: string }> = {
   importada: { texto: "Importada", classe: "bg-sucesso-suave text-sucesso-tinta" },
+  trocada: { texto: "Trocada pela original", classe: "bg-sucesso-suave text-sucesso-tinta" },
   repetida: { texto: "Já estava no Tibé", classe: "bg-info-suave text-info-tinta" },
   nao_oficial: { texto: "Assinatura não oficial", classe: "bg-atencao-suave text-atencao-tinta ring-1 ring-inset ring-atencao-tinta" },
   nao_conferida: { texto: SELO_NAO_CONFERIDA, classe: "bg-atencao-suave text-atencao-tinta" },
@@ -84,7 +85,8 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [arquivos, setArquivos] = useState<File[]>([]);
-  const [repetidaId, setRepetidaId] = useState<string | null>(null);
+  /** A nota já guardada que a recusa do arquivo único aponta (repetida, ou original que não bate com a cópia). */
+  const [notaDaRecusaId, setNotaDaRecusaId] = useState<string | null>(null);
 
   /** O servidor recusou por assinatura não oficial e disse que quem importa pode aceitar mesmo assim. */
   const [podeAceitar, setPodeAceitar] = useState(false);
@@ -171,7 +173,7 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
       err.reprovar({ file: "Escolha o arquivo XML da nota." });
       return;
     }
-    setRepetidaId(null);
+    setNotaDaRecusaId(null);
     trocarLinhas([]);
     setAndamento("");
     setFim("");
@@ -197,7 +199,7 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
       err.reprovar({ file: FALHA_DE_LEITURA });
       return;
     }
-    const res = await apiPost<{ id: string }>("/api/v1/emporio/received-invoices", {
+    const res = await apiPost<{ id: string; replaced_original?: true }>("/api/v1/emporio/received-invoices", {
       file_name: arquivo.name,
       content: conteudo,
       ...camposDoAceite(modo),
@@ -210,7 +212,9 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
         field: res.field === "file_name" ? "file" : res.field,
         message: res.code === "UNAUTHORIZED" ? "Sua sessão expirou. Entre de novo e envie o arquivo." : res.message,
       });
-      if (res.code === "NFE_REPETIDA" && typeof res.details?.id === "string") setRepetidaId(res.details.id);
+      if ((res.code === "NFE_REPETIDA" || res.code === "NFE_ORIGINAL_DIFERENTE") && typeof res.details?.id === "string") {
+        setNotaDaRecusaId(res.details.id);
+      }
       // O bloco do aceite fica montado até a resposta: some só quando a nova recusa não oferece o aceite.
       setPodeAceitar(res.code === "NFE_ASSINATURA_NAO_OFICIAL" && res.details?.pode_aceitar === true);
       setPodeAceitarSemAssinatura(res.code === "NFE_SEM_ASSINATURA" && res.details?.pode_aceitar === true);
@@ -220,7 +224,7 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
     setPodeAceitar(false);
     setPodeAceitarSemAssinatura(false);
     setOutroCnpj(false);
-    aviso.sucesso("Nota importada.");
+    aviso.sucesso(res.data.replaced_original ? "A cópia foi trocada pelo XML original. O lançamento não mudou." : "Nota importada.");
     setOpen(false);
     setArquivos([]);
     router.push(`/emporio/compras/notas/${res.data.id}`);
@@ -243,7 +247,7 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
       }
       const res = await enviarComFila(
         () =>
-          apiPost<{ id: string }>("/api/v1/emporio/received-invoices", {
+          apiPost<{ id: string; replaced_original?: true }>("/api/v1/emporio/received-invoices", {
             file_name: arquivo.name,
             content: conteudo,
             ...camposDoAceite(modo),
@@ -295,7 +299,7 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
       return;
     }
     err.limparTudo();
-    setRepetidaId(null);
+    setNotaDaRecusaId(null);
     setPodeAceitar(false);
     setPodeAceitarSemAssinatura(false);
     setOutroCnpj(false);
@@ -392,7 +396,7 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
           err.limparTudo();
           setArquivos([]);
           setChaveDoCampo((c) => c + 1);
-          setRepetidaId(null);
+          setNotaDaRecusaId(null);
           setPodeAceitar(false);
           setPodeAceitarSemAssinatura(false);
           setOutroCnpj(false);
@@ -432,7 +436,7 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
               setAndamento("");
               setFim("");
               setParado(null);
-              setRepetidaId(null);
+              setNotaDaRecusaId(null);
               setPodeAceitar(false);
               setPodeAceitarSemAssinatura(false);
               setOutroCnpj(false);
@@ -487,9 +491,9 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
           </Link>
         </p>
       )}
-      {repetidaId && (
+      {notaDaRecusaId && (
         <p className="text-sm">
-          <Link href={`/emporio/compras/notas/${repetidaId}`} className="font-medium text-texto-marca hover:underline">
+          <Link href={`/emporio/compras/notas/${notaDaRecusaId}`} className="font-medium text-texto-marca hover:underline">
             Abrir a nota
           </Link>
         </p>
@@ -606,7 +610,7 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
                   {linha.mensagem && linha.situacao !== "repetida" && (
                     <p className="text-texto-secundario">{linha.mensagem}</p>
                   )}
-                  {(linha.situacao === "importada" || linha.situacao === "repetida") && linha.notaId && (
+                  {linha.notaId && (
                     <Link
                       href={`/emporio/compras/notas/${linha.notaId}`}
                       className="font-medium text-texto-marca hover:underline"
