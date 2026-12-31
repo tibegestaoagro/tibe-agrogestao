@@ -36,6 +36,11 @@ export type ImportacaoView = {
   created_at: string;
 };
 
+/** Q683: `balance_skipped` só vem preenchido quando o saldo do arquivo cai num mês fechado. */
+export type ImportacaoFeitaView = ImportacaoView & {
+  balance_skipped: { balance_on: string; bank_balance: number; message: string } | null;
+};
+
 type LinhaDaImportacao = {
   id: string;
   bank_account_id: string;
@@ -86,7 +91,7 @@ export async function importarOfxAction(
   ator: Ator,
   contaId: string,
   input: { file_name?: string; content?: string },
-): Promise<ActionResult<ImportacaoView>> {
+): Promise<ActionResult<ImportacaoFeitaView>> {
   const neg = await exigir(db, ator, "dinheiro", "importar o extrato do banco");
   if (neg) return neg;
 
@@ -102,7 +107,7 @@ export async function importarOfxAction(
     return CONTA_NAO_ACHADA();
   }
 
-  // C109: importar só traz o que o banco diz (linhas e saldo informado do arquivo); nenhum dinheiro do Tibé muda, só carimbar muda.
+  // C109: importar só traz o que o banco diz; nenhum dinheiro muda. A guarda lá embaixo não recusa, só decide o saldo (Q683).
   semEfeitoNoPeriodo("importar o extrato não cria nem altera dinheiro: as linhas entram abertas, sem carimbo");
   const lido = lerOfx(conteudo);
   if (!lido.ok) return lido;
@@ -148,6 +153,12 @@ export async function importarOfxAction(
       const novas = ofx.transactions.filter((t) => !jaExistem.has(t.fitid));
       const repetidas = ofx.transactions.length - novas.length;
 
+      // Q683: saldo de mês fechado não é gravado em nenhum dos dois lugares; as linhas entram.
+      const saldoPulado = ofx.ledger
+        ? !(await guardaDoPeriodo(tx, [{ companyId: await empresaDaConta(tx, contaId), data: ofx.ledger.on, tipo: "financeiro", field: "file" }])).ok
+        : false;
+      const ledger = saldoPulado ? null : ofx.ledger;
+
       const imp = await tx.emporioBankStatementImport.create({
         data: scoped({
           bank_account_id: contaId,
@@ -156,8 +167,8 @@ export async function importarOfxAction(
           format: ofx.format,
           period_start: ofx.period ? diaDeCalendario(ofx.period.start) : null,
           period_end: ofx.period ? diaDeCalendario(ofx.period.end) : null,
-          bank_balance: ofx.ledger ? ofx.ledger.balance : null,
-          bank_balance_on: ofx.ledger ? diaDeCalendario(ofx.ledger.on) : null,
+          bank_balance: ledger ? ledger.balance : null,
+          bank_balance_on: ledger ? diaDeCalendario(ledger.on) : null,
           new_lines: novas.length,
           repeated_lines: repetidas,
           created_by_user_id: ator.id,
@@ -181,12 +192,12 @@ export async function importarOfxAction(
         });
       }
 
-      if (ofx.ledger) {
+      if (ledger) {
         await tx.emporioBankBalanceCheck.create({
           data: scoped({
             bank_account_id: contaId,
-            balance_on: diaDeCalendario(ofx.ledger.on),
-            bank_balance: ofx.ledger.balance,
+            balance_on: diaDeCalendario(ledger.on),
+            bank_balance: ledger.balance,
             source: "ofx" as const,
             notes: null,
             import_id: imp.id,
@@ -196,15 +207,24 @@ export async function importarOfxAction(
       }
 
       const saldo = ofx.ledger ? `, saldo do banco ${dinheiro(ofx.ledger.balance)} em ${diaBr(ofx.ledger.on)}` : "";
+      const semSaldo = saldoPulado ? ", sem gravar o saldo (mês fechado)" : "";
       await registrarNoHistorico(tx, ator, {
         action: "conciliacao.importar",
         target_type: "conta",
         target_id: contaId,
-        summary: `Importou o extrato ${nome} na conta ${conta.name}: ${novas.length} linha(s) nova(s), ${repetidas} já importada(s)${saldo}`,
+        summary: `Importou o extrato ${nome} na conta ${conta.name}: ${novas.length} linha(s) nova(s), ${repetidas} já importada(s)${saldo}${semSaldo}`,
       });
-      return imp;
+      const pulado =
+        saldoPulado && ofx.ledger
+          ? {
+              balance_on: ofx.ledger.on,
+              bank_balance: ofx.ledger.balance,
+              message: `O extrato entrou, mas o saldo de ${diaBr(ofx.ledger.on)} não foi gravado: o mês está fechado. Para gravá-lo, reabra o mês e informe o saldo.`,
+            }
+          : null;
+      return { imp, pulado };
     });
-    return ok(viewDaImportacao(criada as unknown as LinhaDaImportacao));
+    return ok({ ...viewDaImportacao(criada.imp as unknown as LinhaDaImportacao), balance_skipped: criada.pulado });
   } catch (err) {
     if (err instanceof RecusaDaImportacao) return err.recusa;
     if (isSerializableConflict(err)) return fail("IMPORT_CONFLICT", "Outra importação desta conta estava em andamento. Tente de novo.", 409, "file");
