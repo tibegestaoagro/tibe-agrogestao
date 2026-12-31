@@ -88,7 +88,7 @@ export default async function VendedorFichaPage({ params }: { params: Promise<{ 
             {podePagar && (
               <PagarComissaoForm
                 vendedorId={v.id}
-                saldo={v.balance}
+                saldo={v.balance ?? 0}
                 origens={origens}
                 caixas={caixas}
                 usuarioId={user.id}
@@ -128,8 +128,8 @@ export default async function VendedorFichaPage({ params }: { params: Promise<{ 
 
       <section className="rounded-lg border border-borda p-4" aria-label="Saldo">
         <p className="text-xs text-texto-secundario">Comissão a pagar ao vendedor</p>
-        <p className={`text-3xl font-semibold ${v.balance < 0 ? "text-perigo-tinta" : "text-texto"}`}>{reaisBr(v.balance)}</p>
-        {v.balance < 0 && (
+        <p className={`text-3xl font-semibold ${v.balance !== null && v.balance < 0 ? "text-perigo-tinta" : "text-texto"}`}>{v.balance === null ? "-" : reaisBr(v.balance)}</p>
+        {v.balance !== null && v.balance < 0 && (
           <p className="mt-1 text-sm text-perigo-tinta">
             O vendedor recebeu a mais do que tinha de comissão (por exemplo, uma venda foi cancelada depois de paga).
           </p>

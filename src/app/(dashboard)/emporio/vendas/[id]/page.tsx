@@ -238,7 +238,7 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
         {venda.seller_name && (
           <p>
             Vendedor: <span className="font-medium text-texto">{venda.seller_name}</span>
-            {venda.seller_commission_pct !== null
+            {venda.seller_commission_pct !== null && venda.seller_commission !== null
               ? `, comissão de ${pctBr(venda.seller_commission_pct)} (${reaisBr(venda.seller_commission)}, sobre os itens, sem o frete)`
               : ""}
             {venda.sold_by_user_id && venda.sold_by_user_id !== venda.seller_user_id && venda.sold_by_name

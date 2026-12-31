@@ -3,7 +3,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { EmporioSeller, Prisma } from "@/generated/prisma/client";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { haviaNoDia, piorSaldoDesde, saldosParaConferir } from "@/lib/actions/emporio-caixa";
-import { exigir } from "@/lib/emporio/papel";
+import { exigir, papelDoEmporio, pode, recusaDe, type PapelContexto } from "@/lib/emporio/papel";
 import { dinheiro, diferencas, registrarNoHistorico } from "@/lib/emporio/historico";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
 import { resolverTurno } from "@/lib/emporio/turno";
@@ -38,7 +38,10 @@ export type SellerView = {
   user_id: string | null;
   user_name: string | null;
   archived_at: string | null;
-  balance: number;
+  /** Nulo para quem não vê a comissão (Q672). */
+  balance: number | null;
+  /** Falso: `commission_pct`, `balance` e o extrato foram escondidos (Q672). */
+  commission_visible: boolean;
 };
 
 export type SellerStatementLine = {
@@ -120,7 +123,20 @@ function serializar(s: SellerComUsuario, saldoEmCentavos: number): SellerView {
     user_name: s.user?.name ?? null,
     archived_at: isoOrNull(s.archived_at),
     balance: saldoEmCentavos / 100,
+    commission_visible: true,
   };
+}
+
+/** Q672: o recorte de quem não passa em `ve_comissao`; o banco não muda. */
+function recortarVendedor(c: PapelContexto, v: SellerView): SellerView {
+  return pode(c, "ve_comissao") ? v : { ...v, commission_pct: null, balance: null, commission_visible: false };
+}
+
+/** Q672: enviar a chave `commission_pct` (até nula) sem ver a comissão é recusa. */
+function recusarPercentualDeQuemNaoVe(c: PapelContexto, input: SellerInput | null | undefined): ActionResult<never> | null {
+  if (!input || !("commission_pct" in input) || pode(c, "ve_comissao")) return null;
+  const r = recusaDe("ve_comissao");
+  return r.ok ? r : { ...r, field: "commission_pct" };
 }
 
 /**
@@ -194,6 +210,9 @@ export async function cadastrarVendedorAction(
   const neg = await exigir(db, ator, "chave:lancar_compra", "cadastrar um vendedor");
   if (neg) return neg;
   semEfeitoNoPeriodo("cadastro de um vendedor novo: nasce sem comissão nem pagamento");
+  const c = await papelDoEmporio(db, ator);
+  const negPct = recusarPercentualDeQuemNaoVe(c, input);
+  if (negPct) return negPct;
 
   const nome = textoOuNulo(input?.name);
   if (!nome) return fail("VALIDATION_ERROR", "Informe o nome do vendedor.", 422, "name");
@@ -225,7 +244,7 @@ export async function cadastrarVendedorAction(
       });
       return novo;
     });
-    return ok(serializar(criado, 0));
+    return ok(recortarVendedor(c, serializar(criado, 0)));
   } catch (err) {
     if (ehErroUnico(err)) return fail("SELLER_USER_TAKEN", "Esse usuário já é o vendedor de outro cadastro.", 409, "user_id");
     throw err;
@@ -242,6 +261,9 @@ export async function editarVendedorAction(
   const neg = await exigir(db, ator, "chave:lancar_compra", "editar um vendedor");
   if (neg) return neg;
   semEfeitoNoPeriodo("edita o cadastro: a comissão das vendas antigas já está gravada nelas, nenhum dinheiro muda");
+  const c = await papelDoEmporio(db, ator);
+  const negPct = recusarPercentualDeQuemNaoVe(c, input);
+  if (negPct) return negPct;
 
   const atual = await db.emporioSeller.findFirst({ where: { id } });
   if (!atual) return NAO_ACHADO();
@@ -294,7 +316,7 @@ export async function editarVendedorAction(
       });
       return r;
     });
-    return ok(await visaoDe(db, novo));
+    return ok(recortarVendedor(c, await visaoDe(db, novo)));
   } catch (err) {
     if (ehErroUnico(err)) return fail("SELLER_USER_TAKEN", "Esse usuário já é o vendedor de outro cadastro.", 409, "user_id");
     throw err;
@@ -349,7 +371,8 @@ export async function listarVendedoresAction(
   };
   const linhas = await db.emporioSeller.findMany({ where, include: COM_USUARIO, orderBy: [{ name: "asc" }, { id: "asc" }] });
   const saldos = await saldoDoVendedorCent(db, linhas.map((l) => l.id));
-  return ok(linhas.map((l) => serializar(l, saldos.get(l.id) ?? 0)));
+  const c = await papelDoEmporio(db, ator);
+  return ok(linhas.map((l) => recortarVendedor(c, serializar(l, saldos.get(l.id) ?? 0))));
 }
 
 /**
@@ -445,7 +468,8 @@ export async function lerVendedorAction(
       })),
   ].sort((a, b) => a.date.localeCompare(b.date));
 
-  return ok({ ...(await visaoDe(db, s)), statement: linhas });
+  const c = await papelDoEmporio(db, ator);
+  return ok({ ...recortarVendedor(c, await visaoDe(db, s)), statement: pode(c, "ve_comissao") ? linhas : [] });
 }
 
 /**

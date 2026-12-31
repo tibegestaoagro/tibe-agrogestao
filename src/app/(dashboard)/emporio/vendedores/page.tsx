@@ -76,7 +76,7 @@ export default async function VendedoresPage({
                 </TableCell>
                 <TableCell>{v.phone ? formatarTelefone(v.phone) : "-"}</TableCell>
                 <TableCell>{v.commission_pct === null ? "Sem comissão" : percentualBr(v.commission_pct)}</TableCell>
-                <TableCell className={v.balance < 0 ? "text-perigo-tinta" : undefined}>{reaisBr(v.balance)}</TableCell>
+                <TableCell className={v.balance !== null && v.balance < 0 ? "text-perigo-tinta" : undefined}>{v.balance === null ? "-" : reaisBr(v.balance)}</TableCell>
                 <TableCell>{v.archived_at && <Badge variant="gray">Arquivado</Badge>}</TableCell>
               </TableRow>
             ))}

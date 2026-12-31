@@ -12,7 +12,7 @@ import { dinheiroLiquido, temBaixaViva } from "@/lib/emporio/baixas";
 import { CATEGORIA_FRETE, ORIGENS_DA_VENDA, type OrigemDaVenda } from "@/lib/emporio/frete";
 import { contaEmAprovacao, EM_APROVACAO } from "@/lib/emporio/pedido-pagamento";
 import { decToNum, isoOrNull } from "@/lib/serialize";
-import { exigir, papelDoEmporio, soOProprioTurno } from "@/lib/emporio/papel";
+import { exigir, papelDoEmporio, pode, soOProprioTurno, type PapelContexto } from "@/lib/emporio/papel";
 import { chaveDeSistemaPara, idDoCentroDeSistema } from "@/lib/emporio/estrutura";
 import { createLinkedEntry, runSerializableTenantTransaction } from "@/lib/financial";
 import { descreverQuantidade } from "@/lib/stock/units";
@@ -256,8 +256,8 @@ export type DevolucaoView = {
   amount: number;
   /** Q379: a parte do crédito do franqueado que voltou com os itens. O cliente a recebe junto só se a venda cobrou o crédito (Q504). */
   franchisee_credit: number;
-  /** Q493: a parte da comissão do vendedor que voltou com os itens. */
-  seller_commission: number;
+  /** Q493: a parte da comissão do vendedor que voltou com os itens; nula para quem não vê (Q671). */
+  seller_commission: number | null;
   returned_at: string;
   returned_by_user_id: string | null;
   reason: string | null;
@@ -284,7 +284,8 @@ export type VendaView = {
   seller_id: string | null;
   seller_name: string | null;
   seller_commission_pct: number | null;
-  seller_commission: number;
+  /** Nula para quem não vê os valores da venda (Q671). */
+  seller_commission: number | null;
   /** Turno de caixa; nulo nas vendas anteriores aos turnos. */
   cash_session_id: string | null;
   net_amount: number;
@@ -581,6 +582,22 @@ async function vendaPorId(db: TenantPrismaClient, id: string): Promise<VendaView
   return v ?? null;
 }
 
+/** Q671: sem `ve_valores_da_venda` na loja, comissão, taxa e parcelas do cartão saem nulas (só na resposta). */
+function recortarVenda(c: PapelContexto, v: VendaView): VendaView {
+  if (pode(c, "ve_valores_da_venda", v.establishment_id)) return v;
+  return {
+    ...v,
+    seller_commission_pct: null,
+    seller_commission: null,
+    payments: v.payments.map((p) => ({ ...p, fee_pct: null, fee_amount: null, fee_fixed_amount: null, fee_rate_id: null, receivables: [] })),
+    returns: v.returns.map((d) => recortarDevolucao(c, v.establishment_id, d)),
+  };
+}
+
+function recortarDevolucao(c: PapelContexto, lojaId: string, d: DevolucaoView): DevolucaoView {
+  return pode(c, "ve_valores_da_venda", lojaId) ? d : { ...d, seller_commission: null };
+}
+
 /** Meia-noite de hoje em São Paulo (sem horário de verão desde 2019), como instante. */
 function inicioDeHojeEmSaoPaulo(): Date {
   const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
@@ -591,10 +608,11 @@ export async function lerVendaAction(db: TenantPrismaClient, ator: Ator, id: str
   const v = await vendaPorId(db, id);
   if (!v || !(await lojaVisivel(db, ator, v.establishment_id))) return NAO_ACHADO("Venda");
   // O Caixa só enxerga o dia de hoje.
-  if ((await papelDoEmporio(db, ator)).papel === "caixa" && new Date(v.sold_at) < inicioDeHojeEmSaoPaulo()) {
+  const c = await papelDoEmporio(db, ator);
+  if (c.papel === "caixa" && new Date(v.sold_at) < inicioDeHojeEmSaoPaulo()) {
     return NAO_ACHADO("Venda");
   }
-  return ok(v);
+  return ok(recortarVenda(c, v));
 }
 
 type FiltroDeVendas = {
@@ -658,7 +676,8 @@ export async function listarVendasAction(
   const total = await db.emporioSale.count({ where });
   const { page, skip, take } = recortar(total, pg.data);
   const linhas = await montarVendas(db, await buscarVendas(db, where, take, { skip, order: pg.data.order }));
-  return ok({ linhas, total, page, per_page: pg.data.porPagina });
+  const c = await papelDoEmporio(db, ator);
+  return ok({ linhas: linhas.map((v) => recortarVenda(c, v)), total, page, per_page: pg.data.porPagina });
 }
 
 /**
@@ -2263,12 +2282,13 @@ export async function venderAction(
   if (neg) return neg;
   const chave = String(input?.operation_key ?? "").trim();
   if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
+  const c = await papelDoEmporio(db, ator);
 
   // §23.2: repetir a chave devolve a venda gravada, sem escrever nada.
   const repetida = await db.emporioSale.findFirst({ where: { operation_key: chave }, select: { id: true } });
   if (repetida) {
     const v = await vendaPorId(db, repetida.id);
-    if (v && (await lojaVisivel(db, ator, v.establishment_id))) return ok({ ...v, replayed: true });
+    if (v && (await lojaVisivel(db, ator, v.establishment_id))) return ok({ ...recortarVenda(c, v), replayed: true });
     return NAO_ACHADO("Venda");
   }
 
@@ -2293,14 +2313,14 @@ export async function venderAction(
       return novaId;
     });
     const v = await vendaPorId(db, id);
-    return v ? ok({ ...v, replayed: false }) : NAO_ACHADO("Venda");
+    return v ? ok({ ...recortarVenda(c, v), replayed: false }) : NAO_ACHADO("Venda");
   } catch (err) {
     // A mesma chave em paralelo: a outra gravou enquanto esta corria (e o turno
     // pode ter fechado no meio). A recusa só vale se a chave segue sem venda.
     if (err instanceof AbortarVenda || ehErroUnico(err)) {
       const igual = await db.emporioSale.findFirst({ where: { operation_key: chave }, select: { id: true } });
       const v = igual ? await vendaPorId(db, igual.id) : null;
-      if (v) return (await lojaVisivel(db, ator, v.establishment_id)) ? ok({ ...v, replayed: true }) : NAO_ACHADO("Venda");
+      if (v) return (await lojaVisivel(db, ator, v.establishment_id)) ? ok({ ...recortarVenda(c, v), replayed: true }) : NAO_ACHADO("Venda");
       if (err instanceof AbortarVenda) return err.recusa;
     }
     throw err;
@@ -2405,7 +2425,7 @@ export async function cancelarVendaAction(
     throw err;
   }
   const v = await vendaPorId(db, id);
-  return v ? ok(v) : NAO_ACHADO("Venda");
+  return v ? ok(recortarVenda(await papelDoEmporio(db, ator), v)) : NAO_ACHADO("Venda");
 }
 
 /** O corpo da transação do cancelamento: a edição o roda antes de gravar a venda nova. */
@@ -2640,12 +2660,13 @@ export async function editarVendaAction(
   const chave = String(input?.operation_key ?? "").trim();
   if (!chave) return fail("VALIDATION_ERROR", "Falta a chave da operação.", 422, "operation_key");
 
+  const c = await papelDoEmporio(db, ator);
   const repetida = await db.emporioSale.findFirst({ where: { operation_key: chave }, select: { id: true } });
   if (repetida) {
     const v = await vendaPorId(db, repetida.id);
     // Só é replay a venda que substitui esta; a chave de outra venda é recusa.
     if (v && v.replaces?.id !== id) return CHAVE_DE_OUTRA_VENDA();
-    if (v && (await lojaVisivel(db, ator, v.establishment_id))) return ok({ ...v, replayed: true });
+    if (v && (await lojaVisivel(db, ator, v.establishment_id))) return ok({ ...recortarVenda(c, v), replayed: true });
     return NAO_ACHADO("Venda");
   }
 
@@ -2814,14 +2835,14 @@ export async function editarVendaAction(
       return nova;
     });
     const v = await vendaPorId(db, novaId);
-    return v ? ok({ ...v, replayed: false }) : NAO_ACHADO("Venda");
+    return v ? ok({ ...recortarVenda(c, v), replayed: false }) : NAO_ACHADO("Venda");
   } catch (err) {
     // A mesma chave em paralelo: a outra gravou enquanto esta corria.
     if (err instanceof AbortarVenda || ehErroUnico(err)) {
       const igual = await db.emporioSale.findFirst({ where: { operation_key: chave }, select: { id: true } });
       const v = igual ? await vendaPorId(db, igual.id) : null;
       if (v && v.replaces?.id !== id) return CHAVE_DE_OUTRA_VENDA();
-      if (v) return (await lojaVisivel(db, ator, v.establishment_id)) ? ok({ ...v, replayed: true }) : NAO_ACHADO("Venda");
+      if (v) return (await lojaVisivel(db, ator, v.establishment_id)) ? ok({ ...recortarVenda(c, v), replayed: true }) : NAO_ACHADO("Venda");
       if (err instanceof AbortarVenda) return err.recusa;
     }
     throw err;
@@ -2949,7 +2970,7 @@ export async function mudarPedidoParaEntregaAction(
     throw err;
   }
   const v = await vendaPorId(db, venda.id);
-  return v ? ok(v) : NAO_ACHADO("Venda");
+  return v ? ok(recortarVenda(await papelDoEmporio(db, ator), v)) : NAO_ACHADO("Venda");
 }
 
 // Devolução parcial e troca
@@ -3416,11 +3437,13 @@ export async function devolverAction(
   const venda = await carregarVendaParaDevolver(db, sale_id);
   if (!venda || !(await lojaVisivel(db, ator, venda.establishment_id))) return NAO_ACHADO("Venda");
 
+  const c = await papelDoEmporio(db, ator);
+  const resposta = (d: DevolucaoView, replayed: boolean) => ok({ ...recortarDevolucao(c, venda.establishment_id, d), replayed });
   const repetida = await db.emporioSaleReturn.findFirst({ where: { operation_key: chave }, select: { id: true, sale_id: true } });
   if (repetida) {
     if (repetida.sale_id !== venda.id) return CHAVE_DE_OUTRA_VENDA();
     const v = await devolucaoPorId(db, repetida.id);
-    return v ? ok({ ...v, replayed: true }) : NAO_ACHADO("Devolução");
+    return v ? resposta(v, true) : NAO_ACHADO("Devolução");
   }
 
   if (venda.status === "cancelada") return fail("SALE_CANCELED", "Essa venda foi cancelada.", 409);
@@ -3474,7 +3497,7 @@ export async function devolverAction(
       return devolucaoId;
     });
     const v = await devolucaoPorId(db, id);
-    return v ? ok({ ...v, replayed: false }) : NAO_ACHADO("Devolução");
+    return v ? resposta(v, false) : NAO_ACHADO("Devolução");
   } catch (err) {
     // A mesma chave em paralelo: a outra gravou enquanto esta corria. A recusa só vale se a chave segue sem devolução.
     if (err instanceof AbortarVenda || ehErroUnico(err)) {
@@ -3482,7 +3505,7 @@ export async function devolverAction(
       if (igual && igual.sale_id !== venda.id) return CHAVE_DE_OUTRA_VENDA();
       if (igual) {
         const v = await devolucaoPorId(db, igual.id);
-        if (v) return ok({ ...v, replayed: true });
+        if (v) return resposta(v, true);
       }
       if (err instanceof AbortarVenda) return err.recusa;
     }
@@ -3534,7 +3557,9 @@ export async function trocarAction(
     const novaId = dev?.exchange_sale_id ?? null;
     const nova = novaId ? await vendaPorId(db, novaId) : null;
     const cash_shortfall = faltaCent > 0 ? faltaCent / 100 : null;
-    return dev && nova ? ok({ devolucao: dev, venda: nova, replayed, cash_shortfall }) : NAO_ACHADO("Troca");
+    if (!dev || !nova) return NAO_ACHADO("Troca");
+    const c = await papelDoEmporio(db, ator);
+    return ok({ devolucao: recortarDevolucao(c, origem.establishment_id, dev), venda: recortarVenda(c, nova), replayed, cash_shortfall });
   };
 
   const repetida = await db.emporioSaleReturn.findFirst({ where: { operation_key: chave }, select: { id: true, sale_id: true } });

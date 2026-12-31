@@ -125,6 +125,10 @@ export type AcaoEmporio =
   | "consulta_fiscal"
   /** Q613: ver Caixa e Fiado. Todo papel menos o Fiscal. */
   | "ve_caixa_e_fiado"
+  /** Q670: taxa, líquido do cartão e comissão na resposta da venda (com loja). */
+  | "ve_valores_da_venda"
+  /** Q672: percentual, saldo e extrato de comissão do vendedor (sem loja). */
+  | "ve_comissao"
   | `chave:${EmporioKey}`;
 
 /** Q607: a lista fechada do Fiscal; fora dela, `pode()` nega, chaves inclusive. */
@@ -171,6 +175,8 @@ export function pode(c: PapelContexto, acao: AcaoEmporio, lojaId?: string): bool
   if (acao === "acordo" || acao === "entre_empresas" || acao === "encontro_de_contas" || acao === "encargos") return c.papel === "dono" || c.papel === "financeiro";
   if (acao === "fora_do_caixa") return c.papel !== "caixa";
   if (acao === "lancar_conta") return conta || c.papel === "financeiro" || (c.papel === "gestor" && noAlcance(c, lojaId));
+  if (acao === "ve_valores_da_venda") return conta || c.papel === "financeiro" || (c.papel === "gestor" && noAlcance(c, lojaId));
+  if (acao === "ve_comissao") return conta || c.papel === "financeiro" || c.papel === "gestor";
   if (c.papel === "financeiro") return false;
   if (conta) return true;
   if (acao === "gestor_da_loja") return c.papel === "gestor" && noAlcance(c, lojaId);
@@ -226,6 +232,8 @@ const FRASES: Record<string, string> = {
   entrada_fiscal: "Seu acesso não permite dar entrada em notas e compras.",
   consulta_fiscal: "Seu acesso não permite consultar orçamentos.",
   ve_caixa_e_fiado: "O acesso fiscal não inclui o caixa e o fiado.",
+  ve_valores_da_venda: "Só o gestor da loja, o financeiro, o gerente geral e o dono podem ver isso.",
+  ve_comissao: "Só o gestor da loja, o financeiro, o gerente geral e o dono podem ver isso.",
 };
 
 /** Frase de recusa por papel (403). `oQue` complementa: "cancelar uma venda". */
