@@ -26,12 +26,12 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-31. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: plano A das decisões de 31/12 pronto na branch `emporio-decisoes-31-12`, esperando autorização para publicar
+### Agora: plano A das decisões de 31/12 em produção (`feafd43c`); plano B em execução, plano C em seguida
 
-`main` em `72e2cd56`, em produção desde 31/12 02h21 (faxina e onda 1 das dívidas, sem migração; detalhe no [historico/2026-12.md](historico/2026-12.md)). O usuário respondeu em 31/12 a todas as decisões pendentes e pediu tudo implementado antes de 04/01 ("04/01 tem que estar o mais próximo do ideal"). Desenho aprovado: `specs/2026-12-31-emporio-decisoes-31-12-design.md` (Q669 a Q692), em três planos.
+`main` em `feafd43c`, em produção desde 31/12 10h07 (merge e push autorizados na conversa; deploy de Production com sucesso; `/docs/api` público já cita `commission_visible` e `fees_visible`; sem migração). O usuário respondeu em 31/12 a todas as decisões pendentes e pediu tudo implementado antes de 04/01 ("04/01 tem que estar o mais próximo do ideal"). Desenho: `specs/2026-12-31-emporio-decisoes-31-12-design.md` (Q669 a Q692), em três planos. O detalhe do plano A está no [historico/2026-12.md](historico/2026-12.md) e o que ficou para depois, na dívida 5.84.
 
-- **Plano A (quem vê o quê e textos, sem migração): pronto na branch, NÃO publicado.** `plans/2026-12-31-emporio-decisoes-plano-a.md`, commits `58e2be94..fb48bdd6`. Comissão, taxa, líquido e antecipação do cartão só para a gerência (servidor e telas); contatos da fazenda fechados a quem é só do Empório; prévia do custo médio para o Gerente geral; frase do painel Compra sem nota; cursor da busca de Orçamentos; CPF do cheque só no campo; linha do estorno com desconto e juros; Manual. Provado em 31/12: `tsc`, `lint` e `check` limpos; suíte 294 de 294 em quatro cópias do banco; juiz (Sonnet) 9/10, sem Crítico nem Importante; os 106 roteiros `emporio-*` verdes (105 nas pistas; o `emporio-onda7` depois de o roteiro ser atualizado para a Q677); CI da branch verde. O que ficou para depois está na dívida 5.84. Olho humano: celular de verdade, tema escuro, e a equipe da loja entrando com cada papel. Próximo passo: autorização do usuário para o merge e o push na `main`.
-- **Planos B e C, rascunhados, sem aprovação do usuário:** `plans/2026-12-31-emporio-decisoes-plano-b.md` (regras de dinheiro, 13 tarefas, sem migração) e `plans/2026-12-31-emporio-decisoes-plano-c.md` (maquininha com conta, troca pelo XML original, NFS-e digitada; 16 tarefas, uma migração com duas colunas nulas). Depois deles: a onda 2 (arrumação interna, testes, roteiros e Manual), os 134 itens que pedem desenho, a mensagem para a Laiza (41 itens) e a lista de olho humano (41).
+- **Plano B (regras de dinheiro, sem migração): aprovado pelo usuário em 31/12, em execução por subagentes na branch `emporio-decisoes-31-12-b`.** `plans/2026-12-31-emporio-decisoes-plano-b.md` (13 tarefas, 7 ondas; suíte `m293`). O ledger, com o commit de cada tarefa, fica em `.superpowers/sdd/2026-12-31-emporio-decisoes-plano-b/progress.md` (só no desktop, fora do git); para retomar, leia o ledger e o `git log`. Ao fechar: suíte inteira, juiz, todos os roteiros `emporio-*`, e pedido de autorização para publicar.
+- **Plano C (maquininha com conta, troca pelo XML original, NFS-e digitada): aprovado, começa depois do B.** `plans/2026-12-31-emporio-decisoes-plano-c.md` (16 tarefas, 10 ondas; uma migração com duas colunas nulas). O ensaio com ROLLBACK e a migração no Neon pedem autorização na conversa, cada um, antes do push. Depois dos dois: a onda 2 (arrumação interna, testes, roteiros e Manual), os 134 itens que pedem desenho, a mensagem para a Laiza (41 itens) e a lista de olho humano (41). Olho humano do plano A: celular de verdade, tema escuro e a equipe da loja entrando com cada função.
 - **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
   defeito). Usado em três fechos; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
@@ -65,11 +65,11 @@ fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
 
 | data | entrega | desenho (`docs/superpowers/specs/`) | dívida |
 |---|---|---|---|
+| 31/12 | Decisões de 31/12, plano A: quem vê o quê e textos (Q669 a Q677, `feafd43c`) | `2026-12-31-emporio-decisoes-31-12-design.md` | 5.84 |
 | 31/12 | Dívidas do Empório, faxina e onda 1 (Q661 a Q668, `72e2cd56`) | `2026-12-30-emporio-dividas-onda-1-design.md` | 5.83 |
 | 30/12 | Nota impressa em Compras e quatro dívidas (Q653 a Q660, `79212624`) | `2026-12-30-emporio-nota-manual-design.md` | 5.82 |
 | 30/12 | A pagar: o corte conta linhas (Q649 a Q652, `57a0c755`) | `2026-12-30-emporio-a-pagar-por-linha-design.md` | 5.81 |
-| 30/12 | Segmento do produto (Q632 a Q637, `c3c05bd9`) | `2026-12-29-emporio-ajustes-29-12-design.md`, seção 10 | 5.80 |
-| 29/12 | Produto por loja (Q638 a Q648, `c40a3537`) | `2026-12-29-emporio-produto-por-loja-design.md` | 5.79 |
+| 30/12, 29/12 | Segmento do produto (Q632 a Q637, `c3c05bd9`); produto por loja (Q638 a Q648, `c40a3537`) | `2026-12-29-emporio-ajustes-29-12-design.md`, seção 10; `2026-12-29-emporio-produto-por-loja-design.md` | 5.80, 5.79 |
 | 29/12 | Função Administrativo (Q624 a Q631, `ffdb256b`); busca, Fiado, cheques e troca (Q615 a Q623, `55091238`) | `2026-12-29-emporio-ajustes-29-12-design.md` | 5.77, 5.78 |
 
 **Não provado em produção (pede login):** importar e lançar a NFS-e real; pagar pela gerência; envio de foto de máquina
