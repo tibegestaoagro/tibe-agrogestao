@@ -645,6 +645,45 @@ async function secao5() {
   check("coluna nula: origins vazia", Array.isArray(velho?.origins) && velho.origins.length === 0, j(velho?.origins));
   check("coluna nula: origins_kept falso", velho?.origins_kept === false, j(velho?.origins_kept));
   check("coluna nula: as três parcelas seguem \"desfeita\"", tresDesfeitas(velho), j(velho?.installments));
+
+  console.log("  (b) origem que não veio de venda: conta a receber manual");
+  const { criarContaAReceberAction } = await import("@/lib/actions/emporio-receber");
+  const { runSerializableTenantTransaction } = await import("@/lib/financial");
+  const E = await import("@/lib/emporio/estrutura");
+  const receita = (await runSerializableTenantTransaction(A.db, (tx: Dado) => E.idDoCentroDeSistema(tx, "receitas_a_classificar"))) as string;
+  const c2 = await cliente(A, "Desfaz com conta manual");
+  const venda = await fiado(A, c2, 80, 10);
+  const manual = (await criarContaAReceberAction(A.db, A.owner, {
+    establishment_id: A.L1, customer_id: c2.id, cost_center_id: receita, description: "Conta manual M106", amount: 40,
+    issued_on: meioDia(hojeStr), parcelas: [{ amount: 40, due_date: meioDia(emDias(12)) }],
+  } as Dado)) as Dado;
+  check("(fixture) conta a receber manual de 40 criada", manual.ok === true, j(manual));
+  const manualId = String(manual.data?.entries?.[0]?.id ?? manual.data?.entries?.[0]?.entry_id ?? "");
+  const manualDb = (await A.db.financialEntry.findFirst({ where: { id: manualId } })) as Dado;
+  check("(fixture) a conta manual guarda a loja em related_id", manualDb?.related_id === A.L1, j(manualDb?.related_id));
+  const r2 = await acordar(A, c2, [venda.entry.id, manualId], partes(12000, 2, 15));
+  check("(fixture) acordo da venda (80) com a conta manual (40): 201", r2.status === 201, `${r2.status} ${j(r2.corpo)}`);
+  const ac2 = String(r2.corpo?.data?.id ?? "");
+
+  const conferirOrigens = (quando: string, origins: Dado[] | undefined) => {
+    const daVenda = origins?.find((o) => o.entry_id === venda.entry.id);
+    const daConta = origins?.find((o) => o.entry_id === manualId);
+    check(`${quando}: a origem da venda tem o sale_id da venda`, origins?.length === 2 && daVenda?.sale_id === venda.vendaId, j(origins));
+    check(`${quando}: e sold_at preenchido`, !!daVenda?.sold_at, j(daVenda));
+    check(`${quando}: a origem manual tem sale_id nulo`, !!daConta && daConta.sale_id === null, j(daConta));
+    check(`${quando}: e sold_at nulo`, !!daConta && daConta.sold_at === null, j(daConta));
+    check(`${quando}: o sale_id da origem manual não é o id da loja`, !!daConta && daConta.sale_id !== A.L1, j([daConta?.sale_id, A.L1]));
+  };
+  conferirOrigens("ativo", (await listar(A, c2)).find((x) => x.id === ac2)?.origins);
+  const d2 = await desfazer(A.db, A.owner, ac2, { reason: "Origem manual" });
+  check("(fixture) desfazer: ok", d2.ok === true, j(d2));
+  conferirOrigens("desfeito", (await listar(A, c2)).find((x) => x.id === ac2)?.origins);
+  const guardado = ((await (prisma as Dado).emporioCreditAgreement.findUnique({ where: { id: ac2 } })) as Dado)?.undone_origins as Dado[] | null;
+  check(
+    "no banco: undone_origins com as duas, sem o id da loja em sale_id",
+    Array.isArray(guardado) && guardado.length === 2 && guardado.every((o) => o.sale_id !== A.L1) && guardado.find((o) => o.entry_id === manualId)?.sale_id === null,
+    j(guardado),
+  );
 }
 
 // ---------------------------------------------------------------------------

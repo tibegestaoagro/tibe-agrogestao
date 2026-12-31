@@ -163,7 +163,7 @@ async function montarAcordos(db: TenantPrismaClient, where: Record<string, unkno
             .filter((l) => l.category !== CATEGORIA_ACORDO)
             .map((l) => ({
               entry_id: l.id,
-              sale_id: l.related_id,
+              sale_id: l.category === CATEGORIA_VENDAS ? l.related_id : null,
               sold_at: (l.related_id ? vendidoEm.get(l.related_id) : null)?.toISOString() ?? null,
               // O que a origem ainda devia quando foi absorvida: o valor menos o que já tinha recebido.
               amount: (centavos(decToNum(l.amount) ?? 0) - (pagoDe.get(l.id) ?? 0)) / 100,
