@@ -19,6 +19,7 @@
 # cenario: scripts/_cenario-emporio-produto-por-loja.ts
 # sessao: dono pl-dono@teste.local
 # sessao: gestor pl-gestor@teste.local
+# sessao: deposito pl-deposito@teste.local
 import base64
 import json
 import os
@@ -288,6 +289,35 @@ nomes = pagina()
 confere("filtro Filial: o restrito a Matriz nao aparece", "PL Racao So Matriz" not in nomes and "PL Aviso So Filial" in nomes, "")
 confere("coluna com tres lojas marcadas: '3 lojas'", coluna_lojas("PL Tres Lojas") == "3 lojas", linha("PL Tres Lojas"))
 
+
+def trocar_por_pagina(n):
+    """Toca no seletor "Por página" visivel e escolhe `n`."""
+    r = _abrir_select("Array.from(document.querySelectorAll('main button[aria-label=\"Por página\"]')).find(b => b.offsetParent)")
+    if r != "ABERTO":
+        return r
+    xy = _centro("Array.from(document.querySelectorAll('[role=option]')).find(o => o.innerText.trim() === " + repr(str(n) + " por página") + ")")
+    if not xy:
+        return "SEM OPCAO"
+    click_at_xy(xy[0], xy[1])
+    return True
+
+
+# C45: a loja escolhida no formulario, sem tocar em "Buscar", vai junto com o "por pagina".
+ir("/emporio/produtos")
+js("document.getElementById('busca-loja').value = " + repr(F))
+confere("C45: antes de trocar, o endereco nao tem loja", "loja=" not in (js("location.search") or ""), js("location.search"))
+r = trocar_por_pagina(40)
+confere("C45: escolhe 40 por pagina", r is True, r)
+esperar(lambda: "por_pagina=40" in (js("location.search") or ""), 60)
+time.sleep(1.5)
+confere("C45: o endereco sai com por_pagina=40", "por_pagina=40" in (js("location.search") or ""), js("location.search"))
+confere("C45: e com a loja escolhida sem Buscar", ("loja=" + F) in (js("location.search") or ""), js("location.search"))
+# Controle: em Estoque o seletor fica fora de formulario e continua mudando o endereco.
+ir("/emporio/estoque?aba=tudo")
+r = trocar_por_pagina(80)
+esperar(lambda: "por_pagina=80" in (js("location.search") or ""), 60)
+confere("controle: em Estoque o 'por pagina' muda o endereco e mantem a aba", r is True and "por_pagina=80" in (js("location.search") or "") and "aba=tudo" in (js("location.search") or ""), [r, js("location.search")])
+
 ir("/emporio/produtos")
 buscar_na_lista("PL Lote")
 confere("o filtro dos lotes tem duas paginas", "PL Lote 20" in pagina() and "PL Lote 21" not in pagina(), pagina()[-200:])
@@ -338,8 +368,21 @@ marcar_loja("PL Matriz")
 enviar_painel()
 confere("lote misto: '1 produto atualizado.' (o que ja estava nao conta) e o recusado", bool(esperar(lambda: "1 produto atualizado." in painel() and RECUSADOS in painel() and "PL Com Saldo na Filial: 7 un em PL Filial" in painel(), 90)), painel())
 confere("o outro foi atualizado, o recusado ficou como estava", lojas_api(D["todas"]) == ["PL Matriz"] and lojas_api(D["comSaldo"]) is None, [lojas_api(D["todas"]), lojas_api(D["comSaldo"])])
+confere("C11 lote misto: as tres contas, com '1 produto já estava assim.'", "1 produto atualizado." in painel() and "1 produto já estava assim." in painel() and "PL Com Saldo na Filial: 7 un em PL Filial" in painel(), painel())
 fotos("08-lote-com-recusado", _PAINEL + ".querySelector('[role=alert]')")
 fechar()
+
+# C11 sem recusa: um muda (Tres Lojas) e um ja estava so na Matriz; as duas contas saem no aviso.
+ir("/emporio/produtos?por_pagina=100")
+marcar_produto("PL Balde Todas")
+marcar_produto("PL Tres Lojas")
+time.sleep(0.5)
+confere("'2 marcados' para o lote sem recusa", marcados() == "2 marcados", marcados())
+confere("abre Definir lojas do lote sem recusa", abrir_lote(), painel()[:200])
+marcar_loja("PL Matriz")
+enviar_painel()
+confere_quando("o painel fecha e avisa o atualizado", lambda: not painel_aberto() and "1 produto atualizado." in corpo(), 90, lambda: painel()[-300:] or corpo()[-300:])
+confere("C11 aviso: '1 produto atualizado. 1 produto já estava assim.'", "1 produto atualizado. 1 produto já estava assim." in corpo(), corpo()[-300:])
 
 # --- 4 ---------------------------------------------------------------------------------
 passo("4. Tela Estoque da Filial")
@@ -380,9 +423,11 @@ busca_venda("PL Racao")
 confere("busca por texto: '1 produto com esse nome é de outra loja.'", "1 produto com esse nome é de outra loja." in pagina(), pagina()[:600])
 confere("e nao oferece o produto", "PL Racao So Matriz" not in pagina(), pagina()[:600])
 fotos("12-vender-aviso-da-busca", BUSCA)
+busca_venda(D["ean"][3:11])
+confere("C10: 8 digitos do meio do codigo: '1 produto com esse código é de outra loja.'", "1 produto com esse código é de outra loja." in pagina() and "com esse nome" not in pagina(), pagina()[:600])
 busca_venda(D["ean"])
 enter_na_busca()
-AVISO = "PL Racao So Matriz não é vendido na loja PL Filial. Para vender aqui, inclua a loja no cadastro do produto."
+AVISO ="PL Racao So Matriz não é vendido na loja PL Filial. Para vender aqui, inclua a loja no cadastro do produto."
 confere("leitor de codigo: a frase do leitor", AVISO in pagina(), pagina()[:600])
 confere("e nao adiciona", not no_carrinho("PL Racao So Matriz"))
 fotos("13-vender-aviso-do-leitor", BUSCA)
@@ -609,3 +654,10 @@ ir("/emporio/estoque?aba=tudo&loja=" + DEP)
 linhas_do_estoque = [x.strip() for x in secao("PL Deposito").split("\n") if x.strip()]
 confere("Estoque de uma loja sem nada: o vazio inteiro", linhas_do_estoque == ["PL Deposito", "Sem estoque lançado nesta loja", VAZIO], linhas_do_estoque)
 fotos("24-estoque-loja-sem-nada", alvo_texto("main h2", "PL Deposito"))
+
+# C09: para quem so acessa o Deposito nao ha item nenhum, e a tela nao manda definir preco.
+entrar("deposito")
+ir("/emporio/produtos/etiquetas")
+confere("C09: 'Nenhum produto para etiquetar'", "Nenhum produto para etiquetar" in pagina() and "Não há produto à venda nas lojas que você acessa." in pagina(), pagina()[:600])
+confere("C09: e nao manda definir preco", "Etiquetas" in pagina() and "Defina o preço" not in pagina(), pagina()[:600])
+fotos("25-etiquetas-sem-item-nenhum")

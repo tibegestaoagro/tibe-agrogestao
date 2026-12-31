@@ -29,9 +29,11 @@
 # sessao: caixa rom-caixa@teste.local
 # sessao: gestor rom-gestor@teste.local
 # sessao: vendedor rom-vendedor@teste.local
+# sessao: owner owner@example.com
 
 import base64
 import io
+import os
 import re
 
 LOJA = "Rom Loja"
@@ -478,6 +480,23 @@ confere("abre o painel Mudar", esperar(lambda: botao_existe("Mudar"), 15) and cl
 confere("marca Pedido para entrega no painel", marcar("Pedido para entrega") is True)
 confere("o painel pede o CPF", esperar(lambda: MSG_CPF in texto_do_ultimo(), 30), texto_do_ultimo()[:400])
 confere("o painel tem o botão Completar cadastro", esperar(lambda: botao_existe("Completar cadastro"), 10))
+# C17: a frase do que falta aparece uma vez só, antes e depois da recusa do servidor.
+QUADRO = "(() => { const d = " + ULTIMO + "; const b = d && Array.from(d.querySelectorAll('button')).find(x => x.innerText.trim() === 'Completar cadastro'); return b ? b.parentElement.innerText.replace(/\\u00a0/g, ' ') : ''; })()"
+quadro = js(QUADRO) or ""
+confere("C17: antes de salvar, o quadro amarelo tem a frase e o botão, uma vez só", MSG_CPF in quadro and texto_do_ultimo().count(MSG_CPF) == 1, [quadro, texto_do_ultimo().count(MSG_CPF)])
+confere("C17: escolhe 'Endereço principal'", esperar(lambda: marcar("Endereço principal") is True, 30))
+enviar_painel()
+recusa = esperar(lambda: erro_do_campo("Cliente"), 30)
+confere("C17: sem CPF, o servidor recusa embaixo do Cliente", recusa == MSG_CPF, recusa)
+time.sleep(1)
+confere("C17: depois da recusa, a frase aparece exatamente uma vez no painel", texto_do_ultimo().count(MSG_CPF) == 1, [texto_do_ultimo().count(MSG_CPF), texto_do_ultimo()[:600]])
+confere("C17: o botão Completar cadastro continua", botao_existe("Completar cadastro"))
+# Fecha e reabre: o resto do passo parte do painel sem escolha e sem recusa.
+press_key("Escape")
+confere("C17: o painel fecha", bool(esperar(lambda: not painel_aberto(), 20)))
+confere("reabre o painel Mudar", clicar("Mudar") and esperar(painel_aberto, 15))
+confere("marca Pedido para entrega de novo", esperar(lambda: marcar("Pedido para entrega") is True, 15))
+confere("o painel reaberto pede o CPF e tem o botão", bool(esperar(lambda: MSG_CPF in texto_do_ultimo() and botao_existe("Completar cadastro"), 30)), texto_do_ultimo()[:400])
 # A corrida: o GET do cadastro guardado demora 2,5 s de propósito. Enquanto pende, o campo
 # CPF tem de estar travado e o painel dizer "Carregando o cadastro...".
 lista = api("GET", "/api/v1/emporio/customers?q=" + SEM_CPF.replace(" ", "%20"))
@@ -545,5 +564,31 @@ confere("escolhe 'Outro endereço' no painel", esperar(lambda: marcar("Outro end
 time.sleep(1)
 confere("o painel Pedido para entrega: sem rolagem horizontal", sem_rolagem_horizontal() and (js("document.querySelector('[role=dialog]').scrollWidth") or 999) <= 390, [medida(), js("document.querySelector('[role=dialog]').scrollWidth")])
 cdp("Emulation.clearDeviceMetricsOverride")
+
+# --- 11 --------------------------------------------------------------------------------
+passo("11. Nome de loja longo e sem espaços não passa da largura da folha A4 (C18)")
+entrar("owner")
+ir("/emporio")
+lojas = api("GET", "/api/v1/emporio/establishments")["body"]["data"]
+loja_id = next((l["id"] for l in lojas if l["name"] == LOJA), "")
+NOME_SEM_ESPACO = "Rom " + "Supercalifragilisticoexpialidoso" * 4
+r = api("PATCH", "/api/v1/emporio/establishments/" + loja_id, {"name": NOME_SEM_ESPACO})
+confere("C18: a loja ganha um nome longo sem espaços", loja_id != "" and r["status"] == 200, r)
+FOLHA = "(() => { const a = document.querySelector('.a4'); if (!a) return null; const lim = a.getBoundingClientRect().right + 0.5; return { nome: a.querySelector('.loja b').innerText, scroll: a.scrollWidth, client: a.clientWidth, fora: Array.from(a.querySelectorAll('.topo *')).filter(e => e.getBoundingClientRect().right > lim).length }; })()"
+papeis = [
+    ("romaneio", "/emporio/imprimir/romaneio/" + venda_id + "?formato=a4"),
+    ("orçamento", "/emporio/imprimir/orcamento/" + orcamento_id),
+    ("venda", "/emporio/imprimir/venda/" + venda_id + "?formato=a4"),
+]
+for nome_do_papel, endereco in papeis:
+    ir(endereco)
+    m = js(FOLHA) or {}
+    confere("C18: A4 do " + nome_do_papel + " mostra o nome longo", m.get("nome") == NOME_SEM_ESPACO, m)
+    confere("C18: A4 do " + nome_do_papel + ": scrollWidth igual a clientWidth e nada do topo passa da folha", bool(m) and m["scroll"] == m["client"] and m["fora"] == 0, m)
+    if os.environ.get("TIBE_FOTOS"):
+        with open(os.path.join(os.environ["TIBE_FOTOS"], "c18-" + nome_do_papel + ".png"), "wb") as arquivo:
+            arquivo.write(base64.b64decode(cdp("Page.captureScreenshot", format="png")["data"]))
+r = api("PATCH", "/api/v1/emporio/establishments/" + loja_id, {"name": LOJA})
+confere("C18: a loja volta ao nome de antes", r["status"] == 200, r)
 
 fim()

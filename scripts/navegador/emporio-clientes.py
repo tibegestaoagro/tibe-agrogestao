@@ -434,4 +434,18 @@ confere("a janela não passa da largura da tela", (js("document.querySelector('[
 esc()
 cdp("Emulation.clearDeviceMetricsOverride")
 
+# --- 11 --------------------------------------------------------------------------------
+passo("11. A busca acompanha o voltar do navegador; 'Mostrar arquivados' com 44 px (C14)")
+ir("/emporio/clientes")
+altura = js("(() => { const l = Array.from(document.querySelectorAll('main label')).find(x => x.innerText.trim() === 'Mostrar arquivados'); return l ? l.getBoundingClientRect().height : 0; })()")
+confere("C14: 'Mostrar arquivados' tem área de toque de 44 px ou mais", altura >= 44, altura)
+confere("C14: busca um nome", preencher_aria("Buscar cliente", "Cli Maria") != "SEM CAMPO" and clicar("Buscar"))
+confere("C14: a busca vai para a URL", bool(esperar(lambda: "q=" in (js("location.search") or ""), 20)), js("location.search"))
+time.sleep(2)
+js("history.back()")
+confere("C14: voltar tira o q do endereço", bool(esperar(lambda: caminho() == "/emporio/clientes" and "q=" not in (js("location.search") or ""), 20)), js("location.pathname + location.search"))
+time.sleep(3)
+caixa = js("(document.querySelector('input[aria-label=\"Buscar cliente\"]') || { value: 'SEM CAMPO' }).value")
+confere("C14: a caixa de busca fica vazia, como o endereço", caixa == "", caixa)
+
 fim()

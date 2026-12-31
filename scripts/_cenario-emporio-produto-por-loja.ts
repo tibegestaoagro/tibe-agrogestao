@@ -14,7 +14,7 @@ exigirBancoLocal();
 type Dado = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const stamp = Date.now().toString(36);
-const EMAILS = { dono: "pl-dono@teste.local", gestor: "pl-gestor@teste.local" };
+const EMAILS = { dono: "pl-dono@teste.local", gestor: "pl-gestor@teste.local", deposito: "pl-deposito@teste.local" };
 const PASTA = path.join(tmpdir(), "tibe-pl");
 const EAN = "7891000100103";
 
@@ -57,6 +57,9 @@ async function main() {
   const F = await loja("PL Filial");
   const D = await loja("PL Deposito");
   await vincularTodas(P, t.id, [gestor.id], [M]);
+  // C09: Gestor so do Deposito, onde o passo 14 do roteiro deixa nenhum produto valendo.
+  const soDeposito = await usuario(EMAILS.deposito, "PL So Deposito", "OPERADOR", { emporio_role: "gestor", emporio_keys: [] });
+  await vincularTodas(P, t.id, [soDeposito.id], [D]);
 
   const cliente = await P.emporioCustomer.create({ data: { tenant_id: t.id, name: "PL Cliente", person_kind: "pf", phone: "11999990000" } });
   const categoria = await db.productCategory.create({ data: scoped({ name: "PL Insumos" }) });

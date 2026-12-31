@@ -88,4 +88,36 @@ confere("Estornar com 44 px e dentro da tela", len(links) == 2 and all(l["altura
 foto("fornecedor-390")
 cdp("Emulation.clearDeviceMetricsOverride")
 
+tela(1280, 900)
+passo("6. A busca de Fornecedores acompanha o voltar; 'Mostrar arquivados' com 44 px (C14)")
+ir("/emporio/fornecedores")
+altura = js("(() => { const l = Array.from(document.querySelectorAll('main label')).find(x => x.innerText.trim() === 'Mostrar arquivados'); return l ? l.getBoundingClientRect().height : 0; })()")
+confere("C14: 'Mostrar arquivados' tem area de toque de 44 px ou mais", altura >= 44, altura)
+CAIXA_DE_BUSCA = "document.querySelector('input[aria-label=\"Buscar fornecedor\"]')"
+js("(() => { const el = " + CAIXA_DE_BUSCA + "; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, 'CL Forn'); el.dispatchEvent(new Event('input', { bubbles: true })); })()")
+confere("C14: busca um nome", clicar("Buscar"))
+confere("C14: a busca vai para a URL", bool(esperar(lambda: "q=" in (js("location.search") or ""), 20)), js("location.search"))
+time.sleep(2)
+js("history.back()")
+confere("C14: voltar tira o q do endereco", bool(esperar(lambda: js("location.pathname") == "/emporio/fornecedores" and "q=" not in (js("location.search") or ""), 20)), js("location.pathname + location.search"))
+time.sleep(3)
+valor = js("(" + CAIXA_DE_BUSCA + " || { value: 'SEM CAMPO' }).value")
+confere("C14: a caixa de busca fica vazia, como o endereco", valor == "", valor)
+
+passo("7. Com uma loja no topo, a ficha avisa que o total soma todas (C16)")
+AVISO = "Este total soma todas as lojas."
+lojas = ((api("GET", "/api/v1/emporio/establishments") or {}).get("body") or {}).get("data") or []
+alfa = next((l["id"] for l in lojas if l["name"] == "CL Alfa"), "")
+r = api("POST", "/api/v1/emporio/loja-do-topo", {"establishment_id": alfa})
+confere("C16: poe a CL Alfa no topo", alfa != "" and r["status"] == 200, r)
+ir("/emporio/fornecedores/" + F)
+a_pagar = texto_de("section[aria-label='A pagar']")
+confere("C16: com conta de outra loja, a ficha avisa e diz a loja do topo", AVISO in a_pagar and "mostra só a loja escolhida no topo (CL Alfa)" in a_pagar, a_pagar[-400:])
+confere("C16: o total continua o de todas as lojas", "450,00" in a_pagar and "CL Frete" in a_pagar, a_pagar[:400])
+foto("fornecedor-loja-no-topo")
+api("POST", "/api/v1/emporio/loja-do-topo", {"establishment_id": None})
+ir("/emporio/fornecedores/" + F)
+a_pagar = texto_de("section[aria-label='A pagar']")
+confere("C16: com todas as lojas no topo, sem o aviso", "450,00" in a_pagar and AVISO not in a_pagar, a_pagar[-400:])
+
 fim()

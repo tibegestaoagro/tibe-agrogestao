@@ -154,6 +154,10 @@ href_cupom = href_do_link("Imprimir cupom")
 confere("o resumo tem os dois links de impressão", href_a4.startswith("/emporio/imprimir/orcamento/") and href_cupom.endswith("formato=cupom"), href_a4 + " " + href_cupom)
 orcamento_id = href_a4.split("/emporio/imprimir/orcamento/")[1].split("?")[0] if "/emporio/imprimir/orcamento/" in href_a4 else ""
 
+# C12: o quadro "salvo" (conferido acima) sai ao trocar para Venda.
+confere("C12: toca em Venda com o quadro salvo na tela", tem("salvo, válido até") and clicar("Venda"), texto_principal(300))
+confere("C12: o quadro 'Orçamento salvo' some", esperar(lambda: campo_existe("Orçamento nº"), 10) and not tem("salvo, válido até"), texto_principal(300))
+
 ir(href_a4)
 papel = texto_da_pagina()
 confere("o A4 abre", caminho() == "/emporio/imprimir/orcamento/" + orcamento_id, caminho())
@@ -278,6 +282,20 @@ confere("busca pelo telefone com máscara", preencher_aria("Buscar orçamento", 
 confere("a busca vai para a URL", esperar(lambda: "q=" in (js("location.search") or ""), 20), js("location.search"))
 confere("a busca acha o orçamento do cliente", esperar(lambda: CLIENTE in linha_da_tabela(CLIENTE) and numero in linha_da_tabela(CLIENTE), 30), linha_da_tabela(CLIENTE))
 confere("a busca não traz o outro cliente", linha_da_tabela(VENCIDO) == "", linha_da_tabela(VENCIDO))
+
+# C13: busca por nome, voltar no navegador: a caixa acompanha o `q` do endereco.
+ir("/emporio/orcamentos?situacao=todos")
+confere("C13: digita um nome", preencher_aria("Buscar orçamento", CLIENTE) != "SEM CAMPO")
+js("document.querySelector('input[aria-label=\"Buscar orçamento\"]').focus()")
+press_key("Enter")
+confere("C13: o nome vai para a URL", bool(esperar(lambda: "q=" in (js("location.search") or ""), 20)), js("location.search"))
+time.sleep(2)
+print("   foco depois da busca: " + str(js("document.activeElement.tagName + ' ' + (document.activeElement.getAttribute('aria-label') || '')")))
+js("history.back()")
+confere("C13: voltar tira o q do endereco", bool(esperar(lambda: "q=" not in (js("location.search") or ""), 20)), js("location.search"))
+time.sleep(3)
+confere("C13: a caixa de busca fica vazia, como o endereco", valor_aria("Buscar orçamento") == "", valor_aria("Buscar orçamento"))
+
 confere("busca por telefone que ninguém tem: lista vazia", preencher_aria("Buscar orçamento", "(11) 90000-0000") != "SEM CAMPO" and clicar("Buscar") and esperar(lambda: tem("Nenhum orçamento encontrado"), 30), texto_principal(200))
 
 # --- 4. O orçamento vencido -----------------------------------------------------------------
@@ -309,6 +327,28 @@ vid = href_v.split("/emporio/vendas/")[1] if "/emporio/vendas/" in href_v else "
 vd = api("GET", "/api/v1/emporio/sales/" + vid)["body"]["data"] if vid else {}
 confere("a API: a venda do orçamento sem vendedor não tem vendedor nem comissão", vid != "" and not vd.get("seller_id") and vd.get("seller_commission") in (0, None), [vd.get("seller_id"), vd.get("seller_commission")])
 confere("o campo Orçamento nº volta", campo_existe("Orçamento nº"))
+
+# C15: venda sem vendedor mostra quem lancou, na ficha e na linha da lista.
+ir("/emporio/vendas/" + vid)
+ficha = texto_do_main()
+confere("C15: a ficha da venda sem vendedor diz 'Registrada por " + VENDEDOR + "'", "Registrada por " + VENDEDOR in ficha and "Vendedor:" not in ficha, ficha[:500])
+ir("/emporio/vendas")
+celula = js("(() => { const a = document.querySelector('main tbody a[href=\"/emporio/vendas/" + vid + "\"]'); return a ? a.closest('tr').children[4].innerText.replace(/\\n/g, ' ').trim() : 'SEM LINHA'; })()")
+confere("C15: a linha da lista mostra '-' e 'Registrada por " + VENDEDOR + "'", celula == "- Registrada por " + VENDEDOR, celula)
+
+# C12: aberto por ?orcamento=, tirado o orcamento, a venda limpa o endereco.
+ir("/emporio/vender?orcamento=" + orcamento_id)
+confere("C12: o balcão abre com o orçamento pelo endereço", bool(esperar(lambda: tem("Faturando o orçamento nº " + numero), 30)), texto_principal(300))
+confere("C12: tira o orçamento", clicar("Tirar orçamento") and bool(esperar(lambda: not tem("Faturando o orçamento"), 15)), texto_principal(300))
+confere("C12: o endereço ainda tem ?orcamento= antes de vender", "orcamento=" in (js("location.search") or ""), js("location.search"))
+confere("C12: baixa o escasso para 1", preencher_aria("Quantidade do item 2", "1") != "SEM CAMPO")
+confere("C12: adiciona o pagamento em dinheiro", clicar("+ Dinheiro"))
+time.sleep(1)
+# Sem o orcamento vale o preco de hoje: 2 x 25 + 1 x 8.
+confere("C12: o valor em dinheiro é 58", preencher_aria("Valor em Dinheiro (R$)", "58") != "SEM CAMPO")
+confere("C12: fecha a venda", enviar_botao("Fechar a venda"))
+confere("C12: a venda sai", bool(esperar(lambda: tem("Venda registrada"), 60)), texto_principal(500))
+confere("C12: o endereço fica /emporio/vender", caminho() == "/emporio/vender" and (js("location.search") or "") == "", js("location.pathname + location.search"))
 
 # --- 5. O Caixa não vê a lista de Orçamentos -------------------------------------------------
 entrar("caixa")
