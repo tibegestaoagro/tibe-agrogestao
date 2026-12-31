@@ -34,7 +34,7 @@ PRODUTO = "MAQ Filtro SN"
 QUATRO = ["Notas recebidas", "Bipar nota", "Lançar nota impressa", "Compra sem nota"]
 DESCRICAO = "Para a compra que não tem nota fiscal. A mercadoria entra no estoque quando a compra é recebida."
 APOIO_SEM_NOTAS = "Tem nota com chave de 44 números? Feche este painel e use Bipar nota; se ela ainda não chegou ao Tibé, peça ao escritório para lançá-la. Talão sem chave se lança aqui."
-APOIO_COM_NOTAS = "Tem nota com chave de 44 números? Feche este painel e use Bipar nota ou Lançar nota impressa. Talão sem chave se lança aqui. Nota de serviço entra em Notas recebidas, por Importar XML."
+APOIO_COM_NOTAS = "Tem nota com chave de 44 números? Feche este painel e use Bipar nota ou Lançar nota impressa. Talão sem chave se lança aqui. Nota de serviço entra em Notas recebidas, por Importar XML ou Bipar nota."
 FOLHA = "/emporio/imprimir/relatorio/contas-a-pagar"
 
 

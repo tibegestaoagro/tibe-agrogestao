@@ -6,7 +6,7 @@ import { prisma, prismaForTenant } from "@/lib/prisma";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { exigirBancoLocal } from "./_banco-local";
 import { vincularTodas } from "./_emporio-papel";
-import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDoServidor, instalarPkiDoServidor, montarNfeXml } from "./_nfe-de-teste";
+import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDoServidor, instalarPkiDoServidor, montarNfeRemontadaXml, montarNfeXml } from "./_nfe-de-teste";
 
 /**
  * Monta, no banco LOCAL, o cenario do envio de varios XMLs de uma vez em Notas recebidas, para o roteiro
@@ -19,6 +19,9 @@ import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDoServidor, ins
  *           nao-oficial-2, nao-oficial-3, nao-oficial-4, nao-oficial-alterada (a 1 com o valor trocado depois de
  *           assinada), danfe.pdf e danfe-2.pdf (texto qualquer)
  *   muitos/ x-001.xml a x-101.xml, com `<a/>` (para a recusa de mais de 100 arquivos)
+ *   troca/  para cada nota, a copia sem assinatura (`copia-x`) e o original assinado (`orig-x`, `dif-x` com valor
+ *           diferente), mais ids.json (loja, centro e produto para lancar). Quem troca e um segundo Financeiro
+ *           (nl-fin2@teste.local), para o limite de envios comecar do zero.
  *
  * Tenant nao se apaga (varias tabelas apontam com Restrict): o email da rodada anterior e trocado (`nl-old-...`).
  * `--limpar` so libera o email e remove o pacote de teste. So banco local: `exigirBancoLocal()` barra o resto.
@@ -28,13 +31,16 @@ exigirBancoLocal();
 const DIA = 86_400_000;
 const stamp = Date.now().toString(36);
 const EMAIL_FIN = "nl-fin@teste.local";
+const EMAIL_FIN2 = "nl-fin2@teste.local";
 const PASTA = path.join(tmpdir(), "tibe-nlote");
 
 type Dado = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 async function liberarEmails() {
-  const antigo = await prisma.user.findUnique({ where: { email: EMAIL_FIN } });
-  if (antigo) await prisma.user.update({ where: { id: antigo.id }, data: { email: `nl-old-${stamp}-${antigo.id.slice(-6)}@teste.local` } });
+  for (const email of [EMAIL_FIN, EMAIL_FIN2]) {
+    const antigo = await prisma.user.findUnique({ where: { email } });
+    if (antigo) await prisma.user.update({ where: { id: antigo.id }, data: { email: `nl-old-${stamp}-${antigo.id.slice(-6)}@teste.local` } });
+  }
 }
 
 async function main() {
@@ -46,7 +52,7 @@ async function main() {
     await prisma.$disconnect();
     return;
   }
-  const { garantirEstruturaDoEmporio } = await import("@/lib/emporio/estrutura");
+  const { garantirEstruturaDoEmporio, idDoCentroDeSistema } = await import("@/lib/emporio/estrutura");
   const C: Dado = await import("@/lib/actions/emporio-catalogo");
 
   const EMIT = cnpjDeTeste("11223344");
@@ -69,7 +75,10 @@ async function main() {
   await runSerializableTenantTransaction(db, (tx) => garantirEstruturaDoEmporio(tx as never));
   const ator = { id: dono.id as string, role: "OWNER" as const };
   const loja = (await C.criarEstabelecimentoAction(db, ator, { name: "NL Loja", kind: "ponto_venda" })).data;
-  await vincularTodas(prisma as never, t.id, [fin.id], [loja.id]);
+  const fin2 = await prisma.user.create({
+    data: { tenant_id: t.id, name: "NL Financeiro Dois", email: EMAIL_FIN2, password_hash: "sem-senha-o-cookie-vem-do-script", role: "OPERADOR", emporio_role: "financeiro" },
+  });
+  await vincularTodas(prisma as never, t.id, [fin.id, fin2.id], [loja.id]);
 
   const empresa = await prisma.emporioCompany.findFirstOrThrow({ where: { tenant_id: t.id }, orderBy: { created_at: "asc" } });
   await prisma.emporioCompany.update({ where: { id: empresa.id }, data: { name: "NL Empresa", document: DEST } });
@@ -121,6 +130,32 @@ async function main() {
   writeFileSync(path.join(lote, "danfe.pdf"), "Isto nao e um XML, so um texto qualquer no lugar do DANFE.");
   writeFileSync(path.join(lote, "danfe-2.pdf"), "Outro texto qualquer, para o lote em que nenhum arquivo e XML.");
   for (let i = 1; i <= 101; i++) writeFileSync(path.join(muitos, `x-${String(i).padStart(3, "0")}.xml`), "<a/>");
+
+  const categoria = await prisma.productCategory.create({ data: { tenant_id: t.id, name: "NL Categoria" } });
+  const produto = await C.criarProdutoEmporioAction(db, ator, { name: "NL Produto da troca", category_id: categoria.id, base_unit: "unidade" });
+  if (!produto.ok) throw new Error(`produto: ${JSON.stringify(produto)}`);
+  const centro = await runSerializableTenantTransaction(db, (tx: Dado) => idDoCentroDeSistema(tx, "a_classificar"));
+
+  const troca = path.join(PASTA, "troca");
+  mkdirSync(troca, { recursive: true });
+  // a: pendente; b: original diferente; c: lancada; d: descartada; e: original nao oficial; f, g, h: o lote.
+  const letras = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  letras.forEach((letra, i) => {
+    const numero = 6201 + i;
+    const opcoes = (valor: number) => ({
+      emitente,
+      destinatario: { cnpj: DEST },
+      numero,
+      itens: [{ valor, descricao: `Item da troca ${letra} NL` }],
+      duplicatas: [{ numero: "001", vencimento: "2027-03-10", valor }],
+    });
+    const valor = 10000 + i * 100;
+    writeFileSync(path.join(troca, `copia-${letra}.xml`), montarNfeRemontadaXml(opcoes(valor)).xml);
+    const folha = letra === "e" ? pki.foraDoPacote : pki.emitente;
+    writeFileSync(path.join(troca, `orig-${letra}.xml`), montarNfeXml({ ...opcoes(valor), assinar: assinarCom(folha) }).xml);
+    writeFileSync(path.join(troca, `dif-${letra}.xml`), montarNfeXml({ ...opcoes(valor + 500), assinar: assinarCom(pki.emitente) }).xml);
+  });
+  writeFileSync(path.join(troca, "ids.json"), JSON.stringify({ loja: loja.id, centro, produto: produto.data.id }));
 
   console.log("Conta:", t.id, "Empresa:", empresa.id, "CNPJ destinatario:", DEST, "Outro CNPJ:", OUTRO_DEST);
   console.log("XML em:", PASTA, "(lote/ com 13 arquivos, muitos/ com 101)");

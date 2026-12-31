@@ -13,9 +13,12 @@
 #   8. dois arquivos que nao sao XML: o fim do lote e anunciado (C07)
 #   9. um arquivo so com 401: o rodape diz que a sessao expirou (C07)
 #  10. 429 sem o corpo do Tibe: a linha espera na fila, nao vira recusada, e Parar interrompe (Q665)
+#  11. o XML original troca a copia sem assinatura (Q688): pendente, original que nao bate, lancada, descartada,
+#      nao oficial aceita, lote, Historico e o link do Manual
 #
 # cenario: scripts/_cenario-emporio-notas-lote.ts
 # sessao: fin nl-fin@teste.local
+# sessao: fin2 nl-fin2@teste.local
 import json
 import os
 import re
@@ -395,6 +398,153 @@ confere("429 sem corpo: Parar interrompe a espera", bool(parou) and bool(esperar
 confere("429 sem corpo: um so POST saiu", len(posts()) == 1, posts())
 js("window.fetch = window.__f0;")
 fechar_painel()
+
+# --- 11 --------------------------------------------------------------------------------
+# Q688: o XML original toma o lugar da copia sem assinatura. Outro Financeiro, para o limite de envios comecar do zero.
+passo("11. Trocar a copia pelo XML original: um arquivo, nota pendente")
+FRASE_TROCA = "A cópia foi trocada pelo XML original. O lançamento não mudou."
+FRASE_DIFERENTE = "O XML original não bate com a cópia guardada. A nota não foi trocada."
+AVISO_SEM_ASSINATURA = "Esta nota entrou sem a assinatura do fornecedor"
+with open(os.path.join(PASTA, "troca", "ids.json"), encoding="utf-8") as arq:
+    IDS = json.load(arq)
+entrar("fin2")
+
+
+def tem_em_qualquer(texto):
+    """Na tela ou no balao de ajuda da ficha."""
+    return tem(texto) or tem_com_ajuda(texto)
+
+
+def dados(caminho_api):
+    return ((api("GET", caminho_api) or {}).get("body") or {}).get("data")
+
+
+def nota_api(nid):
+    return dados("/api/v1/emporio/received-invoices/" + nid) or {}
+
+
+def escutar_avisos():
+    """Guarda o texto dos avisos (toasts) que aparecerem: somem sozinhos."""
+    js("(() => { window.__avisos = []; new MutationObserver(() => { const t = document.body.innerText; if (t.includes('trocada pelo XML original')) window.__avisos.push('troca'); if (t.includes('Nota importada.')) window.__avisos.push('importada'); }).observe(document.body, { childList: true, subtree: true, characterData: true }); })()")
+
+
+def um_arquivo(nome):
+    ir("/emporio/compras/notas")
+    escutar_avisos()
+    abrir_painel_importar()
+    escolher_arquivos("troca", [nome])
+    enviar_painel()
+
+
+def importar_copia(letra):
+    um_arquivo("copia-" + letra + ".xml")
+    esperar(lambda: "Aceitar sem a assinatura" in texto_do_painel(), 90)
+    clicar_no_painel("Aceitar sem a assinatura")
+    esperar(lambda: js("document.querySelectorAll('[role=dialog]').length") == 2, 20)
+    js("(() => { const ds = document.querySelectorAll('[role=dialog]'); const b = Array.from(ds[ds.length - 1].querySelectorAll('button')).find(x => x.innerText.trim() === 'Aceitar sem a assinatura'); if (b) b.click(); })()")
+    esperar(lambda: id_da_nota(), 90)
+    time.sleep(2.5)
+    return id_da_nota()
+
+
+def original(nome):
+    um_arquivo(nome)
+    esperar(lambda: id_da_nota() or erro_do_campo("Arquivo XML da nota") or "Aceitar mesmo assim" in texto_do_painel(), 90)
+    time.sleep(3.0)
+
+
+A = importar_copia("a")
+confere("a copia entra com o aceite e a ficha diz Nao conferida e sem assinatura", bool(A) and tem("Não conferida") and tem_em_qualquer(AVISO_SEM_ASSINATURA), pagina()[:600])
+original("orig-a.xml")
+confere("o original leva para a mesma ficha", id_da_nota() == A, [id_da_nota(), A, erro_do_campo("Arquivo XML da nota")])
+confere("o aviso e o da troca, e nao 'Nota importada'", "troca" in (js("window.__avisos") or []) and "importada" not in (js("window.__avisos") or []), js("window.__avisos"))
+confere("a ficha perde o selo Nao conferida e o aviso sem assinatura (sem recarregar a mao)", not tem("Não conferida") and not tem_em_qualquer(AVISO_SEM_ASSINATURA), pagina()[:600])
+confere("o painel fechou", not painel_aberto(), texto_do_painel()[:300])
+confere("no servidor: xml_assinado, ainda pendente", nota_api(A).get("origin") == "xml_assinado" and nota_api(A).get("status") == "pendente", [nota_api(A).get("origin"), nota_api(A).get("status")])
+
+passo("11b. Original que nao bate: recusa embaixo do campo")
+B = importar_copia("b")
+antes = nota_api(B)
+original("dif-b.xml")
+confere("a frase fica embaixo do campo do arquivo", erro_do_campo("Arquivo XML da nota") == FRASE_DIFERENTE, erro_do_campo("Arquivo XML da nota"))
+confere("o painel continua aberto na lista", painel_aberto() and id_da_nota() == "", caminho())
+link = js("(() => { const a = Array.from(document.querySelectorAll('[role=dialog] a')).find(x => x.innerText.trim() === 'Abrir a nota'); return a ? a.getAttribute('href') : ''; })()") or ""
+confere("Abrir a nota aponta para a copia guardada", link == "/emporio/compras/notas/" + B, [link, B])
+confere("a copia nao mudou", nota_api(B) == antes and antes.get("origin") == "xml_sem_assinatura", antes.get("origin"))
+
+passo("11c. Nota ja lancada: compra, estoque e conta a pagar continuam os mesmos")
+C = importar_copia("c")
+r = api("POST", "/api/v1/emporio/received-invoices/" + C + "/launch", {"establishment_id": IDS["loja"], "purchased_at": time.strftime("%Y-%m-%d"), "received": True, "cost_center_id": IDS["centro"], "items": [{"item_number": 1, "destination": "mercadoria", "emporio_product_id": IDS["produto"]}], "payment": {"kind": "parcelas", "installments": [{"due_date": "2027-03-10", "amount": 102}]}})
+confere("lanca a copia", r["status"] in (200, 201), str(r)[:600])
+antes = nota_api(C)
+estoque_antes = dados("/api/v1/emporio/stock?establishment_id=" + IDS["loja"])
+lanc = antes.get("launch") or {}
+confere("ha compra, conta a pagar e estoque", bool(lanc.get("purchase")) and len(lanc.get("entries") or []) == 1 and "NL Produto da troca" in json.dumps(estoque_antes), [lanc, str(estoque_antes)[:300]])
+original("orig-c.xml")
+confere("a troca de nota lancada leva para a ficha", id_da_nota() == C, [caminho(), erro_do_campo("Arquivo XML da nota")])
+depois = nota_api(C)
+confere("trocou, e segue lancada", depois.get("origin") == "xml_assinado" and depois.get("status") == "lancada", [depois.get("origin"), depois.get("status")])
+confere("compra e conta a pagar sao as mesmas", depois.get("launch") == lanc, [lanc, depois.get("launch")])
+confere("o estoque e o mesmo", dados("/api/v1/emporio/stock?establishment_id=" + IDS["loja"]) == estoque_antes, "")
+confere("a ficha diz Lancada e sem Nao conferida", tem("Lançada") and not tem("Não conferida"), pagina()[:600])
+ir("/emporio/financeiro/pagar")
+confere("o A pagar mostra uma conta so dessa nota (R$ 102,00)", pagina().count("R$ 102,00") >= 1 and len((nota_api(C).get("launch") or {}).get("entries") or []) == 1, pagina()[:800])
+
+passo("11d. Nota descartada")
+D = importar_copia("d")
+r = api("POST", "/api/v1/emporio/received-invoices/" + D + "/discard", {"reason": "prova da troca"})
+confere("descarta a copia", r["status"] in (200, 201), str(r)[:400])
+original("orig-d.xml")
+confere("a troca de nota descartada leva para a ficha", id_da_nota() == D, [caminho(), erro_do_campo("Arquivo XML da nota")])
+confere("trocou, e segue descartada", nota_api(D).get("origin") == "xml_assinado" and nota_api(D).get("status") == "descartada", [nota_api(D).get("origin"), nota_api(D).get("status")])
+
+passo("11e. Original com assinatura nao oficial: aceitar mesmo assim tambem troca")
+E = importar_copia("e")
+original("orig-e.xml")
+confere("pede o aceite", "Aceitar mesmo assim" in texto_do_painel(), erro_do_campo("Arquivo XML da nota"))
+escutar_avisos()
+clicar_no_painel("Aceitar mesmo assim")
+esperar(lambda: js("document.querySelectorAll('[role=dialog]').length") == 2, 20)
+js("(() => { const ds = document.querySelectorAll('[role=dialog]'); const b = Array.from(ds[ds.length - 1].querySelectorAll('button')).find(x => x.innerText.trim() === 'Aceitar mesmo assim'); if (b) b.click(); })()")
+esperar(lambda: id_da_nota(), 90)
+time.sleep(2.5)
+confere("depois do aceite, leva para a ficha com o aviso da troca", id_da_nota() == E and "troca" in (js("window.__avisos") or []), [caminho(), js("window.__avisos")])
+confere("a ficha diz Assinatura nao oficial, e nao mais Nao conferida", tem("Assinatura não oficial") and not tem("Não conferida"), pagina()[:600])
+
+passo("11f. Lote: duas trocadas e uma que nao bate")
+ids_lote = {}
+for letra in ("f", "g", "h"):
+    ids_lote[letra] = importar_copia(letra)
+ir("/emporio/compras/notas")
+abrir_painel_importar()
+ARQUIVOS = ["orig-f.xml", "orig-g.xml", "dif-h.xml"]
+confere("escolhe os 3 originais", escolher_arquivos("troca", ARQUIVOS) is True, "")
+enviar_painel()
+confere("o lote termina", bool(esperar(lambda: (not ocupado()) and resumo() != "", 180)), texto_do_painel()[:400])
+L = linhas()
+confere("o resumo e '2 trocadas pela original, 1 recusada'", resumo() == "2 trocadas pela original, 1 recusada", resumo())
+for letra in ("f", "g"):
+    l = L.get("orig-" + letra + ".xml", {})
+    confere("linha " + letra + ": etiqueta Trocada pela original e Abrir a nota para a mesma nota", l.get("sit") == "trocada" and "Trocada pela original" in l.get("texto", "") and l.get("href") == "/emporio/compras/notas/" + ids_lote[letra], l)
+l = L.get("dif-h.xml", {})
+confere("linha h: Recusada, com a frase e Abrir a nota para a copia", l.get("sit") == "recusada" and "Recusada" in l.get("texto", "") and FRASE_DIFERENTE in l.get("texto", "") and l.get("href") == "/emporio/compras/notas/" + ids_lote["h"], l)
+fechar_painel()
+confere("atras, a lista tira o Nao conferida das trocadas (6206, 6207) e mantem na 6208", "Não conferida" not in linha_da_lista("6206") and "Não conferida" not in linha_da_lista("6207") and "Não conferida" in linha_da_lista("6208"), [linha_da_lista("6206"), linha_da_lista("6208")])
+
+passo("11g. Uma trocada no singular, o Historico e o Manual")
+ir("/emporio/compras/notas")
+abrir_painel_importar()
+escolher_arquivos("troca", ["orig-h.xml", "orig-a.xml"])
+enviar_painel()
+esperar(lambda: (not ocupado()) and resumo() != "", 120)
+confere("o resumo no singular, com a repetida: '1 trocada pela original, 1 ja estava no Tibe'", resumo() == "1 trocada pela original, 1 já estava no Tibé", resumo())
+fechar_painel()
+ir("/emporio/historico")
+confere("o Historico tem a linha 'Trocou a copia da NF 6201 ... pelo XML original'", bool(re.search(r"Trocou a cópia da NF 6201 .* pelo XML original", pagina())), pagina()[:900])
+ir("/manual/emporio/notas-recebidas#trocar-pelo-original")
+time.sleep(1.5)
+achado = js("(() => { const e = document.getElementById('trocar-pelo-original'); return e ? [e.innerText, Math.round(e.getBoundingClientRect().top), innerHeight] : null; })()")
+confere("o Manual abre em Trocar a copia pelo XML original", bool(achado) and "Trocar a cópia pelo XML original" in achado[0] and -5 <= achado[1] < achado[2] / 2, achado)
 
 # O cenario instala o pacote de teste na raiz do repo e cria conta nova: limpar o que ele deixou.
 passo("Fim. Limpa o cenario (libera o email e remove o pacote de teste)")

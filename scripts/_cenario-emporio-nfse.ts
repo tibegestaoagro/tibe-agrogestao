@@ -6,16 +6,17 @@ import { prisma, prismaForTenant } from "@/lib/prisma";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { exigirBancoLocal } from "./_banco-local";
 import { cnpjDeTeste, cpfDeTeste, criarPkiDeTeste, desinstalarPkiDoServidor, instalarPkiDoServidor } from "./_nfe-de-teste";
-import { TOMADOR_DE_TESTE, assinarNfse, chaveNfseDeTeste, montarNfseXml } from "./_nfse-de-teste";
+import { PRESTADOR_DE_TESTE, TOMADOR_DE_TESTE, assinarNfse, chaveNfseDeTeste, montarNfseXml } from "./_nfse-de-teste";
 
 /**
  * Monta, no banco LOCAL, o cenario da nota de servico (Q571 a Q584) para o roteiro
  * `scripts/navegador/emporio-notas-nfse.py`. Nao e suite.
  *
- * Conta NOVA a cada rodada ("NS Grupo", prefixo ns-): uma empresa com o CNPJ do tomador inventado, uma loja, o Dono
+ * Conta NOVA a cada rodada ("NS Grupo", prefixo ns-): duas empresas (a primeira com o CNPJ do tomador inventado; a
+ * segunda para o campo de empresa do formulario digitado nao vir preenchido), uma loja, o Dono
  * (ns-dono@teste.local), um centro de despesa e a conta "NS Banco". Escreve em <tmp>/tibe-nfse/ tres XML que o roteiro
- * importa pela tela (nfse.xml, retencao.xml e fora.xml, este assinado fora do pacote) e, em chaves.json, uma chave de 50
- * que ninguem importou. `--limpar` libera o email e remove o pacote de teste. So banco local.
+ * importa pela tela (nfse.xml, retencao.xml e fora.xml, este assinado fora do pacote) e, em chaves.json, chaves de 50
+ * que ninguem importou (prestador novo com CNPJ ou CPF, e o prestador ja cadastrado pela nfse.xml). `--limpar` libera o email e remove o pacote de teste. So banco local.
  */
 exigirBancoLocal();
 
@@ -56,6 +57,7 @@ async function main() {
   const empresa = await prisma.emporioCompany.findFirstOrThrow({ where: { tenant_id: t.id }, orderBy: { created_at: "asc" } });
   await prisma.emporioCompany.update({ where: { id: empresa.id }, data: { name: "NS Empresa", document: TOMADOR_DE_TESTE.cnpj } });
   await prisma.bankAccount.create({ data: { tenant_id: t.id, name: "NS Banco", company_id: empresa.id, receives_pix: false } });
+  await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: "NS Segunda Empresa", document: cnpjDeTeste("78787878") } });
 
   const raiz = await prisma.emporioCostCenter.findFirstOrThrow({ where: { tenant_id: t.id, type: "despesa", parent_id: null } });
   const maior = await prisma.emporioCostCenter.aggregate({ where: { tenant_id: t.id }, _max: { code: true } });
@@ -82,7 +84,16 @@ async function main() {
   gravar("retencao.xml", `\uFEFF${assinarNfse(pki.nfse)(retida.xml)}`);
   const fora = montarNfseXml({ numero: 1236, servico: "120.00" });
   gravar("fora.xml", assinarNfse(pki.nfseFora)(fora.xml));
-  gravar("chaves.json", JSON.stringify({ nfse: chaveNfseDeTeste({ inscricao: cnpjDeTeste("56565656"), tipo: "2", numero: "7999" }) }));
+  const chave = (inscricao: string, numero: string, tipo: "1" | "2" = "2") => chaveNfseDeTeste({ inscricao, tipo, numero });
+  gravar(
+    "chaves.json",
+    JSON.stringify({
+      nfse: chave(cnpjDeTeste("56565656"), "7999"),
+      endereco: chave(cnpjDeTeste("57575757"), "8001"),
+      cpf: chave(`000${cpfDeTeste("444555666")}`, "8002", "1"),
+      cadastrado: chave(PRESTADOR_DE_TESTE.cnpj, "8003"),
+    }),
+  );
 
   console.log("Conta:", t.id, "Arquivos em:", PASTA);
   process.exit(0);

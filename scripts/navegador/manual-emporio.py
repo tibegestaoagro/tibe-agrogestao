@@ -1901,7 +1901,7 @@ figura("custo-medio-empresa", "ce", "/emporio/configuracoes", [
     (4, "Array.from(document.querySelectorAll('main [data-custo-medio] button')).find(b => b.innerText.trim() === 'Ligar custo por empresa')", "o botao de trocar"),
 ], rolar="document.querySelector('main [data-custo-medio] h3')", hd=900, hc=1500)
 
-FIGURAS_DA_B3 = ["notas-recebidas", "nota-lancar", "compra-bipar"]
+FIGURAS_DA_B3 = ["notas-recebidas", "nota-lancar", "compra-bipar", "nfse-digitada"]
 
 # A conta da B3 (cenario _cenario-emporio-notas-b3.ts --nomes-do-manual): cinco notas INVENTADAS (certificado de teste,
 # nenhuma nota real). A 7001 e a pendente de dois itens (a ração e um comedouro bonificado, R$ 1.234,56); a 7002 e uma nota
@@ -1972,6 +1972,40 @@ figura("compra-bipar", "nb3vend", "/emporio/compras", [
     (2, "Array.from(document.querySelectorAll('[role=dialog] p')).find(p => p.innerText.startsWith('Nota nº')).parentElement", "o quadro da compra achada"),
     (3, "Array.from(document.querySelectorAll('[role=dialog] button')).find(b => b.innerText.trim() === 'Receber agora')", "o botao Receber agora"),
 ], estado=estado_compra_bipar, hd=700, hc=1000, cantos={("computador", 3): 4})
+
+
+# A nota de servico sem XML (Q689): a chave de 50 e INVENTADA (CNPJ, numero e codigo de fantasia, digito certo). O
+# formulario abre em um SEGUNDO painel, sobre o do Bipar, e as marcas falam com ele (o `M` olha o primeiro dialogo).
+CHAVE_DA_NFSE = "35503082224680135000103000000000148226111234567895"
+PAINEL_DE_CIMA = "(() => { const ds = document.querySelectorAll('[role=dialog]'); return ds[ds.length - 1]; })()"
+
+
+def campo_de_cima(rotulo):
+    return "Array.from(" + PAINEL_DE_CIMA + ".querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + repr(rotulo) + ")"
+
+
+def estado_nfse_digitada():
+    clicar("Bipar")
+    esperar(lambda: painel_aberto() and js("!!document.querySelector('[role=dialog] input')"), 40)
+    time.sleep(0.8)
+    preencher("Chave de acesso", CHAVE_DA_NFSE)
+    enviar_painel()
+    confere("nfse-digitada: o painel da nota de servico abriu", bool(esperar(lambda: js("document.querySelectorAll('[role=dialog]').length === 2"), 40)))
+    time.sleep(1.0)
+    for rotulo, valor in (("Nome do prestador", "Oficina São Bento Ltda"), ("Data de emissão", "2026-11-15"), ("Descrição do serviço", "Conserto da balança da loja"), ("Valor do serviço (R$)", "480,00")):
+        ok = js("(() => { const l = " + campo_de_cima(rotulo) + "; const el = l && document.getElementById(l.htmlFor); if (!el) return false; const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, " + repr(valor) + "); el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()")
+        confere("nfse-digitada: preencheu " + rotulo, bool(ok))
+    js("(() => { const i = " + PAINEL_DE_CIMA + ".querySelector('input[readonly]'); if (i) i.setSelectionRange(0, 0); if (document.activeElement) document.activeElement.blur(); })()")
+    time.sleep(0.8)
+
+
+figura("nfse-digitada", "nb3dono", "/emporio/compras/notas", [
+    (1, PAINEL_DE_CIMA + ".querySelector('dl')", "o que a chave diz"),
+    (2, campo_de_cima("Empresa que recebeu") + ".parentElement", "o campo Empresa que recebeu"),
+    (3, campo_de_cima("Nome do prestador") + ".parentElement", "o campo Nome do prestador"),
+    (4, campo_de_cima("Valor do serviço (R$)") + ".parentElement", "o campo Valor do serviço"),
+    (5, PAINEL_DE_CIMA + ".querySelector('button[type=submit]')", "o botao Guardar a nota"),
+], estado=estado_nfse_digitada, hd=1300, hc=1500)
 
 # O Fluxo de caixa (Entrega 4b) e o ultimo bloco da aba Dinheiro: a janela recorta a partir do titulo dele. Nao ha
 # grafico: a tabela por grupo basta, e a espera e ela parar de descer (a aba monta quatro blocos em sequencia).
@@ -2545,9 +2579,9 @@ def executar_modo(fig, modo, largura, altura, escala, sufixo):
         print("== " + fig["id"] + " (" + modo + ")")
         dump_tela()
     # Painel aberto: a janela tem a altura do conteudo do painel (cabecalho,
-    # corpo inteiro e rodape), senao o celular sai com um vazio embaixo.
+    # corpo inteiro e rodape), senao o celular sai com um vazio embaixo. Paineis empilhados: vale o de cima.
     if js("!!document.querySelector('[role=dialog] form')"):
-        necessario = js("(() => { const f = document.querySelector('[role=dialog] form'); const corpo = f.children[1]; const ultimo = corpo.lastElementChild; return f.children[0].offsetHeight + (ultimo.getBoundingClientRect().bottom - corpo.getBoundingClientRect().top) + 16 + f.children[2].offsetHeight; })()") or r_altura
+        necessario = js("(() => { const fs = document.querySelectorAll('[role=dialog] form'); const f = fs[fs.length - 1]; const corpo = f.children[1]; const ultimo = corpo.lastElementChild; return f.children[0].offsetHeight + (ultimo.getBoundingClientRect().bottom - corpo.getBoundingClientRect().top) + 16 + f.children[2].offsetHeight; })()") or r_altura
         r_altura = int(max(necessario + 8, 560 if modo == "computador" else 0))
         viewport(largura, r_altura, escala)
         time.sleep(0.6)
