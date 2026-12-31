@@ -11,7 +11,8 @@ exigirBancoLocal();
  * Escrita da spec (2026-12-31-emporio-decisoes-31-12-design.md) e do plano C, sem ler a implementação.
  *
  * 1 a maquininha grava e devolve a conta; 2 as recusas da conta; 3 a forma e a maquininha na mesma empresa;
- * 4 a troca da conta da maquininha; 5 a adquirente criada pela forma; 6 a venda não muda; 7 papel; 8 Histórico.
+ * 4 a troca da conta da maquininha; 5 a adquirente criada pela forma; 6 a venda não muda; 7 papel; 8 Histórico;
+ * 9 a saída; 10 reativar forma; 11 mudar a empresa da conta.
  */
 
 let falhas = 0;
@@ -303,6 +304,105 @@ async function main() {
     const fimX = await maqDb(x.id);
     const fimF = await formaF();
     check("(f) no fim, X e F estão na empresa B, e F segue ligada a X", fimX?.bank_account_id === A.contaB.id && fimF?.bank_account_id === A.contaB.id && fimF.acquirer_id === x.id && fimF.enabled === true, j([fimX?.bank_account_id, fimF]));
+
+    console.log("\n10. reativar uma forma não separa a maquininha da empresa dela");
+    const rotaArquivar = (await import("@/app/api/v1/emporio/payment-methods/[id]/archive/route")) as Dado;
+    const rotaReativar = (await import("@/app/api/v1/emporio/payment-methods/[id]/unarchive/route")) as Dado;
+    const resposta = (r: Resp) => `${r.status} ${j(r.corpo.error ?? r.corpo.data)}`;
+    const arquivar = (id: string) => chamar(A.tok, rotaArquivar.POST, "POST", id);
+    const reativar = (id: string) => chamar(A.tok, rotaReativar.POST, "POST", id);
+    const formaPorId = (id: string) => A.db.emporioPaymentMethod.findFirst({ where: { id } }) as Promise<Dado>;
+    const reativacoes = (id: string) => A.db.emporioAuditLog.count({ where: { action: "forma.reativar", target_id: id } }) as Promise<number>;
+    /** Forma na conta de A, ligada a `maq`, já arquivada. */
+    const formaArquivada = async (nome: string, sobre: Dado) => {
+      const r = await criarForma(nome, sobre);
+      const id = r.corpo.data?.id as string;
+      const arq = id ? await arquivar(id) : r;
+      check(`(fixture) ${nome}: criada e arquivada`, r.status === 201 && arq.status === 200 && !!(await formaPorId(id))?.archived_at, `${resposta(r)} | ${resposta(arq)}`);
+      return id;
+    };
+
+    const maqR = await maquininha("Maq do reativar", A.contaA);
+    const idR = await formaArquivada("Forma que fica para tras", { acquirer_id: maqR.id });
+    const mudou = await patchMaq(maqR.id, { bank_account_id: A.contaB.id });
+    check("(fixture) com a forma arquivada, X vai para a conta de B: 200", mudou.status === 200 && (await maqDb(maqR.id))?.bank_account_id === A.contaB.id, resposta(mudou));
+    const antesDeReativar = await reativacoes(idR);
+    const volta = await reativar(idR);
+    check("reativar F: 409 EMPRESAS_DIFERENTES", volta.status === 409 && volta.corpo?.error?.code === "EMPRESAS_DIFERENTES", resposta(volta));
+    check("sem field", volta.status === 409 && !volta.corpo?.error?.field, resposta(volta));
+    check(
+      "com a frase da reativação",
+      volta.corpo?.error?.message === `A maquininha ${maqR.name} hoje recebe em outra empresa. Para reativar esta forma, deixe a maquininha sem conta, ou crie uma forma nova com uma conta da mesma empresa.`,
+      j(volta.corpo?.error?.message),
+    );
+    check("F continua arquivada no banco", !!(await formaPorId(idR))?.archived_at, j(await formaPorId(idR)));
+    check("e não há registro novo de forma.reativar no Histórico", (await reativacoes(idR)) === antesDeReativar, j([antesDeReativar, await reativacoes(idR)]));
+    const solta = await patchMaq(maqR.id, { bank_account_id: null });
+    const agora = await reativar(idR);
+    check("(a) com a maquininha sem conta, reativar F passa", solta.status === 200 && agora.status === 200 && (await formaPorId(idR))?.archived_at === null, `${resposta(solta)} | ${resposta(agora)}`);
+
+    const idS = await formaArquivada("Forma sem maquininha", { kind: "outro", installments_enabled: false, fees: [{ installments: 1, fee_pct: 0, fee_fixed: 0 }] });
+    // Pela tela toda forma nasce com maquininha: a sem maquininha é montada direto no banco.
+    await A.db.emporioPaymentMethod.update({ where: { id: idS }, data: { acquirer_id: null } });
+    check("(fixture) essa forma não tem maquininha",(await formaPorId(idS))?.acquirer_id === null, j(await formaPorId(idS)));
+    const voltaS = await reativar(idS);
+    check("(b) forma sem maquininha reativa como antes", voltaS.status === 200 && (await formaPorId(idS))?.archived_at === null, resposta(voltaS));
+
+    const maqIgual = await maquininha("Maq mesma empresa no reativar", A.contaA2);
+    const idI = await formaArquivada("Forma da mesma empresa arquivada", { acquirer_id: maqIgual.id });
+    const voltaI = await reativar(idI);
+    check("(c) forma da mesma empresa da maquininha reativa como antes", voltaI.status === 200 && (await formaPorId(idI))?.archived_at === null, resposta(voltaI));
+
+    console.log("\n11. mudar a empresa de uma conta não separa a maquininha das formas");
+    const rotaConta = (await import("@/app/api/v1/emporio/bank-accounts/[id]/route")) as Dado;
+    let cenaSeq = 0;
+    /** Contas novas por cena: A1 é a da forma, A2 a da maquininha. Sem movimento, a guarda de período não entra. */
+    const cena = async (rotulo: string, opcoes: { mesmaConta?: boolean; semContaNaMaq?: boolean; arquivada?: boolean } = {}) => {
+      const k = (cenaSeq += 1);
+      const nova = (nome: string) =>
+        prisma.bankAccount.create({ data: { tenant_id: A.t.id, company_id: A.empA.id, name: `${nome} cena ${k} M294`, bank: "Banco M294" } }) as Promise<Dado>;
+      const a1 = await nova("A1");
+      const a2 = opcoes.mesmaConta ? a1 : await nova("A2");
+      const maq = await maquininha(`Maq cena ${k}`, opcoes.semContaNaMaq ? null : a2);
+      const r = await criarForma(`Forma cena ${k}`, { acquirer_id: maq.id, bank_account_id: a1.id });
+      const formaId = r.corpo.data?.id as string;
+      let montou = r.status === 201 && (await formaPorId(formaId))?.acquirer_id === maq.id;
+      if (opcoes.arquivada && montou) montou = (await arquivar(formaId)).status === 200;
+      check(`(fixture) ${rotulo}: montada`, montou, resposta(r));
+      return { a1, a2, maq };
+    };
+    const mudarEmpresa = (conta: Dado) => chamar(A.tok, rotaConta.PATCH, "PATCH", conta.id, { company_id: A.empB.id });
+    const empresaDaConta = async (conta: Dado) => ((await A.db.bankAccount.findFirst({ where: { id: conta.id } })) as Dado)?.company_id;
+    const recusa = async (rotulo: string, maq: Dado, conta: Dado) => {
+      const r = await mudarEmpresa(conta);
+      check(`${rotulo}: 409 EMPRESAS_DIFERENTES em company_id`, erroDe(r, 409, "EMPRESAS_DIFERENTES", "company_id"), resposta(r));
+      check(
+        `${rotulo}: a frase`,
+        r.corpo?.error?.message === `A mudança deixaria a maquininha ${maq.name} e as formas dela em empresas diferentes. Deixe a maquininha sem conta antes de mudar a empresa desta conta.`,
+        j(r.corpo?.error?.message),
+      );
+      check(`${rotulo}: a conta não mudou no banco`, (await empresaDaConta(conta)) === A.empA.id, j(await empresaDaConta(conta)));
+    };
+    const passa = async (rotulo: string, conta: Dado) => {
+      const r = await mudarEmpresa(conta);
+      check(`${rotulo}: 200 e a conta vai para B`, r.status === 200 && (await empresaDaConta(conta)) === A.empB.id, resposta(r));
+    };
+
+    const s1 = await cena("conta da maquininha");
+    await recusa("mudar a conta da maquininha (A2)", s1.maq, s1.a2);
+    const s2 = await cena("conta da forma");
+    await recusa("mudar a conta da forma (A1)", s2.maq, s2.a1);
+    const s3 = await cena("mesma conta", { mesmaConta: true });
+    await passa("(a) maquininha e forma na mesma conta", s3.a1);
+    const s4 = await cena("forma arquivada, conta da maquininha", { arquivada: true });
+    await passa("(b) forma arquivada, muda a conta da maquininha", s4.a2);
+    const s5 = await cena("forma arquivada, conta da forma", { arquivada: true });
+    await passa("(b) forma arquivada, muda a conta da forma", s5.a1);
+    const s6 = await cena("maquininha sem conta", { semContaNaMaq: true });
+    await passa("(c) maquininha sem conta, muda a conta da forma", s6.a1);
+    await cena("vizinha com maquininha ligada");
+    const livreDeTudo = (await prisma.bankAccount.create({ data: { tenant_id: A.t.id, company_id: A.empA.id, name: "Conta sem uso M294", bank: "Banco M294" } })) as Dado;
+    await passa("(d) conta que nenhuma maquininha nem forma usa", livreDeTudo);
   } finally {
     for (const id of tenantIds) {
       try {

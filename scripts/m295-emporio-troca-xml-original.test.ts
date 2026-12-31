@@ -13,7 +13,7 @@ exigirBancoLocal();
  * 7 dois envios ao mesmo tempo; 8 mês fechado; 9 Histórico; 10 papel.
  */
 
-import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDeTeste, instalarPkiDeTeste, limparPkiDeTeste, montarNfeRemontadaXml, montarNfeXml, type OpcoesNfe } from "./_nfe-de-teste";
+import { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDeTeste, instalarPkiDeTeste, limparPkiDeTeste, montarNfeRemontadaXml, montarNfeXml, type ItemDeTeste, type OpcoesNfe } from "./_nfe-de-teste";
 
 let falhas = 0;
 function check(nome: string, cond: boolean, detalhe?: string) {
@@ -249,7 +249,7 @@ async function main() {
       check(`${rotulo}: nada mudou no banco`, j(await retrato(c.id)) === j(antes));
       if (unico) check(`${rotulo}: e só ${unico} difere`, j(difs) === j([unico]), j(difs));
     };
-    const itensCom = (mudanca: Partial<(typeof ITENS)[number]>) => [ITENS[0], ITENS[1], { ...ITENS[2], ...mudanca }];
+    const itensCom = (mudanca: Partial<ItemDeTeste>)=> [ITENS[0], ITENS[1], { ...ITENS[2], ...mudanca }];
     // O terceiro item: índice 2 ou número 3, o plano não diz a base.
     await diferente("valor do 3º item", 9504, assinada(9504, { itens: itensCom({ valor: 1100 }), duplicatas: [{ numero: "001", vencimento: "2027-01-10", valor: 13650 }] }).xml, /items\[[23]\]\.amount/);
     await diferente("só o CFOP do 3º item", 9505, assinada(9505, { itens: itensCom({ cfop: "6102" }) }).xml, /items\[[23]\]\.cfop/);
@@ -259,6 +259,13 @@ async function main() {
     await diferente("só a quantidade do 3º item", 9522, assinada(9522, { itens: itensCom({ quantidade: "2.0000" }) }).xml, /^items\[3\]\.quantity$/, "items[3].quantity");
     // Um item a menos muda os totais junto: o que se exige é o nome `items`.
     await diferente("um item a menos", 9523, assinada(9523, { itens: [ITENS[0], ITENS[1]], duplicatas: [{ numero: "001", vencimento: "2027-01-10", valor: 12550 }] }).xml, /^items$/);
+    // O juiz desfez estas comparações e a suíte ficou verde: cada caso muda um campo só.
+    await diferente("só o destinatário (outra empresa da conta)", 9524, assinada(9524, { destinatario: { cnpj: DEST_FECHADO } }).xml, /^recipient_document$/, "recipient_document");
+    // Só o vFrete do total: os itens e o vNF ficam como na cópia.
+    const comFrete = montarNfeXml(base(9525)).xml.replace("<vFrete>0.00</vFrete>", "<vFrete>7.00</vFrete>");
+    await diferente("só o frete do total, sem mexer em item", 9525, assinarCom(pki.emitente)(comFrete), /^totals\.freight$/, "totals.freight");
+    await diferente("só a unidade do 3º item", 9526, assinada(9526, { itens: itensCom({ unidade: "CX" }) }).xml, /^items\[3\]\.unit$/, "items[3].unit");
+    await diferente("só o código do fornecedor do 3º item", 9527, assinada(9527, { itens: itensCom({ codigo: "C-9" }) }).xml, /^items\[3\]\.supplier_code$/, "items[3].supplier_code");
 
     // 5 -------------------------------------------------------------------------------------------------------
     console.log("\n5. o que continua NFE_REPETIDA");
