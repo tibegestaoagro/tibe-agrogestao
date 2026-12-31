@@ -508,15 +508,20 @@ def foco_em_campo(nome_na_api):
 
 
 def recusa_no_campo(quem, rotulo, nome_na_api, frase):
-    """A frase embaixo do campo certo, o foco nele, o painel aberto e, a 390 px, tudo dentro da tela."""
+    """Envia o painel e confere: a frase embaixo do campo certo, o foco nele, o painel aberto e, a 390 px, tudo dentro da tela."""
+    # A escolha devolve o foco ao próprio campo recusado e o `enviar_painel` clica por JS, que não o tira dali: sem
+    # levar o foco para outro campo antes, "o foco vai para o campo" passaria mesmo sem o formulário focar nada.
+    antes = js("(() => { const i = document.querySelector('[role=dialog] form input'); if (i) i.focus(); return document.activeElement ? document.activeElement.id : ''; })()") or ""
+    confere(quem + ": antes de enviar, o foco está noutro campo", bool(antes) and not antes.endswith(nome_na_api), antes)
+    enviar_painel()
     achada = (esperar(lambda: erro_do_campo(rotulo), 30) or "").replace(NBSP, " ")
     confere(quem + ": a recusa aparece embaixo do campo " + rotulo, achada == frase, achada)
     foco = foco_em_campo(nome_na_api)
     confere(quem + ": o foco vai para o campo " + rotulo, foco.endswith(nome_na_api), foco)
     confere(quem + ": o painel continua aberto", painel_aberto())
     celular(True)
-    medidas = js("(() => { const d = document.querySelector('[role=dialog]'); const a = d && d.querySelector('[role=alert]'); if (!a) return null; a.scrollIntoView({ block: 'center' }); const r = a.getBoundingClientRect(); return { esquerda: Math.round(r.left), direita: Math.round(r.right), pagina: document.documentElement.scrollWidth, sobra: Array.from(d.querySelectorAll('*')).concat(d).filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'auto').length }; })()")
-    confere(quem + ": a 390 px a frase cabe na tela, sem rolagem horizontal", bool(medidas) and medidas["esquerda"] >= 0 and medidas["direita"] <= 390 and medidas["pagina"] <= 390 and medidas["sobra"] == 0, medidas)
+    medidas = js("(() => { const d = document.querySelector('[role=dialog]'); const a = d && d.querySelector('[role=alert]'); if (!a) return null; a.scrollIntoView({ block: 'center' }); const r = a.getBoundingClientRect(); return { texto: a.innerText.replace(/\\u00a0/g, ' ').trim(), esquerda: Math.round(r.left), direita: Math.round(r.right), pagina: document.documentElement.scrollWidth, sobra: Array.from(d.querySelectorAll('*')).concat(d).filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'auto').length }; })()")
+    confere(quem + ": a 390 px a frase cabe na tela, sem rolagem horizontal", bool(medidas) and medidas["texto"] == frase and medidas["esquerda"] >= 0 and medidas["direita"] <= 390 and medidas["pagina"] <= 390 and medidas["sobra"] == 0, medidas)
     celular(False)
 
 
@@ -567,6 +572,19 @@ confere("Escape com a lista aberta fecha a lista e NÃO o painel", painel_aberto
 tecla_escape()
 confere("o Escape seguinte fecha o painel (controle)", bool(esperar(lambda: not painel_aberto(), 10)))
 celular(False)
+
+# Antes da secao 15, que renomeia esta maquininha e tira a conta arquivada dela.
+passo("14b. Q687: a maquininha de conta arquivada não preenche a Conta de destino")
+confere("abre Nova forma e escolhe a FP Maq Aposentada", abrir_painel("Nova forma de pagamento") and escolher("Maquininha", "FP Maq Aposentada") is True)
+time.sleep(2)
+confere("a conta de destino continua vazia", valor_do_campo("Conta de destino") == "Escolha a conta", valor_do_campo("Conta de destino"))
+# O texto do campo não basta: conta sem item na lista também aparece como "Escolha a conta". Vale o que vai no POST.
+preencher("Nome", "FP Forma Sem Arquivada")
+escolher("Tipo", "Cartão de débito")
+preencher("Taxa do débito", "1")
+if salvar_e_fechar("grava a forma desligada, sem conta"):
+    corpo = ultimo_corpo("POST", "payment-methods")
+    confere("o POST não leva a conta arquivada", bool(corpo) and corpo.get("name") == "FP Forma Sem Arquivada" and corpo.get("bank_account_id") is None, corpo)
 
 passo("15. Q687: maquininha com a conta arquivada: salva só o nome; 'Sem conta' envia null")
 confere("abre o Editar da FP Maq Aposentada", abrir_na_linha(CARTOES, "FP Maq Aposentada"))
@@ -653,7 +671,6 @@ confere("escolhe a FP Conta B", escolher(CONTA_FORMA, "FP Conta B") is True)
 marcar("Todas as lojas", False)
 confere("marca só a FP Loja B", marcar("FP Loja B", True) is True)
 confere("escolhe a maquininha " + NOVA + " (conta na empresa A)", escolher("Maquininha", NOVA) is True)
-enviar_painel()
 FRASE_FORMA = "A maquininha " + NOVA + " recebe em outra empresa. Escolha uma conta da mesma empresa ou outra maquininha. Para mudar a maquininha de empresa, tire antes a conta dela."
 recusa_no_campo("Forma", "Maquininha", "acquirer_id", FRASE_FORMA)
 confere("Forma: a Conta de destino fica sem recusa", erro_do_campo(CONTA_FORMA) == "", erro_do_campo(CONTA_FORMA))
@@ -665,7 +682,6 @@ passo("19. Q687: trocar a conta da maquininha com forma ligada noutra empresa: r
 nas_configuracoes()
 confere("abre o Editar da " + NOVA, abrir_na_linha(CARTOES, NOVA))
 confere("escolhe a conta da outra empresa", escolher(CAMPO_CONTA, rotulo_conta("FP Conta B", EMPB)) is True)
-enviar_painel()
 FRASE_MAQ = "Estas formas usam conta de outra empresa: FP Forma Maq. Para mudar de empresa, deixe esta maquininha sem conta, troque a conta das formas e depois escolha a conta aqui."
 recusa_no_campo("Maquininha", CAMPO_CONTA, "bank_account_id", FRASE_MAQ)
 confere("a saída da frase: escolhe 'Sem conta de recebimento'", escolher(CAMPO_CONTA, SEM_CONTA) is True)
@@ -696,7 +712,6 @@ confere("390 px: o aviso da recusa cabe na tela", bool(caixa_aviso) and all(l >=
 celular(False)
 time.sleep(2)
 confere("a forma continua arquivada", "Arquivada" in linha_em(FORMAS, "FP Forma Maq"), linha_em(FORMAS, "FP Forma Maq"))
-confere("sem painel aberto (a recusa não tem campo)", not painel_aberto())
 nas_configuracoes()
 confere("a saída: tira a conta da " + NOVA, abrir_na_linha(CARTOES, NOVA) and escolher(CAMPO_CONTA, SEM_CONTA) is True)
 salvar_e_fechar("grava a maquininha sem conta")
@@ -722,7 +737,6 @@ def abrir_conta(nome):
 ir(CONTAS)
 confere("abre o Editar da FP Conta Maq", abrir_conta("FP Conta Maq"))
 confere("escolhe a outra empresa", escolher("Empresa", EMPB) is True)
-enviar_painel()
 recusa_no_campo("Conta", "Empresa", "company_id", FRASE_CONTA)
 fechar_painel()
 
