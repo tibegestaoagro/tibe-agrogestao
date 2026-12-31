@@ -500,9 +500,13 @@ async function main() {
         const ficha = (await Contatos.getContactDetail(db, contato.id, ator)) as Dado;
         check(`${quem}: ficha do contato`, recusaExata(ficha, `O acesso ${rotulo} não inclui a ficha do contato.`), ficha);
       }
-      for (const [quem, ator] of [["vendedor", vendedor], ["gestor", gestor], ["financeiro", financeiro], ["dono", owner]] as const) {
-        check(`${quem}: segue vendo os contatos`, passou(await Contatos.listContactsParaAtor(db, ator)) && passou(await Contatos.getContactDetail(db, contato.id, ator)));
+      const SO_EMPORIO = "Seu acesso é só ao Empório.";
+      for (const [quem, ator] of [["vendedor", vendedor], ["gestor", gestor], ["financeiro", financeiro]] as const) {
+        const lista = (await Contatos.listContactsParaAtor(db, ator)) as Dado;
+        const ficha = (await Contatos.getContactDetail(db, contato.id, ator)) as Dado;
+        check(`Q674: ${quem}: não vê mais os contatos nem a ficha`, recusaExata(lista, SO_EMPORIO) && recusaExata(ficha, SO_EMPORIO), [lista, ficha]);
       }
+      check("dono: segue vendo os contatos", passou(await Contatos.listContactsParaAtor(db, owner)) && passou(await Contatos.getContactDetail(db, contato.id, owner)));
 
       const agora = data("2027-03-09");
       const userDe = (a: AtorDeTeste) => ({ id: a.id, role: a.role, tenant_id: A.tenantId });

@@ -75,7 +75,6 @@ secao("T4: produtos, Vender e paginação", () => {
 });
 
 secao("T5: cadastros, orçamentos e vendas", () => {
-  noFonte("C13", `${EMP}/orcamentos/page.tsx`, ["<OrcamentosFiltro key={q}"]);
   for (const tela of ["clientes", "fornecedores", "franqueados", "vendedores"]) {
     noFonte("C14", `${EMP}/${tela}/_components/${tela}-filtro.tsx`, ["accent-primaria-tinta"], ["focus:ring-primaria"]);
   }

@@ -572,8 +572,9 @@ async function main() {
       const g = await withBearer(tok, (): Promise<Response> => rotaContato.GET(json("GET"), { params: Promise.resolve({ id: contato.id }) }));
       check("GET /contacts/:id: 403 ao Fiscal", g.status === 403, g.status);
       const Contatos = await import("@/lib/actions/contacts");
-      check("o Vendedor segue vendo a ficha", passou(await Contatos.getContactDetail(db, contato.id, vendedor)));
-      check("o Caixa e o Dono também", passou(await Contatos.getContactDetail(db, contato.id, owner)));
+      const doVend = (await Contatos.getContactDetail(db, contato.id, vendedor)) as Dado;
+      check("Q674: o Vendedor não vê mais a ficha do contato", doVend.ok === false && doVend.status === 403 && doVend.message === "Seu acesso é só ao Empório.", doVend);
+      check("o Dono segue vendo a ficha", passou(await Contatos.getContactDetail(db, contato.id, owner)));
 
       const rotaLista = await import("@/app/api/v1/contacts/route");
       const rotaArquivo = await import("@/app/api/v1/contacts/[id]/archive/route");
@@ -603,8 +604,11 @@ async function main() {
       await P.user.update({ where: { id: vendedor.id }, data: { password_hash: await bcrypt.hash("Senha-m279-teste", 4) } });
       const { email: emailVend } = await P.user.findUnique({ where: { id: vendedor.id } });
       const tokVend = String(((await (await rotaTok.POST(json("POST", { email: emailVend, password: "Senha-m279-teste" }))).json()) as Dado)?.data?.access_token ?? "");
-      const doVendedor = await quatro(tokVend, contato.id);
-      for (const [i, [nome, r]] of doVendedor.entries()) check(`${nome}: o Vendedor como antes`, r.status === (i === 1 ? 201 : 200), r);
+      const antesDoVend = await retrato();
+      for (const [nome, r] of await quatro(tokVend, contato.id)) {
+        check(`Q674: ${nome}: 403 ao Vendedor`, r.status === 403 && r.corpo.error?.message === "Seu acesso é só ao Empório.", r);
+      }
+      check("Q674: o Vendedor não criou nem mudou contato", (await retrato()) === antesDoVend);
     });
 
     await rodar("8. voltar a nota lançada por outra pessoa", async () => {

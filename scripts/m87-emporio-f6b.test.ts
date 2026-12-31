@@ -496,7 +496,7 @@ async function comBanco() {
         const r = await ani(u);
         check(`${nome}: rota da fazenda é 403 FORBIDDEN com a frase`, r.status === 403 && r.code === "FORBIDDEN" && r.message === MSG, j(r));
         const c = await tentar(u, rotaCon, "/api/v1/contacts");
-        check(`${nome}: passa em Contatos`, c.status === 200, j(c));
+        check(`Q674: ${nome}: Contatos é 403 FORBIDDEN com a frase`, c.status === 403 && c.code === "FORBIDDEN" && c.message === MSG, j(c));
         const d = await tentar(u, rotaDia, "/api/v1/meu-dia");
         check(`${nome}: passa no Meu Dia`, d.status === 200, j(d));
       }
@@ -509,7 +509,7 @@ async function comBanco() {
       const gg2 = await ani(gg);
       check("Gerente geral com emporio_only: 403 com a frase", gg2.status === 403 && gg2.code === "FORBIDDEN" && gg2.message === MSG, j(gg2));
       const ggc = await tentar(gg, rotaCon, "/api/v1/contacts");
-      check("Gerente geral ainda passa em Contatos", ggc.status === 200, j(ggc));
+      check("Q674: Gerente geral também é 403 em Contatos, com a frase", ggc.status === 403 && ggc.code === "FORBIDDEN" && ggc.message === MSG, j(ggc));
       check("Q190: o papel do Gerente geral é só da loja", (await PAPEL.papelDoEmporio(db, gg)).soDaLoja === true);
     });
 
@@ -594,7 +594,7 @@ async function comBanco() {
       console.log("\n8. Sessão do painel de quem foi desativado (Q190)");
       // O cookie do painel (JWT de 7 dias) não sabe da desativação: quem decide é a leitura do banco.
       const rotaAni = await import("@/app/api/v1/animals/route");
-      const rotaCon = await import("@/app/api/v1/contacts/route");
+      const rotaDia = await import("@/app/api/v1/meu-dia/route");
       const comCookie = async (cookie: string, rota: { GET: (r: Request) => Promise<Response> }, path: string) => {
         const res = await withCookie(cookie, () => rota.GET(new Request(`http://localhost${path}`)));
         const corpo = (await res.json().catch(() => ({}))) as Dado;
@@ -606,13 +606,13 @@ async function comBanco() {
       };
       const cVend = await cookieDe(vend1);
       const cGG = await cookieDe(gg);
-      check("controle: o cookie do Vendedor ativo passa em Contatos (200)", (await comCookie(cVend, rotaCon, "/api/v1/contacts")).status === 200);
+      check("Q674: o controle da Q190 usa o Meu Dia: o cookie do Vendedor ativo passa (200)", (await comCookie(cVend, rotaDia, "/api/v1/meu-dia")).status === 200);
       check("controle: o cookie do Gerente geral ativo é 403 na fazenda (só do Empório)", (await comCookie(cGG, rotaAni, "/api/v1/animals")).status === 403);
 
       check("o Dono desativa o Vendedor pela Equipe", (await chamar(EQ, "tirarDoEmporioAction", db, owner, vend1.id)).ok);
       check("o Dono desativa o Gerente geral pela Equipe", (await chamar(EQ, "tirarDoEmporioAction", db, owner, gg.id)).ok);
-      const rv1 = await comCookie(cVend, rotaCon, "/api/v1/contacts");
-      check("Q190: com o mesmo cookie, o Vendedor desativado é 401 em Contatos", rv1.status === 401 && rv1.code === "UNAUTHORIZED", j(rv1));
+      const rv1 = await comCookie(cVend, rotaDia, "/api/v1/meu-dia");
+      check("Q190: com o mesmo cookie, o Vendedor desativado é 401 no Meu Dia",rv1.status === 401 && rv1.code === "UNAUTHORIZED", j(rv1));
       const rv2 = await comCookie(cVend, rotaAni, "/api/v1/animals");
       check("Q190: e 401 na rota da fazenda (não ganha a fazenda)", rv2.status === 401, j(rv2));
       const rg = await comCookie(cGG, rotaAni, "/api/v1/animals");
@@ -623,7 +623,7 @@ async function comBanco() {
 
       check("reativa o Vendedor", (await chamar(EQ, "reativarMembroAction", db, owner, vend1.id)).ok);
       check("reativa o Gerente geral", (await chamar(EQ, "reativarMembroAction", db, owner, gg.id)).ok);
-      check("reativado, o mesmo cookie volta a passar em Contatos", (await comCookie(cVend, rotaCon, "/api/v1/contacts")).status === 200);
+      check("reativado, o mesmo cookie volta a passar no Meu Dia", (await comCookie(cVend, rotaDia, "/api/v1/meu-dia")).status === 200);
     });
 
     // ---------------------------------------------------------------- 9. fatura_na_loja

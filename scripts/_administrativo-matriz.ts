@@ -10,9 +10,9 @@ export const ROTAS_GET_DO_ADMINISTRATIVO: Record<string, "libera" | "recusa"> = 
   "bank-accounts/[id]/statement-imports": "recusa",
   "bank-accounts/[id]/statement-lines": "recusa",
   "boletos": "libera",
-  "card-acquirers": "libera",
+  "card-acquirers": "recusa", // Q673: taxa do cartão é da gerência
   "card-anticipations": "recusa",
-  "card-fee-rates": "libera",
+  "card-fee-rates": "recusa", // Q673: taxa do cartão é da gerência
   "cash": "libera",
   "cash/counts": "libera",
   "cash/handovers": "recusa",

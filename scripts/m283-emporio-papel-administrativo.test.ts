@@ -115,7 +115,7 @@ function secao3() {
 
 /** As rotas que o Vendedor recebe e o Fiscal não, medidas em 29/12. */
 const SO_DELE = [
-  "boletos", "card-acquirers", "card-fee-rates", "cash", "cash/counts", "cash/registers", "cash/sessions",
+  "boletos", "cash","cash/counts", "cash/registers", "cash/sessions",
   "cash/sessions/[id]", "cash/sessions/[id]/drawer-targets", "cash/sessions/[id]/report", "checks", "customers",
   "customers/[id]", "customers/[id]/agreements", "customers/[id]/credit", "customers/[id]/delivery-options",
   "customers/[id]/receipts", "customers/search", "establishments/[id]/authorizers", "establishments/[id]/payment-methods", "establishments/[id]/pix-accounts",
@@ -147,10 +147,10 @@ async function secao4() {
   const perdidas = Object.keys(fiscal).filter((k) => fiscal[k] === "libera" && matriz[k] !== "libera");
   check("o que o Fiscal recebe, ele recebe", perdidas.length === 0, j(perdidas));
   const diferem = Object.keys(matriz).filter((k) => matriz[k] !== fiscal[k]).sort();
-  check("difere do Fiscal exatamente nas 31", j(diferem) === j([...SO_DELE].sort()), j(diferem));
+  check("difere do Fiscal exatamente nas 29 (Q673)",j(diferem) === j([...SO_DELE].sort()), j(diferem));
   const liberadas = Object.values(matriz).filter((v) => v === "libera").length;
   const recusadas = Object.values(matriz).filter((v) => v === "recusa").length;
-  check("78 liberadas e 49 recusadas", liberadas === 78 && recusadas === 49, `${liberadas} e ${recusadas}`);
+  check("76 liberadas e 51 recusadas (Q673)", liberadas === 76 && recusadas === 51,`${liberadas} e ${recusadas}`);
 }
 
 const tenantIds: string[] = [];
