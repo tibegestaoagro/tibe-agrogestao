@@ -831,7 +831,7 @@ export function useVenda({
   const [chequeComDocumentoInvalido, setChequeComDocumentoInvalido] = useState<string | null>(null);
 
   function atualizarPagamento(key: number, parte: Partial<LinhaPagamento>) {
-    if (parte.chequeDocumento !== undefined) setChequeComDocumentoInvalido(null);
+    if (parte.chequeDocumento !== undefined) setChequeComDocumentoInvalido((atual) => (atual === String(key) ? null : atual));
     setPagamentos((lista) => lista.map((p) => (p.key === key ? { ...p, ...parte } : p)));
   }
 

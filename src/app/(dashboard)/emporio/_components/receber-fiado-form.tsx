@@ -658,7 +658,7 @@ export function ReceberFiadoForm({
               valor={chequePrincipal}
               forcarAvisoDoDocumento={chequeReprovado === `fiado-${contatoId}-cheque`}
               aoMudar={(campo, novo) => {
-                if (campo === "holder_document") setChequeReprovado(null);
+                if (campo === "holder_document") setChequeReprovado((a) => (a === `fiado-${contatoId}-cheque` ? null : a));
                 setChequePrincipal((c) => ({ ...c, [campo]: novo }));
                 err.limparCampo("linhas");
                 err.limparCampo("check");
@@ -830,7 +830,7 @@ export function ReceberFiadoForm({
                     valor={x.cheque}
                     forcarAvisoDoDocumento={chequeReprovado === `fiado-${contatoId}-cheque-${x.id}`}
                     aoMudar={(campo, novo) => {
-                      if (campo === "holder_document") setChequeReprovado(null);
+                      if (campo === "holder_document") setChequeReprovado((a) => (a === `fiado-${contatoId}-cheque-${x.id}` ? null : a));
                       setExtras((l) => l.map((y) => (y.id === x.id ? { ...y, cheque: { ...y.cheque, [campo]: novo } } : y)));
                       err.limparCampo("linhas");
                       err.limparCampo("check");

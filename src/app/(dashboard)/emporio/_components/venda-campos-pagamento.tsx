@@ -136,6 +136,8 @@ function DadosDoCheque({
           onBlur={() => setSaiuDoDocumento(true)}
           onChange={(e) => {
             setSaiuDoDocumento(false);
+            // O bloco pode estar aberto só por causa de `barrou`, que esta tecla desliga.
+            setAberto(true);
             v.atualizarPagamento(p.key, { chequeDocumento: mascararDocumentoDoEmitente(e.target.value) });
             limpar();
           }}
