@@ -369,6 +369,45 @@ async function main() {
     const H = await import("@/lib/emporio/historico");
     const acoes = H.ACOES_DO_HISTORICO as Record<string, string>;
     check("os rótulos: Conta arquivada e Conta voltou do arquivo", acoes["despesa.cancelar"] === "Conta arquivada" && acoes["receber.avulsa.cancelar"] === "Conta arquivada" && acoes["despesa.desarquivar"] === "Conta voltou do arquivo" && acoes["receber.avulsa.desarquivar"] === "Conta voltou do arquivo", j([acoes["despesa.cancelar"], acoes["despesa.desarquivar"]]));
+
+    // ------------------------------------------------------------------ 8. o Recalcular e as partes das outras lojas
+    console.log("\n8. Recalcular o mês com uma conta arquivada: as outras lojas ficam com a parte delas (Q682)");
+    const C = await montarTenant("C");
+    const lojas = [C.loja];
+    for (const n of [2, 3]) {
+      const l = await Cat.criarEstabelecimentoAction(C.db, C.dono, { name: `Loja C${n} ${stamp}`, company_id: C.emp.id } as Dado);
+      if (!l.ok) throw new Error(`loja C${n}: ${j(l)}`);
+      lojas.push(l.data.id as string);
+    }
+    // A base é a área: 50, 30 e 20 m2 dão 500, 300 e 200 dos 1.000.
+    for (const [i, area] of [50, 30, 20].entries()) await P.establishment.update({ where: { id: lojas[i] }, data: { area_m2: area } });
+    const despesaC = await runSerializableTenantTransaction(C.db, (tx: Dado) => centro(tx, "a_classificar"));
+    const mil = await Dp.criarDespesaFixaAction(C.db, C.dono, {
+      other_name: "Fornecedor de teste", name: `Rateio M203 ${(seq += 1)}`, amount: 1000, due_day: 12, split_kind: "area", cost_center_id: despesaC,
+    } as Dado);
+    if (!mil.ok) throw new Error(`fixa por area: ${j(mil)}`);
+    const milId = (mil.data as Dado).id as string;
+    const partes = async () => {
+      const os = (await P.fixedExpenseOccurrence.findMany({ where: { template_id: milId, period: diaUtc(`${mesAtualTxt}-01`) } })) as Dado[];
+      const saida = [];
+      for (const lojaId of lojas) {
+        const doLugar = os.filter((o) => o.establishment_id === lojaId);
+        const e = doLugar[0] ? await entrada(doLugar[0].financial_entry_id) : null;
+        saida.push({ n: doLugar.length, id: e?.id as string, status: e?.status as string, valor: Number(e?.amount), arquivada: !!e?.emporio_archived_at });
+      }
+      return saida;
+    };
+    const antesR = await partes();
+    check("o mês nasce com 500, 300 e 200", antesR.map((p) => p.valor).join() === "500,300,200", j(antesR));
+    const arR = await Dp.cancelarContaAction(C.db, C.dono, { entry_id: antesR[1].id, reason: "Loja sem a conta neste mês" });
+    check("arquivar a conta de 300", arR.ok, j(arR));
+    const rcR = await Dp.recalcularMesDaDespesaFixaAction(C.db, C.dono, milId, { month: mesAtualTxt });
+    check("recalcular passa", rcR.ok, j(rcR));
+    const depoisR = await partes();
+    check("a de 300 continua cancelada e não é recriada", depoisR[1].id === antesR[1].id && depoisR[1].status === "cancelled" && depoisR[1].arquivada && depoisR[1].n === 1 && depoisR[1].valor === 300, j(depoisR[1]));
+    check("as outras duas ficam com 500 e 200", depoisR[0].status === "pending" && depoisR[0].valor === 500 && depoisR[2].status === "pending" && depoisR[2].valor === 200, j(depoisR));
+    const ativas = (await P.financialEntry.findMany({ where: { tenant_id: C.t.id, related_id: milId, status: { not: "cancelled" } } })) as Dado[];
+    check("a soma das ativas é 700", ativas.length === 2 && ativas.reduce((s: number, e: Dado) => s + Number(e.amount), 0) === 700, j(ativas.map((e: Dado) => e.amount)));
   } finally {
     for (const id of tenantIds) {
       await (prisma as Dado).tenant.delete({ where: { id } }).catch(() => undefined);

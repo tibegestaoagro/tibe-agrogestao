@@ -268,6 +268,40 @@ async function main() {
     const co = await confirmar(contaOfx, linhaOfx.id, "movimento", mOfx.id);
     check("mas casar essa linha importada com um movimento de novembro recusa: só carimbar muda dinheiro", fechada(co, "pairs"), j(co));
 
+    // Q683: o saldo de mês fechado não é gravado em nenhum dos dois lugares, e a resposta avisa.
+    const diaBrDe = (d: string) => d.split("-").reverse().join("/");
+    const avisoDoSaldo = `O extrato entrou, mas o saldo de ${diaBrDe(diaDoMesPassado)} não foi gravado: o mês está fechado. Para gravá-lo, reabra o mês e informe o saldo.`;
+    const pulado = (im.ok ? (im.data as unknown as Record<string, unknown>).balance_skipped : undefined) as Record<string, unknown> | null | undefined;
+    check(
+      "mês fechado: a resposta traz balance_skipped com a data, o saldo e a frase",
+      !!pulado && String(pulado.balance_on).slice(0, 10) === diaDoMesPassado && pulado.bank_balance === 1000 && pulado.message === avisoDoSaldo,
+      j(pulado ?? "ausente"),
+    );
+    check(
+      "mês fechado: nenhuma conferência de saldo daquela conta e data",
+      (await P.emporioBankBalanceCheck.count({ where: { tenant_id: t.id, bank_account_id: contaOfx, balance_on: diaUtc(diaDoMesPassado) } })) === 0,
+    );
+    const impFechada = await P.emporioBankStatementImport.findFirstOrThrow({ where: { tenant_id: t.id, bank_account_id: contaOfx } });
+    check("mês fechado: a importação fica com bank_balance e bank_balance_on nulos", impFechada.bank_balance === null && impFechada.bank_balance_on === null, j([impFechada.bank_balance, impFechada.bank_balance_on]));
+    const histImp = await P.emporioAuditLog.findFirst({ where: { tenant_id: t.id, action: "conciliacao.importar" }, orderBy: { created_at: "desc" } });
+    check("mês fechado: o Histórico diz que não gravou o saldo", !!histImp && histImp.summary.endsWith(", sem gravar o saldo (mês fechado)"), j(histImp?.summary));
+
+    console.log("\nSeção 6b: importar o extrato em mês aberto continua gravando o saldo (Q683)");
+    const contaAberta = await mkConta("Conta OFX aberta", empA.id);
+    const ofxHoje = ofx(`H${stamp}`).replaceAll(aaaammdd, hojeStr.replaceAll("-", ""));
+    const ab = await Conc.importarOfxAction(db, dono, contaAberta, { file_name: "aberto.ofx", content: ofxHoje });
+    check("(continua) importar em mês aberto passa", ab.ok && ab.data.new_lines === 1, j(ab));
+    check("mês aberto: balance_skipped é null", ab.ok && (ab.data as unknown as Record<string, unknown>).balance_skipped === null, j(ab.ok ? (ab.data as unknown as Record<string, unknown>).balance_skipped ?? "ausente" : ab));
+    const confAberta = await P.emporioBankBalanceCheck.findMany({ where: { tenant_id: t.id, bank_account_id: contaAberta } });
+    check(
+      "(continua) mês aberto: a conferência de saldo existe com source ofx, e a importação guarda o saldo",
+      confAberta.length === 1 && confAberta[0].source === "ofx" && Number(confAberta[0].bank_balance) === 1000 &&
+        Number((await P.emporioBankStatementImport.findFirstOrThrow({ where: { tenant_id: t.id, bank_account_id: contaAberta } })).bank_balance) === 1000,
+      j(confAberta),
+    );
+    const denovo = await Conc.importarOfxAction(db, dono, contaAberta, { file_name: "aberto.ofx", content: ofxHoje });
+    check("(continua) o mesmo arquivo reenviado devolve IMPORT_REPEATED", !denovo.ok && denovo.code === "IMPORT_REPEATED", j(denovo));
+
     // ------------------------------------------------------------------ seção 7: conferência de cartão
     console.log("\nSeção 7: conferência de cartão");
     const acq = await P.cardAcquirer.create({ data: { tenant_id: t.id, name: `Adq M176 ${stamp}` } });

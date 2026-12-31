@@ -110,6 +110,10 @@ const R = {
   sellers: () => import("@/app/api/v1/emporio/sellers/route"),
   sales: () => import("@/app/api/v1/emporio/sales/route"),
   ret: () => import("@/app/api/v1/emporio/sales/[id]/return/route"),
+  quadro: () => import("@/app/api/v1/emporio/result/route"),
+  produtos: () => import("@/app/api/v1/emporio/result/products/route"),
+  itens: () => import("@/app/api/v1/emporio/result/items/route"),
+  negativas: () => import("@/app/api/v1/emporio/result/negative-sales/route"),
 };
 
 type Resp = { status: number; corpo: Dado };
@@ -342,6 +346,65 @@ async function main() {
     });
 
     // -------------------------------------------------------------------- 6
+    await rodar("margem por produto", async () => {
+      console.log("\n7. A margem por produto, por item e das vendas negativas fecha com o mês (Q681)");
+      const Cat = await import("@/lib/actions/emporio-catalogo");
+      const Est = await import("@/lib/actions/emporio-estoque");
+      const C = await montar("C");
+      const CC = await cliente(C, "M230 Cliente C");
+      const S = await vendedor(C, { name: "M230 Vendedor C", commission_pct: 3.33 });
+      const S30 = await vendedor(C, { name: "M230 Vendedor C30", commission_pct: 30 });
+      const F = ((await C.db.emporioFranchisee.create({ data: scoped({ name: "M230 Franqueado C", phone: "11966665555" }) })) as Dado).id as string;
+      // Produto de preço 5,00 e custo 4,00: margem de 1,00 antes da comissão.
+      const catId = (await C.db.productCategory.findFirst({ select: { id: true } })).id as string;
+      const prod = await Cat.criarProdutoEmporioAction(C.db, C.owner, { name: `M230 Milho C ${stamp}`, category_id: catId, base_unit: "quilograma" });
+      if (!prod.ok) throw new Error(j(prod));
+      const pres = await Cat.criarApresentacaoAction(C.db, C.owner, prod.data.id, { name: "Quilo", base_qty: 1, is_sealed_package: false });
+      if (!pres.ok) throw new Error(j(pres));
+      const preco = await Cat.definirPrecoAction(C.db, C.owner, { establishment_id: C.L1, presentation_id: pres.data.id, price: 5 });
+      const imp = await Est.implantarEstoqueAction(C.db, C.owner, { establishment_id: C.L1, emporio_product_id: prod.data.id, sealed: [], loose_qty: 1000, unit_cost: 4 });
+      if (!preco.ok || !imp.ok) throw new Error(j([preco, imp]));
+
+      const devolver = async (vendaId: string, produtoId: string, quantity: number) => {
+        const item = await C.db.emporioSaleItem.findFirst({ where: { sale_id: vendaId, emporio_product_id: produtoId } });
+        const r = await chamar(C.tok, R.ret, "POST", `emporio/sales/${vendaId}/return`, { operation_key: chave("devC"), refund_kind: "dinheiro", cash_register_id: C.reg, items: [{ sale_item_id: item.id, quantity }] }, vendaId);
+        if (r.status !== 201) throw new Error(`devolução C: ${r.status} ${j(r.corpo)}`);
+      };
+      const comissionada = await vender(C, CC, itensDe(C, ["a", 3], ["b", 2]), [dinheiro(70)], { seller_id: S });
+      const antiga = await vender(C, CC, itensDe(C, ["a", 5]), [dinheiro(60)], { franchisee_id: F, franchisee_credit: 10 });
+      const negativa = await vender(C, CC, [{ emporio_product_id: prod.data.id, presentation_id: pres.data.id, quantity: 1 }], [dinheiro(5)], { seller_id: S30 });
+      if (comissionada.status !== 201 || antiga.status !== 201 || negativa.status !== 201) throw new Error(j([comissionada.corpo, antiga.corpo, negativa.corpo]).slice(0, 600));
+      // Venda da regra antiga com crédito de franqueado como despesa (a migração é que marca a coluna).
+      await C.db.emporioSale.update({ where: { id: idDe(antiga) }, data: { franchisee_credit_charged: false } });
+      await devolver(idDe(comissionada), C.prodId, 1);
+      await devolver(idDe(antiga), C.prodId, 1);
+
+      const q = `establishment_id=${C.L1}&month=${mesTxt}`;
+      const quadro = await chamar(C.tok, R.quadro, "GET", `emporio/result?${q}`);
+      const margemDoMes = Math.round(Number(quadro.corpo?.data?.margin) * 100);
+      check("(controle) o quadro do mês traz comissão de vendedor e 8,00 de crédito de franqueado",
+        quadro.status === 200 && quadro.corpo.data.commissions.sellers > 0 && quadro.corpo.data.commissions.franchisees === 8, j(quadro.corpo?.data?.commissions));
+      const soma = (xs: Dado[], campo: string) => xs.reduce((s, x) => s + Math.round(Number(x[campo]) * 100), 0);
+
+      const prods = await chamar(C.tok, R.produtos, "GET", `emporio/result/products?${q}`);
+      const linhas = (prods.corpo?.data?.top_margin ?? []) as Dado[];
+      check("a soma das margens por produto é igual à margem do mês, ao centavo",
+        prods.status === 200 && linhas.length === 3 && soma(linhas, "margin") === margemDoMes, `produtos ${soma(linhas, "margin") / 100}, mês ${margemDoMes / 100} (${linhas.length} produtos)`);
+
+      const itens = await chamar(C.tok, R.itens, "GET", `emporio/result/items?from=${mesTxt}-01&to=${hoje}&establishment_id=${C.L1}`);
+      const porItem = (itens.corpo?.data?.itens ?? []) as Dado[];
+      check("a soma das margens do Resultado por item é igual à margem do mês",
+        itens.status === 200 && porItem.length === 3 && soma(porItem, "contribuicao") === margemDoMes, `itens ${soma(porItem, "contribuicao") / 100}, mês ${margemDoMes / 100} ${itens.status}`);
+      check("e o total do Resultado por item também", Math.round(Number(itens.corpo?.data?.total?.contribuicao) * 100) === margemDoMes, `total ${itens.corpo?.data?.total?.contribuicao}, mês ${margemDoMes / 100}`);
+
+      const neg = await chamar(C.tok, R.negativas, "GET", `emporio/result/negative-sales?${q}`);
+      const lista = (neg.corpo?.data ?? []) as Dado[];
+      const achada = lista.find((v) => v.sale_id === idDe(negativa));
+      check("a venda de margem 1,00 antes da comissão aparece nas negativas, com -0,50", neg.status === 200 && achada?.margin === -0.5, j(lista));
+      check('e a causa dela é "despesas_da_venda"', achada?.cause === "despesas_da_venda", j(achada ?? null));
+      check("(continua) só ela está nas negativas", lista.every((v) => v.sale_id === idDe(negativa)), j(lista));
+    });
+
     await rodar("inscrição estadual", async () => {
       console.log("\n6. Inscrição estadual no papel");
       const { renderToStaticMarkup } = await import("react-dom/server");

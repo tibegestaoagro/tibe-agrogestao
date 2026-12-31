@@ -334,6 +334,9 @@ async function main() {
     check("o lançamento 'diferença de caixa' (5) não entrou em nenhuma linha de lançamento", valor(c3, "sem_classificacao") === 75 && valor(c3, "despesas_fixas") === 1000);
     const ebitdaC2 = contribC + 320 - 6 - 1000 - 75;
     check("a perda de 6 entra no EBITDA", valor(c3, "ebitda") === ebitdaC2, j([valor(c3, "ebitda"), ebitdaC2]));
+    // Q684: o quadro passa a ler a diferença de entrega; a DRE não pode somá-la duas vezes.
+    check("(continua) o resultado da DRE deste mês não muda: perdas 6, uma vez só", valor(c3, "perdas") === 6 && valor(c3, "lucro_liquido") === ebitdaC2 - 70 - 30 - 40,
+      j([valor(c3, "perdas"), valor(c3, "lucro_liquido")]));
 
     // ------------------------------------------------------------------ seção 5: escopo e permissão
     console.log("\nSeção 5: escopo, bloco sem loja e permissão");
@@ -450,7 +453,7 @@ async function main() {
     check("e quem a alcança lê a loja arquivada no escopo loja", valor(arqLoja, "valor_vendido") === 20 && valor(arqLoja, "cmv") === 12, j([valor(arqLoja, "valor_vendido"), valor(arqLoja, "cmv")]));
     const fArq = await Fe.fecharMesEconomicoAction(db, dono, { company_id: empArq.id, month: m1 });
     const snapArq = fArq.ok ? ((await P.emporioPeriodClose.findFirstOrThrow({ where: { tenant_id: t.id, company_id: empArq.id, month: m1, kind: "economico", reopened_at: null } })).snapshot as Dado) : null;
-    check("o retrato grava a loja arquivada na DRE (e o quadro segue sem ela)", fArq.ok && snapArq?.dre?.lojas?.length === 1 && snapArq.dre.lojas[0].establishment_id === LA.loja && snapArq.lojas.length === 0, j([fArq, snapArq?.dre?.lojas?.length, snapArq?.lojas?.length]));
+    check("o retrato grava a loja arquivada com movimento na DRE e no quadro (Q684)", fArq.ok && snapArq?.dre?.lojas?.length === 1 && snapArq.dre.lojas[0].establishment_id === LA.loja && snapArq.lojas.length === 1 && snapArq.lojas[0].establishment_id === LA.loja, j([fArq, snapArq?.dre?.lojas?.length, snapArq?.lojas?.length]));
     check("fechado, a DRE da empresa arquivada lê o fato gravado (vendido 20)", valor(await dreOk("empresa", empArq.id, m1), "valor_vendido") === 20);
 
     check("lucro presumido sem tributo lançado emite a lacuna (empresa A, 5%)", temGap(a1, "tributos_nao_lancados") && /nenhum tributo lançado/.test(a1.gaps.find((g: Dado) => g.key === "tributos_nao_lancados").message), j(a1.gaps));
@@ -525,6 +528,89 @@ async function main() {
     check("valor vendido 78,40 (100 menos 2 menos 19,60)", valor(d9, "valor_vendido") === 78.4, String(valor(d9, "valor_vendido")));
     check("CMV 48 (60 das 10 unidades menos 12 do custo das 2 devolvidas)", valor(d9, "cmv") === 48, String(valor(d9, "cmv")));
     void eFalta;
+
+    // ------------------------------------------------------------------ seção 11: o quadro igual à DRE
+    console.log("\nSeção 11: o quadro do Resultado igual à DRE, com diferença de malote e loja arquivada (Q684)");
+    const empE = await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: "Empresa E M182" } });
+    const lojaE = async (nome: string) => {
+      const x = await mkLoja(nome, empE.id);
+      const preco = await Cat.definirPrecoAction(db, dono, { establishment_id: x.loja, presentation_id: pres.data.id, price: 10 });
+      const imp = await Est.implantarEstoqueAction(db, dono, { establishment_id: x.loja, emporio_product_id: prod.data.id, sealed: [], loose_qty: 5000, unit_cost: 6 });
+      if (!preco.ok || !imp.ok) throw new Error(`loja E: ${j([preco, imp])}`);
+      return x;
+    };
+    const E1 = await lojaE("Loja E");
+    const E2 = await lojaE("Loja E arquivada");
+    const E3 = await lojaE("Loja E parada");
+    const turnoE1 = await abrirTurnoDeTeste(db, dono, E1.loja);
+    const turnoE2 = await abrirTurnoDeTeste(db, dono, E2.loja);
+    await vender(E1, turnoE1, { qtd: 10 });
+    await vender(E2, turnoE2, { qtd: 2 });
+    // 1 kg a 10 com 5 de desconto: líquido 5, custo 6, margem -1.
+    const vNeg = await Vd.venderAction(db, dono, {
+      operation_key: chave("vendaNeg"), establishment_id: E2.loja, cash_register_id: turnoE2.cash_register_id, customer_id: consumidor,
+      items: [{ emporio_product_id: prod.data.id, presentation_id: pres.data.id, quantity: 1 }],
+      payments: [{ kind: "pix", amount: 5, bank_account_id: E2.conta }], order_discount_amount: 5, sold_at: vendaEm,
+    } as Dado);
+    if (!vNeg.ok) throw new Error(`venda negativa: ${j(vNeg)}`);
+    await P.cashHandover.create({
+      data: {
+        tenant_id: t.id, establishment_id: E1.loja, cash_register_id: turnoE1.cash_register_id, cash_session_id: turnoE1.id, kind: "malote", amount: 100,
+        operation_key: chave("malote"), created_by_user_id: dono.id, confirmed_at: vendaEm, confirmed_by_user_id: dono.id, received_amount: 95, difference: -5,
+      },
+    });
+    await P.cashCount.create({
+      data: { tenant_id: t.id, establishment_id: E1.loja, expected: 50, counted: 47, difference: -3, counted_at: vendaEm, cash_register_id: turnoE1.cash_register_id, cash_session_id: turnoE1.id, kind: "livre", created_by_user_id: dono.id },
+    });
+    await P.establishment.updateMany({ where: { id: { in: [E2.loja, E3.loja] } }, data: { archived_at: new Date() } });
+
+    const quadroDe = async (establishment_id: string, extra: Dado = {}) => {
+      const r = await Res.resultadoDaLojaAction(db, dono, { establishment_id, month: m1, ...extra });
+      if (!r.ok) throw new Error(`quadro: ${j(r)}`);
+      return r.data as unknown as Record<string, Dado>;
+    };
+    const dreE1 = await dreOk("loja", E1.loja, m1);
+    const dreEmp = await dreOk("empresa", empE.id, m1);
+    check("(continua) a DRE da loja E soma a diferença uma vez: perdas 8 e resultado 32", valor(dreE1, "perdas") === 8 && valor(dreE1, "antes_dos_tributos") === 32,
+      j([valor(dreE1, "perdas"), valor(dreE1, "antes_dos_tributos")]));
+    check("(continua) a DRE da empresa E, com a arquivada, dá 39", valor(dreEmp, "antes_dos_tributos") === 39, j(valor(dreEmp, "antes_dos_tributos")));
+    const q1 = await quadroDe(E1.loja);
+    check("o result do quadro da loja E é igual ao da DRE (32)", q1.result === valor(dreE1, "antes_dos_tributos"), j([q1.result, valor(dreE1, "antes_dos_tributos")]));
+    check("as perdas do quadro contam a diferença de malote (8), com handover_differences 5 (perda é positiva)",
+      q1.losses === 8 && q1.losses_detail.handover_differences === 5 && q1.losses_detail.cash_count_differences === 3, j([q1.losses, q1.losses_detail]));
+
+    const qEmp = await quadroDe("all", { company_id: empE.id });
+    const lojasQ = (qEmp.stores ?? []) as Record<string, unknown>[];
+    const naLista = (id: string) => lojasQ.find((s) => s.establishment_id === id);
+    check("a arquivada com venda no mês aparece em stores com archived true", naLista(E2.loja)?.archived === true, j(lojasQ.map((s) => [s.name, s.archived ?? "ausente"])));
+    check("a loja ativa vem com archived false", naLista(E1.loja)?.archived === false, j(naLista(E1.loja)?.archived ?? "ausente"));
+    check("(continua) a arquivada sem nada no mês não aparece", !naLista(E3.loja), j(lojasQ.map((s) => s.name)));
+    check("com a empresa filtrada, o result do quadro é o da DRE dela (39)", qEmp.result === valor(dreEmp, "antes_dos_tributos"), j([qEmp.result, valor(dreEmp, "antes_dos_tributos")]));
+    const qTodas = await quadroDe("all");
+    const todasQ = (qTodas.stores ?? []) as Record<string, unknown>[];
+    check("sem filtro de empresa, a arquivada com venda aparece e a parada não",
+      todasQ.some((s) => s.establishment_id === E2.loja) && !todasQ.some((s) => s.establishment_id === E3.loja), j(todasQ.map((s) => s.name)));
+    const porLoja = await Res.resultadoPorLojaAction(db, dono, { month: m1, company_id: empE.id });
+    check("o resultado por loja traz a arquivada e o total fecha com o quadro",
+      porLoja.ok && porLoja.data.lojas.some((s) => s.establishment_id === E2.loja) && !porLoja.data.lojas.some((s) => s.establishment_id === E3.loja) && porLoja.data.total.result === 39,
+      j(porLoja.ok ? [porLoja.data.lojas.map((s) => s.name), porLoja.data.total.result] : porLoja));
+    const prodsE = await Res.produtosDoMesAction(db, dono, { establishment_id: "all", month: m1, company_id: empE.id });
+    check("os produtos do mês somam as vendas da arquivada (125)", prodsE.ok && prodsE.data.top_sales.reduce((s, x) => s + x.sales, 0) === 125, j(prodsE.ok ? prodsE.data.top_sales.map((x) => x.sales) : prodsE));
+    const negE = await Res.vendasComMargemNegativaAction(db, dono, { establishment_id: "all", month: m1, company_id: empE.id });
+    check("a venda negativa da arquivada está na lista", negE.ok && negE.data.some((v) => v.sale_id === vNeg.data.id), j(negE));
+
+    const fE = await Fe.fecharMesEconomicoAction(db, dono, { company_id: empE.id, month: m1 });
+    if (!fE.ok) throw new Error(`fechar empresa E: ${j(fE)}`);
+    const closeE = await P.emporioPeriodClose.findFirstOrThrow({ where: { tenant_id: t.id, company_id: empE.id, month: m1, kind: "economico", reopened_at: null } });
+    const snapE = closeE.snapshot as Dado;
+    check("o retrato grava a ativa e a arquivada com movimento, sem a parada",
+      snapE.lojas.length === 2 && [E1.loja, E2.loja].every((id) => snapE.lojas.some((l: Dado) => l.establishment_id === id)), j(snapE.lojas.map((l: Dado) => l.name)));
+    // Retrato gravado antes desta entrega: sem o campo da diferença de entrega.
+    for (const l of snapE.lojas) delete l.apuracao.diferencaEntregaCent;
+    await P.emporioPeriodClose.update({ where: { id: closeE.id }, data: { snapshot: snapE } });
+    const velho = await quadroDe(E1.loja);
+    check("retrato antigo, sem o campo: handover_differences 0, perdas 3 e result 37", velho.losses_detail.handover_differences === 0 && velho.losses === 3 && velho.result === 37,
+      j([velho.losses_detail, velho.losses, velho.result]));
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));

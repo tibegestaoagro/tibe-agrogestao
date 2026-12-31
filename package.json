@@ -317,6 +317,7 @@
     "test:m290": "tsx scripts/m290-emporio-dividas-onda-1.test.ts",
     "test:m291": "tsx scripts/m291-emporio-quem-ve-valores.test.ts",
     "test:m292": "tsx scripts/m292-emporio-decisoes-textos.test.ts",
+    "test:m293": "tsx scripts/m293-emporio-pedido-de-gaveta-vence.test.ts",
     "wa": "tsx scripts/whatsapp-e2e.ts",
     "fiscal:matriz": "tsx scripts/fiscal-matriz-http.ts",
     "administrativo:matriz": "tsx scripts/fiscal-matriz-http.ts --papel=administrativo",

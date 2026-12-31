@@ -285,6 +285,106 @@ async function main() {
     check("rota_recusa_com_field: TOTAL_MISMATCH em parcelas", erroDe(rec, 422, "parcelas", "TOTAL_MISMATCH"), `${rec.status} ${j(rec.corpo)}`);
     const rz = await chamar(tok, R.criar, "POST", "emporio/receivables", { establishment_id: loja.id, description: "x" });
     check("rota_recusa_com_field: corpo incompleto sai do Zod com field", rz.status === 422 && !!rz.corpo?.error?.field, `${rz.status} ${j(rz.corpo)}`);
+
+    // ------------------------------------------------------------------ Seção 6: o devedor sem cadastro na cobrança
+    console.log("\nSeção 6: o devedor sem cadastro nos vencidos, na idade da dívida e no Meu Dia (Q685)");
+    const { itensDoEmporioNoDia } = await import("@/lib/actions/emporio-meu-dia");
+    const { papelFinanceiro } = await import("./_emporio-papel");
+    const { withBearer } = await import("./_escopo-de-requisicao");
+    const tB = await prisma.tenant.create({
+      data: { name: `M144 B ${stamp}`, document: `M144B${stamp}`.slice(0, 14), plan: "grupo", status: "trial", trial_ends_at: new Date(Date.now() + DIA) },
+    });
+    tenantIds.push(tB.id);
+    await prisma.tenantProfile.create({ data: { tenant_id: tB.id, profile_type: "emporio", active: true } });
+    await prisma.tenantFeature.create({ data: { tenant_id: tB.id, feature_key: "emporio", enabled: true } });
+    const empresaB = { id: await empresaDeTeste(tB.id) };
+    const lojaB = await prisma.establishment.create({ data: { tenant_id: tB.id, name: "Loja B M144", company_id: empresaB.id } });
+    const dbB = prismaForTenant(tB.id) as Dado;
+    await runSerializableTenantTransaction(dbB, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+    const mkB = (suf: string, role: "OWNER" | "OPERADOR", extra: Dado = {}) =>
+      prisma.user.create({ data: { tenant_id: tB.id, name: `M144 B ${suf}`, email: `m144b-${suf}-${stamp}@teste.local`, password_hash: hash, role, ...extra } });
+    const donoRowB = await mkB("own", "OWNER");
+    const finRowB = await mkB("fin", "OPERADOR", { ...papelFinanceiro(), emporio_keys: [] });
+    const vendRowB = await mkB("vend", "OPERADOR", { emporio_role: "vendedor", emporio_keys: [] });
+    await prisma.userEstablishment.create({ data: { tenant_id: tB.id, user_id: vendRowB.id, establishment_id: lojaB.id } });
+    const donoB = { id: donoRowB.id as string, role: "OWNER" as const };
+    const tokB = await tokDe(donoRowB);
+    await prisma.emporioSettings.upsert({
+      where: { tenant_id: tB.id },
+      create: { tenant_id: tB.id, fiado_due_days: 30, fiado_block_after_days: 365, fiado_default_limit: null, fiado_collection_message: null, payment_approval_limit: null },
+      update: {},
+    });
+    const receitaB = await runSerializableTenantTransaction(dbB, (tx: Dado) => E.idDoCentroDeSistema(tx, "receitas_a_classificar")) as string;
+    const cadastrado = await prisma.emporioCustomer.create({ data: { tenant_id: tB.id, name: "Sitio Boa Vista" } });
+    const titulo = async (quem: Dado, valorT: number, vence: Date) => {
+      const r = await Rc.criarContaAReceberAction(dbB, donoB, {
+        establishment_id: lojaB.id, cost_center_id: receitaB, description: `Título M144 ${(seq += 1)}`, amount: valorT, issued_on: mais(-40),
+        parcelas: [{ amount: valorT, due_date: vence }], ...quem,
+      });
+      if (!r.ok) throw new Error(`título B: ${j(r)}`);
+    };
+    await titulo({ customer_id: cadastrado.id }, 30, mais(-8));
+
+    const R6 = {
+      hoje: () => import("@/app/api/v1/emporio/finance/today/route"),
+      idade: () => import("@/app/api/v1/emporio/finance/reports/receivables-aging/route"),
+      ficha: () => import("@/app/api/v1/emporio/customers/[id]/route"),
+      credito: () => import("@/app/api/v1/emporio/customers/[id]/credit/route"),
+    };
+    const vencidosDeHoje = async () => {
+      const r = await chamar(tokB, R6.hoje, "GET", "emporio/finance/today");
+      if (r.status !== 200) throw new Error(`today: ${r.status} ${j(r.corpo)}`);
+      return r.corpo.data.overdue_fiado as { customers: number; total: number };
+    };
+    const doCadastrado = async () => {
+      const fiado = (await Cx.listarFiadoAction(dbB, donoB)) as Dado;
+      const ficha = await chamar(tokB, R6.ficha, "GET", `emporio/customers/${cadastrado.id}`, undefined, cadastrado.id);
+      const credito = await chamar(tokB, R6.credito, "GET", `emporio/customers/${cadastrado.id}/credit`, undefined, cadastrado.id);
+      return { fiado: j(fiado.data), ficha: `${ficha.status} ${j(ficha.corpo.data)}`, credito: `${credito.status} ${j(credito.corpo.data)}`, limite: j(await estadoDeCredito(dbB, cadastrado.id)) };
+    };
+    const antesVencidos = await vencidosDeHoje();
+    const antesCad = await doCadastrado();
+    check("(preparo) antes das contas sem cadastro: 1 devedor vencido, 30,00", antesVencidos.customers === 1 && antesVencidos.total === 30, j(antesVencidos));
+
+    // "mês que vem" é o dia 15 do mês seguinte, em qualquer dia em que a suíte rode.
+    const mesQueVem = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth() + 1, 15));
+    await titulo({ other_name: "Sitio Boa Vista" }, 100, mais(-10));
+    await titulo({ other_name: "SITIO BOA VISTA " }, 50, mais(-5));
+    await titulo({ other_name: "Chacara Nova" }, 70, mesQueVem);
+
+    const idade = await chamar(tokB, R6.idade, "GET", "emporio/finance/reports/receivables-aging");
+    const linhasIdade = (idade.corpo?.data?.customers ?? []) as Dado[];
+    const semCadastro = linhasIdade.filter((c) => c.customer_id === null);
+    check("idade da dívida: UMA linha sem cadastro, com o nome do título mais antigo, total 150 e sem telefone",
+      idade.status === 200 && semCadastro.length === 1 && semCadastro[0].customer_name === "Sitio Boa Vista" && semCadastro[0].total === 150 && semCadastro[0].phone === null,
+      `${idade.status} ${j(linhasIdade.map((c) => [c.customer_id, c.customer_name, c.total]))}`);
+    check("idade da dívida: o cliente cadastrado de mesmo nome segue separado, com 30",
+      linhasIdade.filter((c) => c.customer_id === cadastrado.id && c.total === 30).length === 1, j(linhasIdade.map((c) => [c.customer_id, c.total])));
+    check("(continua) a conta que vence no mês que vem não está nos vencidos", !linhasIdade.some((c) => c.customer_name === "Chacara Nova"), j(linhasIdade.map((c) => c.customer_name)));
+    check("idade da dívida: o total geral é 180", idade.corpo?.data?.totals?.total === 180, j(idade.corpo?.data?.totals));
+
+    const depoisVencidos = await vencidosDeHoje();
+    check("vencidos do resumo: o grupo sem cadastro soma 1 devedor e 150,00",
+      depoisVencidos.customers === antesVencidos.customers + 1 && depoisVencidos.total === antesVencidos.total + 150, j([antesVencidos, depoisVencidos]));
+
+    const diaFin = await itensDoEmporioNoDia(dbB, { id: finRowB.id, role: "OPERADOR" });
+    const doOutroNoDia = diaFin.filter((i) => i.href === "/emporio/financeiro/receber");
+    check("Meu Dia, como Financeiro: um item do devedor Sitio Boa Vista, de 150, com link para o A receber",
+      doOutroNoDia.length === 1 && doOutroNoDia[0].titulo.includes("Sitio Boa Vista") && doOutroNoDia[0].valor === 150, j(diaFin.map((i) => [i.titulo, i.valor, i.href])));
+    const diaVend = await itensDoEmporioNoDia(dbB, { id: vendRowB.id, role: "OPERADOR" });
+    check("(continua) Meu Dia, como Vendedor: o item sem cadastro não aparece",
+      !diaVend.some((i) => i.href === "/emporio/financeiro/receber" || (/sitio boa vista/i.test(i.titulo) && i.href !== "/emporio/fiado")), j(diaVend.map((i) => [i.titulo, i.href])));
+
+    const depoisCad = await doCadastrado();
+    check("(continua) listarFiadoAction não muda", depoisCad.fiado === antesCad.fiado, depoisCad.fiado.slice(0, 300));
+    check("(continua) a ficha e o limite de crédito do cliente cadastrado não mudam",
+      depoisCad.ficha.startsWith("200 ") && depoisCad.credito.startsWith("200 ") && depoisCad.ficha === antesCad.ficha && depoisCad.credito === antesCad.credito && depoisCad.limite === antesCad.limite,
+      j([antesCad.credito, depoisCad.credito]).slice(0, 400));
+
+    const rotaIdade = await R6.idade();
+    const csv = await (await withBearer(tokB, (): Promise<Response> => rotaIdade.GET(new Request("http://localhost/api/v1/emporio/finance/reports/receivables-aging?format=csv")))).text();
+    const linhaCsv = csv.split("\n").filter((l) => l.includes("Sitio Boa Vista") && l.includes("150,00"));
+    check("o CSV da idade da dívida traz a linha do devedor sem cadastro, com o nome", linhaCsv.length === 1, csv.slice(0, 500));
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));

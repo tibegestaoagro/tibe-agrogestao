@@ -323,6 +323,63 @@ async function main() {
     check("com valores: a repetição é o replay", k2a.ok && k2b.ok && k2b.data.replayed === true && (await baixas(cK2)).length === 1, j(k2b));
     const k2c = await pagar(fin, [cK2], { operation_key: k2, valores: [{ entry_id: cK2, amount: 300 }] });
     check("outro valor com a mesma chave segue sendo CONFLICT", !k2c.ok && k2c.code === "CONFLICT", j(k2c));
+
+    // ------------------------------------------------------------------ Seção 11: o teto pelo total que sai
+    console.log("\nSeção 11: teto de 500,00 sobre o total que sai, com juros e multa da regra (Q678, Q679)");
+    const conta2R = await Cx.criarContaAction(db, dono, { name: `M172 Banco 2 ${stamp}`, bank: "Banco M172", company_id: emp1.id } as Dado);
+    if (!conta2R.ok) throw new Error(`conta 2: ${j(conta2R)}`);
+    const conta2 = conta2R.data.id as string;
+    await prisma.bankAccount.update({ where: { id: conta2 }, data: { company_id: emp1.id } });
+    const sal2 = await Cx.saldoInicialCaixaAction(db, dono, { bank_account_id: conta2, amount: 10_000 });
+    if (!sal2.ok) throw new Error(`saldo inicial 2: ${j(sal2)}`);
+    // R$ 20,00 de encargo nos dois títulos: multa de 5% sobre 400,00; sobre 490,00, multa 19,60 mais juros 0,40 (2 dias).
+    const fornM = await fornecedor("Multa de 20 em 400");
+    await regra({ supplier_id: fornM.id, side: "pagar" }, true, 5, 0, 0);
+    const fornE = await fornecedor("Encargo de 20 em 490");
+    await regra({ supplier_id: fornE.id, side: "pagar" }, true, 4, 1.225, 0);
+    await limite(500);
+    const pedidosDe = (id: string) => prisma.emporioPaymentRequest.findMany({ where: { tenant_id: t.id, entry_ids: { has: id } } });
+    const dinheiroDaConta = async (id: string) => {
+      let cent = 0;
+      for (const p of await baixas(id)) cent += Math.round((await dinheiroDe(p.id)) * 100);
+      return cent / 100;
+    };
+
+    const cT1 = await aPagar(fornM, 400, -2);
+    const t1 = await pagar(fin, [cT1], { valores: [{ entry_id: cT1, amount: 420 }] });
+    check("teto, vencido 400 pago pela tela com 420: paga direto", t1.ok && t1.data.waiting_approval === false, j(t1));
+    const [pT1] = await baixas(cT1);
+    check("teto, vencido 400: baixa com multa 20,00, dinheiro 420,00, conta paga e nenhum pedido",
+      !!pT1 && num(pT1.fine_amount) === 20 && (await dinheiroDaConta(cT1)) === 420 && (await status(cT1)) === "paid" && (await pedidosDe(cT1)).length === 0, j(pT1 ?? null));
+
+    const cT2 = await aPagar(fornE, 490, -2);
+    const t2 = await Dp.pagarDespesasAction(db, fin, {
+      entry_ids: [cT2], valores: [{ entry_id: cT2, amount: 510 }],
+      origens: [{ from: { bank_account_id: conta }, amount: 300 }, { from: { bank_account_id: conta2 }, amount: 210 }],
+    } as Dado);
+    check("teto, vencido 490 com valores de 510: vira pedido", t2.ok && t2.data.waiting_approval === true, j(t2));
+    const [ped2T] = await pedidosDe(cT2);
+    const origensT = ((ped2T?.pay_input as Dado)?.origens ?? []) as Dado[];
+    check("teto, vencido 490 com valores: o pedido grava total 510,00 e as origens somam 510,00",
+      Number(ped2T?.total) === 510 && origensT.reduce((s, o) => s + Math.round(Number(o.amount) * 100), 0) === 51000, j(ped2T ?? null));
+    const aprT2 = ped2T ? await Ap.aprovarPedidoDePagamentoAction(db, dono, ped2T.id) : null;
+    check("teto, vencido 490 com valores: aprovado no mesmo dia pelo dono, paga 510,00",
+      !!aprT2 && aprT2.ok && aprT2.data.paid?.cash_amount === 510 && (await dinheiroDaConta(cT2)) === 510 && (await status(cT2)) === "paid", j(aprT2));
+
+    const cT3 = await aPagar(fornE, 490, -2);
+    const t3 = await pagar(fin, [cT3]);
+    check("teto, vencido 490 sem valores: vira pedido", t3.ok && t3.data.waiting_approval === true, j(t3));
+    const [ped3T] = await pedidosDe(cT3);
+    check("teto, vencido 490 sem valores: o pedido grava total 490,00, sem o encargo (Q679)", Number(ped3T?.total) === 490, j(ped3T ?? null));
+    const aprT3 = ped3T ? await Ap.aprovarPedidoDePagamentoAction(db, dono, ped3T.id) : null;
+    check("teto, vencido 490 sem valores: aprovado no mesmo dia, paga 510,00",
+      !!aprT3 && aprT3.ok && aprT3.data.paid?.cash_amount === 510 && (await dinheiroDaConta(cT3)) === 510, j(aprT3));
+
+    const cT4 = await aPagar(fornE, 490, 10);
+    const t4 = await pagar(fin, [cT4]);
+    check("teto, em dia 490 sem encargo: paga direto, como antes",
+      t4.ok && t4.data.waiting_approval === false && (await dinheiroDaConta(cT4)) === 490 && (await pedidosDe(cT4)).length === 0, j(t4));
+    await limite(null);
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));
