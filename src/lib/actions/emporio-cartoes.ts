@@ -239,7 +239,7 @@ async function exigirFormasNaEmpresa(tx: TenantTransactionClient, acquirerId: st
   if (formas.length > 0) {
     const nomes = formas.map((f) => f.name).join(", ");
     throw new RecusaDeCartao(
-      fail("EMPRESAS_DIFERENTES", `Estas formas usam conta de outra empresa: ${nomes}. Troque a conta delas antes.`, 409, "bank_account_id"),
+      fail("EMPRESAS_DIFERENTES", `Estas formas usam conta de outra empresa: ${nomes}. Para mudar de empresa, deixe esta maquininha sem conta, troque a conta das formas e depois escolha a conta aqui.`, 409, "bank_account_id"),
     );
   }
 }

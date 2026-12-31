@@ -178,7 +178,7 @@ async function main() {
     console.log("\n3. a forma e a maquininha na mesma empresa");
     const maqForma = await maquininha("Maq da forma", A.contaA);
     const nomeMaq = maqForma.name as string;
-    const fraseForma = `A maquininha ${nomeMaq} recebe em outra empresa. Escolha uma conta da mesma empresa, ou outra maquininha.`;
+    const fraseForma = `A maquininha ${nomeMaq} recebe em outra empresa. Escolha uma conta da mesma empresa ou outra maquininha. Para mudar a maquininha de empresa, tire antes a conta dela.`;
     const difer = await criarForma("Forma empresa errada", { acquirer_id: maqForma.id, bank_account_id: A.contaB.id });
     check("forma com maquininha de A e conta de B: 409 EMPRESAS_DIFERENTES em acquirer_id", erroDe(difer, 409, "EMPRESAS_DIFERENTES", "acquirer_id"), j(difer));
     check("com a frase da maquininha", difer.corpo?.error?.message === fraseForma, j(difer.corpo?.error?.message));
@@ -203,7 +203,9 @@ async function main() {
     const paraB = await patchMaq(maqTroca.id, { bank_account_id: A.contaB.id });
     check("PATCH para a conta de B com forma em A: 409 EMPRESAS_DIFERENTES em bank_account_id", erroDe(paraB, 409, "EMPRESAS_DIFERENTES", "bank_account_id"), j(paraB));
     const nomes = [`Forma da troca um ${stamp}`, `Forma da troca dois ${stamp}`];
-    const frases = [nomes, [...nomes].reverse()].map((l) => `Estas formas usam conta de outra empresa: ${l.join(", ")}. Troque a conta delas antes.`);
+    const frases = [nomes, [...nomes].reverse()].map(
+      (l) => `Estas formas usam conta de outra empresa: ${l.join(", ")}. Para mudar de empresa, deixe esta maquininha sem conta, troque a conta das formas e depois escolha a conta aqui.`,
+    );
     check("a mensagem é a da D4, com o nome das formas separados por vírgula", frases.includes(paraB.corpo?.error?.message), j(paraB.corpo?.error?.message));
     check("a conta da maquininha não mudou", (await maqDb(maqTroca.id))?.bank_account_id === A.contaA.id, j(await maqDb(maqTroca.id)));
     const paraA2 = await patchMaq(maqTroca.id, { bank_account_id: A.contaA2.id });
@@ -241,7 +243,7 @@ async function main() {
     const resumoDaVenda = (v: Awaited<ReturnType<typeof vender>>) => j([v.erro, v.parcelas.map((p) => [p.bank_account_id, n(p.gross_amount), n(p.net_amount)])]);
     const naConta = (v: Awaited<ReturnType<typeof vender>>, contaId: string) =>
       v.ok && v.parcelas.length === 3 && v.parcelas.every((p) => p.bank_account_id === contaId) && v.pagamento?.bank_account_id === contaId;
-    // forma própria: a de cima passa pela recusa de edição, que hoje grava a conta de B
+    // forma própria: a de cima passa pela recusa de edição, e a venda não depende do resultado dela
     const formaVenda = await criarForma("Forma da venda", { acquirer_id: maqForma.id });
     const v1 = await vender(formaVenda.corpo.data?.id);
     check("(controle) venda 3x pela forma de A, maquininha em A: três parcelas na conta de A", naConta(v1, A.contaA.id), resumoDaVenda(v1));
@@ -269,6 +271,28 @@ async function main() {
     check("o PATCH da conta: 200 e uma linha cartao.adquirente.editar", editaHist.status === 200 && linhas.length === 1, j([editaHist.status, linhas.length]));
     const dif = j(linhas[0]?.changes ?? null);
     check("a conta nova aparece nas diferenças (nome ou id)", dif.includes(A.contaA2.name) || dif.includes(A.contaA2.id), dif);
+
+    console.log("\n9. a saída: maquininha e forma mudam de empresa");
+    const x = await maquininha("Maq que muda de empresa", A.contaA);
+    const criadaF = await criarForma("Forma que muda de empresa", { acquirer_id: x.id });
+    const idF = criadaF.corpo.data?.id as string;
+    check("(fixture) forma F e maquininha X na empresa A", criadaF.status === 201, j(criadaF));
+    const formaF = () => A.db.emporioPaymentMethod.findFirst({ where: { id: idF } }) as Promise<Dado>;
+    const editarF = () => chamar(A.tok, rotaForma.PATCH, "PATCH", idF, entrada("Forma que muda de empresa", { acquirer_id: x.id, bank_account_id: A.contaB.id }));
+    const veio = (r: Resp) => `${r.status} ${j(r.corpo.error ?? r.corpo.data)}`;
+    const a = await editarF();
+    check("(a) F para a conta de B, com X em A: 409 em acquirer_id", erroDe(a, 409, "EMPRESAS_DIFERENTES", "acquirer_id"), veio(a));
+    const b = await patchMaq(x.id, { bank_account_id: A.contaB.id });
+    check("(b) X para a conta de B, com F em A: 409 em bank_account_id", erroDe(b, 409, "EMPRESAS_DIFERENTES", "bank_account_id"), veio(b));
+    const c = await patchMaq(x.id, { bank_account_id: null });
+    check("(c) tirar a conta de X, mesmo com F ligada: 200, sem conta", c.status === 200 && quatroNulos(c.corpo.data) && (await maqDb(x.id))?.bank_account_id === null, veio(c));
+    const d = await editarF();
+    check("(d) agora F vai para a conta de B: 200", d.status === 200 && (await formaF())?.bank_account_id === A.contaB.id, veio(d));
+    const e = await patchMaq(x.id, { bank_account_id: A.contaB.id });
+    check("(e) X recebe a conta de B: 200", e.status === 200 && comConta(e.corpo.data, A.contaB, A.empB), veio(e));
+    const fimX = await maqDb(x.id);
+    const fimF = await formaF();
+    check("(f) no fim, X e F estão na empresa B, e F segue ligada a X", fimX?.bank_account_id === A.contaB.id && fimF?.bank_account_id === A.contaB.id && fimF.acquirer_id === x.id && fimF.enabled === true, j([fimX?.bank_account_id, fimF]));
   } finally {
     for (const id of tenantIds) {
       try {

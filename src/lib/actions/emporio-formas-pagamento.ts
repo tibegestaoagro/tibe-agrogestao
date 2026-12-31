@@ -260,7 +260,7 @@ async function recusaDeEmpresaDaMaquininha(
   if (!a?.bank_account || a.bank_account.company_id === conta.company_id) return null;
   return fail(
     "EMPRESAS_DIFERENTES",
-    `A maquininha ${a.name} recebe em outra empresa. Escolha uma conta da mesma empresa, ou outra maquininha.`,
+    `A maquininha ${a.name} recebe em outra empresa. Escolha uma conta da mesma empresa ou outra maquininha. Para mudar a maquininha de empresa, tire antes a conta dela.`,
     409,
     "acquirer_id",
   );
