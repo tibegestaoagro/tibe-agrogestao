@@ -37,14 +37,21 @@ export default async function VendedoresPage({
   const podeCadastrar = pode(papel, "chave:lancar_compra");
   const res = await listarVendedoresAction(db, user, { q: q || undefined, arquivados: mostrarArquivados });
   const lista = res.ok ? res.data : [];
+  const podeVerComissao = pode(papel, "ve_comissao");
+  // Q672: o recorte vale para a lista inteira, decidido por quem olha.
+  const verComissao = lista.some((v) => v.commission_visible);
   const usuarios = podeCadastrar ? await usuariosParaVendedor(db) : [];
 
   return (
     <div className="space-y-6">
       <CabecalhoDaTela
         titulo="Vendedores"
-        ajuda="Quem vende com a loja e recebe uma comissão sobre o que vendeu. O saldo é o que a loja ainda deve pagar a ele."
-        acoes={podeCadastrar && <VendedorForm modo="novo" usuarios={usuarios} />}
+        ajuda={
+          podeVerComissao
+            ? "Quem vende com a loja e recebe uma comissão sobre o que vendeu. O saldo é o que a loja ainda deve pagar a ele."
+            : "Quem vende com a loja."
+        }
+        acoes={podeCadastrar && <VendedorForm modo="novo" usuarios={usuarios} podeVerComissao={podeVerComissao} />}
       />
 
       <VendedoresFiltro q={q} arquivados={mostrarArquivados} />
@@ -61,8 +68,8 @@ export default async function VendedoresPage({
             <TableRow>
               <TableHead>Nome</TableHead>
               <TableHead>Telefone</TableHead>
-              <TableHead>Comissão</TableHead>
-              <TableHead>Comissão a pagar</TableHead>
+              {verComissao && <TableHead>Comissão</TableHead>}
+              {verComissao && <TableHead>Comissão a pagar</TableHead>}
               <TableHead>Situação</TableHead>
             </TableRow>
           </TableHeader>
@@ -75,8 +82,14 @@ export default async function VendedoresPage({
                   </Link>
                 </TableCell>
                 <TableCell>{v.phone ? formatarTelefone(v.phone) : "-"}</TableCell>
-                <TableCell>{v.commission_pct === null ? "Sem comissão" : percentualBr(v.commission_pct)}</TableCell>
-                <TableCell className={v.balance !== null && v.balance < 0 ? "text-perigo-tinta" : undefined}>{v.balance === null ? "-" : reaisBr(v.balance)}</TableCell>
+                {verComissao && (
+                  <TableCell>{v.commission_pct === null ? "Sem comissão" : percentualBr(v.commission_pct)}</TableCell>
+                )}
+                {verComissao && (
+                  <TableCell className={v.balance !== null && v.balance < 0 ? "text-perigo-tinta" : undefined}>
+                    {v.balance === null ? "-" : reaisBr(v.balance)}
+                  </TableCell>
+                )}
                 <TableCell>{v.archived_at && <Badge variant="gray">Arquivado</Badge>}</TableCell>
               </TableRow>
             ))}

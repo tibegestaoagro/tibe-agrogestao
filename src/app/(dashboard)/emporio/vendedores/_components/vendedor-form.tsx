@@ -40,12 +40,14 @@ export function VendedorForm({
   id,
   inicial,
   usuarios,
+  podeVerComissao,
   trigger,
 }: {
   modo: "novo" | "editar";
   id?: string;
   inicial?: VendedorInicial;
   usuarios: { id: string; name: string }[];
+  podeVerComissao: boolean;
   trigger?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -81,7 +83,7 @@ export function VendedorForm({
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
     if (!valores.name.trim()) novos.name = "Informe o nome do vendedor.";
-    const pct = lerPercentual(valores.commission_pct);
+    const pct = podeVerComissao ? lerPercentual(valores.commission_pct) : null;
     if (pct === undefined) novos.commission_pct = "Digite o percentual com números, por exemplo 2,5.";
     else if (pct !== null && (pct < 0 || pct > 100)) novos.commission_pct = "A comissão deve ficar entre 0 e 100.";
     if (Object.keys(novos).length > 0) {
@@ -96,7 +98,8 @@ export function VendedorForm({
       name: valores.name.trim(),
       phone: valores.phone.trim() || null,
       document: valores.document.trim() || null,
-      commission_pct: pct ?? null,
+      // Q672: sem ver a comissão, a chave não vai (nem nula): o servidor recusa com 403.
+      ...(podeVerComissao ? { commission_pct: pct ?? null } : {}),
       user_id: valores.user_id || null,
       notes: valores.notes.trim() || null,
     };
@@ -155,11 +158,12 @@ export function VendedorForm({
       {texto("name", "Nome", { required: true })}
       {texto("phone", "Telefone", { hint: "Opcional.", inputMode: "numeric", placeholder: "(38) 99999-0000", mascara: mascararTelefone })}
       {texto("document", "CPF/CNPJ", { hint: "Opcional." })}
-      {texto("commission_pct", "Comissão (%)", {
-        hint: "Opcional. Sobre o valor dos itens, já com o desconto e sem o frete. Vazio é sem comissão.",
-        inputMode: "decimal",
-        placeholder: "2,5",
-      })}
+      {podeVerComissao &&
+        texto("commission_pct", "Comissão (%)", {
+          hint: "Opcional. Sobre o valor dos itens, já com o desconto e sem o frete. Vazio é sem comissão.",
+          inputMode: "decimal",
+          placeholder: "2,5",
+        })}
       <Field label="Usuário do sistema" id={err.idDe("user_id")} error={err.erros.user_id} hint="Opcional. Quem entra no sistema e vende já vem marcado como este vendedor.">
         {({ id: fid, ...aria }) => (
           <Select value={valores.user_id || SEM_USUARIO} onValueChange={(v) => mudar("user_id", v === SEM_USUARIO ? "" : v)}>
