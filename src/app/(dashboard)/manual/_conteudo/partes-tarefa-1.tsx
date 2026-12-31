@@ -509,8 +509,8 @@ export function ParteDeNotasRecebidas() {
             fazer: "As notas que já entraram ficam em Notas recebidas. Escolha só os arquivos que ficaram como Não enviada: reenviar os que já entraram gasta o limite de 30 notas a cada 10 minutos.",
           },
           {
-            quando: "“Esta nota já foi recebida”",
-            fazer: <>A nota já está no Tibé. Clique em <strong>Abrir a nota</strong>, que aparece embaixo do campo, e siga dali. Numa nota <strong>Não conferida</strong>, essa recusa quer dizer que o arquivo que você enviou não é o XML original assinado: veja <Link className="underline" href={`${B}/notas-recebidas#trocar-pelo-original`}>Trocar a cópia pelo XML original</Link>.</>,
+            quando: "“Esta nota já foi recebida em …” ou “Esta nota já foi digitada à mão em …”",
+            fazer: <>A nota já está no Tibé. Clique em <strong>Abrir a nota</strong>, que aparece embaixo do campo, e siga dali. Se foi digitada à mão, o XML não a troca: confira os valores com o DANFE (ou com a nota de serviço) antes de lançar. Numa nota <strong>Não conferida</strong>, essa recusa quer dizer que o arquivo que você enviou não é o XML original assinado: veja <Link className="underline" href={`${B}/notas-recebidas#trocar-pelo-original`}>Trocar a cópia pelo XML original</Link>.</>,
           },
           {
             quando: "“Esta nota é para o CNPJ ...” ou “para a empresa ..., que está arquivada”",
@@ -592,7 +592,7 @@ export function ParteDeNotasRecebidas() {
         problemas={[
           {
             quando: "“Esta nota já foi recebida em …” ou “Esta nota já foi digitada à mão em …” embaixo do campo da chave",
-            fazer: "A nota já está no Tibé, importada ou digitada. Não digite de novo: clique em Abrir a nota. Se já existe o XML, use o XML, que traz tudo certinho.",
+            fazer: "Não digite de novo: clique em Abrir a nota. Se a frase diz que a nota já foi recebida, ela já foi importada: siga por ela. Se diz que já foi digitada à mão, o XML não a troca: confira os valores com o DANFE antes de lançar.",
           },
           {
             quando: "“Nota de serviço não se lança aqui. Use Bipar nota, em Notas recebidas.”",
