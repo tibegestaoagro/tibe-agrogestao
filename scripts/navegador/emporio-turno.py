@@ -4,7 +4,13 @@
 # com malote, o relatorio do fechamento (A4 e bobina), a confirmacao do gerente
 # (com diferenca), a loja sem Caixa e o celular.
 #
+# Q680 e D4: um pedido de pagamento pendente pela gaveta vence quando o turno
+# encerra (aviso no painel, Aprovacoes "Vencido", Historico e a conta livre no
+# A pagar). Q678: conta abaixo do teto que passa dele com a multa vira pedido.
+# O teto (R$ 30,00) vem do cenario e o roteiro o desliga no fim.
+#
 # cenario: scripts/_cenario-emporio-turno.ts
+# sessao: owner owner@example.com
 # sessao: caixa turno-caixa@teste.local
 # sessao: gestor1 turno-gestor1@teste.local
 # sessao: vendedor1 turno-vendedor1@teste.local
@@ -83,6 +89,67 @@ def hrefs_do_painel():
     return js("Array.from(document.querySelectorAll('[role=dialog] a')).map(a => [a.innerText.trim(), a.getAttribute('href'), a.getAttribute('target')])") or []
 
 
+APROVACOES = "/emporio/financeiro/aprovacoes"
+PAGAR = "/emporio/financeiro/pagar"
+GERENCIA = "Com a gerência: " + LOJA1
+FRASE_D4 = "Há 1 pedido de pagamento desta gaveta aguardando aprovação. Ao fechar, ele é cancelado e a conta volta ao A pagar."
+AVISO_NO_PAINEL = "Array.from(document.querySelectorAll('[role=dialog] [role=status]')).find(x => x.innerText.includes('aguardando aprovação'))"
+
+
+def texto_do_painel():
+    return (js("(document.querySelector('[role=dialog]') || { innerText: '' }).innerText") or "").replace("\u00a0", " ")
+
+
+def aviso_na_tela():
+    return (js("(() => { const a = " + AVISO_NO_PAINEL + "; return a ? a.innerText : ''; })()") or "").replace("\u00a0", " ")
+
+
+def ids_das_contas():
+    linhas = ((api("GET", "/api/v1/emporio/payables?status=pending") or {}).get("body") or {}).get("data") or []
+    return {c.get("name"): c.get("entry_id") for c in linhas}
+
+
+def pedidos_da_api(status):
+    return ((api("GET", "/api/v1/emporio/finance/payment-requests?status=" + status) or {}).get("body") or {}).get("data") or []
+
+
+def cartao_do_pedido(fornecedor):
+    """O texto e os botoes do cartao de Aprovacoes do pedido daquele fornecedor, ou nulo."""
+    return js("(() => { const li = Array.from(document.querySelectorAll('main li')).find(x => x.innerText.includes('pediu em') && x.innerText.includes(" + repr(fornecedor) + ")); return li ? { texto: li.innerText.replace(/\\u00a0/g, ' '), botoes: Array.from(li.querySelectorAll('button')).map(b => b.innerText.trim()).filter(t => t === 'Aprovar' || t === 'Recusar') } : null; })()")
+
+
+def abrir_pagar(nome):
+    """Na aba Contas do A pagar, marca a conta e abre o painel Pagar contas (repete ate a pagina hidratar)."""
+    ir(PAGAR)
+    esperar(lambda: tem(nome), 30)
+    fim_em = time.time() + 60
+    while time.time() < fim_em:
+        js("(() => { const c = document.querySelector('input[aria-label=\"Marcar " + nome + "\"]'); if (c && !c.checked) c.click(); })()")
+        time.sleep(0.5)
+        if clicar("Pagar selecionadas (1)") and esperar(painel_aberto, 6):
+            time.sleep(1.5)
+            return True
+        time.sleep(2)
+    return False
+
+
+def escolher_gerencia():
+    gatilho = _gatilho_do_campo("De onde sai o dinheiro")
+    if _abrir_select(gatilho) != "ABERTO":
+        return False
+    xy = _centro("Array.from(document.querySelectorAll('[role=option]')).find(o => o.innerText.trim().startsWith(" + repr(GERENCIA) + "))")
+    if not xy:
+        return False
+    click_at_xy(xy[0], xy[1])
+    time.sleep(0.8)
+    return True
+
+
+def aviso_passageiro(frase, segundos=15):
+    """O toast some sozinho: olha de 0,1 em 0,1 s."""
+    return bool(_logo(lambda: frase in (js("document.body.innerText") or "").replace("\u00a0", " "), segundos))
+
+
 # --- 1. O Caixa entra --------------------------------------------------------
 entrar("caixa")
 ir("/emporio")
@@ -134,11 +201,39 @@ confere("preenche o valor contado da conferência", preenchido("Valor contado (R
 enviar_painel()
 confere("a conferência fecha o painel", esperar(lambda: not painel_aberto(), 60))
 confere("a conferência sem diferença bate", esperar(lambda: "bateu" in cartao_texto(LOJA1), 30), cartao_texto(LOJA1)[-200:])
+
+passo("3b. Um pedido pela gaveta, acima do teto de R$ 30,00 (Q680, D4)")
+entrar("gestor1")
+contas = ids_das_contas()
+lojas = ((api("GET", "/api/v1/emporio/establishments") or {}).get("body") or {}).get("data") or []
+loja1_id = next((l["id"] for l in lojas if l["name"] == LOJA1), "")
+confere("as duas contas do cenario estao no A pagar", bool(contas.get("Turno Conta") and contas.get("Turno Atraso")), contas)
+PAGAR_PELA_GAVETA = {"entry_ids": [contas.get("Turno Conta")], "from": {"establishment_id": loja1_id}}
+resp = api("POST", "/api/v1/emporio/payables/pay", PAGAR_PELA_GAVETA)
+dados = ((resp or {}).get("body") or {}).get("data") or {}
+confere("pagar R$ 40,00 pela gaveta vira pedido de aprovacao", dados.get("waiting_approval") is True, [resp["status"], resp.get("body")])
+resp = api("POST", "/api/v1/emporio/payables/pay", PAGAR_PELA_GAVETA)
+erro = ((resp or {}).get("body") or {}).get("error") or {}
+confere("com o pedido pendente, a conta nao se paga de novo (CONTA_EM_APROVACAO)", erro.get("code") == "CONTA_EM_APROVACAO", [resp["status"], resp.get("body")])
+entrar("caixa")
+ir("/emporio/caixa")
+confere("o pedido nao tira dinheiro da gaveta: R$ 90,00", "90,00" in cartao_texto(LOJA1), cartao_texto(LOJA1)[:200])
+
 abrir_painel(lambda: clicar_no_cartao(LOJA1, "Encerrar"), "encerrar")
+confere("o painel de encerrar avisa o pedido pendente, no singular (D4)", esperar(lambda: aviso_na_tela() == FRASE_D4, 30), aviso_na_tela() or texto_do_painel()[-300:])
+cdp("Emulation.setDeviceMetricsOverride", width=390, height=740, deviceScaleFactor=2, mobile=True)
+time.sleep(1.5)
+MEDIDA = "(() => { const a = " + AVISO_NO_PAINEL + "; const b = document.querySelector('[role=dialog] button[type=submit]'); if (!a || !b) return null; a.scrollIntoView({ block: 'end' }); const r = a.getBoundingClientRect(); const s = b.getBoundingClientRect(); const v = (x, y) => a.contains(document.elementFromPoint(x, y)); return { topo: r.top, base: r.bottom, botao: s.top, esquerda: r.left, direita: r.right, a_mostra: v(r.left + 4, r.top + 4) && v(r.right - 4, r.bottom - 4) }; })()"
+medida = js(MEDIDA)
+confere("celular (390 px): o aviso se ve inteiro, sem o botao fixo por cima", bool(medida) and medida["a_mostra"] and medida["base"] <= medida["botao"] + 1 and medida["esquerda"] >= 0 and medida["direita"] <= 390, medida)
+capture_screenshot(path="D:/ClaudeTemp/claude/s/495041603646/scratchpad/turno-aviso-celular.png")
+cdp("Emulation.clearDeviceMetricsOverride")
+time.sleep(1)
 confere("preenche o valor contado do encerramento", preenchido("Valor contado (R$)", "90"))
 confere("preenche o malote de R$ 60,00", preenchido("Malote (R$)", "60"))
 confere("a tela diz que ficam R$ 30,00 de troco", esperar(lambda: "30,00" in (js("(document.querySelector('[role=dialog]') || { innerText: '' }).innerText.replace(/\\u00a0/g, ' ')") or ""), 10))
 enviar_painel()
+confere("o aviso de sucesso conta o pedido cancelado", aviso_passageiro("1 pedido de pagamento foi cancelado e a conta voltou ao A pagar.", 40), texto_do_painel()[-200:])
 links = esperar(lambda: hrefs_do_painel() if len(hrefs_do_painel()) == 2 else None, 60) or []
 confere("o encerramento mostra os links do relatório A4 e da bobina", [l[0] for l in links] == ["Relatório A4", "Relatório na bobina"] and all(l[2] == "_blank" for l in links), links)
 href_a4 = links[0][1] if links else ""
@@ -216,6 +311,45 @@ confere("a lista fica vazia", esperar(lambda: tem("Nenhuma entrega aguardando"),
 confere("Com a gerência soma R$ 85,00 (30 da sangria e 55 do malote)", esperar(lambda: "Com a gerência: R$ 85,00" in cartao_texto(LOJA1), 30), cartao_texto(LOJA1)[:300])
 ir("/meu-dia")
 confere("o Meu Dia deixa de avisar", esperar(lambda: not tem("aguardando o gerente"), 30), texto_principal(300))
+
+# --- 5b. O pedido vencido ----------------------------------------------------------
+passo("5b. Dono: o pedido está Vencido, o Histórico registra e a conta volta a ser pagável")
+entrar("owner")
+ir(APROVACOES + "?status=decididos")
+cartao = esperar(lambda: cartao_do_pedido("Turno Fornecedor"), 40) or {}
+texto = cartao.get("texto", "")
+confere("em Decididos o pedido tem o selo Vencido", "Vencido" in texto.split("\n"), texto or texto_principal(400))
+confere("a linha do vencido traz o motivo", re.search(r"Vencido em \d{2}/\d{2}/\d{4}, \d{2}:\d{2}\. Motivo: O caixa do pedido foi fechado antes da aprovação\.", texto) is not None, texto)
+confere("sem 'por <nome>', sem Recusado e sem Aprovado", bool(texto) and not re.search(r"(Aprovado|Recusado)", texto), texto)
+confere("sem botoes de aprovar e recusar", bool(cartao) and cartao.get("botoes") == [], cartao.get("botoes"))
+ir("/emporio/historico")
+confere("o Histórico tem a linha 'Pedido de pagamento vencido'", esperar(lambda: tem("Pedido de pagamento vencido"), 40), texto_principal(400))
+confere("abre o painel Pagar contas com a Turno Conta", abrir_pagar("Turno Conta"))
+confere("escolhe o dinheiro com a gerencia da Loja 1", escolher_gerencia())
+enviar_painel()
+confere("a conta, livre do pedido, e paga: o painel fecha", esperar(lambda: not painel_aberto(), 60), texto_do_painel()[-300:])
+ir(PAGAR)
+esperar(lambda: tem("Turno Atraso"), 40)
+confere("a Turno Conta saiu do A pagar", tem("Turno Atraso") and not tem("Marcar Turno Conta") and not js("!!document.querySelector('input[aria-label=\"Marcar Turno Conta\"]')"), texto_principal(600))
+
+# --- 5c. O teto conta a multa -------------------------------------------------------
+passo("5c. Q678: R$ 29,00 vencidos com R$ 5,00 de multa passam do teto de R$ 30,00")
+entrar("gestor1")
+confere("o Gestor abre o painel com a Turno Atraso", abrir_pagar("Turno Atraso"))
+confere("abre o ajuste de juros e multa", esperar(lambda: clicar("Dar desconto ou lançar juros e multa"), 20))
+confere("preenche a multa", esperar(lambda: preenchido("Multa (R$)", "5"), 20))
+time.sleep(1)
+confere("o botão diz Pagar R$ 34,00", esperar(lambda: "Pagar R$ 34,00" in texto_do_painel(), 20), texto_do_painel()[-300:])
+confere("escolhe a gerencia", escolher_gerencia())
+enviar_painel()
+confere("não paga direto: ficou esperando aprovação", aviso_passageiro("Ficou esperando aprovação do Dono ou do Gerente geral."), texto_do_painel()[-300:])
+entrar("owner")
+pendentes = [p for p in pedidos_da_api("pendente") if "Turno Atrasado Ltda" in str(p)]
+confere("o pedido pendente é de R$ 34,00", len(pendentes) == 1 and abs(float(pendentes[0]["total"]) - 34) < 0.005, pendentes)
+for p in pendentes:
+    api("POST", "/api/v1/emporio/finance/payment-requests/" + p["id"] + "/reject", {"reason": "prova viva"})
+resp = api("PATCH", "/api/v1/emporio/settings/approval", {"payment_approval_limit": None})
+confere("o teto volta a ficar desligado", resp["status"] == 200, [resp["status"], resp.get("body")])
 
 # --- 6. Loja sem Caixa -----------------------------------------------------------
 passo("6. Loja sem Caixa: um Vendedor abre e outro Vendedor encerra")

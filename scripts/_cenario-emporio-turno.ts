@@ -20,7 +20,11 @@ import { setTenantFeatureAction } from "@/lib/actions/platform-features";
  *     turno-gestor1@teste.local (Gestor da Loja 1),
  *     turno-vendedor1@teste.local (Vendedor das Lojas 1 e 2) e
  *     turno-vendedor2@teste.local (Vendedor da Loja 2). A Loja 2 NAO tem
- *     Caixa, entao ali qualquer vendedor da loja encerra o turno de outro.
+ *     Caixa, entao ali qualquer vendedor da loja encerra o turno de outro;
+ *   - o teto sem aprovacao em R$ 30,00 (o roteiro o desliga no fim) e duas
+ *     contas a pagar da Loja 1: "Turno Conta" (R$ 40,00, vira pedido pela
+ *     gaveta) e "Turno Atraso" (R$ 29,00, vencida: so passa do teto com a
+ *     multa, Q678). O pedido nasce no roteiro, com o turno ja aberto.
  *
  * Os assentos: o plano "grupo" tem 5. Dono, gestor, dois vendedores e o Caixa
  * ocupam todos; os demais usuarios da conta do seed ficam desativados.
@@ -56,6 +60,10 @@ async function limpar(tenant_id: string) {
     })
   ).map((l) => l.id);
 
+  // O pedido pendente e o teto sao da conta do seed inteira: nao podem sobrar de uma rodada.
+  await prisma.emporioPaymentRequest.deleteMany({ where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { entry_ids: { hasSome: lancamentos } }] } });
+  await prisma.emporioSettings.updateMany({ where: { tenant_id }, data: { payment_approval_limit: null } });
+
   await prisma.cashMovement.deleteMany({
     where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { manager_establishment_id: { in: lojas } }] },
   });
@@ -81,6 +89,8 @@ async function limpar(tenant_id: string) {
   await prisma.fixedExpenseOccurrence.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.establishment.deleteMany({ where: { tenant_id, id: { in: lojas } } });
   await prisma.emporioSeller.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
+  await prisma.emporioSupplier.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
+  await prisma.emporioCostCenter.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
 
   // O Caixa e cadastrado pela Equipe a cada rodada: o email antigo sai do caminho.
   const antigo = await prisma.user.findUnique({ where: { email: EMAILS.caixa } });
@@ -172,6 +182,38 @@ async function main() {
     if (!registro) throw new Error(`A loja ${loja.id} nasceu sem o Caixa 1.`);
     exigir(await caixaActions.saldoInicialCaixaAction(db, dono, { cash_register_id: registro.id, amount: 100 }), "saldo inicial do caixa");
   }
+
+  // As duas contas a pagar da Loja 1 e o teto. As contas nascem antes do teto (ele nao vale para o Dono).
+  const despesas = await import("@/lib/actions/emporio-despesas");
+  const { hojeEmBrasilia } = await import("@/lib/emporio/cartao");
+  const raiz = await prisma.emporioCostCenter.findFirst({ where: { tenant_id, type: "despesa", parent_id: null } });
+  if (!raiz) throw new Error("A conta do seed nao tem centro de custo de despesa.");
+  const centro = await prisma.emporioCostCenter.create({
+    data: { tenant_id, code: 9301, name: `${PREFIXO}Despesa`, parent_id: raiz.id, sort_order: 99, type: "despesa" },
+  });
+  for (const [descricao, fornecedor, valor, dias] of [
+    [`${PREFIXO}Conta`, `${PREFIXO}Fornecedor`, 40, 3],
+    [`${PREFIXO}Atraso`, `${PREFIXO}Atrasado Ltda`, 29, -10],
+  ] as const) {
+    const forn = await prisma.emporioSupplier.create({ data: { tenant_id, kind: "externo", name: fornecedor, person_kind: "pj" } });
+    exigir(
+      await despesas.criarContaAvulsaAction(db, dono, {
+        establishment_id: loja1.id,
+        description: descricao,
+        amount: valor,
+        due_date: new Date(hojeEmBrasilia().getTime() + dias * 86_400_000),
+        status: "pending",
+        cost_center_id: centro.id,
+        emporio_supplier_id: forn.id,
+      } as never),
+      descricao,
+    );
+  }
+  await prisma.emporioSettings.upsert({
+    where: { tenant_id },
+    create: { tenant_id, fiado_due_days: 30, fiado_block_after_days: 365, payment_approval_limit: 30 },
+    update: { payment_approval_limit: 30 },
+  });
 
   console.log("Conta do seed:", tenant_id);
   console.log("Lojas:", loja1.id, loja2.id);

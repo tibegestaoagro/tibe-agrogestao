@@ -21,6 +21,10 @@ import { exigirBancoLocal } from "./_banco-local";
  *
  *   "Conc Lote": quatro entradas sem carimbo (10, 20, 30 e 40 reais) em 10/11, para o carimbo em lote do extrato.
  *
+ *   "Conc Antiga", de uma segunda empresa ("Conc Fechada") com outubro de 2026 FECHADO no financeiro: recebe o OFX
+ *   `mes-fechado.ofx`, com saldo em 15/10, que entra sem gravar o saldo (Q683). Empresa a parte para o fechamento nao
+ *   travar as outras duas contas.
+ *
  * Apaga antes o que rodadas anteriores criaram. Idempotente. `--limpar` so apaga. So banco local:
  * `exigirBancoLocal()` barra o resto. Rode `npm run navegador -- --limpar` e este cenario com `--limpar` ao fim:
  * com mais de uma empresa, outros roteiros mudam de tela.
@@ -49,6 +53,7 @@ async function limpar(tenant_id: string) {
   await prisma.emporioBankStatementImport.deleteMany({ where: { tenant_id, bank_account_id: { in: contas } } });
   await prisma.cashMovement.deleteMany({ where: { tenant_id, bank_account_id: { in: contas } } });
   await prisma.bankAccount.deleteMany({ where: { tenant_id, id: { in: contas } } });
+  await prisma.emporioPeriodClose.deleteMany({ where: { tenant_id, company_id: { in: empresas } } });
   await prisma.emporioCompany.deleteMany({ where: { tenant_id, id: { in: empresas } } });
 }
 
@@ -121,6 +126,11 @@ async function main() {
   });
 
   for (const valor of [10, 20, 30, 40]) await mov(lote, "entrada", valor, "2026-11-10");
+
+  const fechada = (exigir(await emp.criarEmpresaAction(db, dono, { name: `${PREFIXO}Fechada` }), "empresa fechada") as { id: string }).id;
+  exigir(await cx.criarContaAction(db, dono, { name: `${PREFIXO}Antiga`, bank: "Banco Conc", pix_all_establishments: true, company_id: fechada } as never), "conta antiga");
+  const { fecharMesFinanceiroAction } = await import("@/lib/actions/emporio-fechamentos");
+  exigir(await fecharMesFinanceiroAction(db, dono, { company_id: fechada, month: "2026-10" }), "fechar outubro");
 
   console.log("Conta do seed:", tenant_id);
   console.log("Empresa:", company_id, "Banco:", banco, "Lote:", lote);

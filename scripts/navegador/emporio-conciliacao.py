@@ -161,6 +161,7 @@ abrir_conciliacao(BANCO)
 resumo = importar("bradesco-sgml.ofx")
 confere("o painel mostra 8 linhas novas e 0 repetidas", "8 linhas novas" in resumo and "0 repetidas" in resumo, resumo)
 confere("o painel mostra o saldo do banco R$ 3.820,25 em 15/11/2026", "3.820,25" in resumo and "15/11/2026" in resumo, resumo)
+confere("em mes aberto o painel nao avisa saldo nao gravado", "não foi gravado" not in resumo, resumo)
 confere("a API tem 8 linhas abertas", len(linhas_da_api(BANCO)) == 8, len(linhas_da_api(BANCO)))
 
 abrir_conciliacao(BANCO)
@@ -196,6 +197,24 @@ l30 = linha_na_secao("Saldo informado", "30/11/2026")
 confere("o saldo de 30/11 (continuacao): banco R$ 5.140,75, Tibe R$ 2.385,14", "5.140,75" in l30 and "2.385,14" in l30, l30)
 depois_movs = len(extrato_da_api(BANCO).get("lines") or [])
 confere("nada foi criado nem ajustado: ainda 11 movimentos no extrato", depois_movs == antes_movs, depois_movs)
+
+# --- 3b --------------------------------------------------------------------------------
+passo("3b. (Q683, D7) Extrato com saldo em mes fechado: as linhas entram, o saldo nao, e o painel diz por que")
+FRASE_D7 = "O extrato entrou, mas o saldo de 15/10/2026 não foi gravado: o mês está fechado. Para gravá-lo, reabra o mês e informe o saldo."
+ANTIGA = contas().get("Conc Antiga")
+confere("a conta da empresa com outubro fechado existe", bool(ANTIGA), contas())
+abrir_conciliacao(ANTIGA)
+resumo = importar("mes-fechado.ofx")
+confere("o painel mostra 2 linhas novas", "2 linhas novas" in resumo and "mes-fechado.ofx importado." in resumo, resumo)
+confere("o painel mostra a frase inteira do saldo nao gravado (D7)", FRASE_D7 in resumo.replace("\n", " "), resumo)
+confere("o resumo verde nao anuncia 'Saldo do banco em'", "importado." in resumo and "Saldo do banco em" not in resumo, resumo)
+capture_screenshot(path="D:/ClaudeTemp/claude/s/495041603646/scratchpad/conciliacao-mes-fechado.png")
+abrir_conciliacao(ANTIGA)
+confere("os dois lancamentos do arquivo estao na lista", "640,00" in linha_com("PIX RECEBIDO MES FECHADO") and "130,25" in linha_com("TARIFA DO MES FECHADO"), [linha_com("PIX RECEBIDO MES FECHADO"), linha_com("TARIFA DO MES FECHADO")])
+hist = secao("Saldo informado do banco")
+confere("a tabela de saldos nao ganhou linha em 15/10/2026", "Saldo informado do banco" in hist and "15/10/2026" not in hist and "909,75" not in hist, hist)
+imp = secao("Importações")
+confere("a importacao esta na lista, sem o saldo de 909,75", "mes-fechado.ofx" in imp and "909,75" not in imp, imp)
 
 # --- 4 ---------------------------------------------------------------------------------
 passo("4. (R3) Sugestoes: valor diferente nunca sugerido, dois candidatos nao sao Forte, so as fortes entram no lote")
