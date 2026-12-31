@@ -374,8 +374,8 @@ Triados em 31/12/2026. Desenho `specs/2026-12-31-emporio-decisoes-31-12-design.m
   arquivada é recusada antes da troca.
 - **Chave de 50:** "Lançar a nota impressa" e o Bipar da compra continuam recusando a nota de serviço. Só o Bipar das
   Notas recebidas abre o formulário.
-- **QR Code da NFS-e:** a leitura do endereço não foi conferida com uma amostra real. Pedir à cliente. A chave de 50 no
-  campo só de leitura pode aparecer cortada no celular (olho humano).
+- **QR Code da NFS-e:** a leitura do endereço não foi conferida com uma amostra real. Pedir à cliente. A chave de 50
+  aparece inteira no navegador a 360, 390 e 1280 px (medido pelo roteiro); falta o aparelho real.
 - **Formulário da nota de serviço:** fechar e abrir de novo com a mesma chave perde o digitado (`bipar-nota-form.tsx`).
 - **Servidor da NFS-e:** o valor do serviço não tem teto em `montarNfseDigitada` (acima do que a coluna comporta vira
   500; a nota de produto também não tem). A rota `received-invoices/manual-service` não limita o corpo (a da nota
@@ -406,6 +406,32 @@ Triados em 31/12/2026. Desenho `specs/2026-12-31-emporio-decisoes-31-12-design.m
 - **Mês fechado na nota** (lido no código, não visto na tela): a compra a prazo cria entrada de estoque com data em mês
   fechado, e o relatório de estoque ao vivo mudaria (inferência). A recusa econômica sai com o campo `due_date`, que
   `recusaDoCampo` (`emporio-notas.ts`) não traduz: numa nota só de despesa o erro pode cair em campo que a tela não tem.
+
+- **Tela da nota de serviço e da maquininha, miúdos do fecho:**
+  - sem rede, `apiPost` (`src/lib/client-api.ts`) não trata a falha do `fetch`, e o botão fica em "Guardando…" (igual
+    nos outros painéis);
+  - na busca do prestador, busca em andamento e busca com erro são iguais na tela (o servidor decide ao guardar);
+  - no celular, o campo "Empresa que recebeu" corta o CNPJ com reticências;
+  - reativar uma forma de "Todas as lojas" com conta da empresa A, havendo loja da empresa B, não confere as lojas;
+  - a troca pelo XML com a ficha da nota já aberta em outra aba não foi provada;
+  - o Manual não tem figura do formulário da maquininha.
+- **Roteiros, miúdos do fecho:**
+  - em `emporio-formas-de-pagamento.py`: o Escape não é provado; `empresa_da_conta != empresa_b` passa com valor
+    nulo; o dia vem de `date.today()`; algumas conferências passam no vazio se o cartão não for achado;
+  - em `emporio-notas-nfse.py`: a parte da altura da medida da chave nunca foi vista falhar sozinha; o filtro do
+    Histórico, o nome não obrigatório sem rede e três dos quatro links do Manual não foram vistos falhar;
+  - `_cenario-manual-emporio.ts` e `_cenario-manual-gifs.ts` não rodaram com maquininha apontando para conta.
+- **Troca de sessão nos roteiros:** `entrar()` (`scripts/navegador/_lib.py`) troca o cookie sem esperar a página
+  sossegar. Um pedido em voo da sessão anterior regrava o cookie dela, e a leitura seguinte sai com a sessão errada.
+  Aconteceu no `emporio-turno.py` na rodada de 31/12 (403 no log do servidor; consertado só nele). Outros sete
+  lugares trocam a sessão e leem a API em seguida. O conserto geral é no `entrar()` e pede rodada completa.
+- **Cenários que dependem do que sobrou no banco** (achado em 31/12, ao repetir o `emporio-turno` no banco de dev):
+  - rodar só `_cenario-emporio-conciliacao.ts` deixa "Conc Empresa" e "Conc Fechada" ativas, e cenário que cria loja
+    sem dizer a empresa para em "Escolha a empresa.". O do turno passou a dizer a empresa; os outros não foram
+    conferidos (nas pistas cada roteiro parte de um banco novo, e por isso não aparece lá);
+  - quatro contas do turno ficaram sem loja no banco de dev e travavam a limpeza do cenário pelo centro de custo. A
+    limpeza passou a pegar também pelo centro. A origem da sobra não foi identificada.
+- **Olho humano:** aparelho real, tema escuro e o QR Code real da nota de serviço.
 
 Para o usuário decidir:
 
