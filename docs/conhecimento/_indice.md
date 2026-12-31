@@ -124,6 +124,7 @@ grep -rl "^tipo: armadilha" docs/conhecimento/
 | [aria-live com empty:hidden sai da árvore de acessibilidade](aria-live-com-empty-hidden-sai-da-arvore-de-acessibilidade.md) | armadilha | região viva vazia se esconde com `sr-only`, nunca `hidden`; nenhuma conferência vê, só o leitor de tela |
 | [o next dev de teste manda email de verdade quando o .env.local não define o provedor](o-next-dev-de-teste-manda-email-de-verdade-quando-o-env-local-nao-define-o-provedor.md) | armadilha | 12 emails `sent` num roteiro: o Next completa o `.env.local` com o `.env` de produção |
 | [o Redis local só tem os índices de 0 a 15, e o cliente só avisa](o-redis-local-so-tem-os-indices-de-0-a-15-e-o-cliente-so-avisa.md) | armadilha | índice 21 vira o 0 com um aviso, e as rodadas paralelas dividem um índice só |
+| [trocar a sessão do roteiro com pedido em voo faz a leitura sair com a sessão anterior](trocar-a-sessao-do-roteiro-com-pedido-em-voo-faz-a-leitura-sair-com-a-sessao-anterior.md) | armadilha | 403 lido como lista vazia logo depois de `entrar()`; só aparece com a máquina carregada |
 
 ⚠️ **`[[wikilink]]` para nota que não existe reprova o `npm run check`**
 (conferência 13). É o que impede esta pasta de virar um cemitério de links
