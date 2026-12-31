@@ -5,6 +5,7 @@ import { exigirBancoLocal } from "./_banco-local";
 import { soltarDespesaFixa } from "./_cenario-despesa-fixa";
 import { setTenantFeatureAction } from "@/lib/actions/platform-features";
 import { abrirTurnoDeTeste } from "./_emporio-turno";
+import { inicioDoDiaEmSaoPaulo } from "@/lib/dia-calendario";
 
 /**
  * Monta, no banco LOCAL, o cenario da F4a do Meu Empório (Modulo 39) para o
@@ -126,7 +127,8 @@ async function main() {
   }
   exigir(await est.registrarPerdaAction(db, ator, { establishment_id: loja.id, emporio_product_id: racao, quantity: 2, reason: "avaria" } as never), "perda");
 
-  const agora = new Date();
+  // O mês é o de Brasília: em UTC, das 21h às 24h do último dia já é o seguinte.
+  const agora = inicioDoDiaEmSaoPaulo(new Date());
   const inicioDoMes = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), 1));
   exigir(await despesas.criarDespesaFixaAction(db, ator, {
     other_name: "Fornecedor de teste",

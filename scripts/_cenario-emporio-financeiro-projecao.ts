@@ -243,7 +243,8 @@ async function main() {
     );
 
   // A base do rateio por faturamento: o mes anterior, Loja 1 R$ 300,00 e Loja 2 R$ 100,00 (o dia 15 do mes passado).
-  const agora = new Date();
+  // O mês é o de Brasília: em UTC, das 21h às 24h do último dia já é o seguinte.
+  const agora = meioDia(hojeStr);
   const dia15DoMesPassado = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth() - 1, 15, 15, 0, 0));
   const haDias = Math.round((Date.now() - dia15DoMesPassado.getTime()) / DIA);
   // O fiado vencido (R$ 80,00) tambem e vendido no dia 15 do mes anterior: R$ 220,00 aqui fecham os R$ 300,00 da Loja 1.
