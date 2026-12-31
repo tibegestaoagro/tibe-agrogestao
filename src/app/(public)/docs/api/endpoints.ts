@@ -2073,7 +2073,7 @@ export const GROUPS: Group[] = [
         method: "PATCH",
         path: "/api/v1/emporio/bank-accounts/:id",
         auth: "Sessão · emporio:write · Dono, Gerente geral e Financeiro",
-        description: "Edita nome, banco, `document`, `beneficiary` e a disponibilidade para o PIX (`pix_all_establishments`, `establishment_ids`, que substitui o conjunto), ou arquiva (`archived: true`) e desarquiva. Nome repetido: 409 `DUPLICATE_NAME`. Tirar da lista uma loja que usa a conta como conta PIX: 422 `establishment_ids`, citando a loja. `receives_pix: false` tira a conta do PIX (apaga a lista); se ela é a conta PIX de uma loja ativa: 422 `receives_pix`, citando a loja.",
+        description: "Edita nome, banco, `document`, `beneficiary` e a disponibilidade para o PIX (`pix_all_establishments`, `establishment_ids`, que substitui o conjunto), ou arquiva (`archived: true`) e desarquiva. Nome repetido: 409 `DUPLICATE_NAME`. Tirar da lista uma loja que usa a conta como conta PIX: 422 `establishment_ids`, citando a loja. `receives_pix: false` tira a conta do PIX (apaga a lista); se ela é a conta PIX de uma loja ativa: 422 `receives_pix`, citando a loja. Mudar `company_id` de modo que uma maquininha com conta e uma forma não arquivada ligada a ela fiquem em empresas diferentes: 409 `EMPRESAS_DIFERENTES` em `company_id`, nada é gravado (deixe a maquininha sem conta antes).",
         request: `{ "archived": true }`,
         response: `200
 { "data": { "id": "cl...", "archived_at": "2026-10-28T12:00:00.000Z" }, "meta": {} }`,
@@ -2506,7 +2506,7 @@ export const GROUPS: Group[] = [
         method: "POST",
         path: "/api/v1/emporio/payment-methods/:id/unarchive",
         auth: "Sessão · emporio:write · só OWNER, gerente geral e financeiro",
-        description: "Reativa a forma. Sem conta de destino, ela volta desligada.",
+        description: "Reativa a forma. Sem conta de destino, ela volta desligada. Se a maquininha da forma hoje tem conta de recebimento de outra empresa que a conta da forma: 409 `EMPRESAS_DIFERENTES`, sem `field`, e a forma continua arquivada.",
         response: `200
 { "data": { "id": "cl...", "archived_at": null, "enabled": false }, "meta": {} }`,
       },

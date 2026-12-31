@@ -266,6 +266,21 @@ async function recusaDeEmpresaDaMaquininha(
   );
 }
 
+/** Q687: reativar não pode devolver a forma a uma maquininha que recebe em outra empresa. Sem campo: não há o que escolher. */
+async function recusaDeReativar(tx: TenantTransactionClient, forma: Linha) {
+  if (!forma.acquirer_id || !forma.bank_account) return null;
+  const a = await tx.cardAcquirer.findFirst({
+    where: { id: forma.acquirer_id },
+    select: { name: true, bank_account: { select: { company_id: true } } },
+  });
+  if (!a?.bank_account || a.bank_account.company_id === forma.bank_account.company_id) return null;
+  return fail(
+    "EMPRESAS_DIFERENTES",
+    `A maquininha ${a.name} hoje recebe em outra empresa. Para reativar esta forma, deixe a maquininha sem conta, ou crie uma forma nova com uma conta da mesma empresa.`,
+    409,
+  );
+}
+
 /** Aborta a transação com a recusa: o rollback desfaz a maquininha criada ou reativada no caminho. */
 class RecusaDaForma extends Error {
   constructor(public recusa: ActionResult<never>) {
@@ -657,18 +672,26 @@ export async function reativarFormaAction(db: TenantPrismaClient, ator: Ator, id
   if (!atual) return NAO_ACHADA();
   if (!atual.archived_at) return ok(viewDaForma(atual));
   const semConta = !atual.bank_account_id;
-  const nova = await runSerializableTenantTransaction(db, async (tx) => {
-    await tx.emporioPaymentMethod.update({
-      where: { id: atual.id },
-      data: { archived_at: null, ...(semConta ? { enabled: false } : {}), updated_by_user_id: ator.id },
+  try {
+    const nova = await runSerializableTenantTransaction(db, async (tx) => {
+      // Q687: a maquininha pode ter mudado de empresa enquanto a forma estava arquivada.
+      const fora = await recusaDeReativar(tx, atual);
+      if (fora) throw new RecusaDaForma(fora);
+      await tx.emporioPaymentMethod.update({
+        where: { id: atual.id },
+        data: { archived_at: null, ...(semConta ? { enabled: false } : {}), updated_by_user_id: ator.id },
+      });
+      await registrarNoHistorico(tx, ator, {
+        action: "forma.reativar",
+        target_type: "forma_pagamento",
+        target_id: atual.id,
+        summary: `Reativou a forma de pagamento ${atual.name}`,
+      });
+      return viewDaForma((await acharForma(tx as unknown as TenantPrismaClient, atual.id)) as Linha);
     });
-    await registrarNoHistorico(tx, ator, {
-      action: "forma.reativar",
-      target_type: "forma_pagamento",
-      target_id: atual.id,
-      summary: `Reativou a forma de pagamento ${atual.name}`,
-    });
-    return viewDaForma((await acharForma(tx as unknown as TenantPrismaClient, atual.id)) as Linha);
-  });
-  return ok(nova);
+    return ok(nova);
+  } catch (err) {
+    if (err instanceof RecusaDaForma) return err.recusa;
+    throw err;
+  }
 }

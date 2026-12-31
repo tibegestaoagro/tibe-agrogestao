@@ -1801,6 +1801,39 @@ export async function criarContaAction(
   }
 }
 
+/**
+ * Q687: o nome da maquininha que, com a conta `contaId` na empresa nova, ficaria numa empresa e uma
+ * forma não arquivada dela em outra (nulo se nenhuma). Só olha os pares que envolvem essa conta.
+ */
+async function maquininhaSeparada(tx: TenantTransactionClient, contaId: string, empresaNova: string | null): Promise<string | null> {
+  const maquininhas = await tx.cardAcquirer.findMany({
+    where: {
+      archived_at: null,
+      bank_account_id: { not: null },
+      OR: [{ bank_account_id: contaId }, { payment_methods: { some: { archived_at: null, bank_account_id: contaId } } }],
+    },
+    select: {
+      name: true,
+      bank_account_id: true,
+      bank_account: { select: { company_id: true } },
+      payment_methods: {
+        where: { archived_at: null, bank_account_id: { not: null } },
+        select: { bank_account_id: true, bank_account: { select: { company_id: true } } },
+      },
+    },
+    orderBy: { name: "asc" },
+  });
+  const empresaDepois = (conta: string | null, atual: string | undefined) => (conta === contaId ? empresaNova : atual);
+  const separada = maquininhas.find((m) =>
+    m.payment_methods.some(
+      (f) =>
+        (m.bank_account_id === contaId || f.bank_account_id === contaId) &&
+        empresaDepois(m.bank_account_id, m.bank_account?.company_id) !== empresaDepois(f.bank_account_id, f.bank_account?.company_id),
+    ),
+  );
+  return separada?.name ?? null;
+}
+
 export async function editarContaAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -1937,6 +1970,16 @@ export async function editarContaAction(
               empresas.flatMap((companyId) => meses.map((mes) => ({ companyId, data: `${mes}-15`, tipo: "financeiro" as const, field: "company_id" }))),
             );
             if (!fechado.ok) throw new RecusaDeEmpresa(fechado);
+            const separada = await maquininhaSeparada(tx as unknown as TenantTransactionClient, id, troca.data);
+            if (separada) {
+              const recusa = fail(
+                "EMPRESAS_DIFERENTES",
+                `A mudança deixaria a maquininha ${separada} e as formas dela em empresas diferentes. Deixe a maquininha sem conta antes de mudar a empresa desta conta.`,
+                409,
+                "company_id",
+              );
+              if (!recusa.ok) throw new RecusaDeEmpresa(recusa);
+            }
             data.company_id = troca.data;
             const nomes = await tx.emporioCompany.findMany({
               where: { id: { in: [atual.company_id, troca.data].filter((x): x is string => !!x) } },
