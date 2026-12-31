@@ -249,7 +249,13 @@ async function main() {
     const rRepetida = await importar(tk.dono, rem1.xml, { aceitar_sem_assinatura: true });
     check("o mesmo arquivo de novo: 409 NFE_REPETIDA no campo file, com o id da nota", erroDe(rRepetida, 409, "NFE_REPETIDA", "file") && rRepetida.corpo.error.details?.id === n1.id, j(rRepetida.corpo));
     const rAssinadaDaMesma = await importar(tk.dono, assinada(3001, { natOp: "Compra para comercializacao inventada" }).xml);
-    check("a MESMA nota, agora com assinatura: 409 NFE_REPETIDA (a chave é única entre as origens)", erroDe(rAssinadaDaMesma, 409, "NFE_REPETIDA", "file"), j(rAssinadaDaMesma.corpo));
+    check(
+      "a MESMA nota, agora com assinatura: a cópia é trocada pela original, 200 com replaced_original (Q688)",
+      rAssinadaDaMesma.status === 200 && rAssinadaDaMesma.corpo.data?.replaced_original === true && rAssinadaDaMesma.corpo.data.id === n1.id && (await linha(n1.id)).origin === "xml_assinado",
+      j(rAssinadaDaMesma.corpo).slice(0, 300),
+    );
+    // Uma cópia que fica sem assinatura: a lista da seção 10 confere as três origens.
+    check("(prepara) outra nota sem assinatura, que não é trocada", (await importar(tk.dono, remontada(3007).xml, { aceitar_sem_assinatura: true })).status === 201);
     const semProt = await importar(tk.dono, remontada(3002).xml.replace(/<protNFe[\s\S]*<\/protNFe>/, ""), { aceitar_sem_assinatura: true });
     check("sem protNFe, mesmo com o aceite: 422 NFE_SEM_PROTOCOLO, nada gravado", erroDe(semProt, 422, "NFE_SEM_PROTOCOLO", "file") && (await P.emporioReceivedInvoice.count({ where: { tenant_id: t.id, number: 3002 } })) === 0, j(semProt.corpo));
     const outraChave = await importar(tk.dono, remontada(3002).xml.replace("<nNF>3002</nNF>", "<nNF>3003</nNF>"), { aceitar_sem_assinatura: true });

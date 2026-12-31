@@ -35,6 +35,8 @@ const PRESTADOR = cnpjDeTeste("22334470");
 const FRASE_CTE = "No CT-e o destino é sempre Prestação de serviço de transporte.";
 const FRASE_NFSE = "Na NFS-e o destino é sempre Prestação de serviço.";
 const FRASE_BIPAR = "Esta é a chave de uma nota de serviço (NFS-e). Importe o XML dela em Importar XML.";
+/** Q689 (D8): a frase de "Lançar nota impressa"; o Bipar da compra fica como estava (D12). */
+const FRASE_IMPRESSA = "Nota de serviço não se lança aqui. Use Bipar nota, em Notas recebidas.";
 const tenantIds: string[] = [];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -269,13 +271,19 @@ async function main() {
       r.ok === false && r.status === 422 && r.code === "CHAVE_DE_NFSE" && r.field === campo && r.message === FRASE_BIPAR;
     const ehRuim = (r: Dado, campo: string) => r.ok === false && r.status === 422 && r.code === "CHAVE_INVALIDA" && r.field === campo;
     const dig = lerChaveDigitada(colada);
-    check("Nota digitada: CHAVE_DE_NFSE em access_key", ehNfse(dig, "access_key"), j(dig));
+    check(
+      "Nota digitada: CHAVE_DE_NFSE em access_key, apontando o Bipar nota",
+      dig.ok === false && dig.status === 422 && dig.code === "CHAVE_DE_NFSE" && dig.field === "access_key" && dig.message === FRASE_IMPRESSA,
+      j(dig),
+    );
     const digRuim = lerChaveDigitada(ruim);
     check("Nota digitada com dígito errado: chave inválida", ehRuim(digRuim, "access_key"), j(digRuim));
     const bipNota = await notas.buscarNotaPelaChaveAction(db, ator, colada);
-    check("Bipar nota: CHAVE_DE_NFSE em chave", ehNfse(bipNota, "chave"), j(bipNota));
+    check("Bipar nota com a chave de uma nota que existe: acha a NFS-e (Q689)", bipNota.ok === true && (bipNota as Dado).data?.id === idNfse, j(bipNota));
+    const bipNova = (await notas.buscarNotaPelaChaveAction(db, ator, chaveDeNfse(PRESTADOR, 999))) as Dado;
+    check("Bipar nota com chave nova: 404 NOTA_NAO_ENCONTRADA", bipNova.ok === false && bipNova.status === 404 && bipNova.code === "NOTA_NAO_ENCONTRADA", j(bipNova));
     const bipCompra = await notas.buscarCompraPelaChaveAction(db, ator, colada);
-    check("Bipar compra: CHAVE_DE_NFSE em chave", ehNfse(bipCompra, "chave"), j(bipCompra));
+    check("(controle) Bipar compra: CHAVE_DE_NFSE em chave", ehNfse(bipCompra, "chave"), j(bipCompra));
     const bipNotaRuim = await notas.buscarNotaPelaChaveAction(db, ator, ruim);
     const bipCompraRuim = await notas.buscarCompraPelaChaveAction(db, ator, ruim);
     check("Bipar com dígito errado: chave inválida nas duas", ehRuim(bipNotaRuim, "chave") && ehRuim(bipCompraRuim, "chave"), j([bipNotaRuim, bipCompraRuim]));

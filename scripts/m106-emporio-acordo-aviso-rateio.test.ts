@@ -13,7 +13,8 @@ exigirBancoLocal();
  * (`desfazerAcordoAction`, `recalcularMesDaDespesaFixaAction`) entram por `import()` com o
  * especificador em variável e acesso tolerante: ausência vira `ACTION_AUSENTE`, nunca erro de sintaxe.
  *
- * Seções: 1 desfazer acordo, 2 aviso de pedido por email, 3 recalcular o mês, 4 isolamento.
+ * Seções: 1 desfazer acordo, 2 aviso de pedido por email, 3 recalcular o mês, 4 isolamento,
+ * 5 o detalhe do acordo desfeito (Q686, escrita da spec das decisões de 31/12).
  *
  * O que os briefs calavam e esta suíte ASSUME:
  * - `sendEmail` (src/lib/email-send.ts) grava SEMPRE uma linha em EmailLog, sucesso ou falha. Sem credencial
@@ -589,6 +590,64 @@ async function secao4() {
 }
 
 // ---------------------------------------------------------------------------
+// Seção 5: o detalhe do acordo desfeito (Q686, decisões de 31/12, item C1)
+// ---------------------------------------------------------------------------
+async function secao5() {
+  console.log("\n5. O acordo desfeito guarda as dívidas de origem (Q686)");
+  const { A } = M!;
+  const { prisma } = await import("@/lib/prisma");
+  const desfazer = await acao(ESP_ACORDOS, "desfazerAcordoAction");
+  const porEntrada = (origins: Dado[] | undefined) =>
+    [...(origins ?? [])]
+      .map((o) => ({ entry_id: o.entry_id, sale_id: o.sale_id, sold_at: o.sold_at, amount: n(o.amount) }))
+      .sort((a, b) => String(a.entry_id).localeCompare(String(b.entry_id)));
+  const parcelasDaView = (v: Dado) => (v?.installments ?? []) as Dado[];
+  const tresDesfeitas = (v: Dado) => parcelasDaView(v).length === 3 && parcelasDaView(v).every((p) => p.status === "desfeita");
+
+  const cli = await cliente(A, "Desfaz detalhe");
+  const f1 = await fiado(A, cli, 100, 10);
+  const f2 = await fiado(A, cli, 50, 20);
+  const r = await acordar(A, cli, [f1.entry.id, f2.entry.id], partes(15000, 3, 15));
+  check("(fixture) acordo de duas dívidas (100 e 50) em 3 parcelas: 201", r.status === 201, `${r.status} ${j(r.corpo)}`);
+  const ac = String(r.corpo?.data?.id ?? "");
+
+  const antes = (await listar(A, cli)).find((x) => x.id === ac);
+  const origensAntes = porEntrada(antes?.origins);
+  const esperadas = [
+    { entry_id: f1.entry.id, sale_id: f1.vendaId, amount: 100 },
+    { entry_id: f2.entry.id, sale_id: f2.vendaId, amount: 50 },
+  ].sort((a, b) => String(a.entry_id).localeCompare(String(b.entry_id)));
+  check(
+    "(controle) ativo: duas origens, com entrada, venda, data e valor",
+    origensAntes.length === 2 && origensAntes.every((o, i) => o.entry_id === esperadas[i].entry_id && o.sale_id === esperadas[i].sale_id && !!o.sold_at && perto(o.amount, esperadas[i].amount)),
+    j(antes?.origins),
+  );
+  check("(controle) ativo: três parcelas, nenhuma \"desfeita\"", parcelasDaView(antes).length === 3 && parcelasDaView(antes).every((p) => p.status !== "desfeita"), j(antes?.installments));
+  check("ativo: origins_kept verdadeiro", antes?.origins_kept === true, j(antes?.origins_kept));
+
+  const d = await desfazer(A.db, A.owner, ac, { reason: "Detalhe do desfeito" });
+  check("(fixture) desfazer: ok", d.ok === true, j(d));
+  const depois = (await listar(A, cli)).find((x) => x.id === ac);
+  check("desfeito: duas origens", depois?.origins?.length === 2, j(depois?.origins));
+  check("com entry_id, sale_id, sold_at e amount iguais aos de antes", origensAntes.length === 2 && j(porEntrada(depois?.origins)) === j(origensAntes), j([origensAntes, depois?.origins]));
+  check("desfeito: as três parcelas na view, todas com status \"desfeita\"", tresDesfeitas(depois), j(depois?.installments));
+  const valores = (v: Dado) => j(parcelasDaView(v).map((p) => n(p.amount)).sort());
+  check("(controle) os valores das parcelas são os mesmos de antes", valores(depois) === valores(antes), j([valores(antes), valores(depois)]));
+  check("desfeito: origins_kept verdadeiro", depois?.origins_kept === true, j(depois?.origins_kept));
+  const gravado = ((await (prisma as Dado).emporioCreditAgreement.findUnique({ where: { id: ac } })) as Dado)?.undone_origins;
+  check("no banco: undone_origins com as duas dívidas", Array.isArray(gravado) && j(porEntrada(gravado).map((o) => o.entry_id)) === j(esperadas.map((o) => o.entry_id)), j(gravado));
+
+  // Desfeito antes desta entrega (Review Focus 1): a coluna nula.
+  await (prisma as Dado).$executeRaw`UPDATE "EmporioCreditAgreement" SET "undone_origins" = NULL WHERE "id" = ${ac}`;
+  const lido = await chamar(A.tok.owner, R.agreements, "GET", `emporio/customers/${cli.id}/agreements`, undefined, cli.id);
+  const velho = ((lido.corpo?.data ?? []) as Dado[]).find((x) => x.id === ac);
+  check("(controle) coluna nula: a leitura abre, 200", lido.status === 200 && !!velho, `${lido.status} ${j(lido.corpo).slice(0, 200)}`);
+  check("coluna nula: origins vazia", Array.isArray(velho?.origins) && velho.origins.length === 0, j(velho?.origins));
+  check("coluna nula: origins_kept falso", velho?.origins_kept === false, j(velho?.origins_kept));
+  check("coluna nula: as três parcelas seguem \"desfeita\"", tresDesfeitas(velho), j(velho?.installments));
+}
+
+// ---------------------------------------------------------------------------
 
 async function limpar() {
   if (tenantIds.length === 0) return;
@@ -634,6 +693,7 @@ async function main() {
       await rodar("2", secao2);
       await rodar("3", secao3);
       await rodar("4", secao4);
+      await rodar("5", secao5);
     });
   } finally {
     await limpar();
