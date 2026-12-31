@@ -415,7 +415,9 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 
 - **A linha de apoio do painel "Compra sem nota" manda toda nota para "Lançar nota impressa"**, que exige a chave de 44
   números. Quem tem talão sem chave ou NFS-e abre o painel e volta. O Manual já distingue os dois casos. O texto é o da
-  Q654: mudar pede decisão do usuário, e mexe na `m289`, no roteiro `emporio-compra-sem-nota` e na figura `compra-nova`.
+  Q654, e mexe na `m289`, no roteiro `emporio-compra-sem-nota` e na figura `compra-nova`. **Decidido pelo usuário em
+  31/12/2026:** mudar a frase. Nota com chave de 44 números vai em Bipar nota ou Lançar nota impressa; talão sem chave e
+  nota de serviço sem XML ficam no painel. Falta implementar.
 - **PIN do gestor:** depois de "Tentar de novo" o foco não vai a lugar definido. A releitura que falha ao
   reabrir esconde a lista já guardada. No rótulo, `gestores === null && !falhaDeLeitura` é condição morta, e a `m289` exige o literal.
 - **`FormSheet`: na recusa, o `scrollIntoView` rola o painel inteiro uns 18 px e corta o título** (visto em 1300x900, na
@@ -535,7 +537,8 @@ Continua aberto:
 - **A gerência só paga pelo A pagar.** Compra, nota lançada à vista, custo de máquina e lote continuam só com gaveta e
   conta, por decisão do usuário (24/12). Para fechar: pedido da Agromax.
 - **NFS-e só entra pelo XML.** O Bipar reconhece a chave de 50 e recusa com `CHAVE_DE_NFSE`; a Nota digitada também.
-  Para fechar: decidir o que ler do QR Code, que traz só a chave.
+  **Decidido pelo usuário em 31/12/2026:** bipar a NFS-e abre um formulário com a chave preenchida, e a pessoa digita
+  fornecedor e valores. Pede desenho: a NFS-e digitada não existe.
 - **Imagens do Manual:** as que mostravam o menu antigo foram refeitas em 24/12 (novo produto, nova compra, apresentações).
   Sobra: no banco do desktop a lista de fornecedores e a de produtos trazem nomes de teste, e a figura
   `fornecedores-lista` perde a marca 4. Para fechar: um cenário de demonstração limpo antes de refazer.
@@ -672,7 +675,9 @@ titular inteiro; corrigida), onda única de correção revisada limpa.
 - **Troca pela original:** nota aceita como não oficial, mesmo descartada,
   bloqueia o XML original da mesma chave (`NFE_REPETIDA`, situação
   Descartada). Não há caminho de trocar a cópia do FSist pela original; o
-  conteúdo é o mesmo, só muda a assinatura. Decisão de produto pendente.
+  conteúdo é o mesmo, só muda a assinatura. **Decidido pelo usuário em
+  31/12/2026:** criar a troca. Importar o XML original troca o arquivo, tira o
+  selo "Não conferida" e registra no Histórico, sem mexer no lançamento. Pede desenho.
 - **Ordem das recusas:** a cópia do FSist repetida, sem o aceite, devolve a
   recusa da cadeia antes da de nota repetida; com o aceite, vale a repetida.
 - **Regra da Sefaz:** reconhece pelo CN do titular ("SECRETARIA" e
@@ -1696,24 +1701,6 @@ lê as linhas do tenant (pelo índice `tenant_id`) e filtra uma a uma. Em 08/10
 o maior tenant tinha poucos contatos. Fechar: extensão `pg_trgm` e índice GIN
 `gin_trgm_ops` em `name_busca`, quando um tenant passar de dezenas de milhares
 de contatos. Termo com menos de 3 letras não usa o índice de qualquer jeito.
-
-### 5.11 Pelo `execute-action`, negócio com dois itens vira duas conversas
-
-Achado na validação viva da E5 (08/10, 01h55 UTC, telefone do `npm run wa`,
-que não está no canário). "comprei uns bezerro e umas novilha do Ze Teste por
-50 mil" chegou do classificador do n8n como DUAS chamadas de
-`registrar_negocio_gado`, um item cada, sem quantidade: o produtor leu "Quantos
-animais?" duas vezes, e a resposta seguinte ("13 a 24 meses") foi classificada
-como `registrar_movimentacao_rebanho`, longe do negócio. Não gravou nada (a
-conversa terminou em "não"), mas a correção da 5.0b só vale quando os itens
-chegam juntos, o que a rota de turno faz.
-
-Não é do Tibé: o classificador do n8n está congelado por decisão do usuário, e
-a Fase 7 troca o `execute-action` pela rota de turno. Custo de fechar aqui:
-nenhum, se a Fase 7 fechar; senão, ensinar o nó do n8n a mandar os itens numa
-chamada só. Ainda falta ver a 5.0b ao vivo pela rota de turno: a cópia
-`--homologacao` está desligada no n8n (404), e ligá-la, ou pôr o telefone de
-teste no canário, é escrita no n8n de produção.
 
 ### 5.10 O buffer de mensagens picadas não é idempotente por mensagem
 
