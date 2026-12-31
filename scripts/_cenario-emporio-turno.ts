@@ -61,7 +61,8 @@ async function limpar(tenant_id: string) {
   const vendas = (await prisma.emporioSale.findMany({ where: { tenant_id, establishment_id: { in: lojas } }, select: { id: true } })).map((v) => v.id);
   const lancamentos = (
     await prisma.financialEntry.findMany({
-      where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { related_id: { in: vendas } }] },
+      // A conta que perdeu a loja (SetNull) ainda segura o centro de custo: entra pelo centro.
+      where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { related_id: { in: vendas } }, { emporio_cost_center: { name: { startsWith: PREFIXO } } }] },
       select: { id: true },
     })
   ).map((l) => l.id);
@@ -164,8 +165,10 @@ async function main() {
   const categoria = await prisma.productCategory.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { name: "asc" } });
   if (!categoria) throw new Error("A conta do seed nao tem categoria de produto: abra o Estoque uma vez.");
 
-  const loja1 = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 1` }), "loja 1") as { id: string };
-  const loja2 = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 2` }), "loja 2") as { id: string };
+  // A empresa vai dita: com outra empresa de cenario ativa na conta, a action recusa a loja sem empresa.
+  const empresaPadrao = (await prisma.emporioCompany.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { created_at: "asc" }, select: { id: true } }))?.id ?? null;
+  const loja1 = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 1`, company_id: empresaPadrao } as never), "loja 1") as { id: string };
+  const loja2 = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 2`, company_id: empresaPadrao } as never), "loja 2") as { id: string };
   await prisma.userEstablishment.createMany({
     data: [
       { tenant_id, user_id: gestor1.id, establishment_id: loja1.id },

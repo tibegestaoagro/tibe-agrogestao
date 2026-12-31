@@ -126,6 +126,18 @@ def pedidos_da_api(status):
     return ((api("GET", "/api/v1/emporio/finance/payment-requests?status=" + status) or {}).get("body") or {}).get("data") or []
 
 
+def pedidos_como(nome, status):
+    """Troca a sessao e le os pedidos. Um pedido em voo da sessao anterior pode
+    regravar o cookie dela, e a leitura sai recusada (403): repete a troca ate ler."""
+    for _ in range(4):
+        entrar(nome)
+        r = api("GET", "/api/v1/emporio/finance/payment-requests?status=" + status) or {}
+        if r.get("status") == 200:
+            return (r.get("body") or {}).get("data") or []
+        time.sleep(1)
+    return []
+
+
 def cartao_do_pedido(fornecedor):
     """O texto e os botoes do cartao de Aprovacoes do pedido daquele fornecedor, ou nulo."""
     return js("(() => { const li = Array.from(document.querySelectorAll('main li')).find(x => x.innerText.includes('pediu em') && x.innerText.includes(" + repr(fornecedor) + ")); return li ? { texto: li.innerText.replace(/\\u00a0/g, ' '), botoes: Array.from(li.querySelectorAll('button')).map(b => b.innerText.trim()).filter(t => t === 'Aprovar' || t === 'Recusar') } : null; })()")
@@ -361,8 +373,7 @@ confere("o botão diz Pagar R$ 34,00", esperar(lambda: "Pagar R$ 34,00" in texto
 confere("escolhe a gerencia", escolher_gerencia())
 enviar_painel()
 confere("não paga direto: ficou esperando aprovação", aviso_passageiro("Ficou esperando aprovação do Dono ou do Gerente geral."), texto_do_painel()[-300:])
-entrar("owner")
-pendentes = [p for p in pedidos_da_api("pendente") if "Turno Atrasado Ltda" in str(p)]
+pendentes = [p for p in pedidos_como("owner", "pendente") if "Turno Atrasado Ltda" in str(p)]
 confere("o pedido pendente é de R$ 34,00", len(pendentes) == 1 and abs(float(pendentes[0]["total"]) - 34) < 0.005, pendentes)
 for p in pendentes:
     api("POST", "/api/v1/emporio/finance/payment-requests/" + p["id"] + "/reject", {"reason": "prova viva"})
