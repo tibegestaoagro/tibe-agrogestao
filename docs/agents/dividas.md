@@ -371,6 +371,34 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.83 Empório, dívidas onda 1 (Q661 a Q668): o que ficou para depois
+
+- **Decisão do usuário:** (1) no estorno pela ficha do cliente, a linha diz "Recebimento de R$ 45,00" e o campo travado
+  mostra 50,00 (dinheiro mais desconto): dizer os dois valores ou só o total; (2) na lista de Orçamentos, depois de buscar,
+  o foco sai da caixa de busca (efeito do `key={q}` do C13); (3) cheque com CPF inválido: a frase aparece duas vezes, no
+  campo e na recusa geral, no balcão e no receber fiado.
+- **Aceite de nota em lote:** com uma nota só o botão diz "Aceitar a nota não oficial" ou "não conferida", mas o título do
+  diálogo segue no plural (`importar-nota-form.tsx`, `notas-textos.ts`) e o Manual cita só "Aceitar as N". A frase "Aceite
+  parado" é só visual: o leitor de tela ouve "Aceite terminado". O plural "Faltam N arquivos" não tem prova de tela.
+- **Vender:** qualquer recusa em `customer_id` esconde a frase da falta no quadro (a recusa segue no campo Cliente).
+- **Recebimento:** ao trocar de loja, o aviso das contas da loja anterior fica na tela até a nova leitura. A prova de queda
+  de rede cobre as contas de banco, não as de PIX.
+- **Centros de custo e fechamento, em 390 px:** a descrição longa do lançamento (C37) quebra em muitas linhas, e a coluna
+  "Resultado" (C40) empurra "Ações". O roteiro `emporio-centros-de-custo` não confere a trava dos botões do C36, tem
+  esperas fixas nos passos 2b e 3 e um `print` solto.
+- **Folha A4:** nome de loja muito longo espreme o bloco da direita (C18). Um quadrado vermelho aparece no lugar do logo
+  (provável dado do seed, não conferido).
+- **Suíte `m290`:** as conferências de C24, C25, C30 e C31 leem o fonte e ficam verdes com o comportamento desfeito (quem
+  prova é o roteiro). A regra "vale a primeira linha errada" do C24 não tem prova em suíte nem em roteiro. A do C08 só
+  discrimina nos dias 1 a 3, e a `m121` ainda usa `emDias(-3)` sem o piso do dia 01 em três pontos.
+- **Roteiros:** o passo 6b do `emporio-cheques` exige só o 422, não a frase do CPF, e o roteiro passa de 10 minutos. O C13
+  e o C14 leem a caixa depois de `sleep(3)` fixo. O `ir()` de `_lib.py` espera 2,5 s fixos em vez da hidratação: na
+  primeira carga de uma pista fria o `emporio-segmentos` reprovou uma vez sem defeito.
+- **Arrumação:** o ramo `company_id === null` dos destinos da transferência é código morto (`BankAccount.company_id` é
+  obrigatório); laço de `FormData` repetido em `paginacao-da-url.tsx` e `segmento-filtro.tsx`; o comentário do C16 diz
+  "nome único no tenant" (a garantia é da aplicação, sem índice); aspas simples na frase do break-even em `endpoints.ts`.
+- **Olho humano:** celular de verdade, tema escuro, os 390 px do C37 e do C40, e a folha A4.
+
 ### 5.82 Empório, nota impressa em Compras e quatro dívidas (Q653 a Q660): o que ficou para depois
 
 - **A linha de apoio do painel "Compra sem nota" manda toda nota para "Lançar nota impressa"**, que exige a chave de 44
