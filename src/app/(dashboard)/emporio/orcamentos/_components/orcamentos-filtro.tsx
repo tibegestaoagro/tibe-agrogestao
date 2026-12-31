@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,13 @@ export function OrcamentosFiltro({
 }) {
   const router = useRouter();
   const [busca, setBusca] = useState(q);
+  const caixa = useRef<HTMLInputElement>(null);
+  // Q676: sem remontar o filtro, o cursor fica na busca; e ao voltar no navegador a caixa acompanha o `q`.
+  const [anterior, setAnterior] = useState(q);
+  if (q !== anterior) {
+    setAnterior(q);
+    setBusca(q);
+  }
   const atual: Estado = { situacao, q: busca, porPagina, ordem };
 
   function ir(mudanca: Partial<Estado>) {
@@ -53,9 +60,11 @@ export function OrcamentosFiltro({
         onSubmit={(e) => {
           e.preventDefault();
           ir({});
+          caixa.current?.focus();
         }}
       >
         <Input
+          ref={caixa}
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           placeholder="Telefone, CPF, CNPJ, nome ou nº"
