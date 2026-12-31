@@ -617,6 +617,48 @@ async function main() {
     const snapE = closeE.snapshot as Dado;
     check("o retrato grava a ativa e as duas arquivadas com movimento, sem a parada",
       snapE.lojas.length === 3 && [E1.loja, E2.loja, E4.loja].every((id) => snapE.lojas.some((l: Dado) => l.establishment_id === id)), j(snapE.lojas.map((l: Dado) => l.name)));
+
+    // Q684: o retrato do fechamento e a loja arquivada. E2 tem venda (25, uma delas negativa); E4, só a diferença.
+    const gravarRetrato = (snapshot: Dado) => P.emporioPeriodClose.update({ where: { id: closeE.id }, data: { snapshot } });
+    const somada = async () => {
+      const q = await quadroDe("all", { company_id: empE.id });
+      const filtro = { establishment_id: "all", month: m1, company_id: empE.id };
+      const prods = await Res.produtosDoMesAction(db, dono, filtro);
+      const neg = await Res.vendasComMargemNegativaAction(db, dono, filtro);
+      if (!prods.ok || !neg.ok) throw new Error(`listas somadas: ${j([prods, neg])}`);
+      const lojas = (q.stores ?? []) as Dado[];
+      return {
+        loja: (id: string) => lojas.find((l) => l.establishment_id === id),
+        nomes: lojas.map((l) => l.name),
+        vendido: prods.data.top_sales.reduce((s, x) => s + x.sales, 0),
+        temNegativa: neg.data.some((v) => v.sale_id === vNeg.data.id),
+      };
+    };
+    const inteiro = await somada();
+    check("(continua) retrato válido que traz a arquivada: ela no quadro, produtos 125 e a venda negativa na lista",
+      inteiro.loja(E2.loja)?.archived === true && inteiro.vendido === 125 && inteiro.temNegativa, j([inteiro.nomes, inteiro.vendido, inteiro.temNegativa]));
+
+    const { formato: _formato, ...semFormato } = snapE;
+    void _formato;
+    for (const [nome, snapshot] of [["retrato pendente", { retrato_pendente: true }], ["retrato sem formato 1", semFormato]] as const) {
+      await gravarRetrato(snapshot);
+      const s = await somada();
+      check(`${nome}: a arquivada com venda continua no quadro, com archived true e vendas 25 ao vivo`,
+        s.loja(E2.loja)?.archived === true && s.loja(E2.loja)?.sales === 25, j([s.nomes, s.loja(E2.loja) ?? "ausente"]));
+      check(`${nome}: a arquivada só com diferença de entrega continua no quadro, com perdas 2`,
+        s.loja(E4.loja)?.archived === true && s.loja(E4.loja)?.losses === 2, j([s.nomes, s.loja(E4.loja) ?? "ausente"]));
+      check(`${nome}: os produtos somam 125 e a venda negativa da arquivada está na lista`, s.vendido === 125 && s.temNegativa, j([s.vendido, s.temNegativa]));
+      check(`(continua) ${nome}: a ativa no quadro e a arquivada parada não`, s.loja(E1.loja)?.archived === false && !s.loja(E3.loja), j(s.nomes));
+    }
+
+    await gravarRetrato({ ...snapE, lojas: snapE.lojas.filter((l: Dado) => l.establishment_id !== E2.loja) });
+    const fora = await somada();
+    check("retrato válido sem a arquivada: ela fica fora do quadro e a ativa fica", !fora.loja(E2.loja) && !!fora.loja(E1.loja), j(fora.nomes));
+    check("retrato válido sem a arquivada: os produtos da visão somada não contam as vendas dela (100)", fora.vendido === 100, j(fora.vendido));
+    check("retrato válido sem a arquivada: a venda negativa dela não entra na lista", !fora.temNegativa, j(fora.temNegativa));
+    const negTodas = await Res.vendasComMargemNegativaAction(db, dono, { establishment_id: "all", month: m1 });
+    check("retrato válido sem a arquivada: nem na lista de todas as lojas, sem filtro de empresa",
+      negTodas.ok && !negTodas.data.some((v) => v.sale_id === vNeg.data.id), j(negTodas));
     // Retrato gravado antes desta entrega: sem o campo da diferença de entrega.
     for (const l of snapE.lojas) delete l.apuracao.diferencaEntregaCent;
     await P.emporioPeriodClose.update({ where: { id: closeE.id }, data: { snapshot: snapE } });
