@@ -381,8 +381,8 @@ quando cada plano fechar.
 - **Cursor depois do clique:** só a busca de Orçamentos devolve o foco à caixa. Clientes, Fornecedores, Franqueados e
   Vendedores continuam sem devolver (seção 7 da spec).
 - **CPF do cheque:** o campo tem `aria-invalid` sem `aria-describedby` para a frase (já era assim desde a Q664).
-- **Q677 sem prova de tela na troca e em receber títulos:** `trocar-form.tsx` e `receber-titulos-form.tsx` barram o
-  cheque com CPF inválido pela mesma regra, mas o roteiro `emporio-cheques` só cobre o receber fiado e o balcão.
+- **Q677 sem prova de tela na troca:** `trocar-form.tsx` barra o cheque com CPF inválido pela mesma regra, mas nenhum
+  roteiro tem troca com cheque. O balcão e o receber fiado estão no `emporio-cheques`; o receber títulos, no `emporio-onda7`.
 - **Linha do estorno:** a terceira frase (juros e multa junto com desconto) não tem prova de tela; a `m292` confere só
   os literais. As conferências de 390 px guardam o layout da página e não medem a rolagem interna da tabela.
 - **Aviso "não tem taxa para Nx" no Vender:** pelo caminho normal ele não aparece (a action exige a taxa de 1x e o
@@ -393,8 +393,10 @@ quando cada plano fechar.
   `emporio-comissao` e `emporio-custo-empresa` cobrem). No `emporio-cheques`, o passo 6b do receber não prova o foco (o
   passo 5 prova). No `emporio-comissao`, a conferência "não oferece Pagar comissão" não discrimina o recorte.
 - **Cenários:** os usuários `cm-vendedor` e `cm-admin` ficam na conta do seed depois do roteiro, como o `cm-caixa`.
-- **Roteiros lentos:** `emporio-cheques` e `emporio-estorno` levaram de 10 a 20 minutos cada à mão em 31/12, com o
-  servidor em 2,9 GB. Causa não medida.
+- **Roteiros longos:** os 106 `emporio-*` somam 139 minutos por pista (medido em 31/12, duas pistas, 2h26 de relógio).
+  Os maiores: `emporio-cheques` (677 s), `emporio-segmentos` (652 s), `emporio-consulta-pagos` (476 s) e
+  `emporio-ux-onda5` (463 s). É o tamanho dos roteiros, não o ambiente (servidor em 2,7 a 2,9 GB). Uma terceira pista
+  ou roteiros menores encurtam o fecho.
 - **Histórico do git:** o commit `2685cb81` sozinho não passa no `tsc` (a `m283` só conhece as duas ações novas em
   `83f2bab9`). Num `git bisect`, pule esse commit.
 - **Do juiz (9/10, sem Crítico nem Importante):**
