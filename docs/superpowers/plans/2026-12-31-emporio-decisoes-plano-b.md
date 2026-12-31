@@ -329,3 +329,46 @@ Rubrica:
 - [ ] Baixa em `docs/agents/dividas.md`: saem as partes fechadas de 2.63, 2.66 (com o texto corrigido: o código já fazia), 5.36, 5.45, 5.47, 5.50 e 5.62; a 5.84 recebe o limite do recálculo e o que as tarefas relatarem.
 - [ ] Handoff (`docs/agents/current-handoff.md`): estado, commits, o que foi provado e o olho humano que fica.
 - [ ] Relatório ao usuário, com as decisões tomadas durante a execução, e pedido de autorização para o merge e o push na `main`. Sem migração.
+
+---
+
+## Adendo de 31/12, durante a execução: Task 14 (Q693)
+
+O juiz (Task 12) achou que o pedido com juros automáticos, aprovado em outro dia, deixava centavos em aberto. O usuário decidiu em 31/12: quitar com os juros do dia da aprovação (Q693 da spec).
+
+**D12, a regra.**
+
+- **A marca.** Ao criar o pedido, cada item de `pay_input.valores` que QUITA a conta (o principal resolvido na data do pedido é o aberto inteiro) com juros e multa automáticos (`interest` e `fine` não informados) é gravado com a marca de quitação e com o aberto da conta naquele momento. O nome dos campos internos de `pay_input` é de quem implementa. Pedido sem a marca (antigo, parcial, ou com juros ou multa digitados) segue como hoje.
+- **A aprovação.** O item marcado é pago com o dinheiro que a conta pede no dia da aprovação: aberto, mais juros e multa do dia, mais `other_charges`, menos `discount`. A conta fica quitada. Os itens sem a marca pagam o `amount` guardado.
+- **O aberto mudou.** Se o aberto de uma conta marcada é diferente do guardado na marca, a aprovação recusa com `PEDIDO_DESATUALIZADO` (409, `request_id`), como já faz, e nada é gravado.
+- **As origens.** Com uma origem só, ela leva o total do dia. Com várias, a diferença entre o total do dia e o `total` do pedido entra na PRIMEIRA origem; as outras ficam com o valor guardado. O saldo de cada origem é conferido de novo, como hoje.
+- **A leitura.** `PedidoDePagamentoView` ganha `total_today: number | null`: em pedido `pendente` com ao menos um item marcado, o dinheiro que a aprovação pagaria hoje; nulo nos demais. Pode ser igual a `total`.
+- **O que não muda.** `total`, `origens` e o resto de `pay_input` continuam como o pedido gravou. A resposta de `approve` já traz `paid`. Nenhum `code`, `status` ou `field` de recusa muda. Sem migração.
+- **A tela.** Em Aprovações, o pedido pendente com `total_today` diferente de `total` mostra, no cartão: "Hoje este pagamento sai por R$ X: os juros mudaram desde o pedido. Aprovar quita a conta com os juros de hoje." A confirmação "Aprovar e pagar" mostra o mesmo valor de hoje.
+- **O Manual.** No passo das Aprovações, depois de "Aprovar paga exatamente esses valores; se o aberto da conta mudou desde o pedido, a aprovação recusa e nada é gravado.", entra: "O pedido que quita uma conta com juros e multa calculados pelo sistema é pago com os juros do dia da aprovação, para a conta não ficar com resto: a tela mostra o valor de hoje."
+
+### Task 14a: suíte (da regra, antes do código)
+
+**Agente:** `prova-suite` (sonnet). **Arquivos:** `scripts/m172-emporio-juros-e-multa-pagar.test.ts`.
+
+- [ ] Seção nova. Regra de encargos com multa de 4% e juros de 1,225% ao mês; teto de R$ 500,00; conta vencida de R$ 490,00. O dia seguinte é simulado recuando um dia o vencimento da conta, direto no banco, depois de criado o pedido.
+- [ ] (a) Pedido que quita (o corpo leva `valores` com o dinheiro do dia, sem `interest` nem `fine`): envelhecido um dia, `total_today` é o aberto mais a multa mais os juros do novo atraso; aprovar quita a conta (nada em aberto), o dinheiro que sai é `total_today`, e `paid.cash_amount` também.
+- [ ] (b) O mesmo pedido aprovado no mesmo dia paga o `total`, e `total_today` é igual a `total`.
+- [ ] (c) Pedido parcial (dinheiro menor que o de quitar): `total_today` nulo; envelhecido, aprovar paga exatamente o valor guardado.
+- [ ] (d) Pedido com juros e multa digitados: `total_today` nulo; paga os valores guardados.
+- [ ] (e) O aberto mudou depois do pedido: `409 PEDIDO_DESATUALIZADO`, nada gravado.
+- [ ] (f) Duas origens: a diferença do dia entra na primeira; a segunda fica com o valor guardado.
+- [ ] (g) Pedido sem a marca (gravado direto no banco, com `valores` de quitar e sem a marca): comportamento de antes, paga o valor guardado.
+
+### Task 14b: servidor e documentação da API
+
+**Agente:** `servidor-acao` (sonnet). **Arquivos:** `ACT/emporio-despesas.ts` (a marca, na criação do pedido), `ACT/emporio-aprovacoes.ts` (a aprovação), `src/lib/emporio/pedido-pagamento.ts` (tipos e `total_today`), `src/app/(public)/docs/api/endpoints.ts`.
+
+- [ ] Implementar a D12. Rodar `test:m172`, `test:m293`, `test:m142`, `test:m147`, `test:m272`, `test:m137`, `test:docs-api`.
+
+### Task 14c: tela, Manual e os textos do juiz
+
+**Agente:** `tela-pagina` (sonnet). **Depende-de:** 14b. **Arquivos:** `EMP/_components/financeiro-aprovacoes.tsx`, `MAN/partes-tarefa-4.tsx`, `EMP/_components/estatisticas-itens.tsx`, `EMP/_components/estatisticas-visao-geral.tsx`.
+
+- [ ] A tela e o Manual da D12.
+- [ ] Achados do juiz: `estatisticas-itens.tsx` (a frase da despesa variável passa a citar a comissão do vendedor e o crédito de franqueado das vendas antigas, e que o devolvido volta); `partes-tarefa-4.tsx` (a frase da Contribuição, do mesmo jeito, e a nota seguinte sobre os números não serem iguais); `estatisticas-visao-geral.tsx` ("(arquivada)" depois do nome da loja arquivada no cartão).

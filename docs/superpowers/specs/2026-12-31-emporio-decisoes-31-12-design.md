@@ -1,4 +1,4 @@
-# Empório: implementar as decisões de 31/12 antes do uso real (Q669 a Q692)
+# Empório: implementar as decisões de 31/12 antes do uso real (Q669 a Q693)
 
 Desenho escrito em 31/12/2026. Nasce das decisões que o usuário tomou em 31/12 sobre a lista de
 [dividas.md](../../agents/dividas.md) e do pedido que veio junto: "tudo, 04/01 tem que estar o mais próximo do ideal".
@@ -74,6 +74,16 @@ quem desenhou, a conferir na aprovação.
   pagando 1.022,33) fica verde sem alteração. O caso que hoje é recusado (a tela envia `valores` já com o encargo
   automático) passa a virar pedido com `total` igual ao dinheiro enviado, somando com as origens; esse pedido ganha
   prova própria: aprovado no mesmo dia, paga o valor do pedido.
+- **Q693, pedido com juros aprovado em outro dia (confirmada pelo usuário em 31/12, durante a execução do plano B).**
+  O juiz do plano B mediu: o pedido que nasce com juros e multa automáticos, aprovado um dia depois, pagava o valor do
+  pedido, os juros do dia comiam parte dele e sobravam centavos em aberto na conta, sem aviso (conta de R$ 490,00,
+  pedido de R$ 510,00, sobravam R$ 0,19). Decisão: o pedido que nasce para QUITAR uma conta com juros e multa
+  automáticos é quitado pela aprovação com os encargos do dia da aprovação. A conta fica sem resto em aberto, e sai o
+  que a conta pede naquele dia (um pouco mais que o `total` do pedido quando os juros cresceram). É o que a aprovação já
+  faz com o pedido sem `valores` (a `m172` seção 6: total de 1.000, aprovação pagando 1.022,33). Não muda: o pedido de
+  pagamento parcial e o pedido com juros ou multa digitados pagam exatamente os valores guardados; aprovado no mesmo
+  dia, o pedido paga o valor dele; e se o aberto da conta mudou desde o pedido, a aprovação recusa. A tela de
+  Aprovações mostra o valor de hoje antes de confirmar.
 - **Q680, pedido de gaveta.** Estado novo `vencido`. Vence pelo caixa gravado no pedido, inteiro, mesmo com várias
   origens. Quem fecha o caixa é avisado antes de confirmar; quem pediu recebe email; a conta volta ao A pagar.
 - **Q681, margem.** A comissão é rateada por item, pelo valor do item, como `parteDaComissaoPorItem` já faz. Entram
