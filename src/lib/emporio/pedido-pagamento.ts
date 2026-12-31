@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { decToNum, isoOrNull } from "@/lib/serialize";
+import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
 import { dinheiro } from "@/lib/emporio/historico";
 import { notify } from "@/lib/notify";
 import { sendEmail } from "@/lib/email-send";
@@ -72,12 +73,83 @@ export function lerPayInputDoPedido(bruto: unknown): PayInputDoPedidoView | null
   return valores.length > 0 || origens.length > 0 || check_ids.length > 0 ? { valores, origens, check_ids, check_total } : null;
 }
 
+/** Um item de `pay_input.valores` como fica gravado. `quita_aberto_cent` (Q693) marca quem quita: o aberto no pedido. */
+export type ValorGuardado = {
+  entry_id: string;
+  amount: number;
+  discount?: number | null;
+  discount_reason?: string | null;
+  interest?: number | null;
+  fine?: number | null;
+  other_charges?: number | null;
+  charges_waiver_reason?: string | null;
+  quita_aberto_cent?: number;
+};
+
+type ContaDoDia = { id: string; status: string; amount: Prisma.Decimal; payments: { amount: Prisma.Decimal }[] };
+
+const emCent = (n: number) => Math.round(n * 100);
+
+/**
+ * Q693: o que a aprovação paga em `dataBaixa` por um pedido com item marcado (nulo sem marca). Item marcado leva o
+ * aberto mais juros e multa do dia; os outros, o guardado. `mudou`: o aberto de um item marcado já não é o do pedido.
+ */
+export async function pagamentoDoDia(leitor: object, payInput: unknown, entryIds: string[], contas: ContaDoDia[], dataBaixa: string) {
+  const o = (payInput ?? {}) as { valores?: ValorGuardado[] | null; check_total?: number | null };
+  const valores = Array.isArray(o.valores) ? o.valores : [];
+  if (!valores.some((v) => typeof v?.quita_aberto_cent === "number")) return null;
+  // Importado aqui: estático, fecharia o círculo com `emporio-despesas`, que importa este arquivo.
+  const { conferirEncargosDaBaixa } = await import("@/lib/actions/emporio-encargos");
+  const chequeCent = emCent(o.check_total ?? 0);
+  const porId = new Map(contas.map((c) => [c.id, c]));
+  const novos = new Map<string, number>();
+  let totalCent = 0;
+  for (const id of entryIds) {
+    const c = porId.get(id);
+    const abertoCent =
+      c?.status === "pending" ? emCent(decToNum(c.amount) ?? 0) - c.payments.reduce((s, x) => s + emCent(decToNum(x.amount) ?? 0), 0) : 0;
+    const v = valores.find((x) => x.entry_id === id);
+    const marca = v?.quita_aberto_cent;
+    if (marca !== undefined && marca !== abertoCent) return { mudou: { agoraCent: abertoCent, antesCent: marca } };
+    if (v && marca === undefined) {
+      totalCent += emCent(v.amount);
+      continue;
+    }
+    const alvoCent = abertoCent - chequeCent;
+    if (alvoCent <= 0) continue;
+    // Sem teto de dinheiro, o principal é o alvo inteiro; `outros` e desconto entram por fora.
+    const r = await conferirEncargosDaBaixa(leitor as Parameters<typeof conferirEncargosDaBaixa>[0], {
+      entryId: id,
+      dataBaixa,
+      abertoCent: alvoCent,
+      disponivelCent: Number.MAX_SAFE_INTEGER / 4,
+      ajuste: null,
+      informados: { juros: false, multa: false },
+      motivoDispensa: null,
+      gestao: false,
+    });
+    const cent = (r.ok ? r.data.dinheiroCent : alvoCent) + emCent(v?.other_charges ?? 0) - emCent(v?.discount ?? 0);
+    if (v) novos.set(id, cent);
+    totalCent += cent;
+  }
+  return {
+    mudou: null,
+    totalCent,
+    valores: valores.map((v) => {
+      const cent = novos.get(v.entry_id);
+      return cent === undefined ? v : { ...v, amount: cent / 100 };
+    }),
+  };
+}
+
 export type LugarDoPedidoView = { kind: "gaveta" | "gerencia" | "conta"; id: string; name: string };
 
 export type PedidoDePagamentoView = {
   id: string;
   status: "pendente" | "aprovado" | "recusado" | "vencido";
   total: number;
+  /** Q693: o dinheiro que a aprovação pagaria HOJE; só em pedido pendente que quita com juros e multa automáticos. */
+  total_today: number | null;
   created_at: string;
   requested_by: { id: string; name: string };
   /** Q586: `gerencia` quando a primeira origem do pedido é o dinheiro que está com a gerência da loja. */
@@ -173,6 +245,8 @@ export async function viewsDosPedidos(db: TenantPrismaClient, linhas: PedidoRow[
       id: true,
       category: true,
       amount: true,
+      status: true,
+      payments: { select: { amount: true } },
       due_date: true,
       emporio_manual: true,
       emporio_manual_description: true,
@@ -194,6 +268,15 @@ export async function viewsDosPedidos(db: TenantPrismaClient, linhas: PedidoRow[
     (await db.user.findMany({ where: { id: { in: decisorIds } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]),
   );
 
+  // Q693: só os pendentes com item marcado gastam leitura; com o aberto mudado não há valor de hoje (a aprovação recusa).
+  const hoje = diaIsoEmBrasilia(new Date());
+  const deHoje = new Map<string, number>();
+  for (const l of linhas) {
+    if (l.status !== "pendente") continue;
+    const dia = await pagamentoDoDia(db, l.pay_input, l.entry_ids, entradas, hoje);
+    if (dia && !dia.mudou) deHoje.set(l.id, dia.totalCent / 100);
+  }
+
   return linhas.map((l) => {
     const guardado = guardados.get(l.id) ?? null;
     const daLoja = !!l.establishment_id;
@@ -204,6 +287,7 @@ export async function viewsDosPedidos(db: TenantPrismaClient, linhas: PedidoRow[
       id: l.id,
       status: l.status as PedidoDePagamentoView["status"],
       total: decToNum(l.total) ?? 0,
+      total_today: deHoje.get(l.id) ?? null,
       created_at: l.created_at.toISOString(),
       requested_by: { id: l.requested_by.id, name: l.requested_by.name },
       from: {

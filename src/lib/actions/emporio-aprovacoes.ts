@@ -3,6 +3,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import type { TenantPrismaClient } from "@/lib/prisma";
 import { runSerializableTenantTransaction } from "@/lib/financial";
 import { decToNum } from "@/lib/serialize";
+import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
 import { exigir } from "@/lib/emporio/papel";
 import { lerPagina, recortar } from "@/lib/emporio/paginacao";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
@@ -11,6 +12,7 @@ import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { executarPagamentoDeContas, RecusaDespesa, type PagarDespesasInput } from "@/lib/actions/emporio-despesas";
 import {
   INCLUDE_PEDIDO,
+  pagamentoDoDia,
   viewDoPedidoDePagamento,
   viewsDosPedidos,
   type PedidoDePagamentoView,
@@ -148,7 +150,19 @@ export async function aprovarPedidoDePagamentoAction(
       // guardado recusaria (`TOTAL_MISMATCH`) se a regra de juros e multa somasse encargo depois do pedido.
       const unica = guardado?.origens?.length === 1 ? guardado.origens[0].from : null;
       const gerenciaUnica = unica?.manager_establishment_id ? { manager_establishment_id: unica.manager_establishment_id } : null;
-      // `paid_at` fica de fora de propósito: a data do pagamento é a da aprovação.
+      // A data do pagamento é a da aprovação, num instante só: o dia dos encargos e o da baixa são o mesmo.
+      const agora = new Date();
+      // Q693: o item que quitava paga os encargos de hoje, e a diferença para o pedido entra na primeira origem.
+      const dia = await pagamentoDoDia(tx, p.pay_input, p.entry_ids, contas, diaIsoEmBrasilia(agora));
+      if (dia?.mudou) {
+        const msg = `O valor das contas mudou desde o pedido: ${dinheiro(dia.mudou.agoraCent / 100)} agora, ${dinheiro(dia.mudou.antesCent / 100)} no pedido. Recuse este pedido e quem pediu refaz.`;
+        throw new RecusaDespesa(fail("PEDIDO_DESATUALIZADO", msg, 409, "request_id"));
+      }
+      const valores = dia ? dia.valores : guardado?.valores;
+      const origens =
+        dia && guardado?.origens
+          ? guardado.origens.map((o, i) => (i === 0 ? { ...o, amount: (Math.round(o.amount * 100) + dia.totalCent - totalPedidoCent) / 100 } : o))
+          : guardado?.origens;
       let pago: Awaited<ReturnType<typeof executarPagamentoDeContas>>;
       try {
         pago = await executarPagamentoDeContas(
@@ -158,8 +172,9 @@ export async function aprovarPedidoDePagamentoAction(
             entry_ids: p.entry_ids,
             from: gerenciaUnica ?? { establishment_id: p.establishment_id, bank_account_id: p.bank_account_id },
             cash_register_id: p.cash_register_id,
-            ...(guardado?.valores ? { valores: guardado.valores } : {}),
-            ...(guardado?.origens && !gerenciaUnica ? { origens: guardado.origens } : {}),
+            ...(valores ? { valores: valores as PagarDespesasInput["valores"] } : {}),
+            ...(origens && !gerenciaUnica ? { origens } : {}),
+            paid_at: agora,
             ...(guardado?.check_ids ? { check_ids: guardado.check_ids } : {}),
             confirmar_saldo_negativo: opts?.confirmar_saldo_negativo === true,
           },

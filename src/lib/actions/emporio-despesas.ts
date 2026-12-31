@@ -3840,7 +3840,7 @@ async function pagarDespesas(
       const settings = await tx.emporioSettings.findFirst({ select: { payment_approval_limit: true } });
       const limite = settings?.payment_approval_limit;
       if (limite != null && !daConta) {
-        const { contas, totalCent: saiCent, pagarCent, dinheiroCent, chequeCent } = await carregarContasDoPagamento(
+        const { contas, abertoCent, totalCent: saiCent, pagarCent, dinheiroCent, chequeCent } = await carregarContasDoPagamento(
           leitor,
           ator,
           ids,
@@ -3887,6 +3887,13 @@ async function pagarDespesas(
           // Q586: a gerência vai SEMPRE em `pay_input`: a coluna `establishment_id` é só o recorte por loja, e quem
           // lesse só ela pagaria pela gaveta.
           const guardarOrigens = comOrigens || gerenciaId !== null;
+          // Q693: quem quita a conta com juros e multa automáticos leva a marca, com o aberto de agora.
+          const marcaDeQuitacao = (v: NonNullable<PagarDespesasInput["valores"]>[number]) => {
+            const n = contas.findIndex((c) => c.id === v.entry_id);
+            const informados = encargosInformados(v as Record<string, unknown>);
+            const quita = !txExistente && pagarCent[n] > 0 && pagarCent[n] + chequeCent === abertoCent[n];
+            return quita && !informados.juros && !informados.multa ? { quita_aberto_cent: abertoCent[n] } : {};
+          };
           const payInput =
             input.valores !== undefined || guardarOrigens || comCheques
               ? {
@@ -3895,6 +3902,7 @@ async function pagarDespesas(
                   check_total: comCheques ? chequeCent / 100 : null,
                   valores: Array.isArray(input.valores)
                     ? input.valores.map((v) => ({
+                        ...marcaDeQuitacao(v),
                         entry_id: v.entry_id,
                         amount: v.amount,
                         discount: v.discount ?? null,
