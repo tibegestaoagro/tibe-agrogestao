@@ -612,7 +612,7 @@ async function comBanco() {
       check("o Dono desativa o Vendedor pela Equipe", (await chamar(EQ, "tirarDoEmporioAction", db, owner, vend1.id)).ok);
       check("o Dono desativa o Gerente geral pela Equipe", (await chamar(EQ, "tirarDoEmporioAction", db, owner, gg.id)).ok);
       const rv1 = await comCookie(cVend, rotaDia, "/api/v1/meu-dia");
-      check("Q190: com o mesmo cookie, o Vendedor desativado é 401 no Meu Dia",rv1.status === 401 && rv1.code === "UNAUTHORIZED", j(rv1));
+      check("Q190: com o mesmo cookie, o Vendedor desativado é 401 no Meu Dia", rv1.status === 401 && rv1.code === "UNAUTHORIZED", j(rv1));
       const rv2 = await comCookie(cVend, rotaAni, "/api/v1/animals");
       check("Q190: e 401 na rota da fazenda (não ganha a fazenda)", rv2.status === 401, j(rv2));
       const rg = await comCookie(cGG, rotaAni, "/api/v1/animals");

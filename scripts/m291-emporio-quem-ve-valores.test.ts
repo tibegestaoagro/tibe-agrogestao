@@ -272,7 +272,7 @@ async function main() {
       check("controle pelo banco: a comissão gravada é 5,00", n(venda?.seller_commission) === 5, String(venda?.seller_commission));
       check("controle pelo banco: três parcelas de cartão com líquido maior que zero", parcelas.length === 3 && parcelas.every((p: Dado) => n(p.net_amount) > 0), parcelas.map((p: Dado) => String(p.net_amount)));
 
-      for (const [nome, u] of [["Vendedor", vend], ["Caixa", caixa], ["Administrativo", adm]] as const) {
+      for (const [nome, u] of [["Vendedor", vend], ["Caixa", caixa], ["Administrativo", adm], ["Fiscal", fiscal]] as const) {
         const g = await ler(u, id);
         escondido(`${nome}, GET sales/:id`, g.status, g.corpo?.data);
         const { r, linha } = await linhaDaLista(u, id);
@@ -307,6 +307,21 @@ async function main() {
       check("controle: o Dono lê a mesma devolução com a comissão maior que zero", n(comDev.corpo?.data?.returns?.[0]?.seller_commission) > 0, comDev.corpo?.data?.returns);
       const doVend = await ler(vend, id);
       check("Q670: na venda lida pelo Vendedor, returns[].seller_commission vem null", doVend.corpo?.data?.returns?.length === 1 && doVend.corpo.data.returns[0].seller_commission === null, doVend.corpo?.data?.returns);
+
+      // Q671: a troca só pede `devolver_trocar`, então quem não é da gerência recebe `devolucao` e `venda`.
+      const doVendTroca = await vender(vend, L1, 2, [dinheiro(200)]);
+      const trocaVend = await chamar(vend, R.exchange, "POST", `emporio/sales/${doVendTroca.id}/exchange`, {
+        operation_key: chave("tr-vend"), cash_register_id: caixaDe[L1], items_devolvidos: [{ sale_item_id: doVendTroca.items[0].id, quantity: 1 }],
+        venda: { customer_id: cliente.id, items: [item(2)], payments: [cartao(100)] },
+      }, doVendTroca.id);
+      const nova = trocaVend.corpo?.data?.venda;
+      const devolvida = trocaVend.corpo?.data?.devolucao;
+      check("controle: o Vendedor troca pagando a diferença no cartão (201)", trocaVend.status === 201 && !!nova?.id && !!devolvida?.id, resumo(trocaVend));
+      const novaNoBanco = await P.emporioSale.findFirst({ where: { tenant_id: t.id, id: String(nova?.id ?? "") } });
+      const novasParcelas = await P.cardReceivable.count({ where: { tenant_id: t.id, sale_id: String(nova?.id ?? "") } });
+      check("controle pelo banco: a venda da troca tem comissão e três parcelas gravadas", n(novaNoBanco?.seller_commission) > 0 && novasParcelas === 3, { c: String(novaNoBanco?.seller_commission), novasParcelas });
+      check("Q670: Vendedor, exchange: a devolução vem com seller_commission null", trocaVend.status === 201 && devolvida?.seller_commission === null, devolvida?.seller_commission);
+      escondido("Vendedor, exchange, a venda nova", trocaVend.status, nova);
 
       // Segunda venda, em L2: o Financeiro alcança, o Gestor de L1 não.
       const V2 = await vender(dono, L2, 2, [cartao(200)]);

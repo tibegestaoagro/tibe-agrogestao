@@ -54,6 +54,8 @@ console.log("M292: Módulo 39 (Empório), decisões de 31/12, plano A: textos e 
 
 secao("1. A4: a prévia do custo médio para o Gerente geral", () => {
   noFonte("A4", `${EMP}/configuracoes/page.tsx`, ['pode(papel, "dinheiro") ? lerEscopoDoCustoAction'], ["veResultados ? lerEscopoDoCustoAction"]);
+  // Ler o custo não basta: a seção própria de quem passa em `dinheiro` e não em `acordo` tem de ser desenhada.
+  noFonte("A4", `${EMP}/configuracoes/page.tsx`, ['{!veResultados && pode(papel, "dinheiro") && (', "<CustoMedioSecao"]);
   noFonte("A4", `${MAN}/partes-tarefa-3.tsx`, ["O Dono, o Gerente geral e o Financeiro veem a prévia"], ["O Dono e o Financeiro veem a prévia"]);
 });
 
