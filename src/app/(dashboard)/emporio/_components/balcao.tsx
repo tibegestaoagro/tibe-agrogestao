@@ -561,6 +561,7 @@ export function Balcao({
 
     err.limparTudo();
     setRecusaDeCredito(false);
+    if (v.barrarChequeComDocumentoInvalido()) return;
     setEnviando(true);
     // Toda venda precisa de turno aberto: confere os caixas na hora de fechar (podem ter mudado desde que a loja foi escolhida).
     const fresco = await apiGet<CaixaRegistradoView[]>(

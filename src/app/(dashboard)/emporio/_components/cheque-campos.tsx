@@ -46,6 +46,11 @@ export function mascararDocumentoDoEmitente(valor: string): string {
     .replace(/(\d{4})(\d)/, "$1-$2");
 }
 
+/** Q677: preenchido e inválido. Vazio continua aceito. */
+export function documentoRecusado(documento: string): boolean {
+  return documento.trim() !== "" && documentoDoEmitente(documento) === null;
+}
+
 /** O `check` da linha de recebimento: só o que foi preenchido (o resto o servidor trata como "A completar"). */
 export function chequeParaApi(c: ChequeDigitado): Record<string, string> {
   const corpo: Record<string, string> = {};
@@ -66,6 +71,7 @@ export function CamposDoCheque({
   aoMudar,
   id,
   aria,
+  forcarAvisoDoDocumento,
 }: {
   /** Distingue os blocos quando há mais de um cheque no mesmo painel. */
   idBase: string;
@@ -75,11 +81,13 @@ export function CamposDoCheque({
   id?: string;
   /** Os atributos de acessibilidade do `<Field>` (`aria-invalid`, `aria-describedby`): vão para o primeiro campo. */
   aria?: Record<string, unknown>;
+  /** Q677: o envio reprovado mostra o aviso do CPF mesmo sem o campo ter perdido o foco. */
+  forcarAvisoDoDocumento?: boolean;
 }) {
   // Q664: o aviso do CPF ou CNPJ aparece ao sair do campo e some ao digitar.
   const [saiuDoDocumento, setSaiuDoDocumento] = useState(false);
   const documentoInvalido =
-    saiuDoDocumento && valor.holder_document.trim() !== "" && documentoDoEmitente(valor.holder_document) === null;
+    (saiuDoDocumento || forcarAvisoDoDocumento === true) && documentoRecusado(valor.holder_document);
   const campo = (
     chave: keyof ChequeDigitado,
     rotulo: string,

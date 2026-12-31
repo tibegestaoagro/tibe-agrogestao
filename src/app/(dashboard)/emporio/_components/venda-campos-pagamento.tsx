@@ -17,9 +17,9 @@ import type { CreditoView } from "@/lib/actions/emporio-credito";
 import { custoAntecipacaoCent, dividirEmParcelas, taxaDoPagamentoCent } from "@/lib/emporio/cartao";
 import { somarDiasUteis } from "@/lib/emporio/dia-util";
 import { formatarDocumento } from "@/lib/contatos/cadastro";
-import { CPF_DO_EMITENTE_INVALIDO, documentoDoEmitente } from "@/lib/emporio/cheque";
+import { CPF_DO_EMITENTE_INVALIDO } from "@/lib/emporio/cheque";
 import { pctBr } from "./formato";
-import { mascararDocumentoDoEmitente } from "./cheque-campos";
+import { documentoRecusado, mascararDocumentoDoEmitente } from "./cheque-campos";
 import { FORMA_ROTULO } from "./venda-rotulos";
 import {
   diaDeHoje,
@@ -52,9 +52,10 @@ function DadosDoCheque({
   );
   // Q664: o aviso do CPF ou CNPJ aparece ao sair do campo e some ao digitar.
   const [saiuDoDocumento, setSaiuDoDocumento] = useState(false);
-  const documentoInvalido =
-    saiuDoDocumento && p.chequeDocumento.trim() !== "" && documentoDoEmitente(p.chequeDocumento) === null;
-  if (!aberto) {
+  // Q677: o envio barrado liga o mesmo aviso e abre o bloco, se estiver fechado.
+  const barrou = v.chequeComDocumentoInvalido === String(p.key);
+  const documentoInvalido = (saiuDoDocumento || barrou) && documentoRecusado(p.chequeDocumento);
+  if (!aberto && !barrou) {
     return (
       <div className="sm:col-span-2">
         <Button type="button" variant="ghost" size="sm" onClick={() => setAberto(true)}>

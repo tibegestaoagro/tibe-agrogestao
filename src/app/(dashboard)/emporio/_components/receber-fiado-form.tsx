@@ -21,7 +21,7 @@ import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { JANELA_DA_BAIXA_DIAS } from "@/lib/emporio/data-da-baixa";
 import { centavosParaCampo, diaDeHoje, type ContaPixDaLoja } from "./venda-estado";
 import { ContaPixSelect } from "./venda-campos";
-import { CamposDoCheque, chequeParaApi, chequeVazio, type ChequeDigitado } from "./cheque-campos";
+import { CamposDoCheque, chequeParaApi, chequeVazio, documentoRecusado, type ChequeDigitado } from "./cheque-campos";
 import { CaixaDaOperacao } from "./caixa-da-operacao";
 import { abertosDaLoja, caixaInicial, type CaixaDaLoja } from "./caixas-da-loja";
 import {
@@ -146,6 +146,8 @@ export function ReceberFiadoForm({
   const [outros, setOutros] = useState("");
   // Mais de um meio: cada linha extra tem o seu meio, o seu valor e a sua conta PIX.
   const [extras, setExtras] = useState<Extra[]>([]);
+  // Q677: o `idBase` do bloco cujo CPF barrou o envio. Digitar no documento desliga.
+  const [chequeReprovado, setChequeReprovado] = useState<string | null>(null);
   // Os dados do cheque quando a primeira linha é cheque.
   const [chequePrincipal, setChequePrincipal] = useState<ChequeDigitado>(chequeVazio());
   // A conta do PIX (Q314): lida da loja escolhida quando a forma é PIX; vem marcada só a padrão ou a única.
@@ -307,6 +309,20 @@ export function ReceberFiadoForm({
     }
 
     err.limparTudo();
+    // Q677: o CPF ou CNPJ inválido aparece só embaixo do campo do cheque, nada em `check` nem em `linhas`.
+    const reprovado =
+      forma === "cheque" && documentoRecusado(chequePrincipal.holder_document)
+        ? `fiado-${contatoId}-cheque`
+        : extras
+            .filter((x) => x.forma === "cheque" && documentoRecusado(x.cheque.holder_document))
+            .map((x) => `fiado-${contatoId}-cheque-${x.id}`)[0];
+    if (reprovado) {
+      setChequeReprovado(reprovado);
+      const alvo = document.getElementById(`${reprovado}-holder_document`);
+      alvo?.focus({ preventScroll: true });
+      alvo?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
     const contaDaApi = forma === "pix" && contaDoPix ? contaDoPix : null;
     const usaLinhas = extras.length > 0 || ajusteAtivo || forma === "cheque" || forma === "transferencia";
     // Com regra e atraso, juros e multa vão só se a pessoa os mexeu (zero incluso: é a dispensa). Campo que ela não
@@ -462,6 +478,7 @@ export function ReceberFiadoForm({
           setContaTransf("");
           setFalhaContas({ pix: false, banco: false });
           setChequePrincipal(chequeVazio());
+          setChequeReprovado(null);
         }
         if (!o) err.limparTudo();
       }}
@@ -639,7 +656,9 @@ export function ReceberFiadoForm({
               id={id}
               aria={aria}
               valor={chequePrincipal}
+              forcarAvisoDoDocumento={chequeReprovado === `fiado-${contatoId}-cheque`}
               aoMudar={(campo, novo) => {
+                if (campo === "holder_document") setChequeReprovado(null);
                 setChequePrincipal((c) => ({ ...c, [campo]: novo }));
                 err.limparCampo("linhas");
                 err.limparCampo("check");
@@ -809,7 +828,9 @@ export function ReceberFiadoForm({
                   <CamposDoCheque
                     idBase={`fiado-${contatoId}-cheque-${x.id}`}
                     valor={x.cheque}
+                    forcarAvisoDoDocumento={chequeReprovado === `fiado-${contatoId}-cheque-${x.id}`}
                     aoMudar={(campo, novo) => {
+                      if (campo === "holder_document") setChequeReprovado(null);
                       setExtras((l) => l.map((y) => (y.id === x.id ? { ...y, cheque: { ...y.cheque, [campo]: novo } } : y)));
                       err.limparCampo("linhas");
                       err.limparCampo("check");

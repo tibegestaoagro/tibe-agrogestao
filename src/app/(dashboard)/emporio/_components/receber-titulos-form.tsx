@@ -17,7 +17,7 @@ import { maximoEmDinheiro, montarLinhasDeRecebimento, principalAbatido } from "@
 import { JANELA_DA_BAIXA_DIAS } from "@/lib/emporio/data-da-baixa";
 import { centavosParaCampo, diaDeHoje, type ContaPixDaLoja } from "./venda-estado";
 import { ContaPixSelect } from "./venda-campos";
-import { CamposDoCheque, chequeParaApi, chequeVazio, type ChequeDigitado } from "./cheque-campos";
+import { CamposDoCheque, chequeParaApi, chequeVazio, documentoRecusado, type ChequeDigitado } from "./cheque-campos";
 import { CaixaDaOperacao } from "./caixa-da-operacao";
 import { abertosDaLoja, caixaInicial, type CaixaDaLoja } from "./caixas-da-loja";
 import {
@@ -108,6 +108,8 @@ export function ReceberTitulosForm({
   const chequePermitido = titulos.length > 0 && titulos.every((t) => t.customer_id !== null && t.customer_id === titulos[0].customer_id);
   const forma: MeioDoRecebimento = formaEscolhida === "cheque" && !chequePermitido ? (soPix ? "pix" : "dinheiro") : formaEscolhida;
   const [cheque, setCheque] = useState<ChequeDigitado>(chequeVazio());
+  // Q677: o CPF do cheque barrou o envio. Digitar no documento desliga.
+  const [chequeReprovado, setChequeReprovado] = useState(false);
   const [contaTransf, setContaTransf] = useState("");
   const [lidasBanco, setLidasBanco] = useState<{ lojaId: string; lista: ContaDaEmpresa[] } | null>(null);
   // C26: por leitura, para o sucesso de uma não apagar a falha da outra.
@@ -266,6 +268,14 @@ export function ReceberTitulosForm({
     }
 
     err.limparTudo();
+    // Q677: o CPF ou CNPJ inválido aparece só embaixo do campo do cheque, nada em `check` nem em `linhas`.
+    if (forma === "cheque" && documentoRecusado(cheque.holder_document)) {
+      setChequeReprovado(true);
+      const alvo = document.getElementById("titulos-receber-cheque-holder_document");
+      alvo?.focus({ preventScroll: true });
+      alvo?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
     setLoading(true);
     const res = await apiPost<Resposta>("/api/v1/emporio/settlements", {
       kind: "receber",
@@ -367,6 +377,7 @@ export function ReceberTitulosForm({
             setMotivoEnc("");
             setCaiuEm("");
             setCheque(chequeVazio());
+            setChequeReprovado(false);
             setContaTransf("");
             setFalhaContas({ pix: false, banco: false });
             setLoja(lojasMarcadas[0] ?? (lojas.length === 1 ? lojas[0].id : ""));
@@ -531,7 +542,9 @@ export function ReceberTitulosForm({
                   id={id}
                   aria={aria}
                   valor={cheque}
+                  forcarAvisoDoDocumento={chequeReprovado}
                   aoMudar={(campo, novo) => {
+                    if (campo === "holder_document") setChequeReprovado(false);
                     setCheque((c) => ({ ...c, [campo]: novo }));
                     err.limparCampo("linhas");
                     err.limparCampo("check");

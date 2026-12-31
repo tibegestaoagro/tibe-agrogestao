@@ -111,6 +111,7 @@ export function TrocarForm({
     }
 
     err.limparTudo();
+    if (v.barrarChequeComDocumentoInvalido()) return;
     const assinatura = JSON.stringify([devolvidos.itens, m.assinatura, motivo.trim()]);
     if (chave.current?.assinatura !== assinatura) chave.current = { assinatura, key: crypto.randomUUID() };
     setLoading(true);

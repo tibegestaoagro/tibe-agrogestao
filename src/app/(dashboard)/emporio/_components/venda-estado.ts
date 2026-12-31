@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { apiGet } from "@/lib/client-api";
-import { mascararDocumentoDoEmitente } from "./cheque-campos";
+import { documentoRecusado, mascararDocumentoDoEmitente } from "./cheque-campos";
 import { datasDasParcelas, hojeEmBrasilia, type RegraDiaUtil } from "@/lib/emporio/cartao";
 import { FORMA_ROTULO } from "./venda-rotulos";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
@@ -827,7 +827,11 @@ export function useVenda({
   /** Há cartão sem forma escolhida ou sem taxa para as parcelas: a venda não fecha. */
   const cartaoIncompleto = formasCarregadas && pagamentos.some((p) => p.kind === "forma" && taxaDe(p) === null);
 
+  // Q677: a `key` do pagamento cujo CPF do cheque barrou o envio. Editar o documento limpa.
+  const [chequeComDocumentoInvalido, setChequeComDocumentoInvalido] = useState<string | null>(null);
+
   function atualizarPagamento(key: number, parte: Partial<LinhaPagamento>) {
+    if (parte.chequeDocumento !== undefined) setChequeComDocumentoInvalido(null);
     setPagamentos((lista) => lista.map((p) => (p.key === key ? { ...p, ...parte } : p)));
   }
 
@@ -846,6 +850,7 @@ export function useVenda({
     setCredito("");
     setDescontoTotal("");
     setAutorizacao(null);
+    setChequeComDocumentoInvalido(null);
   }
 
   function itensDaApi(): CorpoDaVenda["items"] {
@@ -1075,6 +1080,21 @@ export function useVenda({
     };
   }
 
+  /**
+   * Q677: só no envio (grava estado e move o foco). Com CPF ou CNPJ de cheque inválido, avisa no campo e
+   * devolve true, sem escrever em `novos.payments`.
+   */
+  function barrarChequeComDocumentoInvalido(): boolean {
+    const ruim = pagamentos.find((p) => p.kind === "cheque" && documentoRecusado(p.chequeDocumento));
+    if (!ruim) return false;
+    const key = String(ruim.key);
+    setChequeComDocumentoInvalido(key);
+    const alvo = document.getElementById(`cheque-documento-${key}`);
+    alvo?.focus({ preventScroll: true });
+    alvo?.scrollIntoView({ block: "center", behavior: "smooth" });
+    return true;
+  }
+
   return {
     loja,
     setLoja,
@@ -1099,6 +1119,8 @@ export function useVenda({
     opcoesDeContaPix,
     cartaoIncompleto,
     atualizarPagamento,
+    chequeComDocumentoInvalido,
+    barrarChequeComDocumentoInvalido,
     removerPagamento,
     cliente,
     setCliente,
