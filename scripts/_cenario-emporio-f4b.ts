@@ -187,14 +187,15 @@ async function main() {
   await encerrar(l3.id, 0);
   exigir(await cat.arquivarEstabelecimentoAction(db, ator, l3.id, true), "arquivar a loja 3");
 
-  const agora = new Date();
+  // O mês do app é o de Brasília: em UTC, das 21h às 24h do último dia já é o seguinte.
+  const [ano, mes] = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date()).split("-").map(Number);
   exigir(await desp.criarDespesaFixaAction(db, ator, {
     other_name: "Fornecedor de teste",
     name: `${PREFIXO}Aluguel`,
     amount: 2000,
     due_day: 10,
     split_kind: "percentual",
-    starts_on: new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), 1)),
+    starts_on: new Date(Date.UTC(ano, mes - 1, 1)),
     splits: [{ establishment_id: l1.id, value: 50 }, { establishment_id: l2.id, value: 50 }],
   }), "despesa fixa");
 

@@ -271,10 +271,18 @@ def cartao_vencido():
 confere_quando("cartão 'Fiado vencido' (Rel Loja): R$ 65,00 e 2 clientes atrasados", lambda: "R$ 65,00" in cartao_vencido() and "2 clientes atrasados" in cartao_vencido(), detalhe=cartao_vencido)
 ir("/emporio")
 esperar(lambda: tem("com fiado vencido"), 60)
-aviso = js("(() => { const a = Array.from(document.querySelectorAll('main a')).find(x => x.getAttribute('href') === '/emporio/financeiro/receber?ver=vencido'); if (!a) return ''; let n = a; while (n && !n.innerText.includes('fiado vencido')) n = n.parentElement; return n ? n.innerText : ''; })()") or ""
-confere("Início: '2 clientes com fiado vencido', com link para o A receber vencido", "2 clientes com fiado vencido" in aviso, aviso[:300] or texto_do_main(1500))
+itens_do_aviso = js("Array.from(document.querySelectorAll('main li')).filter(li => li.innerText.includes('com fiado vencido')).map(li => ({ texto: li.innerText, links: Array.from(li.querySelectorAll('a')).map(a => a.getAttribute('href')) }))") or []
+aviso = itens_do_aviso[0] if len(itens_do_aviso) == 1 else {"texto": "", "links": []}
+texto_do_aviso = " ".join(aviso["texto"].replace(chr(160), " ").split())
+confere("Início: o item do aviso traz '2 clientes com fiado vencido' e R$ 65,00", "2 clientes com fiado vencido" in texto_do_aviso and "R$ 65,00" in texto_do_aviso, texto_do_aviso or itens_do_aviso or texto_do_main(1500))
+confere("Início: o link desse mesmo item leva ao A receber vencido", aviso["links"] == ["/emporio/financeiro/receber?ver=vencido"], aviso["links"])
 ir("/meu-dia")
 confere("o papel Financeiro não tem a tela Meu Dia: cai no Financeiro (regra anterior a este plano)", js("location.pathname") == "/emporio/financeiro", js("location.pathname"))
+# Sem tela para esse papel, o item dele se confere pela API que a serve.
+resposta = api("GET", "/api/v1/meu-dia")
+secoes = (resposta.get("body") or {}).get("data") or {}
+do_financeiro = [i for secao in secoes.values() for i in secao if i["titulo"] == ITEM_DO_DIA]
+confere("Financeiro, GET /api/v1/meu-dia: o item do devedor sem cadastro, R$ 45,00, para o A receber", resposta["status"] == 200 and len(do_financeiro) == 1 and do_financeiro[0]["valor"] == 45 and do_financeiro[0]["href"] == "/emporio/financeiro/receber", (resposta["status"], do_financeiro or [i["titulo"] for s in secoes.values() for i in s][:12]))
 
 passo("9. O Meu Dia de quem tem o dinheiro (Gerente geral) e o do Vendedor")
 
