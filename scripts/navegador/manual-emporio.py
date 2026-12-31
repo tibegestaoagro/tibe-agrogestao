@@ -1992,10 +1992,10 @@ def estado_nfse_digitada():
     enviar_painel()
     confere("nfse-digitada: o painel da nota de servico abriu", bool(esperar(lambda: js("document.querySelectorAll('[role=dialog]').length === 2"), 40)))
     time.sleep(1.0)
-    for rotulo, valor in (("Nome do prestador", "Oficina São Bento Ltda"), ("Data de emissão", "2026-11-15"), ("Descrição do serviço", "Conserto da balança da loja"), ("Valor do serviço (R$)", "480,00")):
+    for rotulo, valor in (("Nome do prestador", "Oficina Exemplo do Manual Ltda"), ("Data de emissão", "2026-11-15"), ("Descrição do serviço", "Conserto da balança da loja"), ("Valor do serviço (R$)", "480,00")):
         ok = js("(() => { const l = " + campo_de_cima(rotulo) + "; const el = l && document.getElementById(l.htmlFor); if (!el) return false; const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, " + repr(valor) + "); el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()")
         confere("nfse-digitada: preencheu " + rotulo, bool(ok))
-    js("(() => { const i = " + PAINEL_DE_CIMA + ".querySelector('input[readonly]'); if (i) i.setSelectionRange(0, 0); if (document.activeElement) document.activeElement.blur(); })()")
+    js("(() => { const i = " + PAINEL_DE_CIMA + ".querySelector('textarea[readonly]'); if (i) i.setSelectionRange(0, 0); if (document.activeElement) document.activeElement.blur(); })()")
     time.sleep(0.8)
 
 

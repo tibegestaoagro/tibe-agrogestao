@@ -488,7 +488,9 @@ confere("compra e conta a pagar sao as mesmas", depois.get("launch") == lanc, [l
 confere("o estoque e o mesmo", dados("/api/v1/emporio/stock?establishment_id=" + IDS["loja"]) == estoque_antes, "")
 confere("a ficha diz Lancada e sem Nao conferida", tem("Lançada") and not tem("Não conferida"), pagina()[:600])
 ir("/emporio/financeiro/pagar")
-confere("o A pagar mostra uma conta so dessa nota (R$ 102,00)", pagina().count("R$ 102,00") >= 1 and len((nota_api(C).get("launch") or {}).get("entries") or []) == 1, pagina()[:800])
+# A tabela nao mostra o numero da NF: as linhas sao achadas pelo fornecedor, que so tem a conta da NF 6203 (a unica lancada).
+das_contas = [l for l in linhas_da_lista() if "Fornecedor Ficticio NL Ltda" in l]
+confere("o A pagar mostra uma linha so da NF 6203, de R$ 102,00", len(das_contas) == 1 and "R$ 102,00" in das_contas[0] and len((nota_api(C).get("launch") or {}).get("entries") or []) == 1, das_contas)
 
 passo("11d. Nota descartada")
 D = importar_copia("d")
@@ -529,7 +531,7 @@ for letra in ("f", "g"):
 l = L.get("dif-h.xml", {})
 confere("linha h: Recusada, com a frase e Abrir a nota para a copia", l.get("sit") == "recusada" and "Recusada" in l.get("texto", "") and FRASE_DIFERENTE in l.get("texto", "") and l.get("href") == "/emporio/compras/notas/" + ids_lote["h"], l)
 fechar_painel()
-confere("atras, a lista tira o Nao conferida das trocadas (6206, 6207) e mantem na 6208", "Não conferida" not in linha_da_lista("6206") and "Não conferida" not in linha_da_lista("6207") and "Não conferida" in linha_da_lista("6208"), [linha_da_lista("6206"), linha_da_lista("6208")])
+confere("atras, a lista tira o Nao conferida das trocadas (6206, 6207) e mantem na 6208", all(linha_da_lista(n) != "" and "Não conferida" not in linha_da_lista(n) for n in ("6206", "6207")) and "Não conferida" in linha_da_lista("6208"), [linha_da_lista("6206"), linha_da_lista("6208")])
 
 passo("11g. Uma trocada no singular, o Historico e o Manual")
 ir("/emporio/compras/notas")
@@ -541,6 +543,11 @@ confere("o resumo no singular, com a repetida: '1 trocada pela original, 1 ja es
 fechar_painel()
 ir("/emporio/historico")
 confere("o Historico tem a linha 'Trocou a copia da NF 6201 ... pelo XML original'", bool(re.search(r"Trocou a cópia da NF 6201 .* pelo XML original", pagina())), pagina()[:900])
+rotulo = js("(() => { const o = document.querySelector('#hist-action option[value=\\'nota.trocar_xml\\']'); return o ? o.textContent : ''; })()")
+confere("o rotulo da acao e 'Trocou a copia da nota pelo XML original'", rotulo == "Trocou a cópia da nota pelo XML original", rotulo)
+ir("/emporio/historico?action=nota.trocar_xml")
+filtradas = js("Array.from(document.querySelectorAll('main ul > li > p')).map(p => p.innerText)") or []
+confere("filtrando pelo rotulo, so aparecem as trocas, com a da NF 6201", bool(filtradas) and all("pelo XML original" in l for l in filtradas) and any("NF 6201 " in l for l in filtradas), filtradas)
 ir("/manual/emporio/notas-recebidas#trocar-pelo-original")
 time.sleep(1.5)
 achado = js("(() => { const e = document.getElementById('trocar-pelo-original'); return e ? [e.innerText, Math.round(e.getBoundingClientRect().top), innerHeight] : null; })()")

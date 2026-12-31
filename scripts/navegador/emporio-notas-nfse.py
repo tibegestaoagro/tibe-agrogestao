@@ -15,6 +15,7 @@
 # cenario: scripts/_cenario-emporio-nfse.ts
 # sessao: dono ns-dono@teste.local
 import base64
+import datetime
 import json
 import os
 import subprocess
@@ -341,7 +342,7 @@ confere("o quadro diz o prestador (CNPJ da chave), a nota n 7999 e Sao Paulo, 11
 confere("nao manda usar Importar XML como recusa", "Importe o XML" not in t, t[:300])
 confere("a chave vem so de leitura, em grupos", js("(() => { const el = " + _campo_topo("Chave de acesso") + "; return !!el && el.readOnly && el.value.replace(/\\s/g, '') === " + repr(CH) + "; })()"), valor_topo("Chave de acesso"))
 foco = foco_no_topo()
-confere("o foco fica no primeiro campo do painel de cima (a chave de acesso)", foco == "topo|INPUT|Chave de acesso", foco)
+confere("o foco fica no primeiro campo do painel de cima (a chave de acesso)", foco == "topo|TEXTAREA|Chave de acesso", foco)
 confere("o prestador novo pede o nome, com asterisco", obrigatorio_topo("Nome do prestador") is True, painel()[:600])
 
 tecla("Escape", "Escape", 27)
@@ -362,7 +363,9 @@ confere("vazio: nome do prestador com CNPJ", "Informe o nome do prestador: este 
 confere("vazio: data, descricao e valor", "Informe a data de emissão da nota" in erros["Data de emissão"] and "Informe a descrição do serviço." in erros["Descrição do serviço"] and "O valor do serviço precisa ser um valor em reais" in erros["Valor do serviço (R$)"], erros)
 confere("o campo de empresa funciona dentro do painel de cima", escolher_empresa_no_topo() is True, "")
 preencher_topo("Nome do prestador", "Oficina Inventada NS Ltda")
-preencher_o_resto(emissao="2027-01-05")
+# Hoje de Brasilia mais 30 dias: data fixa deixaria de ser futura e a nota seria guardada.
+futura = (datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3))).date() + datetime.timedelta(days=30)).isoformat()
+preencher_o_resto(emissao=futura)
 enviar_topo()
 esperar(lambda: erro_topo("Data de emissão"), 40)
 confere("data futura: a recusa do servidor fica na data", "A data de emissão não pode ser futura." in erro_topo("Data de emissão"), erro_topo("Data de emissão"))
@@ -391,7 +394,14 @@ confere("a ficha avisa que foi digitada a mao (texto de servico)", tem_com_ajuda
 confere("a ficha avisa da prefeitura", tem_com_ajuda(AVISO_PREFEITURA), pagina()[:800])
 confere("a ficha nao fala em DANFE nem em Receita", not tem_com_ajuda("DANFE") and not tem_com_ajuda("Receita"), pagina()[:800])
 p = pagina()
-confere("selo Digitada, desconto R$ 50,00, liquido R$ 450,00 e o vencimento 20/01/2027", "digitada" in p.lower() and "Descontos e retenções: R$ 50,00" in p and "R$ 450,00" in p and "20/01/2027" in p, p[:1800])
+def selo(texto):
+    # Elemento de texto exato, antes do primeiro titulo de secao (o cabecalho da ficha).
+    return js("(() => { const h = document.querySelector('main h2'); const e = Array.from(document.querySelectorAll('main *')).find(x => x.children.length === 0 && x.textContent.trim() === " + repr(texto) + "); return !!e && !!h && e.getBoundingClientRect().top < h.getBoundingClientRect().top; })()")
+
+
+confere("o cabecalho tem o selo Digitada", selo("Digitada"), p[:600])
+confere("a nota de servico digitada esta Pendente", selo("Pendente") and nota(ID_DIG).get("status") == "pendente", [p[:600], nota(ID_DIG).get("status")])
+confere("desconto R$ 50,00, liquido R$ 450,00 e o vencimento 20/01/2027", "Descontos e retenções: R$ 50,00" in p and "R$ 450,00" in p and "20/01/2027" in p, p[:1800])
 ir("/emporio/compras/notas")
 linha = js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.includes('7999')); return tr ? tr.innerText : ''; })()") or ""
 confere("a lista mostra so o numero 7999, sem /0", "7999" in linha and "7999/0" not in linha, linha)
@@ -461,7 +471,7 @@ confere("prestador cadastrado: nao ha campo de nome", obrigatorio_topo("Nome do 
 CH_F = CHAVES["cpf"]
 for jeito, resposta in (("500 do servidor", "Promise.resolve(new Response('{}', { status: 500 }))"), ("sem rede", "Promise.reject(new TypeError('Failed to fetch'))")):
     ir("/emporio/compras/notas")
-    js("(() => { window.__f0 = window.fetch; window.__buscas = 0; window.fetch = (u, o) => { if (String(u).includes('received-invoices/manual/supplier')) { window.__buscas++; return " + resposta + "; } return window.__f0(u, o); }; })()")
+    js("(() => { window.__soltas = []; window.addEventListener('unhandledrejection', e => window.__soltas.push(String(e.reason))); window.__f0 = window.fetch; window.__buscas = 0; window.fetch = (u, o) => { if (String(u).includes('received-invoices/manual/supplier')) { window.__buscas++; return " + resposta + "; } return window.__f0(u, o); }; })()")
     abrir("Bipar", "Chave de acesso")
     preencher("Chave de acesso", CH_F)
     enviar_painel()
@@ -469,8 +479,8 @@ for jeito, resposta in (("500 do servidor", "Promise.resolve(new Response('{}', 
     time.sleep(2.0)
     t = painel()
     confere("busca com falha (" + jeito + "): a busca foi feita e o campo de nome aparece sem asterisco", (js("window.__buscas") or 0) >= 1 and obrigatorio_topo("Nome do prestador") is False, [js("window.__buscas"), obrigatorio_topo("Nome do prestador")])
+    confere("busca com falha (" + jeito + "): a consulta nao fica presa (nenhuma rejeicao sem tratamento)", js("window.__soltas") == [], js("window.__soltas"))
     confere("busca com falha (" + jeito + "): nao afirma que o prestador nao existe", "não está em Fornecedores" not in t and "Prestador já cadastrado" not in t, t[:700])
-    print("   observado (" + jeito + "): frases com 'buscar' ou 'conferir' no painel: " + repr([l for l in t.split("\n") if "buscar" in l.lower() or "conseguiu" in l.lower()]))
     foto("nfse-busca-falha")
     escolher_empresa_no_topo()
     preencher_o_resto()
@@ -497,15 +507,34 @@ largura(390, 844)
 bipar(CHAVES["cpf"])
 confere("no celular o formulario abre", formulario_abriu(), [dialogos(), titulo_do_topo()])
 foto("nfse-celular")
-medida = js("(() => { const el = " + _campo_topo("Chave de acesso") + "; return el ? [el.scrollWidth, el.clientWidth, el.value.length] : null; })()")
-# Defeito aberto (relatado na Task 14): a 390 px a chave fica cortada no campo. So mede, ate o conserto.
-print("   observado: 390 px, chave no campo (largura do texto, largura do campo, caracteres) = " + str(medida))
+def medida_da_chave():
+    return js("(() => { const el = document.getElementById('nfse-digitada-access_key'); return el ? { texto: [el.scrollWidth, el.scrollHeight], campo: [el.clientWidth, el.clientHeight], linhas: el.rows, caracteres: el.value.length } : null; })()")
+
+
+for px, alto in ((360, 800), (390, 844), (1280, 900)):
+    largura(px, alto)
+    time.sleep(1.0)
+    m = medida_da_chave()
+    print("   medida da chave a " + str(px) + " px: " + str(m))
+    confere(str(px) + " px: a chave de 50 aparece inteira no campo so de leitura", bool(m) and m["caracteres"] == 62 and m["texto"][0] <= m["campo"][0] and m["texto"][1] <= m["campo"][1], m)
+    foto("nfse-chave-" + str(px))
+largura(390, 844)
 sobra = js("(() => { const d = " + _ULTIMO + "; if (!d) return 9999; return Math.max(0, ...[d, ...d.querySelectorAll('div,form')].filter(e => getComputedStyle(e).overflowX !== 'visible').map(e => e.scrollWidth - e.clientWidth)); })()")
 confere("390 px: o formulario nao rola de lado", (sobra or 0) <= 1, sobra)
 botao = js("(() => { const d = " + _ULTIMO + "; const b = d && d.querySelector('button[type=submit]'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; })()")
 confere("390 px: o botao Guardar a nota esta visivel sem rolar", bool(botao) and botao[0] >= 0 and botao[1] <= botao[2] + 1, botao)
 cdp("Emulation.clearDeviceMetricsOverride")
 largura(1280)
+
+LEGENDA = "Digitando a nota de serviço pela chave bipada"
+ir("/manual/emporio/notas-recebidas#nfse-sem-xml")
+IMG = "Array.from(document.querySelectorAll('main figure img')).find(i => i.alt.startsWith('Painel Digitar a nota de serviço') && i.getBoundingClientRect().width > 0)"
+esperar(lambda: js("!!(" + IMG + ")"), 30)
+js("(() => { const i = " + IMG + "; if (i) i.scrollIntoView({ block: 'center' }); })()")
+esperar(lambda: js("(() => { const i = " + IMG + "; return !!i && i.complete && i.naturalWidth > 0; })()"), 30)
+fig = js("(() => { const i = " + IMG + "; return i ? { largura: i.naturalWidth, src: i.getAttribute('src'), legenda: i.closest('figure').innerText } : null; })()")
+confere("Manual #nfse-sem-xml: a figura do formulario carrega", bool(fig) and fig["largura"] > 0 and "nfse-digitada" in fig["src"], fig)
+confere("Manual #nfse-sem-xml: a figura tem a legenda", bool(fig) and LEGENDA in fig["legenda"], fig)
 
 for caminho_manual, ancora, titulo in (
     ("notas-recebidas", "trocar-pelo-original", "Trocar a cópia pelo XML original"),
@@ -519,6 +548,20 @@ for caminho_manual, ancora, titulo in (
     time.sleep(1.5)
     achado = js("(() => { const e = document.getElementById(" + repr(ancora) + "); return e ? [e.innerText.split('\\n')[0], Math.round(e.getBoundingClientRect().top), innerHeight] : null; })()")
     confere("Manual #" + ancora + " abre na secao certa", bool(achado) and titulo in achado[0] and -5 <= achado[1] < achado[2] / 2, achado)
+
+
+for pagina_manual, alvo, ancora, titulo in (
+    ("notas-recebidas", "notas-recebidas", "trocar-pelo-original", "Trocar a cópia pelo XML original"),
+    ("notas-recebidas", "notas-recebidas", "nfse-sem-xml", "Nota de serviço sem XML"),
+    ("notas-recebidas", "notas-recebidas", "importar-nfse", "Importar a nota de serviço"),
+    ("configuracoes", "configuracoes", "cartoes", "Cartões: adquirentes e taxas"),
+):
+    ir("/emporio/compras/notas")
+    ir("/manual/emporio/" + pagina_manual)
+    clicou = js("(() => { const a = Array.from(document.querySelectorAll('main a')).find(x => x.getAttribute('href') === " + repr("/manual/emporio/" + alvo + "#" + ancora) + "); if (!a) return false; a.click(); return true; })()")
+    time.sleep(2.0)
+    achado = js("(() => { const e = document.getElementById(" + repr(ancora) + "); return e ? [e.innerText.split('\\n')[0], Math.round(e.getBoundingClientRect().top), innerHeight, location.pathname + location.hash] : null; })()")
+    confere("Manual: clicar no link para #" + ancora + " leva a secao", clicou is True and bool(achado) and titulo in achado[0] and -5 <= achado[1] < achado[2] / 2 and achado[3].endswith("#" + ancora), [clicou, achado])
 
 passo("Fim. Limpa o cenario")
 limpeza = subprocess.run("npx tsx scripts/_cenario-emporio-nfse.ts --limpar", shell=True, capture_output=True, text=True, timeout=180)
