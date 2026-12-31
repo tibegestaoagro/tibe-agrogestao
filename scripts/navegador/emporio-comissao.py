@@ -8,10 +8,14 @@
 #      total a pagar 185,00 e fecha com 185,00 (o credito soma ao total do cliente)
 #   5. Orcamento de cliente com inscricao estadual: o papel mostra "IE"
 #   6. O Caixa fecha venda sem vendedor
+#   7. Q670 e Q672: Caixa e Vendedor leem a venda sem a comissao; o Vendedor nao ve comissao nem saldo na tela
+#      Vendedores; o Administrativo edita o telefone e o percentual fica; o dono continua vendo tudo
 #
 # cenario: scripts/_cenario-emporio-comissao.ts
 # sessao: owner owner@example.com
 # sessao: caixa cm-caixa@teste.local
+# sessao: vendedor cm-vendedor@teste.local
+# sessao: admin cm-admin@teste.local
 
 import re
 
@@ -295,5 +299,81 @@ entrar("owner")
 v3 = api("GET", "/api/v1/emporio/sales/" + VENDA3)["body"]["data"] if VENDA3 else {}
 confere("a API: a venda do Caixa não tem vendedor", VENDA3 != "" and not v3.get("seller_id") and v3.get("seller_commission") in (0, None), [v3.get("seller_id"), v3.get("seller_commission")])
 confere("o saldo da Joana continua 5", saldo_do_vendedor() == 5, saldo_do_vendedor())
+
+
+# --- 7. Quem nao e da gerencia nao le comissao (Q670, Q672) ----------------------------------
+def paragrafo_do_vendedor():
+    return js("(() => { const p = Array.from(document.querySelectorAll('main p')).find(x => x.innerText.startsWith('Vendedor:')); return p ? p.innerText.replace(/\\u00a0/g, ' ') : ''; })()") or ""
+
+
+def colunas():
+    return js("Array.from(document.querySelectorAll('main thead th')).map(t => t.textContent.trim())") or []
+
+
+def abrir_edicao():
+    ok = bool(esperar(lambda: clicar("Editar") and painel_aberto(), 30))
+    time.sleep(1)
+    return ok
+
+
+def rotulos_do_painel():
+    return js("Array.from((document.querySelector('[role=dialog]') || document.createElement('div')).querySelectorAll('label')).map(l => l.innerText.replace('*','').trim())") or []
+
+
+passo("7a. Caixa e Vendedor abrem a venda: o nome do vendedor, sem a comissão")
+for quem in ("caixa", "vendedor"):
+    entrar(quem)
+    ir("/emporio/vendas/" + VENDA1)
+    linha = esperar(paragrafo_do_vendedor, 30) or ""
+    print("   " + quem + ": " + linha)
+    confere(quem + ": a venda diz Vendedor: " + VENDEDOR, linha.startswith("Vendedor: " + VENDEDOR), [caminho(), linha or texto_principal(200)])
+    confere(quem + ": a linha do vendedor não tem 'comissão de' nem R$ 5,00", bool(linha) and "comissão de" not in linha and "R$ 5,00" not in linha, linha)
+    vq = api("GET", "/api/v1/emporio/sales/" + VENDA1)["body"]["data"]
+    confere(quem + ": a API não entrega a comissão", vq.get("seller_name") == VENDEDOR and vq.get("seller_commission") is None and vq.get("seller_commission_pct") is None, [vq.get("seller_commission_pct"), vq.get("seller_commission")])
+
+passo("7b. O Vendedor abre Vendedores: sem comissão, saldo nem extrato")
+ir("/emporio/vendedores")
+confere("vendedor: a tela Vendedores abre com a " + VENDEDOR, bool(esperar(lambda: linha_da_tabela(VENDEDOR), 30)), [caminho(), texto_principal(200)])
+cols = colunas()
+confere("vendedor: a lista não tem as colunas Comissão e Comissão a pagar", "Nome" in cols and not any("comissão" in c.lower() or "saldo" in c.lower() for c in cols), cols)
+confere("vendedor: a linha não mostra 2,5%", "2,5%" not in linha_da_tabela(VENDEDOR), linha_da_tabela(VENDEDOR))
+confere("vendedor: a ajuda é só 'Quem vende com a loja.'", tem_com_ajuda("Quem vende com a loja.") and not tem_com_ajuda("comissão sobre o que vendeu"))
+ir("/emporio/vendedores/" + VID)
+ficha = texto_do_main()
+print("   ficha do vendedor: " + ficha.replace("\n", " | ")[:500])
+confere("vendedor: a ficha abre", VENDEDOR in ficha and "CPF/CNPJ" in ficha, ficha[:300])
+confere("vendedor: a ficha não tem saldo, extrato nem comissão", "Extrato" not in ficha and "Comissão" not in ficha and "R$" not in ficha, ficha[:600])
+confere("vendedor: a ficha não oferece Pagar comissão", "Pagar comissão" not in ficha, ficha[:300])
+confere("vendedor: abre Editar", abrir_edicao(), ficha[:300])
+rotulos = rotulos_do_painel()
+confere("vendedor: o formulário não tem o campo Comissão (%)", "Telefone" in rotulos and "Comissão (%)" not in rotulos, rotulos)
+
+passo("7c. O Administrativo edita o telefone: o percentual fica como estava")
+entrar("admin")
+ir("/emporio/vendedores/" + VID)
+confere("admin: a ficha não mostra comissão", "CPF/CNPJ" in texto_do_main() and "Comissão" not in texto_do_main(), texto_do_main()[:400])
+confere("admin: abre Editar", abrir_edicao(), texto_do_main()[:300])
+rotulos = rotulos_do_painel()
+confere("admin: o formulário não tem o campo Comissão (%)", "Telefone" in rotulos and "Comissão (%)" not in rotulos, rotulos)
+js("(() => { window.__pedidos = []; const original = window.fetch; window.fetch = (u, o) => { if (o && o.method === 'PATCH') window.__pedidos.push(String(o.body)); return original(u, o); }; })()")
+confere("admin: preenche o telefone", preencher("Telefone", "38988887777") not in ("SEM ROTULO", "SEM CAMPO"))
+enviar_painel()
+confere("admin: salva sem recusa (o painel fecha)", esperar(lambda: not painel_aberto(), 60), texto_do_painel()[:300])
+pedidos = js("window.__pedidos") or []
+confere("admin: o pedido de salvar saiu sem commission_pct", len(pedidos) == 1 and '"phone"' in pedidos[0] and "commission_pct" not in pedidos[0], pedidos)
+
+passo("7d. O dono continua vendo tudo, e o percentual não mudou")
+entrar("owner")
+ir("/emporio/vendedores")
+esperar(lambda: linha_da_tabela(VENDEDOR), 30)
+V = vendedor_pela_api()
+confere("a API (dono): o telefone mudou e a comissão continua 2,5", V.get("commission_pct") == 2.5 and "88887777" in re.sub(r"\D", "", V.get("phone") or ""), [V.get("phone"), V.get("commission_pct")])
+cols = colunas()
+confere("dono: a lista tem as colunas Comissão e Comissão a pagar", "Comissão" in cols and "Comissão a pagar" in cols, cols)
+ir("/emporio/vendedores/" + VID)
+ficha = texto_do_main()
+confere("dono: a ficha tem saldo e extrato", "Comissão a pagar ao vendedor" in ficha and "Extrato" in ficha, ficha[:400])
+confere("dono: abre Editar", abrir_edicao(), ficha[:300])
+confere("dono: o formulário tem Comissão (%) com 2,5", "Comissão (%)" in rotulos_do_painel() and texto_do_campo("Comissão (%)") in ("2,5", "2,50"), [rotulos_do_painel(), texto_do_campo("Comissão (%)")])
 
 fim()

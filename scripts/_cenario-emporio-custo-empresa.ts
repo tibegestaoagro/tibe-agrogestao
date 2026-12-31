@@ -13,6 +13,7 @@ import { exigirBancoLocal } from "./_banco-local";
  *     empresa 1 ("CE Empresa Um"): lojas "CE MOC" e "CE BLOCO B", e o produto "CE Racao" com
  *       MOC comprando 10 kg a R$ 10,00 e BLOCO B comprando 10 kg a R$ 20,00: o custo da empresa e R$ 15,00;
  *     empresa 2 ("CE Empresa Dois"): a loja "CE DA MATTA", sem estoque (a previa mostra "sem produto").
+ *     E o Gerente geral dela (ce-gerente@teste.local).
  *   Conta com uma empresa so (dono ce-solo@teste.local): uma empresa, uma loja ("CE Solo Loja"), para o aviso.
  *
  * So banco local: `exigirBancoLocal()` barra o resto, e nada aqui toca a conta Da Mata. `--limpar` so libera os emails.
@@ -22,7 +23,7 @@ exigirBancoLocal();
 
 const DIA = 86_400_000;
 const stamp = Date.now().toString(36);
-const EMAILS = { dono: "ce-dono@teste.local", solo: "ce-solo@teste.local" };
+const EMAILS = { dono: "ce-dono@teste.local", solo: "ce-solo@teste.local", gerente: "ce-gerente@teste.local" };
 const N = process.argv.includes("--nomes-do-manual")
   ? { dono: "Paulo Mendes", solo: "Marcos Lima", empresa1: "Sementes Matriz", empresa2: "Sementes Filial", moc: "Loja Matriz", bloco: "Loja Bloco B", dm: "Loja Filial", produto: "Ração", categoria: "Grãos", soloLoja: "Loja Única" }
   : { dono: "CE Dono", solo: "CE Solo", empresa1: "CE Empresa Um", empresa2: "CE Empresa Dois", moc: "CE MOC", bloco: "CE BLOCO B", dm: "CE DA MATTA", produto: "CE Racao", categoria: "CE Categoria", soloLoja: "CE Solo Loja" };
@@ -40,8 +41,9 @@ async function liberar(email: string) {
 async function main() {
   await liberar(EMAILS.dono);
   await liberar(EMAILS.solo);
+  await liberar(EMAILS.gerente);
   if (process.argv.includes("--limpar")) {
-    console.log("Emails ce-dono e ce-solo liberados (as contas antigas ficam no banco de dev).");
+    console.log("Emails ce-dono, ce-solo e ce-gerente liberados (as contas antigas ficam no banco de dev).");
     await prisma.$disconnect();
     return;
   }
@@ -76,6 +78,10 @@ async function main() {
   const moc = await loja(N.moc, empresa1.id);
   const bloco = await loja(N.bloco, empresa1.id);
   await loja(N.dm, empresa2.id);
+  // O Gerente geral da mesma conta: ve a previa do custo medio e nao troca a chave (Q675).
+  await prisma.user.create({
+    data: { tenant_id: g.t.id, name: "CE Gerente", email: EMAILS.gerente, password_hash: "sem-senha-o-cookie-vem-do-script", role: "OPERADOR", emporio_role: "gerente_geral", emporio_only: true },
+  });
 
   const categoria = await prisma.productCategory.create({ data: { tenant_id: g.t.id, name: N.categoria } });
   const produto = exigir(await cat.criarProdutoEmporioAction(g.db, g.ator, { name: N.produto, category_id: categoria.id, base_unit: "quilograma" } as never), "produto") as { id: string };

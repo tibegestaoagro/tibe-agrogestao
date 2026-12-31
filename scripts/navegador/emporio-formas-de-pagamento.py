@@ -15,11 +15,15 @@
 #  10. Edicao de venda antiga no cartao (`?editar=`): a linha vem sem forma e pede a escolha
 #  11. Financeiro ve a secao e cria forma; gestor da loja nao ve a secao, mas o Vender oferece as formas da loja
 #  12. 390 px: o painel da forma (grade de 3 colunas da taxa) e os botoes do Vender sem rolagem horizontal
+#  13. Q673: Vendedor e Caixa nao leem taxa nem liquido no Vender; leem "nao tem taxa para" na parcela sem taxa
+#      ("FP Sem Avista" em 1x) e fecham a venda com a parcela que tem taxa
 #
 # cenario: scripts/_cenario-emporio-formas-de-pagamento.ts
 # sessao: dono fp-dono@teste.local
 # sessao: fin fp-fin@teste.local
 # sessao: gestor fp-gestor@teste.local
+# sessao: vendedor fp-vendedor@teste.local
+# sessao: caixa fp-caixa@teste.local
 import re
 
 NBSP = chr(160)
@@ -247,7 +251,7 @@ passo("5. Vender: os botões de forma e a prévia do líquido em 2x")
 abrir_balcao(5)
 esperar(lambda: LINK in " ".join(botoes_de_pagamento()) if False else ("+ " + LINK) in botoes_de_pagamento(), 40)
 botoes = botoes_de_pagamento()
-esperado = ["+ Dinheiro", "+ PIX", "+ Cielo", "+ FP Antecipa", "+ " + LINK, "+ Cheque", "+ Boleto", "+ Fiado"]
+esperado = ["+ Dinheiro", "+ PIX", "+ Cielo", "+ FP Antecipa", "+ FP Sem Avista", "+ " + LINK, "+ Cheque", "+ Boleto", "+ Fiado"]
 confere("os botões são Dinheiro, PIX, as formas em ordem alfabética, Cheque, Boleto e Fiado", botoes == esperado, botoes)
 confere("sem Débito, Crédito nem Parcelado", not any(b in botoes for b in ["+ Débito", "+ Crédito", "+ Parcelado"]), botoes)
 confere("o Stone e o Mercado Livre (desligados) não aparecem", "+ Stone" not in botoes and "+ Mercado Livre" not in botoes, botoes)
@@ -376,5 +380,56 @@ confere("390 px: o Vender sem rolagem horizontal", sem_rolagem_horizontal(), med
 caixas = js("Array.from(document.querySelectorAll('main button')).filter(b => b.innerText.trim().startsWith('+ ')).map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })")
 confere("390 px: todos os botões de forma cabem na largura da tela", bool(caixas) and all(l >= 0 and r <= 390 for l, r in caixas), caixas)
 celular(False)
+
+
+# --- 13. Vendedor e Caixa no cartao (Q673) ------------------------------------------------
+def bloco_do_pagamento():
+    """O texto do campo Pagamento inteiro (botoes, linhas e avisos)."""
+    return (js("(() => { const l = document.querySelector('main .bg-superficie-afundada input[aria-label^=\"Valor em\"]'); const c = l && l.closest('.bg-superficie-afundada'); return c ? c.parentElement.innerText : ''; })()") or "").replace(NBSP, " ").replace("\n", " | ")
+
+
+def sem_valores_da_taxa(t):
+    baixo = t.lower().replace("não tem taxa para", "")
+    return bool(t) and "taxa" not in baixo and "líquido" not in baixo and "antecipado" not in baixo
+
+
+passo("13. Vendedor e Caixa: sem taxa nem líquido; o aviso da parcela sem taxa; a venda fecha")
+entrar("dono")
+antes = {v["id"] for v in vendas_da_loja(loja["id"])}
+for quem in ("vendedor", "caixa"):
+    entrar(quem)
+    abrir_balcao(5, loja=False)
+    confere(quem + ": adiciona FP Antecipa", bool(esperar(lambda: clicar("+ FP Antecipa"), 40)), [botoes_de_pagamento(), principal()[:200]])
+    time.sleep(1)
+    por_aria("Valor em FP Antecipa (R$)", "100")
+    time.sleep(1)
+    api_formas = api("GET", "/api/v1/emporio/establishments/" + loja["id"] + "/payment-methods")
+    formas_api = (api_formas.get("body") or {}).get("data") or []
+    confere(quem + ": a API do balcão vem sem os valores (fees_visible falso, taxa nula)", bool(formas_api) and all(f.get("fees_visible") is False and all(t.get("fee_pct") is None for t in f.get("fees")) for f in formas_api), api_formas)
+    print("   " + quem + " bloco: " + bloco_do_pagamento()[-300:])
+    confere(quem + ": em FP Antecipa 1x, sem 'Taxa', 'líquido' nem 'Antecipado'", sem_valores_da_taxa(bloco_do_pagamento()), bloco_do_pagamento()[-300:])
+    confere(quem + ": o seletor de parcelas continua, escolhe 2x", escolher_por_id("parcelas-", "2x") is True)
+    time.sleep(1)
+    confere(quem + ": em 2x, sem 'Taxa' nem 'líquido'", sem_valores_da_taxa(bloco_do_pagamento()), bloco_do_pagamento()[-300:])
+    js("(() => { const b = Array.from(document.querySelectorAll('main button')).find(x => (x.getAttribute('aria-label') || '').startsWith('Remover pagamento em')); if (b) b.click(); })()")
+    time.sleep(1)
+    confere(quem + ": adiciona FP Sem Avista", clicar("+ FP Sem Avista"))
+    time.sleep(1)
+    por_aria("Valor em FP Sem Avista (R$)", "100")
+    time.sleep(1)
+    print("   " + quem + " bloco: " + bloco_do_pagamento()[-300:])
+    confere(quem + ": em 1x sem taxa, lê 'não tem taxa para 1x'", "A forma FP Sem Avista não tem taxa para 1x" in bloco_do_pagamento(), bloco_do_pagamento()[-300:])
+    confere(quem + ": com o aviso, continua sem 'líquido'", sem_valores_da_taxa(bloco_do_pagamento()), bloco_do_pagamento()[-300:])
+    confere(quem + ": escolhe 2x, que tem taxa", escolher_por_id("parcelas-", "2x") is True)
+    time.sleep(1)
+    confere(quem + ": o aviso some e nada de taxa aparece", "não tem taxa para" not in bloco_do_pagamento() and sem_valores_da_taxa(bloco_do_pagamento()), bloco_do_pagamento()[-300:])
+    confere(quem + ": escolhe Consumidor final", escolher_cliente("Consumidor final") is True)
+    confere(quem + ": Fechar a venda habilitado", fechar_desabilitado() is False, fechar_desabilitado())
+    fechar_venda()
+    confere(quem + ": a venda registra", bool(esperar(lambda: "Venda registrada" in principal(), 90)), principal()[:300])
+entrar("dono")
+novas = [v["id"] for v in vendas_da_loja(loja["id"]) if v["id"] not in antes]
+pagamentos = [api("GET", "/api/v1/emporio/sales/" + v)["body"]["data"]["payments"][0] for v in novas]
+confere("a API (dono): as duas vendas saíram em 2x pela FP Sem Avista com a taxa de 4%", len(pagamentos) == 2 and all(p.get("installments") == 2 and p.get("fee_pct") == 4 for p in pagamentos), pagamentos)
 
 fim()

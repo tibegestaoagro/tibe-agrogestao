@@ -3,6 +3,7 @@
 #
 #   1. Configuracoes > Resultados > Custo medio, com a chave em "loja": o modo, a frase de que o passado nao muda, a previa
 #      com o custo das duas lojas da empresa (R$ 10,00 e R$ 20,00) e o da empresa (R$ 15,00); sem aviso de empresa unica
+#   1b. O Gerente geral le a secao do custo medio, sem botao de troca e sem regime, calendario, feriados e safras (Q675)
 #   2. A pagina Estoque de cada loja mostra o custo da loja, na coluna "Custo"
 #   3. "Ligar custo por empresa", com a confirmacao, muda o modo; a pagina Estoque passa a mostrar "Custo medio da empresa"
 #      com o MESMO custo (R$ 15,00) nas duas lojas
@@ -16,6 +17,7 @@
 # cenario: scripts/_cenario-emporio-custo-empresa.ts
 # sessao: dono ce-dono@teste.local
 # sessao: solo ce-solo@teste.local
+# sessao: gerente ce-gerente@teste.local
 import re
 
 NBSP = chr(160)
@@ -100,6 +102,25 @@ confere("a previa mostra a diferenca em relacao a loja", "diferença de até" in
 confere("a empresa sem estoque diz que nao tem produto", "Nenhum produto com estoque nesta empresa." in principal)
 confere("o botao oferece ligar o custo por empresa", rotulo_do_botao() == "Ligar custo por empresa", rotulo_do_botao())
 confere("com duas empresas NAO aparece o aviso de empresa unica", js("!!document.querySelector('main [data-custo-uma-empresa]')") is False and AVISO not in principal)
+
+# --- 1b. O Gerente geral (Q675) -------------------------------------------------------------------------------------------------
+SECOES_DO_DONO = ["Regime de impostos e dedução", "Dias comerciais e curva ABC", "Feriados", "Safras"]
+
+
+def subtitulos():
+    return js("Array.from(document.querySelectorAll('main h3')).map(h => h.textContent.trim())") or []
+
+
+passo("1b. O Gerente geral le o custo medio, sem trocar a chave nem ver o resto de Resultados")
+confere("controle: o dono ve regime, calendario, feriados e safras", all(s in subtitulos() for s in SECOES_DO_DONO), subtitulos())
+entrar("gerente")
+ir(CONFIG)
+confere("gerente: ve a secao [data-custo-medio] com o modo", esperar_a_secao(60), [js("location.pathname"), texto_do_main()[:200]])
+confere("gerente: a previa mostra os custos (R$ 10,00, R$ 20,00 e R$ 15,00)", (previa_loja("CE MOC") or "").startswith("R$ 10,00") and (previa_loja("CE BLOCO B") or "").startswith("R$ 20,00") and (previa_empresa() or "").startswith("R$ 15,00"), [previa_loja("CE MOC"), previa_loja("CE BLOCO B"), previa_empresa()])
+confere("gerente: sem botao de 'custo por empresa' nem 'custo por loja'", js("!!document.querySelector('main [data-custo-medio]')") is True and rotulo_do_botao() is None, rotulo_do_botao())
+confere("gerente: diz que so o dono liga ou desliga", "Só o dono liga ou desliga o custo por empresa." in texto_do_main())
+confere("gerente: sem as secoes de regime, calendario, feriados e safras", not any(s in subtitulos() for s in SECOES_DO_DONO), subtitulos())
+entrar("dono")
 
 # --- 2. A pagina Estoque, por loja ----------------------------------------------------------------------------------------------
 passo("2. Pagina Estoque, custo por loja")

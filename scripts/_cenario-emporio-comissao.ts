@@ -16,7 +16,9 @@ import { setTenantFeatureAction } from "@/lib/actions/platform-features";
  *   - "cm-Racao" (R$ 200,00 o quilo) e "cm-Sal" (R$ 85,00 o quilo), 500 kg de cada;
  *   - o franqueado "cm-Zeca";
  *   - NENHUM vendedor: o roteiro cadastra "cm-Joana" pela tela;
- *   - um Caixa da loja (cm-caixa@teste.local), sessao sem senha.
+ *   - um Caixa da loja (cm-caixa@teste.local), sessao sem senha;
+ *   - um Vendedor da loja (cm-vendedor@teste.local) e um Administrativo (cm-admin@teste.local), os dois com a
+ *     chave de lancar compra (e o que abre o formulario do vendedor).
  * Apaga antes tudo o que rodadas anteriores criaram com o prefixo (vendedores, pagamentos, franqueados,
  * vendas, orcamentos, clientes, caixa). Idempotente. `--limpar` so apaga, sem montar nada.
  */
@@ -129,6 +131,14 @@ async function main() {
     create: { ...caixaDados, email: "cm-caixa@teste.local", name: "Cm Caixa", password_hash: "sem-senha" },
   });
   await prisma.userEstablishment.createMany({ data: [{ tenant_id, user_id: caixaUser.id, establishment_id: loja.id }] });
+
+  async function comChave(email: string, name: string, emporio_role: "vendedor" | "administrativo") {
+    const dados = { active: true, role: "OPERADOR" as const, tenant_id, emporio_role, emporio_only: true, emporio_keys: ["lancar_compra"] };
+    return prisma.user.upsert({ where: { email }, update: dados, create: { ...dados, email, name, password_hash: "sem-senha" } });
+  }
+  const vendedorUser = await comChave("cm-vendedor@teste.local", "Cm Vendedor", "vendedor");
+  await prisma.userEstablishment.createMany({ data: [{ tenant_id, user_id: vendedorUser.id, establishment_id: loja.id }] });
+  await comChave("cm-admin@teste.local", "Cm Administrativo", "administrativo");
 
   async function produto(nome: string, preco: number, estoque: number) {
     const id = (exigir(await cat.criarProdutoEmporioAction(db, dono, { name: `${PREFIXO}${nome}`, category_id: categoria!.id, base_unit: "quilograma" } as never), nome) as { id: string }).id;

@@ -13,6 +13,9 @@ import { abrirTurnoDeTeste } from "./_emporio-turno";
  *   100 kg), as contas "FP Banco" e "FP Banco Dois";
  *   a forma "FP Antecipa" (credito, parcelado, 1x 3% e 2x 4%, ligada) numa maquininha de mesmo nome que antecipa
  *   sozinha (2% ao mes, 1 dia util), para o aviso "Antecipado: cai em ...";
+ *   a forma "FP Sem Avista" (credito, parcelado, so a taxa de 2x: a de 1x e apagada direto no banco, porque a action a
+ *   exige), para o aviso "nao tem taxa para 1x";
+ *   fp-vendedor@teste.local (Vendedor) e fp-caixa@teste.local (Caixa), os dois da FP Loja;
  *   uma venda ANTIGA no cartao (caminho da taxa por adquirente), para a edicao `?editar=`;
  *   fp-dono@teste.local (Dono), fp-fin@teste.local (Financeiro) e fp-gestor@teste.local (Gestor da FP Loja).
  *
@@ -23,7 +26,7 @@ exigirBancoLocal();
 
 const DIA = 86_400_000;
 const stamp = Date.now().toString(36);
-const EMAILS = { dono: "fp-dono@teste.local", fin: "fp-fin@teste.local", gestor: "fp-gestor@teste.local" };
+const EMAILS = { dono: "fp-dono@teste.local", fin: "fp-fin@teste.local", gestor: "fp-gestor@teste.local", vendedor: "fp-vendedor@teste.local", caixa: "fp-caixa@teste.local" };
 
 function exigir<T>(r: { ok: true; data: T } | { ok: false; message: string }, o_que: string): T {
   if (!r.ok) throw new Error(`${o_que}: ${r.message}`);
@@ -36,7 +39,7 @@ async function main() {
     if (u) await prisma.user.update({ where: { id: u.id }, data: { email: `fp-old-${stamp}-${u.id.slice(-6)}@teste.local` } });
   }
   if (process.argv.includes("--limpar")) {
-    console.log("Emails fp-dono, fp-fin e fp-gestor liberados (a conta antiga fica no banco de dev).");
+    console.log("Emails fp-dono, fp-fin, fp-gestor, fp-vendedor e fp-caixa liberados (a conta antiga fica no banco de dev).");
     await prisma.$disconnect();
     return;
   }
@@ -115,6 +118,34 @@ async function main() {
     }),
     "forma FP Antecipa",
   );
+
+  for (const [email, name, emporio_role] of [[EMAILS.vendedor, "FP Vendedor", "vendedor"], [EMAILS.caixa, "FP Caixa", "caixa"]] as const) {
+    const u = await prisma.user.create({
+      data: { tenant_id: t.id, name, email, password_hash: hash, role: "OPERADOR", emporio_role, emporio_only: true, emporio_keys: [] },
+    });
+    await prisma.userEstablishment.create({ data: { tenant_id: t.id, user_id: u.id, establishment_id: loja.id } });
+  }
+
+  // A action exige a taxa de 1x: o roteiro precisa de uma quantidade sem taxa, e a apaga por baixo.
+  const semAvista = exigir(
+    await formas.criarFormaAction(db, ator, {
+      name: "FP Sem Avista",
+      kind: "credito",
+      acquirer_id: null,
+      bank_account_id: banco.id,
+      days: 30,
+      installments_enabled: true,
+      all_establishments: true,
+      establishment_ids: [],
+      enabled: true,
+      fees: [
+        { installments: 1, fee_pct: 3 },
+        { installments: 2, fee_pct: 4 },
+      ],
+    }),
+    "forma FP Sem Avista",
+  ) as { id: string };
+  await prisma.emporioPaymentMethodFee.deleteMany({ where: { tenant_id: t.id, method_id: semAvista.id, installments: 1 } });
 
   // C23: uma forma desligada cuja conta de destino foi arquivada depois.
   const velha = exigir(await caixa.criarContaAction(db, ator, { name: "FP Conta Velha", bank: "Sicoob" }), "conta velha") as { id: string };
