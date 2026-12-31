@@ -110,7 +110,7 @@ export function ParteDeConfiguracoes() {
           <>Para criar outra, clique em <strong>Nova forma de pagamento</strong>. Dê o <strong>Nome</strong> (é o que aparece no botão do Vender) e escolha o <strong>Tipo</strong>: <strong>Cartão de débito</strong>, <strong>Cartão de crédito</strong> ou <strong>Outro (link de pagamento, marketplace)</strong>. Use o Outro para o link de pagamento do Mercado Pago, as vendas do Mercado Livre e o que mais se paga fora da maquininha.</>,
           <>Escolha a <strong>Conta de destino</strong> (onde o dinheiro cai) e o <strong>Prazo em dias</strong> até a primeira parcela cair; as seguintes caem de 30 em 30 dias. Em <strong>Lojas</strong>, deixe <strong>Todas as lojas</strong> ou marque só as lojas em que a forma vale: a conta e as lojas precisam ser da mesma empresa.</>,
           <>Preencha a taxa. O débito tem uma taxa só. No crédito e no Outro, a taxa de <strong>1x</strong> é sempre preenchida; para vender em parcelas, marque <strong>Aceita parcelado</strong> e preencha a taxa em % (e a taxa fixa em reais, se houver) de cada número de parcelas que a forma aceita. O número de parcelas deixado em branco não aparece no Vender.</>,
-          <>Em <strong>Maquininha</strong>, deixe <strong>A mesma do nome</strong>, a menos que a forma use outra maquininha já cadastrada: é dela que vêm a regra de dia útil e a antecipação automática.</>,
+          <>Em <strong>Maquininha</strong>, deixe <strong>A mesma do nome</strong>, a menos que a forma use outra maquininha já cadastrada: é dela que vêm a regra de dia útil e a antecipação automática. Se a maquininha escolhida tem conta de recebimento e a <strong>Conta de destino</strong> está vazia, o Tibé preenche a conta. Ele nunca troca uma conta que você já escolheu.</>,
           <>A taxa nova vale para as vendas novas. As vendas já feitas guardam a taxa que valia na hora, e a forma que já tem venda não muda de tipo: crie outra forma. Para tirar uma forma do Vender sem perder o histórico, use <strong>Arquivar</strong> (ou desmarque Ligada).</>,
         ]}
         problemas={[
@@ -122,6 +122,10 @@ export function ParteDeConfiguracoes() {
             quando: "O botão da forma não aparece no Vender",
             fazer: "A forma está desligada ou arquivada, ou não vale naquela loja (a lista de lojas não a inclui, ou a conta é de outra empresa). Confira em Formas de pagamento.",
           },
+          {
+            quando: "“A maquininha ... recebe em outra empresa. Escolha uma conta da mesma empresa ou outra maquininha. Para mudar a maquininha de empresa, tire antes a conta dela.”",
+            fazer: <>Escolha uma <strong>Conta de destino</strong> da mesma empresa da maquininha, ou outra maquininha. Para mudar a maquininha de empresa, siga <Link className="underline" href={`${B}/configuracoes#cartoes`}>Cartões: adquirentes e taxas</Link>.</>,
+          },
         ]}
       />
 
@@ -130,6 +134,9 @@ export function ParteDeConfiguracoes() {
         paraQueServe="Cuidar das maquininhas (adquirentes) e consultar as taxas antigas, de antes das formas de pagamento. A venda nova no cartão usa a forma de pagamento, não estas taxas."
         passos={[
           <>Em <strong>Configurações</strong>, na seção <strong>Cartões: adquirentes e taxas</strong>, o Dono ou o Gerente geral clica em <strong>Nova adquirente</strong> e dá o nome da empresa da maquininha (Cielo, Stone, Rede).</>,
+          <>Se quiser, escolha a <strong>Conta de recebimento</strong>. Ela é opcional. A conta que vale em cada venda é a da forma de pagamento. Esta é a conta sugerida ao criar uma forma: a forma nova já nasce com a conta da maquininha escolhida. Quando o próprio Tibé cria a maquininha, ao ligar uma forma, ela nasce com a conta da forma.</>,
+          "A mesma operadora recebendo em duas empresas são dois cadastros, um para cada conta, com nomes diferentes (por exemplo, Stone Loja e Stone Fazenda).",
+          <>Para mudar uma maquininha de empresa: deixe a maquininha em <strong>Sem conta de recebimento</strong>; troque a <strong>Conta de destino</strong> das formas de pagamento ligadas a ela (e as <strong>Lojas</strong> da forma, se ela tiver lojas escolhidas); depois escolha a conta nova na maquininha.</>,
           <>A tabela <strong>Taxas antigas (só consulta)</strong> mostra as taxas por adquirente e bandeira que a loja já tinha. Ela não cria, edita, renova nem remove: as taxas de hoje vivem em <strong>Formas de pagamento</strong>, acima.</>,
           <>Na linha da adquirente, <strong>Editar</strong> define como ela se comporta. Em <strong>Regra de dia útil</strong>, escolha <strong>Próximo dia útil</strong> para a data de cada parcela pular fim de semana e feriado nacional, ou <strong>Dias corridos</strong>. Em <strong>Devolve a taxa no cancelamento</strong>, diga se a adquirente devolve a taxa quando a venda é cancelada.</>,
           <>Se a adquirente já antecipa sozinha as vendas no crédito, ligue <strong>Antecipação automática</strong> e preencha a taxa em % ao mês, os dias úteis até cair e a data a partir da qual vale. Só as vendas dessa data em diante nascem antecipadas, com o custo já descontado.</>,
@@ -139,6 +146,14 @@ export function ParteDeConfiguracoes() {
           {
             quando: "Quero mudar a taxa do cartão e não acho o botão",
             fazer: "Em Formas de pagamento: clique em Editar na forma e mude a taxa. A taxa nova vale para as vendas novas.",
+          },
+          {
+            quando: "“Estas formas usam conta de outra empresa: ... Para mudar de empresa, deixe esta maquininha sem conta, troque a conta das formas e depois escolha a conta aqui.”",
+            fazer: "A frase diz o nome das formas. Siga os três passos de mudar a maquininha de empresa, acima, nessa ordem.",
+          },
+          {
+            quando: "“Esta conta está arquivada.”",
+            fazer: "Escolha outra conta, ou Sem conta de recebimento.",
           },
         ]}
       />

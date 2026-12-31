@@ -420,7 +420,7 @@ export function ParteDeCompras() {
       paraQueServe="Lançar o que você comprou, guardar o custo e dar entrada no estoque quando a mercadoria chegar."
       passos={[
         <>Abra <strong>Meu Empório</strong> e, no grupo <strong>Compras</strong>, clique em <strong>Compras</strong>. Clique em <strong>Compra sem nota</strong>.</>,
-        <>Tem na mão a nota fiscal com a chave de acesso (44 números)? Então não é aqui: use <strong>Bipar nota</strong> ou <strong>Lançar nota impressa</strong>, que guardam a chave, o CFOP e o NCM. Se você não vê <strong>Lançar nota impressa</strong>, peça ao escritório para lançar a nota. Veja <Link className="underline" href={`${B}/notas-recebidas#lancar-nota-impressa`}>Lançar a nota impressa</Link>. Nota de serviço com XML entra em Notas recebidas, por Importar XML.</>,
+        <>Tem na mão a nota fiscal com a chave de acesso (44 números)? Então não é aqui: use <strong>Bipar nota</strong> ou <strong>Lançar nota impressa</strong>, que guardam a chave, o CFOP e o NCM. Se você não vê <strong>Lançar nota impressa</strong>, peça ao escritório para lançar a nota. Veja <Link className="underline" href={`${B}/notas-recebidas#lancar-nota-impressa`}>Lançar a nota impressa</Link>. Nota de serviço entra em Notas recebidas, por Importar XML ou Bipar nota.</>,
         <>Escolha a loja e, se quiser, clique em <strong>Escolher fornecedor</strong> e busque pelo nome, pelo CPF ou CNPJ, ou por um pedaço do telefone. Os fornecedores vêm de <Link className="underline" href={`${B}/fornecedores`}>Fornecedores</Link>.</>,
         "Adicione cada item: produto, quantidade e o valor total do item (não o valor de uma unidade).",
         "Informe o frete, se houver. Ele é dividido entre os itens pelo valor de cada um.",
@@ -510,7 +510,7 @@ export function ParteDeNotasRecebidas() {
           },
           {
             quando: "“Esta nota já foi recebida”",
-            fazer: "A nota já está no Tibé. Clique em Abrir a nota, que aparece embaixo do campo, e siga dali.",
+            fazer: <>A nota já está no Tibé. Clique em <strong>Abrir a nota</strong>, que aparece embaixo do campo, e siga dali. Se a nota guardada é uma cópia <strong>Não conferida</strong> e você tem o XML original, veja <Link className="underline" href={`${B}/notas-recebidas#trocar-pelo-original`}>Trocar a cópia pelo XML original</Link>.</>,
           },
           {
             quando: "“Esta nota é para o CNPJ ...” ou “para a empresa ..., que está arquivada”",
@@ -541,11 +541,36 @@ export function ParteDeNotasRecebidas() {
           },
           {
             quando: "Quero ter certeza de que a nota é verdadeira",
-            fazer: "Peça ao fornecedor o XML original, ou consulte a chave no portal da NF-e e compare os valores. Uma nota não conferida lança como qualquer outra, mas a confiança é sua.",
+            fazer: <>Peça ao fornecedor o XML original e <Link className="underline" href={`${B}/notas-recebidas#trocar-pelo-original`}>troque a cópia por ele</Link>, ou consulte a chave no portal da NF-e e compare os valores. Uma nota não conferida lança como qualquer outra, mas a confiança é sua.</>,
           },
           {
             quando: "A nota tem o selo Assinatura não oficial, e não Não conferida",
             fazer: "É outro caso: o XML traz uma assinatura, mas que não é a do fornecedor. Quem aceitou também fica no Histórico.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="trocar-pelo-original">Trocar a cópia pelo XML original</Subtitulo>
+      <Tarefa
+        paraQueServe="Quando o fornecedor manda o XML original de uma nota que entrou como Não conferida, o Tibé troca a cópia por ele. Não precisa descartar nem desfazer nada."
+        passos={[
+          <>Em <strong>Notas recebidas</strong>, clique em <strong>Importar XML</strong>, escolha o XML original da mesma nota e clique em <strong>Importar</strong>.</>,
+          "Se o original bate com a cópia, o Tibé troca o arquivo, avisa “A cópia foi trocada pelo XML original. O lançamento não mudou.” e abre a ficha da nota.",
+          <>O selo <strong>Não conferida</strong> sai. O lançamento, o estoque e a conta a pagar não mudam, mesmo que a nota já esteja lançada. A troca fica registrada no Histórico.</>,
+          <>Com vários arquivos de uma vez, a linha da nota trocada diz <strong>Trocada pela original</strong>, com o link <strong>Abrir a nota</strong>.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“O XML original não bate com a cópia guardada. A nota não foi trocada.”",
+            fazer: <>Nada foi mudado. Clique em <strong>Abrir a nota</strong> e compare a nota guardada com o que o fornecedor mandou: fornecedor, valores, itens. Confirme com ele qual é o certo.</>,
+          },
+          {
+            quando: "O original pede Aceitar mesmo assim (assinatura não oficial)",
+            fazer: "Vale o mesmo aceite de sempre. Depois de aceitar, a troca é feita do mesmo jeito, e a nota fica marcada como Assinatura não oficial.",
+          },
+          {
+            quando: "A nota foi digitada, e o Tibé recusa o XML com “Esta nota já foi recebida”",
+            fazer: "A troca vale só para a cópia que entrou como Não conferida. Nota digitada não é trocada.",
           },
         ]}
       />
@@ -555,7 +580,7 @@ export function ParteDeNotasRecebidas() {
         paraQueServe="Guardar uma nota que só existe no papel, digitando os dados do DANFE (a nota impressa). Serve quando o fornecedor não mandou o XML e ele não aparece em lugar nenhum. Quem digita é quem importa e lança as notas."
         passos={[
           <>Em <strong>Compras</strong> ou em <strong>Notas recebidas</strong>, clique em <strong>Lançar nota impressa</strong>.</>,
-          <>No campo <strong>Chave de acesso</strong>, bipe o código de barras ou digite a chave (44 números). Nota de serviço (NFS-e) não se digita: ela entra só pelo XML. O painel mostra o que a chave diz: o CNPJ de quem emitiu, o número, a série, a UF e o mês.</>,
+          <>No campo <strong>Chave de acesso</strong>, bipe o código de barras ou digite a chave (44 números). Nota de serviço (NFS-e) não se digita aqui: ela entra pelo XML ou pelo botão <strong>Bipar</strong>, em Notas recebidas. O painel mostra o que a chave diz: o CNPJ de quem emitiu, o número, a série, a UF e o mês.</>,
           <>Se a série for de 890 a 899, é uma nota avulsa. A chave dela traz o CNPJ da Fazenda, e não o de quem vendeu, então o painel pede <strong>CNPJ ou CPF de quem vendeu</strong>. Digite o que está impresso na nota.</>,
           <>Escolha a <strong>Empresa que recebeu</strong>. O fornecedor é achado pelo CNPJ; se ele ainda não existe, digite o <strong>Nome do fornecedor</strong> e ele nasce junto.</>,
           <>Preencha a <strong>Data de emissão</strong> (o mês e o ano batem com os da chave) e, se quiser, a <strong>Natureza da operação</strong>.</>,
@@ -570,8 +595,8 @@ export function ParteDeNotasRecebidas() {
             fazer: "A nota já está no Tibé, importada ou digitada. Não digite de novo: clique em Abrir a nota. Se já existe o XML, use o XML, que traz tudo certinho.",
           },
           {
-            quando: "“Esta é a chave de uma nota de serviço (NFS-e).”",
-            fazer: <>A chave de 50 números é de nota de serviço, que não se digita. Peça o XML ao prestador e siga <Link className="underline" href={`${B}/notas-recebidas#importar-nfse`}>Importar a nota de serviço</Link>.</>,
+            quando: "“Nota de serviço não se lança aqui. Use Bipar nota, em Notas recebidas.”",
+            fazer: <>A chave de 50 números é de nota de serviço. Em Notas recebidas, clique em <strong>Bipar</strong> e siga <Link className="underline" href={`${B}/notas-recebidas#nfse-sem-xml`}>Nota de serviço sem XML</Link>. Se você tem o XML, siga <Link className="underline" href={`${B}/notas-recebidas#importar-nfse`}>Importar a nota de serviço</Link>.</>,
           },
           {
             quando: "O total não bate",
@@ -737,7 +762,7 @@ export function ParteDeNotasRecebidas() {
       <Tarefa
         paraQueServe="Trazer a nota de um prestador de serviço (conserto, manutenção, sistema) e lançar o serviço como conta a pagar. Quem importa e lança é o Dono, o Gerente geral ou o Financeiro."
         passos={[
-          <>Peça ao prestador o <strong>arquivo XML</strong> da nota. O PDF e o QR Code não servem.</>,
+          <>Peça ao prestador o <strong>arquivo XML</strong> da nota. O PDF e o QR Code não se importam. Sem o XML, siga <Link className="underline" href={`${B}/notas-recebidas#nfse-sem-xml`}>Nota de serviço sem XML</Link>.</>,
           <>Em <strong>Notas recebidas</strong>, clique em <strong>Importar XML</strong> e escolha o arquivo. É o mesmo botão da NF-e: o Tibé reconhece o documento sozinho.</>,
           <>A nota entra como pendente, com a marca <strong>NFS-e</strong>. O fornecedor é o prestador, e a empresa é a de quem contratou o serviço (o tomador). Ela tem um item só, o serviço, e a descrição inteira fica no bloco <strong>Informações da nota</strong>.</>,
           <>Clique em <strong>Lançar</strong> e escolha o <strong>Centro de custo da despesa</strong>. O destino não se escolhe: é sempre <strong>Prestação de serviço</strong>.</>,
@@ -747,7 +772,7 @@ export function ParteDeNotasRecebidas() {
         problemas={[
           {
             quando: "“Este arquivo não é o XML original da nota de serviço: falta a assinatura do sistema nacional”",
-            fazer: "O arquivo foi remontado por um site de consulta. Peça ao prestador o XML da nota. Aqui não há como aceitar sem a assinatura.",
+            fazer: <>O arquivo foi remontado por um site de consulta. Peça ao prestador o XML da nota. Aqui não há como aceitar sem a assinatura. Se o XML não vier, veja <Link className="underline" href={`${B}/notas-recebidas#nfse-sem-xml`}>Nota de serviço sem XML</Link>.</>,
           },
           {
             quando: "“Esta nota foi gerada pelo sistema da prefeitura.”",
@@ -760,6 +785,44 @@ export function ParteDeNotasRecebidas() {
           {
             quando: "“Esta nota de serviço é de teste (homologação) e não vale.”",
             fazer: "Peça ao prestador a nota de verdade.",
+          },
+        ]}
+      />
+
+      <Subtitulo id="nfse-sem-xml">Nota de serviço sem XML (bipar ou digitar a chave)</Subtitulo>
+      <Tarefa
+        paraQueServe="Guardar a nota de serviço quando você tem só a nota impressa ou o QR Code dela. Quem guarda é o Dono, o Gerente geral ou o Financeiro."
+        passos={[
+          <>Em <strong>Notas recebidas</strong>, clique em <strong>Bipar</strong>.</>,
+          <>No campo <strong>Chave de acesso</strong>, bipe o QR Code da nota ou digite a chave (50 números) e clique em <strong>Abrir a nota</strong>. Se a nota já está no Tibé, a ficha dela abre.</>,
+          <>Se a nota é nova, abre o painel <strong>Digitar a nota de serviço</strong>. No alto ele mostra o que a chave diz: <strong>Prestador:</strong> (CNPJ ou CPF), <strong>Nota:</strong> (o número) e <strong>UF e mês:</strong>.</>,
+          <>A <strong>Chave de acesso</strong> já vem preenchida. Escolha a <strong>Empresa que recebeu</strong>.</>,
+          <>Se o prestador ainda não está em Fornecedores, digite o <strong>Nome do prestador</strong>. Se já está, o painel mostra <strong>Prestador já cadastrado:</strong> e o nome.</>,
+          <>Preencha a <strong>Data de emissão</strong>, a <strong>Descrição do serviço</strong> e o <strong>Valor do serviço (R$)</strong>.</>,
+          <>Se quiser, preencha <strong>Descontos e retenções (R$)</strong> (o valor a pagar é o do serviço menos este), o <strong>Vencimento</strong> e a <strong>Anotação</strong>.</>,
+          <>Clique em <strong>Guardar a nota</strong>. Ela entra como pendente, com o selo <strong>Digitada</strong>, e ainda não cria conta a pagar. Depois é <strong>Lançar</strong>, como na nota de serviço por XML.</>,
+          "O Tibé não confere esta nota com a prefeitura. Antes de lançar, confira os valores com a nota de serviço.",
+        ]}
+        problemas={[
+          {
+            quando: "Fechei o painel sem guardar",
+            fazer: <>No painel do <strong>Bipar</strong>, clique em <strong>Digitar esta nota</strong> para abrir de novo, ou em <strong>Importar XML</strong> se o arquivo chegou.</>,
+          },
+          {
+            quando: "“Esta nota já foi recebida”",
+            fazer: <>A nota já está no Tibé. Clique em <strong>Abrir a nota</strong>. A nota digitada não é trocada pelo XML depois: confira os valores antes de lançar.</>,
+          },
+          {
+            quando: "“A data de emissão não pode ser futura.”",
+            fazer: "Confira a data impressa na nota.",
+          },
+          {
+            quando: "“O valor líquido precisa ser maior que zero.”",
+            fazer: "Os descontos e retenções não podem ser iguais ou maiores que o valor do serviço. Confira os dois valores.",
+          },
+          {
+            quando: "A empresa que recebeu não aparece na lista",
+            fazer: "Só aparecem as empresas com CNPJ cadastrado. Peça ao Dono ou ao Gerente geral para cadastrar o CNPJ em Configurações > Empresas.",
           },
         ]}
       />
@@ -787,25 +850,22 @@ export function ParteDeNotasRecebidas() {
 
       <Subtitulo id="bipar-no-escritorio">Bipar no escritório</Subtitulo>
       <Tarefa
-        paraQueServe="Achar a nota pelo código de barras do DANFE (a nota impressa), sem procurar na lista."
+        paraQueServe="Achar a nota pelo código de barras do DANFE (a nota impressa) ou pelo QR Code da nota de serviço, sem procurar na lista."
         passos={[
           <>Em <strong>Notas recebidas</strong>, clique em <strong>Bipar</strong>. O cursor já fica no campo <strong>Chave de acesso</strong>.</>,
           "Bipe o código de barras do DANFE com o leitor. Ele digita a chave de acesso (44 caracteres) e dá Enter sozinho, do mesmo jeito que no Vender. A câmera do celular ainda não bipa: no celular, digite a chave.",
           <>Sem leitor, digite a chave. Pode ser com espaços, em grupos de quatro, como vem impressa na nota. Clique em <strong>Abrir a nota</strong>.</>,
+          <>A nota de serviço também se acha aqui, pela chave de 50 números. Se ela ainda não está no Tibé, abre o formulário para digitar: veja <Link className="underline" href={`${B}/notas-recebidas#nfse-sem-xml`}>Nota de serviço sem XML</Link>.</>,
           "A nota abre na própria tela. O bipar só procura: ele não grava nada.",
         ]}
         problemas={[
           {
             quando: "“Este código não é uma chave de NF-e.”",
-            fazer: "A chave da NF-e tem 44 caracteres e o último confere com os outros. Pode ter faltado ou sobrado um número, ou o leitor pegou outro código de barras da folha. Bipe de novo o código grande do DANFE.",
+            fazer: "A chave da NF-e tem 44 caracteres, a da nota de serviço tem 50, e o último número confere com os outros. Pode ter faltado ou sobrado um número, ou o leitor pegou outro código da folha. Bipe de novo o código grande do DANFE ou o QR Code da nota de serviço.",
           },
           {
             quando: "“Nenhuma nota com esta chave foi importada. Use Importar XML.”",
             fazer: <>A chave está certa, mas ninguém trouxe essa nota. O código de barras traz só o número dela, e não os itens. No próprio painel, clique em <strong>Importar XML</strong> ou em <strong>Digitar esta nota</strong>, que já abre com a chave preenchida. O CT-e só entra pelo XML.</>,
-          },
-          {
-            quando: "“Esta é a chave de uma nota de serviço (NFS-e).”",
-            fazer: <>A nota de serviço não se acha pelo bipar. Traga o XML por <strong>Importar XML</strong>; se ela já entrou, abra pela lista de Notas recebidas.</>,
           },
           {
             quando: "“Bipe ou digite a chave de acesso.”",

@@ -379,7 +379,11 @@ export function ParteDeFiado() {
           },
           {
             quando: "O acordo foi feito errado",
-            fazer: "Na ficha do cliente, em Acordos, clique em Desfazer acordo e diga o motivo. As parcelas são canceladas e os fiados voltam para Vencidos, com o mesmo vencimento. O acordo fica listado como Desfeito, com a data e o motivo. Só o Dono e o Financeiro desfazem.",
+            fazer: "Na ficha do cliente, em Acordos, clique em Desfazer acordo e diga o motivo. As parcelas são canceladas e os fiados voltam para Vencidos, com o mesmo vencimento. O acordo fica listado como Desfeito, com a data e o motivo, e continua mostrando as Parcelas e as Dívidas de origem, cada linha marcada Desfeita. Só o Dono e o Financeiro desfazem.",
+          },
+          {
+            quando: "“As dívidas de origem deste acordo não foram guardadas.”",
+            fazer: "Acontece em acordo desfeito há mais tempo. As parcelas aparecem do mesmo jeito. Os fiados que voltaram estão na ficha do cliente, com o vencimento de antes.",
           },
           {
             quando: "O botão Desfazer acordo não aparece",
