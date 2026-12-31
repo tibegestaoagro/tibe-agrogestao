@@ -649,6 +649,60 @@ confere("o banco segue em R$ 300,00", saldo_da_conta() == BANCO0, saldo_da_conta
 carteira()
 confere("o cheque de R$ 60,00 deixou a carteira", "R$ 60,00" not in valores_dos_cheques(), valores_dos_cheques())
 
+# --- o CPF do emitente (passos 5 e 6b): a frase, onde ela aparece e o que sai para o servidor -------------------------
+FRASE_CPF = "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para o emitente do cheque."
+CPF_ERRADO = "52998224724"  # o CPF de teste com o ultimo digito trocado
+NO_RECEBER = "Array.from(document.querySelectorAll('[role=dialog] input')).find(x => x.id.endsWith('-holder_document'))"
+
+
+def digitar_no_campo(campo, valor):
+    """Foca o campo, digita (setter nativo + input) e continua nele: e o que a pessoa faz antes de sair."""
+    return js("(() => { const el = " + campo + "; if (!el) return 'SEM CAMPO'; el.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + repr(valor) + "); el.dispatchEvent(new Event('input', { bubbles: true })); return document.activeElement === el; })()")
+
+
+def sair_do_campo(campo):
+    js("(() => { const el = " + campo + "; if (el) el.blur(); })()")
+    time.sleep(0.8)
+
+
+def embaixo_do_campo(campo):
+    """O texto do bloco do proprio campo (rotulo, input e o aviso), sem o resto do painel."""
+    return js("(() => { const el = " + campo + "; return el ? el.parentElement.innerText : 'SEM CAMPO'; })()") or ""
+
+
+def quantas_frases():
+    """Quantas vezes a frase aparece na tela inteira (painel, pagina e aviso flutuante)."""
+    return js("document.body.innerText.split(" + repr(FRASE_CPF) + ").length - 1")
+
+
+def foco_no_campo(campo):
+    return bool(js("(() => { const el = " + campo + "; return !!el && document.activeElement === el; })()"))
+
+
+def existe_o_rotulo(rotulo):
+    """Sem isto, 'nada embaixo do campo' passaria tambem com o campo ausente."""
+    return bool(js("(() => { const raiz = document.querySelector('[role=dialog]') || document; return Array.from(raiz.querySelectorAll('label')).some(x => x.innerText.replace('*','').trim() === " + repr(rotulo) + "); })()"))
+
+
+def espiar_envios():
+    """Anota todo POST no momento da chamada: e o que prova que o envio barrado na tela nao saiu."""
+    js("(() => { window.__envios = []; const f = window.fetch; window.fetch = (...a) => { if (a[1] && a[1].method === 'POST') window.__envios.push(String(a[0])); return f(...a); }; })()")
+
+
+def envios():
+    return [u for u in (js("window.__envios || []") or []) if "loja-do-topo" not in u]
+
+
+def confere_barrado_na_tela(onde, campo, rotulo_de_fora):
+    """Q677: depois do envio, a frase uma vez so, no campo do CPF, com o foco nele, nada no `rotulo_de_fora`, nenhum POST."""
+    confere_quando(onde + ": a frase aparece embaixo do campo do CPF", lambda: FRASE_CPF in embaixo_do_campo(campo), 10, lambda: embaixo_do_campo(campo))
+    time.sleep(3)
+    confere(onde + ": a frase aparece uma vez so na tela", quantas_frases() == 1, quantas_frases())
+    confere(onde + ": nada embaixo de '" + rotulo_de_fora + "'", existe_o_rotulo(rotulo_de_fora) and erro_do_campo(rotulo_de_fora) == "", [existe_o_rotulo(rotulo_de_fora), erro_do_campo(rotulo_de_fora)])
+    confere(onde + ": o foco esta no campo do CPF", foco_no_campo(campo), js("(() => { const a = document.activeElement; return a ? a.tagName + ' ' + a.id : 'NADA'; })()"))
+    confere(onde + ": nada saiu para o servidor", envios() == [], envios())
+
+
 # --- 5 ---------------------------------------------------------------------------------------------------------------
 passo("5. CPF invalido no 'Outros meios' do receber fiado: Ck Davi")
 GAVETA2 = gaveta_da_loja()
@@ -664,11 +718,11 @@ preencher_por_aria("Valor da linha 2", "30,00")
 for sufixo, valor in [("number", "1004"), ("bank", "Sicoob"), ("agency", "0001"), ("account", "12345-6"), ("holder_name", "Ck Davi"), ("holder_document", "11111111111"), ("good_for", soma_dias(HOJE, 3))]:
     campo_cheque(sufixo, valor)
 time.sleep(0.8)
+espiar_envios()
+confere("antes de enviar: sem a frase e com o foco fora do campo do CPF", quantas_frases() == 0 and not foco_no_campo(NO_RECEBER), [quantas_frases(), foco_no_campo(NO_RECEBER)])
 enviar_painel()
-time.sleep(2)
-rec = esperar(lambda: erro_do_campo("Outros meios"), 20) or ""
-print("   recusa em Outros meios:", rec)
-confere("o CPF invalido recusa embaixo de 'Outros meios', com o painel aberto", rec != "" and rec != "invalido sem texto" and painel_aberto(), rec)
+confere_barrado_na_tela("outros meios", NO_RECEBER, "Outros meios")
+confere("o painel segue aberto", painel_aberto())
 fechar_painel()
 confere("Ck Davi segue devendo R$ 50,00 e a gaveta nao mexeu", fiado_na_api("Ck Davi") == 50.0 and gaveta_da_loja() == GAVETA2, [fiado_na_api("Ck Davi"), gaveta_da_loja(), GAVETA2])
 confere("nenhum cheque de R$ 30,00 de Ck Davi foi gravado", cheque_api(30.0) is None, cheque_api(30.0))
@@ -770,25 +824,6 @@ confere("no banco so entrou o saldo inicial (+300) e saiu o dinheiro (-55): 2 mo
 
 # --- 7b. CPF do emitente (C31, Q664) --------------------------------------------------------------------------------
 passo("6b. CPF do emitente com digito errado: a frase aparece embaixo do campo ao sair dele, no balcao e no receber")
-FRASE_CPF = "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para o emitente do cheque."
-CPF_ERRADO = "52998224724"  # o CPF de teste com o ultimo digito trocado
-
-
-def digitar_no_campo(campo, valor):
-    """Foca o campo, digita (setter nativo + input) e continua nele: e o que a pessoa faz antes de sair."""
-    return js("(() => { const el = " + campo + "; if (!el) return 'SEM CAMPO'; el.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + repr(valor) + "); el.dispatchEvent(new Event('input', { bubbles: true })); return document.activeElement === el; })()")
-
-
-def sair_do_campo(campo):
-    js("(() => { const el = " + campo + "; if (el) el.blur(); })()")
-    time.sleep(0.8)
-
-
-def embaixo_do_campo(campo):
-    """O texto do bloco do proprio campo (rotulo, input e o aviso), sem o resto do painel."""
-    return js("(() => { const el = " + campo + "; return el ? el.parentElement.innerText : 'SEM CAMPO'; })()") or ""
-
-
 def confere_o_aviso(onde, campo):
     confere(onde + ": digita o CPF com digito errado", digitar_no_campo(campo, CPF_ERRADO) is True)
     time.sleep(0.8)
@@ -807,11 +842,6 @@ def confere_o_aviso(onde, campo):
     sair_do_campo(campo)
 
 
-def quantas_frases(raiz):
-    return js("(() => { const r = " + raiz + "; return r ? r.innerText.split(" + repr(FRASE_CPF) + ").length - 1 : -1; })()")
-
-
-NO_RECEBER = "Array.from(document.querySelectorAll('[role=dialog] input')).find(x => x.id.endsWith('-holder_document'))"
 ir(FIADO)
 confere("receber: abre Receber de Ck Davi", abrir_pela_linha("Ck Davi", "Receber"), texto_do_main()[:200])
 preencher("Valor recebido (R$)", "50,00")
@@ -819,9 +849,11 @@ escolher("Como o cliente pagou", "Cheque (fica na carteira até compensar)")
 escolher("Loja que recebe", LOJA)
 time.sleep(0.8)
 confere_o_aviso("receber", NO_RECEBER)
+espiar_envios()
 enviar_painel()
 time.sleep(5)
-print("   (observado) receber, CPF errado enviado: a frase aparece " + str(quantas_frases("document.querySelector('[role=dialog]')")) + " vez(es) no painel")
+confere("receber: a frase aparece uma vez so, embaixo do campo do CPF", quantas_frases() == 1 and FRASE_CPF in embaixo_do_campo(NO_RECEBER), [quantas_frases(), embaixo_do_campo(NO_RECEBER)])
+confere("receber: nada saiu para o servidor", painel_aberto() and envios() == [], envios())
 fechar_painel()
 
 NO_BALCAO = "document.querySelector('[id^=\"cheque-documento-\"]')"
@@ -837,20 +869,15 @@ confere("balcao: escolhe o cliente", escolher_cliente("Ck Davi") is True)
 clicar("Tenho os dados do cheque")
 esperar(lambda: ler_ids("cheque-documento-") == [""], 10)
 confere_o_aviso("balcao", NO_BALCAO)
+# Digita o CPF errado SEM focar o campo: o aviso fica apagado, e quem tem de ligar e o envio barrado.
+for v_ in (CPF, CPF_ERRADO):
+    js("(() => { const el = " + NO_BALCAO + "; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + repr(v_) + "); el.dispatchEvent(new Event('input', { bubbles: true })); })()")
+    time.sleep(0.5)
+confere("balcao: antes de enviar, sem a frase e com o foco fora do campo do CPF", quantas_frases() == 0 and not foco_no_campo(NO_BALCAO), [quantas_frases(), foco_no_campo(NO_BALCAO)])
 # anota o que o balcao manda ao servidor: sem isto, "nada gravado" passaria com a venda travada ainda na tela
-js("(() => { window.__envios = []; const f = window.fetch; window.fetch = async (...a) => { const r = await f(...a); if (a[1] && a[1].method === 'POST') window.__envios.push([String(a[0]), r.status, await r.clone().text()]); return r; }; })()")
+espiar_envios()
 enviar_botao("Fechar a venda")
-
-
-def envios_da_venda():
-    return [e for e in (js("window.__envios || []") or []) if "/sales" in e[0]]
-
-
-confere_quando("balcao: com o CPF errado, a venda e enviada e o servidor recusa", lambda: [e[1] for e in envios_da_venda()] == [422], 90, lambda: [envios_da_venda(), texto_do_main()[:300]])
-time.sleep(2)
-print("   (observado) balcao, envio da venda: " + str([[e[0], e[1], e[2][:250]] for e in envios_da_venda()]))
-print("   (observado) balcao, CPF errado enviado: a frase aparece " + str(quantas_frases("document.querySelector('main')")) + " vez(es) na tela; embaixo do campo: " + str(FRASE_CPF in embaixo_do_campo(NO_BALCAO)))
-print("   (observado) balcao, avisos na tela: " + str(js("Array.from(document.querySelectorAll('[role=alert]')).map(e => e.innerText)")))
+confere_barrado_na_tela("balcao", NO_BALCAO, "Pagamento")
 confere("balcao: a tela continua no Vender, sem venda registrada", caminho_atual().startswith("/emporio/vender") and "Venda registrada" not in texto_do_main(), caminho_atual())
 
 

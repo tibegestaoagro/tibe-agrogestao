@@ -240,8 +240,14 @@ pagina = texto_da_pagina()
 confere("a venda mostra Orçamento nº " + numero, "Orçamento nº " + numero in pagina, pagina[:400])
 confere("a venda mostra o Vendedor do orçamento e Registrada por o Caixa", "Vendedor: " + VENDEDOR in pagina and "Registrada por " + CAIXA in pagina, pagina[:500])
 vd = api("GET", "/api/v1/emporio/sales/" + venda_id)["body"]["data"]
-confere("a venda herdou o vendedor do orçamento e a comissão de 3% sobre R$ 64,00 (R$ 1,92)", bool(vd.get("seller_id")) and vd.get("net_amount") == 64 and vd.get("seller_commission") == 1.92, [vd.get("seller_id"), vd.get("net_amount"), vd.get("seller_commission")])
-confere("a página mostra a comissão de R$ 1,92", "1,92" in pagina, pagina[:600])
+confere("Q671: para o Caixa a venda herdou o vendedor e a comissão volta nula", bool(vd.get("seller_id")) and vd.get("net_amount") == 64 and vd.get("seller_commission") is None, [vd.get("seller_id"), vd.get("net_amount"), vd.get("seller_commission")])
+confere("Q670: a página do Caixa não mostra a comissão", "1,92" not in pagina and "comissão de" not in pagina, pagina[:600])
+entrar("gestor")
+ir(href_venda)
+pagina = texto_da_pagina()
+vd = api("GET", "/api/v1/emporio/sales/" + venda_id)["body"]["data"]
+confere("a venda herdou a comissão de 3% sobre R$ 64,00 (R$ 1,92), lida pelo Gestor", vd.get("seller_commission") == 1.92, vd.get("seller_commission"))
+confere("a página do Gestor mostra a comissão de R$ 1,92", "1,92" in pagina, pagina[:600])
 
 # --- 3. O Gestor cancela a venda: o orçamento volta a aberto --------------------------------
 entrar("gestor")
@@ -283,16 +289,45 @@ confere("a busca vai para a URL", esperar(lambda: "q=" in (js("location.search")
 confere("a busca acha o orçamento do cliente", esperar(lambda: CLIENTE in linha_da_tabela(CLIENTE) and numero in linha_da_tabela(CLIENTE), 30), linha_da_tabela(CLIENTE))
 confere("a busca não traz o outro cliente", linha_da_tabela(VENCIDO) == "", linha_da_tabela(VENCIDO))
 
-# C13: busca por nome, voltar no navegador: a caixa acompanha o `q` do endereco.
+# Q676: depois de buscar, o cursor volta para a caixa. C13: voltar e avancar, a caixa acompanha o `q` do endereco.
+def no_foco():
+    return js("(() => { const a = document.activeElement; return a ? a.tagName + ' ' + (a.getAttribute('aria-label') || a.innerText || '').trim().slice(0, 40) : 'NADA'; })()")
+
+
+def q_do_endereco():
+    return urllib.parse.parse_qs((js("location.search") or "").lstrip("?")).get("q", [""])[0]
+
+
 ir("/emporio/orcamentos?situacao=todos")
 confere("C13: digita um nome", preencher_aria("Buscar orçamento", CLIENTE) != "SEM CAMPO")
 js("document.querySelector('input[aria-label=\"Buscar orçamento\"]').focus()")
 press_key("Enter")
-confere("C13: o nome vai para a URL", bool(esperar(lambda: "q=" in (js("location.search") or ""), 20)), js("location.search"))
+confere("C13: o nome vai para a URL", bool(esperar(lambda: q_do_endereco() == CLIENTE, 20)), js("location.search"))
+# A lista filtrada na tela (sem o vencido) e uma folga: e ai que um filtro remontado perderia o foco.
+esperar(lambda: linha_da_tabela(VENCIDO) == "" and linha_da_tabela(CLIENTE) != "", 30)
 time.sleep(2)
+confere("Q676: depois de buscar com Enter, o cursor fica na caixa de busca", no_foco() == "INPUT Buscar orçamento", no_foco())
+
+confere("Q676: digita o telefone", preencher_aria("Buscar orçamento", TELEFONE) != "SEM CAMPO")
+js("if (document.activeElement) document.activeElement.blur()")
+# Clique de mouse de verdade: el.click() nao leva o foco ao botao, e o teste passaria a toa.
+xy = _centro("Array.from(document.querySelectorAll('main button[type=submit]')).find(b => b.innerText.trim() === 'Buscar')")
+confere("Q676: acha o botão Buscar", bool(xy), xy)
+if xy:
+    click_at_xy(xy[0], xy[1])
+confere("Q676: o telefone vai para a URL", bool(esperar(lambda: q_do_endereco() == TELEFONE, 20)), js("location.search"))
+time.sleep(3)
+confere("Q676: depois de buscar clicando em Buscar, o cursor volta para a caixa de busca", no_foco() == "INPUT Buscar orçamento", no_foco())
+
+js("history.back()")
+confere("C13: voltar leva ao q anterior (o nome)", bool(esperar(lambda: q_do_endereco() == CLIENTE, 20)), js("location.search"))
+confere_quando("C13: a caixa mostra o nome, como o endereco", lambda: valor_aria("Buscar orçamento") == CLIENTE, 20, lambda: valor_aria("Buscar orçamento"))
 js("history.back()")
 confere("C13: voltar tira o q do endereco", bool(esperar(lambda: "q=" not in (js("location.search") or ""), 20)), js("location.search"))
 confere_quando("C13: a caixa de busca fica vazia, como o endereco", lambda: valor_aria("Buscar orçamento") == "", 20, lambda: valor_aria("Buscar orçamento"))
+js("history.forward()")
+confere("C13: avançar traz o q de volta", bool(esperar(lambda: q_do_endereco() == CLIENTE, 20)), js("location.search"))
+confere_quando("C13: ao avançar, a caixa mostra o nome de novo", lambda: valor_aria("Buscar orçamento") == CLIENTE, 20, lambda: valor_aria("Buscar orçamento"))
 
 confere("busca por telefone que ninguém tem: lista vazia", preencher_aria("Buscar orçamento", "(11) 90000-0000") != "SEM CAMPO" and clicar("Buscar") and esperar(lambda: tem("Nenhum orçamento encontrado"), 30), texto_principal(200))
 

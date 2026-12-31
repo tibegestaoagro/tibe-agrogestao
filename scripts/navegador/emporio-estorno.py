@@ -267,6 +267,7 @@ VALOR_DO_ESTORNO = "(() => { const l = Array.from(document.querySelectorAll('[ro
 FRASE_INTEIRA = "Esta baixa teve desconto ou encargos: só se estorna inteira."
 v_simples = js(VALOR_DO_ESTORNO)
 confere("baixa simples: o 'Valor a estornar' abre editavel e sem a frase", bool(v_simples) and v_simples[0] is False and FRASE_INTEIRA not in painel(), [v_simples, painel()[:200]])
+confere("A7: baixa simples: a frase do painel continua 'Recebimento de R$ 100,00 em <data>'", bool(re.search(r"Recebimento de R\$ 100,00 em \d{2}/\d{2}/\d{4}", painel())), painel()[:300])
 preencher("Valor a estornar", "40,00")
 preencher("Motivo", "Troco errado")
 confere("o estorno do recebimento fecha o painel", enviar_e_esperar_fechar(), painel()[:200])
@@ -366,6 +367,15 @@ confere("abre o painel Estornar da baixa com desconto", abrir_estornar_no_main()
 travado = js(VALOR_DO_ESTORNO)
 confere("baixa com desconto: o 'Valor a estornar' e so para leitura, com 50,00 (45 em dinheiro e 5 de desconto)", bool(travado) and travado[0] is True and travado[1] == "50,00", travado)
 confere("baixa com desconto: a frase '" + FRASE_INTEIRA + "' aparece", FRASE_INTEIRA in painel(), painel()[:400])
+confere("A7: o painel diz 'Recebimento de R$ 45,00, mais R$ 5,00 de desconto'", bool(re.search(r"Recebimento de R\$ 45,00, mais R\$ 5,00 de desconto, em \d{2}/\d{2}/\d{4}", painel())), painel()[:400])
+
+
+def celula_do_valor(trecho_da_linha):
+    """As linhas visiveis da celula Valor (a quinta) da primeira linha da tabela que contem o trecho."""
+    return js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.replace(/\\u00a0/g, ' ').includes(" + repr(trecho_da_linha) + ")); return tr ? tr.children[4].innerText.replace(/\\u00a0/g, ' ').split('\\n').map(s => s.trim()).filter(Boolean) : null; })()")
+
+
+confere("A7: na coluna Valor, 'mais R$ 5,00 de desconto' embaixo de 'R$ 45,00'", celula_do_valor("R$ 45,00") == ["R$ 45,00", "mais R$ 5,00 de desconto"], celula_do_valor("R$ 45,00"))
 
 AVISO_NA_TELA = lambda: "Saldo atual" in painel()
 
@@ -402,3 +412,29 @@ esperar(lambda: not painel_aberto(), 10)
 ir("/emporio/clientes/" + str((joana or {}).get("id")))
 esperar(lambda: tem("Recebimentos"), 60)
 confere("sem confirmar, nada foi estornado", not tem("Estorno de recebimento"), texto_principal(400))
+
+# --- 10. A7: a linha pequena a 390 px, e a baixa com juros e multa -----------------------------------------------------
+passo("10. A linha pequena cabe a 390 px; baixa com juros e multa diz 'sendo ... de juros e multa'")
+lista = (lambda d: d.get("items") if isinstance(d, dict) else d)((api("GET", "/api/v1/emporio/customers?q=Et%20Rita")["body"] or {}).get("data")) or []
+rita = next((x for x in lista if x.get("name") == "Et Rita"), None)
+confere("achou a cliente Et Rita pela API", bool(rita), lista)
+for cliente_, valor_, linha_pequena in ((joana, "R$ 45,00", "mais R$ 5,00 de desconto"), (rita, "R$ 53,00", "sendo R$ 3,00 de juros e multa")):
+    cdp("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=2, mobile=True)
+    ir("/emporio/clientes/" + str((cliente_ or {}).get("id")))
+    esperar(lambda: celula_do_valor(valor_) is not None, 60)
+    confere("390 px: a celula Valor traz '" + linha_pequena + "'", linha_pequena in (celula_do_valor(valor_) or []), celula_do_valor(valor_))
+    larg = js("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")
+    confere("390 px, " + linha_pequena + ": a pagina nao rola de lado", larg[1] <= 390 and larg[0] <= larg[1], larg)
+    cdp("Emulation.clearDeviceMetricsOverride")
+
+cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
+ir("/emporio/clientes/" + str((rita or {}).get("id")))
+esperar(lambda: celula_do_valor("R$ 53,00") is not None, 60)
+confere("juros: na coluna Valor, 'sendo R$ 3,00 de juros e multa' embaixo de 'R$ 53,00'", celula_do_valor("R$ 53,00") == ["R$ 53,00", "sendo R$ 3,00 de juros e multa"], celula_do_valor("R$ 53,00"))
+confere("juros: abre o painel Estornar", abrir_estornar_no_main(), texto_principal(300))
+confere("juros: o painel diz 'Recebimento de R$ 53,00, sendo R$ 3,00 de juros e multa'", bool(re.search(r"Recebimento de R\$ 53,00, sendo R\$ 3,00 de juros e multa, em \d{2}/\d{2}/\d{4}", painel())), painel()[:400])
+travado = js(VALOR_DO_ESTORNO)
+confere("juros: o 'Valor a estornar' e so para leitura, com 50,00 (o principal)", bool(travado) and travado[0] is True and travado[1] == "50,00", travado)
+press_key("Escape")
+esperar(lambda: not painel_aberto(), 10)
+cdp("Emulation.clearDeviceMetricsOverride")

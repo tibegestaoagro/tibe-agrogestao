@@ -17,7 +17,8 @@ import { papelFinanceiro } from "./_emporio-papel";
  *   - as contas a pagar "Et Despesa" (R$ 100,00) e "Et Despesa Grande" (R$ 1.000,00), ambas em "A classificar";
  *   - FIADO: "Et Maria" deve R$ 100,00 (venda no fiado), e ja pagou os R$ 100,00 em DINHEIRO na gaveta da loja:
  *     o roteiro estorna parte do recebimento e cancela a venda, e a gaveta tem de voltar uma vez so;
- *   - et-financeiro@teste.local (Financeiro) e et-gestor@teste.local (Gestor da Loja 1).
+ *   - et-financeiro@teste.local (Financeiro) e et-gestor@teste.local (Gestor da Loja 1);
+ *   - A7: "Et Joana" (baixa com desconto) e "Et Rita" (baixa com juros R$ 2,00 e multa R$ 1,00).
  *
  * Apaga antes o que rodadas anteriores criaram. Idempotente. `--limpar` so apaga. So banco local:
  * `exigirBancoLocal()` barra o resto. Os dois usuarios ficam na conta: sao inofensivos e o upsert os reaproveita.
@@ -220,6 +221,33 @@ async function main() {
   exigir(
     await cx.transferirCaixaAction(db, dono, { operation_key: `cenario-et-zera-${Date.now()}`, from: { bank_account_id: segunda }, to: { bank_account_id: terceira }, amount: 45, notes: "zera a conta que recebeu" } as never),
     "transferencia que zera a conta",
+  );
+  // A7: principal 50 mais encargos 3; o PIX vai para uma conta que o roteiro nao soma.
+  const quarta = await contaNova("Quarta Conta");
+  const rita = await prisma.emporioCustomer.create({ data: { tenant_id, name: `${PREFIXO}Rita`, person_kind: "pf", phone: "34990000095" } as never });
+  exigir(
+    await vendas.venderAction(db, dono, {
+      operation_key: `cenario-et-rita-${Date.now()}`,
+      establishment_id: loja,
+      cash_register_id: turno.cash_register_id,
+      customer_id: rita.id,
+      items: [{ emporio_product_id: racao, presentation_id: quilo, quantity: 5 }],
+      payments: [{ amount: 50, kind: "fiado", due_date: somaDias(hojeStr, 5) }],
+    } as never),
+    "venda fiado da Rita",
+  );
+  const contaDaRita = await prisma.financialEntry.findFirstOrThrow({ where: { tenant_id, emporio_customer_id: rita.id }, select: { id: true } });
+  exigir(
+    await cx.receberFiadoAction(db, dono, {
+      operation_key: `cenario-et-recebe-rita-${Date.now()}`,
+      customer_id: rita.id,
+      establishment_id: loja,
+      amount: 53,
+      kind: "pix",
+      bank_account_id: quarta,
+      valores: [{ entry_id: contaDaRita.id, interest: 2, fine: 1 }],
+    } as never),
+    "recebimento com juros e multa",
   );
   console.log("Conta do seed:", tenant_id, "(hoje:", hojeStr + ")");
   console.log("Loja:", loja, "Conta:", conta, "Financeiro:", EMAILS.financeiro, "Gestor:", EMAILS.gestor);
