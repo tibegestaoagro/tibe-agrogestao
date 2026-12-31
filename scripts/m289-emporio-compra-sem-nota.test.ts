@@ -102,7 +102,7 @@ secao("Seção 2 (T2): a nota impressa na tela Compras", () => {
       "trigger={<Button>Compra sem nota</Button>}",
       'title="Compra sem nota"',
       'description="Para a compra que não tem nota fiscal. A mercadoria entra no estoque quando a compra é recebida."',
-      "Tem nota com chave de 44 números? Feche este painel e use Bipar nota ou Lançar nota impressa. Talão sem chave se lança aqui. Nota de serviço entra em Notas recebidas, por Importar XML.",
+      "Tem nota com chave de 44 números? Feche este painel e use Bipar nota ou Lançar nota impressa. Talão sem chave se lança aqui. Nota de serviço entra em Notas recebidas, por Importar XML ou Bipar nota.",
       "Tem nota com chave de 44 números? Feche este painel e use Bipar nota; se ela ainda não chegou ao Tibé, peça ao escritório para lançá-la. Talão sem chave se lança aqui.",
       "focarCampoId={focoDoPainel}",
     ],

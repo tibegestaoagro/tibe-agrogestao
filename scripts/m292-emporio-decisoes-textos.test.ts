@@ -69,7 +69,7 @@ secao("3. A6: a frase do painel Compra sem nota", () => {
     "A6",
     `${COMP}/compra-form.tsx`,
     [
-      "Tem nota com chave de 44 números? Feche este painel e use Bipar nota ou Lançar nota impressa. Talão sem chave se lança aqui. Nota de serviço entra em Notas recebidas, por Importar XML.",
+      "Tem nota com chave de 44 números? Feche este painel e use Bipar nota ou Lançar nota impressa. Talão sem chave se lança aqui. Nota de serviço entra em Notas recebidas, por Importar XML ou Bipar nota.",
       "Tem nota com chave de 44 números? Feche este painel e use Bipar nota; se ela ainda não chegou ao Tibé, peça ao escritório para lançá-la. Talão sem chave se lança aqui.",
     ],
     ["Tem a nota fiscal? Feche este painel"],
