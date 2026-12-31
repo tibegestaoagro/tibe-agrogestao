@@ -510,7 +510,7 @@ export function ParteDeNotasRecebidas() {
           },
           {
             quando: "“Esta nota já foi recebida”",
-            fazer: <>A nota já está no Tibé. Clique em <strong>Abrir a nota</strong>, que aparece embaixo do campo, e siga dali. Se a nota guardada é uma cópia <strong>Não conferida</strong> e você tem o XML original, veja <Link className="underline" href={`${B}/notas-recebidas#trocar-pelo-original`}>Trocar a cópia pelo XML original</Link>.</>,
+            fazer: <>A nota já está no Tibé. Clique em <strong>Abrir a nota</strong>, que aparece embaixo do campo, e siga dali. Numa nota <strong>Não conferida</strong>, essa recusa quer dizer que o arquivo que você enviou não é o XML original assinado: veja <Link className="underline" href={`${B}/notas-recebidas#trocar-pelo-original`}>Trocar a cópia pelo XML original</Link>.</>,
           },
           {
             quando: "“Esta nota é para o CNPJ ...” ou “para a empresa ..., que está arquivada”",
@@ -569,7 +569,7 @@ export function ParteDeNotasRecebidas() {
             fazer: "Vale o mesmo aceite de sempre. Depois de aceitar, a troca é feita do mesmo jeito, e a nota fica marcada como Assinatura não oficial.",
           },
           {
-            quando: "A nota foi digitada, e o Tibé recusa o XML com “Esta nota já foi recebida”",
+            quando: "A nota foi digitada, e o Tibé recusa o XML com “Esta nota já foi digitada à mão em …”",
             fazer: "A troca vale só para a cópia que entrou como Não conferida. Nota digitada não é trocada.",
           },
         ]}
@@ -591,7 +591,7 @@ export function ParteDeNotasRecebidas() {
         ]}
         problemas={[
           {
-            quando: "“Esta nota já foi recebida” embaixo do campo da chave",
+            quando: "“Esta nota já foi recebida em …” ou “Esta nota já foi digitada à mão em …” embaixo do campo da chave",
             fazer: "A nota já está no Tibé, importada ou digitada. Não digite de novo: clique em Abrir a nota. Se já existe o XML, use o XML, que traz tudo certinho.",
           },
           {
@@ -809,8 +809,8 @@ export function ParteDeNotasRecebidas() {
             fazer: <>No painel do <strong>Bipar</strong>, clique em <strong>Digitar esta nota</strong> para abrir de novo, ou em <strong>Importar XML</strong> se o arquivo chegou.</>,
           },
           {
-            quando: "“Esta nota já foi recebida”",
-            fazer: <>A nota já está no Tibé. Clique em <strong>Abrir a nota</strong>. A nota digitada não é trocada pelo XML depois: confira os valores antes de lançar.</>,
+            quando: "“Esta nota já foi recebida em …” ou “Esta nota já foi digitada à mão em …”",
+            fazer: <>A nota já está no Tibé: clique em <strong>Abrir a nota</strong>. Se ela entrou pelo XML, siga por ela. Se foi digitada à mão, o XML não a troca: confira os valores com a nota de serviço antes de lançar.</>,
           },
           {
             quando: "“A data de emissão não pode ser futura.”",
