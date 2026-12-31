@@ -164,7 +164,7 @@ export function ParteDeConfiguracoes() {
           },
           {
             quando: "Não vejo a seção Resultados",
-            fazer: "É de propósito: ela é só do Dono e do Financeiro. O Gerente geral vê nela apenas o Custo médio.",
+            fazer: "É de propósito: a seção é do Dono e do Financeiro. O Gerente geral vê nela só o Custo médio.",
           },
         ]}
       >
@@ -730,9 +730,9 @@ export function ParteDeVendedores() {
         paraQueServe="Guardar o vendedor e o percentual dele, para escolher na venda e no orçamento."
         passos={[
           <>Abra <strong>Meu Empório</strong>, <strong>Vendas</strong> e <strong>Vendedores</strong>. Clique em <strong>Novo vendedor</strong>.</>,
-          <>Só o nome é obrigatório. Em <strong>Comissão (%)</strong>, digite o percentual com vírgula, por exemplo 2,5, ou deixe vazio para um vendedor sem comissão (como o Site). O Administrativo e o Vendedor com a chave Lançar compra cadastram sem esse campo.</>,
+          <>Só o nome é obrigatório. Em <strong>Comissão (%)</strong>, digite o percentual com vírgula, por exemplo 2,5, ou deixe vazio para um vendedor sem comissão (como o Site). O Vendedor e o Administrativo com a chave Lançar compra cadastram sem esse campo.</>,
           <>Em <strong>Usuário do sistema</strong>, ligue o vendedor a quem entra no sistema, se for o caso: quando essa pessoa lançar uma venda, ele já vem escolhido. Cada usuário tem no máximo um vendedor.</>,
-          <>Clique em <strong>Cadastrar vendedor</strong>. Ele aparece na lista com a comissão e o saldo a pagar.</>,
+          <>Clique em <strong>Cadastrar vendedor</strong>. Ele aparece na lista. Quem vê a comissão vê também o percentual e o saldo a pagar.</>,
           "O percentual, o saldo e o extrato de comissão aparecem só para o Dono, o Gerente geral, o Gestor da loja e o Financeiro.",
         ]}
         problemas={[
@@ -742,7 +742,7 @@ export function ParteDeVendedores() {
           },
           {
             quando: "Não vejo o botão Novo vendedor",
-            fazer: "Cadastrar e editar vendedor é de quem lança compra: o Gestor, o Gerente geral, o Dono e o Vendedor com a chave Lançar compra.",
+            fazer: "Cadastrar e editar vendedor é de quem lança compra: o Gestor, o Gerente geral, o Dono, e o Vendedor ou o Administrativo com a chave Lançar compra.",
           },
         ]}
       />
