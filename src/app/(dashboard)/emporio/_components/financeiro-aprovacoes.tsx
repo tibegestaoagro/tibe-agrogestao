@@ -42,7 +42,7 @@ function valorDoPedido(p: PedidoDePagamentoView): string {
   return p.total > 0 ? `${reaisBr(p.total)} + ${reaisBr(cheque)} em cheque` : `${reaisBr(cheque)} em cheque`;
 }
 
-/** O que o pedido guardou para UMA conta (valor, desconto e encargos): é exatamente o que a aprovação paga. */
+/** O que o pedido guardou para UMA conta (valor, desconto e encargos): a aprovação paga isso, salvo o item que quita com juros do sistema (Q693). */
 export type ValorGuardado = {
   entry_id: string;
   amount: number;
