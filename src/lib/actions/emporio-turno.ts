@@ -10,6 +10,7 @@ import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
 import { empresaDaLoja, escritaComDataDeHoje, semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
+import { avisarSolicitanteDoVencimento, MOTIVO_DO_VENCIMENTO, pedidosDaGaveta, type PedidoVencido } from "@/lib/emporio/pedido-pagamento";
 import { cruzarLojas, recorteDaEmpresa } from "@/lib/actions/emporio-empresas";
 import {
   caixasDoAtor,
@@ -195,7 +196,10 @@ export type TurnoView = {
   handovers: EntregaView[];
 };
 
-export type TurnoGravadoView = TurnoView & { replayed: boolean };
+/** `expired_payment_requests`: pedidos de pagamento que este encerramento venceu (Q680); 0 na abertura. */
+export type TurnoGravadoView = TurnoView & { replayed: boolean; expired_payment_requests: number };
+/** `pending_payment_requests`: pedidos pendentes que o encerramento deste caixa venceria (Q680); 0 no turno fechado. */
+export type TurnoLidoView = TurnoView & { pending_payment_requests: number };
 
 async function viewsDosTurnos(
   db: TenantPrismaClient,
@@ -263,7 +267,7 @@ async function turnoAlheio(db: TenantPrismaClient, ator: Ator, abertoPor: string
 
 async function turnoPorId(db: TenantPrismaClient, ator: Ator, id: string, replayed: boolean): Promise<ActionResult<TurnoGravadoView>> {
   const [t] = await viewsDosTurnos(db, ator, { id }, 1);
-  return t ? ok({ ...t, replayed }) : NAO_ACHADO("Turno");
+  return t ? ok({ ...t, replayed, expired_payment_requests: 0 }) : NAO_ACHADO("Turno");
 }
 
 /**
@@ -822,7 +826,13 @@ export async function encerrarTurnoAction(
   escritaComDataDeHoje(); // a contagem, o malote e a diferença gravam com o instante de agora
   const chave = String(input?.operation_key ?? "").trim();
   if (!chave) return SEM_CHAVE();
-  const repeticao = () => turnoGravado(db, ator, { close_operation_key: chave }, { id: String(sessionId ?? "") });
+  // Q680: os vencidos por este fechamento são os da gaveta com `decided_at` igual ao `closed_at`.
+  const repeticao = async () => {
+    const r = await turnoGravado(db, ator, { close_operation_key: chave }, { id: String(sessionId ?? "") });
+    if (!r?.ok || !r.data.closed_at) return r;
+    const vencidos = await pedidosDaGaveta(db, r.data.cash_register_id, { status: "vencido", decided_at: new Date(r.data.closed_at) });
+    return ok({ ...r.data, expired_payment_requests: vencidos.length });
+  };
   const gravado = await repeticao();
   if (gravado) return gravado;
 
@@ -851,6 +861,7 @@ export async function encerrarTurnoAction(
   const maloteCent = centavos(input.malote_amount);
   if (maloteCent > contadoCent) return MALOTE_GRANDE();
   const justificativa = texto(input.justification);
+  let vencidos: PedidoVencido[] = [];
 
   try {
     await runSerializableTenantTransaction(db, async (tx) => {
@@ -911,8 +922,29 @@ export async function encerrarTurnoAction(
           `Encerrou o Caixa ${sessao.cash_register.number} da ${sessao.establishment.name}: contou ${dinheiro(contadoCent / 100)}, ${fraseDaDiferenca(contagem.diffCent)}` +
           (maloteCent > 0 ? `, malote de ${dinheiro(maloteCent / 100)}` : ""),
       });
+      // Q680: o pedido pela gaveta vence com o caixa, inteiro, mesmo com outras origens.
+      vencidos = await pedidosDaGaveta(tx, sessao.cash_register_id, { status: "pendente" });
+      for (const p of vencidos) {
+        await tx.emporioPaymentRequest.update({
+          where: { id: p.id },
+          data: { status: "vencido", reason: MOTIVO_DO_VENCIMENTO, decided_at: agora },
+        });
+        await registrarNoHistorico(tx, ator, {
+          action: "pagamento.vencer",
+          establishment_id: p.establishment_id ?? sessao.establishment_id,
+          target_type: "pedido_pagamento",
+          target_id: p.id,
+          summary: `Cancelou o pedido de pagamento de ${p.entry_ids.length} conta(s), ${dinheiro(Number(p.total))}: o Caixa ${sessao.cash_register.number} da ${sessao.establishment.name} foi fechado antes da aprovação`,
+        });
+      }
     });
-    return turnoPorId(db, ator, sessao.id, false);
+    try {
+      await avisarSolicitanteDoVencimento(db, vencidos);
+    } catch (err) {
+      console.warn("[emporio] o caixa fechou, mas o aviso dos pedidos vencidos falhou", err);
+    }
+    const fechado = await turnoPorId(db, ator, sessao.id, false);
+    return fechado.ok ? ok({ ...fechado.data, expired_payment_requests: vencidos.length }) : fechado;
   } catch (err) {
     // A mesma chave em paralelo: a segunda encontra o turno já fechado pela
     // primeira e devolve o encerramento dela, não SESSION_CLOSED.
@@ -1121,7 +1153,7 @@ export async function listarTurnosAction(
   );
 }
 
-export async function lerTurnoAction(db: TenantPrismaClient, ator: Ator, sessionId: string): Promise<ActionResult<TurnoView>> {
+export async function lerTurnoAction(db: TenantPrismaClient, ator: Ator, sessionId: string): Promise<ActionResult<TurnoLidoView>> {
   const semFiscal = await recusarFiscal(db, ator, "os turnos de caixa");
   if (semFiscal) return semFiscal;
   const hoje = await soTurnosDeHoje(db, ator);
@@ -1131,5 +1163,7 @@ export async function lerTurnoAction(db: TenantPrismaClient, ator: Ator, session
   });
   if (!s || !(await lojaVisivel(db, ator, s.establishment_id))) return NAO_ACHADO("Turno");
   const [t] = await viewsDosTurnos(db, ator, { id: s.id }, 1);
-  return t ? ok(t) : NAO_ACHADO("Turno");
+  if (!t) return NAO_ACHADO("Turno");
+  const pendentes = t.status === "open" ? await pedidosDaGaveta(db, t.cash_register_id, { status: "pendente" }) : [];
+  return ok({ ...t, pending_payment_requests: pendentes.length });
 }

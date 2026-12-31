@@ -25,7 +25,8 @@ export type { PedidoDePagamentoView } from "@/lib/emporio/pedido-pagamento";
  * pagamento acontece, com o saldo conferido na hora) ou recusado com motivo.
  */
 
-const STATUS = ["pendente", "aprovado", "recusado"] as const;
+const STATUS = ["pendente", "aprovado", "recusado", "vencido"] as const;
+const DECIDIDOS = ["aprovado", "recusado", "vencido"];
 type StatusDoPedido = (typeof STATUS)[number];
 
 const NAO_ACHADO = () => fail("NOT_FOUND", "Pedido de pagamento não encontrado.", 404, "request_id");
@@ -40,7 +41,7 @@ export async function listarPedidosDePagamentoAction(
   if (neg) return neg;
   const status = opts?.status;
   if (status !== undefined && status !== "decididos" && !STATUS.includes(status)) {
-    return fail("VALIDATION_ERROR", "Escolha um estado válido: pendente, aprovado, recusado ou decididos.", 422, "status");
+    return fail("VALIDATION_ERROR", "Escolha um estado válido: pendente, aprovado, recusado, vencido ou decididos.", 422, "status");
   }
   if (status === "decididos") {
     // Cursor: `before` é o decided_at do último item da página anterior (ISO) e `before_id` o id dele, que desempata
@@ -59,13 +60,13 @@ export async function listarPedidosDePagamentoAction(
         ? { OR: [{ decided_at: { lt: antes } }, { decided_at: antes, id: { lt: antesId } }] }
         : { decided_at: { lt: antes } };
     const decididos = await db.emporioPaymentRequest.findMany({
-      where: { status: { in: ["aprovado", "recusado"] }, ...corte },
+      where: { status: { in: DECIDIDOS }, ...corte },
       include: INCLUDE_PEDIDO,
       orderBy: [{ decided_at: "desc" }, { id: "desc" }],
       take: DECIDIDOS_POR_VEZ,
     });
     // Os decididos seguem pelo cursor ("Ver mais antigos"); `total` conta todos, `page` e `per_page` dizem o recorte.
-    const total = await db.emporioPaymentRequest.count({ where: { status: { in: ["aprovado", "recusado"] } } });
+    const total = await db.emporioPaymentRequest.count({ where: { status: { in: DECIDIDOS } } });
     return ok({ linhas: await viewsDosPedidos(db, decididos), total, page: 1, per_page: DECIDIDOS_POR_VEZ });
   }
   // Q366 (achado do juiz, 18/11): os pendentes e os de um estado paginam como as outras listas, sem o corte

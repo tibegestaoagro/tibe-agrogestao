@@ -4,12 +4,12 @@ import { decToNum, isoOrNull } from "@/lib/serialize";
 import { dinheiro } from "@/lib/emporio/historico";
 import { notify } from "@/lib/notify";
 import { sendEmail } from "@/lib/email-send";
-import { buildPaymentRequestEmailHtml } from "@/lib/email-templates";
+import { buildAlertEmailHtml, buildPaymentRequestEmailHtml } from "@/lib/email-templates";
 
 /**
- * Entrega 3 do financeiro (Q227): a visão do pedido de aprovação de pagamento e o aviso aos aprovadores.
- * Mora aqui, e não nas actions, para `emporio-despesas` (que cria o pedido) e `emporio-aprovacoes` (que o decide)
- * não se importarem em círculo.
+ * Entrega 3 do financeiro (Q227): a visão do pedido de aprovação de pagamento e os avisos dele.
+ * Mora aqui, e não nas actions, para `emporio-despesas` (que cria o pedido), `emporio-aprovacoes` (que o decide)
+ * e `emporio-turno` (que o vence) não se importarem em círculo.
  */
 
 /** O que o pedido guardou para UMA conta (valor, desconto e encargos): é exatamente o que a aprovação paga. */
@@ -76,7 +76,7 @@ export type LugarDoPedidoView = { kind: "gaveta" | "gerencia" | "conta"; id: str
 
 export type PedidoDePagamentoView = {
   id: string;
-  status: "pendente" | "aprovado" | "recusado";
+  status: "pendente" | "aprovado" | "recusado" | "vencido";
   total: number;
   created_at: string;
   requested_by: { id: string; name: string };
@@ -115,6 +115,45 @@ export async function contaEmAprovacao(tx: object, ids: string[]): Promise<boole
     select: { id: true },
   });
   return !!p;
+}
+
+export const MOTIVO_DO_VENCIMENTO = "O caixa do pedido foi fechado antes da aprovação.";
+
+/** Q680: os pedidos (dentro de `where`) que tiram dinheiro da gaveta deste caixa, pela coluna ou por uma das origens. */
+export async function pedidosDaGaveta(tx: object, cashRegisterId: string, where: Prisma.EmporioPaymentRequestWhereInput) {
+  const linhas = await (tx as Prisma.TransactionClient).emporioPaymentRequest.findMany({ where, orderBy: { created_at: "asc" } });
+  return linhas.filter((p) => {
+    const origens = (p.pay_input as { origens?: unknown } | null)?.origens;
+    return (
+      p.cash_register_id === cashRegisterId ||
+      (Array.isArray(origens) && origens.some((o) => (o as { cash_register_id?: unknown } | null)?.cash_register_id === cashRegisterId))
+    );
+  });
+}
+
+export type PedidoVencido = { id: string; requested_by_user_id: string; establishment_id: string | null; total: Prisma.Decimal; entry_ids: string[] };
+
+/** Email a quem pediu (Q680); sem WhatsApp. Nunca lança. */
+export async function avisarSolicitanteDoVencimento(db: TenantPrismaClient, pedidos: PedidoVencido[]): Promise<void> {
+  for (const p of pedidos) {
+    try {
+      const u = await db.user.findFirst({ where: { id: p.requested_by_user_id, active: true }, select: { tenant_id: true, email: true } });
+      if (!u) continue;
+      const contas = p.entry_ids.length === 1 ? "1 conta" : `${p.entry_ids.length} contas`;
+      await sendEmail({
+        to: u.email,
+        subject: "Pedido de pagamento cancelado: o caixa foi fechado",
+        html: buildAlertEmailHtml({
+          message: `${MOTIVO_DO_VENCIMENTO} O seu pedido de ${dinheiro(decToNum(p.total) ?? 0)} (${contas}) foi cancelado. O que ele pagaria voltou ao A pagar.`,
+        }),
+        tenant_id: u.tenant_id,
+        type: "emporio_pedido_pagamento",
+        related_id: p.id,
+      });
+    } catch (err) {
+      console.warn("[emporio] não foi possível avisar quem pediu que o pedido de pagamento venceu", err);
+    }
+  }
 }
 
 /** Monta as visões de uma lista de pedidos com poucas leituras (contas, lugares e decisores de uma vez). */

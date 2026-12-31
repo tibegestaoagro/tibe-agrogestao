@@ -5,13 +5,13 @@ import { listarPedidosDePagamentoAction } from "@/lib/actions/emporio-aprovacoes
 import { guardEmporio, paginaSchema, respostaPaginada } from "@/lib/emporio/rota";
 
 /**
- * GET /api/v1/emporio/finance/payment-requests?status=pendente|aprovado|recusado|decididos: os pedidos de
+ * GET /api/v1/emporio/finance/payment-requests?status=pendente|aprovado|recusado|vencido|decididos: os pedidos de
  * aprovação de pagamento. Pendente e os estados paginam (`page`, `per_page`, `order`; Q366); `decididos` segue
  * pelo cursor (`before`, `before_id`). As linhas em `data`, e `meta: { total, page, per_page }`.
  */
 
 const schema = paginaSchema("pedidos").extend({
-  status: z.enum(["pendente", "aprovado", "recusado", "decididos"], { error: "Escolha um estado válido: pendente, aprovado, recusado ou decididos." }).optional(),
+  status: z.enum(["pendente", "aprovado", "recusado", "vencido", "decididos"], { error: "Escolha um estado válido: pendente, aprovado, recusado, vencido ou decididos." }).optional(),
   before: z.string().datetime({ error: "Use uma data ISO8601." }).optional(),
   before_id: z.string({ error: "Informe o id do cursor." }).min(1).optional(),
 });

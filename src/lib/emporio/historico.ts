@@ -63,6 +63,7 @@ export const ACOES_DO_HISTORICO = {
   "pagamento.pedir": "Pedido de aprovação de pagamento",
   "pagamento.aprovar": "Pagamento aprovado",
   "pagamento.recusar": "Pagamento recusado",
+  "pagamento.vencer": "Pedido de pagamento vencido",
   "conciliacao.carimbar": "Conferência com o banco",
   "conciliacao.descarimbar": "Conferência desfeita",
   "conciliacao.carimbar_lote": "Conferência de várias linhas com o banco",
