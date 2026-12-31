@@ -206,13 +206,6 @@ async function fatosDaLoja(db: TenantPrismaClient, companyId: string, lojaId: st
     if (l) lancamentos.push(l);
   }
 
-  // Diferença de sangria e malote confirmados no mês: a conferência de caixa já está nas perdas do quadro, estas não.
-  const entregas = await db.cashHandover.findMany({
-    where: { establishment_id: lojaId, confirmed_at: { gte: janela.de, lt: janela.ate }, difference: { not: null } },
-    select: { difference: true },
-  });
-  const diferencaEntregaCent = 0 - entregas.reduce((s, e) => s + centavos(decToNum(e.difference) ?? 0), 0);
-
   return {
     company_id: companyId,
     establishment_id: lojaId,
@@ -223,7 +216,8 @@ async function fatosDaLoja(db: TenantPrismaClient, companyId: string, lojaId: st
     custoCent: apuracao.custoCent,
     ajusteCartaoCent: apuracao.ajusteCartaoCent,
     perdasCent: apuracao.perdasCent,
-    diferencaEntregaCent,
+    // Q684: a mesma apuração do quadro; fora de `perdasCent` para não somar duas vezes.
+    diferencaEntregaCent: apuracao.diferencaEntregaCent ?? 0,
     comissaoCent: (apuracao.comissaoVendedorCent ?? 0) + (apuracao.comissaoFranqueadoCent ?? 0),
     freteRecebidoCent: apuracao.freteRecebidoCent,
     boletoJurosCent: apuracao.boletoJurosCent,

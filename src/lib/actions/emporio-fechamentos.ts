@@ -5,7 +5,7 @@ import { decToNum, isoOrNull } from "@/lib/serialize";
 import { exigir, papelDoEmporio, podeFechamento, type PermissaoFechamento } from "@/lib/emporio/papel";
 import { isSerializableConflict, runSerializableTenantTransaction } from "@/lib/financial";
 import { inicioDoMesInstante, lerMes, mesAtualEmBrasilia, primeiroDia, somarMeses, textoDoMes, type MesCivil } from "@/lib/emporio/mes";
-import { apurarLoja, montarQuadro, type ApuracaoDaLoja } from "@/lib/actions/emporio-resultado";
+import { apurarLoja, montarQuadro, semMovimento, type ApuracaoDaLoja, type ApuradaDaLoja } from "@/lib/actions/emporio-resultado";
 import { fatosParaORetrato, type DreDoRetrato } from "@/lib/actions/emporio-dre";
 import { mesPorExtenso, RETRATO_PENDENTE } from "@/lib/emporio/fechamento";
 import { registrarNoHistorico } from "@/lib/emporio/historico";
@@ -212,7 +212,7 @@ export type RetratoEconomico = {
   operation_key?: string;
 };
 
-/** O retrato do resultado do mês: a apuração de cada loja não arquivada da empresa, o resumo e as pendências. */
+/** O retrato do resultado do mês: a apuração de cada loja da empresa (arquivada só com movimento, Q684), o resumo e as pendências. */
 async function montarRetratoEconomico(
   db: TenantPrismaClient,
   empresa: { id: string; name: string },
@@ -220,12 +220,15 @@ async function montarRetratoEconomico(
 ): Promise<ActionResult<RetratoEconomico>> {
   const janela = { de: inicioDoMesInstante(mes), ate: inicioDoMesInstante(somarMeses(mes, 1)) };
   const lojas = await db.establishment.findMany({
-    where: { company_id: empresa.id, archived_at: null },
-    select: { id: true, name: true },
+    where: { company_id: empresa.id },
+    select: { id: true, name: true, archived_at: true },
     orderBy: { name: "asc" },
   });
-  const apuradas: { loja: { id: string; name: string }; apuracao: ApuracaoDaLoja }[] = [];
-  for (const loja of lojas) apuradas.push({ loja, apuracao: await apurarLoja(db, loja.id, mes, janela, { comUltimos30: true }) });
+  const apuradas: ApuradaDaLoja[] = [];
+  for (const loja of lojas) {
+    const apuracao = await apurarLoja(db, loja.id, mes, janela, { comUltimos30: true });
+    if (!loja.archived_at || !semMovimento(apuracao)) apuradas.push({ loja, apuracao });
+  }
 
   const resumoDe = async (a: typeof apuradas): Promise<ResumoDoResultado> => {
     const q = await montarQuadro(a, { todas: false, mes, janela }, db);
@@ -254,7 +257,7 @@ async function montarRetratoEconomico(
     month: textoDoMes(mes),
     company: empresa,
     formato: 1,
-    // A DRE grava também as lojas arquivadas da empresa; o quadro (a lista de lojas acima) segue só com as ativas.
+    // A DRE grava todas as lojas da empresa; o quadro, as ativas e as arquivadas com movimento (Q684).
     dre: await fatosParaORetrato(db, empresa.id, await db.establishment.findMany({ where: { company_id: empresa.id }, select: { id: true }, orderBy: { name: "asc" } }), mes),
     lojas: apuradas.map((a) => ({ establishment_id: a.loja.id, name: a.loja.name, apuracao: a.apuracao })),
     resumo: { lojas: resumoLojas, total: apuradas.length === 0 ? { sales: 0, margin: 0, fixed_expenses: 0, losses: 0, result: 0 } : await resumoDe(apuradas) },

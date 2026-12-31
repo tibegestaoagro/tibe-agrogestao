@@ -82,6 +82,8 @@ export type LojaDoResultadoView = {
   charges_paid: number;
   result: number;
   card_cost: CustoDoCartaoView;
+  /** Q684: loja arquivada que entrou no quadro porque a apuração dela no período não é zero. */
+  archived: boolean;
 };
 
 /** Q272: o custo efetivo do cartão no mês, `pct` = (taxa + antecipação) / vendas no cartão, nulo sem venda no cartão. */
@@ -124,7 +126,8 @@ export type ResultadoDaLojaView = {
   margin_pct: number | null;
   /** Perdas e quebras: linha própria, fora do custo. */
   losses: number;
-  losses_detail: { stock_losses: number; transfer_differences: number; cash_count_differences: number };
+  /** Q684: `handover_differences` é a diferença de sangria e malote confirmados no mês (positivo é perda). */
+  losses_detail: { stock_losses: number; transfer_differences: number; cash_count_differences: number; handover_differences: number };
   fixed_expenses: number;
   fixed_expenses_items: { name: string; establishment_id: string; amount: number; due_date: string; status: string }[];
   /** Frete cobrado do cliente (repasse): fora da margem, a diferença entra no resultado. */
@@ -162,7 +165,7 @@ export type ResultadoDaLojaView = {
   };
   estimated: boolean;
   estimated_reasons: string[];
-  /** Só na visão somada (`all`): uma linha por loja não arquivada. */
+  /** Só na visão somada (`all`): uma linha por loja, com as arquivadas que têm apuração no período (Q684). */
   stores?: LojaDoResultadoView[];
 };
 
@@ -351,6 +354,8 @@ export type ApuracaoDaLoja = {
   diferencaTransfCent: number;
   conferenciaCent: number;
   perdasCent: number;
+  /** Q684: diferença de sangria e malote (positivo é perda), fora de `perdasCent`. Opcional: retrato antigo vale 0. */
+  diferencaEntregaCent?: number;
   perdaSemCusto: number;
   fixas: { name: string; establishment_id: string; amount: number; due_date: string; status: string }[];
   fixasCent: number;
@@ -428,6 +433,13 @@ export async function apurarLoja(
   // `0 -` e não o sinal de menos: sem conferência o resultado seria -0, que o JSON do retrato grava como 0.
   const conferenciaCent = 0 - conferencias.reduce((s, c) => s + centavos(decToNum(c.difference) ?? 0), 0);
   const perdasCent = perdasEstoqueCent + diferencaTransfCent + conferenciaCent;
+
+  // Q684: a diferença de sangria e malote confirmados no mês; a conferência de caixa já está em `perdasCent`.
+  const entregas = await db.cashHandover.findMany({
+    where: { establishment_id: lojaId, confirmed_at: { gte: mesJanela.de, lt: mesJanela.ate }, difference: { not: null } },
+    select: { difference: true },
+  });
+  const diferencaEntregaCent = 0 - entregas.reduce((s, e) => s + centavos(decToNum(e.difference) ?? 0), 0);
 
   // Fixas: pelo vencimento no mês (data de calendário, meia-noite UTC). A despesa
   // dividida entra pelas partes de cada loja, que somam o total.
@@ -597,6 +609,7 @@ export async function apurarLoja(
     diferencaTransfCent,
     conferenciaCent,
     perdasCent,
+    diferencaEntregaCent,
     perdaSemCusto,
     fixas: fixas.map((f) => ({
       name: f.fixed_occurrence?.template.name ?? "",
@@ -611,8 +624,15 @@ export async function apurarLoja(
   };
 }
 
+/** Q684: nenhum valor em centavos da apuração da loja no período é diferente de zero. */
+export function semMovimento(apuracao: ApuracaoDaLoja): boolean {
+  return Object.entries(apuracao).every(([campo, valor]) => !campo.endsWith("Cent") || !valor);
+}
+
+type LojaDaVisao = { id: string; name: string; archived_at: Date | null };
+
 type Visao = {
-  lojas: { id: string; name: string }[];
+  lojas: LojaDaVisao[];
   todas: boolean;
   mes: MesCivil;
   janela: Janela;
@@ -646,19 +666,20 @@ async function lerVisao(db: TenantPrismaClient, ator: Ator, input: ResultadoInpu
         "establishment_id",
       );
     }
-    // Empresa arquivada ainda filtra: o mês dela pode ter fechamento, e as lojas arquivadas saem de qualquer forma.
+    // Empresa arquivada ainda filtra: o mês dela pode ter fechamento e lojas com movimento.
     if (empresaId && !(await db.emporioCompany.findFirst({ where: { id: empresaId }, select: { id: true } }))) {
       return fail("NOT_FOUND", "Empresa não encontrada.", 404, "company_id");
     }
+    // Q684: as arquivadas vêm junto; quem apura tira as que estão sem movimento.
     const lojas = await db.establishment.findMany({
-      where: { archived_at: null, ...(empresaId ? { company_id: empresaId } : {}) },
-      select: { id: true, name: true },
+      where: empresaId ? { company_id: empresaId } : {},
+      select: { id: true, name: true, archived_at: true },
       orderBy: { name: "asc" },
     });
     return ok({ lojas, todas: true, mes, janela, ...(empresaId ? { empresaId } : {}) });
   }
 
-  const loja = await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true, name: true } });
+  const loja = await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true, name: true, archived_at: true } });
   if (!loja || (visiveis && !visiveis.has(lojaId))) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
   }
@@ -674,31 +695,49 @@ export async function resultadoDaLojaAction(
   if (!visao.ok) return visao;
   const { lojas, todas, mes, janela, empresaId } = visao.data;
 
-  const congeladas = await lerCongeladas(db, lojas, mes);
-  const apuradas: ApuradaDaLoja[] = [];
-  const frozen: ResultadoDaLojaView["frozen"] = [];
-  for (const l of lojas) {
-    const c = congeladas.get(l.id);
-    if (c) {
-      apuradas.push({ loja: l, apuracao: c.apuracao });
-      frozen.push(c.frozen);
-    } else {
-      apuradas.push({ loja: l, apuracao: await apurarLoja(db, l.id, mes, janela) });
-    }
-  }
+  const { apuradas, frozen } = await apurarAsLojas(db, lojas, mes, janela, todas);
   const quadro = await montarQuadro(apuradas, { todas, mes, janela, empresaId }, db);
   quadro.frozen = frozen;
   return ok(quadro);
 }
 
 /**
+ * As apurações das lojas, do retrato quando o mês está fechado e vivas no resto. Com `tirarArquivadas` (Q684), a
+ * arquivada sai se não tem movimento, ou se o mês da empresa dela foi fechado sem ela (o quadro fechado não muda).
+ */
+async function apurarAsLojas(
+  db: TenantPrismaClient,
+  lojas: LojaDaVisao[],
+  mes: MesCivil,
+  janela: Janela,
+  tirarArquivadas: boolean,
+): Promise<{ apuradas: ApuradaDaLoja[]; frozen: ResultadoDaLojaView["frozen"] }> {
+  const foraDoRetrato = new Set<string>();
+  const congeladas = await lerCongeladas(db, lojas, mes, foraDoRetrato);
+  const apuradas: ApuradaDaLoja[] = [];
+  const frozen: ResultadoDaLojaView["frozen"] = [];
+  for (const l of lojas) {
+    const podeSair = tirarArquivadas && !!l.archived_at;
+    const c = congeladas.get(l.id);
+    if (!c && podeSair && foraDoRetrato.has(l.id)) continue;
+    const apuracao = c ? c.apuracao : await apurarLoja(db, l.id, mes, janela);
+    if (podeSair && semMovimento(apuracao)) continue;
+    apuradas.push({ loja: l, apuracao });
+    if (c) frozen.push(c.frozen);
+  }
+  return { apuradas, frozen };
+}
+
+/**
  * C117: para cada loja pedida, a apuração do retrato do fechamento econômico vigente da empresa dela naquele mês, se o
  * retrato traz a loja. Uma consulta só para todas as empresas. Retrato sem `formato: 1` ou torto: a loja sai viva.
+ * `foraDoRetrato` recebe as lojas de empresa com o mês fechado que o retrato não traz.
  */
 async function lerCongeladas(
   db: TenantPrismaClient,
   lojas: { id: string }[],
   mes: MesCivil,
+  foraDoRetrato: Set<string>,
 ): Promise<Map<string, { apuracao: ApuracaoDaLoja; frozen: ResultadoDaLojaView["frozen"][number] }>> {
   const saida = new Map<string, { apuracao: ApuracaoDaLoja; frozen: ResultadoDaLojaView["frozen"][number] }>();
   if (lojas.length === 0) return saida;
@@ -723,11 +762,16 @@ async function lerCongeladas(
     const f = e.company_id ? porEmpresa.get(e.company_id) : undefined;
     if (!f) continue;
     const snap = f.snapshot as { formato?: unknown; lojas?: unknown } | null;
-    if (!snap || typeof snap !== "object" || snap.formato !== 1 || !Array.isArray(snap.lojas)) continue;
-    const doRetrato = (snap.lojas as { establishment_id?: unknown; apuracao?: unknown }[]).find(
-      (l) => l && l.establishment_id === e.id && l.apuracao && typeof l.apuracao === "object",
-    );
-    if (!doRetrato) continue;
+    const valido = !!snap && typeof snap === "object" && snap.formato === 1 && Array.isArray(snap.lojas);
+    const doRetrato = valido
+      ? (snap.lojas as { establishment_id?: unknown; apuracao?: unknown }[]).find(
+          (l) => l && l.establishment_id === e.id && l.apuracao && typeof l.apuracao === "object",
+        )
+      : undefined;
+    if (!doRetrato) {
+      foraDoRetrato.add(e.id);
+      continue;
+    }
     saida.set(e.id, {
       apuracao: doRetrato.apuracao as ApuracaoDaLoja,
       frozen: {
@@ -741,7 +785,7 @@ async function lerCongeladas(
   return saida;
 }
 
-export type ApuradaDaLoja = { loja: { id: string; name: string }; apuracao: ApuracaoDaLoja };
+export type ApuradaDaLoja = { loja: { id: string; name: string; archived_at?: Date | null }; apuracao: ApuracaoDaLoja };
 
 /**
  * A conta do quadro do Resultado a partir das apurações das lojas, vivas ou congeladas (C114): a mesma função nos
@@ -781,6 +825,7 @@ export async function montarQuadro(
   const diferencaTransfCent = soma((a) => a.diferencaTransfCent);
   const conferenciaCent = soma((a) => a.conferenciaCent);
   const perdasCent = soma((a) => a.perdasCent);
+  const diferencaEntregaCent = soma((a) => a.diferencaEntregaCent ?? 0);
   const perdaSemCusto = soma((a) => a.perdaSemCusto);
   const fixasCent = soma((a) => a.fixasCent);
   const fixasNaoPagas = soma((a) => a.fixasNaoPagas);
@@ -814,7 +859,7 @@ export async function montarQuadro(
   const encargosRecebidosCent = soma((a) => a.encargosRecebidosCent);
   const encargosPagosCent = soma((a) => a.encargosPagosCent);
   const resultadoCent =
-    m.margemCent - perdasCent - fixasCent + freteDifCent - antecipacaoCent - ajusteCartaoCent + boletoJurosCent - boletoDescontoCent -
+    m.margemCent - perdasCent - diferencaEntregaCent - fixasCent + freteDifCent - antecipacaoCent - ajusteCartaoCent + boletoJurosCent - boletoDescontoCent -
     descontoDadoCent + descontoRecebidoCent + encargosRecebidosCent - encargosPagosCent;
 
   // Ponto de equilíbrio (Q26): no somado, o recuo de 30 dias também sai da soma das lojas.
@@ -918,11 +963,12 @@ export async function montarQuadro(
     card_fees: reais(m.taxasCent),
     margin: reais(m.margemCent),
     margin_pct: m.vendasCent > 0 ? pct2((m.margemCent / m.vendasCent) * 100) : null,
-    losses: reais(perdasCent),
+    losses: reais(perdasCent + diferencaEntregaCent),
     losses_detail: {
       stock_losses: reais(perdasEstoqueCent),
       transfer_differences: reais(diferencaTransfCent),
       cash_count_differences: reais(conferenciaCent),
+      handover_differences: reais(diferencaEntregaCent),
     },
     fixed_expenses: reais(fixasCent),
     fixed_expenses_items: fixas,
@@ -955,7 +1001,7 @@ export async function montarQuadro(
         sales: reais(a.vendasCent),
         margin: reais(a.margemCent),
         margin_pct: a.vendasCent > 0 ? pct2((a.margemCent / a.vendasCent) * 100) : null,
-        losses: reais(a.perdasCent),
+        losses: reais(a.perdasCent + (a.diferencaEntregaCent ?? 0)),
         fixed_expenses: reais(a.fixasCent),
         freight: {
           received: reais(a.freteRecebidoCent),
@@ -978,6 +1024,7 @@ export async function montarQuadro(
             a.encargosRecebidosCent -
             a.encargosPagosCent -
             a.perdasCent -
+            (a.diferencaEntregaCent ?? 0) -
             a.fixasCent +
             a.freteRecebidoCent -
             a.fretePagoCent -
@@ -987,6 +1034,7 @@ export async function montarQuadro(
             a.boletoDescontoCent,
         ),
         card_cost: custoDoCartao(a.cartaoCent, a.taxasCent, a.antecipacaoCent, a.ajusteCartaoCent),
+        archived: !!l.archived_at,
       };
     });
   }
@@ -1002,7 +1050,7 @@ export type ResultadoPorLojaView = {
 };
 
 /** O resultado de uma loja no formato de uma linha da visão somada. */
-function linhaDaLoja(v: ResultadoDaLojaView): LojaDoResultadoView {
+function linhaDaLoja(v: ResultadoDaLojaView, arquivada: boolean): LojaDoResultadoView {
   return {
     establishment_id: v.establishment_id,
     name: v.establishment_name,
@@ -1023,7 +1071,24 @@ function linhaDaLoja(v: ResultadoDaLojaView): LojaDoResultadoView {
     charges_paid: v.charges_paid,
     result: v.result,
     card_cost: v.card_cost,
+    archived: arquivada,
   };
+}
+
+/** A linha de uma loja só. `linha` é nula quando ela está arquivada, sem movimento, e `tirarArquivada` vale. */
+async function linhaDeUmaLoja(
+  db: TenantPrismaClient,
+  ator: Ator,
+  input: ResultadoInput,
+  tirarArquivada: boolean,
+): Promise<ActionResult<{ linha: LojaDoResultadoView | null; frozen: ResultadoDaLojaView["frozen"]; month: string }>> {
+  const visao = await lerVisao(db, ator, input);
+  if (!visao.ok) return visao;
+  const { lojas, mes, janela } = visao.data;
+  const { apuradas, frozen } = await apurarAsLojas(db, lojas, mes, janela, tirarArquivada);
+  if (apuradas.length === 0) return ok({ linha: null, frozen, month: textoDoMes(mes) });
+  const quadro = await montarQuadro(apuradas, { todas: false, mes, janela }, db);
+  return ok({ linha: linhaDaLoja(quadro, !!apuradas[0].loja.archived_at), frozen, month: quadro.month });
 }
 
 /**
@@ -1050,9 +1115,9 @@ export async function resultadoPorLojaAction(
   let month: string;
   const frozen: ResultadoDaLojaView["frozen"] = [];
   if (!todas) {
-    const r = await resultadoDaLojaAction(db, ator, { establishment_id: pedida, month: input?.month });
+    const r = await linhaDeUmaLoja(db, ator, { establishment_id: pedida, month: input?.month }, false);
     if (!r.ok) return r;
-    lojas = [linhaDaLoja(r.data)];
+    lojas = r.data.linha ? [r.data.linha] : [];
     frozen.push(...r.data.frozen);
     month = r.data.month;
   } else {
@@ -1070,16 +1135,16 @@ export async function resultadoPorLojaAction(
       month = r.data.month;
     } else {
       const alcance = await db.establishment.findMany({
-        where: { archived_at: null, id: { in: [...visiveis] } },
+        where: { id: { in: [...visiveis] } },
         select: { id: true },
         orderBy: { name: "asc" },
       });
       lojas = [];
       month = "";
       for (const l of alcance) {
-        const r = await resultadoDaLojaAction(db, ator, { establishment_id: l.id, month: input?.month });
+        const r = await linhaDeUmaLoja(db, ator, { establishment_id: l.id, month: input?.month }, true);
         if (!r.ok) return r;
-        lojas.push(linhaDaLoja(r.data));
+        if (r.data.linha) lojas.push(r.data.linha);
         frozen.push(...r.data.frozen);
         month = r.data.month;
       }
