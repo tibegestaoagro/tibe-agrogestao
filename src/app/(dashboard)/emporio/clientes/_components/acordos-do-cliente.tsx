@@ -9,6 +9,48 @@ const DATA = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
+/** Q686: o que o acordo desfeito tinha. A parcela desfeita não mostra "falta" nem valor em aberto. */
+function DetalheDoDesfeito({ acordo }: { acordo: AcordoView }) {
+  // A API não ordena as origens; a dívida sem data (não nasceu de venda) vai para o fim.
+  const origens = [...acordo.origins].sort((x, y) => (x.sold_at ?? "9").localeCompare(y.sold_at ?? "9"));
+
+  return (
+    <div className="mt-3 space-y-3 border-t border-borda pt-3 text-sm">
+      <div>
+        <h3 className="font-medium text-texto">Parcelas</h3>
+        <ul className="mt-1 space-y-1">
+          {acordo.installments.map((p) => (
+            <li key={p.number} className="flex items-center justify-between gap-2">
+              <span className="min-w-0 break-words text-texto-secundario">
+                Parcela {p.number}, {dataBr(p.due_date)}, {reaisBr(p.amount)}
+              </span>
+              <Badge variant="gray">Desfeita</Badge>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div>
+        <h3 className="font-medium text-texto">Dívidas de origem</h3>
+        {!acordo.origins_kept ? (
+          <p className="mt-1 text-texto-secundario">As dívidas de origem deste acordo não foram guardadas.</p>
+        ) : (
+          <ul className="mt-1 space-y-1">
+            {origens.map((o) => (
+              <li key={o.entry_id} className="flex items-center justify-between gap-2">
+                <span className="min-w-0 break-words text-texto-secundario">
+                  {o.sold_at ? `Venda de ${DATA.format(new Date(o.sold_at))}` : "Dívida sem data de venda"},{" "}
+                  {reaisBr(o.amount)}
+                </span>
+                <Badge variant="gray">Desfeita</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /**
  * A seção "Acordos" da ficha do cliente: os acordos de fiado em parcelas e, para quem pode (`podeFazer`, resolvido no
  * servidor) e se há fiado em aberto, o botão de fazer um novo.
@@ -54,6 +96,7 @@ export function AcordosDoCliente({
                     Desfeito em {DATA.format(new Date(a.undone_at)).slice(0, 5)}
                     {a.undone_reason ? `: ${a.undone_reason}` : ""}
                   </p>
+                  <DetalheDoDesfeito acordo={a} />
                 </li>
               );
             }
