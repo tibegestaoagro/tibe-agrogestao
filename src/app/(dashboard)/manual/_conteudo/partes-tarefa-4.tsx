@@ -265,7 +265,7 @@ export function ParteDeDinheiro() {
           <>O Dono ou o Gerente geral abre <strong>Dinheiro</strong> e <strong>Aprovações</strong> (o cartão <strong>Esperando aprovação</strong>, em Hoje, leva para lá). A aba <strong>Esperando</strong> mostra, em cada pedido, as contas, quem pediu e de onde sai o dinheiro.</>,
           <>Embaixo de cada conta do pedido, a linha mostra o que quem pediu digitou: o <strong>Pagamento parcial</strong> (quanto de quanto), o <strong>Dinheiro a pagar</strong>, o <strong>Desconto</strong> com o motivo e os <strong>Encargos</strong> (juros, multa e outros). Aprovar paga exatamente esses valores; se o aberto da conta mudou desde o pedido, a aprovação recusa e nada é gravado.</>,
           <>Clique em <strong>Aprovar</strong> e confirme em <strong>Aprovar e pagar</strong>: o pagamento sai naquele momento, com o saldo conferido de novo. Ou clique em <strong>Recusar</strong> e escreva o <strong>Motivo</strong>.</>,
-          <>Em <strong>Decididos</strong> ficam os pedidos aprovados e recusados, com quem decidiu e o motivo.</>,
+          <>Em <strong>Decididos</strong> ficam os pedidos aprovados e recusados, com quem decidiu e o motivo, e os marcados como <strong>Vencido</strong>, com o motivo.</>,
           <>Se o caixa do pedido fecha antes da aprovação, o pedido é cancelado e a conta volta ao A pagar: peça de novo no turno seguinte.</>,
         ]}
         problemas={[

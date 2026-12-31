@@ -47,11 +47,18 @@ export function EncerrarTurnoForm({
   const [motivo, setMotivo] = useState("");
   const [malote, setMalote] = useState("");
   const [pendentes, setPendentes] = useState(0);
+  const abertura = useRef(0);
 
   // Q680: a página do caixa não traz a contagem; sem resposta não há aviso e o fechamento segue.
   async function buscarPendentes() {
-    const res = await apiGet<TurnoLidoView>(`/api/v1/emporio/cash/sessions/${turnoId}`);
-    if (res.ok) setPendentes(res.data.pending_payment_requests);
+    const desta = abertura.current;
+    try {
+      const res = await apiGet<TurnoLidoView>(`/api/v1/emporio/cash/sessions/${turnoId}`);
+      // Resposta de uma abertura que já fechou é descartada.
+      if (res.ok && desta === abertura.current) setPendentes(res.data.pending_payment_requests);
+    } catch {
+      // Sem sinal não há aviso: ele é só apoio, o fechamento não depende dele.
+    }
   }
 
   const n = lerNumeroBr(contado);
@@ -117,6 +124,7 @@ export function EncerrarTurnoForm({
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
+        abertura.current += 1;
         if (o && !encerrado) void buscarPendentes();
         if (!o) {
           setPendentes(0);

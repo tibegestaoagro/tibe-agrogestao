@@ -127,7 +127,7 @@ export function ResultadoMes({ r, hrefDoEquilibrio }: { r: ResultadoDaLojaView; 
           <Linha
             rotulo="(-) Perdas e quebras"
             valor={reaisBr(r.losses)}
-            nota="Fora do custo: estoque perdido, diferença de transferência e de caixa"
+            nota="Fora do custo: estoque perdido, diferença de transferência, de caixa e de entrega"
             detalhe={
               <>
                 <Item rotulo="Perda de estoque" valor={reaisBr(d.stock_losses)} />
