@@ -3246,7 +3246,7 @@ async function carregarContasDoPagamento(
   ids: string[],
   valores?: PagarDespesasInput["valores"],
   checkIds?: unknown,
-  /** C98 e C99: a data da baixa (AAAA-MM-DD) liga os juros e a multa automáticos. Nulo: a conta de hoje, sem regra (o teto do pedido). */
+  /** C98 e C99: a data da baixa (AAAA-MM-DD) liga os juros e a multa automáticos. Nulo: sem regra (conta que nasce paga). */
   automaticos: { dataBaixa: string } | null = null,
 ) {
   const contas: ContaRow[] = [];
@@ -3840,10 +3840,19 @@ async function pagarDespesas(
       const settings = await tx.emporioSettings.findFirst({ select: { payment_approval_limit: true } });
       const limite = settings?.payment_approval_limit;
       if (limite != null && !daConta) {
-        const { totalCent, pagarCent, chequeCent } = await carregarContasDoPagamento(leitor, ator, ids, input.valores, input.check_ids);
-        // Q412: o teto compara também o que se QUITA (principal e cheques): desconto não esconde conta grande.
+        const { contas, totalCent: saiCent, pagarCent, dinheiroCent, chequeCent } = await carregarContasDoPagamento(
+          leitor,
+          ator,
+          ids,
+          input.valores,
+          input.check_ids,
+          txExistente ? null : { dataBaixa: diaIsoEmBrasilia(pagoEm) },
+        );
+        // Q412, Q678: o maior entre o que sai (com juros e multa) e o que se QUITA (principal e cheques).
         const principalCent = pagarCent.reduce((s, v) => s + v, 0) + chequeCent;
-        if (Math.max(totalCent, principalCent) > centavos(decToNum(limite) ?? 0)) {
+        // Q679: o pedido grava como antes, e conta sem valor dito entra sem o encargo (a aprovação confere o aberto).
+        const totalCent = contas.reduce((s, c, n) => s + (input.valores?.some((v) => v.entry_id === c.id) ? dinheiroCent[n] : pagarCent[n]), 0);
+        if (Math.max(saiCent, principalCent) > centavos(decToNum(limite) ?? 0)) {
           // O pedido não guarda `paid_at`: a aprovação pagaria hoje, e a data futura se perderia em silêncio.
           if (dataFutura) {
             throw new RecusaDespesa(
