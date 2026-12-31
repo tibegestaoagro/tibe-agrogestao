@@ -20,6 +20,9 @@ import { semEfeitoNoPeriodo } from "@/lib/emporio/fechamento";
 import { lerNfse, type NfseAssinada } from "@/lib/emporio/nfe/ler-nfse";
 import { empresaDaNota } from "@/lib/emporio/nfe/empresa-da-nota";
 import { formatarChave } from "@/lib/emporio/nfe/chave";
+import { montarNfseDigitada, type NfseDigitadaEntrada } from "@/lib/emporio/nfe/digitada";
+import { cnpjValido, normalizarCnpj } from "@/lib/contatos/cadastro";
+import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
 import { reaisBr } from "@/lib/numero-br";
 import { registrarFalha } from "@/lib/rate-limit";
 
@@ -35,7 +38,9 @@ const LIMITE_DAS_INFORMACOES = 5000;
 /** `centavos` para a frase, no formato brasileiro. */
 const dinheiro = (centavos: number) => reaisBr(centavos / 100);
 
-function informacoesDaNfse(nfse: NfseAssinada): string {
+type DadosDasInformacoes = Pick<NfseAssinada, "descricao" | "competencia" | "valor_servico" | "valor_liquido" | "informacoes">;
+
+function informacoesDaNfse(nfse: DadosDasInformacoes): string {
   const retido = nfse.valor_servico - nfse.valor_liquido;
   const linhas = [
     nfse.descricao,
@@ -177,6 +182,141 @@ export async function importarNfseAction(
       const repetida = await recusaDeRepetida(db, nfse.chave);
       if (repetida) return repetida;
       return fail("NFE_CONFLITO", "Outra importação estava em andamento. Tente de novo.", 409, "file");
+    }
+    throw err;
+  }
+}
+
+export type DigitarNfseInput = NfseDigitadaEntrada & {
+  company_id: string;
+  supplier_name?: string | null;
+};
+
+const LIMITE_DO_NOME = 200;
+
+/** Q689: a NFS-e bipada, sem o XML. Guarda como pendente: o Lançar é o mesmo das notas por XML. */
+export async function digitarNfseAction(db: TenantPrismaClient, ator: Ator, input: DigitarNfseInput): Promise<ActionResult<NotaView>> {
+  const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
+  if (neg) return neg;
+  semEfeitoNoPeriodo("digitar guarda a NFS-e como nota pendente: não cria compra, estoque nem lançamento");
+
+  if (typeof input !== "object" || input === null) {
+    return fail("VALIDATION_ERROR", "Corpo da requisição inválido.", 422);
+  }
+  const pronta = montarNfseDigitada(input, diaIsoEmBrasilia(new Date()));
+  if (!pronta.ok) return pronta;
+  const nfse = pronta.data;
+
+  const companyId = typeof input.company_id === "string" ? input.company_id.trim() : "";
+  if (!companyId) return fail("VALIDATION_ERROR", "Escolha a empresa que recebeu a nota.", 422, "company_id");
+  const empresa = await db.emporioCompany.findFirst({
+    where: { id: companyId },
+    select: { id: true, name: true, document: true, archived_at: true },
+  });
+  if (!empresa) return fail("NOT_FOUND", "Empresa não encontrada.", 404, "company_id");
+  if (empresa.archived_at) {
+    return fail("VALIDATION_ERROR", `A empresa ${empresa.name} está arquivada.`, 422, "company_id");
+  }
+  const cnpj = normalizarCnpj(empresa.document ?? "");
+  if (cnpj.length !== 14 || !cnpjValido(cnpj)) {
+    return fail("VALIDATION_ERROR", "Cadastre o CNPJ da empresa em Configurações > Empresas para lançar notas dela.", 422, "company_id");
+  }
+  // A loja sugerida pelo CNPJ, como no XML. Só vale se a regra chegar à mesma empresa que a pessoa escolheu.
+  const daNota = await empresaDaNota(db, cnpj);
+  const lojaDaNota = daNota.ok && daNota.data.empresa.id === empresa.id ? daNota.data.lojaDaNota : null;
+
+  let nome = "";
+  if (input.supplier_name !== undefined && input.supplier_name !== null) {
+    if (typeof input.supplier_name !== "string") {
+      return fail("VALIDATION_ERROR", "O nome do prestador precisa ser um texto.", 422, "supplier_name");
+    }
+    nome = input.supplier_name.trim().replace(/\s+/g, " ");
+    if (nome.length > LIMITE_DO_NOME) {
+      return fail("VALIDATION_ERROR", `O nome do prestador aceita no máximo ${LIMITE_DO_NOME} caracteres.`, 422, "supplier_name");
+    }
+  }
+
+  const { emitente } = nfse;
+  const gravar = () =>
+    runSerializableTenantTransaction(db, async (tx) => {
+      const repetida = await recusaDeRepetida(tx as unknown as TenantPrismaClient, nfse.chave, "access_key");
+      if (repetida) throw new RecusaDaNota(repetida);
+
+      const existente = await tx.emporioSupplier.findFirst({ where: { document: emitente.documento }, select: { id: true } });
+      if (!existente && !nome) {
+        const documento = emitente.tipo === "cpf" ? "CPF" : "CNPJ";
+        throw new RecusaDaNota(
+          fail("VALIDATION_ERROR", `Informe o nome do prestador: este ${documento} ainda não está em Fornecedores.`, 422, "supplier_name"),
+        );
+      }
+      const fornecedor = await acharOuCriarFornecedor(tx, ator, {
+        emitente: {
+          documento: emitente.documento,
+          tipo: emitente.tipo,
+          nome,
+          ie: null,
+          endereco: { logradouro: null, numero: null, complemento: null, bairro: null, cidade: null, uf: null, cep: null },
+        },
+        numero_da_nota: nfse.numero,
+      });
+
+      const id = await gravarNotaNaTx(tx, ator, {
+        company_id: empresa.id,
+        establishment_id: lojaDaNota,
+        supplier_id: fornecedor.id,
+        origin: "digitada",
+        access_key: nfse.chave,
+        number: nfse.numero,
+        series: nfse.serie,
+        issued_at: new Date(`${nfse.issued_on}T12:00:00-03:00`),
+        authorized_at: null,
+        protocol: null,
+        emitter_document: emitente.documento,
+        emitter_name: fornecedor.name,
+        recipient_document: cnpj,
+        totals: nfse.totals,
+        signature_official: false,
+        signature_issuer: null,
+        signature_accepted_by_id: null,
+        file_name: null,
+        sha256: null,
+        xml: null,
+        operation_nature: null,
+        carrier_name: null,
+        carrier_document: null,
+        freight_payer: null,
+        additional_info: informacoesDaNfse({ ...nfse, competencia: null, informacoes: null }),
+        notes: nfse.notes,
+        items: nfse.items,
+        installments: nfse.installments,
+        history: null,
+      });
+      await registrarNoHistorico(tx, ator, {
+        action: "nota.digitar",
+        target_type: "nota",
+        target_id: id,
+        summary: `Digitou a NFS-e ${nfse.numero} de ${fornecedor.name} (chave ${formatarChave(nfse.chave)}, sem o XML)`,
+      });
+      return id;
+    });
+
+  try {
+    let id: string;
+    try {
+      id = await gravar();
+    } catch (err) {
+      // Duas notas diferentes do mesmo prestador novo: a segunda bate na unique do documento e tenta de novo.
+      if (!ehUnico(err) || (await recusaDeRepetida(db, nfse.chave, "access_key"))) throw err;
+      id = await gravar();
+    }
+    const criada = await acharCompleta(db, id);
+    return criada ? ok(await viewDe(db, criada)) : fail("NOT_FOUND", "Nota não encontrada.", 404);
+  } catch (err) {
+    if (err instanceof RecusaDaNota) return err.recusa;
+    if (isSerializableConflict(err) || ehUnico(err)) {
+      const repetida = await recusaDeRepetida(db, nfse.chave, "access_key");
+      if (repetida) return repetida;
+      return fail("NFE_CONFLITO", "Outro envio estava em andamento. Tente de novo.", 409, "access_key");
     }
     throw err;
   }

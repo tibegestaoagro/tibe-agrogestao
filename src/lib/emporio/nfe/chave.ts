@@ -69,6 +69,13 @@ export function chaveNfseValida(chave: string): boolean {
   return digitoDaChave(chave.slice(0, 49)) === Number(chave[49]);
 }
 
+/** Q689: a única chave de NFS-e num texto lido (o endereço do QR Code); nenhuma ou mais de uma dá null. */
+export function chaveDeNfseNoTexto(texto: string): string | null {
+  if (typeof texto !== "string") return null;
+  const validas = (texto.match(/\d+/g) ?? []).filter((t) => t.length === 50 && chaveNfseValida(t));
+  return validas.length === 1 ? validas[0] : null;
+}
+
 export type PartesDaChaveNfse = {
   municipio: string;
   ambGer: string;

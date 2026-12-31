@@ -847,7 +847,7 @@ export async function importarNotaAction(
           target_type: "nota",
           target_id: guardada.id,
           summary: `Trocou a cópia da NF ${guardada.number} de ${guardada.supplier.name} pelo XML original${naoOficial} (chave ${formatarChave(nfe.chave)}, arquivo antes ${guardada.sha256}, depois ${sha256})`,
-          changes: [{ campo: "sha256", antes: guardada.sha256, depois: sha256 }],
+          changes: [{ campo: "Arquivo da nota (sha256)", antes: guardada.sha256, depois: sha256 }],
         });
         trocada = true;
         return guardada.id;
@@ -995,8 +995,8 @@ export async function buscarNotaPelaChaveAction(
   const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
   if (neg) return neg;
   const accessKey = normalizarChave(chave);
-  if (chaveNfseValida(accessKey)) return CHAVE_DE_NFSE();
-  if (!chaveValida(accessKey)) return CHAVE_RUIM();
+  // Q689: a chave de 50 (NFS-e) também abre a nota; sem ela, a tela abre o formulário.
+  if (!chaveValida(accessKey) && !chaveNfseValida(accessKey)) return CHAVE_RUIM();
   const nota = await db.emporioReceivedInvoice.findFirst({ where: { access_key: accessKey }, select: { id: true, status: true } });
   if (!nota) return fail("NOTA_NAO_ENCONTRADA", "Nenhuma nota com esta chave foi importada. Use Importar XML.", 404, "chave");
   return ok({ id: nota.id, status: nota.status });

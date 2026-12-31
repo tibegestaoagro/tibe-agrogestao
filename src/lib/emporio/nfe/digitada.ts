@@ -5,7 +5,8 @@
  */
 import { fail, ok, type ActionResult } from "@/lib/actions/types";
 import { cnpjValido, cpfValido, normalizarCnpj } from "@/lib/contatos/cadastro";
-import { chaveNfseValida, chaveValida, normalizarChave, partesDaChave } from "./chave";
+import { chaveNfseValida, chaveValida, normalizarChave, partesDaChave, partesDaChaveNfse } from "./chave";
+import type { NfeLida } from "./ler-nfe";
 
 export type FretePagoPor =
   | "emitente"
@@ -150,13 +151,15 @@ export function ufDaChave(codigo: string): string | null {
   return UF_POR_CODIGO[codigo] ?? null;
 }
 
-/** Q581: o Bipar e a Nota digitada não aceitam NFS-e, mas dizem por onde ela entra. */
+/** Q581: o Bipar da compra não aceita NFS-e, mas diz por onde ela entra. */
 export const FRASE_CHAVE_DE_NFSE = "Esta é a chave de uma nota de serviço (NFS-e). Importe o XML dela em Importar XML.";
+/** Q689: a nota de serviço digitada entra pelo Bipar nota, não pela nota impressa. */
+const FRASE_CHAVE_DE_NFSE_IMPRESSA = "Nota de serviço não se lança aqui. Use Bipar nota, em Notas recebidas.";
 
 /** Lê e confere a chave colada ou digitada: dígito, modelo 55, emitente CNPJ ou CPF (produtor rural). */
 export function lerChaveDigitada(entrada: string): ActionResult<ChaveDigitada> {
   const chave = normalizarChave(entrada);
-  if (chaveNfseValida(chave)) return fail("CHAVE_DE_NFSE", FRASE_CHAVE_DE_NFSE, 422, "access_key");
+  if (chaveNfseValida(chave)) return fail("CHAVE_DE_NFSE", FRASE_CHAVE_DE_NFSE_IMPRESSA, 422, "access_key");
   if (!chaveValida(chave)) {
     return fail("CHAVE_INVALIDA", "Este código não é uma chave de NF-e.", 422, "access_key");
   }
@@ -495,6 +498,114 @@ export function montarNotaDigitada(entrada: NotaDigitadaEntrada, hojeIso: string
     carrier_name: transp.data.carrier_name,
     carrier_document: transp.data.carrier_document,
     freight_payer: transp.data.freight_payer,
+    notes: notas.data,
+  });
+}
+
+export type NfseDigitadaEntrada = {
+  access_key: string;
+  issued_on: string;
+  description: string;
+  service_amount: number;
+  deductions?: number | null;
+  due_on?: string | null;
+  notes?: string | null;
+};
+
+export type NfseDigitadaPronta = {
+  chave: string;
+  numero: number;
+  serie: 0;
+  emitente: { documento: string; tipo: "cnpj" | "cpf" };
+  issued_on: string;
+  descricao: string;
+  /** em centavos */
+  valor_servico: number;
+  valor_liquido: number;
+  totals: { produtos: number; frete: number; seguro: number; desconto: number; outras: number; ipi: number; icms_st: number; nota: number };
+  items: NfeLida["itens"];
+  installments: NfeLida["duplicatas"];
+  notes: string | null;
+};
+
+/** O maior número que a coluna da nota guarda. */
+const MAIOR_NUMERO_DE_NOTA = 2147483647;
+
+/** A NFS-e digitada (Q689), no formato que a gravação da nota recebe. `hojeIso` é de Brasília. */
+export function montarNfseDigitada(entrada: NfseDigitadaEntrada, hojeIso: string): ActionResult<NfseDigitadaPronta> {
+  const chave = normalizarChave(typeof entrada.access_key === "string" ? entrada.access_key : "");
+  const chaveRuim = () => fail("CHAVE_INVALIDA", "Este código não é uma chave de nota de serviço (NFS-e).", 422, "access_key");
+  if (!chaveNfseValida(chave)) return chaveRuim();
+  const p = partesDaChaveNfse(chave);
+  const emitente: NfseDigitadaPronta["emitente"] =
+    p.tipoInscricao === "1" ? { documento: p.inscricao.slice(3), tipo: "cpf" } : { documento: p.inscricao, tipo: "cnpj" };
+  if (!(emitente.tipo === "cpf" ? cpfValido(emitente.documento) : cnpjValido(emitente.documento))) {
+    return fail("CHAVE_INVALIDA", "O CNPJ ou CPF de quem prestou o serviço, dentro da chave, não é válido.", 422, "access_key");
+  }
+  const numero = Number(p.numero);
+  if (numero > MAIOR_NUMERO_DE_NOTA) {
+    return fail("NFSE_NUMERO", "O número desta nota de serviço é maior do que o Tibé consegue guardar.", 422, "access_key");
+  }
+
+  const issued = typeof entrada.issued_on === "string" ? entrada.issued_on.trim() : "";
+  if (!dataValida(issued)) {
+    return fail("VALIDATION_ERROR", "Informe a data de emissão da nota (dia, mês e ano).", 422, "issued_on");
+  }
+  if (issued > hojeIso) return fail("VALIDATION_ERROR", "A data de emissão não pode ser futura.", 422, "issued_on");
+
+  const descricao = textoOpcional(entrada.description, "description", 2000, "A descrição");
+  if (!descricao.ok) return descricao;
+  if (!descricao.data) return fail("VALIDATION_ERROR", "Informe a descrição do serviço.", 422, "description");
+
+  const servico = paraCentavos(entrada.service_amount);
+  if (servico === null) {
+    return fail("VALIDATION_ERROR", "O valor do serviço precisa ser um valor em reais, com até 2 casas.", 422, "service_amount");
+  }
+  const descontos = valorOpcional(entrada.deductions, "deductions", "Descontos e retenções");
+  if (!descontos.ok) return descontos;
+  const liquido = servico - descontos.data;
+  if (liquido <= 0) return fail("VALIDATION_ERROR", "O valor líquido precisa ser maior que zero.", 422, "service_amount");
+
+  const venc = textoOpcional(entrada.due_on, "due_on", 10, "O vencimento");
+  if (!venc.ok) return venc;
+  if (venc.data && !dataValida(venc.data)) {
+    return fail("VALIDATION_ERROR", "Informe o vencimento (dia, mês e ano).", 422, "due_on");
+  }
+  const notas = textoOpcional(entrada.notes, "notes", 2000, "A anotação");
+  if (!notas.ok) return notas;
+
+  return ok({
+    chave,
+    numero,
+    serie: 0,
+    emitente,
+    issued_on: issued,
+    descricao: descricao.data,
+    valor_servico: servico,
+    valor_liquido: liquido,
+    totals: { produtos: servico, frete: 0, seguro: 0, desconto: descontos.data, outras: 0, ipi: 0, icms_st: 0, nota: liquido },
+    items: [
+      {
+        numero: 1,
+        codigo: "SERVICO",
+        descricao: descricao.data.replace(/\s+/g, " ").slice(0, 120).trim(),
+        ean: null,
+        ncm: null,
+        cfop: "",
+        unidade: "UN",
+        quantidade: "1",
+        valor_unitario: (servico / 100).toFixed(2),
+        valor: servico,
+        frete: 0,
+        seguro: 0,
+        desconto: descontos.data,
+        outras: 0,
+        ipi: 0,
+        icms_st: 0,
+        em_total: true,
+      },
+    ],
+    installments: venc.data ? [{ numero: "001", vencimento: venc.data, valor: liquido }] : [],
     notes: notas.data,
   });
 }
