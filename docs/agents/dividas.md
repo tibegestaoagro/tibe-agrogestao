@@ -124,7 +124,7 @@ redescobertos como defeito.
 | 2.58 | o extrato da Stone não é importado: a conferência do que caiu contra o arquivo da adquirente continua manual. **A ponte saiu em 17/11/2026** (frente B, Q349 a Q353): a parcela fica A conferir, Atrasada ou Conferida, com o valor que caiu e o ajuste; o importador preencheria esse mesmo estado sozinho | entrega 1 das taxas de cartão, 09/11/2026 | importador do extrato da Stone, com casamento por valor, data e NSU (entrega 4) |
 | 2.60 | o calendário de dia útil só conhece feriado nacional (fixos, Carnaval, Sexta-feira Santa e Corpus Christi): feriado estadual e municipal não adiam a data da parcela do cartão | entregas 2 e 3 do cartão, Q259, 09/11/2026 | tabela de feriados por loja (estado e município), lida por `ehDiaUtil` |
 | 2.62 | uma despesa de taxa por venda decide a devolução no cancelamento: com a venda em duas adquirentes (uma devolve a taxa, a outra não), a regra de devolução da taxa vale pela despesa única, não por pagamento | entregas 2 e 3 do cartão, Q264, 09/11/2026 | uma despesa de taxa por pagamento (ou por adquirente), para cada devolução seguir a regra da sua adquirente |
-| 2.63 | **limpeza feita em 09/11/2026**: um tipo só para a regra de dia útil e para a configuração da adquirente, o % efetivo ao mês numa função (`pctEfetivoMes`) usada pela action e pela tela, o cursor `before` dos pedidos decididos com desempate por `id`, a lista de antecipações com cursor e os totais só da loja filtrada, e a checagem de taxa vigente dentro da transação do arquivamento. **Fica aberto só**: o detalhe da venda mostra o líquido efetivo e a antecipação a qualquer papel que lê a venda (confirmar se o vendedor deve ver). | entregas 2 e 3 do cartão, revisão de 09/11/2026 | o item do vendedor é decisão do usuário |
+| 2.63 | **limpeza feita em 09/11/2026**: um tipo só para a regra de dia útil e para a configuração da adquirente, o % efetivo ao mês numa função (`pctEfetivoMes`) usada pela action e pela tela, o cursor `before` dos pedidos decididos com desempate por `id`, a lista de antecipações com cursor e os totais só da loja filtrada, e a checagem de taxa vigente dentro da transação do arquivamento. **Fica aberto só**: o detalhe da venda mostra o líquido efetivo e a antecipação a qualquer papel que lê a venda. **Decidido pelo usuário em 31/12/2026:** só Dono, Gestor e Financeiro veem o líquido e a antecipação; falta implementar. | entregas 2 e 3 do cartão, revisão de 09/11/2026 | o item do vendedor é decisão do usuário |
 | 2.64 | **fechada em 10/11/2026** (branch `codex/dividas-264-265`): o CSV do a pagar traz o vencimento de cada conta, os totais das antecipações ficam nas lojas visíveis, o dia de Brasília está num helper só (`src/lib/dia-calendario.ts`) e a recusa do cursor aponta o campo que falta | relatórios e limpeza, revisão de 09/11/2026 | nada |
 | 2.76 | comissão por vendedor (frente F): fora até a Agromax definir a regra | Q341, Q344 | regra de comissão por vendedor, por produto ou por margem, no Resultado e no relatório de vendas |
 | 2.72 | a projeção do financeiro (`src/lib/actions/emporio-projecao.ts`) deu 500 com um modelo de despesa fixa sem rateio entre lojas; visto só depois de apagar lojas direto no banco local com as chaves desligadas, e provavelmente inalcançável pelas telas | manual do Empório, 17/11/2026 | confirmar se alguma tela deixa o modelo sem rateio; se deixar, a projeção pula o modelo em vez de quebrar |
@@ -497,10 +497,8 @@ Continua aberto:
 
 - **Vendedor e Caixa alcançam valores da fazenda pela API:** `GET /api/v1/contacts/:id` devolve a eles o valor das
   negociações e dos serviços do contato, e as rotas vizinhas os deixam listar, editar e arquivar clientes fora do
-  Histórico do Empório. Já era assim; a entrega fechou só para o Fiscal. Para fechar: o usuário decide,
-  e a recusa passa a valer para quem é só do Empório.
-- **O Fiscal lê "Fiado em aberto" em Vendas** (total da lista e "O cliente ainda deve" na ficha). A Q614 libera Vendas e a
-  Q613 fecha o fiado; a spec não diz qual vence. Decisão do usuário.
+  Histórico do Empório. Já era assim; a entrega fechou só para o Fiscal. **Decidido pelo usuário em 31/12/2026: fechar.**
+  A recusa passa a valer para quem é só do Empório. Falta implementar.
 - **Pelo id, o Fiscal abre a despesa de devolução de venda** (valor e gaveta, sem nome do cliente). Nenhum link leva lá.
 - **A trava 4b da `m275` não vê rota sem `guard()`** (só `getSessionUser`), fora de `/emporio`.
 - **Com período, o resumo lê as pendentes duas vezes.** O número sai certo; é custo de consulta.
@@ -733,8 +731,9 @@ corrigida para 33).
   resíduo de teste da conta de dev, e por isso a numeração pula de "Sem
   vendedor" para o 6. Limpar os vendedores de resíduo do seed (ou um cenário
   com vendedores só de demonstração) devolve 1, 2, 3.
-- **Decisão pendente do usuário:** a comissão do vendedor aparece na ficha da
-  venda para qualquer papel que a abre.
+- **Decidido pelo usuário em 31/12/2026:** a comissão do vendedor na ficha da
+  venda aparece só para a gerência (Dono, Gestor e Financeiro); nem o próprio
+  vendedor vê a dele. Hoje aparece para qualquer papel que abre a venda. Falta implementar.
 - **Não visto por olho humano:** telas de Vendedores e o campo Vendedor no
   celular (360 px) e no tema escuro; Resultado e Relatórios com Comissões;
   devolução e cancelamento de venda com comissão na tela.

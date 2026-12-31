@@ -100,6 +100,11 @@ registrado sem decisão explícita não veio para cá: continua lá, como dívid
 - despesas fixas antigas, sem destinatário, seguem gerando contas "Sem destinatário" todo mês (Q454), e a lista não sinaliza o modelo sem ele;
 - Q479 seguida ao pé da letra: numa forma que aceita as parcelas originais, a edição em 1x passa (a pessoa vê "Venda original: crédito em Nx."); a mensagem cita só o primeiro parcelado da original;
 
+### 5.76 Empório, ajustes de 28/12, Entrega A (Q592 a Q614): o que ficou para depois
+
+- **O Fiscal lê "Fiado em aberto" em Vendas** (total da lista e "O cliente ainda deve" na ficha). A Q614 libera
+  Vendas e a Q613 fecha o fiado. Decisão do usuário em 31/12/2026: fica como está, quem abre Vendas vê os dois valores.
+
 ### 5.56 Empório, ajustes do financeiro Onda 5a: o que ficou para depois
 
 - **Falha ao listar as formas de pagamento vira "Nenhuma forma"** (Q668, 2026-12-30): a leitura só recusa
