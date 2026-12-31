@@ -182,10 +182,9 @@ function DadosDoCheque({
 }
 
 /**
- * O que a forma rende, antes de enviar (Q89): a taxa, o líquido e o prazo, com a mesma conta do servidor
- * (`taxaDoPagamentoCent`). Sem forma escolhida ou sem taxa para as parcelas, avisa agora em vez de esperar
- * a recusa do servidor. Só informa: quem decide o valor é o campo acima.
- * Q673: quem não vê os valores (`fees_visible` falso) fica só com o aviso da parcela sem taxa.
+ * O que a forma rende (Q89): taxa, líquido e prazo, com a mesma conta do servidor (`taxaDoPagamentoCent`).
+ * Sem forma ou sem taxa para as parcelas, avisa antes da recusa. Só informa: quem decide o valor é o campo acima.
+ * Q673: com `fees_visible` falso, fica só o aviso da parcela sem taxa.
  */
 function InfoDaForma({ v, p }: { v: EstadoDaVenda; p: EstadoDaVenda["pagamentos"][number] }) {
   if (!v.loja || !v.formasCarregadas) return null;
