@@ -216,6 +216,16 @@ async function main() {
     check("PATCH para bank_account_id null: 200 e os quatro nulos", paraNulo.status === 200 && quatroNulos(paraNulo.corpo.data), j(paraNulo));
     check("no banco: sem conta", (await maqDb(maqTroca.id))?.bank_account_id === null, j(await maqDb(maqTroca.id)));
 
+    // As maquininhas que já existiam estão todas sem conta e já têm forma ligada.
+    const maqAntiga = await maquininha("Maq antiga sem conta", null);
+    const formaAntiga = await criarForma("Forma da maquininha antiga", { acquirer_id: maqAntiga.id, bank_account_id: A.contaA.id });
+    check("(fixture) maquininha sem conta com forma de A ligada", formaAntiga.status === 201 && (await maqDb(maqAntiga.id))?.bank_account_id === null, j(formaAntiga));
+    const antigaParaB = await patchMaq(maqAntiga.id, { bank_account_id: A.contaB.id });
+    check("sem conta, com forma em A: pôr a conta de B é 409 EMPRESAS_DIFERENTES em bank_account_id", erroDe(antigaParaB, 409, "EMPRESAS_DIFERENTES", "bank_account_id"), j(antigaParaB));
+    check("e continua sem conta", (await maqDb(maqAntiga.id))?.bank_account_id === null, j(await maqDb(maqAntiga.id)));
+    const antigaParaA = await patchMaq(maqAntiga.id, { bank_account_id: A.contaA.id });
+    check("(controle) pôr a conta de A: 200", antigaParaA.status === 200 && comConta(antigaParaA.corpo.data, A.contaA, A.empA), j(antigaParaA));
+
     console.log("\n5. a adquirente criada sozinha ao ligar uma forma");
     const nova = await criarForma("Forma nova sem maquininha", { bank_account_id: A.contaA.id });
     check("(controle) forma nova sem acquirer_id: 201, com maquininha criada", nova.status === 201 && !!nova.corpo.data?.acquirer_id, j(nova));

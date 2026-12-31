@@ -236,7 +236,8 @@ async function main() {
 
     // 4 -------------------------------------------------------------------------------------------------------
     console.log("\n4. original diferente da cópia");
-    const diferente = async (rotulo: string, numero: number, xml: string, diferenca: RegExp) => {
+    /** `unico`: a fixture só muda esse campo, então a lista é ele e mais nada (sem ele na comparação, a troca passaria). */
+    const diferente = async (rotulo: string, numero: number, xml: string, diferenca: RegExp, unico?: string) => {
       const c = await copia(numero);
       const antes = await retrato(c.id);
       const r = await enviar(xml, "original.xml");
@@ -246,12 +247,18 @@ async function main() {
       const difs = r.corpo.error?.details?.differences;
       check(`${rotulo}: details.differences cita o que difere`, Array.isArray(difs) && difs.some((x: unknown) => diferenca.test(String(x))), j(difs));
       check(`${rotulo}: nada mudou no banco`, j(await retrato(c.id)) === j(antes));
+      if (unico) check(`${rotulo}: e só ${unico} difere`, j(difs) === j([unico]), j(difs));
     };
     const itensCom = (mudanca: Partial<(typeof ITENS)[number]>) => [ITENS[0], ITENS[1], { ...ITENS[2], ...mudanca }];
     // O terceiro item: índice 2 ou número 3, o plano não diz a base.
     await diferente("valor do 3º item", 9504, assinada(9504, { itens: itensCom({ valor: 1100 }), duplicatas: [{ numero: "001", vencimento: "2027-01-10", valor: 13650 }] }).xml, /items\[[23]\]\.amount/);
     await diferente("só o CFOP do 3º item", 9505, assinada(9505, { itens: itensCom({ cfop: "6102" }) }).xml, /items\[[23]\]\.cfop/);
-    await diferente("só o protocolo", 9506, assinada(9506).xml.replace("<nProt>135260000000001</nProt>", "<nProt>135260000000999</nProt>"), /./);
+    await diferente("só o protocolo", 9506, assinada(9506).xml.replace("<nProt>135260000000001</nProt>", "<nProt>135260000000999</nProt>"), /^protocol$/, "protocol");
+    // Mesmo mês, então a chave é a mesma: muda um minuto da emissão.
+    await diferente("só a data de emissão", 9521, assinada(9521, { dhEmi: "2026-11-10T10:31:00-03:00" }).xml, /^issued_at$/, "issued_at");
+    await diferente("só a quantidade do 3º item", 9522, assinada(9522, { itens: itensCom({ quantidade: "2.0000" }) }).xml, /^items\[3\]\.quantity$/, "items[3].quantity");
+    // Um item a menos muda os totais junto: o que se exige é o nome `items`.
+    await diferente("um item a menos", 9523, assinada(9523, { itens: [ITENS[0], ITENS[1]], duplicatas: [{ numero: "001", vencimento: "2027-01-10", valor: 12550 }] }).xml, /^items$/);
 
     // 5 -------------------------------------------------------------------------------------------------------
     console.log("\n5. o que continua NFE_REPETIDA");
