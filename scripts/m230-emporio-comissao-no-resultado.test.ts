@@ -346,6 +346,32 @@ async function main() {
     });
 
     // -------------------------------------------------------------------- 6
+    await rodar("inscrição estadual", async () => {
+      console.log("\n6. Inscrição estadual no papel");
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const React = await import("react");
+      const { PapelA4 } = await import("@/components/emporio/impresso/papel-a4");
+      const { PapelCupom } = await import("@/components/emporio/impresso/papel-cupom");
+      const impresso = async (cli: Dado) => {
+        const v = await vender(A, cli, itensDe(A, ["a", 1]), [dinheiro(10)], { seller_id: null });
+        const i = await Imp.lerImpressoDaVendaAction(A.db, A.owner, idDe(v));
+        if (!i.ok) throw new Error(j(i));
+        return i.data;
+      };
+      const com = await impresso(CA);
+      check("o dado do papel traz inscricao_estadual 123.456.789", com.cliente?.inscricao_estadual === "123.456.789", j(com.cliente));
+      const a4 = renderToStaticMarkup(React.createElement(PapelA4, { d: com }));
+      const cupom = renderToStaticMarkup(React.createElement(PapelCupom, { d: com }));
+      check('o A4 mostra "IE 123.456.789"', a4.includes("IE 123.456.789"), a4.slice(0, 200));
+      check('o cupom mostra "IE 123.456.789"', cupom.includes("IE 123.456.789"), cupom.slice(0, 200));
+      const sem = await impresso(CSem);
+      check("sem inscrição: nulo no dado", sem.cliente?.inscricao_estadual === null, j(sem.cliente));
+      const a4s = renderToStaticMarkup(React.createElement(PapelA4, { d: sem }));
+      const cupons = renderToStaticMarkup(React.createElement(PapelCupom, { d: sem }));
+      check("sem inscrição: nada de IE no A4 nem no cupom", !a4s.includes("IE ") && !cupons.includes("IE "), "");
+    });
+
+    // -------------------------------------------------------------------- 7
     await rodar("margem por produto", async () => {
       console.log("\n7. A margem por produto, por item e das vendas negativas fecha com o mês (Q681)");
       const Cat = await import("@/lib/actions/emporio-catalogo");
@@ -397,37 +423,25 @@ async function main() {
         itens.status === 200 && porItem.length === 3 && soma(porItem, "contribuicao") === margemDoMes, `itens ${soma(porItem, "contribuicao") / 100}, mês ${margemDoMes / 100} ${itens.status}`);
       check("e o total do Resultado por item também", Math.round(Number(itens.corpo?.data?.total?.contribuicao) * 100) === margemDoMes, `total ${itens.corpo?.data?.total?.contribuicao}, mês ${margemDoMes / 100}`);
 
+      // Rateio pelo valor do item (Q681), à mão:
+      // comissão 3,33% de 70,00 = 2,33 sobre 30,00 (a) e 40,00 (b): 0,99 e 1,34 (o centavo que sobra vai para b).
+      // Devolvido 1 de 3 kg de a: volta 0,99 / 3 = 0,33. Crédito 10,00 todo em a, devolvido 1 de 5 kg: 2,00.
+      // a: vendas 60,00 - custo 24,00 - comissão 0,66 - crédito 8,00 = 27,34.
+      // b: 40,00 - 8,00 - 1,34 = 30,66. Milho: 5,00 - 4,00 - 1,50 = -0,50. Soma 57,50.
+      const esperado: [string, string, number][] = [["Ração", C.prodId, 27.34], ["Sal", C.prod2Id, 30.66], ["Milho", prod.data.id, -0.5]];
+      for (const [nome, id, margem] of esperado) {
+        const noProduto = linhas.find((l) => l.emporio_product_id === id);
+        check(`por produto, ${nome}: margem ${margem}`, noProduto?.margin === margem, j(noProduto?.margin ?? "ausente"));
+        const noItem = porItem.find((l) => l.id === id);
+        check(`Resultado por item, ${nome}: margem ${margem}`, noItem?.contribuicao === margem, j(noItem?.contribuicao ?? "ausente"));
+      }
+
       const neg = await chamar(C.tok, R.negativas, "GET", `emporio/result/negative-sales?${q}`);
       const lista = (neg.corpo?.data ?? []) as Dado[];
       const achada = lista.find((v) => v.sale_id === idDe(negativa));
       check("a venda de margem 1,00 antes da comissão aparece nas negativas, com -0,50", neg.status === 200 && achada?.margin === -0.5, j(lista));
       check('e a causa dela é "despesas_da_venda"', achada?.cause === "despesas_da_venda", j(achada ?? null));
       check("(continua) só ela está nas negativas", lista.every((v) => v.sale_id === idDe(negativa)), j(lista));
-    });
-
-    await rodar("inscrição estadual", async () => {
-      console.log("\n6. Inscrição estadual no papel");
-      const { renderToStaticMarkup } = await import("react-dom/server");
-      const React = await import("react");
-      const { PapelA4 } = await import("@/components/emporio/impresso/papel-a4");
-      const { PapelCupom } = await import("@/components/emporio/impresso/papel-cupom");
-      const impresso = async (cli: Dado) => {
-        const v = await vender(A, cli, itensDe(A, ["a", 1]), [dinheiro(10)], { seller_id: null });
-        const i = await Imp.lerImpressoDaVendaAction(A.db, A.owner, idDe(v));
-        if (!i.ok) throw new Error(j(i));
-        return i.data;
-      };
-      const com = await impresso(CA);
-      check("o dado do papel traz inscricao_estadual 123.456.789", com.cliente?.inscricao_estadual === "123.456.789", j(com.cliente));
-      const a4 = renderToStaticMarkup(React.createElement(PapelA4, { d: com }));
-      const cupom = renderToStaticMarkup(React.createElement(PapelCupom, { d: com }));
-      check('o A4 mostra "IE 123.456.789"', a4.includes("IE 123.456.789"), a4.slice(0, 200));
-      check('o cupom mostra "IE 123.456.789"', cupom.includes("IE 123.456.789"), cupom.slice(0, 200));
-      const sem = await impresso(CSem);
-      check("sem inscrição: nulo no dado", sem.cliente?.inscricao_estadual === null, j(sem.cliente));
-      const a4s = renderToStaticMarkup(React.createElement(PapelA4, { d: sem }));
-      const cupons = renderToStaticMarkup(React.createElement(PapelCupom, { d: sem }));
-      check("sem inscrição: nada de IE no A4 nem no cupom", !a4s.includes("IE ") && !cupons.includes("IE "), "");
     });
   } finally {
     for (const id of tenantIds.reverse()) {

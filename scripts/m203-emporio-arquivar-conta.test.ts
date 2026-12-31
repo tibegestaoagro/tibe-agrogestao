@@ -401,6 +401,9 @@ async function main() {
     check("o mês nasce com 500, 300 e 200", antesR.map((p) => p.valor).join() === "500,300,200", j(antesR));
     const arR = await Dp.cancelarContaAction(C.db, C.dono, { entry_id: antesR[1].id, reason: "Loja sem a conta neste mês" });
     check("arquivar a conta de 300", arR.ok, j(arR));
+    // Uma conta ativa sai do valor certo: sem isso, um Recalcular que não faz nada passaria.
+    await P.financialEntry.update({ where: { id: antesR[0].id }, data: { amount: 111 } });
+    check("(preparo) a conta ativa de 500 foi alterada para 111", (await partes())[0].valor === 111);
     const rcR = await Dp.recalcularMesDaDespesaFixaAction(C.db, C.dono, milId, { month: mesAtualTxt });
     check("recalcular passa", rcR.ok, j(rcR));
     const depoisR = await partes();

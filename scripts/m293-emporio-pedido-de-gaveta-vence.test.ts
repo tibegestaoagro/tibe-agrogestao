@@ -58,8 +58,7 @@ async function main() {
   process.env.EMAIL_PROVIDER = "gmail_smtp";
   process.env.GMAIL_SMTP_USER = "m293@teste.local";
   process.env.GMAIL_SMTP_APP_PASSWORD = "sem-envio";
-  const nodemailer = (await import("nodemailer")).default as Dado;
-  nodemailer.createTransport = () => ({
+  const transporte = () => ({
     sendMail: async (m: { to: string; subject: string }) => {
       if (emailFalha) {
         tentativasComFalha += 1;
@@ -68,6 +67,11 @@ async function main() {
       enviados.push({ to: m.to, subject: m.subject });
     },
   });
+  // O nodemailer tem uma cópia por sistema de módulos, e `src/` usa a do `require`: troca nas duas.
+  const { createRequire } = await import("node:module");
+  const doRequire = createRequire(`${process.cwd()}/package.json`)("nodemailer") as Dado;
+  const doImport = (await import("nodemailer")).default as Dado;
+  for (const n of [doRequire, doRequire.default, doImport]) if (n) n.createTransport = transporte;
 
   const { prisma, prismaForTenant } = await import("@/lib/prisma");
   const { runSerializableTenantTransaction } = await import("@/lib/financial");
@@ -149,6 +153,11 @@ async function main() {
     };
     const gaveta = { establishment_id: loja.id };
     const bancoFrom = { bank_account_id: banco };
+    // P0: pela gaveta de C1 e já decidido antes do fechamento, que não pode mexer nele.
+    const p0 = await pedir("p0", 300, { from: gaveta, cash_register_id: r1.id });
+    const rc0 = await chamar(tokDono, R.recusar, "POST", `emporio/finance/payment-requests/${p0.id}/reject`, { reason: "Recusado antes de fechar" }, p0.id);
+    const p0Antes = await P.emporioPaymentRequest.findFirst({ where: { id: p0.id } });
+    check("(preparo) P0, da gaveta de C1, recusado antes do fechamento", rc0.status === 200 && p0Antes.status === "recusado", `${rc0.status} ${j(rc0.corpo)}`);
     const p1 = await pedir("p1", 300, { from: gaveta, cash_register_id: r1.id });
     const p2 = await pedir("p2", 300, { from: gaveta, cash_register_id: r2.id });
     const p3 = await pedir("p3", 300, { from: bancoFrom });
@@ -161,6 +170,8 @@ async function main() {
     const fechar = (turnoId: string, k: string) =>
       chamar(tokGest, R.fechar, "POST", `emporio/cash/sessions/${turnoId}/close`, { operation_key: k, counted: 0, malote_amount: 0 }, turnoId);
 
+    // Sem isto o dublê poderia estar fora do caminho, e os emails irem para o SMTP de verdade.
+    check("(preparo) o envio de email passa pelo dublê da suíte", enviados.some((e) => e.to === ownerRow.email), j(enviados));
     check("(preparo) os quatro pedidos nascem pendentes",
       (await Promise.all([p1, p2, p3, p4].map((p) => pedidoDe(p.id)))).every((p) => p.status === "pendente"));
 
@@ -185,6 +196,10 @@ async function main() {
       j([depois4.status, depois4.reason, depois4.decided_at]));
     check("(continua) P2 (gaveta de C2) e P3 (conta bancária) seguem pendentes",
       (await pedidoDe(p2.id)).status === "pendente" && (await pedidoDe(p3.id)).status === "pendente");
+    const p0Depois = await pedidoDe(p0.id);
+    check("(continua) o já recusado P0 não muda: status, motivo e decided_at",
+      p0Depois.status === "recusado" && p0Depois.reason === p0Antes.reason && p0Depois.decided_at?.toISOString() === p0Antes.decided_at?.toISOString(),
+      j([p0Depois.status, p0Depois.reason, p0Depois.decided_at]));
     const hist = await vencimentosNoHistorico();
     check("o Histórico tem uma linha pagamento.vencer por pedido vencido (P1 e P4)",
       hist.length === 2 && [p1.id, p4.id].every((id) => hist.filter((h) => h.target_id === id).length === 1), j(hist));
