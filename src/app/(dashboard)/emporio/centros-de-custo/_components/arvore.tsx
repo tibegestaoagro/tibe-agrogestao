@@ -223,6 +223,7 @@ export function Arvore({
   };
 
   async function salvarOrdem() {
+    setTrocaDeGrupo(false); // todo caminho que salva fecha o aviso de troca de grupo
     setSalvando(true);
     setAvisoDaOrdem(null);
     const chave = crypto.randomUUID();
