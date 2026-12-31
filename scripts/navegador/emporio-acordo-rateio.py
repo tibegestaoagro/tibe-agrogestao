@@ -11,12 +11,16 @@
 #      do mes continua R$ 1.000,00.
 #   3. A 390 px: a ficha com o acordo desfeito e a lista de despesas sem rolagem
 #      horizontal.
+#   Q686: o cartao do acordo desfeito lista as parcelas e as dividas de origem com
+#   "Desfeita" (a venda das 22h30 com a data da tabela de vendas); o "Des Antigo"
+#   (coluna nula) diz que as origens nao foram guardadas; o ativo nao muda.
 #
 # cenario: scripts/_cenario-emporio-acordo-rateio.ts
 # sessao: dono owner@example.com
 # sessao: financeiro des-casa@teste.local
 
 import datetime
+import re
 import urllib.parse
 
 LIVRE = "Des Livre"
@@ -108,6 +112,30 @@ def partes_do_mes():
     return saida
 
 
+def cartao_do_acordo(total):
+    """O <li> do acordo daquele total na secao Acordos: titulos, linhas e botoes, como a tela mostra."""
+    return js("(() => { const s = document.querySelector('section[aria-label=Acordos]'); const li = s && Array.from(s.querySelectorAll(':scope > ul > li')).find(x => x.innerText.replace(/\\u00a0/g, ' ').includes(" + repr("Acordo de ") + ") && x.querySelector('p').innerText.replace(/\\u00a0/g, ' ').includes(" + repr(total) + ")); if (!li) return null; const blocos = {}; li.querySelectorAll('h3').forEach(h => { const d = h.parentElement; blocos[h.innerText.trim()] = { linhas: Array.from(d.querySelectorAll('li')).map(x => x.innerText.replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim()), texto: d.innerText.replace(/\\u00a0/g, ' ') }; }); return { texto: li.innerText.replace(/\\u00a0/g, ' '), blocos: blocos, botoes: Array.from(li.querySelectorAll('button')).map(b => b.innerText.trim()) }; })()")
+
+
+def data_na_tabela_de_vendas(valor):
+    """A data (dd/mm/aaaa) da venda daquele valor na tabela Vendas da ficha."""
+    linha = js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(x => x.innerText.replace(/\\u00a0/g, ' ').includes(" + repr(valor) + ")); return tr ? tr.innerText : ''; })()") or ""
+    achada = re.search(r"\d{2}/\d{2}/\d{4}", linha)
+    return achada.group(0) if achada else ""
+
+
+def dia_br(delta):
+    return (HOJE + datetime.timedelta(days=delta)).strftime("%d/%m/%Y")
+
+
+def cartao_cabe(rotulo):
+    medidas = js("(() => { const s = document.querySelector('section[aria-label=Acordos]'); if (!s) return null; const fora = Array.from(s.querySelectorAll('li, span, p, h3')).filter(e => e.getBoundingClientRect().right > 390.5).map(e => e.innerText.slice(0, 40)); const selos = Array.from(s.querySelectorAll('li li > :last-child')).map(e => Math.round(e.getBoundingClientRect().height)); return { fora: fora, selos: selos }; })()")
+    confere(rotulo + ": nada do cartao passa dos 390 px", bool(medidas) and medidas["fora"] == [], medidas)
+    confere(rotulo + ": o selo Desfeita nao quebra em duas linhas", bool(medidas) and bool(medidas["selos"]) and max(medidas["selos"]) <= 28, medidas)
+
+
+FRASE_SEM_ORIGENS = "As dívidas de origem deste acordo não foram guardadas."
+
 # --- 1 ---------------------------------------------------------------------------------
 passo("1. Desfazer o acordo do Des Livre pela ficha; o do Des Pago nao se desfaz")
 entrar("financeiro")
@@ -142,6 +170,33 @@ enviar_painel()
 confere("o painel fechou (acordo desfeito)", esperar(lambda: not painel_aberto(), 60), erro_do_campo("Motivo"))
 confere("a ficha lista 'Desfeito em dd/mm: motivo'", esperar(lambda: tem("Desfeito em " + HOJE.strftime("%d/%m") + ": " + MOTIVO), 40), texto_principal(1000))
 confere("a ficha nao tem mais o botao Desfazer acordo", not botao_existe("Desfazer acordo"), texto_principal(600))
+
+passo("1b. Q686: o cartao do acordo desfeito guarda as parcelas e as dividas de origem")
+cartao = cartao_do_acordo("R$ 130,00") or {"texto": "", "blocos": {}, "botoes": []}
+parcelas = cartao["blocos"].get("Parcelas", {}).get("linhas", [])
+confere("o cartao lista as duas parcelas, de R$ 65,00, com as datas do acordo", parcelas == ["Parcela 1, " + dia_br(30) + ", R$ 65,00 Desfeita", "Parcela 2, " + dia_br(60) + ", R$ 65,00 Desfeita"], parcelas)
+origens = cartao["blocos"].get("Dívidas de origem", {}).get("linhas", [])
+data_80 = data_na_tabela_de_vendas("R$ 80,00")
+data_50 = data_na_tabela_de_vendas("R$ 50,00")
+confere("a tabela de vendas data a venda das 22h30 no proprio dia", data_80 == dia_br(-25), [data_80, dia_br(-25)])
+confere("o cartao lista as duas dividas de origem, da mais antiga para a mais nova, com as datas da tabela de vendas", origens == ["Venda de " + data_80 + ", R$ 80,00 Desfeita", "Venda de " + data_50 + ", R$ 50,00 Desfeita"], origens)
+confere("o cartao desfeito nao mostra 'Falta', 'Próxima' nem botao", "Falta" not in cartao["texto"] and "Próxima" not in cartao["texto"] and cartao["botoes"] == [], cartao["texto"][:300])
+confere("com as origens guardadas, a frase da coluna nula nao aparece", FRASE_SEM_ORIGENS not in cartao["texto"], cartao["texto"][:300])
+
+passo("1c. Q686: acordo desfeito antes desta entrega (coluna nula) e acordo ativo (controle)")
+antigo_id = id_do_cliente("Des Antigo")
+confere("acha o Des Antigo pela API", bool(antigo_id), antigo_id)
+ir("/emporio/clientes/" + antigo_id)
+confere_quando("a ficha do Des Antigo abre com o acordo desfeito", lambda: "Desfeito" in (cartao_do_acordo("R$ 40,00") or {"texto": ""})["texto"], 60, lambda: texto_principal(600))
+velho = cartao_do_acordo("R$ 40,00") or {"texto": "", "blocos": {}}
+confere("o Des Antigo mostra a parcela com Desfeita", velho["blocos"].get("Parcelas", {}).get("linhas") == ["Parcela 1, " + dia_br(30) + ", R$ 40,00 Desfeita"], velho["blocos"].get("Parcelas"))
+bloco_velho = velho["blocos"].get("Dívidas de origem", {"linhas": [], "texto": ""})
+confere("o Des Antigo diz: " + FRASE_SEM_ORIGENS, FRASE_SEM_ORIGENS in bloco_velho["texto"] and bloco_velho["linhas"] == [], bloco_velho)
+ir("/emporio/clientes/" + pago_id)
+esperar(lambda: tem("Acordo de "), 60)
+ativo = cartao_do_acordo("R$ 60,00") or {"texto": "", "blocos": {}}
+confere("o acordo ativo segue sem as listas e sem 'Desfeita', com o que falta", ativo["blocos"] == {} and "Desfeita" not in ativo["texto"] and "Falta R$ 50,00" in ativo["texto"], ativo["texto"][:300])
+
 cobranca = lista_da_api("/api/v1/emporio/finance/collections")
 confere("a divida voltou: a Cobranca lista o Des Livre", any(c.get("customer_name") == LIVRE for c in cobranca), [c.get("customer_name") for c in cobranca])
 ir("/emporio/financeiro/cobranca")
@@ -177,6 +232,10 @@ cdp("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFact
 ir("/emporio/clientes/" + livre_id)
 esperar(lambda: tem("Desfeito em "), 60)
 sem_rolagem("A ficha com o acordo desfeito")
+cartao_cabe("A ficha do Des Livre")
+ir("/emporio/clientes/" + antigo_id)
+esperar(lambda: tem(FRASE_SEM_ORIGENS), 60)
+sem_rolagem("A ficha com o acordo antigo desfeito")
 ir("/emporio/despesas")
 esperar(lambda: tem(ALUGUEL), 60)
 sem_rolagem("As despesas")

@@ -1,5 +1,6 @@
 import "./_env-local";
 import { limparTaxasDeCenario } from "./_cartao-cenario";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma, prismaForTenant } from "@/lib/prisma";
 import { exigirBancoLocal } from "./_banco-local";
 import { soltarDespesaFixa } from "./_cenario-despesa-fixa";
@@ -20,6 +21,8 @@ import { setTenantFeatureAction } from "@/lib/actions/platform-features";
  *     absorvidos por um acordo de R$ 130,00 em 2 parcelas futuras, SEM movimento;
  *   - "Des Pago": um fiado vencido de R$ 60,00 absorvido por um acordo de uma
  *     parcela, com R$ 10,00 JA pagos nela (nao se desfaz);
+ *   - "Des Antigo": um acordo ja desfeito com `undone_origins` nulo (anterior a Q686); o fiado
+ *     de R$ 80,00 do Des Livre e vendido as 22h30 de Brasilia;
  *   - a despesa fixa "Des Aluguel" de R$ 1.000,00 por funcionarios, com o mes
  *     corrente gerado e nenhuma conta paga.
  *
@@ -174,14 +177,14 @@ async function main() {
   const livre = await cliente("Livre");
   const pago = await cliente("Pago");
 
-  const fiado = async (chave: string, clienteId: string, qty: number, valor: number, venceEm: number, vendidaHa: number) =>
+  const fiado = async (chave: string, clienteId: string, qty: number, valor: number, venceEm: number, vendidaHa: number, horaBr?: string) =>
     exigir(
       await vendas.venderAction(db, dono, {
         operation_key: `cenario-des-${chave}`,
         establishment_id: loja1,
         cash_register_id: turno1.cash_register_id,
         customer_id: clienteId,
-        sold_at: new Date(Date.now() - vendidaHa * DIA),
+        sold_at: horaBr ? new Date(`${somaDias(hojeStr, -vendidaHa)}T${horaBr}:00-03:00`) : new Date(Date.now() - vendidaHa * DIA),
         items: [{ emporio_product_id: racao, presentation_id: quilo, quantity: qty }],
         payments: [{ kind: "fiado", amount: valor, due_date: meioDia(somaDias(hojeStr, venceEm)) }],
       } as never),
@@ -190,7 +193,8 @@ async function main() {
 
   // Des Livre: dois fiados vencidos (o de 5 dias primeiro, para o bloqueio nao recusar o segundo) e um acordo de 2 parcelas futuras.
   await fiado("livre-50", livre.id, 5, 50, -5, 10);
-  await fiado("livre-80", livre.id, 8, 80, -20, 25);
+  // 22h30 de Brasilia ja e o dia seguinte em UTC: a data da origem tem de ser a da tabela de vendas.
+  await fiado("livre-80", livre.id, 8, 80, -20, 25, "22:30");
   const origensLivre = await prisma.financialEntry.findMany({
     where: { tenant_id, emporio_customer_id: livre.id, entry_type: "income", status: "pending" },
     select: { id: true },
@@ -225,6 +229,21 @@ async function main() {
   const parcelaPaga = parcela ?? (await prisma.financialEntry.findFirst({ where: { tenant_id, agreement_id: acordoPago.id, entry_type: "income", id: { not: origemPago.id } }, select: { id: true } }));
   if (!parcelaPaga) throw new Error("O acordo do Des Pago nao gerou parcela.");
   await prisma.financialPayment.create({ data: { tenant_id, entry_id: parcelaPaga.id, amount: 10, paid_at: new Date() } });
+
+  // Des Antigo: acordo desfeito antes de Q686 (a coluna `undone_origins` fica nula).
+  const antigo = await cliente("Antigo");
+  await fiado("antigo-40", antigo.id, 4, 40, -5, 10);
+  const origemAntigo = await prisma.financialEntry.findFirst({
+    where: { tenant_id, emporio_customer_id: antigo.id, entry_type: "income", status: "pending" },
+    select: { id: true },
+  });
+  if (!origemAntigo) throw new Error("O Des Antigo nao tem fiado em aberto.");
+  const acordoAntigo = exigir(
+    await acordos.fazerAcordoAction(db, dono, antigo.id, { entry_ids: [origemAntigo.id], installments: [{ due_date: somaDias(hojeStr, 30), amount: 40 }] } as never),
+    "acordo do Des Antigo",
+  ) as { id: string };
+  exigir(await acordos.desfazerAcordoAction(db, dono, acordoAntigo.id, { reason: "Acordo antigo" }), "desfazer o acordo do Des Antigo");
+  await prisma.emporioCreditAgreement.update({ where: { id: acordoAntigo.id }, data: { undone_origins: Prisma.DbNull } });
 
   // A despesa por funcionarios: o mes corrente nasce com as lojas de hoje e nenhuma conta paga.
   exigir(

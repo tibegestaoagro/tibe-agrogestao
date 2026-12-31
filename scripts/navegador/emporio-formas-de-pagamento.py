@@ -17,6 +17,10 @@
 #  12. 390 px: o painel da forma (grade de 3 colunas da taxa) e os botoes do Vender sem rolagem horizontal
 #  13. Q673: Vendedor e Caixa nao leem taxa nem liquido no Vender; leem "nao tem taxa para" na parcela sem taxa
 #      ("FP Sem Avista" em 1x) e fecham a venda com a parcela que tem taxa
+#  14 a 21. Q687, a maquininha com conta de recebimento: lista (390 px e Escape), conta arquivada (salva so o nome,
+#      "Sem conta" envia null, tambem na maquininha arquivada), criar com e sem conta, a forma que herda so a conta
+#      vazia, e as quatro recusas EMPRESAS_DIFERENTES com a saida que cada frase ensina (forma, maquininha, reativar
+#      forma, mudar a empresa da conta)
 #
 # cenario: scripts/_cenario-emporio-formas-de-pagamento.ts
 # sessao: dono fp-dono@teste.local
@@ -431,5 +435,309 @@ entrar("dono")
 novas = [v["id"] for v in vendas_da_loja(loja["id"]) if v["id"] not in antes]
 pagamentos = [api("GET", "/api/v1/emporio/sales/" + v)["body"]["data"]["payments"][0] for v in novas]
 confere("a API (dono): as duas vendas saíram em 2x pela FP Sem Avista com a taxa de 4%", len(pagamentos) == 2 and all(p.get("payment_method_name") == "FP Sem Avista" and p.get("installments") == 2 and p.get("fee_pct") == 4 for p in pagamentos), pagamentos)
+
+
+# --- Q687: a maquininha com conta de recebimento ----------------------------------------
+EMPA = "FP Empresa A Agropecuaria do Norte"
+EMPB = "FP Empresa B"
+CARTOES = "#cartoes"
+FORMAS = "#formas-de-pagamento"
+CAMPO_CONTA = "Conta de recebimento"
+FRASE_D5 = "A conta que vale em cada venda é a da forma de pagamento. Esta é a conta sugerida ao criar uma forma."
+FRASE_ARQUIVADA = "A conta atual está arquivada: escolha outra ou Sem conta de recebimento."
+SEM_CONTA = "Sem conta de recebimento"
+LONGA_CONTA = "FP Conta de recebimento das maquininhas da matriz e das filiais"
+LONGA_MAQ = "FP Maquininha das filiais de ração e sementes"
+NOVA = "FP Maq Nova"
+
+
+def rotulo_conta(nome, empresa=EMPA):
+    return nome + " · " + empresa
+
+
+def _li(secao, nome):
+    return "Array.from(document.querySelectorAll(" + repr(secao + " li") + ")).find(x => x.innerText.split('\\n')[0].trim() === " + repr(nome) + ")"
+
+
+def linha_em(secao, nome):
+    return (js("(() => { const li = " + _li(secao, nome) + "; return li ? li.innerText : ''; })()") or "").replace(NBSP, " ").replace("\n", " | ")
+
+
+def clicar_na_linha(secao, nome, botao):
+    return bool(js("(() => { const li = " + _li(secao, nome) + "; const b = li && Array.from(li.querySelectorAll('button')).find(x => x.innerText.trim() === " + repr(botao) + "); if (!b) return false; b.click(); return true; })()"))
+
+
+def abrir_na_linha(secao, nome, botao="Editar"):
+    """Repete o clique ate o painel abrir (antes da hidratacao ele se perde)."""
+    fim_em = time.time() + 60
+    while time.time() < fim_em:
+        if not clicar_na_linha(secao, nome, botao):
+            time.sleep(1.5)
+            continue
+        if esperar(painel_aberto, 6):
+            time.sleep(1)
+            return True
+    return False
+
+
+def capturar():
+    """Guarda o corpo de cada escrita que a tela manda (o que de fato vai no POST e no PATCH)."""
+    js("(() => { window.__envios = []; if (window.__original) return; window.__original = window.fetch; window.fetch = (u, o) => { if (o && o.method && o.method !== 'GET') window.__envios.push({ u: String(u), m: o.method, b: o.body || null }); return window.__original(u, o); }; })()")
+
+
+def ultimo_corpo(metodo, trecho):
+    import json as _json
+    envios = js("window.__envios || []") or []
+    achados = [e for e in envios if e["m"] == metodo and trecho in e["u"]]
+    return _json.loads(achados[-1]["b"]) if achados and achados[-1]["b"] else None
+
+
+def tecla_escape():
+    for tipo in ("rawKeyDown", "keyUp"):
+        cdp("Input.dispatchKeyEvent", type=tipo, key="Escape", code="Escape", windowsVirtualKeyCode=27)
+    time.sleep(1)
+
+
+def valor_do_campo(rotulo):
+    return (js("(() => { const t = " + _gatilho_do_campo(rotulo) + "; return t ? t.innerText : 'SEM CAMPO'; })()") or "").replace(NBSP, " ").replace("▾", "").replace("▴", "").strip()
+
+
+def foco_em_campo(nome_na_api):
+    esperar(lambda: (js("document.activeElement ? document.activeElement.id : ''") or "").endswith(nome_na_api), 8)
+    return (js("document.activeElement ? document.activeElement.id : ''") or "")
+
+
+def recusa_no_campo(quem, rotulo, nome_na_api, frase):
+    """A frase embaixo do campo certo, o foco nele, o painel aberto e, a 390 px, tudo dentro da tela."""
+    achada = (esperar(lambda: erro_do_campo(rotulo), 30) or "").replace(NBSP, " ")
+    confere(quem + ": a recusa aparece embaixo do campo " + rotulo, achada == frase, achada)
+    foco = foco_em_campo(nome_na_api)
+    confere(quem + ": o foco vai para o campo " + rotulo, foco.endswith(nome_na_api), foco)
+    confere(quem + ": o painel continua aberto", painel_aberto())
+    celular(True)
+    medidas = js("(() => { const d = document.querySelector('[role=dialog]'); const a = d && d.querySelector('[role=alert]'); if (!a) return null; a.scrollIntoView({ block: 'center' }); const r = a.getBoundingClientRect(); return { esquerda: Math.round(r.left), direita: Math.round(r.right), pagina: document.documentElement.scrollWidth, sobra: Array.from(d.querySelectorAll('*')).concat(d).filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'auto').length }; })()")
+    confere(quem + ": a 390 px a frase cabe na tela, sem rolagem horizontal", bool(medidas) and medidas["esquerda"] >= 0 and medidas["direita"] <= 390 and medidas["pagina"] <= 390 and medidas["sobra"] == 0, medidas)
+    celular(False)
+
+
+def salvar_e_fechar(nome):
+    # Sem painel aberto, "fechou" seria verdade sem nada ter sido enviado.
+    if not painel_aberto():
+        confere(nome, False, "o painel nem estava aberto")
+        return False
+    enviar_painel()
+    ok = bool(esperar(lambda: not painel_aberto(), 60))
+    confere(nome, ok, "" if ok else painel()[-400:])
+    if not ok:
+        fechar_painel()
+    return ok
+
+
+def nas_configuracoes():
+    ir(CONFIG)
+    esperar(lambda: "Conta de recebimento" in principal(), 60)
+    capturar()
+
+
+entrar("dono")
+nas_configuracoes()
+contas_api = {c["name"]: c["id"] for c in api("GET", "/api/v1/emporio/bank-accounts")["body"]["data"] if isinstance(c, dict)}
+empresa_b = next((e["id"] for e in api("GET", "/api/v1/emporio/companies")["body"]["data"] if e["name"] == EMPB), None)
+confere("o cenário tem a FP Banco e a segunda empresa", "FP Banco" in contas_api and bool(empresa_b), [list(contas_api), empresa_b])
+
+passo("14. Q687: a lista de maquininhas mostra a conta de recebimento e cabe a 390 px")
+t = linha_em(CARTOES, "FP Antecipa")
+confere("a maquininha sem conta diz: " + SEM_CONTA, SEM_CONTA in t, t)
+t = linha_em(CARTOES, LONGA_MAQ)
+confere("a lista mostra 'Conta de recebimento: conta · empresa'", "Conta de recebimento: " + rotulo_conta(LONGA_CONTA) in t, t)
+t = linha_em(CARTOES, "FP Maq Aposentada")
+confere("a conta arquivada aparece marcada '(arquivada)' na lista", "Conta de recebimento: " + rotulo_conta("FP Conta Aposentada (arquivada)") in t, t)
+celular(True)
+confere("390 px: Configurações sem rolagem horizontal", sem_rolagem_horizontal(), medida())
+fora = js("Array.from(document.querySelectorAll('#cartoes li, #cartoes li p, #cartoes li span, #cartoes li button')).filter(e => e.getBoundingClientRect().right > 390.5).map(e => e.innerText.slice(0, 60))")
+confere("390 px: nada da lista de maquininhas passa da borda", fora == [], fora)
+confere("390 px: abre o Editar da maquininha de nome comprido", abrir_na_linha(CARTOES, LONGA_MAQ))
+rotulos = buscar_na_escolha(CAMPO_CONTA, "")
+confere("390 px: a lista de contas abre com 'Sem conta de recebimento' e as ativas com a empresa", isinstance(rotulos, list) and rotulos[0] == SEM_CONTA and rotulo_conta("FP Banco") in rotulos and rotulo_conta("FP Conta B", EMPB) in rotulos, rotulos)
+confere("a conta arquivada de outra maquininha não é oferecida", isinstance(rotulos, list) and not any("Aposentada" in r or "Velha" in r for r in rotulos), rotulos)
+sobra = js("Array.from(document.querySelectorAll('[role=dialog] *')).filter(e => e.getBoundingClientRect().right > 390.5).map(e => e.tagName + ' ' + e.innerText.slice(0, 40))")
+confere("390 px: o painel com a lista aberta cabe na tela", sem_rolagem_horizontal() and sobra == [], sobra)
+tecla_escape()
+confere("Escape com a lista aberta fecha a lista e NÃO o painel", painel_aberto() and not _busca_aberta(_gatilho_do_campo(CAMPO_CONTA)), [painel_aberto(), _busca_aberta(_gatilho_do_campo(CAMPO_CONTA))])
+tecla_escape()
+confere("o Escape seguinte fecha o painel (controle)", bool(esperar(lambda: not painel_aberto(), 10)))
+celular(False)
+
+passo("15. Q687: maquininha com a conta arquivada: salva só o nome; 'Sem conta' envia null")
+confere("abre o Editar da FP Maq Aposentada", abrir_na_linha(CARTOES, "FP Maq Aposentada"))
+confere("o campo mostra a conta '(arquivada)'", valor_do_campo(CAMPO_CONTA) == rotulo_conta("FP Conta Aposentada (arquivada)"), valor_do_campo(CAMPO_CONTA))
+confere("a dica traz a frase da D5 e a da conta arquivada", FRASE_D5 in painel() and FRASE_ARQUIVADA in painel(), painel()[:600])
+preencher("Nome", "FP Maq Aposentada Renomeada")
+if salvar_e_fechar("salvar só o nome passa, sem recusa da conta arquivada"):
+    corpo = ultimo_corpo("PATCH", "card-acquirers/")
+    confere("o PATCH leva o nome e NÃO leva bank_account_id", bool(corpo) and corpo.get("name") == "FP Maq Aposentada Renomeada" and "bank_account_id" not in corpo, corpo)
+    confere_quando("a lista mostra o nome novo com a mesma conta arquivada", lambda: "FP Conta Aposentada (arquivada)" in linha_em(CARTOES, "FP Maq Aposentada Renomeada"), 30, lambda: linha_em(CARTOES, "FP Maq Aposentada Renomeada"))
+    confere("reabre o Editar", abrir_na_linha(CARTOES, "FP Maq Aposentada Renomeada"))
+    confere("escolhe 'Sem conta de recebimento'", escolher(CAMPO_CONTA, SEM_CONTA) is True)
+    confere("o campo fica limpo", valor_do_campo(CAMPO_CONTA) == SEM_CONTA, valor_do_campo(CAMPO_CONTA))
+    if salvar_e_fechar("salvar sem conta passa"):
+        corpo = ultimo_corpo("PATCH", "card-acquirers/")
+        confere("o PATCH envia bank_account_id null", bool(corpo) and "bank_account_id" in corpo and corpo["bank_account_id"] is None, corpo)
+        confere_quando("a lista diz " + SEM_CONTA, lambda: SEM_CONTA in linha_em(CARTOES, "FP Maq Aposentada Renomeada"), 30, lambda: linha_em(CARTOES, "FP Maq Aposentada Renomeada"))
+
+passo("15b. Q687: a tela deixa tirar a conta de uma maquininha ARQUIVADA")
+confere("arquiva a maquininha de nome comprido", clicar_na_linha(CARTOES, LONGA_MAQ, "Arquivar"))
+confere_quando("ela fica Arquivada", lambda: "Arquivada" in linha_em(CARTOES, LONGA_MAQ), 40, lambda: linha_em(CARTOES, LONGA_MAQ))
+confere("a arquivada ainda tem o Editar", abrir_na_linha(CARTOES, LONGA_MAQ))
+confere("escolhe 'Sem conta de recebimento' na arquivada", escolher(CAMPO_CONTA, SEM_CONTA) is True)
+if salvar_e_fechar("salva a arquivada sem conta"):
+    confere_quando("a arquivada fica sem conta e continua arquivada", lambda: SEM_CONTA in linha_em(CARTOES, LONGA_MAQ) and "Arquivada" in linha_em(CARTOES, LONGA_MAQ), 30, lambda: linha_em(CARTOES, LONGA_MAQ))
+
+passo("16. Q687: nova maquininha com e sem conta")
+confere("abre Nova adquirente", abrir_painel("Nova adquirente"))
+confere("o campo abre em 'Sem conta de recebimento'", valor_do_campo(CAMPO_CONTA) == SEM_CONTA, valor_do_campo(CAMPO_CONTA))
+confere("a frase da D5 está embaixo do campo", FRASE_D5 in painel(), painel()[:500])
+preencher("Nome", "FP Maq Sem")
+if salvar_e_fechar("cria a maquininha sem conta"):
+    corpo = ultimo_corpo("POST", "card-acquirers")
+    confere("o POST sem conta não envia bank_account_id", bool(corpo) and "bank_account_id" not in corpo, corpo)
+confere("abre Nova adquirente de novo", abrir_painel("Nova adquirente"))
+preencher("Nome", NOVA)
+confere("escolhe a conta FP Banco (com a empresa ao lado)", escolher(CAMPO_CONTA, rotulo_conta("FP Banco")) is True)
+confere("o botão do campo mostra conta · empresa", valor_do_campo(CAMPO_CONTA) == rotulo_conta("FP Banco"), valor_do_campo(CAMPO_CONTA))
+if salvar_e_fechar("cria a maquininha com conta"):
+    corpo = ultimo_corpo("POST", "card-acquirers")
+    confere("o POST leva a FP Banco", bool(corpo) and corpo.get("bank_account_id") == contas_api["FP Banco"], corpo)
+    confere_quando("a lista mostra a conta de recebimento da nova", lambda: "Conta de recebimento: " + rotulo_conta("FP Banco") in linha_em(CARTOES, NOVA), 30, lambda: linha_em(CARTOES, NOVA))
+
+passo("17. Q687: escolher a maquininha na forma preenche só a conta vazia")
+CONTA_FORMA = "Conta de destino"
+nas_configuracoes()
+confere("abre Nova forma", abrir_painel("Nova forma de pagamento"))
+preencher("Nome", "FP Forma Maq")
+escolher("Tipo", "Cartão de débito")
+preencher("Taxa do débito", "1")
+confere("a conta de destino começa vazia", valor_do_campo(CONTA_FORMA) == "Escolha a conta", valor_do_campo(CONTA_FORMA))
+confere("escolhe a maquininha " + NOVA, escolher("Maquininha", NOVA) is True)
+time.sleep(2)
+confere("o campo Conta de destino mostra a conta da maquininha (e ela fica)", valor_do_campo(CONTA_FORMA) == "FP Banco", valor_do_campo(CONTA_FORMA))
+marcar("Ligada", True)
+if salvar_e_fechar("grava a forma ligada só com o que a maquininha preencheu"):
+    corpo = ultimo_corpo("POST", "payment-methods")
+    confere("a conta preenchida vai no POST", bool(corpo) and corpo.get("bank_account_id") == contas_api["FP Banco"], corpo)
+    confere_quando("a lista mostra a forma Ligada na FP Banco", lambda: "Ligada" in linha_em(FORMAS, "FP Forma Maq") and "FP Banco ·" in linha_em(FORMAS, "FP Forma Maq"), 30, lambda: linha_em(FORMAS, "FP Forma Maq"))
+confere("abre outra Nova forma", abrir_painel("Nova forma de pagamento"))
+confere("escolhe a FP Banco Dois antes", escolher(CONTA_FORMA, "FP Banco Dois") is True)
+confere("depois escolhe a maquininha " + NOVA, escolher("Maquininha", NOVA) is True)
+time.sleep(2)
+confere("a conta já escolhida não é trocada", valor_do_campo(CONTA_FORMA) == "FP Banco Dois", valor_do_campo(CONTA_FORMA))
+fechar_painel()
+nova_id = next((a["id"] for a in api("GET", "/api/v1/emporio/card-acquirers")["body"]["data"] if a["name"] == NOVA), None)
+r = api("POST", "/api/v1/emporio/payment-methods", {"name": "FP Sem Conta", "kind": "debito", "acquirer_id": nova_id, "bank_account_id": None, "days": 1, "installments_enabled": False, "all_establishments": True, "establishment_ids": [], "enabled": False, "fees": [{"installments": 1, "fee_pct": 1, "fee_fixed": 0}]})
+confere("uma forma sem conta, com a maquininha que tem conta (pela API)", r["status"] in (200, 201), r)
+nas_configuracoes()
+confere("abre o Editar da forma sem conta", abrir_na_linha(FORMAS, "FP Sem Conta"))
+time.sleep(1.5)
+confere("abrir a edição não preenche a conta sozinho", valor_do_campo(CONTA_FORMA) == "Escolha a conta", valor_do_campo(CONTA_FORMA))
+fechar_painel()
+
+passo("18. Q687: forma noutra empresa que a maquininha: recusa embaixo de Maquininha")
+r = api("POST", "/api/v1/emporio/establishments", {"name": "FP Loja B", "company_id": empresa_b})
+confere("cria a FP Loja B na segunda empresa", r["status"] in (200, 201), r)
+nas_configuracoes()
+confere("abre Nova forma para a segunda empresa", abrir_painel("Nova forma de pagamento"))
+preencher("Nome", "FP Forma B")
+escolher("Tipo", "Cartão de débito")
+preencher("Taxa do débito", "1")
+confere("escolhe a FP Conta B", escolher(CONTA_FORMA, "FP Conta B") is True)
+marcar("Todas as lojas", False)
+confere("marca só a FP Loja B", marcar("FP Loja B", True) is True)
+confere("escolhe a maquininha " + NOVA + " (conta na empresa A)", escolher("Maquininha", NOVA) is True)
+enviar_painel()
+FRASE_FORMA = "A maquininha " + NOVA + " recebe em outra empresa. Escolha uma conta da mesma empresa ou outra maquininha. Para mudar a maquininha de empresa, tire antes a conta dela."
+recusa_no_campo("Forma", "Maquininha", "acquirer_id", FRASE_FORMA)
+confere("Forma: a Conta de destino fica sem recusa", erro_do_campo(CONTA_FORMA) == "", erro_do_campo(CONTA_FORMA))
+escolher(CONTA_FORMA, "FP Banco")
+confere("Forma: trocar a conta tira a recusa da Maquininha", erro_do_campo("Maquininha") == "", erro_do_campo("Maquininha"))
+fechar_painel()
+
+passo("19. Q687: trocar a conta da maquininha com forma ligada noutra empresa: recusa no campo")
+nas_configuracoes()
+confere("abre o Editar da " + NOVA, abrir_na_linha(CARTOES, NOVA))
+confere("escolhe a conta da outra empresa", escolher(CAMPO_CONTA, rotulo_conta("FP Conta B", EMPB)) is True)
+enviar_painel()
+FRASE_MAQ = "Estas formas usam conta de outra empresa: FP Forma Maq. Para mudar de empresa, deixe esta maquininha sem conta, troque a conta das formas e depois escolha a conta aqui."
+recusa_no_campo("Maquininha", CAMPO_CONTA, "bank_account_id", FRASE_MAQ)
+confere("a saída da frase: escolhe 'Sem conta de recebimento'", escolher(CAMPO_CONTA, SEM_CONTA) is True)
+salvar_e_fechar("sem conta, a maquininha salva")
+
+passo("20. Q687: reativar forma cuja maquininha passou para outra empresa")
+nas_configuracoes()
+confere("volta a conta da " + NOVA + " para a FP Banco", abrir_na_linha(CARTOES, NOVA) and escolher(CAMPO_CONTA, rotulo_conta("FP Banco")) is True)
+salvar_e_fechar("grava a FP Banco")
+confere("arquiva a FP Forma Maq", clicar_na_linha(FORMAS, "FP Forma Maq", "Arquivar"))
+confere_quando("ela fica Arquivada", lambda: "Arquivada" in linha_em(FORMAS, "FP Forma Maq"), 40, lambda: linha_em(FORMAS, "FP Forma Maq"))
+confere("abre o Editar da " + NOVA, abrir_na_linha(CARTOES, NOVA))
+confere("passa a conta para a outra empresa", escolher(CAMPO_CONTA, rotulo_conta("FP Conta B", EMPB)) is True)
+salvar_e_fechar("com a forma arquivada, a troca passa")
+FRASE_REATIVAR = "A maquininha " + NOVA + " hoje recebe em outra empresa. Para reativar esta forma, deixe a maquininha sem conta, ou crie uma forma nova com uma conta da mesma empresa."
+
+
+def corpo_da_pagina():
+    return (js("document.body.innerText") or "").replace(NBSP, " ")
+
+
+nas_configuracoes()
+celular(True)
+confere("clica em Reativar", clicar_na_linha(FORMAS, "FP Forma Maq", "Reativar"))
+confere_quando("a tela mostra a frase inteira da recusa de reativar", lambda: FRASE_REATIVAR in corpo_da_pagina(), 40, lambda: corpo_da_pagina()[-600:])
+caixa_aviso = js("(() => { const els = Array.from(document.querySelectorAll('body *')).filter(e => e.children.length === 0 && (e.innerText || '').includes('hoje recebe em outra empresa') && e.getBoundingClientRect().width > 2); return els.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }); })()")
+confere("390 px: o aviso da recusa cabe na tela", bool(caixa_aviso) and all(l >= 0 and r <= 390 for l, r in caixa_aviso) and sem_rolagem_horizontal(), [caixa_aviso, medida()])
+celular(False)
+time.sleep(2)
+confere("a forma continua arquivada", "Arquivada" in linha_em(FORMAS, "FP Forma Maq"), linha_em(FORMAS, "FP Forma Maq"))
+confere("sem painel aberto (a recusa não tem campo)", not painel_aberto())
+nas_configuracoes()
+confere("a saída: tira a conta da " + NOVA, abrir_na_linha(CARTOES, NOVA) and escolher(CAMPO_CONTA, SEM_CONTA) is True)
+salvar_e_fechar("grava a maquininha sem conta")
+nas_configuracoes()
+confere("clica em Reativar de novo", clicar_na_linha(FORMAS, "FP Forma Maq", "Reativar"))
+confere_quando("agora a forma reativa", lambda: "Arquivada" not in linha_em(FORMAS, "FP Forma Maq") and bool(linha_em(FORMAS, "FP Forma Maq")), 40, lambda: linha_em(FORMAS, "FP Forma Maq"))
+
+passo("21. Q687: mudar a empresa de uma conta que a maquininha usa, com a forma noutra conta")
+FRASE_CONTA = "A mudança deixaria a maquininha FP Maq Empresa e as formas dela em empresas diferentes. Deixe a maquininha sem conta antes de mudar a empresa desta conta."
+CONTAS = "/emporio/caixa?aba=contas"
+
+
+def abrir_conta(nome):
+    fim_em = time.time() + 90
+    while time.time() < fim_em:
+        js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(x => x.querySelector('td') && x.querySelector('td').innerText.split('\\n')[0].trim() === " + repr(nome) + " && Array.from(x.querySelectorAll('button')).some(y => y.innerText.trim() === 'Editar')); const b = tr && Array.from(tr.querySelectorAll('button')).find(x => x.innerText.trim() === 'Editar'); if (b) b.click(); })()")
+        if esperar(painel_aberto, 6):
+            time.sleep(1)
+            return True
+    return False
+
+
+ir(CONTAS)
+confere("abre o Editar da FP Conta Maq", abrir_conta("FP Conta Maq"))
+confere("escolhe a outra empresa", escolher("Empresa", EMPB) is True)
+enviar_painel()
+recusa_no_campo("Conta", "Empresa", "company_id", FRASE_CONTA)
+fechar_painel()
+
+
+def empresa_da_conta():
+    return next((c.get("company_id") for c in api("GET", "/api/v1/emporio/bank-accounts")["body"]["data"] if c["name"] == "FP Conta Maq"), None)
+
+
+confere("a conta não mudou de empresa", empresa_da_conta() != empresa_b, empresa_da_conta())
+nas_configuracoes()
+confere("a saída: tira a conta da FP Maq Empresa", abrir_na_linha(CARTOES, "FP Maq Empresa") and escolher(CAMPO_CONTA, SEM_CONTA) is True)
+salvar_e_fechar("grava a FP Maq Empresa sem conta")
+ir(CONTAS)
+confere("repete a mudança", abrir_conta("FP Conta Maq") and escolher("Empresa", EMPB) is True)
+if salvar_e_fechar("agora a conta muda de empresa"):
+    confere_quando("a API confirma a empresa nova", lambda: empresa_da_conta() == empresa_b, 30, empresa_da_conta)
 
 fim()

@@ -19,6 +19,9 @@ import { abrirTurnoDeTeste } from "./_emporio-turno";
  *   uma venda ANTIGA no cartao (caminho da taxa por adquirente), para a edicao `?editar=`;
  *   fp-dono@teste.local (Dono), fp-fin@teste.local (Financeiro) e fp-gestor@teste.local (Gestor da FP Loja).
  *
+ * Q687: a empresa "FP Empresa B" com a "FP Conta B"; maquininhas com conta (nome comprido, conta arquivada, e a
+ * "FP Maq Empresa" cuja forma "FP Forma Empresa" (desligada) recebe noutra conta).
+ *
  * As formas iniciais (Cielo, Stone, Mercado Pago, Mercado Livre) nascem sozinhas quando a tela de Configuracoes abre.
  * `--limpar`: so libera os emails. Tenant nao se apaga (varias tabelas apontam com Restrict). So banco local.
  */
@@ -195,6 +198,40 @@ async function main() {
     } as never),
     "venda antiga",
   ) as { id: string };
+
+  // Q687: a segunda empresa (sem loja aqui: o roteiro a cria no fim, senao as formas "todas as lojas" seriam recusadas),
+  // as contas e as maquininhas com conta. Nomes compridos para a lista a 390 px.
+  await prisma.emporioCompany.update({ where: { id: empresa.id }, data: { name: "FP Empresa A Agropecuaria do Norte" } });
+  const empresaB = await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: "FP Empresa B" } });
+  const conta = async (name: string, company_id: string) =>
+    (exigir(await caixa.criarContaAction(db, ator, { name, bank: "Sicoob", company_id, receives_pix: false }), name) as { id: string }).id;
+  await conta("FP Conta B", empresaB.id);
+  const contaDaMaq = await conta("FP Conta Maq", empresa.id);
+  const contaLonga = await conta("FP Conta de recebimento das maquininhas da matriz e das filiais", empresa.id);
+  const aposentada = await conta("FP Conta Aposentada", empresa.id);
+  const maquininha = (name: string, bank_account_id: string) =>
+    prisma.cardAcquirer.create({ data: { tenant_id: t.id, name, bank_account_id, updated_by_user_id: dono.id } });
+  await maquininha("FP Maquininha das filiais de ração e sementes", contaLonga);
+  await maquininha("FP Maq Aposentada", aposentada);
+  exigir(await caixa.editarContaAction(db, ator, aposentada, { archived: true }), "arquivar conta aposentada");
+  // A maquininha recebe numa conta e a forma dela em outra, da mesma empresa: mudar a empresa da primeira separaria as duas.
+  const maqEmpresa = await maquininha("FP Maq Empresa", contaDaMaq);
+  const contaDois = await prisma.bankAccount.findFirstOrThrow({ where: { tenant_id: t.id, name: "FP Banco Dois" } });
+  exigir(
+    await formas.criarFormaAction(db, ator, {
+      name: "FP Forma Empresa",
+      kind: "debito",
+      acquirer_id: maqEmpresa.id,
+      bank_account_id: contaDois.id,
+      days: 1,
+      installments_enabled: false,
+      all_establishments: true,
+      establishment_ids: [],
+      enabled: false,
+      fees: [{ installments: 1, fee_pct: 1 }],
+    }),
+    "forma FP Forma Empresa",
+  );
 
   console.log("Conta:", t.id, "Loja:", loja.id, "Antiga:", antiga.id);
   await prisma.$disconnect();
