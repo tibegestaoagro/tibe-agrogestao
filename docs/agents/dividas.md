@@ -163,7 +163,7 @@ na spec §11). Nova mensagem enviada pelo usuário à Laiza (Agromax) em 01/12,
 | 2.93 | recorrente a receber | não há hoje; mantém sem cadastro (A13) | respondida |
 | 2.94 | OFX | Bradesco e Banco do Brasil (A14) | **parcial**: Bradesco real recebido e lido em 02/12; Banco do Brasil no cenário fictício (2.103) |
 | 2.95 | requisitos CC antes do 100 | pendência da Agromax | aberta (2.102) |
-| 2.96 | tela à letra | tempos obrigatórios, aparência livre (A25) | respondida; revê a Q403, decisão do usuário sobre quando |
+| 2.96 | tela à letra | tempos obrigatórios, aparência livre (A25) | respondida; revê a Q403. **Decidido pelo usuário em 31/12/2026:** depois de 04/01, na fila dos itens que pedem desenho |
 | 2.97 | homologação | registro por requisito, Agromax aprova, contador valida (A26) | respondida |
 
 Perguntas novas (enviadas em 01/12):
@@ -644,9 +644,6 @@ branch `emporio-notas-onda-b3`. Juiz Sonnet 9/10 sem achado importante; onda
   duas buscas (só leitura, inofensivo); esperas fixas curtas no roteiro.
 - **Figuras:** no celular, a bolinha 1 da figura `notas-recebidas` cobre a letra "B" do
   botão Bipar (visto em 30/12 em `notas-recebidas-celular.png`).
-- **Decisão do usuário:** a tela e as figuras dizem "40 sc" (sufixo do kit), não "40 sacas".
-  A abreviação é decisão escrita em `src/app/(dashboard)/emporio/_components/formato.ts` e vale em
-  cerca de 25 arquivos (Q668).
 - **Não visto por olho humano:** o leitor de código de barras físico, o
   Bipar nota no celular de verdade, a borda do bloco do resultado, o aviso
   do receber com o painel fechado.
@@ -825,10 +822,6 @@ Triados em 09/12/2026. Plano
 `2026-12-08-emporio-ajustes-financeiro-onda-6.md` (o Caixa em abas; Q474 a
 Q477, C200 a C206, sem migração), juiz Sonnet 8,5/10, `86953591..26aee892`.
 
-- **Decisões tomadas sem o usuário:**
-  - sai do Caixa o aviso "As taxas de cartão agora ficam em Configurações" (as taxas viraram formas na Onda 5a);
-  - o rótulo "Gavetas (N aguardando)" avisa o Financeiro, que abre em Contas;
-  - a marca 3 da figura `caixa-gaveta` diz "As abas do Caixa. Cada pessoa vê as abas do seu papel, e quem trabalha na loja abre em Gavetas.", e não lista as cinco (a persona vê três).
 - **Código:** o JSX das seções Gavetas, Cheques e Movimentos ficou sem reindentar dentro do `aba === ...`; o `financeiro-hoje.tsx` mantém um `enderecoDoCaixa` local com o mesmo nome do de `dinheiro-telas.ts`; `listarEstabelecimentosAction` e a leitura das transferências entre empresas rodam em toda aba.
 - **Cenários que deixam resíduo no banco local:** `emporio-titulos-e-previsao` deixa um título "Tp Mensalidade" pendente que quebra a rodada seguinte; `emporio-tesouraria` deixa "Tes Alfa" e "Tes Beta" ativas (derruba outros cenários em "Escolha a empresa."); `_cenario-emporio-titulos-e-previsao` e `_cenario-emporio-financeiro-acordo` gravam alçada de R$ 500 no tenant do seed (o do estorno agora zera).
 - **Roteiros, conferências fracas:** na tesouraria, a espera por "Caixa" vale pelo cabeçalho; na paginação, `"pagina_mov=3" in caminho()` é verdadeiro por construção, e a independência das duas listas agora é provada por URL e pela outra aba.
@@ -841,10 +834,6 @@ Triados em 08/12/2026. Plano
 `2026-12-08-emporio-ajustes-financeiro-onda-5b.md` (C195 a C199, sem
 migração), juiz Sonnet 9/10, `bdf2f5e3..01bf2dd6` mais a correção final.
 
-- **Decisões tomadas sem o usuário:**
-  - parcela aberta, para o "Recebido com taxa", é a não conferida e não antecipada, tenha caído ou não (a caixa do "Antecipar" continua só com parcela futura);
-  - a taxa vazia é recusada pela tela: a pessoa digita 0 de propósito;
-  - a corrida perdida responde "Esta venda não tem parcela de cartão a receber."; o conflito esgotado com a venda ainda aberta responde "Outra pessoa mexeu nesta venda ao mesmo tempo. Recarregue e tente de novo.", no rodapé.
 - **Servidor:**
   - o conflito esgotado com a venda ainda aberta não tem teste (exigiria forçar erro de serialização repetido);
   - a recusa do mês fechado por causa da data antiga de uma parcela aparece no campo "Data do recebimento", porque a tela não tem campo de parcelas;
@@ -861,13 +850,6 @@ Triados em 08/12/2026. Plano
 migração e o script de conversão das taxas), juiz Sonnet 8/10,
 `604980ff..f5059807` mais a correção final.
 
-- **Decisões tomadas sem o usuário:**
-  - a forma ligada sempre tem maquininha (a do nome, criada ou reativada);
-  - o "Outro" grava como crédito por dentro;
-  - o caminho antigo do cartão por API continua aceito;
-  - o grupo da conversão com conta de outra empresa, ou crédito sem 1x, nasce desligado;
-  - arquivar a maquininha recusa enquanto uma forma ligada a usa (também pelo PATCH);
-  - editar uma forma arquivada recusa.
 - **Para retirar depois da conversão em produção:** o passo do cartão nos
   primeiros passos aceita a tabela antiga junto com a forma ligada (para a
   conta não ficar pendente entre o deploy e a conversão). Depois de converter,
@@ -896,11 +878,6 @@ Triados em 08/12/2026. Plano
 `2026-12-08-emporio-ajustes-financeiro-onda-4.md` (C176 a C184, uma
 migração), juiz Sonnet 9/10, `0bcc9cfd..23b9aa4d` mais a correção final.
 
-- **Decisões tomadas sem o usuário:** a conta bancária arquivada depois da
-  sangria ainda recebe a confirmação (o dinheiro já foi depositado nela); a
-  transferência entre gavetas não tem estorno ("transfira de volta"); quem
-  passa o dinheiro não precisa enxergar a loja de destino; a entrada no banco
-  aparece no extrato com a origem "Sangria".
 - **Do juiz:** a repetição de `drawer-transfers` (e a da sangria) pela mesma
   chave devolve a operação gravada sem conferir se o destino e o valor batem.
   A tela não cai nisso, porque a chave muda com a assinatura do envio.
@@ -929,9 +906,6 @@ migração), juiz Sonnet 7/10, `a4f8a2d8..2ca47c74`.
   Arquivadas depois que a venda é cancelada, e o "Voltar para a lista" sempre
   recusa ("A venda desta conta foi cancelada: a conta não volta."). A conta de
   COMPRA cancelada some das Arquivadas (regra antiga do `filtroDoEmporio`).
-- **Decisões tomadas sem o usuário:** "Saldo hoje" só aparece no extrato
-  quando o período chega até hoje (em período passado, só "Com agendados");
-  a visão Arquivadas esconde o filtro de período.
 - **Servidor:** o desarquivar da despesa fixa não confere o rateio; a rota `?view=archived` do A receber não
   repassa `lojas`; o `zerar-financeiro-conta.ts` não lista
   `receber.avulsa.cancelar`; `lerPosicoes` faz uma agregação a mais.
@@ -953,13 +927,6 @@ migração), juiz Sonnet 8/10, `4fee55d2..ca786d5b`.
   (`quem`, como a C166 pede): "Silva" traz também "Silva Transportes", e o
   total difere do da ficha. Para casar pelo id, o A pagar precisa aceitar
   `supplier_id` pela URL.
-- **Decisões tomadas sem o usuário (relatadas no fim da onda):** a tarifa
-  bancária da transferência leva o banco da conta de origem como destinatário
-  ("Banco" se vazio); conta do Vendeu, Pagou não troca de destinatário; o
-  "Total pago no filtro" soma o encontro de contas e mostra a parte dele entre
-  parênteses (o cartão "Pago" segue sem o encontro). O selo "Encontro de
-  contas nº" da linha repete o que a coluna "Saiu de" já dizia: dá para tirar
-  o selo.
 - **Figuras:** a `conta-avulsa-nova` não tem marca nem legenda do Destinatário;
   o `alt` da `despesa-rateio-automatico` não foi revisado.
 - **Testes:** `m199` sem a edição de modelo AUTOMÁTICO antigo sem

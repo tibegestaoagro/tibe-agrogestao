@@ -83,6 +83,9 @@ registrado sem decisão explícita não veio para cá: continua lá, como dívid
 - **Existência dentro da conta:** quem recebe compra descobre, pelo bipar, se
   uma chave é de nota pendente, descartada, só de despesa ou de outra loja
   (chamadas C1 a C4, aprovadas). Nada de valor, item ou fornecedor vaza.
+- **Decisão do usuário em 31/12/2026, a unidade fica abreviada:** a tela e as figuras dizem "40 sc" (sufixo do kit), não "40 sacas".
+  A abreviação é decisão escrita em `src/app/(dashboard)/emporio/_components/formato.ts` e vale em
+  cerca de 25 arquivos (Q668).
 
 ### 5.65 Empório, lançar a nota recebida (Onda B2 de 14/12, Q501): o que ficou para depois
 
@@ -106,10 +109,39 @@ registrado sem decisão explícita não veio para cá: continua lá, como dívid
 - **O Fiscal lê "Fiado em aberto" em Vendas** (total da lista e "O cliente ainda deve" na ficha). A Q614 libera
   Vendas e a Q613 fecha o fiado. Decisão do usuário em 31/12/2026: fica como está, quem abre Vendas vê os dois valores.
 
+### 5.58 Empório, ajustes do financeiro Onda 6: o que ficou para depois
+
+- **Escolhas confirmadas pelo usuário em 31/12/2026:**
+  - sai do Caixa o aviso "As taxas de cartão agora ficam em Configurações" (as taxas viraram formas na Onda 5a);
+  - o rótulo "Gavetas (N aguardando)" avisa o Financeiro, que abre em Contas;
+  - a marca 3 da figura `caixa-gaveta` diz "As abas do Caixa. Cada pessoa vê as abas do seu papel, e quem trabalha na loja abre em Gavetas.", e não lista as cinco (a persona vê três).
+
+### 5.57 Empório, ajustes do financeiro Onda 5b: o que ficou para depois
+
+- **Escolhas confirmadas pelo usuário em 31/12/2026:**
+  - parcela aberta, para o "Recebido com taxa", é a não conferida e não antecipada, tenha caído ou não (a caixa do "Antecipar" continua só com parcela futura);
+  - a taxa vazia é recusada pela tela: a pessoa digita 0 de propósito;
+  - a corrida perdida responde "Esta venda não tem parcela de cartão a receber."; o conflito esgotado com a venda ainda aberta responde "Outra pessoa mexeu nesta venda ao mesmo tempo. Recarregue e tente de novo.", no rodapé.
+
 ### 5.56 Empório, ajustes do financeiro Onda 5a: o que ficou para depois
 
 - **Falha ao listar as formas de pagamento vira "Nenhuma forma"** (Q668, 2026-12-30): a leitura só recusa
   por permissão, e nesse caso a seção já não é desenhada.
+- **Escolhas confirmadas pelo usuário em 31/12/2026:**
+  - a forma ligada sempre tem maquininha (a do nome, criada ou reativada);
+  - o "Outro" grava como crédito por dentro;
+  - o caminho antigo do cartão por API continua aceito;
+  - o grupo da conversão com conta de outra empresa, ou crédito sem 1x, nasce desligado;
+  - arquivar a maquininha recusa enquanto uma forma ligada a usa (também pelo PATCH);
+  - editar uma forma arquivada recusa.
+
+### 5.55 Empório, ajustes do financeiro Onda 4: o que ficou para depois
+
+- **Escolhas confirmadas pelo usuário em 31/12/2026:** a conta bancária arquivada depois da
+  sangria ainda recebe a confirmação (o dinheiro já foi depositado nela); a
+  transferência entre gavetas não tem estorno ("transfira de volta"); quem
+  passa o dinheiro não precisa enxergar a loja de destino; a entrada no banco
+  aparece no extrato com a origem "Sangria".
 
 ### 5.54 Empório, ajustes do financeiro Onda 3: o que ficou para depois
 
@@ -118,6 +150,19 @@ registrado sem decisão explícita não veio para cá: continua lá, como dívid
   loja e mês, e o "Recalcular este mês" pula a arquivada. A `m203` prova isso
   (seção 4b, reprova sem a checagem). Se o Recalcular um dia passar a
   substituir a arquivada, a recusa volta a ser necessária.
+- **Escolhas confirmadas pelo usuário em 31/12/2026:** "Saldo hoje" só aparece no extrato
+  quando o período chega até hoje (em período passado, só "Com agendados");
+  a visão Arquivadas esconde o filtro de período.
+
+### 5.53 Empório, ajustes do financeiro Onda 2: o que ficou para depois
+
+- **Escolhas confirmadas pelo usuário em 31/12/2026:** a tarifa
+  bancária da transferência leva o banco da conta de origem como destinatário
+  ("Banco" se vazio); conta do Vendeu, Pagou não troca de destinatário; o
+  "Total pago no filtro" soma o encontro de contas e mostra a parte dele entre
+  parênteses (o cartão "Pago" segue sem o encontro). O selo "Encontro de
+  contas nº" da linha repete o que a coluna "Saiu de" já dizia: dá para tirar
+  o selo.
 
 ### 5.52 Empório, ajustes do financeiro Onda 1: o que ficou para depois
 
