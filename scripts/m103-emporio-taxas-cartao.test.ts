@@ -311,8 +311,10 @@ async function comBanco() {
       check("nome duplicado sem caixa (stone): 409 em name", recusa(await kk("criarAdquirenteAction", admin, { name: "stone" }), "VALIDATION_ERROR", "name", 409));
       check("nome vazio: VALIDATION_ERROR em name", recusa(await kk("criarAdquirenteAction", admin, { name: "  " }), "VALIDATION_ERROR", "name"));
       check("o Vendedor sem gestor cria adquirente: FORBIDDEN", recusa(await kk("criarAdquirenteAction", vend, { name: "Vendedor SA" }), "FORBIDDEN"));
-      const lst = lista(dados(await kk("listarAdquirentesAction", vend)));
-      check("qualquer papel do Empório lê: o Vendedor lista e vê a Stone", lst.some((x) => x.id === STONE_L3 && x.name === "Stone" && x.archived_at === null && x.rates_count === 0), j(lst));
+      const doVend = await kk("listarAdquirentesAction", vend);
+      check("o Vendedor recebe 403 FORBIDDEN em adquirentes (Q673)", recusa(doVend, "FORBIDDEN", undefined, 403), j(doVend));
+      const lst = lista(dados(await kk("listarAdquirentesAction", gestor)));
+      check("Q673: o Gestor da loja lista e vê a Stone",lst.some((x) => x.id === STONE_L3 && x.name === "Stone" && x.archived_at === null && x.rates_count === 0), j(lst));
       const rEd = await kk("editarAdquirenteAction", admin, STONE_L3, { name: "Stone Pagamentos" });
       check("editar o nome: ok", rEd.ok && dados(rEd)?.name === "Stone Pagamentos", j(rEd));
       await kk("editarAdquirenteAction", admin, STONE_L3, { name: "Stone" });

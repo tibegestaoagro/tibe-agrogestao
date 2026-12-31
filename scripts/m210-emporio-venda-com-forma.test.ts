@@ -344,13 +344,22 @@ async function main() {
     };
     const rOp = await chamar(signAccessToken(A.op.id), A.L1.id);
     check("o vendedor da loja lê as formas do balcão (200)", rOp.status === 200 && rOp.json?.data?.some((f: Dado) => f.id === f3.id), j(rOp).slice(0, 300));
-    const fAutoRota = rOp.json?.data?.find((f: Dado) => f.id === fAuto.id);
+    const fAutoOp = rOp.json?.data?.find((f: Dado) => f.id === fAuto.id);
+    const antecipacao = ["auto_anticipation_enabled", "auto_anticipation_pct_month", "auto_anticipation_business_days", "auto_anticipation_since"];
+    check(
+      "Q673: o vendedor da loja recebe os quatro auto_anticipation_* nulos e fees_visible false",
+      !!fAutoOp && fAutoOp.fees_visible === false && antecipacao.every((c) => fAutoOp[c] === null),
+      j(fAutoOp),
+    );
+    // Q673: a antecipação é leitura de quem é da gerência, aqui o Dono.
+    const rGer = await chamar(signAccessToken(A.owner.id), A.L1.id);
+    const fAutoRota = rGer.json?.data?.find((f: Dado) => f.id === fAuto.id);
     check(
       "a rota do balcão traz a antecipação automática da adquirente que antecipa",
       !!fAutoRota && fAutoRota.auto_anticipation_enabled === true && fAutoRota.auto_anticipation_pct_month === 2 && fAutoRota.auto_anticipation_business_days === 1 && fAutoRota.auto_anticipation_since === "2020-01-01",
       j(fAutoRota),
     );
-    const fSemAuto = rOp.json?.data?.find((f: Dado) => f.id === f3.id);
+    const fSemAuto = rGer.json?.data?.find((f: Dado) => f.id === f3.id);
     check(
       "e traz desligada na forma cuja adquirente não antecipa",
       !!fSemAuto && fSemAuto.auto_anticipation_enabled === false && fSemAuto.auto_anticipation_pct_month === null && fSemAuto.auto_anticipation_since === null,
