@@ -4,6 +4,7 @@ import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
 import { exigir, exigirUma, recusarListaFechada } from "@/lib/emporio/papel";
 import { hojeEmBrasilia } from "@/lib/emporio/cartao";
+import { diasDeAtraso } from "@/lib/emporio/fiado";
 import { comSaldoCorrido } from "@/lib/emporio/saldo-projetado";
 import { normalizar } from "@/lib/emporio/dinheiro-telas";
 import { fimDeHojeEmBrasilia } from "@/lib/emporio/data-da-baixa";
@@ -50,6 +51,23 @@ const PERIODO_MAXIMO_DIAS = 92;
 
 const centavos = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
 const arred2 = (n: number) => centavos(n) / 100;
+
+/**
+ * Q685: contas avulsas sem cliente, por nome digitado (aparado, sem diferença de maiúscula). Vale o nome do primeiro
+ * título, e `entradasAbertas` já vem do mais antigo ao mais novo. Conta sem nome fica de fora.
+ */
+export function agruparSemCadastro<T extends { emporio_other_name: string | null }>(entradas: T[]) {
+  const grupos = new Map<string, { chave: string; nome: string; titulos: T[] }>();
+  for (const e of entradas) {
+    const nome = e.emporio_other_name?.trim();
+    if (!nome) continue;
+    const chave = `outro:${nome.toLowerCase()}`;
+    const grupo = grupos.get(chave);
+    if (grupo) grupo.titulos.push(e);
+    else grupos.set(chave, { chave, nome, titulos: [e] });
+  }
+  return [...grupos.values()];
+}
 const dia = (d: Date) => d.toISOString().slice(0, 10);
 const dataValida = (d: unknown): d is Date => d instanceof Date && !Number.isNaN(d.getTime());
 /** O dia de calendário que `de` e `ate` carregam (meia-noite UTC), sem conversão de fuso. */
@@ -477,6 +495,16 @@ export async function lerResumoHojeAction(
   const fiado = await listarFiadoAction(db, ator, { establishment_id: lojaId, lojas: lojasDaEmpresa });
   if (!fiado.ok) return fiado;
   const vencidos = fiado.data.filter((c) => c.overdue_amount > 0);
+  // Q685: o devedor sem cadastro vencido também conta; `listarFiadoAction` segue só com cliente (crédito e ficha).
+  const semCadastro = agruparSemCadastro(
+    (
+      await entradasAbertas(db, {
+        emporio_customer_id: null,
+        category: CATEGORIA_RECEBER_AVULSA,
+        ...(lojaId ? { establishment_id: lojaId } : escopo ? { establishment_id: { in: [...escopo] } } : {}),
+      })
+    ).filter((e) => diasDeAtraso(e.effective_due_date, hoje) > 0),
+  );
   // Com filtro de loja: os pedidos da loja mais os sem loja de origem (conta bancária não é de loja).
   const pedidosPendentes = await db.emporioPaymentRequest.findMany({
     where: {
@@ -543,8 +571,11 @@ export async function lerResumoHojeAction(
       cards: { count: cartoes.length, total: cartoes.reduce((s, c) => s + centavos(decToNum(c.effective_net) ?? 0), 0) / 100 },
     },
     overdue_fiado: {
-      customers: vencidos.length,
-      total: arred2(vencidos.reduce((s, c) => s + c.overdue_amount, 0)),
+      customers: vencidos.length + semCadastro.length,
+      total: arred2(
+        vencidos.reduce((s, c) => s + c.overdue_amount, 0) +
+          semCadastro.reduce((s, g) => s + g.titulos.reduce((t, e) => t + e.open_cent, 0), 0) / 100,
+      ),
     },
     pending_approvals: { count: pedidos.length, total: pedidos.reduce((s, p) => s + centavos(decToNum(p.total) ?? 0), 0) / 100 },
     unreconciled: { count: semCarimbo.length, total: semCarimbo.reduce((s, v) => s + centavos(Math.abs(decToNum(v) ?? 0)), 0) / 100 },

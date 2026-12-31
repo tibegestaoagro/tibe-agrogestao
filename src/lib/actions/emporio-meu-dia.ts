@@ -7,6 +7,8 @@ import { dinheiro } from "@/lib/emporio/historico";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { entradasAbertas } from "@/lib/actions/emporio-caixa";
 import { lojasSemGestor } from "@/lib/actions/emporio-equipe";
+import { agruparSemCadastro } from "@/lib/actions/emporio-financeiro";
+import { CATEGORIA_RECEBER_AVULSA } from "@/lib/actions/emporio-receber";
 import { CATEGORIA_MERCADORIAS } from "@/lib/actions/emporio-compras";
 import { JANELA_DE_PROXIMOS_DIAS, lerItensDoDia, type ItemDoDia } from "@/lib/actions/meu-dia";
 
@@ -157,6 +159,33 @@ export async function itensDoEmporioNoDia(
         dias: diasAte(g.data, agora),
         fazenda: null,
         href: "/emporio/fiado",
+      });
+    }
+  }
+
+  // --- emporio_fiado, devedor sem cadastro (Q685): só o vencido, e só para quem lê o dinheiro ---
+  const comDinheiro = ids.filter((id) => pode(papel, "dinheiro", id));
+  if (comDinheiro.length > 0) {
+    const vencidas = (
+      await entradasAbertas(db, {
+        establishment_id: { in: comDinheiro },
+        emporio_customer_id: null,
+        category: CATEGORIA_RECEBER_AVULSA,
+      })
+    ).filter((e) => diasAte(e.effective_due_date, agora) < 0);
+    for (const g of agruparSemCadastro(vencidas)) {
+      const data = new Date(Math.min(...g.titulos.map((e) => e.effective_due_date.getTime())));
+      itens.push({
+        chave: `emporio_fiado:${g.chave}`,
+        origem: "emporio_fiado",
+        titulo: `Receber de ${g.nome} (conta vencida)`,
+        data,
+        horario: null,
+        valor: g.titulos.reduce((s, e) => s + e.open_cent, 0) / 100,
+        urgente: false,
+        dias: diasAte(data, agora),
+        fazenda: null,
+        href: "/emporio/financeiro/receber",
       });
     }
   }

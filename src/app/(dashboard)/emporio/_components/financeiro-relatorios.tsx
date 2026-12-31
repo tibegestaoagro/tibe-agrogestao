@@ -40,7 +40,7 @@ export function AReceberPorIdadeBloco({ r, padraoId = null }: { r: AReceberPorId
           </TableHeader>
           <TableBody>
             {r.customers.map((c) => (
-              <TableRow key={c.customer_id}>
+              <TableRow key={c.customer_id ?? `outro:${c.customer_name.toLowerCase()}`}>
                 <TableCell>
                   <NomeDoCliente id={c.customer_id} nome={c.customer_name} padraoId={padraoId} />
                 </TableCell>

@@ -9,7 +9,8 @@ import { faixaDeIdade, type FaixaDeIdade } from "@/lib/emporio/projecao";
 import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { cruzarLojas, recorteDaEmpresa } from "@/lib/actions/emporio-empresas";
 import { entradasAbertas } from "@/lib/actions/emporio-caixa";
-import { lerPosicoes, ROTULO_ORIGEM } from "@/lib/actions/emporio-financeiro";
+import { CATEGORIA_RECEBER_AVULSA } from "@/lib/actions/emporio-receber";
+import { agruparSemCadastro, lerPosicoes, ROTULO_ORIGEM } from "@/lib/actions/emporio-financeiro";
 import { listarContasAPagarAction, TETO_DE_CONTAS_A_PAGAR } from "@/lib/actions/emporio-despesas";
 
 /**
@@ -66,7 +67,8 @@ export type LinhaDeIdadeView = Record<FaixaDeIdade, number> & { total: number };
 export type AReceberPorIdadeView = {
   today: string;
   customers: ({
-    customer_id: string;
+    /** Q685: nulo no devedor sem cadastro (só o nome digitado, sem telefone). */
+    customer_id: string | null;
     customer_name: string;
     phone: string | null;
     /** Por faixa com saldo: a loja (ou lojas) e o vencimento mais antigo (AAAA-MM-DD). Alimenta a planilha. */
@@ -75,7 +77,7 @@ export type AReceberPorIdadeView = {
   totals: LinhaDeIdadeView;
 };
 
-/** O fiado e as parcelas de acordo em aberto, por cliente e faixa de atraso. É o retrato de hoje: não tem período. */
+/** O fiado, as parcelas e o vencido sem cadastro em aberto, por devedor e faixa. É o retrato de hoje: não tem período. */
 export async function lerAReceberPorIdadeAction(
   db: TenantPrismaClient,
   ator: Ator,
@@ -93,6 +95,18 @@ export async function lerAReceberPorIdadeAction(
     ...(lojaId ? { establishment_id: lojaId } : visiveis ? { establishment_id: { in: [...visiveis] } } : {}),
   });
 
+  // Q685: sem cadastro entra só o que já venceu, um grupo por nome digitado.
+  const semCadastro = agruparSemCadastro(
+    (
+      await entradasAbertas(db, {
+        emporio_customer_id: null,
+        category: CATEGORIA_RECEBER_AVULSA,
+        ...(lojaId ? { establishment_id: lojaId } : visiveis ? { establishment_id: { in: [...visiveis] } } : {}),
+      })
+    ).filter((e) => diasDeAtraso(e.effective_due_date, hoje) > 0),
+  );
+  const nomeSemCadastro = new Map(semCadastro.map((g) => [g.chave, g.nome]));
+
   const vazia = () => ({ em_dia: 0, "1-15": 0, "16-30": 0, "30+": 0, total: 0 }) as Record<FaixaDeIdade, number> & { total: number };
   const porCliente = new Map<string, ReturnType<typeof vazia>>();
   const totais = vazia();
@@ -105,6 +119,7 @@ export async function lerAReceberPorIdadeAction(
   const itens = [
     ...abertas.map((e) => ({ cliente: e.emporio_customer_id, vence: e.effective_due_date, cent: e.open_cent, loja: e.establishment_id })),
     ...boletos.map((b) => ({ cliente: b.customer_id as string | null, vence: b.due_on, cent: centavos(decToNum(b.amount) ?? 0), loja: b.establishment_id as string | null })),
+    ...semCadastro.flatMap((g) => g.titulos.map((e) => ({ cliente: g.chave as string | null, vence: e.effective_due_date, cent: e.open_cent, loja: e.establishment_id }))),
   ];
   for (const e of itens) {
     if (!e.cliente || e.cent <= 0) continue;
@@ -123,8 +138,9 @@ export async function lerAReceberPorIdadeAction(
     totais.total += e.cent;
   }
 
-  const clientes = porCliente.size
-    ? await db.emporioCustomer.findMany({ where: { id: { in: [...porCliente.keys()] } }, select: { id: true, name: true, phone: true } })
+  const idsCadastrados = [...porCliente.keys()].filter((id) => !nomeSemCadastro.has(id));
+  const clientes = idsCadastrados.length
+    ? await db.emporioCustomer.findMany({ where: { id: { in: idsCadastrados } }, select: { id: true, name: true, phone: true } })
     : [];
   const dadosDe = new Map(clientes.map((c) => [c.id, c]));
   const lojaIds = [...new Set([...detalhe.values()].flatMap((d) => [...d.lojas]))];
@@ -147,7 +163,13 @@ export async function lerAReceberPorIdadeAction(
   });
 
   const customers = [...porCliente.entries()]
-    .map(([id, l]) => ({ customer_id: id, customer_name: dadosDe.get(id)?.name ?? "", phone: dadosDe.get(id)?.phone ?? null, bands: faixasDe(id), ...reais(l) }))
+    .map(([id, l]) => ({
+      customer_id: nomeSemCadastro.has(id) ? null : id,
+      customer_name: nomeSemCadastro.get(id) ?? dadosDe.get(id)?.name ?? "",
+      phone: dadosDe.get(id)?.phone ?? null,
+      bands: faixasDe(id),
+      ...reais(l),
+    }))
     .sort((a, b) => b.total - a.total || a.customer_name.localeCompare(b.customer_name, "pt-BR"));
   return ok({ today: dia(hoje), customers, totals: reais(totais) });
 }

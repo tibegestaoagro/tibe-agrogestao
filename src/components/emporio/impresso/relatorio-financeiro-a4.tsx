@@ -189,7 +189,7 @@ function Corpo({ d }: { d: DadosDoRelatorio }) {
         </thead>
         <tbody>
           {r.customers.map((c) => (
-            <tr key={c.customer_id}>
+            <tr key={c.customer_id ?? `outro:${c.customer_name.toLowerCase()}`}>
               <td>{c.customer_name}</td>
               {FAIXAS.map((f) => (
                 <td key={f.chave} className="num">

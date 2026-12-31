@@ -139,6 +139,8 @@ type EntradaAberta = {
   category: string | null;
   sale_number: number | null;
   manual_description: string | null;
+  /** Q685: o devedor sem cadastro, como foi digitado na conta avulsa. */
+  emporio_other_name: string | null;
 };
 
 /**
@@ -250,6 +252,7 @@ export async function entradasAbertas(
           : null,
         sale_number: vendaDoLancamento(e) ? (numeroDaVenda.get(e.related_id as string) ?? null) : null,
         manual_description: e.category === CATEGORIA_RECEBER_AVULSA ? e.emporio_manual_description : null,
+        emporio_other_name: e.emporio_other_name,
       };
     })
     .filter((e) => e.open_cent > 0)
