@@ -290,6 +290,16 @@ confere("a linha do pagamento diz 'Conta paga · AF Fornecedor Aluguel'", "Conta
 confere("a linha do recebimento por transferencia diz '... · AF Cliente Dois'", "· AF Cliente Dois" in txt, txt[:900])
 confere("o extrato de uma pagina so mostra esse lugar (nao a lista de saldos do Caixa)", "Saldo de cada lugar" not in txt, txt[:200])
 
+# C25: o "Voltar ao Caixa" leva a loja e o período com que o extrato foi aberto.
+from urllib.parse import parse_qs, urlsplit
+loja_id = api("GET", "/api/v1/emporio/establishments")["body"]["data"][0]["id"]
+de_v, ate_v = dia_mais(-4), dia_mais(1)
+ir("/emporio/caixa/extrato?lugar=conta:" + conta_id + "&loja=" + loja_id + "&de=" + de_v + "&ate=" + ate_v)
+VOLTAR = "(() => { const a = Array.from(document.querySelectorAll('main a')).find(x => x.innerText.trim() === 'Voltar ao Caixa'); return a ? a.getAttribute('href') : ''; })()"
+esperar(lambda: js(VOLTAR), 60)
+volta = urlsplit(js(VOLTAR) or "")
+quer = {"loja": [loja_id], "de": [de_v], "ate": [ate_v]}
+confere("'Voltar ao Caixa' leva loja, de e ate", volta.path == "/emporio/caixa" and parse_qs(volta.query) == quer, [volta.geturl(), quer])
 # --- 7. Links antigos ---------------------------------------------------------------------------------------
 passo("7. Os links antigos do extrato redirecionam para a pagina nova, com o mesmo recorte")
 de, ate = dia_mais(-2), dia_mais(2)

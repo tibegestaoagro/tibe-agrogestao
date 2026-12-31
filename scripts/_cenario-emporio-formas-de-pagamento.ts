@@ -116,6 +116,24 @@ async function main() {
     "forma FP Antecipa",
   );
 
+  // C23: uma forma desligada cuja conta de destino foi arquivada depois.
+  const velha = exigir(await caixa.criarContaAction(db, ator, { name: "FP Conta Velha", bank: "Sicoob" }), "conta velha") as { id: string };
+  exigir(
+    await formas.criarFormaAction(db, ator, {
+      name: "FP Conta Velha",
+      kind: "debito",
+      acquirer_id: null,
+      bank_account_id: velha.id,
+      days: 1,
+      installments_enabled: false,
+      all_establishments: true,
+      establishment_ids: [],
+      enabled: false,
+      fees: [{ installments: 1, fee_pct: 1 }],
+    }),
+    "forma FP Conta Velha",
+  );
+  exigir(await caixa.editarContaAction(db, ator, velha.id, { archived: true }), "arquivar conta velha");
   // Uma venda ANTIGA no cartao (taxa por adquirente), para editar com `?editar=`.
   const stone = exigir(await cartoes.criarAdquirenteAction(db, ator, { name: "STONE FP" }), "adquirente antiga") as { id: string };
   exigir(

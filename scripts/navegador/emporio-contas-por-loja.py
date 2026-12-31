@@ -478,4 +478,94 @@ for caminho_imp, rotulo in ((PAGAR, "A pagar"), (RECEBER + "?aba=fiado", "A rece
     confere("390 px: a folha A4 de " + rotulo + " abre e tem Total geral", "Total geral" in papel, papel[:300])
 cdp("Emulation.clearDeviceMetricsOverride")
 
+# --- 8. Falha na leitura das contas (C26) e empresa sem conta ativa (C27) ----------------------------------------
+passo("8. Leitura das contas falhando: o aviso nos dois paineis de receber; e a loja trocada depois")
+AVISO_CONTAS = "Não foi possível carregar as contas."
+SEM_CONTA = "Esta empresa não tem conta bancária ativa."
+
+
+def painel():
+    return (js("(() => { const d = document.querySelector('[role=dialog]'); return d ? d.innerText : ''; })()") or "").replace(chr(160), " ")
+
+
+def derrubar_as_contas(rejeitar=False):
+    """Intercepta no navegador a leitura das contas da loja Alfa: resposta 500, ou requisicao rejeitada (queda de
+    rede). As outras lojas e o resto seguem normais. Vale ate a proxima navegacao."""
+    falha = "Promise.reject(new TypeError('Failed to fetch'))" if rejeitar else "Promise.resolve(new Response(JSON.stringify({ error: { code: 'ERRO', message: 'falhou' } }), { status: 500 }))"
+    js("(() => { window.__falhas_de_conta = 0; window.__fetch0 = window.__fetch0 || window.fetch.bind(window); window.fetch = (u, o) => { if (String(u).includes('bank-accounts?establishment_id=" + ALFA + "')) { window.__falhas_de_conta += 1; return " + falha + "; } return window.__fetch0(u, o); }; })()")
+
+
+def falhas_de_conta():
+    return js("window.__falhas_de_conta") or 0
+
+
+def abrir_fiado():
+    ir_t(RECEBER + "?aba=fiado&modo=cliente")
+    esperar(lambda: tem("CL Cliente"), 30)
+    fim_em = time.time() + 60
+    while time.time() < fim_em:
+        if not painel_aberto():
+            clicar("Receber")
+        if esperar(painel_aberto, 6):
+            time.sleep(1)
+            return True
+    return False
+
+
+def abrir_por_titulo():
+    ir_t(RECEBER + "?aba=fiado")
+    esperar(lambda: tem("CL Cliente"), 30)
+    fim_em = time.time() + 60
+    while time.time() < fim_em:
+        marcar_na_linha("R$ 90,00")
+        if clicar("Receber os marcados (1)") and esperar(painel_aberto, 6):
+            time.sleep(1)
+            return True
+        time.sleep(2)
+    return False
+
+
+PAINEIS = (("fiado", abrir_fiado, "Como o cliente pagou"), ("por titulo", abrir_por_titulo, "Como pagaram"))
+
+entrar("dono")
+for nome_do_painel, abrir, campo_do_meio in PAINEIS:
+    confere(nome_do_painel + ": o painel abre", abrir(), texto_principal(300))
+    derrubar_as_contas()
+    if nome_do_painel == "fiado":
+        confere(nome_do_painel + ": escolhe a loja CL Alfa", escolher("Loja que recebe", "CL Alfa") is True)
+    confere(nome_do_painel + ": escolhe Transferencia ou deposito", escolher(campo_do_meio, "Transferência ou depósito") is True)
+    confere(nome_do_painel + ": a leitura das contas foi interceptada", bool(esperar(lambda: falhas_de_conta() > 0, 20)), falhas_de_conta())
+    confere_quando(nome_do_painel + ": o painel avisa '" + AVISO_CONTAS + "'", lambda: AVISO_CONTAS in painel(), 10, lambda: painel()[-600:])
+    confere(nome_do_painel + ": troca para a loja CL Beta", escolher("Loja que recebe", "CL Beta") is True)
+    confere_quando(nome_do_painel + ": lidas as contas da Beta, o campo Conta onde entrou aparece", lambda: "Conta onde entrou" in painel(), 30, lambda: painel()[-600:])
+    confere(nome_do_painel + ": e o aviso da loja anterior some", AVISO_CONTAS not in painel(), painel()[-600:])
+
+# So relato: a requisicao rejeitada (queda de rede), que nao vira resposta nenhuma.
+for nome_do_painel, abrir, campo_do_meio in PAINEIS:
+    abrir()
+    derrubar_as_contas(rejeitar=True)
+    if nome_do_painel == "fiado":
+        escolher("Loja que recebe", "CL Alfa")
+    escolher(campo_do_meio, "Transferência ou depósito")
+    esperar(lambda: falhas_de_conta() > 0, 20)
+    time.sleep(3)
+    print("   (observado) " + nome_do_painel + ", requisicao rejeitada (" + str(falhas_de_conta()) + "): aviso na tela = " + str(AVISO_CONTAS in painel()) + ", campo Conta onde entrou = " + str("Conta onde entrou" in painel()))
+
+passo("9. Empresa sem conta bancaria ativa: a linha extra em transferencia diz por que (C27)")
+BANCO = next((c["id"] for c in api("GET", "/api/v1/emporio/bank-accounts")["body"]["data"] if c["name"] == "CL Banco"), "")
+# A conta e da rodada (tenant novo a cada cenario): arquivar aqui, no fim, nao deixa sobra para outro roteiro.
+r = api("PATCH", "/api/v1/emporio/bank-accounts/" + BANCO, {"archived": True})
+confere("arquiva a unica conta da empresa", r["status"] == 200, r)
+confere("fiado: o painel abre", abrir_fiado(), texto_principal(300))
+confere("escolhe a loja CL Alfa", escolher("Loja que recebe", "CL Alfa") is True)
+confere("acrescenta outro meio", clicar("Acrescentar outro meio"))
+time.sleep(1)
+MEIO_2 = "document.querySelector('[role=dialog] button[aria-label=\\'Meio da linha 2\\']')"
+abriu = _abrir_select(MEIO_2)
+xy = _centro("Array.from(document.querySelectorAll('[role=option]')).find(o => o.innerText.trim() === 'Transferência ou depósito')")
+confere("a linha 2 em Transferencia ou deposito", abriu == "ABERTO" and bool(xy), abriu)
+if xy:
+    click_at_xy(xy[0], xy[1])
+LINHA_2 = "(() => { const s = " + MEIO_2 + "; return s ? s.parentElement.innerText : 'SEM LINHA'; })()"
+confere_quando("a linha extra mostra '" + SEM_CONTA + "'", lambda: SEM_CONTA in (js(LINHA_2) or ""), 20, lambda: [js(LINHA_2), painel()[-500:]])
 fim()

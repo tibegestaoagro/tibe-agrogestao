@@ -768,6 +768,75 @@ confere("Ck Pagar Aviso: 1 baixa de R$ 90,00 (so o cheque)", bd["baixas"].get("C
 confere("Ck Pagar Misto: 2 baixas somando R$ 100,00 (cheque e dinheiro)", bd["baixas"].get("Ck Pagar Misto") == {"total": 2, "estornos": 0, "liquido": 100}, bd["baixas"].get("Ck Pagar Misto"))
 confere("no banco so entrou o saldo inicial (+300) e saiu o dinheiro (-55): 2 movimentos, liquido 245", bd["movimentos"].get("banco") == {"n": 2, "liquido": 245}, bd["movimentos"].get("banco"))
 
+# --- 7b. CPF do emitente (C31, Q664) --------------------------------------------------------------------------------
+passo("6b. CPF do emitente com digito errado: a frase aparece embaixo do campo ao sair dele, no balcao e no receber")
+FRASE_CPF = "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para o emitente do cheque."
+CPF_ERRADO = "52998224724"  # o CPF de teste com o ultimo digito trocado
+
+
+def digitar_no_campo(campo, valor):
+    """Foca o campo, digita (setter nativo + input) e continua nele: e o que a pessoa faz antes de sair."""
+    return js("(() => { const el = " + campo + "; if (!el) return 'SEM CAMPO'; el.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, " + repr(valor) + "); el.dispatchEvent(new Event('input', { bubbles: true })); return document.activeElement === el; })()")
+
+
+def sair_do_campo(campo):
+    js("(() => { const el = " + campo + "; if (el) el.blur(); })()")
+    time.sleep(0.8)
+
+
+def embaixo_do_campo(campo):
+    """O texto do bloco do proprio campo (rotulo, input e o aviso), sem o resto do painel."""
+    return js("(() => { const el = " + campo + "; return el ? el.parentElement.innerText : 'SEM CAMPO'; })()") or ""
+
+
+def confere_o_aviso(onde, campo):
+    confere(onde + ": digita o CPF com digito errado", digitar_no_campo(campo, CPF_ERRADO) is True)
+    time.sleep(0.8)
+    confere(onde + ": ainda dentro do campo, sem a frase", FRASE_CPF not in embaixo_do_campo(campo), embaixo_do_campo(campo))
+    sair_do_campo(campo)
+    confere_quando(onde + ": ao sair do campo, a frase aparece embaixo dele", lambda: FRASE_CPF in embaixo_do_campo(campo), 10, lambda: embaixo_do_campo(campo))
+    digitar_no_campo(campo, CPF)
+    time.sleep(0.8)
+    confere(onde + ": digitar de novo apaga a frase", FRASE_CPF not in embaixo_do_campo(campo), embaixo_do_campo(campo))
+    sair_do_campo(campo)
+    confere(onde + ": CPF certo, ao sair, nao mostra a frase", "SEM CAMPO" not in embaixo_do_campo(campo) and FRASE_CPF not in embaixo_do_campo(campo), embaixo_do_campo(campo))
+    digitar_no_campo(campo, "")
+    sair_do_campo(campo)
+    confere(onde + ": campo vazio, ao sair, nao mostra a frase", "SEM CAMPO" not in embaixo_do_campo(campo) and FRASE_CPF not in embaixo_do_campo(campo), embaixo_do_campo(campo))
+    digitar_no_campo(campo, CPF_ERRADO)
+    sair_do_campo(campo)
+
+
+def quantas_frases(raiz):
+    return js("(() => { const r = " + raiz + "; return r ? r.innerText.split(" + repr(FRASE_CPF) + ").length - 1 : -1; })()")
+
+
+NO_RECEBER = "Array.from(document.querySelectorAll('[role=dialog] input')).find(x => x.id.endsWith('-holder_document'))"
+ir(FIADO)
+confere("receber: abre Receber de Ck Davi", abrir_pela_linha("Ck Davi", "Receber"), texto_do_main()[:200])
+preencher("Valor recebido (R$)", "50,00")
+escolher("Como o cliente pagou", "Cheque (fica na carteira até compensar)")
+escolher("Loja que recebe", LOJA)
+time.sleep(0.8)
+confere_o_aviso("receber", NO_RECEBER)
+enviar_painel()
+time.sleep(5)
+print("   (observado) receber, CPF errado enviado: a frase aparece " + str(quantas_frases("document.querySelector('[role=dialog]')")) + " vez(es) no painel")
+fechar_painel()
+
+NO_BALCAO = "document.querySelector('[id^=\"cheque-documento-\"]')"
+ir("/emporio/vender")
+escolher("Loja", LOJA)
+confere("balcao: produto e cheque", bool(esperar(lambda: buscar_e_adicionar("Ck Ração"), 30)) and cheque_e_fecha_a_janela())
+por_aria("Valor em Cheque (R$)", "20", 0)
+confere("balcao: escolhe o cliente", escolher_cliente("Ck Davi") is True)
+clicar("Tenho os dados do cheque")
+esperar(lambda: ler_ids("cheque-documento-") == [""], 10)
+confere_o_aviso("balcao", NO_BALCAO)
+enviar_botao("Fechar a venda")
+time.sleep(6)
+print("   (observado) balcao, CPF errado enviado: a frase aparece " + str(quantas_frases("document.querySelector('main')")) + " vez(es) na tela")
+confere("balcao e receber: nada foi gravado com o CPF errado", fiado_na_api("Ck Davi") == 50.0 and cheque_api(50.0) is None, [fiado_na_api("Ck Davi"), cheque_api(50.0)])
 # --- 8 ---------------------------------------------------------------------------------------------------------------
 passo("8. Celular (390 px): o receber fiado com cheque nao rola de lado")
 cdp("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)

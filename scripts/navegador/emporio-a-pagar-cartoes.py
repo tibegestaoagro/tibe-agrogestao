@@ -261,6 +261,8 @@ for rotulo in ("Vencida", "Pago no período"):
     confere_lista(rotulo + " em Mes passado", esperado(de=PASSADO_DE, ate=PASSADO_ATE)[0][rotulo], pagas=(rotulo == "Pago no período"))
 ir(CAMINHO + "?aba=pagas&de=" + PASSADO_DE + "&ate=" + PASSADO_ATE)
 confere_cartoes("aba Pagas com periodo", de=PASSADO_DE, ate=PASSADO_ATE)
+frase = '1 conta sem vencimento ficou fora do "A vencer" deste período.'
+confere_quando("aba Pagas com periodo e uma conta sem vencimento: " + frase, lambda: frase in pagina(), 20, lambda: [l for l in pagina().split(chr(10)) if "sem vencimento" in l])
 
 # --- 4 ---------------------------------------------------------------------------------
 passo("4. Marcar uma loja (Q596)")

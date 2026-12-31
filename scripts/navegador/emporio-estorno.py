@@ -262,6 +262,11 @@ ir("/emporio/clientes/" + str((maria or {}).get("id")))
 esperar(lambda: tem("Recebimentos"), 60)
 confere("a ficha da cliente mostra o botao Estornar no recebimento", botoes_do_main("Estornar") >= 1, texto_principal(300))
 confere("abre o painel Estornar", abrir_estornar_no_main(), painel()[:200])
+# C32 (controle): a baixa simples (sem desconto nem encargos) abre com o valor editavel.
+VALOR_DO_ESTORNO = "(() => { const l = Array.from(document.querySelectorAll('[role=dialog] label')).find(x => x.innerText.replace('*','').trim() === 'Valor a estornar'); const el = l && document.getElementById(l.htmlFor); return el ? [el.readOnly, el.value] : null; })()"
+FRASE_INTEIRA = "Esta baixa teve desconto ou encargos: só se estorna inteira."
+v_simples = js(VALOR_DO_ESTORNO)
+confere("baixa simples: o 'Valor a estornar' abre editavel e sem a frase", bool(v_simples) and v_simples[0] is False and FRASE_INTEIRA not in painel(), [v_simples, painel()[:200]])
 preencher("Valor a estornar", "40,00")
 preencher("Motivo", "Troco errado")
 confere("o estorno do recebimento fecha o painel", enviar_e_esperar_fechar(), painel()[:200])
@@ -348,3 +353,52 @@ for largura_da_tela, esperado in ((1280, -736.0), (390, None)):
         confere("a conta Et Banco segue negativa (-R$ 747,00)", moeda(linha) == -747.0, linha)
 
 cdp("Emulation.clearDeviceMetricsOverride")
+
+# --- 9. Baixa com desconto (C32) e aviso de saldo negativo apagado ao mudar data ou motivo (C33) -----------------------
+passo("9. Baixa com desconto abre com o valor travado; mudar a data ou o motivo apaga o aviso de saldo negativo")
+entrar("dono")
+lista = (lambda d: d.get("items") if isinstance(d, dict) else d)((api("GET", "/api/v1/emporio/customers?q=Et%20Joana")["body"] or {}).get("data")) or []
+joana = next((x for x in lista if x.get("name") == "Et Joana"), None)
+confere("achou a cliente Et Joana pela API", bool(joana), lista)
+ir("/emporio/clientes/" + str((joana or {}).get("id")))
+esperar(lambda: tem("Recebimentos"), 60)
+confere("abre o painel Estornar da baixa com desconto", abrir_estornar_no_main(), texto_principal(300))
+travado = js(VALOR_DO_ESTORNO)
+confere("baixa com desconto: o 'Valor a estornar' e so para leitura, com 50,00 (45 em dinheiro e 5 de desconto)", bool(travado) and travado[0] is True and travado[1] == "50,00", travado)
+confere("baixa com desconto: a frase '" + FRASE_INTEIRA + "' aparece", FRASE_INTEIRA in painel(), painel()[:400])
+
+AVISO_NA_TELA = lambda: "Saldo atual" in painel()
+
+
+def pedir_o_aviso(momento):
+    enviar_painel()
+    ok = bool(esperar(lambda: rotulo_do_botao_de_enviar() == "Confirmar mesmo assim" and AVISO_NA_TELA(), 40))
+    confere(momento + ": o aviso de saldo negativo abre e o botao diz 'Confirmar mesmo assim'", ok, [rotulo_do_botao_de_enviar(), painel()[:300]])
+
+
+preencher("Motivo", "Desconto errado")
+pedir_o_aviso("antes de mudar a data")
+ontem = js("new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() - 86400000))")
+preencher("Data do estorno", ontem)
+time.sleep(0.8)
+confere("mudar a data apaga o aviso", not AVISO_NA_TELA(), painel()[:300])
+confere("mudar a data: o botao volta a 'Estornar'", rotulo_do_botao_de_enviar() == "Estornar", rotulo_do_botao_de_enviar())
+preencher("Data do estorno", js("new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date())"))
+time.sleep(0.5)
+# Quando o aviso ficou na tela (o defeito), o botao ja diz "Confirmar mesmo assim" e reenviar gravaria o estorno:
+# fecha e abre de novo antes de pedir o aviso para o motivo.
+if rotulo_do_botao_de_enviar() != "Estornar":
+    press_key("Escape")
+    esperar(lambda: not painel_aberto(), 10)
+    time.sleep(0.8)
+    abrir_estornar_no_main()
+    preencher("Motivo", "Desconto errado")
+pedir_o_aviso("antes de mudar o motivo")
+preencher("Motivo", "Desconto lancado a maior")
+time.sleep(0.8)
+confere("mudar o motivo apaga o aviso e o botao volta a 'Estornar'", not AVISO_NA_TELA() and rotulo_do_botao_de_enviar() == "Estornar", [rotulo_do_botao_de_enviar(), painel()[:300]])
+press_key("Escape")
+esperar(lambda: not painel_aberto(), 10)
+ir("/emporio/clientes/" + str((joana or {}).get("id")))
+esperar(lambda: tem("Recebimentos"), 60)
+confere("sem confirmar, nada foi estornado", not tem("Estorno de recebimento"), texto_principal(400))

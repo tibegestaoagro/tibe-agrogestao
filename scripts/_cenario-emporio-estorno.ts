@@ -186,6 +186,41 @@ async function main() {
     "recebimento do fiado em dinheiro",
   );
 
+  // C32 e C33: "Et Joana" deve R$ 50,00 e pagou R$ 45,00 por PIX com R$ 5,00 de desconto (baixa que so se estorna
+  // inteira). A conta que recebeu fica zerada por uma transferencia: estornar essa baixa pede a confirmacao do saldo.
+  const contaNova = async (nome: string) =>
+    (exigir(await cx.criarContaAction(db, dono, { name: `${PREFIXO}${nome}`, bank: "Banco Et", pix_all_establishments: true, company_id } as never), "conta") as { id: string }).id;
+  const segunda = await contaNova("Segunda Conta");
+  const terceira = await contaNova("Terceira Conta");
+  const joana = await prisma.emporioCustomer.create({ data: { tenant_id, name: `${PREFIXO}Joana`, person_kind: "pf", phone: "34990000094" } as never });
+  exigir(
+    await vendas.venderAction(db, dono, {
+      operation_key: `cenario-et-joana-${Date.now()}`,
+      establishment_id: loja,
+      cash_register_id: turno.cash_register_id,
+      customer_id: joana.id,
+      items: [{ emporio_product_id: racao, presentation_id: quilo, quantity: 5 }],
+      payments: [{ amount: 50, kind: "fiado", due_date: somaDias(hojeStr, 5) }],
+    } as never),
+    "venda fiado da Joana",
+  );
+  const contaDaJoana = await prisma.financialEntry.findFirstOrThrow({ where: { tenant_id, emporio_customer_id: joana.id }, select: { id: true } });
+  exigir(
+    await cx.receberFiadoAction(db, dono, {
+      operation_key: `cenario-et-recebe-joana-${Date.now()}`,
+      customer_id: joana.id,
+      establishment_id: loja,
+      amount: 45,
+      kind: "pix",
+      bank_account_id: segunda,
+      valores: [{ entry_id: contaDaJoana.id, discount: 5, discount_reason: "Desconto do cenario" }],
+    } as never),
+    "recebimento com desconto",
+  );
+  exigir(
+    await cx.transferirCaixaAction(db, dono, { operation_key: `cenario-et-zera-${Date.now()}`, from: { bank_account_id: segunda }, to: { bank_account_id: terceira }, amount: 45, notes: "zera a conta que recebeu" } as never),
+    "transferencia que zera a conta",
+  );
   console.log("Conta do seed:", tenant_id, "(hoje:", hojeStr + ")");
   console.log("Loja:", loja, "Conta:", conta, "Financeiro:", EMAILS.financeiro, "Gestor:", EMAILS.gestor);
   await prisma.$disconnect();

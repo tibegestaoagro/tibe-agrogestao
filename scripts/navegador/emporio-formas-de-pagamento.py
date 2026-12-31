@@ -218,6 +218,12 @@ passo("3. Trocar o tipo para débito: some o parcelado e sobra a linha 1x")
 preenchido("Nome", "FP Debito Teste")
 confere("escolhe Cartão de crédito e liga o parcelado", escolher("Tipo", "Cartão de crédito") is True and marcar("Aceita parcelado", True) is True)
 confere("com o parcelado há 12 linhas", len(linhas_de_taxa()) == 12, linhas_de_taxa())
+# C24: a recusa da taxa diz a parcela.
+preenchido("Taxa por parcelas", "2")
+confere("150 na taxa em 3x", por_aria("Taxa em 3x, em %", "150") is True)
+enviar_painel()
+recusa = esperar(lambda: erro_do_campo("Taxa por parcelas"), 20) or ""
+confere("com 150 na taxa de 3x, a recusa começa com 'Em 3x'", recusa.startswith("Em 3x"), recusa)
 confere("troca para Cartão de débito", escolher("Tipo", "Cartão de débito") is True)
 confere("some o Aceita parcelado", "Aceita parcelado" not in painel(), painel()[:400])
 confere("sobra só a linha 1x", linhas_de_taxa() == ["1x"], linhas_de_taxa())
@@ -309,6 +315,11 @@ confere("o campo Tipo está desabilitado", desabilitado is True, desabilitado)
 confere("a dica: A forma já tem vendas: o tipo não muda. Crie outra forma.", "A forma já tem vendas: o tipo não muda. Crie outra forma." in painel(), painel()[:500])
 fechar_painel()
 
+# C23: a conta já ligada à forma está arquivada: o seletor a mostra, marcada.
+confere("abre o Editar da forma com a conta arquivada", abrir_painel("Editar", "FP Conta Velha"))
+CONTA_DA_FORMA = "(() => { const d = document.querySelector('[role=dialog]'); const l = d && Array.from(d.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === 'Conta de destino'); const el = l && document.getElementById(l.htmlFor); return el ? el.innerText.trim() : 'SEM CAMPO'; })()"
+confere_quando("o seletor da conta mostra 'FP Conta Velha (arquivada)'", lambda: js(CONTA_DA_FORMA) == "FP Conta Velha (arquivada)", 10, lambda: js(CONTA_DA_FORMA))
+fechar_painel()
 # --- 10. Venda antiga no cartao ---------------------------------------------------------
 passo("10. Editar uma venda antiga no cartão: a linha vem sem forma e pede a escolha")
 antiga = None

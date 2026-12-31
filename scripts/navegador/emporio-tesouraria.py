@@ -313,6 +313,29 @@ for nome in empresas:
     confere("Caixa de " + nome + ": a gaveta, a conta, o cheque e o movimento dela estao la", (nome + " Loja") in t and (nome + " Banco") in t and (nome + " Cliente") in t and "Saldo inicial" in t, texto_principal(150))
 confere("o Total de 'Saldo de cada lugar' de cada empresa soma o total sem empresa (" + str(caixa_sem) + ")", abs(soma_caixa - (caixa_sem or 0)) < 0.005, [soma_caixa, caixa_sem])
 
+# --- C30 (controle). O deposito de cheque continua listando as contas de antes ------------------------------------
+passo("R3d. Com a empresa escolhida, o deposito de cheque segue listando as contas de todas as empresas (C30)")
+ir(CAIXA + "?aba=receber&empresa=" + ids_empresa[ALFA])
+esperar(lambda: "Tes Alfa Cliente" in texto_do_main(), 90)
+
+
+def abrir_deposito():
+    fim_em = time.time() + 60
+    while time.time() < fim_em:
+        js("(() => { const tr = Array.from(document.querySelectorAll('main tbody tr')).find(r => r.innerText.includes('Tes Alfa Cliente')); const b = tr && Array.from(tr.querySelectorAll('button')).find(x => x.innerText.trim() === 'Depositar'); if (b && !document.querySelector('[role=dialog]')) b.click(); })()")
+        if esperar(painel_aberto, 5):
+            time.sleep(1)
+            return True
+    return False
+
+
+confere("abre o painel Depositar do cheque da Tes Alfa", abrir_deposito(), texto_principal(200))
+CONTA_DEP = "(() => { const raiz = document.querySelector('[role=dialog]'); const l = raiz && Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === 'Conta do depósito'); return l && document.getElementById(l.htmlFor); })()"
+confere("abre a lista 'Conta do depósito'", _abrir_select(CONTA_DEP) == "ABERTO")
+do_deposito = js("Array.from(document.querySelectorAll('[role=option]')).map(o => o.innerText.replace(/\\u00a0/g, ' ').trim())") or []
+confere("o deposito lista as contas das duas empresas", "Tes Alfa Banco 1" in do_deposito and "Tes Beta Banco" in do_deposito, do_deposito)
+press_key("Escape")
+time.sleep(0.8)
 # --- R1. O extrato de varios lugares -----------------------------------------------------------------------------
 passo("R1. Extrato junto de duas contas: a transferencia interna aparece nas duas pontas e fica fora dos totais externos")
 ir(CAIXA_CONTAS + "&empresa=" + ids_empresa[ALFA])
@@ -357,6 +380,14 @@ time.sleep(2)
 confere("abre o painel 'Transferir dinheiro'", abrir_transferir(), painel()[:150])
 confere("sem origem escolhida o painel NAO oferece tarifa", "Tarifa do banco" not in painel(), painel()[:300])
 confere("escolhe a origem Tes Alfa Banco 2", escolher_por_prefixo("De", "Conta: Tes Alfa Banco 2") is True)
+# C30: com empresa escolhida, o "Para" so oferece as contas dela (o banco exige empresa em toda conta).
+PARA = "(() => { const raiz = document.querySelector('[role=dialog]'); const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === 'Para'); return l && document.getElementById(l.htmlFor); })()"
+confere("abre a lista 'Para'", _abrir_select(PARA) == "ABERTO")
+destinos = js("Array.from(document.querySelectorAll('[role=option]')).map(o => o.innerText.replace(/\\u00a0/g, ' ').trim())") or []
+press_key("Escape")
+time.sleep(0.8)
+confere("'Para' oferece as contas da Tes Alfa", any(d.startswith("Conta: Tes Alfa Banco 1") for d in destinos), destinos)
+confere("'Para' nao oferece a conta da Tes Beta", bool(destinos) and not any("Tes Beta Banco" in d for d in destinos), destinos)
 confere("com origem em conta o painel oferece a tarifa e o comprovante", "Tarifa do banco" in painel() and "Comprovante" in painel(), painel()[:400])
 confere("escolhe o destino Tes Alfa Banco 1", escolher_por_prefixo("Para", "Conta: Tes Alfa Banco 1") is True)
 preencher("Valor (R$)", "50,00")
