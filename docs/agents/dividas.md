@@ -123,7 +123,7 @@ redescobertos como defeito.
 | 2.58 | o extrato da Stone não é importado: a conferência do que caiu contra o arquivo da adquirente continua manual. **A ponte saiu em 17/11/2026** (frente B, Q349 a Q353): a parcela fica A conferir, Atrasada ou Conferida, com o valor que caiu e o ajuste; o importador preencheria esse mesmo estado sozinho | entrega 1 das taxas de cartão, 09/11/2026 | importador do extrato da Stone, com casamento por valor, data e NSU (entrega 4) |
 | 2.60 | o calendário de dia útil só conhece feriado nacional (fixos, Carnaval, Sexta-feira Santa e Corpus Christi): feriado estadual e municipal não adiam a data da parcela do cartão | entregas 2 e 3 do cartão, Q259, 09/11/2026 | tabela de feriados por loja (estado e município), lida por `ehDiaUtil` |
 | 2.62 | uma despesa de taxa por venda decide a devolução no cancelamento: com a venda em duas adquirentes (uma devolve a taxa, a outra não), a regra de devolução da taxa vale pela despesa única, não por pagamento | entregas 2 e 3 do cartão, Q264, 09/11/2026 | uma despesa de taxa por pagamento (ou por adquirente), para cada devolução seguir a regra da sua adquirente |
-| 2.63 | **limpeza feita em 09/11/2026**: um tipo só para a regra de dia útil e para a configuração da adquirente, o % efetivo ao mês numa função (`pctEfetivoMes`) usada pela action e pela tela, o cursor `before` dos pedidos decididos com desempate por `id`, a lista de antecipações com cursor e os totais só da loja filtrada, e a checagem de taxa vigente dentro da transação do arquivamento. **Fica aberto só**: o detalhe da venda mostra o líquido efetivo e a antecipação a qualquer papel que lê a venda. **Decidido pelo usuário em 31/12/2026:** só Dono, Gestor e Financeiro veem o líquido e a antecipação; falta implementar. | entregas 2 e 3 do cartão, revisão de 09/11/2026 | o item do vendedor é decisão do usuário |
+| 2.63 | **limpeza feita em 09/11/2026**: um tipo só para a regra de dia útil e para a configuração da adquirente, o % efetivo ao mês numa função (`pctEfetivoMes`) usada pela action e pela tela, o cursor `before` dos pedidos decididos com desempate por `id`, a lista de antecipações com cursor e os totais só da loja filtrada, e a checagem de taxa vigente dentro da transação do arquivamento. **Fechado em 31/12/2026** (plano A das decisões, Q671 e Q673): o líquido, a taxa e a antecipação voltam só para a gerência, no servidor e nas telas. | entregas 2 e 3 do cartão, revisão de 09/11/2026 | o item do vendedor é decisão do usuário |
 | 2.64 | **fechada em 10/11/2026** (branch `codex/dividas-264-265`): o CSV do a pagar traz o vencimento de cada conta, os totais das antecipações ficam nas lojas visíveis, o dia de Brasília está num helper só (`src/lib/dia-calendario.ts`) e a recusa do cursor aponta o campo que falta | relatórios e limpeza, revisão de 09/11/2026 | nada |
 | 2.76 | comissão por vendedor (frente F): fora até a Agromax definir a regra | Q341, Q344 | regra de comissão por vendedor, por produto ou por margem, no Resultado e no relatório de vendas |
 | 2.72 | a projeção do financeiro (`src/lib/actions/emporio-projecao.ts`) deu 500 com um modelo de despesa fixa sem rateio entre lojas; visto só depois de apagar lojas direto no banco local com as chaves desligadas, e provavelmente inalcançável pelas telas | manual do Empório, 17/11/2026 | confirmar se alguma tela deixa o modelo sem rateio; se deixar, a projeção pula o modelo em vez de quebrar |
@@ -371,13 +371,48 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.84 Empório, decisões de 31/12, plano A (Q669 a Q677): o que ficou para depois
+
+Triados em 31/12/2026. Desenho `specs/2026-12-31-emporio-decisoes-31-12-design.md`, plano
+`plans/2026-12-31-emporio-decisoes-plano-a.md`. Os itens da seção 7 da spec que dependem dos planos B e C entram aqui
+quando cada plano fechar.
+
+- **Recebimento todo em desconto** não gera movimento de caixa e não aparece na ficha do cliente (seção 7 da spec).
+- **Cursor depois do clique:** só a busca de Orçamentos devolve o foco à caixa. Clientes, Fornecedores, Franqueados e
+  Vendedores continuam sem devolver (seção 7 da spec).
+- **CPF do cheque:** o campo tem `aria-invalid` sem `aria-describedby` para a frase (já era assim desde a Q664).
+- **Q677 sem prova de tela na troca e em receber títulos:** `trocar-form.tsx` e `receber-titulos-form.tsx` barram o
+  cheque com CPF inválido pela mesma regra, mas o roteiro `emporio-cheques` só cobre o receber fiado e o balcão.
+- **Linha do estorno:** a terceira frase (juros e multa junto com desconto) não tem prova de tela; a `m292` confere só
+  os literais. As conferências de 390 px guardam o layout da página e não medem a rolagem interna da tabela.
+- **Aviso "não tem taxa para Nx" no Vender:** pelo caminho normal ele não aparece (a action exige a taxa de 1x e o
+  seletor só oferece parcela com taxa). O roteiro o alcança apagando a linha de 1x no banco.
+- **Lista de Vendedores:** a decisão de mostrar a comissão tem duas fontes na tela (`podeVerComissao` e
+  `lista.some`). Sem defeito; arrumação.
+- **Suítes:** a `m292` não confere as telas de Vendedores nem a seção nova de Configurações (os roteiros
+  `emporio-comissao` e `emporio-custo-empresa` cobrem). No `emporio-cheques`, o passo 6b do receber não prova o foco (o
+  passo 5 prova). No `emporio-comissao`, a conferência "não oferece Pagar comissão" não discrimina o recorte.
+- **Cenários:** os usuários `cm-vendedor` e `cm-admin` ficam na conta do seed depois do roteiro, como o `cm-caixa`.
+- **Roteiros lentos:** `emporio-cheques` e `emporio-estorno` levaram de 10 a 20 minutos cada à mão em 31/12, com o
+  servidor em 2,9 GB. Causa não medida.
+- **Histórico do git:** o commit `2685cb81` sozinho não passa no `tsc` (a `m283` só conhece as duas ações novas em
+  `83f2bab9`). Num `git bisect`, pule esse commit.
+- **Do juiz (9/10, sem Crítico nem Importante):**
+  - o Gestor de uma loja lê, pelo Caixa sem filtro de loja, as parcelas futuras de cartão das outras lojas da empresa,
+    com taxa, líquido, número da venda e nome do cliente (`lerCaixaAction`, em `emporio-caixa.ts`: a lista é filtrada
+    pela empresa e pela loja pedida, não pelas lojas de quem lê). Já era assim antes desta entrega; contraria o "Gestor
+    na loja dele" da Q670. Mexe nos totais do Caixa por conta, e por isso pede desenho;
+  - o Vender sem a taxa (`taxaDe` devolvendo `"oculta"`) e a frase da baixa simples só têm prova em roteiro de
+    navegador (`emporio-formas-de-pagamento`, `emporio-estorno`), fora da suíte automática;
+  - no Manual, em "Cadastrar um vendedor", a frase de quem vê a comissão é um passo numerado que não é ação
+    (`partes-tarefa-3.tsx`).
+- **Olho humano:** a ficha do vendedor sem comissão (CPF na linha inteira), a seção Resultados vista pelo Gerente
+  geral, o bloco de pagamento sem a taxa no Vender, a linha pequena do estorno e o aviso do CPF do cheque; tudo isso
+  no celular de verdade e no tema escuro. Financeiro em Configurações e Gestor nas telas de Vendedores não foram
+  exercitados por roteiro. E a equipe da loja entrando com cada papel.
+
 ### 5.83 Empório, dívidas onda 1 (Q661 a Q668): o que ficou para depois
 
-- **Decidido pelo usuário em 31/12/2026, falta implementar:** (1) no estorno pela ficha do cliente, a linha diz
-  "Recebimento de R$ 45,00" e o campo travado mostra 50,00 (dinheiro mais desconto): a linha passa a dizer os dois valores;
-  (2) na lista de Orçamentos, depois de buscar, o foco sai da caixa de busca (efeito do `key={q}` do C13): o cursor volta
-  para a caixa; (3) cheque com CPF inválido: a frase aparece duas vezes, no campo e na recusa geral, no balcão e no receber
-  fiado: fica só no campo.
 - **Aceite de nota em lote:** com uma nota só o botão diz "Aceitar a nota não oficial" ou "não conferida", mas o título do
   diálogo segue no plural (`importar-nota-form.tsx`, `notas-textos.ts`) e o Manual cita só "Aceitar as N". A frase "Aceite
   parado" é só visual: o leitor de tela ouve "Aceite terminado". O plural "Faltam N arquivos" não tem prova de tela.
@@ -398,10 +433,6 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Arrumação:** o ramo `company_id === null` dos destinos da transferência é código morto (`BankAccount.company_id` é
   obrigatório); laço de `FormData` repetido em `paginacao-da-url.tsx` e `segmento-filtro.tsx`; o comentário do C16 diz
   "nome único no tenant" (a garantia é da aplicação, sem índice); aspas simples na frase do break-even em `endpoints.ts`.
-- **Manual, texto:** os passos de "Receber de vários clientes" (`partes-tarefa-2.tsx`) e de "Prever" (`partes-tarefa-4.tsx`)
-  não mandam trocar para "Por cliente". A vista padrão do Fiado é "Por título" desde o C73, e nela não existem "Receber dos
-  marcados" por cliente nem "Prever". A própria tela manda usar a vista Por cliente, e as figuras já mostram essa vista.
-  **Decidido pelo usuário em 31/12/2026:** acertar as duas frases antes de 04/01.
 - **Manual, figuras:** em `financeiro-cobranca`, o cartão "Vencido" e a lista mostram valores diferentes, porque o banco
   local está gasto (a figura anterior já era assim); em `conta-a-receber-nova`, ao fundo, uma venda vence antes da emissão;
   em `receber-titulos-marcados-celular`, a bolinha 2 cobre o triângulo de "Desconto e encargos deste título". Para fechar:
@@ -415,11 +446,6 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 
 ### 5.82 Empório, nota impressa em Compras e quatro dívidas (Q653 a Q660): o que ficou para depois
 
-- **A linha de apoio do painel "Compra sem nota" manda toda nota para "Lançar nota impressa"**, que exige a chave de 44
-  números. Quem tem talão sem chave ou NFS-e abre o painel e volta. O Manual já distingue os dois casos. O texto é o da
-  Q654, e mexe na `m289`, no roteiro `emporio-compra-sem-nota` e na figura `compra-nova`. **Decidido pelo usuário em
-  31/12/2026:** mudar a frase. Nota com chave de 44 números vai em Bipar nota ou Lançar nota impressa; talão sem chave e
-  nota de serviço sem XML ficam no painel. Falta implementar.
 - **PIN do gestor:** depois de "Tentar de novo" o foco não vai a lugar definido. A releitura que falha ao
   reabrir esconde a lista já guardada. No rótulo, `gestores === null && !falhaDeLeitura` é condição morta, e a `m289` exige o literal.
 - **`FormSheet`: na recusa, o `scrollIntoView` rola o painel inteiro uns 18 px e corta o título** (visto em 1300x900, na
@@ -499,10 +525,6 @@ Continua aberto:
 
 ### 5.76 Empório, ajustes de 28/12, Entrega A (Q592 a Q614): o que ficou para depois
 
-- **Vendedor e Caixa alcançam valores da fazenda pela API:** `GET /api/v1/contacts/:id` devolve a eles o valor das
-  negociações e dos serviços do contato, e as rotas vizinhas os deixam listar, editar e arquivar clientes fora do
-  Histórico do Empório. Já era assim; a entrega fechou só para o Fiscal. **Decidido pelo usuário em 31/12/2026: fechar.**
-  A recusa passa a valer para quem é só do Empório. Falta implementar.
 - **Pelo id, o Fiscal abre a despesa de devolução de venda** (valor e gaveta, sem nome do cliente). Nenhum link leva lá.
 - **A trava 4b da `m275` não vê rota sem `guard()`** (só `getSessionUser`), fora de `/emporio`.
 - **Com período, o resumo lê as pendentes duas vezes.** O número sai certo; é custo de consulta.
@@ -736,9 +758,6 @@ corrigida para 33).
   resíduo de teste da conta de dev, e por isso a numeração pula de "Sem
   vendedor" para o 6. Limpar os vendedores de resíduo do seed (ou um cenário
   com vendedores só de demonstração) devolve 1, 2, 3.
-- **Decidido pelo usuário em 31/12/2026:** a comissão do vendedor na ficha da
-  venda aparece só para a gerência (Dono, Gestor e Financeiro); nem o próprio
-  vendedor vê a dele. Hoje aparece para qualquer papel que abre a venda. Falta implementar.
 - **Não visto por olho humano:** telas de Vendedores e o campo Vendedor no
   celular (360 px) e no tema escuro; Resultado e Relatórios com Comissões;
   devolução e cancelamento de venda com comissão na tela.
@@ -1021,10 +1040,6 @@ C145, Q442 a Q444).
   vezes (loja e empresa).
 - **Troca da chave:** roda em transação comum; dois PUTs simultâneos do Dono
   com o mesmo valor novo podem gravar dois Históricos.
-- **Leitura da prévia pela API:** o GET pede "dinheiro" (inclui o Gerente
-  geral), mas a seção na tela só aparece para quem tem "acordo" (Dono e
-  Financeiro). **Decidido pelo usuário em 31/12/2026:** o Gerente geral também
-  vê a seção na tela. Falta implementar.
 - Não visto por olho humano: a seção Custo médio no celular e no tema escuro,
   o diálogo de confirmação com uma recusa do servidor, e o rótulo "Custo médio
   da empresa" na aba Estoque das Estatísticas (o roteiro prova só a página
