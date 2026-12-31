@@ -17,6 +17,7 @@
 # cenario: scripts/_cenario-emporio-informacao-amarrada.ts
 # sessao: owner owner@example.com
 # sessao: gestor ia-gestor@teste.local
+import datetime
 import re
 
 LOJA1 = "Ia Loja 1"
@@ -239,7 +240,11 @@ confere("o A pagar abre", chegou == "/emporio/financeiro/pagar" and titulo_da_te
 confere("Vencida R$ 70,00 em 1 item", bool(re.search(r"Vencida \| R\$ 70,00 \| 1 item", faixa("Vencida"))), faixa("Vencida"))
 confere("Vence hoje R$ 80,00 em 1 item", bool(re.search(r"Vence hoje \| R\$ 80,00 \| 1 item", faixa("Vence hoje"))), faixa("Vence hoje"))
 confere("A vencer R$ 90,00 em 1 item", bool(re.search(r"A vencer \| R\$ 90,00 \| 1 item", faixa("A vencer"))), faixa("A vencer"))
-confere("Pago no periodo R$ 60,00 em 1 item, 20% do previsto", bool(re.search(r"Pago no período \| R\$ 60,00 \| 1 item, 20% do previsto", faixa("Pago no período"))), faixa("Pago no período"))
+# No ultimo dia do mes a conta de amanha (R$ 90,00) cai no mes seguinte e sai do previsto de "Este mes":
+# 60 de 210 da 29%, e nos outros dias 60 de 300 da 20%.
+_hoje = datetime.date.today()
+PCT_PAGO = "29" if (_hoje + datetime.timedelta(days=1)).month != _hoje.month else "20"
+confere(f"Pago no periodo R$ 60,00 em 1 item, {PCT_PAGO}% do previsto", bool(re.search(r"Pago no período \| R\$ 60,00 \| 1 item, " + PCT_PAGO + r"% do previsto", faixa("Pago no período"))), faixa("Pago no período"))
 confere("sem filtro as quatro contas pendentes da Loja 1 estao na lista (a paga e a da Loja 2 nao)", all(n in texto_do_main() for n in ["Ia Conta vencida", "Ia Conta de hoje", "Ia Conta de amanha"]) and "Ia Conta paga" not in texto_do_main() and "Ia Conta da Loja 2" not in texto_do_main(), texto_do_main()[:300])
 confere("clica em Vencida", clicar_cartao("Vencida"))
 principal = texto_do_main()
