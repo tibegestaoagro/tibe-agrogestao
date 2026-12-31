@@ -45,6 +45,23 @@ de uma loja com turno estendido é comum.
 - Roteiro que falha sem mudança de código: olhe o dia do mês antes de olhar a
   tela.
 
+## Acréscimo de 31/12/2026: o mês em UTC no último dia do mês
+
+Três cenários de roteiro calculavam "este mês" e "mês passado" com o relógio
+em UTC (`new Date()` seguido de `getUTCMonth()`). No último dia do mês, das 21h
+às 24h de Brasília, o UTC já está no mês seguinte: o cenário montava o aluguel
+e a despesa fixa no mês errado e o roteiro reprovava sem defeito na tela. Foi
+achado em 31/12, por leitura, antes de reprovar à noite.
+
+O conserto usa o dia de Brasília (`inicioDoDiaEmSaoPaulo`, de
+`src/lib/dia-calendario.ts`) antes de tirar o mês. A prova foi forçar o mês
+que o UTC daria depois das 21h: os roteiros do F4A, do F4B e da projeção
+reprovaram com 5, 4 e 1 falhas.
+
+Para aplicar: em cenário, nunca tire mês ou dia de `new Date()` direto. E a
+lista de quando desconfiar da data ganha uma linha: último dia do mês depois
+das 21h, e dia 1 antes das 3h.
+
 ## Relacionado
 
 - [[teste-que-passa-antes-e-depois-da-correcao-nao-prova-nada]]

@@ -122,6 +122,8 @@ grep -rl "^tipo: armadilha" docs/conhecimento/
 | [a conferência 19 lê a action pelo prefixo do nome](a-conferencia-19-le-a-acao-pelo-prefixo-do-nome.md) | decisao | leitura com verbo novo reprova como escrita; renomeie para um prefixo de `PREFIXOS_DE_LEITURA`, não afrouxe a lista |
 | [o lote feito na tela herda o limite de tentativas da rota](o-lote-feito-na-tela-herda-o-limite-de-tentativas-da-rota.md) | licao | o `registrarFalha` 30/10 min da importação conta até o sucesso; suíte e roteiro com 10 arquivos passaram, só o juiz viu; roteiro encurta só o `setTimeout` exato da fila |
 | [aria-live com empty:hidden sai da árvore de acessibilidade](aria-live-com-empty-hidden-sai-da-arvore-de-acessibilidade.md) | armadilha | região viva vazia se esconde com `sr-only`, nunca `hidden`; nenhuma conferência vê, só o leitor de tela |
+| [o next dev de teste manda email de verdade quando o .env.local não define o provedor](o-next-dev-de-teste-manda-email-de-verdade-quando-o-env-local-nao-define-o-provedor.md) | armadilha | 12 emails `sent` num roteiro: o Next completa o `.env.local` com o `.env` de produção |
+| [o Redis local só tem os índices de 0 a 15, e o cliente só avisa](o-redis-local-so-tem-os-indices-de-0-a-15-e-o-cliente-so-avisa.md) | armadilha | índice 21 vira o 0 com um aviso, e as rodadas paralelas dividem um índice só |
 
 ⚠️ **`[[wikilink]]` para nota que não existe reprova o `npm run check`**
 (conferência 13). É o que impede esta pasta de virar um cemitério de links
