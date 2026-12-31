@@ -35,7 +35,7 @@ const ORDEM = [
 type Campo = (typeof ORDEM)[number];
 
 type Empresa = { id: string; name: string; document: string | null };
-type Consulta = { documento: string; nome: string | null };
+type Consulta = { documento: string; resultado: { name: string } | null | "erro" };
 
 const CLASSE_TEXTAREA =
   "flex min-h-20 w-full rounded-lg border border-borda-campo bg-superficie px-3 py-2 text-base shadow-sm " +
@@ -69,19 +69,22 @@ export function NfseDigitadaForm({ empresas, chave }: { empresas: Empresa[]; cha
     void apiGet<{ id: string; name: string } | null>(
       `/api/v1/emporio/received-invoices/manual/supplier?document=${documento}`,
     ).then((res) => {
-      if (vivo) setConsulta({ documento, nome: res.ok && res.data ? res.data.name : null });
+      if (vivo) setConsulta({ documento, resultado: res.ok ? res.data : "erro" });
     });
     return () => {
       vivo = false;
     };
   }, [documento]);
 
-  const achado = consulta?.documento === documento ? consulta.nome : null;
+  const resultado = consulta?.documento === documento ? consulta.resultado : undefined;
+  const achado = resultado && resultado !== "erro" ? resultado.name : null;
+  // Só a resposta "não existe" (null) obriga o nome; em andamento ou com erro, quem decide é o servidor.
+  const prestadorNovo = resultado === null;
 
   async function submit() {
     const novos: Partial<Record<Campo, string>> = {};
     if (!empresa) novos.company_id = empresas.length === 0 ? SEM_EMPRESA_COM_CNPJ : "Escolha a empresa que recebeu a nota.";
-    if (!achado && !prestador.trim()) {
+    if (prestadorNovo && !prestador.trim()) {
       novos.supplier_name = `Informe o nome do prestador: este ${pessoaFisica ? "CPF" : "CNPJ"} ainda não está em Fornecedores.`;
     }
     if (!emissao) novos.issued_on = "Informe a data de emissão da nota (dia, mês e ano).";
@@ -207,7 +210,7 @@ export function NfseDigitadaForm({ empresas, chave }: { empresas: Empresa[]; cha
           <span className="text-texto-secundario">Prestador já cadastrado:</span> {achado}
         </p>
       ) : (
-        <Field label="Nome do prestador" required id={err.idDe("supplier_name")} error={err.erros.supplier_name}>
+        <Field label="Nome do prestador" required={prestadorNovo} id={err.idDe("supplier_name")} error={err.erros.supplier_name}>
           {({ id, ...aria }) => (
             <Input
               id={id}
