@@ -26,12 +26,12 @@ outra. Leia depois do `CLAUDE.md`.
 Atualizado em 2026-12-31. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: dívidas, onda 1 pronta na `dividas-faxina`, à espera da autorização do merge (31/12)
+### Agora: dívidas, onda 1 em produção desde 31/12 (`72e2cd56`); próximo passo, as decisões do usuário
 
-`main` em `b9e595ac`, em produção desde 30/12 (nota impressa em Compras, `79212624`, sem migração). Branch `dividas-faxina`, empurrada: a faxina do [dividas.md](dividas.md) (limites aceitos em [limites-aceitos.md](limites-aceitos.md)) e a onda 1, com os consertos C01 a C45 que a loja vê (desenho `specs/2026-12-30-emporio-dividas-onda-1-design.md`, Q661 a Q668; plano `docs/superpowers/plans/2026-12-30-emporio-dividas-onda-1.md`). Sem migração, sem rota nova e sem mudança no kit. **Falta só a autorização do usuário para o merge (fast-forward) e o push na `main`.** O detalhe da rodada está no [historico/2026-12.md](historico/2026-12.md).
+`main` em `72e2cd56`, em produção desde 31/12 (merge e push autorizados na conversa; deploy de Production da Vercel com sucesso às 02h21; sem migração). Entrou a faxina do [dividas.md](dividas.md) (limites aceitos em [limites-aceitos.md](limites-aceitos.md)) e a onda 1, com os consertos C01 a C45 que a loja vê (desenho `specs/2026-12-30-emporio-dividas-onda-1-design.md`, Q661 a Q668). Não conferido em navegador com login: a entrega não cria rota pública. O detalhe da rodada está no [historico/2026-12.md](historico/2026-12.md).
 
-- **Provado em 31/12, no commit final:** `tsc`, `lint` e `check` limpos; suíte 292/292 em quatro cópias do banco; juiz (Sonnet) em duas passadas, 8/10 nas duas, sem Crítico nem Importante; os 106 roteiros `emporio-*` verdes; 13 figuras do Manual do A receber refeitas. O roteiro `emporio-informacao-amarrada` depende do dia: consertado para o último dia do mês, e no dia 01 deve reprovar sem defeito (5.83).
-- **Depois da onda 1, nesta ordem:** as decisões do usuário (21 da triagem, as seis "tomadas sem o usuário", o "40 sc", a 5.82 e as três da 5.83), em blocos de quatro perguntas; a onda 2 (arrumação interna, testes, roteiros e Manual, depois de 04/01); os 134 itens que pedem desenho, por tema; a mensagem para a Laiza (41 itens) e a lista de olho humano (41).
+- **Provado em 31/12, no commit publicado:** `tsc`, `lint` e `check` limpos; suíte 292/292 em quatro cópias do banco; juiz (Sonnet) em duas passadas, 8/10 nas duas, sem Crítico nem Importante; os 106 roteiros `emporio-*` verdes; 13 figuras do Manual do A receber refeitas. O roteiro `emporio-informacao-amarrada` depende do dia: consertado para o último dia do mês, e no dia 01 deve reprovar sem defeito (5.83).
+- **Próximos passos, nesta ordem:** as decisões do usuário (21 da triagem, as seis "tomadas sem o usuário", o "40 sc", a 5.82 e as três da 5.83), em blocos de quatro perguntas; a onda 2 (arrumação interna, testes, roteiros e Manual, depois de 04/01), que começa pelo texto do Manual que não manda trocar para "Por cliente"; os 134 itens que pedem desenho, por tema; a mensagem para a Laiza (41 itens) e a lista de olho humano (41).
 - **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
   defeito). Usado em três fechos; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
@@ -65,12 +65,12 @@ fechar com a Agromax o que fica. Uso de verdade em 04/01; pronto até 30/12.
 
 | data | entrega | desenho (`docs/superpowers/specs/`) | dívida |
 |---|---|---|---|
+| 31/12 | Dívidas do Empório, faxina e onda 1 (Q661 a Q668, `72e2cd56`) | `2026-12-30-emporio-dividas-onda-1-design.md` | 5.83 |
 | 30/12 | Nota impressa em Compras e quatro dívidas (Q653 a Q660, `79212624`) | `2026-12-30-emporio-nota-manual-design.md` | 5.82 |
 | 30/12 | A pagar: o corte conta linhas (Q649 a Q652, `57a0c755`) | `2026-12-30-emporio-a-pagar-por-linha-design.md` | 5.81 |
 | 30/12 | Segmento do produto (Q632 a Q637, `c3c05bd9`) | `2026-12-29-emporio-ajustes-29-12-design.md`, seção 10 | 5.80 |
 | 29/12 | Produto por loja (Q638 a Q648, `c40a3537`) | `2026-12-29-emporio-produto-por-loja-design.md` | 5.79 |
 | 29/12 | Função Administrativo (Q624 a Q631, `ffdb256b`); busca, Fiado, cheques e troca (Q615 a Q623, `55091238`) | `2026-12-29-emporio-ajustes-29-12-design.md` | 5.77, 5.78 |
-| 28/12 | Cartão conferido sai do "Vence hoje" (`f1b777bd`); vendedor na edição da venda (`2ea15a5e`) | | 5.75 |
 
 **Não provado em produção (pede login):** importar e lançar a NFS-e real; pagar pela gerência; envio de foto de máquina
 e a miniatura (`?size=thumb` deve responder `image/webp`); câmera e HEIC em aparelho; o CT-e real da cliente.
