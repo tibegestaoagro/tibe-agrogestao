@@ -116,9 +116,8 @@ redescobertos como defeito.
 | 2.36 | "Pedir liberação" sem fila própria: o Caixa e o Vendedor que esbarram em `FIADO_BLOQUEADO` ou `LIMITE_EXCEDIDO` avisam o Gestor fora do sistema, e o Gestor libera na ficha do cliente, logado como ele | entrega 2 do financeiro, Q224 | se a Agromax pedir, a liberação vira um pedido com aviso ao Gestor (tela e WhatsApp do Tibé) |
 | 2.40 | **fechada em 10/11/2026**: o pedido de pagamento acima do teto avisa também por email todo Dono e Gerente geral ativo, além do WhatsApp (`sendEmail` com `EmailLog`) | Q276, `test:m106` | push segue sem decisão |
 | 2.42 | a parcela do acordo herda a loja da origem mais antiga: acordo com origens de lojas diferentes põe todo o recebimento na loja da primeira | entrega 3 do financeiro, Q230, Q233 | parcela por loja de origem, ou rateio do recebimento |
-| 2.44 | decisão a confirmar: pedido de pagamento pela gaveta leva o caixa de quem pediu (resolvido no pedido), e o saldo só se confere na aprovação; se o turno já fechou até lá, a aprovação falha com caixa fechado e o pedido fica pendente com o motivo em `last_failure` | entrega 3 do financeiro, Q227 | decidir se o aprovador precisa de turno aberto ou se o pedido de gaveta expira com o turno |
-| 2.47 | por loja, a projeção e a posição por lugar deixam a conta bancária de fora (a conta é da rede), e a nota na tela avisa; só em Todas as lojas a conta entra | entrega 4 do financeiro, Q242 | decidir se a conta se reparte por loja (pela origem do movimento) ou se ganha uma visão própria |
-| 2.48 | rateio por faturamento em loja nova: sem mês anterior fechado o faturamento é zero e a loja recebe zero até o mês seguinte (com aviso na despesa) | entrega 4 do financeiro, Q236, Q240 | base alternativa para o primeiro mês (partes iguais, ou o mês corrente parcial) |
+| 2.44 | decisão a confirmar: pedido de pagamento pela gaveta leva o caixa de quem pediu (resolvido no pedido), e o saldo só se confere na aprovação; se o turno já fechou até lá, a aprovação falha com caixa fechado e o pedido fica pendente com o motivo em `last_failure` | entrega 3 do financeiro, Q227 | **decidido pelo usuário em 31/12/2026:** o pedido de gaveta vence quando o caixa de quem pediu fecha (cancelado com aviso); falta implementar |
+| 2.47 | por loja, a projeção e a posição por lugar deixam a conta bancária de fora (a conta é da rede), e a nota na tela avisa; só em Todas as lojas a conta entra | entrega 4 do financeiro, Q242 | **decidido pelo usuário em 31/12/2026:** desenhar junto com o pedido da reunião de 29/12 (a conta só na loja da empresa dela), para as duas telas seguirem a mesma regra |
 | 2.49 | a ocorrência automática só nasce no acesso ao Empório (gatilho de leitura, sem job): quem não abre o Empório no mês não tem a conta do mês até abrir, e o Resultado daquele mês não a mostra antes disso | entrega 4 do financeiro, Q236 | rotina diária que gera as ocorrências do mês de todos os tenants, no `worker` |
 | 2.55 | o frete não entra ao editar venda em acordo ou com devolução: Editar recusa essas vendas, e o caminho é cancelar e relançar à mão | ajuste de 09/11/2026, Q249 | deixar Editar tratar a venda com devolução ou acordo, refazendo o frete junto |
 | 2.58 | o extrato da Stone não é importado: a conferência do que caiu contra o arquivo da adquirente continua manual. **A ponte saiu em 17/11/2026** (frente B, Q349 a Q353): a parcela fica A conferir, Atrasada ou Conferida, com o valor que caiu e o ajuste; o importador preencheria esse mesmo estado sozinho | entrega 1 das taxas de cartão, 09/11/2026 | importador do extrato da Stone, com casamento por valor, data e NSU (entrega 4) |
@@ -721,7 +720,8 @@ corrigida para 33).
   franqueado); o saldo da lista é lido fora de transação (só exibição).
   Cancelar pagamento de franqueado continua não existindo (§11.4).
 - **Resultado:** a margem por produto e a lista de venda com margem negativa
-  não descontam a comissão, então não fecham com a margem do mês.
+  não descontam a comissão, então não fecham com a margem do mês. **Decidido pelo
+  usuário em 31/12/2026:** descontar a comissão nas duas; falta implementar.
 - **Roteiros:** os confere novos de F8, teclas 0 a 9 e vendedor herdado do
   orçamento não foram provados plantando defeito; a conta de dev tem mais de 9
   vendedores; outros `_cenario-emporio-*` que criem loja sem `company_id` podem

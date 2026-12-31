@@ -90,7 +90,7 @@ vendedores; a nota só no papel pela chave (caminho B, Q507, §13 da spec de 14/
 
 ### Pendências do usuário no Empório
 
-- Decisões de 31/12 (bloco 1, a implementar; estão no [dividas.md](dividas.md)): comissão na ficha da venda só para a gerência; líquido e antecipação do cartão só para Dono, Gestor e Financeiro; fechar os contatos da fazenda para quem é só do Empório. O Fiscal segue lendo o fiado em Vendas (limite aceito).
+- Decisões de 31/12 (bloco 1, a implementar; estão no [dividas.md](dividas.md)): comissão na ficha da venda só para a gerência; líquido e antecipação do cartão só para Dono, Gestor e Financeiro; fechar os contatos da fazenda para quem é só do Empório. O Fiscal segue lendo o fiado em Vendas (limite aceito). Bloco 2: o pedido de pagamento pela gaveta vence quando o caixa fecha; a margem por produto desconta a comissão; a conta bancária na visão por loja entra no desenho da reunião de 29/12; o rateio zero da loja nova é limite aceito. Faltam cerca de 23 decisões.
 - CNPJs reais na spec do Documento Mestre, pública desde 01/12: decidir.
 - Trocar a cópia do FSist pelo XML original (5.64); "Bipar nota" no Financeiro.
 - Central do Milho: taxas do cartão, vendas lançadas como fiado (1, 2 e 4), taxa de crédito à vista da LOJA MOC,
