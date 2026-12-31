@@ -118,7 +118,7 @@ async function main() {
 
     const BASE = "emporio/product-categories";
     const listar = (ator: AtorDeTeste, arquivadas = false) =>
-      chamar(ator, BASE, "GET", `${BASE}${arquivadas ? "?incluir_arquivadas=1&incluir_arquivados=1" : ""}`);
+      chamar(ator, BASE, "GET", `${BASE}${arquivadas ? "?incluir_arquivadas=1" : ""}`);
     const criar = (ator: AtorDeTeste, name: string) => chamar(ator, BASE, "POST", BASE, { name });
     const editar = (ator: AtorDeTeste, id: string, corpo: Dado) => chamar(ator, `${BASE}/[id]`, "PATCH", `${BASE}/${id}`, corpo, id);
     const linha = (id: string) => db.productCategory.findFirst({ where: { id } }) as Promise<Dado>;

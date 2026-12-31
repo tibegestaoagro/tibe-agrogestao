@@ -205,6 +205,11 @@ async function main() {
       const ent = await entradasDe(h?.id ?? "x");
       check("uma entrada só, na gerência, origem entrega_gerencia", ent.length === 1 && ent[0].origin === "entrega_gerencia" && ent[0].manager_establishment_id === L1, ent);
       check("o malote não está em handovers?status=pending", !(await pendentes(L1)).includes(h?.id));
+      const hm = await db.emporioAuditLog.findFirst({ where: { action: "caixa.encerrar", target_id: { in: [T1, h?.id ?? "x"] } } });
+      check('o Histórico do malote termina em ", que entrou na hora"', !!hm && hm.summary.endsWith(", que entrou na hora"), hm?.summary);
+      const confirmadas = await Tu.listarEntregasAction(db, owner, { establishment_id: L1, status: "confirmed" });
+      const doTurno = ((confirmadas.data?.linhas ?? []) as Dado[]).filter((e) => e.cash_session_id === T1);
+      check("turno encerrado: toda entrega dele diz session_open false", doTurno.some((e) => e.id === h?.id) && doTurno.every((e) => e.session_open === false), doTurno.map((e) => [e.kind, e.session_open]));
     });
 
     // ============================================================ d
@@ -247,7 +252,8 @@ async function main() {
       check("a sangria nova da mesma loja já entra na hora", nova.data?.status === "confirmed" && (await gerencia(L2)) === ger0 + 1000, nova);
       const c = await Tu.confirmarEntregaAction(db, owner, antiga.data?.id, { operation_key: k("ec"), received_amount: 40 });
       check("(controle) a antiga é confirmada com o valor certo", c.ok && c.data.received_amount === 40 && c.data.difference === 0, c);
-      check("(controle) e a gerência sobe os 40 uma vez", (await entradasDe(antiga.data?.id)).length === 1);
+      const daAntiga = await entradasDe(antiga.data?.id);
+      check("(controle) e a gerência sobe os 40 uma vez", daAntiga.length === 1 && Number(daAntiga[0].amount) === 40 && daAntiga[0].manager_establishment_id === L2, daAntiga);
       check("a antiga confirmada diz auto_confirmed false", c.data?.auto_confirmed === false, c.data);
     });
 

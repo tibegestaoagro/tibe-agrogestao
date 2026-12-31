@@ -278,22 +278,24 @@ async function main() {
       })();
       await recusa("confirmada com diferença", vend, dif, 409, "SANGRIA_COM_DIFERENCA", COM_DIFERENCA);
 
-      // O destino já gastou: a gerência fica sem nada antes de desfazer.
+      // O destino já gastou: sobra saldo, mas menos que a sangria.
       const semGer = await sangrar(vend, T1, 33);
       const saldoGer = await gerencia(L1);
-      if (saldoGer > 0) {
-        const t = await Cx.transferirCaixaAction(db, owner, { operation_key: k("tg"), from: { manager_establishment_id: L1 }, to: { bank_account_id: conta }, amount: saldoGer / 100 });
-        if (!t.ok) throw new Error(`esvaziar a gerência: ${JSON.stringify(t)}`);
+      if (saldoGer > 3200) {
+        const t = await Cx.transferirCaixaAction(db, owner, { operation_key: k("tg"), from: { manager_establishment_id: L1 }, to: { bank_account_id: conta }, amount: (saldoGer - 3200) / 100 });
+        if (!t.ok) throw new Error(`gastar a gerência: ${JSON.stringify(t)}`);
       }
-      await recusa("a gerência não tem mais o dinheiro", vend, semGer, 409, "SEM_SALDO_NO_DESTINO", SEM_SALDO);
+      check("a gerência fica com 32, menos que a sangria de 33", (await gerencia(L1)) === 3200, await gerencia(L1));
+      await recusa("a gerência só tem parte do dinheiro", vend, semGer, 409, "SEM_SALDO_NO_DESTINO", SEM_SALDO);
 
       const semConta = await sangrar(vend, T1, 34, { bank_account_id: contaGasta });
       const saldoC = await saldoDaConta(contaGasta);
-      if (saldoC > 0) {
-        const t = await Cx.transferirCaixaAction(db, owner, { operation_key: k("tc"), from: { bank_account_id: contaGasta }, to: { bank_account_id: conta }, amount: saldoC / 100 });
-        if (!t.ok) throw new Error(`esvaziar a conta: ${JSON.stringify(t)}`);
+      if (saldoC > 3200) {
+        const t = await Cx.transferirCaixaAction(db, owner, { operation_key: k("tc"), from: { bank_account_id: contaGasta }, to: { bank_account_id: conta }, amount: (saldoC - 3200) / 100 });
+        if (!t.ok) throw new Error(`gastar a conta: ${JSON.stringify(t)}`);
       }
-      await recusa("a conta não tem mais o dinheiro", vend, semConta, 409, "SEM_SALDO_NO_DESTINO", SEM_SALDO);
+      check("a conta fica com 32, menos que a sangria de 34", (await saldoDaConta(contaGasta)) === 3200, await saldoDaConta(contaGasta));
+      await recusa("a conta só tem parte do dinheiro", vend, semConta, 409, "SEM_SALDO_NO_DESTINO", SEM_SALDO);
 
       const conc = await sangrar(vend, T1, 35, { bank_account_id: contaExtrato });
       const marcada = await db.cashMovement.updateMany({

@@ -274,6 +274,11 @@ async function main() {
       const ids2 = new Set((v2.movements as Dado[]).map((x) => x.id));
       check("movimentos da Loja 2 não trazem a conta da Loja 1", !ids2.has(m.soL1.id) && ids2.has(m.soL2.id) && ids2.has(m.gerencia2.id), v2.movements);
       check("cada caixa da loja diz a chave de confirmação", v1.drawers.length > 0 && v1.drawers.every((d: Dado) => d.handover_confirmation_required === false), v1.drawers);
+      await P.establishment.update({ where: { id: L2 }, data: { handover_confirmation_required: true } });
+      const ligada = (await ler({})).drawers as Dado[];
+      const chaveDe = (loja: string) => ligada.find((d) => d.establishment_id === loja)?.handover_confirmation_required;
+      check("com a chave ligada na Loja 2, o caixa dela diz true e o da Loja 1 false", chaveDe(L2) === true && chaveDe(L1) === false, [chaveDe(L1), chaveDe(L2)]);
+      await P.establishment.update({ where: { id: L2 }, data: { handover_confirmation_required: false } });
 
       const h = await Fin.lerResumoHojeAction(db, owner, { establishment_id: L2 });
       const contas = ((h.data?.positions ?? []) as Dado[]).filter((p) => p.kind === "conta");
@@ -302,6 +307,13 @@ async function main() {
       const daGerencia2 = await transferir({ manager_establishment_id: L2 }, { bank_account_id: c3 });
       const daGeral = await transferir({ bank_account_id: geral }, { bank_account_id: c2 });
       const daContaDaL1 = await transferir({ bank_account_id: c1 }, { bank_account_id: c3 });
+      // Ponta em gaveta é dado antigo ou passagem entre gavetas: plantada direto na tabela.
+      const caixaDe = async (loja: string) => (await db.cashRegister.findFirst({ where: { establishment_id: loja, number: 1 } })).id as string;
+      const plantar = async (data: Dado) =>
+        (await P.cashTransfer.create({ data: { tenant_id: A.tenantId, operation_key: k("gav"), amount: 1, created_by_user_id: owner.id, ...data } })).id as string;
+      const daGaveta1 = await plantar({ from_establishment_id: L1, from_cash_register_id: await caixaDe(L1), to_bank_account_id: c2 });
+      const paraGaveta1 = await plantar({ from_bank_account_id: c3, to_establishment_id: L1, to_cash_register_id: await caixaDe(L1) });
+      const daGaveta2 = await plantar({ from_establishment_id: L2, from_cash_register_id: await caixaDe(L2), to_bank_account_id: c3 });
       const dia = new Date(`${hojeEmBrasilia()}T00:00:00.000Z`);
       const lista = async (opts: Dado) => {
         const r = await Cx.listarTransferenciasAction(db, owner, { de: dia, ate: dia, ...opts });
@@ -316,6 +328,8 @@ async function main() {
       check("Loja 1: não traz a da gerência da Loja 2 para a conta da Loja 2", !l1.has(daGerencia2), [...l1]);
       const l2 = await lista({ establishment_id: L2 });
       check("(controle) Loja 2: traz as que chegam nas contas dela, inclusive a vinda da gerência da Loja 1", l2.has(daGerencia1) && l2.has(entreContasDaL2) && l2.has(daGerencia2), [...l2]);
+      check("(controle) Loja 1: traz a que sai da gaveta dela e a que entra na gaveta dela", l1.has(daGaveta1) && l1.has(paraGaveta1), [...l1]);
+      check("Loja 1: não traz a da gaveta da Loja 2 para a conta da Loja 2", !l1.has(daGaveta2), [...l1]);
     });
 
     // ============================================================ f
@@ -364,6 +378,9 @@ async function main() {
       const v3 = await projecao(F.L1);
       check("todas as contas ativas só desta loja: as três entram (700)", v3.opening_balance === 700, v3.opening_balance);
       check("e nenhuma das duas notas de conta", !v3.notes.includes(NOTA_REDE) && !v3.notes.includes(NOTA_SO_DA_LOJA), v3.notes);
+      // A posição por lugar não tem notas (PosicaoPorLugarView): a D12 só muda as contas que entram.
+      const p3 = await posicao(F.L1);
+      check("posição por lugar com todas as contas só desta loja: as três, total 700", contas(p3) === [geral, soL1, dividida].sort().join(",") && p3.total_balance === 700, p3);
     });
 
     // ============================================================ g
