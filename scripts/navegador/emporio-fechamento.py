@@ -268,7 +268,6 @@ medida = js("(() => { const td = " + celula + "; td.scrollIntoView({ inline: 'ne
 print("   C40, celula Resultado do mes em 390 px [esquerda, direita, largura, texto, largura da pagina]:", medida)
 confere("C40: em 390 px a celula 'Resultado' do mes esta visivel, com o estado do resultado", bool(medida) and medida[2] > 0 and medida[0] >= 0 and medida[1] <= 390 and "Aberto" in medida[3], medida)
 confere("C40: depois de rolar a tabela a pagina segue sem rolar de lado", bool(medida) and medida[4] <= 390, medida)
-capture_screenshot("D:/ClaudeTemp/claude/s/495041603646/scratchpad/t16-c40-390.png")
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
 
 # --- 8. Fechar o resultado pela previa (Entrega 6b, C120) ------------------------------------------------------------

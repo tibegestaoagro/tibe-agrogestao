@@ -53,7 +53,7 @@ async function main() {
     if (antigo) await prisma.user.update({ where: { id: antigo.id }, data: { email: `fe-old-${stamp}-${antigo.id.slice(-6)}@teste.local` } });
   }
   if (process.argv.includes("--limpar")) {
-    console.log("Emails fe-dono e fe-fin liberados (a conta antiga fica no banco de dev).");
+    console.log("Emails fe-dono, fe-fin e os dos Gestores liberados (a conta antiga fica no banco de dev).");
     await prisma.$disconnect();
     return;
   }

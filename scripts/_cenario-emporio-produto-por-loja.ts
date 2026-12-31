@@ -6,7 +6,7 @@ import { exigirBancoLocal } from "./_banco-local";
 
 /**
  * Monta, no banco LOCAL, o cenario do produto por loja (Q638 a Q648) para o roteiro `emporio-produto-por-loja.py`.
- * Conta NOVA a cada rodada (emails pl-*@teste.local): Dono e Gestor so da Matriz; lojas Matriz, Filial e Deposito.
+ * Conta NOVA a cada rodada (emails pl-*@teste.local): Dono, Gestor so da Matriz e Gestor so do Deposito; lojas Matriz, Filial e Deposito.
  * Os ids vao para <tmp>/tibe-pl/dados.json. So banco local: `exigirBancoLocal()`.
  */
 exigirBancoLocal();

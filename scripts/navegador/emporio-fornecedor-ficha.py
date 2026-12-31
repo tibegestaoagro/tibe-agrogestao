@@ -100,9 +100,7 @@ confere("C14: a busca vai para a URL", bool(esperar(lambda: "q=" in (js("locatio
 time.sleep(2)
 js("history.back()")
 confere("C14: voltar tira o q do endereco", bool(esperar(lambda: js("location.pathname") == "/emporio/fornecedores" and "q=" not in (js("location.search") or ""), 20)), js("location.pathname + location.search"))
-time.sleep(3)
-valor = js("(" + CAIXA_DE_BUSCA + " || { value: 'SEM CAMPO' }).value")
-confere("C14: a caixa de busca fica vazia, como o endereco", valor == "", valor)
+confere_quando("C14: a caixa de busca fica vazia, como o endereco", lambda: js("(" + CAIXA_DE_BUSCA + " || { value: 'SEM CAMPO' }).value") == "", 20, lambda: js("(" + CAIXA_DE_BUSCA + " || { value: 'SEM CAMPO' }).value"))
 
 passo("7. Com uma loja no topo, a ficha avisa que o total soma todas (C16)")
 AVISO = "Este total soma todas as lojas."

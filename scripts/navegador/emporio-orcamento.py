@@ -290,11 +290,9 @@ js("document.querySelector('input[aria-label=\"Buscar orçamento\"]').focus()")
 press_key("Enter")
 confere("C13: o nome vai para a URL", bool(esperar(lambda: "q=" in (js("location.search") or ""), 20)), js("location.search"))
 time.sleep(2)
-print("   foco depois da busca: " + str(js("document.activeElement.tagName + ' ' + (document.activeElement.getAttribute('aria-label') || '')")))
 js("history.back()")
 confere("C13: voltar tira o q do endereco", bool(esperar(lambda: "q=" not in (js("location.search") or ""), 20)), js("location.search"))
-time.sleep(3)
-confere("C13: a caixa de busca fica vazia, como o endereco", valor_aria("Buscar orçamento") == "", valor_aria("Buscar orçamento"))
+confere_quando("C13: a caixa de busca fica vazia, como o endereco", lambda: valor_aria("Buscar orçamento") == "", 20, lambda: valor_aria("Buscar orçamento"))
 
 confere("busca por telefone que ninguém tem: lista vazia", preencher_aria("Buscar orçamento", "(11) 90000-0000") != "SEM CAMPO" and clicar("Buscar") and esperar(lambda: tem("Nenhum orçamento encontrado"), 30), texto_principal(200))
 

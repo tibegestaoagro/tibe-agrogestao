@@ -827,16 +827,40 @@ fechar_painel()
 NO_BALCAO = "document.querySelector('[id^=\"cheque-documento-\"]')"
 ir("/emporio/vender")
 escolher("Loja", LOJA)
-confere("balcao: produto e cheque", bool(esperar(lambda: buscar_e_adicionar("Ck Ração"), 30)) and cheque_e_fecha_a_janela())
+confere("balcao: produto no carrinho", bool(esperar(lambda: buscar_e_adicionar("Ck Ração"), 30)))
+# 2 unidades de R$ 10,00: a venda fecha nos R$ 20,00 do cheque e a unica recusa possivel e a do CPF
+por_aria("Quantidade do item 1", "2")
+time.sleep(0.5)
+confere("balcao: cheque", cheque_e_fecha_a_janela())
 por_aria("Valor em Cheque (R$)", "20", 0)
 confere("balcao: escolhe o cliente", escolher_cliente("Ck Davi") is True)
 clicar("Tenho os dados do cheque")
 esperar(lambda: ler_ids("cheque-documento-") == [""], 10)
 confere_o_aviso("balcao", NO_BALCAO)
+# anota o que o balcao manda ao servidor: sem isto, "nada gravado" passaria com a venda travada ainda na tela
+js("(() => { window.__envios = []; const f = window.fetch; window.fetch = async (...a) => { const r = await f(...a); if (a[1] && a[1].method === 'POST') window.__envios.push([String(a[0]), r.status, await r.clone().text()]); return r; }; })()")
 enviar_botao("Fechar a venda")
-time.sleep(6)
-print("   (observado) balcao, CPF errado enviado: a frase aparece " + str(quantas_frases("document.querySelector('main')")) + " vez(es) na tela")
-confere("balcao e receber: nada foi gravado com o CPF errado", fiado_na_api("Ck Davi") == 50.0 and cheque_api(50.0) is None, [fiado_na_api("Ck Davi"), cheque_api(50.0)])
+
+
+def envios_da_venda():
+    return [e for e in (js("window.__envios || []") or []) if "/sales" in e[0]]
+
+
+confere_quando("balcao: com o CPF errado, a venda e enviada e o servidor recusa", lambda: [e[1] for e in envios_da_venda()] == [422], 90, lambda: [envios_da_venda(), texto_do_main()[:300]])
+time.sleep(2)
+print("   (observado) balcao, envio da venda: " + str([[e[0], e[1], e[2][:250]] for e in envios_da_venda()]))
+print("   (observado) balcao, CPF errado enviado: a frase aparece " + str(quantas_frases("document.querySelector('main')")) + " vez(es) na tela; embaixo do campo: " + str(FRASE_CPF in embaixo_do_campo(NO_BALCAO)))
+print("   (observado) balcao, avisos na tela: " + str(js("Array.from(document.querySelectorAll('[role=alert]')).map(e => e.innerText)")))
+confere("balcao: a tela continua no Vender, sem venda registrada", caminho_atual().startswith("/emporio/vender") and "Venda registrada" not in texto_do_main(), caminho_atual())
+
+
+def cheques_do_cliente(nome):
+    r = api("GET", "/api/v1/emporio/checks?establishment_id=" + LOJA_ID)
+    lista = (r["body"] or {}).get("data")
+    return None if not isinstance(lista, list) else [[c["customer_name"], c["amount"]] for c in lista if c["customer_name"] == nome]
+
+
+confere("balcao e receber: nada foi gravado com o CPF errado", fiado_na_api("Ck Davi") == 50.0 and cheques_do_cliente("Ck Davi") == [], [fiado_na_api("Ck Davi"), cheques_do_cliente("Ck Davi")])
 # --- 8 ---------------------------------------------------------------------------------------------------------------
 passo("8. Celular (390 px): o receber fiado com cheque nao rola de lado")
 cdp("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)

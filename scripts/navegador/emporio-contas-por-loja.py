@@ -480,7 +480,7 @@ cdp("Emulation.clearDeviceMetricsOverride")
 
 # --- 8. Falha na leitura das contas (C26) e empresa sem conta ativa (C27) ----------------------------------------
 passo("8. Leitura das contas falhando: o aviso nos dois paineis de receber; e a loja trocada depois")
-AVISO_CONTAS = "Não foi possível carregar as contas."
+AVISO_CONTAS = "Não foi possível carregar as contas. Feche este painel e abra de novo."
 SEM_CONTA = "Esta empresa não tem conta bancária ativa."
 
 
@@ -540,16 +540,15 @@ for nome_do_painel, abrir, campo_do_meio in PAINEIS:
     confere_quando(nome_do_painel + ": lidas as contas da Beta, o campo Conta onde entrou aparece", lambda: "Conta onde entrou" in painel(), 30, lambda: painel()[-600:])
     confere(nome_do_painel + ": e o aviso da loja anterior some", AVISO_CONTAS not in painel(), painel()[-600:])
 
-# So relato: a requisicao rejeitada (queda de rede), que nao vira resposta nenhuma.
+# Queda de rede (requisicao rejeitada, sem resposta HTTP): o mesmo aviso, nos dois paineis.
 for nome_do_painel, abrir, campo_do_meio in PAINEIS:
-    abrir()
+    confere(nome_do_painel + ", sem rede: o painel abre", abrir(), texto_principal(300))
     derrubar_as_contas(rejeitar=True)
     if nome_do_painel == "fiado":
-        escolher("Loja que recebe", "CL Alfa")
-    escolher(campo_do_meio, "Transferência ou depósito")
-    esperar(lambda: falhas_de_conta() > 0, 20)
-    time.sleep(3)
-    print("   (observado) " + nome_do_painel + ", requisicao rejeitada (" + str(falhas_de_conta()) + "): aviso na tela = " + str(AVISO_CONTAS in painel()) + ", campo Conta onde entrou = " + str("Conta onde entrou" in painel()))
+        confere(nome_do_painel + ", sem rede: escolhe a loja CL Alfa", escolher("Loja que recebe", "CL Alfa") is True)
+    confere(nome_do_painel + ", sem rede: escolhe Transferencia ou deposito", escolher(campo_do_meio, "Transferência ou depósito") is True)
+    confere(nome_do_painel + ", sem rede: a leitura das contas foi rejeitada", bool(esperar(lambda: falhas_de_conta() > 0, 20)), falhas_de_conta())
+    confere_quando(nome_do_painel + ", sem rede: o painel avisa '" + AVISO_CONTAS + "'", lambda: AVISO_CONTAS in painel(), 10, lambda: painel()[-600:])
 
 passo("9. Empresa sem conta bancaria ativa: a linha extra em transferencia diz por que (C27)")
 BANCO = next((c["id"] for c in api("GET", "/api/v1/emporio/bank-accounts")["body"]["data"] if c["name"] == "CL Banco"), "")

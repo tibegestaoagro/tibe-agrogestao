@@ -6,10 +6,10 @@
 #   3. lote de 10 em ordem fixa: importadas, repetida (copia), arquivo que ja estava no Tibe, outro CNPJ, duas nao
 #      oficiais, uma nao oficial alterada e um PDF; resumo, ids, contagem de POST (9, nao 10), painel parado na lista
 #   4. aceite das duas nao oficiais: botao com o numero, confirmacao com os nomes, selo na lista, faixa no detalhe
+#   4b. parar no meio do aceite em lote: "Aceite parado." com o numero que falta (C06)
 #   5. parar no meio: fetch atrasado, Escape nao fecha, aviso de nao fechar, Parar deixa o resto como nao enviada
 #   6. sessao expirada no meio: o lote para e diz por que
 #   7. limite de 30 em 10 minutos: 429 no 2o e no 3o POST, a fila espera (60 s encurtados para 300 ms) e segue
-#   4b. parar no meio do aceite em lote: "Aceite parado." com o numero que falta (C06)
 #   8. dois arquivos que nao sao XML: o fim do lote e anunciado (C07)
 #   9. um arquivo so com 401: o rodape diz que a sessao expirou (C07)
 #  10. 429 sem o corpo do Tibe: a linha espera na fila, nao vira recusada, e Parar interrompe (Q665)
@@ -364,6 +364,11 @@ confere("nenhum POST saiu", posts() == [], posts())
 fechar_painel()
 
 # --- 9 ---------------------------------------------------------------------------------
+def erro_do_rodape():
+    """O texto do erro do rodape do painel (o bloco do botao de enviar), sem o resto do painel."""
+    return js("(() => { const b = document.querySelector('[role=dialog] button[type=submit]'); const e = b && b.parentElement.querySelector('[role=alert]'); return e ? e.innerText : ''; })()") or ""
+
+
 passo("9. Um arquivo so com a sessao vencida (401): o rodape diz o que fazer (C07)")
 ir("/emporio/compras/notas")
 js("(() => { window.__f0 = window.fetch; window.__posts = []; window.fetch = (u, o) => { if (String(u).includes('received-invoices') && o && o.method === 'POST') { window.__posts.push('401'); return Promise.resolve(new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Não autenticado' } }), { status: 401, headers: { 'Content-Type': 'application/json' } })); } return window.__f0(u, o); }; })()")
@@ -371,7 +376,7 @@ abrir_painel_importar()
 confere("escolhe nota-1.xml", escolher_arquivos("lote", ["nota-1.xml"]) is True, "")
 enviar_painel()
 confere("o envio foi ao fetch", bool(esperar(lambda: len(posts()) == 1, 30)), posts())
-confere_quando("C07: o rodape mostra Sua sessao expirou. Entre de novo e envie o arquivo.", lambda: "Sua sessão expirou. Entre de novo e envie o arquivo." in texto_do_painel(), 15, detalhe=lambda: texto_do_painel()[:600])
+confere_quando("C07: o rodape mostra Sua sessao expirou. Entre de novo e envie o arquivo.", lambda: "Sua sessão expirou. Entre de novo e envie o arquivo." in erro_do_rodape(), 15, detalhe=lambda: texto_do_painel()[:600])
 js("window.fetch = window.__f0;")
 fechar_painel()
 

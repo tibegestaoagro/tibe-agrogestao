@@ -295,7 +295,6 @@ print("   C43, folha A4 [produto, estoque, linhas de texto na celula]:", na_folh
 celulas = {n: (t, l) for n, t, l in na_folha}
 confere("C43: na folha impressa o estoque parado tem a unidade (Milho 200 kg, Aveia 20 kg)", celulas.get("E7 Milho", ("",))[0] == "200 kg" and celulas.get("E7 Aveia", ("",))[0] == "20 kg", na_folha)
 confere("C43: na folha A4 a celula de estoque nao quebra em duas linhas", len(na_folha) == 2 and all(l == 1 for _, _, l in na_folha), na_folha)
-capture_screenshot("D:/ClaudeTemp/claude/s/495041603646/scratchpad/t16-c43-folha.png")
 cdp("Emulation.setEmulatedMedia", media="")
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
 ir("/emporio/estatisticas")

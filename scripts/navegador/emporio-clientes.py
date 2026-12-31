@@ -444,8 +444,6 @@ confere("C14: a busca vai para a URL", bool(esperar(lambda: "q=" in (js("locatio
 time.sleep(2)
 js("history.back()")
 confere("C14: voltar tira o q do endereço", bool(esperar(lambda: caminho() == "/emporio/clientes" and "q=" not in (js("location.search") or ""), 20)), js("location.pathname + location.search"))
-time.sleep(3)
-caixa = js("(document.querySelector('input[aria-label=\"Buscar cliente\"]') || { value: 'SEM CAMPO' }).value")
-confere("C14: a caixa de busca fica vazia, como o endereço", caixa == "", caixa)
+confere_quando("C14: a caixa de busca fica vazia, como o endereço", lambda: js("(document.querySelector('input[aria-label=\"Buscar cliente\"]') || { value: 'SEM CAMPO' }).value") == "", 20, lambda: js("(document.querySelector('input[aria-label=\"Buscar cliente\"]') || { value: 'SEM CAMPO' }).value"))
 
 fim()

@@ -206,10 +206,12 @@ clicar("Desfazer")
 time.sleep(1)
 confere("de volta a ordem pendente que sera salva (A, B, Novo, C)", nomes_dos_filhos() == ["Filho A", "Filho B", "Novo", "Filho C"], nomes_dos_filhos())
 
-# C36: observa a lista desde o clique em Salvar ordem. Deixa o aviso de troca aberto para olhar o "Descartar ordem".
+# C36: observa a lista desde o clique em Salvar ordem. Deixa o aviso de troca aberto: o "Salvar ordem" da barra tem de fecha-lo.
 mexer_em_outro_grupo()
 js("(() => { const nomes = () => Array.from(document.querySelectorAll('[data-centro-nome]')).map(b => (b.innerText.replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim().match(/CC (Filho [ABC]|Novo)$/) || [])[1]).filter(Boolean); window.__amostras = []; const ler = () => { const bs = Array.from(document.querySelectorAll('button')); const d = bs.find(x => x.innerText.trim() === 'Descartar ordem'); window.__amostras.push({ ordem: nomes().join(','), salvando: bs.some(x => x.innerText.trim() === 'Salvando...'), descartar: d ? (d.disabled ? 'travado' : 'clicavel') : 'ausente' }); }; window.__obs = new MutationObserver(ler); window.__obs.observe(document.querySelector('main'), { subtree: true, childList: true, characterData: true, attributes: true }); })()")
-confere("clica em 'Salvar ordem'", clicar("Salvar ordem"))
+confere("antes de salvar: mover no outro grupo com ordem pendente mostra o aviso de troca de grupo", aviso_de_troca(), texto_principal(400))
+# O "Salvar ordem" DE CIMA (o da barra), nunca o de dentro do aviso: e por ele que o aviso ficava para tras.
+confere("clica em 'Salvar ordem' da barra, fora do aviso", js("(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.innerText.trim() === 'Salvar ordem' && !x.closest('[role=alert]')); if (!b || b.disabled) return false; b.click(); return true; })()") is True)
 # A primeira gravacao compila a rota da ordem no next dev (passou de 40 s): espera ate 150 s.
 # "Arraste um item" sozinho nao basta: ele volta antes de o dado novo chegar. Espera tambem o "Salvando..." sumir.
 time.sleep(1)
@@ -222,7 +224,8 @@ for a in amostras:
         ordens.append(a["ordem"])
 print("   C36, ordens vistas na lista desde o clique:", ordens)
 print("   C36, 'Descartar ordem' durante o 'Salvando...':", sorted(set(a["descartar"] for a in amostras if a["salvando"])))
-print("   C36, aviso de troca ainda na tela depois de salvar:", aviso_de_troca())
+confere("depois de salvar pelo botao da barra, o aviso de troca de grupo some", not aviso_de_troca(), texto_principal(500))
+confere("e nao sobra o botao 'Descartar ordem'", js("Array.from(document.querySelectorAll('button')).some(x => x.innerText.trim() === 'Descartar ordem')") is False, texto_principal(500))
 confere("C36: o observador viu a gravacao em andamento (ha amostras com 'Salvando...')", any(a["salvando"] for a in amostras), len(amostras))
 confere("C36: depois de 'Salvar ordem' a lista nunca volta a ordem antiga (A, B, C, Novo)", bool(amostras) and all(a["ordem"] == "Filho A,Filho B,Novo,Filho C" for a in amostras), ordens)
 # Nao testa a ausencia de "ainda nao foi salva": o <p role=status> sr-only guarda o ultimo anuncio no innerText.
@@ -299,7 +302,6 @@ larguras = js("[document.documentElement.scrollWidth, window.innerWidth]")
 caixa = js("(() => { const t = document.querySelector('main table'); if (!t) return null; let p = t.parentElement; return [t.scrollWidth, p.clientWidth, getComputedStyle(p).overflowX]; })()")
 print("   C37, em 390 px: pagina", larguras, "| tabela, caixa e overflow", caixa)
 confere("C37: em 390 px a descricao longa nao faz a pagina rolar de lado", bool(larguras) and larguras[0] <= larguras[1], larguras)
-capture_screenshot("D:/ClaudeTemp/claude/s/495041603646/scratchpad/t16-c37-390.png")
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
 time.sleep(1)
 

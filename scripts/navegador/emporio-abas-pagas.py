@@ -194,7 +194,7 @@ ir(RECEBER)
 esperar(lambda: len(abas("Abas de A receber")) > 0, 60)
 ret = js("(() => { const n = document.querySelector('main nav[aria-label=' + JSON.stringify('Abas de A receber') + ']'); const a = n && Array.from(n.querySelectorAll('a')).find(x => x.innerText.trim() === 'Recebidas'); if (!a) return null; const r = a.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), window.innerHeight, Math.round(r.right), window.innerWidth, document.documentElement.scrollWidth]; })()")
 print("   360 px, Recebidas [top, bottom, altura da janela, right, largura, scrollWidth]:", ret)
-confere("360 px: a aba Recebidas existe, cabe na largura e a pagina nao estoura (a spec so exige 'sem rolar' para a Pagas)", bool(ret) and ret[3] <= ret[4] and ret[5] <= ret[4] + 1, ret)
+confere("360 px: a aba Recebidas existe, cabe na largura e a pagina nao estoura", bool(ret) and ret[3] <= ret[4] and ret[5] <= ret[4] + 1, ret)
 # C28 (Q663): as abas sobem para logo abaixo do título, antes dos cartões, e a última fica à vista no celular.
 confere("360 px: a aba Recebidas esta a vista sem rolar a tela", aba_a_vista("Abas de A receber", "Recebidas") is True, aba_a_vista("Abas de A receber", "Recebidas"))
 ORDEM_NA_TELA = js("(() => { const n = document.querySelector('main nav[aria-label=' + JSON.stringify('Abas de A receber') + ']'); const c = document.querySelector('main section[aria-label=Resumo]'); if (!n || !c) return null; return { antes: !!(n.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING), abas_base: Math.round(n.getBoundingClientRect().bottom), cartoes_topo: Math.round(c.getBoundingClientRect().top) }; })()")

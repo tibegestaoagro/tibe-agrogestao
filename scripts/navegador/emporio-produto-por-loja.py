@@ -427,7 +427,7 @@ busca_venda(D["ean"][3:11])
 confere("C10: 8 digitos do meio do codigo: '1 produto com esse código é de outra loja.'", "1 produto com esse código é de outra loja." in pagina() and "com esse nome" not in pagina(), pagina()[:600])
 busca_venda(D["ean"])
 enter_na_busca()
-AVISO ="PL Racao So Matriz não é vendido na loja PL Filial. Para vender aqui, inclua a loja no cadastro do produto."
+AVISO = "PL Racao So Matriz não é vendido na loja PL Filial. Para vender aqui, inclua a loja no cadastro do produto."
 confere("leitor de codigo: a frase do leitor", AVISO in pagina(), pagina()[:600])
 confere("e nao adiciona", not no_carrinho("PL Racao So Matriz"))
 fotos("13-vender-aviso-do-leitor", BUSCA)
