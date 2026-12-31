@@ -158,6 +158,9 @@ export type RecebimentoView = {
   reversible?: number;
   /** C32: a baixa teve desconto ou encargos, só se estorna inteira. A ficha sempre preenche. */
   reversal_must_be_whole?: boolean;
+  /** A7: o desconto e os juros, multa e outros da baixa; os recebimentos do cliente sempre preenchem. */
+  discount_amount?: number;
+  charges_amount?: number;
   settlement_id?: string | null;
   settlement_count?: number;
   reversed?: boolean;

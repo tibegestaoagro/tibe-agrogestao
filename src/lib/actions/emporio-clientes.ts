@@ -625,6 +625,12 @@ async function leituraFinanceiraDoCliente(
             100
           : 0,
         reversal_must_be_whole: m.financial_payment ? temEncargosOuDesconto(m.financial_payment) : false,
+        discount_amount: centavos(Number(m.financial_payment?.discount_amount ?? 0)) / 100,
+        charges_amount:
+          (centavos(Number(m.financial_payment?.interest_amount ?? 0)) +
+            centavos(Number(m.financial_payment?.fine_amount ?? 0)) +
+            centavos(Number(m.financial_payment?.other_charges_amount ?? 0))) /
+          100,
         settlement_id: m.financial_payment?.settlement_id ?? null,
         settlement_count: m.financial_payment?.settlement_id ? (baixasPorLiquidacao.get(m.financial_payment.settlement_id) ?? 1) : 1,
         reversed: m.financial_payment?.reversed_at != null,
@@ -764,8 +770,10 @@ export async function listarRecebimentosDoClienteAction(
   const restantes = antesDia
     ? itens.filter((i) => i.occurred_on < antesDia || (typeof antesId === "string" && i.occurred_on === antesDia && i.id < antesId))
     : itens;
-  // C32: só o fiado tem baixa com encargos; as outras linhas saem com false.
-  const pagina = restantes.slice(0, limite ?? 20).map((i) => ({ reversal_must_be_whole: false, ...i, customer_name: c.name }));
+  // C32, A7: só o fiado tem baixa com encargos; as outras linhas saem com false e zero.
+  const pagina = restantes
+    .slice(0, limite ?? 20)
+    .map((i) => ({ reversal_must_be_whole: false, discount_amount: 0, charges_amount: 0, ...i, customer_name: c.name }));
   const ultimo = pagina[pagina.length - 1];
   return ok({
     items: pagina,

@@ -1,6 +1,6 @@
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
-import { recusarListaFechada, type AtorPapel } from "@/lib/emporio/papel";
+import { papelDoEmporio, recusarListaFechada, type AtorPapel } from "@/lib/emporio/papel";
 import type { Contact, ContactType, Prisma } from "@/generated/prisma/client";
 import { delegates } from "@/lib/prisma-delegates";
 import { totalDoServico } from "@/lib/mao-de-obra/total-do-servico";
@@ -183,11 +183,14 @@ export function paraBanco(dados: CadastroDoContato): Record<string, unknown> {
 }
 
 /**
- * A lista, o cadastro, a edição e o arquivo são fechados ao Fiscal e ao Administrativo (Q607, Q614, Q625).
- * Sem ator passam: páginas (fechadas pelo layout) e WhatsApp, onde quem é só da loja não entra.
+ * Os contatos são da fazenda: fechados a quem é só do Empório (Q674), o Fiscal e o Administrativo com a
+ * frase deles (Q607, Q625). Sem ator passam: páginas (fechadas pelo layout) e WhatsApp.
  */
-async function recusaDosContatos(db: TenantPrismaClient, ator?: AtorPapel) {
-  return ator ? recusarListaFechada(db, ator, "os contatos") : null;
+async function recusaDosContatos(db: TenantPrismaClient, ator?: AtorPapel, oQue = "os contatos") {
+  if (!ator) return null;
+  const fechada = await recusarListaFechada(db, ator, oQue);
+  if (fechada) return fechada;
+  return (await papelDoEmporio(db, ator)).soDaLoja ? fail("FORBIDDEN", "Seu acesso é só ao Empório.", 403) : null;
 }
 
 /** A lista pela API, que confere quem pede. */
@@ -381,10 +384,10 @@ export async function setContactArchived(
 export async function getContactDetail(
   db: TenantPrismaClient,
   id: string,
-  /** Quem pede pela API: a ficha traz valores, e as listas fechadas não a abrem (Q613, Q625). A página é fechada ao só da loja. */
+  /** Quem pede pela API: a ficha traz valores e quem é só do Empório não a abre (Q613, Q674). A página é fechada ao só da loja. */
   ator?: AtorPapel,
 ): Promise<ActionResult<ContactDetailView>> {
-  const fechada = ator ? await recusarListaFechada(db, ator, "a ficha do contato") : null;
+  const fechada = await recusaDosContatos(db, ator, "a ficha do contato");
   if (fechada) return fechada;
   const contato = await db.contact.findUnique({
     where: { id },

@@ -208,8 +208,9 @@ export async function listarAdquirentesAction(
 ): Promise<ActionResult<AdquirenteView[]>> {
   const semFiscal = await recusarFiscal(db, ator, "as adquirentes do cartão");
   if (semFiscal) return semFiscal;
-  const c = await papelDoEmporio(db, ator);
-  if (!c.papel) return ok([]);
+  // Q673: a configuração de taxa é de quem vê os valores da venda.
+  const neg = await exigir(db, ator, "ve_valores_da_venda");
+  if (neg) return neg;
   const rows = await db.cardAcquirer.findMany({
     where: opts?.incluir_arquivadas ? {} : { archived_at: null },
     include: INCLUDE_ADQUIRENTE,
@@ -568,6 +569,9 @@ export async function listarTaxasAction(
 ): Promise<ActionResult<TaxaView[]>> {
   const semFiscal = await recusarFiscal(db, ator, "as taxas do cartão");
   if (semFiscal) return semFiscal;
+  // Q673: idem adquirentes.
+  const neg = await exigir(db, ator, "ve_valores_da_venda");
+  if (neg) return neg;
   const visiveis = await lojasDoAtor(db, ator);
   if (opts?.establishment_id && visiveis && !visiveis.has(opts.establishment_id)) {
     return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");

@@ -1,7 +1,7 @@
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum } from "@/lib/serialize";
-import { exigir, exigirUma } from "@/lib/emporio/papel";
+import { exigir, exigirUma, papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { acharLojaParaEscrita } from "@/lib/actions/emporio-estoque";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { diferencas, dinheiro, registrarNoHistorico } from "@/lib/emporio/historico";
@@ -404,13 +404,15 @@ export type FormaDoBalcao = {
   name: string;
   kind: Tipo;
   installments_enabled: boolean;
-  days: number;
-  business_day_rule: RegraDiaUtil;
-  fees: { installments: number; fee_pct: number; fee_fixed: number }[];
+  /** Q673: falso esconde taxa, prazo, regra do dia útil e antecipação (vêm nulos); as parcelas continuam. */
+  fees_visible: boolean;
+  days: number | null;
+  business_day_rule: RegraDiaUtil | null;
+  fees: { installments: number; fee_pct: number | null; fee_fixed: number | null }[];
   /** A antecipação automática da maquininha da forma (a prévia do líquido); `since` em AAAA-MM-DD. */
-  auto_anticipation_enabled: boolean;
+  auto_anticipation_enabled: boolean | null;
   auto_anticipation_pct_month: number | null;
-  auto_anticipation_business_days: number;
+  auto_anticipation_business_days: number | null;
   auto_anticipation_since: string | null;
 };
 
@@ -442,21 +444,24 @@ export async function listarFormasDoBalcaoAction(
   const loja = await acharLojaParaEscrita(db, ator, lojaId);
   if (!loja.ok) return loja;
   const formas = await formasLigadasDaLoja(db, loja.data.id);
+  const ve = pode(await papelDoEmporio(db, ator), "ve_valores_da_venda", loja.data.id);
   return ok(
-    formas.map((f) => {
+    formas.map((f): FormaDoBalcao => {
       const a = f.acquirer as NonNullable<Linha["acquirer"]>;
+      const fees = viewDaForma(f).fees;
       return {
         id: f.id,
         name: f.name,
         kind: f.kind as Tipo,
         installments_enabled: f.installments_enabled,
-        days: f.days,
-        business_day_rule: a.business_day_rule,
-        fees: viewDaForma(f).fees,
-        auto_anticipation_enabled: a.auto_anticipation_enabled,
-        auto_anticipation_pct_month: decToNum(a.auto_anticipation_pct_month as never),
-        auto_anticipation_business_days: a.auto_anticipation_business_days,
-        auto_anticipation_since: a.auto_anticipation_since ? a.auto_anticipation_since.toISOString().slice(0, 10) : null,
+        fees_visible: ve,
+        days: ve ? f.days : null,
+        business_day_rule: ve ? a.business_day_rule : null,
+        fees: ve ? fees : fees.map((x) => ({ installments: x.installments, fee_pct: null, fee_fixed: null })),
+        auto_anticipation_enabled: ve ? a.auto_anticipation_enabled : null,
+        auto_anticipation_pct_month: ve ? decToNum(a.auto_anticipation_pct_month as never) : null,
+        auto_anticipation_business_days: ve ? a.auto_anticipation_business_days : null,
+        auto_anticipation_since: ve && a.auto_anticipation_since ? a.auto_anticipation_since.toISOString().slice(0, 10) : null,
       };
     }),
   );
