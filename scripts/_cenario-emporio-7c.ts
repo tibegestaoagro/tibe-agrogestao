@@ -184,6 +184,17 @@ async function main() {
   await lancar(aluguel, 900, "Aluguel do mês", hojeStr);
   await lancar(energia, 300, "Conta de energia", hojeStr);
   await lancar(aluguel, 600, "Aluguel do mês anterior", diaDoMesAnterior);
+  // C42: R$ 70,00 de receita sem classificacao so no mes de hoje. Fica fora da receita e da margem, entao os numeros
+  // acima nao mudam. O manual nao leva.
+  if (!process.argv.includes("--nomes-do-manual")) {
+    const aClassificar = await prisma.emporioCostCenter.findFirstOrThrow({ where: { tenant_id: t.id, system_key: "receitas_a_classificar" }, select: { id: true } });
+    await prisma.financialEntry.create({
+      data: {
+        tenant_id: t.id, entry_type: "income", amount: 70, related_module: "emporio", due_date: new Date(`${hojeStr}T00:00:00.000Z`), status: "pending",
+        establishment_id: loja, emporio_cost_center_id: aClassificar.id, emporio_manual_description: "E7 Receita a classificar",
+      },
+    });
+  }
 
   console.log("Conta:", t.id, "Loja:", loja, "(hoje:", hojeStr + ")");
   await prisma.$disconnect();

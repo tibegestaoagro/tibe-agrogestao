@@ -14,6 +14,8 @@
 #   8 a 13. (Task 4) A aba Estoque: totais e valor de um produto, selo do negativo e do sem custo (fora do total), cobertura
 #      em dias, "Sem vendas" com ultima venda e capital parado, "Produtos parados" dos relatorios, da folha impressa e da
 #      Visao geral com as mesmas linhas, e o celular
+#   C42 (passos 1 e 4): o aviso das receitas sem classificacao com o valor; C43 (passos 11, 12 e 12b): a unidade no
+#   estoque dos parados, na tela e na folha A4, numa linha so
 #
 # Valores do cenario: ver o cabecalho de scripts/_cenario-emporio-7c.ts.
 #
@@ -115,6 +117,8 @@ confere("margem de contribuicao R$ 600,00 (60%)", valor("margem") == "R$ 600,00 
 confere("receita liquida de equilibrio R$ 2.000,00", valor("equilibrio") == "R$ 2.000,00", valor("equilibrio"))
 confere("falta vender R$ 1.000,00", valor("falta") == "R$ 1.000,00", valor("falta"))
 confere("o aviso do mes em curso aparece", js("!!document.querySelector('main [data-eq-avisos] [data-aviso=mes_em_curso]')") is True, texto_do_main()[:400])
+aviso_receita = (js("(document.querySelector('main [data-eq-avisos] [data-aviso=receitas_sem_classificacao]') || { innerText: '' }).innerText") or "").replace(NBSP, " ").strip()
+confere("C42: o aviso das receitas sem classificacao aparece com o valor", aviso_receita == "R$ 70,00 em receitas sem classificação ficaram fora da receita e da margem deste cálculo.", aviso_receita or texto_do_main()[:400])
 restantes, total = dias_restantes()
 confere("os dias comerciais restantes vem lidos da tela (N de M, N <= M)", restantes is not None and 0 <= restantes <= total and total > 0, rotulo("dias"))
 esperado = diaria_esperada(1000)
@@ -164,6 +168,7 @@ restantes, total = dias_restantes()
 confere("zero dias comerciais restantes no mes passado", restantes == 0 and total > 0, rotulo("dias"))
 confere("a diaria e a frase de mes encerrado, nao um valor", valor("diaria") == "O mês já terminou: não há dias restantes.", valor("diaria"))
 confere("sem aviso de mes em curso no mes passado", js("!!document.querySelector('main [data-eq-avisos] [data-aviso=mes_em_curso]')") is False)
+confere("C42: no mes passado, sem receita sem classificacao, o aviso dela nao aparece", js("!!document.querySelector('main [data-eq-avisos] [data-aviso=receitas_sem_classificacao]')") is False)
 
 # --- 5. A DRE nao mudou ------------------------------------------------------------------------------------------------------------
 passo("5. A DRE do mes de hoje tem os mesmos numeros depois das leituras")
@@ -260,7 +265,8 @@ confere("o Milho nao vendeu no periodo: a frase 'sem venda no período', nunca 0
 passo("11. 'Sem vendas' com a ultima venda e o capital parado")
 secao = "main [data-estoque-sem-vendas]"
 confere("Sem vendas lista o Milho e a Aveia, e so eles", js("Array.from(document.querySelectorAll('" + secao + " tr[data-parado]')).map(t => t.getAttribute('data-parado')).sort()") == ["E7 Aveia", "E7 Milho"], js("Array.from(document.querySelectorAll('" + secao + " tr[data-parado]')).map(t => t.getAttribute('data-parado'))"))
-confere("Milho: estoque 200, ultima venda " + ULTIMA_VENDA_DO_MILHO + ", capital R$ 600,00", parado("E7 Milho", "estoque", secao) == "200" and parado("E7 Milho", "ultima_venda", secao) == ULTIMA_VENDA_DO_MILHO and parado("E7 Milho", "capital", secao) == "R$ 600,00", [parado("E7 Milho", c, secao) for c in ("estoque", "ultima_venda", "dias_sem_vender", "ultima_compra", "custo_unitario", "capital")])
+confere("C43: na aba Estoque o estoque parado termina com a unidade (200 kg e 20 kg)", parado("E7 Milho", "estoque", secao) == "200 kg" and parado("E7 Aveia", "estoque", secao) == "20 kg", [parado("E7 Milho", "estoque", secao), parado("E7 Aveia", "estoque", secao)])
+confere("Milho: estoque 200 kg, ultima venda " + ULTIMA_VENDA_DO_MILHO + ", capital R$ 600,00", parado("E7 Milho", "estoque", secao) == "200 kg" and parado("E7 Milho", "ultima_venda", secao) == ULTIMA_VENDA_DO_MILHO and parado("E7 Milho", "capital", secao) == "R$ 600,00", [parado("E7 Milho", c, secao) for c in ("estoque", "ultima_venda", "dias_sem_vender", "ultima_compra", "custo_unitario", "capital")])
 confere("Milho: os dias sem vender sao os de calendario ate hoje", parado("E7 Milho", "dias_sem_vender", secao) == str((hoje - _m).days), [parado("E7 Milho", "dias_sem_vender", secao), (hoje - _m).days])
 confere("Aveia: 'Nunca vendeu', custo R$ 5,00 e capital R$ 100,00", parado("E7 Aveia", "ultima_venda", secao) == "Nunca vendeu" and parado("E7 Aveia", "custo_unitario", secao) == "R$ 5,00" and parado("E7 Aveia", "capital", secao) == "R$ 100,00", [parado("E7 Aveia", c, secao) for c in ("ultima_venda", "custo_unitario", "capital")])
 
@@ -271,11 +277,27 @@ confere("o bloco 'Produtos parados' lista o Milho e a Aveia, e so eles", js("Arr
 confere("a regra do bloco cita o estoque positivo", "estoque positivo" in texto_do_main(), texto_do_main()[:200])
 confere("Milho: ultima venda, dias e capital iguais aos da aba Estoque", parado("E7 Milho", "ultima_venda") == ULTIMA_VENDA_DO_MILHO and parado("E7 Milho", "dias_sem_vender") == str((hoje - _m).days) and parado("E7 Milho", "capital") == "R$ 600,00", [parado("E7 Milho", c) for c in ("ultima_venda", "dias_sem_vender", "capital")])
 confere("Aveia: 'Nunca vendeu' e capital R$ 100,00", parado("E7 Aveia", "ultima_venda") == "Nunca vendeu" and parado("E7 Aveia", "capital") == "R$ 100,00", [parado("E7 Aveia", c) for c in ("ultima_venda", "capital")])
+confere("C43: em 'Produtos parados' dos relatorios o estoque tem a unidade", parado("E7 Milho", "estoque") == "200 kg" and parado("E7 Aveia", "estoque") == "20 kg", [parado("E7 Milho", "estoque"), parado("E7 Aveia", "estoque")])
 ini = hoje.replace(day=1).isoformat()
 fim_mes = ((hoje.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)).isoformat()
 folha = js("fetch('/emporio/imprimir/relatorio/parados?de=" + ini + "&ate=" + fim_mes + "').then(async r => ({ s: r.status, t: await r.text() }))")
 texto_folha = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<style.*?</style>", " ", folha["t"] or "", flags=re.S))).replace("&nbsp;", " ")
 confere("a folha impressa 'Produtos parados' traz as colunas novas, o Milho com o capital e a Aveia 'Nunca vendeu'", folha["s"] == 200 and "Capital parado" in texto_folha and "E7 Milho" in texto_folha and "R$ 600,00" in texto_folha and "E7 Aveia" in texto_folha and "Nunca vendeu" in texto_folha and "E7 Racao" not in texto_folha, [folha["s"], texto_folha[:300]])
+
+# C43: a folha aberta no navegador, na largura do A4 (794 px) e em modo de impressao: cada celula de estoque numa linha so.
+cdp("Emulation.setDeviceMetricsOverride", width=794, height=1123, deviceScaleFactor=1, mobile=False)
+cdp("Emulation.setEmulatedMedia", media="print")
+js("window.__tibe_ir = 1; setTimeout(() => { location.href = " + repr(BASE + "/emporio/imprimir/relatorio/parados?de=" + ini + "&ate=" + fim_mes) + " }, 50)")
+esperar(lambda: js("!window.__tibe_ir && document.readyState === 'complete' && !!document.querySelector('td.num')"), 150)
+time.sleep(2)
+na_folha = js("Array.from(document.querySelectorAll('tbody tr')).map(tr => { const td = tr.children[2]; if (!td) return null; const r = document.createRange(); r.selectNodeContents(td); const linhas = new Set(Array.from(r.getClientRects()).map(x => Math.round(x.top))); return [tr.children[0].innerText.trim(), td.innerText.replace(/\\u00a0/g, ' ').trim(), linhas.size]; }).filter(Boolean)") or []
+print("   C43, folha A4 [produto, estoque, linhas de texto na celula]:", na_folha)
+celulas = {n: (t, l) for n, t, l in na_folha}
+confere("C43: na folha impressa o estoque parado tem a unidade (Milho 200 kg, Aveia 20 kg)", celulas.get("E7 Milho", ("",))[0] == "200 kg" and celulas.get("E7 Aveia", ("",))[0] == "20 kg", na_folha)
+confere("C43: na folha A4 a celula de estoque nao quebra em duas linhas", len(na_folha) == 2 and all(l == 1 for _, _, l in na_folha), na_folha)
+capture_screenshot("D:/ClaudeTemp/claude/s/495041603646/scratchpad/t16-c43-folha.png")
+cdp("Emulation.setEmulatedMedia", media="")
+cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
 ir("/emporio/estatisticas")
 esperar(lambda: "Produtos parados no período" in texto_do_main(), 150)
 confere("a Visao geral conta 2 produtos parados", "Produtos parados no período 2" in re.sub(r"\s+", " ", texto_do_main()), re.sub(r"\s+", " ", texto_do_main())[:300])

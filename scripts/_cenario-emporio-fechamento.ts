@@ -21,6 +21,9 @@ import { abrirTurnoDeTeste } from "./_emporio-turno";
  *
  * O "mes passado" vem do relogio (dia de hoje em Brasilia), porque so se fecha mes que ja terminou.
  *
+ * Tambem cria dois Gestores SEM loja (fe-gestor e fe-gestor2): o roteiro cria as lojas extras e os liga pela API so no
+ * fim (C39), para elas nao mudarem o que os passos anteriores veem. Com `--nomes-do-manual` eles nao existem.
+ *
  * So banco local: `exigirBancoLocal()` barra o resto, e nada aqui toca a conta Da Mata. `--limpar` so libera os emails.
  * Com `--nomes-do-manual` os nomes saem como numa conta de verdade.
  */
@@ -30,6 +33,7 @@ const DIA = 86_400_000;
 const stamp = Date.now().toString(36);
 const EMAIL_DONO = "fe-dono@teste.local";
 const EMAIL_FIN = "fe-fin@teste.local";
+const EMAILS_GESTORES = ["fe-gestor@teste.local", "fe-gestor2@teste.local"];
 const N = process.argv.includes("--nomes-do-manual")
   ? { empresa: "Sementes Matriz", loja: "Loja Matriz", banco: "Banco Matriz", maria: "Maria Souza", joao: "João Lima", produto: "Ração", dono: "Paulo Mendes", fin: "Carla Nunes" }
   : { empresa: "FE Empresa", loja: "FE Loja", banco: "FE Banco", maria: "FE Maria", joao: "FE Joao", produto: "FE Racao", dono: "FE Dono", fin: "FE Financeiro" };
@@ -44,7 +48,7 @@ function exigir<T>(r: { ok: true; data: T } | { ok: false; message: string }, o_
 }
 
 async function main() {
-  for (const email of [EMAIL_DONO, EMAIL_FIN]) {
+  for (const email of [EMAIL_DONO, EMAIL_FIN, ...EMAILS_GESTORES]) {
     const antigo = await prisma.user.findUnique({ where: { email } });
     if (antigo) await prisma.user.update({ where: { id: antigo.id }, data: { email: `fe-old-${stamp}-${antigo.id.slice(-6)}@teste.local` } });
   }
@@ -64,6 +68,13 @@ async function main() {
   await prisma.user.create({
     data: { tenant_id: t.id, name: N.fin, email: EMAIL_FIN, password_hash: "sem-senha-o-cookie-vem-do-script", role: "OPERADOR", emporio_role: "financeiro", emporio_only: true },
   });
+  if (!process.argv.includes("--nomes-do-manual")) {
+    for (const [i, email] of EMAILS_GESTORES.entries()) {
+      await prisma.user.create({
+        data: { tenant_id: t.id, name: `FE Gestor ${i + 1}`, email, password_hash: "sem-senha-o-cookie-vem-do-script", role: "OPERADOR", emporio_role: "gestor" },
+      });
+    }
+  }
   const db = prismaForTenant(t.id);
   await runSerializableTenantTransaction(db, (tx) => garantirEstruturaDoEmporio(tx as never));
   await prisma.emporioSettings.upsert({

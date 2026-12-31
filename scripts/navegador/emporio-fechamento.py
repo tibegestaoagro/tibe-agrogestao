@@ -18,6 +18,8 @@
 #  10. Cancelar uma venda do mes fechado mostra a recusa (PERIODO_FECHADO) no painel
 #  11. Reabrir o resultado pede o motivo; o aviso some e o financeiro segue fechado
 #  12. O Financeiro com "Fechar o resultado" desmarcado nao ve o botao
+#  13. C39: o Gestor de parte das lojas ve o aviso do retrato em Estatisticas (todas as lojas dele fechadas, e "X de Y")
+#  (C40, nos passos 2 e 7: pendencia no singular; a coluna Resultado visivel em 390 px)
 #
 # Valores no cabecalho do cenario: FE Banco recebe R$ 1.000,00 no dia 10 do mes passado (sem conferir); a gerencia da
 # FE Loja recebe R$ 300,00 no dia 12 (a previa mostra o cartao dela, Q587); FE Maria tem um fiado de R$ 200,00.
@@ -26,6 +28,8 @@
 # cenario: scripts/_cenario-emporio-fechamento.ts
 # sessao: dono fe-dono@teste.local
 # sessao: fin fe-fin@teste.local
+# sessao: gestor fe-gestor@teste.local
+# sessao: gestor2 fe-gestor2@teste.local
 import datetime
 
 NBSP = chr(160)
@@ -145,6 +149,8 @@ da_gerencia = [c for c in cartoes if c.startswith("Com a gerência: FE Loja")]
 confere("o resumo tem o cartao Com a gerência: FE Loja (Q587)", len(da_gerencia) == 1, cartoes)
 confere("nesse cartao, Saldo no fim R$ 300,00", len(da_gerencia) == 1 and "Saldo no fim R$ 300,00" in da_gerencia[0], da_gerencia or cartoes)
 confere("as pendencias mostram o movimento sem conciliar","Pendências" in painel() and "sem conciliar" in painel(), painel()[:700])
+pendencias = js("Array.from(document.querySelectorAll('[role=dialog] ul li')).map(li => li.innerText.replace(/\\s+/g, ' ').trim()).filter(t => t.includes('sem conciliar'))") or []
+confere("C40: com uma pendencia o painel diz '1 movimento sem conciliar', no singular", len(pendencias) == 1 and pendencias[0].startswith("1 movimento sem conciliar, somando"), pendencias)
 confere("o painel avisa que a pendencia nao impede", "não impedem" in painel(), painel()[-200:])
 confere("o fechamento confirma e fecha o painel", enviar_e_esperar_fechar(), painel()[:300])
 espera_a_linha_do_mes("Fechado")
@@ -254,6 +260,15 @@ cdp("Emulation.setDeviceMetricsOverride", width=390, height=800, deviceScaleFact
 ir(FECHAMENTOS)
 esperar(lambda: MES_TEXTO in texto_do_main(), 60)
 confere("sem rolagem horizontal na pagina", js("document.documentElement.scrollWidth <= 390"), js("document.documentElement.scrollWidth"))
+# C40: a tabela rola de lado dentro da caixa dela; a celula Resultado existe na tela e cabe nos 390 px depois de rolar.
+celula = "document.querySelector('main tr[data-mes=" + '"' + MES + '"' + "]').children[2]"
+cabecalho = js("(() => { const th = Array.from(document.querySelectorAll('main thead th')).find(x => x.textContent.trim() === 'Resultado'); return th ? th.getBoundingClientRect().width : -1; })()")
+confere("C40: em 390 px o cabecalho 'Resultado' esta visivel", cabecalho > 0, cabecalho)
+medida = js("(() => { const td = " + celula + "; td.scrollIntoView({ inline: 'nearest', block: 'center' }); const r = td.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.width), td.innerText.replace(/\\s+/g, ' ').trim(), document.documentElement.scrollWidth]; })()")
+print("   C40, celula Resultado do mes em 390 px [esquerda, direita, largura, texto, largura da pagina]:", medida)
+confere("C40: em 390 px a celula 'Resultado' do mes esta visivel, com o estado do resultado", bool(medida) and medida[2] > 0 and medida[0] >= 0 and medida[1] <= 390 and "Aberto" in medida[3], medida)
+confere("C40: depois de rolar a tabela a pagina segue sem rolar de lado", bool(medida) and medida[4] <= 390, medida)
+capture_screenshot("D:/ClaudeTemp/claude/s/495041603646/scratchpad/t16-c40-390.png")
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
 
 # --- 8. Fechar o resultado pela previa (Entrega 6b, C120) ------------------------------------------------------------
@@ -356,5 +371,52 @@ confere("sem a permissao, o Financeiro NAO ve Fechar o resultado em mes nenhum",
 confere("e segue vendo Fechar o financeiro no mes aberto", "Fechar o financeiro" in botoes_do_mes(MES_ANTERIOR), botoes_do_mes(MES_ANTERIOR))
 entrar("dono")
 api("PATCH", "/api/v1/emporio/team/" + id_do_fin + "/close-permissions", {"denied": []})
+
+# --- 13. C39: o Gestor de parte das lojas ---------------------------------------------------------------------------
+passo("13. C39: Gestor de parte das lojas ve o aviso do retrato na aba Resultado das Estatisticas")
+
+
+def dado(resposta):
+    return ((resposta.get("body") or {}).get("data")) or {}
+
+
+def lojas_por_nome():
+    return {l["name"]: l["id"] for l in ((api("GET", "/api/v1/emporio/establishments").get("body") or {}).get("data") or [])}
+
+
+# Uma segunda loja da FE Empresa (fecha junto) e uma loja de outra empresa (fica aberta).
+api("POST", "/api/v1/emporio/establishments", {"name": "FE Filial", "company_id": empresas.get("FE Empresa", "")})
+api("POST", "/api/v1/emporio/companies", {"name": "FE Outra"})
+outra = {c["name"]: c["id"] for c in ((api("GET", "/api/v1/emporio/companies").get("body") or {}).get("data") or [])}.get("FE Outra", "")
+api("POST", "/api/v1/emporio/establishments", {"name": "FE Outra Loja", "company_id": outra})
+lojas = lojas_por_nome()
+usuarios = dado(api("GET", "/api/v1/emporio/team")).get("users") or []
+g1 = next((u["id"] for u in usuarios if u.get("email") == "fe-gestor@teste.local"), "")
+g2 = next((u["id"] for u in usuarios if u.get("email") == "fe-gestor2@teste.local"), "")
+vinculos = [
+    api("PUT", "/api/v1/emporio/establishments/" + lojas.get("FE Loja", "") + "/users", {"user_ids": [g1, g2]}),
+    api("PUT", "/api/v1/emporio/establishments/" + lojas.get("FE Filial", "") + "/users", {"user_ids": [g1]}),
+    api("PUT", "/api/v1/emporio/establishments/" + lojas.get("FE Outra Loja", "") + "/users", {"user_ids": [g2]}),
+]
+confere("criou as lojas extras e ligou os dois Gestores (um sem FE Outra Loja, outro sem FE Filial)", bool(g1) and bool(g2) and all(v["status"] == 200 for v in vinculos), [lojas, [v["status"] for v in vinculos]])
+
+
+def aba_resultado_do_gestor(sessao):
+    entrar(sessao)
+    ir(RESULTADO_DO_MES)
+    esperar(lambda: "Resultado das suas lojas" in texto_do_main(), 90)
+    return texto_do_main()
+
+
+antes = aba_resultado_do_gestor("gestor")
+confere("controle: antes de fechar, o Gestor ve 'Resultado das suas lojas' sem aviso de fechado", "Resultado das suas lojas" in antes and "fechado" not in antes, antes[:400])
+entrar("dono")
+ir(FECHAMENTOS)
+fechou = api("POST", "/api/v1/emporio/finance/period-closes", {"company_id": empresas.get("FE Empresa", ""), "month": MES, "kind": "economico"})
+confere("o Dono fecha o resultado do mes passado da FE Empresa, pela API", fechou["status"] == 201, str(fechou)[:200])
+todas_fechadas = aba_resultado_do_gestor("gestor")
+confere("C39: com todas as lojas dele fechadas, o Gestor de parte das lojas ve o aviso do retrato, com quem fechou", ("O resultado de " + MES_TEXTO + " está fechado (retrato de") in todas_fechadas and "por FE Dono" in todas_fechadas, todas_fechadas[:500])
+parte = aba_resultado_do_gestor("gestor2")
+confere("C39: com so parte das lojas dele fechada, o aviso diz '1 de 2 lojas com o resultado fechado.'", "1 de 2 lojas com o resultado fechado." in parte and "está fechado (retrato de" not in parte, parte[:500])
 
 fim()

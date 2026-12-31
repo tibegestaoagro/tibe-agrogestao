@@ -224,8 +224,10 @@ confere("nada saiu: continua R$ 300,00", saldos == ["R$ 300,00"], saldos)
 # --- 4b ------------------------------------------------------------------------------------------------------
 # Q589 e Q590: o saldo do cenario nasce hoje. Com a data de ontem, R$ 200,00 cabem no total (R$ 300,00) e nao no dia.
 passo("4b. Data do pagamento ontem: R$ 200,00 recusa pelo saldo do dia, e a conta segue em aberto")
-ontem = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3))).date() - datetime.timedelta(days=1)
-FRASE_ONTEM = "Em " + ontem.strftime("%d/%m") + " havia R$ 0,00 com a gerência da PG Matriz, e as contas somam R$ 200,00."
+hoje = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3))).date()
+ontem = hoje - datetime.timedelta(days=1)
+# Q662: o ano so aparece quando o dia e de outro ano (em 1o de janeiro, ontem e do ano passado).
+FRASE_ONTEM = "Em " + ontem.strftime("%d/%m" if ontem.year == hoje.year else "%d/%m/%Y") + " havia R$ 0,00 com a gerência da PG Matriz, e as contas somam R$ 200,00."
 confere("abre o painel com a PG Adubo", abrir_pagar("PG Adubo"))
 js("(() => { const el = document.querySelector('[role=dialog] input[aria-label=\"Valor a pagar de PG Adubo\"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '200'); el.dispatchEvent(new Event('input', { bubbles: true })); })()")
 time.sleep(0.8)

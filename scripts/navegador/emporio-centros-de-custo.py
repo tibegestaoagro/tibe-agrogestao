@@ -147,6 +147,21 @@ confere("CC Novo nasceu no fim da lista de CC Grupo", nomes_dos_filhos() == ["Fi
 id_novo = id_do_centro("CC Novo")
 confere("a API tambem ve o CC Novo", bool(id_novo), id_novo)
 
+# --- 2b. C34: a pesquisa guardada na aba leva o id do usuario -----------------------------------------
+passo("2b. C34: depois de pesquisar, a chave gravada no sessionStorage termina com o id do usuario")
+uid = (((api("GET", "/api/auth/session") or {}).get("body") or {}).get("user") or {}).get("id")
+confere("achou o id do usuario da sessao", bool(uid), uid)
+preencher("Pesquisar", "CC Neto")
+time.sleep(1.5)
+chaves = js("Object.keys(sessionStorage).filter(k => k.indexOf('emporio-centros-de-custo:') === 0).map(k => [k, sessionStorage.getItem(k)])") or []
+print("   chaves gravadas:", chaves)
+com_a_pesquisa = [k for k, v in chaves if "CC Neto" in (v or "")]
+confere("a pesquisa 'CC Neto' foi gravada no sessionStorage", len(com_a_pesquisa) >= 1, chaves)
+confere("a chave que guarda a pesquisa termina com o id do usuario", bool(uid) and len(com_a_pesquisa) == 1 and com_a_pesquisa[0].endswith(":" + str(uid)), com_a_pesquisa)
+confere("e as duas chaves (abertos e pesquisa) levam o id", bool(uid) and len([k for k, v in chaves if k.endswith(":" + str(uid))]) == 2, [k for k, v in chaves])
+preencher("Pesquisar", "")
+time.sleep(1)
+
 # --- 3. Ordem por teclado, salva, recarrega ----------------------------------------------------------
 passo("3. Alt + seta muda a ordem entre irmaos; salvar grava no servidor; recarregar mantem")
 abrir_arvore()
@@ -158,9 +173,58 @@ tecla_alt("ArrowUp")
 print("   depois do Alt + seta acima:", nomes_dos_filhos())
 confere("Alt + seta acima levou o CC Novo uma posicao acima (A, B, Novo, C)", nomes_dos_filhos() == ["Filho A", "Filho B", "Novo", "Filho C"], nomes_dos_filhos())
 confere("a tela avisa que a ordem ainda nao foi salva", tem("ainda não foi salva"), texto_principal(300))
+
+# C35: com a ordem pendente num grupo, mexer em outro (CC Padrao, filho da raiz) abre o aviso; Desfazer e Refazer o apagam.
+def aviso_de_troca():
+    return tem("Há uma ordem não salva em outro grupo")
+
+
+def mexer_em_outro_grupo():
+    foco_na_linha("CC Padrao")
+    tecla_alt("ArrowUp")
+
+
+mexer_em_outro_grupo()
+confere("C35: mover no outro grupo com ordem pendente mostra o aviso de troca de grupo", aviso_de_troca(), texto_principal(400))
+clicar("Desfazer")
+time.sleep(1)
+confere("C35: o Desfazer desfez a ordem pendente (A, B, C, Novo)", nomes_dos_filhos() == ["Filho A", "Filho B", "Filho C", "Novo"], nomes_dos_filhos())
+confere("C35: depois do Desfazer o aviso de troca de grupo some", not aviso_de_troca(), texto_principal(400))
+clicar("Refazer")
+time.sleep(1)
+foco_na_linha("CC Novo")
+tecla_alt("ArrowUp")
+clicar("Desfazer")
+time.sleep(1)
+mexer_em_outro_grupo()
+confere("C35: com um passo a refazer, o aviso de troca de grupo aparece de novo", aviso_de_troca(), texto_principal(400))
+clicar("Refazer")
+time.sleep(1)
+confere("C35: o Refazer refez o passo (A, Novo, B, C)", nomes_dos_filhos() == ["Filho A", "Novo", "Filho B", "Filho C"], nomes_dos_filhos())
+confere("C35: depois do Refazer o aviso de troca de grupo some", not aviso_de_troca(), texto_principal(400))
+clicar("Desfazer")
+time.sleep(1)
+confere("de volta a ordem pendente que sera salva (A, B, Novo, C)", nomes_dos_filhos() == ["Filho A", "Filho B", "Novo", "Filho C"], nomes_dos_filhos())
+
+# C36: observa a lista desde o clique em Salvar ordem. Deixa o aviso de troca aberto para olhar o "Descartar ordem".
+mexer_em_outro_grupo()
+js("(() => { const nomes = () => Array.from(document.querySelectorAll('[data-centro-nome]')).map(b => (b.innerText.replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim().match(/CC (Filho [ABC]|Novo)$/) || [])[1]).filter(Boolean); window.__amostras = []; const ler = () => { const bs = Array.from(document.querySelectorAll('button')); const d = bs.find(x => x.innerText.trim() === 'Descartar ordem'); window.__amostras.push({ ordem: nomes().join(','), salvando: bs.some(x => x.innerText.trim() === 'Salvando...'), descartar: d ? (d.disabled ? 'travado' : 'clicavel') : 'ausente' }); }; window.__obs = new MutationObserver(ler); window.__obs.observe(document.querySelector('main'), { subtree: true, childList: true, characterData: true, attributes: true }); })()")
 confere("clica em 'Salvar ordem'", clicar("Salvar ordem"))
 # A primeira gravacao compila a rota da ordem no next dev (passou de 40 s): espera ate 150 s.
-salvou = esperar(lambda: tem("Arraste um item"), 150)
+# "Arraste um item" sozinho nao basta: ele volta antes de o dado novo chegar. Espera tambem o "Salvando..." sumir.
+time.sleep(1)
+salvou = esperar(lambda: tem("Arraste um item") and not js("Array.from(document.querySelectorAll('button')).some(x => x.innerText.trim() === 'Salvando...')"), 150)
+time.sleep(6)
+amostras = js("(() => { if (window.__obs) window.__obs.disconnect(); return window.__amostras || []; })()") or []
+ordens = []
+for a in amostras:
+    if not ordens or ordens[-1] != a["ordem"]:
+        ordens.append(a["ordem"])
+print("   C36, ordens vistas na lista desde o clique:", ordens)
+print("   C36, 'Descartar ordem' durante o 'Salvando...':", sorted(set(a["descartar"] for a in amostras if a["salvando"])))
+print("   C36, aviso de troca ainda na tela depois de salvar:", aviso_de_troca())
+confere("C36: o observador viu a gravacao em andamento (ha amostras com 'Salvando...')", any(a["salvando"] for a in amostras), len(amostras))
+confere("C36: depois de 'Salvar ordem' a lista nunca volta a ordem antiga (A, B, C, Novo)", bool(amostras) and all(a["ordem"] == "Filho A,Filho B,Novo,Filho C" for a in amostras), ordens)
 # Nao testa a ausencia de "ainda nao foi salva": o <p role=status> sr-only guarda o ultimo anuncio no innerText.
 desligado = js("(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.innerText.trim() === 'Salvar ordem'); return !!b && b.disabled; })()")
 confere("depois de salvar a tela volta ao texto de ordem em dia e o 'Salvar ordem' desliga", bool(salvou) and bool(desligado), [salvou, desligado])
@@ -198,12 +262,14 @@ confere("e a arvore nao mudou (CC Filho A segue no CC Grupo)", nomes_dos_filhos(
 
 # --- 5. Conta avulsa no subcentro novo ----------------------------------------------------------------
 passo("5. Conta avulsa exige subcentro e, lancada no CC Novo, aparece no detalhe dele")
+# Longa de proposito: e o titulo da linha no detalhe do subcentro (C37) e e olhada tambem em 390 px.
+DESCRICAO = "CC Conta Nova: conserto do telhado do galpao dos fundos, com troca de calhas e rufos antes da temporada de chuva"
 ir("/emporio/financeiro/pagar")
 confere("abre 'Adicionar conta'", clicar("Adicionar conta"))
 esperar(painel_aberto, 20)
 time.sleep(1)
 confere("escolhe a loja Loja Centro", escolher("Loja", "Loja Centro") is True)
-preencher("Descrição", "CC Conta Nova")
+preencher("Descrição", DESCRICAO)
 preencher("Valor", "55")
 enviar_painel()
 time.sleep(2)
@@ -220,9 +286,22 @@ r = js("window.location.pathname")
 ir("/emporio/centros-de-custo/" + str(id_novo))
 esperar(lambda: tem("R$ 55,00"), 40)
 print("   detalhe do CC Novo:", texto_principal(300))
-# O detalhe nomeia o lancamento pela origem ("Conta avulsa"), nao pela descricao: o valor e a identidade aqui.
 confere("o detalhe do CC Novo lista uma 'Conta avulsa' de R$ 55,00 (a que acabou de ser lancada)", tem("Conta avulsa") and tem("R$ 55,00"), texto_principal(300))
 confere("e e uma linha so", js("document.querySelectorAll('main tbody tr').length") == 1, js("document.querySelectorAll('main tbody tr').length"))
+titulo = (js("(document.querySelector('main tbody tr a') || { innerText: '' }).innerText") or "").strip()
+pequena = (js("(() => { const a = document.querySelector('main tbody tr a'); const s = a && a.parentElement.querySelector('span.block'); return s ? s.innerText : ''; })()") or "").strip()
+print("   C37, titulo da linha:", titulo, "| linha pequena:", pequena)
+confere("C37: o titulo da linha da conta avulsa e a descricao digitada", titulo == DESCRICAO, titulo)
+confere("C37: a categoria desce para a linha pequena ('Conta avulsa, Despesa...')", pequena.startswith("Conta avulsa, Despesa"), pequena)
+cdp("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)
+time.sleep(2)
+larguras = js("[document.documentElement.scrollWidth, window.innerWidth]")
+caixa = js("(() => { const t = document.querySelector('main table'); if (!t) return null; let p = t.parentElement; return [t.scrollWidth, p.clientWidth, getComputedStyle(p).overflowX]; })()")
+print("   C37, em 390 px: pagina", larguras, "| tabela, caixa e overflow", caixa)
+confere("C37: em 390 px a descricao longa nao faz a pagina rolar de lado", bool(larguras) and larguras[0] <= larguras[1], larguras)
+capture_screenshot("D:/ClaudeTemp/claude/s/495041603646/scratchpad/t16-c37-390.png")
+cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
+time.sleep(1)
 
 # --- 6. Reclassificar -------------------------------------------------------------------------------------
 passo("6. Reclassificar uma despesa de 'A classificar' para uma folha")
