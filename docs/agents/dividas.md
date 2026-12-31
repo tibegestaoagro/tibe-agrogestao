@@ -116,21 +116,18 @@ redescobertos como defeito.
 | 2.36 | "Pedir liberação" sem fila própria: o Caixa e o Vendedor que esbarram em `FIADO_BLOQUEADO` ou `LIMITE_EXCEDIDO` avisam o Gestor fora do sistema, e o Gestor libera na ficha do cliente, logado como ele | entrega 2 do financeiro, Q224 | se a Agromax pedir, a liberação vira um pedido com aviso ao Gestor (tela e WhatsApp do Tibé) |
 | 2.40 | **fechada em 10/11/2026**: o pedido de pagamento acima do teto avisa também por email todo Dono e Gerente geral ativo, além do WhatsApp (`sendEmail` com `EmailLog`) | Q276, `test:m106` | push segue sem decisão |
 | 2.42 | a parcela do acordo herda a loja da origem mais antiga: acordo com origens de lojas diferentes põe todo o recebimento na loja da primeira | entrega 3 do financeiro, Q230, Q233 | parcela por loja de origem, ou rateio do recebimento |
-| 2.44 | decisão a confirmar: pedido de pagamento pela gaveta leva o caixa de quem pediu (resolvido no pedido), e o saldo só se confere na aprovação; se o turno já fechou até lá, a aprovação falha com caixa fechado e o pedido fica pendente com o motivo em `last_failure` | entrega 3 do financeiro, Q227 | **decidido pelo usuário em 31/12/2026:** o pedido de gaveta vence quando o caixa de quem pediu fecha (cancelado com aviso); falta implementar |
 | 2.47 | por loja, a projeção e a posição por lugar deixam a conta bancária de fora (a conta é da rede), e a nota na tela avisa; só em Todas as lojas a conta entra | entrega 4 do financeiro, Q242 | **decidido pelo usuário em 31/12/2026:** desenhar junto com o pedido da reunião de 29/12 (a conta só na loja da empresa dela), para as duas telas seguirem a mesma regra |
 | 2.49 | a ocorrência automática só nasce no acesso ao Empório (gatilho de leitura, sem job): quem não abre o Empório no mês não tem a conta do mês até abrir, e o Resultado daquele mês não a mostra antes disso | entrega 4 do financeiro, Q236 | rotina diária que gera as ocorrências do mês de todos os tenants, no `worker` |
 | 2.55 | o frete não entra ao editar venda em acordo ou com devolução: Editar recusa essas vendas, e o caminho é cancelar e relançar à mão | ajuste de 09/11/2026, Q249 | deixar Editar tratar a venda com devolução ou acordo, refazendo o frete junto |
 | 2.58 | o extrato da Stone não é importado: a conferência do que caiu contra o arquivo da adquirente continua manual. **A ponte saiu em 17/11/2026** (frente B, Q349 a Q353): a parcela fica A conferir, Atrasada ou Conferida, com o valor que caiu e o ajuste; o importador preencheria esse mesmo estado sozinho | entrega 1 das taxas de cartão, 09/11/2026 | importador do extrato da Stone, com casamento por valor, data e NSU (entrega 4) |
 | 2.60 | o calendário de dia útil só conhece feriado nacional (fixos, Carnaval, Sexta-feira Santa e Corpus Christi): feriado estadual e municipal não adiam a data da parcela do cartão | entregas 2 e 3 do cartão, Q259, 09/11/2026 | tabela de feriados por loja (estado e município), lida por `ehDiaUtil` |
 | 2.62 | uma despesa de taxa por venda decide a devolução no cancelamento: com a venda em duas adquirentes (uma devolve a taxa, a outra não), a regra de devolução da taxa vale pela despesa única, não por pagamento | entregas 2 e 3 do cartão, Q264, 09/11/2026 | uma despesa de taxa por pagamento (ou por adquirente), para cada devolução seguir a regra da sua adquirente |
-| 2.63 | **limpeza feita em 09/11/2026**: um tipo só para a regra de dia útil e para a configuração da adquirente, o % efetivo ao mês numa função (`pctEfetivoMes`) usada pela action e pela tela, o cursor `before` dos pedidos decididos com desempate por `id`, a lista de antecipações com cursor e os totais só da loja filtrada, e a checagem de taxa vigente dentro da transação do arquivamento. **Fechado em 31/12/2026** (plano A das decisões, Q671 e Q673): o líquido, a taxa e a antecipação voltam só para a gerência, no servidor e nas telas. | entregas 2 e 3 do cartão, revisão de 09/11/2026 | o item do vendedor é decisão do usuário |
 | 2.64 | **fechada em 10/11/2026** (branch `codex/dividas-264-265`): o CSV do a pagar traz o vencimento de cada conta, os totais das antecipações ficam nas lojas visíveis, o dia de Brasília está num helper só (`src/lib/dia-calendario.ts`) e a recusa do cursor aponta o campo que falta | relatórios e limpeza, revisão de 09/11/2026 | nada |
 | 2.76 | comissão por vendedor (frente F): fora até a Agromax definir a regra | Q341, Q344 | regra de comissão por vendedor, por produto ou por margem, no Resultado e no relatório de vendas |
 | 2.72 | a projeção do financeiro (`src/lib/actions/emporio-projecao.ts`) deu 500 com um modelo de despesa fixa sem rateio entre lojas; visto só depois de apagar lojas direto no banco local com as chaves desligadas, e provavelmente inalcançável pelas telas | manual do Empório, 17/11/2026 | confirmar se alguma tela deixa o modelo sem rateio; se deixar, a projeção pula o modelo em vez de quebrar |
 | 2.71 | a compra não propõe atualizar o preço de venda quando o custo novo muda o preço sugerido: quem lança a compra ajusta o preço à mão na formação de preço (o aviso de 10%, Q295, saiu em 11/11/2026 com a Q299) | dois custos, 10/11/2026 | na tela da compra, por item, "o sugerido passou de R$ X para R$ Y: atualizar?" |
 | 2.69 | a tarifa do banco por boleto não é registrada no Tibé: quem quiser lança como despesa comum da loja (Q283) | boleto, 10/11/2026 | tarifa fixa por boleto na conta bancária, lançada como despesa na baixa, se a Agromax pedir |
 | 2.67 | **fechada em 10/11/2026** (a `m107` ganhou a conta paga, o Gestor abaixo e o Dono acima do teto, o 403 do Vendedor e do Caixa; data de pagamento futura recusada na action; a avulsa sem descrição vira "Conta avulsa de <fornecedor ou Outros>" no pedido; o estado `caixa` do formulário não estava morto, é o caixa escolhido): miúdos da conta a pagar avulsa (revisão de 10/11/2026): a `m107` compara o Resultado só com a conta pendente (falta com a paga) e não prova o Gestor pagando abaixo do teto, o Dono acima do teto nem o 403 por papel sem permissão; `paid_at` no futuro só é barrado pela validação interna; estado `caixa` morto em `conta-avulsa-form.tsx`; o nome da conta avulsa sem descrição no aviso de pedido cai na regra genérica | conta avulsa, 10/11/2026 | completar a `m107` e limpar o formulário quando o arquivo for mexido |
-| 2.66 | miúdos de desfazer acordo e recalcular o mês: uma conta do mês cancelada à mão fica fora da soma do recálculo (o mês volta a somar o valor inteiro do modelo nas contas novas); o acordo desfeito aparece na ficha só com a data e o motivo, sem as parcelas e as origens que tinha | revisão de 10/11/2026, Q275, Q277 | **decidido pelo usuário em 31/12/2026:** o recálculo respeita a conta cancelada à mão (não recria aquela parte do mês), e o acordo desfeito mostra as parcelas e as origens, marcadas como desfeitas; falta implementar |
 
 ### 2.78 a 2.103: Documento Mestre do Empório, o que espera a Agromax
 
@@ -348,10 +345,6 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
   (`empresaDoTitulo` devolve nulo e a lista de efeitos fica vazia). Em
   produção não existe nenhum (conferido em 03/12); vale um `assert`.
   `efeitosEconomicosDosTitulos` e o adiar também pulam em silêncio.
-- **Importar OFX grava o saldo do arquivo em mês fechado** (o brief manda
-  passar), e o saldo informado à mão é recusado. **Decidido pelo usuário em
-  31/12/2026:** os lançamentos entram, o saldo do mês fechado não é gravado e a
-  tela avisa. Falta implementar.
 - Corridas de milissegundos: o retrato é montado fora da transação
   serializável, e algumas guardas rodam em transação comum (carimbar,
   depositar cheque, corrigir data).
@@ -371,11 +364,114 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
 
+### 5.86 Empório, decisões de 31/12, plano C (Q686 a Q690): o que ficou para depois
+
+Triados em 31/12/2026. Desenho `specs/2026-12-31-emporio-decisoes-31-12-design.md`, plano
+`plans/2026-12-31-emporio-decisoes-plano-c.md`.
+
+- **XML original e nota já guardada:** a troca só vale sobre a cópia sem assinatura. A nota digitada (de produto ou de
+  serviço) e a nota guardada como "Assinatura não oficial" continuam bloqueando o XML original da mesma chave. Empresa
+  arquivada é recusada antes da troca.
+- **Chave de 50:** "Lançar a nota impressa" e o Bipar da compra continuam recusando a nota de serviço. Só o Bipar das
+  Notas recebidas abre o formulário.
+- **QR Code da NFS-e:** a leitura do endereço não foi conferida com uma amostra real. Pedir à cliente. A chave de 50 no
+  campo só de leitura pode aparecer cortada no celular (olho humano).
+- **Formulário da nota de serviço:** fechar e abrir de novo com a mesma chave perde o digitado (`bipar-nota-form.tsx`).
+- **Servidor da NFS-e:** o valor do serviço não tem teto em `montarNfseDigitada` (acima do que a coluna comporta vira
+  500; a nota de produto também não tem). A rota `received-invoices/manual-service` não limita o corpo (a da nota
+  digitada corta em 200 KB). `digitarNfseAction` é quase cópia de `emporio-notas-digitada.ts`.
+- **Histórico da NFS-e digitada:** o rótulo diz "a partir da nota impressa".
+- **Maquininha:** serve a uma empresa só (a mesma operadora em duas pede dois cadastros). A conta das maquininhas que
+  já existem se preenche pela tela. O caminho antigo de venda por API (taxa sem forma) não confere se a conta é da
+  empresa da loja.
+- **Portas sem conferência de empresa** (`emporio-cartoes.ts`, `emporio-caixa.ts`):
+  - reativar uma maquininha (`reativarAdquirenteAction` ou `PATCH` com `archived: false`) não confere a empresa das
+    formas, e a arquivada fica fora da conferência da mudança de empresa da conta;
+  - a troca de conta da maquininha olha só as formas ligadas; a mudança de empresa da conta olha todas as não
+    arquivadas, ligadas ou não;
+  - `editarContaAction` usa transação sem isolamento serializável.
+- **Testes da maquininha** (`m294`): sem caso de forma sem conta na reativação, sem caso que prenda "só os pares da
+  conta editada", sem caso de forma desligada na mudança de empresa e sem conferir o nome de conta nulo para quem não
+  vê conta.
+- **Recusas que não ensinam tudo:** "crie uma forma nova" exige outro nome, e a forma com lojas escolhidas precisa
+  trocar as lojas no mesmo salvar. O Manual não diz nenhuma das duas.
+- **Miúdos da maquininha:** o Histórico do cadastro não diz a conta; a conta arquivada é recusada mesmo reenviando a
+  que já está (só pela API, a tela manda o campo quando muda); `cartoes-secao.tsx` desenha um parágrafo vazio quando
+  não há nome para mostrar; `adquirente-form.tsx` marca "(arquivada)" se a leitura das contas falhar.
+- **Cenários:** `_cenario-emporio-conciliacao.ts`, `_cenario-emporio-contas-pix.ts` e `_cenario-manual-gifs.ts` apagam
+  conta bancária sem desvincular a maquininha, e falham quando ela apontar para a conta. `_limpar-conta-do-seed.ts`
+  apagaria a maquininha junto com a conta.
+- **Acordo desfeito:** os itens de `undone_origins` não são validados um a um na leitura. O Histórico do acordo monta
+  "Conta de DD/MM" com o dia em UTC (`emporio-acordos.ts`): venda depois das 21h sai com o dia seguinte.
+- **Mês fechado na nota** (lido no código, não visto na tela): a compra a prazo cria entrada de estoque com data em mês
+  fechado, e o relatório de estoque ao vivo mudaria (inferência). A recusa econômica sai com o campo `due_date`, que
+  `recusaDoCampo` (`emporio-notas.ts`) não traduz: numa nota só de despesa o erro pode cair em campo que a tela não tem.
+
+Para o usuário decidir:
+
+- A troca pelo XML não compara as parcelas, nem descrição, EAN, NCM, preço unitário, transportadora e informações
+  complementares. Segue a lista da Q688.
+- XML com assinatura não oficial, quando aceito, também troca a cópia sem assinatura.
+- O botão das Notas recebidas é "Bipar", e as frases do sistema e do Manual dizem "Bipar nota".
+
+### 5.85 Empório, decisões de 31/12, plano B (Q678 a Q685 e Q693): o que ficou para depois
+
+Triados em 31/12/2026. Desenho `specs/2026-12-31-emporio-decisoes-31-12-design.md`, plano
+`plans/2026-12-31-emporio-decisoes-plano-b.md`.
+
+- **Teto pela API** (`emporio-despesas.ts`): pagar sem `valores`, com várias origens somando o encargo acima do teto,
+  recebe `TOTAL_MISMATCH` onde antes pagava direto. A tela não chega lá. A `m172` não exercita o teto no pagar em lote
+  (`kind` pagar) com encargo, nem desconto junto com multa.
+- **Pedido com juros** (`pedido-pagamento.ts`):
+  - com várias origens, a diferença do dia entra na primeira, inclusive o encargo de conta sem `valores` (só pela API);
+  - a lista de pendentes faz de 3 a 6 leituras por conta marcada;
+  - na `m172`, faltam o saldo insuficiente na primeira origem com o total do dia e a fronteira em que ela zera; o caso
+    12j só discrimina pelo `total_today` nulo;
+  - o valor de hoje na tela de Aprovações só é preso por roteiro de navegador.
+- **Pedido de gaveta vencido** (`emporio-turno.ts`): pedido só com cheque vence com zero real no email e no Histórico,
+  e no misto o valor é só o dinheiro. Os emails saem em série dentro da resposta do fechamento. Sem teste: a corrida
+  entre aprovar e fechar, e a falha do email sem quebrar o fechamento. A `m293` aceita qualquer quantidade de emails de
+  um para cima e só detecta dublê fora do caminho depois dos envios. O comentário de `status` em `schema.prisma` não
+  cita `vencido`.
+- **Recalcular o mês:** se a base do rateio mudou depois do arquivamento, a conta arquivada mais as ativas não somam o
+  valor do modelo (seção 7 da spec).
+- **Loja arquivada:** a planilha (`csv-estatisticas.ts`) e a folha impressa (`relatorio-estatisticas-a4.tsx`) do
+  resultado por loja não marcam "(arquivada)". A arquivada que não está no retrato de um mês fechado fica fora do
+  quadro daquele mês, e ele pode continuar diferente da DRE.
+- **Margem:** devolução parcial de item de valor não divisível deixa 1 centavo entre a soma por produto e o quadro (já
+  existia). A janela de Brasília está repetida em `emporio-itens.ts`. As frases de `estatisticas-itens.tsx` e do Manual
+  dizem que o crédito antigo é repartido pelo valor dos itens, mas com desconto o rateio pesa pelo preço sugerido.
+- **Devedor sem cadastro:**
+  - os textos "clientes atrasados" e "clientes com fiado vencido" contam quem não é cliente;
+  - na planilha e na folha da idade da dívida, o devedor e um cliente de mesmo nome saem como duas linhas iguais;
+  - o "A receber" das Estatísticas inclui do avulso só a parte vencida;
+  - o total de vencidos do resumo soma reais com centavos divididos por cem (arredondado no fim; a regra pede centavos);
+  - o papel Financeiro não vê o item na tela do Meu Dia, que o redireciona (regra anterior).
+- **Roteiros:** o cenário do turno não arquiva as empresas de cenário e deixa a conta "Turno Banco" no seed; o teto de
+  teste fica ligado se o processo morrer por fora. Os usuários `rel-gerente`, `rel-financeiro` e `rel-vendedor` ficam
+  ativos na conta do seed.
+- **Email no servidor local:** se o `.env.local` não define o provedor, o `next dev` completa com o `.env` e envia email
+  de verdade. Falta uma chave de bloqueio no produto, ou o bloqueio no `.env.local` de cada máquina.
+- **Olho humano:** o visual no celular do aviso de fechamento, do selo "Vencido", do valor de hoje nas Aprovações, do
+  aviso do extrato e da loja arquivada.
+
+Para o usuário decidir:
+
+- No pagamento com cheque, juros e multa incidem só sobre o principal pago em dinheiro.
+- O pedido não guarda a data de pagamento: com data no passado e acima do teto, a aprovação paga e grava no dia dela.
+  O pedido que quita leva os juros desse dia (Q693), então não sobra resto na conta.
+- Em Aprovações, na lista de decididos, o pedido aprovado em outro dia mostra o total do pedido, e saiu o valor do dia.
+- Cancelar pelo A pagar o título de um Vendeu, Pagou não tira a despesa do resultado: o quadro e a margem descontam e a
+  DRE não (anterior ao plano; o caminho pela rota foi lido, não executado).
+- A nota do quadro cita só as despesas; a receita avulsa também entra na DRE e não no quadro.
+- A lista de margem negativa não desconta a devolução e subtrai a comissão inteira: venda toda devolvida pode aparecer
+  como negativa.
+
 ### 5.84 Empório, decisões de 31/12, plano A (Q669 a Q677): o que ficou para depois
 
 Triados em 31/12/2026. Desenho `specs/2026-12-31-emporio-decisoes-31-12-design.md`, plano
-`plans/2026-12-31-emporio-decisoes-plano-a.md`. Os itens da seção 7 da spec que dependem dos planos B e C entram aqui
-quando cada plano fechar.
+`plans/2026-12-31-emporio-decisoes-plano-a.md`. Os itens da seção 7 da spec ligados aos planos B e C estão nas entradas
+5.85 e 5.86.
 
 - **Recebimento todo em desconto** não gera movimento de caixa e não aparece na ficha do cliente (seção 7 da spec).
 - **Cursor depois do clique:** só a busca de Orçamentos devolve o foco à caixa. Clientes, Fornecedores, Franqueados e
@@ -562,9 +658,6 @@ Continua aberto:
   informações da nota. Para fechar: decidir com a Agromax se ela quer a guia do imposto como outra conta.
 - **A gerência só paga pelo A pagar.** Compra, nota lançada à vista, custo de máquina e lote continuam só com gaveta e
   conta, por decisão do usuário (24/12). Para fechar: pedido da Agromax.
-- **NFS-e só entra pelo XML.** O Bipar reconhece a chave de 50 e recusa com `CHAVE_DE_NFSE`; a Nota digitada também.
-  **Decidido pelo usuário em 31/12/2026:** bipar a NFS-e abre um formulário com a chave preenchida, e a pessoa digita
-  fornecedor e valores. Pede desenho: a NFS-e digitada não existe.
 - **Imagens do Manual:** as que mostravam o menu antigo foram refeitas em 24/12 (novo produto, nova compra, apresentações).
   Sobra: no banco do desktop a lista de fornecedores e a de produtos trazem nomes de teste, e a figura
   `fornecedores-lista` perde a marca 4. Para fechar: um cenário de demonstração limpo antes de refazer.
@@ -695,12 +788,6 @@ branch `emporio-notas-onda-b1` (rebaseada sobre a `main` `5988242a`),
 `58bea08e..` o commit do handoff. Juiz Sonnet 8/10 (a regra da Sefaz olhava o
 titular inteiro; corrigida), onda única de correção revisada limpa.
 
-- **Troca pela original:** nota aceita como não oficial, mesmo descartada,
-  bloqueia o XML original da mesma chave (`NFE_REPETIDA`, situação
-  Descartada). Não há caminho de trocar a cópia do FSist pela original; o
-  conteúdo é o mesmo, só muda a assinatura. **Decidido pelo usuário em
-  31/12/2026:** criar a troca. Importar o XML original troca o arquivo, tira o
-  selo "Não conferida" e registra no Histórico, sem mexer no lançamento. Pede desenho.
 - **Ordem das recusas:** a cópia do FSist repetida, sem o aceite, devolve a
   recusa da cadeia antes da de nota repetida; com o aceite, vale a repetida.
 - **Regra da Sefaz:** reconhece pelo CN do titular ("SECRETARIA" e
@@ -748,9 +835,6 @@ corrigida para 33).
   teste; `amount` com mais de 2 casas é arredondado em silêncio (igual ao
   franqueado); o saldo da lista é lido fora de transação (só exibição).
   Cancelar pagamento de franqueado continua não existindo (§11.4).
-- **Resultado:** a margem por produto e a lista de venda com margem negativa
-  não descontam a comissão, então não fecham com a margem do mês. **Decidido pelo
-  usuário em 31/12/2026:** descontar a comissão nas duas; falta implementar.
 - **Roteiros:** os confere novos de F8, teclas 0 a 9 e vendedor herdado do
   orçamento não foram provados plantando defeito; a conta de dev tem mais de 9
   vendedores; outros `_cenario-emporio-*` que criem loja sem `company_id` podem
@@ -1107,13 +1191,6 @@ foram corrigidos na mesma entrega). Plano
 `2026-12-03-emporio-mestre-entrega-7a-dre-e-configuracoes.md` (C121 a C127,
 Q433 a Q435).
 
-- **Quadro e DRE divergem por desenho em dois pontos além da Q435:** o quadro
-  não conta a diferença de malote e sangria (`confirmarEntregaAction` grava a
-  "Diferença de caixa" sem `CashCount`, e `apurarLoja` não lê `CashHandover`),
-  e não lista lojas arquivadas; a DRE conta as duas. Lacuna anterior à 7a.
-  **Decidido pelo usuário em 31/12/2026:** o quadro passa a contar a diferença
-  de malote e sangria e a listar as lojas arquivadas com movimento no período.
-  Falta implementar.
 - **Nós de sistema sem classificação:** `frete`, `taxas_cartao`,
   `antecipacao` e `tarifas_bancarias` não têm comportamento nem natureza
   semeados. Em produção caem na linha 14, com a lacuna, até a Agromax
@@ -1184,14 +1261,6 @@ muda.
   informar multa nem juros. O desconto paga os encargos, o principal baixado é
   97,09 e a conta fica com 2,91 aberto. Contorno: informar multa e juros 0 com
   motivo. Decidir com a Agromax se desconto total dispensa o encargo.
-- **Teto de aprovação do pagar compara só o principal** (Q412): quem paga
-  direto, abaixo do teto, paga principal mais encargos, e o dinheiro pode
-  passar do teto sem pedido. **Decidido pelo usuário em 31/12/2026:** o teto
-  compara o total que sai (principal mais encargos, menos desconto). Falta implementar.
-- **Pedido aprovado dias depois paga mais que o total visto** (encargos na
-  data da execução, C99): o Histórico e a resposta mostram o dinheiro real e a
-  tela de Aprovações avisa. A alternativa (recusar com `PEDIDO_DESATUALIZADO`)
-  fica para a Agromax decidir.
 - Na distribuição sem `entry_id`, sobra de poucos centavos que não cobre os
   encargos do título seguinte vira recusa ("não cobre os encargos") em vez de
   ser ignorada.
@@ -1255,11 +1324,6 @@ código de nó de sistema ocupado por centro comum). Plano
 `2026-12-02-emporio-mestre-entrega-4c1b-titulos-e-centros.md` (C62 a C77,
 Q421 a Q424).
 
-- **A maquininha (Stone, Cielo, Mercado Pago) não tem empresa nem conta de
-  recebimento** (C77). A pergunta à Agromax "cada uma recebe em qual
-  empresa?" não tem onde ser respondida no sistema. **Decidido pelo usuário em
-  31/12/2026:** construir já o cadastro de empresa e conta de recebimento na
-  maquininha. Pede desenho e migração.
 - Títulos de lojas diferentes não se recebem juntos (o recebimento tem uma loja
   por pedido); a tela desliga o botão. A mistura de lojas, a ordenação por
   clique e a busca de título não foram vistas no navegador (o cenário tem uma
@@ -1398,10 +1462,6 @@ Triados em 01/12/2026 (juiz Sonnet 8/10). Plano
 `2026-12-01-emporio-mestre-entrega-2b2-titulos-lancamento-previsao.md` (C15 a
 C21).
 
-- Devedor "outro" (sem cliente) fica fora do Meu Dia, da idade da dívida e da
-  contagem de vencidos do resumo; só aparece em A receber e no fluxo
-  projetado. **Decidido pelo usuário em 31/12/2026:** entra na cobrança (vencidos,
-  idade da dívida e Meu Dia), com o nome digitado. Falta implementar.
 - Conta a receber avulsa com cliente pode entrar num acordo de fiado: a
   parcela do acordo nasce no centro de sistema e perde subcentro, documento e
   grupo.
