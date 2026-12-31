@@ -1,5 +1,5 @@
-# Validacao viva do Meu Emporio, Onda 7 dos ajustes do financeiro (Q478, a adquirente com taxa antiga, a ajuda do subcentro, a
-# recusa do cheque no campo e a Q479), pela tela, como Dono:
+# Validacao viva do Meu Emporio, Onda 7 dos ajustes do financeiro (Q478, a adquirente com taxa antiga, a ajuda do subcentro, o
+# CPF do cheque barrado na tela e a Q479), pela tela, como Dono:
 #
 #   1. A pagar: agendar para amanha a conta de R$ 400,00 de uma conta com R$ 1.000,00 e R$ 700,00 ja agendados deixa o
 #      "Com agendados" em -R$ 100,00: o aviso diz "Saldo com agendados ... O saldo com agendados vai ficar negativo." e o botao
@@ -7,10 +7,10 @@
 #   2. Configuracoes, Cartoes: a adquirente "Maquininha" (taxa antiga vigente, nenhuma forma ligada) arquiva (selo
 #      "Arquivada", botao "Reativar"); a "O7 Maq ligada" (com a forma "O7 Debito") segue Ativa e o aviso nomeia a forma
 #   3. Lancamento direto e Nova conta a receber: o campo do subcentro mostra a ajuda da A9
-#   4. A receber por titulo, Receber com cheque de CPF invalido: a recusa aparece DENTRO do campo "Cheque" e o foco vai para
-#      o primeiro campo do cheque
-#   4b. Fiado (A receber, ?modo=cliente, Receber): com o meio principal PIX e uma linha extra em cheque com CPF invalido, a
-#       recusa aparece em "Outros meios" (nao some); a contraprova: com o meio principal Cheque, ela aparece em "Cheque"
+#   4. A receber por titulo, Receber com cheque de CPF invalido (Q677): a tela barra o envio, a frase aparece uma vez so
+#      embaixo do CPF, com o foco nele, nada embaixo de "Cheque" e nenhum POST
+#   4b. Fiado (A receber, ?modo=cliente, Receber): o mesmo com o cheque na Linha 2 (principal PIX), nada embaixo de "Outros
+#       meios"; 4c, o mesmo com o meio principal Cheque
 #   5. Editar a venda de R$ 300,00 feita no credito em 3x: "Venda original: credito em 3x." acima do pagamento; escolher a forma
 #      que perdeu o parcelado e salvar mostra a recusa da Q479 embaixo do pagamento
 #
@@ -25,6 +25,7 @@ RECEBER = "/emporio/financeiro/receber"
 HOJE = "/emporio/financeiro"
 CONFIG = "/emporio/configuracoes"
 CPF_RUIM = "52998224726"
+FRASE_CPF = "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para o emitente do cheque."
 AJUDA_A9 = "Diz em que linha do resultado (DRE) este valor cai. Os subcentros ficam em Centros de custo."
 TEXTO_Q479 = "Esta venda foi feita no crédito em 3x. Escolha uma forma que parcele em 3x, ou ligue o parcelado da forma em Configurações."
 
@@ -131,10 +132,6 @@ def ajuda_do_campo(rotulo):
     return (js("(() => { const raiz = document.querySelector('[role=dialog]') || document; const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + repr(rotulo) + "); const el = l && document.getElementById(l.htmlFor); if (!el) return ''; return (el.getAttribute('aria-describedby') || '').split(' ').map(i => (document.getElementById(i) || {}).innerText || '').join(' ').trim(); })()") or "").replace(NBSP, " ")
 
 
-def foco_no_campo(rotulo):
-    return bool(js("(() => { const raiz = document.querySelector('[role=dialog]') || document; const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === " + repr(rotulo) + "); return !!l && !!l.htmlFor && document.activeElement && document.activeElement.id === l.htmlFor; })()"))
-
-
 def hoje_em_brasilia():
     return js("new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date())")
 
@@ -226,6 +223,46 @@ cdp("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windo
 cdp("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape", windowsVirtualKeyCode=27)
 esperar(lambda: not painel_aberto(), 10)
 
+# --- o CPF do emitente barrado na tela (Q677) ----------------------------------------------------------------------------
+CAMPO_DO_CPF = "Array.from(document.querySelectorAll('[role=dialog] input')).find(x => x.id.endsWith('-holder_document'))"
+
+
+def quantas_frases():
+    return js("document.body.innerText.split(" + repr(FRASE_CPF) + ").length - 1")
+
+
+def espiar_envios():
+    """Anota todo POST no momento da chamada: e o que prova que o envio barrado na tela nao saiu."""
+    js("(() => { window.__envios = []; const f = window.fetch; window.fetch = (...a) => { if (a[1] && a[1].method === 'POST') window.__envios.push(String(a[0])); return f(...a); }; })()")
+
+
+def envios():
+    return [u for u in (js("window.__envios || []") or []) if "loja-do-topo" not in u]
+
+
+def enviar_e_conferir_o_cpf(onde):
+    """Envia e confere: a frase uma vez, embaixo do CPF, com o foco nele, o painel aberto e nenhum POST."""
+    confere(onde + ": antes de enviar, sem a frase e com o foco fora do CPF", quantas_frases() == 0 and not js("document.activeElement === " + CAMPO_DO_CPF), quantas_frases())
+    espiar_envios()
+    enviar_painel()
+    embaixo = lambda: js("(() => { const el = " + CAMPO_DO_CPF + "; return el ? el.parentElement.innerText : 'SEM CAMPO'; })()") or ""
+    confere_quando(onde + ": a frase aparece embaixo do campo do CPF", lambda: FRASE_CPF in embaixo(), 10, embaixo)
+    time.sleep(3)
+    confere(onde + ": a frase aparece uma vez so na tela", quantas_frases() == 1, quantas_frases())
+    confere(onde + ": o foco esta no campo do CPF", bool(js("document.activeElement === " + CAMPO_DO_CPF)), js("document.activeElement ? document.activeElement.tagName + ' ' + document.activeElement.id : null"))
+    confere(onde + ": o painel segue aberto", painel_aberto())
+    confere(onde + ": nada saiu para o servidor", envios() == [], envios())
+
+
+def existe_o_rotulo(rotulo):
+    """Sem isto, 'nada embaixo do campo' passaria tambem com o campo ausente."""
+    return bool(js("Array.from(document.querySelectorAll('[role=dialog] label')).some(x => x.innerText.replace('*','').trim() === " + repr(rotulo) + ")"))
+
+
+def nada_embaixo(onde, rotulo):
+    confere(onde + ": nada embaixo de '" + rotulo + "'", existe_o_rotulo(rotulo) and erro_do_campo(rotulo) == "", [existe_o_rotulo(rotulo), erro_do_campo(rotulo)])
+
+
 # --- 4. Cheque por titulo -----------------------------------------------------------------------------------------------
 passo("4. A receber por titulo: cheque com o CPF do emitente invalido")
 ir(RECEBER)
@@ -236,14 +273,9 @@ confere("escolhe Cheque", escolher("Como pagaram", "Cheque (fica na carteira at�
 preencher("Número do cheque", "7001")
 confere("preenche o CPF invalido (a mascara entra sozinha)", preencher("CPF ou CNPJ do emitente", CPF_RUIM) not in ("SEM ROTULO", "SEM CAMPO"))
 js("(() => { const d = document.querySelector('[role=dialog]'); const el = document.activeElement; if (el && el.blur) el.blur(); })()")
-enviar_painel()
-esperar(lambda: erro_do_campo("Cheque") != "", 60)
-msg = erro_do_campo("Cheque")
-print("   erro no campo Cheque:", msg)
-confere("a recusa do CPF aparece dentro do campo 'Cheque'", msg != "" and msg != "invalido sem texto", msg)
-confere("o painel segue aberto", painel_aberto())
+enviar_e_conferir_o_cpf("por titulo")
+nada_embaixo("por titulo", "Cheque")
 confere("o campo 'Valor a receber por título' NAO ficou com a recusa", erro_do_campo("Valor a receber por título") == "", erro_do_campo("Valor a receber por título"))
-confere("o foco vai para o primeiro campo do cheque (o Numero do cheque)", bool(esperar(lambda: foco_no_campo("Cheque"), 10)), js("document.activeElement ? document.activeElement.id : null"))
 primeiro = js("(() => { const raiz = document.querySelector('[role=dialog]'); const l = Array.from(raiz.querySelectorAll('label')).find(x => x.innerText.replace('*','').trim() === 'Cheque'); const el = l && document.getElementById(l.htmlFor); return el ? (el.closest('label') ? '' : (Array.from(raiz.querySelectorAll('label')).filter(x => x.htmlFor === el.id).map(x => x.innerText.trim()))) : null; })()")
 confere("o id do bloco e o do campo 'Número do cheque'", primeiro is not None and "Número do cheque" in primeiro, primeiro)
 cdp("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
@@ -266,16 +298,10 @@ confere("a Linha 2 vira Cheque", escolher_pelo_aria("Meio da linha 2", "Cheque")
 preencher_pelo_aria("Valor da linha 2", "40,00")
 confere("preenche o CPF invalido no cheque da Linha 2", preencher_pelo_final_do_id("-holder_document", CPF_RUIM) not in ("SEM CAMPO",))
 confere("com o principal em PIX, o bloco 'Cheque' do principal NAO esta na tela", not js("Array.from(document.querySelectorAll('[role=dialog] label')).some(x => x.innerText.replace('*','').trim() === 'Cheque')"))
-enviar_painel()
-esperar(lambda: erro_do_campo("Outros meios") != "" or len(alertas_do_painel()) > 0, 60)
-em_linhas = erro_do_campo("Outros meios")
-rodape = alertas_do_painel()
-print("   erro em Outros meios:", em_linhas, "| alertas:", rodape)
-confere("a recusa do cheque da linha extra aparece embaixo de 'Outros meios' (nao some)", em_linhas != "" and em_linhas != "invalido sem texto", [em_linhas, rodape])
-confere("o painel segue aberto", painel_aberto())
-msg_linhas = em_linhas
+enviar_e_conferir_o_cpf("linha 2")
+nada_embaixo("linha 2", "Outros meios")
 
-passo("4c. Contraprova: o meio principal em Cheque, mesmo CPF invalido, mostra a recusa em 'Cheque'")
+passo("4c. Contraprova: o meio principal em Cheque, mesmo CPF invalido, barra igual e nao marca 'Cheque'")
 js("(() => { const d = document.querySelector('[role=dialog]'); const b = Array.from(d.querySelectorAll('button')).find(x => x.innerText.trim() === 'Remover'); if (b) b.click(); })()")
 time.sleep(1)
 confere("remove a Linha 2", "Linha 2" not in painel(), painel()[-300:])
@@ -283,12 +309,8 @@ confere("troca o meio principal para Cheque", escolher("Como o cliente pagou", "
 confere("agora o bloco 'Cheque' existe", bool(esperar(lambda: js("Array.from(document.querySelectorAll('[role=dialog] label')).some(x => x.innerText.replace('*','').trim() === 'Cheque')"), 10)))
 preencher("Número do cheque", "7002")
 preencher("CPF ou CNPJ do emitente", CPF_RUIM)
-enviar_painel()
-esperar(lambda: erro_do_campo("Cheque") != "", 60)
-msg_cheque = erro_do_campo("Cheque")
-print("   erro em Cheque:", msg_cheque, "| alertas:", alertas_do_painel())
-confere("a recusa aparece dentro de 'Cheque'", msg_cheque != "" and msg_cheque != "invalido sem texto", msg_cheque)
-confere("o foco vai para o primeiro campo do cheque", bool(esperar(lambda: foco_no_campo("Cheque"), 10)), js("document.activeElement ? document.activeElement.id : null"))
+enviar_e_conferir_o_cpf("principal")
+nada_embaixo("principal", "Cheque")
 confere("e 'Outros meios' ficou sem recusa", erro_do_campo("Outros meios") == "", erro_do_campo("Outros meios"))
 cdp("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
 cdp("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape", windowsVirtualKeyCode=27)
