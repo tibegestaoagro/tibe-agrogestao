@@ -196,6 +196,7 @@ export const ACOES_DO_HISTORICO = {
   "nota.importar_sem_assinatura": "Importou uma nota recebida aceitando o XML sem a assinatura do fornecedor",
   "nota.digitar": "Digitou uma nota recebida a partir da nota impressa",
   "nota.anotar": "Mudou a anotação de uma nota recebida",
+  "nota.trocar_xml": "Trocou a cópia da nota pelo XML original",
   "franqueado.cadastrar": "Cadastrou um franqueado",
   "franqueado.editar": "Editou um franqueado",
   "franqueado.arquivar": "Arquivou um franqueado",

@@ -692,11 +692,78 @@ export async function gravarNotaNaTx(tx: Prisma.TransactionClient, ator: Ator, d
   return nota.id;
 }
 
+/** A nota guardada, no que a troca pelo XML original compara (Q688). Valores como o banco devolve. */
+type GuardadaParaComparar = {
+  emitter_document: string;
+  recipient_document: string;
+  protocol: string | null;
+  number: number;
+  series: number;
+  issued_at: Date;
+  total_products: unknown;
+  total_freight: unknown;
+  total_insurance: unknown;
+  total_discount: unknown;
+  total_other: unknown;
+  total_ipi: unknown;
+  total_icms_st: unknown;
+  total_invoice: unknown;
+  items: { item_number: number; supplier_code: string; unit: string; cfop: string; quantity: unknown; amount: unknown }[];
+};
+
+/** O CNPJ pode ter letras: tira só a pontuação. */
+const soDocumento = (d: string) => d.replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+
+/** Os campos em que o XML original difere da cópia guardada; vazio é igual (Q688). */
+export function diferencasDaOriginal(guardada: GuardadaParaComparar, lida: NfeLida): string[] {
+  const dif: string[] = [];
+  const comparar = (campo: string, a: unknown, b: unknown) => {
+    if (a !== b) dif.push(campo);
+  };
+  comparar("emitter_document", soDocumento(guardada.emitter_document), soDocumento(lida.emitente.documento));
+  comparar("recipient_document", soDocumento(guardada.recipient_document), soDocumento(lida.destinatario_cnpj));
+  comparar("protocol", guardada.protocol, lida.protocolo);
+  comparar("number", Number(guardada.number), Number(lida.numero));
+  comparar("series", Number(guardada.series), Number(lida.serie));
+  comparar("issued_at", guardada.issued_at.getTime(), lida.emitida_em.getTime());
+
+  const t = lida.totais;
+  const totais: [string, unknown, number][] = [
+    ["products", guardada.total_products, t.produtos],
+    ["freight", guardada.total_freight, t.frete],
+    ["insurance", guardada.total_insurance, t.seguro],
+    ["discount", guardada.total_discount, t.desconto],
+    ["other", guardada.total_other, t.outras],
+    ["ipi", guardada.total_ipi, t.ipi],
+    ["icms_st", guardada.total_icms_st, t.icms_st],
+    ["invoice", guardada.total_invoice, t.nota],
+  ];
+  for (const [nome, antes, cent] of totais) comparar(`totals.${nome}`, centavos(n(antes)), cent);
+
+  if (guardada.items.length !== lida.itens.length) {
+    dif.push("items");
+    return dif;
+  }
+  const antigos = [...guardada.items].sort((a, b) => a.item_number - b.item_number);
+  const novos = [...lida.itens].sort((a, b) => a.numero - b.numero);
+  antigos.forEach((a, i) => {
+    const b = novos[i];
+    const item = `items[${a.item_number}]`;
+    comparar(`${item}.item_number`, a.item_number, b.numero);
+    comparar(`${item}.supplier_code`, a.supplier_code, b.codigo);
+    comparar(`${item}.unit`, a.unit, b.unidade);
+    comparar(`${item}.cfop`, a.cfop, b.cfop);
+    comparar(`${item}.quantity`, n(a.quantity).toFixed(4), Number(b.quantidade).toFixed(4));
+    comparar(`${item}.amount`, centavos(n(a.amount)), b.valor);
+  });
+  return dif;
+}
+
 export async function importarNotaAction(
   db: TenantPrismaClient,
   ator: Ator,
   input: { file_name?: string; content?: string; aceitar_assinatura_nao_oficial?: boolean; aceitar_sem_assinatura?: boolean },
-): Promise<ActionResult<NotaView>> {
+): Promise<ActionResult<NotaView & { replaced_original?: true }>> {
   const neg = await exigir(db, ator, "notas", "cuidar das notas recebidas");
   if (neg) return neg;
 
@@ -737,8 +804,55 @@ export async function importarNotaAction(
   if (!daNota.ok) return daNota;
   const { empresa, lojaDaNota } = daNota.data;
 
+  let trocada = false;
   const gravar = () =>
     runSerializableTenantTransaction(db, async (tx) => {
+      // A transação repete no conflito: quem perdeu a corrida relê a nota já trocada e cai na repetida.
+      trocada = false;
+      // Q688: só o original assinado sobre a cópia sem assinatura troca; só o arquivo e a assinatura mudam.
+      const guardada =
+        nfe.origem === "xml_assinado"
+          ? await tx.emporioReceivedInvoice.findFirst({
+              where: { access_key: nfe.chave, origin: "xml_sem_assinatura" },
+              omit: { xml: true },
+              include: { items: true, supplier: { select: { name: true } } },
+            })
+          : null;
+      if (guardada) {
+        const diferentes = diferencasDaOriginal(guardada, nfe);
+        if (diferentes.length > 0) {
+          throw new RecusaDaNota(
+            fail("NFE_ORIGINAL_DIFERENTE", "O XML original não bate com a cópia guardada. A nota não foi trocada.", 409, "file", {
+              id: guardada.id,
+              differences: diferentes,
+            }),
+          );
+        }
+        semEfeitoNoPeriodo("a troca do arquivo não muda valor, estoque nem conta");
+        await tx.emporioReceivedInvoice.update({
+          where: { id: guardada.id },
+          data: {
+            origin: "xml_assinado",
+            xml: conteudo,
+            sha256,
+            file_name: nome.trim(),
+            signature_official: nfe.assinatura_oficial,
+            signature_issuer: nfe.assinatura_oficial ? null : nfe.certificado_emissor,
+            signature_accepted_by_id: nfe.assinatura_oficial ? null : ator.id,
+          },
+        });
+        const naoOficial = nfe.assinatura_oficial ? "" : `, aceitando a assinatura não oficial de ${nfe.certificado_emissor}`;
+        await registrarNoHistorico(tx, ator, {
+          action: "nota.trocar_xml",
+          target_type: "nota",
+          target_id: guardada.id,
+          summary: `Trocou a cópia da NF ${guardada.number} de ${guardada.supplier.name} pelo XML original${naoOficial} (chave ${formatarChave(nfe.chave)}, arquivo antes ${guardada.sha256}, depois ${sha256})`,
+          changes: [{ campo: "sha256", antes: guardada.sha256, depois: sha256 }],
+        });
+        trocada = true;
+        return guardada.id;
+      }
+
       const repetida = await recusaDeRepetida(tx as unknown as TenantPrismaClient, nfe.chave);
       if (repetida) throw new RecusaDaNota(repetida);
 
@@ -799,7 +913,9 @@ export async function importarNotaAction(
       id = await gravar();
     }
     const criada = await acharCompleta(db, id);
-    return criada ? ok(await viewDe(db, criada)) : NAO_ACHADA();
+    if (!criada) return NAO_ACHADA();
+    const view = await viewDe(db, criada);
+    return ok(trocada ? { ...view, replaced_original: true as const } : view);
   } catch (err) {
     if (err instanceof RecusaDaNota) return err.recusa;
     if (isSerializableConflict(err) || ehUnico(err)) {

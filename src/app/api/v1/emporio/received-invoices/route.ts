@@ -84,7 +84,10 @@ async function POSTHandler(request: Request) {
 
   const { content } = parsed.data;
   const importar = pareceNfse(content) ? importarNfseAction : pareceCte(content) ? importarCteAction : importarNotaAction;
-  return respostaDaAction(await importar(g.db, g.user, parsed.data), 201);
+  const res = await importar(g.db, g.user, parsed.data);
+  // Q688: trocar a cópia pelo XML original não cria nota, então é 200.
+  const trocou = res.ok && "replaced_original" in res.data && res.data.replaced_original === true;
+  return respostaDaAction(res, trocou ? 200 : 201);
 }
 
 export const GET = withApi(GETHandler);
