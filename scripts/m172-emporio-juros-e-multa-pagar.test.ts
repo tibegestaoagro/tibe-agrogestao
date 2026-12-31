@@ -522,6 +522,80 @@ async function main() {
     check("12g: paga o valor guardado, 510,00 (principal 489,81, multa 19,59, juros 0,60), como antes",
       apG.ok && apG.data.paid?.cash_amount === 510 && (await dinheiroDaConta(qg.c)) === 510 && sG.principal === 489.81 && sG.multa === 19.59 && sG.juros === 0.6 && (await status(qg.c)) === "pending",
       j([apG, sG]));
+
+    console.log("12h. item marcado com outros encargos 30,00 e desconto 10,00");
+    // No dia do pedido: 490 + 19,60 + 0,40 + 30 - 10 = 530,00. Com 3 dias: 490 + 19,60 + 0,60 + 30 - 10 = 530,20.
+    const qh = await pedirConta("12h", (c) => ({
+      valores: [{ entry_id: c, amount: 530, other_charges: 30, discount: 10, discount_reason: "Acordo 12h" }],
+    }));
+    check("12h: o pedido grava total 530,00", Number(qh.p.total) === 530, j(qh.p));
+    await envelhecer(qh.c);
+    const vh = await lerPedido(qh.id);
+    check("12h: a leitura traz total_today 530,20", vh?.total_today === 530.2 && vh?.total === 530, j(vh ?? null));
+    const apH = await aprovar(qh.id);
+    const sH = await somas(qh.c);
+    const outrosH = (await baixas(qh.c)).reduce((s: number, b: Dado) => s + cent(b.other_charges_amount), 0) / 100;
+    check("12h: aprovado paga 530,20 (principal 490,00, multa 19,60, juros 0,60, outros 30,00, desconto 10,00) e quita",
+      apH.ok && apH.data.paid?.cash_amount === 530.2 && (await dinheiroDaConta(qh.c)) === 530.2 && sH.principal === 490 && sH.multa === 19.6 && sH.juros === 0.6 &&
+        outrosH === 30 && sH.desconto === 10 && (await status(qh.c)) === "paid",
+      j([apH, sH, outrosH]));
+
+    console.log("12i. item marcado pago em parte com cheque recebido");
+    // Cheque de 200,00 do fiado. O cheque quita principal sem encargo (o repasse, anterior à D12, cobra juros e multa só
+    // sobre o principal que sai em dinheiro): principal em dinheiro = 490 - 200 = 290.
+    // No dia do pedido: 290 + multa 4% (11,60) + juros 290 x 1,225% / 30 x 2 = 0,2368, 0,24 = 301,84.
+    // Com 3 dias: juros 290 x 1,225% / 30 x 3 = 0,35525, 0,36; o dinheiro é 301,96 e o cheque continua valendo 200,00.
+    // Teto 400,00: o principal (dinheiro mais cheque, 490,00) passa dele; o dinheiro sozinho não passaria.
+    const Rc = await import("@/lib/actions/emporio-receber");
+    const rotaReceber = () => import("@/app/api/v1/emporio/receivables/receive/route");
+    const { abrirTurnoDeTeste } = await import("./_emporio-turno");
+    await prisma.cashRegister.create({ data: { tenant_id: t.id, establishment_id: loja1.id, number: 1 } });
+    await abrirTurnoDeTeste(db, dono, loja1.id);
+    const receita = (await runSerializableTenantTransaction(db, (tx: Dado) => E.idDoCentroDeSistema(tx, "receitas_a_classificar"))) as string;
+    const cliente = await prisma.emporioCustomer.create({ data: { tenant_id: t.id, name: `M172 cliente ${stamp}` } });
+    const titulo = await Rc.criarContaAReceberAction(db, dono, {
+      establishment_id: loja1.id, cost_center_id: receita, description: "Título M172", amount: 200,
+      issued_on: new Date(`${diaIso(0)}T00:00:00.000Z`), customer_id: cliente.id,
+      parcelas: [{ amount: 200, due_date: new Date(`${diaIso(5)}T00:00:00.000Z`) }],
+    } as Dado);
+    if (!titulo.ok) throw new Error(`título: ${j(titulo)}`);
+    const recebido = await post(rotaReceber, "emporio/receivables/receive", tokDono, {
+      establishment_id: loja1.id, operation_key: chave("fiado"), customer_id: cliente.id,
+      linhas: [{
+        method: "cheque", amount: 200,
+        check: { number: "1721", bank: "Banco M172", agency: "0001", account: "12345-6", holder_name: "Emitente M172", holder_document: "529.982.247-25", good_for: diaIso(10) },
+      }],
+    });
+    const chequeId = recebido.corpo?.data?.check_ids?.[0] as string | undefined;
+    if (!chequeId) throw new Error(`cheque: ${recebido.status} ${j(recebido.corpo)}`);
+    await limite(400);
+    const qi = await pedirConta("12i", (c) => ({ check_ids: [chequeId], valores: [{ entry_id: c, amount: 301.84 }] }));
+    check("12i: o pedido grava total 301,84 (o dinheiro)", Number(qi.p.total) === 301.84, j(qi.p));
+    await envelhecer(qi.c);
+    const vi = await lerPedido(qi.id);
+    check("12i: a leitura traz total_today 301,96", vi?.total_today === 301.96 && vi?.total === 301.84, j(vi ?? null));
+    const apI = await aprovar(qi.id);
+    check("12i: aprovado, paid.cash_amount 301,96", apI.ok && apI.data.paid?.cash_amount === 301.96, j(apI));
+    const sI = await somas(qi.c);
+    const doCheque = (await baixas(qi.c)).filter((b) => b.method === "cheque");
+    const valeuCheque = doCheque.reduce((s: number, b: Dado) => s + cent(b.amount) + cent(b.fine_amount) + cent(b.interest_amount) + cent(b.other_charges_amount) - cent(b.discount_amount), 0) / 100;
+    const ch = await prisma.emporioCheck.findUnique({ where: { id: chequeId } });
+    check("12i: o cheque sai pelo valor guardado (200,00) e fica repassado",
+      valeuCheque === 200 && Number(ch?.amount) === 200 && ch?.status === "repassado", j([doCheque, ch]));
+    check("12i: o dinheiro leva os juros do dia (301,96; principal 490,00, multa 11,60, juros 0,36) e a conta quita",
+      (await dinheiroDaConta(qi.c)) === 301.96 && sI.principal === 490 && sI.multa === 11.6 && sI.juros === 0.36 && (await status(qi.c)) === "paid",
+      j(sI));
+    await limite(500);
+
+    console.log("12j. só os juros digitados");
+    // Juros 5,00 digitados (acima do calculado), multa do sistema: 490 + 19,60 + 5 = 514,60. A multa não cresce com o atraso.
+    const qj = await pedirConta("12j", (c) => ({ valores: [{ entry_id: c, amount: 514.6, interest: 5 }] }));
+    await envelhecer(qj.c);
+    const vj = await lerPedido(qj.id);
+    check("12j: só os juros digitados tem total_today nulo", !!vj && vj.total_today === null && vj.total === 514.6, j(vj ?? null));
+    const apJ = await aprovar(qj.id);
+    const qJ = await quitouCom(qj.c, 514.6, 19.6, 5);
+    check("12j: paga os valores guardados, 514,60 (multa 19,60 e juros 5,00)", apJ.ok && apJ.data.paid?.cash_amount === 514.6 && qJ.ok, `${j(apJ)} ${qJ.detalhe}`);
     await limite(null);
   } finally {
     for (const id of tenantIds.reverse()) {
