@@ -92,10 +92,15 @@ const emCent = (n: number) => Math.round(n * 100);
 
 /**
  * Q693: o que a aprovação paga em `dataBaixa` por um pedido com item marcado (nulo sem marca). Item marcado leva o
- * aberto mais juros e multa do dia; os outros, o guardado. `mudou`: o aberto de um item marcado já não é o do pedido.
+ * aberto mais juros e multa do dia; os outros, o guardado. `recusa`: por que o pedido já não dá para pagar.
  */
-export async function pagamentoDoDia(leitor: object, payInput: unknown, entryIds: string[], contas: ContaDoDia[], dataBaixa: string) {
-  const o = (payInput ?? {}) as { valores?: ValorGuardado[] | null; check_total?: number | null };
+export async function pagamentoDoDia<O extends { amount: number }>(
+  leitor: object,
+  pedido: { pay_input: unknown; entry_ids: string[]; total: Prisma.Decimal },
+  contas: ContaDoDia[],
+  dataBaixa: string,
+) {
+  const o = (pedido.pay_input ?? {}) as { valores?: ValorGuardado[] | null; origens?: O[] | null; check_total?: number | null };
   const valores = Array.isArray(o.valores) ? o.valores : [];
   if (!valores.some((v) => typeof v?.quita_aberto_cent === "number")) return null;
   // Importado aqui: estático, fecharia o círculo com `emporio-despesas`, que importa este arquivo.
@@ -104,13 +109,16 @@ export async function pagamentoDoDia(leitor: object, payInput: unknown, entryIds
   const porId = new Map(contas.map((c) => [c.id, c]));
   const novos = new Map<string, number>();
   let totalCent = 0;
-  for (const id of entryIds) {
+  for (const id of pedido.entry_ids) {
     const c = porId.get(id);
     const abertoCent =
       c?.status === "pending" ? emCent(decToNum(c.amount) ?? 0) - c.payments.reduce((s, x) => s + emCent(decToNum(x.amount) ?? 0), 0) : 0;
     const v = valores.find((x) => x.entry_id === id);
     const marca = v?.quita_aberto_cent;
-    if (marca !== undefined && marca !== abertoCent) return { mudou: { agoraCent: abertoCent, antesCent: marca } };
+    if (marca !== undefined && marca !== abertoCent) {
+      const recusa = `O valor das contas mudou desde o pedido: ${dinheiro(abertoCent / 100)} agora, ${dinheiro(marca / 100)} no pedido. Recuse este pedido e quem pediu refaz.`;
+      return { recusa };
+    }
     if (v && marca === undefined) {
       totalCent += emCent(v.amount);
       continue;
@@ -132,9 +140,18 @@ export async function pagamentoDoDia(leitor: object, payInput: unknown, entryIds
     if (v) novos.set(id, cent);
     totalCent += cent;
   }
+  // Q693: a diferença para o pedido entra na primeira origem, que com várias tem de seguir positiva.
+  const difCent = totalCent - emCent(decToNum(pedido.total) ?? 0);
+  const origens = Array.isArray(o.origens)
+    ? o.origens.map((x, i) => (i === 0 ? { ...x, amount: (emCent(x.amount) + difCent) / 100 } : x))
+    : null;
+  if (origens && origens.length > 1 && emCent(origens[0].amount) <= 0) {
+    return { recusa: "O valor deste pagamento mudou desde o pedido e a primeira origem não comporta a diferença. Recuse o pedido e peça de novo." };
+  }
   return {
-    mudou: null,
+    recusa: null,
     totalCent,
+    origens,
     valores: valores.map((v) => {
       const cent = novos.get(v.entry_id);
       return cent === undefined ? v : { ...v, amount: cent / 100 };
@@ -268,13 +285,13 @@ export async function viewsDosPedidos(db: TenantPrismaClient, linhas: PedidoRow[
     (await db.user.findMany({ where: { id: { in: decisorIds } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]),
   );
 
-  // Q693: só os pendentes com item marcado gastam leitura; com o aberto mudado não há valor de hoje (a aprovação recusa).
+  // Q693: só os pendentes com item marcado gastam leitura; o que a aprovação recusaria fica sem valor de hoje.
   const hoje = diaIsoEmBrasilia(new Date());
   const deHoje = new Map<string, number>();
   for (const l of linhas) {
     if (l.status !== "pendente") continue;
-    const dia = await pagamentoDoDia(db, l.pay_input, l.entry_ids, entradas, hoje);
-    if (dia && !dia.mudou) deHoje.set(l.id, dia.totalCent / 100);
+    const dia = await pagamentoDoDia(db, l, entradas, hoje);
+    if (dia && dia.recusa === null) deHoje.set(l.id, dia.totalCent / 100);
   }
 
   return linhas.map((l) => {

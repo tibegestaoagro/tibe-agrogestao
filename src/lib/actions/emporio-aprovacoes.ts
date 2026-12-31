@@ -153,16 +153,10 @@ export async function aprovarPedidoDePagamentoAction(
       // A data do pagamento é a da aprovação, num instante só: o dia dos encargos e o da baixa são o mesmo.
       const agora = new Date();
       // Q693: o item que quitava paga os encargos de hoje, e a diferença para o pedido entra na primeira origem.
-      const dia = await pagamentoDoDia(tx, p.pay_input, p.entry_ids, contas, diaIsoEmBrasilia(agora));
-      if (dia?.mudou) {
-        const msg = `O valor das contas mudou desde o pedido: ${dinheiro(dia.mudou.agoraCent / 100)} agora, ${dinheiro(dia.mudou.antesCent / 100)} no pedido. Recuse este pedido e quem pediu refaz.`;
-        throw new RecusaDespesa(fail("PEDIDO_DESATUALIZADO", msg, 409, "request_id"));
-      }
+      const dia = await pagamentoDoDia<NonNullable<PagarDespesasInput["origens"]>[number]>(tx, p, contas, diaIsoEmBrasilia(agora));
+      if (dia && dia.recusa !== null) throw new RecusaDespesa(fail("PEDIDO_DESATUALIZADO", dia.recusa, 409, "request_id"));
       const valores = dia ? dia.valores : guardado?.valores;
-      const origens =
-        dia && guardado?.origens
-          ? guardado.origens.map((o, i) => (i === 0 ? { ...o, amount: (Math.round(o.amount * 100) + dia.totalCent - totalPedidoCent) / 100 } : o))
-          : guardado?.origens;
+      const origens = dia ? dia.origens : guardado?.origens;
       let pago: Awaited<ReturnType<typeof executarPagamentoDeContas>>;
       try {
         pago = await executarPagamentoDeContas(
