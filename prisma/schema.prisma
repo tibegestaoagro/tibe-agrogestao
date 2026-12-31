@@ -1619,6 +1619,7 @@ model BankAccount {
   pix_establishments  BankAccountPixEstablishment[]
   pix_of              Establishment[]               @relation("EstablishmentPixAccount")
   card_fee_rates      CardFeeRate[]
+  card_acquirers      CardAcquirer[]
   card_receivables    CardReceivable[]
   card_anticipations  CardAnticipation[]
   checks              EmporioCheck[]
@@ -2071,11 +2072,14 @@ model CardAcquirer {
   auto_anticipation_pct_month     Decimal?            @db.Decimal(5, 2)
   auto_anticipation_business_days Int                 @default(1)
   auto_anticipation_since         DateTime?           @db.Date
+  /// Q687: conta sugerida ao criar uma forma; a que vale em cada venda é a da forma de pagamento.
+  bank_account_id                 String?
   updated_by_user_id              String?
   created_at                      DateTime            @default(now())
   updated_at                      DateTime            @updatedAt
 
   tenant          Tenant                 @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  bank_account    BankAccount?           @relation(fields: [bank_account_id], references: [id], onDelete: Restrict)
   fee_rates       CardFeeRate[]
   sale_payments   EmporioSalePayment[]
   payment_methods EmporioPaymentMethod[]
@@ -5147,6 +5151,8 @@ model EmporioCreditAgreement {
   undone_at          DateTime?
   undone_by_user_id  String?
   undone_reason      String?
+  /// Q686: dívidas de origem de um acordo desfeito, como lista de entry_id, sale_id, sold_at e amount.
+  undone_origins     Json?
 
   tenant     Tenant           @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   customer   EmporioCustomer  @relation(fields: [customer_id], references: [id], onDelete: Restrict)
