@@ -33,8 +33,8 @@ function inicialDoTermo(termo: string): { name?: string; phone?: string } | unde
 
 /**
  * O campo Cliente da venda, do orçamento e da troca: sem cliente, os botões
- * "Escolher cliente" e "Cadastrar novo cliente"; com cliente, o quadro dele e o
- * "Trocar". A escolha é pela janela de busca no servidor; o Consumidor final
+ * "Escolher cliente" e "Cadastrar novo cliente"; com cliente, o quadro dele,
+ * "Editar" (o cadastro) e "Trocar". A escolha é pela janela de busca no servidor; o Consumidor final
  * fica fixo no topo dela.
  *
  * O contêiner recebe o `id` e o `aria` do `<Field>` (e `tabIndex={-1}`): é nele
@@ -58,13 +58,13 @@ export function EscolherCliente({
   pedirTroca?: { n: number; motivo: string } | null;
   /** A tecla do atalho do cliente, ao lado do "Trocar" ou do "Escolher cliente". */
   tecla?: ReactNode;
-  /** Venda que nasce de orçamento: o cliente é o do orçamento, sem "Trocar" (Q382). */
+  /** Venda que nasce de orçamento: o cliente é o do orçamento, sem "Trocar" (Q382); o "Editar" fica (Q701). */
   travado?: boolean;
   campo: CampoDoField;
   /** Nulo: a janela não oferece o Consumidor final (a conta a receber avulsa não vale para ele). */
   consumidorFinal: { id: string; name: string } | null;
   valor: ClienteEscolhido | null;
-  /** Também chamado depois de "Completar cadastro" e de "Cadastrar novo". */
+  /** Também chamado depois de "Editar", "Completar cadastro" e "Cadastrar novo". */
   onEscolher: (c: ClienteEscolhido) => void;
   permitirCadastro?: boolean;
   /** Gancho do plano 3: mostrado no quadro, com "Completar cadastro". */
@@ -91,6 +91,21 @@ export function EscolherCliente({
     setInicial(inicialDoTermo(termo));
     setNovo(true);
   }
+
+  // Q701: corrigir o cadastro não troca o cliente. O Consumidor final não tem cadastro a editar.
+  const editar = valor && permitirCadastro && !valor.fixed && (
+    <ClienteForm
+      key={valor.id}
+      modo="editar"
+      contatoId={valor.id}
+      trigger={
+        <Button type="button" variant="outline" size="sm" aria-label="Editar cliente">
+          Editar
+        </Button>
+      }
+      onSalvo={(c) => onEscolher(clienteEscolhidoDe(c))}
+    />
+  );
 
   // A janela cobre a coluna do cliente: o motivo também vai dentro dela, onde a pessoa está olhando.
   const motivoNaJanela = pedirTroca && valor?.fixed ? pedirTroca.motivo : null;
@@ -144,9 +159,13 @@ export function EscolherCliente({
               )}
             </div>
             {travado ? (
-              <p className="text-xs text-texto-secundario">Cliente do orçamento</p>
+              <div className="flex items-center gap-2">
+                <p className="text-xs text-texto-secundario">Cliente do orçamento</p>
+                {editar}
+              </div>
             ) : (
               <div className="flex items-center gap-2">
+                {editar}
                 {tecla}
                 <Button type="button" variant="outline" size="sm" aria-label="Trocar cliente" onClick={() => setJanela(true)}>
                   Trocar

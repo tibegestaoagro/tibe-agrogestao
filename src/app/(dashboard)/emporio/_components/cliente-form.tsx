@@ -53,7 +53,7 @@ const noOrdem = (campo: string): campo is Campo => (ORDEM as readonly string[]).
  * `novo` cria (POST) e `completar` abre o cliente já cadastrado, preenchido, e
  * grava por cima (PATCH): o servidor junta o que está guardado com o que veio e
  * só salva o cadastro completo para o tipo (PF: nome e telefone; PJ: mais CNPJ e
- * endereço principal).
+ * endereço principal). `editar` é o `completar` com outro título (Q701).
  *
  * Com `open` e `onOpenChange`, quem chama controla o painel (a escolha do cliente
  * o abre pelo "Não achou? Cadastrar novo"); `trigger={null}` tira o gatilho.
@@ -68,7 +68,7 @@ export function ClienteForm({
   faltaInicial = null,
   onSalvo,
 }: {
-  modo: "novo" | "completar";
+  modo: "novo" | "completar" | "editar";
   contatoId?: string;
   /** Sem ele, o botão padrão; `null`, nenhum (o painel é aberto por `open`). */
   trigger?: React.ReactNode;
@@ -82,8 +82,10 @@ export function ClienteForm({
   onSalvo?: (c: ClienteView) => void;
 }) {
   const router = useRouter();
-  const completar = modo === "completar";
-  const err = useErrosDeFormulario(ORDEM, completar ? `completar-${contatoId}` : "cliente-novo");
+  // `completar` e `editar` abrem o cadastro que já existe.
+  const existente = modo !== "novo";
+  const editar = modo === "editar";
+  const err = useErrosDeFormulario(ORDEM, existente ? `${modo}-${contatoId}` : "cliente-novo");
   const [abertoProprio, setAbertoProprio] = useState(false);
   const aberto = open ?? abertoProprio;
   const [loading, setLoading] = useState(false);
@@ -99,14 +101,14 @@ export function ClienteForm({
     err.limparTudo();
     setFalhouCarga(false);
     setValores(
-      aberto && !completar && inicial ? { ...CADASTRO_VAZIO, name: inicial.name ?? "", phone: inicial.phone ? formatarTelefone(inicial.phone) : "" } : CADASTRO_VAZIO,
+      aberto && !existente && inicial ? { ...CADASTRO_VAZIO, name: inicial.name ?? "", phone: inicial.phone ? formatarTelefone(inicial.phone) : "" } : CADASTRO_VAZIO,
     );
-    setCarregando(aberto && completar && !!contatoId);
+    setCarregando(aberto && existente && !!contatoId);
   }
 
-  // `completar` lê o cadastro guardado ao abrir.
+  // Cliente que já existe: o cadastro guardado é lido ao abrir.
   useEffect(() => {
-    if (!aberto || !completar || !contatoId) return;
+    if (!aberto || !existente || !contatoId) return;
     let vivo = true;
     void apiGet<ContatoDoCadastro>(`/api/v1/emporio/customers/${contatoId}`).then((res) => {
       if (!vivo) return;
@@ -124,7 +126,7 @@ export function ClienteForm({
     };
     // Só a abertura relê: `err` e `faltaInicial` são lidos no momento da carga.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aberto, completar, contatoId]);
+  }, [aberto, existente, contatoId]);
 
   function mudarAberto(o: boolean) {
     if (onOpenChange) onOpenChange(o);
@@ -138,7 +140,7 @@ export function ClienteForm({
 
   async function submit() {
     // Sem o cadastro carregado o formulário está vazio, e salvar apagaria o que está guardado.
-    if (completar && falhouCarga) {
+    if (existente && falhouCarga) {
       err.setGlobal("Não foi possível carregar o cadastro. Feche e abra de novo.");
       return;
     }
@@ -166,7 +168,7 @@ export function ClienteForm({
     err.limparTudo();
     setLoading(true);
     const corpo = corpoDoCadastro(valores);
-    const res = completar
+    const res = existente
       ? await apiPatch<ClienteView>(`/api/v1/emporio/customers/${contatoId}`, corpo)
       : await apiPost<ClienteView>("/api/v1/emporio/customers", corpo);
     setLoading(false);
@@ -186,20 +188,22 @@ export function ClienteForm({
           trigger
         ) : (
           <Button type="button" variant="outline" size="sm">
-            {completar ? "Completar cadastro" : "Cadastrar novo cliente"}
+            {editar ? "Editar" : existente ? "Completar cadastro" : "Cadastrar novo cliente"}
           </Button>
         )
       }
-      title={completar ? "Completar cadastro" : "Cliente novo"}
+      title={editar ? "Editar cliente" : existente ? "Completar cadastro" : "Cliente novo"}
       description={
-        completar
-          ? "Faltam dados deste cliente. Confira e complete."
+        editar
+          ? undefined
+          : existente
+          ?"Faltam dados deste cliente. Confira e complete."
           : "Tipo, nome e telefone são obrigatórios. Na pessoa jurídica, também o CNPJ e o endereço."
       }
       open={aberto}
       onOpenChange={mudarAberto}
       onSubmit={submit}
-      submitLabel={completar ? "Salvar cadastro" : "Cadastrar cliente"}
+      submitLabel={editar ? "Salvar cliente" : existente ? "Salvar cadastro" : "Cadastrar cliente"}
       pending={loading || carregando}
       error={err.global}
       focarCampoId={err.focarCampoId}
