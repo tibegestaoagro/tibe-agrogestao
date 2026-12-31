@@ -185,11 +185,14 @@ function DadosDoCheque({
  * O que a forma rende, antes de enviar (Q89): a taxa, o líquido e o prazo, com a mesma conta do servidor
  * (`taxaDoPagamentoCent`). Sem forma escolhida ou sem taxa para as parcelas, avisa agora em vez de esperar
  * a recusa do servidor. Só informa: quem decide o valor é o campo acima.
+ * Q673: quem não vê os valores (`fees_visible` falso) fica só com o aviso da parcela sem taxa.
  */
 function InfoDaForma({ v, p }: { v: EstadoDaVenda; p: EstadoDaVenda["pagamentos"][number] }) {
   if (!v.loja || !v.formasCarregadas) return null;
   const forma = v.formaDe(p);
   if (!forma) {
+    // O ator e a loja são os mesmos para todas as formas: vale o `fees_visible` de qualquer uma.
+    if (!v.formas.some((f) => f.fees_visible)) return null;
     return <p className="text-xs text-texto-secundario">Escolha a forma para ver a taxa.</p>;
   }
   const taxa = v.taxaDe(p);
@@ -200,6 +203,7 @@ function InfoDaForma({ v, p }: { v: EstadoDaVenda; p: EstadoDaVenda["pagamentos"
       </p>
     );
   }
+  if (taxa === "oculta") return null;
   const { linha, primeira } = taxa;
   const fixa = linha.fee_fixed > 0 ? ` + ${reaisBr(linha.fee_fixed)}` : "";
   const n = lerNumeroBr(p.valor);
@@ -217,15 +221,17 @@ function InfoDaForma({ v, p }: { v: EstadoDaVenda; p: EstadoDaVenda["pagamentos"
 
   // Antecipação automática (Q263): a mesma regra do servidor. Só no crédito, ligada, com pct, e a partir da data.
   const pct = forma.auto_anticipation_pct_month;
+  const diasUteis = forma.auto_anticipation_business_days;
   const automatica =
     forma.kind !== "debito" &&
     forma.auto_anticipation_enabled &&
     pct !== null &&
+    diasUteis !== null &&
     forma.auto_anticipation_since !== null &&
     forma.auto_anticipation_since <= taxa.dia;
   let antecipado: { cai: string; liquidoCent: number } | null = null;
-  if (automatica && pct !== null) {
-    const cai = somarDiasUteis(new Date(`${taxa.dia}T00:00:00Z`), forma.auto_anticipation_business_days);
+  if (automatica && pct !== null && diasUteis !== null) {
+    const cai = somarDiasUteis(new Date(`${taxa.dia}T00:00:00Z`), diasUteis);
     const partes = dividirEmParcelas(liquidoCent, taxa.parcelas);
     const custo = partes.reduce((soma, liq, i) => soma + custoAntecipacaoCent(liq, pct, cai, taxa.datas[i]), 0);
     antecipado = {

@@ -133,13 +133,15 @@ export type FormaDaLoja = {
   name: string;
   kind: "debito" | "credito" | "outro";
   installments_enabled: boolean;
-  days: number;
-  business_day_rule: RegraDiaUtil;
-  fees: { installments: number; fee_pct: number; fee_fixed: number }[];
+  /** Q673: falso traz taxa, prazo, regra do dia útil e antecipação nulos; as parcelas continuam em `fees`. */
+  fees_visible: boolean;
+  days: number | null;
+  business_day_rule: RegraDiaUtil | null;
+  fees: { installments: number; fee_pct: number | null; fee_fixed: number | null }[];
   /** A antecipação automática da maquininha da forma (`since` em AAAA-MM-DD). */
-  auto_anticipation_enabled: boolean;
+  auto_anticipation_enabled: boolean | null;
   auto_anticipation_pct_month: number | null;
-  auto_anticipation_business_days: number;
+  auto_anticipation_business_days: number | null;
   auto_anticipation_since: string | null;
 };
 
@@ -811,17 +813,25 @@ export function useVenda({
     return n > 1 ? `${nome} em ${n}x` : nome;
   }
 
-  /** O que a forma rende, com a mesma conta do servidor. `null` sem forma ou sem linha de taxa para as parcelas. */
+  /**
+   * O que a forma rende, com a mesma conta do servidor. `null` sem forma ou sem linha de taxa para as parcelas;
+   * `"oculta"` quando a linha existe e a pessoa não vê os valores (Q673).
+   */
   function taxaDe(
     p: LinhaPagamento,
-  ): { linha: { fee_pct: number; fee_fixed: number }; parcelas: number; primeira: Date; datas: Date[]; dia: string } | null {
+  ): { linha: { fee_pct: number; fee_fixed: number }; parcelas: number; primeira: Date; datas: Date[]; dia: string } | "oculta" | null {
     const forma = formaDe(p);
     if (!forma) return null;
     const parcelas = parcelasDe(p);
     const linha = forma.fees.find((f) => f.installments === parcelas);
     if (!linha) return null;
-    const datas = datasDasParcelas(new Date(`${diaDaTaxa}T12:00:00Z`), forma.days, parcelas, forma.business_day_rule);
-    return { linha, parcelas, primeira: datas[0], datas, dia: diaDaTaxa };
+    const { fee_pct, fee_fixed } = linha;
+    const { days, business_day_rule } = forma;
+    if (!forma.fees_visible || fee_pct === null || fee_fixed === null || days === null || business_day_rule === null) {
+      return "oculta";
+    }
+    const datas = datasDasParcelas(new Date(`${diaDaTaxa}T12:00:00Z`), days, parcelas, business_day_rule);
+    return { linha: { fee_pct, fee_fixed }, parcelas, primeira: datas[0], datas, dia: diaDaTaxa };
   }
 
   /** Há cartão sem forma escolhida ou sem taxa para as parcelas: a venda não fecha. */

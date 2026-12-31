@@ -26,6 +26,24 @@ const FORMA: Record<RecebimentoView["kind"], string> = {
 
 type Pagina = { items: RecebimentoView[]; next_before: string | null };
 
+/** A7: o que a baixa teve além do valor. Vazio sem desconto nem juros e multa. */
+function complementoDaBaixa(r: RecebimentoView): string {
+  const desconto = r.discount_amount ?? 0;
+  const encargos = r.charges_amount ?? 0;
+  if (encargos > 0) {
+    const comDesconto = desconto > 0 ? `, com ${reaisBr(desconto)} de desconto` : "";
+    return `sendo ${reaisBr(encargos)} de juros e multa${comDesconto}`;
+  }
+  return desconto > 0 ? `mais ${reaisBr(desconto)} de desconto` : "";
+}
+
+/** A frase do painel de estorno: o que se está estornando. */
+function descricaoDaBaixa(r: RecebimentoView): string {
+  const complemento = complementoDaBaixa(r);
+  const valor = `Recebimento de ${reaisBr(r.amount)}`;
+  return complemento ? `${valor}, ${complemento}, em ${dataBr(r.occurred_on)}` : `${valor} em ${dataBr(r.occurred_on)}`;
+}
+
 /**
  * Os recebimentos do cliente, do mais recente ao mais antigo (Q347). A página server traz os 20
  * primeiros; "Ver mais" pede a seguinte à rota (`before` é o `next_before` da anterior).
@@ -140,6 +158,9 @@ export function RecebimentosDoCliente({
                   ) : (
                     reaisBr(r.amount)
                   )}
+                  {complementoDaBaixa(r) && (
+                    <span className="block text-xs text-texto-secundario">{complementoDaBaixa(r)}</span>
+                  )}
                 </TableCell>
                 {podeEstornar && (
                   <TableCell>
@@ -147,7 +168,7 @@ export function RecebimentosDoCliente({
                       <div className="flex flex-wrap gap-2">
                         <EstornarBaixaForm
                           paymentId={r.payment_id}
-                          descricao={`Recebimento de ${reaisBr(r.amount)} em ${dataBr(r.occurred_on)}`}
+                          descricao={descricaoDaBaixa(r)}
                           restante={r.reversible as number}
                           soInteira={r.reversal_must_be_whole}
                           hoje={hoje}
