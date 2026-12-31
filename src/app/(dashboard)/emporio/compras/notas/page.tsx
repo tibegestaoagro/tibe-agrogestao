@@ -99,7 +99,7 @@ export default async function NotasRecebidasPage({ searchParams }: { searchParam
       <CabecalhoDaTela
         titulo="Notas recebidas"
         caminho={[{ rotulo: "Compras", href: "/emporio/compras" }]}
-        ajuda="As notas fiscais (NF-e) dos fornecedores, os conhecimentos de frete (CT-e) das transportadoras e as notas de serviço (NFS-e) dos prestadores, trazidos pelo XML. A NF-e também pode ser digitada a partir da nota impressa. A nota entra como pendente e não cria nada até ser lançada como compra ou despesa."
+        ajuda="As notas fiscais (NF-e) dos fornecedores, os conhecimentos de frete (CT-e) das transportadoras e as notas de serviço (NFS-e) dos prestadores, trazidos pelo XML. A NF-e também pode ser digitada a partir da nota impressa, e a nota de serviço, a partir da chave ou do QR Code, pelo Bipar. A nota entra como pendente e não cria nada até ser lançada como compra ou despesa."
         acoes={
           <div className="flex flex-wrap items-center gap-2">
             <BiparNotaForm empresas={empresasComCnpj} />
@@ -138,7 +138,9 @@ export default async function NotasRecebidasPage({ searchParams }: { searchParam
                 <TableRow key={n.id}>
                   <TableCell>
                     <Link href={`/emporio/compras/notas/${n.id}`} className="font-medium text-texto-marca hover:underline">
-                      {n.number}/{n.series}
+                      {/* Q689: a série 0 da nota de serviço digitada é preenchimento técnico. */}
+                      {n.number}
+                      {!(n.document_kind === "nfse" && n.origin === "digitada") && `/${n.series}`}
                     </Link>
                     {n.document_kind !== "nfe" && (
                       <span className="block text-xs text-texto-secundario">{n.document_kind === "cte" ? "CT-e" : "NFS-e"}</span>

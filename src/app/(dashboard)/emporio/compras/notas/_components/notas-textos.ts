@@ -14,6 +14,10 @@ export function avisoDoCancelamentoDa(
   origin: "xml_assinado" | "xml_sem_assinatura" | "digitada",
   documento: "nfe" | "cte" | "nfse" = "nfe",
 ): string {
+  // Q689: a nota de serviço digitada não passa pela Receita; quem a emite é a prefeitura.
+  if (origin === "digitada" && documento === "nfse") {
+    return "O Tibé não conferiu esta nota com a prefeitura e não sabe se ela foi cancelada. Na dúvida, consulte a nota no portal da NFS-e ou no site da prefeitura.";
+  }
   const texto = textoDoCancelamento(origin);
   if (documento === "cte") return texto.replace("portal da NF-e", "portal do CT-e");
   return documento === "nfse" ? texto.replace("portal da NF-e", "portal nacional da NFS-e") : texto;
@@ -35,6 +39,14 @@ export const BIPAR_SEM_ITENS = "O código de barras traz só o número da nota, 
 /** Os textos dos painéis de bipar a chave, nas Notas recebidas e em Compras. */
 export const BIPAR_CHAVE_VAZIA = "Bipe ou digite a chave de acesso.";
 export const BIPAR_DICA_DA_CHAVE = "São 44 caracteres. Pode digitar com espaços, como vêm impressos na nota.";
+/** Q689: o Bipar das Notas recebidas aceita também a chave da NFS-e; o de Compras não. */
+export const BIPAR_DICA_DAS_NOTAS =
+  "São 44 caracteres, ou 50 na nota de serviço. Pode digitar com espaços, como vêm impressos na nota.";
+export const BIPAR_SEM_VALORES = "A chave traz só a identificação da nota, e não os valores.";
+
+/** A lista de empresas só tem as com CNPJ; vazia, a frase diz o caminho. */
+export const SEM_EMPRESA_COM_CNPJ =
+  "Nenhuma empresa desta conta tem CNPJ cadastrado. Para lançar notas, o dono ou o gerente geral precisa cadastrar o CNPJ em Configurações > Empresas.";
 
 export const SITUACAO_DA_NOTA: Record<string, { rotulo: string; variante: "amber" | "green" | "gray" }> = {
   pendente: { rotulo: "Pendente", variante: "amber" },
@@ -70,6 +82,9 @@ export const AVISO_DA_NOTA_NAO_CONFERIDA =
   "Esta nota entrou sem a assinatura do fornecedor: o XML foi remontado por um site de consulta. O Tibé conferiu a chave e o protocolo da Receita, mas não consegue provar que o arquivo não foi alterado.";
 export const AVISO_DA_NOTA_DIGITADA =
   "Esta nota foi digitada a partir da nota impressa. O Tibé não a conferiu com o XML da Receita: confira os valores com o DANFE antes de lançar.";
+/** Q689: a nota de serviço digitada não tem DANFE. */
+export const AVISO_DA_NFSE_DIGITADA =
+  "Esta nota de serviço foi digitada à mão. O Tibé não a conferiu com o XML: confira os valores com a NFS-e antes de lançar.";
 
 /** O aceite do XML sem assinatura, no painel de importar (um arquivo e lote). */
 export const DICA_DO_ARQUIVO_XML =

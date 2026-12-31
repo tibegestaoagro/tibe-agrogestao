@@ -33,6 +33,7 @@ import { AnotacaoDaNotaForm } from "../_components/anotacao-da-nota-form";
 import { CorrigirLancamentoForm } from "../_components/corrigir-lancamento-form";
 import { ROTULO_DA_ESCOLHA, destinoFixoDoDocumento, escolhaDoDestino } from "../_components/nota-lancamento";
 import {
+  AVISO_DA_NFSE_DIGITADA,
   AVISO_DA_NOTA_DIGITADA,
   AVISO_DA_NOTA_NAO_CONFERIDA,
   avisoDoCancelamentoDa,
@@ -173,7 +174,8 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
   return (
     <div className="space-y-6">
       <CabecalhoDaTela
-        titulo={`${{ nfe: "NF", cte: "CT-e", nfse: "NFS-e" }[n.document_kind]} ${n.number}, série ${n.series}`}
+        // Q689: a nota de serviço digitada não tem série.
+        titulo={`${{ nfe: "NF", cte: "CT-e", nfse: "NFS-e" }[n.document_kind]} ${n.number}${nfse && n.origin === "digitada" ? "" : `, série ${n.series}`}`}
         caminho={[
           { rotulo: "Compras", href: "/emporio/compras" },
           { rotulo: "Notas recebidas", href: "/emporio/compras/notas" },
@@ -219,7 +221,7 @@ export default async function NotaRecebidaPage({ params }: { params: Promise<{ i
         </p>
       )}
       {n.origin === "digitada" && (
-        <p className="rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">{AVISO_DA_NOTA_DIGITADA}</p>
+        <p className="rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">{nfse ? AVISO_DA_NFSE_DIGITADA : AVISO_DA_NOTA_DIGITADA}</p>
       )}
       {fretes.length > 0 && (
         <div className="space-y-2 rounded-lg bg-atencao-suave px-4 py-3 text-sm text-atencao-tinta">
