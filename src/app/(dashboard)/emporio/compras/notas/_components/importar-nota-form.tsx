@@ -374,10 +374,10 @@ export function ImportarNotaForm({ veConfiguracoes = true }: {
   const nomesParaAceitar = quaisAceitar.map((i) => linhas[i].nome);
   const quaisSemAssinatura = aceitaveisSemAssinatura(linhas);
   const nomesSemAssinatura = quaisSemAssinatura.map((i) => linhas[i].nome);
-  const rotuloAceitarSemAssinatura = `Aceitar as ${quaisSemAssinatura.length} não conferidas`;
+  const rotuloAceitarSemAssinatura = quaisSemAssinatura.length === 1 ? "Aceitar a nota não conferida" : `Aceitar as ${quaisSemAssinatura.length} não conferidas`;
   const empresasDaConta = empresasDoLote(linhas);
   const lojasDaConta = lojasDoLote(linhas);
-  const rotuloAceitar = `Aceitar as ${quaisAceitar.length} não oficiais`;
+  const rotuloAceitar = quaisAceitar.length === 1 ? "Aceitar a nota não oficial" : `Aceitar as ${quaisAceitar.length} não oficiais`;
 
   return (
     <FormSheet

@@ -127,6 +127,8 @@ export function ReceberTitulosForm({
       if (!vivo) return;
       setFalhaContas((f) => ({ ...f, pix: !res.ok }));
       if (res.ok) setLidas({ lojaId: loja, lista: res.data });
+    }).catch(() => {
+      if (vivo) setFalhaContas((f) => ({ ...f, pix: true }));
     });
     return () => {
       vivo = false;
@@ -139,6 +141,8 @@ export function ReceberTitulosForm({
       if (!vivo) return;
       setFalhaContas((f) => ({ ...f, banco: !res.ok }));
       if (res.ok) setLidasBanco({ lojaId: loja, lista: res.data });
+    }).catch(() => {
+      if (vivo) setFalhaContas((f) => ({ ...f, banco: true }));
     });
     return () => {
       vivo = false;
