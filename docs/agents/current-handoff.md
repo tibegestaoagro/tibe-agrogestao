@@ -23,14 +23,15 @@ outra. Leia depois do `CLAUDE.md`.
 
 ## Estado atual
 
-Atualizado em 2026-12-30. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
+Atualizado em 2026-12-31. Tudo o que foi pedido até 28/12 e os planos de 29/12 (com produto por loja e segmento) estão em produção. O detalhe de cada entrega (commits, juiz,
 suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-12.md), e só se lê quando a tarefa pedir.
 
-### Agora: finalizar as dívidas (pedido de 30/12); onda 1 em execução desde 30/12 à noite
+### Agora: dívidas, onda 1 pronta na `dividas-faxina`, à espera da autorização do merge (31/12)
 
-`main` em `b9e595ac`, em produção desde 30/12 (nota impressa em Compras, `79212624`, sem migração). Branch `dividas-faxina`: faxina do [dividas.md](dividas.md), com os limites aceitos em [limites-aceitos.md](limites-aceitos.md). Triagem: 86 consertos pequenos abertos (os 40 que a loja vê são a onda 1, escolha do usuário; o resto é a onda 2, depois de 04/01), 134 que pedem desenho, 21 decisões do usuário, 41 da Agromax e 41 de olho humano. Onda 1 aprovada pelo usuário (desenho `specs/2026-12-30-emporio-dividas-onda-1-design.md`, Q661 a Q668; plano `docs/superpowers/plans/2026-12-30-emporio-dividas-onda-1.md`, 19 tarefas em 10 ondas), em execução com subagentes na `dividas-faxina`; o registro de progresso fica na pasta de trabalho do plano, fora do git, só no desktop. Em 30/12 às 20:30: T1 a T12 (código e suítes) commitadas, revisadas sem conserto e empurradas até `431a30e9`; faltam os roteiros de navegador (T13 a T16, uma tarefa por vez), as figuras do Manual (T17), o juiz (T18) e o fecho (T19). Para retomar: `git log main..HEAD` diz as tarefas commitadas (uma por commit, com o número da tarefa). Sem migração; merge e push na `main` pedem autorização. Depois: as 21 decisões do usuário, a onda 2 e o material de 29/12, abaixo.
+`main` em `b9e595ac`, em produção desde 30/12 (nota impressa em Compras, `79212624`, sem migração). Branch `dividas-faxina`, empurrada: a faxina do [dividas.md](dividas.md) (limites aceitos em [limites-aceitos.md](limites-aceitos.md)) e a onda 1, com os consertos C01 a C45 que a loja vê (desenho `specs/2026-12-30-emporio-dividas-onda-1-design.md`, Q661 a Q668; plano `docs/superpowers/plans/2026-12-30-emporio-dividas-onda-1.md`). Sem migração, sem rota nova e sem mudança no kit. **Falta só a autorização do usuário para o merge (fast-forward) e o push na `main`.** O detalhe da rodada está no [historico/2026-12.md](historico/2026-12.md).
 
-- **Decisão do usuário (5.82):** a linha de apoio do painel "Compra sem nota" manda toda nota para "Lançar nota impressa", que exige a chave de 44 números.
+- **Provado em 31/12, no commit final:** `tsc`, `lint` e `check` limpos; suíte 292/292 em quatro cópias do banco; juiz (Sonnet) em duas passadas, 8/10 nas duas, sem Crítico nem Importante; os 106 roteiros `emporio-*` verdes; 13 figuras do Manual do A receber refeitas. O roteiro `emporio-informacao-amarrada` depende do dia: consertado para o último dia do mês, e no dia 01 deve reprovar sem defeito (5.83).
+- **Depois da onda 1, nesta ordem:** as decisões do usuário (21 da triagem, as seis "tomadas sem o usuário", o "40 sc", a 5.82 e as três da 5.83), em blocos de quatro perguntas; a onda 2 (arrumação interna, testes, roteiros e Manual, depois de 04/01); os 134 itens que pedem desenho, por tema; a mensagem para a Laiza (41 itens) e a lista de olho humano (41).
 - **Num rollback:** o código antigo funciona com `EmporioProductStore`, `EmporioSegment` e `EmporioProductSegment`; não apague as tabelas.
 - **Branch `roteiros-em-pistas`, só no desktop:** comando novo `navegador:pistas` (pedido do usuário depois de roteiros reprovados sem
   defeito). Usado em três fechos; só sobe depois de uma pendência do usuário, combinada na conversa de 29/12.
