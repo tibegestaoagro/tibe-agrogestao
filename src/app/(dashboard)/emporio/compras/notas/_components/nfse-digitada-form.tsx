@@ -173,7 +173,7 @@ export function NfseDigitadaForm({ empresas, chave }: { empresas: Empresa[]; cha
       <Field label="Chave de acesso" id={err.idDe("access_key")} error={err.erros.access_key}>
         {/* Área de texto para os 50 dígitos quebrarem em linhas: num Input a chave sai cortada. */}
         {({ id, ...aria }) => (
-          <textarea id={id} {...aria} className={`${CLASSE_TEXTAREA} resize-none`} rows={2} value={formatarChave(chave)} readOnly />
+          <textarea id={id} {...aria} className={`${CLASSE_TEXTAREA} resize-none`} rows={3} value={formatarChave(chave)} readOnly />
         )}
       </Field>
       {repetidaId && (
