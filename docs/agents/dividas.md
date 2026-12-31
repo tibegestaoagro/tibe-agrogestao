@@ -373,10 +373,11 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 
 ### 5.83 Empório, dívidas onda 1 (Q661 a Q668): o que ficou para depois
 
-- **Decisão do usuário:** (1) no estorno pela ficha do cliente, a linha diz "Recebimento de R$ 45,00" e o campo travado
-  mostra 50,00 (dinheiro mais desconto): dizer os dois valores ou só o total; (2) na lista de Orçamentos, depois de buscar,
-  o foco sai da caixa de busca (efeito do `key={q}` do C13); (3) cheque com CPF inválido: a frase aparece duas vezes, no
-  campo e na recusa geral, no balcão e no receber fiado.
+- **Decidido pelo usuário em 31/12/2026, falta implementar:** (1) no estorno pela ficha do cliente, a linha diz
+  "Recebimento de R$ 45,00" e o campo travado mostra 50,00 (dinheiro mais desconto): a linha passa a dizer os dois valores;
+  (2) na lista de Orçamentos, depois de buscar, o foco sai da caixa de busca (efeito do `key={q}` do C13): o cursor volta
+  para a caixa; (3) cheque com CPF inválido: a frase aparece duas vezes, no campo e na recusa geral, no balcão e no receber
+  fiado: fica só no campo.
 - **Aceite de nota em lote:** com uma nota só o botão diz "Aceitar a nota não oficial" ou "não conferida", mas o título do
   diálogo segue no plural (`importar-nota-form.tsx`, `notas-textos.ts`) e o Manual cita só "Aceitar as N". A frase "Aceite
   parado" é só visual: o leitor de tela ouve "Aceite terminado". O plural "Faltam N arquivos" não tem prova de tela.
@@ -400,6 +401,7 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Manual, texto:** os passos de "Receber de vários clientes" (`partes-tarefa-2.tsx`) e de "Prever" (`partes-tarefa-4.tsx`)
   não mandam trocar para "Por cliente". A vista padrão do Fiado é "Por título" desde o C73, e nela não existem "Receber dos
   marcados" por cliente nem "Prever". A própria tela manda usar a vista Por cliente, e as figuras já mostram essa vista.
+  **Decidido pelo usuário em 31/12/2026:** acertar as duas frases antes de 04/01.
 - **Manual, figuras:** em `financeiro-cobranca`, o cartão "Vencido" e a lista mostram valores diferentes, porque o banco
   local está gasto (a figura anterior já era assim); em `conta-a-receber-nova`, ao fundo, uma venda vence antes da emissão;
   em `receber-titulos-marcados-celular`, a bolinha 2 cobre o triângulo de "Desconto e encargos deste título". Para fechar:
