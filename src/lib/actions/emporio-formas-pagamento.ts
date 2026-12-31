@@ -135,7 +135,7 @@ type Normalizada = {
   all_establishments: boolean;
   enabled: boolean;
   fees: { installments: number; fee_pct: number; fee_fixed: number }[];
-  conta: { id: string; name: string } | null;
+  conta: { id: string; name: string; company_id: string } | null;
   acquirer_id: string | null;
   /** As lojas escolhidas, só gravadas quando `all_establishments` é falso. */
   lojas: { id: string; name: string }[];
@@ -243,11 +243,43 @@ async function validar(
     acquirerId = a.id;
   }
 
-  return ok({ name, kind, days: i.days, installments_enabled: parcelado, all_establishments: all, enabled, fees, conta: conta && { id: conta.id, name: conta.name }, acquirer_id: acquirerId, lojas });
+  return ok({ name, kind, days: i.days, installments_enabled: parcelado, all_establishments: all, enabled, fees, conta, acquirer_id: acquirerId, lojas });
 }
 
-/** Dentro da transação: a adquirente ativa de mesmo nome (reativa a arquivada) ou uma nova com os padrões de hoje. */
-async function adquirenteDaForma(tx: TenantTransactionClient, ator: Ator, nome: string): Promise<string> {
+/** Q687: a maquininha com conta e a conta da forma são da mesma empresa. Sem conta, não recusa nada. */
+async function recusaDeEmpresaDaMaquininha(
+  tx: TenantTransactionClient,
+  acquirerId: string | null,
+  conta: Normalizada["conta"],
+) {
+  if (!acquirerId || !conta) return null;
+  const a = await tx.cardAcquirer.findFirst({
+    where: { id: acquirerId },
+    select: { name: true, bank_account: { select: { company_id: true } } },
+  });
+  if (!a?.bank_account || a.bank_account.company_id === conta.company_id) return null;
+  return fail(
+    "EMPRESAS_DIFERENTES",
+    `A maquininha ${a.name} recebe em outra empresa. Escolha uma conta da mesma empresa, ou outra maquininha.`,
+    409,
+    "acquirer_id",
+  );
+}
+
+/** Aborta a transação com a recusa: o rollback desfaz a maquininha criada ou reativada no caminho. */
+class RecusaDaForma extends Error {
+  constructor(public recusa: ActionResult<never>) {
+    super("recusa de forma de pagamento");
+  }
+}
+
+/** Dentro da transação: a adquirente ativa de mesmo nome (reativa a arquivada) ou uma nova, com a conta da forma (Q687). */
+async function adquirenteDaForma(
+  tx: TenantTransactionClient,
+  ator: Ator,
+  nome: string,
+  contaId: string | null,
+): Promise<string> {
   const achada = await tx.cardAcquirer.findFirst({ where: { name: { equals: nome, mode: "insensitive" } } });
   if (achada) {
     if (achada.archived_at) {
@@ -261,7 +293,9 @@ async function adquirenteDaForma(tx: TenantTransactionClient, ator: Ator, nome: 
     }
     return achada.id;
   }
-  const criada = await tx.cardAcquirer.create({ data: scoped({ name: nome, updated_by_user_id: ator.id }) });
+  const criada = await tx.cardAcquirer.create({
+    data: scoped({ name: nome, bank_account_id: contaId, updated_by_user_id: ator.id }),
+  });
   await registrarNoHistorico(tx, ator, {
     action: "cartao.adquirente.criar",
     target_type: "adquirente",
@@ -494,7 +528,11 @@ export async function criarFormaAction(
   if (!n.ok) return n;
   try {
     const criada = await runSerializableTenantTransaction(db, async (tx) => {
-      const acquirerId = n.data.acquirer_id ?? (n.data.enabled ? await adquirenteDaForma(tx, ator, n.data.name) : null);
+      const acquirerId =
+        n.data.acquirer_id ??
+        (n.data.enabled ? await adquirenteDaForma(tx, ator, n.data.name, n.data.conta?.id ?? null) : null);
+      const fora = await recusaDeEmpresaDaMaquininha(tx, acquirerId, n.data.conta);
+      if (fora) throw new RecusaDaForma(fora);
       const m = await tx.emporioPaymentMethod.create({
         data: scoped({
           name: n.data.name,
@@ -519,6 +557,7 @@ export async function criarFormaAction(
     });
     return ok(viewDaForma(criada));
   } catch (err) {
+    if (err instanceof RecusaDaForma) return err.recusa;
     if (ehErroUnico(err)) return RECUSA("Já existe uma forma com este nome.", "name", 409);
     throw err;
   }
@@ -544,7 +583,7 @@ export async function editarFormaAction(
       // Sem escolha nova, a forma fica com a maquininha que já tem; ligada, ela precisa de uma ativa.
       let acquirerId = n.data.acquirer_id ?? atual.acquirer_id;
       if (n.data.enabled && !acquirerId) {
-        acquirerId = await adquirenteDaForma(tx, ator, n.data.name);
+        acquirerId = await adquirenteDaForma(tx, ator, n.data.name, n.data.conta?.id ?? null);
       } else if (n.data.enabled && n.data.acquirer_id === null && atual.acquirer?.archived_at && acquirerId) {
         // A maquininha atual está arquivada: reativa essa mesma, em vez de criar outra com o nome da forma.
         await tx.cardAcquirer.update({ where: { id: acquirerId }, data: { archived_at: null, updated_by_user_id: ator.id } });
@@ -555,6 +594,8 @@ export async function editarFormaAction(
           summary: `Reativou a adquirente ${atual.acquirer.name}`,
         });
       }
+      const fora = await recusaDeEmpresaDaMaquininha(tx, acquirerId, n.data.conta);
+      if (fora) throw new RecusaDaForma(fora);
       await tx.emporioPaymentMethod.update({
         where: { id: atual.id },
         data: {
@@ -582,6 +623,7 @@ export async function editarFormaAction(
     });
     return ok(nova);
   } catch (err) {
+    if (err instanceof RecusaDaForma) return err.recusa;
     if (ehErroUnico(err)) return RECUSA("Já existe uma forma com este nome.", "name", 409);
     throw err;
   }

@@ -7,7 +7,7 @@ import { diaComMensagem, guardEmporio, respostaDaAction } from "@/lib/emporio/ro
 
 /**
  * PATCH /api/v1/emporio/card-acquirers/:id  { name?, archived?, business_day_rule?, refunds_mdr_on_cancel?,
- * auto_anticipation_enabled?, auto_anticipation_pct_month?, auto_anticipation_business_days?, auto_anticipation_since? }:
+ * auto_anticipation_enabled?, auto_anticipation_pct_month?, auto_anticipation_business_days?, auto_anticipation_since?, bank_account_id? }:
  * só OWNER e gerente geral. Nome, configuração e arquivamento valem numa transação só.
  */
 
@@ -20,6 +20,7 @@ const schema = z.object({
   auto_anticipation_pct_month: z.number({ error: "Informe a taxa da antecipação automática, ao mês." }).nullable().optional(),
   auto_anticipation_business_days: z.number({ error: "Informe o prazo da antecipação automática, em dias úteis." }).optional(),
   auto_anticipation_since: diaComMensagem("Informe a data inicial da antecipação automática.").nullable().optional(),
+  bank_account_id: z.string({ error: "Escolha a conta de recebimento." }).nullable().optional(),
 });
 
 type Props = { params: Promise<{ id: string }> };

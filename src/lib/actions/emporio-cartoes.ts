@@ -69,6 +69,11 @@ export type AdquirenteView = {
   auto_anticipation_business_days: number;
   /** Dia de calendário (AAAA-MM-DD) a partir do qual a automática vale. */
   auto_anticipation_since: string | null;
+  /** Q687: conta sugerida ao criar uma forma, com a empresa dela. O nome é nulo para quem não vê conta. */
+  bank_account_id: string | null;
+  bank_account_name: string | null;
+  company_id: string | null;
+  company_name: string | null;
 };
 
 type AdquirenteRow = {
@@ -81,10 +86,12 @@ type AdquirenteRow = {
   auto_anticipation_pct_month: unknown;
   auto_anticipation_business_days: number;
   auto_anticipation_since: Date | null;
+  bank_account_id: string | null;
+  bank_account: { name: string; company_id: string; company: { name: string } } | null;
   _count: { fee_rates: number };
 };
 
-const viewDaAdquirente = (a: AdquirenteRow): AdquirenteView => ({
+const viewDaAdquirente = (a: AdquirenteRow, veConta: boolean): AdquirenteView => ({
   id: a.id,
   name: a.name,
   archived_at: a.archived_at ? a.archived_at.toISOString() : null,
@@ -95,6 +102,10 @@ const viewDaAdquirente = (a: AdquirenteRow): AdquirenteView => ({
   auto_anticipation_pct_month: decToNum(a.auto_anticipation_pct_month as never),
   auto_anticipation_business_days: a.auto_anticipation_business_days,
   auto_anticipation_since: a.auto_anticipation_since ? diaDe(a.auto_anticipation_since) : null,
+  bank_account_id: a.bank_account_id,
+  bank_account_name: veConta ? (a.bank_account?.name ?? null) : null,
+  company_id: a.bank_account?.company_id ?? null,
+  company_name: a.bank_account?.company.name ?? null,
 });
 
 /** Os seis campos de configuração da adquirente; ausente (undefined) = não muda. */
@@ -199,7 +210,39 @@ const configDaLinha = (a: AdquirenteRow): ConfigCompleta => ({
   auto_anticipation_since: a.auto_anticipation_since,
 });
 
-const INCLUDE_ADQUIRENTE = { _count: { select: { fee_rates: true } } } as const;
+const INCLUDE_ADQUIRENTE = {
+  bank_account: { select: { name: true, company_id: true, company: { select: { name: true } } } },
+  _count: { select: { fee_rates: true } },
+} as const;
+
+type ContaDaAdquirente = { id: string; name: string; company_id: string };
+
+/** Q687: a conta de recebimento escolhida. Nulo ou vazio limpa. */
+async function contaDeRecebimento(db: TenantPrismaClient, id: unknown): Promise<ActionResult<ContaDaAdquirente | null>> {
+  if (id === null || id === "") return ok(null);
+  const c =
+    typeof id === "string"
+      ? await db.bankAccount.findFirst({ where: { id }, select: { id: true, name: true, company_id: true, archived_at: true } })
+      : null;
+  if (!c) return fail("NOT_FOUND", "Conta não encontrada.", 404, "bank_account_id");
+  if (c.archived_at) return fail("VALIDATION_ERROR", "Esta conta está arquivada.", 422, "bank_account_id");
+  return ok({ id: c.id, name: c.name, company_id: c.company_id });
+}
+
+/** Q687: a troca de conta não pode deixar forma ligada recebendo em outra empresa que a maquininha. */
+async function exigirFormasNaEmpresa(tx: TenantTransactionClient, acquirerId: string, companyId: string): Promise<void> {
+  const formas = await tx.emporioPaymentMethod.findMany({
+    where: { acquirer_id: acquirerId, enabled: true, archived_at: null, bank_account: { company_id: { not: companyId } } },
+    select: { name: true },
+    orderBy: { name: "asc" },
+  });
+  if (formas.length > 0) {
+    const nomes = formas.map((f) => f.name).join(", ");
+    throw new RecusaDeCartao(
+      fail("EMPRESAS_DIFERENTES", `Estas formas usam conta de outra empresa: ${nomes}. Troque a conta delas antes.`, 409, "bank_account_id"),
+    );
+  }
+}
 
 export async function listarAdquirentesAction(
   db: TenantPrismaClient,
@@ -216,7 +259,8 @@ export async function listarAdquirentesAction(
     include: INCLUDE_ADQUIRENTE,
     orderBy: { name: "asc" },
   });
-  return ok(rows.map(viewDaAdquirente));
+  const veConta = await podeVerConta(db, ator);
+  return ok(rows.map((r) => viewDaAdquirente(r, veConta)));
 }
 
 async function nomeValido(
@@ -240,7 +284,7 @@ async function nomeValido(
 export async function criarAdquirenteAction(
   db: TenantPrismaClient,
   ator: Ator,
-  input: { name: string } & ConfigDaAdquirente,
+  input: { name: string; bank_account_id?: string | null } & ConfigDaAdquirente,
 ): Promise<ActionResult<AdquirenteView>> {
   const neg = await exigir(db, ator, "conta", "cadastrar uma adquirente");
   if (neg) return neg;
@@ -248,10 +292,12 @@ export async function criarAdquirenteAction(
   if (!nome.ok) return nome;
   const config = configFundida(input, CONFIG_PADRAO);
   if (!config.ok) return config;
+  const conta = await contaDeRecebimento(db, input?.bank_account_id ?? null);
+  if (!conta.ok) return conta;
   try {
     const criada = await db.$transaction(async (tx) => {
       const a = await tx.cardAcquirer.create({
-        data: scoped({ name: nome.data, updated_by_user_id: ator.id, ...config.data }),
+        data: scoped({ name: nome.data, bank_account_id: conta.data?.id ?? null, updated_by_user_id: ator.id, ...config.data }),
         include: INCLUDE_ADQUIRENTE,
       });
       await registrarNoHistorico(tx, ator, {
@@ -262,7 +308,7 @@ export async function criarAdquirenteAction(
       });
       return a;
     });
-    return ok(viewDaAdquirente(criada));
+    return ok(viewDaAdquirente(criada, await podeVerConta(db, ator)));
   } catch (err) {
     if (!ehErroUnico(err)) throw err;
     return fail("VALIDATION_ERROR", "Já existe uma adquirente com esse nome.", 409, "name");
@@ -278,7 +324,7 @@ export async function editarAdquirenteAction(
   db: TenantPrismaClient,
   ator: Ator,
   id: string,
-  input: { name?: string; archived?: boolean } & ConfigDaAdquirente,
+  input: { name?: string; archived?: boolean; bank_account_id?: string | null } & ConfigDaAdquirente,
 ): Promise<ActionResult<AdquirenteView>> {
   const neg = await exigir(db, ator, "conta", "editar uma adquirente");
   if (neg) return neg;
@@ -294,21 +340,47 @@ export async function editarAdquirenteAction(
   const config = configFundida(input, configDaLinha(atual as unknown as AdquirenteRow));
   if (!config.ok) return config;
 
+  // Indefinido não muda; a conta nova é conferida contra as formas ligadas dentro da transação.
+  let conta: ContaDaAdquirente | null = null;
+  if (input?.bank_account_id !== undefined) {
+    const r = await contaDeRecebimento(db, input.bank_account_id);
+    if (!r.ok) return r;
+    conta = r.data;
+  }
+  const contaId = input?.bank_account_id === undefined ? atual.bank_account_id : (conta?.id ?? null);
+  const trocaDeConta = contaId !== atual.bank_account_id;
+
   const arquivar = input?.archived === true && !atual.archived_at;
   const reativar = input?.archived === false && !!atual.archived_at;
 
   const antesCfg = paraHistorico(atual as unknown as AdquirenteRow);
   const mudancas = diferencas(antesCfg, paraHistorico(config.data), CAMPOS_DA_CONFIG);
+  const nomesDasContas = new Map<unknown, string>();
+  if (atual.bank_account) nomesDasContas.set(atual.bank_account_id, atual.bank_account.name);
+  if (conta) nomesDasContas.set(conta.id, conta.name);
+  // Compara os ids (duas contas podem ter o mesmo nome) e mostra os nomes.
+  mudancas.push(
+    ...diferencas(
+      { bank_account_id: atual.bank_account_id },
+      { bank_account_id: contaId },
+      { bank_account_id: "Conta de recebimento" },
+      { bank_account_id: (v) => nomesDasContas.get(v) ?? null },
+    ),
+  );
   try {
     const nova = await runSerializableTenantTransaction(db, async (tx) => {
       if (arquivar) {
         await exigirSemFormaLigada(tx, atual.id);
+      }
+      if (trocaDeConta && conta) {
+        await exigirFormasNaEmpresa(tx, atual.id, conta.company_id);
       }
       const a = await tx.cardAcquirer.update({
         where: { id: atual.id },
         data: {
           ...(nome !== null ? { name: nome } : {}),
           ...config.data,
+          ...(trocaDeConta ? { bank_account_id: contaId } : {}),
           ...(arquivar ? { archived_at: new Date() } : {}),
           ...(reativar ? { archived_at: null } : {}),
           updated_by_user_id: ator.id,
@@ -351,7 +423,7 @@ export async function editarAdquirenteAction(
       }
       return a;
     });
-    return ok(viewDaAdquirente(nova));
+    return ok(viewDaAdquirente(nova, await podeVerConta(db, ator)));
   } catch (err) {
     if (err instanceof RecusaDeCartao) return err.recusa;
     if (!ehErroUnico(err)) throw err;
@@ -387,10 +459,10 @@ export async function arquivarAdquirenteAction(
 ): Promise<ActionResult<AdquirenteView>> {
   const neg = await exigir(db, ator, "conta", "arquivar uma adquirente");
   if (neg) return neg;
-  const atual = await db.cardAcquirer.findFirst({ where: { id } });
+  const atual = await db.cardAcquirer.findFirst({ where: { id }, include: INCLUDE_ADQUIRENTE });
   if (!atual) return NAO_ACHADO("Adquirente");
   if (atual.archived_at) {
-    return ok(viewDaAdquirente({ ...atual, _count: { fee_rates: await db.cardFeeRate.count({ where: { acquirer_id: id } }) } }));
+    return ok(viewDaAdquirente(atual, await podeVerConta(db, ator)));
   }
   try {
     const nova = await runSerializableTenantTransaction(db, async (tx) => {
@@ -408,7 +480,7 @@ export async function arquivarAdquirenteAction(
       });
       return a;
     });
-    return ok(viewDaAdquirente(nova));
+    return ok(viewDaAdquirente(nova, await podeVerConta(db, ator)));
   } catch (err) {
     if (err instanceof RecusaDeCartao) return err.recusa;
     throw err;
@@ -422,10 +494,10 @@ export async function reativarAdquirenteAction(
 ): Promise<ActionResult<AdquirenteView>> {
   const neg = await exigir(db, ator, "conta", "reativar uma adquirente");
   if (neg) return neg;
-  const atual = await db.cardAcquirer.findFirst({ where: { id } });
+  const atual = await db.cardAcquirer.findFirst({ where: { id }, include: INCLUDE_ADQUIRENTE });
   if (!atual) return NAO_ACHADO("Adquirente");
   if (!atual.archived_at) {
-    return ok(viewDaAdquirente({ ...atual, _count: { fee_rates: await db.cardFeeRate.count({ where: { acquirer_id: id } }) } }));
+    return ok(viewDaAdquirente(atual, await podeVerConta(db, ator)));
   }
   const nova = await db.$transaction(async (tx) => {
     const a = await tx.cardAcquirer.update({
@@ -441,7 +513,7 @@ export async function reativarAdquirenteAction(
     });
     return a;
   });
-  return ok(viewDaAdquirente(nova));
+  return ok(viewDaAdquirente(nova, await podeVerConta(db, ator)));
 }
 
 /**
