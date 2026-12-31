@@ -380,6 +380,149 @@ async function main() {
     check("teto, em dia 490 sem encargo: paga direto, como antes",
       t4.ok && t4.data.waiting_approval === false && (await dinheiroDaConta(cT4)) === 490 && (await pedidosDe(cT4)).length === 0, j(t4));
     await limite(null);
+
+    // ------------------------------------------------------------------ Seção 12: o pedido que quita paga os juros do dia (Q693, D12)
+    console.log("\nSeção 12: pedido com juros automáticos aprovado em outro dia (Q693), teto 500,00, multa 4% e juros 1,225% ao mês");
+    // Contas à mão, principal 490,00. Multa = 490 x 4% = 19,60.
+    // No dia do pedido a conta venceu há 2 dias: juros = 490 x 1,225% / 30 x 2 = 0,40016..., 0,40. Para quitar: 510,00.
+    // No "dia seguinte" (vencimento recuado um dia) são 3 dias: juros = 490 x 1,225% / 30 x 3 = 0,60025, 0,60. Para quitar: 510,20.
+    await limite(500);
+    const tokDono = await token(ownerRow.email);
+    const rotaPedidos = () => import("@/app/api/v1/emporio/finance/payment-requests/route");
+    const lerPedido = async (id: string, situacao = "pendente"): Promise<Dado> => {
+      const m: Dado = await rotaPedidos();
+      const req = new Request(`http://localhost/api/v1/emporio/finance/payment-requests?status=${situacao}`);
+      const res = await withBearer(tokDono, (): Promise<Response> => m.GET(req));
+      const corpo = (await res.json().catch(() => ({}))) as Dado;
+      return Array.isArray(corpo?.data) ? corpo.data.find((x: Dado) => x.id === id) : undefined;
+    };
+    const pedirConta = async (nome: string, extra: (id: string) => Dado) => {
+      const c = await aPagar(fornE, 490, -2);
+      const r = await Dp.pagarDespesasAction(db, fin, { entry_ids: [c], from: { bank_account_id: conta }, ...extra(c) } as Dado);
+      check(`${nome}: vira pedido`, r.ok && r.data.waiting_approval === true, j(r));
+      const [p] = await pedidosDe(c);
+      if (!p) throw new Error(`${nome}: pedido não criado: ${j(r)}`);
+      return { c, id: p.id as string, p: p as Dado };
+    };
+    const envelhecer = (id: string) => prisma.financialEntry.update({ where: { id }, data: { due_date: new Date(`${diaIso(-3)}T00:00:00.000Z`) } });
+    const aprovar = (id: string) => Ap.aprovarPedidoDePagamentoAction(db, dono, id);
+    const cent = (v: unknown) => Math.round(Number(v ?? 0) * 100);
+    const somas = async (id: string) => {
+      const bs = await baixas(id);
+      const soma = (f: (b: Dado) => unknown) => bs.reduce((s: number, b: Dado) => s + cent(f(b)), 0) / 100;
+      return { n: bs.length, principal: soma((b) => b.amount), multa: soma((b) => b.fine_amount), juros: soma((b) => b.interest_amount), desconto: soma((b) => b.discount_amount) };
+    };
+    const movimentosDoPagamento = async (id: string) => {
+      const ids = (await baixas(id)).map((b) => b.id);
+      return prisma.cashMovement.findMany({ where: { tenant_id: t.id, financial_payment_id: { in: ids } } });
+    };
+    const saiuDe = (ms: Dado[], contaId: string) => ms.filter((m) => m.bank_account_id === contaId).reduce((s, m) => s + cent(m.amount), 0) / 100;
+    const quitouCom = async (id: string, total: number, multa: number, juros: number) => {
+      const s = await somas(id);
+      const dinheiro = await dinheiroDaConta(id);
+      const st = await status(id);
+      return { ok: s.principal === 490 && s.desconto === 0 && s.multa === multa && s.juros === juros && dinheiro === total && st === "paid", detalhe: j({ ...s, dinheiro, st }) };
+    };
+
+    console.log("12a. quitar, aprovado no dia seguinte");
+    const qa = await pedirConta("12a", (c) => ({ valores: [{ entry_id: c, amount: 510 }] }));
+    check("12a: o pedido grava total 510,00", Number(qa.p.total) === 510, j(qa.p));
+    await envelhecer(qa.c);
+    const va = await lerPedido(qa.id);
+    check("12a: a leitura traz total_today 510,20 e o total segue 510,00", va?.total_today === 510.2 && va?.total === 510, j(va ?? null));
+    const apA = await aprovar(qa.id);
+    check("12a: aprovado, a resposta diz paid.cash_amount 510,20", apA.ok && apA.data.paid?.cash_amount === 510.2, j(apA));
+    const qA = await quitouCom(qa.c, 510.2, 19.6, 0.6);
+    check("12a: saiu 510,20 (principal 490,00, multa 19,60, juros 0,60) e a conta não ficou com nada em aberto", qA.ok, qA.detalhe);
+    const va2 = await lerPedido(qa.id, "decididos");
+    check("12a: depois de decidido, total_today é nulo e o total segue 510,00", !!va2 && va2.total_today === null && va2.total === 510, j(va2 ?? null));
+
+    console.log("12b. quitar, aprovado no mesmo dia");
+    const qb = await pedirConta("12b", (c) => ({ valores: [{ entry_id: c, amount: 510 }] }));
+    const vb = await lerPedido(qb.id);
+    check("12b: total_today é igual ao total, 510,00", vb?.total_today === 510 && vb?.total === 510, j(vb ?? null));
+    const apB = await aprovar(qb.id);
+    const qB = await quitouCom(qb.c, 510, 19.6, 0.4);
+    check("12b: aprovado no mesmo dia paga o total, 510,00, e quita", apB.ok && apB.data.paid?.cash_amount === 510 && qB.ok, `${j(apB)} ${qB.detalhe}`);
+
+    console.log("12c. pedido parcial");
+    // Dinheiro 505,00 (acima do teto, abaixo dos 510,00 de quitar). Com 3 dias na aprovação:
+    // principal 485,01, multa 4% = 19,40, juros 485,01 x 1,225% / 30 x 3 = 0,59. Soma 505,00; sobra 4,99 em aberto.
+    const qc = await pedirConta("12c", (c) => ({ valores: [{ entry_id: c, amount: 505 }] }));
+    await envelhecer(qc.c);
+    const vc = await lerPedido(qc.id);
+    check("12c: parcial tem total_today nulo", !!vc && vc.total_today === null, j(vc ?? null));
+    const apC = await aprovar(qc.id);
+    const sC = await somas(qc.c);
+    check("12c: paga exatamente os 505,00 guardados (principal 485,01, multa 19,40, juros 0,59) e a conta segue aberta",
+      apC.ok && apC.data.paid?.cash_amount === 505 && (await dinheiroDaConta(qc.c)) === 505 && sC.principal === 485.01 && sC.multa === 19.4 && sC.juros === 0.59 && (await status(qc.c)) === "pending",
+      j([apC, sC]));
+
+    console.log("12d. juros e multa digitados");
+    // Digitados: multa 25,00 e juros 5,00 (acima do calculado, sem dispensa): quitar = 490 + 25 + 5 = 520,00.
+    const qd = await pedirConta("12d", (c) => ({ valores: [{ entry_id: c, amount: 520, fine: 25, interest: 5 }] }));
+    await envelhecer(qd.c);
+    const vd = await lerPedido(qd.id);
+    check("12d: digitado tem total_today nulo", !!vd && vd.total_today === null, j(vd ?? null));
+    const apD = await aprovar(qd.id);
+    const qD = await quitouCom(qd.c, 520, 25, 5);
+    check("12d: paga os valores guardados, 520,00 (multa 25,00 e juros 5,00)", apD.ok && apD.data.paid?.cash_amount === 520 && qD.ok, `${j(apD)} ${qD.detalhe}`);
+
+    // Só a multa digitada (25,00), juros automáticos: quitar no dia = 490 + 25 + 0,40 = 515,40. Não é marcado.
+    // Com 3 dias: principal 489,80 + multa 25,00 + juros 489,80 x 1,225% / 30 x 3 = 0,60 = 515,40; sobra 0,20.
+    const qd2 = await pedirConta("12d2", (c) => ({ valores: [{ entry_id: c, amount: 515.4, fine: 25 }] }));
+    await envelhecer(qd2.c);
+    const vd2 = await lerPedido(qd2.id);
+    check("12d2: só a multa digitada também tem total_today nulo", !!vd2 && vd2.total_today === null, j(vd2 ?? null));
+    const apD2 = await aprovar(qd2.id);
+    const sD2 = await somas(qd2.c);
+    check("12d2: paga os 515,40 guardados (principal 489,80, multa 25,00, juros 0,60)",
+      apD2.ok && apD2.data.paid?.cash_amount === 515.4 && (await dinheiroDaConta(qd2.c)) === 515.4 && sD2.principal === 489.8 && sD2.multa === 25 && sD2.juros === 0.6,
+      j([apD2, sD2]));
+
+    console.log("12e. o aberto mudou depois do pedido");
+    const qe = await pedirConta("12e", (c) => ({ valores: [{ entry_id: c, amount: 510 }] }));
+    await prisma.financialEntry.update({ where: { id: qe.c }, data: { amount: 500 } });
+    const movAntes = await prisma.cashMovement.count({ where: { tenant_id: t.id } });
+    const apE = await aprovar(qe.id);
+    check("12e: recusa 409 PEDIDO_DESATUALIZADO em request_id", !apE.ok && apE.status === 409 && apE.code === "PEDIDO_DESATUALIZADO" && apE.field === "request_id", j(apE));
+    const pE = await prisma.emporioPaymentRequest.findUnique({ where: { id: qe.id } });
+    check("12e: nada foi gravado (sem baixa, sem movimento de caixa, conta e pedido pendentes)",
+      (await baixas(qe.c)).length === 0 && (await prisma.cashMovement.count({ where: { tenant_id: t.id } })) === movAntes && (await status(qe.c)) === "pending" && pE?.status === "pendente",
+      j(pE));
+
+    console.log("12f. duas origens");
+    const qf = await pedirConta("12f", (c) => ({
+      from: undefined, valores: [{ entry_id: c, amount: 510 }],
+      origens: [{ from: { bank_account_id: conta }, amount: 300 }, { from: { bank_account_id: conta2 }, amount: 210 }],
+    }));
+    await envelhecer(qf.c);
+    const vf = await lerPedido(qf.id);
+    check("12f: a leitura traz total_today 510,20", vf?.total_today === 510.2 && vf?.total === 510, j(vf ?? null));
+    const apF = await aprovar(qf.id);
+    check("12f: aprovado, paid.cash_amount 510,20", apF.ok && apF.data.paid?.cash_amount === 510.2, j(apF));
+    const msF = await movimentosDoPagamento(qf.c);
+    check("12f: a primeira origem leva a diferença (300,20) e a segunda fica com o guardado (210,00)",
+      saiuDe(msF, conta) === 300.2 && saiuDe(msF, conta2) === 210, j([saiuDe(msF, conta), saiuDe(msF, conta2)]));
+    const qF = await quitouCom(qf.c, 510.2, 19.6, 0.6);
+    check("12f: a conta não ficou com nada em aberto", qF.ok, qF.detalhe);
+
+    console.log("12g. pedido sem a marca (antigo): valores de quitar só com entry_id e amount");
+    // Paga os 510,00 guardados. Com 3 dias: principal 489,81 + multa 19,59 + juros 0,60 = 510,00; sobra 0,19.
+    const qg = await pedirConta("12g", (c) => ({ valores: [{ entry_id: c, amount: 510 }] }));
+    await prisma.emporioPaymentRequest.update({
+      where: { id: qg.id },
+      data: { pay_input: { ...((qg.p.pay_input ?? {}) as Dado), valores: [{ entry_id: qg.c, amount: 510 }] } },
+    });
+    await envelhecer(qg.c);
+    const vg = await lerPedido(qg.id);
+    check("12g: sem a marca, total_today é nulo", !!vg && vg.total_today === null, j(vg ?? null));
+    const apG = await aprovar(qg.id);
+    const sG = await somas(qg.c);
+    check("12g: paga o valor guardado, 510,00 (principal 489,81, multa 19,59, juros 0,60), como antes",
+      apG.ok && apG.data.paid?.cash_amount === 510 && (await dinheiroDaConta(qg.c)) === 510 && sG.principal === 489.81 && sG.multa === 19.59 && sG.juros === 0.6 && (await status(qg.c)) === "pending",
+      j([apG, sG]));
+    await limite(null);
   } finally {
     for (const id of tenantIds.reverse()) {
       await prisma.tenant.delete({ where: { id } }).catch((e: unknown) => console.log(`  (teardown ${id}: ${e instanceof Error ? e.message.slice(0, 200) : e})`));
