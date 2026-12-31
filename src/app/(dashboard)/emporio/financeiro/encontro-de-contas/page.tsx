@@ -36,7 +36,7 @@ export default async function EncontroDeContasPage({
   const { empresas, empresa: daUrl } = await lerEmpresaDaUrl(db, user, q.empresa);
   // Com uma empresa só, não há o que escolher: o seletor some e a tela já trabalha nela.
   const empresa = daUrl || (empresas.length === 1 ? empresas[0].id : "");
-  const caminho = [{ rotulo: "Dinheiro", href: "/emporio/financeiro" }];
+  const caminho = [{ rotulo: "Financeiro", href: "/emporio/financeiro" }];
   const ajuda =
     "Compensa, sem dinheiro, o que o cliente deve com o que a empresa deve ao mesmo CPF ou CNPJ como fornecedor. Os dois lados somam o mesmo valor, o encontro ganha um número e dá para estornar o encontro inteiro.";
 

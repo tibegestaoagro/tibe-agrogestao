@@ -27,7 +27,7 @@ export default async function CentrosDeCustoPage() {
     <div className="space-y-6">
       <CabecalhoDaTela
         titulo="Centros de custo"
-        caminho={pode(papel, "dinheiro") ? [{ rotulo: "Dinheiro", href: "/emporio/financeiro" }] : undefined}
+        caminho={pode(papel, "dinheiro") ? [{ rotulo: "Financeiro", href: "/emporio/financeiro" }] : undefined}
         ajuda="Onde cada despesa e cada receita é classificada. Só os subcentros (as folhas da árvore) recebem lançamentos."
       >
         {podeEscrever
