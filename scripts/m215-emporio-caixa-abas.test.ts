@@ -92,6 +92,8 @@ async function comBanco() {
     const loja = await Cat.criarEstabelecimentoAction(db, owner, { name: "M215 Loja" });
     if (!loja.ok) throw new Error(`loja: ${j(loja)}`);
     const lojaId: string = loja.data.id;
+    // D21 (Q695): esta suíte supõe a entrega aguardando; a chave da loja nasce desligada.
+    await prisma.establishment.updateMany({ where: { id: lojaId }, data: { handover_confirmation_required: true } });
     const caixa = await db.cashRegister.findFirst({ where: { establishment_id: lojaId, number: 1 } });
     if (!caixa) throw new Error("sem caixa 1");
     await db.cashMovement.create({

@@ -66,8 +66,9 @@ async function main() {
     await prisma.tenantFeature.create({ data: { tenant_id: t.id, feature_key: "emporio", enabled: true } });
     const empresa = await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: `Empresa M206 ${rotulo} ${stamp}` } });
     const outra = await prisma.emporioCompany.create({ data: { tenant_id: t.id, name: `Outra M206 ${rotulo} ${stamp}` } });
+    // D21 (Q695): esta suíte supõe a entrega aguardando; a chave da loja nasce desligada.
     const mkLoja = async (nome: string) => {
-      const l = await prisma.establishment.create({ data: { tenant_id: t.id, name: `${nome} M206 ${rotulo} ${stamp}`, company_id: empresa.id } });
+      const l = await prisma.establishment.create({ data: { tenant_id: t.id, name: `${nome} M206 ${rotulo} ${stamp}`, company_id: empresa.id, handover_confirmation_required: true } });
       const r = await prisma.cashRegister.create({ data: { tenant_id: t.id, establishment_id: l.id, number: 1 } });
       await prisma.cashMovement.create({
         data: { tenant_id: t.id, establishment_id: l.id, cash_register_id: r.id, direction: "entrada", origin: "implantacao", amount: 1000, occurred_at: new Date(Date.now() - DIA) },

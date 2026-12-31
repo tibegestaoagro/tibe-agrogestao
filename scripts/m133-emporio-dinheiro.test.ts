@@ -234,9 +234,9 @@ check("caixa não abre /emporio/financeiro/pagar", veAPagina(ctx("caixa", ["L"])
 
 const fin = menuDoEmporio(ctx("financeiro", null));
 check(
-  "Financeiro: Dinheiro com 8 itens (inclui Encontro de contas)",
-  j(rotulosDe(grupo(fin, "Dinheiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Encontro de contas", "Aprovações", "Fechamentos", "Centros de custo"]),
-  j(rotulosDe(grupo(fin, "Dinheiro"))),
+  "Financeiro: Financeiro com 8 itens (inclui Encontro de contas)",
+  j(rotulosDe(grupo(fin, "Financeiro"))) === j(["Hoje", "Caixa", "A receber", "A pagar", "Encontro de contas", "Aprovações", "Fechamentos", "Centros de custo"]),
+  j(rotulosDe(grupo(fin, "Financeiro"))),
 );
 check(
   "Financeiro tem o item Estatísticas",
