@@ -36,18 +36,28 @@ NFS-e, teto de aprovação desligado. **Nenhuma mudança precisa tratar dado ant
 
 ## 4. Decisões
 
-Quatro dependem de resposta do usuário e estão marcadas **(a confirmar)**: o desenho traz a recomendação.
+As Q672, Q673, Q678 e Q687 foram confirmadas pelo usuário em 31/12, por pergunta própria. As demais são escolhas de
+quem desenhou, a conferir na aprovação.
 
 - **Q669, divisão.** Planos A, B e C, nessa ordem. Itens A1 a A9, B1 a B7, C1 a C4 (seção 5).
-- **Q670, quem é "a gerência".** Dono, Gerente geral, Gestor da loja (na loja dele) e Financeiro. A decisão citou "Dono,
-  Gestor e Financeiro"; o Gerente geral entra porque vê tudo o que o Gestor vê, em todas as lojas. Ação nova em
-  `src/lib/emporio/papel.ts`: `ve_valores_da_venda` = `gestor_da_loja` na loja da venda, ou papel `financeiro`.
+- **Q670, quem é "a gerência".** Dono, Gerente geral, Gestor da loja e Financeiro. A decisão citou "Dono, Gestor e
+  Financeiro"; o Gerente geral entra porque vê tudo o que o Gestor vê, em todas as lojas. Duas ações novas em
+  `src/lib/emporio/papel.ts`: `ve_valores_da_venda` (com loja) = `gestor_da_loja` na loja da venda, ou papel
+  `financeiro`; `ve_comissao` (sem loja) = papel `dono`, `gerente_geral`, `gestor` ou `financeiro`. O vendedor não tem
+  loja no cadastro (`EmporioSeller`), e o saldo dele soma todas as lojas: por isso todo Gestor vê percentual, saldo e
+  extrato inteiros, sem recorte por loja.
 - **Q671, o recorte vale no servidor.** Campo que a pessoa não pode ver volta `null` (lista, vazia) em toda resposta
   de venda. Nunca `0`, que seria mentira. O que está gravado no banco não muda.
-- **Q672, tela Vendedores (a confirmar).** Recomendação: percentual, saldo e extrato de comissão só para a gerência,
-  também em `/emporio/vendedores` e em `GET /sellers`. Sem isso, o vendedor continua vendo a comissão de todos.
-- **Q673, prévia no balcão (a confirmar).** Recomendação: a linha "Taxa X%: líquido R$ ..." do Vender some para quem
-  não é da gerência; o aviso "A forma não tem taxa para Nx" continua para todos.
+- **Q672, tela Vendedores (confirmada).** Percentual, saldo e extrato de comissão só para quem passa em `ve_comissao`,
+  também em `/emporio/vendedores` e em `GET /sellers`. Os outros veem nome e contato. Cadastrar ou editar vendedor
+  continua com a chave `lancar_compra`, mas enviar `commission_pct` sem passar em `ve_comissao` é recusado com 403 em
+  `commission_pct`; a edição que não envia o campo mantém o percentual gravado.
+- **Q673, taxa do cartão no Vender (confirmada).** A linha "Taxa X%: líquido R$ ..." some para quem não passa em
+  `ve_valores_da_venda`; o aviso "A forma não tem taxa para Nx" continua para todos. Para valer no servidor (Q671): em
+  `listarFormasDoBalcaoAction` (`ACT/emporio-formas-pagamento.ts:434`), quem não passa recebe `fees` só com as parcelas
+  que existem, e percentual, valor fixo e prazo nulos; a tela usa a lista para o aviso. As leituras de configuração
+  (`GET card-fee-rates` e `GET card-acquirers`) passam a recusar quem não é da gerência, se nenhuma tela desses papéis
+  as consome; se alguma consome, recebem o mesmo recorte. O plano confere os consumidores antes de escolher.
 - **Q674, contatos da fazenda.** A recusa fica na action (`ACT/contacts.ts`), para todo ator "só do Empório". Isso
   inclui Gerente geral e Financeiro, que são só do Empório desde a Q190. As rotas não mudam.
 - **Q675, prévia do custo médio.** O Gerente geral vê só a seção "Custo médio". O resto de Resultados (regime,
@@ -56,10 +66,14 @@ Quatro dependem de resposta do usuário e estão marcadas **(a confirmar)**: o d
   clique em "Buscar".
 - **Q677, CPF do cheque.** A checagem roda na tela antes do envio, nos quatro lugares (Vender, troca, receber fiado,
   receber títulos). O servidor não muda: a recusa dele continua como garantia.
-- **Q678, teto e desconto (a confirmar).** Recomendação: o teto compara o maior entre o principal e o dinheiro que
-  sai. Juros e multa sobem a conta; desconto não baixa. Mantém a Q412 ("desconto não esconde conta grande").
-- **Q679, teto: duas contas.** A conferência do teto passa a calcular com juros e multa automáticos na data da baixa.
-  O total gravado no pedido continua sendo o aberto sem encargo automático, porque a aprovação compara esse número.
+- **Q678, teto e desconto (confirmada).** O teto compara o maior entre o principal (com cheques) e o dinheiro que sai.
+  Juros e multa sobem a conta; desconto não baixa. Mantém a Q412 ("desconto não esconde conta grande").
+- **Q679, teto: muda a comparação, não o pedido.** A conferência do teto passa a calcular com juros e multa
+  automáticos na data da baixa. O que o pedido grava (`total`, `origens`, `pay_input`) e o que a aprovação compara não
+  mudam nos casos que funcionam hoje: a `m172` seção 6 (pedido sem `valores`, total de 1.000 sem encargo, aprovação
+  pagando 1.022,33) fica verde sem alteração. O caso que hoje é recusado (a tela envia `valores` já com o encargo
+  automático) passa a virar pedido com `total` igual ao dinheiro enviado, somando com as origens; esse pedido ganha
+  prova própria: aprovado no mesmo dia, paga o valor do pedido.
 - **Q680, pedido de gaveta.** Estado novo `vencido`. Vence pelo caixa gravado no pedido, inteiro, mesmo com várias
   origens. Quem fecha o caixa é avisado antes de confirmar; quem pediu recebe email; a conta volta ao A pagar.
 - **Q681, margem.** A comissão é rateada por item, pelo valor do item, como `parteDaComissaoPorItem` já faz. Entram
@@ -69,15 +83,16 @@ Quatro dependem de resposta do usuário e estão marcadas **(a confirmar)**: o d
 - **Q683, extrato em mês fechado.** O saldo do arquivo não é gravado em nenhum dos dois lugares
   (`EmporioBankStatementImport` e `EmporioBankBalanceCheck`). Os lançamentos entram. A resposta ganha `balance_skipped`.
 - **Q684, quadro e DRE.** `apurarLoja` devolve um campo novo, `diferencaEntregaCent`, sem somar em `perdasCent`: a DRE
-  passa a ler esse campo, e não dobra. Loja arquivada entra quando a apuração dela no período não é zero. Mês já
-  fechado continua mostrando o retrato gravado.
+  passa a ler esse campo, e não dobra. Loja arquivada entra quando a apuração dela no período não é zero, em tudo o
+  que usa `lerVisao` (quadro, resultado por loja, produtos e margem negativa), com ou sem empresa filtrada: assim a
+  soma por produto fecha com o quadro. Mês já fechado continua mostrando o retrato gravado.
 - **Q685, devedor sem cadastro.** Entra nos vencidos do resumo, na idade da dívida e no Meu Dia, agrupado pelo nome
   digitado (aparado, sem diferença de maiúscula). A tela Cobrança fica de fora (não há telefone). No Meu Dia, só para
   quem abre o A receber.
 - **Q686, acordo desfeito.** Coluna nova `EmporioCreditAgreement.undone_origins` (JSON). Parcelas do desfeito ganham o
   estado `desfeita`. Acordo desfeito antes da publicação mostraria só as parcelas; não existe nenhum em produção.
-- **Q687, maquininha (a confirmar).** Recomendação: `CardAcquirer.bank_account_id` opcional, como conta padrão. A conta
-  que vale em cada venda continua sendo a da forma de pagamento, como hoje. Uma maquininha serve a uma empresa.
+- **Q687, maquininha (confirmada).** `CardAcquirer.bank_account_id` opcional, como conta padrão. A conta que vale em
+  cada venda continua sendo a da forma de pagamento, como hoje. Uma maquininha serve a uma empresa.
 - **Q688, troca pelo XML original.** Automática, no próprio Importar, só para a nota guardada como cópia sem
   assinatura. Vale nos três estados (pendente, lançada, descartada) e não muda o estado.
 - **Q689, NFS-e bipada.** Formulário curto, aberto pelo "Bipar nota" das Notas recebidas. A chave é aceita digitada ou
@@ -98,12 +113,16 @@ Quatro dependem de resposta do usuário e estão marcadas **(a confirmar)**: o d
   aplicada a todo retorno público: `lerVendaAction`, `listarVendasAction`, `venderAction` (inclusive a repetição por
   chave), `cancelarVendaAction`, `editarVendaAction`, `mudarPedidoParaEntregaAction`, `devolverAction`, `trocarAction`.
   `seller_commission_pct` e `seller_commission` (venda e devolução) voltam `null`. O nome do vendedor continua.
-  Com a Q672 confirmada: `listarVendedoresAction` e `lerVendedorAction` (`ACT/emporio-vendedores.ts`) devolvem
-  `commission_pct`, `balance` e o extrato só para a gerência, e o campo de percentual do cadastro some para os outros.
+  Pela Q672: `listarVendedoresAction` e `lerVendedorAction` (`ACT/emporio-vendedores.ts`) devolvem `commission_pct`,
+  `balance` e o extrato só para quem passa em `ve_comissao` (`null` e lista vazia para os outros);
+  `cadastrarVendedorAction` e `editarVendedorAction` recusam `commission_pct` de quem não passa; e o campo de
+  percentual, o saldo e o extrato somem das telas de Vendedores para esses papéis. O Manual
+  (`partes-tarefa-3.tsx`, comissão do vendedor) passa a dizer quem vê.
 - **A2, líquido do cartão (5.62).** O mesmo recorte: `fee_pct`, `fee_amount`, `fee_fixed_amount`, `fee_rate_id` nulos
   e `receivables: []`. A tela não muda: sem `fee_pct`, o bloco de taxa, líquido, parcelas e "antecipada" some
-  (`EMP/vendas/[id]/page.tsx:433`). Ficam o valor e a forma. Com a Q673 confirmada: `InfoDaForma` em
-  `EMP/_components/venda-campos-pagamento.tsx:186` mostra a linha de taxa e líquido só para a gerência.
+  (`EMP/vendas/[id]/page.tsx:433`). Ficam o valor e a forma. Pela Q673: `InfoDaForma` em
+  `EMP/_components/venda-campos-pagamento.tsx:186` mostra a linha de taxa e líquido só para a gerência, e as três
+  leituras de taxa seguem o recorte descrito na decisão.
 - **A3, contatos da fazenda (5.76).** `recusaDosContatos` (`ACT/contacts.ts:189`) e `getContactDetail` (387) passam a
   recusar todo ator com `soDaLoja`, com 403. Página `/contatos` e agente do WhatsApp chamam sem ator e não mudam.
   Mudam de sentido: `m87` (498 a 512, e o controle da Q190 em 609 a 626, que passa a usar `/api/v1/meu-dia`), `m279`
