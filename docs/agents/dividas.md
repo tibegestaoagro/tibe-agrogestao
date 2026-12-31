@@ -397,6 +397,18 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
 - **Arrumação:** o ramo `company_id === null` dos destinos da transferência é código morto (`BankAccount.company_id` é
   obrigatório); laço de `FormData` repetido em `paginacao-da-url.tsx` e `segmento-filtro.tsx`; o comentário do C16 diz
   "nome único no tenant" (a garantia é da aplicação, sem índice); aspas simples na frase do break-even em `endpoints.ts`.
+- **Manual, texto:** os passos de "Receber de vários clientes" (`partes-tarefa-2.tsx`) e de "Prever" (`partes-tarefa-4.tsx`)
+  não mandam trocar para "Por cliente". A vista padrão do Fiado é "Por título" desde o C73, e nela não existem "Receber dos
+  marcados" por cliente nem "Prever". A própria tela manda usar a vista Por cliente, e as figuras já mostram essa vista.
+- **Manual, figuras:** em `financeiro-cobranca`, o cartão "Vencido" e a lista mostram valores diferentes, porque o banco
+  local está gasto (a figura anterior já era assim); em `conta-a-receber-nova`, ao fundo, uma venda vence antes da emissão;
+  em `receber-titulos-marcados-celular`, a bolinha 2 cobre o triângulo de "Desconto e encargos deste título". Para fechar:
+  refazer num banco limpo.
+- **Roteiro `manual-emporio`:** `preparar()` usa a chave fixa `manual-emporio-fiado-vencido`. Num banco em que outra rodada
+  já quitou essa venda, ela não é recriada e a figura `financeiro-cobranca` reprova.
+- **Roteiro `emporio-informacao-amarrada` depende do dia.** O último dia do mês foi consertado em 31/12 (a conta de amanhã
+  sai do previsto do mês). No dia 01, o pago e o recebido de ontem saem de "Este mês" e os cartões esperados mudam (visto
+  por leitura, não rodado).
 - **Olho humano:** celular de verdade, tema escuro, os 390 px do C37 e do C40, e a folha A4.
 
 ### 5.82 Empório, nota impressa em Compras e quatro dívidas (Q653 a Q660): o que ficou para depois
