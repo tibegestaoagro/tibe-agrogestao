@@ -1628,7 +1628,7 @@ figura("receber-por-titulo", "ct", "/emporio/financeiro/receber", [
     (4, "M.TH('Vencimento')", "o cabecalho Vencimento"),
     (5, "M.TH('Em aberto')", "a coluna Em aberto"),
     (6, "(M.C('Total geral:') || M.C('Total em aberto')).parentElement", "o rodape com o total geral e o marcado"),
-], estado=estado_receber_por_titulo, hd=1400, hc=1900)
+], estado=estado_receber_por_titulo, hd=1400, hc=1900, cantos={("celular", 1): 0})
 
 figura("receber-titulos-marcados", "ct", "/emporio/financeiro/receber", [
     (1, "M.A('Valor a receber de Venda nº 2 (Maria Souza)')", "o valor do titulo"),
@@ -1739,7 +1739,7 @@ figura("juros-e-multa-receber", "jm", "/emporio/financeiro/receber", [
     (2, "M.A('Juros (R$) de Venda nº 1 (Ana Souza)')", "o campo Juros"),
     (3, "M.A('Multa (R$) de Venda nº 1 (Ana Souza)')", "o campo Multa"),
     (4, "M.C('Calculado:')", "a linha Calculado"),
-], estado=estado_juros_receber, hd=1000, hc=1500)
+], estado=estado_juros_receber, hd=1000, hc=1500, cantos={("celular", 1): 6})
 
 # As figuras da Entrega 6a (fechamento do mes) saem de uma conta propria, montada por
 # scripts/_cenario-emporio-fechamento.ts (--nomes-do-manual): a sessao se chama 'fe'. Rodam sozinhas:
@@ -2336,7 +2336,7 @@ figura("pagar-encargos", "dono", PAGAR_DA_LOJA, [
 
 
 def estado_receber_lote():
-    ir("/emporio/financeiro/receber")
+    ir("/emporio/financeiro/receber?modo=cliente")
     inicializar_pagina()
     ocultar_fixtures()
     for nome in ("Chácara Três Irmãos",):
@@ -2351,7 +2351,7 @@ def estado_receber_lote():
     confere("receber-lote: o painel do lote abriu", painel_aberto())
 
 
-figura("receber-lote", "dono", "/emporio/financeiro/receber", [
+figura("receber-lote", "dono", "/emporio/financeiro/receber?modo=cliente", [
     (1, "M.L('Valor a receber por cliente')", "o valor de cada cliente"),
     (2, "M.L('Como pagaram')", "o campo Como pagaram"),
     (3, SUBMIT_DO_PAINEL, "o botao com o total"),
@@ -2411,7 +2411,7 @@ def estado_prever_titulo():
     time.sleep(0.8)
 
 
-figura("prever-titulo", "dono", "/emporio/financeiro/receber", [
+figura("prever-titulo", "dono", "/emporio/financeiro/receber?modo=cliente", [
     (1, "M.L('Data prevista')", "o campo Data prevista"),
     (2, "M.L('Motivo')", "o campo Motivo"),
     (3, SUBMIT_DO_PAINEL, "o botao Salvar previsao"),
