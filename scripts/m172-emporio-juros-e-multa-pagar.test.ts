@@ -596,6 +596,47 @@ async function main() {
     const apJ = await aprovar(qj.id);
     const qJ = await quitouCom(qj.c, 514.6, 19.6, 5);
     check("12j: paga os valores guardados, 514,60 (multa 19,60 e juros 5,00)", apJ.ok && apJ.data.paid?.cash_amount === 514.6 && qJ.ok, `${j(apJ)} ${qJ.detalhe}`);
+
+    console.log("12k. o total do dia fica menor que o guardado por mais do que a primeira origem");
+    // Pedido de 510,00 (490 + 19,60 + 0,40). Com a regra do fornecedor desligada, a conta pede 490,00: diferença de -20,00,
+    // que entra na primeira origem. Com origens 10 + 500 a primeira ficaria em -10,00: recusa.
+    // Controle, origens 500 + 10: a primeira fica em 480,00, a segunda em 10,00, total 490,00.
+    await limite(500);
+    const regraDoFornE = (active: boolean) =>
+      prisma.emporioChargeRule.updateMany({ where: { tenant_id: t.id, supplier_id: fornE.id, side: "pagar" }, data: { active } });
+    const pedirDuas = (nome: string, primeira: number, segunda: number) =>
+      pedirConta(nome, (c) => ({
+        from: undefined, valores: [{ entry_id: c, amount: 510 }],
+        origens: [{ from: { bank_account_id: conta }, amount: primeira }, { from: { bank_account_id: conta2 }, amount: segunda }],
+      }));
+    const qk = await pedirDuas("12k", 10, 500);
+    const qk2 = await pedirDuas("12k controle", 500, 10);
+    await regraDoFornE(false);
+    try {
+      const vk = await lerPedido(qk.id);
+      check("12k: a leitura traz total_today nulo e o total segue 510,00", !!vk && vk.total_today === null && vk.total === 510, j(vk ?? null));
+      const movK = await prisma.cashMovement.count({ where: { tenant_id: t.id } });
+      const apK = await aprovar(qk.id);
+      check("12k: aprovar recusa 409 PEDIDO_DESATUALIZADO em request_id",
+        !apK.ok && apK.status === 409 && apK.code === "PEDIDO_DESATUALIZADO" && apK.field === "request_id", j(apK));
+      const pK = await prisma.emporioPaymentRequest.findUnique({ where: { id: qk.id } });
+      check("12k: nada foi gravado (sem baixa, sem movimento de caixa, conta e pedido pendentes)",
+        (await baixas(qk.c)).length === 0 && (await prisma.cashMovement.count({ where: { tenant_id: t.id } })) === movK &&
+          (await status(qk.c)) === "pending" && pK?.status === "pendente",
+        j(pK));
+
+      const vk2 = await lerPedido(qk2.id);
+      check("12k controle: total_today 490,00", vk2?.total_today === 490 && vk2?.total === 510, j(vk2 ?? null));
+      const apK2 = await aprovar(qk2.id);
+      const msK = await movimentosDoPagamento(qk2.c);
+      const sK = await somas(qk2.c);
+      check("12k controle: paga 490,00 (480,00 da primeira origem e 10,00 da segunda) e quita",
+        apK2.ok && apK2.data.paid?.cash_amount === 490 && saiuDe(msK, conta) === 480 && saiuDe(msK, conta2) === 10 &&
+          sK.principal === 490 && sK.multa === 0 && sK.juros === 0 && (await status(qk2.c)) === "paid",
+        j([apK2, saiuDe(msK, conta), saiuDe(msK, conta2), sK]));
+    } finally {
+      await regraDoFornE(true);
+    }
     await limite(null);
   } finally {
     for (const id of tenantIds.reverse()) {
