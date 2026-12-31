@@ -142,7 +142,7 @@ export function ParteDeDinheiro() {
       <Tarefa
         paraQueServe="Dizer quando uma conta atrasada ou combinada vai mesmo ser paga ou recebida, para o fluxo projetado cair na semana certa."
         passos={[
-          <>Clique em <strong>Prever</strong> na linha do fiado, da conta avulsa, da conta a pagar ou na ficha do cliente. Quem tem mais de uma conta aberta escolhe qual em <strong>Conta</strong>.</>,
+          <>Clique em <strong>Prever</strong>: em <strong>A receber</strong>, aba Fiado, vista <strong>Por cliente</strong>, na linha do cliente ou da conta avulsa; em <strong>A pagar</strong>, na linha da conta; ou na ficha do cliente, no topo. O Gestor da loja não abre o A receber: ele prevê pela ficha do cliente ou pelo A pagar. Quem tem mais de uma conta aberta escolhe qual em <strong>Conta</strong>.</>,
           <>Escolha a <strong>Data prevista</strong> (hoje ou depois: a previsão não vai ao passado) e escreva o <strong>Motivo</strong>, que é obrigatório e fica no Histórico. Clique em <strong>Salvar previsão</strong>.</>,
           <>A linha passa a mostrar <strong>Previsto</strong> e a data, ao lado do vencimento. O vencimento não muda, e a cobrança segue pelo vencimento: só o <strong>Fluxo projetado</strong> lê a previsão.</>,
           <>Para tirar a previsão, abra <strong>Prever</strong> de novo, clique em <strong>Limpar previsão</strong> e escreva o motivo.</>,

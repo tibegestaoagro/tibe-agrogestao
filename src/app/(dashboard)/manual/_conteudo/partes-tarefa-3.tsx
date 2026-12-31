@@ -164,7 +164,7 @@ export function ParteDeConfiguracoes() {
           },
           {
             quando: "Não vejo a seção Resultados",
-            fazer: "É de propósito: ela é só do Dono e do Financeiro.",
+            fazer: "É de propósito: ela é só do Dono e do Financeiro. O Gerente geral vê nela apenas o Custo médio.",
           },
         ]}
       >
@@ -179,7 +179,7 @@ export function ParteDeConfiguracoes() {
 
       <Subtitulo id="custo-medio-por-empresa">Custo médio por empresa</Subtitulo>
       <Tarefa
-        paraQueServe="Escolher se o custo médio de cada produto é calculado loja por loja ou por empresa, somando as lojas dela. O Dono e o Financeiro veem a prévia; só o Dono troca."
+        paraQueServe="Escolher se o custo médio de cada produto é calculado loja por loja ou por empresa, somando as lojas dela. O Dono, o Gerente geral e o Financeiro veem a prévia; só o Dono troca."
         passos={[
           <>Em <strong>Configurações</strong>, na seção <strong>Resultados</strong>, ache <strong>Custo médio</strong>. A frase <strong>Modo atual</strong> diz se a conta está <strong>Por loja</strong> ou <strong>Por empresa</strong>. A conta começa por loja.</>,
           <>Abaixo, a prévia mostra, para cada produto com estoque, o custo médio de cada loja da empresa e o <strong>Custo da empresa</strong>, com a diferença entre os dois. A prévia vale com o modo em qualquer posição: serve para decidir antes de trocar.</>,
@@ -730,9 +730,10 @@ export function ParteDeVendedores() {
         paraQueServe="Guardar o vendedor e o percentual dele, para escolher na venda e no orçamento."
         passos={[
           <>Abra <strong>Meu Empório</strong>, <strong>Vendas</strong> e <strong>Vendedores</strong>. Clique em <strong>Novo vendedor</strong>.</>,
-          <>Só o nome é obrigatório. Em <strong>Comissão (%)</strong>, digite o percentual com vírgula, por exemplo 2,5, ou deixe vazio para um vendedor sem comissão (como o Site).</>,
+          <>Só o nome é obrigatório. Em <strong>Comissão (%)</strong>, digite o percentual com vírgula, por exemplo 2,5, ou deixe vazio para um vendedor sem comissão (como o Site). O Administrativo e o Vendedor com a chave Lançar compra cadastram sem esse campo.</>,
           <>Em <strong>Usuário do sistema</strong>, ligue o vendedor a quem entra no sistema, se for o caso: quando essa pessoa lançar uma venda, ele já vem escolhido. Cada usuário tem no máximo um vendedor.</>,
           <>Clique em <strong>Cadastrar vendedor</strong>. Ele aparece na lista com a comissão e o saldo a pagar.</>,
+          "O percentual, o saldo e o extrato de comissão aparecem só para o Dono, o Gerente geral, o Gestor da loja e o Financeiro.",
         ]}
         problemas={[
           {

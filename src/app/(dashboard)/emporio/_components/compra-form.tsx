@@ -233,8 +233,8 @@ export function CompraForm({
     >
       <p data-apoio-da-nota="" className="text-sm text-texto-secundario">
         {podeCuidarDasNotas
-          ? "Tem a nota fiscal? Feche este painel e use Bipar nota ou Lançar nota impressa: a nota entra com a chave, o CFOP e o NCM."
-          : "Tem a nota fiscal? Feche este painel e use Bipar nota. Se a nota ainda não chegou ao Tibé, peça ao escritório para lançá-la."}
+          ? "Tem nota com chave de 44 números? Feche este painel e use Bipar nota ou Lançar nota impressa. Talão sem chave se lança aqui. Nota de serviço entra em Notas recebidas, por Importar XML."
+          : "Tem nota com chave de 44 números? Feche este painel e use Bipar nota; se ela ainda não chegou ao Tibé, peça ao escritório para lançá-la. Talão sem chave se lança aqui."}
       </p>
       {saldoNegativo && <AvisoDeSaldoNegativo saldo={saldoNegativo} />}
       <Field label="Loja" required id={err.idDe("establishment_id")} error={err.erros.establishment_id}>

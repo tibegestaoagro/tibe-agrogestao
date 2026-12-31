@@ -420,7 +420,7 @@ export function ParteDeCompras() {
       paraQueServe="Lançar o que você comprou, guardar o custo e dar entrada no estoque quando a mercadoria chegar."
       passos={[
         <>Abra <strong>Meu Empório</strong> e, no grupo <strong>Compras</strong>, clique em <strong>Compras</strong>. Clique em <strong>Compra sem nota</strong>.</>,
-        <>Tem na mão a nota fiscal com a chave de acesso (44 números)? Então não é aqui: use <strong>Bipar nota</strong> ou <strong>Lançar nota impressa</strong>, que guardam a chave, o CFOP e o NCM. Se você não vê <strong>Lançar nota impressa</strong>, peça ao escritório para lançar a nota. Veja <Link className="underline" href={`${B}/notas-recebidas#lancar-nota-impressa`}>Lançar a nota impressa</Link>.</>,
+        <>Tem na mão a nota fiscal com a chave de acesso (44 números)? Então não é aqui: use <strong>Bipar nota</strong> ou <strong>Lançar nota impressa</strong>, que guardam a chave, o CFOP e o NCM. Se você não vê <strong>Lançar nota impressa</strong>, peça ao escritório para lançar a nota. Veja <Link className="underline" href={`${B}/notas-recebidas#lancar-nota-impressa`}>Lançar a nota impressa</Link>. Nota de serviço com XML entra em Notas recebidas, por Importar XML.</>,
         <>Escolha a loja e, se quiser, clique em <strong>Escolher fornecedor</strong> e busque pelo nome, pelo CPF ou CNPJ, ou por um pedaço do telefone. Os fornecedores vêm de <Link className="underline" href={`${B}/fornecedores`}>Fornecedores</Link>.</>,
         "Adicione cada item: produto, quantidade e o valor total do item (não o valor de uma unidade).",
         "Informe o frete, se houver. Ele é dividido entre os itens pelo valor de cada um.",
