@@ -24,7 +24,13 @@ import { setTenantFeatureAction } from "@/lib/actions/platform-features";
  *   - o teto sem aprovacao em R$ 30,00 (o roteiro o desliga no fim) e duas
  *     contas a pagar da Loja 1: "Turno Conta" (R$ 40,00, vira pedido pela
  *     gaveta) e "Turno Atraso" (R$ 29,00, vencida: so passa do teto com a
- *     multa, Q678). O pedido nasce no roteiro, com o turno ja aberto.
+ *     multa, Q678). O pedido nasce no roteiro, com o turno ja aberto;
+ *   - a conta bancaria "Turno Banco" e duas vencidas com regra de juros e multa
+ *     propria da conta (2% e 30% ao mes): "Turno Juros" (R$ 100,00) e "Turno
+ *     Controle" (R$ 60,00), para o pedido pago com os juros do dia (Q693).
+ *
+ * `--recuar` recua em um dia o vencimento da "Turno Juros" (o "dia seguinte"
+ * sem esperar) e `--restaurar-teto` so desliga o teto; nenhum dos dois recria nada.
  *
  * Os assentos: o plano "grupo" tem 5. Dono, gestor, dois vendedores e o Caixa
  * ocupam todos; os demais usuarios da conta do seed ficam desativados.
@@ -64,8 +70,9 @@ async function limpar(tenant_id: string) {
   await prisma.emporioPaymentRequest.deleteMany({ where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { entry_ids: { hasSome: lancamentos } }] } });
   await prisma.emporioSettings.updateMany({ where: { tenant_id }, data: { payment_approval_limit: null } });
 
+  const bancos = (await prisma.bankAccount.findMany({ where: { tenant_id, name: { startsWith: PREFIXO } }, select: { id: true } })).map((c) => c.id);
   await prisma.cashMovement.deleteMany({
-    where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { manager_establishment_id: { in: lojas } }] },
+    where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { manager_establishment_id: { in: lojas } }, { bank_account_id: { in: bancos } }] },
   });
   await prisma.cashCount.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.stockMovement.deleteMany({ where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { product_id: { in: produtos } }] } });
@@ -91,6 +98,7 @@ async function limpar(tenant_id: string) {
   await prisma.emporioSeller.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
   await prisma.emporioSupplier.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
   await prisma.emporioCostCenter.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
+  await prisma.bankAccount.deleteMany({ where: { tenant_id, id: { in: bancos } } });
 
   // O Caixa e cadastrado pela Equipe a cada rodada: o email antigo sai do caminho.
   const antigo = await prisma.user.findUnique({ where: { email: EMAILS.caixa } });
@@ -117,6 +125,19 @@ async function main() {
   const owner = await prisma.user.findUnique({ where: { email: "owner@example.com" } });
   if (!owner) throw new Error("O seed nao tem owner@example.com: rode npm run db:seed.");
   const tenant_id = owner.tenant_id;
+
+  if (process.argv.includes("--restaurar-teto")) {
+    await prisma.emporioSettings.updateMany({ where: { tenant_id }, data: { payment_approval_limit: null } });
+    await prisma.$disconnect();
+    return;
+  }
+  if (process.argv.includes("--recuar")) {
+    const conta = await prisma.financialEntry.findFirstOrThrow({ where: { tenant_id, emporio_manual_description: `${PREFIXO}Juros` } });
+    if (!conta.due_date) throw new Error("A conta de juros nao tem vencimento.");
+    await prisma.financialEntry.update({ where: { id: conta.id }, data: { due_date: new Date(conta.due_date.getTime() - 86_400_000) } });
+    await prisma.$disconnect();
+    return;
+  }
 
   await limpar(tenant_id);
 
@@ -183,7 +204,7 @@ async function main() {
     exigir(await caixaActions.saldoInicialCaixaAction(db, dono, { cash_register_id: registro.id, amount: 100 }), "saldo inicial do caixa");
   }
 
-  // As duas contas a pagar da Loja 1 e o teto. As contas nascem antes do teto (ele nao vale para o Dono).
+  // As contas a pagar da Loja 1 e o teto. As contas nascem antes do teto (ele nao vale para o Dono).
   const despesas = await import("@/lib/actions/emporio-despesas");
   const { hojeEmBrasilia } = await import("@/lib/emporio/cartao");
   const raiz = await prisma.emporioCostCenter.findFirst({ where: { tenant_id, type: "despesa", parent_id: null } });
@@ -191,12 +212,20 @@ async function main() {
   const centro = await prisma.emporioCostCenter.create({
     data: { tenant_id, code: 9301, name: `${PREFIXO}Despesa`, parent_id: raiz.id, sort_order: 99, type: "despesa" },
   });
-  for (const [descricao, fornecedor, valor, dias] of [
-    [`${PREFIXO}Conta`, `${PREFIXO}Fornecedor`, 40, 3],
-    [`${PREFIXO}Atraso`, `${PREFIXO}Atrasado Ltda`, 29, -10],
+  const encargos = await import("@/lib/actions/emporio-encargos");
+  const { company_id } = await prisma.establishment.findUniqueOrThrow({ where: { id: loja1.id }, select: { company_id: true } });
+  const banco = await prisma.bankAccount.create({ data: { tenant_id, name: `${PREFIXO}Banco`, company_id, receives_pix: false } });
+  await prisma.cashMovement.create({
+    data: { tenant_id, bank_account_id: banco.id, direction: "entrada", amount: 1000, origin: "implantacao", occurred_at: new Date() },
+  });
+  for (const [descricao, fornecedor, valor, dias, comRegra] of [
+    [`${PREFIXO}Conta`, `${PREFIXO}Fornecedor`, 40, 3, false],
+    [`${PREFIXO}Atraso`, `${PREFIXO}Atrasado Ltda`, 29, -10, false],
+    [`${PREFIXO}Juros`, `${PREFIXO}Juros Ltda`, 100, -10, true],
+    [`${PREFIXO}Controle`, `${PREFIXO}Controle Ltda`, 60, -10, true],
   ] as const) {
     const forn = await prisma.emporioSupplier.create({ data: { tenant_id, kind: "externo", name: fornecedor, person_kind: "pj" } });
-    exigir(
+    const criada = exigir(
       await despesas.criarContaAvulsaAction(db, dono, {
         establishment_id: loja1.id,
         description: descricao,
@@ -207,7 +236,14 @@ async function main() {
         emporio_supplier_id: forn.id,
       } as never),
       descricao,
-    );
+    ) as { entry: { entry_id: string } };
+    // A regra e so desta conta (nao muda as outras da conta do seed) e some junto com ela.
+    if (comRegra) {
+      exigir(
+        await encargos.gravarRegraDeEncargoAction(db, dono, { entry_id: criada.entry.entry_id, active: true, fine_pct: 2, interest_month_pct: 30, grace_days: 0 } as never),
+        `regra de ${descricao}`,
+      );
+    }
   }
   await prisma.emporioSettings.upsert({
     where: { tenant_id },

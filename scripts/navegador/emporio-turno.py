@@ -7,7 +7,10 @@
 # Q680 e D4: um pedido de pagamento pendente pela gaveta vence quando o turno
 # encerra (aviso no painel, Aprovacoes "Vencido", Historico e a conta livre no
 # A pagar). Q678: conta abaixo do teto que passa dele com a multa vira pedido.
-# O teto (R$ 30,00) vem do cenario e o roteiro o desliga no fim.
+# Q693: pedido que quita conta com juros do sistema, visto no dia seguinte,
+# mostra em Aprovacoes o valor de hoje e a aprovacao quita a conta.
+# O teto (R$ 30,00) vem do cenario e o roteiro o desliga ao sair, mesmo que
+# morra no meio.
 #
 # cenario: scripts/_cenario-emporio-turno.ts
 # sessao: owner owner@example.com
@@ -16,8 +19,18 @@
 # sessao: vendedor1 turno-vendedor1@teste.local
 # sessao: vendedor2 turno-vendedor2@teste.local
 
+import atexit
 import base64
 import re
+import subprocess
+
+
+def cenario(opcao):
+    return subprocess.run("npx tsx scripts/_cenario-emporio-turno.ts " + opcao, shell=True, capture_output=True, text=True, timeout=180)
+
+
+# O teto e da conta do seed inteira: desliga na saida, com o roteiro inteiro ou morto no meio.
+atexit.register(cenario, "--restaurar-teto")
 
 LOJA1 = "Turno Loja 1"
 LOJA2 = "Turno Loja 2"
@@ -219,14 +232,15 @@ entrar("caixa")
 ir("/emporio/caixa")
 confere("o pedido nao tira dinheiro da gaveta: R$ 90,00", "90,00" in cartao_texto(LOJA1), cartao_texto(LOJA1)[:200])
 
+# Aparelho baixo (390 x 560), ja ANTES de abrir: o aviso tem de estar a vista sem ninguem rolar.
+cdp("Emulation.setDeviceMetricsOverride", width=390, height=560, deviceScaleFactor=2, mobile=True)
+time.sleep(1.5)
 abrir_painel(lambda: clicar_no_cartao(LOJA1, "Encerrar"), "encerrar")
 confere("o painel de encerrar avisa o pedido pendente, no singular (D4)", esperar(lambda: aviso_na_tela() == FRASE_D4, 30), aviso_na_tela() or texto_do_painel()[-300:])
-cdp("Emulation.setDeviceMetricsOverride", width=390, height=740, deviceScaleFactor=2, mobile=True)
-time.sleep(1.5)
-MEDIDA = "(() => { const a = " + AVISO_NO_PAINEL + "; const b = document.querySelector('[role=dialog] button[type=submit]'); if (!a || !b) return null; a.scrollIntoView({ block: 'end' }); const r = a.getBoundingClientRect(); const s = b.getBoundingClientRect(); const v = (x, y) => a.contains(document.elementFromPoint(x, y)); return { topo: r.top, base: r.bottom, botao: s.top, esquerda: r.left, direita: r.right, a_mostra: v(r.left + 4, r.top + 4) && v(r.right - 4, r.bottom - 4) }; })()"
+time.sleep(1)
+MEDIDA = "(() => { const a = " + AVISO_NO_PAINEL + "; const b = document.querySelector('[role=dialog] button[type=submit]'); if (!a || !b) return null; const r = a.getBoundingClientRect(); const s = b.getBoundingClientRect(); const v = (x, y) => a.contains(document.elementFromPoint(x, y)); return { topo: r.top, base: r.bottom, botao: s.top, esquerda: r.left, direita: r.right, tela: window.innerHeight, a_mostra: v(r.left + 4, r.top + 4) && v(r.right - 4, r.bottom - 4) }; })()"
 medida = js(MEDIDA)
-confere("celular (390 px): o aviso se ve inteiro, sem o botao fixo por cima", bool(medida) and medida["a_mostra"] and medida["base"] <= medida["botao"] + 1 and medida["esquerda"] >= 0 and medida["direita"] <= 390, medida)
-capture_screenshot(path="D:/ClaudeTemp/claude/s/495041603646/scratchpad/turno-aviso-celular.png")
+confere("celular (390 px): ao abrir, o aviso se ve inteiro, sem rolar e sem o botao por cima", bool(medida) and medida["a_mostra"] and medida["topo"] >= 0 and medida["base"] <= medida["botao"] + 1 and medida["esquerda"] >= 0 and medida["direita"] <= 390, medida)
 cdp("Emulation.clearDeviceMetricsOverride")
 time.sleep(1)
 confere("preenche o valor contado do encerramento", preenchido("Valor contado (R$)", "90"))
@@ -322,15 +336,19 @@ confere("em Decididos o pedido tem o selo Vencido", "Vencido" in texto.split("\n
 confere("a linha do vencido traz o motivo", re.search(r"Vencido em \d{2}/\d{2}/\d{4}, \d{2}:\d{2}\. Motivo: O caixa do pedido foi fechado antes da aprovação\.", texto) is not None, texto)
 confere("sem 'por <nome>', sem Recusado e sem Aprovado", bool(texto) and not re.search(r"(Aprovado|Recusado)", texto), texto)
 confere("sem botoes de aprovar e recusar", bool(cartao) and cartao.get("botoes") == [], cartao.get("botoes"))
-ir("/emporio/historico")
-confere("o Histórico tem a linha 'Pedido de pagamento vencido'", esperar(lambda: tem("Pedido de pagamento vencido"), 40), texto_principal(400))
+ir("/emporio/historico?action=pagamento.vencer&establishment_id=" + loja1_id)
+# So os paragrafos das linhas: o rotulo da acao tambem esta no <select> do filtro. A loja e a desta rodada.
+LINHAS_DO_HISTORICO = "Array.from(document.querySelectorAll('main ul li p')).map(p => p.innerText)"
+linhas_h = esperar(lambda: js(LINHAS_DO_HISTORICO), 30) or []
+linhas_h = [l.replace("\u00a0", " ") for l in linhas_h]
+confere("o Histórico desta loja tem a linha do pedido vencido", len(linhas_h) == 1 and linhas_h[0].startswith("Cancelou o pedido de pagamento de 1 conta(s), R$ 40,00") and "foi fechado antes da aprovação" in linhas_h[0], linhas_h or texto_principal(400))
 confere("abre o painel Pagar contas com a Turno Conta", abrir_pagar("Turno Conta"))
 confere("escolhe o dinheiro com a gerencia da Loja 1", escolher_gerencia())
 enviar_painel()
 confere("a conta, livre do pedido, e paga: o painel fecha", esperar(lambda: not painel_aberto(), 60), texto_do_painel()[-300:])
 ir(PAGAR)
 esperar(lambda: tem("Turno Atraso"), 40)
-confere("a Turno Conta saiu do A pagar", tem("Turno Atraso") and not tem("Marcar Turno Conta") and not js("!!document.querySelector('input[aria-label=\"Marcar Turno Conta\"]')"), texto_principal(600))
+confere("a Turno Conta saiu do A pagar", tem("Turno Atraso") and not js("!!document.querySelector('input[aria-label=\"Marcar Turno Conta\"]')"), texto_principal(600))
 
 # --- 5c. O teto conta a multa -------------------------------------------------------
 passo("5c. Q678: R$ 29,00 vencidos com R$ 5,00 de multa passam do teto de R$ 30,00")
@@ -348,6 +366,79 @@ pendentes = [p for p in pedidos_da_api("pendente") if "Turno Atrasado Ltda" in s
 confere("o pedido pendente é de R$ 34,00", len(pendentes) == 1 and abs(float(pendentes[0]["total"]) - 34) < 0.005, pendentes)
 for p in pendentes:
     api("POST", "/api/v1/emporio/finance/payment-requests/" + p["id"] + "/reject", {"reason": "prova viva"})
+
+# --- 5d. Q693: o pedido visto no dia seguinte ----------------------------------------
+passo("5d. Q693: o pedido que quita com juros do sistema, no dia seguinte, sai pelo valor de hoje")
+FRASE_Q693 = "Hoje este pagamento sai por {}: os juros mudaram desde o pedido. Aprovar quita a conta com os juros de hoje."
+
+
+def pedir_pela_conta(nome, valor):
+    """O Gestor paga a conta vencida inteira, pela tela, do Turno Banco."""
+    confere("o Gestor abre o painel com a " + nome, abrir_pagar(nome))
+    confere("o botão diz Pagar " + valor + " (com multa e juros do sistema)", esperar(lambda: ("Pagar " + valor) in texto_do_painel(), 20), texto_do_painel()[-300:])
+    gatilho = _gatilho_do_campo("De onde sai o dinheiro")
+    escolheu = _abrir_select(gatilho) == "ABERTO"
+    xy = escolheu and _centro("Array.from(document.querySelectorAll('[role=option]')).find(o => o.innerText.trim().startsWith('Conta: Turno Banco'))")
+    if xy:
+        click_at_xy(xy[0], xy[1])
+        time.sleep(0.8)
+    confere("escolhe o Turno Banco", bool(xy))
+    enviar_painel()
+    confere(nome + ": ficou esperando aprovação", aviso_passageiro("Ficou esperando aprovação do Dono ou do Gerente geral."), texto_do_painel()[-300:])
+    confere("o painel fecha", esperar(lambda: not painel_aberto(), 30))
+
+
+def cartao_de(fornecedor):
+    return (cartao_do_pedido(fornecedor) or {}).get("texto", "")
+
+
+def aprovar(fornecedor):
+    """Clica em Aprovar no cartao e devolve o texto da confirmacao."""
+    fim_em = time.time() + 60
+    while time.time() < fim_em:
+        js("(() => { const li = Array.from(document.querySelectorAll('main li')).find(x => x.innerText.includes('pediu em') && x.innerText.includes(" + repr(fornecedor) + ")); const b = li && Array.from(li.querySelectorAll('button')).find(x => x.innerText.trim() === 'Aprovar'); if (b) b.click(); })()")
+        if esperar(lambda: js("!!document.querySelector('[role=alertdialog], [role=dialog]')"), 5):
+            break
+    time.sleep(0.8)
+    return (js("(document.querySelector('[role=alertdialog], [role=dialog]') || { innerText: '' }).innerText") or "").replace("\u00a0", " ")
+
+
+entrar("gestor1")
+pedir_pela_conta("Turno Controle", "R$ 67,20")
+pedir_pela_conta("Turno Juros", "R$ 112,00")
+entrar("owner")
+ir(APROVACOES)
+antes = esperar(lambda: cartao_de("Turno Juros Ltda"), 40) or ""
+confere("no mesmo dia o cartão de R$ 112,00 não fala em valor de hoje", antes.startswith("R$ 112,00") and "Hoje este pagamento" not in antes, antes or texto_principal(400))
+r = cenario("--recuar")
+confere("o vencimento da Turno Juros recua um dia", r.returncode == 0, (r.stderr or "")[-300:])
+ir(APROVACOES)
+depois = esperar(lambda: cartao_de("Turno Juros Ltda"), 40) or ""
+frase = FRASE_Q693.format("R$ 113,00")
+confere("o valor antigo continua no título", depois.startswith("R$ 112,00"), depois)
+confere("o cartão mostra a frase com o valor de hoje, R$ 113,00", frase in depois, depois or texto_principal(400))
+# Logo abaixo do titulo: o elemento seguinte ao bloco do cabecalho do cartao, antes das contas.
+logo_abaixo = js("(() => { const li = Array.from(document.querySelectorAll('main li')).find(x => x.innerText.includes('pediu em') && x.innerText.includes('Turno Juros Ltda')); const p = li && li.children[1]; return p ? p.innerText.replace(/\\u00a0/g, ' ') : ''; })()") or ""
+confere("a frase fica logo abaixo do título", logo_abaixo == frase, logo_abaixo)
+controle = cartao_de("Turno Controle Ltda")
+confere("controle: o pedido sem atraso novo não mostra a frase", controle.startswith("R$ 67,20") and "Hoje este pagamento" not in controle, controle)
+dialogo = aprovar("Turno Controle Ltda")
+confere("controle: a confirmação mostra R$ 67,20", "R$ 67,20" in dialogo, dialogo)
+confere("controle: aprova no mesmo dia", clicar("Aprovar e pagar") and aviso_passageiro("Pagamento aprovado e feito.", 40))
+ir(APROVACOES)
+esperar(lambda: cartao_de("Turno Juros Ltda"), 40)
+dialogo = aprovar("Turno Juros Ltda")
+confere("a confirmação 'Aprovar e pagar' mostra o valor de hoje", "R$ 113,00" in dialogo and "R$ 112,00" not in dialogo, dialogo)
+confere("aprova o pedido do dia anterior", clicar("Aprovar e pagar"))
+confere("o aviso diz que saíram R$ 113,00", aviso_passageiro("Saíram R$ 113,00", 40), texto_principal(300))
+ir(APROVACOES + "?status=decididos")
+decidido = esperar(lambda: cartao_de("Turno Juros Ltda"), 40) or ""
+confere("o pedido está Aprovado, sem PEDIDO_DESATUALIZADO", "Aprovado por" in decidido, decidido)
+abertas = ids_das_contas()
+ir(PAGAR)
+esperar(lambda: tem("Turno Atraso"), 40)
+confere("a Turno Juros sai do A pagar sem resto", tem("Turno Atraso") and "Turno Juros" not in abertas and "Turno Controle" not in abertas and not js("!!document.querySelector('input[aria-label=\"Marcar Turno Juros\"]')"), [abertas, texto_principal(600)])
+
 resp = api("PATCH", "/api/v1/emporio/settings/approval", {"payment_approval_limit": None})
 confere("o teto volta a ficar desligado", resp["status"] == 200, [resp["status"], resp.get("body")])
 

@@ -5,7 +5,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
  * a conta passa a ter duas empresas e o cenario seguinte recusa criar loja ("Escolha a empresa."). Cada cenario da
  * conta do seed chama isto no comeco. So por nome exato: empresa que nao esta na lista nao e tocada.
  */
-const NOMES = ["Pro Empresa", "Fx Alfa", "Fx Beta", "Tes Alfa", "Tes Beta", "Conc Empresa"];
+const NOMES = ["Pro Empresa", "Fx Alfa", "Fx Beta", "Tes Alfa", "Tes Beta", "Conc Empresa", "Conc Fechada"];
 
 /** Arquiva as empresas de cenario e as lojas e contas delas. Nao apaga: o `--limpar` do dono segue apagando. */
 export async function arquivarEmpresasDeCenario(prisma: PrismaClient, tenant_id: string): Promise<void> {
