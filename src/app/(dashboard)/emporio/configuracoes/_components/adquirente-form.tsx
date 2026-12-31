@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { EscolhaComBusca } from "@/components/ui/escolha-com-busca";
 import { Field } from "@/components/ui/field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,7 @@ import { lerNumeroBr } from "@/lib/numero-br";
 /** Ordem VISUAL, com o nome que a API usa. */
 const ORDEM = [
   "name",
+  "bank_account_id",
   "business_day_rule",
   "refunds_mdr_on_cancel",
   "auto_anticipation_enabled",
@@ -36,18 +38,39 @@ export type AdquirenteEditavel = {
   auto_anticipation_pct_month: number | null;
   auto_anticipation_business_days: number;
   auto_anticipation_since: string | null;
+  bank_account_id: string | null;
+  bank_account_name: string | null;
+  company_name: string | null;
+};
+
+/** Uma conta que a maquininha pode sugerir; a arquivada só aparece se já é a dela. */
+export type ContaDaMaquininha = { id: string; name: string; company_name: string | null; arquivada: boolean };
+
+const TEXTOS_DA_CONTA = {
+  vazio: "Escolha a conta",
+  busca: "Pesquisar conta",
+  dica: "Nome da conta ou da empresa",
+  lista: "Contas",
+  semResultado: "Nada com esse nome.",
 };
 
 const paraCampo = (n: number | null) => (n === null ? "" : String(n).replace(".", ","));
 
 /** Cria uma adquirente, ou edita a que vem em `adquirente` (Dono e Gerente geral). */
-export function AdquirenteForm({ adquirente }: { adquirente?: AdquirenteEditavel }) {
+export function AdquirenteForm({
+  adquirente,
+  contas,
+}: {
+  adquirente?: AdquirenteEditavel;
+  contas: ContaDaMaquininha[];
+}) {
   const router = useRouter();
   const aviso = useAviso();
   const err = useErrosDeFormulario(ORDEM, `adquirente-${adquirente?.id ?? "nova"}`);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [nome, setNome] = useState(adquirente?.name ?? "");
+  const [conta, setConta] = useState(adquirente?.bank_account_id ?? "");
   const [regra, setRegra] = useState<string>(adquirente?.business_day_rule ?? REGRA_DIA_UTIL_PADRAO);
   const [devolve, setDevolve] = useState<string>(adquirente?.refunds_mdr_on_cancel === false ? "nao" : "sim");
   const [automatica, setAutomatica] = useState<string>(adquirente?.auto_anticipation_enabled ? "sim" : "nao");
@@ -57,12 +80,25 @@ export function AdquirenteForm({ adquirente }: { adquirente?: AdquirenteEditavel
 
   function reabrir() {
     setNome(adquirente?.name ?? "");
+    setConta(adquirente?.bank_account_id ?? "");
     setRegra(adquirente?.business_day_rule ?? REGRA_DIA_UTIL_PADRAO);
     setDevolve(adquirente?.refunds_mdr_on_cancel === false ? "nao" : "sim");
     setAutomatica(adquirente?.auto_anticipation_enabled ? "sim" : "nao");
     setPct(paraCampo(adquirente?.auto_anticipation_pct_month ?? null));
     setDiasUteis(String(adquirente?.auto_anticipation_business_days ?? 1));
     setDesde(adquirente?.auto_anticipation_since ?? "");
+  }
+
+  const contaAtual = adquirente?.bank_account_id ?? "";
+  const atualNaLista = contas.find((c) => c.id === contaAtual);
+  const atualArquivada = !!contaAtual && (atualNaLista?.arquivada ?? true);
+  const opcoesDeConta = contas
+    .filter((c) => !c.arquivada)
+    .map((c) => ({ id: c.id, rotulo: [c.name, c.company_name].filter(Boolean).join(" · ") }));
+  if (atualArquivada) {
+    const nomeDaAtual = atualNaLista?.name ?? adquirente?.bank_account_name ?? "Conta";
+    const rotulo = [`${nomeDaAtual} (arquivada)`, adquirente?.company_name].filter(Boolean).join(" · ");
+    opcoesDeConta.push({ id: contaAtual, rotulo });
   }
 
   async function submit() {
@@ -88,6 +124,8 @@ export function AdquirenteForm({ adquirente }: { adquirente?: AdquirenteEditavel
       refunds_mdr_on_cancel: devolve === "sim",
       auto_anticipation_enabled: ligada,
     };
+    // Q687: a conta só vai quando mudou, porque o servidor recusa reenviar uma conta arquivada.
+    if (conta !== contaAtual) corpo.bank_account_id = conta || null;
     if (ligada) {
       corpo.auto_anticipation_pct_month = pctN;
       corpo.auto_anticipation_business_days = diasN;
@@ -144,6 +182,37 @@ export function AdquirenteForm({ adquirente }: { adquirente?: AdquirenteEditavel
               setNome(e.target.value);
               err.limparCampo("name");
             }}
+          />
+        )}
+      </Field>
+
+      <Field
+        label="Conta de recebimento"
+        id={err.idDe("bank_account_id")}
+        error={err.erros.bank_account_id}
+        hint={
+          <>
+            A conta que vale em cada venda é a da forma de pagamento. Esta é a conta sugerida ao criar uma forma.
+            {atualArquivada && conta === contaAtual && (
+              <span className="mt-1 block">
+                A conta atual está arquivada: escolha outra ou Sem conta de recebimento.
+              </span>
+            )}
+          </>
+        }
+      >
+        {({ id, ...aria }) => (
+          <EscolhaComBusca
+            id={id}
+            ariaProps={aria}
+            opcoes={opcoesDeConta}
+            value={conta}
+            onChange={(v) => {
+              setConta(v);
+              err.limparCampo("bank_account_id");
+            }}
+            textos={TEXTOS_DA_CONTA}
+            opcaoVazia={{ rotulo: "Sem conta de recebimento" }}
           />
         )}
       </Field>

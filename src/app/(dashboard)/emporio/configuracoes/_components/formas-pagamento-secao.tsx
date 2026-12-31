@@ -1,7 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { FormaView } from "@/lib/actions/emporio-formas-pagamento";
-import { FormaArquivarBotao, FormaPagamentoForm } from "./forma-pagamento-form";
+import { FormaArquivarBotao, FormaPagamentoForm, type MaquininhaDaForma } from "./forma-pagamento-form";
 import { TIPO_DA_FORMA_ROTULO } from "./forma-pagamento-rotulos";
 
 /**
@@ -17,7 +17,7 @@ export function FormasPagamentoSecao({
   formas: FormaView[];
   lojas: { id: string; name: string }[];
   contas: { id: string; name: string }[];
-  adquirentes: { id: string; name: string }[];
+  adquirentes: MaquininhaDaForma[];
 }) {
   const nomeDaLoja = (id: string) => lojas.find((l) => l.id === id)?.name ?? "Loja";
   const textoDasLojas = (f: FormaView) =>

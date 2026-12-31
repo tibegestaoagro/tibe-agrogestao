@@ -1,7 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { AdquirenteView, TaxaView } from "@/lib/actions/emporio-cartoes";
-import { AdquirenteArquivarBotao, AdquirenteForm } from "./adquirente-form";
+import { AdquirenteArquivarBotao, AdquirenteForm, type ContaDaMaquininha } from "./adquirente-form";
 import { TaxasCartaoLista } from "./taxas-cartao-lista";
 import { dataBr } from "@/lib/emporio/datas";
 
@@ -18,6 +18,15 @@ function resumoDaConfig(a: AdquirenteView): string {
   return partes.join(" · ");
 }
 
+/** Q687: conta e empresa sugeridas; quem não vê conta recebe os nomes nulos. */
+function contaDeRecebimento(a: AdquirenteView, contas: ContaDaMaquininha[]): string | null {
+  if (!a.bank_account_id) return "Sem conta de recebimento";
+  const arquivada = contas.some((c) => c.id === a.bank_account_id && c.arquivada);
+  const nome = a.bank_account_name && arquivada ? `${a.bank_account_name} (arquivada)` : a.bank_account_name;
+  const partes = [nome, a.company_name].filter(Boolean);
+  return partes.length > 0 ? `Conta de recebimento: ${partes.join(" · ")}` : null;
+}
+
 /**
  * "Cartões: adquirentes e taxas" (Q250 a Q253, Q258). As adquirentes são da
  * conta: Dono e Gerente geral criam, renomeiam e arquivam. As taxas antigas por
@@ -27,11 +36,13 @@ export function CartoesSecao({
   adquirentes,
   taxas,
   lojas,
+  contas,
   podeEditarConta,
 }: {
   adquirentes: AdquirenteView[];
   taxas: TaxaView[];
   lojas: { id: string; name: string }[];
+  contas: ContaDaMaquininha[];
   podeEditarConta: boolean;
 }) {
   return (
@@ -41,7 +52,7 @@ export function CartoesSecao({
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-medium text-texto">Adquirentes</h3>
-          {podeEditarConta && <AdquirenteForm />}
+          {podeEditarConta && <AdquirenteForm contas={contas} />}
         </div>
         {adquirentes.length === 0 ? (
           <EmptyState titulo="Nenhuma adquirente cadastrada">
@@ -52,7 +63,7 @@ export function CartoesSecao({
           <ul className="divide-y divide-borda rounded-lg border border-borda bg-superficie">
             {adquirentes.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1 break-words">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-texto">{a.name}</span>
                     <Badge variant={a.archived_at ? "gray" : "green"}>{a.archived_at ? "Arquivada" : "Ativa"}</Badge>
@@ -61,10 +72,11 @@ export function CartoesSecao({
                     </span>
                   </div>
                   <p className="text-sm text-texto-secundario">{resumoDaConfig(a)}</p>
+                  <p className="text-sm text-texto-secundario">{contaDeRecebimento(a, contas)}</p>
                 </div>
                 {podeEditarConta && (
                   <div className="flex flex-wrap gap-2">
-                    <AdquirenteForm adquirente={a} />
+                    <AdquirenteForm adquirente={a} contas={contas} />
                     <AdquirenteArquivarBotao id={a.id} arquivada={!!a.archived_at} />
                   </div>
                 )}

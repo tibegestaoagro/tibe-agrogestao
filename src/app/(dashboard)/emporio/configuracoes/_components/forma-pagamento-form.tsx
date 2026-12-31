@@ -21,6 +21,8 @@ const ORDEM = ["name", "kind", "bank_account_id", "days", "establishment_ids", "
 type Campo = (typeof ORDEM)[number];
 
 type Opcao = { id: string; name: string };
+/** `bank_account_id` é a conta sugerida da maquininha (Q687). */
+export type MaquininhaDaForma = Opcao & { bank_account_id?: string | null };
 
 const MESMA = "__mesma__";
 const PARCELAS = Array.from({ length: 12 }, (_, i) => i + 1);
@@ -57,7 +59,7 @@ export function FormaPagamentoForm({
   lojas: Opcao[];
   contas: Opcao[];
   /** Só as ativas. */
-  adquirentes: Opcao[];
+  adquirentes: MaquininhaDaForma[];
 }) {
   const router = useRouter();
   const aviso = useAviso();
@@ -71,7 +73,7 @@ export function FormaPagamentoForm({
   const parcelas = debito ? [1] : v.parcelado ? PARCELAS : [1];
   const tipoTravado = !!forma?.in_use;
   // A maquininha que a forma já tem pode estar arquivada: continua na lista para não sumir da escolha.
-  const maquininhas =
+  const maquininhas: MaquininhaDaForma[] =
     forma?.acquirer_id && !adquirentes.some((a) => a.id === forma.acquirer_id)
       ? [...adquirentes, { id: forma.acquirer_id, name: forma.acquirer_name ?? "Maquininha" }]
       : adquirentes;
@@ -84,6 +86,14 @@ export function FormaPagamentoForm({
   function mudar(parcial: Partial<typeof v>, campo?: Campo) {
     setV((atual) => ({ ...atual, ...parcial }));
     if (campo) err.limparCampo(campo);
+  }
+
+  // Q687: a maquininha escolhida só preenche a conta vazia, e só com conta ativa.
+  function escolherMaquininha(id: string) {
+    const daMaquininha = maquininhas.find((a) => a.id === id)?.bank_account_id;
+    const sugerida = !v.conta && contas.some((c) => c.id === daMaquininha) ? daMaquininha : null;
+    mudar(sugerida ? { maquininha: id, conta: sugerida } : { maquininha: id }, "acquirer_id");
+    if (sugerida) err.limparCampo("bank_account_id");
   }
 
   function mudarTaxa(n: number, parte: keyof LinhaDeTaxa, valor: string) {
@@ -230,7 +240,14 @@ export function FormaPagamentoForm({
         hint="Obrigatória para ligar a forma."
       >
         {({ id, ...aria }) => (
-          <Select value={v.conta} onValueChange={(x) => mudar({ conta: x }, "bank_account_id")}>
+          <Select
+            value={v.conta}
+            onValueChange={(x) => {
+              mudar({ conta: x }, "bank_account_id");
+              // A recusa de empresa diferente (na maquininha) se resolve trocando a conta.
+              err.limparCampo("acquirer_id");
+            }}
+          >
             <SelectTrigger id={id} {...aria}>
               <SelectValue placeholder="Escolha a conta" />
             </SelectTrigger>
@@ -301,7 +318,7 @@ export function FormaPagamentoForm({
         hint="Opcional. Por padrão vale a maquininha com o mesmo nome da forma."
       >
         {({ id, ...aria }) => (
-          <Select value={v.maquininha} onValueChange={(x) => mudar({ maquininha: x }, "acquirer_id")}>
+          <Select value={v.maquininha} onValueChange={escolherMaquininha}>
             <SelectTrigger id={id} {...aria}>
               <SelectValue />
             </SelectTrigger>

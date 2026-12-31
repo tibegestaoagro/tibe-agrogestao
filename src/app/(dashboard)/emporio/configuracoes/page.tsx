@@ -81,7 +81,7 @@ export default async function ConfiguracoesPage() {
     db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     listarAdquirentesAction(db, user, { incluir_arquivadas: true }),
     listarTaxasAction(db, user, { incluir_encerradas: true }),
-    veContas ? listarContasAction(db, user) : Promise.resolve(null),
+    veContas ? listarContasAction(db, user, { incluir_arquivadas: true }) : Promise.resolve(null),
     podeEditarConta ? listarEmpresasAction(db, user, { incluir_arquivadas: true }) : Promise.resolve(null),
     podeMudarEncargos ? listarEmpresasAction(db, user) : Promise.resolve(null),
     podeMudarEncargos ? listarRegrasDeEncargoAction(db, user) : Promise.resolve(null),
@@ -100,7 +100,14 @@ export default async function ConfiguracoesPage() {
   const empresasAtivas = empresas.filter((e) => !e.archived_at).map((e) => ({ id: e.id, name: e.name }));
   const adquirentes = adquirentesRes.ok ? adquirentesRes.data : [];
   const taxas = taxasRes.ok ? taxasRes.data : [];
-  const contasAtivas = contasRes && contasRes.ok ? contasRes.data.map((c) => ({ id: c.id, name: c.name })) : [];
+  const todasAsContas = contasRes && contasRes.ok ? contasRes.data : [];
+  const contasAtivas = todasAsContas.filter((c) => !c.archived_at).map((c) => ({ id: c.id, name: c.name }));
+  const contasDaMaquininha = todasAsContas.map((c) => ({
+    id: c.id,
+    name: c.name,
+    company_name: empresas.find((e) => e.id === c.company_id)?.name ?? null,
+    arquivada: !!c.archived_at,
+  }));
   const cfg = cfgRes.ok ? cfgRes.data : null;
   const lojas = lojasRes.ok ? lojasRes.data : [];
   const caixasPorLoja = new Map(
@@ -307,7 +314,9 @@ export default async function ConfiguracoesPage() {
           formas={formas}
           lojas={lojas.map((l) => ({ id: l.id, name: l.name }))}
           contas={contasAtivas}
-          adquirentes={adquirentes.filter((a) => !a.archived_at).map((a) => ({ id: a.id, name: a.name }))}
+          adquirentes={adquirentes
+            .filter((a) => !a.archived_at)
+            .map((a) => ({ id: a.id, name: a.name, bank_account_id: a.bank_account_id }))}
         />
       )}
 
@@ -315,6 +324,7 @@ export default async function ConfiguracoesPage() {
         adquirentes={adquirentes}
         taxas={taxas}
         lojas={lojas.map((l) => ({ id: l.id, name: l.name }))}
+        contas={contasDaMaquininha}
         podeEditarConta={podeEditarConta}
       />
     </div>
