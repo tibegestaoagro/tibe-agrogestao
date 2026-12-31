@@ -100,6 +100,11 @@ registrado sem decisão explícita não veio para cá: continua lá, como dívid
 - despesas fixas antigas, sem destinatário, seguem gerando contas "Sem destinatário" todo mês (Q454), e a lista não sinaliza o modelo sem ele;
 - Q479 seguida ao pé da letra: numa forma que aceita as parcelas originais, a edição em 1x passa (a pessoa vê "Venda original: crédito em Nx."); a mensagem cita só o primeiro parcelado da original;
 
+### 5.56 Empório, ajustes do financeiro Onda 5a: o que ficou para depois
+
+- **Falha ao listar as formas de pagamento vira "Nenhuma forma"** (Q668, 2026-12-30): a leitura só recusa
+  por permissão, e nesse caso a seção já não é desenhada.
+
 ### 5.54 Empório, ajustes do financeiro Onda 3: o que ficou para depois
 
 - **Do juiz:** a recusa "Este mês da despesa fixa já tem outra conta." (C169)
@@ -113,6 +118,11 @@ registrado sem decisão explícita não veio para cá: continua lá, como dívid
 - **Fora da onda, de propósito:** o recebimento em lote não tem "Transferência
   ou depósito"; o filtro de empresa não vale em Despesas fixas nem em Vendeu,
   Pagou.
+
+### 5.45 Empório, Documento Mestre entrega 6a (fechamento financeiro): o que ficou para depois
+
+- **O desfazer antecipação recusa no `field` `id`** (Q668, 2026-12-30): a mensagem sai num aviso, não num
+  campo.
 
 ### 5.42 Empório, Documento Mestre entrega 4c-1b (A receber por título e importação de centros): o que ficou para depois
 
@@ -144,6 +154,12 @@ registrado sem decisão explícita não veio para cá: continua lá, como dívid
 - "Documentos" é só o número (C21): anexo de arquivo não existe.
 - O Financeiro não lança direto pela gaveta (regra de sempre: o dinheiro da
   gaveta é da loja); só pela conta bancária.
+
+### 5.33 Empório, Documento Mestre entrega 1 (empresa e centros de custo, Q398 a Q411): o que ficou para depois
+
+- **`EMPRESAS_DIFERENTES` sai no campo `to` mesmo quando o problema é a conta de origem** (Q668,
+  2026-12-30): o erro é do par origem e destino, a `m161` exige o campo de propósito, e com empresa
+  escolhida a lista "Para" já não mostra conta de outra empresa.
 
 ### 5.28 Empório, paginação das listas e curva ABC (Q366, Q367): o que ficou para depois
 
