@@ -1049,7 +1049,8 @@ C145, Q442 a Q444).
   com o mesmo valor novo podem gravar dois Históricos.
 - **Leitura da prévia pela API:** o GET pede "dinheiro" (inclui o Gerente
   geral), mas a seção na tela só aparece para quem tem "acordo" (Dono e
-  Financeiro).
+  Financeiro). **Decidido pelo usuário em 31/12/2026:** o Gerente geral também
+  vê a seção na tela. Falta implementar.
 - Não visto por olho humano: a seção Custo médio no celular e no tema escuro,
   o diálogo de confirmação com uma recusa do servidor, e o rótulo "Custo médio
   da empresa" na aba Estoque das Estatísticas (o roteiro prova só a página
@@ -1119,6 +1120,9 @@ Q433 a Q435).
   não conta a diferença de malote e sangria (`confirmarEntregaAction` grava a
   "Diferença de caixa" sem `CashCount`, e `apurarLoja` não lê `CashHandover`),
   e não lista lojas arquivadas; a DRE conta as duas. Lacuna anterior à 7a.
+  **Decidido pelo usuário em 31/12/2026:** o quadro passa a contar a diferença
+  de malote e sangria e a listar as lojas arquivadas com movimento no período.
+  Falta implementar.
 - **Nós de sistema sem classificação:** `frete`, `taxas_cartao`,
   `antecipacao` e `tarifas_bancarias` não têm comportamento nem natureza
   semeados. Em produção caem na linha 14, com a lacuna, até a Agromax
@@ -1262,8 +1266,9 @@ Q421 a Q424).
 
 - **A maquininha (Stone, Cielo, Mercado Pago) não tem empresa nem conta de
   recebimento** (C77). A pergunta à Agromax "cada uma recebe em qual
-  empresa?" não tem onde ser respondida no sistema. Decidir com o usuário se
-  entra numa entrega.
+  empresa?" não tem onde ser respondida no sistema. **Decidido pelo usuário em
+  31/12/2026:** construir já o cadastro de empresa e conta de recebimento na
+  maquininha. Pede desenho e migração.
 - Títulos de lojas diferentes não se recebem juntos (o recebimento tem uma loja
   por pedido); a tela desliga o botão. A mistura de lojas, a ordenação por
   clique e a busca de título não foram vistas no navegador (o cenário tem uma
@@ -1404,7 +1409,8 @@ C21).
 
 - Devedor "outro" (sem cliente) fica fora do Meu Dia, da idade da dívida e da
   contagem de vencidos do resumo; só aparece em A receber e no fluxo
-  projetado. Decidir com a Agromax se a cobrança deve vê-lo.
+  projetado. **Decidido pelo usuário em 31/12/2026:** entra na cobrança (vencidos,
+  idade da dívida e Meu Dia), com o nome digitado. Falta implementar.
 - Conta a receber avulsa com cliente pode entrar num acordo de fiado: a
   parcela do acordo nasce no centro de sistema e perde subcentro, documento e
   grupo.
