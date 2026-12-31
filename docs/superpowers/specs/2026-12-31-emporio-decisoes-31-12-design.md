@@ -186,7 +186,7 @@ quem desenhou, a conferir na aprovação.
   chamar `guardaDoPeriodo` (tipo `financeiro`, empresa da conta, data do saldo). Se recusar: não criar o
   `EmporioBankBalanceCheck`, gravar `bank_balance` e `bank_balance_on` nulos, frase própria no Histórico e
   `balance_skipped: { balance_on, bank_balance, message }` na resposta (`null` no caso comum).
-  `importar-ofx-form.tsx` mostra: "O extrato entrou, mas o saldo de dd/mm não foi gravado: o mês está fechado. Para
+  `importar-ofx-form.tsx` mostra: "O extrato entrou, mas o saldo de dd/mm/aaaa não foi gravado: o mês está fechado. Para
   gravá-lo, reabra o mês e informe o saldo." Prova: `m176` seção 6 (zero conferência de saldo, aviso presente).
 - **B6, quadro igual à DRE (5.47).** Q684. `apurarLoja` (`ACT/emporio-resultado.ts:376`) lê `CashHandover.difference`
   por `confirmed_at`; `montarQuadro` soma em `losses` e `result`, com `?? 0` para retrato antigo; `losses_detail`
