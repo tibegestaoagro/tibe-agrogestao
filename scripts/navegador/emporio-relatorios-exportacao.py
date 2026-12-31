@@ -11,10 +11,15 @@
 #   planilhas: text/csv com BOM, separador ";", virgula decimal, data DD/MM/AAAA
 #   a pagar: R$ 9.000,00 daqui a 8 dias (a semana do saldo negativo) e R$ 80,00
 #     "Sem vencimento", que nao entra nas semanas
+#   a receber: "Rel Ze do Brejo" sem cadastro (R$ 30,00 e R$ 15,00 vencidas,
+#     R$ 7,00 a vencer) e o cliente cadastrado de mesmo nome (R$ 20,00 vencidas)
 #   Resultado: R$ 300,00 no cartao, taxa R$ 10,50, antecipacao R$ 9,00: 6,5%
 #
 # cenario: scripts/_cenario-emporio-relatorios.ts
 # sessao: owner owner@example.com
+# sessao: gerente rel-gerente@teste.local
+# sessao: financeiro rel-financeiro@teste.local
+# sessao: vendedor rel-vendedor@teste.local
 import datetime
 import re
 
@@ -216,5 +221,82 @@ for rota, nome in [("/emporio/estatisticas?aba=dinheiro&loja=" + LOJA, "A aba Di
     largura = js("document.documentElement.scrollWidth")
     confere(nome + " sem rolagem horizontal", largura is not None and largura <= 390, largura)
 cdp("Emulation.clearDeviceMetricsOverride")
+
+DEVEDOR = "Rel Zé do Brejo"
+ITEM_DO_DIA = "Receber de " + DEVEDOR + " (conta vencida)"
+
+
+def titulos_listados():
+    """O texto das linhas da tabela de titulos (fora dos totais das abas, que somam outras contas)."""
+    t = js("Array.from(document.querySelectorAll('main tbody tr')).map(tr => tr.innerText).join(' ; ')") or ""
+    return " ".join(t.replace(chr(160), " ").split())
+
+
+def linhas_por_idade():
+    """[tem link, celulas] das linhas do devedor em 'A receber por idade'."""
+    linhas = js("(() => { const h = Array.from(document.querySelectorAll('main h2')).find(x => x.innerText.trim() === 'A receber por idade'); const t = h && h.closest('section').querySelector('table'); if (!t) return []; return Array.from(t.querySelectorAll('tbody tr')).map(tr => [!!tr.querySelector('td a'), Array.from(tr.querySelectorAll('td')).map(td => td.innerText)]); })()") or []
+    return [[link, [c.replace(chr(160), " ").strip() for c in celulas]] for link, celulas in linhas if celulas and celulas[0].strip().lower() == DEVEDOR.lower()]
+
+
+passo("7. O devedor sem cadastro: A receber, idade da dívida, planilha e folha (Q685)")
+api("POST", "/api/v1/emporio/loja-do-topo", {"establishment_id": LOJA})
+ir("/emporio/financeiro/receber?ver=vencido")
+confere_quando("o A receber (vencidos) lista os títulos do devedor sem cadastro, R$ 30,00 e R$ 15,00", lambda: tem(DEVEDOR) and tem("R$ 30,00") and tem("R$ 15,00"), detalhe=lambda: texto_do_main(2000))
+confere("e a tabela não traz a parcela a vencer de R$ 7,00", "R$ 30,00" in titulos_listados() and "R$ 7,00" not in titulos_listados(), titulos_listados())
+ir("/emporio/estatisticas?aba=dinheiro&loja=" + LOJA)
+esperar(lambda: tem("A receber por idade"), 60)
+linhas = linhas_por_idade()
+sem_link = [c for link, c in linhas if not link]
+com_link = [c for link, c in linhas if link]
+confere("por idade: uma linha SEM link, com o nome digitado primeiro e R$ 45,00 (os dois nomes agrupados, sem a parcela a vencer)", len(sem_link) == 1 and sem_link[0][0] == DEVEDOR and sem_link[0][-1] == "R$ 45,00", linhas)
+confere("por idade: o cliente cadastrado de mesmo nome fica à parte, COM link e R$ 20,00", len(com_link) == 1 and com_link[0][-1] == "R$ 20,00", linhas)
+planilha = baixar(href_da_acao("Baixar planilha", 0))
+do_devedor = [l for l in linhas_do_csv(planilha) if l.lower().startswith(DEVEDOR.lower() + ";")]
+confere("por idade: a planilha traz o devedor sem cadastro", any("45,00" in l for l in do_devedor), do_devedor)
+ir(href_da_acao("Imprimir ou salvar em PDF", 0) or "/emporio/imprimir/relatorio/a-receber?loja=" + LOJA)
+confere_quando("por idade: a folha para imprimir traz o nome e os R$ 45,00", lambda: tem(DEVEDOR) and tem("R$ 45,00"), detalhe=lambda: texto_do_main(1500))
+
+passo("8. O resumo do Financeiro e o aviso do Início contam o devedor")
+entrar("financeiro")
+ir("/emporio/financeiro")
+api("POST", "/api/v1/emporio/loja-do-topo", {"establishment_id": LOJA})
+ir("/emporio/financeiro")
+
+
+def cartao_vencido():
+    t = js("(() => { const h = Array.from(document.querySelectorAll('main h2, main h3')).find(x => x.innerText.trim() === 'Fiado vencido'); const c = h && h.closest('section, .rounded-lg'); return c ? c.innerText : ''; })()") or ""
+    return " ".join(t.replace(chr(160), " ").split())
+
+
+confere_quando("cartão 'Fiado vencido' (Rel Loja): R$ 65,00 e 2 clientes atrasados", lambda: "R$ 65,00" in cartao_vencido() and "2 clientes atrasados" in cartao_vencido(), detalhe=cartao_vencido)
+ir("/emporio")
+esperar(lambda: tem("com fiado vencido"), 60)
+aviso = js("(() => { const a = Array.from(document.querySelectorAll('main a')).find(x => x.getAttribute('href') === '/emporio/financeiro/receber?ver=vencido'); if (!a) return ''; let n = a; while (n && !n.innerText.includes('fiado vencido')) n = n.parentElement; return n ? n.innerText : ''; })()") or ""
+confere("Início: '2 clientes com fiado vencido', com link para o A receber vencido", "2 clientes com fiado vencido" in aviso, aviso[:300] or texto_do_main(1500))
+ir("/meu-dia")
+confere("o papel Financeiro não tem a tela Meu Dia: cai no Financeiro (regra anterior a este plano)", js("location.pathname") == "/emporio/financeiro", js("location.pathname"))
+
+passo("9. O Meu Dia de quem tem o dinheiro (Gerente geral) e o do Vendedor")
+
+
+def item_do_dia():
+    return js("(() => { const li = Array.from(document.querySelectorAll('main li')).find(x => x.innerText.includes(" + repr(ITEM_DO_DIA) + ")); if (!li) return null; const a = li.querySelector('a[href]'); return { texto: li.innerText, href: a ? a.getAttribute('href') : null }; })()")
+
+
+entrar("gerente")
+ir("/meu-dia")
+confere_quando("Gerente geral: o item 'Receber de Rel Zé do Brejo (conta vencida)' está no Meu Dia", lambda: item_do_dia() is not None, detalhe=lambda: texto_do_main(2500))
+item = item_do_dia() or {"texto": "", "href": ""}
+confere("o item traz R$ 45,00 e leva ao A receber", "R$ 45,00" in item["texto"].replace(chr(160), " ") and item["href"] == "/emporio/financeiro/receber", item)
+js("(() => { const li = Array.from(document.querySelectorAll('main li')).find(x => x.innerText.includes(" + repr(ITEM_DO_DIA) + ")); const a = li && li.querySelector('a[href]'); if (a) a.click(); })()")
+confere_quando("o clique abre o A receber, com o devedor", lambda: js("location.pathname") == "/emporio/financeiro/receber" and tem(DEVEDOR), detalhe=lambda: (js("location.pathname"), texto_do_main(800)))
+
+entrar("vendedor")
+ir("/meu-dia")
+confere_quando("controle: o Vendedor vê no Meu Dia o fiado do cliente CADASTRADO", lambda: tem("Receber de " + DEVEDOR + " (fiado, Rel Loja)"), detalhe=lambda: texto_do_main(2500))
+confere("o Vendedor NÃO vê o item do devedor sem cadastro (conta vencida)", not tem("(conta vencida)"), texto_do_main(2500))
+entrar("owner")
+ir("/emporio")
+api("POST", "/api/v1/emporio/loja-do-topo", {"establishment_id": None})
 
 fim()

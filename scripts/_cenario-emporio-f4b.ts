@@ -16,9 +16,14 @@ import { abrirTurnoDeTeste } from "./_emporio-turno";
  *     Loja 2 que chega com 9 (perda de R$ 10 na origem);
  *   - Loja 2: duas vendas de 10 kg (R$ 400) e uma de 1 kg a R$ 5,00, abaixo
  *     do custo (a venda com margem negativa);
- *   - "F4b Aluguel" de R$ 2.000,00 dividido 50/50.
- * Esperado no somado: vendas 1.005, custo 510, margem 495, perdas 10, fixas
- * 2.000, resultado -1.515 (Loja 1: -710; Loja 2: -805).
+ *   - "F4b Aluguel" de R$ 2.000,00 dividido 50/50;
+ *   - Loja 2: a "F4b Vendedora" (5%) vende "F4b Milho" (custo R$ 10,00): 10 kg
+ *     a R$ 20,00 e 1 kg a R$ 10,20 (este só fica negativo pela comissão);
+ *   - Loja 2: turno encerrado com malote de R$ 50,00, confirmado com R$ 46,00
+ *     (diferença de entrega de R$ 4,00);
+ *   - "F4b Loja 3": uma venda de R$ 20,00 (custo R$ 10,00), e a loja arquivada.
+ * Esperado: Loja 1: -710; Loja 2: -719,31 (vendas 615,20, custo 320, comissão
+ * 10,51, perdas 4, fixas 1.000); Loja 3: +10.
  * Apaga antes tudo o que rodadas anteriores criaram com o prefixo.
  *
  * Idempotente.
@@ -42,7 +47,7 @@ async function limpar(tenant_id: string) {
     select: { id: true },
   })).map((l) => l.id);
 
-  await prisma.cashMovement.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
+  await prisma.cashMovement.deleteMany({ where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { manager_establishment_id: { in: lojas } }] } });
   // A contagem de abertura do turno (entrega 2) segura a loja: sai antes dela.
   await prisma.cashCount.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.stockMovement.deleteMany({ where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { product_id: { in: produtos } }] } });
@@ -57,6 +62,10 @@ async function limpar(tenant_id: string) {
   await prisma.financialEntry.deleteMany({ where: { tenant_id, id: { in: lancamentos } } });
   await prisma.emporioSaleItem.deleteMany({ where: { tenant_id, sale_id: { in: vendas } } });
   await prisma.emporioSale.deleteMany({ where: { tenant_id, id: { in: vendas } } });
+  await prisma.emporioSeller.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
+  await prisma.cashHandover.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
+  await prisma.cashSession.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
+  await prisma.cashRegister.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.presentationPrice.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.emporioProduct.deleteMany({ where: { tenant_id, id: { in: emporio } } });
   await prisma.product.deleteMany({ where: { tenant_id, id: { in: produtos } } });
@@ -88,6 +97,9 @@ async function main() {
   const vendas = await import("@/lib/actions/emporio-vendas");
   const desp = await import("@/lib/actions/emporio-despesas");
   const transf = await import("@/lib/actions/emporio-transferencias");
+  const turnos = await import("@/lib/actions/emporio-turno");
+  const vendedores = await import("@/lib/actions/emporio-vendedores");
+  const { saldoDoCaixa } = await import("@/lib/actions/emporio-caixa");
   const db = prismaForTenant(tenant_id);
   const ator = { id: owner.id, role: owner.role };
 
@@ -134,6 +146,47 @@ async function main() {
     reason: "Um saco rasgou no caminho",
   }), "recebimento");
 
+  const consumidor = (await (await import("@/lib/actions/emporio-clientes")).garantirConsumidorFinal(db)).id;
+  const vendedora = exigir(await vendedores.cadastrarVendedorAction(db, ator, { name: `${PREFIXO}Vendedora`, commission_pct: 5 } as never), "vendedora") as { id: string };
+  const milho = (exigir(await cat.criarProdutoEmporioAction(db, ator, { name: `${PREFIXO}Milho`, category_id: categoria.id, base_unit: "quilograma" } as never), "milho") as { id: string }).id;
+  const quiloDeMilho = (exigir(await cat.criarApresentacaoAction(db, ator, milho, { name: "Quilo", base_qty: 1, is_sealed_package: false } as never), "quilo de milho") as { id: string }).id;
+  exigir(await cat.definirPrecoAction(db, ator, { establishment_id: l2.id, presentation_id: quiloDeMilho, price: 20 }), "preco do milho");
+  exigir(await est.implantarEstoqueAction(db, ator, { establishment_id: l2.id, emporio_product_id: milho, sealed: [], loose_qty: 100, unit_cost: 10 } as never), "estoque do milho");
+  for (const [quantidade, preco] of [[10, 20], [1, 10.2]]) {
+    exigir(await vendas.venderAction(db, ator, {
+      operation_key: `cenario-f4b-milho-${Date.now()}-${quantidade}`,
+      establishment_id: l2.id,
+      customer_id: consumidor,
+      seller_id: vendedora.id,
+      items: [{ emporio_product_id: milho, presentation_id: quiloDeMilho, quantity: quantidade, unit_price: preco }],
+      payments: [{ kind: "dinheiro", amount: Math.round(quantidade * preco * 100) / 100 }],
+    } as never), `venda de ${quantidade} kg de milho`);
+  }
+
+  const encerrar = async (loja: string, malote: number) => {
+    const sessao = await prisma.cashSession.findFirstOrThrow({ where: { tenant_id, establishment_id: loja, open_register_id: { not: null } } });
+    exigir(await turnos.encerrarTurnoAction(db, ator, sessao.id, {
+      operation_key: `cenario-f4b-encerrar-${Date.now()}-${loja}`,
+      counted: (await saldoDoCaixa(db, sessao.cash_register_id)) / 100,
+      malote_amount: malote,
+    }), "encerrar o turno");
+  };
+  await encerrar(l2.id, 50);
+  const malote = await prisma.cashHandover.findFirstOrThrow({ where: { tenant_id, establishment_id: l2.id, kind: "malote" } });
+  exigir(await turnos.confirmarEntregaAction(db, ator, malote.id, {
+    operation_key: `cenario-f4b-confirmar-${Date.now()}`,
+    received_amount: 46,
+    notes: "Faltaram quatro reais no malote",
+  }), "confirmar o malote");
+
+  const l3 = exigir(await cat.criarEstabelecimentoAction(db, ator, { name: `${PREFIXO}Loja 3` }), "loja 3") as { id: string };
+  exigir(await cat.definirPrecoAction(db, ator, { establishment_id: l3.id, presentation_id: quilo, price: 20 }), "preco na loja 3");
+  exigir(await est.implantarEstoqueAction(db, ator, { establishment_id: l3.id, emporio_product_id: racao, sealed: [], loose_qty: 10, unit_cost: 10 } as never), "estoque na loja 3");
+  await abrirTurnoDeTeste(db, ator, l3.id);
+  await vender(l3.id, 1, 20);
+  await encerrar(l3.id, 0);
+  exigir(await cat.arquivarEstabelecimentoAction(db, ator, l3.id, true), "arquivar a loja 3");
+
   const agora = new Date();
   exigir(await desp.criarDespesaFixaAction(db, ator, {
     other_name: "Fornecedor de teste",
@@ -146,7 +199,7 @@ async function main() {
   }), "despesa fixa");
 
   console.log("Conta do seed:", tenant_id, "| limpos:", limpos.lojas, "loja(s),", limpos.vendas, "venda(s)");
-  console.log("Loja 1:", l1.id, "Loja 2:", l2.id);
+  console.log("Loja 1:", l1.id, "Loja 2:", l2.id, "Loja 3 (arquivada):", l3.id);
   await prisma.$disconnect();
 }
 

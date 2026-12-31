@@ -22,7 +22,11 @@ import { abrirTurnoDeTeste } from "./_emporio-turno";
  *   - uma venda de e-commerce: R$ 300,00 de itens e R$ 30,00 de frete, em
  *     dinheiro (o faturamento do e-commerce NAO inclui o frete);
  *   - duas contas a pagar: R$ 9.000,00 daqui a 8 dias (a semana do saldo
- *     negativo) e R$ 80,00 sem data de vencimento (a da lista "Sem vencimento").
+ *     negativo) e R$ 80,00 sem data de vencimento (a da lista "Sem vencimento");
+ *   - a receber avulsas: do devedor sem cadastro "Rel Zé do Brejo", R$ 30,00 e
+ *     R$ 15,00 vencidas (a segunda com o nome em minúsculas) e R$ 7,00 a vencer;
+ *     do cliente cadastrado de MESMO nome, R$ 20,00 vencidas;
+ *   - os usuários rel-gerente, rel-financeiro e rel-vendedor (@teste.local).
  * Apaga antes tudo o que rodadas anteriores criaram com o prefixo.
  *
  * Idempotente.
@@ -91,6 +95,7 @@ async function limpar(tenant_id: string) {
   await prisma.fixedExpenseSplit.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.userEstablishment.deleteMany({ where: { tenant_id, establishment_id: { in: lojas } } });
   await prisma.establishment.deleteMany({ where: { tenant_id, id: { in: lojas } } });
+  await prisma.emporioCustomer.deleteMany({ where: { tenant_id, name: { startsWith: PREFIXO } } });
   await prisma.bankAccount.deleteMany({ where: { tenant_id, id: { in: contas } } });
   return { lojas: lojas.length, vendas: vendas.length };
 }
@@ -200,6 +205,40 @@ async function main() {
   const entrada = await prisma.financialEntry.findFirst({ where: { tenant_id, related_module: "emporio", related_id: semData.id, entry_type: "expense" } });
   if (!entrada) throw new Error("A compra sem vencimento nao gerou conta a pagar.");
   await prisma.financialEntry.update({ where: { id: entrada.id }, data: { due_date: null } });
+
+  // Q685: o devedor sem cadastro, o cliente cadastrado de mesmo nome e quem os le.
+  const { criarContaAReceberAction } = await import("@/lib/actions/emporio-receber");
+  const { idDoCentroDeSistema } = await import("@/lib/emporio/estrutura");
+  const { runSerializableTenantTransaction } = await import("@/lib/financial");
+  const receita = await runSerializableTenantTransaction(db, (tx) => idDoCentroDeSistema(tx as never, "receitas_a_classificar"));
+  const cadastrado = await prisma.emporioCustomer.create({ data: { tenant_id, name: `${PREFIXO}Zé do Brejo` } });
+  const aReceber = async (devedor: Record<string, unknown>, valor: number, vence: number) =>
+    exigir(
+      await criarContaAReceberAction(db, ator, {
+        establishment_id: loja.id,
+        cost_center_id: receita,
+        description: `${PREFIXO}conta de ${valor}`,
+        amount: valor,
+        issued_on: meioDia(somaDias(hojeStr, -20)),
+        parcelas: [{ amount: valor, due_date: meioDia(somaDias(hojeStr, vence)) }],
+        ...devedor,
+      } as never),
+      `conta a receber de ${valor}`,
+    );
+  await aReceber({ other_name: `${PREFIXO}Zé do Brejo` }, 30, -10);
+  await aReceber({ other_name: `${PREFIXO}zé do brejo` }, 15, -5);
+  await aReceber({ other_name: `${PREFIXO}Zé do Brejo` }, 7, 10);
+  await aReceber({ customer_id: cadastrado.id }, 20, -5);
+
+  for (const [apelido, papel] of [["gerente", "gerente_geral"], ["financeiro", "financeiro"], ["vendedor", "vendedor"]] as const) {
+    const dados = { active: true, role: "OPERADOR" as const, tenant_id, emporio_role: papel, emporio_only: true };
+    const u = await prisma.user.upsert({
+      where: { email: `rel-${apelido}@teste.local` },
+      update: dados,
+      create: { ...dados, email: `rel-${apelido}@teste.local`, name: `Rel ${apelido}`, password_hash: "sem-senha" },
+    });
+    if (papel === "vendedor") await prisma.userEstablishment.createMany({ data: [{ tenant_id, user_id: u.id, establishment_id: loja.id }] });
+  }
 
   console.log("Conta do seed:", tenant_id, "| limpos:", limpos.lojas, "loja(s),", limpos.vendas, "venda(s)");
   console.log("Loja:", loja.id, "Conta:", conta.id, "Adquirente:", adq.id);
