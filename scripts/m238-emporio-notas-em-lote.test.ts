@@ -65,6 +65,33 @@ async function main() {
     check(`${code} é recusada`, r.situacao === "recusada" && r.mensagem === `msg ${code}`, JSON.stringify(r));
   }
 
+  console.log("troca da cópia pelo XML original (Q688)");
+  {
+    const troc = linhaDaResposta("t.xml", { ok: true, data: { id: "n7", replaced_original: true } });
+    check(
+      "200 com replaced_original: linha trocada (não importada), com o atalho para a nota",
+      JSON.stringify(troc) === JSON.stringify({ nome: "t.xml", situacao: "trocada", notaId: "n7" }),
+      JSON.stringify(troc),
+    );
+    const FRASE_DIFERENTE = "O XML original não bate com a cópia guardada. A nota não foi trocada.";
+    const dif = linhaDaResposta("u.xml", {
+      ok: false,
+      code: "NFE_ORIGINAL_DIFERENTE",
+      message: FRASE_DIFERENTE,
+      field: "file",
+      details: { id: "n8", differences: ["items[3].amount"] },
+    });
+    check("NFE_ORIGINAL_DIFERENTE: linha de erro com a mensagem do servidor", dif.situacao === "recusada" && dif.mensagem === FRASE_DIFERENTE, JSON.stringify(dif));
+    check("com o atalho para a nota de details.id", dif.notaId === "n8", JSON.stringify(dif));
+    check("sem aceite a oferecer", !dif.podeAceitar && JSON.stringify([aceitaveis([dif]), aceitaveisSemAssinatura([dif])]) === "[[],[]]", JSON.stringify(dif));
+    const uma = resumoDoLote([troc]);
+    check("resumo: 1 trocada pela original", uma === "1 trocada pela original", uma);
+    const duas = resumoDoLote([troc, troc]);
+    check("resumo: 2 trocadas pela original", duas === "2 trocadas pela original", duas);
+    const misto = resumoDoLote([linhaDaResposta("a.xml", { ok: true, data: { id: "n1" } }), troc, dif]);
+    check("a trocada não conta como importada", misto === "1 importada, 1 trocada pela original, 1 recusada", misto);
+  }
+
   console.log("NFE_SEM_ASSINATURA (F2a): recusada com a mensagem do servidor, nunca aceitável");
   const FRASE_SEM_ASSINATURA = "Este arquivo não é o XML original do fornecedor: falta a assinatura da nota.";
   const sa = linhaDaResposta("f.xml", { ok: false, code: "NFE_SEM_ASSINATURA", message: FRASE_SEM_ASSINATURA, field: "file" });
