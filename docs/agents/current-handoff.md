@@ -40,7 +40,7 @@ suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-1
 
 ### Material de 29/12 ainda sem desenho
 
-Áudios e reunião entregues pelo usuário em 29/12 (pasta de ajustes do dia, fora do git). Nada disto tem desenho.
+Áudios e reunião entregues pelo usuário em 29/12 (pasta de ajustes do dia, fora do git). Nada disto tem desenho. **Decisão do usuário em 31/12:** depois de publicar os planos B e C, desenhar a reunião de 29/12 e o tipo de produto da Entrega B de 28/12 ("esse aqui acho importante"); a avaliação de compra de máquina fica para tratar em 01/01.
 
 - **Avaliação de compra de máquina, respostas de 1 a 5:** as peças somam ao custo; por agora só o preço de custo (o
   de venda fica para depois); pintura e mão de obra entram na conta; a lista de peças é aberta e cresce (pneus,
