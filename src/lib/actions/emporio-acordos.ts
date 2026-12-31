@@ -36,8 +36,8 @@ export type AcordoParcelaView = {
   amount: number;
   paid: number;
   open: number;
-  /** `abatida`: parcela zerada por devolução abatida no fiado (cancelada, sem nada pago): não é paga nem aberta. */
-  status: "paga" | "em_dia" | "vencida" | "abatida";
+  /** `abatida`: zerada por devolução abatida no fiado (cancelada, nada pago). `desfeita`: parcela de acordo desfeito (Q686). */
+  status: "paga" | "em_dia" | "vencida" | "abatida" | "desfeita";
 };
 
 /**
@@ -53,6 +53,8 @@ export type AcordoView = {
   notes: string | null;
   installments: AcordoParcelaView[];
   origins: { entry_id: string; sale_id: string | null; sold_at: string | null; amount: number }[];
+  /** Q686: falso só no acordo desfeito antes de as origens serem guardadas (`origins` vem vazio). */
+  origins_kept: boolean;
   open_total: number;
   status: "ativo" | "quitado" | "desfeito";
   /** Q275: quando foi desfeito e por quê (nulos num acordo vivo). */
@@ -112,6 +114,9 @@ async function montarAcordos(db: TenantPrismaClient, where: Record<string, unkno
   const hoje = hojeEmBrasilia().getTime();
 
   return acordos.map((a) => {
+    const desfeito = a.undone_at !== null;
+    // Q686: o desfeito solta as origens dos lançamentos; a lista delas fica guardada no próprio acordo.
+    const guardadas = Array.isArray(a.undone_origins) ? (a.undone_origins as AcordoView["origins"]) : null;
     const meus = lancamentos.filter((l) => l.agreement_id === a.id);
     const parcelas = meus
       .filter((l) => l.category === CATEGORIA_ACORDO)
@@ -133,10 +138,9 @@ async function montarAcordos(db: TenantPrismaClient, where: Record<string, unkno
           amount: valor / 100,
           paid: pago / 100,
           open: aberto / 100,
-          status: l.status === "cancelled" ? "abatida" : aberto === 0 ? "paga" : diaUtc(venc) < hoje ? "vencida" : "em_dia",
+          status: desfeito ? "desfeita" : l.status === "cancelled" ? "abatida" : aberto === 0 ? "paga" : diaUtc(venc) < hoje ? "vencida" : "em_dia",
         };
       });
-    const desfeito = a.undone_at !== null;
     const abertoTotal = desfeito ? 0 : parcelas.reduce((s, p) => s + centavos(p.open), 0);
     const doAcordo = meus.filter((l) => l.category === CATEGORIA_ACORDO);
     // Sem movimento: nada pago, nenhuma parcela cancelada ou reduzida (devolução abatida) e nenhuma extra de cheque.
@@ -153,15 +157,18 @@ async function montarAcordos(db: TenantPrismaClient, where: Record<string, unkno
       total: decToNum(a.total) ?? 0,
       notes: a.notes,
       installments: parcelas,
-      origins: meus
-        .filter((l) => l.category !== CATEGORIA_ACORDO)
-        .map((l) => ({
-          entry_id: l.id,
-          sale_id: l.related_id,
-          sold_at: (l.related_id ? vendidoEm.get(l.related_id) : null)?.toISOString() ?? null,
-          // O que a origem ainda devia quando foi absorvida: o valor menos o que já tinha recebido.
-          amount: (centavos(decToNum(l.amount) ?? 0) - (pagoDe.get(l.id) ?? 0)) / 100,
-        })),
+      origins: desfeito
+        ? (guardadas ?? [])
+        : meus
+            .filter((l) => l.category !== CATEGORIA_ACORDO)
+            .map((l) => ({
+              entry_id: l.id,
+              sale_id: l.related_id,
+              sold_at: (l.related_id ? vendidoEm.get(l.related_id) : null)?.toISOString() ?? null,
+              // O que a origem ainda devia quando foi absorvida: o valor menos o que já tinha recebido.
+              amount: (centavos(decToNum(l.amount) ?? 0) - (pagoDe.get(l.id) ?? 0)) / 100,
+            })),
+      origins_kept: !desfeito || guardadas !== null,
       open_total: abertoTotal / 100,
       status: desfeito ? "desfeito" : abertoTotal === 0 ? "quitado" : "ativo",
       undone_at: a.undone_at?.toISOString() ?? null,
@@ -315,7 +322,7 @@ export async function listarAcordosDoClienteAction(
 
 /**
  * Q275, dívida 2.39: desfaz um acordo SEM movimento. As parcelas ficam canceladas, as origens voltam a pendentes
- * (com o mesmo vencimento e o que já tinham recebido) e o acordo guarda quem desfez, quando e por quê.
+ * (com o mesmo vencimento e o que já tinham recebido) e o acordo guarda quem desfez, quando, por quê e as origens.
  * Parcela paga, abatida por devolução ou extra de cheque devolvido: recusa (409), porque desfazer mentiria sobre o caixa.
  */
 export async function desfazerAcordoAction(
@@ -372,7 +379,8 @@ export async function desfazerAcordoAction(
       });
       await tx.emporioCreditAgreement.update({
         where: { id: acordo.id },
-        data: { undone_at: new Date(), undone_by_user_id: ator.id, undone_reason: motivo },
+        // Q686: `view` foi lida antes de soltar as origens.
+        data: { undone_at: new Date(), undone_by_user_id: ator.id, undone_reason: motivo, undone_origins: view.origins },
       });
 
       await registrarNoHistorico(tx, ator, {
