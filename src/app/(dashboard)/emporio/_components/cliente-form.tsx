@@ -197,8 +197,8 @@ export function ClienteForm({
         editar
           ? undefined
           : existente
-          ?"Faltam dados deste cliente. Confira e complete."
-          : "Tipo, nome e telefone são obrigatórios. Na pessoa jurídica, também o CNPJ e o endereço."
+            ? "Faltam dados deste cliente. Confira e complete."
+            : "Tipo, nome e telefone são obrigatórios. Na pessoa jurídica, também o CNPJ e o endereço."
       }
       open={aberto}
       onOpenChange={mudarAberto}

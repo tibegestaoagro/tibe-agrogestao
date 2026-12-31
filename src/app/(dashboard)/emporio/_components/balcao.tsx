@@ -650,6 +650,7 @@ export function Balcao({
     <OrcamentoNaVenda
       loja={loja}
       orcamento={orcamento}
+      cliente={v.cliente}
       produtos={produtos}
       erros={err.erros}
       idDe={err.idDe}

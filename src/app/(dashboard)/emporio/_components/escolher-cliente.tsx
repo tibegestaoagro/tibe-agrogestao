@@ -92,8 +92,8 @@ export function EscolherCliente({
     setNovo(true);
   }
 
-  // Q701: corrigir o cadastro não troca o cliente. O Consumidor final não tem cadastro a editar.
-  const editar = valor && permitirCadastro && !valor.fixed && (
+  // Q701: corrigir o cadastro não troca o cliente. O Consumidor final e o arquivado não se editam.
+  const editar = valor && permitirCadastro && !valor.fixed && !valor.archived && (
     <ClienteForm
       key={valor.id}
       modo="editar"
