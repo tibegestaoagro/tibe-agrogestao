@@ -36,6 +36,7 @@ import { hojeEmBrasilia } from "@/lib/emporio/cartao";
 import { lerMes } from "@/lib/emporio/mes";
 import { opcoesDeMes } from "../_components/meses";
 import { ResultadosSecao } from "./_components/resultados-secao";
+import { CustoMedioSecao } from "./_components/custo-medio-secao";
 
 function enderecoDaLoja(l: EstablishmentView): string {
   const cidade = [l.city, l.state].filter(Boolean).join("/");
@@ -88,7 +89,7 @@ export default async function ConfiguracoesPage() {
     veResultados ? lerCalendarioAction(db, user) : Promise.resolve(null),
     veResultados ? listarFeriadosAction(db, user) : Promise.resolve(null),
     veResultados ? listarSafrasAction(db, user) : Promise.resolve(null),
-    veResultados ? lerEscopoDoCustoAction(db, user) : Promise.resolve(null),
+    pode(papel, "dinheiro") ? lerEscopoDoCustoAction(db, user) : Promise.resolve(null),
     veFormas ? listarFormasAction(db, user) : Promise.resolve(null),
   ]);
   const formas = formasRes && formasRes.ok ? formasRes.data : [];
@@ -291,6 +292,14 @@ export default async function ConfiguracoesPage() {
           custo={custoRes && custoRes.ok ? custoRes.data : null}
           podeTrocarCusto={papel.papel === "dono"}
         />
+      )}
+
+      {/* Q675: quem cuida do dinheiro e não passa em `acordo` (Gerente geral) vê só a prévia do custo médio. */}
+      {!veResultados && pode(papel, "dinheiro") && (
+        <section id="resultados" className="scroll-mt-4 space-y-6">
+          <h2 className="text-lg font-semibold text-texto">Resultados</h2>
+          <CustoMedioSecao custo={custoRes && custoRes.ok ? custoRes.data : null} podeTrocar={false} />
+        </section>
       )}
 
       {veFormas && (
