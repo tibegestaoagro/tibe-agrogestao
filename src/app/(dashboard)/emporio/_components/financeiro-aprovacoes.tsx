@@ -26,10 +26,11 @@ const DATA_HORA = new Intl.DateTimeFormat("pt-BR", {
   minute: "2-digit",
 });
 
-const STATUS: Record<PedidoDePagamentoView["status"], { rotulo: string; variante: "amber" | "green" | "red" }> = {
+const STATUS: Record<PedidoDePagamentoView["status"], { rotulo: string; variante: "amber" | "green" | "red" | "gray" }> = {
   pendente: { rotulo: "Esperando", variante: "amber" },
   aprovado: { rotulo: "Aprovado", variante: "green" },
   recusado: { rotulo: "Recusado", variante: "red" },
+  vencido: { rotulo: "Vencido", variante: "gray" },
 };
 
 const ORDEM_RECUSA = ["reason"] as const;
@@ -242,7 +243,7 @@ export function FinanceiroAprovacoes({
 }) {
   if (pedidos.length === 0) {
     return decididos ? (
-      <EmptyState titulo="Nenhum pedido decidido">Os pedidos aprovados e recusados aparecem aqui.</EmptyState>
+      <EmptyState titulo="Nenhum pedido decidido">Os pedidos aprovados, recusados e vencidos aparecem aqui.</EmptyState>
     ) : (
       <EmptyState titulo="Nada esperando aprovação">
         Quando alguém pagar acima do teto da conta, o pedido aparece aqui.
@@ -303,7 +304,15 @@ export function FinanceiroAprovacoes({
               </p>
             )}
 
-            {p.status !== "pendente" && (
+            {/* Q680: ninguém decidiu o pedido vencido; a linha mostra só o motivo. */}
+            {p.status === "vencido" && (
+              <p className="mt-3 text-sm text-texto-secundario">
+                Vencido{p.decided_at ? ` em ${DATA_HORA.format(new Date(p.decided_at))}` : ""}
+                {p.reason ? `. Motivo: ${p.reason}` : ""}
+              </p>
+            )}
+
+            {(p.status === "aprovado" || p.status === "recusado") && (
               <p className="mt-3 text-sm text-texto-secundario">
                 {p.status === "aprovado" ? "Aprovado" : "Recusado"} por {p.decided_by?.name ?? "alguém"}
                 {p.decided_at ? ` em ${DATA_HORA.format(new Date(p.decided_at))}` : ""}

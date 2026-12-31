@@ -9,7 +9,8 @@ import { Field } from "@/components/ui/field";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useErrosDeFormulario } from "@/components/ui/use-erros-de-formulario";
 import { useAviso } from "@/components/ui/toast";
-import { apiPost } from "@/lib/client-api";
+import type { TurnoGravadoView, TurnoLidoView } from "@/lib/actions/emporio-turno";
+import { apiGet, apiPost } from "@/lib/client-api";
 import { lerNumeroBr, reaisBr } from "@/lib/numero-br";
 import { cent } from "./venda-estado";
 
@@ -45,6 +46,13 @@ export function EncerrarTurnoForm({
   const [contado, setContado] = useState("");
   const [motivo, setMotivo] = useState("");
   const [malote, setMalote] = useState("");
+  const [pendentes, setPendentes] = useState(0);
+
+  // Q680: a página do caixa não traz a contagem; sem resposta não há aviso e o fechamento segue.
+  async function buscarPendentes() {
+    const res = await apiGet<TurnoLidoView>(`/api/v1/emporio/cash/sessions/${turnoId}`);
+    if (res.ok) setPendentes(res.data.pending_payment_requests);
+  }
 
   const n = lerNumeroBr(contado);
   const m = malote.trim() ? lerNumeroBr(malote) : 0;
@@ -74,7 +82,7 @@ export function EncerrarTurnoForm({
     const assinatura = JSON.stringify([turnoId, n, m, motivo.trim()]);
     if (chave.current?.assinatura !== assinatura) chave.current = { assinatura, key: crypto.randomUUID() };
     setLoading(true);
-    const res = await apiPost(`/api/v1/emporio/cash/sessions/${turnoId}/close`, {
+    const res = await apiPost<TurnoGravadoView>(`/api/v1/emporio/cash/sessions/${turnoId}/close`, {
       operation_key: chave.current.key,
       counted: n,
       justification: motivo.trim() || null,
@@ -86,7 +94,14 @@ export function EncerrarTurnoForm({
       return;
     }
     chave.current = null;
-    aviso.sucesso(`${caixaNome} encerrado.`);
+    const vencidos = res.data.expired_payment_requests;
+    const cancelados =
+      vencidos === 1
+        ? " 1 pedido de pagamento foi cancelado e a conta voltou ao A pagar."
+        : vencidos > 1
+          ? ` ${vencidos} pedidos de pagamento foram cancelados e as contas voltaram ao A pagar.`
+          : "";
+    aviso.sucesso(`${caixaNome} encerrado.${cancelados}`);
     setEncerrado(true);
   }
 
@@ -102,7 +117,9 @@ export function EncerrarTurnoForm({
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
+        if (o && !encerrado) void buscarPendentes();
         if (!o) {
+          setPendentes(0);
           err.limparTudo();
           if (encerrado) router.refresh();
         }
@@ -215,6 +232,14 @@ export function EncerrarTurnoForm({
               </span>
             )}
           </p>
+
+          {pendentes > 0 && (
+            <p role="status" className="rounded-md bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
+              {pendentes === 1
+                ? "Há 1 pedido de pagamento desta gaveta aguardando aprovação. Ao fechar, ele é cancelado e a conta volta ao A pagar."
+                : `Há ${pendentes} pedido(s) de pagamento desta gaveta aguardando aprovação. Ao fechar, eles são cancelados e as contas voltam ao A pagar.`}
+            </p>
+          )}
         </>
       )}
     </FormSheet>

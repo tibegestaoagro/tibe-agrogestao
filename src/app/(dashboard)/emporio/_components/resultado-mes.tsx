@@ -133,6 +133,7 @@ export function ResultadoMes({ r, hrefDoEquilibrio }: { r: ResultadoDaLojaView; 
                 <Item rotulo="Perda de estoque" valor={reaisBr(d.stock_losses)} />
                 <Item rotulo="Diferença de transferência" valor={reaisBr(d.transfer_differences)} />
                 <Item rotulo="Diferença de caixa" valor={reaisBr(d.cash_count_differences)} />
+                {d.handover_differences !== 0 && <Item rotulo="Diferença de entrega" valor={reaisBr(d.handover_differences)} />}
               </>
             }
           />

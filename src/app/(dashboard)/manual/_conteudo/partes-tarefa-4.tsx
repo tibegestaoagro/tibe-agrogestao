@@ -266,6 +266,7 @@ export function ParteDeDinheiro() {
           <>Embaixo de cada conta do pedido, a linha mostra o que quem pediu digitou: o <strong>Pagamento parcial</strong> (quanto de quanto), o <strong>Dinheiro a pagar</strong>, o <strong>Desconto</strong> com o motivo e os <strong>Encargos</strong> (juros, multa e outros). Aprovar paga exatamente esses valores; se o aberto da conta mudou desde o pedido, a aprovação recusa e nada é gravado.</>,
           <>Clique em <strong>Aprovar</strong> e confirme em <strong>Aprovar e pagar</strong>: o pagamento sai naquele momento, com o saldo conferido de novo. Ou clique em <strong>Recusar</strong> e escreva o <strong>Motivo</strong>.</>,
           <>Em <strong>Decididos</strong> ficam os pedidos aprovados e recusados, com quem decidiu e o motivo.</>,
+          <>Se o caixa do pedido fecha antes da aprovação, o pedido é cancelado e a conta volta ao A pagar: peça de novo no turno seguinte.</>,
         ]}
         problemas={[
           {
@@ -464,7 +465,7 @@ export function ParteDeDinheiro() {
         paraQueServe="Importar o extrato que o banco fornece e ligar cada linha dele ao que o Tibé já lançou, sem digitar nada de novo."
         passos={[
           <>No <strong>Caixa</strong>, na aba <strong>Contas</strong>, na linha da conta bancária em <strong>Contas bancárias</strong>, clique em <strong>Conciliar</strong>. Também dá para abrir pelo botão <strong>Conciliar com o extrato do banco</strong>, no extrato da conta. Só o Financeiro, o Gerente geral e o Dono veem essa tela.</>,
-          <>Clique em <strong>Importar extrato (OFX)</strong>, escolha o arquivo <strong>.ofx</strong> baixado no internet banking (até 2 MB) e clique em <strong>Importar</strong>. O quadro verde diz quantas linhas são novas, quantas já tinham sido importadas e o saldo que o banco informou. O Tibé guarda só as linhas, nunca o arquivo, e não cria lançamento nenhum.</>,
+          <>Clique em <strong>Importar extrato (OFX)</strong>, escolha o arquivo <strong>.ofx</strong> baixado no internet banking (até 2 MB) e clique em <strong>Importar</strong>. O quadro verde diz quantas linhas são novas, quantas já tinham sido importadas e o saldo que o banco informou. O Tibé guarda só as linhas, nunca o arquivo, e não cria lançamento nenhum. Extrato de mês fechado entra sem gravar o saldo.</>,
           <>Em <strong>Linhas do banco: abertas</strong>, cada linha mostra ao lado o que o Tibé sugere: um movimento (ou parcela de cartão) com o mesmo valor, até 3 dias de distância. A marca <strong>Forte</strong> aparece quando há um candidato só e nenhuma outra linha disputa o mesmo movimento. Valor diferente, nem por um centavo, nunca é sugerido.</>,
           <>Para aceitar um par, clique em <strong>Confirmar</strong> no candidato. Para aceitar todos os pares fortes que estão na tela, clique em <strong>Confirmar as fortes</strong>: o número entre parênteses é quantos serão confirmados, e o período escolhido acima limita a lista. O movimento do Tibé fica como <strong>Conferido pelo OFX</strong>.</>,
           <>Linha do banco que o Tibé não tem (uma tarifa, por exemplo): clique em <strong>Ignorar</strong>, escreva o motivo e confirme. Ela sai das abertas e fica na aba <strong>Ignoradas</strong>, com o motivo.</>,
@@ -1004,7 +1005,7 @@ export function ParteDeEstatisticas() {
         paraQueServe="Saber quem deve há quanto tempo, o que vence a pagar, onde está o dinheiro e se ele vai dar para pagar o que vem pela frente."
         passos={[
           <>Abra <strong>Estatísticas</strong> e a aba <strong>Dinheiro</strong>. Ela só aparece para quem cuida do dinheiro: o Financeiro, o Gerente geral e o Dono.</>,
-          <><strong>A receber por idade</strong> mostra cada cliente com o que deve em dia e o que está vencido há 1 a 15 dias, 16 a 30 dias ou mais de 30.</>,
+          <><strong>A receber por idade</strong> mostra cada cliente com o que deve em dia e o que está vencido há 1 a 15 dias, 16 a 30 dias ou mais de 30. Conta a receber de quem não tem cadastro aparece com o nome digitado.</>,
           <><strong>A pagar por vencimento</strong> junta as contas dos próximos 30 dias por semana e por nome. O que já venceu fica na primeira semana, com a marca <strong>Vencido</strong>. As contas sem data de vencimento ficam no quadro <strong>Sem vencimento</strong>, fora das semanas.</>,
           <><strong>Posição de caixa por lugar</strong> mostra o saldo de hoje de cada gaveta, gerência e conta, e o que entrou e saiu no período do filtro.</>,
           <>O último bloco é o <strong>Fluxo de caixa</strong>, dia a dia. Ele usa o período do filtro lá em cima (<strong>Hoje</strong>, <strong>7 dias</strong>, <strong>Este mês</strong> ou <strong>Escolher datas</strong>, até 366 dias, e pode olhar para a frente). Os dias que já passaram mostram o dinheiro que de fato entrou e saiu; de hoje em diante é projeção. No alto vêm o <strong>Saldo inicial</strong>, antes do primeiro dia, e o <strong>Saldo final</strong>, no último.</>,

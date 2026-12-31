@@ -23,6 +23,7 @@ type Resultado = {
   repeated_lines: number;
   bank_balance: number | null;
   bank_balance_on: string | null;
+  balance_skipped: { balance_on: string; bank_balance: number; message: string } | null;
 };
 
 const SEM_LEITURA = "Não consegui ler os acentos do arquivo. Baixe o OFX de novo no banco, ou abra e salve como UTF-8.";
@@ -162,6 +163,11 @@ export function ImportarOfxForm({ contaId, contaNome }: { contaId: string; conta
             </p>
           )}
         </div>
+      )}
+      {resultado?.balance_skipped && (
+        <p role="status" className="rounded-md bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
+          {resultado.balance_skipped.message}
+        </p>
       )}
     </FormSheet>
   );

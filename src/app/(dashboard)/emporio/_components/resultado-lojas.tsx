@@ -26,7 +26,10 @@ export function ResultadoLojas({ lojas }: { lojas: LojaDoResultadoView[] }) {
         <TableBody>
           {lojas.map((l) => (
             <TableRow key={l.establishment_id}>
-              <TableCell className="font-medium">{l.name}</TableCell>
+              <TableCell className="font-medium">
+                {l.name}
+                {l.archived ? " (arquivada)" : ""}
+              </TableCell>
               <TableCell className="text-right">{reaisBr(l.sales)}</TableCell>
               <TableCell className={`text-right ${l.margin < 0 ? "text-perigo-tinta" : ""}`}>{reaisBr(l.margin)}</TableCell>
               <TableCell className="text-right">{l.margin_pct !== null ? pctBr(l.margin_pct) : "-"}</TableCell>
