@@ -412,7 +412,7 @@ for quem in ("vendedor", "caixa"):
     time.sleep(1)
     confere(quem + ": em 2x, sem 'Taxa' nem 'líquido'", sem_valores_da_taxa(bloco_do_pagamento()), bloco_do_pagamento()[-300:])
     js("(() => { const b = Array.from(document.querySelectorAll('main button')).find(x => (x.getAttribute('aria-label') || '').startsWith('Remover pagamento em')); if (b) b.click(); })()")
-    time.sleep(1)
+    confere_quando(quem + ": a linha da FP Antecipa sai", lambda: js("!document.querySelector('main input[aria-label=\"Valor em FP Antecipa (R$)\"]') && !document.querySelector('main input[aria-label=\"Valor em FP Antecipa em 2x (R$)\"]')"), 10, bloco_do_pagamento)
     confere(quem + ": adiciona FP Sem Avista", clicar("+ FP Sem Avista"))
     time.sleep(1)
     por_aria("Valor em FP Sem Avista (R$)", "100")
@@ -430,6 +430,6 @@ for quem in ("vendedor", "caixa"):
 entrar("dono")
 novas = [v["id"] for v in vendas_da_loja(loja["id"]) if v["id"] not in antes]
 pagamentos = [api("GET", "/api/v1/emporio/sales/" + v)["body"]["data"]["payments"][0] for v in novas]
-confere("a API (dono): as duas vendas saíram em 2x pela FP Sem Avista com a taxa de 4%", len(pagamentos) == 2 and all(p.get("installments") == 2 and p.get("fee_pct") == 4 for p in pagamentos), pagamentos)
+confere("a API (dono): as duas vendas saíram em 2x pela FP Sem Avista com a taxa de 4%", len(pagamentos) == 2 and all(p.get("payment_method_name") == "FP Sem Avista" and p.get("installments") == 2 and p.get("fee_pct") == 4 for p in pagamentos), pagamentos)
 
 fim()
