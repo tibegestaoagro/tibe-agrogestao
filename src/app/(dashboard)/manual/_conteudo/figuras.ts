@@ -206,6 +206,20 @@ export const FIGURAS: Figura[] = [
     ],
   },
   {
+    id: "nfse-digitada",
+    pagina: "/emporio/compras/notas",
+    papel: "dono",
+    legenda: "Digitando a nota de serviço pela chave bipada",
+    alt: "Painel Digitar a nota de serviço sobre as Notas recebidas, com o que a chave diz, a empresa, o prestador, o valor e o botão Guardar a nota",
+    marcas: [
+      { numero: 1, alvo: "o que a chave diz", texto: "Prestador, número da nota, UF e mês, lidos da própria chave." },
+      { numero: 2, alvo: "o campo Empresa que recebeu", texto: "Qual das suas empresas tomou o serviço." },
+      { numero: 3, alvo: "o campo Nome do prestador", texto: "Só é pedido quando o prestador ainda não está em Fornecedores." },
+      { numero: 4, alvo: "o campo Valor do serviço (R$)", texto: "O valor cheio. Descontos e retenções vão no campo de baixo." },
+      { numero: 5, alvo: "o botão Guardar a nota", texto: "A nota entra como pendente e ainda não cria conta a pagar." },
+    ],
+  },
+  {
     id: "financeiro-hoje",
     pagina: "/emporio/financeiro",
     papel: "dono",

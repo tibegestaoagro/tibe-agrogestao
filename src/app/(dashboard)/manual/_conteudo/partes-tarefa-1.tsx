@@ -825,7 +825,9 @@ export function ParteDeNotasRecebidas() {
             fazer: "Só aparecem as empresas com CNPJ cadastrado. Peça ao Dono ou ao Gerente geral para cadastrar o CNPJ em Configurações > Empresas.",
           },
         ]}
-      />
+      >
+        <Figura id="nfse-digitada" />
+      </Tarefa>
 
       <Subtitulo id="descartar-a-nota">Descartar e voltar para pendente</Subtitulo>
       <Tarefa
