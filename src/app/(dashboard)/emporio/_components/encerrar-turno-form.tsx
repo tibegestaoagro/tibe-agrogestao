@@ -157,6 +157,14 @@ export function EncerrarTurnoForm({
         </div>
       ) : (
         <>
+          {pendentes > 0 && (
+            <p role="status" className="rounded-md bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
+              {pendentes === 1
+                ? "Há 1 pedido de pagamento desta gaveta aguardando aprovação. Ao fechar, ele é cancelado e a conta volta ao A pagar."
+                : `Há ${pendentes} pedido(s) de pagamento desta gaveta aguardando aprovação. Ao fechar, eles são cancelados e as contas voltam ao A pagar.`}
+            </p>
+          )}
+
           <p className="text-sm text-texto-secundario">
             O sistema espera <strong className="text-texto">{reaisBr(esperadoCent / 100)}</strong> no caixa.
           </p>
@@ -240,14 +248,6 @@ export function EncerrarTurnoForm({
               </span>
             )}
           </p>
-
-          {pendentes > 0 && (
-            <p role="status" className="rounded-md bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
-              {pendentes === 1
-                ? "Há 1 pedido de pagamento desta gaveta aguardando aprovação. Ao fechar, ele é cancelado e a conta volta ao A pagar."
-                : `Há ${pendentes} pedido(s) de pagamento desta gaveta aguardando aprovação. Ao fechar, eles são cancelados e as contas voltam ao A pagar.`}
-            </p>
-          )}
         </>
       )}
     </FormSheet>
