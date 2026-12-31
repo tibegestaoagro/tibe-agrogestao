@@ -77,7 +77,7 @@ const QUADRO_MEDIDO = {
   margin: 153,
   margin_pct: 54.64,
   losses: 12,
-  losses_detail: { stock_losses: 12, transfer_differences: 0, cash_count_differences: 0 },
+  losses_detail: { stock_losses: 12, transfer_differences: 0, cash_count_differences: 0, handover_differences: 0 },
   fixed_expenses: 300,
   fixed_expenses_items: [{ name: "M178 Aluguel", establishment_id: "<A>", amount: 300, due_date: "MES-10", status: "pending" }],
   freight: { received: 20, paid: 20, difference: 0 },
@@ -110,7 +110,7 @@ const ESPERADO_DE_TODAS: Dado = {
   establishment_name: "Todas as lojas",
   ...QUADRO_MEDIDO,
   stores: [
-    { establishment_id: "<A2>", name: "Loja A2 M178", ...LOJA_VAZIA },
+    { establishment_id: "<A2>", name: "Loja A2 M178", ...LOJA_VAZIA, archived: false },
     {
       establishment_id: "<A>", name: "Loja A M178", sales: 280, margin: 153, margin_pct: 54.64, losses: 12, fixed_expenses: 300,
       freight: { received: 20, paid: 20, difference: 0 },
@@ -119,8 +119,9 @@ const ESPERADO_DE_TODAS: Dado = {
       anticipation_costs: 15, boleto_interest: 0, boleto_discount: 0, discount_given: 10, discount_obtained: 5, charges_received: 4, charges_paid: 8,
       result: -183,
       card_cost: { card_sales: 0, mdr: 0, anticipation: 15, adjustments: 0, pct: null },
+      archived: false,
     },
-    { establishment_id: "<B>", name: "Loja B M178", ...LOJA_VAZIA },
+    { establishment_id: "<B>", name: "Loja B M178", ...LOJA_VAZIA, archived: false },
   ],
 };
 
