@@ -263,7 +263,7 @@ export function ParteDeDinheiro() {
           <>O Dono ou o Gerente geral define o <strong>Teto sem aprovação (R$)</strong> em <strong>Configurações</strong>, na seção <strong>Alçada de pagamento</strong>. Sem teto, todo pagamento sai direto.</>,
           <>Quem não é Dono nem Gerente geral e paga acima do teto não paga: o aviso diz que o pagamento <strong>ficou esperando aprovação</strong>, e as contas continuam em A pagar.</>,
           <>O Dono ou o Gerente geral abre <strong>Dinheiro</strong> e <strong>Aprovações</strong> (o cartão <strong>Esperando aprovação</strong>, em Hoje, leva para lá). A aba <strong>Esperando</strong> mostra, em cada pedido, as contas, quem pediu e de onde sai o dinheiro.</>,
-          <>Embaixo de cada conta do pedido, a linha mostra o que quem pediu digitou: o <strong>Pagamento parcial</strong> (quanto de quanto), o <strong>Dinheiro a pagar</strong>, o <strong>Desconto</strong> com o motivo e os <strong>Encargos</strong> (juros, multa e outros). Aprovar paga exatamente esses valores; se o aberto da conta mudou desde o pedido, a aprovação recusa e nada é gravado.</>,
+          <>Embaixo de cada conta do pedido, a linha mostra o que quem pediu digitou: o <strong>Pagamento parcial</strong> (quanto de quanto), o <strong>Dinheiro a pagar</strong>, o <strong>Desconto</strong> com o motivo e os <strong>Encargos</strong> (juros, multa e outros). Aprovar paga exatamente esses valores; se o aberto da conta mudou desde o pedido, a aprovação recusa e nada é gravado. O pedido que quita uma conta com juros e multa calculados pelo sistema é pago com os juros do dia da aprovação, para a conta não ficar com resto: a tela mostra o valor de hoje.</>,
           <>Clique em <strong>Aprovar</strong> e confirme em <strong>Aprovar e pagar</strong>: o pagamento sai naquele momento, com o saldo conferido de novo. Ou clique em <strong>Recusar</strong> e escreva o <strong>Motivo</strong>.</>,
           <>Em <strong>Decididos</strong> ficam os pedidos aprovados e recusados, com quem decidiu e o motivo, e os marcados como <strong>Vencido</strong>, com o motivo.</>,
           <>Se o caixa do pedido fecha antes da aprovação, o pedido é cancelado e a conta volta ao A pagar: peça de novo no turno seguinte.</>,
@@ -993,9 +993,10 @@ export function ParteDeEstatisticas() {
             Nos Clientes, o Consumidor final e as vendas sem cliente ficam fora da curva, numa linha à parte: eles juntam
             todo mundo que não se identificou. O Lucro da curva é a venda menos o custo da mercadoria (menos a dedução, quando
             ela está informada). A Contribuição ainda tira a despesa variável da venda: o &quot;Vendeu, Pagou&quot;, a taxa do
-            cartão e o frete pago ligado à venda. O{" "}
-            <Link className="underline" href={`${B}/estatisticas#resultado`}>Resultado</Link> também desconta as despesas variáveis e a
-            taxa do cartão, então os números não são iguais.
+            cartão, o frete pago ligado à venda, a comissão do vendedor e o crédito de franqueado das vendas antigas. Na
+            devolução, a parte da comissão e do crédito volta. O{" "}
+            <Link className="underline" href={`${B}/estatisticas#resultado`}>Resultado</Link> também desconta o que não nasce de uma
+            venda, como as despesas fixas e as perdas, então os números não são iguais.
           </p>
         </Chamada>
       </Tarefa>
@@ -1110,8 +1111,9 @@ export function ParteDeItens() {
       </p>
       <Chamada tipo="saiba">
         <p>
-          A despesa variável de um item é só a que nasceu da venda dele: o <strong>Vendeu, Pagou</strong>, a taxa do cartão e o frete pago
-          ligado à venda, repartidos pelo valor dos itens de cada venda. O que não está ligado a uma venda não é espalhado: aparece em
+          A despesa variável de um item é só a que nasceu da venda dele: o <strong>Vendeu, Pagou</strong>, a taxa do cartão, o frete pago
+          ligado à venda, a comissão do vendedor e o crédito de franqueado das vendas antigas, repartidos pelo valor dos itens de cada
+          venda. Na devolução, a parte da comissão e do crédito volta. O que não está ligado a uma venda não é espalhado: aparece em
           <strong> O que falta</strong>, como despesa não rateada, com o valor.
         </p>
       </Chamada>

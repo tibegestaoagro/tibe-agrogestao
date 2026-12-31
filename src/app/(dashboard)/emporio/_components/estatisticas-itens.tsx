@@ -97,8 +97,9 @@ export async function EstatisticasItens({
         </p>
       )}
       <p className="text-sm text-texto-secundario">
-        A despesa variável do item é só a da venda (Vendeu, Pagou, taxa do cartão e frete pago ligado à venda), repartida pelo valor dos itens da
-        venda. A reposição é o custo da última compra e nunca se soma ao custo congelado da venda.
+        A despesa variável do item é só a da venda (Vendeu, Pagou, taxa do cartão, frete pago ligado à venda, comissão do vendedor e crédito de
+        franqueado das vendas antigas), repartida pelo valor dos itens da venda. Na devolução, a parte da comissão e do crédito volta. A
+        reposição é o custo da última compra e nunca se soma ao custo congelado da venda.
       </p>
     </div>
   );

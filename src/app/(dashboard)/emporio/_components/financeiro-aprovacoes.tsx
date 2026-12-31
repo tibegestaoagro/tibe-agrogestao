@@ -65,6 +65,14 @@ function fraseDaConfirmacao(p: PedidoDePagamentoView): string {
   return `O pagamento de ${valorDoPedido(p)} sai agora, com o saldo conferido na hora: ${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}.`;
 }
 
+/** Q693: o pedido com o dinheiro de hoje, ou nulo se não mudou. A diferença entra na primeira origem, como na aprovação. */
+function comValorDeHoje(p: PedidoDePagamentoView): PedidoDePagamentoView | null {
+  if (p.total_today === null || p.total_today === p.total) return null;
+  const difCent = Math.round(p.total_today * 100) - Math.round(p.total * 100);
+  const places = p.places.map((l, i) => (i === 0 ? { ...l, amount: (Math.round(l.amount * 100) + difCent) / 100 } : l));
+  return { ...p, total: p.total_today, places };
+}
+
 /** A linha embaixo da conta: o valor guardado, o desconto com o motivo e os encargos. Nada, se o pedido não guardou nada dela. */
 function DetalheDoValor({ v, aberto }: { v: ValorGuardado; aberto: number }) {
   const ajustado = (v.discount ?? 0) > 0 || (v.interest ?? 0) > 0 || (v.fine ?? 0) > 0 || (v.other_charges ?? 0) > 0;
@@ -220,7 +228,7 @@ function AprovarBotao({ pedido }: { pedido: PedidoDePagamentoView }) {
     <ConfirmDialog
       gatilho={<Button size="sm">Aprovar</Button>}
       titulo="Aprovar e pagar?"
-      descricao={fraseDaConfirmacao(pedido)}
+      descricao={fraseDaConfirmacao(comValorDeHoje(pedido) ?? pedido)}
       rotuloConfirmar="Aprovar e pagar"
       destrutivo={false}
       aoConfirmar={aprovar}
@@ -256,6 +264,7 @@ export function FinanceiroAprovacoes({
       {pedidos.map((p) => {
         const s = STATUS[p.status];
         const guardado = guardados[p.id];
+        const deHoje = comValorDeHoje(p);
         return (
           <li key={p.id} className="rounded-lg border border-borda bg-superficie p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -278,6 +287,12 @@ export function FinanceiroAprovacoes({
               </div>
               <Badge variant={s.variante}>{s.rotulo}</Badge>
             </div>
+
+            {deHoje && (
+              <p className="mt-3 rounded-md bg-atencao-suave px-3 py-2 text-sm text-atencao-tinta">
+                Hoje este pagamento sai por {valorDoPedido(deHoje)}: os juros mudaram desde o pedido. Aprovar quita a conta com os juros de hoje.
+              </p>
+            )}
 
             <ul className="mt-3 divide-y divide-borda text-sm">
               {p.entries.map((e) => (

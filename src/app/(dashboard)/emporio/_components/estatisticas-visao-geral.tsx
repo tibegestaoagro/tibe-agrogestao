@@ -249,7 +249,7 @@ async function CartaoDeResultado({
         />
         <p className="text-sm text-texto-secundario">Escolha uma loja para ver o ponto de equilíbrio.</p>
         {res.data.lojas.length > 1 &&
-          res.data.lojas.map((l) => <Linha key={l.establishment_id} rotulo={l.name} valor={reaisBr(l.result)} classe={corDoResultado(l.result)} />)}
+          res.data.lojas.map((l) => <Linha key={l.establishment_id} rotulo={l.archived ? `${l.name} (arquivada)` : l.name} valor={reaisBr(l.result)} classe={corDoResultado(l.result)} />)}
         {negativas !== null ? <Linha rotulo="Vendas com margem negativa" valor={String(negativas)} /> : <NaoFoiPossivel />}
       </Cartao>
     );
@@ -280,7 +280,7 @@ async function CartaoDeResultado({
       />
       <p className="text-sm text-texto-secundario">{equilibrio}</p>
       {r.stores && r.stores.length > 1 &&
-        r.stores.map((l) => <Linha key={l.establishment_id} rotulo={l.name} valor={reaisBr(l.result)} classe={corDoResultado(l.result)} />)}
+        r.stores.map((l) => <Linha key={l.establishment_id} rotulo={l.archived ? `${l.name} (arquivada)` : l.name} valor={reaisBr(l.result)} classe={corDoResultado(l.result)} />)}
       {negativas.ok ? <Linha rotulo="Vendas com margem negativa" valor={String(negativas.data.length)} /> : <NaoFoiPossivel />}
     </Cartao>
   );
