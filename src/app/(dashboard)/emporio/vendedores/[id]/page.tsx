@@ -156,7 +156,7 @@ export default async function VendedorFichaPage({ params }: { params: Promise<{ 
           <span className="block text-xs text-texto-secundario">Telefone</span>
           {v.phone ? formatarTelefone(v.phone) : "-"}
         </p>
-        <p>
+        <p className={verComissao ? undefined : "sm:col-span-2"}>
           <span className="block text-xs text-texto-secundario">CPF/CNPJ</span>
           {v.document ?? "-"}
         </p>
