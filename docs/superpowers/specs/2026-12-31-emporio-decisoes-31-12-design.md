@@ -168,7 +168,7 @@ quem desenhou, a conferir na aprovação.
 - **B2, pedido de gaveta vence com o caixa (2.63).** Em `encerrarTurnoAction` (`ACT/emporio-turno.ts:813`), dentro da
   transação: pedidos `pendente` com esse `cash_register_id`, ou com uma origem desse caixa em `pay_input.origens`,
   passam a `vencido`, com `reason` "O caixa do pedido foi fechado antes da aprovação." e `decided_at`; Histórico
-  `pagamento.cancelar`. Depois da transação, email a quem pediu (falha de envio nunca quebra o fechamento). A resposta
+  `pagamento.vencer` (ação nova). Depois da transação, email a quem pediu (falha de envio nunca quebra o fechamento). A resposta
   do fechamento informa quantos venceram. A leitura do fechamento devolve quantos pedidos pendentes a gaveta tem, e a
   tela avisa antes de confirmar: "Há N pedido(s) de pagamento desta gaveta aguardando aprovação. Ao fechar, eles são
   cancelados e as contas voltam ao A pagar." `ACT/emporio-aprovacoes.ts` (STATUS e filtros), `pedido-pagamento.ts`
