@@ -20,6 +20,7 @@ import { lojasDoAtor, type Ator } from "@/lib/actions/emporio-catalogo";
 import { garantirOcorrenciasDoMes } from "@/lib/actions/emporio-despesas";
 import { faturamentoLiquidoCent } from "@/lib/emporio/faturamento";
 import { somarResultados } from "@/lib/emporio/estatisticas";
+import { creditoDaDevolucaoCent, parteDoCreditoPorItemCent, rateioPorItemCent } from "@/lib/emporio/rateio-impresso";
 
 export { faturamentoLiquidoDoMes } from "@/lib/emporio/faturamento";
 
@@ -731,7 +732,7 @@ async function apurarAsLojas(
 /**
  * C117: para cada loja pedida, a apuração do retrato do fechamento econômico vigente da empresa dela naquele mês, se o
  * retrato traz a loja. Uma consulta só para todas as empresas. Retrato sem `formato: 1` ou torto: a loja sai viva.
- * `foraDoRetrato` recebe as lojas de empresa com o mês fechado que o retrato não traz.
+ * `foraDoRetrato` recebe as lojas de empresa com o mês fechado que um retrato válido não traz.
  */
 async function lerCongeladas(
   db: TenantPrismaClient,
@@ -769,7 +770,7 @@ async function lerCongeladas(
         )
       : undefined;
     if (!doRetrato) {
-      foraDoRetrato.add(e.id);
+      if (valido) foraDoRetrato.add(e.id);
       continue;
     }
     saida.set(e.id, {
@@ -1186,14 +1187,20 @@ async function vendasDetalhadas(db: TenantPrismaClient, lojaIds: string[], j: Ja
       sold_at: true,
       net_amount: true,
       discount_amount: true,
+      seller_commission: true,
+      franchisee_credit: true,
+      franchisee_credit_charged: true,
       establishment: { select: { name: true } },
       items: {
+        orderBy: { id: "asc" },
         select: {
+          id: true,
           emporio_product_id: true,
           presentation_id: true,
           quantity: true,
           base_qty: true,
           unit_price: true,
+          suggested_price: true,
           total: true,
           unit_cost: true,
           cost_provisional: true,
@@ -1249,6 +1256,120 @@ export function valorDevolvidoDoItemCent(i: { quantity: Dec; sale_item: { quanti
   return Math.round(centavos(decToNum(i.sale_item.total) ?? 0) * fracao);
 }
 
+type ItemDoPapel = { id: string; emporio_product_id: string; quantity: Dec; unit_price: Dec; suggested_price: Dec; total: Dec };
+type VendaComComissao = { seller_commission: Dec; franchisee_credit: Dec; franchisee_credit_charged: boolean; items: ItemDoPapel[] };
+
+/** A comissão do vendedor e o crédito de franqueado que é despesa (Q490), em centavos, como em `margemDaJanela`. */
+const comissaoDaVenda = (v: Omit<VendaComComissao, "items">) => ({
+  comissaoCent: centavos(decToNum(v.seller_commission) ?? 0),
+  creditoCent: v.franchisee_credit_charged ? 0 : centavos(decToNum(v.franchisee_credit) ?? 0),
+});
+
+/**
+ * Q681: o que cabe em cada item, com o rateio da devolução. Os itens vêm na ordem do papel (`id` crescente):
+ * o centavo que sobra depende dela.
+ */
+function partesPorItem(v: VendaComComissao) {
+  const { comissaoCent, creditoCent } = comissaoDaVenda(v);
+  const comissao = rateioPorItemCent(comissaoCent, v.items.map((i) => centavos(decToNum(i.total) ?? 0)));
+  const credito = parteDoCreditoPorItemCent(
+    v.items.map((i) => ({
+      id: i.id,
+      quantity: decToNum(i.quantity) ?? 0,
+      unit_price: decToNum(i.unit_price) ?? 0,
+      suggested_price: decToNum(i.suggested_price),
+    })),
+    creditoCent,
+  );
+  return v.items.map((i, k) => ({ item: i, comissaoCent: comissao[k], creditoCent: credito.get(i.id) ?? 0 }));
+}
+
+/** Q681: comissão e crédito antigo da venda por produto, em centavos; `items` na ordem do papel. */
+export function comissaoDaVendaPorProduto(v: VendaComComissao): Map<string, number> {
+  const porProduto = new Map<string, number>();
+  for (const p of partesPorItem(v)) {
+    const id = p.item.emporio_product_id;
+    porProduto.set(id, (porProduto.get(id) ?? 0) + p.comissaoCent + p.creditoCent);
+  }
+  return porProduto;
+}
+
+/** O que `comissaoDaVendaPorProduto` precisa ler de uma venda. */
+export const SELECAO_DA_COMISSAO = {
+  seller_commission: true,
+  franchisee_credit: true,
+  franchisee_credit_charged: true,
+  items: {
+    orderBy: { id: "asc" },
+    select: { id: true, emporio_product_id: true, quantity: true, unit_price: true, suggested_price: true, total: true },
+  },
+} as const;
+
+/**
+ * Q681: a comissão e o crédito antigo que as devoluções da janela tiraram, item a item. Nada é gravado por item: refaz
+ * a conta de `validarItensDevolvidos` (emporio-vendas), com o já devolvido antes de cada devolução.
+ */
+export async function comissaoDevolvidaNaJanela(
+  db: TenantPrismaClient,
+  lojaIds: string[],
+  j: Janela,
+): Promise<{ sale_id: string; emporio_product_id: string; cent: number }[]> {
+  const devolucoes = await db.emporioSaleReturn.findMany({
+    where: { returned_at: { gte: j.de, lt: j.ate }, sale: { establishment_id: { in: lojaIds } } },
+    select: {
+      id: true,
+      sale_id: true,
+      created_at: true,
+      items: { select: { sale_item_id: true, quantity: true } },
+      sale: {
+        select: {
+          ...SELECAO_DA_COMISSAO,
+          items: {
+            ...SELECAO_DA_COMISSAO.items,
+            select: {
+              ...SELECAO_DA_COMISSAO.items.select,
+              return_items: { select: { quantity: true, sale_return: { select: { id: true, created_at: true } } } },
+            },
+          },
+        },
+      },
+    },
+  });
+  const saida: { sale_id: string; emporio_product_id: string; cent: number }[] = [];
+  for (const d of devolucoes) {
+    const partes = partesPorItem(d.sale);
+    for (const devolvido of d.items) {
+      const k = d.sale.items.findIndex((i) => i.id === devolvido.sale_item_id);
+      if (k < 0) continue;
+      const item = d.sale.items[k];
+      const antes = item.return_items
+        .filter((r) => {
+          const t = r.sale_return.created_at.getTime() - d.created_at.getTime();
+          return t < 0 || (t === 0 && r.sale_return.id < d.id);
+        })
+        .reduce((s, r) => s + (decToNum(r.quantity) ?? 0), 0);
+      const jaDevolvida = Math.round(antes * 1000) / 1000;
+      const vendida = decToNum(item.quantity) ?? 0;
+      const quantidade = decToNum(devolvido.quantity) ?? 0;
+      const volta = (parteCent: number) => creditoDaDevolucaoCent(parteCent, vendida, jaDevolvida, quantidade);
+      saida.push({
+        sale_id: d.sale_id,
+        emporio_product_id: item.emporio_product_id,
+        cent: volta(partes[k].comissaoCent) + volta(partes[k].creditoCent),
+      });
+    }
+  }
+  return saida;
+}
+
+/** Q684: como o quadro somado, a arquivada que o retrato válido do mês fechado não traz fica de fora. */
+async function lojasDasListas(db: TenantPrismaClient, { lojas, todas, mes }: Visao): Promise<LojaDaVisao[]> {
+  if (!todas || !lojas.some((l) => l.archived_at)) return lojas;
+  const fora = new Set<string>();
+  await lerCongeladas(db, lojas, mes, fora);
+  return lojas.filter((l) => !l.archived_at || !fora.has(l.id));
+}
+
 export type ProdutoDoMesView = {
   emporio_product_id: string;
   name: string;
@@ -1279,7 +1400,8 @@ export async function produtosDoMesAction(
 ): Promise<ActionResult<ProdutosDoMesView>> {
   const visao = await lerVisao(db, ator, input);
   if (!visao.ok) return visao;
-  const { lojas, todas, mes, janela } = visao.data;
+  const { todas, mes, janela } = visao.data;
+  const lojas = await lojasDasListas(db, visao.data);
   const lojaIds = lojas.map((l) => l.id);
 
   type Acc = { qty: number; salesCent: number; costCent: number; despCent: number };
@@ -1320,9 +1442,10 @@ export async function produtosDoMesAction(
         const partes = ratear(taxa, valores);
         v.items.forEach((i, idx) => (acc(i.emporio_product_id).despCent += partes[idx]));
       }
+      for (const [produto, cent] of comissaoDaVendaPorProduto(v)) acc(produto).despCent += cent;
     }
 
-    // Devolvido no mês desconta do produto pelo item devolvido (venda e custo; a despesa do "Vendeu, Pagou" não volta).
+    // Devolvido no mês desconta do produto venda, custo, comissão e crédito (Q681); o "Vendeu, Pagou" não volta.
     const devolucoes = await db.emporioSaleReturn.findMany({
       where: { returned_at: { gte: janela.de, lt: janela.ate }, sale: { establishment_id: { in: lojaIds } } },
       select: {
@@ -1343,6 +1466,7 @@ export async function produtosDoMesAction(
         a.qty -= decToNum(i.base_qty) ?? 0;
       }
     }
+    for (const c of await comissaoDevolvidaNaJanela(db, lojaIds, janela)) acc(c.emporio_product_id).despCent -= c.cent;
   }
 
   const produtos =
@@ -1406,7 +1530,8 @@ export async function vendasComMargemNegativaAction(
 ): Promise<ActionResult<VendaComMargemNegativaView[]>> {
   const visao = await lerVisao(db, ator, input);
   if (!visao.ok) return visao;
-  const { lojas, janela } = visao.data;
+  const { janela } = visao.data;
+  const lojas = await lojasDasListas(db, visao.data);
   if (lojas.length === 0) return ok([]);
 
   const { vendas, despesasPorVenda, taxaPorVenda } = await vendasDetalhadas(
@@ -1421,7 +1546,9 @@ export async function vendasComMargemNegativaAction(
     const despesasCent = (despesasPorVenda.get(v.id) ?? []).reduce((s, d) => s + centavos(decToNum(d.amount) ?? 0), 0);
     const taxaCent = taxaPorVenda.get(v.id) ?? 0;
     const liquidoCent = centavos(decToNum(v.net_amount) ?? 0);
-    const margemCent = liquidoCent - custoCent - despesasCent - taxaCent;
+    const { comissaoCent, creditoCent } = comissaoDaVenda(v);
+    const semComissaoCent = liquidoCent - custoCent - despesasCent - taxaCent;
+    const margemCent = semComissaoCent - comissaoCent - creditoCent;
     if (margemCent >= 0) continue;
 
     const abaixoDoCusto = v.items.some((i) => {
@@ -1432,7 +1559,7 @@ export async function vendasComMargemNegativaAction(
       const custoDaApresentacaoCent = Math.round(custo * ((decToNum(i.base_qty) ?? 0) / qtd) * 100);
       return centavos(decToNum(i.unit_price) ?? 0) < custoDaApresentacaoCent;
     });
-    const cause: CausaDaMargemNegativa = v.items.some((i) => i.cost_provisional)
+    let cause: CausaDaMargemNegativa = v.items.some((i) => i.cost_provisional)
       ? "custo_provisorio"
       : abaixoDoCusto
         ? "preco_abaixo_do_custo"
@@ -1441,6 +1568,8 @@ export async function vendasComMargemNegativaAction(
           : taxaCent > 0
             ? "taxa_cartao"
             : "despesas_da_venda";
+    // Q681: quem só fica negativo pela comissão ou pelo crédito é `despesas_da_venda`, mesmo com desconto ou taxa.
+    if (semComissaoCent >= 0) cause = "despesas_da_venda";
 
     negativas.push({
       sale_id: v.id,

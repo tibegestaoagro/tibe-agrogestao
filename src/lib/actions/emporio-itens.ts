@@ -8,7 +8,13 @@ import { linhaDoLancamento, type DreGap } from "@/lib/emporio/dre";
 import { somarLinhas, type GrupoDeItens, type LinhaApurada } from "@/lib/emporio/itens";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { carregarVendasDoPeriodo, type RelatorioDeVendasInput } from "@/lib/actions/emporio-relatorios";
-import { ratear, valorDevolvidoDoItemCent } from "@/lib/actions/emporio-resultado";
+import {
+  comissaoDaVendaPorProduto,
+  comissaoDevolvidaNaJanela,
+  ratear,
+  SELECAO_DA_COMISSAO,
+  valorDevolvidoDoItemCent,
+} from "@/lib/actions/emporio-resultado";
 import { regimeDaEmpresaNoMes } from "@/lib/actions/emporio-configuracoes-resultado";
 import {
   carregarClassificador,
@@ -22,11 +28,13 @@ import { FORA_DE_LANCAMENTO_DA_VENDA } from "@/lib/emporio/entra-na-dre";
  * Meu Empório, Entrega 7b (C128 a C131): as linhas apuradas de item e o resultado por item. Só leitura, calculado
  * na hora; nada é gravado. A permissão, o período de Brasília e as lojas visíveis são os do relatório de vendas
  * (`carregarVendasDoPeriodo`). A despesa da venda (Q437) é rateada entre TODOS os itens da venda antes de qualquer
- * filtro, para o item filtrado guardar a parte dele e não ganhar a dos itens que o filtro tirou.
+ * filtro, para o item filtrado guardar a parte dele e não ganhar a dos itens que o filtro tirou. A comissão e o
+ * crédito antigo entram com o rateio por item do Resultado (Q681).
  */
 
 const centavos = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
 const DIA_MS = 86_400_000;
+const TRES_HORAS = 3 * 3_600_000;
 
 type Dec = Parameters<typeof decToNum>[0];
 const custoCent = (unitCost: Dec, baseQty: Dec) => Math.round((decToNum(unitCost) ?? 0) * (decToNum(baseQty) ?? 0) * 100);
@@ -99,6 +107,23 @@ export async function apurarLinhasDoPeriodo(
     vendaTodaPorVenda.set(id, (vendaTodaPorVenda.get(id) ?? 0) + centavos(decToNum(t.amount) ?? 0));
   }
 
+  // Q681: comissão e crédito antigo, lidos à parte porque o rateio pede os itens na ordem do papel.
+  const comComissao =
+    idsDasVendas.length === 0
+      ? []
+      : await db.emporioSale.findMany({ where: { id: { in: idsDasVendas } }, select: { id: true, ...SELECAO_DA_COMISSAO } });
+  const comissaoPorVenda = new Map(comComissao.map((v) => [v.id, comissaoDaVendaPorProduto(v)]));
+  // A mesma janela de Brasília das devoluções de `carregarVendasDoPeriodo`.
+  const janela = {
+    de: new Date(Date.parse(`${periodo.from}T00:00:00.000Z`) + TRES_HORAS),
+    ate: new Date(Date.parse(`${periodo.to}T00:00:00.000Z`) + DIA_MS + TRES_HORAS),
+  };
+  const comissaoDevolvida = new Map<string, number>();
+  for (const c of await comissaoDevolvidaNaJanela(db, lojaIds, janela)) {
+    const chave = `${c.sale_id}|${c.emporio_product_id}`;
+    comissaoDevolvida.set(chave, (comissaoDevolvida.get(chave) ?? 0) + c.cent);
+  }
+
   // A fração de dedução vigente da empresa no mês da linha.
   const fracoes = new Map<string, number | null>();
   const fracaoDe = async (companyId: string, mes: string): Promise<number | null> => {
@@ -136,6 +161,12 @@ export async function apurarLinhasDoPeriodo(
     }
     const daVenda = vendaTodaPorVenda.get(v.id) ?? 0;
     if (daVenda > 0) ratear(daVenda, valores).forEach((parte, idx) => (variavel[idx] += parte));
+    // Por produto, na primeira linha dele: toda leitura daqui agrupa ou filtra o produto inteiro da venda.
+    const comissao = comissaoPorVenda.get(v.id);
+    v.items.forEach((i, idx) => {
+      variavel[idx] += comissao?.get(i.emporio_product_id) ?? 0;
+      comissao?.delete(i.emporio_product_id);
+    });
 
     v.items.forEach((i, idx) => {
       const totalCent = valores[idx];
@@ -169,13 +200,16 @@ export async function apurarLinhasDoPeriodo(
 
   const nDeVendas = linhas.length;
 
-  // A devolução do período é uma linha negativa no item ORIGINAL; a despesa da venda não volta.
+  // A devolução do período é uma linha negativa no item ORIGINAL; da despesa da venda só a comissão e o crédito voltam.
   for (const d of devolucoes) {
     const companyId = empresaDaLoja.get(d.sale.establishment_id) as string;
     const mes = diaDoInstante(d.returned_at).slice(0, 7);
     const pct = await fracaoDe(companyId, mes);
     for (const i of d.items) {
       const devolvidoCent = valorDevolvidoDoItemCent(i);
+      const chave = `${d.sale_id}|${i.sale_item.emporio_product_id}`;
+      const comissaoCent = comissaoDevolvida.get(chave) ?? 0;
+      comissaoDevolvida.delete(chave);
       const p = doProduto.get(i.sale_item.emporio_product_id);
       linhas.push({
         emporio_product_id: i.sale_item.emporio_product_id,
@@ -193,7 +227,7 @@ export async function apurarLinhasDoPeriodo(
         devolvidoCent,
         deducaoCent: deducaoDe(-devolvidoCent, pct),
         cmvCent: -custoCent(i.sale_item.unit_cost, i.base_qty),
-        variavelCent: 0,
+        variavelCent: 0 - comissaoCent,
         custo_estimado: i.sale_item.cost_estimated || i.sale_item.cost_provisional,
         custo_ausente: i.sale_item.unit_cost === null,
         sale_id: d.sale_id,
