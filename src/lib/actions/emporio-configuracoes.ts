@@ -46,6 +46,11 @@ export type EmporioSettingsView = {
     gap_y: number;
   };
   label_roll: { width: number; height: number; columns: number; gap_x: number };
+  /** Q697: a loja em que o Caixa abre; nulo é nenhuma. */
+  main_establishment_id: string | null;
+  main_establishment_name: string | null;
+  /** A principal foi arquivada depois de escolhida. */
+  main_establishment_archived: boolean;
 };
 
 export type EmporioSettingsInput = Partial<{
@@ -53,6 +58,8 @@ export type EmporioSettingsInput = Partial<{
   quote_footer: string | null;
   sale_footer: string | null;
   receipt_width: number;
+  /** Q697: id de loja ativa, ou nulo para nenhuma. */
+  main_establishment_id: string | null;
 }>;
 
 const PADRAO = { quote_validity_days: 7, quote_footer: null, sale_footer: null, receipt_width: 80 } as const;
@@ -68,6 +75,7 @@ const ROTULOS: Record<string, string> = {
   fiado_default_limit: "Limite padrão de fiado",
   fiado_collection_message: "Mensagem de cobrança",
   payment_approval_limit: "Teto sem aprovação",
+  main_establishment_id: "Loja principal",
 };
 
 type Linha = {
@@ -101,6 +109,8 @@ type Linha = {
   label_roll_height: unknown;
   label_roll_columns: number;
   label_roll_gap_x: unknown;
+  main_establishment_id: string | null;
+  main_establishment: { name: string; archived_at: Date | null } | null;
 } | null;
 
 const medida = (v: unknown, padrao: number): number => decToNum(v as never) ?? padrao;
@@ -146,6 +156,9 @@ function viewConfiguracoes(l: Linha): EmporioSettingsView {
     fiado_collection_message: l?.fiado_collection_message ?? null,
     payment_approval_limit: decToNum(l?.payment_approval_limit as never) ?? null,
     fiado_collection_message_effective: l?.fiado_collection_message ?? MENSAGEM_DE_COBRANCA_PADRAO,
+    main_establishment_id: l?.main_establishment_id ?? null,
+    main_establishment_name: l?.main_establishment?.name ?? null,
+    main_establishment_archived: !!l?.main_establishment?.archived_at,
   };
 }
 
@@ -180,6 +193,8 @@ const SELECAO = {
   label_roll_height: true,
   label_roll_columns: true,
   label_roll_gap_x: true,
+  main_establishment_id: true,
+  main_establishment: { select: { name: true, archived_at: true } },
 } as const;
 
 /** Sem a recusa do Fiscal (Q613): para a folha impressa que ele abre; a leitura pedida por ele é a Action. */
@@ -233,6 +248,17 @@ export async function salvarConfiguracoesAction(
     }
     dados.receipt_width = input.receipt_width;
   }
+  if (input.main_establishment_id !== undefined) {
+    const id = input.main_establishment_id;
+    const loja =
+      typeof id === "string" && id
+        ? await db.establishment.findFirst({ where: { id, archived_at: null }, select: { id: true } })
+        : null;
+    if (id !== null && !loja) {
+      return fail("VALIDATION_ERROR", "Escolha uma loja ativa.", 422, "main_establishment_id");
+    }
+    dados.main_establishment_id = id;
+  }
 
   const antes = await db.emporioSettings.findFirst({ select: SELECAO });
   const linhaAntes = viewConfiguracoes(antes);
@@ -243,11 +269,15 @@ export async function salvarConfiguracoesAction(
       update: dados,
       select: SELECAO,
     });
-    const mudancas = diferencas(
-      { ...linhaAntes },
-      { ...viewConfiguracoes(l) },
-      ROTULOS,
-    );
+    const linhaDepois = viewConfiguracoes(l);
+    // Compara pelo id e escreve o nome no Histórico.
+    const nomes = new Map([
+      [linhaAntes.main_establishment_id, linhaAntes.main_establishment_name],
+      [linhaDepois.main_establishment_id, linhaDepois.main_establishment_name],
+    ]);
+    const mudancas = diferencas({ ...linhaAntes }, { ...linhaDepois }, ROTULOS, {
+      main_establishment_id: (v) => (v ? nomes.get(v as string) : "Nenhuma"),
+    });
     if (mudancas.length > 0) {
       await registrarNoHistorico(tx, ator, {
         action: "configuracoes.editar",
