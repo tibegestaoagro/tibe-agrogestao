@@ -68,9 +68,15 @@ export function NfseDigitadaForm({ empresas, chave }: { empresas: Empresa[]; cha
     let vivo = true;
     void apiGet<{ id: string; name: string } | null>(
       `/api/v1/emporio/received-invoices/manual/supplier?document=${documento}`,
-    ).then((res) => {
-      if (vivo) setConsulta({ documento, resultado: res.ok ? res.data : "erro" });
-    });
+    ).then(
+      (res) => {
+        if (vivo) setConsulta({ documento, resultado: res.ok ? res.data : "erro" });
+      },
+      // Sem rede o fetch rejeita: conta como erro.
+      () => {
+        if (vivo) setConsulta({ documento, resultado: "erro" });
+      },
+    );
     return () => {
       vivo = false;
     };
@@ -165,7 +171,10 @@ export function NfseDigitadaForm({ empresas, chave }: { empresas: Empresa[]; cha
       </dl>
 
       <Field label="Chave de acesso" id={err.idDe("access_key")} error={err.erros.access_key}>
-        {({ id, ...aria }) => <Input id={id} {...aria} value={formatarChave(chave)} readOnly />}
+        {/* Área de texto para os 50 dígitos quebrarem em linhas: num Input a chave sai cortada. */}
+        {({ id, ...aria }) => (
+          <textarea id={id} {...aria} className={`${CLASSE_TEXTAREA} resize-none`} rows={2} value={formatarChave(chave)} readOnly />
+        )}
       </Field>
       {repetidaId && (
         <p className="text-sm">
