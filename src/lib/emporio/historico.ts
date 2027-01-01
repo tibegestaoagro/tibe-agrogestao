@@ -39,6 +39,7 @@ export const ACOES_DO_HISTORICO = {
   "estoque.implantar": "Informou o estoque inicial",
   "estoque.contar": "Contou o estoque",
   "estoque.perda": "Registrou uma perda",
+  "estoque.uso": "Registrou uso de material",
   "estoque.limites": "Definiu os limites de estoque",
   "estoque.reposicao": "Mandou itens para a lista de reposição",
   "transferencia.enviar": "Enviou uma transferência",

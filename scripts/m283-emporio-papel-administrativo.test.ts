@@ -47,6 +47,8 @@ const MAPA_DAS_ACOES: Record<AcaoEmporio, true> = {
   "chave:estoque_inicial": true, "chave:producao": true, "chave:depositar_cheque": true, "chave:cadastrar_produto": true,
   // Q670, Q672: entram no fim, para os 23 primeiros bits da tabela congelada não saírem do lugar.
   ve_valores_da_venda: true, ve_comissao: true,
+  // Q721: também no fim, pelo mesmo motivo.
+  "chave:registrar_uso": true,
 };
 const TODAS = Object.keys(MAPA_DAS_ACOES) as AcaoEmporio[];
 const OITO = [
@@ -59,14 +61,14 @@ const OITO = [
  * loja alheia ("X"). Não se atualiza para fazer passar: mudar um bit é mudar o que um papel antigo pode.
  */
 const CONGELADA: { nome: string; c: PapelContexto; bits: [string, string, string] }[] = [
-  { nome: "dono", c: ctx("dono", null), bits: ["1111111111110011111111111", "1111111111110011111111111", "1111111111110011111111111"] },
-  { nome: "gerente_geral", c: ctx("gerente_geral", null), bits: ["1111111000010011111111111", "1111111000010011111111111", "1111111000010011111111111"] },
-  { nome: "financeiro", c: ctx("financeiro", null), bits: ["0001011111110010000000011", "0001011111110010000000011", "0001011111110010000000011"] },
-  { nome: "gestor", c: ctx("gestor", ["L"]), bits: ["0111100000010011111111111", "0111100000010011111111111", "0001000000000010000000001"] },
-  { nome: "vendedor", c: ctx("vendedor", ["L"]), bits: ["0011100000000010000000000", "0011100000000010000000000", "0001000000000010000000000"] },
-  { nome: "vendedor com perda", c: ctx("vendedor", ["L"], ["perda"]), bits: ["0011100000000010001000000", "0011100000000010001000000", "0001000000000010000000000"] },
-  { nome: "caixa", c: ctx("caixa", ["L"]), bits: ["0010100000000010000000000", "0010100000000010000000000", "0000000000000010000000000"] },
-  { nome: "fiscal", c: ctx("fiscal", null), bits: ["0001001000011100000000000", "0001001000011100000000000", "0001001000011100000000000"] },
+  { nome: "dono", c: ctx("dono", null), bits: ["11111111111100111111111111", "11111111111100111111111111", "11111111111100111111111111"] },
+  { nome: "gerente_geral", c: ctx("gerente_geral", null), bits: ["11111110000100111111111111", "11111110000100111111111111", "11111110000100111111111111"] },
+  { nome: "financeiro", c: ctx("financeiro", null), bits: ["00010111111100100000000110", "00010111111100100000000110", "00010111111100100000000110"] },
+  { nome: "gestor", c: ctx("gestor", ["L"]), bits: ["01111000000100111111111111", "01111000000100111111111111", "00010000000000100000000010"] },
+  { nome: "vendedor", c: ctx("vendedor", ["L"]), bits: ["00111000000000100000000000", "00111000000000100000000000", "00010000000000100000000000"] },
+  { nome: "vendedor com perda", c: ctx("vendedor", ["L"], ["perda"]), bits: ["00111000000000100010000000", "00111000000000100010000000", "00010000000000100000000000"] },
+  { nome: "caixa", c: ctx("caixa", ["L"]), bits: ["00101000000000100000000000", "00101000000000100000000000", "00000000000000100000000000"] },
+  { nome: "fiscal", c: ctx("fiscal", null), bits: ["00010010000111000000000000", "00010010000111000000000000", "00010010000111000000000000"] },
 ];
 const LOJAS = [undefined, "L", "X"];
 const ADM = ctx("administrativo", null);
