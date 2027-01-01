@@ -1,6 +1,7 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
 import { empresaDeTeste } from "./_emporio-empresa-de-teste";
+import { hojeEmBrasilia } from "@/lib/emporio/datas";
 
 exigirBancoLocal();
 
@@ -119,7 +120,7 @@ async function main() {
     const despesa = await runSerializableTenantTransaction(db, (tx: Dado) => E.idDoCentroDeSistema(tx, "a_classificar")) as string;
     const cliente = await prisma.emporioCustomer.create({ data: { tenant_id: t.id, name: `M144 Cliente ${stamp}` } });
 
-    const hoje = new Date(`${iso(new Date())}T00:00:00.000Z`);
+    const hoje = new Date(`${hojeEmBrasilia()}T00:00:00.000Z`);
     const mais = (n: number) => new Date(hoje.getTime() + n * DIA);
     const saldoConta = async (id: string) => (await (await import("@/lib/actions/emporio-caixa")).saldosDasContas(db)).get(id) ?? 0;
     const pagoPrincipal = async (id: string) => Number((await prisma.financialPayment.aggregate({ where: { entry_id: id }, _sum: { amount: true } }))._sum.amount ?? 0);
@@ -135,7 +136,7 @@ async function main() {
       return r.data;
     };
     const receberRota = (corpo: Dado, tk = tok) => chamar(tk, R.receber, "POST", "emporio/receivables/receive", { establishment_id: loja.id, ...corpo });
-    const resultado = async () => j((await resultadoDaLojaAction(db, ator, { establishment_id: loja.id, month: iso(new Date()).slice(0, 7) })));
+    const resultado = async () => j((await resultadoDaLojaAction(db, ator, { establishment_id: loja.id, month: hojeEmBrasilia().slice(0, 7) })));
     const fiadoDeTodos = async () => ((await Cx.listarFiadoAction(db, ator)) as Dado).data as Dado[];
 
     // ------------------------------------------------------------------ Seção 1
