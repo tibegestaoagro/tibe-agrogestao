@@ -53,6 +53,9 @@ async function main() {
   const desf: Dado = await import("@/lib/actions/emporio-notas-desfazer");
   const Est: Dado = await import("@/lib/actions/emporio-estoque");
   const Res: Dado = await import("@/lib/actions/emporio-estoque-resultado");
+  const Quadro: Dado = await import("@/lib/actions/emporio-resultado");
+  const Dre: Dado = await import("@/lib/actions/emporio-dre");
+  const Esc: Dado = await import("@/lib/actions/emporio-custo-escopo");
   const P = prisma as Dado;
 
   desinstalarPkiDeTeste();
@@ -61,6 +64,7 @@ async function main() {
   const hoje = hojeEmBrasilia();
   // cinco dias atrás: distingue "a data da compra" de "agora"
   const COMPRA = new Date(dia(hoje).getTime() - 5 * DIA);
+  const VENCE = new Date(dia(hoje).getTime() + 60 * DIA);
 
   /** Chama a action sem derrubar a seção quando ela não existe ou estoura. */
   const agir = async (mod: Dado, nome: string, ...args: unknown[]): Promise<Dado> => {
@@ -151,13 +155,14 @@ async function main() {
         destinatario: { cnpj: DEST },
         numero,
         itens,
+        dhEmi: `${COMPRA.toISOString().slice(0, 10)}T10:30:00-03:00`,
         assinar: assinarCom(pki.emitente),
       }).xml;
       return importarXml(xml, `n${numero}.xml`);
     };
     const linha = (codigo: string, extra: Partial<ItemDeTeste> = {}): ItemDeTeste => ({ codigo, cfop: "5102", valor: 1000, quantidade: "3.0000", ...extra });
     const total = (nota: Dado, items: Dado[]) => items.length * 10 + 0 * nota.number;
-    const prazo = (valor: number) => ({ kind: "parcelas" as const, installments: [{ due_date: dia("2027-03-10"), amount: valor }] });
+    const prazo = (valor: number) => ({ kind: "parcelas" as const, installments: [{ due_date: VENCE, amount: valor }] });
     const lancar = (nota: Dado, items: Dado[], over: Dado = {}) =>
       agir(notas, "lancarNotaAction", db, ator, nota.id, {
         establishment_id: loja.id,
@@ -197,8 +202,7 @@ async function main() {
           const limpa = Object.fromEntries(
             Object.entries(l.financial_entry as Dado).filter(([k]) => k === "cost_center_id" || !/^id$|_id$|_at$/.test(k)),
           ) as Dado;
-          limpa.description = String(limpa.description ?? "").split(String(numero)).join("#");
-          return JSON.stringify(limpa);
+          return JSON.stringify(limpa).split(String(numero)).join("#");
         })
         .sort();
     };
@@ -245,11 +249,13 @@ async function main() {
       const lc = await lancar(controle, [desp(1)]);
       const nota = await importar([linha("C2")]);
       const antes = await estoqueEmDinheiro();
+      const comprasAntes = await P.emporioPurchase.count({ where: { tenant_id: t.id } });
       const l = await lancar(nota, [desp(1, MA, pMA)]);
       check("lançou com o produto na linha de despesa", l.ok === true && l.data?.launched_as === "despesa", j(l));
       const movs = await movDe(nota.id);
       const [item] = await itensDe(nota.id);
       check("um movimento só, ligado ao item da nota", movs.length === 1 && movs[0].received_invoice_item_id === item.id, j(movs));
+      check("a nota só com material entra no estoque sem criar compra", movs.length === 1 && (await P.emporioPurchase.count({ where: { tenant_id: t.id } })) === comprasAntes);
       const m = movs[0] ?? {};
       check("é compra, na loja da nota, do produto escolhido", m.movement_type === "compra" && m.establishment_id === loja.id && m.product_id === MA.product_id, j(m));
       check("quantidade da nota vezes a embalagem: 3 x 12 = 36", num(m.quantity) === 36 && (await saldo(MA)) === 36, j([m.quantity, await saldo(MA)]));
@@ -350,16 +356,13 @@ async function main() {
       const r1 = await lancar(outra, [desp(1), desp(2, MA, undefined, { consumption_class: null })]);
       check("Outra despesa (sem classe) com produto: recusa no item 2", recusou(r1, 1, 2), j(r1));
 
-      const ctes: Dado[] = [];
-      for (const [i, classe] of [null, "tributado"].entries()) {
-        const cte = await importar([linha(`T3${i}`, { cfop: "5353" })]);
-        const chave = String(cte.access_key);
-        await P.emporioReceivedInvoice.update({ where: { id: cte.id }, data: { access_key: `${chave.slice(0, 20)}57${chave.slice(22)}` } });
-        check("(fixture) é CT-e", (await ler(cte.id)).document_kind === "cte");
-        const r = await lancar(cte, [desp(1, MA, undefined, { consumption_class: classe })]);
-        check(`CT-e com produto, classe ${classe}: recusa${classe ? ` (hoje: ${r.message})` : ""}`, r.ok === false && r.status === 422 && (classe === null ? recusou(r, 0, 1) : true), j(r));
-        ctes.push(cte);
-      }
+      // com classe, o CT-e já é recusado pela regra do frete: só o sem classe chega à regra do produto
+      const cte = await importar([linha("T3", { cfop: "5353" })]);
+      const chave = String(cte.access_key);
+      await P.emporioReceivedInvoice.update({ where: { id: cte.id }, data: { access_key: `${chave.slice(0, 20)}57${chave.slice(22)}` } });
+      check("(fixture) é CT-e", (await ler(cte.id)).document_kind === "cte");
+      const r2 = await lancar(cte, [desp(1, MA, undefined, { consumption_class: null })]);
+      check("CT-e com produto: recusa", recusou(r2, 0, 1), j(r2));
 
       // pela rota, que é quem distingue a NFS-e da NF-e (como na m296)
       const nfse = montarNfseXml({ numero: 30301, tomador: { cnpj: DEST } });
@@ -375,8 +378,8 @@ async function main() {
       check("(fixture) é NFS-e", (await ler(servico.id)).document_kind === "nfse");
       const r3 = await lancar(servico, [desp(1, MA, undefined, { consumption_class: null })], { payment: prazo(480) });
       check("NFS-e com produto: recusa", recusou(r3, 0, 1), j(r3));
-      const vivos = await Promise.all([outra, ...ctes, servico].map(async (n) => (await ler(n.id)).status));
-      check("as quatro continuam pendentes", vivos.every((s) => s === "pendente"), j(vivos));
+      const vivos = await Promise.all([outra, cte, servico].map(async (n) => (await ler(n.id)).status));
+      check("as três continuam pendentes", vivos.every((s) => s === "pendente"), j(vivos));
     });
 
     // 6 -------------------------------------------------------------------------------------------------------
@@ -523,7 +526,7 @@ async function main() {
           received: true,
           items: [desp(1, MA, pMA)],
           cost_center_id: centro,
-          payment: { kind: "parcelas", installments: [{ due_date: "2027-03-10", amount: 10 }] },
+          payment: { kind: "parcelas", installments: [{ due_date: VENCE.toISOString().slice(0, 10), amount: 10 }] },
         },
         nota.id,
       );
@@ -543,6 +546,37 @@ async function main() {
       const entrou = (await ativos(nota.id)).length === 1;
       await agir(desf, "desfazerLancamentoDaNotaAction", db, ator, nota.id, { reason: "teste" });
       check("e também depois de corrigir o lançamento", entrou && (await saldo(M)) === 0 && (await estoqueEmDinheiro()) === antes);
+    });
+
+    // 14 ------------------------------------------------------------------------------------------------------
+    await secao("14. a DRE, o quadro e a prévia do custo iguais com e sem o material (Review Focus 5)", async () => {
+      const M = await mkProduto(A, "Saponaceo M303", "uso_consumo");
+      const nota = await importar([linha("Y2", { valor: 12345 })]);
+      const de = COMPRA.toISOString().slice(0, 7);
+      const ate = hoje.slice(0, 7);
+      const ler3 = async () => {
+        const leituras: [string, Dado][] = [
+          ["quadro do Resultado", await agir(Quadro, "resultadoDaLojaAction", db, ator, { establishment_id: loja.id, month: de })],
+          ["DRE competência", await agir(Dre, "lerDreAction", db, ator, { scope: "consolidada", regime: "competencia", from: de, to: ate })],
+          ["DRE caixa", await agir(Dre, "lerDreAction", db, ator, { scope: "consolidada", regime: "caixa", from: de, to: ate })],
+          ["prévia do custo", await agir(Esc, "lerEscopoDoCustoAction", db, ator)],
+        ];
+        return leituras.map(([nome, r]) => {
+          if (!r.ok) throw new Error(`${nome}: ${j(r)}`);
+          return [nome, JSON.stringify(r.data)] as const;
+        });
+      };
+      const mudaram = (a: Awaited<ReturnType<typeof ler3>>, b: Awaited<ReturnType<typeof ler3>>) => a.filter(([, v], i) => v !== b[i][1]).map(([n]) => n);
+      const pagar = { payment: { kind: "parcelas", installments: [{ due_date: COMPRA, amount: 123.45 }] } };
+      const r0 = await ler3();
+      const sem = await lancar(nota, [desp(1)], pagar);
+      const r1 = await ler3();
+      check("(fixture) a despesa da nota aparece nas leituras", sem.ok === true && mudaram(r0, r1).length > 0, j([sem.message, mudaram(r0, r1)]));
+      await agir(desf, "desfazerLancamentoDaNotaAction", db, ator, nota.id, { reason: "teste" });
+      const com = await lancar(nota, [desp(1, M)], pagar);
+      const r2 = await ler3();
+      const entrou = com.ok === true && (await ativos(nota.id)).length === 1;
+      check("com o material, os mesmos números da nota sem ele", entrou && mudaram(r1, r2).length === 0, j([com.message, entrou, mudaram(r1, r2)]));
     });
   } finally {
     try {

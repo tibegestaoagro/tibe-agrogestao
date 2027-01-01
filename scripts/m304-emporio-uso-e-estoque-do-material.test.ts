@@ -95,6 +95,12 @@ async function main() {
   const usuarios: string[] = [];
   const hoje = hojeEmBrasilia();
   const mes = hoje.slice(0, 7);
+  const VENCE = new Date(new Date(`${hoje}T00:00:00.000Z`).getTime() + 60 * DIA);
+  // datas relativas a hoje: a janela de 12 meses e a ordem não podem vencer com o calendário
+  const mesesAtras = (n: number) => {
+    const [a, m] = hoje.split("-").map(Number);
+    return new Date(Date.UTC(a, m - 1 - n, 15, 12)).toISOString().slice(0, 10);
+  };
 
   try {
     instalarPkiDeTeste(pki);
@@ -143,6 +149,27 @@ async function main() {
     const financeiro = await mkUsuario("fin", emp("financeiro", ["registrar_uso"]));
     const fiscal = await mkUsuario("fiscal", emp("fiscal", ["registrar_uso"]));
     await vincularTodas(P, t.id, [gestor.id, vendSem.id, vendCom.id, caixa.id], [L1]);
+
+    // outra conta, com um material e uma mercadoria: nada dela pode ser usado nem lido daqui
+    const outra = await prisma.tenant.create({
+      data: { name: `M304 outra ${stamp}`, document: `M304B${stamp}`.slice(0, 14), plan: "grupo", status: "trial", trial_ends_at: new Date(Date.now() + DIA) },
+    });
+    tenantIds.push(outra.id);
+    await prisma.tenantProfile.create({ data: { tenant_id: outra.id, profile_type: "emporio", active: true } });
+    await prisma.tenantFeature.create({ data: { tenant_id: outra.id, feature_key: "emporio", enabled: true } });
+    const dbOutra = prismaForTenant(outra.id) as Dado;
+    await runSerializableTenantTransaction(dbOutra, (tx: Dado) => E.garantirEstruturaDoEmporio(tx));
+    const catOutra = await prisma.productCategory.create({ data: { tenant_id: outra.id, name: "Categoria M304 outra" } });
+    const donoOutra = await mkUsuario("outra", { role: "OWNER", tenant_id: outra.id });
+    const daOutra = async (name: string, kind: "venda" | "uso_consumo") => {
+      const r = await cat.criarProdutoEmporioAction(dbOutra, donoOutra, { name, category_id: catOutra.id, base_unit: "unidade" });
+      if (!r.ok) throw new Error(`produto ${name}: ${j(r)}`);
+      await P.emporioProduct.update({ where: { id: r.data.id }, data: { kind, is_supply: kind !== "venda" } });
+      const g = await P.emporioProduct.findFirst({ where: { id: r.data.id } });
+      return { id: r.data.id as string, product_id: g.product_id as string, name };
+    };
+    const matOutra = await daOutra("Material de outra conta M304", "uso_consumo");
+    const vendaOutra = await daOutra("Revenda de outra conta M304", "venda");
 
     let np = 0;
     /** `tipo` é gravado direto no banco: a fixture não depende do catálogo (T3). */
@@ -245,6 +272,7 @@ async function main() {
         m.length === 1 && m[0].unit_cost === null && m[0].package_state === null && m[0].presentation_id === null && m[0].recorded_by_user_id === dono.id && m[0].notes === "limpeza do balcao",
         j(m[0]),
       );
+      check("com a data de agora", m.length === 1 && Math.abs(m[0].occurred_at.getTime() - Date.now()) < 5 * 60_000, j(m[0]?.occurred_at));
       const h = (await P.emporioAuditLog.findMany({ where: { tenant_id: t.id, action: "estoque.uso" } })) as Dado[];
       const frase = String(h[0]?.summary ?? "");
       check(
@@ -305,6 +333,24 @@ async function main() {
       check("unidade da tela diferente: a mesma recusa da perda", controle.ok === false && resumo(unidadeErrada) === resumo(controle), j([controle, unidadeErrada]));
     });
 
+    await secao("2b. material de outra conta e material arquivado", async () => {
+      const antes = await P.stockMovement.count({ where: { tenant_id: { in: [t.id, outra.id] } } });
+      const perda = await agir(Est, "registrarPerdaAction", db, dono, { establishment_id: L1, emporio_product_id: vendaOutra.id, quantity: 1, reason: "avaria" });
+      const uso = await usar(dono, matOutra, 1);
+      check(
+        "material de outra conta: a recusa que a perda dá a produto alheio, sem gravar",
+        perda.ok === false && uso.ok === false && uso.status === perda.status && uso.code === perda.code &&
+          (await P.stockMovement.count({ where: { tenant_id: { in: [t.id, outra.id] } } })) === antes,
+        j([perda, uso]),
+      );
+      // D7 não diz o que o uso faz com material arquivado: o resultado é só mostrado
+      const M = await mkProduto("Arquivado", "uso_consumo");
+      await abastecer(M, 3);
+      const arq = await agir(cat, "arquivarProdutoEmporioAction", db, dono, M.id, true);
+      const r = await usar(dono, M, 1);
+      console.log(`  (sem regra) uso de material arquivado: arquivar ${arq.ok ? "ok" : arq.code}; uso ${r.ok ? "aceito" : `recusado: ${r.status} ${r.code} ${r.message}`}; saldo ${await saldo(M)}`);
+    });
+
     // 3 -------------------------------------------------------------------------------------------------------
     await secao("3. quem registra o uso (Q721, Review Focus 6)", async () => {
       const M = await mkProduto("Sabao", "uso_consumo");
@@ -330,6 +376,8 @@ async function main() {
     await secao("4. contagem (Q718)", async () => {
       const M = await mkProduto("Pano", "uso_consumo");
       await abastecer(M, 10);
+      // um custo velho no estoque não pode passar para a contagem
+      await P.stockMovement.updateMany({ where: { tenant_id: t.id, product_id: M.product_id }, data: { unit_cost: 7 } });
       const menos = await contarEstoque(M, 6, "acabou");
       const u = (await movs(M)).filter((m) => m.movement_type === "utilizacao");
       check("para menos: utilizacao de 4 com o motivo", menos.ok === true && u.length === 1 && num(u[0].quantity) === 4 && u[0].notes === "Contagem: acabou", j([menos, u]));
@@ -342,6 +390,8 @@ async function main() {
       const mais = await contarEstoque(M, 9, "achou uma caixa");
       const a = (await movs(M)).filter((m) => m.movement_type === "ajuste");
       check("para mais: continua ajuste, de 6 para 9", mais.ok === true && a.length === 1 && num(a[0].quantity) === 3 && num(a[0].previous_balance) === 6 && num(a[0].corrected_balance) === 9, j(a));
+
+      check("o ajuste para mais não leva custo", mais.ok === true && a.length === 1 && a[0].unit_cost === null, j(a.map((x) => x.unit_cost)));
 
       for (const [rotulo, tipo] of [["venda", "venda"], ["matéria-prima", "materia_prima"]] as const) {
         const X = await mkProduto("Contado", tipo);
@@ -393,26 +443,45 @@ async function main() {
       }
     });
 
+    await secao("6b. mínimo e máximo do material (Q713, Q720)", async () => {
+      const Baixo = await mkProduto("Abaixo do minimo", "uso_consumo");
+      const Cheio = await mkProduto("Acima do minimo", "uso_consumo");
+      const Controle = await mkProduto("Materia abaixo", "materia_prima");
+      await abastecer(Baixo, 4);
+      await abastecer(Cheio, 15);
+      await abastecer(Controle, 4);
+      for (const p of [Baixo, Cheio, Controle]) {
+        const r = await agir(Est, "definirLimitesAction", db, dono, { establishment_id: L1, emporio_product_id: p.id, min_qty: 10, max_qty: 20 });
+        check(`define mínimo e máximo de ${p.name}`, r.ok === true, j(r));
+      }
+      const uso = await agir(Est, "saldoDaLojaAction", db, dono, L1, { tipo: "uso_consumo" });
+      const de = (p: Prod) => lista(uso.data).find((l) => l.emporio_product_id === p.id);
+      const b = de(Baixo);
+      const c = de(Cheio);
+      const so = lista(uso.data).length > 0 && lista(uso.data).every((l) => l.kind === "uso_consumo");
+      check("abaixo do mínimo: traz min, max e o sinal", so && b?.min_qty === 10 && b.max_qty === 20 && b.needs_restock === true, j([so, b]));
+      check("acima do mínimo: sem o sinal", so && c?.min_qty === 10 && c.needs_restock === false, j([so, c]));
+      const repor = await agir(Est, "precisaReporAction", db, dono);
+      const ids = lista(repor.data).map((l) => l.emporio_product_id);
+      check("Precisa repor traz a matéria-prima e nenhum material", repor.ok === true && ids.includes(Controle.id) && !ids.includes(Baixo.id), j([repor.ok, ids.includes(Controle.id), ids.includes(Baixo.id)]));
+    });
+
     // 7 -------------------------------------------------------------------------------------------------------
     await secao("7. Compras deste material (Q723)", async () => {
       const M = await mkProduto("Toner", "uso_consumo");
       const Muitas = await mkProduto("Etiqueta", "uso_consumo");
       const Nunca = await mkProduto("Sem nota", "uso_consumo");
-      const mesesAtras = (n: number) => {
-        const [a, m] = hoje.split("-").map(Number);
-        return new Date(Date.UTC(a, m - 1 - n, 15, 12)).toISOString().slice(0, 10);
-      };
       const doisDias = new Date(new Date(`${hoje}T12:00:00.000Z`).getTime() - 2 * DIA).toISOString().slice(0, 10);
 
       let seq = 3040;
       /** Lança como despesa comum (já existe hoje) e liga o item ao material direto no banco. */
-      const nota = async (op: { prod: Prod; valores: number[]; loja?: string; emitida?: string; movimento?: string; voltada?: boolean }) => {
+      const nota = async (op: { prod: Prod; valores: number[]; loja?: string; emitida?: string; movimento?: string; voltada?: boolean; embalagem?: string; entrou?: number }) => {
         const numero = ++seq;
         const xml = montarNfeXml({
           emitente: { cnpj: EMIT, nome: "Fornecedor Ficticio M304 Ltda", ie: "123456789" },
           destinatario: { cnpj: DEST },
           numero,
-          dhEmi: `${op.emitida ?? "2026-11-10"}T10:30:00-03:00`,
+          dhEmi: `${op.emitida ?? mesesAtras(2)}T10:30:00-03:00`,
           itens: op.valores.map((valor, i) => ({ codigo: `N${numero}-${i}`, cfop: "5102", valor, quantidade: "3.0000" })),
           assinar: assinarCom(pki.emitente),
         }).xml;
@@ -426,10 +495,10 @@ async function main() {
           received: true,
           items: op.valores.map((_, i) => ({ item_number: i + 1, destination: "despesa", consumption_class: "tributado" })),
           cost_center_id: centro,
-          payment: { kind: "parcelas", installments: [{ due_date: new Date("2027-03-10T00:00:00.000Z"), amount: total }] },
+          payment: { kind: "parcelas", installments: [{ due_date: VENCE, amount: total }] },
         });
         if (!l.ok) throw new Error(`lançar ${numero}: ${j(l)}`);
-        await P.emporioReceivedInvoiceItem.updateMany({ where: { invoice_id: imp.data.id }, data: { emporio_product_id: op.prod.id } });
+        await P.emporioReceivedInvoiceItem.updateMany({ where: { invoice_id: imp.data.id }, data: { emporio_product_id: op.prod.id, presentation_id: op.embalagem ?? null } });
         if (op.voltada) await P.emporioReceivedInvoice.update({ where: { id: imp.data.id }, data: { status: "pendente" } });
         if (op.movimento) {
           const itens = (await P.emporioReceivedInvoiceItem.findMany({ where: { invoice_id: imp.data.id } })) as Dado[];
@@ -437,7 +506,7 @@ async function main() {
             await P.stockMovement.create({
               data: {
                 tenant_id: t.id, product_id: op.prod.product_id, establishment_id: op.loja ?? L1, movement_type: "compra",
-                quantity: 3, occurred_at: new Date(`${op.movimento}T12:00:00.000Z`), received_invoice_item_id: item.id,
+                quantity: op.entrou ?? 3, occurred_at: new Date(`${op.movimento}T12:00:00.000Z`), received_invoice_item_id: item.id,
               },
             });
           }
@@ -446,7 +515,7 @@ async function main() {
       };
 
       const idA = await nota({ prod: M, valores: [1010], movimento: doisDias });
-      const idB = await nota({ prod: M, valores: [2020], emitida: "2026-08-15" });
+      const idB = await nota({ prod: M, valores: [2020], emitida: mesesAtras(5) });
       const idC = await nota({ prod: M, valores: [3030], loja: L2, movimento: mesesAtras(11) });
       await nota({ prod: M, valores: [9900], emitida: mesesAtras(13), movimento: mesesAtras(13) });
       await nota({ prod: M, valores: [5500], voltada: true });
@@ -459,15 +528,35 @@ async function main() {
       check("a de 13 meses e a que voltou para pendente ficam fora, e o total é 60,60", r.data?.total_12m === 60.6, j(r.data?.total_12m ?? r));
       check(
         "a data é a da entrada; sem entrada, a da emissão",
-        linhas.map((l) => String(l.date).slice(0, 10)).join() === [doisDias, "2026-08-15", mesesAtras(11)].join(),
+        linhas.map((l) => String(l.date).slice(0, 10)).join() === [doisDias, mesesAtras(5), mesesAtras(11)].join(),
         j(linhas.map((l) => l.date)),
       );
       check(
         "cada linha tem fornecedor, quantidade, unidade e valor",
-        linhas.length === 3 && linhas.every((l) => l.supplier_name === "Fornecedor Ficticio M304 Ltda" && l.quantity === 3 && typeof l.unit === "string" && l.unit.length > 0) &&
+        linhas.length === 3 && linhas.every((l) => l.supplier_name === "Fornecedor Ficticio M304 Ltda" && l.quantity === 3 && l.unit === "unidade") &&
           linhas.map((l) => l.amount).join() === "10.1,20.2,30.3",
         j(linhas),
       );
+      const Galao = await mkProduto("Desinfetante", "uso_consumo", "litro");
+      const emb = (await P.productPresentation.create({
+        data: { tenant_id: t.id, emporio_product_id: Galao.id, name: "Caixa com 12", base_qty: 12, purchase_only: true },
+      })) as { id: string };
+      const comEntrada = await nota({ prod: Galao, valores: [100], embalagem: emb.id, movimento: doisDias, entrou: 36 });
+      const semEntrada = await nota({ prod: Galao, valores: [100], embalagem: emb.id });
+      const semEmbalagem = await nota({ prod: Galao, valores: [100] });
+      const rg = await ler(dono, Galao.id);
+      for (const [nome, id, qtd] of [
+        ["com movimento de 36", comEntrada, 36],
+        ["sem movimento: 3 x embalagem de 12", semEntrada, 36],
+        ["sem movimento e sem embalagem: 3", semEmbalagem, 3],
+      ] as const) {
+        const x = (rg.data?.lines ?? []).find((l: Dado) => l.invoice_id === id);
+        check(`litro, ${nome}: quantity ${qtd} e unit litro`, x?.quantity === qtd && x.unit === "litro", j(x ?? rg));
+      }
+
+      const alheio = await ler(dono, matOutra.id);
+      check("Compras deste material de produto de outra conta: 404", alheio.ok === false && alheio.status === 404, j(alheio));
+
       const m = await ler(dono, Muitas.id);
       check("no máximo 50 linhas, e o total soma as 52", m.ok === true && m.data.lines.length === 50 && m.data.total_12m === 52, j([m.ok, m.data?.lines?.length, m.data?.total_12m, m.message]));
       const vazio = await ler(dono, Nunca.id);
