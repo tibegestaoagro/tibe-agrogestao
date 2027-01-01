@@ -22,7 +22,7 @@ import { exigirBancoLocal } from "./_banco-local";
  * a confirmacao ligada, o turno ENCERRADO e uma sangria de R$ 25,00 aguardando), "CA Loja Velha" (arquivada), a conta
  * "CA So Dois" (recebe PIX em todas, mas "Lojas desta conta" e so a Dois), um produto com preco nas duas lojas e uma
  * nota de mercadoria pendente. Grava os ids em %TEMP%/tibe-ca/dados.json. `--principal-velha`: poe a arquivada como
- * loja principal.
+ * loja principal. `--contas-de-uma-loja`: marca só para a "CA Loja" toda conta sem loja.
  *
  * `--limpar`: so libera os emails. Tenant nao se apaga (varias tabelas apontam com Restrict). So banco local.
  */
@@ -121,7 +121,22 @@ async function principalVelha() {
   process.exit(0);
 }
 
+/** Toda conta sem loja marcada passa a ser só da CA Loja: nenhuma loja fica com conta de várias (Q697). */
+async function contasDeUmaLoja() {
+  const dono = await prisma.user.findUniqueOrThrow({ where: { email: EMAILS.dono } });
+  const t = dono.tenant_id;
+  const loja = await prisma.establishment.findFirstOrThrow({ where: { tenant_id: t, name: "CA Loja" } });
+  const soltas = await prisma.bankAccount.findMany({ where: { tenant_id: t, stores: { none: {} } }, select: { id: true } });
+  await prisma.emporioBankAccountStore.createMany({
+    data: soltas.map((c) => ({ tenant_id: t, bank_account_id: c.id, establishment_id: loja.id })),
+  });
+  console.log("Contas de uma loja so:", soltas.length);
+  await prisma.$disconnect();
+  process.exit(0);
+}
+
 async function main() {
+  if (process.argv.includes("--contas-de-uma-loja")) return contasDeUmaLoja();
   if (process.argv.includes("--mais-lojas")) return maisLojas();
   if (process.argv.includes("--principal-velha")) return principalVelha();
   for (const email of Object.values(EMAILS)) {

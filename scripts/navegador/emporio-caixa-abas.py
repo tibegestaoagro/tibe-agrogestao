@@ -12,6 +12,7 @@
 #   7. 390 px (Review Focus 5): as abas quebram em linhas e a pagina nao rola na horizontal
 #   8 a 23. Segunda parte (Q697, Q698): loja principal, a loja da URL, a escolha que se mantem, "Lojas desta conta",
 #      conta PIX, os atalhos e avisos que levam a loja, e a chave de confirmacao no formulario da loja
+#   24 a 26. Movimentos numa loja avisa das contas de mais de uma loja, com o link para Todas as lojas (Q697)
 #
 # Valores do cenario: ver o cabecalho de scripts/_cenario-emporio-caixa-abas.ts.
 #
@@ -99,7 +100,8 @@ confere("a barra do Gestor: Gavetas (1 aguardando), Contas, A receber, Transfere
 confere("Gavetas do Gestor: Caixas de cada loja e Aguardando o gerente", titulos() == ["Caixas de cada loja", "Aguardando o gerente"], titulos())
 confere("sem o aviso das taxas de cartao", sem_aviso_das_taxas())
 clicar_aba("Contas")
-confere("o Gestor, ao clicar em Contas, fica em Contas (aba=contas na URL)", "aba=contas" in busca() and aba_atual() == "Contas", busca())
+# Espera a condicao: a primeira navegacao depois de uma recompilacao passa do sleep de clicar_aba.
+confere("o Gestor, ao clicar em Contas, fica em Contas (aba=contas na URL)", bool(esperar(lambda: "aba=contas" in busca() and aba_atual() == "Contas", 40)), busca())
 confere("Contas do Gestor: so Contas bancarias (sem saldo de cada lugar)", titulos() == ["Contas bancárias"], titulos())
 
 entrar("vendedor")
@@ -619,5 +621,45 @@ ir("/emporio/estabelecimentos")
 confere("Financeiro abre Editar da CA Loja", abrir_edicao("CA Loja"))
 confere("Financeiro: o painel nao tem a caixa", chave_marcada() is None and CHAVE not in painel_texto(), painel_texto()[:300])
 fechar_painel()
+
+# --- 24. O aviso da aba Movimentos (Q697): conta que vale para a loja e nao e so dela ----------------------------
+AVISO = "Os movimentos das contas que valem para mais de uma loja aparecem em Todas as lojas."
+VER_TODAS = "Ver em Todas as lojas"
+
+
+def movimentos_em(valor):
+    ir(CAIXA + "?aba=movimentos&loja=" + valor)
+    return bool(esperar(lambda: "Movimentos" in titulos() and aba_atual() == "Movimentos", 40))
+
+
+def tem_link_ver_todas():
+    return bool(js("Array.from(document.querySelectorAll('main a')).some(a => a.innerText.trim() === " + repr(VER_TODAS) + ")"))
+
+
+entrar("dono")
+passo("24. Dono: na loja, Movimentos avisa das contas de mais de uma loja, e o link leva a Todas as lojas")
+for valor, rotulo in ((L1, "CA Loja"), (L2, "CA Loja Dois")):
+    confere(rotulo + ": abre Movimentos", movimentos_em(valor))
+    confere(rotulo + ": aviso e link Ver em Todas as lojas", bool(esperar(lambda: AVISO in texto_do_main() and tem_link_ver_todas(), 20)), texto_do_main()[:400])
+movimentos_em(L1)
+confere("na loja, os movimentos da conta de todas as lojas nao aparecem", "CA mov" not in texto_do_main(), texto_do_main()[-300:])
+confere("clica em Ver em Todas as lojas", bool(esperar(lambda: clicar_link(VER_TODAS), 20)))
+na_url("todas", "o link leva a loja=todas", mais="aba=movimentos")
+confere("la a aba continua Movimentos", aba_atual() == "Movimentos", aba_atual())
+confere("la os movimentos da conta aparecem", bool(esperar(lambda: "CA mov" in texto_do_main(), 30)), texto_do_main()[-300:])
+confere("la o aviso some", AVISO not in texto_do_main() and not tem_link_ver_todas(), texto_do_main()[:400])
+
+passo("25. Quem so ve o proprio turno nao ve o aviso")
+entrar("vendedor")
+confere("Vendedor: abre Movimentos da CA Loja", movimentos_em(L1))
+confere("Vendedor: sem o aviso", AVISO not in texto_do_main() and not tem_link_ver_todas(), texto_do_main()[:400])
+
+passo("26. Loja cujas contas sao so dela: sem aviso")
+_r = subprocess.run("npx tsx scripts/_cenario-emporio-caixa-abas.ts --contas-de-uma-loja", shell=True, capture_output=True, text=True, timeout=180)
+confere("as contas de todas as lojas passam a ser so da CA Loja (por escrita direta)", _r.returncode == 0, (_r.stdout + _r.stderr)[-200:])
+entrar("dono")
+for valor, rotulo in ((L1, "CA Loja"), (L2, "CA Loja Dois")):
+    confere(rotulo + " (contas so dela): abre Movimentos", movimentos_em(valor))
+    confere(rotulo + " (contas so dela): sem o aviso", AVISO not in texto_do_main() and not tem_link_ver_todas(), texto_do_main()[:400])
 
 fim()
