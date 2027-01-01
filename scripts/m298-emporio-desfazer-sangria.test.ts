@@ -10,7 +10,7 @@ exigirBancoLocal();
  *   npx tsx scripts/m298-emporio-desfazer-sangria.test.ts
  *
  * a: gerência. b: conta. c: pendente. d: quem pode. e: recusas. f: duas vezes.
- * g: relatório do turno. h: Histórico. i: Meu Dia.
+ * g: relatório do turno. h: Histórico. i: Meu Dia. j: a confirmada por quem recebeu.
  */
 
 import { limparMundo, montarMundo, type AtorDeTeste } from "./_maquina-de-teste";
@@ -381,6 +381,31 @@ async function main() {
       const r2 = await desfazer(owner, aFicar);
       const fim = await aviso();
       check("desfeita também a outra, o aviso da loja some", r2.ok === true && fim === undefined, fim ?? r2);
+    });
+
+    // ============================================================ j
+    await rodar("j. a confirmada por quem recebeu não se desfaz", async () => {
+      const FRASE = "Esta sangria já foi confirmada por quem recebeu e não pode ser desfeita.";
+      await chave(L1, true);
+      const confirmada = await sangrar(vend, T1, 100);
+      const pendente = await sangrar(vend, T1, 13);
+      await chave(L1, false);
+      const c = await Tu.confirmarEntregaAction(db, gestor, confirmada, { operation_key: k("cj"), received_amount: 100 });
+      check("(controle) o Gestor confirma 100 de 100, sem diferença", c.ok === true && c.data.difference === 0, c);
+      const g0 = await gaveta(R1);
+      const ger0 = await gerencia(L1);
+      const movs0 = (await movsDe(confirmada)).length;
+      const hist = () => db.emporioAuditLog.count({ where: { action: "caixa.desfazer_sangria" } }) as Promise<number>;
+      const h0 = await hist();
+      await recusa("quem fez tenta desfazer a confirmada", vend, confirmada, 409, "SANGRIA_CONFIRMADA", FRASE);
+      await recusa("o Gestor tenta desfazer a confirmada", gestor, confirmada, 409, "SANGRIA_CONFIRMADA", FRASE);
+      const pela = await rotaDesfazer(vend, confirmada);
+      check("pela rota: 409 SANGRIA_CONFIRMADA com a mesma frase", pela.status === 409 && pela.error?.code === "SANGRIA_CONFIRMADA" && pela.error?.message === FRASE, pela);
+      check("a recusa não mexeu na gaveta nem na gerência", (await gaveta(R1)) === g0 && (await gerencia(L1)) === ger0, { gaveta: [g0, await gaveta(R1)], gerencia: [ger0, await gerencia(L1)] });
+      check("nenhum movimento novo ligado à entrega e undone_at nulo", (await movsDe(confirmada)).length === movs0 && (await linha(confirmada)).undone_at === null, await movsDe(confirmada));
+      check("nenhuma linha nova de desfazer no Histórico", (await hist()) === h0, [h0, await hist()]);
+      const p = await desfazer(vend, pendente);
+      check("(controle) a que ainda aguarda, na mesma loja, desfaz normalmente", p.ok === true && p.data.status === "undone", p);
     });
   } finally {
     for (const id of tenants) {

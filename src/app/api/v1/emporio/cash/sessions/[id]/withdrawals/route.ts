@@ -6,7 +6,7 @@ import { sangriaAction } from "@/lib/actions/emporio-turno";
 import { guardEmporio } from "@/lib/emporio/rota";
 import { chaveDeOperacao } from "@/lib/emporio/venda-schema";
 
-/** POST /api/v1/emporio/cash/sessions/:id/withdrawals  sangria: notas saem do caixa para o gerente, aguardando a confirmação. */
+/** POST /api/v1/emporio/cash/sessions/:id/withdrawals  sangria: notas saem do caixa e entram no destino na hora, salvo na loja que pede confirmação (Q695). */
 
 const schema = z.object({
   operation_key: chaveDeOperacao,

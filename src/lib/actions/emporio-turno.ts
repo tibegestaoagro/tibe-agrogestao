@@ -1127,8 +1127,8 @@ export async function confirmarEntregaAction(
 }
 
 /**
- * Desfazer a sangria errada (Q703): quem fez ou o gestor da loja, com o turno aberto. Grava os
- * movimentos inversos e carimba a entrega; nada é apagado.
+ * Desfazer a sangria errada (Q703), com o turno aberto: a que entrou na hora ou a pendente, nunca a que
+ * alguém confirmou. Quem fez ou o gestor da loja. Grava os movimentos inversos; nada é apagado.
  */
 export async function desfazerSangriaAction(
   db: TenantPrismaClient,
@@ -1161,6 +1161,10 @@ export async function desfazerSangriaAction(
       if (!aberta) throw new RecusaCaixa(TURNO_ENCERRADO());
       if (centavos(decToNum(atual.difference) ?? 0) !== 0) {
         throw new RecusaCaixa(fail("SANGRIA_COM_DIFERENCA", "Esta sangria foi confirmada com valor diferente e não pode ser desfeita.", 409));
+      }
+      // Q703: com a chave de confirmação, o dinheiro já está com quem recebeu.
+      if (atual.confirm_operation_key !== null) {
+        throw new RecusaCaixa(fail("SANGRIA_CONFIRMADA", "Esta sangria já foi confirmada por quem recebeu e não pode ser desfeita.", 409));
       }
       const originais = await tx.cashMovement.findMany({ where: { cash_handover_id: atual.id, reverses_movement_id: null } });
       const saida = originais.find((m) => m.direction === "saida");
