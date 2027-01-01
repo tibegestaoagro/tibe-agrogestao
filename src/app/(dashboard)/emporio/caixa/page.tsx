@@ -266,19 +266,18 @@ export default async function CaixaPage({
     return `/emporio/caixa?${texto}`;
   };
   const aguardando = entregasRes && entregasRes.ok ? entregasRes.data.total : 0;
+  const extrasDaAba = {
+    empresa: empresa || undefined,
+    de: q.de,
+    ate: q.ate,
+    ordem_mov: ordemMov !== "desc" ? ordemMov : undefined,
+    por_pagina_mov: porPaginaMov !== POR_PAGINA_CAIXA ? String(porPaginaMov) : undefined,
+  };
   // A loja vai como está na URL ("todas" inclusive), nunca a resolvida.
-  const hrefDaAba = (valor: (typeof visiveis)[number]) =>
-    enderecoDoCaixa(
-      valor,
-      {
-        empresa: empresa || undefined,
-        de: q.de,
-        ate: q.ate,
-        ordem_mov: ordemMov !== "desc" ? ordemMov : undefined,
-        por_pagina_mov: porPaginaMov !== POR_PAGINA_CAIXA ? String(porPaginaMov) : undefined,
-      },
-      q.loja,
-    );
+  const hrefDaAba = (valor: (typeof visiveis)[number]) => enderecoDoCaixa(valor, extrasDaAba, q.loja);
+  // D10: com loja, a aba Movimentos deixa de fora as contas que valem para mais de uma.
+  const haContaDeVariasLojas =
+    Boolean(lojaId) && veContas && !soProprio && contasAtivas.some((c) => c.all_stores || c.stores.length > 1);
   const entregasDaRede = entregasDaRedeRes && entregasDaRedeRes.ok ? entregasDaRedeRes.data.total : 0;
   const emOutrasLojas = lojaId ? Math.max(0, entregasDaRede - aguardando) : 0;
   const sangriasDoTurno = new Map(
@@ -897,6 +896,17 @@ export default async function CaixaPage({
             chavePagina="pagina_mov"
           />
         </div>
+        {haContaDeVariasLojas && (
+          <p className="flex flex-wrap items-center gap-x-2 text-sm text-texto">
+            <span>Os movimentos das contas que valem para mais de uma loja aparecem em Todas as lojas.</span>
+            <Link
+              href={enderecoDoCaixa("movimentos", extrasDaAba, "todas")}
+              className="font-medium text-texto-marca hover:underline"
+            >
+              Ver em Todas as lojas
+            </Link>
+          </p>
+        )}
         {caixa.movements.length === 0 ? (
           <EmptyState titulo="Nenhum movimento ainda">
             Vendas, recebimentos de fiado e devoluções aparecem aqui.
