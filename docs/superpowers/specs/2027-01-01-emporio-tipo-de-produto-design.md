@@ -30,7 +30,33 @@ longa, e o cadastro trata como produto de venda o que não se vende.
 5. **O uso se registra por um botão "Registrar uso" no Estoque e pela contagem:** a diferença da contagem de um
    produto de uso e consumo vira uso, sem virar perda.
 
+## O estoque, como é hoje (levantado e conferido no código em 01/01)
+
+- O movimento de estoque é o `StockMovement`, o mesmo da fazenda. O saldo é a soma dos movimentos. Tipos usados na
+  loja: `compra`, `venda`, `utilizacao`, `ajuste`, `perda`, `implantacao`, transferência, produção, abertura de
+  embalagem e `devolucao`.
+- **A contagem já existe.** "Contar estoque" fica na ficha do produto (não na tela Estoque), pede a chave "Fazer
+  contagem de estoque" e grava a diferença como `ajuste`, com o saldo de antes e o de depois
+  (`registrarContagemAction`, em `src/lib/actions/emporio-estoque.ts`). O `ajuste` não entra em "Perdas e quebras".
+- "Registrar perda" fica ao lado, grava `perda` com motivo (um dos motivos é "Consumo próprio") e com o custo do dia.
+  Só o `perda` soma em "Perdas e quebras", no quadro do Resultado e na DRE.
+- O tipo `utilizacao` já sai do estoque da loja em dois lugares: a peça lançada no custo de uma máquina usada e a
+  embalagem da regra "vendeu, pagou". Ninguém soma `utilizacao` por tipo para achar dinheiro.
+- O valor do estoque (tela Estoque, folha impressa, aba Estoque das Estatísticas e "Estoque e resultado") soma todo
+  produto que não é máquina usada. Não olha a marca de insumo. Saldo com custo ausente fica fora do total e vira
+  aviso ("com saldo e sem custo médio").
+- O custo da mercadoria entra no resultado pela venda (CMV). A linha de despesa da nota entra pela conta a pagar, com
+  centro de custo.
+- Na nota, a linha que entra no estoque pede produto e embalagem; a embalagem diz quantas unidades-base entram. Já
+  existe embalagem "Só para compra". O produto pode nascer sem embalagem nenhuma.
+- O vínculo do fornecedor (`EmporioSupplierItemLink`) já tem as colunas de produto e de embalagem; na linha de
+  despesa elas são gravadas vazias, de propósito.
+- "Voltar a nota para pendente" existe (`voltarNotaParaPendenteAction`): o que o lançamento pôs no estoque precisa
+  sair junto.
+- Listas que hoje mostram qualquer produto que não é máquina: Estoque, Compras, notas, transferência, Produtos,
+  segmentos e "Estoque e resultado". Vender, orçamento, etiquetas e "Sem vendas" já tiram o insumo.
+
 ## Falta
 
-Levantar no código o movimento de estoque, a contagem e onde o valor do estoque é calculado; apresentar os caminhos
-de construção; escrever o desenho completo; revisão independente; aprovação do usuário.
+Apresentar os caminhos de construção e o usuário escolher; escrever o desenho completo; revisão independente;
+aprovação do usuário.
