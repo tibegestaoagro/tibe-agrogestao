@@ -30,7 +30,8 @@ suítes, roteiros, olho humano) está em [historico/2026-12.md](historico/2026-1
 
 Desenho `specs/2027-01-01-emporio-tipo-de-produto-design.md` (Q704 a Q727), dívida 5.88; o detalhe está em [historico/2027-01.md](historico/2027-01.md).
 
-- **Próximo passo:** desenhar a avaliação de compra de máquina (material e respostas do Max em "Material de 29/12 ainda sem desenho"). Desenho e plano em Fable; avisar o usuário para trocar de modelo antes de executar.
+- **Prioridade desde 01/01/2027, por decisão do usuário:** o Empório vira um sistema próprio (Nuxt, Vue e PostgreSQL), em repositório novo na pasta `tibe-emporio-erp`, ao lado desta. As decisões e o próximo passo estão no handoff de lá. Aqui, só ajuste que a loja precisar.
+- **Na fila:** desenhar a avaliação de compra de máquina (material e respostas do Max em "Material de 29/12 ainda sem desenho"); decidir com o usuário se nasce aqui ou no sistema novo.
 - **Da loja:** a chave "Registrar uso de material" nasce desmarcada para Vendedor e Administrativo; ligar para quem for usar.
 - **Olho humano:** celular de verdade, tema escuro e a equipe da loja entrando com cada função.
 - **Num rollback:** o código antigo funciona com as duas colunas novas; não apague.
