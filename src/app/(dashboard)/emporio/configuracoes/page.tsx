@@ -13,6 +13,7 @@ import { CabecalhoDaTela } from "../_components/cabecalho-da-tela";
 import { EstabelecimentoForm } from "../_components/estabelecimento-form";
 import { NovoCaixaBotao } from "../_components/novo-caixa-botao";
 import { ConfiguracoesForm } from "./_components/configuracoes-form";
+import { LojaPrincipalForm } from "./_components/loja-principal-form";
 import { LogoForm } from "./_components/logo-form";
 import { FiadoForm } from "./_components/fiado-form";
 import { AlcadaForm } from "./_components/alcada-form";
@@ -164,6 +165,14 @@ export default async function ConfiguracoesPage() {
 
       <section className="space-y-4">
         <h2 className="text-lg font-semibold text-texto">Cabeçalho das lojas</h2>
+        {podeEditarConta && cfg && (lojas.length > 0 || cfg.main_establishment_id) && (
+          <LojaPrincipalForm
+            lojas={lojas.map((l) => ({ id: l.id, name: l.name }))}
+            principalId={cfg.main_establishment_id}
+            principalNome={cfg.main_establishment_name}
+            arquivada={cfg.main_establishment_archived}
+          />
+        )}
         {lojas.length === 0 ? (
           <EmptyState titulo="Nenhuma loja cadastrada">Cadastre a primeira loja em Lojas.</EmptyState>
         ) : (
