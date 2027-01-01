@@ -89,7 +89,7 @@ export const FIGURAS: Figura[] = [
     marcas: [
       { numero: 1, alvo: "o campo Função", texto: "Gerente geral, Gestor, Vendedor ou Caixa. A função vale para todas as lojas da pessoa." },
       { numero: 2, alvo: "o campo Lojas", texto: "Marque as lojas em que ela trabalha. Gestor, Vendedor e Caixa precisam de pelo menos uma." },
-      { numero: 3, alvo: "o campo Chaves, que só aparece para o Vendedor", texto: "Tudo começa desligado. Ligue só o que a pessoa merece." },
+      { numero: 3, alvo: "o campo Chaves, que aparece para o Vendedor e o Administrativo", texto: "Tudo começa desligado. Ligue só o que a pessoa merece." },
       { numero: 4, alvo: "o botão Cadastrar", texto: "Cria a pessoa, conta uma vaga da equipe do Empório e mostra a senha temporária uma vez." },
     ],
   },
@@ -141,7 +141,7 @@ export const FIGURAS: Figura[] = [
       { numero: 1, alvo: "o cartão da loja, na seção Estoque por loja", texto: "Quanto a loja tem guardado." },
       { numero: 2, alvo: "o botão Registrar uso", texto: "Baixa do estoque o que foi gasto." },
       { numero: 3, alvo: "o botão Contar estoque", texto: "Digite o que existe: o que faltar entra como uso." },
-      { numero: 4, alvo: "o quadro Compras deste material", texto: "As notas em que ele veio e o total dos últimos 12 meses." },
+      { numero: 4, alvo: "o quadro Compras deste material", texto: "As notas dos últimos 12 meses em que ele veio, e o total." },
     ],
   },
   {
