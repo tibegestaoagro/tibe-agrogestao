@@ -433,6 +433,13 @@ projeção e na posição dessa loja.
   quando a "Conta da loja" tem extrato importado ou forma de pagamento; o montar do zero para no depósito do cheque
   (a branch das pistas já tem esse conserto). O `scripts/_cenario-emporio-f4a.ts` cancela todo lançamento pendente do
   Empório na conta do seed e desmonta a demonstração.
+- **Roteiros que dependem do dia:** o `emporio-informacao-amarrada` reprova 16 conferências de 01 a 03 de cada mês
+  (os recebimentos e a conta paga do cenário caem no mês anterior); o conserto não é de uma linha. No
+  `emporio-financeiro-casa`, o ramo que exige o cartão "a receber hoje" só roda em dia útil: em 01/01 (feriado) a
+  prova foi por edição no cenário, desfeita.
+- **Pistas:** o primeiro roteiro de uma pista cai em segundos quando sobra vivo o processo do navegador de testes da
+  rodada anterior (o arquivo de controle não se apaga no Windows). Passa na repetição. O conserto é a ferramenta
+  encerrar a sobra antes de começar (branch das pistas).
 - **Fora deste desenho, por decisão do usuário ou da execução:** acesso por pessoa além da função; tela simplificada
   do caixa; quem paga conta com a gaveta; desfazer o malote e a passagem antiga entre gavetas; apagar categoria; loja
   principal por pessoa.
