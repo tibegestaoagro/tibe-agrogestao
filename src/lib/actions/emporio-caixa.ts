@@ -41,6 +41,7 @@ import { CATEGORIA_VENDAS } from "@/lib/actions/emporio-vendas";
 import { CATEGORIA_ACORDO } from "@/lib/emporio/acordo";
 import { CATEGORIA_RECEBER_AVULSA } from "@/lib/actions/emporio-receber";
 import { contaPixDisponivelParaLoja } from "@/lib/emporio/conta-pix";
+import { contaValeNaLojaWhere, contasSoDaLoja, gravarLojasDaConta, lerLojasDasContas } from "@/lib/emporio/lojas-da-conta";
 import { cnpjValido, normalizarCnpj } from "@/lib/contatos/cadastro";
 import { diaIsoEmBrasilia } from "@/lib/dia-calendario";
 import { dataBr } from "@/lib/emporio/datas";
@@ -1455,6 +1456,10 @@ export type ContaView = {
   /** Lojas onde a conta vale para o PIX; vazio quando vale em todas. */
   pix_available_establishment_ids: string[];
   company_id: string | null;
+  /** Q698: true = aparece em todas as lojas (nenhuma marcada). */
+  all_stores: boolean;
+  /** As lojas marcadas, inclusive arquivadas; vazio quando vale em todas. */
+  stores: { id: string; name: string }[];
 };
 
 function validarCnpjDaConta(v: unknown): ActionResult<string | null> {
@@ -1492,6 +1497,31 @@ async function lojasDoPix(db: TenantPrismaClient, ids: unknown): Promise<ActionR
 
 const textoDasLojas = (todas: boolean, nomes: string[]) => (todas ? "Todas as lojas" : [...nomes].sort((a, b) => a.localeCompare(b, "pt-BR")).join(", "));
 const NAO_RECEBE_PIX = "Não recebe PIX";
+
+const MARQUE_UMA_LOJA = "Marque pelo menos uma loja, ou escolha Todas as lojas.";
+const SO_LOJA_DA_EMPRESA = "Só dá para marcar loja ativa da empresa desta conta.";
+const recusaDeLojas = (frase: string) => fail("VALIDATION_ERROR", frase, 422, "store_ids");
+
+/** Q698: a forma de `store_ids`; nulo é "todas". A empresa é conferida por `lojasDaEmpresaDaConta`. */
+function lerLojasPedidas(v: unknown): ActionResult<string[] | null> {
+  if (v === null) return ok(null);
+  if (!Array.isArray(v) || v.length === 0) return recusaDeLojas(MARQUE_UMA_LOJA);
+  if (!v.every((x) => typeof x === "string" && x)) return recusaDeLojas(SO_LOJA_DA_EMPRESA);
+  return ok([...new Set(v as string[])]);
+}
+
+/** Q698: todas ativas e da empresa que a conta terá. */
+async function lojasDaEmpresaDaConta(
+  tx: TenantTransactionClient,
+  ids: string[],
+  companyId: string,
+): Promise<ActionResult<{ id: string; name: string }[]>> {
+  const lojas = await tx.establishment.findMany({
+    where: { id: { in: ids }, archived_at: null, company_id: companyId },
+    select: { id: true, name: true },
+  });
+  return lojas.length === ids.length ? ok(lojas) : recusaDeLojas(SO_LOJA_DA_EMPRESA);
+}
 
 /** Q313, Q318: a conta PIX padrão de uma loja ativa não pode sair do PIX dessa loja. */
 async function lojaPresaNaConta(db: TenantPrismaClient, contaId: string, ficam: string[]): Promise<string | null> {
@@ -1647,7 +1677,11 @@ export const haviaNoDia = (dia: string, saldoCent: number) => {
 async function viewsDasContas(db: TenantPrismaClient, where: Record<string, unknown>): Promise<ContaView[]> {
   const contas = await db.bankAccount.findMany({
     where,
-    include: { pix_of: { select: { id: true } }, pix_establishments: { select: { establishment_id: true } } },
+    include: {
+      pix_of: { select: { id: true } },
+      pix_establishments: { select: { establishment_id: true } },
+      stores: { select: { establishment: { select: { id: true, name: true } } } },
+    },
     orderBy: { name: "asc" },
   });
   const saldos = await saldosDasContas(db);
@@ -1664,24 +1698,43 @@ async function viewsDasContas(db: TenantPrismaClient, where: Record<string, unkn
     pix_all_establishments: c.pix_all_establishments,
     pix_available_establishment_ids: c.pix_all_establishments ? [] : c.pix_establishments.map((p) => p.establishment_id),
     company_id: c.company_id,
+    all_stores: c.stores.length === 0,
+    stores: c.stores
+      .map((s) => ({ id: s.establishment.id, name: s.establishment.name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
   }));
 }
 
 export async function listarContasAction(
   db: TenantPrismaClient,
   ator: Ator,
-  opts: { incluir_arquivadas?: boolean; company_id?: string } = {},
+  opts: { incluir_arquivadas?: boolean; company_id?: string; establishment_id?: string } = {},
 ): Promise<ActionResult<ContaView[]>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "ver as contas bancárias");
   if (neg) return neg;
   const rec = await recorteDaEmpresa(db, opts.company_id);
   if (!rec.ok) return rec;
+  const lojaId = opts.establishment_id || undefined;
+  if (lojaId) {
+    const fora = await recusaDeLojaForaDoAlcance(db, ator, lojaId, rec.data?.lojas ?? null);
+    if (fora) return fora;
+  }
   return ok(
     await viewsDasContas(db, {
       ...(opts.incluir_arquivadas ? {} : { archived_at: null }),
       ...(rec.data ? { id: { in: [...rec.data.contas] } } : {}),
+      ...(lojaId ? contaValeNaLojaWhere(lojaId) : {}),
     }),
   );
+}
+
+/** A loja do filtro: existe, está ao alcance do ator e, com empresa, é dela. */
+async function recusaDeLojaForaDoAlcance(db: TenantPrismaClient, ator: Ator, lojaId: string, daEmpresa: Set<string> | null) {
+  const visiveis = cruzarLojas(await lojasDoAtor(db, ator), daEmpresa);
+  if ((visiveis && !visiveis.has(lojaId)) || !(await db.establishment.findFirst({ where: { id: lojaId }, select: { id: true } }))) {
+    return fail("NOT_FOUND", "Loja não encontrada.", 404, "establishment_id");
+  }
+  return null;
 }
 
 export type ContaDoSeletorView = { id: string; name: string; bank: string | null };
@@ -1726,6 +1779,8 @@ export async function criarContaAction(
     pix_all_establishments?: boolean;
     establishment_ids?: string[];
     company_id?: string | null;
+    /** Q698: ausente ou nulo = aparece em todas as lojas. */
+    store_ids?: string[] | null;
   },
 ): Promise<ActionResult<ContaView>> {
   const neg = await exigirUma(db, ator, ["conta", "dinheiro"], "criar uma conta bancária");
@@ -1753,11 +1808,19 @@ export async function criarContaAction(
     if (!r.ok) return r;
     lojas = r.data;
   }
+  const marcadas = lerLojasPedidas(input.store_ids ?? null);
+  if (!marcadas.ok) return marcadas;
   if (await db.bankAccount.findFirst({ where: { name: nome.data }, select: { id: true } })) return NOME_REPETIDO();
   try {
     const c = await db.$transaction(async (tx) => {
       const empresa = await empresaParaCadastro(tx as unknown as TxEmpresa, input.company_id);
       if (!empresa.ok) throw new RecusaDeEmpresa(empresa);
+      let daVisao: { id: string; name: string }[] = [];
+      if (marcadas.data) {
+        const r = await lojasDaEmpresaDaConta(tx as unknown as TenantTransactionClient, marcadas.data, empresa.data);
+        if (!r.ok) throw new RecusaDeEmpresa(r);
+        daVisao = r.data;
+      }
       const criada = await tx.bankAccount.create({
         data: scoped({
           company_id: empresa.data,
@@ -1775,19 +1838,22 @@ export async function criarContaAction(
           data: scoped({ bank_account_id: criada.id, establishment_id: l.id }),
         });
       }
+      if (marcadas.data) await gravarLojasDaConta(tx, criada.id, marcadas.data);
+      const nomesDaVisao = textoDasLojas(!marcadas.data, daVisao.map((l) => l.name));
       await registrarNoHistorico(tx, ator, {
         action: "conta_bancaria.criar",
         target_type: "conta_bancaria",
         target_id: criada.id,
-        summary: `Criou a conta bancária ${criada.name}`,
+        summary: `Criou a conta bancária ${criada.name} (lojas: ${nomesDaVisao})`,
         changes: diferencas(
-          { document: null, beneficiary: null, disponivel: null },
+          { document: null, beneficiary: null, disponivel: null, lojas: null },
           {
+            lojas: marcadas.data ? nomesDaVisao : null,
             document: cnpj.data,
             beneficiary: favorecido.data,
             disponivel: !recebe ? NAO_RECEBE_PIX : todas ? null : textoDasLojas(false, lojas.map((l) => l.name)),
           },
-          { document: "CNPJ", beneficiary: "Favorecido", disponivel: "Disponível para PIX em" },
+          { document: "CNPJ", beneficiary: "Favorecido", disponivel: "Disponível para PIX em", lojas: "Lojas desta conta" },
         ),
       });
       return criada;
@@ -1848,14 +1914,28 @@ export async function editarContaAction(
     pix_all_establishments?: boolean;
     establishment_ids?: string[];
     company_id?: string | null;
+    /** Q698: ausente não mexe; nulo = todas as lojas. */
+    store_ids?: string[] | null;
   },
 ): Promise<ActionResult<ContaView>> {
   const neg = await exigirUma(db, ator, ["conta", "dinheiro"], "mudar uma conta bancária");
   if (neg) return neg;
   // A edição de cadastro sem troca de empresa não move dinheiro; a troca de empresa passa pela guarda, dentro da transação.
   semEfeitoNoPeriodo("edita o cadastro da conta (nome, banco, PIX, arquivar); a troca de empresa tem a guarda própria abaixo");
-  const atual = await db.bankAccount.findFirst({ where: { id }, include: { pix_establishments: { select: { establishment_id: true } } } });
+  const atual = await db.bankAccount.findFirst({
+    where: { id },
+    include: {
+      pix_establishments: { select: { establishment_id: true } },
+      stores: { select: { establishment: { select: { id: true, name: true } } } },
+    },
+  });
   if (!atual) return NAO_ACHADO("Conta");
+  let marcadas: string[] | null | undefined;
+  if (input?.store_ids !== undefined) {
+    const r = lerLojasPedidas(input.store_ids);
+    if (!r.ok) return r;
+    marcadas = r.data;
+  }
   if (input?.company_id !== undefined && input.company_id !== atual.company_id) {
     const negEmpresa = await exigir(db, ator, "conta", "mudar a empresa da conta");
     if (negEmpresa) return negEmpresa;
@@ -1954,7 +2034,7 @@ export async function editarContaAction(
     data.archived_at = input.archived ? (atual.archived_at ?? new Date()) : null;
   }
   try {
-    if (Object.keys(data).length > 0 || input?.company_id !== undefined) {
+    if (Object.keys(data).length > 0 || input?.company_id !== undefined || marcadas !== undefined) {
       await db.$transaction(async (tx) => {
         let empresaMudada: { antes: string | null; depois: string | null } | null = null;
         if (input?.company_id !== undefined) {
@@ -1989,7 +2069,19 @@ export async function editarContaAction(
             empresaMudada = { antes: nome(atual.company_id), depois: nome(troca.data) };
           }
         }
+        // Q698: as lojas valem contra a empresa que a conta terá; trocar a empresa sem lojas novas recusa as antigas.
+        const lojasAntes = (await lerLojasDasContas(tx, [id])).get(id);
+        const conferir = marcadas !== undefined ? marcadas : empresaMudada ? (lojasAntes ? [...lojasAntes] : null) : null;
+        const nomesAntesDaVisao = textoDasLojas(atual.stores.length === 0, atual.stores.map((s) => s.establishment.name));
+        let nomesDaVisao = nomesAntesDaVisao;
+        if (conferir) {
+          const r = await lojasDaEmpresaDaConta(tx as unknown as TenantTransactionClient, conferir, data.company_id ?? atual.company_id);
+          if (!r.ok) throw new RecusaDeEmpresa(r);
+          nomesDaVisao = textoDasLojas(false, r.data.map((l) => l.name));
+        }
+        if (marcadas === null) nomesDaVisao = textoDasLojas(true, []);
         await tx.bankAccount.update({ where: { id }, data });
+        if (marcadas !== undefined) await gravarLojasDaConta(tx, id, marcadas);
         if (mexeNaDisponibilidade) {
           await tx.bankAccountPixEstablishment.deleteMany({ where: { bank_account_id: id } });
           for (const l of lojasDepois) {
@@ -2001,9 +2093,9 @@ export async function editarContaAction(
           target_type: "conta_bancaria",
           target_id: id,
           summary:
-            data.archived_at !== undefined && Object.keys(data).length === 1
+            (data.archived_at !== undefined && Object.keys(data).length === 1 && marcadas === undefined
               ? `${data.archived_at ? "Arquivou" : "Reativou"} a conta bancária ${atual.name}`
-              : `Editou a conta bancária ${atual.name}`,
+              : `Editou a conta bancária ${atual.name}`) + ` (lojas: ${nomesDaVisao})`,
           changes: diferencas(
             {
               name: atual.name,
@@ -2011,6 +2103,7 @@ export async function editarContaAction(
               document: atual.document,
               beneficiary: atual.beneficiary,
               disponivel: disponivelAntes,
+              lojas: nomesAntesDaVisao,
               arquivada: atual.archived_at !== null,
             },
             {
@@ -2019,9 +2112,10 @@ export async function editarContaAction(
               document: data.document !== undefined ? data.document : atual.document,
               beneficiary: data.beneficiary !== undefined ? data.beneficiary : atual.beneficiary,
               disponivel: disponivelDepois,
+              lojas: nomesDaVisao,
               arquivada: data.archived_at !== undefined ? data.archived_at !== null : atual.archived_at !== null,
             },
-            { name: "Nome", bank: "Banco", document: "CNPJ", beneficiary: "Favorecido", disponivel: "Disponível para PIX em", arquivada: "Arquivada" },
+            { name: "Nome", bank: "Banco", document: "CNPJ", beneficiary: "Favorecido", disponivel: "Disponível para PIX em", lojas: "Lojas desta conta", arquivada: "Arquivada" },
             { arquivada: (v) => (v ? "Sim" : "Não") },
           ).concat(empresaMudada ? [{ campo: "Empresa", antes: empresaMudada.antes, depois: empresaMudada.depois }] : []),
         });
@@ -2423,6 +2517,8 @@ export type CaixaView = {
     registers: CaixaRegistradoView[];
     /** "Com a gerência"; nulo para quem não é gestor da loja. */
     manager_balance: number | null;
+    /** Q695: a sangria e o malote desta loja aguardam quem recebe confirmar. */
+    handover_confirmation_required: boolean;
   }[];
   /** `balance` já inclui as parcelas do cartão que caíram; `to_receive` é o que ainda vai cair. */
   accounts: { bank_account_id: string; name: string; balance: number; to_receive: number }[];
@@ -2578,7 +2674,7 @@ export async function lerCaixaAction(
 
   const lojas = await db.establishment.findMany({
     where: { archived_at: null, ...(visiveis ? { id: { in: [...visiveis] } } : {}) },
-    select: { id: true, name: true },
+    select: { id: true, name: true, handover_confirmation_required: true },
     orderBy: { name: "asc" },
   });
   const linhas = await db.cashMovement.groupBy({
@@ -2610,7 +2706,12 @@ export async function lerCaixaAction(
   let contas: CaixaView["accounts"] = [];
   let parcelas: ParcelaCartaoView[] = [];
   if (veContas) {
-    const todas = await viewsDasContas(db, { archived_at: null, ...contasDaEmpresa });
+    // Q697: com loja, só as contas que valem para ela.
+    const todas = await viewsDasContas(db, {
+      archived_at: null,
+      ...contasDaEmpresa,
+      ...(opts.establishment_id ? contaValeNaLojaWhere(opts.establishment_id) : {}),
+    });
     const todasFuturas = await db.cardReceivable.findMany({
       where: {
         canceled_at: null,
@@ -2678,6 +2779,11 @@ export async function lerCaixaAction(
   const gaveta = daGerencia.length > 0
     ? [{ establishment_id: { in: lojaIds } }, { manager_establishment_id: { in: daGerencia } }]
     : [{ establishment_id: { in: lojaIds } }];
+  // Q697: com loja, os movimentos trazem também os das contas marcadas só para ela.
+  const soDaLoja =
+    veContas && opts.establishment_id
+      ? [...(await contasSoDaLoja(db, opts.establishment_id))].filter((c) => !recorteEmpresa || recorteEmpresa.contas.has(c))
+      : [];
   // Q628: os movimentos do turno aberto por ele; sem turno, a lista fica vazia.
   const meusTurnos = soProprio
     ? await db.cashSession.findMany({
@@ -2693,7 +2799,9 @@ export async function lerCaixaAction(
           OR:
             veContas && !opts.establishment_id
               ? [...gaveta, { bank_account_id: recorteEmpresa ? { in: [...recorteEmpresa.contas] } : { not: null } }]
-              : gaveta,
+              : soDaLoja.length > 0
+                ? [...gaveta, { bank_account_id: { in: soDaLoja } }]
+                : gaveta,
         };
   const movimentosTotal = await db.cashMovement.count({ where: onde });
   const recorte = recortar(movimentosTotal, pg.data);
@@ -2713,6 +2821,7 @@ export async function lerCaixaAction(
       last_count: soProprio ? null : (ultimaConferencia.get(l.id) ?? null),
       registers: caixas.filter((c) => c.establishment_id === l.id),
       manager_balance: saldoGerencia.has(l.id) ? (saldoGerencia.get(l.id) as number) / 100 : null,
+      handover_confirmation_required: l.handover_confirmation_required,
     })),
     accounts: contas,
     card_receivables: parcelas,
@@ -4417,7 +4526,7 @@ export async function listarTransferenciasAction(
   db: TenantPrismaClient,
   ator: Ator,
   // `teto` só existe para o teste provar o corte sem criar 501 transferências; as rotas nunca o passam.
-  input: { de: Date; ate: Date; company_id?: string; teto?: number },
+  input: { de: Date; ate: Date; company_id?: string; establishment_id?: string; teto?: number },
 ): Promise<ActionResult<TransferenciaDaListaView[]>> {
   const neg = await exigirUma(db, ator, ["gestor_da_loja", "dinheiro"], "ver as transferências");
   if (neg) return neg;
@@ -4432,6 +4541,11 @@ export async function listarTransferenciasAction(
   const rec = await recorteDaEmpresa(db, input.company_id);
   if (!rec.ok) return rec;
   const recorte = rec.data;
+  const lojaId = input.establishment_id || undefined;
+  if (lojaId) {
+    const fora = await recusaDeLojaForaDoAlcance(db, ator, lojaId, recorte?.lojas ?? null);
+    if (fora) return fora;
+  }
   // São Paulo é UTC-3 fixo: o dia começa às 03:00 UTC.
   const desde = new Date(dia0 + 3 * 3_600_000);
   const ateInstante = new Date(dia1 + 86_400_000 + 3 * 3_600_000);
@@ -4452,9 +4566,22 @@ export async function listarTransferenciasAction(
     include: COM_TARIFA,
     orderBy: [{ created_at: "desc" }, { id: "desc" }],
   });
+  // Q697: com loja, a transferência precisa de uma ponta nela ou numa conta que vale para ela. A conta arquivada
+  // também conta: é histórico.
+  let daLoja = linhas;
+  if (lojaId) {
+    const contas = new Set(
+      (await db.bankAccount.findMany({ where: contaValeNaLojaWhere(lojaId), select: { id: true } })).map((c) => c.id),
+    );
+    daLoja = linhas.filter(
+      (l) =>
+        [l.from_establishment_id, l.from_manager_establishment_id, l.to_establishment_id, l.to_manager_establishment_id].includes(lojaId) ||
+        [l.from_bank_account_id, l.to_bank_account_id].some((c) => !!c && contas.has(c)),
+    );
+  }
   // A visibilidade vem ANTES do teto: o corte nunca troca uma linha que o papel vê por uma que ele não vê.
   const visiveis: typeof linhas = [];
-  for (const l of linhas) if (await transferenciaVisivel(db, ator, l)) visiveis.push(l);
+  for (const l of daLoja) if (await transferenciaVisivel(db, ator, l)) visiveis.push(l);
   if (visiveis.length > (input.teto ?? TETO_DA_LISTA_DE_TRANSFERENCIAS)) {
     return fail("VALIDATION_ERROR", "Muitas transferências no período: reduza o intervalo.", 422, "ate");
   }
