@@ -130,7 +130,7 @@ hrefs = sorted(set(h for h in menu() if h.startswith("/emporio")))
 ESPERADO = sorted(["/emporio", "/emporio/vendas", "/emporio/orcamentos", "/emporio/franqueados", "/emporio/vendedores", "/emporio/produtos", "/emporio/estoque", "/emporio/transferencias", "/emporio/compras", "/emporio/compras/notas", "/emporio/fornecedores", "/emporio/maquinas-usadas", "/emporio/financeiro/pagar", "/emporio/estabelecimentos"])
 confere("o menu e exatamente o da Q614", hrefs == ESPERADO, {"sobra": sorted(set(hrefs) - set(ESPERADO)), "falta": sorted(set(ESPERADO) - set(hrefs))})
 grupos = js("Array.from(document.querySelectorAll('nav button[aria-expanded]')).map(b => b.innerText.trim())") or []
-confere("tem o grupo Compras e nao tem o grupo Dinheiro nem Ajustes", "Compras" in grupos and "Dinheiro" not in grupos and "Ajustes" not in grupos, grupos)
+confere("tem o grupo Compras e nao tem o grupo Financeiro nem Ajustes", "Compras" in grupos and "Financeiro" not in grupos and "Ajustes" not in grupos, grupos)
 foto("fiscal-menu")
 for caminho in ["/emporio/vender", "/emporio/clientes", "/emporio/fiado", "/emporio/caixa", "/emporio/financeiro", "/emporio/financeiro/receber", "/emporio/financeiro/encontro-de-contas", "/emporio/financeiro/aprovacoes", "/emporio/financeiro/fechamentos", "/emporio/centros-de-custo", "/emporio/estatisticas", "/emporio/equipe", "/emporio/historico", "/emporio/configuracoes"]:
     onde = ir(caminho)

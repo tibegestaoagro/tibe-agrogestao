@@ -114,7 +114,7 @@ def linha_da_conta(texto):
 cdp("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
 
 # --- 1. A arvore ---------------------------------------------------------------------------------
-passo("1. Dono: a arvore dos centros de custo abre, e o menu do Dinheiro leva a ela")
+passo("1. Dono: a arvore dos centros de custo abre, e o menu do Financeiro leva a ela")
 entrar("dono")
 ir("/emporio")
 abrir_subgrupos()

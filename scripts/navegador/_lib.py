@@ -61,9 +61,9 @@ def abrir_grupo(rotulo):
 
 
 def abrir_subgrupos():
-    """Abre todo subgrupo fechado do menu do Empório (Vendas, Estoque, Compras, Dinheiro,
+    """Abre todo subgrupo fechado do menu do Empório (Vendas, Estoque, Compras, Financeiro,
     Estatísticas, Ajustes): os itens de um subgrupo fechado não estão no DOM."""
-    for rotulo in ("Vendas", "Estoque", "Compras", "Dinheiro", "Estatísticas", "Ajustes"):
+    for rotulo in ("Vendas", "Estoque", "Compras", "Financeiro", "Estatísticas", "Ajustes"):
         js("(() => { const b = Array.from(document.querySelectorAll('nav button')).find(x => x.innerText.trim() === " + repr(rotulo) + " && x.getAttribute('aria-expanded') === 'false'); if (b) b.click(); })()")
     time.sleep(1.5)
 

@@ -1298,7 +1298,7 @@ figura("estatisticas-visao-geral", "dono", "/emporio/estatisticas", [
     (1, "document.querySelector('[role=group][aria-label=\"Período\"]')", "o filtro de periodo"),
     (2, "document.querySelector('nav[aria-label=\"Abas das Estatísticas\"]')", "a barra de abas"),
     (3, "M.C('no mesmo período')", "a frase que compara com o mes passado"),
-    (4, "M.S('Dinheiro')", "o cartao Dinheiro"),
+    (4, "M.S('Financeiro')", "o cartao Financeiro"),
     (5, "M.S('Resultado')", "o cartao Resultado"),
 ], hd=1000, hc=2300)
 

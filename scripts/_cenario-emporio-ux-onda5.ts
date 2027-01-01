@@ -4,6 +4,7 @@ import { exigirBancoLocal } from "./_banco-local";
 import { abrirTurnoDeTeste } from "./_emporio-turno";
 import { papelFinanceiro } from "./_emporio-papel";
 import { limparForaDaDemonstracao } from "./_limpar-conta-do-seed";
+import { arquivarEmpresasDeCenario } from "./_cenario-emporio-empresas";
 import { setTenantFeatureAction } from "@/lib/actions/platform-features";
 
 /**
@@ -74,6 +75,7 @@ async function main() {
   if (!owner) throw new Error("O seed nao tem owner@example.com: rode npm run db:seed.");
   const tenant_id = owner.tenant_id;
 
+  await arquivarEmpresasDeCenario(prisma, tenant_id);
   const limpo = await limparForaDaDemonstracao(tenant_id);
   console.log(`Sujeira de outros cenarios apagada: ${limpo.lojas} lojas, ${limpo.clientes} clientes, ${limpo.contas} contas bancarias.`);
 
