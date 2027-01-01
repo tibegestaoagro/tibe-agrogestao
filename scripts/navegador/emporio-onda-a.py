@@ -8,7 +8,7 @@
 #   4. extrato consolidado (a conta e a poupanca): a faixa, o resumo no fim da tabela e o "Com agendados" no topo
 #   5. Vender: a busca pelo nome do insumo nao acha nada; bipar o codigo da "Caixa com 600" nao acha nada; a "Unidade" do mesmo
 #      produto acha
-#   6. ficha do produto: o interruptor de insumo e a etiqueta "Insumo"; a etiqueta "So para compra" so na Caixa com 600
+#   6. ficha do produto: o campo Tipo e a etiqueta "Materia-prima" (o antigo insumo); "So para compra" so na Caixa com 600
 #
 # cenario: scripts/_cenario-emporio-onda-a.ts
 # sessao: dono oa-dono@teste.local
@@ -246,12 +246,15 @@ print("   itens:", it)
 confere("bipar o codigo da 'Unidade' do mesmo produto entra no balcao (OA Ovo, Unidade, 1)", it == [["OA Ovo", "Unidade", "1"]], it)
 
 # --- 6. ficha do produto ---------------------------------------------------------------------------------------------------
-passo("6. Ficha do produto: o interruptor de insumo e as etiquetas")
+passo("6. Ficha do produto: o campo Tipo e as etiquetas")
+
+TIPO_MARCADO = "(() => { const i = document.querySelector('[role=dialog] [role=radiogroup][aria-label=Tipo] input:checked'); return i ? i.value : 'SEM CAMPO'; })()"
+
 ir("/emporio/produtos")
 esperar(lambda: len(linhas_com("OA Milho insumo")) > 0, 120)
 lista = linhas_da_tabela()
 print("   lista de produtos:", lista)
-confere("na lista, o insumo leva a etiqueta 'Insumo' e o outro produto nao", any("OA Milho insumo" in l and "Insumo" in l.replace("OA Milho insumo", "") for l in lista) and not any("OA Ovo" in l and "Insumo" in l for l in lista), lista)
+confere("na lista, o insumo leva a etiqueta 'Matéria-prima' e o outro produto nao", any("OA Milho insumo" in l and "Matéria-prima" in l for l in lista) and not any("OA Ovo" in l and "Matéria-prima" in l for l in lista), lista)
 
 
 def href_do_produto(nome):
@@ -266,10 +269,10 @@ ir(h_milho)
 esperar(lambda: "OA Milho insumo" in texto_do_main(), 120)
 cab_txt = js("(document.querySelector('main h1') ? document.querySelector('main h1').parentElement.innerText : '')") or ""
 etiquetas = js("Array.from(document.querySelectorAll('main span, main div')).filter(e => e.children.length === 0 && !e.closest('table, label')).map(e => e.innerText.trim())") or []
-confere("a ficha do insumo mostra a etiqueta 'Insumo' (a Badge, texto exato)", "Insumo" in etiquetas, etiquetas)
+confere("a ficha do insumo mostra a etiqueta 'Matéria-prima' (a Badge, texto exato)", "Matéria-prima" in etiquetas, etiquetas)
 confere("abre o painel Dados comerciais (Editar)", abrir_botao("Editar"), texto_do_main()[:200])
-marcado = js("(() => { const i = document.querySelector('[role=dialog] input[id$=\"is_supply\"]'); return i ? i.checked : 'SEM CAIXA'; })()")
-confere("o interruptor 'Insumo: não se vende' esta ligado no insumo", marcado is True, marcado)
+marcado = js(TIPO_MARCADO)
+confere("o campo Tipo esta em Materia-prima no insumo", marcado == "materia_prima", marcado)
 fechar_painel()
 
 ir(h_ovo)
@@ -281,8 +284,8 @@ caixa600 = [l for l in linhas if l.startswith("Caixa com 600")]
 unidade = [l for l in linhas if l.startswith("Unidade")]
 confere("a linha 'Caixa com 600' leva a etiqueta 'Só para compra'", len(caixa600) == 1 and "Só para compra" in caixa600[0], linhas)
 confere("a linha 'Unidade' NAO leva a etiqueta", len(unidade) == 1 and "Só para compra" not in unidade[0], linhas)
-confere("a ficha do produto que vende NAO leva a etiqueta 'Insumo' no cabecalho", "Insumo" not in principal[:300], principal[:300])
+confere("a ficha do produto que vende NAO leva a etiqueta 'Matéria-prima' no cabecalho", "Matéria-prima" not in principal[:300], principal[:300])
 confere("abre o painel Dados comerciais do OA Ovo", abrir_botao("Editar"), texto_do_main()[:200])
-marcado = js("(() => { const i = document.querySelector('[role=dialog] input[id$=\"is_supply\"]'); return i ? i.checked : 'SEM CAIXA'; })()")
-confere("o interruptor 'Insumo: não se vende' esta desligado no OA Ovo", marcado is False, marcado)
+marcado = js(TIPO_MARCADO)
+confere("o campo Tipo esta em Venda no OA Ovo", marcado == "venda", marcado)
 fechar_painel()
