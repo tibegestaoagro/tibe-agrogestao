@@ -69,6 +69,9 @@ async function limpar(tenant_id: string) {
 
   // O pedido pendente e o teto sao da conta do seed inteira: nao podem sobrar de uma rodada.
   await prisma.emporioPaymentRequest.deleteMany({ where: { tenant_id, OR: [{ establishment_id: { in: lojas } }, { entry_ids: { hasSome: lancamentos } }] } });
+  // Os 25 pedidos pendentes do cenario de paginacao (2019, R$ 700 a 724) sobram na conta do seed e empurram o pedido
+  // deste roteiro para a pagina 2 das Aprovacoes.
+  await prisma.emporioPaymentRequest.deleteMany({ where: { tenant_id, created_at: { lt: new Date(Date.UTC(2020, 0, 1)) }, total: { gte: 700, lte: 724 } } });
   await prisma.emporioSettings.updateMany({ where: { tenant_id }, data: { payment_approval_limit: null } });
 
   const bancos = (await prisma.bankAccount.findMany({ where: { tenant_id, name: { startsWith: PREFIXO } }, select: { id: true } })).map((c) => c.id);
@@ -169,6 +172,8 @@ async function main() {
   const empresaPadrao = (await prisma.emporioCompany.findFirst({ where: { tenant_id, archived_at: null }, orderBy: { created_at: "asc" }, select: { id: true } }))?.id ?? null;
   const loja1 = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 1`, company_id: empresaPadrao } as never), "loja 1") as { id: string };
   const loja2 = exigir(await cat.criarEstabelecimentoAction(db, dono, { name: `${PREFIXO}Loja 2`, company_id: empresaPadrao } as never), "loja 2") as { id: string };
+  // D21: o roteiro confirma a sangria e o malote na Loja 1, entao ela pede a confirmacao (nasce desligada, Q695).
+  await prisma.establishment.update({ where: { id: loja1.id }, data: { handover_confirmation_required: true } });
   await prisma.userEstablishment.createMany({
     data: [
       { tenant_id, user_id: gestor1.id, establishment_id: loja1.id },
