@@ -116,7 +116,6 @@ redescobertos como defeito.
 | 2.36 | "Pedir liberação" sem fila própria: o Caixa e o Vendedor que esbarram em `FIADO_BLOQUEADO` ou `LIMITE_EXCEDIDO` avisam o Gestor fora do sistema, e o Gestor libera na ficha do cliente, logado como ele | entrega 2 do financeiro, Q224 | se a Agromax pedir, a liberação vira um pedido com aviso ao Gestor (tela e WhatsApp do Tibé) |
 | 2.40 | **fechada em 10/11/2026**: o pedido de pagamento acima do teto avisa também por email todo Dono e Gerente geral ativo, além do WhatsApp (`sendEmail` com `EmailLog`) | Q276, `test:m106` | push segue sem decisão |
 | 2.42 | a parcela do acordo herda a loja da origem mais antiga: acordo com origens de lojas diferentes põe todo o recebimento na loja da primeira | entrega 3 do financeiro, Q230, Q233 | parcela por loja de origem, ou rateio do recebimento |
-| 2.47 | por loja, a projeção e a posição por lugar deixam a conta bancária de fora (a conta é da rede), e a nota na tela avisa; só em Todas as lojas a conta entra | entrega 4 do financeiro, Q242 | **decidido pelo usuário em 31/12/2026:** desenhar junto com o pedido da reunião de 29/12 (a conta só na loja da empresa dela), para as duas telas seguirem a mesma regra |
 | 2.49 | a ocorrência automática só nasce no acesso ao Empório (gatilho de leitura, sem job): quem não abre o Empório no mês não tem a conta do mês até abrir, e o Resultado daquele mês não a mostra antes disso | entrega 4 do financeiro, Q236 | rotina diária que gera as ocorrências do mês de todos os tenants, no `worker` |
 | 2.55 | o frete não entra ao editar venda em acordo ou com devolução: Editar recusa essas vendas, e o caminho é cancelar e relançar à mão | ajuste de 09/11/2026, Q249 | deixar Editar tratar a venda com devolução ou acordo, refazendo o frete junto |
 | 2.58 | o extrato da Stone não é importado: a conferência do que caiu contra o arquivo da adquirente continua manual. **A ponte saiu em 17/11/2026** (frente B, Q349 a Q353): a parcela fica A conferir, Atrasada ou Conferida, com o valor que caiu e o ajuste; o importador preencheria esse mesmo estado sozinho | entrega 1 das taxas de cartão, 09/11/2026 | importador do extrato da Stone, com casamento por valor, data e NSU (entrega 4) |
@@ -363,6 +362,74 @@ Q429 a Q431). Nesta entrega só o financeiro fecha; o econômico é a 6b.
   linha no banco. Ninguém o vê (o Blob é privado), mas ocupa espaço. Falta uma limpeza periódica.
 - **Envio de anexo:** provado com o Blob de teste em 23/12. Falta a câmera, a galeria e o HEIC num aparelho, e um envio
   em produção com login.
+
+### 5.87 Empório, reunião de 29/12 (Q694 a Q703): o que ficou para depois
+
+Triados em 31/12/2026. Desenho `specs/2026-12-31-emporio-reuniao-29-12-design.md`, plano
+`plans/2026-12-31-emporio-reuniao-29-12.md`. A 2.47 saiu da lista: a conta marcada para uma loja só entra na
+projeção e na posição dessa loja.
+
+- **Sangria desfeita:** desfazer a sangria que foi para a conta deixa uma entrada e uma saída sem conciliação (as
+  duas se anulam; é o que o desenho manda). A conta que já estava negativa nunca deixa desfazer, e a recusa diz que o
+  dinheiro já saiu do destino. Na lista de entregas, `status=confirmed` traz também a desfeita. O malote e a sangria
+  de turno já encerrado não se desfazem.
+- **Conta por loja:**
+  - conta marcada para a loja A e para uma loja B arquivada fica fora da projeção e da posição de A (a regra pede
+    exatamente uma loja marcada);
+  - cartão a cair em conta de uma loja só: a parcela futura segue a loja da venda, e o saldo caído segue a conta;
+  - `lerCaixaAction` com loja inexistente, para quem vê tudo, responde 200 (as vizinhas respondem 404);
+  - conta sem loja marcada aparece em loja de outra empresa quando não há filtro de empresa (Caixa, resumo de hoje,
+    transferências). Hoje há uma empresa só.
+- **Disponibilidades com loja:** a regra do recorte por loja está copiada em `disponibilidades-secao.tsx`, e por isso
+  o CSV e a impressão trazem todas as lojas (a tela avisa). O certo é `lerDisponibilidadesAction` receber a loja.
+- **Caixa, miúdos de tela:** quem cai na conciliação, em entre empresas ou no extrato sem permissão é levado ao
+  Caixa sem a loja; o filtro de empresa preserva só `loja=todas` (de propósito); a hora na lista de sangrias não
+  mostra a data.
+- **Categorias:**
+  - a API aceita produto novo em categoria arquivada (`src/lib/actions/emporio-catalogo.ts`); a Lista de compra já
+    recusa. O `PATCH` de item antigo da Lista de compra reenviando a categoria arquivada responde 404;
+  - `products_count` não conta produto arquivado;
+  - renomear outra categoria para "Máquinas usadas" antes de a primeira máquina existir faz a máquina seguinte criar
+    categoria nova depois de outra renomeação (borda improvável);
+  - trocar a categoria de um produto pela tela não existe: a edição do produto não tem o campo, e o
+    `PATCH products/[id]` não aceita `category_id`. Por isso o "(arquivada)" do desenho não foi aplicado ali;
+  - os botões pequenos da tela de categorias seguem o molde de segmentos, e a tabela rola 6 px em 360 px (nada
+    cortado, botões com 44 px).
+- **Configurações:** sem loja ativa e com a principal arquivada, o aviso manda "escolha outra" e só existe "Nenhuma".
+- **Cliente editado na venda:** editar uma venda cujo cliente foi arquivado depois mostra "Cliente padrão"; o telefone
+  abre sem máscara em "Editar cliente" (a máscara entra ao digitar); a ausência do "Editar" em conta a receber
+  avulsa, despesa e lançamento direto foi conferida no código, não na tela.
+- **Documentação e Manual:** a frase "os demais recebem 403" da rota de desfazer é ampla (Gestor de outra loja recebe
+  404); os passos de "Nova conta" no Manual não citam o campo Empresa; sobram comentários de código com "aba
+  Dinheiro".
+- **Suítes que tiram o dia ou o mês de UTC:** a `m144` e a `m228` reprovavam das 21h às 24h do último dia do mês e
+  foram consertadas (mês de Brasília). Lista de risco, nenhuma reprovou: `m4`, `m24`, `m28`, `m41`, `m58`, `m209`,
+  `m224`. Não conferidas: `m21`, `m114`. A busca foi textual e pode ter deixado passar ajudante de outro nome.
+- **Defeito de produto achado pela `m12`, anterior a esta entrega:** o lançamento manual pelo WhatsApp grava o
+  vencimento com o instante de agora (`src/lib/actions/whatsapp-handlers/financeiro.ts`, `due_date: new Date()`). Das
+  21h às 24h o resumo diz que a conta vence no dia seguinte; no último dia do mês, nessa faixa, a conta recém-lançada
+  some do resumo de contas a receber e a pagar até virar o dia. A `m12` reprova nessa janela e não foi alterada, porque
+  a fixture reproduz o caminho real. Conserto sugerido: gravar `resolvePendingEntriesCalendar(new Date()).today`. O
+  mesmo padrão aparece em `src/app/api/v1/service-orders/[id]/status/route.ts` e em
+  `src/lib/actions/shopping-items.ts`, não medidos.
+- **Fora deste desenho, por decisão do usuário ou da execução:** acesso por pessoa além da função; tela simplificada
+  do caixa; quem paga conta com a gaveta; desfazer o malote e a passagem antiga entre gavetas; apagar categoria; loja
+  principal por pessoa.
+- **Olho humano:** aparelho real, tema escuro e a equipe da loja entrando com cada função.
+
+Para o usuário decidir:
+
+- A sangria que alguém confirmou (chave da loja ligada) não se desfaz, mesmo com o valor igual: decisão da execução,
+  registrada na Q703. Liberar depois é uma linha.
+- A aba "Dinheiro" das Estatísticas e o aviso "Ver dinheiro" viraram "Financeiro" e "Ver financeiro", para bater com
+  o grupo do menu. O desenho falava só nos dois cartões.
+- A frase de arquivar categoria ganhou singular e zero ("O produto que a usa continua com ela."; "Nenhum produto a
+  usa."), que o desenho não tinha.
+- Conta marcada também para uma loja arquivada: ignorar a loja arquivada na regra da projeção?
+- Textos que o desenho não fixou e a execução escolheu. No Caixa: "Desfazer sangria"; "O malote fica aguardando até
+  alguém confirmar o valor recebido."; "Nenhuma conta nesta loja"; "O arquivo e a impressão trazem todas as lojas.";
+  "Sangrias desfeitas (fora da soma)". Em Configurações e na loja: "Sangria e malote", "Mudar loja principal", "Loja
+  principal salva.". Na tela de categorias: "Renomear categoria", "Mostrar arquivadas", "Nenhuma categoria ativa.".
 
 ### 5.86 Empório, decisões de 31/12, plano C (Q686 a Q690): o que ficou para depois
 
