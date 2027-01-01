@@ -137,6 +137,9 @@ vêm do que ele decidiu na reunião. A Q698 (lojas da conta) e a Q703 (desfazer 
   - Vale para a sangria que entrou na hora e para a que ainda aguarda confirmação. Não vale para a que alguém
     confirmou com valor diferente (a diferença já virou lançamento), nem para o malote do fechamento, nem para a
     passagem para outra gaveta (quem recebeu devolve pelo mesmo formulário).
+  - Acrescentado na execução, em 31/12 (apontado pelo juiz, decidido pela sessão e levado ao usuário): a sangria que
+    alguém já confirmou, mesmo com o valor igual, também não se desfaz. O dinheiro já está com quem recebeu, e é a
+    loja que pediu a conferência. O servidor recusa com `SANGRIA_CONFIRMADA`, e o botão não aparece.
   - O dinheiro volta para a gaveta, a sangria fica marcada como desfeita no extrato da gaveta e do destino, e a escrita
     entra no Histórico. Nada é apagado.
 
