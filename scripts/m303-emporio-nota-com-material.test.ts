@@ -591,6 +591,43 @@ async function main() {
       check("a entrada não fica no futuro", l.ok === true && quando <= Date.now(), j([l.message, m?.occurred_at]));
       check("e fica depois da contagem feita antes dela", quando > contado?.occurred_at?.getTime?.(), j([contado?.occurred_at, m?.occurred_at]));
     });
+    // 16 ------------------------------------------------------------------------------------------------------
+    await secao("16. o material é relido na transação: mudou entre a conferência e a gravação (Q714)", async () => {
+      const casos = [
+        { rotulo: "virou venda", codigo: "J1", dados: { kind: "venda", is_supply: false }, code: "NAO_E_USO_E_CONSUMO", field: "items.0.emporio_product_id", frase: "O item 1: só material de uso e consumo pode ser ligado a uma despesa." },
+        { rotulo: "foi arquivado", codigo: "J2", dados: { archived_at: new Date() }, code: "VALIDATION_ERROR", field: "items", frase: "Um dos produtos está arquivado." },
+      ];
+      for (const c of casos) {
+        const M = await mkProduto(A, `Flanela M303 ${c.codigo}`, "uso_consumo");
+        const nota = await importar([linha(c.codigo)]);
+        let mudou = false;
+        // A mudança entra depois das conferências e antes da primeira transação da action.
+        const corrida = new Proxy(db as object, {
+          get(alvo: Dado, prop) {
+            const v = Reflect.get(alvo, prop);
+            if (prop !== "$transaction") return typeof v === "function" ? v.bind(alvo) : v;
+            return async (...args: Dado[]) => {
+              if (!mudou) {
+                mudou = true;
+                await P.emporioProduct.update({ where: { id: M.id }, data: c.dados });
+              }
+              return alvo.$transaction(...args);
+            };
+          },
+        }) as Dado;
+        const r = await agir(notas, "lancarNotaAction", corrida, ator, nota.id, {
+          establishment_id: loja.id,
+          purchased_at: COMPRA,
+          received: true,
+          items: [desp(1, M)],
+          cost_center_id: centro,
+          payment: prazo(10),
+        });
+        check(`${c.rotulo} no meio: recusa do material, com o campo e a frase`, mudou && r.ok === false && r.code === c.code && r.field === c.field && r.message === c.frase, j([mudou, r]));
+        const contas = await contasDe(nota.id, nota.number);
+        check(`${c.rotulo} no meio: nada gravado e a nota segue pendente`, (await ler(nota.id)).status === "pendente" && (await movDe(nota.id)).length === 0 && contas.length === 0, j([(await movDe(nota.id)).length, contas.length]));
+      }
+    });
   } finally {
     try {
       for (const u of usuarios) await resetLoginRateLimit("emporio-nfe", u);

@@ -1171,12 +1171,11 @@ function conferirCampoMudo() {
   }
 }
 
-/** Os nomes listados no `const ORDEM = [...] as const` do arquivo. */
+/** Os nomes listados em todo `const ORDEM... = [...] as const` do arquivo (`ORDEM_NOVO` inclusive). */
 function camposDoOrdem(fonte: string): Set<string> {
-  const bloco = fonte.match(/const ORDEM = \[([\s\S]*?)\] as const;/);
-  if (!bloco) return new Set();
+  const blocos = Array.from(fonte.matchAll(/const ORDEM[A-Z_0-9]* = \[([\s\S]*?)\] as const;/g));
   return new Set(
-    Array.from(bloco[1].matchAll(/"([a-z_0-9]+)"/g)).map((m) => m[1]),
+    blocos.flatMap((b) => Array.from(b[1].matchAll(/"([a-z_0-9]+)"/g)).map((m) => m[1])),
   );
 }
 
