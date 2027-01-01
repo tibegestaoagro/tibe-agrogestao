@@ -1,6 +1,7 @@
 import { scoped, type TenantPrismaClient } from "@/lib/prisma";
 import { delegates } from "@/lib/prisma-delegates";
-import { NAO_E_MAQUINA, recusaSeMaquina, recusaUseAFicha } from "@/lib/emporio/maquina";
+import { NAO_E_MAQUINA, recusaSeMaquina, recusaUseAFicha, type ActionFail } from "@/lib/emporio/maquina";
+import { ehInsumo, NOME_DO_TIPO, recusaSeUsoEConsumo, TIPOS_DO_PRODUTO, type TipoDoProduto } from "@/lib/emporio/tipo-do-produto";
 import { ok, fail, type ActionResult } from "@/lib/actions/types";
 import { decToNum, isoOrNull } from "@/lib/serialize";
 import { alcanceDeLeitura, exigir, lojasDoPapel, papelDoEmporio, pode, recusaDe, recusarCaixa, exigirUma } from "@/lib/emporio/papel";
@@ -696,7 +697,8 @@ export type EmporioProductView = {
   manufacturer: string | null;
   internal_code: string | null;
   species: string[];
-  /** Q486: insumo, não se vende. */
+  kind: TipoDoProduto;
+  /** Derivado de `kind`, mantido pelo contrato. */
   is_supply: boolean;
   created_in_emporio: boolean;
   reference_cost: number | null;
@@ -729,7 +731,7 @@ export type ProdutoRow = {
   manufacturer: string | null;
   internal_code: string | null;
   species: string[];
-  is_supply: boolean;
+  kind: TipoDoProduto;
   created_in_emporio: boolean;
   reference_cost: unknown;
   track_sealed: boolean | null;
@@ -755,11 +757,13 @@ export const INCLUDE_PRODUTO = {
   presentations: { orderBy: { name: "asc" } },
 } as const;
 
-/** Q57: escolha explícita vale; senão, ligado quando há fechada E não fechada ativas. */
+/** Q57: escolha explícita vale; senão, ligado quando há fechada E não fechada ativas. Uso e consumo, nunca (Q712). */
 export function lacradoEfetivo(p: {
+  kind?: TipoDoProduto;
   track_sealed: boolean | null;
   presentations: { is_sealed_package: boolean; archived_at: Date | null }[];
 }): boolean {
+  if (p.kind === "uso_consumo") return false;
   if (p.track_sealed != null) return p.track_sealed;
   const ativas = p.presentations.filter((x) => !x.archived_at);
   return ativas.some((x) => x.is_sealed_package) && ativas.some((x) => !x.is_sealed_package);
@@ -836,7 +840,8 @@ function viewProduto(
     manufacturer: p.manufacturer,
     internal_code: p.internal_code,
     species: p.species,
-    is_supply: p.is_supply,
+    kind: p.kind,
+    is_supply: ehInsumo(p.kind),
     created_in_emporio: p.created_in_emporio,
     reference_cost: decToNum(p.reference_cost),
     track_sealed: p.track_sealed,
@@ -862,12 +867,17 @@ export async function listarProdutosEmporioAction(
     establishment_id?: string;
     /** Id do segmento ou `"none"` (sem segmento). */
     segment_id?: string;
+    kind?: TipoDoProduto;
   } = {},
 ): Promise<ActionResult<EmporioProductView[]>> {
   const foraDoCaixa = await recusarCaixa(db, ator, "ver os produtos");
   if (foraDoCaixa) return foraDoCaixa;
   if (opts.species != null && opts.species !== "" && !ehEspecie(opts.species)) {
     return fail("VALIDATION_ERROR", mensagemEspecie(), 422, "species");
+  }
+  if (opts.kind) {
+    const rk = recusaTipo(opts.kind);
+    if (rk) return rk;
   }
   const lojaId = opts.establishment_id || null;
   if (lojaId) {
@@ -882,6 +892,7 @@ export async function listarProdutosEmporioAction(
       ...(lojaId ? valeNaLojaWhere(lojaId) : {}),
       ...(opts.incluir_arquivados ? {} : { archived_at: null }),
       ...(opts.species ? { species: { has: opts.species } } : {}),
+      ...(opts.kind ? { kind: opts.kind } : {}),
       ...(opts.segment_id ? temSegmentoWhere(opts.segment_id) : {}),
     },
     include: INCLUDE_PRODUTO,
@@ -1171,7 +1182,9 @@ export type CriarProdutoEmporioInput = {
   manufacturer?: string | null;
   internal_code?: string | null;
   species?: string[];
-  /** Q486: insumo, não se vende. */
+  /** Q710: com ele, `is_supply` é ignorado. */
+  kind?: TipoDoProduto;
+  /** Só vale sem `kind`: verdadeiro é matéria-prima, falso é venda. */
   is_supply?: boolean;
   base_unit?: string;
   content_qty?: number | null;
@@ -1190,6 +1203,7 @@ export type CriarProdutoEmporioInput = {
 export type PlanoDeProduto = {
   nome: string;
   baseUnit: string;
+  kind: TipoDoProduto;
   gravar: (tx: TenantTransactionClient) => Promise<string>;
   recusaDeUnico: (db: TenantPrismaClient) => Promise<ActionResult<never>>;
 };
@@ -1247,8 +1261,9 @@ export async function planejarProdutoEmporio(
   }
   const rc = recusaDinheiro(input.reference_cost, "O custo");
   if (rc) return fail("VALIDATION_ERROR", rc, 422, "reference_cost");
-  const rmarca = recusaMarca(input.is_supply, "is_supply");
-  if (rmarca) return rmarca;
+  const pedido = tipoPedido(input);
+  if (!pedido.ok) return pedido;
+  const kind: TipoDoProduto = pedido.data ?? "venda";
 
   const baseUnit = input.base_unit;
   const rcont = recusaConteudo(baseUnit, input.content_qty, input.content_unit);
@@ -1268,7 +1283,8 @@ export async function planejarProdutoEmporio(
     manufacturer: aparar(input.manufacturer),
     internal_code: codigo,
     species: especiesUnicas(input.species ?? []),
-    is_supply: input.is_supply ?? false,
+    kind,
+    is_supply: ehInsumo(kind),
     reference_cost: input.reference_cost ?? null,
   };
 
@@ -1280,7 +1296,8 @@ export async function planejarProdutoEmporio(
         emporio_product_id: emporioProductId,
         name: nomeDaFechada(baseUnit, conteudoQty, conteudoUnit),
         base_qty: 1,
-        is_sealed_package: true,
+        is_sealed_package: kind !== "uso_consumo",
+        purchase_only: kind === "uso_consumo",
         created_by_user_id: ator.id,
         updated_by_user_id: ator.id,
       }),
@@ -1299,6 +1316,7 @@ export async function planejarProdutoEmporio(
     return ok({
       nome: produto.name,
       baseUnit,
+      kind,
       gravar: async (tx) => {
         if (input.brand !== undefined) {
           await tx.product.update({ where: { id: produto.id }, data: { brand: aparar(input.brand) } });
@@ -1339,6 +1357,7 @@ export async function planejarProdutoEmporio(
     return ok({
       nome,
       baseUnit,
+      kind,
       gravar: async (tx) => {
         const produto = await tx.product.create({
           data: scoped({
@@ -1388,7 +1407,7 @@ const ROTULOS_PRODUTO: Record<string, string> = {
   manufacturer: "Fabricante",
   internal_code: "Código interno",
   species: "Espécies",
-  is_supply: "Insumo",
+  kind: "Tipo",
   reference_cost: "Custo de referência",
   track_sealed: "Controla lacrado e avulso",
   track_lot: "Controla lote",
@@ -1403,7 +1422,9 @@ export type EditarProdutoEmporioInput = {
   manufacturer?: string | null;
   internal_code?: string | null;
   species?: string[];
-  /** Q486: insumo, não se vende. */
+  /** Q711: com ele, `is_supply` é ignorado. */
+  kind?: TipoDoProduto;
+  /** Só vale sem `kind`: verdadeiro é matéria-prima, falso é venda. */
   is_supply?: boolean;
   /** Fixos depois de criado: mandar qualquer um dos dois é recusado. */
   content_qty?: number | null;
@@ -1452,8 +1473,9 @@ export async function editarProdutoEmporioAction(
   if (input.track_sealed != null && typeof input.track_sealed !== "boolean") {
     return fail("VALIDATION_ERROR", "Informe sim, não ou automático.", 422, "track_sealed");
   }
-  const rmarca = recusaMarca(input.is_supply, "is_supply");
-  if (rmarca) return rmarca;
+  const pedido = tipoPedido(input);
+  if (!pedido.ok) return pedido;
+  const tipoNovo = pedido.data;
 
   const rdados = validarDados(input);
   if (rdados) return fail("VALIDATION_ERROR", rdados.message, 422, rdados.field);
@@ -1481,7 +1503,12 @@ export async function editarProdutoEmporioAction(
     segmentos = pedidos.data;
   }
   try {
-    await db.$transaction(async (tx) => {
+    // Q711: a troca de tipo se confere e se grava na mesma transação serializável.
+    const recusado = await runSerializableTenantTransaction(db, async (tx) => {
+      const tipoAntes = (await tx.emporioProduct.findFirst({ where: { id }, select: { kind: true } }))?.kind ?? atual.kind;
+      const tipoDepois = tipoNovo ?? tipoAntes;
+      const trocaRecusada = await recusaTrocaDeTipo(tx, { id, product_id: atual.product_id }, tipoAntes, tipoDepois);
+      if (trocaRecusada) return trocaRecusada;
       if (input.brand !== undefined || (nomeNovo !== undefined && nomeNovo !== base?.name)) {
         await tx.product.update({
           where: { id: atual.product_id },
@@ -1498,7 +1525,7 @@ export async function editarProdutoEmporioAction(
           ...(input.manufacturer !== undefined ? { manufacturer: aparar(input.manufacturer) } : {}),
           ...(codigo !== undefined ? { internal_code: codigo } : {}),
           ...(input.species !== undefined ? { species: especiesUnicas(input.species) } : {}),
-          ...(input.is_supply !== undefined ? { is_supply: input.is_supply } : {}),
+          ...(tipoNovo !== undefined ? { kind: tipoNovo, is_supply: ehInsumo(tipoNovo) } : {}),
           ...(input.reference_cost !== undefined ? { reference_cost: input.reference_cost } : {}),
           ...(input.track_sealed !== undefined ? { track_sealed: input.track_sealed } : {}),
           ...(input.track_lot !== undefined ? { track_lot: input.track_lot } : {}),
@@ -1507,6 +1534,12 @@ export async function editarProdutoEmporioAction(
           ...(input.profit_pct !== undefined ? { profit_pct: input.profit_pct } : {}),
         },
       });
+      if (tipoDepois === "uso_consumo" && tipoAntes !== "uso_consumo") {
+        await tx.productPresentation.updateMany({
+          where: { emporio_product_id: id },
+          data: { purchase_only: true, is_sealed_package: false, updated_by_user_id: ator.id },
+        });
+      }
       const brandDepois = input.brand !== undefined ? aparar(input.brand) : (base?.brand ?? null);
       const mudancas = diferencas(
         {
@@ -1515,7 +1548,7 @@ export async function editarProdutoEmporioAction(
           manufacturer: atual.manufacturer,
           internal_code: atual.internal_code,
           species: [...atual.species].sort(),
-          is_supply: atual.is_supply,
+          kind: tipoAntes,
           reference_cost: decToNum(atual.reference_cost),
           track_sealed: atual.track_sealed,
           track_lot: atual.track_lot,
@@ -1529,7 +1562,7 @@ export async function editarProdutoEmporioAction(
           manufacturer: depois.manufacturer,
           internal_code: depois.internal_code,
           species: [...depois.species].sort(),
-          is_supply: depois.is_supply,
+          kind: depois.kind,
           reference_cost: decToNum(depois.reference_cost),
           track_sealed: depois.track_sealed,
           track_lot: depois.track_lot,
@@ -1538,7 +1571,10 @@ export async function editarProdutoEmporioAction(
           profit_pct: decToNum(depois.profit_pct),
         },
         ROTULOS_PRODUTO,
-        { reference_cost: (v) => (v == null ? null : dinheiro(v as number)), is_supply: (v) => (v ? "Sim" : "Não") },
+        {
+          reference_cost: (v) => (v == null ? null : dinheiro(v as number)),
+          kind: (v) => NOME_DO_TIPO[v as TipoDoProduto],
+        },
       );
       if (segmentos) {
         const antes = (await lerSegmentosDosProdutos(tx, [id])).get(id) ?? [];
@@ -1556,7 +1592,9 @@ export async function editarProdutoEmporioAction(
         summary: `Editou o produto ${nomeDepois}`.trim(),
         changes: mudancas,
       });
+      return null;
     });
+    if (recusado) return recusado;
   } catch (err) {
     if (ehErroUnico(err)) {
       if (codigo && (await codigoRepetido(db, codigo, id))) return recusaCodigo(codigo);
@@ -1697,6 +1735,94 @@ export type ApresentacaoInput = {
   purchase_only?: boolean;
 };
 
+const recusaTipo = (valor: unknown) =>
+  (TIPOS_DO_PRODUTO as readonly unknown[]).includes(valor)
+    ? null
+    : fail("VALIDATION_ERROR", "Escolha o tipo: Venda, Matéria-prima ou Uso e consumo.", 422, "kind");
+
+/** O tipo que a entrada pede; `undefined` = não mexe. `kind` vence `is_supply`. */
+function tipoPedido(input: { kind?: unknown; is_supply?: unknown }): ActionResult<TipoDoProduto | undefined> {
+  if (input.kind !== undefined) return recusaTipo(input.kind) ?? ok(input.kind as TipoDoProduto);
+  const rmarca = recusaMarca(input.is_supply, "is_supply");
+  if (rmarca) return rmarca;
+  if (input.is_supply === undefined) return ok(undefined);
+  return ok(input.is_supply ? "materia_prima" : "venda");
+}
+
+const RECUSA_EMBALAGEM_DE_USO = "Embalagem de material de uso e consumo é só para compra.";
+
+/** Q712: uso e consumo não tem embalagem de venda nem fechada. */
+function recusaEmbalagemDeUso(input: ApresentacaoInput): ActionFail | null {
+  const recusa = (campo: "purchase_only" | "is_sealed_package") =>
+    fail("PRODUTO_DE_USO_E_CONSUMO", RECUSA_EMBALAGEM_DE_USO, 422, campo) as ActionFail;
+  if (input.purchase_only === false) return recusa("purchase_only");
+  if (input.is_sealed_package) return recusa("is_sealed_package");
+  return null;
+}
+
+/** Q711: o que impede virar uso e consumo, ou deixar de ser. Roda dentro da transação que grava. */
+async function recusaTrocaDeTipo(
+  tx: TenantTransactionClient,
+  p: { id: string; product_id: string },
+  antes: TipoDoProduto,
+  depois: TipoDoProduto,
+): Promise<ActionFail | null> {
+  if (antes === depois || (antes !== "uso_consumo" && depois !== "uso_consumo")) return null;
+  const recusa = (mensagem: string) => fail("TIPO_NAO_MUDA", mensagem, 409, "kind") as ActionFail;
+  const onde = { where: { emporio_product_id: p.id }, select: { id: true } } as const;
+
+  if (antes === "uso_consumo") {
+    const usado =
+      (await tx.stockMovement.findFirst({ where: { product_id: p.product_id }, select: { id: true } })) ??
+      (await tx.emporioReceivedInvoiceItem.findFirst(onde));
+    return usado ? recusa("Este material já tem estoque ou nota e não muda de tipo.") : null;
+  }
+
+  const impedimentos = [
+    () => tx.emporioSaleItem.findFirst(onde),
+    () => tx.emporioQuoteItem.findFirst(onde),
+    () => tx.emporioPurchaseItem.findFirst(onde),
+    () => tx.emporioReceivedInvoiceItem.findFirst(onde),
+    () => tx.stockTransferItem.findFirst(onde),
+    () => tx.composition.findFirst(onde),
+    () => tx.compositionItem.findFirst({ where: { component_emporio_product_id: p.id }, select: { id: true } }),
+    () =>
+      tx.presentationPrice.findFirst({
+        where: { price: { not: null }, presentation: { emporio_product_id: p.id } },
+        select: { id: true },
+      }),
+    () =>
+      tx.variableExpenseRule.findFirst({
+        where: {
+          OR: [
+            { emporio_product_id: p.id },
+            { packaging_emporio_product_id: p.id },
+            { presentation: { emporio_product_id: p.id } },
+          ],
+        },
+        select: { id: true },
+      }),
+    // Só estoque inicial e contagem, no avulso, deixam o produto virar material.
+    () =>
+      tx.stockMovement.findFirst({
+        where: {
+          product_id: p.product_id,
+          establishment_id: { not: null },
+          OR: [{ movement_type: { notIn: ["implantacao", "ajuste"] } }, { package_state: { not: null } }],
+        },
+        select: { id: true },
+      }),
+  ];
+  for (const procurar of impedimentos) {
+    if (await procurar()) {
+      return recusa(
+        "Este produto já teve venda, compra ou nota e não pode virar Uso e consumo. Renomeie este produto, arquive e cadastre o material como produto novo.",
+      );
+    }
+  }
+  return null;
+}
+
 /** Q486: a marca, quando vem, é sim ou não (o caminho do WhatsApp não passa pelo Zod). */
 function recusaMarca(valor: unknown, campo: "is_supply" | "purchase_only") {
   if (valor === undefined || typeof valor === "boolean") return null;
@@ -1789,7 +1915,7 @@ export type PlanoDeApresentacao = {
  */
 export async function planejarApresentacao(
   ator: Ator,
-  p: { base_unit: string; content_qty: unknown; content_unit: string | null; archived_at: Date | null },
+  p: { base_unit: string; content_qty: unknown; content_unit: string | null; archived_at: Date | null; kind?: TipoDoProduto },
   nomeProduto: string | null,
   input: ApresentacaoInput,
 ): Promise<ActionResult<PlanoDeApresentacao>> {
@@ -1797,6 +1923,11 @@ export async function planejarApresentacao(
   if (!nome) return fail("VALIDATION_ERROR", "Informe o nome da apresentação.", 422, "name");
   const rmarca = recusaMarca(input.purchase_only, "purchase_only");
   if (rmarca) return rmarca;
+  const deUso = p.kind === "uso_consumo";
+  if (deUso) {
+    const recusa = recusaEmbalagemDeUso(input);
+    if (recusa) return recusa;
+  }
   const rb = resolverBaseQty(p, input, true);
   if ("field" in rb) return fail("VALIDATION_ERROR", rb.message, 422, rb.field);
   const cb = lerCodigoDeBarras(input);
@@ -1817,7 +1948,7 @@ export async function planejarApresentacao(
           base_qty: rb.base as number,
           is_sealed_package: input.is_sealed_package ?? false,
           barcode: codigo,
-          purchase_only: input.purchase_only ?? false,
+          purchase_only: deUso || (input.purchase_only ?? false),
           created_by_user_id: ator.id,
           updated_by_user_id: ator.id,
         }),
@@ -1858,6 +1989,10 @@ export async function editarApresentacaoAction(
   }
   const rmarca = recusaMarca(input.purchase_only, "purchase_only");
   if (rmarca) return rmarca;
+  if (atual.emporio_product.kind === "uso_consumo") {
+    const recusa = recusaEmbalagemDeUso(input);
+    if (recusa) return recusa;
+  }
   const rb = resolverBaseQty(atual.emporio_product, input, false);
   if ("field" in rb) return fail("VALIDATION_ERROR", rb.message, 422, rb.field);
   const cb = lerCodigoDeBarras(input);
@@ -1993,6 +2128,12 @@ export async function definirPrecoAction(
   if (!loja) return fail("NOT_FOUND", "Loja não encontrada.", 404);
   const ap = await db.productPresentation.findFirst({ where: { id: input.presentation_id } });
   if (!ap) return NAO_ACHADO("Apresentação");
+  const deUso = await recusaSeUsoEConsumo(
+    delegates(db),
+    [ap.emporio_product_id],
+    () => fail("PRODUTO_DE_USO_E_CONSUMO", "Material de uso e consumo não tem preço de venda.", 422, "price") as ActionFail,
+  );
+  if (deUso) return deUso;
 
   const valores = {
     price: input.price ?? null,

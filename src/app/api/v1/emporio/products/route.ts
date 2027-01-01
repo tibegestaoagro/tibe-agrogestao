@@ -8,6 +8,7 @@ import {
   listarProdutosEmporioAction,
 } from "@/lib/actions/emporio-catalogo";
 import { guardEmporio, incluirArquivados, respostaDaAction } from "@/lib/emporio/rota";
+import { TIPOS_DO_PRODUTO, type TipoDoProduto } from "@/lib/emporio/tipo-do-produto";
 
 /**
  * GET e POST /api/v1/emporio/products. O POST aceita `{ product_id, base_unit }`
@@ -15,7 +16,7 @@ import { guardEmporio, incluirArquivados, respostaDaAction } from "@/lib/emporio
  * conteúdo (`content_qty`, `content_unit`) e dados (`manufacturer`,
  * `internal_code`, `species`). Tamanhos e listas ficam por conta da action.
  * `store_ids` marca as lojas e `segment_ids` os segmentos do produto. O GET aceita `?q=`, `?species=`,
- * `?establishment_id=` e `?segment_id=` (id ou `none`).
+ * `?establishment_id=`, `?segment_id=` (id ou `none`) e `?kind=`.
  */
 
 const schema = z.object({
@@ -26,6 +27,7 @@ const schema = z.object({
   manufacturer: z.string().nullish(),
   internal_code: z.string().nullish(),
   species: z.array(z.string(), { error: "Escolha as espécies da lista." }).optional(),
+  kind: z.enum(TIPOS_DO_PRODUTO, { error: "Escolha o tipo: Venda, Matéria-prima ou Uso e consumo." }).optional(),
   is_supply: z.boolean({ error: "Informe sim ou não." }).optional(),
   base_unit: z.enum(EMPORIO_BASE_UNITS, {
     error: "Escolha a unidade-base: quilograma, litro, metro, unidade, saca ou fardo.",
@@ -48,6 +50,8 @@ async function GETHandler(request: Request) {
       species: url.searchParams.get("species") ?? undefined,
       establishment_id: url.searchParams.get("establishment_id") ?? undefined,
       segment_id: url.searchParams.get("segment_id") ?? undefined,
+      // A action confere o valor e recusa no campo.
+      kind: (url.searchParams.get("kind") ?? undefined) as TipoDoProduto | undefined,
     }),
   );
 }

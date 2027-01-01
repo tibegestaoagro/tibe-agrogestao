@@ -21,6 +21,7 @@ import {
 } from "@/lib/emporio/estoque-a-custo";
 import type { Ator } from "@/lib/actions/emporio-catalogo";
 import { NAO_E_MAQUINA } from "@/lib/emporio/maquina";
+import { NAO_E_USO_E_CONSUMO, SO_DE_VENDA, SO_USO_E_CONSUMO } from "@/lib/emporio/tipo-do-produto";
 import { reaisBr } from "@/lib/numero-br";
 import { montarLinhasDeEstoque } from "@/lib/actions/emporio-estoque";
 import { apurarLinhasDoPeriodo } from "@/lib/actions/emporio-itens";
@@ -80,7 +81,7 @@ export async function produtosSemVendas(
     where: {
       establishment_id: { in: lojaIds },
       price: { not: null },
-      presentation: { archived_at: null, purchase_only: false, emporio_product: { ...NAO_E_MAQUINA, archived_at: null, is_supply: false } },
+      presentation: { archived_at: null, purchase_only: false, emporio_product: { ...NAO_E_MAQUINA, archived_at: null, ...SO_DE_VENDA } },
     },
     select: {
       establishment_id: true,
@@ -233,7 +234,11 @@ export async function lerEstoqueDoPeriodoAction(
   const empresaDaLoja = new Map(lojasDeEstoque.map((l) => [l.id, l.company_id]));
 
   // Idem: `unit_cost` e `custo_estimado` da linha zerada vêm daqui.
-  const saldos = await montarLinhasDeEstoque(delegates(db), lojasDeEstoque, { todosOsPares: true });
+  // Q720: o uso e consumo só tem quantidade, e fica fora de todo total em dinheiro.
+  const deUso = new Set((await db.emporioProduct.findMany({ where: SO_USO_E_CONSUMO, select: { id: true } })).map((p) => p.id));
+  const saldos = (await montarLinhasDeEstoque(delegates(db), lojasDeEstoque, { todosOsPares: true })).filter(
+    (s) => !deUso.has(s.emporio_product_id),
+  );
   const saldoDe = new Map(saldos.map((s) => [`${s.establishment_id}|${s.emporio_product_id}`, s]));
 
   // Do período: a apuração 7b, loja a loja e produto a produto.
@@ -254,7 +259,7 @@ export async function lerEstoqueDoPeriodoAction(
   const cadastro =
     faltantes.length === 0
       ? []
-      : await db.emporioProduct.findMany({ where: { ...NAO_E_MAQUINA, id: { in: [...new Set(faltantes)] } }, select: { id: true, base_unit: true, product: { select: { name: true } } } });
+      : await db.emporioProduct.findMany({ where: { ...NAO_E_MAQUINA, ...NAO_E_USO_E_CONSUMO, id: { in: [...new Set(faltantes)] } }, select: { id: true, base_unit: true, product: { select: { name: true } } } });
   const doCadastro = new Map(cadastro.map((p) => [p.id, p]));
   const nomeDaLoja = new Map(lojas.map((l) => [l.id, l.name]));
 

@@ -4,6 +4,7 @@ import { readJson } from "@/lib/api-guard";
 import { withApi } from "@/lib/route";
 import { editarProdutoEmporioAction, lerProdutoEmporioAction } from "@/lib/actions/emporio-catalogo";
 import { guardEmporio, respostaDaAction } from "@/lib/emporio/rota";
+import { TIPOS_DO_PRODUTO } from "@/lib/emporio/tipo-do-produto";
 
 /** GET e PATCH /api/v1/emporio/products/:id (id do EmporioProduct). */
 
@@ -15,6 +16,7 @@ const editarSchema = z.object({
   manufacturer: z.string().nullish(),
   internal_code: z.string().nullish(),
   species: z.array(z.string(), { error: "Escolha as espécies da lista." }).optional(),
+  kind: z.enum(TIPOS_DO_PRODUTO, { error: "Escolha o tipo: Venda, Matéria-prima ou Uso e consumo." }).optional(),
   is_supply: z.boolean({ error: "Informe sim ou não." }).optional(),
   // Fixos depois de criado: passam pelo schema para a action recusar no campo, com a explicação.
   content_qty: z.number({ error: "O conteúdo deve ser um número." }).nullish(),
