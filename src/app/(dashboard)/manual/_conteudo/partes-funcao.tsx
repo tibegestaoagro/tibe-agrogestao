@@ -139,7 +139,7 @@ export function ParteGestor() {
           <>Resolve a transferência que chegou a menos (ela fica aguardando você).</>,
           <>Cancela venda e acompanha o <Link className="underline" href={`${B}/caixa`}>caixa</Link>.</>,
           <>Autoriza desconto acima do limite da loja: o vendedor clica em <strong>Pedir autorização do gestor</strong>, escolhe você, e você digita o seu PIN. Cadastre o PIN em Configurações &gt; Minha senha (de 4 a 6 números, com a senha de entrada). A autorização vale 15 minutos, naquela loja, até aquele percentual; cinco PINs errados travam as suas tentativas por 15 minutos.</>,
-          <>Cuida das contas e das <Link className="underline" href={`${B}/a-pagar#despesas-fixas`}>despesas</Link> (Dinheiro &gt; A pagar) e olha o <Link className="underline" href={`${B}/estatisticas#resultado`}>resultado</Link> da loja (Estatísticas, aba Resultado).</>,
+          <>Cuida das contas e das <Link className="underline" href={`${B}/a-pagar#despesas-fixas`}>despesas</Link> (Financeiro &gt; A pagar) e olha o <Link className="underline" href={`${B}/estatisticas#resultado`}>resultado</Link> da loja (Estatísticas, aba Resultado).</>,
           <>Abre <Link className="underline" href={`${B}/estatisticas#vendas`}>Estatísticas, aba Vendas</Link>, para ver quem vendeu o quê no período e os produtos parados. A loja é a do topo (com mais de uma loja, ela começa em <strong>Todas</strong>, as suas) e o período se escolhe em <strong>Hoje</strong>, <strong>7 dias</strong>, <strong>Este mês</strong>, <strong>Mês passado</strong> ou <strong>Escolher datas</strong>.</>,
           <>Acompanha os <Link className="underline" href={`${B}/orcamento`}>Orçamentos</Link> abertos e vencidos da loja.</>,
           <>Libera o fiado de um cliente bloqueado, para uma venda, na ficha dele (<strong>Liberar fiado hoje</strong>). O Caixa e o Vendedor não liberam. Acordo de fiado em parcelas não é do Gestor: é do Dono e do Financeiro.</>,
@@ -148,10 +148,15 @@ export function ParteGestor() {
 
       <Titulo>O dinheiro que o caixa entrega a você</Titulo>
       <p>
-        A sangria e o malote saem do caixa na hora, mas só entram em <strong>Com a gerência</strong> (ou na conta bancária,
-        quando a sangria foi para o banco) quando você confirma o que recebeu. Até lá, eles aparecem em <strong>Aguardando
-        o gerente</strong>, na tela Caixa, e o Meu Dia avisa. A coluna <strong>Destino</strong> diz para onde vai. Quem
-        tem o Financeiro também confirma.
+        A sangria e o malote entram na hora em <strong>Com a gerência</strong> (ou na conta bancária, quando a sangria foi
+        para o banco). Só na loja com <strong>Pedir confirmação de quem recebe o dinheiro</strong> marcado eles ficam em{" "}
+        <strong>Aguardando o gerente</strong>, na tela Caixa, até você confirmar o que recebeu, e o Meu Dia avisa. A coluna{" "}
+        <strong>Destino</strong> diz para onde vai. Quem tem o Financeiro também confirma. Você marca a caixa no cadastro da
+        loja, em <Link className="underline" href={`${B}/configuracoes#confirmacao-da-sangria`}>Configurações</Link>.
+      </p>
+      <p>
+        Sangria errada se desfaz no botão <strong>Desfazer</strong> da lista <strong>Sangrias deste turno</strong>. Você
+        desfaz as da sua loja, enquanto o turno estiver aberto.
       </p>
       <Passos
         itens={[
@@ -229,7 +234,7 @@ export function ParteVendedor() {
       <Titulo>Na venda: o cliente e o vendedor</Titulo>
       <Lista
         itens={[
-          <>Toda venda tem cliente. O balcão já começa com o <strong>Consumidor final</strong>, para quem não quer se identificar. Para outro cliente, clique em <strong>Trocar</strong> (ou aperte F4), no campo <strong>Cliente</strong>, e busque pelo nome, pelo CPF ou CNPJ ou pelo telefone.</>,
+          <>Toda venda tem cliente. O balcão já começa com o <strong>Consumidor final</strong>, para quem não quer se identificar. Para outro cliente, clique em <strong>Trocar</strong> (ou aperte F4), no campo <strong>Cliente</strong>, e busque pelo nome, pelo CPF ou CNPJ ou pelo telefone. Para corrigir o cadastro do cliente escolhido, clique em <strong>Editar</strong>, ao lado dele.</>,
           <>O Consumidor final não compra fiado nem paga em cheque: ao escolher essas formas de pagamento, a janela de clientes abre sozinha. Escolha o cliente de verdade ou, na janela, clique em <strong>Não achou? Cadastrar novo</strong>.</>,
           <>Se aparecer <strong>Cadastro incompleto</strong>, clique em <strong>Completar cadastro</strong>. A venda passa assim mesmo, mas o orçamento não.</>,
           <>O campo <strong>Vendedor</strong> é opcional. Se o seu usuário está ligado a um vendedor do cadastro, ele já vem com o seu nome. Se outro colega atendeu o cliente, escolha o nome dele, ou deixe <strong>Sem vendedor</strong>.</>,
@@ -274,7 +279,7 @@ export function ParteVendedor() {
       <Lista
         itens={[
           <>Toda venda cai num caixa aberto. Com o caixa fechado, a faixa do caixa, no alto do balcão, mostra o botão <strong>Abrir o caixa</strong> (ou pede para escolher o caixa). Conte o troco e abra ali mesmo. Se foi o Fechar a venda que parou no caixa fechado, a venda fecha sozinha assim que o caixa abre.</>,
-          <>Muito dinheiro no caixa? Em <strong>Caixa</strong>, na aba <strong>Gavetas</strong>, clique em <strong>Sangria</strong>. Leve as notas ao gerente: ele confirma o que recebeu.</>,
+          <>Muito dinheiro no caixa? Em <strong>Caixa</strong>, na aba <strong>Gavetas</strong>, clique em <strong>Sangria</strong>. Escolha para onde vai e leve as notas ao destino.</>,
           <>No fim do turno, clique em <strong>Encerrar</strong>: conte, separe o malote e deixe o troco. Imprima o relatório e leve junto com o malote.</>,
           <>Se a loja tem alguém com a função Caixa, a sangria e o encerramento são de quem abriu o caixa ou do Gestor.</>,
         ]}
@@ -286,7 +291,7 @@ export function ParteVendedor() {
           "Cancelar venda ou mudar o preço (o preço é o do cadastro, e só o Gestor ou o Dono o mudam).",
           "Dar desconto acima do limite sozinho. Clique em Pedir autorização do gestor: o gestor da loja digita o PIN dele e libera.",
           "Confirmar a sangria e o malote que chegam ao gerente.",
-          "Ver Hoje, A receber, A pagar, Aprovações, Estatísticas, Configurações e Histórico. Do grupo Dinheiro, você abre só o Caixa.",
+          "Ver Hoje, A receber, A pagar, Aprovações, Estatísticas, Configurações e Histórico. Do grupo Financeiro, você abre só o Caixa.",
           "Enviar transferência ou resolver uma que chegou a menos.",
           "Ver o estoque das outras lojas.",
         ]}
@@ -389,15 +394,16 @@ export function ParteCaixa() {
         itens={[
           <>Em <strong>Caixa</strong>, na aba <strong>Gavetas</strong>, na linha do seu caixa, clique em <strong>Sangria</strong>.</>,
           <>Digite o <strong>Valor retirado (R$)</strong>. A sangria não passa do que está no caixa.</>,
-          <>Em <strong>Para onde vai</strong>, escolha <strong>Gerência da loja</strong> ou uma conta bancária da empresa da loja (para depositar).</>,
+          <>Em <strong>Para onde vai</strong>, escolha <strong>Gerência da loja</strong>, uma conta bancária da empresa da loja (para depositar) ou <strong>Outra gaveta</strong> (para passar troco a outro caixa aberto).</>,
           <>Clique em <strong>Registrar sangria</strong> e leve as notas ao destino.</>,
         ]}
       />
       <p>
-        O dinheiro sai do caixa na hora e fica aguardando a confirmação: o gerente (ou o Financeiro) conta e confirma o que
-        recebeu, e, se foi para uma conta bancária, só então o saldo da conta sobe. Para conferir o caixa no meio do turno,
-        sem encerrar, clique em <strong>Conferir</strong>. Precisa de troco? Em <strong>Passar para outra gaveta</strong>, o
-        dinheiro vai na hora para outro caixa aberto da mesma empresa, sem confirmação.
+        O dinheiro sai do caixa e entra no destino na hora. Só na loja que pede confirmação ele fica aguardando o gerente
+        (ou o Financeiro) confirmar o que recebeu. Errou? Em <strong>Sangrias deste turno</strong>, clique em{" "}
+        <strong>Desfazer</strong>, com o turno ainda aberto. Para outra gaveta, o dinheiro vai sempre na hora, e para
+        devolver você passa de volta. Para conferir o caixa no meio do turno, sem encerrar, clique em{" "}
+        <strong>Conferir</strong>.
       </p>
 
       <Titulo>Encerrar o turno</Titulo>

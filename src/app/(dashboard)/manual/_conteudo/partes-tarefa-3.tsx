@@ -37,6 +37,31 @@ export function ParteDeConfiguracoes() {
         <Figura id="configuracoes-loja" />
       </Tarefa>
 
+      <Subtitulo id="confirmacao-da-sangria">Confirmação da sangria e do malote</Subtitulo>
+      <Tarefa
+        paraQueServe="Escolher, loja por loja, se a sangria e o malote entram na hora ou esperam alguém confirmar o valor recebido. Quem faz é o Gestor da loja, o Gerente geral ou o Dono."
+        passos={[
+          <>Em <strong>Cabeçalho das lojas</strong> (ou em <strong>Lojas</strong>), ache a loja e clique em <strong>Editar</strong>.</>,
+          <>No fim do painel, em <strong>Sangria e malote</strong>, marque <strong>Pedir confirmação de quem recebe o dinheiro</strong> se a loja quer conferir. Desmarcado, que é o padrão, o dinheiro entra na hora.</>,
+          <>Clique em <strong>Salvar</strong>. O que já estava aguardando continua aguardando até ser confirmado.</>,
+        ]}
+      />
+
+      <Subtitulo id="loja-principal">Loja principal</Subtitulo>
+      <Tarefa
+        paraQueServe="Dizer em qual loja o Caixa abre para quem enxerga mais de uma. Quem faz é o Dono ou o Gerente geral."
+        passos={[
+          <>No alto de <strong>Cabeçalho das lojas</strong>, em <strong>Loja principal</strong>, clique em <strong>Mudar loja principal</strong>.</>,
+          <>Escolha a loja, ou <strong>Nenhuma</strong>, e clique em <strong>Salvar</strong>.</>,
+        ]}
+        problemas={[
+          {
+            quando: "“A loja principal está arquivada e deixou de valer: escolha outra.”",
+            fazer: "Escolha outra loja, ou deixe Nenhuma: o Caixa abre em Todas as lojas.",
+          },
+        ]}
+      />
+
       <Subtitulo id="empresas">Empresas</Subtitulo>
       <Tarefa
         paraQueServe="Cadastrar o CNPJ (a empresa) a que cada loja e cada conta bancária pertencem, quando o negócio tem mais de uma."
@@ -316,6 +341,7 @@ export function ParteDeOrcamento() {
         passos={[
           <>Abra <strong>Vender</strong> e toque em <strong>Orçamento</strong>, no alto da tela.</>,
           <>Busque os produtos e ajuste a quantidade, como numa venda. O preço de cada item aparece num campo, com o preço da tabela da loja, e só pode subir (acréscimo); para vender por menos, use o desconto. Produto sem preço na loja não entra. Se o orçamento tem acréscimo e é faturado dentro da validade, a venda sai pelo preço orçado. O desconto é o mesmo da venda (num mesmo item vale um ou outro, acréscimo ou desconto): <strong>Desconto (%)</strong> em cada linha e <strong>Desconto no total (R$)</strong> para o orçamento inteiro, até o limite da loja. Acima dele, <strong>Pedir autorização do gestor</strong>: o gestor digita o PIN, e a autorização vale 15 minutos, naquela loja, até aquele percentual. Um item cadastrado com preço R$ 0,00 sai como <strong>Brinde</strong>.</>,
+          <>Para corrigir o cadastro do cliente escolhido, clique em <strong>Editar</strong>, ao lado dele. No orçamento posto na venda o cliente não se troca, mas o <strong>Editar</strong> aparece do mesmo jeito.</>,
           <>O campo <strong>Cliente</strong> já começa em <strong>Consumidor final</strong>, que vale para o orçamento. Para outro cliente, clique em <strong>Trocar</strong> e busque pelo nome, pelo CPF ou CNPJ, ou por um pedaço do telefone. Para o orçamento bastam o nome e o telefone do cliente, de pessoa física ou jurídica: o CPF, o CNPJ e o endereço só são cobrados ao fechar a venda. Para um cliente novo, clique em <strong>Não achou? Cadastrar novo</strong>, na janela.</>,
           <>Se o orçamento é de um franqueado, escolha o <strong>Franqueado (opcional)</strong> e digite o <strong>Crédito do franqueado (R$)</strong>. O papel do orçamento já sai com o crédito repartido nos itens, e a venda, ao faturar, nasce com os dois. Orçamento de franqueado não leva vendedor.</>,
           <>Se vai ter entrega cobrada, digite o <strong>Frete cobrado do cliente (opcional)</strong>. O papel do orçamento mostra o frete numa linha própria e o total com ele, e a venda, ao faturar, já nasce com o frete. O frete não entra no faturamento da loja.</>,
@@ -576,7 +602,7 @@ export function ParteDeClientes() {
         "Na pessoa jurídica, também o CNPJ e o endereço principal completo: CEP, rua, número, bairro, município e UF.",
         <>Clique em <strong>Cadastrar cliente</strong>. O cliente já aparece no campo <strong>Cliente</strong> do balcão.</>,
         <>Clique no nome do cliente para abrir a ficha: o total comprado, a última compra, as vendas (com os itens) e os orçamentos das lojas que você vê.</>,
-        <>Para corrigir o cadastro, clique em <strong>Editar</strong> na ficha.</>,
+        <>Para corrigir o cadastro, clique em <strong>Editar</strong> na ficha, ou no botão <strong>Editar</strong> ao lado do cliente escolhido no <strong>Vender</strong> e no orçamento.</>,
       ]}
       problemas={[
         {

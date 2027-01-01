@@ -21,6 +21,7 @@ export function ParteDeVender() {
         <>Para dar um brinde, adicione o item cadastrado com preço R$ 0,00 (por exemplo, BONUS). Ele aparece como <strong>Brinde</strong>, sem preço, e acompanha a venda dos outros itens.</>,
         <>O campo <strong>Cliente</strong> já começa em <strong>Consumidor final</strong>, para quem não quer se identificar. Para vender a um cliente de verdade, clique em <strong>Trocar</strong> e busque pelo nome, pelo CPF ou CNPJ, ou por um pedaço do telefone. Para cadastrar na hora, clique em <strong>Não achou? Cadastrar novo</strong>, na janela: na pessoa física, nome e telefone; na jurídica, também o CNPJ e o endereço principal.</>,
         <>Se aparecer <strong>Cadastro incompleto</strong>: se quiser, clique em <strong>Completar cadastro</strong>; a venda passa assim mesmo.</>,
+        <>Para corrigir o cadastro do cliente escolhido, clique em <strong>Editar</strong>, ao lado de <strong>Trocar</strong>: abre <strong>Editar cliente</strong>, e <strong>Salvar cliente</strong> volta para a venda como ela estava. O Consumidor final e o cliente arquivado não têm o botão.</>,
         <>Em <strong>Pagamento</strong>, toque em <strong>+ Dinheiro</strong>, <strong>+ PIX</strong>, no botão de uma forma de pagamento da loja (por exemplo <strong>+ Cielo</strong> ou <strong>+ Link Mercado Pago</strong>), <strong>+ Cheque</strong>, <strong>+ Boleto</strong> ou <strong>+ Fiado</strong> e digite o valor. Dá para dividir em mais de uma forma. A soma precisa fechar o total, e só o dinheiro dá troco. No cheque, basta o valor e o <strong>Em nome de</strong>, que já vem com o nome do cliente: mude se o cheque for de outra pessoa (cheque de terceiros). Se você está com o cheque na mão, clique em <strong>Tenho os dados do cheque</strong> e preencha o número, o banco, a agência, a conta, o <strong>CPF ou CNPJ do emitente</strong> e o bom para (a observação é opcional); se não, o Financeiro ou o Gestor da loja completam depois. O emitente é quem assinou o cheque: o sistema nunca copia o CPF do cadastro do cliente. Vários cheques na mesma venda são vários <strong>+ Cheque</strong>. No boleto, informe o <strong>Vencimento</strong> (hoje ou depois) e, se quiser, o número; o boleto é gerado no banco, o Tibé só o registra, e cada parcela é uma linha.</>,
         <>No cartão e no link de pagamento, o botão é o nome da forma que o Dono ou o Financeiro cadastrou em <Link className="underline" href={`${B}/configuracoes#formas-de-pagamento`}>Configurações</Link>, e a loja só vê as formas ligadas que valem para ela, em ordem alfabética. Não há mais bandeira nem adquirente para escolher. Na forma parcelada, o seletor de <strong>Número de parcelas</strong> mostra só <strong>1x</strong> e os números que têm taxa. A gerência (Dono, Gerente geral, Gestor da loja e Financeiro) vê a taxa e o valor líquido antes de fechar, e a venda guarda a taxa que valia na hora. A taxa fixa em reais, quando existe, aparece separada da porcentagem. Se a maquininha da forma conta o prazo em dias úteis, a data da parcela já vem ajustada para um dia útil (fim de semana e feriado nacional passam para o dia seguinte). Se ela antecipa sozinha as vendas no crédito, a gerência vê também a linha <strong>Antecipado: cai em</strong> a data e o <strong>líquido estimado</strong> depois do custo da antecipação. Se a loja ainda não tem forma ligada, nenhum botão de cartão aparece e a tela diz <strong>Cadastre as formas de pagamento em Configurações</strong>. Ao editar uma venda antiga no cartão, a linha vem sem forma: escolha a forma no campo <strong>Forma de pagamento</strong> da linha.</>,
         <>No <strong>+ PIX</strong>, o campo <strong>Conta do PIX</strong> já vem com a conta da loja. Para faturar em outra, abra a lista: só aparecem as contas liberadas para a loja. Embaixo, o <strong>favorecido</strong> e o <strong>CNPJ</strong> da conta escolhida aparecem para você conferir com o cliente. Se a loja não tem conta padrão e há várias contas, escolha uma.</>,
@@ -337,7 +338,7 @@ export function ParteDeFiado() {
       <Tarefa
         paraQueServe="Lembrar quem está atrasado, do mais atrasado ao menos, sem caçar o cliente em lista nenhuma."
         passos={[
-          <>Abra <strong>Meu Empório</strong>, depois <strong>Dinheiro</strong>, <strong>A receber</strong> e a aba <strong>Vencidos</strong>. Cada cliente com fiado vencido aparece com o valor, há quantos dias e em quais lojas.</>,
+          <>Abra <strong>Meu Empório</strong>, depois <strong>Financeiro</strong>, <strong>A receber</strong> e a aba <strong>Vencidos</strong>. Cada cliente com fiado vencido aparece com o valor, há quantos dias e em quais lojas.</>,
           <>Para filtrar, use <strong>Filtrar por tempo de atraso</strong> e, se tiver mais de uma loja, o botão <strong>Loja</strong> do alto da tela.</>,
           <>Clique em <strong>Cobrar no WhatsApp</strong>, confira a mensagem (ela já vem com o nome e o valor, e dá para editar) e clique em <strong>Abrir o WhatsApp</strong>.</>,
           <>O WhatsApp do aparelho abre com o texto da conta, e a cobrança fica registrada: a linha passa a mostrar <strong>Cobrado em</strong> com a data, e a ficha do cliente também.</>,
@@ -350,7 +351,7 @@ export function ParteDeFiado() {
         ]}
       >
         <p>
-          A figura da tela Vencidos está em <Link className="underline" href={`${B}/dinheiro#a-receber`}>Dinheiro</Link>.
+          A figura da tela Vencidos está em <Link className="underline" href={`${B}/dinheiro#a-receber`}>Financeiro</Link>.
         </p>
       </Tarefa>
 
@@ -408,22 +409,33 @@ export function ParteDeCaixa() {
       <Figura id="caixa-gaveta" />
       <p>
         A tela do Caixa tem cinco abas, numa barra no alto da tela: <strong>Gavetas</strong> (os caixas
-        de cada loja e o dinheiro que aguarda o gerente), <strong>Contas</strong> (o saldo de cada lugar, as
+        de cada loja e, quando houver, o dinheiro que aguarda o gerente), <strong>Contas</strong> (o saldo de cada lugar, as
         disponibilidades, as contas bancárias e os limites), <strong>A receber</strong> (cartão, cheques e boletos),{" "}
         <strong>Transferências</strong> (passar dinheiro de um lugar para outro) e <strong>Movimentos</strong> (tudo que
         entrou e saiu). Quem cuida do dinheiro abre em Contas. Quem trabalha na loja abre em Gavetas. Cada pessoa vê só as
         abas que o seu papel permite. Quando há dinheiro aguardando confirmação, a aba Gavetas mostra o número.
       </p>
 
+      <Subtitulo id="a-loja-do-caixa">A loja do Caixa</Subtitulo>
+      <Tarefa
+        paraQueServe="Ver o Caixa de uma loja de cada vez."
+        passos={[
+          <>O Caixa abre numa loja: quem enxerga uma loja só abre nela; quem enxerga várias abre na <strong>Loja principal</strong>, marcada em <Link className="underline" href={`${B}/configuracoes#loja-principal`}>Configurações</Link>. Sem loja principal, abre em <strong>Todas as lojas</strong>.</>,
+          <>Para mudar, use o seletor <strong>Filtrar por loja</strong>, no alto da tela, ou escolha <strong>Todas as lojas</strong>. O botão <strong>Loja</strong> do topo do Empório não vale no Caixa.</>,
+          <>A loja escolhida vale para a tela inteira: saldos, caixas, contas, cartão, cheques, boletos, transferências, entregas e movimentos. Das contas aparecem só as que valem para ela (o campo <strong>Lojas desta conta</strong>, no cadastro da conta). O formulário <strong>Transferir dinheiro</strong> continua com todas, para levar de uma loja a outra.</>,
+          <>Se houver dinheiro aguardando confirmação em outra loja, a aba <strong>Gavetas</strong> mostra a quantidade e o link <strong>Ver todas as lojas</strong>.</>,
+        ]}
+      />
+
       <Subtitulo>Saldo de cada lugar</Subtitulo>
       <Tarefa
         paraQueServe="Ver quanto dinheiro tem cada gaveta, a gerência de cada loja e cada conta bancária, e abrir o extrato. É de quem cuida do dinheiro: o Financeiro, o Gerente geral e o Dono."
         passos={[
-          <>Abra <strong>Dinheiro</strong> e <strong>Caixa</strong>, na aba <strong>Contas</strong>. A seção <strong>Saldo de cada lugar</strong> é a primeira dela. Quem não cuida do dinheiro não vê a aba.</>,
-          <>Se tiver mais de uma loja, escolha a loja no campo <strong>Filtrar por loja</strong>, dentro da própria seção. O botão <strong>Loja</strong> do alto da tela não vale no Caixa.</>,
+          <>Abra <strong>Financeiro</strong> e <strong>Caixa</strong>, na aba <strong>Contas</strong>. A seção <strong>Saldo de cada lugar</strong> é a primeira dela. Quem não cuida do dinheiro não vê a aba.</>,
+          <>A seção mostra a loja escolhida em <strong>Filtrar por loja</strong>, no alto da tela (veja <strong>A loja do Caixa</strong>, acima).</>,
           <>Ao lado de <strong>Saldo</strong>, a coluna <strong>Com agendados</strong> soma ao saldo de hoje o que já está lançado com data futura (um pagamento agendado, por exemplo) e as parcelas do cartão que ainda vão cair. É o saldo futuro da conta. Quando difere do saldo, o número vem em negrito. Gaveta e gerência mostram um traço: a coluna é só das contas bancárias.</>,
           <>Na linha do lugar, clique em <strong>Ver extrato</strong>. O extrato abre em página própria, com <strong>Voltar ao Caixa</strong>, e cada linha mostra a descrição e o fornecedor ou o cliente. Ele mostra as entradas e saídas do período, com o saldo de abertura e o de fechamento. Na conta bancária, a linha com <strong>Com agendados</strong> aparece sempre, e o <strong>Saldo hoje</strong> junto dela só quando o período chega até hoje. A coluna <strong>Saldo</strong> mostra o saldo depois de cada linha. As baixas com data futura e as parcelas do <strong>Cartão</strong> de cada dia aparecem no fim do extrato, depois de <strong>Daqui para frente</strong>, com o saldo projetado linha a linha.</>,
-          <>Na linha de uma conta bancária, o extrato traz <strong>Conferir com o banco</strong>. Veja em <Link className="underline" href={`${B}/dinheiro#conferir-com-o-banco`}>Dinheiro</Link>.</>,
+          <>Na linha de uma conta bancária, o extrato traz <strong>Conferir com o banco</strong>. Veja em <Link className="underline" href={`${B}/dinheiro#conferir-com-o-banco`}>Financeiro</Link>.</>,
         ]}
       />
 
@@ -478,13 +490,13 @@ export function ParteDeCaixa() {
 
       <Subtitulo>Sangria</Subtitulo>
       <Tarefa
-        paraQueServe="Tirar o excesso de dinheiro do caixa no meio do turno e levar ao gerente."
+        paraQueServe="Tirar dinheiro do caixa no meio do turno e levar à gerência, ao banco ou a outra gaveta."
         passos={[
           <>Na linha do caixa aberto, clique em <strong>Sangria</strong>.</>,
           <>Digite o <strong>Valor retirado (R$)</strong>. Se quiser, escreva uma <strong>Observação</strong>, como as notas que saíram.</>,
-          <>Em <strong>Para onde vai</strong>, escolha <strong>Gerência da loja</strong> (as notas vão ao gerente) ou uma conta bancária da empresa da loja (as notas vão ao banco para depósito).</>,
+          <>Em <strong>Para onde vai</strong>, escolha <strong>Gerência da loja</strong> (as notas vão ao gerente), uma conta bancária da empresa da loja (as notas vão ao banco para depósito) ou <strong>Outra gaveta</strong> (veja abaixo).</>,
           <>Clique em <strong>Registrar sangria</strong> e leve as notas ao destino.</>,
-          "O dinheiro sai do caixa na hora e fica aguardando a confirmação. Para a gerência, quem confirma é o Gestor da loja, o Gerente geral, o Dono ou o Financeiro. Para a conta bancária, o saldo da conta só sobe quando essa pessoa confirma quanto caiu.",
+          "O dinheiro sai do caixa e entra no destino na hora, e a sangria aparece em Sangrias deste turno como Entrou na hora. Na loja com Pedir confirmação de quem recebe o dinheiro marcado, ela fica Aguardando até o Gestor da loja, o Gerente geral, o Dono ou o Financeiro confirmar quanto recebeu.",
         ]}
         problemas={[
           {
@@ -508,18 +520,42 @@ export function ParteDeCaixa() {
         <Figura id="caixa-sangria" />
       </Tarefa>
 
+      <Subtitulo id="desfazer-sangria">Desfazer uma sangria</Subtitulo>
+      <Tarefa
+        paraQueServe="Devolver à gaveta uma sangria feita errada. Quem faz é quem registrou a sangria, ou o Gestor da loja."
+        passos={[
+          <>Em <strong>Caixa</strong>, na aba <strong>Gavetas</strong>, no caixa aberto, ache a sangria em <strong>Sangrias deste turno</strong>.</>,
+          <>Clique em <strong>Desfazer</strong> e confirme no botão <strong>Desfazer</strong>.</>,
+          <>O dinheiro volta para a gaveta, a sangria fica marcada como <strong>Desfeita</strong> e nada é apagado: o relatório do turno mostra a desfeita em separado.</>,
+        ]}
+        problemas={[
+          {
+            quando: "Não aparece o botão Desfazer",
+            fazer: "Só desfaz quem fez a sangria ou o Gestor da loja, com o turno ainda aberto. Sangria já desfeita, ou confirmada com valor diferente, não tem o botão. O malote e a passagem para outra gaveta também não se desfazem.",
+          },
+          {
+            quando: "“O dinheiro desta sangria já saiu do destino: não dá para desfazer.”",
+            fazer: "A gerência ou a conta já gastou o dinheiro. Não há o que desfazer.",
+          },
+          {
+            quando: "“A entrada desta sangria na conta já foi conciliada com o extrato: desfaça a conciliação antes.”",
+            fazer: "Quem cuida do dinheiro desfaz a conciliação da linha, e depois a sangria pode ser desfeita.",
+          },
+        ]}
+      />
+
       <Subtitulo>Passar dinheiro para outra gaveta</Subtitulo>
       <Tarefa
         paraQueServe="Passar troco de um caixa para outro, enquanto os dois estão com o turno aberto, na mesma empresa."
         passos={[
-          <>Na linha do caixa que vai dar o troco, clique em <strong>Passar para outra gaveta</strong>.</>,
-          <>Em <strong>Para qual gaveta</strong>, escolha o caixa que vai receber (aparece como “Caixa N da” e o nome da loja).</>,
-          <>Digite o <strong>Valor (R$)</strong> e, se quiser, uma <strong>Observação</strong>.</>,
-          <>Clique em <strong>Passar o dinheiro</strong>. O dinheiro sai de uma gaveta e entra na outra na hora, sem confirmação e sem virar receita nem despesa. Os dois relatórios do turno mostram o que foi enviado e o que foi recebido.</>,
+          <>Na linha do caixa que vai dar o troco, clique em <strong>Sangria</strong>.</>,
+          <>Digite o <strong>Valor retirado (R$)</strong>.</>,
+          <>Em <strong>Para onde vai</strong>, escolha o caixa que vai receber (aparece como <strong>Outra gaveta: Caixa N</strong> e o nome da loja) e, se quiser, escreva uma <strong>Observação</strong>.</>,
+          <>Clique em <strong>Registrar sangria</strong>. O dinheiro sai de uma gaveta e entra na outra na hora, sem confirmação e sem virar receita nem despesa. Os dois relatórios do turno mostram o que foi enviado e o que foi recebido.</>,
         ]}
         problemas={[
           {
-            quando: "“Nenhuma outra gaveta com o turno aberto nesta empresa.”",
+            quando: "A opção diz “Outra gaveta: nenhuma com o turno aberto”",
             fazer: "A outra gaveta precisa estar aberta, e de uma loja da mesma empresa. Abra o caixa dela primeiro.",
           },
           {
@@ -536,7 +572,7 @@ export function ParteDeCaixa() {
           <>Na linha do caixa aberto, clique em <strong>Encerrar</strong>.</>,
           <>Conte todo o dinheiro e digite em <strong>Valor contado (R$)</strong>.</>,
           <>Se o contado não bate com o esperado, escreva o motivo em <strong>Motivo da diferença</strong>.</>,
-          <>Digite em <strong>Malote (R$)</strong> o que vai para o gerente. Em branco, nada vai. A tela mostra o <strong>Troco que fica no caixa</strong> para o próximo turno.</>,
+          <>Digite em <strong>Malote (R$)</strong> o que vai para o gerente. Em branco, nada vai. A tela mostra o <strong>Troco que fica no caixa</strong> para o próximo turno. O malote entra com a gerência na hora; só na loja que pede confirmação ele fica aguardando.</>,
           <>Clique em <strong>Encerrar o turno</strong>.</>,
           <>Imprima o fechamento em <strong>Relatório A4</strong> ou <strong>Relatório na bobina</strong> e leve junto com o malote. O papel mostra tudo o que mexeu na gaveta. <strong>Compras</strong> é o que foi pago ao fornecedor com esse dinheiro. <strong>Estornos</strong> e <strong>Outros</strong> dizem se o dinheiro entrou ou saiu. Depois clique em <strong>Concluir</strong>.</>,
         ]}
@@ -567,7 +603,7 @@ export function ParteDeCaixa() {
 
       <Subtitulo>Confirmar o dinheiro que chegou ao gerente</Subtitulo>
       <Tarefa
-        paraQueServe="Contar a sangria e o malote que o caixa entregou e pôr o dinheiro em Com a gerência, ou na conta bancária quando a sangria foi para o banco. É do Gestor da loja, do Gerente geral, do Dono e do Financeiro."
+        paraQueServe="Só na loja com Pedir confirmação de quem recebe o dinheiro marcado (ou quando ficou alguma entrega esperando): contar a sangria e o malote que o caixa entregou e pôr o dinheiro em Com a gerência, ou na conta bancária. É do Gestor da loja, do Gerente geral, do Dono e do Financeiro."
         passos={[
           <>Abra <strong>Caixa</strong>, na aba <strong>Gavetas</strong>, e ache <strong>Aguardando o gerente</strong> (quem só tem o Financeiro vê <strong>Aguardando confirmação</strong>). A coluna <strong>Destino</strong> diz se vai para a Gerência ou para qual conta. O Meu Dia também avisa.</>,
           <>Na linha da entrega, clique em <strong>Confirmar</strong>.</>,
@@ -604,7 +640,7 @@ export function ParteDeCaixa() {
           },
           {
             quando: "O caixa não aparece como origem da transferência",
-            fazer: "É assim mesmo: o dinheiro do caixa vai ao gerente pela sangria ou pelo malote, e só a gerência vai ao banco.",
+            fazer: "É assim mesmo: o dinheiro do caixa não se transfere: ele sai pela sangria (para a gerência, o banco ou outra gaveta) ou pelo malote.",
           },
         ]}
       />
@@ -665,17 +701,18 @@ export function ParteDeCaixa() {
             na mesma tela: marque os títulos a receber e a pagar da empresa, deixe os dois lados somarem o mesmo valor e
             confirme. Cada baixa se repete no título da outra empresa, o encontro ganha um número e, na tabela de títulos, a
             baixa diz <strong>Encontro de contas nº ...</strong>. O passo a passo está em{" "}
-            <Link className="underline" href={`${B}/dinheiro#encontro-de-contas`}>Dinheiro, Encontro de contas</Link>.
+            <Link className="underline" href={`${B}/dinheiro#encontro-de-contas`}>Financeiro, Encontro de contas</Link>.
           </p>
         </Chamada>
       </Tarefa>
 
       <Subtitulo>Contas bancárias e PIX</Subtitulo>
       <Tarefa
-        paraQueServe="Cadastrar as contas do banco e dizer em quais lojas cada uma recebe PIX. O cadastro é do Dono e do Financeiro."
+        paraQueServe="Cadastrar as contas do banco, dizer em quais lojas cada uma aparece no Caixa e em quais recebe PIX. O cadastro é do Dono e do Financeiro."
         passos={[
           <>Em <strong>Caixa</strong>, na aba <strong>Contas</strong>, clique em <strong>Nova conta</strong>.</>,
           <>Dê um <strong>identificador</strong> (o nome que você reconhece, como o nome do banco e da agência). Se quiser, preencha o <strong>banco</strong>, o <strong>CNPJ</strong> e o <strong>favorecido</strong> (quem aparece como dono da conta).</>,
+          <>Em <strong>Lojas desta conta</strong>, deixe <strong>Todas as lojas</strong> ou escolha <strong>Só estas</strong> e marque as lojas da empresa da conta. Isso só muda onde a conta aparece no Caixa: não muda para onde vai o dinheiro das vendas.</>,
           <>Em <strong>Disponível para PIX em</strong>, escolha <strong>Todas as lojas</strong>, <strong>Lojas escolhidas</strong> ou <strong>Não recebe PIX</strong>.</>,
           <>Com <strong>Lojas escolhidas</strong>, marque as lojas onde a conta vale.</>,
           <>Clique em <strong>Cadastrar conta</strong>. A tabela mostra o CNPJ, o favorecido e onde a conta vale.</>,
@@ -729,10 +766,10 @@ export function ParteDeCaixa() {
         passos={[
           <>Abra <strong>Caixa</strong>, na aba <strong>A receber</strong>: o cartão, os cheques e os boletos ficam todos nela.</>,
           <>Em <strong>A receber do cartão</strong>, veja cada parcela com a adquirente, a data e o valor líquido, já sem a taxa. Quando a data chega, ela entra no saldo da conta sozinha. A data e o valor que aparecem são os que de fato vão cair: numa parcela antecipada, a data da antecipação e o líquido depois do custo, com o selo <strong>Antecipada</strong>. Aqui o cartão é só para leitura.</>,
-          <>Para <strong>Antecipar</strong> parcelas, ver as <strong>Antecipações</strong> feitas e usar o <strong>Conferir o dia</strong>, vá a <Link className="underline" href={`${B}/dinheiro#a-receber`}>Dinheiro › A receber</Link>, aba <strong>Cartões</strong>. Isso é de quem gere a loja da parcela ou cuida do dinheiro.</>,
+          <>Para <strong>Antecipar</strong> parcelas, ver as <strong>Antecipações</strong> feitas e usar o <strong>Conferir o dia</strong>, vá a <Link className="underline" href={`${B}/dinheiro#a-receber`}>Financeiro › A receber</Link>, aba <strong>Cartões</strong>. Isso é de quem gere a loja da parcela ou cuida do dinheiro.</>,
           <>Em <strong>Cheques</strong>, cada cheque passa por: recebido, depositado, compensado ou devolvido. Ele pode também ser <strong>reapresentado</strong> (o banco devolveu e vai apresentar de novo) ou <strong>repassado</strong> a um fornecedor. As abas <strong>Toda a carteira</strong>, <strong>Na carteira</strong>, <strong>Reapresentados</strong>, <strong>Depositados</strong> e <strong>Repassados</strong> filtram a lista.</>,
           <>Todo cheque precisa de nove dados: banco, agência, conta, número, nome e <strong>CPF ou CNPJ do emitente</strong>, valor, bom para e o cliente que o entregou. A observação é opcional. O CPF ou CNPJ aceita pontos e traço, e o sistema confere os dígitos. O cheque registrado na venda ou no recebimento do fiado sem algum desses dados aparece com o selo <strong>A completar</strong>. Clique em <strong>Completar</strong> e preencha o que tiver; dá para completar aos poucos. Depois de completo, o botão vira <strong>Corrigir</strong>, enquanto o cheque não for depositado. Completam o Gestor da loja do cheque, o Financeiro, o Gerente geral e o Dono.</>,
-          <>Na carteira, primeiro os cheques sem bom para, depois os que têm a data mas falta número ou banco, cada grupo na ordem em que foi lançado. O cheque <strong>A completar</strong> não se deposita. Sem o bom para, ele fica fora do vencido, do a vencer e da Projeção, mas conta no que o cliente deve. Em <strong>Dinheiro</strong> › <strong>Hoje</strong>, o cartão <strong>Cheques a completar</strong> mostra quantos faltam.</>,
+          <>Na carteira, primeiro os cheques sem bom para, depois os que têm a data mas falta número ou banco, cada grupo na ordem em que foi lançado. O cheque <strong>A completar</strong> não se deposita. Sem o bom para, ele fica fora do vencido, do a vencer e da Projeção, mas conta no que o cliente deve. Em <strong>Financeiro</strong> › <strong>Hoje</strong>, o cartão <strong>Cheques a completar</strong> mostra quantos faltam.</>,
           <>Quando você deposita um cheque, escolha a conta. Quando o banco compensa, clique em <strong>Compensou</strong>. O Financeiro, o Gerente geral e o Dono podem pôr em <strong>Data em que caiu</strong> o dia em que o dinheiro caiu no banco, para o extrato bater. Data depois de hoje aparece no fim do extrato da conta, depois de <strong>Daqui para frente</strong>, com o saldo projetado linha a linha, e só entra no saldo quando o dia chega.</>,
           <>Se o banco devolver o cheque mas ele vai ser apresentado de novo, use <strong>Devolução temporária</strong> no cheque depositado: informe a <strong>Nova previsão de depósito</strong> e o <strong>Motivo da devolução</strong>. O cheque volta para a carteira como <strong>Reapresentado</strong> (com “Voltou do banco N vezes”), pode ser depositado outra vez, e a dívida do cliente continua quitada. Se não vai haver nova apresentação, use <strong>Voltou de vez</strong>: a dívida reabre no fiado do cliente, uma vez só, mesmo que o cheque já tenha voltado antes. Depois de <strong>Voltou de vez</strong> o cheque não volta à carteira.</>,
           <>Cheque entregue a um fornecedor (veja <Link className="underline" href={`${B}/a-pagar#contas`}>Contas: pagar a conta de uma compra</Link>) fica em <strong>Repassados</strong>, com o nome do fornecedor. Se o fornecedor devolver o cheque, clique em <strong>Repassado voltou</strong> e diga o motivo: a conta do fornecedor volta a ficar em aberto e a dívida volta para o fiado do cliente, tudo de uma vez e sem mexer em dinheiro.</>,

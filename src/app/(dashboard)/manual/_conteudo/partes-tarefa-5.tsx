@@ -38,7 +38,7 @@ export function ParteDeCentrosDeCusto() {
   return (
     <div className="space-y-2">
       <p>
-        Abra <strong>Dinheiro</strong> e <strong>Centros de custo</strong>. É o lugar onde se decide <strong>em que gaveta do
+        Abra <strong>Financeiro</strong> e <strong>Centros de custo</strong>. É o lugar onde se decide <strong>em que gaveta do
         resultado cada despesa cai</strong>: aluguel, energia, frete, tarifa do banco. A tela é uma árvore com duas raízes,{" "}
         <strong>Despesas</strong> e <strong>Receitas</strong>. Dentro delas ficam os <strong>subcentros</strong>, e é neles que
         os lançamentos entram. Quem cuida do dinheiro (o Dono, o Gerente geral e o Financeiro) muda a árvore. O Gestor abre a
@@ -58,7 +58,7 @@ export function ParteDeCentrosDeCusto() {
       <Tarefa
         paraQueServe="Ver todos os centros de custo de uma vez, achar um e saber quais já vêm prontos do sistema."
         passos={[
-          <>Abra <strong>Dinheiro</strong> e <strong>Centros de custo</strong>. Clique em <strong>Expandir tudo</strong> para abrir os níveis, ou na setinha de um centro para abrir só ele. <strong>Recolher tudo</strong> fecha de novo.</>,
+          <>Abra <strong>Financeiro</strong> e <strong>Centros de custo</strong>. Clique em <strong>Expandir tudo</strong> para abrir os níveis, ou na setinha de um centro para abrir só ele. <strong>Recolher tudo</strong> fecha de novo.</>,
           <>Use a busca para achar pelo nome ou pelo número do código. O filtro de situação mostra os <strong>ativos</strong>, os <strong>inativos</strong> ou todos.</>,
           <>Os centros com a marca <strong>Do sistema</strong> já vêm prontos, e o Empório lança neles por conta própria. Embaixo de cada um a tela diz <strong>O sistema lança aqui</strong> e o que ele lança. A lista de fábrica está logo abaixo. Eles não se inativam e não ganham subcentros, mas podem ser postos dentro de um grupo seu, com <strong>Mover</strong> (o frete, por exemplo, pode morar dentro de um grupo Logística). As duas raízes não se movem.
             <ListaDosNosDeSistema />
@@ -223,7 +223,7 @@ export function ParteDeCentrosDeCusto() {
       <Tarefa
         paraQueServe="Tirar uma despesa de A classificar, ou de um subcentro errado, e pô-la no lugar certo."
         passos={[
-          <>Abra <strong>Dinheiro</strong> e <strong>A pagar</strong>. A lista tem a coluna <strong>Subcentro</strong>, e o filtro <strong>Filtrar por subcentro</strong> mostra só as contas de um deles (use A classificar para achar o que ficou por arrumar).</>,
+          <>Abra <strong>Financeiro</strong> e <strong>A pagar</strong>. A lista tem a coluna <strong>Subcentro</strong>, e o filtro <strong>Filtrar por subcentro</strong> mostra só as contas de um deles (use A classificar para achar o que ficou por arrumar).</>,
           <>Na linha da conta, clique em <strong>Reclassificar</strong>, escolha o <strong>Subcentro</strong> e confirme em <strong>Reclassificar</strong>. Quem reclassifica é o Dono, o Gerente geral ou o Financeiro.</>,
           <>Para mudar a classificação de <strong>um lançamento só</strong> (sem mexer no subcentro), abra o detalhe da conta e, em <strong>Exceção de classificação</strong>, clique em <strong>Abrir exceção</strong>. Escolha o que muda e escreva o <strong>Motivo</strong>, que é obrigatório e fica registrado com quem fez e quando.</>,
           <>Para voltar atrás, clique em <strong>Remover exceção</strong> e confirme: o lançamento volta a seguir o subcentro.</>,

@@ -223,19 +223,19 @@ export const FIGURAS: Figura[] = [
     id: "financeiro-hoje",
     pagina: "/emporio/financeiro",
     papel: "dono",
-    legenda: "Dinheiro › Hoje: o dinheiro das lojas hoje",
-    alt: "Tela Hoje, do grupo Dinheiro do menu, com os cartões de posição de caixa, contas a pagar e a receber hoje",
+    legenda: "Financeiro › Hoje: o dinheiro das lojas hoje",
+    alt: "Tela Hoje, do grupo Financeiro do menu, com os cartões de posição de caixa, contas a pagar e a receber hoje",
     marcas: [
       { numero: 1, alvo: "o cartão Posição de caixa", texto: "Onde está o dinheiro: cada gaveta, a gerência de cada loja e cada conta bancária. O link leva ao Caixa." },
-      { numero: 2, alvo: "o cartão Vence hoje a pagar", texto: "As contas que vencem hoje ou já venceram. O link leva a Dinheiro › A pagar." },
-      { numero: 3, alvo: "o cartão Vence hoje a receber", texto: "Fiado, cheques, boletos e parcelas de cartão que vencem hoje. O link leva a Dinheiro › A receber." },
+      { numero: 2, alvo: "o cartão Vence hoje a pagar", texto: "As contas que vencem hoje ou já venceram. O link leva a Financeiro › A pagar." },
+      { numero: 3, alvo: "o cartão Vence hoje a receber", texto: "Fiado, cheques, boletos e parcelas de cartão que vencem hoje. O link leva a Financeiro › A receber." },
     ],
   },
   {
     id: "financeiro-pagar",
     pagina: "/emporio/financeiro/pagar",
     papel: "dono",
-    legenda: "Dinheiro › A pagar, aba Contas: pagando a conta de uma compra, saindo de uma conta bancária",
+    legenda: "Financeiro › A pagar, aba Contas: pagando a conta de uma compra, saindo de uma conta bancária",
     alt: "Aba Contas da tela A pagar com a lista de contas e o botão Pagar selecionadas",
     marcas: [
       { numero: 1, alvo: "a lista de contas a pagar", texto: "A conta de uma compra aparece com o nome do fornecedor e a loja. Comissões do Vendeu, Pagou com o mesmo nome, loja e vencimento vêm juntas numa linha só." },
@@ -248,8 +248,8 @@ export const FIGURAS: Figura[] = [
     id: "financeiro-aprovacoes",
     pagina: "/emporio/financeiro/aprovacoes",
     papel: "dono",
-    legenda: "Dinheiro › Aprovações: o pagamento acima do teto que espera o Dono",
-    alt: "Tela Aprovações, do grupo Dinheiro do menu, com o filtro Esperando e Decididos, um pedido de pagamento com as contas, quem pediu e os botões Aprovar e Recusar",
+    legenda: "Financeiro › Aprovações: o pagamento acima do teto que espera o Dono",
+    alt: "Tela Aprovações, do grupo Financeiro do menu, com o filtro Esperando e Decididos, um pedido de pagamento com as contas, quem pediu e os botões Aprovar e Recusar",
     marcas: [
       { numero: 1, alvo: "o filtro Esperando e Decididos", texto: "Esperando mostra o que precisa de decisão. Decididos guarda o que foi aprovado ou recusado, com quem decidiu e o motivo." },
       { numero: 2, alvo: "o valor do pedido, com quem pediu e de onde sai o dinheiro", texto: "O pedido traz as contas, o total e de onde o dinheiro sai: a conta, a gaveta ou a gerência." },
@@ -261,7 +261,7 @@ export const FIGURAS: Figura[] = [
     id: "financeiro-extrato",
     pagina: "/emporio/caixa/extrato?lugar=conta:[id]",
     papel: "dono",
-    legenda: "Dinheiro › Caixa, Saldo de cada lugar: o extrato da conta, com a conferência com o banco",
+    legenda: "Financeiro › Caixa, Saldo de cada lugar: o extrato da conta, com a conferência com o banco",
     alt: "Extrato de uma conta bancária no Caixa, com o saldo de abertura e de fechamento, o total a conferir no período, o filtro Não conferidas e a coluna Conferência com os botões Conferir com o banco",
     marcas: [
       { numero: 1, alvo: "o filtro Não conferidas", texto: "Esconde as linhas já conferidas e deixa só as que ainda faltam." },
@@ -275,7 +275,7 @@ export const FIGURAS: Figura[] = [
     id: "conciliacao-banco",
     pagina: "/emporio/caixa/conciliacao?conta=[id]",
     papel: "dono",
-    legenda: "Dinheiro › Caixa, Conciliar: as linhas do extrato OFX do banco com a sugestão do Tibé ao lado",
+    legenda: "Financeiro › Caixa, Conciliar: as linhas do extrato OFX do banco com a sugestão do Tibé ao lado",
     alt: "Tela de conciliação de uma conta bancária, com o botão Importar extrato, as linhas abertas do banco, a marca Forte numa sugestão, o botão Confirmar as fortes e o botão Ignorar",
     marcas: [
       { numero: 1, alvo: "o botão Importar extrato (OFX)", texto: "Escolha o arquivo OFX baixado no banco. O mesmo arquivo não entra duas vezes." },
@@ -328,8 +328,8 @@ export const FIGURAS: Figura[] = [
     id: "financeiro-projecao",
     pagina: "/emporio/estatisticas?aba=dinheiro",
     papel: "dono",
-    legenda: "Estatísticas › Dinheiro: o fluxo de caixa, dia a dia, juntado por semana, mês ou trimestre",
-    alt: "Aba Dinheiro das Estatísticas, no bloco Fluxo de caixa, com os botões de agrupamento, o saldo inicial e o final do período e a tabela por mês com entradas, saídas, saldo inicial e final, menor e maior saldo",
+    legenda: "Estatísticas › Financeiro: o fluxo de caixa, dia a dia, juntado por semana, mês ou trimestre",
+    alt: "Aba Financeiro das Estatísticas, no bloco Fluxo de caixa, com os botões de agrupamento, o saldo inicial e o final do período e a tabela por mês com entradas, saídas, saldo inicial e final, menor e maior saldo",
     marcas: [
       { numero: 1, alvo: "os botões de agrupamento", texto: "Dia, Semana, Mês, Trimestre, Semestre ou Ano: como juntar os dias. O período é o do filtro lá em cima." },
       { numero: 2, alvo: "o saldo inicial e o final", texto: "O dinheiro que existia antes do primeiro dia e o que sobra no último, somando as contas e as gavetas." },
@@ -341,8 +341,8 @@ export const FIGURAS: Figura[] = [
     id: "financeiro-relatorios",
     pagina: "/emporio/estatisticas?aba=dinheiro",
     papel: "dono",
-    legenda: "Estatísticas › Dinheiro: a receber por idade, a pagar por vencimento e o saldo por lugar",
-    alt: "Aba Dinheiro das Estatísticas com o filtro de período, a tabela de quanto cada cliente deve por faixa de atraso, as contas a pagar por semana e o saldo de cada lugar",
+    legenda: "Estatísticas › Financeiro: a receber por idade, a pagar por vencimento e o saldo por lugar",
+    alt: "Aba Financeiro das Estatísticas com o filtro de período, a tabela de quanto cada cliente deve por faixa de atraso, as contas a pagar por semana e o saldo de cada lugar",
     marcas: [
       { numero: 1, alvo: "o filtro de período", texto: "Vale para o saldo por lugar. O a receber e o a pagar olham de hoje para a frente. Toque em Hoje, 7 dias, Este mês ou Mês passado, ou em Escolher datas para digitar De e Até." },
       { numero: 2, alvo: "o bloco A receber por idade", texto: "Cada cliente com o que deve em dia e o que está vencido, por faixa de dias de atraso." },
@@ -506,7 +506,7 @@ export const FIGURAS: Figura[] = [
     id: "financeiro-cobranca",
     pagina: "/emporio/financeiro/receber?aba=vencidos",
     papel: "dono",
-    legenda: "Dinheiro › A receber, aba Vencidos: quem tem fiado vencido",
+    legenda: "Financeiro › A receber, aba Vencidos: quem tem fiado vencido",
     alt: "Aba Vencidos da tela A receber com o total vencido, os clientes do mais atrasado ao menos e o botão Cobrar no WhatsApp",
     marcas: [
       { numero: 1, alvo: "o total vencido", texto: "Quanto está vencido e em quantos clientes." },
@@ -559,7 +559,7 @@ export const FIGURAS: Figura[] = [
     legenda: "Cartão a receber e cheques na carteira",
     alt: "Aba A receber da tela Caixa, com as seções A receber do cartão, Cheques e Boletos",
     marcas: [
-      { numero: 1, alvo: "a seção A receber do cartão", texto: "Parcelas que ainda não caíram na conta, com data, valor líquido e o estado (Prevista). Aqui só se lê: quem confere e antecipa é o Financeiro, em Dinheiro › A receber, aba Cartões." },
+      { numero: 1, alvo: "a seção A receber do cartão", texto: "Parcelas que ainda não caíram na conta, com data, valor líquido e o estado (Prevista). Aqui só se lê: quem confere e antecipa é o Financeiro, em Financeiro › A receber, aba Cartões." },
       { numero: 2, alvo: "a seção Cheques", texto: "Cheques recebidos, depositados, compensados e devolvidos." },
       { numero: 3, alvo: "a seção Boletos", texto: "Boletos em aberto, com o que falta receber." },
     ],
@@ -568,7 +568,7 @@ export const FIGURAS: Figura[] = [
     id: "despesas-fixas",
     pagina: "/emporio/financeiro/pagar?aba=fixas",
     papel: "gestor",
-    legenda: "Dinheiro › A pagar, aba Despesas fixas",
+    legenda: "Financeiro › A pagar, aba Despesas fixas",
     alt: "Aba Despesas fixas da tela A pagar, com a lista de despesas fixas e as abas Contas e Vendeu, Pagou ao lado",
     marcas: [
       { numero: 1, alvo: "o botão Nova despesa fixa", texto: "Aluguel, luz, salário. Gera as contas dos próximos 12 meses." },
@@ -594,12 +594,12 @@ export const FIGURAS: Figura[] = [
     pagina: "/emporio/estatisticas",
     papel: "dono",
     legenda: "Estatísticas, Visão geral: os três cartões e o filtro de período",
-    alt: "Tela Estatísticas na aba Visão geral, com o filtro de período, a barra de abas e os cartões Vendas, Dinheiro e Resultado",
+    alt: "Tela Estatísticas na aba Visão geral, com o filtro de período, a barra de abas e os cartões Vendas, Financeiro e Resultado",
     marcas: [
       { numero: 1, alvo: "o filtro de período", texto: "Hoje, 7 dias, Este mês, Mês passado ou Escolher datas. Vale para todas as abas, menos para o que olha para a frente." },
-      { numero: 2, alvo: "a barra de abas", texto: "Visão geral, Vendas, Dinheiro, Resultado, Itens, DRE e Relatórios para imprimir. A aba Dinheiro só aparece para quem cuida do dinheiro." },
+      { numero: 2, alvo: "a barra de abas", texto: "Visão geral, Vendas, Financeiro, Resultado, Itens, DRE e Relatórios para imprimir. A aba Financeiro só aparece para quem cuida do dinheiro." },
       { numero: 3, alvo: "a frase que compara com o mês passado", texto: "Compara o período com o mesmo trecho do mês anterior. Sem vendas no mês anterior, a frase diz isso, como na foto." },
-      { numero: 4, alvo: "o cartão Dinheiro", texto: "Olha de hoje para a frente e não usa o período escolhido." },
+      { numero: 4, alvo: "o cartão Financeiro", texto: "Olha de hoje para a frente e não usa o período escolhido." },
       { numero: 5, alvo: "o cartão Resultado", texto: "O resultado do mês da data final, e o ponto de equilíbrio quando há uma loja escolhida no topo." },
     ],
   },
@@ -700,9 +700,9 @@ export const FIGURAS: Figura[] = [
     alt: "Painel Sangria do Caixa 1 com o Valor retirado, o campo Para onde vai, a Observação e o botão Registrar sangria",
     marcas: [
       { numero: 1, alvo: "o campo Valor retirado (R$)", texto: "Não passa do que está no caixa." },
-      { numero: 2, alvo: "o campo Para onde vai", texto: "A Gerência da loja ou uma conta bancária da empresa da loja, para depositar." },
+      { numero: 2, alvo: "o campo Para onde vai", texto: "A Gerência da loja, uma conta bancária da empresa da loja ou outra gaveta com o turno aberto." },
       { numero: 3, alvo: "o campo Observação", texto: "Opcional. Por exemplo, notas de 100." },
-      { numero: 4, alvo: "o botão Registrar sangria", texto: "O dinheiro sai do caixa e fica aguardando a confirmação." },
+      { numero: 4, alvo: "o botão Registrar sangria", texto: "O dinheiro sai do caixa e entra no destino na hora. Fica aguardando só se a loja pede confirmação." },
     ],
   },
   {
@@ -725,7 +725,7 @@ export const FIGURAS: Figura[] = [
     legenda: "O dinheiro que chega ao gerente: Aguardando o gerente",
     alt: "Seção Aguardando o gerente com as sangrias e os malotes, a coluna Destino e os botões Confirmar e Relatório do turno",
     marcas: [
-      { numero: 1, alvo: "uma linha da seção Aguardando o gerente (Sangria ou Malote do Caixa N)", texto: "Dinheiro que saiu do caixa e ainda não foi confirmado." },
+      { numero: 1, alvo: "uma linha da seção Aguardando o gerente (Sangria ou Malote do Caixa N)", texto: "Dinheiro que saiu do caixa e ainda não foi confirmado, em loja que pede confirmação." },
       { numero: 2, alvo: "o botão Confirmar", texto: "Abre o painel para digitar o Valor recebido (R$)." },
       { numero: 3, alvo: "o botão Relatório do turno", texto: "O fechamento do caixa que mandou o dinheiro." },
       { numero: 4, alvo: "a linha Com a gerência, no cartão da loja", texto: "O dinheiro que você já confirmou. Daqui ele vai ao banco por Transferir dinheiro, na aba Transferências." },
@@ -889,7 +889,7 @@ export const FIGURAS: Figura[] = [
     alt: "Aba Vendas das Estatísticas com o filtro de período e os campos De e Até, a barra de abas e os blocos Por origem e Vendas por vendedor",
     marcas: [
       { numero: 1, alvo: "o filtro de período, com os campos De e Até", texto: "Toque em Hoje, 7 dias, Este mês ou Mês passado, ou em Escolher datas para digitar De e Até (os dois dias inclusos, até 366 dias) e em Aplicar. A loja vem do seletor do topo." },
-      { numero: 2, alvo: "a barra de abas, com Vendas escolhida", texto: "Visão geral, Vendas, Dinheiro, Resultado, Itens, DRE e Relatórios para imprimir. O período vale para as abas, menos a DRE, que escolhe meses." },
+      { numero: 2, alvo: "a barra de abas, com Vendas escolhida", texto: "Visão geral, Vendas, Financeiro, Resultado, Itens, DRE e Relatórios para imprimir. O período vale para as abas, menos a DRE, que escolhe meses." },
       { numero: 3, alvo: "o bloco Por origem", texto: "Balcão e e-commerce, já sem o que foi devolvido." },
       { numero: 4, alvo: "o bloco Vendas por vendedor", texto: "Vendas, Total, Ticket médio e Comissão de cada vendedor." },
     ],
@@ -899,7 +899,7 @@ export const FIGURAS: Figura[] = [
     id: "centros-arvore",
     pagina: "/emporio/centros-de-custo",
     papel: "dono",
-    legenda: "Dinheiro › Centros de custo: a árvore de Despesas e Receitas",
+    legenda: "Financeiro › Centros de custo: a árvore de Despesas e Receitas",
     alt: "Tela Centros de custo com a busca e o filtro de situação, os botões Expandir tudo, Novo centro e Salvar ordem, a raiz Despesas aberta e os centros do sistema com a marca Do sistema e a linha O sistema lança aqui",
     marcas: [
       { numero: 1, alvo: "a busca Pesquisar e o filtro de situação", texto: "Ache um centro pelo nome ou pelo código, e escolha ver os ativos, os inativos ou todos." },
