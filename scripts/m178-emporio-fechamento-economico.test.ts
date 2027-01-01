@@ -1,6 +1,7 @@
 import "./_env-local";
 import { exigirBancoLocal } from "./_banco-local";
 import { isDeepStrictEqual } from "node:util";
+import { hojeEmBrasilia } from "@/lib/emporio/datas";
 
 exigirBancoLocal();
 
@@ -57,6 +58,10 @@ async function chamar(tok: string, rota: () => Promise<Dado>, metodo: "GET" | "P
  * Valores medidos no código ANTES da refatoração, com a suíte rodada contra o `resultadoDaLojaAction` original.
  * Sem `tracking.days`, que entra como `dias_com_venda`; os ids de loja viram `<A>`, `<A2>` e `<B>`.
  */
+// O cenário cai sempre no mês passado, que já terminou: os dias dele dependem de qual mês é.
+const [ANO_DE_HOJE, MES_DE_HOJE] = hojeEmBrasilia().split("-").map(Number);
+const DIAS_DO_MES_PASSADO = new Date(Date.UTC(ANO_DE_HOJE, MES_DE_HOJE - 1, 0)).getUTCDate();
+
 const SEM_VENDA = { margin_pct: null, losses: 0, fixed_expenses: 0, anticipation_costs: 0, boleto_interest: 0, boleto_discount: 0, discount_given: 0, discount_obtained: 0, charges_received: 0, charges_paid: 0, result: 0 };
 const LOJA_VAZIA = {
   sales: 0, margin: 0, ...SEM_VENDA,
@@ -102,7 +107,7 @@ const QUADRO_MEDIDO = {
   },
   estimated: true,
   estimated_reasons: ["1 perda sem custo conhecido, contada(s) como zero.", "1 conta fixa do mês ainda não paga."],
-  tracking: { days_in_month: 30, days_elapsed: 30, projected_sales: 280, dias_com_venda: [["MES-10", 200], ["MES-12", -20], ["MES-20", 100]] },
+  tracking: { days_in_month: DIAS_DO_MES_PASSADO, days_elapsed: DIAS_DO_MES_PASSADO, projected_sales: 280, dias_com_venda: [["MES-10", 200], ["MES-12", -20], ["MES-20", 100]] },
 };
 const ESPERADO_DA_LOJA: Dado = { establishment_id: "<A>", establishment_name: "Loja A M178", ...QUADRO_MEDIDO };
 const ESPERADO_DE_TODAS: Dado = {
