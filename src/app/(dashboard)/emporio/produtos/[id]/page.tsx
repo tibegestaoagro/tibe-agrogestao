@@ -307,7 +307,9 @@ export default async function ProdutoEmporioPage({
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-texto">Apresentações</h2>
-          {podeEscrever && <ApresentacaoForm produtoId={p.id} baseUnit={p.base_unit} conteudo={conteudo} />}
+          {podeEscrever && (
+            <ApresentacaoForm produtoId={p.id} baseUnit={p.base_unit} conteudo={conteudo} usoEConsumo={usoEConsumo} />
+          )}
         </div>
         {p.presentations.length === 0 ? (
           <EmptyState titulo="Nenhuma apresentação">
@@ -360,6 +362,7 @@ export default async function ProdutoEmporioPage({
                           baseUnit={p.base_unit}
                           conteudo={conteudo}
                           apresentacao={a}
+                          usoEConsumo={usoEConsumo}
                         />
                         {podeChave && (
                           <ArquivarBotao

@@ -43,7 +43,10 @@ export function ApresentacaoForm({
   baseUnit,
   conteudo = null,
   apresentacao,
+  usoEConsumo = false,
 }: {
+  /** Q712: material só tem embalagem de compra, nunca fechada. */
+  usoEConsumo?: boolean;
   produtoId: string;
   baseUnit: string;
   conteudo?: ConteudoDoProduto | null;
@@ -116,8 +119,8 @@ export function ApresentacaoForm({
     const corpo = {
       name: name.trim(),
       ...(conteudo ? { content_qty: q as number } : { base_qty: q as number }),
-      is_sealed_package: fechada,
-      purchase_only: soCompra,
+      is_sealed_package: usoEConsumo ? false : fechada,
+      purchase_only: usoEConsumo ? true : soCompra,
       // Vazio ao editar limpa o código (null); ao criar, sem código nenhum, o campo nem vai.
       ...(editando ? { barcode: codigo.trim() === "" ? null : codigo.trim() } : codigo.trim() !== "" ? { barcode: codigo.trim() } : {}),
     };
@@ -225,46 +228,56 @@ export function ApresentacaoForm({
         </Field>
       )}
 
-      <Field label="Embalagem" id={err.idDe("is_sealed_package")} error={err.erros.is_sealed_package}>
-        {({ id, ...aria }) => (
-          <label className="flex items-center gap-2 text-sm text-texto-secundario">
-            <input
-              id={id}
-              {...aria}
-              type="checkbox"
-              checked={fechada}
-              onChange={(e) => {
-                setFechada(e.target.checked);
-                err.limparCampo("is_sealed_package");
-              }}
-              className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
-            />
-            É uma embalagem fechada (lacrada)
-          </label>
-        )}
-      </Field>
+      {usoEConsumo && (
+        <p className="text-sm text-texto-secundario">
+          Embalagem de compra: serve para lançar a nota e converter a quantidade no estoque.
+        </p>
+      )}
 
-      <Field label="Só para compra" id={err.idDe("purchase_only")} error={err.erros.purchase_only}>
-        {({ id, ...aria }) => (
-          <div className="flex items-center gap-2 text-sm text-texto-secundario">
-            <label className="flex items-center gap-2">
-              <input
-                id={id}
-                {...aria}
-                type="checkbox"
-                checked={soCompra}
-                onChange={(e) => {
-                  setSoCompra(e.target.checked);
-                  err.limparCampo("purchase_only");
-                }}
-                className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
-              />
-              Só para compra
-            </label>
-            <AjudaDaTela rotulo="Sobre só para compra">{TEXTO_SO_COMPRA}</AjudaDaTela>
-          </div>
-        )}
-      </Field>
+      {!usoEConsumo && (
+        <>
+          <Field label="Embalagem" id={err.idDe("is_sealed_package")} error={err.erros.is_sealed_package}>
+            {({ id, ...aria }) => (
+              <label className="flex items-center gap-2 text-sm text-texto-secundario">
+                <input
+                  id={id}
+                  {...aria}
+                  type="checkbox"
+                  checked={fechada}
+                  onChange={(e) => {
+                    setFechada(e.target.checked);
+                    err.limparCampo("is_sealed_package");
+                  }}
+                  className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
+                />
+                É uma embalagem fechada (lacrada)
+              </label>
+            )}
+          </Field>
+
+          <Field label="Só para compra" id={err.idDe("purchase_only")} error={err.erros.purchase_only}>
+            {({ id, ...aria }) => (
+              <div className="flex items-center gap-2 text-sm text-texto-secundario">
+                <label className="flex items-center gap-2">
+                  <input
+                    id={id}
+                    {...aria}
+                    type="checkbox"
+                    checked={soCompra}
+                    onChange={(e) => {
+                      setSoCompra(e.target.checked);
+                      err.limparCampo("purchase_only");
+                    }}
+                    className="h-4 w-4 rounded border-borda text-primaria-tinta focus:ring-primaria"
+                  />
+                  Só para compra
+                </label>
+                <AjudaDaTela rotulo="Sobre só para compra">{TEXTO_SO_COMPRA}</AjudaDaTela>
+              </div>
+            )}
+          </Field>
+        </>
+      )}
 
       <Field
         label="Código de barras (opcional)"

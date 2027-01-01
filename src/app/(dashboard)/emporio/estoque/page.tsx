@@ -97,6 +97,10 @@ export default async function EstoquePage({
         )
       : Promise.resolve([]),
   ]);
+  const lojasDoMaterial = lojaAtual ? [lojaAtual] : lojas;
+  const falhasDoMaterial = materialRes.flatMap((r, i) =>
+    r.ok ? [] : [{ id: lojasDoMaterial[i].id, loja: lojasDoMaterial[i].name, mensagem: r.message }],
+  );
   const doMaterial = materialRes
     .flatMap((r) => (r.ok ? r.data : []))
     .sort(
@@ -259,8 +263,13 @@ export default async function EstoquePage({
           {aba === "uso-e-consumo" && (
             <section className="space-y-3">
               <h2 className="text-lg font-semibold text-texto">{lojaAtual ? lojaAtual.name : "Todas as lojas"}</h2>
+              {falhasDoMaterial.map((f) => (
+                <p key={f.id} role="alert" className="text-sm text-perigo-tinta">
+                  {f.loja}: {f.mensagem}
+                </p>
+              ))}
               {fatiaMaterial.total === 0 ? (
-                <EmptyState titulo="Nenhum material de uso e consumo cadastrado." />
+                falhasDoMaterial.length === 0 && <EmptyState titulo="Nenhum material de uso e consumo cadastrado." />
               ) : (
                 <Table>
                   <TableHeader>
