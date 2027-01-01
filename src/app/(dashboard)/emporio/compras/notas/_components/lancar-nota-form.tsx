@@ -33,6 +33,7 @@ import {
   escolhasDoItem,
   itemDaRecusa,
   resumoDosItens,
+  trocaLadoDoProduto,
   usaProduto,
   type Escolha,
   type LinhaDoItem,
@@ -120,6 +121,7 @@ export function LancarNotaForm({
   nota,
   lojas,
   produtos,
+  materiais,
   categorias,
   podeCriarProduto,
   usuarioId,
@@ -130,6 +132,8 @@ export function LancarNotaForm({
   nota: NotaView;
   lojas: { id: string; name: string }[];
   produtos: ProdutoParaNota[];
+  /** Q714: só uso e consumo, o produto opcional da linha de despesa. */
+  materiais: ProdutoParaNota[];
   categorias: { id: string; name: string }[];
   /** Quem pode lançar a nota cria o produto pela nota (Q501), Financeiro inclusive. */
   podeCriarProduto: boolean;
@@ -160,6 +164,10 @@ export function LancarNotaForm({
   };
 
   const opcoesDeProduto = useMemo(() => produtos.map((p) => ({ id: p.id, rotulo: p.name })), [produtos]);
+  const opcoesDeMaterial = useMemo(() => materiais.map((p) => ({ id: p.id, rotulo: p.name })), [materiais]);
+  const listaDaEscolha = (escolha: Escolha | "") => (escolha === "uso_consumo" ? materiais : produtos);
+  /** Vai no corpo e entra no estoque: obrigatório na compra, opcional no Uso e consumo (Q714). */
+  const levaProduto = (l: LinhaDoItem) => usaProduto(l.escolha) || (l.escolha === "uso_consumo" && !!l.produto);
 
   // O dia da emissão em Brasília: uma nota emitida depois das 21h cai no dia seguinte em UTC.
   const dataDaNota = diaIsoEmBrasilia(new Date(nota.issued_at));
@@ -279,6 +287,10 @@ export function LancarNotaForm({
   function repetirEmTodos(numero: number) {
     const foraDoTotal = new Set(nota.items.filter((i) => !i.in_total).map((i) => i.item_number));
     const novas = aplicarATodos(linhas, numero, foraDoTotal, comBonificacao);
+    for (const i of nota.items) {
+      const n = i.item_number;
+      if (trocaLadoDoProduto(linhas[n].escolha, novas[n].escolha)) novas[n] = { ...novas[n], produto: "", apresentacao: BASE };
+    }
     setLinhas(novas);
     setItensAbertos(new Set([numero, ...nota.items.filter((i) => incompleto(novas[i.item_number], produtos)).map((i) => i.item_number)]));
     nota.items.forEach((i) => limparItem(i.item_number));
@@ -300,7 +312,7 @@ export function LancarNotaForm({
   /** A quantidade na unidade-base do item, ou nulo enquanto não há produto. */
   function quantidadeNaBase(numero: number): { qtd: number; produto: ProdutoParaNota } | null {
     const l = linhas[numero];
-    const produto = produtos.find((p) => p.id === l?.produto);
+    const produto = l && listaDaEscolha(l.escolha).find((p) => p.id === l.produto);
     const item = nota.items.find((i) => i.item_number === numero);
     if (!produto || !item) return null;
     const emb = l.apresentacao === BASE ? undefined : produto.apresentacoes.find((a) => a.id === l.apresentacao);
@@ -323,14 +335,14 @@ export function LancarNotaForm({
       } else if (l.escolha === "uso_consumo" && !l.classe) {
         campo = `item-${i.item_number}-classe`;
         mensagem = `Diga se o item ${i.item_number} é Tributado ou ST.`;
-      } else if (usaProduto(l.escolha)) {
+      } else if (usaProduto(l.escolha) || l.escolha === "uso_consumo") {
         const q = quantidadeNaBase(i.item_number);
-        if (!l.produto) {
+        if (!l.produto && usaProduto(l.escolha)) {
           campo = `item-${i.item_number}-produto`;
           mensagem = `Ligue o item ${i.item_number} (${i.description}) a um produto.`;
         } else if (q && q.produto.base_unit === "unidade" && !Number.isInteger(q.qtd)) {
           campo = `item-${i.item_number}-produto`;
-          mensagem = `O item ${i.item_number} dá ${numeroBr(q.qtd)} na unidade-base, e o produto só aceita quantidade inteira. Escolha outra embalagem.`;
+          mensagem = `O item ${i.item_number} dá ${numeroBr(q.qtd)} na unidade-base, e o ${l.escolha === "uso_consumo" ? "material" : "produto"} só aceita quantidade inteira. Escolha outra embalagem.`;
         }
       }
       if (campo) {
@@ -372,7 +384,7 @@ export function LancarNotaForm({
       received: recebida,
       items: nota.items.map((i) => {
         const l = linhas[i.item_number];
-        const comProduto = usaProduto(l.escolha);
+        const comProduto = levaProduto(l);
         return {
           item_number: i.item_number,
           ...destinoDaEscolha(l.escolha as Escolha, l.classe),
@@ -421,7 +433,11 @@ export function LancarNotaForm({
         const l = linhas[numero];
         const controle = res.field?.endsWith(".destination")
           ? "destino"
-          : usaProduto(l.escolha) ? "produto" : l.escolha === "uso_consumo" ? "classe" : "destino";
+          : res.field?.endsWith(".consumption_class")
+            ? "classe"
+            : res.field?.endsWith(".emporio_product_id") || levaProduto(l)
+              ? "produto"
+              : l.escolha === "uso_consumo" ? "classe" : "destino";
         abrirItens([numero]);
         err.setGlobal(null);
         err.reprovar({ [`item-${numero}-${controle}`]: res.message } as Partial<Record<Campo, string>>);
@@ -524,18 +540,21 @@ export function LancarNotaForm({
               const l = linhas[i.item_number];
               const s = i.suggestion;
               const aberto = !recolhe || itensAbertos.has(i.item_number);
-              const produto = produtos.find((p) => p.id === l.produto);
+              const produto = listaDaEscolha(l.escolha).find((p) => p.id === l.produto);
               const sufixo = produto ? (UNIDADE_BASE_SUFIXO[produto.base_unit] ?? produto.base_unit) : "";
               const q = quantidadeNaBase(i.item_number);
               const comProduto = usaProduto(l.escolha);
+              const doMaterial = l.escolha === "uso_consumo";
               const cfopDeEntrada = l.escolha === "uso_consumo" && l.classe ? cfopDeEntradaSugerido(i.cfop, l.classe) : null;
               const campoDestino = `item-${i.item_number}-destino` as const;
               const campoClasse = `item-${i.item_number}-classe` as const;
               const campoProduto = `item-${i.item_number}-produto` as const;
               const daSugestao =
                 s?.source === "ean"
-                  ? comProduto && l.produto === s.emporio_product_id
+                  ? !!l.produto && l.produto === s.emporio_product_id
                   : !!s?.source &&
+                    // Produto sugerido e depois limpo pela troca de destino: a origem não vale mais.
+                    !(s.emporio_product_id && !l.produto) &&
                     l.escolha === escolhaDoDestino(s.destination, s.consumption_class, s.asks_consumption_class) &&
                     (!s.consumption_class || l.escolha === "servico" || l.classe === s.consumption_class);
               const titulo = (
@@ -602,6 +621,7 @@ export function LancarNotaForm({
                               mudarLinha(i.item_number, {
                                 escolha: v as Escolha,
                                 classe: v !== "servico" && classe === "servico" ? "" : classe,
+                                ...(trocaLadoDoProduto(l.escolha, v as Escolha) ? { produto: "", apresentacao: BASE } : {}),
                               });
                             }}
                           >
@@ -646,33 +666,50 @@ export function LancarNotaForm({
                       {l.escolha === "uso_consumo" && (
                         <p className="text-xs text-texto-secundario">
                           {cfopDeEntrada ? `CFOP de entrada sugerido: ${cfopDeEntrada}. ` : ""}
-                          Vira conta a pagar no centro de custo escolhido abaixo, sem entrar no estoque.
+                          Vira conta a pagar no centro de custo escolhido abaixo{l.produto ? "" : ", sem entrar no estoque"}.
                         </p>
                       )}
                       {(l.escolha === "servico" || l.escolha === "outra_despesa") && (
                         <p className="text-xs text-texto-secundario">Entra na conta a pagar, no centro de custo escolhido abaixo.</p>
                       )}
 
-                      {comProduto && (
+                      {(comProduto || doMaterial) && (
                         <>
-                          <Field label="Produto" required id={err.idDe(campoProduto)} error={err.erros[campoProduto]}>
+                          <Field
+                            label={doMaterial ? "Material" : "Produto"}
+                            required={comProduto}
+                            id={err.idDe(campoProduto)}
+                            error={err.erros[campoProduto]}
+                            hint={doMaterial ? "Opcional. Com o material, a quantidade entra no estoque ao lançar." : undefined}
+                          >
                             {({ id, ...aria }) => (
                               <EscolhaComBusca
                                 id={id}
                                 ariaProps={aria}
-                                opcoes={opcoesDeProduto}
+                                opcoes={doMaterial ? opcoesDeMaterial : opcoesDeProduto}
+                                opcaoVazia={doMaterial ? { rotulo: "Sem material" } : undefined}
                                 value={l.produto}
                                 onChange={(v) => mudarLinha(i.item_number, { produto: v, apresentacao: BASE })}
-                                textos={{
-                                  vazio: "Escolha o produto",
-                                  busca: "Pesquisar produto pelo nome",
-                                  dica: "Nome do produto",
-                                  lista: "Produtos",
-                                  semResultado: "Nenhum produto com esse nome.",
-                                }}
+                                textos={
+                                  doMaterial
+                                    ? {
+                                        vazio: "Escolha o material",
+                                        busca: "Pesquisar material pelo nome",
+                                        dica: "Nome do material",
+                                        lista: "Materiais",
+                                        semResultado: "Nenhum material encontrado.",
+                                      }
+                                    : {
+                                        vazio: "Escolha o produto",
+                                        busca: "Pesquisar produto pelo nome",
+                                        dica: "Nome do produto",
+                                        lista: "Produtos",
+                                        semResultado: "Nenhum produto com esse nome.",
+                                      }
+                                }
                                 botaoProps={{
                                   "data-produto-do-item": i.item_number,
-                                  "aria-label": `Produto do item ${i.item_number}: ${produto?.name ?? "não escolhido"}`,
+                                  "aria-label": `${doMaterial ? "Material" : "Produto"} do item ${i.item_number}: ${produto?.name ?? "não escolhido"}`,
                                 }}
                               />
                             )}
@@ -702,7 +739,7 @@ export function LancarNotaForm({
                           )}
 
                           {l.produto && !produto && (
-                            <p className="text-xs text-atencao-tinta">O produto ligado não está na lista. Escolha de novo.</p>
+                            <p className="text-xs text-atencao-tinta">O {doMaterial ? "material" : "produto"} ligado não está na lista. Escolha de novo.</p>
                           )}
 
                           {podeCriarProduto && (
@@ -712,7 +749,7 @@ export function LancarNotaForm({
                               descricao={i.description}
                               codigoDeBarras={i.ean}
                               categorias={categorias}
-                              insumo={l.escolha === "materia_prima"}
+                              tipo={doMaterial ? "uso_consumo" : l.escolha === "materia_prima" ? "materia_prima" : "venda"}
                               aoCriar={(produtoId, apresentacaoId) =>
                                 mudarLinha(i.item_number, { produto: produtoId, apresentacao: apresentacaoId ?? BASE })
                               }

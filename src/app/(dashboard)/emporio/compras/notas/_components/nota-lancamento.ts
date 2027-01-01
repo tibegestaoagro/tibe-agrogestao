@@ -73,6 +73,11 @@ export function usaProduto(escolha: Escolha | ""): boolean {
 
 export type LinhaDoItem = { escolha: Escolha | ""; classe: ClasseDeConsumo | ""; produto: string; apresentacao: string };
 
+/** Q714: material e produto que entra na compra não se cruzam: trocar de lado pede outro produto. */
+export function trocaLadoDoProduto(de: Escolha | "", para: Escolha | ""): boolean {
+  return de !== para && (de === "uso_consumo" || para === "uso_consumo");
+}
+
 /**
  * Q545: repete destino e classe do item `origem` em todos. O produto e a embalagem de cada um ficam.
  * Q564: com mercadoria ou matéria-prima, o item fora do total da nota vai para Bonificação.
