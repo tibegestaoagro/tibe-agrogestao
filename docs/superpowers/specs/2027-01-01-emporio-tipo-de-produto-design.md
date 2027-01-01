@@ -137,7 +137,9 @@ Cada "não" vale nos dois lados: a lista não mostra e a action recusa com uma f
 - **Q726.** O estoque inicial vale para o uso e consumo, sem o campo de custo. É o caminho para o material que já
   está na loja no começo do uso.
 - **Q727.** O uso e consumo não é encaminhado à Lista nesta entrega: o "comprei" de um item de loja cria uma compra
-  (`src/lib/actions/shopping-items.ts`), e a compra recusa o uso e consumo.
+  (`src/lib/actions/shopping-items.ts`), e a compra recusa o uso e consumo. A Lista recusa o material em item de
+  loja e o material criado no Empório em qualquer item. Produto da fazenda que também é material no Empório
+  continua valendo em item da fazenda, porque a compra dela não passa por essa recusa.
 
 ### 3. Cadastro
 
