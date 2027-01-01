@@ -110,7 +110,113 @@ async function main() {
 
   console.log("Conta do seed:", tenant_id, "| ativos: o Dono e a equipe da demonstracao");
   await montarMaquinas();
+  await montarMateriais();
   await prisma.$disconnect();
+  // O limite de login da importacao abre conexao com o Redis que segura o processo.
+  process.exit(0);
+}
+
+/**
+ * As figuras do material de uso e consumo moram numa conta propria (mu-dono e
+ * mu-gestor): na do seed, o material mudaria as outras figuras. Tudo inventado.
+ * A NF 9001 fica pendente para a figura do painel; so remonta se ela faltar.
+ */
+async function montarMateriais() {
+  const EMAIL = "mu-dono@teste.local";
+  const EMAIL_GESTOR = "mu-gestor@teste.local";
+  const stamp = Date.now().toString(36);
+  const antigo = await prisma.user.findUnique({ where: { email: EMAIL } });
+  if (antigo) {
+    const completa = await prisma.emporioReceivedInvoice.findFirst({ where: { tenant_id: antigo.tenant_id, number: 9001, status: "pendente" } });
+    if (completa) return console.log("Conta dos materiais do manual: ja montada");
+  }
+  for (const email of [EMAIL, EMAIL_GESTOR]) {
+    const u = await prisma.user.findUnique({ where: { email } });
+    if (u) await prisma.user.update({ where: { id: u.id }, data: { email: `mu-old-${stamp}-${u.id.slice(-6)}@teste.local` } });
+  }
+
+  (globalThis as unknown as { AsyncLocalStorage: unknown }).AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
+  const { prismaForTenant } = await import("@/lib/prisma");
+  const { runSerializableTenantTransaction } = await import("@/lib/financial");
+  const { garantirEstruturaDoEmporio } = await import("@/lib/emporio/estrutura");
+  const { hojeEmBrasilia } = await import("@/lib/emporio/datas");
+  const { resetLoginRateLimit } = await import("@/lib/rate-limit");
+  const { assinarCom, cnpjDeTeste, criarPkiDeTeste, desinstalarPkiDoServidor, instalarPkiDoServidor, montarNfeXml } = await import("./_nfe-de-teste");
+  const Cat = await import("@/lib/actions/emporio-catalogo");
+  const Est = await import("@/lib/actions/emporio-estoque");
+  const Notas = await import("@/lib/actions/emporio-notas");
+  function exigir<T>(r: { ok: true; data: T } | { ok: false; message: string }, oQue: string): T {
+    if (!r.ok) throw new Error(`${oQue}: ${r.message}`);
+    return r.data;
+  }
+
+  const EMIT = cnpjDeTeste("33445599");
+  const DEST = cnpjDeTeste("44556699");
+  const t = await prisma.tenant.create({
+    data: { name: "Casa do Campo Modelo", document: `MU${stamp}`.slice(0, 14), plan: "grupo", status: "trial", trial_ends_at: new Date(Date.now() + 3650 * 86_400_000) },
+  });
+  await prisma.tenantProfile.create({ data: { tenant_id: t.id, profile_type: "emporio", active: true } });
+  await prisma.tenantFeature.create({ data: { tenant_id: t.id, feature_key: "emporio", enabled: true } });
+  const senha = "sem-senha-o-cookie-vem-do-script";
+  const dono = await prisma.user.create({ data: { tenant_id: t.id, name: "Carlos Andrade", email: EMAIL, password_hash: senha, role: "OWNER" } });
+  const db = prismaForTenant(t.id);
+  const ator = { id: dono.id, role: "OWNER" as const };
+  await runSerializableTenantTransaction(db, (tx) => garantirEstruturaDoEmporio(tx as never));
+  const empresa = await prisma.emporioCompany.findFirstOrThrow({ where: { tenant_id: t.id }, orderBy: { created_at: "asc" } });
+  await prisma.emporioCompany.update({ where: { id: empresa.id }, data: { name: "Casa do Campo", document: DEST } });
+  const loja = exigir(await Cat.criarEstabelecimentoAction(db, ator, { name: "Loja Centro", company_id: empresa.id }), "loja");
+  const gestor = await prisma.user.create({
+    data: { tenant_id: t.id, name: "Marina Alves", email: EMAIL_GESTOR, password_hash: senha, role: "OPERADOR", emporio_role: "gestor" },
+  });
+  await prisma.userEstablishment.create({ data: { tenant_id: t.id, user_id: gestor.id, establishment_id: loja.id } });
+  const raiz = await prisma.emporioCostCenter.findFirstOrThrow({ where: { tenant_id: t.id, type: "despesa", parent_id: null } });
+  const maior = await prisma.emporioCostCenter.aggregate({ where: { tenant_id: t.id }, _max: { code: true } });
+  const centro = await prisma.emporioCostCenter.create({
+    data: { tenant_id: t.id, code: (maior._max.code ?? 0) + 1, name: "Material da loja", parent_id: raiz.id, sort_order: 99, type: "despesa" },
+  });
+  const categoria = await prisma.productCategory.create({ data: { tenant_id: t.id, name: "Material de loja" } });
+
+  const material = async (name: string, min_qty: number, max_qty: number) => {
+    const p = exigir(await Cat.criarProdutoEmporioAction(db, ator, { name, category_id: categoria.id, base_unit: "unidade", kind: "uso_consumo" }), name);
+    exigir(await Est.definirLimitesAction(db, ator, { establishment_id: loja.id, emporio_product_id: p.id, min_qty, max_qty }), `limites ${name}`);
+    return p.id;
+  };
+  const papel = await material("Papel toalha", 12, 60);
+  const fardo = exigir(await Cat.criarApresentacaoAction(db, ator, papel, { name: "Fardo com 12", base_qty: 12, is_sealed_package: false }), "fardo");
+  const luva = await material("Luva de raspa", 10, 30);
+  exigir(await Est.implantarEstoqueAction(db, ator, { establishment_id: loja.id, emporio_product_id: luva, sealed: [], loose_qty: 4 }), "estoque da luva");
+  const bobina = await material("Bobina para cupom", 6, 40);
+  exigir(await Est.implantarEstoqueAction(db, ator, { establishment_id: loja.id, emporio_product_id: bobina, sealed: [], loose_qty: 24 }), "estoque da bobina");
+
+  desinstalarPkiDoServidor();
+  const pki = criarPkiDeTeste(EMIT, cnpjDeTeste("77665599"));
+  instalarPkiDoServidor(pki);
+  await resetLoginRateLimit("emporio-nfe", dono.id);
+  const importar = async (numero: number, fardos: number, valor: number) => {
+    const xml = montarNfeXml({
+      emitente: { cnpj: EMIT, nome: "Planalto Distribuidora Ltda", ie: "123456789" },
+      destinatario: { cnpj: DEST },
+      numero,
+      itens: [{ codigo: "PT-12", cfop: "6102", descricao: "Papel toalha (fardo)", unidade: "FD", quantidade: `${fardos}.0000`, valor_unitario: "60.00", valor }],
+      assinar: assinarCom(pki.emitente),
+    }).xml;
+    return exigir(await Notas.importarNotaAction(db, ator, { file_name: `mu-${numero}.xml`, content: xml }), `importar ${numero}`);
+  };
+  const hoje = new Date(`${hojeEmBrasilia()}T00:00:00.000Z`);
+  const lancada = await importar(9002, 2, 12000);
+  exigir(
+    await Notas.lancarNotaAction(db, ator, lancada.id, {
+      establishment_id: loja.id,
+      purchased_at: hoje,
+      received: true,
+      items: [{ item_number: 1, destination: "despesa", consumption_class: "tributado", emporio_product_id: papel, presentation_id: fardo.id }],
+      cost_center_id: centro.id,
+      payment: { kind: "parcelas", installments: [{ due_date: new Date(hoje.getTime() + 30 * 86_400_000), amount: 120 }] },
+    }),
+    "lancar 9002",
+  );
+  await importar(9001, 3, 18000);
+  console.log("Conta dos materiais do manual:", t.id);
 }
 
 /**
