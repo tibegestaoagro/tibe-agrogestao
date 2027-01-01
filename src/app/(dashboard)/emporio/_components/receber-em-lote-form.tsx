@@ -286,6 +286,7 @@ export function ReceberEmLoteForm({
         >
           {({ id, ...aria }) => (
             <CaixaDaOperacao
+              lojaId={loja}
               id={id}
               aria={aria}
               abertos={abertos}

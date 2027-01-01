@@ -52,6 +52,7 @@ import { CampoDaAutorizacao, CamposDosItens } from "./venda-campos-itens";
 import { CampoDoPagamento } from "./venda-campos-pagamento";
 import { numeroBr, numeroDaVenda, pctBr } from "./formato";
 import { FORMA_ROTULO } from "./venda-rotulos";
+import { enderecoDoCaixa } from "@/lib/emporio/dinheiro-telas";
 import {
   inicialDaVenda,
   useVenda,
@@ -879,7 +880,7 @@ export function Balcao({
                           />
                         ) : (
                           fechados.length === 0 && (
-                            <Link href="/emporio/caixa?aba=gavetas" className="text-sm font-medium underline">
+                            <Link href={enderecoDoCaixa("gavetas", {}, loja)} className="text-sm font-medium underline">
                               Ir para o Caixa
                             </Link>
                           )
@@ -890,6 +891,7 @@ export function Balcao({
                 />
                 {escolherEntreCaixas && (
                   <CaixaDaOperacao
+                    lojaId={loja}
                     id={id}
                     aria={aria}
                     abertos={abertos}

@@ -469,6 +469,7 @@ export function ContaAvulsaForm({ lojas, origens, caixas, usuarioId, hoje, lojaI
 
         error={err.erros.cash_register_id}>
         {({ id, ...aria }) => <CaixaDaOperacao
+          lojaId={loja}
 
           id={id}
 

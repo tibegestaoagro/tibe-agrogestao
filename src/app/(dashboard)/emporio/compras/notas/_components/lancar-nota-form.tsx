@@ -38,6 +38,7 @@ import {
   type LinhaDoItem,
 } from "./nota-lancamento";
 import { ProdutoRapidoForm } from "./produto-rapido-form";
+import { enderecoDoCaixa } from "@/lib/emporio/dinheiro-telas";
 
 /**
  * Lançar a nota pendente (Onda B2, §5.4): a loja, o destino de cada item, a ligação ao produto ou à folha,
@@ -919,12 +920,13 @@ export function LancarNotaForm({
             // Sem caixa aberto, a dica do componente repetiria a recusa: fica só a recusa (o alvo do foco continua no DOM).
             abertos.length === 0 && err.erros.cash_register_id ? (
               <span id={id} tabIndex={-1} {...aria} className="text-sm">
-                <Link href="/emporio/caixa?aba=gavetas" className="font-medium text-texto-marca hover:underline">
+                <Link href={enderecoDoCaixa("gavetas", {}, loja)} className="font-medium text-texto-marca hover:underline">
                   Abrir o caixa
                 </Link>
               </span>
             ) : (
             <CaixaDaOperacao
+              lojaId={loja}
               id={id}
               aria={aria}
               abertos={abertos}

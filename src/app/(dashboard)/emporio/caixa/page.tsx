@@ -303,7 +303,7 @@ export default async function CaixaPage({
         acoes={
           ehEntreEmpresas && empresasAtivas.length > 1 ? (
             <Button asChild variant="outline">
-              <Link href="/emporio/caixa/entre-empresas">Entre empresas</Link>
+              <Link href={`/emporio/caixa/entre-empresas${q.loja ? `?loja=${encodeURIComponent(q.loja)}` : ""}`}>Entre empresas</Link>
             </Button>
           ) : undefined
         }
@@ -334,6 +334,19 @@ export default async function CaixaPage({
             por_pagina_mov: porPaginaMov !== POR_PAGINA_CAIXA ? String(porPaginaMov) : undefined,
           }}
         />
+      )}
+
+      {/* Em todas as abas: Dono e Financeiro abrem em Contas e não veriam o que espera em outra loja. */}
+      {emOutrasLojas > 0 && (
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-texto">
+          <span>Há {emOutrasLojas} entrega(s) aguardando em outras lojas.</span>
+          <Link
+            href={enderecoDoCaixa("gavetas", { empresa: empresa || undefined, de: q.de, ate: q.ate }, "todas")}
+            className="font-medium text-texto-marca hover:underline"
+          >
+            Ver todas as lojas
+          </Link>
+        </p>
       )}
 
       <AbasDaTela
@@ -457,6 +470,11 @@ export default async function CaixaPage({
                               <SaldoInicialForm tipo="caixa" destinoId={r.id} destinoNome={`${r.nome}, ${d.name}`} />
                             )}
                           </div>
+                          {turno && r.saldo !== null && !turnosRes.ok && (
+                            <p role="alert" className="text-sm text-perigo-tinta">
+                              Não foi possível ler as sangrias deste turno.
+                            </p>
+                          )}
                           {sangrias.length > 0 && (
                             <div className="border-t border-borda pt-2">
                               <p className="text-sm font-medium text-texto">Sangrias deste turno</p>
@@ -466,6 +484,8 @@ export default async function CaixaPage({
                                   const podeDesfazer =
                                     trabalhaNaLoja &&
                                     e.status !== "undone" &&
+                                    // A que alguém confirmou não se desfaz (o servidor recusa: SANGRIA_CONFIRMADA).
+                                    (e.auto_confirmed || e.status === "pending") &&
                                     e.session_open &&
                                     !e.difference &&
                                     (e.created_by_user_id === user.id || gestorDaLoja);
@@ -514,11 +534,12 @@ export default async function CaixaPage({
                     {gestorDaLoja && d.manager_balance !== null && !gerenciaComSaldoInicial.has(d.establishment_id) && (
                       <SaldoInicialForm tipo="gerencia" destinoId={d.establishment_id} destinoNome={`Com a gerência, ${d.name}`} />
                     )}
-                    {(gestorDaLoja || ehDinheiro) && contasAtivas.length > 0 && (
+                    {/* Q698: "Lojas desta conta" é só visão, não muda o que a loja aceita: a lista vai inteira. */}
+                    {(gestorDaLoja || ehDinheiro) && todasAsContasAtivas.length > 0 && (
                       <PixLojaForm
                         lojaId={d.establishment_id}
                         lojaNome={d.name}
-                        contas={contasAtivas
+                        contas={todasAsContasAtivas
                           .filter(
                             (c) =>
                               c.receives_pix &&
@@ -602,7 +623,7 @@ export default async function CaixaPage({
                         )}
                         {ehDinheiro && !c.archived_at && (
                           <Button asChild variant="outline" size="sm">
-                            <Link href={`/emporio/caixa/conciliacao?conta=${c.id}`}>Conciliar</Link>
+                            <Link href={`/emporio/caixa/conciliacao?conta=${c.id}${q.loja ? `&loja=${encodeURIComponent(q.loja)}` : ""}`}>Conciliar</Link>
                           </Button>
                         )}
                         {mexeNaConta && !c.archived_at && (
@@ -797,18 +818,6 @@ export default async function CaixaPage({
             <EmptyState titulo="Não foi possível ler as transferências">{transferenciasRes.message}</EmptyState>
           )}
         </section>
-      )}
-
-      {aba === "gavetas" && emOutrasLojas > 0 && (
-        <p className="flex flex-wrap items-center gap-x-2 text-sm text-texto">
-          <span>Há {emOutrasLojas} entrega(s) aguardando em outras lojas.</span>
-          <Link
-            href={enderecoDoCaixa("gavetas", { empresa: empresa || undefined, de: q.de, ate: q.ate }, "todas")}
-            className="font-medium text-texto-marca hover:underline"
-          >
-            Ver todas as lojas
-          </Link>
-        </p>
       )}
 
       {aba === "gavetas" && (ehGestor || ehDinheiro) && entregas.length > 0 && (

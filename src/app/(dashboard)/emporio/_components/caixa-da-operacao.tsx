@@ -9,6 +9,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { rotuloDoCaixaAberto, type CaixaDaLoja } from "./caixas-da-loja";
+import { enderecoDoCaixa } from "@/lib/emporio/dinheiro-telas";
 
 /**
  * O controle do campo "Caixa" dos painéis que mexem em dinheiro. O `<Field>`
@@ -19,12 +20,15 @@ import { rotuloDoCaixaAberto, type CaixaDaLoja } from "./caixas-da-loja";
  */
 export function CaixaDaOperacao({
   id,
+  lojaId,
   aria,
   abertos,
   valor,
   aoMudar,
 }: {
   id: string;
+  /** A loja da operação: o atalho abre o Caixa nela, não na principal (Q697). "" = ainda sem loja. */
+  lojaId: string;
   aria: Record<string, string | boolean | undefined>;
   abertos: CaixaDaLoja[];
   valor: string;
@@ -34,7 +38,7 @@ export function CaixaDaOperacao({
     return (
       <p id={id} tabIndex={-1} {...aria} className="text-sm text-texto-secundario">
         Nenhum caixa aberto nesta loja.{" "}
-        <Link href="/emporio/caixa?aba=gavetas" className="font-medium text-texto-marca hover:underline">
+        <Link href={enderecoDoCaixa("gavetas", {}, lojaId)} className="font-medium text-texto-marca hover:underline">
           Abrir o caixa
         </Link>
       </p>

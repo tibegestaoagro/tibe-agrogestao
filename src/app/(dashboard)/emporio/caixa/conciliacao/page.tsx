@@ -4,6 +4,7 @@ import { requireFeaturePage } from "@/lib/features";
 import { getTenantDb } from "@/lib/tenant-context";
 import { papelDoEmporio, pode } from "@/lib/emporio/papel";
 import { hojeEmBrasilia, dataBr } from "@/lib/emporio/datas";
+import { enderecoDoCaixa } from "@/lib/emporio/dinheiro-telas";
 import { emOrdem } from "@/lib/emporio/periodo";
 import { listarContasAction } from "@/lib/actions/emporio-caixa";
 import {
@@ -36,7 +37,7 @@ const SITUACOES = [
 export default async function ConciliacaoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ conta?: string; de?: string; ate?: string; situacao?: string }>;
+  searchParams: Promise<{ conta?: string; de?: string; ate?: string; situacao?: string; loja?: string }>;
 }) {
   const user = await requireFeaturePage("emporio");
   const q = await searchParams;
@@ -48,7 +49,8 @@ export default async function ConciliacaoPage({
   const contasRes = await listarContasAction(db, user, { incluir_arquivadas: false });
   const contas = contasRes.ok ? contasRes.data : [];
   const conta = contas.find((c) => c.id === q.conta);
-  const caminhoDaTela = [{ rotulo: "Caixa", href: "/emporio/caixa" }];
+  // Q697: a trilha volta na loja em que a pessoa estava.
+  const caminhoDaTela = [{ rotulo: "Caixa", href: q.loja ? enderecoDoCaixa("contas", {}, q.loja) : "/emporio/caixa" }];
 
   if (!conta) {
     return (

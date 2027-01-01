@@ -781,6 +781,7 @@ export function PagarContasForm({
         >
           {({ id, ...aria }) => (
             <CaixaDaOperacao
+              lojaId={lojaDaGaveta}
               id={id}
               aria={aria}
               abertos={abertos}

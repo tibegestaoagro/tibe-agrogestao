@@ -248,6 +248,7 @@ export function usePagamentoDaCompra({
     contas: dinheiroDaCasa?.contas ?? [],
     falta,
     temParteTrazida,
+    loja,
     abertos,
     caixaEscolhido,
     mostrarCaixa,
@@ -436,6 +437,7 @@ export function CamposDePagamento({ pg }: { pg: ReturnType<typeof usePagamentoDa
         >
           {({ id, ...aria }) => (
             <CaixaDaOperacao
+              lojaId={pg.loja}
               id={id}
               aria={aria}
               abertos={abertos}

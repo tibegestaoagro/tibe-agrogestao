@@ -434,6 +434,7 @@ export function LancamentoDiretoForm({
         <Field label="Caixa" required id={err.idDe("cash_register_id")} error={err.erros.cash_register_id}>
           {({ id, ...aria }) => (
             <CaixaDaOperacao
+              lojaId={loja}
               id={id}
               aria={aria}
               abertos={abertos}
