@@ -396,7 +396,12 @@ Triados em 01/01/2027. Desenho `specs/2027-01-01-emporio-tipo-de-produto-design.
   - "Vendeu, Pagou" não tem na tela como reativar uma regra arquivada (só pela API);
   - conta só de Empório, na receita da Calculadora: "Adicionar à Lista de Compra" mostra "Perfil 'fazenda' não está
     ativo para este tenant", porque `materiais-para-lista.tsx` busca `/api/v1/products`, que responde 403;
-  - na mesma tela, `calc-page.tsx` dá a mesma `key` a dois componentes, e o React acusa chave repetida.
+  - na mesma tela, `calc-page.tsx` dá a mesma `key` a dois componentes, e o React acusa chave repetida;
+  - data de pagamento mandada à API só com o dia ("2026-12-31", sem hora) vale a meia-noite UTC, que em Brasília é o
+    dia anterior (`dataIso`, em `venda-schema.ts`). As telas mandam meio-dia de Brasília e não caem nisso.
+- **Roteiro `emporio-informacao-amarrada`, consertado em 01/01/2027:** no dia 1, os recebimentos de "ontem" caem no mês
+  passado. O roteiro agora espera os valores desse dia e abre o período de ontem ao fim do mês. O cenário gravava o
+  pagamento à meia-noite UTC (anteontem em Brasília), o que derrubaria também o dia 2; passou a meio-dia de Brasília.
 
 ### 5.87 Empório, reunião de 29/12 (Q694 a Q703): o que ficou para depois
 
@@ -468,8 +473,7 @@ projeção e na posição dessa loja.
   quando a "Conta da loja" tem extrato importado ou forma de pagamento; o montar do zero para no depósito do cheque
   (a branch das pistas já tem esse conserto). O `scripts/_cenario-emporio-f4a.ts` cancela todo lançamento pendente do
   Empório na conta do seed e desmonta a demonstração.
-- **Roteiros que dependem do dia:** o `emporio-informacao-amarrada` reprova 16 conferências de 01 a 03 de cada mês
-  (os recebimentos e a conta paga do cenário caem no mês anterior); o conserto não é de uma linha. No
+- **Roteiros que dependem do dia:** o `emporio-informacao-amarrada` foi consertado em 01/01/2027 (ver 5.88). No
   `emporio-financeiro-casa`, o ramo que exige o cartão "a receber hoje" só roda em dia útil: em 01/01 (feriado) a
   prova foi por edição no cenário, desfeita.
 - **Pistas:** o primeiro roteiro de uma pista cai em segundos quando sobra vivo o processo do navegador de testes da
@@ -697,8 +701,7 @@ Triados em 31/12/2026. Desenho `specs/2026-12-31-emporio-decisoes-31-12-design.m
 - **Roteiro `manual-emporio`:** `preparar()` usa a chave fixa `manual-emporio-fiado-vencido`. Num banco em que outra rodada
   já quitou essa venda, ela não é recriada e a figura `financeiro-cobranca` reprova.
 - **Roteiro `emporio-informacao-amarrada` depende do dia.** O último dia do mês foi consertado em 31/12 (a conta de amanhã
-  sai do previsto do mês). No dia 01, o pago e o recebido de ontem saem de "Este mês" e os cartões esperados mudam (visto
-  por leitura, não rodado).
+  sai do previsto do mês), e o dia 01 em 01/01/2027 (ver 5.88).
 - **Olho humano:** celular de verdade, tema escuro, os 390 px do C37 e do C40, e a folha A4.
 
 ### 5.82 Empório, nota impressa em Compras e quatro dívidas (Q653 a Q660): o que ficou para depois

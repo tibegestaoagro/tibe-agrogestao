@@ -136,6 +136,20 @@ ID1 = l1["id"] if l1 else ""
 api("POST", "/api/v1/emporio/loja-do-topo", {"establishment_id": ID1 or None})
 RECEBER = "/emporio/financeiro/receber?loja=" + ID1
 PAGAR = "/emporio/financeiro/pagar?loja=" + ID1
+
+# O cenario recebe e paga "ontem". No dia 1 isso cai no mes passado: os valores de "Este mes" e de "Mes passado"
+# mudam, e as listas abrem com o periodo que comeca ontem (PERIODO), para nenhuma conferencia deixar de rodar.
+_hoje = datetime.date.today()
+_ontem = _hoje - datetime.timedelta(days=1)
+_fim_do_mes = (_hoje.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)
+ONTEM_NO_MES = _ontem.month == _hoje.month
+RECEBIDO_ESTE_MES = "R$ 490,00 | 5 itens" if ONTEM_NO_MES else "R$ 200,00 | 1 item"
+RECEBIDO_MES_PASSADO = "R$ 40,00 | 1 item" if ONTEM_NO_MES else "R$ 330,00 | 5 itens"
+PERIODO = "" if ONTEM_NO_MES else f"&de={_ontem}&ate={_fim_do_mes}"
+
+
+def recebido_e(valor_e_itens):
+    return ("Recebido no período | " + valor_e_itens) in faixa("Recebido no período")
 achados = (api("GET", "/api/v1/emporio/customers?q=Ia%20Cliente%20Ficha")["body"] or {}).get("data") or []
 ficha = next((c for c in achados if c["name"] == FICHA), None)
 confere("acha o cliente da ficha pela API", ficha is not None, len(achados))
@@ -148,7 +162,7 @@ confere("o A receber abre", chegou == "/emporio/financeiro/receber" and titulo_d
 confere("a faixa mostra Vencido R$ 330,00 em 5 itens", bool(re.search(r"Vencido \| R\$ 330,00 \| 5 itens", faixa("Vencido"))), faixa("Vencido"))
 confere("a faixa mostra Vence hoje R$ 240,00 em 2 itens", bool(re.search(r"Vence hoje \| R\$ 240,00 \| 2 itens", faixa("Vence hoje"))), faixa("Vence hoje"))
 confere("a faixa mostra A vencer R$ 330,00 em 5 itens", bool(re.search(r"A vencer \| R\$ 330,00 \| 5 itens", faixa("A vencer"))), faixa("A vencer"))
-confere("a faixa mostra Recebido no periodo R$ 490,00 em 5 itens, com o % do previsto", bool(re.search(r"Recebido no período \| R\$ 490,00 \| 5 itens, \d+% do previsto", faixa("Recebido no período"))), faixa("Recebido no período"))
+confere("a faixa mostra Recebido no periodo " + RECEBIDO_ESTE_MES + ", com o % do previsto", recebido_e(RECEBIDO_ESTE_MES) and bool(re.search(r", \d+% do previsto", faixa("Recebido no período"))), faixa("Recebido no período"))
 confere("sem filtro nenhum cartao esta ativo e nao ha 'Ver tudo'", cartao_ativo() == "" and not clicar_link("Ver tudo"))
 # Onda 4: a aba Fiado (a padrao) nao tem mais o titulo "Fiado por cliente": o texto da tela traz a lista, o total e a contagem.
 fiado_todo = texto_do_main()
@@ -203,7 +217,7 @@ passo("2. O periodo muda o Recebido")
 confere("abre em Este mes (atalho ativo)", chip_ativo() == "Este mês", chip_ativo())
 confere("clica em Mes passado", chip("Mês passado") and bool(esperar(lambda: chip_ativo() == "Mês passado", 30)))
 time.sleep(1.5)
-confere("Mes passado: Recebido R$ 40,00 em 1 item (o fiado quitado no dia 10)", bool(re.search(r"R\$ 40,00 \| 1 item", faixa("Recebido no período"))), faixa("Recebido no período"))
+confere("Mes passado: Recebido " + RECEBIDO_MES_PASSADO + " (o fiado quitado no dia 10; no dia 1, mais os de ontem)", recebido_e(RECEBIDO_MES_PASSADO), faixa("Recebido no período"))
 confere("a URL ganha de e ate", "de=" in caminho() and "ate=" in caminho(), caminho())
 confere("Vencido nao depende do periodo: segue R$ 330,00", "R$ 330,00" in faixa("Vencido"), faixa("Vencido"))
 confere("clica em Hoje", chip("Hoje") and bool(esperar(lambda: chip_ativo() == "Hoje", 30)))
@@ -211,7 +225,10 @@ time.sleep(1.5)
 confere("Hoje: Recebido R$ 200,00 em 1 item (so a parcela de cartao que cai hoje)", bool(re.search(r"R\$ 200,00 \| 1 item", faixa("Recebido no período"))), faixa("Recebido no período"))
 confere("clica em Este mes", chip("Este mês") and bool(esperar(lambda: chip_ativo() == "Este mês", 30)))
 time.sleep(1.5)
-confere("Este mes: Recebido de volta a R$ 490,00 em 5 itens", bool(re.search(r"R\$ 490,00 \| 5 itens", faixa("Recebido no período"))), faixa("Recebido no período"))
+confere("Este mes: Recebido de volta a " + RECEBIDO_ESTE_MES, recebido_e(RECEBIDO_ESTE_MES), faixa("Recebido no período"))
+if PERIODO:
+    ir(RECEBER + PERIODO)
+    confere("dia 1, de ontem ao fim do mes: Recebido R$ 490,00 em 5 itens", recebido_e("R$ 490,00 | 5 itens"), faixa("Recebido no período"))
 
 confere("clica em Recebido de novo", clicar_cartao("Recebido no período"))
 lista = secao("Recebido no período") or ""
@@ -230,19 +247,18 @@ confere("o boleto e o cartao da lista trazem 'Venda no' como link", any(t.starts
 datas = js("Array.from(document.querySelectorAll('main section tbody tr')).map(tr => tr.querySelector('td').innerText.trim().split('/').reverse().join('-'))") or []
 confere("a lista vem da mais recente para a mais antiga", len(datas) == 5 and all(datas[i] >= datas[i + 1] for i in range(len(datas) - 1)), datas)
 
-confere("Mes passado + ver=recebido: so o fiado de R$ 40,00 do Cliente Mes Passado", chip("Mês passado") and bool(esperar(lambda: "Ia Cliente Mes Passado" in (secao("Recebido no período") or ""), 30)) and linhas_da_secao("Recebido no período") == 1 and "Ia Cliente Parcial" not in (secao("Recebido no período") or ""), (secao("Recebido no período") or "")[:300])
+confere("Mes passado + ver=recebido: o fiado de R$ 40,00 do Cliente Mes Passado (sozinho; no dia 1, com os 4 de ontem)", chip("Mês passado") and bool(esperar(lambda: "Ia Cliente Mes Passado" in (secao("Recebido no período") or ""), 30)) and linhas_da_secao("Recebido no período") == (1 if ONTEM_NO_MES else 5) and ("Ia Cliente Parcial" not in (secao("Recebido no período") or "")) == ONTEM_NO_MES, (secao("Recebido no período") or "")[:300])
 confere("o atalho preservou a aba=recebidas", "aba=recebidas" in caminho(), caminho())
 
 # --- 3 -----------------------------------------------------------------------------------------
 passo("3. A pagar: os quatro cartoes")
-chegou = ir(PAGAR)
+chegou = ir(PAGAR + PERIODO)
 confere("o A pagar abre", chegou == "/emporio/financeiro/pagar" and titulo_da_tela() == "A pagar", chegou)
 confere("Vencida R$ 70,00 em 1 item", bool(re.search(r"Vencida \| R\$ 70,00 \| 1 item", faixa("Vencida"))), faixa("Vencida"))
 confere("Vence hoje R$ 80,00 em 1 item", bool(re.search(r"Vence hoje \| R\$ 80,00 \| 1 item", faixa("Vence hoje"))), faixa("Vence hoje"))
 confere("A vencer R$ 90,00 em 1 item", bool(re.search(r"A vencer \| R\$ 90,00 \| 1 item", faixa("A vencer"))), faixa("A vencer"))
 # No ultimo dia do mes a conta de amanha (R$ 90,00) cai no mes seguinte e sai do previsto de "Este mes":
 # 60 de 210 da 29%, e nos outros dias 60 de 300 da 20%.
-_hoje = datetime.date.today()
 PCT_PAGO = "29" if (_hoje + datetime.timedelta(days=1)).month != _hoje.month else "20"
 confere(f"Pago no periodo R$ 60,00 em 1 item, {PCT_PAGO}% do previsto", bool(re.search(r"Pago no período \| R\$ 60,00 \| 1 item, " + PCT_PAGO + r"% do previsto", faixa("Pago no período"))), faixa("Pago no período"))
 confere("sem filtro as quatro contas pendentes da Loja 1 estao na lista (a paga e a da Loja 2 nao)", all(n in texto_do_main() for n in ["Ia Conta vencida", "Ia Conta de hoje", "Ia Conta de amanha"]) and "Ia Conta paga" not in texto_do_main() and "Ia Conta da Loja 2" not in texto_do_main(), texto_do_main()[:300])
@@ -334,7 +350,7 @@ entrar("gestor")
 chegou = ir("/emporio/financeiro/pagar")
 confere("onda 4: o Gestor da loja abre o A pagar (paginas.ts: gestor_da_loja ou dinheiro), sem 404", chegou == "/emporio/financeiro/pagar" and not eh_404(), [chegou, texto_principal(200)])
 confere("a recusa nao vaza a Loja 2 nem as contas", LOJA2 not in texto_do_main() and "Ia Conta da Loja 2" not in texto_do_main())
-resumo_g = api("GET", "/api/v1/emporio/payables/summary")
+resumo_g = api("GET", "/api/v1/emporio/payables/summary" + PERIODO.replace("&", "?", 1))
 sg = ((resumo_g["body"] or {}).get("data") or {}).get("summary") or {}
 confere("a ROTA payables/summary atende o Gestor (200, o contrato da spec) mesmo com a pagina fechada", resumo_g["status"] == 200, resumo_g["status"])
 confere("e so soma a Loja 1: Vencida 70/1, Vence hoje 80/1, A vencer 90/1 (sem os 100 da Loja 2) e Pago 60/1", [(sg.get(k) or {}).get("total") for k in ("overdue", "due_today", "upcoming", "paid")] == [70, 80, 90, 60] and [(sg.get(k) or {}).get("count") for k in ("overdue", "due_today", "upcoming", "paid")] == [1, 1, 1, 1], sg)

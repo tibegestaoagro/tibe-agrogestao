@@ -292,7 +292,7 @@ async function main() {
         status: opcoes.paga ? "paid" : "pending",
         // A conta avulsa pede o destinatario (fornecedor ou nome livre): sem fornecedor, vai um nome livre.
         ...(opcoes.fornecedor ? { emporio_supplier_id: opcoes.fornecedor } : { emporio_other_name: "Ia Destinatario" }),
-        ...(opcoes.paga ? { paid_at: new Date(`${ONTEM}T00:00:00Z`), from: { bank_account_id: conta } } : {}),
+        ...(opcoes.paga ? { paid_at: brt(ONTEM, "12:00"), from: { bank_account_id: conta } } : {}),
       } as never),
       `conta ${descricao}`,
     );
