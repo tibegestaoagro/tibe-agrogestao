@@ -126,7 +126,7 @@ export default async function EntreEmpresasPage({
         </p>
       )}
 
-      <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ de: q.de, ate: q.ate }} />
+      <EmpresaFiltro empresas={empresas} empresa={empresa} caminho={CAMINHO} preservar={{ de: q.de, ate: q.ate, loja: q.loja }} />
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -269,7 +269,7 @@ export default async function EntreEmpresasPage({
         <p className="text-sm text-texto-secundario">
           Estornar devolve o dinheiro à conta de onde saiu. Transferência com devolução registrada só se estorna depois de estornar a devolução.
         </p>
-        <PeriodoFiltro idBase="entre-empresas" caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ empresa: empresa || undefined }} />
+        <PeriodoFiltro idBase="entre-empresas" caminho={CAMINHO} de={periodo.de} ate={periodo.ate} extras={{ empresa: empresa || undefined, loja: q.loja }} />
         {!transferenciasRes.ok ? (
           <EmptyState titulo="Não foi possível ler as transferências">{transferenciasRes.message}</EmptyState>
         ) : transferencias.length === 0 ? (

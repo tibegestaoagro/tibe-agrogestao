@@ -173,6 +173,7 @@ export function ExtratoDoLugar({
   origemFiltrada = "",
   padraoId = null,
   ate,
+  loja,
 }: {
   extrato: ExtratoView;
   hoje: string;
@@ -183,6 +184,8 @@ export function ExtratoDoLugar({
   origemFiltrada?: OrigemDoFiltro;
   /** O cliente padrão, que não vira link. */
   padraoId?: string | null;
+  /** A loja da URL ("todas" inclusive): o link da conciliação a leva adiante. */
+  loja?: string;
 }) {
   const ehConta = extrato.place.kind === "conta";
   const comCarimbo = ehConta && podeCarimbar;
@@ -224,7 +227,7 @@ export function ExtratoDoLugar({
       )}
       {comCarimbo && (
         <Button asChild variant="outline" size="sm">
-          <Link href={`/emporio/caixa/conciliacao?conta=${extrato.place.id}`}>Conciliar com o extrato do banco</Link>
+          <Link href={`/emporio/caixa/conciliacao?conta=${extrato.place.id}${loja ? `&loja=${encodeURIComponent(loja)}` : ""}`}>Conciliar com o extrato do banco</Link>
         </Button>
       )}
       {ehConta && (

@@ -146,6 +146,7 @@ export async function ExtratoDaUrl({
             podeCarimbar={pode(papel, "dinheiro")}
             origemFiltrada={origemDoCarimbo}
             padraoId={await idDoClientePadrao(db)}
+            loja={q.loja}
           />
         ) : (
           <p role="alert" className="text-sm text-perigo-tinta">

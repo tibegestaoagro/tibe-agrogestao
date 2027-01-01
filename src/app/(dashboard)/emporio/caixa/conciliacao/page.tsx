@@ -67,7 +67,7 @@ export default async function ConciliacaoPage({
             {contas.map((c) => (
               <li key={c.id}>
                 <Button asChild variant="outline">
-                  <Link href={`${CAMINHO}?conta=${c.id}`}>{c.name}</Link>
+                  <Link href={`${CAMINHO}?conta=${c.id}${q.loja ? `&loja=${encodeURIComponent(q.loja)}` : ""}`}>{c.name}</Link>
                 </Button>
               </li>
             ))}
@@ -106,7 +106,7 @@ export default async function ConciliacaoPage({
         caminho={CAMINHO}
         de={de}
         ate={ate}
-        extras={{ conta: conta.id, situacao: situacao === "aberta" ? undefined : situacao }}
+        extras={{ conta: conta.id, situacao: situacao === "aberta" ? undefined : situacao, loja: q.loja }}
         rotuloVazio="Sem período"
       />
 
@@ -115,7 +115,7 @@ export default async function ConciliacaoPage({
           {SITUACOES.map((s) => (
             <Button key={s.valor} asChild variant={situacao === s.valor ? "default" : "outline"} size="sm">
               <Link
-                href={enderecoComPeriodo(CAMINHO, { conta: conta.id, situacao: s.valor === "aberta" ? undefined : s.valor }, de, ate)}
+                href={enderecoComPeriodo(CAMINHO, { conta: conta.id, situacao: s.valor === "aberta" ? undefined : s.valor, loja: q.loja }, de, ate)}
                 aria-current={situacao === s.valor ? "true" : undefined}
               >
                 {s.rotulo}

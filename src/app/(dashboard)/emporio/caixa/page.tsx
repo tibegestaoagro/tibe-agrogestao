@@ -813,6 +813,7 @@ export default async function CaixaPage({
               podeEstornarDeConta={ehConta}
               podeEstornarDeGerencia={ehGestor || ehDinheiro}
               podeEntreEmpresas={ehEntreEmpresas && empresasAtivas.length > 1}
+              loja={q.loja}
             />
           ) : (
             <EmptyState titulo="Não foi possível ler as transferências">{transferenciasRes.message}</EmptyState>
