@@ -282,6 +282,51 @@ async function main() {
       check("nenhuma regra gravada", (await P.variableExpenseRule.count({ where: { tenant_id: tenantId } })) === antes);
       const ed = await D.editarRegraVariavelAction(db, owner, regraId, { packaging_emporio_product_id: p.uso_consumo.id });
       check("trocar a embalagem de uma regra por material: mesma recusa", recusaDoUso(ed, frase, "packaging_emporio_product_id"), j(ed));
+
+      // Reativar não passa pela validação da regra: o produto pode ter virado material com ela arquivada.
+      // Produto sem preço nem estoque, para que a troca do tipo seja aceita de verdade.
+      const limpo = async () => {
+        const nome = `M302 Arquivada ${stamp} ${(seq += 1)}`;
+        const r = await C.criarProdutoEmporioAction(db, owner, { name: nome, category_id: categoria.id, base_unit: "unidade" });
+        if (!r.ok) throw new Error(`produto: ${j(r)}`);
+        const ap = await C.criarApresentacaoAction(db, owner, r.data.id, { name: "Unidade", base_qty: 1, is_sealed_package: false });
+        if (!ap.ok) throw new Error(`embalagem: ${j(ap)}`);
+        return { id: r.data.id as string, ap: ap.data.id as string, nome };
+      };
+      type Alvo = Awaited<ReturnType<typeof limpo>>;
+      const papeis: [string, string, (x: Alvo) => Dado, (n: string) => string][] = [
+        ["embalagem", "packaging_emporio_product_id", (x) => ({ kind: "embalagem", packaging_emporio_product_id: x.id }),
+          (n) => `${n} é material de uso e consumo e não serve de embalagem de venda. Cadastre a embalagem como Matéria-prima.`],
+        ["produto da regra", "emporio_product_id", (x) => ({ kind: "por_unidade", emporio_product_id: x.id }),
+          (n) => `${n} é material de uso e consumo e não é vendido.`],
+        ["só a apresentação", "presentation_id", (x) => ({ kind: "por_unidade", presentation_id: x.ap }),
+          (n) => `${n} é material de uso e consumo e não é vendido.`],
+      ];
+      for (const [papel, campo, extra, fraseDe] of papeis) {
+        const arquivada = async (alvo: Alvo) => {
+          const regra = await D.criarRegraVariavelAction(db, owner, { establishment_id: L1, name: `M302 regra ${(seq += 1)}`, value: 1, ...extra(alvo) });
+          if (!regra.ok) throw new Error(`regra: ${j(regra)}`);
+          const arq = await D.editarRegraVariavelAction(db, owner, regra.data.id, { archived: true });
+          check(`${papel}: arquivar passa`, arq.ok === true && arq.data.archived_at !== null, j(arq));
+          return regra.data.id as string;
+        };
+        const gravada = (id: string) => P.variableExpenseRule.findFirst({ where: { id, tenant_id: tenantId } });
+
+        const deVenda = await limpo();
+        const regraDeVenda = await arquivada(deVenda);
+        const volta = await D.editarRegraVariavelAction(db, owner, regraDeVenda, { archived: false });
+        check(`${papel}: reativar regra de produto de venda passa`, volta.ok === true && (await gravada(regraDeVenda))?.archived_at === null, j(volta));
+
+        const material = await limpo();
+        const regraDoMaterial = await arquivada(material);
+        const troca = await C.editarProdutoEmporioAction(db, owner, material.id, { kind: "uso_consumo" });
+        check(`${papel}: com a regra arquivada o produto vira material`, troca.ok === true && troca.data.kind === "uso_consumo", j(troca));
+        const r = await D.editarRegraVariavelAction(db, owner, regraDoMaterial, { archived: false });
+        check(`${papel}: reativar é 422 em ${campo}, com a frase`, recusaDoUso(r, fraseDe(material.nome), campo), j(r));
+        check(`${papel}: a regra segue arquivada`, (await gravada(regraDoMaterial))?.archived_at !== null);
+        const deNovo = await D.editarRegraVariavelAction(db, owner, regraDoMaterial, { archived: true });
+        check(`${papel}: arquivar a regra do material continua passando`, deNovo.ok === true, j(deNovo));
+      }
     });
 
     await secao("Seção 9: Registrar perda", async () => {
