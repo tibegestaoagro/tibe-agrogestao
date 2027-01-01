@@ -407,9 +407,16 @@ projeção e na posição dessa loja.
 - **Documentação e Manual:** a frase "os demais recebem 403" da rota de desfazer é ampla (Gestor de outra loja recebe
   404); os passos de "Nova conta" no Manual não citam o campo Empresa; sobram comentários de código com "aba
   Dinheiro".
-- **Suítes que tiram o dia ou o mês de UTC:** a `m144` e a `m228` reprovavam das 21h às 24h do último dia do mês e
-  foram consertadas (mês de Brasília). Lista de risco, nenhuma reprovou: `m4`, `m24`, `m28`, `m41`, `m58`, `m209`,
-  `m224`. Não conferidas: `m21`, `m114`. A busca foi textual e pode ter deixado passar ajudante de outro nome.
+- **Suítes que dependem do dia em que rodam:** a `m144` e a `m228` reprovavam das 21h às 24h do último dia do mês e
+  foram consertadas (mês de Brasília). A `m178`, a `m192` e a `m201` reprovavam no dia 1 do mês e foram consertadas
+  (dias do mês passado medidos, vencimento explícito no mês seguinte, baixa sem data montada em UTC); que continuam
+  iguais em dia comum foi conferido só por leitura. Lista de risco, nenhuma reprovou: `m4`, `m24`, `m28`, `m41`,
+  `m58`, `m209`, `m224`. Não conferidas: `m21`, `m114`. A busca foi textual e pode ter deixado passar ajudante de
+  outro nome.
+- **Baixa com data pela API:** `pagarDespesasAction` grava o `paid_at` como chega. Um cliente da API que mande só o
+  dia, à meia-noite UTC, vê a baixa na véspera em Brasília. A tela não manda assim, e não foi medido pela rota.
+- **Aviso da aba Movimentos:** com o aviso na tela e a loja sem movimento próprio, o estado vazio logo abaixo diz
+  "Nenhum movimento ainda", o que pode soar contraditório.
 - **Defeito de produto achado pela `m12`, anterior a esta entrega:** o lançamento manual pelo WhatsApp grava o
   vencimento com o instante de agora (`src/lib/actions/whatsapp-handlers/financeiro.ts`, `due_date: new Date()`). Das
   21h às 24h o resumo diz que a conta vence no dia seguinte; no último dia do mês, nessa faixa, a conta recém-lançada
@@ -417,6 +424,15 @@ projeção e na posição dessa loja.
   a fixture reproduz o caminho real. Conserto sugerido: gravar `resolvePendingEntriesCalendar(new Date()).today`. O
   mesmo padrão aparece em `src/app/api/v1/service-orders/[id]/status/route.ts` e em
   `src/lib/actions/shopping-items.ts`, não medidos.
+- **Figuras do Manual:** foram refeitas em 01/01 com a demonstração local remontada. As das Estatísticas saíram
+  pobres por ser dia 1 (mês de um dia, "Sem vendas em dezembro", resultado negativo): refazer em meados do mês. A
+  `caixa-encerrar` mostra a dica do malote com a confirmação ligada, e o padrão da loja é desligado. Na
+  `fechamento-lista-celular` a marca 4 fica fora da tela (a tabela ganhou uma coluna no celular). As animações fora
+  da lista não foram refeitas.
+- **Cenário de demonstração** (`scripts/cenario-demonstracao-emporio.ts`): o `--apagar` para no meio, sem transação,
+  quando a "Conta da loja" tem extrato importado ou forma de pagamento; o montar do zero para no depósito do cheque
+  (a branch das pistas já tem esse conserto). O `scripts/_cenario-emporio-f4a.ts` cancela todo lançamento pendente do
+  Empório na conta do seed e desmonta a demonstração.
 - **Fora deste desenho, por decisão do usuário ou da execução:** acesso por pessoa além da função; tela simplificada
   do caixa; quem paga conta com a gaveta; desfazer o malote e a passagem antiga entre gavetas; apagar categoria; loja
   principal por pessoa.
