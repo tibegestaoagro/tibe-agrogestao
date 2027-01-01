@@ -189,15 +189,15 @@ Cada "não" vale nos dois lados: a lista não mostra e a action recusa com uma f
 
 ### 7. Estoque e valor
 
-- **Q720.** A tela Estoque ganha duas vistas: "Mercadoria e matéria-prima" (a de hoje, sem mudança de número) e "Uso
-  e consumo" (produto, loja, saldo, mínimo e máximo, sem coluna de custo nem de valor e sem total em dinheiro).
+- **Q720.** A tela Estoque ganha a aba "Uso e consumo", ao lado de "Tudo" e "Precisa repor": produto, loja, saldo,
+  mínimo e máximo, sem coluna de custo nem de valor e sem total em dinheiro. As duas abas de hoje não mudam de número.
 - O uso e consumo fica fora de todo total em dinheiro: valor do estoque, folha impressa, aba Estoque das
   Estatísticas, "Estoque e resultado" e a prévia do custo médio. Também não gera o aviso "com saldo e sem custo".
 - **Q723.** A ficha do produto de uso e consumo mostra "Compras deste material": as linhas de nota ligadas a ele
   (data, fornecedor, quantidade, valor) e o total dos últimos 12 meses. É onde se vê quanto se gastou com cada coisa.
   Quem vê: Dono, Gerente geral, Financeiro, Fiscal, Administrativo e o Gestor da loja. Para Vendedor e Caixa o
   quadro não aparece e a API não devolve os valores.
-- No histórico de movimentos da ficha, `utilizacao` aparece como "Uso".
+
 
 ### 8. Quem pode
 
